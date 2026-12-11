@@ -547,7 +547,7 @@ func serve(argv []string) {
 	if mode == authModeTailscale {
 		destination, err := operatorDestinationFromListen(*addr)
 		if err != nil {
-			log.Fatalf("invalid operator auth configuration: rejected --listen %q: %v", *addr, err)
+			log.Fatalf("invalid operator auth configuration: rejected --listen %q: %v. To try the Hub on this machine, set CLAWCTL_AUTH_MODE=local: see docs/AUTOPILOT.md, Try it on one machine", *addr, err)
 		}
 		operatorAuthority, err = operatorAuthorityFromListen(*addr)
 		if err != nil {
@@ -579,6 +579,9 @@ func serve(argv []string) {
 	operatorBase, why := publicBase(*addr, string(mode))
 	if why != "" {
 		log.Fatalf("invalid operator console address configuration: %s", why)
+	}
+	if err := web.EnrollmentRefusal(operatorBase); err != nil {
+		log.Printf("enrollment unavailable: %v", err)
 	}
 	objectBlobs, objectBlobSummary, err := blobstore.FromEnv(os.Getenv)
 	if err != nil {
@@ -754,7 +757,12 @@ func serve(argv []string) {
 	if err := ui.SetRetentionPolicy(h.retention); err != nil {
 		log.Fatalf("invalid web retention policy configuration: %v", err)
 	}
-	if err := ui.SetAgentBundles(filepath.Join(filepath.Dir(*dbPath), "agent-bootstrap", version), version); err != nil {
+	stateDir := filepath.Dir(*dbPath)
+	bundleDir := filepath.Join(stateDir, "agent-bootstrap", version)
+	if err := ui.SetAgentBundles(bundleDir, version); errors.Is(err, web.ErrAgentBundlesMissing) {
+		log.Fatalf("agent bundles for Hub version %s are missing from %s. Build and publish them, then start the Hub again: make agent-bundles VERSION=%s && bash ops/publish-agent-bundles.sh --version %s --source-dir build --state-dir %s",
+			version, bundleDir, version, version, stateDir)
+	} else if err != nil {
 		log.Fatalf("failed to load agent bootstrap bundles: %v", err)
 	}
 

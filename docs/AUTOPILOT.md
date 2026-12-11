@@ -20,6 +20,30 @@ Browser terminal ===== WSS via Hub ===== agent outbound link
 | Terminal | Operator session for the browser WSS connection; machine bearer for the agent's outbound link |
 | Independent verifier | Separate verifier bearer; never a machine or operator credential |
 
+## Try it on one machine
+
+Run the Hub and one agent on the same Linux machine, with no domain, TLS, Docker, systemd or Tailscale. Agents accept plain HTTP only at `http://127.0.0.1:<port>` or `http://[::1]:<port>`, so this Hub enrolls only the machine it runs on. From the repository root, with Go and make installed:
+
+```bash
+make hub agent-bundles VERSION=trial
+install -d -m 700 "$HOME/clawctl-trial"
+bash ops/publish-agent-bundles.sh --version trial --source-dir build --state-dir "$HOME/clawctl-trial"
+CLAWCTL_AUTH_MODE=local CLAWCTL_LISTEN=127.0.0.1:8787 CLAWCTL_PUBLIC_URL=http://127.0.0.1:8787 \
+  ./build/clawctl-hub --db "$HOME/clawctl-trial/clawctl.sqlite"
+```
+
+Leave the Hub running. Open `http://127.0.0.1:8787/setup`, enter the setup code from the Hub log, create the admin and confirm TOTP, as in step 3 below. Register this machine at `http://127.0.0.1:8787/machines/enrollment` and download its keyed Linux installer from the ticket page. In a second terminal, with the archive name your browser saved:
+
+```bash
+mkdir -m 700 "$HOME/clawctl-trial/agent"
+tar xzf ~/Downloads/clawctl-agent-MACHINE-linux-amd64.tar.gz -C "$HOME/clawctl-trial/agent"
+cd "$HOME/clawctl-trial/agent"
+./clawctl-agent enroll --hub "$(cat hub-url)" --token-file enroll-token
+./clawctl-agent --console
+```
+
+In a third terminal, `"$HOME/clawctl-trial/agent/clawctl-agent" verify` prints `Hub ready` after the first check-in, and `http://127.0.0.1:8787/machines` shows the machine online. To run the agent as a service instead, run `./install-agent.sh` from the same directory; it skips Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
+
 ## Quick start A: Docker + Caddy
 
 Use a Linux server with Docker Engine and the Compose plugin, a domain you control, and this repository checked out. See [fresh VM Docker setup](DEPLOY-OSS.md#fresh-vm-setup-docker-path) for host prerequisites; Tailscale is unnecessary for this pack.
@@ -144,7 +168,7 @@ Use the account's existing username when resetting. Headless bootstrap needs no 
 |---|---|
 | `CLAWCTL_AUTH_MODE` / `--auth-mode` | `tailscale` (binary default), `local`, or `both`. The Autopilot pack explicitly selects `local`. A flag overrides the env value. |
 | `CLAWCTL_LISTEN` / `--listen` | `tailscale`: canonical literal Tailscale node IP and nonzero port only. `local` / `both`: canonical literal IP and nonzero port, including wildcard, loopback, LAN or public IP; no hostname. IPv6 uses brackets. Flag default is `127.0.0.1:8770`; the examples explicitly use 8787. |
-| `CLAWCTL_PUBLIC_URL` | Required in `local` / `both`: HTTPS origin, or HTTP only on localhost/loopback for development with a loopback listen IP (127.0.0.0/8 or ::1); startup refuses HTTP with a wildcard, LAN, public or Tailscale listen IP. No userinfo, path (except a trailing slash), query or fragment. Pins the accepted public Host and determines secure cookies. In `tailscale`, optional but must match `http://<listen>`. |
+| `CLAWCTL_PUBLIC_URL` | Required in `local` / `both`: HTTPS origin, or HTTP only on localhost/loopback for development with a loopback listen IP (127.0.0.0/8 or ::1); startup refuses HTTP with a wildcard, LAN, public or Tailscale listen IP. Agents enroll over HTTP only at `http://127.0.0.1:<port>` or `http://[::1]:<port>`; for any other URL agents refuse, the Hub issues no enrollment tickets or keyed installers and names the URL to set. No userinfo, path (except a trailing slash), query or fragment. Pins the accepted public Host and determines secure cookies. In `tailscale`, optional but must match `http://<listen>`. |
 | `CLAWCTL_REQUIRE_MFA` | Defaults **on** when unset in `local` / `both`; irrelevant in `tailscale`. Accepts `1` / `true` / `on` and `0` / `false` / `off`; other values (including empty) refuse startup. Opting out logs a WARNING and shows a persistent warning for local sessions on the dashboard and Account security. |
 | `CLAWCTL_SETUP_CODE` | Optional first-run code in `local` / `both`; omit to generate and log it. If supplied, requires at least 16 characters after removing whitespace/hyphens; comparisons are case-insensitive. Empty is invalid before the first admin exists. |
 | `CLAWCTL_TRUSTED_PROXIES` | Comma/space separated proxy CIDRs or bare IPv4/IPv6 addresses (/32 or /128). Default empty ignores forwarded headers. Invalid entries and prefixes broader than IPv4 /8 or IPv6 /16 refuse startup. |
@@ -195,7 +219,7 @@ Trust only that gateway `/32`, never broad ranges. The header must contain exact
 - Passwords use **Argon2id** and a **12-character minimum** (enforced as 12 bytes). **5 consecutive failures** lock only that **(account, client key)** pair for **15 minutes**. IPv4 keys use the address; IPv6 keys use its /64 prefix (IPv4-mapped IPv6 uses IPv4). An attacker can lock out their own key; an admin on another key is unaffected. Audit/session sources retain the full address. Completing login resets only its pair; with MFA enabled, password verification alone does not clear failures; password reset clears all pairs. Rows older than 24 hours are pruned opportunistically. At least 50 failures across IPs in one rolling hour produce one audit signal per hour; the signal itself blocks nothing. Password and second-factor failures both feed this signal. Distributed guessing is slowed by Argon2id, per-IP buckets, the password minimum, required MFA, and the account-wide second-factor lock below.
 - Login/setup POSTs share a per-client-key token bucket: **10/minute**, burst **5**. Enrollment uses **30/minute**, burst **30**. Behind a proxy, configure trusted proxies or every client shares the proxy IP, bucket and lockout pair. Each limiter holds at most 4096 buckets, pruning idle entries and evicting the least recently updated bucket when full so new admin sources remain eligible. An evicted attacker regains only a fresh burst.
 - Sessions expire after **12 hours idle** or **7 days absolute**. Cookies are HttpOnly and SameSite=Lax; HTTPS uses a Secure `__Host-` cookie. HTTPS mode emits HSTS. Go `CrossOriginProtection` checks browser writes; Host is pinned to `PUBLIC_URL`. `/metrics` requires an operator session in local mode; `/healthz` remains a content-free public probe and is exempt from the Host check on Hub directly. Through the Docker pack's Caddy, a foreign Host on any path returns 421 at the edge: `curl -H 'Host: wrong.example' https://<host>/login`. The in-network `docker run` check in [OCI verification](DEPLOY-OCI.md#checks) is an optional deeper check of Hub itself.
-- **TOTP MFA is required by default in local and both modes** and currently supports **multiple admin accounts**. Local admin authorizes all three operator capabilities. Operator **CLI/MCP transport remains Tailscale-mode only**; operator API tokens are a follow-up. The local maintenance commands above are separate from that HTTP transport.
+- **TOTP MFA is required by default in local and both modes** and currently supports **multiple admin accounts**. Local admin authorizes all three operator capabilities. Without a token, operator **CLI/MCP transport is Tailscale-mode only**; on a public HTTPS Hub, use a service token with `clawctl-operator --token-file` (see [Service token client](OPERATOR-AGENT.md#service-token-client)). The local maintenance commands above are separate from that HTTP transport.
 
 ## Advanced: private mesh + WhoIs
 

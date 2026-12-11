@@ -15,6 +15,8 @@ STEP="preflight"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 SECRET_FILES=()
 NO_TAILSCALE=0
+HUB_LOOPBACK=0
+HTTP_HUB_ERROR="--hub http URL must be http://127.0.0.1:<port> on this machine or http://<tailscale-ipv4>:<port>; use https://<hostname> for a remote Hub"
 EMBEDDED_TOKEN=0
 REENROLL=0
 BACKUP_CONFIG=""
@@ -34,8 +36,9 @@ usage() {
 Usage: ./install-agent.sh [--hub URL] [options]
 
   --hub URL
-      http://<tailscale-ipv4>:<port>  (same address as the operator UI)
       https://<hostname>[:port]       (public HTTPS Hub; Tailscale skipped)
+      http://127.0.0.1:<port>         (Hub on this machine; Tailscale skipped)
+      http://<tailscale-ipv4>:<port>  (same address as the operator UI)
 
 Keyed packages read hub-url and enroll-token beside this script when flags are absent.
 The embedded enroll-token is removed after successful enrollment.
@@ -282,8 +285,10 @@ agent_hub_port() {
   return 0
 }
 
-# http:// is the operator UI address: a literal Tailscale IPv4 and an explicit port.
-# https:// reaches the Hub directly without requiring Tailscale.
+# http:// is a loopback Hub on this machine, or the operator UI address: a
+# literal Tailscale IPv4 and an explicit port. https:// reaches the Hub directly.
+# Only the Tailscale form needs Tailscale. internal/agenthub.Parse is the rule;
+# TestInstallerHubURLMatchesParse keeps this copy equal to it.
 accept_agent_hub_url() {
   local rest ip port host o1 o2 o3 o4 extra
   extra=""
@@ -298,24 +303,33 @@ accept_agent_hub_url() {
       rest="${HUB#http://}"
       case "$rest" in
         */*) fail "--hub must not include a path" ;;
+      esac
+      if [[ "$rest" =~ ^(127\.0\.0\.1|\[::1\])(:([0-9]+))?$ ]]; then
+        port="${BASH_REMATCH[3]}"
+        [[ -z "$port" ]] || agent_hub_port "$port" || fail "$HTTP_HUB_ERROR"
+        HUB_LOOPBACK=1
+        HUB="http://$rest"
+        return 0
+      fi
+      case "$rest" in
         *:*) ip="${rest%:*}"; port="${rest##*:}" ;;
-        *) fail "--hub http URL must be a Tailscale IPv4 and an explicit port" ;;
+        *) fail "$HTTP_HUB_ERROR" ;;
       esac
       case "$ip" in
-        *:*|*']'*) fail "--hub http URL must be a Tailscale IPv4 and an explicit port" ;;
+        *:*|*']'*) fail "$HTTP_HUB_ERROR" ;;
       esac
       IFS=. read -r o1 o2 o3 o4 extra <<< "$ip"
-      [[ -z "$extra" && -n "$o1" && -n "$o2" && -n "$o3" && -n "$o4" ]] || fail "--hub http URL must be a Tailscale IPv4 and an explicit port"
-      agent_hub_octet "$o1" || fail "--hub http URL must be a Tailscale IPv4 and an explicit port"
-      agent_hub_octet "$o2" || fail "--hub http URL must be a Tailscale IPv4 and an explicit port"
-      agent_hub_octet "$o3" || fail "--hub http URL must be a Tailscale IPv4 and an explicit port"
-      agent_hub_octet "$o4" || fail "--hub http URL must be a Tailscale IPv4 and an explicit port"
-      agent_hub_port "$port" || fail "--hub http URL must be a Tailscale IPv4 and an explicit port"
+      [[ -z "$extra" && -n "$o1" && -n "$o2" && -n "$o3" && -n "$o4" ]] || fail "$HTTP_HUB_ERROR"
+      agent_hub_octet "$o1" || fail "$HTTP_HUB_ERROR"
+      agent_hub_octet "$o2" || fail "$HTTP_HUB_ERROR"
+      agent_hub_octet "$o3" || fail "$HTTP_HUB_ERROR"
+      agent_hub_octet "$o4" || fail "$HTTP_HUB_ERROR"
+      agent_hub_port "$port" || fail "$HTTP_HUB_ERROR"
       if [[ "$o1" != 100 ]] || (( 10#$o2 < 64 || 10#$o2 > 127 )); then
-        fail "--hub http URL must be a Tailscale node IPv4"
+        fail "$HTTP_HUB_ERROR"
       fi
       if [[ "$ip" == "100.100.100.100" || ( "$o2" == 115 && ( "$o3" == 92 || "$o3" == 93 ) ) ]]; then
-        fail "--hub http URL must be a Tailscale node IPv4"
+        fail "$HTTP_HUB_ERROR"
       fi
       HUB="http://${o1}.${o2}.${o3}.${o4}:${port}"
       ;;
@@ -341,7 +355,7 @@ accept_agent_hub_url() {
       fi
       ;;
     *)
-      fail "--hub must be http://<tailscale-ipv4>:<port> or https://<hostname>"
+      fail "--hub must be https://<hostname>, http://127.0.0.1:<port>, or http://<tailscale-ipv4>:<port>"
       ;;
   esac
 }
@@ -623,6 +637,8 @@ fi
 TAILSCALE_IP="skipped"
 if [[ "$HUB" == https://* ]]; then
   echo "Tailscale: skipped (Hub reached over HTTPS)"
+elif [[ "$HUB_LOOPBACK" == 1 ]]; then
+  echo "Tailscale: skipped (Hub on this machine)"
 elif [[ "$NO_TAILSCALE" == "1" ]]; then
   echo "Tailscale: skipped (--no-tailscale)"
 else

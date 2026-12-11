@@ -53,8 +53,9 @@ assert_mode 0700 "$TMP/ancestor/private dir"
 # Exercise URL preflight without credentials or installation side effects.
 [[ "$(CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$INSTALLER" --hub http://100.64.0.1:8080/)" == http://100.64.0.1:8080 ]]
 [[ "$(CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$INSTALLER" --hub https://EXAMPLE.COM)" == https://example.com ]]
-if CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$INSTALLER" --hub http://127.0.0.1:8080 >/dev/null 2>&1; then
-  fail 'Preflight accepted a non-Tailscale HTTP address'
+[[ "$(CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$INSTALLER" --hub http://127.0.0.1:8080/)" == http://127.0.0.1:8080 ]]
+if CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$INSTALLER" --hub http://192.168.1.2:8080 >/dev/null 2>&1; then
+  fail 'Preflight accepted a LAN HTTP address'
 fi
 
 # Match the macOS installer checks in publish-agent-bundles.sh.

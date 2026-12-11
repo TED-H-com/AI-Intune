@@ -34,6 +34,7 @@
   {{end}}
   <p class="small dim">The Linux installer configures linger, enrollment, the service, and verifies check-in with the Hub.</p>
   {{if $.HTTPSInstaller}}<p class="small dim">HTTPS connects directly to the Hub. Tailscale is skipped automatically.</p>{{end}}
+  {{if $.LoopbackInstaller}}<p class="small dim">Only the Hub's own machine can reach {{.HubBase}}. Run the installer there. Tailscale is skipped automatically.</p>{{end}}
   {{if $.TailscaleInstaller}}<p class="small dim">For an http://100.x Hub, Linux installs and connects Tailscale. For unattended setup, use --tailscale-auth-key-file FILE (mode 0600).</p>{{end}}
   <p class="small dim">For unattended generic installation, use --token-file FILE (mode 0600). To move an already enrolled Linux machine, add --reenroll.</p>
 </div>
