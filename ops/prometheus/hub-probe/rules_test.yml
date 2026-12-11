@@ -100,7 +100,7 @@ tests:
               instance: https://hub.example.com/healthz
             exp_annotations:
               summary: 'Hub 探測沒有在跑'
-              description: 'Prometheus 連續 10 分鐘拿不到 Hub 探測的結果，這段時間沒有人在看 Hub 有沒有回應。 下一步：在觀測主機上跑 systemctl status prometheus-blackbox-exporter。'
+              description: 'Prometheus 連續 10 分鐘拿不到 Hub 探測的結果，這段時間沒有人在看 Hub 有沒有回應。 下一步：在觀測主機上跑 systemctl status prometheus-blackbox-exporter；exporter 在跑的話，是 Hub 探測的 scrape job 不在了，帶原本的 CLAWCTL_HUB_URL 重跑 ops/prometheus/install-hub-probe.sh 把它加回去。'
       - eval_time: 20m
         alertname: HubNotAnswering
         exp_alerts: []
@@ -124,4 +124,4 @@ tests:
               job: clawctl-hub-healthz
             exp_annotations:
               summary: 'Hub 探測沒有在跑'
-              description: 'Prometheus 連續 10 分鐘拿不到 Hub 探測的結果，這段時間沒有人在看 Hub 有沒有回應。 下一步：在觀測主機上跑 systemctl status prometheus-blackbox-exporter。'
+              description: 'Prometheus 連續 10 分鐘拿不到 Hub 探測的結果，這段時間沒有人在看 Hub 有沒有回應。 下一步：在觀測主機上跑 systemctl status prometheus-blackbox-exporter；exporter 在跑的話，是 Hub 探測的 scrape job 不在了，帶原本的 CLAWCTL_HUB_URL 重跑 ops/prometheus/install-hub-probe.sh 把它加回去。'
