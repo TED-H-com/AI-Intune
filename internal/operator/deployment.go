@@ -47,7 +47,7 @@ func TerminalJobOutcome(state deploy.JobState) string {
 
 const (
 	DeploymentReadSchemaVersion    = 4
-	DeploymentPreviewSchemaVersion = 5
+	DeploymentPreviewSchemaVersion = 6
 	DefaultDeploymentReadLimit     = 50
 	MaxDeploymentReadLimit         = 100
 	// DefaultDeploymentBatchSize is the later-batch size when a caller omits
@@ -307,6 +307,9 @@ type DeploymentPreviousRelease struct {
 	Version           string `json:"version"`
 	ArtifactSHA256    string `json:"artifact_sha256"`
 	ArtifactAvailable bool   `json:"artifact_available"`
+	// ActiveDeploymentID names the running or paused deployment that holds the
+	// resource. Nil means a create preview of this release can start now.
+	ActiveDeploymentID *string `json:"active_deployment_id"`
 }
 
 type DeploymentCreatePreviewRequest struct {
@@ -388,6 +391,7 @@ type DeploymentCreatePreviewResult struct {
 	Promotion               *DeploymentPromotionPreview   `json:"promotion"`
 	CreateAllowed           bool                          `json:"create_allowed"`
 	Blockers                []string                      `json:"blockers"`
+	ActiveDeploymentID      *string                       `json:"active_deployment_id"`
 	PreviewDigest           string                        `json:"preview_digest"`
 }
 
@@ -498,11 +502,29 @@ func (s *Service) DeploymentDetail(deploymentID string, evaluatedAt time.Time) (
 		return DeploymentDetailResult{}, err
 	}
 	independent := attachDeploymentIndependentVerdicts(targets, verdicts)
+	previous := s.deploymentPreviousRelease(view, summary.Material, views)
+	if previous != nil {
+		if previous.ActiveDeploymentID, err = s.activeOpenClawDeployment(); err != nil {
+			return DeploymentDetailResult{}, err
+		}
+	}
 	return DeploymentDetailResult{
 		SchemaVersion: DeploymentReadSchemaVersion, Consistency: DeploymentReadConsistencyLive, EvaluatedAt: evaluatedAt,
-		Item: summary, Targets: targets, Independent: independent, Actions: actions,
-		PreviousRelease: s.deploymentPreviousRelease(view, summary.Material, views),
+		Item: summary, Targets: targets, Independent: independent, Actions: actions, PreviousRelease: previous,
 	}, nil
+}
+
+// activeOpenClawDeployment names the running or paused deployment that holds
+// the OpenClaw resource, the same owner check a create apply refuses on.
+func (s *Service) activeOpenClawDeployment() (*string, error) {
+	owners, err := s.store.ActiveDeploymentResourceOwners("openclaw", "openclaw")
+	if err != nil || len(owners) == 0 {
+		return nil, err
+	}
+	if !validDeploymentIdentifier(owners[0], 256) {
+		return nil, errors.New("operator: active deployment identity is invalid")
+	}
+	return &owners[0], nil
 }
 
 func (s *Service) deploymentPreviousRelease(view store.DeploymentView, material DeploymentMaterialSummary,
@@ -654,6 +676,13 @@ func (s *Service) PreviewDeploymentCreateContext(ctx context.Context, request De
 			result.CreateAllowed = false
 			result.Blockers = append(result.Blockers, "stable_promotion_locked")
 		}
+	}
+	if result.ActiveDeploymentID, err = s.activeOpenClawDeployment(); err != nil {
+		return DeploymentCreatePreviewResult{}, err
+	}
+	if result.ActiveDeploymentID != nil {
+		result.CreateAllowed = false
+		result.Blockers = append(result.Blockers, "active_resource_deployment")
 	}
 	result.PreviewDigest = deploymentCreatePreviewDigest(result)
 	return result, nil
@@ -1229,6 +1258,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		Promotion               *DeploymentPromotionPreview   `json:"promotion"`
 		CreateAllowed           bool                          `json:"create_allowed"`
 		Blockers                []string                      `json:"blockers"`
+		ActiveDeploymentID      *string                       `json:"active_deployment_id"`
 	}{
 		Version: DeploymentPreviewSchemaVersion, Channel: result.Channel, BatchSize: result.BatchSize,
 		ExecutionTimeoutSeconds: result.ExecutionTimeoutSeconds, Irreversible: result.Irreversible,
@@ -1242,6 +1272,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
 		Promotion: result.Promotion, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)
 	sum := sha256.Sum256(raw)

@@ -133,7 +133,7 @@ and `rollout_preview` all use `AssessCanary`.
    must be exactly one machine (`singular_canary`). The preview lists that
    machine.
 3. `rollout_apply` sends that `preview_digest`. It does not preview again.
-4. Poll `rollout_status`.
+4. Poll `rollout_status`. It also returns `previous_release` (see Rollback).
    - `canary_pending`: Hub has not marked the canary job `succeeded`. Wait.
    - `canary_stopped` or `expand_stopped`: stop. `rollout_expand` returns
      `canary_blocked` and does not send Continue.
@@ -175,7 +175,14 @@ and `rollout_apply` still reject any batch size other than 1 before HTTP.
 
 `canary.rollback` is the list. In short:
 
-- Nothing rolls the whole fleet back to the previous artifact.
+- `rollout_status.previous_release` names the release this channel ran before
+  (`deployment_id`, `version`, `artifact_sha256`, `artifact_available`,
+  `active_deployment_id`). Returning to it is a new deployment:
+  `deployment_create_preview` with that channel, version and artifact, then the
+  same canary and verification. While `active_deployment_id` is set, that
+  deployment still holds OpenClaw and the create preview returns
+  `active_resource_deployment`; Abandon it or Continue it to the end first.
+  When `artifact_available` is false, fetch the artifact first.
 - Abandon stops new jobs. A machine whose job already succeeded stays that way.
 - `failed` is Hub closing a reversible job as returned to the previous version.
 - `manual_intervention` has no rollback evidence.

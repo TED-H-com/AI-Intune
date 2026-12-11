@@ -110,7 +110,7 @@ func TestProjectDeploymentPromotionKeepsCanaryNotSucceededOutOfThePassedCount(t 
 // action preview that may finish a stable deployment, and Updates. Old strict
 // clients reject unknown fields, so all three schema versions move together.
 func TestIndependentPromotionFieldsComeWithNewSchemaVersions(t *testing.T) {
-	if DeploymentReadSchemaVersion != 4 || DeploymentPreviewSchemaVersion != 5 ||
+	if DeploymentReadSchemaVersion != 4 || DeploymentPreviewSchemaVersion != 6 ||
 		DeploymentActionSchemaVersion != 4 || UpdateReadSchemaVersion != 5 {
 		t.Fatalf("schema versions read=%d preview=%d action=%d updates=%d",
 			DeploymentReadSchemaVersion, DeploymentPreviewSchemaVersion,

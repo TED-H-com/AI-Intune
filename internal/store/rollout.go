@@ -972,7 +972,7 @@ func validateDeploymentRetryLineage(tx dbTx, n NewDeployment) ([]Deployment, err
 	return lineage, nil
 }
 
-func activeDeploymentResourceOwnersTx(tx dbTx, resourceKind, resourceID string) ([]string, error) {
+func activeDeploymentResourceOwnersTx(tx deploymentQueryRower, resourceKind, resourceID string) ([]string, error) {
 	rows, err := tx.Query(`SELECT deployment_id FROM deployments
  WHERE resource_kind=? AND resource_id=? AND state IN (?,?)
  ORDER BY created_at,deployment_id`, resourceKind, resourceID, DeploymentRunning, DeploymentPaused)
@@ -992,6 +992,12 @@ func activeDeploymentResourceOwnersTx(tx dbTx, resourceKind, resourceID string) 
 		return nil, fmt.Errorf("store: scan active deployment resource owner: %w", err)
 	}
 	return owners, nil
+}
+
+// ActiveDeploymentResourceOwners lists the running or paused deployments that
+// hold a resource, oldest first. A new deployment on it is refused until none do.
+func (s *Store) ActiveDeploymentResourceOwners(resourceKind, resourceID string) ([]string, error) {
+	return activeDeploymentResourceOwnersTx(s.rdb, resourceKind, resourceID)
 }
 
 func deploymentActiveResourceConflict(resourceKind, resourceID string, owners []string) error {

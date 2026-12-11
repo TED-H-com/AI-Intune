@@ -730,7 +730,39 @@ func TestDeploymentDetailOffersThePreviousReleaseThroughTheCreatePreview(t *test
 		!strings.Contains(body, `<a href="/apps?view=fetch">取得 OpenClaw 2026.9.1</a>`) {
 		t.Errorf("missing artifact view: %s", body)
 	}
+	if body := render(&missing, operatorauth.CapabilityNames{View: names.View, Operate: names.Operate}); strings.Contains(body, "Artifact 不在 Hub") ||
+		!strings.Contains(body, `href="/deployments/deployment-previous"`) {
+		t.Errorf("operator without admin sees the fetch step: %s", body)
+	}
+	active := "deployment-current"
+	blocked := *available
+	blocked.ActiveDeploymentID = &active
+	if body := render(&blocked, names); strings.Contains(body, `action="/deployments/preview"`) ||
+		!strings.Contains(body, `<a class="mono" href="/deployments/deployment-current">`) ||
+		!strings.Contains(body, "尚未結束。先將它 Abandon 或 Continue 到結束，再預覽 OpenClaw 2026.9.1。") {
+		t.Errorf("paused release view: %s", body)
+	}
 	if body := render(nil, names); !strings.Contains(body, "這個 channel 沒有更早的成功版本。") {
 		t.Errorf("no previous release view: %s", body)
+	}
+}
+
+func TestDeploymentCreateReviewNamesTheDeploymentHoldingTheResource(t *testing.T) {
+	s, _ := newServer(t)
+	active := "deployment-paused"
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
+	s.render(rec, req, "deployment_create_review.html", page{
+		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
+			Preview: operator.DeploymentCreatePreviewResult{
+				Blockers: []string{"active_resource_deployment"}, ActiveDeploymentID: &active,
+			},
+			CapabilityAllowed: true,
+		},
+	})
+	body := rec.Body.String()
+	if !strings.Contains(body, `先將 <a class="mono" href="/deployments/deployment-paused">deployment-paused</a> Abandon 或 Continue 到結束，再重新預覽。`) ||
+		strings.Contains(body, `action="/deployments"`) || strings.Contains(body, "active_resource_deployment") {
+		t.Errorf("blocked create review: %s", body)
 	}
 }

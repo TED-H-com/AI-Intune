@@ -177,7 +177,7 @@ func Tools() []Tool {
 		{Name: "deployment_get", Description: "Read GET /v1/operator/deployments/{id}, including per-target Hub job state and the cross-failure-domain verdict.", InputSchema: obj(map[string]any{"deployment_id": id256}, "deployment_id"), Annotations: readAnn("deployment_get")},
 		{Name: "software_report", Description: "Read GET /v1/operator/software-report.", InputSchema: obj(map[string]any{}), Annotations: readAnn("software_report")},
 		{Name: "compliance", Description: "Read GET /v1/operator/compliance.", InputSchema: obj(map[string]any{}), Annotations: readAnn("compliance")},
-		{Name: "rollout_status", Description: "Read one deployment and return the shared canary assessment. This tool does not open a batch.", InputSchema: obj(map[string]any{"deployment_id": id256}, "deployment_id"), Annotations: readAnn("rollout_status")},
+		{Name: "rollout_status", Description: "Read one deployment and return the shared canary assessment and previous_release, the release this channel ran before. This tool does not open a batch.", InputSchema: obj(map[string]any{"deployment_id": id256}, "deployment_id"), Annotations: readAnn("rollout_status")},
 		{Name: "rollout_preview", Description: "POST /v1/operator/deployments/preview with batch_size 1. Returns the server preview digest and the canary assessment of that plan. Omit batch_size or set it to 1.", InputSchema: obj(map[string]any{
 			"channel": channelCreate, "version": version, "artifact_sha256": artifact, "batch_size": rolloutBatch,
 			"execution_timeout_seconds": timeout, "irreversible": boolField,

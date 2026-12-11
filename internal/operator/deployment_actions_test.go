@@ -931,3 +931,55 @@ func TestDeploymentPreviousReleaseIsTheLatestEarlierSucceededOtherVersionOnTheCh
 		t.Fatalf("single deployment detail=%+v err=%v", detail.PreviousRelease, err)
 	}
 }
+
+// The rollback case: v2 paused after a failed canary still holds the resource,
+// so returning to v1 cannot start yet. The create preview and the previous
+// release both name v2 instead of offering a create the store would refuse.
+func TestPreviousReleaseCreateIsBlockedWhileTheFailedReleaseIsPaused(t *testing.T) {
+	svc, st, _, record, v1, v1Jobs := deploymentActionFixture(t, 1, 1)
+	markDeploymentJobTerminal(t, st, v1Jobs[0].JobID, deploy.Succeeded)
+	if finished, err := st.SetDeploymentState(v1.DeploymentID, store.DeploymentRunning, store.DeploymentFinished,
+		time.Now().UTC()); err != nil || !finished {
+		t.Fatalf("finish v1 finished=%t err=%v", finished, err)
+	}
+	if _, err := st.DB().Exec(`UPDATE deployments SET created_at=? WHERE deployment_id=?`,
+		time.Now().UTC().Add(-time.Hour).Format(time.RFC3339), v1.DeploymentID); err != nil {
+		t.Fatal(err)
+	}
+	v2Digest := strings.Repeat("b", 64)
+	v2Spec, err := json.Marshal(model.OpenClawSpec{Kind: "openclaw", Version: "2026.10.1",
+		Artifact: &model.ArtifactRef{SHA256: v2Digest, Size: 42, EnginesNode: ">=24.15.0 <25"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, v2Jobs, err := st.CreateDeployment(store.NewDeployment{
+		Channel: "canary", ResourceKind: "openclaw", ResourceID: "openclaw", Spec: string(v2Spec),
+		BatchSize: 1, CreatedBy: "rollback-test", Targets: []store.NewDeploymentTarget{{MachineID: "machine-a", BatchNo: 1}},
+		Job: store.NewJob{ArtifactDigest: "sha256:" + v2Digest, ExecutionTimeout: 600},
+	})
+	if err != nil || len(v2Jobs) != 1 {
+		t.Fatalf("create v2=%+v err=%v", v2, err)
+	}
+	markDeploymentJobTerminal(t, st, v2Jobs[0].JobID, deploy.Failed)
+	pauseDeploymentForAction(t, st, v2.DeploymentID)
+
+	preview, err := svc.PreviewDeploymentCreate(DeploymentCreatePreviewRequest{
+		Channel: "canary", Version: deploymentTestVersion, ArtifactSHA256: record.SHA256,
+		BatchSize: 1, ExecutionTimeoutSeconds: 600,
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.CreateAllowed || len(preview.Blockers) != 1 || preview.Blockers[0] != "active_resource_deployment" ||
+		preview.ActiveDeploymentID == nil || *preview.ActiveDeploymentID != v2.DeploymentID {
+		t.Fatalf("create preview allowed=%t blockers=%v active=%v", preview.CreateAllowed, preview.Blockers, preview.ActiveDeploymentID)
+	}
+	detail, err := svc.DeploymentDetail(v2.DeploymentID, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if previous := detail.PreviousRelease; previous == nil || previous.DeploymentID != v1.DeploymentID ||
+		!previous.ArtifactAvailable || previous.ActiveDeploymentID == nil || *previous.ActiveDeploymentID != v2.DeploymentID {
+		t.Fatalf("previous release=%+v", previous)
+	}
+}

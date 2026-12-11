@@ -893,3 +893,27 @@ func deploymentClientSetIndependentCount(result *operator.DeploymentDetailResult
 		}
 	}
 }
+
+func TestDeploymentClientRequiresTheActiveDeploymentWithItsBlocker(t *testing.T) {
+	request := deploymentClientTestPreviewRequest()
+	active := "deployment-paused"
+	blocked := deploymentClientTestPreview()
+	blocked.CreateAllowed, blocked.Blockers, blocked.ActiveDeploymentID = false, []string{"active_resource_deployment"}, &active
+	blocked.PreviewDigest = deploymentClientPreviewDigest(blocked)
+	if err := validateDeploymentCreatePreviewResult(blocked, request); err != nil {
+		t.Fatalf("blocked preview rejected: %v", err)
+	}
+	unnamed := blocked
+	unnamed.ActiveDeploymentID = nil
+	unnamed.PreviewDigest = deploymentClientPreviewDigest(unnamed)
+	allowed := deploymentClientTestPreview()
+	allowed.ActiveDeploymentID = &active
+	allowed.PreviewDigest = deploymentClientPreviewDigest(allowed)
+	for name, result := range map[string]operator.DeploymentCreatePreviewResult{
+		"blocker without deployment": unnamed, "deployment without blocker": allowed,
+	} {
+		if err := validateDeploymentCreatePreviewResult(result, request); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

@@ -543,6 +543,12 @@ func writeDeploymentPreviousRelease(out io.Writer, channel string, previous *ope
 		terminalSafe(previous.Version), terminalSafe(previous.DeploymentID), terminalSafe(previous.ArtifactSHA256)); err != nil {
 		return err
 	}
+	if previous.ActiveDeploymentID != nil {
+		active := terminalSafe(*previous.ActiveDeploymentID)
+		_, err := fmt.Fprintf(out, "  deployment %s has not finished; abandon it or continue it to the end first: clawctl-hub deployment abandon %s --confirm %s\n",
+			active, active, active)
+		return err
+	}
 	if !previous.ArtifactAvailable {
 		_, err := fmt.Fprintf(out, "  artifact missing on Hub; fetch it first: clawctl-hub artifact fetch openclaw@%s --confirm-version %s --reason REASON --idempotency-key KEY\n",
 			terminalSafe(previous.Version), terminalSafe(previous.Version))
@@ -597,8 +603,18 @@ func writeDeploymentPreview(out io.Writer, result operator.DeploymentCreatePrevi
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(out, "create_allowed=%t blockers=%s\npreview_digest %s\n",
-		result.CreateAllowed, terminalSafe(strings.Join(result.Blockers, ",")), terminalSafe(result.PreviewDigest))
+	if _, err := fmt.Fprintf(out, "create_allowed=%t blockers=%s\n",
+		result.CreateAllowed, terminalSafe(strings.Join(result.Blockers, ","))); err != nil {
+		return err
+	}
+	if result.ActiveDeploymentID != nil {
+		active := terminalSafe(*result.ActiveDeploymentID)
+		if _, err := fmt.Fprintf(out, "deployment %s has not finished; abandon it or continue it to the end, then preview again: clawctl-hub deployment abandon %s --confirm %s\n",
+			active, active, active); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(out, "preview_digest %s\n", terminalSafe(result.PreviewDigest))
 	return err
 }
 
