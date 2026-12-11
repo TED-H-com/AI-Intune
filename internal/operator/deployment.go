@@ -1071,8 +1071,7 @@ func projectDeploymentPlan(plan rollout.DeploymentPlan, batchSize int) ([]Deploy
 	for i, target := range plan.Targets {
 		if !validDeploymentIdentifier(target.MachineID, 256) ||
 			!validDeploymentText(target.DisplayName, 256, false) ||
-			!validDeploymentText(target.NodeVersion, 128, true) ||
-			!validDeploymentText(target.CurrentVersion, 128, true) || seen[target.MachineID] || target.BatchNo < 0 {
+			!validDeploymentText(target.NodeVersion, 128, true) || seen[target.MachineID] || target.BatchNo < 0 {
 			return nil, fmt.Errorf("%w: deployment plan target is invalid", ErrInvalidDeploymentPreview)
 		}
 		if i > 0 && (target.DisplayName < previousName ||
@@ -1089,7 +1088,9 @@ func projectDeploymentPlan(plan rollout.DeploymentPlan, batchSize int) ([]Deploy
 			value := target.NodeVersion
 			item.NodeVersion = &value
 		}
-		if target.CurrentVersion != "" {
+		// CurrentVersion is machine-supplied: a malformed value is unknown, as in
+		// Updates, not a reason to refuse the whole channel's plan.
+		if validDeploymentIdentifier(target.CurrentVersion, 128) {
 			value := target.CurrentVersion
 			item.CurrentVersion = &value
 		}

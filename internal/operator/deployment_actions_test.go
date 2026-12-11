@@ -15,6 +15,7 @@ import (
 	"github.com/teddashh/AI-Intune/internal/deploy"
 	"github.com/teddashh/AI-Intune/internal/model"
 	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/teddashh/AI-Intune/internal/state"
 	"github.com/teddashh/AI-Intune/internal/store"
 )
 
@@ -249,6 +250,42 @@ func TestApplyDeploymentCreateRefusesWhenATargetVersionChangedAfterPreview(t *te
 	request.PreviewDigest, request.IdempotencyKey = fresh.PreviewDigest, "deployment-create-after-repreview"
 	if _, err := svc.ApplyDeploymentCreate(request); err != nil {
 		t.Fatalf("apply after a fresh preview: %v", err)
+	}
+}
+
+// current_version is machine-supplied. A malformed or stale value is unknown
+// for that one target; it neither blocks the channel nor reads as current.
+func TestPreviewDeploymentCreateShowsUnknownForMalformedOrStaleCurrentVersion(t *testing.T) {
+	st := newDeploymentOperatorStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := prepareDeploymentObservationPolicy(st, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	observeDeploymentMachine(t, st, "machine-a", "alpha", "canary", "24.15.0", "2026.9.1", now)
+	observeDeploymentMachine(t, st, "machine-b", "beta", "canary", "24.15.0", "2026.9.1\x1b[2J", now)
+	observeDeploymentMachine(t, st, "machine-c", "gamma", "canary", "24.15.0", strings.Repeat("9", 129), now)
+	observeDeploymentMachine(t, st, "machine-d", "delta", "canary", "24.15.0", "2026.9.1",
+		now.Add(-state.ObservationStale-time.Minute))
+	artifactDir := t.TempDir()
+	record := writeDeploymentArtifact(t, artifactDir, deploymentTestVersion, ">=24.15.0 <25", now.Add(-time.Hour))
+	preview, err := NewWithArtifacts(st, artifactDir).PreviewDeploymentCreate(DeploymentCreatePreviewRequest{
+		Channel: "canary", Version: deploymentTestVersion, ArtifactSHA256: record.SHA256,
+		BatchSize: 1, ExecutionTimeoutSeconds: 600,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preview.CreateAllowed || preview.Impact != 4 || len(preview.Targets) != 4 {
+		t.Fatalf("preview=%+v", preview)
+	}
+	for _, target := range preview.Targets {
+		if target.MachineID == "machine-a" {
+			if target.CurrentVersion == nil || *target.CurrentVersion != "2026.9.1" {
+				t.Errorf("%s current_version=%v", target.MachineID, target.CurrentVersion)
+			}
+		} else if target.CurrentVersion != nil {
+			t.Errorf("%s current_version=%q, want null", target.MachineID, *target.CurrentVersion)
+		}
 	}
 }
 

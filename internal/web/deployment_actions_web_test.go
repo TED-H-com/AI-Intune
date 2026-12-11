@@ -663,7 +663,7 @@ func TestDeploymentApplyFormFailsClosedWithoutPersistingRawBytes(t *testing.T) {
 
 func TestDeploymentCreateReviewShowsCurrentToTargetVersion(t *testing.T) {
 	s, _ := newServer(t)
-	current := "2026.9.1"
+	current, excludedCurrent, conflict := "2026.9.1", "2026.8.7", "conflict"
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
 	s.render(rec, req, "deployment_create_review.html", page{
@@ -673,15 +673,20 @@ func TestDeploymentCreateReviewShowsCurrentToTargetVersion(t *testing.T) {
 				Targets: []operator.DeploymentPlanTargetPreview{
 					{MachineID: "machine-a", DisplayName: "alpha", BatchNo: 1, CurrentVersion: &current},
 					{MachineID: "machine-b", DisplayName: "beta", BatchNo: 2},
+					{MachineID: "machine-c", DisplayName: "gamma", CurrentVersion: &excludedCurrent, ExcludedReason: &conflict},
 				},
 			},
 		},
 	})
 	body := rec.Body.String()
-	for _, want := range []string{"<th>目前版本</th>", "2026.9.1 → 2026.9.3", `<td class="mono">未知</td>`} {
+	for _, want := range []string{"<th>目前版本</th>", "2026.9.1 → 2026.9.3", `<td class="mono">未知</td>`,
+		`<td class="mono">2026.8.7</td>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("create review 缺少 %q: %s", want, body)
 		}
+	}
+	if strings.Contains(body, "2026.8.7 →") {
+		t.Errorf("excluded target shows a version change: %s", body)
 	}
 }
 

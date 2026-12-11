@@ -21,8 +21,8 @@ type MachineFacts struct {
 	DisplayName string
 	Reachable   bool
 	NodeVersion string
-	// CurrentVersion is the OpenClaw version the machine last reported running.
-	// Empty means the Hub has no such observation.
+	// CurrentVersion is the OpenClaw version the machine reported running in an
+	// observation received within state.ObservationStale. Empty means unknown.
 	CurrentVersion string
 	Conflict       bool
 	// Noncompliant reports that a compliance action is currently withholding
