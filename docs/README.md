@@ -35,7 +35,7 @@ Every document under `docs/`, grouped by directory. The [README](../README.md) n
 - [Operator identity, permissions, and browser boundary (Operator 身分、權限與瀏覽器邊界)](OPERATOR-AUTH.md)
 - [Operator playbook](operator-playbook.md)
 - [PRODUCT — AI-Intune / clawctl](PRODUCT.md)
-- [Releases: signed Hub images on GHCR](RELEASE.md)
+- [Releases: GitHub Release assets and signed Hub images](RELEASE.md)
 - [Secret providers](SECRETS.md)
 - [SPEC — AI-Intune / clawctl](SPEC.md)
 - [Independent verifier：producer topology 與 failure domains](VERIFIER-TOPOLOGY.md)

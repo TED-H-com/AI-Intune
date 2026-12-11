@@ -16,7 +16,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.bui
 # sqlite 用 modernc.org/sqlite（純 Go），就是為了這個。
 BUILD := CGO_ENABLED=0 $(GO) build -buildvcs=false -trimpath -ldflags "$(LDFLAGS)"
 
-.PHONY: all build hub agent operator agent-bundles agent-bundles-darwin agent-bundles-windows test test-go test-ops vet fmt clean probe cross cross-darwin cross-windows
+.PHONY: all build hub agent operator cross-hub-operator agent-bundles agent-bundles-darwin agent-bundles-windows test test-go test-ops vet fmt clean probe cross cross-darwin cross-windows
 
 all: build
 
@@ -40,6 +40,15 @@ cross:
 	GOOS=linux GOARCH=amd64 $(BUILD) -o build/clawctl-agent-linux-amd64 ./cmd/clawctl-agent
 	GOOS=linux GOARCH=arm64 $(BUILD) -o build/clawctl-agent-linux-arm64 ./cmd/clawctl-agent
 	@ls -la build/clawctl-agent-linux-*
+
+# Release archives carry the Hub and the operator CLI for both Linux architectures.
+cross-hub-operator:
+	@mkdir -p build
+	GOOS=linux GOARCH=amd64 $(BUILD) -o build/clawctl-hub-linux-amd64 ./cmd/clawctl-hub
+	GOOS=linux GOARCH=arm64 $(BUILD) -o build/clawctl-hub-linux-arm64 ./cmd/clawctl-hub
+	GOOS=linux GOARCH=amd64 $(BUILD) -o build/clawctl-operator-linux-amd64 ./cmd/clawctl-operator
+	GOOS=linux GOARCH=arm64 $(BUILD) -o build/clawctl-operator-linux-arm64 ./cmd/clawctl-operator
+	@ls -la build/clawctl-hub-linux-* build/clawctl-operator-linux-*
 
 # macOS bundle 使用獨立架構 binary，並帶入 installer 與 LaunchAgent plist。
 cross-darwin:
