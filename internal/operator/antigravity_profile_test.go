@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/teddashh/AI-Intune/internal/agentadapter"
+	"github.com/teddashh/AI-Intune/internal/artifact/standardfixture"
 	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
 	"github.com/teddashh/AI-Intune/internal/model"
 )
 
 func TestAntigravityProfileAssignmentResolvesEachPlatform(t *testing.T) {
 	service, st, _, _ := catalogManifestService(t)
-	record := writeAntigravityStandardArtifact(t, service.artifactsDir, "1.2.14")
+	record := standardfixture.Antigravity(t, service.artifactsDir, "1.2.14")
 	preview, err := service.PreviewStandardCatalogManifest(t.Context(), StandardCatalogManifestPreviewRequest{
 		ArtifactSHA256: record.SHA256,
 	})
