@@ -27,6 +27,9 @@ const (
 	maxManagedHubStatus    = 64 << 10
 	maxCgroupEventsSize    = 4 << 10
 	managedCgroupRoot      = "/sys/fs/cgroup"
+	// cgroup2SuperMagic is unix.CGROUP2_SUPER_MAGIC, which x/sys/unix defines
+	// only on Linux; spelling it here lets the Hub build on macOS.
+	cgroup2SuperMagic = 0x63677270
 )
 
 // discoverOperatorHubURL implements only the implicit portion of discovery.
@@ -545,7 +548,7 @@ func verifyManagedHubCgroupEmpty(controlGroup string) error {
 	if err := unix.Statfs(managedCgroupRoot, &fs); err != nil {
 		return fmt.Errorf("unable to verify %s is unified cgroup v2: %w", managedCgroupRoot, err)
 	}
-	if fs.Type != unix.CGROUP2_SUPER_MAGIC {
+	if fs.Type != cgroup2SuperMagic {
 		return fmt.Errorf("%s is not unified cgroup v2; cannot treat missing cgroup.events as unit drained", managedCgroupRoot)
 	}
 	return verifyManagedHubCgroupEmptyAt(managedCgroupRoot, controlGroup)
