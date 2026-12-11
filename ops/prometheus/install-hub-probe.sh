@@ -107,6 +107,15 @@ if grep -q '^scrape_config_files:' "$PROM_YML"; then
 		exit 1
 	fi
 fi
+VERSION=$(promtool --version 2>/dev/null | sed -n '1s/^promtool, version \([0-9][0-9.]*\).*/\1/p') || :
+if [[ ! $VERSION =~ ^([0-9]+)\.([0-9]+) ]]; then
+	echo 'promtool --version printed no version. The Hub probe needs Prometheus 2.43 or newer. Nothing was changed.' >&2
+	exit 1
+fi
+if ((10#${BASH_REMATCH[1]} * 1000 + 10#${BASH_REMATCH[2]} < 2043)); then
+	printf 'Prometheus %s is installed. The Hub probe needs Prometheus 2.43 or newer. Nothing was changed. Upgrade the prometheus package, then run this again.\n' "$VERSION" >&2
+	exit 1
+fi
 WORK=$(mktemp -d)
 trap 'rm -rf -- "$WORK"' EXIT
 if CODE=$(curl -s -m 10 -o "$WORK/body" -w '%{http_code}' "$TARGET"); then :; else CODE=000; fi

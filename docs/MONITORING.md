@@ -59,7 +59,8 @@ It backs up a different `/etc/prometheus/prometheus.yml` as
 before it restarts anything, and prints `up` for each fleet machine. Prometheus
 listens on `127.0.0.1:9090` and node_exporter on `<address>:9100`. A rerun
 installs your copy as is: without its `alerting` section, Prometheus stops
-sending alerts to Alertmanager.
+sending alerts to Alertmanager. When your copy has no `scrape_config_files`, a
+rerun keeps that list from the installed file, so the Hub probe stays.
 
 ### 2. Alertmanager
 
@@ -122,8 +123,9 @@ sudo ./ops/prometheus/install-hub-probe.sh --remove
 Set `CLAWCTL_HUB_URL` to an `http://` or `https://` address with a host and
 optional port, without a path, credentials, query or fragment. One trailing
 slash is accepted. `--check` prints the plan without changing configuration.
-Install requires root and a Hub that answers HTTP 200 with exactly `alive`
-or `alive` followed by one newline.
+Install requires root, Prometheus 2.43 or newer, and a Hub that answers HTTP
+200 with exactly `alive` or `alive` followed by one newline. On an older
+Prometheus the installer stops before any change.
 
 | Alert | Fires when | Severity |
 |---|---|---|

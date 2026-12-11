@@ -86,6 +86,11 @@ systemctl)
 		[ "$(grep -c '^systemctl reload prometheus$' "$STATE/calls")" -eq 2 ]; then exit 1; fi
 	;;
 promtool)
+	if [ "$1" = --version ]; then
+		if [ -e "$STATE/promtool-version" ]; then cat "$STATE/promtool-version"; exit 0; fi
+		echo 'promtool, version 2.45.3+ds (branch: debian/sid, revision: 2.45.3+ds-2)'
+		exit 0
+	fi
 	if [ -e "$STATE/fail-restore" ]; then
 		rm -- "$3".bak-*
 		echo 'configuration rejected'
@@ -207,7 +212,7 @@ PLAN
 	no_changes
 	signature >"$CASE/state/after"
 	cmp -s "$CASE/state/before" "$CASE/state/after"
-	[ "$(wc -l <"$CASE/state/calls")" -eq 2 ]
+	[ "$(wc -l <"$CASE/state/calls")" -eq 3 ]
 }
 check_installed() {
 	setup
@@ -238,7 +243,7 @@ hub_failure() {
 	need_rc 1
 	need_err "$2"
 	no_changes
-	[ "$(wc -l <"$CASE/state/calls")" -eq 1 ]
+	[ "$(wc -l <"$CASE/state/calls")" -eq 2 ]
 }
 bad_urls() {
 	setup
@@ -258,6 +263,30 @@ trailing_slash() {
 	need_rc 0
 	need_out 'Hub: https://hub.example.com/healthz answers 200.'
 	no_changes
+}
+prometheus_version() {
+	setup
+	local version
+	for version in 2.42.0+ds 2.31.2+ds1; do
+		printf 'promtool, version %s (branch: debian/sid, revision: %s-1)\n' "$version" "$version" >"$CASE/state/promtool-version"
+		installer --check
+		need_rc 1
+		need_err "Prometheus ${version%%+*} is installed. The Hub probe needs Prometheus 2.43 or newer. Nothing was changed. Upgrade the prometheus package, then run this again."
+		installer
+		need_rc 1
+		need_err "Prometheus ${version%%+*} is installed."
+	done
+	printf 'promtool\n' >"$CASE/state/promtool-version"
+	installer
+	need_rc 1
+	need_err 'promtool --version printed no version. The Hub probe needs Prometheus 2.43 or newer. Nothing was changed.'
+	no_changes
+	no_call /healthz
+	for version in 2.43.0 3.0.1; do
+		printf 'promtool, version %s (branch: HEAD, revision: 0)\n' "$version" >"$CASE/state/promtool-version"
+		installer --check
+		need_rc 0
+	done
 }
 missing_prometheus() {
 	setup
@@ -307,7 +336,7 @@ install_order() {
 	need_rc 0
 	need_out '== 4/4 reload Prometheus and check'
 	grep -E '^(apt-get|systemctl|promtool) ' "$CASE/state/calls" >"$CASE/state/order"
-	printf '%s\n' 'systemctl is-enabled prometheus-blackbox-exporter' 'systemctl mask prometheus-blackbox-exporter' \
+	printf '%s\n' 'promtool --version' 'systemctl is-enabled prometheus-blackbox-exporter' 'systemctl mask prometheus-blackbox-exporter' \
 		'apt-get install -y prometheus-blackbox-exporter' 'systemctl unmask prometheus-blackbox-exporter' \
 		'systemctl enable prometheus-blackbox-exporter' 'systemctl restart prometheus-blackbox-exporter' \
 		"promtool check config $PROM" 'systemctl reload prometheus' >"$CASE/state/expected"
@@ -368,7 +397,7 @@ apt_failure() {
 	no_call 'systemctl enable'
 	no_call 'systemctl restart'
 	[ -e "$ETC/prometheus/.clawctl-hub-probe-mask-pending" ]
-	no_call promtool
+	no_call 'promtool check'
 }
 exporter_failure() {
 	setup
@@ -378,7 +407,7 @@ exporter_failure() {
 	need_err 'The exporter does not answer on 127.0.0.1:9115. See: systemctl status prometheus-blackbox-exporter'
 	no_prom_changes
 	[ "$(grep -c '/-/healthy$' "$CASE/state/calls")" -eq 10 ]
-	no_call promtool
+	no_call 'promtool check'
 }
 wrong_listener() {
 	setup
@@ -388,7 +417,7 @@ wrong_listener() {
 	need_err 'The exporter listens on 127.0.0.1:9115 0.0.0.0:9115. Expected 127.0.0.1:9115 only. Stopped it.'
 	need_call 'systemctl stop prometheus-blackbox-exporter'
 	no_prom_changes
-	no_call promtool
+	no_call 'promtool check'
 }
 probe_failure() {
 	setup
@@ -397,7 +426,7 @@ probe_failure() {
 	need_rc 1
 	need_err 'The exporter got no answer from https://hub.example.com/healthz. Prometheus was not changed.'
 	no_prom_changes
-	no_call promtool
+	no_call 'promtool check'
 }
 promtool_failure() {
 	setup
@@ -727,6 +756,7 @@ run_case 'a Hub that answers 200 with another body stops before any change' hub_
 run_case 'a Hub that does not answer stops before any change' hub_failure curl 'answered HTTP 000. Expected 200 with the body "alive". Nothing was changed.'
 run_case 'a URL with a path is refused (also: no scheme, user@host, a space, empty)' bad_urls
 run_case 'a trailing slash in the URL is accepted' trailing_slash
+run_case 'Prometheus older than 2.43 stops before any change' prometheus_version
 run_case 'a missing prometheus.yml stops before any change' missing_prometheus
 run_case 'scrape_config_files without the scrape directory stops before any change' wrong_directory
 run_case 'install writes the exporter settings, the scrape job, the rules and the scrape directory line' install_files

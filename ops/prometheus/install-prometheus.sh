@@ -13,7 +13,8 @@
 #   CLAWCTL_MONITOR_ADDR     address node_exporter listens on (default: tailscale ip -4)
 #
 # Idempotent: a re-run re-applies the config and does not reinstall. Nothing is
-# deleted; an existing /etc/prometheus/prometheus.yml is backed up first.
+# deleted; an existing /etc/prometheus/prometheus.yml is backed up first, and
+# its scrape_config_files list stays when the new config has none.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,12 +46,15 @@ echo "== 1/5 install (apt, so the distro maintains the binaries)"
 DEBIAN_FRONTEND=noninteractive apt-get install -y prometheus prometheus-node-exporter
 
 echo "== 2/5 config"
-install -d -m 0755 /etc/prometheus/targets /etc/prometheus/rules /etc/prometheus/scrape.d
-if [ -f /etc/prometheus/prometheus.yml ] && ! cmp -s "$PROM_YML" /etc/prometheus/prometheus.yml; then
+install -d -m 0755 /etc/prometheus/targets /etc/prometheus/rules
+NEW_YML=$(mktemp)
+trap 'rm -f -- "$NEW_YML"' EXIT
+keep_scrape_config_files /etc/prometheus/prometheus.yml "$PROM_YML" >"$NEW_YML"
+if [ -f /etc/prometheus/prometheus.yml ] && ! cmp -s "$NEW_YML" /etc/prometheus/prometheus.yml; then
 	cp -a /etc/prometheus/prometheus.yml "/etc/prometheus/prometheus.yml.bak-$STAMP"
 	echo "   previous config backed up to prometheus.yml.bak-$STAMP"
 fi
-install -m 0644 "$PROM_YML" /etc/prometheus/prometheus.yml
+install -m 0644 "$NEW_YML" /etc/prometheus/prometheus.yml
 install -m 0644 "$FLEET_JSON" /etc/prometheus/targets/fleet.json
 rule_files=("$RULES"/*.yml)
 if [ ! -f "${rule_files[0]}" ]; then

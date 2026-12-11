@@ -2530,6 +2530,14 @@ else
 	fail 'ops/prometheus/prometheus.yml sends alerts to the Alertmanager of install-alertmanager.sh'
 fi
 
+# scrape_config_files needs Prometheus 2.43; Debian 12 ships 2.42 and Ubuntu 22.04 2.31.
+# Only install-hub-probe.sh adds it, after it checks the version.
+if grep -q 'scrape_config_files' "$ROOT/ops/prometheus/prometheus.yml"; then
+	fail 'ops/prometheus/prometheus.yml has no scrape_config_files'
+else
+	pass 'ops/prometheus/prometheus.yml has no scrape_config_files'
+fi
+
 run env -u CLAWCTL_FLEET_JSON "$ROOT/ops/prometheus/install-prometheus.sh"
 expect 'install-prometheus.sh refuses to run without a fleet.json' 1 has 'CLAWCTL_FLEET_JSON'
 
@@ -2783,6 +2791,34 @@ GF_SERVER_HTTP_ADDR=100.64.0.7
 }
 expect 'listen.sh: set_env_line keeps a backup that the same run already made' 0 listen_envkeep_ok
 
+# install-prometheus.sh keeps the scrape_config_files list that install-hub-probe.sh added.
+mkdir -p "$TMP/listen/keep"
+printf '%s\n' 'global: {}' 'scrape_configs: []' >"$TMP/listen/keep/new.yml"
+printf '%s\n' '# site' 'scrape_configs: []' '' '# Scrape jobs added by other installers, one file each.' \
+	'scrape_config_files:' '  - /etc/prometheus/scrape.d/*.yml' 'alerting: {}' >"$TMP/listen/keep/installed.yml"
+run "$listen_bash" -c 'set -euo pipefail; . "$1"; keep_scrape_config_files "$2" "$3" >"$4"' _ "$listen_sh" \
+	"$TMP/listen/keep/installed.yml" "$TMP/listen/keep/new.yml" "$TMP/listen/keep/out"
+listen_keep_ok() {
+	listen_bytes "$TMP/listen/keep/out" 'global: {}
+scrape_configs: []
+
+# Scrape jobs added by other installers, one file each.
+scrape_config_files:
+  - /etc/prometheus/scrape.d/*.yml
+'
+}
+expect 'listen.sh: keep_scrape_config_files adds the installed scrape_config_files list' 0 listen_keep_ok
+
+printf '%s\n' 'scrape_config_files:' '  - /srv/jobs/*.yml' >"$TMP/listen/keep/own.yml"
+run "$listen_bash" -c 'set -euo pipefail; . "$1"; keep_scrape_config_files "$2" "$3" >"$4"; keep_scrape_config_files "$5" "$6" >"$7"' _ "$listen_sh" \
+	"$TMP/listen/keep/installed.yml" "$TMP/listen/keep/own.yml" "$TMP/listen/keep/out-own" \
+	"$TMP/listen/keep/missing.yml" "$TMP/listen/keep/new.yml" "$TMP/listen/keep/out-missing"
+listen_keep_same_ok() {
+	cmp -s "$TMP/listen/keep/own.yml" "$TMP/listen/keep/out-own" &&
+		cmp -s "$TMP/listen/keep/new.yml" "$TMP/listen/keep/out-missing"
+}
+expect 'listen.sh: keep_scrape_config_files leaves a config with its own list, or without an installed one, as is' 0 listen_keep_same_ok
+
 listen_dropin='# Written by ops/prometheus/listen.sh. grafana-server listens on the tailnet address,
 # which exists only after Tailscale is up: retry every 5 seconds until it does.
 [Unit]
@@ -2832,6 +2868,10 @@ prometheus_rules_installed() {
 		! grep -Fq -- '-ne "$want"' "$file"
 }
 expect 'listen.sh: install-prometheus.sh verifies each repository rule file' 0 prometheus_rules_installed
+expect 'listen.sh: install-prometheus.sh keeps the installed scrape_config_files list' 0 \
+	listen_exact_lines "$ROOT/ops/prometheus/install-prometheus.sh" \
+	'keep_scrape_config_files /etc/prometheus/prometheus.yml "$PROM_YML" >"$NEW_YML"' \
+	'install -m 0644 "$NEW_YML" /etc/prometheus/prometheus.yml'
 expect 'listen.sh: install-alertmanager.sh sets the listen addresses' 0 \
 	listen_exact_lines "$ROOT/ops/prometheus/install-alertmanager.sh" \
 	'set_args_flag /etc/default/prometheus-alertmanager --web.listen-address 127.0.0.1:9093' \
