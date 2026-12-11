@@ -1,6 +1,6 @@
 {{define "disk_policies.html"}}{{template "head" .}}
 {{$p := .DiskPolicies}}
-<div class="page-heading"><div><h1>Disk policies</h1><p>Review immutable revisions and configure safe disk maintenance. Everything on this page works without an agent or notifier integration.</p></div></div>
+<div class="page-heading"><div><h1>Disk policies</h1><p>Review immutable revisions and configure safe disk maintenance.</p></div></div>
 {{if not $p.WritesEnabled}}<div class="panel"><strong>Disk writes are disabled.</strong><p>You can inspect and preview policies. An administrator must enable disk writes in Hub configuration before applying a change.</p></div>{{end}}
 <div class="panel"><h2>Policy revisions</h2><p class="small">Up to 500 revisions, newest first within each policy. Existing revisions remain available after replacement.</p>
 <table><thead><tr><th>Policy</th><th>Revision</th><th>Status</th><th>Created by</th><th>Created</th></tr></thead><tbody>

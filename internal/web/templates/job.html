@@ -14,7 +14,7 @@
     <tr><th>revision</th><td>{{$v.Summary.Revision}}</td></tr>
     <tr><th>狀態</th><td><span class="{{jobStateClass $v.Summary.State}}">{{$v.Summary.State}}</span></td></tr>
     <tr><th>租約</th><td>{{jobLeaseLabel $v.Summary.LeaseStatus $v.Summary.LeaseExpiresAt $v.Evidence.EvaluatedAt}}</td></tr>
-    <tr><th>irreversible</th><td>{{if $v.Summary.Irreversible}}true{{else}}false{{end}}</td></tr>
+    <tr><th>不可逆變更</th><td>{{if $v.Summary.Irreversible}}是{{else}}否{{end}}</td></tr>
     <tr><th>execution_timeout</th><td>{{$v.Summary.ExecutionTimeoutSeconds}} 秒</td></tr>
     <tr><th>建立時間</th><td>{{$v.Summary.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td></tr>
     <tr><th>終態時間</th><td>{{timeOrDash $v.Summary.TerminalAt}}</td></tr>

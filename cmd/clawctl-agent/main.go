@@ -248,7 +248,7 @@ func unknownArgError(arg string) string {
 
 func runEnroll(args []string) {
 	fs := flag.NewFlagSet("enroll", flag.ExitOnError)
-	hub := fs.String("hub", "", "Hub base URL: http://100.x.y.z:8787 (Tailscale, same address as the operator UI) or https://hostname (experimental Cloudflare Tunnel, agent check-in only)")
+	hub := fs.String("hub", "", "Hub base URL: http://100.x.y.z:8787 (Tailscale, same address as the operator UI) or https://hostname (Cloudflare Tunnel, agent check-in only)")
 	tok := fs.String("token", "", "one-time enrollment token")
 	tokenFile := fs.String("token-file", "", "private file containing the one-time enrollment token")
 	_ = fs.Parse(args)

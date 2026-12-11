@@ -588,10 +588,10 @@ type page struct {
 	Retention retentionNote
 
 	// 動作紀錄
-	Channels  *channelsView
-	BWSStatus secrets.BackendStatus
-	Secrets   []secretStatus
-	Audit     *auditPageView
+	Channels *channelsView
+	BWSState string
+	Secrets  []secretStatus
+	Audit    *auditPageView
 	// Action 只在「按了但沒做成」的那一頁有值。
 	Action *actionResult
 	// EnrollPreview freezes the exact impact reviewed by the operator and the
@@ -1228,13 +1228,12 @@ func headline(ov store.Overview) []string {
 			// 而人會相信上面那句，因為它比較大。advisory 的意思是
 			// 「不影響狀態」，不是「不存在」。把 unknown 洗成綠燈是這個
 			// 專案最想避免的事，第一屏尤其不能帶頭洗。
-			out = append(out, fmt.Sprintf(
-				"所有機器都有在回報，另外有 %d 件它們自己講不清楚的事列在下面。", len(ov.Findings)))
+			out = append(out, fmt.Sprintf("所有機器都在回報，另有 %d 筆發現列在下方。", len(ov.Findings)))
 
 		case reported == ov.Expected:
-			// ⚠ 措辭：「都有在回報」，不是「一切正常」。
+			// ⚠ 措辭：「都在回報」，不是「一切正常」。
 			// 我們知道它們在講話，不知道它們講的內容對不對。
-			out = append(out, "所有機器都有在回報，也沒有任何一台講出不對勁的地方。")
+			out = append(out, "所有機器都在回報，沒有任何發現。")
 		}
 	}
 	return out

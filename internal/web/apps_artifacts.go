@@ -600,7 +600,7 @@ func (s *Server) requireArtifactFetchAdmin(w http.ResponseWriter, r *http.Reques
 		return true
 	}
 	s.renderAppsActionStatus(w, r, http.StatusForbidden, "artifact fetch",
-		"沒有執行 artifact fetch", "Artifact fetch preview 與 apply 需要 admin capability。",
+		"沒有執行 artifact fetch", "Artifact fetch preview 與 apply 需要 admin 權限。",
 		"/apps?view=fetch", "回 Fetch")
 	return false
 }

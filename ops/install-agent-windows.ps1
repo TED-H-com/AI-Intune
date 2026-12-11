@@ -75,7 +75,7 @@ for ($i = 0; $i -lt $args.Count; ) {
     '--help' {
       Write-Output "Usage: $($MyInvocation.MyCommand.Name) --hub URL [--token TOKEN | --token-file FILE] [--binary FILE] [--jobs-enabled true|false] [--proxy URL]"
       Write-Output "  --hub http://<tailscale-ipv4>:<port>  (same address as the operator UI)"
-      Write-Output "  --hub https://<hostname>[:port]       (experimental Cloudflare Tunnel; agent check-in only)"
+      Write-Output "  --hub https://<hostname>[:port]       (Cloudflare Tunnel; agent check-in only)"
       exit 0
     }
     default { Fail "Unknown option: $($args[$i])" }

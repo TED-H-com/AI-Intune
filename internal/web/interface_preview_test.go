@@ -25,22 +25,7 @@ func TestInterfacePreview(t *testing.T) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	s, st := newServer(t)
-	s.SetTailnetStatus(tailnet.Status{Available: true, Peers: []tailnet.Peer{{Hostname: "review-candidate", StableID: "review-peer", IP: "100.64.0.2", Online: true}}})
-	id := onlineMachine(t, st, "design-review-device")
-	pages := map[string]string{
-		"dashboard": "/", "devices": "/machines", "device": "/machines/" + id,
-		"apps": "/apps", "reports": "/reports", "enrollment": "/machines/enrollment",
-		"jobs": "/jobs", "deployments": "/deployments", "maintenance": "/tenant/maintenance",
-		"readiness": "/readiness", "signins": "/signins", "channels": "/channels",
-		"schedules": "/tenant/schedules", "audit": "/audit", "configuration": "/machines/configuration",
-		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
-		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install",
-		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
-		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "approvals": "/tenant/approvals",
-		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",
-		"secrets": "/secrets", "updates": "/updates", "lifecycle": "/machines/lifecycle",
-	}
+	s, pages := interfacePreviewServer(t)
 	for name, path := range pages {
 		t.Run(name, func(t *testing.T) {
 			body := get(t, s, path)
@@ -59,6 +44,28 @@ func TestInterfacePreview(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name+".html"), rec.Body.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// interfacePreviewServer returns an isolated server and the pages that
+// TestInterfacePreview exports and TestRenderedInterfaceCopy reads.
+func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
+	t.Helper()
+	s, st := newServer(t)
+	s.SetTailnetStatus(tailnet.Status{Available: true, Peers: []tailnet.Peer{{Hostname: "review-candidate", StableID: "review-peer", IP: "100.64.0.2", Online: true}}})
+	id := onlineMachine(t, st, "design-review-device")
+	return s, map[string]string{
+		"dashboard": "/", "devices": "/machines", "device": "/machines/" + id, "disk": "/machines/" + id + "/disk",
+		"apps": "/apps", "reports": "/reports", "enrollment": "/machines/enrollment",
+		"jobs": "/jobs", "deployments": "/deployments", "maintenance": "/tenant/maintenance",
+		"readiness": "/readiness", "signins": "/signins", "channels": "/channels",
+		"schedules": "/tenant/schedules", "audit": "/audit", "configuration": "/machines/configuration",
+		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
+		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install",
+		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
+		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "approvals": "/tenant/approvals",
+		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",
+		"secrets": "/secrets", "updates": "/updates", "lifecycle": "/machines/lifecycle",
 	}
 }
 

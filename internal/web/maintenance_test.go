@@ -44,7 +44,7 @@ func TestMaintenanceRendersADiskCleanSummaryRow(t *testing.T) {
 	body := page.Body.String()
 	for _, want := range []string{
 		"host-a", "attention", "dry-run", "相符", "pass", "50% / 至少 20%",
-		"cache is large", "apply，journal full", "這一節只讀",
+		"cache is large", "apply，journal full", "這一節唯讀",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("disk-clean row missing %q", want)
