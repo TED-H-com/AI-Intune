@@ -322,7 +322,10 @@ func (s *Store) DeploymentFacts(members []Machine, now time.Time) ([]rollout.Mac
 		node, current := "", ""
 		if observation, ok := installs[m.MachineID]; ok && observation.Install != nil {
 			node = observation.Install.NodeVersion
-			current = observation.Install.RunningDirVersion
+			// 預覽稱它「目前版本」，所以只收門檻內的觀測；更舊的是歷史，不是目前。
+			if !observation.ReceivedAt.IsZero() && now.Sub(observation.ReceivedAt) <= state.ObservationStale {
+				current = observation.Install.RunningDirVersion
+			}
 		}
 		// ⚠ 這裡拿的是總覽同一條 state.Derive 的判決，不是另外算「多久沒回報」：
 		// 兩條算法遲早會對同一台講出不同的話。IdentityConflict 仍算 reachable ——
