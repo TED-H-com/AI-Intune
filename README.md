@@ -28,7 +28,7 @@
 
 # English
 
-AI-Intune is a focused control plane for Linux, macOS, and Windows machines running AI agents and coding tools. It gives one operator a path from enrollment to an exact software profile, execution, verification, and retained evidence. Linux is the deployed path; macOS and Windows Agent paths have repository tests and still need hardware acceptance.
+AI-Intune is a focused control plane for Linux, macOS, and Windows machines running AI agents and coding tools. It gives one operator a path from enrollment to an exact software profile, execution, verification, and retained evidence. Linux is the deployed path. CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub; their installers and background services still need hardware acceptance.
 
 The Hub and Agent binaries are named `clawctl-hub` and `clawctl-agent`.
 
@@ -427,7 +427,7 @@ To migrate enrolled endpoints to a different Hub instance or re-point their `--h
 
 | Component | Platforms | State |
 |---|---|---|
-| Management Agent | Linux, macOS, Windows `amd64`, `arm64` | Linux deployed; macOS/Windows bootstrap, enrollment, polling, probe, and jobs covered by repository tests; hardware acceptance pending |
+| Management Agent | Linux, macOS, Windows `amd64`, `arm64` | Linux deployed; macOS `arm64` and Windows `amd64` enroll and check in on CI runners for every change; bootstrap, polling, probe, and jobs covered by repository tests; installer and service hardware acceptance pending |
 | Node runtime | Linux, macOS, Windows `amd64`, `arm64` | Official intake, deterministic bundle, install, verify, rollback |
 | Claude Code, Codex, Grok, Antigravity | Linux, macOS, Windows `amd64`, `arm64` | Official intake, pinned catalog, typed install and measurement paths |
 | BAT Server | Linux `amd64`, `arm64` | Official intake, pinned catalog, managed service path |
@@ -539,7 +539,7 @@ AI-Intune is licensed under the [Apache License 2.0](LICENSE).
 
 # 繁體中文
 
-AI-Intune 是管理 Linux、macOS 與 Windows AI 機器的控制平臺。它讓單一管理者從註冊端點、指派精確軟體 profile、執行工作單、驗證狀態到保留證據。Linux 已有部署路徑；macOS 與 Windows Agent 目前有程式庫測試，仍需實機驗收。
+AI-Intune 是管理 Linux、macOS 與 Windows AI 機器的控制平臺。它讓單一管理者從註冊端點、指派精確軟體 profile、執行工作單、驗證狀態到保留證據。Linux 已有部署路徑。CI 在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回報到；安裝程式與背景服務仍需實機驗收。
 
 Hub 與 Agent 的執行檔名稱分別是 `clawctl-hub` 與 `clawctl-agent`。
 
@@ -894,7 +894,7 @@ clawctl-hub machine data --machine MACHINE_ID --csv
 
 | 元件 | 平臺 | 狀態 |
 |---|---|---|
-| Management Agent | Linux、macOS、Windows `amd64`、`arm64` | Linux 已部署；macOS／Windows bootstrap、註冊、polling、probe、job 有程式庫測試，待實機驗收 |
+| Management Agent | Linux、macOS、Windows `amd64`、`arm64` | Linux 已部署；macOS `arm64` 與 Windows `amd64` 每次變更都在 CI runner 上註冊並報到；bootstrap、polling、probe、job 有程式庫測試；安裝程式與服務待實機驗收 |
 | Node runtime | Linux、macOS、Windows `amd64`、`arm64` | 官方 intake、確定性 bundle、安裝、驗證、rollback |
 | Claude Code、Codex、Grok、Antigravity | Linux、macOS、Windows `amd64`、`arm64` | 官方 intake、釘版 catalog、具型別安裝與量測路徑 |
 | BAT Server | Linux `amd64`、`arm64` | 官方 intake、釘版 catalog、受管服務路徑 |
