@@ -135,7 +135,10 @@ Prometheus the installer stops before any change.
 For a first installation, the exporter stays masked until its loopback
 listener and module file are configured. A failed installation can be retried
 or cleaned up with `--remove`, including failures before the scrape job exists.
-An exporter masked by the operator remains masked.
+An exporter masked by the operator remains masked. When
+`prometheus-blackbox-exporter` is already installed and this installer did not
+install it, the installer stops before any change: the probe replaces the
+exporter's settings, so purge the package first only if nothing else uses it.
 
 The installer installs `prometheus-blackbox-exporter` and these files:
 
@@ -149,9 +152,10 @@ The installer installs `prometheus-blackbox-exporter` and these files:
 
 Telegram delivery uses the Alertmanager of step 2 and its 5 minute grouping
 delay. `--remove` deletes the scrape job and alert rules, reloads Prometheus,
-and stops and disables the exporter. The package, module file, exporter
-settings and `prometheus.yml` stay installed. If removal fails, repeat the
-`--remove` command to complete the reload and exporter shutdown.
+and stops and disables the exporter that the installer installed. The package,
+module file, exporter settings and `prometheus.yml` stay installed. If removal
+fails, repeat the `--remove` command to complete the reload and exporter
+shutdown.
 
 ## Grafana without root
 

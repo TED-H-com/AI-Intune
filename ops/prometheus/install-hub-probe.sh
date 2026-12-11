@@ -73,13 +73,17 @@ if [ "$MODE" = --remove ]; then
 		exit 1
 	fi
 	unmask_owned
-	LOAD_STATE=$(systemctl show prometheus-blackbox-exporter -p LoadState --value)
-	if [ "$LOAD_STATE" != not-found ] && ! systemctl disable --now prometheus-blackbox-exporter; then
-		echo 'prometheus-blackbox-exporter was not stopped. Run: systemctl disable --now prometheus-blackbox-exporter' >&2
-		exit 1
+	EXPORTER_STATE=unchanged
+	if [ -e "$MANAGED" ]; then
+		LOAD_STATE=$(systemctl show prometheus-blackbox-exporter -p LoadState --value)
+		if [ "$LOAD_STATE" != not-found ] && ! systemctl disable --now prometheus-blackbox-exporter; then
+			echo 'prometheus-blackbox-exporter was not stopped. Run: systemctl disable --now prometheus-blackbox-exporter' >&2
+			exit 1
+		fi
+		EXPORTER_STATE='stopped and disabled'
 	fi
 	rm -f -- "$REMOVE_PENDING" "$MANAGED"
-	echo 'Removed the Hub probe. Prometheus is reloaded; prometheus-blackbox-exporter is stopped and disabled.'
+	printf 'Removed the Hub probe. Prometheus is reloaded; prometheus-blackbox-exporter is %s.\n' "$EXPORTER_STATE"
 	exit 0
 fi
 
@@ -116,6 +120,15 @@ if ((10#${BASH_REMATCH[1]} * 1000 + 10#${BASH_REMATCH[2]} < 2043)); then
 	printf 'Prometheus %s is installed. The Hub probe needs Prometheus 2.43 or newer. Nothing was changed. Upgrade the prometheus package, then run this again.\n' "$VERSION" >&2
 	exit 1
 fi
+# The installer owns the exporter only if it installed the package ($MANAGED).
+PACKAGE_INSTALLED=0
+if STATUS=$(dpkg-query -W -f='${Status}' prometheus-blackbox-exporter 2>/dev/null) && [ "$STATUS" = 'install ok installed' ]; then
+	PACKAGE_INSTALLED=1
+fi
+if [ "$PACKAGE_INSTALLED" -eq 1 ] && [ ! -e "$MANAGED" ]; then
+	printf 'prometheus-blackbox-exporter is already installed and was not set up by this installer. Nothing was changed.\nThe Hub probe replaces its settings in %s. If no other probe uses this exporter, run: sudo apt-get purge prometheus-blackbox-exporter, then run this again.\n' "$DEFAULTS" >&2
+	exit 1
+fi
 WORK=$(mktemp -d)
 trap 'rm -rf -- "$WORK"' EXIT
 if CODE=$(curl -s -m 10 -o "$WORK/body" -w '%{http_code}' "$TARGET"); then :; else CODE=000; fi
@@ -131,7 +144,7 @@ if ! cmp -s "$WORK/body" "$WORK/alive" && ! cmp -s "$WORK/body" "$WORK/alive-new
 fi
 if [ "$MODE" = --check ]; then
 	PACKAGE='to install'
-	if STATUS=$(dpkg-query -W -f='${Status}' prometheus-blackbox-exporter 2>/dev/null) && [ "$STATUS" = 'install ok installed' ]; then PACKAGE=installed; fi
+	if [ "$PACKAGE_INSTALLED" -eq 1 ]; then PACKAGE=installed; fi
 	CHANGE='no change'
 	if [ "$ADD_SCRAPE" -eq 1 ]; then CHANGE='adds scrape_config_files'; fi
 	printf 'Hub: %s answers 200.\nPackage: prometheus-blackbox-exporter, %s\nExporter: %s, modules %s\nScrape job: %s\nAlert rules: %s\nprometheus.yml: %s\nPrometheus: reload\nInstall: sudo CLAWCTL_HUB_URL=%s %s\n' \
@@ -141,24 +154,20 @@ fi
 root_required
 
 echo '== 1/4 package'
-# Block the package's automatic service start until the loopback flags exist.
-if STATUS=$(dpkg-query -W -f='${Status}' prometheus-blackbox-exporter 2>/dev/null) && [ "$STATUS" = 'install ok installed' ]; then
-	PACKAGE_INSTALLED=1
-else
-	PACKAGE_INSTALLED=0
-fi
 if [ ! -e "$MASK_PENDING" ]; then
 	UNIT_STATE=$(systemctl is-enabled prometheus-blackbox-exporter 2>/dev/null || :)
 	case $UNIT_STATE in
 	masked*) echo 'prometheus-blackbox-exporter is masked. Unmask it before installing the Hub probe.' >&2; exit 1 ;;
 	esac
 fi
-if [ "$PACKAGE_INSTALLED" -eq 0 ] && [ ! -e "$MASK_PENDING" ]; then
+# Block the package's automatic service start until the loopback flags exist.
+if [ "$PACKAGE_INSTALLED" -eq 0 ]; then
 	if [ ! -e "$MANAGED" ]; then install -m 0644 /dev/null "$MANAGED"; fi
-	: >"$MASK_PENDING"
-	systemctl mask prometheus-blackbox-exporter
+	if [ ! -e "$MASK_PENDING" ]; then
+		: >"$MASK_PENDING"
+		systemctl mask prometheus-blackbox-exporter
+	fi
 fi
-if [ ! -e "$MANAGED" ]; then install -m 0644 /dev/null "$MANAGED"; fi
 if ! DEBIAN_FRONTEND=noninteractive apt-get install -y prometheus-blackbox-exporter; then
 	printf 'Package installation failed. Retry this install, or remove the probe: sudo %s --remove\n' "$SCRIPT_PATH" >&2
 	exit 1

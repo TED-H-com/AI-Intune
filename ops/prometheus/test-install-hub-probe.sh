@@ -40,6 +40,7 @@ setup() {
 	RULE=$ETC/prometheus/rules/clawctl-hub-healthz.yml
 	DEFAULTS=$ETC/default/prometheus-blackbox-exporter
 	MODULES=$ETC/prometheus/clawctl-blackbox.yml
+	MANAGED=$ETC/prometheus/.clawctl-hub-probe-managed
 	TEST_URL=https://hub.example.com
 	SKIP_ROOT=1
 	printf 'global:\n  scrape_interval: 15s\nrule_files:\n  - %s/prometheus/rules/*.yml\nscrape_configs: []\n' "$ETC" >"$PROM"
@@ -216,7 +217,7 @@ PLAN
 }
 check_installed() {
 	setup
-	touch "$CASE/state/installed"
+	touch "$CASE/state/installed" "$MANAGED"
 	installer --check
 	need_rc 0
 	need_out 'Package: prometheus-blackbox-exporter, installed'
@@ -243,7 +244,7 @@ hub_failure() {
 	need_rc 1
 	need_err "$2"
 	no_changes
-	[ "$(wc -l <"$CASE/state/calls")" -eq 2 ]
+	[ "$(wc -l <"$CASE/state/calls")" -eq 3 ]
 }
 bad_urls() {
 	setup
@@ -571,7 +572,7 @@ foreign_mask() {
 	for state in absent installed; do
 		CASE=$base/$state
 		setup
-		if [ "$state" = installed ]; then touch "$CASE/state/installed"; fi
+		if [ "$state" = installed ]; then touch "$CASE/state/installed" "$MANAGED"; fi
 		touch "$CASE/state/masked"
 		installer
 		need_rc 1
@@ -584,12 +585,42 @@ foreign_mask() {
 }
 installed_package() {
 	setup
-	touch "$CASE/state/installed"
+	touch "$CASE/state/installed" "$MANAGED"
 	installer
 	need_rc 0
 	no_call 'systemctl mask'
 	no_call 'systemctl unmask'
 	need_call 'systemctl restart prometheus-blackbox-exporter'
+}
+foreign_exporter() {
+	setup
+	touch "$CASE/state/installed"
+	printf 'ARGS="--config.file /etc/prometheus/blackbox.yml"\n' >"$DEFAULTS"
+	cp -a "$DEFAULTS" "$CASE/state/original-defaults"
+	for mode in --check install; do
+		if [ "$mode" = --check ]; then installer --check; else installer; fi
+		need_rc 1
+		need_err 'prometheus-blackbox-exporter is already installed and was not set up by this installer. Nothing was changed.'
+		need_err "The Hub probe replaces its settings in $DEFAULTS. If no other probe uses this exporter, run: sudo apt-get purge prometheus-blackbox-exporter, then run this again."
+		no_changes
+		[ ! -e "$MANAGED" ]
+		no_call /healthz
+	done
+}
+remove_foreign_exporter() {
+	setup
+	touch "$CASE/state/installed"
+	mkdir -p "${SCRAPE%/*}" "${RULE%/*}"
+	touch "$SCRAPE" "$RULE"
+	installer --remove
+	need_rc 0
+	need_out 'Removed the Hub probe. Prometheus is reloaded; prometheus-blackbox-exporter is unchanged.'
+	[ ! -e "$SCRAPE" ]
+	[ ! -e "$RULE" ]
+	need_call 'systemctl reload prometheus'
+	no_call 'systemctl disable'
+	no_call 'systemctl stop'
+	no_call 'systemctl show'
 }
 
 package_retry() {
@@ -780,6 +811,8 @@ run_case 'remove reports a reload that fails' remove_reload_failure
 run_case 'package startup waits for the loopback flags' package_startup
 run_case 'an installed package keeps its current mask state' installed_package
 run_case 'an operator mask is preserved' foreign_mask
+run_case 'an exporter this installer did not install stops before any change' foreign_exporter
+run_case 'remove leaves an exporter this installer did not install as it is' remove_foreign_exporter
 run_case 'package installation can resume after failure' package_retry
 run_case 'remove cleans up after a package installation failure' remove_package_failure
 run_case 'remove cleans up an exporter after failed installation' remove_failed_install
