@@ -133,7 +133,7 @@ EOF
 # ---- volume init (one-shot; not the default build target) ----
 # busybox supplies sh, chown, and chmod. The Hub image is distroless and
 # cannot fix a root-owned volume itself.
-FROM busybox:1.36.1 AS hub-init
+FROM busybox:1.38.0 AS hub-init
 ARG CLAWCTL_VERSION=dev
 ARG CLAWCTL_COMMIT=unknown
 ARG CLAWCTL_BUILD_TIME=unknown
@@ -180,8 +180,8 @@ CMD ["--db", "/var/lib/clawctl/clawctl.sqlite", "--report-stamp", "/var/lib/claw
 # /usr/local/bin. litestream/litestream:0.5.17 publishes litestream at
 # /usr/local/bin. Both stay in their own stages so this image does not run
 # their entrypoints.
-FROM tailscale/tailscale:v1.102.5 AS tailscale-bins
-FROM litestream/litestream:0.5.17 AS litestream-bins
+FROM tailscale/tailscale:v1.106.4 AS tailscale-bins
+FROM litestream/litestream:0.5.20 AS litestream-bins
 
 FROM debian:bookworm-slim AS hub-fly
 ARG CLAWCTL_VERSION=dev
