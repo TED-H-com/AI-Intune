@@ -366,7 +366,7 @@ After the release is activated, Unix `bin/` and `bin/agy` are mode `0555`. The r
 directory stays writable. The executor runs `<release>/bin/agy --version` with
 `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
 
-## Libraries not yet in the Store
+## Default library and Pinokio intake
 
 The Standard Store admits `node-runtime`, `openclaw`, `hermes-agent`,
 `claude-code`, `codex`, `grok`, `bat-server`, and `antigravity`. Catalog entry

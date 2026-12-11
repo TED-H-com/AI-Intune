@@ -95,14 +95,14 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/artifacts` | Apps > Artifacts；Updates 亦消費同一 read model | `artifact list` 預設走 discovery HTTP；`--db` 僅 stopped-service break-glass | status/version/limit/filter-bound cursor；bounded no-follow metadata-only scan，list 的 `available_unverified` 不代表本 request 已 hash bytes |
 | `GET` | `/v1/operator/artifacts/{artifact_id}` | Artifact detail | `artifact show <artifact-id>` 預設走 discovery HTTP | canonical identity 可為 64 位小寫 SHA-256，或 isolated malformed evidence 的 `invalid-<64hex>`；以已開啟的 no-follow descriptor 檢查，可信材料完整重算 SHA-256 且相符才回 `ready`／`verified_at`，並與 deployment preview/apply 共用單目錄限流及 request cancellation；safe DTO 不回 URL、path 或 fetched-by identity |
 | `GET` | `/v1/operator/catalog-manifests` | Apps > Store package list | `catalog package list` | `view`；package/kind/limit/filter-bound cursor；public DTO 只回 canonical manifest、digest 與 publication time |
-| `POST` | `/v1/operator/catalog-manifests/standard-preview` | Store package settings → review | `catalog package add --preview` | `admin`；從已驗證 artifact 產生固定 Node/OpenClaw/Hermes manifest；OpenClaw 綁 exact 已發布 Node；OpenClaw/Hermes 固定互斥且同屬 `primary-agent-runtime` exclusive group |
+| `POST` | `/v1/operator/catalog-manifests/standard-preview` | Store package settings → review | `catalog package add --preview` | `admin`；從已驗證 artifact 產生固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest；OpenClaw 綁 exact 已發布 Node；OpenClaw/Hermes 固定互斥且同屬 `primary-agent-runtime` exclusive group |
 | `POST` | `/v1/operator/catalog-manifests` | Store typed package/version confirm | `catalog package add` preview→private recovery→apply | `admin`；重新完整驗證 artifact；manifest、immutable receipt 與 audit 同 transaction；fresh `201`，replay/already-published `200` |
 | `GET` | `/v1/operator/machine-profiles` | Apps > Profiles list | `catalog profile list` | `view`；profile/limit/filter-bound cursor；只回 public profile、digest 與 publication time |
 | `POST` | `/v1/operator/machine-profiles/preview` | Profile settings → review | `catalog profile publish --preview` | `admin`；完整驗證所選 packages 並回 canonical profile/digest |
 | `POST` | `/v1/operator/machine-profiles` | typed profile/revision confirm | `catalog profile publish` preview→private recovery→apply | `admin`；profile、immutable receipt 與 audit 同 transaction；fresh `201`，replay/already-published `200` |
 | `POST` | `/v1/operator/machines/{id}/profile-assignment-preview` | Apps > Assignments settings → review | `catalog assign --preview` | `admin`；綁 exact active machine/platform/profile，解析完整 dependency order、prerequisites、job 數與 blockers |
 | `POST` | `/v1/operator/machines/{id}/profile-assignments` | typed machine-name confirm | `catalog assign` preview→private recovery→apply；`catalog recover --recovery-file` 以原 key/request 回放，不重新 preview；完整輸出後才清除 recovery，輸出中斷保留原檔 | `admin`；一個 transaction 建立 dependency-ordered desired states、jobs、edges、receipt 與 audit；fresh `201`、already assigned／replay `200`；過期預覽 `412`，拒絕回放保留原 code；空 `prerequisite_packages` 回 `[]` |
-| `POST` | `/v1/operator/artifact-fetches/preview` | Apps > Fetch settings → review | `artifact fetch PACKAGE@VERSION --preview` | `admin`；OpenClaw 綁 npm tarball SHA-512／engine；Node runtime 綁 nodejs.org checksums 與 deterministic multiarch bundle；Hermes 綁 Docker Hub official image index、完整 Linux amd64/arm64 OCI descriptor closure 與 deterministic bundle policy |
+| `POST` | `/v1/operator/artifact-fetches/preview` | Apps > Fetch settings → review | `artifact fetch PACKAGE@VERSION --preview` | `admin`；OpenClaw 綁 npm tarball SHA-512／engine；Node runtime 綁 nodejs.org checksums 與 deterministic multiarch bundle；Hermes 綁 Docker Hub official image index、完整 Linux amd64/arm64 OCI descriptor closure 與 deterministic bundle policy；Claude Code 綁 downloads.claude.ai manifest；Codex 綁 releases.openai.com `release.json`；Grok 綁 registry.npmjs.org 的 `@xai-official/grok`；Antigravity 綁官方 manifest origin；BAT Server 綁 api.github.com 的 GitHub release |
 | `POST` | `/v1/operator/artifact-fetches` | typed package/version confirm | `artifact fetch` preview→private recovery→enqueue；可 `--wait` | `admin`；durable async enqueue，fresh/replay success 均為 `202`，replay 另有 header/body evidence；operation、immutable idempotency receipt 與原始 audit 同 transaction |
 | `GET` | `/v1/operator/artifact-fetches` | Apps > Operations | `artifact fetch list` 預設走 discovery HTTP | state/name/version filters；safe durable operation ledger，不回 tarball URL、run token、idempotency key、request digest 或 private reason |
 | `GET` | `/v1/operator/artifact-fetches/{id}` | Fetch operation detail | `artifact fetch show <operation-id>` 預設走 discovery HTTP | queued/running/succeeded/failed、phase、monotonic progress、attempt、result digest/size 或 bounded failure |
@@ -268,8 +268,8 @@ safe lists、artifact/fetch-operation safe detail 與 preview/apply。Catalog li
 operator。
 
 Fetch policy 支援 exact `openclaw@semver`、`node-runtime@major.minor.patch`、
-`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch` 與
-`antigravity@major.minor.patch`。OpenClaw 固定從
+`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch`、
+`grok@major.minor.patch`、`bat-server@major.minor.patch` 與 `antigravity@major.minor.patch`。OpenClaw 固定從
 `https://registry.npmjs.org` 取得 exact tarball，流式驗 upstream SHA-512 並計算 Hub SHA-256。
 Node runtime 固定從 `https://nodejs.org` 取得 `SHASUMS256.txt`，同時 pin Linux／Darwin `.tar.gz`
 與 Windows `.zip`（x64／arm64）共六份 archive，逐一驗 SHA-256，再以 canonical path、mode、owner
@@ -288,7 +288,11 @@ Codex 固定從 `https://releases.openai.com/codex/releases/<version>/release.js
 `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app` 讀六份 latest-pointer manifest，
 並從 `https://storage.googleapis.com` 下載官方檔。只有上游目前發佈的 `major.minor.patch` 可以取得；
 版號不含 build id。bundle 是 `antigravity/<os>-<arch>/<official file>` 加上 `manifest.json`。
-這六種 source 都停用 ambient proxy 與 redirect，並使用 private `0700` directory、`0600` temp、fsync 與
+Grok 固定從 `https://registry.npmjs.org` 取得 exact `@xai-official/grok` 與六個 `@xai-official/grok-<os>-<cpu>` 平台套件。
+BAT Server 固定從 `https://api.github.com` 讀 `tony1223/better-agent-terminal` 的 exact release，不收 draft 或 prerelease，
+只取 linux amd64／arm64 asset。
+這八種 source 都停用 ambient proxy 與自動 redirect；只有 BAT Server 的 release asset 在 GitHub release hosting 內
+手動跟最多 5 次 redirect，每一跳重新驗證 URL。全部 source 都使用 private `0700` directory、`0600` temp、fsync 與
 identity-collision-checked atomic publish。Preview/apply 綁同一份 exact source identity，source plan 只供 worker 使用，
 不進 public operation DTO。
 
@@ -460,7 +464,7 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | retire / unretire | ✅ Lifecycle submenu＋preview/confirm | ✅ GET/preview/PUT | ✅ `machine lifecycle` HTTP／break-glass | Retire preview 明列當下開啟的終端工作階段數與套用時仍開啟者會結束；count 不綁 digest/receipt。獨立 revision、typed confirm/reason、active-job blocker、atomic event/receipt/audit 已實作並經合約測試；`c91695b` 已 live 驗收（retired→retired no-op 與 CLI/JSON replay） |
 | Connect BAT 導向 | ✅ | — | — | 維持 `MachineConnect` v1 typed BFF action，不設 coordinate JSON route；Hub 不做代理。Web 只交四種 typed outcome、同一份 measured projection、reason 與 verified Actor 給 injected operator service；service 固定 connect audit 的 action／subject／safe detail，拒絕 impossible shape。Audit 是 best-effort button evidence，不阻擋已量出的 redirect，也不涵蓋人手複製 URL |
 | artifact list / detail | ✅ | ✅ | ✅ HTTP | List 明列 metadata-only `available_unverified`；detail 才完整 hash 成 `ready`，malformed item 隔離且 safe DTO 不曝 URL/path/provenance identity |
-| artifact fetch / operation status | ✅ | ✅ | ✅ HTTP | Fixed npm/nodejs.org/Docker Hub origins、OpenClaw、multi-platform Node runtime 與 Hermes OCI intake、durable async queue/progress、startup recovery、run-token fencing、idempotency/audit 與 private CLI recovery receipt |
+| artifact fetch / operation status | ✅ | ✅ | ✅ HTTP | Fixed npm/nodejs.org/Docker Hub/downloads.claude.ai/releases.openai.com/Antigravity manifest/api.github.com origins、OpenClaw、multi-platform Node runtime、Hermes OCI、Claude Code、Codex、Grok、Antigravity 與 BAT Server intake、durable async queue/progress、startup recovery、run-token fencing、idempotency/audit 與 private CLI recovery receipt |
 | updates overview / channel preview | ✅ | ✅ | —（strict Go client） | Native read model 共用 artifact page、channel members、latest deployment、rollout 與 promotion gate；mutation 仍走 Deployments |
 | deployment preview | ✅ | ✅ | ✅ HTTP | 共用 verified artifact、target snapshot、promotion policy 與 digest |
 | deployment create | ✅ | ✅ | ✅ HTTP | UI/API/CLI review/typed confirm；stable promotion 逐 canary target 要求被指派的 active fleet peer 完整通過三條規則，且結構化 release version 等於 canary exact version；不可繞 promote lock |

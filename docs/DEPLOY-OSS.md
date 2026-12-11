@@ -290,8 +290,8 @@ Self-report is not proof: the machine page timestamp is the receipt.
 
 | `--hub` | Who uses it |
 |---|---|
-| `http://<tailscale-ipv4>:<port>` | Default. Same address as the operator UI. |
-| `https://<hostname>[:port]` | Experimental Cloudflare Tunnel for **agent check-in only**. Do not log into the operator UI with this URL. |
+| `http://<tailscale-ipv4>:<port>` | Tailscale mode. Same address as the operator UI. |
+| `https://<hostname>[:port]` | Public HTTPS Hub. On the recommended [Autopilot](AUTOPILOT.md) path this is also the operator UI. In Tailscale mode, a tunnel hostname carries **agent check-in only**; do not log into the operator UI with it. |
 
 The Go agent also accepts a literal Tailscale IPv6 hub URL on `enroll`. The shell installers accept Tailscale IPv4 and https hostnames.
 
@@ -385,7 +385,7 @@ There is no "disable" value; all sessions are always bounded. Empty values fall 
 
 Done:
 
-1. **Enrollment** — ticket page shows one install command. `--hub` is the Tailscale `http://100.x.y.z:<port>` address (the same port as `CLAWCTL_LISTEN`; `8787` is only the conventional example), or an experimental `https://<hostname>` tunnel URL for agent check-in only.
+1. **Enrollment** — ticket page shows one install command. `--hub` is the public HTTPS URL of the Hub (Autopilot), or the Tailscale `http://100.x.y.z:<port>` address (the same port as `CLAWCTL_LISTEN`; `8787` is only the conventional example) on the advanced path.
 2. **R2 / S3** — when `R2_*` or `S3_*` is complete, Hub stores Hub-hashed blobs and keeps digests in SQLite. Partial config refuses to start. Both groups at once is an error.
 3. **Operator MCP / CLI** — `clawctl-operator` reads fleet, jobs, deployments, software, and compliance, and writes enroll tickets, deployments, and profile assignments through the existing preview/apply API. A new deployment's first batch is one machine. After Hub marks that job `succeeded`, the driver pauses. The next batch opens only on an explicit Continue from the UI, CLI, or `rollout_expand`. Deployments already in flight before this hold keep the old auto-open behavior. Plain Continue refuses a failed batch. The deployment page's separate `skip failed batch` action records a reason; MCP does not expose it.
 
