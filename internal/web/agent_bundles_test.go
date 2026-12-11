@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -803,6 +804,70 @@ func TestFleetApplierBundleExtension(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// ops/build-agent-bundles.sh packs, and ops/publish-agent-bundles.sh accepts,
+// exactly the entries in ops/agent-bundle-layout.txt. The Hub must load each
+// of those layouts and still refuse an entry outside it.
+func TestHubLoadsOpsAgentBundleLayout(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "ops", "agent-bundle-layout.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type entry = struct {
+		name string
+		mode int64
+		body []byte
+	}
+	bodies := map[string][]byte{
+		"linux/clawctl-agent":               linuxAgentBinary("amd64"),
+		"darwin/clawctl-agent":              darwinAgentBinary("amd64"),
+		"darwin/clawctl-agent.plist":        darwinPlistFixture(),
+		"darwin/install-agent-macos.sh":     darwinInstallerFixture(),
+		"windows/clawctl-agent.exe":         windowsAgentBinary("amd64"),
+		"windows/clawctl-agent.task.xml":    windowsTaskFixture(),
+		"windows/install-agent-windows.ps1": windowsInstallerFixture(),
+	}
+	layouts := map[string][]entry{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		if len(fields) != 4 {
+			t.Fatalf("layout line %q: want os, mode, entry, source", line)
+		}
+		mode, err := strconv.ParseInt(fields[1], 8, 64)
+		if err != nil {
+			t.Fatalf("layout line %q: %v", line, err)
+		}
+		body := bodies[fields[0]+"/"+fields[2]]
+		if fields[2] == "VERSION" {
+			body = []byte("release-123\n")
+		} else if body == nil {
+			body = []byte("packed from " + fields[3] + "\n")
+		}
+		layouts[fields[0]] = append(layouts[fields[0]], entry{fields[2], mode, body})
+	}
+	if len(layouts) != 3 {
+		t.Fatalf("layout covers %d operating systems, want linux, darwin and windows", len(layouts))
+	}
+	dir := t.TempDir()
+	for goos, entries := range layouts {
+		extra := append(append([]entry(nil), entries...), entry{"unexpected", 0o644, []byte("x")})
+		for _, archive := range [][]entry{entries, extra} {
+			writeAgentBundleArchive(t, dir, "layout.tar.gz", archive)
+			f, err := os.Open(filepath.Join(dir, "layout.tar.gz"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = validateAgentBundleArchive(f, agentBundleSpec{OS: goos, Arch: "amd64"}, "release-123")
+			f.Close()
+			if wantValid := len(archive) == len(entries); (err == nil) != wantValid {
+				t.Fatalf("%s layout with %d entries: valid=%v, err=%v", goos, len(archive), wantValid, err)
+			}
+		}
 	}
 }
 

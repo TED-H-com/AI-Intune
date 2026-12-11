@@ -422,9 +422,10 @@ DB 完全停止並重驗同一 schema identity；Machines read 另把 shell 載�
 | `GET` | `/metrics` | Prometheus evidence；只接受啟動時釘住的 literal Tailscale `IP:port` Host；名冊分母是 lifecycle-only `clawctl_machines_total`，不另曝露 legacy `clawctl_machines_expected` |
 
 HTML、CSV 與 `GET /downloads/agent/{arch}` 是 browser/BFF surface；bundle download 要求
-`view` capability。`amd64`／`arm64`（及 `linux-amd64`／`linux-arm64`）是 Linux 六檔 ELF 包，
+`view` capability。`amd64`／`arm64`（及 `linux-amd64`／`linux-arm64`）是 Linux ELF 包，
 既有 URL 與 `clawctl-agent-bootstrap-linux-*.tar.gz` 檔名不變；`darwin-amd64`／`darwin-arm64`
-是 Darwin 四檔 Mach-O 包，下載檔名為 `clawctl-agent-bootstrap-darwin-*.tar.gz`。每次下載重開
+是 Darwin Mach-O 包，下載檔名為 `clawctl-agent-bootstrap-darwin-*.tar.gz`；各包的檔案清單以
+`ops/agent-bundle-layout.txt` 為準。每次下載重開
 no-follow descriptor 並重驗版本、可執行檔架構、archive layout（Linux：installer 與 systemd
 units；Darwin：`install-agent-macos.sh` 與 LaunchAgent plist）、大小與 SHA-256。這些 routes
 不冒充穩定 JSON API。
