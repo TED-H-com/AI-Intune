@@ -173,11 +173,11 @@ example.com/cap/clawctl-admin
 
 另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
 
-目前 code route manifest 固定為 359 operations：33 條 non-operator，加上 326 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=128`、`operate=34`、`admin=164`，
-其中 `/v1/operator/*` JSON routes 共 160 條、HTML/BFF/CSV/download 共 166 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 360 operations：33 條 non-operator，加上 327 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=129`、`operate=34`、`admin=164`，
+其中 `/v1/operator/*` JSON routes 共 161 條、HTML/BFF/CSV/download 共 166 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-359-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布；完整 route 與 ledger 證據的實機紀錄是私人工作筆記，不在這個公開倉庫。
+360-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布；完整 route 與 ledger 證據的實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
@@ -911,7 +911,9 @@ never-enrolled, unretired machines with zero check-ins. A machine qualifies afte
 one hour when its non-empty display name or hostname exactly matches either name
 of an unretired machine with check-ins, or after 24 hours without a duplicate.
 Live unused enrollment codes and pending join requests block selection.
-`--json` includes each candidate's branches and duplicate machine IDs.
+`--json` includes each candidate's branches and duplicate machine IDs. The same
+candidates are readable without host access at Devices > 名冊整理, `GET
+/v1/operator/stale-machines` (`view`) and MCP `stale_machines_list`.
 
 The default is a read-only dry-run and can run beside a live Hub. Stop the Hub
 before adding `--apply`; apply requires the existing maintenance checks, ledger

@@ -1000,7 +1000,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/machines" {
 		machineRequest, err = parseMachineIndexRequest(r)
 		if err != nil {
-			http.Error(w, "machine filter 或 cursor 不合法", http.StatusBadRequest)
+			http.Error(w, "裝置查詢無效，請重新選擇篩選條件", http.StatusBadRequest)
 			return
 		}
 	}
@@ -1740,7 +1740,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
@@ -1754,13 +1754,13 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
 		}...)
 	case "machines-lifecycle":
-		return makeSubNavigation("裝置子選單", "生命週期", []subNavigationItem{
+		return makeSubNavigation("裝置子選單", "名冊整理", []subNavigationItem{
 			{Label: "概觀", Href: "/machines#fleet-kpis"},
 			{Label: "所有裝置", Href: "/machines#machines"},
 			{Label: "監視", Href: "/machines#findings"},
@@ -1768,7 +1768,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
@@ -1782,7 +1782,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
@@ -1796,7 +1796,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},

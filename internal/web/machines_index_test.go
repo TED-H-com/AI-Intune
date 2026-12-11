@@ -212,7 +212,7 @@ func TestMachineIndexRejectsUnknownAmbiguousAndNonCanonicalQuery(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			response := doGet(t, s, path)
 			if response.Code != http.StatusBadRequest ||
-				!strings.Contains(response.Body.String(), "machine filter 或 cursor 不合法") {
+				!strings.Contains(response.Body.String(), "裝置查詢無效，請重新選擇篩選條件") {
 				t.Fatalf("GET %s = %d: %s", path, response.Code, response.Body.String())
 			}
 		})

@@ -309,7 +309,7 @@ provider/source 最多列六個 agent 並回 exact total/truncated。最新 Open
 Devices > Lifecycle 也已落在同一結構：`GET /v1/operator/machines/{id}/lifecycle`、
 `POST /v1/operator/machines/{id}/lifecycle-preview` 與
 `PUT /v1/operator/machines/{id}/lifecycle` 共用 `operator.Service` 與唯一 canonical Store
-writer；Web 新增可發現的 `/machines/lifecycle` submenu 與 preview/confirm 頁，舊
+writer；Web 由 machine detail 進入 preview/confirm 頁，舊
 retire/unretire POST 只保留為同一 apply 的穩定 adapter。CLI `machine lifecycle` 正常模式經
 deterministic discovery 走 HTTP，只有明示 `--db` 才能在 Hub 完全停止時直接呼叫同一 service。
 Read 回 `active|retired`、獨立 `lifecycle_revision` / `ETag`、分母、channel、保留
@@ -479,8 +479,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-359（33 non-operator＋326 operator；160 operator JSON＋166 HTML/BFF/CSV/download），exact auth tally 是
-`view=128`／`operate=34`／`admin=164`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+360（33 non-operator＋327 operator；161 operator JSON＋166 HTML/BFF/CSV/download），exact auth tally 是
+`view=129`／`operate=34`／`admin=164`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、

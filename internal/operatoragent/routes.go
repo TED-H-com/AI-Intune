@@ -15,6 +15,7 @@ var toolRoutes = map[string][]string{
 	"machine_disks":                  {"GET /v1/operator/machines/{id}/disks"},
 	"host_profile_get":               {"GET /v1/operator/host-profile"},
 	"join_requests_list":             {"GET /v1/operator/joins"},
+	"stale_machines_list":            {"GET /v1/operator/stale-machines"},
 	"machine_readiness":              {"GET /v1/operator/machines/{id}/readiness"},
 	"machine_safe_detail":            {"GET /v1/operator/machines/{id}/safe"},
 	"machine_oom_kills":              {"GET /v1/operator/machines/{id}/oom-kills"},

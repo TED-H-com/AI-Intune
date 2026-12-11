@@ -23,6 +23,7 @@ var forbiddenInterfaceCopy = []string{
 	"An administrator can start a sign-in",
 	"Human admin required",
 	"A human admin must approve or reject items",
+	"machine filter 或 cursor",
 	"registry ceiling 內",
 	"符合 filter",
 	"temporary guard",
