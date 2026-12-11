@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to AI-Intune are recorded here.
+The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
+and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Each release gets a section headed `## [vX.Y.Z] - YYYY-MM-DD`.
+The release workflow reads that section as the release notes, so keep the heading in exactly that shape.
+
+## [Unreleased]
+
+### Added
+
+- Hub, Agent, and operator CLI for a self-hosted fleet of AI CLI hosts on Linux `amd64` and `arm64`, with macOS and Windows Agents.
+- Fleet inventory from Agent check-ins: machine facts, versions, storage, processes, credential observations, software inventory, change reports, audit trail, and Prometheus metrics.
+- One-time enrollment tokens, authenticated bootstrap downloads checked by size and SHA-256, and local admin sessions with MFA or Tailscale capability-based operator authentication.
+- Versioned settings policies and compliance rules computed from facts the Hub measures, with an optional job block after a grace period.
+- A per-machine action catalogue shared by the console, `machine actions`, and the operator API.
+- A content-addressed artifact store, immutable package manifests and machine profiles, leased jobs with staged activation, verification, and rollback, and canary and stable deployment channels.
+- Signed multi-arch Hub images on GHCR with SBOM and provenance attestations.
+
+### Changed
+
+- Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
+- CI and Pages workflows pin every third-party action to a commit SHA (#190).
+
+### Fixed
+
+- The console shows typed states instead of raw booleans and implementation copy (#191).
+- `publish-agent-bundles.sh` accepts the bundles that `make agent-bundles` builds. The bundle layout now lives in one file, `ops/agent-bundle-layout.txt` (#192).
