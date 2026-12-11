@@ -1,0 +1,37 @@
+# Agent bootstrap bundle layout: every archive entry, in archive order.
+# ops/build-agent-bundles.sh packs exactly these entries, and
+# ops/publish-agent-bundles.sh and ops/docker/test-agent-bootstrap-image.sh
+# accept exactly these entries. TestHubLoadsOpsAgentBundleLayout
+# (internal/web) proves the Hub loads them.
+# Source: @version is the VERSION file, @agent is build/clawctl-agent-<os>-<arch>,
+# anything else is a path from the repository root.
+#
+# os     mode  entry                                                           source
+linux    0644  VERSION                                                         @version
+linux    0755  clawctl-agent                                                   @agent
+linux    0644  clawctl-agent.service                                           ops/clawctl-agent.service
+linux    0644  clawctl-hermes.service                                          ops/clawctl-hermes.service
+linux    0755  install-agent.sh                                                ops/install-agent.sh
+linux    0644  openclaw-gateway.service                                        ops/openclaw-gateway.service
+linux    0755  fleet-apply/clawctl-fleet-apply                                 ops/fleet/applier/clawctl-fleet-apply
+linux    0644  fleet-apply/clawctl-fleet-apply.path                            ops/fleet/applier/clawctl-fleet-apply.path
+linux    0644  fleet-apply/clawctl-fleet-apply.service                         ops/fleet/applier/clawctl-fleet-apply.service
+linux    0644  fleet-apply/clawctl-fleet-apply.timer                           ops/fleet/applier/clawctl-fleet-apply.timer
+linux    0755  fleet-apply/install.sh                                          ops/fleet/applier/install.sh
+linux    0644  fleet-apply/installer.py                                        ops/fleet/applier/installer.py
+linux    0755  fleet-apply/uninstall.sh                                        ops/fleet/applier/uninstall.sh
+linux    0644  fleet-apply/maintenance/conf/root.conf.example                  ops/maintenance/conf/root.conf.example
+linux    0755  fleet-apply/maintenance/disk-clean                              ops/maintenance/disk-clean
+linux    0755  fleet-apply/maintenance/install-timers.sh                       ops/maintenance/install-timers.sh
+linux    0644  fleet-apply/maintenance/journald/50-disk-clean.conf             ops/maintenance/journald/50-disk-clean.conf
+linux    0644  fleet-apply/maintenance/systemd/system/disk-clean-root.service  ops/maintenance/systemd/system/disk-clean-root.service
+linux    0644  fleet-apply/maintenance/systemd/system/disk-clean-root.timer    ops/maintenance/systemd/system/disk-clean-root.timer
+linux    0644  fleet-apply/maintenance/tmpfiles/00-disk-clean.conf             ops/maintenance/tmpfiles/00-disk-clean.conf
+darwin   0644  VERSION                                                         @version
+darwin   0755  clawctl-agent                                                   @agent
+darwin   0644  clawctl-agent.plist                                             ops/clawctl-agent.plist
+darwin   0755  install-agent-macos.sh                                          ops/install-agent-macos.sh
+windows  0644  VERSION                                                         @version
+windows  0755  clawctl-agent.exe                                               @agent
+windows  0644  clawctl-agent.task.xml                                          ops/clawctl-agent.task.xml
+windows  0755  install-agent-windows.ps1                                       ops/install-agent-windows.ps1

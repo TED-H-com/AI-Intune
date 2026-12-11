@@ -170,3 +170,43 @@ func (p *secretFetchSpy) Get(ctx context.Context, ref string) (secrets.Secret, e
 	p.calls++
 	return p.secretFailureProvider.Get(ctx, ref)
 }
+
+type bwsStatusProvider struct {
+	secretFailureProvider
+	status secrets.BackendStatus
+}
+
+func (p bwsStatusProvider) BWSStatus() secrets.BackendStatus { return p.status }
+
+func TestSecretsPageStatesBitwardenBackendAsTypedState(t *testing.T) {
+	s, _ := newServer(t)
+	names, err := operatorauth.NamesForPrefix("example.com/cap/clawctl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	for _, tc := range []struct {
+		status secrets.BackendStatus
+		want   string
+	}{
+		{secrets.BackendStatus{}, "Bitwarden Secrets Manager: Not configured"},
+		{secrets.BackendStatus{Configured: true}, "Bitwarden Secrets Manager: Not checked yet · use Test fetch on a bws:// reference"},
+		{secrets.BackendStatus{Configured: true, Reachable: true}, "Bitwarden Secrets Manager: Connected<"},
+		{secrets.BackendStatus{Configured: true, Reachable: true, LastErrorClass: "cache_io"}, "Bitwarden Secrets Manager: Connected · local cache write failed"},
+		{secrets.BackendStatus{Configured: true, LastErrorClass: "token_unavailable"}, "Bitwarden Secrets Manager: Unreachable · access token unavailable"},
+		{secrets.BackendStatus{Configured: true, LastErrorClass: "timeout"}, "Bitwarden Secrets Manager: Unreachable · request timed out"},
+		{secrets.BackendStatus{Configured: true, LastErrorClass: "new_class"}, "Bitwarden Secrets Manager: Unreachable · unrecognized error"},
+	} {
+		s.SetSecretProvider(bwsStatusProvider{status: tc.status})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, requestWithCapabilities(http.MethodGet, "/secrets", operatorauth.CapabilityNames{View: names.View, Admin: names.Admin}))
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, tc.want) {
+			t.Errorf("%+v: want %q in the secrets page (status %d)", tc.status, tc.want, rec.Code)
+		}
+		if tc.status.LastErrorClass != "" && strings.Contains(body, tc.status.LastErrorClass) {
+			t.Errorf("%+v: the secrets page shows the raw error class", tc.status)
+		}
+	}
+}

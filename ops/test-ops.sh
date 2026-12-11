@@ -15,6 +15,7 @@ INSTALL_AGENT_WINDOWS="$ROOT/ops/install-agent-windows.ps1"
 AGENT_TASK_XML="$ROOT/ops/clawctl-agent.task.xml"
 BUILD_AGENT_BUNDLES="$ROOT/ops/build-agent-bundles.sh"
 PUBLISH_AGENT_BUNDLES="$ROOT/ops/publish-agent-bundles.sh"
+AGENT_BUNDLE_LAYOUT="$ROOT/ops/agent-bundle-layout.txt"
 UPGRADE_AGENT="$ROOT/ops/upgrade-agent.sh"
 AGENT_UNIT="$ROOT/ops/clawctl-agent.service"
 TMP=$(mktemp -d)
@@ -1299,31 +1300,62 @@ linux_installer_names_macos_fixture() {
 		"$INSTALL_AGENT" --hub http://100.64.0.1:8787
 }
 
-make_publisher_bundle_fixture() {
-	local source_dir=$1 arch=$2 version=$3 payload=${4:-one} stage="$1/stage-$2"
-	local machine
-	rm -rf "$stage"
-	mkdir -p "$stage"
-	printf '%s\n' "$version" >"$stage/VERSION"
-	case "$arch" in
-		amd64) machine='\076\000' ;;
-		arm64) machine='\267\000' ;;
+# Write the smallest agent binary whose header the publisher accepts for OS/ARCH.
+write_agent_stub() {
+	local os=$1 arch=$2 out=$3 payload=${4:-one} machine
+	case "$os:$arch" in
+		linux:amd64) machine='\076\000' ;;
+		linux:arm64) machine='\267\000' ;;
+		darwin:amd64) machine='\007\000\000\001' ;;
+		darwin:arm64) machine='\014\000\000\001' ;;
+		windows:amd64) machine='\144\206' ;;
+		windows:arm64) machine='\144\252' ;;
 		*) return 99 ;;
 	esac
-	{
-		printf '\177ELF\002\001'
-		printf '\000%.0s' {1..12}
-		printf '%b%s' "$machine" "$payload"
-	} >"$stage/clawctl-agent"
-	printf '[Unit]\nDescription=fixture\n' >"$stage/clawctl-agent.service"
-	printf '[Unit]\nDescription=Hermes fixture\n' >"$stage/clawctl-hermes.service"
-	printf '[Unit]\nDescription=OpenClaw fixture\n' >"$stage/openclaw-gateway.service"
-	printf '#!/usr/bin/env bash\nprintf %s\n' "$payload" >"$stage/install-agent.sh"
-	chmod 0644 "$stage/VERSION" "$stage/clawctl-agent.service" "$stage/clawctl-hermes.service" "$stage/openclaw-gateway.service"
-	chmod 0755 "$stage/clawctl-agent" "$stage/install-agent.sh"
-	tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-		-cf - -C "$stage" VERSION clawctl-agent clawctl-agent.service clawctl-hermes.service install-agent.sh openclaw-gateway.service |
-		gzip -n >"$source_dir/clawctl-agent-bootstrap-linux-$arch.tar.gz"
+	case "$os" in
+		linux)
+			printf '\177ELF\002\001'
+			printf '\000%.0s' {1..12}
+			printf '%b%s' "$machine" "$payload"
+			;;
+		darwin)
+			printf '\317\372\355\376%b\000\000\000\000\002\000\000\000' "$machine"
+			printf '\000%.0s' {1..16}
+			;;
+		windows)
+			printf 'MZ'
+			printf '\000%.0s' {1..58}
+			printf '\200\000\000\000'
+			printf '\000%.0s' {1..64}
+			printf 'PE\000\000%b' "$machine"
+			printf '\000%.0s' {1..16}
+			printf '\002\000'
+			;;
+	esac >"$out"
+}
+
+# Pack STAGE into OUT with the entries ops/agent-bundle-layout.txt lists for OS.
+pack_layout_bundle() {
+	local os=$1 stage=$2 out=$3
+	local -a entries
+	mapfile -t entries < <(awk -v os="$os" '$1 == os { print $3 }' "$AGENT_BUNDLE_LAYOUT")
+	tar --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$stage" "${entries[@]}" |
+		gzip -n >"$out"
+}
+
+make_publisher_bundle_fixture() {
+	local source_dir=$1 arch=$2 version=$3 payload=${4:-one} stage="$1/stage-$2" mode entry source
+	rm -rf "$stage"
+	while read -r _ mode entry source; do
+		mkdir -p "$(dirname "$stage/$entry")"
+		case "$source" in
+			@version) printf '%s\n' "$version" >"$stage/$entry" ;;
+			@agent) write_agent_stub linux "$arch" "$stage/$entry" "$payload" || return ;;
+			*) cp "$ROOT/$source" "$stage/$entry" ;;
+		esac
+		chmod "$mode" "$stage/$entry"
+	done < <(awk '$1 == "linux"' "$AGENT_BUNDLE_LAYOUT")
+	pack_layout_bundle linux "$stage" "$source_dir/clawctl-agent-bootstrap-linux-$arch.tar.gz"
 }
 
 non_elf_agent_bundle_publisher_fixture() {
@@ -1339,9 +1371,7 @@ non_elf_agent_bundle_publisher_fixture() {
 		printf '\000%.0s' {1..16}
 	} >"$stage/clawctl-agent"
 	chmod 0755 "$stage/clawctl-agent"
-	tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$stage" \
-		VERSION clawctl-agent clawctl-agent.service clawctl-hermes.service install-agent.sh openclaw-gateway.service \
-		| gzip -n >"$source_dir/clawctl-agent-bootstrap-linux-amd64.tar.gz"
+	pack_layout_bundle linux "$stage" "$source_dir/clawctl-agent-bootstrap-linux-amd64.tar.gz"
 	"$PUBLISH_AGENT_BUNDLES" --version "$version" --source-dir "$source_dir" --state-dir "$state_dir"
 }
 
@@ -1355,9 +1385,7 @@ wrong_arch_agent_bundle_publisher_fixture() {
 	# 檔名仍是 amd64，但 payload 的 ELF e_machine 明確標成 arm64。
 	make_publisher_bundle_fixture "$source_dir" amd64 "$version" one || return
 	printf '\267\000' | dd of="$source_dir/stage-amd64/clawctl-agent" bs=1 seek=18 conv=notrunc status=none || return
-	tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$source_dir/stage-amd64" \
-		VERSION clawctl-agent clawctl-agent.service clawctl-hermes.service install-agent.sh openclaw-gateway.service \
-		| gzip -n >"$source_dir/clawctl-agent-bootstrap-linux-amd64.tar.gz"
+	pack_layout_bundle linux "$source_dir/stage-amd64" "$source_dir/clawctl-agent-bootstrap-linux-amd64.tar.gz"
 	"$PUBLISH_AGENT_BUNDLES" --version "$version" --source-dir "$source_dir" --state-dir "$state_dir"
 }
 
@@ -1384,17 +1412,10 @@ agent_bundle_publisher_fixture() {
 }
 
 make_darwin_publisher_bundle_fixture() {
-	local source_dir=$1 arch=$2 version=$3 defect=${4:-valid} stage="$1/darwin-$2" machine
+	local source_dir=$1 arch=$2 version=$3 defect=${4:-valid} stage="$1/darwin-$2"
 	mkdir -p "$stage"
 	printf '%s\n' "$version" >"$stage/VERSION"
-	case "$arch" in
-		amd64) machine='\007\000\000\001' ;;
-		arm64) machine='\014\000\000\001' ;;
-	esac
-	{
-		printf '\317\372\355\376%b\000\000\000\000\002\000\000\000' "$machine"
-		printf '\000%.0s' {1..16}
-	} >"$stage/clawctl-agent"
+	write_agent_stub darwin "$arch" "$stage/clawctl-agent" || return
 	cp "$ROOT/ops/clawctl-agent.plist" "$stage/clawctl-agent.plist"
 	cp "$INSTALL_AGENT_MACOS" "$stage/install-agent-macos.sh"
 	case "$defect" in
@@ -1407,9 +1428,7 @@ make_darwin_publisher_bundle_fixture() {
 	esac
 	chmod 0644 "$stage/VERSION" "$stage/clawctl-agent.plist"
 	chmod 0755 "$stage/clawctl-agent" "$stage/install-agent-macos.sh"
-	tar --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$stage" \
-		VERSION clawctl-agent clawctl-agent.plist install-agent-macos.sh |
-		gzip -n >"$source_dir/clawctl-agent-bootstrap-darwin-$arch.tar.gz"
+	pack_layout_bundle darwin "$stage" "$source_dir/clawctl-agent-bootstrap-darwin-$arch.tar.gz"
 }
 
 darwin_publisher_fixture() {
@@ -1439,9 +1458,7 @@ darwin_publisher_fixture() {
 			membership) rm "$source_dir"/clawctl-agent-bootstrap-darwin-*.tar.gz ;;
 			changed)
 				printf '\001' | dd of="$source_dir/darwin-amd64/clawctl-agent" bs=1 seek=20 conv=notrunc status=none
-				tar --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$source_dir/darwin-amd64" \
-					VERSION clawctl-agent clawctl-agent.plist install-agent-macos.sh |
-					gzip -n >"$source_dir/clawctl-agent-bootstrap-darwin-amd64.tar.gz"
+				pack_layout_bundle darwin "$source_dir/darwin-amd64" "$source_dir/clawctl-agent-bootstrap-darwin-amd64.tar.gz"
 				;;
 			existing-partial)
 				rm "$release/clawctl-agent-bootstrap-darwin-arm64.tar.gz"
@@ -1460,22 +1477,10 @@ darwin_publisher_fixture() {
 }
 
 make_windows_publisher_bundle_fixture() {
-	local source_dir=$1 arch=$2 version=$3 defect=${4:-valid} stage="$1/windows-$2" machine
+	local source_dir=$1 arch=$2 version=$3 defect=${4:-valid} stage="$1/windows-$2"
 	mkdir -p "$stage"
 	printf '%s\n' "$version" >"$stage/VERSION"
-	case "$arch" in
-		amd64) machine='\144\206' ;;
-		arm64) machine='\144\252' ;;
-	esac
-	{
-		printf 'MZ'
-		printf '\000%.0s' {1..58}
-		printf '\200\000\000\000'
-		printf '\000%.0s' {1..64}
-		printf 'PE\000\000%b' "$machine"
-		printf '\000%.0s' {1..16}
-		printf '\002\000'
-	} >"$stage/clawctl-agent.exe"
+	write_agent_stub windows "$arch" "$stage/clawctl-agent.exe" || return
 	cp "$AGENT_TASK_XML" "$stage/clawctl-agent.task.xml"
 	cp "$INSTALL_AGENT_WINDOWS" "$stage/install-agent-windows.ps1"
 	case "$defect" in
@@ -1489,9 +1494,7 @@ make_windows_publisher_bundle_fixture() {
 	esac
 	chmod 0644 "$stage/VERSION" "$stage/clawctl-agent.task.xml"
 	chmod 0755 "$stage/clawctl-agent.exe" "$stage/install-agent-windows.ps1"
-	tar --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$stage" \
-		VERSION clawctl-agent.exe clawctl-agent.task.xml install-agent-windows.ps1 |
-		gzip -n >"$source_dir/clawctl-agent-bootstrap-windows-$arch.tar.gz"
+	pack_layout_bundle windows "$stage" "$source_dir/clawctl-agent-bootstrap-windows-$arch.tar.gz"
 }
 
 windows_publisher_fixture() {
@@ -1521,9 +1524,7 @@ windows_publisher_fixture() {
 			membership) rm "$source_dir"/clawctl-agent-bootstrap-windows-*.tar.gz ;;
 			changed)
 				printf '\001' | dd of="$source_dir/windows-amd64/clawctl-agent.exe" bs=1 seek=20 conv=notrunc status=none
-				tar --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$source_dir/windows-amd64" \
-					VERSION clawctl-agent.exe clawctl-agent.task.xml install-agent-windows.ps1 |
-					gzip -n >"$source_dir/clawctl-agent-bootstrap-windows-amd64.tar.gz"
+				pack_layout_bundle windows "$source_dir/windows-amd64" "$source_dir/clawctl-agent-bootstrap-windows-amd64.tar.gz"
 				;;
 			existing-partial)
 				rm "$release/clawctl-agent-bootstrap-windows-arm64.tar.gz"
@@ -1539,6 +1540,65 @@ windows_publisher_fixture() {
 		[[ ! -e "$release" ]] || return 95
 	fi
 	[[ -z "$(ls -A "$temp_dir")" ]] || return 96
+}
+
+# Build all six bundles with the real builder. It writes to <root>/build, so
+# run a copy of ops/ under a fixture root instead of the checkout.
+build_fixture_bundles() {
+	local root=$1 version=$2 os arch
+	mkdir -p "$root/build"
+	cp -R "$ROOT/ops" "$root/ops"
+	for os in linux darwin windows; do
+		for arch in amd64 arm64; do
+			write_agent_stub "$os" "$arch" "$root/build/clawctl-agent-$os-$arch" || return
+		done
+		"$root/ops/build-agent-bundles.sh" "$version" "$os" >/dev/null || return
+	done
+}
+
+built_bundles_publish_fixture() {
+	local fixture="$TMP/built-bundles-publish" version=built-bundles
+	local root="$fixture/root" state_dir="$fixture/state" temp_dir="$fixture/tmp" release name
+	mkdir -p "$state_dir" "$temp_dir"
+	chmod 0700 "$state_dir"
+	build_fixture_bundles "$root" "$version" || return
+	TMPDIR="$temp_dir" "$PUBLISH_AGENT_BUNDLES" --version "$version" --source-dir "$root/build" --state-dir "$state_dir" || return
+	release="$state_dir/agent-bootstrap/$version"
+	[[ "$(wc -l <"$release/SHA256SUMS")" == 6 ]] || return 91
+	(cd "$release" && sha256sum --quiet -c SHA256SUMS) || return 92
+	for name in "$root"/build/clawctl-agent-bootstrap-*.tar.gz; do
+		cmp -s "$name" "$release/${name##*/}" || return 93
+	done
+	[[ -z "$(ls -A "$temp_dir")" ]] || return 94
+}
+
+# Repack the real Linux amd64 bundle with one bad entry; nothing may publish.
+bad_entry_bundle_publish_fixture() {
+	local mode=$1 fixture="$TMP/bad-entry-bundle-$1" version=bad-entry
+	local root="$fixture/root" state_dir="$fixture/state" temp_dir="$fixture/tmp" stage="$fixture/stage"
+	local bundle="$fixture/root/build/clawctl-agent-bootstrap-linux-amd64.tar.gz"
+	local -a entries
+	mkdir -p "$state_dir" "$temp_dir" "$stage"
+	chmod 0700 "$state_dir"
+	build_fixture_bundles "$root" "$version" || return
+	tar -xzf "$bundle" -C "$stage" || return
+	mapfile -t entries < <(tar -tzf "$bundle")
+	case "$mode" in
+		extra) printf 'extra\n' >"$stage/fleet-apply/extra"; entries+=(fleet-apply/extra) ;;
+		traversal) printf 'escape\n' >"$fixture/escape"; entries+=(../escape) ;;
+		absolute) printf 'absolute\n' >"$fixture/absolute"; entries+=("$fixture/absolute") ;;
+		symlink) ln -sf /etc/passwd "$stage/${entries[-1]}" ;;
+		missing) unset 'entries[-1]' ;;
+		*) return 99 ;;
+	esac
+	tar -P --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$stage" "${entries[@]}" |
+		gzip -n >"$bundle"
+	if TMPDIR="$temp_dir" "$PUBLISH_AGENT_BUNDLES" --version "$version" --source-dir "$root/build" --state-dir "$state_dir"; then
+		return 90
+	fi
+	[[ ! -e "$state_dir/agent-bootstrap/$version" ]] || return 91
+	[[ -z "$(ls -A "$temp_dir")" ]] || return 92
+	return 1
 }
 
 # --- Hub rollback：舊 binary 不得在看不懂新版 evidence ledger 時直接起來。
@@ -1572,6 +1632,15 @@ done
 for windows_case in valid partial wrong-arch non-executable dll elf task installer version symlink membership changed existing-partial; do
 	run windows_publisher_fixture "$windows_case"
 	expect "Windows publisher validates immutable release: $windows_case" 0 true
+done
+
+run built_bundles_publish_fixture
+expect 'agent bundle publisher publishes every bundle the builder makes' 0 has 'Agent bootstrap built-bundles published.'
+
+for bad_entry_case in extra traversal absolute symlink missing; do
+	run bad_entry_bundle_publish_fixture "$bad_entry_case"
+	expect "agent bundle publisher refuses a bundle entry outside the layout: $bad_entry_case" 1 \
+		has "Nothing was published. Rebuild with 'make agent-bundles VERSION=bad-entry' and publish again."
 done
 
 run bash -n "$UPGRADE_AGENT"
@@ -1943,6 +2012,9 @@ expect 'Hub install publishes matching Agent bundles before starting the service
 
 run grep -Fq "'ops/publish-agent-bundles.sh'" "$UPGRADE_HUB"
 expect 'Hub dirty-version calculation includes the bundle publisher' 0 is_silent
+
+run grep -Fq "'ops/agent-bundle-layout.txt'" "$UPGRADE_HUB"
+expect 'Hub dirty-version calculation includes the bundle layout' 0 is_silent
 
 run bash -n "$STAGE_HUB_UNIT"
 expect 'stage-hub-unit shell syntax valid' 0 is_silent

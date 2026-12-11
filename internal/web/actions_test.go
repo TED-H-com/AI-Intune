@@ -1295,8 +1295,8 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 		t.Fatalf("撤銷失敗：%d %s", rec.Code, rec.Body.String())
 	} else {
 		for _, want := range []string{
-			"已撤銷 pending enrollment ticket", "revoked_at=", "token_was_expired=false",
-			"名字打錯了",
+			"已撤銷 pending enrollment ticket", "撤銷時間 ", "票撤銷時未過期",
+			"理由：名字打錯了",
 			"名冊列保留", "管理分母變化 0", "active agent credential 未受影響",
 			"此結果已留存",
 		} {

@@ -23,7 +23,7 @@ func TestBootstrapBundlesCarryTheTargetInstallerAndService(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"build-agent-bundles.sh", "install-agent.sh", "install-agent-macos.sh",
+	for _, name := range []string{"build-agent-bundles.sh", "agent-bundle-layout.txt", "install-agent.sh", "install-agent-macos.sh",
 		"install-agent-windows.ps1", "clawctl-agent.service", "clawctl-hermes.service",
 		"openclaw-gateway.service", "clawctl-agent.plist", "clawctl-agent.task.xml"} {
 		if err := os.WriteFile(filepath.Join(root, "ops", name), []byte(readOpsFile(t, name)), 0o700); err != nil {

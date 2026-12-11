@@ -783,9 +783,13 @@ func (s *Server) doRevokeToken(w http.ResponseWriter, r *http.Request) {
 	if reason != "" {
 		reasonReceipt = reason
 	}
+	expiry := "票撤銷時未過期"
+	if result.TokenWasExpired {
+		expiry = "票撤銷時已過期"
+	}
 	detail := fmt.Sprintf(
-		"reason=%q；revoked_at=%s；token_was_expired=%t；名冊列保留；管理分母變化 0；active agent credential 未受影響。",
-		reasonReceipt, result.RevokedAt.Local().Format("2006-01-02 15:04:05 MST"), result.TokenWasExpired)
+		"理由：%s；撤銷時間 %s；%s；名冊列保留；管理分母變化 0；active agent credential 未受影響。",
+		reasonReceipt, result.RevokedAt.Local().Format("2006-01-02 15:04:05 MST"), expiry)
 	s.render(w, r, "action.html", page{
 		Title: headline, Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),

@@ -51,6 +51,7 @@ func TestDiskHandoffScreenshotFixtures(t *testing.T) {
 		if !bytes.Contains(body, []byte("</html>")) || bytes.Contains(bytes.ReplaceAll(body, []byte("<script data-audit-reason>"), nil), []byte("<script")) || bytes.Contains(body, []byte("ZgotmplZ")) {
 			t.Fatalf("invalid fixture %s: %s", f.name, body)
 		}
+		assertRenderedInterfaceCopy(t, f.name, string(body))
 		if dir != "" {
 			if e := os.MkdirAll(dir, 0755); e != nil {
 				t.Fatal(e)
