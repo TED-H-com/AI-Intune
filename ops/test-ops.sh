@@ -1135,6 +1135,16 @@ agent_installer_complete_fixture() (
 	keyed_fixture_run || return 153
 	[[ ! -e "$fixture/enroll-token" ]] || return 154
 	grep -Fq 'enroll --hub https://hub.example.com --token-file' "$log" || return 155
+	# A keyed package from a Hub on this machine enrolls at loopback without Tailscale.
+	printf '%s\n' 'http://127.0.0.1:8787' >"$fixture/hub-url"
+	printf '%s\n' 'one-time-token' >"$fixture/enroll-token"
+	chmod 0600 "$fixture/enroll-token"
+	rm -f "$log"
+	keyed_fixture_run --reenroll || return 156
+	grep -Fq "enroll --hub http://127.0.0.1:8787 --token-file $fixture/enroll-token" "$log" || return 157
+	grep -Fq 'Tailscale: skipped (Hub on this machine)' "$fixture/keyed-output" || return 158
+	grep -Fq 'tailscale=skipped' "$fixture/keyed-output" || return 159
+	! grep -q 'tailscale' "$log" || return 159
 	# Proxy cases reuse the full installer mocks, including fresh install and rollback.
 	local dropin="$system_unit_dir/clawctl-agent.service.d/10-proxy.conf"
 	proxy_fixture_run() {

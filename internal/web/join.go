@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teddashh/AI-Intune/internal/agenthub"
 	"github.com/teddashh/AI-Intune/internal/clientip"
 	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorendpoint"
 	"github.com/teddashh/AI-Intune/internal/store"
 	"github.com/teddashh/AI-Intune/internal/tailnet"
 )
@@ -51,8 +51,8 @@ func (s *Server) joinRoutes(mux *http.ServeMux) []string {
 	return patterns
 }
 func validJoinHub(base string) bool {
-	u, err := operatorendpoint.ParsePublicURL(base)
-	return err == nil && u.Scheme() == "https"
+	_, err := agenthub.Parse(base)
+	return err == nil && strings.HasPrefix(base, "https://")
 }
 
 func (s *Server) joinScript(w http.ResponseWriter, r *http.Request) {

@@ -23,6 +23,7 @@ import (
 	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
 	"github.com/teddashh/AI-Intune/internal/state"
 	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/teddashh/AI-Intune/internal/web"
 )
 
 type machineChannelOperatorRequest struct {
@@ -866,6 +867,10 @@ func (h *hub) handleCreateOperatorEnrollTokenRevocation(w http.ResponseWriter, r
 
 func (h *hub) handlePreviewOperatorEnrollToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if err := web.EnrollmentRefusal(h.publicURL); err != nil {
+		writeErr(w, http.StatusConflict, "ENROLLMENT_UNAVAILABLE", err.Error())
+		return
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
@@ -897,6 +902,10 @@ func (h *hub) handleCreateOperatorEnrollToken(w http.ResponseWriter, r *http.Req
 	// canonical service path must retain the same authority evidence.
 	actor := operatorActor(r)
 	w.Header().Set("Cache-Control", "no-store")
+	if err := web.EnrollmentRefusal(h.publicURL); err != nil {
+		h.rejectOperatorEnrollTokenTransport(w, r, actor, http.StatusConflict, "ENROLLMENT_UNAVAILABLE", err.Error())
+		return
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorEnrollTokenTransport(w, r, actor, http.StatusUnsupportedMediaType,

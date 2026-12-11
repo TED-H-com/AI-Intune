@@ -67,7 +67,9 @@
   {{if and $limit.State.Set $limit.State.AtLimit}}
   <p><span class="st amber">已達註冊上限</span> —— {{$limit.NextStep}}</p>
   {{end}}
-  {{if .Access.CanAdmin}}
+  {{if .EnrollmentRefusal}}
+  <p><span class="st amber">Enrollment unavailable</span> —— {{.EnrollmentRefusal}}</p>
+  {{else if .Access.CanAdmin}}
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>管理方式</span><select name="monitor_only"><option value="false">Managed / 允許執行核准的作業</option><option value="true">Monitor only / 只監控</option></select></label>
     <label><span class="field-label">機器名稱</span>
@@ -100,7 +102,7 @@
     </tr>
     {{end}}</tbody>
   </table>
-  {{if $.Access.CanAdmin}}{{range .Tailnet.Unenrolled}}
+  {{if and $.Access.CanAdmin (not $.EnrollmentRefusal)}}{{range .Tailnet.Unenrolled}}
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>管理方式</span><select name="monitor_only"><option value="false">Managed / 允許執行核准的作業</option><option value="true">Monitor only / 只監控</option></select></label>
     <label><span class="sr-only">名冊名稱（目前 {{.Hostname}}）</span>

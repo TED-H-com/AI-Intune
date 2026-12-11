@@ -331,6 +331,9 @@ func splitDBPath(dbPath string) (parent, base string, err error) {
 
 func openTrustedParent(parentPath string) (int, error) {
 	resolved, err := filepath.EvalSymlinks(parentPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return -1, fmt.Errorf("data directory %s does not exist. Create it, then start again: install -d -m 700 %s", parentPath, parentPath)
+	}
 	if err != nil {
 		return -1, fmt.Errorf("resolve ledger parent %s: %w", parentPath, err)
 	}
@@ -390,7 +393,7 @@ func validatePrivateParent(path string, stat *unix.Stat_t) error {
 		return fmt.Errorf("ledger parent is not owned by euid %d: %s", os.Geteuid(), path)
 	}
 	if stat.Mode&0o077 != 0 {
-		return fmt.Errorf("ledger parent must be private (no group/other permissions): %s", path)
+		return fmt.Errorf("data directory %s is readable by group or other. Make it private, then start again: chmod 700 %s", path, path)
 	}
 	return nil
 }

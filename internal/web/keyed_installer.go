@@ -35,6 +35,10 @@ func (s *Server) downloadKeyedInstaller(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Configure the operator public URL before downloading a keyed installer", http.StatusConflict)
 		return
 	}
+	if err := EnrollmentRefusal(s.hubBase); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if s.agentBundles == nil || (arch != "amd64" && arch != "arm64") {
 		http.Error(w, "Keyed installer unavailable", http.StatusNotFound)
 		return

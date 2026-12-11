@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teddashh/AI-Intune/internal/agenthub"
 	"github.com/teddashh/AI-Intune/internal/chat"
 	"github.com/teddashh/AI-Intune/internal/clientip"
 	"github.com/teddashh/AI-Intune/internal/compliance"
@@ -166,6 +167,15 @@ func (s *Server) SetOperatorService(service *operator.Service) {
 // SetHubBase sets the configured address agents should use to reach this Hub.
 // The serve path supplies the same publicBase used by reports.
 func (s *Server) SetHubBase(base string) { s.hubBase = strings.TrimRight(base, "/") }
+
+// EnrollmentRefusal is why a Hub whose public URL is base hands out no ticket
+// or installer: its agents would refuse base. An empty base carries no URL.
+func EnrollmentRefusal(base string) error {
+	if base == "" {
+		return nil
+	}
+	return agenthub.CheckPublicURL(base)
+}
 
 // SetRetentionPolicy installs the already-validated runtime policy used by
 // automatic and operator-initiated maintenance. An invalid policy is rejected
@@ -609,8 +619,10 @@ type page struct {
 	// It is never a confirmation value: the preview service still validates the
 	// submitted display name and the create step freezes its own digest/key.
 	EnrollmentName     string
+	EnrollmentRefusal  string
 	HTTPSInstaller     bool
 	TailscaleInstaller bool
+	LoopbackInstaller  bool
 	AgentBundles       []agentBundleView
 	AgentInstallers    []agentInstallerView
 }
@@ -1693,6 +1705,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 	data.HTTPSInstaller = strings.HasPrefix(s.hubBase, "https://")
 	data.TailscaleInstaller = strings.HasPrefix(s.hubBase, "http://100.")
+	data.LoopbackInstaller = agenthub.Loopback(s.hubBase)
+	if err := EnrollmentRefusal(s.hubBase); err != nil {
+		data.EnrollmentRefusal = err.Error()
+	}
 	data.AgentInstallers = agentInstallerCommands(s.agentBundles, s.hubBase)
 	if len(data.SubNav.Items) == 0 {
 		data.SubNav = subNavigationFor(data)
