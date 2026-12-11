@@ -202,7 +202,7 @@ func TestMarkdownCodeLineReferences(t *testing.T) {
 		{"`ops/install-hub.sh:214`, `site/app.js:3`, `.github/workflows/ci.yml:40`",
 			[]string{"ops/install-hub.sh:214", "site/app.js:3", ".github/workflows/ci.yml:40"}},
 		{"`internal/store/deploy.go` and `Store.RecordVerification`", nil},
-		{"`127.0.0.1:8770`, `golang:1.27.4-bookworm`, `ghcr.io/ted-h-com/clawctl-hub:v1`", nil},
+		{"`127.0.0.1:8770`, `golang:1.27.5-bookworm`, `ghcr.io/ted-h-com/clawctl-hub:v1`", nil},
 		{"`--report-at 08:00`, `http://localhost:8788/`, `file:///var/lib/x/token.env#TOKEN`", nil},
 	} {
 		if got := markdownCodeLineRE.FindAllString(tc.text, -1); !slices.Equal(got, tc.want) {

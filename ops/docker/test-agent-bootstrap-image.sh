@@ -21,7 +21,8 @@ done
 cmp "$work/SHA256SUMS" "$dir/SHA256SUMS" || fail 'SHA256SUMS does not match all six archives'
 (cd -- "$dir" && sha256sum -c SHA256SUMS)
 
-printf '%s\n' VERSION clawctl-agent clawctl-agent.plist install-agent-macos.sh > "$work/entries"
+layout=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/agent-bundle-layout.txt
+awk '$1 == "darwin" { print $3 }' "$layout" > "$work/entries"
 printf '%s\n' "$version" > "$work/VERSION"
 for arch in amd64 arm64; do
   archive="$dir/clawctl-agent-bootstrap-darwin-$arch.tar.gz"

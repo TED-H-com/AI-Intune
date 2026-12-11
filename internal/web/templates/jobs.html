@@ -61,7 +61,7 @@
 <tr>
   <td class="mono"><a href="/jobs/{{.JobID}}">{{short .JobID 8}}</a><br><span class="small dim" title="{{.DesiredID}}">desired {{short .DesiredID 8}}</span></td>
   <td class="name"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span></td>
-  <td><span class="mono">{{.ResourceKind}}/{{.ResourceID}}</span><br><span class="small dim">revision {{.Revision}} · timeout {{.ExecutionTimeoutSeconds}} 秒 · irreversible={{.Irreversible}}</span><br>{{with .ArtifactDigest}}<span class="small mono dim" title="{{deref .}}">digest {{short (deref .) 18}}</span>{{else}}<span class="small dim">digest 未記錄</span>{{end}} <span class="small dim">({{.ArtifactDigestStatus}})</span></td>
+  <td><span class="mono">{{.ResourceKind}}/{{.ResourceID}}</span><br><span class="small dim">revision {{.Revision}} · timeout {{.ExecutionTimeoutSeconds}} 秒 · {{if .Irreversible}}不可逆變更{{else}}可逆變更{{end}}</span><br>{{with .ArtifactDigest}}<span class="small mono dim" title="{{deref .}}">digest {{short (deref .) 18}}</span>{{else}}<span class="small dim">digest 未記錄</span>{{end}} <span class="small dim">({{.ArtifactDigestStatus}})</span></td>
   <td><span class="{{jobStateClass .State}}">{{.State}}</span><br><span class="small dim">{{jobLeaseLabel .LeaseStatus .LeaseExpiresAt $p.Result.EvaluatedAt}}</span></td>
   <td class="small"><span class="mono">{{.CreatedAt.Local.Format "01-02 15:04:05"}}</span><br><span class="dim">{{timeOrDash .TerminalAt}}</span></td>
   <td>{{.EventCount}}{{with .LastEventReceivedAt}}<br><span class="small dim">最後 {{.Local.Format "01-02 15:04:05"}}</span>{{end}}</td>

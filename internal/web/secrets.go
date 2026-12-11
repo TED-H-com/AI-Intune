@@ -51,11 +51,43 @@ func (s *Server) secretsPage(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(rows)
 		return
 	}
-	status := secrets.BackendStatus{LastErrorClass: "not_configured"}
+	status := secrets.BackendStatus{}
 	if p, ok := s.secretProvider.(interface{ BWSStatus() secrets.BackendStatus }); ok {
 		status = p.BWSStatus()
 	}
-	s.render(w, r, "secrets.html", page{Title: "Secrets", Nav: "secrets", Secrets: rows, BWSStatus: status})
+	s.render(w, r, "secrets.html", page{Title: "Secrets", Nav: "secrets", Secrets: rows, BWSState: bwsStateLabel(status)})
+}
+
+// bwsErrorLabels names each closed-vocabulary error class that the Bitwarden
+// Secrets Manager backend reports.
+var bwsErrorLabels = map[string]string{
+	"token_unavailable": "access token unavailable",
+	"timeout":           "request timed out",
+	"command_failed":    "bws command failed",
+	"invalid_json":      "unreadable response",
+	"ambiguous_key":     "duplicate secret key",
+	"ambiguous_project": "duplicate project name",
+	"cache_io":          "local cache write failed",
+}
+
+// bwsStateLabel states the Bitwarden Secrets Manager backend on the secrets page.
+func bwsStateLabel(status secrets.BackendStatus) string {
+	issue, known := bwsErrorLabels[status.LastErrorClass]
+	if !known && status.LastErrorClass != "" {
+		issue = "unrecognized error"
+	}
+	switch {
+	case !status.Configured:
+		return "Not configured"
+	case status.Reachable && issue == "":
+		return "Connected"
+	case status.Reachable:
+		return "Connected · " + issue
+	case issue != "":
+		return "Unreachable · " + issue
+	default:
+		return "Not checked yet · use Test fetch on a bws:// reference"
+	}
 }
 
 // secretTest accepts only references already present in the configured inventory.

@@ -78,7 +78,7 @@ func (s *Store) DiskOwnershipGet(machine, scope string) (DiskOwnership, error) {
 		out.HandoffBlockers = append(out.HandoffBlockers, "Prepare a disabled Hub apply schedule with the current policy and script.")
 	}
 	if !s.DiskOpsWritesEnabled() {
-		out.HandoffBlockers = append(out.HandoffBlockers, "Enable the Hub disk writes flag before handoff.")
+		out.HandoffBlockers = append(out.HandoffBlockers, "Enable disk writes in Hub configuration before handoff.")
 	}
 	if scope == "root" {
 		out.HandoffBlockers = append(out.HandoffBlockers, "Admin-installed reviewed root helper unavailable; scope stays local-owned.")

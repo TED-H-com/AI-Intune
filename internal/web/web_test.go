@@ -1455,7 +1455,7 @@ func TestFirstScreenDoesNotContradictItself(t *testing.T) {
 	if strings.Contains(head, "沒有需要處理的事") {
 		t.Error("第一屏宣稱沒事，但下面列著發現 —— 這是在洗掉 unknown")
 	}
-	if !strings.Contains(head, "講不清楚") {
+	if !strings.Contains(head, "筆發現列在下方") {
 		t.Errorf("第一屏沒有把待確認的事情算進來，實際內容：%s", head)
 	}
 	if !strings.Contains(body, "這個設定檔裡沒有任何過期欄位") {
