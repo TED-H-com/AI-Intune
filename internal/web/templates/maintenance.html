@@ -68,7 +68,7 @@
 
 <h2>磁碟清理</h2>
 <div class="panel">
-  <p>這一節只讀。Hub 用機器自己的磁碟觀測做判決；腳本的 attention 只是提示。發布、預覽執行與 canary 在 operator JSON 與 clawctl-operator，不在這一頁。</p>
+  <p>這一節唯讀。判決依機器回報的磁碟觀測；attention 欄是腳本提示，不影響判決。發布、預覽執行與 canary 請用 clawctl-operator。</p>
   {{if $m.DiskClean}}
   <table><thead><tr><th>機器</th><th>判決</th><th>過期</th><th>摘要相符</th><th>磁碟</th><th>attention</th><th>root 摘要</th></tr></thead><tbody>
   {{range $m.DiskClean}}<tr>

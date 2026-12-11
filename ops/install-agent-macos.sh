@@ -25,7 +25,7 @@ cleanup() {
 usage() {
   echo "Usage: $0 --hub URL [--token TOKEN | --token-file FILE] [--binary FILE]"
   echo "  --hub http://<tailscale-ipv4>:<port>  (same address as the operator UI)"
-  echo "  --hub https://<hostname>[:port]       (experimental Cloudflare Tunnel; agent check-in only)"
+  echo "  --hub https://<hostname>[:port]       (Cloudflare Tunnel; agent check-in only)"
 }
 
 HUB=""
@@ -54,7 +54,7 @@ agent_hub_port() {
 }
 
 # http:// is the operator UI address: a literal Tailscale IPv4 and an explicit port.
-# https:// is an experimental Cloudflare Tunnel for agent check-in only.
+# https:// is a Cloudflare Tunnel for agent check-in only.
 accept_agent_hub_url() {
   local rest ip port host o1 o2 o3 o4 extra
   extra=""
