@@ -63,15 +63,15 @@ func TestLifecycleWebPreviewMakesBearerImpactExplicitAndApplyReplays(t *testing.
 
 	preview, form := previewMachineLifecycleForm(t, s, machineID, store.MachineLifecycleRetired, "replace hardware")
 	detailBase := "/machines/" + machineID
-	assertSubNavigationBody(t, s, "生命週期預覽頁", preview.Body.String(), "裝置詳細資料子選單", "動作", map[string]string{
-		sectionHref(detailBase, "machine-overview"):     "概觀",
-		sectionHref(detailBase, "monitor"):              "監視",
-		sectionHref(detailBase, "properties"):           "屬性",
-		sectionHref(detailBase, "apps-and-credentials"): "應用與憑證",
-		sectionHref(detailBase, "jobs"):                 "工作單",
-		sectionHref(detailBase, "actions"):              "動作",
-		detailBase + "/timeline":                        "事件時間軸",
-		detailBase + "/data":                            "資料",
+	assertSubNavigationBody(t, s, "生命週期預覽頁", preview.Body.String(), "Device details navigation", "Actions", map[string]string{
+		sectionHref(detailBase, "machine-overview"):     "Overview",
+		sectionHref(detailBase, "monitor"):              "Monitor",
+		sectionHref(detailBase, "properties"):           "Properties",
+		sectionHref(detailBase, "apps-and-credentials"): "Apps and credentials",
+		sectionHref(detailBase, "jobs"):                 "Jobs",
+		sectionHref(detailBase, "actions"):              "Actions",
+		detailBase + "/timeline":                        "Event timeline",
+		detailBase + "/data":                            "Data",
 	})
 	for _, want := range []string{
 		"active → retired", "有保留的 bearer", "authentication 允許 → 拒絕",

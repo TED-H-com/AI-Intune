@@ -210,8 +210,15 @@ func TestDeploymentInterfacesExcludeResponsibilityCopy(t *testing.T) {
 // booleans printed where a typed state belongs.
 func TestRenderedInterfaceCopy(t *testing.T) {
 	s, pages := interfacePreviewServer(t)
-	for name, path := range pages {
-		assertRenderedInterfaceCopy(t, name, get(t, s, path))
+	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		for name, path := range pages {
+			assertRenderedInterfaceCopy(t, string(locale)+" "+name, getInLanguage(t, s, path, string(locale)))
+		}
+		path, filters := enrollmentPathPages(t, string(locale), locale, "copy-review-node")
+		for _, page := range path {
+			assertRenderedInterfaceCopy(t, string(locale)+" "+page.name, page.response.Body.String())
+		}
+		assertRenderedInterfaceCopy(t, string(locale)+" device filter", filters)
 	}
 }
 

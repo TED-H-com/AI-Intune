@@ -49,11 +49,13 @@ func newServer(t *testing.T) (*Server, *store.Store) {
 
 func get(t *testing.T, s *Server, path string) string {
 	t.Helper()
-	mux := http.NewServeMux()
-	s.Routes(mux)
-	rec := httptest.NewRecorder()
-	req := verifiedWebRequest(httptest.NewRequest("GET", path, nil), "example.com/cap/clawctl-view")
-	mux.ServeHTTP(rec, req)
+	return getInLanguage(t, s, path, "")
+}
+
+// getInLanguage is get with an Accept-Language header; "" sends none.
+func getInLanguage(t *testing.T, s *Server, path, acceptLanguage string) string {
+	t.Helper()
+	rec := getWithLanguage(t, s, path, nil, acceptLanguage)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s = %d，內容：%s", path, rec.Code, rec.Body.String())
 	}
@@ -635,15 +637,15 @@ func TestAdminCenterShellAndOverviewSummary(t *testing.T) {
 		body := get(t, s, path)
 		for _, want := range []string{
 			`class="topbar"`,
-			`aria-label="主要導覽"`,
+			`aria-label="Primary navigation"`,
 			`id="main-content"`,
 			`href="/apps"`,
 			`href="/jobs"`,
 			`href="/reports"`,
 			`href="/tenant/maintenance"`,
-			"端點安全性",
-			"租用戶管理",
-			"疑難排解 &#43; 支援",
+			"Endpoint security",
+			"Tenant administration",
+			"Troubleshooting &#43; support",
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET %s 缺少 admin-center shell %q", path, want)
@@ -697,7 +699,7 @@ func TestMachinesNavigationHasItsOwnTruthfulPageIdentity(t *testing.T) {
 	s, _ := newServer(t)
 	body := get(t, s, "/machines")
 	for _, want := range []string{
-		"<title>裝置 · AI-Intune</title>", "<h1>裝置</h1>",
+		"<title>Devices · AI-Intune</title>", "<h1>裝置</h1>",
 		`href="/machines#machines" class="nav-item on" aria-current="page"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -1209,11 +1211,11 @@ func TestDashboardMachineFilterIsVisibleAndClearable(t *testing.T) {
 
 	body := get(t, s, "/machines?machines=attention")
 	for _, want := range []string{
-		`<option value="active" selected>使用中</option>`,
+		`<option value="active" selected>Active</option>`,
 		`name="state" value="Degraded" checked`,
 		`name="state" value="Unreachable" checked`,
 		`符合篩選 0 台 · 已載入 1 台`,
-		`href="/machines#machines">清除</a>`,
+		`href="/machines#machines">Clear</a>`,
 		`沒有符合篩選條件的裝置`,
 	} {
 		if !strings.Contains(body, want) {
@@ -3501,7 +3503,7 @@ func TestAnUnreadableTailnetListIsNotShownAsACleanFleet(t *testing.T) {
 
 	for _, path := range []string{"/", "/machines/enrollment"} {
 		body := get(t, s, path)
-		if !strings.Contains(body, "讀不到忽略清單") {
+		if !strings.Contains(body, "cannot read the ignored peer list") {
 			t.Errorf("%s 沒有顯示讀不到忽略清單的理由", path)
 		}
 		if path == "/" && strings.Contains(body, cleanFleet) {
@@ -4625,7 +4627,7 @@ func TestDashboardRequiresActualOnlineTailnetPeer(t *testing.T) {
 func TestLocalSessionBadgeDoesNotClaimTailscaleVerification(t *testing.T) {
 	s, _ := newServer(t)
 	var out bytes.Buffer
-	if err := s.tmpl.ExecuteTemplate(&out, "dashboard.html", page{Access: accessView{Known: true, LocalSession: true}, Locale: navigationLocaleFor(httptest.NewRequest("GET", "/?lang=en", nil), "")}); err != nil {
+	if err := s.tmpl.ExecuteTemplate(&out, "dashboard.html", page{Access: accessView{Known: true, LocalSession: true}, Locale: navigationLocaleFor(httptest.NewRequest("GET", "/?lang=en", nil), "dashboard.html", "")}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Local account · MFA verified") || strings.Contains(out.String(), "Tailscale verified") {

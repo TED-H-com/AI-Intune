@@ -37,7 +37,9 @@ func assertSubNavigation(t *testing.T, s *Server, path, label, current string, e
 	}
 	// Browsers never send the fragment to the server.  RequestURI preserves the
 	// query-backed section selection while exercising the same transport shape.
-	body := get(t, s, requested.RequestURI())
+	// The labels are the Traditional Chinese source text; English coverage is
+	// TestEnglishNavigationCoversEveryTitleAndLabel.
+	body := getInLanguage(t, s, requested.RequestURI(), "zh-Hant")
 	assertSubNavigationBody(t, s, "GET "+path, body, label, current, expected)
 }
 
@@ -250,8 +252,8 @@ func TestEnrollmentPageOwnsFormsAndTailnetCandidateDiscoveryWithoutGETMutation(t
 	}
 	page := renderWithCapabilities(t, s, "/machines/enrollment?name=enrolled-node", names)
 	for _, want := range []string{
-		"<h1>裝置註冊</h1>", `action="/enrollments/preview"`, `value="enrolled-node"`,
-		"candidate-node", "100.64.0.77", "預覽 candidate-node 的開票影響",
+		"<h1>Device enrollment</h1>", `action="/enrollments/preview"`, `value="enrolled-node"`,
+		"candidate-node", "100.64.0.77", "Preview the ticket for candidate-node",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("enrollment page missing %q", want)

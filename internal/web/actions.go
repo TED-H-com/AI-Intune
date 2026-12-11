@@ -562,13 +562,13 @@ func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "enrollment_preview.html", page{
-		Title: "確認 " + preview.DisplayName + " 的 enroll 票", Nav: "machines-enrollment",
+		Title: "確認 " + preview.DisplayName + " 的註冊票證", Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollPreview: &enrollPreviewResult{
 			MonitorOnly: preview.MonitorOnly, Name: preview.DisplayName, Reason: strings.TrimSpace(r.FormValue("reason")),
 			PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
 			ExpiresAt:                  preview.ExpiresAtIfCreatedNow.Local().Format("2006-01-02 15:04"),
-			TTL:                        (time.Duration(preview.TTLSeconds) * time.Second).String(),
+			TTLHours:                   int(preview.TTLSeconds / 3600),
 			CreatesExpectedMachine:     preview.CreatesExpectedMachine,
 			InitialState:               preview.InitialState,
 			RevocationKeepsRegistryRow: preview.RevocationKeepsRegistryRow,
@@ -641,7 +641,7 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "token.html", page{
-		Title: result.DisplayName + " 的 enroll 票", Nav: "machines-enrollment",
+		Title: result.DisplayName + " 的註冊票證", Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Token: &tokenResult{
 			Name: result.DisplayName, MachineID: result.MachineID,
@@ -649,7 +649,7 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 			Replayed: result.Replayed, RecoveryRequired: result.RecoveryRequired,
 			RecoveryAction: result.RecoveryAction,
 			ExpiresAt:      result.ExpiresAt.Local().Format("2006-01-02 15:04"),
-			TTL:            (time.Duration(result.TTLSeconds) * time.Second).String(),
+			TTLHours:       int(result.TTLSeconds / 3600),
 			HubBase:        s.hubBase,
 		},
 	})
@@ -803,7 +803,8 @@ func (s *Server) doRevokeToken(w http.ResponseWriter, r *http.Request) {
 // tokenResult 是「票只出現這一次」的那一頁。
 type tokenResult struct {
 	Name, MachineID, Token string
-	ExpiresAt, TTL         string
+	ExpiresAt              string
+	TTLHours               int
 	SecretAvailable        bool
 	Replayed               bool
 	RecoveryRequired       bool
@@ -815,7 +816,8 @@ type tokenResult struct {
 type enrollPreviewResult struct {
 	MonitorOnly                                 bool
 	Name, Reason, PreviewDigest, IdempotencyKey string
-	ExpiresAt, TTL                              string
+	ExpiresAt                                   string
+	TTLHours                                    int
 	CreatesExpectedMachine                      bool
 	InitialState                                string
 	RevocationKeepsRegistryRow                  bool

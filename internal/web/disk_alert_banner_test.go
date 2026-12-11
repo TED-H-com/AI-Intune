@@ -74,19 +74,19 @@ func TestDiskAlertBannerRenderUsesOnlyOpenCounts(t *testing.T) {
 		s.render(w, r, "disk_alerts.html", page{Title: "Disk alerts", DiskAlerts: &diskAlertsPage{}})
 		return w.Body.String()
 	}
-	if !strings.Contains(render(), "Disk alerts: 1 critical") {
+	if !strings.Contains(render(), "Disk alerts · critical: 1") {
 		t.Fatal("banner did not use narrow query")
 	}
 	if _, err := st.DB().Exec(`DELETE FROM disk_alerts`); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(render(), "Disk alerts: 1 critical") {
+	if !strings.Contains(render(), "Disk alerts · critical: 1") {
 		t.Fatal("banner bypassed cache")
 	}
 	s.diskAlertBanner.mu.Lock()
 	s.diskAlertBanner.expires = time.Time{}
 	s.diskAlertBanner.mu.Unlock()
-	if strings.Contains(render(), "Disk alerts: 1 critical") {
+	if strings.Contains(render(), "Disk alerts · critical: 1") {
 		t.Fatal("banner did not refresh")
 	}
 }

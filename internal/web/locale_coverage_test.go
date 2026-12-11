@@ -110,7 +110,7 @@ func TestEnglishNavigationPatterns(t *testing.T) {
 		in, want string
 	}{
 		{"確認撤銷 host-1 的待兌換 enroll 票", "Confirm revoking the pending enrollment ticket for host-1"},
-		{"確認 host-1 的 enroll 票", "Confirm the enrollment ticket for host-1"},
+		{"確認 host-1 的註冊票證", "Confirm the enrollment ticket for host-1"},
 		{"確認 host-1 的生命週期變更", "Confirm the lifecycle change for host-1"},
 		{"確認 host-1 的診斷", "Confirm diagnostics for host-1"},
 		{"確認 fetch tool@1.2.3", "Confirm fetch tool@1.2.3"},
@@ -119,7 +119,7 @@ func TestEnglishNavigationPatterns(t *testing.T) {
 		{"host-1 的資料", "host-1 data"},
 		{"host-1 事件時間軸", "host-1 event timeline"},
 		{"host-1 的終端", "host-1 terminal"},
-		{"host-1 的 enroll 票", "host-1 enrollment ticket"},
+		{"host-1 的註冊票證", "host-1 enrollment ticket"},
 		{"代理程式活動 1a2b3c4d", "Agent activity 1a2b3c4d"},
 		{"確認 ", "確認 "},
 		{"離線通知", "Offline alerts"},

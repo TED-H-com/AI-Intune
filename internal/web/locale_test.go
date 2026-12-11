@@ -11,12 +11,21 @@ import (
 
 func getWithNavigationLocale(t *testing.T, server *Server, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
+	return getWithLanguage(t, server, path, cookie, "")
+}
+
+// getWithLanguage sends an optional locale cookie and Accept-Language header.
+func getWithLanguage(t *testing.T, server *Server, path string, cookie *http.Cookie, acceptLanguage string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	server.Routes(mux)
 	recorder := httptest.NewRecorder()
 	request := verifiedWebRequest(httptest.NewRequest(http.MethodGet, path, nil), "example.com/cap/clawctl-view")
 	if cookie != nil {
 		request.AddCookie(cookie)
+	}
+	if acceptLanguage != "" {
+		request.Header.Set("Accept-Language", acceptLanguage)
 	}
 	mux.ServeHTTP(recorder, request)
 	return recorder
@@ -54,28 +63,28 @@ func assertOneNavigationLanguageForm(t *testing.T, body, locale, returnTo string
 	}
 }
 
-func TestNavigationLanguagePreferencePersistsEnglishAdminCenterShell(t *testing.T) {
+func TestAdminCenterDefaultsToEnglishAndPersistsTheLanguageSwitch(t *testing.T) {
 	server, st := newServer(t)
 	initial := getWithNavigationLocale(t, server, "/", nil)
-	if initial.Code != http.StatusOK || initial.Header().Get("Content-Language") != "zh-Hant" ||
-		!strings.Contains(initial.Header().Get("Vary"), "Cookie") || initial.Header().Get("Set-Cookie") != "" {
+	if initial.Code != http.StatusOK || initial.Header().Get("Content-Language") != "en" ||
+		initial.Header().Get("Vary") != "Cookie, Accept-Language" || initial.Header().Get("Set-Cookie") != "" {
 		t.Fatalf("initial language headers status=%d headers=%v", initial.Code, initial.Header())
 	}
 	for _, want := range []string{
-		`<html lang="zh-Hant">`,
-		`<button class="language-switch" type="submit" title="將管理中心導覽切換為英文" aria-label="將管理中心導覽切換為英文">English</button>`,
-		`aria-label="主要導覽"`,
+		`<html lang="en">`,
+		`<button class="language-switch" type="submit" title="Switch the admin center to Traditional Chinese" aria-label="Switch the admin center to Traditional Chinese"><span lang="zh-Hant">繁體中文</span></button>`,
+		`aria-label="Primary navigation"`,
 	} {
 		if !strings.Contains(initial.Body.String(), want) {
-			t.Fatalf("Traditional Chinese shell missing %q: %s", want, initial.Body.String())
+			t.Fatalf("English shell missing %q: %s", want, initial.Body.String())
 		}
 	}
-	assertOneNavigationLanguageForm(t, initial.Body.String(), "en", "/")
+	assertOneNavigationLanguageForm(t, initial.Body.String(), "zh-Hant", "/")
 
 	tables := []string{"audit_log", "operator_idempotency", "hub_events"}
 	before := tableCounts(t, st, tables...)
 	preference := postNavigationLocale(t, server, "/preferences/navigation-language",
-		"locale=en&return_to=%2Fmachines%3Fstate%3DDegraded")
+		"locale=zh-Hant&return_to=%2Fmachines%3Fstate%3DDegraded")
 	if preference.Code != http.StatusSeeOther || preference.Header().Get("Location") != "/machines?state=Degraded" ||
 		preference.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("language preference response status=%d headers=%v body=%s",
@@ -89,49 +98,92 @@ func TestNavigationLanguagePreferencePersistsEnglishAdminCenterShell(t *testing.
 		t.Fatalf("language preference cookies=%v", cookies)
 	}
 	cookie := cookies[0]
-	if cookie.Name != "clawctl_navigation_locale" || cookie.Value != "en" || cookie.Path != "/" ||
+	if cookie.Name != "clawctl_navigation_locale" || cookie.Value != "zh-Hant" || cookie.Path != "/" ||
 		cookie.MaxAge != 31536000 || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("language preference cookie=%+v", cookie)
 	}
 
-	english := getWithNavigationLocale(t, server, "/machines?state=Degraded", cookie)
-	if english.Code != http.StatusOK || english.Header().Get("Content-Language") != "en" {
-		t.Fatalf("English navigation status=%d headers=%v body=%s", english.Code, english.Header(), english.Body.String())
+	chinese := getWithLanguage(t, server, "/machines?state=Degraded", cookie, "en-US")
+	if chinese.Code != http.StatusOK || chinese.Header().Get("Content-Language") != "zh-Hant" {
+		t.Fatalf("cookie did not override Accept-Language: status=%d headers=%v", chinese.Code, chinese.Header())
 	}
-	body := english.Body.String()
+	body := chinese.Body.String()
 	for _, want := range []string{
-		`<html lang="en">`, `<title>Devices · AI-Intune</title>`, `lang="zh-Hant"`,
-		`AI-Intune admin center`, `Tailscale verified`, `aria-label="Primary navigation"`,
-		`<span>Dashboard</span>`, `<span>Devices</span>`, `<span>Apps</span>`,
-		`<span>Endpoint security</span>`, `<span>Agents</span>`, `<span>Reports</span>`,
-		`<span>Tenant administration</span>`, `<span>Troubleshooting &#43; support</span>`,
-		`title="Source device `,
-		`aria-label="Devices navigation"`, `>Overview</a>`, `>All devices</a>`,
-		`aria-label="Switch management-center navigation to Traditional Chinese">繁體中文</button>`,
+		`<html lang="zh-Hant">`, `<title>裝置 · AI-Intune</title>`,
+		`AI-Intune 系統管理中心`, `Tailscale 已驗證`, `aria-label="主要導覽"`,
+		`<span>儀表板</span>`, `<span>裝置</span>`, `<span>應用程式</span>`,
+		`<span>端點安全性</span>`, `<span>代理程式</span>`, `<span>報告</span>`,
+		`<span>租用戶管理</span>`, `<span>疑難排解 &#43; 支援</span>`,
+		`title="來源裝置 `,
+		`aria-label="裝置子選單"`, `>概觀</a>`, `>所有裝置</a>`,
+		`aria-label="將管理中心切換為英文"><span lang="en">English</span></button>`,
+		`<main class="main-content" id="main-content" tabindex="-1" lang="zh-Hant">`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("English admin-center navigation missing %q: %s", want, body)
+			t.Errorf("Traditional Chinese admin center missing %q: %s", want, body)
 		}
 	}
-	assertOneNavigationLanguageForm(t, body, "zh-Hant", "/machines?state=Degraded")
-	// The evidence-rich page body has not been translated in this slice. Its
-	// explicit language boundary prevents the navigation preference from
-	// mislabelling Traditional Chinese evidence as English.
-	if !strings.Contains(body, `<main class="main-content" id="main-content" tabindex="-1" lang="zh-Hant">`) ||
-		!strings.Contains(body, `<h1>裝置</h1>`) {
-		t.Fatal("English navigation did not preserve the explicit Traditional Chinese content boundary")
+	assertOneNavigationLanguageForm(t, body, "en", "/machines?state=Degraded")
+
+	english := postNavigationLocale(t, server, "/preferences/navigation-language",
+		"locale=en&return_to=%2Freports%3Fsection%3Daudit")
+	if english.Code != http.StatusSeeOther || english.Header().Get("Location") != "/reports?section=audit" {
+		t.Fatalf("English preference status=%d headers=%v body=%s",
+			english.Code, english.Header(), english.Body.String())
+	}
+	englishCookies := english.Result().Cookies()
+	if len(englishCookies) != 1 || englishCookies[0].Value != "en" {
+		t.Fatalf("English preference cookies=%v", englishCookies)
+	}
+	explicit := getWithLanguage(t, server, "/machines", englishCookies[0], "zh-TW")
+	if explicit.Header().Get("Content-Language") != "en" || !strings.Contains(explicit.Body.String(), `<html lang="en">`) {
+		t.Fatalf("English cookie did not override zh-TW Accept-Language: headers=%v", explicit.Header())
+	}
+}
+
+func TestAcceptLanguageSelectsTheConsoleLocale(t *testing.T) {
+	for _, test := range []struct {
+		headers []string
+		want    navigationLocale
+	}{
+		{nil, navigationLocaleEnglish},
+		{[]string{"en-US"}, navigationLocaleEnglish},
+		{[]string{"en-US,en;q=0.9"}, navigationLocaleEnglish},
+		{[]string{"zh-TW"}, navigationLocaleTraditionalChinese},
+		{[]string{"zh-HK"}, navigationLocaleTraditionalChinese},
+		{[]string{"zh-MO"}, navigationLocaleTraditionalChinese},
+		{[]string{"zh-Hant"}, navigationLocaleTraditionalChinese},
+		{[]string{"zh-Hant-TW"}, navigationLocaleTraditionalChinese},
+		{[]string{"ZH-tw"}, navigationLocaleTraditionalChinese},
+		{[]string{"zh-CN"}, navigationLocaleEnglish},
+		{[]string{"zh-Hans-TW"}, navigationLocaleEnglish},
+		{[]string{"zh"}, navigationLocaleEnglish},
+		{[]string{"fr-FR,de;q=0.8"}, navigationLocaleEnglish},
+		{[]string{"*"}, navigationLocaleEnglish},
+		{[]string{"zh-CN,zh-TW;q=0.8,en;q=0.5"}, navigationLocaleTraditionalChinese},
+		{[]string{"zh-TW;q=0.5, en-US;q=0.9"}, navigationLocaleEnglish},
+		{[]string{"en;q=0.4, zh-tw;q=0.6"}, navigationLocaleTraditionalChinese},
+		{[]string{"en;q=0.8, zh-TW;q=0.8"}, navigationLocaleEnglish},
+		{[]string{"zh-TW;q=0"}, navigationLocaleEnglish},
+		{[]string{"zh-TW;q=abc"}, navigationLocaleEnglish},
+		{[]string{"zh-TW;q=1.5"}, navigationLocaleEnglish},
+		{[]string{"fr", "zh-TW;q=0.3"}, navigationLocaleTraditionalChinese},
+	} {
+		t.Run(strings.Join(test.headers, "|"), func(t *testing.T) {
+			if got := acceptLanguageLocale(test.headers); got != test.want {
+				t.Fatalf("acceptLanguageLocale(%q)=%q, want %q", test.headers, got, test.want)
+			}
+		})
 	}
 
-	traditionalChinese := postNavigationLocale(t, server, "/preferences/navigation-language",
-		"locale=zh-Hant&return_to=%2Freports%3Fsection%3Daudit")
-	if traditionalChinese.Code != http.StatusSeeOther ||
-		traditionalChinese.Header().Get("Location") != "/reports?section=audit" {
-		t.Fatalf("Traditional Chinese preference status=%d headers=%v body=%s",
-			traditionalChinese.Code, traditionalChinese.Header(), traditionalChinese.Body.String())
-	}
-	traditionalChineseCookies := traditionalChinese.Result().Cookies()
-	if len(traditionalChineseCookies) != 1 || traditionalChineseCookies[0].Value != "zh-Hant" {
-		t.Fatalf("Traditional Chinese preference cookies=%v", traditionalChineseCookies)
+	server, _ := newServer(t)
+	for acceptLanguage, want := range map[string]string{"": "en", "en-US": "en", "zh-TW,zh;q=0.9": "zh-Hant", "zh-CN": "en"} {
+		response := getWithLanguage(t, server, "/machines/enrollment", nil, acceptLanguage)
+		if response.Code != http.StatusOK || response.Header().Get("Content-Language") != want ||
+			!strings.Contains(response.Body.String(), `<html lang="`+want+`">`) {
+			t.Errorf("Accept-Language %q: status=%d Content-Language=%q, want %q",
+				acceptLanguage, response.Code, response.Header().Get("Content-Language"), want)
+		}
 	}
 }
 
@@ -206,16 +258,16 @@ func TestNavigationLanguagePreferenceHasNoGETRoute(t *testing.T) {
 	}
 }
 
-func TestUnknownNavigationLanguageCookieFallsBackToTraditionalChinese(t *testing.T) {
+func TestUnknownNavigationLanguageCookieFallsBackToAcceptLanguage(t *testing.T) {
 	server, _ := newServer(t)
-	response := getWithNavigationLocale(t, server, "/", &http.Cookie{
-		Name: navigationLocaleCookie, Value: "future-locale",
-	})
-	if response.Code != http.StatusOK || response.Header().Get("Content-Language") != "zh-Hant" ||
-		!strings.Contains(response.Body.String(), `<html lang="zh-Hant">`) ||
-		!strings.Contains(response.Body.String(), `>English</button>`) {
-		t.Fatalf("unknown locale did not fail closed to Traditional Chinese: status=%d headers=%v body=%s",
-			response.Code, response.Header(), response.Body.String())
+	unknown := &http.Cookie{Name: navigationLocaleCookie, Value: "future-locale"}
+	for acceptLanguage, want := range map[string]string{"": "en", "zh-TW": "zh-Hant"} {
+		response := getWithLanguage(t, server, "/", unknown, acceptLanguage)
+		if response.Code != http.StatusOK || response.Header().Get("Content-Language") != want ||
+			!strings.Contains(response.Body.String(), `<html lang="`+want+`">`) {
+			t.Fatalf("unknown cookie with Accept-Language %q: status=%d headers=%v, want %s",
+				acceptLanguage, response.Code, response.Header(), want)
+		}
 	}
 }
 

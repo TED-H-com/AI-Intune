@@ -369,8 +369,8 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	if wrong.Code != http.StatusBadRequest {
 		t.Fatalf("確認字打錯 = %d，預期 400：%s", wrong.Code, wrong.Body.String())
 	}
-	wrongNav := renderedSubNavigation(t, wrong.Body.String(), "部署詳細資料子選單")
-	if !strings.Contains(wrongNav, `aria-current="location">動作</a>`) ||
+	wrongNav := renderedSubNavigation(t, wrong.Body.String(), "Deployment details navigation")
+	if !strings.Contains(wrongNav, `aria-current="location">Actions</a>`) ||
 		!strings.Contains(wrongNav, `/deployments/`+d.DeploymentID+`?section=deployment-overview#deployment-overview`) {
 		t.Fatalf("deployment confirmation error lost detail action navigation: %s", wrongNav)
 	}
