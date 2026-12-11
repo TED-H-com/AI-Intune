@@ -463,7 +463,7 @@ Queued/running artifact fetch 也列入 rollback compatibility gate，不能把�
 留給不理解這張表或 worker protocol 的舊 binary。
 Apps 的概觀、OpenClaw、Store、Profiles、Assignments、Artifacts、Fetch、Operations 八個
 submenu 與 detail/actions 都消費這些 native services。Store/Profile/Assignment 共用一個
-artifact-aware operator service：從已驗證 material 建立固定 Node/OpenClaw/Hermes manifest，
+artifact-aware operator service：從已驗證 material 建立固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest，
 OpenClaw 綁 exact 已發布 Node；OpenClaw 與 Hermes 互斥且同屬 `primary-agent-runtime` exclusive group。
 Profile preview 重新驗證 bytes；assignment preview 解析全部 dependency graph，apply 在一個
 transaction 建立 dependency-ordered desired states、jobs、edges、idempotency receipt 與 audit。
@@ -856,9 +856,8 @@ discovery 失敗就失敗，不回退本機 DB。因此預覽讀到的是 servic
 
 高風險操作不是藏回 CLI，而是在 UI 加權限、typed confirmation、preview 與 maintenance mode。
 
-唯一的例外是「故障域尚未挑定」的能力：verifier 註冊／撤銷六條 route 目前只有 JSON API
-與 CLI，沒有導覽入口。加一個還沒有人可以用來完成任何事的選單，是暴露半成品，不是 parity。
-第一個 verifier 真的派上線時，入口與這段一起補。
+Verifier 註冊／撤銷六條 route 目前只有 JSON API 與 CLI，沒有導覽入口。第一個 verifier
+（sampleagent3 的 fleet-peer runner）已經上線，所以這六條 route 不再是例外，而是待補的 UI parity 缺口。
 
 ### 5.2 寫入共同條件
 

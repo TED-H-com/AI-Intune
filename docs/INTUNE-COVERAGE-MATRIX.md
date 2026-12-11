@@ -75,11 +75,11 @@ AI-Intune 現在真的有的東西，並且說出差距。
 | 合規性 Compliance | `/machines/compliance`、`clawctl-hub compliance`、`/v1/operator/compliance`＋`compliance-policies`／`compliance-assignments` | 已交付 | 規則只有 Hub 量得到的五種事實，沒有自訂指令碼規則；不合規動作只有停發工作單一種；沒有合規性趨勢報告。Intune 的「給端點使用者的通知」不適用：沒有另一個要被推播的終端使用者；開票與合規的操作員就是納管的人。Windows 一等受管不改變這條 |
 | 註冊 Enrollment | `/machines/enrollment`（含註冊上限）、`enroll-token`、`POST /v1/operator/enrollment-tokens`、`enrollment-limit`、`/v1/operator/enrollment-limit`、`/reports/enrollment`、`report enrollment`、`GET /v1/operator/enrollment-report` | 已交付 | 註冊報告與註冊上限都已交付；上限算的台數就是報告的分母，撤票與票過期都不空出名額，退役才會。Intune 的「註冊通知」不適用：開票的操作員就是納管的人，沒有另一個要被通知的終端使用者。Hub 報到不檢查 OS 家族；Linux／macOS／Windows 都是一等受管平台 |
 | 裝置管理 Devices | `/machines`、`/machines/{id}`（動作目錄）、`/machines/lifecycle`、`machine actions`／`machine rename`／`machine notes`、`GET /v1/operator/machines/{id}/actions` 與 display-name／notes preview/apply | 部分 | 動作目錄已有九個具名動作，各有可用狀態、後果、被擋原因與下一步。`connect` 與 `open_terminal` 從網頁執行；`open_terminal`（開啟終端）只出現給這台機器的指派使用者，而且只出現在 Linux 機器上，所以指派使用者最多八列，其他人最多七列。「重新命名」改 Hub 名冊顯示名稱並在同交易更新未兌換 ticket 標籤；「編輯名冊備註」只改 Hub 名冊，receipt 與 audit 不複製 free text。兩者都保留 machine ID、機器設定與 agent。Intune 那邊有 30 個具名動作（同步、重新啟動、收集診斷、遠端鎖定…），其餘仍須逐個做完整垂直切片 |
-| 應用程式 Apps | `/apps`（store／packages／profiles／assignments／artifacts／fetch／operations／openclaw）、`/reports/software`、`/reports/install`、`/reports/profile` | 已交付 | 已安裝清查與每機安裝狀態都已交付（`/reports/software` 回答哪個工具裝在哪幾台、各是哪一版、哪幾台沒有，以及那個版號講的是不是正在跑的那一份；`/reports/install` 回答我叫這一台裝的那一個跟我看到的一不一樣，指派意圖取 machine 與 channel 兩個 scope 裡 revision 最大的那一筆，而這台回報說它上面有的那幾格再答「看到的那個版號量的是不是正在跑的那一份」——量錯檔案那一節與那個數字在四個平面上都排在「指派的跟看到的不一樣」前面，因為那幾格比方向比的是一個沒有人在用的檔案）；`/reports/profile` 回答「這份 profile 發佈了，然後呢」，並再答每一格「看得到」的版號是不是量在沒有人跑的那一份；量錯的台數是 `seen_on` 的子集，另按 revision × 套件版本數有問題的格子，不把它折成第五種指派狀態。Profiles 與 Assignments 兩頁已改讀同一份投影：Profiles 每一版說出它現在穿在幾台身上、另有幾台已退役仍是這一版與那一格是什麼，Assignments 名冊上每一台說出它現在穿著哪一版、什麼時候被誰指派的，沒有的那一格講出「還沒有被指派過任何 profile」而不是留白（正式庫 2026-09-12 的形狀就是 `machine_profiles` 1 列、`machine_profile_assignments` 0 列，所以五台全部落在那一格）。「解除安裝意圖」量過了，這個系統沒有那個動作：spec 只有 `openclaw` 與 `noop` 兩種 kind、executor 三種都是「裝這一版」、store 一個移除路徑都沒有——要做它得先在 agent 那側長出一個會刪東西的新原語。Store 目前只有 Node／OpenClaw／Hermes；default 四 CLI＋BAT 與 Pinokio 尚未成為 catalog 套件，收錄也不表示每台都安裝 |
+| 應用程式 Apps | `/apps`（store／packages／profiles／assignments／artifacts／fetch／operations／openclaw）、`/reports/software`、`/reports/install`、`/reports/profile` | 已交付 | 已安裝清查與每機安裝狀態都已交付（`/reports/software` 回答哪個工具裝在哪幾台、各是哪一版、哪幾台沒有，以及那個版號講的是不是正在跑的那一份；`/reports/install` 回答我叫這一台裝的那一個跟我看到的一不一樣，指派意圖取 machine 與 channel 兩個 scope 裡 revision 最大的那一筆，而這台回報說它上面有的那幾格再答「看到的那個版號量的是不是正在跑的那一份」——量錯檔案那一節與那個數字在四個平面上都排在「指派的跟看到的不一樣」前面，因為那幾格比方向比的是一個沒有人在用的檔案）；`/reports/profile` 回答「這份 profile 發佈了，然後呢」，並再答每一格「看得到」的版號是不是量在沒有人跑的那一份；量錯的台數是 `seen_on` 的子集，另按 revision × 套件版本數有問題的格子，不把它折成第五種指派狀態。Profiles 與 Assignments 兩頁已改讀同一份投影：Profiles 每一版說出它現在穿在幾台身上、另有幾台已退役仍是這一版與那一格是什麼，Assignments 名冊上每一台說出它現在穿著哪一版、什麼時候被誰指派的，沒有的那一格講出「還沒有被指派過任何 profile」而不是留白（正式庫 2026-09-12 的形狀就是 `machine_profiles` 1 列、`machine_profile_assignments` 0 列，所以五台全部落在那一格）。「解除安裝意圖」量過了，這個系統沒有那個動作：spec 只有 `openclaw` 與 `noop` 兩種 kind、executor 三種都是「裝這一版」、store 一個移除路徑都沒有——要做它得先在 agent 那側長出一個會刪東西的新原語。Store 收錄 Node／OpenClaw／Hermes／Claude Code／Codex／Grok／Antigravity／Linux BAT Server 八個套件；完整 default profile 尚缺，Pinokio 尚未成為 catalog 套件；收錄也不表示每台都安裝 |
 | 更新管理 Updates | `/updates`、`/deployments`、channel（Canary／Stable） | 已交付 | 更新環不是一級物件、沒有加速與暫停、沒有更新報告頁 |
 | 報告監視 Reports | `/reports`（落地頁）、`/reports/changes`、`/reports/tickets`、`/reports/enrollment`、`/reports/software`、`/reports/install`、`/reports/profile`、`/machines/{id}/timeline`、`/machines/{id}/data`、七個 `.csv` 匯出、`/audit`、`report list`、`report enrollment`、`report software`、`report install`、`report profile`、`machine timeline`、`machine data` | 已交付 | 報告是九份固定的清單，不能自訂欄位或存成自己的檢視；沒有排程寄送；分頁讀的兩份（變更、稽核）匯不出整份 |
 | 疑難排解 Support | `/machines/diagnostics` | 部分 | 只送一張不改設定的 noop 工作單證明 agent 會執行；沒有把機器狀態收回來的收集動作 |
-| 自動化 API | `/v1/operator/*`（90 條 JSON 路由）、`clawctl-hub` 20 個子命令 | 已交付 | 產品裡沒有 API 參考面；CLI 沒有 `usage` 總表 |
+| 自動化 API | `/v1/operator/*`（160 條 JSON 路由）、`clawctl-hub` 30 個子命令 | 已交付 | 產品裡沒有 API 參考面；CLI 沒有 `usage` 總表 |
 | 網路與基礎結構 Network | `/settings/tailnet` | 部分 | 沒有「agent 要能連到哪些端點才算可用」這一頁 |
 | 角色與租戶 RBAC/Tenant | Tailnet WhoIs ＋ app capability（view／operate／admin）、`/tenant/maintenance`、`/tenant/data` | 部分 | 權限是四個憑證平面硬編的，沒有角色物件、沒有範圍標籤、沒有多重操作員核准、沒有租用戶狀態頁 |
 | Intune Suite 代理程式 | `/jobs`、`/jobs/{id}`、verifier 派工 | 部分 | 有活動與證據，沒有「建議」、沒有隨選裝置查詢、沒有異常報告 |
@@ -92,7 +92,7 @@ AI-Intune 現在真的有的東西，並且說出差距。
 | 端點安全 Security（只取基準那一段） | 說明書 3,983–3,985 叫「本機 AI 代理程式基準 - OpenClaw 安全性基準設定參考」，但它的方向相反：那是一份在 Windows 端點上**封鎖** OpenClaw 的基準（WSL1／WSL 開關，兩條 Windows Firewall CSP 規則擋 `node.exe` 出站）。Windows 是一等受管平台，這些封鎖值不能當產品政策。可以借的是形狀：一組具名設定、一份基準、每台裝置的符合狀態。 | 缺 |
 | 平台專屬 Platform | Linux、macOS、Windows 都是一等受管平台。Android／iOS／iPadOS／ChromeOS／HoloLens 仍然不適用。RDP 後排，不是 Windows agent。現況見下表：Linux 已出貨；macOS 交叉編譯與 Node 本地接線、尚未實機驗收；Windows agent 已有編譯、原生 probe、credential ACL、user scheduled task bootstrap、Task Scheduler 記錄摘要與 Node runtime adapter，實機 enrollment 仍待完成。 | 部分 |
 
-方向鎖文：default 庫（Claude／Codex／Grok／Antigravity 四 CLI＋BAT）always pinned；Pinokio optional、指派時釘版、升級 check + approve。本樹 Store 只有 Node／OpenClaw／Hermes。收錄 ≠ 安裝。下表是程式現況，不是硬體驗收。
+方向鎖文：default 庫（Claude／Codex／Grok／Antigravity 四 CLI＋BAT）always pinned；Pinokio optional、指派時釘版、升級 check + approve。本樹 Store 收錄 Node／OpenClaw／Hermes 與 default 四 CLI＋BAT 共八個套件，完整 default profile 尚缺。收錄 ≠ 安裝。下表是程式現況，不是硬體驗收。
 
 | 層 | Linux | macOS | Windows |
 | --- | --- | --- | --- |
@@ -232,4 +232,4 @@ Web、CLI、API、持久化、稽核、測試、文件、部署。做完一個�
 
 版面契約在 `docs/INTUNE-UI-REFERENCE.md`。功能補齊之後才輪到它，
 因為私人工作筆記的規則是（不在這個公開倉庫）：**不替不存在的工作流程畫 Intune 形狀的導覽**。
-現有 85 條 HTML／CSV／下載 route 的版面一致性檢查，跟 4.1 每一列的補件一起做，不另外開一輪。
+現有 166 條 HTML／CSV／下載 route 的版面一致性檢查，跟 4.1 每一列的補件一起做，不另外開一輪。

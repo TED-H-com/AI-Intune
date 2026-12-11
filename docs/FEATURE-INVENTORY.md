@@ -155,7 +155,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 78 | `GET /v1/operator/jobs/{id}` | JSON | 讀取 | Job safe detail；省略 desired spec、raw event payload 與 verifier command/output（typed evidence 見 85） |
 | 79 | `GET /v1/operator/artifacts` | JSON | 讀取 | Metadata-only catalog list；`available_unverified` 不冒充 byte verification |
 | 80 | `GET /v1/operator/artifacts/{sha256}` | JSON | 讀取／完整驗證 | Safe detail；no-follow descriptor 上完整重算 SHA-256 |
-| 81 | `POST /v1/operator/artifact-fetches/preview` | JSON | 是，preview | exact OpenClaw 固定 npm origin/SHA-512/engine；exact Node runtime 固定 nodejs.org checksums 與 deterministic multiarch bundle；exact Hermes 固定 Docker Hub official image index 與完整 Linux amd64/arm64 OCI closure；exact Claude Code 固定 downloads.claude.ai manifest 與 linux／darwin／windows amd64／arm64 binary SHA-256；exact Codex 固定 releases.openai.com `release.json`、`rust-v<version>`、六份 codex-package archive 與 `codex-package_SHA256SUMS`；exact Antigravity 固定六份 latest-pointer manifest，只接受上游目前發佈的版號 |
+| 81 | `POST /v1/operator/artifact-fetches/preview` | JSON | 是，preview | exact OpenClaw 固定 npm origin/SHA-512/engine；exact Node runtime 固定 nodejs.org checksums 與 deterministic multiarch bundle；exact Hermes 固定 Docker Hub official image index 與完整 Linux amd64/arm64 OCI closure；exact Claude Code 固定 downloads.claude.ai manifest 與 linux／darwin／windows amd64／arm64 binary SHA-256；exact Codex 固定 releases.openai.com `release.json`、`rust-v<version>`、六份 codex-package archive 與 `codex-package_SHA256SUMS`；exact Grok 固定 registry.npmjs.org 的 `@xai-official/grok` 與六個平台套件；exact BAT Server 固定 api.github.com 的 GitHub release；exact Antigravity 固定六份 latest-pointer manifest，只接受上游目前發佈的版號 |
 | 82 | `POST /v1/operator/artifact-fetches` | JSON | 是 | durable enqueue；fresh/replay 均為 `202`，replay 另有 header/body evidence；idempotency/audit 同 transaction |
 | 83 | `GET /v1/operator/artifact-fetches` | JSON | 讀取 | Durable operation list；state/name/version filters |
 | 84 | `GET /v1/operator/artifact-fetches/{id}` | JSON | 讀取 | Operation phase/progress/result 或 bounded failure code/detail |
@@ -185,14 +185,14 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 108 | `POST /machines/{id}/diagnostic-noop-jobs` | HTML form | 是 | `operate`；typed machine-name confirm，成功後導向 canonical job detail |
 | 109 | `POST /v1/operator/machines/{id}/diagnostic-noop-preview` | JSON | 是，preview | `operate`；固定 noop spec、machine lifecycle、最新 `jobs_enabled`、active jobs、OpenClaw revision 與 preview digest；execution unknown/false 回 typed blocker |
 | 110 | `POST /v1/operator/machines/{id}/diagnostic-noop-jobs` | JSON | 是 | `operate`；fresh `201`／replay `200`；atomic desired state、job、idempotency receipt 與 audit，回 Location/ETag |
-| 111 | `POST /apps/store/packages/preview` | HTML form | 是，preview | `admin`；從已驗證 artifact 產生 fixed Node/OpenClaw/Hermes manifest review |
+| 111 | `POST /apps/store/packages/preview` | HTML form | 是，preview | `admin`；從已驗證 artifact 產生 fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest review |
 | 112 | `POST /apps/store/packages` | HTML form | 是 | `admin`；canonical token、typed package/version confirm 與 atomic publication/audit |
 | 113 | `POST /apps/profiles/preview` | HTML form | 是，preview | `admin`；選取 exact packages，顯示完整解析結果 |
 | 114 | `POST /apps/profiles` | HTML form | 是 | `admin`；canonical token、typed profile/revision confirm 與 atomic publication/audit |
 | 115 | `POST /apps/profile-assignments/preview` | HTML form | 是，preview | `admin`；顯示 exact machine/profile、dependency order、jobs、prerequisites 與 blockers |
 | 116 | `POST /apps/profile-assignments` | HTML form | 是 | `admin`；typed machine-name confirm，atomic 建立 desired states/jobs/edges/receipt/audit |
 | 117 | `GET /v1/operator/catalog-manifests` | JSON | 讀取 | `view`；safe package/kind filters 與 filter-bound keyset cursor |
-| 118 | `POST /v1/operator/catalog-manifests/standard-preview` | JSON | 是，preview | `admin`；full artifact verification，固定 Node/OpenClaw/Hermes manifest 與 exact dependency/conflict contract |
+| 118 | `POST /v1/operator/catalog-manifests/standard-preview` | JSON | 是，preview | `admin`；full artifact verification，固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest 與 exact dependency/conflict contract |
 | 119 | `POST /v1/operator/catalog-manifests` | JSON | 是 | `admin`；typed package/version/digest confirmation，fresh `201`、replay/already-published `200` |
 | 120 | `GET /v1/operator/machine-profiles` | JSON | 讀取 | `view`；safe profile filter 與 filter-bound keyset cursor |
 | 121 | `POST /v1/operator/machine-profiles/preview` | JSON | 是，preview | `admin`；驗證 selected packages 並固定 canonical profile digest |
@@ -585,7 +585,7 @@ canonical token；CLI 每個 mutation 都依 preview 建立 private recovery rec
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | Artifact list/detail | `operator.Service.ListArtifacts/ArtifactDetail`；`internal/artifact/catalog.go` | ✅ Artifacts submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact list/show` HTTP／break-glass | 讀取 | List 只做 bounded no-follow metadata inspection 並回 `available_unverified`；detail 才由已開啟的 descriptor 完整重算 SHA-256，成功後回 `ready`；detail 與 deployment preview/apply 共用單目錄限流及 caller cancellation；單筆壞 sidecar/orphan 不拖垮全 catalog |
-| Official artifact fetch preview/enqueue | `PreviewArtifactFetch/ApplyArtifactFetch`；`internal/artifact/fetch.go` | ✅ Fetch review/apply | ✅ `POST` preview/create | ✅ `artifact fetch` HTTP／break-glass | 是，高風險 | 接受 exact `openclaw@semver`、`node-runtime@major.minor.patch`、`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch` 與 `antigravity@major.minor.patch`；固定 npm／nodejs.org／Docker Hub／downloads.claude.ai／releases.openai.com／Antigravity manifest origin。Antigravity 只接受上游目前發佈的版號。Claude Code 釘住官方 manifest 的 linux／darwin／windows amd64／arm64 六份 binary SHA-256。Codex 釘住 `release.json` 的 `rust-v<version>`、六份 `codex-package` archive 與 `codex-package_SHA256SUMS`。兩者都建成 deterministic bundle。不接受 arbitrary origin、proxy、redirect、GitHub fallback、`latest` channel 或 request 自訂大小上限 |
+| Official artifact fetch preview/enqueue | `PreviewArtifactFetch/ApplyArtifactFetch`；`internal/artifact/fetch.go` | ✅ Fetch review/apply | ✅ `POST` preview/create | ✅ `artifact fetch` HTTP／break-glass | 是，高風險 | 接受 exact `openclaw@semver`、`node-runtime@major.minor.patch`、`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch`、`grok@major.minor.patch`、`bat-server@major.minor.patch` 與 `antigravity@major.minor.patch`；固定 npm／nodejs.org／Docker Hub／downloads.claude.ai／releases.openai.com／Antigravity manifest／api.github.com origin。Antigravity 只接受上游目前發佈的版號。Claude Code 釘住官方 manifest 的 linux／darwin／windows amd64／arm64 六份 binary SHA-256。Codex 釘住 `release.json` 的 `rust-v<version>`、六份 `codex-package` archive 與 `codex-package_SHA256SUMS`。兩者都建成 deterministic bundle。Grok 釘住 npm 上的 `@xai-official/grok` 與六個平台套件。BAT Server 釘住 `tony1223/better-agent-terminal` 的 exact GitHub release，release asset 只在 GitHub release hosting 內手動跟最多 5 次 redirect，每一跳重新驗證。不接受 arbitrary origin、proxy、自動 redirect、Codex GitHub fallback、`latest` channel 或 request 自訂大小上限 |
 | Fetch operation list/detail | `ArtifactFetchOperations/ArtifactFetchOperation`；`internal/store/artifact_fetch.go` | ✅ Operations submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact fetch list/show` HTTP／break-glass | 讀取 | Durable queued/running/succeeded/failed ledger；明列 downloading/verifying/publishing/complete phase、monotonic progress、attempt 與 bounded failure |
 | Machine artifact download | `GET/HEAD /v1/artifacts/{sha256}` | 僅 evidence | machine API only | agent only | **否；agent callback** | UI 不呼叫 machine route；bearer 只能下載該 machine 目前 active exact job 所綁 digest，不能列舉或換 path；由 artifact/detail 顯示 serving readiness |
 
@@ -748,8 +748,9 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 `cmd/clawctl-hub/machinecmd.go`、`cmd/clawctl-hub/jobreadcmd.go`、`cmd/clawctl-hub/deploymentcmd.go`、
 `cmd/clawctl-hub/artifactreadcmd.go`、`cmd/clawctl-hub/artifactfetchcmd.go` 與
 `cmd/clawctl-hub/auditcmd.go`、`cmd/clawctl-hub/reportchangescmd.go`、`cmd/clawctl-hub/tailnetcmd.go`、
-`cmd/clawctl-hub/prunecmd.go`、`cmd/clawctl-hub/restoredrillcmd.go`。其餘舊命令
-多由 `mustOpen` 直接開 writable Store，見 `cmd/clawctl-hub/main.go`：
+`cmd/clawctl-hub/prunecmd.go`、`cmd/clawctl-hub/restoredrillcmd.go`。只有本機帳號 break-glass 命令
+（`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
+以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|
@@ -783,9 +784,9 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Delivered | Noop protocol Diagnostics | Devices > Diagnostics、operator JSON 與 HTTP-first CLI 共用 fixed-spec preview/apply；revision、active-job occupancy、typed confirm、idempotency、atomic desired/job/receipt/audit 已交付；`c16d17c` 已 live 驗收 |
 | Delivered | Deployment preview/create/continue/retry/abandon | 已共用 artifact provenance、target snapshot、promote lock、control revision、idempotency、audit 與 UI/API/CLI adapters；stable promotion 另逐 canary target 要求 active fleet-peer 的完整三規則 report |
 | Delivered | Artifact list/detail/fetch operation + Updates read | Artifact catalog、fixed-origin async intake、durable recovery/fencing、Apps 的 Artifacts／Fetch／Operations 已具 API/UI/CLI adapters；Updates composition 已具 API/UI/strict operator client，全部共用 native services |
-| Delivered | Standard Store / Profiles / Assignments | 已驗證 artifact → fixed Node/OpenClaw/Hermes manifest → reviewed profile → dependency-expanded、可 supersede 的 machine assignment；Web、8 條 operator JSON routes、strict Go client 與 HTTP CLI 共用 native services；所有 apply 具 typed confirmation、idempotency、atomic audit 與 exact recovery |
+| Delivered | Standard Store / Profiles / Assignments | 已驗證 artifact → fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest → reviewed profile → dependency-expanded、可 supersede 的 machine assignment；Web、8 條 operator JSON routes、strict Go client 與 HTTP CLI 共用 native services；所有 apply 具 typed confirmation、idempotency、atomic audit 與 exact recovery |
 | Delivered | Audit safe read | Reports > Audit 的 Web、JSON 與 CLI 共用 native operator service；具完整 filters、safe projection、creation-ceiling cursor 與 bounded denial sampling |
-| Delivered | Jobs evidence disclosure | Web／JSON／CLI 共用 `operator.Service.JobEvidence` v5 typed bounded DTO（scrub、依欄位 `max_bytes` 截斷、1..100 筆）；HTML raw Store-model bridge 已拆；event/rejection 分辨 executor agent 與 Hub dependency scheduler，verification 保存 producer/role/authority 與 Hub received_at，legacy 明示未記錄；獨立段與派工段分開呈現，`independent_verifier` 由 live producer 證據推導 |
+| Delivered | Jobs evidence disclosure | Web／JSON／CLI 共用 `operator.Service.JobEvidence` v6 typed bounded DTO（scrub、依欄位 `max_bytes` 截斷、1..100 筆）；HTML raw Store-model bridge 已拆；event/rejection 分辨 executor agent 與 Hub dependency scheduler，verification 保存 producer/role/authority 與 Hub received_at，legacy 明示未記錄；獨立段與派工段分開呈現，`independent_verifier` 由 live producer 證據推導 |
 | Delivered | Machine systemd/run-summary/journal evidence disclosure | Web／JSON／CLI 共用 `operator.Service.MachineEvidence` v2 typed bounded DTO；systemd producer/two clocks/invalid、MainPID omission、state 非 outcome，以及文字的 producer/relay、redaction差異、read-failed/quiet/not-collected/undecodable 都明列；HTML 已拆掉 raw unit 與 free-text bridge 欄位；`ecb0175` 已 live 驗收 |
 | Delivered | Machine credential/occupancy evidence disclosure | `MachineEvidence` 升為 v3；credential 六態／verification method／續期史／bounded peers 與 occupancy completed-run Hub-ledger aggregation 都有 producer、clocks、bounded text、total/truncated/invalid；active account ID、secret fields、profile/session/job/model/raw-error event details 結構性排除，HTML 的 `Store.Detail` credentials/occupancy bridge 已刪；`b5d86fc` 已 live 驗收 |
 | Delivered | Machine OpenClaw/CLI evidence disclosure | `MachineEvidence` 升為 v4；OpenClaw install/runtime/DB 與 CLI tool rows 有 typed allowlist、clocks、paging/invalid、獨立版本來源/conflict 及 display-only raw version。專用 host path／DB location／PID 欄位排除，只留下 count/boolean/relationship；bounded reason/raw text 明列未做內容掃描。HTML 的 `Store.Detail.OpenClaw`／`CLITools` bridge 與 queries 已刪；`a45c022` 已 live 驗收 |
@@ -802,7 +803,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Pending | Default 四 CLI＋BAT 釘版交付 | Claude Code、Codex、Grok、Antigravity 與 Linux BAT Server 已有官方 fetch、adapter、standard catalog 與量測路徑。完整預設 profile 與跨平台實機驗收仍待完成 |
 | Pending | Pinokio optional 庫 | 指派時釘版、升級 check + approve。本樹沒有 Pinokio catalog／adapter |
 | Pending | Windows agent 最小切片 | 與 macOS 同為一等平台。本樹 Windows amd64／arm64 已可交叉編譯；credential ACL、user scheduled task installer／觀測、Task Scheduler 記錄摘要、Hub bootstrap 雙架構組與 Node runtime adapter 已接線；實機 enrollment 與 OpenClaw／Hermes 仍待完成 |
-| P2 | Reports Tickets + Apps drilldowns | Tickets 先補 exact upper bound、truncation/disclosure evidence 與 HTTP-first CLI；最後統一 export/filter 與 resource/deployment linkage |
+| P2 | Reports Tickets + Apps drilldowns | Tickets 的 exact upper bound、truncation/disclosure evidence 與 HTTP-first CLI 已交付；剩下統一 export/filter 與 resource/deployment linkage |
 
 每個新的 operator mutation 在進 UI 前，都必須具備共用 validation、preview/impact、權限、
 必要確認、idempotency/revision、structured audit，以及 API/UI/CLI parity tests。詳細 Definition

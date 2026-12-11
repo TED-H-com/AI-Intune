@@ -14,8 +14,8 @@ CLI 與後端服務代號 `clawctl`。
 ### 三條產品硬規則
 
 1. **所有 operator 功能與 API 都要有 UI。** CLI 保留給 automation、診斷與 break-glass，不得形成永久的 CLI-only 正常流程。
-2. **介面要像 Intune 一樣一目了然。** 先看 fleet headline，再從 Machines、Apps、Deployments、Updates、Reports 與 Settings 往下鑽；數字必須能點到機器與證據。
-3. **盡量貼著上游走。** AWX/AAP 等上游負責通用 inventory、execution、workflow、credential 與 RBAC；只有 desired state、AI agent 健康語意、promotion policy、雙觀測關聯與 verdict 由 clawctl 自己寫。
+2. **介面要像 Intune 一樣一目了然。** 先看 fleet headline，再從 Devices、Apps、Endpoint security、Agents、Reports、Tenant administration 與 Troubleshooting + support 往下鑽；數字必須能點到機器與證據。
+3. **盡量貼著上游走。** 通用 inventory、execution、workflow、credential 與 RBAC 的目標是交給 AWX/AAP 等上游；AWX/AAP adapter 尚未實作，是 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md#7-現況與實作順序) 實作順序的第 4 步。只有 desired state、AI agent 健康語意、promotion policy、雙觀測關聯與 verdict 由 clawctl 自己寫。
 
 API、CLI 與雙端驗證的正式邊界見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
 
@@ -200,7 +200,7 @@ credential 檔以目前使用者、受保護、不含繼承項的 DACL 建立與
 
 所以策略是：**能力借用、邊界自己畫。** systemd 顧 process、Tailscale 顧網路、Ansible 顧初裝、Postgres 顧持久化 —— 這些一律不自己寫。但「什麼叫健康」、「什麼叫成功」、「證據是什麼」這層語意，沒有人替你定義過，這是這個專案唯一真正要寫的東西。
 
-詳細的整合取捨見 [SPEC.md §8 開源整合決策](SPEC.md#8-開源整合決策)。
+詳細的整合取捨見 [SPEC.md §7 開源整合決策](SPEC.md#7-開源整合決策)。
 
 ---
 
@@ -245,6 +245,8 @@ Intune 裡每個 app、每個 policy 都必須填一條**偵測規則（detectio
 
 **BAT 為什麼不在左邊那排**：左邊每一項都是「一次對全部機器」，terminal 是「一次對一台」。放同一層，看到紅燈就會反射性點進去，然後回到一台一台救火的日子。BAT 是讀完之後的手術刀，不是輸送帶。
 
+**只監控（Monitor only）的機器**：註冊時可以選「只監控 / Monitor only」，給只該回報健康與觀測的設備用。這種機器的頁面標示只監控，並列出哪些動作不可用。工作單（包括唯讀腳本）、終端、CLI 登入與主機／磁碟變更，Hub 與 agent 兩邊都拒絕。註冊時不安裝 host applier。改變管理方式要由管理員 preview、確認並填 audit 原因；切回可管理時，排程保持暫停，等人檢查後再啟用。
+
 ---
 
 ## 9. 交付原則
@@ -271,11 +273,3 @@ Intune 裡每個 app、每個 policy 都必須填一條**偵測規則（detectio
 - catalog 收錄不表示每台都安裝；default 四 CLI＋BAT 必須釘版才算交付
 
 要放寬的人，自己承擔。
-</content>
-
-Enrollment offers **只監控 / Monitor only** for appliances that should only report
-health and observations. Their machine page explains why execution controls are
-absent. Jobs (including read-only scripts), terminals, CLI sign-ins and host/disk
-changes are refused by both Hub and agent. Enrollment does not install the host
-applier. Changing a profile requires a human administrator's preview,
-confirmation and audit reason; switching back leaves schedules paused for review.
