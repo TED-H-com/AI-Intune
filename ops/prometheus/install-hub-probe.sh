@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests set:
 # CLAWCTL_HUB_PROBE_ETC: configuration root; CLAWCTL_HUB_PROBE_SKIP_ROOT=1: skip root.
-# CLAWCTL_HUB_PROBE_PROMETHEUS: API URL; CLAWCTL_HUB_PROBE_EXPORTER: listener.
+# CLAWCTL_HUB_PROBE_PROMETHEUS: API URL.
 # CLAWCTL_HUB_PROBE_TRIES: API polls; CLAWCTL_HUB_PROBE_WAIT: poll delay in seconds.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ REMOVE_PENDING=$ETC/prometheus/.clawctl-hub-probe-remove-pending
 MANAGED=$ETC/prometheus/.clawctl-hub-probe-managed
 MASK_PENDING=$ETC/prometheus/.clawctl-hub-probe-mask-pending
 PROM_API=${CLAWCTL_HUB_PROBE_PROMETHEUS:-http://127.0.0.1:9090}
-EXPORTER=${CLAWCTL_HUB_PROBE_EXPORTER:-127.0.0.1:9115}
+EXPORTER=127.0.0.1:9115
 TRIES=${CLAWCTL_HUB_PROBE_TRIES:-36}
 WAIT=${CLAWCTL_HUB_PROBE_WAIT:-5}
 STAMP=$(date +%Y%m%d-%H%M%S)

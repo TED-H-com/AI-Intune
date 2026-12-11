@@ -633,6 +633,18 @@ remove_retry() {
 		[ ! -e "$ETC/prometheus/.clawctl-hub-probe-remove-pending" ]
 	done
 }
+exporter_variable() {
+	setup
+	export CLAWCTL_HUB_PROBE_EXPORTER=0.0.0.0:9115
+	installer
+	need_rc 0
+	need_out 'Prometheus probes https://hub.example.com/healthz through 127.0.0.1:9115.'
+	printf 'ARGS="--config.file=%s --web.listen-address=127.0.0.1:9115"\n' "$MODULES" >"$CASE/state/expected"
+	cmp -s "$CASE/state/expected" "$DEFAULTS"
+	expected_scrape >"$CASE/state/expected"
+	cmp -s "$CASE/state/expected" "$SCRAPE"
+	no_call '0.0.0.0'
+}
 missing_listener() {
 	setup
 	: >"$CASE/state/ss"
@@ -742,6 +754,7 @@ run_case 'package installation can resume after failure' package_retry
 run_case 'remove cleans up after a package installation failure' remove_package_failure
 run_case 'remove cleans up an exporter after failed installation' remove_failed_install
 run_case 'removal can resume after reload or disable fails' remove_retry
+run_case 'CLAWCTL_HUB_PROBE_EXPORTER does not move the exporter off 127.0.0.1:9115' exporter_variable
 run_case 'a missing listener stops the exporter' missing_listener
 run_case 'a failed write restores previously written files' write_failure
 run_case 'any other argument prints the usage' bad_arguments
