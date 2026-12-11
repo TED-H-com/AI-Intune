@@ -4,9 +4,11 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"html"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,7 +81,25 @@ var forbiddenInterfaceCopy = []string{
 	"legacy machine filter",
 	"canonical filters",
 	"installer placeholder",
+	"works without",
+	"experimental",
+	"backend status",
+	"error class",
+	"writes flag",
+	"_v2 capability",
+	"不在這一頁",
+	"只是提示",
+	"講不清楚",
+	"講出不對勁",
 }
+
+// interfaceEvidenceMarkup matches markup whose text is code or a protocol
+// value rather than interface copy: scripts, styles, preformatted blocks and
+// the leading text of monospace elements.
+var interfaceEvidenceMarkup = regexp.MustCompile(`(?is)<script\b.*?</script>|<style\b.*?</style>|<pre\b.*?</pre>|<code\b.*?</code>|<[a-z]+\b[^>]*\bclass="[^"]*\bmono\b[^"]*"[^>]*>[^<]*`)
+
+// rawInterfaceBoolean matches a Go boolean printed into interface copy.
+var rawInterfaceBoolean = regexp.MustCompile(`\b(true|false)\b`)
 
 func TestTemplatesExcludeDefensiveInterfaceCopy(t *testing.T) {
 	paths, err := fs.Glob(templateFS, "templates/*.html")
@@ -182,6 +202,27 @@ func TestDeploymentInterfacesExcludeResponsibilityCopy(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestRenderedInterfaceCopy reads the pages operators see. Templates and Go
+// literals are checked above; this also catches copy assembled at runtime and
+// booleans printed where a typed state belongs.
+func TestRenderedInterfaceCopy(t *testing.T) {
+	s, pages := interfacePreviewServer(t)
+	for name, path := range pages {
+		assertRenderedInterfaceCopy(t, name, get(t, s, path))
+	}
+}
+
+func assertRenderedInterfaceCopy(t *testing.T, name, body string) {
+	t.Helper()
+	text := html.UnescapeString(stripTags(interfaceEvidenceMarkup.ReplaceAllString(body, "")))
+	assertInterfaceCopy(t, name, text)
+	for _, line := range strings.Split(text, "\n") {
+		if rawInterfaceBoolean.MatchString(line) {
+			t.Errorf("%s shows a raw boolean instead of a typed state: %q", name, strings.TrimSpace(line))
+		}
 	}
 }
 

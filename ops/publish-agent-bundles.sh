@@ -44,6 +44,31 @@ DARWIN_ARM64="clawctl-agent-bootstrap-darwin-arm64.tar.gz"
 WINDOWS_AMD64="clawctl-agent-bootstrap-windows-amd64.tar.gz"
 WINDOWS_ARM64="clawctl-agent-bootstrap-windows-arm64.tar.gz"
 
+# Each OS's archive entries, in order, as "permissions name" lines that match
+# `tar -tv`. ops/build-agent-bundles.sh packs from the same file.
+LAYOUT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/agent-bundle-layout.txt"
+layout_invalid="Bundle layout $LAYOUT is missing or invalid. Nothing was published. Restore it with 'git checkout -- ops/agent-bundle-layout.txt' and publish again."
+declare -A LAYOUT_LISTING
+[[ -f "$LAYOUT" && ! -L "$LAYOUT" ]] || { echo "$layout_invalid" >&2; exit 2; }
+while read -r layout_os layout_mode layout_entry _; do
+  case "$layout_os" in ''|'#'*) continue ;; esac
+  case "$layout_mode" in
+    0644) layout_perms=-rw-r--r-- ;;
+    0755) layout_perms=-rwxr-xr-x ;;
+    *) echo "$layout_invalid" >&2; exit 2 ;;
+  esac
+  [[ "$layout_os" =~ ^(linux|darwin|windows)$ &&
+     "$layout_entry" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]] || {
+    echo "$layout_invalid" >&2
+    exit 2
+  }
+  LAYOUT_LISTING[$layout_os]+="$layout_perms $layout_entry"$'\n'
+done <"$LAYOUT"
+[[ -n "${LAYOUT_LISTING[linux]:-}" && -n "${LAYOUT_LISTING[darwin]:-}" && -n "${LAYOUT_LISTING[windows]:-}" ]] || {
+  echo "$layout_invalid" >&2
+  exit 2
+}
+
 declare -A SOURCE_SHA
 declare -A SOURCE_FILE
 source_has_darwin=0
@@ -93,7 +118,11 @@ selected_checksum_manifest() {
 
 validate_source_bundle() {
   local os="$1" arch="$2" filename="$3" bundle extract size prefix machine entry entry_size expanded=0
-  local -a listing
+  local i found wanted target=agent-bundles not_published
+  local -a listing expected
+  [[ "$os" == linux ]] || target+="-$os"
+  not_published="Nothing was published. Rebuild with 'make $target VERSION=$VERSION' and publish again."
+  mapfile -t expected <<<"${LAYOUT_LISTING[$os]%$'\n'}"
   bundle="$SOURCE_DIR/$filename"
   extract="$VERIFY_DIR/$os-$arch"
   [[ -f "$bundle" && ! -L "$bundle" && "$(stat -c '%h' -- "$bundle")" == 1 ]] || {
@@ -104,36 +133,16 @@ validate_source_bundle() {
   (( size > 0 && size <= 64 * 1024 * 1024 )) || { echo "Invalid size for $filename." >&2; return 1; }
   gzip -t -- "$bundle"
   mapfile -t listing < <(tar -tvzf "$bundle")
-  if [[ "$os" == linux ]]; then
-    [[ ${#listing[@]} -eq 6 ]] || { echo "Invalid archive entries in $filename." >&2; return 1; }
-    [[ "${listing[0]%% *}" == "-rw-r--r--" && "${listing[0]##* }" == "VERSION" &&
-       "${listing[1]%% *}" == "-rwxr-xr-x" && "${listing[1]##* }" == "clawctl-agent" &&
-       "${listing[2]%% *}" == "-rw-r--r--" && "${listing[2]##* }" == "clawctl-agent.service" &&
-       "${listing[3]%% *}" == "-rw-r--r--" && "${listing[3]##* }" == "clawctl-hermes.service" &&
-       "${listing[4]%% *}" == "-rwxr-xr-x" && "${listing[4]##* }" == "install-agent.sh" &&
-       "${listing[5]%% *}" == "-rw-r--r--" && "${listing[5]##* }" == "openclaw-gateway.service" ]] || {
-      echo "Invalid archive layout in $filename." >&2
+  for ((i = 0; i < ${#expected[@]} || i < ${#listing[@]}; i++)); do
+    found=nothing
+    wanted=nothing
+    if (( i < ${#listing[@]} )); then found="'${listing[i]%% *} ${listing[i]##* }'"; fi
+    if (( i < ${#expected[@]} )); then wanted="'${expected[i]}'"; fi
+    [[ "$found" == "$wanted" ]] || {
+      echo "$filename entry $((i + 1)): found $found, expected $wanted. $not_published" >&2
       return 1
     }
-  elif [[ "$os" == darwin ]]; then
-    [[ ${#listing[@]} -eq 4 ]] || { echo "Invalid archive entries in $filename." >&2; return 1; }
-    [[ "${listing[0]%% *}" == "-rw-r--r--" && "${listing[0]##* }" == "VERSION" &&
-       "${listing[1]%% *}" == "-rwxr-xr-x" && "${listing[1]##* }" == "clawctl-agent" &&
-       "${listing[2]%% *}" == "-rw-r--r--" && "${listing[2]##* }" == "clawctl-agent.plist" &&
-       "${listing[3]%% *}" == "-rwxr-xr-x" && "${listing[3]##* }" == "install-agent-macos.sh" ]] || {
-      echo "Invalid archive layout in $filename." >&2
-      return 1
-    }
-  else
-    [[ ${#listing[@]} -eq 4 ]] || { echo "Invalid archive entries in $filename." >&2; return 1; }
-    [[ "${listing[0]%% *}" == "-rw-r--r--" && "${listing[0]##* }" == "VERSION" &&
-       "${listing[1]%% *}" == "-rwxr-xr-x" && "${listing[1]##* }" == "clawctl-agent.exe" &&
-       "${listing[2]%% *}" == "-rw-r--r--" && "${listing[2]##* }" == "clawctl-agent.task.xml" &&
-       "${listing[3]%% *}" == "-rwxr-xr-x" && "${listing[3]##* }" == "install-agent-windows.ps1" ]] || {
-      echo "Invalid archive layout in $filename." >&2
-      return 1
-    }
-  fi
+  done
   for entry in "${listing[@]}"; do
     read -r _ _ entry_size _ <<<"$entry"
     [[ "$entry_size" =~ ^[0-9]+$ ]] && (( entry_size > 0 && entry_size <= 64 * 1024 * 1024 )) || {
@@ -145,16 +154,18 @@ validate_source_bundle() {
   done
   mkdir -m 0700 -- "$extract"
   tar --no-same-owner --no-same-permissions -xzf "$bundle" -C "$extract"
-  if [[ "$os" == linux ]]; then
-    [[ -f "$extract/VERSION" && ! -L "$extract/VERSION" && "$(<"$extract/VERSION")" == "$VERSION" &&
-       -f "$extract/clawctl-agent" && ! -L "$extract/clawctl-agent" &&
-       -f "$extract/clawctl-agent.service" && ! -L "$extract/clawctl-agent.service" &&
-       -f "$extract/clawctl-hermes.service" && ! -L "$extract/clawctl-hermes.service" &&
-       -f "$extract/install-agent.sh" && ! -L "$extract/install-agent.sh" &&
-       -f "$extract/openclaw-gateway.service" && ! -L "$extract/openclaw-gateway.service" ]] || {
-      echo "Invalid extracted files in $filename." >&2
+  for entry in "${expected[@]}"; do
+    entry="${entry#* }"
+    [[ -f "$extract/$entry" && ! -L "$extract/$entry" ]] || {
+      echo "$filename entry $entry did not extract as a regular file. $not_published" >&2
       return 1
     }
+  done
+  [[ "$(<"$extract/VERSION")" == "$VERSION" ]] || {
+    echo "$filename VERSION does not match --version $VERSION. $not_published" >&2
+    return 1
+  }
+  if [[ "$os" == linux ]]; then
     prefix="$(od -An -t x1 -N20 -- "$extract/clawctl-agent" | tr -d ' \n')"
     [[ "${prefix:0:12}" == "7f454c460201" ]] || { echo "Invalid Agent ELF in $filename." >&2; return 1; }
     machine="${prefix:36:4}"
@@ -164,13 +175,6 @@ validate_source_bundle() {
       return 1
     fi
   elif [[ "$os" == darwin ]]; then
-    [[ -f "$extract/VERSION" && ! -L "$extract/VERSION" && "$(<"$extract/VERSION")" == "$VERSION" &&
-       -f "$extract/clawctl-agent" && ! -L "$extract/clawctl-agent" &&
-       -f "$extract/clawctl-agent.plist" && ! -L "$extract/clawctl-agent.plist" &&
-       -f "$extract/install-agent-macos.sh" && ! -L "$extract/install-agent-macos.sh" ]] || {
-      echo "Invalid extracted files in $filename." >&2
-      return 1
-    }
     prefix="$(od -An -t x1 -N16 -- "$extract/clawctl-agent" | tr -d ' \n')"
     [[ "${prefix:0:8}" != "7f454c46" ]] || { echo "Invalid Agent Mach-O in $filename." >&2; return 1; }
     [[ "${prefix:0:8}" == "cffaedfe" ]] || { echo "Invalid Agent Mach-O in $filename." >&2; return 1; }
@@ -185,13 +189,6 @@ validate_source_bundle() {
       return 1
     fi
   else
-    [[ -f "$extract/VERSION" && ! -L "$extract/VERSION" && "$(<"$extract/VERSION")" == "$VERSION" &&
-       -f "$extract/clawctl-agent.exe" && ! -L "$extract/clawctl-agent.exe" &&
-       -f "$extract/clawctl-agent.task.xml" && ! -L "$extract/clawctl-agent.task.xml" &&
-       -f "$extract/install-agent-windows.ps1" && ! -L "$extract/install-agent-windows.ps1" ]] || {
-      echo "Invalid extracted files in $filename." >&2
-      return 1
-    }
     [[ "$(od -An -t x1 -N2 -- "$extract/clawctl-agent.exe" | tr -d ' \n')" == 4d5a ]] || {
       echo "Invalid Agent PE in $filename." >&2
       return 1

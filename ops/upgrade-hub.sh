@@ -1135,7 +1135,7 @@ VERSION="$(git describe --tags --always 2>/dev/null || echo dev)"
 BUILD_DIRT="$(git status --porcelain -- '*.go' 'go.mod' 'go.sum' '*.html' '*.sql' \
   'Makefile' 'ops/install-agent.sh' 'ops/install-agent-macos.sh' 'ops/clawctl-agent.service' 'ops/clawctl-hermes.service' \
   'ops/openclaw-gateway.service' 'ops/clawctl-agent.plist' \
-  'ops/build-agent-bundles.sh' 'ops/publish-agent-bundles.sh' 2>/dev/null)"
+  'ops/build-agent-bundles.sh' 'ops/publish-agent-bundles.sh' 'ops/agent-bundle-layout.txt' 2>/dev/null)"
 if [[ -n "$BUILD_DIRT" ]]; then
   VERSION="$VERSION-dirty"
 fi
