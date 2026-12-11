@@ -648,6 +648,18 @@ func TestDeploymentClientRejectsPoisonedDetailTargetsAndActions(t *testing.T) {
 		{"null verdict rollup", func(result *operator.DeploymentDetailResult) {
 			result.Independent.Verdicts = nil
 		}},
+		{"previous release is this deployment", func(result *operator.DeploymentDetailResult) {
+			result.PreviousRelease = &operator.DeploymentPreviousRelease{DeploymentID: result.Item.DeploymentID,
+				Version: "2026.1.1", ArtifactSHA256: strings.Repeat("a", 64)}
+		}},
+		{"previous release artifact is not a sha256", func(result *operator.DeploymentDetailResult) {
+			result.PreviousRelease = &operator.DeploymentPreviousRelease{DeploymentID: "deployment-0",
+				Version: "2026.1.1", ArtifactSHA256: "not-a-digest"}
+		}},
+		{"previous release has the same version", func(result *operator.DeploymentDetailResult) {
+			result.PreviousRelease = &operator.DeploymentPreviousRelease{DeploymentID: "deployment-0",
+				Version: *result.Item.Material.Version, ArtifactSHA256: strings.Repeat("a", 64)}
+		}},
 		{"noncanonical exhausted blocker order", func(result *operator.DeploymentDetailResult) {
 			deploymentClientMakeRunning(result, result.EvaluatedAt.Add(-time.Minute), false)
 			deploymentClientMarkExhausted(result)
@@ -663,6 +675,15 @@ func TestDeploymentClientRejectsPoisonedDetailTargetsAndActions(t *testing.T) {
 				t.Fatalf("poisoned result accepted: %+v", result)
 			}
 		})
+	}
+}
+
+func TestDeploymentClientAcceptsAPreviousRelease(t *testing.T) {
+	result := deploymentClientTestDetail()
+	result.PreviousRelease = &operator.DeploymentPreviousRelease{DeploymentID: "deployment-0",
+		Version: "2026.1.1", ArtifactSHA256: strings.Repeat("a", 64), ArtifactAvailable: true}
+	if err := validateDeploymentDetailResult(result, result.Item.DeploymentID); err != nil {
+		t.Fatalf("previous release rejected: %v", err)
 	}
 }
 
@@ -869,6 +890,30 @@ func deploymentClientSetIndependentCount(result *operator.DeploymentDetailResult
 	for i := range result.Independent.Verdicts {
 		if result.Independent.Verdicts[i].Verdict == verdict {
 			result.Independent.Verdicts[i].Targets = targets
+		}
+	}
+}
+
+func TestDeploymentClientRequiresTheActiveDeploymentWithItsBlocker(t *testing.T) {
+	request := deploymentClientTestPreviewRequest()
+	active := "deployment-paused"
+	blocked := deploymentClientTestPreview()
+	blocked.CreateAllowed, blocked.Blockers, blocked.ActiveDeploymentID = false, []string{"active_resource_deployment"}, &active
+	blocked.PreviewDigest = deploymentClientPreviewDigest(blocked)
+	if err := validateDeploymentCreatePreviewResult(blocked, request); err != nil {
+		t.Fatalf("blocked preview rejected: %v", err)
+	}
+	unnamed := blocked
+	unnamed.ActiveDeploymentID = nil
+	unnamed.PreviewDigest = deploymentClientPreviewDigest(unnamed)
+	allowed := deploymentClientTestPreview()
+	allowed.ActiveDeploymentID = &active
+	allowed.PreviewDigest = deploymentClientPreviewDigest(allowed)
+	for name, result := range map[string]operator.DeploymentCreatePreviewResult{
+		"blocker without deployment": unnamed, "deployment without blocker": allowed,
+	} {
+		if err := validateDeploymentCreatePreviewResult(result, request); err == nil {
+			t.Errorf("%s accepted", name)
 		}
 	}
 }

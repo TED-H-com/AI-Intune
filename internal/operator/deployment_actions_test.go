@@ -13,6 +13,7 @@ import (
 
 	"github.com/teddashh/AI-Intune/internal/artifact"
 	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/teddashh/AI-Intune/internal/model"
 	"github.com/teddashh/AI-Intune/internal/operatorauth"
 	"github.com/teddashh/AI-Intune/internal/state"
 	"github.com/teddashh/AI-Intune/internal/store"
@@ -874,5 +875,111 @@ func TestCreateApplyWithAnUnsupportedChannelSaysBadChannelNotStalePreview(t *tes
 			t.Errorf("channel=%q HTTPError status=%d code=%q; expected status=%d code=%q: the status is the only signal automation reads, so 400 must stop retries and require a corrected channel; 412 would tell it to re-preview an unchanged snapshot and retry the same bad body forever",
 				tt.channel, status, code, http.StatusBadRequest, store.OperatorCodeBadChannel)
 		}
+	}
+}
+
+func TestDeploymentPreviousReleaseIsTheLatestEarlierSucceededOtherVersionOnTheChannel(t *testing.T) {
+	svc, st, _, record, created, jobs := deploymentActionFixture(t, 1, 1)
+	markDeploymentJobTerminal(t, st, jobs[0].JobID, deploy.Succeeded)
+	base, err := st.DeploymentView(created.DeploymentID, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := base.CreatedAt
+	variant := func(id, channel, version, sha string, at time.Time, succeeded int) store.DeploymentView {
+		v := base
+		v.DeploymentID, v.Channel, v.CreatedAt = id, channel, at
+		v.Counts = map[deploy.JobState]int{deploy.Succeeded: succeeded, deploy.Failed: 1}
+		spec, err := json.Marshal(model.OpenClawSpec{Kind: "openclaw", Version: version,
+			Artifact: &model.ArtifactRef{SHA256: sha, Size: record.Size}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.Spec = string(spec)
+		return v
+	}
+	other := strings.Repeat("b", 64)
+	current := variant("deployment-current", "canary", "2026.10.1", other, t0.Add(10*time.Minute), 0)
+	views := []store.DeploymentView{
+		current,
+		variant("deployment-oldest", "canary", "2026.8.1", other, t0, 1),
+		variant("deployment-previous", "canary", deploymentTestVersion, record.SHA256, t0.Add(time.Minute), 1),
+		variant("deployment-never-succeeded", "canary", "2026.9.9", other, t0.Add(2*time.Minute), 0),
+		variant("deployment-same-version", "canary", "2026.10.1", other, t0.Add(3*time.Minute), 1),
+		variant("deployment-other-channel", "stable", "2026.9.7", other, t0.Add(4*time.Minute), 1),
+		variant("deployment-later", "canary", "2026.11.1", other, t0.Add(20*time.Minute), 1),
+	}
+	material := projectDeploymentMaterial(current.ResourceKind, current.ResourceID, current.Spec)
+	got := svc.deploymentPreviousRelease(current, material, views)
+	want := &DeploymentPreviousRelease{DeploymentID: "deployment-previous", Version: deploymentTestVersion,
+		ArtifactSHA256: record.SHA256, ArtifactAvailable: true}
+	if got == nil || *got != *want {
+		t.Fatalf("previous=%+v want %+v", got, want)
+	}
+
+	views[2] = variant("deployment-previous", "canary", deploymentTestVersion, other, t0.Add(time.Minute), 1)
+	if got := svc.deploymentPreviousRelease(current, material, views); got == nil || got.ArtifactAvailable {
+		t.Fatalf("missing artifact reported available: %+v", got)
+	}
+	oldest := views[1]
+	if got := svc.deploymentPreviousRelease(oldest, projectDeploymentMaterial(oldest.ResourceKind, oldest.ResourceID, oldest.Spec), views); got != nil {
+		t.Fatalf("earliest release has a previous release: %+v", got)
+	}
+
+	detail, err := svc.DeploymentDetail(created.DeploymentID, time.Now().UTC())
+	if err != nil || detail.SchemaVersion != 4 || detail.PreviousRelease != nil {
+		t.Fatalf("single deployment detail=%+v err=%v", detail.PreviousRelease, err)
+	}
+}
+
+// The rollback case: v2 paused after a failed canary still holds the resource,
+// so returning to v1 cannot start yet. The create preview and the previous
+// release both name v2 instead of offering a create the store would refuse.
+func TestPreviousReleaseCreateIsBlockedWhileTheFailedReleaseIsPaused(t *testing.T) {
+	svc, st, _, record, v1, v1Jobs := deploymentActionFixture(t, 1, 1)
+	markDeploymentJobTerminal(t, st, v1Jobs[0].JobID, deploy.Succeeded)
+	if finished, err := st.SetDeploymentState(v1.DeploymentID, store.DeploymentRunning, store.DeploymentFinished,
+		time.Now().UTC()); err != nil || !finished {
+		t.Fatalf("finish v1 finished=%t err=%v", finished, err)
+	}
+	if _, err := st.DB().Exec(`UPDATE deployments SET created_at=? WHERE deployment_id=?`,
+		time.Now().UTC().Add(-time.Hour).Format(time.RFC3339), v1.DeploymentID); err != nil {
+		t.Fatal(err)
+	}
+	v2Digest := strings.Repeat("b", 64)
+	v2Spec, err := json.Marshal(model.OpenClawSpec{Kind: "openclaw", Version: "2026.10.1",
+		Artifact: &model.ArtifactRef{SHA256: v2Digest, Size: 42, EnginesNode: ">=24.15.0 <25"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, v2Jobs, err := st.CreateDeployment(store.NewDeployment{
+		Channel: "canary", ResourceKind: "openclaw", ResourceID: "openclaw", Spec: string(v2Spec),
+		BatchSize: 1, CreatedBy: "rollback-test", Targets: []store.NewDeploymentTarget{{MachineID: "machine-a", BatchNo: 1}},
+		Job: store.NewJob{ArtifactDigest: "sha256:" + v2Digest, ExecutionTimeout: 600},
+	})
+	if err != nil || len(v2Jobs) != 1 {
+		t.Fatalf("create v2=%+v err=%v", v2, err)
+	}
+	markDeploymentJobTerminal(t, st, v2Jobs[0].JobID, deploy.Failed)
+	pauseDeploymentForAction(t, st, v2.DeploymentID)
+
+	preview, err := svc.PreviewDeploymentCreate(DeploymentCreatePreviewRequest{
+		Channel: "canary", Version: deploymentTestVersion, ArtifactSHA256: record.SHA256,
+		BatchSize: 1, ExecutionTimeoutSeconds: 600,
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.CreateAllowed || len(preview.Blockers) != 1 || preview.Blockers[0] != "active_resource_deployment" ||
+		preview.ActiveDeploymentID == nil || *preview.ActiveDeploymentID != v2.DeploymentID {
+		t.Fatalf("create preview allowed=%t blockers=%v active=%v", preview.CreateAllowed, preview.Blockers, preview.ActiveDeploymentID)
+	}
+	detail, err := svc.DeploymentDetail(v2.DeploymentID, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if previous := detail.PreviousRelease; previous == nil || previous.DeploymentID != v1.DeploymentID ||
+		!previous.ArtifactAvailable || previous.ActiveDeploymentID == nil || *previous.ActiveDeploymentID != v2.DeploymentID {
+		t.Fatalf("previous release=%+v", previous)
 	}
 }
