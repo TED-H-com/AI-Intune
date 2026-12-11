@@ -53,6 +53,10 @@ root_required() {
 	fi
 }
 
+retry_or_remove() {
+	printf 'Retry this install, or remove the probe: sudo %s --remove\n' "$SCRIPT_PATH" >&2
+}
+
 unmask_owned() {
 	if [ -e "$MASK_PENDING" ]; then
 		systemctl unmask prometheus-blackbox-exporter
@@ -77,7 +81,7 @@ if [ "$MODE" = --remove ]; then
 	if [ -e "$MANAGED" ]; then
 		LOAD_STATE=$(systemctl show prometheus-blackbox-exporter -p LoadState --value)
 		if [ "$LOAD_STATE" != not-found ] && ! systemctl disable --now prometheus-blackbox-exporter; then
-			echo 'prometheus-blackbox-exporter was not stopped. Run: systemctl disable --now prometheus-blackbox-exporter' >&2
+			printf 'prometheus-blackbox-exporter was not stopped. Retry removal: sudo %s --remove\n' "$SCRIPT_PATH" >&2
 			exit 1
 		fi
 		EXPORTER_STATE='stopped and disabled'
@@ -131,7 +135,10 @@ if [ "$PACKAGE_INSTALLED" -eq 1 ] && [ ! -e "$MANAGED" ]; then
 fi
 WORK=$(mktemp -d)
 trap 'rm -rf -- "$WORK"' EXIT
-if CODE=$(curl -s -m 10 -o "$WORK/body" -w '%{http_code}' "$TARGET"); then :; else CODE=000; fi
+if ! CODE=$(curl -s -m 10 -o "$WORK/body" -w '%{http_code}' "$TARGET"); then
+	printf '%s did not answer. Expected 200 with the body "alive". Nothing was changed.\n' "$TARGET" >&2
+	exit 1
+fi
 if [ "$CODE" != 200 ]; then
 	printf '%s answered HTTP %s. Expected 200 with the body "alive". Nothing was changed.\n' "$TARGET" "$CODE" >&2
 	exit 1
@@ -169,7 +176,8 @@ if [ "$PACKAGE_INSTALLED" -eq 0 ]; then
 	fi
 fi
 if ! DEBIAN_FRONTEND=noninteractive apt-get install -y prometheus-blackbox-exporter; then
-	printf 'Package installation failed. Retry this install, or remove the probe: sudo %s --remove\n' "$SCRIPT_PATH" >&2
+	echo 'Package installation failed.' >&2
+	retry_or_remove
 	exit 1
 fi
 printf '== 2/4 exporter on %s\n' "$EXPORTER"
@@ -206,6 +214,7 @@ for ((i=0; i<10; i++)); do
 done
 if [ "$HEALTHY" -ne 1 ]; then
 	printf 'The exporter does not answer on %s. See: systemctl status prometheus-blackbox-exporter\n' "$EXPORTER" >&2
+	retry_or_remove
 	exit 1
 fi
 SOCKETS=$(ss -ltnH)
@@ -216,12 +225,14 @@ while IFS= read -r address; do
 	if [ -n "$address" ] && [ "$address" != "$EXPORTER" ]; then BAD_ADDRESS=1; fi
 done < <(printf '%s\n' "$ADDRESSES" | tr ' ' '\n')
 if [ "$BAD_ADDRESS" -eq 1 ]; then
-	systemctl stop prometheus-blackbox-exporter
-	printf 'The exporter listens on %s. Expected %s only. Stopped it.\n' "$ADDRESSES" "$EXPORTER" >&2
+	systemctl disable --now prometheus-blackbox-exporter
+	printf 'The exporter listens on %s. Expected %s only. Stopped and disabled it. See: systemctl cat prometheus-blackbox-exporter\n' "$ADDRESSES" "$EXPORTER" >&2
+	retry_or_remove
 	exit 1
 fi
 if PROBE=$(curl -s -m 15 -G --data-urlencode 'module=clawctl_hub_healthz' --data-urlencode "target=$TARGET" "http://$EXPORTER/probe") && grep -qx 'probe_success 1' <<<"$PROBE"; then :; else
 	printf 'The exporter got no answer from %s. Prometheus was not changed.\n' "$TARGET" >&2
+	retry_or_remove
 	exit 1
 fi
 
@@ -256,23 +267,33 @@ restore_files() {
 		fi
 	done
 }
+# rollback RELOAD MESSAGE [STATE]: restore the files, reload Prometheus when
+# RELOAD is 1, otherwise append STATE.
 rollback() {
-	local reload=$1 message=$2
+	local reload=$1 message=$2 state=${3:-}
 	restore_files
+	if [ "${#RESTORE_ERRORS[@]}" -eq 0 ]; then message="$message Restored the previous files."; fi
 	if [ "$reload" -eq 1 ]; then
-		if ! systemctl reload prometheus; then RESTORE_ERRORS+=('Prometheus: run systemctl reload prometheus'); fi
+		if systemctl reload prometheus; then
+			message="$message Reloaded Prometheus."
+		else
+			RESTORE_ERRORS+=('Prometheus: run systemctl reload prometheus')
+		fi
+	elif [ -n "$state" ]; then
+		message="$message $state"
 	fi
 	printf '%s\n' "$message" >&2
 	if [ "${#RESTORE_ERRORS[@]}" -gt 0 ]; then
 		printf 'Not restored:\n' >&2
 		printf '  %s\n' "${RESTORE_ERRORS[@]}" >&2
 	fi
+	retry_or_remove
 	exit 1
 }
 
 # A failed backup or write must restore every earlier file in this install.
 set -E
-trap 'trap - ERR; rollback 0 "Could not write the probe configuration. Restored the previous files. Prometheus was not reloaded."' ERR
+trap 'trap - ERR; rollback 0 "Could not write the probe configuration." "Prometheus was not reloaded."' ERR
 
 echo '== 3/4 scrape job and alert rules'
 install -d -m 0755 "$SCRAPE_DIR" "$ETC/prometheus/rules"
@@ -303,12 +324,12 @@ fi
 trap - ERR
 if promtool check config "$PROM_YML" >"$WORK/promtool" 2>&1; then :; else
 	cat "$WORK/promtool" >&2
-	rollback 0 'promtool rejected the configuration. Restored the previous files. Prometheus was not reloaded.'
+	rollback 0 'promtool rejected the configuration.' 'Prometheus was not reloaded.'
 fi
 
 echo '== 4/4 reload Prometheus and check'
 if ! systemctl reload prometheus; then
-	rollback 0 'systemctl reload prometheus failed. Restored the previous files.'
+	rollback 0 'systemctl reload prometheus failed.'
 fi
 PROBE_OK=0
 ALERTS_OK=0
@@ -334,10 +355,10 @@ sys.exit(not ok)' HubNotAnswering HubProbeNotRunning; then ALERTS_OK=1; fi
 	if [ "$i" -lt "$((TRIES - 1))" ]; then sleep "$WAIT"; fi
 done
 if [ "$ALERTS_OK" -ne 1 ]; then
-	rollback 1 'Prometheus did not load the alerts HubNotAnswering and HubProbeNotRunning. Restored the previous files and reloaded Prometheus.'
+	rollback 1 'Prometheus did not load the alerts HubNotAnswering and HubProbeNotRunning.'
 fi
 if [ "$PROBE_OK" -ne 1 ]; then
-	rollback 1 "Prometheus got no answer from $TARGET in $((TRIES * WAIT)) seconds. Restored the previous files and reloaded Prometheus."
+	rollback 1 "Prometheus got no answer from $TARGET in $((TRIES * WAIT)) seconds."
 fi
 printf 'Prometheus probes %s through %s.\n' "$TARGET" "$EXPORTER"
 echo 'Alerts: HubNotAnswering after 5 minutes without an answer, HubProbeNotRunning after 10 minutes without a probe result.'

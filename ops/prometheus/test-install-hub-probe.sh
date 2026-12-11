@@ -153,6 +153,8 @@ installer() {
 need_rc() { [ "$rc" -eq "$1" ]; }
 need_out() { grep -Fq -- "$1" "$CASE/state/stdout"; }
 need_err() { grep -Fq -- "$1" "$CASE/state/stderr"; }
+no_err() { if grep -Fq -- "$1" "$CASE/state/stderr"; then return 1; fi; }
+need_retry() { need_err "Retry this install, or remove the probe: sudo $SCRIPT --remove"; }
 need_call() { grep -Fxq -- "$1" "$CASE/state/calls"; }
 no_call() { if grep -Fq -- "$1" "$CASE/state/calls"; then return 1; fi; }
 no_backups() { [ -z "$(find "$ETC" -name '*.bak-*' -print -quit)" ]; }
@@ -389,7 +391,8 @@ apt_failure() {
 	touch "$CASE/state/fail-apt"
 	installer
 	need_rc 1
-	need_err 'Package installation failed. Retry this install, or remove the probe:'
+	need_err 'Package installation failed.'
+	need_retry
 	no_prom_changes
 	[ ! -e "$MODULES" ]
 	cmp -s "$DEFAULTS" "$CASE/state/original-defaults"
@@ -406,6 +409,7 @@ exporter_failure() {
 	installer
 	need_rc 1
 	need_err 'The exporter does not answer on 127.0.0.1:9115. See: systemctl status prometheus-blackbox-exporter'
+	need_retry
 	no_prom_changes
 	[ "$(grep -c '/-/healthy$' "$CASE/state/calls")" -eq 10 ]
 	no_call 'promtool check'
@@ -415,8 +419,9 @@ wrong_listener() {
 	printf '%s\n' 'LISTEN 0 128 127.0.0.1:9115 0.0.0.0:*' 'LISTEN 0 128 0.0.0.0:9115 0.0.0.0:*' >"$CASE/state/ss"
 	installer
 	need_rc 1
-	need_err 'The exporter listens on 127.0.0.1:9115 0.0.0.0:9115. Expected 127.0.0.1:9115 only. Stopped it.'
-	need_call 'systemctl stop prometheus-blackbox-exporter'
+	need_err 'The exporter listens on 127.0.0.1:9115 0.0.0.0:9115. Expected 127.0.0.1:9115 only. Stopped and disabled it. See: systemctl cat prometheus-blackbox-exporter'
+	need_retry
+	need_call 'systemctl disable --now prometheus-blackbox-exporter'
 	no_prom_changes
 	no_call 'promtool check'
 }
@@ -426,6 +431,7 @@ probe_failure() {
 	installer
 	need_rc 1
 	need_err 'The exporter got no answer from https://hub.example.com/healthz. Prometheus was not changed.'
+	need_retry
 	no_prom_changes
 	no_call 'promtool check'
 }
@@ -436,6 +442,7 @@ promtool_failure() {
 	need_rc 1
 	need_err 'configuration rejected'
 	need_err 'promtool rejected the configuration. Restored the previous files. Prometheus was not reloaded.'
+	need_retry
 	no_prom_changes
 	need_call "promtool check config $PROM"
 }
@@ -455,7 +462,8 @@ query_failure() {
 	printf '%s\n' '{"data":{"result":[{"metric":{"instance":"https://hub.example.com/other"},"value":[0,"1"]},{"metric":{"instance":"https://hub.example.com/healthz"},"value":[0,"0"]}]}}' >"$CASE/state/query"
 	installer
 	need_rc 1
-	need_err 'Prometheus got no answer from https://hub.example.com/healthz in 0 seconds. Restored the previous files and reloaded Prometheus.'
+	need_err 'Prometheus got no answer from https://hub.example.com/healthz in 0 seconds. Restored the previous files. Reloaded Prometheus.'
+	need_retry
 	cmp -s "$PROM" "$CASE/state/original-prometheus"
 	[ ! -e "$SCRAPE" ]
 	[ ! -e "$RULE" ]
@@ -467,7 +475,7 @@ alerts_failure() {
 	printf '%s\n' '{"data":{"groups":[{"rules":[{"name":"HubNotAnswering"}]}]}}' >"$CASE/state/rules"
 	installer
 	need_rc 1
-	need_err 'Prometheus did not load the alerts HubNotAnswering and HubProbeNotRunning. Restored the previous files and reloaded Prometheus.'
+	need_err 'Prometheus did not load the alerts HubNotAnswering and HubProbeNotRunning. Restored the previous files. Reloaded Prometheus.'
 	cmp -s "$PROM" "$CASE/state/original-prometheus"
 	[ ! -e "$SCRAPE" ]
 	[ ! -e "$RULE" ]
@@ -507,18 +515,25 @@ restore_failure() {
 		installer
 		need_rc 1
 		need_err 'Not restored:'
+		need_retry
 		case $kind in
 		copy)
+			need_err 'promtool rejected the configuration. Prometheus was not reloaded.'
+			no_err 'Restored the previous files.'
 			grep -Eq "^  $PROM: copy $PROM.bak-[0-9-]+ over it$" "$CASE/state/stderr"
 			[ ! -e "$SCRAPE" ]
 			no_call reload
 			;;
 		remove)
+			need_err 'promtool rejected the configuration. Prometheus was not reloaded.'
+			no_err 'Restored the previous files.'
 			need_err "  $SCRAPE: remove it"
 			cmp -s "$PROM" "$CASE/state/original-prometheus"
 			no_call reload
 			;;
 		reload)
+			need_err 'Prometheus got no answer from https://hub.example.com/healthz in 0 seconds. Restored the previous files.'
+			no_err 'Reloaded Prometheus.'
 			need_err '  Prometheus: run systemctl reload prometheus'
 			cmp -s "$PROM" "$CASE/state/original-prometheus"
 			[ ! -e "$SCRAPE" ]
@@ -683,6 +698,7 @@ remove_retry() {
 		touch "$CASE/state/fail-$kind"
 		installer --remove
 		need_rc 1
+		need_err "Retry removal: sudo $SCRIPT --remove"
 		[ -f "$ETC/prometheus/.clawctl-hub-probe-remove-pending" ]
 		rm "$CASE/state/fail-$kind"
 		: >"$CASE/state/calls"
@@ -711,7 +727,7 @@ missing_listener() {
 	installer
 	need_rc 1
 	need_err 'The exporter listens on none.'
-	need_call 'systemctl stop prometheus-blackbox-exporter'
+	need_call 'systemctl disable --now prometheus-blackbox-exporter'
 	no_prom_changes
 }
 write_failure() {
@@ -719,6 +735,7 @@ write_failure() {
 	# Fail the rule write after the scrape job was already installed.
 	local real_install
 	real_install=$(command -v install)
+	# shellcheck disable=SC2016 # the stub expands its own arguments
 	printf '#!/usr/bin/env bash\ncase "${!#}" in */rules/clawctl-hub-healthz.yml) exit 1;; esac\nexec %q "$@"\n' "$real_install" >"$CASE/bin/install"
 	chmod 0755 "$CASE/bin/install"
 	installer
@@ -784,7 +801,7 @@ run_case 'check reports a package that is already installed' check_installed
 run_case 'check reports a prometheus.yml that already has the scrape directory' check_directory
 run_case 'a Hub that answers 500 stops before any change' hub_failure 500 'answered HTTP 500. Expected 200 with the body "alive". Nothing was changed.'
 run_case 'a Hub that answers 200 with another body stops before any change' hub_failure body 'answered 200 with another body. Expected "alive". Nothing was changed.'
-run_case 'a Hub that does not answer stops before any change' hub_failure curl 'answered HTTP 000. Expected 200 with the body "alive". Nothing was changed.'
+run_case 'a Hub that does not answer stops before any change' hub_failure curl 'https://hub.example.com/healthz did not answer. Expected 200 with the body "alive". Nothing was changed.'
 run_case 'a URL with a path is refused (also: no scheme, user@host, a space, empty)' bad_urls
 run_case 'a trailing slash in the URL is accepted' trailing_slash
 run_case 'Prometheus older than 2.43 stops before any change' prometheus_version
