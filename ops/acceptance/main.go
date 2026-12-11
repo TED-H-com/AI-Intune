@@ -1,0 +1,574 @@
+// Command acceptance enrolls one clawctl-agent build on the machine it runs
+// on and reads its check-in back through a Hub started for the run.
+//
+// The Hub runs in local auth mode on a loopback port. The driver finishes
+// first-run setup with TOTP over HTTP, opens an enrollment ticket through the
+// operator API, runs `clawctl-agent enroll`, the agent itself and
+// `clawctl-agent verify`, then requires the Hub to report the machine Online
+// with this machine's OS and architecture.
+//
+// Everything after -- is the command that starts the Hub; the driver supplies
+// its CLAWCTL_* environment and, for wsl.exe, WSLENV. On Linux:
+//
+//	make hub agent-bundles VERSION=acceptance
+//	install -d -m 700 /tmp/acc/state
+//	bash ops/publish-agent-bundles.sh --version acceptance --source-dir build --state-dir /tmp/acc/state
+//	go run ./ops/acceptance --agent build/clawctl-agent-linux-amd64 --work /tmp/acc/work \
+//	  -- build/clawctl-hub --db /tmp/acc/state/clawctl.sqlite
+//
+// Each run needs a new state directory and an empty work directory.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base32"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/teddashh/AI-Intune/internal/catalog"
+	"github.com/teddashh/AI-Intune/internal/totp"
+)
+
+const (
+	adminUser      = "acceptance"
+	sessionCookie  = "clawctl_session"
+	userAgent      = "clawctl-acceptance/1"
+	ticketTTL      = 600
+	hubStartLimit  = 90 * time.Second
+	onlineLimit    = 60 * time.Second
+	agentCmdLimit  = 3 * time.Minute
+	verifyDeadline = "2m"
+)
+
+// evidence is what the run proved, printed to the log and as annotations.
+type evidence struct {
+	MachineID   string
+	State       string
+	OS          string
+	Arch        string
+	Platform    string
+	LastCheckin string
+	Verify      string
+}
+
+type options struct {
+	agent string
+	work  string
+	hub   []string
+}
+
+func main() {
+	var opts options
+	flag.StringVar(&opts.agent, "agent", "", "clawctl-agent binary under test")
+	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: acceptance --agent PATH --work DIR -- HUB-COMMAND...")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	opts.hub = flag.Args()
+	if opts.agent == "" || opts.work == "" || len(opts.hub) == 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	ev, err := run(opts)
+	if err != nil {
+		fmt.Printf("acceptance %s: FAIL: %v\n", platform, err)
+		annotate("error", platform, err.Error())
+		os.Exit(1)
+	}
+	summary := fmt.Sprintf("machine=%s state=%s os=%q arch=%s platform=%s last_checkin=%s",
+		ev.MachineID, ev.State, ev.OS, ev.Arch, ev.Platform, ev.LastCheckin)
+	fmt.Printf("acceptance %s: PASS: %s\n", platform, summary)
+	fmt.Printf("acceptance %s: verify: %s\n", platform, ev.Verify)
+	annotate("notice", platform, summary)
+	annotate("notice", platform, "verify: "+ev.Verify)
+}
+
+func run(opts options) (evidence, error) {
+	work, err := prepareWork(opts.work)
+	if err != nil {
+		return evidence{}, err
+	}
+	agent, err := filepath.Abs(opts.agent)
+	if err != nil {
+		return evidence{}, err
+	}
+	port, err := freeLoopbackPort()
+	if err != nil {
+		return evidence{}, err
+	}
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	setupCode, password := randomText(20), randomText(24)
+
+	hub, err := start("hub", opts.hub, hubEnv(port, setupCode), filepath.Join(work, "hub.log"))
+	if err != nil {
+		return evidence{}, err
+	}
+	defer hub.stop()
+	step("hub", "starting at "+base)
+	if err := waitHealthy(base, hub); err != nil {
+		return evidence{}, err
+	}
+
+	hc := newHubClient(base)
+	if err := hc.setup(setupCode, password); err != nil {
+		return evidence{}, fmt.Errorf("setup: %w", err)
+	}
+	step("setup", "admin created, TOTP confirmed")
+	displayName := "acceptance-" + runtime.GOOS + "-" + runtime.GOARCH
+	machineID, token, err := hc.openTicket(displayName)
+	if err != nil {
+		return evidence{}, fmt.Errorf("enrollment ticket: %w", err)
+	}
+	step("ticket", "machine "+machineID)
+
+	env := agentEnv(work)
+	tokenFile := filepath.Join(work, "enroll-token")
+	if err := writePrivateFile(tokenFile, []byte(token)); err != nil {
+		return evidence{}, fmt.Errorf("write token file: %w", err)
+	}
+	out, err := agentCommand(agent, env, work, "enroll", "enroll", "--hub", base, "--token-file", tokenFile)
+	_ = os.Remove(tokenFile)
+	if err != nil {
+		return evidence{}, err
+	}
+	if !strings.Contains(out, machineID) {
+		return evidence{}, fmt.Errorf("enroll output does not name machine %s", machineID)
+	}
+	step("enroll", firstLine(out))
+
+	daemon, err := start("agent", []string{agent, "--console"}, env, filepath.Join(work, "agent.log"))
+	if err != nil {
+		return evidence{}, err
+	}
+	defer daemon.stop()
+	out, err = agentCommand(agent, env, work, "verify",
+		"verify", "--hub", base, "--timeout", verifyDeadline, "--require-platform-evidence")
+	if err != nil {
+		return evidence{}, err
+	}
+	verify := lastLine(out)
+	if !strings.HasPrefix(verify, "Hub ready: machine_id="+machineID+" ") {
+		return evidence{}, fmt.Errorf("verify did not report Hub ready for %s: %q", machineID, verify)
+	}
+	step("verify", verify)
+
+	ev, err := hc.waitOnline(machineID, daemon)
+	if err != nil {
+		return evidence{}, err
+	}
+	ev.Verify = verify
+	return ev, nil
+}
+
+func prepareWork(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(abs, 0o700); err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		return "", err
+	}
+	if len(entries) != 0 {
+		return "", fmt.Errorf("work directory %s is not empty; pass a new one", abs)
+	}
+	return abs, nil
+}
+
+func freeLoopbackPort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+func randomText(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
+}
+
+func hubEnv(port int, setupCode string) []string {
+	vars := map[string]string{
+		"CLAWCTL_AUTH_MODE":  "local",
+		"CLAWCTL_LISTEN":     fmt.Sprintf("127.0.0.1:%d", port),
+		"CLAWCTL_PUBLIC_URL": fmt.Sprintf("http://127.0.0.1:%d", port),
+		"CLAWCTL_SETUP_CODE": setupCode,
+	}
+	env := os.Environ()
+	names := make([]string, 0, len(vars))
+	for name, value := range vars {
+		env = append(env, name+"="+value)
+		names = append(names, name)
+	}
+	// wsl.exe forwards only the variables WSLENV names to the Linux Hub.
+	if prior := os.Getenv("WSLENV"); prior != "" {
+		names = append(names, prior)
+	}
+	return append(env, "WSLENV="+strings.Join(names, ":"))
+}
+
+// agentEnv gives the agent a home of its own, so its config, state and logs
+// stay in the work directory on every OS.
+func agentEnv(work string) []string {
+	home := filepath.Join(work, "home")
+	overrides := map[string]string{
+		"HOME":            home,
+		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+		"XDG_CACHE_HOME":  filepath.Join(home, ".cache"),
+		"XDG_STATE_HOME":  filepath.Join(home, ".local", "state"),
+		"APPDATA":         filepath.Join(home, "AppData", "Roaming"),
+		"LOCALAPPDATA":    filepath.Join(home, "AppData", "Local"),
+	}
+	env := make([]string, 0, len(os.Environ())+len(overrides))
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if _, replaced := overrides[strings.ToUpper(name)]; replaced || strings.EqualFold(name, "CLAWCTL_CONFIG") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	for name, value := range overrides {
+		env = append(env, name+"="+value)
+	}
+	return env
+}
+
+type process struct {
+	name string
+	cmd  *exec.Cmd
+	log  *os.File
+	done chan struct{}
+	err  error
+}
+
+func start(name string, argv, env []string, logPath string) (*process, error) {
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = env
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Start(); err != nil {
+		log.Close()
+		return nil, fmt.Errorf("start %s: %w", name, err)
+	}
+	p := &process{name: name, cmd: cmd, log: log, done: make(chan struct{})}
+	go func() {
+		p.err = cmd.Wait()
+		close(p.done)
+	}()
+	return p, nil
+}
+
+func (p *process) exited() error {
+	select {
+	case <-p.done:
+		return fmt.Errorf("%s exited: %v; see %s", p.name, p.err, p.log.Name())
+	default:
+		return nil
+	}
+}
+
+func (p *process) stop() {
+	if p.exited() == nil {
+		if runtime.GOOS == "windows" {
+			_ = p.cmd.Process.Kill()
+		} else {
+			_ = p.cmd.Process.Signal(os.Interrupt)
+		}
+		select {
+		case <-p.done:
+		case <-time.After(10 * time.Second):
+			_ = p.cmd.Process.Kill()
+			<-p.done
+		}
+	}
+	p.log.Close()
+}
+
+func waitHealthy(base string, hub *process) error {
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	deadline := time.Now().Add(hubStartLimit)
+	for time.Now().Before(deadline) {
+		if err := hub.exited(); err != nil {
+			return err
+		}
+		resp, err := client.Get(base + "/healthz")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return fmt.Errorf("hub did not answer %s/healthz within %s; see %s", base, hubStartLimit, hub.log.Name())
+}
+
+// agentCommand runs one agent subcommand to completion and keeps its output
+// in <work>/<name>.log.
+func agentCommand(agent string, env []string, work, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), agentCmdLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, agent, args...)
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+	_ = os.WriteFile(filepath.Join(work, name+".log"), out, 0o600)
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return text, fmt.Errorf("clawctl-agent %s: %v: %s", name, err, lastLine(text))
+	}
+	return text, nil
+}
+
+type hubClient struct {
+	base    string
+	session string
+	http    *http.Client
+}
+
+func newHubClient(base string) *hubClient {
+	return &hubClient{base: base, http: &http.Client{
+		Timeout:       30 * time.Second,
+		Transport:     &http.Transport{Proxy: nil},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+func (c *hubClient) do(method, path, contentType string, body []byte, header map[string]string) (*http.Response, []byte, error) {
+	req, err := http.NewRequest(method, c.base+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	if c.session != "" {
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.session})
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp, data, err
+}
+
+var totpSecretCode = regexp.MustCompile(`<code>([A-Z2-7]{4}(?: [A-Z2-7]{1,4})+)</code>`)
+
+// setup creates the first admin with the setup code and confirms TOTP in the
+// same session, as an operator does in the browser.
+func (c *hubClient) setup(setupCode, password string) error {
+	form := url.Values{"username": {adminUser}, "password": {password}, "setup_code": {setupCode}}
+	resp, _, err := c.do(http.MethodPost, "/setup", "application/x-www-form-urlencoded", []byte(form.Encode()), nil)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/account/security?enroll=1" {
+		return fmt.Errorf("POST /setup: HTTP %d, want 303 to MFA enrollment", resp.StatusCode)
+	}
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == sessionCookie {
+			c.session = cookie.Value
+		}
+	}
+	if c.session == "" {
+		return errors.New("POST /setup set no session cookie")
+	}
+	resp, page, err := c.do(http.MethodGet, "/account/security?enroll=1", "", nil, nil)
+	if err != nil {
+		return err
+	}
+	match := totpSecretCode.FindSubmatch(page)
+	if resp.StatusCode != http.StatusOK || match == nil {
+		return fmt.Errorf("GET /account/security: HTTP %d, no TOTP secret on the page", resp.StatusCode)
+	}
+	code, err := totp.Code(strings.ReplaceAll(string(match[1]), " ", ""), time.Now().Unix()/30)
+	if err != nil {
+		return err
+	}
+	form = url.Values{"code": {code}}
+	resp, _, err = c.do(http.MethodPost, "/account/security/totp/confirm", "application/x-www-form-urlencoded", []byte(form.Encode()), nil)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("POST /account/security/totp/confirm: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+type apiError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (c *hubClient) postJSON(path string, header map[string]string, in, out any, want int) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	resp, data, err := c.do(http.MethodPost, path, "application/json", body, header)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != want {
+		var e apiError
+		_ = json.Unmarshal(data, &e)
+		return fmt.Errorf("POST %s: HTTP %d %s %s", path, resp.StatusCode, e.Code, e.Message)
+	}
+	return json.Unmarshal(data, out)
+}
+
+func (c *hubClient) openTicket(displayName string) (machineID, token string, err error) {
+	var preview struct {
+		PreviewDigest string `json:"preview_digest"`
+	}
+	request := map[string]any{"display_name": displayName, "ttl_seconds": ticketTTL}
+	if err := c.postJSON("/v1/operator/enrollment-tokens/preview", nil, request, &preview, http.StatusOK); err != nil {
+		return "", "", err
+	}
+	key := make([]byte, 16)
+	if _, err := rand.Read(key); err != nil {
+		return "", "", err
+	}
+	var created struct {
+		MachineID       string `json:"machine_id"`
+		EnrollmentToken string `json:"enrollment_token"`
+	}
+	request["preview_digest"] = preview.PreviewDigest
+	request["reason"] = "CI acceptance"
+	header := map[string]string{"Idempotency-Key": "acceptance-" + hex.EncodeToString(key)}
+	if err := c.postJSON("/v1/operator/enrollment-tokens", header, request, &created, http.StatusCreated); err != nil {
+		return "", "", err
+	}
+	if created.MachineID == "" || created.EnrollmentToken == "" {
+		return "", "", errors.New("Hub returned no machine ID or token")
+	}
+	return created.MachineID, created.EnrollmentToken, nil
+}
+
+type machineDetail struct {
+	Item struct {
+		MachineID             string     `json:"machine_id"`
+		State                 *string    `json:"state"`
+		LastCheckinReceivedAt *time.Time `json:"last_checkin_received_at"`
+	} `json:"item"`
+	Identity struct {
+		Value *struct {
+			OS   struct{ Text string } `json:"os"`
+			Arch struct{ Text string } `json:"arch"`
+		} `json:"value"`
+	} `json:"identity"`
+}
+
+// waitOnline reads the machine through the operator API until the Hub
+// reports it Online with identity evidence, then checks the platform.
+func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, error) {
+	deadline := time.Now().Add(onlineLimit)
+	last := "no answer"
+	for time.Now().Before(deadline) {
+		if err := agent.exited(); err != nil {
+			return evidence{}, err
+		}
+		resp, data, err := c.do(http.MethodGet, "/v1/operator/machines/"+url.PathEscape(machineID), "", nil, nil)
+		switch {
+		case err != nil:
+			last = err.Error()
+		case resp.StatusCode != http.StatusOK:
+			last = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		default:
+			var d machineDetail
+			if err := json.Unmarshal(data, &d); err != nil {
+				return evidence{}, fmt.Errorf("decode machine %s: %w", machineID, err)
+			}
+			state := "unknown"
+			if d.Item.State != nil {
+				state = *d.Item.State
+			}
+			last = "state=" + state
+			if state == "Online" && d.Identity.Value != nil && d.Item.LastCheckinReceivedAt != nil {
+				return checkPlatform(machineID, state, d)
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	return evidence{}, fmt.Errorf("Hub did not report machine %s Online within %s: %s", machineID, onlineLimit, last)
+}
+
+func checkPlatform(machineID, state string, d machineDetail) (evidence, error) {
+	ev := evidence{
+		MachineID: machineID, State: state,
+		OS: d.Identity.Value.OS.Text, Arch: d.Identity.Value.Arch.Text,
+		LastCheckin: d.Item.LastCheckinReceivedAt.UTC().Format(time.RFC3339),
+	}
+	if d.Item.MachineID != machineID {
+		return ev, fmt.Errorf("Hub returned machine %s for %s", d.Item.MachineID, machineID)
+	}
+	got, err := catalog.PlatformFromProbeIdentity(ev.OS, ev.Arch)
+	if err != nil {
+		return ev, fmt.Errorf("Hub identity os=%q arch=%q: %w", ev.OS, ev.Arch, err)
+	}
+	ev.Platform = got.OS + "/" + got.Arch
+	if want := runtime.GOOS + "/" + runtime.GOARCH; ev.Platform != want {
+		return ev, fmt.Errorf("Hub identity os=%q arch=%q is %s, want %s", ev.OS, ev.Arch, ev.Platform, want)
+	}
+	return ev, nil
+}
+
+func step(name, detail string) {
+	fmt.Printf("acceptance: %-7s %s\n", name, detail)
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return strings.TrimSpace(line)
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// annotate writes a GitHub Actions workflow command so the result shows on
+// the run summary and in the check run's annotations.
+func annotate(level, platform, message string) {
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		return
+	}
+	escape := strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
+	fmt.Printf("::%s title=acceptance %s::%s\n", level, platform, escape.Replace(message))
+}
