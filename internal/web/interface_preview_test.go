@@ -112,6 +112,12 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 		}})
 		exportInterfaceFixture(t, dir, "channels-"+role, rec)
 	}
+	if _, err := st.DB().Exec(`INSERT INTO machine_registry(machine_id,display_name,hostname,created_at) VALUES('unused-registration-with-a-long-machine-identifier','engineering-workstation-with-a-long-display-name','engineering-workstation.example.internal',?)`, now.Add(-30*time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lifecycle-populated.html"), []byte(get(t, s, "/machines/lifecycle")), 0600); err != nil {
+		t.Fatal(err)
+	}
 	rec := httptest.NewRecorder()
 	req := verifiedWebRequest(httptest.NewRequest("GET", "/machines/enrollment", nil), "example.com/cap/clawctl-admin")
 	s.render(rec, req, "enrollment_preview.html", page{Title: "確認註冊", Nav: "machines-enrollment", EnrollPreview: &enrollPreviewResult{

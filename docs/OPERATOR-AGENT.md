@@ -83,10 +83,10 @@ int64.
 
 ## Tools
 
-Reads: `fleet_overview`, `machines_list`, `machine_get`, `machine_evidence`,
-`jobs_list`, `job_get`, `job_evidence`, `deployments_list`, `deployment_get`,
-`software_report`, `compliance`, `rollout_status`, `disk_clean_summaries`,
-`disk_clean_summary`.
+Reads: `fleet_overview`, `machines_list`, `stale_machines_list`, `machine_get`,
+`machine_evidence`, `jobs_list`, `job_get`, `job_evidence`, `deployments_list`,
+`deployment_get`, `software_report`, `compliance`, `rollout_status`,
+`disk_clean_summaries`, `disk_clean_summary`.
 
 Previews (they return `preview_digest`): `enroll_ticket_preview`,
 `deployment_create_preview`, `deployment_continue_preview`,
@@ -110,6 +110,35 @@ Disk-clean continue and abandon use the same two fields from
 `disk_clean_continue_preview` or `disk_clean_abandon_preview`. Profile publish
 uses `expected_revision` from `disk_clean_profile_preview` (`current_revision`,
 which is 0 when the scope has no revision yet).
+
+## Registry cleanup review
+
+```bash
+./build/clawctl-operator --hub-url "$CLAWCTL_HUB_URL" call stale_machines_list '{}'
+./build/clawctl-operator --hub-url "$CLAWCTL_HUB_URL" call stale_machines_list '{"cursor":"<next_cursor>"}'
+```
+
+`stale_machines_list` reads `GET /v1/operator/stale-machines` (`view`; service
+tokens must allowlist the route). It lists the same candidates as
+`clawctl-hub machine retire-stale`: never enrolled, no check-in, at least one hour
+old, no unexpired unused enrollment ticket or pending join, and either a
+same-name or same-hostname unretired machine with check-ins (`duplicate-of-active`)
+or at least 24 hours old (`abandoned-24h`). Each item has `machine_id`,
+`display_name`, `hostname`, `created_at`, `branches`, and `duplicate_of` (at most
+100, with `related_truncated`). Same names are review evidence, not proof of
+identity.
+
+Pages hold at most 100 items ordered by `created_at`, then `machine_id`. Pass
+`next_cursor` unchanged as `cursor`; `next_cursor: null` ends the list.
+Membership is re-evaluated on every page, so retiring an item does not skip
+later ones. The only accepted argument is `cursor`.
+
+The read never retires or deletes. Devices > 名冊整理 (`/machines/lifecycle`)
+shows the same pages; administrators open **檢視退役** to retire one machine
+through the existing preview, display-name confirmation, digest, and audited
+apply. To retire every candidate at once, stop the Hub and run
+`clawctl-hub machine retire-stale --apply`; see
+[OPERATOR-AUTH](OPERATOR-AUTH.md#host-local-stale-machine-retirement).
 
 ## Disk-clean
 

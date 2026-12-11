@@ -1,48 +1,35 @@
 {{define "lifecycle.html"}}{{template "head" .}}
+{{$v := .Lifecycle}}
 <div class="page-heading"><div>
-  <h1>裝置生命週期</h1>
-  <p>檢視裝置狀態，預覽退役或恢復管理。</p>
+  <h1>名冊整理</h1>
+  <p>建立滿 1 小時、從未完成註冊也從未回報，且沒有有效註冊票券或待核准申請的名冊列。{{if .Access.CanAdmin}}在裝置頁預覽並確認退役。{{end}}</p>
 </div></div>
 
-<div class="metric-grid metric-grid-pair">
-  <div class="metric-card"><span class="metric-label">使用中的裝置</span><span class="metric-value">{{.Lifecycle.Active}}</span><span class="metric-note">納入管理名冊</span></div>
-  <div class="metric-card"><span class="metric-label">已退役裝置</span><span class="metric-value">{{.Lifecycle.Retired}}</span><span class="metric-note">保留歷史資料</span></div>
-</div>
-
 <div class="panel table-panel">
+<div class="table-scroll" role="region" aria-label="待整理名冊列" tabindex="0">
 <table>
 <thead><tr>
-  <th>裝置</th><th style="width:100px">狀態</th><th style="width:100px">revision</th>
-  <th style="width:130px">agent</th><th style="width:120px">channel</th><th style="min-width:310px">動作</th>
+  <th scope="col">裝置</th><th scope="col">建立時間</th><th scope="col">整理依據</th><th scope="col">同名回報裝置</th>{{if .Access.CanAdmin}}<th scope="col">動作</th>{{end}}
 </tr></thead>
 <tbody>
-{{range .Lifecycle.Rows}}
+{{range $v.Rows}}
   <tr>
-    <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><div class="mono small dim">{{.MachineID}}</div></td>
-    <td>{{if eq .State "retired"}}<span class="st grey">retired</span>{{else}}<span class="st blue">active</span>{{end}}
-      {{with .RetiredAt}}<div class="small dim">{{.Local.Format "2006-01-02 15:04"}}</div>{{end}}
-    </td>
-    <td class="mono">{{.Revision}}</td>
-    <td>{{if .Enrolled}}已有 credential{{else}}尚未 enroll{{end}}</td>
-    <td>{{if .Channel}}<span class="mono">{{.Channel}}</span>{{else}}未指派{{end}}</td>
-    <td>
-      {{if $.Access.CanAdmin}}
-      <form class="action-form" method="post" action="/machines/{{.MachineID}}/lifecycle-preview" style="margin:0">
-        <input type="hidden" name="desired_state" value="{{.DesiredState}}">
-        <input type="hidden" name="expected_revision" value="{{.Revision}}">
-        <label><span class="field-label">理由</span>
-          <input type="text" name="reason" placeholder="為什麼要切換成 {{.DesiredLabel}}" autocomplete="off" required aria-required="true">
-        </label>
-        <button type="submit">{{.PreviewButton}}</button>
-      </form>
-      {{end}}
-    </td>
+    <td class="name"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span>{{with .Hostname}}<span class="sub">{{.}}</span>{{end}}</td>
+    <td>{{.CreatedAt.Local.Format "2006-01-02 15:04"}}<div class="small dim">已建立 {{.AgeHours}} 小時</div></td>
+    <td>{{range .Branches}}{{if eq . "duplicate-of-active"}}<div>有同名回報裝置</div>{{else if eq . "abandoned-24h"}}<div>建立滿 24 小時</div>{{end}}{{end}}</td>
+    <td>{{range .DuplicateOf}}<div><a class="mono" href="/machines/{{.}}">{{.}}</a></div>{{else}}<span class="dim">無</span>{{end}}{{if .RelatedTruncated}}<div class="small dim">顯示前 100 筆</div>{{end}}</td>
+    {{if $.Access.CanAdmin}}<td><a href="/machines/{{.MachineID}}?section=actions#action-lifecycle">檢視退役</a></td>{{end}}
   </tr>
 {{else}}
-  <tr><td colspan="6" class="empty">名冊是空的。</td></tr>
+  <tr><td colspan="{{if .Access.CanAdmin}}5{{else}}4{{end}}" class="empty">{{if $v.Continued}}此頁沒有待整理的名冊列。{{else}}沒有待整理的名冊列。{{end}}</td></tr>
 {{end}}
 </tbody>
 </table>
 </div>
-
+{{if or $v.Continued $v.NextHref}}<nav class="pagination" aria-label="名冊整理分頁">
+  {{if $v.Truncated}}<span role="status">本頁顯示 {{$v.Limit}} 筆，尚有其他候選。</span>{{end}}
+  {{if $v.Continued}}<a href="/machines/lifecycle">回第一頁</a>{{end}}
+  {{with $v.NextHref}}<a href="{{.}}" rel="next">下一頁 →</a>{{end}}
+</nav>{{end}}
+</div>
 {{template "foot" .}}{{end}}
