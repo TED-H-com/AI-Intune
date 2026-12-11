@@ -3,7 +3,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 366 個 HTTP operations（39 non-operator＋327 operator；161 條 operator JSON）、
+> 逐一對照 370 個 HTTP operations（39 non-operator＋331 operator；163 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -12,7 +12,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 366-operation tally above (39 non-operator + 327 operator). The inventory/contract excludes these six public account operations and totals 360. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 370-operation tally above (39 non-operator + 331 operator). The inventory/contract excludes these six public account operations and totals 364. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -101,6 +101,8 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/machine-profiles` | Apps > Profiles list | `catalog profile list` | `view`；profile/limit/filter-bound cursor；只回 public profile、digest 與 publication time |
 | `POST` | `/v1/operator/machine-profiles/preview` | Profile settings → review | `catalog profile publish --preview` | `admin`；完整驗證所選 packages 並回 canonical profile/digest |
 | `POST` | `/v1/operator/machine-profiles` | typed profile/revision confirm | `catalog profile publish` preview→private recovery→apply | `admin`；profile、immutable receipt 與 audit 同 transaction；fresh `201`，replay/already-published `200` |
+| `POST` | `/v1/operator/machine-profiles/default-preview` | Apps > Profiles > Default AI CLIs → review | `catalog profile default --preview` | `admin`；body `{}`；每個 package 取 Store 最高數字版本的 artifact，完整驗證後回 manifests、缺少的 packages、`default-ai-clis-<os>`（linux、darwin、windows）profiles 與 preview digest；內容不變時 revision 與 digest 不變，較新版本只會成為下一個 revision |
+| `POST` | `/v1/operator/machine-profiles/defaults` | typed `default-ai-clis` confirm | `catalog profile default` preview→private recovery→apply；`catalog recover` 以原 key/request 回放 | `admin`；body `confirm_profile_set`、`preview_digest`、`reason`＋`Idempotency-Key`；每個 manifest 與 profile 走各自 reviewed publish、receipt 與 audit，子步驟 key 由 request key 衍生；缺 artifact `400 CATALOG_ARTIFACT_UNAVAILABLE`、預覽過期 `412`、確認不符 `428`；有新 profile `201`，全部已發布或 replay `200` |
 | `POST` | `/v1/operator/machines/{id}/profile-assignment-preview` | Apps > Assignments settings → review | `catalog assign --preview` | `admin`；綁 exact active machine/platform/profile，解析完整 dependency order、prerequisites、job 數與 blockers |
 | `POST` | `/v1/operator/machines/{id}/profile-assignments` | typed machine-name confirm | `catalog assign` preview→private recovery→apply；`catalog recover --recovery-file` 以原 key/request 回放，不重新 preview；完整輸出後才清除 recovery，輸出中斷保留原檔 | `admin`；一個 transaction 建立 dependency-ordered desired states、jobs、edges、receipt 與 audit；fresh `201`、already assigned／replay `200`；過期預覽 `412`，拒絕回放保留原 code；空 `prerequisite_packages` 回 `[]` |
 | `POST` | `/v1/operator/artifact-fetches/preview` | Apps > Fetch settings → review | `artifact fetch PACKAGE@VERSION --preview` | `admin`；OpenClaw 綁 npm tarball SHA-512／engine；Node runtime 綁 nodejs.org checksums 與 deterministic multiarch bundle；Hermes 綁 Docker Hub official image index、完整 Linux amd64/arm64 OCI descriptor closure 與 deterministic bundle policy；Claude Code 綁 downloads.claude.ai manifest；Codex 綁 releases.openai.com `release.json`；Grok 綁 registry.npmjs.org 的 `@xai-official/grok`；Antigravity 綁官方 manifest origin；BAT Server 綁 api.github.com 的 GitHub release |

@@ -358,6 +358,9 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 		patterns = append(patterns, pattern)
 		mux.HandleFunc(pattern, h.handleDiskApprovalDecision)
 	}
+	patterns = append(patterns, "POST /v1/operator/machine-profiles/default-preview", "POST /v1/operator/machine-profiles/defaults")
+	mux.HandleFunc("POST /v1/operator/machine-profiles/default-preview", h.handlePreviewOperatorDefaultProfiles)
+	mux.HandleFunc("POST /v1/operator/machine-profiles/defaults", h.handleApplyOperatorDefaultProfiles)
 	return append(patterns, h.certificateRoutes(mux)...)
 }
 

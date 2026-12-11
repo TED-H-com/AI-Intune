@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
@@ -663,4 +664,105 @@ func validateProfileAssignmentResult(result operator.MachineProfileAssignmentRes
 func validProfileAssignmentTarget(target appcatalog.Platform) bool {
 	return (target.OS == "linux" || target.OS == "darwin") &&
 		(target.Arch == "amd64" || target.Arch == "arm64")
+}
+
+func (c *Client) PreviewDefaultProfiles(ctx context.Context) (operator.DefaultProfilePreviewResult, error) {
+	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/machine-profiles/default-preview", "", []byte("{}"))
+	if err != nil {
+		return operator.DefaultProfilePreviewResult{}, err
+	}
+	if response.status != http.StatusOK {
+		return operator.DefaultProfilePreviewResult{}, fmt.Errorf("operator client: default profile preview returned HTTP %d", response.status)
+	}
+	if _, err := validateCatalogResponseHeaders(response.header, false); err != nil {
+		return operator.DefaultProfilePreviewResult{}, err
+	}
+	var result operator.DefaultProfilePreviewResult
+	if err := decodeStrictJSONDocument(response.body, "default profile preview", &result); err != nil {
+		return operator.DefaultProfilePreviewResult{}, err
+	}
+	if err := validateDefaultProfilePreview(result); err != nil {
+		return operator.DefaultProfilePreviewResult{}, err
+	}
+	return result, nil
+}
+
+func (c *Client) ApplyDefaultProfiles(ctx context.Context, idempotencyKey string,
+	request operator.DefaultProfileApplyRequest,
+) (operator.DefaultProfileApplyResult, error) {
+	if err := validateCatalogMutationAuthority(idempotencyKey, request.IdempotencyKey, request.Actor); err != nil {
+		return operator.DefaultProfileApplyResult{}, err
+	}
+	if request.ConfirmProfileSet != operator.DefaultProfileSetID || !validSHA256Digest(request.PreviewDigest) ||
+		!validArtifactFetchText(request.Reason, 500, false) {
+		return operator.DefaultProfileApplyResult{}, errors.New("operator client: default profile publication is invalid")
+	}
+	raw, err := json.Marshal(struct {
+		ConfirmProfileSet string `json:"confirm_profile_set"`
+		PreviewDigest     string `json:"preview_digest"`
+		Reason            string `json:"reason"`
+	}{request.ConfirmProfileSet, request.PreviewDigest, request.Reason})
+	if err != nil {
+		return operator.DefaultProfileApplyResult{}, err
+	}
+	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/machine-profiles/defaults", idempotencyKey, raw)
+	if err != nil {
+		return operator.DefaultProfileApplyResult{}, err
+	}
+	if response.status != http.StatusCreated && response.status != http.StatusOK {
+		return operator.DefaultProfileApplyResult{}, fmt.Errorf("operator client: default profile publication returned HTTP %d", response.status)
+	}
+	replayed, err := validateCatalogResponseHeaders(response.header, true)
+	if err != nil {
+		return operator.DefaultProfileApplyResult{}, err
+	}
+	var result operator.DefaultProfileApplyResult
+	if err := decodeStrictJSONDocument(response.body, "default profile publication", &result); err != nil {
+		return operator.DefaultProfileApplyResult{}, err
+	}
+	created := false
+	for _, item := range result.Packages {
+		if validateCatalogManifestRecord(item.Record) != nil {
+			return operator.DefaultProfileApplyResult{}, errors.New("operator client: default profile publication response is inconsistent")
+		}
+	}
+	for _, item := range result.Profiles {
+		if validateMachineProfileRecord(item.Record) != nil ||
+			!strings.HasPrefix(item.Record.Profile.ID, operator.DefaultProfileSetID+"-") {
+			return operator.DefaultProfileApplyResult{}, errors.New("operator client: default profile publication response is inconsistent")
+		}
+		created = created || !item.AlreadyPublished && !result.Replayed
+	}
+	if result.ProfileSet != operator.DefaultProfileSetID || len(result.Packages) == 0 || len(result.Profiles) == 0 ||
+		result.Replayed != replayed || (response.status == http.StatusCreated) != created {
+		return operator.DefaultProfileApplyResult{}, errors.New("operator client: default profile publication response is inconsistent")
+	}
+	return result, nil
+}
+
+func validateDefaultProfilePreview(result operator.DefaultProfilePreviewResult) error {
+	invalid := errors.New("operator client: default profile preview response is invalid")
+	if result.SchemaVersion != operator.DefaultProfilePreviewSchemaVersion || result.ProfileSet != operator.DefaultProfileSetID ||
+		!validSHA256Digest(result.PreviewDigest) || result.PreviewedAt.IsZero() || result.PreviewedAt.Location() != time.UTC ||
+		result.Packages == nil || result.MissingPackages == nil || result.Profiles == nil ||
+		len(result.MissingPackages) != 0 && len(result.Profiles) != 0 {
+		return invalid
+	}
+	for _, item := range result.Packages {
+		if appcatalog.ValidateManifest(item.Manifest) != nil || item.ManifestDigest != catalogManifestWireDigest(item.Manifest) {
+			return invalid
+		}
+	}
+	for _, id := range result.MissingPackages {
+		if validateArtifactFetchIdentifier("package_id", id, 128) != nil {
+			return invalid
+		}
+	}
+	for _, item := range result.Profiles {
+		if appcatalog.ValidateProfile(item.Profile) != nil || item.ProfileDigest != machineProfileWireDigest(item.Profile) ||
+			item.Profile.ID != operator.DefaultProfileSetID+"-"+item.OS {
+			return invalid
+		}
+	}
+	return nil
 }

@@ -34,7 +34,7 @@ func runCatalogCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	deps machineCommandDeps,
 ) error {
 	usage := func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub catalog package list|add | profile list|publish | assign")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub catalog package list|add | profile list|publish|default | assign")
 	}
 	if len(argv) == 0 || argv[0] == "-h" || argv[0] == "--help" {
 		usage()
@@ -58,13 +58,15 @@ func runCatalogCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 		}
 	case "profile":
 		if len(argv) < 2 {
-			return errors.New("catalog profile: must specify list or publish")
+			return errors.New("catalog profile: must specify list, publish, or default")
 		}
 		switch argv[1] {
 		case "list":
 			return runCatalogProfileList(ctx, argv[2:], out, errOut, deps)
 		case "publish":
 			return runCatalogProfilePublish(ctx, argv[2:], out, errOut, deps)
+		case "default":
+			return runCatalogProfileDefault(ctx, argv[2:], out, errOut, deps)
 		default:
 			return fmt.Errorf("catalog profile: unrecognized subcommand %q", argv[1])
 		}
@@ -362,6 +364,111 @@ func runCatalogProfilePublish(ctx context.Context, argv []string, out, errOut io
 		_, err := fmt.Fprintf(out, "published %s digest=%s replayed=%t\n", *profileIdentity, result.Record.Digest, result.Replayed)
 		return err
 	})
+}
+
+func runCatalogProfileDefault(ctx context.Context, argv []string, out, errOut io.Writer,
+	deps machineCommandDeps,
+) error {
+	fs := flag.NewFlagSet("catalog profile default", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	flags := addCatalogTransportFlags(fs)
+	previewOnly := fs.Bool("preview", false, "show the Default AI CLIs profiles only")
+	confirm := fs.String("confirm", "", "confirm "+operator.DefaultProfileSetID)
+	reason := fs.String("reason", "", "publish reason")
+	requestKey := fs.String("idempotency-key", "", "reused request key on retry")
+	recoveryFile := fs.String("recovery-file", "", "private canonical replay receipt path")
+	if err := fs.Parse(argv); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("catalog profile default: positional arguments are not accepted: %q", strings.Join(fs.Args(), " "))
+	}
+	client, hubURL, err := catalogHTTPClient(flags, fs, deps)
+	if err != nil {
+		return err
+	}
+	preview, err := client.PreviewDefaultProfiles(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to create Default AI CLIs preview: %w", err)
+	}
+	if *previewOnly {
+		return writeCatalogDefaultPreview(out, preview, *flags.json)
+	}
+	if len(preview.MissingPackages) != 0 {
+		return fmt.Errorf("catalog profile default: Store has no artifact for %s; fetch them with clawctl-hub artifact fetch",
+			strings.Join(preview.MissingPackages, ","))
+	}
+	if *confirm != operator.DefaultProfileSetID {
+		return fmt.Errorf("catalog profile default: --confirm must be %s", operator.DefaultProfileSetID)
+	}
+	if err := validateCatalogReason(*reason); err != nil {
+		return err
+	}
+	key, err := catalogMutationKey(*requestKey, "cli-catalog-default-profiles")
+	if err != nil {
+		return err
+	}
+	request := operator.DefaultProfileApplyRequest{
+		ConfirmProfileSet: operator.DefaultProfileSetID, PreviewDigest: preview.PreviewDigest, Reason: *reason,
+	}
+	receipt := newCatalogDefaultProfilesRecovery(hubURL, key, request)
+	return applyCatalogMutationWithRecovery(receipt, *recoveryFile, errOut, func() (any, error) {
+		result, err := client.ApplyDefaultProfiles(ctx, key, request)
+		if err != nil {
+			return nil, fmt.Errorf("failed to publish Default AI CLIs: %w", err)
+		}
+		return result, nil
+	}, func(resultAny any) error {
+		result, ok := resultAny.(operator.DefaultProfileApplyResult)
+		if !ok {
+			return errors.New("unexpected response type for publishing Default AI CLIs")
+		}
+		if *flags.json {
+			return writeCatalogJSON(out, struct {
+				IdempotencyKey string                               `json:"idempotency_key"`
+				Preview        operator.DefaultProfilePreviewResult `json:"preview"`
+				Result         operator.DefaultProfileApplyResult   `json:"result"`
+			}{key, preview, result})
+		}
+		return writeCatalogDefaultResult(out, result)
+	})
+}
+
+func writeCatalogDefaultPreview(out io.Writer, result operator.DefaultProfilePreviewResult, jsonOutput bool) error {
+	if jsonOutput {
+		return writeCatalogJSON(out, result)
+	}
+	fmt.Fprintf(out, "profile_set %s\n", result.ProfileSet)
+	for _, item := range result.Packages {
+		fmt.Fprintf(out, "package %s@%s artifact %s already_published %t\n", item.Manifest.ID, item.Manifest.Version,
+			item.Manifest.Artifact.SHA256, item.AlreadyPublished)
+	}
+	missing := "none"
+	if len(result.MissingPackages) != 0 {
+		missing = strings.Join(result.MissingPackages, ",")
+	}
+	fmt.Fprintf(out, "missing %s\n", missing)
+	for _, item := range result.Profiles {
+		refs := make([]string, 0, len(item.Profile.Packages))
+		for _, ref := range item.Profile.Packages {
+			refs = append(refs, ref.PackageID+"@"+ref.Version)
+		}
+		fmt.Fprintf(out, "profile %s@%d os %s packages %s already_published %t\n", item.Profile.ID, item.Profile.Revision,
+			item.OS, strings.Join(refs, ","), item.AlreadyPublished)
+	}
+	_, err := fmt.Fprintf(out, "preview_digest %s\n", result.PreviewDigest)
+	return err
+}
+
+func writeCatalogDefaultResult(out io.Writer, result operator.DefaultProfileApplyResult) error {
+	for _, item := range result.Profiles {
+		if _, err := fmt.Fprintf(out, "published %s@%d digest=%s already_published=%t replayed=%t\n",
+			item.Record.Profile.ID, item.Record.Profile.Revision, item.Record.Digest, item.AlreadyPublished, item.Replayed); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintln(out, "next clawctl-hub catalog assign --machine <machine-id> --profile <profile@revision> --preview")
+	return err
 }
 
 func runCatalogAssign(ctx context.Context, argv []string, out, errOut io.Writer,

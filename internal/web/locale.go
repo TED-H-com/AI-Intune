@@ -195,6 +195,7 @@ var englishNavigationTexts = map[string]string{
 	"確認 Store package":      "Confirm Store package",
 	"確認 Profile":            "Confirm profile",
 	"確認 Profile Assignment": "Confirm profile assignment",
+	"Default AI CLIs 已發布":   "Default AI CLIs published",
 	"註冊上限已更新":               "Enrollment limit updated",
 	"資料清理完成":                "Data cleanup completed",
 
@@ -308,6 +309,7 @@ var englishNavigationTexts = map[string]string{
 	"沒有建立 fetch preview":                             "Fetch preview not created",
 	"沒有建立 package preview":                           "Package preview not created",
 	"沒有建立 profile preview":                           "Profile preview not created",
+	"沒有建立 Default AI CLIs preview":                   "Default AI CLIs preview not created",
 	"沒有建立 skip failed batch preview":                 "Skip failed batch preview not created",
 	"沒有建立名冊備註預覽":                                     "Registry notes preview not created",
 	"沒有建立待兌換 enroll 票的撤銷預覽":                          "Pending enrollment ticket revocation preview not created",
@@ -321,6 +323,7 @@ var englishNavigationTexts = map[string]string{
 	"沒有更新名冊備註":                                       "Registry notes not updated",
 	"沒有發布 package":                                   "Package not published",
 	"沒有發布 profile":                                   "Profile not published",
+	"沒有發布 Default AI CLIs":                           "Default AI CLIs not published",
 	"沒有確認機器生命週期結果":                                   "Device lifecycle result not confirmed",
 	"沒有確認派工結果":                                       "Assignment result not confirmed",
 	"沒有變更機器生命週期":                                     "Device lifecycle not changed",

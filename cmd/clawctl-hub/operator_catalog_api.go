@@ -41,6 +41,14 @@ type machineProfilePreviewOperatorRequest struct {
 	Profile *appcatalog.MachineProfile `json:"profile"`
 }
 
+type defaultProfilePreviewOperatorRequest struct{}
+
+type defaultProfileApplyOperatorRequest struct {
+	ConfirmProfileSet *string `json:"confirm_profile_set"`
+	PreviewDigest     *string `json:"preview_digest"`
+	Reason            *string `json:"reason"`
+}
+
 type machineProfileAssignmentPreviewOperatorRequest struct {
 	ProfileID       *string `json:"profile_id"`
 	ProfileRevision *int64  `json:"profile_revision"`
@@ -257,6 +265,66 @@ func (h *hub) handlePublishOperatorMachineProfile(w http.ResponseWriter, r *http
 	status := http.StatusCreated
 	if result.AlreadyPublished || result.Replayed {
 		status = http.StatusOK
+	}
+	if result.Replayed {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	writeJSON(w, status, result)
+}
+
+func (h *hub) handlePreviewOperatorDefaultProfiles(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if rejection := validateCatalogPreviewTransport(r); rejection != nil {
+		writeErr(w, rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	var body defaultProfilePreviewOperatorRequest
+	if rejection := decodeOperatorBody(w, r, &body); rejection != nil {
+		writeErr(w, rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewDefaultProfiles(r.Context())
+	if err != nil {
+		writeOperatorCatalogMutationError(w, err, "預覽 Default AI CLIs")
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (h *hub) handleApplyOperatorDefaultProfiles(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	actor := operatorActor(r)
+	if rejection := validateCatalogMutationTransport(r); rejection != nil {
+		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfile,
+			operator.DefaultProfileSetID, rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	var body defaultProfileApplyOperatorRequest
+	if rejection := decodeOperatorBody(w, r, &body); rejection != nil {
+		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfile,
+			operator.DefaultProfileSetID, rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	if body.ConfirmProfileSet == nil || body.PreviewDigest == nil || body.Reason == nil {
+		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfile,
+			operator.DefaultProfileSetID, http.StatusBadRequest, "BAD_REQUEST",
+			"Default AI CLIs 必須明列 confirm_profile_set、preview_digest 與 reason")
+		return
+	}
+	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyDefaultProfiles(r.Context(),
+		operator.DefaultProfileApplyRequest{
+			ConfirmProfileSet: *body.ConfirmProfileSet, PreviewDigest: *body.PreviewDigest, Reason: *body.Reason,
+			IdempotencyKey: r.Header.Get("Idempotency-Key"), Actor: actor,
+		})
+	if err != nil {
+		writeOperatorCatalogMutationError(w, err, "發布 Default AI CLIs")
+		return
+	}
+	status := http.StatusOK
+	for _, profile := range result.Profiles {
+		if !profile.AlreadyPublished && !result.Replayed {
+			status = http.StatusCreated
+		}
 	}
 	if result.Replayed {
 		w.Header().Set("Idempotency-Replayed", "true")

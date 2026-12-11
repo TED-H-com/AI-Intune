@@ -29,6 +29,39 @@
 </form></div>{{end}}
 {{end}}
 
+{{with .CatalogDefaultReview}}
+<div class="page-heading"><div><h1>確認 Default AI CLIs</h1><p class="mono">{{.Preview.ProfileSet}}</p></div></div>
+<div class="panel table-panel"><table><caption class="sr-only">Default AI CLIs packages</caption>
+<thead><tr><th scope="col">Package</th><th scope="col">Artifact</th><th scope="col">Store 狀態</th></tr></thead>
+<tbody>{{range .Preview.Packages}}<tr><th scope="row"><span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span> <span class="dim">（{{.Manifest.Title}}）</span></th>
+<td class="small mono">{{.Manifest.Artifact.SHA256}}</td><td>{{if .AlreadyPublished}}已發布{{else}}新增固定版本{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .Preview.MissingPackages}}<div class="panel"><h2 style="margin-top:0">Store 缺少 artifact</h2>
+<ul>{{range .Preview.MissingPackages}}<li class="mono">{{.}}</li>{{end}}</ul>
+<p><a href="/apps?view=fetch">取得這些 package</a> 後重新 review。</p></div>{{end}}
+{{if .Preview.Profiles}}<div class="panel table-panel"><table><caption class="sr-only">Default AI CLIs profiles</caption>
+<thead><tr><th scope="col">Profile</th><th scope="col">OS</th><th scope="col">直接套件</th><th scope="col">狀態</th></tr></thead>
+<tbody>{{range .Preview.Profiles}}<tr><th scope="row" class="mono">{{.Profile.ID}}@{{.Profile.Revision}}</th>
+<td>{{if eq .OS "darwin"}}macOS{{else if eq .OS "windows"}}Windows{{else}}Linux{{end}}</td>
+<td class="small">{{range .Profile.Packages}}<span class="mono">{{.PackageID}}@{{.Version}}</span><br>{{end}}</td>
+<td>{{if .AlreadyPublished}}已發布{{else}}發布這個固定 revision{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if .CanApply}}<div class="panel"><form method="post" action="/apps/profiles/default">
+  <input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}">
+  <input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+  <label><span class="field-label">輸入 {{.Preview.ProfileSet}} 確認</span><input name="confirm_profile_set" autocomplete="off" required></label>
+  <button type="submit">Publish Default AI CLIs</button>
+</form></div>{{end}}
+{{end}}
+
+{{with .CatalogDefaultResult}}
+<div class="page-heading"><div><h1>Default AI CLIs 已發布</h1><p class="mono">{{.Result.ProfileSet}}</p></div>
+  <div class="command-bar" aria-label="Default AI CLIs 命令列"><a class="button" href="/apps?view=assignments">指派到機器</a></div></div>
+<div class="panel table-panel"><table><caption class="sr-only">Published Default AI CLIs profiles</caption>
+<thead><tr><th scope="col">Profile</th><th scope="col">直接套件</th><th scope="col">狀態</th></tr></thead>
+<tbody>{{range .Result.Profiles}}<tr><th scope="row" class="mono">{{.Record.Profile.ID}}@{{.Record.Profile.Revision}}</th>
+<td class="small">{{range .Record.Profile.Packages}}<span class="mono">{{.PackageID}}@{{.Version}}</span><br>{{end}}</td>
+<td>{{if .AlreadyPublished}}已發布{{else}}新發布{{end}}</td></tr>{{end}}</tbody></table></div>
+{{end}}
+
 {{with .CatalogAssignmentReview}}
 <div class="page-heading"><div><h1>確認 Profile Assignment</h1><p>{{.Preview.DisplayName}} · <span class="mono">{{.Preview.ProfileID}}@{{.Preview.ProfileRevision}}</span></p></div></div>
 <div class="metric-grid">
