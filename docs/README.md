@@ -33,6 +33,7 @@ Every document under `docs/`, grouped by directory. The [README](../README.md) n
 - [Move agents to a new Hub](MOVE-AGENTS.md)
 - [Operator MCP and CLI](OPERATOR-AGENT.md)
 - [Operator identity, permissions, and browser boundary (Operator 身分、權限與瀏覽器邊界)](OPERATOR-AUTH.md)
+- [Operator guide: console workflows and CLI commands](OPERATOR-GUIDE.md)
 - [Operator playbook](operator-playbook.md)
 - [PRODUCT — AI-Intune / clawctl](PRODUCT.md)
 - [Releases: signed Hub images on GHCR](RELEASE.md)

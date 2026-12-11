@@ -91,8 +91,7 @@ The sections below (Traditional Chinese) are the full contract and the test-pinn
 > in this document is the formal operator plane contract.
 > （Tailscale grant、Hub env、deterministic CLI discovery、writer fence 與 `88fb5ff` enroll-token slice 都已上線；本文件的 boundary 現在就是正式 operator plane 契約。）
 
-Jobs、Deployments、Artifacts、Updates 與 Machine Lifecycle routes 沿用這個已上線 boundary，但各 slice 的 live 版本與
-驗收證據的最新部署紀錄是私人工作筆記，不在這個公開倉庫；candidate contract 不冒充
+Jobs、Deployments、Artifacts、Updates 與 Machine Lifecycle routes 沿用這個已上線 boundary；candidate contract 不冒充
 live 驗收。
 
 `7c3c0bb` 先完成 auth boundary；`bf39c04` 再上線 deterministic CLI discovery、
@@ -177,7 +176,7 @@ example.com/cap/clawctl-admin
 routes；operator manifest 的 exact capability tally 是 `view=129`、`operate=34`、`admin=164`，
 其中 `/v1/operator/*` JSON routes 共 161 條、HTML/BFF/CSV/download 共 166 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-360-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布；完整 route 與 ledger 證據的實機紀錄是私人工作筆記，不在這個公開倉庫。
+360-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
@@ -195,7 +194,7 @@ Machine plane 的 `/v1/` 第二段必須是 literal 且不能是 `operator`，�
 
 Error transport 的 `POST /api/v1/machines/{id}/errors` 使用 machine bearer；`GET /api/v1/errors` 與 `GET /api/v1/errors/top` 使用獨立 `errors:read` token。這三條 exact patterns 也歸在 machine transport，不授予 operator authority。
 
-## 3. samplehub1 的 Tailscale grant
+## 3. Hub 主機的 Tailscale grant
 
 在 Tailscale admin console 的 access controls 中，把下列 entry 合併進既有 `grants`
 陣列；不要覆蓋其他 policy：
@@ -217,7 +216,7 @@ Error transport 的 `POST /api/v1/machines/{id}/errors` 使用 machine bearer；
 限制 source identity、Hub destination 與 TCP reachability；Hub 再從 `WhoIsForIP`
 取得 destination-scoped app capability 做應用層判決。
 
-然後在 samplehub1 的 `~/.config/clawctl/hub.env` 加：
+然後在 Hub 主機的 `~/.config/clawctl/hub.env` 加：
 
 ```text
 CLAWCTL_OPERATOR_CAPABILITY_PREFIX=example.com/cap/clawctl
@@ -569,7 +568,7 @@ LocalAPI self-probe 一次取得 `view,operate,admin`，source／destination 都
 上線後 unit `active/running`、`NRestarts=0`，只監聽 `100.64.200.2:8787`；正確
 authority 首頁回 200，偽造 `Host: 127.0.0.1:8787` 回 421。Dashboard、Machines、
 Apps、Deployments、Updates、Tickets、Audit 七個頁面都回 200，Prometheus 官方 parser
-讀過 39 個指標／175 行 sample。四台受管 agent 在 20～44 秒內重新報到；sampleagent1 已被
+讀過 39 個指標／175 行 sample。四台受管 agent 在 20～44 秒內重新報到；第五台機器已被
 名冊宣告與監看，但刻意未裝 agent、未 enroll 且禁止自動推送，不是本次換版回歸。
 
 **2026-09-07 19:56～20:03Z 實測：** 正式 `upgrade-hub.sh` 將 Hub
@@ -583,7 +582,7 @@ maintenance drill 後，unit 為 `active/running`、PID `1441191`、`NRestarts=0
 `operator@example.com` 與 `view,operate,admin`。`operator.json` 是 owner 的 `0600`、parent `0700`，
 沒有 bearer。
 
-Installed CLI 未帶 `--hub-url` 或 `--db` 即經 discovery 對 samplehub1 做 `canary`→`canary`，
+Installed CLI 未帶 `--hub-url` 或 `--db` 即經 discovery 對 live Hub 做 `canary`→`canary`，
 revision 維持 0；同 key replay 明示「未重做」，audit 記錄 `operator-api`、
 `operator@example.com`、exact admin capability 與 official client UA。明示空的 `CLAWCTL_HUB_URL`
 在 network 前 fail closed，audit 0 筆且 state 不變；清空 `NO_PROXY` 並同時設定無法連線的
@@ -788,7 +787,7 @@ routes. Future admin routes require explicit opt-in.
 The shared validator exports `boundedtext.MaxReasonRunes = 500`. Reasons are
 trimmed, must be valid UTF-8 and nonempty, and are counted in Unicode code points
 rather than bytes. English, 中文, other Unicode letters, digits, hostnames such
-as `sampleagent1.example.com`, commas and ordinary punctuation are accepted. Control
+as `host1.example.com`, commas and ordinary punctuation are accepted. Control
 characters and line separators are rejected. Credential detection rejects clear
 password/token/secret assignments, bearer tokens, PEM blocks, known token
 prefixes and long diverse key-like runs. Do not include any credential in reasons.
@@ -840,7 +839,7 @@ It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked
 at server dispatch and claim even when jobs are enabled. See the Windows
-commands in [README](../README.md#4-enroll-an-endpoint).
+commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
