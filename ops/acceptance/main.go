@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"github.com/teddashh/AI-Intune/internal/catalog"
+	"github.com/teddashh/AI-Intune/internal/processenv"
 	"github.com/teddashh/AI-Intune/internal/totp"
 )
 
@@ -228,9 +229,6 @@ func hubEnv(port int, setupCode string) []string {
 		names = append(names, name)
 	}
 	// wsl.exe forwards only the variables WSLENV names to the Linux Hub.
-	if prior := os.Getenv("WSLENV"); prior != "" {
-		names = append(names, prior)
-	}
 	return append(env, "WSLENV="+strings.Join(names, ":"))
 }
 
@@ -273,8 +271,8 @@ func start(name string, argv, env []string, logPath string) (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Env = env
+	cmd := processenv.CommandContext(context.Background(), argv[0], argv[1:]...)
+	cmd.Env = processenv.WithoutSystemdNotifications(env)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		log.Close()
@@ -338,8 +336,8 @@ func waitHealthy(base string, hub *process) error {
 func agentCommand(agent string, env []string, work, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentCmdLimit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, agent, args...)
-	cmd.Env = env
+	cmd := processenv.CommandContext(ctx, agent, args...)
+	cmd.Env = processenv.WithoutSystemdNotifications(env)
 	out, err := cmd.CombinedOutput()
 	_ = os.WriteFile(filepath.Join(work, name+".log"), out, 0o600)
 	text := strings.TrimSpace(string(out))
@@ -566,9 +564,6 @@ func lastLine(s string) string {
 // annotate writes a GitHub Actions workflow command so the result shows on
 // the run summary and in the check run's annotations.
 func annotate(level, platform, message string) {
-	if os.Getenv("GITHUB_ACTIONS") != "true" {
-		return
-	}
 	escape := strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 	fmt.Printf("::%s title=acceptance %s::%s\n", level, platform, escape.Replace(message))
 }
