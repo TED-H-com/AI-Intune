@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "ops/pages/**"
+      - "internal/web/**"
+      - "go.mod"
+      - "go.sum"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -28,6 +32,19 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+
+      - name: Export console fixtures
+        env:
+          CLAWCTL_INTERFACE_PREVIEW_DIR: ${{ runner.temp }}/console-preview
+        run: go test ./internal/web -run '^TestInterface(Populated)?Preview$' -count=1
+
+      - name: Build console demo
+        run: python3 ops/pages/build-demo.py --fixtures "$RUNNER_TEMP/console-preview" --out site/demo
 
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
