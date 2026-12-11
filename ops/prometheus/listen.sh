@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Library sourced by the monitoring install scripts.
-# Resolves the tailnet listen address and edits unit defaults.
+# Resolves the tailnet listen address, edits unit defaults, and keeps the
+# scrape_config_files list of an installed Prometheus config.
 
 monitor_address() {
 	local addr="" from_var=0
@@ -236,4 +237,21 @@ RestartSec=5s
 	chmod 0644 "$path"
 	printf '   %s restarts every 5 seconds until it can listen (%s)\n' "$unit" "$path"
 	return 0
+}
+
+# Prints the Prometheus config $2. When $2 has no scrape_config_files, it also
+# prints the scrape_config_files list of the installed config $1 with the
+# comment lines just above it, so a rerun keeps the Hub probe's scrape jobs.
+keep_scrape_config_files() {
+	local installed=$1 new=$2
+	cat -- "$new"
+	if grep -q '^scrape_config_files:' "$new" || [ ! -f "$installed" ]; then
+		return 0
+	fi
+	awk '
+		/^#/ { comments = comments $0 "\n"; keep = 0; next }
+		/^scrape_config_files:/ { printf "\n%s%s\n", comments, $0; keep = 1; next }
+		keep && /^([[:space:]]|-)/ { print; next }
+		{ comments = ""; keep = 0 }
+	' "$installed"
 }

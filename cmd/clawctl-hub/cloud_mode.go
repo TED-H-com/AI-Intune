@@ -73,7 +73,12 @@ func cloudConfiguration(mode authMode, listen string) (cloudBoundaryConfig, erro
 	if err != nil {
 		return cloudBoundaryConfig{}, err
 	}
-	public, err := operatorendpoint.ParsePublicURL(os.Getenv("CLAWCTL_PUBLIC_URL"))
+	raw := os.Getenv("CLAWCTL_PUBLIC_URL")
+	if raw == "" {
+		port := endpoint.Port()
+		return cloudBoundaryConfig{}, fmt.Errorf("CLAWCTL_PUBLIC_URL is not set. Set CLAWCTL_PUBLIC_URL=https://<hostname> when agents run on other machines, or CLAWCTL_PUBLIC_URL=http://127.0.0.1:%d with CLAWCTL_LISTEN=127.0.0.1:%d to try the Hub on this machine", port, port)
+	}
+	public, err := operatorendpoint.ParsePublicURL(raw)
 	if err != nil {
 		return cloudBoundaryConfig{}, err
 	}

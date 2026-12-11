@@ -77,6 +77,82 @@ func TestEnrollmentPathRendersInTheRequestLanguage(t *testing.T) {
 	}
 }
 
+// TestHubAddressCopyRendersInTheRequestLanguage checks the two sentences that
+// carry the Hub's own address: where to run the installer for a loopback Hub,
+// and which values to set when agents refuse the Hub's public URL. Each must
+// name those values in the request's language and nothing in the other one.
+func TestHubAddressCopyRendersInTheRequestLanguage(t *testing.T) {
+	for _, test := range []struct{ acceptLanguage, tag string }{
+		{"en-US,en;q=0.9", "en"},
+		{"zh-TW,zh;q=0.9", "zh-Hant"},
+	} {
+		t.Run(test.tag, func(t *testing.T) {
+			locale := navigationLocale(test.tag)
+			for _, page := range hubAddressPages(t, test.acceptLanguage) {
+				body := page.response.Body.String()
+				if page.response.Code != http.StatusOK {
+					t.Fatalf("%s = %d:\n%s", page.name, page.response.Code, tail(body, 400))
+				}
+				assertOneLanguage(t, page.name, body, test.tag)
+				text := strings.Join(strings.Fields(visibleText(body)), " ")
+				want := mustText(t, locale, page.id, page.args...)
+				if page.refusal == nil {
+					if !strings.Contains(text, want) {
+						t.Errorf("%s does not say %q", page.name, want)
+					}
+					continue
+				}
+				if strings.Contains(body, `action="/enrollments/preview"`) {
+					t.Errorf("%s offers a ticket the Hub refuses to create", page.name)
+				}
+				if want = mustText(t, locale, "enrollment.unavailable") + " " + want; !strings.Contains(text, want) {
+					t.Errorf("%s does not show %q", page.name, want)
+				}
+				if test.tag == "en" && !strings.Contains(text, page.refusal.Error()) {
+					t.Errorf("English %s banner differs from the operator API refusal %q", page.name, page.refusal.Error())
+				}
+			}
+		})
+	}
+}
+
+// hubAddressPage is a page whose copy names the Hub's address, with the
+// catalog sentence and values it must show. refusal is the Hub's own refusal
+// for an enrollment page that cannot issue tickets.
+type hubAddressPage struct {
+	languagePage
+	id      string
+	args    []any
+	refusal error
+}
+
+// hubAddressPages returns, requested with acceptLanguage, the ticket page of a
+// loopback Hub and the enrollment page of each kind of Hub URL agents refuse.
+func hubAddressPages(t *testing.T, acceptLanguage string) []hubAddressPage {
+	t.Helper()
+	s, _, _ := configuredAgentBundleServer(t)
+	s.SetHubBase("http://127.0.0.1:8787")
+	preview := postFormInLanguage(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}}, acceptLanguage)
+	ticket := postFormInLanguage(t, s, "/enrollments", url.Values{
+		"name":            {"trial-box"},
+		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
+		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
+	}, acceptLanguage)
+	pages := []hubAddressPage{{languagePage{"loopback ticket", ticket}, "token.loopback_installer", []any{"http://127.0.0.1:8787"}, nil}}
+	for _, refused := range []struct {
+		name, base, id string
+		args           []any
+	}{
+		{"enrollment page refusing an http URL", "http://localhost:8787", "enrollment.unavailable.loopback", []any{"http://localhost:8787", "http://127.0.0.1:8787", "127.0.0.1:8787"}},
+		{"enrollment page refusing an https URL", "https://hub", "enrollment.unavailable.https", []any{"https://hub"}},
+	} {
+		s.SetHubBase(refused.base)
+		page := getWithLanguage(t, s, "/machines/enrollment", nil, acceptLanguage)
+		pages = append(pages, hubAddressPage{languagePage{refused.name, page}, refused.id, refused.args, EnrollmentRefusal(refused.base)})
+	}
+	return pages
+}
+
 // enrollmentPathPages returns every page of the enrollment path, requested
 // with acceptLanguage, and the device list that holds the enrollment filters.
 // It fails unless each page reaches the state it stands for in locale.

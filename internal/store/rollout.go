@@ -319,16 +319,20 @@ func (s *Store) DeploymentFacts(members []Machine, now time.Time) ([]rollout.Mac
 	}
 	facts := make([]rollout.MachineFacts, 0, len(members))
 	for _, m := range members {
-		node := ""
+		node, current := "", ""
 		if observation, ok := installs[m.MachineID]; ok && observation.Install != nil {
 			node = observation.Install.NodeVersion
+			// 預覽稱它「目前版本」，所以只收門檻內的觀測；更舊的是歷史，不是目前。
+			if !observation.ReceivedAt.IsZero() && now.Sub(observation.ReceivedAt) <= state.ObservationStale {
+				current = observation.Install.RunningDirVersion
+			}
 		}
 		// ⚠ 這裡拿的是總覽同一條 state.Derive 的判決，不是另外算「多久沒回報」：
 		// 兩條算法遲早會對同一台講出不同的話。IdentityConflict 仍算 reachable ——
 		// 單是以 bearer 對應的 machine_id 開的，名字撞了不影響它領得到哪一張。
 		judgement := judged[m.MachineID]
 		facts = append(facts, rollout.MachineFacts{
-			MachineID: m.MachineID, DisplayName: m.DisplayName, NodeVersion: node,
+			MachineID: m.MachineID, DisplayName: m.DisplayName, NodeVersion: node, CurrentVersion: current,
 			Reachable:    judgement != state.Unreachable && judgement != state.NeverReported,
 			Conflict:     conflicts[m.MachineID],
 			Noncompliant: blocked[m.MachineID],
@@ -968,7 +972,7 @@ func validateDeploymentRetryLineage(tx dbTx, n NewDeployment) ([]Deployment, err
 	return lineage, nil
 }
 
-func activeDeploymentResourceOwnersTx(tx dbTx, resourceKind, resourceID string) ([]string, error) {
+func activeDeploymentResourceOwnersTx(tx deploymentQueryRower, resourceKind, resourceID string) ([]string, error) {
 	rows, err := tx.Query(`SELECT deployment_id FROM deployments
  WHERE resource_kind=? AND resource_id=? AND state IN (?,?)
  ORDER BY created_at,deployment_id`, resourceKind, resourceID, DeploymentRunning, DeploymentPaused)
@@ -988,6 +992,12 @@ func activeDeploymentResourceOwnersTx(tx dbTx, resourceKind, resourceID string) 
 		return nil, fmt.Errorf("store: scan active deployment resource owner: %w", err)
 	}
 	return owners, nil
+}
+
+// ActiveDeploymentResourceOwners lists the running or paused deployments that
+// hold a resource, oldest first. A new deployment on it is refused until none do.
+func (s *Store) ActiveDeploymentResourceOwners(resourceKind, resourceID string) ([]string, error) {
+	return activeDeploymentResourceOwnersTx(s.rdb, resourceKind, resourceID)
 }
 
 func deploymentActiveResourceConflict(resourceKind, resourceID string, owners []string) error {

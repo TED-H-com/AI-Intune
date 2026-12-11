@@ -533,6 +533,11 @@ const enrollTTLSeconds = int64(enrollTTL / time.Second)
 // Refreshing or resubmitting the eventual create therefore cannot mint a
 // second credential under a conveniently new key.
 func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
+	if err := EnrollmentRefusal(s.hubBase); err != nil {
+		s.renderActionStatus(w, r, http.StatusConflict, strings.TrimSpace(r.FormValue("name")),
+			"沒有建立 enroll 預覽", err.Error(), "/machines/enrollment")
+		return
+	}
 	preview, err := s.operator.PreviewEnrollToken(operator.EnrollTokenPreviewRequest{
 		MonitorOnly: r.FormValue("monitor_only") == "true", DisplayName: r.FormValue("name"),
 		TTLSeconds: enrollTTLSeconds,
@@ -613,6 +618,11 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	// Production's operator boundary already sets this globally; keep the
 	// secret-bearing handler safe when embedded or tested without that wrapper.
 	w.Header().Set("Cache-Control", "no-store")
+	if err := EnrollmentRefusal(s.hubBase); err != nil {
+		s.renderActionStatus(w, r, http.StatusConflict, strings.TrimSpace(r.FormValue("name")),
+			"沒有開 enroll 票", err.Error(), "/machines/enrollment")
+		return
+	}
 	result, err := s.operator.CreateEnrollToken(operator.EnrollTokenCreateRequest{
 		MonitorOnly: r.FormValue("monitor_only") == "true", DisplayName: r.FormValue("name"),
 		TTLSeconds:     enrollTTLSeconds,

@@ -44,6 +44,9 @@ func TestInterfacePreview(t *testing.T) {
 		for _, page := range path {
 			exportInterfaceFixture(t, dir, "enrollment-path-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
 		}
+		for _, page := range hubAddressPages(t, string(locale)) {
+			exportInterfaceFixture(t, dir, "hub-address-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
+		}
 	}
 	for _, setup := range []bool{false, true} {
 		name := "login"
@@ -122,6 +125,12 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 			Allowlist: []store.ChatUser{{ChannelID: "operations-alerts", UserID: "review-user", AccountID: "review-operator"}},
 		}})
 		exportInterfaceFixture(t, dir, "channels-"+role, rec)
+	}
+	if _, err := st.DB().Exec(`INSERT INTO machine_registry(machine_id,display_name,hostname,created_at) VALUES('unused-registration-with-a-long-machine-identifier','engineering-workstation-with-a-long-display-name','engineering-workstation.example.internal',?)`, now.Add(-30*time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lifecycle-populated.html"), []byte(get(t, s, "/machines/lifecycle")), 0600); err != nil {
+		t.Fatal(err)
 	}
 	const longName = "engineering-workstation-with-a-long-display-name"
 	for fixture, review := range map[string]struct{ acceptLanguage, reason string }{

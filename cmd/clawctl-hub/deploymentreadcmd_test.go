@@ -540,3 +540,95 @@ func TestDeploymentDetailCLIStatesIndependentEvidenceAsEvidence(t *testing.T) {
 		t.Errorf("unopened target line carries a verdict: %q", line)
 	}
 }
+
+func TestDeploymentPreviewTextShowsEachTargetsCurrentVersion(t *testing.T) {
+	current := "2026.9.1"
+	var out bytes.Buffer
+	if err := writeDeploymentPreview(&out, operator.DeploymentCreatePreviewResult{
+		Artifact: operator.DeploymentArtifactPreview{Version: "2026.9.3"},
+		Targets: []operator.DeploymentPlanTargetPreview{
+			{MachineID: "machine-a", DisplayName: "alpha", BatchNo: 1, Reachable: true, CurrentVersion: &current},
+			{MachineID: "machine-b", DisplayName: "beta", BatchNo: 2, Reachable: true},
+		},
+	}, false, "Hub"); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out.String(), "\n")
+	var header, alpha, beta string
+	for _, line := range lines {
+		switch fields := strings.Fields(line); {
+		case len(fields) > 0 && fields[0] == "MACHINE":
+			header = strings.Join(fields, " ")
+		case len(fields) > 0 && fields[0] == `"alpha"`:
+			alpha = strings.Join(fields, " ")
+		case len(fields) > 0 && fields[0] == `"beta"`:
+			beta = strings.Join(fields, " ")
+		}
+	}
+	if header != "MACHINE PLAN CURRENT NODE REACHABLE" || alpha != `"alpha" "batch 1" "2026.9.1" "unknown" true` ||
+		beta != `"beta" "batch 2" "unknown" "unknown" true` {
+		t.Fatalf("preview text:\n%s", out.String())
+	}
+}
+
+func TestDeploymentDetailTextGivesThePreviousReleaseNextStep(t *testing.T) {
+	sha := strings.Repeat("a", 64)
+	previous := &operator.DeploymentPreviousRelease{DeploymentID: "deployment-previous", Version: "2026.9.1",
+		ArtifactSHA256: sha, ArtifactAvailable: true}
+	active := "deployment-current"
+	blocked := *previous
+	blocked.ActiveDeploymentID = &active
+	for _, test := range []struct {
+		name     string
+		previous *operator.DeploymentPreviousRelease
+		want     []string
+		absent   []string
+	}{
+		{"available", previous, []string{
+			`previous release: "2026.9.1" (deployment "deployment-previous", artifact "` + sha + `")`,
+			`deploy it: clawctl-hub deployment preview --channel "canary" --version "2026.9.1" --artifact "` + sha + `"`,
+		}, nil},
+		{"artifact missing", &operator.DeploymentPreviousRelease{DeploymentID: "deployment-previous", Version: "2026.9.1", ArtifactSHA256: sha},
+			[]string{`artifact missing on Hub; fetch it first: clawctl-hub artifact fetch openclaw@"2026.9.1" --confirm-version "2026.9.1"`}, nil},
+		{"another deployment holds the resource", &blocked, []string{
+			`deployment "deployment-current" has not finished; abandon it or continue it to the end first: clawctl-hub deployment abandon "deployment-current" --confirm "deployment-current"`,
+		}, []string{"deployment preview"}},
+		{"none", nil, []string{"previous release: none"}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := writeDeploymentPreviousRelease(&out, "canary", test.previous); err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("missing %q in:\n%s", want, out.String())
+				}
+			}
+			for _, absent := range test.absent {
+				if strings.Contains(out.String(), absent) {
+					t.Errorf("unexpected %q in:\n%s", absent, out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestDeploymentPreviewTextNamesTheDeploymentHoldingTheResource(t *testing.T) {
+	active := "deployment-paused"
+	var out bytes.Buffer
+	if err := writeDeploymentPreview(&out, operator.DeploymentCreatePreviewResult{
+		Artifact: operator.DeploymentArtifactPreview{Version: "2026.9.1"}, Targets: []operator.DeploymentPlanTargetPreview{},
+		Blockers: []string{"active_resource_deployment"}, ActiveDeploymentID: &active,
+	}, false, "Hub"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`create_allowed=false blockers="active_resource_deployment"`,
+		`deployment "deployment-paused" has not finished; abandon it or continue it to the end, then preview again: clawctl-hub deployment abandon "deployment-paused" --confirm "deployment-paused"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
+		}
+	}
+}

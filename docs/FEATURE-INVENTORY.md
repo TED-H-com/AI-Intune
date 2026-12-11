@@ -47,12 +47,12 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 359 個 production operations 基線
+## 360 個 production operations 基線
 
-此數字按 HTTP method + route 計數：33 個 non-operator operations、326 個 operator
-operations；其中 160 個為 operator JSON、166 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=128`、`operate=34`、`admin=164`。這組數字由 route/API/service/Web/CLI
-合約測試固定；359-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
+此數字按 HTTP method + route 計數：33 個 non-operator operations、327 個 operator
+operations；其中 161 個為 operator JSON、166 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=129`、`operate=34`、`admin=164`。這組數字由 route/API/service/Web/CLI
+合約測試固定；360-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -104,7 +104,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 
-### Operator HTML/BFF 與 JSON（326）
+### Operator HTML/BFF 與 JSON（327）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -119,7 +119,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 42 | `GET /apps/artifacts/{id}` | HTML | 讀取／完整驗證 | Artifact safe detail；完整重算 SHA-256 後才可顯示 `ready` |
 | 43 | `GET /apps/artifact-fetches/{id}` | HTML | 讀取 | Durable fetch operation safe detail |
 | 44 | `GET /deployments` | HTML | 讀取 | Deployment list |
-| 45 | `GET /deployments/{id}` | HTML | 讀取 | Deployment detail；targets 表加一欄跨故障域證據（每個已開單 target 的 verdict、rows、distinct 可用 producer），表頭一行數出「已開單的 N 台中有幾台被第二個 producer 回報通過」。沒開單的 target 留空，不給 verdict |
+| 45 | `GET /deployments/{id}` | HTML | 讀取 | Deployment detail；Previous release 區塊把上一版帶進 create preview（admin）；另一張 deployment 仍 running/paused 時改列它與下一步；targets 表加一欄跨故障域證據（每個已開單 target 的 verdict、rows、distinct 可用 producer），表頭一行數出「已開單的 N 台中有幾台被第二個 producer 回報通過」。沒開單的 target 留空，不給 verdict |
 | 46 | `GET /updates` | HTML | 讀取／preview | 共用 native Updates model 的 artifacts、channel 成員、最近部署與 rollout gate |
 | 47 | `GET /reports/tickets` | HTML | 讀取 | Ticket ledger |
 | 48 | `GET /reports/tickets.csv` | CSV | 讀取／下載 | Browser export，不是 stable JSON API |
@@ -155,14 +155,14 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 78 | `GET /v1/operator/jobs/{id}` | JSON | 讀取 | Job safe detail；省略 desired spec、raw event payload 與 verifier command/output（typed evidence 見 85） |
 | 79 | `GET /v1/operator/artifacts` | JSON | 讀取 | Metadata-only catalog list；`available_unverified` 不冒充 byte verification |
 | 80 | `GET /v1/operator/artifacts/{sha256}` | JSON | 讀取／完整驗證 | Safe detail；no-follow descriptor 上完整重算 SHA-256 |
-| 81 | `POST /v1/operator/artifact-fetches/preview` | JSON | 是，preview | exact OpenClaw 固定 npm origin/SHA-512/engine；exact Node runtime 固定 nodejs.org checksums 與 deterministic multiarch bundle；exact Hermes 固定 Docker Hub official image index 與完整 Linux amd64/arm64 OCI closure；exact Claude Code 固定 downloads.claude.ai manifest 與 linux／darwin／windows amd64／arm64 binary SHA-256；exact Codex 固定 releases.openai.com `release.json`、`rust-v<version>`、六份 codex-package archive 與 `codex-package_SHA256SUMS`；exact Antigravity 固定六份 latest-pointer manifest，只接受上游目前發佈的版號 |
+| 81 | `POST /v1/operator/artifact-fetches/preview` | JSON | 是，preview | exact OpenClaw 固定 npm origin/SHA-512/engine；exact Node runtime 固定 nodejs.org checksums 與 deterministic multiarch bundle；exact Hermes 固定 Docker Hub official image index 與完整 Linux amd64/arm64 OCI closure；exact Claude Code 固定 downloads.claude.ai manifest 與 linux／darwin／windows amd64／arm64 binary SHA-256；exact Codex 固定 releases.openai.com `release.json`、`rust-v<version>`、六份 codex-package archive 與 `codex-package_SHA256SUMS`；exact Grok 固定 registry.npmjs.org 的 `@xai-official/grok` 與六個平台套件；exact BAT Server 固定 api.github.com 的 GitHub release；exact Antigravity 固定六份 latest-pointer manifest，只接受上游目前發佈的版號 |
 | 82 | `POST /v1/operator/artifact-fetches` | JSON | 是 | durable enqueue；fresh/replay 均為 `202`，replay 另有 header/body evidence；idempotency/audit 同 transaction |
 | 83 | `GET /v1/operator/artifact-fetches` | JSON | 讀取 | Durable operation list；state/name/version filters |
 | 84 | `GET /v1/operator/artifact-fetches/{id}` | JSON | 讀取 | Operation phase/progress/result 或 bounded failure code/detail |
 | 85 | `GET /v1/operator/updates` | JSON | 讀取／preview | `schema_version=5`；Artifacts、channel members、latest deployment、rollout plan，以及逐 canary target 顯示十一種獨立證據狀態與下一步的 stable promotion gate |
 | 86 | `GET /v1/operator/deployments` | JSON | 讀取 | canonical safe list；channel/state/stuck filters、live keyset cursor |
-| 87 | `GET /v1/operator/deployments/{id}` | JSON | 讀取 | canonical safe detail（`schema_version=3`）；targets、material summary、action eligibility；每個已開單 target 帶 `independent`（八種 verdict 之一／rows／distinct live_producers），未開單 target 為 `null`；另有 deployment 層 rollup（opened/passed targets、逐 target live producers 加總、八種 verdict 的 target 計數），由 targets 推導而非另一份真相；不回 raw spec/created_by |
-| 88 | `POST /v1/operator/deployments/preview` | JSON | 是，preview | `schema_version=4`；create preview；重新驗 artifact bytes，固定 targets 與 promote verdict；stable 逐台要求 active fleet peer 在最新派工後送齊三條必要規則，且 `current_release` 的結構化版號等於 canary exact version |
+| 87 | `GET /v1/operator/deployments/{id}` | JSON | 讀取 | canonical safe detail（`schema_version=4`）；另帶 `previous_release`：同 channel、同資源、比這張早、至少一張 Hub succeeded 工作單、且版號不同的最新 deployment（`deployment_id`、`version`、`artifact_sha256`、`artifact_available`、`active_deployment_id`）；沒有就是 `null`。回到上一版就是用這三個值走一般的 create preview，同樣經過 canary 與驗證。targets、material summary、action eligibility；每個已開單 target 帶 `independent`（八種 verdict 之一／rows／distinct live_producers），未開單 target 為 `null`；另有 deployment 層 rollup（opened/passed targets、逐 target live producers 加總、八種 verdict 的 target 計數），由 targets 推導而非另一份真相；不回 raw spec/created_by |
+| 88 | `POST /v1/operator/deployments/preview` | JSON | 是，preview | `schema_version=6`；create preview；重新驗 artifact bytes，固定 targets（含每台 `current_version`，計入 digest）與 promote verdict；同一資源已有 running/paused deployment 時回 `active_resource_deployment` 與 `active_deployment_id`；stable 逐台要求 active fleet peer 在最新派工後送齊三條必要規則，且 `current_release` 的結構化版號等於 canary exact version |
 | 89 | `POST /v1/operator/deployments` | JSON | 是 | create apply；fresh `201`、成功 replay `200`；拒絕 replay 保留原錯誤 status/code |
 | 90 | `POST /v1/operator/deployments/{id}/continuation-preview` | JSON | 是，preview | continue/finish preview |
 | 91 | `POST /v1/operator/deployments/{id}/continuations` | JSON | 是 | optimistic precondition + idempotent apply |
@@ -173,7 +173,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 96 | `GET /v1/operator/audit-events` | JSON | 讀取 | Safe allowlist audit read；完整 filters、creation-ceiling cursor 與 bounded denial sampling |
 | 97 | `GET /reports/changes` | HTML | 讀取 | Changes typed safe read；SSR 共用 operator service、固定 window/ceilings、coverage 與 paging |
 | 98 | `GET /v1/operator/changes` | JSON | 讀取 | Transition + endpoint-delta safe DTO；Hub clock、bounded filters/window/paging、retention/malformed disclosure |
-| 99 | `GET /machines/lifecycle` | HTML | 讀取／預覽入口 | Devices > Lifecycle 可發現 submenu；顯示 active/retired 與獨立 revision，不再顯示 legacy expected 軸 |
+| 99 | `GET /machines/lifecycle` | HTML | 讀取 | Devices > 名冊整理；與 `GET /v1/operator/stale-machines` 同一份候選與分頁；Admin 由單機頁預覽並確認退役 |
 | 100 | `POST /machines/{id}/lifecycle-preview` | HTML form | 是，preview | Web adapter 呼叫 canonical lifecycle service；retire 確認另列當下開啟的終端工作階段數，並說明套用時仍開啟者會結束；restore 不顯示這項退役影響 |
 | 101 | `GET /v1/operator/machines/{id}/lifecycle` | JSON | 讀取 | Safe current projection；回 `lifecycle_revision` / `ETag`，分母只由 active/retired 決定；不回 legacy `expected` 或 credential/token hash |
 | 102 | `POST /v1/operator/machines/{id}/lifecycle-preview` | JSON | 是，preview | `admin`；另回不綁 digest/receipt 的 `open_agent_session_count` preview-time fact；其餘保留／存取影響綁 exact revision；非終態 job 會阻擋 active→retired |
@@ -185,14 +185,14 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 108 | `POST /machines/{id}/diagnostic-noop-jobs` | HTML form | 是 | `operate`；typed machine-name confirm，成功後導向 canonical job detail |
 | 109 | `POST /v1/operator/machines/{id}/diagnostic-noop-preview` | JSON | 是，preview | `operate`；固定 noop spec、machine lifecycle、最新 `jobs_enabled`、active jobs、OpenClaw revision 與 preview digest；execution unknown/false 回 typed blocker |
 | 110 | `POST /v1/operator/machines/{id}/diagnostic-noop-jobs` | JSON | 是 | `operate`；fresh `201`／replay `200`；atomic desired state、job、idempotency receipt 與 audit，回 Location/ETag |
-| 111 | `POST /apps/store/packages/preview` | HTML form | 是，preview | `admin`；從已驗證 artifact 產生 fixed Node/OpenClaw/Hermes manifest review |
+| 111 | `POST /apps/store/packages/preview` | HTML form | 是，preview | `admin`；從已驗證 artifact 產生 fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest review |
 | 112 | `POST /apps/store/packages` | HTML form | 是 | `admin`；canonical token、typed package/version confirm 與 atomic publication/audit |
 | 113 | `POST /apps/profiles/preview` | HTML form | 是，preview | `admin`；選取 exact packages，顯示完整解析結果 |
 | 114 | `POST /apps/profiles` | HTML form | 是 | `admin`；canonical token、typed profile/revision confirm 與 atomic publication/audit |
 | 115 | `POST /apps/profile-assignments/preview` | HTML form | 是，preview | `admin`；顯示 exact machine/profile、dependency order、jobs、prerequisites 與 blockers |
 | 116 | `POST /apps/profile-assignments` | HTML form | 是 | `admin`；typed machine-name confirm，atomic 建立 desired states/jobs/edges/receipt/audit |
 | 117 | `GET /v1/operator/catalog-manifests` | JSON | 讀取 | `view`；safe package/kind filters 與 filter-bound keyset cursor |
-| 118 | `POST /v1/operator/catalog-manifests/standard-preview` | JSON | 是，preview | `admin`；full artifact verification，固定 Node/OpenClaw/Hermes manifest 與 exact dependency/conflict contract |
+| 118 | `POST /v1/operator/catalog-manifests/standard-preview` | JSON | 是，preview | `admin`；full artifact verification，固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest 與 exact dependency/conflict contract |
 | 119 | `POST /v1/operator/catalog-manifests` | JSON | 是 | `admin`；typed package/version/digest confirmation，fresh `201`、replay/already-published `200` |
 | 120 | `GET /v1/operator/machine-profiles` | JSON | 讀取 | `view`；safe profile filter 與 filter-bound keyset cursor |
 | 121 | `POST /v1/operator/machine-profiles/preview` | JSON | 是，preview | `admin`；驗證 selected packages 並固定 canonical profile digest |
@@ -459,6 +459,7 @@ domain service 見 `internal/operator/`。
 | 357 | `POST /machines/{id}/execution-policy/preview` | HTML form | Yes, preview | Human admin; audited profile preview |
 | 358 | `POST /machines/{id}/execution-policy/apply` | HTML form | Yes | Human admin + fresh MFA; exact preview, revision, reason, confirmation and request key |
 | 359 | `POST /v1/operator/schedule-jobs/{id}/cancel` | JSON | Yes | `admin` (or operator-admin service token); cancels one scheduled job that is still `not_started` and never claimed; required reason and Idempotency-Key, receipt replay and audit |
+| 360 | `GET /v1/operator/stale-machines` | JSON | 讀取 | `view`；未完成註冊且從未回報的名冊候選，每頁最多 100 筆，live keyset `cursor`；MCP `stale_machines_list` |
 
 ## Workload / submenu parity matrix
 
@@ -516,11 +517,12 @@ UI 與 CLI 目前全部不存在。Retire 只會因 authentication query 排除 
 2. Active agent credential rotate/revoke（新 capability；須定義 reconnect 與 recovery）。
 3. Machine retire/unretire（名冊 lifecycle，可逆狀態）。
 
-### Devices > Lifecycle
+### Devices > 名冊整理與 lifecycle
 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
-| Lifecycle read | `OperatorMachineLifecycle`；`GET /v1/operator/machines/{id}/lifecycle` | ✅ Lifecycle submenu＋detail entry | ✅ | ✅ `machine lifecycle` HTTP／break-glass | 讀取 | Safe projection 明列 revision、分母、channel、credential/ticket 可用性與非終態 job；不曝 secret/hash；`c91695b` 已完成 live rollout |
+| 名冊整理 | `ListStaleMachineCandidates`；`GET /v1/operator/stale-machines` | ✅ `/machines/lifecycle` 分頁候選 | ✅ | ✅ `call stale_machines_list` | 讀取 | 與 `clawctl-hub machine retire-stale` 同一資格；同名裝置只作核對；逐台退役走單機頁既有預覽／確認，整批退役走 host-local `retire-stale --apply` |
+| Lifecycle read | `OperatorMachineLifecycle`；`GET /v1/operator/machines/{id}/lifecycle` | ✅ machine detail entry | ✅ | ✅ `machine lifecycle` HTTP／break-glass | 讀取 | Safe projection 明列 revision、分母、channel、credential/ticket 可用性與非終態 job；不曝 secret/hash；`c91695b` 已完成 live rollout |
 | Retire | `ApplyOperatorMachineLifecycle`；preview + `PUT .../lifecycle` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | Preview 明列當下開啟的終端工作階段數；Web caveat 與 CLI apply notice 說明套用時仍開啟者會結束。Count 不綁 digest/receipt；其餘獨立 `lifecycle_revision`、typed name/reason、digest/idempotency、atomic event/receipt/audit 與 `nonterminal_jobs` blocker 已完成合約測試 |
 | Restore active | 同一 canonical lifecycle service/API | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | 保留 registry/history/channel；明列恢復後 retained bearer 可立即再驗證、未過期 pending ticket 可再兌換，不冒充 credential rotation |
 | Active credential rotate/revoke | 尚無 native capability | — | — | — | 是，高風險 | 先定 threat/recovery model，再建 Store/service/API；不可沿用 pending-ticket 名稱 |
@@ -585,7 +587,7 @@ canonical token；CLI 每個 mutation 都依 preview 建立 private recovery rec
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | Artifact list/detail | `operator.Service.ListArtifacts/ArtifactDetail`；`internal/artifact/catalog.go` | ✅ Artifacts submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact list/show` HTTP／break-glass | 讀取 | List 只做 bounded no-follow metadata inspection 並回 `available_unverified`；detail 才由已開啟的 descriptor 完整重算 SHA-256，成功後回 `ready`；detail 與 deployment preview/apply 共用單目錄限流及 caller cancellation；單筆壞 sidecar/orphan 不拖垮全 catalog |
-| Official artifact fetch preview/enqueue | `PreviewArtifactFetch/ApplyArtifactFetch`；`internal/artifact/fetch.go` | ✅ Fetch review/apply | ✅ `POST` preview/create | ✅ `artifact fetch` HTTP／break-glass | 是，高風險 | 接受 exact `openclaw@semver`、`node-runtime@major.minor.patch`、`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch` 與 `antigravity@major.minor.patch`；固定 npm／nodejs.org／Docker Hub／downloads.claude.ai／releases.openai.com／Antigravity manifest origin。Antigravity 只接受上游目前發佈的版號。Claude Code 釘住官方 manifest 的 linux／darwin／windows amd64／arm64 六份 binary SHA-256。Codex 釘住 `release.json` 的 `rust-v<version>`、六份 `codex-package` archive 與 `codex-package_SHA256SUMS`。兩者都建成 deterministic bundle。不接受 arbitrary origin、proxy、redirect、GitHub fallback、`latest` channel 或 request 自訂大小上限 |
+| Official artifact fetch preview/enqueue | `PreviewArtifactFetch/ApplyArtifactFetch`；`internal/artifact/fetch.go` | ✅ Fetch review/apply | ✅ `POST` preview/create | ✅ `artifact fetch` HTTP／break-glass | 是，高風險 | 接受 exact `openclaw@semver`、`node-runtime@major.minor.patch`、`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch`、`grok@major.minor.patch`、`bat-server@major.minor.patch` 與 `antigravity@major.minor.patch`；固定 npm／nodejs.org／Docker Hub／downloads.claude.ai／releases.openai.com／Antigravity manifest／api.github.com origin。Antigravity 只接受上游目前發佈的版號。Claude Code 釘住官方 manifest 的 linux／darwin／windows amd64／arm64 六份 binary SHA-256。Codex 釘住 `release.json` 的 `rust-v<version>`、六份 `codex-package` archive 與 `codex-package_SHA256SUMS`。兩者都建成 deterministic bundle。Grok 釘住 npm 上的 `@xai-official/grok` 與六個平台套件。BAT Server 釘住 `tony1223/better-agent-terminal` 的 exact GitHub release，release asset 只在 GitHub release hosting 內手動跟最多 5 次 redirect，每一跳重新驗證。不接受 arbitrary origin、proxy、自動 redirect、Codex GitHub fallback、`latest` channel 或 request 自訂大小上限 |
 | Fetch operation list/detail | `ArtifactFetchOperations/ArtifactFetchOperation`；`internal/store/artifact_fetch.go` | ✅ Operations submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact fetch list/show` HTTP／break-glass | 讀取 | Durable queued/running/succeeded/failed ledger；明列 downloading/verifying/publishing/complete phase、monotonic progress、attempt 與 bounded failure |
 | Machine artifact download | `GET/HEAD /v1/artifacts/{sha256}` | 僅 evidence | machine API only | agent only | **否；agent callback** | UI 不呼叫 machine route；bearer 只能下載該 machine 目前 active exact job 所綁 digest，不能列舉或換 path；由 artifact/detail 顯示 serving readiness |
 
@@ -613,7 +615,7 @@ artifact detail 或進 deployment preview/apply 才能取得當下 bytes 的完�
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | List/detail | `operator.Service.ListDeployments/DeploymentDetail` | ✅ 五個 submenu + safe detail | ✅ | ✅ HTTP／break-glass | 讀取 | 已共用 revision、target、batch、material 與 action eligibility safe DTO；revision 耗盡明列 blocker；list 是 filter-bound live keyset，不是 snapshot |
-| Create / promotion preview | `operator.Service.PreviewDeploymentCreate` | ✅ settings → review | ✅ | ✅ HTTP／break-glass | 是，preview | `schema_version=4`；固定 targets、policy digest 與已重新驗 bytes 的 artifact identity；stable promotion 要求每個 effective successful canary job 的 active fleet-peer 完整 report 與 exact release version |
+| Create / promotion preview | `operator.Service.PreviewDeploymentCreate` | ✅ settings → review | ✅ | ✅ HTTP／break-glass | 是，preview | `schema_version=6`；固定 targets（含每台 `current_version`）、policy digest 與已重新驗 bytes 的 artifact identity；stable promotion 要求每個 effective successful canary job 的 active fleet-peer 完整 report 與 exact release version |
 
 ### Deployments > Create / Rollout controls
 
@@ -748,13 +750,14 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 `cmd/clawctl-hub/machinecmd.go`、`cmd/clawctl-hub/jobreadcmd.go`、`cmd/clawctl-hub/deploymentcmd.go`、
 `cmd/clawctl-hub/artifactreadcmd.go`、`cmd/clawctl-hub/artifactfetchcmd.go` 與
 `cmd/clawctl-hub/auditcmd.go`、`cmd/clawctl-hub/reportchangescmd.go`、`cmd/clawctl-hub/tailnetcmd.go`、
-`cmd/clawctl-hub/prunecmd.go`、`cmd/clawctl-hub/restoredrillcmd.go`。其餘舊命令
-多由 `mustOpen` 直接開 writable Store，見 `cmd/clawctl-hub/main.go`：
+`cmd/clawctl-hub/prunecmd.go`、`cmd/clawctl-hub/restoredrillcmd.go`。只有本機帳號 break-glass 命令
+（`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
+以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices；`machines evidence` 支援逐 section `--limit`；預設以 deterministic discovery 走 HTTP，僅明示 `--db` 進 stopped-service break-glass |
-| `machine lifecycle`；`retire` alias | read/preview/apply active/retired | Devices > Lifecycle；retire preview 顯示當下開啟的終端工作階段數，apply 前若非零會提示套用時仍開啟者會結束；兩方向都要 typed confirm/reason；僅明示 `--db` 進 stopped-service canonical service |
+| `machine lifecycle`；`retire` alias | read/preview/apply active/retired | Machine detail > 生命週期；retire preview 顯示當下開啟的終端工作階段數，apply 前若非零會提示套用時仍開啟者會結束；兩方向都要 typed confirm/reason；僅明示 `--db` 進 stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview、typed Changes、typed Ticket usage text/JSON/CSV；`tickets` 預設 discovery HTTP，明示 `--db` 才進 stopped-service fenced break-glass | Reports |
 | `tailnet` | reconcile、stable-ID ignore/unignore；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Endpoint security > Tailnet |
 | `prune` | retention preview/apply；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance |
@@ -783,9 +786,9 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Delivered | Noop protocol Diagnostics | Devices > Diagnostics、operator JSON 與 HTTP-first CLI 共用 fixed-spec preview/apply；revision、active-job occupancy、typed confirm、idempotency、atomic desired/job/receipt/audit 已交付；`c16d17c` 已 live 驗收 |
 | Delivered | Deployment preview/create/continue/retry/abandon | 已共用 artifact provenance、target snapshot、promote lock、control revision、idempotency、audit 與 UI/API/CLI adapters；stable promotion 另逐 canary target 要求 active fleet-peer 的完整三規則 report |
 | Delivered | Artifact list/detail/fetch operation + Updates read | Artifact catalog、fixed-origin async intake、durable recovery/fencing、Apps 的 Artifacts／Fetch／Operations 已具 API/UI/CLI adapters；Updates composition 已具 API/UI/strict operator client，全部共用 native services |
-| Delivered | Standard Store / Profiles / Assignments | 已驗證 artifact → fixed Node/OpenClaw/Hermes manifest → reviewed profile → dependency-expanded、可 supersede 的 machine assignment；Web、8 條 operator JSON routes、strict Go client 與 HTTP CLI 共用 native services；所有 apply 具 typed confirmation、idempotency、atomic audit 與 exact recovery |
+| Delivered | Standard Store / Profiles / Assignments | 已驗證 artifact → fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest → reviewed profile → dependency-expanded、可 supersede 的 machine assignment；Web、8 條 operator JSON routes、strict Go client 與 HTTP CLI 共用 native services；所有 apply 具 typed confirmation、idempotency、atomic audit 與 exact recovery |
 | Delivered | Audit safe read | Reports > Audit 的 Web、JSON 與 CLI 共用 native operator service；具完整 filters、safe projection、creation-ceiling cursor 與 bounded denial sampling |
-| Delivered | Jobs evidence disclosure | Web／JSON／CLI 共用 `operator.Service.JobEvidence` v5 typed bounded DTO（scrub、依欄位 `max_bytes` 截斷、1..100 筆）；HTML raw Store-model bridge 已拆；event/rejection 分辨 executor agent 與 Hub dependency scheduler，verification 保存 producer/role/authority 與 Hub received_at，legacy 明示未記錄；獨立段與派工段分開呈現，`independent_verifier` 由 live producer 證據推導 |
+| Delivered | Jobs evidence disclosure | Web／JSON／CLI 共用 `operator.Service.JobEvidence` v6 typed bounded DTO（scrub、依欄位 `max_bytes` 截斷、1..100 筆）；HTML raw Store-model bridge 已拆；event/rejection 分辨 executor agent 與 Hub dependency scheduler，verification 保存 producer/role/authority 與 Hub received_at，legacy 明示未記錄；獨立段與派工段分開呈現，`independent_verifier` 由 live producer 證據推導 |
 | Delivered | Machine systemd/run-summary/journal evidence disclosure | Web／JSON／CLI 共用 `operator.Service.MachineEvidence` v2 typed bounded DTO；systemd producer/two clocks/invalid、MainPID omission、state 非 outcome，以及文字的 producer/relay、redaction差異、read-failed/quiet/not-collected/undecodable 都明列；HTML 已拆掉 raw unit 與 free-text bridge 欄位；`ecb0175` 已 live 驗收 |
 | Delivered | Machine credential/occupancy evidence disclosure | `MachineEvidence` 升為 v3；credential 六態／verification method／續期史／bounded peers 與 occupancy completed-run Hub-ledger aggregation 都有 producer、clocks、bounded text、total/truncated/invalid；active account ID、secret fields、profile/session/job/model/raw-error event details 結構性排除，HTML 的 `Store.Detail` credentials/occupancy bridge 已刪；`b5d86fc` 已 live 驗收 |
 | Delivered | Machine OpenClaw/CLI evidence disclosure | `MachineEvidence` 升為 v4；OpenClaw install/runtime/DB 與 CLI tool rows 有 typed allowlist、clocks、paging/invalid、獨立版本來源/conflict 及 display-only raw version。專用 host path／DB location／PID 欄位排除，只留下 count/boolean/relationship；bounded reason/raw text 明列未做內容掃描。HTML 的 `Store.Detail.OpenClaw`／`CLITools` bridge 與 queries 已刪；`a45c022` 已 live 驗收 |
@@ -802,7 +805,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Pending | Default 四 CLI＋BAT 釘版交付 | Claude Code、Codex、Grok、Antigravity 與 Linux BAT Server 已有官方 fetch、adapter、standard catalog 與量測路徑。完整預設 profile 與跨平台實機驗收仍待完成 |
 | Pending | Pinokio optional 庫 | 指派時釘版、升級 check + approve。本樹沒有 Pinokio catalog／adapter |
 | Pending | Windows agent 最小切片 | 與 macOS 同為一等平台。本樹 Windows amd64／arm64 已可交叉編譯；credential ACL、user scheduled task installer／觀測、Task Scheduler 記錄摘要、Hub bootstrap 雙架構組與 Node runtime adapter 已接線；實機 enrollment 與 OpenClaw／Hermes 仍待完成 |
-| P2 | Reports Tickets + Apps drilldowns | Tickets 先補 exact upper bound、truncation/disclosure evidence 與 HTTP-first CLI；最後統一 export/filter 與 resource/deployment linkage |
+| P2 | Reports Tickets + Apps drilldowns | Tickets 的 exact upper bound、truncation/disclosure evidence 與 HTTP-first CLI 已交付；剩下統一 export/filter 與 resource/deployment linkage |
 
 每個新的 operator mutation 在進 UI 前，都必須具備共用 validation、preview/impact、權限、
 必要確認、idempotency/revision、structured audit，以及 API/UI/CLI parity tests。詳細 Definition

@@ -309,7 +309,7 @@ provider/source 最多列六個 agent 並回 exact total/truncated。最新 Open
 Devices > Lifecycle 也已落在同一結構：`GET /v1/operator/machines/{id}/lifecycle`、
 `POST /v1/operator/machines/{id}/lifecycle-preview` 與
 `PUT /v1/operator/machines/{id}/lifecycle` 共用 `operator.Service` 與唯一 canonical Store
-writer；Web 新增可發現的 `/machines/lifecycle` submenu 與 preview/confirm 頁，舊
+writer；Web 由 machine detail 進入 preview/confirm 頁，舊
 retire/unretire POST 只保留為同一 apply 的穩定 adapter。CLI `machine lifecycle` 正常模式經
 deterministic discovery 走 HTTP，只有明示 `--db` 才能在 Hub 完全停止時直接呼叫同一 service。
 Read 回 `active|retired`、獨立 `lifecycle_revision` / `ETag`、分母、channel、保留
@@ -463,7 +463,7 @@ Queued/running artifact fetch 也列入 rollback compatibility gate，不能把�
 留給不理解這張表或 worker protocol 的舊 binary。
 Apps 的概觀、OpenClaw、Store、Profiles、Assignments、Artifacts、Fetch、Operations 八個
 submenu 與 detail/actions 都消費這些 native services。Store/Profile/Assignment 共用一個
-artifact-aware operator service：從已驗證 material 建立固定 Node/OpenClaw/Hermes manifest，
+artifact-aware operator service：從已驗證 material 建立固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest，
 OpenClaw 綁 exact 已發布 Node；OpenClaw 與 Hermes 互斥且同屬 `primary-agent-runtime` exclusive group。
 Profile preview 重新驗證 bytes；assignment preview 解析全部 dependency graph，apply 在一個
 transaction 建立 dependency-ordered desired states、jobs、edges、idempotency receipt 與 audit。
@@ -479,8 +479,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-359（33 non-operator＋326 operator；160 operator JSON＋166 HTML/BFF/CSV/download），exact auth tally 是
-`view=128`／`operate=34`／`admin=164`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+360（33 non-operator＋327 operator；161 operator JSON＋166 HTML/BFF/CSV/download），exact auth tally 是
+`view=129`／`operate=34`／`admin=164`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
@@ -860,9 +860,8 @@ discovery 失敗就失敗，不回退本機 DB。因此預覽讀到的是 servic
 
 高風險操作不是藏回 CLI，而是在 UI 加權限、typed confirmation、preview 與 maintenance mode。
 
-唯一的例外是「故障域尚未挑定」的能力：verifier 註冊／撤銷六條 route 目前只有 JSON API
-與 CLI，沒有導覽入口。加一個還沒有人可以用來完成任何事的選單，是暴露半成品，不是 parity。
-第一個 verifier 真的派上線時，入口與這段一起補。
+Verifier 註冊／撤銷六條 route 目前只有 JSON API 與 CLI，沒有導覽入口。第一個 verifier
+（sampleagent3 的 fleet-peer runner）已經上線，所以這六條 route 不再是例外，而是待補的 UI parity 缺口。
 
 ### 5.2 寫入共同條件
 

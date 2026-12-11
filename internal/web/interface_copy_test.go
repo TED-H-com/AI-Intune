@@ -19,10 +19,12 @@ import (
 )
 
 var forbiddenInterfaceCopy = []string{
+	"There is no automatic fleet rollback",
 	"They do not prove that a provider will accept the next request",
 	"An administrator can start a sign-in",
 	"Human admin required",
 	"A human admin must approve or reject items",
+	"machine filter 或 cursor",
 	"registry ceiling 內",
 	"符合 filter",
 	"temporary guard",

@@ -95,7 +95,7 @@ func TestJoinStrictJSONAndPublicURL(t *testing.T) {
 			t.Errorf("invalid JSON status %d", w.Code)
 		}
 	}
-	for _, base := range []string{"http://hub.example.com", "https://hub.example.com/path", "https://user@hub.example.com", "https://hub.example.com;id", "https://hub.example.com?x=y", "https://hub.example.com/#x"} {
+	for _, base := range []string{"http://hub.example.com", "https://hub.example.com/path", "https://user@hub.example.com", "https://hub.example.com;id", "https://hub.example.com?x=y", "https://hub.example.com/#x", "https://203.0.113.1", "http://127.0.0.1:8787"} {
 		s.SetHubBase(base)
 		w := joinHTTPRequest(mux, "GET", "/join.sh", "")
 		if w.Code != 503 {

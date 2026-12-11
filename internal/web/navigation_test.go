@@ -109,7 +109,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 		sectionHref("/machines", "fleet-kpis"): "概觀", sectionHref("/machines", "machines"): "所有裝置",
 		sectionHref("/machines", "findings"): "監視", "/jobs": "代理程式活動", "/machines/enrollment": "註冊裝置",
 		"/machines/configuration": "組態", "/machines/compliance": "合規性",
-		"/machines/lifecycle": "生命週期", "/updates": "更新",
+		"/machines/lifecycle": "名冊整理", "/updates": "更新",
 		"/machines?lifecycle=retired&section=machines#machines": "已退役",
 	}
 	assertSubNavigation(t, s, "/machines", "裝置子選單", "概觀", machineNav)
@@ -117,7 +117,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, sectionHref("/machines", "findings"), "裝置子選單", "監視", machineNav)
 	assertSubNavigation(t, s, "/machines?lifecycle=retired&section=machines#machines", "裝置子選單", "已退役", machineNav)
 	assertSubNavigation(t, s, "/machines/enrollment", "裝置子選單", "註冊裝置", machineNav)
-	assertSubNavigation(t, s, "/machines/lifecycle", "裝置子選單", "生命週期", machineNav)
+	assertSubNavigation(t, s, "/machines/lifecycle", "裝置子選單", "名冊整理", machineNav)
 	assertSubNavigation(t, s, "/machines/configuration", "裝置子選單", "組態", machineNav)
 	assertSubNavigation(t, s, "/machines/compliance", "裝置子選單", "合規性", machineNav)
 	assertSubNavigation(t, s, "/machines/diagnostics", "疑難排解子選單", "裝置診斷", map[string]string{

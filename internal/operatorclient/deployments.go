@@ -427,6 +427,16 @@ func validateDeploymentDetailResult(result operator.DeploymentDetailResult, depl
 		retryTargets, continueAffected, openedFailed); err != nil {
 		return err
 	}
+	if previous := result.PreviousRelease; previous != nil {
+		if validateDeploymentClientIdentifier("previous_release.deployment_id", previous.DeploymentID, 256) != nil ||
+			validateDeploymentClientIdentifier("previous_release.version", previous.Version, 128) != nil ||
+			!artifact.ValidSHA256Hex(previous.ArtifactSHA256) || previous.DeploymentID == result.Item.DeploymentID ||
+			(previous.ActiveDeploymentID != nil &&
+				validateDeploymentClientIdentifier("previous_release.active_deployment_id", *previous.ActiveDeploymentID, 256) != nil) ||
+			(result.Item.Material.Version != nil && previous.Version == *result.Item.Material.Version) {
+			return errors.New("operator client: invalid deployment previous_release")
+		}
+	}
 	return nil
 }
 
@@ -596,6 +606,12 @@ func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePrevi
 				return errors.New("operator client: invalid preview node version")
 			}
 		}
+		if target.CurrentVersion != nil {
+			if *target.CurrentVersion == "" ||
+				validateDeploymentClientText("preview current_version", *target.CurrentVersion, 128, true) != nil {
+				return errors.New("operator client: invalid preview current version")
+			}
+		}
 		if target.ExcludedReason != nil {
 			if target.BatchNo != 0 {
 				return errors.New("operator client: excluded preview target has a batch")
@@ -641,12 +657,18 @@ func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePrevi
 			return err
 		}
 	}
-	expectedBlockers := make([]string, 0, 2)
+	expectedBlockers := make([]string, 0, 3)
 	if result.Impact == 0 {
 		expectedBlockers = append(expectedBlockers, "no_included_targets")
 	}
 	if result.Promotion != nil && !result.Promotion.Allowed {
 		expectedBlockers = append(expectedBlockers, "stable_promotion_locked")
+	}
+	if result.ActiveDeploymentID != nil {
+		if validateDeploymentClientIdentifier("active_deployment_id", *result.ActiveDeploymentID, 256) != nil {
+			return errors.New("operator client: invalid deployment preview active_deployment_id")
+		}
+		expectedBlockers = append(expectedBlockers, "active_resource_deployment")
 	}
 	allowed := len(expectedBlockers) == 0
 	if !equalStrings(result.Blockers, expectedBlockers) || result.CreateAllowed != allowed {
@@ -853,6 +875,7 @@ func deploymentClientPreviewDigest(result operator.DeploymentCreatePreviewResult
 		Promotion               *operator.DeploymentPromotionPreview   `json:"promotion"`
 		CreateAllowed           bool                                   `json:"create_allowed"`
 		Blockers                []string                               `json:"blockers"`
+		ActiveDeploymentID      *string                                `json:"active_deployment_id"`
 	}{
 		Version: operator.DeploymentPreviewSchemaVersion, Channel: result.Channel, BatchSize: result.BatchSize,
 		ExecutionTimeoutSeconds: result.ExecutionTimeoutSeconds, Irreversible: result.Irreversible,
@@ -866,6 +889,7 @@ func deploymentClientPreviewDigest(result operator.DeploymentCreatePreviewResult
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
 		Promotion: result.Promotion, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)
 	sum := sha256.Sum256(raw)

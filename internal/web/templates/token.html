@@ -34,6 +34,7 @@
   {{end}}
   <p class="small dim">{{$.Locale.T "token.linux_installer"}}</p>
   {{if $.HTTPSInstaller}}<p class="small dim">{{$.Locale.T "token.https_installer"}}</p>{{end}}
+  {{if $.LoopbackInstaller}}<p class="small dim">{{$.Locale.T "token.loopback_installer" .HubBase}}</p>{{end}}
   {{if $.TailscaleInstaller}}<p class="small dim">{{$.Locale.T "token.tailscale_installer"}}</p>{{end}}
   <p class="small dim">{{$.Locale.T "token.unattended"}}</p>
 </div>

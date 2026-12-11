@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/teddashh/AI-Intune/internal/agenthub"
 )
 
 const (
@@ -160,6 +162,10 @@ const (
 	peMaxNTHeaderOffset   = 1024
 )
 
+// ErrAgentBundlesMissing means the required Linux agent bundles are not
+// published in the directory SetAgentBundles reads.
+var ErrAgentBundlesMissing = errors.New("agent bundles are not published")
+
 // SetAgentBundles loads the immutable Linux amd64/arm64 bootstrap pair for the
 // running Hub version. If any Darwin or Windows bundle is present in the same
 // directory, that OS must also be a complete valid pair. The UI cannot offer a
@@ -168,11 +174,17 @@ func (s *Server) SetAgentBundles(dir, version string) error {
 	if !validAgentBundleVersion(version) {
 		return errors.New("agent bootstrap version is invalid")
 	}
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		return ErrAgentBundlesMissing
+	}
 	catalog := &agentBundleCatalog{
 		dir: dir, version: version, items: make(map[string]agentBundleView, 10),
 	}
 	for _, spec := range linuxAgentBundleSpecs {
 		view, err := inspectAndCloseAgentBundle(dir, version, spec)
+		if errors.Is(err, errAgentBundleMissing) {
+			return ErrAgentBundlesMissing
+		}
 		if err != nil {
 			return fmt.Errorf("agent bootstrap %s/%s: %w", spec.OS, spec.Arch, err)
 		}
@@ -261,7 +273,8 @@ func agentInstallerCommands(catalog *agentBundleCatalog, hubBase string) []agent
 	out := []agentInstallerView{{
 		OS: "linux", Command: "./install-agent.sh --hub " + hub,
 	}}
-	if strings.HasPrefix(hub, "https://") {
+	loopback := agenthub.Loopback(hub)
+	if strings.HasPrefix(hub, "https://") || loopback {
 		out[0].Alternative = out[0].Command + " --token-file FILE"
 		out[0].Command = "./install-agent.sh"
 	}
@@ -277,7 +290,7 @@ func agentInstallerCommands(catalog *agentBundleCatalog, hubBase string) []agent
 		}
 	}
 	for _, view := range catalog.views {
-		if view.OS == "windows" {
+		if view.OS == "windows" && !loopback {
 			out = append(out, agentInstallerView{
 				OS: "windows", Command: `.\install-agent-windows.ps1 --hub ` + hub,
 			})

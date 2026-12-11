@@ -4,9 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/teddashh/AI-Intune/internal/operatorendpoint"
 )
 
 func TestParseTailscaleAndTunnel(t *testing.T) {
@@ -18,6 +21,12 @@ func TestParseTailscaleAndTunnel(t *testing.T) {
 		{"http://100.64.0.1:8787/", "http://100.64.0.1:8787"},
 		{"http://100.127.255.254:1", "http://100.127.255.254:1"},
 		{"http://[fd7a:115c:a1e0::1]:8787", "http://[fd7a:115c:a1e0::1]:8787"},
+		{"http://127.0.0.1:8787", "http://127.0.0.1:8787"},
+		{"http://127.0.0.1:8787/", "http://127.0.0.1:8787"},
+		{"http://127.0.0.1", "http://127.0.0.1"},
+		{"http://127.0.0.1:80", "http://127.0.0.1:80"},
+		{"http://[::1]:8787", "http://[::1]:8787"},
+		{"http://[::1]", "http://[::1]"},
 		{"https://agents.example.com", "https://agents.example.com"},
 		{"https://agents.example.com/", "https://agents.example.com"},
 		{"https://Agents.Example.com", "https://agents.example.com"},
@@ -34,7 +43,17 @@ func TestParseTailscaleAndTunnel(t *testing.T) {
 		"",
 		" http://100.64.0.1:8787",
 		"http://100.64.0.1",
-		"http://127.0.0.1:8787",
+		"http://localhost:8787",
+		"http://127.0.0.2:8787",
+		"http://127.0.0.1:0",
+		"http://127.0.0.1:08787",
+		"http://127.0.0.1:",
+		"http://127.0.0.1:8787/v1",
+		"http://127.0.0.1:8787//",
+		"http://user@127.0.0.1:8787",
+		"http://[::1]:65536",
+		"http://[0:0:0:0:0:0:0:1]:8787",
+		"http://[::ffff:127.0.0.1]:8787",
 		"http://10.0.0.1:8787",
 		"http://100.100.100.100:8787",
 		"http://100.115.92.1:8787",
@@ -76,6 +95,10 @@ func TestInstallerHubURLMatchesParse(t *testing.T) {
 		"http://100.127.255.254:1",
 		"http://100.115.91.1:8787",
 		"http://100.115.94.1:8787",
+		"http://127.0.0.1:8787",
+		"http://127.0.0.1:8787/",
+		"http://127.0.0.1",
+		"http://[::1]:8787",
 		"https://agents.example.com",
 		"https://agents.example.com/",
 		"https://Agents.Example.com",
@@ -83,7 +106,11 @@ func TestInstallerHubURLMatchesParse(t *testing.T) {
 		"https://agents.example.com:443",
 	}
 	rejected := []string{
-		"http://127.0.0.1:8787",
+		"http://localhost:8787",
+		"http://127.0.0.2:8787",
+		"http://127.0.0.1:08787",
+		"http://127.0.0.1:8787//",
+		"http://[::1]:0",
 		"http://10.0.0.1:8787",
 		"http://100.100.100.100:8787",
 		"http://100.115.92.1:8787",
@@ -119,6 +146,51 @@ func TestInstallerHubURLMatchesParse(t *testing.T) {
 				t.Errorf("%s accepted %q", filepath.Base(script), raw)
 			}
 		}
+	}
+}
+
+// Every public URL the Hub accepts either reaches agents unchanged or is refused
+// with a replacement value that agents accept.
+func TestCheckPublicURLMatchesParse(t *testing.T) {
+	for _, raw := range []string{
+		"https://hub.example.com", "https://hub.example.com:8443", "http://127.0.0.1:8787",
+		"http://[::1]:8787", "http://127.0.0.1", "http://localhost:8787", "http://localhost",
+		"http://127.0.0.2:8080", "https://203.0.113.1", "https://[2001:db8::1]", "https://hub",
+		"https://localhost:8443",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			public, err := operatorendpoint.ParsePublicURL(raw)
+			if err != nil {
+				t.Fatalf("Hub refuses %q: %v", raw, err)
+			}
+			base := public.BaseURL()
+			_, parseErr := Parse(base)
+			checkErr := CheckPublicURL(base)
+			if (parseErr == nil) != (checkErr == nil) {
+				t.Fatalf("Parse err=%v, CheckPublicURL err=%v", parseErr, checkErr)
+			}
+			if checkErr == nil {
+				return
+			}
+			message := checkErr.Error()
+			if !strings.Contains(message, "CLAWCTL_PUBLIC_URL="+base+".") {
+				t.Fatalf("refusal does not name the configured URL: %s", message)
+			}
+			if public.Scheme() == "http" {
+				suggested := regexp.MustCompile(`Set CLAWCTL_PUBLIC_URL=(\S+) and CLAWCTL_LISTEN=(\S+),`).FindStringSubmatch(message)
+				if suggested == nil {
+					t.Fatalf("refusal names no replacement: %s", message)
+				}
+				if CheckPublicURL(suggested[1]) != nil {
+					t.Fatalf("suggested %s is refused too", suggested[1])
+				}
+				if _, err := operatorendpoint.ParseCloudListen(suggested[2]); err != nil {
+					t.Fatalf("suggested listen %s is invalid: %v", suggested[2], err)
+				}
+			} else if !strings.Contains(message, "https://hub.example.com") {
+				t.Fatalf("refusal names no HTTPS example: %s", message)
+			}
+		})
 	}
 }
 

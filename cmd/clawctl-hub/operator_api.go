@@ -23,6 +23,7 @@ import (
 	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
 	"github.com/teddashh/AI-Intune/internal/state"
 	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/teddashh/AI-Intune/internal/web"
 )
 
 type machineChannelOperatorRequest struct {
@@ -176,6 +177,8 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 		patterns = append(patterns, pattern)
 		mux.HandleFunc(pattern, h.handleOfflineAlertSettings)
 	}
+	patterns = append(patterns, "GET /v1/operator/stale-machines")
+	mux.HandleFunc("GET /v1/operator/stale-machines", h.handleListOperatorStaleMachines)
 	patterns = append(patterns, "GET /v1/operator/machines/{id}/oom-kills")
 	mux.HandleFunc("GET /v1/operator/machines/{id}/oom-kills", h.handleOperatorOOMKills)
 	patterns = append(patterns, "GET /v1/operator/jobs-summary", "GET /v1/operator/approvals-summary", "GET /v1/operator/hub-status")
@@ -637,7 +640,7 @@ func (h *hub) handleListOperatorMachines(w http.ResponseWriter, r *http.Request)
 	result, err := operator.New(h.store).ListMachinesPage(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidMachineRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine filter 或 cursor 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "裝置查詢無效，請重新選擇篩選條件")
 			return
 		}
 		log.Printf("failed to read operator machine list: %v", err)
@@ -864,6 +867,10 @@ func (h *hub) handleCreateOperatorEnrollTokenRevocation(w http.ResponseWriter, r
 
 func (h *hub) handlePreviewOperatorEnrollToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if err := web.EnrollmentRefusal(h.publicURL); err != nil {
+		writeErr(w, http.StatusConflict, "ENROLLMENT_UNAVAILABLE", err.Error())
+		return
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
@@ -895,6 +902,10 @@ func (h *hub) handleCreateOperatorEnrollToken(w http.ResponseWriter, r *http.Req
 	// canonical service path must retain the same authority evidence.
 	actor := operatorActor(r)
 	w.Header().Set("Cache-Control", "no-store")
+	if err := web.EnrollmentRefusal(h.publicURL); err != nil {
+		h.rejectOperatorEnrollTokenTransport(w, r, actor, http.StatusConflict, "ENROLLMENT_UNAVAILABLE", err.Error())
+		return
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorEnrollTokenTransport(w, r, actor, http.StatusUnsupportedMediaType,

@@ -67,7 +67,9 @@
   {{if $atLimit}}
   <p><span class="st amber">{{$.Locale.T "enrollment.limit.reached"}}</span> {{$.Locale.T "enrollment.limit.next_step"}}</p>
   {{end}}
-  {{if .Access.CanAdmin}}
+  {{if .EnrollmentRefusal}}{{with .EnrollmentRefusal}}
+  <p><span class="st amber">{{$.Locale.T "enrollment.unavailable"}}</span> {{if .LoopbackPublicURL}}{{$.Locale.T "enrollment.unavailable.loopback" .PublicURL .LoopbackPublicURL .LoopbackListen}}{{else}}{{$.Locale.T "enrollment.unavailable.https" .PublicURL}}{{end}}</p>
+  {{end}}{{else if .Access.CanAdmin}}
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>{{$.Locale.T "enrollment.mode"}}</span>{{template "enrollment-mode-select" $}}</label>
     <label><span class="field-label">{{$.Locale.T "enrollment.ticket.name"}}</span>
@@ -100,7 +102,7 @@
     </tr>
     {{end}}</tbody>
   </table>
-  {{if $.Access.CanAdmin}}{{range .Tailnet.Unenrolled}}
+  {{if and $.Access.CanAdmin (not $.EnrollmentRefusal)}}{{range .Tailnet.Unenrolled}}
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>{{$.Locale.T "enrollment.mode"}}</span>{{template "enrollment-mode-select" $}}</label>
     <label><span class="sr-only">{{$.Locale.T "enrollment.tailnet.registry_name" .Hostname}}</span>

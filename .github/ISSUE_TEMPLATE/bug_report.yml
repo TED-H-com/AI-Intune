@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a problem with the Hub, Agent, operator CLI, or an installer.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report security vulnerabilities through a private advisory, not here.
+        Remove tokens, keys, and other secrets from logs before you paste them.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Hub web console
+        - Hub API
+        - Agent
+        - Operator CLI
+        - Installer or upgrade script
+        - Release image
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `clawctl-hub version`, `clawctl-agent version`, or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system and architecture, and how the Hub is deployed (Autopilot, Docker, Fly.io, bare Linux).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the exact error code or message.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

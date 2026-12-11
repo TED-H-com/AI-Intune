@@ -1135,6 +1135,16 @@ agent_installer_complete_fixture() (
 	keyed_fixture_run || return 153
 	[[ ! -e "$fixture/enroll-token" ]] || return 154
 	grep -Fq 'enroll --hub https://hub.example.com --token-file' "$log" || return 155
+	# A keyed package from a Hub on this machine enrolls at loopback without Tailscale.
+	printf '%s\n' 'http://127.0.0.1:8787' >"$fixture/hub-url"
+	printf '%s\n' 'one-time-token' >"$fixture/enroll-token"
+	chmod 0600 "$fixture/enroll-token"
+	rm -f "$log"
+	keyed_fixture_run --reenroll || return 156
+	grep -Fq "enroll --hub http://127.0.0.1:8787 --token-file $fixture/enroll-token" "$log" || return 157
+	grep -Fq 'Tailscale: skipped (Hub on this machine)' "$fixture/keyed-output" || return 158
+	grep -Fq 'tailscale=skipped' "$fixture/keyed-output" || return 159
+	! grep -q 'tailscale' "$log" || return 159
 	# Proxy cases reuse the full installer mocks, including fresh install and rollback.
 	local dropin="$system_unit_dir/clawctl-agent.service.d/10-proxy.conf"
 	proxy_fixture_run() {
@@ -2558,6 +2568,19 @@ else
 	echo "skip: promtool not in PATH, skipping ops/prometheus/rules/*.yml. Must fail in CI when CLAWCTL_REQUIRE_PROMTOOL=1."
 fi
 
+# Hub probe installer and alert rules.
+run bash "$ROOT/ops/prometheus/test-install-hub-probe.sh"
+expect 'Hub probe installer cases pass' 0 has 'failed: 0'
+if command -v promtool >/dev/null 2>&1; then
+	run promtool test rules "$ROOT/ops/prometheus/hub-probe/rules_test.yml"
+	expect 'promtool tests Hub probe alerts' 0 has 'SUCCESS'
+elif [ "${CLAWCTL_REQUIRE_PROMTOOL:-}" = "1" ]; then
+	rc=127; output='promtool not in PATH'
+	fail 'promtool tests Hub probe alerts (CLAWCTL_REQUIRE_PROMTOOL=1)'
+else
+	echo 'skip: promtool not in PATH, skipping Hub probe alert tests.'
+fi
+
 # --- ops/prometheus/install.sh only calls stage scripts that exist.
 # It once called an install script that was never in this tree, so the first
 # stage could not run at all.
@@ -2587,6 +2610,14 @@ if grep -q '^alerting:' "$ROOT/ops/prometheus/prometheus.yml" &&
 	pass 'ops/prometheus/prometheus.yml sends alerts to the Alertmanager of install-alertmanager.sh'
 else
 	fail 'ops/prometheus/prometheus.yml sends alerts to the Alertmanager of install-alertmanager.sh'
+fi
+
+# scrape_config_files needs Prometheus 2.43; Debian 12 ships 2.42 and Ubuntu 22.04 2.31.
+# Only install-hub-probe.sh adds it, after it checks the version.
+if grep -q 'scrape_config_files' "$ROOT/ops/prometheus/prometheus.yml"; then
+	fail 'ops/prometheus/prometheus.yml has no scrape_config_files'
+else
+	pass 'ops/prometheus/prometheus.yml has no scrape_config_files'
 fi
 
 run env -u CLAWCTL_FLEET_JSON "$ROOT/ops/prometheus/install-prometheus.sh"
@@ -2842,6 +2873,34 @@ GF_SERVER_HTTP_ADDR=100.64.0.7
 }
 expect 'listen.sh: set_env_line keeps a backup that the same run already made' 0 listen_envkeep_ok
 
+# install-prometheus.sh keeps the scrape_config_files list that install-hub-probe.sh added.
+mkdir -p "$TMP/listen/keep"
+printf '%s\n' 'global: {}' 'scrape_configs: []' >"$TMP/listen/keep/new.yml"
+printf '%s\n' '# site' 'scrape_configs: []' '' '# Scrape jobs added by other installers, one file each.' \
+	'scrape_config_files:' '  - /etc/prometheus/scrape.d/*.yml' 'alerting: {}' >"$TMP/listen/keep/installed.yml"
+run "$listen_bash" -c 'set -euo pipefail; . "$1"; keep_scrape_config_files "$2" "$3" >"$4"' _ "$listen_sh" \
+	"$TMP/listen/keep/installed.yml" "$TMP/listen/keep/new.yml" "$TMP/listen/keep/out"
+listen_keep_ok() {
+	listen_bytes "$TMP/listen/keep/out" 'global: {}
+scrape_configs: []
+
+# Scrape jobs added by other installers, one file each.
+scrape_config_files:
+  - /etc/prometheus/scrape.d/*.yml
+'
+}
+expect 'listen.sh: keep_scrape_config_files adds the installed scrape_config_files list' 0 listen_keep_ok
+
+printf '%s\n' 'scrape_config_files:' '  - /srv/jobs/*.yml' >"$TMP/listen/keep/own.yml"
+run "$listen_bash" -c 'set -euo pipefail; . "$1"; keep_scrape_config_files "$2" "$3" >"$4"; keep_scrape_config_files "$5" "$6" >"$7"' _ "$listen_sh" \
+	"$TMP/listen/keep/installed.yml" "$TMP/listen/keep/own.yml" "$TMP/listen/keep/out-own" \
+	"$TMP/listen/keep/missing.yml" "$TMP/listen/keep/new.yml" "$TMP/listen/keep/out-missing"
+listen_keep_same_ok() {
+	cmp -s "$TMP/listen/keep/own.yml" "$TMP/listen/keep/out-own" &&
+		cmp -s "$TMP/listen/keep/new.yml" "$TMP/listen/keep/out-missing"
+}
+expect 'listen.sh: keep_scrape_config_files leaves a config with its own list, or without an installed one, as is' 0 listen_keep_same_ok
+
 listen_dropin='# Written by ops/prometheus/listen.sh. grafana-server listens on the tailnet address,
 # which exists only after Tailscale is up: retry every 5 seconds until it does.
 [Unit]
@@ -2882,6 +2941,19 @@ expect 'listen.sh: install-prometheus.sh sets the listen addresses' 0 \
 	'set_args_flag /etc/default/prometheus --web.listen-address 127.0.0.1:9090' \
 	'set_args_flag /etc/default/prometheus-node-exporter --web.listen-address "$ADDR:9100"' \
 	'retry_until_bound prometheus-node-exporter'
+prometheus_rules_installed() {
+	local file=$ROOT/ops/prometheus/install-prometheus.sh
+	grep -Fq 'for rule in "$RULES"/*.yml; do' "$file" &&
+		grep -Fq '[ ! -f "$rule" ] || ! cmp -s "$rule" "/etc/prometheus/rules/${rule##*/}"' "$file" &&
+		grep -Fq 'rule file not installed: %s' "$file" &&
+		grep -Fq 'count=$((count + 1))' "$file" &&
+		! grep -Fq -- '-ne "$want"' "$file"
+}
+expect 'listen.sh: install-prometheus.sh verifies each repository rule file' 0 prometheus_rules_installed
+expect 'listen.sh: install-prometheus.sh keeps the installed scrape_config_files list' 0 \
+	listen_exact_lines "$ROOT/ops/prometheus/install-prometheus.sh" \
+	'keep_scrape_config_files /etc/prometheus/prometheus.yml "$PROM_YML" >"$NEW_YML"' \
+	'install -m 0644 "$NEW_YML" /etc/prometheus/prometheus.yml'
 expect 'listen.sh: install-alertmanager.sh sets the listen addresses' 0 \
 	listen_exact_lines "$ROOT/ops/prometheus/install-alertmanager.sh" \
 	'set_args_flag /etc/default/prometheus-alertmanager --web.listen-address 127.0.0.1:9093' \
@@ -2893,7 +2965,7 @@ expect 'listen.sh: install-grafana.sh sets the listen address' 0 \
 
 listen_no_old_urls() {
 	local f needle hit=""
-	for f in install.sh install-prometheus.sh install-alertmanager.sh install-grafana.sh; do
+	for f in install.sh install-prometheus.sh install-alertmanager.sh install-grafana.sh install-hub-probe.sh; do
 		for needle in 'localhost:3000' 'localhost:9090/-/healthy' 'localhost:9100' 'localhost:9093/api'; do
 			if grep -qF -- "$needle" "$ROOT/ops/prometheus/$f"; then
 				hit="$hit ${f}:${needle}"

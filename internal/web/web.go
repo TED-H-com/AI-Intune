@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teddashh/AI-Intune/internal/agenthub"
 	"github.com/teddashh/AI-Intune/internal/chat"
 	"github.com/teddashh/AI-Intune/internal/clientip"
 	"github.com/teddashh/AI-Intune/internal/compliance"
@@ -166,6 +167,15 @@ func (s *Server) SetOperatorService(service *operator.Service) {
 // SetHubBase sets the configured address agents should use to reach this Hub.
 // The serve path supplies the same publicBase used by reports.
 func (s *Server) SetHubBase(base string) { s.hubBase = strings.TrimRight(base, "/") }
+
+// EnrollmentRefusal is why a Hub whose public URL is base hands out no ticket
+// or installer: its agents would refuse base. An empty base carries no URL.
+func EnrollmentRefusal(base string) error {
+	if base == "" {
+		return nil
+	}
+	return agenthub.CheckPublicURL(base)
+}
 
 // SetRetentionPolicy installs the already-validated runtime policy used by
 // automatic and operator-initiated maintenance. An invalid policy is rejected
@@ -609,8 +619,10 @@ type page struct {
 	// It is never a confirmation value: the preview service still validates the
 	// submitted display name and the create step freezes its own digest/key.
 	EnrollmentName     string
+	EnrollmentRefusal  *agenthub.PublicURLRefusal
 	HTTPSInstaller     bool
 	TailscaleInstaller bool
+	LoopbackInstaller  bool
 	AgentBundles       []agentBundleView
 	AgentInstallers    []agentInstallerView
 }
@@ -999,7 +1011,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/machines" {
 		machineRequest, err = parseMachineIndexRequest(r)
 		if err != nil {
-			http.Error(w, "machine filter 或 cursor 不合法", http.StatusBadRequest)
+			http.Error(w, "裝置查詢無效，請重新選擇篩選條件", http.StatusBadRequest)
 			return
 		}
 	}
@@ -1690,6 +1702,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 	data.HTTPSInstaller = strings.HasPrefix(s.hubBase, "https://")
 	data.TailscaleInstaller = strings.HasPrefix(s.hubBase, "http://100.")
+	data.LoopbackInstaller = agenthub.Loopback(s.hubBase)
+	errors.As(EnrollmentRefusal(s.hubBase), &data.EnrollmentRefusal)
 	data.AgentInstallers = agentInstallerCommands(s.agentBundles, s.hubBase)
 	if len(data.SubNav.Items) == 0 {
 		data.SubNav = subNavigationFor(data)
@@ -1737,7 +1751,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
@@ -1751,13 +1765,13 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
 		}...)
 	case "machines-lifecycle":
-		return makeSubNavigation("裝置子選單", "生命週期", []subNavigationItem{
+		return makeSubNavigation("裝置子選單", "名冊整理", []subNavigationItem{
 			{Label: "概觀", Href: "/machines#fleet-kpis"},
 			{Label: "所有裝置", Href: "/machines#machines"},
 			{Label: "監視", Href: "/machines#findings"},
@@ -1765,7 +1779,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
@@ -1779,7 +1793,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
@@ -1793,7 +1807,7 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "Waiting to join", Href: "/machines/join"},
 			{Label: "組態", Href: "/machines/configuration"},
 			{Label: "合規性", Href: "/machines/compliance"},
-			{Label: "生命週期", Href: "/machines/lifecycle"},
+			{Label: "名冊整理", Href: "/machines/lifecycle"},
 			{Label: "更新", Href: "/updates"},
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},

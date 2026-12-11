@@ -137,6 +137,15 @@ var messages = map[string]message{
 	"enrollment.tailnet.retired_at":             {"Retired at", "退役時間"},
 	"enrollment.tailnet.restore_hint":           {"Select a device to preview restoring management.", "點選機器可預覽恢復管理。"},
 	"enrollment.back":                           {"Back to device enrollment", "回機器註冊"},
+	"enrollment.unavailable":                    {"Enrollment unavailable", "無法註冊"},
+	"enrollment.unavailable.loopback": {
+		"Agents cannot enroll at CLAWCTL_PUBLIC_URL=%s. Set CLAWCTL_PUBLIC_URL=%s and CLAWCTL_LISTEN=%s, then restart the Hub.",
+		"代理程式無法透過 CLAWCTL_PUBLIC_URL=%s 註冊。請設定 CLAWCTL_PUBLIC_URL=%s 與 CLAWCTL_LISTEN=%s，再重新啟動 Hub。",
+	},
+	"enrollment.unavailable.https": {
+		"Agents cannot enroll at CLAWCTL_PUBLIC_URL=%s. Set CLAWCTL_PUBLIC_URL to the Hub's https:// DNS name, such as https://hub.example.com, then restart the Hub.",
+		"代理程式無法透過 CLAWCTL_PUBLIC_URL=%s 註冊。請把 CLAWCTL_PUBLIC_URL 設成 Hub 的 https:// DNS 名稱（例如 https://hub.example.com），再重新啟動 Hub。",
+	},
 
 	// Enrollment ticket review: enrollment_preview.html.
 	"enrollment.preview.heading":         {"Confirm the enrollment ticket for %s", "確認 %s 的註冊票證"},
@@ -203,6 +212,7 @@ var messages = map[string]message{
 	"token.generic_alternative": {"Alternative for a generic package (save the token in a file with mode 0600):", "通用套件的替代方式（把權杖存成權限 0600 的檔案）："},
 	"token.linux_installer":     {"The Linux installer configures linger, enrollment, the service, and verifies check-in with the Hub.", "Linux 安裝程式會設定 linger、註冊與服務，並確認已向 Hub 報到。"},
 	"token.https_installer":     {"HTTPS connects directly to the Hub. Tailscale is skipped automatically.", "HTTPS 直接連線到 Hub，自動略過 Tailscale。"},
+	"token.loopback_installer":  {"Only the Hub's own machine can reach %s. Run the installer there. Tailscale is skipped automatically.", "只有 Hub 所在的機器能連到 %s，請在那台機器上執行安裝程式。自動略過 Tailscale。"},
 	"token.tailscale_installer": {
 		"For an http://100.x Hub, Linux installs and connects Tailscale. For unattended setup, use --tailscale-auth-key-file FILE (mode 0600).",
 		"Hub 是 http://100.x 時，Linux 會安裝並連上 Tailscale。無人值守安裝用 --tailscale-auth-key-file FILE（權限 0600）。",

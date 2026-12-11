@@ -46,8 +46,8 @@ func TerminalJobOutcome(state deploy.JobState) string {
 }
 
 const (
-	DeploymentReadSchemaVersion    = 3
-	DeploymentPreviewSchemaVersion = 4
+	DeploymentReadSchemaVersion    = 4
+	DeploymentPreviewSchemaVersion = 6
 	DefaultDeploymentReadLimit     = 50
 	MaxDeploymentReadLimit         = 100
 	// DefaultDeploymentBatchSize is the later-batch size when a caller omits
@@ -294,6 +294,22 @@ type DeploymentDetailResult struct {
 	Targets       []DeploymentTargetSummary      `json:"targets"`
 	Independent   DeploymentIndependentSummary   `json:"independent"`
 	Actions       DeploymentActionEligibilitySet `json:"actions"`
+	// PreviousRelease is the release this deployment replaced on its channel.
+	// Nil means the channel has no earlier succeeded release of another version.
+	PreviousRelease *DeploymentPreviousRelease `json:"previous_release"`
+}
+
+// DeploymentPreviousRelease names the latest earlier deployment on the same
+// channel and resource that has a Hub-succeeded job and a different version.
+// Deploying it again is an ordinary create preview with these inputs.
+type DeploymentPreviousRelease struct {
+	DeploymentID      string `json:"deployment_id"`
+	Version           string `json:"version"`
+	ArtifactSHA256    string `json:"artifact_sha256"`
+	ArtifactAvailable bool   `json:"artifact_available"`
+	// ActiveDeploymentID names the running or paused deployment that holds the
+	// resource. Nil means a create preview of this release can start now.
+	ActiveDeploymentID *string `json:"active_deployment_id"`
 }
 
 type DeploymentCreatePreviewRequest struct {
@@ -322,6 +338,7 @@ type DeploymentPlanTargetPreview struct {
 	DisplayName    string  `json:"display_name"`
 	Reachable      bool    `json:"reachable"`
 	NodeVersion    *string `json:"node_version"`
+	CurrentVersion *string `json:"current_version"`
 	BatchNo        int     `json:"batch_no"`
 	ExcludedReason *string `json:"excluded_reason"`
 }
@@ -374,6 +391,7 @@ type DeploymentCreatePreviewResult struct {
 	Promotion               *DeploymentPromotionPreview   `json:"promotion"`
 	CreateAllowed           bool                          `json:"create_allowed"`
 	Blockers                []string                      `json:"blockers"`
+	ActiveDeploymentID      *string                       `json:"active_deployment_id"`
 	PreviewDigest           string                        `json:"preview_digest"`
 }
 
@@ -471,7 +489,11 @@ func (s *Service) DeploymentDetail(deploymentID string, evaluatedAt time.Time) (
 	if err != nil {
 		return DeploymentDetailResult{}, err
 	}
-	actions, err := s.deploymentActionEligibility(view, summary.Material, evaluatedAt)
+	views, err := s.store.ListDeployments(evaluatedAt)
+	if err != nil {
+		return DeploymentDetailResult{}, err
+	}
+	actions, err := s.deploymentActionEligibility(view, summary.Material, views, evaluatedAt)
 	if err != nil {
 		return DeploymentDetailResult{}, err
 	}
@@ -480,10 +502,73 @@ func (s *Service) DeploymentDetail(deploymentID string, evaluatedAt time.Time) (
 		return DeploymentDetailResult{}, err
 	}
 	independent := attachDeploymentIndependentVerdicts(targets, verdicts)
+	previous := s.deploymentPreviousRelease(view, summary.Material, views)
+	if previous != nil {
+		if previous.ActiveDeploymentID, err = s.activeOpenClawDeployment(); err != nil {
+			return DeploymentDetailResult{}, err
+		}
+	}
 	return DeploymentDetailResult{
 		SchemaVersion: DeploymentReadSchemaVersion, Consistency: DeploymentReadConsistencyLive, EvaluatedAt: evaluatedAt,
-		Item: summary, Targets: targets, Independent: independent, Actions: actions,
+		Item: summary, Targets: targets, Independent: independent, Actions: actions, PreviousRelease: previous,
 	}, nil
+}
+
+// activeOpenClawDeployment names the running or paused deployment that holds
+// the OpenClaw resource, the same owner check a create apply refuses on.
+func (s *Service) activeOpenClawDeployment() (*string, error) {
+	owners, err := s.store.ActiveDeploymentResourceOwners("openclaw", "openclaw")
+	if err != nil || len(owners) == 0 {
+		return nil, err
+	}
+	if !validDeploymentIdentifier(owners[0], 256) {
+		return nil, errors.New("operator: active deployment identity is invalid")
+	}
+	return &owners[0], nil
+}
+
+func (s *Service) deploymentPreviousRelease(view store.DeploymentView, material DeploymentMaterialSummary,
+	views []store.DeploymentView,
+) *DeploymentPreviousRelease {
+	if material.Status != DeploymentMaterialRecorded || material.Version == nil {
+		return nil
+	}
+	var found *store.DeploymentView
+	var foundMaterial DeploymentMaterialSummary
+	for i := range views {
+		candidate := &views[i]
+		if candidate.DeploymentID == view.DeploymentID || candidate.Channel != view.Channel ||
+			candidate.ResourceKind != view.ResourceKind || candidate.ResourceID != view.ResourceID ||
+			candidate.Counts[deploy.Succeeded] == 0 || !deploymentCreatedBefore(*candidate, view) ||
+			(found != nil && !deploymentCreatedBefore(*found, *candidate)) {
+			continue
+		}
+		candidateMaterial := projectDeploymentMaterial(candidate.ResourceKind, candidate.ResourceID, candidate.Spec)
+		if candidateMaterial.Status != DeploymentMaterialRecorded || candidateMaterial.Version == nil ||
+			candidateMaterial.ArtifactDigest == nil || *candidateMaterial.Version == *material.Version {
+			continue
+		}
+		found, foundMaterial = candidate, candidateMaterial
+	}
+	if found == nil {
+		return nil
+	}
+	release := &DeploymentPreviousRelease{
+		DeploymentID: found.DeploymentID, Version: *foundMaterial.Version,
+		ArtifactSHA256: strings.TrimPrefix(*foundMaterial.ArtifactDigest, "sha256:"),
+	}
+	if strings.TrimSpace(s.artifactsDir) != "" {
+		_, err := artifact.SelectOpenClawArtifact(s.artifactsDir, release.Version, release.ArtifactSHA256)
+		release.ArtifactAvailable = err == nil
+	}
+	return release
+}
+
+func deploymentCreatedBefore(a, b store.DeploymentView) bool {
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.Before(b.CreatedAt)
+	}
+	return a.DeploymentID < b.DeploymentID
 }
 
 // attachDeploymentIndependentVerdicts gives every opened target a verdict and
@@ -591,6 +676,13 @@ func (s *Service) PreviewDeploymentCreateContext(ctx context.Context, request De
 			result.CreateAllowed = false
 			result.Blockers = append(result.Blockers, "stable_promotion_locked")
 		}
+	}
+	if result.ActiveDeploymentID, err = s.activeOpenClawDeployment(); err != nil {
+		return DeploymentCreatePreviewResult{}, err
+	}
+	if result.ActiveDeploymentID != nil {
+		result.CreateAllowed = false
+		result.Blockers = append(result.Blockers, "active_resource_deployment")
 	}
 	result.PreviewDigest = deploymentCreatePreviewDigest(result)
 	return result, nil
@@ -866,7 +958,9 @@ func projectDeploymentTargets(view store.DeploymentView) ([]DeploymentTargetSumm
 	return result, nil
 }
 
-func (s *Service) deploymentActionEligibility(view store.DeploymentView, material DeploymentMaterialSummary, now time.Time) (DeploymentActionEligibilitySet, error) {
+func (s *Service) deploymentActionEligibility(view store.DeploymentView, material DeploymentMaterialSummary,
+	views []store.DeploymentView, now time.Time,
+) (DeploymentActionEligibilitySet, error) {
 	set := DeploymentActionEligibilitySet{
 		Continue:        DeploymentActionEligibility{Outcome: "open_next_batch", Blockers: []string{}},
 		SkipFailedBatch: DeploymentActionEligibility{Outcome: "open_next_batch", Blockers: []string{}},
@@ -950,10 +1044,6 @@ func (s *Service) deploymentActionEligibility(view store.DeploymentView, materia
 			set.Retry.Blockers = append(set.Retry.Blockers, "stable_promotion_locked")
 		}
 	}
-	views, err := s.store.ListDeployments(now)
-	if err != nil {
-		return DeploymentActionEligibilitySet{}, err
-	}
 	for _, candidate := range views {
 		if candidate.DeploymentID != view.DeploymentID &&
 			(candidate.State == store.DeploymentRunning || candidate.State == store.DeploymentPaused) &&
@@ -1026,6 +1116,12 @@ func projectDeploymentPlan(plan rollout.DeploymentPlan, batchSize int) ([]Deploy
 		if target.NodeVersion != "" {
 			value := target.NodeVersion
 			item.NodeVersion = &value
+		}
+		// CurrentVersion is machine-supplied: a malformed value is unknown, as in
+		// Updates, not a reason to refuse the whole channel's plan.
+		if validDeploymentIdentifier(target.CurrentVersion, 128) {
+			value := target.CurrentVersion
+			item.CurrentVersion = &value
 		}
 		if target.ExcludedReason != "" {
 			if !isDeploymentExclusion(target.ExcludedReason) || target.BatchNo != 0 {
@@ -1162,6 +1258,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		Promotion               *DeploymentPromotionPreview   `json:"promotion"`
 		CreateAllowed           bool                          `json:"create_allowed"`
 		Blockers                []string                      `json:"blockers"`
+		ActiveDeploymentID      *string                       `json:"active_deployment_id"`
 	}{
 		Version: DeploymentPreviewSchemaVersion, Channel: result.Channel, BatchSize: result.BatchSize,
 		ExecutionTimeoutSeconds: result.ExecutionTimeoutSeconds, Irreversible: result.Irreversible,
@@ -1175,6 +1272,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
 		Promotion: result.Promotion, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)
 	sum := sha256.Sum256(raw)
