@@ -47,7 +47,7 @@ func TerminalJobOutcome(state deploy.JobState) string {
 
 const (
 	DeploymentReadSchemaVersion    = 3
-	DeploymentPreviewSchemaVersion = 4
+	DeploymentPreviewSchemaVersion = 5
 	DefaultDeploymentReadLimit     = 50
 	MaxDeploymentReadLimit         = 100
 	// DefaultDeploymentBatchSize is the later-batch size when a caller omits
@@ -322,6 +322,7 @@ type DeploymentPlanTargetPreview struct {
 	DisplayName    string  `json:"display_name"`
 	Reachable      bool    `json:"reachable"`
 	NodeVersion    *string `json:"node_version"`
+	CurrentVersion *string `json:"current_version"`
 	BatchNo        int     `json:"batch_no"`
 	ExcludedReason *string `json:"excluded_reason"`
 }
@@ -1026,6 +1027,12 @@ func projectDeploymentPlan(plan rollout.DeploymentPlan, batchSize int) ([]Deploy
 		if target.NodeVersion != "" {
 			value := target.NodeVersion
 			item.NodeVersion = &value
+		}
+		// CurrentVersion is machine-supplied: a malformed value is unknown, as in
+		// Updates, not a reason to refuse the whole channel's plan.
+		if validDeploymentIdentifier(target.CurrentVersion, 128) {
+			value := target.CurrentVersion
+			item.CurrentVersion = &value
 		}
 		if target.ExcludedReason != "" {
 			if !isDeploymentExclusion(target.ExcludedReason) || target.BatchNo != 0 {
