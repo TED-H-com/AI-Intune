@@ -78,7 +78,7 @@ var maintenanceRefusalTexts = map[string]localizedText{
 
 // maintenanceRefusal is operatorRefusal with the maintenance wording of the
 // refusals above.
-func maintenanceRefusal(err error) []localizedText {
+func maintenanceRefusal(err error) []displayText {
 	texts := operatorRefusal(err)
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) {

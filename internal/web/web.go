@@ -364,7 +364,7 @@ func (s *Server) tailnetSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "tailnet.html", page{
-		Title: "Tailnet", Nav: "tailnet", Now: time.Now().Local().Format("2006-01-02 15:04"),
+		TitleText: localized("flows.tailnet_page.title"), Nav: "tailnet", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		TailnetSettings: &result,
 	})
 }
@@ -1777,8 +1777,12 @@ func subNavigationFor(data page) subNavigation {
 			{Label: "代理程式活動", Href: "/jobs"},
 			{Label: "已退役", Href: "/machines?lifecycle=retired#machines"},
 		}...)
-	case "machines-enrollment":
-		return makeSubNavigation("裝置子選單", "註冊裝置", []subNavigationItem{
+	case "machines-enrollment", "machines-join":
+		current := "註冊裝置"
+		if data.Nav == "machines-join" {
+			current = "Waiting to join"
+		}
+		return makeSubNavigation("裝置子選單", current, []subNavigationItem{
 			{Label: "概觀", Href: "/machines#fleet-kpis"},
 			{Label: "所有裝置", Href: "/machines#machines"},
 			{Label: "監視", Href: "/machines#findings"},

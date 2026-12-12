@@ -352,21 +352,19 @@ func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(s.artifactsDir) == "" {
-		s.renderAppsActionStatus(w, r, http.StatusServiceUnavailable, r.PathValue("id"),
-			"無法驗證 artifact", "Artifact catalog 無法取得。", "/apps?view=artifacts", "回 Artifacts")
+		s.renderAppsRefusal(w, r, http.StatusServiceUnavailable, r.PathValue("id"), "/apps?view=artifacts", localized("flows.apps.artifact_unverified"), localized("apps.artifacts.unavailable"))
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.artifactOperator.ArtifactDetail(r.Context(), r.PathValue("id"), now)
 	if err != nil {
-		status, detail := http.StatusInternalServerError, "讀取 artifact 證據失敗。"
+		status, detail := http.StatusInternalServerError, localized("flows.apps.refusal.artifact_read")
 		if errors.Is(err, operator.ErrArtifactNotFound) {
-			status, detail = http.StatusNotFound, "找不到指定的 artifact。"
+			status, detail = http.StatusNotFound, localized("flows.apps.refusal.artifact_not_found")
 		} else if errors.Is(err, operator.ErrInvalidArtifactRead) {
-			status, detail = http.StatusBadRequest, "artifact id 不合法。"
+			status, detail = http.StatusBadRequest, localized("flows.apps.refusal.artifact_not_found")
 		}
-		s.renderAppsActionStatus(w, r, status, r.PathValue("id"), "無法驗證 artifact", detail,
-			"/apps?view=artifacts", "回 Artifacts")
+		s.renderAppsRefusal(w, r, status, r.PathValue("id"), "/apps?view=artifacts", localized("flows.apps.artifact_unverified"), detail)
 		return
 	}
 	s.render(w, r, "artifact_detail.html", page{
@@ -384,12 +382,11 @@ func (s *Server) artifactFetchOperationDetail(w http.ResponseWriter, r *http.Req
 	}
 	operation, err := s.artifactOperator.ArtifactFetchOperation(r.PathValue("id"))
 	if err != nil {
-		status, detail := http.StatusInternalServerError, "讀取 artifact fetch operation 失敗。"
+		status, detail := http.StatusInternalServerError, localized("flows.apps.refusal.operation_read")
 		if errors.Is(err, store.ErrArtifactFetchNotFound) {
-			status, detail = http.StatusNotFound, "找不到指定的 artifact fetch operation。"
+			status, detail = http.StatusNotFound, localized("flows.apps.refusal.operation_not_found")
 		}
-		s.renderAppsActionStatus(w, r, status, r.PathValue("id"), "無法讀取 fetch operation", detail,
-			"/apps?view=operations", "回 Operations")
+		s.renderAppsRefusal(w, r, status, r.PathValue("id"), "/apps?view=operations", localized("flows.apps.operation_unavailable"), detail)
 		return
 	}
 	now := time.Now().UTC()
@@ -431,16 +428,13 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 		map[string]bool{"name": true, "version": true, "reason": true},
 		[]string{"name", "version", "reason"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "artifact",
-			"沒有建立 fetch preview", err.Error(), "/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.apps.refusal.fetch_form"))
 		return
 	}
 	name, version, reason := values.Get("name"), values.Get("version"), strings.TrimSpace(values.Get("reason"))
 	if !validArtifactFetchWebTarget(name, version) ||
 		!validWebBoundedText(reason, 500) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "artifact",
-			"沒有建立 fetch preview", "請選擇 package、輸入完整版本與最多 500 bytes 的理由。",
-			"/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.apps.refusal.fetch_form"))
 		return
 	}
 	preview, err := s.artifactOperator.PreviewArtifactFetch(r.Context(), operator.ArtifactFetchPreviewRequest{
@@ -448,19 +442,16 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		status, detail := artifactFetchWebError(err, true)
-		s.renderAppsActionStatus(w, r, status, name+"@"+version,
-			"沒有建立 fetch preview", detail, "/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, status, name+"@"+version, "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), detail)
 		return
 	}
 	if err := validateArtifactFetchPreviewForWeb(preview, name, version); err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusInternalServerError, name+"@"+version,
-			"沒有建立 fetch preview", "預覽結果不符合 artifact intake 契約。", "/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, http.StatusInternalServerError, name+"@"+version, "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.refusal.preview_invalid"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-artifact-fetch")
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusInternalServerError, name+"@"+version,
-			"沒有建立 fetch preview", "無法產生這次確認所需的 request identity。", "/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, http.StatusInternalServerError, name+"@"+version, "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.refusal.request_key"))
 		return
 	}
 	now := time.Now().UTC()
@@ -554,8 +545,7 @@ func (s *Server) applyArtifactFetch(w http.ResponseWriter, r *http.Request) {
 		"confirm_version": true, "reason": true, "idempotency_key": true,
 	}, []string{"name", "version", "preview_digest", "confirm_name", "confirm_version", "reason", "idempotency_key"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "artifact",
-			"沒有建立 fetch operation", err.Error(), "/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	name, version := values.Get("name"), values.Get("version")
@@ -566,9 +556,7 @@ func (s *Server) applyArtifactFetch(w http.ResponseWriter, r *http.Request) {
 		len(confirmVersion) > 128 || confirmVersion != strings.TrimSpace(confirmVersion) ||
 		!validWebBoundedText(reason, 500) || len(key) > 200 || key != strings.TrimSpace(key) ||
 		!strings.HasPrefix(previewDigest, "sha256:") || !artifact.ValidSHA256Hex(strings.TrimPrefix(previewDigest, "sha256:")) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, name+"@"+version,
-			"沒有建立 fetch operation", "Typed confirmation 或 preview request 格式不合法。",
-			"/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, name+"@"+version, "/apps?view=fetch", localized("flows.apps.fetch_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.artifactOperator.ApplyArtifactFetch(r.Context(), operator.ArtifactFetchApplyRequest{
@@ -578,14 +566,11 @@ func (s *Server) applyArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		status, detail := artifactFetchWebError(err, false)
-		s.renderAppsActionStatus(w, r, status, name+"@"+version,
-			"沒有建立 fetch operation", detail, "/apps?view=fetch", "回 Fetch")
+		s.renderAppsRefusal(w, r, status, name+"@"+version, "/apps?view=fetch", localized("flows.apps.fetch_failed"), detail)
 		return
 	}
 	if result.Operation.OperationID == "" {
-		s.renderAppsActionStatus(w, r, http.StatusInternalServerError, name+"@"+version,
-			"無法顯示 fetch operation", "建立結果缺少 operation identity；請從動作紀錄確認結果。",
-			"/apps?view=operations", "回 Operations")
+		s.renderAppsRefusal(w, r, http.StatusInternalServerError, name+"@"+version, "/apps?view=operations", localized("flows.apps.operation_not_shown"), localized("flows.refusal.receipt"))
 		return
 	}
 	if result.Replayed {
@@ -624,9 +609,7 @@ func (s *Server) requireArtifactFetchAdmin(w http.ResponseWriter, r *http.Reques
 	if accessFromRequest(r).CanAdmin {
 		return true
 	}
-	s.renderAppsActionStatus(w, r, http.StatusForbidden, "artifact fetch",
-		"沒有執行 artifact fetch", "Artifact fetch preview 與 apply 需要 admin 權限。",
-		"/apps?view=fetch", "回 Fetch")
+	s.renderAppsRefusal(w, r, http.StatusForbidden, "artifact fetch", "/apps?view=fetch", localized("flows.apps.fetch_not_run"), localized("flows.apps.refusal.admin_only"))
 	return false
 }
 
@@ -660,36 +643,33 @@ func parseArtifactFetchWebForm(w http.ResponseWriter, r *http.Request, allowed m
 	return r.PostForm, nil
 }
 
-func artifactFetchWebError(err error, preview bool) (int, string) {
+func artifactFetchWebError(err error, preview bool) (int, localizedText) {
 	var upstream *artifact.UpstreamVersionError
 	if preview && errors.As(err, &upstream) {
-		if sentence := upstream.OperatorSentence(); sentence != "" {
-			return http.StatusConflict, sentence
+		if upstream.OperatorSentence() != "" {
+			return http.StatusConflict, localized("flows.apps.refusal.upstream_version", upstream.Published)
 		}
-		return http.StatusBadGateway, "Registry metadata 未通過 intake policy；沒有建立 operation。"
+		return http.StatusBadGateway, localized("flows.apps.refusal.registry_policy")
 	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		return http.StatusGatewayTimeout, "讀取 registry metadata 逾時；沒有建立 operation。"
+		return http.StatusGatewayTimeout, localized("flows.apps.refusal.registry_timeout")
 	case errors.Is(err, artifact.ErrRegistryPolicy), errors.Is(err, artifact.ErrMetadataInvalid),
 		errors.Is(err, artifact.ErrMetadataTooLarge):
-		return http.StatusBadGateway, "Registry metadata 未通過 intake policy；沒有建立 operation。"
+		return http.StatusBadGateway, localized("flows.apps.refusal.registry_policy")
 	case errors.Is(err, store.ErrArtifactFetchPrepareFailed):
-		return http.StatusBadGateway, "Registry metadata 驗證失敗；request 未入列；使用相同確認重試。"
+		return http.StatusBadGateway, localized("flows.apps.refusal.registry_check")
 	case errors.Is(err, operator.ErrInvalidArtifactFetchPreview), errors.Is(err, artifact.ErrInvalidFetchRequest):
-		return http.StatusBadRequest, "Artifact name 或 exact version 不合法。"
+		return http.StatusBadRequest, localized("flows.apps.refusal.fetch_target")
 	}
 	status, code, _ := operator.HTTPError(err)
 	if status != http.StatusInternalServerError {
 		if code == store.OperatorCodeArtifactFetchPreviewStale {
-			return status, "Registry metadata 已改變；請重新 Preview 後再確認。"
+			return status, localized("flows.apps.refusal.registry_changed")
 		}
-		return status, "Artifact fetch 被 canonical operator policy 拒絕（" + code + "）。"
+		return status, localized("action.refusal.other", code)
 	}
-	if preview {
-		return status, "建立 artifact fetch preview 失敗。"
-	}
-	return status, "建立 artifact fetch operation 失敗。"
+	return status, localized("action.refusal.internal")
 }
 
 func requestHasNoQuery(r *http.Request) bool {
@@ -708,16 +688,16 @@ func validWebBoundedText(value string, maxBytes int) bool {
 	return true
 }
 
-func (s *Server) renderAppsActionStatus(w http.ResponseWriter, r *http.Request, status int,
-	subject, headline, detail, back, backLabel string,
+// renderAppsRefusal is the page for an Apps request the Hub did not carry
+// out, with the Apps tab it came from selected.
+func (s *Server) renderAppsRefusal(w http.ResponseWriter, r *http.Request, status int,
+	subject, back string, headline localizedText, detail ...displayText,
 ) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
+	s.renderStatus(w, r, status, "action.html", page{
+		TitleText: headline, Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{CurrentLabel: appsSurfaceLabelFromBack(back)},
 		Action: &actionResult{
-			Subject: subject, Headline: headline, Detail: detail, Back: back, BackLabel: backLabel,
+			Subject: subject, Back: back, Status: &actionStatus{Headline: headline, Detail: detail},
 		},
 	})
 }

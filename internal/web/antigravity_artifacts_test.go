@@ -15,21 +15,30 @@ import (
 func TestArtifactFetchWebAntigravityPreviewNamesPublishedVersion(t *testing.T) {
 	s, _ := newServer(t)
 	const published = "1.2.15"
-	sentence := "upstream currently only provides Antigravity " + published + "; retry Preview with this version"
 	fake := &fakeArtifactWebOperator{previewErr: &artifact.UpstreamVersionError{
 		Name: "antigravity", Requested: "1.2.13", Published: published,
 	}}
 	s.artifactOperator = fake
-	preview := postForm(t, s, "/apps/artifact-fetches/preview", url.Values{
-		"name": {"antigravity"}, "version": {"1.2.13"}, "reason": {"fetch the published CLI"},
-	})
-	if preview.Code != http.StatusConflict || fake.previewCalls != 1 || len(fake.applyCalls) != 0 ||
-		!strings.Contains(preview.Body.String(), sentence) || !strings.Contains(preview.Body.String(), "沒有建立 fetch preview") {
-		t.Fatalf("status=%d calls=%d applies=%d body=%s", preview.Code, fake.previewCalls, len(fake.applyCalls), preview.Body.String())
+	form := url.Values{"name": {"antigravity"}, "version": {"1.2.13"}, "reason": {"fetch the published CLI"}}
+	for _, tc := range []struct{ tag, headline, sentence string }{
+		{"en", "Fetch preview not created", "The registry only offers Antigravity " + published + ". Preview again with this version."},
+		{"zh-Hant", "沒有建立 fetch preview", "上游目前只提供 Antigravity " + published + "；請用這個版本重新預覽。"},
+	} {
+		before := fake.previewCalls
+		preview := postFormInLanguage(t, s, "/apps/artifact-fetches/preview", form, tc.tag)
+		body := preview.Body.String()
+		if preview.Code != http.StatusConflict || fake.previewCalls != before+1 || len(fake.applyCalls) != 0 ||
+			!strings.Contains(body, tc.sentence) || !strings.Contains(body, tc.headline) {
+			t.Fatalf("%s: status=%d calls=%d applies=%d body=%s", tc.tag, preview.Code, fake.previewCalls, len(fake.applyCalls), body)
+		}
+		assertOneLanguage(t, "fetch preview refusal", body, tc.tag)
 	}
-	status, detail := artifactFetchWebError(fmt.Errorf("%w: hidden-upstream-9.9.9-not-a-version", artifact.ErrMetadataInvalid), true)
-	if status != http.StatusBadGateway || strings.Contains(detail, "hidden-upstream") || strings.Contains(detail, "9.9.9") {
-		t.Fatalf("status=%d detail=%q", status, detail)
+	status, text := artifactFetchWebError(fmt.Errorf("%w: hidden-upstream-9.9.9-not-a-version", artifact.ErrMetadataInvalid), true)
+	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		detail, err := text.render(locale)
+		if err != nil || status != http.StatusBadGateway || strings.Contains(detail, "hidden-upstream") || strings.Contains(detail, "9.9.9") {
+			t.Fatalf("status=%d detail=%q err=%v", status, detail, err)
+		}
 	}
 }
 

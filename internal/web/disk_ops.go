@@ -2,12 +2,15 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"mime"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -69,15 +72,27 @@ func (s *Server) diskOpsRoutes(mux *http.ServeMux) []string {
 	return out
 }
 func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error, back string) {
-	status, _, detail := operator.HTTPError(err)
-	s.renderActionStatus(w, r, status, "Disk operations", "Unable to complete disk operation", detail, back)
+	status, _, _ := operator.HTTPError(err)
+	if status == http.StatusInternalServerError {
+		log.Printf("operator disk operation failed back=%q: %v", back, err)
+	}
+	detail := operatorRefusal(err)
+	// Disk operations give their reason in English under broad codes such as
+	// PRECONDITION_FAILED ("disk scope is not hub-owned"). English pages show
+	// that reason; Traditional Chinese pages keep the catalog text.
+	var rejection *store.OperatorRequestError
+	if errors.As(err, &rejection) && rejection.Detail != "" &&
+		strings.IndexFunc(rejection.Detail, func(r rune) bool { return unicode.Is(unicode.Han, r) }) < 0 {
+		detail[len(detail)-1] = englishSourceText{rejection.Detail, detail[len(detail)-1]}
+	}
+	s.renderRefusal(w, r, status, "", back, localized("flows.disk.failed"), detail...)
 }
 func (s *Server) diskFormError(w http.ResponseWriter, r *http.Request, back string) {
 	if err := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); err != nil {
 		s.fail(w, "Unable to record request rejection", err)
 		return
 	}
-	s.renderActionStatus(w, r, 400, "Disk operations", "Unable to complete disk operation", "Invalid form. Return to the page and preview again.", back)
+	s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("flows.disk.failed"), localized("action.refusal.incomplete"))
 }
 
 // The common operator boundary owns CrossOriginProtection. These forms also
@@ -117,7 +132,7 @@ func humanWebAdmin(r *http.Request) bool {
 func (s *Server) diskPolicies(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !humanWebAdmin(r) {
-		s.renderActionStatus(w, r, 403, "Disk policies", "Admin access required", "Use a human administrator session.", diskPoliciesBack)
+		s.renderRefusal(w, r, http.StatusForbidden, "", diskPoliciesBack, localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
 	for k, v := range r.URL.Query() {

@@ -305,16 +305,25 @@ func TestUpdatesPageRendersInTheRequestLanguage(t *testing.T) {
 func TestMaintenanceRefusalWordsTheMaintenanceCodes(t *testing.T) {
 	for code, want := range maintenanceRefusalTexts {
 		texts := maintenanceRefusal(&store.OperatorRequestError{Code: code, Detail: "原始拒絕"})
-		if len(texts) != 1 || texts[0].ID != want.ID {
+		if len(texts) != 1 || refusalTextID(texts[0]) != want.ID {
 			t.Errorf("%s reads %v, want %s", code, texts, want.ID)
 		}
 		replayed := maintenanceRefusal(&store.OperatorRequestError{Code: code, Replayed: true})
-		if len(replayed) != 2 || replayed[0].ID != "action.refusal.replayed" || replayed[1].ID != want.ID {
+		if len(replayed) != 2 || refusalTextID(replayed[0]) != "action.refusal.replayed" || refusalTextID(replayed[1]) != want.ID {
 			t.Errorf("replayed %s reads %v", code, replayed)
 		}
 	}
 	if texts := maintenanceRefusal(&store.OperatorRequestError{Code: store.OperatorCodeArtifactFetchPreviewStale}); len(texts) != 1 ||
-		texts[0].ID != operatorRefusal(&store.OperatorRequestError{Code: store.OperatorCodeArtifactFetchPreviewStale})[0].ID {
+		refusalTextID(texts[0]) != refusalTextID(operatorRefusal(&store.OperatorRequestError{Code: store.OperatorCodeArtifactFetchPreviewStale})[0]) {
 		t.Errorf("a code outside maintenance reads %v, want the shared wording", texts)
 	}
+}
+
+// refusalTextID is the catalog ID of a refusal line, or "" for text that is
+// not a catalog message.
+func refusalTextID(text displayText) string {
+	if message, ok := text.(localizedText); ok {
+		return message.ID
+	}
+	return ""
 }
