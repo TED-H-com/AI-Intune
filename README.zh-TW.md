@@ -49,7 +49,7 @@ Agent 支援這三種作業系統。Linux 是正式上線的路徑；每個 pull
 
 建議的正式部署是 Autopilot：一台 Linux 伺服器上的 Hub，前面是 Caddy，使用本機管理員帳號、強制 TOTP 與公開 HTTPS 網域。端點主動以 HTTPS 連出，不需要開 inbound port，也不需要 VPN。
 
-你需要一台裝有 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個指向它的 DNS 名稱，並開放 inbound TCP 80 與 443。想先在一台 Linux 機器上試用、不需要網域也不需要 Docker，見 [在一台機器上試用](docs/AUTOPILOT.md#try-it-on-one-machine)（英文）。
+你需要一台裝有 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個指向它的 DNS 名稱，並開放 inbound TCP 80 與 443。想先在一台 Linux 機器上試用、不需要網域也不需要 Docker，見 [在一台機器上試用](docs/AUTOPILOT.md#try-it-on-one-machine)（英文），可以從 release 下載或原始碼開始。
 
 ```bash
 git clone https://github.com/TED-H-com/AI-Intune.git
@@ -68,6 +68,8 @@ docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/d
 3. 在儀表板選 **註冊裝置**，登記一台機器，並從 ticket 頁面下載它專屬的 Linux 或 macOS 安裝包。
 4. 在那台機器上，以之後要執行 Agent 的非 root 帳號解開安裝包，執行 `./install-agent.sh`（Mac 上執行 `./install-agent-macos.sh`）。
 5. 開啟該機器頁面，確認有新的 check-in。
+6. 要安裝預設的 AI CLI，先在 **應用程式 > 套件擷取** 擷取每個套件，再到 **應用程式 > 設定檔** 選 **檢閱 Default AI CLIs**，最後在 **應用程式 > 指派** 把符合該機器作業系統的設定檔指派給它。每個套件的精確版本去哪裡找，見 [Default AI CLIs profile](docs/APP-CATALOG.md#default-ai-clis-profile)（英文）。
+7. 開啟機器頁面的 **工作單**。每張工作單的頁面都列出 Agent 驗證了什麼，以及 Hub 收到的時間。
 
 完整步驟、自備 reverse proxy 的 bare Linux 安裝，以及 [Fly.io](docs/DEPLOY-FLY.md#autopilot-on-fly-recommended)、[Oracle Cloud VM](docs/DEPLOY-OCI.md) 與 [GCP](docs/DEPLOY-GCP.md) 的託管做法，見 [docs/AUTOPILOT.md](docs/AUTOPILOT.md)（英文）。Windows 機器請用 [Windows 說明](docs/WINDOWS-AGENT-VALIDATION.md#one-command-join) 的 join 指令；macOS 見 [macOS 說明](docs/MACOS-AGENT-VALIDATION.md)。只在 Tailscale 內可連的私有 Hub 是進階選項，見 [開放部署指南](docs/DEPLOY-OSS.md)。
 
@@ -78,7 +80,7 @@ make build           # build/clawctl-hub、build/clawctl-agent、build/clawctl-o
 make agent-bundles   # Hub 提供下載的 Linux Agent bootstrap bundle
 ```
 
-每個 [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) 都附上預先建置的壓縮檔與簽章過的 `SHA256SUMS`：Linux 版的 Hub 與 `clawctl-operator`，以及 Linux、macOS、Windows 版的 Agent。驗證方式見 [docs/RELEASE.md](docs/RELEASE.md#verifying-downloads)（英文）。
+每個 [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) 都附上預先建置的壓縮檔與簽章過的 `SHA256SUMS`：Linux 版的 Hub 與 `clawctl-operator`，以及 Linux、macOS、Windows 版的 Agent。驗證方式見 [docs/RELEASE.md](docs/RELEASE.md#verifying-downloads)（英文）。不用 Go 或 Docker、直接用這些壓縮檔執行 Hub，見 [在一台機器上試用](docs/AUTOPILOT.md#try-it-on-one-machine)（英文）。
 
 ## 架構
 
@@ -112,6 +114,10 @@ make agent-bundles   # Hub 提供下載的 Linux Agent bootstrap bundle
 - [開放部署指南](docs/DEPLOY-OSS.md) 涵蓋儲存、備份與只走 Tailscale 的 Hub。
 - [API surface](docs/API-SURFACE.md) 與 [控制面契約](docs/CONTROL-PLANE-CONTRACT.md) 是 route 與契約的參考。
 - [Changelog](CHANGELOG.md) 依版本記錄變更。
+
+## 回報錯誤
+
+用 [錯誤回報表單](https://github.com/TED-H-com/AI-Intune/issues/new/choose) 開一個 issue。請附上 `clawctl-hub version` 或 `clawctl-agent version` 的輸出、重現步驟與完整的錯誤訊息。貼上 log 之前先移除 token 與金鑰。漏洞請依 [SECURITY.md](SECURITY.md) 私下回報，不要開 issue。
 
 ## 參與貢獻
 

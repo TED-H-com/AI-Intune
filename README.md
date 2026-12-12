@@ -49,7 +49,7 @@ The Agent runs on all three operating systems. Linux is the production path. On 
 
 The recommended production setup is Autopilot: a Hub on one Linux server behind Caddy, with local admin accounts, required TOTP, and a public HTTPS name. Endpoints connect out over HTTPS and need no inbound port and no VPN.
 
-You need a Linux server with Docker Engine and the Compose plugin, a DNS name that points at it, and inbound TCP ports 80 and 443 open. To try AI-Intune first on one Linux machine, with no domain or Docker, follow [Try it on one machine](docs/AUTOPILOT.md#try-it-on-one-machine).
+You need a Linux server with Docker Engine and the Compose plugin, a DNS name that points at it, and inbound TCP ports 80 and 443 open. To try AI-Intune first on one Linux machine, with no domain or Docker, follow [Try it on one machine](docs/AUTOPILOT.md#try-it-on-one-machine). It starts from a release download or from source.
 
 ```bash
 git clone https://github.com/TED-H-com/AI-Intune.git
@@ -68,6 +68,8 @@ Replace `hub.example.com` with your DNS name. Then:
 3. Select **Enroll devices** on the dashboard, register a machine, and download its keyed installer for Linux or macOS from the ticket page.
 4. On that machine, as the non-root account that will run the Agent, extract the archive and run `./install-agent.sh` (`./install-agent-macos.sh` on a Mac).
 5. Open the machine page and confirm a new check-in.
+6. To install the default AI CLIs, fetch each package under **Apps > Package fetches**, select **Review Default AI CLIs** under **Apps > Profiles**, and assign the profile for the machine's operating system under **Apps > Assignments**. [Default AI CLIs profile](docs/APP-CATALOG.md#default-ai-clis-profile) says where to find each exact version.
+7. Open **Jobs** on the machine page. Each job page shows what the Agent verified and when the Hub received it.
 
 [docs/AUTOPILOT.md](docs/AUTOPILOT.md) has the full steps, a bare Linux setup with your own reverse proxy, and hosted setups on [Fly.io](docs/DEPLOY-FLY.md#autopilot-on-fly-recommended), an [Oracle Cloud VM](docs/DEPLOY-OCI.md), and [GCP](docs/DEPLOY-GCP.md). To enroll Windows machines, use the join command in the [Windows guide](docs/WINDOWS-AGENT-VALIDATION.md#one-command-join). For macOS, see the [macOS guide](docs/MACOS-AGENT-VALIDATION.md). A private Hub reachable only over Tailscale is an advanced option in the [open-source deploy guide](docs/DEPLOY-OSS.md).
 
@@ -78,7 +80,7 @@ make build           # build/clawctl-hub, build/clawctl-agent, build/clawctl-ope
 make agent-bundles   # Linux Agent bootstrap bundles that the Hub serves
 ```
 
-Each [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) attaches prebuilt archives with a signed `SHA256SUMS`: the Hub and `clawctl-operator` for Linux, and the Agent for Linux, macOS, and Windows. [docs/RELEASE.md](docs/RELEASE.md#verifying-downloads) shows how to verify them.
+Each [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) attaches prebuilt archives with a signed `SHA256SUMS`: the Hub and `clawctl-operator` for Linux, and the Agent for Linux, macOS, and Windows. [docs/RELEASE.md](docs/RELEASE.md#verifying-downloads) shows how to verify them. To run a Hub from these archives without Go or Docker, follow [Try it on one machine](docs/AUTOPILOT.md#try-it-on-one-machine).
 
 ## Architecture
 
@@ -112,6 +114,10 @@ Report a vulnerability privately as described in [SECURITY.md](SECURITY.md). The
 - [Open-source deploy guide](docs/DEPLOY-OSS.md) covers storage, backups, and the Tailscale-only Hub.
 - [API surface](docs/API-SURFACE.md) and the [control-plane contract](docs/CONTROL-PLANE-CONTRACT.md) are the reference for routes and contracts.
 - [Changelog](CHANGELOG.md) records changes by release.
+
+## Report a bug
+
+Open an issue with the [bug report form](https://github.com/TED-H-com/AI-Intune/issues/new/choose). Include the output of `clawctl-hub version` or `clawctl-agent version`, the steps, and the exact error message. Remove tokens and keys from logs before you paste them. Report a vulnerability privately as [SECURITY.md](SECURITY.md) describes, not in an issue.
 
 ## Contributing
 

@@ -113,7 +113,9 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ## Installing a native Hub from release assets
 
-`ops/install-hub.sh` takes the release's Hub binary and its two Linux bootstrap bundles. It runs from the tag's source archive and needs no Go:
+For a Hub with local admin accounts, the recommended Autopilot mode, use the release assets as in [Try it on one machine](AUTOPILOT.md#try-it-on-one-machine). On a server, install that `clawctl-hub` and publish the bundles as in [quick start B](AUTOPILOT.md#quick-start-b-bare-linux--systemd-with-your-own-reverse-proxy).
+
+`ops/install-hub.sh` installs a Tailscale-only Hub as a systemd user service, so run it as the non-root account that owns the Hub. It takes the release's Hub binary and its two Linux bootstrap bundles. It runs from the tag's source archive and needs no Go:
 
 ```bash
 V=v1.2.3
