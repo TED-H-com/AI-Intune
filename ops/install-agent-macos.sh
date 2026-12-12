@@ -23,16 +23,21 @@ cleanup() {
 }
 
 usage() {
-  echo "Usage: $0 --hub URL [--token TOKEN | --token-file FILE] [--binary FILE]"
+  echo "Usage: $0 [--hub URL] [--token TOKEN | --token-file FILE] [--binary FILE]"
   echo "  --hub https://<hostname>[:port]       (public HTTPS Hub)"
   echo "  --hub http://127.0.0.1:<port>         (Hub on this machine)"
   echo "  --hub http://<tailscale-ipv4>:<port>  (same address as the operator UI)"
+  echo "Keyed packages read hub-url and enroll-token beside this script when flags are absent."
+  echo "The embedded enroll-token is removed after successful enrollment."
 }
 
 HTTP_HUB_ERROR="--hub http URL must be http://127.0.0.1:<port> on this machine or http://<tailscale-ipv4>:<port>; use https://<hostname> for a remote Hub"
 HUB=""
+HUB_EXPLICIT=0
 TOKEN=""
 TOKEN_FILE=""
+TOKEN_EXPLICIT=0
+EMBEDDED_TOKEN=0
 BIN_SRC=""
 
 agent_hub_octet() {
@@ -173,16 +178,19 @@ while (($#)); do
     --hub)
       (($# >= 2)) || fail "--hub requires a URL"
       HUB="$2"
+      HUB_EXPLICIT=1
       shift 2
       ;;
     --token)
       (($# >= 2)) || fail "--token requires a token"
       TOKEN="$2"
+      TOKEN_EXPLICIT=1
       shift 2
       ;;
     --token-file)
       (($# >= 2)) || fail "--token-file requires a file"
       TOKEN_FILE="$2"
+      TOKEN_EXPLICIT=1
       shift 2
       ;;
     --binary)
@@ -201,6 +209,15 @@ while (($#)); do
 done
 
 STEP="preflight"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+if [[ "$HUB_EXPLICIT" == 0 && -f "$SCRIPT_DIR/hub-url" ]]; then
+  HUB="$(<"$SCRIPT_DIR/hub-url")"
+  HUB="${HUB%$'\r'}"
+fi
+if [[ "$TOKEN_EXPLICIT" == 0 && -f "$SCRIPT_DIR/enroll-token" ]]; then
+  TOKEN_FILE="$SCRIPT_DIR/enroll-token"
+  EMBEDDED_TOKEN=1
+fi
 [[ -n "$HUB" ]] || fail "--hub URL is required"
 accept_agent_hub_url
 # Ops test hook: validate --hub and stop. Not an operator feature.
@@ -219,7 +236,6 @@ case "$(uname -m)" in
   *) fail "Unsupported architecture: $(uname -m)" ;;
 esac
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PLIST_TEMPLATE="$SCRIPT_DIR/clawctl-agent.plist"
 [[ -f "$PLIST_TEMPLATE" && ! -L "$PLIST_TEMPLATE" ]] || fail "LaunchAgent template must be a regular file and not a symlink: $PLIST_TEMPLATE"
 
@@ -288,6 +304,10 @@ if [[ ! -e "$CONFIG_FILE" ]]; then
   "$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"
   [[ -f "$CONFIG_FILE" && ! -L "$CONFIG_FILE" ]] || fail "Enrollment did not create a regular config file: $CONFIG_FILE"
   [[ "$(stat -f '%Lp' "$CONFIG_FILE")" == 600 ]] || fail "Agent config permissions must be 0600: $CONFIG_FILE"
+  if [[ "$EMBEDDED_TOKEN" == 1 ]]; then
+    rm -- "$TOKEN_FILE"
+    echo "Embedded enroll-token removed after successful enrollment."
+  fi
 elif [[ ! -f "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then
   fail "Agent config must be a regular file and not a symlink: $CONFIG_FILE"
 fi

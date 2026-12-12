@@ -13,11 +13,11 @@
   <p style="margin-top:0"><b>{{$.Locale.T "token.download_heading" .Name}}</b></p>
   {{if $.Access.CanAdmin}}
   <p>{{$.Locale.T "token.keyed_secret" .ExpiresAt}}</p>
-  {{range $.AgentBundles}}{{if eq .OS "linux"}}
+  {{range $.AgentBundles}}{{if .Keyed}}
   <form method="post" action="/machines/{{$.Token.MachineID}}/keyed-installer">
     <input type="hidden" name="token" value="{{$.Token.Token}}">
-    <input type="hidden" name="arch" value="{{.Arch}}">
-    <button type="submit">{{$.Locale.T "token.keyed_download" .Arch}}</button>
+    <input type="hidden" name="arch" value="{{.Key}}">
+    <button type="submit">{{$.Locale.T "token.keyed_download" .OS .Arch}}</button>
   </form>
   {{end}}{{end}}{{end}}
   <p>{{$.Locale.T "token.generic_packages"}}</p>
