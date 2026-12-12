@@ -1,7 +1,6 @@
 package web
 
 import (
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -163,14 +162,12 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 	checkin, checkinErr := strconv.Atoi(r.FormValue("checkin_interval_seconds"))
 	observation, observationErr := strconv.Atoi(r.FormValue("observation_interval_seconds"))
 	if checkinErr != nil || observationErr != nil {
-		s.renderConfigurationStatus(w, r, http.StatusBadRequest, policyID, "未建立設定原則預覽",
-			"報到與量測間隔都必須是整數秒。")
+		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.configuration.refusal.intervals"))
 		return
 	}
 	reason := r.FormValue("reason")
 	if !validWebBoundedText(reason, 500) {
-		s.renderConfigurationStatus(w, r, http.StatusBadRequest, policyID, "未建立設定原則預覽",
-			"理由不可省略、前後不可有空白，且最多 500 字。")
+		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
 	preview, err := s.operator.PreviewSettingPolicy(operator.SettingPolicyPreviewRequest{
@@ -180,13 +177,12 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 	if err != nil {
-		s.renderConfigurationError(w, r, err, policyID, "未建立設定原則預覽", "setting policy preview")
+		s.renderOperatorRefusal(w, r, err, "setting policy preview", policyID, configurationBack, localized("flows.configuration.policy_preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-setting-policy")
 	if err != nil {
-		s.renderConfigurationStatus(w, r, http.StatusInternalServerError, policyID,
-			"未建立設定原則預覽", "無法建立 request key。")
+		s.renderRefusal(w, r, http.StatusInternalServerError, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "configuration_policy_review.html", page{
@@ -205,8 +201,7 @@ func (s *Server) publishSettingPolicy(w http.ResponseWriter, r *http.Request) {
 	observation, observationErr := strconv.Atoi(r.FormValue("observation_interval_seconds"))
 	expected, revisionErr := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
 	if checkinErr != nil || observationErr != nil || revisionErr != nil || expected < 0 {
-		s.renderConfigurationStatus(w, r, http.StatusBadRequest, policyID, "未發佈設定原則",
-			"間隔與 revision 必須是整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_failed"), localized("flows.configuration.refusal.intervals_revision"))
 		return
 	}
 	result, err := s.operator.PublishSettingPolicy(operator.SettingPolicyPublishRequest{
@@ -220,7 +215,7 @@ func (s *Server) publishSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderConfigurationError(w, r, err, policyID, "未發佈設定原則", "setting policy publish")
+		s.renderOperatorRefusal(w, r, err, "setting policy publish", policyID, configurationBack, localized("flows.configuration.policy_failed"))
 		return
 	}
 	if result.Replayed {
@@ -234,14 +229,12 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 	scopeID := strings.TrimSpace(r.FormValue("scope_id"))
 	revision, revisionErr := strconv.ParseInt(r.FormValue("policy_revision"), 10, 64)
 	if revisionErr != nil || revision <= 0 {
-		s.renderConfigurationStatus(w, r, http.StatusBadRequest, scopeID, "未建立指派預覽",
-			"policy revision 必須是正整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	reason := r.FormValue("reason")
 	if !validWebBoundedText(reason, 500) {
-		s.renderConfigurationStatus(w, r, http.StatusBadRequest, scopeID, "未建立指派預覽",
-			"理由不可省略、前後不可有空白，且最多 500 字。")
+		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
 	preview, err := s.operator.PreviewSettingAssignment(operator.SettingAssignmentPreviewRequest{
@@ -249,13 +242,12 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 		PolicyID: strings.TrimSpace(r.FormValue("policy_id")), Revision: revision,
 	})
 	if err != nil {
-		s.renderConfigurationError(w, r, err, scopeID, "未建立指派預覽", "setting assignment preview")
+		s.renderOperatorRefusal(w, r, err, "setting assignment preview", scopeID, configurationBack, localized("flows.assignment.preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-setting-assign")
 	if err != nil {
-		s.renderConfigurationStatus(w, r, http.StatusInternalServerError, scopeID,
-			"未建立指派預覽", "無法建立 request key。")
+		s.renderRefusal(w, r, http.StatusInternalServerError, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "configuration_assignment_review.html", page{
@@ -273,8 +265,7 @@ func (s *Server) applySettingAssignment(w http.ResponseWriter, r *http.Request) 
 	scopeID := strings.TrimSpace(r.FormValue("scope_id"))
 	revision, revisionErr := strconv.ParseInt(r.FormValue("policy_revision"), 10, 64)
 	if revisionErr != nil || revision <= 0 {
-		s.renderConfigurationStatus(w, r, http.StatusBadRequest, scopeID, "未指派設定原則",
-			"policy revision 必須是正整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.configuration.assignment_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.operator.AssignSettingPolicy(operator.SettingAssignmentRequest{
@@ -285,36 +276,11 @@ func (s *Server) applySettingAssignment(w http.ResponseWriter, r *http.Request) 
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderConfigurationError(w, r, err, scopeID, "未指派設定原則", "setting assignment")
+		s.renderOperatorRefusal(w, r, err, "setting assignment", scopeID, configurationBack, localized("flows.configuration.assignment_failed"))
 		return
 	}
 	if result.Replayed {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
 	http.Redirect(w, r, configurationBack, http.StatusSeeOther)
-}
-
-func (s *Server) renderConfigurationError(w http.ResponseWriter, r *http.Request, err error,
-	subject, headline, what string,
-) {
-	status, _, detail := operator.HTTPError(err)
-	if status == http.StatusInternalServerError {
-		log.Printf("operator %s failed: %v", what, err)
-	}
-	s.renderConfigurationStatus(w, r, status, subject, headline, detail)
-}
-
-func (s *Server) renderConfigurationStatus(w http.ResponseWriter, r *http.Request, status int,
-	subject, headline, detail string,
-) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: "machines-configuration",
-		Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{
-			Subject: subject, Headline: headline, Detail: detail,
-			Back: configurationBack, BackLabel: "回裝置組態",
-		},
-	})
 }

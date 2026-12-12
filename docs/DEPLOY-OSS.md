@@ -254,7 +254,7 @@ CLAWCTL_VERSION=d217deb
 ```bash
 # Backup (Hub stopped or briefly quiet — prefer stop for consistency)
 docker compose -f ops/docker/docker-compose.yml --env-file ops/docker/hub.env stop hub
-docker run --rm -v clawctl-data:/data -v "$PWD:/backup" busybox \
+docker run --rm -v clawctl-data:/data -v "$PWD:/backup" busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 \
   tar czf /backup/clawctl-data-$(date -u +%Y%m%dT%H%M%SZ).tar.gz -C /data .
 docker compose -f ops/docker/docker-compose.yml --env-file ops/docker/hub.env start hub
 ```

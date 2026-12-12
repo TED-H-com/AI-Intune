@@ -2,9 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -162,6 +170,83 @@ func TestE2EDeploymentEmptyTargets(t *testing.T) {
 
 	if len(preview.Targets) != 0 {
 		t.Fatalf("expected 0 targets, got %d", len(preview.Targets))
+	}
+}
+
+// One machine that checks in a malformed node_version is excluded as
+// unknown_node in both the operator API and the web create preview; the rest
+// of the channel stays planned.
+func TestE2EDeploymentPreviewExcludesAMalformedNodeVersion(t *testing.T) {
+	e := startCanaryE2E(t)
+	machines := e.enrollFleet("e2e-good", "e2e-bad")
+	good, bad := machines[0], machines[1]
+	e.agentJSON(http.MethodPost, "/v1/observations:batch", bad.token, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: time.Now().UTC(),
+		OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{NodeVersion: "v24.15.0\x1b[2J"}},
+	}, http.StatusNoContent, nil)
+	record := e.publishArtifact()
+
+	status, body := e.operatorRaw(http.MethodPost, "/v1/operator/deployments/preview", fmt.Sprintf(
+		`{"channel":"canary","version":%q,"artifact_sha256":%q,"batch_size":1,"execution_timeout_seconds":600,"irreversible":false}`,
+		record.Version, record.SHA256))
+	if status != http.StatusOK {
+		t.Fatalf("API preview = %d %s", status, body)
+	}
+	var preview operator.DeploymentCreatePreviewResult
+	if err := json.Unmarshal(body, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if !preview.CreateAllowed || preview.Impact != 1 || preview.UnknownNodes != 1 || len(preview.Targets) != 2 {
+		t.Fatalf("API preview = %s", body)
+	}
+	for _, target := range preview.Targets {
+		switch target.MachineID {
+		case good.id:
+			if target.BatchNo != 1 || target.ExcludedReason != nil {
+				t.Errorf("good machine target = %+v", target)
+			}
+		case bad.id:
+			if target.BatchNo != 0 || target.NodeVersion != nil ||
+				target.ExcludedReason == nil || *target.ExcludedReason != "unknown_node" {
+				t.Errorf("malformed machine target = %+v", target)
+			}
+		}
+	}
+
+	form := url.Values{
+		"channel": {"canary"}, "version": {record.Version}, "artifact_sha256": {record.SHA256},
+		"batch_size": {"1"}, "execution_timeout_seconds": {"600"}, "irreversible": {"false"},
+		"reason": {"one machine reports a malformed node version"},
+	}
+	req, err := http.NewRequest(http.MethodPost, "http://"+e.authority+"/deployments/preview", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := e.agent.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	page, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("web preview = %d %s", resp.StatusCode, page)
+	}
+	if digest := regexp.MustCompile(`name="preview_digest" value="([^"]*)"`).FindSubmatch(page); digest == nil ||
+		string(digest[1]) != preview.PreviewDigest {
+		t.Errorf("web preview digest %q, API preview digest %q", digest, preview.PreviewDigest)
+	}
+	row := func(machine e2eMachine) string {
+		return string(regexp.MustCompile(`<span class="mono small">` + machine.id + `</span></td>.*?</tr>`).Find(page))
+	}
+	if goodRow := row(good); !strings.Contains(goodRow, "<td>1</td>") || !strings.HasSuffix(goodRow, "<td>—</td></tr>") {
+		t.Errorf("web good machine row = %q", goodRow)
+	}
+	if badRow := row(bad); !strings.HasSuffix(badRow, "<td>unknown_node</td></tr>") {
+		t.Errorf("web malformed machine row = %q", badRow)
 	}
 }
 

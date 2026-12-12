@@ -126,6 +126,10 @@ const (
 	OperatorBoundaryDenialPrefix     = "operator boundary denial；"
 )
 
+// AuditMissingSourceAddr is the persisted source_addr of a row whose caller
+// passed none. Consoles show it as a typed state, not as an address.
+const AuditMissingSourceAddr = "(呼叫端沒有傳來源位址)"
+
 // AuditEntry 是一筆紀錄。
 type AuditEntry struct {
 	ID int64     `json:"id"`
@@ -274,7 +278,7 @@ func (s *Store) recordAudit(exec auditExecer, e AuditEntry) error {
 	if e.SourceAddr == "" {
 		// ⚠ 不准留空。空的 source_addr 跟「這個請求沒有來源」長得一樣，
 		// 而後者在 HTTP 上不存在 —— 留空只可能是呼叫端漏傳。
-		e.SourceAddr = "(呼叫端沒有傳來源位址)"
+		e.SourceAddr = AuditMissingSourceAddr
 	}
 	_, err := exec.Exec(`
 INSERT INTO audit_log

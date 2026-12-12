@@ -16,7 +16,8 @@ import (
 // what the operator typed, not what the form defaulted to.
 type verifierAssignmentPreviewView struct {
 	store.OperatorVerificationAssignmentPreviewResult
-	Reason string
+	KindText localizedText
+	Reason   string
 }
 
 func (s *Server) previewVerifierAssignment(w http.ResponseWriter, r *http.Request) {
@@ -25,9 +26,9 @@ func (s *Server) previewVerifierAssignment(w http.ResponseWriter, r *http.Reques
 	back := "/jobs/" + jobID
 	verifierID := strings.TrimSpace(r.FormValue("verifier_id"))
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	failed := localized("flows.verifier_assignment.preview_failed")
 	if verifierID == "" {
-		s.renderActionStatus(w, r, http.StatusBadRequest, jobID,
-			"沒有建立派工預覽", "請選一個 verifier。", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, jobID, back, failed, localized("flows.verifier_assignment.refusal.choose"))
 		return
 	}
 	reason, reasonErr := boundedtext.Reason(reason)
@@ -39,23 +40,18 @@ func (s *Server) previewVerifierAssignment(w http.ResponseWriter, r *http.Reques
 		VerifierID: verifierID, JobID: jobID,
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator verification assignment preview failed: %v", err)
-		}
-		s.renderActionStatus(w, r, status, jobID, "沒有建立派工預覽", detail, back)
+		s.renderOperatorRefusal(w, r, err, "verification assignment preview", jobID, back, failed)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-verifier-assign")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, jobID,
-			"沒有建立派工預覽", "無法產生這次確認所需的 request key。", back)
+		s.renderRefusal(w, r, http.StatusInternalServerError, jobID, back, failed, localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "verifier_assignment_review.html", page{
-		Title: "確認派工", Nav: "jobs-detail",
+		Title: "確認派工", TitleText: localized("flows.verifier_assignment.page"), Nav: "jobs-detail",
 		Now:                       time.Now().Local().Format("2006-01-02 15:04"),
-		VerifierAssignmentPreview: &verifierAssignmentPreviewView{preview, reason},
+		VerifierAssignmentPreview: &verifierAssignmentPreviewView{preview, verifierKind(preview.VerifierKind), reason},
 		IdempotencyKey:            key,
 	})
 }
@@ -69,9 +65,9 @@ func (s *Server) applyVerifierAssignment(w http.ResponseWriter, r *http.Request)
 	confirm := strings.TrimSpace(r.FormValue("confirm_verifier_name"))
 	digest := strings.TrimSpace(r.FormValue("preview_digest"))
 	key := strings.TrimSpace(r.FormValue("idempotency_key"))
+	failed := localized("flows.verifier_assignment.failed")
 	if verifierID == "" || reason == "" || digest == "" || key == "" {
-		s.renderActionStatus(w, r, http.StatusBadRequest, jobID,
-			"沒有指派 verifier", "確認表單缺少必要欄位，請重新預覽。", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, jobID, back, failed, localized("action.refusal.incomplete"))
 		return
 	}
 	// The typed name travels down to the writer, which compares it with the
@@ -83,17 +79,13 @@ func (s *Server) applyVerifierAssignment(w http.ResponseWriter, r *http.Request)
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator verification assignment failed: %v", err)
-		}
-		s.renderActionStatus(w, r, status, jobID, "沒有指派 verifier", detail, back)
+		s.renderOperatorRefusal(w, r, err, "verification assignment", jobID, back, failed)
 		return
 	}
 	if result.JobID != jobID || result.VerifierID != verifierID || result.AssignmentID == "" {
 		log.Printf("operator verification assignment receipt inconsistent job=%s", jobID)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, jobID,
-			"沒有確認派工結果", "控制面回傳的 canonical receipt 不一致。", back)
+		s.renderRefusal(w, r, http.StatusInternalServerError, jobID, back,
+			localized("flows.verifier_assignment.unconfirmed"), localized("flows.refusal.receipt"))
 		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)

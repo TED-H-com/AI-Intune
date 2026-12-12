@@ -200,7 +200,7 @@ func TestConfigurationWebRefusesUnusableForms(t *testing.T) {
 		}, http.StatusBadRequest},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rec := postForm(t, s, tc.path, tc.form)
+			rec := postFormInLanguage(t, s, tc.path, tc.form, "zh-Hant")
 			if rec.Code != tc.want {
 				t.Fatalf("%s = %d，想要 %d：%s", tc.path, rec.Code, tc.want, tail(rec.Body.String(), 600))
 			}

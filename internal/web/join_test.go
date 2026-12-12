@@ -104,7 +104,7 @@ func TestJoinStrictJSONAndPublicURL(t *testing.T) {
 	}
 	s.SetHubBase("https://hub.example.com")
 	html := renderWithCapabilities(t, s, "/machines/join", operatorauth.CapabilityNames{View: "view"})
-	if !strings.Contains(html, "No machines are waiting.") || !strings.Contains(html, "curl -fsSL https://hub.example.com/join.sh | sudo bash") {
+	if !strings.Contains(html, "No devices are waiting.") || !strings.Contains(html, "curl -fsSL https://hub.example.com/join.sh | sudo bash") {
 		t.Fatal("empty state")
 	}
 }

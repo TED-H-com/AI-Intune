@@ -22,7 +22,7 @@ func TestLifecycleSubmenuReviewsCandidates(t *testing.T) {
 	if err := st.RetireMachine(retiredID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	empty := get(t, s, "/machines/lifecycle")
+	empty := getInLanguage(t, s, "/machines/lifecycle", "zh-Hant")
 	if !strings.Contains(empty, "沒有待整理的名冊列。") || strings.Contains(empty, activeID) || strings.Contains(empty, retiredID) || strings.Contains(empty, `aria-label="名冊整理分頁"`) {
 		t.Fatal("reporting or retired entry shown as candidate")
 	}
@@ -30,7 +30,7 @@ func TestLifecycleSubmenuReviewsCandidates(t *testing.T) {
 	if _, err := st.DB().Exec(`INSERT INTO machine_registry(machine_id,display_name,created_at) VALUES('review-candidate','same-name',?)`, now.Add(-25*time.Hour).Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/machines/lifecycle")
+	body := getInLanguage(t, s, "/machines/lifecycle", "zh-Hant")
 	for _, want := range []string{"名冊整理", "已建立 25 小時", "建立滿 24 小時", "有同名回報裝置", "從未回報", "沒有有效註冊票券", `role="region" aria-label="待整理名冊列" tabindex="0"`, `href="/machines/review-candidate"`, `href="/machines/` + activeID + `"`, `href="/machines/review-candidate?section=actions#action-lifecycle"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
@@ -40,7 +40,7 @@ func TestLifecycleSubmenuReviewsCandidates(t *testing.T) {
 		t.Fatal("review contains roster or mutation form")
 	}
 	viewer := diskWebRequest(t, s, "GET", "/machines/lifecycle", nil, diskWebPrincipal(false, false, ""), false)
-	if viewer.Code != 200 || !strings.Contains(viewer.Body.String(), `href="/machines/review-candidate"`) || !strings.Contains(viewer.Body.String(), activeID) || strings.Contains(viewer.Body.String(), "檢視退役") || strings.Contains(viewer.Body.String(), "#action-lifecycle") {
+	if viewer.Code != 200 || !strings.Contains(viewer.Body.String(), `href="/machines/review-candidate"`) || !strings.Contains(viewer.Body.String(), activeID) || strings.Contains(viewer.Body.String(), "Review retirement") || strings.Contains(viewer.Body.String(), "#action-lifecycle") {
 		t.Fatalf("viewer review: %d %s", viewer.Code, viewer.Body.String())
 	}
 	_, form := previewMachineLifecycleForm(t, s, "review-candidate", store.MachineLifecycleRetired, "reviewed unused registration")
@@ -48,7 +48,7 @@ func TestLifecycleSubmenuReviewsCandidates(t *testing.T) {
 	if rec := postForm(t, s, "/machines/review-candidate/retire", form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("retire %d %s", rec.Code, rec.Body.String())
 	}
-	after := get(t, s, "/machines/lifecycle")
+	after := getInLanguage(t, s, "/machines/lifecycle", "zh-Hant")
 	if strings.Contains(after, "review-candidate") || !strings.Contains(after, "沒有待整理的名冊列。") {
 		t.Fatal("retired candidate still listed")
 	}
@@ -63,19 +63,19 @@ func TestLifecycleReviewPagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first := get(t, s, "/machines/lifecycle")
+	first := getInLanguage(t, s, "/machines/lifecycle", "zh-Hant")
 	match := regexp.MustCompile(`href="(/machines/lifecycle\?cursor=[^"]+)" rel="next"`).FindStringSubmatch(first)
 	if len(match) != 2 || strings.Contains(first, "回第一頁") || !strings.Contains(first, "本頁顯示 100 筆，尚有其他候選。") || !strings.Contains(first, "web-page-099") || strings.Contains(first, "web-page-100") {
 		t.Fatal("first page/navigation incorrect")
 	}
 	viewer := diskWebRequest(t, s, "GET", match[1], nil, diskWebPrincipal(false, false, ""), false)
 	body := viewer.Body.String()
-	if viewer.Code != 200 || !strings.Contains(body, "web-page-100") || !strings.Contains(body, "web-page-101") || strings.Contains(body, "web-page-099") || strings.Contains(body, `rel="next"`) || !strings.Contains(body, `href="/machines/lifecycle">回第一頁`) || strings.Contains(body, "檢視退役") {
+	if viewer.Code != 200 || !strings.Contains(body, "web-page-100") || !strings.Contains(body, "web-page-101") || strings.Contains(body, "web-page-099") || strings.Contains(body, `rel="next"`) || !strings.Contains(body, `href="/machines/lifecycle">Back to the first page`) || strings.Contains(body, "Review retirement") {
 		t.Fatalf("next page: %d %s", viewer.Code, body)
 	}
 	for _, suffix := range []string{"?", "?cursor=", "?cursor=bad", "?cursor=x&cursor=y", "?limit=1", "?cursor=%zz", "?cursor=" + strings.Repeat("a", 7000)} {
 		rec := diskWebRequest(t, s, "GET", "/machines/lifecycle"+suffix, nil, diskWebPrincipal(false, false, ""), false)
-		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "名冊整理查詢無效，請從第一頁重新開啟") || strings.Contains(rec.Body.String(), "web-page-") {
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "This registry cleanup link is not valid.") || strings.Contains(rec.Body.String(), "web-page-") {
 			t.Fatalf("query %q status %d", suffix, rec.Code)
 		}
 	}
@@ -111,11 +111,21 @@ func TestLifecycleWebPreviewMakesBearerImpactExplicitAndApplyReplays(t *testing.
 		detailBase + "/data":                            "Data",
 	})
 	for _, want := range []string{
-		"active → retired", "有保留的 bearer", "authentication 允許 → 拒絕",
-		"名冊列保留", "心跳、觀測與狀態歷史保留", "確認機器名稱",
+		"active → retired", "Bearer token kept", "; authentication allowed → denied",
+		"Registry entry kept.", "Heartbeats, observations and state history kept.", "Confirm the device name",
 	} {
 		if !strings.Contains(preview.Body.String(), want) {
 			t.Errorf("retire preview missing %q: %s", want, preview.Body.String())
+		}
+	}
+	assertOneLanguage(t, "lifecycle preview", preview.Body.String(), "en")
+	zhPreview, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "replace hardware", "zh-Hant")
+	for _, want := range []string{
+		"active → retired", "有保留的 bearer", "authentication 允許 → 拒絕",
+		"名冊列保留", "心跳、觀測與狀態歷史保留", "確認機器名稱",
+	} {
+		if !strings.Contains(zhPreview.Body.String(), want) {
+			t.Errorf("Traditional Chinese retire preview missing %q: %s", want, zhPreview.Body.String())
 		}
 	}
 	if strings.Contains(preview.Body.String(), "expected=") {
@@ -149,7 +159,7 @@ func TestLifecycleWebPreviewMakesBearerImpactExplicitAndApplyReplays(t *testing.
 		t.Fatalf("replay evidence transitions=%d audit=%+v err=%v", transitions, entries, err)
 	}
 
-	restorePreview, restoreForm := previewMachineLifecycleForm(t, s, machineID, store.MachineLifecycleActive, "undo retire")
+	restorePreview, restoreForm := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleActive, "undo retire", "zh-Hant")
 	for _, want := range []string{"retired → active", "authentication 拒絕 → 允許", "保留的 agent credential 與未過期 enrollment ticket 可重新使用"} {
 		if !strings.Contains(restorePreview.Body.String(), want) {
 			t.Errorf("restore preview missing %q: %s", want, restorePreview.Body.String())
@@ -170,7 +180,7 @@ func TestLifecycleWebRetireDisclosesOpenTerminalSessionsAndRestoreDoesNot(t *tes
 	insertLifecycleOpenSession(t, st, machineID, "web-terminal-a")
 	insertLifecycleOpenSession(t, st, machineID, "web-terminal-b")
 
-	retirePreview, _ := previewMachineLifecycleForm(t, s, machineID, store.MachineLifecycleRetired, "replace machine")
+	retirePreview, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "replace machine", "zh-Hant")
 	retireBody := retirePreview.Body.String()
 	for _, want := range []string{
 		"退役會停止 agent 驗證、結束套用時仍開啟的終端工作階段，並移出管理分母；credential、ticket、channel 與歷史保留。",
@@ -185,7 +195,7 @@ func TestLifecycleWebRetireDisclosesOpenTerminalSessionsAndRestoreDoesNot(t *tes
 		t.Fatal(err)
 	}
 	insertLifecycleOpenSession(t, st, machineID, "web-terminal-after-retire")
-	restorePreview, _ := previewMachineLifecycleForm(t, s, machineID, store.MachineLifecycleActive, "restore machine")
+	restorePreview, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleActive, "restore machine", "zh-Hant")
 	restoreBody := restorePreview.Body.String()
 	for _, forbidden := range []string{"開啟中的終端工作階段", "結束套用時仍開啟的終端工作階段"} {
 		if strings.Contains(restoreBody, forbidden) {
@@ -203,16 +213,26 @@ func TestLifecycleTerminalDisclosureCopyExcludesImplementationVocabulary(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The web page takes its disclosure from the catalog; the CLI writes its own.
 	var disclosureLines []string
-	for _, source := range []string{string(templateRaw), string(cliRaw)} {
-		for _, line := range strings.Split(source, "\n") {
-			if strings.Contains(line, "終端工作階段") || strings.Contains(line, "terminal sessions") {
-				disclosureLines = append(disclosureLines, line)
-			}
+	for _, id := range []string{"flows.lifecycle_preview.retire_note", "flows.lifecycle_preview.sessions"} {
+		if !strings.Contains(string(templateRaw), `"`+id+`"`) {
+			t.Fatalf("lifecycle preview no longer reads %s", id)
+		}
+		disclosureLines = append(disclosureLines, messages[id].en, messages[id].zhHant)
+	}
+	for _, line := range strings.Split(string(cliRaw), "\n") {
+		if strings.Contains(line, "terminal sessions") {
+			disclosureLines = append(disclosureLines, line)
 		}
 	}
-	if len(disclosureLines) != 4 {
-		t.Fatalf("terminal disclosure lines=%d, want 4: %q", len(disclosureLines), disclosureLines)
+	for _, line := range disclosureLines {
+		if !strings.Contains(line, "終端工作階段") && !strings.Contains(strings.ToLower(line), "terminal sessions") {
+			t.Fatalf("disclosure line does not name terminal sessions: %q", line)
+		}
+	}
+	if len(disclosureLines) != 6 {
+		t.Fatalf("terminal disclosure lines=%d, want 6: %q", len(disclosureLines), disclosureLines)
 	}
 	for _, line := range disclosureLines {
 		lower := strings.ToLower(line)
@@ -264,10 +284,10 @@ func TestLifecycleWebPreviewBlocksRetireWithNonterminalJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview := postForm(t, s, "/machines/"+machineID+"/lifecycle-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/"+machineID+"/lifecycle-preview", url.Values{
 		"desired_state": {"retired"}, "expected_revision": {"0"}, "reason": {"retire busy machine"},
-	})
-	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "nonterminal_jobs") ||
+	}, "zh-Hant")
+	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "這台機器還有非終態工作單") ||
 		!strings.Contains(preview.Body.String(), "非終態工作單</th><td>1") ||
 		strings.Contains(preview.Body.String(), `name="idempotency_key"`) {
 		t.Fatalf("blocked lifecycle preview=%d: %s", preview.Code, preview.Body.String())
@@ -287,7 +307,7 @@ func TestLifecycleWebRestoreMakesPendingEnrollmentTicketRedeemableAgain(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, retireForm := previewMachineLifecycleForm(t, s, machineID, store.MachineLifecycleRetired, "pause enrollment")
+	preview, retireForm := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "pause enrollment", "zh-Hant")
 	for _, want := range []string{"1 張（其中 0 張已過期）", "redemption 允許 → 拒絕"} {
 		if !strings.Contains(preview.Body.String(), want) {
 			t.Errorf("pending-ticket retire preview missing %q: %s", want, preview.Body.String())
@@ -305,7 +325,7 @@ func TestLifecycleWebRestoreMakesPendingEnrollmentTicketRedeemableAgain(t *testi
 		t.Fatalf("retired pending ticket redemption err=%v", err)
 	}
 
-	restorePreview, restoreForm := previewMachineLifecycleForm(t, s, machineID, store.MachineLifecycleActive, "resume enrollment")
+	restorePreview, restoreForm := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleActive, "resume enrollment", "zh-Hant")
 	if !strings.Contains(restorePreview.Body.String(), "redemption 拒絕 → 允許") {
 		t.Fatalf("pending-ticket restore impact not explicit: %s", restorePreview.Body.String())
 	}

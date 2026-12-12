@@ -29,6 +29,8 @@ type auditPageView struct {
 	To          string
 	Denials     string
 	Limit       int
+	// DenialSample is how many operator denials the sampled view keeps.
+	DenialSample int
 
 	HasFilters    bool
 	NextHref      string
@@ -48,18 +50,18 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseAuditPageRequest(r)
 	if err != nil {
-		http.Error(w, "audit filter 或 cursor 不合法", http.StatusBadRequest)
+		historyError(w, r, http.StatusBadRequest, "history.audit.invalid_query")
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListAuditContext(r.Context(), request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidAuditRead) {
-			http.Error(w, "audit filter 或 cursor 不合法", http.StatusBadRequest)
+			historyError(w, r, http.StatusBadRequest, "history.audit.invalid_query")
 			return
 		}
 		log.Printf("failed to read audit page: %v", err)
-		http.Error(w, "讀取動作紀錄失敗", http.StatusInternalServerError)
+		historyError(w, r, http.StatusInternalServerError, "history.audit.read_failed")
 		return
 	}
 
@@ -73,6 +75,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 		SourceKind: request.SourceKind, Correlation: request.Correlation,
 		From: auditWebTime(request.From), To: auditWebTime(request.To),
 		Denials: string(result.Denials.Mode), Limit: request.Limit,
+		DenialSample: operator.DefaultAuditOperatorDenialSample,
 		HasFilters: request.MachineID != "" || len(request.Actions) > 0 || request.Outcome != "" ||
 			request.Principal != "" || request.Capability != "" || request.SourceKind != "" ||
 			request.Correlation != "" || request.From != nil || request.To != nil ||
@@ -90,7 +93,8 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 
 	// ⚠ Title 不帶「· clawctl」—— base.html 已經接了。
 	s.render(w, r, "audit.html", page{
-		Title: "稽核記錄", Nav: "audit", Now: now.Local().Format("2006-01-02 15:04"), Audit: view,
+		Title: "稽核記錄", TitleText: localized("history.audit.heading"), Nav: "audit",
+		Now: now.Local().Format("2006-01-02 15:04"), Audit: view,
 	})
 }
 
