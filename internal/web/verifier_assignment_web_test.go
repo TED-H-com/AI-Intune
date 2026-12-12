@@ -89,7 +89,7 @@ func TestJobPageOffersOnlyVerifiersOutsideTheProducersDomain(t *testing.T) {
 	if refused.Code != http.StatusConflict {
 		t.Fatalf("同域派工預覽 = %d，應該是 409：%s", refused.Code, refused.Body.String())
 	}
-	if !strings.Contains(refused.Body.String(), "換一個 failure domain 不同的 verifier") {
+	if !strings.Contains(refused.Body.String(), "Choose a verifier in a different failure domain.") {
 		t.Errorf("拒絕訊息沒有講下一步：%s", refused.Body.String())
 	}
 	if rows := assignmentRows(t, st, jobID); len(rows) != 0 {
@@ -122,9 +122,9 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 	s, st := newServer(t)
 	jobID, verifier, _ := assignmentFixture(t, st)
 
-	preview := postForm(t, s, "/jobs/"+jobID+"/verifier-assignment-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/jobs/"+jobID+"/verifier-assignment-preview", url.Values{
 		"verifier_id": {verifier.VerifierID}, "reason": {"samplehub1 自己說成功，找 sampleagent3 看一次"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK {
 		t.Fatalf("派工預覽 = %d：%s", preview.Code, preview.Body.String())
 	}

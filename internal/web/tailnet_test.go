@@ -35,9 +35,9 @@ func TestTailnetSettingsPreviewApplyAndUnignore(t *testing.T) {
 		t.Fatalf("admin page=%d body=%s", admin.Code, admin.Body.String())
 	}
 
-	preview := postForm(t, s, "/settings/tailnet/peer-ignore-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/settings/tailnet/peer-ignore-preview", url.Values{
 		"peer_id": {"node-phone"}, "action": {"ignore"}, "days": {"30"}, "reason": {"personal device"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "確認 Tailnet 規則") ||
 		!strings.Contains(preview.Body.String(), "phone") {
 		t.Fatalf("preview=%d body=%s", preview.Code, preview.Body.String())
@@ -58,7 +58,7 @@ func TestTailnetSettingsPreviewApplyAndUnignore(t *testing.T) {
 	}
 	s.SetTailnetStatus(tailnet.Status{Unavailable: "tailscaled unavailable"})
 	settings := tailnetAdminGet(t, s, "/settings/tailnet")
-	if !strings.Contains(settings.Body.String(), "清單無法取得") || !strings.Contains(settings.Body.String(), "有效忽略規則") ||
+	if !strings.Contains(settings.Body.String(), "List unavailable") || !strings.Contains(settings.Body.String(), "Ignore rules in effect") ||
 		!strings.Contains(settings.Body.String(), "personal device") ||
 		!strings.Contains(settings.Body.String(), `action="/settings/tailnet/peer-ignore-preview"`) {
 		t.Fatalf("settings after apply=%s", settings.Body.String())

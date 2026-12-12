@@ -26,7 +26,7 @@ type lifecyclePageRow struct {
 func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request) {
 	cursor, err := operator.ParseStaleMachineReviewQuery(r.URL.RawQuery, r.URL.ForceQuery)
 	if err != nil {
-		http.Error(w, "名冊整理查詢無效，請從第一頁重新開啟", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("flows.registry_cleanup.query_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -44,7 +44,7 @@ func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request) {
 		view.Rows = append(view.Rows, lifecyclePageRow{StaleMachineReviewItem: item, AgeHours: int64(now.Sub(item.CreatedAt) / time.Hour)})
 	}
 	s.render(w, r, "lifecycle.html", page{
-		Title: "名冊整理", Nav: "machines-lifecycle",
+		TitleText: localized("flows.registry_cleanup.page"), Nav: "machines-lifecycle",
 		Now: now.Local().Format("2006-01-02 15:04"), Lifecycle: view,
 	})
 }

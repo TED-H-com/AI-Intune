@@ -2,6 +2,7 @@ package web
 
 import (
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -26,34 +27,35 @@ func (s *Server) executionPolicyRoutes(mux *http.ServeMux) []string {
 func (s *Server) executionPolicyChange(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	back := "/machines/" + r.PathValue("id")
+	subject := r.PathValue("id")
+	failed := localized("flows.policy.failed")
 	if !humanWebAdmin(r) {
-		s.renderActionStatus(w, r, 403, "Machine profile", "Administrator access required", "Use a human administrator session.", back)
+		s.renderRefusal(w, r, http.StatusForbidden, subject, back, localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
 	principal, _ := operatorauth.PrincipalFromContext(r.Context())
 	if principal.AuthMethod == operatorauth.AuthMethodLocalAccountSession && !principal.ActionMFAAuthorized && !operatorauth.MFAWithin(principal.MFAVerifiedAt, time.Now(), operatorauth.DangerousMFAWindow) {
-		s.renderActionStatus(w, r, 403, "Machine profile", "Confirm your identity", "Use fresh MFA before changing a machine profile.", back)
+		s.renderRefusal(w, r, http.StatusForbidden, subject, back, localized("flows.policy.mfa"), localized("flows.policy.mfa.detail"))
 		return
 	}
 	if !operatorWebForm(w, r, nil, "mode", "reason", "revision", "preview_digest", "idempotency_key", "confirm") {
-		s.renderActionStatus(w, r, 400, "Machine profile", "Invalid form", "Return to the machine and preview again.", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, back, failed, localized("action.refusal.incomplete"))
 		return
 	}
 	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	if err != nil || revision < 1 {
-		s.renderActionStatus(w, r, 400, "Machine profile", "Invalid revision", "Return to the machine and preview again.", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, back, failed, localized("action.refusal.incomplete"))
 		return
 	}
 	apply := r.URL.Path == back+"/execution-policy/apply"
 	if apply && r.PostForm.Get("confirm") != "yes" {
-		s.renderActionStatus(w, r, 400, "Machine profile", "Confirmation required", "Review and confirm the profile change.", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, back, failed, localized("flows.policy.refusal.confirm"))
 		return
 	}
 	req := store.ExecutionPolicyRequest{MachineID: r.PathValue("id"), Mode: r.PostForm.Get("mode"), Reason: r.PostForm.Get("reason"), ExpectedRevision: revision, PreviewDigest: r.PostForm.Get("preview_digest"), IdempotencyKey: r.PostForm.Get("idempotency_key")}
 	out, err := s.operator.ManageExecutionPolicy(req, operator.ActorFromRequest(r, operator.SourceKindWeb), apply)
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		s.renderActionStatus(w, r, status, "Machine profile", "Unable to change profile", detail, back)
+		s.renderOperatorRefusal(w, r, err, "execution policy", subject, back, failed)
 		return
 	}
 	if apply {
@@ -62,8 +64,9 @@ func (s *Server) executionPolicyChange(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := operator.NewIdempotencyKey("machine-profile")
 	if err != nil {
-		s.fail(w, "Prepare profile confirmation", err)
+		log.Printf("execution policy preview failed to generate idempotency key machine=%s: %v", subject, err)
+		s.renderRefusal(w, r, http.StatusInternalServerError, subject, back, failed, localized("flows.refusal.request_key"))
 		return
 	}
-	s.render(w, r, "execution_policy.html", page{Title: "Review machine profile", Nav: "machines-detail", ExecutionPolicy: &executionPolicyPage{MachineID: out.MachineID, Mode: out.Mode, Revision: out.Revision, Reason: req.Reason, Digest: out.PreviewDigest, Key: key, Review: true, MonitorOnly: out.Mode == "monitor_only"}})
+	s.render(w, r, "execution_policy.html", page{Title: "Review machine profile", TitleText: localized("flows.policy.page"), Nav: "machines-detail", ExecutionPolicy: &executionPolicyPage{MachineID: out.MachineID, Mode: out.Mode, Revision: out.Revision, Reason: req.Reason, Digest: out.PreviewDigest, Key: key, Review: true, MonitorOnly: out.Mode == "monitor_only"}})
 }

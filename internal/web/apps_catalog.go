@@ -226,34 +226,30 @@ func (s *Server) previewCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		"artifact_sha256": 1, "node_runtime_version": 1, "reason": 1,
 	}, []string{"artifact_sha256", "reason"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Store package", "沒有建立 package preview",
-			err.Error(), "/apps?view=store", "回 Store")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	artifactSHA, nodeVersion, reason := values.Get("artifact_sha256"), values.Get("node_runtime_version"), values.Get("reason")
 	if !artifact.ValidSHA256Hex(artifactSHA) || nodeVersion != strings.TrimSpace(nodeVersion) || len(nodeVersion) > 128 ||
 		!validWebBoundedText(reason, 500) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Store package", "沒有建立 package preview",
-			"請選擇 artifact、Node runtime 與發布理由。", "/apps?view=store", "回 Store")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"), localized("flows.apps.refusal.package_form"))
 		return
 	}
 	preview, err := s.catalogOperator.PreviewStandardCatalogManifest(r.Context(), operator.StandardCatalogManifestPreviewRequest{
 		ArtifactSHA256: artifactSHA, NodeRuntimeVersion: nodeVersion,
 	})
 	if err != nil {
-		s.renderCatalogError(w, r, err, "Store package", "沒有建立 package preview", "/apps?view=store", "回 Store")
+		s.renderCatalogError(w, r, err, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-catalog-package")
 	if err != nil {
-		s.renderCatalogError(w, r, err, preview.Manifest.ID+"@"+preview.Manifest.Version,
-			"沒有建立 package preview", "/apps?view=store", "回 Store")
+		s.renderCatalogError(w, r, err, preview.Manifest.ID+"@"+preview.Manifest.Version, "/apps?view=store", localized("flows.apps.package_preview_failed"))
 		return
 	}
 	token, err := encodeCatalogManifestToken(preview.Manifest)
 	if err != nil {
-		s.renderCatalogError(w, r, err, preview.Manifest.ID+"@"+preview.Manifest.Version,
-			"沒有建立 package preview", "/apps?view=store", "回 Store")
+		s.renderCatalogError(w, r, err, preview.Manifest.ID+"@"+preview.Manifest.Version, "/apps?view=store", localized("flows.apps.package_preview_failed"))
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
@@ -275,16 +271,14 @@ func (s *Server) publishCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		"manifest": 1, "preview_digest": 1, "confirm_package": 1, "reason": 1, "idempotency_key": 1,
 	}, []string{"manifest", "preview_digest", "confirm_package", "reason", "idempotency_key"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Store package", "沒有發布 package",
-			err.Error(), "/apps?view=store", "回 Store")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	manifest, err := decodeCatalogManifestToken(values.Get("manifest"))
 	identity := manifest.ID + "@" + manifest.Version
 	if err != nil || values.Get("confirm_package") != identity || !validWebBoundedText(values.Get("reason"), 500) ||
 		!validCatalogWebKey(values.Get("idempotency_key")) || !validCatalogWebDigest(values.Get("preview_digest")) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, identity, "沒有發布 package",
-			"Package、確認文字或 request identity 不合法。", "/apps?view=store", "回 Store")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, identity, "/apps?view=store", localized("flows.apps.package_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.catalogOperator.PublishStandardCatalogManifest(r.Context(), operator.CatalogManifestPublishRequest{
@@ -293,7 +287,7 @@ func (s *Server) publishCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		IdempotencyKey: values.Get("idempotency_key"), Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderCatalogError(w, r, err, identity, "沒有發布 package", "/apps?view=store", "回 Store")
+		s.renderCatalogError(w, r, err, identity, "/apps?view=store", localized("flows.apps.package_failed"))
 		return
 	}
 	if result.Replayed {
@@ -311,15 +305,13 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		"profile_id": 1, "revision": 1, "package": appcatalog.MaxDependencies, "reason": 1,
 	}, []string{"profile_id", "revision", "package", "reason"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Profile", "沒有建立 profile preview",
-			err.Error(), "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	revision, err := strconv.ParseInt(values.Get("revision"), 10, 64)
 	if err != nil || revision <= 0 || strconv.FormatInt(revision, 10) != values.Get("revision") ||
 		!validWebBoundedText(values.Get("profile_id"), 128) || !validWebBoundedText(values.Get("reason"), 500) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Profile", "沒有建立 profile preview",
-			"Profile ID、revision 或發布理由不合法。", "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_preview_failed"), localized("flows.apps.refusal.profile_form"))
 		return
 	}
 	refs := make([]appcatalog.PackageRef, 0, len(values["package"]))
@@ -328,8 +320,7 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		packageID, version, ok := strings.Cut(identity, "@")
 		if !ok || strings.Contains(version, "@") || seen[identity] ||
 			!validWebBoundedText(packageID, 128) || !validWebBoundedText(version, 128) {
-			s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Profile", "沒有建立 profile preview",
-				"Package selection 不合法。", "/apps?view=profiles", "回 Profiles")
+			s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_preview_failed"), localized("flows.apps.refusal.package_selection"))
 			return
 		}
 		seen[identity] = true
@@ -340,20 +331,17 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	preview, err := s.catalogOperator.PreviewMachineProfile(r.Context(), operator.MachineProfilePreviewRequest{Profile: profile})
 	if err != nil {
-		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"),
-			"沒有建立 profile preview", "/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"), "/apps?view=profiles", localized("flows.apps.profile_preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-catalog-profile")
 	if err != nil {
-		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"),
-			"沒有建立 profile preview", "/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"), "/apps?view=profiles", localized("flows.apps.profile_preview_failed"))
 		return
 	}
 	token, err := encodeCatalogProfileToken(preview.Profile)
 	if err != nil {
-		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"),
-			"沒有建立 profile preview", "/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"), "/apps?view=profiles", localized("flows.apps.profile_preview_failed"))
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
@@ -375,16 +363,14 @@ func (s *Server) publishCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		"profile": 1, "preview_digest": 1, "confirm_profile": 1, "reason": 1, "idempotency_key": 1,
 	}, []string{"profile", "preview_digest", "confirm_profile", "reason", "idempotency_key"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Profile", "沒有發布 profile",
-			err.Error(), "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	profile, err := decodeCatalogProfileToken(values.Get("profile"))
 	identity := profile.ID + "@" + strconv.FormatInt(profile.Revision, 10)
 	if err != nil || values.Get("confirm_profile") != identity || !validWebBoundedText(values.Get("reason"), 500) ||
 		!validCatalogWebKey(values.Get("idempotency_key")) || !validCatalogWebDigest(values.Get("preview_digest")) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, identity, "沒有發布 profile",
-			"Profile、確認文字或 request identity 不合法。", "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, identity, "/apps?view=profiles", localized("flows.apps.profile_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.catalogOperator.PublishReviewedMachineProfile(r.Context(), operator.MachineProfilePublishRequest{
@@ -393,7 +379,7 @@ func (s *Server) publishCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		IdempotencyKey: values.Get("idempotency_key"), Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderCatalogError(w, r, err, identity, "沒有發布 profile", "/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, identity, "/apps?view=profiles", localized("flows.apps.profile_failed"))
 		return
 	}
 	if result.Replayed {
@@ -409,25 +395,21 @@ func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) 
 	}
 	values, err := parseCatalogWebForm(w, r, map[string]int{"reason": 1}, []string{"reason"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有建立 Default AI CLIs preview",
-			err.Error(), "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	if !validWebBoundedText(values.Get("reason"), 500) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有建立 Default AI CLIs preview",
-			"發布理由不合法。", "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
 	preview, err := s.catalogOperator.PreviewDefaultProfiles(r.Context())
 	if err != nil {
-		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID,
-			"沒有建立 Default AI CLIs preview", "/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-catalog-default-profiles")
 	if err != nil {
-		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID,
-			"沒有建立 Default AI CLIs preview", "/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"))
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
@@ -449,14 +431,12 @@ func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
 		"preview_digest": 1, "confirm_profile_set": 1, "reason": 1, "idempotency_key": 1,
 	}, []string{"preview_digest", "confirm_profile_set", "reason", "idempotency_key"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有發布 Default AI CLIs",
-			err.Error(), "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	if !validWebBoundedText(values.Get("reason"), 500) || !validCatalogWebKey(values.Get("idempotency_key")) ||
 		!validCatalogWebDigest(values.Get("preview_digest")) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有發布 Default AI CLIs",
-			"確認文字或 request identity 不合法。", "/apps?view=profiles", "回 Profiles")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.catalogOperator.ApplyDefaultProfiles(r.Context(), operator.DefaultProfileApplyRequest{
@@ -465,8 +445,7 @@ func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID, "沒有發布 Default AI CLIs",
-			"/apps?view=profiles", "回 Profiles")
+		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_failed"))
 		return
 	}
 	if result.Replayed {
@@ -488,8 +467,7 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 		"machine_id": 1, "profile": 1, "reason": 1,
 	}, []string{"machine_id", "profile", "reason"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Assignment", "沒有建立 assignment preview",
-			err.Error(), "/apps?view=assignments", "回 Assignments")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.assignment.preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	profileID, revisionText, ok := strings.Cut(values.Get("profile"), "@")
@@ -497,22 +475,19 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 	if !ok || strings.Contains(revisionText, "@") || parseErr != nil || revision <= 0 ||
 		!validWebBoundedText(values.Get("machine_id"), 128) || strings.Contains(values.Get("machine_id"), "/") ||
 		!validWebBoundedText(profileID, 128) || !validWebBoundedText(values.Get("reason"), 500) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Assignment", "沒有建立 assignment preview",
-			"Machine、Profile 或指派理由不合法。", "/apps?view=assignments", "回 Assignments")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.assignment.preview_failed"), localized("flows.apps.refusal.assignment_form"))
 		return
 	}
 	preview, err := s.catalogOperator.PreviewMachineProfileAssignment(r.Context(), operator.MachineProfileAssignmentPreviewRequest{
 		MachineID: values.Get("machine_id"), ProfileID: profileID, ProfileRevision: revision,
 	})
 	if err != nil {
-		s.renderCatalogError(w, r, err, values.Get("machine_id"), "沒有建立 assignment preview",
-			"/apps?view=assignments", "回 Assignments")
+		s.renderCatalogError(w, r, err, values.Get("machine_id"), "/apps?view=assignments", localized("flows.assignment.preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-catalog-assignment")
 	if err != nil {
-		s.renderCatalogError(w, r, err, preview.DisplayName, "沒有建立 assignment preview",
-			"/apps?view=assignments", "回 Assignments")
+		s.renderCatalogError(w, r, err, preview.DisplayName, "/apps?view=assignments", localized("flows.assignment.preview_failed"))
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
@@ -534,8 +509,7 @@ func (s *Server) applyCatalogAssignment(w http.ResponseWriter, r *http.Request) 
 		"confirm_name": 1, "reason": 1, "idempotency_key": 1,
 	}, []string{"machine_id", "profile_id", "profile_revision", "preview_digest", "confirm_name", "reason", "idempotency_key"})
 	if err != nil {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Assignment", "沒有指派 profile",
-			err.Error(), "/apps?view=assignments", "回 Assignments")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.apps.assignment_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	revision, parseErr := strconv.ParseInt(values.Get("profile_revision"), 10, 64)
@@ -543,8 +517,7 @@ func (s *Server) applyCatalogAssignment(w http.ResponseWriter, r *http.Request) 
 		strings.Contains(values.Get("machine_id"), "/") || !validWebBoundedText(values.Get("profile_id"), 128) ||
 		!validWebBoundedText(values.Get("confirm_name"), 200) || !validWebBoundedText(values.Get("reason"), 500) ||
 		!validCatalogWebKey(values.Get("idempotency_key")) || !validCatalogWebDigest(values.Get("preview_digest")) {
-		s.renderAppsActionStatus(w, r, http.StatusBadRequest, "Assignment", "沒有指派 profile",
-			"Assignment、確認文字或 request identity 不合法。", "/apps?view=assignments", "回 Assignments")
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.apps.assignment_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.catalogOperator.AssignMachineProfile(r.Context(), operator.MachineProfileAssignmentRequest{
@@ -554,8 +527,7 @@ func (s *Server) applyCatalogAssignment(w http.ResponseWriter, r *http.Request) 
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderCatalogError(w, r, err, values.Get("machine_id"), "沒有指派 profile",
-			"/apps?view=assignments", "回 Assignments")
+		s.renderCatalogError(w, r, err, values.Get("machine_id"), "/apps?view=assignments", localized("flows.apps.assignment_failed"))
 		return
 	}
 	if result.Replayed {
@@ -667,19 +639,15 @@ func (s *Server) requireCatalogAdmin(w http.ResponseWriter, r *http.Request, bac
 	if accessFromRequest(r).CanAdmin {
 		return true
 	}
-	s.renderAppsActionStatus(w, r, http.StatusForbidden, "Store", "沒有執行這個動作",
-		"這個動作不可用。", back, "返回")
+	s.renderAppsRefusal(w, r, http.StatusForbidden, "Store", back, localized("flows.apps.not_run"), localized("flows.apps.refusal.admin_only"))
 	return false
 }
 
 func (s *Server) renderCatalogError(w http.ResponseWriter, r *http.Request, err error,
-	subject, headline, back, backLabel string,
+	subject, back string, headline localizedText,
 ) {
-	status, _, detail := operator.HTTPError(err)
-	if status == http.StatusInternalServerError {
-		detail = headline + "。"
-	}
-	s.renderAppsActionStatus(w, r, status, subject, headline, detail, back, backLabel)
+	status, _, _ := operator.HTTPError(err)
+	s.renderAppsRefusal(w, r, status, subject, back, headline, operatorRefusal(err)...)
 }
 
 var _ catalogWebOperator = (*operator.Service)(nil)

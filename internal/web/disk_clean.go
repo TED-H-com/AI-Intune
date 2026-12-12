@@ -363,7 +363,7 @@ func (s *Server) previewDiskCleanProfile(w http.ResponseWriter, r *http.Request)
 	profile, err := maintenance.ParseProfile([]byte(r.FormValue("profile")))
 	if err != nil {
 		s.renderAction(w, r, http.StatusBadRequest, actionResult{Subject: subject, Back: diskCleanBack, Status: &actionStatus{
-			Headline: failed, Detail: []localizedText{localized("diskclean.refusal.profile")}, Evidence: diskCleanCheck(err.Error()),
+			Headline: failed, Detail: []displayText{localized("diskclean.refusal.profile")}, Evidence: diskCleanCheck(err.Error()),
 		}})
 		return
 	}
@@ -428,7 +428,7 @@ func (s *Server) publishDiskCleanProfile(w http.ResponseWriter, r *http.Request)
 	}
 	s.renderAction(w, r, http.StatusOK, actionResult{
 		Subject: subject, Back: diskCleanBack, Changed: !result.Unchanged,
-		Status: &actionStatus{Headline: headline, Detail: []localizedText{
+		Status: &actionStatus{Headline: headline, Detail: []displayText{
 			localized("diskclean.published.digest", result.ConfigDigest), localized("diskclean.published.next"),
 		}},
 	})
@@ -509,7 +509,7 @@ func (s *Server) applyDiskCleanDryRun(w http.ResponseWriter, r *http.Request) {
 		headline = localized("diskclean.dry_run.replayed", len(result.JobIDs))
 	}
 	s.renderAction(w, r, http.StatusOK, actionResult{Subject: subject, Back: diskCleanBack, Changed: true, Status: &actionStatus{
-		Headline: headline, Detail: []localizedText{localized("diskclean.dry_run.done.detail")},
+		Headline: headline, Detail: []displayText{localized("diskclean.dry_run.done.detail")},
 	}})
 }
 
@@ -577,7 +577,7 @@ func (s *Server) applyDiskCleanCanary(w http.ResponseWriter, r *http.Request) {
 		headline = localized("diskclean.canary.replayed", names.name(result.CanaryMachineID))
 	}
 	s.renderAction(w, r, http.StatusOK, actionResult{Subject: subject, Back: diskCleanBack, Changed: true, Status: &actionStatus{
-		Headline: headline, Detail: []localizedText{localized("diskclean.canary.done.detail", result.RolloutID, len(result.MachineIDs)-1)},
+		Headline: headline, Detail: []displayText{localized("diskclean.canary.done.detail", result.RolloutID, len(result.MachineIDs)-1)},
 	}})
 }
 
@@ -683,7 +683,7 @@ func (s *Server) applyDiskCleanControl(w http.ResponseWriter, r *http.Request, c
 	}
 	s.renderAction(w, r, http.StatusOK, actionResult{
 		Subject: id, Back: diskCleanBack, Changed: true,
-		Status: &actionStatus{Headline: headline, Detail: []localizedText{localized("diskclean.rollout.next")}},
+		Status: &actionStatus{Headline: headline, Detail: []displayText{localized("diskclean.rollout.next")}},
 	})
 }
 
