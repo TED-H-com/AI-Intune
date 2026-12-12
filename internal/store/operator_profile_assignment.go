@@ -32,7 +32,7 @@ const (
 	operatorProfileAssignmentOperationPrefix    = "machine-profile-assign:v1:"
 	operatorProfileAssignmentRejectPrefix       = "operator machine profile assignment rejection code="
 	operatorProfileAssignmentCacheInvalid       = "machine profile assignment idempotency receipt is invalid"
-	operatorProfileAssignmentCacheInvalidDetail = "machine profile assignment idempotency cache invalid；未回放 assignment、desired state 或 job"
+	operatorProfileAssignmentCacheInvalidDetail = "machine profile assignment idempotency cache invalid; no assignment, desired state or job was replayed"
 	historicalProfileReplacementCode            = "PROFILE_ASSIGNMENT_REPLACEMENT_REQUIRED"
 )
 
@@ -489,7 +489,7 @@ func loadOperatorProfileAssignmentSnapshot(q operatorProfileAssignmentQueryer, m
 		&snapshot.DisplayName, &snapshot.OS, &snapshot.Arch, &snapshot.LifecycleRevision,
 		&retired, &everReported, &snapshot.ActiveJobCount)
 	if errors.Is(err, sql.ErrNoRows) {
-		return snapshot, operatorError(OperatorCodeMachineNotFound, "找不到這台機器")
+		return snapshot, operatorError(OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return snapshot, fmt.Errorf("store: inspect profile assignment target: %w", err)
@@ -816,41 +816,41 @@ func profileAssignmentRejection(code string) *OperatorRequestError {
 func canonicalOperatorProfileAssignmentRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeProfileAssignmentInvalid:
-		return "machine、profile 或 execution plan 不合法", true
+		return "The machine, profile or execution plan is invalid.", true
 	case OperatorCodeProfileAssignmentPreviewStale:
-		return "machine、profile、material、job occupancy 或 revision 已變更；請重新預覽", true
+		return "The machine, profile, material, job occupancy or revision changed. Preview again.", true
 	case OperatorCodeMachineNotFound:
-		return "找不到這台機器", true
+		return "Machine not found.", true
 	case OperatorCodeMachineProfileUnresolvable:
-		return "profile 無法在這台機器的平台解析", true
+		return "The profile cannot be resolved for this machine's platform.", true
 	case OperatorCodeMachinePlatformUnknown:
-		return "機器的作業系統或架構資料無法辨識；請確認 agent 回報", true
+		return "The machine's operating system or architecture is not recognized. Check what the agent reports.", true
 	case OperatorCodeMachinePlatformUnsupported:
-		return "agent 沒有支援這台機器平台的 adapter 或可執行套件；不可建立 profile job", true
+		return "The agent has no adapter or runnable package for this machine's platform, so no profile job can be created.", true
 	case OperatorCodeMachineProfileNotFound:
-		return "找不到指定的 profile 版本；請重新選擇 profile", true
+		return "Profile version not found. Choose the profile again.", true
 	case OperatorCodeCatalogAdapterUnsupported:
-		return "profile 包含 agent 不支援的 adapter", true
+		return "The profile includes an adapter the agent does not support.", true
 	case OperatorCodeCatalogArtifactUnavailable:
-		return "profile artifact bytes 不可用", true
+		return "The profile's artifact bytes are not available.", true
 	case OperatorCodeCatalogArtifactMismatch:
-		return "profile artifact 與 manifest identity 不一致", true
+		return "The profile's artifact does not match its manifest identity.", true
 	case OperatorCodeConfirmationMismatch:
-		return "confirm_display_name 必須與目前顯示名稱逐字相同", true
+		return "confirm_display_name must match the current display name exactly.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeMachineRetired:
-		return "機器已退役", true
+		return "The machine is retired.", true
 	case OperatorCodeNeverObserved:
-		return "機器從未回報", true
+		return "The machine has never reported.", true
 	case OperatorCodeMachineActiveJob:
-		return "機器已有未終態 job", true
+		return "The machine has a job that has not finished.", true
 	case OperatorCodeAgentExecutionUnknown:
-		return "agent 尚未回報工作單執行狀態", true
+		return "The agent has not reported whether it runs jobs.", true
 	case OperatorCodeAgentExecutionDisabled:
-		return "agent 工作單執行未啟用", true
+		return "The agent does not run jobs.", true
 	case OperatorCodeReasonRequired:
-		return "reason 不可省略或只含空白", true
+		return "reason is required and cannot be blank.", true
 	default:
 		return "", false
 	}
@@ -860,15 +860,19 @@ func historicalOperatorProfileAssignmentRejectionDetail(code string) (string, bo
 	if _, ok := storedOperatorProfileAssignmentRejectionDetail(code); !ok {
 		return "", false
 	}
-	return "原 profile assignment request 當時以 " + code + " 拒絕", true
+	return "The original profile assignment request was refused with " + code + ".", true
 }
+
+// profileReplacementRequiredDetail is the sentence of a rejection code the
+// Store no longer writes. A replay of a row written with it still answers.
+const profileReplacementRequiredDetail = "A different profile was already assigned. Use the replacement workflow."
 
 func storedOperatorProfileAssignmentRejectionDetail(code string) (string, bool) {
 	if detail, ok := canonicalOperatorProfileAssignmentRejectionDetail(code); ok {
 		return detail, true
 	}
 	if code == historicalProfileReplacementCode {
-		return "目前已有不同 profile；請使用 replacement workflow", true
+		return profileReplacementRequiredDetail, true
 	}
 	return "", false
 }
@@ -890,10 +894,10 @@ func (s *Store) ApplyOperatorMachineProfileAssignment(req OperatorMachineProfile
 	}
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
-		return OperatorMachineProfileAssignmentResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+		return OperatorMachineProfileAssignmentResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
-		return OperatorMachineProfileAssignmentResult{}, operatorError(OperatorCodeRequestDigestRequired, "request body digest 必須是 canonical sha256")
+		return OperatorMachineProfileAssignmentResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256.")
 	}
 	audit := req.Audit
 	audit.Action, audit.MachineID, audit.Subject = AuditMachineProfileAssign, req.MachineID, req.MachineID
@@ -1198,7 +1202,7 @@ func (s *Store) rejectOperatorProfileAssignmentTx(tx dbTx, req OperatorMachinePr
 	if !ok {
 		return OperatorMachineProfileAssignmentResult{}, errors.New("store: invalid profile assignment rejection code")
 	}
-	storedDetail := truncAudit(operatorProfileAssignmentRejectPrefix+code+"；"+detail, auditMaxReason)
+	storedDetail := rejectionEvidence(operatorProfileAssignmentRejectPrefix, code, detail)
 	audit.OK, audit.Detail = false, storedDetail
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorMachineProfileAssignmentResult{}, err
@@ -1223,14 +1227,14 @@ func (s *Store) replayOperatorProfileAssignment(tx dbTx, req OperatorMachineProf
 	audit.At = s.now().UTC().Truncate(time.Second)
 	if cached.Operation != profileAssignmentOperation(req.MachineID) || cached.Digest != req.RequestDigest {
 		audit.OK = false
-		audit.Detail = "idempotency conflict：idempotency key 已被不同的 operation 或 canonical request body 使用"
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineProfileAssignmentResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorMachineProfileAssignmentResult{}, err
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, "idempotency key 已被不同的 operation 或 canonical request body 使用")
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorMachineProfileAssignmentResult{}, rejection
 	}
@@ -1240,15 +1244,15 @@ func (s *Store) replayOperatorProfileAssignment(tx dbTx, req OperatorMachineProf
 		}
 		canonical, ok := storedOperatorProfileAssignmentRejectionDetail(cached.ErrorCode.String)
 		historical, historicalOK := historicalOperatorProfileAssignmentRejectionDetail(cached.ErrorCode.String)
-		want := truncAudit(operatorProfileAssignmentRejectPrefix+cached.ErrorCode.String+"；"+canonical, auditMaxReason)
-		if !ok || !historicalOK || cached.ErrorDetail.String != want {
+		if !ok || !historicalOK || !isRejectionEvidence(cached.ErrorDetail.String,
+			operatorProfileAssignmentRejectPrefix, cached.ErrorCode.String, canonical) {
 			return s.rejectInvalidOperatorProfileAssignmentCache(tx, audit)
 		}
-		valid, err := validateOperatorProfileAssignmentAudit(tx, req, cached.CreatedAt, false, want)
+		valid, err := validateOperatorProfileAssignmentAudit(tx, req, cached.CreatedAt, false, cached.ErrorDetail.String)
 		if err != nil || !valid {
 			return s.rejectInvalidOperatorProfileAssignmentCache(tx, audit)
 		}
-		audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+"原判決："+historical
+		audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+replayedDecisionPrefix+historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineProfileAssignmentResult{}, err
 		}
@@ -1271,7 +1275,7 @@ func (s *Store) replayOperatorProfileAssignment(tx dbTx, req OperatorMachineProf
 		return s.rejectInvalidOperatorProfileAssignmentCache(tx, audit)
 	}
 	audit.Subject, audit.OK = receipt.DisplayName, true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次建立 assignment、desired state、job 或 revision"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "no assignment, desired state, job or revision was created again"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorMachineProfileAssignmentResult{}, err
 	}
@@ -1415,7 +1419,7 @@ func validateOperatorProfileAssignmentSuccessEvidence(tx dbTx, receipt operatorP
 		}
 	}
 	return validateOperatorProfileAssignmentAudit(tx, req, cachedTimestampForReceipt(receipt), true,
-		operatorProfileAssignmentSuccessDetail(receipt))
+		operatorProfileAssignmentSuccessDetail(receipt), legacyOperatorProfileAssignmentSuccessDetail(receipt))
 }
 
 func cachedTimestampForReceipt(receipt operatorProfileAssignmentReceipt) string {
@@ -1430,12 +1434,16 @@ func cachedTimestampForReceipt(receipt operatorProfileAssignmentReceipt) string 
 }
 
 func validateOperatorProfileAssignmentAudit(tx dbTx, req OperatorMachineProfileAssignmentRequest,
-	at string, ok bool, detail string,
+	at string, ok bool, details ...string,
 ) (bool, error) {
 	query := `SELECT COUNT(*) FROM audit_log WHERE action=? AND machine_id=? AND COALESCE(reason,'')=?
-	 AND idempotency_key=? AND request_digest=? AND outcome=? AND COALESCE(detail,'')=?`
+	 AND idempotency_key=? AND request_digest=? AND outcome=? AND COALESCE(detail,'') IN (?` +
+		strings.Repeat(",?", len(details)-1) + `)`
 	args := []any{string(AuditMachineProfileAssign), req.MachineID, truncReason(req.Reason),
-		req.IdempotencyKey, req.RequestDigest, outcomeOf(ok), truncAudit(detail, auditMaxReason)}
+		req.IdempotencyKey, req.RequestDigest, outcomeOf(ok)}
+	for _, detail := range details {
+		args = append(args, truncAudit(detail, auditMaxReason))
+	}
 	if at != "" {
 		query += ` AND at=?`
 		args = append(args, at)
@@ -1458,9 +1466,17 @@ func sameStringList(a, b []string) bool {
 }
 
 func operatorProfileAssignmentSuccessDetail(receipt operatorProfileAssignmentReceipt) string {
-	return fmt.Sprintf("profile=%s@%d；assignment_id=%s；assignment_revision=%d；jobs=%d；already_assigned=%t",
-		receipt.ProfileID, receipt.ProfileRevision, receipt.AssignmentID, receipt.AssignmentRevision,
-		len(receipt.Packages), receipt.AlreadyAssigned)
+	return profileAssignmentSuccessLine(receipt, "; ")
+}
+
+func profileAssignmentSuccessLine(receipt operatorProfileAssignmentReceipt, separator string) string {
+	return strings.Join([]string{
+		fmt.Sprintf("profile=%s@%d", receipt.ProfileID, receipt.ProfileRevision),
+		"assignment_id=" + receipt.AssignmentID,
+		fmt.Sprintf("assignment_revision=%d", receipt.AssignmentRevision),
+		fmt.Sprintf("jobs=%d", len(receipt.Packages)),
+		fmt.Sprintf("already_assigned=%t", receipt.AlreadyAssigned),
+	}, separator)
 }
 
 func operatorProfileAssignmentResult(receipt operatorProfileAssignmentReceipt) OperatorMachineProfileAssignmentResult {

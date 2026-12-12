@@ -204,14 +204,15 @@ func operatorCodeValues(t *testing.T) []string {
 // rows fail without a word.
 func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 	families := map[string]func(string) (string, bool){
-		"device sync":       canonicalOperatorDeviceSyncRejectionDetail,
-		"diagnostic noop":   canonicalOperatorDiagnosticNoopRejectionDetail,
-		"machine lifecycle": canonicalOperatorMachineLifecycleRejectionDetail,
-		"enrollment limit":  canonicalEnrollmentLimitRejectionDetail,
-		"retention cleanup": canonicalOperatorRetentionRejectionDetail,
-		"restore drill":     restoreDrillRejectionDetail,
-		"artifact fetch":    canonicalOperatorArtifactFetchRejectionDetail,
-		"deployment":        canonicalOperatorDeploymentRejectionDetail,
+		"device sync":        canonicalOperatorDeviceSyncRejectionDetail,
+		"diagnostic noop":    canonicalOperatorDiagnosticNoopRejectionDetail,
+		"machine lifecycle":  canonicalOperatorMachineLifecycleRejectionDetail,
+		"enrollment limit":   canonicalEnrollmentLimitRejectionDetail,
+		"retention cleanup":  canonicalOperatorRetentionRejectionDetail,
+		"restore drill":      restoreDrillRejectionDetail,
+		"artifact fetch":     canonicalOperatorArtifactFetchRejectionDetail,
+		"deployment":         canonicalOperatorDeploymentRejectionDetail,
+		"profile assignment": storedOperatorProfileAssignmentRejectionDetail,
 	}
 	written := make(map[string]bool)
 	check := func(family, code, sentence string) {
@@ -235,6 +236,9 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 				check(family, code, sentence)
 			}
 		}
+	}
+	if sentence, ok := storedOperatorProfileAssignmentRejectionDetail(historicalProfileReplacementCode); ok {
+		check("profile assignment", historicalProfileReplacementCode, sentence)
 	}
 	for code, sentences := range tailnetPeerIgnoreRejections {
 		for _, sentence := range sentences {
@@ -748,6 +752,85 @@ func TestOperatorDeploymentReplaysRowsWrittenInChinese(t *testing.T) {
 		}
 		rewriteSuccessLine(t, st, req.IdempotencyKey, "; ", legacyCodeSeparator)
 		replay, err := st.ApplyOperatorDeploymentCreate(req, prepare)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorProfileAssignmentReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, earlier string
+			replays       bool
+		}{
+			{"earlier wording", "機器從未回報", true},
+			{"another code's sentence", "機器已退役", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				st, machineID, _, prepared := operatorProfileAssignmentFixture(t)
+				preview, err := st.PreviewOperatorMachineProfileAssignment(machineID, "node-profile", 1, prepared)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := operatorProfileAssignmentTestRequest(machineID, preview)
+				prepare := func() (OperatorMachineProfileAssignmentPrepared, error) { return prepared, nil }
+				if _, err := st.ApplyOperatorMachineProfileAssignment(req, prepare); !isOperatorCode(err, OperatorCodeNeverObserved) {
+					t.Fatalf("first rejection err=%v", err)
+				}
+				rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorProfileAssignmentRejectPrefix,
+					OperatorCodeNeverObserved, tc.earlier)
+				_, err = st.ApplyOperatorMachineProfileAssignment(req, prepare)
+				if !tc.replays {
+					if err == nil || err.Error() != operatorProfileAssignmentCacheInvalid {
+						t.Fatalf("replay err=%v, want the cache refused", err)
+					}
+					return
+				}
+				historical, _ := historicalOperatorProfileAssignmentRejectionDetail(OperatorCodeNeverObserved)
+				wantReplayedCode(t, err, OperatorCodeNeverObserved, historical)
+			})
+		}
+	})
+	t.Run("rejection the Store no longer writes", func(t *testing.T) {
+		st, machineID, _, prepared := operatorProfileAssignmentFixture(t)
+		preview, err := st.PreviewOperatorMachineProfileAssignment(machineID, "node-profile", 1, prepared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorProfileAssignmentTestRequest(machineID, preview)
+		prepare := func() (OperatorMachineProfileAssignmentPrepared, error) { return prepared, nil }
+		if _, err := st.ApplyOperatorMachineProfileAssignment(req, prepare); !isOperatorCode(err, OperatorCodeNeverObserved) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		if _, err := st.DB().Exec(`UPDATE operator_idempotency SET error_code=? WHERE idempotency_key=?`,
+			historicalProfileReplacementCode, req.IdempotencyKey); err != nil {
+			t.Fatal(err)
+		}
+		rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorProfileAssignmentRejectPrefix,
+			historicalProfileReplacementCode, "目前已有不同 profile；請使用 replacement workflow")
+		_, err = st.ApplyOperatorMachineProfileAssignment(req, prepare)
+		historical, _ := historicalOperatorProfileAssignmentRejectionDetail(historicalProfileReplacementCode)
+		wantReplayedCode(t, err, historicalProfileReplacementCode, historical)
+	})
+	t.Run("success", func(t *testing.T) {
+		st, machineID, _, prepared := operatorProfileAssignmentFixture(t)
+		if _, err := st.DB().Exec(`INSERT INTO machine_checkins
+			(machine_id,sent_at,received_at,jobs_enabled) VALUES (?,?,?,1)`,
+			machineID, "2026-09-14T11:59:00Z", "2026-09-14T11:59:00Z"); err != nil {
+			t.Fatal(err)
+		}
+		preview, err := st.PreviewOperatorMachineProfileAssignment(machineID, "node-profile", 1, prepared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorProfileAssignmentTestRequest(machineID, preview)
+		prepare := func() (OperatorMachineProfileAssignmentPrepared, error) { return prepared, nil }
+		if _, err := st.ApplyOperatorMachineProfileAssignment(req, prepare); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, "; ", legacyCodeSeparator)
+		replay, err := st.ApplyOperatorMachineProfileAssignment(req, prepare)
 		if err != nil || !replay.Replayed {
 			t.Fatalf("replay=%+v err=%v", replay, err)
 		}

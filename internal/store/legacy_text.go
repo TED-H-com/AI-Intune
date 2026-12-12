@@ -123,6 +123,23 @@ var legacyText = map[string]string{
 	"deployment channel must be canary or stable.":                                             "deployment channel 只接受 canary 或 stable",
 	// Already English then; only its separator was fullwidth.
 	deploymentContinueRefusedDetail: deploymentContinueRefusedDetail,
+
+	// Machine profile assignment.
+	"The machine, profile or execution plan is invalid.":                                                          "machine、profile 或 execution plan 不合法",
+	"The machine, profile, material, job occupancy or revision changed. Preview again.":                           "machine、profile、material、job occupancy 或 revision 已變更；請重新預覽",
+	"The profile cannot be resolved for this machine's platform.":                                                 "profile 無法在這台機器的平台解析",
+	"The machine's operating system or architecture is not recognized. Check what the agent reports.":             "機器的作業系統或架構資料無法辨識；請確認 agent 回報",
+	"The agent has no adapter or runnable package for this machine's platform, so no profile job can be created.": "agent 沒有支援這台機器平台的 adapter 或可執行套件；不可建立 profile job",
+	"Profile version not found. Choose the profile again.":                                                        "找不到指定的 profile 版本；請重新選擇 profile",
+	"The profile includes an adapter the agent does not support.":                                                 "profile 包含 agent 不支援的 adapter",
+	"The profile's artifact bytes are not available.":                                                             "profile artifact bytes 不可用",
+	"The profile's artifact does not match its manifest identity.":                                                "profile artifact 與 manifest identity 不一致",
+	"The machine is retired.":                          "機器已退役",
+	"The machine has never reported.":                  "機器從未回報",
+	"The machine has a job that has not finished.":     "機器已有未終態 job",
+	"The agent has not reported whether it runs jobs.": "agent 尚未回報工作單執行狀態",
+	"The agent does not run jobs.":                     "agent 工作單執行未啟用",
+	profileReplacementRequiredDetail:                   "目前已有不同 profile；請使用 replacement workflow",
 }
 
 // legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
@@ -171,4 +188,10 @@ func legacyArtifactFetchSuccessDetail(receipt operatorArtifactFetchReceipt) stri
 // action as the Store wrote it before.
 func legacyOperatorDeploymentSuccessDetail(receipt operatorDeploymentReceipt) string {
 	return deploymentSuccessLine(receipt, legacyCodeSeparator)
+}
+
+// legacyOperatorProfileAssignmentSuccessDetail is the success line of a
+// machine profile assignment as the Store wrote it before.
+func legacyOperatorProfileAssignmentSuccessDetail(receipt operatorProfileAssignmentReceipt) string {
+	return profileAssignmentSuccessLine(receipt, legacyCodeSeparator)
 }
