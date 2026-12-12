@@ -83,7 +83,7 @@ func (s *Server) installReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "install_report.html", page{
-		Title: "每機安裝狀態", Nav: "install-report",
+		TitleText: localized("reports.install.heading"), Nav: "install-report",
 		Now:           time.Now().Local().Format("2006-01-02 15:04"),
 		InstallReport: buildInstallReportView(report),
 	})

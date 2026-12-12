@@ -70,7 +70,7 @@ func installPageFleet(t *testing.T, st *store.Store) (matching, older, unassigne
 func TestTheInstallPageLeadsWithWhatDisagrees(t *testing.T) {
 	s, st := newServer(t)
 	_, older, _ := installPageFleet(t, st)
-	rec := webRequest(t, s, "/reports/install")
+	rec := getWithLanguage(t, s, "/reports/install", nil, "zh-Hant")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -106,7 +106,7 @@ func TestTheInstallPageLeadsWithWhatDisagrees(t *testing.T) {
 func TestTheInstallPageNeverCallsAnOlderAssignmentAFailure(t *testing.T) {
 	s, st := newServer(t)
 	installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	for _, banned := range []string{"落後", "裝失敗", "安裝失敗", "裝不起來"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("畫面上出現了判決字眼 %q", banned)
@@ -124,7 +124,7 @@ func TestTheInstallPageNeverCallsAnOlderAssignmentAFailure(t *testing.T) {
 func TestTheInstallPageSaysNeverAssignedInsteadOfLeavingABlank(t *testing.T) {
 	s, st := newServer(t)
 	installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	matrix := strings.Index(body, `id="matrix"`)
 	states := strings.Index(body, `id="states"`)
 	if matrix < 0 || states < 0 || matrix > states {
@@ -246,7 +246,7 @@ func TestTheInstallPageRejectsAQueryItCannotHonour(t *testing.T) {
 func TestTheInstallPageAsksWhichFileBeforeItAsksWhoDisagrees(t *testing.T) {
 	s, st := newServer(t)
 	_, older, _ := installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	misattributed := strings.Index(body, `id="misattributed"`)
 	differing := strings.Index(body, `id="differing"`)
 	if misattributed < 0 || differing < 0 || misattributed > differing {
@@ -277,7 +277,7 @@ func TestTheInstallPageAsksWhichFileBeforeItAsksWhoDisagrees(t *testing.T) {
 func TestTheInstallPageListsTheRowThatLinesUpButRunsAnotherFile(t *testing.T) {
 	s, st := newServer(t)
 	installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	misattributed := strings.Index(body, `id="misattributed"`)
 	differing := strings.Index(body, `id="differing"`)
 	if misattributed < 0 || differing < 0 {
@@ -305,7 +305,7 @@ func TestTheInstallPageListsTheRowThatLinesUpButRunsAnotherFile(t *testing.T) {
 func TestTheInstallPageCountsTheVersionsThatAreNotRunningOnTheSummaryAndTheMatrix(t *testing.T) {
 	s, st := newServer(t)
 	installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	report, err := s.operator.InstallReport(time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +335,7 @@ func TestTheInstallPageCountsTheVersionsThatAreNotRunningOnTheSummaryAndTheMatri
 func TestTheInstallPageListsEveryWayAVersionCanNameAFile(t *testing.T) {
 	s, st := newServer(t)
 	installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	runtimes := strings.Index(body, `id="runtimes"`)
 	if runtimes < 0 {
 		t.Fatal(`找不到 id="runtimes"`)
@@ -361,7 +361,7 @@ func TestTheInstallPageListsEveryWayAVersionCanNameAFile(t *testing.T) {
 func TestTheInstallPageLeavesTheRuntimeColumnEmptyWhereNothingWasSeen(t *testing.T) {
 	s, st := newServer(t)
 	installPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/install").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/install", nil, "zh-Hant").Body.String())
 	report, err := s.operator.InstallReport(time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

@@ -100,7 +100,7 @@ func exportRows(t *testing.T, body string) [][]string {
 // 自己的名字、回答什麼、範圍多大、看得到多遠，而且那個連結要真的存在。
 func TestTheReportsPageNamesEveryReportAndWhereItGoes(t *testing.T) {
 	s, _ := newServer(t)
-	body := get(t, s, "/reports")
+	body := getInLanguage(t, s, "/reports", "zh-Hant")
 	index := reportIndexNow(t)
 	for _, entry := range index.Entries {
 		if !strings.Contains(body, `href="`+entry.Path+`"`) {
