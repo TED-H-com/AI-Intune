@@ -540,6 +540,8 @@ var messages = map[string]message{
 	"flows.apps.refusal.registry_check":                {"The registry metadata could not be checked, so nothing was queued. Retry with the same confirmation.", "Registry metadata 驗證失敗；request 未入列；使用相同確認重試。"},
 	"flows.apps.refusal.fetch_target":                  {"Enter a valid package name and its exact version.", "Artifact name 或 exact version 不合法。"},
 	"flows.apps.refusal.registry_changed":              {"The registry metadata changed. Preview again before you confirm.", "Registry metadata 已改變；請重新 Preview 後再確認。"},
+	"flows.apps.refusal.registry_unreachable":          {"The Hub could not reach the package source. Check that the Hub has direct outbound HTTPS, then preview again.", "Hub 連不到套件來源。請確認 Hub 可以直接對外連線 HTTPS，再重新預覽。"},
+	"flows.apps.refusal.version_not_found":             {"The package source has no such version. Check the exact version, then preview again.", "套件來源沒有這個版本。請確認完整版本，再重新預覽。"},
 	"flows.cancel":                                     {"Cancel", "取消"},
 	"flows.apply":                                      {"Apply", "套用"},
 	"flows.field.reason":                               {"Reason", "理由"},

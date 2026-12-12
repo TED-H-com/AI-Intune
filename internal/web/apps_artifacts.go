@@ -654,6 +654,10 @@ func artifactFetchWebError(err error, preview bool) (int, localizedText) {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout, localized("flows.apps.refusal.registry_timeout")
+	case errors.Is(err, artifact.ErrRegistryUnreachable):
+		return http.StatusBadGateway, localized("flows.apps.refusal.registry_unreachable")
+	case errors.Is(err, artifact.ErrVersionNotFound):
+		return http.StatusNotFound, localized("flows.apps.refusal.version_not_found")
 	case errors.Is(err, artifact.ErrRegistryPolicy), errors.Is(err, artifact.ErrMetadataInvalid),
 		errors.Is(err, artifact.ErrMetadataTooLarge):
 		return http.StatusBadGateway, localized("flows.apps.refusal.registry_policy")

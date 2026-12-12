@@ -352,7 +352,7 @@ func (f *AntigravityFetcher) readManifest(ctx context.Context, platform string) 
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return document, fmt.Errorf("%w: read Antigravity manifest: %v", ErrMetadataInvalid, err)
+		return document, sourceUnreachable("Antigravity manifest", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

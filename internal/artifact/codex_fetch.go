@@ -257,12 +257,12 @@ func (f *CodexFetcher) PreviewPlan(ctx context.Context, version string) (CodexFe
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return CodexFetchPlan{}, fmt.Errorf("%w: read Codex release: %v", ErrMetadataInvalid, err)
+		return CodexFetchPlan{}, sourceUnreachable("Codex release", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return CodexFetchPlan{}, fmt.Errorf("%w: Codex release returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return CodexFetchPlan{}, sourceStatusError("Codex release", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return CodexFetchPlan{}, fmt.Errorf("%w: Codex release Content-Encoding is not identity", ErrMetadataInvalid)
