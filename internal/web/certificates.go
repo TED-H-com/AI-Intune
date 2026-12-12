@@ -60,7 +60,7 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			s.renderActionStatus(w, r, 400, "Certificates", "Unable to save certificate monitor", "Check the fields or reload the page if another operator changed this monitor.", "/tenant/certificates")
+			s.renderRefusal(w, r, http.StatusBadRequest, "Certificates", "/tenant/certificates", localized("flows.certificates.save_failed"), localized("flows.certificates.save_failed.detail"))
 			return
 		}
 		http.Redirect(w, r, "/tenant/certificates", http.StatusSeeOther)

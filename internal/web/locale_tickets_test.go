@@ -263,3 +263,50 @@ func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusalPagesFollowTheRequestLanguage covers the refusal pages that
+// deployments, certificates, loops and disk setup return, which used to pass
+// fixed text to a page declared Traditional Chinese.
+func TestRefusalPagesFollowTheRequestLanguage(t *testing.T) {
+	s, st := newServer(t)
+	machine := onlineMachine(t, st, "refusal-host")
+	create := url.Values{"channel": {"canary"}, "version": {"1.2.3"}, "artifact_sha256": {strings.Repeat("a", 64)},
+		"batch_size": {"0"}, "execution_timeout_seconds": {"60"}, "irreversible": {"false"}}
+	control := url.Values{"preview_digest": {"sha256:x"}, "expected_control_revision": {"one"}, "expected_opened_batch": {"0"},
+		"idempotency_key": {"refusal-key"}, "confirm_channel": {"canary"}}
+	for _, test := range []struct {
+		path   string
+		form   url.Values
+		status int
+		says   []localizedText
+	}{
+		{"/deployments/preview", create, http.StatusBadRequest,
+			[]localizedText{localized("deployment.refusal.create_preview"), localized("deployment.form.batch_size")}},
+		{"/deployments/missing-deployment/skip-failed-batch-preview", url.Values{"reason": {""}}, http.StatusBadRequest,
+			[]localizedText{localized("deployment.refusal.skip_preview"), localized("deployment.refusal.skip_reason")}},
+		{"/deployments/missing-deployment/continue", control, http.StatusBadRequest,
+			[]localizedText{localized("deployment.refusal.action"), localized("deployment.form.revision")}},
+		{"/attention/loops", url.Values{"action": {"policy"}, "threshold": {"0"}, "window_seconds": {"60"}}, http.StatusBadRequest,
+			[]localizedText{localized("flows.loops.update_failed"), localized("flows.loops.update_failed.detail")}},
+		{"/tenant/certificates", url.Values{"operation": {"delete"}, "id": {"missing-monitor"}, "revision": {"1"}}, http.StatusBadRequest,
+			[]localizedText{localized("flows.certificates.save_failed"), localized("flows.certificates.save_failed.detail")}},
+		{"/machines/" + machine + "/disks/approve", url.Values{"device": {"/dev/sdz"}}, http.StatusBadRequest,
+			[]localizedText{localized("flows.disk_setup.failed")}},
+	} {
+		for _, tag := range []string{"en", "zh-Hant"} {
+			rec := adminRequestInLanguage(t, s, http.MethodPost, test.path, test.form, tag)
+			body := rec.Body.String()
+			if rec.Code != test.status || rec.Header().Get("Content-Language") != tag || submatch(htmlLangRE, body) != tag {
+				t.Errorf("%s %s: status=%d Content-Language=%q <html lang>=%q, want %d:\n%s", tag, test.path, rec.Code,
+					rec.Header().Get("Content-Language"), submatch(htmlLangRE, body), test.status, tail(body, 400))
+				continue
+			}
+			assertOneLanguage(t, tag+" "+test.path, body, tag)
+			for _, want := range test.says {
+				if want := mustText(t, navigationLocale(tag), want.ID, want.Args...); !strings.Contains(html.UnescapeString(body), want) {
+					t.Errorf("%s %s does not say %q", tag, test.path, want)
+				}
+			}
+		}
+	}
+}

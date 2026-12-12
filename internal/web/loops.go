@@ -64,7 +64,7 @@ func (s *Server) loopAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.renderActionStatus(w, r, 400, "Loops", "Unable to update loop evidence", "Check the policy bounds or reload the episode.", "/attention/loops")
+		s.renderRefusal(w, r, http.StatusBadRequest, "Loops", "/attention/loops", localized("flows.loops.update_failed"), localized("flows.loops.update_failed.detail"))
 		return
 	}
 	http.Redirect(w, r, "/attention/loops", http.StatusSeeOther)

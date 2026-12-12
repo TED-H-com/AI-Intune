@@ -75,7 +75,8 @@ func (s *Server) diskSetup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.renderActionStatus(w, r, 400, "Disk setup", "Disk setup was not approved", err.Error(), "/machines/"+url.PathEscape(id)+"#disks")
+		s.renderRefusal(w, r, http.StatusBadRequest, "Disk setup", "/machines/"+url.PathEscape(id)+"#disks", localized("flows.disk_setup.failed"),
+			englishSourceText{err.Error(), localized("flows.disk_setup.failed.detail")})
 		return
 	}
 	http.Redirect(w, r, "/machines/"+url.PathEscape(id)+"#disks", http.StatusSeeOther)
