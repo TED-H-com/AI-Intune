@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"time"
 )
 

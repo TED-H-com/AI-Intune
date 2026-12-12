@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 // assignmentFleet 是一個造得出「現在誰身上有哪一份 profile」的帳本。

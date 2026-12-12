@@ -21,15 +21,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentlink"
+	"github.com/TED-H-com/AI-Intune/internal/agentpty"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/web/terminalassets"
 	"github.com/coder/websocket"
-	"github.com/teddashh/AI-Intune/internal/agentlink"
-	"github.com/teddashh/AI-Intune/internal/agentpty"
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/web"
-	"github.com/teddashh/AI-Intune/internal/web/terminalassets"
 )
 
 const operatorTerminalUser = "user-1"

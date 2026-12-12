@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // ⚠ 2 是因為每一列多了 Runtime：一個 strict decoder 對著沒有那個欄位的版本會整份

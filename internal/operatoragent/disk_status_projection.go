@@ -1,8 +1,8 @@
 package operatoragent
 
 import (
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Status evidence is agent supplied. Only fixed categories and numeric fields

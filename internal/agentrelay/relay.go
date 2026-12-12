@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/teddashh/AI-Intune/internal/sessionid"
+	"github.com/TED-H-com/AI-Intune/internal/sessionid"
 )
 
 const (

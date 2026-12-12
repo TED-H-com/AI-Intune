@@ -5,7 +5,7 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/teddashh/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
 )
 
 type ChannelBinding struct {

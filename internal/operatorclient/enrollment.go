@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // EnrollmentReport reads which of the machines this Hub was told to manage have

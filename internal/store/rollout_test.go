@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/expect"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const rolloutTestOpenClawSpec = `{"kind":"openclaw","version":"2026.9.2"}`

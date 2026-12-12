@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/diskreport"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 type DiskQuarantineItem struct {

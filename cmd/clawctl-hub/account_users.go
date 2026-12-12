@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 var userPatterns = []string{"GET /account/users", "POST /account/users/create", "POST /account/users/disable", "POST /account/users/enable", "POST /account/users/email", "POST /account/users/rename"}

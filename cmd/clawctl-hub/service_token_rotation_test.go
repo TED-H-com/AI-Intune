@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/teddashh/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestServiceTokenFormFieldsAndErrors(t *testing.T) {

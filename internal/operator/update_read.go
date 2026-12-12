@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operatorendpoint"
+	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
 )
 
 func TestParseTailscaleAndTunnel(t *testing.T) {

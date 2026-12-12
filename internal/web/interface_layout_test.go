@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func TestPrimaryNavigationTracksNestedPages(t *testing.T) {

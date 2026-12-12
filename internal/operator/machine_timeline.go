@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 一台機器的事件時間軸。

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 // Retire 的完成判準是三件事同時成立：

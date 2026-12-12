@@ -12,11 +12,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
-	"github.com/teddashh/AI-Intune/internal/rollout"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // Tool is one MCP/CLI operation. InputSchema is a JSON Schema object.

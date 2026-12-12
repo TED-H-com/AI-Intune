@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
 )
 
 func TestProviders(t *testing.T) {

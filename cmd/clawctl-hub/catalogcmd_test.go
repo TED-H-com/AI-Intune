@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func catalogCLIFixture(t *testing.T) (jobsFixture, artifactSidecar, artifactSidecar, *httptest.Server, machineCommandDeps) {

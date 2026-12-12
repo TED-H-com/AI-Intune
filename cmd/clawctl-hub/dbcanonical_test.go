@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
 )
 
 func TestCanonicalServeDBPathMakesRelativeFlagSafeForArtifactConstructor(t *testing.T) {

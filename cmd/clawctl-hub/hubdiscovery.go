@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operatorendpoint"
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 	"golang.org/x/sys/unix"
 )
 

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // Change reads deliberately do not expose store.Change. That legacy type is a

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
 )
 
 // complianceActions decides what one policy's consequences are doing to one

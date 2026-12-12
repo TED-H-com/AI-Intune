@@ -1,7 +1,7 @@
 package operator
 
 import (
-	"github.com/teddashh/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
 	"time"
 )
 

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func createOperatorReadJob(t *testing.T, st *store.Store, machineID, displayName, marker string) string {

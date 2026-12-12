@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func (h *hub) handleOfflineAlertSettings(w http.ResponseWriter, r *http.Request) {

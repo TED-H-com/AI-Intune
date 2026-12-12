@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/compliance"
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 var jobsTestNow = time.Date(2026, 9, 6, 16, 0, 0, 0, time.UTC)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
 )
 
 func (s *Store) Certificates() ([]certificates.Monitor, error) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
 )
 
 type recordingLink struct {

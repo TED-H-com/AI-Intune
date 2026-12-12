@@ -2,7 +2,7 @@ package probe
 
 import (
 	"context"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"os"
 	"path/filepath"
 	"runtime"

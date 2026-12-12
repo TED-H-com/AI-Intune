@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/rollout"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // advanceDeployments 做一輪批次判決。SQLite 的 target.job_id 是冪等鍵，

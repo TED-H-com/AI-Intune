@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 func at(base time.Time, offset time.Duration) time.Time { return base.Add(offset) }

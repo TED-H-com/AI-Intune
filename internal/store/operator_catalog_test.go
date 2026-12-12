@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 func operatorCatalogRequest(t *testing.T, key string) OperatorCatalogManifestRequest {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
 )
 
 func TestDiscordSendAndHealth(t *testing.T) {

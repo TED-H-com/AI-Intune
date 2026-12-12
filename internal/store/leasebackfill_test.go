@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 // 舊版 Hub 的終態 UPDATE 沒清租約欄位，帳本上留著「終態卻仍有持有者」的列。

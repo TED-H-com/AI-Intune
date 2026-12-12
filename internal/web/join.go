@@ -4,18 +4,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	joinscript "github.com/teddashh/AI-Intune/ops/join"
+	joinscript "github.com/TED-H-com/AI-Intune/ops/join"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agenthub"
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 func (s *Server) ConfigureJoinFromEnv() error {

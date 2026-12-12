@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 const offlineAlertSettingsPath = "/v1/operator/offline-alert-settings"

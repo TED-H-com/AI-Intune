@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func TestClaudeCodeExecutorActivatesAndReusesExactRelease(t *testing.T) {

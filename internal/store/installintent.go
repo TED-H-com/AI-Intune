@@ -22,7 +22,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // InstallIntent 是一個 scope 上、一個資源的最後一筆安裝意圖。

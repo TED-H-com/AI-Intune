@@ -3,8 +3,8 @@ package operatorclient
 import (
 	"context"
 	"errors"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
 	"slices"
 	"sort"

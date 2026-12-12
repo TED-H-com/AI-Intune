@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func writeJobTestArtifact(t *testing.T, dir, version, seed string) artifactSidecar {

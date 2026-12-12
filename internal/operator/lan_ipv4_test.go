@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/netidentity"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/netidentity"
 )
 
 func TestLANIPv4ProjectionAndLegacyIdentity(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // 一個認不得的參數，不准變成「那就跑 daemon 吧」。

@@ -1,7 +1,7 @@
 package store
 
 import (
-	"github.com/teddashh/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
 	"testing"
 	"time"
 )

@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
-	"github.com/teddashh/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
 )
 
 func blockJobs(grace int) compliance.Action {

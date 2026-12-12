@@ -11,7 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // cmdReportInstall 印出「我叫哪幾台裝什麼、我在它們上面看到什麼、哪幾格對不起來」。

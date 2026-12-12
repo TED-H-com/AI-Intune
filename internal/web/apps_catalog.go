@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 type catalogArtifactOption struct {

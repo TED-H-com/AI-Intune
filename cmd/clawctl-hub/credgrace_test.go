@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // 一張剛過期、還在等它自己續回來的短命票，不進早報；過了一個壽命還沒續，才進。

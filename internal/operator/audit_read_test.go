@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func newOperatorAuditReadStore(t *testing.T) *store.Store {

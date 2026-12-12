@@ -2,7 +2,7 @@ package store
 
 import (
 	"database/sql"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 // ReadReportReceipt is source evidence for the operator's allowlisted projection.
