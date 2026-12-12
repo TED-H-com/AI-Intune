@@ -11,7 +11,7 @@ import (
 func TestMachineLANIPv4(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "lan-fixture")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if dir := os.Getenv("CLAWCTL_LAN_SCREENSHOT_DIR"); dir != "" {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
@@ -25,7 +25,7 @@ func TestMachineLANIPv4(t *testing.T) {
 	if err := st.RecordObservation(id, b, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	body = get(t, s, "/machines/"+id)
+	body = getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, value := range []string{"LAN 位址", "192.168.10.3", "10.1.2.3", "2 筆無效或重複"} {
 		if !strings.Contains(body, value) {
 			t.Errorf("missing %q", value)

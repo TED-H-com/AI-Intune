@@ -54,7 +54,7 @@ func TestTheAssignedUserOnALinkedMachineGetsAnOpenTerminalForm(t *testing.T) {
 	assignMachinePageUser(t, st, id, "42", "owner@example.com")
 	linkMachinePage(t, s, id)
 
-	first := get(t, s, "/machines/"+id)
+	first := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	panel := actionsPanel(first)
 	if !strings.Contains(panel, `href="#action-terminal">開啟終端</a>`) {
 		t.Fatalf("動作目錄沒有把開啟終端連到終端段落：\n%s", panel)
@@ -80,7 +80,7 @@ func TestTheAssignedUserOnALinkedMachineGetsAnOpenTerminalForm(t *testing.T) {
 		t.Fatalf("終端段落少了後果或按鈕：\n%s", form)
 	}
 
-	second := terminalForm(t, get(t, s, "/machines/"+id))
+	second := terminalForm(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	if hiddenFormValue(t, second, "session_id") == sessionID || hiddenFormValue(t, second, "idempotency_key") == key {
 		t.Fatal("兩次渲染用了同一組開啟識別碼")
 	}
@@ -103,7 +103,7 @@ func TestAMachinePageWithNoTerminalRegistryStillRendersTheBlockedRow(t *testing.
 
 func assertOpenTerminalBlockedWithoutAForm(t *testing.T, s *Server, id string) {
 	t.Helper()
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	panel := actionsPanel(body)
 	if !strings.Contains(panel, "<td>開啟終端</td>") || strings.Contains(panel, `href="#action-terminal"`) {
 		t.Fatalf("被擋的開啟終端不該是連結：\n%s", panel)
@@ -122,16 +122,16 @@ func TestAnotherUserSeesNoOpenTerminalRow(t *testing.T) {
 	plain := onlineMachine(t, st, "samplehub1")
 	id := onlineMachine(t, st, "sampleagent1")
 	assignMachinePageUser(t, st, id, "99", "other@example.com")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if strings.Contains(body, "開啟終端") || strings.Contains(body, `id="action-terminal"`) {
 		t.Fatalf("別人的機器列出了開啟終端：\n%s", actionsTable(body))
 	}
-	plainBody := get(t, s, "/machines/"+plain)
+	plainBody := getInLanguage(t, s, "/machines/"+plain, "zh-Hant")
 	if actionsTable(body) != actionsTable(plainBody) {
 		t.Fatalf("其餘動作表變了：\n%s", actionsTable(body))
 	}
-	if !strings.Contains(actionsPanel(body), "現在可用 <strong>6</strong> 項，被擋 <strong>1</strong> 項。") ||
-		!strings.Contains(actionsPanel(plainBody), "現在可用 <strong>6</strong> 項，被擋 <strong>1</strong> 項。") {
+	if !strings.Contains(actionsPanel(body), "現在可用 6 項，被擋 1 項。") ||
+		!strings.Contains(actionsPanel(plainBody), "現在可用 6 項，被擋 1 項。") {
 		t.Fatalf("動作張數變了：\n%s", actionsPanel(body))
 	}
 }

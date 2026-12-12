@@ -3,6 +3,7 @@ package web
 import (
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -125,25 +126,72 @@ func findingText(f state.Finding) chineseSourceText {
 // device's state and facts, or, for a device that needs attention, from the
 // finding the judge promoted to its reason.
 func judgeReasonText(machine store.MachineRow) chineseSourceText {
-	standIn := localized(shortJudgeReason(machine.Reason, "attention.judge"))
-	switch machine.State {
+	return judgementReasonText(machine.State, machine.Reason, machine.Facts.LastCheckinReceived, machine.Findings)
+}
+
+// detailJudgeReasonText is judgeReasonText for the single-device page.
+func detailJudgeReasonText(j operator.MachineJudgement, m operator.MachineMonitor) chineseSourceText {
+	var lastCheckin time.Time
+	if m.LastCheckinReceivedAt != nil {
+		lastCheckin = *m.LastCheckinReceivedAt
+	}
+	return judgementReasonText(j.State, j.Reason.Text, lastCheckin, detailFindings(j))
+}
+
+func judgementReasonText(s state.State, reason string, lastCheckin time.Time, findings []state.Finding) chineseSourceText {
+	standIn := localized(shortJudgeReason(reason, "attention.judge"))
+	switch s {
 	case state.Online:
-		standIn = localized("dashboard.reason.online", relativeTime(machine.Facts.LastCheckinReceived))
+		standIn = localized("dashboard.reason.online", relativeTime(lastCheckin))
 	case state.Unreachable:
-		standIn = localized("dashboard.reason.unreachable", relativeTime(machine.Facts.LastCheckinReceived))
+		standIn = localized("dashboard.reason.unreachable", relativeTime(lastCheckin))
 	case state.NeverReported:
 		standIn = localized("dashboard.reason.never_reported")
 	case state.IdentityConflict:
 		standIn = localized("dashboard.reason.identity_conflict")
 	case state.Degraded:
-		for _, f := range machine.Findings {
-			if f.Message == machine.Reason {
+		for _, f := range findings {
+			if f.Message == reason {
 				standIn = localized(findingSummaryID(f))
 				break
 			}
 		}
 	}
-	return chineseSourceText{machine.Reason, standIn}
+	return chineseSourceText{reason, standIn}
+}
+
+// stateSpanReasonText is the judge reason of a past state. Only its wording
+// is kept, so the stand-in comes from the state and that wording.
+func stateSpanReasonText(span operator.MachineStateSpan) chineseSourceText {
+	id := shortJudgeReason(span.Reason.Text, "attention.judge")
+	switch span.State {
+	case state.Online:
+		id = "machine.history.reason.online"
+	case state.Unreachable:
+		id = "machine.history.reason.unreachable"
+	case state.NeverReported:
+		id = "dashboard.reason.never_reported"
+	case state.IdentityConflict:
+		id = "dashboard.reason.identity_conflict"
+	}
+	return chineseSourceText{span.Reason.Text, localized(id)}
+}
+
+// machineFindingText is findingText for a finding on the single-device page.
+func machineFindingText(f operator.MachineFinding) chineseSourceText {
+	return findingText(machineFinding(f))
+}
+
+func machineFinding(f operator.MachineFinding) state.Finding {
+	return state.Finding{Kind: f.Kind, Severity: f.Severity, Advisory: f.Advisory, Message: f.Message.Text}
+}
+
+func detailFindings(j operator.MachineJudgement) []state.Finding {
+	findings := make([]state.Finding, 0, len(j.Findings.Items))
+	for _, f := range j.Findings.Items {
+		findings = append(findings, machineFinding(f))
+	}
+	return findings
 }
 
 // deadSignalText is an evidence check's finding. Its stand-in names what the
@@ -181,11 +229,7 @@ func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvid
 			credentials = append(credentials, state.CredFact{Provider: c.Provider.Text, Status: string(c.Status), ExpiresAt: c.ExpiresAt})
 		}
 	}
-	var findings []state.Finding
-	for _, f := range j.Findings.Items {
-		findings = append(findings, state.Finding{Kind: f.Kind, Severity: f.Severity, Advisory: f.Advisory, Message: f.Message.Text})
-	}
-	return attentionReasons(j.State, credentials, findings, j.Reason.Text)
+	return attentionReasons(j.State, credentials, detailFindings(j), j.Reason.Text)
 }
 
 // shortJudgeReason recognizes Hub judge wording but only returns the catalog
