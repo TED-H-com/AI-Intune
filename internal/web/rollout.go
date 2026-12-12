@@ -473,6 +473,7 @@ var deploymentBlockerIDs = map[string]string{
 	"control_revision_exhausted":          "deployment.blocker.control_revision_exhausted",
 	"failed_batch_requires_explicit_skip": "deployment.blocker.failed_batch_requires_explicit_skip",
 	"opened_batch_not_failed":             "deployment.blocker.opened_batch_not_failed",
+	"artifact_not_available":              "maintenance.updates.blocker.artifact_not_available",
 }
 
 // deploymentBlocker is a blocker token's label. A token the catalog does not
@@ -815,10 +816,9 @@ type updateArtifactRow struct {
 }
 
 type channelPreview struct {
-	Artifact         updateArtifactRow
-	Summary          string
-	Promote          string
-	PromotionTargets []operator.DeploymentPromotionIndependentTargetPreview
+	Artifact  updateArtifactRow
+	Summary   localizedText
+	Promotion *operator.DeploymentPromotionPreview
 }
 
 func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
@@ -856,13 +856,10 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	artifactRows := make(map[string]updateArtifactRow, len(result.Artifacts.Items))
 	for _, item := range result.Artifacts.Items {
 		row := updateArtifactRow{
-			ArtifactID: item.ArtifactID, Version: pointerString(item.Version, "未知"),
-			SHA256: "未知", EnginesNode: pointerString(item.EnginesNode, "未宣告"),
+			ArtifactID: item.ArtifactID, Version: pointerString(item.Version),
+			SHA256: pointerString(item.SHA256), EnginesNode: pointerString(item.EnginesNode),
 			FetchedAt: item.FetchedAt, Status: item.Status,
 			DeploymentReferences: item.DeploymentReferences, ActiveDeploymentReferences: item.ActiveDeploymentReferences,
-		}
-		if item.SHA256 != nil {
-			row.SHA256 = *item.SHA256
 		}
 		if item.SizeBytes != nil {
 			row.Size = *item.SizeBytes
@@ -877,34 +874,28 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	for _, channel := range result.Channels {
 		block := channelUpdate{Name: channel.Name, Members: channel.Members, Latest: channel.LatestDeployment}
 		for _, item := range channel.Previews {
-			preview := channelPreview{Artifact: artifactRows[item.Artifact.ArtifactID]}
-			if item.Plan == nil {
-				preview.Summary = "無法建立 rollout 預覽（" + strings.Join(item.Blockers, "、") + "）"
-			} else {
-				preview.Summary = fmt.Sprintf("影響 %d 台，衝突 %d，缺套件 %d，unreachable %d",
-					item.Plan.Impact, item.Plan.Conflicts, item.Plan.MissingPackages, item.Plan.Unreachable)
-				if item.Plan.UnknownNodes > 0 {
-					preview.Summary += fmt.Sprintf("，node 版本未知 %d", item.Plan.UnknownNodes)
-				}
-			}
-			if item.Promotion != nil {
-				if item.Promotion.Allowed {
-					preview.Promote = "stable promote gate 已通過"
-				} else {
-					preview.Promote = "stable promote 鎖著（" + strings.Join(item.Promotion.Blockers, "、") + "）"
-				}
-				if item.Promotion.EarliestAt != nil {
-					preview.Promote += "；最早 " + item.Promotion.EarliestAt.Local().Format("2006-01-02 15:04")
-				}
-				preview.Promote += fmt.Sprintf("；跨故障域 verifier %d / %d 台通過",
-					item.Promotion.IndependentPassedTargets, len(item.Promotion.IndependentTargets))
-				preview.PromotionTargets = item.Promotion.IndependentTargets
-			}
-			block.Previews = append(block.Previews, preview)
+			block.Previews = append(block.Previews, channelPreview{
+				Artifact: artifactRows[item.Artifact.ArtifactID], Summary: updatePlanText(item), Promotion: item.Promotion,
+			})
 		}
 		view.Channels = append(view.Channels, block)
 	}
-	s.render(w, r, "updates.html", page{Title: "更新", Nav: "updates", Now: now.Local().Format("2006-01-02 15:04"), Updates: view})
+	s.render(w, r, "updates.html", page{Title: "更新", TitleText: localized("maintenance.updates.heading"), Nav: "updates",
+		Now: now.Local().Format("2006-01-02 15:04"), Updates: view})
+}
+
+// updatePlanText is the rollout plan an Updates preview counted, or the
+// blockers that kept the Hub from counting one.
+func updatePlanText(item operator.UpdateArtifactPreview) localizedText {
+	plan := item.Plan
+	switch {
+	case plan == nil:
+		return localized("maintenance.updates.preview.blocked", deploymentBlockers(item.Blockers))
+	case plan.UnknownNodes > 0:
+		return localized("maintenance.updates.preview.plan_unknown_node",
+			plan.Impact, plan.Conflicts, plan.MissingPackages, plan.Unreachable, plan.UnknownNodes)
+	}
+	return localized("maintenance.updates.preview.plan", plan.Impact, plan.Conflicts, plan.MissingPackages, plan.Unreachable)
 }
 
 func parseUpdatesPageRequest(r *http.Request) (updatesPageRequest, error) {
@@ -971,9 +962,9 @@ func updatesPageURL(section, cursor string) string {
 	return (&url.URL{Path: "/updates", RawQuery: values.Encode(), Fragment: fragment}).String()
 }
 
-func pointerString(value *string, fallback string) string {
-	if value == nil || *value == "" {
-		return fallback
+func pointerString(value *string) string {
+	if value == nil {
+		return ""
 	}
 	return *value
 }

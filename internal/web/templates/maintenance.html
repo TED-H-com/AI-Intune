@@ -1,88 +1,88 @@
 {{define "maintenance.html"}}{{template "head" .}}
-{{$m := .Maintenance}}
+{{$m := .Maintenance}}{{$t := .Locale}}
 <div class="page-heading">
-  <div><h1>維護</h1><p>檢視資料保留與還原演練的目前狀態。</p></div>
+  <div><h1>{{$t.T "maintenance.heading"}}</h1><p>{{$t.T "maintenance.summary"}}</p></div>
 </div>
 
 <div class="metric-grid">
-  <div class="metric-card"><div class="metric-label">觀測資料</div><div class="metric-value" style="font-size:25px">{{$m.Observations}}</div><div class="metric-note">超過期限才進入清理範圍</div></div>
-  <div class="metric-card"><div class="metric-label">機器心跳</div><div class="metric-value" style="font-size:25px">{{$m.Checkins}}</div><div class="metric-note">每台最新一筆永遠保留</div></div>
-  <div class="metric-card"><div class="metric-label">票的占用帳</div><div class="metric-value" style="font-size:25px">{{$m.Occupancy}}</div><div class="metric-note">保留年度趨勢所需資料</div></div>
-  <div class="metric-card"><div class="metric-label">Retention revision</div><div class="metric-value">{{$m.Status.Revision}}</div><div class="metric-note">每次完成清理後遞增</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.observations"}}</div><div class="metric-value" style="font-size:25px">{{$t.Text $m.Observations}}</div><div class="metric-note">{{$t.T "maintenance.observations.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.checkins"}}</div><div class="metric-value" style="font-size:25px">{{$t.Text $m.Checkins}}</div><div class="metric-note">{{$t.T "maintenance.checkins.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.occupancy"}}</div><div class="metric-value" style="font-size:25px">{{$t.Text $m.Occupancy}}</div><div class="metric-note">{{$t.T "maintenance.occupancy.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.revision"}}</div><div class="metric-value">{{$m.Status.Revision}}</div><div class="metric-note">{{$t.T "maintenance.revision.note"}}</div></div>
 </div>
 
-<h2>資料保留政策</h2>
+<h2>{{$t.T "maintenance.retention.heading"}}</h2>
 <div class="panel">
-  <div class="panel-title"><h2>清理狀態</h2><span class="small dim">評估 {{$m.Status.EvaluatedAt.Local.Format "2006-01-02 15:04:05"}}</span></div>
-  <p><b>上次清理：</b>{{$m.LastRun}}</p>
-  <p>清理只處理觀測、心跳、票占用與 canary silent failure。名冊、一般稽核記錄、狀態歷史、credential ledger 與 workload coverage 不會被這項政策刪除。</p>
-  <p>每一個 machine／evidence group 的最新一筆都會保留，即使它早於保留期限。</p>
+  <div class="panel-title"><h2>{{$t.T "maintenance.retention.status"}}</h2><span class="small dim">{{$t.T "maintenance.retention.evaluated" ($m.Status.EvaluatedAt.Local.Format "2006-01-02 15:04:05")}}</span></div>
+  <p><b>{{$t.T "maintenance.retention.last_run"}}</b>{{if and $m.Status.HasRun $m.Status.LastPruneAt}}{{$t.T "maintenance.retention.last_run.done" ($m.Status.LastPruneAt.Local.Format "2006-01-02 15:04:05") $m.Status.LastPruneRows}}{{else}}{{$t.T "maintenance.retention.never_run"}}{{end}}</p>
+  <p>{{$t.T "maintenance.retention.scope"}}</p>
+  <p>{{$t.T "maintenance.retention.newest"}}</p>
   {{if .Access.CanAdmin}}
   <form method="post" action="/tenant/maintenance/retention/prune-preview" class="action-form">
-    <label><span class="field-label">清理理由</span><input name="reason" required maxlength="500" autocomplete="off" placeholder="例如：例行資料保留維護"></label>
-    <button type="submit">預覽清理範圍</button>
+    <label><span class="field-label">{{$t.T "maintenance.retention.reason"}}</span><input name="reason" required maxlength="500" autocomplete="off" placeholder="{{$t.T "maintenance.retention.reason_example"}}"></label>
+    <button type="submit">{{$t.T "maintenance.retention.preview"}}</button>
   </form>
   {{end}}
 </div>
 
-<h2>還原演練</h2>
+<h2>{{$t.T "maintenance.restore.heading"}}</h2>
 <div class="panel">
-  <div class="panel-title"><h2>備份驗證</h2><span class="small dim">不會替換正式資料庫</span></div>
+  <div class="panel-title"><h2>{{$t.T "maintenance.restore.verification"}}</h2><span class="small dim">{{$t.T "maintenance.restore.live_untouched"}}</span></div>
   {{if not $m.Restore.Known}}
-    <p><span class="st amber">狀態無法取得</span> — 目前無法讀取完成紀錄。</p>
+    <p><span class="st amber">{{$t.T "maintenance.restore.unknown"}}</span> — {{$t.T "maintenance.restore.unknown.detail"}}</p>
   {{else if not $m.Restore.Done}}
-    <p><span class="st amber">尚無完成紀錄</span> — 目前沒有可顯示的還原演練結果。</p>
+    <p><span class="st amber">{{$t.T "maintenance.restore.none"}}</span> — {{$t.T "maintenance.restore.none.detail"}}</p>
   {{else if $m.Restore.Overdue}}
-    <p><span class="st red">已超過 90 天</span> — 上次完成於 {{$m.Restore.At.Local.Format "2006-01-02 15:04"}}，距今 {{$m.Restore.Days}} 天。</p>
+    <p><span class="st red">{{$t.T "maintenance.restore.overdue"}}</span> — {{$t.T "maintenance.restore.last_completed" ($m.Restore.At.Local.Format "2006-01-02 15:04") $m.Restore.Days}}</p>
   {{else}}
-    <p><span class="st green">90 天內已完成</span> — 上次完成於 {{$m.Restore.At.Local.Format "2006-01-02 15:04"}}，距今 {{$m.Restore.Days}} 天。</p>
+    <p><span class="st green">{{$t.T "maintenance.restore.recent"}}</span> — {{$t.T "maintenance.restore.last_completed" ($m.Restore.At.Local.Format "2006-01-02 15:04") $m.Restore.Days}}</p>
   {{end}}
-  <p>演練會固定最新備份的檔案身分與 SHA-256，在私有暫存副本上開啟資料庫並核對機器名冊；正式資料庫與備份原檔都不會被修改。</p>
+  <p>{{$t.T "maintenance.restore.method"}}</p>
   {{if $m.RestoreActive}}
-    <p><span class="st blue">正在執行</span> — 已有還原演練排隊或驗證中。請在下方查看目前 operation。</p>
+    <p><span class="st blue">{{$t.T "maintenance.restore.active"}}</span> — {{$t.T "maintenance.restore.active.detail"}}</p>
   {{else if .Access.CanAdmin}}
     <form method="post" action="/tenant/maintenance/restore-drill-preview" class="action-form">
-      <label><span class="field-label">演練理由</span><input name="reason" required maxlength="500" autocomplete="off" placeholder="例如：季度備份復原驗證"></label>
-      <button type="submit">預覽最新備份</button>
+      <label><span class="field-label">{{$t.T "maintenance.restore.reason"}}</span><input name="reason" required maxlength="500" autocomplete="off" placeholder="{{$t.T "maintenance.restore.reason_example"}}"></label>
+      <button type="submit">{{$t.T "maintenance.restore.preview"}}</button>
     </form>
   {{end}}
 </div>
 
-<h2>最近的還原演練</h2>
+<h2>{{$t.T "maintenance.restore.recent_heading"}}</h2>
 {{if $m.RestoreOperations.Items}}
 <div class="panel" style="padding:0;overflow:hidden">
-  <table><thead><tr><th>Operation</th><th>備份</th><th>狀態</th><th>階段</th><th>建立時間</th><th></th></tr></thead><tbody>
+  <table><thead><tr><th>{{$t.T "maintenance.restore.operation"}}</th><th>{{$t.T "maintenance.restore.backup"}}</th><th>{{$t.T "maintenance.restore.state"}}</th><th>{{$t.T "maintenance.restore.phase"}}</th><th>{{$t.T "maintenance.restore.created"}}</th><th></th></tr></thead><tbody>
   {{range $m.RestoreOperations.Items}}<tr>
     <td class="mono">{{short .OperationID 12}}</td>
     <td>{{.Backup.Name}}<span class="small dim" style="display:block">{{bytes .Backup.SizeBytes}}</span></td>
-    <td><span class="{{restoreDrillStateClass .State}}">{{restoreDrillStateLabel .State}}</span></td>
-    <td>{{restoreDrillPhaseLabel .Phase}}</td>
+    <td><span class="{{restoreDrillStateClass .State}}">{{with restoreDrillStateLabelID .State}}{{$t.T .}}{{else}}{{.State}}{{end}}</span></td>
+    <td>{{with restoreDrillPhaseLabelID .Phase}}{{$t.T .}}{{else}}{{.Phase}}{{end}}</td>
     <td>{{.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td>
-    <td><a href="/tenant/maintenance/restore-drills/{{.OperationID}}">查看</a></td>
+    <td><a href="/tenant/maintenance/restore-drills/{{.OperationID}}">{{$t.T "maintenance.restore.view"}}</a></td>
   </tr>{{end}}
   </tbody></table>
 </div>
 {{else}}
-<p class="empty">尚無還原演練 operation。</p>
+<p class="empty">{{$t.T "maintenance.restore.empty"}}</p>
 {{end}}
 
-<h2 id="disk-clean" class="section-anchor">磁碟清理</h2>
+<h2 id="disk-clean" class="section-anchor">{{$t.T "maintenance.disk_clean.heading"}}</h2>
 <div class="panel">
-  <p>這一節唯讀。判決依機器回報的磁碟觀測；attention 欄是腳本提示，不影響判決。發布、預覽執行、金絲雀、繼續與放棄在<a href="/tenant/disk-clean">磁碟清理</a>頁。</p>
+  <p>{{$t.T "maintenance.disk_clean.summary"}} {{$t.T "maintenance.disk_clean.actions"}}<a href="/tenant/disk-clean">{{$t.T "maintenance.disk_clean.heading"}}</a>{{$t.T "maintenance.disk_clean.actions_after"}}</p>
   {{if $m.DiskClean}}
-  <table><thead><tr><th>機器</th><th>判決</th><th>過期</th><th>摘要相符</th><th>磁碟</th><th>attention</th><th>root 摘要</th></tr></thead><tbody>
+  <table><thead><tr><th>{{$t.T "maintenance.disk_clean.device"}}</th><th>{{$t.T "maintenance.disk_clean.verdict"}}</th><th>{{$t.T "maintenance.disk_clean.stale"}}</th><th>{{$t.T "maintenance.disk_clean.digest"}}</th><th>{{$t.T "maintenance.disk_clean.disk"}}</th><th>{{$t.T "maintenance.disk_clean.attention"}}</th><th>{{$t.T "maintenance.disk_clean.root"}}</th></tr></thead><tbody>
   {{range $m.DiskClean}}<tr>
     <td>{{.DisplayName}}</td>
     <td>{{.Verdict}}{{if .Mode}}<span class="small dim" style="display:block">{{.Mode}}</span>{{end}}</td>
-    <td>{{if .Stale}}是{{else}}否{{end}}</td>
-    <td>{{if .DigestMatches}}相符{{else}}不相符{{end}}</td>
-    <td>{{.Disk.Outcome}}{{if .Disk.RuleAssigned}}<span class="small dim" style="display:block">{{.Disk.Percent}}% / 至少 {{.Disk.MinFreePercent}}%</span>{{end}}</td>
-    <td>{{if .Attention}}{{.Attention}}{{else}}<span class="dim">無</span>{{end}}</td>
-    <td>{{if .Summary}}{{if .Summary.Root}}{{.Summary.Root.Mode}}{{if .Summary.Root.Stale}}，root 摘要過期{{end}}{{if .Summary.Root.Attention}}，{{.Summary.Root.Attention}}{{end}}{{else}}<span class="dim">無</span>{{end}}{{else}}<span class="dim">無</span>{{end}}</td>
+    <td>{{if .Stale}}{{$t.T "maintenance.disk_clean.yes"}}{{else}}{{$t.T "maintenance.disk_clean.no"}}{{end}}</td>
+    <td>{{if .DigestMatches}}{{$t.T "maintenance.disk_clean.matches"}}{{else}}{{$t.T "maintenance.disk_clean.mismatch"}}{{end}}</td>
+    <td>{{.Disk.Outcome}}{{if .Disk.RuleAssigned}}<span class="small dim" style="display:block">{{$t.T "maintenance.disk_clean.free" .Disk.Percent .Disk.MinFreePercent}}</span>{{end}}</td>
+    <td>{{if .Attention}}{{.Attention}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}</td>
+    <td>{{if .Summary}}{{if .Summary.Root}}{{.Summary.Root.Mode}}{{if .Summary.Root.Stale}}{{$t.T "maintenance.disk_clean.root_stale"}}{{end}}{{if .Summary.Root.Attention}}{{$t.T "maintenance.disk_clean.root_attention" .Summary.Root.Attention}}{{end}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}</td>
   </tr>{{end}}
   </tbody></table>
   {{else}}
-  <p class="empty">目前沒有已指派或已回報的磁碟清理摘要。</p>
+  <p class="empty">{{$t.T "maintenance.disk_clean.empty"}}</p>
   {{end}}
 </div>
 {{template "foot" .}}{{end}}

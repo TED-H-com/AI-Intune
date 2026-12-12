@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
@@ -268,22 +267,23 @@ func (s *Server) previewRestoreDrill(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
 		return
 	}
+	failed := localized("maintenance.drill.preview_failed")
 	preview, err := s.operator.PreviewRestoreDrill(r.Context(), time.Now().UTC())
 	if err != nil {
 		log.Printf("operator restore drill preview failed: %v", err)
-		s.renderActionStatus(w, r, http.StatusServiceUnavailable, "還原演練", "未建立演練預覽",
-			"目前無法讀取可驗證的備份。", "/tenant/maintenance")
+		s.renderRefusal(w, r, http.StatusServiceUnavailable, "", maintenanceBack, failed,
+			localized("maintenance.drill.no_readable_backup"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-restore-drill")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, "還原演練", "未建立演練預覽",
-			"無法建立 request key。", "/tenant/maintenance")
+		s.renderRefusal(w, r, http.StatusInternalServerError, "", maintenanceBack, failed, localized("action.refusal.internal"))
 		return
 	}
 	s.render(w, r, "maintenance_restore_drill_review.html", page{
-		Title: "確認還原演練", Nav: "tenant-maintenance", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		RestoreDrillPreview: &preview, RestoreDrillReason: reason, IdempotencyKey: key,
+		Title: "確認還原演練", TitleText: localized("maintenance.drill_review.heading"), Nav: "tenant-maintenance",
+		Now: time.Now().Local().Format("2006-01-02 15:04"), RestoreDrillPreview: &preview,
+		RestoreDrillReason: reason, IdempotencyKey: key,
 	})
 }
 
@@ -294,15 +294,16 @@ func (s *Server) applyRestoreDrill(w http.ResponseWriter, r *http.Request) {
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
+		detail := maintenanceRefusal(err)
 		if errors.Is(err, operator.ErrRestoreDrillUnavailable) {
-			status, detail = http.StatusServiceUnavailable, "還原演練目前無法使用。"
+			status, detail = http.StatusServiceUnavailable, []displayText{localized("maintenance.drill.unavailable")}
 		}
 		if status == http.StatusInternalServerError {
-			status, detail = http.StatusServiceUnavailable, "還原演練目前無法建立。"
+			status = http.StatusServiceUnavailable
 			log.Printf("operator restore drill apply failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, "還原演練", "未建立還原演練", detail, "/tenant/maintenance")
+		s.renderRefusal(w, r, status, "", maintenanceBack, localized("maintenance.drill.failed"), detail...)
 		return
 	}
 	http.Redirect(w, r, "/tenant/maintenance/restore-drills/"+result.Operation.OperationID, http.StatusSeeOther)
@@ -319,38 +320,38 @@ func (s *Server) previewRetentionPrune(w http.ResponseWriter, r *http.Request) {
 	preview, err := s.operator.PreviewRetentionPrune(operator.RetentionPrunePreviewRequest{
 		EvaluatedAt: now, Policy: s.retentionPolicy,
 	})
+	failed := localized("maintenance.prune.preview_failed")
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator retention preview failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, "資料保留政策", "未建立清理預覽", detail, "/tenant/maintenance")
+		s.renderRefusal(w, r, status, "", maintenanceBack, failed, maintenanceRefusal(err)...)
 		return
 	}
 	if preview.TotalDeleted == 0 {
-		s.renderActionStatus(w, r, http.StatusOK, "資料保留政策", "目前沒有資料需要清理",
-			fmt.Sprintf("已依目前保留政策檢查五張證據表；沒有可刪除列，並保護 %d 筆各組最新證據。", preview.KeptNewest),
-			"/tenant/maintenance")
+		s.renderRefusal(w, r, http.StatusOK, "", maintenanceBack, localized("maintenance.prune.nothing"),
+			localized("maintenance.prune.nothing.detail", preview.KeptNewest))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-retention-prune")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, "資料保留政策",
-			"未建立清理預覽", "無法建立 request key。", "/tenant/maintenance")
+		s.renderRefusal(w, r, http.StatusInternalServerError, "", maintenanceBack, failed, localized("action.refusal.internal"))
 		return
 	}
 	s.render(w, r, "maintenance_prune_review.html", page{
-		Title: "確認永久清理", Nav: "tenant-maintenance", Now: now.Local().Format("2006-01-02 15:04"),
-		RetentionPrunePreview: &preview, RetentionPruneReason: reason, IdempotencyKey: key,
+		Title: "確認永久清理", TitleText: localized("maintenance.prune_review.heading"), Nav: "tenant-maintenance",
+		Now: now.Local().Format("2006-01-02 15:04"), RetentionPrunePreview: &preview,
+		RetentionPruneReason: reason, IdempotencyKey: key,
 	})
 }
 
 func (s *Server) applyRetentionPrune(w http.ResponseWriter, r *http.Request) {
-	back := "/tenant/maintenance"
+	failed := localized("maintenance.prune.failed")
 	evaluatedAt, err := time.Parse(time.RFC3339Nano, r.FormValue("evaluated_at"))
 	if err != nil || !evaluatedAt.Equal(evaluatedAt.UTC().Truncate(time.Second)) {
 		s.recordRetentionWebTransportRejection(r, operator.RetentionTransportRejectionEvaluatedAtInvalid)
-		s.renderActionStatus(w, r, http.StatusBadRequest, "資料保留政策", "未清理資料", "評估時間不合法；請重新預覽。", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", maintenanceBack, failed, localized("maintenance.prune.evaluated_at_invalid"))
 		return
 	}
 	parseCoordinate := func(name string) (int64, error) {
@@ -362,7 +363,7 @@ func (s *Server) applyRetentionPrune(w http.ResponseWriter, r *http.Request) {
 	revision, revisionErr := parseCoordinate("expected_revision")
 	if obsErr != nil || checkErr != nil || occupancyErr != nil || revisionErr != nil || revision < 0 {
 		s.recordRetentionWebTransportRejection(r, operator.RetentionTransportRejectionCoordinatesInvalid)
-		s.renderActionStatus(w, r, http.StatusBadRequest, "資料保留政策", "未清理資料", "預覽座標不合法；請重新預覽。", back)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", maintenanceBack, failed, localized("maintenance.prune.coordinates_invalid"))
 		return
 	}
 	result, err := s.operator.ApplyRetentionPrune(operator.RetentionPruneApplyRequest{
@@ -376,25 +377,20 @@ func (s *Server) applyRetentionPrune(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator retention apply failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, "資料保留政策", "未清理資料", detail, back)
+		s.renderRefusal(w, r, status, "", maintenanceBack, failed, maintenanceRefusal(err)...)
 		return
 	}
-	detail := fmt.Sprintf("已永久刪除 %d 列，並保護 %d 筆各組最新證據；retention revision 現為 %d。",
-		result.TotalDeleted, result.KeptNewest, result.Revision)
+	detail := localized("maintenance.prune.done.detail", result.TotalDeleted, result.KeptNewest, result.Revision)
 	if result.Replayed {
-		detail = fmt.Sprintf("已回放原判決；沒有再次刪除資料。原判決刪除 %d 列，retention revision 為 %d。",
-			result.TotalDeleted, result.Revision)
+		detail = localized("maintenance.prune.replayed", result.TotalDeleted, result.Revision)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	s.render(w, r, "action.html", page{
-		Title: "資料清理完成", Nav: "tenant-maintenance", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{Subject: "資料保留政策", Headline: "資料清理完成", Detail: detail,
-			Back: back, BackLabel: actionBackLabel(back), Changed: true},
-	})
+	s.renderAction(w, r, http.StatusOK, actionResult{Back: maintenanceBack, Changed: true, Status: &actionStatus{
+		Headline: localized("maintenance.prune.done"), Detail: []displayText{detail},
+	}})
 }
 
 func (s *Server) recordRetentionWebTransportRejection(r *http.Request, code operator.RetentionTransportRejectionCode) {
