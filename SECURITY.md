@@ -37,5 +37,5 @@ Security fixes go to the latest release and to `main`.
 These documents describe the security boundaries that a report can test against:
 
 - [docs/SECRETS.md](docs/SECRETS.md) covers secret references, providers, and caching.
-- [docs/OPERATOR-AUTH.md](docs/OPERATOR-AUTH.md) covers operator authentication, capabilities, and the browser boundary.
+- [docs/OPERATOR-AUTH.en.md](docs/OPERATOR-AUTH.en.md) covers credential planes, operator authentication, capabilities, and the browser boundary. The full contract is [docs/OPERATOR-AUTH.md](docs/OPERATOR-AUTH.md).
 - [docs/RELEASE.md](docs/RELEASE.md) covers signed release images and how to verify them with `cosign`.
