@@ -144,6 +144,10 @@ type MachineTimelineSourceRead struct {
 }
 
 // MachineTimelineEntry 是一列。Href 只在那一列真的有自己的證據頁時才有。
+//
+// StateSpan, Job and Action hold the record a state, job or operator action
+// row was read from, for a surface that words the row in its own language.
+// They stay out of the JSON and the export, which carry Summary and Detail.
 type MachineTimelineEntry struct {
 	At      time.Time             `json:"at"`
 	Kind    MachineTimelineKind   `json:"kind"`
@@ -151,6 +155,10 @@ type MachineTimelineEntry struct {
 	Summary string                `json:"summary"`
 	Detail  string                `json:"detail,omitempty"`
 	Href    string                `json:"href,omitempty"`
+
+	StateSpan *MachineStateSpan `json:"-"`
+	Job       *JobSummary       `json:"-"`
+	Action    *AuditEvent       `json:"-"`
 }
 
 type MachineTimelineResult struct {
@@ -249,24 +257,22 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		}
 	}
 
-	add := func(at time.Time, kind MachineTimelineKind, summary, detail, href string) {
-		if at.Before(window.From) || at.After(window.To) {
+	add := func(entry MachineTimelineEntry) {
+		if entry.At.Before(window.From) || entry.At.After(window.To) {
 			return
 		}
-		source := machineTimelineSourceOf[kind]
-		result.Entries = append(result.Entries, MachineTimelineEntry{
-			At: at.UTC(), Kind: kind, Source: source,
-			Summary: summary, Detail: detail, Href: href,
-		})
-		reads[source].Count++
+		entry.At = entry.At.UTC()
+		entry.Source = machineTimelineSourceOf[entry.Kind]
+		result.Entries = append(result.Entries, entry)
+		reads[entry.Source].Count++
 	}
 
 	// 名冊：進名冊與退役是名冊自己記下的兩個時刻。
 	if detail.Item.EnrolledAt != nil {
-		add(*detail.Item.EnrolledAt, MachineTimelineEnrolled, "進了名冊", "", "")
+		add(MachineTimelineEntry{At: *detail.Item.EnrolledAt, Kind: MachineTimelineEnrolled, Summary: "進了名冊"})
 	}
 	if detail.Item.RetiredAt != nil {
-		add(*detail.Item.RetiredAt, MachineTimelineRetired, "退役", "", "")
+		add(MachineTimelineEntry{At: *detail.Item.RetiredAt, Kind: MachineTimelineRetired, Summary: "退役"})
 	}
 
 	// 健康判定：每一段狀態的起點。
@@ -275,7 +281,10 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		if oldestState.IsZero() || span.EnteredAt.Before(oldestState) {
 			oldestState = span.EnteredAt
 		}
-		add(span.EnteredAt, MachineTimelineStateEntered, "判定為 "+string(span.State), span.Reason.Text, "")
+		add(MachineTimelineEntry{
+			At: span.EnteredAt, Kind: MachineTimelineStateEntered,
+			Summary: "判定為 " + string(span.State), Detail: span.Reason.Text, StateSpan: &span,
+		})
 	}
 	reads[MachineTimelineSourceState].Truncated = detail.StateHistory.Truncated
 	reads[MachineTimelineSourceState].Complete = machineTimelineSourceComplete(
@@ -289,10 +298,15 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		}
 		href := "/jobs/" + job.JobID
 		resource := job.ResourceKind + "：" + job.ResourceID
-		add(job.CreatedAt, MachineTimelineJobOpened, "開了一張工作單", resource, href)
+		add(MachineTimelineEntry{
+			At: job.CreatedAt, Kind: MachineTimelineJobOpened,
+			Summary: "開了一張工作單", Detail: resource, Href: href, Job: &job,
+		})
 		if job.TerminalAt != nil {
-			add(*job.TerminalAt, MachineTimelineJobFinished,
-				"工作單"+machineTimelineJobOutcome(job.State), resource, href)
+			add(MachineTimelineEntry{
+				At: *job.TerminalAt, Kind: MachineTimelineJobFinished,
+				Summary: "工作單" + machineTimelineJobOutcome(job.State), Detail: resource, Href: href, Job: &job,
+			})
 		}
 	}
 	reads[MachineTimelineSourceJob].Truncated = jobs.NextCursor != nil
@@ -313,8 +327,11 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		if oldestAction.IsZero() || at.Before(oldestAction) {
 			oldestAction = at
 		}
-		add(at, MachineTimelineOperatorAction, machineTimelineActionSummary(event),
-			machineTimelineActionDetail(event), machineTimelineActionHref(normalized.MachineID, event.Action))
+		add(MachineTimelineEntry{
+			At: at, Kind: MachineTimelineOperatorAction, Summary: machineTimelineActionSummary(event),
+			Detail: machineTimelineActionDetail(event),
+			Href:   machineTimelineActionHref(normalized.MachineID, event.Action), Action: &event,
+		})
 	}
 	reads[MachineTimelineSourceAction].Truncated = audit.NextCursor != nil
 	reads[MachineTimelineSourceAction].Complete = machineTimelineSourceComplete(
