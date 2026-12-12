@@ -70,6 +70,31 @@ jobs:
           bash ops/maint/test-clawctl-maint.sh "$maint_conf"
           bash ops/maint/test-clawctl-maint-macos.sh "$maint_conf"
 
+      - name: Install promtool
+        env:
+          PROMETHEUS_VERSION: 3.17.0
+        run: |
+          set -euo pipefail
+          name="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
+          url="https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$url/$name.tar.gz"
+          curl -fsSLO "$url/sha256sums.txt"
+          awk -v f="$name.tar.gz" '$2 == f' sha256sums.txt | sha256sum -c --strict -
+          tar -xzf "$name.tar.gz" "$name/promtool"
+          install -D -m 0755 "$name/promtool" "$RUNNER_TEMP/promtool/promtool"
+          echo "$RUNNER_TEMP/promtool" >>"$GITHUB_PATH"
+          "$RUNNER_TEMP/promtool/promtool" --version
+
+      - name: promtool check and test rules
+        run: |
+          set -euo pipefail
+          mapfile -t rules < <(git ls-files -z -- '*.yml' '*.yaml' | xargs -0 grep -lE '^groups:')
+          mapfile -t tests < <(git ls-files -z -- '*.yml' '*.yaml' | xargs -0 grep -lE '^tests:')
+          [ "${#rules[@]}" -gt 0 ] && [ "${#tests[@]}" -gt 0 ]
+          promtool check rules "${rules[@]}"
+          promtool test rules "${tests[@]}"
+
       - name: ops tests
         run: bash ops/test-ops.sh
 
