@@ -517,3 +517,52 @@ func TestAgentCredentialOperatorRefusals(t *testing.T) {
 		t.Fatalf("refusals were not audited: %d err=%v", audits, err)
 	}
 }
+
+// Lists show the revoked state from one read. It must agree with the state
+// each machine's page shows: revoked until a new enrollment, never for a
+// machine whose credential works.
+func TestRevokedAgentCredentialsAgreesWithEachMachinesState(t *testing.T) {
+	st, revokedID, _, clock := credentialFixture(t, "listed-revoked")
+	ticket, err := st.CreateEnrollToken("listed-active", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeID, _, err := st.RedeemEnrollToken(ticket, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, EnrollToken: ticket,
+		Hostname: "listed-active", OS: "linux", Arch: "amd64", UnixUser: "example-user",
+	}, *clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := st.PreviewAgentCredentialRevocation(revokedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyAgentCredentialRevocation(credentialRequest(revokedID, preview, "listed-revoked-1")); err != nil {
+		t.Fatal(err)
+	}
+	revoked, err := st.RevokedAgentCredentials()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{revokedID, activeID} {
+		if want := credentialState(t, st, id).State == AgentCredentialRevoked; revoked[id] != want {
+			t.Fatalf("machine %s listed revoked=%v, its state says %v", id, revoked[id], want)
+		}
+	}
+	if !revoked[revokedID] || len(revoked) != 1 {
+		t.Fatalf("revoked set=%v", revoked)
+	}
+	// A credential row that still says revoked while a credential works (a
+	// new ticket bound to the row before the row is cleared) is not revoked.
+	if _, err := st.db.Exec(`INSERT INTO machine_credentials (machine_id, updated_at, revoked_at) VALUES (?,?,?)`,
+		activeID, fmtTime(*clock), fmtTime(*clock)); err != nil {
+		t.Fatal(err)
+	}
+	if revoked, err = st.RevokedAgentCredentials(); err != nil || revoked[activeID] {
+		t.Fatalf("a working credential is listed as revoked: %v err=%v", revoked, err)
+	}
+	if got := credentialState(t, st, activeID).State; got != AgentCredentialActive {
+		t.Fatalf("state=%s", got)
+	}
+}

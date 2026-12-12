@@ -145,3 +145,51 @@ func TestCredentialWritesRefuseGet(t *testing.T) {
 		}
 	}
 }
+
+// revokeAgentCredential revokes one machine's credential through the store.
+func revokeAgentCredential(t *testing.T, st *store.Store, id string) {
+	t.Helper()
+	preview, err := st.PreviewAgentCredentialRevocation(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyAgentCredentialRevocation(store.OperatorAgentCredentialRequest{
+		MachineID: id, ConfirmDisplayName: preview.Credential.DisplayName, PreviewDigest: preview.PreviewDigest,
+		Reason: "lost device", IdempotencyKey: "revoke-" + id, RequestDigest: "sha256:revoke-" + id,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tableRowFor is the <tr> that links to one machine.
+func tableRowFor(t *testing.T, body, id string) string {
+	t.Helper()
+	link := strings.Index(body, `href="/machines/`+id+`"`)
+	if link < 0 {
+		t.Fatalf("no row links to %s", id)
+	}
+	start := strings.LastIndex(body[:link], "<tr")
+	end := strings.Index(body[link:], "</tr>")
+	if start < 0 || end < 0 {
+		t.Fatalf("the link to %s is not in a table row", id)
+	}
+	return body[start : link+end]
+}
+
+func TestEveryDeviceListRowShowsARevokedCredential(t *testing.T) {
+	s, st := newServer(t)
+	revoked := onlineMachine(t, st, "list-revoked")
+	active := onlineMachine(t, st, "list-active")
+	revokeAgentCredential(t, st, revoked)
+	for _, path := range []string{"/machines", "/", "/machines/diagnostics"} {
+		for lang, want := range map[string]string{"en": "Credential revoked", "zh-Hant": "憑證已撤銷"} {
+			body := getInLanguage(t, s, path, lang)
+			if row := tableRowFor(t, body, revoked); !strings.Contains(row, want) {
+				t.Errorf("%s (%s): the revoked device's row lacks %q:\n%s", path, lang, want, row)
+			}
+			if row := tableRowFor(t, body, active); strings.Contains(row, want) {
+				t.Errorf("%s (%s): a device with a working credential shows %q:\n%s", path, lang, want, row)
+			}
+		}
+	}
+}

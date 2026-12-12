@@ -469,8 +469,14 @@ type page struct {
 	MachineTable dashboardMachineTable
 	MachineIndex bool
 	MachineList  *machineIndexPageView
-	Headline     []localizedText
-	HubInFleet   string
+
+	// RevokedCredentials marks the machines whose Agent credential is
+	// revoked, for the device rows on the dashboard, device list and
+	// diagnostics pages.
+	RevokedCredentials map[string]bool
+
+	Headline   []localizedText
+	HubInFleet string
 	// HubEvents：Hub 這 24 小時對自己的日誌（重啟、迴圈卡住、時鐘跳動）。
 	// ⚠ 空的意思是「沒記到」，不是「沒事」。網路斷線它自己看不到。
 	HubEvents []store.HubEvent
@@ -951,6 +957,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "讀取機隊狀態失敗", errors.New("operator machine overview bridge unavailable"))
 		return
 	}
+	revoked, err := s.store.RevokedAgentCredentials()
+	if err != nil {
+		s.fail(w, r, "Read revoked Agent credentials", err)
+		return
+	}
 	displayNames := machineDisplayNameProjection(ov)
 	// ⚠ 證據體檢壞掉不該讓整個總覽打不開。看不到機隊比看不到體檢嚴重。
 	dead, err := s.store.DeadSignals(now)
@@ -1005,6 +1016,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		MachineTable:        buildDashboardMachineTable(ov, r.URL.Query().Get("machines")),
 		MachineIndex:        machineIndex,
 		MachineList:         buildMachineIndexPage(machineRequest, machines),
+		RevokedCredentials:  revoked,
 		Headline:            headline(ov),
 		HubInFleet:          hubInFleet(ov, s.hubHost),
 		HubEvents:           hubEvents,

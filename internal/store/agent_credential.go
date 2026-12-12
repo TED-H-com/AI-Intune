@@ -222,6 +222,33 @@ func (s *Store) AgentCredentialStatus(machineID string) (AgentCredentialStatus, 
 	return row.status(s.now().UTC()), nil
 }
 
+// RevokedAgentCredentials is the set of machines whose credential state is
+// AgentCredentialRevoked, for lists that show many machines at once. It is
+// the same rule as status: a revoked row with a working credential (a new
+// enrollment) is not revoked.
+func (s *Store) RevokedAgentCredentials() (map[string]bool, error) {
+	rows, err := s.rdb.Query(`SELECT c.machine_id FROM machine_credentials c
+	 JOIN machine_registry m ON m.machine_id=c.machine_id
+	 WHERE c.revoked_at IS NOT NULL AND c.revoked_at<>''
+	   AND (m.agent_token_hash IS NULL OR m.agent_token_hash='')`)
+	if err != nil {
+		return nil, fmt.Errorf("store: list revoked agent credentials: %w", err)
+	}
+	defer rows.Close()
+	revoked := map[string]bool{}
+	for rows.Next() {
+		var machineID string
+		if err := rows.Scan(&machineID); err != nil {
+			return nil, fmt.Errorf("store: scan revoked agent credential: %w", err)
+		}
+		revoked[machineID] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list revoked agent credentials: %w", err)
+	}
+	return revoked, nil
+}
+
 // AgentCredentialRotationRequested tells the check-in handler whether to ask
 // the Agent for an exchange. Only a machine with a working credential and a
 // rotation that has not been handed out yet, or was handed out and not used,

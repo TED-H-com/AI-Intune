@@ -48,6 +48,11 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "讀取診斷目標失敗", errors.New("operator machine overview unavailable"))
 		return
 	}
+	revoked, err := s.store.RevokedAgentCredentials()
+	if err != nil {
+		s.fail(w, r, "Read revoked Agent credentials", err)
+		return
+	}
 	view := &diagnosticPageView{Rows: make([]diagnosticPageRow, 0, len(overview.Machines))}
 	for _, machine := range overview.Machines {
 		view.Rows = append(view.Rows, diagnosticPageRow{
@@ -56,7 +61,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "diagnostics.html", page{
 		TitleText: localized("jobs.diagnostics.heading"), Nav: "machines-diagnostics",
-		Now: time.Now().Local().Format("2006-01-02 15:04"), Diagnostics: view,
+		Now: time.Now().Local().Format("2006-01-02 15:04"), Diagnostics: view, RevokedCredentials: revoked,
 	})
 }
 
