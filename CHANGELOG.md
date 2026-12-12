@@ -18,20 +18,34 @@ The release workflow reads that section as the release notes, so keep the headin
 - A per-machine action catalogue shared by the console, `machine actions`, and the operator API.
 - A content-addressed artifact store, immutable package manifests and machine profiles, leased jobs with staged activation, verification, and rollback, and canary and stable deployment channels.
 - Signed multi-arch Hub images on GHCR with SBOM and provenance attestations.
-- The enrollment ticket page offers a keyed macOS installer for `arm64` and `amd64`; `./install-agent-macos.sh` reads the embedded Hub URL and enrollment token, and CI installs a Mac with it.
-- A Disk cleanup console page (`/tenant/disk-clean`) that lists disk-clean profiles and rollouts and lets an admin run the whole rollout from the browser: publish a profile, dry-run it, start a one-device canary, then continue to the rest or abandon, each with a review page, a frozen digest and one idempotency key.
-- Console pages for the verifier registry under Tenant administration > Verifiers: list, detail, register with a preview and a bearer shown once, and revoke with a preview and a typed name.
+- The enrollment ticket page offers a keyed macOS installer for `arm64` and `amd64`; `./install-agent-macos.sh` reads the embedded Hub URL and enrollment token, and CI installs a Mac with it (#219).
+- A Disk cleanup console page (`/tenant/disk-clean`) that lists disk-clean profiles and rollouts and lets an admin run the whole rollout from the browser: publish a profile, dry-run it, start a one-device canary, then continue to the rest or abandon, each with a review page, a frozen digest and one idempotency key (#220, #224).
+- Console pages for the verifier registry under Tenant administration > Verifiers: list, detail, register with a preview and a bearer shown once, and revoke with a preview and a typed name (#216).
+- A GitHub Release for each version tag: the Hub and the operator CLI for Linux `amd64` and `arm64`, the Agent for Linux, macOS, and Windows, and the six bootstrap bundles, with a `SHA256SUMS` file signed by cosign. `docs/RELEASE.md` explains how to check the checksums and the signature (#196).
+- The console follows the browser language: a saved choice first, then `Accept-Language`, then English. The enrollment path, enrollment results, ticket revocation, the device table, the dashboard, and the device page are in English and Traditional Chinese (#197, #209, #215, #218, #223).
+- A one-step Default AI CLIs machine profile for Linux, macOS, and Windows, built from the newest stored package versions, with a preview and a typed confirmation (#207).
+- A read-only list of stale registry rows (never enrolled, or never reporting) in the console, the operator API (`GET /v1/operator/stale-machines`), the CLI, and MCP, with a link to each machine's retire flow (#195).
+- CI enrolls real Agents on hosted macOS and Windows runners and requires each to report Online (#206).
+- A product site with a live console demo built from the console's own pages, English product and security overviews, and security, contributing, and code of conduct guides (#193, #204, #208).
 
 ### Changed
 
 - The Go module path is now `github.com/TED-H-com/AI-Intune`, the repository's own path, so `go install github.com/TED-H-com/AI-Intune/cmd/clawctl-hub@latest` resolves.
 - Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
 - CI and Pages workflows pin every third-party action to a commit SHA (#190).
-- The device page (`/machines/{id}`) now follows the browser language in full: an English browser sees every section in English, and the few English labels a Traditional Chinese browser saw are now in Chinese.
-- Apps (`/apps`) and the pages it opens (package, profile, assignment and Default AI CLIs reviews, artifact detail, fetch review and fetch operation) follow the browser language: an English browser sees them in English, and the English labels a Traditional Chinese browser saw there are now in Chinese.
+- The device page (`/machines/{id}`) now follows the browser language in full: an English browser sees every section in English, and the few English labels a Traditional Chinese browser saw are now in Chinese (#223).
+- The README is written for evaluators and links the one-machine trial and the release downloads; engineering detail moved into `docs/` (#205, #212).
+- `clawctl-hub --help` lists every command. Startup and CLI errors name the path or setting involved and the command that fixes it (#198, #214).
+- Disk pages show only the actions an operator can use; where an action is unavailable, the page says why instead of showing a disabled button (#213).
+- Updated Docker base images, GitHub Actions, and Go modules (#199, #200, #201, #202, #203).
+- The Windows agent keeps reporting after the user signs out or the machine restarts: its scheduled task runs as the installing user with S4U logon, starts at boot and sign-in, and starts the agent again within a minute if it exits. Run `install-agent-windows.ps1` as Administrator; it replaces the earlier logon task (#230).
+- Apps (`/apps`) and the pages it opens (package, profile, assignment and Default AI CLIs reviews, artifact detail, fetch review and fetch operation) follow the browser language: an English browser sees them in English, and the English labels a Traditional Chinese browser saw there are now in Chinese (#226).
 
 ### Fixed
 
 - The console shows typed states instead of raw booleans and implementation copy (#191).
 - `publish-agent-bundles.sh` accepts the bundles that `make agent-bundles` builds. The bundle layout now lives in one file, `ops/agent-bundle-layout.txt` (#192).
-- Disk-clean dry runs, canaries, and rollouts run on real Agents. The Hub pinned each job to the config digest, so every Agent rejected it with `job without artifact must have digest matching spec sha256`; jobs now pin the spec digest.
+- Disk-clean dry runs, canaries, and rollouts run on real Agents. The Hub pinned each job to the config digest, so every Agent rejected it with `job without artifact must have digest matching spec sha256`; jobs now pin the spec digest (#221).
+- A Hub and an Agent on the same machine can enroll over loopback (`http://127.0.0.1`), so the one-machine trial ends Online. The Hub checks its public URL before it hands out any ticket or installer, and says what to set when Agents could not reach it (#198).
+- The enrollment page no longer lists the Hub's own unnamed tailnet node as a device to enroll (#211).
+- Stale counts, package lists, and links in the docs (#194).

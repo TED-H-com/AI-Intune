@@ -126,7 +126,9 @@ jobs:
   # Windows runs that Hub in WSL, whose localhost is forwarded to Windows;
   # macOS builds a Hub for itself, since GitHub's macOS runners cannot run
   # Linux binaries. macOS then installs again with the keyed installer that
-  # Hub serves, as an operator does from the ticket page.
+  # Hub serves, as an operator does from the ticket page. Windows installs
+  # again with install-agent-windows.ps1, over the logon task of earlier
+  # releases, and checks the scheduled task with Task Scheduler's own state.
   acceptance-hub:
     name: acceptance Hub
     runs-on: ubuntu-latest
@@ -224,8 +226,10 @@ jobs:
         if: matrix.os == 'windows'
         shell: wsl-bash_Debian-13 {0}
         run: |
-          install -d -m 700 /root/acceptance
-          tar --no-same-owner -xf acceptance-hub/acceptance-hub.tar -C /root/acceptance
+          for dir in /root/acceptance /root/acceptance-installer; do
+            install -d -m 700 "$dir"
+            tar --no-same-owner -xf acceptance-hub/acceptance-hub.tar -C "$dir"
+          done
 
       - name: Build the agent and run acceptance (Windows)
         if: matrix.os == 'windows'
@@ -236,6 +240,13 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\work" `
             wsl.exe -d Debian-13 --exec /root/acceptance/clawctl-hub --db /root/acceptance/state/clawctl.sqlite
 
+      - name: Install with install-agent-windows.ps1 and check the scheduled task (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          go run ./ops/acceptance --windows-installer --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\installer" `
+            wsl.exe -d Debian-13 --exec /root/acceptance-installer/clawctl-hub --db /root/acceptance-installer/state/clawctl.sqlite
+
       - name: Upload Hub and agent logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -244,6 +255,7 @@ jobs:
           path: |
             ${{ runner.temp }}/work/*.log
             ${{ runner.temp }}/keyed/work/*.log
+            ${{ runner.temp }}/installer/*.log
             ${{ runner.temp }}/work/home/AppData/Local/clawctl/logs/*.log
           if-no-files-found: ignore
           retention-days: 7

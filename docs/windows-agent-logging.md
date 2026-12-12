@@ -2,9 +2,9 @@
 
 Windows bootstrap binaries (amd64 and arm64) use Go's `-H=windowsgui`
 linker flag. The daemon does not allocate or attach a console by default.
-The scheduled task still directly executes the agent, uses a LogonTrigger,
-InteractiveToken and LeastPrivilege, and requires an interactive user logon.
-No stored password is used. `<Hidden>true</Hidden>` hides the task in Task
+The scheduled task still directly executes the agent. It uses S4U logon and
+LeastPrivilege, starts at boot and at the user's sign-in, and runs whether or
+not anyone is signed in. No stored password is used. `<Hidden>true</Hidden>` hides the task in Task
 Scheduler's UI; the GUI subsystem prevents the agent console window.
 Subprocesses also run without console windows: the shared process constructor
 sets Windows `HideWindow` and `CREATE_NO_WINDOW`, preserving other process

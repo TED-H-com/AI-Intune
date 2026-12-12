@@ -163,7 +163,7 @@ for wrapper in ('cmd.exe', 'powershell.exe', '.bat', '.cmd'):
 assert s.count("$started.device_secret) $Proxy") == 1
 assert "'--proxy' {" in installer
 assert '$Proxy = [string]$args[$i + 1]' in installer
-assert installer.index('\nUnregister-ScheduledTask -TaskName $TaskName') < installer.index('\n  Register-ScheduledTask -TaskName $TaskName')
+assert installer.index('\n  Unregister-ScheduledTask -InputObject $OldTask') < installer.index('\n  Register-ScheduledTask -TaskName $TaskName')
 assert '-Xml $TaskXml -Force -ErrorAction Stop' in installer
 installer = (root/'ops/install-agent-windows.ps1').read_text()
 for text in ('jobs_enabled', '--monitor-only', 'Register-ScheduledTask', 'enroll --hub $Hub --token-file $TokenFile'):

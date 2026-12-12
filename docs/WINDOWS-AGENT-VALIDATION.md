@@ -15,8 +15,21 @@ make agent-bundles-windows
 `install-agent-windows.ps1`。版本值由 Makefile 的 `VERSION` 決定；需要指定時使用
 `make agent-bundles-windows VERSION='<已選定版本>'`。
 
-這是目前使用者的 scheduled task，對應 Linux 以明確 `User=` 執行的 systemd system unit 與 macOS 的
-LaunchAgent。沒有 LocalSystem service，也沒有 linger：工作階段在使用者登入時啟動。
+這是安裝者帳號的 scheduled task，對應 Linux 以明確 `User=` 執行的 systemd system unit 與 macOS 的
+LaunchAgent。沒有 LocalSystem service。Task 以 S4U 登入：不論有沒有人登入，都以該帳號執行，
+不保存密碼。開機與該帳號登入時各啟動一次；agent 結束後，每分鐘一次的觸發會再啟動它，
+執行中則略過。登出或重新開機到登入畫面後，該機仍持續報到。
+
+S4U 的限制：
+
+- agent 在 session 0 以該帳號執行，可讀寫該帳號的 profile 與本機檔案，可連 HTTPS Hub。
+- 沒有網路憑證：不能以該帳號存取檔案分享，也不能通過要求 Windows 驗證的 proxy。
+- 讀不到 EFS 加密檔與 DPAPI 保護的祕密，例如存在 Windows 認證管理員的 CLI 登入。
+  這類 CLI 的登入狀態會顯示為未登入或未知。
+- 帳號需要「以批次工作登入」（Log on as a batch job）權限。Administrators 群組預設具備。
+  群組原則移除這項權限時，task 無法啟動，Task Scheduler 記錄事件 104，installer 停在
+  Hub readiness。
+- 一般使用者不能註冊 S4U task，所以 installer 要在系統管理員 PowerShell 執行。
 
 ## Hub 發布與下載
 
@@ -34,23 +47,28 @@ Hub 的 bootstrap release 保留 Linux amd64／arm64 必要組；同目錄若出
 1. 將符合該機架構的安裝包複製到該機。以檔案 SHA-256 與建置端列出的值核對，
    再解壓到新的目錄。
 2. 在解壓目錄執行 `Get-Content VERSION` 與 `.\clawctl-agent.exe version`，核對版本一致。
-3. 以將執行 agent 的使用者帳號安裝。enrollment token 檔案留在該機，設為僅目前
-   使用者可讀寫，不要填進命令列或貼回工作紀錄：
+3. 以將執行 agent 的使用者帳號登入，開啟系統管理員 PowerShell 安裝。enrollment token
+   檔案留在該機，設為僅目前使用者可讀寫，不要填進命令列或貼回工作紀錄：
 
    ```powershell
    .\install-agent-windows.ps1 --hub '<Hub-URL>' --token-file '<Windows-本機-token-檔案>'
    ```
 
    請先替換引號內的位址與路徑。已有有效 enrollment 的機器，可只傳
-   `--hub '<Hub-URL>'`。
+   `--hub '<Hub-URL>'`。已裝舊版登入時啟動的 task 時，installer 先停止該 task 與它的
+   agent，再註冊新的 task，不會同時執行兩個 agent。
 4. installer 最後必須回報 Hub ready，其中 machine ID、agent 版本與
    `evidence=windows/amd64` 或 `evidence=windows/arm64` 要符合該機。
    此步驟會等到 Hub 保存本次啟動後的 check-in、identity 量測與執行能力。
 5. 從 Hub 該機詳情核對 Windows NT 版本、架構與報到時間。Hub 上的 OS 必須是
    `Windows NT` 加上量到的版本；空白是未知。
-6. 核對 `clawctl-agent.service` 的 journal 摘要：有行數或安靜（0 行且無讀取失敗）。
+6. 核對 task 以 S4U 執行：
+   `(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName clawctl-agent).Principal.LogonType`
+   是 `S4U`，State 是 `Running`。登出，或重新開機後停在登入畫面，五分鐘後 Hub 該機
+   仍是 Online。
+7. 核對 `clawctl-agent.service` 的 journal 摘要：有行數或安靜（0 行且無讀取失敗）。
    讀取失敗與安靜分開。摘要只有行數與句型，不是健康判決。
-7. 記錄 bundle 版本、machine ID、Hub ready 結果、Hub OS／架構與驗收時間；
+8. 記錄 bundle 版本、machine ID、Hub ready 結果、Hub OS／架構與驗收時間；
    不記錄任何 token。
 
 遇到失敗時，保留 installer 的失敗步驟。Linux 上的編譯與 `go test` 不是這一步。
@@ -84,7 +102,7 @@ To enroll a Windows `amd64` or `arm64` machine with a public HTTPS Hub, open **P
 irm https://hub.example.com/join.ps1 | iex
 ```
 
-Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join`, and approve it before the printed expiry. The bootstrap verifies the approved bundle checksum and installs a user logon scheduled task. The account must stay logged in for the task to run. Windows joins use the public HTTPS Hub and do not configure Tailscale.
+Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join`, and approve it before the printed expiry. The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
 
 A Windows join defaults to monitor-only (`jobs_enabled=false`). Observations and check-ins continue, and jobs stay off. To turn on supported Windows jobs, download the script and run it with options:
 
@@ -114,7 +132,9 @@ accepted. Omitting `-Proxy` leaves the existing environment proxy behavior in pl
 Reinstall or upgrade with `install-agent-windows.ps1` preserves `proxy_url`
 and other existing configuration fields. Use `--proxy URL` on that installer
 to set or replace it. The task launches the GUI-subsystem agent executable
-directly as the installing user, with least privilege, at that user's logon
-after a 30-second delay. It needs no `cmd` wrapper or machine-wide environment
-changes. DNS and proxy connection failures use the bounded Hub retry backoff;
+directly as the installing user, with S4U logon and least privilege, 30 seconds
+after startup or that user's sign-in, and again within a minute if it exits. It
+needs no `cmd` wrapper or machine-wide environment changes. S4U gives the agent
+no network credentials, so a proxy that requires Windows authentication refuses
+it. DNS and proxy connection failures use the bounded Hub retry backoff;
 the agent continues its normal polling after that budget expires.

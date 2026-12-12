@@ -5,6 +5,9 @@ package probe
 import (
 	"context"
 	"errors"
+	"time"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
@@ -42,5 +45,15 @@ func queryWindowsAgentTask(ctx context.Context) (windowsTaskView, error) {
 	if parseErr != nil {
 		return windowsTaskView{}, parseErr
 	}
-	return view, nil
+	return view.runningSince(processStartTime()), nil
+}
+
+// processStartTime is when this process was created, or zero if Windows does
+// not say.
+func processStartTime() time.Time {
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(windows.CurrentProcess(), &creation, &exit, &kernel, &user); err != nil {
+		return time.Time{}
+	}
+	return time.Unix(0, creation.Nanoseconds()).UTC()
 }
