@@ -550,21 +550,21 @@ func validateOperatorProfileAssignmentPrepared(q operatorProfileAssignmentQuerye
 	snapshotTarget, platformErr := appcatalog.PlatformFromProbeIdentity(snapshot.OS, snapshot.Arch)
 	if profileID == "" || profileRevision <= 0 || platformErr != nil || prepared.Target != snapshotTarget ||
 		!validArtifactFetchDigest(prepared.ProfileDigest) {
-		return nil, "", profileAssignmentRejection(OperatorCodeProfileAssignmentInvalid)
+		return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentInvalid)
 	}
 	if !agentadapter.HasExecutorForPlatform(snapshotTarget) {
-		return nil, "", profileAssignmentRejection(OperatorCodeMachinePlatformUnsupported)
+		return nil, "", ProfileAssignmentRejection(OperatorCodeMachinePlatformUnsupported)
 	}
 	profile, err := scanMachineProfile(q.QueryRow(`SELECT profile_json,profile_digest,published_at,published_by
 	 FROM machine_profiles WHERE profile_id=? AND profile_revision=?`, profileID, profileRevision), profileID, profileRevision)
 	if errors.Is(err, ErrNotFound) {
-		return nil, "", profileAssignmentRejection(OperatorCodeMachineProfileUnresolvable)
+		return nil, "", ProfileAssignmentRejection(OperatorCodeMachineProfileUnresolvable)
 	}
 	if err != nil {
 		return nil, "", err
 	}
 	if profile.Digest != prepared.ProfileDigest {
-		return nil, "", profileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
+		return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
 	}
 	manifestRecords, err := catalogManifestRecordsFrom(q)
 	if err != nil {
@@ -582,10 +582,10 @@ func validateOperatorProfileAssignmentPrepared(q operatorProfileAssignmentQuerye
 	}
 	plan, err := index.Resolve(profile.Profile, prepared.Target)
 	if err != nil {
-		return nil, "", profileAssignmentRejection(OperatorCodeMachineProfileUnresolvable)
+		return nil, "", ProfileAssignmentRejection(OperatorCodeMachineProfileUnresolvable)
 	}
 	if len(plan.Packages) == 0 || len(plan.Packages) != len(prepared.Packages) {
-		return nil, "", profileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
+		return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
 	}
 	resources := make(map[string]struct{}, len(plan.Packages))
 	impacts := make([]OperatorMachineProfileAssignmentPackageImpact, 0, len(plan.Packages))
@@ -594,18 +594,18 @@ func validateOperatorProfileAssignmentPrepared(q operatorProfileAssignmentQuerye
 		identity := profilePackageIdentity(manifest.ID, manifest.Version)
 		contract, supported := agentadapter.Lookup(manifest.Adapter)
 		if !supported || !agentadapter.SupportsManifest(manifest) {
-			return nil, "", profileAssignmentRejection(OperatorCodeCatalogAdapterUnsupported)
+			return nil, "", ProfileAssignmentRejection(OperatorCodeCatalogAdapterUnsupported)
 		}
 		if candidate.PackageID != manifest.ID || candidate.PackageVersion != manifest.Version ||
 			candidate.ManifestDigest != digests[identity] || candidate.ResourceKind != contract.ExecutorKind ||
 			candidate.ResourceID != manifest.ID || candidate.ArtifactDigest != "sha256:"+manifest.Artifact.SHA256 ||
 			candidate.ExecutionTimeout != OperatorMachineProfileAssignmentDefaultTimeout || candidate.Direct != planned.Direct ||
 			!validPreparedAssignmentSpec(contract, manifest, prepared.Target, candidate.Spec) {
-			return nil, "", profileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
+			return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
 		}
 		resource := candidate.ResourceKind + ":" + candidate.ResourceID
 		if _, duplicate := resources[resource]; duplicate {
-			return nil, "", profileAssignmentRejection(OperatorCodeProfileAssignmentInvalid)
+			return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentInvalid)
 		}
 		resources[resource] = struct{}{}
 		var current deploy.Revision
@@ -805,7 +805,10 @@ func operatorProfileAssignmentPreviewDigest(preview OperatorMachineProfileAssign
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-func profileAssignmentRejection(code string) *OperatorRequestError {
+// ProfileAssignmentRejection is the refusal of a machine profile assignment
+// with code, worded as the Store words it on apply, so a preview that refuses
+// for the same cause says the same sentence.
+func ProfileAssignmentRejection(code string) *OperatorRequestError {
 	detail, ok := canonicalOperatorProfileAssignmentRejectionDetail(code)
 	if !ok {
 		detail = "profile assignment request rejected"

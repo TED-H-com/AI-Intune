@@ -328,7 +328,7 @@ func checkWindowsIdentityCannotReuseOrExtendALinuxPinnedAssignment(t *testing.T)
 		!errors.Is(err, store.ErrMachineProfileUnresolvable) {
 		t.Fatalf("windows preview after linux pin rejection=%+v err=%v", rejection, err)
 	}
-	if strings.Contains(rejection.Detail, "agent 回報") {
+	if strings.Contains(rejection.Detail, "Check what the agent reports") {
 		t.Fatalf("recognized Windows identity asked for another agent report: %q", rejection.Detail)
 	}
 	stale := profileAssignmentRequest(machineID, profileRequest, preview, "windows-pin-hold-stale-linux")
@@ -967,21 +967,20 @@ func TestMachineProfileAssignmentSemanticDigestBindsMeaningNotTransport(t *testi
 	}
 }
 
-// TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence 確認兩條路徑
-// 給操作員相同的文案。preview 路徑的 PreviewMachineProfileAssignment 會把
-// prepareMachineProfileAssignment 回傳的 *store.OperatorRequestError 原樣交出去；
-// 操作員在 JSON message 與 Web 上讀到的，就是 operator 這一側寫死的那一句。
-// apply 路徑的 AssignMachineProfile 進入 store 後只取 code，Detail 被丟掉，再由
-// canonicalOperatorProfileAssignmentRejectionDetail 的表重建，因此同一個失敗有
-// 兩個文案來源。全樹沒有任何測試提到那些句子，兩邊任一邊被改寫都不會有人紅。
-// 這支測試刻意不抄任何一句文案，只比對兩邊是否相同；抄進來就等於再開一份清單。
-// 這支測試守不到 verifyMachineProfilePlan 那一族：
-// prepareMachineProfileAssignment 會先呼叫它，而那一族使用
-// machineProfileRejection，Detail 就是 code 字串本身。實際量過，把 artifactDir
-// 裡的 artifact 移除後預覽，preview 交給操作員的是
-// "CATALOG_ARTIFACT_UNAVAILABLE" 這個代碼字串，apply 交出的是表裡的中文句子。
-// 要讓那一列也綠，得先在 production 把兩份文案收斂成同一個來源，所以這裡沒有
-// 把它放進表內。
+// TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence checks that
+// preview and apply tell the operator the same sentence for the same failure.
+// Preview hands over the *store.OperatorRequestError that
+// prepareMachineProfileAssignment returns; apply keeps only the code in the Store
+// and rebuilds the detail from canonicalOperatorProfileAssignmentRejectionDetail.
+// Both now come from store.ProfileAssignmentRejection, so there is one source.
+// The test copies no sentence on purpose and only compares the two sides; a copy
+// here would be a second list to keep in step.
+// It does not cover the verifyMachineProfilePlan family:
+// prepareMachineProfileAssignment calls it first, and that family uses
+// machineProfileRejection, whose detail is the code itself. With the artifact
+// removed from artifactDir, preview hands the operator
+// "CATALOG_ARTIFACT_UNAVAILABLE" while apply hands the Store's sentence, so that
+// row stays out of the table until machine_profile.go uses the same source.
 func TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence(t *testing.T) {
 	service, st, _, manifestRequest := admittedOpenClawProfileService(t)
 	profileRequest := machineProfileRequest(manifestRequest.Manifest, "profile-seam-profile")
