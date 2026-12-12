@@ -90,7 +90,12 @@ func Reconcile(s Status, roster []RosterEntry, ignored map[string]bool, silent m
 	}
 
 	// Hub 自己也在 tailnet 上，而且它通常也在名冊裡。把 Self 一起看。
-	all := append([]Peer{s.Self}, s.Peers...)
+	// A Self without a hostname follows the same rule as such a peer: it is
+	// left out, so the enrollment page never lists a candidate with no name.
+	all := s.Peers
+	if s.Self.Hostname != "" {
+		all = append([]Peer{s.Self}, s.Peers...)
+	}
 	for _, p := range all {
 		e, known := lookup(byKey, p)
 		if !known {

@@ -199,3 +199,20 @@ func TestRetiredAndOfflineIsNotAContradiction(t *testing.T) {
 		}
 	}
 }
+
+// A Status without a local node hostname must not produce an empty enrollment
+// candidate. The parser already drops peers without a hostname; Self follows
+// the same rule.
+func TestSelfWithoutHostnameIsNotACandidate(t *testing.T) {
+	status := Status{Available: true, Peers: []Peer{{Hostname: "review-candidate", StableID: "review-peer", IP: "100.64.0.2", Online: true}}}
+	got := Reconcile(status, nil, nil, nil)
+	if len(got.Unenrolled) != 1 || got.Unenrolled[0].Hostname != "review-candidate" {
+		t.Fatalf("Unenrolled = %+v, want only review-candidate", got.Unenrolled)
+	}
+
+	status.Self = Peer{Hostname: "hub", StableID: "self", IP: "100.64.0.1", Online: true}
+	got = Reconcile(status, nil, nil, nil)
+	if len(got.Unenrolled) != 2 {
+		t.Fatalf("Unenrolled = %+v, want the named Self and the peer", got.Unenrolled)
+	}
+}
