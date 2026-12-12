@@ -24,12 +24,12 @@ type machineNotesOperatorRequest struct {
 func (h *hub) handlePreviewOperatorMachineNotes(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine notes preview 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine notes preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body machineNotesPreviewOperatorRequest
@@ -52,13 +52,13 @@ func (h *hub) handlePutOperatorMachineNotes(w http.ResponseWriter, r *http.Reque
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorMachineNotesTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"machine notes apply 不接受 query parameters")
+			"machine notes apply takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorMachineNotesTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body machineNotesOperatorRequest
@@ -84,7 +84,7 @@ func (h *hub) handlePutOperatorMachineNotes(w http.ResponseWriter, r *http.Reque
 func writeOperatorMachineNotesError(w http.ResponseWriter, err error, operation, machineID string) {
 	status, code, detail := operator.HTTPError(err)
 	if errors.Is(err, store.ErrNotFound) {
-		status, code, detail = http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器"
+		status, code, detail = http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found"
 	}
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) && rejection.Replayed {

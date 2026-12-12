@@ -26,7 +26,7 @@ func (h *hub) handlePreviewOperatorVerificationAssignment(w http.ResponseWriter,
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body verificationAssignmentPreviewOperatorRequest
@@ -56,7 +56,7 @@ func (h *hub) handleCreateOperatorVerificationAssignment(w http.ResponseWriter, 
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorVerificationAssignmentTransport(w, r, actor,
 			http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body verificationAssignmentOperatorRequest

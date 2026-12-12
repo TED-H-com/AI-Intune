@@ -31,7 +31,7 @@ type machineLifecycleOperatorRequest struct {
 func (h *hub) handleGetOperatorMachineLifecycle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine lifecycle 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine lifecycle takes no query parameters")
 		return
 	}
 	result, err := h.controlPlaneService().MachineLifecycle(r.PathValue("id"))
@@ -46,13 +46,13 @@ func (h *hub) handleGetOperatorMachineLifecycle(w http.ResponseWriter, r *http.R
 func (h *hub) handlePreviewOperatorMachineLifecycle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine lifecycle preview 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine lifecycle preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body machineLifecyclePreviewOperatorRequest
@@ -76,14 +76,14 @@ func (h *hub) handlePutOperatorMachineLifecycle(w http.ResponseWriter, r *http.R
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorMachineLifecycleTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"machine lifecycle apply 不接受 query parameters")
+			"machine lifecycle apply takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorMachineLifecycleTransport(w, r, actor,
 			http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body machineLifecycleOperatorRequest
@@ -112,7 +112,7 @@ func (h *hub) handlePutOperatorMachineLifecycle(w http.ResponseWriter, r *http.R
 func writeOperatorMachineLifecycleError(w http.ResponseWriter, err error, operation, machineID string) {
 	status, code, detail := operator.HTTPError(err)
 	if errors.Is(err, store.ErrNotFound) {
-		status, code, detail = http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器"
+		status, code, detail = http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found"
 	}
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) && rejection.Replayed {

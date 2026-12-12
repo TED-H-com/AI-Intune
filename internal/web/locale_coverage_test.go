@@ -100,10 +100,10 @@ func TestEnglishNavigationCoversEveryTitleAndLabel(t *testing.T) {
 		t.Errorf("navigationTextFromData lists %q, which no longer occurs", key)
 	}
 	t.Logf("expressions=%d candidates=%d", len(exprs), candidates)
-	// The floor only proves the collector still finds the package's titles and
-	// labels. It moves down as pages take their titles from the catalog
-	// (TitleText), which TestMessageCatalog checks instead.
-	if len(exprs) < 150 || candidates < 175 {
+	// The floor only proves the collector still finds the package's titles.
+	// It moves down as pages take their titles from the catalog (TitleText),
+	// which TestMessageCatalog checks instead, as the rails already do.
+	if len(exprs) < 40 || candidates < 42 {
 		t.Errorf("collected %d expressions and checked %d candidate strings", len(exprs), candidates)
 	}
 }
@@ -125,8 +125,7 @@ func TestEnglishNavigationPatterns(t *testing.T) {
 		{"host-1 的註冊票證", "host-1 enrollment ticket"},
 		{"代理程式活動 1a2b3c4d", "Agent activity 1a2b3c4d"},
 		{"確認 ", "確認 "},
-		{"離線通知", "Offline alerts"},
-		{"Checks / 檢查", "Checks"},
+		{"維護", "Maintenance"},
 	}
 	for _, test := range tests {
 		t.Run(test.in, func(t *testing.T) {
@@ -160,8 +159,8 @@ func depth(n int) string {
 	return depth(n - 1)
 }
 
-func items() []subNavigationItem {
-	return []subNavigationItem{{Label: depth(2)}, {Label: "活動"}}
+func more() []page {
+	return []page{{Title: depth(2)}, {Title: "活動"}}
 }
 
 func use() { _ = pages("裝置") }
@@ -205,13 +204,11 @@ type navText struct {
 	fn                  ast.Node
 }
 
-// navTextFields are the struct fields the navigation shows: the page title in
-// the breadcrumb and window title, the sub-navigation's name and heading, and
-// its items.
+// navTextFields are the struct fields the navigation shows in a table's
+// language: the page title in the breadcrumb and window title. The rails name
+// catalog ids instead, which TestMessageCatalog checks.
 var navTextFields = map[string][]string{
-	"page":              {"Title"},
-	"subNavigation":     {"Label", "Title"},
-	"subNavigationItem": {"Label"},
+	"page": {"Title"},
 }
 
 func navCollectTexts(fset *token.FileSet, file *ast.File, src []byte) []navText {

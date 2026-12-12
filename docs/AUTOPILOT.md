@@ -22,7 +22,26 @@ Browser terminal ===== WSS via Hub ===== agent outbound link
 
 ## Try it on one machine
 
-Run the Hub and one agent on the same Linux machine, with no domain, TLS, Docker, systemd or Tailscale. Agents accept plain HTTP only at `http://127.0.0.1:<port>` or `http://[::1]:<port>`, so this Hub enrolls only the machine it runs on. From the repository root, with Go and make installed:
+Run the Hub and one agent on the same Linux machine, with no domain, TLS, Docker, systemd or Tailscale. Agents accept plain HTTP only at `http://127.0.0.1:<port>` or `http://[::1]:<port>`, so this Hub enrolls only the machine it runs on.
+
+To start from a [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) without Go, set `V` to the release tag. These commands download the Hub, the two Linux agent bundles and the tag's source, then start the Hub. Verify the three archives as in [Verifying downloads](RELEASE.md#verifying-downloads) before you run `clawctl-hub`.
+
+```bash
+V=v1.2.3
+base="https://github.com/TED-H-com/AI-Intune/releases/download/$V"
+mkdir clawctl-release && cd clawctl-release
+for a in clawctl-hub-linux-amd64 clawctl-agent-bootstrap-linux-amd64 clawctl-agent-bootstrap-linux-arm64; do
+  curl -fsSLO "$base/$a.tar.gz"
+done
+tar -xzf clawctl-hub-linux-amd64.tar.gz clawctl-hub
+curl -fsSL "https://github.com/TED-H-com/AI-Intune/archive/refs/tags/$V.tar.gz" | tar -xz
+install -d -m 700 "$HOME/clawctl-trial"
+bash "AI-Intune-${V#v}/ops/publish-agent-bundles.sh" --version "$V" --source-dir . --state-dir "$HOME/clawctl-trial"
+CLAWCTL_AUTH_MODE=local CLAWCTL_LISTEN=127.0.0.1:8787 CLAWCTL_PUBLIC_URL=http://127.0.0.1:8787 \
+  ./clawctl-hub --db "$HOME/clawctl-trial/clawctl.sqlite"
+```
+
+To build from source instead, run these commands from the repository root, with Go and make installed:
 
 ```bash
 make hub agent-bundles VERSION=trial
@@ -31,6 +50,8 @@ bash ops/publish-agent-bundles.sh --version trial --source-dir build --state-dir
 CLAWCTL_AUTH_MODE=local CLAWCTL_LISTEN=127.0.0.1:8787 CLAWCTL_PUBLIC_URL=http://127.0.0.1:8787 \
   ./build/clawctl-hub --db "$HOME/clawctl-trial/clawctl.sqlite"
 ```
+
+If another program uses port 8787, choose a free port and use it in `CLAWCTL_LISTEN`, `CLAWCTL_PUBLIC_URL` and the addresses below.
 
 Leave the Hub running. Open `http://127.0.0.1:8787/setup`, enter the setup code from the Hub log, create the admin and confirm TOTP, as in step 3 below. Register this machine at `http://127.0.0.1:8787/machines/enrollment` and download its keyed Linux installer from the ticket page. In a second terminal, with the archive name your browser saved:
 
@@ -42,7 +63,11 @@ cd "$HOME/clawctl-trial/agent"
 ./clawctl-agent --console
 ```
 
-In a third terminal, `"$HOME/clawctl-trial/agent/clawctl-agent" verify` prints `Hub ready` after the first check-in, and `http://127.0.0.1:8787/machines` shows the machine online. To run the agent as a service instead, run `./install-agent.sh` from the same directory; it skips Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
+In a third terminal, `"$HOME/clawctl-trial/agent/clawctl-agent" verify` prints `Hub ready` after the first check-in. `http://127.0.0.1:8787/machines` then lists the machine with a check-in from a few seconds ago. When its status is not **Online**, the reason follows the status, for example low disk space.
+
+To see the Agent run a job and report what it verified, without installing software, open the machine page. Under **Diagnostics**, enter a reason, select **Preview diagnostic job**, and confirm with the machine name. The job page opens. Reload it after the Agent's next poll, usually within a minute, to see **Succeeded** and the Agent's verification evidence. To install the AI CLIs, follow [Default AI CLIs profile](APP-CATALOG.md#default-ai-clis-profile).
+
+To run the agent as a service instead, run `./install-agent.sh` from the same directory as the non-root account that runs the agent. It needs systemd and sudo, and skips Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
 
 ## Quick start A: Docker + Caddy
 

@@ -27,7 +27,7 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 		contentTypeText            = "text/plain"
 		badRequestCode             = "BAD_REQUEST"
 		unsupportedMediaTypeCode   = "UNSUPPORTED_MEDIA_TYPE"
-		contentTypeDetail          = "Content-Type 必須是 application/json"
+		contentTypeDetail          = "Content-Type must be application/json"
 		responseStatusConsequence  = "HTTP 狀態錯誤時，呼叫端會走錯重試或錯誤分支，並用錯 415 或 400 對應的修法。"
 		responseCodeConsequence    = "HTTP 錯誤碼錯誤時，呼叫端按 code 判斷會把這次拒絕歸到錯誤類別。"
 		responseMessageConsequence = "HTTP 訊息若給錯下一步，operator 會修錯問題，重送仍會被拒絕。"
@@ -74,13 +74,13 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 			name: "outer array", contentType: contentTypeJSON,
 			body:       func(string) string { return `[]` },
 			wantStatus: http.StatusBadRequest, wantCode: badRequestCode,
-			wantDetail: "JSON 最外層必須是 object", isJSONIssue: true,
+			wantDetail: "the top-level JSON value must be an object", isJSONIssue: true,
 		},
 		{
 			name: "unknown field", contentType: contentTypeJSON,
 			body:       func(string) string { return `{"unexpected":1}` },
 			wantStatus: http.StatusBadRequest, wantCode: badRequestCode,
-			wantDetail: "JSON 含有未允許或大小寫不正確的 field", isJSONIssue: true,
+			wantDetail: "JSON has a field that is not allowed or has the wrong case", isJSONIssue: true,
 		},
 		{
 			name: "duplicate field", contentType: contentTypeJSON,
@@ -88,13 +88,13 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 				return fmt.Sprintf(`{%q:"first",%q:"second"}`, field, field)
 			},
 			wantStatus: http.StatusBadRequest, wantCode: badRequestCode,
-			wantDetail: "JSON field 不可重複", isJSONIssue: true,
+			wantDetail: "JSON fields must not repeat", isJSONIssue: true,
 		},
 		{
 			name: "null field", contentType: contentTypeJSON,
 			body:       func(field string) string { return fmt.Sprintf(`{%q:null}`, field) },
 			wantStatus: http.StatusBadRequest, wantCode: badRequestCode,
-			wantDetail: "JSON field 不可為 null", isJSONIssue: true,
+			wantDetail: "JSON fields must not be null", isJSONIssue: true,
 		},
 		{
 			name: "unsupported content type", contentType: contentTypeText,
@@ -460,7 +460,7 @@ func TestOperatorEnrollmentTokenRevocationTransportRejectionsAreAuditedAndRetrya
 				entry.AuthDecision != string(operatorauth.Authorized) ||
 				entry.SourceKind != "operator-api" || !entry.IsOperatorTransportRejection() ||
 				!strings.Contains(entry.Detail, tc.wantCode) ||
-				!strings.Contains(entry.Detail, "canonical request digest 無法取得") {
+				!strings.Contains(entry.Detail, "canonical request digest unavailable") {
 				t.Fatalf("transport rejection audit fields=%+v", entry)
 			}
 
@@ -707,7 +707,7 @@ func TestOperatorMachineChannelTransportRejectionsAreAuditedOnce(t *testing.T) {
 				entry.AuthSubject != "tailscale-user:42" || entry.AuthNodeID != "node-stable-1" ||
 				entry.AuthCapability != "example.com/cap/clawctl-admin" ||
 				entry.AuthDecision != string(operatorauth.Authorized) || entry.SourceKind != "operator-api" ||
-				!strings.Contains(entry.Detail, "canonical request digest 無法取得") {
+				!strings.Contains(entry.Detail, "canonical request digest unavailable") {
 				t.Fatalf("transport rejection audit fields=%+v", entry)
 			}
 			var ledger int
@@ -1651,7 +1651,7 @@ func TestOperatorListReadsSayHowToRecoverFromARefusedQuery(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 				t.Fatal(err)
 			}
-			want := string(test.list) + "查詢無效：請檢查篩選條件，或移除 cursor 從第一頁重新讀取"
+			want := string(test.list) + " query is invalid; check the filters, or remove cursor to start again from the first page"
 			if got.Message != want {
 				t.Fatalf("message = %q, want %q", got.Message, want)
 			}

@@ -48,7 +48,7 @@ func (b *operatorBoundary) authorizeActionMFA(w http.ResponseWriter, r *http.Req
 		return true
 	}
 	if policy.Representation != operatorHTML {
-		writeOperatorBoundaryError(w, policy.Representation, 403, "MFA_STEP_UP_REQUIRED", why+" Use the Hub UI.")
+		writeOperatorBoundaryError(w, r, policy.Representation, 403, "MFA_STEP_UP_REQUIRED", why+" Use the Hub UI.")
 		return false
 	}
 	if err := http.NewCrossOriginProtection().Check(r); err != nil {

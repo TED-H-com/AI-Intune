@@ -19,14 +19,14 @@ func (h *hub) handleListOperatorChanges(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseOperatorChangeListRequest(r)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "changes query 不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid changes query")
 		return
 	}
 	result, err := operator.New(h.store).ListChangesContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
 		if !writeOperatorChangeReadError(w, err) {
 			log.Printf("failed to read operator changes: %v", err)
-			writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 changes 失敗")
+			writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read changes")
 		}
 		return
 	}
@@ -38,15 +38,15 @@ func writeOperatorChangeReadError(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, operator.ErrInvalidChangeRead):
 		writeInvalidListQuery(w, operatorListChanges)
 	case errors.Is(err, operator.ErrChangeReadTraversalGone):
-		writeErr(w, http.StatusGone, "CHANGE_TRAVERSAL_GONE", "retention 已使這次 changes traversal 失效；請從第一頁重讀")
+		writeErr(w, http.StatusGone, "CHANGE_TRAVERSAL_GONE", "retention invalidated this changes traversal; read again from the first page")
 	case errors.Is(err, operator.ErrChangeReadTooBroad):
-		writeErr(w, http.StatusUnprocessableEntity, "CHANGE_READ_TOO_BROAD", "changes 查詢超過安全成本上限；請縮短 window 或增加 machine、kind、subject filter")
+		writeErr(w, http.StatusUnprocessableEntity, "CHANGE_READ_TOO_BROAD", "changes query exceeds the safe cost limit; shorten the window or add a machine, kind or subject filter")
 	case errors.Is(err, operator.ErrChangeReadBusy):
 		w.Header().Set("Retry-After", "1")
-		writeErr(w, http.StatusTooManyRequests, "CHANGE_READ_BUSY", "changes reader 正忙；請稍後重試")
+		writeErr(w, http.StatusTooManyRequests, "CHANGE_READ_BUSY", "changes reader is busy; retry shortly")
 	case errors.Is(err, operator.ErrChangeReadTimedOut):
 		w.Header().Set("Retry-After", "1")
-		writeErr(w, http.StatusServiceUnavailable, "CHANGE_READ_TIMEOUT", "changes 查詢超時；請縮短 window 或增加 filter 後重試")
+		writeErr(w, http.StatusServiceUnavailable, "CHANGE_READ_TIMEOUT", "changes query timed out; shorten the window or add filters, then retry")
 	default:
 		return false
 	}
@@ -55,14 +55,14 @@ func writeOperatorChangeReadError(w http.ResponseWriter, err error) bool {
 
 func parseOperatorChangeListRequest(r *http.Request) (operator.ChangeListRequest, error) {
 	if r == nil || r.URL == nil {
-		return operator.ChangeListRequest{}, errors.New("changes request 不完整")
+		return operator.ChangeListRequest{}, errors.New("changes request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return operator.ChangeListRequest{}, errors.New("changes 不接受空的 query marker")
+		return operator.ChangeListRequest{}, errors.New("changes does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return operator.ChangeListRequest{}, errors.New("changes query 編碼不合法")
+		return operator.ChangeListRequest{}, errors.New("changes query encoding is invalid")
 	}
 	allowed := map[string]bool{
 		"machine_id": true, "kind": true, "subject": true, "from": true,
@@ -70,7 +70,7 @@ func parseOperatorChangeListRequest(r *http.Request) (operator.ChangeListRequest
 	}
 	for key := range values {
 		if !allowed[key] {
-			return operator.ChangeListRequest{}, fmt.Errorf("changes 不接受 query parameter %q", key)
+			return operator.ChangeListRequest{}, fmt.Errorf("changes does not accept query parameter %q", key)
 		}
 	}
 	request := operator.ChangeListRequest{}
@@ -85,7 +85,7 @@ func parseOperatorChangeListRequest(r *http.Request) (operator.ChangeListRequest
 	}
 	if raw, present := values["kind"]; present {
 		if len(raw) == 0 || len(raw) > len(operator.ChangeKinds()) {
-			return operator.ChangeListRequest{}, errors.New("changes kind 數量不合法")
+			return operator.ChangeListRequest{}, errors.New("changes kind count is invalid")
 		}
 		known := make(map[string]bool, len(operator.ChangeKinds()))
 		for _, kind := range operator.ChangeKinds() {
@@ -94,7 +94,7 @@ func parseOperatorChangeListRequest(r *http.Request) (operator.ChangeListRequest
 		seen := make(map[string]bool, len(raw))
 		for _, kind := range raw {
 			if !known[kind] || seen[kind] {
-				return operator.ChangeListRequest{}, errors.New("changes kind 必須是 canonical 且不可重複")
+				return operator.ChangeListRequest{}, errors.New("changes kind must be canonical and must not repeat")
 			}
 			seen[kind] = true
 			request.Kinds = append(request.Kinds, kind)
@@ -102,12 +102,12 @@ func parseOperatorChangeListRequest(r *http.Request) (operator.ChangeListRequest
 	}
 	if raw, present := values["limit"]; present {
 		if len(raw) != 1 || !validOperatorChangeQueryText(raw[0], 3) {
-			return operator.ChangeListRequest{}, errors.New("changes limit 必須只出現一次且為 canonical 整數")
+			return operator.ChangeListRequest{}, errors.New("changes limit must appear once as a canonical integer")
 		}
 		request.Limit, err = strconv.Atoi(raw[0])
 		if err != nil || strconv.Itoa(request.Limit) != raw[0] ||
 			request.Limit < 1 || request.Limit > operator.MaxChangeReadLimit {
-			return operator.ChangeListRequest{}, fmt.Errorf("changes limit 必須介於 1 與 %d", operator.MaxChangeReadLimit)
+			return operator.ChangeListRequest{}, fmt.Errorf("changes limit must be between 1 and %d", operator.MaxChangeReadLimit)
 		}
 	}
 	for _, field := range []struct {
@@ -121,11 +121,11 @@ func parseOperatorChangeListRequest(r *http.Request) (operator.ChangeListRequest
 			continue
 		}
 		if len(raw) != 1 || !validOperatorChangeQueryText(raw[0], 64) {
-			return operator.ChangeListRequest{}, fmt.Errorf("changes %s 必須只出現一次且不可為空", field.name)
+			return operator.ChangeListRequest{}, fmt.Errorf("changes %s must appear once and not be empty", field.name)
 		}
 		parsed, parseErr := time.Parse(time.RFC3339, raw[0])
 		if parseErr != nil || parsed.Nanosecond() != 0 || parsed.Format(time.RFC3339) != raw[0] {
-			return operator.ChangeListRequest{}, fmt.Errorf("changes %s 必須是 second-precision RFC3339", field.name)
+			return operator.ChangeListRequest{}, fmt.Errorf("changes %s must be second-precision RFC3339", field.name)
 		}
 		parsed = parsed.UTC()
 		*field.target = &parsed
@@ -142,7 +142,7 @@ func oneOperatorChangeQueryValue(values url.Values, name string, maxBytes int) (
 		return "", nil
 	}
 	if len(raw) != 1 || !validOperatorChangeQueryText(raw[0], maxBytes) {
-		return "", fmt.Errorf("changes %s 必須只出現一次、不可為空或含首尾空白", name)
+		return "", fmt.Errorf("changes %s must appear once, not be empty and have no leading or trailing spaces", name)
 	}
 	return raw[0], nil
 }

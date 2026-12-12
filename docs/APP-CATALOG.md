@@ -410,6 +410,21 @@ One action publishes the default library as pinned profiles. It is
 default [--preview]`, or **Apps > Profiles > Default AI CLIs** on the Web.
 All three need `admin`.
 
+Fetch the five packages first, each at an exact `major.minor.patch` version, under
+**Apps > Package fetches** or with `clawctl-hub artifact fetch`. The Hub
+downloads from the upstream hosts below directly and does not use
+`HTTPS_PROXY`, so it needs direct outbound HTTPS to them.
+
+| Package | The version must exist at |
+| --- | --- |
+| `claude-code` | `https://downloads.claude.ai/claude-code-releases/<version>/manifest.json` |
+| `codex` | `https://releases.openai.com/codex/releases/<version>/release.json`, tagged `rust-v<version>` |
+| `grok` | `https://registry.npmjs.org/@xai-official/grok/<version>` |
+| `bat-server` | the GitHub release `v<version>` of `tony1223/better-agent-terminal` |
+| `antigravity` | the current upstream manifests; any other version is refused, and the error names the version upstream publishes |
+
+Then select **Review Default AI CLIs** under **Apps > Profiles**.
+
 - Preview takes, per package, the Store artifact with the highest numeric
   `major.minor.patch` version. It builds the standard manifest from that
   artifact and verifies it exactly as `catalog package add` does. Two
@@ -436,8 +451,10 @@ All three need `admin`.
   and opens no network connection.
 
 Assignment preview/apply remains the install authority. Assign
-`default-ai-clis-<os>@<revision>` to a machine of that OS through the existing
-assignment flow. Upgrades are a new profile revision plus typed confirmation.
+`default-ai-clis-<os>@<revision>` to a machine of that OS under
+**Apps > Assignments**. The jobs that the assignment creates are listed under
+**Jobs** on the machine page, and each job page shows what the Agent verified.
+Upgrades are a new profile revision plus typed confirmation.
 
 **Pinokio** remains optional discovery metadata. Upstream Featured JSON
 (`https://raw.githubusercontent.com/pinokiocomputer/sitefeed/main/docs/featured.json`)

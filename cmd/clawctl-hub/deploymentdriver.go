@@ -36,7 +36,7 @@ func (h *hub) advanceDeployments(now time.Time) {
 				continue
 			}
 			if changed {
-				detail := fmt.Sprintf("deployment %s 批次 %d 失敗即停；machines=%s", view.DeploymentID, view.OpenedBatch, strings.Join(decision.StuckMachineIDs, ","))
+				detail := fmt.Sprintf("deployment %s paused after batch %d failed; machines=%s", view.DeploymentID, view.OpenedBatch, strings.Join(decision.StuckMachineIDs, ","))
 				if err := h.store.RecordHubEvent(store.HubDeploymentPaused, detail, now); err != nil {
 					log.Printf("deployment driver: failed to record pause event: %v", err)
 				}
@@ -49,7 +49,7 @@ func (h *hub) advanceDeployments(now time.Time) {
 					continue
 				}
 				if changed {
-					detail := fmt.Sprintf("deployment %s canary batch succeeded；expansion waits for explicit Continue", view.DeploymentID)
+					detail := fmt.Sprintf("deployment %s canary batch succeeded; expansion waits for an explicit Continue", view.DeploymentID)
 					if err := h.store.RecordHubEvent(store.HubDeploymentCanaryHeld, detail, now); err != nil {
 						log.Printf("deployment driver: failed to record canary hold event: %v", err)
 					}
@@ -83,7 +83,7 @@ func (h *hub) advanceDeployments(now time.Time) {
 			}
 			if changed {
 				if err := h.store.RecordHubEvent(store.HubDeploymentFinished,
-					fmt.Sprintf("deployment %s 所有已規劃批次完成", view.DeploymentID), now); err != nil {
+					fmt.Sprintf("deployment %s finished all planned batches", view.DeploymentID), now); err != nil {
 					log.Printf("deployment driver: failed to record finished event: %v", err)
 				}
 			}

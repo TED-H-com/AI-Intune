@@ -37,7 +37,7 @@ type machineIndexPageView struct {
 	HasFilters       bool
 	NextHref         string
 	FirstPageHref    string
-	CurrentLabel     string
+	NavItem          string
 	AssignedUsers    map[string]assignedUserCell
 	AttentionReasons map[string][]localizedText
 }
@@ -354,7 +354,7 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 		HeadingID: machineLifecycleHeadingIDs[lifecycle], Groups: machineIndexGroups(result.Items),
 		Lifecycle: string(lifecycle),
 		Reporting: string(request.Reporting), Channel: string(request.Channel), Limit: request.Limit,
-		CurrentLabel: "所有機器",
+		NavItem: "nav.all_devices",
 	}
 	view.AssignedUsers = map[string]assignedUserCell{}
 	view.AttentionReasons = map[string][]localizedText{}
@@ -383,7 +383,7 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 		(request.Reporting != "" && request.Reporting != operator.MachineReportingAny) ||
 		(request.Channel != "" && request.Channel != operator.MachineChannelAny)
 	if lifecycle == operator.MachineLifecycleRetired {
-		view.CurrentLabel = "已退役"
+		view.NavItem = "nav.retired"
 	}
 	if result.NextCursor != nil {
 		view.NextHref = machineIndexURL(request, *result.NextCursor)

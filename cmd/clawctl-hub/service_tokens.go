@@ -459,7 +459,7 @@ func (b *operatorBoundary) serveServiceToken(w http.ResponseWriter, r *http.Requ
 		}
 	}()
 	if !b.serviceAttempts.allowWithCost(source, false) {
-		writeOperatorBoundaryError(response, operatorJSON, 429, "RATE_LIMITED", "Too many attempts")
+		writeOperatorBoundaryError(response, r, operatorJSON, 429, "RATE_LIMITED", "Too many attempts")
 		return
 	}
 	secret := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -474,21 +474,21 @@ func (b *operatorBoundary) serveServiceToken(w http.ResponseWriter, r *http.Requ
 		principal.NodeStableID = token.ID
 	}
 	if token.Name != "" && operatorauth.DangerousAction(pattern) != "" {
-		writeOperatorBoundaryError(response, operatorJSON, 403, "SERVICE_TOKEN_ACTION_FORBIDDEN", "This action requires a human administrator")
+		writeOperatorBoundaryError(response, r, operatorJSON, 403, "SERVICE_TOKEN_ACTION_FORBIDDEN", "This action requires a human administrator")
 		return
 	}
 	if token.Name != "" && policy.ServiceTokenEligible == serviceEligibleOperatorAdmin && token.Scope != operatorauth.ServiceScopeOperatorAdmin {
-		writeOperatorBoundaryError(response, operatorJSON, 403, "SERVICE_TOKEN_SCOPE_REQUIRED", "This action requires operator-admin scope")
+		writeOperatorBoundaryError(response, r, operatorJSON, 403, "SERVICE_TOKEN_SCOPE_REQUIRED", "This action requires operator-admin scope")
 		return
 	}
 	if errors.Is(err, store.ErrServiceRouteNotAllowed) {
 		// A valid credential is not a guessing attempt: name the denying layer.
-		writeOperatorBoundaryError(response, operatorJSON, 403, "ROUTE_NOT_ALLOWLISTED", "This route is not in the service token's allowlist")
+		writeOperatorBoundaryError(response, r, operatorJSON, 403, "ROUTE_NOT_ALLOWLISTED", "This route is not in the service token's allowlist")
 		return
 	}
 	if err != nil || !policy.ServiceTokenEligible.eligible() || (policy.Permission == operatorauth.Admin && policy.ServiceTokenEligible != serviceEligibleOperatorAdmin) {
 		b.serviceAttempts.allow(source)
-		writeOperatorBoundaryError(response, operatorJSON, 401, "UNAUTHENTICATED", "Authentication required")
+		writeOperatorBoundaryError(response, r, operatorJSON, 401, "UNAUTHENTICATED", "Authentication required")
 		return
 	}
 	principal.ServiceScope = token.Scope
@@ -514,12 +514,12 @@ func (b *operatorBoundary) serveServiceToken(w http.ResponseWriter, r *http.Requ
 		var body map[string]json.RawMessage
 		decoder := json.NewDecoder(r.Body)
 		if r.Header.Get("Content-Type") != "application/json" || decoder.Decode(&body) != nil || body == nil || len(body) != 0 {
-			writeOperatorBoundaryError(response, operatorJSON, 400, "BAD_REQUEST", "Expected an empty JSON object")
+			writeOperatorBoundaryError(response, r, operatorJSON, 400, "BAD_REQUEST", "Expected an empty JSON object")
 			return
 		}
 		var trailing any
 		if decoder.Decode(&trailing) != io.EOF {
-			writeOperatorBoundaryError(response, operatorJSON, 400, "BAD_REQUEST", "Expected one JSON object")
+			writeOperatorBoundaryError(response, r, operatorJSON, 400, "BAD_REQUEST", "Expected one JSON object")
 			return
 		}
 		next, plaintext, e := b.store.RotateServiceToken(token.ID, source)
@@ -535,7 +535,7 @@ func (b *operatorBoundary) serveServiceToken(w http.ResponseWriter, r *http.Requ
 			case errors.Is(e, store.ErrServiceToken):
 				status, code = 401, "UNAUTHENTICATED"
 			}
-			writeOperatorBoundaryError(response, operatorJSON, status, code, "Unable to rotate service token")
+			writeOperatorBoundaryError(response, r, operatorJSON, status, code, "Unable to rotate service token")
 			return
 		}
 		_ = json.NewEncoder(response).Encode(map[string]any{"id": next.ID, "token": plaintext, "expires_at": next.ExpiresAt, "max_expiry": next.MaxExpiry()})

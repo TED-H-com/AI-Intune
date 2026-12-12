@@ -77,7 +77,7 @@ func policyFrom(rules []complianceRuleWire, actions []complianceActionWire) comp
 func (h *hub) handleGetOperatorCompliance(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "compliance 目前不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "compliance takes no query parameters")
 		return
 	}
 	result, err := operator.New(h.store).ComplianceBoard()

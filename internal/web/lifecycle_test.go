@@ -107,6 +107,7 @@ func TestLifecycleWebPreviewMakesBearerImpactExplicitAndApplyReplays(t *testing.
 		sectionHref(detailBase, "apps-and-credentials"): "Apps and credentials",
 		sectionHref(detailBase, "jobs"):                 "Jobs",
 		sectionHref(detailBase, "actions"):              "Actions",
+		detailBase + "/disk":                            "Disk",
 		detailBase + "/timeline":                        "Event timeline",
 		detailBase + "/data":                            "Data",
 	})

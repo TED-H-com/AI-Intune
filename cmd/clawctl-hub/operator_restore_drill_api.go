@@ -25,11 +25,11 @@ type restoreDrillApplyBody struct {
 func (h *hub) handlePreviewOperatorRestoreDrill(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "還原演練預覽不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "restore drill preview takes no query parameters")
 		return
 	}
 	if !operatorJSONContentType(r) {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body restoreDrillPreviewBody
@@ -49,11 +49,11 @@ func (h *hub) handleCreateOperatorRestoreDrill(w http.ResponseWriter, r *http.Re
 	w.Header().Set("Cache-Control", "no-store")
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		h.rejectOperatorRestoreDrillTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST", "還原演練建立不接受 query parameters")
+		h.rejectOperatorRestoreDrillTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST", "restore drill create takes no query parameters")
 		return
 	}
 	if !operatorJSONContentType(r) {
-		h.rejectOperatorRestoreDrillTransport(w, r, actor, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		h.rejectOperatorRestoreDrillTransport(w, r, actor, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body restoreDrillApplyBody
@@ -62,7 +62,7 @@ func (h *hub) handleCreateOperatorRestoreDrill(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if body.PreviewDigest == nil || body.Confirm == nil || body.Reason == nil {
-		h.rejectOperatorRestoreDrillTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST", "還原演練建立必須明列所有欄位")
+		h.rejectOperatorRestoreDrillTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST", "restore drill create must list every field")
 		return
 	}
 	result, err := h.retentionOperator().ApplyRestoreDrill(r.Context(), operator.RestoreDrillApplyRequest{
@@ -98,13 +98,13 @@ func (h *hub) handleListOperatorRestoreDrills(w http.ResponseWriter, r *http.Req
 	w.Header().Set("Cache-Control", "no-store")
 	limit, err := restoreDrillListLimit(r.URL)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "還原演練 operation limit 不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid restore drill operation limit")
 		return
 	}
 	result, err := h.retentionOperator().RestoreDrillOperations(limit)
 	if err != nil {
 		log.Printf("operator restore drill list failed: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取還原演練 operations 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read restore drill operations")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -113,17 +113,17 @@ func (h *hub) handleListOperatorRestoreDrills(w http.ResponseWriter, r *http.Req
 func (h *hub) handleGetOperatorRestoreDrill(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "還原演練 operation detail 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "restore drill operation detail takes no query parameters")
 		return
 	}
 	result, err := h.retentionOperator().RestoreDrillOperation(r.PathValue("id"))
 	if errors.Is(err, store.ErrRestoreDrillNotFound) {
-		writeErr(w, http.StatusNotFound, "RESTORE_DRILL_NOT_FOUND", "找不到指定的還原演練 operation")
+		writeErr(w, http.StatusNotFound, "RESTORE_DRILL_NOT_FOUND", "restore drill operation not found")
 		return
 	}
 	if err != nil {
 		log.Printf("operator restore drill detail failed: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取還原演練 operation 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read restore drill operation")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -163,12 +163,12 @@ func restoreDrillListLimit(u *url.URL) (int, error) {
 func writeRestoreDrillDependencyError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, restoredrill.ErrNoBackup):
-		writeErr(w, http.StatusConflict, operator.RestoreDrillFailureNoBackup, "目前沒有可供驗證的備份")
+		writeErr(w, http.StatusConflict, operator.RestoreDrillFailureNoBackup, "no backup is available to verify")
 	case errors.Is(err, restoredrill.ErrUnsafeBackup):
-		writeErr(w, http.StatusServiceUnavailable, operator.RestoreDrillFailureUnsafeBackup, "最新備份目前不可安全開啟")
+		writeErr(w, http.StatusServiceUnavailable, operator.RestoreDrillFailureUnsafeBackup, "the latest backup cannot be opened safely right now")
 	default:
 		log.Printf("operator restore drill dependency failed: %v", err)
-		writeErr(w, http.StatusServiceUnavailable, "RESTORE_DRILL_UNAVAILABLE", "還原演練目前無法使用")
+		writeErr(w, http.StatusServiceUnavailable, "RESTORE_DRILL_UNAVAILABLE", "restore drills are unavailable right now")
 	}
 }
 

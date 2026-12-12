@@ -54,12 +54,12 @@ func TestProducerPlanesRejectEachOthersCredentials(t *testing.T) {
 		detail string
 	}{
 		{"machine bearer on the verifier plane", http.MethodPost, "/v1/verifications",
-			f.machine.token, independent, http.StatusUnauthorized, "token 無效"},
+			f.machine.token, independent, http.StatusUnauthorized, "invalid token"},
 		{"verifier bearer on the machine plane", http.MethodPost,
 			"/v1/jobs/" + jobID + "/verifications", credential, executor,
-			http.StatusUnauthorized, "token 無效"},
+			http.StatusUnauthorized, "invalid token"},
 		{"no bearer on the verifier plane", http.MethodPost, "/v1/verifications",
-			"", independent, http.StatusUnauthorized, "缺少 bearer token"},
+			"", independent, http.StatusUnauthorized, "missing bearer token"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rec := requestJobAPI(t, f.mux, test.method, test.path, test.token, test.body)
@@ -312,8 +312,8 @@ func TestVerificationAssignmentHandoutRejectsTheOtherPlanesCredential(t *testing
 	for _, test := range []struct {
 		name, token, detail string
 	}{
-		{"machine bearer", f.machine.token, "token 無效"},
-		{"no bearer", "", "缺少 bearer token"},
+		{"machine bearer", f.machine.token, "invalid token"},
+		{"no bearer", "", "missing bearer token"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rec := requestJobAPI(t, f.mux, http.MethodGet, "/v1/verification-assignments", test.token, nil)
