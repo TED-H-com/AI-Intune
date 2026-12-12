@@ -35,7 +35,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "configuration", "deployments", "audit", "changes"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "configuration", "deployments", "reports", "software", "install", "profile", "audit", "changes"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}

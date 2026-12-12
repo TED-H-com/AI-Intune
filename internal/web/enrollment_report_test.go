@@ -40,7 +40,7 @@ func enrollmentPageFleet(t *testing.T, st *store.Store) (arrived, expired, retir
 func TestTheEnrollmentPageLeadsWithTheMachinesThatNeverArrived(t *testing.T) {
 	s, st := newServer(t)
 	_, expired, _ := enrollmentPageFleet(t, st)
-	rec := webRequest(t, s, "/reports/enrollment")
+	rec := getWithLanguage(t, s, "/reports/enrollment", nil, "zh-Hant")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -73,7 +73,7 @@ func TestTheEnrollmentPageLeadsWithTheMachinesThatNeverArrived(t *testing.T) {
 func TestTheEnrollmentSummaryMatchesTheRowsBelowIt(t *testing.T) {
 	s, st := newServer(t)
 	enrollmentPageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/enrollment").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/enrollment", nil, "zh-Hant").Body.String())
 	report, err := s.operator.EnrollmentReport(time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

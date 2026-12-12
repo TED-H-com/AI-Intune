@@ -55,7 +55,7 @@ func (s *Server) profileReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "profile_report.html", page{
-		Title: "發佈與指派", Nav: "profile-report",
+		TitleText: localized("reports.profile.heading"), Nav: "profile-report",
 		Now:           time.Now().Local().Format("2006-01-02 15:04"),
 		ProfileReport: buildProfileReportView(report),
 	})

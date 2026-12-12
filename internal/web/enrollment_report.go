@@ -25,7 +25,7 @@ func (s *Server) enrollmentReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "enrollment_report.html", page{
-		Title: "註冊報告", Nav: "enrollment-report",
+		TitleText: localized("reports.enrollment.heading"), Nav: "enrollment-report",
 		Now:              time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollmentReport: buildEnrollmentReportView(report),
 	})

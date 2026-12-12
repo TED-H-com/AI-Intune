@@ -80,7 +80,7 @@ func (s *Server) softwareReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "software_report.html", page{
-		Title: "軟體清查", Nav: "software-report",
+		TitleText: localized("reports.software.heading"), Nav: "software-report",
 		Now:            time.Now().Local().Format("2006-01-02 15:04"),
 		SoftwareReport: buildSoftwareReportView(report),
 	})

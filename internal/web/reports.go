@@ -43,7 +43,7 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "reports.html", page{
-		Title: "報告", Nav: "reports", Now: now.Local().Format("2006-01-02 15:04"),
+		TitleText: localized("reports.heading"), Nav: "reports", Now: now.Local().Format("2006-01-02 15:04"),
 		Reports: &reportIndexView{Index: index},
 	})
 }

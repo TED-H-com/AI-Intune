@@ -1,171 +1,171 @@
 {{define "profile_report.html"}}{{template "head" .}}
-{{$p := .ProfileReport}}
+{{$p := .ProfileReport}}{{$t := .Locale}}
 {{$r := $p.Report}}
 
 <div class="page-heading">
   <div>
-    <h1>發佈與指派</h1>
-    <p>唯讀報告：核對 Profile 發佈、機器指派與實際觀測。要變更設定，請<a href="/apps?view=profiles">發布 Profile</a> 或<a href="/apps?view=assignments">指派到機器</a>。</p>
+    <h1>{{$t.T "reports.profile.heading"}}</h1>
+    <p>{{$t.T "reports.profile.summary"}}{{$t.T "reports.profile.change"}}<a href="/apps?view=profiles">{{$t.T "reports.profile.change.publish"}}</a>{{$t.T "reports.profile.change.or"}}<a href="/apps?view=assignments">{{$t.T "reports.profile.change.assign"}}</a>{{$t.T "reports.profile.change.end"}}</p>
   </div>
-  <div class="command-bar" aria-label="發佈與指派命令列">
-    <a class="button secondary" href="{{$p.ExportHref}}">匯出</a>
+  <div class="command-bar" aria-label="{{$t.T "reports.profile.commands"}}">
+    <a class="button secondary" href="{{$p.ExportHref}}">{{$t.T "reports.export_label"}}</a>
   </div>
 </div>
 
-<section class="metric-grid" aria-label="發佈與指派摘要">
+<section class="metric-grid" aria-label="{{$t.T "reports.profile.metrics"}}">
   <article class="metric-card">
-    <div class="metric-label">已發佈</div>
+    <div class="metric-label">{{$t.T "reports.profile.metric.published"}}</div>
     <div class="metric-value">{{$r.Published}}</div>
-    <div class="metric-note">profile 的版本數</div>
+    <div class="metric-note">{{$t.T "reports.profile.metric.published.note"}}</div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">身上有 profile</div>
+    <div class="metric-label">{{$t.T "reports.profile.metric.wearing"}}</div>
     <div class="metric-value">{{$r.Wearing}} / {{$r.Machines}}</div>
     <div class="metric-note">
       <span class="metric-state"><span class="dot {{if eq $r.Bare 0}}green{{else}}amber{{end}}" aria-hidden="true"></span>
-      {{if eq $r.Bare 0}}分母裡每一台身上都有一份{{else}}{{$r.Bare}} 台身上沒有{{end}}</span>
+      {{if eq $r.Bare 0}}{{$t.T "reports.profile.metric.wearing.all"}}{{else}}{{$t.T "reports.profile.metric.wearing.bare" (deviceCount $r.Bare)}}{{end}}</span>
     </div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">版號不是跑的那一份</div>
+    <div class="metric-label">{{$t.T "reports.misattributed"}}</div>
     <div class="metric-value">{{$r.SeenMisattributed}}</div>
     <div class="metric-note">
       <span class="metric-state"><span class="dot {{if eq $r.SeenMisattributed 0}}green{{else}}amber{{end}}" aria-hidden="true"></span>
-      {{if eq $r.SeenMisattributed 0}}看得到的版號量的都是在跑的那一份{{else}}看得到的證據量在沒在跑的檔案上{{end}}</span>
+      {{if eq $r.SeenMisattributed 0}}{{$t.T "reports.profile.metric.misattributed.none"}}{{else}}{{$t.T "reports.profile.metric.misattributed.some"}}{{end}}</span>
     </div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">發佈了一台都沒指派</div>
+    <div class="metric-label">{{$t.T "reports.profile.metric.unassigned"}}</div>
     <div class="metric-value">{{$r.Unassigned}}</div>
-    <div class="metric-note">最新的一版而沒有機器穿著它</div>
+    <div class="metric-note">{{$t.T "reports.profile.metric.unassigned.note"}}</div>
   </article>
 </section>
 
-<p class="small dim">{{$r.Caveat}}</p>
-{{if $r.NextStep}}<p class="small">{{$r.NextStep}}</p>{{end}}
+<p class="small dim">{{$t.Text (profileReportCaveat $r)}}</p>
+{{if $r.NextStep}}<p class="small">{{$t.Text (profileReportNextStep $r)}}</p>{{end}}
 
 {{if $p.Unknown}}
-<h2 id="unknown" class="section-anchor" tabindex="-1">點名了一個這個 Hub 沒有見過的版本</h2>
+<h2 id="unknown" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.unknown.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>profile</th><th>套件</th><th>版號</th><th>這是什麼</th><th>下一步</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.profile"}}</th><th>{{$t.T "reports.profile.column.package"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.column.what"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
 {{range $p.Unknown}}
 <tr>
-  <td>{{.ProfileID}}<div class="sub">rev {{.Revision}}</div></td>
+  <td>{{.ProfileID}}<div class="sub">{{$t.T "reports.revision" .Revision}}</div></td>
   <td class="small">{{.Package.PackageID}}</td>
   <td class="small mono">{{.Package.Version}}</td>
-  <td class="small">{{.Package.Meaning}}</td>
-  <td class="small">{{.Package.NextStep}}</td>
+  <td class="small">{{$t.Text (profilePackageState .Package.State).Meaning}}</td>
+  <td class="small">{{with profilePackageNextStep .Package}}{{$t.Text .}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">「沒有見過」講的是這個 Hub 沒有指派過、也沒有在任何一台上看到過；它不是說那一版不存在。</p>
+<p class="small dim">{{$t.T "reports.profile.unknown.note"}}</p>
 {{end}}
 
 {{if $p.Misattributed}}
-<h2 id="misattributed" class="section-anchor" tabindex="-1">看得到，而看到的版號量的是沒在跑的那一份</h2>
+<h2 id="misattributed" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.misattributed.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>profile</th><th>套件</th><th>版號</th><th>機隊上看到幾台</th><th>其中量錯檔案</th><th>這一版在這個 Hub 身上是什麼</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.profile"}}</th><th>{{$t.T "reports.profile.column.package"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.profile.column.seen_on"}}</th><th>{{$t.T "reports.profile.column.misattributed_on"}}</th><th>{{$t.T "reports.profile.column.package_state"}}</th></tr></thead>
 <tbody>
 {{range $p.Misattributed}}
 <tr>
-  <td>{{.ProfileID}}<div class="sub">rev {{.Revision}}</div></td>
+  <td>{{.ProfileID}}<div class="sub">{{$t.T "reports.revision" .Revision}}</div></td>
   <td class="small">{{.Package.PackageID}}</td>
   <td class="small mono">{{.Package.Version}}</td>
   <td class="small">{{.Package.SeenOn}}</td>
   <td class="small"><span class="st amber">{{.Package.SeenMisattributedOn}}</span></td>
-  <td class="small">{{.Package.Title}}</td>
+  <td class="small">{{$t.Text (profilePackageState .Package.State).Title}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">這幾格的「看得到」量的是一份沒有人在跑的安裝，所以那個版號講的是它在硬碟上，不是它在跑。要看是哪一份檔案，到每機安裝狀態那一台上。</p>
+<p class="small dim">{{$t.T "reports.profile.misattributed.note"}}</p>
 {{end}}
 
 {{if $p.Unassigned}}
-<h2 id="unassigned" class="section-anchor" tabindex="-1">發佈了，一台都沒指派</h2>
+<h2 id="unassigned" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.unassigned.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>profile</th><th>發佈的時刻</th><th>發佈的人</th><th>下一步</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.profile"}}</th><th>{{$t.T "reports.profile.column.published_at"}}</th><th>{{$t.T "reports.profile.column.published_by"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
 {{range $p.Unassigned}}
 <tr>
-  <td>{{.ProfileID}}<div class="sub">rev {{.Revision}}</div></td>
+  <td>{{.ProfileID}}<div class="sub">{{$t.T "reports.revision" .Revision}}</div></td>
   <td class="small mono">{{.PublishedAt.Local.Format "2006-01-02 15:04"}}</td>
   <td class="small">{{.PublishedBy}}</td>
-  <td class="small">{{.NextStep}}</td>
+  <td class="small">{{with (profileState .State).NextStep}}{{$t.Text .}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">「發佈了一台都沒指派」跟「被更新的版本取代了」是兩件事：前者是這個 profile 最新的一版，後者是歷史版本本來的樣子。</p>
+<p class="small dim">{{$t.T "reports.profile.unassigned.note"}}</p>
 {{end}}
 
-<h2 id="states" class="section-anchor" tabindex="-1">每一版現在是什麼</h2>
+<h2 id="states" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.states.heading"}}</h2>
 {{if $p.States}}
 <div class="panel table-panel">
 <table>
-<thead><tr><th>這一版現在是什麼</th><th>幾版</th><th>意思</th><th>下一步</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.revision_state"}}</th><th>{{$t.T "reports.profile.column.revisions"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
-{{range $p.States}}
+{{range $p.States}}{{$state := profileState .State}}
 <tr>
-  <td>{{.Title}}</td>
+  <td>{{$t.Text $state.Title}}</td>
   <td>{{.Count}}</td>
-  <td class="small">{{.Meaning}}</td>
-  <td class="small">{{.NextStep}}</td>
+  <td class="small">{{$t.Text $state.Meaning}}</td>
+  <td class="small">{{with $state.NextStep}}{{$t.Text .}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
 {{else}}
-<p class="empty">{{$r.Headline}}</p>
+<p class="empty">{{$t.Text (profileReportHeadline $r)}}</p>
 {{end}}
 
 {{if $p.PackageStates}}
-<h2 id="package-states" class="section-anchor" tabindex="-1">它們點名的版本，這個 Hub 見過沒有</h2>
+<h2 id="package-states" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.package_states.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>這一版在這個 Hub 身上是什麼</th><th>幾格</th><th>意思</th><th>下一步</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.package_state"}}</th><th>{{$t.T "reports.column.count"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
-{{range $p.PackageStates}}
+{{range $p.PackageStates}}{{$state := profilePackageState .State}}
 <tr>
-  <td>{{.Title}}</td>
+  <td>{{$t.Text $state.Title}}</td>
   <td>{{.Count}}</td>
-  <td class="small">{{.Meaning}}</td>
-  <td class="small">{{.NextStep}}</td>
+  <td class="small">{{$t.Text $state.Meaning}}</td>
+  <td class="small">{{with $state.NextStep}}{{$t.Text .}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">「指派過沒有」跟「看到過沒有」是兩個分開的問題：一個講工作單那一側，一個講指派以外的安裝路徑。</p>
+<p class="small dim">{{$t.T "reports.profile.package_states.note"}}</p>
 {{end}}
 
 {{range $r.Profiles}}
-<h2 id="profile-{{.ProfileID}}-{{.Revision}}" class="section-anchor" tabindex="-1">{{.ProfileID}} rev {{.Revision}}</h2>
-<p class="small">{{.Headline}}{{if .NextStep}} {{.NextStep}}{{end}}</p>
+<h2 id="profile-{{.ProfileID}}-{{.Revision}}" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.name" .ProfileID .Revision}}</h2>
+<p class="small">{{$t.Text (profileRowHeadline .)}}{{with (profileState .State).NextStep}} {{$t.Text .}}{{end}}</p>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>套件</th><th>版號</th><th>這一版在這個 Hub 身上是什麼</th><th>指派過幾次</th><th>最後一次指派</th><th>機隊上看到幾台</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.package"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.profile.column.package_state"}}</th><th>{{$t.T "reports.profile.column.intents"}}</th><th>{{$t.T "reports.profile.column.last_assigned"}}</th><th>{{$t.T "reports.profile.column.seen_on"}}</th></tr></thead>
 <tbody>
 {{range .Packages}}
 <tr>
   <td class="small">{{.PackageID}}</td>
   <td class="small mono">{{.Version}}</td>
-  <td class="small">{{.Title}}{{if .NextStep}}<div class="sub">{{.NextStep}}</div>{{end}}</td>
+  <td class="small">{{$t.Text (profilePackageState .State).Title}}{{with profilePackageNextStep .}}<div class="sub">{{$t.Text .}}</div>{{end}}</td>
   <td class="small">{{.Intents}}</td>
   <td class="small mono">{{if .LastAssignedAt}}{{.LastAssignedAt.Local.Format "2006-01-02 15:04"}}{{else}}—{{end}}</td>
-  <td class="small">{{.SeenOn}}{{if .SeenMisattributedOn}}<div class="sub">其中 {{.SeenMisattributedOn}} 台量的是沒在跑的那一份</div>{{end}}</td>
+  <td class="small">{{.SeenOn}}{{if .SeenMisattributedOn}}<div class="sub">{{$t.T "reports.profile.seen_misattributed" (deviceCount .SeenMisattributedOn)}}</div>{{end}}</td>
 </tr>
 {{else}}
-<tr><td colspan="6" class="small dim">這一版一個套件都沒點名。</td></tr>
+<tr><td colspan="6" class="small dim">{{$t.T "reports.profile.no_packages"}}</td></tr>
 {{end}}
 </tbody>
 </table>
@@ -173,21 +173,21 @@
 {{if .Machines}}
 <div class="panel table-panel">
 <table>
-<thead><tr><th>穿著這一版的機器</th><th>指派的時刻</th><th>指派的人</th><th>指派</th></tr></thead>
+<thead><tr><th>{{$t.T "reports.profile.column.wearer"}}</th><th>{{$t.T "reports.profile.column.assigned_at"}}</th><th>{{$t.T "reports.profile.column.assigned_by"}}</th><th>{{$t.T "reports.profile.column.assignment"}}</th></tr></thead>
 <tbody>
 {{range .Machines}}
 <tr>
-  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{if .Retired}}<span class="sub">已退役，不在分母裡</span>{{end}}</td>
+  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{if .Retired}}<span class="sub">{{$t.T "reports.profile.retired"}}</span>{{end}}</td>
   <td class="small mono">{{.AssignedAt.Local.Format "2006-01-02 15:04"}}</td>
   <td class="small">{{.AssignedBy}}</td>
-  <td class="small mono">rev {{.AssignmentRevision}}</td>
+  <td class="small mono">{{$t.T "reports.revision" .AssignmentRevision}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
 {{else}}
-<p class="empty">沒有機器穿著這一版。</p>
+<p class="empty">{{$t.T "reports.profile.no_wearers"}}</p>
 {{end}}
 {{end}}
 
