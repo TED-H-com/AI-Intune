@@ -41,6 +41,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The Windows agent keeps reporting after the user signs out or the machine restarts: its scheduled task runs as the installing user with S4U logon, starts at boot and sign-in, and starts the agent again within a minute if it exits. Run `install-agent-windows.ps1` as Administrator; it replaces the earlier logon task (#230).
 - Apps (`/apps`) and the pages it opens (package, profile, assignment and Default AI CLIs reviews, artifact detail, fetch review and fetch operation) follow the browser language: an English browser sees them in English, and the English labels a Traditional Chinese browser saw there are now in Chinese (#226).
 - Device compliance (`/machines/compliance`) and device configuration (`/machines/configuration`) and their review pages now follow the browser language: an English browser sees them in English, including each rule's finding, and the English host setup link on Configuration is now in Chinese for a Traditional Chinese browser. Compliance rule results in the operator API also carry a typed `finding` code (#227).
+- The device page's Machine profile and Checks panels, and the Checks page (`/checks`), follow the browser language instead of showing English and Chinese side by side. On the device page, Reachability no longer shows empty parentheses without an access path, and the operating system no longer ends in a separator when no version is reported (#228).
 
 ### Fixed
 

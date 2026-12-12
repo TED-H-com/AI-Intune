@@ -27,6 +27,7 @@ const (
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
 	"action.html":                    true,
+	"checks.html":                    true,
 	"apps.html":                      true,
 	"artifact_detail.html":           true,
 	"artifact_fetch_operation.html":  true,

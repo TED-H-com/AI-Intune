@@ -5,9 +5,11 @@ import (
 	"github.com/TED-H-com/AI-Intune/docs/runbooks"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"github.com/TED-H-com/AI-Intune/internal/tailnet"
+	"html"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -124,13 +126,22 @@ func TestChecksSSRLatestAndRedaction(t *testing.T) {
 	if _, err = st.DB().Exec(`INSERT INTO verification_results(verification_id,job_id,machine_id,rule_id,command,stdout_excerpt,passed,verified_at) VALUES ('check-proof',?,?,?,'',?,1,?)`, job, id, scriptcatalog.Kind, string(raw), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/checks", "/machines/" + id} {
-		body := get(t, s, path)
-		for _, want := range []string{"Checks / 檢查", "Needs attention", "expected peers are offline", "Peers online"} {
-			if !strings.Contains(body, want) {
-				t.Fatalf("%s missing %s", path, want)
+	for _, locale := range []navigationLocale{navigationLocaleTraditionalChinese, navigationLocaleEnglish} {
+		for _, path := range []string{"/checks", "/machines/" + id} {
+			body := getInLanguage(t, s, path, string(locale))
+			text := html.UnescapeString(body)
+			for _, id := range []string{"checks.heading", "checks.result.warn", "checks.finding.expected_peers_offline", "checks.metric.online_peer_count", "checks.metric.yes"} {
+				if want := mustText(t, locale, id); !strings.Contains(text, want) {
+					t.Fatalf("%s in %s is missing %q", path, locale, want)
+				}
+			}
+			if path == "/checks" {
+				assertOneLanguage(t, "checks page", body, string(locale))
 			}
 		}
+	}
+	for _, path := range []string{"/checks", "/machines/" + id} {
+		body := get(t, s, path)
 		for _, bad := range []string{"ocid1.tenancy.secret", "private-peer", "user@example.invalid", "token=secret"} {
 			if strings.Contains(body, bad) {
 				t.Fatal("identity leaked", bad)
@@ -171,7 +182,7 @@ func TestChecksSSRLatestAndRedaction(t *testing.T) {
 
 func TestChecksScheduledResults(t *testing.T) {
 	for _, tc := range []struct{ name, state, badge string }{
-		{"failure", "failed", "Failed"}, {"rejection", "rejected", "Failed"}, {"expired", "lease_expired", "Failed"}, {"never ran", "", "Not run"}, {"all pass", "succeeded", "Passed"},
+		{"failure", "failed", "checks.result.failed"}, {"rejection", "rejected", "checks.result.failed"}, {"expired", "lease_expired", "checks.result.failed"}, {"never ran", "", "checks.result.not_run"}, {"all pass", "succeeded", "checks.result.passed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server, st := newServer(t)
@@ -217,12 +228,16 @@ func TestChecksScheduledResults(t *testing.T) {
 					}
 				}
 			}
-			body := get(t, server, "/checks")
-			for _, want := range []string{"Fleet health — fleet-daily-health", ">" + tc.badge + "</span>"} {
-				if !strings.Contains(body, want) {
-					t.Fatalf("missing %q", want)
+			for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+				body := getInLanguage(t, server, "/checks", string(locale))
+				name := mustText(t, locale, "checks.name.schedule", mustText(t, locale, "checks.name.fleet_health"), "fleet-daily-health")
+				for _, want := range []string{name, ">" + mustText(t, locale, tc.badge) + "</span>"} {
+					if !strings.Contains(body, want) {
+						t.Fatalf("%s page is missing %q", locale, want)
+					}
 				}
 			}
+			body := get(t, server, "/checks")
 			if tc.state != "" && tc.state != "succeeded" && !strings.Contains(body, "create private script directory &lt;untrusted&gt;") {
 				t.Fatal("missing escaped reason")
 			}
@@ -240,5 +255,101 @@ func TestChecksScheduledResults(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCheckReportsRenderInThePageLanguage fills every measurement and every
+// finding the reviewed reports can carry, and reads them back on the device
+// page and the checks page in each locale.
+func TestCheckReportsRenderInThePageLanguage(t *testing.T) {
+	s, st := newServer(t)
+	s.SetTailnetStatus(tailnet.Status{})
+	id := onlineMachine(t, st, "report-machine")
+	var findings []any
+	for _, reason := range operator.CheckFindingReasons() {
+		findings = append(findings, map[string]any{"reason": reason})
+	}
+	reports := map[string]map[string]any{
+		"oci-cost-report-v1":   {"schema_version": 1, "status": "urgent", "metrics": map[string]any{"mtd_usd": 12.5, "running_instances": 3}},
+		"network-watch-v1":     {"schema_version": 1, "status": "warn", "metrics": map[string]any{"online_peer_count": 2, "cloudflared_active": false, "listen_ports_changed": true}, "findings": findings},
+		"bat-release-check-v1": {"schema_version": 1, "status": "ok", "metrics": map[string]any{"installed_version": "v3.2.14", "latest_stable": "v3.2.15", "newer_available": true}},
+	}
+	for script, report := range reports {
+		raw, _ := json.Marshal(report)
+		recordReadReport(t, st, id, script, string(raw))
+	}
+	var ids []string
+	for _, id := range checkMetricIDs {
+		ids = append(ids, id)
+	}
+	for reason, id := range checkFindingIDs {
+		if !strings.HasPrefix(reason, "failed_runs") {
+			ids = append(ids, id)
+		}
+	}
+	ids = append(ids, "checks.name.oci_cost", "checks.name.network", "checks.name.bat_release",
+		"checks.result.urgent", "checks.result.warn", "checks.result.ok", "checks.metric.yes", "checks.metric.no", "checks.metric.unknown")
+	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		for _, path := range []string{"/checks", "/machines/" + id} {
+			body := getInLanguage(t, s, path, string(locale))
+			text := html.UnescapeString(body)
+			for _, id := range ids {
+				if want := mustText(t, locale, id); !strings.Contains(text, want) {
+					t.Errorf("%s in %s is missing %s %q", path, locale, id, want)
+				}
+			}
+			for _, data := range []string{"USD 12.50", "v3.2.14", "v3.2.15"} {
+				if !strings.Contains(text, data) {
+					t.Errorf("%s in %s is missing the measured %q", path, locale, data)
+				}
+			}
+			if path == "/checks" {
+				assertOneLanguage(t, "checks page", body, string(locale))
+			}
+		}
+	}
+}
+
+// TestEveryCheckFindingHasWords keeps the finding table in step with the
+// reasons the operator package passes on, so no finding renders as the
+// generic incomplete-check sentence by omission.
+func TestEveryCheckFindingHasWords(t *testing.T) {
+	reasons := operator.CheckFindingReasons()
+	for _, reason := range reasons {
+		id := checkFindingIDs[reason]
+		if _, known := messages[id]; !known || id != "checks.finding."+reason {
+			t.Errorf("finding %q reads catalog sentence %q, want checks.finding.%s", reason, id, reason)
+		}
+	}
+	if len(checkFindingIDs) != len(reasons) {
+		t.Errorf("the finding table names %d reasons; the operator package passes on %d", len(checkFindingIDs), len(reasons))
+	}
+}
+
+// recordReadReport stores raw as the verified output of a finished run of
+// script on machine.
+func recordReadReport(t *testing.T, st *store.Store, machine, script, raw string) {
+	t.Helper()
+	desired, rev, err := st.CreateDesiredState("machine", machine, scriptcatalog.Kind, script, `{}`, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := st.CreateJob(machine, desired, rev, store.NewJob{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.DB().Exec(`UPDATE desired_state SET spec=? WHERE desired_id=?`, `{"kind":"script_v1","script_id":"`+script+`"}`, desired); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	lease, err := st.ClaimJob(job, machine, now, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.AdvanceJobByAgent(job, machine, lease, deploy.Start, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.DB().Exec(`INSERT INTO verification_results(verification_id,job_id,machine_id,rule_id,command,stdout_excerpt,passed,verified_at) VALUES (?,?,?,?,'',?,1,?)`, "proof-"+script, job, machine, scriptcatalog.Kind, raw, now.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
 	}
 }

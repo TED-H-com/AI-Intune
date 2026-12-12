@@ -1,6 +1,6 @@
 # Deploy clawctl-hub on Fly.io
 
-Run one always-on Hub with public HTTPS, a local admin, required authenticator MFA, and keyed Linux installers. Fly terminates TLS and supports the Hub's WebSocket connections. Tailscale is unnecessary for the recommended path. The same image also supports the [advanced Tailscale-only path](#advanced-tailscale-only-hub-on-fly).
+Run one always-on Hub with public HTTPS, a local admin, required authenticator MFA, and keyed Linux and macOS installers. Fly terminates TLS and supports the Hub's WebSocket connections. Tailscale is unnecessary for the recommended path. The same image also supports the [advanced Tailscale-only path](#advanced-tailscale-only-hub-on-fly).
 
 ## Autopilot on Fly (recommended)
 
@@ -164,7 +164,7 @@ these credentials, join works without Tailscale. See the [new host runbook](runb
 
 The keyed installer remains available:
 
-In the Hub Web console, register a machine and download its **keyed Linux installer** for amd64 or arm64 from the token result page; the download page offers both architectures. The package contains a one-time enrollment token and the public Hub URL; transfer it privately. If lost, revoke the pending ticket and issue a new one.
+In the Hub Web console, register a machine and download its **keyed installer** from the token result page: Linux or macOS, amd64 or arm64. A Mac installs with `./install-agent-macos.sh` as in step 6 of [Autopilot quick start A](AUTOPILOT.md#quick-start-a-docker--caddy). The package contains a one-time enrollment token and the public Hub URL; transfer it privately. If lost, revoke the pending ticket and issue a new one.
 
 On the endpoint, as the non-root account that will run the agent, with sudo available:
 
