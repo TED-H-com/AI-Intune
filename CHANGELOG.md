@@ -9,6 +9,14 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Changed
+
+- The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
+
+## [v0.1.0] - 2026-12-12
+
+The first release of AI-Intune.
+
 ### Added
 
 - Hub, Agent, and operator CLI for a self-hosted fleet of AI CLI hosts on Linux `amd64` and `arm64`, with macOS and Windows Agents.
@@ -30,7 +38,6 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Changed
 
-- The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
 - The console navigation shows the eight workloads of the admin center: Host readiness moved under Devices, Sign-ins under Apps, Channels and Secrets under Tenant administration, and Attention / Loops under Troubleshooting + support. Every page keeps one workload and rail item selected, disk and review pages included, and rail labels follow the console language (#254).
 - The Hub now answers in English everywhere outside the console: operator API and machine API error messages, `/metrics` HELP text and error bodies, `clawctl-hub` subcommand output, log lines and Hub journal entries. Error codes, field names and HTTP statuses are unchanged. The page the Hub boundary returns when it refuses a browser request (cross-origin write, wrong address, sign-in unavailable) follows the browser language, and a test fails if Chinese text returns to the Hub's sources (#252).
 - The Hub's device sync, diagnostic, lifecycle, enrollment ticket and limit, and verifier refusals, and the audit lines it writes for them, are now in English; the Traditional Chinese console keeps its own sentences. Replays still accept receipts and audit rows written in the earlier wording, and a test fails if they stop (#253).
@@ -73,3 +80,6 @@ The release workflow reads that section as the release notes, so keep the headin
 - The enrollment page no longer lists the Hub's own unnamed tailnet node as a device to enroll (#211).
 - Stale counts, package lists, and links in the docs (#194).
 - A deployment create preview for a channel no longer fails when one machine reports a malformed Node version. That machine is excluded as `unknown_node`, and the rest of the channel is planned. Retry previews behave the same (#233).
+
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.0...HEAD
+[v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0
