@@ -214,12 +214,12 @@ func (f *BATServerFetcher) getJSON(ctx context.Context, rawURL string) ([]byte, 
 	req.Header.Set("User-Agent", batServerUserAgent)
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: read bat-server metadata: %v", ErrMetadataInvalid, err)
+		return nil, sourceUnreachable("bat-server metadata", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return nil, fmt.Errorf("%w: bat-server metadata returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return nil, sourceStatusError("bat-server metadata", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return nil, fmt.Errorf("%w: bat-server metadata Content-Encoding is not identity", ErrMetadataInvalid)

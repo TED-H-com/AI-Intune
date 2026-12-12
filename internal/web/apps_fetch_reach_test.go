@@ -1,0 +1,41 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+)
+
+func TestArtifactFetchWebPreviewNamesUnreachableSourceAndMissingVersion(t *testing.T) {
+	s, _ := newServer(t)
+	form := url.Values{"name": {"claude-code"}, "version": {"2.0.0"}, "reason": {"default AI CLIs"}}
+	for _, tc := range []struct {
+		err    error
+		status int
+		en, zh string
+	}{
+		{fmt.Errorf("%w: read Claude Code manifest: lookup downloads.claude.ai: no such host", artifact.ErrRegistryUnreachable),
+			http.StatusBadGateway,
+			"The Hub could not reach the package source. Check that the Hub has direct outbound HTTPS, then preview again.",
+			"Hub 連不到套件來源。請確認 Hub 可以直接對外連線 HTTPS，再重新預覽。"},
+		{fmt.Errorf("%w: Claude Code manifest returned HTTP 404", artifact.ErrVersionNotFound),
+			http.StatusNotFound,
+			"The package source has no such version. Check the exact version, then preview again.",
+			"套件來源沒有這個版本。請確認完整版本，再重新預覽。"},
+	} {
+		s.artifactOperator = &fakeArtifactWebOperator{previewErr: tc.err}
+		for tag, sentence := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
+			response := postFormInLanguage(t, s, "/apps/artifact-fetches/preview", form, tag)
+			body := response.Body.String()
+			if response.Code != tc.status || !strings.Contains(body, sentence) || strings.Contains(body, "intake policy") ||
+				strings.Contains(body, "claude.ai:") {
+				t.Fatalf("%s %v: status=%d body=%s", tag, tc.err, response.Code, body)
+			}
+			assertOneLanguage(t, "fetch preview refusal", body, tag)
+		}
+	}
+}

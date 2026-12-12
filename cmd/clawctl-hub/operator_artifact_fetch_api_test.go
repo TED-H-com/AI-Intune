@@ -3,12 +3,14 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -154,4 +156,25 @@ func operatorRequestWithContentType(t *testing.T, mux *http.ServeMux, method, pa
 	req = verifiedOperatorRequest(req, operatorauth.Admin)
 	mux.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestOperatorArtifactFetchPreviewNamesUnreachableSourceAndMissingVersion(t *testing.T) {
+	for _, tc := range []struct {
+		err          error
+		status       int
+		code, advice string
+	}{
+		{fmt.Errorf("%w: read registry metadata: lookup registry.npmjs.org: no such host", artifact.ErrRegistryUnreachable),
+			http.StatusBadGateway, "REGISTRY_UNREACHABLE", "direct outbound HTTPS"},
+		{fmt.Errorf("%w: registry metadata returned HTTP 404", artifact.ErrVersionNotFound),
+			http.StatusNotFound, "VERSION_NOT_FOUND", "check the exact version"},
+	} {
+		recorder := httptest.NewRecorder()
+		writeOperatorArtifactFetchPreviewError(recorder, tc.err)
+		var apiErr model.APIError
+		if err := json.Unmarshal(recorder.Body.Bytes(), &apiErr); err != nil || recorder.Code != tc.status ||
+			apiErr.Code != tc.code || !strings.Contains(apiErr.Message, tc.advice) || strings.Contains(apiErr.Message, "npmjs") {
+			t.Fatalf("%s: status=%d body=%s err=%v", tc.code, recorder.Code, recorder.Body.String(), err)
+		}
+	}
 }

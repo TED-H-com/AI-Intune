@@ -304,7 +304,8 @@ if [[ ! -e "$CONFIG_FILE" ]]; then
   "$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"
   [[ -f "$CONFIG_FILE" && ! -L "$CONFIG_FILE" ]] || fail "Enrollment did not create a regular config file: $CONFIG_FILE"
   [[ "$(stat -f '%Lp' "$CONFIG_FILE")" == 600 ]] || fail "Agent config permissions must be 0600: $CONFIG_FILE"
-  if [[ "$EMBEDDED_TOKEN" == 1 ]]; then
+  # The Agent removes a token file it can delete; remove what it left.
+  if [[ "$EMBEDDED_TOKEN" == 1 && -e "$TOKEN_FILE" ]]; then
     rm -- "$TOKEN_FILE"
     echo "Embedded enroll-token removed after successful enrollment."
   fi

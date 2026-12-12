@@ -1724,6 +1724,8 @@ var funcs = template.FuncMap{
 			return "Pass"
 		case "fail":
 			return "Fail"
+		case "not_assigned":
+			return "Not assigned"
 		default:
 			return "Unknown"
 		}

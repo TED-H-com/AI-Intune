@@ -210,6 +210,12 @@ func writeOperatorArtifactFetchPreviewError(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusBadRequest, "BAD_ARTIFACT_FETCH_REQUEST", "invalid artifact name or exact version")
 	case errors.Is(err, context.DeadlineExceeded):
 		writeErr(w, http.StatusGatewayTimeout, "REGISTRY_TIMEOUT", "reading registry metadata timed out")
+	case errors.Is(err, artifact.ErrRegistryUnreachable):
+		writeErr(w, http.StatusBadGateway, "REGISTRY_UNREACHABLE",
+			"the Hub could not reach the package source; check that the Hub has direct outbound HTTPS, then preview again")
+	case errors.Is(err, artifact.ErrVersionNotFound):
+		writeErr(w, http.StatusNotFound, "VERSION_NOT_FOUND",
+			"the package source has no such version; check the exact version, then preview again")
 	case errors.Is(err, artifact.ErrRegistryPolicy), errors.Is(err, artifact.ErrMetadataInvalid),
 		errors.Is(err, artifact.ErrMetadataTooLarge):
 		writeErr(w, http.StatusBadGateway, "REGISTRY_RESPONSE_REJECTED", "registry metadata did not pass the intake policy")

@@ -424,6 +424,12 @@ var messages = map[string]message{
 	"errors.devices_query":            {"This device list link is not valid. Choose the filters again.", "裝置查詢無效，請重新選擇篩選條件"},
 	"errors.agent_bundle_unavailable": {"The agent package could not be downloaded. Try again in a moment.", "Agent bootstrap 下載失敗"},
 
+	// First-run fixes: Apps fetch previews that name the package source's
+	// answer, and the tailnet panels of a Hub that has no Tailscale.
+	"firstrun.fetch.source_unreachable": {"The Hub could not reach the package source. Check that the Hub has direct outbound HTTPS, then preview again.", "Hub 連不到套件來源。請確認 Hub 可以直接對外連線 HTTPS，再重新預覽。"},
+	"firstrun.fetch.version_not_found":  {"The package source has no such version. Check the exact version, then preview again.", "套件來源沒有這個版本。請確認完整版本，再重新預覽。"},
+	"firstrun.tailnet.off":              {"Tailnet discovery is off: Tailscale is not installed on this Hub, so the device registry is the only device list.", "這台 Hub 沒有使用 Tailnet 探索：Hub 上沒有安裝 Tailscale，所以名冊是唯一的機器清單。"},
+
 	// Machine flows: lifecycle.html, lifecycle_preview.html, tailnet.html,
 	// tailnet_ignore_review.html, join.html, the rename, notes, assigned-user
 	// and verifier-assignment reviews, and the refusal pages and errors that
@@ -1447,15 +1453,15 @@ var messages = map[string]message{
 	"apps.store.catalog_unavailable": {"The artifact catalog is unavailable.", "Artifact catalog 不可用。"},
 
 	"apps.profiles.heading":             {"Profiles", "設定檔"},
-	"apps.profiles.summary":             {"Pick the direct packages; their dependencies join at fixed versions. Publish a profile here, then ", "選取直接套件；相依套件依固定版本自動加入。在本頁發布 Profile，再到 "},
-	"apps.profiles.summary_assign":      {"assign it to devices in Assignments", "Assignments 指派到機器"},
+	"apps.profiles.summary":             {"Pick the direct packages; their dependencies join at fixed versions. Publish a profile here, then ", "選取直接套件；相依套件依固定版本自動加入。在本頁發布 Profile，再到"},
+	"apps.profiles.summary_assign":      {"assign it to devices in Assignments", "「指派」頁指派給機器"},
 	"apps.profiles.summary_and":         {". ", "；"},
 	"apps.profiles.summary_report":      {"The report", "報告"},
 	"apps.profiles.summary_report_does": {" compares what is published, assigned and observed.", "用來核對發佈、指派與觀測。"},
-	"apps.profiles.commands":            {"Profiles commands", "Profiles 命令列"},
-	"apps.profiles.metrics":             {"Profiles summary", "Profiles 摘要"},
+	"apps.profiles.commands":            {"Profiles commands", "設定檔命令列"},
+	"apps.profiles.metrics":             {"Profiles summary", "設定檔摘要"},
 	"apps.profiles.published":           {"Published revisions", "已發佈的版本"},
-	"apps.profiles.published_note":      {"Revisions the Hub has published", "machine_profiles 上的 revision"},
+	"apps.profiles.published_note":      {"Revisions the Hub has published", "Hub 已經發佈的版本"},
 	"apps.profiles.wearing":             {"Devices wearing a profile", "身上有一份 profile"},
 	"apps.profiles.bare":                {"%d have none yet", "%d 台身上還沒有"},
 	"apps.profiles.none_bare":           {"Every counted device wears one", "分母裡每一台身上都有一份"},
@@ -1498,8 +1504,8 @@ var messages = map[string]message{
 	"apps.profile_package_state.neither":           {"Neither assigned nor seen by this Hub", "這個 Hub 沒有指派過這一版，也沒有看到過"},
 
 	"apps.assignments.heading":            {"Assignments", "指派"},
-	"apps.assignments.summary":            {"Apply one fixed profile revision to a device, and see which revision each registered device wears now.", "將一個固定 Profile revision 套用到一台機器，並看出名冊上每一台現在穿著哪一版。"},
-	"apps.assignments.commands":           {"Assignments commands", "Assignments 命令列"},
+	"apps.assignments.summary":            {"Apply one fixed profile revision to a device, and see which revision each registered device wears now.", "將一個固定版本的 Profile 套用到一台機器，並看出名冊上每一台現在穿著哪一版。"},
+	"apps.assignments.commands":           {"Assignments commands", "指派命令列"},
 	"apps.assignments.assign":             {"Assign profile", "指派 Profile"},
 	"apps.assignments.review":             {"Review assignment", "檢閱指派"},
 	"apps.assignments.needs":              {"Assigning needs at least one active device and one profile. ", "需要至少一台 active 機器與一個 Profile。"},
@@ -1514,7 +1520,7 @@ var messages = map[string]message{
 	"apps.assignments.none":               {"No profile assigned yet", "還沒有被指派過任何 profile"},
 	"apps.assignments.empty":              {"No active devices.", "沒有 active 機器。"},
 	"apps.assignments.wearing":            {"%d / %d devices wear a profile.", "%d / %d 台身上有一份 profile。"},
-	"apps.assignments.bare":               {" To put the other %d on a fixed software set, assign them a profile revision above.", "要讓其餘 %d 台照一份固定的軟體集合走，在上面指派一個 Profile revision 給它。"},
+	"apps.assignments.bare":               {" To put the other %d on a fixed software set, assign them a profile revision above.", "要讓其餘 %d 台照一份固定的軟體集合走，在上面指派一個固定版本的 Profile 給它。"},
 
 	"apps.artifacts.heading":                    {"Artifacts", "安裝套件"},
 	"apps.artifacts.summary":                    {"List verification: no-follow metadata, file type and size. Detail verification: SHA-256.", "List verification：no-follow metadata、檔案類型、大小。Detail verification：SHA-256。"},

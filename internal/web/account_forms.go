@@ -5,6 +5,19 @@ import (
 	"net/http"
 )
 
+// AccountPageLanguage is the language of the setup, sign-in and account
+// pages. account-layout.html declares the same tag in <html lang>.
+const AccountPageLanguage = "en"
+
+// DeclareAccountLanguage serves h with the account pages' Content-Language,
+// set before h writes its status.
+func DeclareAccountLanguage(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Language", AccountPageLanguage)
+		h.ServeHTTP(w, r)
+	})
+}
+
 // RenderAccountForm deliberately does not require authenticated page data.
 func (s *Server) RenderAccountForm(w http.ResponseWriter, setup bool, next, message string) {
 	name := "login.html"
@@ -12,6 +25,7 @@ func (s *Server) RenderAccountForm(w http.ResponseWriter, setup bool, next, mess
 		name = "setup.html"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", AccountPageLanguage)
 	_ = s.tmpl.ExecuteTemplate(w, name, struct{ Next, Error string }{next, message})
 }
 

@@ -14,9 +14,12 @@ import (
 )
 
 func cmdJob(argv []string) {
-	if len(argv) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub job create|list|show|evidence [flags]")
-		os.Exit(2)
+	if len(argv) == 0 || isHelpArg(argv[0]) {
+		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub job create|list|show|evidence [flags]\n  Run clawctl-hub job SUBCOMMAND --help to see its options.")
+		if len(argv) == 0 {
+			os.Exit(2)
+		}
+		return
 	}
 	switch argv[0] {
 	case "create":

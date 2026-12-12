@@ -64,6 +64,8 @@ var (
 	ErrArtifactTooLarge    = errors.New("artifact: tarball exceeds limit")
 	ErrIntegrityMismatch   = errors.New("artifact: tarball integrity mismatch")
 	ErrArtifactStorage     = errors.New("artifact: storage operation failed")
+	ErrRegistryUnreachable = errors.New("artifact: package source could not be reached")
+	ErrVersionNotFound     = errors.New("artifact: package source has no such version")
 )
 
 var exactNPMVersionPattern = regexp.MustCompile(
@@ -601,12 +603,12 @@ func (f *Fetcher) PreviewPlan(ctx context.Context, name, version string) (Previe
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return PreviewPlan{}, fmt.Errorf("%w: read registry metadata: %v", ErrMetadataInvalid, err)
+		return PreviewPlan{}, sourceUnreachable("registry metadata", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return PreviewPlan{}, fmt.Errorf("%w: registry metadata returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return PreviewPlan{}, sourceStatusError("registry metadata", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return PreviewPlan{}, fmt.Errorf("%w: registry metadata Content-Encoding is not identity", ErrMetadataInvalid)
@@ -756,6 +758,21 @@ func (f *Fetcher) validatePlan(plan PreviewPlan) ([]byte, error) {
 		return nil, fmt.Errorf("%w: preview digest does not match plan", ErrInvalidFetchRequest)
 	}
 	return expected, nil
+}
+
+// sourceUnreachable reports a metadata request that got no HTTP answer, such
+// as a failed DNS lookup, a refused connection or a timeout.
+func sourceUnreachable(subject string, err error) error {
+	return fmt.Errorf("%w: read %s: %w", ErrRegistryUnreachable, subject, err)
+}
+
+// sourceStatusError reports a metadata answer other than 200 from an address
+// that names the requested version, so 404 and 410 mean the version is absent.
+func sourceStatusError(subject string, status int) error {
+	if status == http.StatusNotFound || status == http.StatusGone {
+		return fmt.Errorf("%w: %s returned HTTP %d", ErrVersionNotFound, subject, status)
+	}
+	return fmt.Errorf("%w: %s returned HTTP %d", ErrMetadataInvalid, subject, status)
 }
 
 func readBoundedBody(reader io.Reader, declared, limit int64, limitErr error) ([]byte, error) {
