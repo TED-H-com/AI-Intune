@@ -3,18 +3,27 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#111d19">
-    <meta name="description" content="AI-Intune is an evidence-first control plane for AI machines running on Linux, macOS, and Windows.">
-    <meta property="og:type" content="website">
-    <meta property="og:title" content="AI-Intune · Control every AI machine from one place">
-    <meta property="og:description" content="Enroll, observe, deploy, and verify AI machines from one control plane.">
-    <meta property="og:url" content="https://ted-h-com.github.io/AI-Intune/">
-    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#323130">
+    <title>AI-Intune · Know which AI machines actually work</title>
+    <meta name="description" content="AI-Intune is a self-hosted control plane for Linux, macOS and Windows machines that run AI agents and AI coding tools. Enroll machines, pin exact versions, and check verified evidence in one web console.">
     <link rel="canonical" href="https://ted-h-com.github.io/AI-Intune/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="AI-Intune">
+    <meta property="og:title" content="AI-Intune · Know which AI machines actually work">
+    <meta property="og:description" content="A self-hosted control plane for machines that run AI agents and AI coding tools. Enroll machines, pin exact versions, and check verified evidence in one web console.">
+    <meta property="og:url" content="https://ted-h-com.github.io/AI-Intune/">
+    <meta property="og:image" content="https://ted-h-com.github.io/AI-Intune/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="AI-Intune: know which AI machines actually work. Check-in received, exact version verified, every change audited.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="AI-Intune · Know which AI machines actually work">
+    <meta name="twitter:description" content="A self-hosted control plane for machines that run AI agents and AI coding tools.">
+    <meta name="twitter:image" content="https://ted-h-com.github.io/AI-Intune/og-image.png">
+    <meta name="twitter:image:alt" content="AI-Intune: know which AI machines actually work.">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="flow.css">
-    <title>AI-Intune · Control every AI machine from one place</title>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -24,7 +33,7 @@
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
         "programmingLanguage": "Go",
         "runtimePlatform": ["Linux", "macOS", "Windows"],
-        "description": "An evidence-first control plane for AI machines running AI agents and coding tools."
+        "description": "A self-hosted control plane for machines that run AI agents and AI coding tools."
       }
     </script>
   </head>
@@ -36,7 +45,7 @@
 
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="#top" aria-label="AI-Intune home">
+        <a class="brand" href="#top">
           <img src="logo.svg" alt="">
           <span>AI-Intune</span>
         </a>
@@ -47,29 +56,16 @@
         </button>
 
         <nav class="site-nav" id="site-navigation" aria-label="Primary navigation">
-          <a href="#workflow">
-            <span class="lang-en">How it works</span>
-            <span class="lang-zh">運作方式</span>
-          </a>
-          <a href="#capabilities">
-            <span class="lang-en">Capabilities</span>
-            <span class="lang-zh">核心能力</span>
-          </a>
-          <a href="#architecture">
-            <span class="lang-en">Architecture</span>
-            <span class="lang-zh">架構</span>
-          </a>
-          <a href="#start">
-            <span class="lang-en">Get started</span>
-            <span class="lang-zh">開始使用</span>
-          </a>
-
+          <a href="#what"><span class="lang-en">What it does</span><span class="lang-zh">功能</span></a>
+          <a href="#how"><span class="lang-en">How it works</span><span class="lang-zh">運作方式</span></a>
+          <a href="#install"><span class="lang-en">Install</span><span class="lang-zh">安裝</span></a>
+          <a href="demo/"><span class="lang-en">Demo</span><span class="lang-zh">展示</span></a>
+          <a href="#security"><span class="lang-en">Security</span><span class="lang-zh">安全性</span></a>
           <div class="language-switch" aria-label="Language">
             <button type="button" data-language="en" aria-pressed="true">EN</button>
             <button type="button" data-language="zh" aria-pressed="false">繁中</button>
           </div>
-
-          <a class="github-link" href="https://github.com/TED-H-com/AI-Intune" aria-label="AI-Intune on GitHub">
+          <a class="github-link" href="https://github.com/TED-H-com/AI-Intune">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.24c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.57-.29-5.28-1.29-5.28-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.96 10.96 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.72 5.39-5.3 5.68.42.36.79 1.07.79 2.16v3.21c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
             <span>GitHub</span>
           </a>
@@ -80,464 +76,407 @@
     <main id="main">
       <section class="hero" id="top">
         <div class="hero-copy">
-          <div class="eyebrow">
-            <span class="lang-en">Evidence-first fleet control</span>
-            <span class="lang-zh">以證據為核心的機隊管理</span>
-          </div>
-          <h1 class="lang-en">Know what every AI machine is <em>actually</em> doing.</h1>
-          <h1 class="lang-zh">真正掌握每一台 AI 機器的<em>實際狀態</em>。</h1>
-          <p class="lang-en">AI-Intune tracks Linux, macOS, and Windows machines running AI agents and coding tools. Enroll a machine, assign an exact version, and inspect the evidence in one place.</p>
-          <p class="lang-zh">AI-Intune 管理執行 AI agent 與 coding tools 的 Linux、macOS、Windows 機器。註冊端點、指派精確版號，再從同一處檢查證據。</p>
+          <p class="eyebrow">
+            <span class="lang-en">Self-hosted · Open source · Apache 2.0</span>
+            <span class="lang-zh">自行架設 · 開放原始碼 · Apache 2.0</span>
+          </p>
+          <h1 class="lang-en">Know which AI machines actually work.</h1>
+          <h1 class="lang-zh">確實知道哪些 AI 機器正常運作。</h1>
+          <p class="lead lang-en">AI-Intune is a control plane you run yourself for machines that run AI agents and AI coding tools. Enroll a machine, pin exact tool versions, and see what each machine reported in one web console.</p>
+          <p class="lead lang-zh">AI-Intune 是你自己架設的控制平臺，管理執行 AI agent 與 AI coding 工具的機器。註冊機器、釘選精確的工具版本，並在同一個 Web 主控台看到每台機器回報的內容。</p>
           <div class="button-row">
-            <a class="button button-primary" href="https://github.com/TED-H-com/AI-Intune">
-              <span class="lang-en">View on GitHub →</span>
-              <span class="lang-zh">前往 GitHub →</span>
+            <a class="button" href="#install">
+              <span class="lang-en">Install the Hub</span>
+              <span class="lang-zh">安裝 Hub</span>
             </a>
-            <a class="button button-secondary" href="#workflow">
-              <span class="lang-en">See the workflow</span>
-              <span class="lang-zh">查看完整流程</span>
+            <a class="button secondary" href="demo/">
+              <span class="lang-en">Open the console demo</span>
+              <span class="lang-zh">開啟主控台展示</span>
             </a>
-          </div>
-          <div class="hero-notes" aria-label="Project attributes">
-            <span>Linux · macOS · Windows</span>
-            <span class="lang-en">Outbound-only agents</span>
-            <span class="lang-zh">Agent 僅主動連出</span>
-            <span class="lang-en">Apache 2.0</span>
-            <span class="lang-zh">Apache 2.0 授權</span>
           </div>
         </div>
 
-        <div class="receipt-wrap" aria-label="Example verified deployment receipt">
-          <div class="receipt">
-            <div class="receipt-top">
-              <span class="lang-en">Deployment receipt</span>
-              <span class="lang-zh">部署收據</span>
-              <span class="live-dot">
-                <span class="lang-en">Verified</span>
-                <span class="lang-zh">已驗證</span>
-              </span>
-            </div>
-            <div class="receipt-body">
-              <div class="machine-name">fresh-machine-01</div>
-              <div class="machine-meta">linux / amd64 · openclaw-standard@1</div>
-              <div class="execution-list">
-                <div class="execution-row">
-                  <span class="execution-check">✓</span>
-                  <span>
-                    <strong class="lang-en">Agent enrolled</strong>
-                    <strong class="lang-zh">Agent 已註冊</strong>
-                    <small>identity + job channel</small>
-                  </span>
-                  <span class="execution-time">00:04</span>
-                </div>
-                <div class="execution-row">
-                  <span class="execution-check">✓</span>
-                  <span>
-                    <strong class="lang-en">Node runtime verified</strong>
-                    <strong class="lang-zh">Node runtime 已驗證</strong>
-                    <small>sha256 · exact version</small>
-                  </span>
-                  <span class="execution-time">00:18</span>
-                </div>
-                <div class="execution-row">
-                  <span class="execution-check">✓</span>
-                  <span>
-                    <strong class="lang-en">OpenClaw verified</strong>
-                    <strong class="lang-zh">OpenClaw 已驗證</strong>
-                    <small>adapter/openclaw:v1</small>
-                  </span>
-                  <span class="execution-time">00:31</span>
-                </div>
-              </div>
-              <div class="receipt-footer">
-                <span class="lang-en">Machine managed</span>
-                <span class="lang-zh">機器已納管</span>
-                <span>3 / 3</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <aside class="panel evidence-panel" aria-labelledby="evidence-title">
+          <h2 id="evidence-title" class="panel-title">
+            <span class="lang-en">A machine counts as managed when</span>
+            <span class="lang-zh">一台機器要滿足這些條件才算納管</span>
+          </h2>
+          <ul class="evidence-list">
+            <li>
+              <span class="lang-en">The Hub received its check-in</span>
+              <span class="lang-zh">Hub 收到它的 check-in</span>
+              <span class="st"><span class="lang-en">Online</span><span class="lang-zh">上線</span></span>
+            </li>
+            <li>
+              <span class="lang-en">The pinned version passed verification on the machine</span>
+              <span class="lang-zh">釘選的版本在機器上通過驗證</span>
+              <span class="st"><span class="lang-en">Verified</span><span class="lang-zh">已驗證</span></span>
+            </li>
+            <li>
+              <span class="lang-en">The change is in the audit log</span>
+              <span class="lang-zh">這次變更寫進了稽核記錄</span>
+              <span class="st"><span class="lang-en">Audited</span><span class="lang-zh">已稽核</span></span>
+            </li>
+          </ul>
+          <p class="panel-note lang-en">An installer that exits 0 is not on this list. The console shows each fact with the time the Hub recorded it.</p>
+          <p class="panel-note lang-zh">安裝程式回傳 0 不在這張清單上。主控台會列出每項事實，以及 Hub 記錄它的時間。</p>
+        </aside>
       </section>
 
-      <section class="problem-band">
+      <section class="band" aria-labelledby="who-title">
         <div class="section">
-          <div>
-            <div class="section-kicker">
-              <span class="lang-en">The problem</span>
-              <span class="lang-zh">真正的問題</span>
-            </div>
-            <h2 id="problem-title" class="lang-en">AI work fails quietly.</h2>
-            <h2 id="problem-title-zh" class="lang-zh">AI 工作最常安靜地失敗。</h2>
-            <p class="lang-en">A living process is not a healthy agent. A completed command is not a successful deployment. AI-Intune turns claims into inspectable evidence.</p>
-            <p class="lang-zh">Process 還活著，不代表 agent 正常；指令執行完，不代表部署成功。AI-Intune 把每一個成功宣告都變成可檢查的證據。</p>
-          </div>
-          <blockquote class="problem-quote lang-en">The useful question is not “did the command run?” It is “what proves the machine reached the intended state?”</blockquote>
-          <blockquote class="problem-quote lang-zh">真正有用的問題不是「指令有沒有跑」，而是「什麼證明機器已經到達預期狀態？」</blockquote>
+          <h2 id="who-title">
+            <span class="lang-en">Who it is for</span>
+            <span class="lang-zh">適合誰</span>
+          </h2>
+          <ul class="who-grid">
+            <li class="lang-en">You run AI agents such as OpenClaw or Hermes on more than a few machines and need to know which ones stopped working.</li>
+            <li class="lang-zh">你在不只幾台機器上跑 OpenClaw 或 Hermes 這類 AI agent，需要知道哪幾台停擺了。</li>
+            <li class="lang-en">Your team uses Claude Code, Codex, Grok or Antigravity and wants the same pinned version on every machine.</li>
+            <li class="lang-zh">你的團隊用 Claude Code、Codex、Grok 或 Antigravity，希望每台機器都是同一個釘選版本。</li>
+            <li class="lang-en">You want the control plane on your own Linux server, with your own accounts and your own data.</li>
+            <li class="lang-zh">你希望控制平臺跑在自己的 Linux 伺服器上，帳號與資料都在自己手裡。</li>
+          </ul>
+          <p class="scope lang-en">AI-Intune manages the AI software on a machine and the evidence about it. It is not a general device manager for phones, mail or operating-system policy.</p>
+          <p class="scope lang-zh">AI-Intune 管理機器上的 AI 軟體，以及關於它們的證據。它不是管理手機、郵件或作業系統原則的通用裝置管理工具。</p>
         </div>
       </section>
 
-      <section class="section" id="workflow">
+      <section class="section" id="what" aria-labelledby="what-title">
         <div class="section-heading">
-          <div>
-            <div class="section-kicker">
-              <span class="lang-en">One path to managed</span>
-              <span class="lang-zh">一條完整納管路徑</span>
-            </div>
-            <h2 id="workflow-title" class="lang-en">From a fresh machine to verified state.</h2>
-            <h2 id="workflow-title-zh" class="lang-zh">從新機器一路到完成驗證。</h2>
-          </div>
-          <p class="lang-en">Install the Hub once. Enroll each endpoint with its platform bundle, then assign a profile that names exact supported packages.</p>
-          <p class="lang-zh">主控端只需安裝一次。每台端點以對應平台的 bundle 註冊，再指派含精確版號且支援該平台的 profile。</p>
+          <h2 id="what-title">
+            <span class="lang-en">What it does</span>
+            <span class="lang-zh">它做什麼</span>
+          </h2>
+          <p class="lang-en">Each area below has its own page in the console.</p>
+          <p class="lang-zh">下列每一項在主控台都有自己的頁面。</p>
+        </div>
+        <div class="card-grid">
+          <article class="panel">
+            <h3 class="lang-en">Device inventory</h3>
+            <h3 class="lang-zh">裝置清單</h3>
+            <p class="lang-en">Every enrolled machine with its check-in history, operating system, tool versions, disk space and the sign-in state of each AI CLI. A machine that stops reporting is listed as needing attention.</p>
+            <p class="lang-zh">每台已註冊機器的 check-in 歷史、作業系統、工具版本、磁碟空間，以及每個 AI CLI 的登入狀態。停止回報的機器會列為需要處理。</p>
+          </article>
+          <article class="panel">
+            <h3 class="lang-en">Enrollment</h3>
+            <h3 class="lang-zh">註冊</h3>
+            <p class="lang-en">Register a machine and download a keyed installer for it. The ticket works once and expires after two hours. On first use the machine gets its own credential.</p>
+            <p class="lang-zh">登記一台機器，下載專屬於它的安裝包。票證只能用一次，兩小時後失效。第一次使用時，機器會取得自己的憑證。</p>
+          </article>
+          <article class="panel">
+            <h3 class="lang-en">App catalog and profiles</h3>
+            <h3 class="lang-zh">應用程式目錄與 Profile</h3>
+            <p class="lang-en">Pin exact versions of Node, Claude Code, Codex, Grok and Antigravity, plus OpenClaw, Hermes and BAT Server on Linux. Each artifact is checked by SHA-256 and size. The Hub resolves dependencies and conflicts.</p>
+            <p class="lang-zh">釘選 Node、Claude Code、Codex、Grok 與 Antigravity 的精確版本，Linux 上另有 OpenClaw、Hermes 與 BAT Server。每個 artifact 都以 SHA-256 與大小檢查。Hub 負責解析依賴與衝突。</p>
+          </article>
+          <article class="panel">
+            <h3 class="lang-en">Deployments</h3>
+            <h3 class="lang-zh">部署</h3>
+            <p class="lang-en">Roll out a profile in order through canary and stable channels. The agent checks files, version and health, and restores the previous runtime when the check fails.</p>
+            <p class="lang-zh">依序把 profile 推到 canary 與 stable 通道。Agent 會檢查檔案、版本與健康狀態，檢查沒過就還原上一個 runtime。</p>
+          </article>
+          <article class="panel">
+            <h3 class="lang-en">Configuration and compliance</h3>
+            <h3 class="lang-zh">組態與合規性</h3>
+            <p class="lang-en">Publish settings and compliance policies. Compliance uses only facts the Hub measures itself. A machine that stays noncompliant past its grace period gets no new jobs.</p>
+            <p class="lang-zh">發布設定與合規性原則。合規性只看 Hub 自己量到的事實。超過寬限期仍不合規的機器，不會再收到新工作。</p>
+          </article>
+          <article class="panel">
+            <h3 class="lang-en">Reports and audit</h3>
+            <h3 class="lang-zh">報告與稽核</h3>
+            <p class="lang-en">Software, install, profile, change and ticket reports with CSV export. Prometheus metrics. An audit record for every change, with who made it and why.</p>
+            <p class="lang-zh">軟體、安裝、profile、變更與票證報告，可匯出 CSV。提供 Prometheus metrics。每次變更都有稽核記錄，寫明誰做的、為什麼。</p>
+          </article>
         </div>
 
-        <div class="flow-grid">
-          <article class="flow-card">
-            <div class="flow-number">01</div>
-            <h3 class="lang-en">Install the Hub</h3>
-            <h3 class="lang-zh">安裝主控端</h3>
-            <p class="lang-en">Build the static Hub and architecture-specific Agent bundles, then bind the control plane to the tailnet.</p>
-            <p class="lang-zh">建立靜態 Hub 與分架構 Agent bundle，並將控制平臺綁定在 tailnet。</p>
-          </article>
-          <article class="flow-card">
-            <div class="flow-number">02</div>
-            <h3 class="lang-en">Enroll one machine</h3>
-            <h3 class="lang-zh">註冊一台機器</h3>
-            <p class="lang-en">A one-time token and the matching Agent bundle establish machine identity, check-ins, and a job channel.</p>
-            <p class="lang-zh">一次性 token 與對應平台的 Agent bundle 建立機器身分、check-in 與工作通道。</p>
-          </article>
-          <article class="flow-card">
-            <div class="flow-number">03</div>
-            <h3 class="lang-en">Assign a profile</h3>
-            <h3 class="lang-zh">指派機器 Profile</h3>
-            <p class="lang-en">Select pinned software for the target platform. The resolver checks dependencies, conflicts, and execution order.</p>
-            <p class="lang-zh">選擇目標平台可用的釘版軟體。系統檢查依賴、衝突與執行順序。</p>
-          </article>
-          <article class="flow-card">
-            <div class="flow-number">04</div>
-            <h3 class="lang-en">Verify the result</h3>
-            <h3 class="lang-zh">驗證最終結果</h3>
-            <p class="lang-en">The Agent verifies artifact bytes, exact versions, activation, and runtime health before the Hub marks the assignment complete.</p>
-            <p class="lang-zh">Agent 會驗證 artifact bytes、精確版本、啟用狀態與 runtime 健康，Hub 才會將指派標記為完成。</p>
-          </article>
+        <div class="table-panel panel">
+          <table>
+            <caption>
+              <span class="lang-en">Where each part runs</span>
+              <span class="lang-zh">各元件可執行的平臺</span>
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col"><span class="lang-en">Part</span><span class="lang-zh">元件</span></th>
+                <th scope="col">Linux</th>
+                <th scope="col">macOS</th>
+                <th scope="col">Windows</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Hub <code>clawctl-hub</code></th>
+                <td>amd64, arm64</td>
+                <td>—</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <th scope="row">Agent <code>clawctl-agent</code></th>
+                <td><span class="lang-en">amd64, arm64 · keyed installer · deployed</span><span class="lang-zh">amd64、arm64 · 專屬安裝包 · 已上線使用</span></td>
+                <td><span class="lang-en">amd64, arm64 · agent bundle · repository-tested</span><span class="lang-zh">amd64、arm64 · agent bundle · 已有 repository 測試</span></td>
+                <td><span class="lang-en">amd64, arm64 · agent bundle · repository-tested</span><span class="lang-zh">amd64、arm64 · agent bundle · 已有 repository 測試</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="lang-en">AI agents</span><span class="lang-zh">AI agent</span></th>
+                <td>OpenClaw, Hermes</td>
+                <td>—</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="lang-en">AI coding tools</span><span class="lang-zh">AI coding 工具</span></th>
+                <td>Claude Code, Codex, Grok, Antigravity</td>
+                <td>Claude Code, Codex, Grok, Antigravity</td>
+                <td>Claude Code, Codex, Grok, Antigravity</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="fd-story" id="enroll-path">
-          <h3 class="lang-en">The check-in is proof</h3>
-          <h3 class="lang-zh">check-in 才是回執</h3>
-          <p class="lang-en">The one-time token is never part of the install command.</p>
-          <p class="lang-zh">一次性 token 不會寫在安裝指令裡。</p>
-<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="cloud"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Install Hub</p><p class="fd-note">The Hub&#x27;s tailnet address is the only operator page.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="key"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Issue ticket</p><p class="fd-note">Paste the token when asked, or pass a token file whose mode is 0600.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="info" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Agent checks in</p><p class="fd-note">After the agent&#x27;s first check-in, the machine page shows the time.</p></li></ol><ul class="fd-ticks"><li>ticket issued once</li><li>agent dials out</li><li>page time is the receipt</li></ul><figcaption>Look for the check-in time on the machine page. The installer&#x27;s success line is not proof.</figcaption></figure>
-<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="cloud"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">安裝 Hub</p><p class="fd-note">Hub 的 tailnet 位址，是唯一的管理頁。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="key"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">發出票券</p><p class="fd-note">安裝程式問的時候再貼上，或改傳一個權限 0600 的 token 檔。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="info" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Agent 回報</p><p class="fd-note">Agent 第一次 check-in 以後，機器頁會出現時間。</p></li></ol><ul class="fd-ticks"><li>票券只發一次</li><li>Agent 主動連出</li><li>頁面時間才算</li></ul><figcaption>要看機器頁上的 check-in 時間。安裝程式印出成功，還不算。</figcaption></figure>
-        </div>
-
-        <div class="fd-story" id="verify-restore">
-          <h3 class="lang-en">The old one comes back</h3>
-          <h3 class="lang-zh">失敗就換回舊的</h3>
-          <p class="lang-en">Both OpenClaw and Hermes record the previous runtime before they try the new one.</p>
-          <p class="lang-zh">OpenClaw 和 Hermes 都會先把舊的 runtime 記下來，再去試新的。</p>
-<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="database"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Snapshot previous</p><p class="fd-note">The snapshot has the config, the data, and which runtime was active.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Verify new</p><p class="fd-note">The new runtime has to pass its checks before this switch counts.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="clock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Restore previous</p><p class="fd-note">If those checks fail, the agent copies the snapshot back and checks health.</p></li></ol><ul class="fd-ticks"><li>previous runtime saved</li><li>new runtime checked</li><li>failure puts it back</li></ul><figcaption>If health still fails after the restore, the run is not reported as success.</figcaption></figure>
-<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="database"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">快照舊版</p><p class="fd-note">快照裡有設定、資料，和當時哪個 runtime 在跑。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">驗證新版</p><p class="fd-note">新的 runtime 通過檢查，這次切換才算。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="clock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">還原舊版</p><p class="fd-note">檢查沒過，Agent 就把快照抄回去，再看一次健康狀態。</p></li></ol><ul class="fd-ticks"><li>舊 runtime 已存</li><li>新 runtime 已查</li><li>失敗就放回去</li></ul><figcaption>還原以後健康檢查還是沒過，這次就不會報成成功。</figcaption></figure>
-        </div>
-
       </section>
 
-      <section class="capabilities" id="capabilities">
+      <section class="band" id="how" aria-labelledby="how-title">
         <div class="section">
           <div class="section-heading">
-            <div>
-              <div class="section-kicker">
-                <span class="lang-en">Control-plane essentials</span>
-                <span class="lang-zh">控制平臺核心能力</span>
-              </div>
-              <h2 id="capabilities-title" class="lang-en">Built for facts, not hopeful green lights.</h2>
-              <h2 id="capabilities-title-zh" class="lang-zh">管理的是事實，不是令人安心的綠燈。</h2>
-            </div>
-            <p class="lang-en">Every visible state connects back to machine identity, immutable desired state, execution, verification, and audit evidence.</p>
-            <p class="lang-zh">每一個畫面上的狀態，都能追溯到機器身分、不可變 desired state、執行結果、驗證與稽核證據。</p>
+            <h2 id="how-title">
+              <span class="lang-en">How it works</span>
+              <span class="lang-zh">運作方式</span>
+            </h2>
+            <p class="lang-en">Three programs. The Hub holds the record, agents do the work on each machine, and people or scripts talk to the Hub.</p>
+            <p class="lang-zh">三支程式。Hub 保存記錄，agent 在每台機器上做事，人或腳本透過 Hub 下指令。</p>
+          </div>
+          <div class="card-grid three">
+            <article class="panel">
+              <h3>Hub <code>clawctl-hub</code></h3>
+              <p class="lang-en">Runs on one Linux server. Keeps inventory, policies, jobs and the audit log in SQLite. Serves the web console and the operator API.</p>
+              <p class="lang-zh">跑在一台 Linux 伺服器上。用 SQLite 保存機器清單、原則、工作與稽核記錄。提供 Web 主控台與 operator API。</p>
+            </article>
+            <article class="panel">
+              <h3>Agent <code>clawctl-agent</code></h3>
+              <p class="lang-en">One static binary per machine. It connects out to the Hub and opens no inbound port. It runs typed adapters instead of shell text and verifies each result on the machine.</p>
+              <p class="lang-zh">每台機器一支靜態執行檔。它主動連到 Hub，不開任何對內 port。它執行具型別的轉接器，而不是 shell 指令，並在機器上驗證每個結果。</p>
+            </article>
+            <article class="panel">
+              <h3>Operator CLI <code>clawctl-operator</code></h3>
+              <p class="lang-en">A client of the operator API for scripts and AI operator agents. On an Autopilot Hub it signs in with a service token from Account settings.</p>
+              <p class="lang-zh">operator API 的用戶端，給腳本與 AI 管理 agent 使用。在 Autopilot Hub 上，它用帳號設定裡建立的 service token 登入。</p>
+            </article>
           </div>
 
-          <div class="capability-grid">
-            <article class="capability-card">
-              <div class="capability-icon">01</div>
-              <h3 class="lang-en">Fleet truth</h3>
-              <h3 class="lang-zh">機隊真實狀態</h3>
-              <p class="lang-en">A named machine roster, check-in ledger, health facts, credential state, change reports, and evidence drill-downs.</p>
-              <p class="lang-zh">具名機器清單、check-in ledger、健康資訊、憑證狀態、變更報告與逐層證據檢視。</p>
+          <div class="mode-grid">
+            <article class="panel mode recommended">
+              <p class="mode-tag"><span class="lang-en">Recommended</span><span class="lang-zh">建議</span></p>
+              <h3 class="lang-en">Autopilot: public HTTPS</h3>
+              <h3 class="lang-zh">Autopilot：公開 HTTPS</h3>
+              <p class="lang-en">The Hub runs behind Caddy on your domain. Admins sign in with a local account and a required authenticator code. Machines need outbound HTTPS only.</p>
+              <p class="lang-zh">Hub 放在 Caddy 後面，用你自己的網域。管理者以本機帳號加上必填的驗證器代碼登入。機器只需要能連出 HTTPS。</p>
             </article>
-            <article class="capability-card">
-              <div class="capability-icon">02</div>
-              <h3 class="lang-en">Content-addressed Store</h3>
-              <h3 class="lang-zh">內容定址的 Store</h3>
-              <p class="lang-en">Artifacts are admitted by exact SHA-256 and size, then bound to immutable manifests and typed Agent adapters.</p>
-              <p class="lang-zh">Artifact 以精確 SHA-256 與大小收錄，再綁定至不可變 manifest 與具型別的 Agent adapter。</p>
+            <article class="panel mode">
+              <p class="mode-tag"><span class="lang-en">Optional</span><span class="lang-zh">選用</span></p>
+              <h3 class="lang-en">Tailscale: private tailnet</h3>
+              <h3 class="lang-zh">Tailscale：私有 tailnet</h3>
+              <p class="lang-en">The Hub listens on a tailnet address, and Tailscale capability grants decide who is an operator. A <code>both</code> mode accepts local accounts and tailnet identity together.</p>
+              <p class="lang-zh">Hub 只聽 tailnet 位址，由 Tailscale capability grant 決定誰是管理者。<code>both</code> 模式可同時接受本機帳號與 tailnet 身分。</p>
             </article>
-            <article class="capability-card">
-              <div class="capability-icon">03</div>
-              <h3 class="lang-en">Dependency-aware profiles</h3>
-              <h3 class="lang-zh">理解依賴的 Profile</h3>
-              <p class="lang-en">Profiles select exact apps. The Hub resolves runtimes, platform support, conflicts, and a stable execution order.</p>
-              <p class="lang-zh">Profile 選定精確 app；Hub 解析 runtime、平臺支援、衝突與穩定執行順序。</p>
-            </article>
-            <article class="capability-card">
-              <div class="capability-icon">04</div>
-              <h3 class="lang-en">Controlled execution</h3>
-              <h3 class="lang-zh">受控執行</h3>
-              <p class="lang-en">Leased jobs, prerequisite edges, time bounds, retries, deterministic failure propagation, and ordered revisions.</p>
-              <p class="lang-zh">具 lease 的 job、前置依賴、時間界線、重試、確定性的失敗傳遞與 revision 順序。</p>
-            </article>
-            <article class="capability-card">
-              <div class="capability-icon">05</div>
-              <h3 class="lang-en">Verified outcomes</h3>
-              <h3 class="lang-zh">已驗證的結果</h3>
-              <p class="lang-en">Success means the expected files, exact version, activation target, and runtime checks all passed, not merely that a command exited.</p>
-              <p class="lang-zh">成功代表預期檔案、精確版本、啟用目標與 runtime 檢查全部通過，而不只是指令離開。</p>
-            </article>
-            <article class="capability-card">
-              <div class="capability-icon">06</div>
-              <h3 class="lang-en">Auditable operations</h3>
-              <h3 class="lang-zh">可稽核的操作</h3>
-              <p class="lang-en">Preview/apply digests, idempotency receipts, append-only assignment history, and recovery records make each change traceable.</p>
-              <p class="lang-zh">Preview/apply digest、冪等收據、append-only 指派歷史與 recovery record，讓每次變更都可追溯。</p>
-            </article>
-          </div>
-          <div class="fd-story" id="job-retry">
-            <h3 class="lang-en">Wait when Hub is busy</h3>
-            <h3 class="lang-zh">Hub 忙就再等</h3>
-            <p class="lang-en">If renewing the lease is refused, the adapter is cancelled.</p>
-            <p class="lang-zh">續租失敗的話，Agent 會把轉接器停掉。</p>
-<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1,&quot;loop&quot;:true}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="key"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Take lease</p><p class="fd-note">The next job carries a lease token and the time it expires.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="gear"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Run adapter</p><p class="fd-note">While that adapter runs, the agent renews the lease.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="info" data-icon="upload"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Post result</p><p class="fd-note">A 503 or 429 waits for Retry-After, and that wait is at most five minutes.</p></li></ol><ul class="fd-ticks"><li>lease held</li><li>adapter running</li><li>503 waits first</li></ul><figcaption>A retry is spread out a little, and it never starts before the wait the Hub asked for.</figcaption></figure>
-<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1,&quot;loop&quot;:true}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="key"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">取得租約</p><p class="fd-note">下一張工作單帶著租約 token，還有它什麼時候到期。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="gear"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">執行轉接</p><p class="fd-note">轉接器還在跑的時候，Agent 會把租約續上。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="info" data-icon="upload"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">送出結果</p><p class="fd-note">遇到 503 或 429 會等 Retry-After，最長五分鐘。</p></li></ol><ul class="fd-ticks"><li>租約還在</li><li>轉接器在跑</li><li>503 先等再說</li></ul><figcaption>重試會稍微錯開，而且不會比 Hub 要求的等待更早。</figcaption></figure>
           </div>
 
+          <div class="fd-story" id="enroll-path">
+            <h3 class="lang-en">The check-in is the receipt</h3>
+            <h3 class="lang-zh">check-in 才是回執</h3>
+            <p class="lang-en">The enrollment token travels inside the keyed installer, never in a command line.</p>
+            <p class="lang-zh">註冊 token 放在專屬安裝包裡，不會出現在指令列上。</p>
+<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="user"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Register device</p><p class="fd-note">An admin registers the machine in the console and confirms the preview.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="key"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Keyed installer</p><p class="fd-note">The archive holds the Hub URL and a one-time token that expires in two hours.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="info" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Agent checks in</p><p class="fd-note">After the first check-in over HTTPS, the machine page shows the time.</p></li></ol><ul class="fd-ticks"><li>ticket issued once</li><li>agent dials out</li><li>page time is the receipt</li></ul><figcaption>Look for the check-in time on the machine page. The installer's success line is not proof.</figcaption></figure>
+<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="user"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">登記裝置</p><p class="fd-note">管理者在主控台登記機器，並確認預覽。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="key"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">專屬安裝包</p><p class="fd-note">壓縮檔裡有 Hub 網址與一次性 token，兩小時後失效。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="info" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Agent 回報</p><p class="fd-note">透過 HTTPS 第一次 check-in 以後，機器頁會出現時間。</p></li></ol><ul class="fd-ticks"><li>票證只發一次</li><li>Agent 主動連出</li><li>頁面時間才算</li></ul><figcaption>要看機器頁上的 check-in 時間。安裝程式印出成功，還不算。</figcaption></figure>
+          </div>
+
+          <div class="fd-story" id="verify-restore">
+            <h3 class="lang-en">A failed update puts the old runtime back</h3>
+            <h3 class="lang-zh">更新失敗就換回舊的</h3>
+            <p class="lang-en">OpenClaw and Hermes record the previous runtime before they try the new one.</p>
+            <p class="lang-zh">OpenClaw 和 Hermes 都會先把舊的 runtime 記下來，再去試新的。</p>
+<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="database"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Snapshot previous</p><p class="fd-note">The snapshot has the config, the data, and which runtime was active.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Verify new</p><p class="fd-note">The new runtime has to pass its checks before this switch counts.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="clock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Restore previous</p><p class="fd-note">If those checks fail, the agent copies the snapshot back and checks health.</p></li></ol><ul class="fd-ticks"><li>previous runtime saved</li><li>new runtime checked</li><li>failure puts it back</li></ul><figcaption>If health still fails after the restore, the run is not reported as success.</figcaption></figure>
+<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="database"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">快照舊版</p><p class="fd-note">快照裡有設定、資料，和當時哪個 runtime 在跑。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="check"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">驗證新版</p><p class="fd-note">新的 runtime 通過檢查，這次切換才算。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="clock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">還原舊版</p><p class="fd-note">檢查沒過，Agent 就把快照抄回去，再看一次健康狀態。</p></li></ol><ul class="fd-ticks"><li>舊 runtime 已存</li><li>新 runtime 已查</li><li>失敗就放回去</li></ul><figcaption>還原以後健康檢查還是沒過，這次就不會報成成功。</figcaption></figure>
+          </div>
         </div>
       </section>
 
-      <section class="section" id="architecture">
+      <section class="section" id="install" aria-labelledby="install-title">
         <div class="section-heading">
-          <div>
-            <div class="section-kicker">
-              <span class="lang-en">Architecture</span>
-              <span class="lang-zh">系統架構</span>
-            </div>
-            <h2 id="architecture-title" class="lang-en">Small enough to own. Strict enough to trust.</h2>
-            <h2 id="architecture-title-zh" class="lang-zh">規模足以掌握，規則足以信任。</h2>
-          </div>
-          <p class="lang-en">One Go Hub, one static Go Agent per endpoint, SQLite as the control ledger, and Tailscale as the private network and operator identity boundary.</p>
-          <p class="lang-zh">一個 Go Hub、每端點一個靜態 Go Agent、SQLite 控制 ledger，以及作為私有網路與 operator 身分邊界的 Tailscale。</p>
+          <h2 id="install-title">
+            <span class="lang-en">Install with Autopilot</span>
+            <span class="lang-zh">用 Autopilot 安裝</span>
+          </h2>
+          <p class="lang-en">You need a Linux server with Docker Engine and the Compose plugin, a domain name, and inbound ports 80 and 443. The full guide is <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md">docs/AUTOPILOT.md</a>.</p>
+          <p class="lang-zh">你需要一台裝好 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個網域，以及開放對內的 80 與 443 port。完整說明在 <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md">docs/AUTOPILOT.md</a>。</p>
         </div>
 
-        <div class="architecture-shell">
-          <div class="architecture-map">
-            <div class="map-label">
-              <span class="lang-en">Desired state → evidence</span>
-              <span class="lang-zh">Desired state → 證據</span>
-            </div>
-            <div class="map-flow">
-              <div class="map-node">
-                <strong class="lang-en">Operator</strong>
-                <strong class="lang-zh">管理者</strong>
-                <span>Web console</span>
-                <span>Strict CLI / API</span>
-              </div>
-              <div class="map-arrow">→</div>
-              <div class="map-node map-node--hub">
-                <strong>clawctl-hub</strong>
-                <span>Machine inventory</span>
-                <span>Catalog + profiles</span>
-                <span>Desired state + jobs</span>
-                <span>Receipts + audit</span>
-              </div>
-              <div class="map-arrow">→</div>
-              <div class="map-node">
-                <strong>clawctl-agent</strong>
-                <span>Outbound polling</span>
-                <span>Typed adapters</span>
-                <span>Local verification</span>
-              </div>
-            </div>
-            <div class="map-return">
-              <span class="lang-en">facts · claims · verification · immutable receipts ←</span>
-              <span class="lang-zh">facts · claims · 驗證 · 不可變收據 ←</span>
-            </div>
-          </div>
+        <ol class="steps">
+          <li class="panel">
+            <h3 class="lang-en">Point your domain at the server</h3>
+            <h3 class="lang-zh">把網域指到伺服器</h3>
+            <p class="lang-en">Create a DNS A record such as <code>hub.example.com</code> for the server's public IPv4 address. Open TCP 80 and 443 in the cloud firewall and the host firewall.</p>
+            <p class="lang-zh">為伺服器的公開 IPv4 位址建立 DNS A 記錄，例如 <code>hub.example.com</code>。在雲端防火牆與主機防火牆開放 TCP 80 與 443。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Get the code and configure it</h3>
+            <h3 class="lang-zh">取得程式碼並設定</h3>
+<pre><code>git clone https://github.com/TED-H-com/AI-Intune.git
+cd AI-Intune
+cp ops/docker/autopilot.env.example ops/docker/autopilot.env
+chmod 600 ops/docker/autopilot.env
+git rev-parse --short HEAD</code></pre>
+            <p class="lang-en">In <code>autopilot.env</code>, set <code>CLAWCTL_PUBLIC_HOST</code> to your domain and <code>CLAWCTL_VERSION</code> to the commit printed by the last command.</p>
+            <p class="lang-zh">在 <code>autopilot.env</code> 裡，把 <code>CLAWCTL_PUBLIC_HOST</code> 設成你的網域，把 <code>CLAWCTL_VERSION</code> 設成最後一個指令印出的 commit。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Start the Hub and Caddy</h3>
+            <h3 class="lang-zh">啟動 Hub 與 Caddy</h3>
+<pre><code>docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env \
+  -f ops/docker/docker-compose.autopilot.yml up -d --build
+docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env \
+  -f ops/docker/docker-compose.autopilot.yml logs hub</code></pre>
+            <p class="lang-en">Caddy gets the HTTPS certificate. The Hub log prints the first-run setup code.</p>
+            <p class="lang-zh">Caddy 會取得 HTTPS 憑證。Hub 的 log 會印出首次設定碼。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Create the admin account</h3>
+            <h3 class="lang-zh">建立管理者帳號</h3>
+            <p class="lang-en">Open <code>https://hub.example.com/setup</code> and enter the setup code. Create the admin, add the authenticator code, and save the recovery codes.</p>
+            <p class="lang-zh">開啟 <code>https://hub.example.com/setup</code>，輸入設定碼。建立管理者、加入驗證器代碼，並保存復原碼。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Register a machine</h3>
+            <h3 class="lang-zh">登記一台機器</h3>
+            <p class="lang-en">In the console, open <strong>Devices › Enroll devices</strong>, register the machine, and download the keyed Linux installer for its architecture. Keep the archive private.</p>
+            <p class="lang-zh">在主控台開啟 <strong>裝置 › 註冊裝置</strong>，登記機器，下載符合它架構的 Linux 專屬安裝包。不要外流這個壓縮檔。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Install the agent on the machine</h3>
+            <h3 class="lang-zh">在機器上安裝 agent</h3>
+<pre><code>mkdir -m 700 clawctl-enrollment
+tar xzf clawctl-agent-MACHINE-linux-amd64.tar.gz -C clawctl-enrollment
+cd clawctl-enrollment
+./install-agent.sh</code></pre>
+            <p class="lang-en">Run this as the non-root account that will run the agent, with sudo available. Then open the machine page. The check-in time confirms the install.</p>
+            <p class="lang-zh">用將要執行 agent 的非 root 帳號執行，且該帳號能用 sudo。接著開啟機器頁，check-in 時間就是安裝成功的證明。</p>
+          </li>
+        </ol>
 
-          <aside class="principles-panel">
-            <h3 class="lang-en">The management boundary is a product feature.</h3>
-            <h3 class="lang-zh">清楚的管理邊界，本身就是產品能力。</h3>
-            <ul class="principle-list">
-              <li class="lang-en">Endpoints open no inbound control port</li>
-              <li class="lang-zh">端點不開放任何 inbound 控制 port</li>
-              <li class="lang-en">OAuth tokens and API keys stay endpoint-local</li>
-              <li class="lang-zh">OAuth token 與 API key 留在端點本機</li>
-              <li class="lang-en">The Hub never proxies AI model traffic</li>
-              <li class="lang-zh">Hub 不代理任何 AI model 流量</li>
-              <li class="lang-en">Package jobs select typed adapters, not arbitrary shell</li>
-              <li class="lang-zh">套件 job 選擇 typed adapter，不下發任意 shell</li>
-              <li class="lang-en">Mutations are previewed, confirmed, idempotent, and audited</li>
-              <li class="lang-zh">變更皆經 preview、確認、冪等處理與稽核</li>
-            </ul>
-          </aside>
+        <div class="other-paths">
+          <h3 class="lang-en">Other ways to run the Hub</h3>
+          <h3 class="lang-zh">其他架設 Hub 的方式</h3>
+          <ul>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md"><span class="lang-en">Bare Linux with systemd and your own reverse proxy</span><span class="lang-zh">純 Linux、systemd 加上你自己的反向代理</span></a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-FLY.md#autopilot-on-fly-recommended">Fly.io</a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-OCI.md">Oracle Cloud</a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-GCP.md">Google Cloud</a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune#advanced-tailscale-only-hub"><span class="lang-en">Tailscale-only Hub</span><span class="lang-zh">只走 Tailscale 的 Hub</span></a></li>
+          </ul>
         </div>
-        <div class="fd-story" id="hub-trust">
-          <h3 class="lang-en">Hub asks Tailscale</h3>
-          <h3 class="lang-zh">Hub 問 Tailscale</h3>
-          <p class="lang-en">The Hub does not take the caller&#x27;s word for who the admin is. It asks Tailscale about this connection.</p>
-          <p class="lang-zh">管理者是誰，Hub 不聽呼叫端自己說，而是請 Tailscale 查這次連線。</p>
-<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1,&quot;boundaryAfter&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="user"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Operator</p><p class="fd-note">WhoIs looks up the TCP source of this connection.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="shield"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Hub</p><p class="fd-note">Forwarded and X-Forwarded-For are ignored. The caller wrote them.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="lock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Agent</p><p class="fd-note">It dials out, so this machine does not open an inbound control port.</p></li></ol><ul class="fd-ticks"><li>WhoIs checked the source</li><li>agent dials outbound</li></ul><ul class="fd-zones"><li>Tailnet</li><li>Trust line</li><li>Endpoint</li></ul><figcaption>A catalog manifest names an adapter, never a shell command.</figcaption></figure>
-<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1,&quot;boundaryAfter&quot;:1}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="user"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">管理者</p><p class="fd-note">WhoIs 拿這次連線的 TCP 來源去查。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="shield"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Hub</p><p class="fd-note">Hub 不看 Forwarded，也不看 X-Forwarded-For，那是呼叫端自己寫的。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="lock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Agent</p><p class="fd-note">它主動連出，這台機器不用開連入的控制埠。</p></li></ol><ul class="fd-ticks"><li>WhoIs 看了來源</li><li>Agent 只往外撥</li></ul><ul class="fd-zones"><li>Tailnet</li><li>信任界線</li><li>端點</li></ul><figcaption>一份 catalog manifest 指定的是轉接器，不是 shell 指令。</figcaption></figure>
-        </div>
-
-        <div class="fd-story" id="sqlite-cap">
-          <h3 class="lang-en">One writer, then busy</h3>
-          <h3 class="lang-zh">寫入排太久，就回忙碌</h3>
-          <p class="lang-en">The Hub keeps its data in SQLite, which takes one write at a time.</p>
-          <p class="lang-zh">Hub 的資料在 SQLite，一次只讓一個寫入。</p>
-<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1,&quot;meter&quot;:true}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="search"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Ask the Hub</p><p class="fd-note">A read uses the query-only pool, at most eight connections.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="database"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Data ledger</p><p class="fd-note">Writes line up for the one writer connection.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="clock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">Busy is 503</p><p class="fd-note">After a 15 second wait, the Hub answers HUB_BUSY.</p></li></ol><ul class="fd-ticks"><li>readers: 8 connections</li><li>writer: 1 connection</li><li>15s wait, then 503</li></ul><figcaption>Busy means 503 and a wait before you retry. That is different from a bad token.</figcaption></figure>
-<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1],[2]],&quot;core&quot;:1,&quot;meter&quot;:true}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="search"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">查詢 Hub</p><p class="fd-note">讀取走 query-only 那組，最多 8 條連線。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="database"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">資料帳本</p><p class="fd-note">寫入要排隊等那唯一的一條連線。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="2" data-tone="warn" data-icon="clock"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">03</span></span><p class="fd-title">忙碌即 503</p><p class="fd-note">排了 15 秒還輪不到，Hub 就回 HUB_BUSY。</p></li></ol><ul class="fd-ticks"><li>讀取 8 條連線</li><li>寫入 1 條連線</li><li>等 15 秒就 503</li></ul><figcaption>忙碌就是 503，等一下再試。這跟 token 無效不一樣。</figcaption></figure>
-        </div>
-
       </section>
 
-      <section class="section">
-        <div class="store-strip">
-          <div>
-            <div class="section-kicker">
-              <span class="lang-en">Standard Store</span>
-              <span class="lang-zh">標準 Store</span>
-            </div>
-            <h2 id="store-title" class="lang-en">Choose the app. Resolve the machine.</h2>
-            <h2 id="store-title-zh" class="lang-zh">選好應用，系統補齊整台機器。</h2>
-            <p class="lang-en">Pin exact Node, Claude Code, Codex, Grok, and Antigravity versions for Linux, macOS, or Windows. On Linux, OpenClaw, Hermes, and BAT Server also have managed package paths. Each assignment keeps its artifact digest and verification evidence.</p>
-            <p class="lang-zh">可為 Linux、macOS、Windows 釘選精確的 Node、Claude Code、Codex、Grok 與 Antigravity 版號。Linux 另有 OpenClaw、Hermes 與 BAT Server 的受管套件路徑。每次指派都保留 artifact digest 與驗證證據。</p>
-          </div>
-          <div class="package-stack" aria-label="Example resolved profile">
-            <div class="package-card">
-              <div class="package-icon">O</div>
-              <div>
-                <strong>OpenClaw</strong>
-                <small>app · openclaw/v1</small>
-              </div>
-              <span class="package-status">
-                <span class="lang-en">Selected</span>
-                <span class="lang-zh">已選擇</span>
-              </span>
-            </div>
-            <div class="package-card">
-              <div class="package-icon">N</div>
-              <div>
-                <strong>Node runtime</strong>
-                <small>runtime · node-runtime/v1</small>
-              </div>
-              <span class="package-status">
-                <span class="lang-en">Resolved</span>
-                <span class="lang-zh">已解析</span>
-              </span>
-            </div>
-            <div class="package-card">
-              <div class="package-icon">H</div>
-              <div>
-                <strong>Hermes</strong>
-                <small>alternative · hermes-agent/v1</small>
-              </div>
-              <span class="package-status">
-                <span class="lang-en">Switchable</span>
-                <span class="lang-zh">可切換</span>
-              </span>
-            </div>
-            <div class="package-card">
-              <div class="package-icon">A</div>
-              <div>
-                <strong>clawctl-agent</strong>
-                <small>management base · static Go</small>
-              </div>
-              <span class="package-status">
-                <span class="lang-en">Enrolled</span>
-                <span class="lang-zh">已註冊</span>
-              </span>
-            </div>
-          </div>
-        </div>
-        <div class="fd-story" id="runtime-choice">
-          <h3 class="lang-en">Exactly one runtime</h3>
-          <h3 class="lang-zh">只能留一個 runtime</h3>
-          <p class="lang-en">A profile holds at most one agent runtime. The plan then fills in what that runtime needs.</p>
-          <p class="lang-zh">一份設定最多只放一個 agent runtime。計畫再補上那個 runtime 自己要的東西。</p>
-<figure class="fd lang-en" data-fd="{&quot;columns&quot;:[[0],[1]],&quot;core&quot;:1,&quot;lanes&quot;:[&quot;OpenClaw&quot;,&quot;Hermes&quot;],&quot;selectedLane&quot;:0}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="user"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">Choose profile</p><p class="fd-note">That profile is what you assign to the machine.</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="route"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">Resolve plan</p><p class="fd-note">primary-agent-runtime keeps OpenClaw or Hermes, and only one of them.</p></li></ol><ul class="fd-ticks"><li>one runtime selected</li><li>node-runtime comes along</li></ul><figcaption>Picking OpenClaw also pulls in node-runtime. Picking Hermes uses its verified official image.</figcaption></figure>
-<figure class="fd lang-zh" lang="zh-Hant" data-fd="{&quot;columns&quot;:[[0],[1]],&quot;core&quot;:1,&quot;lanes&quot;:[&quot;OpenClaw&quot;,&quot;Hermes&quot;],&quot;selectedLane&quot;:0}"><ol class="fd-legend"><li class="fd-node" data-step="0" data-tone="neutral" data-icon="user"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">01</span></span><p class="fd-title">選擇設定</p><p class="fd-note">這份設定會指派到那台機器上。</p><span class="fd-link" aria-hidden="true"></span></li><li class="fd-node" data-step="1" data-tone="accent" data-icon="route"><span class="fd-head"><span class="fd-chip"></span><span class="fd-step" aria-hidden="true">02</span></span><p class="fd-title">解析計畫</p><p class="fd-note">primary-agent-runtime 只留 OpenClaw 或 Hermes，兩個不能一起。</p></li></ol><ul class="fd-ticks"><li>只留一個 runtime</li><li>node-runtime 跟著來</li></ul><figcaption>選 OpenClaw 時，計畫會一起帶上 node-runtime。選 Hermes 時，用的是驗證過的官方映像。</figcaption></figure>
-        </div>
-
-      </section>
-
-      <section class="quickstart" id="start">
+      <section class="band" id="download" aria-labelledby="download-title">
         <div class="section">
-          <div>
-            <div class="section-kicker">
-              <span class="lang-en">Start here</span>
-              <span class="lang-zh">從這裡開始</span>
-            </div>
-            <h2 id="start-title" class="lang-en">Bring up your control plane.</h2>
-            <h2 id="start-title-zh" class="lang-zh">建立你的控制平臺。</h2>
-            <p class="lang-en">The repository includes the Linux Hub installer, platform-specific Agent bundles, service definitions, and operator documentation. The steps shown here start with a Linux endpoint.</p>
-            <p class="lang-zh">Repository 包含 Linux Hub 安裝器、分平台 Agent bundle、服務設定與 operator 文件。下列步驟以 Linux 端點為例。</p>
-            <div class="button-row">
-              <a class="button button-primary" href="https://github.com/TED-H-com/AI-Intune#quick-start">
-                <span class="lang-en">Open quick start →</span>
-                <span class="lang-zh">開啟快速開始 →</span>
-              </a>
-              <a class="button button-secondary" href="https://github.com/TED-H-com/AI-Intune/tree/main/docs">
-                <span class="lang-en">Read the docs</span>
-                <span class="lang-zh">閱讀完整文件</span>
-              </a>
-            </div>
+          <div class="section-heading">
+            <h2 id="download-title">
+              <span class="lang-en">Download or build</span>
+              <span class="lang-zh">下載或自行建置</span>
+            </h2>
+            <p class="lang-en">The Autopilot pack builds the Hub on your server, so the steps above need no download.</p>
+            <p class="lang-zh">Autopilot 套件會在你的伺服器上建置 Hub，所以上面的步驟不需要另外下載。</p>
           </div>
+          <div class="card-grid two">
+            <article class="panel">
+              <h3 class="lang-en">Build from source</h3>
+              <h3 class="lang-zh">從原始碼建置</h3>
+              <p class="lang-en">Needs Go 1.27 and make. The binaries and agent bundles land in <code>build/</code>.</p>
+              <p class="lang-zh">需要 Go 1.27 與 make。執行檔與 agent bundle 會放在 <code>build/</code>。</p>
+<pre><code>git clone https://github.com/TED-H-com/AI-Intune.git
+cd AI-Intune
+make hub agent-bundles</code></pre>
+            </article>
+            <article class="panel">
+              <h3 class="lang-en">Prebuilt archives</h3>
+              <h3 class="lang-zh">預先建置的壓縮檔</h3>
+              <p class="lang-en">Each GitHub release attaches these files:</p>
+              <p class="lang-zh">每個 GitHub release 都會附上這些檔案：</p>
+              <ul class="file-list">
+                <li><code>clawctl-hub-linux-{amd64,arm64}.tar.gz</code></li>
+                <li><code>clawctl-agent-{linux,darwin,windows}-{amd64,arm64}.tar.gz</code></li>
+                <li><code>SHA256SUMS</code>, <code>SHA256SUMS.sigstore.json</code></li>
+              </ul>
+              <p><a class="button secondary" href="https://github.com/TED-H-com/AI-Intune/releases"><span class="lang-en">GitHub releases</span><span class="lang-zh">GitHub releases</span></a></p>
+              <p class="lang-en">How releases are signed and verified: <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/RELEASE.md">docs/RELEASE.md</a>.</p>
+              <p class="lang-zh">release 如何簽章與驗證：<a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/RELEASE.md">docs/RELEASE.md</a>。</p>
+            </article>
+          </div>
+        </div>
+      </section>
 
-          <div class="steps">
-            <article class="setup-step">
-              <h3 class="lang-en">Build the Hub and Agent bundles</h3>
-              <h3 class="lang-zh">建立 Hub 與 Agent bundles</h3>
-              <p><code>make hub agent-bundles</code></p>
-            </article>
-            <article class="setup-step">
-              <h3 class="lang-en">Install the Hub on its tailnet address</h3>
-              <h3 class="lang-zh">將 Hub 安裝在它的 tailnet 位址</h3>
-              <p><code>./ops/install-hub.sh --listen 100.x.y.z:8787 …</code></p>
-            </article>
-            <article class="setup-step">
-              <h3 class="lang-en">Create enrollment in the Web console</h3>
-              <h3 class="lang-zh">在 Web console 建立 enrollment</h3>
-              <p><code>/machines/enrollment</code> · token + verified bundle</p>
-            </article>
-            <article class="setup-step">
-              <h3 class="lang-en">Run the bundle and assign a profile</h3>
-              <h3 class="lang-zh">執行 bundle 並指派 profile</h3>
-              <p><code>./install-agent.sh --hub http://100.x.y.z:8787</code></p>
-            </article>
+      <section class="section" id="demo" aria-labelledby="demo-title">
+        <div class="section-heading">
+          <h2 id="demo-title">
+            <span class="lang-en">See the console</span>
+            <span class="lang-zh">看看主控台</span>
+          </h2>
+          <p class="lang-en">The demo pages are the console's own templates, rendered from a test database with sample data. Forms do not submit.</p>
+          <p class="lang-zh">展示頁面是主控台自己的範本，從測試資料庫產生，內容是範例資料。表單不會送出。</p>
+        </div>
+        <ul class="demo-links">
+          <li><a href="demo/dashboard.html"><span class="lang-en">Dashboard</span><span class="lang-zh">儀表板</span></a></li>
+          <li><a href="demo/devices.html"><span class="lang-en">Devices</span><span class="lang-zh">裝置</span></a></li>
+          <li><a href="demo/device.html"><span class="lang-en">One machine</span><span class="lang-zh">單一機器</span></a></li>
+          <li><a href="demo/enrollment.html"><span class="lang-en">Enrollment</span><span class="lang-zh">註冊</span></a></li>
+          <li><a href="demo/deployments.html"><span class="lang-en">Deployments</span><span class="lang-zh">部署</span></a></li>
+          <li><a href="demo/compliance.html"><span class="lang-en">Compliance</span><span class="lang-zh">合規性</span></a></li>
+        </ul>
+        <p><a class="button" href="demo/"><span class="lang-en">Open the console demo</span><span class="lang-zh">開啟主控台展示</span></a></p>
+      </section>
+
+      <section class="band" id="security" aria-labelledby="security-title">
+        <div class="section">
+          <div class="section-heading">
+            <h2 id="security-title">
+              <span class="lang-en">Security</span>
+              <span class="lang-zh">安全性</span>
+            </h2>
+            <p class="lang-en">Report a vulnerability privately through <a href="https://github.com/TED-H-com/AI-Intune/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+            <p class="lang-zh">發現弱點請依 <a href="https://github.com/TED-H-com/AI-Intune/blob/main/SECURITY.md">SECURITY.md</a> 私下回報。</p>
           </div>
+          <ul class="security-list">
+            <li class="lang-en">Local admin accounts require an authenticator code by default. Passwords are hashed with Argon2id, need at least 12 characters, and lock after repeated failures.</li>
+            <li class="lang-zh">本機管理者帳號預設必須輸入驗證器代碼。密碼以 Argon2id 雜湊、至少 12 個字元，連續失敗會鎖定。</li>
+            <li class="lang-en">An enrollment ticket works once and expires after two hours. Each machine then has its own credential, and that credential cannot call operator APIs.</li>
+            <li class="lang-zh">註冊票證只能用一次，兩小時後失效。之後每台機器有自己的憑證，而這個憑證不能呼叫 operator API。</li>
+            <li class="lang-en">Agents connect out to the Hub. Machines open no inbound control port.</li>
+            <li class="lang-zh">Agent 主動連到 Hub。機器不開任何對內的控制 port。</li>
+            <li class="lang-en">Model API keys and OAuth tokens stay on the machine. The Hub does not proxy model traffic.</li>
+            <li class="lang-zh">模型 API key 與 OAuth token 留在機器上。Hub 不代理模型流量。</li>
+            <li class="lang-en">Jobs name a typed adapter, not shell text. Every artifact is checked by SHA-256 and size before it is installed.</li>
+            <li class="lang-zh">工作指定的是具型別的轉接器，不是 shell 指令。每個 artifact 安裝前都以 SHA-256 與大小檢查。</li>
+            <li class="lang-en">Every change is previewed, confirmed, applied once even when retried, and written to the audit log.</li>
+            <li class="lang-zh">每次變更都先預覽、再確認，重試也只套用一次，並寫入稽核記錄。</li>
+          </ul>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <div>
-          <div class="footer-brand">
-            <img src="logo.svg" alt="">
-            <span>AI-Intune</span>
-          </div>
-          <p class="lang-en">Evidence-first control for AI machines. © <span data-year></span> AI-Intune contributors.</p>
-          <p class="lang-zh">以證據為核心的 AI 機隊管理。© <span data-year></span> AI-Intune contributors.</p>
+        <div class="footer-brand">
+          <img src="logo.svg" alt="">
+          <span>AI-Intune</span>
         </div>
-        <div class="footer-links">
+        <nav class="footer-links" aria-label="Project links">
           <a href="https://github.com/TED-H-com/AI-Intune">GitHub</a>
-          <a href="https://github.com/TED-H-com/AI-Intune/tree/main/docs">
-            <span class="lang-en">Documentation</span>
-            <span class="lang-zh">文件</span>
-          </a>
+          <a href="https://github.com/TED-H-com/AI-Intune/tree/main/docs"><span class="lang-en">Documentation</span><span class="lang-zh">文件</span></a>
+          <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md"><span class="lang-en">Autopilot guide</span><span class="lang-zh">Autopilot 指南</span></a>
+          <a href="https://github.com/TED-H-com/AI-Intune/releases">Releases</a>
+          <a href="https://github.com/TED-H-com/AI-Intune/blob/main/SECURITY.md"><span class="lang-en">Security policy</span><span class="lang-zh">安全政策</span></a>
           <a href="https://github.com/TED-H-com/AI-Intune/blob/main/LICENSE">Apache 2.0</a>
-          <a href="https://teddashh.github.io/">
-            <span class="lang-en">All projects</span>
-            <span class="lang-zh">全部專案</span>
-          </a>
-        </div>
+          <a href="https://teddashh.github.io/"><span class="lang-en">All projects</span><span class="lang-zh">全部專案</span></a>
+        </nav>
+        <p class="lang-en">© <span data-year></span> AI-Intune contributors.</p>
+        <p class="lang-zh">© <span data-year></span> AI-Intune contributors.</p>
       </div>
     </footer>
 

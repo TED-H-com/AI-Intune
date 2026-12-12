@@ -372,7 +372,7 @@ func TestEnrollmentRetiredTailnetRowsUseTheSafeDisplayNameProjection(t *testing.
 	})
 
 	body := get(t, s, "/machines/enrollment")
-	for _, want := range []string{id, `retired&lt;script&gt;��retired`, "已退役但 Tailnet 仍在線"} {
+	for _, want := range []string{id, `retired&lt;script&gt;��retired`, "Retired but still online on the tailnet"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("enrollment page is missing safe retired Tailnet evidence %q", want)
 		}

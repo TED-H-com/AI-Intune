@@ -202,7 +202,7 @@ func TestMaintenanceShowsCurrentPolicyAndUsesExactAdminCapability(t *testing.T) 
 		t.Fatal(err)
 	}
 	view := renderWithCapabilities(t, s, "/tenant/maintenance", operatorauth.CapabilityNames{View: names.View})
-	for _, want := range []string{"<h1>維護</h1>", "30 天", "14 天", "400 天", "尚未執行過清理", "租用戶管理", "磁碟清理", "目前沒有已指派或已回報的磁碟清理摘要。"} {
+	for _, want := range []string{"<h1>維護</h1>", "30 天", "14 天", "400 天", "尚未執行過清理", "Tenant administration", "磁碟清理", "目前沒有已指派或已回報的磁碟清理摘要。"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view-only maintenance missing %q", want)
 		}

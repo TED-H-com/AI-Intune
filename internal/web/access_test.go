@@ -66,7 +66,7 @@ func TestUIShowsVerifiedTailnetIdentityAndHidesUnauthorizedControls(t *testing.T
 	}
 
 	viewHome := renderWithCapabilities(t, s, "/", operatorauth.CapabilityNames{View: names.View})
-	for _, want := range []string{"Tailscale 已驗證", "operator@example.com", "view", "operator-laptop.example.ts.net."} {
+	for _, want := range []string{"Tailscale verified", "operator@example.com", "view", "operator-laptop.example.ts.net."} {
 		if !strings.Contains(viewHome, want) {
 			t.Errorf("view top bar missing %q", want)
 		}

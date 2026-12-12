@@ -268,7 +268,7 @@ func lookupAgentBundleSpec(key string) (agentBundleSpec, bool) {
 func agentInstallerCommands(catalog *agentBundleCatalog, hubBase string) []agentInstallerView {
 	hub := strings.TrimRight(hubBase, "/")
 	if hub == "" {
-		hub = "http://<Hub 的 literal Tailscale IP>:<CLAWCTL_LISTEN 的埠>"
+		hub = "http://<Hub literal Tailscale IP>:<CLAWCTL_LISTEN port>"
 	}
 	out := []agentInstallerView{{
 		OS: "linux", Command: "./install-agent.sh --hub " + hub,

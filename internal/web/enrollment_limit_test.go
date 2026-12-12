@@ -50,12 +50,12 @@ func previewEnrollmentLimitForm(t *testing.T, s *Server, form url.Values) url.Va
 func TestTheEnrollmentPageSaysWhetherItCanStillTakeOneMore(t *testing.T) {
 	s, _ := enrollmentLimitWebFixture(t, 2)
 	page := get(t, s, "/machines/enrollment")
-	for _, want := range []string{"註冊上限", "沒有設註冊上限", `action="/machines/enrollment/limit-preview"`} {
+	for _, want := range []string{"Enrollment limit", "No enrollment limit is set", `action="/machines/enrollment/limit-preview"`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("裝置註冊頁少了 %q", want)
 		}
 	}
-	if strings.Contains(page, "上限 0") {
+	if strings.Contains(page, "Device limit: 0") {
 		t.Fatal("沒設上限被講成上限 0")
 	}
 }
@@ -72,7 +72,7 @@ func TestTheEnrollmentPageSaysWhyTheTicketButtonWillRefuse(t *testing.T) {
 		t.Fatalf("套用上限 = %d：%s", applied.Code, applied.Body.String())
 	}
 	page := get(t, s, "/machines/enrollment")
-	for _, want := range []string{"已達註冊上限", "現在開不了新的票", "退役"} {
+	for _, want := range []string{"Enrollment limit reached", "New tickets cannot be issued", "retire"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("到上限了，畫面少了 %q", want)
 		}
@@ -89,7 +89,7 @@ func TestTheLimitReviewSaysALowerLimitRetiresNothing(t *testing.T) {
 		t.Fatalf("預覽 = %d：%s", preview.Code, preview.Body.String())
 	}
 	body := preview.Body.String()
-	for _, want := range []string{"不會退役任何一台", "確認註冊上限", `action="/machines/enrollment/limits"`} {
+	for _, want := range []string{"No device is retired", "Confirm enrollment limit", `action="/machines/enrollment/limits"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("確認頁少了 %q：\n%s", want, body)
 		}
@@ -220,7 +220,7 @@ func TestClearingTheLimitFromTheWebKeepsWhoClearedIt(t *testing.T) {
 	if state.Set || state.Revision != 2 || state.Reason != "不再限制台數" {
 		t.Fatalf("取消之後 state=%+v", state)
 	}
-	if !strings.Contains(get(t, s, "/machines/enrollment"), "沒有設註冊上限") {
+	if !strings.Contains(get(t, s, "/machines/enrollment"), "No enrollment limit is set") {
 		t.Fatal("取消之後畫面還說有上限")
 	}
 }
@@ -241,7 +241,7 @@ func TestAViewOnlyOperatorSeesNoLimitForm(t *testing.T) {
 	if strings.Contains(viewOnly, `action="/machines/enrollment/limit-preview"`) {
 		t.Fatal("只能看的人看得到改上限的表單")
 	}
-	if !strings.Contains(viewOnly, "註冊上限") {
+	if !strings.Contains(viewOnly, "Enrollment limit") {
 		t.Fatal("只能看的人看不到現在的上限")
 	}
 }

@@ -4,7 +4,7 @@ Status: proposal (2026-10-29). Scope: AI-Intune agent + Hub, BAT connector, bat-
 
 The AI-Intune local writer, uploader, Hub ingest and opt-in issue filer are now
 implemented. Their current contracts are documented in the
-[agent logging and upload guide](../../README.md#agent-local-error-log),
+[agent logging and upload guide](../OPERATOR-GUIDE.md#agent-local-error-log),
 [Hub error API](../ERROR_API.md), and [issue filer guide](../ERROR_ISSUES.md).
 This original proposal also covers BAT writers outside this repository; it is
 not deployment evidence.

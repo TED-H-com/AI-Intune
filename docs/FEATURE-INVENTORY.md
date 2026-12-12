@@ -287,7 +287,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | 是，preview | `admin`；只讀、no-store；空字串表示清除，其餘備註限 1000 bytes UTF-8 且不收邊界空白／digest 綁舊值與新值
 | 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | 是 | `admin`；備註 CAS、immutable receipt 與 audit 同 transaction；receipt/audit 不複製 free text；machine ID、機器設定與 agent 不變；stale preview `412`，preview 缺失／名稱不符 `428`
 | 212 | `GET /v1/operator/daily-report` | JSON | 讀取 | `view`；`schema_version=1`；running Hub 以自己的 expectations、public URL 與還原演練章產生 exact notification body；1 秒至 30 天，預設 24 小時；不送出、不寫 notification receipt；`clawctl-hub report` 正常模式只走這條 API，明示 `--db` 才進 stopped-service fence
-| 213 | `POST /preferences/navigation-language` | HTML form | 是，browser preference | `view`；右上角在 `en`／`zh-Hant` 間切換管理中心外框與導覽；同源 form 恰好一個 `locale` 與一個 `return_to`，cross-site POST 以 `CROSS_ORIGIN_REQUEST` 拒絕；HttpOnly SameSite=Lax cookie、同站 bounded `return_to`、不寫 Store／audit；尚未翻譯的證據內容保留 `lang="zh-Hant"`
+| 213 | `POST /preferences/navigation-language` | HTML form | 是，browser preference | `view`；右上角在 `en`／`zh-Hant` 間切換管理中心外框與導覽；同源 form 恰好一個 `locale` 與一個 `return_to`，cross-site POST 以 `CROSS_ORIGIN_REQUEST` 拒絕；HttpOnly SameSite=Lax cookie、同站 bounded `return_to`、不寫 Store／audit；沒有 cookie 時依 `Accept-Language`，預設英文；裝置註冊流程兩種語系完整，尚未翻譯的證據內容保留 `lang="zh-Hant"`
 | 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | 讀取 | `view`；使用者識別碼、登入名稱、版本與 `ETag` |
 | 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | 是 | `admin`；核對 Tailnet 使用者名冊、名稱確認、版本檢查、請求重放與稽核；`none` 取消指派 |
 | 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | 讀取／預覽 | `admin`；顯示目前與目標使用者，保留預期版本；要求輸入機器名稱 |
@@ -662,7 +662,7 @@ Web list/detail 只接收 operator safe DTO，不再把 raw desired spec 或 `cr
 | Event stream + payload | `JobEvents`; `internal/store/deploy.go` | ✅ typed metadata＋payload bytes；rejected detail 經 scrub/截斷 | ✅ safe metadata；evidence DTO 回 payload bytes 與 rejected code/detail | ✅ `job evidence` | **否；agent callback／Hub scheduler** | raw payload 永不揭露（只回 byte 數）；window 內最後一筆 rejected 事件的 code/detail 被解出並 scrub；每筆明列 executor-agent 或 dependency-graph producer |
 | Verification evidence | `JobVerifications`; `internal/store/deploy.go` | ✅ typed rule/command/stdout/stderr（scrub、依欄位 `max_bytes` 截斷）＋producer/role/two clocks | ✅ safe counts；evidence DTO 回 typed rule/command/output、`reported_verified_at` 與 optional Hub `received_at` | ✅ `job evidence` | **否；agent callback** | 新 row 原子記 producer/role/authority/Hub clock；legacy 不回填不存在的 clock。Executor 段的 producer 仍是 job machine 的 executor agent |
 | 跨故障域證據 | `Store.RecordIndependentVerification`＋`EvaluateIndependentVerdict`＋stable promotion gate；`internal/store/verifier.go`、`promote.go` | ✅ `/jobs/{id}` 證據段＋部署／更新 review 的逐 target gate | ✅ evidence DTO v6、deployment preview v4、updates v5 | ✅ `job evidence` 與 deployment review | **否；verifier callback** | 工作單終態仍只採 executor；stable promotion 才要求 active fleet peer 的完整三規則 report 與 exact release version。八種 evidence verdict、十一種 gate state 各有 exact 下一步 |
-| 獨立 verifier registry | `Store.RegisterVerifier`／`RevokeVerifier`；`internal/store/verifier.go`、`operator_verifier.go` | —（尚未補 registry 導覽入口） | ✅ preview/apply/list/detail/revoke-preview/revoke 六條 route | ✅ `verifier list/show/register/revoke` | 是；`admin` preview→apply | sampleagent3 的 fleet peer 已上線；只有 `fleet_peer_agent` 授予 stable gate，撤銷保留列與證據 |
+| 獨立 verifier registry | `Store.RegisterVerifier`／`RevokeVerifier`；`internal/store/verifier.go`、`operator_verifier.go` | —（尚未補 registry 導覽入口） | ✅ preview/apply/list/detail/revoke-preview/revoke 六條 route | ✅ `verifier list/show/register/revoke` | 是；`admin` preview→apply | agent-03 的 fleet peer 已上線；只有 `fleet_peer_agent` 授予 stable gate，撤銷保留列與證據 |
 | Noop protocol drill | `operator.Service.CreateDiagnosticNoop`；`internal/store/operator_diagnostic.go` | ✅ `/machines/diagnostics` preview/apply | ✅ preview/create | ✅ `job create --kind noop` HTTP／break-glass | 是，診斷 | 固定 noop spec、不改機器設定；revision、occupancy、typed confirm、idempotency 與 atomic audit 已完成 |
 
 `/jobs` 與 detail Web adapter 共用 canonical in-process operator service；JSON／CLI 使用明列的
@@ -801,7 +801,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Delivered | Retention Maintenance | 租戶管理 > 維護、operator JSON、strict client 與 HTTP-first `prune` 共用 policy/revision-bound preview/apply；typed destructive confirmation、protected-newest counts、idempotency，以及 delete/ledger/receipt/audit atomicity 已由合約測試固定；`320e0fb` 正式環境 read/preview 驗收完成，未為部署測試刪資料 |
 | Delivered | Restore-drill Maintenance | 租戶管理 > 維護、operator JSON、strict client 與 HTTP-first `restore-drill` 共用 pinned-backup preview、durable async enqueue/list/detail；worker 在私有副本以正式 schema 驗證，startup/run-token fence、typed failure、idempotency 與 atomic operation/receipt/audit 已由合約測試固定；`b2dced9` 已正式部署並以 operation `d40a949ad11d569a45ba8f865f791c31` 完成非破壞演練與 replay 驗收 |
 | Delivered | 派工（指名 verifier 驗某一張工作單）| 工作單頁面板、確認頁、operator JSON preview/apply、strict client 與 `verifier assign` 共用同一寫入契約；`verification_assignments` 沒有 claimed_at／lease／state 欄位。Fleet peer 要在最新派工後送齊三種必要規則，partial report 繼續 pending；其他 verifier kind 一列即可。Hub 不下發指令，verifier bearer 也看不到未指派的工作單 |
-| Delivered | Independent actual-state verifier 與 stable promotion gate | sampleagent3 的 fleet-peer runner 以獨立 bearer／主機／SSH 路徑回報三條編譯在 binary 裡的規則；正常啟動的 15–20 秒 HTTP 窗口由 5 秒間隔、最多 30 秒 settling 吸收。工作單終態不等 verifier，stable 才逐 canary target 要求完整 report；`current_release` 另回結構化版號，Hub 對 canary exact version 判斷。Web／JSON／CLI 顯示十一種 gate state 與 exact 下一步 |
+| Delivered | Independent actual-state verifier 與 stable promotion gate | agent-03 的 fleet-peer runner 以獨立 bearer／主機／SSH 路徑回報三條編譯在 binary 裡的規則；正常啟動的 15–20 秒 HTTP 窗口由 5 秒間隔、最多 30 秒 settling 吸收。工作單終態不等 verifier，stable 才逐 canary target 要求完整 report；`current_release` 另回結構化版號，Hub 對 canary exact version 判斷。Web／JSON／CLI 顯示十一種 gate state 與 exact 下一步 |
 | Pending | Default 四 CLI＋BAT 釘版交付 | Claude Code、Codex、Grok、Antigravity 與 Linux BAT Server 已有官方 fetch、adapter、standard catalog 與量測路徑。完整預設 profile 與跨平台實機驗收仍待完成 |
 | Pending | Pinokio optional 庫 | 指派時釘版、升級 check + approve。本樹沒有 Pinokio catalog／adapter |
 | Pending | Windows agent 最小切片 | 與 macOS 同為一等平台。本樹 Windows amd64／arm64 已可交叉編譯；credential ACL、user scheduled task installer／觀測、Task Scheduler 記錄摘要、Hub bootstrap 雙架構組與 Node runtime adapter 已接線；實機 enrollment 與 OpenClaw／Hermes 仍待完成 |
@@ -969,7 +969,7 @@ It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked
 at server dispatch and claim even when jobs are enabled. See the Windows
-commands in [README](../README.md#4-enroll-an-endpoint).
+commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended

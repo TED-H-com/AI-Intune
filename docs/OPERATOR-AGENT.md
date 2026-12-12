@@ -397,7 +397,7 @@ cron interval plus two minutes), so this is only for clearing one sooner.
 
 Use the registered route patterns literally in the allowlist; substitute IDs and
 operations in actual requests. Supply a normal audit reason such as
-`rotate disk on sampleagent1, per ticket #42`; never include credentials. Keep
+`rotate disk on agent-01, per ticket #42`; never include credentials. Keep
 fleet-specific bot names, routes, hostnames and configuration in the Private overlay.
 
 

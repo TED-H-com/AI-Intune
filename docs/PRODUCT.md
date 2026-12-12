@@ -25,14 +25,14 @@ API、CLI 與雙端驗證的正式邊界見 [CONTROL-PLANE-CONTRACT.md](CONTROL-
 
 使用者是一位 operator，手上有（實測盤點是私人工作筆記，不在這個公開倉庫，2026-09-02）：
 
-- **5 台 Linux 機器**：samplehub1（家用 GPU 主機）、sampleagent1 / sampleagent2 / sampleagent3（Oracle Cloud）、sampleagent4（公司機）。四台跑 OpenClaw，**四個不同版本**
+- **5 台 Linux 機器**：hub-01（家用 GPU 主機）、agent-01 / agent-02 / agent-03（Oracle Cloud）、agent-04（公司機）。四台跑 OpenClaw，**四個不同版本**
 - **4 台 Windows 客戶端**：當時是人坐的地方，也是憑證與現有監看工具住的地方。2026-09-19 鎖文把 Windows 列為與 Linux／macOS 同等的受管端點；這次盤點不是「Windows 不管」
 - **約 40 個 agent / subagent** 分散在這些機器上 —— 這才是「~30」那個數字的來源
 - **約 10 個個人 AI 帳號登入**：2~3 個 Claude、2 個 Grok、2 個 GPT、3 個 Gemini
 - **一批 API key**
 - 這些機器上的 agent **實際在幫他處理 operation**，不是玩具
 
-**當時 Linux 分母只有 5 台，但盤點當下的狀態是：4 台遠端機器的 Claude 登入全部過期**（137 天 / 68 天 / 13 天 / 剛過期），**sampleagent1 磁碟 97% 且它自己的管理 agent 已經連續三次以上寫下 URGENT 而沒有人看到**。
+**當時 Linux 分母只有 5 台，但盤點當下的狀態是：4 台遠端機器的 Claude 登入全部過期**（137 天 / 68 天 / 13 天 / 剛過期），**agent-01 磁碟 97% 且它自己的管理 agent 已經連續三次以上寫下 URGENT 而沒有人看到**。
 
 問題從來不在規模，在能見度。
 

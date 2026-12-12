@@ -619,7 +619,7 @@ type page struct {
 	// It is never a confirmation value: the preview service still validates the
 	// submitted display name and the create step freezes its own digest/key.
 	EnrollmentName     string
-	EnrollmentRefusal  string
+	EnrollmentRefusal  *agenthub.PublicURLRefusal
 	HTTPSInstaller     bool
 	TailscaleInstaller bool
 	LoopbackInstaller  bool
@@ -762,7 +762,6 @@ type accessView struct {
 	Device                 string
 	Subject                string
 	Permissions            string
-	Attribution            string
 	CanView                bool
 	CanOperate             bool
 	CanAdmin               bool
@@ -782,8 +781,8 @@ func accessFromRequest(r *http.Request) accessView {
 		LocalSession:           principal.AuthMethod == operatorauth.AuthMethodLocalAccountSession,
 		Known:                  true, Login: principal.TailnetUserLogin, Device: principal.DeviceName,
 		Subject: principal.StableSubject(), Permissions: principal.PermissionLabel(),
-		Attribution: principal.Attribution(), CanView: principal.Has(operatorauth.View),
-		CanOperate: principal.Has(operatorauth.Operate), CanAdmin: principal.Has(operatorauth.Admin),
+		CanView: principal.Has(operatorauth.View), CanOperate: principal.Has(operatorauth.Operate),
+		CanAdmin: principal.Has(operatorauth.Admin),
 	}
 }
 
@@ -1105,11 +1104,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tailnetResult(ctx context.Context, ov store.Overview) tailnet.Result {
 	roster, err := s.store.RosterForTailnet()
 	if err != nil {
-		return tailnet.Result{Unavailable: "讀不到名冊：" + err.Error()}
+		return tailnet.Result{Unavailable: "cannot read the device registry: " + err.Error()}
 	}
 	ignored, err := s.store.IgnoredPeers()
 	if err != nil {
-		return tailnet.Result{Unavailable: "讀不到忽略清單：" + err.Error()}
+		return tailnet.Result{Unavailable: "cannot read the ignored peer list: " + err.Error()}
 	}
 	// silent：Hub 這邊收不到心跳的機器。tailnet 說它 online 的話，
 	// 「機器死了」就要改口成「機器活著，是 agent 沒在報」——
@@ -1665,8 +1664,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 			data.SigninNeeds += g.Needs
 		}
 	}
-	locale := navigationLocaleFromRequest(r)
-	data.Locale = navigationLocaleFor(r, data.Title)
+	data.Locale = navigationLocaleFor(r, name, data.Title)
 	if data.DiskMachine != nil {
 		t := &data.DiskMachine.Status.Thresholds
 		defaults := store.DefaultDiskPolicy().Thresholds
@@ -1699,16 +1697,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 			data.DiskBanner = &summary
 		}
 	}
-	localizeAccessView(&data.Access, locale)
 	if s.agentBundles != nil {
 		data.AgentBundles = append([]agentBundleView(nil), s.agentBundles.views...)
 	}
 	data.HTTPSInstaller = strings.HasPrefix(s.hubBase, "https://")
 	data.TailscaleInstaller = strings.HasPrefix(s.hubBase, "http://100.")
 	data.LoopbackInstaller = agenthub.Loopback(s.hubBase)
-	if err := EnrollmentRefusal(s.hubBase); err != nil {
-		data.EnrollmentRefusal = err.Error()
-	}
+	errors.As(EnrollmentRefusal(s.hubBase), &data.EnrollmentRefusal)
 	data.AgentInstallers = agentInstallerCommands(s.agentBundles, s.hubBase)
 	if len(data.SubNav.Items) == 0 {
 		data.SubNav = subNavigationFor(data)
@@ -1723,10 +1718,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		data.SubNav.Items = items
 	}
 	selectSubNavigationLocation(&data.SubNav, r.URL.Query().Get("section"))
-	localizeSubNavigation(&data.SubNav, locale)
+	localizeSubNavigation(&data.SubNav, data.Locale.locale)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", data.Locale.Tag)
-	w.Header().Add("Vary", "Cookie")
+	w.Header().Add("Vary", "Cookie, Accept-Language")
 	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		// ⚠ 這裡不能靜悄悄。樣板錯了畫面會少一整塊，而少一塊的畫面
 		// 看起來就像「那台沒事」—— 跟這個產品要避免的失效模式一模一樣。
@@ -2314,6 +2309,7 @@ var funcs = template.FuncMap{
 	"secondsDur": func(seconds int64) time.Duration { return time.Duration(seconds) * time.Second },
 	"bytes":      humanBytes,
 	"sub":        func(a, b time.Time) time.Duration { return a.Sub(b) },
+	"minus":      func(a, b int) int { return a - b },
 
 	"pct": func(free, total int64) int {
 		if total <= 0 {

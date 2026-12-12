@@ -1,7 +1,7 @@
 # Independent verifier：producer topology 與 failure domains
 
 > 這份文件從私人工作筆記（不在這個公開倉庫）的 P0 起點一路記到 2026-09-13：先量出 producer
-> topology，再把 sampleagent3 fleet-peer runner 上線，最後讓完整的跨故障域 report 進 stable
+> topology，再把 agent-03 fleet-peer runner 上線，最後讓完整的跨故障域 report 進 stable
 > promotion gate。工作單終態仍只採 executor 證據；這兩個 gate 不可混為一談。
 
 量測時間 2026-09-11，量測當下的 live Hub 是 `26dc534`（同日稍晚換版到 `d1997d3`，拓樸事實不變），ledger `~/.local/share/clawctl/clawctl.sqlite`。
@@ -84,7 +84,7 @@ verification_assignments: 6
 ```
 
 executor 那 37 列仍全部是自述，`producer_id` 100% 等於被測機器自己——這不會改變，
-那正是它要回答的問題。改變的是多了一層：18 列由 sampleagent3 上的 runner 寫入，
+那正是它要回答的問題。改變的是多了一層：18 列由 agent-03 上的 runner 寫入，
 `producer_id` 是 verifier 而不是被測機器。
 
 `prov=0` 的 32 列是 provenance 欄位加入之前的舊 binary 寫的；
@@ -103,14 +103,14 @@ executor 那 37 列仍全部是自述，`producer_id` 100% 等於被測機器自
 缺口量測，不是產品判準。Verifier write schema v2 起 `current_release` 通過時必須另外回版號；migration
 後的舊列保持空值，讀模型明列 `release_unreported`，stable gate 不會拿 stdout 補值放行。
 
-獨立列的時間差是 0 到 6 秒，跟 §2.5 那個 -81 秒無關：時鐘快的是 sampleagent4，
-而 sampleagent4 在這裡是**被測的那一台**，不是 producer。producer 是 sampleagent3，它的時鐘跟 Hub 對得上。
+獨立列的時間差是 0 到 6 秒，跟 §2.5 那個 -81 秒無關：時鐘快的是 agent-04，
+而 agent-04 在這裡是**被測的那一台**，不是 producer。producer 是 agent-03，它的時鐘跟 Hub 對得上。
 這正是「每個 producer 帶自己的 clock、排序一律用 Hub 的 received_at」要處理的形狀。
 
 ### 2.5 那個負的時間差要單獨講
 
 `verified_at → received_at` 的最小值是 **-81 秒**：agent 說的時間比 Hub 收到的時間還晚。
-這不是資料壞掉，是 sampleagent4 的時鐘快約 80 秒且沒有同步（已知問題）。它的意思是：
+這不是資料壞掉，是 agent-04 的時鐘快約 80 秒且沒有同步（已知問題）。它的意思是：
 
 **agent 自報的時間不能拿來排序，也不能拿來判新鮮度。**
 
@@ -150,32 +150,32 @@ executor 那 37 列仍全部是自述，`producer_id` 100% 等於被測機器自
 | Codebase | ❌ | ❌ | ❌ | ✅ |
 | Code path | ✅ | ✅ | ✅ | ✅ |
 | 新增基礎設施 | 無 | 無 | 無 | 需要 AWX/AAP |
-| 主要缺點 | 幾乎沒分開什麼 | 同一份「什麼叫裝好」的認知 | Hub 自己變成 producer，且 samplehub1 同時是 managed endpoint（§14.19） | 最大的建置成本 |
+| 主要缺點 | 幾乎沒分開什麼 | 同一份「什麼叫裝好」的認知 | Hub 自己變成 producer，且 hub-01 同時是 managed endpoint（§14.19） | 最大的建置成本 |
 
 幾個不能忽略的細節：
 
 * **B 的網路方向（2026-09-11 實測後修正）**：原本這裡寫「用 gateway `/health` 這種從外面
   看得見的座標」。量過之後那句話是錯的——**OpenClaw gateway 只聽 `127.0.0.1:18789`**
-  （samplehub1 與 sampleagent4 都量過，IPv4 與 IPv6 loopback 各一條），Tailnet 上看不到它。
+  （hub-01 與 agent-04 都量過，IPv4 與 IPv6 loopback 各一條），Tailnet 上看不到它。
   機器在 Tailnet 上對外只有 port 22，而那條是 Tailscale SSH 在接。所以 B 的唯一可行路徑是
   **走 Tailscale SSH 進去看**，不是純網路探測。這也代表 B 的規則和 D（AWX/AAP 跑 Ansible
   over SSH）會長得幾乎一樣，只差在 codebase 沒分開——B 是 D 的便宜版，不是另一種東西。
 * **B 的可達性（2026-09-11 實測）**：peer→peer 走 Tailscale SSH **是通的**。
-  sampleagent3 → `example-user-b@100.64.200.5`（sampleagent4）與 sampleagent3 → `example-user@100.64.200.2`（samplehub1）
+  agent-03 → `example-user-b@100.64.200.5`（agent-04）與 agent-03 → `example-user@100.64.200.2`（hub-01）
   都回得來，不需要改 ACL。⚠ 用錯 user 會得到 `Connection closed by <ip> port 22`，
   那看起來很像 ACL 拒絕，其實只是 user 錯了（見 `fleet-ssh-and-arch` 那條同樣的坑）。
   先確認 user 再下結論，不要因為一次 connection closed 就判定這個 topology 不可行。
-* **B 看得到的座標（2026-09-11 從 sampleagent3 量 sampleagent4）**：`openclaw/current` symlink 解出來的
+* **B 看得到的座標（2026-09-11 從 agent-03 量 agent-04）**：`openclaw/current` symlink 解出來的
   release 路徑（＝實際裝上去的版本，由檔案系統回答，不是 agent 自述）、gateway 在
   `127.0.0.1:18789` 有沒有應答、以及 unit 的 `ActiveState`／`SubState`／`MainPID`。
   前兩個有意義；第三個最弱，`active/running` 依 §1 不是工作結果，只能當自己一條規則報，
   不能當成 pass。artifact digest 這台看不到——peer 看得到的是解開後的 release 目錄，
   不是 artifact tarball，所以 `observed_digest` 應該留空（契約允許，空值永遠不算 clash），
   不要湊一個算得出來但意義不同的 hash 上去。
-* **C 的自證問題**：Hub 驗 samplehub1 的工作，等於自己驗自己所在的主機（§14.19）。
-  samplehub1 的工作用 C 來驗不算獨立；驗其他三台可以。
+* **C 的自證問題**：Hub 驗 hub-01 的工作，等於自己驗自己所在的主機（§14.19）。
+  hub-01 的工作用 C 來驗不算獨立；驗其他三台可以。
 * **D 分開了 codebase**，這是唯一能抓到「兩邊一致地答錯」的選項，也是唯一需要新基礎設施的。
-* **sampleagent1 不在任何選項的 producer 清單裡**：它從沒報到過，而且刻意留在分母。
+* **agent-01 不在任何選項的 producer 清單裡**：它從沒報到過，而且刻意留在分母。
 
 私人工作筆記（不在這個公開倉庫）已經定序：**先把 contract、fixture 與 scenario tests
 做完，再決定要不要接 AWX/AAP**。那些測試已隨 `d1997d3` 完成。
@@ -234,7 +234,7 @@ Runner 要解決的第一個問題是**它怎麼知道要驗哪一張單**——
 `awaiting_report`。它們存在的理由是讓 `absent` 這個 verdict 分得出「沒有人被指派」
 與「有人被指派但還沒回報」——這兩件事在畫面上長得一樣，意思卻完全相反。
 
-### 4.3 Runner：`clawctl-agent verifier`（`5ebedf7`，2026-09-12 上線於 sampleagent3）
+### 4.3 Runner：`clawctl-agent verifier`（`5ebedf7`，2026-09-12 上線於 agent-03）
 
 第二雙眼睛終於有一支程式。它跟 agent 共用同一個 binary，但用的是另一組憑證、
 問的是另一個問題：
@@ -267,7 +267,7 @@ lease、expiry 這一整套跟證據無關的生命週期，而那正是 §4.2 �
 「在那個 port 上答得出 200」才是觀測。這是 `PRODUCT.md` 地基二在這支程式裡的樣子。
 
 `openclaw.unit_state` 逐行拆 `key=value`，不靠位置——`systemctl show` 用**自己的順序**回屬性，
-不是 `-p` 的順序。這在演練裡直接量到：samplehub1／sampleagent4 回 `LoadState` 開頭，sampleagent2 回
+不是 `-p` 的順序。這在演練裡直接量到：hub-01／agent-04 回 `LoadState` 開頭，agent-02 回
 `NRestarts` 開頭，兩種都存在帳本裡。
 
 `observed_digest` 一律留空，理由見 §2.4。`observed_version` 只由通過的
@@ -285,14 +285,14 @@ exact rule ID 全到齊，partial report 會繼續出現在 polling 清單，不
 
 #### 第一次真機演練量到什麼
 
-verifier `sampleagent3 peer verifier`（`fleet_peer_agent`，failure_domain = sampleagent3），
-從 sampleagent3 驗 samplehub1／sampleagent4／sampleagent2 的 6 張已結束工作單，18 列證據全部通過：
+verifier `agent-03 peer verifier`（`fleet_peer_agent`，failure_domain = agent-03），
+從 agent-03 驗 hub-01／agent-04／agent-02 的 6 張已結束工作單，18 列證據全部通過：
 
 | 被測機器 | `openclaw/current` | gateway | unit |
 |---|---|---|---|
-| samplehub1 | `releases/2026.6.6` | `200` | `active/running`，restarts 2 |
-| sampleagent4 | `releases/2026.5.26` | `200` | `active/running`，restarts 0 |
-| sampleagent2 | `releases/2026.5.20` | `200` | `active/running`，restarts 0 |
+| hub-01 | `releases/2026.6.6` | `200` | `active/running`，restarts 2 |
+| agent-04 | `releases/2026.5.26` | `200` | `active/running`，restarts 0 |
+| agent-02 | `releases/2026.5.20` | `200` | `active/running`，restarts 0 |
 
 **三台跑著三個不同版本**，而這是第一次由被測機器以外的東西講出來的。
 
@@ -311,11 +311,11 @@ verifier `sampleagent3 peer verifier`（`fleet_peer_agent`，failure_domain = sa
   Live ledger 的 audit seq 56–65 留著那些重複列——append-only 的帳本不回頭改，
   seq 66 起是修好之後的形狀。
 
-#### 它現在怎麼定期跑（sampleagent3，2026-09-12）
+#### 它現在怎麼定期跑（agent-03，2026-09-12）
 
 不是用 `ops/upgrade-agent.sh`。那支腳本做的是**換 agent 版本**：它會把
 `clawctl-agent` 的 binary 與 agent／hermes／openclaw 三個 unit 一起換掉再重啟 agent。
-把 verifier 掛上去等於為了裝第二雙眼睛，順手把 sampleagent3 的 agent 從 `fb0e269` 推到最新版，
+把 verifier 掛上去等於為了裝第二雙眼睛，順手把 agent-03 的 agent 從 `fb0e269` 推到最新版，
 讓它變成機隊裡唯一一台版本不同的機器——那是另一個決定，不該被這一個夾帶。
 
 所以 verifier 是自己的一份安裝，跟 agent 平面完全分開：
@@ -346,12 +346,12 @@ found.」——**不是沒有輸出**，是使用者沒有自己的 journal 檔�
 要讀得用 `journalctl _SYSTEMD_USER_UNIT=clawctl-verifier.service`。同一台的
 `clawctl-agent.service` 也一樣，所以這是既有狀態，不是這次裝出來的。
 
-#### 讓它說一次「不對」（2026-09-12 09:31Z，sampleagent4）
+#### 讓它說一次「不對」（2026-09-12 09:31Z，agent-04）
 
 在這之前它只證明了一件事：一切正常時它說得出正常。一個永遠說 OK 的驗證器
 跟沒有驗證器在證據上是同一件事，所以刻意製造一次故障。
 
-sampleagent4 上 `systemctl --user stop openclaw-gateway.service`，派一張它沒驗過的單
+agent-04 上 `systemctl --user stop openclaw-gateway.service`，派一張它沒驗過的單
 （`a35906a30b9f635c61c552f4ba1a9c05`，executor 自己回報 `succeeded`），跑 runner，再啟回來。
 停機到重新答得出 `200` 全長約 32 秒（09:31:46Z → 09:32:18Z）。
 
@@ -367,7 +367,7 @@ sampleagent4 上 `systemctl --user stop openclaw-gateway.service`，派一張它
 
 ⚠ 復原時量到一個會製造假失敗的窗口：`systemctl --user start` 之後 unit 立刻是
 `active/running`，但 port 要再過**約 20 秒**才答得出 `200`（t+5／+10／+15 秒都是 `000`，
-t+20 秒才 `200`）。2026-09-13 在 sampleagent4 重做一次，unit 全程 active/running，HTTP 到 t+13
+t+20 秒才 `200`）。2026-09-13 在 agent-04 重做一次，unit 全程 active/running，HTTP 到 t+13
 仍是 `000`，t+15 才是 `200`。
 
 因此接 gate 時選定一條窄的 settling policy：只有 unit 已 active/running、gateway 可觀測但
@@ -392,7 +392,7 @@ Web、JSON 與 CLI 都逐台顯示工作單、狀態與下一步。Hub 不解析
 重新派工重驗。Gate 只採 Hub
 `received_at`，排除 evaluation instant 之後的列；`reported_verified_at` 不提供放行權限。
 
-部署次序固定是先升 Hub（建立 `observed_version` 欄並只收 write v2），再單獨換 sampleagent3 的 verifier
+部署次序固定是先升 Hub（建立 `observed_version` 欄並只收 write v2），再單獨換 agent-03 的 verifier
 runner。兩者版本不一致的短窗內 POST 會明確回 400，派工保持 awaiting／unreported，沒有相容 helper
 替舊 stdout 補值；新 runner 第一次完整回報後才可能放行 stable。
 

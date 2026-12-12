@@ -66,7 +66,7 @@ verifier 才能收工作單會形成無法打破的循環。
 digest／release clash，才是該 target 的 `passed`。Hub 不解析 stdout 猜版號；`external_job_runner` 與 `hub_prober`
 仍可產生獨立證據，但 `grants_deployment_gate=false`，不會替 stable 放行。
 
-這個判準先經過兩種真機量測。2026-09-12 停掉 sampleagent4 gateway 時，verifier 正確回 `failed`，
+這個判準先經過兩種真機量測。2026-09-12 停掉 agent-04 gateway 時，verifier 正確回 `failed`，
 同一張單的 executor 仍是 `succeeded`；重啟則量到 unit 先成為 `active/running`、HTTP 約 20 秒後
 才恢復。2026-09-13 再量一次是 HTTP 於 t+15 秒恢復。因此 runner 只在 unit 已 active/running、
 gateway 可觀測但尚未通過、且三條規則都可觀測時，每 5 秒重試 gateway，最多 30 秒；unit
@@ -127,7 +127,7 @@ Hub 不量產保證過期的列。派工本身可以早下，工作單頁看得�
 
 Verifier 那一側的程式是 `clawctl-agent verifier`（`5ebedf7` 起）：讀 0600 的 verifier bearer、
 問 `GET /v1/verification-assignments`、用**編譯在自己程式裡**的規則量遠端、寫證據，跑一次就結束。
-它不從 agent 設定繼承任何東西，也不自己排程——`6272eb5` 起在 sampleagent3 上由一個
+它不從 agent 設定繼承任何東西，也不自己排程——`6272eb5` 起在 agent-03 上由一個
 `Type=oneshot` unit 加 `OnCalendar=*:0/15` 的 timer 週期執行，binary、unit 與憑證
 都跟 managed agent 分開（agent 仍停在 `fb0e269`，沒有被這件事帶著升級）。三種「量不到」——ssh 不通、遠端缺工具、
 機器不在它的 targets 檔裡——一律不寫證據，那張派工留在「等它回報」，
@@ -382,7 +382,7 @@ Event 與 rejection producer 可為該 machine 的 executor agent（machine bear
 取代 executor evidence。DTO 另有 `independent` 段（八種 verdict、verifier 身分、兩個時鐘、
 Hub 算出的 `digest_matches_job`／`version_matches_job`，以及 expected／observed version），
 `independent_verifier` 由該單 live producer 數算出來而不是常數。
-live ledger 已有 sampleagent3 的 `fleet_peer_agent` 以另一組 bearer、另一台主機與另一條 SSH 路徑
+live ledger 已有 agent-03 的 `fleet_peer_agent` 以另一組 bearer、另一台主機與另一條 SSH 路徑
 產生的獨立 verification；executor provenance 仍是原 machine bearer，兩段不互相取代。
 Noop diagnostic 已是 canonical operator operation：Diagnostics Web、兩條 operator JSON mutation
 與 `job create --kind noop` HTTP CLI 共用 `operator.Service.CreateDiagnosticNoop`。Preview 綁 machine
@@ -486,9 +486,13 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
 Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 control/format 字元的同站 request URI。
 這條 `view` route 不開 Store、不留 audit，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
-unsafe `view` route，cross-site POST 仍在 handler 前被拒。英文切換目前只涵蓋 product bar、
-workload/resource navigation、breadcrumb 與 document title；各頁的證據與動作文案仍以
-`lang="zh-Hant"` 明確標示，直到該內容完成逐句契約翻譯。
+unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
+選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；
+都沒有就是英文。回應帶 `Content-Language` 與 `Vary: Cookie, Accept-Language`。兩種語系都涵蓋
+product bar、workload/resource navigation、breadcrumb、document title 與裝置註冊流程（註冊頁、
+開票預覽、票證頁、註冊上限確認、裝置篩選），字串來自 `internal/web/locale_catalog.go` 的訊息
+目錄，每個 key 都有兩種語言。其他頁的證據與動作文案仍以 `lang="zh-Hant"` 明確標示（只用英文
+寫成的頁面標 `lang="en"`），直到該內容完成逐句契約翻譯。
 
 Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
 operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub
@@ -574,7 +578,7 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 機器在協定上走不到，所以它讓整份報告失敗，而不是被塞進某一個階段。
 
 離開分母只有一條路：退役。撤票、票過期都不會讓一列名冊消失——「你說要納管、但它沒來」是事實
-的一部分，而把它藏起來正是 sampleagent3 隱形七週那個 bug 的形狀。名冊讀不完（超過 2,000 列）或未用票
+的一部分，而把它藏起來正是 agent-03 隱形七週那個 bug 的形狀。名冊讀不完（超過 2,000 列）或未用票
 讀不完（超過 5,000 張）時，兩邊都拒絕回一份少算的清單，因為一個少算的分母看起來就是全部。
 
 ⚠⚠ 分母只看 lifecycle：`retired_at IS NULL` 的每一列都算，`retired_at IS NOT NULL` 的每一列都不算。
@@ -638,8 +642,8 @@ X，這一台是 Y」，而不是「這一台該升級了」——後面那句�
 沒有人少裝了任何東西。工具清單取自觀測裡出現過的 subject 聯集，不是一份寫死的表（那份表住
 在 agent 那一側）。
 
-⚠⚠ 版號一律用點分數字比大小，不可以用字串比。實測 samplehub1 的 grok 自報 1.0.3、sampleagent2 是
-1.0.13——字串比會說 1.0.3 比較新，於是畫面會叫人把 sampleagent2 那台降級。有任何一段不是純數字
+⚠⚠ 版號一律用點分數字比大小，不可以用字串比。實測 hub-01 的 grok 自報 1.0.3、agent-02 是
+1.0.13——字串比會說 1.0.3 比較新，於是畫面會叫人把 agent-02 那台降級。有任何一段不是純數字
 （`1.0.3-beta`）就算比不出來：比不出來的既不參加「誰是最新」的選舉，也不會被講成落後，因為
 一個猜出來的「落後」會讓人動手改一台其實沒問題的機器。候選人要先排序再選——第一版直接
 range 一個 map，於是當 map 剛好先吐出比不出來的那一個時，整列的基準會變成空的（實測 30 跑
@@ -659,10 +663,10 @@ PATH 跟 daemon 那條 PATH 解到的是不是同一個檔案」，後者問「�
 process 在跑的是不是同一個」。
 
 ⚠⚠ 2026-09-12 實測（5 台在籍、6 個工具、24 格有觀測）：17 格裝著東西，**沒有一格**能說出「我
-量版號的那個檔案就是正在跑的那個檔案」——4 格正在跑的是另一個檔案（samplehub1／sampleagent2／sampleagent3／
-sampleagent4 的 openclaw，各自量的是 `~/.local/bin/openclaw`（sampleagent2 是 `/usr/bin/openclaw`），跑的
+量版號的那個檔案就是正在跑的那個檔案」——4 格正在跑的是另一個檔案（hub-01／agent-02／agent-03／
+agent-04 的 openclaw，各自量的是 `~/.local/bin/openclaw`（agent-02 是 `/usr/bin/openclaw`），跑的
 是 `~/.local/share/clawctl/openclaw/releases/<ver>/…/dist/index.js`）、1 格正在跑的檔案已經不在
-磁碟上（sampleagent2 的 agy 量到 1.2.2，活著的 process 跑的是 `agy.1787036247195252617.old`）、3 格
+磁碟上（agent-02 的 agy 量到 1.2.2，活著的 process 跑的是 `agy.1787036247195252617.old`）、3 格
 說不出跑的是哪一個檔案、9 格沒有找到在跑它的 process。四台 openclaw 今天兩份的版號剛好一樣，
 所以畫面是對的——那是巧合，不是保證；任何人 `npm i -g openclaw@新版`，畫面立刻變成新版，實際
 在跑的還是舊 release。
@@ -723,7 +727,7 @@ noop。所以 `FleetInstallIntents` 在標記「這個 scope 已經看過了」*
 被指派過」是自己的一種狀態，不是空白：畫面上的空白會被讀成「查不到」，而這裡的事實是「還沒
 有人叫它裝」。
 
-⚠⚠ 「指派的比看到的舊」不是失敗，也不准被講成落後或裝失敗。samplehub1 上真的跑著比它的指派新
+⚠⚠ 「指派的比看到的舊」不是失敗，也不准被講成落後或裝失敗。hub-01 上真的跑著比它的指派新
 的那一版，因為四台機器都從 `releases/<ver>/` 起動，而那條路不經過部署。這個 Hub 看不到指派以
 外的安裝路徑，所以那句限制隨報告一起送出（`InstallReportCaveat`），網頁、terminal、CSV 與 JSON
 都印：少了那句話，一列「指派的比看到的舊」會被讀成有人亂動這台，而下一步會變成回滾一台好機
@@ -737,10 +741,10 @@ noop。所以 `FleetInstallIntents` 在標記「這個 scope 已經看過了」*
 來」也算進去，機隊上每一格都會變成待辦事項，然後沒有人再看這個數字。
 
 ⚠⚠ 這個數字在那一行字與下一步上都**排在「指派的跟看到的不一樣」前面**。正式庫 2026-09-12 的
-samplehub1 就是那一格——版號量在 login copy 上，在跑的是 `releases/<ver>/` 那一份——照「指派的比看
+hub-01 就是那一格——版號量在 login copy 上，在跑的是 `releases/<ver>/` 那一份——照「指派的比看
 到的舊」動手，第一件事會是把一台其實沒事的機器部署回舊版。而它跟 `MatchingOn`／`DifferingOn`
 是**兩個獨立的軸，不是它們的一部分**：一台「指派的跟看到的一樣」也可以是量在一個已經被 unlink
-的檔案上（正式庫上 sampleagent2 的 `agy` 就是），而那一格看起來最安全。用戶端那一邊逐格重數，而且
+的檔案上（正式庫上 agent-02 的 `agy` 就是），而那一格看起來最安全。用戶端那一邊逐格重數，而且
 那幾個檔案名要對得起來：`other_file` 兩邊必須真的是兩個檔案（`SameToolFile`），說得出正在跑的
 是哪一個檔案的那三種一定要講出來、說不出來的那三種一定要留白。
 
@@ -857,7 +861,7 @@ discovery 失敗就失敗，不回退本機 DB。因此預覽讀到的是 servic
 高風險操作不是藏回 CLI，而是在 UI 加權限、typed confirmation、preview 與 maintenance mode。
 
 Verifier 註冊／撤銷六條 route 目前只有 JSON API 與 CLI，沒有導覽入口。第一個 verifier
-（sampleagent3 的 fleet-peer runner）已經上線，所以這六條 route 不再是例外，而是待補的 UI parity 缺口。
+（agent-03 的 fleet-peer runner）已經上線，所以這六條 route 不再是例外，而是待補的 UI parity 缺口。
 
 ### 5.2 寫入共同條件
 
@@ -923,7 +927,7 @@ CLI 只有明示 `--db` 才進 stopped-service break-glass；該路徑要求既�
 standalone CLI process 仍列為 debt。現有 deployment 已具備 revision、lease/fencing、
 stage/activate/rollback、artifact digest、promotion window、silent-failure gate、canonical control
 transaction 與 safe presentation；verification ledger 已保存 producer/role/authority 與 Hub received_at。
-第二個 producer 已在 sampleagent3 上線：`verifiers` registry、一次性 verifier bearer、以
+第二個 producer 已在 agent-03 上線：`verifiers` registry、一次性 verifier bearer、以
 `verifiers.failure_domain <> jobs.machine_id` 在 INSERT 內隔離的證據寫入，以及工作單讀模型的
 八種 verdict（見 §2.2、§2.3）。同一組 verdict 也已經接到 deployment detail：每個已開單 target
 一個 verdict，加一個由 targets 推導的 rollup，所以「這批有幾台被第二個 producer 講過」
@@ -953,7 +957,7 @@ Flock 是合法 writer 之間的協作協定：state directory 必須保持 priv
 
 1. Machines list、Reports > Changes、Devices > Lifecycle 與 Devices > Diagnostics parity 都已 live（`aa22597`／`3351cab`／`c91695b`／`c16d17c`）；Jobs HTML raw evidence 已改為 typed evidence disclosure（`f6cdd6d`／`bb1698a` 已 live）；Machines detail 的 machine evidence、monitor/identity/resources/history、judgement/findings 與 expectations/artifact/events 已依序收斂到 typed contract（detail v5 `7082e5d` 已 live），pending HTML bridge 由 `faa0659` 收斂到 dedicated operator contract，BAT connect bridge 亦由 `c82de07`／`713f276` 收斂到 typed BFF；下一步處理其他 CLI-only／direct-Store capability。
 2. 將 Deployments 已交付的 idempotency、preview precondition、atomic audit/replay 模式套到其餘 Web／CLI mutation，並補統一 correlation。
-3. Deployment evidence 的 producer/role-aware schema、sampleagent3 fleet-peer runner 與 stable promotion
+3. Deployment evidence 的 producer/role-aware schema、agent-03 fleet-peer runner 與 stable promotion
    gate 已完成；工作單仍由 executor evidence 收終態，stable 才要求另一 failure domain 的完整三規則 report。
 4. 接 AWX/AAP adapter；先 read-only inventory/job visibility，再接單一 executor topology。
 5. 將所有 operator capability 放進 Intune-like UI，逐項做 API/UI/CLI parity 測試。
@@ -1223,7 +1227,7 @@ It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked
 at server dispatch and claim even when jobs are enabled. See the Windows
-commands in [README](../README.md#4-enroll-an-endpoint).
+commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended

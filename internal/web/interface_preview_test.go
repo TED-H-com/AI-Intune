@@ -28,11 +28,25 @@ func TestInterfacePreview(t *testing.T) {
 	s, pages := interfacePreviewServer(t)
 	for name, path := range pages {
 		t.Run(name, func(t *testing.T) {
-			body := get(t, s, path)
+			body := getInLanguage(t, s, path, "zh-Hant")
 			if err := os.WriteFile(filepath.Join(dir, name+".html"), []byte(body), 0600); err != nil {
 				t.Fatal(err)
 			}
 		})
+	}
+	for _, name := range []string{"enrollment", "devices"} {
+		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		path, _ := enrollmentPathPages(t, string(locale), locale, "review-node")
+		for _, page := range path {
+			exportInterfaceFixture(t, dir, "enrollment-path-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
+		}
+		for _, page := range hubAddressPages(t, string(locale)) {
+			exportInterfaceFixture(t, dir, "hub-address-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
+		}
 	}
 	for _, setup := range []bool{false, true} {
 		name := "login"
@@ -118,12 +132,19 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "lifecycle-populated.html"), []byte(get(t, s, "/machines/lifecycle")), 0600); err != nil {
 		t.Fatal(err)
 	}
-	rec := httptest.NewRecorder()
-	req := verifiedWebRequest(httptest.NewRequest("GET", "/machines/enrollment", nil), "example.com/cap/clawctl-admin")
-	s.render(rec, req, "enrollment_preview.html", page{Title: "確認註冊", Nav: "machines-enrollment", EnrollPreview: &enrollPreviewResult{
-		Name: "engineering-workstation-with-a-long-display-name", Reason: "納管工程團隊工作站，套用已核准的應用程式設定與監控。", TTL: "2 小時", ExpiresAt: "2026-11-08 16:00", CreatesExpectedMachine: true, RevocationKeepsRegistryRow: true,
-	}})
-	exportInterfaceFixture(t, dir, "enrollment-review", rec)
+	const longName = "engineering-workstation-with-a-long-display-name"
+	for fixture, review := range map[string]struct{ acceptLanguage, reason string }{
+		"enrollment-review":    {"zh-Hant", "納管工程團隊工作站，套用已核准的應用程式設定與監控。"},
+		"enrollment-review-en": {"en", "Manage the engineering workstation with the approved app settings and monitoring."},
+	} {
+		rec := httptest.NewRecorder()
+		req := verifiedWebRequest(httptest.NewRequest("GET", "/machines/enrollment", nil), "example.com/cap/clawctl-admin")
+		req.Header.Set("Accept-Language", review.acceptLanguage)
+		s.render(rec, req, "enrollment_preview.html", page{Title: "確認 " + longName + " 的註冊票證", Nav: "machines-enrollment", EnrollPreview: &enrollPreviewResult{
+			Name: longName, Reason: review.reason, TTLHours: 2, ExpiresAt: "2026-11-08 16:00", CreatesExpectedMachine: true, RevocationKeepsRegistryRow: true,
+		}})
+		exportInterfaceFixture(t, dir, fixture, rec)
+	}
 }
 
 func exportInterfaceFixture(t *testing.T, dir, name string, rec *httptest.ResponseRecorder) {
