@@ -15,7 +15,6 @@ import (
 // storeFilesNotYetEnglish are the Store files whose sentences are still
 // Chinese. The list only shrinks: convert a file, then delete its line.
 var storeFilesNotYetEnglish = map[string]bool{
-	"agent_session.go":               true,
 	"artifact_fetch.go":              true,
 	"operator_catalog.go":            true,
 	"operator_deployment.go":         true,
