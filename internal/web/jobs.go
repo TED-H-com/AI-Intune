@@ -52,7 +52,7 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "工作單篩選或續頁游標不合法。", http.StatusBadRequest)
 			return
 		}
-		s.fail(w, "讀取工作單帳本失敗", err)
+		s.fail(w, r, "讀取工作單帳本失敗", err)
 		return
 	}
 	view.Result = result

@@ -110,7 +110,7 @@ func (s *Server) readInstallReport(w http.ResponseWriter, r *http.Request) (oper
 			http.Error(w, "機隊現在的狀態產不出每機安裝狀態。", http.StatusBadRequest)
 			return operator.InstallReport{}, false
 		}
-		s.fail(w, "讀取每機安裝狀態失敗", err)
+		s.fail(w, r, "讀取每機安裝狀態失敗", err)
 		return operator.InstallReport{}, false
 	}
 	return report, true

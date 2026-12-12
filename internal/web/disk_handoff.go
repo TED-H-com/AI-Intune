@@ -99,7 +99,7 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 	raw, _ := json.Marshal(req)
 	key, err := operator.NewIdempotencyKey("web-ownership")
 	if err != nil {
-		s.fail(w, "key", err)
+		s.fail(w, r, "key", err)
 		return
 	}
 	s.render(w, r, "disk_machine.html", page{Title: "Confirm disk ownership", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
@@ -139,7 +139,7 @@ func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
 	raw, _ := json.Marshal(req)
 	key, e := operator.NewIdempotencyKey("web-alert-ack")
 	if e != nil {
-		s.fail(w, "key", e)
+		s.fail(w, r, "key", e)
 		return
 	}
 	s.render(w, r, "disk_alerts.html", page{Title: "Review acknowledgement", Nav: "tenant-disk-alerts", DiskAlerts: &diskAlertsPage{Ack: &out, Request: string(raw), Key: key}})

@@ -237,6 +237,14 @@ var messages = map[string]message{
 	"enrollment.limit_review.apply_clear":           {"Remove the enrollment limit", "取消註冊上限"},
 	"enrollment.limit_review.cancel":                {"Cancel", "取消"},
 
+	// Plain-text error bodies, for responses that have no page to render into.
+	"errors.internal":                 {"The Hub could not complete this request. Try again in a moment.", "Hub 無法完成這個要求，請稍後再試。"},
+	"errors.language_request":         {"This language switch is not valid. Choose the language again.", "導覽語言請求無效。"},
+	"errors.language_unsupported":     {"This language is not supported.", "不支援的導覽語言。"},
+	"errors.devices_query":            {"This device list link is not valid. Choose the filters again.", "裝置查詢無效，請重新選擇篩選條件"},
+	"errors.job_id_invalid":           {"This job ID is not valid.", "工作單 ID 不合法。"},
+	"errors.agent_bundle_unavailable": {"The agent package could not be downloaded. Try again in a moment.", "Agent bootstrap 下載失敗"},
+
 	// Machine flows: lifecycle.html, lifecycle_preview.html, tailnet.html,
 	// tailnet_ignore_review.html, join.html, the rename, notes, assigned-user
 	// and verifier-assignment reviews, and the refusal pages and errors that

@@ -44,7 +44,7 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.ListTicketsContext(r.Context(), request, now)
 	if err != nil {
 		if !writeTicketPageReadError(w, err) {
-			s.fail(w, "讀取票證使用量失敗", err)
+			s.fail(w, r, "讀取票證使用量失敗", err)
 		}
 		return
 	}
@@ -64,7 +64,7 @@ func (s *Server) ticketsCSV(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.ListTicketsContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
 		if !writeTicketPageReadError(w, err) {
-			s.fail(w, "匯出票證使用量失敗", err)
+			s.fail(w, r, "匯出票證使用量失敗", err)
 		}
 		return
 	}
@@ -149,7 +149,7 @@ func ticketPageHref(path string, request operator.TicketReadRequest) string {
 func (s *Server) writeReportCSV(w http.ResponseWriter, doc operator.ReportCSVDocument, failure string) {
 	body, err := operator.ReportCSV(doc)
 	if err != nil {
-		s.fail(w, failure, err)
+		s.fail(w, nil, failure, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")

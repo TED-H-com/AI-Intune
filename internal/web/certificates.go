@@ -68,7 +68,7 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := s.operator.CertificateRead()
 	if err != nil {
-		s.fail(w, "Unable to load certificates", err)
+		s.fail(w, r, "Unable to load certificates", err)
 		return
 	}
 	v := &certificatesPage{Manage: manage, Items: []certificates.Status{}}

@@ -99,7 +99,7 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 		audit := store.AuditEntry{At: time.Now().UTC()}
 		operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
 		if err = s.store.SaveHostProfile(profile, audit); err != nil {
-			s.fail(w, "Unable to save host setup", err)
+			s.fail(w, r, "Unable to save host setup", err)
 			return
 		}
 		http.Redirect(w, r, "/machines/host-profile?saved=1", http.StatusSeeOther)
@@ -107,7 +107,7 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	fleet, err := s.store.FleetHostProfile(time.Now().UTC())
 	if err != nil {
-		s.fail(w, "Unable to load host setup", err)
+		s.fail(w, r, "Unable to load host setup", err)
 		return
 	}
 	if r.URL.Path == "/v1/operator/host-profile" {

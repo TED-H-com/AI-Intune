@@ -200,7 +200,7 @@ type joinView struct {
 func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.operator.ListJoins()
 	if err != nil {
-		s.fail(w, "Waiting machines unavailable", err)
+		s.fail(w, r, "Waiting machines unavailable", err)
 		return
 	}
 	view := &joinView{Command: "curl -fsSL " + s.hubBase + "/join.sh | sudo bash", Tailnet: s.operator.JoinKeysConfigured()}

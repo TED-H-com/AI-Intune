@@ -578,7 +578,9 @@ func TestJobPageNotFoundIs404(t *testing.T) {
 	mux := http.NewServeMux()
 	s.Routes(mux)
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/jobs/no-such-job", nil))
+	req := httptest.NewRequest("GET", "/jobs/no-such-job", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
+	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "找不到這張工作單") {
 		t.Fatalf("找不到 job 回應 %d：%s", rec.Code, rec.Body.String())
 	}

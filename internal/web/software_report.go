@@ -107,7 +107,7 @@ func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (ope
 			http.Error(w, "機隊現在的狀態產不出軟體清查。", http.StatusBadRequest)
 			return operator.SoftwareReport{}, false
 		}
-		s.fail(w, "讀取軟體清查失敗", err)
+		s.fail(w, r, "讀取軟體清查失敗", err)
 		return operator.SoftwareReport{}, false
 	}
 	return report, true

@@ -37,7 +37,7 @@ func (s *Server) dataDisclosure(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	disclosure, err := operator.DataDisclosureFor(s.retentionPolicy, now)
 	if err != nil {
-		s.fail(w, "讀取資料揭露面失敗", err)
+		s.fail(w, r, "讀取資料揭露面失敗", err)
 		return
 	}
 	s.render(w, r, "data_disclosure.html", page{

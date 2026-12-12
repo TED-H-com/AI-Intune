@@ -82,7 +82,7 @@ func (s *Server) readProfileReport(w http.ResponseWriter, r *http.Request) (oper
 			http.Error(w, "機隊現在的狀態產不出發佈與指派對照。", http.StatusBadRequest)
 			return operator.ProfileReport{}, false
 		}
-		s.fail(w, "讀取發佈與指派對照失敗", err)
+		s.fail(w, r, "讀取發佈與指派對照失敗", err)
 		return operator.ProfileReport{}, false
 	}
 	return report, true

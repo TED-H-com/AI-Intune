@@ -203,7 +203,7 @@ func TestNavigationLanguagePreferenceAcceptsTheLongestValidForm(t *testing.T) {
 }
 
 func TestNavigationLanguagePreferenceRejectsInvalidRequests(t *testing.T) {
-	const invalid = "導覽語言請求無效。\n"
+	invalid := mustText(t, navigationLocaleEnglish, "errors.language_request") + "\n"
 	longestValidForm := "locale=zh-Hant&return_to=" +
 		formEncodeEveryByte("/"+strings.Repeat("a", navigationReturnTargetMaxBytes-1))
 	for name, test := range map[string]struct {
@@ -211,7 +211,7 @@ func TestNavigationLanguagePreferenceRejectsInvalidRequests(t *testing.T) {
 		body   string
 		want   string
 	}{
-		"unsupported locale":      {"/preferences/navigation-language", "locale=fr&return_to=%2F", "不支援的導覽語言。\n"},
+		"unsupported locale":      {"/preferences/navigation-language", "locale=fr&return_to=%2F", mustText(t, navigationLocaleEnglish, "errors.language_unsupported") + "\n"},
 		"missing return_to":       {"/preferences/navigation-language", "locale=en", invalid},
 		"missing locale":          {"/preferences/navigation-language", "return_to=%2F", invalid},
 		"absolute URL":            {"/preferences/navigation-language", "locale=en&return_to=https%3A%2F%2Fevil.example%2F", invalid},

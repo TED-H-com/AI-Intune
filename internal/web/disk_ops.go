@@ -89,7 +89,7 @@ func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error,
 }
 func (s *Server) diskFormError(w http.ResponseWriter, r *http.Request, back string) {
 	if err := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); err != nil {
-		s.fail(w, "Unable to record request rejection", err)
+		s.fail(w, r, "Unable to record request rejection", err)
 		return
 	}
 	s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("flows.disk.failed"), localized("action.refusal.incomplete"))
@@ -168,7 +168,7 @@ func (s *Server) diskPolicies(w http.ResponseWriter, r *http.Request) {
 		view.ID = p.ID
 		view.ExpectedRevision = p.Revision
 		if err = json.Unmarshal(p.Body, &view.Edit); err != nil {
-			s.fail(w, "Unable to read policy", err)
+			s.fail(w, r, "Unable to read policy", err)
 			return
 		}
 		view.ProtectPaths = strings.Join(view.Edit.ProtectPaths, "\n")
@@ -243,7 +243,7 @@ func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := operator.NewIdempotencyKey("web-disk-policy")
 	if err != nil {
-		s.fail(w, "Unable to create request key", err)
+		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
 	s.render(w, r, "disk_policy_review.html", page{Title: "Review disk policy", Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
@@ -260,7 +260,7 @@ func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request,
 	r.Form.Del("code")
 	if err != nil {
 		if ae := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); ae != nil {
-			s.fail(w, "Unable to record rejection", ae)
+			s.fail(w, r, "Unable to record rejection", ae)
 		} else {
 			s.diskOpsError(w, r, err, back)
 		}
@@ -326,7 +326,7 @@ func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := operator.NewIdempotencyKey("web-disk-decision")
 	if err != nil {
-		s.fail(w, "Unable to create request key", err)
+		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
 	s.render(w, r, "disk_approval_review.html", page{Title: "Review approval decision", Nav: "tenant-approvals", DiskApprovalReview: &diskApprovalReviewPage{Preview: out, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
