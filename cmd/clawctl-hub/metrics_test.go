@@ -136,8 +136,8 @@ func TestGrafanaUsesLifecycleDenominatorMetric(t *testing.T) {
 	}
 
 	want := map[string]bool{
-		"名冊（分母）":   false,
-		"機隊在幾個版本上": false,
+		"Roster (denominator)":        false,
+		"Agent versions in the fleet": false,
 	}
 	for _, panel := range dashboard.Panels {
 		for _, target := range panel.Targets {

@@ -72,9 +72,9 @@ receivers:
         parse_mode: ""
 
         message: |-
-          {{ .Status | toUpper }} — {{ .CommonLabels.machine }}（{{ .Alerts | len }} 件）
+          {{ .Status | toUpper }} — {{ .CommonLabels.machine }} ({{ .Alerts | len }} alerts)
           {{ range .Alerts }}
           ▸ {{ .Annotations.summary }}
             {{ .Annotations.description }}
           {{ end }}
-          靜音：amtool silence add machine={{ .CommonLabels.machine }} -d 24h -c "理由"
+          Silence: amtool silence add machine={{ .CommonLabels.machine }} -d 24h -c "reason"
