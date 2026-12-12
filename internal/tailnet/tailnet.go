@@ -144,7 +144,7 @@ func Query(ctx context.Context) Status {
 func queryWith(ctx context.Context, run func(context.Context) ([]byte, error)) Status {
 	out, err := run(ctx)
 	if err != nil {
-		return Status{Unavailable: humanReason(err)}
+		return Status{Unavailable: humanReason(err), NotInstalled: errors.Is(err, exec.ErrNotFound)}
 	}
 	var raw rawStatus
 	if err := json.Unmarshal(out, &raw); err != nil {

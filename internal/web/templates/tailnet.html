@@ -5,7 +5,9 @@
 </div>
 
 {{$t := .TailnetSettings}}
-{{if not $t.Available}}
+{{if $t.NotInstalled}}
+<div class="panel"><p>{{$l.T "firstrun.tailnet.off"}}</p></div>
+{{else if not $t.Available}}
 <div class="panel"><p><span class="st amber">{{$l.T "flows.tailnet_page.unavailable"}}</span> — <span lang="en">{{$t.Unavailable}}</span></p></div>
 {{else}}
 <div class="metric-grid">

@@ -78,7 +78,7 @@ func Reconcile(s Status, roster []RosterEntry, ignored map[string]bool, silent m
 	if !s.Available {
 		// ⚠ 不准回一個空的 Result 就算了。空的 Unenrolled 意思是
 		// 「沒有名冊外的機器」，而這裡的真相是「我沒有問到」。
-		return Result{Unavailable: s.Unavailable}
+		return Result{Unavailable: s.Unavailable, NotInstalled: s.NotInstalled}
 	}
 	r := Result{Available: true, OnlineButSilent: map[string]Peer{}}
 
