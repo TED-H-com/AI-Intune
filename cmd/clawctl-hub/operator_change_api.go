@@ -36,7 +36,7 @@ func (h *hub) handleListOperatorChanges(w http.ResponseWriter, r *http.Request) 
 func writeOperatorChangeReadError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, operator.ErrInvalidChangeRead):
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "changes filter、window 或 cursor 不合法")
+		writeInvalidListQuery(w, operatorListChanges)
 	case errors.Is(err, operator.ErrChangeReadTraversalGone):
 		writeErr(w, http.StatusGone, "CHANGE_TRAVERSAL_GONE", "retention 已使這次 changes traversal 失效；請從第一頁重讀")
 	case errors.Is(err, operator.ErrChangeReadTooBroad):

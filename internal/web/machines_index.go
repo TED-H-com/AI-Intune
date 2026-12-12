@@ -20,6 +20,11 @@ import (
 
 type machineIndexPageView struct {
 	Result operator.MachineListResult
+	// HeadingID names the lifecycle the list shows. Groups splits this page's
+	// rows by lifecycle; a group has a heading only when the page shows more
+	// than one lifecycle, and there is always at least one group.
+	HeadingID string
+	Groups    []machineIndexGroup
 
 	MachineID   string
 	DisplayName string
@@ -40,6 +45,11 @@ type machineIndexPageView struct {
 // assignedUserCell is a device's assigned user as the table shows it. User is
 // the login or id, and "" means nobody is assigned. A device missing from the
 // map has an assignment the page could not read.
+type machineIndexGroup struct {
+	HeadingID string
+	Items     []operator.MachineSummary
+}
+
 type assignedUserCell struct {
 	Known bool
 	User  string
@@ -53,6 +63,7 @@ type machineStateFilter struct {
 
 func init() {
 	funcs["stateLabelID"] = stateLabelID
+	funcs["deviceStateLabelID"] = deviceStateLabelID
 	funcs["channelLabelID"] = channelLabelID
 	funcs["reportingLabelID"] = reportingLabelID
 	funcs["machineIssueLabelID"] = machineIssueLabelID
@@ -66,6 +77,19 @@ func stateLabelID(s state.State) string {
 		return id
 	}
 	return "devices.unknown"
+}
+
+// deviceStateLabelID names the current state of one device. A device that
+// never reported is waiting to enroll until its agent redeems the enrollment
+// ticket, and has not reported yet after that.
+func deviceStateLabelID(s state.State, enrolledAt *time.Time) string {
+	if s != state.NeverReported {
+		return stateLabelID(s)
+	}
+	if enrolledAt == nil {
+		return "devices.state.waiting_to_enroll"
+	}
+	return "devices.state.not_reported_yet"
 }
 
 // channelLabelID is "" for a channel the catalog has no label for; the page
@@ -276,6 +300,11 @@ func parseMachineIndexRequest(r *http.Request) (operator.MachineListRequest, err
 			return operator.MachineListRequest{}, errors.New("unknown machines filter value")
 		}
 	}
+	// The device list shows active devices unless the link asks for retired
+	// ones or for both; the API keeps its own default of both.
+	if request.Lifecycle == "" {
+		request.Lifecycle = operator.MachineLifecycleActive
+	}
 	if err := operator.ValidateMachineListRequest(request); err != nil {
 		return operator.MachineListRequest{}, err
 	}
@@ -316,9 +345,14 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 	for _, candidate := range request.States {
 		selected[candidate] = true
 	}
+	lifecycle := request.Lifecycle
+	if lifecycle == "" {
+		lifecycle = operator.MachineLifecycleActive
+	}
 	view := &machineIndexPageView{
 		Result: result, MachineID: request.MachineID, DisplayName: request.DisplayName,
-		Lifecycle: string(request.Lifecycle),
+		HeadingID: machineLifecycleHeadingIDs[lifecycle], Groups: machineIndexGroups(result.Items),
+		Lifecycle: string(lifecycle),
 		Reporting: string(request.Reporting), Channel: string(request.Channel), Limit: request.Limit,
 		CurrentLabel: "所有機器",
 	}
@@ -333,9 +367,6 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 			view.AssignedUsers[m.MachineID] = assignedUserCell{Known: true, User: assignedUserName(m.AssignedUserID, m.AssignedUserLogin)}
 		}
 	}
-	if view.Lifecycle == "" {
-		view.Lifecycle = string(operator.MachineLifecycleAny)
-	}
 	if view.Reporting == "" {
 		view.Reporting = string(operator.MachineReportingAny)
 	}
@@ -348,10 +379,10 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 		})
 	}
 	view.HasFilters = request.MachineID != "" || request.DisplayName != "" || len(request.States) > 0 ||
-		(request.Lifecycle != "" && request.Lifecycle != operator.MachineLifecycleAny) ||
+		lifecycle != operator.MachineLifecycleActive ||
 		(request.Reporting != "" && request.Reporting != operator.MachineReportingAny) ||
 		(request.Channel != "" && request.Channel != operator.MachineChannelAny)
-	if request.Lifecycle == operator.MachineLifecycleRetired {
+	if lifecycle == operator.MachineLifecycleRetired {
 		view.CurrentLabel = "已退役"
 	}
 	if result.NextCursor != nil {
@@ -361,6 +392,33 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 		view.FirstPageHref = machineIndexURL(request, "")
 	}
 	return view
+}
+
+// machineLifecycleHeadingIDs names the device list after the lifecycle its
+// filter shows.
+var machineLifecycleHeadingIDs = map[operator.MachineLifecycleFilter]string{
+	operator.MachineLifecycleActive:  "devices.heading.active",
+	operator.MachineLifecycleRetired: "devices.heading.retired",
+	operator.MachineLifecycleAny:     "devices.heading",
+}
+
+// machineIndexGroups splits one page of rows into active and retired devices,
+// keeping each group in list order. A page that holds one lifecycle is one
+// group without a heading.
+func machineIndexGroups(items []operator.MachineSummary) []machineIndexGroup {
+	active := machineIndexGroup{HeadingID: "devices.filter.lifecycle.active"}
+	retired := machineIndexGroup{HeadingID: "devices.filter.lifecycle.retired"}
+	for _, item := range items {
+		if item.RetiredAt != nil {
+			retired.Items = append(retired.Items, item)
+		} else {
+			active.Items = append(active.Items, item)
+		}
+	}
+	if len(active.Items) == 0 || len(retired.Items) == 0 {
+		return []machineIndexGroup{{Items: items}}
+	}
+	return []machineIndexGroup{active, retired}
 }
 
 func machineIndexURL(request operator.MachineListRequest, cursor string) string {
@@ -375,7 +433,7 @@ func machineIndexURL(request operator.MachineListRequest, cursor string) string 
 		values.Add("state", string(candidate))
 	}
 	for _, field := range []struct{ name, value, defaultValue string }{
-		{"lifecycle", string(request.Lifecycle), string(operator.MachineLifecycleAny)},
+		{"lifecycle", string(request.Lifecycle), string(operator.MachineLifecycleActive)},
 		{"reporting", string(request.Reporting), string(operator.MachineReportingAny)},
 		{"channel", string(request.Channel), string(operator.MachineChannelAny)},
 	} {

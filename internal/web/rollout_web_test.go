@@ -881,8 +881,16 @@ func TestUpdatesStrictQueryAndDiscoverableArtifactPagination(t *testing.T) {
 		"/updates?", "/updates?unknown=value", "/updates?section=artifacts&section=channel-canary",
 		"/updates?section=unknown", "/updates?cursor=", "/updates?cursor=not-a-cursor",
 	} {
-		if rec := doGet(t, s, path); rec.Code != http.StatusBadRequest {
-			t.Errorf("GET %s status=%d, want 400", path, rec.Code)
+		for _, tag := range []string{"en", "zh-Hant"} {
+			rec := getWithLanguage(t, s, path, nil, tag)
+			key := "gaps.link_invalid"
+			if path == "/updates?cursor=not-a-cursor" {
+				key = "gaps.updates_cursor"
+			}
+			want := mustText(t, navigationLocale(tag), key)
+			if rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != want {
+				t.Errorf("GET %s in %s = %d %q, want 400 %q", path, tag, rec.Code, rec.Body.String(), want)
+			}
 		}
 	}
 

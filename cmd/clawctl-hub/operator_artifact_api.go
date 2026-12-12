@@ -23,7 +23,7 @@ func (h *hub) handleListOperatorArtifacts(w http.ResponseWriter, r *http.Request
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ListArtifacts(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidArtifactRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListArtifacts)
 			return
 		}
 		log.Printf("failed to read operator artifact list: %v", err)

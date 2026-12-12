@@ -24,7 +24,7 @@ func (h *hub) handleListOperatorAuditEvents(w http.ResponseWriter, r *http.Reque
 	result, err := operator.New(h.store).ListAuditContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidAuditRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "audit filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListAudit)
 			return
 		}
 		log.Printf("failed to read operator audit events: %v", err)

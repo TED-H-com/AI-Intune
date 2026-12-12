@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -24,12 +25,27 @@ func machineIndexRowsHTML(t *testing.T, body string) string {
 		t.Fatal("machine index is missing its #machines heading")
 	}
 	body = body[section:]
-	start := strings.Index(body, "<tbody>")
-	end := strings.Index(body, "</tbody>")
-	if start < 0 || end < start {
-		t.Fatal("machine index table body is missing or truncated")
+	if end := strings.Index(body, `<div class="pagination"`); end >= 0 {
+		body = body[:end]
 	}
-	return body[start : end+len("</tbody>")]
+	// A list that shows more than one lifecycle has one table per lifecycle.
+	var rows strings.Builder
+	for {
+		start := strings.Index(body, "<tbody>")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(body[start:], "</tbody>")
+		if end < 0 {
+			t.Fatal("machine index table body is truncated")
+		}
+		rows.WriteString(body[start : start+end+len("</tbody>")])
+		body = body[start+end+len("</tbody>"):]
+	}
+	if rows.Len() == 0 {
+		t.Fatal("machine index table body is missing")
+	}
+	return rows.String()
 }
 
 func machineIndexRowIDs(t *testing.T, body string) []string {
@@ -153,7 +169,8 @@ func TestMachineIndexPagingPreservesFiltersAndCreationCeiling(t *testing.T) {
 		}
 		u, err := url.Parse(next)
 		if err != nil || u.Path != "/machines" || u.Fragment != "machines" ||
-			u.Query().Has("expected") || u.Query().Get("lifecycle") != "active" ||
+			// Active is the default lifecycle, so the canonical link leaves it out.
+			u.Query().Has("expected") || u.Query().Has("lifecycle") ||
 			u.Query().Get("limit") != "1" || u.Query().Get("cursor") == "" {
 			t.Fatalf("page %d next href did not preserve canonical filters: href=%q err=%v", page, next, err)
 		}
@@ -426,6 +443,130 @@ func TestMachineIndexGETIsReadOnly(t *testing.T) {
 	for _, table := range tables {
 		if after[table] != before[table] {
 			t.Errorf("GET /machines mutated %s: before=%d after=%d", table, before[table], after[table])
+		}
+	}
+}
+
+// TestMachineIndexDefaultsToActiveDevices: the device list opens on the
+// devices that are still managed. Retired devices stay one choice away, and a
+// list that shows both lifecycles says which rows are which.
+func TestMachineIndexDefaultsToActiveDevices(t *testing.T) {
+	s, st := newServer(t)
+	activeID := onlineMachine(t, st, "lifecycle-active")
+	pendingID, _, err := st.CreateEnrollTokenFor("lifecycle-pending", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retiredID := onlineMachine(t, st, "lifecycle-retired")
+	if err := st.RetireMachine(retiredID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	groupHeading := func(id string) string {
+		return `<h3 class="table-group-heading">` + mustText(t, navigationLocaleEnglish, id) + `</h3>`
+	}
+	for _, test := range []struct {
+		path     string
+		heading  string
+		selected string
+		want     []string
+		groups   []string
+	}{
+		{"/machines", "devices.heading.active", "active", []string{activeID, pendingID}, nil},
+		{"/machines?lifecycle=active", "devices.heading.active", "active", []string{activeID, pendingID}, nil},
+		{"/machines?lifecycle=retired", "devices.heading.retired", "retired", []string{retiredID}, nil},
+		{"/machines?lifecycle=any", "devices.heading", "any", []string{activeID, pendingID, retiredID},
+			[]string{"devices.filter.lifecycle.active", "devices.filter.lifecycle.retired"}},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			body := getInLanguage(t, s, test.path, "en")
+			ids := machineIndexRowIDs(t, body)
+			sort.Strings(ids)
+			want := append([]string(nil), test.want...)
+			sort.Strings(want)
+			if strings.Join(ids, ",") != strings.Join(want, ",") {
+				t.Fatalf("rows=%v, want %v", ids, want)
+			}
+			heading := `<h2 id="machines" class="section-anchor" tabindex="-1">` + mustText(t, navigationLocaleEnglish, test.heading) + `</h2>`
+			if !strings.Contains(body, heading) {
+				t.Errorf("list is not headed %q", mustText(t, navigationLocaleEnglish, test.heading))
+			}
+			if !strings.Contains(body, `<option value="`+test.selected+`" selected>`) {
+				t.Errorf("lifecycle filter does not show %q as chosen", test.selected)
+			}
+			if !showsEnglish(t, body, "devices.count", len(test.want), 3) {
+				t.Errorf("count does not say %d of 3 devices", len(test.want))
+			}
+			if test.groups == nil {
+				if strings.Contains(body, `class="table-group-heading"`) {
+					t.Error("a list of one lifecycle repeats the heading per group")
+				}
+				return
+			}
+			active := strings.Index(body, groupHeading(test.groups[0]))
+			retired := strings.Index(body, groupHeading(test.groups[1]))
+			if active < 0 || retired < active ||
+				strings.Index(body, `/machines/`+activeID+`"`) > retired ||
+				strings.Index(body, `/machines/`+retiredID+`"`) < retired {
+				t.Errorf("a list of both lifecycles does not head active rows before retired rows (active=%d retired=%d)", active, retired)
+			}
+		})
+	}
+}
+
+// TestNeverReportedDeviceSaysWhetherItEnrolled: a registry entry that has not
+// enrolled waits for its agent, while an enrolled agent that has gone quiet
+// has not reported yet. The list, the dashboard and the device page all say
+// which one it is, and never show the raw state.
+func TestNeverReportedDeviceSaysWhetherItEnrolled(t *testing.T) {
+	s, st := newServer(t)
+	pendingID, _, err := st.CreateEnrollTokenFor("ticket-only", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrolledID := enroll(t, st, "enrolled-silent", time.Now().UTC())
+	conflictID := onlineMachine(t, st, "conflicted")
+	conflictObservation(t, st, conflictID)
+	for _, tag := range []string{"en", "zh-Hant"} {
+		locale := navigationLocale(tag)
+		waiting := mustText(t, locale, "devices.state.waiting_to_enroll")
+		silent := mustText(t, locale, "devices.state.not_reported_yet")
+		conflict := mustText(t, locale, "devices.state.identity_conflict")
+		rows := machineIndexRowsHTML(t, getInLanguage(t, s, "/machines", tag))
+		for id, want := range map[string]string{pendingID: waiting, enrolledID: silent, conflictID: conflict} {
+			start := strings.Index(rows, `/machines/`+id+`"`)
+			if start < 0 {
+				t.Fatalf("%s list has no row for %s", tag, id)
+			}
+			row := rows[start:]
+			row = row[:strings.Index(row, "</tr>")]
+			if !strings.Contains(row, `<span class="st">`+want+`</span>`) {
+				t.Errorf("%s list row for %s does not say %q:\n%s", tag, id, want, row)
+			}
+		}
+		dashboard := getInLanguage(t, s, "/", tag)
+		for id, want := range map[string]string{pendingID: waiting, enrolledID: silent} {
+			start := strings.Index(dashboard, `<a href="/machines/`+id+`">`)
+			if start < 0 {
+				t.Fatalf("%s dashboard has no registry row for %s", tag, id)
+			}
+			row := dashboard[start:]
+			row = row[:strings.Index(row, "</tr>")]
+			if !regexp.MustCompile(`<td class="st [a-z]+">` + regexp.QuoteMeta(want) + `</td>`).MatchString(row) {
+				t.Errorf("%s dashboard row for %s does not say %q:\n%s", tag, id, want, row)
+			}
+		}
+		for id, want := range map[string]string{pendingID: waiting, enrolledID: silent} {
+			page := getInLanguage(t, s, "/machines/"+id, tag)
+			h1 := page[strings.Index(page, "<h1>"):]
+			h1 = h1[:strings.Index(h1, "</h1>")]
+			if !strings.Contains(h1, want) {
+				t.Errorf("%s device page heading for %s does not say %q: %s", tag, id, want, h1)
+			}
+		}
+		for _, raw := range []string{"NeverReported", mustText(t, locale, "devices.state.never_reported")} {
+			if at := strings.Index(rows, raw); at >= 0 {
+				t.Errorf("%s list still names a device %q: %s", tag, raw, rows[max(0, at-200):at+len(raw)])
+			}
 		}
 	}
 }
