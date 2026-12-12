@@ -8,6 +8,17 @@ type message struct {
 	en, zhHant string
 }
 
+// localizedText is a catalog message and its arguments: text that Go chooses
+// and a template renders in the page's language.
+type localizedText struct {
+	ID   string
+	Args []any
+}
+
+func localized(id string, args ...any) localizedText {
+	return localizedText{ID: id, Args: args}
+}
+
 // text returns message id in locale, formatted with args. The zero locale
 // reads English.
 func (locale navigationLocale) text(id string, args ...any) (string, error) {
@@ -233,6 +244,144 @@ var messages = map[string]message{
 	"token.revoke_preview.original": {"Preview revoking the original pending enrollment ticket", "預覽撤銷原本待兌換的註冊票證"},
 	"token.revoke_preview.this":     {"Preview revoking this pending enrollment ticket", "預覽撤銷這張待兌換的註冊票證"},
 	"token.revoke_scope":            {"Revoking affects only the pending ticket; the registry and agent credentials stay unchanged.", "撤銷只影響待兌換的票證；名冊與代理程式憑證不變。"},
+
+	// Shared list joining.
+	"list.separator": {", ", "、"},
+
+	// Action results: action.html.
+	"action.retained":                     {"This result is saved. Submitting the same confirmation again does not repeat the action.", "此結果已留存；重新送出相同確認不會再次執行動作。"},
+	"action.unchanged":                    {"Nothing changed.", "狀態未變更。"},
+	"action.back.diagnostics":             {"Back to diagnostics", "回診斷"},
+	"action.back.device":                  {"Back to the device", "回那台機器"},
+	"action.back.deployment":              {"Back to the deployment", "回該部署"},
+	"action.back.overview":                {"Back to the overview", "回總覽"},
+	"action.back.maintenance":             {"Back to maintenance", "回維護"},
+	"action.back.previous":                {"Back to the previous page", "回上一個控制面頁面"},
+	"action.enroll_preview.failed":        {"Enrollment ticket preview not created", "沒有建立註冊票證預覽"},
+	"action.enroll.failed":                {"Enrollment ticket not created", "沒有建立註冊票證"},
+	"action.enroll.not_shown":             {"Enrollment ticket not shown", "沒有顯示註冊票證"},
+	"action.enroll.not_shown.detail":      {"The Hub could not show this ticket. Check the audit log before you create another.", "Hub 無法顯示這張票證。再建立之前，請先到稽核記錄確認結果。"},
+	"action.revoke_preview.failed":        {"Revocation preview not created", "沒有建立待兌換註冊票證的撤銷預覽"},
+	"action.revoke.failed":                {"Pending enrollment ticket not revoked", "沒有撤銷待兌換的註冊票證"},
+	"action.revoke.done":                  {"Pending enrollment ticket revoked", "已撤銷待兌換的註冊票證"},
+	"action.revoke.replayed":              {"Pending enrollment ticket already revoked", "這張待兌換的註冊票證先前已撤銷"},
+	"action.revoke.reason":                {"Reason: %s", "理由：%s"},
+	"action.revoke.no_reason":             {"Reason: not provided", "理由：未填"},
+	"action.revoke.revoked_at":            {"Revoked at %s.", "撤銷時間 %s。"},
+	"action.revoke.unexpired":             {"The ticket had not expired when it was revoked.", "票撤銷時未過期。"},
+	"action.revoke.expired":               {"The ticket had already expired when it was revoked.", "票撤銷時已過期。"},
+	"action.revoke.impact":                {"The registry entry stays, the device total is unchanged, and active agent credentials are not affected.", "名冊列保留；管理分母變化 0；已啟用的代理程式憑證未受影響。"},
+	"action.limit_preview.failed":         {"Enrollment limit preview not created", "未建立上限預覽"},
+	"action.limit.failed":                 {"Enrollment limit not changed", "未更改上限"},
+	"action.limit.updated":                {"Enrollment limit updated", "註冊上限已更新"},
+	"action.limit.replayed":               {"This change was already applied. The limit was not changed again.", "這個變更先前已套用；上限沒有再改一次。"},
+	"action.limit.form_invalid":           {"The limit in this confirmation is not valid. Preview the change again.", "上限不合法；請重新預覽。"},
+	"action.refusal.busy":                 {"The Hub is busy. Try again in a moment.", "Hub 忙碌中，請稍後再試。"},
+	"action.refusal.internal":             {"The Hub could not complete this request. Try again.", "Hub 無法完成這個要求，請再試一次。"},
+	"action.refusal.display_name":         {"Enter a device name without spaces at the start or end.", "請輸入開頭和結尾都沒有空白的機器名稱。"},
+	"action.refusal.preview_stale":        {"The settings changed after your preview. Preview again.", "預覽之後設定已變更，請重新預覽。"},
+	"action.refusal.incomplete":           {"This confirmation is incomplete. Preview again.", "這個確認不完整，請重新預覽。"},
+	"action.refusal.idempotency_conflict": {"This confirmation was already used for a different request. Preview again.", "這個確認已用於另一個要求，請重新預覽。"},
+	"action.refusal.reason":               {"Enter a reason of up to 500 characters, without line breaks or secrets.", "請填寫 500 字以內、不含換行或密鑰的理由。"},
+	"action.refusal.limit_reached":        {"The enrollment limit is reached. To enroll another device, retire an unused device or raise the limit.", "名冊已達註冊上限。要再納管就先退役不用的機器，或把上限調高。"},
+	"action.refusal.limit_invalid":        {"Enter a whole number from 0 to %d.", "上限必須是 0 到 %d 之間的整數。"},
+	"action.refusal.limit_changed":        {"The limit changed after your preview. Preview the change again.", "上限已經被別人改過；請重新預覽。"},
+	"action.refusal.machine_not_found":    {"This device is not in the registry.", "名冊裡找不到這台機器。"},
+	"action.refusal.no_pending_ticket":    {"This device has no pending enrollment ticket.", "這台機器沒有尚未兌換的註冊票證。"},
+	"action.refusal.other":                {"The Hub refused this request (%s).", "Hub 拒絕了這個要求（%s）。"},
+	"action.refusal.replayed":             {"You already submitted this confirmation. The Hub repeated its first answer:", "這個確認先前已送出，以下是當時的結果："},
+
+	// Pending ticket revocation preview: revoke_token_preview.html.
+	"revoke.heading":                {"Confirm revoking the pending enrollment ticket for %s", "確認撤銷 %s 的待兌換註冊票證"},
+	"revoke.before_revoking":        {"Preview before revoking.", "撤銷前預覽。"},
+	"revoke.effect":                 {"The pending enrollment ticket stops working. The registry and agent credentials stay unchanged.", "待兌換的註冊票證將失效；名冊與代理程式憑證不變。"},
+	"revoke.impact":                 {"Impact to confirm", "待確認的精確影響"},
+	"revoke.device":                 {"Device", "機器"},
+	"revoke.created_at":             {"Ticket created", "票建立時間"},
+	"revoke.expires_at":             {"Ticket expires", "票到期時間"},
+	"revoke.expired":                {"Expired, not redeemed", "已過期，但仍未兌換"},
+	"revoke.not_expired":            {"Not expired", "尚未過期"},
+	"revoke.previewed_at":           {"Previewed at", "預覽時間"},
+	"revoke.reason":                 {"Reason", "撤銷理由"},
+	"revoke.no_reason":              {"Not provided", "未填"},
+	"revoke.registry_entry":         {"Registry entry", "名冊列"},
+	"revoke.registry_kept":          {"Kept", "保留"},
+	"revoke.registry_removed":       {"Removed", "不保留"},
+	"revoke.total_change":           {"Change to the device total", "管理分母變化"},
+	"revoke.credentials":            {"Active agent credentials", "已啟用的代理程式憑證"},
+	"revoke.credentials_affected":   {"Affected", "會受影響"},
+	"revoke.credentials_unaffected": {"Not affected", "不受影響"},
+	"revoke.confirm":                {"Revoke only this pending enrollment ticket", "確認只撤銷這張待兌換的註冊票證"},
+	"revoke.cancel":                 {"Cancel and return to the device", "取消，回那台機器"},
+
+	// Relative times.
+	"time.never":         {"never", "從未"},
+	"time.seconds_ago":   {"%d sec ago", "%d 秒前"},
+	"time.minutes_ago":   {"%d min ago", "%d 分鐘前"},
+	"time.hours_ago":     {"%.1f hours ago", "%.1f 小時前"},
+	"time.days_ago":      {"%d days ago", "%d 天前"},
+	"time.seconds_ahead": {"in %d sec", "%d 秒後"},
+	"time.minutes_ahead": {"in %d min", "%d 分鐘後"},
+	"time.hours_ahead":   {"in %.1f hours", "%.1f 小時後"},
+	"time.days_ahead":    {"in %d days", "%d 天後"},
+
+	// Device table: machines_index.html.
+	"devices.heading":                   {"All devices", "所有裝置"},
+	"devices.count":                     {"%d of %d devices match the filters", "符合篩選 %d 台 · 已載入 %d 台"},
+	"devices.column.device":             {"Device", "裝置"},
+	"devices.column.state":              {"Lifecycle / state", "生命週期／狀態"},
+	"devices.column.managed":            {"Managed", "納管"},
+	"devices.column.reporting":          {"Reporting", "回報"},
+	"devices.column.channel":            {"Channel", "通道"},
+	"devices.column.assigned_user":      {"Assigned user", "指派使用者"},
+	"devices.column.evidence":           {"Latest evidence received", "Hub 收到的最新證據"},
+	"devices.retired":                   {"Retired", "已退役"},
+	"devices.unknown":                   {"Unknown", "未知"},
+	"devices.yes":                       {"Yes", "是"},
+	"devices.no":                        {"No", "否"},
+	"devices.channel_revision":          {"Revision %d", "版本 %d"},
+	"devices.assigned_user.none":        {"Unassigned", "未指派"},
+	"devices.assigned_user.unavailable": {"Unavailable", "無法取得"},
+	"devices.unnamed":                   {"Unnamed device", "未命名裝置"},
+	"devices.issue.invalid_utf8":        {"The reported name had invalid characters", "回報的名稱含無效字元"},
+	"devices.issue.control_replaced":    {"Hidden characters in the name were replaced", "名稱中的隱藏字元已替換"},
+	"devices.issue.name_missing":        {"No name was reported", "沒有回報名稱"},
+	"devices.issue.name_truncated":      {"The name was shortened", "名稱過長，已截斷"},
+	"devices.checkin":                   {"Check-in: %s", "報到：%s"},
+	"devices.observation":               {"Observation: %s", "觀測：%s"},
+	"devices.empty":                     {"No devices match the filters.", "沒有符合篩選條件的裝置。"},
+	"devices.pagination":                {"Device list pages", "裝置清單分頁"},
+	"devices.first_page":                {"First page", "回第一頁"},
+	"devices.next_page":                 {"Next page", "下一頁"},
+	"devices.review_findings":           {"Review findings and next steps", "查看發現與下一步"},
+
+	// Attention reasons: the device table, dashboard and device details.
+	"attention.login_expired":               {"%s login expired", "%s 登入已過期"},
+	"attention.login_expires_soon":          {"%s login expires soon", "%s 登入即將過期"},
+	"attention.request_failed":              {"%s request failed", "%s 請求失敗"},
+	"attention.provider_login_expired":      {"Provider login expired", "供應商登入已過期"},
+	"attention.provider_login_expires_soon": {"Provider login expires soon", "供應商登入即將過期"},
+	"attention.provider_request_failed":     {"Provider request failed", "供應商請求失敗"},
+	"attention.memory":                      {"Ran out of memory recently", "近期記憶體不足"},
+	"attention.disk":                        {"Disk space low", "磁碟空間不足"},
+	"attention.workload":                    {"OpenClaw needs attention", "OpenClaw 需要注意"},
+	"attention.workload_advisory":           {"OpenClaw advisory", "OpenClaw 有提醒"},
+	"attention.agent":                       {"Agent needs attention", "代理程式需要注意"},
+	"attention.clock":                       {"Clock needs attention", "時鐘需要注意"},
+	"attention.config":                      {"Configuration needs attention", "設定需要注意"},
+	"attention.credential":                  {"Login needs attention", "登入需要注意"},
+	"attention.machine":                     {"Device restarting repeatedly", "裝置反覆重新開機"},
+	"attention.finding":                     {"Review diagnostic finding", "請查看診斷發現"},
+	"attention.judge":                       {"Review the status reason", "請查看狀態原因"},
+	"attention.openclaw_stopped":            {"OpenClaw stopped", "OpenClaw 已停止"},
+	"attention.openclaw_database":           {"OpenClaw database unreadable", "OpenClaw 資料庫無法讀取"},
+	"attention.openclaw_no_tasks":           {"OpenClaw has no completed tasks", "OpenClaw 沒有完成的任務"},
+	"attention.openclaw_stalled":            {"OpenClaw tasks stalled", "OpenClaw 任務停滯"},
+	"attention.agent_restarting":            {"Agent restarting repeatedly", "代理程式反覆重新啟動"},
+	"attention.observation_missing":         {"Agent observation missing", "沒有代理程式觀測"},
+	"attention.observation_stale":           {"Agent observation stale", "代理程式觀測已過時"},
+	"attention.linger":                      {"User services stop at logout", "使用者服務會在登出時停止"},
+	"attention.more":                        {"+%d more", "另有 %d 項"},
 
 	// Device list filters: machines_index.html.
 	"devices.filter.label":             {"Device filters", "裝置篩選"},

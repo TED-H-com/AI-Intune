@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Locale.T "shell.document_title" .Locale.PageTitle}}</title>
+<title>{{.Locale.T "shell.document_title" .Locale.Title}}</title>
 {{template "interface-styles" .}}
 </head>
 <body>
@@ -85,7 +85,7 @@
       <div class="content-inner">
         {{if .Access.MFAEnforcementDisabled}}<p class="mfa-warning" role="alert" lang="{{.Locale.Tag}}">{{.Locale.T "shell.mfa_disabled_warning"}}</p>{{end}}
         <nav class="breadcrumb" aria-label="{{.Locale.T "shell.breadcrumb"}}" lang="{{.Locale.Tag}}">
-          <a href="/">{{.Locale.T "shell.breadcrumb.home"}}</a><span class="breadcrumb-separator" aria-hidden="true">›</span><span aria-current="page">{{.Locale.PageTitle}}</span>
+          <a href="/">{{.Locale.T "shell.breadcrumb.home"}}</a><span class="breadcrumb-separator" aria-hidden="true">›</span><span aria-current="page">{{.Locale.Title}}</span>
         </nav>
 {{end}}
 

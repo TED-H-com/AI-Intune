@@ -393,7 +393,7 @@ func (s *Server) enrollment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "enrollment.html", page{
-		Title:           "裝置註冊",
+		TitleText:       localized("enrollment.heading"),
 		Nav:             "machines-enrollment",
 		Now:             now.Local().Format("2006-01-02 15:04"),
 		Overview:        ov,
@@ -435,6 +435,7 @@ type page struct {
 	DiskApprovals         *diskApprovalsPage
 	DiskApprovalReview    *diskApprovalReviewPage
 	Title                 string
+	TitleText             localizedText // catalog title of a localized page, in place of Title
 	Nav                   string
 	Now                   string
 	Locale                navigationLocaleView
@@ -1664,7 +1665,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 			data.SigninNeeds += g.Needs
 		}
 	}
-	data.Locale = navigationLocaleFor(r, name, data.Title)
+	data.Locale = navigationLocaleFor(r, name, data.Title, data.TitleText)
+	if data.Action != nil && data.Action.Status == nil {
+		// The handler passed Traditional Chinese text, not catalog messages.
+		data.Locale.ContentTag = string(navigationLocaleTraditionalChinese)
+	}
 	if data.DiskMachine != nil {
 		t := &data.DiskMachine.Status.Thresholds
 		defaults := store.DefaultDiskPolicy().Thresholds
@@ -2212,15 +2217,6 @@ var funcs = template.FuncMap{
 	// 的話，哪天多一種要人動手的狀態，畫面會少標一批格子而沒有人發現。
 	"runtimeMisattributed": func(finding *operator.ToolRuntimeFinding) bool {
 		return finding != nil && operator.ToolRuntimeMisattributed(finding.State)
-	},
-	"triBool": func(value *bool) string {
-		if value == nil {
-			return "Unknown"
-		}
-		if *value {
-			return "是"
-		}
-		return "否"
 	},
 	"jobStateClass": func(s deploy.JobState) string {
 		switch s {
