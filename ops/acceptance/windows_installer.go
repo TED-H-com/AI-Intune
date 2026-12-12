@@ -366,7 +366,11 @@ func powershell(work, name, script string) (string, error) {
 	err := cmd.Run()
 	_ = os.WriteFile(filepath.Join(work, name+".log"), append(stdout.Bytes(), stderr.Bytes()...), 0o600)
 	if err != nil {
-		return "", fmt.Errorf("powershell %s: %v: %s", name, err, lastLine(stderr.String()+stdout.String()))
+		detail := firstLine(strings.TrimSpace(stderr.String()))
+		if detail == "" {
+			detail = lastLine(stdout.String())
+		}
+		return "", fmt.Errorf("powershell %s: %v: %s", name, err, detail)
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
