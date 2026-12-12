@@ -56,6 +56,7 @@ var localizedTemplates = map[string]bool{
 	"verifier_credential.html":       true,
 
 	"disk_approvals.html":   true,
+	"disk_machine.html":     true,
 	"execution_policy.html": true,
 	"signins.html":          true,
 	"tickets.html":          true,

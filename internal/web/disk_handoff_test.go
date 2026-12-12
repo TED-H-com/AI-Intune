@@ -111,7 +111,7 @@ func TestDiskAlertsUIUsesPerRowActionsLabelsAndBadges(t *testing.T) {
 	mount := "/data/<script>"
 	key := "mount:" + scriptcatalog.Digest([]byte(mount)) + ":critical"
 	alerts := []store.DiskAlert{{ID: "open-alert", MachineID: "fixture", ConditionKey: key, Severity: "critical"}, {ID: "cleared-alert", MachineID: "fixture", ConditionKey: key, Severity: "critical", ClearedAt: &at}}
-	table := diskAlertTable(alerts, true, map[string][]store.DiskMountUsage{"fixture": {{Mount: mount}}})
+	table := diskAlertTable(navigationLocaleView{}, alerts, true, map[string][]store.DiskMountUsage{"fixture": {{Mount: mount}}})
 	w := httptest.NewRecorder()
 	if e := s.tmpl.ExecuteTemplate(w, "disk_alert_table", table); e != nil {
 		t.Fatal(e)

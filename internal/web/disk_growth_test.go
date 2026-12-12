@@ -29,7 +29,10 @@ func TestDiskGrowthPolicyFormAndRendering(t *testing.T) {
 	}
 	hours := 2.0
 	g := store.DiskGrowth{Known: true, GBPerHour: 12, WindowMinutes: 30, CoverageMinutes: 30, Samples: 4, TimeToFullHours: &hours}
-	label := diskAlertConditionLabel("growth:"+scriptcatalog.Digest([]byte("/data")), []store.DiskMountUsage{{Mount: "/data", Growth: &g}})
+	label, err := diskAlertConditionLabel("growth:"+scriptcatalog.Digest([]byte("/data")), []store.DiskMountUsage{{Mount: "/data", Growth: &g}}).render(navigationLocaleEnglish)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"/data", "12.00 GB/hour", "30 min window", "2.0 hours to full"} {
 		if !strings.Contains(label, want) {
 			t.Fatalf("missing %s in %s", want, label)

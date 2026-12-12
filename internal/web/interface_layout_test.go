@@ -129,7 +129,7 @@ func diskActionFixtures() []diskActionFixture {
 		return page{Title: "Disk", DiskMachine: &diskMachinePage{Status: status, Policies: policies, Schedules: schedules}}
 	}
 	review := func(status store.DiskOpsStatus, readOnly bool) page {
-		return page{Title: "Review disk operation", DiskMachine: &diskMachinePage{Status: status, ReadOnly: readOnly, Review: "Run safe cleanup", Request: `{"script_id":"disk-safe-clean-v2"}`, Digest: "sha256:" + strings.Repeat("a", 64), Key: "fixture-key", Operation: "script"}}
+		return page{Title: "Review disk operation", DiskMachine: &diskMachinePage{Status: status, ReadOnly: readOnly, Review: localized("disk.op.cleanup"), Request: `{"script_id":"disk-safe-clean-v2"}`, Digest: "sha256:" + strings.Repeat("a", 64), Key: "fixture-key", Operation: "script"}}
 	}
 	deadline := time.Date(2026, 10, 1, 12, 30, 0, 0, time.UTC)
 	action := func(writes bool) page {
