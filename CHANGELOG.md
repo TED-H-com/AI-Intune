@@ -48,6 +48,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Every third-party container image in the Dockerfile, the Compose packs, the release workflow, and the ops scripts is pinned as `tag@sha256:<digest>`, and the Cloudflare Tunnel image moves from `latest` to `2026.12.0`. Dependabot now watches the Compose files too, and `ops/docker/test-image-pins.sh` fails when an unpinned image returns (#231).
 - CI installs promtool from the Prometheus 3.17.0 release, checks the tarball against the release's `sha256sums.txt`, and runs `promtool check rules` and `promtool test rules` on every rule and rule-test file (#232).
 - Maintenance (`/tenant/maintenance`), its cleanup and restore drill reviews, the restore drill page, and Updates (`/updates`) follow the browser language: an English browser sees them and their results in English, and the English labels a Traditional Chinese browser saw there are now in Chinese. Maintenance now says that a cleanup also deletes expired notifications and usage records, and action results declare their language to the browser (#236).
+- The audit log (`/audit`) and the changes report (`/reports/changes`) follow the browser language: an English browser sees them in English, including their filters, coverage notes, evidence labels and query refusals. Audit action codes and stored values show as recorded, and the operator API and exports are unchanged (#235).
 
 ### Fixed
 

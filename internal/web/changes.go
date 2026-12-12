@@ -29,7 +29,7 @@ type changePageView struct {
 
 	HasFilters       bool
 	CoveragePartial  bool
-	CoverageMessages []string
+	CoverageMessages []localizedText
 	Rows             []changeRowView
 	NextHref         string
 	FirstPageHref    string
@@ -37,7 +37,7 @@ type changePageView struct {
 
 type changeKindFilter struct {
 	Value    string
-	Label    string
+	Label    displayText
 	Selected bool
 }
 
@@ -45,22 +45,22 @@ type changeRowView struct {
 	Item        operator.ChangeItem
 	MachineID   string
 	MachineHref string
-	KindLabel   string
-	Semantics   string
-	Baseline    string
+	KindLabel   displayText
+	Semantics   displayText
+	Baseline    displayText
 	Severity    string
 	Before      changeEvidenceView
 	After       changeEvidenceView
 }
 
 type changeEvidenceView struct {
-	Unavailable string
+	Unavailable localizedText
 	Fields      []changeEvidenceField
 }
 
 type changeEvidenceField struct {
-	Label string
-	Value string
+	Label localizedText
+	Value displayText
 }
 
 // changesPage is only an SSR adapter over operator.Service. Raw Store
@@ -70,40 +70,41 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseChangePageRequest(r)
 	if err != nil {
-		http.Error(w, "Changes filter 或 cursor 不合法", http.StatusBadRequest)
+		historyError(w, r, http.StatusBadRequest, "history.changes.invalid_query")
 		return
 	}
 
 	now := time.Now().UTC()
 	result, err := s.operator.ListChangesContext(r.Context(), request, now)
 	if err != nil {
-		if !writeChangePageReadError(w, err) {
+		if !writeChangePageReadError(w, r, err) {
 			log.Printf("failed to read Changes page: %v", err)
-			http.Error(w, "讀取變更記錄失敗", http.StatusInternalServerError)
+			historyError(w, r, http.StatusInternalServerError, "history.changes.read_failed")
 		}
 		return
 	}
 
 	view := buildChangePage(request, result)
 	s.render(w, r, "changes.html", page{
-		Title: "變更", Nav: "changes", Now: now.Local().Format("2006-01-02 15:04"), Changes: view,
+		Title: "變更", TitleText: localized("history.changes.heading"), Nav: "changes",
+		Now: now.Local().Format("2006-01-02 15:04"), Changes: view,
 	})
 }
 
-func writeChangePageReadError(w http.ResponseWriter, err error) bool {
+func writeChangePageReadError(w http.ResponseWriter, r *http.Request, err error) bool {
 	switch {
 	case errors.Is(err, operator.ErrInvalidChangeRead):
-		http.Error(w, "Changes filter 或 cursor 不合法", http.StatusBadRequest)
+		historyError(w, r, http.StatusBadRequest, "history.changes.invalid_query")
 	case errors.Is(err, operator.ErrChangeReadTraversalGone):
-		http.Error(w, "Retention 已使這次 Changes 續頁失效；請回第一頁重讀", http.StatusGone)
+		historyError(w, r, http.StatusGone, "history.changes.gone")
 	case errors.Is(err, operator.ErrChangeReadTooBroad):
-		http.Error(w, "Changes 查詢過大；請縮短 window 或增加 machine、kind、subject filter", http.StatusUnprocessableEntity)
+		historyError(w, r, http.StatusUnprocessableEntity, "history.changes.too_broad")
 	case errors.Is(err, operator.ErrChangeReadBusy):
 		w.Header().Set("Retry-After", "1")
-		http.Error(w, "Changes reader 正忙；請稍後重試", http.StatusTooManyRequests)
+		historyError(w, r, http.StatusTooManyRequests, "history.changes.busy")
 	case errors.Is(err, operator.ErrChangeReadTimedOut):
 		w.Header().Set("Retry-After", "1")
-		http.Error(w, "Changes 查詢超時；請縮短 window 或增加 filter 後重試", http.StatusServiceUnavailable)
+		historyError(w, r, http.StatusServiceUnavailable, "history.changes.timed_out")
 	default:
 		return false
 	}
@@ -242,7 +243,7 @@ func buildChangePage(request operator.ChangeListRequest, result operator.ChangeL
 	}
 	for _, kind := range operator.ChangeKinds() {
 		view.Kinds = append(view.Kinds, changeKindFilter{
-			Value: kind, Label: changeKindLabel(kind), Selected: selected[kind],
+			Value: kind, Label: codeText(changeKindIDs, kind), Selected: selected[kind],
 		})
 	}
 	view.CoveragePartial, view.CoverageMessages = changeCoverageMessages(result.Coverage)
@@ -296,33 +297,13 @@ func changeWebTime(value *time.Time) string {
 	return value.UTC().Format(time.RFC3339)
 }
 
-func changeKindLabel(kind string) string {
-	switch kind {
-	case operator.ChangeKindState:
-		return "state（Hub 判決）"
-	case operator.ChangeKindRegistry:
-		return "registry（名冊生命週期）"
-	case operator.ChangeKindIdentity:
-		return "identity"
-	case operator.ChangeKindCredential:
-		return "credential"
-	case operator.ChangeKindCLITool:
-		return "cli_tool"
-	case operator.ChangeKindSystemd:
-		return "systemd"
-	case operator.ChangeKindOpenClaw:
-		return "openclaw"
-	default:
-		return kind
-	}
-}
-
 func buildChangeRow(item operator.ChangeItem) changeRowView {
 	row := changeRowView{
-		Item: item, KindLabel: changeKindLabel(item.Kind), Semantics: changeSemanticsLabel(item.Semantics),
-		Baseline: changeBaselineLabel(item.BaselineStatus),
-		Before:   changeEvidence(item.Kind, item.Before, "無已知基準值"),
-		After:    changeEvidence(item.Kind, item.After, "無可安全呈現的變更後值"),
+		Item: item, KindLabel: codeText(changeKindIDs, item.Kind),
+		Semantics: codeText(changeSemanticsIDs, item.Semantics),
+		Baseline:  codeText(changeBaselineIDs, item.BaselineStatus),
+		Before:    changeEvidence(item.Kind, item.Before, localized("history.changes.evidence.no_baseline")),
+		After:     changeEvidence(item.Kind, item.After, localized("history.changes.evidence.no_after")),
 	}
 	if item.MachineID != nil {
 		row.MachineID = *item.MachineID
@@ -334,57 +315,32 @@ func buildChangeRow(item operator.ChangeItem) changeRowView {
 	return row
 }
 
-func changeSemanticsLabel(value string) string {
-	switch value {
-	case "transition":
-		return "逐筆 transition"
-	case "window_comparison":
-		return "window 起訖點比較"
-	default:
-		return value
-	}
-}
-
-func changeBaselineLabel(value string) string {
-	switch value {
-	case "known":
-		return "基準值已知"
-	case "not_registered":
-		return "window 起點尚未註冊"
-	case "not_observed":
-		return "window 起點前尚無觀測"
-	case "malformed":
-		return "基準證據無法判讀"
-	case "possibly_pruned":
-		return "基準證據可能已被 retention 清除"
-	default:
-		return value
-	}
-}
-
-func changeEvidence(kind string, value *operator.ChangeValue, absent string) changeEvidenceView {
+func changeEvidence(kind string, value *operator.ChangeValue, absent localizedText) changeEvidenceView {
 	view := changeEvidenceView{Unavailable: absent}
 	if value == nil {
 		return view
+	}
+	add := func(label string, shown displayText) {
+		view.Fields = append(view.Fields, changeEvidenceField{Label: localized(label), Value: shown})
 	}
 	addString := func(label string, candidate *string) {
 		if candidate == nil {
 			return
 		}
-		shown := *candidate
-		if shown == "" {
-			shown = "（空字串）"
+		if *candidate == "" {
+			add(label, localized("history.changes.evidence.empty_string"))
+			return
 		}
-		view.Fields = append(view.Fields, changeEvidenceField{Label: label, Value: shown})
+		add(label, verbatimText(*candidate))
 	}
 	addBool := func(label string, candidate *bool) {
 		if candidate != nil {
-			view.Fields = append(view.Fields, changeEvidenceField{Label: label, Value: strconv.FormatBool(*candidate)})
+			add(label, verbatimText(strconv.FormatBool(*candidate)))
 		}
 	}
 	addInt := func(label string, candidate *int) {
 		if candidate != nil {
-			view.Fields = append(view.Fields, changeEvidenceField{Label: label, Value: strconv.Itoa(*candidate)})
+			add(label, verbatimText(strconv.Itoa(*candidate)))
 		}
 	}
 
@@ -392,55 +348,55 @@ func changeEvidence(kind string, value *operator.ChangeValue, absent string) cha
 	case operator.ChangeKindState:
 		if value.State != nil {
 			stateValue := string(*value.State)
-			addString("狀態", &stateValue)
+			addString("history.changes.field.state", &stateValue)
 		}
 	case operator.ChangeKindRegistry:
-		addString("名冊生命週期", value.Lifecycle)
+		addString("history.changes.field.lifecycle", value.Lifecycle)
 	case operator.ChangeKindIdentity:
-		addString("OS", value.OS)
-		addString("kernel", value.Kernel)
-		addString("arch", value.Arch)
-		addBool("linger enabled", value.LingerEnabled)
+		addString("history.changes.field.os", value.OS)
+		addString("history.changes.field.kernel", value.Kernel)
+		addString("history.changes.field.arch", value.Arch)
+		addBool("history.changes.field.linger", value.LingerEnabled)
 	case operator.ChangeKindCredential:
 		if value.Status != nil {
 			status := string(*value.Status)
-			addString("憑證狀態", &status)
+			addString("history.changes.field.credential_status", &status)
 		}
 		if value.ExpiresAt != nil {
 			expires := value.ExpiresAt.UTC().Format(time.RFC3339)
-			addString("到期時間", &expires)
+			addString("history.changes.field.expires_at", &expires)
 		}
 	case operator.ChangeKindCLITool:
-		addBool("present", value.Present)
-		addBool("on PATH", value.OnPath)
-		addString("reported version", value.VersionReported)
-		addString("package.json version", value.VersionPackageJSON)
-		addBool("version sources disagree", value.VersionSourcesDisagree)
-		addString("daemon reach", value.DaemonReach)
-		addBool("running/install mismatch", value.RunningInstallMismatch)
+		addBool("history.changes.field.present", value.Present)
+		addBool("history.changes.field.on_path", value.OnPath)
+		addString("history.changes.field.version_reported", value.VersionReported)
+		addString("history.changes.field.version_package", value.VersionPackageJSON)
+		addBool("history.changes.field.version_disagree", value.VersionSourcesDisagree)
+		addString("history.changes.field.daemon_reach", value.DaemonReach)
+		addBool("history.changes.field.install_mismatch", value.RunningInstallMismatch)
 	case operator.ChangeKindSystemd:
 		if value.Measured != nil && !*value.Measured {
 			// ⚠ 這是「沒有量到」的安全型別值，不可落成代表資料不安全的 Unavailable 文案。
-			view.Fields = append(view.Fields, changeEvidenceField{Label: "present", Value: "沒有量到"})
+			add("history.changes.field.present", localized("history.changes.evidence.not_measured"))
 		} else {
-			addBool("present", value.Present)
+			addBool("history.changes.field.present", value.Present)
 		}
-		addString("active state", value.ActiveState)
-		addString("sub state", value.SubState)
-		addInt("restarts", value.Restarts)
+		addString("history.changes.field.active_state", value.ActiveState)
+		addString("history.changes.field.sub_state", value.SubState)
+		addInt("history.changes.field.restarts", value.Restarts)
 	case operator.ChangeKindOpenClaw:
-		addBool("present", value.Present)
-		addString("CLI version", value.CLIVersion)
-		addString("gateway version", value.GatewayVersion)
-		addString("upstream version", value.UpstreamVersion)
+		addBool("history.changes.field.present", value.Present)
+		addString("history.changes.field.cli_version", value.CLIVersion)
+		addString("history.changes.field.gateway_version", value.GatewayVersion)
+		addString("history.changes.field.upstream_version", value.UpstreamVersion)
 	}
 	if len(view.Fields) == 0 {
-		view.Unavailable = "此列沒有可安全呈現的型別值"
+		view.Unavailable = localized("history.changes.evidence.no_typed")
 	}
 	return view
 }
 
-func changeCoverageMessages(coverage operator.ChangeCoverage) (bool, []string) {
+func changeCoverageMessages(coverage operator.ChangeCoverage) (bool, []localizedText) {
 	incomplete := func(status string) bool {
 		return status != "complete" && status != operator.ChangeCoverageNotApplicable
 	}
@@ -449,44 +405,44 @@ func changeCoverageMessages(coverage operator.ChangeCoverage) (bool, []string) {
 	partial := observationPartial || incomplete(coverage.RegistryHistory) ||
 		incomplete(coverage.StateHistory) ||
 		coverage.MalformedTimestampRows > 0 || coverage.UnplaceableTimestampRows > 0 || len(coverage.Issues) > 0
-	messages := make([]string, 0, 8+len(coverage.Issues))
+	messages := make([]localizedText, 0, 8+len(coverage.Issues))
 	if observationPartial {
-		messages = append(messages, "Observation history 不完整；before 值可能已被 retention 清除。")
+		messages = append(messages, localized("history.changes.coverage.observation_partial"))
 	}
 	if coverage.ObservationRowsPruned > 0 {
-		messages = append(messages, fmt.Sprintf("已知有 %d 列 observation evidence 被清除。", coverage.ObservationRowsPruned))
+		messages = append(messages, localized("history.changes.coverage.rows_pruned", coverage.ObservationRowsPruned))
 	}
 	if coverage.ObservationPrunedBefore != nil {
-		messages = append(messages, "Observation retention 已清到 "+changeWebTime(coverage.ObservationPrunedBefore)+"之前。")
+		messages = append(messages, localized("history.changes.coverage.pruned_before", changeWebTime(coverage.ObservationPrunedBefore)))
 	}
 	if coverage.LastObservationPrunedAt != nil {
-		messages = append(messages, "最後一次 observation prune 發生於 "+changeWebTime(coverage.LastObservationPrunedAt)+"。")
+		messages = append(messages, localized("history.changes.coverage.last_prune", changeWebTime(coverage.LastObservationPrunedAt)))
 	}
 	if incomplete(coverage.RegistryHistory) {
-		message := "Registry lifecycle history 在追蹤開始前不完整。"
+		message := localized("history.changes.coverage.registry_untracked")
 		if coverage.RegistryHistoryStartedAt != nil {
-			message = "Registry lifecycle 只能證明 " + changeWebTime(coverage.RegistryHistoryStartedAt) + " 以後的完整 transition。"
+			message = localized("history.changes.coverage.registry_since", changeWebTime(coverage.RegistryHistoryStartedAt))
 		}
 		messages = append(messages, message)
 	}
 	if incomplete(coverage.StateHistory) {
-		message := "State transition history 在追蹤開始前可能遺失同秒覆寫。"
+		message := localized("history.changes.coverage.state_untracked")
 		if coverage.StateHistoryStartedAt != nil {
-			message = "State transition ledger 只能保證 " + changeWebTime(coverage.StateHistoryStartedAt) + " 以後沒有同秒覆寫缺口。"
+			message = localized("history.changes.coverage.state_since", changeWebTime(coverage.StateHistoryStartedAt))
 		}
 		messages = append(messages, message)
 	}
 	if coverage.MalformedTimestampRows > 0 {
-		messages = append(messages, fmt.Sprintf("有 %d 列時間證據無法完整判讀。", coverage.MalformedTimestampRows))
+		messages = append(messages, localized("history.changes.coverage.malformed", coverage.MalformedTimestampRows))
 	}
 	if coverage.UnplaceableTimestampRows > 0 {
-		messages = append(messages, fmt.Sprintf("其中 %d 列無法可靠地放入或排除於這個 window。", coverage.UnplaceableTimestampRows))
+		messages = append(messages, localized("history.changes.coverage.unplaceable", coverage.UnplaceableTimestampRows))
 	}
 	for _, issue := range coverage.Issues {
-		messages = append(messages, "coverage issue: "+issue)
+		messages = append(messages, localized("history.changes.coverage.issue", issue))
 	}
 	if partial && len(messages) == 0 {
-		messages = append(messages, "Coverage 不完整；這個 window 不能當成完整歷史。")
+		messages = append(messages, localized("history.changes.coverage.incomplete"))
 	}
 	return partial, messages
 }

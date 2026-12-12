@@ -687,7 +687,7 @@ func TestAuditPageExposesOperatorRequestCorrelation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	for _, want := range []string{"Request 關聯", "operator-key-1", "sha256:canonical-body", "UA clawctl-hub-operator/1"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("audit page 沒有顯示 operator correlation %q", want)
@@ -772,7 +772,7 @@ func TestAuditPageDoesNotMislabelOperatorTransportRejectionAsLegacy(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	for _, want := range []string{"transport-key", "digest —", "transport rejection"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("transport rejection audit 沒有顯示 %q", want)
@@ -861,7 +861,7 @@ func TestAuditPageLabelsAuthorizationByEvaluationStage(t *testing.T) {
 			if err := st.RecordAudit(test.entry); err != nil {
 				t.Fatal(err)
 			}
-			body := get(t, s, "/audit")
+			body := getInLanguage(t, s, "/audit", "zh-Hant")
 			if !strings.Contains(body, test.want) {
 				t.Fatalf("audit authorization label missing %q: %s", test.want, body)
 			}
@@ -891,7 +891,7 @@ func TestAuditPageSamplesDenialsWithoutHidingOlderDomainAudit(t *testing.T) {
 		}
 	}
 
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	for _, want := range []string{
 		"domain-row-must-remain-visible",
 		"audit-ui-denial-209",
@@ -917,7 +917,7 @@ func TestAuditPageLabelsSuccessfulReplayAsNotRepeated(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	row := auditRowContaining(t, body, subject)
 	if !strings.Contains(row, "回放（未重做）") {
 		t.Fatalf("successful replay looks like a second mutation: %s", row)
@@ -936,7 +936,7 @@ func TestAuditPageLabelsEnrollmentLimitReplayAsNotRepeated(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	row := auditRowContaining(t, body, subject)
 	if !strings.Contains(row, "回放（未重做）") {
 		t.Fatalf("enrollment-limit replay looks like a second mutation: %s", row)
@@ -956,7 +956,7 @@ func TestAuditPageShowsMissingDigestForEnrollmentLimitTransportRejection(t *test
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	row := auditRowContaining(t, body, subject)
 	for _, want := range []string{"enrollment-limit-transport-key", "digest —"} {
 		if !strings.Contains(row, want) {
@@ -988,7 +988,7 @@ func TestAuditMachineFilterShowsScopeAndTruthfulEmptyState(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit?machine="+id)
+	body := getInLanguage(t, s, "/audit?machine="+id, "zh-Hant")
 	for _, want := range []string{"稽核記錄：" + id, "目前只看這台機器", "清除篩選", "這台機器還沒有任何一筆"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("filtered audit page missing %q", want)
@@ -1006,7 +1006,7 @@ func TestAuditMachineFilterDoesNotBypassSafeProjectionForDisplayName(t *testing.
 		"safe\u202etxt", id); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit?machine_id="+id)
+	body := getInLanguage(t, s, "/audit?machine_id="+id, "zh-Hant")
 	if !strings.Contains(body, "稽核記錄："+id) || strings.ContainsRune(body, '\u202e') {
 		t.Fatalf("audit scope heading bypassed safe projection: %s", body)
 	}
@@ -1020,7 +1020,7 @@ func TestAuditPageKeepsPreCanonicalMachineChannelRowLabelledLegacy(t *testing.T)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit")
+	body := getInLanguage(t, s, "/audit", "zh-Hant")
 	if !strings.Contains(body, "授權證據：未記錄") ||
 		strings.Contains(body, "canonical digest 無法取得（transport rejection）") {
 		t.Fatalf("legacy machine-channel audit 被誤標：%s", body)
@@ -1055,6 +1055,7 @@ func TestAuditPageUsesCanonicalServiceFiltersWithoutMutatingLedger(t *testing.T)
 	s.Routes(mux)
 	rec := httptest.NewRecorder()
 	req := verifiedWebRequest(httptest.NewRequest(http.MethodGet, path, nil), "example.com/cap/clawctl-view")
+	req.Header.Set("Accept-Language", "zh-Hant")
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(rec.Body.String(), "</html>") {
@@ -1089,7 +1090,7 @@ func TestAuditPageCursorPinsCreationCeilingAndPreservesFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first := get(t, s, "/audit?action=connect&denials=all&limit=1")
+	first := getInLanguage(t, s, "/audit?action=connect&denials=all&limit=1", "zh-Hant")
 	if !strings.Contains(first, "cursor-row-2") || strings.Contains(first, "cursor-row-1") {
 		t.Fatalf("first audit page did not contain only newest row: %s", first)
 	}
@@ -1107,7 +1108,7 @@ func TestAuditPageCursorPinsCreationCeilingAndPreservesFilters(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	second := get(t, s, nextHref)
+	second := getInLanguage(t, s, nextHref, "zh-Hant")
 	if !strings.Contains(second, "cursor-row-1") || strings.Contains(second, "cursor-row-2") ||
 		strings.Contains(second, "new-row-after-ceiling") ||
 		!strings.Contains(second, "回到這次查詢的第一頁") {
@@ -1122,7 +1123,7 @@ func TestAuditPageMakesMalformedLedgerEvidenceExplicitAndSafe(t *testing.T) {
 		"not-a-time", "future-action", "subject\u202e", "line1\nline2", "", "maybe", "detail\x1b[31m"); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/audit?denials=all")
+	body := getInLanguage(t, s, "/audit?denials=all", "zh-Hant")
 	for _, want := range []string{
 		"時間無法判讀", "結果無法判讀", "future-action", "invalid_at", "unknown_action",
 		"unknown_outcome", "empty_source_addr", "安全輸出已替換／截短",

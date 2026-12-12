@@ -915,7 +915,7 @@ func validateOperatorDeviceSyncAudit(tx dbTx, req OperatorDeviceSyncRequest, cre
 ) (bool, error) {
 	sourceAddr := req.Audit.SourceAddr
 	if sourceAddr == "" {
-		sourceAddr = "(呼叫端沒有傳來源位址)"
+		sourceAddr = AuditMissingSourceAddr
 	}
 	var count int
 	err := tx.QueryRow(`SELECT COUNT(*) FROM audit_log

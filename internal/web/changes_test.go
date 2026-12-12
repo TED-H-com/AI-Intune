@@ -58,7 +58,7 @@ func TestChangesPageRejectsUnknownAmbiguousAndNonCanonicalQuery(t *testing.T) {
 		"/reports/changes?cursor=not-a-cursor",
 	} {
 		t.Run(path, func(t *testing.T) {
-			response := doGet(t, s, path)
+			response := getWithLanguage(t, s, path, nil, "zh-Hant")
 			if response.Code != http.StatusBadRequest ||
 				!strings.Contains(response.Body.String(), "Changes filter 或 cursor 不合法") {
 				t.Fatalf("GET %s = %d: %s", path, response.Code, response.Body.String())
@@ -101,8 +101,8 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 		ids = append(ids, id)
 	}
 
-	filtered := get(t, s, "/reports/changes?machine_id="+url.QueryEscape(ids[1])+
-		"&kind=registry&subject=lifecycle&limit=10")
+	filtered := getInLanguage(t, s, "/reports/changes?machine_id="+url.QueryEscape(ids[1])+
+		"&kind=registry&subject=lifecycle&limit=10", "zh-Hant")
 	if got := strings.Count(filtered, "data-change-kind=\"registry\""); got != 1 {
 		t.Fatalf("filtered Changes rows=%d, want one", got)
 	}
@@ -127,7 +127,7 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 		}
 	}
 
-	body := get(t, s, "/reports/changes?kind=registry&subject=lifecycle&limit=1")
+	body := getInLanguage(t, s, "/reports/changes?kind=registry&subject=lifecycle&limit=1", "zh-Hant")
 	seen := make(map[string]bool, len(ids))
 	for pageNumber := 1; ; pageNumber++ {
 		found := ""
@@ -159,7 +159,7 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 			parsed.Query().Get("cursor") == "" {
 			t.Fatalf("page %d next href did not freeze filters/window: href=%q err=%v", pageNumber, next, err)
 		}
-		body = get(t, s, parsed.RequestURI())
+		body = getInLanguage(t, s, parsed.RequestURI(), "zh-Hant")
 		first := changeLink(body, changeFirstLinkRE)
 		firstURL, err := url.Parse(first)
 		if first == "" || err != nil || firstURL.Query().Get("cursor") != "" ||
@@ -199,8 +199,8 @@ func TestChangesPageRendersOnlyTypedEvidenceAndSeparatesHubAndAgentTimes(t *test
 		t.Fatal("sensitive fixture is not present in the raw Store payload")
 	}
 
-	body := get(t, s, "/reports/changes?machine_id="+url.QueryEscape(id)+
-		"&kind="+operator.ChangeKindIdentity+"&subject=identity&limit=10")
+	body := getInLanguage(t, s, "/reports/changes?machine_id="+url.QueryEscape(id)+
+		"&kind="+operator.ChangeKindIdentity+"&subject=identity&limit=10", "zh-Hant")
 	if strings.Contains(body, secret) {
 		t.Fatalf("Changes HTML leaked raw observation payload marker %q", secret)
 	}
@@ -241,7 +241,7 @@ func TestChangesPageRendersUnmeasuredSystemdEvidence(t *testing.T) {
 	if err := st.RecordObservation(id, after, now.Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/reports/changes?machine_id="+url.QueryEscape(id)+"&kind="+operator.ChangeKindSystemd+"&subject=clawctl-agent.service&limit=10")
+	body := getInLanguage(t, s, "/reports/changes?machine_id="+url.QueryEscape(id)+"&kind="+operator.ChangeKindSystemd+"&subject=clawctl-agent.service&limit=10", "zh-Hant")
 	if !strings.Contains(body, "沒有量到") {
 		t.Fatalf("HTML 未呈現未量到證據：%s", body)
 	}
@@ -265,10 +265,12 @@ func TestChangeCoveragePartialViewIsExplicit(t *testing.T) {
 	if !partial {
 		t.Fatal("partial coverage was presented as complete")
 	}
-	joined := strings.Join(messages, "\n")
-	for _, want := range []string{"retention", "Registry lifecycle", "State transition", "3", "1", "observation_history_pruned"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("partial coverage explanation missing %q: %s", want, joined)
+	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		joined := strings.Join(renderedTexts(t, locale, messages), "\n")
+		for _, want := range []string{"retention", "Registry lifecycle", "State transition", "3", "1", "observation_history_pruned"} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("%s partial coverage explanation missing %q: %s", locale, want, joined)
+			}
 		}
 	}
 	complete, completeMessages := changeCoverageMessages(operator.ChangeCoverage{
@@ -300,7 +302,7 @@ func TestChangesPageRedactsUnknownCredentialSubjectFromHTMLLinksAndErrors(t *tes
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/reports/changes?machine_id="+url.QueryEscape(id)+"&kind=credential&limit=1")
+	body := getInLanguage(t, s, "/reports/changes?machine_id="+url.QueryEscape(id)+"&kind=credential&limit=1", "zh-Hant")
 	if strings.Contains(body, privateSubject) || !strings.Contains(body, "(redacted subject)") ||
 		!strings.Contains(body, "subject_not_allowlisted") {
 		t.Fatalf("private subject projection was unsafe: %s", body)
@@ -330,10 +332,20 @@ func TestChangesPageTypedErrorsHaveStableHTTPStatus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			if !writeChangePageReadError(recorder, test.err) || recorder.Code != test.code ||
+			request := httptest.NewRequest(http.MethodGet, "/reports/changes", nil)
+			if !writeChangePageReadError(recorder, request, test.err) || recorder.Code != test.code ||
 				(recorder.Header().Get("Retry-After") != "") != test.retry {
 				t.Fatalf("status=%d headers=%v body=%s", recorder.Code, recorder.Header(), recorder.Body.String())
 			}
 		})
 	}
+}
+
+func renderedTexts(t *testing.T, locale navigationLocale, texts []localizedText) []string {
+	t.Helper()
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		out[i] = mustTextOf(t, text, locale)
+	}
+	return out
 }
