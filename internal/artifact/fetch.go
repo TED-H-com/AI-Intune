@@ -26,6 +26,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/net/http/httpproxy"
 	"golang.org/x/sys/unix"
 )
 
@@ -354,7 +355,6 @@ func hardenedFetchHTTPClient(input *http.Client, headerTimeout, requestTimeout t
 	transport := client.Transport
 	if transport == nil {
 		transport = &http.Transport{
-			Proxy:                 nil,
 			DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 			ForceAttemptHTTP2:     true,
 			MaxIdleConns:          100,
@@ -369,7 +369,7 @@ func hardenedFetchHTTPClient(input *http.Client, headerTimeout, requestTimeout t
 		return nil, fmt.Errorf("%w: fetch transport must be *http.Transport", ErrRegistryPolicy)
 	}
 	clone := base.Clone()
-	clone.Proxy = nil
+	clone.Proxy = environmentProxy()
 	clone.DisableCompression = true
 	clone.MaxResponseHeaderBytes = 64 << 10
 	if clone.ResponseHeaderTimeout <= 0 || clone.ResponseHeaderTimeout > headerTimeout {
@@ -384,6 +384,15 @@ func hardenedFetchHTTPClient(input *http.Client, headerTimeout, requestTimeout t
 		client.Timeout = requestTimeout
 	}
 	return &client, nil
+}
+
+// environmentProxy routes fetches through the HTTPS_PROXY, HTTP_PROXY and
+// NO_PROXY values the Hub process started with. A request cannot pick a proxy,
+// and every policy check stays on the request URL: a proxied HTTPS fetch is a
+// CONNECT tunnel to the pinned host, with TLS verified against that host.
+func environmentProxy() func(*http.Request) (*url.URL, error) {
+	proxy := httpproxy.FromEnvironment().ProxyFunc()
+	return func(req *http.Request) (*url.URL, error) { return proxy(req.URL) }
 }
 
 func parseRegistryURL(raw string, allowHTTP bool) (*url.URL, string, error) {

@@ -294,8 +294,10 @@ Codex 固定從 `https://releases.openai.com/codex/releases/<version>/release.js
 Grok 固定從 `https://registry.npmjs.org` 取得 exact `@xai-official/grok` 與六個 `@xai-official/grok-<os>-<cpu>` 平台套件。
 BAT Server 固定從 `https://api.github.com` 讀 `tony1223/better-agent-terminal` 的 exact release，不收 draft 或 prerelease，
 只取 linux amd64／arm64 asset。
-這八種 source 都停用 ambient proxy 與自動 redirect；只有 BAT Server 的 release asset 在 GitHub release hosting 內
-手動跟最多 5 次 redirect，每一跳重新驗證 URL。全部 source 都使用 private `0700` directory、`0600` temp、fsync 與
+這八種 source 都停用自動 redirect；只有 BAT Server 的 release asset 在 GitHub release hosting 內
+手動跟最多 5 次 redirect，每一跳重新驗證 URL。Hub 程序啟動時的 `HTTPS_PROXY`、`HTTP_PROXY` 與 `NO_PROXY`
+決定是否經 proxy，request 不能指定 proxy。經 proxy 的 HTTPS 是到固定上游 host 的 CONNECT tunnel，TLS 仍驗證該 host，
+URL、host、大小與 digest 檢查都不變。全部 source 都使用 private `0700` directory、`0600` temp、fsync 與
 identity-collision-checked atomic publish。Preview/apply 綁同一份 exact source identity，source plan 只供 worker 使用，
 不進 public operation DTO。
 

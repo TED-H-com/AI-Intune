@@ -165,7 +165,7 @@ func TestOperatorArtifactFetchPreviewNamesUnreachableSourceAndMissingVersion(t *
 		code, advice string
 	}{
 		{fmt.Errorf("%w: read registry metadata: lookup registry.npmjs.org: no such host", artifact.ErrRegistryUnreachable),
-			http.StatusBadGateway, "REGISTRY_UNREACHABLE", "direct outbound HTTPS"},
+			http.StatusBadGateway, "REGISTRY_UNREACHABLE", "HTTPS_PROXY setting"},
 		{fmt.Errorf("%w: registry metadata returned HTTP 404", artifact.ErrVersionNotFound),
 			http.StatusNotFound, "VERSION_NOT_FOUND", "check the exact version"},
 	} {

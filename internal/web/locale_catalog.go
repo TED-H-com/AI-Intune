@@ -439,9 +439,13 @@ var messages = map[string]message{
 	"errors.agent_bundle_unavailable": {"The agent package could not be downloaded. Try again in a moment.", "Agent bootstrap 下載失敗"},
 
 	// First-run fixes: Apps fetch previews that name the package source's
-	// answer, and the tailnet panels of a Hub that has no Tailscale.
-	"firstrun.fetch.source_unreachable": {"The Hub could not reach the package source. Check that the Hub has direct outbound HTTPS, then preview again.", "Hub 連不到套件來源。請確認 Hub 可以直接對外連線 HTTPS，再重新預覽。"},
+	// answer, where the fetch page finds each package's versions, and the
+	// tailnet panels of a Hub that has no Tailscale.
+	"firstrun.fetch.source_unreachable": {"The Hub could not reach the package source. Check the Hub's outbound HTTPS and its HTTPS_PROXY setting, then preview again.", "Hub 連不到套件來源。請確認 Hub 的對外 HTTPS 連線與 HTTPS_PROXY 設定，再重新預覽。"},
 	"firstrun.fetch.version_not_found":  {"The package source has no such version. Check the exact version, then preview again.", "套件來源沒有這個版本。請確認完整版本，再重新預覽。"},
+	"firstrun.fetch.versions_heading":   {"Where to find versions", "到哪裡查版本"},
+	"firstrun.fetch.versions_column":    {"Versions are listed at", "版本列表"},
+	"firstrun.fetch.versions_current":   {"Only the version upstream publishes now. A preview of another version names it.", "只能取得上游目前發佈的版本。預覽其他版本時，會顯示目前的版本。"},
 	"firstrun.tailnet.off":              {"Tailnet discovery is off: Tailscale is not installed on this Hub, so the device registry is the only device list.", "這台 Hub 沒有使用 Tailnet 探索：Hub 上沒有安裝 Tailscale，所以名冊是唯一的機器清單。"},
 
 	// Machine flows: lifecycle.html, lifecycle_preview.html, tailnet.html,
