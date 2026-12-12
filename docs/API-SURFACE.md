@@ -23,7 +23,7 @@ These six operations are included in the 375-operation tally above (39 non-opera
 
 | Method | Operator download route | Authority / behavior |
 |---|---|---|
-| `POST` | `/machines/{id}/keyed-installer` | Admin, locked browser security profile and CSRF checks; form `token` + Linux `arch` (`amd64` / `arm64`); returns no-store archive embedding Hub URL and pending one-time token without redeeming it. Already included in the 306 operator tally. |
+| `POST` | `/machines/{id}/keyed-installer` | Admin, locked browser security profile and CSRF checks; form `token` + bundle key `arch` (`amd64` / `arm64` for Linux, `darwin-amd64` / `darwin-arm64` for macOS); returns no-store archive embedding Hub URL and pending one-time token without redeeming it. Already included in the 306 operator tally. |
 
 In local mode operator routes use a local admin session, including `/metrics`; in `both`, sessions precede eligible WhoIs fallback. Forwarded identity headers and machine/verifier bearers never authorize operators. The Tailscale-specific explanations below describe the advanced mode. See [Autopilot](AUTOPILOT.md) for setup, expiry, lockout and recovery.
 
@@ -531,9 +531,10 @@ AWX/AAP 接入時，runtime 用官方 REST API；inventory、template、credenti
 - unknown、資料來源壞掉與「真的為零」在 API 和畫面上是不同狀態。
 
 `POST /machines/{id}/keyed-installer` is an Admin-only browser endpoint with the
-locked security profile. It accepts `token` and Linux `arch` (`amd64` or `arm64`)
-in a form body and returns a non-cacheable bootstrap archive containing the Hub
-URL and a one-time enrollment token, without redeeming it. Invalid, used, expired,
+locked security profile. It accepts `token` and the bundle key `arch` (`amd64` or
+`arm64` for Linux, `darwin-amd64` or `darwin-arm64` for macOS) in a form body and
+returns a non-cacheable bootstrap archive containing the Hub URL and a one-time
+enrollment token beside the platform's installer, without redeeming it. Invalid, used, expired,
 revoked, or mismatched tickets return the same generic 404 response.
 
 ### Local account security (operator Admin)

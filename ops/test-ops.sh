@@ -1230,8 +1230,11 @@ EOF
 
 )
 
+# With "keyed", the directory is laid out as a keyed package: hub-url and
+# enroll-token beside the installer, which runs with no flags.
 macos_agent_installer_complete_fixture() {
-	local fixture="$TMP/macos-agent-installer-complete" mock home token log install_macos real_stat
+	local layout=${1:-generic} fixture mock home token log install_macos real_stat args
+	fixture="$TMP/macos-agent-installer-$layout"
 	mock="$fixture/mock"
 	home="$fixture/home"
 	token="$fixture/enroll-token"
@@ -1273,11 +1276,14 @@ macos_agent_installer_complete_fixture() {
 	cp "$INSTALL_AGENT_MACOS" "$install_macos"
 	chmod 0755 "$install_macos"
 
+	args=(--hub http://100.64.0.1:8787 --token-file "$token" --binary "$fixture/clawctl-agent")
+	if [[ "$layout" == keyed ]]; then
+		printf '%s\n' 'http://100.64.0.1:8787' >"$fixture/hub-url"
+		args=()
+	fi
 	HOME="$home" USER="fixture-user" AGENT_TEST_LOG="$log" \
 		LAUNCHCTL_TEST_LOG="$log" LAUNCHCTL_TEST_STATE="$fixture/launchd-state" \
-		PATH="$mock:$PATH" "$install_macos" \
-		--hub http://100.64.0.1:8787 --token-file "$token" \
-		--binary "$fixture/clawctl-agent" || return
+		PATH="$mock:$PATH" "$install_macos" "${args[@]}" || return
 	[[ -f "$home/Library/LaunchAgents/com.clawctl.agent.plist" ]] || return 91
 	! grep -Fq '@@' "$home/Library/LaunchAgents/com.clawctl.agent.plist" || return 92
 	grep -Fq "<string>$home/.local/bin/clawctl-agent</string>" "$home/Library/LaunchAgents/com.clawctl.agent.plist" || return 93
@@ -1288,6 +1294,12 @@ macos_agent_installer_complete_fixture() {
 	grep -Fq 'verify --hub http://100.64.0.1:8787 --since ' "$log" || return 98
 	grep -Fq 'bootstrap gui/' "$log" || return 99
 	grep -Fq 'kickstart -k gui/' "$log" || return 100
+	if [[ "$layout" == keyed ]]; then
+		grep -Fq "enroll --hub http://100.64.0.1:8787 --token-file $token" "$log" || return 101
+		[[ ! -e "$token" ]] || return 102
+	else
+		[[ -f "$token" ]] || return 103
+	fi
 }
 
 macos_installer_rejects_linux_fixture() {
@@ -1744,6 +1756,9 @@ expect 'agent installer completes Tailscale, enrollment, service and Hub receipt
 
 run macos_agent_installer_complete_fixture
 expect 'macOS install script substitutes all placeholders in launchd plist' 0 true
+
+run macos_agent_installer_complete_fixture keyed
+expect 'macOS keyed package installs with no flags and removes its enroll-token' 0 has 'Embedded enroll-token removed after successful enrollment.'
 
 run macos_installer_rejects_linux_fixture
 expect 'macOS install script indicates which script to run on Linux' 1 has 'On Linux run ./install-agent.sh'

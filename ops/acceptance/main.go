@@ -16,6 +16,15 @@
 //	go run ./ops/acceptance --agent build/clawctl-agent-linux-amd64 --work /tmp/acc/work \
 //	  -- build/clawctl-hub --db /tmp/acc/state/clawctl.sqlite
 //
+// With --keyed-installer (macOS only) the driver downloads this machine's
+// keyed installer from the Hub instead, extracts it with tar and runs
+// install-agent-macos.sh with no flags under /bin/bash, as an operator does
+// on a stock Mac. The installer enrolls with the embedded hub-url and
+// enroll-token, starts the LaunchAgent for the current user and verifies
+// check-in. The Hub's state directory needs the darwin agent bundles
+// (make agent-bundles-darwin). Run it only on a disposable machine such as a
+// CI runner: it installs the agent in the current user's home.
+//
 // Each run needs a new state directory and an empty work directory.
 package main
 
@@ -54,7 +63,11 @@ const (
 	hubStartLimit  = 90 * time.Second
 	onlineLimit    = 60 * time.Second
 	agentCmdLimit  = 3 * time.Minute
+	installLimit   = 5 * time.Minute
 	verifyDeadline = "2m"
+	// A keyed installer archive carries the agent binary.
+	maxResponseBytes = 64 << 20
+	launchdLabel     = "com.clawctl.agent"
 )
 
 // evidence is what the run proved, printed to the log and as annotations.
@@ -70,6 +83,7 @@ type evidence struct {
 
 type options struct {
 	agent string
+	keyed bool
 	work  string
 	hub   []string
 }
@@ -77,15 +91,21 @@ type options struct {
 func main() {
 	var opts options
 	flag.StringVar(&opts.agent, "agent", "", "clawctl-agent binary under test")
+	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: acceptance --agent PATH --work DIR -- HUB-COMMAND...")
+		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH | --keyed-installer) --work DIR -- HUB-COMMAND...")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	opts.hub = flag.Args()
-	if opts.agent == "" || opts.work == "" || len(opts.hub) == 0 {
+	oneAgentSource := (opts.agent != "") != opts.keyed
+	if !oneAgentSource || opts.work == "" || len(opts.hub) == 0 {
 		flag.Usage()
+		os.Exit(2)
+	}
+	if opts.keyed && runtime.GOOS != "darwin" {
+		fmt.Fprintln(os.Stderr, "--keyed-installer runs install-agent-macos.sh; run it on macOS")
 		os.Exit(2)
 	}
 	platform := runtime.GOOS + "/" + runtime.GOARCH
@@ -105,10 +125,6 @@ func main() {
 
 func run(opts options) (evidence, error) {
 	work, err := prepareWork(opts.work)
-	if err != nil {
-		return evidence{}, err
-	}
-	agent, err := filepath.Abs(opts.agent)
 	if err != nil {
 		return evidence{}, err
 	}
@@ -141,34 +157,19 @@ func run(opts options) (evidence, error) {
 	}
 	step("ticket", "machine "+machineID)
 
-	env := agentEnv(work)
-	tokenFile := filepath.Join(work, "enroll-token")
-	if err := writePrivateFile(tokenFile, []byte(token)); err != nil {
-		return evidence{}, fmt.Errorf("write token file: %w", err)
+	var verify string
+	var daemon *process
+	if opts.keyed {
+		defer stopLaunchAgent(work)
+		verify, err = hc.installKeyed(work, runtime.GOOS+"-"+runtime.GOARCH, machineID, token)
+	} else {
+		verify, daemon, err = enrollAndStart(opts.agent, work, base, machineID, token)
+		if daemon != nil {
+			defer daemon.stop()
+		}
 	}
-	out, err := agentCommand(agent, env, work, "enroll", "enroll", "--hub", base, "--token-file", tokenFile)
-	_ = os.Remove(tokenFile)
 	if err != nil {
 		return evidence{}, err
-	}
-	if !strings.Contains(out, machineID) {
-		return evidence{}, fmt.Errorf("enroll output does not name machine %s", machineID)
-	}
-	step("enroll", firstLine(out))
-
-	daemon, err := start("agent", []string{agent, "--console"}, env, filepath.Join(work, "agent.log"))
-	if err != nil {
-		return evidence{}, err
-	}
-	defer daemon.stop()
-	out, err = agentCommand(agent, env, work, "verify",
-		"verify", "--hub", base, "--timeout", verifyDeadline, "--require-platform-evidence")
-	if err != nil {
-		return evidence{}, err
-	}
-	verify := lastLine(out)
-	if !strings.HasPrefix(verify, "Hub ready: machine_id="+machineID+" ") {
-		return evidence{}, fmt.Errorf("verify did not report Hub ready for %s: %q", machineID, verify)
 	}
 	step("verify", verify)
 
@@ -178,6 +179,107 @@ func run(opts options) (evidence, error) {
 	}
 	ev.Verify = verify
 	return ev, nil
+}
+
+// enrollAndStart enrolls the agent binary in a home of its own, starts it in
+// the foreground and returns verify's Hub ready line.
+func enrollAndStart(agentPath, work, base, machineID, token string) (string, *process, error) {
+	agent, err := filepath.Abs(agentPath)
+	if err != nil {
+		return "", nil, err
+	}
+	env := agentEnv(work)
+	tokenFile := filepath.Join(work, "enroll-token")
+	if err := writePrivateFile(tokenFile, []byte(token)); err != nil {
+		return "", nil, fmt.Errorf("write token file: %w", err)
+	}
+	out, err := agentCommand(agent, env, work, "enroll", "enroll", "--hub", base, "--token-file", tokenFile)
+	_ = os.Remove(tokenFile)
+	if err != nil {
+		return "", nil, err
+	}
+	if !strings.Contains(out, machineID) {
+		return "", nil, fmt.Errorf("enroll output does not name machine %s", machineID)
+	}
+	step("enroll", firstLine(out))
+
+	daemon, err := start("agent", []string{agent, "--console"}, env, filepath.Join(work, "agent.log"))
+	if err != nil {
+		return "", nil, err
+	}
+	out, err = agentCommand(agent, env, work, "verify",
+		"verify", "--hub", base, "--timeout", verifyDeadline, "--require-platform-evidence")
+	if err != nil {
+		return "", daemon, err
+	}
+	verify := lastLine(out)
+	if !strings.HasPrefix(verify, "Hub ready: machine_id="+machineID+" ") {
+		return "", daemon, fmt.Errorf("verify did not report Hub ready for %s: %q", machineID, verify)
+	}
+	return verify, daemon, nil
+}
+
+// installKeyed downloads the keyed installer for the bundle key through the
+// ticket page's form, extracts it and runs the installer with no flags. It
+// returns the installer's Hub ready line.
+func (c *hubClient) installKeyed(work, key, machineID, token string) (string, error) {
+	form := url.Values{"token": {token}, "arch": {key}}
+	resp, archive, err := c.do(http.MethodPost, "/machines/"+url.PathEscape(machineID)+"/keyed-installer",
+		"application/x-www-form-urlencoded", []byte(form.Encode()), nil)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("POST keyed installer %s: HTTP %d %s", key, resp.StatusCode, firstLine(string(archive)))
+	}
+	step("keyed", fmt.Sprintf("%s, %d bytes, %s", key, len(archive), resp.Header.Get("Content-Disposition")))
+
+	dir := filepath.Join(work, "keyed")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", err
+	}
+	archivePath := filepath.Join(work, "keyed.tar.gz")
+	if err := writePrivateFile(archivePath, archive); err != nil {
+		return "", err
+	}
+	defer os.Remove(archivePath)
+	if out, err := processenv.CommandContext(context.Background(), "tar", "-xzf", archivePath, "-C", dir).CombinedOutput(); err != nil {
+		return "", fmt.Errorf("extract keyed installer: %v: %s", err, out)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), installLimit)
+	defer cancel()
+	// /bin/bash is the bash 3.2 a stock Mac runs the installer with.
+	cmd := processenv.CommandContext(ctx, "/bin/bash", "./install-agent-macos.sh")
+	cmd.Dir = dir
+	cmd.Env = processenv.WithoutSystemdNotifications(os.Environ())
+	out, err := cmd.CombinedOutput()
+	_ = os.WriteFile(filepath.Join(work, "install.log"), out, 0o600)
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return "", fmt.Errorf("install-agent-macos.sh: %v: %s", err, lastLine(text))
+	}
+	step("install", lastLine(text))
+	if _, err := os.Stat(filepath.Join(dir, "enroll-token")); !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("embedded enroll-token is still in %s after enrollment", dir)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "Hub ready: machine_id="+machineID+" ") {
+			return line, nil
+		}
+	}
+	return "", fmt.Errorf("installer did not report Hub ready for %s; see %s", machineID, filepath.Join(work, "install.log"))
+}
+
+// stopLaunchAgent stops the agent the keyed installer started and keeps its
+// log with the run's other logs.
+func stopLaunchAgent(work string) {
+	_ = processenv.CommandContext(context.Background(), "launchctl", "bootout", fmt.Sprintf("gui/%d/%s", os.Getuid(), launchdLabel)).Run()
+	if home, err := os.UserHomeDir(); err == nil {
+		if log, err := os.ReadFile(filepath.Join(home, "Library", "Logs", "clawctl", "agent.log")); err == nil {
+			_ = os.WriteFile(filepath.Join(work, "agent.log"), log, 0o600)
+		}
+	}
 }
 
 func prepareWork(dir string) (string, error) {
@@ -381,7 +483,7 @@ func (c *hubClient) do(method, path, contentType string, body []byte, header map
 		return nil, nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	return resp, data, err
 }
 
@@ -499,8 +601,10 @@ func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, erro
 	deadline := time.Now().Add(onlineLimit)
 	last := "no answer"
 	for time.Now().Before(deadline) {
-		if err := agent.exited(); err != nil {
-			return evidence{}, err
+		if agent != nil {
+			if err := agent.exited(); err != nil {
+				return evidence{}, err
+			}
 		}
 		resp, data, err := c.do(http.MethodGet, "/v1/operator/machines/"+url.PathEscape(machineID), "", nil, nil)
 		switch {

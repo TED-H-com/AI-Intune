@@ -39,11 +39,11 @@ func (s *Server) downloadKeyedInstaller(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
-	if s.agentBundles == nil || (arch != "amd64" && arch != "arm64") {
+	spec, ok := lookupAgentBundleSpec(arch)
+	if s.agentBundles == nil || !ok || spec.KeyedInstaller == "" {
 		http.Error(w, "Keyed installer unavailable", http.StatusNotFound)
 		return
 	}
-	spec, _ := lookupAgentBundleSpec(arch)
 	want, ok := s.agentBundles.items[arch]
 	if !ok {
 		http.Error(w, "Keyed installer unavailable", http.StatusNotFound)
@@ -71,19 +71,19 @@ func (s *Server) downloadKeyedInstaller(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Agent bootstrap unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	body, err := keyedAgentArchive(source, s.hubBase, token)
+	body, err := keyedAgentArchive(source, spec.KeyedInstaller, s.hubBase, token)
 	if err != nil {
 		http.Error(w, "Agent bootstrap unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	if err := s.operator.RecordKeyedInstallerDownload(operator.KeyedInstallerDownload{
-		MachineID: machineID, DisplayName: name, Arch: arch,
+		MachineID: machineID, DisplayName: name, OS: spec.OS, Arch: spec.Arch,
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	}); err != nil {
 		http.Error(w, "Keyed installer unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	filename := "clawctl-agent-" + keyedInstallerName(name) + "-linux-" + arch + ".tar.gz"
+	filename := "clawctl-agent-" + keyedInstallerName(name) + "-" + spec.OS + "-" + spec.Arch + ".tar.gz"
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, filename))
 	_, _ = w.Write(body)
@@ -108,7 +108,7 @@ func keyedInstallerName(name string) string {
 }
 
 // source has already passed the generic archive validator and pinned checksum.
-func keyedAgentArchive(source []byte, hub, token string) ([]byte, error) {
+func keyedAgentArchive(source []byte, installer, hub, token string) ([]byte, error) {
 	reader, err := gzip.NewReader(bytes.NewReader(source))
 	if err != nil {
 		return nil, err
@@ -127,7 +127,7 @@ func keyedAgentArchive(source []byte, hub, token string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if path.Base(header.Name) == "install-agent.sh" {
+		if path.Base(header.Name) == installer {
 			installerDir = path.Dir(header.Name)
 		}
 		if err := writer.WriteHeader(header); err != nil {

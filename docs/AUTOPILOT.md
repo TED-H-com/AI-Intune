@@ -1,6 +1,6 @@
 # Autopilot: local admin, public HTTPS, keyed installer
 
-The recommended OSS path is an Intune Autopilot-like flow: **register a device → download its keyed package → install → check in over HTTPS**. You run the Hub on Linux; endpoints need no tailnet membership or inbound control ports. This is the project's enrollment workflow, not Microsoft's Windows Autopilot service. The keyed package currently supports Linux amd64 and arm64.
+The recommended OSS path is an Intune Autopilot-like flow: **register a device → download its keyed package → install → check in over HTTPS**. You run the Hub on Linux; endpoints need no tailnet membership or inbound control ports. This is the project's enrollment workflow, not Microsoft's Windows Autopilot service. Keyed packages cover Linux and macOS on amd64 and arm64. The ticket page offers the macOS packages when the Hub has the darwin agent bundles: the Docker, Fly and Oracle Cloud images include them, and a source build adds them with `make agent-bundles-darwin`.
 
 ```text
 Operator browser -- HTTPS / session cookie --+
@@ -66,7 +66,7 @@ Use a Linux server with Docker Engine and the Compose plugin, a domain you contr
    ```
 
    Read the first-run setup URL and code from the Hub log. Visit `https://hub.example.com/setup`, enter the code, and create the admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: 12–256 bytes). Then scan/enter the TOTP secret in an authenticator app and save the recovery codes before continuing to the dashboard. Setup closes after the first account exists. Later visits use `/login`. If you supplied a setup code, use that value: it is not printed in the log. Protect access to the logs.
-4. In the Web console's enrollment workflow, register a machine, confirm creation, and download the **keyed Linux installer** for its architecture from the token result page. That response is the one-time secret delivery: keep the token/package private. Downloading does not redeem the ticket or extend its TTL. If the result is lost, revoke the pending ticket and issue a fresh one.
+4. In the Web console's enrollment workflow, register a machine, confirm creation, and download the **keyed installer** for its OS and architecture from the token result page (`linux/amd64`, `linux/arm64`, `darwin/amd64` or `darwin/arm64`). That response is the one-time secret delivery: keep the token/package private. Downloading does not redeem the ticket or extend its TTL. If the result is lost, revoke the pending ticket and issue a fresh one.
 5. Transfer the archive privately to that Linux endpoint. As the **non-root account that will run the agent**, with sudo available:
 
    ```bash
@@ -77,6 +77,16 @@ Use a Linux server with Docker Engine and the Compose plugin, a domain you contr
    ```
 
    Use the `arm64` archive for ARM. The archive extracts files directly into the chosen directory. The installer reads adjacent `hub-url` and mode-0600 `enroll-token` files. HTTPS automatically skips Tailscale installation/join; `--no-tailscale` explicitly skips it too (and can be used with an already reachable HTTP tailnet URL). Explicit `--hub` and `--token-file` flags override embedded values. The endpoint needs systemd, systemd-logind, sudo, and outbound HTTPS; the installer may install additional prerequisites. After success, delete the downloaded archive and any transfer copies. Open the machine page and verify a new Hub-received check-in and reported identity; installer exit alone is not fleet evidence.
+6. On a Mac, transfer the `darwin` archive the same way. As the **user who will run the agent**, not root and without sudo:
+
+   ```bash
+   mkdir -m 700 clawctl-enrollment
+   tar xzf /path/to/clawctl-agent-MACHINE-darwin-arm64.tar.gz -C clawctl-enrollment
+   cd clawctl-enrollment
+   ./install-agent-macos.sh
+   ```
+
+   Use the `amd64` archive for an Intel Mac. The installer reads the same adjacent `hub-url` and `enroll-token` files, installs the agent in `~/.local/bin`, enrolls, removes `enroll-token`, loads the `com.clawctl.agent` LaunchAgent for that user and waits for the Hub to receive a check-in. The Mac needs outbound HTTPS only; explicit `--hub` and `--token-file` flags override the embedded values. Delete the archive afterwards and check the machine page as in step 5.
 
 The initializer prepares the data volume as UID 65532, mode 0700, and seeds versioned agent bundles. Hub has **no published port** and no Tailscale socket. Caddy owns ports 80/443, certificate storage (`caddy_data`), and configuration storage (`caddy_config`). Its [automatic HTTPS](https://caddyserver.com/docs/automatic-https) obtains and renews certificates; its [reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) preserves Host for this HTTP upstream and supports WebSocket upgrades by default, including terminal WSS. No extra upgrade stanza is required. Forwarded headers do not supply Hub identity.
 
@@ -88,7 +98,7 @@ Use a separate Hub host and a non-root service account. The existing `ops/instal
 
 ```bash
 version=$(git rev-parse --short HEAD)
-make hub agent-bundles VERSION="$version"
+make hub agent-bundles agent-bundles-darwin VERSION="$version"
 install -d -m 755 "$HOME/.local/bin" "$HOME/.config/systemd/user"
 install -d -m 700 "$HOME/.config/clawctl" "$HOME/.local/share/clawctl"
 install -m 755 build/clawctl-hub "$HOME/.local/bin/clawctl-hub"
@@ -121,7 +131,7 @@ hub.example.com {
 }
 ```
 
-Do not add forwarded identity semantics. Follow steps 3–5 above for setup and enrollment after HTTPS is reachable.
+Do not add forwarded identity semantics. Follow steps 3–6 above for setup and enrollment after HTTPS is reachable.
 
 ## Quick start C: Fly.io
 
