@@ -256,8 +256,12 @@ func TestTheWindowIsSomethingTheAuditReaderCanActuallyAccept(t *testing.T) {
 // 數字因此只能是它真的排上去的那些——來源說的列數與畫面上的列數必須一樣，否則
 // 「這段期間只發生了這些」就是一句沒有根據的話。
 func TestARowTheHubCannotPlaceInTimeIsNotCountedAsIfItWere(t *testing.T) {
-	service, st, machineID, now := machineActionsFixture(t, "timeline-unplaced", enabledCheckin())
+	service, st, machineID, _ := machineActionsFixture(t, "timeline-unplaced", enabledCheckin())
 	startDiagnosticJob(t, service, machineID)
+	// The fixture's clock is truncated to the second before the job opens, so
+	// a job written after the next second boundary would fall outside a window
+	// that ends there. Read the timeline after the job instead.
+	now := time.Now().UTC().Add(time.Second)
 	before := sourceRead(t, timelineOf(t, service, machineID, now, 0), MachineTimelineSourceAction)
 	if before.Count == 0 {
 		t.Fatal("帳本上沒有操作員動作，這個測試測不到東西")
