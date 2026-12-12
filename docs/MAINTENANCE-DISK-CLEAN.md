@@ -95,6 +95,11 @@ prints for the file it was given. The job ships the conf and the digest. The
 agent checks the file it wrote. The summary echoes the digest. The Hub
 compares that echo to the assignment's expected digest.
 
+The job's `artifact_digest` is `sha256:` of the exact spec bytes the agent
+receives, as for every job without an artifact. The agent refuses a job whose
+`artifact_digest` does not match. The spec carries `config_digest`, so that pin
+covers it too.
+
 ## Protected names
 
 The list lives in `maintenance.BuiltinProtect` and in the script's

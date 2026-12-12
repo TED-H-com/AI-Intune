@@ -31,3 +31,4 @@ The release workflow reads that section as the release notes, so keep the headin
 
 - The console shows typed states instead of raw booleans and implementation copy (#191).
 - `publish-agent-bundles.sh` accepts the bundles that `make agent-bundles` builds. The bundle layout now lives in one file, `ops/agent-bundle-layout.txt` (#192).
+- Disk-clean dry runs, canaries, and rollouts run on real Agents. The Hub pinned each job to the config digest, so every Agent rejected it with `job without artifact must have digest matching spec sha256`; jobs now pin the spec digest.

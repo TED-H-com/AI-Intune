@@ -14,7 +14,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/compliance"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/maintenance"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -188,6 +190,75 @@ func TestNextJobIncludesArtifactDigest(t *testing.T) {
 	}
 	if _, ok := fields["artifact_digest"]; !ok {
 		t.Fatal("工作單 JSON 沒有 artifact_digest 欄位")
+	}
+}
+
+// The agent admits a job only when its pinned digest covers the exact spec it
+// is handed. A disk-clean dry run must reach the agent as a job it admits.
+func TestNextDiskCleanDryRunJobPassesAgentDigestAdmission(t *testing.T) {
+	f := newJobsFixture(t, "disk-host")
+	enabled := true
+	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: jobsTestNow, AgentVersion: "test",
+		BootID: "boot-disk", AgentSeq: 1, AgentStartedAt: jobsTestNow.Add(-time.Hour),
+		JobsEnabled: &enabled, MaintenanceDiskCleanV1: true,
+	}, jobsTestNow); err != nil {
+		t.Fatal(err)
+	}
+	svc := operator.New(f.store)
+	actor := operator.Actor{SourceKind: operator.SourceKindOperatorAPI, AuthSubject: "operator"}
+	dry := true
+	npm, pip, goc, thumb, trash, duT, duD := 0, 0, 0, 30, 30, 30, 2
+	profile := maintenance.Profile{
+		SchemaVersion: maintenance.SchemaVersion, Scope: maintenance.ScopeUser, DryRun: &dry,
+		Categories: []string{"user_tmp"}, TmpDirs: []string{"/tmp"}, TmpAgeDays: 7,
+		NpmCleanMinMB: &npm, PipCacheMinMB: &pip, GoCacheMinMB: &goc,
+		ThumbAgeDays: &thumb, TrashAgeDays: &trash, DuTimeoutS: &duT, DuDepth: &duD,
+		AttentionPct: 90, Mount: "/",
+	}
+	preview, err := svc.PreviewDiskCleanProfile("machine", f.machine.id, profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := svc.PublishDiskCleanProfile(operator.DiskCleanProfilePublishRequest{
+		ScopeType: "machine", ScopeID: f.machine.id, Profile: profile,
+		ExpectedRevision: &preview.CurrentRevision, PreviewDigest: preview.PreviewDigest,
+		ConfirmScopeID: f.machine.id, Reason: "publish disk-clean", IdempotencyKey: "pub-1", Actor: actor,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	machines := []string{f.machine.id}
+	dryPreview, err := svc.PreviewDiskCleanDryRun("machine", f.machine.id, published.Revision, machines)
+	if err != nil || len(dryPreview.Blockers) != 0 {
+		t.Fatalf("dry-run preview: %+v %v", dryPreview, err)
+	}
+	dryRun, err := svc.ApplyDiskCleanDryRun(operator.DiskCleanTargetApplyRequest{
+		ScopeType: "machine", ScopeID: f.machine.id, Revision: published.Revision, MachineIDs: machines,
+		PreviewDigest: dryPreview.PreviewDigest, ConfirmScopeID: f.machine.id,
+		Reason: "preview the cleanup", IdempotencyKey: "dry-1", Actor: actor,
+	})
+	if err != nil || len(dryRun.JobIDs) != 1 {
+		t.Fatalf("dry run: %+v %v", dryRun, err)
+	}
+
+	rec := requestJobAPI(t, f.mux, http.MethodGet, "/v1/jobs/next", f.machine.token, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("next job = %d: %s", rec.Code, rec.Body.String())
+	}
+	var job model.JobResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &job); err != nil {
+		t.Fatal(err)
+	}
+	if job.JobID != dryRun.JobIDs[0] || job.Irreversible {
+		t.Fatalf("next job is not the dry run: %+v", job)
+	}
+	if err := model.CheckJobDigest(job.ArtifactDigest, job.Spec); err != nil {
+		t.Fatalf("agent refuses the disk-clean dry run: %v (artifact_digest %s)", err, job.ArtifactDigest)
+	}
+	spec, err := maintenance.ParseSpec(job.Spec)
+	if err != nil || spec.ConfigDigest != published.ConfigDigest {
+		t.Fatalf("delivered spec config_digest %q, published %q: %v", spec.ConfigDigest, published.ConfigDigest, err)
 	}
 }
 

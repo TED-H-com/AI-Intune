@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -846,36 +844,9 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 		return
 	}
 
-	// ⚠ Hub 沒釘 digest 的單不准進 executor；否則產物可在 activation 前被掉包。
-	if job.ArtifactDigest == "" {
-		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed,
-			"Hub has no pinned artifact digest")
+	if err := model.CheckJobDigest(job.ArtifactDigest, job.Spec); err != nil {
+		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed, err.Error())
 		return
-	}
-	_, artifact, err := model.ParseJobSpec(job.Spec)
-	if err != nil {
-		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed,
-			"job spec is not valid JSON: "+err.Error())
-		return
-	}
-	if artifact != nil && artifact.SHA256 != "" {
-		if job.ArtifactDigest != "sha256:"+artifact.SHA256 {
-			// ⚠ 擋的是工作單 digest 與 spec 指向不同 artifact：若放行，下一刀的
-			// executor 可能驗 A 的 digest、卻依 spec 啟用 B 的 tarball。
-			r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed,
-				"pinned job digest does not match spec artifact")
-			return
-		}
-	} else {
-		sum := sha256.Sum256(job.Spec)
-		expected := "sha256:" + hex.EncodeToString(sum[:])
-		if job.ArtifactDigest != expected {
-			// ⚠ 擋的是無 artifact 工作單在 Hub 編碼後內容已變，卻仍沿用舊 digest；
-			// 這會讓 agent 對一份沒有被 Hub 釘住的 spec 動作。
-			r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed,
-				"job without artifact must have digest matching spec sha256")
-			return
-		}
 	}
 
 	jobCtx, cancelJob := context.WithCancel(ctx)
@@ -956,7 +927,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 	}
 
 	var state model.JobStateResponse
-	err = r.post(jobCtx, r.jobURL(job.JobID, "/complete"),
+	err := r.post(jobCtx, r.jobURL(job.JobID, "/complete"),
 		model.JobCompleteRequest{LeaseToken: lease.LeaseToken}, &state, http.StatusOK)
 	if err != nil {
 		var httpErr *hubHTTPError
