@@ -134,7 +134,7 @@ func TestTerminalOpenRouteRejectsCrossOriginBeforeTheHandler(t *testing.T) {
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), csrfDecisionCode) {
 		t.Fatalf("cross-origin status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), "沒有開啟終端") {
+	if strings.Contains(rec.Body.String(), "沒有開啟終端") || strings.Contains(rec.Body.String(), "Terminal not opened") {
 		t.Fatalf("cross-origin reached the open handler: %s", rec.Body.String())
 	}
 	calls := authorizer.snapshotCalls()

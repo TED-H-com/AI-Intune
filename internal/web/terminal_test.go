@@ -85,7 +85,7 @@ func TestTerminalPageNotFoundDoesNotDescribeTheMiss(t *testing.T) {
 	for _, test := range []struct {
 		name, path, body string
 	}{
-		{name: "unknown machine", path: "/machines/missing/terminals/session-owned", body: "名冊上沒有這台機器。"},
+		{name: "unknown machine", path: "/machines/missing/terminals/session-owned", body: "名冊裡找不到這台機器。"},
 		{name: "invalid session", path: "/machines/" + owned + "/terminals/" + strings.Repeat("s", sessionid.MaxLength+1), body: "找不到這個終端工作階段。請回到機器頁重新開啟。"},
 		{name: "other machine", path: "/machines/" + owned + "/terminals/session-other-machine", body: "找不到這個終端工作階段。請回到機器頁重新開啟。"},
 		{name: "closed", path: "/machines/" + owned + "/terminals/session-closed", body: "找不到這個終端工作階段。請回到機器頁重新開啟。"},
@@ -101,7 +101,9 @@ func TestTerminalPageNotFoundDoesNotDescribeTheMiss(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux := http.NewServeMux()
 	s.Routes(mux)
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/machines/"+owned+"/terminals/session-owned", nil))
+	unverified := httptest.NewRequest(http.MethodGet, "/machines/"+owned+"/terminals/session-owned", nil)
+	unverified.Header.Set("Accept-Language", "zh-Hant")
+	mux.ServeHTTP(rec, unverified)
 	assertTerminalNotFound(t, rec, "找不到這個終端工作階段。請回到機器頁重新開啟。")
 }
 
@@ -184,6 +186,9 @@ func terminalResponse(t *testing.T, s *Server, path string, verified bool) *http
 	s.Routes(mux)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, path, nil)
+	// These tests read the Traditional Chinese page; locale_jobs_test.go
+	// reads the English one.
+	req.Header.Set("Accept-Language", "zh-Hant")
 	if verified {
 		req = verifiedWebRequest(req, "example.com/cap/clawctl-operate")
 	}
@@ -273,16 +278,18 @@ func TestTerminalPageStatesLimitsAndDeadline(t *testing.T) {
 }
 
 func TestTerminalLimitText(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		30 * time.Minute:                      "30 分鐘",
-		12 * time.Hour:                        "12 小時",
-		90 * time.Minute:                      "1 小時 30 分鐘",
-		90 * time.Second:                      "1 分鐘 30 秒",
-		720 * time.Hour:                       "720 小時",
-		time.Hour + time.Minute + time.Second: "1 小時 1 分鐘 1 秒",
+	for d, want := range map[time.Duration][2]string{
+		30 * time.Minute:                      {"30 min", "30 分鐘"},
+		12 * time.Hour:                        {"12 hr", "12 小時"},
+		90 * time.Minute:                      {"1 hr 30 min", "1 小時 30 分鐘"},
+		90 * time.Second:                      {"1 min 30 sec", "1 分鐘 30 秒"},
+		720 * time.Hour:                       {"720 hr", "720 小時"},
+		time.Hour + time.Minute + time.Second: {"1 hr 1 min 1 sec", "1 小時 1 分鐘 1 秒"},
 	} {
-		if got := terminalLimitText(d); got != want {
-			t.Errorf("terminalLimitText(%v)=%q want %q", d, got, want)
+		for i, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+			if got := mustTextOf(t, terminalDuration(d), locale); got != want[i] {
+				t.Errorf("terminalDuration(%v) in %s=%q want %q", d, locale, got, want[i])
+			}
 		}
 	}
 }

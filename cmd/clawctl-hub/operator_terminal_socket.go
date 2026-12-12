@@ -29,22 +29,26 @@ const (
 	operatorTerminalBusyInitial     = 20 * time.Millisecond
 	operatorTerminalBusyMax         = 200 * time.Millisecond
 
-	operatorTerminalSessionMissing = "找不到這個終端工作階段。請回到機器頁重新開啟。"
-	operatorTerminalOriginRefused  = "這個終端只接受從 Hub 頁面開啟的連線。請從機器頁開啟終端。"
-	operatorTerminalOpenFailed     = "目前無法開啟終端。請回到機器頁再試一次。"
-	operatorTerminalUnavailable    = "終端目前無法使用。請稍後回到機器頁再開啟。"
+	// The reasons below are catalog sentences. Each renders in the language of
+	// the socket's upgrade request, which the browser sends with the same
+	// cookie and Accept-Language as the terminal page, so the page and its
+	// socket speak one language.
+	operatorTerminalSessionMissing = web.TerminalSessionMissing
+	operatorTerminalOriginRefused  = web.TerminalOriginRefused
+	operatorTerminalOpenFailed     = web.TerminalOpenFailed
+	operatorTerminalUnavailable    = web.TerminalUnavailable
 
-	operatorTerminalInputInvalid        = "這個終端收到無法處理的輸入，已結束。請回到機器頁重新開啟。"
-	operatorTerminalTooSlow             = "這個終端的輸出超過這一頁的接收速度，終端已結束。請回到機器頁重新開啟。"
-	operatorTerminalEnded               = "這個終端已結束，未再接受輸入。請回到機器頁重新開啟。"
-	operatorTerminalDisconnectedCopy    = "這個終端與機器的連線已中斷，終端已結束。請回到機器頁重新開啟。"
-	operatorTerminalRevoked             = "這個終端的存取權已撤銷，終端已結束。請回到機器頁。"
-	operatorTerminalAuthDown            = "Hub 目前無法確認操作者身分，終端已結束。請稍後回到機器頁重新開啟。"
-	operatorTerminalMachineFailed       = "這台機器的終端發生錯誤，終端已結束。請回到機器頁重新開啟。"
-	operatorTerminalNoLinkCopy          = "這台的終端連線目前沒有接上 Hub，這個終端已關閉。請確認機器上的 agent 與 bat-server 都在執行，再回到機器頁重新開啟。"
-	operatorTerminalDuplicateCopy       = "這個終端已在另一個分頁開啟，這一頁沒有連上它。請回到原本的分頁。"
-	operatorTerminalIdleTimeoutCopy     = "終端閒置逾時，已自動關閉。請回到機器頁重新開啟。"
-	operatorTerminalLifetimeReachedCopy = "終端已達最長使用時間，已自動關閉。請回到機器頁重新開啟。"
+	operatorTerminalInputInvalid        = web.TerminalInputInvalid
+	operatorTerminalTooSlow             = web.TerminalTooSlow
+	operatorTerminalEnded               = web.TerminalEnded
+	operatorTerminalDisconnectedCopy    = web.TerminalDisconnected
+	operatorTerminalRevoked             = web.TerminalAccessRevoked
+	operatorTerminalAuthDown            = web.TerminalAuthUnavailable
+	operatorTerminalMachineFailed       = web.TerminalMachineError
+	operatorTerminalNoLinkCopy          = web.TerminalNotLinked
+	operatorTerminalDuplicateCopy       = web.TerminalDuplicate
+	operatorTerminalIdleTimeoutCopy     = web.TerminalIdleTimeout
+	operatorTerminalLifetimeReachedCopy = web.TerminalLifetimeReached
 )
 
 // operatorTerminalEnd is the first reason a page socket stops. The zero value
@@ -243,27 +247,27 @@ func operatorTerminalOriginAllowed(r *http.Request, authority string, cloud ...c
 func (h *hub) handleOperatorTerminalSocket(w http.ResponseWriter, r *http.Request, authorizer operatorRequestAuthorizer, authority string, cloud ...cloudBoundaryConfig) {
 	principal, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || principal.TailnetUserID == "" {
-		http.Error(w, operatorTerminalSessionMissing, http.StatusNotFound)
+		operatorTerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
 		return
 	}
 	if !operatorTerminalOriginAllowed(r, authority, cloud...) {
-		http.Error(w, operatorTerminalOriginRefused, http.StatusForbidden)
+		operatorTerminalOriginRefused.Refuse(w, r, http.StatusForbidden)
 		return
 	}
 	machineID := r.PathValue("id")
 	sessionID := r.PathValue("session")
 	row, err := h.store.AgentSessionForOperator(machineID, sessionID, principal.TailnetUserID)
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, operatorTerminalSessionMissing, http.StatusNotFound)
+		operatorTerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
 		return
 	}
 	if err != nil {
 		log.Printf("cannot read terminal session: connection refused; please repair the database: %v", err)
-		http.Error(w, operatorTerminalOpenFailed, http.StatusInternalServerError)
+		operatorTerminalOpenFailed.Refuse(w, r, http.StatusInternalServerError)
 		return
 	}
 	if h.agentLinks == nil {
-		http.Error(w, operatorTerminalUnavailable, http.StatusServiceUnavailable)
+		operatorTerminalUnavailable.Refuse(w, r, http.StatusServiceUnavailable)
 		return
 	}
 
@@ -284,7 +288,7 @@ func (h *hub) handleOperatorTerminalSocket(w http.ResponseWriter, r *http.Reques
 	if settings.beforeOpenSession != nil {
 		settings.beforeOpenSession()
 	}
-	session := newOperatorTerminalSession(h, conn, row, settings)
+	session := newOperatorTerminalSession(h, conn, row, settings, r)
 	if time.Since(row.OpenedAt) >= settings.maxLifetime {
 		h.finishOperatorTerminalNow(session, conn, row.SessionID, operatorTerminalLifetimeReached, 0, false)
 		return
@@ -295,7 +299,7 @@ func (h *hub) handleOperatorTerminalSocket(w http.ResponseWriter, r *http.Reques
 		h.finishOperatorTerminalNow(session, conn, row.SessionID, operatorTerminalNoLink, 0, false)
 		return
 	case errors.Is(err, agentlink.ErrDuplicateSession):
-		h.refuseDuplicateOperatorTerminal(r.Context(), conn, row, settings)
+		h.refuseDuplicateOperatorTerminal(r, conn, row, settings)
 		return
 	case err != nil:
 		h.finishOperatorTerminalNow(session, conn, row.SessionID, operatorTerminalMachineError, 0, false)
@@ -326,14 +330,14 @@ func (h *hub) handleOperatorTerminalSocket(w http.ResponseWriter, r *http.Reques
 	session.shutdown(end, code)
 }
 
-func (h *hub) refuseDuplicateOperatorTerminal(ctx context.Context, conn *websocket.Conn, row store.AgentSessionResult, settings operatorTerminalSettings) {
-	closed := h.operatorTerminalDuplicateClosed(ctx, row, settings)
+func (h *hub) refuseDuplicateOperatorTerminal(page *http.Request, conn *websocket.Conn, row store.AgentSessionResult, settings operatorTerminalSettings) {
+	closed := h.operatorTerminalDuplicateClosed(page.Context(), row, settings)
 	end := operatorTerminalDuplicate
 	if closed {
 		end = operatorTerminalDuplicateEnded
 	}
 	// The other page still owns the row and the route.
-	if payload, ok := operatorTerminalPageFrame(end, 0); ok {
+	if payload, ok := operatorTerminalPageFrame(end, 0, page); ok {
 		writeCtx, cancel := context.WithTimeout(context.Background(), agentTerminalWriteTimeout)
 		_ = conn.Write(writeCtx, websocket.MessageText, payload)
 		cancel()
@@ -372,6 +376,10 @@ func (h *hub) operatorTerminalDuplicateClosed(ctx context.Context, row store.Age
 }
 
 func (h *hub) finishOperatorTerminalNow(session *operatorTerminalSession, conn *websocket.Conn, sessionID string, end operatorTerminalEnd, code int, closeRoute bool) {
+	var page *http.Request
+	if session != nil {
+		page = session.page
+	}
 	if session != nil {
 		session.mu.Lock()
 		if session.end == operatorTerminalRunning {
@@ -387,7 +395,7 @@ func (h *hub) finishOperatorTerminalNow(session *operatorTerminalSession, conn *
 	if closeRoute && h.agentLinks != nil {
 		h.agentLinks.CloseSessions([]string{sessionID}, operatorTerminalRegistryReason(end))
 	}
-	if payload, ok := operatorTerminalPageFrame(end, code); ok {
+	if payload, ok := operatorTerminalPageFrame(end, code, page); ok {
 		writeCtx, cancel := context.WithTimeout(context.Background(), agentTerminalWriteTimeout)
 		_ = conn.Write(writeCtx, websocket.MessageText, payload)
 		cancel()
@@ -449,7 +457,9 @@ func operatorTerminalRegistryReason(end operatorTerminalEnd) agentlink.CloseReas
 	return agentlink.ReasonAgentDisconnected
 }
 
-func operatorTerminalPageFrame(end operatorTerminalEnd, code int) ([]byte, bool) {
+// operatorTerminalPageFrame is the frame that tells the page why its terminal
+// stopped, in the language of page, the socket's upgrade request.
+func operatorTerminalPageFrame(end operatorTerminalEnd, code int, page *http.Request) ([]byte, bool) {
 	var (
 		payload []byte
 		err     error
@@ -458,29 +468,29 @@ func operatorTerminalPageFrame(end operatorTerminalEnd, code int) ([]byte, bool)
 	case operatorTerminalViewerClosed:
 		return nil, false
 	case operatorTerminalViewerInvalid:
-		payload, err = agentrelay.EncodePageError(operatorTerminalInputInvalid)
+		payload, err = agentrelay.EncodePageError(operatorTerminalInputInvalid.For(page))
 	case operatorTerminalViewerTooSlow:
-		payload, err = agentrelay.EncodePageError(operatorTerminalTooSlow)
+		payload, err = agentrelay.EncodePageError(operatorTerminalTooSlow.For(page))
 	case operatorTerminalExited:
 		payload, err = agentrelay.EncodePageExit(code)
 	case operatorTerminalExitWithoutCode, operatorTerminalAlreadyClosed, operatorTerminalDuplicateEnded:
-		payload, err = agentrelay.EncodePageError(operatorTerminalEnded)
+		payload, err = agentrelay.EncodePageError(operatorTerminalEnded.For(page))
 	case operatorTerminalDisconnected:
-		payload, err = agentrelay.EncodePageError(operatorTerminalDisconnectedCopy)
+		payload, err = agentrelay.EncodePageError(operatorTerminalDisconnectedCopy.For(page))
 	case operatorTerminalAccessRevoked:
-		payload, err = agentrelay.EncodePageError(operatorTerminalRevoked)
+		payload, err = agentrelay.EncodePageError(operatorTerminalRevoked.For(page))
 	case operatorTerminalAuthUnavailable:
-		payload, err = agentrelay.EncodePageError(operatorTerminalAuthDown)
+		payload, err = agentrelay.EncodePageError(operatorTerminalAuthDown.For(page))
 	case operatorTerminalMachineError:
-		payload, err = agentrelay.EncodePageError(operatorTerminalMachineFailed)
+		payload, err = agentrelay.EncodePageError(operatorTerminalMachineFailed.For(page))
 	case operatorTerminalNoLink:
-		payload, err = agentrelay.EncodePageError(operatorTerminalNoLinkCopy)
+		payload, err = agentrelay.EncodePageError(operatorTerminalNoLinkCopy.For(page))
 	case operatorTerminalDuplicate:
-		payload, err = agentrelay.EncodePageError(operatorTerminalDuplicateCopy)
+		payload, err = agentrelay.EncodePageError(operatorTerminalDuplicateCopy.For(page))
 	case operatorTerminalIdleTimeout:
-		payload, err = agentrelay.EncodePageError(operatorTerminalIdleTimeoutCopy)
+		payload, err = agentrelay.EncodePageError(operatorTerminalIdleTimeoutCopy.For(page))
 	case operatorTerminalLifetimeReached:
-		payload, err = agentrelay.EncodePageError(operatorTerminalLifetimeReachedCopy)
+		payload, err = agentrelay.EncodePageError(operatorTerminalLifetimeReachedCopy.For(page))
 	default:
 		return nil, false
 	}
@@ -547,6 +557,9 @@ type operatorTerminalSession struct {
 	machineID  string
 	operatorID string
 	settings   operatorTerminalSettings
+	// page is the socket's upgrade request. The reasons the session sends
+	// render in its language; nil reads English.
+	page *http.Request
 
 	mu          sync.Mutex
 	end         operatorTerminalEnd
@@ -566,10 +579,10 @@ type operatorTerminalSession struct {
 	hold       operatorTerminalHold
 }
 
-func newOperatorTerminalSession(h *hub, conn *websocket.Conn, row store.AgentSessionResult, settings operatorTerminalSettings) *operatorTerminalSession {
+func newOperatorTerminalSession(h *hub, conn *websocket.Conn, row store.AgentSessionResult, settings operatorTerminalSettings, page *http.Request) *operatorTerminalSession {
 	return &operatorTerminalSession{
 		hub: h, conn: conn, sessionID: row.SessionID, machineID: row.MachineID,
-		operatorID: row.OperatorTailnetUserID, settings: settings,
+		operatorID: row.OperatorTailnetUserID, settings: settings, page: page,
 		causeCh:    make(chan struct{}, 1),
 		readyCh:    make(chan struct{}),
 		frames:     make(chan operatorTerminalCommand, 1),
@@ -1059,7 +1072,7 @@ func (s *operatorTerminalSession) writeFinishBody(cmd operatorTerminalFinish) {
 	} else {
 		s.discardQueued()
 	}
-	if payload, ok := operatorTerminalPageFrame(cmd.end, cmd.code); ok {
+	if payload, ok := operatorTerminalPageFrame(cmd.end, cmd.code, s.page); ok {
 		_ = s.writePayload(payload)
 	}
 	_ = s.conn.Close(websocket.StatusNormalClosure, "")

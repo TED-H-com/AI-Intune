@@ -1,23 +1,23 @@
 {{define "diagnostic_noop_preview.html"}}{{template "head" .}}
 {{$p := .DiagnosticPreview}}
 <div class="page-heading"><div>
-  <h1>確認 {{$p.DisplayName}} 的診斷</h1>
-  <p>建立 1 張 noop 工作單；機器設定不變。</p>
+  <h1>{{.Locale.T "jobs.diagnostics.confirm.heading" $p.DisplayName}}</h1>
+  <p>{{.Locale.T "jobs.diagnostics.confirm.summary"}}</p>
 </div></div>
 
 <div class="panel">
 <table><tbody>
-  <tr><th style="width:220px">機器</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
-  <tr><th>逾時</th><td>{{$p.Timeout}} 秒</td></tr>
-  <tr><th>revision</th><td>{{$p.CurrentRevision}} → {{$p.PlannedRevision}}</td></tr>
-  <tr><th>工作單執行</th><td>{{$p.JobsEnabled}}</td></tr>
-  <tr><th>執行中的工作單</th><td>{{$p.ActiveJobCount}}</td></tr>
-  <tr><th>理由</th><td>{{$p.Reason}}</td></tr>
+  <tr><th style="width:220px">{{.Locale.T "jobs.column.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
+  <tr><th>{{.Locale.T "jobs.diagnostics.timeout"}}</th><td>{{.Locale.T "time.seconds" $p.Timeout}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$p.CurrentRevision}} → {{$p.PlannedRevision}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.diagnostics.execution"}}</th><td>{{.Locale.Text $p.JobsEnabled}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.diagnostics.active_jobs"}}</th><td>{{$p.ActiveJobCount}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.reason"}}</th><td>{{$p.Reason}}</td></tr>
 </tbody></table>
 </div>
 
 {{if $p.Blockers}}
-<div class="caveat"><ul>{{range $p.Blockers}}<li>{{.}}</li>{{end}}</ul></div>
+<div class="caveat"><ul>{{range $p.Blockers}}<li>{{$.Locale.Text .}}</li>{{end}}</ul></div>
 {{else}}
 <div class="panel">
   <form class="action-form" method="post" action="/machines/{{$p.MachineID}}/diagnostic-noop-jobs">
@@ -25,11 +25,11 @@
     <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
     <input type="hidden" name="idempotency_key" value="{{$p.IdempotencyKey}}">
     <input type="hidden" name="reason" value="{{$p.Reason}}">
-    <label><span class="field-label">確認機器名稱</span><input type="text" name="confirm" autocomplete="off" required aria-required="true"></label>
-    <button type="submit">建立診斷工作單</button>
+    <label><span class="field-label">{{.Locale.T "jobs.diagnostics.confirm_name"}}</span><input type="text" name="confirm" autocomplete="off" required aria-required="true"></label>
+    <button type="submit">{{.Locale.T "jobs.diagnostics.create"}}</button>
   </form>
 </div>
 {{end}}
 
-<p><a href="/machines/diagnostics">回診斷</a></p>
+<p><a href="/machines/diagnostics">{{.Locale.T "action.back.diagnostics"}}</a></p>
 {{template "foot" .}}{{end}}

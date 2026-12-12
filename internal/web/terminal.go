@@ -4,8 +4,6 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -14,42 +12,17 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/web/terminalassets"
 )
 
-const (
-	machineNotOnRoster     = "名冊上沒有這台機器。"
-	terminalSessionMissing = "找不到這個終端工作階段。請回到機器頁重新開啟。"
-)
-
 type terminalPage struct {
 	CSS   template.CSS
 	XTerm template.JS
 	Fit   template.JS
 	Page  template.JS
-	// IdleTimeout and MaxLifetime are zh-Hant durations ("30 分鐘",
-	// "1 小時 30 分鐘"); IdleTimeoutMS feeds the page's cosmetic idle warning.
-	IdleTimeout   string
-	MaxLifetime   string
+	// IdleTimeout and MaxLifetime render in the page's language ("30 min",
+	// "1 hr 30 min"); IdleTimeoutMS feeds the page's cosmetic idle warning.
+	IdleTimeout   terminalDuration
+	MaxLifetime   terminalDuration
 	IdleTimeoutMS int64
 	Deadline      string
-}
-
-// terminalLimitText renders a whole-second duration as zh-Hant without
-// rounding, so "90m" reads 1 小時 30 分鐘 rather than 1 小時.
-func terminalLimitText(d time.Duration) string {
-	d = d.Truncate(time.Second)
-	h := int64(d / time.Hour)
-	m := int64(d % time.Hour / time.Minute)
-	sec := int64(d % time.Minute / time.Second)
-	var parts []string
-	if h > 0 {
-		parts = append(parts, strconv.FormatInt(h, 10)+" 小時")
-	}
-	if m > 0 {
-		parts = append(parts, strconv.FormatInt(m, 10)+" 分鐘")
-	}
-	if sec > 0 || len(parts) == 0 {
-		parts = append(parts, strconv.FormatInt(sec, 10)+" 秒")
-	}
-	return strings.Join(parts, " ")
 }
 
 func terminalDocumentAssets() terminalPage {
@@ -74,7 +47,7 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	machine, err := s.store.GetMachine(r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, machineNotOnRoster, http.StatusNotFound)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
 		return
 	}
 	if err != nil {
@@ -86,19 +59,19 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 	// grammar would tell the caller which check failed.
 	sessionID := r.PathValue("session")
 	if !sessionid.Valid(sessionID) {
-		http.Error(w, terminalSessionMissing, http.StatusNotFound)
+		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
 		return
 	}
 	principal, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || principal.TailnetUserID == "" {
-		http.Error(w, terminalSessionMissing, http.StatusNotFound)
+		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
 		return
 	}
 	// The ledger column is the stable tailnet user id, not the login and not
 	// the audit subject prefix. Login equality is a different person.
 	session, err := s.store.AgentSessionForOperator(machine.MachineID, sessionID, principal.TailnetUserID)
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, terminalSessionMissing, http.StatusNotFound)
+		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
 		return
 	}
 	if err != nil {
@@ -107,19 +80,19 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	if session.MachineID != machine.MachineID || session.ClosedAt != nil ||
 		session.OperatorTailnetUserID != principal.TailnetUserID {
-		http.Error(w, terminalSessionMissing, http.StatusNotFound)
+		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
 		return
 	}
 	deadline := session.OpenedAt.Add(s.terminalMaxLifetime).Local().Format("2006-01-02 15:04")
 	assets := terminalDocumentAssets()
-	assets.IdleTimeout = terminalLimitText(s.terminalIdleTimeout)
-	assets.MaxLifetime = terminalLimitText(s.terminalMaxLifetime)
+	assets.IdleTimeout = terminalDuration(s.terminalIdleTimeout)
+	assets.MaxLifetime = terminalDuration(s.terminalMaxLifetime)
 	assets.IdleTimeoutMS = s.terminalIdleTimeout.Milliseconds()
 	assets.Deadline = deadline
 
 	s.render(w, r, "terminal.html", page{
-		Title: machine.DisplayName + " 的終端",
-		Now:   time.Now().Local().Format("2006-01-02 15:04"),
+		TitleText: localized("jobs.terminal.title", machine.DisplayName),
+		Now:       time.Now().Local().Format("2006-01-02 15:04"),
 		Machine: machinePageMachine{
 			MachineID: machine.MachineID, DisplayName: machine.DisplayName,
 		},

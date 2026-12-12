@@ -267,7 +267,7 @@ func TestFailedJobPageUsesOnlyRollbackEvidenceItActuallyHas(t *testing.T) {
 			if _, err := st.AdvanceJobByHub(jobID, deploy.Timeout, now.Add(time.Minute)); err != nil {
 				t.Fatalf("判工作單失敗：%v", err)
 			}
-			body := get(t, s, "/jobs/"+jobID)
+			body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 			if !strings.Contains(body, test.want) {
 				t.Fatalf("job 頁沒有正確 rollback 句子 %q", test.want)
 			}
@@ -307,7 +307,7 @@ func TestFailedJobPageExplainsRollbackOutsideVerificationWindow(t *testing.T) {
 		t.Fatalf("判工作單失敗：%v", err)
 	}
 
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, "最新 100 筆驗證結果裡沒有看到退回證據；更早的結果未顯示") {
 		t.Fatalf("頁面沒說這份驗證結果被切掉了。")
 	}
@@ -334,7 +334,7 @@ func TestJobPageManualInterventionAndEscapesVerificationOutput(t *testing.T) {
 	if _, err := st.AdvanceJobByHub(jobID, deploy.Timeout, now.Add(time.Minute)); err != nil {
 		t.Fatalf("判不可逆工作單逾時失敗：%v", err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, `<p class="st red">沒有回退證據</p>`) {
 		t.Error("manual_intervention 沒有顯示回退證據狀態")
 	}
@@ -360,7 +360,7 @@ func TestJobPageManualInterventionSaysWhereItStoppedFromEvidenceNotFromState(t *
 	if _, err := st.AdvanceJobByHub(jobID, deploy.Timeout, now.Add(time.Minute)); err != nil {
 		t.Fatalf("判不可逆工作單逾時失敗：%v", err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, "目前只有 stage 驗證") || strings.Contains(body, midway) {
 		t.Errorf("只有 stage 證據的不可逆單被寫成已知機器狀態：%s", sectionOf(t, body, "狀態", "desired spec"))
 	}
@@ -386,7 +386,7 @@ func TestJobPageManualInterventionSaysWhereItStoppedFromEvidenceNotFromState(t *
 	if _, err := st.AdvanceJobByHub(jobID2, deploy.Timeout, now2.Add(time.Minute)); err != nil {
 		t.Fatalf("判不可逆工作單逾時失敗：%v", err)
 	}
-	body = get(t, s, "/jobs/"+jobID2)
+	body = getInLanguage(t, s, "/jobs/"+jobID2, "zh-Hant")
 	if !strings.Contains(body, "尚無終態驗證證據") || strings.Contains(body, midway) || strings.Contains(body, "沒有切換過") {
 		t.Errorf("沒有證據的不可逆單講了它不知道的事：%s", sectionOf(t, body, "狀態", "desired spec"))
 	}
@@ -406,7 +406,7 @@ func TestSucceededJobPageDoesNotOverclaimIndependentEvidenceAndKeepsBothClocks(t
 	if _, err := st.MarkSucceededIfVerified(jobID, now); err != nil {
 		t.Fatalf("標成功失敗：%v", err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"已保存的驗證均通過",
 		"producer", "role", "provenance recorded",
@@ -432,7 +432,7 @@ func TestRejectedJobPageShowsStoredCodeAndHonestMissingDetail(t *testing.T) {
 	if _, err := st.AdvanceJobByAgent(jobID, machineID, token, deploy.Reject, now); err != nil {
 		t.Fatalf("推進 rejected 失敗：%v", err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, "拒絕碼 PRECONDITION_FAILED；來源 rejected-machine；detail —") {
 		t.Fatalf("拒絕頁沒有如實顯示有 code、沒 detail：%s", around(body, "拒絕碼"))
 	}
@@ -455,7 +455,7 @@ func TestRejectedJobPageLabelsAndEscapesAgentReportedDetail(t *testing.T) {
 	if _, err := st.AdvanceJobByAgent(jobID, machineID, token, deploy.Reject, now); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, "來源 rejected-detail-machine；detail（原文）：") || strings.Contains(body, malicious) ||
 		!strings.Contains(body, `<pre class="copy">&lt;script&gt;alert(&#34;RAW_REJECTION_DETAIL_SENTINEL&#34;)&lt;/script&gt;</pre>`) {
 		t.Fatalf("agent rejection detail was not explicitly labelled and escaped: %s", around(body, "拒絕碼"))
@@ -478,7 +478,7 @@ func TestRejectedJobPageDoesNotCallScrubbedDetailVerbatim(t *testing.T) {
 	if _, err := st.AdvanceJobByAgent(jobID, machineID, token, deploy.Reject, now); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if strings.Contains(body, "；detail（原文）：") ||
 		!strings.Contains(body, "；detail：") ||
 		!strings.Contains(body, "（含已替換的控制／非法字元）") {
@@ -499,7 +499,7 @@ func TestJobPageShowsRuleIDTruncationAt256Bytes(t *testing.T) {
 		"true", 0, "ok", "", true, now.Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, "（已截斷至 256 bytes；帳本原文 300 bytes）") ||
 		strings.Contains(body, "（已截斷至 16 KiB；帳本原文 300 bytes）") {
 		t.Fatalf("rule_id truncation label did not report its actual limit: %s",
@@ -518,7 +518,7 @@ func TestJobPagePreservesMultilineStdoutAndScrubsUnsafeControls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	want := "ActiveState=active\n\tMainPID=2424956�[31m�ExecStart=node"
 	if !strings.Contains(body, `<pre class="copy">`+want+`</pre>`) || strings.ContainsRune(body, '\x1b') {
 		t.Fatalf("multiline stdout was not preserved and safely scrubbed: %s", around(body, "ActiveState"))
@@ -543,7 +543,7 @@ func TestJobPageRendersTypedEvidenceWithTruncationAndProvenance(t *testing.T) {
 	if _, err := st.AdvanceJobByAgent(jobID, machineID, token, deploy.Reject, now); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"（已截斷至 16 KiB；帳本原文 ",
 		"（含已替換的控制／非法字元）",
@@ -567,7 +567,7 @@ func TestLeaseExpiredJobPageExplainsMachineStateIsStillUnknown(t *testing.T) {
 	if _, err := st.AdvanceJobByHub(jobID, deploy.LeaseLost, now.Add(time.Hour)); err != nil {
 		t.Fatalf("推進 lease_expired 失敗：%v", err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, "租約已過期") {
 		t.Error("lease_expired 頁沒有顯示租約狀態")
 	}
@@ -578,7 +578,9 @@ func TestJobPageNotFoundIs404(t *testing.T) {
 	mux := http.NewServeMux()
 	s.Routes(mux)
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/jobs/no-such-job", nil))
+	req := httptest.NewRequest("GET", "/jobs/no-such-job", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
+	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "找不到這張工作單") {
 		t.Fatalf("找不到 job 回應 %d：%s", rec.Code, rec.Body.String())
 	}

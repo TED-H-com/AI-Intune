@@ -203,7 +203,7 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 		t.Fatalf("apply 加 replay 寫了 %d 筆 audit，want 2", got)
 	}
 
-	page := doGet(t, s, "/jobs/"+jobID).Body.String()
+	page := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(page, "已發出，等它回報") {
 		t.Errorf("job 頁沒有顯示待回報的派工：\n%s", page)
 	}

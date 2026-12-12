@@ -1,9 +1,9 @@
 {{define "terminal.html"}}<!doctype html>
-<html lang="zh-Hant">
+<html lang="{{.Locale.Tag}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · AI-Intune</title>
+<title>{{.Locale.Title}} · AI-Intune</title>
 <style>{{.Terminal.CSS}}</style>
 <style>
 html,body{margin:0;height:100%;background:#1e1e1e;color:#f3f2f1}
@@ -16,10 +16,10 @@ h1{margin:0;padding:12px 14px 0;font-size:16px;font-weight:600}
 </style>
 </head>
 <body>
-<h1>{{.Machine.DisplayName}} 的終端</h1>
-<p id="terminal-impact" data-idle-timeout-ms="{{.Terminal.IdleTimeoutMS}}">關閉或重新整理這一頁，或連線中斷，都會結束這個終端裡正在執行的工作。</p>
-<p id="terminal-limits">閒置 {{.Terminal.IdleTimeout}}或開啟滿 {{.Terminal.MaxLifetime}}會自動關閉（本終端最晚 {{.Terminal.Deadline}} 結束）。</p>
-<p id="terminal-status">正在連線這個終端，目前不能輸入。</p>
+<h1>{{.Locale.T "jobs.terminal.title" .Machine.DisplayName}}</h1>
+<p id="terminal-impact" data-idle-timeout-ms="{{.Terminal.IdleTimeoutMS}}">{{.Locale.T "jobs.terminal.impact"}}</p>
+<p id="terminal-limits">{{.Locale.T "jobs.terminal.limits" .Terminal.IdleTimeout .Terminal.MaxLifetime .Terminal.Deadline}}</p>
+<p id="terminal-status" data-opened="{{.Locale.T "jobs.terminal.opened"}}" data-closed="{{.Locale.T "jobs.terminal.closed"}}" data-unavailable="{{.Locale.T "jobs.terminal.unavailable"}}" data-malformed="{{.Locale.T "jobs.terminal.malformed"}}" data-idle-warning="{{.Locale.T "jobs.terminal.idle_warning"}}" data-exited="{{.Locale.T "jobs.terminal.exited" "{code}"}}">{{.Locale.T "jobs.terminal.connecting"}}</p>
 <div id="terminal-stage"><div id="terminal"></div></div>
 <script>{{.Terminal.XTerm}}</script>
 <script>{{.Terminal.Fit}}</script>

@@ -1514,11 +1514,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	result, err := s.operator.JobDetail(r.PathValue("id"), now)
 	if errors.Is(err, store.ErrJobNotFound) {
-		http.Error(w, "找不到這張工作單。", http.StatusNotFound)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.detail.not_found"))
 		return
 	}
 	if errors.Is(err, operator.ErrInvalidJobRead) {
-		http.Error(w, "工作單 ID 不合法。", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.detail.invalid_id"))
 		return
 	}
 	if err != nil {
@@ -1527,11 +1527,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	}
 	evidence, err := s.operator.JobEvidence(operator.JobEvidenceRequest{JobID: r.PathValue("id")}, now)
 	if errors.Is(err, store.ErrJobNotFound) {
-		http.Error(w, "找不到這張工作單。", http.StatusNotFound)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.detail.not_found"))
 		return
 	}
 	if errors.Is(err, operator.ErrInvalidJobRead) {
-		http.Error(w, "工作單 ID 不合法。", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.detail.invalid_id"))
 		return
 	}
 	if err != nil {
@@ -1567,7 +1567,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, "job.html", page{
-		Title: "代理程式活動 " + short(result.Item.JobID, 8), Nav: "jobs-detail",
+		TitleText: localized("jobs.detail.title", short(result.Item.JobID, 8)), Nav: "jobs-detail",
 		Now: now.Local().Format("2006-01-02 15:04"), Job: view,
 	})
 }
@@ -2259,40 +2259,14 @@ var funcs = template.FuncMap{
 	"terminalOutcomeID":       terminalOutcomeID,
 	"promotionNextStepID":     promotionNextStepID,
 	"deploymentRollbackTexts": func() []localizedText { return deploymentRollback },
-	"jobLeaseLabel": func(status operator.JobLeaseStatus, expiresAt *time.Time, evaluatedAt time.Time) string {
-		switch status {
-		case operator.JobLeaseActive:
-			if expiresAt == nil {
-				return "租約狀態不完整"
-			}
-			remaining := expiresAt.Sub(evaluatedAt)
-			if remaining < 0 {
-				remaining = 0
-			}
-			return "租約剩 " + state.HumanDur(remaining)
-		case operator.JobLeaseExpired:
-			if expiresAt == nil {
-				return "租約已過期"
-			}
-			return "租約已過期 " + state.HumanDur(evaluatedAt.Sub(*expiresAt))
-		case operator.JobLeaseNone:
-			return "終態，不使用租約"
-		case operator.JobLeaseUnclaimed:
-			return "尚未取得租約"
-		default:
-			return "租約未知"
-		}
-	},
-	"short": short,
+	"short":                   short,
 	"intOrDash": func(v *int) any {
 		if v == nil {
 			return "—"
 		}
 		return *v
 	},
-	"independentVerdictLabel": independentVerdictLabel,
 	"independentVerdictClass": independentVerdictClass,
-	"assignmentStateLabel":    assignmentStateLabel,
 	"assignmentStateClass":    assignmentStateClass,
 	// hubEventLabelID is "" for a kind the catalog has no label for; the page
 	// shows that kind as data.
@@ -2447,26 +2421,6 @@ func severityLabelID(n int) string {
 	}
 }
 
-// independentVerdictLabel names which of the eight the verdict is. Six of them
-// are neither a pass nor a rule failure, so each gets its own sentence about what
-// the second producer's rows show. Every sentence attributes the claim to the
-// producer that wrote it; none of them promotes a report into a conclusion
-// about the job.
-//
-// The sentences live in the catalog (independentVerdictLabelIDs); this is
-// their Traditional Chinese wording for pages not yet localized.
-func independentVerdictLabel(verdict string) string {
-	id, ok := independentVerdictLabelIDs[verdict]
-	if !ok {
-		return verdict
-	}
-	label, err := navigationLocaleTraditionalChinese.text(id)
-	if err != nil {
-		return verdict
-	}
-	return label
-}
-
 // independentVerdictLabelIDs names the catalog sentence of each verdict.
 // ⚠ passed 不可以寫成「digest 與這張工作單相同」。沒有回報 digest 的列一樣會落到
 // passed，而那是「沒有比過」，不是「比過而且一樣」。把沒比過講成相同，
@@ -2495,24 +2449,6 @@ func independentVerdictClass(verdict string) string {
 		return "st grey"
 	default:
 		return "st grey"
-	}
-}
-
-// assignmentStateLabel names what is still owed. absent verdicts are the
-// common case on a young fleet, and without these an operator cannot tell
-// "nobody was asked" from "somebody was asked and has not answered".
-func assignmentStateLabel(state string) string {
-	switch state {
-	case operator.JobAssignmentReported:
-		return "已送出獨立證據"
-	case operator.JobAssignmentProducerRevoked:
-		return "指派的 verifier 已撤銷，不會再回報"
-	case operator.JobAssignmentWaitingForJob:
-		return "等這張工作單結束才會發出"
-	case operator.JobAssignmentAwaitingReport:
-		return "已發出，等它回報"
-	default:
-		return state
 	}
 }
 
