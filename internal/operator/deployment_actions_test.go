@@ -289,6 +289,109 @@ func TestPreviewDeploymentCreateShowsUnknownForMalformedOrStaleCurrentVersion(t 
 	}
 }
 
+// node_version is machine-supplied. A malformed value is an unknown Node for
+// that one machine, which is excluded as unknown_node; the rest of the channel
+// is still planned and created.
+func TestDeploymentCreateExcludesOnlyTheMachineWithAMalformedNodeVersion(t *testing.T) {
+	for _, tc := range []struct{ name, nodeVersion string }{
+		{"escape sequence", "v24.15.0\x1b[2J"},
+		{"trailing newline", "v24.15.0\n"},
+		{"oversized", "v24.15." + strings.Repeat("0", 128)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := newDeploymentOperatorStore(t)
+			now := time.Now().UTC().Truncate(time.Second)
+			if err := prepareDeploymentObservationPolicy(st, now.Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			observeDeploymentMachine(t, st, "machine-a", "alpha", "canary", "v24.15.0", "", now)
+			observeDeploymentMachine(t, st, "machine-b", "beta", "canary", tc.nodeVersion, "", now)
+			artifactDir := t.TempDir()
+			record := writeDeploymentArtifact(t, artifactDir, deploymentTestVersion, ">=24.15.0 <25", now.Add(-time.Hour))
+			svc := NewWithArtifacts(st, artifactDir)
+			plan := DeploymentCreatePreviewRequest{
+				Channel: "canary", Version: deploymentTestVersion, ArtifactSHA256: record.SHA256,
+				BatchSize: 1, ExecutionTimeoutSeconds: 600,
+			}
+			preview, err := svc.PreviewDeploymentCreate(plan, now)
+			if err != nil {
+				t.Fatalf("preview: %v", err)
+			}
+			if !preview.CreateAllowed || preview.Impact != 1 || preview.UnknownNodes != 1 || len(preview.Targets) != 2 {
+				t.Fatalf("preview=%+v", preview)
+			}
+			alpha, beta := preview.Targets[0], preview.Targets[1]
+			if alpha.MachineID != "machine-a" || alpha.BatchNo != 1 || alpha.ExcludedReason != nil ||
+				alpha.NodeVersion == nil || *alpha.NodeVersion != "v24.15.0" {
+				t.Errorf("good machine target=%+v", alpha)
+			}
+			if beta.MachineID != "machine-b" || beta.BatchNo != 0 || beta.NodeVersion != nil ||
+				beta.ExcludedReason == nil || *beta.ExcludedReason != "unknown_node" {
+				t.Errorf("malformed machine target=%+v", beta)
+			}
+			created, err := svc.ApplyDeploymentCreate(DeploymentCreateApplyRequest{
+				DeploymentCreatePreviewRequest: plan, PreviewDigest: preview.PreviewDigest,
+				ConfirmChannel: "canary", ConfirmVersion: deploymentTestVersion,
+				Reason: "one machine reports a malformed node version", IdempotencyKey: "deployment-create-malformed-node",
+				Actor: verifiedDeploymentActor(),
+			})
+			if err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			if len(created.Jobs) != 1 || created.Jobs[0].MachineID != "machine-a" {
+				t.Fatalf("created jobs=%+v", created.Jobs)
+			}
+		})
+	}
+}
+
+// Retry re-plans the failed machines from fresh facts, so the same malformed
+// node_version excludes that one machine there too.
+func TestDeploymentRetryExcludesOnlyTheMachineWithAMalformedNodeVersion(t *testing.T) {
+	st := newDeploymentOperatorStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := prepareDeploymentObservationPolicy(st, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	observeDeploymentMachine(t, st, "machine-a", "alpha", "canary", "v24.15.0", "", now.Add(-2*time.Minute))
+	observeDeploymentMachine(t, st, "machine-b", "beta", "canary", "v24.15.0", "", now.Add(-2*time.Minute))
+	artifactDir := t.TempDir()
+	record := writeDeploymentArtifact(t, artifactDir, deploymentTestVersion, ">=24.15.0 <25", now.Add(-time.Hour))
+	material, err := artifact.ResolveOpenClawMaterialContext(context.Background(), artifactDir, deploymentTestVersion, record.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, jobs, err := st.CreateDeployment(store.NewDeployment{
+		Channel: "canary", ResourceKind: "openclaw", ResourceID: "openclaw",
+		Spec: material.Spec, BatchSize: 2, CreatedBy: "retry-malformed-node-fixture",
+		Targets: []store.NewDeploymentTarget{{MachineID: "machine-a", BatchNo: 1}, {MachineID: "machine-b", BatchNo: 1}},
+		Job:     store.NewJob{ArtifactDigest: material.Digest, ExecutionTimeout: 600},
+	})
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("parent=%+v jobs=%d err=%v", parent, len(jobs), err)
+	}
+	markDeploymentJobTerminal(t, st, jobs[0].JobID, deploy.Failed)
+	markDeploymentJobTerminal(t, st, jobs[1].JobID, deploy.Failed)
+	pauseDeploymentForAction(t, st, parent.DeploymentID)
+	observeDeploymentMachine(t, st, "machine-b", "beta", "canary", "v24.15.0\x1b[2J", "", now.Add(-time.Minute))
+
+	preview, err := NewWithArtifacts(st, artifactDir).PreviewDeploymentRetry(
+		DeploymentRetryPreviewRequest{DeploymentID: parent.DeploymentID}, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("retry preview: %v", err)
+	}
+	if !preview.Eligibility.Eligible || len(preview.Targets) != 2 {
+		t.Fatalf("retry preview=%+v", preview)
+	}
+	alpha, beta := preview.Targets[0], preview.Targets[1]
+	if alpha.MachineID != "machine-a" || alpha.BatchNo != 1 || alpha.ExcludedReason != nil {
+		t.Errorf("good machine target=%+v", alpha)
+	}
+	if beta.MachineID != "machine-b" || beta.BatchNo != 0 || beta.ExcludedReason == nil || *beta.ExcludedReason != "unknown_node" {
+		t.Errorf("malformed machine target=%+v", beta)
+	}
+}
+
 func TestDeploymentContinuePreviewApplyAndReplayDoNotReopenBatch(t *testing.T) {
 	svc, st, artifactDir, record, parent, jobs := deploymentActionFixture(t, 2, 1)
 	markDeploymentJobTerminal(t, st, jobs[0].JobID, deploy.Succeeded)
