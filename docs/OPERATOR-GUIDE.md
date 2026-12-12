@@ -2,7 +2,7 @@
 
 This guide covers daily work on a running Hub. Each section names the console page and the equivalent `clawctl-hub` commands. To install a Hub and enroll the first machine, follow [AUTOPILOT.md](AUTOPILOT.md).
 
-The CLI commands below discover the authenticated Hub and use the same application services as the console. An explicit `--db` selects the stopped-service break-glass path instead. The full route and command list is in [API-SURFACE.md](API-SURFACE.md).
+The CLI commands below discover the authenticated Hub and use the same application services as the console. An explicit `--db` selects the stopped-service break-glass path instead. The full route and command list is in [API-SURFACE.md](API-SURFACE.md). To call the operator API from your own tools, use the [OpenAPI 3.1 description](openapi/operator-v1.json); a running Hub also serves it at `/v1/operator/openapi.json`.
 
 ## What the Hub records
 

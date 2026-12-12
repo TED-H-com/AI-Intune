@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Added
+
+- An OpenAPI 3.1 description of the operator API in `docs/openapi/operator-v1.json`, served by the Hub at `GET /v1/operator/openapi.json` with the same sign-in or service token as other reads. It covers every operator JSON route with parameters, request bodies, success responses, the shared error envelope and both security schemes; tests fail when the router and the document disagree, or when a Hub response for machines, machine evidence, jobs, deployments, compliance, the software report or stale machines carries a field the document does not describe.
+
 ### Changed
 
 - The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
