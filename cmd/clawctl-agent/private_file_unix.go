@@ -9,27 +9,62 @@ import (
 	"path/filepath"
 )
 
+// privateFileReadAttempts bounds how often readPrivateRegularFile starts over
+// when another private regular file replaces the path between its Lstat and
+// Open. The running Agent saves agent.json by rename on its first check-in and
+// on every settings or execution policy change, so a concurrent reader such as
+// verify can see one replacement.
+const privateFileReadAttempts = 3
+
+var errPrivateFileChanged = errors.New("credential file changed or became non-private while opening")
+
+// lstatPrivateFile is os.Lstat. Tests replace it to swap the file between the
+// Lstat and the Open.
+var lstatPrivateFile = os.Lstat
+
 func readPrivateRegularFile(path string) ([]byte, error) {
-	before, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
+	for attempt := 1; ; attempt++ {
+		body, replaced, err := readPrivateRegularFileOnce(path)
+		if !replaced {
+			return body, err
+		}
+		if attempt == privateFileReadAttempts {
+			return nil, errPrivateFileChanged
+		}
 	}
-	if !before.Mode().IsRegular() || before.Mode().Perm()&0o077 != 0 {
-		return nil, errPrivateRegularFile
+}
+
+// readPrivateRegularFileOnce reports replaced when the path named one private
+// regular file at Lstat and another one at Open.
+func readPrivateRegularFileOnce(path string) ([]byte, bool, error) {
+	before, err := lstatPrivateFile(path)
+	if err != nil {
+		return nil, false, err
+	}
+	if !privateRegularFile(before) {
+		return nil, false, errPrivateRegularFile
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer file.Close()
 	after, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if !after.Mode().IsRegular() || after.Mode().Perm()&0o077 != 0 || !os.SameFile(before, after) {
-		return nil, errors.New("credential file changed or became non-private while opening")
+	if !privateRegularFile(after) {
+		return nil, false, errPrivateFileChanged
 	}
-	return io.ReadAll(file)
+	if !os.SameFile(before, after) {
+		return nil, true, nil
+	}
+	body, err := io.ReadAll(file)
+	return body, false, err
+}
+
+func privateRegularFile(info os.FileInfo) bool {
+	return info.Mode().IsRegular() && info.Mode().Perm()&0o077 == 0
 }
 
 func writePrivateFile(path string, body []byte) error {
