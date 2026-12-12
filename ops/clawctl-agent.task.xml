@@ -1,30 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  User scheduled task, not a machine-wide service. Coding CLI credentials belong
-  to the interactive user; a SYSTEM service would expand that authority.
+  Scheduled task for the installing user, not a machine-wide service. Coding CLI
+  credentials and installs belong to that user; a SYSTEM service would see other
+  files and expand that authority.
 
-  LogonTrigger is the LaunchAgent analog. There is no systemd linger equivalent
-  here: the task runs in the user logon session.
+  S4U runs the task as that user whether or not anyone is signed in, without a
+  stored password. The process has the user's profile and local files, but no
+  network credentials, EFS files or DPAPI secrets.
 
-  RestartOnFailure Interval PT1M Count 3 is the closest KeepAlive analog
-  Task Scheduler exposes. ExecutionTimeLimit PT0S means no time limit.
-  There is no WatchdogSec, CPUQuota, or MemoryMax equivalent.
+  BootTrigger starts the agent at system startup and LogonTrigger at the user's
+  sign-in. The repeating TimeTrigger is the KeepAlive analog: every minute it
+  starts the agent again if it is not running, and IgnoreNew drops the start
+  while it runs. RestartOnFailure does not restart a process that exited.
+  ExecutionTimeLimit PT0S means no time limit. There is no WatchdogSec,
+  CPUQuota, or MemoryMax equivalent.
 -->
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <URI>\clawctl\clawctl-agent</URI>
   </RegistrationInfo>
   <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+      <Delay>PT30S</Delay>
+    </BootTrigger>
     <LogonTrigger>
       <Enabled>true</Enabled>
       <Delay>PT30S</Delay>
       <UserId>@@CLAWCTL_AGENT_USER_SID@@</UserId>
     </LogonTrigger>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2000-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
   </Triggers>
   <Principals>
     <Principal id="Author">
       <UserId>@@CLAWCTL_AGENT_USER_SID@@</UserId>
-      <LogonType>InteractiveToken</LogonType>
+      <LogonType>S4U</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>
@@ -45,10 +62,6 @@
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <RestartOnFailure>
-      <Interval>PT1M</Interval>
-      <Count>3</Count>
-    </RestartOnFailure>
   </Settings>
   <Actions Context="Author">
     <Exec>

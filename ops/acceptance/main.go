@@ -25,6 +25,18 @@
 // (make agent-bundles-darwin). Run it only on a disposable machine such as a
 // CI runner: it installs the agent in the current user's home.
 //
+// With --windows-installer (Windows only) the driver stages the agent under
+// test with the windows rows of ops/agent-bundle-layout.txt and runs
+// install-agent-windows.ps1 under Windows PowerShell. It then puts the logon
+// task of earlier releases in place with the agent running, and installs
+// again over it. Task Scheduler's own state must then show one agent, started
+// by the Task Scheduler service from the installed binary, as this user in
+// session 0, under an S4U task with boot, logon and repeating triggers. The
+// driver stops that agent and requires Task Scheduler to start it again and
+// the Hub to receive a check-in after the stop. Run it as an administrator on
+// a disposable machine such as a CI runner: it installs the agent in the
+// current user's profile.
+//
 // Each run needs a new state directory and an empty work directory.
 package main
 
@@ -79,33 +91,41 @@ type evidence struct {
 	Platform    string
 	LastCheckin string
 	Verify      string
+	// Scheduler is what Task Scheduler showed with --windows-installer.
+	Scheduler []string
 }
 
 type options struct {
-	agent string
-	keyed bool
-	work  string
-	hub   []string
+	agent            string
+	keyed            bool
+	windowsInstaller bool
+	work             string
+	hub              []string
 }
 
 func main() {
 	var opts options
 	flag.StringVar(&opts.agent, "agent", "", "clawctl-agent binary under test")
 	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")
+	flag.BoolVar(&opts.windowsInstaller, "windows-installer", false, "install --agent with install-agent-windows.ps1 and check the scheduled task (Windows)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH | --keyed-installer) --work DIR -- HUB-COMMAND...")
+		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer] | --keyed-installer) --work DIR -- HUB-COMMAND...")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	opts.hub = flag.Args()
 	oneAgentSource := (opts.agent != "") != opts.keyed
-	if !oneAgentSource || opts.work == "" || len(opts.hub) == 0 {
+	if !oneAgentSource || (opts.windowsInstaller && opts.agent == "") || opts.work == "" || len(opts.hub) == 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
 	if opts.keyed && runtime.GOOS != "darwin" {
 		fmt.Fprintln(os.Stderr, "--keyed-installer runs install-agent-macos.sh; run it on macOS")
+		os.Exit(2)
+	}
+	if opts.windowsInstaller && runtime.GOOS != "windows" {
+		fmt.Fprintln(os.Stderr, "--windows-installer runs install-agent-windows.ps1; run it on Windows")
 		os.Exit(2)
 	}
 	platform := runtime.GOOS + "/" + runtime.GOARCH
@@ -118,9 +138,11 @@ func main() {
 	summary := fmt.Sprintf("machine=%s state=%s os=%q arch=%s platform=%s last_checkin=%s",
 		ev.MachineID, ev.State, ev.OS, ev.Arch, ev.Platform, ev.LastCheckin)
 	fmt.Printf("acceptance %s: PASS: %s\n", platform, summary)
-	fmt.Printf("acceptance %s: verify: %s\n", platform, ev.Verify)
 	annotate("notice", platform, summary)
-	annotate("notice", platform, "verify: "+ev.Verify)
+	for _, line := range append([]string{"verify: " + ev.Verify}, ev.Scheduler...) {
+		fmt.Printf("acceptance %s: %s\n", platform, line)
+		annotate("notice", platform, line)
+	}
 }
 
 func run(opts options) (evidence, error) {
@@ -162,6 +184,9 @@ func run(opts options) (evidence, error) {
 	if opts.keyed {
 		defer stopLaunchAgent(work)
 		verify, err = hc.installKeyed(work, runtime.GOOS+"-"+runtime.GOARCH, machineID, token)
+	} else if opts.windowsInstaller {
+		defer stopWindowsTask(work)
+		verify, err = installWindows(opts.agent, work, machineID, base, token)
 	} else {
 		verify, daemon, err = enrollAndStart(opts.agent, work, base, machineID, token)
 		if daemon != nil {
@@ -173,11 +198,34 @@ func run(opts options) (evidence, error) {
 	}
 	step("verify", verify)
 
+	var scheduler []string
+	if opts.windowsInstaller {
+		var stoppedAt time.Time
+		scheduler, stoppedAt, err = checkWindowsTask(work)
+		if err != nil {
+			return evidence{}, err
+		}
+		for _, line := range scheduler {
+			step("task", line)
+		}
+		agent := filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "bin", "clawctl-agent.exe")
+		out, err := agentCommand(agent, os.Environ(), work, "verify-restart", "verify", "--hub", base,
+			"--since", stoppedAt.Format(time.RFC3339), "--timeout", verifyDeadline, "--require-platform-evidence")
+		if err != nil {
+			return evidence{}, err
+		}
+		if verify = lastLine(out); !strings.HasPrefix(verify, "Hub ready: machine_id="+machineID+" ") {
+			return evidence{}, fmt.Errorf("verify after the restart did not report Hub ready for %s: %q", machineID, verify)
+		}
+		step("verify", "after restart: "+verify)
+	}
+
 	ev, err := hc.waitOnline(machineID, daemon)
 	if err != nil {
 		return evidence{}, err
 	}
 	ev.Verify = verify
+	ev.Scheduler = scheduler
 	return ev, nil
 }
 
