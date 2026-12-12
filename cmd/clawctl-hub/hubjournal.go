@@ -5,7 +5,6 @@ import (
 	"log"
 	"time"
 
-	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -43,19 +42,38 @@ func hubLoopGaps(wall, mono, took time.Duration) []hubGap {
 	var out []hubGap
 	if d := wall - mono; d > clockJumpTolerance {
 		out = append(out, hubGap{store.HubClockJump,
-			fmt.Sprintf("clock_jump=%s", state.HumanDur(d))})
+			fmt.Sprintf("clock_jump=%s", journalDuration(d))})
 	}
 	if idle := mono - took; idle > 3*reconcileEvery {
 		out = append(out, hubGap{store.HubLoopStall,
 			fmt.Sprintf("loop_stall=%s; interval=%s",
-				state.HumanDur(idle), state.HumanDur(reconcileEvery))})
+				journalDuration(idle), journalDuration(reconcileEvery))})
 	}
 	if took > reconcileEvery {
 		out = append(out, hubGap{store.HubReconcileSlow,
 			fmt.Sprintf("reconcile_duration=%s; interval=%s",
-				state.HumanDur(took), state.HumanDur(reconcileEvery))})
+				journalDuration(took), journalDuration(reconcileEvery))})
 	}
 	return out
+}
+
+// journalDuration writes a length of time for a journal entry in English, on
+// the same thresholds the console uses: seconds under a minute, minutes under
+// an hour, tenths of an hour under two days, then whole days.
+func journalDuration(d time.Duration) string {
+	if d < 0 {
+		d = -d
+	}
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%.1fh", d.Hours())
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
 }
 
 // journal 寫一筆到 hub_events。⚠ 寫不進去只記 log，不能讓 Hub 因為
@@ -78,7 +96,7 @@ func (h *hub) journalStart(now time.Time) {
 		detail += "previous_alive none"
 	default:
 		detail += fmt.Sprintf("gap=%s; previous_alive=%s",
-			state.HumanDur(now.Sub(last)), last.Local().Format("01-02 15:04:05"))
+			journalDuration(now.Sub(last)), last.Local().Format("01-02 15:04:05"))
 	}
 	h.journal(store.HubStarted, detail, now)
 }
