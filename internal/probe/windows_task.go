@@ -26,6 +26,16 @@ type windowsTaskView struct {
 	LastRun time.Time
 }
 
+// runningSince reports a running agent task as active since started, the
+// agent's own start time. The task's repeating keep-alive trigger moves its
+// last run time every minute while the agent runs.
+func (v windowsTaskView) runningSince(started time.Time) windowsTaskView {
+	if v.State == windowsTaskStateRunning {
+		v.LastRun = started
+	}
+	return v
+}
+
 func windowsObservedUnit(name string, view windowsTaskView, queryErr error) model.Unit {
 	u := model.Unit{Name: name}
 	if name != windowsAgentTaskUnit {

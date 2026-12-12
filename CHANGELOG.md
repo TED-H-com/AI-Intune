@@ -38,6 +38,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - `clawctl-hub --help` lists every command. Startup and CLI errors name the path or setting involved and the command that fixes it (#198, #214).
 - Disk pages show only the actions an operator can use; where an action is unavailable, the page says why instead of showing a disabled button (#213).
 - Updated Docker base images, GitHub Actions, and Go modules (#199, #200, #201, #202, #203).
+- The Windows agent keeps reporting after the user signs out or the machine restarts: its scheduled task runs as the installing user with S4U logon, starts at boot and sign-in, and starts the agent again within a minute if it exits. Run `install-agent-windows.ps1` as Administrator; it replaces the earlier logon task (#230).
 
 ### Fixed
 

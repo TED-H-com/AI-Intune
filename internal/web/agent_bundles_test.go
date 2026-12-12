@@ -90,8 +90,8 @@ func windowsTaskFixture() []byte {
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><URI>\clawctl\clawctl-agent</URI></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><LogonType>S4U</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings><Hidden>true</Hidden></Settings>
   <Actions><Exec><Command>@@CLAWCTL_AGENT_BIN@@</Command></Exec></Actions>
 </Task>
@@ -871,7 +871,7 @@ func TestHubLoadsOpsAgentBundleLayout(t *testing.T) {
 	}
 }
 
-func TestWindowsBundleRequiresProxyInstallerAndHiddenDirectTask(t *testing.T) {
+func TestWindowsBundleRequiresProxyInstallerAndHiddenDirectBootTask(t *testing.T) {
 	installer := string(windowsInstallerFixture())
 	if err := validateWindowsInstaller(strings.NewReader(installer), int64(len(installer))); err != nil {
 		t.Fatal(err)
@@ -881,12 +881,17 @@ func TestWindowsBundleRequiresProxyInstallerAndHiddenDirectTask(t *testing.T) {
 		t.Fatal("installer without persistent proxy support accepted")
 	}
 	task := string(windowsTaskFixture())
+	if err := validateWindowsTaskXML(strings.NewReader(task), int64(len(task))); err != nil {
+		t.Fatal(err)
+	}
 	for _, invalid := range []string{
 		strings.ReplaceAll(task, "<Hidden>true</Hidden>", "<Hidden>false</Hidden>"),
 		strings.ReplaceAll(task, "<Command>@@CLAWCTL_AGENT_BIN@@</Command>", "<Command>cmd.exe</Command><Arguments>/c @@CLAWCTL_AGENT_BIN@@</Arguments>"),
+		strings.ReplaceAll(task, "<LogonType>S4U</LogonType>", "<LogonType>InteractiveToken</LogonType>"),
+		strings.ReplaceAll(task, "<BootTrigger><Enabled>true</Enabled></BootTrigger>", ""),
 	} {
 		if validateWindowsTaskXML(strings.NewReader(invalid), int64(len(invalid))) == nil {
-			t.Fatal("visible or wrapped task accepted")
+			t.Fatalf("task accepted: %s", invalid)
 		}
 	}
 }

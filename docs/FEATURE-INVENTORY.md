@@ -39,7 +39,7 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 | --- | --- | --- | --- |
 | Agent | 已出貨；linux amd64／arm64 | darwin amd64／arm64 交叉編譯通過；尚未實機驗收 | windows amd64／arm64 交叉編譯通過；原生 probe 已接線，尚未實機驗收 |
 | Enrollment | systemd installer 兌換票 | installer／LaunchAgent／Hub readiness 已有 Linux fixture 驗證 | credential ACL、user scheduled task installer、Hub bootstrap 雙架構組與 fixture check-in／readiness 已接線；尚未實機 enrollment |
-| Service | systemd system unit + 明確非特權 `User=`；user manager 保留 linger 供 runtime units 使用 | LaunchAgent；沒有對應的 watchdog／CPU／記憶體上限 | 目前使用者 scheduled task（logon）；沒有 linger／watchdog／CPU／記憶體上限 |
+| Service | systemd system unit + 明確非特權 `User=`；user manager 保留 linger 供 runtime units 使用 | LaunchAgent；沒有對應的 watchdog／CPU／記憶體上限 | 安裝者帳號的 S4U scheduled task（開機與登入時啟動，結束後一分鐘內再啟動，不需有人登入）；沒有 linger／watchdog／CPU／記憶體上限 |
 | Check-in | 報到、心跳與觀測在線 | XML plist 優先；binary／無法讀取時以有逾時與輸出上限的 `sw_vers` 取得身分；uptime 已接線 | NT 版本、原生架構、CPU、uptime、磁碟與記憶體接入共用 probe；credential restart 後的 check-in／readiness 已有本機 fixture；尚未實機 enrollment |
 | Evidence | systemd／journal／`/proc` | 記憶體、load、boot_id、服務與日誌仍缺原生量測 | 原生資源量測、MachineGuid 候選、clawctl-agent scheduled task 狀態與 Task Scheduler 一小時記錄摘要；load／linger／boot_id 保留未知 |
 | Profile | Node／OpenClaw／Hermes | Node 本地 HTTP／executor／recovery 已驗證；OpenClaw／Hermes 仍只 Linux | Node 本地 preview／apply／executor／Hub 量測證據已驗證；OpenClaw／Hermes 仍只 Linux |
@@ -987,7 +987,7 @@ in an elevated PowerShell session under the intended agent account. The public
 `GET /join.ps1` script templates the same HTTPS Hub URL and prints the join code,
 approval page and expiry. Download it first to pass `-Hub`, `-LogFile` (default
 `%ProgramData%\clawctl\join.log`) or `-JobsEnabled`. Windows defaults to
-monitor-only (`jobs_enabled=false`) and installs a user logon scheduled task.
+monitor-only (`jobs_enabled=false`) and installs a scheduled task that starts at boot.
 It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked

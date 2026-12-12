@@ -109,21 +109,65 @@ func TestWindowsInstallerNormalizesTaskStringEncodingBeforeRegistration(t *testi
 	if !strings.HasPrefix(readOpsFile(t, "clawctl-agent.task.xml"), `<?xml version="1.0" encoding="UTF-8"?>`) {
 		t.Fatal("checked-in task template must retain its UTF-8 declaration")
 	}
-	if !strings.Contains(script, "Unregister-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Confirm:$false -ErrorAction SilentlyContinue") {
-		t.Fatal("unregistration must remain best-effort")
-	}
 	if !strings.Contains(script, "-Xml $TaskXml -Force -ErrorAction Stop") ||
 		!strings.Contains(script, "} catch {\n  Fail \"Scheduled task registration failed: $($_.Exception.Message)\"") {
 		t.Fatal("registration failures must report the exception message")
 	}
 }
 
+// The agent must keep running while nobody is signed in and after a reboot,
+// as the user whose CLI installs and sign-ins it observes, and come back after
+// it exits.
+func TestWindowsScheduledTaskRunsAsUserWithoutSignInAndRestarts(t *testing.T) {
+	var task struct {
+		Triggers struct {
+			Boot []struct {
+				Enabled bool
+			} `xml:"BootTrigger"`
+			Logon []struct {
+				UserID string `xml:"UserId"`
+			} `xml:"LogonTrigger"`
+			Time []struct {
+				Interval string `xml:"Repetition>Interval"`
+				Duration string `xml:"Repetition>Duration"`
+				Enabled  bool
+			} `xml:"TimeTrigger"`
+		}
+		Principal struct {
+			UserID    string `xml:"UserId"`
+			LogonType string
+			RunLevel  string
+		} `xml:"Principals>Principal"`
+		Settings struct {
+			MultipleInstancesPolicy    string
+			DisallowStartIfOnBatteries bool
+			StopIfGoingOnBatteries     bool
+			ExecutionTimeLimit         string
+		}
+	}
+	if err := xml.Unmarshal([]byte(readOpsFile(t, "clawctl-agent.task.xml")), &task); err != nil {
+		t.Fatal(err)
+	}
+	const user = "@@CLAWCTL_AGENT_USER_SID@@"
+	if task.Principal.UserID != user || task.Principal.LogonType != "S4U" || task.Principal.RunLevel != "LeastPrivilege" {
+		t.Errorf("principal = %+v, want the installing user with S4U and least privilege", task.Principal)
+	}
+	if len(task.Triggers.Boot) != 1 || !task.Triggers.Boot[0].Enabled {
+		t.Error("task does not start at system startup")
+	}
+	if len(task.Triggers.Logon) != 1 || task.Triggers.Logon[0].UserID != user {
+		t.Error("task does not start at the installing user's sign-in")
+	}
+	if len(task.Triggers.Time) != 1 || !task.Triggers.Time[0].Enabled || task.Triggers.Time[0].Interval != "PT1M" || task.Triggers.Time[0].Duration != "" {
+		t.Errorf("time triggers = %+v, want one that repeats every minute without end", task.Triggers.Time)
+	}
+	if s := task.Settings; s.MultipleInstancesPolicy != "IgnoreNew" || s.DisallowStartIfOnBatteries || s.StopIfGoingOnBatteries || s.ExecutionTimeLimit != "PT0S" {
+		t.Errorf("settings = %+v, want one instance with no battery or time limit", s)
+	}
+}
+
 func TestWindowsScheduledTaskStartsDaemonAndInstallerRequiresStoredPlatformEvidence(t *testing.T) {
 	task := readOpsFile(t, "clawctl-agent.task.xml")
-	if !strings.Contains(task, "<LogonTrigger>") || !strings.Contains(task, "InteractiveToken") ||
-		!strings.Contains(task, "LeastPrivilege") {
-		t.Fatal("task XML 不是目前使用者的 logon task")
-	}
 	if strings.Contains(task, "LocalSystem") || strings.Contains(task, "S-1-5-18") {
 		t.Fatal("task XML 指定了 LocalSystem")
 	}
@@ -190,10 +234,22 @@ func TestWindowsTaskBindsInstallingUserAndDelaysLogon(t *testing.T) {
 
 func TestWindowsInstallerReplacesLegacyTaskAndPersistsProxy(t *testing.T) {
 	installer := readOpsFile(t, "install-agent-windows.ps1")
-	unregister := strings.Index(installer, "\nUnregister-ScheduledTask -TaskName $TaskName")
-	register := strings.Index(installer, "\n  Register-ScheduledTask -TaskName $TaskName")
-	if unregister < 0 || register <= unregister || !strings.Contains(installer, "-Xml $TaskXml -Force -ErrorAction Stop") {
-		t.Fatal("installation must replace the existing task action with the rendered template")
+	last := -1
+	for _, step := range []string{
+		"Stop-ScheduledTask -InputObject $OldTask",
+		"Unregister-ScheduledTask -InputObject $OldTask -Confirm:$false",
+		"Stop-Process -Id $agentProcess.ProcessId -Force",
+		"Copy-Item -LiteralPath $BinSrc -Destination ($BinFile + '.new')",
+		"\n  Register-ScheduledTask -TaskName $TaskName",
+	} {
+		at := strings.Index(installer, step)
+		if at <= last {
+			t.Fatalf("installer must stop and remove the old task and its agent before it replaces the binary and registers the template; %q is missing or out of order", step)
+		}
+		last = at
+	}
+	if !strings.Contains(installer, `Where-Object { $_.ExecutablePath -eq $BinFile }`) || !strings.Contains(installer, "-Xml $TaskXml -Force -ErrorAction Stop") {
+		t.Fatal("installation must stop every agent started from the managed binary and register the rendered template")
 	}
 	for _, text := range []string{"'--proxy' {", "$Proxy = [string]$args[$i + 1]", "-NotePropertyName proxy_url -NotePropertyValue $Proxy -Force", "$TaskXml.Replace('@@CLAWCTL_AGENT_BIN@@', (XmlEscape $BinFile))"} {
 		if !strings.Contains(installer, text) {
