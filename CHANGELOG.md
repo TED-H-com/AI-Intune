@@ -30,6 +30,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Changed
 
+- A device's Event timeline (`/machines/{id}/timeline`) and Data (`/machines/{id}/data`) pages and the Data disclosure page (`/tenant/data`) now follow the browser language: an English browser sees them in English, including each event, category, retention and refusal, and a Traditional Chinese browser sees what it saw before. The operator API JSON and the CSV exports are unchanged.
 - The device rename, notes, assigned-user, lifecycle, verifier-assignment, and Tailnet review pages, the registry cleanup, Tailnet, and Waiting to join pages, and the pages that refuse a device, compliance, configuration, or Apps form now follow the browser language. Refusal pages no longer switch to Traditional Chinese, and their status codes and API error codes are unchanged (#238).
 - The Go module path is now `github.com/TED-H-com/AI-Intune`, the repository's own path, so `go install github.com/TED-H-com/AI-Intune/cmd/clawctl-hub@latest` resolves.
 - Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
