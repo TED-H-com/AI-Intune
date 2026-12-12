@@ -208,7 +208,7 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 		view.Rows = append(view.Rows, joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1})
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	s.render(w, r, "join.html", page{Title: "Waiting to join", Nav: "machines-enrollment", Join: view})
+	s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: view})
 }
 func (s *Server) joinList(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.operator.ListJoins()
@@ -247,7 +247,7 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := s.operator.DecideJoin(r.Context(), id, names[i], r.PostForm.Get("decision") == "approve", s.hubBase, bundle, operator.ActorFromRequest(r, operator.SourceKindWeb), r.PostForm.Get("monitor_only") == "true"); err != nil {
-			s.renderActionStatus(w, r, 409, "Waiting to join", "Could not approve this machine", "The request changed, its name is invalid, or enrollment is unavailable. Refresh and try again.", "/machines/join")
+			s.renderRefusal(w, r, http.StatusConflict, names[i], "/machines/join", localized("flows.join.decide_failed"), localized("flows.join.decide_failed.detail"))
 			return
 		}
 	}

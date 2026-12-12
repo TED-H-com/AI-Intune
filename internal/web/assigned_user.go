@@ -1,7 +1,7 @@
 package web
 
 import (
-	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,16 +12,11 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
+// assignedUserPreview names the current and the new assigned user; "" means
+// nobody.
 type assignedUserPreview struct {
-	MachineID, DisplayName, UserID, CurrentLabel, TargetLabel, Key string
-	Revision                                                       int64
-}
-
-func assignedUserWebLabel(id, login string) string {
-	if name := assignedUserName(id, login); name != "" {
-		return name
-	}
-	return "未指派"
+	MachineID, DisplayName, UserID, Current, Target, Key string
+	Revision                                             int64
 }
 
 // assignedUserName is the assigned user's login, or id when the login is
@@ -52,26 +47,28 @@ func assignedUserDirectory(status tailnet.Status) tailnet.UserDirectory {
 
 func (s *Server) previewMachineAssignedUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	failed := localized("flows.assigned_user.preview_failed")
 	m, err := s.store.GetMachine(id)
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusNotFound, id, "找不到機器", "機器不存在", "/machines")
+		s.renderRefusal(w, r, http.StatusNotFound, id, "/machines", failed, localized("action.refusal.machine_not_found"))
 		return
 	}
+	back := "/machines/" + id
 	revision, err := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
 	if err != nil || revision != m.AssignedUserRevision {
-		s.renderActionStatus(w, r, http.StatusPreconditionFailed, id, "指派版本已變更", "請重新讀取機器後再指派", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusPreconditionFailed, id, back, failed, localized("flows.refusal.revision_conflict"))
 		return
 	}
 	if m.RetiredAt != nil {
-		s.renderActionStatus(w, r, http.StatusConflict, id, "已退役", "恢復管理後可指派使用者", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusConflict, id, back, failed, localized("flows.refusal.machine_retired"))
 		return
 	}
 	userID := r.FormValue("user_id")
-	target := "未指派"
+	target := ""
 	if userID != store.AssignedUserNone {
 		directory := s.assignedUserDirectoryForRequest(r, s.tailnet.Get(r.Context()))
 		if !directory.Available {
-			s.renderActionStatus(w, r, http.StatusServiceUnavailable, id, "來源不可用", "使用者名冊：來源不可用", "/machines/"+id)
+			s.renderRefusal(w, r, http.StatusServiceUnavailable, id, back, failed, localized("machine.assignee.directory_unavailable"))
 			return
 		}
 		found := false
@@ -83,17 +80,18 @@ func (s *Server) previewMachineAssignedUser(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		if !found {
-			s.renderActionStatus(w, r, http.StatusBadRequest, id, "使用者不在名冊", "請重新選擇使用者", "/machines/"+id)
+			s.renderRefusal(w, r, http.StatusBadRequest, id, back, failed, localized("flows.refusal.user_not_in_roster"))
 			return
 		}
 	}
 	key, err := operator.NewIdempotencyKey("web-machine-assigned-user")
 	if err != nil {
-		s.fail(w, "產生請求金鑰失敗", err)
+		log.Printf("assigned user preview failed to generate idempotency key machine=%s: %v", id, err)
+		s.renderRefusal(w, r, http.StatusInternalServerError, id, back, failed, localized("flows.refusal.request_key"))
 		return
 	}
-	s.render(w, r, "machine_assigned_user_review.html", page{Title: "確認指派使用者", Nav: "machines-detail", AssignedUserPreview: &assignedUserPreview{
-		MachineID: id, DisplayName: m.DisplayName, UserID: userID, Revision: revision, CurrentLabel: assignedUserWebLabel(m.AssignedUserID, m.AssignedUserLogin), TargetLabel: target, Key: key,
+	s.render(w, r, "machine_assigned_user_review.html", page{Title: "確認指派使用者", TitleText: localized("flows.assigned_user.page"), Nav: "machines-detail", AssignedUserPreview: &assignedUserPreview{
+		MachineID: id, DisplayName: m.DisplayName, UserID: userID, Revision: revision, Current: assignedUserName(m.AssignedUserID, m.AssignedUserLogin), Target: target, Key: key,
 	}})
 }
 
@@ -109,14 +107,7 @@ func (s *Server) doMachineAssignedUser(w http.ResponseWriter, r *http.Request) {
 		ConfirmDisplayName: r.FormValue("confirm_display_name"), IdempotencyKey: r.FormValue("idempotency_key"), Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, code, detail := operator.HTTPError(err)
-		if code == store.OperatorCodeTailnetSourceUnavailable {
-			detail = "使用者名冊：來源不可用"
-		}
-		if code == store.OperatorCodeAssignedUserNotInRoster {
-			detail = "使用者不在名冊；請重新選擇使用者"
-		}
-		s.renderActionStatus(w, r, status, id, "指派未完成", detail, fmt.Sprintf("/machines/%s", id))
+		s.renderOperatorRefusal(w, r, err, "assigned user", id, "/machines/"+id, localized("flows.assigned_user.failed"))
 		return
 	}
 	http.Redirect(w, r, "/machines/"+id, http.StatusSeeOther)

@@ -30,6 +30,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Changed
 
+- The device rename, notes, assigned-user, lifecycle, verifier-assignment, and Tailnet review pages, the registry cleanup, Tailnet, and Waiting to join pages, and the pages that refuse a device, compliance, configuration, or Apps form now follow the browser language. Refusal pages no longer switch to Traditional Chinese, and their status codes and API error codes are unchanged.
 - The Go module path is now `github.com/TED-H-com/AI-Intune`, the repository's own path, so `go install github.com/TED-H-com/AI-Intune/cmd/clawctl-hub@latest` resolves.
 - Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
 - CI and Pages workflows pin every third-party action to a commit SHA (#190).

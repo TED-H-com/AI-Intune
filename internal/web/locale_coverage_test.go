@@ -100,7 +100,10 @@ func TestEnglishNavigationCoversEveryTitleAndLabel(t *testing.T) {
 		t.Errorf("navigationTextFromData lists %q, which no longer occurs", key)
 	}
 	t.Logf("expressions=%d candidates=%d", len(exprs), candidates)
-	if len(exprs) < 150 || candidates < 250 {
+	// The floor only proves the collector still finds the package's titles and
+	// labels. It moves down as pages take their titles from the catalog
+	// (TitleText), which TestMessageCatalog checks instead.
+	if len(exprs) < 150 || candidates < 200 {
 		t.Errorf("collected %d expressions and checked %d candidate strings", len(exprs), candidates)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -170,26 +171,24 @@ func (s *Server) previewMachineNotes(w http.ResponseWriter, r *http.Request) {
 	preview, err := s.operator.PreviewMachineNotes(operator.MachineNotesPreviewRequest{
 		MachineID: id, Notes: r.FormValue("notes"),
 	})
+	failed := localized("flows.notes.preview_failed")
+	if errors.Is(err, store.ErrNotFound) {
+		s.renderRefusal(w, r, http.StatusNotFound, id, "/machines/"+id, failed, localized("action.refusal.machine_not_found"))
+		return
+	}
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if errors.Is(err, store.ErrNotFound) {
-			status, detail = http.StatusNotFound, "找不到這台機器。"
-		}
-		if status == http.StatusInternalServerError {
-			log.Printf("operator machine notes preview failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "沒有建立名冊備註預覽", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "machine notes preview", id, "/machines/"+id, failed)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-machine-notes")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.DisplayName,
-			"沒有建立名冊備註預覽", "無法建立 request key。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.DisplayName, "/machines/"+id,
+			failed, localized("flows.refusal.request_key"))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "machine_notes_review.html", page{
-		Title: "確認名冊備註 " + preview.DisplayName, Nav: "machines-detail",
+		Title: "確認名冊備註 " + preview.DisplayName, TitleText: localized("flows.notes.page", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), MachineNotesPreview: &preview,
 		MachineNotesReason: reason, IdempotencyKey: key,
 	})
@@ -205,11 +204,7 @@ func (s *Server) applyMachineNotes(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator machine notes apply failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "沒有更新名冊備註", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "machine notes apply", id, "/machines/"+id, localized("flows.notes.failed"))
 		return
 	}
 	http.Redirect(w, r, "/machines/"+id+"?section=actions#actions", http.StatusSeeOther)
@@ -226,26 +221,24 @@ func (s *Server) previewMachineRename(w http.ResponseWriter, r *http.Request) {
 	preview, err := s.operator.PreviewMachineRename(operator.MachineRenamePreviewRequest{
 		MachineID: id, DisplayName: r.FormValue("display_name"),
 	})
+	failed := localized("flows.rename.preview_failed")
+	if errors.Is(err, store.ErrNotFound) {
+		s.renderRefusal(w, r, http.StatusNotFound, id, "/machines/"+id, failed, localized("action.refusal.machine_not_found"))
+		return
+	}
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if errors.Is(err, store.ErrNotFound) {
-			status, detail = http.StatusNotFound, "找不到這台機器。"
-		}
-		if status == http.StatusInternalServerError {
-			log.Printf("operator machine rename preview failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "沒有建立重新命名預覽", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "machine rename preview", id, "/machines/"+id, failed)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-machine-rename")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.CurrentDisplayName,
-			"沒有建立重新命名預覽", "無法建立 request key。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.CurrentDisplayName, "/machines/"+id,
+			failed, localized("flows.refusal.request_key"))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "machine_rename_review.html", page{
-		Title: "確認重新命名 " + preview.CurrentDisplayName, Nav: "machines-detail",
+		Title: "確認重新命名 " + preview.CurrentDisplayName, TitleText: localized("flows.rename.page", preview.CurrentDisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), MachineRenamePreview: &preview,
 		MachineRenameReason: reason, IdempotencyKey: key,
 	})
@@ -261,11 +254,7 @@ func (s *Server) applyMachineRename(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator machine rename apply failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "沒有重新命名", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "machine rename apply", id, "/machines/"+id, localized("flows.rename.failed"))
 		return
 	}
 	_ = result
@@ -425,8 +414,8 @@ func (s *Server) previewTailnetPeerIgnore(w http.ResponseWriter, r *http.Request
 	if action == "ignore" {
 		days, err := strconv.Atoi(r.FormValue("days"))
 		if err != nil || days < 1 || days > 366 {
-			s.renderActionStatus(w, r, http.StatusBadRequest, r.FormValue("peer_id"),
-				"未建立 Tailnet 規則預覽", "效期必須是 1 至 366 天。", "/settings/tailnet")
+			s.renderRefusal(w, r, http.StatusBadRequest, r.FormValue("peer_id"), "/settings/tailnet",
+				localized("flows.tailnet.preview_failed"), localized("flows.tailnet.refusal.days"))
 			return
 		}
 		expiresAt = now.Add(time.Duration(days) * 24 * time.Hour)
@@ -435,21 +424,18 @@ func (s *Server) previewTailnetPeerIgnore(w http.ResponseWriter, r *http.Request
 		PeerID: r.FormValue("peer_id"), Action: action, ExpiresAt: expiresAt, Reason: r.FormValue("reason"),
 	}, now)
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator tailnet preview failed: %v", err)
-		}
-		s.renderActionStatus(w, r, status, r.FormValue("peer_id"), "未建立 Tailnet 規則預覽", detail, "/settings/tailnet")
+		s.renderOperatorRefusal(w, r, err, "tailnet preview", r.FormValue("peer_id"), "/settings/tailnet",
+			localized("flows.tailnet.preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-tailnet-ignore")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.Hostname,
-			"未建立 Tailnet 規則預覽", "無法建立 request key。", "/settings/tailnet")
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.Hostname, "/settings/tailnet",
+			localized("flows.tailnet.preview_failed"), localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "tailnet_ignore_review.html", page{
-		Title: "確認 Tailnet 規則", Nav: "tailnet", Now: now.Local().Format("2006-01-02 15:04"),
+		Title: "確認 Tailnet 規則", TitleText: localized("flows.tailnet_review.page"), Nav: "tailnet", Now: now.Local().Format("2006-01-02 15:04"),
 		TailnetIgnorePreview: &preview, IdempotencyKey: key,
 	})
 }
@@ -457,16 +443,16 @@ func (s *Server) previewTailnetPeerIgnore(w http.ResponseWriter, r *http.Request
 func (s *Server) applyTailnetPeerIgnore(w http.ResponseWriter, r *http.Request) {
 	expectedRevision, err := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
 	if err != nil || expectedRevision < 0 {
-		s.renderActionStatus(w, r, http.StatusBadRequest, r.FormValue("peer_id"),
-			"未變更 Tailnet 規則", "expected revision 不合法。", "/settings/tailnet")
+		s.renderRefusal(w, r, http.StatusBadRequest, r.FormValue("peer_id"), "/settings/tailnet",
+			localized("flows.tailnet.failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	var expiresAt time.Time
 	if raw := strings.TrimSpace(r.FormValue("expires_at")); raw != "" {
 		expiresAt, err = time.Parse(time.RFC3339Nano, raw)
 		if err != nil {
-			s.renderActionStatus(w, r, http.StatusBadRequest, r.FormValue("peer_id"),
-				"未變更 Tailnet 規則", "expires_at 不合法。", "/settings/tailnet")
+			s.renderRefusal(w, r, http.StatusBadRequest, r.FormValue("peer_id"), "/settings/tailnet",
+				localized("flows.tailnet.failed"), localized("action.refusal.incomplete"))
 			return
 		}
 	}
@@ -480,11 +466,8 @@ func (s *Server) applyTailnetPeerIgnore(w http.ResponseWriter, r *http.Request) 
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	}, time.Now().UTC())
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator tailnet apply failed: %v", err)
-		}
-		s.renderActionStatus(w, r, status, r.FormValue("peer_id"), "未變更 Tailnet 規則", detail, "/settings/tailnet")
+		s.renderOperatorRefusal(w, r, err, "tailnet apply", r.FormValue("peer_id"), "/settings/tailnet",
+			localized("flows.tailnet.failed"))
 		return
 	}
 	_ = result
@@ -507,16 +490,7 @@ func (s *Server) doMachineChannel(w http.ResponseWriter, r *http.Request) {
 		Actor:              operator.ActorFromRequest(r, operator.SourceKindWeb),
 	}
 	if _, err := s.operator.ChangeMachineChannel(req); err != nil {
-		status, _, detail := operator.HTTPError(err)
-		var rejection *store.OperatorRequestError
-		if errors.As(err, &rejection) && rejection.Replayed {
-			detail = "這是原 request 的回放判決，未重新評估目前狀態：" + detail
-		}
-		if status == http.StatusInternalServerError {
-			log.Printf("operator machine channel failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id,
-			"沒有改 channel", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "machine channel", id, "/machines/"+id, localized("flows.channel.failed"))
 		return
 	}
 	http.Redirect(w, r, "/machines/"+id, http.StatusSeeOther)
@@ -797,7 +771,7 @@ func (s *Server) doRevokeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.renderAction(w, r, http.StatusOK, actionResult{
 		Subject: result.DisplayName, Back: "/machines/" + id, Changed: true,
-		Status: &actionStatus{Headline: headline, Detail: []localizedText{
+		Status: &actionStatus{Headline: headline, Detail: []displayText{
 			reasonText,
 			localized("action.revoke.revoked_at", result.RevokedAt.Local().Format("2006-01-02 15:04:05 MST")),
 			expiry,
@@ -856,7 +830,8 @@ func (s *Server) doConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.MachineExecutionAllowed(id); err != nil {
-		s.renderActionStatus(w, r, 403, "Monitor only", "Actions are unavailable", "只監控 / Monitor only: this machine only reports observations.", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusForbidden, machine.Item.DisplayName, "/machines/"+id,
+			localized("flows.connect.monitor_only"), localized("flows.connect.monitor_only.detail"))
 		return
 	}
 	connect, err := s.operator.MachineConnect(machine)
@@ -864,7 +839,7 @@ func (s *Server) doConnect(w http.ResponseWriter, r *http.Request) {
 		s.recordMachineConnectWebAudit(r, operator.MachineConnectAuditRequest{
 			Outcome: operator.MachineConnectAuditProjectionUnavailable, MachineID: id,
 		})
-		http.Error(w, "讀取 BAT 連線座標失敗。", http.StatusInternalServerError)
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("machine.connect.unavailable"))
 		return
 	}
 	reason := r.FormValue("reason")
@@ -876,8 +851,8 @@ func (s *Server) doConnect(w http.ResponseWriter, r *http.Request) {
 			Outcome: operator.MachineConnectAuditAddressUnavailable, MachineID: id,
 			Connect: &connect, Reason: reason,
 		})
-		s.renderActionResult(w, r, connect.DisplayName,
-			"這台給不出可以連過去的位址", connect.Why.Text, "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusOK, connect.DisplayName, "/machines/"+id,
+			localized("flows.connect.no_address"), connectWhyText(connect))
 		return
 	}
 
@@ -914,16 +889,29 @@ type lifecyclePreviewView struct {
 	PendingEnrollmentTokenCount, PendingEnrollmentTokenExpiredCount     int64
 	PendingEnrollmentRedemptionBefore, PendingEnrollmentRedemptionAfter bool
 	ActiveJobCount, OpenAgentSessionCount                               int64
-	Blockers                                                            []store.MachineLifecycleBlocker
+	Blockers                                                            []localizedText
+}
+
+// lifecycleBlockerTexts says why a lifecycle change cannot be applied yet.
+func lifecycleBlockerTexts(blockers []store.MachineLifecycleBlocker) []localizedText {
+	texts := make([]localizedText, 0, len(blockers))
+	for _, blocker := range blockers {
+		if blocker == store.MachineLifecycleBlockerNonterminalJobs {
+			texts = append(texts, localized("flows.lifecycle_preview.blocker.nonterminal_jobs"))
+			continue
+		}
+		texts = append(texts, localized("flows.lifecycle_preview.blocker.other", string(blocker)))
+	}
+	return texts
 }
 
 func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	failed := localized("flows.lifecycle.preview_failed")
 	if reason == "" {
-		s.renderActionStatus(w, r, http.StatusBadRequest, id,
-			"沒有建立生命週期預覽", "生命週期變更必須填理由；預覽沒有鑄造 request key，也沒有寫 audit。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusBadRequest, id, "/machines/"+id, failed, localized("flows.lifecycle.refusal.reason"))
 		return
 	}
 	revision, parseErr := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
@@ -936,22 +924,18 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 		ExpectedRevision: expected,
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator lifecycle preview failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "沒有建立生命週期預覽", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "lifecycle preview", id, "/machines/"+id, failed)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-machine-lifecycle")
 	if err != nil {
 		log.Printf("operator lifecycle preview failed to generate idempotency key machine=%s: %v", id, err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.DisplayName,
-			"沒有建立生命週期預覽", "無法產生這次確認所需的 request key。請重新預覽。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.DisplayName, "/machines/"+id,
+			failed, localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "lifecycle_preview.html", page{
-		Title: "確認 " + preview.DisplayName + " 的生命週期變更", Nav: "machines-detail",
+		Title: "確認 " + preview.DisplayName + " 的生命週期變更", TitleText: localized("flows.lifecycle_preview.page", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		LifecyclePreview: &lifecyclePreviewView{
 			MachineID: preview.MachineID, DisplayName: preview.DisplayName,
@@ -971,7 +955,7 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 			PendingEnrollmentRedemptionAfter:   preview.PendingEnrollmentRedemptionAfter,
 			ActiveJobCount:                     preview.ActiveJobCount,
 			OpenAgentSessionCount:              preview.OpenAgentSessionCount,
-			Blockers:                           preview.Blockers,
+			Blockers:                           lifecycleBlockerTexts(preview.Blockers),
 		},
 	})
 }
@@ -1002,35 +986,24 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		var rejection *store.OperatorRequestError
-		if errors.As(err, &rejection) && rejection.Replayed {
-			detail = "這是原 request 的回放判決，未重新評估目前狀態：" + detail
-		}
-		if status == http.StatusInternalServerError {
-			log.Printf("operator lifecycle apply failed machine=%s desired=%s: %v", id, desired, err)
-		}
-		s.renderActionStatus(w, r, status, id, "沒有變更機器生命週期", detail, "/machines/"+id)
+		s.renderOperatorRefusal(w, r, err, "lifecycle apply "+string(desired), id, "/machines/"+id,
+			localized("flows.lifecycle.failed"))
 		return
 	}
 	if result.MachineID != id || result.State != desired || result.DisplayName == "" {
 		log.Printf("operator lifecycle apply returned inconsistent result machine=%s desired=%s", id, desired)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, id,
-			"沒有確認機器生命週期結果", "控制面回傳的 canonical receipt 不一致。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, id, "/machines/"+id,
+			localized("flows.lifecycle.unconfirmed"), localized("flows.refusal.receipt"))
 		return
 	}
 	http.Redirect(w, r, "/machines/"+id+"?section=actions#actions", http.StatusSeeOther)
 }
 
-// renderActionResult 是「按了但沒做成」的那一頁。
+// renderActionStatus is the page for handlers that still pass Traditional
+// Chinese text instead of catalog messages.
 //
 // ⚠ 不用 http.Error：那會給一個沒有導覽、沒有回頭路的白畫面，
 // 而人在那個畫面上唯一會做的事是按上一頁然後再按一次同一個按鈕。
-func (s *Server) renderActionResult(w http.ResponseWriter, r *http.Request,
-	subject, headline, detail, back string) {
-	s.renderActionStatus(w, r, http.StatusOK, subject, headline, detail, back)
-}
-
 func (s *Server) renderActionStatus(w http.ResponseWriter, r *http.Request, status int,
 	subject, headline, detail, back string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1048,21 +1021,73 @@ func (s *Server) renderActionStatus(w http.ResponseWriter, r *http.Request, stat
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	s.render(w, r, "action.html", page{
+	s.renderStatus(w, r, status, "action.html", page{
 		TitleText: action.Status.Headline, Nav: actionNav(action.Back),
 		Now:    time.Now().Local().Format("2006-01-02 15:04"),
 		Action: &action,
 	})
 }
 
+// renderStatus renders a page under a status other than 200 OK. render sets
+// the page's language headers, so the status line waits for the first write;
+// written first, it would send the page without Content-Language.
+func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, status int, name string, data page) {
+	s.render(&deferredStatusWriter{ResponseWriter: w, status: status}, r, name, data)
+}
+
+// deferredStatusWriter sends status with the first write. An explicit
+// WriteHeader, such as http.Error after a template failure, wins.
+type deferredStatusWriter struct {
+	http.ResponseWriter
+	status int
+	sent   bool
+}
+
+func (w *deferredStatusWriter) WriteHeader(code int) {
+	if !w.sent {
+		w.sent = true
+		w.ResponseWriter.WriteHeader(code)
+	}
+}
+
+func (w *deferredStatusWriter) Write(b []byte) (int, error) {
+	if !w.sent {
+		w.WriteHeader(w.status)
+	}
+	return w.ResponseWriter.Write(b)
+}
+
 // renderRefusal is the page for a request the Hub did not carry out.
 func (s *Server) renderRefusal(w http.ResponseWriter, r *http.Request, status int,
-	subject, back string, headline localizedText, detail ...localizedText) {
+	subject, back string, headline localizedText, detail ...displayText) {
 	s.renderAction(w, r, status, actionResult{
 		Subject: subject, Back: back, Status: &actionStatus{Headline: headline, Detail: detail},
 	})
+}
+
+// localizedHTTPError is http.Error with a body in the request's language,
+// for a response that has no page to render into.
+func localizedHTTPError(w http.ResponseWriter, r *http.Request, status int, text localizedText) {
+	locale := navigationLocaleFromRequest(r)
+	body, err := text.render(locale)
+	if err != nil {
+		log.Printf("render error body %s: %v", text.ID, err)
+		body = http.StatusText(status)
+	}
+	w.Header().Set("Content-Language", string(locale))
+	w.Header().Add("Vary", "Cookie, Accept-Language")
+	http.Error(w, body, status)
+}
+
+// renderOperatorRefusal is the page for an operator service refusal. Only an
+// unexpected failure is logged, and never with a request body.
+func (s *Server) renderOperatorRefusal(w http.ResponseWriter, r *http.Request, err error,
+	step, subject, back string, headline localizedText) {
+	status, _, _ := operator.HTTPError(err)
+	if status == http.StatusInternalServerError {
+		log.Printf("operator %s failed subject=%q: %v", step, subject, err)
+	}
+	s.renderRefusal(w, r, status, subject, back, headline, operatorRefusal(err)...)
 }
 
 // actionResult is the page a submitted form returns. Status holds the result
@@ -1079,7 +1104,7 @@ type actionResult struct {
 
 type actionStatus struct {
 	Headline localizedText
-	Detail   []localizedText
+	Detail   []displayText
 	// Evidence is a check's own words, such as a validator message, shown as
 	// machine output under the detail.
 	Evidence string
@@ -1094,8 +1119,18 @@ func actionNav(back string) string {
 		return "machines-enrollment"
 	case back == "/machines/diagnostics":
 		return "machines-diagnostics"
+	case back == complianceBack:
+		return "machines-compliance"
+	case back == configurationBack:
+		return "machines-configuration"
+	case back == "/machines/join":
+		return "machines-join"
 	case strings.HasPrefix(back, "/machines/"):
 		return "machines-detail"
+	case back == "/apps" || strings.HasPrefix(back, "/apps?"):
+		return "apps"
+	case back == "/settings/tailnet":
+		return "tailnet"
 	case strings.HasPrefix(back, "/deployments/"):
 		return "deployments-detail"
 	case strings.HasPrefix(back, "/jobs/"):
@@ -1121,8 +1156,18 @@ func actionBackText(back string) localizedText {
 		return localized("enrollment.back")
 	case back == "/machines/diagnostics":
 		return localized("action.back.diagnostics")
+	case back == complianceBack:
+		return localized("flows.back.compliance")
+	case back == configurationBack:
+		return localized("flows.back.configuration")
+	case back == "/machines/join":
+		return localized("flows.back.join")
 	case strings.HasPrefix(back, "/machines/"):
 		return localized("action.back.device")
+	case back == "/apps" || strings.HasPrefix(back, "/apps?"):
+		return localized("flows.back.apps")
+	case back == "/settings/tailnet":
+		return localized("flows.back.tailnet")
 	case strings.HasPrefix(back, "/deployments/"):
 		return localized("action.back.deployment")
 	case back == diskCleanBack:
@@ -1172,26 +1217,74 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeVerifierNotFound:            localized("verifiers.refusal.not_found"),
 	store.OperatorCodeVerifierAlreadyRevoked:      localized("verifiers.refusal.already_revoked"),
 	store.OperatorCodeVerifierPreviewStale:        localized("action.refusal.preview_stale"),
+
+	"MACHINE_MONITOR_ONLY":                                 localized("flows.refusal.monitor_only"),
+	store.OperatorCodeMachineRetired:                       localized("flows.refusal.machine_retired"),
+	store.OperatorCodeNeverObserved:                        localized("flows.refusal.never_observed"),
+	store.OperatorCodeMachineActiveJob:                     localized("flows.refusal.active_job"),
+	store.OperatorCodeLifecycleRevisionLimit:               localized("flows.refusal.lifecycle_revision"),
+	store.OperatorCodeMachineRenameInvalid:                 localized("flows.refusal.rename_invalid"),
+	store.OperatorCodeMachineRenameUnchanged:               localized("flows.refusal.rename_unchanged"),
+	store.OperatorCodeMachineRenameNameTaken:               localized("flows.refusal.rename_taken"),
+	store.OperatorCodeMachineRenamePreviewRequired:         localized("action.refusal.incomplete"),
+	store.OperatorCodeMachineRenamePreviewStale:            localized("action.refusal.preview_stale"),
+	store.OperatorCodeMachineRenameConfirmationMismatch:    localized("action.refusal.confirmation_mismatch"),
+	store.OperatorCodeMachineNotesInvalid:                  localized("flows.refusal.notes_invalid"),
+	store.OperatorCodeMachineNotesUnchanged:                localized("flows.refusal.notes_unchanged"),
+	store.OperatorCodeMachineNotesPreviewRequired:          localized("action.refusal.incomplete"),
+	store.OperatorCodeMachineNotesPreviewStale:             localized("action.refusal.preview_stale"),
+	store.OperatorCodeMachineNotesConfirmationMismatch:     localized("action.refusal.confirmation_mismatch"),
+	store.OperatorCodeTailnetPeerInvalid:                   localized("flows.refusal.tailnet_invalid"),
+	store.OperatorCodeTailnetPeerNotFound:                  localized("flows.refusal.tailnet_peer_not_found"),
+	store.OperatorCodeTailnetPeerPreviewStale:              localized("action.refusal.preview_stale"),
+	store.OperatorCodeTailnetSourceUnavailable:             localized("flows.refusal.tailnet_unavailable"),
+	store.OperatorCodeAssignedUserNotInRoster:              localized("flows.refusal.user_not_in_roster"),
+	store.OperatorCodeVerificationAssignmentJobNotFound:    localized("flows.refusal.job_not_found"),
+	store.OperatorCodeVerificationAssignmentDomainConflict: localized("flows.refusal.domain_conflict"),
+	store.OperatorCodeVerificationAssignmentPreviewStale:   localized("action.refusal.preview_stale"),
 }
 
-// operatorRefusal is an operator service error as catalog text. A replayed
+// operatorRefusal is an operator service error as catalog text. For a
+// refusal the catalog has no sentence for, an English page shows the
+// operator's own sentence when it is English and names the code otherwise,
+// and a Traditional Chinese page shows the operator's sentence. A replayed
 // refusal first says that the Hub repeated its original answer.
-func operatorRefusal(err error) []localizedText {
+func operatorRefusal(err error) []displayText {
 	if store.IsBusy(err) {
-		return []localizedText{localized("action.refusal.busy")}
+		return []displayText{localized("action.refusal.busy")}
 	}
 	var rejection *store.OperatorRequestError
 	if !errors.As(err, &rejection) {
-		return []localizedText{localized("action.refusal.internal")}
+		return []displayText{localized("action.refusal.internal")}
 	}
-	detail, ok := operatorRefusalTexts[rejection.Code]
-	if !ok {
-		detail = localized("action.refusal.other", rejection.Code)
+	var detail displayText = localized("action.refusal.other", rejection.Code)
+	if text, ok := operatorRefusalTexts[rejection.Code]; ok {
+		detail = text
+	} else if strings.IndexFunc(rejection.Detail, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0 {
+		detail = chineseSourceText{rejection.Detail, localized("action.refusal.other", rejection.Code)}
+	} else if rejection.Detail != "" {
+		detail = englishSourceText{rejection.Detail, localized("action.refusal.other", rejection.Code)}
 	}
 	if rejection.Replayed {
-		return []localizedText{localized("action.refusal.replayed"), detail}
+		return []displayText{localized("action.refusal.replayed"), detail}
 	}
-	return []localizedText{detail}
+	return []displayText{detail}
+}
+
+// englishSourceText is a sentence the Hub wrote in English, such as a disk
+// operation's own reason. English pages show the sentence; Traditional
+// Chinese pages show the catalog stand-in, so each page stays in one
+// language.
+type englishSourceText struct {
+	sentence string
+	standIn  displayText
+}
+
+func (t englishSourceText) render(locale navigationLocale) (string, error) {
+	if locale != navigationLocaleTraditionalChinese {
+		return t.sentence, nil
+	}
+	return t.standIn.render(locale)
 }
 
 // publicURLRefusalText says which Hub URL agents refuse and what to set.

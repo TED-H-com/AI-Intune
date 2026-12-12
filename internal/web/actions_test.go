@@ -127,15 +127,24 @@ func previewMachineLifecycleForm(t *testing.T, s *Server, machineID string,
 	desired store.MachineLifecycleState, reason string,
 ) (*httptest.ResponseRecorder, url.Values) {
 	t.Helper()
+	return previewMachineLifecycleFormInLanguage(t, s, machineID, desired, reason, "")
+}
+
+// previewMachineLifecycleFormInLanguage is previewMachineLifecycleForm with an
+// Accept-Language header; "" sends none.
+func previewMachineLifecycleFormInLanguage(t *testing.T, s *Server, machineID string,
+	desired store.MachineLifecycleState, reason, acceptLanguage string,
+) (*httptest.ResponseRecorder, url.Values) {
+	t.Helper()
 	machine, err := s.store.GetMachine(machineID)
 	if err != nil {
 		t.Fatalf("lifecycle preview machine: %v", err)
 	}
-	preview := postForm(t, s, "/machines/"+machineID+"/lifecycle-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/"+machineID+"/lifecycle-preview", url.Values{
 		"desired_state":     {string(desired)},
 		"expected_revision": {strconv.FormatInt(machine.LifecycleRevision, 10)},
 		"reason":            {reason},
-	})
+	}, acceptLanguage)
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("machine lifecycle preview = %d：%s", preview.Code, preview.Body.String())
 	}
@@ -224,9 +233,9 @@ func TestMachineRenameWebReviewApplyAndReplayUseCanonicalWorkflow(t *testing.T) 
 		!strings.Contains(page.Body.String(), "machine ID、agent 與機器上的 hostname 都不變") {
 		t.Fatalf("machine page=%d body=%s", page.Code, page.Body.String())
 	}
-	preview := postForm(t, s, "/machines/"+id+"/display-name-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/"+id+"/display-name-preview", url.Values{
 		"display_name": {"rename-web-after"}, "reason": {"align registry label"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || preview.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(preview.Body.String(), "確認重新命名 rename-web-before") ||
 		!strings.Contains(preview.Body.String(), "名稱型 expectations 改用新名稱") {
@@ -271,9 +280,9 @@ func TestMachineNotesWebReviewApplyAndReplayDoNotCopyTextToAudit(t *testing.T) {
 		!strings.Contains(page.Body.String(), "機器設定與 agent 不變") {
 		t.Fatalf("machine page=%d body=%s", page.Code, page.Body.String())
 	}
-	preview := postForm(t, s, "/machines/"+id+"/notes-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/"+id+"/notes-preview", url.Values{
 		"notes": {"GPU runner"}, "reason": {"record machine purpose"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || preview.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(preview.Body.String(), "確認名冊備註 notes-web") ||
 		!strings.Contains(preview.Body.String(), "GPU runner") ||
@@ -318,7 +327,7 @@ func TestMachineChannelNeedsNameAndRejectsNeverObservedMachine(t *testing.T) {
 	rec := postForm(t, s, "/machines/"+id+"/channel", url.Values{
 		"channel": {"stable"}, "confirm": {"sampleagent1"}, "expected_revision": {"0"}, "idempotency_key": {"never-observed"},
 	})
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "machine has never reported") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "This device has not reported to the Hub yet.") {
 		t.Fatalf("未觀測機器指派 channel = %d：%s", rec.Code, rec.Body.String())
 	}
 	if m, _ := st.GetMachine(id); m.Channel != "" {
@@ -354,7 +363,7 @@ func TestMachineChannelActionRejectsMoveWhileJobIsNonterminal(t *testing.T) {
 	rec := postForm(t, s, "/machines/"+id+"/channel", url.Values{
 		"channel": {"stable"}, "confirm": {"cnode-busy"}, "expected_revision": {"1"}, "idempotency_key": {"busy-channel"},
 	})
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "未終態 job") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "This device has a job that is still running.") {
 		t.Fatalf("active-job channel move = %d：%s", rec.Code, rec.Body.String())
 	}
 	m, err := st.GetMachine(id)
@@ -374,8 +383,8 @@ func TestMachineChannelActionRejectsMoveWhileJobIsNonterminal(t *testing.T) {
 	replay := postForm(t, s, "/machines/"+id+"/channel", url.Values{
 		"channel": {"stable"}, "confirm": {"cnode-busy"}, "expected_revision": {"1"}, "idempotency_key": {"busy-channel"},
 	})
-	if replay.Code != http.StatusConflict || !strings.Contains(replay.Body.String(), "未終態 job") ||
-		!strings.Contains(replay.Body.String(), "原 request 的回放判決") {
+	if replay.Code != http.StatusConflict || !strings.Contains(replay.Body.String(), "This device has a job that is still running.") ||
+		!strings.Contains(replay.Body.String(), "You already submitted this confirmation.") {
 		t.Fatalf("same form did not replay original rejection=%d: %s", replay.Code, replay.Body.String())
 	}
 	// A reload mints a new key, so the now-valid attempt can run.
@@ -403,7 +412,7 @@ func TestMachineChannelActionRejectsStaleRenderedRevision(t *testing.T) {
 	stale := postForm(t, s, "/machines/"+id+"/channel", url.Values{
 		"channel": {"stable"}, "confirm": {"cnode-stale-form"}, "expected_revision": {"0"}, "idempotency_key": {"stale-second"},
 	})
-	if stale.Code != http.StatusPreconditionFailed || !strings.Contains(stale.Body.String(), "revision") {
+	if stale.Code != http.StatusPreconditionFailed || !strings.Contains(stale.Body.String(), "The settings changed after your preview.") {
 		t.Fatalf("stale form submit=%d: %s", stale.Code, stale.Body.String())
 	}
 	m, err := st.GetMachine(id)
@@ -432,7 +441,7 @@ func TestMachineChannelFormRequiresRenderedIdempotencyKey(t *testing.T) {
 	rec := postForm(t, s, "/machines/"+id+"/channel", url.Values{
 		"channel": {"canary"}, "confirm": {"cnode-no-key"}, "expected_revision": {"0"},
 	})
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Idempotency-Key") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "This confirmation is incomplete.") {
 		t.Fatalf("missing rendered key=%d: %s", rec.Code, rec.Body.String())
 	}
 }
@@ -474,7 +483,7 @@ func TestRetiredMachineChannelIsReadOnlyInUIAndCraftedPostIsAudited(t *testing.T
 		"channel": {"stable"}, "confirm": {"cnode-retired-channel"},
 		"expected_revision": {"1"}, "idempotency_key": {"retired-crafted-post"},
 	})
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "退役") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "This device is retired.") {
 		t.Fatalf("crafted retired channel POST=%d: %s", rec.Code, rec.Body.String())
 	}
 	machine, err := st.GetMachine(id)
@@ -497,7 +506,7 @@ func TestMachineChannelMissingMachineAttemptIsAudited(t *testing.T) {
 		"channel": {"canary"}, "confirm": {"missing-machine"},
 		"expected_revision": {"0"}, "idempotency_key": {"missing-machine-attempt"},
 	})
-	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "找不到 machine") {
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "This device is not in the registry.") {
 		t.Fatalf("missing machine write=%d: %s", rec.Code, rec.Body.String())
 	}
 	entries, err := st.Audit("", 10)
@@ -522,7 +531,7 @@ func TestRetireNeedsTheNameTypedRight(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("確認打錯時應該回 400 說明，得到 %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "confirm_display_name 必須") {
+	if !strings.Contains(rec.Body.String(), "The name you typed does not match.") {
 		t.Errorf("沒有講清楚為什麼沒動作：\n%s", rec.Body.String())
 	}
 
@@ -562,7 +571,7 @@ func TestRetireNeedsAReason(t *testing.T) {
 	form.Set("reason", "")
 	form.Set("confirm", "samplehub1")
 	rec := postForm(t, s, "/machines/"+id+"/retire", form)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "reason 不可省略") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Enter a reason of up to 500 characters") {
 		t.Errorf("沒填理由卻沒有擋下來：\n%s", rec.Body.String())
 	}
 	if m, _ := st.GetMachine(id); m.RetiredAt != nil {
@@ -712,7 +721,7 @@ func TestConnectRecordsEvenWhenItCannotConnect(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("連不上時應該回一頁說明，得到 %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "連不進來") {
+	if !strings.Contains(rec.Body.String(), "listens only on loopback addresses") {
 		t.Errorf("沒有把連不上的原因講出來：\n%s", rec.Body.String())
 	}
 

@@ -82,7 +82,7 @@ func (s *Server) applyEnrollmentLimit(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, status, "", enrollmentBack, failed, operatorRefusal(err)...)
 		return
 	}
-	var detail []localizedText
+	var detail []displayText
 	if result.Replayed {
 		detail = append(detail, localized("action.limit.replayed"))
 	}
