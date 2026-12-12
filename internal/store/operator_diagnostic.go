@@ -31,7 +31,7 @@ const (
 
 	operatorDiagnosticNoopVersion         = "v3"
 	operatorDiagnosticNoopOperationPrefix = "diagnostic-noop-create:v3:"
-	operatorDiagnosticNoopCacheInvalid    = "operator diagnostic noop idempotency cache invalid；未回放結果"
+	operatorDiagnosticNoopCacheInvalid    = "operator diagnostic noop idempotency cache invalid; nothing was replayed"
 	operatorDiagnosticNoopRejectPrefix    = "operator diagnostic noop rejection code="
 )
 
@@ -168,7 +168,7 @@ SELECT m.display_name,m.lifecycle_revision,m.retired_at,
 		&snapshot.DisplayName, &snapshot.LifecycleRevision, &retired, &everReported,
 		&snapshot.ActiveJobCount, &snapshot.CurrentResourceRevision)
 	if errors.Is(err, sql.ErrNoRows) {
-		return snapshot, operatorError(OperatorCodeMachineNotFound, "找不到這台機器")
+		return snapshot, operatorError(OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return snapshot, fmt.Errorf("store: inspect operator diagnostic noop target: %w", err)
@@ -253,7 +253,7 @@ func validOperatorDiagnosticNoopTimeout(seconds int) bool {
 func operatorDiagnosticNoopRejection(code string) *OperatorRequestError {
 	detail, ok := canonicalOperatorDiagnosticNoopRejectionDetail(code)
 	if !ok {
-		return operatorError(code, "控制面 diagnostic noop request 被拒絕")
+		return operatorError(code, "Diagnostic noop request refused.")
 	}
 	return operatorError(code, detail)
 }
@@ -261,27 +261,27 @@ func operatorDiagnosticNoopRejection(code string) *OperatorRequestError {
 func canonicalOperatorDiagnosticNoopRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDiagnosticTimeout:
-		return fmt.Sprintf("execution_timeout_seconds 必須介於 %d 與 %d", OperatorDiagnosticNoopMinTimeoutSeconds, OperatorDiagnosticNoopMaxTimeoutSeconds), true
+		return fmt.Sprintf("execution_timeout_seconds must be between %d and %d.", OperatorDiagnosticNoopMinTimeoutSeconds, OperatorDiagnosticNoopMaxTimeoutSeconds), true
 	case OperatorCodeMachineNotFound:
-		return "找不到這台機器", true
+		return "Machine not found.", true
 	case OperatorCodeConfirmationMismatch:
-		return "confirm_display_name 必須與目前顯示名稱逐字相同", true
+		return "confirm_display_name must match the current display name exactly.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeDiagnosticPreviewStale:
-		return "preview_digest 與目前 machine lifecycle、job occupancy、revision 或 diagnostic policy 不符；請重新預覽", true
+		return "preview_digest no longer matches the machine lifecycle, job occupancy, revision or diagnostic policy. Preview again.", true
 	case OperatorCodeMachineRetired:
-		return "機器已退役，不建立 diagnostic job", true
+		return "The machine is retired, so no diagnostic job was created.", true
 	case OperatorCodeNeverObserved:
-		return "機器從未回報；diagnostic delivery unavailable", true
+		return "The machine has never reported, so a diagnostic job cannot reach it.", true
 	case OperatorCodeMachineActiveJob:
-		return "機器已有未終態 job；先讓工作單結束再跑 protocol drill", true
+		return "The machine has a job that has not finished. Run the drill once it finishes.", true
 	case OperatorCodeAgentExecutionUnknown:
-		return "agent 尚未回報工作單執行狀態；等待下一次 check-in 後重新預覽", true
+		return "The agent has not reported whether it runs jobs. Preview again after its next check-in.", true
 	case OperatorCodeAgentExecutionDisabled:
-		return "agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent", true
+		return "The agent does not run jobs. Set jobs_enabled to true and restart clawctl-agent.", true
 	case OperatorCodeReasonRequired:
-		return "reason 不可省略或只含空白", true
+		return "reason is required and cannot be blank.", true
 	default:
 		return "", false
 	}
@@ -290,34 +290,34 @@ func canonicalOperatorDiagnosticNoopRejectionDetail(code string) (string, bool) 
 func historicalOperatorDiagnosticNoopRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDiagnosticTimeout:
-		return "原 request 的 execution_timeout_seconds 不符合當時 diagnostic policy", true
+		return "The original request's execution_timeout_seconds did not meet the diagnostic policy of the time.", true
 	case OperatorCodeMachineNotFound:
-		return "原 request 當時找不到目標機器", true
+		return "The original request's machine was not found.", true
 	case OperatorCodeConfirmationMismatch:
-		return "原 request 的 typed confirmation 當時不符", true
+		return "The original request's typed confirmation did not match.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request had no preview_digest.", true
 	case OperatorCodeDiagnosticPreviewStale:
-		return "原 request 的 preview_digest 當時已失效", true
+		return "The original request's preview_digest was stale.", true
 	case OperatorCodeMachineRetired:
-		return "原 request 的目標機器當時已退役", true
+		return "The original request's machine was retired.", true
 	case OperatorCodeNeverObserved:
-		return "原 request 的目標機器當時從未回報", true
+		return "The original request's machine had never reported.", true
 	case OperatorCodeMachineActiveJob:
-		return "原 request 的目標機器當時已有未終態 job", true
+		return "The original request's machine had a job that had not finished.", true
 	case OperatorCodeAgentExecutionUnknown:
-		return "原 request 的 agent 當時尚未回報工作單執行狀態", true
+		return "The original request's agent had not reported whether it runs jobs.", true
 	case OperatorCodeAgentExecutionDisabled:
-		return "原 request 的 agent 當時未啟用工作單執行", true
+		return "The original request's agent did not run jobs.", true
 	case OperatorCodeReasonRequired:
-		return "原 request 當時缺少操作理由", true
+		return "The original request had no reason.", true
 	default:
 		return "", false
 	}
 }
 
 func operatorDiagnosticNoopRejectionAuditDetail(code, detail string) string {
-	return truncAudit(operatorDiagnosticNoopRejectPrefix+code+"；"+detail, auditMaxReason)
+	return rejectionEvidence(operatorDiagnosticNoopRejectPrefix, code, detail)
 }
 
 // ApplyOperatorDiagnosticNoop atomically creates the desired state, job,
@@ -332,13 +332,13 @@ func (s *Store) ApplyOperatorDiagnosticNoop(req OperatorDiagnosticNoopRequest) (
 		}
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
-		return OperatorDiagnosticNoopResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+		return OperatorDiagnosticNoopResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
-		return OperatorDiagnosticNoopResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+		return OperatorDiagnosticNoopResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
-		return OperatorDiagnosticNoopResult{}, operatorError(OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+		return OperatorDiagnosticNoopResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 	audit := req.Audit
 	audit.Action, audit.MachineID, audit.Subject = AuditDiagnosticNoop, req.MachineID, req.MachineID
@@ -499,15 +499,14 @@ func (s *Store) replayOperatorDiagnosticNoop(tx dbTx, req OperatorDiagnosticNoop
 ) (OperatorDiagnosticNoopResult, error) {
 	if cached.Operation != operatorDiagnosticNoopOperation(req.MachineID) || cached.Digest != req.RequestDigest {
 		audit.OK = false
-		audit.Detail = "idempotency conflict：idempotency key 已被不同的 operation 或 canonical request body 使用"
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorDiagnosticNoopResult{}, fmt.Errorf("store: record diagnostic noop idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorDiagnosticNoopResult{}, fmt.Errorf("store: commit diagnostic noop idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict,
-			"idempotency key 已被不同的 operation 或 canonical request body 使用")
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorDiagnosticNoopResult{}, rejection
 	}
@@ -520,15 +519,16 @@ func (s *Store) replayOperatorDiagnosticNoop(tx dbTx, req OperatorDiagnosticNoop
 		}
 		canonical, ok := canonicalOperatorDiagnosticNoopRejectionDetail(cached.ErrorCode.String)
 		historical, historicalOK := historicalOperatorDiagnosticNoopRejectionDetail(cached.ErrorCode.String)
-		if !ok || !historicalOK || cached.ErrorDetail.String != canonical {
+		evidence, stored := storedRejectionEvidence(cached.ErrorDetail.String, operatorDiagnosticNoopRejectPrefix,
+			cached.ErrorCode.String, canonical)
+		if !ok || !historicalOK || !stored {
 			return OperatorDiagnosticNoopResult{}, errors.New(operatorDiagnosticNoopCacheInvalid)
 		}
-		valid, err := validateOperatorDiagnosticNoopAudit(tx, req, cached.CreatedAt, false,
-			operatorDiagnosticNoopRejectionAuditDetail(cached.ErrorCode.String, canonical))
+		valid, err := validateOperatorDiagnosticNoopAudit(tx, req, cached.CreatedAt, false, evidence)
 		if err != nil || !valid {
 			return OperatorDiagnosticNoopResult{}, errors.New(operatorDiagnosticNoopCacheInvalid)
 		}
-		audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+"原判決："+historical
+		audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+replayedDecisionPrefix+historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorDiagnosticNoopResult{}, fmt.Errorf("store: record rejected diagnostic noop replay audit: %w", err)
 		}
@@ -551,7 +551,7 @@ func (s *Store) replayOperatorDiagnosticNoop(tx dbTx, req OperatorDiagnosticNoop
 		return OperatorDiagnosticNoopResult{}, errors.New(operatorDiagnosticNoopCacheInvalid)
 	}
 	audit.Subject, audit.OK = receipt.DisplayName, true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次建立 desired state、job 或 revision"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "no desired state, job or revision was created again"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorDiagnosticNoopResult{}, fmt.Errorf("store: record successful diagnostic noop replay audit: %w", err)
 	}

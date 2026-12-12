@@ -23,7 +23,7 @@ import (
 const (
 	operatorDeviceSyncVersion         = "v1"
 	operatorDeviceSyncOperationPrefix = "device-sync-create:v1:"
-	operatorDeviceSyncCacheInvalid    = "operator device sync idempotency cache invalid；未回放結果"
+	operatorDeviceSyncCacheInvalid    = "operator device sync idempotency cache invalid; nothing was replayed"
 	operatorDeviceSyncRejectPrefix    = "operator device sync rejection code="
 )
 
@@ -192,7 +192,7 @@ SELECT m.display_name,m.lifecycle_revision,m.retired_at,c.sent_at,c.received_at,
 		&snapshot.DisplayName, &snapshot.LifecycleRevision, &retired, &sentAt, &receivedAt,
 		&jobsEnabled, &capability, &snapshot.ActiveJobCount, &snapshot.CurrentResourceRevision)
 	if errors.Is(err, sql.ErrNoRows) {
-		return snapshot, operatorError(OperatorCodeMachineNotFound, "找不到這台機器")
+		return snapshot, operatorError(OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return snapshot, fmt.Errorf("store: inspect operator device sync target: %w", err)
@@ -281,7 +281,7 @@ func validOperatorDeviceSyncTimeout(seconds int) bool {
 func operatorDeviceSyncRejection(code string) *OperatorRequestError {
 	detail, ok := canonicalOperatorDeviceSyncRejectionDetail(code)
 	if !ok {
-		return operatorError(code, "同步裝置資料 request 被拒絕")
+		return operatorError(code, "Device sync request refused.")
 	}
 	return operatorError(code, detail)
 }
@@ -289,27 +289,27 @@ func operatorDeviceSyncRejection(code string) *OperatorRequestError {
 func canonicalOperatorDeviceSyncRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDeviceSyncTimeout:
-		return fmt.Sprintf("execution_timeout_seconds 必須介於 %d 與 %d", model.DeviceSyncMinTimeoutSeconds, model.DeviceSyncMaxTimeoutSeconds), true
+		return fmt.Sprintf("execution_timeout_seconds must be between %d and %d.", model.DeviceSyncMinTimeoutSeconds, model.DeviceSyncMaxTimeoutSeconds), true
 	case OperatorCodeMachineNotFound:
-		return "找不到這台機器", true
+		return "Machine not found.", true
 	case OperatorCodeConfirmationMismatch:
-		return "confirm_display_name 必須與目前顯示名稱逐字相同", true
+		return "confirm_display_name must match the current display name exactly.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeDeviceSyncPreviewStale:
-		return "機器、最新 check-in、工作單占用或 device:sync revision 已變更；請重新預覽", true
+		return "The machine, its latest check-in, its job occupancy or its device:sync revision changed. Preview again.", true
 	case OperatorCodeMachineRetired:
-		return "機器已退役，不建立同步工作單", true
+		return "The machine is retired, so no sync job was created.", true
 	case OperatorCodeDeviceSyncCapabilityUnconfirmed:
-		return "最新 check-in 未確認 device-sync v1；等待支援此能力的 agent 回報後重新預覽", true
+		return "The latest check-in does not confirm device-sync v1. Preview again after an agent that supports it checks in.", true
 	case OperatorCodeAgentExecutionUnknown:
-		return "agent 尚未回報工作單執行狀態；等待下一次 check-in 後重新預覽", true
+		return "The agent has not reported whether it runs jobs. Preview again after its next check-in.", true
 	case OperatorCodeAgentExecutionDisabled:
-		return "agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent", true
+		return "The agent does not run jobs. Set jobs_enabled to true and restart clawctl-agent.", true
 	case OperatorCodeMachineActiveJob:
-		return "機器已有未終態 job；先讓工作單結束再重新預覽", true
+		return "The machine has a job that has not finished. Preview again once it finishes.", true
 	case OperatorCodeReasonRequired:
-		return "reason 不可省略或只含空白", true
+		return "reason is required and cannot be blank.", true
 	default:
 		return "", false
 	}
@@ -318,34 +318,34 @@ func canonicalOperatorDeviceSyncRejectionDetail(code string) (string, bool) {
 func historicalOperatorDeviceSyncRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDeviceSyncTimeout:
-		return "原 request 的 execution_timeout_seconds 不符合 device-sync policy", true
+		return "The original request's execution_timeout_seconds did not meet the device-sync policy.", true
 	case OperatorCodeMachineNotFound:
-		return "原 request 當時找不到目標機器", true
+		return "The original request's machine was not found.", true
 	case OperatorCodeConfirmationMismatch:
-		return "原 request 的 typed confirmation 當時不符", true
+		return "The original request's typed confirmation did not match.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request had no preview_digest.", true
 	case OperatorCodeDeviceSyncPreviewStale:
-		return "原 request 的 preview_digest 當時已失效", true
+		return "The original request's preview_digest was stale.", true
 	case OperatorCodeMachineRetired:
-		return "原 request 的目標機器當時已退役", true
+		return "The original request's machine was retired.", true
 	case OperatorCodeDeviceSyncCapabilityUnconfirmed:
-		return "原 request 的最新 check-in 當時未確認 device-sync v1", true
+		return "The original request's latest check-in did not confirm device-sync v1.", true
 	case OperatorCodeAgentExecutionUnknown:
-		return "原 request 的 agent 當時尚未回報工作單執行狀態", true
+		return "The original request's agent had not reported whether it runs jobs.", true
 	case OperatorCodeAgentExecutionDisabled:
-		return "原 request 的 agent 當時未啟用工作單執行", true
+		return "The original request's agent did not run jobs.", true
 	case OperatorCodeMachineActiveJob:
-		return "原 request 的目標機器當時已有未終態 job", true
+		return "The original request's machine had a job that had not finished.", true
 	case OperatorCodeReasonRequired:
-		return "原 request 當時缺少操作理由", true
+		return "The original request had no reason.", true
 	default:
 		return "", false
 	}
 }
 
 func operatorDeviceSyncRejectionAuditDetail(code, detail string) string {
-	return truncAudit(operatorDeviceSyncRejectPrefix+code+"；"+detail, auditMaxReason)
+	return rejectionEvidence(operatorDeviceSyncRejectPrefix, code, detail)
 }
 
 // ApplyOperatorDeviceSync atomically creates the fixed desired state, job,
@@ -360,10 +360,10 @@ func (s *Store) ApplyOperatorDeviceSync(req OperatorDeviceSyncRequest) (Operator
 		}
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
-		return OperatorDeviceSyncResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+		return OperatorDeviceSyncResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
-		return OperatorDeviceSyncResult{}, operatorError(OperatorCodeRequestDigestRequired, "request body digest 必須是 canonical sha256")
+		return OperatorDeviceSyncResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256 digest.")
 	}
 	audit := req.Audit
 	audit.Action, audit.MachineID, audit.Subject = AuditDeviceSync, req.MachineID, req.MachineID
@@ -517,14 +517,14 @@ func (s *Store) replayOperatorDeviceSync(tx dbTx, req OperatorDeviceSyncRequest,
 	cached operatorCachedRequest,
 ) (OperatorDeviceSyncResult, error) {
 	if cached.Operation != operatorDeviceSyncOperation(req.MachineID) || cached.Digest != req.RequestDigest {
-		audit.OK, audit.Detail = false, "idempotency conflict：idempotency key 已被不同的 operation 或 canonical request body 使用"
+		audit.OK, audit.Detail = false, idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorDeviceSyncResult{}, fmt.Errorf("store: record device sync idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorDeviceSyncResult{}, fmt.Errorf("store: commit device sync idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, "idempotency key 已被不同的 operation 或 canonical request body 使用")
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorDeviceSyncResult{}, rejection
 	}
@@ -537,15 +537,16 @@ func (s *Store) replayOperatorDeviceSync(tx dbTx, req OperatorDeviceSyncRequest,
 		}
 		canonical, ok := canonicalOperatorDeviceSyncRejectionDetail(cached.ErrorCode.String)
 		historical, historicalOK := historicalOperatorDeviceSyncRejectionDetail(cached.ErrorCode.String)
-		if !ok || !historicalOK || cached.ErrorDetail.String != canonical {
+		evidence, stored := storedRejectionEvidence(cached.ErrorDetail.String, operatorDeviceSyncRejectPrefix,
+			cached.ErrorCode.String, canonical)
+		if !ok || !historicalOK || !stored {
 			return OperatorDeviceSyncResult{}, errors.New(operatorDeviceSyncCacheInvalid)
 		}
-		valid, err := validateOperatorDeviceSyncAudit(tx, req, cached.CreatedAt, "", false,
-			operatorDeviceSyncRejectionAuditDetail(cached.ErrorCode.String, canonical))
+		valid, err := validateOperatorDeviceSyncAudit(tx, req, cached.CreatedAt, "", false, evidence)
 		if err != nil || !valid {
 			return OperatorDeviceSyncResult{}, errors.New(operatorDeviceSyncCacheInvalid)
 		}
-		audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+"原判決："+historical
+		audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+replayedDecisionPrefix+historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorDeviceSyncResult{}, fmt.Errorf("store: record rejected device sync replay audit: %w", err)
 		}
@@ -568,7 +569,7 @@ func (s *Store) replayOperatorDeviceSync(tx dbTx, req OperatorDeviceSyncRequest,
 		return OperatorDeviceSyncResult{}, errors.New(operatorDeviceSyncCacheInvalid)
 	}
 	audit.Subject, audit.OK = receipt.DisplayName, true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次建立 desired state、job 或 revision"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "no desired state, job or revision was created again"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorDeviceSyncResult{}, fmt.Errorf("store: record successful device sync replay audit: %w", err)
 	}

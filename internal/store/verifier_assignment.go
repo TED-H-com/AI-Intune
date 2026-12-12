@@ -24,7 +24,7 @@ const (
 	operatorVerificationAssignmentVersion   = "v2"
 	operatorVerificationAssignmentOperation = "verifier-assignment:v1"
 
-	operatorVerificationAssignmentCacheInvalidDetail      = "operator verification assignment idempotency cache invalid；未回放結果"
+	operatorVerificationAssignmentCacheInvalidDetail      = "operator verification assignment idempotency cache invalid; nothing was replayed"
 	operatorVerificationAssignmentRejectionEvidencePrefix = "operator verification assignment rejection code="
 
 	// VerificationAssignmentSatisfiedBy is the whole definition of "done" for an
@@ -358,7 +358,7 @@ func resolveVerificationAssignmentIntent(q verifierQueryRower, verifierID, jobID
 func operatorVerificationAssignmentRejection(code string) *OperatorRequestError {
 	detail, ok := canonicalOperatorVerificationAssignmentRejectionDetail(code)
 	if !ok {
-		return operatorError(code, "控制面 verification assignment request 被拒絕")
+		return operatorError(code, "Verification assignment request refused.")
 	}
 	return operatorError(code, detail)
 }
@@ -366,19 +366,19 @@ func operatorVerificationAssignmentRejection(code string) *OperatorRequestError 
 func canonicalOperatorVerificationAssignmentRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeVerifierNotFound:
-		return "找不到這個 verifier", true
+		return "Verifier not found.", true
 	case OperatorCodeVerifierAlreadyRevoked:
-		return "這個 verifier 已經撤銷，不能再指派工作單", true
+		return "This verifier is revoked and cannot take new job assignments.", true
 	case OperatorCodeVerificationAssignmentJobNotFound:
-		return "找不到這張工作單", true
+		return "Job not found.", true
 	case OperatorCodeVerificationAssignmentDomainConflict:
-		return "這個 verifier 的 failure domain 就是這張工作單的機器；換一個 failure domain 不同的 verifier", true
+		return "This verifier's failure domain is the job's own machine. Pick a verifier in a different failure domain.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeVerificationAssignmentPreviewStale:
-		return "preview_digest 與目前的 assignment policy 不符；請重新預覽", true
+		return "preview_digest no longer matches the assignment policy. Preview again.", true
 	case OperatorCodeConfirmationMismatch:
-		return "確認欄位打的名稱不是這個 verifier 的名稱", true
+		return "The confirmation name does not match this verifier's name.", true
 	default:
 		return "", false
 	}
@@ -390,30 +390,30 @@ func canonicalOperatorVerificationAssignmentRejectionDetail(code string) (string
 func historicalOperatorVerificationAssignmentRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeVerifierNotFound:
-		return "原 request 指定的 verifier 當時不存在", true
+		return "The original request's verifier did not exist.", true
 	case OperatorCodeVerifierAlreadyRevoked:
-		return "原 request 指定的 verifier 當時已撤銷", true
+		return "The original request's verifier was revoked.", true
 	case OperatorCodeVerificationAssignmentJobNotFound:
-		return "原 request 指定的工作單當時不存在", true
+		return "The original request's job did not exist.", true
 	case OperatorCodeVerificationAssignmentDomainConflict:
-		return "原 request 的 verifier 與工作單當時在同一個 failure domain", true
+		return "The original request's verifier and job were in the same failure domain.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request had no preview_digest.", true
 	case OperatorCodeVerificationAssignmentPreviewStale:
-		return "原 request 的 preview_digest 不符合當時的 assignment policy", true
+		return "The original request's preview_digest did not match the assignment policy of the time.", true
 	case OperatorCodeConfirmationMismatch:
-		return "原 request 的確認欄位當時打的不是該 verifier 的名稱", true
+		return "The original request's confirmation name did not match the verifier's name.", true
 	default:
 		return "", false
 	}
 }
 
 func operatorVerificationAssignmentStoredRejectionDetail(code, originalDetail string) string {
-	return truncAudit(operatorVerificationAssignmentRejectionEvidencePrefix+code+"；"+originalDetail, auditMaxReason)
+	return rejectionEvidence(operatorVerificationAssignmentRejectionEvidencePrefix, code, originalDetail)
 }
 
 func operatorVerificationAssignmentSuccessDetail(receipt operatorVerificationAssignmentReceipt) string {
-	return fmt.Sprintf("assignment_id=%s，verifier_id=%s，job_id=%s，machine_id=%s，satisfied_by=%s",
+	return fmt.Sprintf("assignment_id=%s, verifier_id=%s, job_id=%s, machine_id=%s, satisfied_by=%s",
 		receipt.AssignmentID, receipt.VerifierID, receipt.JobID, receipt.MachineID,
 		VerificationAssignmentSatisfiedBy)
 }
@@ -426,15 +426,15 @@ func (s *Store) ApplyOperatorVerificationAssignment(req OperatorVerificationAssi
 ) {
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorVerificationAssignmentResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorVerificationAssignmentResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 	if !validCatalogPublisher(req.AssignedBy) {
 		return OperatorVerificationAssignmentResult{}, operatorError(
-			OperatorCodeVerificationAssignmentJobNotFound, "assigned_by 不可為空")
+			OperatorCodeVerificationAssignmentJobNotFound, "assigned_by is required.")
 	}
 
 	audit := req.Audit
@@ -578,8 +578,8 @@ func (s *Store) replayOperatorVerificationAssignment(tx dbTx,
 	req OperatorVerificationAssignmentRequest, audit AuditEntry, cached operatorCachedRequest,
 ) (OperatorVerificationAssignmentResult, error) {
 	if cached.Operation != operatorVerificationAssignmentOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
-		audit.OK, audit.Detail = false, "idempotency conflict："+detail
+		detail := idempotencyConflictDetail
+		audit.OK, audit.Detail = false, idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorVerificationAssignmentResult{}, fmt.Errorf(
 				"store: record verification assignment idempotency conflict audit: %w", err)
@@ -595,13 +595,13 @@ func (s *Store) replayOperatorVerificationAssignment(tx dbTx,
 	if cached.Outcome == "rejected" {
 		historical, allowed := historicalOperatorVerificationAssignmentRejectionDetail(cached.ErrorCode.String)
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!allowed || !strings.HasPrefix(cached.ErrorDetail.String,
-			operatorVerificationAssignmentRejectionEvidencePrefix+cached.ErrorCode.String+"；") ||
+			!allowed || !rejectionEvidenceNamesCode(cached.ErrorDetail.String,
+			operatorVerificationAssignmentRejectionEvidencePrefix, cached.ErrorCode.String) ||
 			!canonicalOperatorEnrollCacheTime(cached.CreatedAt) {
 			return s.rejectInvalidVerificationAssignmentCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorVerificationAssignmentResult{}, fmt.Errorf(
 				"store: record rejected verification assignment replay audit: %w", err)

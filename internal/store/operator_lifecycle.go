@@ -29,7 +29,7 @@ const (
 	operatorMachineLifecycleVersion         = "v2"
 	operatorMachineLifecycleLegacyVersion   = "v1"
 	operatorMachineLifecycleOperationPrefix = "machine-lifecycle:v1:"
-	operatorMachineLifecycleCacheInvalid    = "operator machine lifecycle idempotency cache invalid；未回放結果"
+	operatorMachineLifecycleCacheInvalid    = "operator machine lifecycle idempotency cache invalid; nothing was replayed"
 	operatorMachineLifecycleRejectPrefix    = "operator machine lifecycle rejection code="
 )
 
@@ -190,11 +190,11 @@ func (s *Store) OperatorMachineLifecycle(machineID string) (OperatorMachineLifec
 func (s *Store) PreviewOperatorMachineLifecycle(req OperatorMachineLifecyclePreviewRequest) (OperatorMachineLifecyclePreviewResult, error) {
 	if !validMachineLifecycleState(req.DesiredState) {
 		return OperatorMachineLifecyclePreviewResult{}, operatorError(OperatorCodeBadLifecycle,
-			"desired_state 只接受 active 或 retired")
+			"desired_state must be active or retired.")
 	}
 	if req.ExpectedRevision == nil {
 		return OperatorMachineLifecyclePreviewResult{}, operatorError(OperatorCodePreconditionRequired,
-			"expected_revision 不可省略")
+			"expected_revision is required.")
 	}
 	now, err := canonicalMachineLifecycleTime(s.now())
 	if err != nil {
@@ -206,11 +206,11 @@ func (s *Store) PreviewOperatorMachineLifecycle(req OperatorMachineLifecyclePrev
 	}
 	if *req.ExpectedRevision != snapshot.Revision {
 		return OperatorMachineLifecyclePreviewResult{}, operatorError(OperatorCodePreconditionFailed,
-			"lifecycle revision 已改變；請重新讀取機器後再預覽")
+			"The lifecycle revision changed. Reload the machine, then preview again.")
 	}
 	if snapshot.State != req.DesiredState && snapshot.Revision >= MaxMachineLifecycleRevision-1 {
 		return OperatorMachineLifecyclePreviewResult{}, operatorError(OperatorCodeLifecycleRevisionLimit,
-			"lifecycle revision 已無法安全遞增；拒絕預覽變更")
+			"The lifecycle revision cannot be raised safely, so this change cannot be previewed.")
 	}
 	return operatorMachineLifecyclePreview(snapshot, req.DesiredState, now), nil
 }
@@ -274,7 +274,7 @@ func loadOperatorMachineLifecycleSnapshot(q operatorRowQuerier, machineID string
 		&snapshot.PendingExpiredCount, &pendingIdentity, &snapshot.ActiveJobCount,
 		&snapshot.OpenAgentSessionCount)
 	if errors.Is(err, sql.ErrNoRows) {
-		return snapshot, operatorError(OperatorCodeMachineNotFound, "找不到這台機器")
+		return snapshot, operatorError(OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return snapshot, fmt.Errorf("store: inspect operator machine lifecycle: %w", err)
@@ -285,7 +285,7 @@ func loadOperatorMachineLifecycleSnapshot(q operatorRowQuerier, machineID string
 		snapshot.OpenAgentSessionCount < 0 {
 		if snapshot.Revision < 0 || snapshot.Revision >= MaxMachineLifecycleRevision {
 			return snapshot, operatorError(OperatorCodeLifecycleRevisionLimit,
-				"lifecycle revision 已耗盡或損毀；拒絕讀取或變更")
+				"The lifecycle revision is exhausted or damaged, so it cannot be read or changed.")
 		}
 		return snapshot, errors.New("store: machine lifecycle projection is invalid")
 	}
@@ -364,13 +364,13 @@ func (s *Store) ApplyOperatorMachineLifecycle(req OperatorMachineLifecycleReques
 		}
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
-		return OperatorMachineLifecycleResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+		return OperatorMachineLifecycleResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
-		return OperatorMachineLifecycleResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+		return OperatorMachineLifecycleResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
-		return OperatorMachineLifecycleResult{}, operatorError(OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+		return OperatorMachineLifecycleResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	audit := req.Audit
@@ -565,38 +565,42 @@ func (s *Store) ApplyOperatorMachineLifecycle(req OperatorMachineLifecycleReques
 func canonicalOperatorMachineLifecycleRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadLifecycle:
-		return "desired_state 只接受 active 或 retired", true
+		return "desired_state must be active or retired.", true
 	case OperatorCodeMachineNotFound:
-		return "找不到這台機器", true
+		return "Machine not found.", true
 	case OperatorCodePreconditionRequired:
-		return "expected_revision 不可省略", true
+		return "expected_revision is required.", true
 	case OperatorCodePreconditionFailed:
-		return "lifecycle revision 已改變；請重新讀取機器後再預覽", true
+		return "The lifecycle revision changed. Reload the machine, then preview again.", true
 	case OperatorCodeConfirmationMismatch:
-		return "confirm_display_name 必須與目前顯示名稱逐字相同", true
+		return "confirm_display_name must match the current display name exactly.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodePreviewStale:
-		return "preview_digest 與目前 lifecycle、credential、ticket、job 或 policy 不符；請重新預覽", true
+		return "preview_digest no longer matches the lifecycle, credentials, tickets, jobs or policy. Preview again.", true
 	case OperatorCodeMachineActiveJob:
-		return "機器仍有未終態 job；先讓工作單結束，再退役機器", true
+		return "The machine still has a job that has not finished. Retire it once the job finishes.", true
 	case OperatorCodeLifecycleRevisionLimit:
-		return "lifecycle revision 已耗盡或損毀；拒絕讀取或變更", true
+		return "The lifecycle revision is exhausted or damaged, so it cannot be read or changed.", true
 	case OperatorCodeReasonRequired:
-		return "reason 不可省略或只含空白", true
+		return "reason is required and cannot be blank.", true
 	default:
 		return "", false
 	}
 }
 
 func operatorMachineLifecycleRejectionAuditDetail(code, detail string) string {
-	return truncAudit(operatorMachineLifecycleRejectPrefix+code+"；"+detail, auditMaxReason)
+	return rejectionEvidence(operatorMachineLifecycleRejectPrefix, code, detail)
 }
 
 func operatorMachineLifecycleSuccessAuditDetail(receipt operatorMachineLifecycleReceipt) string {
+	return machineLifecycleSuccessLine(receipt, "; ")
+}
+
+func machineLifecycleSuccessLine(receipt operatorMachineLifecycleReceipt, separator string) string {
 	raw, _ := json.Marshal(receipt)
-	return fmt.Sprintf("machine lifecycle %s→%s；changed=%t no_op=%t revision=%d receipt_sha256=%s",
-		receipt.PreviousState, receipt.State, receipt.Changed, receipt.NoOp,
+	return fmt.Sprintf("machine lifecycle %s→%s%schanged=%t no_op=%t revision=%d receipt_sha256=%s",
+		receipt.PreviousState, receipt.State, separator, receipt.Changed, receipt.NoOp,
 		receipt.LifecycleRevision, sha256Hex(string(raw)))
 }
 
@@ -616,15 +620,14 @@ func (s *Store) replayOperatorMachineLifecycle(tx dbTx, req OperatorMachineLifec
 ) (OperatorMachineLifecycleResult, error) {
 	if cached.Operation != operatorMachineLifecycleOperation(req.MachineID) || cached.Digest != req.RequestDigest {
 		audit.OK = false
-		audit.Detail = "idempotency conflict：idempotency key 已被不同的 operation 或 canonical request body 使用"
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineLifecycleResult{}, fmt.Errorf("store: record lifecycle idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorMachineLifecycleResult{}, fmt.Errorf("store: commit lifecycle idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict,
-			"idempotency key 已被不同的 operation 或 canonical request body 使用")
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorMachineLifecycleResult{}, rejection
 	}
@@ -636,16 +639,17 @@ func (s *Store) replayOperatorMachineLifecycle(tx dbTx, req OperatorMachineLifec
 			return OperatorMachineLifecycleResult{}, errors.New(operatorMachineLifecycleCacheInvalid)
 		}
 		canonical, ok := canonicalOperatorMachineLifecycleRejectionDetail(cached.ErrorCode.String)
-		if !ok || cached.ErrorDetail.String != canonical {
+		evidence, stored := storedRejectionEvidence(cached.ErrorDetail.String, operatorMachineLifecycleRejectPrefix,
+			cached.ErrorCode.String, canonical)
+		if !ok || !stored {
 			return OperatorMachineLifecycleResult{}, errors.New(operatorMachineLifecycleCacheInvalid)
 		}
-		valid, err := validateOperatorMachineLifecycleAuditEvidence(tx, req, cached.CreatedAt,
-			false, operatorMachineLifecycleRejectionAuditDetail(cached.ErrorCode.String, canonical))
+		valid, err := validateOperatorMachineLifecycleAuditEvidence(tx, req, cached.CreatedAt, false, evidence, evidence)
 		if err != nil || !valid {
 			return OperatorMachineLifecycleResult{}, errors.New(operatorMachineLifecycleCacheInvalid)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + canonical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + canonical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineLifecycleResult{}, fmt.Errorf("store: record rejected lifecycle replay audit: %w", err)
 		}
@@ -669,7 +673,7 @@ func (s *Store) replayOperatorMachineLifecycle(tx dbTx, req OperatorMachineLifec
 	}
 	audit.Subject = receipt.DisplayName
 	audit.OK = true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次改 lifecycle state、revision 或 transition ledger"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "lifecycle state, revision and transition ledger were not changed again"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorMachineLifecycleResult{}, fmt.Errorf("store: record successful lifecycle replay audit: %w", err)
 	}
@@ -759,18 +763,18 @@ func validateOperatorMachineLifecycleSuccessEvidence(tx dbTx, receipt operatorMa
 		}
 	}
 	return validateOperatorMachineLifecycleAuditEvidence(tx, req, fmtTime(receipt.AppliedAt), true,
-		operatorMachineLifecycleSuccessAuditDetail(receipt))
+		operatorMachineLifecycleSuccessAuditDetail(receipt), legacyMachineLifecycleSuccessAuditDetail(receipt))
 }
 
 func validateOperatorMachineLifecycleAuditEvidence(tx dbTx, req OperatorMachineLifecycleRequest,
-	at string, ok bool, detail string,
+	at string, ok bool, detail, legacyDetail string,
 ) (bool, error) {
 	var count int
 	err := tx.QueryRow(`SELECT COUNT(*) FROM audit_log
 	 WHERE action=? AND machine_id=? AND COALESCE(reason,'')=?
-	   AND idempotency_key=? AND request_digest=? AND at=? AND outcome=? AND COALESCE(detail,'')=?`,
+	   AND idempotency_key=? AND request_digest=? AND at=? AND outcome=? AND COALESCE(detail,'') IN (?,?)`,
 		string(AuditMachineLifecycle), req.MachineID, truncReason(req.Reason),
-		req.IdempotencyKey, req.RequestDigest, at, outcomeOf(ok), detail).Scan(&count)
+		req.IdempotencyKey, req.RequestDigest, at, outcomeOf(ok), detail, legacyDetail).Scan(&count)
 	return count == 1, err
 }
 

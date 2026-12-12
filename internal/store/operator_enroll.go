@@ -45,7 +45,7 @@ const (
 	operatorEnrollTokenOperation = "enrollment-token-create:v1"
 	operatorEnrollTokenVersion   = "v1"
 
-	operatorEnrollTokenCacheInvalidDetail      = "operator enrollment idempotency cache invalid；未回放結果或 secret"
+	operatorEnrollTokenCacheInvalidDetail      = "operator enrollment idempotency cache invalid; no result or secret was replayed"
 	operatorEnrollTokenRejectionEvidencePrefix = "operator enrollment rejection code="
 )
 
@@ -226,7 +226,7 @@ func validateOperatorEnrollTokenIntent(displayName string, ttlSeconds int64) err
 func operatorEnrollTokenRejection(code string) *OperatorRequestError {
 	detail, ok := canonicalOperatorEnrollTokenRejectionDetail(code)
 	if !ok {
-		return operatorError(code, "控制面 enrollment request 被拒絕")
+		return operatorError(code, "Enrollment request refused.")
 	}
 	return operatorError(code, detail)
 }
@@ -234,16 +234,16 @@ func operatorEnrollTokenRejection(code string) *OperatorRequestError {
 func canonicalOperatorEnrollTokenRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDisplayName:
-		return "display_name 不可為空，且開頭或結尾不可有空白", true
+		return "display_name is required and cannot start or end with spaces.", true
 	case OperatorCodeBadTTL:
-		return fmt.Sprintf("ttl_seconds 必須介於 %d 與 %d",
+		return fmt.Sprintf("ttl_seconds must be between %d and %d.",
 			OperatorEnrollTokenMinTTLSeconds, OperatorEnrollTokenMaxTTLSeconds), true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodePreviewStale:
-		return "preview_digest 與目前的 enrollment policy 不符；請重新預覽", true
+		return "preview_digest no longer matches the enrollment policy. Preview again.", true
 	case OperatorCodeEnrollmentLimitReached:
-		return "名冊已達註冊上限；請先退役不用的機器，或把上限調高", true
+		return "The registry is at its enrollment limit. Retire a machine you no longer use, or raise the limit.", true
 	default:
 		return "", false
 	}
@@ -256,26 +256,26 @@ func canonicalOperatorEnrollTokenRejectionDetail(code string) (string, bool) {
 func historicalOperatorEnrollTokenRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDisplayName:
-		return "原 request 的 display_name 不符合當時 enrollment policy", true
+		return "The original request's display_name did not meet the enrollment policy of the time.", true
 	case OperatorCodeBadTTL:
-		return "原 request 的 ttl_seconds 不符合當時 enrollment policy", true
+		return "The original request's ttl_seconds did not meet the enrollment policy of the time.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request had no preview_digest.", true
 	case OperatorCodePreviewStale:
-		return "原 request 的 preview_digest 不符合當時 enrollment policy", true
+		return "The original request's preview_digest did not match the enrollment policy of the time.", true
 	case OperatorCodeEnrollmentLimitReached:
-		return "原 request 當時已達當時的註冊上限", true
+		return "The registry was at its enrollment limit when the original request arrived.", true
 	default:
 		return "", false
 	}
 }
 
 func operatorEnrollTokenStoredRejectionDetail(code, originalDetail string) string {
-	return truncAudit(operatorEnrollTokenRejectionEvidencePrefix+code+"；"+originalDetail, auditMaxReason)
+	return rejectionEvidence(operatorEnrollTokenRejectionEvidencePrefix, code, originalDetail)
 }
 
 func operatorEnrollTokenStoredRejectionMatchesCode(raw, code string) bool {
-	return strings.HasPrefix(raw, operatorEnrollTokenRejectionEvidencePrefix+code+"；")
+	return rejectionEvidenceNamesCode(raw, operatorEnrollTokenRejectionEvidencePrefix, code)
 }
 
 // ApplyOperatorEnrollToken is the single transactional authority for
@@ -291,15 +291,15 @@ func (s *Store) ApplyOperatorEnrollToken(req OperatorEnrollTokenCreateRequest) (
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return OperatorEnrollTokenCreateResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
 		return OperatorEnrollTokenCreateResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorEnrollTokenCreateResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	audit := req.Audit
@@ -447,9 +447,9 @@ func (s *Store) replayOperatorEnrollToken(tx dbTx, req OperatorEnrollTokenCreate
 	audit AuditEntry, cached operatorCachedRequest,
 ) (OperatorEnrollTokenCreateResult, error) {
 	if cached.Operation != operatorEnrollTokenOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
+		detail := idempotencyConflictDetail
 		audit.OK = false
-		audit.Detail = "idempotency conflict：" + detail
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollTokenCreateResult{}, fmt.Errorf("store: record operator enrollment idempotency conflict audit: %w", err)
 		}
@@ -476,7 +476,7 @@ func (s *Store) replayOperatorEnrollToken(tx dbTx, req OperatorEnrollTokenCreate
 			return s.rejectInvalidOperatorEnrollTokenCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historicalDetail
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historicalDetail
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollTokenCreateResult{}, fmt.Errorf("store: record rejected operator enrollment replay audit: %w", err)
 		}
@@ -509,7 +509,7 @@ func (s *Store) replayOperatorEnrollToken(tx dbTx, req OperatorEnrollTokenCreate
 	audit.MachineID = receipt.MachineID
 	audit.Subject = receipt.DisplayName
 	audit.OK = true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "原票已建立；明文不會重顯，必須撤銷原票、退役原本未報到的名冊列，再用新 key 建立新的名冊列與票"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "the original ticket exists and its secret is not shown again; revoke it, retire the registry row that never checked in, then create a new row and ticket with a new key"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorEnrollTokenCreateResult{}, fmt.Errorf("store: record successful operator enrollment replay audit: %w", err)
 	}
@@ -583,10 +583,10 @@ func validateOperatorEnrollTokenSuccessEvidence(tx dbTx, receipt operatorEnrollT
 	err = tx.QueryRow(`SELECT COUNT(*) FROM audit_log
 	 WHERE action=? AND machine_id=? AND subject=? AND COALESCE(reason,'')=?
 	   AND idempotency_key=? AND request_digest=? AND at=? AND outcome='ok'
-	   AND COALESCE(detail,'')=?`,
+	   AND COALESCE(detail,'') IN (?,?)`,
 		string(AuditEnrollToken), receipt.MachineID, truncAudit(receipt.DisplayName, auditMaxReason),
-		truncReason(req.Reason), req.IdempotencyKey, req.RequestDigest,
-		fmtTime(receipt.CreatedAt), operatorEnrollTokenSuccessDetail(receipt)).Scan(&originalSuccessAudits)
+		truncReason(req.Reason), req.IdempotencyKey, req.RequestDigest, fmtTime(receipt.CreatedAt),
+		operatorEnrollTokenSuccessDetail(receipt), legacyEnrollTokenSuccessDetail(receipt)).Scan(&originalSuccessAudits)
 	if err != nil {
 		return false, err
 	}
@@ -685,12 +685,16 @@ func validateOperatorEnrollTokenReceipt(receipt operatorEnrollTokenReceipt, req 
 }
 
 func operatorEnrollTokenSuccessDetail(receipt operatorEnrollTokenReceipt) string {
+	return enrollTokenSuccessLine(receipt, ", ")
+}
+
+func enrollTokenSuccessLine(receipt operatorEnrollTokenReceipt, separator string) string {
 	prefix := ""
 	if receipt.MonitorOnly {
 		prefix = "monitor_only=true; "
 	}
-	return prefix + fmt.Sprintf("machine_id=%s，ttl=%ds，expires_at=%s",
-		receipt.MachineID, receipt.TTLSeconds, fmtTime(receipt.ExpiresAt))
+	return prefix + fmt.Sprintf("machine_id=%s%sttl=%ds%sexpires_at=%s",
+		receipt.MachineID, separator, receipt.TTLSeconds, separator, fmtTime(receipt.ExpiresAt))
 }
 
 func freshOperatorEnrollTokenResult(receipt operatorEnrollTokenReceipt, token string) OperatorEnrollTokenCreateResult {

@@ -1,0 +1,479 @@
+package store
+
+import (
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
+)
+
+// Rows written before the Store's sentences were English must still replay.
+// Each test lets the Store write a row, rewrites it to exactly what the
+// earlier Store wrote, and replays it.
+
+// rewriteRejectionRows turns the receipt and the original audit row of one
+// rejected request into the earlier wording.
+func rewriteRejectionRows(t *testing.T, st *Store, key, receiptDetail, auditDetail string) {
+	t.Helper()
+	if _, err := st.DB().Exec(`UPDATE operator_idempotency SET error_detail=? WHERE idempotency_key=?`,
+		receiptDetail, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=? AND outcome='failed'`,
+		auditDetail, key); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantReplayedRejection(t *testing.T, err, sentinel error, detail string) {
+	t.Helper()
+	var rejection *OperatorRequestError
+	if !errors.Is(err, sentinel) || !errors.As(err, &rejection) || !rejection.Replayed || rejection.Detail != detail {
+		t.Fatalf("replay err=%v rejection=%+v, want replayed %v with %q", err, rejection, sentinel, detail)
+	}
+}
+
+func TestOperatorDeviceSyncReplaysRejectionWrittenInChinese(t *testing.T) {
+	for _, tc := range []struct {
+		name, receipt, audit string
+		replays              bool
+	}{
+		{"earlier wording", "agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent",
+			"operator device sync rejection code=AGENT_EXECUTION_DISABLED；agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent", true},
+		{"another code's sentence", "reason 不可省略或只含空白",
+			"operator device sync rejection code=AGENT_EXECUTION_DISABLED；reason 不可省略或只含空白", false},
+		{"earlier sentence, current separator", "agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent",
+			"operator device sync rejection code=AGENT_EXECUTION_DISABLED; agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, machineID, now := deviceSyncFixture(t)
+			disabled := false
+			checkin := healthyCheckin(now.Add(-30 * time.Second))
+			checkin.JobsEnabled, checkin.DeviceSyncV1 = &disabled, true
+			if err := st.RecordCheckin(machineID, checkin, now.Add(-30*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			preview, err := st.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := deviceSyncRequest(machineID, preview, "device-sync-chinese-row")
+			if _, err := st.ApplyOperatorDeviceSync(req); !errors.Is(err, ErrAgentExecutionDisabled) {
+				t.Fatalf("first rejection err=%v", err)
+			}
+			rewriteRejectionRows(t, st, req.IdempotencyKey, tc.receipt, tc.audit)
+			_, err = st.ApplyOperatorDeviceSync(req)
+			if !tc.replays {
+				if err == nil || !strings.Contains(err.Error(), "idempotency cache invalid") {
+					t.Fatalf("mismatched row replayed: err=%v", err)
+				}
+				return
+			}
+			wantReplayedRejection(t, err, ErrAgentExecutionDisabled, "The original request's agent did not run jobs.")
+		})
+	}
+}
+
+func TestOperatorDiagnosticNoopReplaysRejectionWrittenInChinese(t *testing.T) {
+	st, machineID, _ := diagnosticNoopFixture(t)
+	preview, err := st.PreviewOperatorDiagnosticNoop(machineID, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := diagnosticNoopRequest(machineID, preview)
+	req.Reason = ""
+	if _, err := st.ApplyOperatorDiagnosticNoop(req); !errors.Is(err, ErrReasonRequired) {
+		t.Fatalf("first rejection err=%v", err)
+	}
+	rewriteRejectionRows(t, st, req.IdempotencyKey, "reason 不可省略或只含空白",
+		"operator diagnostic noop rejection code=REASON_REQUIRED；reason 不可省略或只含空白")
+	_, err = st.ApplyOperatorDiagnosticNoop(req)
+	wantReplayedRejection(t, err, ErrReasonRequired, "The original request had no reason.")
+}
+
+func TestOperatorMachineLifecycleReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		st, machineID, _, _, _ := newOperatorLifecycleFixture(t, "lifecycle-chinese-rejection")
+		revision := int64(0)
+		preview, err := st.PreviewOperatorMachineLifecycle(OperatorMachineLifecyclePreviewRequest{
+			MachineID: machineID, DesiredState: MachineLifecycleRetired, ExpectedRevision: &revision,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorLifecycleRequest(machineID, preview, "lifecycle-chinese-rejection")
+		req.ConfirmDisplayName = "wrong"
+		if _, err := st.ApplyOperatorMachineLifecycle(req); !errors.Is(err, ErrConfirmationMismatch) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		rewriteRejectionRows(t, st, req.IdempotencyKey, "confirm_display_name 必須與目前顯示名稱逐字相同",
+			"operator machine lifecycle rejection code=CONFIRMATION_MISMATCH；confirm_display_name 必須與目前顯示名稱逐字相同")
+		_, err = st.ApplyOperatorMachineLifecycle(req)
+		wantReplayedRejection(t, err, ErrConfirmationMismatch, "confirm_display_name must match the current display name exactly.")
+	})
+	t.Run("success", func(t *testing.T) {
+		st, machineID, _, _, _ := newOperatorLifecycleFixture(t, "lifecycle-chinese-success")
+		revision := int64(0)
+		preview, err := st.PreviewOperatorMachineLifecycle(OperatorMachineLifecyclePreviewRequest{
+			MachineID: machineID, DesiredState: MachineLifecycleRetired, ExpectedRevision: &revision,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorLifecycleRequest(machineID, preview, "lifecycle-chinese-success")
+		if _, err := st.ApplyOperatorMachineLifecycle(req); err != nil {
+			t.Fatal(err)
+		}
+		var detail string
+		if err := st.DB().QueryRow(`SELECT detail FROM audit_log WHERE idempotency_key=? AND outcome='ok'`,
+			req.IdempotencyKey).Scan(&detail); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(detail, "machine lifecycle active→retired; changed=true ") {
+			t.Fatalf("success line=%q", detail)
+		}
+		earlier := strings.Replace(detail, "; changed=", "；changed=", 1)
+		if _, err := st.DB().Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=? AND outcome='ok'`,
+			earlier, req.IdempotencyKey); err != nil {
+			t.Fatal(err)
+		}
+		replay, err := st.ApplyOperatorMachineLifecycle(req)
+		if err != nil || !replay.Replayed || replay.State != MachineLifecycleRetired {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+// operatorCodeValues lists the value of every OperatorCode constant in the
+// package, read from the source so a new code is covered without a list.
+func operatorCodeValues(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				values := spec.(*ast.ValueSpec)
+				for i, ident := range values.Names {
+					if !strings.HasPrefix(ident.Name, "OperatorCode") || i >= len(values.Values) {
+						continue
+					}
+					if literal, ok := values.Values[i].(*ast.BasicLit); ok && literal.Kind == token.STRING {
+						value, err := strconv.Unquote(literal.Value)
+						if err != nil {
+							t.Fatal(err)
+						}
+						codes = append(codes, value)
+					}
+				}
+			}
+		}
+	}
+	if len(codes) == 0 {
+		t.Fatal("no OperatorCode constants found")
+	}
+	return codes
+}
+
+// The four families below keep the bare sentence in the idempotency receipt
+// and compare it on replay, so each sentence they write needs its earlier
+// form, and a legacy entry whose key no longer matches a sentence would let
+// old rows fail without a word.
+func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
+	families := map[string]func(string) (string, bool){
+		"device sync":       canonicalOperatorDeviceSyncRejectionDetail,
+		"diagnostic noop":   canonicalOperatorDiagnosticNoopRejectionDetail,
+		"machine lifecycle": canonicalOperatorMachineLifecycleRejectionDetail,
+		"enrollment limit":  canonicalEnrollmentLimitRejectionDetail,
+	}
+	written := make(map[string]bool)
+	for family, canonical := range families {
+		for _, code := range operatorCodeValues(t) {
+			sentence, ok := canonical(code)
+			if !ok {
+				continue
+			}
+			written[sentence] = true
+			legacy, ok := legacyText[sentence]
+			if !ok {
+				t.Errorf("%s %s: %q has no earlier form in legacyText", family, code, sentence)
+				continue
+			}
+			if !containsChineseText(legacy) || containsChineseText(sentence) {
+				t.Errorf("%s %s: legacyText[%q] = %q, want an English key and the earlier Chinese sentence",
+					family, code, sentence, legacy)
+			}
+		}
+	}
+	for sentence := range legacyText {
+		if !written[sentence] {
+			t.Errorf("legacyText key %q is not a sentence any compared family writes", sentence)
+		}
+	}
+}
+
+// rewriteEvidenceRows turns a rejection kept as evidence (prefix, code,
+// sentence) in both the receipt and the original audit row into the earlier
+// form, which joined the code and the sentence with a fullwidth semicolon.
+func rewriteEvidenceRows(t *testing.T, st *Store, key, prefix, code, earlierSentence string) {
+	t.Helper()
+	earlier := prefix + code + legacyCodeSeparator + earlierSentence
+	rewriteRejectionRows(t, st, key, earlier, earlier)
+}
+
+// rewriteSuccessLine swaps the separators of a stored success audit line back
+// to the ones the earlier Store wrote.
+func rewriteSuccessLine(t *testing.T, st *Store, key, separator, earlierSeparator string) {
+	t.Helper()
+	var detail string
+	if err := st.DB().QueryRow(`SELECT detail FROM audit_log WHERE idempotency_key=? AND outcome='ok'`,
+		key).Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(detail, separator) || containsChineseText(detail) {
+		t.Fatalf("success line %q does not use %q", detail, separator)
+	}
+	if _, err := st.DB().Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=? AND outcome='ok'`,
+		strings.ReplaceAll(detail, separator, earlierSeparator), key); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantReplayedCode(t *testing.T, err error, code, detail string) {
+	t.Helper()
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || rejection.Code != code || !rejection.Replayed || rejection.Detail != detail {
+		t.Fatalf("replay err=%v rejection=%+v, want replayed %s with %q", err, rejection, code, detail)
+	}
+}
+
+func TestEnrollmentLimitReplaysRejectionWrittenInChinese(t *testing.T) {
+	for _, tc := range []struct {
+		name, receipt string
+		replays       bool
+	}{
+		{"earlier wording", "上限 revision 已變更；請重新預覽", true},
+		{"another code's sentence", "上限已經被別人改過；請重新預覽", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := enrollmentLimitTestStore(t, 1)
+			stale, err := st.PreviewOperatorEnrollmentLimit(true, 9)
+			if err != nil {
+				t.Fatal(err)
+			}
+			setEnrollmentLimit(t, st, "k-first", true, 4)
+			req := OperatorEnrollmentLimitRequest{
+				Set: true, MaxMachines: 9, Reason: "stale",
+				ExpectedRevision: stale.Current.Revision, PreviewDigest: stale.PreviewDigest,
+				IdempotencyKey: "k-stale-chinese", RequestDigest: "sha256:k-stale-chinese", UpdatedBy: "tailscale-user:1",
+				Audit: AuditEntry{SourceAddr: "100.64.0.10"},
+			}
+			if _, err := st.ApplyOperatorEnrollmentLimit(req); !isOperatorCode(err, OperatorCodePreconditionFailed) {
+				t.Fatalf("first rejection err=%v", err)
+			}
+			if _, err := st.DB().Exec(`UPDATE operator_idempotency SET error_detail=? WHERE idempotency_key=?`,
+				tc.receipt, req.IdempotencyKey); err != nil {
+				t.Fatal(err)
+			}
+			_, err = st.ApplyOperatorEnrollmentLimit(req)
+			if !tc.replays {
+				if err == nil || !strings.Contains(err.Error(), "idempotency cache invalid") {
+					t.Fatalf("mismatched row replayed: err=%v", err)
+				}
+				return
+			}
+			wantReplayedCode(t, err, OperatorCodePreconditionFailed,
+				"The limit revision changed. Reload the limit, then preview again.")
+		})
+	}
+}
+
+func TestOperatorEnrollTokenReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		st := newOperatorEnrollTestStore(t)
+		req := OperatorEnrollTokenCreateRequest{
+			DisplayName: "onode-chinese", TTLSeconds: 3600,
+			IdempotencyKey: "enroll-chinese-rejection", RequestDigest: "sha256:enroll-chinese-rejection",
+			Audit: AuditEntry{SourceAddr: "100.64.0.11"},
+		}
+		if _, err := st.ApplyOperatorEnrollToken(req); !errors.Is(err, ErrPreviewRequired) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorEnrollTokenRejectionEvidencePrefix,
+			OperatorCodePreviewRequired, "preview_digest 不可省略；請先重新預覽")
+		_, err := st.ApplyOperatorEnrollToken(req)
+		wantReplayedCode(t, err, OperatorCodePreviewRequired, "The original request had no preview_digest.")
+	})
+	t.Run("success", func(t *testing.T) {
+		st := newOperatorEnrollTestStore(t)
+		preview, err := st.PreviewOperatorEnrollToken("onode-chinese-ok", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorEnrollTestRequest(preview)
+		if _, err := st.ApplyOperatorEnrollToken(req); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
+		replay, err := st.ApplyOperatorEnrollToken(req)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorEnrollTokenRevocationReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		st, machineID, _ := newOperatorRevocationFixture(t, "revoke-chinese-rejection")
+		preview, err := st.PreviewOperatorEnrollTokenRevocation(machineID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorRevocationRequest(machineID, preview)
+		req.PreviewDigest = ""
+		if _, err := st.ApplyOperatorEnrollTokenRevocation(req); !errors.Is(err, ErrPreviewRequired) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorEnrollTokenRevocationRejectPrefix,
+			OperatorCodePreviewRequired, "preview_digest 不可省略；請先重新預覽")
+		_, err = st.ApplyOperatorEnrollTokenRevocation(req)
+		historical, _ := historicalOperatorEnrollTokenRevocationRejectionDetail(OperatorCodePreviewRequired)
+		wantReplayedCode(t, err, OperatorCodePreviewRequired, historical)
+	})
+	t.Run("success", func(t *testing.T) {
+		st, machineID, _ := newOperatorRevocationFixture(t, "revoke-chinese-success")
+		preview, err := st.PreviewOperatorEnrollTokenRevocation(machineID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := operatorRevocationRequest(machineID, preview)
+		if _, err := st.ApplyOperatorEnrollTokenRevocation(req); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, "; ", legacyCodeSeparator)
+		replay, err := st.ApplyOperatorEnrollTokenRevocation(req)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorVerifierReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		st := newOperatorVerifierTestStore(t)
+		req := operatorVerifierCreateRequest(operatorVerifierPreviewFor(t, st), "verifier-chinese-rejection")
+		req.PreviewDigest = ""
+		if _, err := st.ApplyOperatorVerifier(req); !isOperatorCode(err, OperatorCodePreviewRequired) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorVerifierRejectionEvidencePrefix,
+			OperatorCodePreviewRequired, "preview_digest 不可省略；請先重新預覽")
+		_, err := st.ApplyOperatorVerifier(req)
+		historical, _ := historicalOperatorVerifierRejectionDetail(OperatorCodePreviewRequired)
+		wantReplayedCode(t, err, OperatorCodePreviewRequired, historical)
+	})
+	t.Run("success", func(t *testing.T) {
+		st := newOperatorVerifierTestStore(t)
+		req := operatorVerifierCreateRequest(operatorVerifierPreviewFor(t, st), "verifier-chinese-success")
+		if _, err := st.ApplyOperatorVerifier(req); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
+		replay, err := st.ApplyOperatorVerifier(req)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorVerifierRevocationReplaysRowsWrittenInChinese(t *testing.T) {
+	revocation := func(t *testing.T, key string) (*Store, OperatorVerifierRevocationRequest) {
+		t.Helper()
+		st := newOperatorVerifierTestStore(t)
+		created, err := st.ApplyOperatorVerifier(operatorVerifierCreateRequest(
+			operatorVerifierPreviewFor(t, st), key+"-create"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		preview, err := st.PreviewOperatorVerifierRevocation(created.VerifierID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revision := preview.Revision
+		return st, OperatorVerifierRevocationRequest{
+			VerifierID: created.VerifierID, ExpectedRevision: &revision,
+			ConfirmDisplayName: preview.DisplayName, PreviewDigest: preview.PreviewDigest,
+			Reason: "rotating the peer credential", IdempotencyKey: key, RequestDigest: "sha256:" + key,
+			Audit: AuditEntry{SourceAddr: "100.64.0.10", AuthSubject: "tailscale-user:1",
+				AuthCapability: "example.com/cap/clawctl-admin", SourceKind: "operator-api"},
+		}
+	}
+	t.Run("rejection", func(t *testing.T) {
+		st, req := revocation(t, "verifier-revoke-chinese-rejection")
+		req.PreviewDigest = ""
+		if _, err := st.ApplyOperatorVerifierRevocation(req); !isOperatorCode(err, OperatorCodePreviewRequired) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorVerifierRevokeRejectPrefix,
+			OperatorCodePreviewRequired, "preview_digest 不可省略；請先重新預覽")
+		_, err := st.ApplyOperatorVerifierRevocation(req)
+		wantReplayedCode(t, err, OperatorCodePreviewRequired, "The original request had no preview_digest.")
+	})
+	t.Run("success", func(t *testing.T) {
+		st, req := revocation(t, "verifier-revoke-chinese-success")
+		if _, err := st.ApplyOperatorVerifierRevocation(req); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
+		replay, err := st.ApplyOperatorVerifierRevocation(req)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorVerificationAssignmentReplaysRejectionWrittenInChinese(t *testing.T) {
+	s, _ := assignmentTestStore(t)
+	registerDeployMachine(t, s, "cnode")
+	registerDeployMachine(t, s, "onode")
+	jobID := newJobForDeployTestOnMachine(t, s, "cnode")
+	verifier, _, err := s.RegisterVerifier(VerifierKindFleetPeerAgent, "onode-peer", "onode", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := OperatorVerificationAssignmentRequest{
+		VerifierID: verifier.VerifierID, JobID: jobID, ConfirmVerifierName: verifier.DisplayName,
+		Reason: "replay", AssignedBy: "tailscale-user:1",
+		IdempotencyKey: "assignment-chinese-rejection", RequestDigest: "sha256:assignment-chinese-rejection",
+	}
+	if _, err := s.ApplyOperatorVerificationAssignment(req); !isOperatorCode(err, OperatorCodePreviewRequired) {
+		t.Fatalf("first rejection err=%v", err)
+	}
+	rewriteEvidenceRows(t, s, req.IdempotencyKey, operatorVerificationAssignmentRejectionEvidencePrefix,
+		OperatorCodePreviewRequired, "preview_digest 不可省略；請先重新預覽")
+	_, err = s.ApplyOperatorVerificationAssignment(req)
+	wantReplayedCode(t, err, OperatorCodePreviewRequired, "The original request had no preview_digest.")
+}

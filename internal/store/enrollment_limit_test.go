@@ -75,7 +75,7 @@ func TestOpeningATicketIsRefusedAtTheLimit(t *testing.T) {
 	if !errors.As(err, &rejection) || rejection.Code != OperatorCodeEnrollmentLimitReached {
 		t.Fatalf("到上限卻開得出票：%v", err)
 	}
-	for _, want := range []string{"3 台", "上限 3 台", "退役"} {
+	for _, want := range []string{"3 machines", "the limit is 3", "Retire"} {
 		if !strings.Contains(rejection.Detail, want) {
 			t.Errorf("拒絕的說明少了 %q：%s", want, rejection.Detail)
 		}
@@ -616,7 +616,7 @@ func TestTheSameKeyWithADifferentReasonIsAConflictNotAReplay(t *testing.T) {
 	}
 	// ⚠ 要看清楚是哪一種 conflict。收據內容對不上會走另一條路，那一條認不出
 	// 「台數一樣、理由不一樣」——兩個都回 IDEMPOTENCY_CONFLICT，只有說明分得出來。
-	if !strings.Contains(rejection.Detail, "canonical request body") {
+	if !strings.Contains(rejection.Detail, "request body") {
 		t.Fatalf("擋下它的不是 request digest 那一關：%s", rejection.Detail)
 	}
 }

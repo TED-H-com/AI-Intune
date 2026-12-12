@@ -1198,6 +1198,7 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeNeverObserved:                        localized("flows.refusal.never_observed"),
 	store.OperatorCodeMachineActiveJob:                     localized("flows.refusal.active_job"),
 	store.OperatorCodeLifecycleRevisionLimit:               localized("flows.refusal.lifecycle_revision"),
+	store.OperatorCodeBadLifecycle:                         localized("store.refusal.bad_lifecycle"),
 	store.OperatorCodeMachineRenameInvalid:                 localized("flows.refusal.rename_invalid"),
 	store.OperatorCodeMachineRenameUnchanged:               localized("flows.refusal.rename_unchanged"),
 	store.OperatorCodeMachineRenameNameTaken:               localized("flows.refusal.rename_taken"),

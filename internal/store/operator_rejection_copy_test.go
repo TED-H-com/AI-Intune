@@ -18,7 +18,7 @@ type operatorRejectionSentence struct {
 }
 
 // RejectionDetail 表回傳的句子，就是 operator 在 Web 與 JSON 實際讀到的
-// 拒絕理由；historical* 與 stored* 僅供重放使用，不在此列。家族清單與
+// 拒絕理由；historical*、stored* 與 legacy* 僅供重放使用，不在此列。家族清單與
 // code 均由 AST 即時掃描而非手抄；新增家族卻未登錄，或 case 改用裸字串，
 // 都會使該句悄悄無人守護，因此這兩件事本身也是斷言。這裡釘的是形狀而非
 // 逐字內容：句子可以改寫，但不能空、不能讓兩個不同的 code 使用同一句、
@@ -31,6 +31,7 @@ func TestOperatorRejectionCopyKeepsItsShape(t *testing.T) {
 		"canonicalOperatorDeploymentRejectionDetail":             canonicalOperatorDeploymentRejectionDetail,
 		"canonicalOperatorDeviceSyncRejectionDetail":             canonicalOperatorDeviceSyncRejectionDetail,
 		"canonicalOperatorDiagnosticNoopRejectionDetail":         canonicalOperatorDiagnosticNoopRejectionDetail,
+		"canonicalEnrollmentLimitRejectionDetail":                canonicalEnrollmentLimitRejectionDetail,
 		"canonicalOperatorEnrollTokenRejectionDetail":            canonicalOperatorEnrollTokenRejectionDetail,
 		"canonicalOperatorEnrollTokenRevocationRejectionDetail":  canonicalOperatorEnrollTokenRevocationRejectionDetail,
 		"canonicalOperatorMachineLifecycleRejectionDetail":       canonicalOperatorMachineLifecycleRejectionDetail,
@@ -92,7 +93,8 @@ func TestOperatorRejectionCopyKeepsItsShape(t *testing.T) {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok || !operatorRejectionDetailSignature(fn) ||
 				strings.HasPrefix(fn.Name.Name, "historical") ||
-				strings.HasPrefix(fn.Name.Name, "stored") {
+				strings.HasPrefix(fn.Name.Name, "stored") ||
+				strings.HasPrefix(fn.Name.Name, "legacy") {
 				continue
 			}
 			found[fn.Name.Name] = true
@@ -122,8 +124,8 @@ func TestOperatorRejectionCopyKeepsItsShape(t *testing.T) {
 		t.Errorf("missing=%q extra=%q: expected AST tables and registered tables to match exactly; an unregistered rejection family leaves every sentence in that family completely unguarded and freely changeable while tests remain green",
 			missing, extra)
 	}
-	if len(registered) != 15 {
-		t.Errorf("expected exactly 15 registered tables, got %d; losing the fixed table count can silently remove an entire operator-facing copy contract",
+	if len(registered) != 16 {
+		t.Errorf("expected exactly 16 registered tables, got %d; losing the fixed table count can silently remove an entire operator-facing copy contract",
 			len(registered))
 	}
 
@@ -192,30 +194,42 @@ func TestOperatorRejectionCopyKeepsItsShape(t *testing.T) {
 
 	// 預覽過期或缺少預覽時，句子必須指示重新預覽。
 	for _, item := range sentences {
+		phrase := rejectionCopyPhrase(item.sentence, "重新預覽", "Preview again")
 		if (strings.HasSuffix(item.code, "PREVIEW_STALE") ||
 			strings.HasSuffix(item.code, "PREVIEW_REQUIRED")) &&
-			!strings.Contains(item.sentence, "重新預覽") {
+			!strings.Contains(item.sentence, phrase) {
 			t.Errorf("R3 family=%q code=%q sentence=%q: expected PREVIEW_STALE and PREVIEW_REQUIRED copy to contain %q; re-previewing is the only correct next action, and without that instruction the operator only knows the request was rejected",
-				item.family, item.code, item.sentence, "重新預覽")
+				item.family, item.code, item.sentence, phrase)
 		}
 	}
 
 	// 指示重新讀取的句子只能用於 precondition 類 code。
 	for _, item := range sentences {
-		if strings.Contains(item.sentence, "請重新讀取") &&
+		phrase := rejectionCopyPhrase(item.sentence, "請重新讀取", "Reload")
+		if strings.Contains(item.sentence, phrase) &&
 			!strings.Contains(item.code, "PRECONDITION") {
 			t.Errorf("R4 family=%q code=%q sentence=%q: expected copy containing %q to use a PRECONDITION code; otherwise the operator is told to refresh a stale revision when doing so cannot change the decision",
-				item.family, item.code, item.sentence, "請重新讀取")
+				item.family, item.code, item.sentence, phrase)
 		}
 	}
 
 	// 首次拒絕文案不得使用重放專屬的「原 request」時間座標。
 	for _, item := range sentences {
-		if strings.Contains(item.sentence, "原 request") {
+		phrase := rejectionCopyPhrase(item.sentence, "原 request", "original request")
+		if strings.Contains(item.sentence, phrase) {
 			t.Errorf("R5 family=%q code=%q sentence=%q: expected first-rejection copy not to contain %q; that replay-only time reference sends the operator looking for a prior request that was never submitted",
-				item.family, item.code, item.sentence, "原 request")
+				item.family, item.code, item.sentence, phrase)
 		}
 	}
+}
+
+// rejectionCopyPhrase picks the phrase a rule looks for in the sentence's
+// language: families not yet written in English keep their Chinese phrase.
+func rejectionCopyPhrase(sentence, chinese, english string) string {
+	if containsChineseText(sentence) {
+		return chinese
+	}
+	return english
 }
 
 func operatorRejectionDetailSignature(fn *ast.FuncDecl) bool {
