@@ -16,7 +16,7 @@
 #   攤開來的儀表板，不應該用「大概沒有人會掃到」當作它的存取控制。
 set -euo pipefail
 
-IMAGE="grafana/grafana-oss:13.0.2"
+IMAGE="grafana/grafana-oss:13.0.2@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2"
 NAME="clawctl-grafana"
 HOME_DIR="${CLAWCTL_GRAFANA_HOME:-$HOME/.local/share/clawctl/grafana}"
 # ⚠ 位址從 CLAWCTL_LISTEN 推，不要再寫死一份。兩份會有一天不一樣。
