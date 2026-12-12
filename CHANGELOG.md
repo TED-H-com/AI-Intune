@@ -55,3 +55,4 @@ The release workflow reads that section as the release notes, so keep the headin
 - A Hub and an Agent on the same machine can enroll over loopback (`http://127.0.0.1`), so the one-machine trial ends Online. The Hub checks its public URL before it hands out any ticket or installer, and says what to set when Agents could not reach it (#198).
 - The enrollment page no longer lists the Hub's own unnamed tailnet node as a device to enroll (#211).
 - Stale counts, package lists, and links in the docs (#194).
+- A deployment create preview for a channel no longer fails when one machine reports a malformed Node version. That machine is excluded as `unknown_node`, and the rest of the channel is planned. Retry previews behave the same (#233).
