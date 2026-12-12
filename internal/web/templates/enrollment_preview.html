@@ -1,30 +1,30 @@
 {{define "enrollment_preview.html"}}{{template "head" .}}
 {{with .EnrollPreview}}
-<h1>確認 {{.Name}} 的 enroll 票</h1>
+<h1>{{$.Locale.T "enrollment.preview.heading" .Name}}</h1>
 
 <div class="panel">
-  <p style="margin-top:0"><b>建立前預覽</b></p>
+  <p style="margin-top:0"><b>{{$.Locale.T "enrollment.preview.before_creation"}}</b></p>
   <dl class="facts">
-    <dt>管理方式</dt><dd>{{if .MonitorOnly}}Monitor only / 只監控。僅接收心跳與觀測，阻止工作單、腳本、登入與終端。{{else}}Managed / 允許執行核准的作業{{end}}</dd>
- <dt>名冊名稱</dt><dd>{{.Name}}</dd>
-    <dt>有效時間</dt><dd>{{.TTL}}（現在確認的話約在 {{.ExpiresAt}} 過期）</dd>
-    <dt>理由</dt><dd>{{if .Reason}}{{.Reason}}{{else}}<span class="dim">沒有填</span>{{end}}</dd>
+    <dt>{{$.Locale.T "enrollment.mode"}}</dt><dd>{{if .MonitorOnly}}{{$.Locale.T "enrollment.preview.monitor_only"}}{{else}}{{$.Locale.T "enrollment.mode.managed"}}{{end}}</dd>
+ <dt>{{$.Locale.T "enrollment.preview.registry_name"}}</dt><dd>{{.Name}}</dd>
+    <dt>{{$.Locale.T "enrollment.preview.validity"}}</dt><dd>{{$.Locale.T "enrollment.preview.expiry" .TTLHours .ExpiresAt}}</dd>
+    <dt>{{$.Locale.T "enrollment.reason"}}</dt><dd>{{if .Reason}}{{.Reason}}{{else}}<span class="dim">{{$.Locale.T "enrollment.preview.no_reason"}}</span>{{end}}</dd>
   </dl>
 </div>
 
 <div class="caveat">
   {{if .CreatesExpectedMachine}}
-  <b>確認後，{{.Name}} 會立刻寫進名冊並算進分母。</b>
-  初始狀態為「從未報到」。
+  <b>{{$.Locale.T "enrollment.preview.joins_registry" .Name}}</b>
+  {{$.Locale.T "enrollment.preview.initial_state"}}
   {{else}}
-  <b>不可建立名冊成員。</b>
+  <b>{{$.Locale.T "enrollment.preview.cannot_create"}}</b>
   {{end}}
 </div>
 
 <div class="panel">
-  <p style="margin-top:0"><b>明文 token 建立後只顯示一次。</b></p>
+  <p style="margin-top:0"><b>{{$.Locale.T "enrollment.preview.token_once"}}</b></p>
   {{if .RevocationKeepsRegistryRow}}
-  <p class="small dim">撤銷影響：ticket 失效；名冊、分母與 credential 不變。移出分母：退役機器。</p>
+  <p class="small dim">{{$.Locale.T "enrollment.preview.revocation_impact"}}</p>
   {{end}}
   {{if .CreatesExpectedMachine}}<form method="post" action="/enrollments">
     <input type="hidden" name="monitor_only" value="{{.MonitorOnly}}">
@@ -32,8 +32,8 @@
     <input type="hidden" name="reason" value="{{.Reason}}">
     <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-    <button type="submit">確認並建立一次性 enroll 票</button>
-    <a href="/machines/enrollment" style="margin-left:12px">取消，回機器註冊</a>
+    <button type="submit">{{$.Locale.T "enrollment.preview.confirm"}}</button>
+    <a href="/machines/enrollment" style="margin-left:12px">{{$.Locale.T "enrollment.preview.cancel"}}</a>
   </form>{{end}}
 </div>
 {{end}}

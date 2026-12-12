@@ -5,35 +5,35 @@
   <p class="dim small">符合篩選 {{$view.Result.MatchedTotal}} 台 · 已載入 {{$view.Result.Total}} 台</p>
 </div>
 
-<form method="get" action="/machines" class="panel filter-panel" aria-label="裝置篩選">
+<form method="get" action="/machines" class="panel filter-panel" aria-label="{{$.Locale.T "devices.filter.label"}}" lang="{{$.Locale.Tag}}">
   <div class="filter-row">
-    <label class="small">裝置 ID<input name="machine_id" value="{{$view.MachineID}}" size="24"></label>
-    <label class="small">顯示名稱（精確）<input name="display_name" value="{{$view.DisplayName}}" size="20"></label>
-    <label class="small">生命週期<select name="lifecycle">
-      <option value="any" {{if eq $view.Lifecycle "any"}}selected{{end}}>全部</option>
-      <option value="active" {{if eq $view.Lifecycle "active"}}selected{{end}}>使用中</option>
-      <option value="retired" {{if eq $view.Lifecycle "retired"}}selected{{end}}>已退役</option>
+    <label class="small">{{$.Locale.T "devices.filter.machine_id"}}<input name="machine_id" value="{{$view.MachineID}}" size="24"></label>
+    <label class="small">{{$.Locale.T "devices.filter.display_name"}}<input name="display_name" value="{{$view.DisplayName}}" size="20"></label>
+    <label class="small">{{$.Locale.T "devices.filter.lifecycle"}}<select name="lifecycle">
+      <option value="any" {{if eq $view.Lifecycle "any"}}selected{{end}}>{{$.Locale.T "devices.filter.any"}}</option>
+      <option value="active" {{if eq $view.Lifecycle "active"}}selected{{end}}>{{$.Locale.T "devices.filter.lifecycle.active"}}</option>
+      <option value="retired" {{if eq $view.Lifecycle "retired"}}selected{{end}}>{{$.Locale.T "devices.filter.lifecycle.retired"}}</option>
     </select></label>
-    <label class="small">回報狀態<select name="reporting">
-      <option value="any" {{if eq $view.Reporting "any"}}selected{{end}}>全部</option>
-      <option value="true" {{if eq $view.Reporting "true"}}selected{{end}}>正在回報</option>
-      <option value="false" {{if eq $view.Reporting "false"}}selected{{end}}>未回報</option>
-      <option value="unknown" {{if eq $view.Reporting "unknown"}}selected{{end}}>未知／已退役</option>
+    <label class="small">{{$.Locale.T "devices.filter.reporting"}}<select name="reporting">
+      <option value="any" {{if eq $view.Reporting "any"}}selected{{end}}>{{$.Locale.T "devices.filter.any"}}</option>
+      <option value="true" {{if eq $view.Reporting "true"}}selected{{end}}>{{$.Locale.T "devices.filter.reporting.true"}}</option>
+      <option value="false" {{if eq $view.Reporting "false"}}selected{{end}}>{{$.Locale.T "devices.filter.reporting.false"}}</option>
+      <option value="unknown" {{if eq $view.Reporting "unknown"}}selected{{end}}>{{$.Locale.T "devices.filter.reporting.unknown"}}</option>
     </select></label>
-    <label class="small">通道<select name="channel">
-      <option value="any" {{if eq $view.Channel "any"}}selected{{end}}>全部</option>
-      <option value="none" {{if eq $view.Channel "none"}}selected{{end}}>未指派</option>
-      <option value="canary" {{if eq $view.Channel "canary"}}selected{{end}}>Canary</option>
-      <option value="stable" {{if eq $view.Channel "stable"}}selected{{end}}>Stable</option>
+    <label class="small">{{$.Locale.T "devices.filter.channel"}}<select name="channel">
+      <option value="any" {{if eq $view.Channel "any"}}selected{{end}}>{{$.Locale.T "devices.filter.any"}}</option>
+      <option value="none" {{if eq $view.Channel "none"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.none"}}</option>
+      <option value="canary" {{if eq $view.Channel "canary"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.canary"}}</option>
+      <option value="stable" {{if eq $view.Channel "stable"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.stable"}}</option>
     </select></label>
-    <label class="small page-size">每頁<input type="number" name="limit" min="1" max="100" value="{{$view.Limit}}"></label>
-    <button type="submit">套用</button>
-    {{if $view.HasFilters}}<a href="/machines#machines">清除</a>{{end}}
+    <label class="small page-size">{{$.Locale.T "devices.filter.page_size"}}<input type="number" name="limit" min="1" max="100" value="{{$view.Limit}}"></label>
+    <button type="submit">{{$.Locale.T "devices.filter.apply"}}</button>
+    {{if $view.HasFilters}}<a href="/machines#machines">{{$.Locale.T "devices.filter.clear"}}</a>{{end}}
   </div>
   <fieldset class="filter-states">
-    <legend class="small dim">狀態（可複選）</legend>
+    <legend class="small dim">{{$.Locale.T "devices.filter.states"}}</legend>
     <div class="checkbox-row">
-      {{range $view.States}}<label class="small"><input type="checkbox" name="state" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+      {{range $view.States}}<label class="small"><input type="checkbox" name="state" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$.Locale.T .LabelID}}</label>{{end}}
     </div>
   </fieldset>
 </form>

@@ -68,19 +68,38 @@ func Loopback(hub string) bool {
 
 // CheckPublicURL reports whether agents accept base, the Hub's
 // CLAWCTL_PUBLIC_URL, at enrollment. The Hub hands out tickets and installers
-// only when it passes. A refusal names the value to set instead.
+// only when it passes. A refusal is a *PublicURLRefusal naming the values to
+// set instead.
 func CheckPublicURL(base string) error {
 	if _, err := Parse(base); err == nil {
 		return nil
 	}
+	refusal := &PublicURLRefusal{PublicURL: base}
 	if u, err := url.Parse(base); err == nil && u.Scheme == "http" {
 		hub, listen := "http://127.0.0.1", "127.0.0.1:80"
 		if port := u.Port(); port != "" {
 			hub, listen = hub+":"+port, "127.0.0.1:"+port
 		}
-		return fmt.Errorf("Agents cannot enroll at CLAWCTL_PUBLIC_URL=%s. Set CLAWCTL_PUBLIC_URL=%s and CLAWCTL_LISTEN=%s, then restart the Hub.", base, hub, listen)
+		refusal.LoopbackPublicURL, refusal.LoopbackListen = hub, listen
 	}
-	return fmt.Errorf("Agents cannot enroll at CLAWCTL_PUBLIC_URL=%s. Set CLAWCTL_PUBLIC_URL to the Hub's https:// DNS name, such as https://hub.example.com, then restart the Hub.", base)
+	return refusal
+}
+
+// PublicURLRefusal is a CLAWCTL_PUBLIC_URL that agents refuse at enrollment.
+// An http:// URL can only stay on the Hub's own machine, so LoopbackPublicURL
+// and LoopbackListen are the loopback values to set. Every other refused URL
+// needs the Hub's https:// DNS name, and both are empty.
+type PublicURLRefusal struct {
+	PublicURL         string
+	LoopbackPublicURL string
+	LoopbackListen    string
+}
+
+func (r *PublicURLRefusal) Error() string {
+	if r.LoopbackPublicURL != "" {
+		return fmt.Sprintf("Agents cannot enroll at CLAWCTL_PUBLIC_URL=%s. Set CLAWCTL_PUBLIC_URL=%s and CLAWCTL_LISTEN=%s, then restart the Hub.", r.PublicURL, r.LoopbackPublicURL, r.LoopbackListen)
+	}
+	return fmt.Sprintf("Agents cannot enroll at CLAWCTL_PUBLIC_URL=%s. Set CLAWCTL_PUBLIC_URL to the Hub's https:// DNS name, such as https://hub.example.com, then restart the Hub.", r.PublicURL)
 }
 
 func parseTunnel(raw string) (string, error) {

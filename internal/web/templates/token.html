@@ -1,68 +1,69 @@
 {{define "token.html"}}{{template "head" .}}
 {{with .Token}}
+<h1>{{$.Locale.T "token.heading" .Name}}</h1>
 {{if .SecretAvailable}}
-<h1>{{.Name}} 的 enroll 票</h1>
 
 <div class="panel">
-  <p style="margin-top:0"><b>這串字只顯示一次。</b></p>
+  <p style="margin-top:0"><b>{{$.Locale.T "token.shown_once"}}</b></p>
   <pre class="copy">{{.Token}}</pre>
 </div>
 
 <div class="panel">
   {{if $.AgentBundles}}
-  <p style="margin-top:0"><b>下載 <span class="mono">{{.Name}}</span> 的 Agent 安裝包：</b></p>
+  <p style="margin-top:0"><b>{{$.Locale.T "token.download_heading" .Name}}</b></p>
   {{if $.Access.CanAdmin}}
-  <p>This file contains a one-time enrollment secret valid until {{.ExpiresAt}}. Treat it like a password. It stops working once used or revoked.</p>
+  <p>{{$.Locale.T "token.keyed_secret" .ExpiresAt}}</p>
   {{range $.AgentBundles}}{{if eq .OS "linux"}}
   <form method="post" action="/machines/{{$.Token.MachineID}}/keyed-installer">
     <input type="hidden" name="token" value="{{$.Token.Token}}">
     <input type="hidden" name="arch" value="{{.Arch}}">
-    <button type="submit">Download keyed installer (linux/{{.Arch}})</button>
+    <button type="submit">{{$.Locale.T "token.keyed_download" .Arch}}</button>
   </form>
   {{end}}{{end}}{{end}}
-  <p>Generic bootstrap packages:</p>
+  <p>{{$.Locale.T "token.generic_packages"}}</p>
   <div class="command-bar">{{range $.AgentBundles}}
     <a class="button secondary" href="{{.URL}}">{{.OS}}/{{.Arch}} · {{bytes .SizeBytes}}</a>
   {{end}}</div>
   {{end}}
-  <p>Transfer the package to <b>{{.Name}}</b>, extract it, and run the installer. Keyed Linux packages include the Hub URL and enrollment token.</p>
+  <p>{{$.Locale.T "token.transfer" .Name}}</p>
   {{range $.AgentInstallers}}
   <p class="small dim">{{.OS}}</p>
   <pre class="copy">{{.Command}}</pre>
-  {{if .Alternative}}<p>Alternative for a generic package (save the token in a file with mode 0600):</p>
+  {{if .Alternative}}<p>{{$.Locale.T "token.generic_alternative"}}</p>
   <pre class="copy">{{.Alternative}}</pre>{{end}}
   {{end}}
-  <p class="small dim">The Linux installer configures linger, enrollment, the service, and verifies check-in with the Hub.</p>
-  {{if $.HTTPSInstaller}}<p class="small dim">HTTPS connects directly to the Hub. Tailscale is skipped automatically.</p>{{end}}
-  {{if $.LoopbackInstaller}}<p class="small dim">Only the Hub's own machine can reach {{.HubBase}}. Run the installer there. Tailscale is skipped automatically.</p>{{end}}
-  {{if $.TailscaleInstaller}}<p class="small dim">For an http://100.x Hub, Linux installs and connects Tailscale. For unattended setup, use --tailscale-auth-key-file FILE (mode 0600).</p>{{end}}
-  <p class="small dim">For unattended generic installation, use --token-file FILE (mode 0600). To move an already enrolled Linux machine, add --reenroll.</p>
+  <p class="small dim">{{$.Locale.T "token.linux_installer"}}</p>
+  {{if $.HTTPSInstaller}}<p class="small dim">{{$.Locale.T "token.https_installer"}}</p>{{end}}
+  {{if $.LoopbackInstaller}}<p class="small dim">{{$.Locale.T "token.loopback_installer" .HubBase}}</p>{{end}}
+  {{if $.TailscaleInstaller}}<p class="small dim">{{$.Locale.T "token.tailscale_installer"}}</p>{{end}}
+  <p class="small dim">{{$.Locale.T "token.unattended"}}</p>
 </div>
 {{else}}
-<h1>{{.Name}} 的 enroll 票</h1>
 
 <div class="panel">
-  <p style="margin-top:0"><b>原票已建立；token 無法重顯。</b></p>
-  <p>撤銷原票、退役名冊列，再重新註冊。</p>
+  <p style="margin-top:0"><b>{{$.Locale.T "token.replay"}}</b></p>
+  <p>{{$.Locale.T "token.replay_recovery"}}</p>
 </div>
 {{end}}
 
 <div class="caveat">
-  <b>{{.Name}} 已加入名冊（machine_id <span class="mono">{{.MachineID}}</span>）。</b>
-  報到前狀態為「從未報到」。
+  <b>{{$.Locale.T "token.joined_registry" .Name}}</b>
+  {{$.Locale.T "token.machine_id"}} <span class="mono">{{.MachineID}}</span>
   <br>
-  <a href="/machines/{{.MachineID}}">退役這台機器</a>
+  {{$.Locale.T "token.state_before_checkin"}}
+  <br>
+  <a href="/machines/{{.MachineID}}">{{$.Locale.T "token.retire"}}</a>
 </div>
 
 <div class="panel">
-  <p style="margin-top:0">這張票 <b>{{.TTL}}</b> 後（{{.ExpiresAt}}）過期，只能用一次。</p>
+  <p style="margin-top:0">{{$.Locale.T "token.expiry" .TTLHours .ExpiresAt}}</p>
   {{if $.Access.CanAdmin}}<form method="post" action="/machines/{{.MachineID}}/revoke-token/preview">
-    <input type="hidden" name="reason" value="{{if .Replayed}}補發 enroll 票前撤銷原票{{else}}開票後立刻撤銷{{end}}">
-    <button type="submit">{{if .Replayed}}預覽撤銷原本的 pending enrollment ticket{{else}}預覽撤銷這張 pending enrollment ticket{{end}}</button>
+    <input type="hidden" name="reason" value="{{if .Replayed}}{{$.Locale.T "token.revoke_reason.reissue"}}{{else}}{{$.Locale.T "token.revoke_reason.immediate"}}{{end}}">
+    <button type="submit">{{if .Replayed}}{{$.Locale.T "token.revoke_preview.original"}}{{else}}{{$.Locale.T "token.revoke_preview.this"}}{{end}}</button>
   </form>{{end}}
-  <p class="small dim">撤銷只影響 pending ticket；名冊與 agent credential 不變。</p>
+  <p class="small dim">{{$.Locale.T "token.revoke_scope"}}</p>
 </div>
 
-<p><a href="/machines/enrollment">← 回機器註冊</a></p>
+<p><a href="/machines/enrollment">← {{$.Locale.T "enrollment.back"}}</a></p>
 {{end}}
 {{template "foot" .}}{{end}}

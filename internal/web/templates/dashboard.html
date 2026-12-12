@@ -171,7 +171,7 @@
 <h2>機器註冊與名冊之外</h2>
 <div class="panel">
 {{if not .Tailnet.Available}}
-  <p><span class="st amber">Tailnet 清單不可用</span> —— {{.Tailnet.Unavailable}}</p>
+  <p><span class="st amber">Tailnet 清單不可用</span> —— <span lang="en">{{.Tailnet.Unavailable}}</span></p>
 {{else if .Tailnet.Unenrolled}}
   <p>Tailscale 上看得到 <b>{{len .Tailnet.Unenrolled}}</b> 台尚未納管的機器。</p>
 {{else}}

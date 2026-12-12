@@ -1,0 +1,213 @@
+# Operator guide: console workflows and CLI commands
+
+This guide covers daily work on a running Hub. Each section names the console page and the equivalent `clawctl-hub` commands. To install a Hub and enroll the first machine, follow [AUTOPILOT.md](AUTOPILOT.md).
+
+The CLI commands below discover the authenticated Hub and use the same application services as the console. An explicit `--db` selects the stopped-service break-glass path instead. The full route and command list is in [API-SURFACE.md](API-SURFACE.md).
+
+## What the Hub records
+
+The Hub keeps each claim separate instead of folding them into one green status:
+
+| Evidence | Answers |
+|---|---|
+| Machine check-in | Is the management Agent present and current? |
+| Probe facts | What is installed, running, expiring, full, or changed? |
+| Desired state | Which exact package revision should this machine have? |
+| Reported settings digest | Which settings is this machine running right now? |
+| Job events | What was claimed, staged, activated, retried, or rejected? |
+| Verification result | Which concrete rule passed or failed, with what output? |
+| Assignment receipt | Which profile and dependency graph were committed? |
+| Audit event | Who requested the change, from where, and under which capability? |
+
+Every change follows the same sequence:
+
+```text
+read current state → preview exact impact → confirm typed target
+→ apply with idempotency key → commit domain state + receipt + audit together
+```
+
+## Limit enrollment
+
+An enrollment limit caps how many machines this Hub takes. It counts the machines on the register that are not retired, which is the same denominator as **Reports → Enrollment**. Revoking a ticket or letting one expire does not make room. Retiring a machine does.
+
+At the limit, the Hub refuses to create tickets on every plane. The enrollment page and `enroll-token --preview` say so before you commit. No limit and a limit of zero are different settings: a limit of zero stops every new machine.
+
+Set, change, or remove the limit under **Enrollment limit** on the enrollment page, or from the CLI:
+
+```bash
+clawctl-hub enrollment-limit
+clawctl-hub enrollment-limit --set 50 --reason 'licence ceiling' --preview
+clawctl-hub enrollment-limit --set 50 --reason 'licence ceiling'
+clawctl-hub enrollment-limit --clear --reason 'licence ceiling lifted'
+```
+
+The preview states the current limit, the new limit, and how many machines are on the register. A limit below the current count retires nothing.
+
+## Publish and assign an app profile
+
+In **Apps**, fetch the official artifacts, publish their standard packages, publish a profile that selects OpenClaw or Hermes, and assign that profile to an enrolled machine. The assignment preview shows the complete resolved graph and the current assignment it replaces before you apply it.
+
+For OpenClaw, the sequence is:
+
+```text
+fetch official artifacts
+→ publish Node runtime
+→ publish OpenClaw bound to that runtime
+→ publish machine profile
+→ preview assignment
+→ apply assignment
+→ inspect job and verification evidence
+```
+
+For Hermes, fetch and publish `hermes-agent`, publish a profile that contains it, and assign it. OpenClaw and Hermes are mutually exclusive primary runtimes. Assigning one stops and disables the other, keeps the selection across reboots, and verifies the live service and the exact runtime identity. If verification fails, the Agent restores the previous runtime. [APP-CATALOG.md](APP-CATALOG.md) describes manifests, profiles, and the execution graph.
+
+## Publish and assign Agent settings
+
+Open **Devices → Configuration** to see the settings each Agent should run beside the settings it reported running. Publish a policy and assign it to a machine or a channel. The Hub hands the resolved values to the Agent on its next check-in. Machine assignments win over channel assignments, and channel assignments win over the Hub defaults.
+
+A machine counts as applied only when it reports the exact digest the Hub resolved for it. Every other state, such as never reported, unknown, waiting for the next check-in, or running other settings, is shown as its own state and never as applied.
+
+```bash
+clawctl-hub settings list
+clawctl-hub settings publish --policy tighter-checkin \
+	--checkin 90s --observation 5m --preview
+clawctl-hub settings publish --policy tighter-checkin \
+	--checkin 90s --observation 5m --reason 'shorten fleet check-in'
+clawctl-hub settings assign --scope channel --scope-id canary \
+	--policy tighter-checkin --revision 1 --reason 'canary first'
+```
+
+Publishing the same values again keeps the current revision. Check-in intervals accept 30s to 1h, and observation intervals accept 1m to 24h. An observation interval cannot be shorter than its check-in interval.
+
+## Judge the fleet against a compliance policy
+
+Open **Devices → Compliance** to see each machine's verdict beside the rule results it follows from. Publish a rule set and assign it to a machine or a channel. The Hub judges every machine against it on every read. Machine assignments win over channel assignments. A machine with no assignment reads as unevaluated, not compliant.
+
+Rules use only facts the Hub measures: when it received the last check-in, the version and free disk the Agent reported, whether the Agent takes jobs, and the applied verdict of the settings policy. No rule reads a machine's own claim to be compliant. Each rule reports pass, fail, or no evidence. One rule without evidence keeps a machine out of the compliant count.
+
+The Hub computes verdicts when you read them and never stores them. A machine can move from compliant to noncompliant with no new check-in, because the Hub measures check-in age against its own clock at the moment of the read.
+
+Add `--block-jobs-after` to make the verdict change what the fleet does. A machine that stays noncompliant without a break for longer than that grace period gets no new jobs and is left out of new deployments. The Hub proves the length of the run from the check-ins inside the grace window, and one passing check-in restarts the clock. A machine that checks back in compliant gets work again without anyone clearing anything. A machine that never reported, or one with rules that cannot be measured, never triggers the block. The board shows which machines are in grace, when each becomes due, and how many are held back now.
+
+```bash
+clawctl-hub compliance list
+clawctl-hub compliance publish --policy fleet-floor \
+	--checkin-max-age 15m --settings-applied --preview
+clawctl-hub compliance publish --policy fleet-floor \
+	--checkin-max-age 15m --settings-applied \
+	--block-jobs-after 1h --reason 'fleet floor'
+clawctl-hub compliance assign --scope channel --scope-id canary \
+	--policy fleet-floor --revision 1 --reason 'canary first'
+```
+
+The same rules in any order are the same rule set and keep the current revision. Check-in age accepts 60s to 168h in whole seconds. Free-disk floors accept 1 to 99 percent. A version rule compares the Agent's reported version with the exact string you published. `--block-jobs-after` accepts 0 to 24h in whole seconds, where 0 blocks as soon as the verdict is noncompliant. Changing it publishes a new revision.
+
+## Act on one machine
+
+Each machine has one action catalogue: connect, diagnostic drill, deployment channel, revoke enrollment ticket, retire, and restore. The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/{id}/actions` all read the same catalogue.
+
+- Each action's availability comes from the preview that guards its write path, so the catalogue never offers an action the write path refuses.
+- A blocked action shows a typed blocker, what is true now, and the one change that makes it available.
+- Retire and restore are two directions of one action. Only the direction that changes something is listed.
+- The catalogue lists only actions that the operator's capabilities cover. A view-only operator sees no action section.
+
+## Review Tailnet inventory
+
+This section applies to Hubs that use Tailscale. Open **Endpoint security** to compare the peers Tailscale observes with the managed roster. Ignore rules target the stable node ID, need a reason and an expiry, and are reviewed before you confirm them.
+
+```bash
+clawctl-hub tailnet
+clawctl-hub tailnet ignore --peer-id node-id --reason 'personal device' --preview
+clawctl-hub tailnet ignore --peer-id node-id --reason 'personal device' \
+	--confirm-hostname laptop --days 30
+```
+
+If the Tailnet source is unavailable, reads exit non-zero but still print the locally stored active ignore rules, so you can still remove existing exceptions.
+
+## Run retention maintenance
+
+Open **Tenant administration → Maintenance** to inspect the active retention policy and its latest completed run. An admin can preview the exact deleted and retained counts and the protected newest evidence, then type the displayed `DELETE N ROWS` confirmation.
+
+```bash
+clawctl-hub prune
+clawctl-hub prune --apply --reason 'scheduled retention maintenance' \
+	--confirm 'DELETE 42 ROWS'
+```
+
+Use the exact row count that the preceding preview printed. `42` is an example. The preview is read-only. Apply commits the deletions, the retention ledger, the idempotency receipt, and the audit evidence in one transaction.
+
+## Run a backup restore drill
+
+Open **Tenant administration → Maintenance** to preview the newest standalone backup. Review its pinned identity and SHA-256, type the displayed `VERIFY filename` confirmation, and follow the background operation to completion.
+
+```bash
+clawctl-hub restore-drill preview
+clawctl-hub restore-drill run --reason 'quarterly recovery verification' \
+	--confirm 'VERIFY clawctl-YYYYMMDDTHHMMSSZ-before-revision.sqlite'
+clawctl-hub restore-drill list
+clawctl-hub restore-drill show OPERATION_ID
+```
+
+The worker copies the pinned backup into a private temporary file, validates it with the production schema, and compares the restored registry evidence with the live control plane. It writes a completion stamp only after success. The drill never replaces the live database or changes the backup. For the Fly and Litestream drill, see [runbooks/RESTORE-DRILL.md](runbooks/RESTORE-DRILL.md).
+
+## Review jobs and reports
+
+- **Agents** shows desired-state jobs, leases, event history, and verification evidence.
+- **Reports** lists every report this Hub produces before you open one: what it answers, how far back it can see under the current retention policy, and whether it can be exported whole.
+- **Reports → Enrollment** shows which machines on the register have turned up. Each row states when someone declared the machine, whether its ticket is waiting or expired unused, whether the machine ever reported, how long it has been waited for, and what to do next. Only retirement removes a row from the denominator.
+- **Reports → Software inventory** shows what is installed across the fleet, at which versions, and where it is missing. Every machine gets a cell for every tool. "Never reported" sends you to that machine's Agent, and "not on this machine" sends you to install the tool. "Newest" means the newest version seen in this fleet, because the Hub has no upstream version source.
+- **Reports → Install state** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. An assignment older than what is running is not called a failure, because software can arrive by a path the Hub cannot see. "Never assigned" is its own state.
+- **Reports → Ticket usage** reads a fixed 7, 14, or 30 day window of Hub-received data, filters by an opaque provider reference, and exports the same bounded projection the console shows.
+- A machine's **Event timeline** lists registry changes, health verdicts, jobs, and operator actions for that machine, newest first. Each source states how many rows it read and whether it reached the start of the window.
+
+```bash
+clawctl-hub job list
+clawctl-hub job evidence JOB_ID
+clawctl-hub report list
+clawctl-hub report enrollment --csv
+clawctl-hub report software --csv
+clawctl-hub report install --csv
+clawctl-hub tickets --days 14 --json
+clawctl-hub tickets --days 14 --csv
+clawctl-hub machine timeline --machine MACHINE_ID --days 7 --csv
+```
+
+Each `report` and `timeline` command also prints a table when you leave out `--csv`. Ticket completion counts are kept apart from verification success.
+
+A report is offered as an export only when the file holds the whole report for its range. Cursor-paged reports are not exported, because the file would hold one page and look like the whole report. Every export has a byte order mark, UTC RFC 3339 timestamps, an empty cell for an absent value, and spreadsheet-formula protection on every cell.
+
+## See what the Hub keeps about a machine
+
+Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. The catalogue covers every table that stores a machine identifier. Each entry states what it holds, whether the machine reported it or the Hub decided it, whether it contains free text, how long it stays under the current retention policy, and what survives retirement. A machine's **Data** page shows the same catalogue with that machine's row counts, oldest and newest rows, and the current retention cutoff.
+
+```bash
+clawctl-hub data
+clawctl-hub machine data --machine MACHINE_ID
+clawctl-hub machine data --machine MACHINE_ID --csv
+```
+
+The list of tables comes from the schema, and the list of pruned tables comes from the code that deletes them.
+
+## Move machines to another Hub
+
+To move enrolled machines to a new Hub or change their Hub URL, follow [MOVE-AGENTS.md](MOVE-AGENTS.md).
+
+## Agent files on an endpoint
+
+### Agent configuration file
+
+The Agent keeps its Hub URL and machine credential in `agent.json`. The path is `$CLAWCTL_CONFIG` when set. Otherwise it is `clawctl/agent.json` in the user configuration directory, which is `~/.config` on Linux, or `$XDG_CONFIG_HOME` when set. `enroll` writes the file, the running Agent rewrites it when it adopts published Agent settings, and `verify` reads it. The running Agent sets a 96 MiB Go soft memory limit unless `GOMEMLIMIT` is set.
+
+### Agent local error log
+
+The Agent writes redacted JSON Lines diagnostics to `/var/log/ai-intune/errors.jsonl` on Linux and macOS, or `%ProgramData%\AI-Intune\logs\errors.jsonl` on Windows. Set `error_log` in `agent.json` to use another path. `AI_INTUNE_ERROR_LOG` takes precedence. The Agent creates the directory when needed. If it cannot open the file, it keeps using its existing logger.
+
+The log rotates at 10 MiB and keeps five files in total: the active file and `.1` through `.4`. Identical fingerprints are counted in fixed 60-second windows and written when the window ends or the writer closes. Records include the machine ID, Agent version, severity, and a stable dotted error code. On restart, an unterminated final line is separated from new records.
+
+### Agent error upload
+
+The Agent uploads its error log and the numbered rotations every 60 seconds with its machine credential, to the ingest route in [ERROR_API.md](ERROR_API.md). Each request holds at most 200 records and 256 KiB of JSON. Records are redacted again before upload, and the source logs stay unchanged. Upload positions are stored in `error-upload-cursor.json` beside `agent-state.json` and resume after a restart, rotation, or truncation. A Hub 404 pauses uploads for one hour, also across Agent restarts. Each source gets at most 10 batches and 4 MiB of input scanning per pass, shared across its rotations. Progress through a discarded oversized line survives restarts.
+
+BAT logs default to `~/.bat/logs/errors.jsonl` on Linux and macOS, and `%LOCALAPPDATA%\BAT\logs\errors.jsonl` on Windows. To read the BAT logs of other Linux or macOS users, set `bat_users` in `agent.json` to an array of usernames. To replace the BAT defaults on any platform, set `bat_error_logs` to an array of paths, or set `AI_INTUNE_BAT_ERROR_LOGS` to comma-separated paths, which takes precedence over the configuration. The Agent needs read access to these files.
+
+Set `AI_INTUNE_ERROR_UPLOAD=off` to turn off uploads. Incomplete lines wait for a newline. Invalid records and records over the request limit are skipped without changing the source logs.

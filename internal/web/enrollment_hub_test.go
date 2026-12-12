@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -64,7 +65,7 @@ func TestHubHandsOutOnlyHubURLsItsAgentAccepts(t *testing.T) {
 				if strings.Contains(body, "install-agent-windows.ps1") {
 					t.Error("loopback ticket offers the Windows installer, which cannot reach this Hub")
 				}
-				if !strings.Contains(body, "Only the Hub's own machine can reach "+tc.base) {
+				if !strings.Contains(html.UnescapeString(body), "Only the Hub's own machine can reach "+tc.base) {
 					t.Error("loopback ticket does not say where to run the installer")
 				}
 			}

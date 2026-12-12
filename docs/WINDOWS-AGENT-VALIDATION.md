@@ -76,13 +76,34 @@ scheduled task，最後驗證 Hub readiness。無需新的 enrollment token。
 回報的 Node／npm 執行驗證（`bin/node.exe`）。這仍需 Windows 實機結果，Linux
 上的打包與交叉編譯不構成實機驗收。
 
+## One-command join
+
+To enroll a Windows `amd64` or `arm64` machine with a public HTTPS Hub, open **PowerShell as Administrator** under the account that will run the agent. Replace the example Hub, and run:
+
+```powershell
+irm https://hub.example.com/join.ps1 | iex
+```
+
+Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join`, and approve it before the printed expiry. The bootstrap verifies the approved bundle checksum and installs a user logon scheduled task. The account must stay logged in for the task to run. Windows joins use the public HTTPS Hub and do not configure Tailscale.
+
+A Windows join defaults to monitor-only (`jobs_enabled=false`). Observations and check-ins continue, and jobs stay off. To turn on supported Windows jobs, download the script and run it with options:
+
+```powershell
+Invoke-WebRequest https://hub.example.com/join.ps1 -OutFile .\join.ps1
+.\join.ps1 -Hub https://hub.example.com -JobsEnabled -LogFile "$env:ProgramData\clawctl\join.log"
+```
+
+`-Hub` overrides the templated Hub URL. `-LogFile` defaults to `%ProgramData%\clawctl\join.log`. The script writes progress, the join code, and the expiry there for detached runs, without credentials. It deletes temporary enrollment secrets on success and on failure. It refuses to replace the configuration of an account that is already enrolled. The Hub blocks Linux-only jobs even with `-JobsEnabled`.
+
+Join downloads use OS-qualified keys: `/v1/join/bundle/windows-amd64`, `/windows-arm64`, `/linux-amd64`, or `/linux-arm64`. The legacy `/amd64` and `/arm64` keys stay Linux-only. Until approval is redeemed, the device secret authorizes only its requested OS and architecture. Both join scripts download while the join is pending, and verify the approved SHA-256 before extraction. Docker and Fly images include both Windows bundles. A source build produces them with `make agent-bundles-windows`, and `ops/publish-agent-bundles.sh` publishes them beside the required Linux pair.
+
 ## Corporate proxy
 
 Download and run join with the proxy from an Administrator PowerShell session:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing https://hub.example.com/join.ps1 -Proxy http://fuhqlxsc.fpcusa.com:8080 -OutFile .\join.ps1
-.\join.ps1 -Hub https://hub.example.com -Proxy http://fuhqlxsc.fpcusa.com:8080
+Invoke-WebRequest -UseBasicParsing https://hub.example.com/join.ps1 -Proxy http://proxy.example.com:8080 -OutFile .\join.ps1
+.\join.ps1 -Hub https://hub.example.com -Proxy http://proxy.example.com:8080
 ```
 
 Join saves `proxy_url` in `%APPDATA%\clawctl\agent.json` before starting the
