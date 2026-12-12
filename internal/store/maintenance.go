@@ -430,7 +430,7 @@ func (s *Store) ApplyDiskCleanDryRun(req DiskCleanTargetRequest) (DiskCleanDryRu
 		JobIDs: make([]string, 0, len(plan.Machines)),
 	}
 	for _, machineID := range plan.Machines {
-		jobID, err := createDiskCleanJobTx(tx, machineID, plan.Desired.ID, plan.Desired.Revision, plan.Desired.Spec.ConfigDigest, false, now)
+		jobID, err := createDiskCleanJobTx(tx, machineID, plan.Desired.ID, plan.Desired.Revision, false, now)
 		if err != nil {
 			return diskCleanReject[DiskCleanDryRunResult](err, reject)
 		}
@@ -535,7 +535,7 @@ func (s *Store) ApplyDiskCleanCanary(req DiskCleanTargetRequest) (DiskCleanCanar
 		var jobID any
 		if machineID == req.CanaryMachineID {
 			batch = 1
-			id, err := createDiskCleanJobTx(tx, machineID, plan.Desired.ID, plan.Desired.Revision, plan.Desired.Spec.ConfigDigest, true, now)
+			id, err := createDiskCleanJobTx(tx, machineID, plan.Desired.ID, plan.Desired.Revision, true, now)
 			if err != nil {
 				return diskCleanReject[DiskCleanCanaryResult](err, reject)
 			}
@@ -701,7 +701,7 @@ func (s *Store) continueDiskCleanTx(tx dbTx, req DiskCleanControlRequest, row di
 			if blocker != nil {
 				return reject(blocker.Code, blocker.Detail)
 			}
-			jobID, err := createDiskCleanJobTx(tx, machineID, row.DesiredID, row.Revision, row.ConfigDigest, true, now)
+			jobID, err := createDiskCleanJobTx(tx, machineID, row.DesiredID, row.Revision, true, now)
 			if err != nil {
 				return diskCleanReject[DiskCleanRolloutResult](err, reject)
 			}
@@ -1082,7 +1082,6 @@ type diskCleanRollout struct {
 	CanaryMachineID string
 	ScopeType       string
 	ScopeID         string
-	ConfigDigest    string
 }
 
 func (s *Store) prepareDiskCleanTargets(tx dbTx, req DiskCleanTargetRequest, canary bool) (diskCleanPlan, error) {
@@ -1247,16 +1246,19 @@ SELECT v.stdout_excerpt
 	return nil
 }
 
-func createDiskCleanJobTx(tx dbTx, machineID, desiredID string, revision int64, digest string, irreversible bool, now time.Time) (string, error) {
-	jobID, err := createJobTx(tx, machineID, desiredID, deploy.Revision(revision), NewJob{
-		ArtifactDigest:   digest,
+// createDiskCleanJobTx pins the job to the exact spec bytes the agent is
+// handed, like every job without an artifact. The config digest is inside
+// that spec; assignments, rollouts and summaries keep comparing it.
+func createDiskCleanJobTx(tx dbTx, machineID, desiredID string, revision int64, irreversible bool, now time.Time) (string, error) {
+	var spec string
+	if err := tx.QueryRow(`SELECT spec FROM desired_state WHERE desired_id=?`, desiredID).Scan(&spec); err != nil {
+		return "", fmt.Errorf("store: read disk-clean spec: %w", err)
+	}
+	return createJobTx(tx, machineID, desiredID, deploy.Revision(revision), NewJob{
+		ArtifactDigest:   model.SpecDigest([]byte(spec)),
 		Irreversible:     irreversible,
 		ExecutionTimeout: maintenance.ExecutionTimeoutSeconds,
 	}, now)
-	if err != nil {
-		return "", err
-	}
-	return jobID, nil
 }
 
 func assignDiskCleanTx(tx dbTx, machineID, desiredID string, revision int64, digest string, now time.Time) error {
@@ -1315,10 +1317,10 @@ func latestDiskCleanDesired(q queryRower, scopeType, scopeID string) (int64, str
 func loadDiskCleanRollout(q queryRower, rolloutID string) (diskCleanRollout, error) {
 	var row diskCleanRollout
 	err := q.QueryRow(`SELECT rollout_id, desired_id, revision, state, control_revision, opened_batch,
-	 canary_machine_id, scope_type, scope_id, config_digest
+	 canary_machine_id, scope_type, scope_id
 	 FROM maintenance_rollouts WHERE rollout_id=?`, rolloutID).Scan(
 		&row.ID, &row.DesiredID, &row.Revision, &row.State, &row.ControlRevision, &row.OpenedBatch,
-		&row.CanaryMachineID, &row.ScopeType, &row.ScopeID, &row.ConfigDigest)
+		&row.CanaryMachineID, &row.ScopeType, &row.ScopeID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row, operatorError(OperatorCodeMaintenanceNotFound, "disk-clean rollout was not found")
 	}

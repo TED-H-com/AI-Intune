@@ -23,9 +23,11 @@ import (
 var maintenanceConfMutator func(path string)
 
 // maintenanceExecutor runs the embedded disk-clean script. The job spec
-// carries no shell and no operator command. Dry-run is job.Irreversible==false:
-// the agent always passes --dry-run in that case. An irreversible job does not
-// pass the flag, so the rendered conf decides apply versus dry-run.
+// carries no shell and no operator command. The job gate has already checked
+// that artifact_digest pins these spec bytes, config_digest included.
+// Dry-run is job.Irreversible==false: the agent always passes --dry-run in
+// that case. An irreversible job does not pass the flag, so the rendered conf
+// decides apply versus dry-run.
 type maintenanceExecutor struct {
 	now  func() time.Time
 	euid func() int
@@ -40,9 +42,6 @@ func (e maintenanceExecutor) Run(ctx context.Context, job model.JobResponse) ([]
 	}
 	if job.ResourceKind != maintenance.ResourceKind || job.ResourceID != maintenance.ResourceID {
 		return nil, &rejectError{Code: deploy.PreconditionFailed, Detail: "disk-clean job resource is not maintenance/disk-clean"}
-	}
-	if job.ArtifactDigest != spec.ConfigDigest {
-		return nil, &rejectError{Code: deploy.PreconditionFailed, Detail: "artifact_digest does not match config_digest"}
 	}
 	if spec.Scope == maintenance.ScopeRoot {
 		euid := currentEUID
