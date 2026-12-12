@@ -73,7 +73,7 @@ func (locale navigationLocale) renderArgs(args []any) ([]any, error) {
 var messages = map[string]message{
 	// Schedules and offline alerts: schedules.html, schedule_detail.html,
 	// schedule_form.html, schedule_preview.html, check_schedules.html,
-	// offline_alerts.html, their refusals and the reauthentication partial.
+	// offline_alerts.html and their refusals.
 	"schedules.heading":                  {"Schedules", "腳本排程"},
 	"schedules.summary":                  {"Run catalog scripts on a schedule in the time zone you choose. Preview each change, then confirm it.", "以指定時區執行 catalog 腳本。變更需先預覽，再確認套用。"},
 	"schedules.new":                      {"New schedule", "新增排程"},
@@ -91,7 +91,7 @@ var messages = map[string]message{
 	"schedules.paused.monitor_only_next": {"After management is restored, review the schedule and enable it again.", "恢復管理後仍需另外檢查並啟用排程。"},
 	"schedules.paused.catalog":           {"Paused by the catalog: %s. Edit the schedule and approve the catalog hash again.", "Catalog 暫停：%s。請編輯並重新核准 catalog hash。"},
 	"schedules.empty":                    {"No schedules yet. Add a schedule, then choose a script and target devices.", "尚無排程。新增排程，選擇腳本與目標機器。"},
-	"schedules.write_admin":              {"Write · Admin required", "Write · 需要 Admin"},
+	"schedules.write_admin":              {"Admin required", "需要 Admin"},
 	"schedules.all":                      {"All schedules", "所有排程"},
 	"schedules.edit":                     {"Edit", "編輯"},
 	"schedules.cancel":                   {"Cancel", "取消"},
@@ -181,13 +181,8 @@ var messages = map[string]message{
 	"schedules.offline.refusal.change": {"The offline alert settings changed after your preview. Preview again.", "離線通知設定在預覽後已變更，請重新預覽。"},
 	"schedules.offline.query":          {"This page takes no query parameters.", "這個頁面不接受查詢參數。"},
 
-	"schedules.reauth.session":     {"Your session MFA covers routine administration. If it has expired, you will be asked to confirm your identity and then continue this form.", "目前工作階段的 MFA 涵蓋例行管理。若已過期，系統會請你確認身分，再繼續這個表單。"},
-	"schedules.reauth.legend":      {"Reauthenticate", "重新驗證身分"},
-	"schedules.reauth.password":    {"Your current password", "目前的密碼"},
-	"schedules.reauth.code":        {"Authenticator code", "驗證器代碼"},
-	"schedules.reauth.code_if_set": {"Authenticator code (if enrolled)", "驗證器代碼（若已設定）"},
-	"schedules.reauth.not_saved":   {"Credentials are verified for this apply and are never saved in the preview.", "憑證只用於這次套用的驗證，不會存進預覽。"},
-	"schedules.reauth.tailscale":   {"Your human administrator permission is rechecked on apply. Tailscale authentication does not provide fresh MFA. Confirm the reviewed action to continue.", "套用時會重新檢查你的人工管理員權限。Tailscale 驗證不提供新的 MFA；確認已檢查的動作即可繼續。"},
+	"schedules.mode.read":  {"Read-only", "唯讀"},
+	"schedules.mode.write": {"Changes devices", "會變更裝置"},
 
 	// Shell: base.html.
 	"shell.skip_to_content":             {"Skip to main content", "跳到主要內容"},
@@ -1594,6 +1589,16 @@ var messages = map[string]message{
 	"approvals.reject":                 {"Preview rejection", "預覽拒絕"},
 	"approvals.empty":                  {"No approvals match these filters. Disk operations that need a person's decision create approval requests.", "沒有符合篩選條件的核准。需要人工決定的磁碟操作會建立核准要求。"},
 	"approvals.admin_only":             {"Only a human administrator can approve or reject pending requests.", "只有人類管理員可以核准或拒絕待決定的要求。"},
+
+	// Reauthentication: the disk_reauthentication partial that schedule and
+	// disk reviews include.
+	"reauth.session":     {"Your session MFA covers routine administration. If it has expired, you will be asked to confirm your identity and then continue this form.", "目前工作階段的 MFA 涵蓋例行管理。若已過期，系統會請你確認身分，再繼續這個表單。"},
+	"reauth.legend":      {"Reauthenticate", "重新驗證身分"},
+	"reauth.password":    {"Your current password", "目前的密碼"},
+	"reauth.code":        {"Authenticator code", "驗證器代碼"},
+	"reauth.code_if_set": {"Authenticator code (if enrolled)", "驗證器代碼（若已設定）"},
+	"reauth.not_saved":   {"Credentials are verified for this apply and are never saved in the preview.", "憑證只用於這次套用的驗證，不會存進預覽。"},
+	"reauth.tailscale":   {"Your human administrator permission is rechecked on apply. Tailscale authentication does not provide fresh MFA. Confirm the reviewed action to continue.", "套用時會重新檢查你的人工管理員權限。Tailscale 驗證不提供新的 MFA；確認已檢查的動作即可繼續。"},
 
 	// Reports: reports.html, enrollment_report.html, install_report.html,
 	// software_report.html and profile_report.html. Keys named after an operator

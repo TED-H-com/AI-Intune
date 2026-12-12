@@ -127,16 +127,22 @@ func TestSchedulePagesRenderInTheRequestLanguage(t *testing.T) {
 		{"schedules", request(s, "GET", schedulesBack, nil, operate), []displayText{
 			localized("schedules.column.next"), localized("schedules.state.enabled"), localized("schedules.state.disabled"),
 			localized("schedules.next.disabled"), localized("schedules.paused.catalog", "script_changed"), localized("schedules.last.never"),
+			localized("schedules.mode.read"),
 		}},
 		{"schedule", request(s, "GET", enabledPath, nil, operate), []displayText{
 			localized("schedules.detail.definition"), localized("schedules.detail.next"), localized("schedules.detail.preview_off"),
 			localized("schedules.detail.preview_run"), localized("schedules.runs.note"), localized("schedules.runs.empty"),
+			localized("schedules.mode.read"),
 		}},
 		{"paused schedule", request(s, "GET", pausedPath, nil, operate), []displayText{
 			localized("schedules.state.disabled"), localized("schedules.next.disabled"), localized("schedules.paused.catalog", "script_changed"),
 		}},
 		{"new schedule", request(s, "GET", schedulesBack+"/new", nil, operate), []displayText{
 			localized("schedules.new"), localized("schedules.form.summary"), localized("schedules.form.dst"), localized("schedules.form.enabled"),
+			localized("schedules.mode.read"),
+		}},
+		{"administrator new schedule", request(s, "GET", schedulesBack+"/new", nil, admin), []displayText{
+			localized("schedules.mode.write"), localized("schedules.write_admin"),
 		}},
 		{"edit schedule", request(s, "GET", enabledPath+"/edit", nil, operate), []displayText{
 			localized("schedules.form.edit_heading"), localized("schedules.form.cron_hint"), localized("schedules.reason"),
@@ -152,16 +158,16 @@ func TestSchedulePagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("schedules.preview.heading"), localized("schedules.next.disabled"),
 		}},
 		{"administrator review", request(s, "POST", schedulesBack+"/preview", form("admin-probe", true), admin), []displayText{
-			localized("schedules.reauth.session"),
+			localized("reauth.session"),
 		}},
 		{"administrator review without MFA", withoutMFA(schedulesBack+"/preview", form("admin-probe", true), admin), []displayText{
-			localized("schedules.reauth.legend"), localized("schedules.reauth.password"), localized("schedules.reauth.code_if_set"), localized("schedules.reauth.not_saved"),
+			localized("reauth.legend"), localized("reauth.password"), localized("reauth.code_if_set"), localized("reauth.not_saved"),
 		}},
 		{"tailnet administrator review", request(s, "POST", schedulesBack+"/preview", form("admin-probe", true), tailnetAdmin), []displayText{
-			localized("schedules.reauth.tailscale"),
+			localized("reauth.tailscale"),
 		}},
 		{"administrator check schedules", withoutMFA("/checks/schedules/preview", url.Values{"target": {machine}}, admin), []displayText{
-			localized("schedules.setup.save"), localized("schedules.reauth.legend"),
+			localized("schedules.setup.save"), localized("reauth.legend"),
 		}},
 		{"run now review", request(s, "POST", enabledPath+"/run-now", url.Values{}, operate), []displayText{
 			localized("schedules.preview.run_heading"), localized("schedules.preview.run_summary", "daily-probe"), localized("schedules.preview.run"),
