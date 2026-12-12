@@ -1,5 +1,7 @@
 # Operator identity, permissions, and browser boundary (Operator 身分、權限與瀏覽器邊界)
 
+English readers: start with the [security model in English](OPERATOR-AUTH.en.md). This file is the full contract. Sections 1 to 6 are in Traditional Chinese, and the other sections are in English.
+
 ## Auth modes
 
 Local accounts are the default for the recommended [Autopilot quick start](AUTOPILOT.md). The binary itself defaults to `tailscale`; choose with `CLAWCTL_AUTH_MODE` or `--auth-mode`.
@@ -10,7 +12,7 @@ Local accounts are the default for the recommended [Autopilot quick start](AUTOP
 | `local` | Autopilot: local admin session cookie, public Host pinned to `CLAWCTL_PUBLIC_URL`; wildcard/loopback listeners allowed. |
 | `both` | Local session first; absent cookie may fall back to WhoIs only with a literal Tailscale listener and valid grants/LocalAPI. An invalid cookie never falls back. Wildcard/loopback listeners provide local auth only. |
 
-Forwarded headers never establish operator identity. Local mode includes setup-code bootstrap, multiple admin accounts, login rate limits and lockout; see [Autopilot security and recovery](AUTOPILOT.md#security-model-and-current-limits). Operator CLI/MCP still uses the Tailscale path; local maintenance CLI commands are documented separately there.
+Forwarded headers never establish operator identity. Local mode includes setup-code bootstrap, multiple admin accounts, login rate limits and lockout; see [Autopilot security and recovery](AUTOPILOT.md#security-model-and-current-limits). Without a service token, operator CLI/MCP uses the Tailscale path; on a public Hub, use a [service token](OPERATOR-AGENT.md#service-token-client). Local maintenance CLI commands are documented separately in Autopilot.
 
 Account security can regenerate ten recovery codes with the current password and an unused authenticator code; recovery codes are not accepted. All previous codes are invalidated. Failures count toward the shared account/client lockout. New codes are shown once, and the regeneration audit contains no codes. Alternatively, stop the Hub and run `clawctl-hub regenerate-recovery-codes --db PATH --username U`, then restart it; the host command requires MFA enabled and prints one code per line.
 
@@ -351,7 +353,7 @@ domain handler，保留 Go `ServeMux` 的 404/405，不把它偽裝成已分類 
 Operator response 一律 `Cache-Control: no-store`，並帶 CSP、`frame-ancestors 'none'`、
 `nosniff` 與 `Referrer-Policy: no-referrer`。
 
-目前 35 條 JSON operator routes 包含 Machines/Jobs/Deployments/Artifacts read、job evidence、machine evidence、artifact-fetch
+JSON operator routes（完整數量見 §2）包含 Machines/Jobs/Deployments/Artifacts read、job evidence、machine evidence、artifact-fetch
 preview/create/operation read、Updates/Audit/Changes read、machine channel、machine lifecycle read/preview/apply、enroll token、pending-ticket revoke，
 以及 Deployments create/continue/retry/abandon preview/apply。
 所有 read 要求 exact `view`；deployment Continue/Retry 要求 exact `operate`；Create/Abandon 與
@@ -450,10 +452,9 @@ credential/ticket/job 狀態。Malformed/oversized apply 無法得到 canonical 
 退役不刪 bearer 或 pending ticket，所以 restore active 可能立即恢復保留 bearer 的驗證與
 未過期 ticket 的兌換；這是 preview/typed confirmation 的安全契約，不是 credential rotation。
 
-`/metrics` 不依賴 LocalAPI（Prometheus 故障不能拖垮 machine plane），但它會曝露機器
-ID、名稱與版本，所以同樣只接受啟動時釘住的 literal Tailscale `Host`；錯誤 Host 回
-421，且不寫 log 或 DB，避免把探測流量變成另一條放大路徑。`/healthz` 只回
-`alive`，刻意保持無身分、無機隊資料的 liveness probe。
+`/metrics` 會曝露機器 ID、名稱與版本，所以它是 exact `view` 的 operator route，與其他
+operator route 走同一個 boundary：釘住的 `Host`，加上 tailscale 模式的 LocalAPI 授權或
+local 模式的 session。`/healthz` 只回 `alive`，刻意保持無身分、無機隊資料的 liveness probe。
 
 `CrossOriginProtection` 依上游契約允許沒有 `Origin`／`Sec-Fetch-Site` 的非瀏覽器 CLI，
 但 CLI 仍經同一個 LocalAPI capability 驗證，所以這不是 auth bypass。程式沒有加入
@@ -796,8 +797,8 @@ Errors identify the failed rule, for example `reason is empty`,
 `reason is 612 characters; maximum is 500`, or
 `reason contains what looks like a credential (bearer token); remove it`.
 The UI displays the server error and a live `max 500 characters` counter;
-reason text survives retries and MFA step-up. Fleet-specific configuration and
-operational values belong in the **Private overlay**, not this public repository.
+reason text survives retries and MFA step-up. Keep fleet-specific configuration and
+operational values out of this public repository.
 
 ### Editing service-token routes
 
