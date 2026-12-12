@@ -42,13 +42,13 @@ func (h *hub) retentionOperator() *operator.Service {
 func (h *hub) handleGetOperatorRetention(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Retention status 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "retention status takes no query parameters")
 		return
 	}
 	result, err := h.retentionOperator().RetentionStatus(h.configuredRetentionPolicy(), time.Now().UTC())
 	if err != nil {
 		log.Printf("operator retention status failed: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 retention 狀態失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read retention status")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -57,12 +57,12 @@ func (h *hub) handleGetOperatorRetention(w http.ResponseWriter, r *http.Request)
 func (h *hub) handlePreviewOperatorRetentionPrune(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Retention prune 預覽不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "retention prune preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body retentionPrunePreviewBody
@@ -102,13 +102,13 @@ func (h *hub) handleCreateOperatorRetentionPrune(w http.ResponseWriter, r *http.
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorRetentionTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"Retention prune 套用不接受 query parameters")
+			"retention prune apply takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorRetentionTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body retentionPruneApplyBody
@@ -118,7 +118,7 @@ func (h *hub) handleCreateOperatorRetentionPrune(w http.ResponseWriter, r *http.
 	}
 	if body.Policy == nil || body.ExpectedRevision == nil {
 		h.rejectOperatorRetentionTransport(w, r, actor, http.StatusPreconditionRequired,
-			store.OperatorCodePreconditionRequired, "policy 與 expected_revision 不可省略")
+			store.OperatorCodePreconditionRequired, "policy and expected_revision are required")
 		return
 	}
 	result, err := h.retentionOperator().ApplyRetentionPrune(operator.RetentionPruneApplyRequest{

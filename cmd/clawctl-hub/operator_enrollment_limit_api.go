@@ -29,13 +29,13 @@ type enrollmentLimitApplyBody struct {
 func (h *hub) handleGetOperatorEnrollmentLimit(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "enrollment-limit 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "enrollment-limit takes no query parameters")
 		return
 	}
 	result, err := h.operatorReportService().EnrollmentLimit(time.Now().UTC())
 	if err != nil {
 		log.Printf("failed to read operator enrollment limit: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取註冊上限失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read enrollment limit")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -44,12 +44,12 @@ func (h *hub) handleGetOperatorEnrollmentLimit(w http.ResponseWriter, r *http.Re
 func (h *hub) handlePreviewOperatorEnrollmentLimit(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "註冊上限預覽不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "enrollment limit preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body enrollmentLimitPreviewBody
@@ -76,13 +76,13 @@ func (h *hub) handleSetOperatorEnrollmentLimit(w http.ResponseWriter, r *http.Re
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorEnrollmentLimitTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"註冊上限不接受 query parameters")
+			"enrollment limit takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorEnrollmentLimitTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body enrollmentLimitApplyBody
@@ -92,7 +92,7 @@ func (h *hub) handleSetOperatorEnrollmentLimit(w http.ResponseWriter, r *http.Re
 	}
 	if body.ExpectedRevision == nil {
 		h.rejectOperatorEnrollmentLimitTransport(w, r, actor, http.StatusPreconditionRequired,
-			store.OperatorCodePreconditionRequired, "expected_revision 不可省略")
+			store.OperatorCodePreconditionRequired, "expected_revision is required")
 		return
 	}
 	result, err := h.operatorReportService().SetEnrollmentLimit(operator.EnrollmentLimitApplyRequest{
@@ -126,7 +126,7 @@ func (h *hub) rejectOperatorEnrollmentLimitTransport(w http.ResponseWriter, r *h
 	actor operator.Actor, status int, code, detail string,
 ) {
 	h.recordOperatorTransportRejection(r, actor, store.AuditEntry{
-		Action: store.AuditEnrollmentLimit, Subject: "註冊上限",
+		Action: store.AuditEnrollmentLimit, Subject: operator.EnrollmentLimitAuditSubject,
 	}, code, detail)
 	writeErr(w, status, code, detail)
 }

@@ -177,6 +177,10 @@ func (s *Service) SetEnrollmentLimit(req EnrollmentLimitApplyRequest) (Enrollmen
 	return result, err
 }
 
+// EnrollmentLimitAuditSubject is the audit subject of a request that could not
+// become a canonical enrollment-limit change, whichever surface refused it.
+const EnrollmentLimitAuditSubject = "註冊上限"
+
 // RecordEnrollmentLimitTransportRejection owns the audit shape for a Web form
 // that could not become a canonical enrollment-limit request. It deliberately
 // leaves request digest and reason empty and does not occupy an idempotency key.
@@ -189,7 +193,7 @@ func (s *Service) RecordEnrollmentLimitTransportRejection(req EnrollmentLimitTra
 	}
 	entry := auditFromActor(req.Actor)
 	entry.Action = store.AuditEnrollmentLimit
-	entry.Subject = "註冊上限"
+	entry.Subject = EnrollmentLimitAuditSubject
 	entry.IdempotencyKey = req.IdempotencyKey
 	entry.Detail = store.OperatorTransportRejectionPrefix + string(req.Code) + ": canonical request digest 無法取得"
 	return s.store.RecordAudit(entry)

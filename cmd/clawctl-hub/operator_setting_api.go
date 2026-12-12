@@ -58,7 +58,7 @@ func requireJSON(w http.ResponseWriter, r *http.Request) bool {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return false
 	}
 	return true
@@ -91,7 +91,7 @@ func (h *hub) requireAuditedJSON(w http.ResponseWriter, r *http.Request,
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorPolicyTransport(w, r, actor, action,
 			http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return false
 	}
 	return true
@@ -115,7 +115,7 @@ func writeSettingErr(w http.ResponseWriter, what string, err error) {
 func (h *hub) handleGetOperatorSettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "settings 目前不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "settings takes no query parameters")
 		return
 	}
 	result, err := operator.New(h.store).SettingBoard()

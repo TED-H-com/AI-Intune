@@ -86,7 +86,7 @@ func (h *hub) handleListOperatorDeployments(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		log.Printf("failed to read operator deployment list: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 deployment list 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read deployment list")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -95,19 +95,19 @@ func (h *hub) handleListOperatorDeployments(w http.ResponseWriter, r *http.Reque
 func (h *hub) handleGetOperatorDeployment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment detail 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment detail takes no query parameters")
 		return
 	}
 	result, err := operator.New(h.store).DeploymentDetail(r.PathValue("id"), time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrDeploymentNotFound):
-			writeErr(w, http.StatusNotFound, "DEPLOYMENT_NOT_FOUND", "找不到這張 deployment")
+			writeErr(w, http.StatusNotFound, "DEPLOYMENT_NOT_FOUND", "deployment not found")
 		case errors.Is(err, operator.ErrInvalidDeploymentRead):
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment_id 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid deployment_id")
 		default:
 			log.Printf("failed to read operator deployment detail deployment=%q: %v", r.PathValue("id"), err)
-			writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 deployment detail 失敗")
+			writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read deployment detail")
 		}
 		return
 	}
@@ -117,13 +117,13 @@ func (h *hub) handleGetOperatorDeployment(w http.ResponseWriter, r *http.Request
 func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment preview 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body deploymentCreatePreviewOperatorRequest
@@ -133,7 +133,7 @@ func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *ht
 	}
 	if body.Channel == nil || body.Version == nil || body.ArtifactSHA256 == nil ||
 		body.ExecutionTimeoutSeconds == nil || body.Irreversible == nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment preview 必須明列 channel、version、artifact 與 timeout")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment preview must list channel, version, artifact and timeout")
 		return
 	}
 	batchSize := 0
@@ -142,7 +142,7 @@ func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *ht
 	}
 	if batchSize == 0 && body.BatchSize != nil || *body.ExecutionTimeoutSeconds == 0 {
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST",
-			"deployment preview 的 batch_size 不可為 0；省略則第一批 1 台且後續批次也是 1。execution_timeout_seconds 必須是明確的非零值")
+			"deployment preview batch_size must not be 0; omit it to use batches of 1 machine. execution_timeout_seconds must be an explicit non-zero value")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewDeploymentCreateContext(r.Context(),
@@ -154,11 +154,11 @@ func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *ht
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidDeploymentPreview) || errors.Is(err, store.ErrBadChannel) {
 			writeErr(w, http.StatusBadRequest, "BAD_DEPLOYMENT_REQUEST",
-				"deployment planning inputs 或 Hub artifact selection 不合法")
+				"invalid deployment planning inputs or Hub artifact selection")
 			return
 		}
 		log.Printf("failed to create operator deployment preview: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "建立 deployment preview 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to create deployment preview")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -169,7 +169,7 @@ func (h *hub) handleCreateOperatorDeployment(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
-			"deployment create", http.StatusBadRequest, "BAD_REQUEST", "deployment create 不接受 query parameters")
+			"deployment create", http.StatusBadRequest, "BAD_REQUEST", "deployment create takes no query parameters")
 		return
 	}
 	if !operatorDeploymentJSONMediaType(w, r, func(status int, code, detail string) {
@@ -188,7 +188,7 @@ func (h *hub) handleCreateOperatorDeployment(w http.ResponseWriter, r *http.Requ
 		body.ExecutionTimeoutSeconds == nil || body.Irreversible == nil {
 		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
 			"deployment create", http.StatusBadRequest, "BAD_REQUEST",
-			"deployment create 必須明列 channel、version、artifact 與 timeout")
+			"deployment create must list channel, version, artifact and timeout")
 		return
 	}
 	batchSize := 0
@@ -198,7 +198,7 @@ func (h *hub) handleCreateOperatorDeployment(w http.ResponseWriter, r *http.Requ
 	if batchSize == 0 && body.BatchSize != nil || *body.ExecutionTimeoutSeconds == 0 {
 		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
 			"deployment create", http.StatusBadRequest, "BAD_REQUEST",
-			"deployment create 的 batch_size 不可為 0；省略則第一批 1 台且後續批次也是 1。execution_timeout_seconds 必須是明確的非零值")
+			"deployment create batch_size must not be 0; omit it to use batches of 1 machine. execution_timeout_seconds must be an explicit non-zero value")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyDeploymentCreateContext(r.Context(),
@@ -234,12 +234,12 @@ func (h *hub) handlePreviewOperatorDeploymentSkipFailedBatch(w http.ResponseWrit
 func (h *hub) previewOperatorDeploymentAction(w http.ResponseWriter, r *http.Request, action string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment action preview 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment action preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body deploymentActionPreviewOperatorRequest
@@ -362,7 +362,7 @@ func operatorDeploymentJSONMediaType(w http.ResponseWriter, r *http.Request,
 ) bool {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		reject(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		reject(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return false
 	}
 	return true
@@ -373,7 +373,7 @@ func (h *hub) prepareOperatorDeploymentMutationTransport(w http.ResponseWriter, 
 ) bool {
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorDeploymentTransport(w, r, actor, auditAction, "deployment action",
-			http.StatusBadRequest, "BAD_REQUEST", "deployment action 不接受 query parameters")
+			http.StatusBadRequest, "BAD_REQUEST", "deployment action takes no query parameters")
 		return false
 	}
 	return operatorDeploymentJSONMediaType(w, r, func(status int, code, detail string) {
@@ -399,14 +399,14 @@ func writeOperatorDeploymentMutation(w http.ResponseWriter, result operator.Depl
 func writeOperatorDeploymentError(w http.ResponseWriter, err error, action string) {
 	status, code, detail := operator.HTTPError(err)
 	if errors.Is(err, operator.ErrInvalidDeploymentAction) {
-		status, code, detail = http.StatusBadRequest, "BAD_DEPLOYMENT_REQUEST", "deployment action request 不合法"
+		status, code, detail = http.StatusBadRequest, "BAD_DEPLOYMENT_REQUEST", "invalid deployment action request"
 	} else if errors.Is(err, store.ErrDeploymentNotFound) {
-		status, code, detail = http.StatusNotFound, store.OperatorCodeDeploymentNotFound, "找不到指定的 deployment"
+		status, code, detail = http.StatusNotFound, store.OperatorCodeDeploymentNotFound, "deployment not found"
 	} else if code == store.OperatorCodeDeploymentConfirmationMismatch {
 		// The same stable code covers create/continue/retry channel or version
 		// confirmation and abandon's full deployment ID confirmation. Do not
 		// expose the Store's abandon-specific wording on the other routes.
-		detail = "deployment typed confirmation 與操作目標不符"
+		detail = "deployment typed confirmation does not match the target"
 	}
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) && rejection.Replayed {
@@ -432,19 +432,19 @@ func (h *hub) rejectOperatorDeploymentTransport(w http.ResponseWriter, r *http.R
 
 func parseOperatorDeploymentListRequest(r *http.Request) (operator.DeploymentListRequest, error) {
 	if r == nil || r.URL == nil {
-		return operator.DeploymentListRequest{}, errors.New("deployment list request 不完整")
+		return operator.DeploymentListRequest{}, errors.New("deployment list request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return operator.DeploymentListRequest{}, errors.New("deployment list 不接受空的 query marker")
+		return operator.DeploymentListRequest{}, errors.New("deployment list does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return operator.DeploymentListRequest{}, errors.New("deployment list query 編碼不合法")
+		return operator.DeploymentListRequest{}, errors.New("deployment list query encoding is invalid")
 	}
 	allowed := map[string]bool{"channel": true, "state": true, "stuck": true, "limit": true, "cursor": true}
 	for key := range values {
 		if !allowed[key] {
-			return operator.DeploymentListRequest{}, fmt.Errorf("deployment list 不接受 query parameter %q", key)
+			return operator.DeploymentListRequest{}, fmt.Errorf("deployment list does not accept query parameter %q", key)
 		}
 	}
 	request := operator.DeploymentListRequest{}
@@ -458,7 +458,7 @@ func parseOperatorDeploymentListRequest(r *http.Request) (operator.DeploymentLis
 		seen := make(map[string]bool, len(raw))
 		for _, state := range raw {
 			if state == "" || state != strings.TrimSpace(state) || seen[state] {
-				return operator.DeploymentListRequest{}, errors.New("deployment list state 必須非空、canonical 且不可重複")
+				return operator.DeploymentListRequest{}, errors.New("deployment list state must be non-empty, canonical and must not repeat")
 			}
 			seen[state] = true
 			request.States = append(request.States, state)
@@ -466,18 +466,18 @@ func parseOperatorDeploymentListRequest(r *http.Request) (operator.DeploymentLis
 	}
 	if raw, present := values["stuck"]; present {
 		if len(raw) != 1 || (raw[0] != "true" && raw[0] != "false") {
-			return operator.DeploymentListRequest{}, errors.New("deployment list stuck 只接受 true 或 false，且只能出現一次")
+			return operator.DeploymentListRequest{}, errors.New("deployment list stuck must appear once as true or false")
 		}
 		value := raw[0] == "true"
 		request.Stuck = &value
 	}
 	if raw, present := values["limit"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return operator.DeploymentListRequest{}, errors.New("deployment list limit 必須只出現一次且不可為空")
+			return operator.DeploymentListRequest{}, errors.New("deployment list limit must appear once and not be empty")
 		}
 		limit, err := strconv.Atoi(raw[0])
 		if err != nil {
-			return operator.DeploymentListRequest{}, errors.New("deployment list limit 必須是十進位整數")
+			return operator.DeploymentListRequest{}, errors.New("deployment list limit must be a decimal integer")
 		}
 		request.Limit = limit
 	}
@@ -490,7 +490,7 @@ func oneOperatorDeploymentQueryValue(values url.Values, key string, maxBytes int
 		return "", nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) || len(raw[0]) > maxBytes {
-		return "", fmt.Errorf("deployment list %s 必須只出現一次、不可為空或含首尾空白", key)
+		return "", fmt.Errorf("deployment list %s must appear once, not be empty and have no leading or trailing spaces", key)
 	}
 	return raw[0], nil
 }

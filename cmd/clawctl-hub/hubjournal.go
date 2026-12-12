@@ -47,12 +47,12 @@ func hubLoopGaps(wall, mono, took time.Duration) []hubGap {
 	}
 	if idle := mono - took; idle > 3*reconcileEvery {
 		out = append(out, hubGap{store.HubLoopStall,
-			fmt.Sprintf("loop_stall=%s；interval=%s",
+			fmt.Sprintf("loop_stall=%s; interval=%s",
 				state.HumanDur(idle), state.HumanDur(reconcileEvery))})
 	}
 	if took > reconcileEvery {
 		out = append(out, hubGap{store.HubReconcileSlow,
-			fmt.Sprintf("reconcile_duration=%s；interval=%s",
+			fmt.Sprintf("reconcile_duration=%s; interval=%s",
 				state.HumanDur(took), state.HumanDur(reconcileEvery))})
 	}
 	return out
@@ -69,15 +69,15 @@ func (h *hub) journal(kind, detail string, at time.Time) {
 // journalStart 記「我起來了」，並且說出上一次活著是多久前 ——
 // 那個差就是這次不在的長度，早報的「同時失聯」要拿它來對。
 func (h *hub) journalStart(now time.Time) {
-	detail := fmt.Sprintf("%s started；", version)
+	detail := fmt.Sprintf("%s started; ", version)
 	last, ok, err := h.store.LastHubAlive()
 	switch {
 	case err != nil:
-		detail += "previous_alive unavailable：" + err.Error()
+		detail += "previous_alive unavailable: " + err.Error()
 	case !ok:
 		detail += "previous_alive none"
 	default:
-		detail += fmt.Sprintf("gap=%s；previous_alive=%s",
+		detail += fmt.Sprintf("gap=%s; previous_alive=%s",
 			state.HumanDur(now.Sub(last)), last.Local().Format("01-02 15:04:05"))
 	}
 	h.journal(store.HubStarted, detail, now)

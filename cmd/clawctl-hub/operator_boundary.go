@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"html"
 	"log"
 	"net/http"
 	"net/url"
@@ -583,8 +582,8 @@ func newOperatorBoundary(next *http.ServeMux, authorizer operatorRequestAuthoriz
 		if p.AuthMethod != operatorauth.AuthMethodServiceToken {
 			b.observeBoundaryDenial(r, pattern, policy, csrfDecisionCode, "cross_origin_mutation")
 		}
-		writeOperatorBoundaryError(w, policy.Representation, http.StatusForbidden, csrfDecisionCode,
-			"跨來源寫入已拒絕")
+		writeOperatorBoundaryError(w, r, policy.Representation, http.StatusForbidden, csrfDecisionCode,
+			"Cross-origin write refused; submit the form again from a Hub page")
 	}))
 	b.csrfNext = csrf.Handler(next)
 	return b
@@ -789,8 +788,8 @@ func (b *operatorBoundary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.writeSecurityHeaders(w, r, operatorSecurityLocked)
 		b.observeBoundaryDenial(r, pattern, operatorRoutePolicy{}, string(operatorauth.AuthConfigurationInvalid),
 			"operator_route_policy_invalid")
-		writeOperatorBoundaryError(w, operatorHTML, http.StatusServiceUnavailable,
-			string(operatorauth.AuthConfigurationInvalid), "控制面路由不可用")
+		writeOperatorBoundaryError(w, r, operatorHTML, http.StatusServiceUnavailable,
+			string(operatorauth.AuthConfigurationInvalid), "Control plane route unavailable")
 		return
 	}
 	b.writeSecurityHeaders(w, r, policy.SecurityProfile)
@@ -800,18 +799,18 @@ func (b *operatorBoundary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// listener authority closes that gap; Host is routing input, never identity.
 	if !b.matchesAuthority(r.Host) {
 		b.observeBoundaryDenial(r, pattern, policy, operatorAuthorityDecisionCode,
-			"HTTP Host 與啟動時釘住的 operator authority 不符")
-		detail := "請使用 Hub 明示的 Tailscale IP 與 port"
+			"HTTP Host does not match the operator authority pinned at startup")
+		detail := "Open the Hub at its Tailscale IP and port"
 		if b.cloud != nil {
 			detail = "Use the Hub public URL"
 		}
-		writeOperatorBoundaryError(w, policy.Representation, http.StatusMisdirectedRequest,
+		writeOperatorBoundaryError(w, r, policy.Representation, http.StatusMisdirectedRequest,
 			operatorAuthorityDecisionCode, detail)
 		return
 	}
 	if policy.ServiceTokenEligible == serviceEligibleSelf && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer cst_") {
 		b.observeAuthDenial(r, pattern, policy, "UNAUTHENTICATED", "service_token_required", operatorauth.Principal{}, nil)
-		writeOperatorBoundaryError(w, operatorJSON, 401, "UNAUTHENTICATED", "Service token required")
+		writeOperatorBoundaryError(w, r, operatorJSON, 401, "UNAUTHENTICATED", "Service token required")
 		return
 	}
 	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer cst_") && b.store != nil {
@@ -821,8 +820,8 @@ func (b *operatorBoundary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if b.authorizer == nil {
 		b.observeAuthDenial(r, pattern, policy, string(operatorauth.AuthConfigurationInvalid),
 			"operator_auth_unavailable", operatorauth.Principal{}, nil)
-		writeOperatorBoundaryError(w, policy.Representation, http.StatusServiceUnavailable,
-			string(operatorauth.AuthConfigurationInvalid), "控制面身分驗證不可用")
+		writeOperatorBoundaryError(w, r, policy.Representation, http.StatusServiceUnavailable,
+			string(operatorauth.AuthConfigurationInvalid), "Control plane authentication unavailable")
 		return
 	}
 
@@ -865,15 +864,15 @@ func (b *operatorBoundary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
-		writeOperatorBoundaryError(w, policy.Representation, decision.HTTPStatus, string(decision.Code), decision.Detail)
+		writeOperatorBoundaryError(w, r, policy.Representation, decision.HTTPStatus, string(decision.Code), decision.Detail)
 		return
 	}
 	principal, breach := validateAuthorizedResult(before, authed, decision, policy.Permission, b.authMode())
 	if breach != "" {
 		b.observeAuthDenial(r, pattern, policy, string(operatorauth.AuthConfigurationInvalid),
 			string(breach), operatorauth.Principal{}, nil)
-		writeOperatorBoundaryError(w, policy.Representation, http.StatusServiceUnavailable,
-			string(operatorauth.AuthConfigurationInvalid), "控制面身分驗證回傳不完整")
+		writeOperatorBoundaryError(w, r, policy.Representation, http.StatusServiceUnavailable,
+			string(operatorauth.AuthConfigurationInvalid), "Control plane authentication returned an incomplete result")
 		return
 	}
 
@@ -881,7 +880,7 @@ func (b *operatorBoundary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		enabled, err := b.store.MFAEnabled(strings.TrimPrefix(principal.StableSubject(), "local-user:"))
 		if err != nil {
 			recordUserBoundaryFailure(b.store, authed, "MFA verification unavailable", b.clientIP)
-			writeOperatorBoundaryError(w, policy.Representation, 503, "INTERNAL", "Authentication unavailable")
+			writeOperatorBoundaryError(w, r, policy.Representation, 503, "INTERNAL", "Authentication unavailable")
 			return
 		}
 		if !enabled {
@@ -889,7 +888,7 @@ func (b *operatorBoundary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if policy.Representation == operatorHTML {
 				http.Redirect(w, r, "/account/security", 303)
 			} else {
-				writeOperatorBoundaryError(w, policy.Representation, 403, "MFA_ENROLLMENT_REQUIRED", "Enroll an authenticator at /account/security")
+				writeOperatorBoundaryError(w, r, policy.Representation, 403, "MFA_ENROLLMENT_REQUIRED", "Enroll an authenticator at /account/security")
 			}
 			return
 		}
@@ -940,7 +939,7 @@ type operatorAuthBreach string
 // adapter 宣稱放行卻沒交回 request、或拒絕判決的 code 與 status 對不上時，
 // boundary 用自己的說明覆蓋 adapter 那一份：不能讓一份自相矛盾的判決
 // 決定稽核列上寫什麼。
-const operatorAuthAdapterContradictoryDetail = "operator auth adapter 回傳不一致的判決"
+const operatorAuthAdapterContradictoryDetail = "operator auth adapter returned a contradictory decision"
 
 const (
 	operatorAuthSuccessRequestIncomplete         operatorAuthBreach = "operator_auth_success_request_incomplete"
@@ -1141,7 +1140,7 @@ func contentSecurityPolicy(profile operatorSecurityProfile, authority string, r 
 	return terminalDocumentCSPPrefix + scheme + "://" + authority + terminalDocumentCSPSuffix
 }
 
-func writeOperatorBoundaryError(w http.ResponseWriter, representation operatorRepresentation, status int, code, detail string) {
+func writeOperatorBoundaryError(w http.ResponseWriter, r *http.Request, representation operatorRepresentation, status int, code, detail string) {
 	switch representation {
 	case operatorJSON:
 		writeErr(w, status, code, detail)
@@ -1152,10 +1151,7 @@ func writeOperatorBoundaryError(w http.ResponseWriter, representation operatorRe
 		_, _ = fmt.Fprintf(w, "%s: %s\n", code, detail)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"zh-Hant\"><meta charset=\"utf-8\"><title>clawctl 請求遭拒</title><body><main><h1>請求遭拒</h1><p>%s</p><p><code>%s</code></p></main></body></html>",
-		html.EscapeString(detail), html.EscapeString(code))
+	web.BoundaryRefusal(w, r, status, code, detail)
 }
 
 type operatorDenialLimiter struct {
@@ -1259,7 +1255,7 @@ func (b *operatorBoundary) observeDenial(r *http.Request, pattern string,
 	}
 	admission := b.denials.admit(unsafe, source)
 	if admission.suppressedLogs != 0 || admission.suppressedUnsafe != 0 {
-		log.Printf("⚠ operator denial rate limit：window=%s..%s suppressed_logs=%d suppressed_unsafe_audit=%d last_log_source=%q last_unsafe_source=%q",
+		log.Printf("⚠ operator denial rate limit: window=%s..%s suppressed_logs=%d suppressed_unsafe_audit=%d last_log_source=%q last_unsafe_source=%q",
 			admission.windowStart.UTC().Format(time.RFC3339), admission.windowEnd.UTC().Format(time.RFC3339),
 			admission.suppressedLogs, admission.suppressedUnsafe,
 			boundedLogValue(admission.lastLogSource), boundedLogValue(admission.lastUnsafeSource))
@@ -1313,8 +1309,8 @@ func (b *operatorBoundary) persistDenial(r *http.Request, pattern string,
 		AuthMethod: principal.AuthMethod, AuthDecision: authDecision,
 		BoundaryDecision: boundaryDecision, SourceKind: sourceKind,
 		OK: false,
-		Detail: store.OperatorBoundaryDenialPrefix + "code=" + decision + "；required=" + required +
-			"；pattern=" + pattern + "；" + detail,
+		Detail: store.OperatorBoundaryDenialPrefix + "code=" + decision + "; required=" + required +
+			"; pattern=" + pattern + "; " + detail,
 	}
 	if err := b.store.RecordOperatorDenial(entry); err != nil {
 		log.Printf("⚠ failed to write operator boundary denial audit auth=%s boundary=%s pattern=%q: %v",
@@ -1331,7 +1327,7 @@ func (b *operatorBoundary) persistSuppressedDenials(admission operatorDenialAdmi
 		Subject: "operator denial rate limiter", SourceAddr: admission.lastUnsafeSource,
 		BoundaryDecision: denialRateLimitedDecisionCode, SourceKind: "operator-boundary-summary",
 		OK: false,
-		Detail: fmt.Sprintf("%scode=%s；suppressed_logs=%d；suppressed_unsafe_audit=%d；window=%s..%s",
+		Detail: fmt.Sprintf("%scode=%s; suppressed_logs=%d; suppressed_unsafe_audit=%d; window=%s..%s",
 			store.OperatorBoundaryDenialPrefix, denialRateLimitedDecisionCode,
 			admission.suppressedLogs, admission.suppressedUnsafe,
 			admission.windowStart.UTC().Format(time.RFC3339), admission.windowEnd.UTC().Format(time.RFC3339)),
@@ -1351,7 +1347,7 @@ func (b *operatorBoundary) persistDenialAuditTruncated(admission operatorDenialA
 		BoundaryDecision: denialAuditTruncatedDecisionCode, SourceKind: "operator-boundary-summary",
 		OK: false,
 		Detail: store.OperatorBoundaryDenialPrefix + "code=" + denialAuditTruncatedDecisionCode +
-			"；此視窗寫入型拒絕的逐筆稽核已達上限；後續同類拒絕不另列。",
+			"; per-request audit of write denials reached the limit for this window; later denials of this kind are not listed",
 	}
 	if err := b.store.RecordOperatorDenial(entry); err != nil {
 		log.Printf("⚠ failed to write operator denial audit-truncated marker to audit: %v", err)

@@ -2765,6 +2765,17 @@ var messages = map[string]message{
 	"deployment.done.skip.replayed":                          {"You already skipped this failed batch. The Hub repeated its first answer (replay).", "已確認原本的略過失敗批次結果（replay）"},
 	"deployment.done.detail":                                 {"State: %s. Desired revision %d, control revision %d, opened batch %d, new jobs %d.", "狀態 %s；目標版本 %d；控制版本 %d；已開批次 %d；新工作單 %d。"},
 
+	// Boundary: the page the Hub boundary returns when it refuses a browser
+	// request before the console handles it.
+	"boundary.refusal.title":            {"Request refused", "請求遭拒"},
+	"boundary.refusal.cross_origin":     {"The Hub refused this cross-origin write. Submit the form again from a Hub page.", "Hub 拒絕了這個跨來源寫入。請從 Hub 的頁面重新送出表單。"},
+	"boundary.refusal.authority":        {"Open the Hub at the address it advertises.", "請用 Hub 公布的位址開啟。"},
+	"boundary.refusal.auth_unavailable": {"The Hub cannot verify who you are right now. Check the Hub log.", "Hub 現在無法驗證你的身分。請查看 Hub 記錄。"},
+	"boundary.refusal.identity":         {"The Hub could not tell who you are. Open it from a device signed in to your tailnet.", "Hub 無法確認你的身分。請從已登入 tailnet 的裝置開啟。"},
+	"boundary.refusal.person":           {"Only a person's device can use the console. Tagged devices cannot.", "只有個人的裝置能使用主控台，有 tag 的裝置不能。"},
+	"boundary.refusal.capability":       {"Your account does not have the permission this page needs. Ask a Hub admin.", "你的帳號沒有這一頁需要的權限。請洽 Hub 管理員。"},
+	"boundary.refusal.source":           {"The Hub cannot check your identity with Tailscale right now. Check the Hub log.", "Hub 現在無法向 Tailscale 確認你的身分。請查看 Hub 記錄。"},
+
 	// Checks: checks.html, the check reports on the device page and the
 	// checks page, and their names, results, measurements and findings.
 	"checks.heading":                                  {"Checks", "檢查"},

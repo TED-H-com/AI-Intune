@@ -20,13 +20,13 @@ func (h *hub) handleGetOperatorDailyReport(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store")
 	window, err := parseOperatorDailyReportWindow(r)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "daily-report 的 since_seconds 不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid daily-report since_seconds")
 		return
 	}
 	result, err := h.dailyReportAt(jobNow(), window)
 	if err != nil {
 		log.Printf("failed to read operator daily report: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "產生每日早報失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to generate the daily report")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -63,15 +63,15 @@ func (h *hub) dailyReportAt(now time.Time, window time.Duration) (operator.Daily
 
 func parseOperatorDailyReportWindow(r *http.Request) (time.Duration, error) {
 	if r == nil || r.URL == nil || r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return 0, errors.New("daily-report request 不完整")
+		return 0, errors.New("daily-report request is incomplete")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return 0, errors.New("daily-report query 編碼不合法")
+		return 0, errors.New("daily-report query encoding is invalid")
 	}
 	for key := range values {
 		if key != "since_seconds" {
-			return 0, fmt.Errorf("daily-report 不接受 query parameter %q", key)
+			return 0, fmt.Errorf("daily-report does not accept query parameter %q", key)
 		}
 	}
 	raw, present := values["since_seconds"]
@@ -79,12 +79,12 @@ func parseOperatorDailyReportWindow(r *http.Request) (time.Duration, error) {
 		return operator.DefaultDailyReportWindow, nil
 	}
 	if len(raw) != 1 || !validOperatorChangeQueryText(raw[0], 7) {
-		return 0, errors.New("since_seconds 必須只出現一次")
+		return 0, errors.New("since_seconds must appear once")
 	}
 	seconds, err := strconv.ParseInt(raw[0], 10, 64)
 	if err != nil || strconv.FormatInt(seconds, 10) != raw[0] || seconds < 1 ||
 		seconds > int64(operator.MaxDailyReportWindow/time.Second) {
-		return 0, errors.New("since_seconds 超出範圍")
+		return 0, errors.New("since_seconds is out of range")
 	}
 	return time.Duration(seconds) * time.Second, nil
 }
@@ -97,13 +97,13 @@ func parseOperatorDailyReportWindow(r *http.Request) (time.Duration, error) {
 func (h *hub) handleGetOperatorReports(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "reports 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "reports takes no query parameters")
 		return
 	}
 	index, err := h.operatorReportService().ReportIndex(h.retention, time.Now().UTC())
 	if err != nil {
 		log.Printf("failed to read operator reports: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取報告清單失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read report list")
 		return
 	}
 	writeJSON(w, http.StatusOK, index)
@@ -117,17 +117,17 @@ func (h *hub) handleGetOperatorReports(w http.ResponseWriter, r *http.Request) {
 func (h *hub) handleGetOperatorEnrollmentReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "enrollment-report 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "enrollment-report takes no query parameters")
 		return
 	}
 	report, err := h.operatorReportService().EnrollmentReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidEnrollmentReport) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "名冊現在的狀態產不出註冊報告")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "the roster in its current state cannot produce an enrollment report")
 			return
 		}
 		log.Printf("failed to read operator enrollment report: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取註冊報告失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read enrollment report")
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
@@ -141,17 +141,17 @@ func (h *hub) handleGetOperatorEnrollmentReport(w http.ResponseWriter, r *http.R
 func (h *hub) handleGetOperatorSoftwareReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "software-report 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "software-report takes no query parameters")
 		return
 	}
 	report, err := h.operatorReportService().SoftwareReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidSoftwareReport) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "機隊現在的狀態產不出軟體清查")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "the fleet in its current state cannot produce a software inventory")
 			return
 		}
 		log.Printf("failed to read operator software report: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取軟體清查失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read software inventory")
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
@@ -166,17 +166,17 @@ func (h *hub) handleGetOperatorSoftwareReport(w http.ResponseWriter, r *http.Req
 func (h *hub) handleGetOperatorInstallReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "install-report 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "install-report takes no query parameters")
 		return
 	}
 	report, err := h.operatorReportService().InstallReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidInstallReport) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "機隊現在的狀態產不出每機安裝狀態")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "the fleet in its current state cannot produce per-machine install status")
 			return
 		}
 		log.Printf("failed to read operator install report: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取每機安裝狀態失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read per-machine install status")
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
@@ -190,17 +190,17 @@ func (h *hub) handleGetOperatorInstallReport(w http.ResponseWriter, r *http.Requ
 func (h *hub) handleGetOperatorProfileReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "profile-report 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "profile-report takes no query parameters")
 		return
 	}
 	report, err := h.operatorReportService().ProfileReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidProfileReport) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "機隊現在的狀態產不出發佈與指派對照")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "the fleet in its current state cannot produce the publication and assignment report")
 			return
 		}
 		log.Printf("failed to read operator profile report: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取發佈與指派對照失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read publication and assignment report")
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
@@ -213,7 +213,7 @@ func (h *hub) handleGetOperatorMachineTimeline(w http.ResponseWriter, r *http.Re
 	machineID := r.PathValue("id")
 	days, err := parseOperatorTimelineDays(r)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "時間軸 query 不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid timeline query")
 		return
 	}
 	result, err := h.operatorReportService().MachineTimeline(
@@ -234,15 +234,15 @@ func (h *hub) operatorReportService() *operator.Service {
 
 func parseOperatorTimelineDays(r *http.Request) (int, error) {
 	if r == nil || r.URL == nil || r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return 0, errors.New("時間軸 request 不完整")
+		return 0, errors.New("timeline request is incomplete")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return 0, errors.New("時間軸 query 編碼不合法")
+		return 0, errors.New("timeline query encoding is invalid")
 	}
 	for key := range values {
 		if key != "days" {
-			return 0, fmt.Errorf("時間軸不接受 query parameter %q", key)
+			return 0, fmt.Errorf("timeline does not accept query parameter %q", key)
 		}
 	}
 	raw, present := values["days"]
@@ -250,11 +250,11 @@ func parseOperatorTimelineDays(r *http.Request) (int, error) {
 		return 0, nil
 	}
 	if len(raw) != 1 || !validOperatorChangeQueryText(raw[0], 2) {
-		return 0, errors.New("days 必須只出現一次")
+		return 0, errors.New("days must appear once")
 	}
 	days, err := strconv.Atoi(raw[0])
 	if err != nil || strconv.Itoa(days) != raw[0] || days < 1 {
-		return 0, errors.New("days 必須是 canonical 整數")
+		return 0, errors.New("days must be a canonical integer")
 	}
 	return days, nil
 }
@@ -263,13 +263,13 @@ func writeOperatorMachineTimelineError(w http.ResponseWriter, err error, machine
 	var rejection *store.OperatorRequestError
 	switch {
 	case errors.Is(err, operator.ErrInvalidMachineTimeline):
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "時間軸範圍不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid timeline range")
 	case errors.Is(err, store.ErrNotFound):
-		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 	case errors.As(err, &rejection) && rejection.Code == store.OperatorCodeMachineNotFound:
-		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 	default:
 		log.Printf("failed to read operator machine timeline machine=%q: %v", machineID, err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取單機事件時間軸失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine event timeline")
 	}
 }
