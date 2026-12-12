@@ -74,6 +74,7 @@ for ($i = 0; $i -lt $args.Count; ) {
     }
     '--help' {
       Write-Output "Usage: $($MyInvocation.MyCommand.Name) --hub URL [--token TOKEN | --token-file FILE] [--binary FILE] [--jobs-enabled true|false] [--proxy URL]"
+      Write-Output "  --hub http://127.0.0.1:<port>         (Hub on this machine)"
       Write-Output "  --hub http://<tailscale-ipv4>:<port>  (same address as the operator UI)"
       Write-Output "  --hub https://<hostname>[:port]       (Cloudflare Tunnel; agent check-in only)"
       exit 0
@@ -96,12 +97,20 @@ function Test-HubPort([string]$Port) {
   return ($n -ge 1 -and $n -le 65535)
 }
 
+# http:// is a loopback Hub on this machine, or the operator UI address: a
+# literal Tailscale IPv4 and an explicit port. https:// is a public HTTPS Hub.
+# internal/agenthub.Parse is the rule; TestInstallerHubURLMatchesParse keeps
+# this copy equal to it.
 function ConvertTo-AgentHubUrl([string]$Raw) {
   if ($Raw -match '[@?#\s]') { Fail "--hub must not include userinfo, a query, or a fragment" }
   if ($Raw.EndsWith('/')) { $Raw = $Raw.Substring(0, $Raw.Length - 1) }
   if ($Raw.StartsWith('http://')) {
     $rest = $Raw.Substring('http://'.Length)
     if ($rest.Contains('/')) { Fail "--hub must not include a path" }
+    if ($rest -cmatch '^(127\.0\.0\.1|\[::1\])(:([0-9]+))?$') {
+      if ($Matches[3] -and -not (Test-HubPort $Matches[3])) { Fail "--hub http URL must be http://127.0.0.1:<port> on this machine or http://<tailscale-ipv4>:<port>" }
+      return "http://$rest"
+    }
     $colon = $rest.LastIndexOf(':')
     if ($colon -lt 1) { Fail "--hub http URL must be a Tailscale IPv4 and an explicit port" }
     $ip = $rest.Substring(0, $colon)
@@ -139,7 +148,7 @@ function ConvertTo-AgentHubUrl([string]$Raw) {
     }
     return "https://${HubHost}"
   }
-  Fail "--hub must be http://<tailscale-ipv4>:<port> or https://<hostname>"
+  Fail "--hub must be https://<hostname>, http://127.0.0.1:<port>, or http://<tailscale-ipv4>:<port>"
 }
 
 $Step = 'preflight'
@@ -168,6 +177,9 @@ if ($null -eq $identity -or $identity.User -eq $null) {
 }
 if ($identity.User.IsWellKnown([System.Security.Principal.WellKnownSidType]::LocalSystemSid)) {
   Fail "Run this installer as the user account that will run the agent"
+}
+if (-not (New-Object System.Security.Principal.WindowsPrincipal($identity)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  Fail "Run this installer in PowerShell as Administrator, signed in as the account that will run the agent"
 }
 if (-not [string]::IsNullOrEmpty($Token) -and -not [string]::IsNullOrEmpty($TokenFile)) {
   Fail "Use only one of --token and --token-file"
@@ -225,6 +237,22 @@ function New-ManagedDirectory([string]$Path) {
     return
   }
   New-Item -ItemType Directory -Path $Path | Out-Null
+}
+
+$Step = 'agent stop'
+# Stop the agent, whether this or an earlier version of the task started it,
+# before its binary is replaced. A removed task leaves its process running.
+$OldTask = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue
+if ($null -ne $OldTask) {
+  Stop-ScheduledTask -InputObject $OldTask -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -InputObject $OldTask -Confirm:$false
+}
+$AgentProcesses = @(Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $BinFile })
+foreach ($agentProcess in $AgentProcesses) {
+  Stop-Process -Id $agentProcess.ProcessId -Force -ErrorAction SilentlyContinue
+}
+if ($AgentProcesses.Count -gt 0) {
+  Wait-Process -Id @($AgentProcesses | ForEach-Object { $_.ProcessId }) -Timeout 30 -ErrorAction SilentlyContinue
 }
 
 $Step = 'agent install'
@@ -294,8 +322,6 @@ $TaskXml = $TaskXml.Replace('@@CLAWCTL_AGENT_USER_SID@@', (XmlEscape $identity.U
 if ($TaskXml.Contains('@@')) { Fail "Scheduled task XML contains an unresolved placeholder" }
 # Register-ScheduledTask receives a UTF-16 .NET string, not the UTF-8 file bytes.
 $TaskXml = $TaskXml -replace '^<\?xml[^?]*\?>', '<?xml version="1.0" encoding="UTF-16"?>'
-# Replace the previous action, including legacy proxy shell wrappers.
-Unregister-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Confirm:$false -ErrorAction SilentlyContinue
 try {
   Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml -Force -ErrorAction Stop | Out-Null
 } catch {
