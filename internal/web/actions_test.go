@@ -829,7 +829,7 @@ func TestConnectUndecodableObservationFailsClosedWithoutRenderingRawPayload(t *t
 // 一份宣稱自己記下了全部連線的 audit 是在說謊。
 func TestAuditPageKeepsBoundaryDetailsOutOfTheTaskFlow(t *testing.T) {
 	s, _ := newServer(t)
-	body := doGet(t, s, "/audit").Body.String()
+	body := getWithLanguage(t, s, "/audit", nil, "zh-Hant").Body.String()
 
 	for _, forbidden := range []string{
 		"不代表沒有人連過去",  // 空白的意思
