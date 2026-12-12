@@ -437,9 +437,8 @@ latest canary 每個有效成功 target 的完整 fleet-peer report。
 * 不要把 executor 的自述改名成 verified／current／healthy。
 * 不要為了讓 gate 好看，把 `unknown` 當 pass。
 * 不要把 `independent_verifier` 當成可以翻的旗標——它是由 live producer 數算出來的，本來就翻不動。
-* 不要為 verifier 加導覽入口，直到 register／revoke 也有 Web 那一半。故障域已經挑定、
-  名冊上也有一個真的在用的 verifier，所以擋住這件事的不再是「沒有東西可看」，
-  而是「看得到卻只能回去打指令」——那是半成品，不是 parity。
+* 不要把 Tenant administration > Verifiers 拆成唯讀。清單、詳細、註冊與撤銷是一起交付的；
+  只留其中一半，就變回「看得到卻只能回去打指令」——那是半成品，不是 parity。
 * 不要把獨立證據塞進工作單完成 gate。派工要等工作單終態才會送出；工作單反過來等派工
   會死鎖。它只參與 stable promotion。
 * 不要讓 `external_job_runner` 或 `hub_prober` 的列授予 stable gate。這一版只有已實測的

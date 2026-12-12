@@ -35,7 +35,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"enrollment", "devices"} {
+	for _, name := range []string{"enrollment", "devices", "verifiers", "verifier"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -72,6 +72,10 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 	s, st := newServer(t)
 	s.SetTailnetStatus(tailnet.Status{Available: true, Peers: []tailnet.Peer{{Hostname: "review-candidate", StableID: "review-peer", IP: "100.64.0.2", Online: true}}})
 	id := onlineMachine(t, st, "design-review-device")
+	verifier, _, err := st.RegisterVerifier(store.VerifierKindFleetPeerAgent, "design-review-peer", id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s, map[string]string{
 		"dashboard": "/", "devices": "/machines", "device": "/machines/" + id, "disk": "/machines/" + id + "/disk",
 		"apps": "/apps", "reports": "/reports", "enrollment": "/machines/enrollment",
@@ -84,6 +88,7 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "approvals": "/tenant/approvals",
 		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",
 		"secrets": "/secrets", "updates": "/updates", "lifecycle": "/machines/lifecycle",
+		"verifiers": "/tenant/verifiers", "verifier": "/tenant/verifiers/" + verifier.VerifierID,
 	}
 }
 
@@ -148,6 +153,18 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 			Name: longName, Reason: review.reason, TTLHours: 2, ExpiresAt: "2026-11-08 16:00", CreatesExpectedMachine: true, RevocationKeepsRegistryRow: true,
 		}})
 		exportInterfaceFixture(t, dir, fixture, rec)
+	}
+	for _, locale := range []struct{ tag, name, reason string }{
+		{"en", "peer-check-en", "Stable gate for the canary ring"},
+		{"zh-Hant", "peer-check-zh", "提供 canary 部署的 stable 升級門檻"},
+	} {
+		for _, page := range verifierFlowPages(t, s, st, locale.tag, locale.name, locale.reason) {
+			exportInterfaceFixture(t, dir, "verifier-"+page.name+"-"+locale.tag, page.rec)
+		}
+	}
+	viewer := renderWithCapabilities(t, s, "/tenant/verifiers", viewerNames(t))
+	if err := os.WriteFile(filepath.Join(dir, "verifiers-viewer.html"), []byte(viewer), 0600); err != nil {
+		t.Fatal(err)
 	}
 }
 

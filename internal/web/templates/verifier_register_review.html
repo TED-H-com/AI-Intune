@@ -1,0 +1,39 @@
+{{define "verifier_register_review.html"}}{{template "head" .}}
+{{with .VerifierRegisterReview}}
+<div class="page-heading" id="verifier-register-review">
+  <div>
+    <h1>{{$.Locale.T "verifiers.register_review.heading" .DisplayName}}</h1>
+    <p>{{$.Locale.T "verifiers.register_review.summary"}}</p>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>{{$.Locale.T "verifiers.register_review.target"}}</h2>
+  <dl class="facts">
+    <dt>{{$.Locale.T "verifiers.column.name"}}</dt><dd>{{.DisplayName}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.kind"}}</dt><dd>{{$.Locale.Text .KindText}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.domain"}}</dt><dd><span class="mono">{{.FailureDomain}}</span></dd>
+    <dt>{{$.Locale.T "verifiers.register.reason"}}</dt><dd>{{.Reason}}</dd>
+  </dl>
+</div>
+
+<div class="panel">
+  <h2>{{$.Locale.T "verifiers.review.impact"}}</h2>
+  <dl class="facts">
+    <dt>{{$.Locale.T "verifiers.column.reports"}}</dt><dd>{{$.Locale.T "verifiers.register_review.reports" .FailureDomain}}</dd>
+    <dt>{{$.Locale.T "verifiers.detail.stable"}}</dt><dd>{{if .GrantsDeploymentGate}}{{$.Locale.T "verifiers.detail.stable.counts"}}{{else}}{{$.Locale.T "verifiers.detail.stable.not_counted"}}{{end}}</dd>
+    <dt>{{$.Locale.T "verifiers.register_review.bearer_label"}}</dt><dd>{{$.Locale.T "verifiers.register_review.bearer"}}</dd>
+    <dt>{{$.Locale.T "verifiers.register_review.revocation_label"}}</dt><dd>{{$.Locale.T "verifiers.register_review.revocation"}}</dd>
+  </dl>
+  <form method="post" action="/tenant/verifiers">
+    <input type="hidden" name="kind" value="{{.Kind}}">
+    <input type="hidden" name="display_name" value="{{.DisplayName}}">
+    <input type="hidden" name="failure_domain" value="{{.FailureDomain}}">
+    <input type="hidden" name="reason" value="{{.Reason}}">
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <div class="command-bar"><button type="submit">{{$.Locale.T "verifiers.register_review.confirm"}}</button><a class="button secondary" href="/tenant/verifiers">{{$.Locale.T "verifiers.review.cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

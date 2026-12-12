@@ -203,7 +203,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	// 同一台機器的兩頁要給同一份子選單。少一項的選單看起來像那一節在這裡不存在。
 	assertSubNavigation(t, s, detailBase+"/timeline", "裝置詳細資料子選單", "事件時間軸", detailNav)
 	assertSubNavigation(t, s, detailBase+"/data", "裝置詳細資料子選單", "資料", detailNav)
-	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/data": "資料揭露"}
+	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/verifiers": "驗證者", "/tenant/data": "資料揭露"}
 	assertSubNavigation(t, s, "/tenant/offline-alerts", "租用戶子選單", "離線通知", tenantNav)
 	assertSubNavigation(t, s, "/tenant/maintenance", "租用戶子選單", "維護", tenantNav)
 	assertSubNavigation(t, s, "/tenant/data", "租用戶子選單", "資料揭露", tenantNav)
@@ -211,6 +211,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/tenant/approvals", "租用戶子選單", "核准", tenantNav)
 	assertSubNavigation(t, s, "/tenant/disk-alerts", "租用戶子選單", "磁碟警示", tenantNav)
 	assertSubNavigation(t, s, "/tenant/certificates", "租用戶子選單", "憑證", tenantNav)
+	assertSubNavigation(t, s, "/tenant/verifiers", "租用戶子選單", "驗證者", tenantNav)
 	assertSubNavigation(t, s, "/reports/changes", "報告子選單", "變更", reportsNav)
 	assertSubNavigation(t, s, "/reports/tickets", "報告子選單", "票證使用量", reportsNav)
 	assertSubNavigation(t, s, "/reports/enrollment", "報告子選單", "註冊", reportsNav)

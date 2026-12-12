@@ -1,0 +1,40 @@
+{{define "verifier.html"}}{{template "head" .}}
+{{with .Verifier}}
+<div class="page-heading" id="verifier-overview">
+  <div>
+    <h1>{{$.Locale.T "verifiers.detail.heading" .DisplayName}}</h1>
+    <p>{{if .Revoked}}<span class="dot grey" aria-hidden="true"></span>{{$.Locale.T "verifiers.detail.revoked_summary" .RevokedText}}{{else}}<span class="dot green" aria-hidden="true"></span>{{$.Locale.T "verifiers.detail.active_summary"}}{{end}}</p>
+  </div>
+</div>
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$.Locale.T "verifiers.detail.id"}}</dt><dd class="mono">{{.VerifierID}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.kind"}}</dt><dd>{{$.Locale.Text .KindText}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.domain"}}</dt><dd>{{if .DomainIsMachine}}<a class="mono" href="/machines/{{.FailureDomain}}">{{.FailureDomain}}</a>{{else}}<span class="mono">{{.FailureDomain}}</span>{{end}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.state"}}</dt><dd>{{if .Revoked}}{{$.Locale.T "verifiers.state.revoked"}}{{else}}{{$.Locale.T "verifiers.state.active"}}{{end}}</dd>
+    <dt>{{$.Locale.T "verifiers.detail.registered"}}</dt><dd>{{.Created}}</dd>
+    {{if .Revoked}}<dt>{{$.Locale.T "verifiers.detail.revoked_at"}}</dt><dd>{{.RevokedText}}</dd>{{end}}
+    <dt>{{$.Locale.T "verifiers.column.last_report"}}</dt><dd>{{$.Locale.Text .LastReport}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.reports"}}</dt><dd>{{$.Locale.T "verifiers.detail.reports" .EvidenceRows .JobsWithEvidence}}</dd>
+    <dt>{{$.Locale.T "verifiers.detail.stable"}}</dt><dd>{{if .GrantsDeploymentGate}}{{$.Locale.T "verifiers.detail.stable.counts"}}{{else}}{{$.Locale.T "verifiers.detail.stable.not_counted"}}{{end}}</dd>
+    <dt>{{$.Locale.T "verifiers.detail.revision"}}</dt><dd class="mono">{{.Revision}}</dd>
+  </dl>
+</div>
+
+{{if and $.Access.CanAdmin (not .Revoked)}}
+<h2 id="revoke-verifier" class="section-anchor">{{$.Locale.T "verifiers.detail.revoke_heading"}}</h2>
+<div class="panel">
+  <form class="action-form" method="post" action="/tenant/verifiers/{{.VerifierID}}/revocation-preview">
+    <label><span class="field-label">{{$.Locale.T "verifiers.register.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "verifiers.detail.reason_placeholder"}}" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit" class="secondary">{{$.Locale.T "verifiers.detail.revoke_preview"}}</button>
+  </form>
+  <p class="small dim">{{$.Locale.T "verifiers.detail.revoke_summary"}}</p>
+</div>
+{{end}}
+
+<p><a href="/tenant/verifiers">← {{$.Locale.T "verifiers.back.list"}}</a></p>
+{{end}}
+{{template "foot" .}}{{end}}

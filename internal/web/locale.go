@@ -25,12 +25,17 @@ const (
 // localizedTemplates are the page templates whose every visible string comes
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
-	"action.html":                  true,
-	"enrollment.html":              true,
-	"enrollment_preview.html":      true,
-	"enrollment_limit_review.html": true,
-	"revoke_token_preview.html":    true,
-	"token.html":                   true,
+	"action.html":                   true,
+	"enrollment.html":               true,
+	"enrollment_preview.html":       true,
+	"enrollment_limit_review.html":  true,
+	"revoke_token_preview.html":     true,
+	"token.html":                    true,
+	"verifiers.html":                true,
+	"verifier.html":                 true,
+	"verifier_register_review.html": true,
+	"verifier_revoke_review.html":   true,
+	"verifier_credential.html":      true,
 }
 
 // englishTemplates are the page templates written only in English. Their main
@@ -508,6 +513,7 @@ func init() { funcs["navigationGroup"] = navigationGroup }
 var traditionalNavigationTexts = map[string]string{
 	"Waiting to join": "等待加入", "Schedules": "排程", "Disk policies": "磁碟原則",
 	"Disk alerts": "磁碟警示", "Approvals": "核准", "Certificates": "憑證",
+	"Verifiers":   "驗證者",
 	"Checks / 檢查": "檢查", "Host readiness": "整備檢查", "Sign-ins": "登入狀態",
 	"Channels": "通知管道", "Secrets": "密鑰管理", "Attention / Loops": "待處理事項",
 	"Set up disabled schedules / 建立停用排程": "建立停用排程",

@@ -1,0 +1,73 @@
+{{define "verifiers.html"}}{{template "head" .}}
+{{$v := .Verifiers}}
+<div class="page-heading" id="verifiers">
+  <div>
+    <h1>{{$.Locale.T "verifiers.heading"}}</h1>
+    <p>{{$.Locale.T "verifiers.summary"}}</p>
+  </div>
+  {{if $v.Register}}<div class="command-bar" aria-label="{{$.Locale.T "verifiers.page_actions"}}">
+    <a class="button" href="#register-verifier">{{$.Locale.T "verifiers.register.heading"}}</a>
+  </div>{{end}}
+</div>
+
+<section class="metric-grid metric-grid-pair" aria-label="{{$.Locale.T "verifiers.metrics"}}">
+  <article class="metric-card">
+    <div class="metric-label">{{$.Locale.T "verifiers.state.active"}}</div>
+    <div class="metric-value">{{$v.Active}}</div>
+    <div class="metric-note">{{$.Locale.T "verifiers.active.note"}}</div>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">{{$.Locale.T "verifiers.state.revoked"}}</div>
+    <div class="metric-value">{{$v.Revoked}}</div>
+    <div class="metric-note">{{$.Locale.T "verifiers.revoked.note"}}</div>
+  </article>
+</section>
+
+<h2 id="registry" class="section-anchor">{{$.Locale.T "verifiers.registry"}}</h2>
+{{if $v.Rows}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "verifiers.registry"}}" tabindex="0">
+  <table>
+    <thead><tr><th>{{$.Locale.T "verifiers.column.name"}}</th><th>{{$.Locale.T "verifiers.column.kind"}}</th><th>{{$.Locale.T "verifiers.column.domain"}}</th><th>{{$.Locale.T "verifiers.column.state"}}</th><th>{{$.Locale.T "verifiers.column.reports"}}</th><th>{{$.Locale.T "verifiers.column.last_report"}}</th></tr></thead>
+    <tbody>{{range $v.Rows}}
+    <tr>
+      <td><a href="/tenant/verifiers/{{.VerifierID}}">{{.DisplayName}}</a></td>
+      <td>{{$.Locale.Text .KindText}}</td>
+      <td>{{if .DomainIsMachine}}<a class="mono" href="/machines/{{.FailureDomain}}">{{.FailureDomain}}</a>{{else}}<span class="mono">{{.FailureDomain}}</span>{{end}}</td>
+      <td>{{if .Revoked}}<span class="dot grey" aria-hidden="true"></span>{{$.Locale.T "verifiers.state.revoked"}}{{else}}<span class="dot green" aria-hidden="true"></span>{{$.Locale.T "verifiers.state.active"}}{{end}}</td>
+      <td>{{.EvidenceRows}}</td>
+      <td class="small dim">{{$.Locale.Text .LastReport}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+</div>
+{{else}}
+<div class="panel"><p class="empty">{{$.Locale.T "verifiers.empty"}}{{if $v.Register}} {{$.Locale.T "verifiers.empty.admin"}}{{end}}</p></div>
+{{end}}
+
+{{with $v.Register}}
+<h2 id="register-verifier" class="section-anchor">{{$.Locale.T "verifiers.register.heading"}}</h2>
+<div class="panel">
+  <dl class="facts">{{range .Kinds}}
+    <dt>{{$.Locale.Text .Label}}</dt><dd>{{$.Locale.Text .Hint}}</dd>{{end}}
+  </dl>
+  <form class="enrollment-form" method="post" action="/tenant/verifiers/preview">
+    <label><span class="field-label">{{$.Locale.T "verifiers.column.kind"}}</span>
+      <select name="kind" required>{{range .Kinds}}<option value="{{.Kind}}">{{$.Locale.Text .Label}}</option>{{end}}</select>
+    </label>
+    <label><span class="field-label">{{$.Locale.T "verifiers.column.name"}}</span>
+      <input type="text" name="display_name" autocomplete="off" required aria-required="true">
+    </label>
+    <label><span class="field-label">{{$.Locale.T "verifiers.column.domain"}}</span>
+      <input type="text" name="failure_domain" list="verifier-failure-domains" autocomplete="off" required aria-required="true">
+    </label>
+    <datalist id="verifier-failure-domains">{{range .Machines}}<option value="{{.MachineID}}">{{.DisplayName}}</option>{{end}}</datalist>
+    <label><span class="field-label">{{$.Locale.T "verifiers.register.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "verifiers.register.reason_placeholder"}}" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit">{{$.Locale.T "verifiers.register.preview"}}</button>
+  </form>
+  <p class="small dim">{{$.Locale.T "verifiers.register.summary"}}</p>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

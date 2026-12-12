@@ -18,6 +18,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - A per-machine action catalogue shared by the console, `machine actions`, and the operator API.
 - A content-addressed artifact store, immutable package manifests and machine profiles, leased jobs with staged activation, verification, and rollback, and canary and stable deployment channels.
 - Signed multi-arch Hub images on GHCR with SBOM and provenance attestations.
+- Console pages for the verifier registry under Tenant administration > Verifiers: list, detail, register with a preview and a bearer shown once, and revoke with a preview and a typed name.
 
 ### Changed
 

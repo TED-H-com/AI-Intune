@@ -47,12 +47,12 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 364 個 production operations 基線
+## 370 個 production operations 基線
 
-此數字按 HTTP method + route 計數：33 個 non-operator operations、331 個 operator
-operations；其中 163 個為 operator JSON、168 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=129`、`operate=34`、`admin=168`。這組數字由 route/API/service/Web/CLI
-合約測試固定；364-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
+此數字按 HTTP method + route 計數：33 個 non-operator operations、337 個 operator
+operations；其中 163 個為 operator JSON、174 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=131`、`operate=34`、`admin=172`。這組數字由 route/API/service/Web/CLI
+合約測試固定；370-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -104,7 +104,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 
-### Operator HTML/BFF 與 JSON（331）
+### Operator HTML/BFF 與 JSON（337）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -464,6 +464,12 @@ domain service 見 `internal/operator/`。
 | 362 | `POST /v1/operator/machine-profiles/defaults` | JSON | 是 | `admin`；typed `default-ai-clis` 與 digest confirmation，逐一 reviewed publish manifests 與 profiles，衍生子步驟 key、receipt 與 audit；fresh `201`、already-published/replay `200` |
 | 363 | `POST /apps/profiles/default-preview` | HTML form | 是，preview | `admin`；Default AI CLIs review：packages、缺少的 artifacts、每個 OS 的 profile revision |
 | 364 | `POST /apps/profiles/default` | HTML form | 是 | `admin`；typed `default-ai-clis` confirm；結果頁列出已發布 profiles 並連到 Assignments |
+| 365 | `GET /tenant/verifiers` | HTML | 讀取 | `view`；verifier 名冊、有效／已撤銷計數；`admin` 另見註冊表單 |
+| 366 | `GET /tenant/verifiers/{id}` | HTML | 讀取 | `view`；單一 verifier 的種類、故障域、報告數與是否計入 stable；`admin` 對有效者另見撤銷表單 |
+| 367 | `POST /tenant/verifiers/preview` | HTML form | 是，preview | `admin`；必填理由；呼叫 `PreviewVerifier`，凍結 digest 與一把 request key |
+| 368 | `POST /tenant/verifiers` | HTML form | 是 | `admin`；`RegisterVerifier`；fresh 只在這一頁顯示一次 bearer（`no-store`），replay 不含 bearer 並給撤銷後重新註冊的步驟 |
+| 369 | `POST /tenant/verifiers/{id}/revocation-preview` | HTML form | 是，preview | `admin`；必填理由；列出保留的報告數與只靠這個 verifier 的工作單數 |
+| 370 | `POST /tenant/verifiers/{id}/revocations` | HTML form | 是 | `admin`；逐字輸入名稱、revision CAS、digest 與 request key；replay 回原結果 |
 
 ## Workload / submenu parity matrix
 
@@ -667,7 +673,7 @@ Web list/detail 只接收 operator safe DTO，不再把 raw desired spec 或 `cr
 | Event stream + payload | `JobEvents`; `internal/store/deploy.go` | ✅ typed metadata＋payload bytes；rejected detail 經 scrub/截斷 | ✅ safe metadata；evidence DTO 回 payload bytes 與 rejected code/detail | ✅ `job evidence` | **否；agent callback／Hub scheduler** | raw payload 永不揭露（只回 byte 數）；window 內最後一筆 rejected 事件的 code/detail 被解出並 scrub；每筆明列 executor-agent 或 dependency-graph producer |
 | Verification evidence | `JobVerifications`; `internal/store/deploy.go` | ✅ typed rule/command/stdout/stderr（scrub、依欄位 `max_bytes` 截斷）＋producer/role/two clocks | ✅ safe counts；evidence DTO 回 typed rule/command/output、`reported_verified_at` 與 optional Hub `received_at` | ✅ `job evidence` | **否；agent callback** | 新 row 原子記 producer/role/authority/Hub clock；legacy 不回填不存在的 clock。Executor 段的 producer 仍是 job machine 的 executor agent |
 | 跨故障域證據 | `Store.RecordIndependentVerification`＋`EvaluateIndependentVerdict`＋stable promotion gate；`internal/store/verifier.go`、`promote.go` | ✅ `/jobs/{id}` 證據段＋部署／更新 review 的逐 target gate | ✅ evidence DTO v6、deployment preview v4、updates v5 | ✅ `job evidence` 與 deployment review | **否；verifier callback** | 工作單終態仍只採 executor；stable promotion 才要求 active fleet peer 的完整三規則 report 與 exact release version。八種 evidence verdict、十一種 gate state 各有 exact 下一步 |
-| 獨立 verifier registry | `Store.RegisterVerifier`／`RevokeVerifier`；`internal/store/verifier.go`、`operator_verifier.go` | —（尚未補 registry 導覽入口） | ✅ preview/apply/list/detail/revoke-preview/revoke 六條 route | ✅ `verifier list/show/register/revoke` | 是；`admin` preview→apply | agent-03 的 fleet peer 已上線；只有 `fleet_peer_agent` 授予 stable gate，撤銷保留列與證據 |
+| 獨立 verifier registry | `Store.RegisterVerifier`／`RevokeVerifier`；`internal/store/verifier.go`、`operator_verifier.go` | ✅ Tenant administration > Verifiers：清單、詳細、註冊 preview→apply（bearer 只顯示一次）、撤銷 preview→apply | ✅ preview/apply/list/detail/revoke-preview/revoke 六條 route | ✅ `verifier list/show/register/revoke` | 是；`admin` preview→apply | agent-03 的 fleet peer 已上線；只有 `fleet_peer_agent` 授予 stable gate，撤銷保留列與證據 |
 | Noop protocol drill | `operator.Service.CreateDiagnosticNoop`；`internal/store/operator_diagnostic.go` | ✅ `/machines/diagnostics` preview/apply | ✅ preview/create | ✅ `job create --kind noop` HTTP／break-glass | 是，診斷 | 固定 noop spec、不改機器設定；revision、occupancy、typed confirm、idempotency 與 atomic audit 已完成 |
 
 `/jobs` 與 detail Web adapter 共用 canonical in-process operator service；JSON／CLI 使用明列的

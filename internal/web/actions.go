@@ -1103,6 +1103,8 @@ func actionNav(back string) string {
 		return "tenant-approvals"
 	case back == "/tenant/maintenance":
 		return "tenant-maintenance"
+	case back == verifiersBack || strings.HasPrefix(back, verifiersBack+"/"):
+		return "tenant-verifiers"
 	default:
 		return ""
 	}
@@ -1122,6 +1124,10 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.overview")
 	case back == "/tenant/maintenance":
 		return localized("action.back.maintenance")
+	case back == verifiersBack:
+		return localized("verifiers.back.list")
+	case strings.HasPrefix(back, verifiersBack+"/"):
+		return localized("verifiers.back.detail")
 	default:
 		return localized("action.back.previous")
 	}
@@ -1134,8 +1140,8 @@ func actionBackLabel(back string) string {
 	return label
 }
 
-// operatorRefusalTexts says, for each refusal the enrollment handlers can get
-// from the operator service, what happened and the next step.
+// operatorRefusalTexts says, for each refusal the enrollment and verifier
+// handlers can get from the operator service, what happened and the next step.
 var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeBadDisplayName:              localized("action.refusal.display_name"),
 	store.OperatorCodeBadTTL:                      localized("action.refusal.preview_stale"),
@@ -1151,6 +1157,14 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeEnrollmentLimitPreviewStale: localized("action.refusal.limit_changed"),
 	store.OperatorCodeMachineNotFound:             localized("action.refusal.machine_not_found"),
 	store.OperatorCodeEnrollTokenNotPending:       localized("action.refusal.no_pending_ticket"),
+	store.OperatorCodePreconditionRequired:        localized("action.refusal.incomplete"),
+	store.OperatorCodeConfirmationMismatch:        localized("action.refusal.confirmation_mismatch"),
+	store.OperatorCodeVerifierInvalid:             localized("verifiers.refusal.invalid"),
+	store.OperatorCodeVerifierDomainInvalid:       localized("verifiers.refusal.domain"),
+	store.OperatorCodeVerifierNameTaken:           localized("verifiers.refusal.name_taken"),
+	store.OperatorCodeVerifierNotFound:            localized("verifiers.refusal.not_found"),
+	store.OperatorCodeVerifierAlreadyRevoked:      localized("verifiers.refusal.already_revoked"),
+	store.OperatorCodeVerifierPreviewStale:        localized("action.refusal.preview_stale"),
 }
 
 // operatorRefusal is an operator service error as catalog text. A replayed

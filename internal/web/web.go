@@ -289,6 +289,7 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.checksRoutes(mux)...)
 	// Mutation routes are POST-only and delegate to the canonical operator service.
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
+	patterns = append(patterns, s.verifierRoutes(mux)...)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
 }
 
@@ -617,6 +618,14 @@ type page struct {
 	// Token 只在剛開完票的那一頁有值。⚠ 它帶著明文 token，
 	// 而且只有 fresh create 才能帶；replay 只 render recovery instructions。
 	Token *tokenResult
+
+	Verifiers              *verifierListView
+	Verifier               *verifierDetailView
+	VerifierRegisterReview *verifierRegisterReview
+	VerifierRevokeReview   *verifierRevokeReview
+	// VerifierCredential carries a new verifier's bearer on the one page that
+	// shows it; a replay carries none.
+	VerifierCredential *verifierCredentialView
 
 	// EnrollmentName is an optional convenience value from a machine-page CTA.
 	// It is never a confirmation value: the preview service still validates the
@@ -1991,6 +2000,8 @@ func subNavigationFor(data page) subNavigation {
 		return tenantSubNavigation("維護")
 	case "tenant-data":
 		return tenantSubNavigation("資料揭露")
+	case "tenant-verifiers":
+		return tenantSubNavigation("Verifiers")
 	default:
 		return subNavigation{}
 	}
@@ -2023,6 +2034,7 @@ func tenantSubNavigation(current string) subNavigation {
 		subNavigationItem{Label: "Disk alerts", Href: "/tenant/disk-alerts"},
 		subNavigationItem{Label: "Schedules", Href: "/tenant/schedules"},
 		subNavigationItem{Label: "Certificates", Href: "/tenant/certificates"},
+		subNavigationItem{Label: "Verifiers", Href: "/tenant/verifiers"},
 		subNavigationItem{Label: "資料揭露", Href: "/tenant/data"},
 	)
 }

@@ -37,7 +37,7 @@ same operator meaning:
 | 端點安全性 | `/settings/tailnet` | Verified operator/network boundary evidence |
 | 代理程式 | `/jobs` | Agent work, lease, event and verification activity |
 | 報告 | `/reports/changes` | Changes, ticket usage and audit records |
-| 租用戶管理 | `/tenant/maintenance` | Retention, restore drills and service maintenance |
+| 租用戶管理 | `/tenant/maintenance` | Retention, restore drills, service maintenance and the verifier registry |
 | 疑難排解 + 支援 | `/machines/diagnostics` | Device diagnostic preview and execution |
 
 Do not advertise a workload merely to match Intune. Users, groups, compliance
