@@ -127,7 +127,7 @@ func (e noopExecutor) Run(_ context.Context, job model.JobResponse) ([]model.Job
 		RuleID:        "noop",
 		Command:       "true",
 		ExitCode:      0,
-		StdoutExcerpt: "工作單驗證完成。",
+		StdoutExcerpt: "Job verification completed.",
 		Passed:        true,
 		VerifiedAt:    now().UTC(),
 	}}, nil
