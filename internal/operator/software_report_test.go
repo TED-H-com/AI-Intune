@@ -391,13 +391,13 @@ func TestTheReportSaysHowManyMachinesHaveNotReportedAnythingAtAll(t *testing.T) 
 	if report.Machines != 4 || report.Reporting != 3 {
 		t.Fatalf("分母 %d、回報過 %d，應該是 4 與 3", report.Machines, report.Reporting)
 	}
-	wantHeadline := fmt.Sprintf("分母 %d 台，%d 台回報過；%d 個工具",
-		report.Machines, report.Reporting, len(report.Tools))
+	wantHeadline := fmt.Sprintf("%s counted, %s reporting; %s", pinnedCount(report.Machines, "device"),
+		pinnedCount(report.Reporting, "device"), pinnedCount(len(report.Tools), "tool"))
 	if !strings.HasPrefix(report.Headline, wantHeadline) {
 		t.Fatalf("摘要是 %q，期望以前綴 %q 開頭", report.Headline, wantHeadline)
 	}
-	wantNextStep := fmt.Sprintf("有 %d 台一個工具都沒回報過",
-		report.Machines-report.Reporting)
+	wantNextStep := fmt.Sprintf("No tools reported from %s",
+		pinnedCount(report.Machines-report.Reporting, "device"))
 	if !strings.Contains(report.NextStep, wantNextStep) {
 		t.Fatalf("下一步是 %q，期望包含 %q", report.NextStep, wantNextStep)
 	}
@@ -466,25 +466,25 @@ func TestOnlyTheTwoStatesThatNeedAHandAreCalledMisattributed(t *testing.T) {
 func TestTheHeadlineSaysWhenAVersionIsNotTheOneRunning(t *testing.T) {
 	consistent := SoftwareReport{Machines: 4, Reporting: 4, Tools: []SoftwareTool{{Name: "openclaw"}}}
 	clean := SoftwareReportHeadline(consistent)
-	if !strings.HasSuffix(clean, "的版號在機隊上都一致。") {
+	if !strings.HasSuffix(clean, ", each on one version across the fleet.") {
 		t.Fatalf("沒有錯歸因的那一句是 %q", clean)
 	}
-	if strings.Contains(clean, "正在跑的") {
+	if strings.Contains(clean, "running copy") {
 		t.Errorf("沒有錯歸因卻提了它：%q", clean)
 	}
 	consistent.Misattributed = 2
 	dirty := SoftwareReportHeadline(consistent)
-	if !strings.Contains(dirty, "另有 2 格的版號講的不是正在跑的那一份") {
+	if !strings.Contains(dirty, "; in 2 cells, the version is not from the running copy") {
 		t.Errorf("有錯歸因卻沒講：%q", dirty)
 	}
-	if strings.HasSuffix(dirty, "都一致。") {
+	if strings.HasSuffix(dirty, "across the fleet.") {
 		t.Errorf("那一句停在「都一致。」：%q", dirty)
 	}
 	drifted := SoftwareReport{Machines: 4, Reporting: 4, Drifted: 1, Misattributed: 1,
 		Tools: []SoftwareTool{{Name: "openclaw"}, {Name: "claude"}}}
 	both := SoftwareReportHeadline(drifted)
-	if !strings.Contains(both, "1 個的版號在機隊上不一致") ||
-		!strings.Contains(both, "另有 1 格的版號講的不是正在跑的那一份") {
+	if !strings.Contains(both, ", 1 of them on more than one version across the fleet") ||
+		!strings.Contains(both, "; in 1 cell, the version is not from the running copy") {
 		t.Errorf("兩件事只講了一件：%q", both)
 	}
 }
@@ -495,11 +495,11 @@ func TestTheNextStepAsksWhichFileBeforeItAsksWhoIsBehind(t *testing.T) {
 	both := softwareReportNextStep(SoftwareReport{
 		Machines: 4, Reporting: 4, Drifted: 1, Misattributed: 1,
 	})
-	if both != "先看那幾格版號講的不是正在跑的那一份，再談哪一台落後。" {
+	if both != "Start with the cells whose version is not from the running copy, then look at which devices are behind." {
 		t.Fatalf("兩件事都有的時候那一句是 %q", both)
 	}
 	onlyDrifted := softwareReportNextStep(SoftwareReport{Machines: 4, Reporting: 4, Drifted: 1})
-	if onlyDrifted != "版號不一致的工具點開來看是哪幾台落後。" {
+	if onlyDrifted != "Open the tools on more than one version to see which devices are behind." {
 		t.Errorf("只有版號不一致的時候那一句是 %q", onlyDrifted)
 	}
 	// ⚠ 有機器一台工具都沒回報過的時候，那一句還是排在最前面：一個問不到的分母比
@@ -508,7 +508,7 @@ func TestTheNextStepAsksWhichFileBeforeItAsksWhoIsBehind(t *testing.T) {
 	silent := softwareReportNextStep(SoftwareReport{
 		Machines: machines, Reporting: reporting, Misattributed: 1,
 	})
-	wantSilent := fmt.Sprintf("有 %d 台一個工具都沒回報過，先去看它們的 agent 有沒有在回報。",
+	wantSilent := fmt.Sprintf("No tools reported from %d device; first check whether their agent is reporting.",
 		machines-reporting)
 	if silent != wantSilent {
 		t.Errorf("有機器完全沉默的時候那一句是 %q，期望是 %q", silent, wantSilent)
@@ -831,12 +831,12 @@ func TestNoOneHasItDoesNotSwallowTheMachinesThatNeverReported(t *testing.T) {
 	if gemini.InstalledOn != 0 || gemini.AbsentOn == 0 || gemini.UnreportedOn == 0 {
 		t.Fatalf("fixture 沒有造出「沒有一台裝著，但有一台沒回報過」：%+v", gemini)
 	}
-	if strings.Contains(gemini.Headline, strconv.Itoa(report.Machines)+" 台上都沒有") {
+	if strings.Contains(gemini.Headline, "not installed on any of") {
 		t.Fatalf("那一行字把沒回報過的那台算成「沒有」：%q", gemini.Headline)
 	}
 	for _, want := range []string{
-		strconv.Itoa(gemini.AbsentOn) + " 台上沒有",
-		strconv.Itoa(gemini.UnreportedOn) + " 台沒回報過",
+		"not on " + pinnedCount(gemini.AbsentOn, "device"),
+		pinnedCount(gemini.UnreportedOn, "device") + " never reported it",
 	} {
 		if !strings.Contains(gemini.Headline, want) {
 			t.Errorf("那一行字少了 %q：%q", want, gemini.Headline)
@@ -844,12 +844,12 @@ func TestNoOneHasItDoesNotSwallowTheMachinesThatNeverReported(t *testing.T) {
 	}
 	// 每一台都沒回報過的時候，那一行字要講的是沉默，不是「都沒有」。
 	silent := SoftwareTool{Name: "nobody-asked", UnreportedOn: 4}
-	if headline := SoftwareToolHeadline(silent); !strings.Contains(headline, "都還沒回報過") {
+	if headline := SoftwareToolHeadline(silent); !strings.Contains(headline, "none of 4 devices has reported") {
 		t.Errorf("四台都沒回報過，那一行字卻是 %q", headline)
 	}
 	// 真的每一台都回報過而且都說沒有的時候，「都沒有」才是實話。
 	absent := SoftwareTool{Name: "nobody-has-it", AbsentOn: 4}
-	if headline := SoftwareToolHeadline(absent); !strings.Contains(headline, "4 台上都沒有") {
+	if headline := SoftwareToolHeadline(absent); !strings.Contains(headline, "not installed on any of 4 devices") {
 		t.Errorf("四台都說沒有，那一行字卻是 %q", headline)
 	}
 }

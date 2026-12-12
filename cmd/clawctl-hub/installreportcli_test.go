@@ -102,7 +102,7 @@ func TestInstallCLIPrintsWhatWasAssignedAndWhatItSees(t *testing.T) {
 		"machine", "state", "assigned", "observed", "assignment source", "next step",
 		"claude", "gemini", "codex", "openclaw",
 		"2.1.195", "2026.5.26", "2026.6.10 (read from file)",
-		"指派給 canary channel", "指派給這台", "never-came",
+		"Assigned to the canary channel", "Assigned to this device", "never-came",
 		operator.InstallStateTitle(operator.InstallMatches),
 		operator.InstallStateTitle(operator.InstallAssignedOlder),
 		operator.InstallStateTitle(operator.InstallAbsent),
@@ -350,7 +350,7 @@ func TestInstallCLIAsksWhichFileBeforeItPrintsTheResourceTable(t *testing.T) {
 // 進了對齊的欄位，一台機器的安裝路徑就會把每一列都推寬，然後整張表要橫向捲。
 func TestInstallCLIKeepsThePathsOutOfThePerMachineTable(t *testing.T) {
 	text := runInstallCLI(t)
-	anchor := strings.Index(text, "openclaw：")
+	anchor := strings.Index(text, "openclaw: ")
 	if anchor < 0 {
 		t.Fatalf("找不到 openclaw 那一段：\n%s", text)
 	}
@@ -448,7 +448,7 @@ func installCLIMisattributedTables(t *testing.T, running string) (summary, cell 
 		Resources: []operator.InstallResource{{
 			Name: "openclaw", ResourceKind: "openclaw", ResourceID: "openclaw",
 			AssignedOn: 2, MatchingOn: 2, MisattributedOn: 2,
-			Headline: "openclaw：2/2 台被指派過。",
+			Headline: "openclaw: assigned on 2 of 2 devices.",
 			Rows: []operator.InstallRow{
 				row("short", installCLIReleaseCopy), row("other", running),
 			},
@@ -464,7 +464,7 @@ func installCLIMisattributedTables(t *testing.T, running string) (summary, cell 
 		// 資源統計那一列：資源名字後面全是數字。
 		case len(fields) == 7 && fields[0] == "openclaw" && fields[1] == "2":
 			summary = line
-		case strings.HasPrefix(line, "short") && strings.Contains(line, "指派的跟看到的一樣"):
+		case strings.HasPrefix(line, "short") && strings.Contains(line, operator.InstallStateTitle(operator.InstallMatches)):
 			cell = line
 		}
 	}

@@ -86,13 +86,13 @@ func TestTheInventoryReportIsNeitherAWindowNorOneRetention(t *testing.T) {
 	if !entry.Range.Instant || entry.Range.DefaultDays != 0 || entry.Range.MaxDays != 0 {
 		t.Fatalf("range=%+v", entry.Range)
 	}
-	if strings.Contains(entry.RangeSentence, "指定") || !strings.Contains(entry.RangeSentence, "現在手上") {
+	if strings.Contains(entry.RangeSentence, "choose") || !strings.Contains(entry.RangeSentence, "holds now") {
 		t.Errorf("範圍的文案=%q", entry.RangeSentence)
 	}
 	if entry.Horizon.Kind != ReportHorizonPerCategory || entry.Horizon.Days != 0 {
 		t.Fatalf("horizon=%+v", entry.Horizon)
 	}
-	if !strings.Contains(entry.HorizonSentence, "逐類") {
+	if !strings.Contains(entry.HorizonSentence, "each one") {
 		t.Errorf("看得回去多遠的文案=%q", entry.HorizonSentence)
 	}
 	if entry.Export != ReportExportWholeWindow || entry.Scope != ReportScopeMachine {
@@ -122,7 +122,7 @@ func TestReportsNothingPrunesSayTheirRowsAreStillThere(t *testing.T) {
 		if entry.Horizon.Kind != ReportHorizonUnbounded || entry.Horizon.Days != 0 {
 			t.Errorf("%s 說自己受保留期限制：%+v", kind, entry.Horizon)
 		}
-		if strings.Contains(entry.HorizonSentence, "清掉") {
+		if strings.Contains(entry.HorizonSentence, "removed") {
 			t.Errorf("%s 的文案講了保留期：%q", kind, entry.HorizonSentence)
 		}
 	}
@@ -171,20 +171,20 @@ func TestEveryExportSentenceDescribesItsOwnReport(t *testing.T) {
 		}
 		if entry.Range.Instant {
 			instant++
-			if strings.Contains(entry.ExportSentence, "範圍") {
+			if strings.Contains(entry.ExportSentence, "range") {
 				t.Errorf("%s 不是一段期間，匯出說明卻說範圍：%q", entry.Kind, entry.ExportSentence)
 			}
-		} else if !strings.Contains(entry.ExportSentence, "範圍") {
+		} else if !strings.Contains(entry.ExportSentence, "range") {
 			t.Errorf("%s 是一段期間，匯出說明卻沒說範圍：%q", entry.Kind, entry.ExportSentence)
 		}
 		switch entry.Scope {
 		case ReportScopeMachine:
 			machine++
-			if !strings.Contains(entry.ExportSentence, "只含那一台") {
+			if !strings.Contains(entry.ExportSentence, "for that device only") {
 				t.Errorf("%s 一次只匯一台，說明卻沒講：%q", entry.Kind, entry.ExportSentence)
 			}
 		case ReportScopeFleet:
-			if strings.Contains(entry.ExportSentence, "那一台") {
+			if strings.Contains(entry.ExportSentence, "device") {
 				t.Errorf("%s 是整個機隊一份，說明卻在講某一台：%q", entry.Kind, entry.ExportSentence)
 			}
 		}
@@ -247,8 +247,8 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 			scope ReportScope
 			want  string
 		}{
-			{name: "fleet", scope: ReportScopeFleet, want: "整個機隊一份。"},
-			{name: "machine", scope: ReportScopeMachine, want: "一台機器一份，先挑一台。"},
+			{name: "fleet", scope: ReportScopeFleet, want: "One report for the whole fleet."},
+			{name: "machine", scope: ReportScopeMachine, want: "One report per device; choose a device first."},
 			{name: "unknown", scope: ReportScope("nope"), want: ""},
 		}
 		for _, test := range tests {
@@ -267,9 +267,9 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 			value ReportRange
 			want  string
 		}{
-			{name: "instant", value: ReportRange{Instant: true}, want: "不是一段期間，是 Hub 現在手上的全部。"},
-			{name: "operator specified", value: ReportRange{}, want: "範圍由你指定。"},
-			{name: "default and maximum", value: ReportRange{DefaultDays: 7, MaxDays: 30}, want: "預設 7 天，最多 30 天。"},
+			{name: "instant", value: ReportRange{Instant: true}, want: "Not a period: everything the Hub holds now."},
+			{name: "operator specified", value: ReportRange{}, want: "You choose the range."},
+			{name: "default and maximum", value: ReportRange{DefaultDays: 7, MaxDays: 30}, want: "7 days by default, up to 30 days."},
 		}
 		for _, test := range tests {
 			t.Run(test.name, func(t *testing.T) {
@@ -287,10 +287,10 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 			value ReportHorizon
 			want  string
 		}{
-			{name: "unbounded", value: ReportHorizon{Kind: ReportHorizonUnbounded}, want: "從 Hub 的第一天起都還在。"},
-			{name: "retention", value: ReportHorizon{Kind: ReportHorizonRetention, Days: 90}, want: "看得到 90 天，再往前的已經被保留期清掉了。"},
-			{name: "per category", value: ReportHorizon{Kind: ReportHorizonPerCategory}, want: "每一類資料各自不同，這份報告會逐類講。"},
-			{name: "newest kept", value: ReportHorizon{Kind: ReportHorizonNewestKept}, want: "讀的是每一台最新的那一筆，保留期永遠留著那一筆；再往前的版號已經被清掉了。"},
+			{name: "unbounded", value: ReportHorizon{Kind: ReportHorizonUnbounded}, want: "Complete since the Hub's first day."},
+			{name: "retention", value: ReportHorizon{Kind: ReportHorizonRetention, Days: 90}, want: "Covers 90 days; retention has removed older rows."},
+			{name: "per category", value: ReportHorizon{Kind: ReportHorizonPerCategory}, want: "Differs by data category; the report states each one."},
+			{name: "newest kept", value: ReportHorizon{Kind: ReportHorizonNewestKept}, want: "Reads each device's newest row, which retention always keeps; older versions have been removed."},
 			{name: "unknown", value: ReportHorizon{Kind: ReportHorizonKind("nope")}, want: ""},
 		}
 		for _, test := range tests {
@@ -311,11 +311,11 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 			rangeValue ReportRange
 			want       string
 		}{
-			{name: "fleet window", state: ReportExportWholeWindow, scope: ReportScopeFleet, want: "匯出的就是這個範圍裡的全部。"},
-			{name: "machine window", state: ReportExportWholeWindow, scope: ReportScopeMachine, want: "匯出的就是這個範圍裡的全部，只含那一台。"},
-			{name: "fleet instant", state: ReportExportWholeWindow, scope: ReportScopeFleet, rangeValue: ReportRange{Instant: true}, want: "匯出的就是現在手上的全部。"},
-			{name: "machine instant", state: ReportExportWholeWindow, scope: ReportScopeMachine, rangeValue: ReportRange{Instant: true}, want: "匯出的就是現在手上的全部，只含那一台。"},
-			{name: "paged only", state: ReportExportPagedOnly, scope: ReportScopeFleet, want: "這份報告一次讀一頁，沒有整份匯出。"},
+			{name: "fleet window", state: ReportExportWholeWindow, scope: ReportScopeFleet, want: "Exports everything in the range."},
+			{name: "machine window", state: ReportExportWholeWindow, scope: ReportScopeMachine, want: "Exports everything in the range, for that device only."},
+			{name: "fleet instant", state: ReportExportWholeWindow, scope: ReportScopeFleet, rangeValue: ReportRange{Instant: true}, want: "Exports everything the Hub holds now."},
+			{name: "machine instant", state: ReportExportWholeWindow, scope: ReportScopeMachine, rangeValue: ReportRange{Instant: true}, want: "Exports everything the Hub holds now, for that device only."},
+			{name: "paged only", state: ReportExportPagedOnly, scope: ReportScopeFleet, want: "Read one page at a time; no full export."},
 			{name: "unknown", state: ReportExportState("nope"), scope: ReportScopeFleet, want: ""},
 		}
 		for _, test := range tests {
@@ -329,16 +329,24 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 	})
 }
 
+// pinnedCount is how the pinned sentences write a count of something.
+func pinnedCount(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
 func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 	index := reportIndexAt(t, store.DefaultRetention())
 	scopeSentences := map[ReportScope]string{
-		ReportScopeFleet:   "整個機隊一份。",
-		ReportScopeMachine: "一台機器一份，先挑一台。",
+		ReportScopeFleet:   "One report for the whole fleet.",
+		ReportScopeMachine: "One report per device; choose a device first.",
 	}
 	horizonSentences := map[ReportHorizonKind]string{
-		ReportHorizonUnbounded:   "從 Hub 的第一天起都還在。",
-		ReportHorizonPerCategory: "每一類資料各自不同，這份報告會逐類講。",
-		ReportHorizonNewestKept:  "讀的是每一台最新的那一筆，保留期永遠留著那一筆；再往前的版號已經被清掉了。",
+		ReportHorizonUnbounded:   "Complete since the Hub's first day.",
+		ReportHorizonPerCategory: "Differs by data category; the report states each one.",
+		ReportHorizonNewestKept:  "Reads each device's newest row, which retention always keeps; older versions have been removed.",
 	}
 
 	for _, entry := range index.Entries {
@@ -352,7 +360,7 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 
 			var wantHorizon string
 			if entry.Horizon.Kind == ReportHorizonRetention {
-				wantHorizon = fmt.Sprintf("看得到 %d 天，再往前的已經被保留期清掉了。", entry.Horizon.Days)
+				wantHorizon = fmt.Sprintf("Covers %s; retention has removed older rows.", pinnedCount(entry.Horizon.Days, "day"))
 			} else {
 				var known bool
 				wantHorizon, known = horizonSentences[entry.Horizon.Kind]
@@ -367,11 +375,11 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 			var wantRange string
 			switch {
 			case entry.Range.Instant:
-				wantRange = "不是一段期間，是 Hub 現在手上的全部。"
+				wantRange = "Not a period: everything the Hub holds now."
 			case entry.Range.DefaultDays == 0:
-				wantRange = "範圍由你指定。"
+				wantRange = "You choose the range."
 			default:
-				wantRange = fmt.Sprintf("預設 %d 天，最多 %d 天。", entry.Range.DefaultDays, entry.Range.MaxDays)
+				wantRange = fmt.Sprintf("%s by default, up to %s.", pinnedCount(entry.Range.DefaultDays, "day"), pinnedCount(entry.Range.MaxDays, "day"))
 			}
 			if entry.RangeSentence != wantRange {
 				t.Errorf("%s 的期間句實際是 %q，期望是 %q", entry.Kind, entry.RangeSentence, wantRange)
@@ -380,20 +388,20 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 			var wantExport string
 			switch entry.Export {
 			case ReportExportPagedOnly:
-				wantExport = "這份報告一次讀一頁，沒有整份匯出。"
+				wantExport = "Read one page at a time; no full export."
 			case ReportExportWholeWindow:
 				switch entry.Scope {
 				case ReportScopeFleet:
 					if entry.Range.Instant {
-						wantExport = "匯出的就是現在手上的全部。"
+						wantExport = "Exports everything the Hub holds now."
 					} else {
-						wantExport = "匯出的就是這個範圍裡的全部。"
+						wantExport = "Exports everything in the range."
 					}
 				case ReportScopeMachine:
 					if entry.Range.Instant {
-						wantExport = "匯出的就是現在手上的全部，只含那一台。"
+						wantExport = "Exports everything the Hub holds now, for that device only."
 					} else {
-						wantExport = "匯出的就是這個範圍裡的全部，只含那一台。"
+						wantExport = "Exports everything in the range, for that device only."
 					}
 				default:
 					t.Errorf("%s 這份報告帶了一個沒有人逐字讀過的句子種類：export scope=%q（實際句子 %q，期望句子無法決定）", entry.Kind, entry.Scope, entry.ExportSentence)

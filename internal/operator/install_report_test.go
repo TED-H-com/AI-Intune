@@ -233,7 +233,7 @@ func TestTheLatestRevisionWinsAcrossScopesNotTheNarrowerScope(t *testing.T) {
 	if row.Scope != "channel" || row.ScopeID != "canary" {
 		t.Errorf("沒有講出這一筆指派從哪裡來：scope=%s/%s", row.Scope, row.ScopeID)
 	}
-	if row.ScopeLabel != "指派給 canary channel" {
+	if row.ScopeLabel != "Assigned to the canary channel" {
 		t.Errorf("指派來源那一句不對：%q", row.ScopeLabel)
 	}
 }
@@ -286,7 +286,7 @@ func TestAMachineRunningExactlyWhatItWasAssignedSaysSo(t *testing.T) {
 	if row.NextStep != "" {
 		t.Errorf("對得上的那一格不該有下一步：%q", row.NextStep)
 	}
-	if row.Scope != "machine" || row.ScopeLabel != "指派給這台" {
+	if row.Scope != "machine" || row.ScopeLabel != "Assigned to this device" {
 		t.Errorf("指派來源那一句不對：%s／%q", row.Scope, row.ScopeLabel)
 	}
 }
@@ -409,8 +409,8 @@ func TestTheResourceHeadlineDoesNotCountSilenceAsAgreement(t *testing.T) {
 	if resource.MatchingOn != 1 || resource.DifferingOn != 2 {
 		t.Fatalf("一樣／不一樣算錯：matching=%d differing=%d", resource.MatchingOn, resource.DifferingOn)
 	}
-	for _, want := range []string{"4/5 台被指派過", "2 台指派的跟看到的不一樣",
-		"有 1 台對不起來", "另有 1 台沒有被指派過"} {
+	for _, want := range []string{"assigned on 4 of 5 devices", "assigned and seen differ on 2",
+		"; 1 cannot be matched", "; 1 never assigned"} {
 		if !strings.Contains(resource.Headline, want) {
 			t.Errorf("那一行字少講了 %q：%s", want, resource.Headline)
 		}
@@ -424,8 +424,8 @@ func TestTheReportHeadlineCountsTheResourcesThatDisagree(t *testing.T) {
 	if report.Differing != 1 {
 		t.Errorf("有一個資源上指派的跟看到的不一樣，卻算成 %d", report.Differing)
 	}
-	for _, want := range []string{"分母 5 台、1 個資源", "4 台被指派過",
-		"1 個資源上指派的跟看到的不一樣", "另有 1 台一個資源都沒有被指派過"} {
+	for _, want := range []string{"5 devices and 1 resource", "4 devices assigned",
+		"assigned and seen differ on 1 resource", "no assignment on 1 device"} {
 		if !strings.Contains(report.Headline, want) {
 			t.Errorf("那一行字少講了 %q：%s", want, report.Headline)
 		}
@@ -457,7 +457,7 @@ func TestAFleetWhereEverythingLinesUpSaysSoAndLeavesNoNextStep(t *testing.T) {
 		t.Fatalf("全部對得上卻沒算對：matching=%d differing=%d unassigned=%d",
 			resource.MatchingOn, resource.DifferingOn, resource.UnassignedOn)
 	}
-	if !strings.Contains(resource.Headline, "指派的跟看到的都一樣") {
+	if !strings.Contains(resource.Headline, "assigned and seen match on all of them") {
 		t.Errorf("全部對得上的時候那一行字沒有講出來：%s", resource.Headline)
 	}
 	if resource.NextStep != "" || report.NextStep != "" {
@@ -475,7 +475,7 @@ func TestTheInstallReportCarriesItsOwnLimit(t *testing.T) {
 	if report.Caveat != InstallReportCaveat {
 		t.Errorf("報告沒有帶著它自己的極限：%q", report.Caveat)
 	}
-	if !strings.Contains(report.Caveat, "指派以外的路徑") {
+	if !strings.Contains(report.Caveat, "paths other than assignments") {
 		t.Errorf("那句極限沒有講到重點：%q", report.Caveat)
 	}
 }
@@ -641,7 +641,7 @@ func TestTheFiveWaysAnAssignmentCanFailToLineUpStayFiveDifferentAnswers(t *testi
 	if resource.AssignedOn != 5 {
 		t.Errorf("五台都被指派過，卻只算到 %d 台", resource.AssignedOn)
 	}
-	if !strings.Contains(resource.Headline, "有 5 台對不起來") {
+	if !strings.Contains(resource.Headline, "; 5 cannot be matched") {
 		t.Errorf("那一行字沒有把五台對不起來講出來：%s", resource.Headline)
 	}
 }
@@ -874,7 +874,7 @@ func TestTheInstallCSVKeepsBothVersionsInTheirOwnColumns(t *testing.T) {
 		t.Errorf("兩個版號沒有各佔一欄：assigned=%q observed=%q",
 			samplehub1[index["assigned"]], samplehub1[index["observed"]])
 	}
-	if samplehub1[index["scope"]] != "指派給 canary channel" {
+	if samplehub1[index["scope"]] != "Assigned to the canary channel" {
 		t.Errorf("指派來源那一欄不對：%q", samplehub1[index["scope"]])
 	}
 }
@@ -1057,12 +1057,12 @@ func TestTheResourceHeadlineSaysWhenAVersionIsNotTheOneRunning(t *testing.T) {
 	if resource.MisattributedOn != 2 {
 		t.Fatalf("兩台量的不是正在跑的那一份，卻算成 %d", resource.MisattributedOn)
 	}
-	for _, want := range []string{"指派的跟看到的都一樣", "其中 2 台看到的版號量的是沒在跑的那一份"} {
+	for _, want := range []string{"assigned and seen match on all of them", "; on 2, the seen version comes from a copy that is not running"} {
 		if !strings.Contains(resource.Headline, want) {
 			t.Errorf("那一行字少講了 %q：%s", want, resource.Headline)
 		}
 	}
-	if resource.NextStep != "先看那幾台看到的版號量的是沒在跑的那一份，再談哪一邊是對的。" {
+	if resource.NextStep != "Start with the devices whose seen version comes from a copy that is not running, then decide which side is right." {
 		t.Errorf("下一步沒有先問在比哪一個檔案：%q", resource.NextStep)
 	}
 }
@@ -1075,15 +1075,15 @@ func TestTheInstallNextStepAsksWhichFileBeforeItAsksWhichResource(t *testing.T) 
 		t.Fatalf("這個機隊要同時有兩件事才問得出順序：differing=%d misattributed=%d",
 			report.Differing, report.Misattributed)
 	}
-	if report.NextStep != "先看那幾格看到的版號量的是沒在跑的那一份，再談哪一個資源對不起來。" {
+	if report.NextStep != "Start with the cells whose seen version comes from a copy that is not running, then look at the resources that do not match." {
 		t.Errorf("下一步沒有先問在比哪一個檔案：%q", report.NextStep)
 	}
-	if !strings.Contains(report.Headline, "另有 2 格看到的版號量的是沒在跑的那一份") {
+	if !strings.Contains(report.Headline, "; in 2 cells, the seen version was measured on a copy that is not running") {
 		t.Errorf("整份報告那一行字少了量錯檔案那一句：%s", report.Headline)
 	}
 	// ⚠ 兩句必須在同一行字裡並排。少了後面那一句，前面那一句會被讀成有人動過機器。
-	version := strings.Index(report.Headline, "指派的跟看到的不一樣")
-	running := strings.Index(report.Headline, "量的是沒在跑的那一份")
+	version := strings.Index(report.Headline, "assigned and seen differ")
+	running := strings.Index(report.Headline, "measured on a copy that is not running")
 	if version < 0 || running < version {
 		t.Errorf("量錯檔案那一句沒有緊跟在版號那一句後面：%s", report.Headline)
 	}

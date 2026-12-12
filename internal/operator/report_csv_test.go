@@ -149,7 +149,7 @@ func TestAnExportCarriesItsLimitOnEveryRowNotJustTheTop(t *testing.T) {
 	if len(records) != 3 {
 		t.Fatalf("列數 %d", len(records))
 	}
-	if last := records[0][len(records[0])-1]; last != "這份報告的限制" {
+	if last := records[0][len(records[0])-1]; last != "Limits of this report" {
 		t.Fatalf("最後一欄的標題是 %q", last)
 	}
 	for index, row := range records[1:] {
@@ -168,7 +168,7 @@ func TestAReportWithNothingToQualifyHasNoSuchColumn(t *testing.T) {
 	doc := sampleReportCSVDocument()
 	records := parseExport(t, mustReportCSV(t, doc))
 	for _, cell := range records[0] {
-		if cell == "這份報告的限制" {
+		if cell == "Limits of this report" {
 			t.Fatalf("沒有限制的報告也長出了那一欄：%v", records[0])
 		}
 	}

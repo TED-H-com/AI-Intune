@@ -142,44 +142,44 @@ type profileSentences struct {
 // 要做。
 var profileStateSentences = map[ProfileState]profileSentences{
 	ProfileInUse: {
-		title:   "機隊上有機器穿著這一版",
-		meaning: "名冊上有機器現在身上就是這一份 profile 的這一版。",
+		title:   "A device wears this revision",
+		meaning: "A registered device currently wears this revision of the profile.",
 	},
 	ProfileRetiredOnly: {
-		title:    "只有已退役的機器身上還是這一版",
-		meaning:  "穿著這一版的機器都已經退役，名冊上沒有一台在用它。",
-		nextStep: "決定這一版還留不留著，或者把它指派給名冊上的機器。",
+		title:    "Only retired devices still wear this revision",
+		meaning:  "Every device wearing this revision is retired; no registered device uses it.",
+		nextStep: "Decide whether to keep this revision, or assign it to registered devices.",
 	},
 	ProfileReplaced: {
-		title:   "這個 profile 已經發佈到更新的版本",
-		meaning: "沒有機器穿著這一版，而同一個 profile 有更新的 revision。",
+		title:   "A newer revision of this profile is published",
+		meaning: "No device wears this revision, and the same profile has a newer revision.",
 	},
 	ProfileUnassigned: {
-		title:    "發佈了，一台都沒指派",
-		meaning:  "這是這個 profile 最新的一版，而名冊上沒有一台機器身上是它。",
-		nextStep: "把它指派給機器，或者確認它本來就只是備著。",
+		title:    "Published, assigned to no device",
+		meaning:  "This is the profile's newest revision, and no registered device wears it.",
+		nextStep: "Assign it to devices, or confirm that it is only a standby.",
 	},
 }
 
 var profilePackageStateSentences = map[ProfilePackageState]profileSentences{
 	ProfilePackageAssignedAndSeen: {
-		title:   "指派過這一版，機隊上也看得到",
-		meaning: "這個 Hub 指派過這個套件的這一版，而且有機器回報它身上就是這一版。",
+		title:   "Assigned and seen on the fleet",
+		meaning: "This Hub assigned this version of the package, and a device reports having it.",
 	},
 	ProfilePackageAssignedNotSeen: {
-		title:    "指派過這一版，沒有一台回報它",
-		meaning:  "這個 Hub 指派過這個套件的這一版，而名冊上沒有一台回報它身上是這一版。",
-		nextStep: "到每機安裝狀態看這個資源的工作單走到哪裡了。",
+		title:    "Assigned, reported by no device",
+		meaning:  "This Hub assigned this version of the package, and no registered device reports having it.",
+		nextStep: "Open Per-device installation status to see how far this resource's jobs have gone.",
 	},
 	ProfilePackageSeenNotAssigned: {
-		title:    "這個 Hub 沒有指派過這一版，機隊上看得到",
-		meaning:  "名冊上有機器回報它身上是這一版，而這個 Hub 從來沒有指派過它。",
-		nextStep: "決定這一版是不是要的：它是從指派以外的路徑上去的。",
+		title:    "Not assigned by this Hub, seen on the fleet",
+		meaning:  "A registered device reports having this version, and this Hub never assigned it.",
+		nextStep: "Decide whether you want this version: it arrived by a path other than assignment.",
 	},
 	ProfilePackageNeither: {
-		title:    "這個 Hub 沒有指派過這一版，也沒有看到過",
-		meaning:  "這份 profile 點名的這一版，這個 Hub 從來沒有指派過，也沒有在任何一台上看到。",
-		nextStep: "確認這一版存不存在，再決定要不要把這份 profile 指派出去。",
+		title:    "Neither assigned nor seen by this Hub",
+		meaning:  "This Hub has never assigned the version this profile names, and has not seen it on any device.",
+		nextStep: "Confirm that this version exists before you decide whether to assign this profile.",
 	},
 }
 
@@ -211,7 +211,7 @@ func ProfilePackageStateNextStep(stateValue ProfilePackageState) string {
 	return profilePackageStateSentences[stateValue].nextStep
 }
 
-const profilePackageMisattributedNextStep = "版號量的是沒在跑的那一份；到每機安裝狀態核對執行檔與其版號。"
+const profilePackageMisattributedNextStep = "The version was measured on a copy that is not running; check the executable and its version in Per-device installation status."
 
 // ProfilePackageNextStep 是一格自己的下一步。
 //
@@ -345,7 +345,7 @@ type ProfileReport struct {
 // ⚠ 它不是免責聲明，是這份報告的判準本身：Hub 只知道自己發佈過什麼、指派過什麼與
 // 自己看到什麼。不寫在畫面上的話，「這個 Hub 沒有指派過這一版，也沒有看到過」會被
 // 讀成「這一版不存在」——而這個 Hub 沒有資格講那句話。
-const ProfileReportCaveat = "這份報告比的是 Hub 發佈過什麼、指派過什麼與看到什麼；它沒有上游版本來源，也看不到指派以外的安裝路徑。"
+const ProfileReportCaveat = "This report compares what the Hub published, assigned and saw. It has no upstream version source and does not see installs made outside assignments."
 
 // ProfileReport 回答「這份 profile 發佈了，然後呢」。
 func (s *Service) ProfileReport(evaluatedAt time.Time) (ProfileReport, error) {
@@ -666,20 +666,20 @@ func profilePackageFor(packageID, version string,
 
 // profileRowHeadline 是一列自己的一句話。
 func profileRowHeadline(row ProfileRow) string {
-	headline := fmt.Sprintf("%s rev %d：", row.ProfileID, row.Revision)
+	headline := fmt.Sprintf("%s rev %d: ", row.ProfileID, row.Revision)
 	switch {
 	case row.AssignedOn > 0 && row.RetiredOn > 0:
-		headline += fmt.Sprintf("機隊上 %d 台穿著它，另有 %d 台已退役的還是它",
-			row.AssignedOn, row.RetiredOn)
+		headline += fmt.Sprintf("worn by %s on the fleet, plus %s retired",
+			reportCount(row.AssignedOn, "device"), reportCount(row.RetiredOn, "device"))
 	case row.AssignedOn > 0:
-		headline += fmt.Sprintf("機隊上 %d 台穿著它", row.AssignedOn)
+		headline += fmt.Sprintf("worn by %s on the fleet", reportCount(row.AssignedOn, "device"))
 	case row.RetiredOn > 0:
-		headline += fmt.Sprintf("機隊上沒有機器穿著它，%d 台已退役的還是它", row.RetiredOn)
+		headline += fmt.Sprintf("no device on the fleet wears it; retired devices still wearing it: %d", row.RetiredOn)
 	default:
-		headline += "沒有機器穿著它"
+		headline += "no device wears it"
 	}
 	if len(row.Packages) == 0 {
-		return headline + "；它一個套件都沒點名。"
+		return headline + "; it names no packages."
 	}
 	unknown, misattributed := 0, 0
 	for _, pkg := range row.Packages {
@@ -690,59 +690,60 @@ func profileRowHeadline(row ProfileRow) string {
 			misattributed++
 		}
 	}
-	headline += fmt.Sprintf("；它點名 %d 個套件版本", len(row.Packages))
+	headline += fmt.Sprintf("; it names %s", reportCount(len(row.Packages), "package version"))
 	if unknown > 0 {
-		headline += fmt.Sprintf("，其中 %d 個這個 Hub 沒有指派過也沒有看到過", unknown)
+		headline += fmt.Sprintf(", %d of them neither assigned nor seen by this Hub", unknown)
 	}
 	// ⚠⚠ 這一句不能省。「看得到」是這一列唯一講得出「它真的上去了」的證據，而它可以
 	// 整句講的是一批沒有人在跑的檔案——少了這一句，一列看起來收工的 profile 其實只是
 	// 在機器的硬碟上放著。
 	if misattributed > 0 {
-		headline += fmt.Sprintf("；另有 %d 個看得到的版號量的是沒在跑的那一份", misattributed)
+		headline += fmt.Sprintf("; for %d, the seen version was measured on a copy that is not running", misattributed)
 	}
-	return headline + "。"
+	return headline + "."
 }
 
 // ProfileReportHeadline 是整份報告的一句話。
 func ProfileReportHeadline(report ProfileReport) string {
 	if report.Published == 0 {
-		return "還沒有發佈任何 profile。"
+		return "No profile has been published yet."
 	}
-	headline := fmt.Sprintf("發佈了 %d 版 profile，分母 %d 台：%d 台身上有 profile",
-		report.Published, report.Machines, report.Wearing)
+	headline := fmt.Sprintf("%s published, %s counted: %s with a profile",
+		reportCount(report.Published, "profile revision"), reportCount(report.Machines, "device"),
+		reportCount(report.Wearing, "device"))
 	if report.Bare > 0 {
-		headline += fmt.Sprintf("，%d 台身上沒有", report.Bare)
+		headline += fmt.Sprintf(", %s without one", reportCount(report.Bare, "device"))
 	}
 	if report.Unassigned > 0 {
-		headline += fmt.Sprintf("；%d 份是最新的一版卻一台都沒指派", report.Unassigned)
+		headline += fmt.Sprintf("; newest revisions assigned to no device: %d", report.Unassigned)
 	}
 	// ⚠⚠ 排在最後但不准省。它講的是這一頁的證據本身有多硬：上面那幾個數字裡的「看得
 	// 到」有幾格量的是一份沒有人在跑的安裝。
 	if report.SeenMisattributed > 0 {
-		headline += fmt.Sprintf("；另有 %d 格看得到的版號量的是沒在跑的那一份",
-			report.SeenMisattributed)
+		headline += fmt.Sprintf("; in %s, the seen version was measured on a copy that is not running",
+			reportCount(report.SeenMisattributed, "cell"))
 	}
-	return headline + "。"
+	return headline + "."
 }
 
 // profileReportNextStep 只在有事可做的時候講話。
 func profileReportNextStep(report ProfileReport) string {
 	if report.Published == 0 {
-		return "要讓機器裝東西，先發佈一份 profile。"
+		return "Publish a profile to have devices install software."
 	}
 	for _, count := range report.PackageStates {
 		if count.State == ProfilePackageNeither && count.Count > 0 {
-			return "先看那幾個這個 Hub 沒有指派過也沒有看到過的套件版本。"
+			return "Start with the package versions this Hub has neither assigned nor seen."
 		}
 	}
 	// ⚠⚠ 排在「一台都沒指派」前面。那幾格的「看得到」量的是沒在跑的那一份，所以一份
 	// 看起來已經上去了的 profile 可能只是在硬碟上放著——先確定看到的是哪一份檔案，再
 	// 談哪一份還沒指派。
 	if report.SeenMisattributed > 0 {
-		return "先看那幾格看得到的版號量的是沒在跑的那一份，再談哪一份還沒指派。"
+		return "Start with the versions measured on a copy that is not running, before the unassigned profiles."
 	}
 	if report.Unassigned > 0 {
-		return "先看那幾份發佈了卻一台都沒指派的 profile。"
+		return "Start with the profiles that are published and assigned to no device."
 	}
 	return ""
 }
@@ -767,22 +768,22 @@ func ProfileReportCSV(report ProfileReport) ReportCSVDocument {
 		Columns: []ReportCSVColumn{
 			{Key: "profile", Header: "profile"},
 			{Key: "revision", Header: "revision"},
-			{Key: "state", Header: "這一版現在是什麼"},
-			{Key: "assigned_on", Header: "機隊上穿著它的台數"},
-			{Key: "retired_on", Header: "已退役還穿著它的台數"},
-			{Key: "machines", Header: "穿著它的機器"},
-			{Key: "published_at", Header: "發佈的時刻"},
-			{Key: "published_by", Header: "發佈的人"},
+			{Key: "state", Header: "Revision status"},
+			{Key: "assigned_on", Header: "Devices wearing it"},
+			{Key: "retired_on", Header: "Retired devices wearing it"},
+			{Key: "machines", Header: "Devices wearing this revision"},
+			{Key: "published_at", Header: "Published"},
+			{Key: "published_by", Header: "Published by"},
 			{Key: "digest", Header: "digest"},
-			{Key: "profile_next_step", Header: "這一版的下一步"},
-			{Key: "package_id", Header: "套件"},
-			{Key: "version", Header: "版號"},
-			{Key: "package_state", Header: "這一版在這個 Hub 身上是什麼"},
-			{Key: "intents", Header: "指派過幾次"},
-			{Key: "last_assigned_at", Header: "最後一次指派的時刻"},
-			{Key: "seen_on", Header: "機隊上看到幾台"},
-			{Key: "seen_misattributed_on", Header: "其中版號不是跑的那一份的台數"},
-			{Key: "package_next_step", Header: "這個套件版本的下一步"},
+			{Key: "profile_next_step", Header: "Next step for this revision"},
+			{Key: "package_id", Header: "Package"},
+			{Key: "version", Header: "Version"},
+			{Key: "package_state", Header: "Status on this Hub"},
+			{Key: "intents", Header: "Assignments"},
+			{Key: "last_assigned_at", Header: "Last assigned"},
+			{Key: "seen_on", Header: "Seen on devices"},
+			{Key: "seen_misattributed_on", Header: "Measured on the wrong file"},
+			{Key: "package_next_step", Header: "Next step for this package version"},
 		},
 	}
 	for _, row := range report.Profiles {
@@ -829,9 +830,9 @@ func profileCSVMachines(machines []ProfileMachineRef) string {
 	for _, machine := range machines {
 		name := machine.DisplayName
 		if machine.Retired {
-			name += "（已退役）"
+			name += " (retired)"
 		}
 		names = append(names, name)
 	}
-	return strings.Join(names, "、")
+	return strings.Join(names, ", ")
 }

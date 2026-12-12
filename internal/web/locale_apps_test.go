@@ -224,10 +224,10 @@ func TestAppsPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 		"overview":          {"應用概觀", "機器觀測到的版本數", "去重後的機器版本。"},
 		"openclaw":          {"偵測規則：版本命令、service 啟動事實、執行中程序與 health 回應", "未知"},
 		"store-empty":       {"Store 還沒有 package。先", "取得支援的 artifact", "，再回到本頁發布 package。"},
-		"profiles-empty":    {"還沒有 Profile。先", operator.ProfileReportCaveat},
+		"profiles-empty":    {"還沒有 Profile。先", "這份報告比的是 Hub 發佈過什麼、指派過什麼與看到什麼；它沒有上游版本來源，也看不到指派以外的安裝路徑。"},
 		"assignments-empty": {"需要至少一台 active 機器與一個 Profile。", "還沒有被指派過任何 profile"},
 		"assignments-worn":  {"1 / 1 台身上有一份 profile。"},
-		"profiles":          {operator.ProfileStateTitle(operator.ProfileUnassigned), "0 / 1 台"},
+		"profiles":          {"發佈了，一台都沒指派", "0 / 1 台"},
 		"artifacts":         {"List verification：no-follow metadata、檔案類型、大小。Detail verification：SHA-256。"},
 		"default-review":    {"確認 Default AI CLIs", "輸入 default-ai-clis 確認"},
 		"default-published": {"Default AI CLIs 已發布"},
@@ -242,40 +242,28 @@ func TestAppsPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 }
 
 // TestAppsStandInsCoverEveryOperatorState checks that each state the operator
-// can put on the Apps pages has English text, that Traditional Chinese shows
-// the operator's own sentence, and that a next step appears in English
+// can put on the Apps pages reads, in English, the operator's own sentence,
+// that Traditional Chinese has its own wording, and that a next step appears
 // exactly when the operator wrote one.
 func TestAppsStandInsCoverEveryOperatorState(t *testing.T) {
-	render := func(text chineseSourceText, locale navigationLocale) string {
-		t.Helper()
-		got, err := text.render(locale)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
 	for _, state := range operator.ProfileStates() {
 		row := operator.ProfileRow{State: state, Title: operator.ProfileStateTitle(state), NextStep: operator.ProfileStateNextStep(state)}
-		if got := render(profileRowTitle(row), navigationLocaleTraditionalChinese); got != row.Title {
-			t.Errorf("Traditional Chinese %s title = %q, want the operator's %q", state, got, row.Title)
-		}
-		if render(profileRowTitle(row), navigationLocaleEnglish) == "" {
-			t.Errorf("profile state %s has no English title", state)
-		}
+		assertOperatorSentence(t, "profile state "+string(state)+" title", profileRowTitle(row), row.Title)
 		if _, ok := profileStateTextIDs[state]; !ok {
-			t.Errorf("profile state %s has no catalog stand-in", state)
+			t.Errorf("profile state %s has no catalog entry", state)
 		}
-		if hasEnglish := profileStateTextIDs[state].nextStep != ""; hasEnglish != (row.NextStep != "") {
-			t.Errorf("profile state %s: English next step %v, operator next step %q", state, hasEnglish, row.NextStep)
+		if hasNext := profileStateTextIDs[state].nextStep != ""; hasNext != (row.NextStep != "") {
+			t.Errorf("profile state %s: page next step %v, operator next step %q", state, hasNext, row.NextStep)
+		}
+		if row.NextStep != "" {
+			assertOperatorSentence(t, "profile state "+string(state)+" next step", profileRowNextStep(row), row.NextStep)
 		}
 	}
 	for _, state := range operator.ProfilePackageStates() {
 		pkg := operator.ProfilePackage{State: state, Title: operator.ProfilePackageStateTitle(state)}
-		if got := render(profilePackageTitle(pkg), navigationLocaleTraditionalChinese); got != pkg.Title {
-			t.Errorf("Traditional Chinese %s title = %q, want the operator's %q", state, got, pkg.Title)
-		}
+		assertOperatorSentence(t, "package state "+string(state)+" title", profilePackageTitle(pkg), pkg.Title)
 		if _, ok := profilePackageStateTextIDs[state]; !ok {
-			t.Errorf("package state %s has no catalog stand-in", state)
+			t.Errorf("package state %s has no catalog entry", state)
 		}
 	}
 	for _, status := range []operator.ArtifactReadStatus{
