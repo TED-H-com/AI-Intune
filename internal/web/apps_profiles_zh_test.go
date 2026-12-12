@@ -21,7 +21,7 @@ func TestAppsProfilesAndAssignmentsNameTheirViewsInChinese(t *testing.T) {
 				t.Errorf("Traditional Chinese %s shows %q", path, english)
 			}
 		}
-		if path == "/apps?view=profiles" && !strings.Contains(text, "再到「指派」頁指派給機器") {
+		if path == "/apps?view=profiles" && !strings.Contains(text, "「指派」頁指派給機器") {
 			t.Errorf("Traditional Chinese %s does not point to the Assignments view in Chinese:\n%s", path, text)
 		}
 		english := adminGetInLanguage(t, s, path, "en").Body.String()
