@@ -220,10 +220,10 @@ func assertFeatureInventoryTally(t *testing.T, tally routeTally) {
 
 func assertControlPlaneTally(t *testing.T, tally routeTally) {
 	t.Helper()
-	paragraph := uniqueParagraph(t, "../../docs/CONTROL-PLANE-CONTRACT.md", "目前 production surface 固定為")
+	paragraph := uniqueParagraph(t, "../../docs/CONTROL-PLANE-CONTRACT.md", "The current production surface is fixed at")
 	matches := contractTallyRE.FindAllStringSubmatch(paragraph, -1)
 	if len(matches) != 1 {
-		t.Fatalf("CONTROL-PLANE-CONTRACT production surface 句子出現 %d 次", len(matches))
+		t.Fatalf("CONTROL-PLANE-CONTRACT production surface sentence appears %d times", len(matches))
 	}
 	got := matches[0]
 	requireEqual(t, "CONTROL-PLANE total", atoi(t, got[1]), tally.total)
@@ -491,9 +491,9 @@ var (
 	featureMachineHeadRE  = regexp.MustCompile(`(?m)^### Machine 與 verifier transport、telemetry（(\d+)）\s*$`)
 	featureOperatorHeadRE = regexp.MustCompile(`(?m)^### Operator HTML/BFF 與 JSON（(\d+)）\s*$`)
 	contractTallyRE       = regexp.MustCompile(
-		"目前 production surface 固定為\\s+" +
-			`(\d+)（(\d+) non-operator＋(\d+) operator；(\d+) operator JSON＋(\d+) HTML/BFF/CSV/download），exact auth tally 是\s+` +
-			"`view=(\\d+)`／`operate=(\\d+)`／`admin=(\\d+)`")
+		"The current production surface is fixed at\\s+" +
+			`(\d+) operations \((\d+) non-operator \+ (\d+) operator; (\d+) operator JSON \+ (\d+) HTML/BFF/CSV/download\), and the exact auth tally is\s+` +
+			"`view=(\\d+)`/`operate=(\\d+)`/`admin=(\\d+)`")
 	operatorAuthTallyRE = regexp.MustCompile(
 		"目前 code route manifest 固定為 (\\d+) operations：(\\d+) 條 non-operator，加上 (\\d+) 條 operator\\s+" +
 			"routes；operator manifest 的 exact capability tally 是 `view=(\\d+)`、`operate=(\\d+)`、`admin=(\\d+)`，\\s+" +
