@@ -49,6 +49,13 @@ var localizedTemplates = map[string]bool{
 	"verifier_register_review.html":  true,
 	"verifier_revoke_review.html":    true,
 	"verifier_credential.html":       true,
+
+	"compliance.html":                      true,
+	"compliance_policy_review.html":        true,
+	"compliance_assignment_review.html":    true,
+	"configuration.html":                   true,
+	"configuration_policy_review.html":     true,
+	"configuration_assignment_review.html": true,
 }
 
 // englishTemplates are the page templates written only in English. Their main
