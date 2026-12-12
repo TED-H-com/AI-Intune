@@ -420,6 +420,7 @@ var messages = map[string]message{
 
 	// Plain-text error bodies, for responses that have no page to render into.
 	"errors.internal":                 {"The Hub could not complete this request. Try again in a moment.", "Hub 無法完成這個要求，請稍後再試。"},
+	"errors.maintenance":              {"The Hub is being upgraded and is not taking changes. Try again in a few seconds.", "Hub 正在升級，升級期間不接受變更，請幾秒後再試。"},
 	"errors.language_request":         {"This language switch is not valid. Choose the language again.", "導覽語言請求無效。"},
 	"errors.language_unsupported":     {"This language is not supported.", "不支援的導覽語言。"},
 	"errors.devices_query":            {"This device list link is not valid. Choose the filters again.", "裝置查詢無效，請重新選擇篩選條件"},

@@ -198,8 +198,9 @@ func TestDiskPartialsKeepTheirIncludingPagesLanguage(t *testing.T) {
 		}
 
 		device := getWithLanguage(t, s, "/machines/"+id, nil, string(locale)).Body.String()
-		if !strings.Contains(device, `<div class="panel"><h2>Disk growth</h2>`) || !strings.Contains(device, mustText(t, navigationLocaleEnglish, "disk.growth.empty")) {
-			t.Errorf("device page in %s lost its disk growth panel", locale)
+		heading := `<div class="panel"><h2>` + mustText(t, locale, "disk.growth.heading") + `</h2>`
+		if !strings.Contains(device, heading) || !strings.Contains(device, mustText(t, locale, "disk.growth.empty")) {
+			t.Errorf("device page in %s lost its disk growth panel or shows it in another language", locale)
 		}
 	}
 }

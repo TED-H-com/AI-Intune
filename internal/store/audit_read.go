@@ -83,6 +83,7 @@ var allAuditActions = [...]AuditAction{
 	AuditHubUserCreated, AuditHubUserDisabled, AuditHubUserEnabled, AuditHubUserRenamed, AuditHubUserEmailChanged,
 	AuditHubGuessing, AuditHubSetup, AuditHubLoginOK, AuditHubLoginFailed, AuditHubLockout, AuditHubLogout,
 	AuditMFAEnabled, AuditMFADisabled, AuditMFAFailed, AuditRecoveryCodeUsed, AuditRecoveryCodesRegenerated,
+	AuditOfflineAlertSettings,
 }
 
 // AuditActions returns a copy so callers cannot mutate validation or cursor

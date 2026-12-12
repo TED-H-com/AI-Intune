@@ -12,11 +12,7 @@ func init() { funcs["auditWho"] = auditWho }
 // historyError answers a history page request with catalog message id in the
 // request's language.
 func historyError(w http.ResponseWriter, r *http.Request, code int, id string, args ...any) {
-	text, err := navigationLocaleFromRequest(r).text(id, args...)
-	if err != nil {
-		text = http.StatusText(code)
-	}
-	http.Error(w, text, code)
+	localizedHTTPError(w, r, code, localized(id, args...))
 }
 
 // auditWho is operator.AuditEvent.WhoLabel in the page's language: the
