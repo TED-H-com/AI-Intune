@@ -17,6 +17,8 @@ func TestDiskCanarySameDayStickyDisagreement(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			s, req, now := safeDiskFixture(t)
+			now = canaryTestNow(now)
+			s.nowFn = func() time.Time { return now }
 			machine := req.Targets[0]
 			var args map[string]string
 			_ = json.Unmarshal(req.Args, &args)
@@ -97,6 +99,15 @@ func TestDiskCanarySameDayStickyDisagreement(t *testing.T) {
 			check(true, 400)
 		})
 	}
+}
+
+// canaryTestNow keeps the test's records, a few minutes before now, on the
+// same UTC day as now. Just after midnight they would fall on the day before.
+func canaryTestNow(now time.Time) time.Time {
+	if day := now.UTC().Truncate(24 * time.Hour); now.Sub(day) < 5*time.Minute {
+		return day.Add(5 * time.Minute)
+	}
+	return now
 }
 
 func TestDiskCanaryReceiptColumnMigration(t *testing.T) {

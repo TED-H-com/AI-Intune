@@ -18,6 +18,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - A per-machine action catalogue shared by the console, `machine actions`, and the operator API.
 - A content-addressed artifact store, immutable package manifests and machine profiles, leased jobs with staged activation, verification, and rollback, and canary and stable deployment channels.
 - Signed multi-arch Hub images on GHCR with SBOM and provenance attestations.
+- The enrollment ticket page offers a keyed macOS installer for `arm64` and `amd64`; `./install-agent-macos.sh` reads the embedded Hub URL and enrollment token, and CI installs a Mac with it.
+- A Disk cleanup console page (`/tenant/disk-clean`) that lists disk-clean profiles and rollouts and lets an admin publish a profile and dry-run it with a preview, a frozen digest and one idempotency key; canary, continue and abandon stay on the operator API.
 
 ### Changed
 

@@ -11,16 +11,17 @@ import (
 type KeyedInstallerDownload struct {
 	MachineID   string
 	DisplayName string
+	OS          string
 	Arch        string
 	Actor       Actor
 }
 
 func (s *Service) RecordKeyedInstallerDownload(req KeyedInstallerDownload) error {
-	if req.MachineID == "" || (req.Arch != "amd64" && req.Arch != "arm64") {
+	if req.MachineID == "" || (req.OS != "linux" && req.OS != "darwin") || (req.Arch != "amd64" && req.Arch != "arm64") {
 		return errors.New("operator: invalid keyed installer download")
 	}
 	entry := store.AuditEntry{Action: store.AuditKeyedInstaller, MachineID: req.MachineID,
-		Subject: req.DisplayName, OK: true, Detail: "keyed installer downloaded; arch=" + req.Arch}
+		Subject: req.DisplayName, OK: true, Detail: "keyed installer downloaded; os=" + req.OS + " arch=" + req.Arch}
 	ApplyActor(&entry, req.Actor)
 	return s.store.RecordAudit(entry)
 }

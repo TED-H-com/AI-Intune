@@ -1,0 +1,32 @@
+{{define "disk_clean_profile_review.html"}}{{template "head" .}}
+{{with .DiskCleanProfileReview}}
+<div class="page-heading" id="disk-clean-publish-review">
+  <div>
+    <h1>{{$.Locale.T "diskclean.publish_review.heading"}}</h1>
+    <p>{{$.Locale.T "diskclean.publish_review.summary" .Scope}}</p>
+  </div>
+</div>
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$.Locale.T "diskclean.column.scope"}}</dt><dd>{{$.Locale.Text .Scope}}<br><span class="mono small">{{.ScopeType}}:{{.ScopeID}}</span></dd>
+    <dt>{{$.Locale.T "diskclean.publish_review.current"}}</dt><dd>{{if .CurrentRevision}}{{.CurrentRevision}}{{else}}{{$.Locale.T "diskclean.publish_review.first"}}{{end}}</dd>
+    <dt>{{$.Locale.T "diskclean.revision.config_digest"}}</dt><dd class="mono">{{.ConfigDigest}}</dd>
+    <dt>{{$.Locale.T "diskclean.reason"}}</dt><dd>{{.Reason}}</dd>
+  </dl>
+  <h2>{{$.Locale.T "diskclean.publish_review.conf"}}</h2>
+  <pre class="copy">{{.Conf}}</pre>
+  <form class="action-form" method="post" action="/tenant/disk-clean/profiles">
+    <input type="hidden" name="scope_type" value="{{.ScopeType}}">
+    <input type="hidden" name="scope_id" value="{{.ScopeID}}">
+    <input type="hidden" name="confirm_scope_id" value="{{.ScopeID}}">
+    <input type="hidden" name="profile" value="{{.Profile}}">
+    <input type="hidden" name="expected_revision" value="{{.CurrentRevision}}">
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="reason" value="{{.Reason}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <div class="command-bar"><button type="submit">{{$.Locale.T "diskclean.publish_review.confirm"}}</button><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.review.cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

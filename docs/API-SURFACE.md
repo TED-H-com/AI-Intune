@@ -3,7 +3,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 370 個 HTTP operations（39 non-operator＋331 operator；163 條 operator JSON）、
+> 逐一對照 375 個 HTTP operations（39 non-operator＋336 operator；163 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -12,7 +12,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 370-operation tally above (39 non-operator + 331 operator). The inventory/contract excludes these six public account operations and totals 364. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 375-operation tally above (39 non-operator + 336 operator). The inventory/contract excludes these six public account operations and totals 369. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -23,7 +23,7 @@ These six operations are included in the 370-operation tally above (39 non-opera
 
 | Method | Operator download route | Authority / behavior |
 |---|---|---|
-| `POST` | `/machines/{id}/keyed-installer` | Admin, locked browser security profile and CSRF checks; form `token` + Linux `arch` (`amd64` / `arm64`); returns no-store archive embedding Hub URL and pending one-time token without redeeming it. Already included in the 306 operator tally. |
+| `POST` | `/machines/{id}/keyed-installer` | Admin, locked browser security profile and CSRF checks; form `token` + bundle key `arch` (`amd64` / `arm64` for Linux, `darwin-amd64` / `darwin-arm64` for macOS); returns no-store archive embedding Hub URL and pending one-time token without redeeming it. Already included in the 306 operator tally. |
 
 In local mode operator routes use a local admin session, including `/metrics`; in `both`, sessions precede eligible WhoIs fallback. Forwarded identity headers and machine/verifier bearers never authorize operators. The Tailscale-specific explanations below describe the advanced mode. See [Autopilot](AUTOPILOT.md) for setup, expiry, lockout and recovery.
 
@@ -171,10 +171,10 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `POST` | `/v1/operator/compliance-assignments` | typed scope-id confirm | `compliance assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/disk-clean/summaries` | 維護頁的磁碟清理一節 | `clawctl-operator call disk_clean_summaries` | `view`；不接受 query。回已指派或已回報的機器。每列含 Hub 判決、是否過期、config_digest 是否等於指派的 revision、Hub 自己的 disk_free_min_percent 評估，以及腳本的 attention。摘要裡的 root 物件只讀 |
 | `GET` | `/v1/operator/disk-clean/summaries/{id}` | 同上，單機 | `clawctl-operator call disk_clean_summary` | `view`；名冊沒有這台回 `404`。已註冊但尚未指派的機器仍回一列，判決是 stale |
-| `POST` | `/v1/operator/disk-clean/profile-preview` | — | `disk_clean_profile_preview` | `admin`；純讀。封閉的 profile 文件，未知鍵拒絕。回渲染後的 conf、config_digest 與 preview_digest。不承諾下一個 revision 號碼 |
-| `POST` | `/v1/operator/disk-clean/profiles` | — | `disk_clean_profile_publish` | `admin`；`expected_revision` 是這個 scope 目前的 revision（沒有則 0）。不符回 `409`，preview digest 不符回 `412`。同一份 conf 不產生新 revision。fresh `201`，replay 或 unchanged `200`。Idempotency-Key 與 audit 同 transaction |
-| `POST` | `/v1/operator/disk-clean/dry-run-preview` | — | `disk_clean_dry_run_preview` | `admin`；純讀。點名要跑可逆 dry-run 的機器。capability、jobs 與進行中的工作單是 blocker，不進 digest |
-| `POST` | `/v1/operator/disk-clean/dry-runs` | — | `disk_clean_dry_run_apply` | `admin`；每台一張可逆工作單，並寫下指派。blocker 在 apply 回 `409`，不是 `412`。fresh `201`，replay `200` |
+| `POST` | `/v1/operator/disk-clean/profile-preview` | 磁碟清理頁發布預覽 | `disk_clean_profile_preview` | `admin`；純讀。封閉的 profile 文件，未知鍵拒絕。回渲染後的 conf、config_digest 與 preview_digest。不承諾下一個 revision 號碼 |
+| `POST` | `/v1/operator/disk-clean/profiles` | 磁碟清理頁發布確認 | `disk_clean_profile_publish` | `admin`；`expected_revision` 是這個 scope 目前的 revision（沒有則 0）。不符回 `409`，preview digest 不符回 `412`。同一份 conf 不產生新 revision。fresh `201`，replay 或 unchanged `200`。Idempotency-Key 與 audit 同 transaction |
+| `POST` | `/v1/operator/disk-clean/dry-run-preview` | 磁碟清理頁預覽執行檢視 | `disk_clean_dry_run_preview` | `admin`；純讀。點名要跑可逆 dry-run 的機器。capability、jobs 與進行中的工作單是 blocker，不進 digest |
+| `POST` | `/v1/operator/disk-clean/dry-runs` | 磁碟清理頁開始預覽執行 | `disk_clean_dry_run_apply` | `admin`；每台一張可逆工作單，並寫下指派。blocker 在 apply 回 `409`，不是 `412`。fresh `201`，replay `200` |
 | `POST` | `/v1/operator/disk-clean/canary-preview` | — | `disk_clean_canary_preview` | `admin`；純讀。canary 恰好一台，而且必須在 machine_ids 裡。其餘機器要等 continue |
 | `POST` | `/v1/operator/disk-clean/canaries` | — | `disk_clean_canary_apply` | `admin`；只開第一批，恰好那一台。每一台目標都必須已有這份 revision 的成功 dry-run。fresh `201`，replay `200`。不會在 continue 之前對其餘機器建立工作單 |
 | `POST` | `/v1/operator/disk-clean/continuation-preview` | — | `disk_clean_continue_preview` | `admin`；純讀。digest 含 rollout 目前的 state，所以 preview 和 apply 之間若 reconcile 改變了狀態，apply 回 `412` |
@@ -531,9 +531,10 @@ AWX/AAP 接入時，runtime 用官方 REST API；inventory、template、credenti
 - unknown、資料來源壞掉與「真的為零」在 API 和畫面上是不同狀態。
 
 `POST /machines/{id}/keyed-installer` is an Admin-only browser endpoint with the
-locked security profile. It accepts `token` and Linux `arch` (`amd64` or `arm64`)
-in a form body and returns a non-cacheable bootstrap archive containing the Hub
-URL and a one-time enrollment token, without redeeming it. Invalid, used, expired,
+locked security profile. It accepts `token` and the bundle key `arch` (`amd64` or
+`arm64` for Linux, `darwin-amd64` or `darwin-arm64` for macOS) in a form body and
+returns a non-cacheable bootstrap archive containing the Hub URL and a one-time
+enrollment token beside the platform's installer, without redeeming it. Invalid, used, expired,
 revoked, or mismatched tickets return the same generic 404 response.
 
 ### Local account security (operator Admin)

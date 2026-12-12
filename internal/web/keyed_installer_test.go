@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -52,22 +53,27 @@ func keyedTestEntries(t *testing.T, body []byte) []keyedTestEntry {
 }
 
 func TestKeyedInstallerDownload(t *testing.T) {
-	for _, arch := range []string{"amd64", "arm64"} {
-		t.Run(arch, func(t *testing.T) {
-			s, _, generic := configuredAgentBundleServer(t)
+	for _, tc := range []struct{ key, os, arch string }{
+		{"amd64", "linux", "amd64"},
+		{"arm64", "linux", "arm64"},
+		{"darwin-amd64", "darwin", "amd64"},
+		{"darwin-arm64", "darwin", "arm64"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			s, _, generic := configuredDarwinAgentBundleServer(t)
 			s.hubBase = "https://hub.example.com:8443"
 			id, token, err := s.store.CreateEnrollTokenFor("Lab / Node", time.Hour)
 			if err != nil {
 				t.Fatal(err)
 			}
-			rec := postForm(t, s, "/machines/"+id+"/keyed-installer", url.Values{"token": {token}, "arch": {arch}})
+			rec := postForm(t, s, "/machines/"+id+"/keyed-installer", url.Values{"token": {token}, "arch": {tc.key}})
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 			}
-			if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Content-Disposition") != fmt.Sprintf(`attachment; filename="clawctl-agent-Lab---Node-linux-%s.tar.gz"`, arch) {
+			if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Content-Disposition") != fmt.Sprintf(`attachment; filename="clawctl-agent-Lab---Node-%s-%s.tar.gz"`, tc.os, tc.arch) {
 				t.Fatalf("headers=%v", rec.Header())
 			}
-			entries, original := keyedTestEntries(t, rec.Body.Bytes()), keyedTestEntries(t, generic[arch])
+			entries, original := keyedTestEntries(t, rec.Body.Bytes()), keyedTestEntries(t, generic[tc.key])
 			if len(entries) != len(original)+2 || !reflect.DeepEqual(entries[:len(original)], original) {
 				t.Fatal("generic entries changed")
 			}
@@ -84,20 +90,66 @@ func TestKeyedInstallerDownload(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(audits) != 1 || audits[0].Action != store.AuditKeyedInstaller || audits[0].Detail != "keyed installer downloaded; arch="+arch || strings.Contains(fmt.Sprint(audits), token) {
+			if len(audits) != 1 || audits[0].Action != store.AuditKeyedInstaller || audits[0].Detail != "keyed installer downloaded; os="+tc.os+" arch="+tc.arch || strings.Contains(fmt.Sprint(audits), token) {
 				t.Fatalf("audit=%+v", audits)
 			}
-			if _, _, err := s.store.RedeemEnrollToken(token, model.EnrollRequest{Hostname: "lab", OS: "linux", Arch: arch}, time.Now()); err != nil {
+			if _, _, err := s.store.RedeemEnrollToken(token, model.EnrollRequest{Hostname: "lab", OS: tc.os, Arch: tc.arch}, time.Now()); err != nil {
 				t.Fatalf("download redeemed ticket: %v", err)
 			}
 		})
 	}
 }
 
+// The real macOS installer, extracted from the Hub's keyed archive, takes the
+// Hub URL from the embedded hub-url file without any flag.
+func TestKeyedMacOSInstallerReadsEmbeddedHubURL(t *testing.T) {
+	installer, err := os.ReadFile(filepath.Join("..", "..", "ops", "install-agent-macos.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, dir, _ := configuredAgentBundleServer(t)
+	for _, arch := range []string{"amd64", "arm64"} {
+		writeAgentBundleArchive(t, dir, "clawctl-agent-bootstrap-darwin-"+arch+".tar.gz", []struct {
+			name string
+			mode int64
+			body []byte
+		}{
+			{name: "VERSION", mode: 0o644, body: []byte("release-123\n")},
+			{name: "clawctl-agent", mode: 0o755, body: darwinAgentBinary(arch)},
+			{name: "clawctl-agent.plist", mode: 0o644, body: darwinPlistFixture()},
+			{name: "install-agent-macos.sh", mode: 0o755, body: installer},
+		})
+	}
+	if err := s.SetAgentBundles(dir, "release-123"); err != nil {
+		t.Fatal(err)
+	}
+	s.hubBase = "https://hub.example.com"
+	id, token, err := s.store.CreateEnrollTokenFor("mac", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := postForm(t, s, "/machines/"+id+"/keyed-installer", url.Values{"token": {token}, "arch": {"darwin-arm64"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	extracted := t.TempDir()
+	for _, entry := range keyedTestEntries(t, rec.Body.Bytes()) {
+		if err := os.WriteFile(filepath.Join(extracted, entry.Header.Name), entry.Body, os.FileMode(entry.Header.Mode)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("bash", filepath.Join(extracted, "install-agent-macos.sh"))
+	cmd.Env = append(os.Environ(), "CLAWCTL_INSTALL_AGENT_CHECK_HUB=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != s.hubBase {
+		t.Fatalf("installer read hub %q, err=%v", out, err)
+	}
+}
+
 func TestKeyedInstallerRefusals(t *testing.T) {
-	for _, scenario := range []string{"wrong", "other machine", "used", "expired", "revoked", "retired", "missing bundles", "missing file", "tampered", "unknown arch", "no public URL"} {
+	for _, scenario := range []string{"wrong", "other machine", "used", "expired", "revoked", "retired", "missing bundles", "missing file", "tampered", "unknown arch", "windows", "darwin not published", "no public URL"} {
 		t.Run(scenario, func(t *testing.T) {
-			s, dir, _ := configuredAgentBundleServer(t)
+			s, dir, _ := configuredWindowsAgentBundleServer(t)
 			s.hubBase = "https://hub.example.com"
 			ttl := time.Hour
 			if scenario == "expired" {
@@ -127,7 +179,11 @@ func TestKeyedInstallerRefusals(t *testing.T) {
 				err = os.WriteFile(filepath.Join(dir, agentBundleFilenames[arch]), []byte("tampered"), 0600)
 				status = http.StatusServiceUnavailable
 			case "unknown arch":
-				arch = "darwin-amd64"
+				arch = "riscv64"
+			case "windows":
+				arch = "windows-amd64"
+			case "darwin not published":
+				arch = "darwin-arm64"
 			case "no public URL":
 				s.hubBase = ""
 				status = http.StatusConflict
@@ -150,14 +206,22 @@ func TestKeyedInstallerRefusals(t *testing.T) {
 }
 
 func TestKeyedInstallerTokenPageHTTPS(t *testing.T) {
-	s, _, _ := configuredAgentBundleServer(t)
+	s, _, _ := configuredDarwinAgentBundleServer(t)
 	s.hubBase = "https://hub.example.com"
 	rec, form := createEnrollment(t, s, "keyed-machine", "new machine")
 	if rec.Code != http.StatusOK {
 		t.Fatal(rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Download keyed installer (linux/amd64)", "Download keyed installer (linux/arm64)", `name="token"`, `name="arch"`, "Treat it like a password", "valid until", "once used or revoked", "<pre class=\"copy\">./install-agent.sh</pre>", "./install-agent.sh --hub https://hub.example.com --token-file FILE", "Tailscale is skipped automatically"} {
+	for _, want := range []string{
+		"Download keyed installer (linux/amd64)", "Download keyed installer (linux/arm64)",
+		"Download keyed installer (darwin/amd64)", "Download keyed installer (darwin/arm64)",
+		`name="token"`, `name="arch" value="amd64"`, `name="arch" value="darwin-arm64"`,
+		"Treat it like a password", "valid until", "once used or revoked",
+		"<pre class=\"copy\">./install-agent.sh</pre>", "./install-agent.sh --hub https://hub.example.com --token-file FILE",
+		"<pre class=\"copy\">./install-agent-macos.sh</pre>", "./install-agent-macos.sh --hub https://hub.example.com --token-file FILE",
+		"Tailscale is skipped automatically",
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page missing %q", want)
 		}
@@ -178,5 +242,18 @@ func TestKeyedInstallerTokenPageHTTPS(t *testing.T) {
 	commands := agentInstallerCommands(s.agentBundles, s.hubBase)
 	if commands[0].Command != "./install-agent.sh" || commands[0].Alternative != "./install-agent.sh --hub https://hub.example.com --token-file FILE" {
 		t.Fatalf("commands=%v", commands)
+	}
+}
+
+func TestKeyedInstallerNotOfferedForWindows(t *testing.T) {
+	s, _, _ := configuredWindowsAgentBundleServer(t)
+	s.hubBase = "https://hub.example.com"
+	rec, _ := createEnrollment(t, s, "windows-machine", "new machine")
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Download keyed installer (linux/amd64)") || strings.Contains(body, "Download keyed installer (windows/") || strings.Contains(body, `value="windows-`) {
+		t.Fatal("ticket page offers a keyed installer Windows cannot read")
 	}
 }

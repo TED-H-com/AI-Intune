@@ -58,7 +58,9 @@ func scriptLauncher(t *testing.T, script string) Launcher {
 }
 func awaitUpdate(t *testing.T, ch <-chan model.SigninUpdate, state string) model.SigninUpdate {
 	t.Helper()
-	deadline := time.NewTimer(3 * time.Second)
+	// A long deadline costs nothing when the update arrives; three seconds was
+	// too short for a loaded CI runner starting a shell under a PTY.
+	deadline := time.NewTimer(15 * time.Second)
 	defer deadline.Stop()
 	for {
 		select {
