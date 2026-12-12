@@ -49,21 +49,6 @@ func TestHubLoopGapDetailCarriesTheDuration(t *testing.T) {
 	}
 }
 
-func TestJournalDurationIsEnglishOnTheConsoleThresholds(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		45 * time.Second:  "45s",
-		-45 * time.Second: "45s",
-		145 * time.Second: "2m",
-		90 * time.Minute:  "1.5h",
-		47 * time.Hour:    "47.0h",
-		72 * time.Hour:    "3d",
-	} {
-		if got := journalDuration(d); got != want {
-			t.Errorf("journalDuration(%s) = %q, want %q", d, got, want)
-		}
-	}
-}
-
 // journalStart 第一次跑要記 previous_alive none；第二次要記 gap。
 func TestJournalStartReportsGapSinceLastAlive(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))

@@ -4406,27 +4406,30 @@ func TestTemplatesHaveNoDeadLiveNumbers(t *testing.T) {
 }
 
 func TestTheAgoVocabularySaysTheseExactWordsAndDirections(t *testing.T) {
-	ago := funcs["ago"].(func(time.Time) string)
 	base := time.Now()
 	// 偏移量刻意放在半個單位，避免截斷時因測試執行的幾微秒而跳格。
 	tests := []struct {
-		name string
-		at   time.Time
-		want string
+		name   string
+		at     time.Time
+		en, zh string
 	}{
-		{name: "零值講從未", at: time.Time{}, want: "從未"},
-		{name: "剛剛", at: base.Add(-30500 * time.Millisecond), want: "30 秒前"},
-		{name: "一分半前", at: base.Add(-90 * time.Second), want: "1 分鐘前"},
-		{name: "十一個半小時前", at: base.Add(-(11*time.Hour + 30*time.Minute + 30*time.Second)), want: "11.5 小時前"},
-		{name: "三天前", at: base.Add(-73 * time.Hour), want: "3 天前"},
-		{name: "時間戳在未來，講後不講前", at: base.Add(91 * time.Second), want: "1 分鐘後"},
-		{name: "未來的秒數", at: base.Add(30500 * time.Millisecond), want: "30 秒後"},
+		{name: "零值講從未", at: time.Time{}, en: "never", zh: "從未"},
+		{name: "剛剛", at: base.Add(-30500 * time.Millisecond), en: "30 sec ago", zh: "30 秒前"},
+		{name: "一分半前", at: base.Add(-90 * time.Second), en: "1 min ago", zh: "1 分鐘前"},
+		{name: "十一個半小時前", at: base.Add(-(11*time.Hour + 30*time.Minute + 30*time.Second)), en: "11.5 hours ago", zh: "11.5 小時前"},
+		{name: "三天前", at: base.Add(-73 * time.Hour), en: "3 days ago", zh: "3 天前"},
+		{name: "時間戳在未來，講後不講前", at: base.Add(91 * time.Second), en: "in 1 min", zh: "1 分鐘後"},
+		{name: "未來的秒數", at: base.Add(30500 * time.Millisecond), en: "in 30 sec", zh: "30 秒後"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ago(tt.at); got != tt.want {
-				t.Errorf("ago(%s) = %q，要 %q", tt.at, got, tt.want)
+			text := relativeTime(tt.at)
+			if got, err := text.render(navigationLocaleEnglish); err != nil || got != tt.en {
+				t.Errorf("relativeTime(%s) in English = %q, %v; want %q", tt.at, got, err, tt.en)
+			}
+			if got, err := text.render(navigationLocaleTraditionalChinese); err != nil || got != tt.zh {
+				t.Errorf("relativeTime(%s) in Traditional Chinese = %q, %v; want %q", tt.at, got, err, tt.zh)
 			}
 		})
 	}

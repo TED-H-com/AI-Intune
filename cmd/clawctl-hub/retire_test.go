@@ -227,7 +227,7 @@ func TestRetiredMachineLeavesTheDenominatorWithoutLeavingTheScreen(t *testing.T)
 	if strings.Contains(rep, "leaver") {
 		t.Errorf("早報還在講退役的機器：\n%s", rep)
 	}
-	if !strings.Contains(rep, "/1 報到") {
+	if !strings.Contains(rep, "/1 reporting") {
 		t.Errorf("早報的分母不是 1：\n%s", rep)
 	}
 }
