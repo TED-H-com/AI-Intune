@@ -1,17 +1,17 @@
-{{define "schedule_form.html"}}{{template "head" .}}{{$v := .Schedules}}{{$e := $v.Edit}}
-<div class="page-heading"><div><h1>{{if $e.ID}}編輯{{else}}新增{{end}}排程</h1><p>Read 腳本需要 Operate；Write 腳本需要 Admin，套用時重新驗證。Catalog 的安全與核准條件仍然適用。</p></div></div>
-{{if $v.Error}}<div class="panel"><p class="st amber" role="alert" style="white-space: pre-line">{{$v.Error}}</p></div>{{end}}
+{{define "schedule_form.html"}}{{template "head" .}}{{$v := .Schedules}}{{$e := $v.Edit}}{{$l := .Locale}}
+<div class="page-heading"><div><h1>{{if $e.ID}}{{$l.T "schedules.form.edit_heading"}}{{else}}{{$l.T "schedules.new"}}{{end}}</h1><p>{{$l.T "schedules.form.summary"}}</p></div></div>
+{{with $v.Error}}<div class="panel" role="alert">{{range .Detail}}<p class="st amber" style="white-space: pre-line">{{$l.Text .}}</p>{{end}}{{with .Evidence}}<pre class="copy">{{.}}</pre>{{end}}</div>{{end}}
 <div class="panel"><form class="disk-form" method="post" action="/tenant/schedules/preview">
 <input type="hidden" name="id" value="{{$e.ID}}"><input type="hidden" name="expected_revision" value="{{$e.ExpectedRevision}}"><input type="hidden" name="operation" value="upsert">
-<label><span class="field-label">名稱</span><input name="name" value="{{$e.Name}}" pattern="[a-z0-9][a-z0-9\-]{0,62}" maxlength="63" required><span class="small dim">小寫英數字與連字號；名稱唯一。</span></label>
-<label><span class="field-label">Script catalog</span><select name="script_id" required>{{range $v.Scripts}}<option value="{{.ID}}" {{if .Selected}}selected{{end}} {{if and (eq .Mode "write") (not $v.Admin)}}disabled{{end}}>{{.ID}} · {{.Mode}}{{if eq .Mode "write"}} ⚠ Write · Admin required{{end}}</option>{{end}}</select></label>
-<label><span class="field-label">Args · JSON object</span><textarea style="width:100%" name="args" rows="8" class="mono" required>{{printf "%s" $e.Args}}</textarea></label><p class="small dim">fleet-probe-v1 / fleet-probe-v2 使用 {}。預覽會依 catalog schema 驗證 JSON。</p>
-<details><summary>Catalog schemas</summary>{{range $v.Scripts}}<h3>{{.ID}} · {{.Mode}}</h3><pre class="copy">{{.Schema}}</pre>{{end}}</details>
-<fieldset><legend>目標機器 · 非退役</legend>{{range $v.Machines}}<label><input type="checkbox" style="width:auto" name="targets" value="{{.ID}}" {{if .Selected}}checked{{end}}> {{.Name}} <span class="mono small dim">{{.ID}}</span></label>{{else}}<p>沒有可用機器。</p>{{end}}</fieldset>
-<label><span class="field-label">Cron · 5 fields</span><input name="cron" value="{{$e.Cron}}" required><span class="small dim">分鐘 小時 日期 月份 星期；間隔至少 5 分鐘。</span></label>
-<label><span class="field-label">時區 · IANA</span><select name="tz">{{range $v.Zones}}<option {{if eq . $e.TZ}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-<p class="small dim">DST：不存在的時間跳過；重複的時間只執行第一次。</p>
-<label><input type="checkbox" style="width:auto" name="enabled" value="true" {{if $e.Enabled}}checked{{end}}> Enabled · 啟用排程</label>
-<label><span class="field-label">Reason · 變更原因</span><textarea style="width:100%" name="reason" maxlength="500" required>{{$e.Reason}}</textarea></label>
-<div class="command-bar"><button type="submit">Preview · 預覽</button><a class="button secondary" href="/tenant/schedules">取消</a></div></form></div>
+<label><span class="field-label">{{$l.T "schedules.form.name"}}</span><input name="name" value="{{$e.Name}}" pattern="[a-z0-9][a-z0-9\-]{0,62}" maxlength="63" required><span class="small dim">{{$l.T "schedules.form.name_hint"}}</span></label>
+<label><span class="field-label">{{$l.T "schedules.form.script"}}</span><select name="script_id" required>{{range $v.Scripts}}{{if or (ne .Mode "write") $v.Admin .Selected}}<option value="{{.ID}}" {{if .Selected}}selected{{end}}>{{.ID}} · {{.Mode}}{{if eq .Mode "write"}} ⚠ {{$l.T "schedules.write_admin"}}{{end}}</option>{{end}}{{end}}</select></label>
+<label><span class="field-label">{{$l.T "schedules.form.args"}}</span><textarea style="width:100%" name="args" rows="8" class="mono" required>{{printf "%s" $e.Args}}</textarea></label><p class="small dim">{{$l.T "schedules.form.args_hint"}}</p>
+<details><summary>{{$l.T "schedules.form.schemas"}}</summary>{{range $v.Scripts}}{{if or (ne .Mode "write") $v.Admin .Selected}}<h3>{{.ID}} · {{.Mode}}</h3><pre class="copy">{{.Schema}}</pre>{{end}}{{end}}</details>
+<fieldset><legend>{{$l.T "schedules.form.targets"}}</legend>{{range $v.Machines}}<label><input type="checkbox" style="width:auto" name="targets" value="{{.ID}}" {{if .Selected}}checked{{end}}> {{.Name}} <span class="mono small dim">{{.ID}}</span></label>{{else}}<p>{{$l.T "schedules.form.no_targets"}}</p>{{end}}</fieldset>
+<label><span class="field-label">{{$l.T "schedules.form.cron"}}</span><input name="cron" value="{{$e.Cron}}" required><span class="small dim">{{$l.T "schedules.form.cron_hint"}}</span></label>
+<label><span class="field-label">{{$l.T "schedules.form.tz"}}</span><select name="tz">{{range $v.Zones}}<option {{if eq . $e.TZ}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+<p class="small dim">{{$l.T "schedules.form.dst"}}</p>
+<label><input type="checkbox" style="width:auto" name="enabled" value="true" {{if $e.Enabled}}checked{{end}}> {{$l.T "schedules.form.enabled"}}</label>
+<label><span class="field-label">{{$l.T "schedules.reason"}}</span><textarea style="width:100%" name="reason" maxlength="500" required>{{$e.Reason}}</textarea></label>
+<div class="command-bar"><button type="submit">{{$l.T "schedules.form.preview"}}</button><a class="button secondary" href="/tenant/schedules">{{$l.T "schedules.cancel"}}</a></div></form></div>
 {{template "foot" .}}{{end}}

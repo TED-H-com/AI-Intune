@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -22,10 +23,13 @@ const schedulesBack = "/tenant/schedules"
 
 type scheduleRow struct {
 	store.Schedule
-	TargetsLabel, NextLocal, NextUTC string
-	Results                          []operator.JobSummary
-	ExecutionBlocked                 bool
+	TargetsLabel displayText
+	// Next is nil for a disabled schedule, which does not run.
+	Next             *scheduleNextRun
+	Results          []operator.JobSummary
+	ExecutionBlocked bool
 }
+type scheduleNextRun struct{ Local, UTC string }
 type scheduleMachine struct {
 	ID, Name string
 	Selected bool
@@ -36,16 +40,17 @@ type scheduleScript struct {
 	Schema   string
 }
 type schedulePage struct {
-	Items                                          []scheduleRow
-	Selected                                       *scheduleRow
-	Edit                                           store.ScheduleRequest
-	Machines                                       []scheduleMachine
-	Scripts                                        []scheduleScript
-	Zones                                          []string
-	Error, Body, Canonical, Operation, Digest, Key string
-	Times                                          []string
-	Manage, Admin, Confirm, RunNow                 bool
-	Jobs                                           []scheduleJob
+	Items                                   []scheduleRow
+	Selected                                *scheduleRow
+	Edit                                    store.ScheduleRequest
+	Machines                                []scheduleMachine
+	Scripts                                 []scheduleScript
+	Zones                                   []string
+	Error                                   *actionStatus
+	Body, Canonical, Operation, Digest, Key string
+	Times                                   []string
+	Manage, Admin, Confirm, RunNow          bool
+	Jobs                                    []scheduleJob
 }
 type scheduleJob struct {
 	operator.JobSummary
@@ -79,23 +84,48 @@ func (s *Server) scheduleAllowed(w http.ResponseWriter, r *http.Request, manage 
 	}
 	view, operate, _ := scheduleAccess(r)
 	if !view || manage && !operate {
-		s.renderActionStatus(w, r, 403, "Schedules", "權限不足", "檢視需要 View；管理需要 Operate。", schedulesBack)
+		s.renderRefusal(w, r, http.StatusForbidden, "", schedulesBack, localized("schedules.refusal.forbidden"), localized("schedules.refusal.access"))
 		return false
 	}
 	return true
 }
-func (s *Server) scheduleRender(w http.ResponseWriter, r *http.Request, name string, v *schedulePage) {
+func (s *Server) scheduleRender(w http.ResponseWriter, r *http.Request, status int, name string, v *schedulePage) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, v.Manage, v.Admin = scheduleAccess(r)
-	s.render(w, r, name, page{Title: "Schedules", Nav: "tenant-schedules", Schedules: v})
+	s.renderStatus(w, r, status, name, page{TitleText: localized("schedules.heading"), Nav: "tenant-schedules", Schedules: v})
 }
 func (s *Server) scheduleError(w http.ResponseWriter, r *http.Request, err error) {
-	status, _, detail := operator.HTTPError(err)
+	status, result := scheduleRefusal(localized("schedules.refusal.failed"), err)
+	s.renderAction(w, r, status, actionResult{Back: schedulesBack, Status: result})
+}
+
+// scheduleRefusalTexts say what happened for refusals only the schedule and
+// offline alert services return.
+var scheduleRefusalTexts = map[string]localizedText{
+	"OFFLINE_ALERT_INVALID":                 localized("schedules.offline.refusal.range"),
+	store.OperatorCodeSettingPolicyConflict: localized("schedules.offline.refusal.change"),
+}
+
+// scheduleRefusal is why the Hub refused a schedule or offline alert request.
+// The Hub's own check on a rejected schedule is shown as evidence. Only an
+// unexpected failure is logged.
+func scheduleRefusal(headline localizedText, err error) (int, *actionStatus) {
+	result := &actionStatus{Headline: headline}
 	if errors.Is(err, sql.ErrNoRows) {
-		status = http.StatusNotFound
-		detail = "Schedule not found"
+		result.Detail = []displayText{localized("schedules.refusal.not_found")}
+		return http.StatusNotFound, result
 	}
-	s.renderActionStatus(w, r, status, "Schedules", "排程操作失敗", detail, schedulesBack)
+	status, code, detail := operator.HTTPError(err)
+	if status == http.StatusInternalServerError {
+		log.Printf("operator schedule request failed: %v", err)
+	}
+	result.Detail = operatorRefusal(err)
+	if code == "SCRIPT_INVALID" || code == "REVISION_CONFLICT" {
+		result.Detail[len(result.Detail)-1], result.Evidence = localized("schedules.refusal.check"), detail
+	} else if text, ok := scheduleRefusalTexts[code]; ok {
+		result.Detail[len(result.Detail)-1] = text
+	}
+	return status, result
 }
 func (s *Server) scheduleBad(w http.ResponseWriter, r *http.Request) {
 	action := scheduleAuditAction(r)
@@ -103,11 +133,11 @@ func (s *Server) scheduleBad(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "Audit", err)
 		return
 	}
-	s.renderActionStatus(w, r, 400, "Schedules", "表單不合法", "請返回重新預覽。", schedulesBack)
+	s.renderRefusal(w, r, http.StatusBadRequest, "", schedulesBack, localized("schedules.refusal.invalid_form"), localized("schedules.refusal.again"))
 }
 func (s *Server) scheduleRow(v store.Schedule, names map[string]string) (scheduleRow, error) {
 	row := scheduleRow{Schedule: v}
-	labels := []string{}
+	labels := localizedList{}
 	for _, id := range v.Targets {
 		if s.store.MachineExecutionAllowed(id) != nil {
 			row.ExecutionBlocked = true
@@ -118,13 +148,14 @@ func (s *Server) scheduleRow(v store.Schedule, names map[string]string) (schedul
 		}
 		labels = append(labels, name)
 	}
-	row.TargetsLabel = strings.Join(labels, ", ")
+	row.TargetsLabel = labels
 	loc, err := time.LoadLocation(v.TZ)
 	if err != nil {
 		return row, err
 	}
-	row.NextLocal = v.NextRunAt.In(loc).Format("2006-01-02 15:04 MST")
-	row.NextUTC = v.NextRunAt.UTC().Format(time.RFC3339)
+	if v.Enabled {
+		row.Next = &scheduleNextRun{Local: v.NextRunAt.In(loc).Format("2006-01-02 15:04 MST"), UTC: v.NextRunAt.UTC().Format(time.RFC3339)}
+	}
 	for _, id := range v.LastJobIDs {
 		job, err := s.operator.JobDetail(id, time.Now().UTC())
 		if err != nil {
@@ -165,7 +196,7 @@ func (s *Server) schedules(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Items = append(v.Items, row)
 	}
-	s.scheduleRender(w, r, "schedules.html", v)
+	s.scheduleRender(w, r, http.StatusOK, "schedules.html", v)
 }
 func (s *Server) scheduleEditView(req store.ScheduleRequest) (*schedulePage, error) {
 	v := &schedulePage{Edit: req}
@@ -225,7 +256,7 @@ func (s *Server) scheduleForm(w http.ResponseWriter, r *http.Request) {
 		s.scheduleError(w, r, err)
 		return
 	}
-	s.scheduleRender(w, r, "schedule_form.html", v)
+	s.scheduleRender(w, r, http.StatusOK, "schedule_form.html", v)
 }
 func scheduleDecode(raw string, req *store.ScheduleRequest) error {
 	d := json.NewDecoder(strings.NewReader(raw))
@@ -272,7 +303,7 @@ func (s *Server) scheduleActor(w http.ResponseWriter, r *http.Request, req store
 				s.fail(w, "Audit", err)
 				return actor, false
 			}
-			s.renderActionStatus(w, r, 403, "Schedules", "Admin access required", "Write scripts 需要 Admin。", schedulesBack)
+			s.renderRefusal(w, r, http.StatusForbidden, "", schedulesBack, localized("schedules.refusal.admin"), localized("schedules.refusal.write"))
 			return actor, false
 		}
 		actor.AuthCapability = p.GrantedCapabilities.Admin
@@ -323,10 +354,9 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request) {
 		if op == "upsert" {
 			v, e := s.scheduleEditView(req)
 			if e == nil {
-				status, _, detail := operator.HTTPError(err)
-				w.WriteHeader(status)
-				v.Error = detail
-				s.scheduleRender(w, r, "schedule_form.html", v)
+				var status int
+				status, v.Error = scheduleRefusal(localized("schedules.refusal.failed"), err)
+				s.scheduleRender(w, r, status, "schedule_form.html", v)
 				return
 			}
 		}
@@ -339,8 +369,7 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, _ := json.Marshal(req)
-	canonical, _ := json.MarshalIndent(out.Schedule, "", "  ")
-	v := &schedulePage{Confirm: true, Body: string(raw), Canonical: string(canonical), Operation: op, Digest: out.PreviewDigest, Key: key, Edit: req}
+	v := &schedulePage{Confirm: true, Body: string(raw), Canonical: scheduleDefinition(out.Schedule), Operation: op, Digest: out.PreviewDigest, Key: key, Edit: req}
 	loc, err := time.LoadLocation(out.Schedule.TZ)
 	if err != nil {
 		loc = time.UTC
@@ -348,8 +377,23 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request) {
 	for _, next := range out.UpcomingRuns {
 		v.Times = append(v.Times, next.In(loc).Format("2006-01-02 15:04 MST")+" · "+next.Format(time.RFC3339))
 	}
-	s.scheduleRender(w, r, "schedule_preview.html", v)
+	s.scheduleRender(w, r, http.StatusOK, "schedule_preview.html", v)
 }
+
+// scheduleDefinition is the normalized schedule a preview shows. A disabled
+// schedule has no next run, so its definition leaves next_run_at out.
+func scheduleDefinition(v store.Schedule) string {
+	shown := struct {
+		store.Schedule
+		NextRunAt *time.Time `json:"next_run_at,omitempty"`
+	}{Schedule: v}
+	if v.Enabled {
+		shown.NextRunAt = &v.NextRunAt
+	}
+	out, _ := json.MarshalIndent(shown, "", "  ")
+	return string(out)
+}
+
 func (s *Server) scheduleApply(w http.ResponseWriter, r *http.Request) {
 	if !s.scheduleAllowed(w, r, true) {
 		return
@@ -434,7 +478,7 @@ func (s *Server) scheduleDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Jobs = append(v.Jobs, job)
 	}
-	s.scheduleRender(w, r, "schedule_detail.html", v)
+	s.scheduleRender(w, r, http.StatusOK, "schedule_detail.html", v)
 }
 func (s *Server) scheduleRunNow(w http.ResponseWriter, r *http.Request) {
 	if !s.scheduleAllowed(w, r, true) {
@@ -460,7 +504,7 @@ func (s *Server) scheduleRunNow(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, "Request key", err)
 			return
 		}
-		s.scheduleRender(w, r, "schedule_preview.html", &schedulePage{Confirm: true, RunNow: true, Edit: store.ScheduleRequest{ID: id, Name: v.Name}, Key: key})
+		s.scheduleRender(w, r, http.StatusOK, "schedule_preview.html", &schedulePage{Confirm: true, RunNow: true, Edit: store.ScheduleRequest{ID: id, Name: v.Name}, Key: key})
 		return
 	}
 	out, err := s.operator.ScheduleRunNow(id, r.PostForm.Get("idempotency_key"), actor)
@@ -518,9 +562,13 @@ func (s *Server) scheduleReauthenticate(w http.ResponseWriter, r *http.Request) 
 		}
 		if auditErr := s.operator.RejectScheduleTransport(actor, action); auditErr != nil {
 			s.fail(w, "Audit", auditErr)
-		} else {
-			s.scheduleError(w, r, err)
+			return false
 		}
+		status, result := scheduleRefusal(localized("schedules.refusal.failed"), err)
+		if status == http.StatusForbidden {
+			result.Detail = []displayText{localized("schedules.refusal.reauth")}
+		}
+		s.renderAction(w, r, status, actionResult{Back: schedulesBack, Status: result})
 		return false
 	}
 	return true

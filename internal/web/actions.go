@@ -1121,6 +1121,10 @@ func actionNav(back string) string {
 		return "tenant-approvals"
 	case back == "/tenant/maintenance":
 		return "tenant-maintenance"
+	case back == schedulesBack:
+		return "tenant-schedules"
+	case back == offlineAlertsBack:
+		return "tenant-offline-alerts"
 	case back == verifiersBack || strings.HasPrefix(back, verifiersBack+"/"):
 		return "tenant-verifiers"
 	default:
@@ -1154,6 +1158,10 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.overview")
 	case back == "/tenant/maintenance":
 		return localized("action.back.maintenance")
+	case back == schedulesBack:
+		return localized("schedules.back")
+	case back == offlineAlertsBack:
+		return localized("schedules.offline.back")
 	case back == verifiersBack:
 		return localized("verifiers.back.list")
 	case strings.HasPrefix(back, verifiersBack+"/"):
