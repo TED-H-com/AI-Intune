@@ -69,7 +69,7 @@ SELECT e.used_by, e.created_at, e.expires_at, `+enrollmentTicketExpiredPredicate
 		read++
 		if read > MaxPendingEnrollmentTickets {
 			return nil, fmt.Errorf(
-				"store: 還沒用掉的 enroll 票超過 %d 張，拒絕回一份少算的清單",
+				"store: more than %d unused enrollment tickets; refusing to return an undercounted list",
 				MaxPendingEnrollmentTickets)
 		}
 		ticket, seen := tickets[machineID]

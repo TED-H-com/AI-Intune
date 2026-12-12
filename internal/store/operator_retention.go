@@ -18,7 +18,7 @@ const (
 	operatorRetentionSchemaVersion  = 1
 	operatorRetentionOperation      = "maintenance-retention-prune:v1"
 	operatorRetentionReceiptVersion = "v1"
-	operatorRetentionCacheInvalid   = "operator retention idempotency cache invalid；未回放結果"
+	operatorRetentionCacheInvalid   = "operator retention idempotency cache invalid; nothing was replayed"
 )
 
 // OperatorRetentionPolicy is the stable wire identity of a RetentionPolicy.
@@ -33,12 +33,12 @@ type OperatorRetentionPolicy struct {
 func NewOperatorRetentionPolicy(policy RetentionPolicy) (OperatorRetentionPolicy, error) {
 	if err := policy.Validate(); err != nil {
 		return OperatorRetentionPolicy{}, operatorError(OperatorCodeRetentionPolicyInvalid,
-			"保留期不合法；每一類都必須長於 7 天")
+			"The retention policy is invalid. Every category must be longer than 7 days.")
 	}
 	for _, value := range []time.Duration{policy.Observations, policy.Checkins, policy.Occupancy} {
 		if value%time.Second != 0 {
 			return OperatorRetentionPolicy{}, operatorError(OperatorCodeRetentionPolicyInvalid,
-				"保留期必須使用整數秒")
+				"Retention periods must be whole seconds.")
 		}
 	}
 	return OperatorRetentionPolicy{
@@ -51,13 +51,13 @@ func NewOperatorRetentionPolicy(policy RetentionPolicy) (OperatorRetentionPolicy
 func (p OperatorRetentionPolicy) RetentionPolicy() (RetentionPolicy, error) {
 	if p.ObservationsSeconds <= 0 || p.CheckinsSeconds <= 0 || p.OccupancySeconds <= 0 {
 		return RetentionPolicy{}, operatorError(OperatorCodeRetentionPolicyInvalid,
-			"保留期秒數必須是正整數")
+			"Retention periods must be a positive number of seconds.")
 	}
 	const maxDurationSeconds = int64(math.MaxInt64) / int64(time.Second)
 	if p.ObservationsSeconds > maxDurationSeconds || p.CheckinsSeconds > maxDurationSeconds ||
 		p.OccupancySeconds > maxDurationSeconds {
 		return RetentionPolicy{}, operatorError(OperatorCodeRetentionPolicyInvalid,
-			"保留期秒數超出可接受範圍")
+			"A retention period is out of range.")
 	}
 	policy := RetentionPolicy{
 		Observations: time.Duration(p.ObservationsSeconds) * time.Second,
@@ -67,7 +67,7 @@ func (p OperatorRetentionPolicy) RetentionPolicy() (RetentionPolicy, error) {
 	canonical, err := NewOperatorRetentionPolicy(policy)
 	if err != nil || canonical != p {
 		return RetentionPolicy{}, operatorError(OperatorCodeRetentionPolicyInvalid,
-			"保留期秒數超出可接受範圍")
+			"A retention period is out of range.")
 	}
 	return policy, nil
 }
@@ -176,7 +176,7 @@ func (s *Store) PreviewOperatorPrune(evaluatedAt time.Time, policy RetentionPoli
 	evaluatedAt = evaluatedAt.UTC()
 	if evaluatedAt.IsZero() || !evaluatedAt.Equal(evaluatedAt.Truncate(time.Second)) {
 		return OperatorPrunePreview{}, operatorError(OperatorCodeRetentionPolicyInvalid,
-			"evaluated_at 必須是 UTC 秒級時間")
+			"evaluated_at must be a UTC time in whole seconds.")
 	}
 	tx, err := s.beginWrite(context.Background(), "preview_operator_prune")
 	if err != nil {
@@ -259,11 +259,11 @@ func (s *Store) ApplyOperatorPrune(req OperatorPruneRequest) (OperatorPruneResul
 	}
 	if strings.TrimSpace(req.IdempotencyKey) != req.IdempotencyKey || req.IdempotencyKey == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorPruneResult{}, operatorError(OperatorCodeIdempotencyKeyRequired,
-			"Idempotency-Key 不可省略且最多 200 bytes")
+			"Idempotency-Key is required and must be at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
 		return OperatorPruneResult{}, operatorError(OperatorCodeRequestDigestRequired,
-			"request body digest 必須是 canonical sha256")
+			"The request body digest must be a canonical sha256.")
 	}
 	audit := req.Audit
 	audit.Action, audit.Subject = AuditRetentionPrune, "retention"
@@ -408,22 +408,22 @@ func (s *Store) replayOperatorPrune(tx dbTx, req OperatorPruneRequest, audit Aud
 			return OperatorPruneResult{}, err
 		}
 		rejection := operatorError(OperatorCodeIdempotencyConflict,
-			"idempotency key 已被不同 request 使用")
+			idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorPruneResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
 		detail, ok := canonicalOperatorRetentionRejectionDetail(cached.ErrorCode.String)
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid || !ok ||
-			cached.ErrorDetail.String != detail || !canonicalOperatorEnrollCacheTime(cached.CreatedAt) {
+			!storedSentenceIs(cached.ErrorDetail.String, detail) || !canonicalOperatorEnrollCacheTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorRetentionCache(tx, audit)
 		}
-		valid, err := validateOperatorRetentionAudit(tx, req, cached.CreatedAt, false, detail)
+		valid, err := validateOperatorRetentionAudit(tx, req, cached.CreatedAt, false, cached.ErrorDetail.String)
 		if err != nil || !valid {
 			return s.rejectInvalidOperatorRetentionCache(tx, audit)
 		}
 		audit.At, audit.OK, audit.Detail = s.now().UTC().Truncate(time.Second), false,
-			OperatorIdempotencyReplayPrefix+"原判決："+detail
+			OperatorIdempotencyReplayPrefix+replayedDecisionPrefix+detail
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorPruneResult{}, err
 		}
@@ -447,7 +447,7 @@ func (s *Store) replayOperatorPrune(tx dbTx, req OperatorPruneRequest, audit Aud
 		return s.rejectInvalidOperatorRetentionCache(tx, audit)
 	}
 	audit.At, audit.OK, audit.Detail = s.now().UTC().Truncate(time.Second), true,
-		OperatorIdempotencyReplayPrefix+"沒有再次刪除資料"
+		OperatorIdempotencyReplayPrefix+"no data was deleted again"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorPruneResult{}, err
 	}
@@ -473,12 +473,12 @@ func (s *Store) rejectInvalidOperatorRetentionCache(tx dbTx, audit AuditEntry) (
 
 func canonicalOperatorRetentionRejectionDetail(code string) (string, bool) {
 	details := map[string]string{
-		OperatorCodeReasonRequired:          "reason 不可省略、前後不可有空白，且最多 500 字",
-		OperatorCodeRetentionPolicyInvalid:  "保留期或評估時間不合法",
-		OperatorCodePreconditionFailed:      "retention revision 已變更；請重新預覽",
-		OperatorCodeRetentionPreviewStale:   "清理範圍已變更；請重新預覽",
-		OperatorCodeConfirmationMismatch:    "確認字串與預覽不符",
-		OperatorCodeRetentionNothingToPrune: "目前沒有超過保留期且可刪除的資料",
+		OperatorCodeReasonRequired:          "reason is required, cannot start or end with spaces, and must be at most 500 characters.",
+		OperatorCodeRetentionPolicyInvalid:  "The retention policy or evaluation time is invalid.",
+		OperatorCodePreconditionFailed:      "The retention revision changed. Preview again.",
+		OperatorCodeRetentionPreviewStale:   "What would be pruned changed. Preview again.",
+		OperatorCodeConfirmationMismatch:    "The confirmation text does not match the preview.",
+		OperatorCodeRetentionNothingToPrune: "No data is past its retention period, so there is nothing to prune.",
 	}
 	detail, ok := details[code]
 	return detail, ok

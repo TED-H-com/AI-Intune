@@ -40,8 +40,8 @@ func (s *Store) policyIdempotency(tx dbTx, key, operation, requestDigest string,
 	}
 
 	if cached.Operation != operation || cached.Digest != requestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
-		audit.OK, audit.Detail = false, "idempotency conflict："+detail
+		detail := idempotencyConflictDetail
+		audit.OK, audit.Detail = false, idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, *audit); err != nil {
 			return nil, nil, fmt.Errorf("store: record policy idempotency conflict audit: %w", err)
 		}
@@ -58,7 +58,7 @@ func (s *Store) policyIdempotency(tx dbTx, key, operation, requestDigest string,
 			return nil, nil, errors.New("store: cached policy rejection is incomplete")
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + cached.ErrorDetail.String
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + cached.ErrorDetail.String
 		if err := s.recordAuditTx(tx, *audit); err != nil {
 			return nil, nil, fmt.Errorf("store: record rejected policy replay audit: %w", err)
 		}

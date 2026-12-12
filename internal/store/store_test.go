@@ -1624,7 +1624,7 @@ func TestChangesSince(t *testing.T) {
 		t.Fatalf("cli tool change %q → %q", tool.From, tool.To)
 	}
 	// ⚠ 版本來源矛盾要如實出現在變化裡，不要挑一個當答案。
-	if !strings.Contains(tool.To, "矛盾") {
+	if !strings.Contains(tool.To, "version sources disagree") {
 		t.Fatalf("cli tool change hides the version disagreement: %q", tool.To)
 	}
 	st, ok := byKey["state/state"]

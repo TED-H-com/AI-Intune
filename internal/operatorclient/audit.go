@@ -341,12 +341,12 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 	}
 	canonicalOperatorAction := store.IsCanonicalOperatorAction(store.AuditAction(item.Action))
 	expectedReplay := canonicalOperatorAction && item.Detail != nil &&
-		strings.HasPrefix(*item.Detail, store.OperatorIdempotencyReplayPrefix)
+		store.IsOperatorReplayDetail(*item.Detail)
 	if item.Replayed != expectedReplay {
 		return errors.New("replay classification contradicts canonical evidence")
 	}
 	expectedTransportRejection := canonicalOperatorAction && item.Detail != nil &&
-		strings.HasPrefix(*item.Detail, store.OperatorTransportRejectionPrefix)
+		store.IsOperatorTransportRejectionDetail(*item.Detail)
 	if item.TransportRejection != expectedTransportRejection {
 		return errors.New("transport-rejection classification contradicts canonical evidence")
 	}

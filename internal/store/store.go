@@ -2288,11 +2288,23 @@ UPDATE machine_registry SET machine_id_hint = ?
 	return nil
 }
 
+// The failures an observation batch measured explicitly. A reason the agent
+// gave follows after ": ". Consoles read the leading sentence to word the
+// failure in their own language.
+const (
+	OpenClawFailureInstallMissing  = "The OpenClaw install directory is missing"
+	OpenClawFailureUnitMissing     = "The OpenClaw gateway systemd unit is missing"
+	OpenClawFailureNoMainPID       = "The OpenClaw gateway has no running MainPID"
+	OpenClawFailureVersionMismatch = "The OpenClaw gateway process and its systemd unit point at different versions"
+	OpenClawFailureDatabaseMissing = "The OpenClaw state database is missing"
+	OpenClawFailureNeverRan        = "The OpenClaw state database has no task runs, so OpenClaw has never run"
+)
+
 // explicitInstallFailure 只把同批明確量到的壞狀態當 failure。缺 Install 或
 // ProcessMatchesUnit=nil 是舊 Agent／讀不到證據，必須保持 unknown。
 func explicitInstallFailure(openClaw model.OpenClaw) string {
 	if !openClaw.Present {
-		return "OpenClaw 安裝目錄明確不存在" + reasonSuffix(openClaw.Reason)
+		return OpenClawFailureInstallMissing + reasonSuffix(openClaw.Reason)
 	}
 	if openClaw.Install == nil {
 		return ""
@@ -2300,11 +2312,11 @@ func explicitInstallFailure(openClaw model.OpenClaw) string {
 	install := openClaw.Install
 	switch {
 	case !install.UnitFound:
-		return "OpenClaw gateway 的 systemd unit 不存在" + reasonSuffix(install.UnitReason)
+		return OpenClawFailureUnitMissing + reasonSuffix(install.UnitReason)
 	case install.MainPID <= 0:
-		return "OpenClaw gateway 沒有正在執行的 MainPID" + reasonSuffix(install.ProcessReason)
+		return OpenClawFailureNoMainPID + reasonSuffix(install.ProcessReason)
 	case install.ProcessMatchesUnit != nil && !*install.ProcessMatchesUnit:
-		return "OpenClaw gateway process 與 systemd unit 指向的版本不一致" + reasonSuffix(install.ProcessReason)
+		return OpenClawFailureVersionMismatch + reasonSuffix(install.ProcessReason)
 	default:
 		return ""
 	}
@@ -2319,11 +2331,11 @@ func explicitDatabaseFailure(db *model.OpenClawDB) string {
 	case db == nil:
 		return ""
 	case !db.Present:
-		return "OpenClaw 狀態資料庫明確不存在" + reasonSuffix(db.Reason)
+		return OpenClawFailureDatabaseMissing + reasonSuffix(db.Reason)
 	case strings.TrimSpace(db.Reason) != "":
 		return ""
 	case db.TaskRunRows == 0:
-		return "OpenClaw 狀態資料庫存在，但沒有任何任務執行紀錄 —— 它從來沒跑過"
+		return OpenClawFailureNeverRan
 	default:
 		return ""
 	}
@@ -2333,7 +2345,7 @@ func reasonSuffix(reason string) string {
 	if strings.TrimSpace(reason) == "" {
 		return ""
 	}
-	return "：" + reason
+	return ": " + reason
 }
 
 // workloadFactsFromObservation 只用這一個 incoming batch，絕不查 latest。
@@ -3610,7 +3622,7 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 			d.Connect.MeasuredAt = obs.MeasuredAt
 			d.Connect.ReceivedAt = obs.ReceivedAt
 		} else {
-			d.Connect.Why = "bat-server observation payload 無法解碼"
+			d.Connect.Why = "The bat-server observation could not be decoded."
 		}
 	} else {
 		d.Connect = connectInfo(d, nil)
@@ -4036,7 +4048,7 @@ func summarizeObservation(kind, payload string) string {
 		}
 		if t.SourcesDisagree {
 			// ⚠ 如實回報矛盾，不要挑一個當答案。
-			out += " (版本來源互相矛盾)"
+			out += " (version sources disagree)"
 		}
 		if t.RunningExe != "" && t.RealPath != "" && t.RunningExe != t.RealPath {
 			out += " running=" + t.RunningExe
@@ -4204,7 +4216,7 @@ func connectInfo(d Detail, bat *model.BAT) ConnectInfo {
 		// 還沒收過這台的 BAT 觀測。⚠ 這跟「這台沒跑 BAT」不一樣：
 		// 舊版 agent 不送這個欄位，而那時候我們什麼都不知道。
 		// 把「不知道」寫成「沒有」，就是這個專案存在要防的那件事。
-		c.Why = "尚無 bat-server 觀測"
+		c.Why = "No bat-server observation yet."
 		return c
 	}
 	c.BAT, c.Decoded = *bat, true

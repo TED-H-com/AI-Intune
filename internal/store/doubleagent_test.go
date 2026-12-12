@@ -371,7 +371,7 @@ func TestTheReasonNamesTheMachineAndTheWindow(t *testing.T) {
 		t.Fatalf("要抓到 1 台，實際 %d", len(got))
 	}
 	r := got[0].Reason
-	for _, want := range []string{"sampleagent3", "2 個 agent", "5h25m"} {
+	for _, want := range []string{"sampleagent3", "up to 2 agents", "5h25m"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("訊息要提到 %q，實際是：%s", want, r)
 		}
@@ -452,10 +452,10 @@ func TestFiveRunsButNeverThreeAtOnce(t *testing.T) {
 	if span := d.Until.Sub(d.From); span <= d.Overlap {
 		t.Errorf("From→Until (%s) 該比重疊總長 (%s) 久", span, d.Overlap)
 	}
-	if !strings.Contains(d.Reason, "最多同時 2 個") {
+	if !strings.Contains(d.Reason, "up to 2 agents") {
 		t.Errorf("訊息要講「最多同時 2 個」，實際：%s", d.Reason)
 	}
-	if !strings.Contains(d.Reason, "5 次啟動") {
+	if !strings.Contains(d.Reason, "5 agent starts") {
 		t.Errorf("訊息也要講清楚涉及 5 次啟動，實際：%s", d.Reason)
 	}
 }

@@ -4000,7 +4000,7 @@ func TestADoubleAgentIsNamedOnTheDashboard(t *testing.T) {
 	twoAgents(t, st, "sampleagent3", 2*time.Minute)
 
 	sec := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `id="double-agents"`, "</div>")
-	for _, want := range []string{"sampleagent3", "最多同時 2 個 agent", "現在還在發生", "顆心跳"} {
+	for _, want := range []string{"sampleagent3", "最多同時有 2 個 agent", "現在還在發生", "顆心跳"} {
 		if !strings.Contains(sec, want) {
 			t.Errorf("這一段要提到 %q，實際：\n%s", want, sec)
 		}

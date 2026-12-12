@@ -170,12 +170,12 @@ type AuditReadRecord struct {
 
 func (r AuditReadRecord) IsOperatorReplay() bool {
 	return IsCanonicalOperatorAction(AuditAction(r.Action)) &&
-		strings.HasPrefix(r.Detail, OperatorIdempotencyReplayPrefix)
+		IsOperatorReplayDetail(r.Detail)
 }
 
 func (r AuditReadRecord) IsOperatorTransportRejection() bool {
 	return IsCanonicalOperatorAction(AuditAction(r.Action)) &&
-		strings.HasPrefix(r.Detail, OperatorTransportRejectionPrefix)
+		IsOperatorTransportRejectionDetail(r.Detail)
 }
 
 type AuditReadPage struct {

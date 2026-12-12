@@ -53,8 +53,8 @@ func TestOperatorCatalogManifestPublishesReplaysAndAuditsAtomically(t *testing.T
 	}
 	var original, replayed int
 	if err := st.DB().QueryRow(`SELECT
-	 SUM(CASE WHEN detail NOT LIKE 'idempotency replay；%' THEN 1 ELSE 0 END),
-	 SUM(CASE WHEN detail LIKE 'idempotency replay；%' THEN 1 ELSE 0 END)
+	 SUM(CASE WHEN detail NOT LIKE 'idempotency replay; %' THEN 1 ELSE 0 END),
+	 SUM(CASE WHEN detail LIKE 'idempotency replay; %' THEN 1 ELSE 0 END)
 	 FROM audit_log WHERE action='catalog-manifest' AND idempotency_key=?`, req.IdempotencyKey).Scan(&original, &replayed); err != nil {
 		t.Fatal(err)
 	}

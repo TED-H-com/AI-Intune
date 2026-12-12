@@ -603,7 +603,7 @@ func TestOperatorMachineChannelIdempotencyDigestAndAudit(t *testing.T) {
 	if !entries[1].OK || !strings.Contains(entries[1].Detail, "replay") {
 		t.Fatalf("replay audit=%+v", entries[1])
 	}
-	if !entries[2].OK || entries[2].Reason != "未指派 → canary" ||
+	if !entries[2].OK || entries[2].Reason != "none → canary" ||
 		entries[2].WhoNode != "operator" || entries[2].WhoUser != "ted@example.com" {
 		t.Fatalf("first mutation audit=%+v", entries[2])
 	}
@@ -1375,7 +1375,7 @@ func TestOperatorMachineChannelRetiredMachineIsReadOnlyAndRejectionReplays(t *te
 	entries, err := f.store.Audit(f.machine.id, 10)
 	if err != nil || len(entries) != 2 || entries[0].OK || entries[1].OK ||
 		!strings.Contains(entries[0].Detail, "idempotency replay") ||
-		!strings.Contains(entries[1].Detail, "退役") {
+		!strings.Contains(entries[1].Detail, "was retired at") {
 		t.Fatalf("retired request audit=%+v err=%v", entries, err)
 	}
 }

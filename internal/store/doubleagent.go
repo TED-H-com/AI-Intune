@@ -281,20 +281,20 @@ func ongoing(runs []AgentRun, now time.Time, grace time.Duration) bool {
 }
 
 func doubleAgentReason(d DoubleAgent) string {
-	when := "已經結束"
+	when := "The overlap has ended."
 	if d.Ongoing {
-		when = "現在還在發生"
+		when = "It is still happening."
 	}
 	// ⚠ 講「最多同時幾個」，不講「幾次啟動」。兩個數字不一樣的時候
 	// （實測 sampleagent3 是 2 跟 5），後者會讓人去找不存在的 process。
 	runs := ""
 	if len(d.Runs) > d.Peak {
-		runs = fmt.Sprintf("，共 %d 次啟動參與", len(d.Runs))
+		runs = fmt.Sprintf(", across %d agent starts", len(d.Runs))
 	}
 	return fmt.Sprintf(
-		"%s：最多同時 %d 個 agent 在回報（%s–%s 之間，重疊總長 %s%s，%s）。"+
-			"兩邊都會送心跳、都會送觀測，所以每一盞燈都是綠的，"+
-			"但同一個問題會拿到兩個答案 —— 版本、路徑、占用都可能來回跳。",
+		"%s: up to %d agents reported at the same time between %s and %s, overlapping for %s%s. %s "+
+			"Both send heartbeats and observations, so every light stays green, "+
+			"but version, path and usage readings can come from either agent.",
 		d.DisplayName, d.Peak,
 		d.From.Local().Format("15:04"), d.Until.Local().Format("15:04"),
 		roundDur(d.Overlap), runs, when)

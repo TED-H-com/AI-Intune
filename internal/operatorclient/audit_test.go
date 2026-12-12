@@ -525,3 +525,24 @@ func readAuditClientTestResult(t *testing.T, result operator.AuditListResult) er
 	})
 	return err
 }
+
+// Rows written before the Hub's audit markers were English keep the earlier
+// form; the Hub classifies them as replays and transport rejections, and the
+// client must agree.
+func TestAuditClientAcceptsMarkersWrittenInChinese(t *testing.T) {
+	for _, tc := range []struct {
+		detail            string
+		replay, rejection bool
+	}{
+		{"idempotency replay；沒有再次改 state 或 revision", true, false},
+		{"operator transport rejection；BAD_REQUEST: body is not JSON", false, true},
+	} {
+		result := auditClientTestResult()
+		detail := tc.detail
+		result.Items[0].Detail = &detail
+		result.Items[0].Replayed, result.Items[0].TransportRejection = tc.replay, tc.rejection
+		if err := readAuditClientTestResult(t, result); err != nil {
+			t.Errorf("%q: %v", tc.detail, err)
+		}
+	}
+}

@@ -29,6 +29,17 @@ func storedRejectionEvidence(stored, prefix, code, canonical string) (string, bo
 	return "", false
 }
 
+// isRejectionEvidence reports whether stored is the evidence rejectionEvidence
+// writes for code and canonical, or the evidence the Store wrote for the same
+// decision before its sentences were English.
+func isRejectionEvidence(stored, prefix, code, canonical string) bool {
+	if stored == rejectionEvidence(prefix, code, canonical) {
+		return true
+	}
+	legacy, ok := legacyText[canonical]
+	return ok && stored == legacyTruncAudit(prefix+code+legacyCodeSeparator+legacy, auditMaxReason)
+}
+
 // storedSentenceIs reports whether a stored sentence is canonical, or the
 // sentence the Store wrote for the same decision before.
 func storedSentenceIs(stored, canonical string) bool {

@@ -75,7 +75,7 @@ type deploymentPage struct {
 }
 
 // deploymentSilentFailure is one canary silent failure row. Reason is the
-// judge's sentence, shown in the page's language.
+// judge's or the Store's sentence, shown in the page's language.
 type deploymentSilentFailure struct {
 	DisplayName string
 	FirstSeenAt time.Time
@@ -591,7 +591,23 @@ func silentFailureReasonID(reason string) string {
 	if reason == "失聯" {
 		return "deployment.canary_silent.unreachable"
 	}
+	for _, failure := range openClawFailureIDs {
+		if strings.HasPrefix(reason, failure.reason) {
+			return failure.id
+		}
+	}
 	return shortJudgeReason(reason, "attention.workload")
+}
+
+// openClawFailureIDs words the OpenClaw failures the Store measured; a reason
+// starts with the Store's sentence and may add the agent's own detail.
+var openClawFailureIDs = []struct{ reason, id string }{
+	{store.OpenClawFailureInstallMissing, "store.openclaw.install_missing"},
+	{store.OpenClawFailureUnitMissing, "store.openclaw.unit_missing"},
+	{store.OpenClawFailureNoMainPID, "store.openclaw.no_main_pid"},
+	{store.OpenClawFailureVersionMismatch, "store.openclaw.version_mismatch"},
+	{store.OpenClawFailureDatabaseMissing, "store.openclaw.database_missing"},
+	{store.OpenClawFailureNeverRan, "store.openclaw.never_ran"},
 }
 
 func deploymentJobsURL(deploymentID string) string {

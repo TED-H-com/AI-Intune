@@ -119,7 +119,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		})
 		decision := coverageDecision(t, f)
 		want := []string{
-			"canary 這段期間有沉默失敗：samplehub1 2026-09-08 00:00 UTC～2026-09-08 00:20 UTC（OpenClaw gateway 沒有正在執行的 MainPID）",
+			"canary 這段期間有沉默失敗：samplehub1 2026-09-08 00:00 UTC～2026-09-08 00:20 UTC（" + OpenClawFailureNoMainPID + "）",
 			"samplehub1 不能當 canary 證人：canary 期間有一批 workload 觀測明確失敗",
 		}
 		if decision.Allowed {

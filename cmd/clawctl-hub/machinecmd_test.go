@@ -38,7 +38,7 @@ func TestMachineChannelCLIReportsNonterminalJobWithoutMovingMachine(t *testing.T
 		Machine: "cnode-cli-busy", Set: "stable", ConfirmName: "cnode-cli-busy",
 	}, &out)
 	if !errors.Is(err, store.ErrMachineActiveJob) || !strings.Contains(err.Error(), "set channel failed") ||
-		!strings.Contains(err.Error(), "未終態 job") {
+		!strings.Contains(err.Error(), "has a job that has not finished") {
 		t.Fatalf("CLI active-job error=%v", err)
 	}
 	if out.Len() != 0 {
@@ -51,7 +51,7 @@ func TestMachineChannelCLIReportsNonterminalJobWithoutMovingMachine(t *testing.T
 	entries, err := f.store.Audit(f.machine.id, 10)
 	if err != nil || len(entries) != 1 || entries[0].OK || entries[0].SourceAddr != "local-cli" ||
 		entries[0].SourceKind != operator.SourceKindDirectDBCLI ||
-		!strings.Contains(entries[0].Detail, "未終態 job") {
+		!strings.Contains(entries[0].Detail, "has a job that has not finished") {
 		t.Fatalf("rejected CLI audit=%+v err=%v", entries, err)
 	}
 }
@@ -181,13 +181,13 @@ func TestMachineChannelCLIRetiredMachineUsesSharedAuditedRejection(t *testing.T)
 	err := runMachineChannel(f.store, machineChannelInputs{
 		Machine: "cnode-cli-retired", Set: "canary", ConfirmName: "cnode-cli-retired",
 	}, &out)
-	if !errors.Is(err, store.ErrMachineRetired) || !strings.Contains(err.Error(), "退役") || out.Len() != 0 {
+	if !errors.Is(err, store.ErrMachineRetired) || !strings.Contains(err.Error(), "was retired at") || out.Len() != 0 {
 		t.Fatalf("retired CLI err=%v output=%q", err, out.String())
 	}
 	entries, auditErr := f.store.Audit(f.machine.id, 10)
 	if auditErr != nil || len(entries) != 1 || entries[0].OK || entries[0].SourceAddr != "local-cli" ||
 		entries[0].SourceKind != operator.SourceKindDirectDBCLI ||
-		!strings.Contains(entries[0].Detail, "退役") {
+		!strings.Contains(entries[0].Detail, "was retired at") {
 		t.Fatalf("retired CLI audit=%+v err=%v", entries, auditErr)
 	}
 }

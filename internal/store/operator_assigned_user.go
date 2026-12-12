@@ -46,15 +46,15 @@ type OperatorMachineAssignedUserResult struct {
 func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUserRequest) (OperatorMachineAssignedUserResult, error) {
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return OperatorMachineAssignedUserResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
 		return OperatorMachineAssignedUserResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorMachineAssignedUserResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	operation := "machine-assigned-user:" + req.MachineID
@@ -81,9 +81,9 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 	switch {
 	case err == nil:
 		if cached.Operation != operation || cached.Digest != req.RequestDigest {
-			detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
+			detail := idempotencyConflictDetail
 			populateMachineAssignedUserAudit(tx, &audit, req.MachineID, requestedID, requestedLogin)
-			audit.OK, audit.Detail = false, "idempotency conflict："+detail
+			audit.OK, audit.Detail = false, idempotencyConflictAudit
 			if err := s.recordAuditTx(tx, audit); err != nil {
 				return OperatorMachineAssignedUserResult{}, fmt.Errorf("store: record operator idempotency conflict audit: %w", err)
 			}
@@ -100,7 +100,7 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 			}
 			populateMachineAssignedUserAudit(tx, &audit, req.MachineID, requestedID, requestedLogin)
 			audit.OK = false
-			audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + cached.ErrorDetail.String
+			audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + cached.ErrorDetail.String
 			if err := s.recordAuditTx(tx, audit); err != nil {
 				return OperatorMachineAssignedUserResult{}, fmt.Errorf("store: record rejected operator replay audit: %w", err)
 			}
@@ -122,7 +122,7 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 		audit.Subject = result.DisplayName
 		audit.Reason = auditAssignedUserLabel(result.PreviousUserID, result.PreviousUserLogin) + " → " + auditAssignedUserLabel(result.UserID, result.UserLogin)
 		audit.OK = true
-		audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次改 state 或 revision"
+		audit.Detail = OperatorIdempotencyReplayPrefix + "the state and revision were not changed again"
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineAssignedUserResult{}, fmt.Errorf("store: record successful operator replay audit: %w", err)
 		}
@@ -167,15 +167,15 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 	case AssignedUserNone:
 		targetID, targetLogin = "", ""
 	case "":
-		return reject(OperatorCodeBadAssignedUser, "指派使用者只接受 operator 使用者 ID 或 none")
+		return reject(OperatorCodeBadAssignedUser, "The assigned user must be an operator user ID or none.")
 	default:
 		if !canonicalAssignedUserID(req.UserID) || requestedLogin == "" || len(requestedLogin) > 320 || strings.ContainsAny(requestedLogin, "\r\n") {
-			return reject(OperatorCodeBadAssignedUser, "指派使用者只接受 operator 使用者 ID 或 none")
+			return reject(OperatorCodeBadAssignedUser, "The assigned user must be an operator user ID or none.")
 		}
 		targetID, targetLogin = req.UserID, requestedLogin
 	}
 	if req.ExpectedRevision == nil {
-		return reject(OperatorCodePreconditionRequired, "expected_revision 不可省略")
+		return reject(OperatorCodePreconditionRequired, "expected_revision is required.")
 	}
 
 	var displayName string
@@ -185,7 +185,7 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 	 FROM machine_registry WHERE machine_id=?`, req.MachineID).Scan(
 		&displayName, &currentID, &currentLogin, &revision, &retiredAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return reject(OperatorCodeMachineNotFound, "找不到 machine "+req.MachineID)
+			return reject(OperatorCodeMachineNotFound, "Machine not found: "+req.MachineID)
 		}
 		return OperatorMachineAssignedUserResult{}, fmt.Errorf("store: inspect operator machine assigned user: %w", err)
 	}
@@ -193,15 +193,15 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 	audit.Reason = auditAssignedUserLabel(currentID.String, currentLogin.String) + " → " + auditAssignedUserLabel(targetID, targetLogin)
 	if retiredAt.Valid {
 		return reject(OperatorCodeMachineRetired,
-			fmt.Sprintf("%s 已在 %s 退役；先放回分母，才能變更指派使用者", displayName, retiredAt.String))
+			fmt.Sprintf("%s was retired at %s. Reactivate it before changing its assigned user.", displayName, retiredAt.String))
 	}
 	if req.ConfirmDisplayName != displayName {
 		return reject(OperatorCodeConfirmationMismatch,
-			fmt.Sprintf("確認欄位打的是 %q，不是 %q", req.ConfirmDisplayName, displayName))
+			fmt.Sprintf("The confirmation field has %q, not %q.", req.ConfirmDisplayName, displayName))
 	}
 	if *req.ExpectedRevision != revision {
 		return reject(OperatorCodePreconditionFailed,
-			fmt.Sprintf("指派 revision 是 %d，不是 request 預期的 %d；請重新讀取機器後再試", revision, *req.ExpectedRevision))
+			fmt.Sprintf("The assignment revision is %d, not the %d the request expected. Reload the machine and try again.", revision, *req.ExpectedRevision))
 	}
 
 	result := OperatorMachineAssignedUserResult{
@@ -309,5 +309,5 @@ func auditAssignedUserLabel(id, login string) string {
 	if id != "" {
 		return id
 	}
-	return "未指派"
+	return AssignedUserNone
 }

@@ -348,7 +348,7 @@ func TestMachineChannelNeedsNameAndRejectsNeverObservedMachine(t *testing.T) {
 		t.Fatalf("指派成功 = %d：%s", ok.Code, ok.Body.String())
 	}
 	entries, _ := st.Audit(seen, 10)
-	if len(entries) < 1 || entries[0].Action != store.AuditMachineChannel || entries[0].Reason != "未指派 → canary" || !entries[0].OK {
+	if len(entries) < 1 || entries[0].Action != store.AuditMachineChannel || entries[0].Reason != "none → canary" || !entries[0].OK {
 		t.Fatalf("channel audit 不對：%+v", entries)
 	}
 }
@@ -372,7 +372,7 @@ func TestMachineChannelActionRejectsMoveWhileJobIsNonterminal(t *testing.T) {
 	}
 	entries, err := st.Audit(id, 10)
 	if err != nil || len(entries) == 0 || entries[0].Action != store.AuditMachineChannel || entries[0].OK ||
-		!strings.Contains(entries[0].Detail, "未終態 job") {
+		!strings.Contains(entries[0].Detail, "has a job that has not finished") {
 		t.Fatalf("web rejection audit=%+v err=%v", entries, err)
 	}
 	if _, err := st.DB().Exec(`UPDATE jobs SET state=?,terminal_at=? WHERE job_id=?`,
@@ -492,7 +492,7 @@ func TestRetiredMachineChannelIsReadOnlyInUIAndCraftedPostIsAudited(t *testing.T
 	}
 	entries, err := st.Audit(id, 10)
 	if err != nil || len(entries) != 1 || entries[0].OK ||
-		entries[0].IdempotencyKey != "retired-crafted-post" || !strings.Contains(entries[0].Detail, "退役") {
+		entries[0].IdempotencyKey != "retired-crafted-post" || !strings.Contains(entries[0].Detail, "was retired at") {
 		t.Fatalf("crafted retired POST audit=%+v err=%v", entries, err)
 	}
 }

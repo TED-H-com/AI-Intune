@@ -1134,7 +1134,7 @@ func TestOperatorDeviceSyncReplayAuditFailurePreservesRecoverableDecision(t *tes
 			t.Fatalf("new preview=%+v err=%v", blocked, err)
 		}
 		if _, err := st.DB().Exec(`CREATE TRIGGER fail_device_sync_success_replay_audit
-			BEFORE INSERT ON audit_log WHEN NEW.detail LIKE 'idempotency replay；%'
+			BEFORE INSERT ON audit_log WHEN NEW.detail LIKE 'idempotency replay; %'
 			BEGIN SELECT RAISE(ABORT, 'replay audit unavailable'); END`); err != nil {
 			t.Fatal(err)
 		}
@@ -1178,7 +1178,7 @@ func TestOperatorDeviceSyncReplayAuditFailurePreservesRecoverableDecision(t *tes
 			t.Fatalf("original rejection err=%v", err)
 		}
 		if _, err := st.DB().Exec(`CREATE TRIGGER fail_device_sync_rejected_replay_audit
-			BEFORE INSERT ON audit_log WHEN NEW.detail LIKE 'idempotency replay；%'
+			BEFORE INSERT ON audit_log WHEN NEW.detail LIKE 'idempotency replay; %'
 			BEGIN SELECT RAISE(ABORT, 'replay audit unavailable'); END`); err != nil {
 			t.Fatal(err)
 		}

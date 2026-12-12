@@ -39,10 +39,10 @@ func auditWho(e operator.AuditEvent) displayText {
 // writes when the caller sent none, or an unknown device for a legacy row
 // with no address at all.
 func auditSource(addr string) displayText {
-	switch addr {
-	case "":
+	switch {
+	case addr == "":
 		return localized("history.audit.who.unknown_device")
-	case store.AuditMissingSourceAddr:
+	case store.IsAuditMissingSourceAddr(addr):
 		return localized("history.audit.who.missing_source")
 	default:
 		return verbatimText(addr)

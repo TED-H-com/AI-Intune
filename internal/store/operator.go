@@ -379,15 +379,15 @@ type operatorCachedRequest struct {
 func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (OperatorMachineChannelResult, error) {
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return OperatorMachineChannelResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
 		return OperatorMachineChannelResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorMachineChannelResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	operation := "machine-channel:" + req.MachineID
@@ -415,13 +415,13 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 	switch {
 	case err == nil:
 		if cached.Operation != operation || cached.Digest != req.RequestDigest {
-			detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
+			detail := idempotencyConflictDetail
 			auditTarget := req.Channel
 			if auditTarget == "none" {
 				auditTarget = ""
 			}
 			populateMachineChannelAudit(tx, &audit, req.MachineID, auditTarget)
-			audit.OK, audit.Detail = false, "idempotency conflict："+detail
+			audit.OK, audit.Detail = false, idempotencyConflictAudit
 			if err := s.recordAuditTx(tx, audit); err != nil {
 				return OperatorMachineChannelResult{}, fmt.Errorf("store: record operator idempotency conflict audit: %w", err)
 			}
@@ -442,7 +442,7 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 			}
 			populateMachineChannelAudit(tx, &audit, req.MachineID, auditTarget)
 			audit.OK = false
-			audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + cached.ErrorDetail.String
+			audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + cached.ErrorDetail.String
 			if err := s.recordAuditTx(tx, audit); err != nil {
 				return OperatorMachineChannelResult{}, fmt.Errorf("store: record rejected operator replay audit: %w", err)
 			}
@@ -464,7 +464,7 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 		audit.Subject = result.DisplayName
 		audit.Reason = auditChannelLabel(result.PreviousChannel) + " → " + auditChannelLabel(result.Channel)
 		audit.OK = true
-		audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次改 state 或 revision"
+		audit.Detail = OperatorIdempotencyReplayPrefix + "the state and revision were not changed again"
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineChannelResult{}, fmt.Errorf("store: record successful operator replay audit: %w", err)
 		}
@@ -503,10 +503,10 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 	case "none":
 		targetChannel = ""
 	default:
-		return reject(OperatorCodeBadChannel, "channel 只接受 canary、stable 或 none")
+		return reject(OperatorCodeBadChannel, "channel must be canary, stable or none.")
 	}
 	if req.ExpectedRevision == nil {
-		return reject(OperatorCodePreconditionRequired, "expected_revision 不可省略")
+		return reject(OperatorCodePreconditionRequired, "expected_revision is required.")
 	}
 
 	var displayName string
@@ -515,7 +515,7 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 	if err := tx.QueryRow(`SELECT display_name,channel,channel_revision,retired_at
 	 FROM machine_registry WHERE machine_id=?`, req.MachineID).Scan(&displayName, &current, &revision, &retiredAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return reject(OperatorCodeMachineNotFound, "找不到 machine "+req.MachineID)
+			return reject(OperatorCodeMachineNotFound, "Machine not found: "+req.MachineID)
 		}
 		return OperatorMachineChannelResult{}, fmt.Errorf("store: inspect operator machine channel: %w", err)
 	}
@@ -524,15 +524,15 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 	audit.Reason = auditChannelLabel(currentChannel) + " → " + auditChannelLabel(targetChannel)
 	if retiredAt.Valid {
 		return reject(OperatorCodeMachineRetired,
-			fmt.Sprintf("%s 已在 %s 退役；先放回分母，才能變更 channel", displayName, retiredAt.String))
+			fmt.Sprintf("%s was retired at %s. Reactivate it before changing its channel.", displayName, retiredAt.String))
 	}
 	if req.ConfirmDisplayName != displayName {
 		return reject(OperatorCodeConfirmationMismatch,
-			fmt.Sprintf("確認欄位打的是 %q，不是 %q", req.ConfirmDisplayName, displayName))
+			fmt.Sprintf("The confirmation field has %q, not %q.", req.ConfirmDisplayName, displayName))
 	}
 	if *req.ExpectedRevision != revision {
 		return reject(OperatorCodePreconditionFailed,
-			fmt.Sprintf("channel revision 是 %d，不是 request 預期的 %d；請重新讀取機器後再試", revision, *req.ExpectedRevision))
+			fmt.Sprintf("The channel revision is %d, not the %d the request expected. Reload the machine and try again.", revision, *req.ExpectedRevision))
 	}
 
 	var observed bool
@@ -557,7 +557,7 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 		}
 		if active {
 			return reject(OperatorCodeMachineActiveJob,
-				fmt.Sprintf("%s 仍有未終態 job；請先讓工作單結束，再把 channel 從 %q 改成 %q",
+				fmt.Sprintf("%s has a job that has not finished. Change the channel from %q to %q once it finishes.",
 					req.MachineID, currentChannel, targetChannel))
 		}
 		res, err := tx.Exec(`UPDATE machine_registry
@@ -609,7 +609,7 @@ func populateMachineChannelAudit(tx dbTx, audit *AuditEntry, machineID, target s
 
 func auditChannelLabel(channel string) string {
 	if channel == "" {
-		return "未指派"
+		return "none"
 	}
 	return channel
 }

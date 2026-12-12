@@ -74,21 +74,21 @@ type signalCheck struct {
 var signalChecks = []signalCheck{
 	{
 		table: "machine_checkins", column: "observation_age_seconds",
-		what: "agent 在線，但 observation_age_seconds 未更新",
+		what: "The agent is online, but observation_age_seconds is not updating.",
 	},
 	{
 		table: "machine_checkins", column: "agent_started_at",
 		// ⚠ 這一欄只檢查 NULL。舊版 agent 不送它，而那正是要抓的情況：
 		// 那些機器的 crash-loop 偵測是關著的。
-		what: "agent_started_at 未更新；重啟迴圈偵測停用",
+		what: "agent_started_at is not updating, so restart-loop detection is off.",
 	},
 	{
 		table: "machine_checkins", column: "clock_skew_seconds",
-		what: "clock_skew_seconds 未更新；時鐘漂移偵測停用",
+		what: "clock_skew_seconds is not updating, so clock drift detection is off.",
 	},
 	{
 		table: "ticket_occupancy_observation", column: "provider",
-		what: "provider 未更新；額度占用缺少供應商",
+		what: "provider is not updating, so ticket usage has no provider.",
 	},
 }
 
@@ -177,8 +177,8 @@ func (s *Store) DeadSignals(now time.Time) ([]DeadSignal, error) {
 			}
 			out = append(out, DeadSignal{
 				MachineID: id, DisplayName: name, Table: c.table, Column: c.column, Rows: n,
-				Reason: fmt.Sprintf("最近 6 小時的 %d 筆裡，%s 每一筆都是空的。%s",
-					n, c.column, c.what),
+				Reason: fmt.Sprintf("%s is empty in all %d records from the last 6 hours. %s",
+					c.column, n, c.what),
 			})
 		}
 		if err := rows.Err(); err != nil {

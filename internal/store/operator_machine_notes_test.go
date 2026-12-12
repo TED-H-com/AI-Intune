@@ -54,7 +54,7 @@ func TestOperatorMachineNotesPreviewApplyReplayAndClearWithoutCopyingTextToEvide
 		t.Fatal(err)
 	}
 	if strings.Contains(receipt, preview.Notes) || strings.Contains(auditDetail, preview.Notes) ||
-		auditDetail != "名冊備註已更新；機器設定與 agent 不變" {
+		auditDetail != "Registry notes updated. Machine settings and the agent are unchanged." {
 		t.Fatalf("note leaked into durable evidence receipt=%q audit=%q", receipt, auditDetail)
 	}
 	replay, err := st.ApplyOperatorMachineNotes(req)

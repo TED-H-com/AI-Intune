@@ -437,8 +437,8 @@ func TestStablePromotionPreviewFailsClosedWhenHostTimezoneCannotBeLoaded(t *test
 			if err != nil {
 				t.Fatalf("timezone failure should materialize as a locked decision: %v", err)
 			}
-			if decision.Allowed || !strings.Contains(decision.Summary(), "Hub 主機時區不可用") ||
-				!strings.Contains(decision.Summary(), "完整工作天") {
+			if decision.Allowed || !strings.Contains(decision.Summary(), "The Hub host time zone is unavailable") ||
+				!strings.Contains(decision.Summary(), "complete business days") {
 				t.Fatalf("timezone failure did not fail closed: %s", decision.Summary())
 			}
 		})

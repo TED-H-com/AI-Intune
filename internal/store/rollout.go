@@ -635,7 +635,7 @@ func (s *Store) previewStableOpenClawPromotion(version, digest string, now time.
 	loc, err := loadLocation()
 	if err != nil {
 		return rollout.PromoteDecision{Reasons: []string{
-			fmt.Sprintf("Hub 主機時區不可用，不能判斷完整工作天：%v", err),
+			fmt.Sprintf("The Hub host time zone is unavailable, so complete business days cannot be counted: %v", err),
 		}}, nil
 	}
 	return s.previewStableOpenClawPromotionAt(version, digest, now, loc)
@@ -719,10 +719,12 @@ func createDeploymentTx(tx dbTx, n NewDeployment, now time.Time) (Deployment, []
 		return Deployment{}, nil, errors.New("store: deployment first batch is empty")
 	}
 	kind := HubDeploymentCreated
-	detail := fmt.Sprintf("deployment %s created；channel=%s；第一批 %d 張單", d.DeploymentID, d.Channel, len(jobs))
+	// The detail is key=value evidence; the console words the event from its
+	// kind in the reader's language.
+	detail := fmt.Sprintf("deployment=%s channel=%s first_batch_jobs=%d", d.DeploymentID, d.Channel, len(jobs))
 	if d.RetryOf != "" {
 		kind = HubDeploymentRetried
-		detail = fmt.Sprintf("deployment %s retried from %s；第一批 %d 張新單", d.DeploymentID, d.RetryOf, len(jobs))
+		detail = fmt.Sprintf("deployment=%s retry_of=%s first_batch_jobs=%d", d.DeploymentID, d.RetryOf, len(jobs))
 	}
 	if _, err := tx.Exec(`INSERT INTO hub_events (at,kind,detail) VALUES (?,?,?)`,
 		fmtTime(now), kind, detail); err != nil {
@@ -1964,7 +1966,7 @@ func (s *Store) abandonDeploymentTx(tx dbTx, id string, now time.Time) (Deployme
 	if err := recordDeploymentSoakBoundaryTx(tx, d.DeploymentID); err != nil {
 		return Deployment{}, err
 	}
-	detail := fmt.Sprintf("deployment %s 明確 abandon；paused → finished；未開批次不再開", id)
+	detail := fmt.Sprintf("deployment=%s from=paused to=finished", id)
 	if _, err := tx.Exec(`INSERT INTO hub_events (at,kind,detail) VALUES (?,?,?)`,
 		fmtTime(now), HubDeploymentAbandoned, detail); err != nil {
 		return Deployment{}, fmt.Errorf("store: record deployment abandon event: %w", err)
@@ -2047,7 +2049,7 @@ func (s *Store) PauseDeploymentAtBoundary(id string, expectedOpenedBatch int, ki
 		id, expectedOpenedBatch, kind, reason, fmtTime(now)); err != nil {
 		return false, fmt.Errorf("store: record deployment boundary pause: %w", err)
 	}
-	detail := fmt.Sprintf("deployment %s 在 batch %d 後被安全閘門停住；kind=%s；%s",
+	detail := fmt.Sprintf("deployment=%s after_batch=%d kind=%s reason=%s",
 		id, expectedOpenedBatch, kind, reason)
 	if _, err := tx.Exec(`INSERT INTO hub_events (at,kind,detail) VALUES (?,?,?)`,
 		fmtTime(now), HubDeploymentBoundaryPaused, detail); err != nil {
@@ -2248,10 +2250,10 @@ func (s *Store) continueDeploymentTx(tx dbTx, id string, now time.Time, policy d
 	}
 	d.ControlRevision++
 	kind := HubDeploymentContinued
-	detail := fmt.Sprintf("deployment %s Continue next batch；開了 %d 張單", id, len(jobs))
+	detail := fmt.Sprintf("deployment=%s opened_jobs=%d", id, len(jobs))
 	if policy.SkipFailedBatch {
 		kind = HubDeploymentSkippedFailedBatch
-		detail = fmt.Sprintf("deployment %s skip failed batch；reason=%s；開了 %d 張單；失敗的工作單不重開", id, policy.SkipReason, len(jobs))
+		detail = fmt.Sprintf("deployment=%s skipped_failed_batch=true reason=%s opened_jobs=%d", id, policy.SkipReason, len(jobs))
 	}
 	eventAt := now.UTC()
 	if d.FinishedAt != nil {

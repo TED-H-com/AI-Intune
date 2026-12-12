@@ -198,34 +198,42 @@ func operatorCodeValues(t *testing.T) []string {
 	return codes
 }
 
-// The four families below keep the bare sentence in the idempotency receipt
-// and compare it on replay, so each sentence they write needs its earlier
-// form, and a legacy entry whose key no longer matches a sentence would let
-// old rows fail without a word.
+// The families below keep the bare sentence in the idempotency receipt and
+// compare it on replay, so each sentence they write needs its earlier form,
+// and a legacy entry whose key no longer matches a sentence would let old
+// rows fail without a word.
 func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 	families := map[string]func(string) (string, bool){
 		"device sync":       canonicalOperatorDeviceSyncRejectionDetail,
 		"diagnostic noop":   canonicalOperatorDiagnosticNoopRejectionDetail,
 		"machine lifecycle": canonicalOperatorMachineLifecycleRejectionDetail,
 		"enrollment limit":  canonicalEnrollmentLimitRejectionDetail,
+		"retention cleanup": canonicalOperatorRetentionRejectionDetail,
+		"restore drill":     restoreDrillRejectionDetail,
 	}
 	written := make(map[string]bool)
+	check := func(family, code, sentence string) {
+		written[sentence] = true
+		legacy, ok := legacyText[sentence]
+		if !ok {
+			t.Errorf("%s %s: %q has no earlier form in legacyText", family, code, sentence)
+			return
+		}
+		if !containsChineseText(legacy) || containsChineseText(sentence) {
+			t.Errorf("%s %s: legacyText[%q] = %q, want an English key and the earlier Chinese sentence",
+				family, code, sentence, legacy)
+		}
+	}
 	for family, canonical := range families {
 		for _, code := range operatorCodeValues(t) {
-			sentence, ok := canonical(code)
-			if !ok {
-				continue
+			if sentence, ok := canonical(code); ok {
+				check(family, code, sentence)
 			}
-			written[sentence] = true
-			legacy, ok := legacyText[sentence]
-			if !ok {
-				t.Errorf("%s %s: %q has no earlier form in legacyText", family, code, sentence)
-				continue
-			}
-			if !containsChineseText(legacy) || containsChineseText(sentence) {
-				t.Errorf("%s %s: legacyText[%q] = %q, want an English key and the earlier Chinese sentence",
-					family, code, sentence, legacy)
-			}
+		}
+	}
+	for code, sentences := range tailnetPeerIgnoreRejections {
+		for _, sentence := range sentences {
+			check("tailnet peer ignore", code, sentence)
 		}
 	}
 	for sentence := range legacyText {
@@ -476,4 +484,150 @@ func TestOperatorVerificationAssignmentReplaysRejectionWrittenInChinese(t *testi
 		OperatorCodePreviewRequired, "preview_digest 不可省略；請先重新預覽")
 	_, err = s.ApplyOperatorVerificationAssignment(req)
 	wantReplayedCode(t, err, OperatorCodePreviewRequired, "The original request had no preview_digest.")
+}
+
+func TestAuditReadsClassifyMarkersWrittenInChinese(t *testing.T) {
+	st := newTestStore(t)
+	for _, entry := range []AuditEntry{
+		{Action: AuditMachineChannel, Subject: "replayed", SourceAddr: "100.64.0.7",
+			Detail: OperatorIdempotencyReplayPrefix + "the state and revision were not changed again"},
+		{Action: AuditMachineChannel, Subject: "refused", SourceAddr: "100.64.0.7",
+			Detail: OperatorTransportRejectionPrefix + "BAD_REQUEST: body is not JSON"},
+		{Action: AuditMachineChannel, Subject: "decided"},
+	} {
+		if err := st.RecordAudit(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for subject, row := range map[string][2]string{
+		"replayed": {"idempotency replay；沒有再次改 state 或 revision", "100.64.0.7"},
+		"refused":  {"operator transport rejection；BAD_REQUEST: body is not JSON", "100.64.0.7"},
+		"decided":  {"", "(呼叫端沒有傳來源位址)"},
+	} {
+		if _, err := st.DB().Exec(`UPDATE audit_log SET detail=NULLIF(?,''),source_addr=? WHERE subject=?`,
+			row[0], row[1], subject); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := st.ListAuditReads(AuditReadFilter{Limit: 10})
+	if err != nil || len(page.Items) != 3 {
+		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	for _, item := range page.Items {
+		replay, refused, missing := item.IsOperatorReplay(), item.IsOperatorTransportRejection(),
+			IsAuditMissingSourceAddr(item.SourceAddr)
+		if replay != (item.Subject == "replayed") || refused != (item.Subject == "refused") ||
+			missing != (item.Subject == "decided") {
+			t.Errorf("%s: replay=%v transport rejection=%v missing source=%v", item.Subject, replay, refused, missing)
+		}
+	}
+}
+
+func TestOperatorDeviceSyncReplaysAuditWrittenWithChineseMarkers(t *testing.T) {
+	st, machineID, _ := deviceSyncFixture(t)
+	preview, err := st.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := deviceSyncRequest(machineID, preview, "device-sync-chinese-markers")
+	req.Audit.SourceAddr = ""
+	req.Audit.UserAgent = "Mozilla/5.0 " + strings.Repeat("(extension) ", 30)
+	original, err := st.ApplyOperatorDeviceSync(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`UPDATE audit_log SET source_addr=?,user_agent=? WHERE idempotency_key=?`,
+		"(呼叫端沒有傳來源位址)", req.Audit.UserAgent[:200]+"…（已截斷）", req.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := st.ApplyOperatorDeviceSync(req)
+	if err != nil || !replay.Replayed || replay.JobID != original.JobID {
+		t.Fatalf("replay=%+v err=%v", replay, err)
+	}
+}
+
+func TestTailnetPeerIgnoreReplaysARejectionWrittenInChinese(t *testing.T) {
+	st := newTestStore(t)
+	now := time.Date(2026, 9, 10, 18, 0, 0, 0, time.UTC)
+	st.nowFn = func() time.Time { return now }
+	req := tailnetIgnoreStoreRequest(now)
+	req.ExpectedRevision = 7
+	req.IdempotencyKey = "tailnet-chinese-rejection"
+	if _, err := st.ApplyOperatorTailnetPeerIgnore(req); err == nil {
+		t.Fatal("a stale revision was accepted")
+	}
+	const earlier = "忽略規則 revision 已變更；請重新預覽"
+	if _, err := st.db.Exec(`UPDATE operator_idempotency SET error_detail=? WHERE idempotency_key=?`,
+		earlier, req.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=?`,
+		earlier, req.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	_, err := st.ApplyOperatorTailnetPeerIgnore(req)
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodePreconditionFailed ||
+		rejection.Detail != earlier {
+		t.Fatalf("replay rejection=%#v err=%v", rejection, err)
+	}
+}
+
+func TestRetentionReplaysARejectionWrittenInChinese(t *testing.T) {
+	st, now, preview := retentionFixture(t)
+	if _, err := st.Prune(now, DefaultRetention(), false); err != nil {
+		t.Fatal(err)
+	}
+	req := retentionApplyRequest(preview)
+	req.IdempotencyKey = "retention-chinese-rejection"
+	req.RequestDigest = OperatorPruneSemanticDigest(req)
+	if _, err := st.ApplyOperatorPrune(req); err == nil {
+		t.Fatal("a stale retention revision was accepted")
+	}
+	const earlier = "retention revision 已變更；請重新預覽"
+	for _, table := range []string{"operator_idempotency SET error_detail", "audit_log SET detail"} {
+		if _, err := st.db.Exec(`UPDATE `+table+`=? WHERE idempotency_key=?`, earlier, req.IdempotencyKey); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := st.ApplyOperatorPrune(req)
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodePreconditionFailed {
+		t.Fatalf("replay rejection=%#v err=%v", rejection, err)
+	}
+}
+
+func TestRestoreDrillReplaysRowsWrittenInChinese(t *testing.T) {
+	st := newTestStore(t)
+	st.nowFn = func() time.Time { return time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC) }
+	first := restoreDrillTestRequest("restore-drill-chinese-1", "d")
+	created, err := st.ApplyOperatorRestoreDrill(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlierSuccess := "queued operation_id=" + created.Operation.OperationID + "，backup=" +
+		first.Prepared.Backup.Name + "，sha256=" + first.Prepared.Backup.SHA256
+	if _, err := st.db.Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=?`,
+		earlierSuccess, first.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	if replay, err := st.ApplyOperatorRestoreDrill(first); err != nil || !replay.Replayed {
+		t.Fatalf("success replay=%+v err=%v", replay, err)
+	}
+
+	second := restoreDrillTestRequest("restore-drill-chinese-2", "e")
+	if _, err := st.ApplyOperatorRestoreDrill(second); err == nil {
+		t.Fatal("a second drill was accepted while one is queued")
+	}
+	earlierRejection := restoreDrillRejectPrefix + OperatorCodeRestoreDrillActive + "；已有還原演練正在排隊或執行"
+	for _, table := range []string{"operator_idempotency SET error_detail", "audit_log SET detail"} {
+		if _, err := st.db.Exec(`UPDATE `+table+`=? WHERE idempotency_key=?`, earlierRejection, second.IdempotencyKey); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = st.ApplyOperatorRestoreDrill(second)
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodeRestoreDrillActive {
+		t.Fatalf("rejection replay=%#v err=%v", rejection, err)
+	}
 }

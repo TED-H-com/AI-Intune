@@ -120,15 +120,38 @@ const (
 // These prefixes are persisted classification markers for the legacy audit
 // schema. They must stay at the beginning of Detail because Detail is bounded.
 // A future structured outcome column can replace them without changing the UI.
+// Rows written before the Store's text was English carry the forms in
+// legacy_text.go, so read them with the Is*Detail functions below.
 const (
-	OperatorTransportRejectionPrefix = "operator transport rejection；"
-	OperatorIdempotencyReplayPrefix  = "idempotency replay；"
-	OperatorBoundaryDenialPrefix     = "operator boundary denial；"
+	OperatorTransportRejectionPrefix = "operator transport rejection; "
+	OperatorIdempotencyReplayPrefix  = "idempotency replay; "
+	OperatorBoundaryDenialPrefix     = "operator boundary denial; "
 )
 
+// IsOperatorReplayDetail reports whether an audit detail records an
+// idempotency replay.
+func IsOperatorReplayDetail(detail string) bool {
+	return strings.HasPrefix(detail, OperatorIdempotencyReplayPrefix) ||
+		strings.HasPrefix(detail, legacyOperatorIdempotencyReplayPrefix)
+}
+
+// IsOperatorTransportRejectionDetail reports whether an audit detail records a
+// request refused before it reached the domain.
+func IsOperatorTransportRejectionDetail(detail string) bool {
+	return strings.HasPrefix(detail, OperatorTransportRejectionPrefix) ||
+		strings.HasPrefix(detail, legacyOperatorTransportRejectionPrefix)
+}
+
 // AuditMissingSourceAddr is the persisted source_addr of a row whose caller
-// passed none. Consoles show it as a typed state, not as an address.
-const AuditMissingSourceAddr = "(呼叫端沒有傳來源位址)"
+// passed none. Consoles show it as a typed state, not as an address; read it
+// with IsAuditMissingSourceAddr.
+const AuditMissingSourceAddr = "(caller sent no source address)"
+
+// IsAuditMissingSourceAddr reports whether a persisted source_addr is the
+// marker for a caller that passed none.
+func IsAuditMissingSourceAddr(addr string) bool {
+	return addr == AuditMissingSourceAddr || addr == legacyAuditMissingSourceAddr
+}
 
 // AuditEntry 是一筆紀錄。
 type AuditEntry struct {
@@ -310,7 +333,7 @@ func auditIdempotencyKey(key string) string {
 		return key
 	}
 	sum := sha256.Sum256([]byte(key))
-	return fmt.Sprintf("invalid-key-sha256:%x（原值 %d bytes，未保存）", sum, len(key))
+	return fmt.Sprintf("invalid-key-sha256:%x (original %d bytes, not stored)", sum, len(key))
 }
 
 func outcomeOf(ok bool) string {
@@ -320,12 +343,19 @@ func outcomeOf(ok bool) string {
 	return "failed"
 }
 
+// auditTruncationMarker ends audit text cut to its bound.
+const auditTruncationMarker = "… (truncated)"
+
 func truncAudit(s string, max int) string {
+	return truncAuditWith(s, max, auditTruncationMarker)
+}
+
+func truncAuditWith(s string, max int, marker string) string {
 	r := []rune(s)
 	if len(r) <= max {
 		return s
 	}
-	return string(r[:max]) + "…（已截斷）"
+	return string(r[:max]) + marker
 }
 
 // AuditLimit 是畫面上最多列幾筆。

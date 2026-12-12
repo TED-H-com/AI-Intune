@@ -288,7 +288,21 @@ var messages = map[string]message{
 	"signins.refusal.ended":           {"This sign-in has ended, or its code was already sent.", "這個登入已結束，或代碼已經送出。"},
 
 	// Store refusals the console shows in both languages.
-	"store.refusal.bad_lifecycle": {"A device can only be set to Active or Retired. Choose one of them and preview again.", "機器只能設為使用中或已退役；請擇一後重新預覽。"},
+	"store.refusal.bad_lifecycle":     {"A device can only be set to Active or Retired. Choose one of them and preview again.", "機器只能設為使用中或已退役；請擇一後重新預覽。"},
+	"store.refusal.bad_channel":       {"This action does not accept that channel. Choose one of the listed channels and preview again.", "這個操作不接受該 channel；請選擇列出的 channel 後重新預覽。"},
+	"store.refusal.bad_assigned_user": {"Choose a user from the roster, or none, and preview again.", "請從名冊選擇使用者或 none，然後重新預覽。"},
+
+	// Store sentences the console words itself, keyed by code or stable field.
+	"store.openclaw.install_missing":       {"The OpenClaw install directory is missing.", "OpenClaw 安裝目錄不存在。"},
+	"store.openclaw.unit_missing":          {"The OpenClaw gateway systemd unit is missing.", "OpenClaw gateway 的 systemd unit 不存在。"},
+	"store.openclaw.no_main_pid":           {"The OpenClaw gateway is not running.", "OpenClaw gateway 沒有在執行。"},
+	"store.openclaw.version_mismatch":      {"The running OpenClaw gateway and its systemd unit point at different versions.", "執行中的 OpenClaw gateway 與 systemd unit 指向不同版本。"},
+	"store.openclaw.database_missing":      {"The OpenClaw state database is missing.", "OpenClaw 狀態資料庫不存在。"},
+	"store.openclaw.never_ran":             {"OpenClaw has never run a task.", "OpenClaw 從未執行過任務。"},
+	"store.hub_event.created":              {"Deployment created", "部署已建立"},
+	"store.hub_event.retried":              {"Deployment retried", "部署已重試"},
+	"store.hub_event.continued":            {"Deployment continued to the next batch", "部署已繼續下一批"},
+	"store.hub_event.skipped_failed_batch": {"Failed batch skipped", "已略過失敗批次"},
 
 	// Device enrollment: enrollment.html.
 	"enrollment.heading":                   {"Device enrollment", "裝置註冊"},
