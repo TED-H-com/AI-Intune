@@ -1836,7 +1836,7 @@ func TestNeverReportedMachineHasNoNextCheckin(t *testing.T) {
 func TestRunSummariesAppearVerbatim(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	if !strings.Contains(body, "我沒辦法連上 API，所以這次沒有做任何事。") {
 		t.Error("摘要原文沒有出現在畫面上")
@@ -1875,7 +1875,7 @@ func TestMachinePageRendersTypedFreeTextEvidenceWithoutOverclaiming(t *testing.T
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, want := range []string{
 		"Journal 讀取失敗", "最近一小時 0 行", "最近一小時說了", "本輪未收集 journal", "missing.service",
 		"已截斷至 16 KiB", "含已替換的控制／非法字元", "active/running", "7",
@@ -1931,7 +1931,7 @@ func TestMachinePageSaysWhichEvidenceListsWereCutShort(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	systemdMessage := "systemd unit 超過顯示上限；共 102 個可解析 unit。"
 	missingJournalMessage := "未收集 journal 的 unit 超過顯示上限；共 101 個。"
 	journalMessage := "journal evidence 超過顯示上限"
@@ -1965,7 +1965,7 @@ func TestMachinePageSaysWhichEvidenceListsWereCutShort(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	allHeardBody := get(t, s, "/machines/"+allHeardID)
+	allHeardBody := getInLanguage(t, s, "/machines/"+allHeardID, "zh-Hant")
 	allHeardSystemdMessage := "systemd unit 超過顯示上限；共 102 個可解析 unit。"
 	allHeardJournalMessage := "journal evidence 超過顯示上限；共 102 個可解析 unit。"
 	allHeardMissingJournalMessage := "未收集 journal 的 unit 超過顯示上限"
@@ -2001,7 +2001,7 @@ func TestMachinePageSaysWhichEvidenceListsWereCutShort(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mixedBody := get(t, s, "/machines/"+mixedID)
+	mixedBody := getInLanguage(t, s, "/machines/"+mixedID, "zh-Hant")
 	mixedSystemdMessage := "systemd unit 超過顯示上限；共 150 個可解析 unit。"
 	mixedJournalMessage := "journal evidence 超過顯示上限；共 101 個可解析 unit。"
 	mixedMissingJournalMessage := "未收集 journal 的 unit 超過顯示上限"
@@ -2059,7 +2059,7 @@ func TestMachinePageAdmitsEveryOversizeEvidenceList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	runSummariesMessage := "摘要超過顯示上限；這裡保留 OpenClaw 的原始順序，只顯示前 100 筆。"
 	occupancyMessage := "顯示前 100 組 provider/source。"
 	credentialsMessage := "憑證超過顯示上限，只顯示前 100 家。"
@@ -2104,7 +2104,7 @@ func TestMachinePageAdmitsEveryOversizeEvidenceList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	oneBody := get(t, s, "/machines/"+oneID)
+	oneBody := getInLanguage(t, s, "/machines/"+oneID, "zh-Hant")
 	if !strings.Contains(oneBody, cliToolsMessage) {
 		t.Errorf("只有 CLI 工具清單被截斷，畫面卻沒說 %q；body 長度為 %d。",
 			cliToolsMessage, len(oneBody))
@@ -2143,7 +2143,7 @@ func TestVersionConflictShowsEveryNumber(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, v := range []string{"1.0.3", "1.0.13"} {
 		if !strings.Contains(body, v) {
 			t.Errorf("矛盾的版本 %s 沒有顯示出來 —— 畫面挑了一個當答案", v)
@@ -2172,7 +2172,7 @@ func TestInstalledVersusRunningIsSpelledOut(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "PATH 與執行中的安裝不同") {
 		t.Error("沒有把安裝與執行中的檔案不一致講出來")
 	}
@@ -2202,7 +2202,7 @@ func TestMachinePageQualifiesCLIRunningReasonByProcessScan(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	cli := sectionOf(t, get(t, s, "/machines/"+id), "<h2>CLI 工具</h2>", "<h2>它該做到什麼</h2>")
+	cli := sectionOf(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"), "<h2>CLI 工具</h2>", "<h2>它該做到什麼</h2>")
 	row := func(name string) string {
 		t.Helper()
 		anchor := strings.Index(cli, "<td>"+name+"</td>")
@@ -2576,13 +2576,15 @@ func renderDashboardWithTailnet(t *testing.T, res tailnet.Result, deployments ..
 // 那兩件事差很遠 —— 本機檔案裡沒有任何欄位能表達
 // 「伺服器端把 session 踢掉了」。
 func TestCredentialNeverClaimsItWorks(t *testing.T) {
-	body := stripTags(machinePageWithCreds(t))
-	for _, banned := range []string{
-		"Logged in", "logged in", "已登入", "登入正常", "憑證正常", "可以使用", "驗證通過",
-	} {
-		if strings.Contains(body, banned) {
-			t.Errorf("畫面上出現「%s」—— 那是在替一張沒有被驗證過的票背書\n%s",
-				banned, around(body, banned))
+	for _, language := range []string{"en", "zh-Hant"} {
+		body := stripTags(machinePageWithCreds(t, language))
+		for _, banned := range []string{
+			"Logged in", "logged in", "已登入", "登入正常", "憑證正常", "可以使用", "驗證通過",
+		} {
+			if strings.Contains(body, banned) {
+				t.Errorf("%s 畫面上出現「%s」—— 那是在替一張沒有被驗證過的票背書\n%s",
+					language, banned, around(body, banned))
+			}
 		}
 	}
 }
@@ -2593,7 +2595,7 @@ func TestCredentialNeverClaimsItWorks(t *testing.T) {
 // 前者看起來像「這一格不重要」，後者是「這件事我們根本沒做過」。
 // 這是 2026-09-03 那四個 bug 的同一個形狀（PHASE1 §5.9）。
 func TestCredentialShowsHowItKnows(t *testing.T) {
-	body := stripTags(machinePageWithCreds(t))
+	body := stripTags(machinePageWithCreds(t, "zh-Hant"))
 	for _, want := range []string{"怎麼知道的", "從未驗證"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("憑證那一段少了「%s」：\n%s", want, firstLines(body, 60))
@@ -2663,7 +2665,7 @@ func TestCredentialPageExplainsVerificationMethod(t *testing.T) {
 		if err := st.RecordObservation(id, b, now); err != nil {
 			t.Fatalf("record file parse credential: %v", err)
 		}
-		body := stripTags(get(t, s, "/machines/"+id))
+		body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 		for _, want := range []string{"有憑證，還沒到期", "從未驗證", "只讀了本機檔案"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("file parse credential page missing %q: %s", want, firstLines(body, 60))
@@ -2684,7 +2686,7 @@ func TestCredentialPageExplainsVerificationMethod(t *testing.T) {
 		if err := st.RecordObservation(id, b, now); err != nil {
 			t.Fatalf("record live request credential: %v", err)
 		}
-		body := stripTags(get(t, s, "/machines/"+id))
+		body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 		if !strings.Contains(body, "打了一個真實請求") {
 			t.Errorf("live request credential page missing verification label: %s", firstLines(body, 60))
 		}
@@ -2699,7 +2701,7 @@ func TestCredentialPageExplainsVerificationMethod(t *testing.T) {
 		if err := st.RecordObservation(id, b, now); err != nil {
 			t.Fatalf("record legacy credential: %v", err)
 		}
-		body := stripTags(get(t, s, "/machines/"+id))
+		body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 		if !strings.Contains(body, "來源不明（舊觀測）") {
 			t.Errorf("legacy credential page missing verification label: %s", firstLines(body, 60))
 		}
@@ -2728,7 +2730,7 @@ func TestMachinePageRendersTypedCredentialAndOccupancyWithoutPrivateIdentifiers(
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, want := range []string{
 		"openai", "cron_run_logs", "main", "2 個回合中，1 個未記錄供應商",
 		"目前有選中的帳號（識別碼不揭露）", "共 2 個，會被熱抽換", "codex",
@@ -2749,7 +2751,7 @@ func TestMachinePageRendersTypedCredentialAndOccupancyWithoutPrivateIdentifiers(
 }
 
 // machinePageWithCreds 造一台帶各種憑證狀態的機器，然後把單機頁算出來。
-func machinePageWithCreds(t *testing.T) string {
+func machinePageWithCreds(t *testing.T, acceptLanguage string) string {
 	t.Helper()
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
@@ -2770,7 +2772,7 @@ func machinePageWithCreds(t *testing.T) string {
 	if err := st.RecordObservation(id, b, now); err != nil {
 		t.Fatalf("record: %v", err)
 	}
-	return get(t, s, "/machines/"+id)
+	return getInLanguage(t, s, "/machines/"+id, acceptLanguage)
 }
 
 // TestCredentialTableShowsPeerRefreshEvidence 守的是跨機器證據真的走到詳細頁，
@@ -2798,7 +2800,7 @@ func TestCredentialTableShowsPeerRefreshEvidence(t *testing.T) {
 	record(peerID, now.Add(-10*time.Minute), now.Add(-9*time.Hour))
 	record(peerID, now.Add(-30*time.Second), now.Add(-time.Hour))
 
-	body := get(t, s, "/machines/"+targetID)
+	body := getInLanguage(t, s, "/machines/"+targetID, "zh-Hant")
 	if !strings.Contains(body, "同一家在 samplehub1 續了 <b>1</b> 次") {
 		t.Errorf("詳細頁少了同儕續期證據：\n%s", firstLines(body, 80))
 	}
@@ -2850,7 +2852,7 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 	statusBody := stripTags(reasonSpan.ReplaceAllString(rendered, ""))
 	for _, cs := range all {
 		if strings.Contains(statusBody, string(cs)) {
-			t.Errorf("畫面上出現了原始代號 %q —— 那代表 credLabel 沒認得它，"+
+			t.Errorf("畫面上出現了原始代號 %q —— 那代表 credLabelID 沒認得它，"+
 				"人看到的會是 expires_soon 而不是「即將過期」", cs)
 		}
 	}
@@ -2858,11 +2860,15 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 
 func credWord(t *testing.T, cs model.CredStatus) string {
 	t.Helper()
-	fn, ok := funcs["credLabel"].(func(model.CredStatus) string)
+	fn, ok := funcs["credLabelID"].(func(model.CredStatus) string)
 	if !ok {
-		t.Fatal("credLabel 不見了或簽章變了")
+		t.Fatal("credLabelID 不見了或簽章變了")
 	}
-	return fn(cs)
+	id := fn(cs)
+	if id == "" {
+		t.Fatalf("%s 沒有對應的訊息", cs)
+	}
+	return mustText(t, navigationLocaleTraditionalChinese, id)
 }
 
 // 判準：adapter 碰到未知 CLI 版本 → 畫面上仍看得到 raw version 字串與
@@ -2893,7 +2899,7 @@ func TestUnsupportedToolStillShowsPathAndRawString(t *testing.T) {
 	if err := st.RecordObservation(id, b, now); err != nil {
 		t.Fatalf("record: %v", err)
 	}
-	body := stripTags(get(t, s, "/machines/"+id))
+	body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 
 	for _, want := range []string{"unsupported", "cosmic-otter", "找到 1 個 SQLite 檔"} {
 		if !strings.Contains(body, want) {
@@ -2920,7 +2926,7 @@ func TestMachinePageSaysWhyZeroCronJobsAreQuiet(t *testing.T) {
 		t.Fatalf("寫入排程觀測失敗：%v", err)
 	}
 
-	body := stripTags(get(t, s, "/machines/"+id))
+	body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	want := "排程工作 0"
 	if !strings.Contains(body, want) {
 		t.Errorf("詳細頁沒有說明 0 個排程工作為什麼安靜：\n%s", body)
@@ -2941,7 +2947,7 @@ func TestMachinePageSaysOpenClawDatabaseCouldNotBeRead(t *testing.T) {
 		t.Fatalf("寫入 OpenClaw 資料庫觀測失敗：%v", err)
 	}
 
-	body := stripTags(get(t, s, "/machines/"+id))
+	body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	evidenceStart := strings.Index(body, "安裝與執行")
 	if evidenceStart < 0 {
 		t.Fatal("詳細頁找不到 OpenClaw 證據區")
@@ -2997,7 +3003,7 @@ func TestMachinePageDistinguishesSystemdPresentAbsentAndUnmeasured(t *testing.T)
 		t.Fatalf("寫入 systemd 三態觀測失敗：%v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	absentRow := machineSystemdRowText(t, body, "b-absent.service")
 	if !strings.Contains(absentRow, "沒有這個 unit") {
 		t.Fatalf("systemctl 明確回報不存在的列沒有 absent 文案：%s", absentRow)
@@ -3023,7 +3029,7 @@ func TestMachinePageTreatsLegacySystemdPayloadAsUnmeasured(t *testing.T) {
 		t.Fatalf("寫入舊 agent systemd 觀測失敗：%v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	row := machineSystemdRowText(t, body, "legacy-agent.service")
 	if !strings.Contains(row, "沒有量到這個 unit") || strings.Contains(row, "沒有這個 unit") {
 		t.Fatalf("舊 agent 必須落在 typed unknown：%s", row)
@@ -3129,7 +3135,7 @@ func TestMachinePageShowsOpenClawInstallFacts(t *testing.T) {
 			if err := st.RecordObservation(id, b, now); err != nil {
 				t.Fatalf("寫入 OpenClaw 安裝觀測：%v", err)
 			}
-			body := stripTags(get(t, s, "/machines/"+id))
+			body := stripTags(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 			for _, want := range tt.want {
 				if !strings.Contains(body, want) {
 					t.Errorf("頁面找不到 %q：\n%s", want, body)
@@ -3599,7 +3605,7 @@ VALUES ('agy-1', ?, ?, ?, 'cli_tool', 'agy', ?, 'agent_measurement')`,
 		t.Fatalf("insert: %v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if strings.Contains(body, "沒有安裝") {
 		t.Error("一個正在跑的工具被講成「沒有安裝」")
 	}
@@ -3641,7 +3647,7 @@ VALUES ('shadow-1', ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 		t.Fatalf("insert: %v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "2.1.258") {
 		t.Error("畫面沒有顯示人真的在跑的那個版號")
 	}
@@ -3716,7 +3722,7 @@ VALUES ('wrongenv-1', ?, ?, ?, 'cli_tool', 'grok', ?, 'agent_measurement')`,
 		t.Fatalf("insert: %v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "量測環境：clawctl agent") {
 		t.Error("畫面沒有顯示工具量測環境")
 	}
@@ -3806,7 +3812,7 @@ VALUES ('diskver-1', ?, ?, ?, 'cli_tool', 'openclaw', ?, 'agent_measurement')`,
 		t.Fatalf("insert: %v", err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "問它本人沒答") {
 		t.Error("那一格把「檔案上的版號」講成了「它的版號」。\n" +
 			"實測那台上的 openclaw 起不來（Node 太舊），而 package.json 是全機隊最新的 ——\n" +
@@ -4128,7 +4134,7 @@ func TestAJournalWeCouldNotReadIsNotShownAsSilence(t *testing.T) {
 		Unit: "openclaw-watcher.service", WindowSec: 3600,
 		Err: "Failed to add match: Invalid argument",
 	}})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	if !strings.Contains(body, "Journal 讀取失敗") {
 		t.Fatal("讀取失敗沒有說出來")
@@ -4145,7 +4151,7 @@ func TestSilenceIsNotPresentedAsGoodNews(t *testing.T) {
 	id := journalMachine(t, st, "sampleagent3", []model.UnitJournal{{
 		Unit: "openclaw-watcher.service", WindowSec: 3600, Lines: 0, Shapes: 0,
 	}})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "最近一小時 0 行") {
 		t.Fatal("安靜被當成好消息呈現了")
 	}
@@ -4159,7 +4165,7 @@ func TestATruncatedLineCountSaysItIsALowerBound(t *testing.T) {
 		Truncated: true,
 		Top:       []model.JournalShape{{Count: 996, Example: "sendMessage failed"}},
 	}})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "至少") {
 		t.Fatal("被截斷的行數沒有標成下界")
 	}
@@ -4202,7 +4208,7 @@ func TestJournalTextIsEscapedNotInjected(t *testing.T) {
 func TestNoExpectationsSaysNothingIsBeingChecked(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	if !strings.Contains(body, "沒有產出規則") {
 		t.Fatal("沒有期望設定，畫面卻沒講 —— 空白會被讀成「都通過了」")
@@ -4264,7 +4270,7 @@ func TestEventStreamShowsTheActiveCondition(t *testing.T) {
 			Undeclared:      []model.EventSummary{{Type: "watcher_heartbeat", Count: 32, LastAt: &last}},
 			UndeclaredTotal: 1,
 		})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	if !strings.Contains(body, "baseline_hash_mismatch") {
 		t.Fatal("事件名沒有出現在畫面上")
@@ -4293,7 +4299,7 @@ func TestPartialEventWindowIsDisclosedOnThePage(t *testing.T) {
 			Truncated:   true,
 			CoveredFrom: &from, // 比窗口起點（1 小時前）新 → 沒讀滿
 		})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "事件次數為下界") {
 		t.Fatal("被截斷的事件次數沒有標成下界")
 	}
@@ -4311,7 +4317,7 @@ func TestMalformedEventLinesAreShownOnThePage(t *testing.T) {
 			Declared:  []model.EventSummary{{Type: "baseline_hash_mismatch"}},
 			Malformed: 1440,
 		})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "1440") || !strings.Contains(body, "無法解析") {
 		t.Fatal("讀不懂的行數要出現在畫面上")
 	}
@@ -4335,7 +4341,7 @@ func TestDeclaredEventStreamNotYetMeasuredSaysSo(t *testing.T) {
 	if err := st.RecordObservation(id, b, now); err != nil {
 		t.Fatalf("record: %v", err)
 	}
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "還沒量到") {
 		t.Fatal("宣告了但沒量到，必須跟「量了很安靜」分開講")
 	}
@@ -4609,7 +4615,7 @@ func TestMachinePageSeparatesAnUnmeasuredUptimeFromAFreshBoot(t *testing.T) {
 	}, now); err != nil {
 		t.Fatalf("寫入沒量到 uptime 的心跳失敗：%v；無法驗證頁面不會讓 operator 以為 Mac 一直在重開", err)
 	}
-	unmeasuredBody := get(t, s, "/machines/"+unmeasuredID)
+	unmeasuredBody := getInLanguage(t, s, "/machines/"+unmeasuredID, "zh-Hant")
 	if !strings.Contains(unmeasuredBody, "uptime=unknown") {
 		t.Fatalf("沒量到 uptime 的機器頁沒有 uptime=unknown；operator 會失去 Mac 沒量到的事實")
 	}
@@ -4624,7 +4630,7 @@ func TestMachinePageSeparatesAnUnmeasuredUptimeFromAFreshBoot(t *testing.T) {
 	}, now); err != nil {
 		t.Fatalf("寫入量到 0 uptime 的心跳失敗：%v；無法驗證真正剛開機不會被印成 unknown", err)
 	}
-	freshBootBody := get(t, s, "/machines/"+freshBootID)
+	freshBootBody := getInLanguage(t, s, "/machines/"+freshBootID, "zh-Hant")
 	if !strings.Contains(freshBootBody, "uptime=0s") {
 		t.Fatalf("量到 0 uptime 的機器頁沒有 uptime=0s；真正剛開機被印成 unknown，operator 無法分辨量到的 0")
 	}
