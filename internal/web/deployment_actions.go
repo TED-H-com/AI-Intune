@@ -27,8 +27,8 @@ type deploymentActionReview struct {
 	Reason            string
 	IdempotencyKey    string
 	ApplyPath         string
-	Title             string
-	Button            string
+	Title             localizedText
+	Button            localizedText
 	CapabilityAllowed bool
 }
 
@@ -56,7 +56,7 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "deployment_create_review.html", page{
-		Title: "確認建立 deployment", Nav: "deployments",
+		Title: "確認建立 deployment", TitleText: localized("deployment.create.page"), Nav: "deployments",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		DeploymentCreateReview: &deploymentCreateReview{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
@@ -152,20 +152,27 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 	access := accessFromRequest(r)
 	review := &deploymentActionReview{
 		Preview: preview, ActionView: deploymentActionView(action, preview.Eligibility), Reason: reason, IdempotencyKey: key,
-		ApplyPath: "/deployments/" + id + "/" + action,
-		Title:     strings.ToUpper(action[:1]) + action[1:] + " deployment",
-		Button:    "確認並 " + action, CapabilityAllowed: access.CanOperate,
+		ApplyPath: "/deployments/" + id + "/" + action, CapabilityAllowed: access.CanOperate,
 	}
-	if action == "abandon" {
+	var pageTitle localizedText
+	switch action {
+	case "continue":
+		pageTitle = localized("deployment.action.continue.page")
+		review.Title, review.Button = localized("deployment.action.continue.title"), localized("deployment.action.continue.submit")
+	case "retry":
+		pageTitle = localized("deployment.action.retry.page")
+		review.Title, review.Button = localized("deployment.action.retry.title"), localized("deployment.action.retry.submit")
+	case "abandon":
+		pageTitle = localized("deployment.action.abandon.page")
+		review.Title, review.Button = localized("deployment.action.abandon.title"), localized("deployment.action.abandon.submit")
 		review.CapabilityAllowed = access.CanAdmin
-	}
-	if action == "skip_failed_batch" {
+	case "skip_failed_batch":
+		pageTitle = localized("deployment.action.skip.page")
 		review.ApplyPath = "/deployments/" + id + "/skip-failed-batch"
-		review.Title = "skip failed batch"
-		review.Button = "skip failed batch"
+		review.Title, review.Button = localized("deployment.skip.heading"), localized("deployment.skip.heading")
 	}
 	s.render(w, r, "deployment_action_review.html", page{
-		Title: "確認 " + action + " deployment", Nav: "deployments-detail",
+		Title: "確認 " + action + " deployment", TitleText: pageTitle, Nav: "deployments-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DeploymentActionReview: review,
 	})
 }

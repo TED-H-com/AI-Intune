@@ -235,12 +235,17 @@ func (s *Service) AssignCompliancePolicy(req ComplianceAssignmentRequest) (Compl
 
 // ---------------------------------------------------------------- 讀
 
-// ComplianceRuleResult is one rule's verdict with the words for it.
+// ComplianceRuleResult is one rule's verdict with the words for it. Finding,
+// Rule, Observed and ReportedVersion say what Detail says as typed values.
 type ComplianceRuleResult struct {
-	Kind    compliance.RuleKind `json:"kind"`
-	Label   string              `json:"label"`
-	Outcome compliance.Outcome  `json:"outcome"`
-	Detail  string              `json:"detail"`
+	Kind            compliance.RuleKind `json:"kind"`
+	Label           string              `json:"label"`
+	Outcome         compliance.Outcome  `json:"outcome"`
+	Detail          string              `json:"detail"`
+	Finding         compliance.Finding  `json:"finding"`
+	Rule            compliance.Rule     `json:"rule"`
+	Observed        int64               `json:"observed,omitempty"`
+	ReportedVersion string              `json:"reported_version,omitempty"`
 }
 
 // ComplianceBoardMachine is one row of the compliance board.
@@ -338,8 +343,9 @@ func complianceRow(st store.MachineComplianceState) ComplianceBoardMachine {
 	}
 	for _, r := range st.Results {
 		row.Results = append(row.Results, ComplianceRuleResult{
-			Kind: r.Kind, Label: compliance.RuleLabel(r.Kind),
-			Outcome: r.Outcome, Detail: r.Detail,
+			Kind: r.Rule.Kind, Label: compliance.RuleLabel(r.Rule.Kind),
+			Outcome: r.Outcome, Detail: r.Detail, Finding: r.Finding, Rule: r.Rule,
+			Observed: r.Observed, ReportedVersion: r.ReportedVersion,
 		})
 	}
 	for _, a := range st.Actions {

@@ -1,83 +1,83 @@
-{{define "catalog_review.html"}}{{template "head" .}}
+{{define "catalog_review.html"}}{{template "head" .}}{{$t := .Locale}}
 {{with .CatalogPackageReview}}
-<div class="page-heading"><div><h1>確認 Store package</h1><p class="mono">{{.PackageIdentity}}</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.package_review.heading"}}</h1><p class="mono">{{.PackageIdentity}}</p></div></div>
 <div class="panel"><dl class="facts">
-  <dt>類型</dt><dd>{{.Preview.Manifest.Kind}}</dd>
-  <dt>Artifact</dt><dd class="mono">{{.Preview.Manifest.Artifact.SHA256}}</dd>
-  <dt>平台</dt><dd>{{range .Preview.Manifest.Platforms}}<span class="mono">{{.OS}}/{{.Arch}}</span> {{end}}</dd>
-  <dt>相依</dt><dd>{{range .Preview.Manifest.Dependencies}}<span class="mono">{{.PackageID}}@{{.Version}}</span>{{else}}無{{end}}</dd>
-  <dt>互斥</dt><dd>{{range .Preview.Manifest.Conflicts}}<span class="mono">{{.}}</span>{{else}}無{{end}}</dd>
-  <dt>Store 狀態</dt><dd>{{if .Preview.AlreadyPublished}}已發布{{else}}新增固定版本{{end}}</dd>
+  <dt>{{$t.T "apps.column.type"}}</dt><dd>{{.Preview.Manifest.Kind}}</dd>
+  <dt>{{$t.T "apps.column.artifact"}}</dt><dd class="mono">{{.Preview.Manifest.Artifact.SHA256}}</dd>
+  <dt>{{$t.T "apps.column.platform"}}</dt><dd>{{range .Preview.Manifest.Platforms}}<span class="mono">{{.OS}}/{{.Arch}}</span> {{end}}</dd>
+  <dt>{{$t.T "apps.column.dependencies"}}</dt><dd>{{range .Preview.Manifest.Dependencies}}<span class="mono">{{.PackageID}}@{{.Version}}</span>{{else}}{{$t.T "apps.review.none"}}{{end}}</dd>
+  <dt>{{$t.T "apps.package_review.conflicts"}}</dt><dd>{{range .Preview.Manifest.Conflicts}}<span class="mono">{{.}}</span>{{else}}{{$t.T "apps.review.none"}}{{end}}</dd>
+  <dt>{{$t.T "apps.column.store_state"}}</dt><dd>{{if .Preview.AlreadyPublished}}{{$t.T "apps.review.published"}}{{else}}{{$t.T "apps.review.new_version"}}{{end}}</dd>
 </dl></div>
 {{if .CanApply}}<div class="panel"><form method="post" action="/apps/store/packages">
   <input type="hidden" name="manifest" value="{{.ManifestToken}}"><input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-  <label><span class="field-label">輸入 {{.PackageIdentity}} 確認</span><input name="confirm_package" autocomplete="off" required></label>
-  <button type="submit">Publish package</button>
+  <label><span class="field-label">{{$t.T "apps.review.type_to_confirm" .PackageIdentity}}</span><input name="confirm_package" autocomplete="off" required></label>
+  <button type="submit">{{$t.T "apps.package_review.publish"}}</button>
 </form></div>{{end}}
 {{end}}
 
 {{with .CatalogProfileReview}}
-<div class="page-heading"><div><h1>確認 Profile</h1><p class="mono">{{.ProfileIdentity}}</p></div></div>
-<div class="panel"><h2 style="margin-top:0">直接套件</h2><ol>{{range .Preview.Profile.Packages}}<li class="mono">{{.PackageID}}@{{.Version}}</li>{{end}}</ol>
-<p>{{if .Preview.AlreadyPublished}}這個 revision 已發布。{{else}}發布這個固定 revision。{{end}}</p></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.profile_review.heading"}}</h1><p class="mono">{{.ProfileIdentity}}</p></div></div>
+<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.column.direct_packages"}}</h2><ol>{{range .Preview.Profile.Packages}}<li class="mono">{{.PackageID}}@{{.Version}}</li>{{end}}</ol>
+<p>{{if .Preview.AlreadyPublished}}{{$t.T "apps.profile_review.already_published"}}{{else}}{{$t.T "apps.profile_review.publishes"}}{{end}}</p></div>
 {{if .CanApply}}<div class="panel"><form method="post" action="/apps/profiles">
   <input type="hidden" name="profile" value="{{.ProfileToken}}"><input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-  <label><span class="field-label">輸入 {{.ProfileIdentity}} 確認</span><input name="confirm_profile" autocomplete="off" required></label>
-  <button type="submit">Publish profile</button>
+  <label><span class="field-label">{{$t.T "apps.review.type_to_confirm" .ProfileIdentity}}</span><input name="confirm_profile" autocomplete="off" required></label>
+  <button type="submit">{{$t.T "apps.profiles.publish"}}</button>
 </form></div>{{end}}
 {{end}}
 
 {{with .CatalogDefaultReview}}
-<div class="page-heading"><div><h1>確認 Default AI CLIs</h1><p class="mono">{{.Preview.ProfileSet}}</p></div></div>
-<div class="panel table-panel"><table><caption class="sr-only">Default AI CLIs packages</caption>
-<thead><tr><th scope="col">Package</th><th scope="col">Artifact</th><th scope="col">Store 狀態</th></tr></thead>
-<tbody>{{range .Preview.Packages}}<tr><th scope="row"><span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span> <span class="dim">（{{.Manifest.Title}}）</span></th>
-<td class="small mono">{{.Manifest.Artifact.SHA256}}</td><td>{{if .AlreadyPublished}}已發布{{else}}新增固定版本{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if .Preview.MissingPackages}}<div class="panel"><h2 style="margin-top:0">Store 缺少 artifact</h2>
+<div class="page-heading"><div><h1>{{$t.T "apps.default_review.heading"}}</h1><p class="mono">{{.Preview.ProfileSet}}</p></div></div>
+<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_review.packages_caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "apps.column.artifact"}}</th><th scope="col">{{$t.T "apps.column.store_state"}}</th></tr></thead>
+<tbody>{{range .Preview.Packages}}<tr><th scope="row"><span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span> <span class="dim">{{$t.T "apps.parenthetical" .Manifest.Title}}</span></th>
+<td class="small mono">{{.Manifest.Artifact.SHA256}}</td><td>{{if .AlreadyPublished}}{{$t.T "apps.review.published"}}{{else}}{{$t.T "apps.review.new_version"}}{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .Preview.MissingPackages}}<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.default_review.missing"}}</h2>
 <ul>{{range .Preview.MissingPackages}}<li class="mono">{{.}}</li>{{end}}</ul>
-<p><a href="/apps?view=fetch">取得這些 package</a> 後重新 review。</p></div>{{end}}
-{{if .Preview.Profiles}}<div class="panel table-panel"><table><caption class="sr-only">Default AI CLIs profiles</caption>
-<thead><tr><th scope="col">Profile</th><th scope="col">OS</th><th scope="col">直接套件</th><th scope="col">狀態</th></tr></thead>
+<p><a href="/apps?view=fetch">{{$t.T "apps.default_review.fetch_link"}}</a>{{$t.T "apps.default_review.fetch_then"}}</p></div>{{end}}
+{{if .Preview.Profiles}}<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_review.profiles_caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.profile"}}</th><th scope="col">{{$t.T "apps.column.os"}}</th><th scope="col">{{$t.T "apps.column.direct_packages"}}</th><th scope="col">{{$t.T "apps.column.status"}}</th></tr></thead>
 <tbody>{{range .Preview.Profiles}}<tr><th scope="row" class="mono">{{.Profile.ID}}@{{.Profile.Revision}}</th>
-<td>{{if eq .OS "darwin"}}macOS{{else if eq .OS "windows"}}Windows{{else}}Linux{{end}}</td>
+<td>{{if eq .OS "darwin"}}{{$t.T "apps.os.darwin"}}{{else if eq .OS "windows"}}{{$t.T "apps.os.windows"}}{{else}}{{$t.T "apps.os.linux"}}{{end}}</td>
 <td class="small">{{range .Profile.Packages}}<span class="mono">{{.PackageID}}@{{.Version}}</span><br>{{end}}</td>
-<td>{{if .AlreadyPublished}}已發布{{else}}發布這個固定 revision{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+<td>{{if .AlreadyPublished}}{{$t.T "apps.review.published"}}{{else}}{{$t.T "apps.default_review.publishes"}}{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{if .CanApply}}<div class="panel"><form method="post" action="/apps/profiles/default">
   <input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-  <label><span class="field-label">輸入 {{.Preview.ProfileSet}} 確認</span><input name="confirm_profile_set" autocomplete="off" required></label>
-  <button type="submit">Publish Default AI CLIs</button>
+  <label><span class="field-label">{{$t.T "apps.review.type_to_confirm" .Preview.ProfileSet}}</span><input name="confirm_profile_set" autocomplete="off" required></label>
+  <button type="submit">{{$t.T "apps.default_review.publish"}}</button>
 </form></div>{{end}}
 {{end}}
 
 {{with .CatalogDefaultResult}}
-<div class="page-heading"><div><h1>Default AI CLIs 已發布</h1><p class="mono">{{.Result.ProfileSet}}</p></div>
-  <div class="command-bar" aria-label="Default AI CLIs 命令列"><a class="button" href="/apps?view=assignments">指派到機器</a></div></div>
-<div class="panel table-panel"><table><caption class="sr-only">Published Default AI CLIs profiles</caption>
-<thead><tr><th scope="col">Profile</th><th scope="col">直接套件</th><th scope="col">狀態</th></tr></thead>
+<div class="page-heading"><div><h1>{{$t.T "apps.default_result.heading"}}</h1><p class="mono">{{.Result.ProfileSet}}</p></div>
+  <div class="command-bar" aria-label="{{$t.T "apps.default_result.commands"}}"><a class="button" href="/apps?view=assignments">{{$t.T "apps.default_result.assign"}}</a></div></div>
+<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_result.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.profile"}}</th><th scope="col">{{$t.T "apps.column.direct_packages"}}</th><th scope="col">{{$t.T "apps.column.status"}}</th></tr></thead>
 <tbody>{{range .Result.Profiles}}<tr><th scope="row" class="mono">{{.Record.Profile.ID}}@{{.Record.Profile.Revision}}</th>
 <td class="small">{{range .Record.Profile.Packages}}<span class="mono">{{.PackageID}}@{{.Version}}</span><br>{{end}}</td>
-<td>{{if .AlreadyPublished}}已發布{{else}}新發布{{end}}</td></tr>{{end}}</tbody></table></div>
+<td>{{if .AlreadyPublished}}{{$t.T "apps.review.published"}}{{else}}{{$t.T "apps.default_result.new"}}{{end}}</td></tr>{{end}}</tbody></table></div>
 {{end}}
 
 {{with .CatalogAssignmentReview}}
-<div class="page-heading"><div><h1>確認 Profile Assignment</h1><p>{{.Preview.DisplayName}} · <span class="mono">{{.Preview.ProfileID}}@{{.Preview.ProfileRevision}}</span></p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.assignment_review.heading"}}</h1><p>{{.Preview.DisplayName}} · <span class="mono">{{.Preview.ProfileID}}@{{.Preview.ProfileRevision}}</span></p></div></div>
 <div class="metric-grid">
-  <div class="metric-card"><span class="metric-label">建立工作單</span><span class="metric-value">{{.Preview.CreatesJobs}}</span></div>
-  <div class="metric-card"><span class="metric-label">平台</span><span class="metric-value" style="font-size:20px">{{.Preview.Target.OS}}/{{.Preview.Target.Arch}}</span></div>
-  <div class="metric-card"><span class="metric-label">Active jobs</span><span class="metric-value">{{.Preview.ActiveJobCount}}</span></div>
+  <div class="metric-card"><span class="metric-label">{{$t.T "apps.assignment_review.creates_jobs"}}</span><span class="metric-value">{{.Preview.CreatesJobs}}</span></div>
+  <div class="metric-card"><span class="metric-label">{{$t.T "apps.column.platform"}}</span><span class="metric-value" style="font-size:20px">{{.Preview.Target.OS}}/{{.Preview.Target.Arch}}</span></div>
+  <div class="metric-card"><span class="metric-label">{{$t.T "apps.assignment_review.active_jobs"}}</span><span class="metric-value">{{.Preview.ActiveJobCount}}</span></div>
 </div>
-<div class="panel"><table><caption class="sr-only">Dependency ordered package jobs</caption>
-<thead><tr><th scope="col">Package</th><th scope="col">直接選取</th><th scope="col">先決套件</th><th scope="col">Revision</th></tr></thead>
-<tbody>{{range .Preview.Packages}}<tr><th scope="row" class="mono">{{.PackageID}}@{{.PackageVersion}}</th><td>{{if .Direct}}是{{else}}否{{end}}</td><td>{{range .PrerequisitePackages}}<span class="mono">{{.}}</span>{{else}}—{{end}}</td><td>{{.CurrentRevision}} → {{.PlannedRevision}}</td></tr>{{end}}</tbody></table>
-{{if .Preview.Blockers}}<h2>無法套用</h2><ul>{{range .Preview.Blockers}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}</div>
+<div class="panel"><table><caption class="sr-only">{{$t.T "apps.assignment_review.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "apps.assignment_review.direct"}}</th><th scope="col">{{$t.T "apps.assignment_review.prerequisites"}}</th><th scope="col">{{$t.T "apps.column.revision"}}</th></tr></thead>
+<tbody>{{range .Preview.Packages}}<tr><th scope="row" class="mono">{{.PackageID}}@{{.PackageVersion}}</th><td>{{if .Direct}}{{$t.T "apps.yes"}}{{else}}{{$t.T "apps.no"}}{{end}}</td><td>{{range .PrerequisitePackages}}<span class="mono">{{.}}</span>{{else}}—{{end}}</td><td>{{.CurrentRevision}} → {{.PlannedRevision}}</td></tr>{{end}}</tbody></table>
+{{if .Preview.Blockers}}<h2>{{$t.T "apps.assignment_review.blocked"}}</h2><ul>{{range .Preview.Blockers}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}</div>
 {{if .CanApply}}<div class="panel"><form method="post" action="/apps/profile-assignments">
   <input type="hidden" name="machine_id" value="{{.Preview.MachineID}}"><input type="hidden" name="profile_id" value="{{.Preview.ProfileID}}"><input type="hidden" name="profile_revision" value="{{.Preview.ProfileRevision}}">
   <input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}"><input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-  <label><span class="field-label">輸入 {{.Preview.DisplayName}} 確認</span><input name="confirm_name" autocomplete="off" required></label>
-  <button type="submit">Create assignment and jobs</button>
+  <label><span class="field-label">{{$t.T "apps.review.type_to_confirm" .Preview.DisplayName}}</span><input name="confirm_name" autocomplete="off" required></label>
+  <button type="submit">{{$t.T "apps.assignment_review.create"}}</button>
 </form></div>{{end}}
 {{end}}
 {{template "foot" .}}{{end}}

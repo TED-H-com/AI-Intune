@@ -150,7 +150,11 @@ func (s *Store) HostChecklist(id string, now time.Time) (HostChecklist, error) {
 	if v.EffectiveConfig.Path == "tailscale" {
 		status = check(f.Tailscale)
 	}
-	add("reachability", "Reachability ("+v.EffectiveConfig.Path+")", status, "Configure the access path below and verify SSH from the operator box. Only Tailscale has agent evidence.", "runbooks/OPERATOR-BOX-SSH.md")
+	reachability := "Reachability"
+	if v.EffectiveConfig.Path != "" {
+		reachability += " (" + v.EffectiveConfig.Path + ")"
+	}
+	add("reachability", reachability, status, "Configure the access path below and verify SSH from the operator box. Only Tailscale has agent evidence.", "runbooks/OPERATOR-BOX-SSH.md")
 	add("sudoers", "Scoped sudoers", check(f.Sudoers), "Configure the expected drop-in below; install the reviewed scoped policy on the host.", "runbooks/NEW-HOST.md")
 	clis := profile.ExpectedCLIs
 	if len(clis) == 0 {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -92,12 +93,12 @@ func TestNewDeploymentLeafExposesSettingsWithoutMutatingOnGET(t *testing.T) {
 	s, st := newServer(t)
 	tables := []string{"deployments", "desired_state", "jobs", "operator_idempotency", "audit_log"}
 	before := tableCounts(t, st, tables...)
-	body := get(t, s, "/deployments?view=new")
+	body := getInLanguage(t, s, "/deployments?view=new", "zh-Hant")
 	after := tableCounts(t, st, tables...)
 
 	for _, want := range []string{
-		"新增部署", "Deployment settings", `method="post" action="/deployments/preview"`,
-		"Preview deployment", "OpenClaw artifact 候選",
+		"新增部署", "部署設定", `method="post" action="/deployments/preview"`,
+		"預覽部署", "OpenClaw artifact 候選",
 		"驗證層級：清單 metadata", "preview SHA-256 與部署資格",
 	} {
 		if !strings.Contains(body, want) {
@@ -133,7 +134,7 @@ func TestDeploymentPagesExposeAccessibleIDsAndJobDrilldowns(t *testing.T) {
 		t.Fatalf("pause changed=%v err=%v", changed, err)
 	}
 
-	list := get(t, s, "/deployments?view=stuck")
+	list := getInLanguage(t, s, "/deployments?view=stuck", "zh-Hant")
 	for _, want := range []string{
 		`<caption class="sr-only">Paused / Stuck deployment</caption>`, `scope="col"`, `scope="row"`,
 		`aria-label="部署 ` + d.DeploymentID + `"`, d.DeploymentID,
@@ -144,7 +145,7 @@ func TestDeploymentPagesExposeAccessibleIDsAndJobDrilldowns(t *testing.T) {
 		}
 	}
 
-	detail := get(t, s, "/deployments/"+d.DeploymentID)
+	detail := getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
 	for _, want := range []string{
 		`href="/jobs?deployment_id=` + d.DeploymentID + `"`,
 		`aria-label="工作單 ` + jobs[0].JobID + `"`,
@@ -156,6 +157,22 @@ func TestDeploymentPagesExposeAccessibleIDsAndJobDrilldowns(t *testing.T) {
 			t.Errorf("deployment detail missing accessible/drilldown evidence %q", want)
 		}
 	}
+}
+
+// renderDeploymentInChinese is renderWithCapabilities in Traditional Chinese,
+// the language these assertions read.
+func renderDeploymentInChinese(t *testing.T, s *Server, path string, granted operatorauth.CapabilityNames) string {
+	t.Helper()
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	rec := httptest.NewRecorder()
+	req := requestWithCapabilities(http.MethodGet, path, granted)
+	req.Header.Set("Accept-Language", "zh-Hant")
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "</html>") {
+		t.Fatalf("GET %s status=%d body=%s", path, rec.Code, rec.Body.String())
+	}
+	return rec.Body.String()
 }
 
 func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
@@ -173,9 +190,9 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 			t.Fatalf("pause changed=%v err=%v", changed, err)
 		}
 
-		body := renderWithCapabilities(t, s, "/deployments/"+d.DeploymentID, names)
+		body := renderDeploymentInChinese(t, s, "/deployments/"+d.DeploymentID, names)
 		for _, want := range []string{
-			"plain Continue 拒絕失敗批次", "Retry terminal failures",
+			"plain Continue 拒絕失敗批次", "重試終態未成功的機器",
 			`action="/deployments/` + d.DeploymentID + `/abandon-preview"`,
 			`action="/deployments/` + d.DeploymentID + `/retry-preview"`,
 		} {
@@ -207,7 +224,7 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 		if changed, err := st.SetDeploymentState(d.DeploymentID, store.DeploymentRunning, store.DeploymentPaused, time.Now().UTC()); err != nil || !changed {
 			t.Fatalf("pause changed=%v err=%v", changed, err)
 		}
-		body := renderWithCapabilities(t, s, "/deployments/"+d.DeploymentID, names)
+		body := renderDeploymentInChinese(t, s, "/deployments/"+d.DeploymentID, names)
 		if strings.Contains(body, `action="/deployments/`+d.DeploymentID+`/continue-preview"`) {
 			t.Fatal("paused deployment with active job exposed doomed Continue form")
 		}
@@ -230,7 +247,7 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 			store.MaxDeploymentControlRevision, d.DeploymentID); err != nil {
 			t.Fatal(err)
 		}
-		body := renderWithCapabilities(t, s, "/deployments/"+d.DeploymentID, names)
+		body := renderDeploymentInChinese(t, s, "/deployments/"+d.DeploymentID, names)
 		for _, action := range []string{"continue", "skip-failed-batch", "retry", "abandon"} {
 			if strings.Contains(body, `action="/deployments/`+d.DeploymentID+`/`+action+`-preview"`) {
 				t.Errorf("exhausted deployment exposed %s form", action)

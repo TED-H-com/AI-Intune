@@ -1,6 +1,6 @@
 {{define "machine.html"}}{{template "head" .}}
 {{if not .ExecutionPolicy.MonitorOnly}}<p><a href="/signins">{{$.Locale.T "machine.signins_link"}}</a></p>{{end}}
-{{template "execution-policy-panel" .ExecutionPolicy}}
+{{template "execution-policy-panel" .}}
 {{$md := .MachineDetail}}{{$m := .Machine}}{{$c := .MachineConnect}}{{$mon := $md.Monitor}}
 
 <div class="page-heading section-anchor" id="machine-overview" tabindex="-1"><div>
@@ -170,7 +170,7 @@
     <tr><th style="width:190px">{{$.Locale.T "machine.identity.hostname"}}</th><td class="mono">{{.Hostname.Text}}
       {{if ne .Hostname.Text $m.DisplayName}}<span class="dim small">{{$.Locale.T "machine.identity.display_name" $m.DisplayName}}</span>{{end}}
     </td></tr>
-    <tr><th>{{$.Locale.T "machine.identity.os"}}</th><td class="mono">{{.OS.Text}} {{.Arch.Text}} · {{.Kernel.Text}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.identity.os"}}</th><td class="mono">{{.OS.Text}} {{.Arch.Text}}{{if and (or .OS.Text .Arch.Text) .Kernel.Text}} · {{end}}{{.Kernel.Text}}</td></tr>
     <tr><th>{{$.Locale.T "machine.identity.user"}}</th><td class="mono">{{.UnixUser.Text}}</td></tr>
     <tr><th>{{$.Locale.T "machine.identity.lan"}}</th><td class="mono">{{range .LANIPv4.Items}}<div>{{.}}</div>{{else}}{{$.Locale.T "machine.identity.lan_none"}}{{end}}{{if .LANIPv4.Invalid}}<span class="small dim">{{$.Locale.T "machine.identity.lan_invalid" .LANIPv4.Invalid}}</span>{{end}}{{if .LANIPv4.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.identity.tailscale"}}</th><td class="mono">{{with .TailscaleIP}}{{.Text}}{{else}}—{{end}}</td></tr>

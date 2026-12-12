@@ -27,7 +27,17 @@ const (
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
 	"action.html":                    true,
+	"checks.html":                    true,
+	"apps.html":                      true,
+	"artifact_detail.html":           true,
+	"artifact_fetch_operation.html":  true,
+	"artifact_fetch_review.html":     true,
+	"catalog_review.html":            true,
 	"dashboard.html":                 true,
+	"deployments.html":               true,
+	"deployment.html":                true,
+	"deployment_create_review.html":  true,
+	"deployment_action_review.html":  true,
 	"disk_clean.html":                true,
 	"disk_clean_profile_review.html": true,
 	"disk_clean_canary_review.html":  true,
@@ -44,6 +54,13 @@ var localizedTemplates = map[string]bool{
 	"verifier_register_review.html":  true,
 	"verifier_revoke_review.html":    true,
 	"verifier_credential.html":       true,
+
+	"compliance.html":                      true,
+	"compliance_policy_review.html":        true,
+	"compliance_assignment_review.html":    true,
+	"configuration.html":                   true,
+	"configuration_policy_review.html":     true,
+	"configuration_assignment_review.html": true,
 }
 
 // englishTemplates are the page templates written only in English. Their main

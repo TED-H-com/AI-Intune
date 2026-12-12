@@ -98,11 +98,15 @@ func boundaryPrincipal(permission operatorauth.Permission) operatorauth.Principa
 
 func boundaryStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	path := filepath.Join(t.TempDir(), "hub.db")
+	st, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	if _, err := st.ConfigureTOTPKey(path); err != nil {
+		t.Fatal(err)
+	}
 	return st
 }
 

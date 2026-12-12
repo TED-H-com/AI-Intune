@@ -677,6 +677,20 @@ func serve(argv []string) {
 	if err := sweepOpenAgentSessionsOnStartup(st, log.Printf); err != nil {
 		log.Fatalf("unable to verify terminal state after Hub restart: Hub will not start serving; repair database and restart: %v", err)
 	}
+	totpKey, err := st.ConfigureTOTPKey(*dbPath)
+	if err != nil {
+		log.Fatalf("cannot use the TOTP key: %v", err)
+	}
+	if totpKey.Created {
+		log.Printf("created TOTP key file %s; save a copy apart from database backups, because a restored database needs it to check authenticator codes", totpKey.Path)
+	}
+	if totpKey.Sealed > 0 {
+		accounts := "accounts"
+		if totpKey.Sealed == 1 {
+			accounts = "account"
+		}
+		log.Printf("sealed the stored authenticator secrets of %d %s with TOTP key file %s", totpKey.Sealed, accounts, totpKey.Path)
+	}
 
 	exps := loadExpectations(st)
 	// deployment CLI 是另一個 process，不會繼承 systemd EnvironmentFile。
