@@ -15,7 +15,7 @@ import (
 
 func TestTheDisclosurePageNamesEveryCategoryAndWhatItHolds(t *testing.T) {
 	s, _ := newServer(t)
-	rec := webRequest(t, s, "/tenant/data")
+	rec := getWithLanguage(t, s, "/tenant/data", nil, "zh-Hant")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -47,7 +47,7 @@ func TestTheDisclosurePageFollowsAShortenedRetention(t *testing.T) {
 	if err := s.SetRetentionPolicy(policy); err != nil {
 		t.Fatal(err)
 	}
-	body := html.UnescapeString(webRequest(t, s, "/tenant/data").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/tenant/data", nil, "zh-Hant").Body.String())
 	if !strings.Contains(body, "留 9 天") {
 		t.Errorf("揭露面沒有跟著現行保留期走：\n%s", body)
 	}
@@ -56,7 +56,7 @@ func TestTheDisclosurePageFollowsAShortenedRetention(t *testing.T) {
 	}
 	// 單機那一頁講的是同一份保留期，而且它還要照著它算出清除界線。
 	id := onlineMachine(t, st, "samplehub1")
-	machineBody := html.UnescapeString(webRequest(t, s, "/machines/"+id+"/data").Body.String())
+	machineBody := html.UnescapeString(getWithLanguage(t, s, "/machines/"+id+"/data", nil, "zh-Hant").Body.String())
 	if !strings.Contains(machineBody, "留 9 天") || strings.Contains(machineBody, "留 14 天") {
 		t.Errorf("單機揭露面沒有跟著現行保留期走：\n%s", machineBody)
 	}
@@ -76,7 +76,7 @@ func TestTheDisclosurePageRefusesAQuery(t *testing.T) {
 func TestTheMachineDataPageCountsEveryCategory(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	rec := webRequest(t, s, "/machines/"+id+"/data")
+	rec := getWithLanguage(t, s, "/machines/"+id+"/data", nil, "zh-Hant")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -105,7 +105,7 @@ func TestTheMachineDataPageCountsEveryCategory(t *testing.T) {
 func TestOnlyTimedCategoriesShowACutoff(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := html.UnescapeString(webRequest(t, s, "/machines/"+id+"/data").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/machines/"+id+"/data", nil, "zh-Hant").Body.String())
 	cutoffs := strings.Count(body, "現在會清掉")
 	result, err := s.operator.MachineData(id, store.DefaultRetention(), time.Now().UTC())
 	if err != nil {
@@ -130,7 +130,7 @@ func TestOnlyTimedCategoriesShowACutoff(t *testing.T) {
 func TestTheSummaryCountsMatchTheTablesBelowThem(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := html.UnescapeString(webRequest(t, s, "/machines/"+id+"/data").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/machines/"+id+"/data", nil, "zh-Hant").Body.String())
 	result, err := s.operator.MachineData(id, store.DefaultRetention(), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

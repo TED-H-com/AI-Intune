@@ -1,77 +1,78 @@
 {{define "machine_data.html"}}{{template "head" .}}
 {{$p := .MachineData}}
 {{$r := $p.Result}}
+{{$t := .Locale}}
 
 <div class="page-heading">
   <div>
-    <h1>{{$r.DisplayName}} 的資料</h1>
-    <p>Hub 現在替這台機器留著什麼，逐類的列數與最舊的一列。</p>
-    <p class="small"><a href="{{$p.MachineHref}}">回到這台的詳細資料</a> ·
-      <a href="/tenant/data">每一類各是什麼</a></p>
+    <h1>{{$t.T "timeline.data.page" $r.DisplayName}}</h1>
+    <p>{{$t.T "timeline.data.summary"}}</p>
+    <p class="small"><a href="{{$p.MachineHref}}">{{$t.T "timeline.back"}}</a> ·
+      <a href="/tenant/data">{{$t.T "timeline.data.categories_link"}}</a></p>
   </div>
-  <div class="command-bar" aria-label="資料揭露命令列">
-    <a class="button secondary" href="{{$p.ExportHref}}">匯出</a>
+  <div class="command-bar" aria-label="{{$t.T "timeline.data.commands"}}">
+    <a class="button secondary" href="{{$p.ExportHref}}">{{$t.T "timeline.export"}}</a>
   </div>
 </div>
 
-<section class="metric-grid" aria-label="這台的留存量">
+<section class="metric-grid" aria-label="{{$t.T "timeline.data.metrics"}}">
   <article class="metric-card">
-    <div class="metric-label">列數</div>
+    <div class="metric-label">{{$t.T "timeline.data.column.rows"}}</div>
     <div class="metric-value">{{$r.Rows}}</div>
-    <div class="metric-note">{{if $r.Retired}}已退役，不會再有新的一列{{else}}還在報到，會繼續增加{{end}}</div>
+    <div class="metric-note">{{if $r.Retired}}{{$t.T "timeline.data.retired"}}{{else}}{{$t.T "timeline.data.reporting"}}{{end}}</div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">會被保留期清掉</div>
+    <div class="metric-label">{{$t.T "timeline.data.timed"}}</div>
     <div class="metric-value">{{len $p.Timed}}</div>
-    <div class="metric-note">其餘 {{len $p.Kept}} 類裡的列留著</div>
+    <div class="metric-note">{{$t.T "timeline.data.kept" (len $p.Kept)}}</div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">含自由文字</div>
+    <div class="metric-label">{{$t.T "timeline.data.free_text.count"}}</div>
     <div class="metric-value">{{len $p.FreeText}}</div>
-    <div class="metric-note">其餘每一格都是 Hub 自己的詞彙</div>
+    <div class="metric-note">{{$t.T "timeline.data.free_text.rest"}}</div>
   </article>
 </section>
 
-<h2 id="holdings" class="section-anchor" tabindex="-1">逐類的留存量</h2>
+<h2 id="holdings" class="section-anchor" tabindex="-1">{{$t.T "timeline.data.holdings"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>類別</th><th>列數</th><th>最舊</th><th>最新</th><th>留多久</th></tr></thead>
+<thead><tr><th>{{$t.T "timeline.data.column.category"}}</th><th>{{$t.T "timeline.data.column.rows"}}</th><th>{{$t.T "timeline.data.column.oldest"}}</th><th>{{$t.T "timeline.data.column.newest"}}</th><th>{{$t.T "timeline.data.column.retention"}}</th></tr></thead>
 <tbody>
-{{range $r.Categories}}
+{{range $p.Categories}}
 <tr>
-  <td>{{.Category.Title}}<div class="sub small">{{.Category.SourceSentence}}</div></td>
-  <td>{{.Rows}}{{if .Undated}}<div class="sub small">{{.Undated}} 列沒有 Hub 收到的時刻</div>{{end}}</td>
+  <td>{{$t.Text .Text.Title}}<div class="sub small">{{$t.Text .Text.Source}}</div></td>
+  <td>{{.Rows}}{{if .Undated}}<div class="sub small">{{$t.T "timeline.data.undated_rows" .Undated}}</div>{{end}}</td>
   <td class="small mono">{{if .Oldest}}{{.Oldest.Local.Format "2006-01-02 15:04:05"}}{{else}}<span class="dim">—</span>{{end}}</td>
   <td class="small mono">{{if .Newest}}{{.Newest.Local.Format "2006-01-02 15:04:05"}}{{else}}<span class="dim">—</span>{{end}}</td>
-  <td class="small">{{.Category.RetentionSentence}}{{if .CutoffAt}}<div class="sub">現在會清掉 {{.CutoffAt.Local.Format "2006-01-02 15:04"}} 以前收到的列</div>{{end}}</td>
+  <td class="small">{{$t.Text .Text.Retention}}{{if .CutoffAt}}<div class="sub">{{$t.T "timeline.data.cutoff" (.CutoffAt.Local.Format "2006-01-02 15:04")}}</div>{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
 <p class="small dim">
-  {{if $r.Undated}}其中 <strong>{{$r.Undated}}</strong> 列沒有 Hub 收到的時刻，它們仍然留著，只是排不進最舊 / 最新。{{else}}每一列都帶著 Hub 收到它的時刻。{{end}}
+  {{if $r.Undated}}{{$t.T "timeline.data.undated.lead"}} <strong>{{$r.Undated}}</strong> {{$t.T "timeline.data.undated.rest"}}{{else}}{{$t.T "timeline.data.all_dated"}}{{end}}
 </p>
 
-<h2 id="free-text" class="section-anchor" tabindex="-1">自由文字</h2>
+<h2 id="free-text" class="section-anchor" tabindex="-1">{{$t.T "timeline.data.free_text.heading"}}</h2>
 {{if $p.FreeText}}
 <div class="panel table-panel">
 <table>
-<thead><tr><th>類別</th><th>是什麼</th><th>列數</th></tr></thead>
+<thead><tr><th>{{$t.T "timeline.data.column.category"}}</th><th>{{$t.T "timeline.data.free_text.what"}}</th><th>{{$t.T "timeline.data.column.rows"}}</th></tr></thead>
 <tbody>
 {{range $p.FreeText}}
 <tr>
-  <td>{{.Category.Title}}</td>
-  <td class="small">{{.Category.FreeText}}</td>
+  <td>{{$t.Text .Text.Title}}</td>
+  <td class="small">{{$t.Text .Text.FreeText}}</td>
   <td>{{.Rows}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">其餘每一格都是 Hub 自己的詞彙，長度與取值都受控。</p>
+<p class="small dim">{{$t.T "timeline.data.free_text.note"}}</p>
 {{else}}
-<div class="panel"><p class="small dim">這台機器的每一格都是 Hub 自己的詞彙。</p></div>
+<div class="panel"><p class="small dim">{{$t.T "timeline.data.free_text.empty"}}</p></div>
 {{end}}
 
 {{template "foot" .}}{{end}}
