@@ -1,9 +1,12 @@
 package main
 
 import (
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 // The setup, sign-in and account pages are English pages; each says so in
@@ -36,5 +39,22 @@ func TestAccountPagesDeclareTheirLanguage(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
 		check(path, w.Code, w.Body.String(), w.Header().Get("Content-Language"))
+	}
+}
+
+// The identity check that a console action asks for is an account page too,
+// even when the console page around it is in Traditional Chinese.
+func TestStepUpChallengeDeclaresItsLanguage(t *testing.T) {
+	b := &operatorBoundary{cloud: &cloudBoundaryConfig{requireMFA: true}}
+	r := httptest.NewRequest("POST", "https://hub.example.com/action", strings.NewReader("reason=maintenance"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept-Language", "zh-Hant")
+	r = operatorauth.WithPrincipal(r, operatorauth.Principal{AuthMethod: operatorauth.AuthMethodLocalAccountSession})
+	w := httptest.NewRecorder()
+	if b.authorizeActionMFA(w, r, "POST /v1/operator/deployments", operatorRoutePolicy{Permission: operatorauth.Admin, Representation: operatorHTML}) {
+		t.Fatal("action without MFA was allowed")
+	}
+	if got := w.Header().Get("Content-Language"); w.Code != 403 || got != "en" || !strings.Contains(w.Body.String(), `<html lang="en">`) {
+		t.Fatalf("identity check (%d) declares Content-Language %q; want en like its <html lang>", w.Code, got)
 	}
 }
