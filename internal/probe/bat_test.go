@@ -92,11 +92,11 @@ func TestBATAbsenceIsNotSilence(t *testing.T) {
 		if b.Running {
 			t.Fatal("空的 process 表不該認成 bat-server")
 		}
-		want := "只掃得到 0 個 process，這台的 /proc 視野被限制了，查不出 bat-server 是否在跑"
+		want := "only 0 processes visible because /proc is restricted on this device, so whether bat-server is running is unknown"
 		if b.Reason != want {
 			t.Errorf("restricted Reason = %q，想要 %q", b.Reason, want)
 		}
-		if strings.Contains(b.Reason, "讀不到 /proc") || strings.Contains(b.Reason, "沒有一個是") {
+		if strings.Contains(b.Reason, "/proc is unreadable") || strings.Contains(b.Reason, "none is") {
 			t.Errorf("restricted 不能說 /proc 讀不到或宣告缺席，實際：%q", b.Reason)
 		}
 	})
@@ -105,11 +105,11 @@ func TestBATAbsenceIsNotSilence(t *testing.T) {
 		if b.Running {
 			t.Fatal("認錯了 process")
 		}
-		want := "只掃得到 1 個 process，這台的 /proc 視野被限制了，查不出 bat-server 是否在跑"
+		want := "only 1 process visible because /proc is restricted on this device, so whether bat-server is running is unknown"
 		if b.Reason != want {
 			t.Errorf("restricted Reason = %q，想要 %q", b.Reason, want)
 		}
-		if strings.Contains(b.Reason, "沒有一個是") {
+		if strings.Contains(b.Reason, "none is") {
 			t.Errorf("restricted 不能宣告 bat-server 缺席，實際：%q", b.Reason)
 		}
 	})
@@ -118,17 +118,17 @@ func TestBATAbsenceIsNotSilence(t *testing.T) {
 		if b.Running {
 			t.Fatal("認錯了 process")
 		}
-		if !strings.Contains(b.Reason, "沒有一個是") {
+		if !strings.Contains(b.Reason, "none is") {
 			t.Errorf("要說清楚是掃過了才沒有，實際：%q", b.Reason)
 		}
 	})
 	t.Run("未知掃描狀態 fail closed", func(t *testing.T) {
 		for _, processScan := range []string{"", "future-value"} {
 			b := batServer([]procInfo{{pid: 1, argv: []string{"/sbin/init"}}}, processScan, "/home/bat-test")
-			if b.Running || !strings.Contains(b.Reason, "查不出 bat-server 是否在跑") {
+			if b.Running || !strings.Contains(b.Reason, "whether bat-server is running is unknown") {
 				t.Errorf("processScan=%q 沒有 fail closed：%+v", processScan, b)
 			}
-			if strings.Contains(b.Reason, "沒有一個是") {
+			if strings.Contains(b.Reason, "none is") {
 				t.Errorf("processScan=%q 不能掉進 complete：%q", processScan, b.Reason)
 			}
 		}
@@ -168,7 +168,7 @@ func TestBATRestrictedReasonCrossPackageBinding(t *testing.T) {
 	if why != b.Reason {
 		t.Fatalf("Connect why = %q，想要 batServer Reason %q", why, b.Reason)
 	}
-	if strings.Contains(why, "沒有一個是") {
+	if strings.Contains(why, "none is") {
 		t.Fatalf("restricted Connect why 不能宣告 bat-server 缺席：%q", why)
 	}
 }
@@ -233,8 +233,8 @@ func TestListeningOnMeasurement(t *testing.T) {
 		withListen = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
   0: 0100007F:2694 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
 `
-		oldReason = "process 在跑（--port=9876），但核心的 socket 表上沒有任何東西在聽這個 port"
-		newReason = "這台的核心 socket 表量測沒有跑到底（--port=9876），查不出這個 port 上有沒有東西在聽"
+		oldReason = "the process is running (--port=9876), but nothing in the kernel socket table listens on that port"
+		newReason = "the kernel socket table could not be read in full (--port=9876), so whether anything listens on that port is unknown"
 	)
 
 	writeTable := func(t *testing.T, path, body string, mode os.FileMode) {
@@ -375,13 +375,13 @@ func TestConnectURLMatchesTheFleet(t *testing.T) {
 		{name: "process 在但沒綁成功",
 			tsIP: "100.64.0.1",
 			bat: model.BAT{Running: true, Port: 9876, Bind: "tailscale",
-				Reason: "process 在跑（--port=9876），但核心的 socket 表上沒有任何東西在聽這個 port"},
-			wantWhy: "沒有任何東西在聽"},
+				Reason: "the process is running (--port=9876), but nothing in the kernel socket table listens on that port"},
+			wantWhy: "nothing in the kernel socket table listens"},
 
 		{name: "沒跑 BAT",
 			tsIP:    "100.64.0.1",
-			bat:     model.BAT{Reason: "掃了 312 個 process，沒有一個是 bat-server"},
-			wantWhy: "沒有一個是 bat-server"},
+			bat:     model.BAT{Reason: "scanned 312 processes; none is bat-server"},
+			wantWhy: "none is bat-server"},
 
 		{name: "IPv6 也要包中括號",
 			tsIP:    "100.64.0.1",
@@ -424,7 +424,7 @@ func TestFindBATSkipsAIIntuneProcess(t *testing.T) {
 		}
 
 		res := batServer([]procInfo{ai}, model.ProcessScanComplete, home)
-		if res.Reason == "" || res.Reason != "掃了 1 個 process，沒有一個是 bat-server" {
+		if res.Reason == "" || res.Reason != "scanned 1 process; none is bat-server" {
 			t.Fatalf("expected no bat-server for AI process, got %+v", res)
 		}
 	}

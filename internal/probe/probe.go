@@ -398,7 +398,7 @@ func showUnit(ctx context.Context, name string, unixTS bool) (model.Unit, bool) 
 		return u, true // systemctl 明確回答 unit 不存在
 	}
 	if props["LoadState"] == "" {
-		u.Reason = "systemctl 沒有回報 LoadState"
+		u.Reason = "systemctl did not report LoadState"
 		return u, true // 呼叫成功，不觸發舊版 systemd 的 timestamp 退回重試
 	}
 	u.Present = true
@@ -563,8 +563,8 @@ func openClawDB(ctx context.Context, root string) *model.OpenClawDB {
 		// 這兩句話在畫面上很像，要做的事完全相反。
 		if found := strayOpenClawDBs(root); len(found) > 0 {
 			d.Support, d.FoundAt = model.SupportUnsupported, found
-			d.Reason = "認得的兩條路徑上都沒有資料庫，但底下找得到別的 sqlite —— " +
-				"這個 OpenClaw 版本的 layout 我沒見過"
+			d.Reason = "no database at state/openclaw.sqlite or tasks/runs.sqlite, but other SQLite files exist; " +
+				"this OpenClaw version uses a database layout this Agent does not support"
 		}
 		return d
 	}
@@ -1579,7 +1579,7 @@ func loginSearchPath(ctx context.Context) searchPath {
 	// login shell 會跑到，而那正是整個 bug 的所在。
 	out, stderr, err := run(ctx, loginShellTimeout, shell, "-lc", `printf %s "$PATH"`)
 	if err != nil {
-		return fallback(fmt.Sprintf("問不到登入 shell（%s）的 PATH：%s",
+		return fallback(fmt.Sprintf("cannot read PATH from the login shell (%s): %s",
 			shell, truncRunes(firstNonEmpty(stderr, errString(err)), maxToolRaw)))
 	}
 	// ⚠ login shell 會印 motd、rc 檔裡也常有人自己 echo 東西。
@@ -1587,7 +1587,7 @@ func loginSearchPath(ctx context.Context) searchPath {
 	line := lastLine(out)
 	dirs := filepath.SplitList(line)
 	if !looksLikeSearchPath(dirs) {
-		return fallback("登入 shell 回的東西不像一條 PATH，不敢用：" + truncRunes(line, maxToolRaw))
+		return fallback("the login shell printed something that is not a PATH, so it is not used: " + truncRunes(line, maxToolRaw))
 	}
 	return searchPath{Dirs: dirs, Source: model.PathSourceLogin}
 }
@@ -1720,13 +1720,13 @@ func cliTool(ctx context.Context, name string, procs []procInfo, processScan str
 			t.RealPath = firstNonEmpty(proc.exe, script)
 		}
 	} else if processScan == model.ProcessScanUnavailable {
-		t.RunningReason = "讀不到 /proc，這台的 process 偵測整個是關的"
+		t.RunningReason = "/proc is unreadable, so process detection is off on this device"
 	} else if processScan == model.ProcessScanRestricted {
 		// ⚠ 一台活著的 Linux 不會只有幾個 process。掃得到的太少，
 		// 代表看得見的東西被擋掉了 —— 那是關於我自己的事實，不是關於世界的。
-		t.RunningReason = fmt.Sprintf("只掃得到 %d 個 process，這台的 /proc 視野被限制了", len(procs))
+		t.RunningReason = fmt.Sprintf("only %s visible because /proc is restricted on this device", processCount(len(procs)))
 	} else if processScan == model.ProcessScanComplete {
-		t.RunningReason = fmt.Sprintf("掃了 %d 個 process，沒有一個對得上", len(procs))
+		t.RunningReason = fmt.Sprintf("scanned %s; none matched", processCount(len(procs)))
 	}
 
 	if !t.Present {
@@ -1737,9 +1737,9 @@ func cliTool(ctx context.Context, name string, procs []procInfo, processScan str
 	// ⚠ 不在 PATH 上就不要跑 `name --version` —— 那一定會失敗，
 	// 而那個失敗訊息會蓋掉「它其實在跑」這個更重要的事實。
 	if !t.OnPath {
-		t.VersionReason = "不在 PATH 上，叫不動它，所以問不到版本。" +
-			"它是靠正在跑的 process 才被看到的（pid " +
-			strconv.Itoa(t.RunningPID) + "）"
+		t.VersionReason = "not on PATH, so its version was not read; " +
+			"it was found by its running process (pid " +
+			strconv.Itoa(t.RunningPID) + ")"
 		return t
 	}
 
@@ -1763,7 +1763,7 @@ func cliTool(ctx context.Context, name string, procs []procInfo, processScan str
 			// Path / RealPath / VersionRaw 三個一個都不能丟 ——
 			// 那三個是人接下來唯一能用的東西，而我手上明明有。
 			t.Support = model.SupportUnsupported
-			t.VersionReason = "認不得 --version 的輸出格式，原文留在 version_raw"
+			t.VersionReason = "the --version output has an unrecognized format; the full output is in version_raw"
 		} else {
 			t.Support = model.SupportOK
 		}
@@ -2171,6 +2171,14 @@ func epochToTime(v float64) *time.Time {
 func msToTime(ms int64) *time.Time {
 	t := time.UnixMilli(ms).UTC()
 	return &t
+}
+
+// processCount names a number of scanned processes in a reason sentence.
+func processCount(n int) string {
+	if n == 1 {
+		return "1 process"
+	}
+	return strconv.Itoa(n) + " processes"
 }
 
 // truncRunes 按字元截斷，不按 byte —— 按 byte 會把中文/emoji 切成半個字，

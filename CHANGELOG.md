@@ -30,6 +30,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Changed
 
+- The Agent now writes its probe reasons, install and job errors, and unit summaries in English, so an English device page shows no Chinese from an upgraded Agent. The Hub still accepts the Chinese device-sync evidence that earlier Agents send, and a test fails if Chinese text returns to the Agent's sources.
 - A device's Event timeline (`/machines/{id}/timeline`) and Data (`/machines/{id}/data`) pages and the Data disclosure page (`/tenant/data`) now follow the browser language: an English browser sees them in English, including each event, category, retention and refusal, and a Traditional Chinese browser sees what it saw before. The operator API JSON and the CSV exports are unchanged (#243).
 - The job list, job evidence, terminal, and diagnostics pages, their error bodies, and the terminal's connection messages now follow the browser language; job states and phases keep their stored codes and only their labels change (#246).
 - The device rename, notes, assigned-user, lifecycle, verifier-assignment, and Tailnet review pages, the registry cleanup, Tailnet, and Waiting to join pages, and the pages that refuse a device, compliance, configuration, or Apps form now follow the browser language. Refusal pages no longer switch to Traditional Chinese, and their status codes and API error codes are unchanged (#238).

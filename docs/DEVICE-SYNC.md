@@ -73,7 +73,8 @@ preview/apply，但尚不建立 HTTP／CLI／Web transport 或顯示動作入口
   terminal time 只接受 UTC 秒級 canonical RFC3339；active lease expiry 必須嚴格晚於 job 建立時間，terminal
   不得早於建立時間（允許同秒）。`not_started` 的 job 不得帶有 executor 執行證據；獨立驗證列不在此限。
   `succeeded` 另須恰有一列 fixed v1 executor verification：machine lease
-  provenance、`device_sync_request_accepted`／`agent observation queue`、exit 0、固定 stdout、空 stderr 與
+  provenance、`device_sync_request_accepted`／`agent observation queue`、exit 0、固定 stdout（目前的英文句子，
+  或升級前的 agent 仍送出的中文句子；見 `model.DeviceSyncVerificationStdouts`）、空 stderr 與
   passed 全部一致；stdout／stderr 必須是 writer 明確保存的 non-NULL exact value，missing 不等同 empty，且不能
   混入其他 executor evidence。Verification row ID 也必須符合既有 stored-identifier 契約。Independent verifier
   evidence 不計入這個 cardinality。

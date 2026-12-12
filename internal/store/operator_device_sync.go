@@ -791,7 +791,7 @@ func validateOperatorDeviceSyncSucceededVerification(tx dbTx, jobID string,
 	                 AND verification.rule_id=?
 	                 AND verification.command=?
 	                 AND verification.exit_code=0
-	                 AND verification.stdout_excerpt=?
+	                 AND verification.stdout_excerpt IN (?,?)
 	                 AND verification.stderr_excerpt=''
 	                 AND verification.passed=1
 	                 AND verification.observed_digest=''
@@ -809,7 +809,7 @@ func validateOperatorDeviceSyncSucceededVerification(tx dbTx, jobID string,
 	                       OR verification.rule_id<>?
 	                       OR verification.command<>?
 	                       OR verification.exit_code IS NULL OR verification.exit_code<>0
-	                       OR verification.stdout_excerpt IS NULL OR verification.stdout_excerpt<>?
+	                       OR verification.stdout_excerpt IS NULL OR verification.stdout_excerpt NOT IN (?,?)
 	                       OR verification.stderr_excerpt IS NULL OR verification.stderr_excerpt<>''
 	                       OR verification.passed<>1
 	                       OR verification.observed_digest<>''
@@ -817,10 +817,12 @@ func validateOperatorDeviceSyncSucceededVerification(tx dbTx, jobID string,
 	                       OR verification.verifier_id<>''))`, jobID,
 		JobVerificationProducerExecutorAgent, JobVerificationRoleExecutor,
 		JobVerificationAuthorityMachineLease, model.DeviceSyncVerificationRuleID,
-		model.DeviceSyncVerificationCommand, model.DeviceSyncVerificationStdout,
+		model.DeviceSyncVerificationCommand,
+		model.DeviceSyncVerificationStdouts[0], model.DeviceSyncVerificationStdouts[1],
 		JobVerificationRoleExecutor, JobVerificationProducerExecutorAgent,
 		JobVerificationAuthorityMachineLease, model.DeviceSyncVerificationRuleID,
-		model.DeviceSyncVerificationCommand, model.DeviceSyncVerificationStdout).Scan(&count)
+		model.DeviceSyncVerificationCommand,
+		model.DeviceSyncVerificationStdouts[0], model.DeviceSyncVerificationStdouts[1]).Scan(&count)
 	if err != nil || count != 1 {
 		return false, err
 	}

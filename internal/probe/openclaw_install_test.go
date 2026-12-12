@@ -212,7 +212,7 @@ func TestDiscoverInstallProcessMismatchAndNoMainPID(t *testing.T) {
 		fx := newInstallFixture(t, 0, "/srv/openclaw/dist/index.js")
 		fx.write("/srv/openclaw/package.json", `{"version":"1"}`, 0o644)
 		got := discoverInstall(context.Background(), fx.deps())
-		if got.ProcessMatchesUnit != nil || !strings.Contains(got.ProcessReason, "沒有 main process") {
+		if got.ProcessMatchesUnit != nil || !strings.Contains(got.ProcessReason, "no main process") {
 			t.Fatalf("MainPID=0 的 process = %+v", got)
 		}
 	})
@@ -237,7 +237,7 @@ func TestDiscoverInstallNPMReasonNamesBothSearchLocations(t *testing.T) {
 	fx := newInstallFixture(t, 0, "/srv/openclaw/dist/index.js")
 	fx.write("/srv/openclaw/package.json", `{"version":"1"}`, 0o644)
 	got := discoverInstall(context.Background(), fx.deps())
-	for _, want := range []string{"/opt/node24/bin/npm", "agent PATH", "/agent/bin:/usr/local/bin"} {
+	for _, want := range []string{"/opt/node24/bin/npm", "Agent PATH", "/agent/bin:/usr/local/bin"} {
 		if !strings.Contains(got.NpmReason, want) {
 			t.Errorf("NpmReason 沒提到 %q：%s", want, got.NpmReason)
 		}

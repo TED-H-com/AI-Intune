@@ -28,7 +28,7 @@ func windowsUnitJournals(units []model.Unit, query func() (lines []string, trunc
 			continue
 		}
 		if unit.Name != windowsAgentTaskUnit {
-			out = append(out, summarizeErr(unit.Name, "這個 unit 沒有 Windows 記錄來源"))
+			out = append(out, summarizeErr(unit.Name, "this unit has no Windows event log source"))
 			continue
 		}
 		if !queried {

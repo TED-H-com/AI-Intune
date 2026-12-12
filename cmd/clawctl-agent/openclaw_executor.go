@@ -42,7 +42,7 @@ type rejectError struct {
 }
 
 func (e *rejectError) Error() string {
-	return fmt.Sprintf("%s：%s", e.Code, e.Detail)
+	return fmt.Sprintf("%s: %s", e.Code, e.Detail)
 }
 
 type execRunFunc func(context.Context, string, ...string) (stdout, stderr string, err error)
@@ -646,7 +646,7 @@ func (d execDeps) downloadArtifactAtMost(ctx context.Context, rawURL, logicalDes
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxExecOutput))
-		return "", 0, fmt.Errorf("HTTP %d：%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return "", 0, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if maximum >= 0 && resp.ContentLength > maximum {
 		return "", 0, &artifactDownloadSizeError{Maximum: maximum}
@@ -1338,7 +1338,7 @@ func commandErr(stderr string, err error) string {
 	if strings.TrimSpace(stderr) != "" {
 		parts = append(parts, strings.TrimSpace(stderr))
 	}
-	return strings.Join(parts, "：")
+	return strings.Join(parts, ": ")
 }
 
 func exitCode(err error) int {

@@ -133,12 +133,12 @@ func TestProcessObservationsSharesProcessScan(t *testing.T) {
 		{
 			name:        "restricted",
 			processScan: model.ProcessScanRestricted,
-			wantReason:  "只掃得到 0 個 process，這台的 /proc 視野被限制了，查不出 bat-server 是否在跑",
+			wantReason:  "only 0 processes visible because /proc is restricted on this device, so whether bat-server is running is unknown",
 		},
 		{
 			name:        "unavailable",
 			processScan: model.ProcessScanUnavailable,
-			wantReason:  "讀不到 /proc，這台的 process 偵測整個是關的",
+			wantReason:  "/proc is unreadable, so process detection is off on this device",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,7 +151,7 @@ func TestProcessObservationsSharesProcessScan(t *testing.T) {
 			if bat.Reason != tt.wantReason {
 				t.Errorf("BAT Reason = %q，想要 %q", bat.Reason, tt.wantReason)
 			}
-			if strings.Contains(bat.Reason, "沒有一個是") {
+			if strings.Contains(bat.Reason, "none is") {
 				t.Errorf("不完整掃描不能宣告 BAT 缺席：%q", bat.Reason)
 			}
 		})
@@ -1603,7 +1603,7 @@ func TestShowUnitMeasurementStates(t *testing.T) {
 		{
 			name:       "systemctl unavailable",
 			script:     "#!/bin/sh\necho 'Failed to connect to bus' >&2\nexit 1\n",
-			reasonPart: "Failed to connect to bus",
+			reasonPart: "failed: exit status 1 (Failed to connect to bus)",
 		},
 		{
 			name:     "unit not found",
@@ -1623,7 +1623,7 @@ func TestShowUnitMeasurementStates(t *testing.T) {
 		{
 			name:       "missing LoadState",
 			script:     "#!/bin/sh\necho 'ActiveState=active'\n",
-			reasonPart: "systemctl 沒有回報 LoadState",
+			reasonPart: "systemctl did not report LoadState",
 			ok:         true,
 		},
 	}
@@ -1832,10 +1832,10 @@ func TestProcessScanStatePinsRunningReason(t *testing.T) {
 		processScan string
 		wantReason  string
 	}{
-		{"proc 讀不到", nil, model.ProcessScanUnavailable, "讀不到 /proc，這台的 process 偵測整個是關的"},
-		{"讀得到但沒有可用 process", []procInfo{}, model.ProcessScanRestricted, "只掃得到 0 個 process，這台的 /proc 視野被限制了"},
-		{"只讀得到五個 process", makeProcs(5), model.ProcessScanRestricted, "只掃得到 5 個 process，這台的 /proc 視野被限制了"},
-		{"完整掃描仍沒對上", makeProcs(300), model.ProcessScanComplete, "掃了 300 個 process，沒有一個對得上"},
+		{"proc 讀不到", nil, model.ProcessScanUnavailable, "/proc is unreadable, so process detection is off on this device"},
+		{"讀得到但沒有可用 process", []procInfo{}, model.ProcessScanRestricted, "only 0 processes visible because /proc is restricted on this device"},
+		{"只讀得到五個 process", makeProcs(5), model.ProcessScanRestricted, "only 5 processes visible because /proc is restricted on this device"},
+		{"完整掃描仍沒對上", makeProcs(300), model.ProcessScanComplete, "scanned 300 processes; none matched"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1860,7 +1860,7 @@ func TestTooFewProcessesIsNotEvidenceOfAbsence(t *testing.T) {
 
 	few := []procInfo{{pid: 1, argv: []string{"/sbin/init"}}}
 	tool := cliTool(context.Background(), "ghosttool", few, model.ProcessScanRestricted, probeSearchPath())
-	if !strings.Contains(tool.RunningReason, "視野") {
+	if !strings.Contains(tool.RunningReason, "/proc is restricted") {
 		t.Errorf("只掃到 1 個 process 就下結論了：running_reason=%q", tool.RunningReason)
 	}
 }
@@ -1877,7 +1877,7 @@ func TestPlentyOfProcessesAndStillMissingIsEvidence(t *testing.T) {
 		many = append(many, procInfo{pid: i + 1, argv: []string{"/usr/bin/something"}})
 	}
 	tool := cliTool(context.Background(), "ghosttool", many, model.ProcessScanComplete, probeSearchPath())
-	if !strings.Contains(tool.RunningReason, "沒有一個對得上") {
+	if !strings.Contains(tool.RunningReason, "none matched") {
 		t.Errorf("掃了 300 個確實沒有，這是真證據，卻沒講：%q", tool.RunningReason)
 	}
 }

@@ -205,8 +205,16 @@ const (
 	DeviceSyncResourceID            = "sync"
 	DeviceSyncVerificationRuleID    = "device_sync_request_accepted"
 	DeviceSyncVerificationCommand   = "agent observation queue"
-	DeviceSyncVerificationStdout    = "同步要求已接受；工作單終態後排入一輪完整觀測。"
+	DeviceSyncVerificationStdout    = "Sync request accepted. A full observation is queued once the job finishes."
 )
+
+// DeviceSyncVerificationStdouts are the executor excerpts the Hub accepts as
+// device-sync evidence: the current one, then the one Agents released before
+// it still send until they upgrade. The store query binds exactly these two.
+var DeviceSyncVerificationStdouts = [2]string{
+	DeviceSyncVerificationStdout,
+	"同步要求已接受；工作單終態後排入一輪完整觀測。",
+}
 
 // DeviceSyncSpec is deliberately closed and carries no command, path, URL or
 // operator text. The executor only requests the agent's existing observation

@@ -375,7 +375,7 @@ func TestOpenClawGateAcceptsStoppedManagedReleaseAfterHermesWasSelected(t *testi
 	f.install.RunningDir = filepath.Join(f.targetRelease(), "lib", "node_modules", "openclaw")
 	f.install.MainPID = 0
 	f.install.ProcessMatchesUnit = nil
-	f.install.ProcessReason = "unit 沒有 main process"
+	f.install.ProcessReason = "the unit has no main process"
 	if _, _, port, err := f.deps().gate(context.Background(), f.job()); err != nil || port != 18789 {
 		t.Fatalf("stopped managed release gate port=%d err=%v", port, err)
 	}
@@ -386,7 +386,7 @@ func TestOpenClawGateAcceptsStoppedExistingInstallAfterHermesWasSelected(t *test
 	f.install.RunningDirExists = true
 	f.install.MainPID = 0
 	f.install.ProcessMatchesUnit = nil
-	f.install.ProcessReason = "unit 沒有 main process"
+	f.install.ProcessReason = "the unit has no main process"
 	if _, _, port, err := f.deps().gate(context.Background(), f.job()); err != nil || port != 18789 {
 		t.Fatalf("stopped existing install gate port=%d err=%v", port, err)
 	}
@@ -572,7 +572,7 @@ func TestOpenClawFreshMachineActivatesManagedUnitAndReplacesHermes(t *testing.T)
 	f.install.MainPID = 0
 	f.install.ProcessMatchesUnit = nil
 	f.install.ProcessIndexJS = ""
-	f.install.ProcessReason = "unit 沒有 main process"
+	f.install.ProcessReason = "the unit has no main process"
 	f.openActive = false
 	f.openEnable = false
 	f.hermActive = true
@@ -615,7 +615,7 @@ func TestOpenClawFreshMachineFailureRestoresHermesAndQuarantinesNewState(t *test
 		"lib", "node_modules", "openclaw")
 	f.install.MainPID = 0
 	f.install.ProcessMatchesUnit = nil
-	f.install.ProcessReason = "unit 沒有 main process"
+	f.install.ProcessReason = "the unit has no main process"
 	f.openActive, f.openEnable = false, false
 	f.hermActive, f.hermEnable = true, true
 	f.prepareHermesIdentity()

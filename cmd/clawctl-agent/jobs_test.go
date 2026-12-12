@@ -1076,7 +1076,7 @@ func TestDeviceSyncExecutorAcceptsOnlyTheFixedPrimitive(t *testing.T) {
 	}
 	if len(verification) != 1 || verification[0].RuleID != model.DeviceSyncVerificationRuleID ||
 		verification[0].Command != model.DeviceSyncVerificationCommand || verification[0].ExitCode != 0 ||
-		verification[0].StdoutExcerpt != model.DeviceSyncVerificationStdout ||
+		verification[0].StdoutExcerpt != "Sync request accepted. A full observation is queued once the job finishes." ||
 		!verification[0].Passed || !verification[0].VerifiedAt.Equal(verifiedAt) {
 		t.Fatalf("verification=%+v", verification)
 	}
