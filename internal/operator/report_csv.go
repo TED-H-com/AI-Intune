@@ -58,7 +58,7 @@ type ReportCSVDocument struct {
 }
 
 // reportCSVCaveatColumn 是那一欄的固定身分。
-var reportCSVCaveatColumn = ReportCSVColumn{Key: "caveat", Header: "這份報告的限制"}
+var reportCSVCaveatColumn = ReportCSVColumn{Key: "caveat", Header: "Limits of this report"}
 
 // ReportCSVColumns 是這份匯出**實際寫出來**的欄位。
 //
@@ -137,6 +137,14 @@ func ReportCSVOptionalTime(value *time.Time) string {
 		return ""
 	}
 	return ReportCSVTime(*value)
+}
+
+// reportCSVBool writes a yes-or-no column the same way in every export.
+func reportCSVBool(value bool) string {
+	if value {
+		return "Yes"
+	}
+	return "No"
 }
 
 func validateReportCSVDocument(doc ReportCSVDocument) error {

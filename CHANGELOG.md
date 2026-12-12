@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Changed
+
+- The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
+
 ## [v0.1.0] - 2026-12-12
 
 The first release of AI-Intune.

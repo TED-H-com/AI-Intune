@@ -14,39 +14,39 @@ func TestTheResourceHeadlineSaysTheseExactWords(t *testing.T) {
 		{
 			name:     "完全沒指派",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 0, UnassignedOn: 3},
-			want:     "openclaw：3 台都沒有被指派過。",
+			want:     "openclaw: never assigned on 3 devices.",
 		},
 		{
 			name:     "全部對上",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 4, MatchingOn: 4, DifferingOn: 0},
-			want:     "openclaw：4/4 台被指派過，指派的跟看到的都一樣。",
+			want:     "openclaw: assigned on 4 of 4 devices, assigned and seen match on all of them.",
 		},
 		// 沉默不是一個對得上。
 		{
 			name:     "全部沉默",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 5, MatchingOn: 0, DifferingOn: 0},
-			want:     "openclaw：5/5 台被指派過；有 5 台對不起來。",
+			want:     "openclaw: assigned on 5 of 5 devices; 5 cannot be matched.",
 		},
 		// 沉默不是一個對得上。
 		{
 			name:     "部分沉默",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 5, MatchingOn: 1, DifferingOn: 0},
-			want:     "openclaw：5/5 台被指派過；有 4 台對不起來。",
+			want:     "openclaw: assigned on 5 of 5 devices; 4 cannot be matched.",
 		},
 		{
 			name:     "有不一樣",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 4, UnassignedOn: 1, MatchingOn: 1, DifferingOn: 2},
-			want:     "openclaw：4/5 台被指派過，其中 2 台指派的跟看到的不一樣；有 1 台對不起來；另有 1 台沒有被指派過。",
+			want:     "openclaw: assigned on 4 of 5 devices, assigned and seen differ on 2; 1 cannot be matched; 1 never assigned.",
 		},
 		{
 			name:     "全對上但量錯檔案",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 4, MatchingOn: 4, MisattributedOn: 2},
-			want:     "openclaw：4/4 台被指派過，指派的跟看到的都一樣；其中 2 台看到的版號量的是沒在跑的那一份。",
+			want:     "openclaw: assigned on 4 of 4 devices, assigned and seen match on all of them; on 2, the seen version comes from a copy that is not running.",
 		},
 		{
 			name:     "四種都有",
 			resource: InstallResource{Name: "openclaw", AssignedOn: 6, UnassignedOn: 2, MatchingOn: 1, DifferingOn: 2, MisattributedOn: 1},
-			want:     "openclaw：6/8 台被指派過，其中 2 台指派的跟看到的不一樣；其中 1 台看到的版號量的是沒在跑的那一份；有 3 台對不起來；另有 2 台沒有被指派過。",
+			want:     "openclaw: assigned on 6 of 8 devices, assigned and seen differ on 2; on 1, the seen version comes from a copy that is not running; 3 cannot be matched; 2 never assigned.",
 		},
 	}
 
@@ -66,9 +66,9 @@ func TestTheResourceNextStepSaysTheseExactWords(t *testing.T) {
 		resource InstallResource
 		want     string
 	}{
-		{"量錯檔案排在最前面", InstallResource{MisattributedOn: 1, DifferingOn: 2, UnassignedOn: 3}, "先看那幾台看到的版號量的是沒在跑的那一份，再談哪一邊是對的。"},
-		{"有不一樣也有未指派", InstallResource{DifferingOn: 2, UnassignedOn: 3}, "先看指派的跟看到的不一樣的那幾台，決定哪一邊是對的。"},
-		{"只有未指派", InstallResource{UnassignedOn: 3}, "沒有被指派過的那幾台，要讓它們裝就指派一次。"},
+		{"量錯檔案排在最前面", InstallResource{MisattributedOn: 1, DifferingOn: 2, UnassignedOn: 3}, "Start with the devices whose seen version comes from a copy that is not running, then decide which side is right."},
+		{"有不一樣也有未指派", InstallResource{DifferingOn: 2, UnassignedOn: 3}, "Start with the devices where assigned and seen differ, and decide which side is right."},
+		{"只有未指派", InstallResource{UnassignedOn: 3}, "Assign it once to the devices that have never had it, if they should install it."},
 		{"沒事可做", InstallResource{}, ""},
 	}
 
@@ -89,11 +89,11 @@ func TestTheInstallReportHeadlineSaysTheseExactWords(t *testing.T) {
 		report InstallReport
 		want   string
 	}{
-		{"名冊沒有機器", InstallReport{Machines: 0}, "名冊上沒有機器，沒有東西可以對。"},
-		{"沒有任何資源", InstallReport{Machines: 5, Resources: []InstallResource{}}, "分母 5 台，還沒有任何一台被指派過任何東西。"},
-		{"一個資源且有人未指派", InstallReport{Machines: 5, Resources: []InstallResource{{}}, Assigned: 4}, "分母 5 台、1 個資源：4 台被指派過；另有 1 台一個資源都沒有被指派過。"},
-		{"兩個資源且有不一樣和量錯檔案", InstallReport{Machines: 5, Resources: []InstallResource{{}, {}}, Assigned: 5, Differing: 1, Misattributed: 2}, "分母 5 台、2 個資源：5 台被指派過，1 個資源上指派的跟看到的不一樣；另有 2 格看到的版號量的是沒在跑的那一份。"},
-		{"全部乾淨", InstallReport{Machines: 3, Resources: []InstallResource{{}}, Assigned: 3}, "分母 3 台、1 個資源：3 台被指派過。"},
+		{"名冊沒有機器", InstallReport{Machines: 0}, "No devices on the roster, so there is nothing to compare."},
+		{"沒有任何資源", InstallReport{Machines: 5, Resources: []InstallResource{}}, "5 devices counted; none has been assigned anything yet."},
+		{"一個資源且有人未指派", InstallReport{Machines: 5, Resources: []InstallResource{{}}, Assigned: 4}, "5 devices and 1 resource: 4 devices assigned; no assignment on 1 device."},
+		{"兩個資源且有不一樣和量錯檔案", InstallReport{Machines: 5, Resources: []InstallResource{{}, {}}, Assigned: 5, Differing: 1, Misattributed: 2}, "5 devices and 2 resources: 5 devices assigned, assigned and seen differ on 1 resource; in 2 cells, the seen version was measured on a copy that is not running."},
+		{"全部乾淨", InstallReport{Machines: 3, Resources: []InstallResource{{}}, Assigned: 3}, "3 devices and 1 resource: 3 devices assigned."},
 	}
 
 	for _, tt := range tests {
@@ -112,9 +112,9 @@ func TestTheInstallReportNextStepSaysTheseExactWords(t *testing.T) {
 		report InstallReport
 		want   string
 	}{
-		{"量錯檔案排在最前面", InstallReport{Machines: 5, Assigned: 3, Differing: 1, Misattributed: 2}, "先看那幾格看到的版號量的是沒在跑的那一份，再談哪一個資源對不起來。"},
-		{"有不一樣也有未指派", InstallReport{Machines: 5, Assigned: 3, Differing: 1}, "先看指派的跟看到的不一樣的那幾個資源。"},
-		{"只有未指派", InstallReport{Machines: 5, Assigned: 3}, "一個資源都沒有被指派過的那幾台，要讓它們裝東西就指派一次。"},
+		{"量錯檔案排在最前面", InstallReport{Machines: 5, Assigned: 3, Differing: 1, Misattributed: 2}, "Start with the cells whose seen version comes from a copy that is not running, then look at the resources that do not match."},
+		{"有不一樣也有未指派", InstallReport{Machines: 5, Assigned: 3, Differing: 1}, "Start with the resources where assigned and seen differ."},
+		{"只有未指派", InstallReport{Machines: 5, Assigned: 3}, "Assign resources to the devices that have none, if they should install something."},
 		{"沒事可做", InstallReport{Machines: 5, Assigned: 5}, ""},
 	}
 

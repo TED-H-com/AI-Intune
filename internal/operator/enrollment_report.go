@@ -69,40 +69,40 @@ type enrollmentStageShape struct {
 
 var enrollmentStageShapes = map[EnrollmentStage]enrollmentStageShape{
 	EnrollmentArrived: {
-		title:         "已納管",
-		meaning:       "票用掉了，這台也報到過。",
-		nextStep:      "看健康狀態就好，註冊這一段已經走完。",
+		title:         "Managed",
+		meaning:       "The ticket was redeemed and the device has checked in.",
+		nextStep:      "Watch its health; enrollment is complete.",
 		inDenominator: true,
 		arrived:       true,
 	},
 	EnrollmentCredentialed: {
-		title:         "拿了憑證沒回來",
-		meaning:       "票用掉了，agent 拿到憑證，但這台從來沒有報到過。",
-		nextStep:      "到機器上看 agent 起來了沒有；憑證已經發出去，重開一張票不會解決這件事。",
+		title:         "Credential issued, never checked in",
+		meaning:       "The ticket was redeemed and the agent received a credential, but the device has never checked in.",
+		nextStep:      "Check on the device whether the agent is running. The credential is already issued, so a new ticket will not fix this.",
 		inDenominator: true,
 	},
 	EnrollmentWaiting: {
-		title:         "等它來",
-		meaning:       "票還有效，還沒有人用它。",
-		nextStep:      "在票到期之前把 bootstrap 跑完；到期之後這張票就不能用了。",
+		title:         "Waiting to arrive",
+		meaning:       "The ticket is valid and nobody has used it yet.",
+		nextStep:      "Finish bootstrap before the ticket expires; after that the ticket cannot be used.",
 		inDenominator: true,
 	},
 	EnrollmentExpired: {
-		title:         "票過期沒用",
-		meaning:       "票到期了，從頭到尾沒有人用它，這台也沒有報到過。",
-		nextStep:      "還要納管就再開一張票；不打算納管了就退役，讓它離開分母。",
+		title:         "Ticket expired unused",
+		meaning:       "The ticket expired without being used, and the device has never checked in.",
+		nextStep:      "Issue a new ticket to keep enrolling it, or retire it to remove it from the count.",
 		inDenominator: true,
 	},
 	EnrollmentNoTicket: {
-		title:         "沒有票可以用",
-		meaning:       "名冊上有這台，但現在沒有任何還沒用掉的票，它也從來沒有報到過。",
-		nextStep:      "還要納管就開一張票；不打算納管了就退役，讓它離開分母。",
+		title:         "No usable ticket",
+		meaning:       "The device is on the roster, but it has no unused ticket and has never checked in.",
+		nextStep:      "Issue a ticket to keep enrolling it, or retire it to remove it from the count.",
 		inDenominator: true,
 	},
 	EnrollmentRetired: {
-		title:    "已退役",
-		meaning:  "這台已經退役，不算分母；名冊列與歷史都留著。",
-		nextStep: "要重新納管就先取消退役，再開一張票。",
+		title:    "Retired",
+		meaning:  "This device is retired and not counted; its roster row and history are kept.",
+		nextStep: "To manage it again, restore management first, then issue a ticket.",
 	},
 }
 
@@ -338,18 +338,18 @@ func EnrollmentReportCSV(report EnrollmentReport) ReportCSVDocument {
 	document := ReportCSVDocument{
 		Filename: "ai-intune-enrollment.csv",
 		Columns: []ReportCSVColumn{
-			{Key: "machine", Header: "機器"},
+			{Key: "machine", Header: "Device"},
 			{Key: "machine_id", Header: "machine_id"},
-			{Key: "stage", Header: "走到哪一步"},
-			{Key: "in_denominator", Header: "算分母"},
-			{Key: "declared_at", Header: "宣告納管"},
-			{Key: "enrolled_at", Header: "兌換票"},
-			{Key: "last_checkin_received_at", Header: "最後一次報到"},
-			{Key: "ticket_issued_at", Header: "票開出"},
-			{Key: "ticket_expires_at", Header: "票到期"},
-			{Key: "pending_tickets", Header: "未用票"},
-			{Key: "retired_at", Header: "退役"},
-			{Key: "next_step", Header: "下一步"},
+			{Key: "stage", Header: "Stage"},
+			{Key: "in_denominator", Header: "Counted"},
+			{Key: "declared_at", Header: "Declared"},
+			{Key: "enrolled_at", Header: "Ticket redeemed"},
+			{Key: "last_checkin_received_at", Header: "Last check-in"},
+			{Key: "ticket_issued_at", Header: "Ticket issued"},
+			{Key: "ticket_expires_at", Header: "Ticket expires"},
+			{Key: "pending_tickets", Header: "Unused tickets"},
+			{Key: "retired_at", Header: "Retired"},
+			{Key: "next_step", Header: "Next step"},
 		},
 	}
 	for _, row := range report.Rows {
@@ -357,7 +357,7 @@ func EnrollmentReportCSV(report EnrollmentReport) ReportCSVDocument {
 			row.DisplayName,
 			row.MachineID,
 			row.StageTitle,
-			enrollmentCSVBool(row.InDenominator),
+			reportCSVBool(row.InDenominator),
 			ReportCSVTime(row.DeclaredAt),
 			ReportCSVOptionalTime(row.EnrolledAt),
 			ReportCSVOptionalTime(row.LastCheckinReceivedAt),
@@ -369,11 +369,4 @@ func EnrollmentReportCSV(report EnrollmentReport) ReportCSVDocument {
 		})
 	}
 	return document
-}
-
-func enrollmentCSVBool(value bool) string {
-	if value {
-		return "是"
-	}
-	return "否"
 }

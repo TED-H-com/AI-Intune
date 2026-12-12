@@ -15,7 +15,7 @@ func TestTheProfileRowHeadlineSaysTheseExactWords(t *testing.T) {
 		{
 			name: "在籍與已退役同時有而且沒有套件",
 			row:  ProfileRow{ProfileID: "openclaw-standard", Revision: 1, AssignedOn: 2, RetiredOn: 3, Packages: []ProfilePackage{}},
-			want: "openclaw-standard rev 1：機隊上 2 台穿著它，另有 3 台已退役的還是它；它一個套件都沒點名。",
+			want: "openclaw-standard rev 1: worn by 2 devices on the fleet, plus 3 devices retired; it names no packages.",
 		},
 		{
 			name: "只有在籍",
@@ -23,7 +23,7 @@ func TestTheProfileRowHeadlineSaysTheseExactWords(t *testing.T) {
 				{State: ProfilePackageAssignedAndSeen},
 				{State: ProfilePackageAssignedNotSeen},
 			}},
-			want: "openclaw-standard rev 2：機隊上 4 台穿著它；它點名 2 個套件版本。",
+			want: "openclaw-standard rev 2: worn by 4 devices on the fleet; it names 2 package versions.",
 		},
 		{
 			name: "只有已退役",
@@ -32,7 +32,7 @@ func TestTheProfileRowHeadlineSaysTheseExactWords(t *testing.T) {
 				{State: ProfilePackageAssignedAndSeen},
 				{State: ProfilePackageSeenNotAssigned},
 			}},
-			want: "openclaw-standard rev 3：機隊上沒有機器穿著它，2 台已退役的還是它；它點名 3 個套件版本，其中 1 個這個 Hub 沒有指派過也沒有看到過。",
+			want: "openclaw-standard rev 3: no device on the fleet wears it; retired devices still wearing it: 2; it names 3 package versions, 1 of them neither assigned nor seen by this Hub.",
 		},
 		{
 			name: "兩邊都沒有且量錯檔案",
@@ -40,7 +40,7 @@ func TestTheProfileRowHeadlineSaysTheseExactWords(t *testing.T) {
 				{State: ProfilePackageAssignedAndSeen, SeenMisattributedOn: 1},
 				{State: ProfilePackageAssignedNotSeen},
 			}},
-			want: "openclaw-standard rev 4：沒有機器穿著它；它點名 2 個套件版本；另有 1 個看得到的版號量的是沒在跑的那一份。",
+			want: "openclaw-standard rev 4: no device wears it; it names 2 package versions; for 1, the seen version was measured on a copy that is not running.",
 		},
 		{
 			name: "只有在籍且未知與量錯檔案都有",
@@ -50,12 +50,12 @@ func TestTheProfileRowHeadlineSaysTheseExactWords(t *testing.T) {
 				{State: ProfilePackageAssignedAndSeen},
 				{State: ProfilePackageSeenNotAssigned},
 			}},
-			want: "openclaw-standard rev 5：機隊上 1 台穿著它；它點名 4 個套件版本，其中 2 個這個 Hub 沒有指派過也沒有看到過；另有 1 個看得到的版號量的是沒在跑的那一份。",
+			want: "openclaw-standard rev 5: worn by 1 device on the fleet; it names 4 package versions, 2 of them neither assigned nor seen by this Hub; for 1, the seen version was measured on a copy that is not running.",
 		},
 		{
 			name: "兩邊都沒有而且沒有套件",
 			row:  ProfileRow{ProfileID: "openclaw-standard", Revision: 6, AssignedOn: 0, RetiredOn: 0, Packages: []ProfilePackage{}},
-			want: "openclaw-standard rev 6：沒有機器穿著它；它一個套件都沒點名。",
+			want: "openclaw-standard rev 6: no device wears it; it names no packages.",
 		},
 	}
 
@@ -75,13 +75,13 @@ func TestTheProfileReportHeadlineSaysTheseExactWords(t *testing.T) {
 		report ProfileReport
 		want   string
 	}{
-		{"還沒發佈", ProfileReport{Published: 0}, "還沒有發佈任何 profile。"},
-		{"全部都穿著", ProfileReport{Published: 2, Machines: 5, Wearing: 5, Bare: 0, Unassigned: 0, SeenMisattributed: 0}, "發佈了 2 版 profile，分母 5 台：5 台身上有 profile。"},
+		{"還沒發佈", ProfileReport{Published: 0}, "No profile has been published yet."},
+		{"全部都穿著", ProfileReport{Published: 2, Machines: 5, Wearing: 5, Bare: 0, Unassigned: 0, SeenMisattributed: 0}, "2 profile revisions published, 5 devices counted: 5 devices with a profile."},
 		// 「幾台身上沒有 profile」在 CLI 人讀輸出裡只有這一句講得出來。
-		{"有人身上沒有", ProfileReport{Published: 3, Machines: 5, Wearing: 3, Bare: 2, Unassigned: 0, SeenMisattributed: 0}, "發佈了 3 版 profile，分母 5 台：3 台身上有 profile，2 台身上沒有。"},
-		{"樣樣都有", ProfileReport{Published: 4, Machines: 6, Wearing: 4, Bare: 2, Unassigned: 1, SeenMisattributed: 3}, "發佈了 4 版 profile，分母 6 台：4 台身上有 profile，2 台身上沒有；1 份是最新的一版卻一台都沒指派；另有 3 格看得到的版號量的是沒在跑的那一份。"},
+		{"有人身上沒有", ProfileReport{Published: 3, Machines: 5, Wearing: 3, Bare: 2, Unassigned: 0, SeenMisattributed: 0}, "3 profile revisions published, 5 devices counted: 3 devices with a profile, 2 devices without one."},
+		{"樣樣都有", ProfileReport{Published: 4, Machines: 6, Wearing: 4, Bare: 2, Unassigned: 1, SeenMisattributed: 3}, "4 profile revisions published, 6 devices counted: 4 devices with a profile, 2 devices without one; newest revisions assigned to no device: 1; in 3 cells, the seen version was measured on a copy that is not running."},
 		// 既有的守衛只走過「同時還有 Bare 與 Unassigned」的那一格。
-		{"只有量錯檔案", ProfileReport{Published: 2, Machines: 4, Wearing: 4, Bare: 0, Unassigned: 0, SeenMisattributed: 3}, "發佈了 2 版 profile，分母 4 台：4 台身上有 profile；另有 3 格看得到的版號量的是沒在跑的那一份。"},
+		{"只有量錯檔案", ProfileReport{Published: 2, Machines: 4, Wearing: 4, Bare: 0, Unassigned: 0, SeenMisattributed: 3}, "2 profile revisions published, 4 devices counted: 4 devices with a profile; in 3 cells, the seen version was measured on a copy that is not running."},
 	}
 
 	for _, tt := range tests {
@@ -97,7 +97,7 @@ func TestTheProfileReportHeadlineSaysTheseExactWords(t *testing.T) {
 // 另外三臂與它們的優先順序已由 TestTheProfileNextStepAsksTheHarderQuestionsFirst 釘住，這裡只補沒人寫過的那一臂。
 func TestTheProfileReportNextStepTellsAnEmptyHubToPublishFirst(t *testing.T) {
 	got := profileReportNextStep(ProfileReport{Published: 0})
-	want := "要讓機器裝東西，先發佈一份 profile。"
+	want := "Publish a profile to have devices install software."
 	if got != want {
 		t.Errorf("拿到 %q，期望 %q", got, want)
 	}

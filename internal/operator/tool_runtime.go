@@ -68,38 +68,38 @@ func ToolRuntimes() []ToolRuntime {
 // 句子。量的就是跑的那一種沒有下一步——硬編一句會讓人以為還有事要做。
 var toolRuntimeSentences = map[ToolRuntime]profileSentences{
 	ToolRuntimeSameFile: {
-		title:   "量版號的那一份就是正在跑的那一份",
-		meaning: "這台上這個工具的版號，量的就是現在活著的那個 process 在跑的檔案。",
+		title:   "Version comes from the running copy",
+		meaning: "This tool's version on this device was measured on the file the live process runs.",
 	},
 	ToolRuntimeOtherFile: {
-		title:    "正在跑的是另一個檔案",
-		meaning:  "這台上這個工具有兩份，而畫面上那個版號量的是沒有在跑的那一份。",
-		nextStep: "決定要留哪一份，再把另一份收掉。",
+		title:    "Another file is running",
+		meaning:  "This device has two copies of this tool, and the version shown was measured on the copy that is not running.",
+		nextStep: "Decide which copy to keep, then remove the other.",
 	},
 	ToolRuntimeGoneFile: {
-		title:    "正在跑的那個檔案已經不在磁碟上",
-		meaning:  "那個 process 還活著，而它在跑的檔案已經被刪掉或換掉了。",
-		nextStep: "重啟它，讓它跑現在磁碟上的那一份。",
+		title:    "The running file is no longer on disk",
+		meaning:  "The process is still alive, but the file it runs has been deleted or replaced.",
+		nextStep: "Restart it so it runs the copy now on disk.",
 	},
 	ToolRuntimeUnattributed: {
-		title:    "有 process 在跑它，說不出跑的是哪一個檔案",
-		meaning:  "這台上有 process 對得上這個工具，但它執行的是解譯器，不是這個工具自己的檔案。",
-		nextStep: "到這台的單機頁看它回報的 process 與安裝路徑。",
+		title:    "A process runs it; the file cannot be named",
+		meaning:  "A process on this device matches this tool, but it runs an interpreter, not the tool's own file.",
+		nextStep: "Open this device's page to see the processes and installation paths it reported.",
 	},
 	ToolRuntimeUnscanned: {
-		title:    "這台的 process 偵測沒有跑到底",
-		meaning:  "這台這一輪沒有把 process 掃完，所以查不出有沒有 process 在跑這個工具。",
-		nextStep: "先修好這台的 process 偵測，再回來看這一格。",
+		title:    "Process scan did not finish on this device",
+		meaning:  "This device did not finish scanning processes this round, so whether a process runs this tool is unknown.",
+		nextStep: "Fix process detection on this device, then check this cell again.",
 	},
 	ToolRuntimeIdle: {
-		title:    "沒有找到在跑它的 process",
-		meaning:  "這台上沒有找到任何一個 process 在跑這個工具。",
-		nextStep: "到這台的單機頁看它的 process 偵測回報了什麼。",
+		title:    "No process found running it",
+		meaning:  "No process on this device was found running this tool.",
+		nextStep: "Open this device's page to see what its process detection reported.",
 	},
 	ToolRuntimeUnstated: {
-		title:    "這一筆觀測沒有講 process 的事",
-		meaning:  "這台最新一筆觀測既沒有說它在跑，也沒有說它為什麼找不到。",
-		nextStep: "等這台下一次回報，或到單機頁看它上一次量到什麼。",
+		title:    "This observation says nothing about processes",
+		meaning:  "This device's latest observation says neither that the tool is running nor why no process was found.",
+		nextStep: "Wait for this device's next report, or open its page to see what it measured last time.",
 	},
 }
 
