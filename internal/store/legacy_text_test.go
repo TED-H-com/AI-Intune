@@ -198,10 +198,10 @@ func operatorCodeValues(t *testing.T) []string {
 	return codes
 }
 
-// The four families below keep the bare sentence in the idempotency receipt
-// and compare it on replay, so each sentence they write needs its earlier
-// form, and a legacy entry whose key no longer matches a sentence would let
-// old rows fail without a word.
+// The families below keep the bare sentence in the idempotency receipt and
+// compare it on replay, so each sentence they write needs its earlier form,
+// and a legacy entry whose key no longer matches a sentence would let old
+// rows fail without a word.
 func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 	families := map[string]func(string) (string, bool){
 		"device sync":       canonicalOperatorDeviceSyncRejectionDetail,
@@ -210,22 +210,28 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 		"enrollment limit":  canonicalEnrollmentLimitRejectionDetail,
 	}
 	written := make(map[string]bool)
+	check := func(family, code, sentence string) {
+		written[sentence] = true
+		legacy, ok := legacyText[sentence]
+		if !ok {
+			t.Errorf("%s %s: %q has no earlier form in legacyText", family, code, sentence)
+			return
+		}
+		if !containsChineseText(legacy) || containsChineseText(sentence) {
+			t.Errorf("%s %s: legacyText[%q] = %q, want an English key and the earlier Chinese sentence",
+				family, code, sentence, legacy)
+		}
+	}
 	for family, canonical := range families {
 		for _, code := range operatorCodeValues(t) {
-			sentence, ok := canonical(code)
-			if !ok {
-				continue
+			if sentence, ok := canonical(code); ok {
+				check(family, code, sentence)
 			}
-			written[sentence] = true
-			legacy, ok := legacyText[sentence]
-			if !ok {
-				t.Errorf("%s %s: %q has no earlier form in legacyText", family, code, sentence)
-				continue
-			}
-			if !containsChineseText(legacy) || containsChineseText(sentence) {
-				t.Errorf("%s %s: legacyText[%q] = %q, want an English key and the earlier Chinese sentence",
-					family, code, sentence, legacy)
-			}
+		}
+	}
+	for code, sentences := range tailnetPeerIgnoreRejections {
+		for _, sentence := range sentences {
+			check("tailnet peer ignore", code, sentence)
 		}
 	}
 	for sentence := range legacyText {
@@ -535,5 +541,32 @@ func TestOperatorDeviceSyncReplaysAuditWrittenWithChineseMarkers(t *testing.T) {
 	replay, err := st.ApplyOperatorDeviceSync(req)
 	if err != nil || !replay.Replayed || replay.JobID != original.JobID {
 		t.Fatalf("replay=%+v err=%v", replay, err)
+	}
+}
+
+func TestTailnetPeerIgnoreReplaysARejectionWrittenInChinese(t *testing.T) {
+	st := newTestStore(t)
+	now := time.Date(2026, 9, 10, 18, 0, 0, 0, time.UTC)
+	st.nowFn = func() time.Time { return now }
+	req := tailnetIgnoreStoreRequest(now)
+	req.ExpectedRevision = 7
+	req.IdempotencyKey = "tailnet-chinese-rejection"
+	if _, err := st.ApplyOperatorTailnetPeerIgnore(req); err == nil {
+		t.Fatal("a stale revision was accepted")
+	}
+	const earlier = "忽略規則 revision 已變更；請重新預覽"
+	if _, err := st.db.Exec(`UPDATE operator_idempotency SET error_detail=? WHERE idempotency_key=?`,
+		earlier, req.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=?`,
+		earlier, req.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	_, err := st.ApplyOperatorTailnetPeerIgnore(req)
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodePreconditionFailed ||
+		rejection.Detail != earlier {
+		t.Fatalf("replay rejection=%#v err=%v", rejection, err)
 	}
 }

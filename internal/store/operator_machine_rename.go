@@ -35,7 +35,7 @@ var (
 
 const (
 	operatorMachineRenameVersion = "v1"
-	machineRenameReplayDetail    = "沒有再次更改名冊顯示名稱"
+	machineRenameReplayDetail    = "the registry display name was not changed again"
 )
 
 type OperatorMachineRenamePreviewResult struct {
@@ -112,11 +112,11 @@ func (s *Store) ApplyOperatorMachineRename(req OperatorMachineRenameRequest) (Op
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorMachineRenameResult{}, operatorError(OperatorCodeIdempotencyKeyRequired,
-			"Idempotency-Key 不可省略且最多 200 bytes")
+			"Idempotency-Key is required and must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorMachineRenameResult{}, operatorError(OperatorCodeRequestDigestRequired,
-			"request body digest 不可省略")
+			"The request body digest is required.")
 	}
 
 	operation := "machine-rename:" + operatorMachineRenameVersion + ":" + req.MachineID
@@ -163,7 +163,7 @@ func (s *Store) ApplyOperatorMachineRename(req OperatorMachineRenameRequest) (Op
 	current, err := machineRenameCurrentName(tx, req.MachineID)
 	if errors.Is(err, ErrNotFound) {
 		return OperatorMachineRenameResult{}, s.rejectMachineRename(tx, req, &audit,
-			operation, OperatorCodeMachineNotFound, "找不到這台機器")
+			operation, OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return OperatorMachineRenameResult{}, err
@@ -175,26 +175,26 @@ func (s *Store) ApplyOperatorMachineRename(req OperatorMachineRenameRequest) (Op
 	}
 	if strings.TrimSpace(req.Reason) == "" || req.Reason != strings.TrimSpace(req.Reason) || len([]rune(req.Reason)) > boundedtext.MaxReasonRunes {
 		return OperatorMachineRenameResult{}, s.rejectMachineRename(tx, req, &audit,
-			operation, OperatorCodeReasonRequired, "reason 不可省略、前後不可有空白，且最多 500 bytes")
+			operation, OperatorCodeReasonRequired, "reason is required, cannot start or end with spaces, and must be at most 500 characters.")
 	}
 	if req.ConfirmDisplayName != current {
 		return OperatorMachineRenameResult{}, s.rejectMachineRename(tx, req, &audit,
-			operation, OperatorCodeMachineRenameConfirmationMismatch, "確認名稱與目前的 display_name 不符；請重新預覽")
+			operation, OperatorCodeMachineRenameConfirmationMismatch, "The confirmation name does not match the current display_name. Preview again.")
 	}
 	if req.PreviewDigest == "" {
 		return OperatorMachineRenameResult{}, s.rejectMachineRename(tx, req, &audit,
-			operation, OperatorCodeMachineRenamePreviewRequired, "preview_digest 不可省略；請先重新預覽")
+			operation, OperatorCodeMachineRenamePreviewRequired, "preview_digest is required. Preview again.")
 	}
 	expectedDigest := machineRenamePreviewDigest(req.MachineID, current, req.DisplayName)
 	if req.PreviewDigest != expectedDigest {
 		return OperatorMachineRenameResult{}, s.rejectMachineRename(tx, req, &audit,
-			operation, OperatorCodeMachineRenamePreviewStale, "名冊名稱或重新命名內容已改變；請重新預覽")
+			operation, OperatorCodeMachineRenamePreviewStale, "The registry name or the requested name changed. Preview again.")
 	}
 	if taken, err := machineDisplayNameTaken(tx, req.MachineID, req.DisplayName); err != nil {
 		return OperatorMachineRenameResult{}, err
 	} else if taken {
 		return OperatorMachineRenameResult{}, s.rejectMachineRename(tx, req, &audit,
-			operation, OperatorCodeMachineRenameNameTaken, "另一台機器已使用這個 display_name；請換一個名稱")
+			operation, OperatorCodeMachineRenameNameTaken, "Another machine already uses this display_name. Choose a different name.")
 	}
 	resultSQL, err := tx.Exec(`UPDATE machine_registry SET display_name=? WHERE machine_id=? AND display_name=?`,
 		req.DisplayName, req.MachineID, current)
@@ -279,13 +279,13 @@ func validateMachineRenameIntent(displayName, current string) *OperatorRequestEr
 func machineRenameError(code string) *OperatorRequestError {
 	switch code {
 	case OperatorCodeMachineRenameInvalid:
-		return operatorError(code, "display_name 不可為空、前後不可有空白、不可含控制字元，且最多 256 bytes")
+		return operatorError(code, "display_name cannot be empty, start or end with spaces, or contain control characters, and must be at most 256 bytes.")
 	case OperatorCodeMachineRenameUnchanged:
-		return operatorError(code, "新的 display_name 與目前名稱相同；名冊沒有需要變更的內容")
+		return operatorError(code, "The new display_name matches the current name, so there is nothing to change.")
 	case OperatorCodeMachineRenameNameTaken:
-		return operatorError(code, "另一台機器已使用這個 display_name；請換一個名稱")
+		return operatorError(code, "Another machine already uses this display_name. Choose a different name.")
 	default:
-		return operatorError(code, "重新命名被拒絕")
+		return operatorError(code, "The rename was refused.")
 	}
 }
 

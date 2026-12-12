@@ -33,7 +33,7 @@ var (
 
 const (
 	operatorMachineNotesVersion = "v1"
-	machineNotesReplayDetail    = "沒有再次更改名冊備註"
+	machineNotesReplayDetail    = "the registry notes were not changed again"
 )
 
 type OperatorMachineNotesPreviewResult struct {
@@ -102,11 +102,11 @@ func (s *Store) ApplyOperatorMachineNotes(req OperatorMachineNotesRequest) (Oper
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorMachineNotesResult{}, operatorError(OperatorCodeIdempotencyKeyRequired,
-			"Idempotency-Key 不可省略且最多 200 bytes")
+			"Idempotency-Key is required and must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorMachineNotesResult{}, operatorError(OperatorCodeRequestDigestRequired,
-			"request body digest 不可省略")
+			"The request body digest is required.")
 	}
 
 	operation := "machine-notes:" + operatorMachineNotesVersion + ":" + req.MachineID
@@ -153,7 +153,7 @@ func (s *Store) ApplyOperatorMachineNotes(req OperatorMachineNotesRequest) (Oper
 	displayName, current, err := machineNotesCurrent(tx, req.MachineID)
 	if errors.Is(err, ErrNotFound) {
 		return OperatorMachineNotesResult{}, s.rejectMachineNotes(tx, req, &audit,
-			operation, OperatorCodeMachineNotFound, "找不到這台機器")
+			operation, OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return OperatorMachineNotesResult{}, err
@@ -165,20 +165,20 @@ func (s *Store) ApplyOperatorMachineNotes(req OperatorMachineNotesRequest) (Oper
 	}
 	if strings.TrimSpace(req.Reason) == "" || req.Reason != strings.TrimSpace(req.Reason) || len([]rune(req.Reason)) > boundedtext.MaxReasonRunes {
 		return OperatorMachineNotesResult{}, s.rejectMachineNotes(tx, req, &audit,
-			operation, OperatorCodeReasonRequired, "reason 不可省略、前後不可有空白，且最多 500 bytes")
+			operation, OperatorCodeReasonRequired, "reason is required, cannot start or end with spaces, and must be at most 500 characters.")
 	}
 	if req.ConfirmDisplayName != displayName {
 		return OperatorMachineNotesResult{}, s.rejectMachineNotes(tx, req, &audit,
-			operation, OperatorCodeMachineNotesConfirmationMismatch, "確認名稱與目前的 display_name 不符；請重新預覽")
+			operation, OperatorCodeMachineNotesConfirmationMismatch, "The confirmation name does not match the current display_name. Preview again.")
 	}
 	if req.PreviewDigest == "" {
 		return OperatorMachineNotesResult{}, s.rejectMachineNotes(tx, req, &audit,
-			operation, OperatorCodeMachineNotesPreviewRequired, "preview_digest 不可省略；請先重新預覽")
+			operation, OperatorCodeMachineNotesPreviewRequired, "preview_digest is required. Preview again.")
 	}
 	expectedDigest := machineNotesPreviewDigest(req.MachineID, displayName, current, req.Notes)
 	if req.PreviewDigest != expectedDigest {
 		return OperatorMachineNotesResult{}, s.rejectMachineNotes(tx, req, &audit,
-			operation, OperatorCodeMachineNotesPreviewStale, "名冊名稱、目前備註或新備註已改變；請重新預覽")
+			operation, OperatorCodeMachineNotesPreviewStale, "The registry name, the current notes or the new notes changed. Preview again.")
 	}
 	update, err := tx.Exec(`UPDATE machine_registry SET notes=?
  WHERE machine_id=? AND display_name=? AND COALESCE(notes,'')=?`,
@@ -251,11 +251,11 @@ func validMachineNotesValue(notes string) bool {
 func machineNotesError(code string) *OperatorRequestError {
 	switch code {
 	case OperatorCodeMachineNotesInvalid:
-		return operatorError(code, "notes 前後不可有空白、不可含控制字元，且最多 1000 bytes；空字串表示清除")
+		return operatorError(code, "notes cannot start or end with spaces or contain control characters, and must be at most 1000 bytes. An empty value clears the notes.")
 	case OperatorCodeMachineNotesUnchanged:
-		return operatorError(code, "新的 notes 與目前備註相同；名冊沒有需要變更的內容")
+		return operatorError(code, "The new notes match the current notes, so there is nothing to change.")
 	default:
-		return operatorError(code, "名冊備註更新被拒絕")
+		return operatorError(code, "The notes update was refused.")
 	}
 }
 
@@ -276,9 +276,9 @@ func machineNotesPreviewDigest(machineID, displayName, current, desired string) 
 
 func machineNotesAuditDetail(notes string) string {
 	if notes == "" {
-		return "名冊備註已清除；機器設定與 agent 不變"
+		return "Registry notes cleared. Machine settings and the agent are unchanged."
 	}
-	return "名冊備註已更新；機器設定與 agent 不變"
+	return "Registry notes updated. Machine settings and the agent are unchanged."
 }
 
 func (s *Store) rejectMachineNotes(tx dbTx, req OperatorMachineNotesRequest, audit *AuditEntry,

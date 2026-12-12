@@ -288,7 +288,9 @@ var messages = map[string]message{
 	"signins.refusal.ended":           {"This sign-in has ended, or its code was already sent.", "這個登入已結束，或代碼已經送出。"},
 
 	// Store refusals the console shows in both languages.
-	"store.refusal.bad_lifecycle": {"A device can only be set to Active or Retired. Choose one of them and preview again.", "機器只能設為使用中或已退役；請擇一後重新預覽。"},
+	"store.refusal.bad_lifecycle":     {"A device can only be set to Active or Retired. Choose one of them and preview again.", "機器只能設為使用中或已退役；請擇一後重新預覽。"},
+	"store.refusal.bad_channel":       {"This action does not accept that channel. Choose one of the listed channels and preview again.", "這個操作不接受該 channel；請選擇列出的 channel 後重新預覽。"},
+	"store.refusal.bad_assigned_user": {"Choose a user from the roster, or none, and preview again.", "請從名冊選擇使用者或 none，然後重新預覽。"},
 
 	// Store sentences the console words itself, keyed by code or stable field.
 	"store.openclaw.install_missing":       {"The OpenClaw install directory is missing.", "OpenClaw 安裝目錄不存在。"},

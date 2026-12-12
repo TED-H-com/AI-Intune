@@ -18,18 +18,13 @@ var storeFilesNotYetEnglish = map[string]bool{
 	"agent_session.go":               true,
 	"artifact_fetch.go":              true,
 	"compliance_policy.go":           true,
-	"operator.go":                    true,
-	"operator_assigned_user.go":      true,
 	"operator_catalog.go":            true,
 	"operator_deployment.go":         true,
-	"operator_machine_notes.go":      true,
-	"operator_machine_rename.go":     true,
 	"operator_profile_assignment.go": true,
 	"operator_retention.go":          true,
 	"promote.go":                     true,
 	"restore_drill.go":               true,
 	"setting_policy.go":              true,
-	"tailnet_operator.go":            true,
 }
 
 // legacyTextFile keeps the sentences the Store wrote before it wrote English,

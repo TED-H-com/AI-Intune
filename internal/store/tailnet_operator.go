@@ -15,7 +15,18 @@ import (
 
 const (
 	operatorTailnetPeerIgnoreReceiptVersion = "v1"
-	operatorTailnetPeerIgnoreCacheInvalid   = "operator tailnet peer ignore idempotency cache invalid；未回放結果"
+	operatorTailnetPeerIgnoreCacheInvalid   = "operator tailnet peer ignore idempotency cache invalid; nothing was replayed"
+)
+
+// The sentences a tailnet peer ignore rejection stores. A replay accepts only
+// these, or the sentence the Store wrote for the same decision before.
+const (
+	tailnetPeerIgnoreInvalidRequest   = "peer, action and reason are required and must be valid."
+	tailnetPeerIgnoreExpiryInvalid    = "expires_at must be in the future and at most 366 days away."
+	tailnetPeerIgnoreNotActive        = "This peer has no active ignore rule."
+	tailnetPeerIgnoreHostnameMismatch = "The confirmation name does not match the current Tailnet hostname."
+	tailnetPeerIgnorePreviewStale     = "The Tailnet peer or its ignore rule changed. Preview again."
+	tailnetPeerIgnoreRevisionChanged  = "The ignore rule revision changed. Preview again."
 )
 
 type TailnetPeerIgnore struct {
@@ -127,10 +138,10 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 	}
 
 	if strings.TrimSpace(req.IdempotencyKey) != req.IdempotencyKey || req.IdempotencyKey == "" || len(req.IdempotencyKey) > 200 {
-		return OperatorTailnetPeerIgnoreResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+		return OperatorTailnetPeerIgnoreResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and must be at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
-		return OperatorTailnetPeerIgnoreResult{}, operatorError(OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+		return OperatorTailnetPeerIgnoreResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 	operation := "tailnet-peer-ignore:" + req.PeerID
 	audit := req.Audit
@@ -160,7 +171,7 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 			if err := tx.Commit(); err != nil {
 				return OperatorTailnetPeerIgnoreResult{}, err
 			}
-			rejection := operatorError(OperatorCodeIdempotencyConflict, "idempotency key 已被不同 request 使用")
+			rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 			rejection.Audited = true
 			return OperatorTailnetPeerIgnoreResult{}, rejection
 		}
@@ -175,7 +186,7 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 			if evidenceErr != nil || !valid {
 				return s.rejectInvalidTailnetPeerIgnoreCache(tx, audit)
 			}
-			audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+"原判決："+cached.ErrorDetail.String
+			audit.OK, audit.Detail = false, OperatorIdempotencyReplayPrefix+replayedDecisionPrefix+cached.ErrorDetail.String
 			if err := s.recordAuditTx(tx, audit); err != nil {
 				return OperatorTailnetPeerIgnoreResult{}, err
 			}
@@ -200,7 +211,7 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 		result := tailnetPeerIgnoreResult(receipt)
 		result.Replayed, result.Audited = true, true
 		audit.Subject = receipt.Hostname
-		audit.OK, audit.Detail = true, OperatorIdempotencyReplayPrefix+"沒有再次變更 Tailnet 規則"
+		audit.OK, audit.Detail = true, OperatorIdempotencyReplayPrefix+"the Tailnet rule was not changed again"
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return result, err
 		}
@@ -239,13 +250,13 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 	peerID, hostname, reason := strings.TrimSpace(req.PeerID), strings.TrimSpace(req.Hostname), strings.TrimSpace(req.Reason)
 	if peerID == "" || len(peerID) > 128 || hostname == "" || len(hostname) > 255 || reason == "" || len([]rune(reason)) > 500 ||
 		(req.Action != "ignore" && req.Action != "unignore") {
-		return reject(OperatorCodeTailnetPeerInvalid, "peer、action 與 reason 必須完整且合法")
+		return reject(OperatorCodeTailnetPeerInvalid, tailnetPeerIgnoreInvalidRequest)
 	}
 	if req.ConfirmHostname != hostname {
-		return reject(OperatorCodeConfirmationMismatch, "確認名稱與目前 Tailnet hostname 不同")
+		return reject(OperatorCodeConfirmationMismatch, tailnetPeerIgnoreHostnameMismatch)
 	}
 	if req.PreviewDigest == "" || req.PreviewDigest != req.CurrentPreviewDigest {
-		return reject(OperatorCodeTailnetPeerPreviewStale, "Tailnet peer 或忽略規則已變更；請重新預覽")
+		return reject(OperatorCodeTailnetPeerPreviewStale, tailnetPeerIgnorePreviewStale)
 	}
 
 	now := s.now().UTC()
@@ -263,13 +274,13 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 		current.Active = current.ExpiresAt.After(now)
 	}
 	if (found && current.Revision != req.ExpectedRevision) || (!found && req.ExpectedRevision != 0) {
-		return reject(OperatorCodePreconditionFailed, "忽略規則 revision 已變更；請重新預覽")
+		return reject(OperatorCodePreconditionFailed, tailnetPeerIgnoreRevisionChanged)
 	}
 	result := OperatorTailnetPeerIgnoreResult{PeerID: peerID, Hostname: hostname, Action: req.Action,
 		PreviousIgnored: found && current.Active}
 	if req.Action == "ignore" {
 		if !req.ExpiresAt.After(now) || req.ExpiresAt.After(now.Add(366*24*time.Hour)) {
-			return reject(OperatorCodeTailnetPeerInvalid, "expires_at 必須在現在之後且不超過 366 天")
+			return reject(OperatorCodeTailnetPeerInvalid, tailnetPeerIgnoreExpiryInvalid)
 		}
 		if found {
 			result.Revision = current.Revision + 1
@@ -286,7 +297,7 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 		result.Ignored, result.ExpiresAt = true, req.ExpiresAt.UTC()
 	} else {
 		if !found || !current.Active {
-			return reject(OperatorCodeTailnetPeerInvalid, "這台 peer 目前沒有有效的忽略規則")
+			return reject(OperatorCodeTailnetPeerInvalid, tailnetPeerIgnoreNotActive)
 		}
 		if _, err = tx.Exec(`DELETE FROM tailnet_peer_ignores WHERE peer_id=? AND revision=?`, peerID, current.Revision); err != nil {
 			return result, fmt.Errorf("store: remove tailnet peer ignore: %w", err)
@@ -318,19 +329,23 @@ func (s *Store) ApplyOperatorTailnetPeerIgnore(req OperatorTailnetPeerIgnoreRequ
 	return result, nil
 }
 
+// tailnetPeerIgnoreRejections are the sentences each rejection code may store.
+var tailnetPeerIgnoreRejections = map[string][]string{
+	OperatorCodeTailnetPeerInvalid: {
+		tailnetPeerIgnoreInvalidRequest,
+		tailnetPeerIgnoreExpiryInvalid,
+		tailnetPeerIgnoreNotActive,
+	},
+	OperatorCodeConfirmationMismatch:    {tailnetPeerIgnoreHostnameMismatch},
+	OperatorCodeTailnetPeerPreviewStale: {tailnetPeerIgnorePreviewStale},
+	OperatorCodePreconditionFailed:      {tailnetPeerIgnoreRevisionChanged},
+}
+
 func canonicalTailnetPeerIgnoreRejection(code, detail string) bool {
-	allowed := map[string][]string{
-		OperatorCodeTailnetPeerInvalid: {
-			"peer、action 與 reason 必須完整且合法",
-			"expires_at 必須在現在之後且不超過 366 天",
-			"這台 peer 目前沒有有效的忽略規則",
-		},
-		OperatorCodeConfirmationMismatch:    {"確認名稱與目前 Tailnet hostname 不同"},
-		OperatorCodeTailnetPeerPreviewStale: {"Tailnet peer 或忽略規則已變更；請重新預覽"},
-		OperatorCodePreconditionFailed:      {"忽略規則 revision 已變更；請重新預覽"},
-	}
-	for _, candidate := range allowed[code] {
-		if detail == candidate {
+	// A receipt written before the Store wrote English holds the earlier
+	// sentence for the same decision.
+	for _, candidate := range tailnetPeerIgnoreRejections[code] {
+		if storedSentenceIs(detail, candidate) {
 			return true
 		}
 	}

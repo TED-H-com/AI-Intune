@@ -76,6 +76,14 @@ var legacyText = map[string]string{
 	"reason is required and must be at most 500 characters.":                       "reason 不可省略，最多 500 bytes",
 	"Someone else changed the limit. Preview again.":                               "上限已經被別人改過；請重新預覽",
 	"The limit revision changed. Reload the limit, then preview again.":            "上限 revision 已變更；請重新預覽",
+
+	// Tailnet peer ignore.
+	tailnetPeerIgnoreInvalidRequest:   "peer、action 與 reason 必須完整且合法",
+	tailnetPeerIgnoreExpiryInvalid:    "expires_at 必須在現在之後且不超過 366 天",
+	tailnetPeerIgnoreNotActive:        "這台 peer 目前沒有有效的忽略規則",
+	tailnetPeerIgnoreHostnameMismatch: "確認名稱與目前 Tailnet hostname 不同",
+	tailnetPeerIgnorePreviewStale:     "Tailnet peer 或忽略規則已變更；請重新預覽",
+	tailnetPeerIgnoreRevisionChanged:  "忽略規則 revision 已變更；請重新預覽",
 }
 
 // legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
