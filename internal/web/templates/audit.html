@@ -51,7 +51,7 @@
   <fieldset style="margin:14px 0 10px">
     <legend class="field-label">{{$t.T "history.audit.actions"}}</legend>
     <div style="display:flex;flex-wrap:wrap;gap:8px 16px">
-      {{range $a.Actions}}<label class="small mono"><input type="checkbox" name="action" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Value}}</label>{{end}}
+      {{range $a.Actions}}<label class="small" title="{{.Value}}"><input type="checkbox" name="action" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$t.Text .Label}}</label>{{end}}
     </div>
   </fieldset>
   <button type="submit">{{$t.T "history.apply_filters"}}</button>
@@ -86,7 +86,7 @@
   <tr>
     <td class="small mono">{{.AuditID}}</td>
     <td class="small mono">{{with .At}}{{.Local.Format "01-02 15:04:05"}}{{else}}<b>{{$t.T "history.audit.time_unreadable"}}</b>{{end}}</td>
-    <td class="small mono">{{if .Action}}{{.Action}}{{else}}<b>{{$t.T "history.audit.action_unreadable"}}</b>{{end}}</td>
+    <td class="small">{{if .Action}}<span title="{{.Action}}">{{$t.Text (auditActionText .Action)}}</span>{{else}}<b>{{$t.T "history.audit.action_unreadable"}}</b>{{end}}</td>
     <td class="small">
       {{if .IsOperatorReplay}}
         {{if .Succeeded}}{{$t.T "history.audit.result.replay_ok"}}{{else if .Failed}}<b>{{$t.T "history.audit.result.replay_failed"}}</b>{{else}}<b>{{$t.T "history.audit.result.replay_unknown"}}</b>{{end}}

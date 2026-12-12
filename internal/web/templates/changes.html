@@ -57,7 +57,7 @@
   </div>
   <div class="panel table-panel">
     <table>
-      <thead><tr>{{range $p.Result.KindCounts}}<th scope="col">{{.Kind}}</th>{{end}}</tr></thead>
+      <thead><tr>{{range $p.Result.KindCounts}}<th scope="col" title="{{.Kind}}">{{$t.Text (changeKindText .Kind)}}</th>{{end}}</tr></thead>
       <tbody><tr>{{range $p.Result.KindCounts}}<td>{{.Count}}</td>{{end}}</tr></tbody>
     </table>
   </div>
