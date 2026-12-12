@@ -305,8 +305,8 @@
             <span class="lang-en">Install with Autopilot</span>
             <span class="lang-zh">用 Autopilot 安裝</span>
           </h2>
-          <p class="lang-en">You need a Linux server with Docker Engine and the Compose plugin, a domain name, and inbound ports 80 and 443. The full guide is <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md">docs/AUTOPILOT.md</a>.</p>
-          <p class="lang-zh">你需要一台裝好 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個網域，以及開放對內的 80 與 443 port。完整說明在 <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md">docs/AUTOPILOT.md</a>。</p>
+          <p class="lang-en">You need a Linux server with Docker Engine and the Compose plugin, a domain name, and inbound ports 80 and 443. The full guide is <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md">docs/AUTOPILOT.md</a>. To try AI-Intune first on one Linux machine, with no domain or Docker, follow <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine">Try it on one machine</a>.</p>
+          <p class="lang-zh">你需要一台裝好 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個網域，以及開放對內的 80 與 443 port。完整說明在 <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md">docs/AUTOPILOT.md</a>。想先在一台 Linux 機器上試用、不需要網域也不需要 Docker，見<a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine">在一台機器上試用</a>。</p>
         </div>
 
         <ol class="steps">
@@ -365,11 +365,12 @@ cd clawctl-enrollment
           <h3 class="lang-en">Other ways to run the Hub</h3>
           <h3 class="lang-zh">其他架設 Hub 的方式</h3>
           <ul>
-            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md"><span class="lang-en">Bare Linux with systemd and your own reverse proxy</span><span class="lang-zh">純 Linux、systemd 加上你自己的反向代理</span></a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine"><span class="lang-en">One Linux machine, from a release or from source</span><span class="lang-zh">一台 Linux 機器，從 release 或原始碼開始</span></a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#quick-start-b-bare-linux--systemd-with-your-own-reverse-proxy"><span class="lang-en">Bare Linux with systemd and your own reverse proxy</span><span class="lang-zh">純 Linux、systemd 加上你自己的反向代理</span></a></li>
             <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-FLY.md#autopilot-on-fly-recommended">Fly.io</a></li>
             <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-OCI.md">Oracle Cloud</a></li>
             <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-GCP.md">Google Cloud</a></li>
-            <li><a href="https://github.com/TED-H-com/AI-Intune#advanced-tailscale-only-hub"><span class="lang-en">Tailscale-only Hub</span><span class="lang-zh">只走 Tailscale 的 Hub</span></a></li>
+            <li><a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/DEPLOY-OSS.md#2-advanced-tailscale-topology-any-linux-vps"><span class="lang-en">Tailscale-only Hub</span><span class="lang-zh">只走 Tailscale 的 Hub</span></a></li>
           </ul>
         </div>
       </section>
@@ -401,12 +402,16 @@ make hub agent-bundles</code></pre>
               <p class="lang-zh">每個 GitHub release 都會附上這些檔案：</p>
               <ul class="file-list">
                 <li><code>clawctl-hub-linux-{amd64,arm64}.tar.gz</code></li>
+                <li><code>clawctl-operator-linux-{amd64,arm64}.tar.gz</code></li>
                 <li><code>clawctl-agent-{linux,darwin,windows}-{amd64,arm64}.tar.gz</code></li>
+                <li><code>clawctl-agent-bootstrap-{linux,darwin,windows}-{amd64,arm64}.tar.gz</code></li>
                 <li><code>SHA256SUMS</code>, <code>SHA256SUMS.sigstore.json</code></li>
               </ul>
               <p><a class="button secondary" href="https://github.com/TED-H-com/AI-Intune/releases"><span class="lang-en">GitHub releases</span><span class="lang-zh">GitHub releases</span></a></p>
               <p class="lang-en">How releases are signed and verified: <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/RELEASE.md">docs/RELEASE.md</a>.</p>
               <p class="lang-zh">release 如何簽章與驗證：<a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/RELEASE.md">docs/RELEASE.md</a>。</p>
+              <p class="lang-en">To run the Hub from these archives without Go or Docker, follow <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine">Try it on one machine</a>.</p>
+              <p class="lang-zh">不用 Go 或 Docker、直接用這些壓縮檔執行 Hub，見<a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine">在一台機器上試用</a>。</p>
             </article>
           </div>
         </div>
@@ -471,6 +476,7 @@ make hub agent-bundles</code></pre>
           <a href="https://github.com/TED-H-com/AI-Intune/tree/main/docs"><span class="lang-en">Documentation</span><span class="lang-zh">文件</span></a>
           <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md"><span class="lang-en">Autopilot guide</span><span class="lang-zh">Autopilot 指南</span></a>
           <a href="https://github.com/TED-H-com/AI-Intune/releases">Releases</a>
+          <a href="https://github.com/TED-H-com/AI-Intune/issues/new/choose"><span class="lang-en">Report a bug</span><span class="lang-zh">回報錯誤</span></a>
           <a href="https://github.com/TED-H-com/AI-Intune/blob/main/SECURITY.md"><span class="lang-en">Security policy</span><span class="lang-zh">安全政策</span></a>
           <a href="https://github.com/TED-H-com/AI-Intune/blob/main/LICENSE">Apache 2.0</a>
           <a href="https://teddashh.github.io/"><span class="lang-en">All projects</span><span class="lang-zh">全部專案</span></a>
