@@ -164,6 +164,9 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 		for _, page := range diskCleanPages(t, locale) {
 			exportInterfaceFixture(t, dir, "disk-clean-"+locale+"-"+page.name, page.response)
 		}
+		for _, page := range appsPages(t, locale) {
+			exportInterfaceFixture(t, dir, "apps-"+locale+"-"+page.name, page.response)
+		}
 	}
 	for _, locale := range []struct{ tag, name, reason string }{
 		{"en", "peer-check-en", "Stable gate for the canary ring"},

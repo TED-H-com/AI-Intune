@@ -106,9 +106,9 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 		}
 	}
 
-	nodePreview := postForm(t, s, "/apps/store/packages/preview", url.Values{
+	nodePreview := postFormInLanguage(t, s, "/apps/store/packages/preview", url.Values{
 		"artifact_sha256": {node.SHA256}, "node_runtime_version": {""}, "reason": {"publish runtime"},
-	})
+	}, "zh-Hant")
 	if nodePreview.Code != http.StatusOK || !strings.Contains(nodePreview.Body.String(), "確認 Store package") ||
 		!strings.Contains(nodePreview.Body.String(), "node-runtime@24.21.0") {
 		t.Fatalf("node preview status=%d body=%s", nodePreview.Code, nodePreview.Body.String())
@@ -170,7 +170,7 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 
 	// ⚠⚠ 這就是正式庫 2026-09-12 的形狀：發佈了一版、點名了一個套件、而一台都沒指派。
 	// 這一頁原本完全講不出這件事——它只列出「有這一版」。
-	published := html.UnescapeString(renderWithCapabilities(t, s, "/apps?view=profiles", names))
+	published := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	for _, want := range []string{
 		"openclaw-standard@1",
 		operator.ProfileStateTitle(operator.ProfileUnassigned),
@@ -190,13 +190,13 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	if !strings.Contains(assignmentPage, "catalog-web-target") || !strings.Contains(assignmentPage, "openclaw-standard@1") {
 		t.Fatalf("assignment page=%s", assignmentPage)
 	}
-	assignmentPreview := postForm(t, s, "/apps/profile-assignments/preview", url.Values{
+	assignmentPreview := postFormInLanguage(t, s, "/apps/profile-assignments/preview", url.Values{
 		"machine_id": {machineID}, "profile": {"openclaw-standard@1"}, "reason": {"apply managed profile"},
-	})
+	}, "zh-Hant")
 	if assignmentPreview.Code != http.StatusOK || !strings.Contains(assignmentPreview.Body.String(), "建立工作單") ||
 		!strings.Contains(assignmentPreview.Body.String(), "node-runtime@24.21.0") ||
 		!strings.Contains(assignmentPreview.Body.String(), "openclaw@2026.9.2") ||
-		!strings.Contains(assignmentPreview.Body.String(), "Create assignment and jobs") {
+		!strings.Contains(assignmentPreview.Body.String(), "建立指派與工作單") {
 		t.Fatalf("assignment preview status=%d body=%s", assignmentPreview.Code, assignmentPreview.Body.String())
 	}
 	assigned := postForm(t, s, "/apps/profile-assignments", url.Values{
@@ -218,7 +218,7 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 
 	// ⚠ 指派完兩頁都要換答案：Profiles 那一版變成「機隊上有機器穿著這一版」，
 	// Assignments 那一台講得出它現在穿的是哪一版。
-	wearing := html.UnescapeString(renderWithCapabilities(t, s, "/apps?view=profiles", names))
+	wearing := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	for _, want := range []string{
 		operator.ProfileStateTitle(operator.ProfileInUse), "1 / 1 台",
 	} {
@@ -229,7 +229,7 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	if strings.Contains(wearing, operator.ProfileStateTitle(operator.ProfileUnassigned)) {
 		t.Errorf("已經指派了卻還說一台都沒指派")
 	}
-	worn := html.UnescapeString(renderWithCapabilities(t, s, "/apps?view=assignments", names))
+	worn := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=assignments", names, "zh-Hant"))
 	for _, want := range []string{
 		"catalog-web-target", "openclaw-standard@1", "1 / 1 台身上有一份 profile",
 	} {
@@ -247,7 +247,7 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	if err := st.RetireMachine(machineID, time.Now().UTC()); err != nil {
 		t.Fatalf("退役: %v", err)
 	}
-	retired := html.UnescapeString(renderWithCapabilities(t, s, "/apps?view=profiles", names))
+	retired := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	for _, want := range []string{
 		operator.ProfileStateTitle(operator.ProfileRetiredOnly),
 		operator.ProfileStateNextStep(operator.ProfileRetiredOnly),
@@ -285,7 +285,7 @@ func TestEmptyCatalogTaskPagesLinkToPrerequisitesAndReport(t *testing.T) {
 		},
 	}
 	for path, wants := range checks {
-		body := get(t, s, path)
+		body := getInLanguage(t, s, path, "zh-Hant")
 		for _, want := range wants {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET %s empty state missing %q", path, want)
@@ -313,7 +313,7 @@ func TestTheAssignmentsPageSaysWhichMachinesWearNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := html.UnescapeString(renderWithCapabilities(t, s, "/apps?view=assignments", names))
+	page := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=assignments", names, "zh-Hant"))
 	for _, want := range []string{
 		"bare-target", "還沒有被指派過任何 profile", "0 / 1 台身上有一份 profile",
 		"要讓其餘 1 台照一份固定的軟體集合走", operator.ProfileReportCaveat,
@@ -327,7 +327,7 @@ func TestTheAssignmentsPageSaysWhichMachinesWearNothing(t *testing.T) {
 	if !strings.Contains(page, "需要至少一台 active 機器與一個 Profile。") {
 		t.Errorf("一版都沒發佈，指派表單卻還畫出來：%s", page)
 	}
-	profiles := html.UnescapeString(renderWithCapabilities(t, s, "/apps?view=profiles", names))
+	profiles := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	if !strings.Contains(profiles, "還沒有 Profile。") {
 		t.Errorf("一版都沒發佈，那一頁沒有說出來：%s", profiles)
 	}
