@@ -107,20 +107,22 @@ func artifactFetchPhaseLabelID(phase store.ArtifactFetchPhase) string {
 }
 
 // artifactFetchPackage is one package the fetch form offers. Label is the
-// product name, the same in every language.
-type artifactFetchPackage struct{ Name, Label string }
+// product name, the same in every language. VersionsURL is the upstream page
+// that lists its versions; it is empty for Antigravity, whose source offers
+// only its current version.
+type artifactFetchPackage struct{ Name, Label, VersionsURL string }
 
 // FetchPackages lists the packages the Hub can fetch, in the order the form
 // offers them.
 func (appsSurfacePage) FetchPackages() []artifactFetchPackage {
 	return []artifactFetchPackage{
-		{"openclaw", "OpenClaw"},
-		{"hermes-agent", "Hermes Agent"},
-		{"node-runtime", "Node runtime"},
-		{"claude-code", "Claude Code"},
-		{"codex", "Codex"},
-		{"grok", "Grok"},
-		{"bat-server", "BAT Server"},
-		{"antigravity", "Antigravity"},
+		{"openclaw", "OpenClaw", "https://www.npmjs.com/package/openclaw?activeTab=versions"},
+		{"hermes-agent", "Hermes Agent", "https://hub.docker.com/r/nousresearch/hermes-agent/tags"},
+		{"node-runtime", "Node runtime", "https://nodejs.org/dist/"},
+		{"claude-code", "Claude Code", "https://www.npmjs.com/package/@anthropic-ai/claude-code?activeTab=versions"},
+		{"codex", "Codex", "https://github.com/openai/codex/releases"},
+		{"grok", "Grok", "https://www.npmjs.com/package/@xai-official/grok?activeTab=versions"},
+		{"bat-server", "BAT Server", "https://github.com/tony1223/better-agent-terminal/releases"},
+		{"antigravity", "Antigravity", ""},
 	}
 }

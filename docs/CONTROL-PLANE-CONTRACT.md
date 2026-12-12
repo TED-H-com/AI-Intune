@@ -451,7 +451,7 @@ deterministic multi-platform bundle；Claude Code 固定從 `https://downloads.c
 `tag_name` 為 `rust-v<version>`，並釘住 linux musl、darwin、windows msvc amd64／arm64 六份
 `codex-package` archive 與 `codex-package_SHA256SUMS`；Hermes 固定從 Docker Hub 解析 exact official image tag、釘住 upstream index digest
 與 Linux amd64/arm64 完整 OCI descriptor closure，再建成 deterministic multi-platform OCI bundle。
-Request 不能換 origin、redirect/proxy 或 max-bytes policy。Preview 固定 upstream
+Request 不能換 origin、redirect、proxy 或 max-bytes policy；proxy 只來自 Hub 程序的 `HTTPS_PROXY`、`HTTP_PROXY` 與 `NO_PROXY`。Preview 固定 upstream
 identity，apply 重讀 metadata 後才 durable enqueue；private typed source plan 只在 Store/worker
 邊界以 canonical JSON 傳遞，不進 public DTO。Operation/idempotency receipt/原始 audit 同
 transaction。Hub 在 READY 前只清理 stale temp 並輪替所有 running authority，不執行

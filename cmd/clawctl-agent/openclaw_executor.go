@@ -1458,9 +1458,6 @@ func sweepOrphanStaging(ctx context.Context, home, fsRoot string, systemctl exec
 	stdout, _, listErr := systemctl(ctx, "--user", "list-units", "--type=scope", "--all", "--plain", "--no-legend", "clawctl-stage-*")
 	units := parseStageScopeUnits(stdout)
 	var reports []string
-	if listErr != nil {
-		reports = append(reports, "cannot list orphan scopes (not 0): "+listErr.Error())
-	}
 
 	// stillAlive：沒停掉（stop 失敗或預算用完沒輪到）的 scope 對應的 staging 目錄名；這些不刪。
 	stillAlive := map[string]bool{}
@@ -1486,6 +1483,12 @@ func sweepOrphanStaging(ctx context.Context, home, fsRoot string, systemctl exec
 	// openclaw.tgz／prefix 裡的檔案也仍被佔著，下一張單的 stage 會撞到殘骸。
 	// 所以沒停掉的 scope，它的 staging 也留著（stillAlive）。
 	cleaned, kept, cleanErr := cleanOpenClawStagingKeeping(home, fsRoot, stillAlive)
+	// A machine without a systemd user manager cannot list scopes, and it cannot
+	// have run an install in one either. The failure matters only next to the
+	// staging an interrupted install left, whose npm may still be running.
+	if listErr != nil && (len(cleaned) > 0 || len(kept) > 0 || cleanErr != nil) {
+		reports = append(reports, "could not check whether an interrupted OpenClaw install left npm running: systemctl --user list-units failed: "+listErr.Error())
+	}
 	if cleanErr != nil {
 		reports = append(reports, "failed to clean OpenClaw staging remnants (job loop still started): "+cleanErr.Error())
 	}

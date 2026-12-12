@@ -42,10 +42,10 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 的 {{ $labels.unit }} 停止產出了'
+          summary: '{{ $labels.unit }} on {{ $labels.machine }} stopped producing output'
           description: >-
-            {{ $labels.artifact }} 沒更新，超過宣告的容忍上限。
-            宣告時人寫的理由：{{ $labels.why }}
+            {{ $labels.artifact }} has not changed for longer than its declared
+            limit. Reason given in the declaration: {{ $labels.why }}
 
       - alert: DeclaredArtifactMissing
         expr: clawctl_artifact_present == 0
@@ -54,10 +54,10 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 宣告的產出物不見了'
+          summary: 'A declared artifact on {{ $labels.machine }} is missing'
           description: >-
-            {{ $labels.artifact }} 有宣告但檔案不在。
-            ⚠ 這比「檔案很舊」更嚴重，因為連舊的證據都沒有了。
+            {{ $labels.artifact }} is declared but the file does not exist. This
+            is worse than an old file: there is no evidence left at all.
 
       # ── 它活著的時候喊了什麼 ────────────────────────────────────
       # ⚠ 只做這一條就退回成 PRODUCT.md 地基二否決掉的關鍵字表 ——
@@ -76,12 +76,12 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }}：{{ $labels.event }} ×{{ $value }}'
+          summary: '{{ $labels.machine }}: {{ $labels.event }} ×{{ $value }}'
           description: >-
-            {{ $labels.unit }} 在宣告的窗口內回報了 {{ $labels.event }} {{ $value }} 次。
-            這個名字是人在 expectations.json 的 not_ok 裡宣告過的，
-            不是掃 log 掃出來的關鍵字。
-            宣告時人寫的理由：{{ $labels.why }}
+            {{ $labels.unit }} reported {{ $labels.event }} {{ $value }} times in
+            the declared window. The event name comes from the not_ok list in
+            expectations.json, not from a log keyword search. Reason given in
+            the declaration: {{ $labels.why }}
 
       # ⚠⚠ 這一條是整組裡最重要的。
       # ts_field / type_field 寫錯的時候，上面那條 NotOKEventSeen 會**永遠是 0** ——
@@ -94,10 +94,11 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 的事件流解不開 {{ $value }} 行'
+          summary: '{{ $value }} lines of the event stream on {{ $labels.machine }} could not be parsed'
           description: >-
-            欄位名可能寫錯了（expectations.json 的 ts_field / type_field）。
-            ⚠ 這會讓 NotOKEventSeen 永遠不觸發，而那看起來跟一切正常一樣。
+            A field name may be wrong (ts_field or type_field in
+            expectations.json). While it is, NotOKEventSeen never fires, which
+            looks the same as nothing going wrong.
 
       # ── 沒有人在看 ──────────────────────────────────────────────
       # ⚠ 0 條宣告是一個合法的狀態（剛裝好、還沒宣告任何東西），
@@ -111,11 +112,12 @@ groups:
           severity: info
           source: clawctl
         annotations:
-          summary: clawctl 沒有在量任何產出物
+          summary: clawctl is not measuring any artifact
           description: >-
-            一條產出物宣告都沒有。可能是還沒宣告（正常），也可能是
-            CLAWCTL_EXPECTATIONS 沒設或期望檔載入失敗（不正常）——
-            這兩者從這個數字分不出來，要去看設定檔本身。
+            No artifact is declared. Either none has been declared yet, which is
+            fine, or CLAWCTL_EXPECTATIONS is unset or the expectations file
+            failed to load, which is not. This number cannot tell the two
+            apart; check the file itself.
 
       # ⚠⚠ 上面那條是**全域**的（hub 到底有沒有載到東西），它擋不住
       #   「hub 載了 4 條，但其中一台機器一條都沒分到」。
@@ -136,11 +138,13 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 有在報到，但沒有任何一條宣告在看它'
+          summary: '{{ $labels.machine }} checks in, but no declaration watches it'
           description: >-
-            這台機器的 agent 活著、資料進得來，但沒有人宣告過它「應該在做什麼」。
-            ⚠ 所以它在 clawctl 上是綠的 —— 那個綠代表「沒有人問」，不代表「沒事」。
-            去 expectations.json 幫它宣告一條，或想清楚為什麼它不需要。
+            The Agent on this machine runs and its data arrives, but nothing
+            declares what the machine should be doing. It shows green in clawctl
+            because nobody asked, not because it is fine. Declare an
+            expectation for it in expectations.json, or decide why it needs
+            none.
 
       # ── 憑證 ────────────────────────────────────────────────────
       # ⚠ 判斷在這裡，不在 metrics。/metrics 只吐事實：剩幾秒（負值＝已過期）、
@@ -175,12 +179,13 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 的 {{ $labels.provider }} 登入過期，而且沒有自己續回來'
+          summary: 'The {{ $labels.provider }} sign-in on {{ $labels.machine }} expired and did not renew'
           description: >-
-            過期 {{ $value | humanizeDuration }} 了，超過這種票的一個壽命（上限一天）——
-            閒置的票會在下次使用時自己續，這張沒有。要重新登入。
-            ⚠ 這台機器看起來可以連、agent 也在回報 —— 它只是做不了事。
-            這正是 osquery / node_exporter 看不到的那一格。
+            It expired {{ $value | humanizeDuration }} ago, longer than one
+            lifetime of this kind of ticket (at most a day). An idle ticket
+            renews on its next use; this one did not. Sign in again. The machine
+            is reachable and its Agent reports; it just cannot do any work,
+            which osquery and node_exporter cannot see.
 
       # ⚠ 原本這裡有一條 CredentialExpiringSoon（六小時內過期，info）。
       #   2026-09-06 拿掉了：一張壽命 8 小時的票在它整個生命週期的 3/4 裡
