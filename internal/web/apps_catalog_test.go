@@ -293,7 +293,7 @@ func TestEmptyCatalogTaskPagesLinkToPrerequisitesAndReport(t *testing.T) {
 		}
 	}
 
-	report := get(t, s, "/reports/profile")
+	report := getInLanguage(t, s, "/reports/profile", "zh-Hant")
 	for _, want := range []string{
 		"唯讀報告", `href="/apps?view=profiles"`, `href="/apps?view=assignments"`,
 	} {

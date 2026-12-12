@@ -103,7 +103,7 @@ func profilePageFleet(t *testing.T, st *store.Store) (wearing string) {
 func TestTheProfilePageLeadsWithTheVersionThisHubHasNeverSeen(t *testing.T) {
 	s, st := newServer(t)
 	profilePageFleet(t, st)
-	rec := webRequest(t, s, "/reports/profile")
+	rec := getWithLanguage(t, s, "/reports/profile", nil, "zh-Hant")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -127,7 +127,7 @@ func TestTheProfilePageLeadsWithTheVersionThisHubHasNeverSeen(t *testing.T) {
 func TestTheProfilePageSeparatesPublishedToNobodyFromSuperseded(t *testing.T) {
 	s, st := newServer(t)
 	profilePageFleet(t, st)
-	body := webRequest(t, s, "/reports/profile").Body.String()
+	body := getWithLanguage(t, s, "/reports/profile", nil, "zh-Hant").Body.String()
 	section := body[strings.Index(body, `id="unassigned"`):]
 	if end := strings.Index(section, `id="states"`); end > 0 {
 		section = section[:end]
@@ -149,7 +149,7 @@ func TestTheProfilePageSeparatesPublishedToNobodyFromSuperseded(t *testing.T) {
 func TestTheProfilePageNeverCallsAPublishedProfileAFailure(t *testing.T) {
 	s, st := newServer(t)
 	profilePageFleet(t, st)
-	body := webRequest(t, s, "/reports/profile").Body.String()
+	body := getWithLanguage(t, s, "/reports/profile", nil, "zh-Hant").Body.String()
 	for _, banned := range []string{"失敗", "廢棄", "過期", "落後", "孤兒", "沒用", "違規"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("這一頁講了一句判決：%q", banned)
@@ -291,7 +291,7 @@ func TestTheProfileReportIsReachableFromTheReportsIndex(t *testing.T) {
 func TestTheProfilePagePutsTheSoftEvidenceAheadOfTheUnassignedProfiles(t *testing.T) {
 	s, st := newServer(t)
 	profilePageFleet(t, st)
-	body := webRequest(t, s, "/reports/profile").Body.String()
+	body := getWithLanguage(t, s, "/reports/profile", nil, "zh-Hant").Body.String()
 	misattributed := strings.Index(body, `id="misattributed"`)
 	unassigned := strings.Index(body, `id="unassigned"`)
 	if misattributed < 0 {
@@ -321,7 +321,7 @@ func TestTheProfilePagePutsTheSoftEvidenceAheadOfTheUnassignedProfiles(t *testin
 func TestTheProfilePageCountsTheSoftEvidenceInItsSummary(t *testing.T) {
 	s, st := newServer(t)
 	profilePageFleet(t, st)
-	body := webRequest(t, s, "/reports/profile").Body.String()
+	body := getWithLanguage(t, s, "/reports/profile", nil, "zh-Hant").Body.String()
 	grid := body[strings.Index(body, `class="metric-grid"`):]
 	grid = grid[:strings.Index(grid, "</section>")]
 	if !strings.Contains(grid, "版號不是跑的那一份") {
@@ -351,7 +351,7 @@ func TestTheProfilePageCountsTheSoftEvidenceInItsSummary(t *testing.T) {
 func TestEachProfileRowSaysHowManyOfItsSeenMachinesMeasuredADeadFile(t *testing.T) {
 	s, st := newServer(t)
 	profilePageFleet(t, st)
-	body := webRequest(t, s, "/reports/profile").Body.String()
+	body := getWithLanguage(t, s, "/reports/profile", nil, "zh-Hant").Body.String()
 	// ⚠ 逐版那幾節是新的在上面（rev 3、2、1），所以 rev 1 那一節到頁尾為止。
 	section := body[strings.Index(body, `id="profile-openclaw-standard-1"`):]
 	if !strings.Contains(section, "其中 1 台量的是沒在跑的那一份") {

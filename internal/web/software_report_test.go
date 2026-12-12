@@ -76,7 +76,7 @@ func TestTheSoftwarePageLeadsWithTheVersionThatIsNotRunning(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
 	_, measured, running := softwarePageRunning(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/software").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	misattributed := strings.Index(body, `id="misattributed"`)
 	drifted := strings.Index(body, `id="drifted"`)
 	if misattributed < 0 || drifted < 0 || misattributed > drifted {
@@ -101,7 +101,7 @@ func TestTheSoftwarePageNeverCallsAnInterpreterASecondInstall(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
 	softwarePageRunning(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/software").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	misattributed := strings.Index(body, `id="misattributed"`)
 	drifted := strings.Index(body, `id="drifted"`)
 	if misattributed < 0 || drifted < 0 {
@@ -138,7 +138,7 @@ func TestTheSoftwarePageNeverCallsAnInterpreterASecondInstall(t *testing.T) {
 func TestTheSoftwarePageDoesNotTurnSilenceIntoConfirmation(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/software").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	if !strings.Contains(body, "沒有一格的版號量的是沒在跑的那一份") {
 		t.Errorf("空狀態那一句不在畫面上")
 	}
@@ -186,7 +186,7 @@ func TestTheDashboardDoesNotCallTheFleetConsistentWhenTheVersionIsNotRunning(t *
 func TestTheSoftwarePageLeadsWithTheToolsThatDisagree(t *testing.T) {
 	s, st := newServer(t)
 	_, behind, _ := softwarePageFleet(t, st)
-	rec := webRequest(t, s, "/reports/software")
+	rec := getWithLanguage(t, s, "/reports/software", nil, "zh-Hant")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -219,7 +219,7 @@ func TestTheSoftwarePageLeadsWithTheToolsThatDisagree(t *testing.T) {
 func TestTheSoftwarePageSaysWhatItCannotKnow(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/software").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	if !strings.Contains(body, operator.SoftwareReportCaveat) {
 		t.Errorf("這一頁沒有講出它講得出口的極限：\n%s", body)
 	}
@@ -233,7 +233,7 @@ func TestTheSoftwarePageSaysWhatItCannotKnow(t *testing.T) {
 func TestTheSoftwarePageKeepsSilenceApartFromAbsence(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/software").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	for _, want := range []string{
 		operator.SoftwareStateTitle(operator.SoftwareUnreported),
 		operator.SoftwareStateTitle(operator.SoftwareAbsent),
@@ -253,7 +253,7 @@ func TestTheSoftwarePageKeepsSilenceApartFromAbsence(t *testing.T) {
 func TestTheSoftwareSummaryMatchesTheRowsBelowIt(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
-	body := html.UnescapeString(webRequest(t, s, "/reports/software").Body.String())
+	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	report, err := s.operator.SoftwareReport(time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

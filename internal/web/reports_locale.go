@@ -19,6 +19,23 @@ func init() {
 		return chineseSourceText{report.Caveat, localized("reports.install.caveat")}
 	}
 	funcs["enrollmentStage"] = enrollmentStageText
+	funcs["softwareState"] = softwareStateText
+	funcs["softwareToolHeadline"] = softwareToolHeadline
+	funcs["softwareToolNextStep"] = softwareToolNextStep
+	funcs["softwareReportHeadline"] = softwareReportHeadline
+	funcs["softwareReportNextStep"] = softwareReportNextStep
+	funcs["softwareReportCaveat"] = func(report operator.SoftwareReport) displayText {
+		return chineseSourceText{report.Caveat, localized("reports.software.caveat")}
+	}
+	funcs["profileState"] = profileStateText
+	funcs["profilePackageState"] = profilePackageStateText
+	funcs["profilePackageNextStep"] = profilePackageNextStep
+	funcs["profileRowHeadline"] = profileRowHeadline
+	funcs["profileReportHeadline"] = profileReportHeadline
+	funcs["deviceCount"] = deviceCount
+	funcs["cellCount"] = cellCount
+	funcs["resourceCount"] = resourceCount
+	funcs["toolCount"] = toolCount
 }
 
 // stateText is what a report page says about one state: what it is, what it
@@ -40,6 +57,46 @@ func operatorStateText(title, meaning, next string, ids stateTextIDs) stateText 
 		text.NextStep = chineseSourceText{next, localized(ids.next)}
 	}
 	return text
+}
+
+// countText is a count and its noun in the page's language, singular for one.
+// Both ids are spelled out so the catalog can find them.
+type countText struct {
+	one, other string
+	n          int
+}
+
+func (c countText) render(locale navigationLocale) (string, error) {
+	if c.n == 1 {
+		return locale.text(c.one)
+	}
+	return locale.text(c.other, c.n)
+}
+
+func dayCount(n int) countText { return countText{"reports.count.days.one", "reports.count.days", n} }
+
+func deviceCount(n int) countText {
+	return countText{"reports.count.devices.one", "reports.count.devices", n}
+}
+
+func cellCount(n int) countText {
+	return countText{"reports.count.cells.one", "reports.count.cells", n}
+}
+
+func resourceCount(n int) countText {
+	return countText{"reports.count.resources.one", "reports.count.resources", n}
+}
+
+func toolCount(n int) countText {
+	return countText{"reports.count.tools.one", "reports.count.tools", n}
+}
+
+func packageVersionCount(n int) countText {
+	return countText{"reports.count.package_versions.one", "reports.count.package_versions", n}
+}
+
+func profileRevisionCount(n int) countText {
+	return countText{"reports.count.profile_revisions.one", "reports.count.profile_revisions", n}
 }
 
 // joinedText renders its parts in one locale and concatenates them. Each part
@@ -105,7 +162,7 @@ func reportIndexRowFor(entry operator.ReportEntry) reportIndexRow {
 		row.Range = chineseSourceText{entry.RangeSentence, localized("reports.range.chosen")}
 	default:
 		row.Range = chineseSourceText{entry.RangeSentence,
-			localized("reports.range.days", entry.Range.DefaultDays, entry.Range.MaxDays)}
+			localized("reports.range.days", dayCount(entry.Range.DefaultDays), dayCount(entry.Range.MaxDays))}
 	}
 	row.Export = chineseSourceText{entry.ExportSentence, reportExportText(entry)}
 	return row
@@ -113,7 +170,7 @@ func reportIndexRowFor(entry operator.ReportEntry) reportIndexRow {
 
 func reportHorizonText(horizon operator.ReportHorizon) localizedText {
 	if horizon.Kind == operator.ReportHorizonRetention {
-		return localized(reportHorizonIDs[horizon.Kind], horizon.Days)
+		return localized(reportHorizonIDs[horizon.Kind], dayCount(horizon.Days))
 	}
 	return localized(reportHorizonIDs[horizon.Kind])
 }
@@ -183,9 +240,9 @@ func installScopeText(row operator.InstallRow) displayText {
 func installResourceHeadline(resource operator.InstallResource) displayText {
 	total := resource.AssignedOn + resource.UnassignedOn
 	if resource.AssignedOn == 0 {
-		return chineseSourceText{resource.Headline, localized("reports.install.resource.none", resource.Name, total)}
+		return chineseSourceText{resource.Headline, localized("reports.install.resource.none", resource.Name, deviceCount(total))}
 	}
-	parts := joinedText{localized("reports.install.resource.assigned", resource.Name, resource.AssignedOn, total)}
+	parts := joinedText{localized("reports.install.resource.assigned", resource.Name, resource.AssignedOn, deviceCount(total))}
 	switch {
 	case resource.DifferingOn > 0:
 		parts = append(parts, localized("reports.install.resource.differing", resource.DifferingOn))
@@ -229,17 +286,18 @@ func installReportHeadline(report operator.InstallReport) displayText {
 		return chineseSourceText{report.Headline, localized("reports.install.headline.no_machines")}
 	}
 	if len(report.Resources) == 0 {
-		return chineseSourceText{report.Headline, localized("reports.install.headline.no_resources", report.Machines)}
+		return chineseSourceText{report.Headline, localized("reports.install.headline.no_resources", deviceCount(report.Machines))}
 	}
-	parts := joinedText{localized("reports.install.headline.assigned", report.Machines, len(report.Resources), report.Assigned)}
+	parts := joinedText{localized("reports.install.headline.assigned",
+		deviceCount(report.Machines), resourceCount(len(report.Resources)), deviceCount(report.Assigned))}
 	if report.Differing > 0 {
-		parts = append(parts, localized("reports.install.headline.differing", report.Differing))
+		parts = append(parts, localized("reports.install.headline.differing", resourceCount(report.Differing)))
 	}
 	if report.Misattributed > 0 {
-		parts = append(parts, localized("reports.install.headline.misattributed", report.Misattributed))
+		parts = append(parts, localized("reports.install.headline.misattributed", cellCount(report.Misattributed)))
 	}
 	if unassigned := report.Machines - report.Assigned; unassigned > 0 {
-		parts = append(parts, localized("reports.install.headline.unassigned", unassigned))
+		parts = append(parts, localized("reports.install.headline.unassigned", deviceCount(unassigned)))
 	}
 	return chineseSourceText{report.Headline, localized("reports.sentence_end", parts)}
 }
@@ -273,4 +331,191 @@ var enrollmentStageTextIDs = map[operator.EnrollmentStage]stateTextIDs{
 func enrollmentStageText(stage operator.EnrollmentStage) stateText {
 	return operatorStateText(operator.EnrollmentStageTitle(stage), operator.EnrollmentStageMeaning(stage),
 		operator.EnrollmentStageNextStep(stage), enrollmentStageTextIDs[stage])
+}
+
+var softwareStateTextIDs = map[operator.SoftwareState]stateTextIDs{
+	operator.SoftwareNewest:       {"reports.software.state.newest", "reports.software.state.newest.meaning", ""},
+	operator.SoftwareBehind:       {"reports.software.state.behind", "reports.software.state.behind.meaning", "reports.software.state.behind.next"},
+	operator.SoftwareIncomparable: {"reports.software.state.incomparable", "reports.software.state.incomparable.meaning", "reports.software.state.incomparable.next"},
+	operator.SoftwareNoVersion:    {"reports.software.state.no_version", "reports.software.state.no_version.meaning", "reports.software.state.no_version.next"},
+	operator.SoftwareAbsent:       {"reports.software.state.absent", "reports.software.state.absent.meaning", "reports.software.state.absent.next"},
+	operator.SoftwareUnreported:   {"reports.software.state.unreported", "reports.software.state.unreported.meaning", "reports.software.state.unreported.next"},
+}
+
+func softwareStateText(state operator.SoftwareState) stateText {
+	return operatorStateText(operator.SoftwareStateTitle(state), operator.SoftwareStateMeaning(state),
+		operator.SoftwareStateNextStep(state), softwareStateTextIDs[state])
+}
+
+// softwareToolHeadline follows operator.SoftwareToolHeadline clause by clause.
+func softwareToolHeadline(tool operator.SoftwareTool) displayText {
+	total := tool.InstalledOn + tool.AbsentOn + tool.UnreportedOn
+	if tool.InstalledOn == 0 {
+		switch {
+		case tool.UnreportedOn == total:
+			return chineseSourceText{tool.Headline, localized("reports.software.tool.unreported_all", tool.Name, deviceCount(total))}
+		case tool.UnreportedOn > 0:
+			return chineseSourceText{tool.Headline,
+				localized("reports.software.tool.absent_some", tool.Name, deviceCount(tool.AbsentOn), deviceCount(tool.UnreportedOn))}
+		}
+		return chineseSourceText{tool.Headline, localized("reports.software.tool.absent_all", tool.Name, deviceCount(total))}
+	}
+	parts := joinedText{localized("reports.software.tool.installed", tool.Name, tool.InstalledOn, deviceCount(total))}
+	switch {
+	case tool.Spread > 1:
+		parts = append(parts, localized("reports.software.tool.spread", tool.Spread))
+	case tool.Newest != "":
+		parts = append(parts, localized("reports.software.tool.same", tool.Newest))
+	}
+	if tool.UnreportedOn > 0 {
+		parts = append(parts, localized("reports.software.tool.unreported", deviceCount(tool.UnreportedOn)))
+	}
+	return chineseSourceText{tool.Headline, localized("reports.sentence_end", parts)}
+}
+
+// softwareToolNextStep is nil when the operator gives the tool no next step.
+func softwareToolNextStep(tool operator.SoftwareTool) displayText {
+	if tool.NextStep == "" {
+		return nil
+	}
+	var standIn localizedText
+	switch {
+	case tool.Spread > 1 && tool.Newest != "":
+		standIn = localized("reports.software.tool.next.upgrade", tool.Newest)
+	case tool.UnreportedOn > 0:
+		standIn = localized("reports.software.tool.next.unreported")
+	}
+	return chineseSourceText{tool.NextStep, standIn}
+}
+
+// softwareReportHeadline follows operator.SoftwareReportHeadline.
+func softwareReportHeadline(report operator.SoftwareReport) displayText {
+	if report.Machines == 0 {
+		return chineseSourceText{report.Headline, localized("reports.software.headline.no_machines")}
+	}
+	if len(report.Tools) == 0 {
+		return chineseSourceText{report.Headline, localized("reports.software.headline.no_tools", deviceCount(report.Machines))}
+	}
+	parts := joinedText{localized("reports.software.headline.reporting",
+		deviceCount(report.Machines), deviceCount(report.Reporting), toolCount(len(report.Tools)))}
+	if report.Drifted == 0 {
+		parts = append(parts, localized("reports.software.headline.consistent"))
+	} else {
+		parts = append(parts, localized("reports.software.headline.drifted", report.Drifted))
+	}
+	if report.Misattributed > 0 {
+		parts = append(parts, localized("reports.software.headline.misattributed", cellCount(report.Misattributed)))
+	}
+	return chineseSourceText{report.Headline, localized("reports.sentence_end", parts)}
+}
+
+// softwareReportNextStep is nil when the operator gives the report no next
+// step.
+func softwareReportNextStep(report operator.SoftwareReport) displayText {
+	if report.NextStep == "" {
+		return nil
+	}
+	var standIn localizedText
+	switch {
+	case report.Machines > 0 && report.Reporting < report.Machines:
+		standIn = localized("reports.software.next.unreported", deviceCount(report.Machines-report.Reporting))
+	case report.Misattributed > 0:
+		standIn = localized("reports.software.next.misattributed")
+	case report.Drifted > 0:
+		standIn = localized("reports.software.next.drifted")
+	}
+	return chineseSourceText{report.NextStep, standIn}
+}
+
+// Profile titles and next steps reuse the stand-ins the Apps page shows for
+// the same operator sentences.
+var reportProfileStateIDs = map[operator.ProfileState]stateTextIDs{
+	operator.ProfileInUse:       {"apps.profile_state.in_use", "reports.profile.state.in_use.meaning", ""},
+	operator.ProfileRetiredOnly: {"apps.profile_state.retired_only", "reports.profile.state.retired_only.meaning", "apps.profile_state.retired_only.next"},
+	operator.ProfileReplaced:    {"apps.profile_state.replaced", "reports.profile.state.replaced.meaning", ""},
+	operator.ProfileUnassigned:  {"apps.profile_state.unassigned", "reports.profile.state.unassigned.meaning", "apps.profile_state.unassigned.next"},
+}
+
+func profileStateText(state operator.ProfileState) stateText {
+	return operatorStateText(operator.ProfileStateTitle(state), operator.ProfileStateMeaning(state),
+		operator.ProfileStateNextStep(state), reportProfileStateIDs[state])
+}
+
+var reportProfilePackageStateIDs = map[operator.ProfilePackageState]stateTextIDs{
+	operator.ProfilePackageAssignedAndSeen: {"apps.profile_package_state.assigned_and_seen", "reports.profile.package.assigned_and_seen.meaning", ""},
+	operator.ProfilePackageAssignedNotSeen: {"apps.profile_package_state.assigned_not_seen", "reports.profile.package.assigned_not_seen.meaning", "reports.profile.package.assigned_not_seen.next"},
+	operator.ProfilePackageSeenNotAssigned: {"apps.profile_package_state.seen_not_assigned", "reports.profile.package.seen_not_assigned.meaning", "reports.profile.package.seen_not_assigned.next"},
+	operator.ProfilePackageNeither:         {"apps.profile_package_state.neither", "reports.profile.package.neither.meaning", "reports.profile.package.neither.next"},
+}
+
+func profilePackageStateText(state operator.ProfilePackageState) stateText {
+	return operatorStateText(operator.ProfilePackageStateTitle(state), operator.ProfilePackageStateMeaning(state),
+		operator.ProfilePackageStateNextStep(state), reportProfilePackageStateIDs[state])
+}
+
+// profilePackageNextStep follows operator.ProfilePackageNextStep: a version
+// measured on a copy that is not running is checked before anything else.
+func profilePackageNextStep(pkg operator.ProfilePackage) displayText {
+	if pkg.NextStep == "" {
+		return nil
+	}
+	if pkg.SeenMisattributedOn > 0 {
+		return chineseSourceText{pkg.NextStep, localized("reports.profile.package.next.misattributed")}
+	}
+	return chineseSourceText{pkg.NextStep, localized(reportProfilePackageStateIDs[pkg.State].next)}
+}
+
+// profileRowHeadline follows the operator's line for one profile revision.
+func profileRowHeadline(row operator.ProfileRow) displayText {
+	parts := joinedText{localized("reports.profile.row.name", row.ProfileID, row.Revision)}
+	switch {
+	case row.AssignedOn > 0 && row.RetiredOn > 0:
+		parts = append(parts, localized("reports.profile.row.worn_and_retired", deviceCount(row.AssignedOn), deviceCount(row.RetiredOn)))
+	case row.AssignedOn > 0:
+		parts = append(parts, localized("reports.profile.row.worn", deviceCount(row.AssignedOn)))
+	case row.RetiredOn > 0:
+		parts = append(parts, localized("reports.profile.row.retired_only", row.RetiredOn))
+	default:
+		parts = append(parts, localized("reports.profile.row.unworn"))
+	}
+	if len(row.Packages) == 0 {
+		parts = append(parts, localized("reports.profile.row.no_packages"))
+		return chineseSourceText{row.Headline, localized("reports.sentence_end", parts)}
+	}
+	unknown, misattributed := 0, 0
+	for _, pkg := range row.Packages {
+		if pkg.State == operator.ProfilePackageNeither {
+			unknown++
+		}
+		if pkg.SeenMisattributedOn > 0 {
+			misattributed++
+		}
+	}
+	parts = append(parts, localized("reports.profile.row.packages", packageVersionCount(len(row.Packages))))
+	if unknown > 0 {
+		parts = append(parts, localized("reports.profile.row.unknown", unknown))
+	}
+	if misattributed > 0 {
+		parts = append(parts, localized("reports.profile.row.misattributed", misattributed))
+	}
+	return chineseSourceText{row.Headline, localized("reports.sentence_end", parts)}
+}
+
+// profileReportHeadline follows operator.ProfileReportHeadline.
+func profileReportHeadline(report operator.ProfileReport) displayText {
+	if report.Published == 0 {
+		return chineseSourceText{report.Headline, localized("reports.profile.headline.none")}
+	}
+	parts := joinedText{localized("reports.profile.headline.published",
+		profileRevisionCount(report.Published), deviceCount(report.Machines), deviceCount(report.Wearing))}
+	if report.Bare > 0 {
+		parts = append(parts, localized("reports.profile.headline.bare", deviceCount(report.Bare)))
+	}
+	if report.Unassigned > 0 {
+		parts = append(parts, localized("reports.profile.headline.unassigned", report.Unassigned))
+	}
+	if report.SeenMisattributed > 0 {
+		parts = append(parts, localized("reports.profile.headline.misattributed", cellCount(report.SeenMisattributed)))
+	}
+	return chineseSourceText{report.Headline, localized("reports.sentence_end", parts)}
 }

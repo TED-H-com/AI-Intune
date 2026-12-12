@@ -37,7 +37,7 @@
   <article class="metric-card">
     <div class="metric-label">{{$t.T "reports.install.differing"}}</div>
     <div class="metric-value">{{$r.Differing}}</div>
-    <div class="metric-note">{{$t.T "reports.install.metric.resources" (len $r.Resources)}}</div>
+    <div class="metric-note">{{$t.T "reports.install.metric.resources" (resourceCount (len $r.Resources))}}</div>
   </article>
 </section>
 
@@ -154,7 +154,7 @@
 </tbody>
 </table>
 </div>
-<p class="small dim">{{$t.T "reports.install.matrix.legend"}}{{if $p.Matrix.Misattributed}}{{$t.T "reports.install.matrix.misattributed" $p.Matrix.Misattributed}}{{end}}</p>
+<p class="small dim">{{$t.T "reports.install.matrix.legend"}}{{if $p.Matrix.Misattributed}}{{$t.T "reports.install.matrix.misattributed" (cellCount $p.Matrix.Misattributed)}}{{end}}</p>
 {{else}}
 <h2 id="matrix" class="section-anchor" tabindex="-1">{{$t.T "reports.install.matrix.heading"}}</h2>
 <p class="empty">{{$t.Text (installReportHeadline $r)}}</p>

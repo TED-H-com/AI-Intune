@@ -65,6 +65,8 @@ var localizedTemplates = map[string]bool{
 	"reports.html":           true,
 	"enrollment_report.html": true,
 	"install_report.html":    true,
+	"software_report.html":   true,
+	"profile_report.html":    true,
 }
 
 // englishTemplates are the page templates written only in English. Their main

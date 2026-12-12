@@ -30,16 +30,21 @@ func reportPages(t *testing.T, acceptLanguage string) []languagePage {
 	empty, _ := newServer(t)
 	add("reports", empty, "/reports")
 	for _, report := range []struct {
-		name  string
-		fleet func(*testing.T, *store.Store)
+		name, path string
+		fleet      func(*testing.T, *store.Store)
 	}{
-		{"enrollment", func(t *testing.T, st *store.Store) { enrollmentPageFleet(t, st) }},
-		{"install", func(t *testing.T, st *store.Store) { installPageFleet(t, st) }},
+		{"enrollment", "/reports/enrollment", func(t *testing.T, st *store.Store) { enrollmentPageFleet(t, st) }},
+		{"install", "/reports/install", func(t *testing.T, st *store.Store) { installPageFleet(t, st) }},
+		{"software", "/reports/software", func(t *testing.T, st *store.Store) { softwarePageFleet(t, st) }},
+		{"software-running", "/reports/software", func(t *testing.T, st *store.Store) { softwarePageRunning(t, st) }},
+		{"profile", "/reports/profile", func(t *testing.T, st *store.Store) { profilePageFleet(t, st) }},
 	} {
-		add(report.name+"-empty", empty, "/reports/"+report.name)
+		if !strings.Contains(report.name, "-") {
+			add(report.name+"-empty", empty, report.path)
+		}
 		s, st := newServer(t)
 		report.fleet(t, st)
-		add(report.name, s, "/reports/"+report.name)
+		add(report.name, s, report.path)
 	}
 	return pages
 }
@@ -82,6 +87,11 @@ func TestReportPagesRenderInTheRequestLanguage(t *testing.T) {
 				"install-empty":    "reports.install.headline.no_machines",
 				"enrollment-empty": "reports.enrollment.owed.empty",
 				"install":          "reports.install.next.misattributed",
+				"software-empty":   "reports.software.headline.no_machines",
+				"software":         "reports.software.missing.heading",
+				"software-running": "reports.software.next.misattributed",
+				"profile-empty":    "reports.profile.headline.none",
+				"profile":          "reports.profile.misattributed.heading",
 			} {
 				if want := mustText(t, locale, id); !strings.Contains(bodies[page], want) {
 					t.Errorf("%s does not say %q", page, want)
@@ -94,9 +104,14 @@ func TestReportPagesRenderInTheRequestLanguage(t *testing.T) {
 // TestReportPagesKeepTheirTraditionalChineseWording pins sentences the
 // Traditional Chinese report pages showed before they read the catalog.
 func TestReportPagesKeepTheirTraditionalChineseWording(t *testing.T) {
-	bodies := map[string]string{}
+	bodies, markup := map[string]string{}, map[string]string{}
 	for _, page := range reportPages(t, "zh-Hant") {
-		bodies[page.name] = html.UnescapeString(visibleText(page.response.Body.String()))
+		markup[page.name] = page.response.Body.String()
+		bodies[page.name] = html.UnescapeString(visibleText(markup[page.name]))
+	}
+	const profileSummary = `<p>唯讀報告：核對 Profile 發佈、機器指派與實際觀測。要變更設定，請<a href="/apps?view=profiles">發布 Profile</a> 或<a href="/apps?view=assignments">指派到機器</a>。</p>`
+	if !strings.Contains(markup["profile-empty"], profileSummary) {
+		t.Errorf("Traditional Chinese profile report lost its summary %s", profileSummary)
 	}
 	for page, wants := range map[string][]string{
 		"reports":          {"每一份報告算的是什麼、看得回去多遠、能不能把列帶走。", "匯出檔的欄位、時間寫法與試算表防護在每一份報告之間是同一套。"},
@@ -104,6 +119,10 @@ func TestReportPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 		"enrollment":       {"離開分母只有一條路：退役。", "已退役 1 台，不算分母"},
 		"install-empty":    {operator.InstallReportCaveat, "名冊上沒有機器，沒有東西可以對。"},
 		"install":          {"「A → B」讀作「指派的是 A、看到的是 B」，不是「從 A 升到 B」。其中 2 格看到的版號量的是沒在跑的那一份。"},
+		"software-empty":   {operator.SoftwareReportCaveat, "名冊上沒有機器，沒有東西可以清查。"},
+		"software":         {"「沒回報過」跟「這台上沒有」是兩件事：前者要去看那台的 agent，後者要去裝東西。"},
+		"profile-empty":    {"還沒有發佈任何 profile。"},
+		"profile":          {operator.ProfileReportCaveat, "「指派過沒有」跟「看到過沒有」是兩個分開的問題：一個講工作單那一側，一個講指派以外的安裝路徑。"},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(bodies[page], want) {
@@ -174,6 +193,22 @@ func TestReportStandInsCoverEveryOperatorState(t *testing.T) {
 	for _, stage := range operator.EnrollmentStages() {
 		check("enrollment stage "+string(stage), enrollmentStageText(stage), operator.EnrollmentStageTitle(stage),
 			operator.EnrollmentStageMeaning(stage), operator.EnrollmentStageNextStep(stage))
+	}
+	for _, state := range operator.SoftwareStates() {
+		check("software state "+string(state), softwareStateText(state), operator.SoftwareStateTitle(state),
+			operator.SoftwareStateMeaning(state), operator.SoftwareStateNextStep(state))
+	}
+	for _, state := range operator.ProfileStates() {
+		check("profile state "+string(state), profileStateText(state), operator.ProfileStateTitle(state),
+			operator.ProfileStateMeaning(state), operator.ProfileStateNextStep(state))
+	}
+	for _, state := range operator.ProfilePackageStates() {
+		check("profile package state "+string(state), profilePackageStateText(state), operator.ProfilePackageStateTitle(state),
+			operator.ProfilePackageStateMeaning(state), operator.ProfilePackageStateNextStep(state))
+		misattributed := operator.ProfilePackage{State: state, SeenMisattributedOn: 1,
+			NextStep: operator.ProfilePackageNextStep(state, 1)}
+		assertStandIn(t, "profile package "+string(state)+" next step when misattributed",
+			profilePackageNextStep(misattributed), misattributed.NextStep)
 	}
 	for _, kind := range operator.ReportKinds() {
 		if _, ok := reportKindTextIDs[kind]; !ok {
@@ -266,5 +301,87 @@ func TestInstallHeadlinesFollowTheOperatorClauseByClause(t *testing.T) {
 		{Scope: "channel", ScopeID: "stable", ScopeLabel: "指派給 stable channel"},
 	} {
 		assertStandIn(t, row.Scope+" scope", installScopeText(row), row.ScopeLabel)
+	}
+}
+
+// TestSoftwareAndProfileHeadlinesFollowTheOperatorClauseByClause does for the
+// software and profile reports what the install test does: each stand-in reads,
+// in Traditional Chinese, exactly what the operator wrote.
+func TestSoftwareAndProfileHeadlinesFollowTheOperatorClauseByClause(t *testing.T) {
+	for _, tool := range []operator.SoftwareTool{
+		{Name: "claude", UnreportedOn: 3},
+		{Name: "claude", AbsentOn: 2, UnreportedOn: 1},
+		{Name: "claude", AbsentOn: 1},
+		{Name: "claude", InstalledOn: 3, Spread: 2, Newest: "2.1.0", UnreportedOn: 1},
+		{Name: "claude", InstalledOn: 1, Spread: 1, Newest: "2.1.0"},
+		{Name: "claude", InstalledOn: 2, AbsentOn: 1},
+	} {
+		tool.Headline = operator.SoftwareToolHeadline(tool)
+		assertStandIn(t, "tool headline "+tool.Headline, softwareToolHeadline(tool), tool.Headline)
+		if (tool.Spread > 1 && tool.Newest != "") || tool.UnreportedOn > 0 {
+			tool.NextStep = "operator next step"
+			if english := mustTextOf(t, softwareToolNextStep(tool), navigationLocaleEnglish); english == "" {
+				t.Errorf("%s has no English next step", tool.Headline)
+			}
+		} else if softwareToolNextStep(tool) != nil {
+			t.Errorf("%s has a next step the operator does not write", tool.Headline)
+		}
+	}
+	for _, report := range []operator.SoftwareReport{
+		{},
+		{Machines: 1},
+		{Machines: 3, Reporting: 3, Tools: make([]operator.SoftwareTool, 1)},
+		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 2, Tools: make([]operator.SoftwareTool, 4)},
+	} {
+		report.Headline = operator.SoftwareReportHeadline(report)
+		assertStandIn(t, "software headline "+report.Headline, softwareReportHeadline(report), report.Headline)
+	}
+	for _, test := range []struct {
+		report operator.SoftwareReport
+		next   string
+	}{
+		{operator.SoftwareReport{Machines: 3, Reporting: 1}, "reports.software.next.unreported"},
+		{operator.SoftwareReport{Machines: 3, Reporting: 3, Misattributed: 1, Drifted: 1}, "reports.software.next.misattributed"},
+		{operator.SoftwareReport{Machines: 3, Reporting: 3, Drifted: 1}, "reports.software.next.drifted"},
+	} {
+		test.report.NextStep = "operator next step"
+		if got := standIn(t, softwareReportNextStep(test.report)).ID; got != test.next {
+			t.Errorf("software next step for %+v = %s, want %s", test.report, got, test.next)
+		}
+	}
+	// The rows and sentences of the operator's own headline test, which pins
+	// the words this stand-in follows.
+	for _, test := range []struct {
+		row  operator.ProfileRow
+		want string
+	}{
+		{operator.ProfileRow{ProfileID: "openclaw-standard", Revision: 1, AssignedOn: 2, RetiredOn: 3},
+			"openclaw-standard rev 1：機隊上 2 台穿著它，另有 3 台已退役的還是它；它一個套件都沒點名。"},
+		{operator.ProfileRow{ProfileID: "openclaw-standard", Revision: 2, AssignedOn: 4, Packages: []operator.ProfilePackage{
+			{State: operator.ProfilePackageAssignedAndSeen}, {State: operator.ProfilePackageAssignedNotSeen}}},
+			"openclaw-standard rev 2：機隊上 4 台穿著它；它點名 2 個套件版本。"},
+		{operator.ProfileRow{ProfileID: "openclaw-standard", Revision: 3, RetiredOn: 2, Packages: []operator.ProfilePackage{
+			{State: operator.ProfilePackageNeither}, {State: operator.ProfilePackageAssignedAndSeen}, {State: operator.ProfilePackageSeenNotAssigned}}},
+			"openclaw-standard rev 3：機隊上沒有機器穿著它，2 台已退役的還是它；它點名 3 個套件版本，其中 1 個這個 Hub 沒有指派過也沒有看到過。"},
+		{operator.ProfileRow{ProfileID: "openclaw-standard", Revision: 4, Packages: []operator.ProfilePackage{
+			{State: operator.ProfilePackageAssignedAndSeen, SeenMisattributedOn: 1}, {State: operator.ProfilePackageAssignedNotSeen}}},
+			"openclaw-standard rev 4：沒有機器穿著它；它點名 2 個套件版本；另有 1 個看得到的版號量的是沒在跑的那一份。"},
+		{operator.ProfileRow{ProfileID: "openclaw-standard", Revision: 5, AssignedOn: 1, Packages: []operator.ProfilePackage{
+			{State: operator.ProfilePackageNeither, SeenMisattributedOn: 2}, {State: operator.ProfilePackageNeither},
+			{State: operator.ProfilePackageAssignedAndSeen}, {State: operator.ProfilePackageSeenNotAssigned}}},
+			"openclaw-standard rev 5：機隊上 1 台穿著它；它點名 4 個套件版本，其中 2 個這個 Hub 沒有指派過也沒有看到過；另有 1 個看得到的版號量的是沒在跑的那一份。"},
+		{operator.ProfileRow{ProfileID: "openclaw-standard", Revision: 6},
+			"openclaw-standard rev 6：沒有機器穿著它；它一個套件都沒點名。"},
+	} {
+		test.row.Headline = test.want
+		assertStandIn(t, "profile row "+test.want, profileRowHeadline(test.row), test.want)
+	}
+	for _, report := range []operator.ProfileReport{
+		{},
+		{Published: 1, Machines: 1, Wearing: 1},
+		{Published: 3, Machines: 3, Wearing: 1, Bare: 2, Unassigned: 1, SeenMisattributed: 2},
+	} {
+		report.Headline = operator.ProfileReportHeadline(report)
+		assertStandIn(t, "profile headline "+report.Headline, profileReportHeadline(report), report.Headline)
 	}
 }
