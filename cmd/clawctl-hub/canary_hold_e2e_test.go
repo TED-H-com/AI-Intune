@@ -124,6 +124,7 @@ func startCanaryE2E(t *testing.T) *canaryE2E {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ui.SetArtifactsDir(artifactsDir) // as serve() does, so web previews read the same catalog
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

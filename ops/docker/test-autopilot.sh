@@ -17,7 +17,7 @@ hub="$(sed -n '/^  hub:$/,/^  caddy:$/p' "$compose")"
 grep -q 'target: hub$' <<<"$hub" || fail 'Hub build target missing'
 grep -q 'service_completed_successfully' <<<"$hub" || fail 'volume initialization dependency missing'
 grep -q 'target: hub-init' "$compose" || fail 'initializer missing'
-grep -Eq 'image: caddy:2\.[0-9]+$' "$compose" || fail 'Caddy minor version must be pinned'
+grep -Eq 'image: caddy:2\.[0-9]+@sha256:[0-9a-f]{64}$' "$compose" || fail 'Caddy minor version must be pinned by digest'
 for required in '"80:80"' '"443:443"' './Caddyfile.autopilot:/etc/caddy/Caddyfile:ro' 'caddy_data:/data' 'caddy_config:/config'; do
   grep -Fq "$required" "$compose" || fail "missing $required"
 done

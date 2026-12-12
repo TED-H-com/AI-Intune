@@ -3171,6 +3171,15 @@ else
 	failed=$((failed + 1))
 fi
 
+run bash "$ROOT/ops/docker/test-image-pins.sh"
+expect 'ops/docker/test-image-pins.sh: every third-party image is pinned by digest' 0 has 'third-party image references pinned by digest'
+mkdir -p "$TMP/pins/ops/docker"
+printf 'FROM golang:1.27.5-bookworm@sha256:%064d AS build\nFROM build AS hub\nFROM busybox:1.38.0\n' 0 >"$TMP/pins/ops/docker/Dockerfile"
+printf 'services:\n  tunnel:\n    image: cloudflare/cloudflared:latest@sha256:%064d\n' 0 >"$TMP/pins/compose.yml"
+run bash "$ROOT/ops/docker/test-image-pins.sh" "$TMP/pins"
+expect 'test-image-pins.sh names a tag without a digest and a pinned :latest' 1 \
+	has_both 'ops/docker/Dockerfile:3: busybox:1.38.0 is not pinned' 'compose.yml:3: cloudflare/cloudflared:latest@sha256:'
+
 if bash "$ROOT/ops/test-fly.sh"; then
 	passed=$((passed + 1))
 else
