@@ -27,6 +27,8 @@ const (
 type agentBundleView struct {
 	OS        string
 	Arch      string
+	Key       string
+	Keyed     bool
 	Filename  string
 	URL       string
 	Version   string
@@ -53,6 +55,9 @@ type agentBundleSpec struct {
 	Key      string
 	Aliases  []string
 	Filename string
+	// KeyedInstaller is the archive entry that reads hub-url and enroll-token
+	// beside it. Empty means the OS has no keyed installer.
+	KeyedInstaller string
 }
 
 type agentBundleArchiveEntry struct {
@@ -65,22 +70,22 @@ type agentBundleArchiveEntry struct {
 var linuxAgentBundleSpecs = []agentBundleSpec{
 	{
 		OS: "linux", Arch: "amd64", Key: "amd64", Aliases: []string{"linux-amd64"},
-		Filename: "clawctl-agent-bootstrap-linux-amd64.tar.gz",
+		Filename: "clawctl-agent-bootstrap-linux-amd64.tar.gz", KeyedInstaller: "install-agent.sh",
 	},
 	{
 		OS: "linux", Arch: "arm64", Key: "arm64", Aliases: []string{"linux-arm64"},
-		Filename: "clawctl-agent-bootstrap-linux-arm64.tar.gz",
+		Filename: "clawctl-agent-bootstrap-linux-arm64.tar.gz", KeyedInstaller: "install-agent.sh",
 	},
 }
 
 var darwinAgentBundleSpecs = []agentBundleSpec{
 	{
 		OS: "darwin", Arch: "amd64", Key: "darwin-amd64",
-		Filename: "clawctl-agent-bootstrap-darwin-amd64.tar.gz",
+		Filename: "clawctl-agent-bootstrap-darwin-amd64.tar.gz", KeyedInstaller: "install-agent-macos.sh",
 	},
 	{
 		OS: "darwin", Arch: "arm64", Key: "darwin-arm64",
-		Filename: "clawctl-agent-bootstrap-darwin-arm64.tar.gz",
+		Filename: "clawctl-agent-bootstrap-darwin-arm64.tar.gz", KeyedInstaller: "install-agent-macos.sh",
 	},
 }
 
@@ -270,22 +275,23 @@ func agentInstallerCommands(catalog *agentBundleCatalog, hubBase string) []agent
 	if hub == "" {
 		hub = "http://<Hub literal Tailscale IP>:<CLAWCTL_LISTEN port>"
 	}
-	out := []agentInstallerView{{
-		OS: "linux", Command: "./install-agent.sh --hub " + hub,
-	}}
 	loopback := agenthub.Loopback(hub)
-	if strings.HasPrefix(hub, "https://") || loopback {
-		out[0].Alternative = out[0].Command + " --token-file FILE"
-		out[0].Command = "./install-agent.sh"
+	// On an https or loopback Hub the keyed package's installer needs no flags;
+	// the alternative is for a generic package.
+	keyed := func(goos, script string) agentInstallerView {
+		view := agentInstallerView{OS: goos, Command: script + " --hub " + hub}
+		if strings.HasPrefix(hub, "https://") || loopback {
+			view.Alternative, view.Command = view.Command+" --token-file FILE", script
+		}
+		return view
 	}
+	out := []agentInstallerView{keyed("linux", "./install-agent.sh")}
 	if catalog == nil {
 		return out
 	}
 	for _, view := range catalog.views {
 		if view.OS == "darwin" {
-			out = append(out, agentInstallerView{
-				OS: "darwin", Command: "./install-agent-macos.sh --hub " + hub,
-			})
+			out = append(out, keyed("darwin", "./install-agent-macos.sh"))
 			break
 		}
 	}
@@ -396,8 +402,8 @@ func inspectAgentBundle(dir, version string, spec agentBundleSpec) (*os.File, ag
 	}
 	keep = true
 	return file, agentBundleView{
-		OS: spec.OS, Arch: spec.Arch, Filename: spec.Filename,
-		URL: "/downloads/agent/" + spec.Key, Version: version, SHA256: digest,
+		OS: spec.OS, Arch: spec.Arch, Key: spec.Key, Keyed: spec.KeyedInstaller != "",
+		Filename: spec.Filename, URL: "/downloads/agent/" + spec.Key, Version: version, SHA256: digest,
 		SizeBytes: info.Size(),
 	}, nil
 }

@@ -58,6 +58,16 @@ if CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$INSTALLER" --hub http://192.168.1
   fail 'Preflight accepted a LAN HTTP address'
 fi
 
+# A keyed package puts hub-url and enroll-token beside the installer.
+mkdir "$TMP/keyed"
+cp "$INSTALLER" "$TMP/keyed/install-agent-macos.sh"
+if CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$TMP/keyed/install-agent-macos.sh" >/dev/null 2>&1; then
+  fail 'Preflight ran without a Hub URL'
+fi
+printf 'https://Hub.Example.com/\r\n' >"$TMP/keyed/hub-url"
+[[ "$(CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$TMP/keyed/install-agent-macos.sh")" == https://hub.example.com ]]
+[[ "$(CLAWCTL_INSTALL_AGENT_CHECK_HUB=1 "$BASH" "$TMP/keyed/install-agent-macos.sh" --hub http://127.0.0.1:8787)" == http://127.0.0.1:8787 ]]
+
 # Match the macOS installer checks in publish-agent-bundles.sh.
 [[ "$(head -c 2 "$INSTALLER")" == '#!' ]]
 for entry in Darwin launchctl clawctl-agent.plist --hub com.clawctl.agent; do
