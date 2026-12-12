@@ -47,17 +47,17 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 381 個 production operations 基線
+## 391 個 production operations 基線
 
-此數字按 HTTP method + route 計數：33 個 non-operator operations、348 個 operator
-operations；其中 163 個為 operator JSON、185 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=132`、`operate=34`、`admin=182`。這組數字由 route/API/service/Web/CLI
-合約測試固定；381-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
+此數字按 HTTP method + route 計數：34 個 non-operator operations、357 個 operator
+operations；其中 168 個為 operator JSON、189 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=133`、`operate=34`、`admin=190`。這組數字由 route/API/service/Web/CLI
+合約測試固定；391-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
 
-### Machine 與 verifier transport、telemetry（33）
+### Machine 與 verifier transport、telemetry（34）
 
 | # | Method / route | Native source | 人工 action | Operator 呈現方向 |
 |---:|---|---|---|---|
@@ -103,8 +103,9 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
+| 382 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（348）
+### Operator HTML/BFF 與 JSON（357）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -250,7 +251,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 173 | `POST /v1/operator/compliance-policies` | JSON | 是 | `admin`；fresh `201`、replay/unchanged `200`；policy row、receipt 與 audit 同 transaction
 | 174 | `POST /v1/operator/compliance-assignments/preview` | JSON | 是，preview | `admin`；零列寫入；回這個範圍涵蓋的機器數
 | 175 | `POST /v1/operator/compliance-assignments` | JSON | 是 | `admin`；scope 只接受 machine（須存在且未退役）或 channel；同 digest 不產生新 assignment revision
-| 176 | `GET /v1/operator/machines/{id}/actions` | JSON | 讀取 | `view`；`schema_version=5` 的裝置動作目錄。每個動作帶一個封閉的 `surface`（`operator-api`／`web`）；`web` 的動作沒有 operator API 路徑，`method`／`path` 缺席而不是填一條做不到那件事的路徑。九個具名動作中 retire／restore 只出現會改變狀態的一個方向，因此這台的指派使用者在 Linux 機器上最多八列，其他人最多七列。`connect` 與 `open_terminal` 是兩個 `surface=web` 的動作，`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上；每個動作的可用與否直接取自守住它寫入路徑的 preview/read contract，目錄不自己再判一次；重新命名與編輯名冊備註對 active／retired 都可用，輸入由各自專用 preview 判；只列出 principal 握有 capability 的動作
+| 176 | `GET /v1/operator/machines/{id}/actions` | JSON | 讀取 | `view`；`schema_version=6` 的裝置動作目錄。每個動作帶一個封閉的 `surface`（`operator-api`／`web`）；`web` 的動作沒有 operator API 路徑，`method`／`path` 缺席而不是填一條做不到那件事的路徑。十一個具名動作中 retire／restore 只出現會改變狀態的一個方向，因此這台的指派使用者在 Linux 機器上最多十列，其他人最多九列。`connect` 與 `open_terminal` 是兩個 `surface=web` 的動作，`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上；每個動作的可用與否直接取自守住它寫入路徑的 preview/read contract，目錄不自己再判一次；重新命名與編輯名冊備註對 active／retired 都可用，輸入由各自專用 preview 判；只列出 principal 握有 capability 的動作
 | 177 | `GET /reports` | HTML | 讀取 | `view`；報告落地頁。每一份報告在點進去之前就說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出；「看得到多遠」取現行保留期與該報告單次讀取上限的較小者；只有在範圍裡完整的報告才給匯出連結
 | 178 | `GET /v1/operator/reports` | JSON | 讀取 | `view`；同一份報告清單的 canonical DTO；不接受任何 query parameter
 | 179 | `GET /machines/{id}/timeline` | HTML | 讀取 | `view`；單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自那一頁自己在用的讀取器；每個來源各自交代讀到幾列與有沒有讀完；1..30 天，預設 7
@@ -481,6 +482,15 @@ domain service 見 `internal/operator/`。
 | 379 | `POST /tenant/disk-clean/rollouts/{id}/continuations` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；打開其餘機器，沒有其餘機器則完成 |
 | 380 | `POST /tenant/disk-clean/rollouts/{id}/abandonment-preview` | HTML form | 是，preview | `admin`；必填理由；工作單都結束後才給確認頁，列出已執行的機器與不會再執行的等待機器 |
 | 381 | `POST /tenant/disk-clean/rollouts/{id}/abandonments` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；不再開工作單，指派留著 |
+| 383 | `GET /v1/operator/machines/{id}/credential` | JSON | Read | `view`; Agent credential state, when it was issued, last rotated or revoked, and whether the Agent can rotate; never a credential or hash |
+| 384 | `POST /v1/operator/machines/{id}/credential-rotation-preview` | JSON | Yes, preview | `admin`; refuses a revoked, retired or already-rotating machine; digest binds the credential state |
+| 385 | `POST /v1/operator/machines/{id}/credential-rotations` | JSON | Yes | `admin`; reason, digest and Idempotency-Key; fresh `201`, replay `200`; audit in the same transaction; an Agent that cannot rotate leaves the rotation waiting |
+| 386 | `POST /v1/operator/machines/{id}/credential-revocation-preview` | JSON | Yes, preview | `admin`; refuses a machine with no working credential; retired machines can still be revoked |
+| 387 | `POST /v1/operator/machines/{id}/credential-revocations` | JSON | Yes | `admin`; typed display name (`428` on mismatch), reason, digest and Idempotency-Key; refuses the Agent at once; registry row and history stay |
+| 388 | `POST /machines/{id}/credential-rotation-preview` | HTML form | Yes, preview | `admin`; required reason; review page with the overlap and the old-Agent warning |
+| 389 | `POST /machines/{id}/credential-rotations` | HTML form | Yes | `admin`; carries the preview digest and request key; redirects to the machine's credential panel |
+| 390 | `POST /machines/{id}/credential-revocation-preview` | HTML form | Yes, preview | `admin`; required reason; review page asks for the display name |
+| 391 | `POST /machines/{id}/credential-revocations` | HTML form | Yes | `admin`; typed display name, digest and request key; the machine page then shows "Credential revoked" |
 
 ## Workload / submenu parity matrix
 
@@ -528,14 +538,16 @@ domain service 見 `internal/operator/`。
 
 `POST /machines/{id}/revoke-token` 只撤銷**尚未兌換的 enrollment ticket**，handler
 透過 canonical operator service 進入同一個 transaction。它不是
-「revoke agent token」。Active machine credential 的 rotate/revoke Store method、operator API、
-UI 與 CLI 目前全部不存在。Retire 只會因 authentication query 排除 retired machine 而停止授權，
-見 `internal/store/store.go`；也不應冒充 credential rotation。
+「revoke agent token」。Active Agent credential 的 rotate／revoke 是另一組動作
+（`rotate_credential`／`revoke_credential`，見下方 lifecycle 表）。Retire 只會因
+authentication query 排除 retired machine 而停止授權，見 `internal/store/store.go`；
+也不應冒充 credential rotation 或 revocation。
 
-後續功能與畫面必須固定拆成三項：
+功能與畫面固定拆成三項：
 
 1. Pending enrollment ticket revoke。
-2. Active agent credential rotate/revoke（新 capability；須定義 reconnect 與 recovery）。
+2. Active Agent credential rotate／revoke：rotate 在下次 check-in 換發，舊的在 Agent
+   第一次用新的之後再撐 10 分鐘；revoke 立即拒絕，回來的路是新的 enrollment ticket。
 3. Machine retire/unretire（名冊 lifecycle，可逆狀態）。
 
 ### Devices > 名冊整理與 lifecycle
@@ -546,7 +558,8 @@ UI 與 CLI 目前全部不存在。Retire 只會因 authentication query 排除 
 | Lifecycle read | `OperatorMachineLifecycle`；`GET /v1/operator/machines/{id}/lifecycle` | ✅ machine detail entry | ✅ | ✅ `machine lifecycle` HTTP／break-glass | 讀取 | Safe projection 明列 revision、分母、channel、credential/ticket 可用性與非終態 job；不曝 secret/hash；`c91695b` 已完成 live rollout |
 | Retire | `ApplyOperatorMachineLifecycle`；preview + `PUT .../lifecycle` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | Preview 明列當下開啟的終端工作階段數；Web caveat 與 CLI apply notice 說明套用時仍開啟者會結束。Count 不綁 digest/receipt；其餘獨立 `lifecycle_revision`、typed name/reason、digest/idempotency、atomic event/receipt/audit 與 `nonterminal_jobs` blocker 已完成合約測試 |
 | Restore active | 同一 canonical lifecycle service/API | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | 保留 registry/history/channel；明列恢復後 retained bearer 可立即再驗證、未過期 pending ticket 可再兌換，不冒充 credential rotation |
-| Active credential rotate/revoke | 尚無 native capability | — | — | — | 是，高風險 | 先定 threat/recovery model，再建 Store/service/API；不可沿用 pending-ticket 名稱 |
+| Agent credential rotate | `operator.Service.RotateAgentCredential`；preview + `POST .../credential-rotations` | ✅ machine page credential panel → review | ✅ | ✅ `machine credential --rotate` | 是 | The Hub stores only hashes. The Agent learns of the request at its next check-in, exchanges its current credential over `POST /v1/agent/credential` and writes the new one atomically; the Hub switches on first use and accepts the old one for 10 more minutes. An Agent that cannot rotate keeps working and the console shows the rotation waiting for an Agent update |
+| Agent credential revoke | `operator.Service.RevokeAgentCredential`；preview + `POST .../credential-revocations` | ✅ preview, typed display name | ✅ | ✅ `machine credential --revoke --confirm-name` | 是，高風險 | Refuses the Agent at once and the machine shows "Credential revoked"; the registry row and history stay. The way back is a new enrollment ticket, which enrolls a new registry row; restoring a retired machine does not bring a revoked credential back |
 
 ### Devices > Configuration
 
@@ -559,7 +572,7 @@ UI 與 CLI 目前全部不存在。Retire 只會因 authentication query 排除 
 | 發佈合規性原則 | `ApplyOperatorCompliancePolicy`；preview + `POST /v1/operator/compliance-policies` | ✅ preview/confirm | ✅ | ✅ `compliance publish` | 是 | 規則只能建立在 Hub 量得到的事實上；不合規動作寫在同一份原則文件裡，所以改寬限期就是新的 revision；同一組規則與動作換順序寫仍是同一份，不生新 revision；`expected_revision` CAS、preview digest、idempotency 與 audit 同 transaction |
 | 指派合規性原則 | `ApplyOperatorComplianceAssignment`；preview + `POST /v1/operator/compliance-assignments` | ✅ preview/confirm | ✅ | ✅ `compliance assign` | 是 | scope 為 machine 或 channel；machine 優先於 channel；沒指派原則的機器是「未指派」而不是符合 |
 | 不合規動作 | `compliance.DecideActions`；`store.ComplianceBlocksJobs`／`ComplianceBlockedMachines` | ✅ 盤面動作欄＋停發台數 | ✅ 盤面與兩個 preview | ✅ `compliance publish --block-jobs-after` | 讀取 | 唯一一種後果是停發工作單（寬限 0–86400 秒）：`GET /v1/jobs/next` 回 `204`，部署預覽也把那台排除並印「合規性停發工作單」。「連續不符合多久」靠重判寬限期那段窗裡的每一次 check-in 證明，中間有一次過就重新起算；動作不落表，恢復報到就自動解除；從未報到與量不到都不觸發動作 |
-| 裝置動作目錄 | `operator.MachineActions`；`GET /v1/operator/machines/{id}/actions` | ✅ 單機頁「動作」那一節 | ✅ | ✅ `machine actions` | 讀取 | `schema_version=5`；九個具名動作（連線、開啟終端、診斷工作單、重新命名、編輯名冊備註、部署通道、撤銷註冊票、退役、恢復管理）。`connect` 與 `open_terminal` 是兩個 `surface=web` 的動作——連線沿用不設 coordinate JSON route 的 `MachineConnect` v1 BFF，開啟終端沿用機器頁的 `POST /machines/{id}/terminals`，所以目錄不給它們 operator API 路徑。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上，所以指派使用者最多八列，其他人最多七列。每個動作的可用與否直接取自守住它寫入路徑的 preview/read contract；重新命名與名冊備註對 active／retired 都可用，各自的輸入由專用 preview 判；退役／恢復管理只列會改變狀態的方向，view-only 不顯示動作節 |
+| 裝置動作目錄 | `operator.MachineActions`；`GET /v1/operator/machines/{id}/actions` | ✅ 單機頁「動作」那一節 | ✅ | ✅ `machine actions` | 讀取 | `schema_version=6`；十一個具名動作（連線、開啟終端、診斷工作單、重新命名、編輯名冊備註、部署通道、撤銷註冊票、退役、恢復管理、輪替 Agent credential、撤銷 Agent credential）。`connect` 與 `open_terminal` 是兩個 `surface=web` 的動作——連線沿用不設 coordinate JSON route 的 `MachineConnect` v1 BFF，開啟終端沿用機器頁的 `POST /machines/{id}/terminals`，所以目錄不給它們 operator API 路徑。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上，所以指派使用者最多十列，其他人最多九列。每個動作的可用與否直接取自守住它寫入路徑的 preview/read contract；重新命名與名冊備註對 active／retired 都可用，各自的輸入由專用 preview 判；退役／恢復管理只列會改變狀態的方向，view-only 不顯示動作節 |
 | 套用狀態 | `machine_checkins.settings_digest` | ✅ 盤面狀態欄 | ✅ board 的 `verdict` | ✅ `settings list` | 讀取 | 唯一證據是 agent 回送的 digest。不數心跳間隔、不讀 agent log —— 那是 `docs/PRODUCT.md` 地基二禁止的自證 |
 | 設定集合 | `internal/settingpolicy` | ✅ | ✅ | ✅ | — | 目前只有 check-in（30s–1h）與 observation（1m–24h）兩個間隔，且 observation 不得小於 check-in。加欄位要同時提 `SchemaVersion` 並補 `Validate` |
 

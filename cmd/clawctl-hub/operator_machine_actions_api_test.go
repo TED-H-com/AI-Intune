@@ -63,7 +63,7 @@ func TestOperatorMachineActionsListsEveryActionWithItsPathAndBlocker(t *testing.
 	if catalogue.SchemaVersion != operator.MachineActionsSchemaVersion ||
 		catalogue.MachineID != f.machine.id || catalogue.DisplayName != "cnode-operator" ||
 		catalogue.State != operator.MachineLifecycleStateActive ||
-		catalogue.EvaluatedAt.IsZero() || len(catalogue.Actions) != 7 ||
+		catalogue.EvaluatedAt.IsZero() || len(catalogue.Actions) != 9 ||
 		catalogue.Available+catalogue.Blocked != len(catalogue.Actions) {
 		t.Fatalf("catalogue=%+v", catalogue)
 	}
@@ -96,6 +96,17 @@ func TestOperatorMachineActionsListsEveryActionWithItsPathAndBlocker(t *testing.
 	if !notes.Available || notes.Path != "/v1/operator/machines/{id}/notes" ||
 		notes.PreviewPath != "/v1/operator/machines/{id}/notes-preview" {
 		t.Fatalf("notes=%+v", notes)
+	}
+	rotate := seen[operator.MachineActionRotateCredential]
+	if !rotate.Available || rotate.Path != "/v1/operator/machines/{id}/credential-rotations" ||
+		rotate.PreviewPath != "/v1/operator/machines/{id}/credential-rotation-preview" {
+		t.Fatalf("rotate=%+v", rotate)
+	}
+	revoke := seen[operator.MachineActionRevokeCredential]
+	if !revoke.Available || revoke.Confirm != operator.MachineActionConfirmDisplayName ||
+		revoke.Path != "/v1/operator/machines/{id}/credential-revocations" ||
+		revoke.PreviewPath != "/v1/operator/machines/{id}/credential-revocation-preview" {
+		t.Fatalf("revoke=%+v", revoke)
 	}
 }
 

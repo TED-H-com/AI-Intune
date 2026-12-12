@@ -130,8 +130,8 @@ func TestAnotherUserSeesNoOpenTerminalRow(t *testing.T) {
 	if actionsTable(body) != actionsTable(plainBody) {
 		t.Fatalf("其餘動作表變了：\n%s", actionsTable(body))
 	}
-	if !strings.Contains(actionsPanel(body), "現在可用 6 項，被擋 1 項。") ||
-		!strings.Contains(actionsPanel(plainBody), "現在可用 6 項，被擋 1 項。") {
+	if !strings.Contains(actionsPanel(body), "現在可用 8 項，被擋 1 項。") ||
+		!strings.Contains(actionsPanel(plainBody), "現在可用 8 項，被擋 1 項。") {
 		t.Fatalf("動作張數變了：\n%s", actionsPanel(body))
 	}
 }

@@ -161,7 +161,13 @@ Every write follows preview, then apply:
 
 Machine lifecycle also needs the expected revision, a reason, and the machine's exact display name.
 
-Retiring a machine stops its bearer from authenticating, but the Hub keeps the bearer hash and any pending ticket. Setting the machine back to active can restore that bearer immediately. Retirement is not credential rotation. The Hub has no way to rotate an active machine bearer. To replace a stolen bearer, retire the machine and enroll it again with a new ticket.
+Retiring a machine stops its bearer from authenticating, but the Hub keeps the bearer hash and any pending ticket. Setting the machine back to active can restore that bearer immediately. Retirement is not credential rotation or revocation.
+
+Agent credential rotation and revocation are their own admin actions (`machine credential` in the CLI, the credential panel on the machine page, and `/v1/operator/machines/{id}/credential-*` in the API). Neither is open to service tokens.
+
+- Rotation records a request. The Agent sees `credential_rotation_requested` at its next check-in, exchanges its current credential at `POST /v1/agent/credential`, and writes the new one atomically. The Hub stores only the new hash, switches when the Agent first uses it, and accepts the old one for 10 more minutes. An Agent too old to rotate keeps working on its current credential, and the console shows the rotation waiting for an Agent update.
+- Revocation needs the machine's exact display name. It clears every credential at once and an open terminal link closes within 5 seconds. The registry row and history stay. The way back is a new enrollment ticket; restoring a retired machine does not bring a revoked credential back.
+- Rotation is routine hygiene. For a credential you believe was stolen, revoke it and enroll the machine again: a thief holding the current credential could also complete a rotation.
 
 ## Evidence that operators read
 
@@ -219,6 +225,7 @@ Section 6 of [OPERATOR-AUTH.md](OPERATOR-AUTH.md#6-上線順序與實測) record
 - Tailscale mode asserts who owns the node, not that the person just passed MFA.
 - All local accounts have the admin role. There is no viewer or operator role for local accounts.
 - Read access to both the database and its TOTP key file is an MFA bypass. The Hub cannot rotate the TOTP key.
-- The Hub cannot rotate an active machine bearer. Retirement blocks it, and reactivation restores it.
+- Retirement blocks a machine bearer and reactivation restores it. Revocation is the action that removes it.
+- A new enrollment ticket after a revocation creates a new registry row; it does not reattach to the old one.
 - A keyed installer package holds an enrollment token and is password-equivalent until the ticket is used, revoked, or expires after 2 hours.
 - Without a service token, the operator CLI and MCP server reach the Hub only in `tailscale` mode.

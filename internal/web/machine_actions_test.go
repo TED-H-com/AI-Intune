@@ -86,7 +86,7 @@ func TestTheActionCatalogueNamesEveryActionItsStateAndItsEffect(t *testing.T) {
 		!strings.Contains(panel, `<span class="st amber">被擋</span>`) {
 		t.Fatalf("目錄沒有分出可用與被擋：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 6 項，被擋 1 項。") {
+	if !strings.Contains(panel, "現在可用 8 項，被擋 1 項。") {
 		t.Fatalf("目錄沒有講出可用與被擋的張數：\n%s", panel)
 	}
 }
@@ -112,7 +112,7 @@ func TestABlockedActionSaysWhatIsTrueNowAndWhatToDoNext(t *testing.T) {
 		strings.Contains(panel, `href="#action-diagnostic"`) {
 		t.Fatalf("被擋的動作不該是可按的連結：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 4 項，被擋 3 項。") {
+	if !strings.Contains(panel, "現在可用 6 項，被擋 3 項。") {
 		t.Fatalf("張數不對：\n%s", panel)
 	}
 }

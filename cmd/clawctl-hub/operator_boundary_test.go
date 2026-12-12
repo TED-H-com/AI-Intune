@@ -131,16 +131,16 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		operatorRegistered, operatorRoutePolicies); err != nil {
 		t.Fatal(err)
 	}
-	if len(nonOperatorRegistered) != 39 || len(nonOperatorRoutePolicies) != 39 {
-		t.Fatalf("non-operator registered=%d policies=%d, want 39/39",
+	if len(nonOperatorRegistered) != 40 || len(nonOperatorRoutePolicies) != 40 {
+		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 348 || len(operatorRoutePolicies) != 348 {
-		t.Fatalf("operator registered=%d policies=%d, want 348/348",
+	if len(operatorRegistered) != 357 || len(operatorRoutePolicies) != 357 {
+		t.Fatalf("operator registered=%d policies=%d, want 357/357",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 387 {
-		t.Fatalf("all registered routes=%d, 預期 387", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 397 {
+		t.Fatalf("all registered routes=%d, 預期 397", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 132 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 182 {
-		t.Fatalf("permission counts=%v, want view=132 operate=34 admin=182", counts)
+	if counts[operatorauth.View] != 133 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 190 {
+		t.Fatalf("permission counts=%v, want view=133 operate=34 admin=190", counts)
 	}
-	if representations[operatorJSON] != 163 || representations[operatorHTML] != 184 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=163 HTML=184 plain=1", representations)
+	if representations[operatorJSON] != 168 || representations[operatorHTML] != 188 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=168 HTML=188 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 347 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=347 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 356 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=356 terminal=1", profiles)
 	}
 }
 
@@ -487,6 +487,10 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /machines/{id}/display-name", "/machines/machine-1/display-name", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /machines/{id}/notes-preview", "/machines/machine-1/notes-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /machines/{id}/notes", "/machines/machine-1/notes", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /machines/{id}/credential-rotation-preview", "/machines/machine-1/credential-rotation-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /machines/{id}/credential-rotations", "/machines/machine-1/credential-rotations", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /machines/{id}/credential-revocation-preview", "/machines/machine-1/credential-revocation-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /machines/{id}/credential-revocations", "/machines/machine-1/credential-revocations", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /settings/tailnet/peer-ignore-preview", "/settings/tailnet/peer-ignore-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /settings/tailnet/peer-ignores", "/settings/tailnet/peer-ignores", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/maintenance/retention/prune-preview", "/tenant/maintenance/retention/prune-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -500,6 +504,11 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/enrollment-tokens", "/v1/operator/enrollment-tokens", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligibleOperatorAdmin}},
 		{"POST /v1/operator/machines/{id}/enrollment-token/revocation-preview", "/v1/operator/machines/machine-1/enrollment-token/revocation-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/machines/{id}/enrollment-token/revocations", "/v1/operator/machines/machine-1/enrollment-token/revocations", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"GET /v1/operator/machines/{id}/credential", "/v1/operator/machines/machine-1/credential", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/machines/{id}/credential-rotation-preview", "/v1/operator/machines/machine-1/credential-rotation-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/machines/{id}/credential-rotations", "/v1/operator/machines/machine-1/credential-rotations", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/machines/{id}/credential-revocation-preview", "/v1/operator/machines/machine-1/credential-revocation-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/machines/{id}/credential-revocations", "/v1/operator/machines/machine-1/credential-revocations", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/verifiers/preview", "/v1/operator/verifiers/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/verifiers", "/v1/operator/verifiers", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/verifiers", "/v1/operator/verifiers", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
@@ -2674,6 +2683,16 @@ func TestNavigationLanguageRefusesCrossSitePostAndAcceptsSameOriginView(t *testi
 	}
 	if entries, err := st.Audit("", 10); err != nil || len(entries) != 1 {
 		t.Fatalf("same-origin switch changed the audit log: %+v err=%v", entries, err)
+	}
+}
+
+func TestAgentCredentialExchangeRequiresMachineAuthority(t *testing.T) {
+	route := "POST /v1/agent/credential"
+	if policy, ok := nonOperatorRoutePolicies[route]; !ok || policy != (nonOperatorRoutePolicy{nonOperatorAgent}) {
+		t.Fatalf("credential exchange %q lacks exact machine authority: %+v", route, policy)
+	}
+	if _, ok := operatorRoutePolicies[route]; ok {
+		t.Fatalf("credential exchange %q exposed on operator plane", route)
 	}
 }
 

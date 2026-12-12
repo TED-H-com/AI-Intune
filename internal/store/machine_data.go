@@ -37,6 +37,7 @@ var machineDataTables = []MachineDataTable{
 	{Table: "channel_bindings", TimeCol: ""},
 	{Table: "machine_registry", TimeCol: "created_at"},
 	{Table: "machine_registry_lifecycle_events", TimeCol: "occurred_at"},
+	{Table: "machine_credentials", TimeCol: "updated_at"},
 	{Table: "agent_sessions", TimeCol: "opened_at"},
 	{Table: "machine_identity_hints", TimeCol: "last_seen_at"},
 	{Table: "machine_checkins", TimeCol: "received_at"},

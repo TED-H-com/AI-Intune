@@ -22,7 +22,7 @@ func (executor scriptExecutor) fetchDiskGrant(ctx context.Context, job, id, dige
 	if err != nil {
 		return nil, fmt.Errorf("invalid disk grant request")
 	}
-	req.Header.Set("Authorization", "Bearer "+executor.token)
+	req.Header.Set("Authorization", "Bearer "+agentBearer(executor.token))
 	client := *httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return fmt.Errorf("disk grant redirects refused") }
 	response, err := client.Do(req)

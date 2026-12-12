@@ -115,6 +115,10 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusPreconditionRequired
 	case store.OperatorCodePreviewStale, store.OperatorCodeDeploymentPreviewStale:
 		status = http.StatusPreconditionFailed
+	case store.OperatorCodeAgentCredentialUnavailable, store.OperatorCodeAgentCredentialRotationPending:
+		status = http.StatusConflict
+	case store.OperatorCodeAgentCredentialConfirmationMismatch:
+		status = http.StatusPreconditionRequired
 	case store.OperatorCodeTailnetSourceUnavailable:
 		status = http.StatusServiceUnavailable
 	}

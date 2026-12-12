@@ -117,7 +117,7 @@ func defaultOpenClawExecutor(hubURL, token string) openclawExecutor {
 		// ⚠ token 只送回 Hub；把 agent bearer 帶到 localhost health 會把控制面
 		// 憑證交給被升級的程式，這跟單純探活是兩回事。
 		if d.token != "" && strings.HasPrefix(rawURL, d.hubURL+"/") {
-			req.Header.Set("Authorization", "Bearer "+d.token)
+			req.Header.Set("Authorization", "Bearer "+agentBearer(d.token))
 		}
 		resp, err := httpClient.Do(req)
 		return resp, redactProxyError(err)
@@ -389,7 +389,7 @@ func (e openclawExecutor) withDefaults() execDeps {
 				return nil, err
 			}
 			if d.token != "" && strings.HasPrefix(rawURL, strings.TrimRight(d.hubURL, "/")+"/") {
-				req.Header.Set("Authorization", "Bearer "+d.token)
+				req.Header.Set("Authorization", "Bearer "+agentBearer(d.token))
 			}
 			resp, err := httpClient.Do(req)
 			return resp, redactProxyError(err)

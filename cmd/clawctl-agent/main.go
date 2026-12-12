@@ -590,6 +590,7 @@ func runAgent() {
 			jobsEnabled := cfg.JobsEnabled && cfg.executionAllowed()
 			hb.JobsEnabled = &jobsEnabled
 			advertiseJobCapabilities(&hb)
+			hb.CredentialRotationV1 = true
 			hb.ExecutionPolicyV1 = true
 			hb.MonitorOnlySupported = monitorOnlyRootSafe()
 			currentExecutionPolicy := cfg.execution.Snapshot()
@@ -640,6 +641,11 @@ func runAgent() {
 					token:        resp.WorkloadPolicyToken,
 				}
 				policy.Store(bundle)
+				if resp.CredentialRotationRequested {
+					if err := rotateAgentCredential(ctx, cfg, defaultCredentialRotationDeps()); err != nil {
+						log.Printf("credential rotation did not complete (will retry at the next check-in): %v", err)
+					}
+				}
 				if skew, ok := estimateClockSkew(hb.SentAt, resp.ReceivedAt, rtt); ok {
 					var event clockSkewEvent
 					skewTrack, event = skewTrack.observe(time.Now(), skew, rtt)
@@ -890,7 +896,7 @@ func doJSONStatusOnce(ctx context.Context, method, url, token string, body, out 
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+agentBearer(token))
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -980,6 +986,7 @@ func loadConfig() (config, error) {
 }
 
 func saveConfig(c config) error {
+	c.AgentToken = agentBearer(c.AgentToken)
 	if c.execution != nil {
 		g := c.execution
 		g.mu.Lock()

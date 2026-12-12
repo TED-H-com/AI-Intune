@@ -217,7 +217,7 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		title:  "名冊",
 		holds:  "這台機器的顯示名稱、主機名稱、作業系統、架構、Tailscale 位址、執行身分、通道，以及進名冊與退役的時刻。",
 		source: DataSourceOperator,
-		tables: []string{"machine_registry", "machine_registry_lifecycle_events"},
+		tables: []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials"},
 		// notes 是人自己打的備忘。
 		freeText: "名冊備註（人自己打的）。",
 		path:     "/machines",

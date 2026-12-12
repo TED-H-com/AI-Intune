@@ -95,10 +95,10 @@ func absentIn(t *testing.T, catalogue MachineActionCatalogue, kind MachineAction
 }
 
 func TestMachineActionsSchemaVersionIncludesSurface(t *testing.T) {
-	if MachineActionsSchemaVersion != 5 {
-		t.Fatalf("machine actions schema=%d want=5", MachineActionsSchemaVersion)
+	if MachineActionsSchemaVersion != 6 {
+		t.Fatalf("machine actions schema=%d want=6", MachineActionsSchemaVersion)
 	}
-	if kinds := MachineActionKinds(); len(kinds) != 9 || kinds[1] != MachineActionOpenTerminal ||
+	if kinds := MachineActionKinds(); len(kinds) != 11 || kinds[1] != MachineActionOpenTerminal ||
 		kinds[3] != MachineActionRename || kinds[4] != MachineActionNotes {
 		t.Fatalf("machine action kinds=%v", kinds)
 	}
@@ -190,6 +190,8 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 		MachineActionBlockerActiveJobs, MachineActionBlockerNoPendingToken,
 		MachineActionBlockerNoConnectAddress, MachineActionBlockerTerminalNotLinked,
 		MachineActionBlockerTerminalLimitReached,
+		MachineActionBlockerCredentialUnavailable, MachineActionBlockerCredentialRotationPending,
+		MachineActionBlockerCredentialRotationNeedsAgent,
 	}
 	// 只有「操作員得先去清掉」的 blocker 才有下一步；沒東西可撤銷不是待辦事項。
 	withoutNextStep := map[MachineActionBlocker]bool{MachineActionBlockerNoPendingToken: true}
@@ -207,7 +209,7 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 func TestTheCatalogueOnlyListsWhatThisOperatorMayRun(t *testing.T) {
 	service, _, machineID, now := machineActionsFixture(t, "grants", enabledCheckin())
 	full := catalogueOf(t, service, machineID, now, allGrants())
-	if len(full.Actions) != 7 || full.Available+full.Blocked != len(full.Actions) {
+	if len(full.Actions) != 9 || full.Available+full.Blocked != len(full.Actions) {
 		t.Fatalf("full=%+v", full)
 	}
 	operateOnly := catalogueOf(t, service, machineID, now, MachineActionGrant{Operate: true})
@@ -431,6 +433,8 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		{MachineActionRevokeEnrollToken, "撤銷註冊票", "讓還沒兌換的註冊票失效；名冊列與已發出的 agent 憑證都不動。"},
 		{MachineActionRetire, "退役", "退出分母、拒絕這台的 agent 驗證；名冊、歷史、通道與憑證都保留。"},
 		{MachineActionRestore, "恢復管理", "放回分母、恢復這台的 agent 驗證；退役期間的歷史都還在。"},
+		{MachineActionRotateCredential, "Rotate Agent credential", "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The machine keeps reporting."},
+		{MachineActionRevokeCredential, "Revoke Agent credential", "The Agent is refused from now on. The registry entry and its history stay; enrolling with a new ticket manages the machine again."},
 	}
 	covered := make(map[MachineActionKind]bool, len(wants))
 	for _, want := range wants {
@@ -465,6 +469,9 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		{MachineActionBlockerNoConnectAddress, "等 agent 回報 bat-server 的監聽位址。"},
 		{MachineActionBlockerTerminalNotLinked, "確認這台機器上的 agent 與 bat-server 都在執行。"},
 		{MachineActionBlockerTerminalLimitReached, "先關閉其中一個終端的分頁。"},
+		{MachineActionBlockerCredentialUnavailable, "Enroll the machine with a new enrollment ticket."},
+		{MachineActionBlockerCredentialRotationPending, "Wait for the Agent's next check-in."},
+		{MachineActionBlockerCredentialRotationNeedsAgent, "Update the Agent on this machine."},
 	}
 	for _, want := range wants {
 		t.Run(string(want.blocker), func(t *testing.T) {

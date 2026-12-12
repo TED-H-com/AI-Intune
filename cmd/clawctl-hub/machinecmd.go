@@ -67,10 +67,11 @@ func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 		fmt.Fprintln(errOut, "       clawctl-hub machine notes --machine <id> --set <notes> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
 		fmt.Fprintln(errOut, "       clawctl-hub machine timeline --machine <id> [--days 1..30] [--json | --csv] [--hub-url URL]")
 		fmt.Fprintln(errOut, "       clawctl-hub machine data --machine <id> [--json | --csv] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       "+machineCredentialUsage)
 	}
 	if len(argv) == 0 {
 		printUsage()
-		return errors.New("machine: must specify assigned-user, channel, lifecycle, retire-stale, rename, notes, actions, timeline, or data subcommand")
+		return errors.New("machine: must specify assigned-user, channel, lifecycle, retire-stale, rename, notes, actions, timeline, data, or credential subcommand")
 	}
 	if argv[0] == "-h" || argv[0] == "--help" {
 		printUsage()
@@ -99,6 +100,9 @@ func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	}
 	if argv[0] == "timeline" {
 		return runMachineTimelineSubcommand(ctx, argv[1:], out, errOut, deps)
+	}
+	if argv[0] == "credential" {
+		return runMachineCredentialSubcommand(ctx, argv[1:], out, errOut, deps)
 	}
 	if argv[0] != "channel" {
 		printUsage()

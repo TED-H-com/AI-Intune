@@ -537,6 +537,10 @@ type page struct {
 	// MachineNotesPreview is populated only on the registry-notes review page.
 	MachineNotesPreview *operator.MachineNotesPreviewResult
 	MachineNotesReason  string
+	// AgentCredential is the machine page's Agent credential panel.
+	AgentCredential *machineCredentialView
+	// AgentCredentialReview is populated only on the credential review page.
+	AgentCredentialReview *agentCredentialReview
 	// PendingEnrollment comes from the dedicated operator read contract. It is
 	// nil only when the registry machine has no unused enrollment ticket; token
 	// plaintext and hashes never enter this page model.
@@ -1349,6 +1353,11 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	monitorOnly := policy.Mode != "managed"
+	credential, err := s.operator.AgentCredential(machine.Item.MachineID)
+	if err != nil {
+		s.fail(w, r, "Read Agent credential", err)
+		return
+	}
 	actions := machineActionsViewFrom(catalogue)
 	if monitorOnly {
 		actions = nil
@@ -1369,6 +1378,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		Machine:                 machineView,
 		MachineConnect:          &connect,
 		MachineActions:          actions,
+		AgentCredential:         machineCredentialViewFrom(credential, catalogue),
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		MachineEvidence:         &evidence,

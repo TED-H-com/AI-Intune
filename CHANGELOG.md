@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Added
+
+- Operators can rotate or revoke an enrolled Agent's credential from the machine page, `clawctl-hub machine credential`, or the operator API, each with preview, reason, idempotent apply and audit. A rotated Agent switches to its new credential at its next check-in and the old one stops working 10 minutes after the new one is first used; revocation needs the machine's name typed and refuses the Agent at once, showing "Credential revoked" until it is enrolled again with a new ticket. An Agent too old to rotate keeps working, and the machine page shows the rotation waiting for an Agent update.
+
 ### Changed
 
 - The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.

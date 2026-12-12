@@ -24,9 +24,10 @@ type machineActionRow struct {
 	operator.MachineAction
 	Anchor string
 	// The row's words in the page's language. The operator package writes
-	// them only in Traditional Chinese. NextStepText is nil when the blocker
+	// them in English or, for older actions, Traditional Chinese; the catalog
+	// stand-in covers the other language. NextStepText is nil when the blocker
 	// has nothing for the operator to do.
-	LabelText, EffectText, SituationText chineseSourceText
+	LabelText, EffectText, SituationText displayText
 	NextStepText                         displayText
 }
 
@@ -42,6 +43,8 @@ var machineActionTextIDs = map[operator.MachineActionKind]struct{ label, effect 
 	operator.MachineActionRevokeEnrollToken: {"machine.action.revoke_ticket", "machine.action.revoke_ticket.effect"},
 	operator.MachineActionRetire:            {"machine.action.retire", "machine.action.retire.effect"},
 	operator.MachineActionRestore:           {"machine.action.restore", "machine.action.restore.effect"},
+	operator.MachineActionRotateCredential:  {"machine.agent_credential.action.rotate", "machine.agent_credential.action.rotate.effect"},
+	operator.MachineActionRevokeCredential:  {"machine.agent_credential.action.revoke", "machine.agent_credential.action.revoke.effect"},
 }
 
 // machineActionBlockerTextIDs are the catalog stand-ins for what is true
@@ -56,6 +59,10 @@ var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situ
 	operator.MachineActionBlockerNoConnectAddress:     {"machine.blocker.no_connect_address", "machine.blocker.no_connect_address.next"},
 	operator.MachineActionBlockerTerminalNotLinked:    {"machine.blocker.terminal_not_linked", "machine.blocker.terminal_not_linked.next"},
 	operator.MachineActionBlockerTerminalLimitReached: {"machine.blocker.terminal_limit", "machine.blocker.terminal_limit.next"},
+
+	operator.MachineActionBlockerCredentialUnavailable:        {"machine.agent_credential.blocker.unavailable", "machine.agent_credential.blocker.unavailable.next"},
+	operator.MachineActionBlockerCredentialRotationPending:    {"machine.agent_credential.blocker.rotation_pending", "machine.agent_credential.blocker.rotation_pending.next"},
+	operator.MachineActionBlockerCredentialRotationNeedsAgent: {"machine.agent_credential.blocker.needs_agent", "machine.agent_credential.blocker.needs_agent.next"},
 }
 
 // connectWhyText is why this device has no BAT address. The Hub writes the
@@ -105,6 +112,8 @@ var machineActionAnchors = map[operator.MachineActionKind]string{
 	operator.MachineActionRevokeEnrollToken: "action-enrollment",
 	operator.MachineActionRetire:            "action-lifecycle",
 	operator.MachineActionRestore:           "action-lifecycle",
+	operator.MachineActionRotateCredential:  "action-credential",
+	operator.MachineActionRevokeCredential:  "action-credential",
 }
 
 // machineTerminalOpen is the form shown when 開啟終端 is available.
@@ -120,19 +129,24 @@ func machineActionsViewFrom(catalogue operator.MachineActionCatalogue) *machineA
 	}
 	view := &machineActionsView{Catalogue: catalogue, Rows: make([]machineActionRow, 0, len(catalogue.Actions))}
 	for _, action := range catalogue.Actions {
-		row := machineActionRow{
-			MachineAction: action, Anchor: machineActionAnchors[action.Kind],
-			LabelText:  chineseSourceText{action.Label, localized(machineActionTextIDs[action.Kind].label)},
-			EffectText: machineActionEffectText(action),
-		}
-		if !action.Available {
-			ids := machineActionBlockerTextIDs[action.Blocker]
-			row.SituationText = chineseSourceText{action.Situation, localized(ids.situation)}
-			if action.NextStep != "" {
-				row.NextStepText = chineseSourceText{action.NextStep, localized(ids.nextStep)}
-			}
-		}
-		view.Rows = append(view.Rows, row)
+		view.Rows = append(view.Rows, machineActionRowFrom(action))
 	}
 	return view
+}
+
+func machineActionRowFrom(action operator.MachineAction) machineActionRow {
+	ids := machineActionTextIDs[action.Kind]
+	row := machineActionRow{
+		MachineAction: action, Anchor: machineActionAnchors[action.Kind],
+		LabelText:  sourceText(action.Label, localized(ids.label)),
+		EffectText: sourceText(action.Effect, localized(ids.effect)),
+	}
+	if !action.Available {
+		ids := machineActionBlockerTextIDs[action.Blocker]
+		row.SituationText = sourceText(action.Situation, localized(ids.situation))
+		if action.NextStep != "" {
+			row.NextStepText = sourceText(action.NextStep, localized(ids.nextStep))
+		}
+	}
+	return row
 }
