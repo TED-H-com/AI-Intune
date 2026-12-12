@@ -1080,6 +1080,9 @@ type actionResult struct {
 type actionStatus struct {
 	Headline localizedText
 	Detail   []localizedText
+	// Evidence is a check's own words, such as a validator message, shown as
+	// machine output under the detail.
+	Evidence string
 }
 
 // BackText is the label of the link back to the page the form came from.
@@ -1097,6 +1100,8 @@ func actionNav(back string) string {
 		return "deployments-detail"
 	case strings.HasPrefix(back, "/jobs/"):
 		return "jobs-detail"
+	case back == diskCleanBack:
+		return "tenant-disk-clean"
 	case back == diskPoliciesBack:
 		return "tenant-disk-policies"
 	case back == diskApprovalsBack:
@@ -1118,6 +1123,8 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.device")
 	case strings.HasPrefix(back, "/deployments/"):
 		return localized("action.back.deployment")
+	case back == diskCleanBack:
+		return localized("diskclean.back")
 	case back == "/" || strings.HasPrefix(back, "/?"):
 		return localized("action.back.overview")
 	case back == "/tenant/maintenance":

@@ -94,8 +94,9 @@ type DiskCleanTargetRequest struct {
 // DiskCleanBlocker is a fleet fact that is not part of the preview digest.
 // A capability change between preview and apply is a conflict, not a stale preview.
 type DiskCleanBlocker struct {
-	Code   string `json:"code"`
-	Detail string `json:"detail"`
+	MachineID string `json:"machine_id"`
+	Code      string `json:"code"`
+	Detail    string `json:"detail"`
 }
 
 // DiskCleanDryRunPreview is the read-only dry-run plan.
@@ -1126,6 +1127,7 @@ func (s *Store) prepareDiskCleanTargets(tx dbTx, req DiskCleanTargetRequest, can
 		if blocker, err := s.machineBlockerTx(tx, machineID, req.ScopeType, req.ScopeID); err != nil {
 			return plan, err
 		} else if blocker != nil {
+			blocker.MachineID = machineID
 			plan.Blockers = append(plan.Blockers, *blocker)
 		}
 		if canary {

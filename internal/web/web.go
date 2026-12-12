@@ -288,6 +288,7 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[39], s.downloadKeyedInstaller)
 	patterns = append(patterns, s.joinRoutes(mux)...)
 	patterns = append(patterns, s.checksRoutes(mux)...)
+	patterns = append(patterns, s.diskCleanRoutes(mux)...)
 	// Mutation routes are POST-only and delegate to the canonical operator service.
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
@@ -618,6 +619,10 @@ type page struct {
 	// Token 只在剛開完票的那一頁有值。⚠ 它帶著明文 token，
 	// 而且只有 fresh create 才能帶；replay 只 render recovery instructions。
 	Token *tokenResult
+
+	DiskClean              *diskCleanBoardView
+	DiskCleanProfileReview *diskCleanProfileReview
+	DiskCleanDryRunReview  *diskCleanDryRunReview
 
 	// EnrollmentName is an optional convenience value from a machine-page CTA.
 	// It is never a confirmation value: the preview service still validates the
@@ -1985,6 +1990,8 @@ func subNavigationFor(data page) subNavigation {
 		return tenantSubNavigation("Schedules")
 	case "tenant-disk-policies":
 		return tenantSubNavigation("Disk policies")
+	case "tenant-disk-clean":
+		return tenantSubNavigation("Disk cleanup")
 	case "tenant-disk-alerts":
 		return tenantSubNavigation("Disk alerts")
 	case "tenant-approvals":
@@ -2023,6 +2030,7 @@ func tenantSubNavigation(current string) subNavigation {
 		subNavigationItem{Label: "維護", Href: "/tenant/maintenance"},
 		subNavigationItem{Label: "離線通知", Href: "/tenant/offline-alerts"},
 		subNavigationItem{Label: "Disk policies", Href: "/tenant/disk-policies"},
+		subNavigationItem{Label: "Disk cleanup", Href: diskCleanBack},
 		subNavigationItem{Label: "Approvals", Href: "/tenant/approvals"},
 		subNavigationItem{Label: "Disk alerts", Href: "/tenant/disk-alerts"},
 		subNavigationItem{Label: "Schedules", Href: "/tenant/schedules"},

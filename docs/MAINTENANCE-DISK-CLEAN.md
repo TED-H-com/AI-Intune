@@ -193,9 +193,18 @@ idempotency key before any HTTP call. Continue and abandon also require the
 expected control revision and opened batch. Local argument errors are
 `invalid_arguments`.
 
-The maintenance page (`GET /tenant/maintenance`) shows the board read-only:
-verdict, staleness, digest match, the Hub disk evaluation, attention, and the
-embedded root summary when the agent reported one. Writes stay on the JSON API.
+The maintenance page (`GET /tenant/maintenance`) shows the summary board
+read-only: verdict, staleness, digest match, the Hub disk evaluation,
+attention, and the embedded root summary when the agent reported one.
+
+The Disk cleanup page (`GET /tenant/disk-clean`, `view`) lists each scope's
+newest revision with its targets and their dry-run evidence, and the newest 50
+rollouts in the state the next reconcile would give them. Reading it writes
+nothing. Admins publish a profile and dry-run it there through the same
+operator service, preview digests and idempotency keys as the JSON API:
+`POST /tenant/disk-clean/profile-preview`, `/profiles`, `/dry-run-preview` and
+`/dry-runs`. Canary, continue and abandon stay on the JSON API and the
+`disk_clean_*` tools. Each dry-run and canary blocker names its `machine_id`.
 
 ## What this does not do
 

@@ -73,6 +73,12 @@ func (s *Service) DiskCleanSummary(machineID string, now time.Time) (store.DiskC
 	return s.store.DiskCleanSummary(machineID, now)
 }
 
+// DiskCleanBoard is each scope's newest revision with its targets, and the
+// newest rollouts, read before a disk-clean write.
+func (s *Service) DiskCleanBoard() (store.DiskCleanBoard, error) {
+	return s.store.DiskCleanBoard()
+}
+
 // PreviewDiskCleanProfile renders the conf and returns the confirmation digest.
 func (s *Service) PreviewDiskCleanProfile(scopeType, scopeID string, profile maintenance.Profile) (store.DiskCleanProfilePreview, error) {
 	return s.store.PreviewDiskCleanProfile(scopeType, scopeID, profile)

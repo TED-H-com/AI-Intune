@@ -84,7 +84,7 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
 		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install",
 		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
-		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "approvals": "/tenant/approvals",
+		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "disk-clean": "/tenant/disk-clean", "approvals": "/tenant/approvals",
 		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",
 		"secrets": "/secrets", "updates": "/updates", "lifecycle": "/machines/lifecycle",
 	}
@@ -154,6 +154,11 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	}
 	for _, f := range diskActionFixtures() {
 		exportInterfaceFixture(t, dir, f.name, renderDiskActionFixture(s, f))
+	}
+	for _, locale := range []string{"en", "zh-Hant"} {
+		for _, page := range diskCleanPages(t, locale) {
+			exportInterfaceFixture(t, dir, "disk-clean-"+locale+"-"+page.name, page.response)
+		}
 	}
 }
 
