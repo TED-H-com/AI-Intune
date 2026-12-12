@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
 )
 
 type artifactSidecar = artifact.Sidecar

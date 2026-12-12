@@ -2,8 +2,8 @@ package store
 
 import (
 	"context"
-	"github.com/teddashh/AI-Intune/internal/channels"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"os"
 	"path/filepath"
 	"strings"

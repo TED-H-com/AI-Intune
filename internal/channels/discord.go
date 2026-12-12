@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
 )
 
 // Discord implements outbound REST delivery only; it never opens a gateway.

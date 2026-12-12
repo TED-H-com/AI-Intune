@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 )
 
 func TestMachineNotesCLIInputValidation(t *testing.T) {

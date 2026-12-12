@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/maintenance"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/maintenance"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Wire bodies live here, not in the Hub package. A renamed field fails at

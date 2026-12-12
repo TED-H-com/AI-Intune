@@ -34,12 +34,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agenthub"
-	"github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/probe"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
-	"github.com/teddashh/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/probe"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 )
 
 var version = "dev"

@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 // Peer 是 tailnet 上的一台機器。欄位刻意只留我們真的會用的。

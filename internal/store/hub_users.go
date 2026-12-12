@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
 )
 
 var ErrUserUpdate = errors.New("unable to update user")

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func decodeDisclosure(t *testing.T, body []byte) operator.DataDisclosure {

@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentlink"
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/agentlink"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 const operatorTerminalRevokedSentence = "這個終端的存取權已撤銷，終端已結束。請回到機器頁。"

@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentlink"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 	"github.com/coder/websocket"
-	"github.com/teddashh/AI-Intune/internal/agentlink"
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/web"
 )
 
 const (

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 註冊上限：這個 Hub 最多納管幾台。

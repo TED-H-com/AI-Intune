@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func artifactsDirFor(dbPath string) string {

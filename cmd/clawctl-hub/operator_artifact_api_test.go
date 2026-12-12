@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 func TestOperatorArtifactListAndDetailAreSafeNoStoreReads(t *testing.T) {

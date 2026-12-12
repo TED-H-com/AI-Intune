@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // profileClientReport 造一份四種狀態與四種套件狀態各有一列的報告，數字自己對得起來。

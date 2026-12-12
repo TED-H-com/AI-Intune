@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func TestExecutionReadinessCheckins(t *testing.T) {

@@ -17,11 +17,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/localauth"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/localauth"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 // Only the normalized code's digest survives startup; it is never persisted.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Headroom 欄位雖然有 client 重算把關，卻沒有任何樣板替它核對句子裡的數字。

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/netidentity"
+	"github.com/TED-H-com/AI-Intune/internal/netidentity"
 )
 
 func lanIPv4() []string {

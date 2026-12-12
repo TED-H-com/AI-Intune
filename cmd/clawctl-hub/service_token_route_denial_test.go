@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operatoragent"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operatoragent"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // A valid token on a route outside its allowlist gets 403 naming the layer,

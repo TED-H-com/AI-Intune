@@ -19,12 +19,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/probe"
-	"github.com/teddashh/AI-Intune/internal/processenv"
-	"github.com/teddashh/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/probe"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
 )
 
 const (

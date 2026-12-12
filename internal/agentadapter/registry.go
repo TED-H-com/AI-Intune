@@ -5,7 +5,7 @@ package agentadapter
 import (
 	"sort"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 const (

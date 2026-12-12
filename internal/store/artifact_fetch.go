@@ -20,7 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
 )
 
 // Artifact fetch is an asynchronous operator operation.  The Store owns only

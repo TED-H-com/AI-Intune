@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/andybalholm/brotli"
-	"github.com/teddashh/AI-Intune/internal/artifact"
 )
 
 var allTargets = []struct{ osName, arch string }{

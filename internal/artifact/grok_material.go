@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/andybalholm/brotli"
-	"github.com/teddashh/AI-Intune/internal/model"
 )
 
 type GrokMaterial struct {

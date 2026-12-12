@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/maintenance"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/maintenance"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func TestMaintenanceExecutorDryRunDigestAndRootRefusal(t *testing.T) {

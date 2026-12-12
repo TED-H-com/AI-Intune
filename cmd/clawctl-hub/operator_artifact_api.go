@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 func (h *hub) handleListOperatorArtifacts(w http.ResponseWriter, r *http.Request) {

@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/schedulecron"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/schedulecron"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"sort"
 	"time"
 )

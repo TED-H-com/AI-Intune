@@ -9,8 +9,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/restoredrill"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 var ErrRestoreDrillUnavailable = errors.New("operator: restore drill is unavailable")

@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/ledgerlock"
+	"github.com/TED-H-com/AI-Intune/internal/ledgerlock"
 )
 
 const upgradeProtocolReady = "upgrade-protocol-ready:v1 stopped-check=true ledger-path=true maintenance-self-disable=true held-snapshot=true dormant-artifacts=true writer-lock-gate=true"

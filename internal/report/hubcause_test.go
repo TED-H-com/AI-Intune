@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // 三台在 90 秒內一起從失聯恢復的 fixture（跟 simultaneity_test 同一組）。

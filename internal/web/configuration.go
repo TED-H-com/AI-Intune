@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/settingpolicy"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 const configurationBack = "/machines/configuration"

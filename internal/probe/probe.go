@@ -34,8 +34,8 @@ import (
 
 	_ "modernc.org/sqlite" // 純 Go，不需要 cgo；driver 名字是 "sqlite" 不是 "sqlite3"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 // Version 由 build 時的 -ldflags 打進來。沒打就退回 VCS revision，再退回 "dev"。

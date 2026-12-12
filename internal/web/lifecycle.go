@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // lifecyclePageView is the read-only registry cleanup review. Retirement stays

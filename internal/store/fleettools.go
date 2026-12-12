@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // FleetToolRow 是「某一台機器上，某一個工具的最新一筆觀測」。

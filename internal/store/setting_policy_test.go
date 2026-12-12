@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 )
 
 func settingsAt(checkin, observation int) settingpolicy.Settings {

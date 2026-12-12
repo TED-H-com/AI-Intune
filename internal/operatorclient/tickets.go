@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // A full ticket page can contain 100 providers, each with bounded machine,

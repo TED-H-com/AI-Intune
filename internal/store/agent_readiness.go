@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // AgentReadiness is the latest Hub-owned receipt for one enrolled machine.

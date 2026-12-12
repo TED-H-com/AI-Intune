@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 func successfulOperatorProfileAssignment(t *testing.T, key string) (*Store, time.Time, OperatorMachineProfileAssignmentRequest) {

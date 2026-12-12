@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func (h *hub) handleListOperatorStaleMachines(w http.ResponseWriter, r *http.Request) {

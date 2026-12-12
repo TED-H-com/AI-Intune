@@ -5,7 +5,7 @@ package probe
 import (
 	"context"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func collectUnits(ctx context.Context, names []string) []model.Unit {

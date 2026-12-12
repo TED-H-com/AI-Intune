@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // 這個檔案裡的 fixture 全部是自己造的。⚠ 單元測試不可以相依真機狀態 ——

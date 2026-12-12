@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // InstallReport reads how what the Hub assigned compares with what it sees on

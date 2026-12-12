@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/signin"
 	"github.com/google/uuid"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/signin"
 )
 
 type signinMemory struct {

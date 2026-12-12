@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
 )
 
 func TestSecretPullPrivateAtomicDestination(t *testing.T) {

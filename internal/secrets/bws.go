@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 var ErrDenied = errors.New("secret project denied")

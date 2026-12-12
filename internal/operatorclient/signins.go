@@ -2,7 +2,7 @@ package operatorclient
 
 import (
 	"context"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func (c *Client) Signins(ctx context.Context) ([]store.SigninGroup, error) {

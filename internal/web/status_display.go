@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // statusDisplayLabel is UI-only; wire values and filter values stay canonical.

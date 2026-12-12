@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/rollout"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 func createPromoteDeployment(t *testing.T, s *Store, channel, version, digest, retryOf string, targets []NewDeploymentTarget) (Deployment, map[string]Job) {

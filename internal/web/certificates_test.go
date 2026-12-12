@@ -1,8 +1,8 @@
 package web
 
 import (
-	"github.com/teddashh/AI-Intune/internal/certificates"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"net/http"
 	"net/http/httptest"
 	"net/url"

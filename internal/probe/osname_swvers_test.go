@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 const appleSwVersListing = "ProductName:\tmacOS\nProductVersion:\t15.1\nBuildVersion:\t24B83\n"

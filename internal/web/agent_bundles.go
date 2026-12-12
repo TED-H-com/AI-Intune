@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/teddashh/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 )
 
 const (

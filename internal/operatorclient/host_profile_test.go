@@ -2,7 +2,7 @@ package operatorclient
 
 import (
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"testing"

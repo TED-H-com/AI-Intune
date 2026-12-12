@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
 )
 
 func TestMFALifecycleReplayRecoveryLockout(t *testing.T) {

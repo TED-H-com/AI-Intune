@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 func TestOperatorTicketsReturnsBoundedSafeSnapshotWithoutMutation(t *testing.T) {

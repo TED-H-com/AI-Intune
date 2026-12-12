@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/restoredrill"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func operatorRestoreDrillStore(t *testing.T, path string, machines int) *store.Store {

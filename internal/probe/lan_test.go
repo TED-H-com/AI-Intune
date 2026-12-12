@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/netidentity"
+	"github.com/TED-H-com/AI-Intune/internal/netidentity"
 )
 
 type lanTestAddr string
