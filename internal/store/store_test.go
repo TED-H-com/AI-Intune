@@ -91,11 +91,15 @@ func TestOpenEscapesSQLiteURIMetacharactersInLedgerPath(t *testing.T) {
 // 唯一要測的東西測掉了。
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "hub.db"))
+	path := filepath.Join(t.TempDir(), "hub.db")
+	s, err := Open(path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { s.Close() })
+	if _, err := s.ConfigureTOTPKey(path); err != nil {
+		t.Fatalf("configure TOTP key: %v", err)
+	}
 	return s
 }
 
