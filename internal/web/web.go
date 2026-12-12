@@ -622,8 +622,7 @@ type page struct {
 
 	DiskClean              *diskCleanBoardView
 	DiskCleanProfileReview *diskCleanProfileReview
-	DiskCleanTargetReview  *diskCleanTargetReview
-	DiskCleanRolloutReview *diskCleanRolloutReview
+	DiskCleanDryRunReview  *diskCleanDryRunReview
 
 	// EnrollmentName is an optional convenience value from a machine-page CTA.
 	// It is never a confirmation value: the preview service still validates the

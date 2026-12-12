@@ -19,10 +19,9 @@ import (
 // returns here.
 const diskCleanBack = "/tenant/disk-clean"
 
-// diskCleanRoutes serves the disk-clean rollout: publish a profile revision,
-// dry-run it, open a one-machine canary, then continue or abandon. Every read
-// and write goes through the operator service the JSON API uses, so audit and
-// idempotency come from there.
+// diskCleanRoutes serves the disk-clean board and its first two steps: publish
+// a profile revision and dry-run it. Every read and write goes through the
+// operator service the JSON API uses, so audit and idempotency come from there.
 func (s *Server) diskCleanRoutes(mux *http.ServeMux) []string {
 	routes := []struct {
 		pattern string
@@ -31,14 +30,8 @@ func (s *Server) diskCleanRoutes(mux *http.ServeMux) []string {
 		{"GET /tenant/disk-clean", s.diskClean},
 		{"POST /tenant/disk-clean/profile-preview", s.previewDiskCleanProfile},
 		{"POST /tenant/disk-clean/profiles", s.publishDiskCleanProfile},
-		{"POST /tenant/disk-clean/dry-run-preview", func(w http.ResponseWriter, r *http.Request) { s.previewDiskCleanTargets(w, r, false) }},
-		{"POST /tenant/disk-clean/dry-runs", func(w http.ResponseWriter, r *http.Request) { s.applyDiskCleanTargets(w, r, false) }},
-		{"POST /tenant/disk-clean/canary-preview", func(w http.ResponseWriter, r *http.Request) { s.previewDiskCleanTargets(w, r, true) }},
-		{"POST /tenant/disk-clean/canaries", func(w http.ResponseWriter, r *http.Request) { s.applyDiskCleanTargets(w, r, true) }},
-		{"POST /tenant/disk-clean/rollouts/{id}/continuation-preview", func(w http.ResponseWriter, r *http.Request) { s.previewDiskCleanControl(w, r, true) }},
-		{"POST /tenant/disk-clean/rollouts/{id}/continuations", func(w http.ResponseWriter, r *http.Request) { s.applyDiskCleanControl(w, r, true) }},
-		{"POST /tenant/disk-clean/rollouts/{id}/abandonment-preview", func(w http.ResponseWriter, r *http.Request) { s.previewDiskCleanControl(w, r, false) }},
-		{"POST /tenant/disk-clean/rollouts/{id}/abandonments", func(w http.ResponseWriter, r *http.Request) { s.applyDiskCleanControl(w, r, false) }},
+		{"POST /tenant/disk-clean/dry-run-preview", s.previewDiskCleanDryRun},
+		{"POST /tenant/disk-clean/dry-runs", s.applyDiskCleanDryRun},
 	}
 	patterns := make([]string, 0, len(routes))
 	for _, route := range routes {
@@ -63,15 +56,12 @@ var diskCleanStates = map[string]struct{ text, class string }{
 var diskCleanRefusalTexts = map[string]localizedText{
 	store.OperatorCodeMaintenanceRevisionConflict:      localized("diskclean.refusal.revision_changed"),
 	store.OperatorCodeMaintenancePreviewStale:          localized("action.refusal.preview_stale"),
-	store.OperatorCodeMaintenanceRolloutConflict:       localized("diskclean.refusal.rollout_changed"),
 	store.OperatorCodeMaintenanceNotFound:              localized("diskclean.refusal.not_found"),
-	store.OperatorCodeMaintenanceDryRunRequired:        localized("diskclean.refusal.dry_run_required"),
 	store.OperatorCodeMaintenanceCapabilityUnconfirmed: localized("diskclean.blocker.capability"),
 	store.OperatorCodeAgentExecutionUnknown:            localized("diskclean.blocker.execution_unknown"),
 	store.OperatorCodeAgentExecutionDisabled:           localized("diskclean.blocker.execution_disabled"),
 	store.OperatorCodeMachineActiveJob:                 localized("diskclean.blocker.active_job"),
 	store.OperatorCodeMachineRetired:                   localized("diskclean.refusal.machine_retired"),
-	store.OperatorCodeConfirmationMismatch:             localized("diskclean.refusal.confirmation"),
 	store.OperatorCodePreconditionRequired:             localized("action.refusal.incomplete"),
 }
 
@@ -104,6 +94,16 @@ func (n diskCleanNames) scope(scopeType, scopeID string) localizedText {
 	return localized("diskclean.scope.channel", scopeID)
 }
 
+// diskCleanSubject names the scope a result page is about in the request
+// language, so a channel reads as its name and not as its id.
+func diskCleanSubject(r *http.Request, scopeType, scopeID string) string {
+	text, err := diskCleanNames{}.scope(scopeType, scopeID).render(navigationLocaleFromRequest(r))
+	if err != nil {
+		return scopeID
+	}
+	return text
+}
+
 // diskCleanState names a rollout state and its status color.
 func diskCleanState(state string) (localizedText, string) {
 	if known, ok := diskCleanStates[state]; ok {
@@ -112,31 +112,15 @@ func diskCleanState(state string) (localizedText, string) {
 	return localized("diskclean.state.unknown", state), "st grey"
 }
 
-// diskCleanMode says what an irreversible run of a revision does on a device.
-// It is zero when the revision is not on the board.
-type diskCleanMode struct {
-	Text    localizedText
-	Deletes bool
-}
-
-func newDiskCleanMode(profile maintenance.Profile) diskCleanMode {
+// diskCleanModeText says what a rollout run of the profile does on a device.
+func diskCleanModeText(profile maintenance.Profile) localizedText {
 	switch profile.ExpectedApplyMode() {
 	case "apply":
-		return diskCleanMode{localized("diskclean.mode.apply"), true}
+		return localized("diskclean.mode.apply")
 	case "mixed":
-		return diskCleanMode{localized("diskclean.mode.mixed"), true}
+		return localized("diskclean.mode.mixed")
 	}
-	return diskCleanMode{Text: localized("diskclean.mode.dry_run")}
-}
-
-// revisionMode is the mode of one published revision on the board.
-func revisionMode(board store.DiskCleanBoard, scopeType, scopeID string, revision int64) diskCleanMode {
-	for _, row := range board.Revisions {
-		if row.ScopeType == scopeType && row.ScopeID == scopeID && row.Revision == revision {
-			return newDiskCleanMode(row.Profile)
-		}
-	}
-	return diskCleanMode{}
+	return localized("diskclean.mode.dry_run")
 }
 
 func diskCleanTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
@@ -146,9 +130,7 @@ type diskCleanRevisionRow struct {
 	Scope     localizedText
 	ScopeKey  string
 	Published string
-	// Passed are the targets with a passed dry run: the canary candidates.
-	Passed []store.DiskCleanTargetView
-	Mode   diskCleanMode
+	ModeText  localizedText
 }
 
 type diskCleanRolloutRow struct {
@@ -173,6 +155,10 @@ type diskCleanBoardView struct {
 	Publish   *diskCleanPublishForm
 }
 
+// RolloutAPI is where canary, continue and abandon run until the console has
+// pages for them.
+func (diskCleanBoardView) RolloutAPI() string { return "/v1/operator/disk-clean" }
+
 type diskCleanPublishForm struct {
 	Scopes  []diskCleanScopeOption
 	Profile string
@@ -190,23 +176,11 @@ type diskCleanBlockerRow struct {
 	Text    localizedText
 }
 
-type diskCleanTargetReview struct {
+type diskCleanDryRunReview struct {
 	store.DiskCleanDryRunPreview
 	Scope                  localizedText
-	Canary                 bool
-	Mode                   diskCleanMode
-	CanaryMachineID        string
-	CanaryName             string
 	Machines               []string
 	Blockers               []diskCleanBlockerRow
-	Reason, IdempotencyKey string
-}
-
-type diskCleanRolloutReview struct {
-	diskCleanRolloutRow
-	Continue               bool
-	Mode                   diskCleanMode
-	PreviewDigest          string
 	Reason, IdempotencyKey string
 }
 
@@ -265,12 +239,7 @@ func (s *Server) diskClean(w http.ResponseWriter, r *http.Request) {
 		row := diskCleanRevisionRow{
 			DiskCleanRevisionView: revision, Scope: names.scope(revision.ScopeType, revision.ScopeID),
 			ScopeKey: revision.ScopeType + ":" + revision.ScopeID, Published: diskCleanTime(revision.PublishedAt),
-			Mode: newDiskCleanMode(revision.Profile),
-		}
-		for _, target := range revision.Targets {
-			if target.DryRunPassed {
-				row.Passed = append(row.Passed, target)
-			}
+			ModeText: diskCleanModeText(revision.Profile),
 		}
 		if row.ScopeKey == edit {
 			profile = revision.Profile
@@ -313,27 +282,30 @@ func (s *Server) diskClean(w http.ResponseWriter, r *http.Request) {
 func (s *Server) previewDiskCleanProfile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	scopeType, scopeID, _ := strings.Cut(r.FormValue("scope"), ":")
+	subject := diskCleanSubject(r, scopeType, scopeID)
 	failed := localized("diskclean.publish.preview_failed")
 	reason, err := boundedtext.Reason(r.FormValue("reason"))
 	if err != nil {
-		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, diskCleanBack, failed, localized("action.refusal.reason"))
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, diskCleanBack, failed, localized("action.refusal.reason"))
 		return
 	}
 	profile, err := maintenance.ParseProfile([]byte(r.FormValue("profile")))
 	if err != nil {
-		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, diskCleanBack, failed, diskCleanProfileRefusal(err.Error()))
+		s.renderAction(w, r, http.StatusBadRequest, actionResult{Subject: subject, Back: diskCleanBack, Status: &actionStatus{
+			Headline: failed, Detail: []localizedText{localized("diskclean.refusal.profile")}, Evidence: diskCleanCheck(err.Error()),
+		}})
 		return
 	}
 	preview, err := s.operator.PreviewDiskCleanProfile(scopeType, scopeID, profile)
 	if err != nil {
-		s.diskCleanRefusal(w, r, "publish preview", scopeID, failed, err)
+		s.diskCleanRefusal(w, r, "publish preview", subject, failed, err)
 		return
 	}
 	canonical, err := profile.Canonical()
 	key, keyErr := operator.NewIdempotencyKey("web-disk-clean-publish")
 	if err != nil || keyErr != nil {
 		log.Printf("operator disk-clean publish preview could not freeze the request scope=%s: %v %v", scopeID, err, keyErr)
-		s.renderRefusal(w, r, http.StatusInternalServerError, scopeID, diskCleanBack, failed, localized("action.refusal.internal"))
+		s.renderRefusal(w, r, http.StatusInternalServerError, subject, diskCleanBack, failed, localized("action.refusal.internal"))
 		return
 	}
 	_, names, _ := s.diskCleanBoardRead()
@@ -347,18 +319,19 @@ func (s *Server) previewDiskCleanProfile(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-// diskCleanProfileRefusal names the profile key and bound that failed.
-func diskCleanProfileRefusal(detail string) localizedText {
-	return localized("diskclean.refusal.profile", strings.TrimPrefix(detail, maintenance.ErrInvalid.Error()+": "))
+// diskCleanCheck is the profile check that failed, in the validator's words.
+func diskCleanCheck(detail string) string {
+	return strings.TrimPrefix(detail, maintenance.ErrInvalid.Error()+": ")
 }
 
 func (s *Server) publishDiskCleanProfile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	scopeID := r.FormValue("scope_id")
+	scopeType, scopeID := r.FormValue("scope_type"), r.FormValue("scope_id")
+	subject := diskCleanSubject(r, scopeType, scopeID)
 	failed := localized("diskclean.publish.failed")
 	profile, err := maintenance.ParseProfile([]byte(r.FormValue("profile")))
 	if err != nil {
-		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, diskCleanBack, failed, localized("action.refusal.incomplete"))
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, diskCleanBack, failed, localized("action.refusal.incomplete"))
 		return
 	}
 	var expected *int64
@@ -366,13 +339,13 @@ func (s *Server) publishDiskCleanProfile(w http.ResponseWriter, r *http.Request)
 		expected = &revision
 	}
 	result, err := s.operator.PublishDiskCleanProfile(operator.DiskCleanProfilePublishRequest{
-		ScopeType: r.FormValue("scope_type"), ScopeID: scopeID, Profile: profile,
+		ScopeType: scopeType, ScopeID: scopeID, Profile: profile,
 		ExpectedRevision: expected, PreviewDigest: r.FormValue("preview_digest"),
 		ConfirmScopeID: r.FormValue("confirm_scope_id"), Reason: strings.TrimSpace(r.FormValue("reason")),
 		IdempotencyKey: r.FormValue("idempotency_key"), Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.diskCleanRefusal(w, r, "publish", scopeID, failed, err)
+		s.diskCleanRefusal(w, r, "publish", subject, failed, err)
 		return
 	}
 	headline := localized("diskclean.published", result.Revision)
@@ -383,229 +356,81 @@ func (s *Server) publishDiskCleanProfile(w http.ResponseWriter, r *http.Request)
 		headline = localized("diskclean.published.unchanged", result.Revision)
 	}
 	s.renderAction(w, r, http.StatusOK, actionResult{
-		Subject: scopeID, Back: diskCleanBack, Changed: !result.Unchanged,
+		Subject: subject, Back: diskCleanBack, Changed: !result.Unchanged,
 		Status: &actionStatus{Headline: headline, Detail: []localizedText{
 			localized("diskclean.published.digest", result.ConfigDigest), localized("diskclean.published.next"),
 		}},
 	})
 }
 
-// diskCleanTargetForm reads a dry-run or canary form. A canary form names the
-// canary and the machines that wait; both are targets.
-func diskCleanTargetForm(r *http.Request) (scopeType, scopeID string, revision int64, machines []string, canary string) {
+// diskCleanDryRunForm reads a dry-run form.
+func diskCleanDryRunForm(r *http.Request) (scopeType, scopeID string, revision int64, machines []string) {
 	_ = r.ParseForm()
 	revision, _ = strconv.ParseInt(r.PostFormValue("revision"), 10, 64)
-	canary = r.PostFormValue("canary_machine_id")
-	seen := map[string]bool{}
-	for _, id := range append(r.PostForm["machine_id"], canary) {
-		if id != "" && !seen[id] {
-			seen[id] = true
-			machines = append(machines, id)
-		}
-	}
-	return r.PostFormValue("scope_type"), r.PostFormValue("scope_id"), revision, machines, canary
+	return r.PostFormValue("scope_type"), r.PostFormValue("scope_id"), revision, r.PostForm["machine_id"]
 }
 
-// previewDiskCleanTargets changes nothing. It returns the dry-run or canary
-// plan with its digest and any blocker, and mints the one apply key.
-func (s *Server) previewDiskCleanTargets(w http.ResponseWriter, r *http.Request, canary bool) {
+// previewDiskCleanDryRun changes nothing. It returns the dry-run plan with its
+// digest and any blocker, and mints the one apply key.
+func (s *Server) previewDiskCleanDryRun(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	scopeType, scopeID, revision, machines, canaryID := diskCleanTargetForm(r)
-	step, failed := "dry-run preview", localized("diskclean.dry_run.preview_failed")
-	if canary {
-		step, failed = "canary preview", localized("diskclean.canary.preview_failed")
-	}
+	scopeType, scopeID, revision, machines := diskCleanDryRunForm(r)
+	subject := diskCleanSubject(r, scopeType, scopeID)
+	failed := localized("diskclean.dry_run.preview_failed")
 	reason, err := boundedtext.Reason(r.PostFormValue("reason"))
 	if err != nil {
-		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, diskCleanBack, failed, localized("action.refusal.reason"))
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, diskCleanBack, failed, localized("action.refusal.reason"))
 		return
 	}
-	var preview store.DiskCleanDryRunPreview
-	if canary {
-		var plan store.DiskCleanCanaryPreview
-		plan, err = s.operator.PreviewDiskCleanCanary(scopeType, scopeID, revision, canaryID, machines)
-		preview = plan.DiskCleanDryRunPreview
-	} else {
-		preview, err = s.operator.PreviewDiskCleanDryRun(scopeType, scopeID, revision, machines)
-	}
+	preview, err := s.operator.PreviewDiskCleanDryRun(scopeType, scopeID, revision, machines)
 	if err != nil {
-		s.diskCleanRefusal(w, r, step, scopeID, failed, err)
+		s.diskCleanRefusal(w, r, "dry-run preview", subject, failed, err)
 		return
 	}
-	key, err := operator.NewIdempotencyKey("web-disk-clean-" + strings.TrimSuffix(step, " preview"))
+	key, err := operator.NewIdempotencyKey("web-disk-clean-dry-run")
 	if err != nil {
-		log.Printf("operator disk-clean %s failed to generate idempotency key scope=%s: %v", step, scopeID, err)
-		s.renderRefusal(w, r, http.StatusInternalServerError, scopeID, diskCleanBack, failed, localized("action.refusal.internal"))
+		log.Printf("operator disk-clean dry-run preview failed to generate idempotency key scope=%s: %v", scopeID, err)
+		s.renderRefusal(w, r, http.StatusInternalServerError, subject, diskCleanBack, failed, localized("action.refusal.internal"))
 		return
 	}
-	board, names, _ := s.diskCleanBoardRead()
-	review := &diskCleanTargetReview{
-		DiskCleanDryRunPreview: preview, Scope: names.scope(scopeType, scopeID), Canary: canary,
-		Mode:   revisionMode(board, scopeType, scopeID, preview.Revision),
-		Reason: reason, IdempotencyKey: key,
-	}
-	if canary {
-		review.CanaryMachineID, review.CanaryName = canaryID, names.name(canaryID)
+	_, names, _ := s.diskCleanBoardRead()
+	review := &diskCleanDryRunReview{
+		DiskCleanDryRunPreview: preview, Scope: names.scope(scopeType, scopeID), Reason: reason, IdempotencyKey: key,
 	}
 	for _, id := range preview.MachineIDs {
-		if !canary || id != canaryID {
-			review.Machines = append(review.Machines, names.name(id))
-		}
+		review.Machines = append(review.Machines, names.name(id))
 	}
 	sort.Strings(review.Machines)
 	for _, blocker := range preview.Blockers {
 		review.Blockers = append(review.Blockers, diskCleanBlockerRow{Machine: names.name(blocker.MachineID), Text: diskCleanCodeText(blocker.Code)})
 	}
-	title := localized("diskclean.dry_run_review.heading")
-	if canary {
-		title = localized("diskclean.canary_review.heading")
-	}
-	s.render(w, r, "disk_clean_target_review.html", page{
-		TitleText: title, Nav: "tenant-disk-clean", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		DiskCleanTargetReview: review,
+	s.render(w, r, "disk_clean_dry_run_review.html", page{
+		TitleText: localized("diskclean.dry_run_review.heading"), Nav: "tenant-disk-clean",
+		Now: time.Now().Local().Format("2006-01-02 15:04"), DiskCleanDryRunReview: review,
 	})
 }
 
-func (s *Server) applyDiskCleanTargets(w http.ResponseWriter, r *http.Request, canary bool) {
+func (s *Server) applyDiskCleanDryRun(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	scopeType, scopeID, revision, machines, canaryID := diskCleanTargetForm(r)
-	req := operator.DiskCleanTargetApplyRequest{
+	scopeType, scopeID, revision, machines := diskCleanDryRunForm(r)
+	subject := diskCleanSubject(r, scopeType, scopeID)
+	result, err := s.operator.ApplyDiskCleanDryRun(operator.DiskCleanTargetApplyRequest{
 		ScopeType: scopeType, ScopeID: scopeID, Revision: revision, MachineIDs: machines,
-		CanaryMachineID: canaryID, PreviewDigest: r.PostFormValue("preview_digest"),
-		ConfirmScopeID: r.PostFormValue("confirm_scope_id"), Reason: strings.TrimSpace(r.PostFormValue("reason")),
-		IdempotencyKey: r.PostFormValue("idempotency_key"), Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
-	}
-	var status actionStatus
-	if canary {
-		result, err := s.operator.ApplyDiskCleanCanary(req)
-		if err != nil {
-			s.diskCleanRefusal(w, r, "canary", scopeID, localized("diskclean.canary.failed"), err)
-			return
-		}
-		_, names, _ := s.diskCleanBoardRead()
-		status.Headline = localized("diskclean.canary.done", names.name(result.CanaryMachineID))
-		if result.Replayed {
-			status.Headline = localized("diskclean.canary.replayed", names.name(result.CanaryMachineID))
-		}
-		status.Detail = []localizedText{localized("diskclean.canary.done.detail", result.RolloutID, len(result.MachineIDs)-1)}
-	} else {
-		result, err := s.operator.ApplyDiskCleanDryRun(req)
-		if err != nil {
-			s.diskCleanRefusal(w, r, "dry-run", scopeID, localized("diskclean.dry_run.failed"), err)
-			return
-		}
-		status.Headline = localized("diskclean.dry_run.done", len(result.JobIDs))
-		if result.Replayed {
-			status.Headline = localized("diskclean.dry_run.replayed", len(result.JobIDs))
-		}
-		status.Detail = []localizedText{localized("diskclean.dry_run.done.detail")}
-	}
-	s.renderAction(w, r, http.StatusOK, actionResult{Subject: scopeID, Back: diskCleanBack, Changed: true, Status: &status})
-}
-
-// previewDiskCleanControl changes nothing an operator asked for: the service
-// first applies any finished canary or batch result, then digests the state the
-// operator would confirm. The review shows only an action the rollout allows now.
-func (s *Server) previewDiskCleanControl(w http.ResponseWriter, r *http.Request, continueRollout bool) {
-	w.Header().Set("Cache-Control", "no-store")
-	id := r.PathValue("id")
-	step, failed := "abandon preview", localized("diskclean.abandon.preview_failed")
-	if continueRollout {
-		step, failed = "continue preview", localized("diskclean.continue.preview_failed")
-	}
-	reason, err := boundedtext.Reason(r.FormValue("reason"))
-	if err != nil {
-		s.renderRefusal(w, r, http.StatusBadRequest, id, diskCleanBack, failed, localized("action.refusal.reason"))
-		return
-	}
-	var preview store.DiskCleanControlPreview
-	if continueRollout {
-		preview, err = s.operator.PreviewDiskCleanContinue(id)
-	} else {
-		preview, err = s.operator.PreviewDiskCleanAbandon(id)
-	}
-	if err != nil {
-		s.diskCleanRefusal(w, r, step, id, failed, err)
-		return
-	}
-	board, names, err := s.diskCleanBoardRead()
-	if err != nil {
-		s.diskCleanRefusal(w, r, step, id, failed, err)
-		return
-	}
-	var review *diskCleanRolloutReview
-	for _, rollout := range board.Rollouts {
-		allowed := rollout.CanAbandon()
-		if continueRollout {
-			allowed = rollout.CanContinue()
-		}
-		if rollout.RolloutID == id && rollout.State == preview.State && rollout.ControlRevision == preview.ControlRevision && allowed {
-			review = &diskCleanRolloutReview{
-				diskCleanRolloutRow: newDiskCleanRolloutRow(rollout, names),
-				Mode:                revisionMode(board, rollout.ScopeType, rollout.ScopeID, rollout.Revision),
-			}
-		}
-	}
-	if review == nil {
-		s.renderRefusal(w, r, http.StatusConflict, id, diskCleanBack, failed, localized("diskclean.refusal.rollout_changed"))
-		return
-	}
-	review.Continue, review.PreviewDigest, review.Reason = continueRollout, preview.PreviewDigest, reason
-	if review.IdempotencyKey, err = operator.NewIdempotencyKey("web-disk-clean-" + strings.TrimSuffix(step, " preview")); err != nil {
-		log.Printf("operator disk-clean %s failed to generate idempotency key rollout=%s: %v", step, id, err)
-		s.renderRefusal(w, r, http.StatusInternalServerError, id, diskCleanBack, failed, localized("action.refusal.internal"))
-		return
-	}
-	title := localized("diskclean.abandon_review.heading")
-	if continueRollout {
-		title = localized("diskclean.continue_review.heading")
-	}
-	s.render(w, r, "disk_clean_rollout_review.html", page{
-		TitleText: title, Nav: "tenant-disk-clean", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		DiskCleanRolloutReview: review,
-	})
-}
-
-func (s *Server) applyDiskCleanControl(w http.ResponseWriter, r *http.Request, continueRollout bool) {
-	w.Header().Set("Cache-Control", "no-store")
-	id := r.PathValue("id")
-	revision, _ := strconv.ParseInt(r.FormValue("expected_control_revision"), 10, 64)
-	batch, _ := strconv.Atoi(r.FormValue("expected_opened_batch"))
-	req := operator.DiskCleanControlApplyRequest{
-		RolloutID: id, ExpectedControlRevision: revision, ExpectedOpenedBatch: batch,
-		PreviewDigest: r.FormValue("preview_digest"), ConfirmRolloutID: r.FormValue("confirm_rollout_id"),
-		Reason: strings.TrimSpace(r.FormValue("reason")), IdempotencyKey: r.FormValue("idempotency_key"),
+		PreviewDigest: r.PostFormValue("preview_digest"), ConfirmScopeID: r.PostFormValue("confirm_scope_id"),
+		Reason: strings.TrimSpace(r.PostFormValue("reason")), IdempotencyKey: r.PostFormValue("idempotency_key"),
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
-	}
-	var (
-		result store.DiskCleanRolloutResult
-		err    error
-	)
-	step, failed := "abandon", localized("diskclean.abandon.failed")
-	if continueRollout {
-		step, failed = "continue", localized("diskclean.continue.failed")
-		result, err = s.operator.ApplyDiskCleanContinue(req)
-	} else {
-		result, err = s.operator.ApplyDiskCleanAbandon(req)
-	}
+	})
 	if err != nil {
-		s.diskCleanRefusal(w, r, step, id, failed, err)
+		s.diskCleanRefusal(w, r, "dry-run", subject, localized("diskclean.dry_run.failed"), err)
 		return
 	}
-	headline := localized("diskclean.rollout.abandoned")
-	switch {
-	case result.Replayed:
-		state, _ := diskCleanState(result.State)
-		headline = localized("diskclean.rollout.replayed", state)
-	case result.State == "expanding":
-		headline = localized("diskclean.rollout.expanding", len(result.JobIDs))
-	case result.State == "finished":
-		headline = localized("diskclean.rollout.finished")
+	headline := localized("diskclean.dry_run.done", len(result.JobIDs))
+	if result.Replayed {
+		headline = localized("diskclean.dry_run.replayed", len(result.JobIDs))
 	}
-	s.renderAction(w, r, http.StatusOK, actionResult{
-		Subject: id, Back: diskCleanBack, Changed: true,
-		Status: &actionStatus{Headline: headline, Detail: []localizedText{localized("diskclean.rollout.next")}},
-	})
+	s.renderAction(w, r, http.StatusOK, actionResult{Subject: subject, Back: diskCleanBack, Changed: true, Status: &actionStatus{
+		Headline: headline, Detail: []localizedText{localized("diskclean.dry_run.done.detail")},
+	}})
 }
 
 // diskCleanRefusal renders an operator service refusal. Only an unexpected
@@ -615,11 +440,11 @@ func (s *Server) diskCleanRefusal(w http.ResponseWriter, r *http.Request, step, 
 	if status == http.StatusInternalServerError {
 		log.Printf("operator disk-clean %s failed subject=%q: %v", step, subject, err)
 	}
-	reasons := operatorRefusal(err)
+	result := &actionStatus{Headline: headline, Detail: operatorRefusal(err)}
 	if code == store.OperatorCodeMaintenanceProfileInvalid {
-		reasons[len(reasons)-1] = localized("diskclean.refusal.invalid", strings.TrimPrefix(detail, maintenance.ErrInvalid.Error()+": "))
+		result.Detail[len(result.Detail)-1], result.Evidence = localized("diskclean.refusal.invalid"), diskCleanCheck(detail)
 	} else if text, ok := diskCleanRefusalTexts[code]; ok {
-		reasons[len(reasons)-1] = text
+		result.Detail[len(result.Detail)-1] = text
 	}
-	s.renderRefusal(w, r, status, subject, diskCleanBack, headline, reasons...)
+	s.renderAction(w, r, status, actionResult{Subject: subject, Back: diskCleanBack, Status: result})
 }

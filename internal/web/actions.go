@@ -1080,6 +1080,9 @@ type actionResult struct {
 type actionStatus struct {
 	Headline localizedText
 	Detail   []localizedText
+	// Evidence is a check's own words, such as a validator message, shown as
+	// machine output under the detail.
+	Evidence string
 }
 
 // BackText is the label of the link back to the page the form came from.

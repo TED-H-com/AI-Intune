@@ -1,0 +1,39 @@
+{{define "disk_clean_dry_run_review.html"}}{{template "head" .}}
+{{with .DiskCleanDryRunReview}}
+<div class="page-heading" id="disk-clean-dry-run-review">
+  <div>
+    <h1>{{$.Locale.T "diskclean.dry_run_review.heading"}}</h1>
+    <p>{{$.Locale.T "diskclean.dry_run_review.summary" (len .MachineIDs)}}</p>
+  </div>
+</div>
+{{if .Blockers}}<div class="caveat"><b>{{$.Locale.T "diskclean.review.blocked"}}</b></div>{{end}}
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$.Locale.T "diskclean.column.scope"}}</dt><dd>{{$.Locale.Text .Scope}}</dd>
+    <dt>{{$.Locale.T "diskclean.column.revision"}}</dt><dd>{{.Revision}}<br><span class="mono small">{{.ConfigDigest}}</span></dd>
+    <dt>{{$.Locale.T "diskclean.column.machines"}}</dt><dd>{{range $i, $m := .Machines}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}{{$m}}{{end}}</dd>
+    <dt>{{$.Locale.T "diskclean.reason"}}</dt><dd>{{.Reason}}</dd>
+  </dl>
+  {{if .Blockers}}
+  <table>
+    <thead><tr><th>{{$.Locale.T "diskclean.column.machine"}}</th><th>{{$.Locale.T "diskclean.review.blocker"}}</th></tr></thead>
+    <tbody>{{range .Blockers}}<tr><td>{{.Machine}}</td><td>{{$.Locale.Text .Text}}</td></tr>{{end}}</tbody>
+  </table>
+  <p><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.back"}}</a></p>
+  {{else}}
+  <form class="action-form" method="post" action="/tenant/disk-clean/dry-runs">
+    <input type="hidden" name="scope_type" value="{{.ScopeType}}">
+    <input type="hidden" name="scope_id" value="{{.ScopeID}}">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    {{range .MachineIDs}}<input type="hidden" name="machine_id" value="{{.}}">{{end}}
+    <input type="hidden" name="confirm_scope_id" value="{{.ScopeID}}">
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="reason" value="{{.Reason}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <div class="command-bar"><button type="submit">{{$.Locale.T "diskclean.dry_run_review.confirm"}}</button><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.review.cancel"}}</a></div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

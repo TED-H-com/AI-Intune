@@ -101,6 +101,58 @@ func publishWebDiskClean(t *testing.T, s *Server, scope string) string {
 	return review
 }
 
+// openWebDiskCanary opens a canary rollout through the store, the way the
+// JSON API does, so the board has a rollout to list.
+func openWebDiskCanary(t *testing.T, st *store.Store, scopeType, scopeID string, revision int64, canary string, machines []string) store.DiskCleanCanaryResult {
+	t.Helper()
+	req := store.DiskCleanTargetRequest{
+		ScopeType: scopeType, ScopeID: scopeID, Revision: revision, MachineIDs: machines, CanaryMachineID: canary,
+	}
+	preview, err := st.PreviewDiskCleanCanary(req)
+	if err != nil || len(preview.Blockers) != 0 {
+		t.Fatalf("canary preview: %+v %v", preview, err)
+	}
+	req.PreviewDigest, req.ConfirmScopeID, req.Reason = preview.PreviewDigest, scopeID, "canary one machine"
+	req.IdempotencyKey, req.RequestDigest = "web-disk-canary", webDigest("web-disk-canary")
+	req.Audit = store.AuditEntry{SourceAddr: "127.0.0.1"}
+	result, err := st.ApplyDiskCleanCanary(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// succeedWebDiskDryRuns finishes every open dry-run job with a summary of the
+// scope's newest revision and returns that revision's config digest.
+func succeedWebDiskDryRuns(t *testing.T, st *store.Store) string {
+	t.Helper()
+	board, err := st.DiskCleanBoard()
+	if err != nil || len(board.Revisions) == 0 {
+		t.Fatalf("board: %+v %v", board, err)
+	}
+	digest := board.Revisions[len(board.Revisions)-1].ConfigDigest
+	rows, err := st.DB().Query(`SELECT job_id FROM jobs WHERE irreversible=0 AND state NOT IN ('succeeded','failed','cancelled')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, id)
+	}
+	rows.Close()
+	if len(jobs) == 0 {
+		t.Fatal("no open dry-run job")
+	}
+	for _, id := range jobs {
+		succeedWebDiskJob(t, st, id, webDiskSummary(t, digest), time.Now().UTC().Truncate(time.Second))
+	}
+	return digest
+}
+
 func TestDiskCleanBoardShowsStateToViewersAndFormsOnlyToAdmins(t *testing.T) {
 	s, st := newServer(t)
 	names := diskCleanCapabilities(t)
@@ -113,14 +165,13 @@ func TestDiskCleanBoardShowsStateToViewersAndFormsOnlyToAdmins(t *testing.T) {
 			t.Errorf("empty viewer board missing %q", want)
 		}
 	}
-	if strings.Contains(empty, "<form class=\"disk-form\"") || strings.Contains(empty, `action="/tenant/disk-clean/`) {
-		t.Fatal("viewer received a disk-clean write form")
+	if strings.Contains(empty, `action="/tenant/disk-clean/`) || strings.Contains(empty, "/v1/operator/disk-clean") {
+		t.Fatal("viewer received a disk-clean write control")
 	}
 
 	hostA := readyWebDiskMachine(t, st, "host-a", "")
 	published := publishWebDiskProfile(t, st, hostA)
-	dry := applyWebDiskDryRun(t, st, hostA, published.Revision)
-
+	applyWebDiskDryRun(t, st, hostA, published.Revision)
 	view := renderWithCapabilities(t, s, "/tenant/disk-clean", viewer)
 	for _, want := range []string{"Device host-a, revision 1", "Reports only, deletes nothing", "Not passed", published.ConfigDigest} {
 		if !strings.Contains(view, want) {
@@ -130,31 +181,32 @@ func TestDiskCleanBoardShowsStateToViewersAndFormsOnlyToAdmins(t *testing.T) {
 	if strings.Contains(view, `action="/tenant/disk-clean/`) || strings.Contains(view, "?edit=") {
 		t.Fatal("viewer received a disk-clean write control")
 	}
-
 	running := renderWithCapabilities(t, s, "/tenant/disk-clean", admin)
-	for _, want := range []string{`action="/tenant/disk-clean/dry-run-preview"`, `action="/tenant/disk-clean/profile-preview"`, `href="/tenant/disk-clean?edit=machine%3a` + hostA + `#publish"`} {
+	for _, want := range []string{
+		`action="/tenant/disk-clean/dry-run-preview"`, `action="/tenant/disk-clean/profile-preview"`,
+		`href="/tenant/disk-clean?edit=machine%3a` + hostA + `#publish"`, "<code>/v1/operator/disk-clean</code>",
+	} {
 		if !strings.Contains(running, want) {
 			t.Errorf("admin board missing %q", want)
 		}
 	}
-	if strings.Contains(running, `action="/tenant/disk-clean/canary-preview"`) {
-		t.Fatal("admin board offers a canary before any dry run passed")
-	}
 
-	succeedWebDiskJob(t, st, dry.JobIDs[0], webDiskSummary(t, published.ConfigDigest), time.Now().UTC().Truncate(time.Second))
-	passed := renderWithCapabilities(t, s, "/tenant/disk-clean", admin)
-	if !strings.Contains(passed, `action="/tenant/disk-clean/canary-preview"`) || !strings.Contains(passed, "Passed") {
-		t.Fatalf("admin board does not offer the canary after a passed dry run:\n%s", passed)
+	succeedWebDiskDryRuns(t, st)
+	canary := openWebDiskCanary(t, st, "machine", hostA, published.Revision, hostA, []string{hostA})
+	board := renderWithCapabilities(t, s, "/tenant/disk-clean", viewer)
+	for _, want := range []string{"Passed", canary.RolloutID[:12], "Canary running", "Jobs still running: 1"} {
+		if !strings.Contains(board, want) {
+			t.Errorf("board with a rollout missing %q", want)
+		}
 	}
 
 	chinese := getInLanguage(t, s, "/tenant/disk-clean", "zh-Hant")
-	for _, want := range []string{"<h1>磁碟清理</h1>", "機器 host-a，第 1 版", "只回報，不刪檔", "通過"} {
+	for _, want := range []string{"<h1>磁碟清理</h1>", "機器 host-a，第 1 版", "只回報，不刪檔", "通過", "金絲雀執行中"} {
 		if !strings.Contains(chinese, want) {
 			t.Errorf("Traditional Chinese board missing %q", want)
 		}
 	}
-	maintenance := get(t, s, "/tenant/maintenance")
-	if !strings.Contains(maintenance, `<a href="/tenant/disk-clean">`) {
+	if !strings.Contains(get(t, s, "/tenant/maintenance"), `<a href="/tenant/disk-clean">`) {
 		t.Fatal("maintenance board does not link to the disk-clean page")
 	}
 }
@@ -162,15 +214,14 @@ func TestDiskCleanBoardShowsStateToViewersAndFormsOnlyToAdmins(t *testing.T) {
 func TestDiskCleanPublishPreviewChangesNothingAndApplyReplays(t *testing.T) {
 	s, st := newServer(t)
 	hostA := readyWebDiskMachine(t, st, "host-a", "")
-	desired := `SELECT COUNT(*) FROM desired_state`
-	audit := `SELECT COUNT(*) FROM audit_log`
+	desired, audit := `SELECT COUNT(*) FROM desired_state`, `SELECT COUNT(*) FROM audit_log`
 	beforeDesired, beforeAudit := diskCleanRows(t, st, desired), diskCleanRows(t, st, audit)
 
 	profile := diskCleanStarter(t, s)
 	invalid := diskCleanPost(t, s, "/tenant/disk-clean/profile-preview", url.Values{
 		"scope": {"machine:" + hostA}, "profile": {strings.Replace(profile, `"tmp_age_days": 7`, `"tmp_age_days": 0`, 1)}, "reason": {"publish"},
 	}, http.StatusBadRequest)
-	if !strings.Contains(invalid, "The profile is not valid: tmp_age_days") {
+	if !strings.Contains(invalid, "The profile is not valid.") || !strings.Contains(invalid, `<pre class="copy">tmp_age_days must be between`) {
 		t.Fatalf("invalid profile refusal does not name the key:\n%s", invalid)
 	}
 	review := diskCleanPost(t, s, "/tenant/disk-clean/profile-preview", url.Values{
@@ -201,218 +252,90 @@ func TestDiskCleanPublishPreviewChangesNothingAndApplyReplays(t *testing.T) {
 	if got := diskCleanRows(t, st, desired); got != beforeDesired {
 		t.Fatalf("stale publish wrote desired state: %d -> %d", beforeDesired, got)
 	}
-
-	if body := diskCleanPost(t, s, "/tenant/disk-clean/profiles", form, http.StatusOK); !strings.Contains(body, "Revision 1 published") {
-		t.Fatalf("publish result:\n%s", body)
+	if body := diskCleanPost(t, s, "/tenant/disk-clean/profiles", form, http.StatusOK); !strings.Contains(body, "Revision 1 published") ||
+		!strings.Contains(body, "<b>Device "+hostA+"</b>") {
+		t.Fatalf("publish result does not name the revision and the scope:\n%s", body)
 	}
 	if body := diskCleanPost(t, s, "/tenant/disk-clean/profiles", form, http.StatusOK); !strings.Contains(body, "Revision 1 was already published") {
 		t.Fatalf("publish replay:\n%s", body)
 	}
+	form.Set("reason", "the same key for another request")
+	if body := diskCleanPost(t, s, "/tenant/disk-clean/profiles", form, http.StatusConflict); !strings.Contains(body, "already used for a different request") {
+		t.Fatalf("reused publish key:\n%s", body)
+	}
 	if got := diskCleanRows(t, st, desired); got != beforeDesired+1 {
-		t.Fatalf("publish and replay desired rows: %d -> %d", beforeDesired, got)
+		t.Fatalf("publish, replay and reuse desired rows: %d -> %d", beforeDesired, got)
 	}
 }
 
-func TestDiskCleanRolloutMovesThroughDryRunCanaryAndContinue(t *testing.T) {
+func TestDiskCleanDryRunPreviewChangesNothingAndApplyReplays(t *testing.T) {
 	s, st := newServer(t)
 	hostA := readyWebDiskMachine(t, st, "host-a", "stable")
 	hostB := readyWebDiskMachine(t, st, "host-b", "stable")
 	publishWebDiskClean(t, s, "channel:stable")
 	admin := operatorauth.CapabilityNames{Admin: diskCleanCapabilities(t).Admin}
 
-	board := renderWithCapabilities(t, s, "/tenant/disk-clean", admin)
-	dryForm := diskCleanForm(t, board, "/tenant/disk-clean/dry-run-preview")
+	dryForm := diskCleanForm(t, renderWithCapabilities(t, s, "/tenant/disk-clean", admin), "/tenant/disk-clean/dry-run-preview")
 	dryForm["machine_id"] = []string{hostA, hostB}
 	dryForm.Set("reason", "dry-run the stable channel")
-	jobs := `SELECT COUNT(*) FROM jobs`
-	beforeJobs := diskCleanRows(t, st, jobs)
-	dryReview := diskCleanPost(t, s, "/tenant/disk-clean/dry-run-preview", dryForm, http.StatusOK)
-	if !strings.Contains(dryReview, "Devices in this dry run: 2.") || !strings.Contains(dryReview, "host-a, host-b") {
-		t.Fatalf("dry-run review:\n%s", dryReview)
+	jobs, audit := `SELECT COUNT(*) FROM jobs`, `SELECT COUNT(*) FROM audit_log`
+	beforeJobs, beforeAudit := diskCleanRows(t, st, jobs), diskCleanRows(t, st, audit)
+	review := diskCleanPost(t, s, "/tenant/disk-clean/dry-run-preview", dryForm, http.StatusOK)
+	if !strings.Contains(review, "Devices in this dry run: 2.") || !strings.Contains(review, "host-a, host-b") || !strings.Contains(review, "Nothing is deleted.") {
+		t.Fatalf("dry-run review:\n%s", review)
 	}
 	if got := diskCleanRows(t, st, jobs); got != beforeJobs {
 		t.Fatalf("dry-run preview created jobs: %d -> %d", beforeJobs, got)
 	}
-	dryApply := diskCleanForm(t, dryReview, "/tenant/disk-clean/dry-runs")
-	if body := diskCleanPost(t, s, "/tenant/disk-clean/dry-runs", dryApply, http.StatusOK); !strings.Contains(body, "Dry run started. Devices running it: 2.") {
+	if got := diskCleanRows(t, st, audit); got != beforeAudit {
+		t.Fatalf("dry-run preview wrote audit: %d -> %d", beforeAudit, got)
+	}
+	apply := diskCleanForm(t, review, "/tenant/disk-clean/dry-runs")
+	stale := url.Values{}
+	for key, values := range apply {
+		stale[key] = values
+	}
+	stale.Set("preview_digest", "sha256:"+strings.Repeat("0", 64))
+	stale.Set("idempotency_key", "web-disk-clean-dry-run-stale-test")
+	if body := diskCleanPost(t, s, "/tenant/disk-clean/dry-runs", stale, http.StatusPreconditionFailed); !strings.Contains(body, "Preview again") {
+		t.Fatalf("stale dry-run refusal:\n%s", body)
+	}
+	if got := diskCleanRows(t, st, jobs); got != beforeJobs {
+		t.Fatalf("stale dry run created jobs: %d -> %d", beforeJobs, got)
+	}
+	if body := diskCleanPost(t, s, "/tenant/disk-clean/dry-runs", apply, http.StatusOK); !strings.Contains(body, "Dry run started. Devices running it: 2.") {
 		t.Fatalf("dry-run result:\n%s", body)
 	}
-	if body := diskCleanPost(t, s, "/tenant/disk-clean/dry-runs", dryApply, http.StatusOK); !strings.Contains(body, "This dry run already started. Devices running it: 2.") {
+	if body := diskCleanPost(t, s, "/tenant/disk-clean/dry-runs", apply, http.StatusOK); !strings.Contains(body, "This dry run already started. Devices running it: 2.") {
 		t.Fatalf("dry-run replay:\n%s", body)
 	}
-	read, err := st.DiskCleanBoard()
-	if err != nil || len(read.Revisions) != 1 {
-		t.Fatalf("board: %+v %v", read, err)
+	if got := diskCleanRows(t, st, `SELECT COUNT(*) FROM jobs WHERE irreversible=0`); got != 2 {
+		t.Fatalf("dry-run jobs after apply and replay=%d", got)
 	}
-	digest := read.Revisions[0].ConfigDigest
-	now := time.Now().UTC().Truncate(time.Second)
-	var dryJobs []string
-	rows, err := st.DB().Query(`SELECT job_id FROM jobs WHERE irreversible=0 ORDER BY job_id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		dryJobs = append(dryJobs, id)
-	}
-	rows.Close()
-	if len(dryJobs) != 2 {
-		t.Fatalf("dry-run jobs=%v", dryJobs)
-	}
-	for _, id := range dryJobs {
-		succeedWebDiskJob(t, st, id, webDiskSummary(t, digest), now)
-	}
-
-	page := renderWithCapabilities(t, s, "/tenant/disk-clean", admin)
-	canaryForm := diskCleanForm(t, page, "/tenant/disk-clean/canary-preview")
-	canaryForm.Set("canary_machine_id", hostA)
-	canaryForm["machine_id"] = []string{hostA, hostB}
-	canaryForm.Set("reason", "canary host-a")
-	canaryReview := diskCleanPost(t, s, "/tenant/disk-clean/canary-preview", canaryForm, http.StatusOK)
-	if !strings.Contains(canaryReview, "host-a runs this revision first. Devices that wait until you continue: 1.") ||
-		!strings.Contains(canaryReview, `name="confirm_scope_id" autocomplete="off" required`) {
-		t.Fatalf("canary review:\n%s", canaryReview)
-	}
-	canaryApply := diskCleanForm(t, canaryReview, "/tenant/disk-clean/canaries")
-	canaryApply.Set("confirm_scope_id", "canary")
-	if body := diskCleanPost(t, s, "/tenant/disk-clean/canaries", canaryApply, http.StatusBadRequest); !strings.Contains(body, "The typed ID does not match") {
-		t.Fatalf("wrong canary confirmation:\n%s", body)
-	}
-	if got := diskCleanRows(t, st, `SELECT COUNT(*) FROM maintenance_rollouts`); got != 0 {
-		t.Fatalf("wrong confirmation opened a rollout: %d", got)
-	}
-	canaryApply.Set("confirm_scope_id", "stable")
-	if body := diskCleanPost(t, s, "/tenant/disk-clean/canaries", canaryApply, http.StatusConflict); !strings.Contains(body, "already used for a different request") {
-		t.Fatalf("refused key reused with another confirmation:\n%s", body)
-	}
-	canaryReview = diskCleanPost(t, s, "/tenant/disk-clean/canary-preview", canaryForm, http.StatusOK)
-	canaryApply = diskCleanForm(t, canaryReview, "/tenant/disk-clean/canaries")
-	canaryApply.Set("confirm_scope_id", "stable")
-	if body := diskCleanPost(t, s, "/tenant/disk-clean/canaries", canaryApply, http.StatusOK); !strings.Contains(body, "Canary started on host-a") {
-		t.Fatalf("canary result:\n%s", body)
-	}
-
-	running := renderWithCapabilities(t, s, "/tenant/disk-clean", admin)
-	if !strings.Contains(running, "Canary running") || strings.Contains(running, "continuation-preview") || strings.Contains(running, "abandonment-preview") {
-		t.Fatalf("board while the canary job runs:\n%s", running)
-	}
-	rollouts, err := st.DiskCleanBoard()
-	if err != nil || len(rollouts.Rollouts) != 1 {
-		t.Fatalf("rollouts: %+v %v", rollouts, err)
-	}
-	rollout := rollouts.Rollouts[0]
-	var canaryJob string
-	if err := st.DB().QueryRow(`SELECT job_id FROM maintenance_rollout_targets WHERE rollout_id=? AND machine_id=?`, rollout.RolloutID, hostA).Scan(&canaryJob); err != nil {
-		t.Fatal(err)
-	}
-	succeedWebDiskJob(t, st, canaryJob, webDiskSummary(t, digest), now.Add(time.Second))
-
-	paused := renderWithCapabilities(t, s, "/tenant/disk-clean", admin)
-	if !strings.Contains(paused, "Canary passed, waiting to continue") || !strings.Contains(paused, "Continue starts this revision on the remaining devices (1)") {
-		t.Fatalf("board after the canary passed:\n%s", paused)
-	}
-	var stored string
-	if err := st.DB().QueryRow(`SELECT state FROM maintenance_rollouts WHERE rollout_id=?`, rollout.RolloutID).Scan(&stored); err != nil || stored != "canary" {
-		t.Fatalf("reading the board wrote the rollout: %s %v", stored, err)
-	}
-	continuePath := "/tenant/disk-clean/rollouts/" + rollout.RolloutID + "/continuation-preview"
-	continueReview := diskCleanPost(t, s, continuePath, url.Values{"reason": {"continue to host-b"}}, http.StatusOK)
-	if !strings.Contains(continueReview, "Continuing starts this revision on the remaining devices (1)") {
-		t.Fatalf("continue review:\n%s", continueReview)
-	}
-	applyPath := "/tenant/disk-clean/rollouts/" + rollout.RolloutID + "/continuations"
-	continueApply := diskCleanForm(t, continueReview, applyPath)
-	continueApply.Set("confirm_rollout_id", "wrong")
-	if body := diskCleanPost(t, s, applyPath, continueApply, http.StatusBadRequest); !strings.Contains(body, "The typed ID does not match") {
-		t.Fatalf("wrong continue confirmation:\n%s", body)
-	}
-	continueReview = diskCleanPost(t, s, continuePath, url.Values{"reason": {"continue to host-b"}}, http.StatusOK)
-	continueApply = diskCleanForm(t, continueReview, applyPath)
-	continueApply.Set("confirm_rollout_id", rollout.RolloutID)
-	if body := diskCleanPost(t, s, applyPath, continueApply, http.StatusOK); !strings.Contains(body, "The rollout continued. Devices now running it: 1.") {
-		t.Fatalf("continue result:\n%s", body)
-	}
-	if body := diskCleanPost(t, s, applyPath, continueApply, http.StatusOK); !strings.Contains(body, "Rollout state: Running on the other devices") {
-		t.Fatalf("continue replay:\n%s", body)
-	}
-	if got := diskCleanRows(t, st, `SELECT COUNT(*) FROM jobs WHERE irreversible=1`); got != 2 {
-		t.Fatalf("apply jobs after continue=%d", got)
+	succeedWebDiskDryRuns(t, st)
+	if passed := renderWithCapabilities(t, s, "/tenant/disk-clean", admin); strings.Count(passed, `<span class="st green">Passed</span>`) != 2 {
+		t.Fatalf("board after both dry runs passed:\n%s", passed)
 	}
 }
 
-func TestDiskCleanAbandonRefusesAStalePreviewAndShowsBlockers(t *testing.T) {
+func TestDiskCleanDryRunReviewShowsBlockersWithoutAConfirm(t *testing.T) {
 	s, st := newServer(t)
-	hostA := readyWebDiskMachine(t, st, "host-a", "")
-	published := publishWebDiskProfile(t, st, hostA)
-	dry := applyWebDiskDryRun(t, st, hostA, published.Revision)
-	now := time.Now().UTC().Truncate(time.Second)
-	succeedWebDiskJob(t, st, dry.JobIDs[0], webDiskSummary(t, published.ConfigDigest), now)
-
-	canaryReview := diskCleanPost(t, s, "/tenant/disk-clean/canary-preview", url.Values{
-		"scope_type": {"machine"}, "scope_id": {hostA}, "revision": {"1"},
-		"canary_machine_id": {hostA}, "reason": {"canary the only machine"},
-	}, http.StatusOK)
-	canaryApply := diskCleanForm(t, canaryReview, "/tenant/disk-clean/canaries")
-	canaryApply.Set("confirm_scope_id", hostA)
-	diskCleanPost(t, s, "/tenant/disk-clean/canaries", canaryApply, http.StatusOK)
-	board, err := st.DiskCleanBoard()
-	if err != nil || len(board.Rollouts) != 1 {
-		t.Fatalf("board: %+v %v", board, err)
-	}
-	rollout := board.Rollouts[0]
-	refused := postForm(t, s, "/tenant/disk-clean/rollouts/"+rollout.RolloutID+"/abandonment-preview", url.Values{"reason": {"stop"}})
-	if refused.Code != http.StatusConflict || !strings.Contains(html.UnescapeString(refused.Body.String()), "The rollout changed after your preview") {
-		t.Fatalf("abandon preview while the canary job runs = %d:\n%s", refused.Code, refused.Body.String())
-	}
-	var canaryJob string
-	if err := st.DB().QueryRow(`SELECT job_id FROM maintenance_rollout_targets WHERE rollout_id=?`, rollout.RolloutID).Scan(&canaryJob); err != nil {
-		t.Fatal(err)
-	}
-	succeedWebDiskJob(t, st, canaryJob, webDiskSummary(t, published.ConfigDigest), now.Add(time.Second))
-
-	base := "/tenant/disk-clean/rollouts/" + rollout.RolloutID
-	continueReview := diskCleanPost(t, s, base+"/continuation-preview", url.Values{"reason": {"finish"}}, http.StatusOK)
-	if !strings.Contains(continueReview, "Continuing finishes the rollout") {
-		t.Fatalf("one-machine continue review:\n%s", continueReview)
-	}
-	abandonReview := diskCleanPost(t, s, base+"/abandonment-preview", url.Values{"reason": {"stop here"}}, http.StatusOK)
-	abandon := diskCleanForm(t, abandonReview, base+"/abandonments")
-	abandon.Set("confirm_rollout_id", rollout.RolloutID)
-	if body := diskCleanPost(t, s, base+"/abandonments", abandon, http.StatusOK); !strings.Contains(body, "Rollout abandoned") {
-		t.Fatalf("abandon result:\n%s", body)
-	}
-	if body := diskCleanPost(t, s, base+"/abandonments", abandon, http.StatusOK); !strings.Contains(body, "Rollout state: Abandoned") {
-		t.Fatalf("abandon replay:\n%s", body)
-	}
-	stale := diskCleanForm(t, continueReview, base+"/continuations")
-	stale.Set("confirm_rollout_id", rollout.RolloutID)
-	if body := diskCleanPost(t, s, base+"/continuations", stale, http.StatusPreconditionFailed); !strings.Contains(body, "Preview again") {
-		t.Fatalf("stale continue after abandon:\n%s", body)
-	}
-	after := renderWithCapabilities(t, s, "/tenant/disk-clean", operatorauth.CapabilityNames{Admin: diskCleanCapabilities(t).Admin})
-	if !strings.Contains(after, "Abandoned") || strings.Contains(after, "abandonment-preview") {
-		t.Fatalf("board after abandon:\n%s", after)
-	}
-
 	hostB := onlineMachine(t, st, "host-b")
 	if err := st.SetMachineChannel(hostB, "canary"); err != nil {
 		t.Fatal(err)
 	}
 	publishWebDiskClean(t, s, "channel:canary")
-	page := renderWithCapabilities(t, s, "/tenant/disk-clean", operatorauth.CapabilityNames{Admin: diskCleanCapabilities(t).Admin})
-	form := diskCleanForm(t, page, "/tenant/disk-clean/dry-run-preview")
-	if form.Get("scope_id") != "canary" {
-		t.Fatalf("first dry-run form is for %v, want the canary channel", form)
-	}
+	form := diskCleanForm(t, renderWithCapabilities(t, s, "/tenant/disk-clean", operatorauth.CapabilityNames{Admin: diskCleanCapabilities(t).Admin}), "/tenant/disk-clean/dry-run-preview")
 	form.Set("machine_id", hostB)
 	form.Set("reason", "dry-run a machine without disk-clean")
 	blocked := diskCleanPost(t, s, "/tenant/disk-clean/dry-run-preview", form, http.StatusOK)
 	if !strings.Contains(blocked, "Some devices cannot run this yet") || !strings.Contains(blocked, "has not confirmed it can run disk cleanup") ||
 		strings.Contains(blocked, `action="/tenant/disk-clean/dry-runs"`) {
 		t.Fatalf("blocked dry-run review:\n%s", blocked)
+	}
+	form.Set("machine_id", "not-a-device")
+	if body := diskCleanPost(t, s, "/tenant/disk-clean/dry-run-preview", form, http.StatusNotFound); !strings.Contains(body, "This device is not in the registry.") {
+		t.Fatalf("dry run of an unknown device:\n%s", body)
 	}
 }
 
@@ -425,9 +348,6 @@ func TestDiskCleanWritesRefuseGET(t *testing.T) {
 	for _, path := range []string{
 		"/tenant/disk-clean/profile-preview", "/tenant/disk-clean/profiles",
 		"/tenant/disk-clean/dry-run-preview", "/tenant/disk-clean/dry-runs",
-		"/tenant/disk-clean/canary-preview", "/tenant/disk-clean/canaries",
-		"/tenant/disk-clean/rollouts/r/continuation-preview", "/tenant/disk-clean/rollouts/r/continuations",
-		"/tenant/disk-clean/rollouts/r/abandonment-preview", "/tenant/disk-clean/rollouts/r/abandonments",
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, verifiedWebRequest(httptest.NewRequest(http.MethodGet, path, nil), "example.com/cap/clawctl-admin"))
@@ -437,10 +357,10 @@ func TestDiskCleanWritesRefuseGET(t *testing.T) {
 	}
 }
 
-// diskCleanPages walks one rollout in acceptLanguage and returns every page
-// on the way: the board as viewer and admin, each review, each result and a
-// refusal. Two stable devices pass a dry run, host-a runs the canary and it
-// passes, so the board offers continue and abandon.
+// diskCleanPages walks the console steps in acceptLanguage and returns every
+// page on the way: each board, each review and each result. Two stable devices
+// publish, dry-run and pass; then a canary opened through the API shows on the
+// board for a viewer and an admin.
 func diskCleanPages(t *testing.T, acceptLanguage string) []languagePage {
 	t.Helper()
 	s, st := newServer(t)
@@ -468,87 +388,41 @@ func diskCleanPages(t *testing.T, acceptLanguage string) []languagePage {
 	}
 	var pages []languagePage
 	add := func(name string, rec *httptest.ResponseRecorder, status int) *httptest.ResponseRecorder {
-		if status == 0 {
-			status = http.StatusOK
-		}
 		if rec.Code != status {
 			t.Fatalf("%s = %d, want %d:\n%s", name, rec.Code, status, rec.Body.String())
 		}
 		pages = append(pages, languagePage{name: name, response: rec, status: status})
 		return rec
 	}
-	add("empty-board", board(names), 0)
+	add("empty-board", board(names), http.StatusOK)
+	add("profile-refused", post("/tenant/disk-clean/profile-preview", url.Values{
+		"scope": {"channel:stable"}, "profile": {"{}"}, "reason": reason("clean week-old temporary files", "清理一週前的暫存檔"),
+	}), http.StatusBadRequest)
 	publish := add("publish-review", post("/tenant/disk-clean/profile-preview", url.Values{
 		"scope": {"channel:stable"}, "profile": {diskCleanStarter(t, s)}, "reason": reason("clean week-old temporary files", "清理一週前的暫存檔"),
-	}), 0)
-	add("published", post("/tenant/disk-clean/profiles", diskCleanForm(t, publish.Body.String(), "/tenant/disk-clean/profiles")), 0)
+	}), http.StatusOK)
+	add("published", post("/tenant/disk-clean/profiles", diskCleanForm(t, publish.Body.String(), "/tenant/disk-clean/profiles")), http.StatusOK)
 	dryForm := diskCleanForm(t, board(names).Body.String(), "/tenant/disk-clean/dry-run-preview")
 	dryForm["machine_id"] = []string{hostA, hostB}
 	dryForm["reason"] = reason("dry-run the stable channel", "先預覽穩定頻道")
-	dry := add("dry-run-review", post("/tenant/disk-clean/dry-run-preview", dryForm), 0)
-	add("dry-run-started", post("/tenant/disk-clean/dry-runs", diskCleanForm(t, dry.Body.String(), "/tenant/disk-clean/dry-runs")), 0)
-	add("board-dry-run-running", board(names), 0)
+	dry := add("dry-run-review", post("/tenant/disk-clean/dry-run-preview", dryForm), http.StatusOK)
+	add("dry-run-started", post("/tenant/disk-clean/dry-runs", diskCleanForm(t, dry.Body.String(), "/tenant/disk-clean/dry-runs")), http.StatusOK)
+	add("board-dry-run-running", board(names), http.StatusOK)
+	succeedWebDiskDryRuns(t, st)
 	read, err := st.DiskCleanBoard()
 	if err != nil || len(read.Revisions) != 1 {
 		t.Fatalf("board: %+v %v", read, err)
 	}
-	digest := read.Revisions[0].ConfigDigest
-	now := time.Now().UTC().Truncate(time.Second)
-	rows, err := st.DB().Query(`SELECT job_id FROM jobs WHERE irreversible=0`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var jobs []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		jobs = append(jobs, id)
-	}
-	rows.Close()
-	for _, id := range jobs {
-		succeedWebDiskJob(t, st, id, webDiskSummary(t, digest), now)
-	}
-	canaryForm := diskCleanForm(t, board(names).Body.String(), "/tenant/disk-clean/canary-preview")
-	canaryForm.Set("canary_machine_id", hostA)
-	canaryForm["machine_id"] = []string{hostA, hostB}
-	canaryForm["reason"] = reason("canary host-a first", "先讓 host-a 試")
-	canary := add("canary-review", post("/tenant/disk-clean/canary-preview", canaryForm), 0)
-	wrong := diskCleanForm(t, canary.Body.String(), "/tenant/disk-clean/canaries")
-	wrong.Set("confirm_scope_id", "canary")
-	add("canary-refused", post("/tenant/disk-clean/canaries", wrong), http.StatusBadRequest)
-	canary = post("/tenant/disk-clean/canary-preview", canaryForm)
-	apply := diskCleanForm(t, canary.Body.String(), "/tenant/disk-clean/canaries")
-	apply.Set("confirm_scope_id", "stable")
-	add("canary-started", post("/tenant/disk-clean/canaries", apply), 0)
-	add("board-canary-running", board(names), 0)
-	read, err = st.DiskCleanBoard()
-	if err != nil || len(read.Rollouts) != 1 {
-		t.Fatalf("rollouts: %+v %v", read, err)
-	}
-	rollout := read.Rollouts[0].RolloutID
-	var canaryJob string
-	if err := st.DB().QueryRow(`SELECT job_id FROM maintenance_rollout_targets WHERE rollout_id=? AND machine_id=?`, rollout, hostA).Scan(&canaryJob); err != nil {
-		t.Fatal(err)
-	}
-	succeedWebDiskJob(t, st, canaryJob, webDiskSummary(t, digest), now.Add(time.Second))
-	add("board-paused-admin", board(names), 0)
-	add("board-paused-viewer", board(operatorauth.CapabilityNames{View: names.View}), 0)
-	base := "/tenant/disk-clean/rollouts/" + rollout
-	add("abandon-review", post(base+"/abandonment-preview", url.Values{"reason": reason("stop after the canary", "金絲雀之後停止")}), 0)
-	review := add("continue-review", post(base+"/continuation-preview", url.Values{"reason": reason("clean host-b too", "也清理 host-b")}), 0)
-	cont := diskCleanForm(t, review.Body.String(), base+"/continuations")
-	cont.Set("confirm_rollout_id", rollout)
-	add("continued", post(base+"/continuations", cont), 0)
-	add("board-expanding", board(names), 0)
+	openWebDiskCanary(t, st, "channel", "stable", read.Revisions[0].Revision, hostA, []string{hostA, hostB})
+	add("board-canary-admin", board(names), http.StatusOK)
+	add("board-canary-viewer", board(operatorauth.CapabilityNames{View: names.View}), http.StatusOK)
 	return pages
 }
 
 func TestDiskCleanPagesRenderInTheRequestLanguage(t *testing.T) {
-	for _, test := range []struct{ acceptLanguage, tag string }{
-		{"en-US,en;q=0.9", "en"},
-		{"zh-TW,zh;q=0.9", "zh-Hant"},
+	for _, test := range []struct{ acceptLanguage, tag, stable string }{
+		{"en-US,en;q=0.9", "en", "Stable channel"},
+		{"zh-TW,zh;q=0.9", "zh-Hant", "穩定頻道"},
 	} {
 		t.Run(test.tag, func(t *testing.T) {
 			for _, page := range diskCleanPages(t, test.acceptLanguage) {
@@ -561,6 +435,9 @@ func TestDiskCleanPagesRenderInTheRequestLanguage(t *testing.T) {
 				}
 				assertOneLanguage(t, page.name, body, test.tag)
 				assertRenderedInterfaceCopy(t, page.name, body)
+				if page.name == "profile-refused" && !strings.Contains(body, "<b>"+test.stable+"</b>") {
+					t.Errorf("%s does not name the scope as %q", page.name, test.stable)
+				}
 			}
 		})
 	}
