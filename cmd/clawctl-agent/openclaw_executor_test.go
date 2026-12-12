@@ -934,7 +934,7 @@ func TestSweepOrphanStagingListFailureStillCleans(t *testing.T) {
 			return "", "", errors.New("dbus unavailable")
 		})
 	joined := strings.Join(reports, "\n")
-	if !strings.Contains(joined, "cannot list orphan scopes (not 0): dbus unavailable") {
+	if !strings.Contains(joined, "could not check whether an interrupted OpenClaw install left npm running: systemctl --user list-units failed: dbus unavailable") {
 		t.Errorf("list 失敗沒有區分 unknown 與 0：%v", reports)
 	}
 	if !strings.Contains(joined, "cleaned OpenClaw staging left from previous interruption: "+staging) {
@@ -1004,6 +1004,15 @@ func TestSweepOrphanStagingReportsTrueZero(t *testing.T) {
 	want := []string{"startup sweep: no orphan npm scopes, no staging remnants"}
 	if !reflect.DeepEqual(reports, want) {
 		t.Errorf("reports=%v；要 %v", reports, want)
+	}
+}
+
+func TestSweepOrphanStagingIsSilentWithoutUserManagerOrStaging(t *testing.T) {
+	f := newExecFixture(t)
+	reports := sweepOrphanStaging(context.Background(), testHome, f.root,
+		func(context.Context, ...string) (string, string, error) { return "", "", errors.New("exit status 1") })
+	if len(reports) != 0 {
+		t.Errorf("reports=%v; want none on a machine with no install to clean up", reports)
 	}
 }
 

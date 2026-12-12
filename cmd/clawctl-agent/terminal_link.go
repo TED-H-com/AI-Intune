@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -58,6 +59,10 @@ type terminalLinkDeps struct {
 	invocationID   func(context.Context) (string, bool)
 }
 
+// errBATServerNotInstalled means BAT Server has never written its token on
+// this machine: no profile installed it, so there is no terminal to link.
+var errBATServerNotInstalled = errors.New("BAT Server is not installed")
+
 func defaultTerminalLinkDeps() terminalLinkDeps {
 	return terminalLinkDeps{
 		goos:        runtime.GOOS,
@@ -66,6 +71,9 @@ func defaultTerminalLinkDeps() terminalLinkDeps {
 		jitter:      jitter,
 		userHomeDir: os.UserHomeDir,
 		loadEndpoint: func(tokenPath, dataDir string) (batremote.Endpoint, error) {
+			if _, err := os.Lstat(tokenPath); errors.Is(err, fs.ErrNotExist) {
+				return batremote.Endpoint{}, errBATServerNotInstalled
+			}
 			return batremote.LoadEndpoint(tokenPath, dataDir, model.BATServerPort)
 		},
 		dialBAT: batremote.Dial,
@@ -124,6 +132,8 @@ func runTerminalLinkWithDeps(ctx context.Context, cfg config, deps terminalLinkD
 
 		resultState := terminalBATReachable
 		switch {
+		case result.batNotInstalled:
+			resultState = terminalBATNotInstalled
 		case result.recordHeld:
 			resultState = terminalBATRecordHeld
 			if batState != resultState {
@@ -132,12 +142,12 @@ func runTerminalLinkWithDeps(ctx context.Context, cfg config, deps terminalLinkD
 		case !result.endpointAvailable:
 			resultState = terminalBATEndpointUnavailable
 			if batState != resultState {
-				log.Printf("bat-server endpoint not available; terminal link will retry")
+				log.Printf("terminal link: cannot read the BAT Server token or certificate; retrying")
 			}
 		case !result.batAvailable:
 			resultState = terminalBATUnreachable
 			if batState != resultState {
-				log.Printf("bat-server is not reachable; terminal link will retry")
+				log.Printf("terminal link: BAT Server is installed but not answering; retrying")
 			}
 		default:
 			if result.logMessage != "" {
@@ -160,13 +170,15 @@ func runTerminalLinkWithDeps(ctx context.Context, cfg config, deps terminalLinkD
 type terminalBATState uint8
 
 const (
-	terminalBATEndpointUnavailable terminalBATState = iota
+	terminalBATNotInstalled terminalBATState = iota
+	terminalBATEndpointUnavailable
 	terminalBATRecordHeld
 	terminalBATUnreachable
 	terminalBATReachable
 )
 
 type terminalAttemptResult struct {
+	batNotInstalled   bool
 	endpointAvailable bool
 	batAvailable      bool
 	recordHeld        bool
@@ -221,7 +233,7 @@ func runTerminalLinkAttempt(ctx context.Context, cfg config, deps terminalLinkDe
 	}
 	endpoint, err := deps.loadEndpoint(model.BATServerTokenFile(home), model.BATServerDataDir(home))
 	if err != nil {
-		return terminalAttemptResult{}
+		return terminalAttemptResult{batNotInstalled: errors.Is(err, errBATServerNotInstalled)}
 	}
 	result := terminalAttemptResult{endpointAvailable: true}
 

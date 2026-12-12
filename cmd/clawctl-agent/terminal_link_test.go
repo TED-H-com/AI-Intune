@@ -128,10 +128,10 @@ func TestBATAvailabilityLogsOncePerTransition(t *testing.T) {
 	log.SetOutput(&logs)
 	defer log.SetOutput(oldOutput)
 	runTerminalLinkWithDeps(ctx, config{}, deps)
-	if got := strings.Count(logs.String(), "bat-server endpoint not available"); got != 2 {
+	if got := strings.Count(logs.String(), "cannot read the BAT Server token or certificate"); got != 2 {
 		t.Fatalf("unavailable log count = %d; want 2 transitions; logs = %q", got, logs.String())
 	}
-	if got := strings.Count(logs.String(), "bat-server is not reachable"); got != 2 {
+	if got := strings.Count(logs.String(), "BAT Server is installed but not answering"); got != 2 {
 		t.Fatalf("unreachable log count = %d; want 2 transitions; logs = %q", got, logs.String())
 	}
 }
@@ -921,6 +921,36 @@ func indexString(values []string, want string) int {
 		}
 	}
 	return -1
+}
+
+func TestTerminalLinkIsSilentWhileBATServerIsNotInstalled(t *testing.T) {
+	home := t.TempDir()
+	deps := defaultTerminalLinkDeps()
+	deps.goos = agentrelay.TerminalOS
+	deps.userHomeDir = func() (string, error) { return home, nil }
+	deps.openRecord = testTerminalRecordOpener(t, t.TempDir())
+	deps.dialBAT = func(context.Context, batremote.Endpoint, string, string, batremote.ClientInfo) (*batremote.Session, error) {
+		t.Fatal("BAT Server dialed although it is not installed")
+		return nil, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	attempts := 0
+	deps.sleep = func(context.Context, time.Duration) error {
+		if attempts++; attempts == 3 {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+	var logs bytes.Buffer
+	oldOutput := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(oldOutput)
+	runTerminalLinkWithDeps(ctx, config{}, deps)
+	if attempts != 3 || logs.Len() != 0 {
+		t.Fatalf("attempts = %d, logs = %q; want three silent attempts", attempts, logs.String())
+	}
 }
 
 func TestTerminalLinkDoesNotDialHubWhenBATUnavailable(t *testing.T) {
