@@ -19,8 +19,18 @@ func localized(id string, args ...any) localizedText {
 	return localizedText{ID: id, Args: args}
 }
 
-// text returns message id in locale, formatted with args. The zero locale
-// reads English.
+// displayText is text that Go chose and that renders in the page's locale.
+type displayText interface {
+	render(navigationLocale) (string, error)
+}
+
+func (t localizedText) render(locale navigationLocale) (string, error) {
+	return locale.text(t.ID, t.Args...)
+}
+
+// text returns message id in locale, formatted with args. An argument that is
+// display text renders in the same locale first. The zero locale reads
+// English.
 func (locale navigationLocale) text(id string, args ...any) (string, error) {
 	m, ok := messages[id]
 	if !ok {
@@ -33,7 +43,28 @@ func (locale navigationLocale) text(id string, args ...any) (string, error) {
 	if len(args) == 0 {
 		return value, nil
 	}
-	return fmt.Sprintf(value, args...), nil
+	rendered, err := locale.renderArgs(args)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(value, rendered...), nil
+}
+
+func (locale navigationLocale) renderArgs(args []any) ([]any, error) {
+	rendered := make([]any, len(args))
+	for i, arg := range args {
+		text, ok := arg.(displayText)
+		if !ok {
+			rendered[i] = arg
+			continue
+		}
+		value, err := text.render(locale)
+		if err != nil {
+			return nil, err
+		}
+		rendered[i] = value
+	}
+	return rendered, nil
 }
 
 // messages is the catalog templates read through navigationLocaleView.T.
@@ -214,11 +245,11 @@ var messages = map[string]message{
 		"This file contains a one-time enrollment secret valid until %s. Treat it like a password. It stops working once used or revoked.",
 		"這個檔案含有一次性註冊密鑰，有效至 %s。把它當成密碼保管；使用或撤銷後即失效。",
 	},
-	"token.keyed_download":   {"Download keyed installer (linux/%s)", "下載含金鑰的安裝程式（linux/%s）"},
+	"token.keyed_download":   {"Download keyed installer (%s/%s)", "下載含金鑰的安裝程式（%s/%s）"},
 	"token.generic_packages": {"Generic bootstrap packages:", "通用安裝套件："},
 	"token.transfer": {
-		"Transfer the package to %s, extract it, and run the installer. Keyed Linux packages include the Hub URL and enrollment token.",
-		"把安裝套件傳到 %s，解壓縮後執行安裝程式。含金鑰的 Linux 套件已內含 Hub URL 與註冊權杖。",
+		"Transfer the package to %s, extract it, and run the installer. Keyed packages include the Hub URL and enrollment token.",
+		"把安裝套件傳到 %s，解壓縮後執行安裝程式。含金鑰的套件已內含 Hub URL 與註冊權杖。",
 	},
 	"token.generic_alternative": {"Alternative for a generic package (save the token in a file with mode 0600):", "通用套件的替代方式（把權杖存成權限 0600 的檔案）："},
 	"token.linux_installer":     {"The Linux installer configures linger, enrollment, the service, and verifies check-in with the Hub.", "Linux 安裝程式會設定 linger、註冊與服務，並確認已向 Hub 報到。"},
@@ -504,4 +535,280 @@ var messages = map[string]message{
 	"devices.state.unreachable":        {"Unreachable", "無法連線"},
 	"devices.state.never_reported":     {"Never reported", "從未報到"},
 	"devices.state.identity_conflict":  {"Identity conflict", "身分衝突"},
+
+	// Dashboard and the device list around the device table: dashboard.html.
+	"dashboard.title":           {"Overview", "總覽"},
+	"dashboard.heading":         {"Dashboard", "儀表板"},
+	"dashboard.summary":         {"Review managed devices, current status, agent activity, and deployments.", "檢視受管理裝置、目前狀態、代理程式活動與部署摘要。"},
+	"dashboard.devices.heading": {"Devices", "裝置"},
+	"dashboard.devices.summary": {"The registry, current check-ins, and devices that need attention.", "名冊、目前心跳與需要查看的裝置。"},
+	"dashboard.page_actions":    {"Page actions", "頁面動作"},
+	"dashboard.enroll":          {"Enroll devices", "註冊裝置"},
+	"dashboard.refresh":         {"Refresh", "重新整理"},
+
+	"dashboard.kpi.title":             {"Fleet summary", "機隊摘要"},
+	"dashboard.kpi.managed":           {"Managed devices", "受管理裝置"},
+	"dashboard.kpi.managed_note":      {"Counted in status", "納入狀態評估"},
+	"dashboard.kpi.reporting":         {"Reporting", "正在回報"},
+	"dashboard.kpi.reporting_all":     {"Every managed device is reporting", "所有受管理裝置皆有回報"},
+	"dashboard.kpi.reporting_missing": {"Some devices are not reporting", "有機器沒有回報"},
+	"dashboard.kpi.attention":         {"Needs attention", "需要查看"},
+	"dashboard.kpi.attention_none":    {"No devices need attention", "沒有機器需要查看"},
+	"dashboard.kpi.attention_some":    {"Some managed devices need attention", "受管理裝置中有狀態異常"},
+	"dashboard.kpi.findings":          {"Current findings", "目前發現"},
+	"dashboard.kpi.findings_none":     {"No findings", "0 筆發現"},
+	"dashboard.kpi.findings_some":     {"Includes alerts and items to confirm", "包含警示與待確認項目"},
+
+	"dashboard.context":         {"Status and deployment summary", "狀態與部署摘要"},
+	"dashboard.status.heading":  {"Status summary", "狀態判讀"},
+	"dashboard.status.registry": {"View the device registry", "檢視機器名冊"},
+	"dashboard.headline.registry": {
+		"Registered devices: %d. Reporting: %d.",
+		"名冊上 %d 台，%d 台正在回報。",
+	},
+	"dashboard.headline.registry_missing": {
+		"Registered devices: %d. Reporting: %d. Not reporting: %s.",
+		"名冊上 %d 台，%d 台正在回報。%s。",
+	},
+	"dashboard.headline.unreachable":    {"%d unreachable", "%d 台失聯"},
+	"dashboard.headline.never_reported": {"%d never reported", "%d 台從未報到"},
+	"dashboard.headline.conflict_one": {
+		"%s has an identity conflict: more than one device uses its device ID, so you cannot tell which device sent its reports.",
+		"其中 %s 的身分對不上 —— 同一個 machine_id 被一台以上的機器使用，所以你不知道那些回報來自哪一台。",
+	},
+	"dashboard.headline.conflict_many": {
+		"Devices with an identity conflict: %d. More than one device uses each of their device IDs, so you cannot tell which device sent their reports.",
+		"其中 %d 台的身分對不上 —— 同一個 machine_id 被一台以上的機器使用，所以你不知道那些回報來自哪一台。",
+	},
+	"dashboard.headline.worst":           {"Check %s first: %s", "最該看的是 %s：%s"},
+	"dashboard.headline.degraded":        {"Devices that need attention: %d. Start with %s: %s", "%d 台降級，先看 %s：%s"},
+	"dashboard.headline.sign_in_again":   {"Sign in again on %s.", "%s 的登入需要重新處理。"},
+	"dashboard.headline.empty":           {"No devices are enrolled yet.", "名冊是空的 —— 還沒有任何機器被納管。"},
+	"dashboard.headline.findings":        {"All devices are reporting. Findings listed below: %d.", "所有機器都在回報，另有 %d 筆發現列在下方。"},
+	"dashboard.headline.no_findings":     {"All devices are reporting, with no findings.", "所有機器都在回報，沒有任何發現。"},
+	"dashboard.reason.online":            {"Last check-in %s", "最後回報：%s"},
+	"dashboard.reason.unreachable":       {"Unreachable; last check-in %s", "失聯；最後回報：%s"},
+	"dashboard.reason.never_reported":    {"Never checked in. It counts toward the device total.", "從未報到；已納入管理分母"},
+	"dashboard.reason.identity_conflict": {"More than one device uses this device ID.", "同一個 machine_id 被一台以上的機器使用"},
+
+	"dashboard.deployments.label":    {"Deployment summary", "部署摘要"},
+	"dashboard.deployments.heading":  {"Deployments", "部署"},
+	"dashboard.deployments.view_all": {"View all", "檢視全部"},
+	"dashboard.deployments.counts":   {"Active: %d. Stuck: %d.", "%d 張進行中；%d 張卡住。"},
+	"dashboard.deployments.none":     {"No deployments are running.", "沒有部署在跑。"},
+	"dashboard.deployments.running":  {"The %s deployment %s is running: %s.", "%s 部署 %s 在跑：%s。"},
+	"dashboard.deployments.boundary": {
+		"The %s deployment %s is stuck: a safety check stopped it after batch %d (%s).",
+		"部署卡住 —— %s %s：安全閘門在批次 %d 後停住（%s）",
+	},
+	"dashboard.deployments.stuck":                       {"The %s deployment %s is stuck: %s.", "部署卡住 —— %s %s：%s。"},
+	"dashboard.deployments.no_event":                    {"%s has had no events for 15 minutes (%s)", "%s 15 分鐘沒事件（%s）"},
+	"dashboard.deployments.terminal":                    {"%s %s (%s)", "%s %s（%s）"},
+	"dashboard.deployments.outcome.failed":              {"failed", "失敗"},
+	"dashboard.deployments.outcome.rejected":            {"was rejected; the device was not changed", "被拒絕，機器沒有改動"},
+	"dashboard.deployments.outcome.lease_expired":       {"stopped reporting, so the Hub closed the job", "代理程式沒有回報，Hub 收了這張單"},
+	"dashboard.deployments.outcome.manual_intervention": {"needs manual intervention; there is no rollback evidence", "需要人介入，沒有回退證據"},
+	"dashboard.deployments.outcome.other":               {"ended without succeeding", "終態未成功"},
+	"dashboard.deployments.more":                        {"+%d more", "+%d 台"},
+	"dashboard.deployments.no_stuck_targets":            {"the deployment is paused, but no stuck devices are listed", "部署已暫停，但帳本沒有列出 stuck 機器"},
+	"dashboard.deployments.unavailable":                 {"Deployment status unavailable.", "讀不到部署帳本，不能判斷有沒有部署卡住。"},
+
+	"dashboard.hub_in_fleet":                {"The Hub runs on %s, a device it monitors.", "Hub 與監控同在 %s。"},
+	"dashboard.hub_events.summary":          {"Hub log for the last 24 hours (troubleshooting)", "Hub 這 24 小時對自己的紀錄（疑難排解）"},
+	"dashboard.hub_events.audit":            {"View the audit log", "檢視動作紀錄"},
+	"dashboard.hub_events.none":             {"No Hub events in the last 24 hours.", "24 小時內 0 筆 Hub 事件。"},
+	"dashboard.hub_event.job_lease_expired": {"Job lease expired", "工作單租約過期"},
+	"dashboard.hub_event.job_timeout":       {"Job timed out", "工作單逾時"},
+	"dashboard.hub_event.boundary_paused":   {"Deployment stopped at a safety check", "部署安全閘門暫停"},
+	"dashboard.hub_event.abandoned":         {"Deployment abandoned", "部署已明確放棄"},
+
+	"dashboard.registry.heading":          {"Registry", "名冊"},
+	"dashboard.registry.filter":           {"Current filter: %s (%d devices)", "目前篩選：%s（%d 台）"},
+	"dashboard.registry.clear_filter":     {"Clear filter", "清除篩選"},
+	"dashboard.filter.managed":            {"Registry devices (counted)", "名冊機器（分母內）"},
+	"dashboard.registry.device":           {"Device", "機器"},
+	"dashboard.registry.state":            {"State", "狀態"},
+	"dashboard.registry.assessment":       {"Current assessment", "目前的判斷"},
+	"dashboard.registry.last_checkin":     {"Last check-in", "最後回報"},
+	"dashboard.registry.last_task":        {"Last task finished", "最近跑完"},
+	"dashboard.registry.retired":          {"Retired", "已退場"},
+	"dashboard.registry.tailnet_online":   {"But Tailscale shows it online (%s)", "但 Tailscale 說它現在是 online（%s）"},
+	"dashboard.registry.agent_silent":     {"; the agent is not reporting to the Hub", "；agent 未回報 Hub"},
+	"dashboard.registry.never_checked_in": {"Never reported", "從未回報"},
+	"dashboard.registry.task_finished":    {"Finished %s", "%s跑完"},
+	"dashboard.registry.no_task_signal":   {"No task activity", "沒有任務訊號"},
+	"dashboard.registry.empty_filtered":   {"No devices match the current filter.", "目前篩選沒有符合的機器。"},
+	"dashboard.registry.empty":            {"The registry is empty.", "名冊是空的。"},
+	"dashboard.registry.enroll":           {"Enroll a device or review tailnet candidates", "註冊新機器或查看 Tailnet 候選"},
+	"dashboard.registry.enroll_note":      {"You preview the device total and the one-time secret before anything is created.", "建立前會先預覽分母與一次性 secret 的影響。"},
+
+	"dashboard.retired.heading": {"Retired", "已退役"},
+	"dashboard.retired.summary": {
+		"Retired devices: %d. They are not counted in the device total, raise no alerts, and are left out of the morning report.",
+		"這 %d 台不算分母、不亮燈、不進早報。",
+	},
+	"dashboard.retired.history":          {"Their data from before retirement is still available.", "可查看退役前的資料。"},
+	"dashboard.retired.device":           {"Device", "機器"},
+	"dashboard.retired.retired_at":       {"Retired at", "退役時間"},
+	"dashboard.retired.former":           {"Name and address before retirement", "當初的名字與位址"},
+	"dashboard.retired.sources_disagree": {"The sources disagree: ", "兩邊講的不一樣："},
+	"dashboard.retired.still_online":     {"These devices are retired, but the tailnet still shows them online.", "這些機器已退役，但 Tailnet 仍顯示 online。"},
+	"dashboard.retired.hostname":         {"(%s)", "（%s）"},
+	"dashboard.retired.not_counted":      {"; not counted in the device total", "；不在管理分母"},
+	"dashboard.retired.restore":          {"Select a device to preview restoring management.", "點選機器可預覽恢復管理。"},
+	"dashboard.retired.none":             {"No retired devices.", "沒有已退役的機器。"},
+
+	"dashboard.findings.heading":  {"All current findings", "目前所有的發現"},
+	"dashboard.findings.severity": {"Severity: %s.", "嚴重度：%s。"},
+	"dashboard.findings.advisory": {"(does not affect status)", "（不影響狀態）"},
+	"dashboard.findings.none":     {"No findings.", "0 筆發現。"},
+	"dashboard.severity.critical": {"Critical", "嚴重"},
+	"dashboard.severity.warning":  {"Warning", "警告"},
+	"dashboard.severity.info":     {"Info", "資訊"},
+
+	"dashboard.tailnet.heading":      {"Devices outside the registry", "機器註冊與名冊之外"},
+	"dashboard.tailnet.unavailable":  {"Tailnet list unavailable:", "Tailnet 清單不可用 ——"},
+	"dashboard.tailnet.unenrolled":   {"Devices on the tailnet that are not managed yet: %d.", "Tailscale 上看得到 %d 台尚未納管的機器。"},
+	"dashboard.tailnet.all_enrolled": {"Every device Tailscale shows is in the registry.", "Tailscale 上看得到的機器，名冊裡都有。"},
+	"dashboard.tailnet.review":       {"Review candidates, differences, and enrollment previews", "查看候選機器、差異證據與 enroll 預覽"},
+
+	"dashboard.double_agents.heading": {"More than one agent on a device", "有機器上不只一個 agent"},
+	"dashboard.double_agents.run":     {"%d check-ins received (the agent reports starting at %s)", "收到 %d 顆心跳（它自己說 %s 起來）"},
+	"dashboard.double_agents.legend": {
+		"Red: the agents still overlap. Amber: the overlap has ended. Times are when the Hub received each check-in.",
+		"紅點：啟動身分仍重疊；黃點：重疊已結束。時間範圍採 Hub received_at。",
+	},
+	"dashboard.double_agent.ongoing": {
+		"%s: up to %d agents reported at the same time between %s and %s, for %d min in total, and they still do. Version, path, and usage readings can come from either agent.",
+		"%s：最多同時有 %d 個 agent 在回報（%s 到 %s 之間），重疊共 %d 分鐘，現在還在發生。版本、路徑與占用的讀數可能來自任何一個 agent。",
+	},
+	"dashboard.double_agent.ended": {
+		"%s: up to %d agents reported at the same time between %s and %s, for %d min in total. The overlap has ended. Version, path, and usage readings from that time can come from either agent.",
+		"%s：最多同時有 %d 個 agent 在回報（%s 到 %s 之間），重疊共 %d 分鐘，已經結束。那段時間的版本、路徑與占用讀數可能來自任何一個 agent。",
+	},
+
+	"dashboard.dead_signals.heading":         {"Evidence that stopped arriving", "有證據管線已經斷了"},
+	"dashboard.dead_signals.separator":       {": ", "："},
+	"dashboard.dead_signal":                  {"Empty in all %d records from the last 6 hours. %s", "最近 6 小時的 %d 筆每一筆都是空的。%s"},
+	"dashboard.dead_signal.observation_age":  {"The agent is online, but its observation age is not updating.", "agent 在線，但觀測時間未更新。"},
+	"dashboard.dead_signal.agent_started_at": {"Agent start times are missing, so restart-loop detection is off.", "缺少 agent 啟動時間，重啟迴圈偵測停用。"},
+	"dashboard.dead_signal.clock_skew":       {"Clock offsets are missing, so clock drift detection is off.", "缺少時鐘偏差，時鐘漂移偵測停用。"},
+	"dashboard.dead_signal.provider":         {"Ticket usage is missing its provider.", "額度占用缺少供應商。"},
+	"dashboard.dead_signal.other":            {"This evidence is not updating.", "這項證據未更新。"},
+
+	"dashboard.tools.heading":              {"Tool versions", "工具版本"},
+	"dashboard.tools.tool":                 {"Tool", "工具"},
+	"dashboard.tools.incomparable":         {"(cannot compare)", "（比不出來）"},
+	"dashboard.tools.no_version":           {"Installed, version unknown", "裝了，問不到版號"},
+	"dashboard.tools.absent":               {"Not installed", "沒有"},
+	"dashboard.tools.unreported":           {"Never reported", "沒回報過"},
+	"dashboard.tools.from_disk":            {"(read from the file)", "（檔案上讀的）"},
+	"dashboard.tools.shadowed":             {"Another copy exists", "另有一份"},
+	"dashboard.tools.misattributed":        {"Version is not from the running copy", "版號不是跑的那一份"},
+	"dashboard.tools.drifted":              {"Tools with version differences: %d.", "%d 個工具有版本差異。"},
+	"dashboard.tools.consistent":           {"Tool versions match.", "工具版本一致。"},
+	"dashboard.tools.misattributed_count":  {"Cells whose version comes from a copy that is not running: %d.", "其中 %d 格的版號量的是沒在跑的那一份。"},
+	"dashboard.tools.newest":               {"Newest means the newest version seen in this fleet, not the newest upstream release.", "「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版。"},
+	"dashboard.tools.software_report":      {"Software inventory", "軟體清查"},
+	"dashboard.tools.software_report_note": {" lists every version on every device.", "有每一台每一版的完整清單。"},
+
+	"dashboard.retention.unknown":     {"Observation cleanup status unknown.", "觀測清理狀態未知。"},
+	"dashboard.retention.never":       {"Observation data has not been cleaned up yet. The Hub cleans up every 20 hours.", "尚未清理觀測資料；Hub 每 20 小時執行一次。"},
+	"dashboard.retention.last":        {"Last cleanup of old data: %s. Rows removed: %d.", "舊資料上一次清理：%s，清掉 %d 列。"},
+	"dashboard.restore_drill.unknown": {"Restore drill status unknown.", "還原演練狀態未知。"},
+	"dashboard.restore_drill.none":    {"No restore drill on record.", "尚無還原演練紀錄。"},
+	"dashboard.restore_drill.overdue": {"Last restore drill: %s (%d days ago). It is overdue; run one every 90 days.", "上一次還原演練：%s（%d 天前；已超過 90 天）。"},
+	"dashboard.restore_drill.recent":  {"Last restore drill: %s (%d days ago). Run one every 90 days.", "上一次還原演練：%s（%d 天前；每 90 天一次）。"},
+
+	// Disk cleanup: disk_clean.html.
+	"diskclean.heading":                {"Disk cleanup", "磁碟清理"},
+	"diskclean.summary":                {"Publish a cleanup profile, then dry-run it on the devices it covers. A rollout then runs it on one canary device before the rest.", "發布清理設定檔，再在涵蓋的機器上預覽執行。之後的部署會先在一台金絲雀機器執行，其餘機器隨後。"},
+	"diskclean.results_link":           {"See each device's disk results.", "查看各機器的磁碟結果。"},
+	"diskclean.page_actions":           {"Disk cleanup actions", "磁碟清理動作"},
+	"diskclean.back":                   {"Back to disk cleanup", "回磁碟清理"},
+	"diskclean.reason":                 {"Reason", "理由"},
+	"diskclean.scope.machine":          {"Device %s", "機器 %s"},
+	"diskclean.scope.channel":          {"Channel %s", "頻道 %s"},
+	"diskclean.scope.canary":           {"Canary channel", "金絲雀頻道"},
+	"diskclean.scope.stable":           {"Stable channel", "穩定頻道"},
+	"diskclean.rollouts":               {"Rollouts", "部署"},
+	"diskclean.rollouts.api":           {"Start a canary, continue or abandon a rollout with the clawctl-operator disk_clean tools or the operator API:", "金絲雀、繼續與放棄部署用 clawctl-operator 的 disk_clean 工具或 operator API 執行："},
+	"diskclean.rollouts.empty":         {"No rollouts yet.", "還沒有部署。"},
+	"diskclean.column.rollout":         {"Rollout", "部署"},
+	"diskclean.column.scope":           {"Scope", "範圍"},
+	"diskclean.column.revision":        {"Revision", "版本"},
+	"diskclean.column.state":           {"State", "狀態"},
+	"diskclean.column.canary":          {"Canary device", "金絲雀機器"},
+	"diskclean.column.machines":        {"Devices", "機器"},
+	"diskclean.column.machine":         {"Device", "機器"},
+	"diskclean.column.updated":         {"Updated", "更新時間"},
+	"diskclean.column.dry_run":         {"Dry run", "預覽執行"},
+	"diskclean.state.canary":           {"Canary running", "金絲雀執行中"},
+	"diskclean.state.paused":           {"Canary passed, waiting to continue", "金絲雀通過，等待繼續"},
+	"diskclean.state.blocked":          {"Stopped: a cleanup job failed", "已停止：有清理工作失敗"},
+	"diskclean.state.expanding":        {"Running on the other devices", "其餘機器執行中"},
+	"diskclean.state.finished":         {"Finished", "已完成"},
+	"diskclean.state.abandoned":        {"Abandoned", "已放棄"},
+	"diskclean.state.unknown":          {"Unknown state (%s)", "未知狀態（%s）"},
+	"diskclean.rollout.running":        {"Jobs still running: %d", "仍在執行的工作：%d"},
+	"diskclean.revisions":              {"Published profiles", "已發布的設定檔"},
+	"diskclean.revisions.empty":        {"No profile is published yet.", "還沒有發布任何設定檔。"},
+	"diskclean.revision.heading":       {"%s, revision %d", "%s，第 %d 版"},
+	"diskclean.revision.edit":          {"Edit and publish a new revision", "修改並發布新版本"},
+	"diskclean.revision.mode":          {"Cleanup mode", "清理模式"},
+	"diskclean.mode.dry_run":           {"Reports only, deletes nothing", "只回報，不刪檔"},
+	"diskclean.mode.apply":             {"Deletes files", "會刪檔"},
+	"diskclean.mode.mixed":             {"Deletes files in the staged categories only", "只刪分段類別的檔案"},
+	"diskclean.revision.config_digest": {"Config digest", "設定摘要"},
+	"diskclean.revision.published":     {"Published", "發布"},
+	"diskclean.revision.published_by":  {"%s by %s", "%s，由 %s"},
+	"diskclean.revision.open_rollout":  {"Open rollout", "進行中的部署"},
+	"diskclean.revision.no_targets":    {"No active device is in this scope.", "這個範圍沒有使用中的機器。"},
+	"diskclean.dry_run.passed":         {"Passed", "通過"},
+	"diskclean.dry_run.none":           {"Not passed", "還沒通過"},
+	"diskclean.dry_run.machines":       {"Devices to dry-run", "要預覽執行的機器"},
+	"diskclean.dry_run.preview":        {"Review dry run", "檢視預覽執行"},
+	"diskclean.publish.heading":        {"Publish a profile", "發布設定檔"},
+	"diskclean.publish.profile":        {"Profile (JSON)", "設定檔（JSON）"},
+	"diskclean.publish.preview":        {"Review publish", "檢視發布"},
+	"diskclean.publish.summary":        {"Publishing saves a new revision. No device changes until you dry-run it.", "發布只存成新版本；在你預覽執行之前，沒有任何機器會變動。"},
+
+	// Disk cleanup publish review: disk_clean_profile_review.html.
+	"diskclean.publish_review.heading": {"Review profile publish", "檢視設定檔發布"},
+	"diskclean.publish_review.summary": {"This saves a new profile revision for %s. No device runs it until you dry-run it.", "這會為%s存一個新的設定檔版本；在你預覽執行之前，沒有機器會執行它。"},
+	"diskclean.publish_review.current": {"Current revision", "目前版本"},
+	"diskclean.publish_review.first":   {"None, this is the first", "沒有，這是第一版"},
+	"diskclean.publish_review.conf":    {"Config the devices will receive", "機器會收到的設定"},
+	"diskclean.publish_review.confirm": {"Publish revision", "發布版本"},
+	"diskclean.review.cancel":          {"Cancel", "取消"},
+	"diskclean.publish.preview_failed": {"The profile was not previewed", "設定檔未能預覽"},
+	"diskclean.publish.failed":         {"The profile was not published", "設定檔未發布"},
+	"diskclean.published":              {"Revision %d published", "第 %d 版已發布"},
+	"diskclean.published.replayed":     {"Revision %d was already published", "第 %d 版先前已發布"},
+	"diskclean.published.unchanged":    {"No change: revision %d already has this profile", "沒有變更：第 %d 版已是這份設定檔"},
+	"diskclean.published.digest":       {"Config digest: %s", "設定摘要：%s"},
+	"diskclean.published.next":         {"Next, dry-run it on the devices in this scope.", "下一步：在這個範圍的機器上預覽執行。"},
+
+	// Disk cleanup dry-run review: disk_clean_dry_run_review.html.
+	"diskclean.dry_run_review.heading": {"Review dry run", "檢視預覽執行"},
+	"diskclean.dry_run_review.summary": {"Devices in this dry run: %d. Each runs the profile once and reports what it would delete. Nothing is deleted.", "這次預覽執行的機器：%d 台。每台執行一次設定檔，回報會刪哪些檔案；不會刪任何檔案。"},
+	"diskclean.dry_run_review.confirm": {"Start dry run", "開始預覽執行"},
+	"diskclean.review.blocked":         {"Some devices cannot run this yet. Fix each one below, then preview again.", "有些機器現在還不能執行；先處理下列每一台，再重新預覽。"},
+	"diskclean.review.blocker":         {"What to fix", "要處理的事"},
+	"diskclean.dry_run.preview_failed": {"The dry run was not previewed", "預覽執行未能檢視"},
+	"diskclean.dry_run.failed":         {"The dry run did not start", "預覽執行未開始"},
+	"diskclean.dry_run.done":           {"Dry run started. Devices running it: %d.", "預覽執行已開始，執行中的機器：%d 台。"},
+	"diskclean.dry_run.replayed":       {"This dry run already started. Devices running it: %d.", "這次預覽執行先前已開始，執行中的機器：%d 台。"},
+	"diskclean.dry_run.done.detail":    {"Each device reports what it would delete. A device whose dry run passes can join a canary rollout.", "每台機器會回報會刪哪些檔案；預覽執行通過的機器可以加入金絲雀部署。"},
+
+	// Disk cleanup refusals and preview blockers.
+	"diskclean.refusal.revision_changed":   {"Someone published a newer revision after your preview. Preview again.", "預覽之後有人發布了較新的版本；請重新預覽。"},
+	"diskclean.refusal.not_found":          {"This revision is not on the Hub. Reload the disk cleanup page.", "Hub 上找不到這個版本；請重新載入磁碟清理頁。"},
+	"diskclean.refusal.machine_retired":    {"A device in this request is retired. Remove it and preview again.", "這個要求裡有已退役的機器；移除後重新預覽。"},
+	"diskclean.refusal.profile":            {"The profile is not valid. Fix what the check below names, then preview again.", "設定檔無效。依下方檢查結果修正後重新預覽。"},
+	"diskclean.refusal.invalid":            {"The Hub refused this request. Fix what the check below names, then preview again.", "Hub 拒絕了這個要求。依下方檢查結果修正後重新預覽。"},
+	"diskclean.blocker.capability":         {"The device has not confirmed it can run disk cleanup. Update its agent, then wait for its next check-in.", "這台機器還沒確認能執行磁碟清理；請更新 agent 並等它下次報到。"},
+	"diskclean.blocker.execution_unknown":  {"The Hub does not know yet whether the device allows remote jobs. Wait for its next check-in.", "Hub 還不知道這台機器是否允許遠端工作；請等它下次報到。"},
+	"diskclean.blocker.execution_disabled": {"The device does not allow remote jobs. Turn them on in its agent settings.", "這台機器不允許遠端工作；請在它的 agent 設定開啟。"},
+	"diskclean.blocker.active_job":         {"The device is running another job. Wait for it to finish.", "這台機器正在執行另一個工作；請等它完成。"},
 }

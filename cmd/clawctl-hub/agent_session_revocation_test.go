@@ -136,6 +136,19 @@ func TestStartupSweepClosesOpenRowsAndReportsCount(t *testing.T) {
 	}
 }
 
+func TestStartupSweepWithNothingOpenLogsNothing(t *testing.T) {
+	f := newRevocationFixture(t)
+	var output strings.Builder
+	if err := sweepOpenAgentSessionsOnStartup(f.hub.store, func(format string, args ...any) {
+		fmt.Fprintf(&output, format, args...)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("fresh Hub startup logged %q", output.String())
+	}
+}
+
 type failingStartupSweep struct {
 	calls int
 	err   error

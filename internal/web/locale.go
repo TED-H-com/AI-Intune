@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -25,17 +26,21 @@ const (
 // localizedTemplates are the page templates whose every visible string comes
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
-	"action.html":                   true,
-	"enrollment.html":               true,
-	"enrollment_preview.html":       true,
-	"enrollment_limit_review.html":  true,
-	"revoke_token_preview.html":     true,
-	"token.html":                    true,
-	"verifiers.html":                true,
-	"verifier.html":                 true,
-	"verifier_register_review.html": true,
-	"verifier_revoke_review.html":   true,
-	"verifier_credential.html":      true,
+	"action.html":                    true,
+	"dashboard.html":                 true,
+	"disk_clean.html":                true,
+	"disk_clean_profile_review.html": true,
+	"disk_clean_dry_run_review.html": true,
+	"enrollment.html":                true,
+	"enrollment_preview.html":        true,
+	"enrollment_limit_review.html":   true,
+	"revoke_token_preview.html":      true,
+	"token.html":                     true,
+	"verifiers.html":                 true,
+	"verifier.html":                  true,
+	"verifier_register_review.html":  true,
+	"verifier_revoke_review.html":    true,
+	"verifier_credential.html":       true,
 }
 
 // englishTemplates are the page templates written only in English. Their main
@@ -78,26 +83,39 @@ func (v navigationLocaleView) T(id string, args ...any) (string, error) {
 	return v.locale.text(id, args...)
 }
 
-// Text renders a catalog message that Go chose in this locale.
-func (v navigationLocaleView) Text(message localizedText) (string, error) {
-	return v.locale.text(message.ID, message.Args...)
+// Text renders text that Go chose in this locale.
+func (v navigationLocaleView) Text(text displayText) (string, error) {
+	return text.render(v.locale)
 }
 
 // Join renders each message and joins them with this locale's list separator.
 func (v navigationLocaleView) Join(items []localizedText) (string, error) {
-	separator, err := v.T("list.separator")
+	list := make(localizedList, len(items))
+	for i, item := range items {
+		list[i] = item
+	}
+	return list.render(v.locale)
+}
+
+// localizedList renders its items joined by the locale's list separator. An
+// item that is display text renders in the same locale; any other item is
+// data and renders as it is.
+type localizedList []any
+
+func (l localizedList) render(locale navigationLocale) (string, error) {
+	separator, err := locale.text("list.separator")
 	if err != nil {
 		return "", err
 	}
-	parts := make([]string, 0, len(items))
-	for _, item := range items {
-		part, err := v.Text(item)
-		if err != nil {
-			return "", err
-		}
-		parts = append(parts, part)
+	parts, err := locale.renderArgs(l)
+	if err != nil {
+		return "", err
 	}
-	return strings.Join(parts, separator), nil
+	strs := make([]string, len(parts))
+	for i, part := range parts {
+		strs[i] = fmt.Sprint(part)
+	}
+	return strings.Join(strs, separator), nil
 }
 
 // Content is this view in the main region's language: the request locale on
@@ -516,6 +534,7 @@ var traditionalNavigationTexts = map[string]string{
 	"Verifiers":   "驗證者",
 	"Checks / 檢查": "檢查", "Host readiness": "整備檢查", "Sign-ins": "登入狀態",
 	"Channels": "通知管道", "Secrets": "密鑰管理", "Attention / Loops": "待處理事項",
+	"Disk cleanup": "磁碟清理",
 	"Set up disabled schedules / 建立停用排程": "建立停用排程",
 }
 

@@ -122,9 +122,11 @@ jobs:
 
   # Real-OS acceptance: each leg starts a Hub on loopback, enrolls the agent
   # built from this commit and reads its check-in back (ops/acceptance). The
-  # Linux Hub and its agent bundles are built once here. Windows runs that Hub
-  # in WSL, whose localhost is forwarded to Windows; macOS builds a Hub for
-  # itself, since GitHub's macOS runners cannot run Linux binaries.
+  # Linux Hub and its Linux and macOS agent bundles are built once here.
+  # Windows runs that Hub in WSL, whose localhost is forwarded to Windows;
+  # macOS builds a Hub for itself, since GitHub's macOS runners cannot run
+  # Linux binaries. macOS then installs again with the keyed installer that
+  # Hub serves, as an operator does from the ticket page.
   acceptance-hub:
     name: acceptance Hub
     runs-on: ubuntu-latest
@@ -138,10 +140,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Build the Hub and publish Linux agent bundles
+      - name: Build the Hub and publish Linux and macOS agent bundles
         run: |
           set -euo pipefail
-          make hub agent-bundles VERSION=acceptance
+          make hub agent-bundles agent-bundles-darwin VERSION=acceptance
           stage="$RUNNER_TEMP/acceptance-hub"
           install -d -m 700 "$stage/state"
           bash ops/publish-agent-bundles.sh --version acceptance --source-dir build --state-dir "$stage/state"
@@ -204,6 +206,15 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent --work "$RUNNER_TEMP/work" \
             -- build/clawctl-hub --db "$RUNNER_TEMP/state/clawctl.sqlite"
 
+      - name: Install with the keyed installer and run acceptance (macOS)
+        if: matrix.os == 'macos'
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/keyed"
+          tar -xf acceptance-hub/acceptance-hub.tar -C "$RUNNER_TEMP/keyed" state
+          go run ./ops/acceptance --keyed-installer --work "$RUNNER_TEMP/keyed/work" \
+            -- build/clawctl-hub --db "$RUNNER_TEMP/keyed/state/clawctl.sqlite"
+
       - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
         if: matrix.os == 'windows'
         with:
@@ -232,6 +243,7 @@ jobs:
           name: acceptance-logs-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/work/*.log
+            ${{ runner.temp }}/keyed/work/*.log
             ${{ runner.temp }}/work/home/AppData/Local/clawctl/logs/*.log
           if-no-files-found: ignore
           retention-days: 7

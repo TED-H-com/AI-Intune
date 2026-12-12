@@ -40,7 +40,7 @@ func TestMaintenanceExecutorDryRunDigestAndRootRefusal(t *testing.T) {
 	}
 	job := model.JobResponse{
 		ResourceKind: maintenance.ResourceKind, ResourceID: maintenance.ResourceID,
-		ArtifactDigest: spec.ConfigDigest, Irreversible: false, ExecutionTimeout: 30,
+		ArtifactDigest: model.SpecDigest(raw), Irreversible: false, ExecutionTimeout: 30,
 		Spec: raw,
 	}
 	got, err := exec.Run(context.Background(), job)
@@ -101,10 +101,10 @@ func TestMaintenanceExecutorDryRunDigestAndRootRefusal(t *testing.T) {
 	}
 
 	maintenanceConfMutator = nil
-	rootSpec, rootRaw := mustMaintenanceSpec(t, true)
+	_, rootRaw := mustMaintenanceSpec(t, true)
 	rootJob := model.JobResponse{
 		ResourceKind: maintenance.ResourceKind, ResourceID: maintenance.ResourceID,
-		ArtifactDigest: rootSpec.ConfigDigest, Irreversible: true, ExecutionTimeout: 30,
+		ArtifactDigest: model.SpecDigest(rootRaw), Irreversible: true, ExecutionTimeout: 30,
 		Spec: rootRaw,
 	}
 	_, err = exec.Run(context.Background(), rootJob)

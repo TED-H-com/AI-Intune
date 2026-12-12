@@ -15,7 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"golang.org/x/sys/unix"
@@ -390,7 +392,8 @@ func validatePrivateParent(path string, stat *unix.Stat_t) error {
 		return fmt.Errorf("ledger parent is not a directory: %s", path)
 	}
 	if stat.Uid != uint32(os.Geteuid()) {
-		return fmt.Errorf("ledger parent is not owned by euid %d: %s", os.Geteuid(), path)
+		owner := currentUser()
+		return fmt.Errorf("data directory %s is owned by another user. Give it to %s, then start again: sudo chown %s %s", path, owner, owner, path)
 	}
 	if stat.Mode&0o077 != 0 {
 		return fmt.Errorf("data directory %s is readable by group or other. Make it private, then start again: chmod 700 %s", path, path)
@@ -423,6 +426,10 @@ func openLockFile(parentFD int, base, path string) (int, error) {
 			}
 			if errors.Is(createErr, unix.EEXIST) {
 				continue
+			}
+			if errors.Is(createErr, unix.EACCES) {
+				dir := filepath.Dir(path)
+				return -1, fmt.Errorf("data directory %s is not writable. Make it writable, then start again: chmod 700 %s", dir, dir)
 			}
 			return -1, fmt.Errorf("create lock %s safely: %w", path, createErr)
 		default:
@@ -462,7 +469,8 @@ func validateOwnedRegular(kind, path string, stat *unix.Stat_t) error {
 		return fmt.Errorf("%s must be a regular file (symlinks are refused): %s", kind, path)
 	}
 	if stat.Uid != uint32(os.Geteuid()) {
-		return fmt.Errorf("%s is not owned by euid %d: %s", kind, os.Geteuid(), path)
+		owner, dir := currentUser(), filepath.Dir(path)
+		return fmt.Errorf("%s is owned by another user. Give the data directory to %s, then start again: sudo chown -R %s %s", path, owner, owner, dir)
 	}
 	if stat.Nlink != 1 {
 		return fmt.Errorf("%s must have link count 1 (hardlinks are refused): %s", kind, path)
@@ -472,4 +480,14 @@ func validateOwnedRegular(kind, path string, stat *unix.Stat_t) error {
 
 func sameObject(a, b *unix.Stat_t) bool {
 	return a.Dev == b.Dev && a.Ino == b.Ino
+}
+
+// currentUser names the effective user for a chown command, or gives the
+// numeric ID when the account database has no entry for it.
+func currentUser() string {
+	uid := strconv.Itoa(os.Geteuid())
+	if account, err := user.LookupId(uid); err == nil && account.Username != "" {
+		return account.Username
+	}
+	return uid
 }

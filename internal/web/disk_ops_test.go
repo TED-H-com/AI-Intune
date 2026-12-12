@@ -147,11 +147,17 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	}
 	p := diskWebPrincipal(true, true, account.AccountID)
 	w := diskWebRequest(t, s, "POST", diskPoliciesBack+"/preview", diskWebEditForm(), p, true)
+	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Restart the Hub with --disk-ops-v2-writes") {
+		t.Fatal("apply offered while disk writes are disabled", w.Code, w.Body.String())
+	}
+	st.ConfigureDiskOpsV2Writes(true)
+	w = diskWebRequest(t, s, "POST", diskPoliciesBack+"/preview", diskWebEditForm(), p, true)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "current password") {
 		t.Fatal(w.Body.String())
 	}
 	apply := diskWebHidden(t, w.Body.String(), diskPolicyHidden...)
 	apply.Set("confirm_id", "disk-default")
+	st.ConfigureDiskOpsV2Writes(false)
 	apply.Set("password", "incorrect fixture password")
 	w = diskWebRequest(t, s, "POST", diskPoliciesBack+"/apply", apply, p, true)
 	if w.Code != 403 || strings.Contains(w.Body.String(), "incorrect fixture password") {
@@ -451,9 +457,10 @@ func TestDiskMachinePolishedSizesBadgesAndEmptyStates(t *testing.T) {
 	evidence.Summary.FreedBytes = 2048
 	evidence.Summary.Categories = map[string]maintenance.SummaryCategory{"uv": {Status: "skipped", Note: "cache lock held"}, "npm": {Status: "ok"}, "docker": {Status: "error"}}
 	status.LastSafeTier, status.Preview = evidence, evidence
+	status.WritesEnabled = true
 	for _, review := range []string{"", "Run safe cleanup"} {
 		w := httptest.NewRecorder()
-		s.render(w, r, "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: status, Review: review}})
+		s.render(w, r, "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: status, Policies: []store.OpsPolicy{{ID: "disk-default", Revision: 1}}, Review: review}})
 		body := w.Body.String()
 		for _, want := range []string{`title="1073741824 bytes">1.0 GiB`, `title="1048576 bytes">1.0 MiB`, `title="2048 bytes">2.0 KiB`, `disk-badge disk-ok`, `disk-badge disk-skipped`, `disk-badge disk-error`, `<fieldset>`, `disk-button-row`} {
 			if !strings.Contains(body, want) {
@@ -463,7 +470,7 @@ func TestDiskMachinePolishedSizesBadgesAndEmptyStates(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	s.render(w, r, "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: "fixture"}}})
-	for _, want := range []string{"No mount measurement yet", "No observation result yet", "No safe-tier cleanup", "Create a disk policy first", "No safe cleanup schedules", "No safe cleanup jobs"} {
+	for _, want := range []string{"No mount measurement yet", "No observation result yet", "No safe-tier cleanup", "No disk policy yet", "No safe cleanup schedules", "No safe cleanup jobs"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatal("missing empty state", want)
 		}

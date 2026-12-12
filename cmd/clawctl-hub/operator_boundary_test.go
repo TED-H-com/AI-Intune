@@ -131,12 +131,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 39/39",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 337 || len(operatorRoutePolicies) != 337 {
-		t.Fatalf("operator registered=%d policies=%d, want 337/337",
+	if len(operatorRegistered) != 342 || len(operatorRoutePolicies) != 342 {
+		t.Fatalf("operator registered=%d policies=%d, want 342/342",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 376 {
-		t.Fatalf("all registered routes=%d, 預期 376", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 381 {
+		t.Fatalf("all registered routes=%d, 預期 381", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -146,14 +146,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 131 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 172 {
-		t.Fatalf("permission counts=%v, want view=131 operate=34 admin=172", counts)
+	if counts[operatorauth.View] != 132 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 176 {
+		t.Fatalf("permission counts=%v, want view=132 operate=34 admin=176", counts)
 	}
-	if representations[operatorJSON] != 163 || representations[operatorHTML] != 173 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=163 HTML=173 plain=1", representations)
+	if representations[operatorJSON] != 163 || representations[operatorHTML] != 178 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=163 HTML=178 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 336 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=336 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 341 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=341 terminal=1", profiles)
 	}
 }
 
@@ -537,6 +537,11 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"GET /tenant/disk-policies/{id}", "/tenant/disk-policies/example-id", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/disk-policies/preview", "/tenant/disk-policies/preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/disk-policies/apply", "/tenant/disk-policies/apply", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"GET /tenant/disk-clean", "/tenant/disk-clean", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/profile-preview", "/tenant/disk-clean/profile-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/profiles", "/tenant/disk-clean/profiles", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/dry-run-preview", "/tenant/disk-clean/dry-run-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/dry-runs", "/tenant/disk-clean/dry-runs", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /tenant/approvals", "/tenant/approvals", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/approvals/preview", "/tenant/approvals/preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/approvals/apply", "/tenant/approvals/apply", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},

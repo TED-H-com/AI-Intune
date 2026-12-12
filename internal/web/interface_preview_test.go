@@ -35,7 +35,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"enrollment", "devices", "verifiers", "verifier"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices", "verifiers", "verifier"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -50,6 +50,9 @@ func TestInterfacePreview(t *testing.T) {
 		}
 		for _, page := range hubAddressPages(t, string(locale)) {
 			exportInterfaceFixture(t, dir, "hub-address-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
+		}
+		for _, page := range dashboardPages(t, string(locale)) {
+			exportInterfaceFixture(t, dir, "dashboard-populated-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
 		}
 	}
 	for _, setup := range []bool{false, true} {
@@ -85,7 +88,7 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
 		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install",
 		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
-		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "approvals": "/tenant/approvals",
+		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "disk-clean": "/tenant/disk-clean", "approvals": "/tenant/approvals",
 		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",
 		"secrets": "/secrets", "updates": "/updates", "lifecycle": "/machines/lifecycle",
 		"verifiers": "/tenant/verifiers", "verifier": "/tenant/verifiers/" + verifier.VerifierID,
@@ -153,6 +156,14 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 			Name: longName, Reason: review.reason, TTLHours: 2, ExpiresAt: "2026-11-08 16:00", CreatesExpectedMachine: true, RevocationKeepsRegistryRow: true,
 		}})
 		exportInterfaceFixture(t, dir, fixture, rec)
+	}
+	for _, f := range diskActionFixtures() {
+		exportInterfaceFixture(t, dir, f.name, renderDiskActionFixture(s, f))
+	}
+	for _, locale := range []string{"en", "zh-Hant"} {
+		for _, page := range diskCleanPages(t, locale) {
+			exportInterfaceFixture(t, dir, "disk-clean-"+locale+"-"+page.name, page.response)
+		}
 	}
 	for _, locale := range []struct{ tag, name, reason string }{
 		{"en", "peer-check-en", "Stable gate for the canary ring"},

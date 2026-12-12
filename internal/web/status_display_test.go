@@ -107,13 +107,11 @@ func TestDashboardAttentionStatusTemplate(t *testing.T) {
 	s, _ := newServer(t)
 	ov := store.Overview{Machines: []store.MachineRow{{Machine: store.Machine{DisplayName: "Test"}, State: state.Degraded, Facts: state.Facts{Credentials: []state.CredFact{{Provider: "grok", Status: "expired"}}}, Findings: []state.Finding{{Kind: "workload", Advisory: true}}}}}
 	var out bytes.Buffer
-	// The dashboard is still a Traditional Chinese page, so its reasons are
-	// too, whatever language the request asked for.
-	english := navigationLocaleView{locale: navigationLocaleEnglish, Tag: "en", ContentTag: "zh-Hant"}
+	english := navigationLocaleView{locale: navigationLocaleEnglish, Tag: "en", ContentTag: "en"}
 	if err := s.tmpl.ExecuteTemplate(&out, "dashboard.html", page{Locale: english, Overview: ov, MachineTable: buildDashboardMachineTable(ov, ""), Dashboard: buildDashboardStats(ov, nil, true)}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "查看發現與下一步") || !strings.Contains(out.String(), "Needs attention") || !strings.Contains(out.String(), "grok 登入已過期、OpenClaw 有提醒") {
+	if !strings.Contains(out.String(), "Review findings and next steps") || !strings.Contains(out.String(), "Needs attention") || !strings.Contains(out.String(), "grok login expired, OpenClaw advisory") {
 		t.Fatal("missing inline attention status and reasons")
 	}
 }
