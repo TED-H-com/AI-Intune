@@ -61,6 +61,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Fixed
 
+- The README path works as written: the one-machine trial starts from release downloads as well as from source, the README shows how to fetch and assign the Default AI CLIs profile, where to see what the Agent verified, and how to report a bug, and the site's install links point at sections that exist. The setup page names `journalctl --user -u clawctl-hub` and `docker logs clawctl-hub`.
 - The audit log can filter offline-alert settings changes; they were written but read back as an unknown action. A write refused while the Hub is upgrading now answers in the request language, the device page's disk growth panel follows the page language, audit and changes refusals send Content-Language, and the disk page shows the timer's measurement time in the console's time format (#249).
 - The console shows typed states instead of raw booleans and implementation copy (#191).
 - `publish-agent-bundles.sh` accepts the bundles that `make agent-bundles` builds. The bundle layout now lives in one file, `ops/agent-bundle-layout.txt` (#192).
