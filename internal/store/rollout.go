@@ -321,7 +321,11 @@ func (s *Store) DeploymentFacts(members []Machine, now time.Time) ([]rollout.Mac
 	for _, m := range members {
 		node, current := "", ""
 		if observation, ok := installs[m.MachineID]; ok && observation.Install != nil {
-			node = observation.Install.NodeVersion
+			// NodeVersion is machine-supplied. A malformed one is an unknown Node, so
+			// rollout.Plan excludes that machine and still plans the rest of the channel.
+			if validSingleLineText(observation.Install.NodeVersion, 128, false) {
+				node = observation.Install.NodeVersion
+			}
 			// 預覽稱它「目前版本」，所以只收門檻內的觀測；更舊的是歷史，不是目前。
 			if !observation.ReceivedAt.IsZero() && now.Sub(observation.ReceivedAt) <= state.ObservationStale {
 				current = observation.Install.RunningDirVersion
