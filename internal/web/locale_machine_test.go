@@ -33,7 +33,8 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 	}{
 		{"pending device", pendingID, []string{"machine.actions.heading", "machine.enrollment.pending", "machine.lifecycle.heading"}},
 		{"online device", onlineID, []string{"machine.checkin.heading", "machine.identity.heading", "machine.actions.heading", "machine.lifecycle.heading",
-			"machine.occupancy.heading", "machine.credentials.heading", "machine.tools.heading", "machine.expectations.heading", "machine.systemd.heading"}},
+			"machine.occupancy.heading", "machine.credentials.heading", "machine.tools.heading", "machine.expectations.heading", "machine.systemd.heading",
+			"readiness.heading", "readiness.item.checkin", "readiness.form.save"}},
 		{"retired device", retiredID, []string{"machine.retired", "machine.checkin.heading", "machine.identity.heading"}},
 	}
 	for _, test := range []struct{ acceptLanguage, tag string }{
@@ -74,9 +75,8 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 }
 
 // devicePageEnglishPanels open the panels that the device page shares with
-// English-only pages: readiness, disks, loops and disk growth.
+// English-only pages: disks, loops and disk growth.
 var devicePageEnglishPanels = []*regexp.Regexp{
-	regexp.MustCompile(`<div class="panel" id="readiness">`),
 	regexp.MustCompile(`<div class="panel section-anchor" id="disks">`),
 	regexp.MustCompile(`<div class="panel" id="loops">`),
 	regexp.MustCompile(`<div class="panel"><h2>Disk growth</h2>`),
