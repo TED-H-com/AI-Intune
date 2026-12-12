@@ -939,6 +939,7 @@
     {{$.Locale.T "machine.separator"}} {{with .Status.RotatedAt}}{{$.Locale.T "machine.agent_credential.rotated" (.Local.Format "2006-01-02 15:04")}}{{else}}{{$.Locale.T "machine.agent_credential.never_rotated"}}{{end}}
     {{with .Status.RevokedAt}}{{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.agent_credential.revoked_at" (.Local.Format "2006-01-02 15:04")}}{{end}}</p>
   {{with .Status.PreviousValidUntil}}<p class="small dim">{{$.Locale.T "machine.agent_credential.previous_until" (.Local.Format "2006-01-02 15:04")}}</p>{{end}}
+  {{if .MonitorOnly}}<p class="small">{{$.Locale.T "machine.agent_credential.monitor_only"}}</p>{{end}}
   {{with .Rotate}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-rotation-preview">
     <p class="small dim">{{$.Locale.Text .EffectText}}</p>
     <label><span class="field-label">{{$.Locale.T "machine.agent_credential.rotate.reason"}}</span>
