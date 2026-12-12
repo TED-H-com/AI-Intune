@@ -1,0 +1,34 @@
+{{define "disk_clean_rollout_review.html"}}{{template "head" .}}
+{{with .DiskCleanRolloutReview}}
+<div class="page-heading" id="disk-clean-rollout-review">
+  <div>
+    <h1>{{if .Continue}}{{$.Locale.T "diskclean.continue_review.heading"}}{{else}}{{$.Locale.T "diskclean.abandon_review.heading"}}{{end}}</h1>
+    <p>{{if not .Continue}}{{$.Locale.T "diskclean.abandon_review.summary"}}{{else if .Waiting}}{{$.Locale.T "diskclean.continue_review.summary" .Waiting}}{{else}}{{$.Locale.T "diskclean.continue_review.summary_finish"}}{{end}}</p>
+  </div>
+</div>
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$.Locale.T "diskclean.column.rollout"}}</dt><dd class="mono">{{.RolloutID}}</dd>
+    <dt>{{$.Locale.T "diskclean.column.scope"}}</dt><dd>{{$.Locale.Text .Scope}}</dd>
+    <dt>{{$.Locale.T "diskclean.column.revision"}}</dt><dd>{{.Revision}}</dd>
+    {{if .Mode.Text.ID}}<dt>{{$.Locale.T "diskclean.revision.mode"}}</dt><dd>{{$.Locale.Text .Mode.Text}}</dd>{{end}}
+    <dt>{{$.Locale.T "diskclean.column.state"}}</dt><dd><span class="{{.StateClass}}">{{$.Locale.Text .StateText}}</span></dd>
+    <dt>{{$.Locale.T "diskclean.rollout_review.ran"}}</dt><dd>{{$.Locale.Text .Ran}}</dd>
+    <dt>{{if .Continue}}{{$.Locale.T "diskclean.rollout_review.starts"}}{{else}}{{$.Locale.T "diskclean.rollout_review.stops"}}{{end}}</dt><dd>{{.Waiting}}</dd>
+    <dt>{{$.Locale.T "diskclean.reason"}}</dt><dd>{{.Reason}}</dd>
+  </dl>
+  <form class="action-form" method="post" action="/tenant/disk-clean/rollouts/{{.RolloutID}}/{{if .Continue}}continuations{{else}}abandonments{{end}}">
+    <input type="hidden" name="expected_control_revision" value="{{.Preview.ControlRevision}}">
+    <input type="hidden" name="expected_opened_batch" value="{{.Preview.OpenedBatch}}">
+    <input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}">
+    <input type="hidden" name="reason" value="{{.Reason}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <label><span class="field-label">{{$.Locale.T "diskclean.rollout_review.confirm_label"}}</span>
+      <input type="text" name="confirm_rollout_id" class="mono" autocomplete="off" spellcheck="false" required aria-required="true">
+    </label>
+    <div class="command-bar"><button type="submit"{{if and .Continue .Mode.Deletes}} class="danger"{{end}}>{{if .Continue}}{{$.Locale.T "diskclean.continue_review.confirm"}}{{else}}{{$.Locale.T "diskclean.abandon_review.confirm"}}{{end}}</button><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.review.cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

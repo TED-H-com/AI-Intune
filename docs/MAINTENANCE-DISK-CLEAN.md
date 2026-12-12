@@ -205,11 +205,19 @@ attention, and the embedded root summary when the agent reported one.
 The Disk cleanup page (`GET /tenant/disk-clean`, `view`) lists each scope's
 newest revision with its targets and their dry-run evidence, and the newest 50
 rollouts in the state the next reconcile would give them. Reading it writes
-nothing. Admins publish a profile and dry-run it there through the same
-operator service, preview digests and idempotency keys as the JSON API:
-`POST /tenant/disk-clean/profile-preview`, `/profiles`, `/dry-run-preview` and
-`/dry-runs`. Canary, continue and abandon stay on the JSON API and the
-`disk_clean_*` tools. Each dry-run and canary blocker names its `machine_id`.
+nothing. Admins run the whole rollout there through the same operator
+service, preview digests and idempotency keys as the JSON API:
+`POST /tenant/disk-clean/profile-preview` and `/profiles` publish,
+`/dry-run-preview` and `/dry-runs` dry-run, `/canary-preview` and `/canaries`
+open the canary, and `/rollouts/{id}/continuation-preview`, `/continuations`,
+`/abandonment-preview` and `/abandonments` continue or abandon it. Each step
+shows a review before it changes anything. The canary form offers only devices
+whose dry run of that revision passed. Continue is offered only while the
+canary has passed and nothing else is open; abandon only while no job of the
+rollout is running. The canary confirm takes the typed scope ID, and continue
+and abandon take the typed rollout ID. The abandon review names what already
+ran and how many waiting devices will not run. Each dry-run and canary blocker
+names its device.
 
 ## What this does not do
 

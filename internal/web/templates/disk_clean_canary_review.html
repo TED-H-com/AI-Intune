@@ -1,0 +1,44 @@
+{{define "disk_clean_canary_review.html"}}{{template "head" .}}
+{{with .DiskCleanCanaryReview}}
+<div class="page-heading" id="disk-clean-canary-review">
+  <div>
+    <h1>{{$.Locale.T "diskclean.canary_review.heading"}}</h1>
+    <p>{{$.Locale.T "diskclean.canary_review.summary" .Canary (len .Waiting)}}</p>
+  </div>
+</div>
+{{if .Blockers}}<div class="caveat"><b>{{$.Locale.T "diskclean.review.blocked"}}</b></div>{{end}}
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$.Locale.T "diskclean.column.scope"}}</dt><dd>{{$.Locale.Text .Scope}}</dd>
+    <dt>{{$.Locale.T "diskclean.column.revision"}}</dt><dd>{{.Revision}}<br><span class="mono small">{{.ConfigDigest}}</span></dd>
+    {{if .Mode.Text.ID}}<dt>{{$.Locale.T "diskclean.revision.mode"}}</dt><dd>{{$.Locale.Text .Mode.Text}}</dd>{{end}}
+    <dt>{{$.Locale.T "diskclean.column.canary"}}</dt><dd>{{.Canary}}</dd>
+    <dt>{{$.Locale.T "diskclean.canary_review.waiting"}}</dt><dd>{{range $i, $m := .Waiting}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}{{$m}}{{else}}{{$.Locale.T "diskclean.canary_review.none_waiting"}}{{end}}</dd>
+    <dt>{{$.Locale.T "diskclean.reason"}}</dt><dd>{{.Reason}}</dd>
+  </dl>
+  {{if .Blockers}}
+  <table>
+    <thead><tr><th>{{$.Locale.T "diskclean.column.machine"}}</th><th>{{$.Locale.T "diskclean.review.blocker"}}</th></tr></thead>
+    <tbody>{{range .Blockers}}<tr><td>{{.Machine}}</td><td>{{$.Locale.Text .Text}}</td></tr>{{end}}</tbody>
+  </table>
+  <p><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.back"}}</a></p>
+  {{else}}
+  <form class="action-form" method="post" action="/tenant/disk-clean/canaries">
+    <input type="hidden" name="scope_type" value="{{.ScopeType}}">
+    <input type="hidden" name="scope_id" value="{{.ScopeID}}">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    {{range .MachineIDs}}<input type="hidden" name="machine_id" value="{{.}}">{{end}}
+    <input type="hidden" name="canary_machine_id" value="{{.CanaryMachineID}}">
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="reason" value="{{.Reason}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <label><span class="field-label">{{$.Locale.T "diskclean.canary_review.confirm_label" .ScopeID}}</span>
+      <input type="text" name="confirm_scope_id" autocomplete="off" spellcheck="false" required aria-required="true">
+    </label>
+    <div class="command-bar"><button type="submit"{{if .Mode.Deletes}} class="danger"{{end}}>{{$.Locale.T "diskclean.canary_review.confirm" .Canary}}</button><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.review.cancel"}}</a></div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
