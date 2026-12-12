@@ -193,7 +193,7 @@ assign desired state → create jobs → run in batches → verify independently
 
 An update only changes a group's target version. No separate mechanism is needed.
 
-The navigation rail today has Dashboard, Devices, Apps, Endpoint security, Agents, Attention / Loops, Channels, Secrets, Readiness, Sign-ins, Reports, Tenant administration, and Troubleshooting + support. The table maps the product areas to their status in this repository.
+The navigation rail today has eight workloads: Dashboard, Devices, Apps, Endpoint security, Agents, Reports, Tenant administration, and Troubleshooting + support. Host readiness sits under Devices, Sign-ins under Apps, Channels and Secrets under Tenant administration, and Attention / Loops under Troubleshooting + support. The table maps the product areas to their status in this repository.
 
 | Area | What it is | Status |
 |---|---|---|

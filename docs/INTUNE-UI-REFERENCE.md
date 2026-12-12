@@ -32,17 +32,25 @@ same operator meaning:
 | Workload | AI-Intune destination | Delivered capability |
 | --- | --- | --- |
 | 儀表板 | `/` | Fleet status, findings, deployment summary |
-| 裝置 | `/machines` | Roster, enrollment, lifecycle, monitor, updates |
-| 應用程式 | `/apps` | Catalog, packages, profiles, assignments, deployments |
+| 裝置 | `/machines` | Roster, enrollment, configuration, compliance, host readiness, lifecycle, monitor, updates |
+| 應用程式 | `/apps` | Catalog, packages, profiles, assignments, CLI sign-ins, deployments |
 | 端點安全性 | `/settings/tailnet` | Verified operator/network boundary evidence |
 | 代理程式 | `/jobs` | Agent work, lease, event and verification activity |
-| 報告 | `/reports/changes` | Changes, ticket usage and audit records |
-| 租用戶管理 | `/tenant/maintenance` | Retention, restore drills, disk cleanup, service maintenance and the verifier registry |
-| 疑難排解 + 支援 | `/machines/diagnostics` | Device diagnostic preview and execution |
+| 報告 | `/reports` | Checks, changes, ticket usage, enrollment, software, install and publication reports, audit records |
+| 租用戶管理 | `/tenant/maintenance` | Retention, restore drills, offline alerts, notification channels, disk policies, cleanup and approvals, schedules, certificates, secrets, the verifier registry and data disclosure |
+| 疑難排解 + 支援 | `/machines/diagnostics` | Device diagnostic preview and execution, loop attention |
 
 Do not advertise a workload merely to match Intune. Users, groups, compliance
 policy and other Intune areas enter navigation only when their complete
 AI-Intune workflows exist.
+
+The primary rail shows these eight workloads and nothing else. Every console
+page belongs to exactly one of them and keeps it selected; `navPlaces` in
+`internal/web/navigation.go` is that table, and a test walks every registered
+console route against it. A workload's second rail lists only its own pages,
+so following a rail link never moves the primary selection. Host readiness sits
+under 裝置, Sign-ins under 應用程式, Channels and Secrets under 租用戶管理, and
+Attention / Loops under 疑難排解 + 支援.
 
 ## Interaction contract
 
