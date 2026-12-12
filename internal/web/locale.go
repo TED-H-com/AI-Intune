@@ -93,6 +93,11 @@ var localizedTemplates = map[string]bool{
 	"tailnet.html":                             true,
 	"tailnet_ignore_review.html":               true,
 	"verifier_assignment_review.html":          true,
+
+	"jobs.html":                    true,
+	"job.html":                     true,
+	"diagnostics.html":             true,
+	"diagnostic_noop_preview.html": true,
 }
 
 // englishTemplates are the page templates written only in English. Their main

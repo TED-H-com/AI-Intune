@@ -282,13 +282,15 @@ func TestIndependentEvidenceCopyReportsEvidenceNotAConclusion(t *testing.T) {
 		string(store.IndependentStale), string(store.IndependentFailed),
 		string(store.IndependentReleaseUnreported), string(store.IndependentPassed),
 	} {
-		label := independentVerdictLabel(verdict)
-		if label == verdict {
-			t.Errorf("verdict %q has no sentence of its own", verdict)
+		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+			label := mustTextOf(t, independentVerdictText(verdict), locale)
+			if label == verdict {
+				t.Errorf("verdict %q has no sentence of its own", verdict)
+			}
+			surfaces["independentVerdictText("+verdict+") ("+string(locale)+")"] = label
 		}
-		surfaces["independentVerdictLabel("+verdict+")"] = label
 	}
-	if independentVerdictLabel("not-a-verdict") != "not-a-verdict" {
+	if mustTextOf(t, independentVerdictText("not-a-verdict"), navigationLocaleTraditionalChinese) != "not-a-verdict" {
 		t.Error("an unknown verdict must not be given one of the six sentences")
 	}
 	// The deployment page's independent section reads its words from the
@@ -302,6 +304,17 @@ func TestIndependentEvidenceCopyReportsEvidenceNotAConclusion(t *testing.T) {
 		"deployment.verdict.digest_mismatch", "deployment.verdict.release_mismatch",
 		"deployment.verdict.release_unreported", "deployment.verdict.stale",
 		"deployment.verdict.failed", "deployment.verdict.passed",
+		// The job page's independent section.
+		"jobs.independent.heading", "jobs.independent.counts", "jobs.independent.expected_version",
+		"jobs.independent.times", "jobs.independent.producer", "jobs.independent.observed_digest",
+		"jobs.independent.observed_version", "jobs.independent.same", "jobs.independent.different",
+		"jobs.independent.different_expected", "jobs.independent.expected", "jobs.independent.not_reported",
+		"jobs.independent.truncated", "jobs.assignments.heading", "jobs.assignments.verifier",
+		"jobs.assignments.domain", "jobs.assignments.time", "jobs.assignments.assigned",
+		"jobs.assignments.reported", "jobs.assignments.empty", "jobs.assignments.assign",
+		"jobs.assignments.option", "jobs.assignments.preview", "jobs.verification.command",
+		"jobs.verification.exit_code", "jobs.verification.stdout", "jobs.verification.stderr",
+		"jobs.not_recorded_inline", "jobs.not_applicable", "jobs.filter.state", "jobs.reason",
 	} {
 		m, ok := messages[id]
 		if !ok {
@@ -315,13 +328,15 @@ func TestIndependentEvidenceCopyReportsEvidenceNotAConclusion(t *testing.T) {
 		operator.JobAssignmentReported, operator.JobAssignmentProducerRevoked,
 		operator.JobAssignmentWaitingForJob, operator.JobAssignmentAwaitingReport,
 	} {
-		label := assignmentStateLabel(state)
-		if label == state {
-			t.Errorf("assignment state %q has no sentence of its own", state)
+		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+			label := mustTextOf(t, assignmentStateText(state), locale)
+			if label == state {
+				t.Errorf("assignment state %q has no sentence of its own", state)
+			}
+			surfaces["assignmentStateText("+state+") ("+string(locale)+")"] = label
 		}
-		surfaces["assignmentStateLabel("+state+")"] = label
 	}
-	if assignmentStateLabel("not-a-state") != "not-a-state" {
+	if mustTextOf(t, assignmentStateText("not-a-state"), navigationLocaleTraditionalChinese) != "not-a-state" {
 		t.Error("an unknown assignment state must not be given one of the four sentences")
 	}
 
@@ -426,7 +441,7 @@ func TestThePassedSentenceNeverClaimsADigestComparisonThatDidNotHappen(t *testin
 	if verdict != store.IndependentPassed {
 		t.Fatalf("沒回報 digest 的通過列算出 %q，這支測試盯的是 passed 那一句", verdict)
 	}
-	label := independentVerdictLabel(string(verdict))
+	label := mustTextOf(t, independentVerdictText(string(verdict)), navigationLocaleTraditionalChinese)
 	for _, claim := range []string{"digest 與這張工作單相同", "digest 相同", "digest 一致", "digest 相符"} {
 		if strings.Contains(label, claim) {
 			t.Fatalf("passed 的句子說「%s」，但落到 passed 的列可以一個 digest 都沒回報。\n實際句子：%s",

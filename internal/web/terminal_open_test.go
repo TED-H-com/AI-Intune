@@ -86,7 +86,7 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		attachTerminalLink(t, s, machineID)
 		const sessionID = "session-missing-machine"
 		rec := postTerminalOpen(t, s, machineID, terminalOpenForm(sessionID, "key-missing-machine"), nil)
-		assertTerminalOpenRefusal(t, rec, machineID, http.StatusNotFound, "名冊上沒有這台機器。")
+		assertTerminalOpenRefusal(t, rec, machineID, http.StatusNotFound, "名冊裡找不到這台機器。")
 		if strings.Contains(rec.Body.String(), "找不到 machine") {
 			t.Fatalf("page copied the ledger detail:\n%s", rec.Body.String())
 		}
@@ -318,6 +318,8 @@ func postTerminalOpen(t *testing.T, s *Server, machineID string, form url.Values
 	req := httptest.NewRequest(http.MethodPost, "/machines/"+machineID+"/terminals", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", terminalOpenUserAgent)
+	// The refusal tests read the Traditional Chinese page.
+	req.Header.Set("Accept-Language", "zh-Hant")
 	req.RemoteAddr = "100.64.200.2:54321"
 	if principal == nil {
 		copied := terminalOpenPrincipal()
@@ -350,7 +352,7 @@ func assertTerminalOpenRefusal(t *testing.T, rec *httptest.ResponseRecorder, mac
 		t.Fatalf("refusal redirected to %s", loc)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "<h1>"+terminalOpenRefused+"</h1>") || !strings.Contains(body, detail) {
+	if !strings.Contains(body, "<h1>沒有開啟終端</h1>") || !strings.Contains(body, detail) {
 		t.Fatalf("refusal missing headline or %q:\n%s", detail, body)
 	}
 	back := `href="/machines/` + machineID + `"`

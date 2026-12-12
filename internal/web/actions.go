@@ -1204,6 +1204,13 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeVerifierAlreadyRevoked:      localized("verifiers.refusal.already_revoked"),
 	store.OperatorCodeVerifierPreviewStale:        localized("action.refusal.preview_stale"),
 
+	// Diagnostics and other job-creating flows.
+	store.OperatorCodeBadDiagnosticTimeout: localized("jobs.diagnostics.refusal.timeout_range",
+		store.OperatorDiagnosticNoopMinTimeoutSeconds, store.OperatorDiagnosticNoopMaxTimeoutSeconds),
+	store.OperatorCodeDiagnosticPreviewStale: localized("action.refusal.preview_stale"),
+	store.OperatorCodeAgentExecutionUnknown:  localized("jobs.diagnostics.blocker.execution_unknown"),
+	store.OperatorCodeAgentExecutionDisabled: localized("jobs.diagnostics.blocker.execution_disabled"),
+
 	"MACHINE_MONITOR_ONLY":                                 localized("flows.refusal.monitor_only"),
 	store.OperatorCodeMachineRetired:                       localized("flows.refusal.machine_retired"),
 	store.OperatorCodeNeverObserved:                        localized("flows.refusal.never_observed"),

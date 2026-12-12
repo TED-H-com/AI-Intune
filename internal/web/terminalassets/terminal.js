@@ -9,10 +9,15 @@
 (function () {
   var status = document.getElementById("terminal-status");
   var container = document.getElementById("terminal");
-  var openedMessage = "這個終端已開啟，可以輸入。";
-  var closedMessage = "這個終端的連線已結束，未再接受輸入。請回到機器頁重新開啟。";
-  var unavailableMessage = "這個終端沒有開啟，未再接受輸入。請回到機器頁重新開啟。";
-  var malformedMessage = "這個終端收到無法顯示的內容，已停止接受輸入。請回到機器頁重新開啟。";
+  // The page's own sentences come from data attributes the Hub renders in the
+  // page's language, so this file stays static and its CSP hash stays fixed.
+  function pageText(name) {
+    return status ? status.getAttribute("data-" + name) || "" : "";
+  }
+  var openedMessage = pageText("opened");
+  var closedMessage = pageText("closed");
+  var unavailableMessage = pageText("unavailable");
+  var malformedMessage = pageText("malformed");
   // 32 KiB is the raw byte budget before base64. A paste is how an operator
   // produces one oversized frame, so the bytes are split and sent in order.
   var maxInputBytes = 32 * 1024;
@@ -27,7 +32,7 @@
   var impactElement = document.getElementById("terminal-impact");
   var idleTimeoutMs = impactElement ? parseInt(impactElement.getAttribute("data-idle-timeout-ms") || "0", 10) : 0;
   var idleWarningTimer = null;
-  var idleWarningMessage = "注意：終端將在 2 分鐘後因閒置而自動關閉。";
+  var idleWarningMessage = pageText("idle-warning");
 
   function show(text) {
     status.textContent = text;
@@ -222,7 +227,7 @@
         settle(malformedMessage);
         return;
       }
-      settle("這個終端已結束，結束代碼 " + String(message.code) + "，未再接受輸入。請回到機器頁重新開啟。");
+      settle(pageText("exited").replace("{code}", String(message.code)));
       return;
     }
     if (message.type === "error") {

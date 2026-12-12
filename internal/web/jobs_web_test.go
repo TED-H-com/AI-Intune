@@ -44,7 +44,7 @@ func TestGlobalJobsPageShowsCanonicalQueueWithoutLeaseToken(t *testing.T) {
 
 	tables := []string{"jobs", "job_events", "verification_results", "audit_log"}
 	before := tableCounts(t, st, tables...)
-	body := get(t, s, "/jobs")
+	body := getInLanguage(t, s, "/jobs", "zh-Hant")
 	after := tableCounts(t, st, tables...)
 
 	for _, want := range []string{
@@ -70,7 +70,7 @@ func TestJobDetailKeepsTheJobsSidebarEntryDiscoverable(t *testing.T) {
 	s, st := newServer(t)
 	machineID := enroll(t, st, "job-detail-sidebar", time.Now().UTC())
 	jobID := createJobForJobsPage(t, st, machineID)
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(body, `href="/jobs" class="nav-item on"`) {
 		t.Fatalf("job detail did not keep the Jobs sidebar entry selected: %s", body)
 	}
@@ -84,7 +84,7 @@ func TestJobDetailKeepsTheJobsSidebarEntryDiscoverable(t *testing.T) {
 
 func TestGlobalJobsPageDistinguishesTrueZeroAndEmptyFilter(t *testing.T) {
 	s, st := newServer(t)
-	if body := get(t, s, "/jobs"); !strings.Contains(body, "還沒有任何工作單。") {
+	if body := getInLanguage(t, s, "/jobs", "zh-Hant"); !strings.Contains(body, "還沒有任何工作單。") {
 		t.Fatalf("empty job ledger did not state true zero: %s", body)
 	}
 
@@ -92,13 +92,13 @@ func TestGlobalJobsPageDistinguishesTrueZeroAndEmptyFilter(t *testing.T) {
 	second := enroll(t, st, "job-filter-second", time.Now().UTC())
 	firstJob := createJobForJobsPage(t, st, first)
 	secondJob := createJobForJobsPage(t, st, second)
-	body := get(t, s, "/jobs?machine_id="+first)
+	body := getInLanguage(t, s, "/jobs?machine_id="+first, "zh-Hant")
 	if !strings.Contains(body, firstJob[:8]) || strings.Contains(body, secondJob[:8]) ||
 		!strings.Contains(body, "清除篩選") {
 		t.Fatalf("machine filter did not preserve exact scope: %s", body)
 	}
 
-	body = get(t, s, "/jobs?machine_id="+first+"&state=succeeded")
+	body = getInLanguage(t, s, "/jobs?machine_id="+first+"&state=succeeded", "zh-Hant")
 	if !strings.Contains(body, "目前篩選沒有符合的工作單。") {
 		t.Fatalf("empty filtered result was presented as an empty ledger: %s", body)
 	}
@@ -110,8 +110,8 @@ func TestGlobalJobsPageCursorMovesForwardWithoutRepeatingRows(t *testing.T) {
 	firstID := createJobForJobsPage(t, st, machineID)
 	secondID := createJobForJobsPage(t, st, machineID)
 
-	firstPage := get(t, s, "/jobs?machine_id="+url.QueryEscape(machineID)+
-		"&state=not_started&resource_kind=diagnostic&resource_id=noop&limit=1")
+	firstPage := getInLanguage(t, s, "/jobs?machine_id="+url.QueryEscape(machineID)+
+		"&state=not_started&resource_kind=diagnostic&resource_id=noop&limit=1", "zh-Hant")
 	nextPattern := regexp.MustCompile(`rel="next" href="([^"]+)"`)
 	match := nextPattern.FindStringSubmatch(firstPage)
 	if len(match) != 2 {
@@ -210,7 +210,7 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"跨故障域證據", "absent", "沒有第二個 producer 為這張工作單寫過證據",
 	} {
@@ -231,7 +231,7 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body = get(t, s, "/jobs/"+jobID)
+	body = getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"passed", "第二個 producer 回報的規則全部通過",
 		"verified_at（verifier）", "received_at（Hub）",
@@ -246,7 +246,7 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 	if err := st.RevokeVerifier(verifier.VerifierID, verifier.Revision, now); err != nil {
 		t.Fatal(err)
 	}
-	body = get(t, s, "/jobs/"+jobID)
+	body = getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"producer_revoked", "寫過這些證據的 producer 都已撤銷", "state revoked",
 	} {
@@ -284,7 +284,7 @@ func TestJobPageShowsADigestClashAsItsOwnVerdict(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"digest_mismatch", "看到的 artifact digest 與這張工作單的不同", "與工作單不同", otherDigest,
 	} {
@@ -314,7 +314,7 @@ func TestJobPageShowsIndependentCurrentReleaseMismatch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/jobs/"+jobID)
+	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"release_mismatch", "看到的 OpenClaw 版本與這張工作單的不同",
 		"2026.6.9", "預期 2026.6.10",
@@ -356,8 +356,8 @@ func TestTheAssignmentStateColumnSaysTheseExactWords(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := assignmentStateLabel(test.state); got != test.wantLabel {
-				t.Errorf("assignmentStateLabel(%q)=%q, want %q", test.state, got, test.wantLabel)
+			if got := mustTextOf(t, assignmentStateText(test.state), navigationLocaleTraditionalChinese); got != test.wantLabel {
+				t.Errorf("assignmentStateText(%q) in zh-Hant=%q, want %q", test.state, got, test.wantLabel)
 			}
 			// 「還沒發出」與「已經發出在等回報」現在同色是現況，不是結論。
 			if got := assignmentStateClass(test.state); got != test.wantClass {
