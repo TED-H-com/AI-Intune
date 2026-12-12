@@ -10,7 +10,7 @@ import (
 
 func TestOfflineAlertSettingsWebReviewApplyAndReplay(t *testing.T) {
 	s, st := newServer(t)
-	body := get(t, s, offlineAlertsBack)
+	body := getInLanguage(t, s, offlineAlertsBack, "zh-Hant")
 	for _, want := range []string{"離線通知", "10 分鐘", "僅監看", "已退役", "每日早報", `action="/tenant/offline-alerts/preview"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
@@ -53,7 +53,7 @@ func TestOfflineAlertSettingsMalformedFormsUseTheirOwnErrorAndAudit(t *testing.T
 		{"minutes": {"not-an-integer"}},
 		{"minutes": {"5"}, "expected_revision": {"invalid"}},
 	} {
-		rec := postForm(t, s, offlineAlertsBack+"/apply", form)
+		rec := postFormInLanguage(t, s, offlineAlertsBack+"/apply", form, "zh-Hant")
 		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "無法變更離線通知") || strings.Contains(rec.Body.String(), "Unable to complete disk operation") {
 			t.Fatalf("wrong form error: %d %s", rec.Code, rec.Body.String())
 		}

@@ -1,6 +1,8 @@
 package web
 
 import (
+	"html"
+
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
@@ -260,14 +262,87 @@ func TestSchedulePreviewPageListsTheStoresUpcomingRuns(t *testing.T) {
 	p := scheduleWebPrincipal()
 	w := diskWebRequest(t, s, "POST", schedulesBack+"/preview", scheduleTestForm(machine), p, false)
 	body := w.Body.String()
-	if w.Code != 200 || strings.Count(body, "EST · ")+strings.Count(body, "EDT · ") != store.ScheduleUpcomingRuns || strings.Contains(body, "Disabled · 不會執行") {
+	disabled := mustText(t, navigationLocaleEnglish, "schedules.next.disabled")
+	if w.Code != 200 || strings.Count(body, "EST · ")+strings.Count(body, "EDT · ") != store.ScheduleUpcomingRuns || strings.Contains(body, disabled) {
 		t.Fatal(w.Code, body)
 	}
 	form := scheduleTestForm(machine)
 	form.Set("enabled", "false")
 	w = diskWebRequest(t, s, "POST", schedulesBack+"/preview", form, p, false)
 	body = w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, "Disabled · 不會執行") || strings.Contains(body, "EST · ") || strings.Contains(body, "EDT · ") {
+	if w.Code != 200 || !strings.Contains(body, disabled) || strings.Contains(body, "EST · ") || strings.Contains(body, "EDT · ") {
 		t.Fatal(w.Code, body)
+	}
+}
+
+// TestDisabledScheduleShowsNoNextRun: a disabled schedule does not run, so its
+// preview, the schedule list and its own page show no next run time.
+func TestDisabledScheduleShowsNoNextRun(t *testing.T) {
+	s, st := newServer(t)
+	machine := onlineMachine(t, st, "Probe machine")
+	enabled := true
+	now := time.Now().UTC()
+	if err := st.RecordCheckin(machine, model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: now, JobsEnabled: &enabled, ScriptV1: true}, now); err != nil {
+		t.Fatal(err)
+	}
+	newYork, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The form's schedule runs at noon in New York, so the next run an
+	// enabled copy would show is today's or tomorrow's noon there.
+	var slots []string
+	for day := 0; day < 2; day++ {
+		y, m, d := now.In(newYork).AddDate(0, 0, day).Date()
+		noon := time.Date(y, m, d, 12, 0, 0, 0, newYork)
+		slots = append(slots, noon.UTC().Format(time.RFC3339), noon.Format(time.RFC3339), noon.Format("2006-01-02 15:04"))
+	}
+	p := scheduleWebPrincipal()
+	form := scheduleTestForm(machine)
+	form.Set("enabled", "false")
+	preview := scheduleRequestInLanguage(t, s, "POST", schedulesBack+"/preview", form, p, "en")
+	if preview.Code != http.StatusOK {
+		t.Fatal(preview.Code, preview.Body.String())
+	}
+	applied := diskWebRequest(t, s, "POST", schedulesBack+"/apply", diskWebHidden(t, preview.Body.String(), "request", "operation", "preview_digest", "idempotency_key", "expected_revision", "confirm"), p, false)
+	if applied.Code != http.StatusSeeOther {
+		t.Fatal(applied.Code, applied.Body.String())
+	}
+	pages := map[string]string{
+		"preview": preview.Body.String(),
+		"list":    scheduleRequestInLanguage(t, s, "GET", schedulesBack, nil, p, "en").Body.String(),
+		"detail":  scheduleRequestInLanguage(t, s, "GET", applied.Header().Get("Location"), nil, p, "en").Body.String(),
+	}
+	for name, body := range pages {
+		for _, slot := range slots {
+			if strings.Contains(body, slot) {
+				t.Errorf("the %s of a disabled schedule shows the next run %s", name, slot)
+			}
+		}
+	}
+	disabled := mustText(t, navigationLocaleEnglish, "schedules.next.disabled")
+	for name, body := range pages {
+		if !strings.Contains(html.UnescapeString(body), disabled) {
+			t.Errorf("the %s of a disabled schedule does not say %q", name, disabled)
+		}
+	}
+}
+
+// TestScheduleFormOffersWriteScriptsOnlyToAdmins: an Operate user is not
+// shown write scripts as dead options; an Admin can pick them.
+func TestScheduleFormOffersWriteScriptsOnlyToAdmins(t *testing.T) {
+	s, _ := newServer(t)
+	admin := diskWebPrincipal(true, false, "")
+	names, _ := operatorauth.NamesForPrefix("example.com/cap/clawctl")
+	admin.GrantedCapabilities.Operate = names.Operate
+	for _, test := range []struct {
+		name  string
+		p     operatorauth.Principal
+		write bool
+	}{{"operator", scheduleWebPrincipal(), false}, {"administrator", admin, true}} {
+		body := diskWebRequest(t, s, "GET", schedulesBack+"/new", nil, test.p, false).Body.String()
+		if got := strings.Contains(body, `value="bat-sweep-report-v1"`); got != test.write || strings.Contains(body, "disabled>") {
+			t.Errorf("%s form offers write scripts = %v (want %v) or shows a disabled option", test.name, got, test.write)
+		}
 	}
 }
