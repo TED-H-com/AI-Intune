@@ -34,6 +34,7 @@ var localizedTemplates = map[string]bool{
 	"enrollment.html":                true,
 	"enrollment_preview.html":        true,
 	"enrollment_limit_review.html":   true,
+	"machine.html":                   true,
 	"revoke_token_preview.html":      true,
 	"token.html":                     true,
 }

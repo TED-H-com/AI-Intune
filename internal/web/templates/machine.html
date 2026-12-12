@@ -1,9 +1,9 @@
 {{define "machine.html"}}{{template "head" .}}
-{{if not .ExecutionPolicy.MonitorOnly}}<p><a href="/signins">Manage CLI sign-ins</a></p>{{end}}
+{{if not .ExecutionPolicy.MonitorOnly}}<p><a href="/signins">{{$.Locale.T "machine.signins_link"}}</a></p>{{end}}
 {{template "execution-policy-panel" .ExecutionPolicy}}
 {{$md := .MachineDetail}}{{$m := .Machine}}{{$c := .MachineConnect}}{{$mon := $md.Monitor}}
 
-<div class="page-heading section-anchor" id="machine-overview" tabindex="-1" lang="{{$.Locale.Tag}}"><div>
+<div class="page-heading section-anchor" id="machine-overview" tabindex="-1"><div>
   {{if $m.RetiredAt}}
   <h1>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T "machine.retired")}}</h1>
   <p>{{$.Locale.T "machine.retired_summary" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
@@ -16,21 +16,20 @@
 </div></div>
 {{template "readiness-panel" .Readiness}}
 {{template "disk-setup-panel" .DiskSetup}}
-<p><a href="/readiness">Fleet readiness</a></p>
-<p><a href="?view=bot">Bot view</a></p>
-<p><a href="#oom-kills">Recent OOM kills</a></p>
+<p><a href="/readiness">{{$.Locale.T "machine.readiness_link"}}</a></p>
+<p><a href="?view=bot">{{$.Locale.T "machine.bot_link"}}</a></p>
+<p><a href="#oom-kills">{{$.Locale.T "machine.oom.heading"}}</a></p>
 
 {{if eq $md.Judgement.State "Degraded"}}
-<div class="panel" id="attention-next-action"><h2>Next steps</h2>
-<p>Review the findings below and their observation times before acting. Check the affected service logs for agent or workload findings; use Disk usage and safe cleanup for disk findings. For login findings, ask the assigned service user to sign in through the provider's normal flow. After repair, wait for a fresh observation and confirm the reason clears.</p>
-<p><a href="#oom-kills">Review recent OOM kills and memory pressure</a>.</p>
-<p>State reflects the latest workload reports. Review the affected workload and the impact of each action before approving changes.</p></div>
+<div class="panel" id="attention-next-action"><h2>{{$.Locale.T "machine.next.heading"}}</h2>
+<p>{{$.Locale.T "machine.next.review"}}</p>
+<p><a href="#oom-kills">{{$.Locale.T "machine.next.oom"}}</a></p>
+<p>{{$.Locale.T "machine.next.approve"}}</p></div>
 {{end}}
 
 {{template "loop_episodes" .}}
 
 {{if $md.Judgement.Findings.Total}}
-<div lang="{{$.Locale.Tag}}">
 <h2>{{if $m.RetiredAt}}{{$.Locale.T "machine.findings.retained"}}{{else}}{{$.Locale.T "machine.findings.heading"}}{{end}}</h2>
 <div class="panel">
   {{if $m.RetiredAt}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.recomputed"}}</p>{{end}}
@@ -47,12 +46,10 @@
   {{end}}
   </ul>
 </div>
-</div>
 {{end}}
 
 {{template "disk_growth_panel" .DiskGrowth}}
-<p><a href="/machines/{{$m.MachineID}}/disk">Disk usage and safe cleanup →</a></p>
-<div lang="{{$.Locale.Tag}}">
+<p><a href="/machines/{{$m.MachineID}}/disk">{{$.Locale.T "machine.disk_link"}}</a></p>
 <h2 id="monitor" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.checkin.heading"}}</h2>
 <div class="panel">
   {{if .Strip}}
@@ -98,7 +95,7 @@
       {{if .Schedule.Overdue}} <span class="st amber">{{$.Locale.T "machine.checkin.overdue"}}</span>{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.checkin.unreachable_at"}}</th><td>
-      {{.Schedule.UnreachableAt.Local.Format "15:04:05"}} —— {{$.Locale.Text .Schedule.Countdown}}
+      {{.Schedule.UnreachableAt.Local.Format "15:04:05"}} {{$.Locale.T "machine.separator"}} {{$.Locale.Text .Schedule.Countdown}}
     </td></tr>
     {{end}}
     <tr><th>{{$.Locale.T "machine.checkin.clock_skew"}}</th><td>
@@ -129,16 +126,14 @@
     {{with .LatestMachineCheckin}}
     <tr><th>{{$.Locale.T "machine.checkin.agent_version"}}</th><td class="mono">{{with .AgentVersion}}{{.Text}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.checkin.agent_sequence"}}</th><td class="mono">
-      seq={{with .AgentSeq}}{{deref .}}{{else}}unknown{{end}} · uptime={{with .UptimeSeconds}}{{deref .}}s{{else}}unknown{{end}}
+      {{$seq := $.Locale.T "machine.checkin.unmeasured"}}{{with .AgentSeq}}{{$seq = deref .}}{{end}}{{$uptime := $.Locale.T "machine.checkin.unmeasured"}}{{with .UptimeSeconds}}{{$uptime = printf "%ds" (deref .)}}{{end}}{{$.Locale.T "machine.checkin.sequence_uptime" $seq $uptime}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.checkin.boot_id"}}</th><td class="mono">{{with .BootID}}{{.Text}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td></tr>
     {{end}}
   </tbody>
   </table>
 </div>
-</div>
 
-<div lang="{{$.Locale.Tag}}">
 <h2 id="properties" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.identity.heading"}}</h2>
 <div class="panel">
   {{if gt $md.IdentityHints.Total 1}}
@@ -177,42 +172,40 @@
     </td></tr>
     <tr><th>{{$.Locale.T "machine.identity.os"}}</th><td class="mono">{{.OS.Text}} {{.Arch.Text}} · {{.Kernel.Text}}</td></tr>
     <tr><th>{{$.Locale.T "machine.identity.user"}}</th><td class="mono">{{.UnixUser.Text}}</td></tr>
-    <tr><th>{{$.Locale.T "machine.identity.lan"}}</th><td class="mono">{{range .LANIPv4.Items}}<div>{{.}}</div>{{else}}{{$.Locale.T "machine.identity.lan_none"}}{{end}}{{if .LANIPv4.Invalid}}<span class="small dim">{{$.Locale.T "machine.identity.lan_invalid" .LANIPv4.Invalid}}</span>{{end}}{{if .LANIPv4.Truncated}}<span class="small dim">{{$.Locale.T "machine.identity.truncated"}}</span>{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.identity.lan"}}</th><td class="mono">{{range .LANIPv4.Items}}<div>{{.}}</div>{{else}}{{$.Locale.T "machine.identity.lan_none"}}{{end}}{{if .LANIPv4.Invalid}}<span class="small dim">{{$.Locale.T "machine.identity.lan_invalid" .LANIPv4.Invalid}}</span>{{end}}{{if .LANIPv4.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.identity.tailscale"}}</th><td class="mono">{{with .TailscaleIP}}{{.Text}}{{else}}—{{end}}</td></tr>
   </tbody>
   </table>
   {{end}}
   {{end}}
 </div>
-</div>
 
-<h2 id="oom-kills">Recent OOM kills</h2>
+<h2 id="oom-kills">{{$.Locale.T "machine.oom.heading"}}</h2>
 <div class="panel">
-  <p>Last hour, up to 64 events. Review service memory limits and workload demand before restarting affected services. Missing attribution is unavailable.</p>
+  <p>{{$.Locale.T "machine.oom.summary"}}</p>
   {{if .OOMKills}}
   <table>
-    <thead><tr><th>Time (UTC)</th><th>Source</th><th>Unit / container</th><th>Process</th><th>Memory pressure avg10</th><th>Counter delta</th></tr></thead>
+    <thead><tr><th>{{$.Locale.T "machine.oom.time"}}</th><th>{{$.Locale.T "machine.oom.source"}}</th><th>{{$.Locale.T "machine.oom.unit"}}</th><th>{{$.Locale.T "machine.oom.process"}}</th><th>{{$.Locale.T "machine.oom.pressure"}}</th><th>{{$.Locale.T "machine.oom.delta"}}</th></tr></thead>
     <tbody>
     {{range .OOMKills}}
       <tr>
         <td>{{.Time.UTC.Format "2006-01-02 15:04:05"}}</td>
         <td>{{.Source}}</td>
-        <td>{{if .Unit}}{{.Unit}}{{else}}Unknown{{end}}</td>
-        <td>{{if .Process}}{{.Process}}{{else}}Unknown{{end}}</td>
-        <td>{{if .PressureAvg10}}{{.PressureAvg10}}%{{else}}Unavailable{{end}}</td>
+        <td>{{if .Unit}}{{.Unit}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td>
+        <td>{{if .Process}}{{.Process}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td>
+        <td>{{if .PressureAvg10}}{{.PressureAvg10}}%{{else}}{{$.Locale.T "machine.oom.unavailable"}}{{end}}</td>
         <td>{{if .Count}}{{.Count}}{{else}}—{{end}}</td>
       </tr>
     {{end}}
     </tbody>
   </table>
-  <p class="small dim">memcg rows show counter deltas at observation time, not exact kill times. They can overlap kernel evidence; do not sum rows. oomd kills a cgroup and does not establish an individual process.</p>
+  <p class="small dim">{{$.Locale.T "machine.oom.memcg_note"}}</p>
   {{else}}
-  <p>No recent OOM kills reported. <a href="/updates">Review agent version</a> and check access to the system journal and cgroup counters.</p>
+  <p>{{$.Locale.T "machine.oom.none"}}<a href="/updates">{{$.Locale.T "machine.oom.version_link"}}</a>{{$.Locale.T "machine.oom.access"}}</p>
   {{end}}
 </div>
 
 {{if $md.Resources.Observed}}
-<div lang="{{$.Locale.Tag}}">
 <h2>{{$.Locale.T "machine.resources.heading"}}</h2>
 <div class="panel">
   {{if not $md.Resources.Decoded}}
@@ -235,305 +228,299 @@
   {{end}}
   {{end}}
 </div>
-</div>
 {{end}}
 
 {{$e := .MachineEvidence}}
-<h2 id="apps-and-credentials" class="section-anchor" tabindex="-1">OpenClaw</h2>
+<h2 id="apps-and-credentials" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.openclaw.heading"}}</h2>
 <div class="panel">
 {{if not $e.OpenClaw.Observed}}
-  <p class="empty">還沒收到這台的 OpenClaw 觀測。</p>
+  <p class="empty">{{$.Locale.T "machine.openclaw.not_observed"}}</p>
 {{else if not $e.OpenClaw.Decoded}}
-  <p class="st amber">OpenClaw 觀測無效。</p>
+  <p class="st amber">{{$.Locale.T "machine.openclaw.invalid"}}</p>
 {{else}}
   {{with $e.OpenClaw.ObservedAt}}
-  <p class="small dim" style="margin-top:0">measured_at（agent） {{.MeasuredAt.Local.Format "2006-01-02 15:04:05"}}；received_at（Hub） {{.ReceivedAt.Local.Format "2006-01-02 15:04:05"}}。</p>
+  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.openclaw.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   {{end}}
   <table><tbody>
-    <tr><th style="width:190px">是否存在</th><td>{{if $e.OpenClaw.Present}}是{{else}}否{{end}}</td></tr>
-    {{with $e.OpenClaw.Reason}}<tr><th>觀測說明</th><td class="small">{{.Text}}</td></tr>{{end}}
-    <tr><th style="width:190px">CLI 版本</th><td class="mono">{{with $e.OpenClaw.CLIVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
-    <tr><th>gateway 版本</th><td class="mono">{{with $e.OpenClaw.GatewayVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
-    <tr><th>upstream 版本</th><td class="mono">{{with $e.OpenClaw.UpstreamVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
+    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.present"}}</th><td>{{if $e.OpenClaw.Present}}{{$.Locale.T "machine.yes"}}{{else}}{{$.Locale.T "machine.no"}}{{end}}</td></tr>
+    {{with $e.OpenClaw.Reason}}<tr><th>{{$.Locale.T "machine.openclaw.reason"}}</th><td class="small">{{.Text}}</td></tr>{{end}}
+    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.cli_version"}}</th><td class="mono">{{with $e.OpenClaw.CLIVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.gateway_version"}}</th><td class="mono">{{with $e.OpenClaw.GatewayVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.upstream_version"}}</th><td class="mono">{{with $e.OpenClaw.UpstreamVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
   </tbody></table>
-  {{with $e.OpenClaw.CLIVersionRaw}}<p class="small dim">CLI 版本輸出</p><pre class="copy">{{.Text}}</pre>{{if .Truncated}}<p class="small dim">（已截斷）</p>{{end}}{{end}}
+  {{with $e.OpenClaw.CLIVersionRaw}}<p class="small dim">{{$.Locale.T "machine.openclaw.cli_version_raw"}}</p><pre class="copy">{{.Text}}</pre>{{if .Truncated}}<p class="small dim">{{$.Locale.T "machine.truncated"}}</p>{{end}}{{end}}
 
-  <h3 style="margin-top:18px">安裝與執行</h3>
+  <h3 style="margin-top:18px">{{$.Locale.T "machine.openclaw.install.heading"}}</h3>
   {{with $e.OpenClaw.Install}}
   <table><tbody>
-    <tr><th style="width:190px">unit 檔</th><td>
-      {{if .UnitFound}}已找到{{if .DropInCount}}；另有 {{.DropInCount}} 個 drop-in{{end}}
-      {{else}}<span class="dim">沒有找到{{with .UnitReason}}：{{.Text}}{{end}}</span>{{end}}
+    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.unit_file"}}</th><td>
+      {{if .UnitFound}}{{$.Locale.T "machine.openclaw.found"}}{{if .DropInCount}}{{$.Locale.T "machine.openclaw.drop_ins" .DropInCount}}{{end}}
+      {{else}}<span class="dim">{{with .UnitReason}}{{$.Locale.T "machine.openclaw.not_found_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.not_found"}}{{end}}</span>{{end}}
     </td></tr>
-    <tr><th>KillMode</th><td class="mono">{{with .KillMode}}{{.Text}}{{else}}—{{end}}</td></tr>
-    <tr><th>重啟計數</th><td>{{with .NRestarts}}{{deref .}}{{else}}沒有量到{{end}}</td></tr>
-    <tr><th>node</th><td>
-      <span class="mono">{{with .NodeVersion}}{{.Text}}{{else}}讀不到版本{{end}}</span>
+    <tr><th>{{$.Locale.T "machine.openclaw.kill_mode"}}</th><td class="mono">{{with .KillMode}}{{.Text}}{{else}}—{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.restarts"}}</th><td>{{with .NRestarts}}{{deref .}}{{else}}{{$.Locale.T "machine.openclaw.not_measured"}}{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.node"}}</th><td>
+      <span class="mono">{{with .NodeVersion}}{{.Text}}{{else}}{{$.Locale.T "machine.openclaw.node_version_unreadable"}}{{end}}</span>
       {{with .NodeVersionReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
-    <tr><th>npm</th><td>
-      {{if .NpmObserved}}已找到{{with .NpmVersion}}；版本 <span class="mono">{{.Text}}</span>{{end}}
-      {{else}}<span class="dim">讀不到</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.npm"}}</th><td>
+      {{if .NpmObserved}}{{$.Locale.T "machine.openclaw.found"}}{{with .NpmVersion}}{{$.Locale.T "machine.openclaw.npm_version"}} <span class="mono">{{.Text}}</span>{{end}}
+      {{else}}<span class="dim">{{$.Locale.T "machine.openclaw.unreadable"}}</span>{{end}}
       {{with .NpmReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
-    <tr><th>跑的目錄</th><td>
-      {{if .RunningDirectoryObserved}}已從 unit 解析{{if .RunningDirectoryExists}}；目錄存在；可寫：{{if .RunningDirectoryWritable}}{{if deref .RunningDirectoryWritable}}是{{else}}否{{end}}{{else}}不知道{{end}}；package.json 版本 {{with .RunningVersion}}{{.Text}}{{else}}不知道{{end}}{{end}}
-      {{else}}<span class="dim">讀不到</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.running_dir"}}</th><td>
+      {{if .RunningDirectoryObserved}}{{$.Locale.T "machine.openclaw.running_dir_parsed"}}{{if .RunningDirectoryExists}}{{$version := $.Locale.T "machine.unknown"}}{{with .RunningVersion}}{{$version = .Text}}{{end}}{{if not .RunningDirectoryWritable}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_writable_unknown") $version}}{{else if deref .RunningDirectoryWritable}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_writable") $version}}{{else}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_read_only") $version}}{{end}}{{end}}
+      {{else}}<span class="dim">{{$.Locale.T "machine.openclaw.unreadable"}}</span>{{end}}
       {{with .RunningDirectoryReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
-    <tr><th>跑著的 process</th><td>
-      {{if .ProcessObserved}}已觀測到{{if .ProcessMatchesUnit}}；與 unit 指向{{if deref .ProcessMatchesUnit}}同一份{{else}}不同份{{end}}{{end}}{{else}}<span class="dim">沒有可信的 process 座標</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.process"}}</th><td>
+      {{if .ProcessObserved}}{{$.Locale.T "machine.openclaw.process_observed"}}{{with .ProcessMatchesUnit}}{{if deref .}}{{$.Locale.T "machine.openclaw.process_same"}}{{else}}{{$.Locale.T "machine.openclaw.process_different"}}{{end}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.process_unknown"}}</span>{{end}}
       {{with .ProcessReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
-    <tr><th>release 版面</th><td>
-      {{if .ReleaseLayoutObserved}}{{if .ReleasesPresent}}已建立{{else}}尚未建立{{end}}；current link：{{if .CurrentReleaseLinked}}有{{else}}沒有{{end}}{{else}}沒有量到{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.release_layout"}}</th><td>
+      {{if .ReleaseLayoutObserved}}{{if .ReleasesPresent}}{{$.Locale.T "machine.openclaw.releases_present"}}{{else}}{{$.Locale.T "machine.openclaw.releases_absent"}}{{end}}{{if .CurrentReleaseLinked}}{{$.Locale.T "machine.openclaw.current_linked"}}{{else}}{{$.Locale.T "machine.openclaw.current_unlinked"}}{{end}}{{else}}{{$.Locale.T "machine.openclaw.not_measured"}}{{end}}
     </td></tr>
-    <tr><th>release 磁碟剩餘</th><td>
-      {{if .DiskFreeMeasured}}{{bytes .DiskFreeBytes}}{{else}}<span class="dim">讀不到{{with .DiskFreeReason}}：{{.Text}}{{end}}</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.release_disk"}}</th><td>
+      {{if .DiskFreeMeasured}}{{bytes .DiskFreeBytes}}{{else}}<span class="dim">{{with .DiskFreeReason}}{{$.Locale.T "machine.openclaw.unreadable_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.unreadable"}}{{end}}</span>{{end}}
     </td></tr>
   </tbody></table>
 
   {{if .RunningDirectoryWritable}}{{if not (deref .RunningDirectoryWritable)}}
-  <p class="st amber">Gateway 目錄不可寫</p>
+  <p class="st amber">{{$.Locale.T "machine.openclaw.dir_not_writable"}}</p>
   {{end}}{{end}}
   {{if .ProcessMatchesUnit}}{{if not (deref .ProcessMatchesUnit)}}
-  <p class="st amber">Unit 與 process 指向不同安裝</p>
+  <p class="st amber">{{$.Locale.T "machine.openclaw.unit_process_differ"}}</p>
   {{end}}{{end}}
   {{with .RunningVersion}}{{$runningVersion := .}}{{with $e.OpenClaw.CLIVersion}}{{if ne $runningVersion.Text .Text}}
-  <p class="st amber">CLI {{.Text}}；gateway {{$runningVersion.Text}}</p>
+  <p class="st amber">{{$.Locale.T "machine.openclaw.version_mismatch" .Text $runningVersion.Text}}</p>
   {{end}}{{end}}{{end}}
   {{else}}
-  {{if $e.OpenClaw.InstallInvalid}}<p class="st amber">安裝資訊無效。</p>
-  {{else}}<p class="empty">尚無安裝資訊</p>{{end}}
+  {{if $e.OpenClaw.InstallInvalid}}<p class="st amber">{{$.Locale.T "machine.openclaw.install_invalid"}}</p>
+  {{else}}<p class="empty">{{$.Locale.T "machine.openclaw.install_none"}}</p>{{end}}
   {{end}}
 
   {{with $e.OpenClaw.DB}}
   <table style="margin-top:14px"><tbody>
-    <tr><th style="width:190px">狀態資料庫</th><td>
-      {{if .Present}}已找到
-        {{with .Layout}}<span class="dim small">（{{.Text}} 版面）</span>{{end}}
-        {{with .Reason}}<span class="st amber">；讀不到內容：{{.Text}}</span>{{end}}
+    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.db"}}</th><td>
+      {{if .Present}}{{$.Locale.T "machine.openclaw.found"}}
+        {{with .Layout}}<span class="dim small">{{$.Locale.T "machine.openclaw.db_layout" .Text}}</span>{{end}}
+        {{with .Reason}}<span class="st amber">{{$.Locale.T "machine.openclaw.db_unreadable" .Text}}</span>{{end}}
       {{else if eq .Support "unsupported"}}
-        <span class="st amber">不支援的資料庫版面</span>
-        <div class="dim small">找到 {{.UnknownLocationCount}} 個 SQLite 檔</div>
-      {{else}}<span class="dim">讀不到{{with .Reason}}：{{.Text}}{{end}}</span>{{end}}
+        <span class="st amber">{{$.Locale.T "machine.openclaw.db_unsupported"}}</span>
+        <div class="dim small">{{$.Locale.T "machine.openclaw.db_sqlite_files" .UnknownLocationCount}}</div>
+      {{else}}<span class="dim">{{with .Reason}}{{$.Locale.T "machine.openclaw.unreadable_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.unreadable"}}{{end}}</span>{{end}}
     </td></tr>
-    <tr><th>最近一次跑完</th><td>
-      {{if .LastTaskEndedAt}}{{ago (deref .LastTaskEndedAt)}}
-        <span class="dim small">（{{timeOrDash .LastTaskEndedAt}}）</span>
-      {{else}}{{with .Reason}}<span class="dim">沒有量到最近一次跑完的時間</span>{{else}}<span class="dim">這個資料庫裡沒有任何跑完的紀錄</span>{{end}}{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.last_task"}}</th><td>
+      {{if .LastTaskEndedAt}}{{$.Locale.Text (relativeTime (deref .LastTaskEndedAt))}}
+        <span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastTaskEndedAt)}}</span>
+      {{else}}{{with .Reason}}<span class="dim">{{$.Locale.T "machine.openclaw.last_task_unmeasured"}}</span>{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.last_task_none"}}</span>{{end}}{{end}}
     </td></tr>
-    <tr><th>排程工作</th><td>
-      {{if .CronJobsTotalMeasured}}
-        宣告了 {{.CronJobsTotal}} 個排程工作{{if .CronJobsEnabledMeasured}}（{{.CronJobsEnabled}} 個啟用）{{end}}
-      {{else}}
-        <span class="dim">讀不到這台宣告了幾個排程工作</span>
-      {{end}}
-      {{if .LastCronRunAt}}，上一次跑完是 {{ago (deref .LastCronRunAt)}}
-        <span class="dim small">（{{timeOrDash .LastCronRunAt}}）</span>
-      {{else}}，{{with .Reason}}<span class="dim">沒有量到排程工作跑完的時間</span>{{else}}<span class="dim">這個資料庫裡沒有排程工作跑完的紀錄</span>{{end}}{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.cron"}}</th><td>
+      {{if .CronJobsTotalMeasured}}{{$.Locale.T "machine.openclaw.cron_total" .CronJobsTotal}}{{if .CronJobsEnabledMeasured}}{{$.Locale.T "machine.openclaw.cron_enabled" .CronJobsEnabled}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_total_unreadable"}}</span>{{end}}{{if .LastCronRunAt}}{{$.Locale.T "machine.openclaw.cron_last" (relativeTime (deref .LastCronRunAt))}}
+        <span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastCronRunAt)}}</span>
+      {{else}}{{with .Reason}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_last_unmeasured"}}</span>{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_last_none"}}</span>{{end}}{{end}}
       {{if and .CronJobsTotalMeasured (eq .CronJobsTotal 0)}}
-        <div class="st amber" style="margin-top:6px"><b>排程工作 0</b></div>
+        <div class="st amber" style="margin-top:6px"><b>{{$.Locale.T "machine.openclaw.cron_zero"}}</b></div>
       {{end}}
     </td></tr>
-    <tr><th>task_runs（7 日）</th><td>{{.TaskRunRows}}</td></tr>
-    <tr><th>狀態分佈</th><td class="mono small">
+    <tr><th>{{$.Locale.T "machine.openclaw.task_runs"}}</th><td>{{.TaskRunRows}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.task_statuses"}}</th><td class="mono small">
       {{range .TaskStatuses.Items}}{{.Status.Text}}={{.Count}} {{else}}—{{end}}
-      {{if .TaskStatuses.Truncated}}<span class="dim">（已截斷）</span>{{end}}
-      {{if .TaskStatuses.Invalid}}<span class="dim">（另有 {{.TaskStatuses.Invalid}} 筆無效）</span>{{end}}
+      {{if .TaskStatuses.Truncated}}<span class="dim">{{$.Locale.T "machine.truncated"}}</span>{{end}}
+      {{if .TaskStatuses.Invalid}}<span class="dim">{{$.Locale.T "machine.invalid_more" .TaskStatuses.Invalid}}</span>{{end}}
     </td></tr>
-    <tr><th>cron_run_logs</th><td>{{.CronRunLogRows}} 列；<span class="mono small">
-      {{range .CronStatuses.Items}}{{.Status.Text}}={{.Count}} {{else}}沒有狀態分佈{{end}}
-      {{if .CronStatuses.Truncated}}<span class="dim">（已截斷）</span>{{end}}
-      {{if .CronStatuses.Invalid}}<span class="dim">（另有 {{.CronStatuses.Invalid}} 筆無效）</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.openclaw.cron_run_logs"}}</th><td>{{$.Locale.T "machine.openclaw.cron_rows" .CronRunLogRows}}<span class="mono small">
+      {{range .CronStatuses.Items}}{{.Status.Text}}={{.Count}} {{else}}{{$.Locale.T "machine.openclaw.no_statuses"}}{{end}}
+      {{if .CronStatuses.Truncated}}<span class="dim">{{$.Locale.T "machine.truncated"}}</span>{{end}}
+      {{if .CronStatuses.Invalid}}<span class="dim">{{$.Locale.T "machine.invalid_more" .CronStatuses.Invalid}}</span>{{end}}
     </span></td></tr>
-    <tr><th>下一次排程</th><td>
+    <tr><th>{{$.Locale.T "machine.openclaw.next_cron"}}</th><td>
       {{if .CronJobsScheduleMeasured}}
-        {{if .NextCronRunAt}}{{timeOrDash .NextCronRunAt}}{{else}}沒有下一次時間{{end}}；逾期 {{.CronJobsOverdue}} 個
-      {{else}}<span class="dim">沒有量到排程時間與逾期數</span>{{end}}
+        {{if .NextCronRunAt}}{{timeOrDash .NextCronRunAt}}{{else}}{{$.Locale.T "machine.openclaw.next_cron_none"}}{{end}}{{$.Locale.T "machine.openclaw.cron_overdue" .CronJobsOverdue}}
+      {{else}}<span class="dim">{{$.Locale.T "machine.openclaw.next_cron_unmeasured"}}</span>{{end}}
     </td></tr>
-    <tr><th>terminal_outcome</th><td>
-      {{.TerminalOutcomePopulated}} 筆有值
+    <tr><th>{{$.Locale.T "machine.openclaw.terminal_outcome"}}</th><td>
+      {{$.Locale.T "machine.openclaw.terminal_outcome_rows" .TerminalOutcomePopulated}}
     </td></tr>
-    <tr><th>crash bundle</th><td>{{$e.OpenClaw.CrashBundles}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.crash_bundles"}}</th><td>{{$e.OpenClaw.CrashBundles}}</td></tr>
   </tbody></table>
-  {{else}}{{if $e.OpenClaw.DBInvalid}}<p class="st amber">資料庫資訊無效。</p>{{end}}
+  {{else}}{{if $e.OpenClaw.DBInvalid}}<p class="st amber">{{$.Locale.T "machine.openclaw.db_invalid"}}</p>{{end}}
   {{end}}
 {{end}}
 </div>
 
-<h2 id="summaries">最近的任務摘要</h2>
+<h2 id="summaries">{{$.Locale.T "machine.summaries.heading"}}</h2>
 <div class="panel">
   {{with $e.RunSummaries.ObservedAt}}
-    <p class="small dim">本批轉送的 measured_at（agent） {{.MeasuredAt.Local.Format "2006-01-02 15:04:05"}}；received_at（Hub） {{.ReceivedAt.Local.Format "2006-01-02 15:04:05"}}。</p>
+    <p class="small dim">{{$.Locale.T "machine.summaries.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   {{else}}
-    {{if $e.RunSummaries.Observed}}<p class="small dim">收到 OpenClaw 觀測，但沒有可顯示的轉送時鐘。</p>
-    {{else if $e.OpenClaw.Observed}}<p class="small dim">收到 OpenClaw 觀測，但沒有可讀的資料庫／摘要證據。</p>
-    {{else}}<p class="small dim">還沒收到這台的 OpenClaw 觀測。</p>{{end}}
+    {{if $e.RunSummaries.Observed}}<p class="small dim">{{$.Locale.T "machine.summaries.no_clock"}}</p>
+    {{else if $e.OpenClaw.Observed}}<p class="small dim">{{$.Locale.T "machine.summaries.no_evidence"}}</p>
+    {{else}}<p class="small dim">{{$.Locale.T "machine.openclaw.not_observed"}}</p>{{end}}
   {{end}}
   {{range $e.RunSummaries.Items}}
     <blockquote class="summary">
-      <span class="meta">{{if .ReportedAt}}{{.ReportedAt.Local.Format "01-02 15:04"}}{{else}}reported_at 未記錄{{end}} ·
-        {{.JobID.Text}}{{if .JobID.Truncated}}（已截斷）{{end}}{{if evidenceReplaced .JobID.Issues}}（含已替換字元）{{end}} ·
-        status={{.Status.Text}}{{if .Status.Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Status.Issues}}（含已替換字元）{{end}}</span>
-      <div class="small dim">摘要{{if evidenceVerbatim .Summary}}（原文）{{end}}</div>
+      <span class="meta">{{if .ReportedAt}}{{.ReportedAt.Local.Format "01-02 15:04"}}{{else}}{{$.Locale.T "machine.summaries.reported_at_missing"}}{{end}} ·
+        {{.JobID.Text}}{{if .JobID.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .JobID.Issues}}{{$.Locale.T "machine.replaced"}}{{end}} ·
+        {{$.Locale.T "machine.summaries.status" .Status.Text}}{{if .Status.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Status.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</span>
+      <div class="small dim">{{$.Locale.T "machine.summaries.summary"}}{{if evidenceVerbatim .Summary}}{{$.Locale.T "machine.summaries.verbatim"}}{{end}}</div>
       <pre class="copy">{{.Summary.Text}}</pre>
-      {{if .Summary.Truncated}}<p class="small dim">（已截斷至 {{jobEvidenceLimitLabel .Summary.MaxBytes}}；帳本原文 {{.Summary.Bytes}} bytes）</p>{{end}}
-      {{if evidenceReplaced .Summary.Issues}}<p class="small dim">（含已替換的控制／非法字元）</p>{{end}}
+      {{if .Summary.Truncated}}<p class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Summary.MaxBytes) .Summary.Bytes}}</p>{{end}}
+      {{if evidenceReplaced .Summary.Issues}}<p class="small dim">{{$.Locale.T "machine.replaced_controls"}}</p>{{end}}
     </blockquote>
   {{else}}
     {{if and $e.RunSummaries.Observed (not $e.RunSummaries.DBObserved)}}
-      <p class="empty">本次觀測沒有資料庫區段。</p>
-    {{else}}<p class="empty">沒有摘要可以看。</p>{{end}}
+      <p class="empty">{{$.Locale.T "machine.summaries.no_db"}}</p>
+    {{else}}<p class="empty">{{$.Locale.T "machine.summaries.none"}}</p>{{end}}
   {{end}}
-  {{if $e.RunSummaries.Truncated}}<p class="small dim">摘要超過顯示上限；這裡保留 OpenClaw 的原始順序，只顯示前 {{$e.Disclosure.Limit}} 筆。</p>{{end}}
+  {{if $e.RunSummaries.Truncated}}<p class="small dim">{{$.Locale.T "machine.summaries.truncated" $e.Disclosure.Limit}}</p>{{end}}
 </div>
 
-<h2>這台實際用掉了誰的額度</h2>
+<h2>{{$.Locale.T "machine.occupancy.heading"}}</h2>
 <div class="panel">
   {{with $e.Occupancy.ObservedAt}}
-    <p class="small dim">最近一批掃描的 measured_at（agent） {{.MeasuredAt.Local.Format "2006-01-02 15:04:05"}}；received_at（Hub） {{.ReceivedAt.Local.Format "2006-01-02 15:04:05"}}。</p>
+    <p class="small dim">{{$.Locale.T "machine.occupancy.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   {{end}}
   {{if $e.Occupancy.Items}}
   <table>
   <thead><tr>
-    <th style="width:150px">供應商</th><th style="width:90px">跑完幾回合</th>
-    <th style="width:140px">最後一次</th><th>是誰在用</th>
+    <th style="width:150px">{{$.Locale.T "machine.occupancy.provider"}}</th><th style="width:90px">{{$.Locale.T "machine.occupancy.runs"}}</th>
+    <th style="width:140px">{{$.Locale.T "machine.occupancy.last"}}</th><th>{{$.Locale.T "machine.occupancy.agents"}}</th>
   </tr></thead>
   <tbody>
   {{range $e.Occupancy.Items}}
     <tr>
-      <td><code>{{.Provider.Text}}</code>{{if .Provider.Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Provider.Issues}}（含已替換字元）{{end}}
-        <div class="dim small">{{.Source.Text}}{{if .Source.Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Source.Issues}}（含已替換字元）{{end}}</div></td>
+      <td><code>{{.Provider.Text}}</code>{{if .Provider.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Provider.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}
+        <div class="dim small">{{.Source.Text}}{{if .Source.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Source.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</div></td>
       <td>{{.Runs}}
-        {{if .Errors}}<div class="st amber small">其中 {{.Errors}} 回合有錯誤</div>{{end}}</td>
-      <td>{{ago .LastRunAt}}<div class="dim small">Hub 最後收到 {{ago .LastReceivedAt}}</div></td>
-      <td>{{range $i, $agent := .Agents}}{{if $i}}、{{end}}{{$agent.Text}}{{if $agent.Truncated}}（已截斷）{{end}}{{if evidenceReplaced $agent.Issues}}（含已替換字元）{{end}}{{else}}上游沒有記錄是哪個 agent{{end}}{{if .AgentsTruncated}} 等 {{.AgentsTotal}} 個{{end}}</td>
+        {{if .Errors}}<div class="st amber small">{{$.Locale.T "machine.occupancy.errors" .Errors}}</div>{{end}}</td>
+      <td>{{$.Locale.Text (relativeTime .LastRunAt)}}<div class="dim small">{{$.Locale.T "machine.occupancy.last_received" (relativeTime .LastReceivedAt)}}</div></td>
+      <td>{{range $i, $agent := .Agents}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}{{$agent.Text}}{{if $agent.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced $agent.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}{{else}}{{$.Locale.T "machine.occupancy.agent_unknown"}}{{end}}{{if .AgentsTruncated}}{{$.Locale.T "machine.occupancy.agents_more" .AgentsTotal}}{{end}}</td>
     </tr>
   {{end}}
   </tbody>
   </table>
 
-  {{if $e.Occupancy.ObservationInvalid}}<p class="small dim">占用統計格式無效。</p>
-  {{else if $e.Occupancy.RowsWithoutProvider}}<p class="small dim">{{$e.Occupancy.RowsSeen}} 個回合中，{{$e.Occupancy.RowsWithoutProvider}} 個未記錄供應商。</p>{{end}}
-  {{if $e.Occupancy.Truncated}}<p class="small dim">顯示前 {{$e.Disclosure.Limit}} 組 provider/source。</p>{{end}}
-  {{if $e.Occupancy.Invalid}}<p class="small dim">另有 {{$e.Occupancy.Invalid}} 組資料無效。</p>{{end}}
+  {{if $e.Occupancy.ObservationInvalid}}<p class="small dim">{{$.Locale.T "machine.occupancy.invalid"}}</p>
+  {{else if $e.Occupancy.RowsWithoutProvider}}<p class="small dim">{{$.Locale.T "machine.occupancy.without_provider" $e.Occupancy.RowsSeen $e.Occupancy.RowsWithoutProvider}}</p>{{end}}
+  {{if $e.Occupancy.Truncated}}<p class="small dim">{{$.Locale.T "machine.occupancy.truncated" $e.Disclosure.Limit}}</p>{{end}}
+  {{if $e.Occupancy.Invalid}}<p class="small dim">{{$.Locale.T "machine.occupancy.invalid_more" $e.Occupancy.Invalid}}</p>{{end}}
   {{else}}
-    <p class="empty">尚無供應商占用紀錄。{{if and $e.Occupancy.Observed (not $e.Occupancy.DBObserved)}}本次觀測沒有資料庫區段。{{end}}</p>
+    <p class="empty">{{if and $e.Occupancy.Observed (not $e.Occupancy.DBObserved)}}{{$.Locale.T "machine.occupancy.none_no_db"}}{{else}}{{$.Locale.T "machine.occupancy.none"}}{{end}}</p>
   {{end}}
 </div>
 
-<h2>登入憑證</h2>
+<h2>{{$.Locale.T "machine.credentials.heading"}}</h2>
 <div class="panel table-panel">
 <table>
 <thead><tr>
-  <th style="width:110px">供應商</th><th style="width:190px">狀態</th>
-  <th style="width:170px">怎麼知道的</th>
-  <th style="width:150px">檔案裡的到期時間</th><th style="width:210px">自己續了幾次</th><th>備註</th>
+  <th style="width:110px">{{$.Locale.T "machine.credentials.provider"}}</th><th style="width:190px">{{$.Locale.T "machine.credentials.status"}}</th>
+  <th style="width:170px">{{$.Locale.T "machine.credentials.source"}}</th>
+  <th style="width:150px">{{$.Locale.T "machine.credentials.expires"}}</th><th style="width:210px">{{$.Locale.T "machine.credentials.refreshes"}}</th><th>{{$.Locale.T "machine.credentials.notes"}}</th>
 </tr></thead>
 <tbody>
 {{range $e.Credentials.Items}}
   <tr>
-    <td>{{.Provider.Text}}{{if .Provider.Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Provider.Issues}}（含已替換字元）{{end}}</td>
-    <td class="st {{credColor .}}">{{credLabel .Status}}</td>
+    <td>{{.Provider.Text}}{{if .Provider.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Provider.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</td>
+    <td class="st {{credColor .}}">{{with credLabelID .Status}}{{$.Locale.T .}}{{else}}{{.Status}}{{end}}</td>
     <td class="small">
-      {{if .VerifiedAt}}<span class="st green">{{timeOrDash .VerifiedAt}} 驗過</span>
-      {{else}}<span class="st grey">從未驗證</span>{{end}}
-      <div class="dim">{{verifyLabel .VerificationMethod}}</div>
+      {{if .VerifiedAt}}<span class="st green">{{$.Locale.T "machine.credentials.verified" (timeOrDash .VerifiedAt)}}</span>
+      {{else}}<span class="st grey">{{$.Locale.T "machine.credentials.never_verified"}}</span>{{end}}
+      <div class="dim">{{with verifyLabelID .VerificationMethod}}{{$.Locale.T .}}{{else}}{{.VerificationMethod}}{{end}}</div>
     </td>
     <td class="small dim">{{timeOrDash .ExpiresAt}}</td>
     <td class="small dim">
-      {{if .FileMTime}}檔案 {{timeOrDash .FileMTime}} 寫的{{if .LifetimeSeconds}}，壽命 {{dur (secondsDur .LifetimeSeconds)}}{{end}}<br>
-        {{if .LastRefresh}}上游 last_refresh {{timeOrDash .LastRefresh}}<br>{{end}}
-        {{if .WatchedForSeconds}}看了 {{dur (secondsDur .WatchedForSeconds)}}，自己續了 <b>{{.RefreshesSeen}}</b> 次{{else}}才剛開始看{{end}}
-      {{else}}—<div class="dim">沒有檔案時間可比</div>{{end}}
-      {{if .Peers}}{{with index .Peers 0}}<div>同一家在 {{.DisplayName.Text}}{{if .DisplayName.Truncated}}（已截斷）{{end}}{{if evidenceReplaced .DisplayName.Issues}}（含已替換字元）{{end}} 續了 <b>{{.RefreshesSeen}}</b> 次</div>{{end}}{{end}}
+      {{if .FileMTime}}{{$.Locale.T "machine.credentials.file_written" (timeOrDash .FileMTime)}}{{if .LifetimeSeconds}}{{$.Locale.T "machine.credentials.lifetime" (duration (secondsDur .LifetimeSeconds))}}{{end}}<br>
+        {{if .LastRefresh}}{{$.Locale.T "machine.credentials.last_refresh" (timeOrDash .LastRefresh)}}<br>{{end}}
+        {{if .WatchedForSeconds}}{{$.Locale.T "machine.credentials.watched" (duration (secondsDur .WatchedForSeconds))}} <b>{{.RefreshesSeen}}</b> {{$.Locale.T "machine.credentials.times"}}{{else}}{{$.Locale.T "machine.credentials.just_started"}}{{end}}
+      {{else}}—<div class="dim">{{$.Locale.T "machine.credentials.no_file_time"}}</div>{{end}}
+      {{if .Peers}}{{with index .Peers 0}}<div>{{$.Locale.T "machine.credentials.peer_on"}} {{.DisplayName.Text}}{{if .DisplayName.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .DisplayName.Issues}}{{$.Locale.T "machine.replaced"}}{{end}} {{$.Locale.T "machine.credentials.peer_refreshed"}} <b>{{.RefreshesSeen}}</b> {{$.Locale.T "machine.credentials.times"}}</div>{{end}}{{end}}
     </td>
     <td class="small dim">
-      {{if .ActiveAccountSelected}}目前有選中的帳號（識別碼不揭露）{{if gt .AccountCount 1}}；共 {{.AccountCount}} 個，會被熱抽換{{end}}。{{end}}
-      {{with .Note}}{{.Text}}{{if .Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Issues}}（含已替換字元）{{end}}{{end}}
-      {{with .LastError}}<div class="st amber mono" style="white-space:pre-wrap">{{.Text}}{{if .Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Issues}}（含已替換字元）{{end}}</div>{{end}}
-      <div class="dim">measured_at（agent） {{.MeasuredAt.Local.Format "2006-01-02 15:04:05"}}；received_at（Hub） {{.ReceivedAt.Local.Format "2006-01-02 15:04:05"}}</div>
+      {{if .ActiveAccountSelected}}{{if gt .AccountCount 1}}{{$.Locale.T "machine.credentials.active_accounts" .AccountCount}}{{else}}{{$.Locale.T "machine.credentials.active_account"}}{{end}}{{end}}
+      {{with .Note}}{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}{{end}}
+      {{with .LastError}}<div class="st amber mono" style="white-space:pre-wrap">{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</div>{{end}}
+      <div class="dim">{{$.Locale.T "machine.evidence.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</div>
     </td>
   </tr>
 {{else}}
-  <tr><td colspan="6" class="empty">還沒收到憑證觀測。</td></tr>
+  <tr><td colspan="6" class="empty">{{$.Locale.T "machine.credentials.none"}}</td></tr>
 {{end}}
 </tbody>
 </table>
-{{if $e.Credentials.Truncated}}<p class="small dim">憑證超過顯示上限，只顯示前 {{$e.Disclosure.Limit}} 家。</p>{{end}}
-{{if $e.Credentials.Invalid}}<p class="small dim">{{$e.Credentials.Invalid}} 筆憑證觀測無效。</p>{{end}}
+{{if $e.Credentials.Truncated}}<p class="small dim">{{$.Locale.T "machine.credentials.truncated" $e.Disclosure.Limit}}</p>{{end}}
+{{if $e.Credentials.Invalid}}<p class="small dim">{{$.Locale.T "machine.credentials.invalid" $e.Credentials.Invalid}}</p>{{end}}
 </div>
 
-<h2>CLI 工具</h2>
+<h2>{{$.Locale.T "machine.tools.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th style="width:110px">工具</th><th style="width:150px">版本</th><th>證據</th></tr></thead>
+<thead><tr><th style="width:110px">{{$.Locale.T "machine.tools.tool"}}</th><th style="width:150px">{{$.Locale.T "machine.tools.version"}}</th><th>{{$.Locale.T "machine.tools.evidence"}}</th></tr></thead>
 <tbody>
 {{range $e.CLITools.Items}}
   <tr>
     <td>{{.Name.Text}}</td>
     <td>
-      {{if not .Present}}<span class="dim">沒有安裝</span>
-      {{else if eq .PresentEvidence "process"}}<span class="st amber">在跑，但不在 PATH 上</span>
-      {{else if .SourcesDisagree}}<span class="st amber">來源互相矛盾</span>
-      {{else if eq .Support "unsupported"}}<span class="st amber">unsupported</span>
+      {{if not .Present}}<span class="dim">{{$.Locale.T "machine.tools.not_installed"}}</span>
+      {{else if eq .PresentEvidence "process"}}<span class="st amber">{{$.Locale.T "machine.tools.not_on_path"}}</span>
+      {{else if .SourcesDisagree}}<span class="st amber">{{$.Locale.T "machine.tools.disagree"}}</span>
+      {{else if eq .Support "unsupported"}}<span class="st amber">{{$.Locale.T "machine.tools.unsupported"}}</span>
       {{else if and (not .VersionReported) .VersionPackageJSON}}
-        <span class="st amber">檔案說 {{.VersionPackageJSON.Text}}，問它本人沒答</span>
-      {{else}}{{with .VersionReported}}<span class="mono">{{.Text}}</span>{{else}}<span class="mono">未知</span>{{end}}{{end}}
+        <span class="st amber">{{$.Locale.T "machine.tools.package_only" .VersionPackageJSON.Text}}</span>
+      {{else}}{{with .VersionReported}}<span class="mono">{{.Text}}</span>{{else}}<span class="mono">{{$.Locale.T "devices.unknown"}}</span>{{end}}{{end}}
     </td>
     <td class="small dim">
       {{if .SourcesDisagree}}
-        自報 <span class="mono">{{with .VersionReported}}{{.Text}}{{else}}—{{end}}</span>、
-        套件檔 <span class="mono">{{with .VersionPackageJSON}}{{.Text}}{{else}}—{{end}}</span>。
+        {{$.Locale.T "machine.tools.self_reported"}} <span class="mono">{{with .VersionReported}}{{.Text}}{{else}}—{{end}}</span>{{$.Locale.T "list.separator"}}
+        {{$.Locale.T "machine.tools.package_file"}} <span class="mono">{{with .VersionPackageJSON}}{{.Text}}{{else}}—{{end}}</span>{{$.Locale.T "machine.period"}}
       {{else if eq .Support "unsupported"}}
-        <span class="st amber"><span class="mono">--version</span> 格式不支援</span>：
-        <span class="mono">{{with .VersionRaw}}{{.Text}}{{else}}（空的）{{end}}</span>
+        <span class="st amber"><span class="mono">{{$.Locale.T "machine.tools.version_flag"}}</span> {{$.Locale.T "machine.tools.version_format"}}</span>
+        <span class="mono">{{with .VersionRaw}}{{.Text}}{{else}}{{$.Locale.T "machine.tools.empty"}}{{end}}</span>
       {{else if eq .PresentEvidence "process"}}
-        <span class="st amber">process 存在；PATH 無此工具</span>
-      {{else if .OnPath}}PATH 已找到{{end}}
+        <span class="st amber">{{$.Locale.T "machine.tools.process_no_path"}}</span>
+      {{else if .OnPath}}{{$.Locale.T "machine.tools.on_path"}}{{end}}
       {{if eq .DaemonReach "shadowed"}}
-        <br><span class="st amber">登入 PATH 與 clawctl agent 指向不同檔案</span>
+        <br><span class="st amber">{{$.Locale.T "machine.tools.shadowed"}}</span>
       {{else if eq .DaemonReach "missing"}}
-        <br><span class="dim">clawctl agent PATH 無此工具</span>
+        <br><span class="dim">{{$.Locale.T "machine.tools.daemon_missing"}}</span>
       {{end}}
       {{if eq .PathSource "daemon"}}
-        <br><span class="dim">量測環境：clawctl agent{{with .PathReason}}；{{.Text}}{{end}}</span>
+        <br><span class="dim">{{with .PathReason}}{{$.Locale.T "machine.tools.measured_in_daemon_reason" .Text}}{{else}}{{$.Locale.T "machine.tools.measured_in_daemon"}}{{end}}</span>
       {{end}}
       {{if eq .RunningRelationship "different"}}
-        <br><span class="st amber">PATH 與執行中的安裝不同</span>
+        <br><span class="st amber">{{$.Locale.T "machine.tools.running_differs"}}</span>
       {{end}}
       {{if and .ProcessScan (ne .ProcessScan "complete") .RunningReason}}
-        <br><span class="dim">這台的 process 偵測沒有跑到底：{{.RunningReason.Text}}</span>
+        <br><span class="dim">{{$.Locale.T "machine.tools.scan_incomplete" .RunningReason.Text}}</span>
       {{else if .RunningReason}}
-        <br><span class="dim">沒有偵測到在跑的 process：{{.RunningReason.Text}}</span>
+        <br><span class="dim">{{$.Locale.T "machine.tools.not_running" .RunningReason.Text}}</span>
       {{end}}
       {{with .VersionReason}}<br>{{.Text}}{{end}}
-      <div class="dim">measured_at（agent） {{.MeasuredAt.Local.Format "2006-01-02 15:04:05"}}；received_at（Hub） {{.ReceivedAt.Local.Format "2006-01-02 15:04:05"}}</div>
+      <div class="dim">{{$.Locale.T "machine.evidence.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</div>
     </td>
   </tr>
 {{else}}
-  <tr><td colspan="3" class="empty">還沒收到工具觀測。</td></tr>
+  <tr><td colspan="3" class="empty">{{$.Locale.T "machine.tools.none"}}</td></tr>
 {{end}}
 </tbody>
 </table>
-{{if $e.CLITools.Truncated}}<p class="small dim">工具超過顯示上限，只顯示前 {{$e.Disclosure.Limit}} 個。</p>{{end}}
-{{if $e.CLITools.Invalid}}<p class="small dim">{{$e.CLITools.Invalid}} 筆工具觀測無效。</p>{{end}}
+{{if $e.CLITools.Truncated}}<p class="small dim">{{$.Locale.T "machine.tools.truncated" $e.Disclosure.Limit}}</p>{{end}}
+{{if $e.CLITools.Invalid}}<p class="small dim">{{$.Locale.T "machine.tools.invalid" $e.CLITools.Invalid}}</p>{{end}}
 </div>
 
-<h2>它該做到什麼</h2>
+<h2>{{$.Locale.T "machine.expectations.heading"}}</h2>
 <div class="panel">
 {{if $md.Expectations.ReadFailed}}
-  <p class="small st amber">期望設定讀取失敗：<span class="mono">{{$md.Expectations.Error.Text}}</span></p>
+  <p class="small st amber">{{$.Locale.T "machine.expectations.read_failed"}}<span class="mono">{{$md.Expectations.Error.Text}}</span></p>
 {{else if not $md.Expectations.Configured}}
-  <p class="empty">沒有產出規則。</p>
+  <p class="empty">{{$.Locale.T "machine.expectations.none"}}</p>
 {{else if not $md.Expectations.Rules.Total}}
-  <p class="empty">沒有套用到這台機器的產出規則。</p>
+  <p class="empty">{{$.Locale.T "machine.expectations.none_here"}}</p>
 {{else}}
   <table>
   <thead><tr>
-    <th style="width:200px">unit</th><th>應該讓這個檔案變新</th>
-    <th style="width:110px">上次更新</th><th style="width:90px">期望</th>
+    <th style="width:200px">{{$.Locale.T "machine.expectations.unit"}}</th><th>{{$.Locale.T "machine.expectations.artifact"}}</th>
+    <th style="width:110px">{{$.Locale.T "machine.expectations.updated"}}</th><th style="width:90px">{{$.Locale.T "machine.expectations.expected"}}</th>
   </tr></thead>
   <tbody>
   {{range $md.Expectations.Rules.Items}}
@@ -543,56 +530,56 @@
         <div class="dim" style="font-family:inherit">{{.Why.Text}}</div></td>
       <td class="small">
         {{$obs := .Observation}}
-        {{if not $obs.Observed}}<span class="dim">還沒量到</span>
-        {{else if $obs.Invalid}}<span class="st amber">量測不一致</span>
-        {{else if not $obs.Decoded}}<span class="st amber">量測解不開</span>
-        {{else if $obs.ReadFailed}}<span class="st amber">看不到</span>
+        {{if not $obs.Observed}}<span class="dim">{{$.Locale.T "machine.expectations.not_measured"}}</span>
+        {{else if $obs.Invalid}}<span class="st amber">{{$.Locale.T "machine.expectations.inconsistent"}}</span>
+        {{else if not $obs.Decoded}}<span class="st amber">{{$.Locale.T "machine.expectations.undecodable"}}</span>
+        {{else if $obs.ReadFailed}}<span class="st amber">{{$.Locale.T "machine.expectations.unreadable"}}</span>
           {{with $obs.Error}}<div class="mono dim">{{.Text}}</div>{{end}}
-        {{else if not (deref $obs.Exists)}}<span class="st red">不存在</span>
-        {{else if $obs.ModifiedAt}}{{ago (deref $obs.ModifiedAt)}}
-        {{else}}<span class="dim">沒有時間</span>{{end}}
+        {{else if not (deref $obs.Exists)}}<span class="st red">{{$.Locale.T "machine.expectations.missing"}}</span>
+        {{else if $obs.ModifiedAt}}{{$.Locale.Text (relativeTime (deref $obs.ModifiedAt))}}
+        {{else}}<span class="dim">{{$.Locale.T "machine.expectations.no_time"}}</span>{{end}}
       </td>
-      <td class="small dim">{{dur (secondsDur .MaxAgeSeconds)}} 內</td>
+      <td class="small dim">{{$.Locale.T "machine.expectations.within" (duration (secondsDur .MaxAgeSeconds))}}</td>
     </tr>
     {{with .Events}}
     <tr>
       <td></td>
       <td colspan="3" class="small" style="border-top:0;padding-top:0">
         <div style="border-left:2px solid #444;padding-left:10px">
-          <div class="dim">過去 {{dur (secondsDur .WindowSeconds)}}內，由 operator 宣告為「不 OK」的事件：
+          <div class="dim">{{$.Locale.T "machine.expectations.events_declared" (duration (secondsDur .WindowSeconds))}}
             {{range .FailureTypes.Items}}<span class="mono">{{.Text}}</span> {{end}}
-            {{if .FailureTypes.Truncated}}（共 {{.FailureTypes.Total}} 種，只顯示前 {{$md.Disclosure.EventTypeLimit}} 種）{{end}}
-            {{if .FailureTypes.Invalid}}（另有 {{.FailureTypes.Invalid}} 個無效 enum）{{end}}
+            {{if .FailureTypes.Truncated}}{{$.Locale.T "machine.expectations.types_truncated" .FailureTypes.Total $md.Disclosure.EventTypeLimit}}{{end}}
+            {{if .FailureTypes.Invalid}}{{$.Locale.T "machine.expectations.enum_invalid" .FailureTypes.Invalid}}{{end}}
           </div>
           {{if not .Observed}}
-            <span class="dim">尚無事件流觀測。</span>
+            <span class="dim">{{$.Locale.T "machine.expectations.events_not_observed"}}</span>
           {{else if .Invalid}}
-            <span class="st amber">事件流量測無效。</span>
+            <span class="st amber">{{$.Locale.T "machine.expectations.events_invalid"}}</span>
           {{else if not .Decoded}}
-            <span class="st amber">事件流量測存在，但 payload 解不開。</span>
+            <span class="st amber">{{$.Locale.T "machine.expectations.events_undecodable"}}</span>
           {{else if .ReadFailed}}
-            <span class="st amber">事件流讀不到</span> {{with .Error}}<span class="mono dim">{{.Text}}</span>{{end}}
+            <span class="st amber">{{$.Locale.T "machine.expectations.events_unreadable"}}</span> {{with .Error}}<span class="mono dim">{{.Text}}</span>{{end}}
           {{else}}
-            <span class="dim">量到的宣告事件：</span>
+            <span class="dim">{{$.Locale.T "machine.expectations.declared"}}</span>
             {{range .Declared.Items}}
               {{if .Count}}<span class="st red mono">{{.Type.Text}} ×{{.Count}}</span>
               {{else}}<span class="mono dim">{{.Type.Text}} ×0</span>{{end}}
-              {{if .LastAt}}<span class="dim">（最後 {{ago (deref .LastAt)}}）</span>{{end}}
+              {{if .LastAt}}<span class="dim">{{$.Locale.T "machine.expectations.last_at" (relativeTime (deref .LastAt))}}</span>{{end}}
             {{end}}
-            {{if .Declared.Truncated}}<span class="dim">（共 {{.Declared.Total}} 種，只顯示前 {{$md.Disclosure.EventTypeLimit}} 種）</span>{{end}}
-            {{if .Declared.Invalid}}<span style="color:var(--warning-text)">{{.Declared.Invalid}} 筆 count 無效。</span>{{end}}
+            {{if .Declared.Truncated}}<span class="dim">{{$.Locale.T "machine.expectations.types_truncated" .Declared.Total $md.Disclosure.EventTypeLimit}}</span>{{end}}
+            {{if .Declared.Invalid}}<span style="color:var(--warning-text)">{{$.Locale.T "machine.expectations.count_invalid" .Declared.Invalid}}</span>{{end}}
             {{if .Partial}}
-              <div style="color:var(--warning-text)">事件次數為下界{{if .CoveredFrom}}；涵蓋至 {{ago (deref .CoveredFrom)}}{{end}}。</div>
+              <div style="color:var(--warning-text)">{{with .CoveredFrom}}{{$.Locale.T "machine.expectations.partial_from" (relativeTime (deref .))}}{{else}}{{$.Locale.T "machine.expectations.partial"}}{{end}}</div>
             {{end}}
             {{if .Undeclared.Total}}
-              <div class="dim" style="margin-top:4px">未宣告事件：
+              <div class="dim" style="margin-top:4px">{{$.Locale.T "machine.expectations.undeclared"}}
                 {{range .Undeclared.Items}}<span class="mono">{{.Type.Text}} ×{{.Count}}</span> {{end}}
-                {{if .Undeclared.Truncated}}<span>（<b>共 {{.Undeclared.Total}} 種</b>，只顯示前 {{$md.Disclosure.EventTypeLimit}} 種）</span>{{end}}
-                {{if .Undeclared.Invalid}}<span style="color:var(--warning-text)">{{.Undeclared.Invalid}} 筆 count 無效。</span>{{end}}
+                {{if .Undeclared.Truncated}}<span>{{$.Locale.T "machine.expectations.types_truncated" .Undeclared.Total $md.Disclosure.EventTypeLimit}}</span>{{end}}
+                {{if .Undeclared.Invalid}}<span style="color:var(--warning-text)">{{$.Locale.T "machine.expectations.count_invalid" .Undeclared.Invalid}}</span>{{end}}
               </div>
             {{end}}
             {{if .Malformed}}
-              <div style="color:var(--warning-text)"><b>{{.Malformed}}</b> 行無法解析。</div>
+              <div style="color:var(--warning-text)">{{$.Locale.T "machine.expectations.malformed" .Malformed}}</div>
             {{end}}
           {{end}}
         </div>
@@ -602,13 +589,12 @@
   {{end}}
   </tbody>
   </table>
-  {{if $md.Expectations.Rules.Truncated}}<p class="small dim">顯示 {{$md.Expectations.Rules.Total}} 條中的前 {{$md.Disclosure.ExpectationLimit}} 條規則。</p>{{end}}
-  {{if $md.Expectations.Rules.Invalid}}<p class="small dim">{{$md.Expectations.Rules.Invalid}} 條規則無效。</p>{{end}}
+  {{if $md.Expectations.Rules.Truncated}}<p class="small dim">{{$.Locale.T "machine.expectations.rules_truncated" $md.Expectations.Rules.Total $md.Disclosure.ExpectationLimit}}</p>{{end}}
+  {{if $md.Expectations.Rules.Invalid}}<p class="small dim">{{$.Locale.T "machine.expectations.rules_invalid" $md.Expectations.Rules.Invalid}}</p>{{end}}
 {{end}}
 </div>
 
 {{template "machine_checks" .}}
-<div lang="{{$.Locale.Tag}}">
 <h2 id="jobs" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.jobs.heading"}}</h2>
 <div class="panel table-panel">
 {{if .Jobs}}
@@ -631,31 +617,29 @@
 <p class="empty">{{$.Locale.T "machine.jobs.none"}}</p>
 {{end}}
 </div>
-</div>
 
-<h2>systemd unit</h2>
+<h2>{{$.Locale.T "machine.systemd.heading"}}</h2>
 <div class="panel table-panel">
 <table>
 <thead><tr>
-  <th style="width:230px">unit</th><th style="width:120px">狀態</th>
-  <th style="width:150px">最後一次進入 active</th><th>重啟次數</th>
+  <th style="width:230px">{{$.Locale.T "machine.systemd.unit"}}</th><th style="width:120px">{{$.Locale.T "machine.systemd.state"}}</th>
+  <th style="width:150px">{{$.Locale.T "machine.systemd.active_since"}}</th><th>{{$.Locale.T "machine.systemd.restarts"}}</th>
 </tr></thead>
 <tbody>
 {{range $.MachineEvidence.SystemdUnits.Items}}
   <tr>
     <td class="mono">{{.Name.Text}}
-      {{if .Name.Truncated}}<span class="small dim">（已截斷）</span>{{end}}
-      {{if evidenceReplaced .Name.Issues}}<span class="small dim">（含已替換字元）</span>{{end}}
+      {{if .Name.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated"}}</span>{{end}}
+      {{if evidenceReplaced .Name.Issues}}<span class="small dim">{{$.Locale.T "machine.replaced"}}</span>{{end}}
       <div class="small dim" style="font-family:inherit">
-        measured_at（agent）{{.MeasuredAt.Local.Format "2006-01-02 15:04:05"}}；
-        received_at（Hub）{{.ReceivedAt.Local.Format "2006-01-02 15:04:05"}}
+        {{$.Locale.T "machine.evidence.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}
       </div>
     </td>
-    <td>{{if .Present}}{{.ActiveState.Text}}/{{.SubState.Text}}{{else if .Measured}}<span class="dim">沒有這個 unit</span>{{else}}<span class="dim">沒有量到這個 unit{{with .Reason}}：{{.Text}}{{end}}</span>{{end}}
-      {{if or (evidenceReplaced .ActiveState.Issues) (evidenceReplaced .SubState.Issues)}}<span class="small dim">（含已替換字元）</span>{{end}}
-      {{with .Reason}}{{if evidenceReplaced .Issues}}<span class="small dim">（原因含已替換字元）</span>{{end}}{{end}}
+    <td>{{if .Present}}{{.ActiveState.Text}}/{{.SubState.Text}}{{else if .Measured}}<span class="dim">{{$.Locale.T "machine.systemd.absent"}}</span>{{else}}<span class="dim">{{with .Reason}}{{$.Locale.T "machine.systemd.not_measured_reason" .Text}}{{else}}{{$.Locale.T "machine.systemd.not_measured"}}{{end}}</span>{{end}}
+      {{if or (evidenceReplaced .ActiveState.Issues) (evidenceReplaced .SubState.Issues)}}<span class="small dim">{{$.Locale.T "machine.replaced"}}</span>{{end}}
+      {{with .Reason}}{{if evidenceReplaced .Issues}}<span class="small dim">{{$.Locale.T "machine.systemd.reason_replaced"}}</span>{{end}}{{end}}
     </td>
-    <td class="small dim">{{if .ActiveEnterTimestamp}}{{ago (deref .ActiveEnterTimestamp)}}{{else}}—{{end}}</td>
+    <td class="small dim">{{if .ActiveEnterTimestamp}}{{$.Locale.Text (relativeTime (deref .ActiveEnterTimestamp))}}{{else}}—{{end}}</td>
     <td class="small dim">{{.NRestarts}}</td>
   </tr>
   {{$j := index $.MachineJournals .Name.Text}}
@@ -663,51 +647,48 @@
   <tr>
     <td colspan="4" style="padding:2px 8px 10px 8px;border-top:0">
       {{if $j.ReadFailed}}
-        <span class="small" style="color:var(--warning-text)">Journal 讀取失敗：</span>
+        <span class="small" style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.journal_failed"}}</span>
         <pre class="copy">{{$j.Err.Text}}</pre>
-        {{if $j.Err.Truncated}}<span class="small dim">（已截斷至 {{jobEvidenceLimitLabel $j.Err.MaxBytes}}；帳本原文 {{$j.Err.Bytes}} bytes）</span>{{end}}
-        {{if evidenceReplaced $j.Err.Issues}}<span class="small dim">（含已替換的控制／非法字元）</span>{{end}}
+        {{if $j.Err.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel $j.Err.MaxBytes) $j.Err.Bytes}}</span>{{end}}
+        {{if evidenceReplaced $j.Err.Issues}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}
       {{else if eq $j.Lines 0}}
-        <span class="small dim">最近一小時 0 行。</span>
+        <span class="small dim">{{$.Locale.T "machine.systemd.journal_empty"}}</span>
       {{else}}
         <div class="small dim" style="margin-bottom:3px">
-          最近一小時說了 {{if $j.LinesAreLowerBound}}至少 {{end}}<b>{{$j.Lines}}</b> 行，
-          收斂成 <b>{{$j.Shapes}}</b> 種句型{{if $j.LinesAreLowerBound}}
-          <span style="color:var(--warning-text)">（撞到 {{$j.Lines}} 行的讀取上限，實際更多）</span>{{end}}：
+          {{if $j.LinesAreLowerBound}}{{$.Locale.T "machine.systemd.journal_summary_min" $j.Lines $j.Shapes}}<span style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.journal_capped" $j.Lines}}</span>{{else}}{{$.Locale.T "machine.systemd.journal_summary" $j.Lines $j.Shapes}}{{end}}
         </div>
         {{range $j.Top}}
           <div class="small mono" style="padding:1px 0 1px 10px;border-left:2px solid #333">
             <span class="dim">×{{.Count}}</span>
             <pre class="copy">{{.Example.Text}}</pre>
-            {{if .Example.Truncated}}<span class="small dim">（已截斷至 {{jobEvidenceLimitLabel .Example.MaxBytes}}；帳本原文 {{.Example.Bytes}} bytes）</span>{{end}}
-            {{if evidenceReplaced .Example.Issues}}<span class="small dim">（含已替換的控制／非法字元）</span>{{end}}
+            {{if .Example.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Example.MaxBytes) .Example.Bytes}}</span>{{end}}
+            {{if evidenceReplaced .Example.Issues}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}
           </div>
         {{end}}
-        {{if $j.TopTruncated}}<div class="small dim">句型超過顯示上限；只顯示前 {{$.MachineEvidence.Disclosure.MaxShapes}} 種。</div>{{end}}
+        {{if $j.TopTruncated}}<div class="small dim">{{$.Locale.T "machine.systemd.patterns_truncated" $.MachineEvidence.Disclosure.MaxShapes}}</div>{{end}}
       {{end}}
     </td>
   </tr>
   {{end}}
 {{else}}
-  <tr><td colspan="4" class="empty">還沒收到 unit 觀測。</td></tr>
+  <tr><td colspan="4" class="empty">{{$.Locale.T "machine.systemd.none"}}</td></tr>
 {{end}}
 </tbody>
 </table>
 {{with .MachineEvidence}}
-  {{if .SystemdUnits.Invalid}}<p class="small" style="color:var(--warning-text)">{{.SystemdUnits.Invalid}} 筆 systemd 觀測無效。</p>{{end}}
-  {{if .SystemdUnits.Truncated}}<p class="small dim">systemd unit 超過顯示上限；共 {{.SystemdUnits.Total}} 個可解析 unit。</p>{{end}}
-  {{if .Journals.Undecodable}}<p class="small" style="color:var(--warning-text)">{{.Journals.Undecodable}} 筆 journal 觀測無法解析。</p>{{end}}
+  {{if .SystemdUnits.Invalid}}<p class="small" style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.invalid" .SystemdUnits.Invalid}}</p>{{end}}
+  {{if .SystemdUnits.Truncated}}<p class="small dim">{{$.Locale.T "machine.systemd.truncated" .SystemdUnits.Total}}</p>{{end}}
+  {{if .Journals.Undecodable}}<p class="small" style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.journal_undecodable" .Journals.Undecodable}}</p>{{end}}
   {{if .Journals.UnitsWithoutJournal}}
-    <p class="small dim">本輪未收集 journal：
-      {{range .Journals.UnitsWithoutJournal}}<code>{{.Text}}</code>{{if .Truncated}}（已截斷）{{end}}{{if evidenceReplaced .Issues}}（含已替換字元）{{end}} {{end}}
+    <p class="small dim">{{$.Locale.T "machine.systemd.without_journal"}}
+      {{range .Journals.UnitsWithoutJournal}}<code>{{.Text}}</code>{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}} {{end}}
     </p>
   {{end}}
-  {{if .Journals.UnitsWithoutJournalTruncated}}<p class="small dim">未收集 journal 的 unit 超過顯示上限；共 {{.Journals.UnitsWithoutJournalTotal}} 個。</p>{{end}}
-  {{if .Journals.Truncated}}<p class="small dim">journal evidence 超過顯示上限；共 {{.Journals.Total}} 個可解析 unit。</p>{{end}}
+  {{if .Journals.UnitsWithoutJournalTruncated}}<p class="small dim">{{$.Locale.T "machine.systemd.without_journal_truncated" .Journals.UnitsWithoutJournalTotal}}</p>{{end}}
+  {{if .Journals.Truncated}}<p class="small dim">{{$.Locale.T "machine.systemd.journals_truncated" .Journals.Total}}</p>{{end}}
 {{end}}
 </div>
 
-<div lang="{{$.Locale.Tag}}">
 <h2>{{$.Locale.T "machine.history.heading"}}</h2>
 <div class="panel table-panel">
 <table>
@@ -728,10 +709,8 @@
 {{if $md.StateHistory.Truncated}}<p class="small dim">{{$.Locale.T "machine.history.truncated" $md.Disclosure.StateHistoryLimit}}</p>{{end}}
 {{if $md.StateHistory.Invalid}}<p class="small dim">{{$.Locale.T "machine.history.invalid" $md.StateHistory.Invalid}}</p>{{end}}
 </div>
-</div>
 
 {{if not .ExecutionPolicy.MonitorOnly}}
-<div lang="{{$.Locale.Tag}}">
 {{with .MachineActions}}
 <h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>
 <div class="panel table-panel">
@@ -809,9 +788,9 @@
     <input type="hidden" name="idempotency_key" value="{{.ChannelIdempotencyKey}}">
     <label><span class="field-label">{{$.Locale.T "machine.channel_form.heading"}}</span>
       <select name="channel" style="padding:6px" required aria-required="true">
-        <option value="canary" {{if eq $m.Channel "canary"}}selected{{end}}>canary</option>
-        <option value="stable" {{if eq $m.Channel "stable"}}selected{{end}}>stable</option>
-        <option value="none" {{if not $m.Channel}}selected{{end}}>none</option>
+        <option value="canary" {{if eq $m.Channel "canary"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.canary"}}</option>
+        <option value="stable" {{if eq $m.Channel "stable"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.stable"}}</option>
+        <option value="none" {{if not $m.Channel}}selected{{end}}>{{$.Locale.T "devices.filter.channel.none"}}</option>
       </select>
     </label>
     <label><span class="field-label">{{$.Locale.T "machine.channel_form.confirm"}}</span>
@@ -831,7 +810,7 @@
   <pre class="copy">{{.URL.Text}}</pre>
   {{with .BAT.Value}}
   <p class="small dim">
-    port={{.Port}}{{if .Bind}} · bind={{.Bind.Text}}{{end}}{{if .ListenAddrs.Items}} · listeners {{range $i, $a := .ListenAddrs.Items}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}<span class="mono">{{$a.Text}}</span>{{end}}{{end}}{{with $c.BAT.ObservedAt}} · agent {{$.Locale.Text (relativeTime .MeasuredAt)}} / Hub {{$.Locale.Text (relativeTime .ReceivedAt)}}{{end}}
+    {{$.Locale.T "machine.connect.port" .Port}}{{if .Bind}}{{$.Locale.T "machine.connect.bind" .Bind.Text}}{{end}}{{if .ListenAddrs.Items}}{{$.Locale.T "machine.connect.listeners"}} {{range $i, $a := .ListenAddrs.Items}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}<span class="mono">{{$a.Text}}</span>{{end}}{{end}}{{with $c.BAT.ObservedAt}}{{$.Locale.T "machine.connect.observed" (relativeTime .MeasuredAt) (relativeTime .ReceivedAt)}}{{end}}
   </p>
   {{end}}
 {{else}}
@@ -897,11 +876,11 @@
   {{with .PendingEnrollment}}
   {{if .TokenExpired}}
   <p style="margin-top:0"><span class="st amber">{{$.Locale.T "machine.enrollment.expired"}}</span>
-     —— {{$.Locale.T "machine.enrollment.expired_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
+     {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expired_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
   <p class="small dim">{{$.Locale.T "machine.enrollment.expired_next"}}</p>
   {{else}}
   <p style="margin-top:0"><span class="st amber">{{$.Locale.T "machine.enrollment.pending"}}</span>
-     —— {{$.Locale.T "machine.enrollment.expires_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
+     {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expires_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
   {{end}}
   {{end}}
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/revoke-token/preview">
@@ -946,7 +925,6 @@
   <p class="small dim" style="margin-bottom:0">
     <a href="/audit?machine_id={{$m.MachineID}}">{{$.Locale.T "machine.lifecycle.audit"}}</a>
   </p>
-</div>
 </div>
 
 {{end}}

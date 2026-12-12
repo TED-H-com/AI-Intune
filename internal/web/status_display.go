@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -116,6 +117,24 @@ func (t chineseSourceText) render(locale navigationLocale) (string, error) {
 		return t.sentence, nil
 	}
 	return t.standIn.render(locale)
+}
+
+// credentialStatusLabelIDs names the catalog label of each credential state.
+var credentialStatusLabelIDs = map[model.CredStatus]string{
+	model.CredAbsent:      "machine.credential.absent",
+	model.CredConfigured:  "machine.credential.configured",
+	model.CredExpiresSoon: "machine.credential.expires_soon",
+	model.CredExpired:     "machine.credential.expired",
+	model.CredUnknown:     "machine.credential.unknown",
+	model.CredFailed:      "machine.credential.failed",
+}
+
+// verifyMethodLabelIDs names how each credential state was learned. An
+// observation stored before the method was recorded has an empty method.
+var verifyMethodLabelIDs = map[model.VerifyMethod]string{
+	model.VerifyFileParse:   "machine.credential.file_parse",
+	model.VerifyLiveRequest: "machine.credential.live_request",
+	"":                      "machine.credential.source_unknown",
 }
 
 func findingText(f state.Finding) chineseSourceText {

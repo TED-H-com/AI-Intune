@@ -2373,31 +2373,15 @@ var funcs = template.FuncMap{
 		return v
 	},
 
-	// credLabel 把五態翻成人話。
+	// credLabelID 把五態翻成人話的 catalog id；不認得的狀態回 ""，樣板照原值顯示。
 	// ⚠ 沒有任何一個會翻成「已登入」或「正常」—— 那會把 unknown 洗成綠燈，
 	// 而那正是這個專案最想避免的事。
-	"credLabel": func(s model.CredStatus) string {
-		switch s {
-		case model.CredAbsent:
-			return "沒有安裝"
-		case model.CredConfigured:
-			return "有憑證，還沒到期"
-		case model.CredExpiresSoon:
-			return "即將過期"
-		case model.CredExpired:
-			// ⚠ 這裡只講事實（到期時間過了），不講「要重新登入」。
-			// 要不要人動手是判決的事：一張閒置的 8 小時票過期 2 小時，
-			// 下次用到自己續 —— 「發現」那一段會說它還在寬限內、什麼時候才算卡住。
-			// 狀態欄跟發現欄各說各話，人會相信比較嚇人的那個。
-			return "已過期"
-		case model.CredUnknown:
-			return "狀態未知"
-		case model.CredFailed:
-			return "最近一次請求失敗"
-		}
-		return string(s)
-	},
-	// verifyLabel 回答「左邊那個狀態是怎麼得到的」。
+	// ⚠ 「已過期」只講事實（到期時間過了），不講「要重新登入」。
+	// 要不要人動手是判決的事：一張閒置的 8 小時票過期 2 小時，
+	// 下次用到自己續 —— 「發現」那一段會說它還在寬限內、什麼時候才算卡住。
+	// 狀態欄跟發現欄各說各話，人會相信比較嚇人的那個。
+	"credLabelID": func(s model.CredStatus) string { return credentialStatusLabelIDs[s] },
+	// verifyLabelID 回答「左邊那個狀態是怎麼得到的」。
 	//
 	// ⚠ 它存在的唯一理由，是讓「有憑證，還沒到期」不可能被讀成「登入正常」。
 	// 那兩件事在本機檔案裡分不出來：一個被伺服器端踢掉的 session，
@@ -2405,17 +2389,7 @@ var funcs = template.FuncMap{
 	//
 	// ⚠ 空字串回「來源不明」，不回空字串。這些是這個欄位出現之前就存下來的
 	// 舊觀測，它們的來源是真的不知道 —— 而畫面上一個空格會被讀成「沒問題」。
-	"verifyLabel": func(m model.VerifyMethod) string {
-		switch m {
-		case model.VerifyFileParse:
-			return "只讀了本機檔案"
-		case model.VerifyLiveRequest:
-			return "打了一個真實請求"
-		case "":
-			return "來源不明（舊觀測）"
-		}
-		return string(m)
-	},
+	"verifyLabelID": func(m model.VerifyMethod) string { return verifyMethodLabelIDs[m] },
 
 	// credColor 把憑證判決映成狀態欄的顏色。
 	//

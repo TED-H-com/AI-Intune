@@ -155,7 +155,10 @@ func TestDegradedDetailHasNextActionGuidance(t *testing.T) {
 	}
 	for _, status := range []state.State{state.Degraded, state.Online} {
 		var out bytes.Buffer
-		err := tmpl.ExecuteTemplate(&out, "next-action-test", struct{ Judgement operator.MachineJudgement }{operator.MachineJudgement{State: status}})
+		err := tmpl.ExecuteTemplate(&out, "next-action-test", struct {
+			Judgement operator.MachineJudgement
+			Locale    navigationLocaleView
+		}{Judgement: operator.MachineJudgement{State: status}})
 		if err != nil {
 			t.Fatal(err)
 		}

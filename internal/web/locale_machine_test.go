@@ -12,12 +12,11 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
-// TestDevicePageRendersItsLocalizedRegionsInTheRequestLanguage walks one
-// device page per lifecycle stage in each locale. The page is not in
-// localizedTemplates yet, so <main> stays Traditional Chinese, and every
-// region it has localized declares the request language and shows nothing
-// from the other one.
-func TestDevicePageRendersItsLocalizedRegionsInTheRequestLanguage(t *testing.T) {
+// TestDevicePageRendersInTheRequestLanguage walks one device page per
+// lifecycle stage in each locale. The whole page declares the request
+// language and shows nothing from the other one, apart from panels it shares
+// with pages that are not localized yet.
+func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 	s, st := newServer(t)
 	pendingID, _, err := st.CreateEnrollTokenFor("edge-pending", time.Hour)
 	if err != nil {
@@ -33,7 +32,8 @@ func TestDevicePageRendersItsLocalizedRegionsInTheRequestLanguage(t *testing.T) 
 		ids      []string
 	}{
 		{"pending device", pendingID, []string{"machine.actions.heading", "machine.enrollment.pending", "machine.lifecycle.heading"}},
-		{"online device", onlineID, []string{"machine.checkin.heading", "machine.identity.heading", "machine.actions.heading", "machine.lifecycle.heading"}},
+		{"online device", onlineID, []string{"machine.checkin.heading", "machine.identity.heading", "machine.actions.heading", "machine.lifecycle.heading",
+			"machine.occupancy.heading", "machine.credentials.heading", "machine.tools.heading", "machine.expectations.heading", "machine.systemd.heading"}},
 		{"retired device", retiredID, []string{"machine.retired", "machine.checkin.heading", "machine.identity.heading"}},
 	}
 	for _, test := range []struct{ acceptLanguage, tag string }{
@@ -53,22 +53,16 @@ func TestDevicePageRendersItsLocalizedRegionsInTheRequestLanguage(t *testing.T) 
 					"<html lang>":      submatch(htmlLangRE, body),
 					"<main lang>":      submatch(mainLangRE, body),
 				} {
-					want := test.tag
-					if label == "<main lang>" {
-						want = "zh-Hant"
-					}
-					if got != want {
-						t.Errorf("%s declares %s %q, want %q", device.name, label, got, want)
+					if got != test.tag {
+						t.Errorf("%s declares %s %q, want %q", device.name, label, got, test.tag)
 					}
 				}
-				regions := languageRegions(body, test.tag)
-				if len(regions) < 3 {
-					t.Fatalf("%s has %d regions in %s, want the heading, the check-ins and the actions", device.name, len(regions), test.tag)
+				shared := devicePageBilingualPanels
+				if test.tag == "zh-Hant" {
+					shared = append(shared, devicePageEnglishPanels...)
 				}
-				for _, region := range regions {
-					assertOneLanguage(t, device.name, region, test.tag)
-				}
-				text := html.UnescapeString(strings.Join(regions, "\n"))
+				assertOneLanguage(t, device.name, withoutElements(body, shared...), test.tag)
+				text := html.UnescapeString(body)
 				for _, id := range device.ids {
 					if want := mustText(t, locale, id); !strings.Contains(text, want) {
 						t.Errorf("%s is missing the %s text %q", device.name, test.tag, want)
@@ -79,28 +73,50 @@ func TestDevicePageRendersItsLocalizedRegionsInTheRequestLanguage(t *testing.T) 
 	}
 }
 
-// languageRegions returns the markup of each div in body that declares tag,
-// up to its matching end tag.
-func languageRegions(body, tag string) []string {
-	open := regexp.MustCompile(`<div\b[^>]*\blang="` + regexp.QuoteMeta(tag) + `"[^>]*>`)
-	div := regexp.MustCompile(`<(/?)div\b[^>]*>`)
-	var regions []string
-	for _, start := range open.FindAllStringIndex(body, -1) {
-		rest, depth, end := body[start[1]:], 1, len(body)
-		for _, tag := range div.FindAllStringSubmatchIndex(rest, -1) {
-			if rest[tag[2]:tag[3]] == "/" {
-				depth--
-			} else {
-				depth++
-			}
-			if depth == 0 {
-				end = start[1] + tag[1]
+var (
+	// devicePageBilingualPanels open the panels that the device page shares
+	// with the checks page, which shows both languages side by side.
+	devicePageBilingualPanels = []*regexp.Regexp{
+		regexp.MustCompile(`<section class="panel" aria-label="Machine profile">`),
+		regexp.MustCompile(`<section class="panel" id="checks">`),
+	}
+	// devicePageEnglishPanels open the panels that the device page shares
+	// with English-only pages: readiness, disks, loops and disk growth.
+	devicePageEnglishPanels = []*regexp.Regexp{
+		regexp.MustCompile(`<div class="panel" id="readiness">`),
+		regexp.MustCompile(`<div class="panel section-anchor" id="disks">`),
+		regexp.MustCompile(`<div class="panel" id="loops">`),
+		regexp.MustCompile(`<div class="panel"><h2>Disk growth</h2>`),
+	}
+)
+
+// withoutElements returns body without each element whose start tag matches
+// one of opens, up to its matching end tag.
+func withoutElements(body string, opens ...*regexp.Regexp) string {
+	for _, open := range opens {
+		for {
+			start := open.FindStringIndex(body)
+			if start == nil {
 				break
 			}
+			name := regexp.MustCompile(`^<([a-z]+)`).FindStringSubmatch(body[start[0]:])[1]
+			tag := regexp.MustCompile(`<(/?)` + name + `\b[^>]*>`)
+			rest, depth, end := body[start[1]:], 1, len(body)
+			for _, match := range tag.FindAllStringSubmatchIndex(rest, -1) {
+				if rest[match[2]:match[3]] == "/" {
+					depth--
+				} else {
+					depth++
+				}
+				if depth == 0 {
+					end = start[1] + match[1]
+					break
+				}
+			}
+			body = body[:start[0]] + body[end:]
 		}
-		regions = append(regions, body[start[0]:end])
 	}
-	return regions
+	return body
 }
 
 // TestEveryDeviceActionHasEnglishWords keeps the action table from rendering
