@@ -25,7 +25,7 @@ func judgeJobs(jobs []store.ReapableJob, now time.Time, lease time.Duration) []j
 		if job.LeaseExpiresAt != nil && job.LeaseExpiresAt.Before(now) {
 			out = append(out, jobVerdict{
 				job: job, event: deploy.LeaseLost, kind: store.JobLeaseExpired,
-				detail: fmt.Sprintf("%s %s 在 %s 時租約過期於 %s",
+				detail: fmt.Sprintf("%s %s lease expired in state %s at %s",
 					job.JobID, job.MachineID, job.State, job.LeaseExpiresAt.UTC().Format(time.RFC3339)),
 			})
 			continue
@@ -41,7 +41,7 @@ func judgeJobs(jobs []store.ReapableJob, now time.Time, lease time.Duration) []j
 		if now.After(deadline) {
 			out = append(out, jobVerdict{
 				job: job, event: deploy.Timeout, kind: store.JobTimeout,
-				detail: fmt.Sprintf("%s %s 在 %s 時超過執行期限（Hub 於 %s 收到 start，期限 %s）",
+				detail: fmt.Sprintf("%s %s passed its execution deadline in state %s (the Hub received start at %s; deadline %s)",
 					job.JobID, job.MachineID, job.State, job.StartedAt.UTC().Format(time.RFC3339), deadline.UTC().Format(time.RFC3339)),
 			})
 		}

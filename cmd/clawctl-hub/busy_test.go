@@ -19,12 +19,12 @@ func TestMachineStoreErrorMapsBusyAndOtherFailures(t *testing.T) {
 	h := newHub(t, "")
 
 	busy := httptest.NewRecorder()
-	h.writeStoreError(busy, "寫入", "machine-1", fmt.Errorf("lock: %w", store.ErrWriterBusy))
+	h.writeStoreError(busy, "record check-in", "machine-1", fmt.Errorf("lock: %w", store.ErrWriterBusy))
 	assertHubBusy(t, busy)
 
 	other := httptest.NewRecorder()
-	h.writeStoreError(other, "寫入", "machine-1", errors.New("disk I/O"))
-	assertInternal(t, other, "寫入失敗")
+	h.writeStoreError(other, "record check-in", "machine-1", errors.New("disk I/O"))
+	assertInternal(t, other, "record check-in failed")
 	if other.Header().Get("Retry-After") != "" {
 		t.Fatalf("non-busy store error set Retry-After %q", other.Header().Get("Retry-After"))
 	}

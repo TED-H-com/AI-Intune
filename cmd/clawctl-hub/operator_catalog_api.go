@@ -76,7 +76,7 @@ func (h *hub) handleListOperatorCatalogManifests(w http.ResponseWriter, r *http.
 			return
 		}
 		log.Printf("failed to read catalog manifests: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 catalog manifests 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read catalog manifests")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -94,7 +94,7 @@ func (h *hub) handlePreviewOperatorStandardCatalogManifest(w http.ResponseWriter
 		return
 	}
 	if body.ArtifactSHA256 == nil || body.NodeRuntimeVersion == nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "standard catalog preview 必須明列 artifact_sha256 與 node_runtime_version")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "standard catalog preview must list artifact_sha256 and node_runtime_version")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewStandardCatalogManifest(r.Context(),
@@ -102,7 +102,7 @@ func (h *hub) handlePreviewOperatorStandardCatalogManifest(w http.ResponseWriter
 			ArtifactSHA256: *body.ArtifactSHA256, NodeRuntimeVersion: *body.NodeRuntimeVersion,
 		})
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "預覽 standard catalog manifest")
+		writeOperatorCatalogMutationError(w, err, "preview standard catalog manifest")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -125,7 +125,7 @@ func (h *hub) handlePublishOperatorCatalogManifest(w http.ResponseWriter, r *htt
 	if body.Manifest == nil || body.Reason == nil {
 		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditCatalogManifest,
 			"catalog manifest request", http.StatusBadRequest, "BAD_REQUEST",
-			"catalog manifest publication 必須明列 manifest 與 reason")
+			"catalog manifest publication must list manifest and reason")
 		return
 	}
 	request := operator.CatalogManifestPublishRequest{
@@ -141,7 +141,7 @@ func (h *hub) handlePublishOperatorCatalogManifest(w http.ResponseWriter, r *htt
 	if standardFields != 0 && standardFields != 3 {
 		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditCatalogManifest,
 			"catalog manifest request", http.StatusBadRequest, "BAD_REQUEST",
-			"standard catalog publication 必須明列全部 confirmation 欄位")
+			"standard catalog publication must list every confirmation field")
 		return
 	}
 	service := operator.NewWithArtifacts(h.store, h.artifactsDir)
@@ -155,7 +155,7 @@ func (h *hub) handlePublishOperatorCatalogManifest(w http.ResponseWriter, r *htt
 		result, err = service.PublishCatalogManifest(r.Context(), request)
 	}
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "發布 catalog manifest")
+		writeOperatorCatalogMutationError(w, err, "publish catalog manifest")
 		return
 	}
 	status := http.StatusCreated
@@ -182,7 +182,7 @@ func (h *hub) handleListOperatorMachineProfiles(w http.ResponseWriter, r *http.R
 			return
 		}
 		log.Printf("failed to read machine profiles: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 machine profiles 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine profiles")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -200,13 +200,13 @@ func (h *hub) handlePreviewOperatorMachineProfile(w http.ResponseWriter, r *http
 		return
 	}
 	if body.Profile == nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine profile preview 必須明列 profile")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine profile preview must list profile")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewMachineProfile(r.Context(),
 		operator.MachineProfilePreviewRequest{Profile: *body.Profile})
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "預覽 machine profile")
+		writeOperatorCatalogMutationError(w, err, "preview machine profile")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -229,7 +229,7 @@ func (h *hub) handlePublishOperatorMachineProfile(w http.ResponseWriter, r *http
 	if body.Profile == nil || body.Reason == nil {
 		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfile,
 			"machine profile request", http.StatusBadRequest, "BAD_REQUEST",
-			"machine profile publication 必須明列 profile 與 reason")
+			"machine profile publication must list profile and reason")
 		return
 	}
 	request := operator.MachineProfilePublishRequest{
@@ -245,7 +245,7 @@ func (h *hub) handlePublishOperatorMachineProfile(w http.ResponseWriter, r *http
 	if reviewFields != 0 && reviewFields != 3 {
 		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfile,
 			"machine profile request", http.StatusBadRequest, "BAD_REQUEST",
-			"reviewed machine profile publication 必須明列全部 confirmation 欄位")
+			"reviewed machine profile publication must list every confirmation field")
 		return
 	}
 	service := operator.NewWithArtifacts(h.store, h.artifactsDir)
@@ -259,7 +259,7 @@ func (h *hub) handlePublishOperatorMachineProfile(w http.ResponseWriter, r *http
 		result, err = service.PublishMachineProfile(r.Context(), request)
 	}
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "發布 machine profile")
+		writeOperatorCatalogMutationError(w, err, "publish machine profile")
 		return
 	}
 	status := http.StatusCreated
@@ -285,7 +285,7 @@ func (h *hub) handlePreviewOperatorDefaultProfiles(w http.ResponseWriter, r *htt
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewDefaultProfiles(r.Context())
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "預覽 Default AI CLIs")
+		writeOperatorCatalogMutationError(w, err, "preview Default AI CLIs")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -308,7 +308,7 @@ func (h *hub) handleApplyOperatorDefaultProfiles(w http.ResponseWriter, r *http.
 	if body.ConfirmProfileSet == nil || body.PreviewDigest == nil || body.Reason == nil {
 		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfile,
 			operator.DefaultProfileSetID, http.StatusBadRequest, "BAD_REQUEST",
-			"Default AI CLIs 必須明列 confirm_profile_set、preview_digest 與 reason")
+			"Default AI CLIs must list confirm_profile_set, preview_digest and reason")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyDefaultProfiles(r.Context(),
@@ -317,7 +317,7 @@ func (h *hub) handleApplyOperatorDefaultProfiles(w http.ResponseWriter, r *http.
 			IdempotencyKey: r.Header.Get("Idempotency-Key"), Actor: actor,
 		})
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "發布 Default AI CLIs")
+		writeOperatorCatalogMutationError(w, err, "publish Default AI CLIs")
 		return
 	}
 	status := http.StatusOK
@@ -344,7 +344,7 @@ func (h *hub) handlePreviewOperatorMachineProfileAssignment(w http.ResponseWrite
 		return
 	}
 	if body.ProfileID == nil || body.ProfileRevision == nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "profile assignment preview 必須明列 profile_id 與 profile_revision")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "profile assignment preview must list profile_id and profile_revision")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewMachineProfileAssignment(r.Context(),
@@ -352,7 +352,7 @@ func (h *hub) handlePreviewOperatorMachineProfileAssignment(w http.ResponseWrite
 			MachineID: r.PathValue("id"), ProfileID: *body.ProfileID, ProfileRevision: *body.ProfileRevision,
 		})
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "預覽 machine profile assignment")
+		writeOperatorCatalogMutationError(w, err, "preview machine profile assignment")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -376,7 +376,7 @@ func (h *hub) handleCreateOperatorMachineProfileAssignment(w http.ResponseWriter
 		body.PreviewDigest == nil || body.Reason == nil {
 		h.rejectOperatorCatalogTransport(w, r, actor, store.AuditMachineProfileAssign,
 			r.PathValue("id"), http.StatusBadRequest, "BAD_REQUEST",
-			"profile assignment 必須明列所有欄位")
+			"profile assignment must list every field")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).AssignMachineProfile(r.Context(),
@@ -386,7 +386,7 @@ func (h *hub) handleCreateOperatorMachineProfileAssignment(w http.ResponseWriter
 			Reason: *body.Reason, IdempotencyKey: r.Header.Get("Idempotency-Key"), Actor: actor,
 		})
 	if err != nil {
-		writeOperatorCatalogMutationError(w, err, "指派 machine profile")
+		writeOperatorCatalogMutationError(w, err, "assign machine profile")
 		return
 	}
 	status := http.StatusCreated
@@ -401,22 +401,22 @@ func (h *hub) handleCreateOperatorMachineProfileAssignment(w http.ResponseWriter
 
 func validateCatalogPreviewTransport(r *http.Request) *operatorTransportRejection {
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "profile assignment preview 不接受 query parameters"}
+		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "profile assignment preview takes no query parameters"}
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		return &operatorTransportRejection{Status: http.StatusUnsupportedMediaType, Code: "UNSUPPORTED_MEDIA_TYPE", Detail: "Content-Type 必須是 application/json"}
+		return &operatorTransportRejection{Status: http.StatusUnsupportedMediaType, Code: "UNSUPPORTED_MEDIA_TYPE", Detail: "Content-Type must be application/json"}
 	}
 	return nil
 }
 
 func validateCatalogMutationTransport(r *http.Request) *operatorTransportRejection {
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "catalog mutation 不接受 query parameters"}
+		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "catalog mutation takes no query parameters"}
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		return &operatorTransportRejection{Status: http.StatusUnsupportedMediaType, Code: "UNSUPPORTED_MEDIA_TYPE", Detail: "Content-Type 必須是 application/json"}
+		return &operatorTransportRejection{Status: http.StatusUnsupportedMediaType, Code: "UNSUPPORTED_MEDIA_TYPE", Detail: "Content-Type must be application/json"}
 	}
 	return nil
 }
@@ -493,15 +493,15 @@ func parseOperatorMachineProfileListRequest(r *http.Request) (operator.MachinePr
 
 func parseCatalogListQuery(r *http.Request, allowed map[string]bool) (url.Values, error) {
 	if r == nil || r.URL == nil || r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return nil, errors.New("catalog list query 不合法")
+		return nil, errors.New("invalid catalog list query")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return nil, errors.New("catalog list query 編碼不合法")
+		return nil, errors.New("catalog list query encoding is invalid")
 	}
 	for key := range values {
 		if !allowed[key] {
-			return nil, fmt.Errorf("catalog list 不接受 query parameter %q", key)
+			return nil, fmt.Errorf("catalog list does not accept query parameter %q", key)
 		}
 	}
 	return values, nil
@@ -513,7 +513,7 @@ func oneCatalogQueryValue(values url.Values, key string, maxBytes int) (string, 
 		return "", nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) || len(raw[0]) > maxBytes {
-		return "", fmt.Errorf("catalog list %s 必須只出現一次、不可為空或含首尾空白", key)
+		return "", fmt.Errorf("catalog list %s must appear once, not be empty and have no leading or trailing spaces", key)
 	}
 	return raw[0], nil
 }
@@ -524,11 +524,11 @@ func catalogQueryLimit(values url.Values) (int, error) {
 		return operator.DefaultCatalogReadLimit, nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-		return 0, errors.New("catalog list limit 必須只出現一次且不可為空")
+		return 0, errors.New("catalog list limit must appear once and not be empty")
 	}
 	limit, err := strconv.Atoi(raw[0])
 	if err != nil || limit < 1 || limit > operator.MaxCatalogReadLimit {
-		return 0, fmt.Errorf("catalog list limit 必須介於 1 與 %d", operator.MaxCatalogReadLimit)
+		return 0, fmt.Errorf("catalog list limit must be between 1 and %d", operator.MaxCatalogReadLimit)
 	}
 	return limit, nil
 }

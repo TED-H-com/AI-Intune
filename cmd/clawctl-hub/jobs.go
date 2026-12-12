@@ -33,7 +33,7 @@ func (h *hub) handleNextJob(w http.ResponseWriter, r *http.Request, machineID st
 	// 旗標：它跟判決一樣現算，所以機器一恢復就會自己再領得到。
 	blocked, err := h.store.ComplianceBlocksJobs(machineID)
 	if err != nil {
-		h.writeStoreError(w, "讀取合規性動作", machineID, err)
+		h.writeStoreError(w, "read compliance action", machineID, err)
 		return
 	}
 	if blocked {
@@ -42,7 +42,7 @@ func (h *hub) handleNextJob(w http.ResponseWriter, r *http.Request, machineID st
 	}
 	job, ok, err := h.store.NextJobForMachine(machineID)
 	if err != nil {
-		h.writeStoreError(w, "讀取下一張工作單", machineID, err)
+		h.writeStoreError(w, "read next job", machineID, err)
 		return
 	}
 	if !ok {
@@ -52,7 +52,7 @@ func (h *hub) handleNextJob(w http.ResponseWriter, r *http.Request, machineID st
 	// ⚠ 工作單指到的期望狀態一定存在（FK 擋著）；讀不到是 Hub 自己的 bug，是 5xx。
 	ds, err := h.store.DesiredState(job.DesiredID)
 	if err != nil {
-		h.writeStoreError(w, "讀取工作單的期望狀態", machineID, err)
+		h.writeStoreError(w, "read job desired state", machineID, err)
 		return
 	}
 	agentSpec, agentDigest := json.RawMessage(ds.Spec), job.ArtifactDigest
@@ -114,7 +114,7 @@ func (h *hub) handleClaimJob(w http.ResponseWriter, r *http.Request, machineID s
 				// reaper 會收成 lease_expired，下一次 claim 只回放終態。
 				writeJSON(w, http.StatusConflict, model.JobStateError{
 					APIError: model.APIError{Code: model.ErrJobStateConflict,
-						Message: "這張單的租約還沒過期；過期後 Hub 會把它收成 lease_expired，再拉 /next"},
+						Message: "this job's lease has not expired; after it expires the Hub records it as lease_expired, then call /next again"},
 					State:          string(job.State),
 					LeaseExpiresAt: job.LeaseExpiresAt,
 				})
@@ -123,7 +123,7 @@ func (h *hub) handleClaimJob(w http.ResponseWriter, r *http.Request, machineID s
 			writeJobNotFound(w)
 			return
 		}
-		h.writeStoreError(w, "領取工作單", machineID, err)
+		h.writeStoreError(w, "claim job", machineID, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, model.JobLeaseResponse{
@@ -142,7 +142,7 @@ func (h *hub) handleRenewJobLease(w http.ResponseWriter, r *http.Request, machin
 			writeLeaseInvalid(w)
 			return
 		}
-		h.writeStoreError(w, "續租工作單", machineID, err)
+		h.writeStoreError(w, "renew job lease", machineID, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, model.JobLeaseResponse{
@@ -165,7 +165,7 @@ func (h *hub) handleJobEvent(w http.ResponseWriter, r *http.Request, machineID s
 		req.Seq, req.Phase, string(payload), req.OccurredAt, now)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidJobEvidence) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "事件 seq／phase／payload 大小或 occurred_at 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "event seq, phase, payload size or occurred_at is invalid")
 			return
 		}
 		if errors.Is(err, store.ErrLeaseInvalid) {
@@ -174,10 +174,10 @@ func (h *hub) handleJobEvent(w http.ResponseWriter, r *http.Request, machineID s
 		}
 		if errors.Is(err, store.ErrJobEventConflict) {
 			writeErr(w, http.StatusConflict, model.ErrJobEventConflict,
-				"這個 seq 已經對應另一個事件內容；請不要重用事件序號")
+				"this seq already belongs to a different event; do not reuse event sequence numbers")
 			return
 		}
-		h.writeStoreError(w, "寫入工作單事件", machineID, err)
+		h.writeStoreError(w, "record job event", machineID, err)
 		return
 	}
 	// ⚠ 有些階段事件同時是狀態轉移。事件先落地（那是 agent 說了什麼），
@@ -189,7 +189,7 @@ func (h *hub) handleJobEvent(w http.ResponseWriter, r *http.Request, machineID s
 		if replayed {
 			job, jerr := h.store.JobForMachine(jobID, machineID)
 			if jerr != nil {
-				h.writeStoreError(w, "讀取回放階段事件的工作單", machineID, jerr)
+				h.writeStoreError(w, "read job for replayed phase event", machineID, jerr)
 				return
 			}
 			// Heal the crash window between the committed event row and its
@@ -219,7 +219,7 @@ func (h *hub) handleJobEvent(w http.ResponseWriter, r *http.Request, machineID s
 				writeLeaseInvalid(w)
 				return
 			}
-			writeJobStateError(w, model.ErrJobStateConflict, "這個階段事件跟工作單目前的狀態不合", state)
+			writeJobStateError(w, model.ErrJobStateConflict, "this phase event does not match the job's current state", state)
 			return
 		}
 	}
@@ -236,7 +236,7 @@ func (h *hub) handleJobVerification(w http.ResponseWriter, r *http.Request, mach
 		req.Passed, req.VerifiedAt)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidJobEvidence) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "驗證 rule_id／command／output 大小或 verified_at 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "verification rule_id, command, output size or verified_at is invalid")
 			return
 		}
 		if errors.Is(err, store.ErrLeaseInvalid) {
@@ -245,10 +245,10 @@ func (h *hub) handleJobVerification(w http.ResponseWriter, r *http.Request, mach
 		}
 		if errors.Is(err, store.ErrJobVerificationConflict) {
 			writeErr(w, http.StatusConflict, model.ErrJobVerificationConflict,
-				"這個 rule_id 已經對應另一組驗證證據；請不要重用驗證規則")
+				"this rule_id already has different verification evidence; do not reuse verification rules")
 			return
 		}
-		h.writeStoreError(w, "寫入工作單驗證證據", machineID, err)
+		h.writeStoreError(w, "record job verification evidence", machineID, err)
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
@@ -271,7 +271,7 @@ func (h *hub) handleCompleteJob(w http.ResponseWriter, r *http.Request, machineI
 			writeLeaseInvalid(w)
 			return
 		}
-		writeJobStateError(w, model.ErrJobStateConflict, "工作單目前的狀態不能回報完成", state)
+		writeJobStateError(w, model.ErrJobStateConflict, "the job cannot report completion in its current state", state)
 		return
 	}
 	// ⚠⚠ err != nil 而 state == verifying，是「complete → 證據不足 → 補證據 →
@@ -281,7 +281,7 @@ func (h *hub) handleCompleteJob(w http.ResponseWriter, r *http.Request, machineI
 	// 少了這一段，一張已經驗證通過的單永遠變不成 succeeded。
 	// ⚠ Agent 回報收工只能進 verifying；成功必須由 Hub 查過獨立保存的證據後寫入。
 	if state != deploy.Verifying {
-		writeJobStateError(w, model.ErrJobStateConflict, "工作單沒有停在等待驗證狀態", state)
+		writeJobStateError(w, model.ErrJobStateConflict, "the job is not waiting for verification", state)
 		return
 	}
 	ledgerState, err := h.store.MarkSucceededIfVerified(jobID, now)
@@ -289,7 +289,7 @@ func (h *hub) handleCompleteJob(w http.ResponseWriter, r *http.Request, machineI
 		switch {
 		case errors.Is(err, store.ErrNoVerification):
 			writeJobStateError(w, model.ErrNoVerification,
-				"尚未收到任何驗證證據，不能判定成功", deploy.Verifying)
+				"no verification evidence has arrived yet, so the job cannot succeed", deploy.Verifying)
 		case errors.Is(err, store.ErrVerificationFailed):
 			// ⚠ 有一筆 passed=0 這張單就永遠成功不了（store 的規則），停在 verifying
 			// 沒有意義。這是 Hub 看過證據之後下的判決：failed 或 manual_intervention，
@@ -297,11 +297,11 @@ func (h *hub) handleCompleteJob(w http.ResponseWriter, r *http.Request, machineI
 			// ⚠ 「沒有證據」跟「證據說失敗」是兩件事：前者停在 verifying（上一個 case）。
 			job, jerr := h.store.JobForMachine(jobID, machineID)
 			if jerr != nil {
-				h.writeStoreError(w, "讀取驗證失敗的工作單", machineID, jerr)
+				h.writeStoreError(w, "read job with failed verification", machineID, jerr)
 				return
 			}
 			if ferr := h.store.FailJob(jobID, job.Irreversible, now); ferr != nil {
-				h.writeStoreError(w, "依失敗證據關閉工作單", machineID, ferr)
+				h.writeStoreError(w, "close job on failed evidence", machineID, ferr)
 				return
 			}
 			// ⚠ FailJob 的 UPDATE 排除五個終態，n≠1 時仍可能回 nil（見
@@ -311,7 +311,7 @@ func (h *hub) handleCompleteJob(w http.ResponseWriter, r *http.Request, machineI
 			// internal/deploy/deploy.go:106-110），兩者不准互換。
 			ledgerJob, jerr := h.store.JobForMachine(jobID, machineID)
 			if jerr != nil {
-				h.writeStoreError(w, "讀回依失敗證據關閉的工作單", machineID, jerr)
+				h.writeStoreError(w, "read back job closed on failed evidence", machineID, jerr)
 				return
 			}
 			h.advanceDeployments(now)
@@ -321,11 +321,11 @@ func (h *hub) handleCompleteJob(w http.ResponseWriter, r *http.Request, machineI
 			})
 		case errors.Is(err, store.ErrNotVerifying):
 			writeJobStateError(w, model.ErrJobStateConflict,
-				"工作單沒有停在等待驗證狀態", deploy.Verifying)
+				"the job is not waiting for verification", deploy.Verifying)
 		case errors.Is(err, store.ErrJobNotFound):
 			writeJobNotFound(w)
 		default:
-			h.writeStoreError(w, "依驗證證據判定工作單", machineID, err)
+			h.writeStoreError(w, "judge job from verification evidence", machineID, err)
 		}
 		return
 	}
@@ -344,7 +344,7 @@ func (h *hub) handleRejectJob(w http.ResponseWriter, r *http.Request, machineID 
 		return
 	}
 	if !validRejectionCode(req.RejectionCode) {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "rejection_code 不是 SPEC §5.2 允許的拒絕碼")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "rejection_code is not a rejection code that SPEC §5.2 allows")
 		return
 	}
 	payload, err := json.Marshal(model.JobRejectEventPayload{
@@ -352,7 +352,7 @@ func (h *hub) handleRejectJob(w http.ResponseWriter, r *http.Request, machineID 
 		Detail:        req.Detail,
 	})
 	if err != nil {
-		h.writeStoreError(w, "編碼拒絕事件", machineID, err)
+		h.writeStoreError(w, "encode rejection event", machineID, err)
 		return
 	}
 	now := jobNow()
@@ -367,19 +367,19 @@ func (h *hub) handleRejectJob(w http.ResponseWriter, r *http.Request, machineID 
 		"rejected", string(payload), occurredAt, now)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidJobEvidence) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "事件 seq／phase／payload 大小或 occurred_at 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "event seq, phase, payload size or occurred_at is invalid")
 			return
 		}
 		if errors.Is(err, store.ErrJobEventConflict) {
 			writeErr(w, http.StatusConflict, model.ErrJobEventConflict,
-				"這個 seq 已經對應另一個事件內容；請不要重用事件序號")
+				"this seq already belongs to a different event; do not reuse event sequence numbers")
 			return
 		}
 		if errors.Is(err, store.ErrLeaseInvalid) {
 			writeLeaseInvalid(w)
 			return
 		}
-		h.writeStoreError(w, "寫入工作單拒絕事件", machineID, err)
+		h.writeStoreError(w, "record job rejection event", machineID, err)
 		return
 	}
 	// Exact terminal event replay is the only request that may reuse the old
@@ -397,7 +397,7 @@ func (h *hub) handleRejectJob(w http.ResponseWriter, r *http.Request, machineID 
 			writeLeaseInvalid(w)
 			return
 		}
-		writeErr(w, http.StatusConflict, model.ErrJobStateConflict, "工作單目前的狀態不能拒絕")
+		writeErr(w, http.StatusConflict, model.ErrJobStateConflict, "the job cannot be rejected in its current state")
 		return
 	}
 	h.advanceDeployments(now)
@@ -424,7 +424,7 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request, v any) bool {
 	defer r.Body.Close()
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "JSON 讀取失敗："+err.Error())
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "could not read JSON: "+err.Error())
 		return false
 	}
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -432,19 +432,19 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	var document any
 	if err := json.Unmarshal(raw, &document); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "工作單請求必須是單一 JSON 物件")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "a job request must be one JSON object")
 		return false
 	}
 	if _, ok := document.(map[string]any); !ok {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "工作單請求必須是單一 JSON 物件")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "a job request must be one JSON object")
 		return false
 	}
 	if containsMachineID(document) {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine_id 只能來自認證身分，不可放在 request body")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine_id comes from the authenticated identity; remove it from the request body")
 		return false
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "JSON 欄位格式不正確："+err.Error())
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid JSON field: "+err.Error())
 		return false
 	}
 	return true
@@ -511,11 +511,11 @@ func (h *hub) replayIfTerminal(w http.ResponseWriter, jobID, machineID string) b
 
 func writeJobNotFound(w http.ResponseWriter) {
 	// ⚠ 不存在與屬於別台機器必須逐字相同，避免用回應列舉 job_id。
-	writeErr(w, http.StatusNotFound, model.ErrJobNotFound, "找不到可供這台機器領取的工作單")
+	writeErr(w, http.StatusNotFound, model.ErrJobNotFound, "this machine has no job with this ID")
 }
 
 func writeLeaseInvalid(w http.ResponseWriter) {
-	writeErr(w, http.StatusConflict, model.ErrLeaseInvalid, "租約 token 無效、已過期或不屬於這台機器")
+	writeErr(w, http.StatusConflict, model.ErrLeaseInvalid, "lease token is invalid, expired or belongs to another machine")
 }
 
 func writeJobStateError(w http.ResponseWriter, code, message string, state deploy.JobState) {

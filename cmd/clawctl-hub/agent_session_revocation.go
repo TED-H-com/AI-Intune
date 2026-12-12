@@ -65,7 +65,7 @@ func runAgentSessionRevocationLoop(ctx context.Context, ticks <-chan time.Time, 
 			// The next tick is not read until this check finishes, so checks can
 			// never overlap even when a database operation runs long.
 			if err := reconcileAgentSessionState(st, links, t, logf); err != nil {
-				logf("無法確認終端連線目前是否仍獲授權：本次檢查未完成；將於 %s 後重試：%v",
+				logf("terminal session authorization check did not finish; retrying in %s: %v",
 					agentSessionRevocationInterval, err)
 			}
 		}
@@ -92,7 +92,7 @@ func reconcileAgentSessionState(st agentSessionStateStore, links *agentlink.Regi
 	if err != nil {
 		sweepErr = fmt.Errorf("close unattached terminal sessions: %w", err)
 	} else if closed > 0 {
-		logf("終端開啟後沒有連上：%d 個工作階段已關閉", closed)
+		logf("closed %d terminal sessions that never connected after opening", closed)
 	}
 	if len(snapshot.Machines) == 0 && len(snapshot.Sessions) == 0 {
 		return sweepErr
@@ -112,7 +112,7 @@ func reconcileAgentSessionState(st agentSessionStateStore, links *agentlink.Regi
 			delete(remaining, sessionID)
 		}
 		if _, err := st.CloseAgentSessionsByID(closedSessionIDs, store.AgentSessionCloseReasonMachineRetired); err != nil {
-			logf("已退役機器的終端連線已關閉，但工作階段狀態未能寫入資料庫；請修復資料庫：%v", err)
+			logf("closed the terminal connections of retired machines, but could not record the session state in the database; repair the database: %v", err)
 		}
 	}
 

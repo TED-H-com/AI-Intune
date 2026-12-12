@@ -378,7 +378,7 @@ func (h *hub) handleListOperatorJobs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("failed to read operator job list: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 job list 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read job list")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -387,21 +387,21 @@ func (h *hub) handleListOperatorJobs(w http.ResponseWriter, r *http.Request) {
 func (h *hub) handleGetOperatorJob(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "job detail 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "job detail takes no query parameters")
 		return
 	}
 	result, err := operator.New(h.store).JobDetail(r.PathValue("id"), time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, store.ErrJobNotFound) {
-			writeErr(w, http.StatusNotFound, "JOB_NOT_FOUND", "找不到這張工作單")
+			writeErr(w, http.StatusNotFound, "JOB_NOT_FOUND", "job not found")
 			return
 		}
 		if errors.Is(err, operator.ErrInvalidJobRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "job_id 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid job_id")
 			return
 		}
 		log.Printf("failed to read operator job detail job=%q: %v", r.PathValue("id"), err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 job detail 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read job detail")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -440,12 +440,12 @@ func (h *hub) handleGetOperatorJobEvidence(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrJobNotFound):
-			writeErr(w, http.StatusNotFound, "JOB_NOT_FOUND", "找不到這張工作單")
+			writeErr(w, http.StatusNotFound, "JOB_NOT_FOUND", "job not found")
 		case errors.Is(err, operator.ErrInvalidJobRead):
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "job_id 或 limit 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid job_id or limit")
 		default:
 			log.Printf("failed to read operator job evidence job=%q: %v", r.PathValue("id"), err)
-			writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 job evidence 失敗")
+			writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read job evidence")
 		}
 		return
 	}
@@ -463,18 +463,18 @@ func serviceTokenScriptEvidenceAllowed(spec scriptcatalog.Spec, entry scriptcata
 
 func parseOperatorJobEvidenceLimit(r *http.Request) (int, error) {
 	if r == nil || r.URL == nil {
-		return 0, errors.New("job evidence request 不完整")
+		return 0, errors.New("job evidence request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return 0, errors.New("job evidence 不接受空的 query marker")
+		return 0, errors.New("job evidence does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return 0, errors.New("job evidence query 編碼不合法")
+		return 0, errors.New("job evidence query encoding is invalid")
 	}
 	for key := range values {
 		if key != "limit" {
-			return 0, fmt.Errorf("job evidence 不接受 query parameter %q", key)
+			return 0, fmt.Errorf("job evidence does not accept query parameter %q", key)
 		}
 	}
 	raw, present := values["limit"]
@@ -482,11 +482,11 @@ func parseOperatorJobEvidenceLimit(r *http.Request) (int, error) {
 		return 0, nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-		return 0, errors.New("job evidence limit 必須只出現一次且不可為空")
+		return 0, errors.New("job evidence limit must appear once and not be empty")
 	}
 	limit, err := strconv.Atoi(raw[0])
 	if err != nil || limit < 1 || limit > operator.JobEvidenceDefaultLimit {
-		return 0, fmt.Errorf("job evidence limit 必須介於 1 與 %d", operator.JobEvidenceDefaultLimit)
+		return 0, fmt.Errorf("job evidence limit must be between 1 and %d", operator.JobEvidenceDefaultLimit)
 	}
 	return limit, nil
 }
@@ -504,12 +504,12 @@ func (h *hub) handleGetOperatorMachineEvidence(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 		case errors.Is(err, operator.ErrInvalidMachineRead):
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine_id 或 limit 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid machine_id or limit")
 		default:
 			log.Printf("failed to read operator machine evidence machine=%q: %v", r.PathValue("id"), err)
-			writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 machine evidence 失敗")
+			writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine evidence")
 		}
 		return
 	}
@@ -518,18 +518,18 @@ func (h *hub) handleGetOperatorMachineEvidence(w http.ResponseWriter, r *http.Re
 
 func parseOperatorMachineEvidenceLimit(r *http.Request) (int, error) {
 	if r == nil || r.URL == nil {
-		return 0, errors.New("machine evidence request 不完整")
+		return 0, errors.New("machine evidence request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return 0, errors.New("machine evidence 不接受空的 query marker")
+		return 0, errors.New("machine evidence does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return 0, errors.New("machine evidence query 編碼不合法")
+		return 0, errors.New("machine evidence query encoding is invalid")
 	}
 	for key := range values {
 		if key != "limit" {
-			return 0, fmt.Errorf("machine evidence 不接受 query parameter %q", key)
+			return 0, fmt.Errorf("machine evidence does not accept query parameter %q", key)
 		}
 	}
 	raw, present := values["limit"]
@@ -537,25 +537,25 @@ func parseOperatorMachineEvidenceLimit(r *http.Request) (int, error) {
 		return 0, nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-		return 0, errors.New("machine evidence limit 必須只出現一次且不可為空")
+		return 0, errors.New("machine evidence limit must appear once and not be empty")
 	}
 	limit, err := strconv.Atoi(raw[0])
 	if err != nil || limit < 1 || limit > store.MaxMachineEvidencePageSize {
-		return 0, fmt.Errorf("machine evidence limit 必須介於 1 與 %d", store.MaxMachineEvidencePageSize)
+		return 0, fmt.Errorf("machine evidence limit must be between 1 and %d", store.MaxMachineEvidencePageSize)
 	}
 	return limit, nil
 }
 
 func parseOperatorJobListRequest(r *http.Request) (operator.JobListRequest, error) {
 	if r == nil || r.URL == nil {
-		return operator.JobListRequest{}, errors.New("job list request 不完整")
+		return operator.JobListRequest{}, errors.New("job list request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return operator.JobListRequest{}, errors.New("job list 不接受空的 query marker")
+		return operator.JobListRequest{}, errors.New("job list does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return operator.JobListRequest{}, errors.New("job list query 編碼不合法")
+		return operator.JobListRequest{}, errors.New("job list query encoding is invalid")
 	}
 	allowed := map[string]bool{
 		"machine_id": true, "state": true, "deployment_id": true,
@@ -563,7 +563,7 @@ func parseOperatorJobListRequest(r *http.Request) (operator.JobListRequest, erro
 	}
 	for key := range values {
 		if !allowed[key] {
-			return operator.JobListRequest{}, fmt.Errorf("job list 不接受 query parameter %q", key)
+			return operator.JobListRequest{}, fmt.Errorf("job list does not accept query parameter %q", key)
 		}
 	}
 	request := operator.JobListRequest{}
@@ -584,35 +584,35 @@ func parseOperatorJobListRequest(r *http.Request) (operator.JobListRequest, erro
 	}
 	if raw, present := values["limit"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return operator.JobListRequest{}, errors.New("job list limit 必須只出現一次且不可為空")
+			return operator.JobListRequest{}, errors.New("job list limit must appear once and not be empty")
 		}
 		request.Limit, err = strconv.Atoi(raw[0])
 		if err != nil {
-			return operator.JobListRequest{}, errors.New("job list limit 必須是整數")
+			return operator.JobListRequest{}, errors.New("job list limit must be an integer")
 		}
 		if request.Limit < 1 || request.Limit > store.MaxJobReadPageSize {
-			return operator.JobListRequest{}, fmt.Errorf("job list limit 必須介於 1 與 %d", store.MaxJobReadPageSize)
+			return operator.JobListRequest{}, fmt.Errorf("job list limit must be between 1 and %d", store.MaxJobReadPageSize)
 		}
 	}
 	if raw, present := values["state"]; present {
 		if len(raw) == 0 || len(raw) > len(deploy.AllJobStates) {
-			return operator.JobListRequest{}, errors.New("job list state 數量不合法")
+			return operator.JobListRequest{}, errors.New("job list state count is invalid")
 		}
 		seen := make(map[deploy.JobState]bool, len(raw))
 		for _, value := range raw {
 			state := deploy.JobState(value)
 			if value == "" || value != strings.TrimSpace(value) || !deploy.IsKnownJobState(state) {
-				return operator.JobListRequest{}, errors.New("job list state 必須是 canonical job state")
+				return operator.JobListRequest{}, errors.New("job list state must be a canonical job state")
 			}
 			if seen[state] {
-				return operator.JobListRequest{}, errors.New("job list state 不可重複")
+				return operator.JobListRequest{}, errors.New("job list state must not repeat")
 			}
 			seen[state] = true
 			request.States = append(request.States, state)
 		}
 	}
 	if request.ResourceID != "" && request.ResourceKind == "" {
-		return operator.JobListRequest{}, errors.New("job list resource_id 必須搭配 resource_kind")
+		return operator.JobListRequest{}, errors.New("job list resource_id requires resource_kind")
 	}
 	return request, nil
 }
@@ -623,11 +623,11 @@ func oneOperatorJobQueryValue(values url.Values, name string, maxBytes int) (str
 		return "", nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) || len(raw[0]) > maxBytes {
-		return "", fmt.Errorf("job list %s 必須只出現一次、不可為空或含首尾空白", name)
+		return "", fmt.Errorf("job list %s must appear once, not be empty and have no leading or trailing spaces", name)
 	}
 	for _, r := range raw[0] {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return "", fmt.Errorf("job list %s 不可含控制或隱形格式字元", name)
+			return "", fmt.Errorf("job list %s must not contain control or invisible format characters", name)
 		}
 	}
 	return raw[0], nil
@@ -647,7 +647,7 @@ func (h *hub) handleListOperatorMachines(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		log.Printf("failed to read operator machine list: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 machine list 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine list")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -655,14 +655,14 @@ func (h *hub) handleListOperatorMachines(w http.ResponseWriter, r *http.Request)
 
 func parseOperatorMachineListRequest(r *http.Request) (operator.MachineListRequest, error) {
 	if r == nil || r.URL == nil {
-		return operator.MachineListRequest{}, errors.New("machine list request 不完整")
+		return operator.MachineListRequest{}, errors.New("machine list request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return operator.MachineListRequest{}, errors.New("machine list 不接受空的 query marker")
+		return operator.MachineListRequest{}, errors.New("machine list does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return operator.MachineListRequest{}, errors.New("machine list query 編碼不合法")
+		return operator.MachineListRequest{}, errors.New("machine list query encoding is invalid")
 	}
 	allowed := map[string]bool{
 		"machine_id": true, "display_name": true, "state": true, "lifecycle": true,
@@ -670,7 +670,7 @@ func parseOperatorMachineListRequest(r *http.Request) (operator.MachineListReque
 	}
 	for key := range values {
 		if !allowed[key] {
-			return operator.MachineListRequest{}, fmt.Errorf("machine list 不接受 query parameter %q", key)
+			return operator.MachineListRequest{}, fmt.Errorf("machine list does not accept query parameter %q", key)
 		}
 	}
 	request := operator.MachineListRequest{}
@@ -690,7 +690,7 @@ func parseOperatorMachineListRequest(r *http.Request) (operator.MachineListReque
 	}
 	if raw, present := values["state"]; present {
 		if len(raw) == 0 || len(raw) > len(state.AllStates) {
-			return operator.MachineListRequest{}, errors.New("machine list state 數量不合法")
+			return operator.MachineListRequest{}, errors.New("machine list state count is invalid")
 		}
 		seen := make(map[state.State]bool, len(raw))
 		for _, value := range raw {
@@ -700,7 +700,7 @@ func parseOperatorMachineListRequest(r *http.Request) (operator.MachineListReque
 				known = known || candidate == allowedState
 			}
 			if !known || seen[candidate] {
-				return operator.MachineListRequest{}, errors.New("machine list state 必須 canonical 且不可重複")
+				return operator.MachineListRequest{}, errors.New("machine list state must be canonical and must not repeat")
 			}
 			seen[candidate] = true
 			request.States = append(request.States, candidate)
@@ -723,29 +723,29 @@ func parseOperatorMachineListRequest(r *http.Request) (operator.MachineListReque
 	}
 	if raw, present := values["limit"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return operator.MachineListRequest{}, errors.New("machine list limit 必須只出現一次且不可為空")
+			return operator.MachineListRequest{}, errors.New("machine list limit must appear once and not be empty")
 		}
 		request.Limit, err = strconv.Atoi(raw[0])
 		if err != nil || strconv.Itoa(request.Limit) != raw[0] ||
 			request.Limit < 1 || request.Limit > operator.MaxMachineReadLimit {
-			return operator.MachineListRequest{}, fmt.Errorf("machine list limit 必須介於 1 與 %d", operator.MaxMachineReadLimit)
+			return operator.MachineListRequest{}, fmt.Errorf("machine list limit must be between 1 and %d", operator.MaxMachineReadLimit)
 		}
 	}
 	// Run the shared normalization once at the service boundary as well. These
 	// explicit enum checks keep malformed requests from reaching Store work.
 	if request.Lifecycle != "" && request.Lifecycle != operator.MachineLifecycleAny &&
 		request.Lifecycle != operator.MachineLifecycleActive && request.Lifecycle != operator.MachineLifecycleRetired {
-		return operator.MachineListRequest{}, errors.New("machine list lifecycle 必須是 any、active 或 retired")
+		return operator.MachineListRequest{}, errors.New("machine list lifecycle must be any, active or retired")
 	}
 	if request.Reporting != "" && request.Reporting != operator.MachineReportingAny &&
 		request.Reporting != operator.MachineReportingTrue && request.Reporting != operator.MachineReportingFalse &&
 		request.Reporting != operator.MachineReportingUnknown {
-		return operator.MachineListRequest{}, errors.New("machine list reporting 必須是 any、true、false 或 unknown")
+		return operator.MachineListRequest{}, errors.New("machine list reporting must be any, true, false or unknown")
 	}
 	if request.Channel != "" && request.Channel != operator.MachineChannelAny &&
 		request.Channel != operator.MachineChannelNone && request.Channel != operator.MachineChannelCanary &&
 		request.Channel != operator.MachineChannelStable {
-		return operator.MachineListRequest{}, errors.New("machine list channel 必須是 any、none、canary 或 stable")
+		return operator.MachineListRequest{}, errors.New("machine list channel must be any, none, canary or stable")
 	}
 	return request, nil
 }
@@ -757,11 +757,11 @@ func oneOperatorMachineQueryValue(values url.Values, name string, maxBytes int) 
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) ||
 		len(raw[0]) > maxBytes || !utf8.ValidString(raw[0]) {
-		return "", fmt.Errorf("machine list %s 必須只出現一次、不可為空或含首尾空白", name)
+		return "", fmt.Errorf("machine list %s must appear once, not be empty and have no leading or trailing spaces", name)
 	}
 	for _, char := range raw[0] {
 		if unicode.IsControl(char) || unicode.Is(unicode.Cf, char) {
-			return "", fmt.Errorf("machine list %s 不可含控制或隱形格式字元", name)
+			return "", fmt.Errorf("machine list %s must not contain control or invisible format characters", name)
 		}
 	}
 	return raw[0], nil
@@ -771,18 +771,18 @@ func (h *hub) handleGetOperatorMachine(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST",
-			"machine detail 目前不接受 query parameters")
+			"machine detail takes no query parameters")
 		return
 	}
 	machineID := r.PathValue("id")
 	result, err := operator.New(h.store).MachineDetail(machineID, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 			return
 		}
 		log.Printf("failed to read operator machine detail machine=%q: %v", machineID, err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 machine detail 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine detail")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -807,7 +807,7 @@ func (h *hub) handlePreviewOperatorEnrollTokenRevocation(w http.ResponseWriter, 
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body enrollTokenRevocationPreviewOperatorRequest
@@ -835,7 +835,7 @@ func (h *hub) handleCreateOperatorEnrollTokenRevocation(w http.ResponseWriter, r
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorEnrollTokenRevocationTransport(w, r, actor,
 			http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body enrollTokenRevocationOperatorRequest
@@ -877,7 +877,7 @@ func (h *hub) handlePreviewOperatorEnrollToken(w http.ResponseWriter, r *http.Re
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body enrollTokenPreviewOperatorRequest
@@ -912,7 +912,7 @@ func (h *hub) handleCreateOperatorEnrollToken(w http.ResponseWriter, r *http.Req
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorEnrollTokenTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body enrollTokenCreateOperatorRequest
@@ -954,7 +954,7 @@ func (h *hub) handleCreateOperatorEnrollToken(w http.ResponseWriter, r *http.Req
 		if result.EnrollmentToken != "" || result.SecretAvailable ||
 			!result.RecoveryRequired || result.RecoveryAction != store.OperatorEnrollTokenRecoveryRevokeAndReissue {
 			log.Printf("operator enrollment token replay result violated redaction contract")
-			writeErr(w, http.StatusInternalServerError, "INTERNAL", "控制面操作失敗")
+			writeErr(w, http.StatusInternalServerError, "INTERNAL", "control plane operation failed")
 			return
 		}
 		w.Header().Set("Idempotency-Replayed", "true")
@@ -964,7 +964,7 @@ func (h *hub) handleCreateOperatorEnrollToken(w http.ResponseWriter, r *http.Req
 	if result.EnrollmentToken == "" || !result.SecretAvailable ||
 		result.RecoveryRequired || result.RecoveryAction != "" {
 		log.Printf("operator enrollment token fresh result violated one-time secret contract")
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "控制面操作失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "control plane operation failed")
 		return
 	}
 	writeJSON(w, http.StatusCreated, response)
@@ -974,11 +974,11 @@ func (h *hub) handleGetOperatorMachineChannel(w http.ResponseWriter, r *http.Req
 	result, err := operator.New(h.store).MachineChannel(r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 			return
 		}
 		log.Printf("failed to read operator machine channel machine=%s: %v", r.PathValue("id"), err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 machine channel 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine channel")
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"channel-revision-%d"`, result.Revision))
@@ -993,7 +993,7 @@ func (h *hub) handlePutOperatorMachineChannel(w http.ResponseWriter, r *http.Req
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorMachineChannelTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body machineChannelOperatorRequest
@@ -1043,46 +1043,46 @@ func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operat
 		if errors.As(err, &tooLarge) {
 			return &operatorTransportRejection{
 				Status: http.StatusRequestEntityTooLarge, Code: "PAYLOAD_TOO_LARGE",
-				Detail: "JSON body 不可超過 64 KiB",
+				Detail: "JSON body must not exceed 64 KiB",
 			}
 		}
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "讀取 JSON 失敗：" + err.Error(),
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "could not read JSON: " + err.Error(),
 		}
 	}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "JSON 最外層必須是 object",
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "the top-level JSON value must be an object",
 		}
 	}
 	switch exactOperatorBodyFieldIssue(raw, dst) {
 	case operatorBodyFieldUnknown:
 		return &operatorTransportRejection{
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
-			Detail: "JSON 含有未允許或大小寫不正確的 field",
+			Detail: "JSON has a field that is not allowed or has the wrong case",
 		}
 	case operatorBodyFieldDuplicate:
 		return &operatorTransportRejection{
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
-			Detail: "JSON field 不可重複",
+			Detail: "JSON fields must not repeat",
 		}
 	case operatorBodyFieldNull:
 		return &operatorTransportRejection{
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
-			Detail: "JSON field 不可為 null",
+			Detail: "JSON fields must not be null",
 		}
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "JSON 解析失敗：" + err.Error(),
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "invalid JSON: " + err.Error(),
 		}
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "JSON body 後面還有多餘內容",
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "JSON body has extra content after the object",
 		}
 	}
 	return nil
@@ -1101,7 +1101,7 @@ func (h *hub) recordOperatorTransportRejection(r *http.Request, actor operator.A
 	entry.IdempotencyKey = r.Header.Get("Idempotency-Key")
 	entry.OK = false
 	entry.Detail = store.OperatorTransportRejectionPrefix + code + ": " + detail +
-		"；canonical request digest 無法取得"
+		"; canonical request digest unavailable"
 	operator.ApplyActor(&entry, actor)
 	if err := h.store.RecordAudit(entry); err != nil {
 		log.Printf("⚠ failed to write operator transport rejection audit action=%s code=%s: %v",

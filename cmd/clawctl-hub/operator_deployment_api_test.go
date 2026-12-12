@@ -237,7 +237,7 @@ func TestOperatorDeploymentCreateRequiresEveryPlanningFieldBeforeLedger(t *testi
 }
 
 func TestOperatorDeploymentConfirmationMismatchDetailIsAccurateForEveryAction(t *testing.T) {
-	const wantDetail = "deployment typed confirmation 與操作目標不符"
+	const wantDetail = "deployment typed confirmation does not match the target"
 	for _, action := range []string{"create", "continue", "retry", "abandon"} {
 		t.Run(action, func(t *testing.T) {
 			var f jobsFixture

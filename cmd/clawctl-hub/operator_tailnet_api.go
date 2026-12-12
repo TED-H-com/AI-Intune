@@ -39,13 +39,13 @@ func (h *hub) tailnetOperator() *operator.Service {
 func (h *hub) handleGetOperatorTailnet(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Tailnet 清單不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Tailnet list takes no query parameters")
 		return
 	}
 	result, err := h.tailnetOperator().Tailnet(r.Context(), time.Now().UTC())
 	if err != nil {
 		log.Printf("operator tailnet read failed: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 Tailnet 狀態失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read Tailnet state")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -54,12 +54,12 @@ func (h *hub) handleGetOperatorTailnet(w http.ResponseWriter, r *http.Request) {
 func (h *hub) handlePreviewOperatorTailnetPeerIgnore(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Tailnet 規則預覽不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Tailnet rule preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body tailnetPeerIgnorePreviewBody
@@ -86,13 +86,13 @@ func (h *hub) handlePutOperatorTailnetPeerIgnore(w http.ResponseWriter, r *http.
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorTailnetTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"Tailnet 規則套用不接受 query parameters")
+			"Tailnet rule apply takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorTailnetTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body tailnetPeerIgnoreApplyBody
@@ -102,7 +102,7 @@ func (h *hub) handlePutOperatorTailnetPeerIgnore(w http.ResponseWriter, r *http.
 	}
 	if body.ExpectedRevision == nil {
 		h.rejectOperatorTailnetTransport(w, r, actor, http.StatusPreconditionRequired,
-			store.OperatorCodePreconditionRequired, "expected_revision 不可省略")
+			store.OperatorCodePreconditionRequired, "expected_revision is required")
 		return
 	}
 	result, err := h.tailnetOperator().ApplyTailnetPeerIgnore(r.Context(), operator.TailnetPeerIgnoreApplyRequest{

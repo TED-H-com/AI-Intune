@@ -22,14 +22,17 @@ func TestScheduleWebBoundaryAuthCSRF(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/tenant/schedules/preview", "/tenant/schedules/apply", "/tenant/schedules/example/run-now"} {
-		req := newBoundaryRequest("POST", path, strings.NewReader("id=example"))
-		req.RemoteAddr = "100.100.10.20:4321"
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.Header.Set("Sec-Fetch-Site", "cross-site")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		if w.Code != 403 || !strings.Contains(w.Body.String(), "跨來源") {
-			t.Fatal(path, w.Code, w.Body.String())
+		for language, want := range map[string]string{"en": "Cross-origin write refused", "zh-Hant": "跨來源"} {
+			req := newBoundaryRequest("POST", path, strings.NewReader("id=example"))
+			req.RemoteAddr = "100.100.10.20:4321"
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Sec-Fetch-Site", "cross-site")
+			req.Header.Set("Accept-Language", language)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			if w.Code != 403 || !strings.Contains(w.Body.String(), want) {
+				t.Fatal(path, language, w.Code, w.Body.String())
+			}
 		}
 	}
 	auth.allow = false

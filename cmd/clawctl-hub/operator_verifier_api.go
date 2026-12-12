@@ -57,13 +57,13 @@ type verifierOperatorResponse struct {
 func (h *hub) handleListOperatorVerifiers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "verifier list 目前不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "verifier list takes no query parameters")
 		return
 	}
 	result, err := operator.New(h.store).Verifiers()
 	if err != nil {
 		log.Printf("failed to read operator verifier list: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 verifier list 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read verifier list")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -72,7 +72,7 @@ func (h *hub) handleListOperatorVerifiers(w http.ResponseWriter, r *http.Request
 func (h *hub) handleGetOperatorVerifier(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "verifier detail 目前不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "verifier detail takes no query parameters")
 		return
 	}
 	result, err := operator.New(h.store).VerifierDetail(r.PathValue("id"))
@@ -93,7 +93,7 @@ func (h *hub) handlePreviewOperatorVerifier(w http.ResponseWriter, r *http.Reque
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body verifierPreviewOperatorRequest
@@ -124,7 +124,7 @@ func (h *hub) handleCreateOperatorVerifier(w http.ResponseWriter, r *http.Reques
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorVerifierTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body verifierCreateOperatorRequest
@@ -166,7 +166,7 @@ func (h *hub) handleCreateOperatorVerifier(w http.ResponseWriter, r *http.Reques
 		if result.Credential != "" || result.SecretAvailable || !result.RecoveryRequired ||
 			result.RecoveryAction != store.OperatorVerifierRecoveryRevokeAndRegister {
 			log.Printf("operator verifier replay result violated redaction contract")
-			writeErr(w, http.StatusInternalServerError, "INTERNAL", "控制面操作失敗")
+			writeErr(w, http.StatusInternalServerError, "INTERNAL", "control plane operation failed")
 			return
 		}
 		w.Header().Set("Idempotency-Replayed", "true")
@@ -176,7 +176,7 @@ func (h *hub) handleCreateOperatorVerifier(w http.ResponseWriter, r *http.Reques
 	if result.Credential == "" || !result.SecretAvailable ||
 		result.RecoveryRequired || result.RecoveryAction != "" {
 		log.Printf("operator verifier fresh result violated one-time secret contract")
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "控制面操作失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "control plane operation failed")
 		return
 	}
 	writeJSON(w, http.StatusCreated, response)
@@ -187,7 +187,7 @@ func (h *hub) handlePreviewOperatorVerifierRevocation(w http.ResponseWriter, r *
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body verifierRevocationPreviewOperatorRequest
@@ -215,7 +215,7 @@ func (h *hub) handleCreateOperatorVerifierRevocation(w http.ResponseWriter, r *h
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorVerifierRevocationTransport(w, r, actor,
 			http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE",
-			"Content-Type 必須是 application/json")
+			"Content-Type must be application/json")
 		return
 	}
 	var body verifierRevocationOperatorRequest

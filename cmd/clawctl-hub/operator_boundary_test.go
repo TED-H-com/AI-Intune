@@ -2659,7 +2659,7 @@ func TestNavigationLanguageRefusesCrossSitePostAndAcceptsSameOriginView(t *testi
 	entry := entries[0]
 	if entry.Action != store.AuditOperatorDenied || entry.OK || entry.BoundaryDecision != csrfDecisionCode ||
 		entry.AuthCapability != "example.com/cap/clawctl-view" || entry.SourceKind != operator.SourceKindWeb ||
-		!strings.Contains(entry.Detail, "；required=view；pattern="+navigationLanguagePattern+"；") {
+		!strings.Contains(entry.Detail, "; required=view; pattern="+navigationLanguagePattern+"; ") {
 		t.Fatalf("cross-site denial audit=%+v", entry)
 	}
 

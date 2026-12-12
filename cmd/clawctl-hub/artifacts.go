@@ -50,18 +50,18 @@ func (h *hub) handleGetArtifact(w http.ResponseWriter, r *http.Request, machineI
 	w.Header().Set("Cache-Control", "private, no-store")
 	digest := r.PathValue("sha256")
 	if !artifact.ValidSHA256Hex(digest) {
-		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact 不存在")
+		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact not found")
 		return
 	}
 	allowed, err := h.store.MachineMayDownloadArtifact(machineID, digest)
 	if err != nil {
-		h.finishStoreError(w, "核對 artifact download grant", machineID, "核對 artifact download grant 失敗", err)
+		h.finishStoreError(w, "check artifact download grant", machineID, "check artifact download grant failed", err)
 		return
 	}
 	if !allowed {
 		// 不區分「bytes 不存在」與「這台沒有持有引用它的 active job」，避免
 		// machine bearer token 把 content-addressed catalog 當列舉介面。
-		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact 不存在")
+		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact not found")
 		return
 	}
 	// ⚠ 擋的是把 ../、編碼斜線或額外 path segment 變成任意檔案讀取：只有
@@ -72,18 +72,18 @@ func (h *hub) handleGetArtifact(w http.ResponseWriter, r *http.Request, machineI
 		if h.serveRemoteArtifact(w, r, digest) {
 			return
 		}
-		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact 不存在")
+		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact not found")
 		return
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact 不存在")
+		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact not found")
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || !os.SameFile(entry, info) {
-		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact 不存在")
+		writeErr(w, http.StatusNotFound, model.ErrArtifactNotFound, "artifact not found")
 		return
 	}
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))

@@ -19,7 +19,7 @@ import (
 func (h *hub) handleGetOperatorMachineActions(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine actions 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine actions takes no query parameters")
 		return
 	}
 	machineID := r.PathValue("id")
@@ -66,11 +66,11 @@ func writeOperatorMachineActionsError(w http.ResponseWriter, err error, machineI
 	var rejection *store.OperatorRequestError
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 	case errors.As(err, &rejection) && rejection.Code == store.OperatorCodeMachineNotFound:
-		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 	default:
 		log.Printf("failed to read operator machine actions machine=%q: %v", machineID, err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取裝置動作目錄失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine action catalog")
 	}
 }

@@ -44,8 +44,23 @@ func TestHubLoopGapsClassifiesEachAnomaly(t *testing.T) {
 // 記下來的字要有數字：「卡住過」沒用，「4 分鐘沒被排到」才能對早報。
 func TestHubLoopGapDetailCarriesTheDuration(t *testing.T) {
 	gs := hubLoopGaps(4*time.Minute, 4*time.Minute, 0)
-	if len(gs) != 1 || !strings.Contains(gs[0].detail, "4 分鐘") {
+	if len(gs) != 1 || !strings.Contains(gs[0].detail, "loop_stall=4m") {
 		t.Errorf("detail 沒有把長度講出來：%+v", gs)
+	}
+}
+
+func TestJournalDurationIsEnglishOnTheConsoleThresholds(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		45 * time.Second:  "45s",
+		-45 * time.Second: "45s",
+		145 * time.Second: "2m",
+		90 * time.Minute:  "1.5h",
+		47 * time.Hour:    "47.0h",
+		72 * time.Hour:    "3d",
+	} {
+		if got := journalDuration(d); got != want {
+			t.Errorf("journalDuration(%s) = %q, want %q", d, got, want)
+		}
 	}
 }
 
@@ -73,7 +88,7 @@ func TestJournalStartReportsGapSinceLastAlive(t *testing.T) {
 	}
 	h.journalStart(now.Add(time.Second))
 	evs, _ = st.HubEventsBetween(now.Add(-time.Minute), now.Add(time.Minute))
-	if len(evs) != 2 || !strings.Contains(evs[1].Detail, "gap=2 分鐘") {
+	if len(evs) != 2 || !strings.Contains(evs[1].Detail, "gap=2m") {
 		t.Errorf("第二次啟動缺少 gap：%+v", evs)
 	}
 }

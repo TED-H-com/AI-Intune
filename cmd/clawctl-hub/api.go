@@ -126,7 +126,7 @@ func (h *hub) authed(next func(w http.ResponseWriter, r *http.Request, machineID
 	return func(w http.ResponseWriter, r *http.Request) {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tok == "" {
-			writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "缺少 bearer token")
+			writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "missing bearer token")
 			return
 		}
 		machineID, err := h.store.AuthenticateAgent(tok)
@@ -134,7 +134,7 @@ func (h *hub) authed(next func(w http.ResponseWriter, r *http.Request, machineID
 			// ⚠ 不要在錯誤訊息裡透露 token 是「不存在」還是「不對」。
 			// 鎖競爭不是憑證錯誤：回 401 會讓 agent 丟掉 token。
 			if errors.Is(err, store.ErrUnauthorized) {
-				writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "token 無效")
+				writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "invalid token")
 				return
 			}
 			h.finishStoreError(w, "authenticate agent", "", "internal error", err)
@@ -160,7 +160,7 @@ func (h *hub) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		// ⚠ 不認得的版本就拒絕並說清楚，不要盡力解析。
 		// 盡力解析是 adapter 讀到屍體檔的同一類錯誤。
 		writeErr(w, http.StatusBadRequest, model.ErrBadSchemaVersion,
-			"這個 Hub 只認得 schema_version=1，收到的是不同版本；請升級 agent")
+			"this Hub accepts only schema_version=1 and received another version; upgrade the agent")
 		return
 	}
 
@@ -168,10 +168,10 @@ func (h *hub) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, store.ErrEnrollToken) {
 			writeErr(w, http.StatusForbidden, model.ErrEnrollTokenBad,
-				"報到 token 無效、已使用或已過期")
+				"enrollment token is invalid, already used or expired")
 			return
 		}
-		h.writeStoreError(w, "報到", "", err)
+		h.writeStoreError(w, "enroll", "", err)
 		return
 	}
 
@@ -210,7 +210,7 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	received := time.Now().UTC()
 
 	if err := h.store.RecordCheckin(machineID, c, received); err != nil {
-		h.writeStoreError(w, "寫入", machineID, err)
+		h.writeStoreError(w, "record check-in", machineID, err)
 		return
 	}
 	// ⚠ 期望是按**顯示名稱**宣告的（人寫設定檔時想的是 "sampleagent2"，
@@ -223,7 +223,7 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	}
 	policyToken, err := h.store.CurrentWorkloadPolicyToken(name)
 	if err != nil {
-		h.writeStoreError(w, "下發期望", machineID, err)
+		h.writeStoreError(w, "send expectations", machineID, err)
 		return
 	}
 	execution, err := h.store.MachineExecutionPolicy(machineID)
@@ -297,7 +297,7 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 func (h *hub) handleAgentReadiness(w http.ResponseWriter, r *http.Request, machineID string) {
 	result, err := h.store.AgentReadiness(machineID)
 	if err != nil {
-		h.finishStoreError(w, "讀取 agent readiness", machineID, "讀取 agent readiness 失敗", err)
+		h.finishStoreError(w, "read agent readiness", machineID, "read agent readiness failed", err)
 		return
 	}
 	execution, policyErr := h.store.MachineExecutionPolicy(machineID)
@@ -321,7 +321,7 @@ func (h *hub) handleObservations(w http.ResponseWriter, r *http.Request, machine
 	}
 	if b.SchemaVersion != model.SchemaVersion {
 		writeErr(w, http.StatusBadRequest, model.ErrBadSchemaVersion,
-			"這個 Hub 只認得 schema_version=1；請升級 agent")
+			"this Hub accepts only schema_version=1; upgrade the agent")
 		return
 	}
 	if err := h.store.RecordObservation(machineID, b, time.Now().UTC()); err != nil {
@@ -329,7 +329,7 @@ func (h *hub) handleObservations(w http.ResponseWriter, r *http.Request, machine
 			writeErr(w, 400, "BAD_REQUEST", "invalid OOM evidence")
 			return
 		}
-		h.writeStoreError(w, "寫入", machineID, err)
+		h.writeStoreError(w, "record observations", machineID, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -351,7 +351,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	defer r.Body.Close()
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
 	if err := dec.Decode(v); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "JSON 解析失敗："+err.Error())
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error())
 		return false
 	}
 	return true
@@ -375,22 +375,22 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 type operatorList string
 
 const (
-	operatorListJobs             operatorList = "工作單"
-	operatorListMachines         operatorList = "裝置"
-	operatorListAudit            operatorList = "稽核記錄"
-	operatorListChanges          operatorList = "變更"
-	operatorListDeployments      operatorList = "部署"
-	operatorListUpdates          operatorList = "更新"
-	operatorListArtifacts        operatorList = "安裝套件"
-	operatorListCatalogManifests operatorList = "應用程式目錄"
-	operatorListMachineProfiles  operatorList = "設定檔"
+	operatorListJobs             operatorList = "job list"
+	operatorListMachines         operatorList = "machine list"
+	operatorListAudit            operatorList = "audit"
+	operatorListChanges          operatorList = "changes"
+	operatorListDeployments      operatorList = "deployment list"
+	operatorListUpdates          operatorList = "updates"
+	operatorListArtifacts        operatorList = "artifact list"
+	operatorListCatalogManifests operatorList = "catalog manifest list"
+	operatorListMachineProfiles  operatorList = "machine profile list"
 )
 
 // writeInvalidListQuery answers a list read that the operator service
 // refused. A cursor only continues the filters that produced it, so the
 // message says to check the filters or start again from the first page.
 func writeInvalidListQuery(w http.ResponseWriter, list operatorList) {
-	writeErr(w, http.StatusBadRequest, "BAD_REQUEST", string(list)+"查詢無效：請檢查篩選條件，或移除 cursor 從第一頁重新讀取")
+	writeErr(w, http.StatusBadRequest, "BAD_REQUEST", string(list)+" query is invalid; check the filters, or remove cursor to start again from the first page")
 }
 
 func writeErr(w http.ResponseWriter, code int, apiCode, msg string) {
@@ -410,7 +410,7 @@ func hubBusyRetryAfter() int {
 // public message keeps the caller's existing text; lock contention is the
 // one case that changes status.
 func (h *hub) writeStoreError(w http.ResponseWriter, action, machineID string, err error) {
-	h.finishStoreError(w, action, machineID, action+"失敗", err)
+	h.finishStoreError(w, action, machineID, action+" failed", err)
 }
 
 func (h *hub) finishStoreError(w http.ResponseWriter, action, machineID, publicMessage string, err error) {

@@ -20,14 +20,14 @@ func (h *hub) verifierAuthed(next func(w http.ResponseWriter, r *http.Request, v
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if token == "" {
-			writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "缺少 bearer token")
+			writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "missing bearer token")
 			return
 		}
 		verifier, err := h.store.AuthenticateVerifier(token)
 		if err != nil {
 			// ⚠ 不要透露憑證不存在、已撤銷，或屬於另一個 plane。
 			if errors.Is(err, store.ErrUnauthorized) {
-				writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "token 無效")
+				writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "invalid token")
 				return
 			}
 			h.finishStoreError(w, "authenticate verifier", "", "internal error", err)
@@ -44,7 +44,7 @@ func (h *hub) handleIndependentVerification(w http.ResponseWriter, r *http.Reque
 	}
 	if req.SchemaVersion != model.IndependentVerificationSchemaVersion {
 		writeErr(w, http.StatusBadRequest, model.ErrBadSchemaVersion,
-			"這個 Hub 只認得 schema_version=2，收到的是不同版本；請升級 verifier")
+			"this Hub accepts only schema_version=2 and received another version; upgrade the verifier")
 		return
 	}
 	err := h.store.RecordIndependentVerification(store.IndependentVerificationRequest{
@@ -58,16 +58,16 @@ func (h *hub) handleIndependentVerification(w http.ResponseWriter, r *http.Reque
 		switch {
 		case errors.Is(err, store.ErrInvalidJobEvidence):
 			writeErr(w, http.StatusBadRequest, "BAD_REQUEST",
-				"rule_id／command／output 大小、observed_digest／observed_version 或 verified_at 不合法")
+				"rule_id, command, output size, observed_digest, observed_version or verified_at is invalid")
 		case errors.Is(err, store.ErrJobNotFound):
-			writeErr(w, http.StatusNotFound, "JOB_NOT_FOUND", "找不到這張工作單")
+			writeErr(w, http.StatusNotFound, "JOB_NOT_FOUND", "job not found")
 		case errors.Is(err, store.ErrVerifierNotEligible):
 			// The failure domain matching the job's machine is the whole point of
 			// this plane, so the caller is told which condition it failed.
 			writeErr(w, http.StatusForbidden, "VERIFIER_NOT_ELIGIBLE",
-				"這個 verifier 的 failure domain 與這張工作單的機器相同，或憑證已撤銷")
+				"this verifier shares a failure domain with the job's machine, or its credential is revoked")
 		default:
-			h.writeStoreError(w, "寫入獨立驗證證據", "", err)
+			h.writeStoreError(w, "record independent verification evidence", "", err)
 		}
 		return
 	}
@@ -85,7 +85,7 @@ func (h *hub) handleVerificationAssignments(w http.ResponseWriter, r *http.Reque
 	}
 	assignments, err := h.store.PendingVerificationAssignments(verifier.VerifierID)
 	if err != nil {
-		h.writeStoreError(w, "讀取待驗的工作單", "", err)
+		h.writeStoreError(w, "read jobs awaiting verification", "", err)
 		return
 	}
 	items := make([]model.VerificationAssignment, 0, len(assignments))

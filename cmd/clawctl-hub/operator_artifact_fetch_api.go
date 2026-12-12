@@ -33,12 +33,12 @@ type artifactFetchCreateOperatorRequest struct {
 func (h *hub) handlePreviewOperatorArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch preview 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body artifactFetchPreviewOperatorRequest
@@ -47,7 +47,7 @@ func (h *hub) handlePreviewOperatorArtifactFetch(w http.ResponseWriter, r *http.
 		return
 	}
 	if body.Name == nil || body.Version == nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch preview 必須明列 name 與 version")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch preview must list name and version")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewArtifactFetch(r.Context(),
@@ -64,13 +64,13 @@ func (h *hub) handleCreateOperatorArtifactFetch(w http.ResponseWriter, r *http.R
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorArtifactFetchTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"artifact fetch create 不接受 query parameters")
+			"artifact fetch create takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorArtifactFetchTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body artifactFetchCreateOperatorRequest
@@ -81,7 +81,7 @@ func (h *hub) handleCreateOperatorArtifactFetch(w http.ResponseWriter, r *http.R
 	if body.Name == nil || body.Version == nil || body.PreviewDigest == nil ||
 		body.ConfirmName == nil || body.ConfirmVersion == nil || body.Reason == nil {
 		h.rejectOperatorArtifactFetchTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"artifact fetch create 必須明列所有欄位")
+			"artifact fetch create must list every field")
 		return
 	}
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyArtifactFetch(r.Context(),
@@ -110,11 +110,11 @@ func (h *hub) handleListOperatorArtifactFetches(w http.ResponseWriter, r *http.R
 	result, err := h.store.ListArtifactFetchOperations(request)
 	if err != nil {
 		if errors.Is(err, store.ErrArtifactFetchInvalid) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch operation filter 不合法")
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid artifact fetch operation filter")
 			return
 		}
 		log.Printf("failed to read artifact fetch operations: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 artifact fetch operations 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read artifact fetch operations")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -123,17 +123,17 @@ func (h *hub) handleListOperatorArtifactFetches(w http.ResponseWriter, r *http.R
 func (h *hub) handleGetOperatorArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch operation detail 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch operation detail takes no query parameters")
 		return
 	}
 	result, err := h.store.GetArtifactFetchOperation(r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, store.ErrArtifactFetchNotFound) {
-			writeErr(w, http.StatusNotFound, "ARTIFACT_FETCH_NOT_FOUND", "找不到指定的 artifact fetch operation")
+			writeErr(w, http.StatusNotFound, "ARTIFACT_FETCH_NOT_FOUND", "artifact fetch operation not found")
 			return
 		}
 		log.Printf("failed to read artifact fetch operation operation=%q: %v", r.PathValue("id"), err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取 artifact fetch operation 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read artifact fetch operation")
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -141,18 +141,18 @@ func (h *hub) handleGetOperatorArtifactFetch(w http.ResponseWriter, r *http.Requ
 
 func parseOperatorArtifactFetchListRequest(r *http.Request) (store.ArtifactFetchListRequest, error) {
 	if r == nil || r.URL == nil {
-		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation list request 不完整")
+		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation list request is incomplete")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation list 不接受空 query marker")
+		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation list does not accept an empty query marker")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation query 編碼不合法")
+		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation query encoding is invalid")
 	}
 	for key := range values {
 		if key != "state" && key != "name" && key != "version" && key != "limit" {
-			return store.ArtifactFetchListRequest{}, fmt.Errorf("artifact fetch operation list 不接受 query parameter %q", key)
+			return store.ArtifactFetchListRequest{}, fmt.Errorf("artifact fetch operation list does not accept query parameter %q", key)
 		}
 	}
 	state, err := oneOperatorArtifactFetchQueryValue(values, "state", 32)
@@ -170,15 +170,15 @@ func parseOperatorArtifactFetchListRequest(r *http.Request) (store.ArtifactFetch
 	request := store.ArtifactFetchListRequest{State: store.ArtifactFetchState(state), Name: name, Version: version}
 	if request.State != "" && request.State != store.ArtifactFetchQueued && request.State != store.ArtifactFetchRunning &&
 		request.State != store.ArtifactFetchSucceeded && request.State != store.ArtifactFetchFailed {
-		return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation state 不合法")
+		return store.ArtifactFetchListRequest{}, errors.New("invalid artifact fetch operation state")
 	}
 	if raw, present := values["limit"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation limit 必須只出現一次且不可為空")
+			return store.ArtifactFetchListRequest{}, errors.New("artifact fetch operation limit must appear once and not be empty")
 		}
 		request.Limit, err = strconv.Atoi(raw[0])
 		if err != nil || request.Limit < 1 || request.Limit > store.MaxArtifactFetchReadLimit {
-			return store.ArtifactFetchListRequest{}, fmt.Errorf("artifact fetch operation limit 必須介於 1 與 %d", store.MaxArtifactFetchReadLimit)
+			return store.ArtifactFetchListRequest{}, fmt.Errorf("artifact fetch operation limit must be between 1 and %d", store.MaxArtifactFetchReadLimit)
 		}
 	}
 	return request, nil
@@ -190,7 +190,7 @@ func oneOperatorArtifactFetchQueryValue(values url.Values, key string, maxBytes 
 		return "", nil
 	}
 	if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) || len(raw[0]) > maxBytes {
-		return "", fmt.Errorf("artifact fetch operation %s 必須只出現一次、不可為空或含首尾空白", key)
+		return "", fmt.Errorf("artifact fetch operation %s must appear once, not be empty and have no leading or trailing spaces", key)
 	}
 	return raw[0], nil
 }
@@ -202,27 +202,27 @@ func writeOperatorArtifactFetchPreviewError(w http.ResponseWriter, err error) {
 			writeErr(w, http.StatusConflict, "UPSTREAM_VERSION_UNAVAILABLE", sentence)
 			return
 		}
-		writeErr(w, http.StatusBadGateway, "REGISTRY_RESPONSE_REJECTED", "registry metadata 未通過 intake policy")
+		writeErr(w, http.StatusBadGateway, "REGISTRY_RESPONSE_REJECTED", "registry metadata did not pass the intake policy")
 		return
 	}
 	switch {
 	case errors.Is(err, operator.ErrInvalidArtifactFetchPreview), errors.Is(err, artifact.ErrInvalidFetchRequest):
-		writeErr(w, http.StatusBadRequest, "BAD_ARTIFACT_FETCH_REQUEST", "artifact name 或 exact version 不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_ARTIFACT_FETCH_REQUEST", "invalid artifact name or exact version")
 	case errors.Is(err, context.DeadlineExceeded):
-		writeErr(w, http.StatusGatewayTimeout, "REGISTRY_TIMEOUT", "讀取 registry metadata 逾時")
+		writeErr(w, http.StatusGatewayTimeout, "REGISTRY_TIMEOUT", "reading registry metadata timed out")
 	case errors.Is(err, artifact.ErrRegistryPolicy), errors.Is(err, artifact.ErrMetadataInvalid),
 		errors.Is(err, artifact.ErrMetadataTooLarge):
-		writeErr(w, http.StatusBadGateway, "REGISTRY_RESPONSE_REJECTED", "registry metadata 未通過 intake policy")
+		writeErr(w, http.StatusBadGateway, "REGISTRY_RESPONSE_REJECTED", "registry metadata did not pass the intake policy")
 	default:
 		log.Printf("failed to create artifact fetch preview: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "建立 artifact fetch preview 失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to create artifact fetch preview")
 	}
 }
 
 func writeOperatorArtifactFetchError(w http.ResponseWriter, err error) {
 	if errors.Is(err, store.ErrArtifactFetchPrepareFailed) {
 		writeErr(w, http.StatusBadGateway, store.OperatorCodeArtifactFetchPrepareFailed,
-			"registry metadata 驗證失敗；request 未入列；使用相同 key 重試")
+			"registry metadata verification failed and the request was not queued; retry with the same key")
 		return
 	}
 	status, code, detail := operator.HTTPError(err)

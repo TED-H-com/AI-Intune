@@ -246,7 +246,7 @@ type enrollTokenPreviewCopy struct {
 // 偶發失敗去重試。網頁在按鈕旁邊講的是同一件事，terminal 不能少講。
 func writeEnrollTokenPreview(w io.Writer, preview enrollTokenPreviewCopy) error {
 	if preview.MonitorOnly {
-		fmt.Fprintln(w, "Profile: 只監控 / Monitor only; all machine execution is refused.")
+		fmt.Fprintln(w, "Profile: Monitor only; all machine execution is refused.")
 	}
 	if preview.AtLimit {
 		_, err := fmt.Fprintf(w,

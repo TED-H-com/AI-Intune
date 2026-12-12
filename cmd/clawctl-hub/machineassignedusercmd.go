@@ -139,7 +139,7 @@ func assignedUserCLIError(err error) error {
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) && rejection.Code == store.OperatorCodeTailnetSourceUnavailable {
 		copy := *rejection
-		copy.Detail = "使用者名冊：來源不可用"
+		copy.Detail = "user directory: source unavailable"
 		return &copy
 	}
 	return err

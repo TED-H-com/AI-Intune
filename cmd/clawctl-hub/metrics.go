@@ -57,20 +57,20 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, "%s %v\n", name, v)
 	}
 
-	gauge("clawctl_build_info", "Hub 這個 binary 的版本；值恆為 1，版本在 label 上")
+	gauge("clawctl_build_info", "Version of this Hub binary; the value is always 1 and the version is in the label")
 	line("clawctl_build_info", `version=`+quote(version), 1)
 	// ⚠ 這不是「Hub 活著」。它只說這個 process 是幾點起來的 ——
 	// changes() 一跳就是重啟過，而重啟前後那幾分鐘的「機器失聯」要打折看。
 	// 零值（測試裡直接 new 的 hub）不吐，不要吐一個 1970 年。
 	if !h.startedAt.IsZero() {
-		gauge("clawctl_hub_started_timestamp_seconds", "Hub process 啟動時刻（unix 秒）")
+		gauge("clawctl_hub_started_timestamp_seconds", "Time the Hub process started (unix seconds)")
 		line("clawctl_hub_started_timestamp_seconds", "", h.startedAt.Unix())
 	}
 
 	// 還原演練：只吐「上一次是幾點」。從來沒做過就沒有這一行 ——
 	// 規則那側用 absent() 接，因為「沒有這條線」正是要亮燈的狀況。
 	if at, ok := readDrillStamp(h.drillStamp); ok {
-		gauge("clawctl_restore_drill_timestamp_seconds", "上一次還原演練通過的時刻")
+		gauge("clawctl_restore_drill_timestamp_seconds", "Time the last restore drill passed (unix seconds)")
 		line("clawctl_restore_drill_timestamp_seconds", "", at.Unix())
 	}
 
@@ -80,19 +80,19 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		// 一頁「格式正確、數字很少」的 metrics 會被 Prometheus 當成抓成功，
 		// 於是「機隊有幾台」那條線會安靜地掉到 0 —— 而 0 台看起來
 		// 就像機隊全滅，或者更糟，看起來像一切正常沒東西要管。
-		http.Error(w, "讀取機隊狀態失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read fleet state: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	gauge("clawctl_machines_total", "名冊上的機器數（不含已退役）")
+	gauge("clawctl_machines_total", "Machines on the roster, retired machines excluded")
 	line("clawctl_machines_total", "", ov.Total)
-	gauge("clawctl_machines_retired", "已退役的機器數（離開分母，但不離開畫面）")
+	gauge("clawctl_machines_retired", "Retired machines (out of the denominator, still shown)")
 	line("clawctl_machines_retired", "", len(ov.Retired))
 
 	// ⚠ 每一個狀態都要出現，包含數量為 0 的。
 	// 只吐有值的那些，會讓「degraded 這條線消失」跟「degraded 是 0」
 	// 在圖上長得一樣 —— 而前者的意思是這個欄位壞了。
-	gauge("clawctl_machines", "Hub 各狀態的機器數")
+	gauge("clawctl_machines", "Machines in each Hub state")
 	for _, s := range state.AllStates {
 		line("clawctl_machines", "state="+quote(string(s)), ov.Counts[s])
 	}
@@ -125,19 +125,19 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// 一個「解析得動、但被拆成別的東西」的頁面。自證不算數那條。
 	rows := machineMetrics(ov, now)
 
-	gauge("clawctl_machine_state", "每一台機器目前的狀態；值恆為 1，狀態在 label 上")
+	gauge("clawctl_machine_state", "Current state of each machine; the value is always 1 and the state is in the label")
 	for _, m := range rows {
 		line("clawctl_machine_state", m.idLabels()+",state="+quote(m.st), 1)
 	}
 
-	gauge("clawctl_machine_last_checkin_age_seconds", "距離最後一次收到心跳幾秒（從沒回報過的機器不會有這一行，看 clawctl_machine_state）")
+	gauge("clawctl_machine_last_checkin_age_seconds", "Seconds since the last heartbeat (a machine that never reported has no series; see clawctl_machine_state)")
 	for _, m := range rows {
 		if m.hasAge {
 			line("clawctl_machine_last_checkin_age_seconds", m.idLabels(), int64(m.age.Seconds()))
 		}
 	}
 
-	gauge("clawctl_machine_clock_skew_seconds", "機器自報時間減 Hub 收到時間；正值＝機器的時鐘比較快（從沒回報過的機器不會有這一行，看 clawctl_machine_state）")
+	gauge("clawctl_machine_clock_skew_seconds", "Machine-reported time minus Hub receive time; positive means the machine clock is ahead (a machine that never reported has no series; see clawctl_machine_state)")
 	for _, m := range rows {
 		if m.hasSkew {
 			line("clawctl_machine_clock_skew_seconds", m.idLabels(), int64(m.skew.Seconds()))
@@ -146,7 +146,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	jobCounts, err := h.store.JobCounts()
 	if err != nil {
-		http.Error(w, "讀取工作單數量失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read job counts: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	globalJobs := map[deploy.JobState]int{}
@@ -159,13 +159,13 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	// ⚠ 九個狀態每一個都要出現。這裡的 0 是 jobs 的 COUNT 算出的真 0，
 	// 不是查不到；少一條線會讓「沒有」跟「指標壞了」在圖上長得一樣。
-	gauge("clawctl_jobs", "帳本裡各狀態的工作單數；九個狀態都會出現，0 是實際計數")
+	gauge("clawctl_jobs", "Jobs in each ledger state; all nine states appear and 0 is a real count")
 	for _, jobState := range allJobStates {
 		line("clawctl_jobs", "state="+quote(string(jobState)), globalJobs[jobState])
 	}
 
 	if len(rows) > 0 {
-		gauge("clawctl_jobs_nonterminal", "每台機器尚未進入終態的工作單數；名冊上的機器即使是 0 也會出現")
+		gauge("clawctl_jobs_nonterminal", "Non-terminal jobs per machine; every roster machine appears, even at 0")
 		for _, m := range rows {
 			line("clawctl_jobs_nonterminal", m.idLabels(), nonterminalJobs[m.id])
 		}
@@ -173,7 +173,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	lastTerminal, err := h.store.LastTerminalPerMachine()
 	if err != nil {
-		http.Error(w, "讀取工作單終態時間失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read job terminal times: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	machineLabels := make(map[string]string, len(rows))
@@ -187,7 +187,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if terminalSamples > 0 {
-		gauge("clawctl_job_last_terminal_timestamp_seconds", "每台機器、每個終態最近一張工作單進入終態的時刻（unix 秒）；沒有該終態就不出現")
+		gauge("clawctl_job_last_terminal_timestamp_seconds", "Time the latest job of each machine entered each terminal state (unix seconds); absent when no job reached that state")
 		for _, terminal := range lastTerminal {
 			labels, ok := machineLabels[terminal.MachineID]
 			if !ok {
@@ -200,7 +200,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	deployments, err := h.store.ListDeployments(now)
 	if err != nil {
-		http.Error(w, "讀取 deployment 指標失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read deployment metrics: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	deploymentCounts := map[string]int{}
@@ -216,12 +216,12 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// ⚠ 三個 state 都吐；0 是 COUNT 的真 0，不是 absent。
-	gauge("clawctl_deployments", "deployment 帳本各狀態數；running、paused、finished 即使是 0 也會出現")
+	gauge("clawctl_deployments", "Deployments in each ledger state; running, paused and finished appear even at 0")
 	for _, deploymentState := range []string{store.DeploymentRunning, store.DeploymentPaused, store.DeploymentFinished} {
 		line("clawctl_deployments", "state="+quote(deploymentState), deploymentCounts[deploymentState])
 	}
 	if nonFinished > 0 {
-		gauge("clawctl_deployment_stuck_machines", "每張未 finished deployment 的 stuck 機器數；0 是依 SPEC 15 分鐘門檻算出的真 0")
+		gauge("clawctl_deployment_stuck_machines", "Stuck machines per unfinished deployment; 0 is a real count from the SPEC 15-minute threshold")
 		for _, d := range deployments {
 			if d.State != store.DeploymentFinished {
 				line("clawctl_deployment_stuck_machines",
@@ -230,7 +230,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(lastFinished) > 0 {
-		gauge("clawctl_deployment_last_finished_timestamp_seconds", "各 channel 最近一張 deployment finished 的 unix 時間；沒有就不出現")
+		gauge("clawctl_deployment_last_finished_timestamp_seconds", "Unix time the latest deployment on each channel finished; absent when none has")
 		for _, channel := range []string{"canary", "stable"} {
 			if at, ok := lastFinished[channel]; ok {
 				line("clawctl_deployment_last_finished_timestamp_seconds", "channel="+quote(channel), at.Unix())
@@ -257,7 +257,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if nVer > 0 {
-		gauge("clawctl_agent_info", "每一台 agent 自報的版本；值恆為 1，版本在 version label 上。沒報到過、或舊 agent 不送這欄的機器不會有這一行")
+		gauge("clawctl_agent_info", "Version each agent reports; the value is always 1 and the version is in the version label. A machine that never checked in, or whose agent does not send this field, has no series")
 		for _, m := range rows {
 			if m.ver != "" {
 				line("clawctl_agent_info", m.idLabels()+",version="+quote(m.ver), 1)
@@ -267,7 +267,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	cron, err := cronMetrics(h.store, rows, now)
 	if err != nil {
-		http.Error(w, "讀取排程工作材料失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read scheduled job evidence: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	nJobs, nOverdue, nLastRun := 0, 0, 0
@@ -285,7 +285,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// ⚠ 沒有 sample 就整塊省略。沒有資料庫、沒有 cron_jobs，或舊版本少欄位，
 	// 都是「不知道」而不是 0；吐 0 會把它說成這台真的沒有工作。
 	if nJobs > 0 {
-		gauge("clawctl_openclaw_cron_jobs", "OpenClaw 宣告的排程工作數，啟用與停用分開列出；讀不到 cron_jobs 的機器不會有這一行")
+		gauge("clawctl_openclaw_cron_jobs", "Scheduled jobs that OpenClaw declares, enabled and disabled listed separately; a machine whose cron_jobs cannot be read has no series")
 		for _, c := range cron {
 			if c.jobsMeasured {
 				line("clawctl_openclaw_cron_jobs", c.labels+",state="+quote("enabled"), c.enabled)
@@ -294,7 +294,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if nOverdue > 0 {
-		gauge("clawctl_openclaw_cron_jobs_overdue", "已啟用且下次執行時間已過的排程工作數；讀不到排程欄位的機器不會有這一行")
+		gauge("clawctl_openclaw_cron_jobs_overdue", "Enabled scheduled jobs whose next run time has passed; a machine whose schedule fields cannot be read has no series")
 		for _, c := range cron {
 			if c.scheduleMeasured {
 				line("clawctl_openclaw_cron_jobs_overdue", c.labels, c.overdue)
@@ -302,7 +302,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if nLastRun > 0 {
-		gauge("clawctl_openclaw_last_cron_run_timestamp_seconds", "OpenClaw 上一次排程工作跑完的時刻（unix 秒）；沒有跑完紀錄的機器不會有這一行")
+		gauge("clawctl_openclaw_last_cron_run_timestamp_seconds", "Time OpenClaw last finished a scheduled job (unix seconds); a machine with no finished run has no series")
 		for _, c := range cron {
 			if c.lastRun != nil {
 				line("clawctl_openclaw_last_cron_run_timestamp_seconds", c.labels, c.lastRun.Unix())
@@ -312,7 +312,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	installRows, err := openClawInstallMetrics(h.store, rows)
 	if err != nil {
-		http.Error(w, "讀取 OpenClaw 安裝材料失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read OpenClaw install evidence: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	nWritable, nNode, nRunningVersion := 0, 0, 0
@@ -330,7 +330,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// ⚠ 三條都只吐真的量到的 sample；舊 agent 的 nil、執行失敗的空字串，
 	// 都是「不知道」而不是 0。把未知吐成 0 會把升級前置條件說成已確認失敗。
 	if nWritable > 0 {
-		gauge("clawctl_openclaw_install_writable", "agent 對 gateway 正在使用的 OpenClaw 套件目錄是否可寫；沒量到的機器不會有這一行")
+		gauge("clawctl_openclaw_install_writable", "Whether the agent can write the OpenClaw package directory the gateway uses; a machine without a measurement has no series")
 		for _, install := range installRows {
 			if install.install.RunningDirWritable != nil {
 				v := 0
@@ -342,7 +342,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if nNode > 0 {
-		gauge("clawctl_openclaw_node_info", "gateway ExecStart 使用的 node 路徑與該 binary 自報版本；值恆為 1，沒量到不出現")
+		gauge("clawctl_openclaw_node_info", "Node path in the gateway ExecStart and the version that binary reports; the value is always 1, absent when not measured")
 		for _, install := range installRows {
 			if install.install.NodePath != "" && install.install.NodeVersion != "" {
 				line("clawctl_openclaw_node_info", install.labels+",version="+quote(install.install.NodeVersion)+",path="+quote(install.install.NodePath), 1)
@@ -350,7 +350,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if nRunningVersion > 0 {
-		gauge("clawctl_openclaw_running_version_info", "gateway 正在使用的 OpenClaw 套件目錄與 package.json 版本；值恆為 1，沒量到不出現")
+		gauge("clawctl_openclaw_running_version_info", "OpenClaw package directory the gateway uses and its package.json version; the value is always 1, absent when not measured")
 		for _, install := range installRows {
 			if install.install.RunningDir != "" && install.install.RunningDirVersion != "" {
 				line("clawctl_openclaw_running_version_info", install.labels+",version="+quote(install.install.RunningDirVersion)+",dir="+quote(install.install.RunningDir), 1)
@@ -370,16 +370,16 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// 少一段看得出來。metrics 沒有人在看，只有規則在看。
 	dead, err := h.store.DeadSignals(now)
 	if err != nil {
-		http.Error(w, "讀取證據體檢失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read evidence health: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	dup, err := h.store.DoubleAgents(now)
 	if err != nil {
-		http.Error(w, "讀取重複 agent 失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read duplicate agents: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	gauge("clawctl_dead_signal_pipelines", "偵測到停止更新的證據管線數")
+	gauge("clawctl_dead_signal_pipelines", "Evidence pipelines that stopped updating")
 	line("clawctl_dead_signal_pipelines", "", len(dead))
 
 	ongoing := 0
@@ -388,9 +388,9 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 			ongoing++
 		}
 	}
-	gauge("clawctl_double_agent_machines", "偵測到 agent 啟動身分重疊的機器數")
+	gauge("clawctl_double_agent_machines", "Machines whose agent start identities overlap")
 	line("clawctl_double_agent_machines", `window="24h"`, len(dup))
-	gauge("clawctl_double_agent_machines_ongoing", "其中兩邊到現在都還在送心跳的機器數")
+	gauge("clawctl_double_agent_machines_ongoing", "Of those, machines where both agents still send heartbeats")
 	line("clawctl_double_agent_machines_ongoing", "", ongoing)
 
 	// ── 憑證與宣告的事實 ────────────────────────────────────────────
@@ -446,11 +446,11 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// 在 cmdReport / cmdMachines 上真的發生過的 bug。所以另外吐一條
 	// 永遠存在的 clawctl_expectations_loaded —— 讓 0 是一個看得見的數字，
 	// 不是一片看不出差別的空白。
-	gauge("clawctl_expectations_loaded", "名冊上總共有幾條產出物宣告在被量；0＝沒人宣告過，或期望檔沒載進來（兩者要靠設定檔本身分辨）")
+	gauge("clawctl_expectations_loaded", "Artifact declarations measured across the roster; 0 means none are declared or the expectations file did not load (check the file to tell them apart)")
 	line("clawctl_expectations_loaded", "", len(arts))
 
 	if len(creds) > 0 {
-		gauge("clawctl_credential_expiry_seconds", "距離這個 provider 的登入過期還有幾秒；負值＝已經過期了。沒有到期時間的 provider 不會有這一行")
+		gauge("clawctl_credential_expiry_seconds", "Seconds until this provider's sign-in expires; negative means it has expired. A provider without an expiry time has no series")
 		for _, c := range creds {
 			line("clawctl_credential_expiry_seconds", c.labels, int64(c.until.Seconds()))
 		}
@@ -458,17 +458,17 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		// 下次用到自己續）。要分「閒置」跟「續不回來」得靠壽命跟歷史，所以把
 		// 這兩件事實吐出來，讓規則那一側自己算寬限 —— 判斷不在這裡。
 		// 算不出壽命的票不吐那一行，規則要把「沒有壽命」當成「沒有寬限」。
-		gauge("clawctl_credential_lifetime_seconds", "這種票的名目壽命（到期時間 − 檔案寫入時間）；過期超過這個長度還沒自己續，才算卡住。算不出來的不會有這一行")
+		gauge("clawctl_credential_lifetime_seconds", "Nominal lifetime of this credential (expiry time minus file write time); it counts as stuck only after staying expired longer than this. Absent when it cannot be computed")
 		for _, c := range creds {
 			if c.lifetime > 0 {
 				line("clawctl_credential_lifetime_seconds", c.labels, int64(c.lifetime.Seconds()))
 			}
 		}
-		gauge("clawctl_credential_refreshes_seen", "Hub 看著它的期間，憑證檔自己更新了幾次；0 要跟 clawctl_credential_watched_seconds 一起讀，才知道是「沒續」還是「才剛開始看」")
+		gauge("clawctl_credential_refreshes_seen", "Times the credential file refreshed while the Hub watched it; read 0 with clawctl_credential_watched_seconds to tell a missed refresh from a watch that just started")
 		for _, c := range creds {
 			line("clawctl_credential_refreshes_seen", c.labels, c.refreshes)
 		}
-		gauge("clawctl_credential_watched_seconds", "Hub 看著這張票多久了（第一筆觀測到現在）")
+		gauge("clawctl_credential_watched_seconds", "Seconds the Hub has watched this credential (first observation to now)")
 		for _, c := range creds {
 			line("clawctl_credential_watched_seconds", c.labels, int64(c.watched.Seconds()))
 		}
@@ -478,7 +478,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// 只吐 age 的話，檔案不見會讓那條線消失 —— 在圖上跟「這台沒宣告過」
 	// 一模一樣。所以 present 要單獨一條，而且 0 也要出現。
 	if nChecked > 0 {
-		gauge("clawctl_expectation_info", "人在 expectations.json 裡寫的理由；值恆為 1，理由在 why label 上（規則用 group_left(why) 接回去）")
+		gauge("clawctl_expectation_info", "Reason written in expectations.json; the value is always 1 and the reason is in the why label (rules join it with group_left(why))")
 		for _, a := range arts {
 			if a.checked {
 				line("clawctl_expectation_info", a.labels+",why="+quote(a.why), 1)
@@ -487,7 +487,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if nChecked > 0 {
-		gauge("clawctl_artifact_present", "宣告產出物存在狀態；1=存在，0=不存在")
+		gauge("clawctl_artifact_present", "Whether the declared artifact exists; 1=present, 0=absent")
 		for _, a := range arts {
 			if a.checked {
 				line("clawctl_artifact_present", a.labels, boolGauge(a.exists))
@@ -496,7 +496,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if nAged > 0 {
-		gauge("clawctl_artifact_age_seconds", "產出物最後修改至 Hub 評估時間的秒數")
+		gauge("clawctl_artifact_age_seconds", "Seconds from the artifact's last modification to the Hub evaluation time")
 		for _, a := range arts {
 			if a.hasAge {
 				line("clawctl_artifact_age_seconds", a.labels, int64(a.age.Seconds()))
@@ -505,7 +505,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if nChecked > 0 {
-		gauge("clawctl_artifact_max_age_seconds", "expectations.json 宣告的產出物最大年齡")
+		gauge("clawctl_artifact_max_age_seconds", "Maximum artifact age declared in expectations.json")
 		for _, a := range arts {
 			if a.checked {
 				line("clawctl_artifact_max_age_seconds", a.labels, int64(a.maxAge.Seconds()))
@@ -514,7 +514,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if nWindow > 0 {
-		gauge("clawctl_event_window_seconds", "事件流觀測窗口秒數")
+		gauge("clawctl_event_window_seconds", "Event stream observation window in seconds")
 		for _, a := range arts {
 			if a.ev != nil {
 				line("clawctl_event_window_seconds", a.labels, int64(a.ev.Window.Seconds()))
@@ -526,7 +526,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// 少吐的話，「這個事件沒發生」跟「這條規則根本沒在看」在圖上一模一樣。
 	// 這是 internal/state 那四個「不准安靜」的第一個，搬過來還是要成立。
 	if nEvCount > 0 {
-		gauge("clawctl_event_count", "宣告為 not_ok 的事件在窗口內出現次數")
+		gauge("clawctl_event_count", "Times events declared not_ok appeared in the window")
 		for _, a := range arts {
 			if a.ev == nil || !a.ev.Measured {
 				continue
@@ -542,7 +542,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// 而 Prometheus 的基數爆炸是會拖垮整個 TSDB 的那種故障。
 	// 要看是哪些名字，去詳細頁；這裡只負責讓「有沒人宣告過的東西冒出來」看得見。
 	if nEv > 0 {
-		gauge("clawctl_event_undeclared_types", "未宣告事件類型數")
+		gauge("clawctl_event_undeclared_types", "Undeclared event types")
 		for _, a := range arts {
 			if a.ev != nil && a.ev.Measured {
 				line("clawctl_event_undeclared_types", a.labels, a.ev.UndeclaredTotal)
@@ -553,7 +553,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// ⚠⚠ 這一條是整組裡最重要的。欄位名打錯（ts_field/type_field 寫錯）
 	// 會讓那條規則**永遠安靜** —— 每一個事件計數都是 0，看起來像一切正常。
 	if nEv > 0 {
-		gauge("clawctl_event_malformed_lines", "無法解析的事件行數")
+		gauge("clawctl_event_malformed_lines", "Event lines that could not be parsed")
 		for _, a := range arts {
 			if a.ev != nil && a.ev.Measured {
 				line("clawctl_event_malformed_lines", a.labels, a.ev.Malformed)
@@ -564,7 +564,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// ⚠ 撞到讀取上限時，計數是**下界**不是實數（詳細頁寫 ≥N 而不是 ×N）。
 	// 一條 `count > 0` 的規則不受影響，但 `count > 50` 的規則會被騙。
 	if nEv > 0 {
-		gauge("clawctl_event_partial", "1 表示 clawctl_event_count 是窗口內的下界")
+		gauge("clawctl_event_partial", "1 means clawctl_event_count is a lower bound for the window")
 		for _, a := range arts {
 			if a.ev != nil && a.ev.Measured {
 				line("clawctl_event_partial", a.labels, boolGauge(a.ev.Partial))
@@ -573,7 +573,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.appendNotifyMetrics(&b); err != nil {
-		http.Error(w, "讀取推播狀態失敗: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to read notification state: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if h.store != nil {

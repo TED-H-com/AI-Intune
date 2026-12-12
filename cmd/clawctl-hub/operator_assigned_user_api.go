@@ -35,11 +35,11 @@ func (h *hub) handleGetOperatorMachineAssignedUser(w http.ResponseWriter, r *htt
 	result, err := h.controlPlaneService().MachineAssignedUser(r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+			writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 			return
 		}
 		log.Printf("failed to read operator machine assigned user machine=%s: %v", r.PathValue("id"), err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取機器指派使用者失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine assigned user")
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`"assigned-user-revision-%d"`, result.Revision))
@@ -52,7 +52,7 @@ func (h *hub) handlePutOperatorMachineAssignedUser(w http.ResponseWriter, r *htt
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorMachineAssignedUserTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body machineAssignedUserOperatorRequest
@@ -72,10 +72,10 @@ func (h *hub) handlePutOperatorMachineAssignedUser(w http.ResponseWriter, r *htt
 	if err != nil {
 		status, code, detail := operator.HTTPError(err)
 		if code == store.OperatorCodeTailnetSourceUnavailable {
-			detail = "使用者名冊：來源不可用"
+			detail = "user directory: source unavailable"
 		}
 		if code == store.OperatorCodeAssignedUserNotInRoster {
-			detail = "使用者不在名冊；請重新選擇使用者"
+			detail = "this user is not in the user directory; choose another user"
 		}
 		if status == http.StatusInternalServerError {
 			log.Printf("operator machine assigned user failed machine=%s: %v", r.PathValue("id"), err)

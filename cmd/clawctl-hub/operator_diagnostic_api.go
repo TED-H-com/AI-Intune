@@ -25,12 +25,12 @@ type diagnosticNoopOperatorRequest struct {
 func (h *hub) handlePreviewOperatorDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "diagnostic noop preview 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "diagnostic noop preview takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body diagnosticNoopPreviewOperatorRequest
@@ -53,13 +53,13 @@ func (h *hub) handleCreateOperatorDiagnosticNoop(w http.ResponseWriter, r *http.
 	actor := operatorActor(r)
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		h.rejectOperatorDiagnosticNoopTransport(w, r, actor, http.StatusBadRequest, "BAD_REQUEST",
-			"diagnostic noop apply 不接受 query parameters")
+			"diagnostic noop apply takes no query parameters")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		h.rejectOperatorDiagnosticNoopTransport(w, r, actor, http.StatusUnsupportedMediaType,
-			"UNSUPPORTED_MEDIA_TYPE", "Content-Type 必須是 application/json")
+			"UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
 		return
 	}
 	var body diagnosticNoopOperatorRequest
@@ -89,7 +89,7 @@ func (h *hub) handleCreateOperatorDiagnosticNoop(w http.ResponseWriter, r *http.
 func writeOperatorDiagnosticNoopError(w http.ResponseWriter, err error, operation, machineID string) {
 	status, code, detail := operator.HTTPError(err)
 	if errors.Is(err, store.ErrNotFound) {
-		status, code, detail = http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器"
+		status, code, detail = http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found"
 	}
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) && rejection.Replayed {

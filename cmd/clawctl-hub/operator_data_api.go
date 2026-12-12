@@ -18,13 +18,13 @@ import (
 func (h *hub) handleGetOperatorDataDisclosure(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "data-disclosure 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "data-disclosure takes no query parameters")
 		return
 	}
 	disclosure, err := operator.DataDisclosureFor(h.retention, time.Now().UTC())
 	if err != nil {
 		log.Printf("failed to read operator data disclosure: %v", err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取資料揭露面失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read data disclosure")
 		return
 	}
 	writeJSON(w, http.StatusOK, disclosure)
@@ -35,7 +35,7 @@ func (h *hub) handleGetOperatorDataDisclosure(w http.ResponseWriter, r *http.Req
 func (h *hub) handleGetOperatorMachineData(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine data 不接受 query parameters")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine data takes no query parameters")
 		return
 	}
 	machineID := r.PathValue("id")
@@ -51,13 +51,13 @@ func writeOperatorMachineDataError(w http.ResponseWriter, err error, machineID s
 	var rejection *store.OperatorRequestError
 	switch {
 	case errors.Is(err, operator.ErrInvalidDataDisclosure):
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine data 請求不合法")
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid machine data request")
 	case errors.Is(err, store.ErrNotFound):
-		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 	case errors.As(err, &rejection) && rejection.Code == store.OperatorCodeMachineNotFound:
-		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "找不到這台機器")
+		writeErr(w, http.StatusNotFound, store.OperatorCodeMachineNotFound, "machine not found")
 	default:
 		log.Printf("failed to read operator machine data machine=%q: %v", machineID, err)
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", "讀取單機資料揭露面失敗")
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read machine data disclosure")
 	}
 }

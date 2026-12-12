@@ -524,8 +524,8 @@ func TestMetricsNeverClaimsTheHubIsUp(t *testing.T) {
 	}
 
 	wants := map[string]string{
-		"clawctl_dead_signal_pipelines": "偵測到停止更新的證據管線數",
-		"clawctl_double_agent_machines": "偵測到 agent 啟動身分重疊的機器數",
+		"clawctl_dead_signal_pipelines": "Evidence pipelines that stopped updating",
+		"clawctl_double_agent_machines": "Machines whose agent start identities overlap",
 	}
 	for name, want := range wants {
 		if h := fam[name].help; h != want {
