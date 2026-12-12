@@ -276,7 +276,7 @@ func (s *Store) ApplyDiskCleanProfile(req DiskCleanProfileRequest) (DiskCleanPro
 	audit := diskCleanAudit(req.Audit, AuditMaintenanceProfile, req.IdempotencyKey, req.RequestDigest,
 		req.ScopeType+":"+req.ScopeID, req.Reason)
 	tx, replayed, err := s.beginDiskClean(req.IdempotencyKey, operation, req.RequestDigest, &audit,
-		decodeDiskClean[DiskCleanProfileResult], "沒有再次發佈新的 revision")
+		decodeDiskClean[DiskCleanProfileResult], "no new revision was published")
 	if tx != nil {
 		defer tx.Rollback()
 	}
@@ -398,7 +398,7 @@ func (s *Store) ApplyDiskCleanDryRun(req DiskCleanTargetRequest) (DiskCleanDryRu
 	audit := diskCleanAudit(req.Audit, AuditMaintenanceDryRun, req.IdempotencyKey, req.RequestDigest,
 		fmt.Sprintf("%s:%s@%d", req.ScopeType, req.ScopeID, req.Revision), req.Reason)
 	tx, replayed, err := s.beginDiskClean(req.IdempotencyKey, operation, req.RequestDigest, &audit,
-		decodeDiskClean[DiskCleanDryRunResult], "沒有再次建立 dry-run 工作單")
+		decodeDiskClean[DiskCleanDryRunResult], "no new dry-run job was created")
 	if tx != nil {
 		defer tx.Rollback()
 	}
@@ -486,7 +486,7 @@ func (s *Store) ApplyDiskCleanCanary(req DiskCleanTargetRequest) (DiskCleanCanar
 	audit := diskCleanAudit(req.Audit, AuditMaintenanceCanary, req.IdempotencyKey, req.RequestDigest,
 		fmt.Sprintf("%s:%s@%d", req.ScopeType, req.ScopeID, req.Revision), req.Reason)
 	tx, replayed, err := s.beginDiskClean(req.IdempotencyKey, operation, req.RequestDigest, &audit,
-		decodeDiskClean[DiskCleanCanaryResult], "沒有再次開啟 canary")
+		decodeDiskClean[DiskCleanCanaryResult], "no new canary was started")
 	if tx != nil {
 		defer tx.Rollback()
 	}
@@ -622,11 +622,11 @@ func (s *Store) ApplyDiskCleanAbandon(req DiskCleanControlRequest) (DiskCleanRol
 func (s *Store) applyDiskCleanControl(req DiskCleanControlRequest, continueRollout bool) (DiskCleanRolloutResult, error) {
 	action := AuditMaintenanceAbandon
 	operation := "maintenance-abandon:" + req.RolloutID
-	replayDetail := "沒有再次放棄 rollout"
+	replayDetail := "the rollout was not abandoned again"
 	if continueRollout {
 		action = AuditMaintenanceContinue
 		operation = "maintenance-continue:" + req.RolloutID
-		replayDetail = "沒有再次繼續 rollout"
+		replayDetail = "the rollout was not continued again"
 	}
 	audit := diskCleanAudit(req.Audit, action, req.IdempotencyKey, req.RequestDigest, req.RolloutID, req.Reason)
 	tx, replayed, err := s.beginDiskClean(req.IdempotencyKey, operation, req.RequestDigest, &audit,

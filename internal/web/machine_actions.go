@@ -59,7 +59,7 @@ var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situ
 
 // connectWhyText is why this device has no BAT address, with a stand-in
 // built from what the Hub observed.
-func connectWhyText(c operator.MachineConnectResult) chineseSourceText {
+func connectWhyText(c operator.MachineConnectResult) displayText {
 	id := "machine.connect.why.no_address"
 	switch bat := c.BAT.Value; {
 	case !c.BAT.Observed:
@@ -71,7 +71,7 @@ func connectWhyText(c operator.MachineConnectResult) chineseSourceText {
 	case loopbackOnly(bat.ListenAddrs.Items):
 		id = "machine.connect.why.loopback_only"
 	}
-	return chineseSourceText{c.Why.Text, localized(id)}
+	return sourceText(c.Why.Text, localized(id))
 }
 
 func loopbackOnly(addresses []operator.EvidenceText) bool {

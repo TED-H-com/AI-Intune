@@ -18,10 +18,6 @@ var storeFilesNotYetEnglish = map[string]bool{
 	"agent_session.go":               true,
 	"artifact_fetch.go":              true,
 	"compliance_policy.go":           true,
-	"deadsignal.go":                  true,
-	"doubleagent.go":                 true,
-	"enrollment_tickets.go":          true,
-	"maintenance.go":                 true,
 	"operator.go":                    true,
 	"operator_assigned_user.go":      true,
 	"operator_catalog.go":            true,
@@ -30,12 +26,9 @@ var storeFilesNotYetEnglish = map[string]bool{
 	"operator_machine_rename.go":     true,
 	"operator_profile_assignment.go": true,
 	"operator_retention.go":          true,
-	"policy_idempotency.go":          true,
 	"promote.go":                     true,
 	"restore_drill.go":               true,
-	"rollout.go":                     true,
 	"setting_policy.go":              true,
-	"store.go":                       true,
 	"tailnet_operator.go":            true,
 }
 

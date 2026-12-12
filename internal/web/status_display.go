@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -119,6 +120,21 @@ func (t chineseSourceText) render(locale navigationLocale) (string, error) {
 	return t.standIn.render(locale)
 }
 
+// sourceText is a sentence another package wrote. Those packages write
+// English; a sentence stored before they did is Traditional Chinese. Pages
+// in the sentence's language show it, other pages show the stand-in.
+func sourceText(sentence string, standIn localizedText) displayText {
+	if hasHan(sentence) {
+		return chineseSourceText{sentence, standIn}
+	}
+	return englishSourceText{sentence, standIn}
+}
+
+// hasHan reports that text holds a Chinese character.
+func hasHan(text string) bool {
+	return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
+}
+
 // credentialStatusLabelIDs names the catalog label of each credential state.
 var credentialStatusLabelIDs = map[model.CredStatus]string{
 	model.CredAbsent:      "machine.credential.absent",
@@ -213,14 +229,14 @@ func detailFindings(j operator.MachineJudgement) []state.Finding {
 	return findings
 }
 
-// deadSignalText is an evidence check's finding. Its stand-in names what the
-// operator cannot see while the column stays empty.
-func deadSignalText(d store.DeadSignal) chineseSourceText {
+// deadSignalText is an evidence check's finding: what the operator cannot see
+// while the column stays empty.
+func deadSignalText(d store.DeadSignal) localizedText {
 	what, ok := deadSignalWhatIDs[d.Column]
 	if !ok {
 		what = "dashboard.dead_signal.other"
 	}
-	return chineseSourceText{d.Reason, localized("dashboard.dead_signal", d.Rows, localized(what))}
+	return localized("dashboard.dead_signal", d.Rows, localized(what))
 }
 
 var deadSignalWhatIDs = map[string]string{
@@ -231,14 +247,14 @@ var deadSignalWhatIDs = map[string]string{
 }
 
 // doubleAgentText is the finding that more than one agent reports for one
-// device, with a stand-in built from the overlap the store measured.
-func doubleAgentText(d store.DoubleAgent) chineseSourceText {
+// device, built from the overlap the store measured.
+func doubleAgentText(d store.DoubleAgent) localizedText {
 	id := "dashboard.double_agent.ended"
 	if d.Ongoing {
 		id = "dashboard.double_agent.ongoing"
 	}
-	return chineseSourceText{d.Reason, localized(id, d.DisplayName, d.Peak,
-		d.From.Local().Format("15:04"), d.Until.Local().Format("15:04"), int(d.Overlap.Minutes()))}
+	return localized(id, d.DisplayName, d.Peak,
+		d.From.Local().Format("15:04"), d.Until.Local().Format("15:04"), int(d.Overlap.Minutes()))
 }
 
 func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvidenceResult) []localizedText {

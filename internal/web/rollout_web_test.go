@@ -691,7 +691,7 @@ func TestBoundaryPausedDeploymentShowsItsRealReasonInsteadOfClaimingBatchFailure
 		t.Fatal("boundary pause was mislabeled as a failed job batch")
 	}
 
-	dashboard := get(t, s, "/")
+	dashboard := getInLanguage(t, s, "/", "zh-Hant")
 	if !strings.Contains(dashboard, "安全閘門") || !strings.Contains(dashboard, reason) ||
 		strings.Contains(dashboard, "部署已暫停，但帳本沒有列出 stuck 機器") {
 		t.Fatalf("dashboard did not expose boundary reason truthfully: %s", dashboard)
@@ -714,7 +714,7 @@ func TestMachinePagesScrubPersistedBoundaryAndHubEventText(t *testing.T) {
 	}
 
 	for _, path := range []string{"/", "/machines"} {
-		page := get(t, s, path)
+		page := getInLanguage(t, s, path, "zh-Hant")
 		// The reason appears once in the deployment headline and once in the
 		// persisted Hub event. Both paths must scrub presentation controls.
 		if !strings.Contains(page, "安全閘門") || strings.Count(page, safeReason) < 2 ||
