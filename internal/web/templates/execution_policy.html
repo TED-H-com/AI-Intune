@@ -7,11 +7,11 @@
 <div class="form-grid disk-form-grid"><label><span class="field-label">{{$l.T "machine.profile.field"}}</span><select name="mode"><option value="managed" {{if not .MonitorOnly}}selected{{end}}>{{$l.T "machine.profile.managed"}}</option><option value="monitor_only" {{if .MonitorOnly}}selected{{end}}>{{$l.T "machine.profile.monitor_only"}}</option></select></label>
 <label><span class="field-label">{{$l.T "machine.profile.reason"}}</span><input name="reason" maxlength="500" required></label></div><div class="command-bar"><button class="secondary">{{$l.T "machine.profile.preview"}}</button></div></form>{{end}}</section>
 {{end}}{{end}}
-{{define "execution_policy.html"}}{{template "head" .}}{{with .ExecutionPolicy}}
-<h1>Review machine profile</h1><section class="panel"><p>Machine: <code>{{.MachineID}}</code></p>
-{{if .MonitorOnly}}<h2>只監控 / Monitor only</h2><p>The Hub will refuse all machine execution and close terminal sessions and pause matching schedules. The agent will stop execution when it receives this profile. It will keep reporting health and observations.</p>{{else}}<h2>Managed / 可管理</h2><p>The machine may receive approved jobs, scripts, CLI sign-ins, terminal sessions and host changes again. Paused schedules stay disabled until you review and enable them.</p>{{end}}
-<p>Reason: {{.Reason}}</p><p>Before choosing monitor only, finish or cancel current work. Existing agents must support this profile.</p>
+{{define "execution_policy.html"}}{{template "head" .}}{{$l := .Locale}}{{with .ExecutionPolicy}}
+<h1>{{$l.T "flows.policy.page"}}</h1><section class="panel"><p>{{$l.T "machine.profile.review.machine"}} <code>{{.MachineID}}</code></p>
+{{if .MonitorOnly}}<h2>{{$l.T "machine.profile.monitor_only"}}</h2><p>{{$l.T "machine.profile.review.monitor_only_effect"}}</p>{{else}}<h2>{{$l.T "machine.profile.managed"}}</h2><p>{{$l.T "machine.profile.review.managed_effect"}}</p>{{end}}
+<p>{{$l.T "machine.profile.review.reason" .Reason}}</p><p>{{$l.T "machine.profile.review.before"}}</p>
 <form method="post" action="/machines/{{.MachineID}}/execution-policy/apply">
 <input type="hidden" name="mode" value="{{.Mode}}"><input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="preview_digest" value="{{.Digest}}"><input type="hidden" name="idempotency_key" value="{{.Key}}">
-<label><input type="checkbox" name="confirm" value="yes" required> I confirm this profile change.</label><div class="command-bar"><button>Confirm profile</button> <a href="/machines/{{.MachineID}}">Cancel</a></div></form></section>
+<label><input type="checkbox" name="confirm" value="yes" required> {{$l.T "machine.profile.review.confirm"}}</label><div class="command-bar"><button>{{$l.T "machine.profile.review.submit"}}</button> <a href="/machines/{{.MachineID}}">{{$l.T "machine.profile.review.cancel"}}</a></div></form></section>
 {{end}}{{template "foot" .}}{{end}}

@@ -2136,17 +2136,19 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
-	"readinessLines":  func(v []string) string { return strings.Join(v, "\n") },
-	"signinLabel":     signinLabel,
-	"signinBulk":      func(cli string) bool { return cli == "codex" || cli == "agy" || cli == "claude" || cli == "gh" },
-	"signinTarget":    signinTarget,
-	"signinSupported": store.SigninSupported,
-	"signinNeeds":     signinNeeds,
-	"signinGroupData": func(g store.SigninGroup, manage bool) any {
+	"readinessLines":   func(v []string) string { return strings.Join(v, "\n") },
+	"signinLabelID":    signinLabelID,
+	"signinReasonText": signinReasonText,
+	"signinBulk":       func(cli string) bool { return cli == "codex" || cli == "agy" || cli == "claude" || cli == "gh" },
+	"signinTarget":     signinTarget,
+	"signinSupported":  store.SigninSupported,
+	"signinNeeds":      signinNeeds,
+	"signinGroupData": func(g store.SigninGroup, manage bool, locale navigationLocaleView) any {
 		return struct {
 			Group  store.SigninGroup
 			Manage bool
-		}{g, manage}
+			Locale navigationLocaleView
+		}{g, manage, locale}
 	},
 	"readinessStatus": func(v string) string {
 		switch v {

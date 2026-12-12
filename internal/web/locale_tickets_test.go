@@ -1,13 +1,17 @@
 package web
 
 import (
+	"context"
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -56,7 +60,26 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 	empty, _ := newServer(t)
 	s, st := newServer(t)
 	ticketUsageFleet(t, st)
+	profile, profileStore := newServer(t)
+	appliance, _, err := profileStore.CreateEnrollTokenFor("profile-appliance", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signins := signinLanguageFleet(t)
+	admin := func(s *Server, method, path string, form url.Values) *httptest.ResponseRecorder {
+		return adminRequestInLanguage(t, s, method, path, form, acceptLanguage)
+	}
 	return []machineFlowLanguagePage{
+		{"sign-ins", http.StatusOK, admin(signins, http.MethodGet, "/signins", nil), []localizedText{
+			localized("signins.summary"), localized("signins.state.waiting_for_code"), localized("signins.send_code"),
+			localized("signins.reason.timeout"), localized("signins.state.logged_out"), localized("signins.sign_in_all"),
+			localized("signins.healthy", 1), localized("machine.profile.monitor_only"), localized("signins.notifications"),
+		}},
+		{"sign-ins, viewer", http.StatusOK, get(signins, "/signins"),
+			[]localizedText{localized("signins.summary"), localized("signins.state.expiring")}},
+		{"device profile review", http.StatusOK, admin(profile, http.MethodPost, "/machines/"+appliance+"/execution-policy/preview", url.Values{
+			"mode": {"monitor_only"}, "revision": {"1"}, "reason": {"protect appliance"},
+		}), []localizedText{localized("machine.profile.review.monitor_only_effect"), localized("machine.profile.review.reason", "protect appliance")}},
 		{"ticket usage, empty", http.StatusOK, get(empty, "/reports/tickets"),
 			[]localizedText{localized("tickets.summary"), localized("tickets.empty"), localized("tickets.evidence.run_outcome.value")}},
 		{"ticket usage", http.StatusOK, get(s, "/reports/tickets?days=14"), []localizedText{
@@ -65,6 +88,61 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 			localized("tickets.row.errors_shown", 5, 6), localized("tickets.evidence.no_provider.value", 2),
 		}},
 	}
+}
+
+// adminRequestInLanguage is a request from a local administrator who
+// passed MFA moments ago, with an Accept-Language header.
+func adminRequestInLanguage(t *testing.T, s *Server, method, path string, form url.Values, acceptLanguage string) *httptest.ResponseRecorder {
+	t.Helper()
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept-Language", acceptLanguage)
+	p := diskWebPrincipal(true, true, "fixture")
+	p.MFAVerifiedAt = time.Now()
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, operatorauth.WithPrincipal(r, p))
+	return w
+}
+
+// signinLanguageFleet has one sign-in waiting for a code, one that timed
+// out, accounts that need signing in on two devices, one healthy account and
+// a monitor-only device.
+func signinLanguageFleet(t *testing.T) *Server {
+	t.Helper()
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	for id, health := range map[string][]model.AuthHealth{
+		"signin-a":       {{CLI: "agy", Slot: 1, Account: "person@example.com", Status: "logged_out"}, {CLI: "codex", Slot: 1, Status: "ok", LastSuccessAt: &now}},
+		"signin-b":       {{CLI: "agy", Slot: 1, Account: "person@example.com", Status: "expiring", Reason: "token expires soon"}},
+		"signin-monitor": {{CLI: "agy", Slot: 1, Account: "person@example.com", Status: "logged_out"}},
+	} {
+		if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: "Example " + id, OS: "linux", CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.RecordSigninHealth(id, health, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for machine, update := range map[string]model.SigninUpdate{
+		"signin-a": {State: "waiting_for_code", URL: "https://accounts.example.com/device"},
+		"signin-b": {State: "failed", Reason: "timeout"},
+	} {
+		session, err := st.StartSignin(context.Background(), machine, "agy", 1, store.AuditEntry{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.SigninCommands(machine)
+		update.ID = session.ID
+		if err := st.UpdateSignin(machine, update); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id='signin-monitor'`); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 // ticketUsageFleet is five expected devices, one of them reporting, and a

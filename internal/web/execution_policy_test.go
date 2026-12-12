@@ -87,7 +87,7 @@ func TestMonitorOnlySigninsHideIndividualAndBulkFlows(t *testing.T) {
 		}
 	}
 	body := diskWebRequest(t, s, "GET", "/signins", nil, diskWebPrincipal(true, false, ""), false).Body.String()
-	if strings.Contains(body, `action="/signins/start"`) || !strings.Contains(body, "只監控 / Monitor only") {
+	if strings.Contains(body, `action="/signins/start"`) || !showsEnglish(t, body, "machine.profile.monitor_only") {
 		t.Fatal("monitor sign-in controls exposed")
 	}
 }
