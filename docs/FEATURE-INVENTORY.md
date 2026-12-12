@@ -947,7 +947,8 @@ is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-u
 - MCP/operator-agent: read-only `machine_oom_kills` mirrors the human detail panel.
 
 - **Host readiness:** fleet `/readiness` and machine-detail panel list pass/fail/unknown
-  checks with concrete next actions and documentation links. Administrators configure
+  checks with concrete next actions and documentation links. An AI CLI that no assigned
+  profile installs reads Not assigned instead of Fail. Administrators configure
   access path, scoped sudoers drop-in, and user backup service. Linux agents report
   typed facts; older agents/other OSes remain unknown. Hub derives heartbeat age and
   channel bindings. Read API: `GET /v1/operator/machines/{id}/readiness`.

@@ -18,7 +18,7 @@ func classifyReadiness(i ReadinessItem, c model.ReadinessConfig, units map[strin
 	}
 	i.Owner = "hub"
 	i.Bucket = "done"
-	if i.Status == "pass" {
+	if i.Status == "pass" || i.Status == "not_assigned" {
 		return i
 	}
 	i.Owner = "you"

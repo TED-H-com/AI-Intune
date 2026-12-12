@@ -87,6 +87,39 @@ type HostChecklist struct {
 	Items           []ReadinessItem       `json:"items"`
 }
 
+// readinessCLIByPackage maps each Store package that installs an AI CLI to
+// that CLI's sign-in slot.
+var readinessCLIByPackage = map[string]string{"claude-code": "claude", "codex": "codex", "grok": "grok", "antigravity": "agy"}
+
+// assignedReadinessCLIs returns the AI CLIs that the machine's current profile
+// assignment installs.
+func (s *Store) assignedReadinessCLIs(machineID string) (map[string]bool, error) {
+	rows, err := s.rdb.Query(`
+SELECT p.package_id
+  FROM machine_profile_assignments a
+  JOIN machine_profile_assignment_packages p ON p.assignment_id = a.assignment_id
+ WHERE a.machine_id = ?
+   AND a.assignment_revision = (
+       SELECT MAX(newest.assignment_revision)
+         FROM machine_profile_assignments newest
+        WHERE newest.machine_id = a.machine_id)`, machineID)
+	if err != nil {
+		return nil, fmt.Errorf("store: read assigned AI CLIs: %w", err)
+	}
+	defer rows.Close()
+	assigned := map[string]bool{}
+	for rows.Next() {
+		var packageID string
+		if err := rows.Scan(&packageID); err != nil {
+			return nil, fmt.Errorf("store: read assigned AI CLIs: %w", err)
+		}
+		if cli, ok := readinessCLIByPackage[packageID]; ok {
+			assigned[cli] = true
+		}
+	}
+	return assigned, rows.Err()
+}
+
 func (s *Store) HostChecklist(id string, now time.Time) (HostChecklist, error) {
 	v := HostChecklist{MachineID: id, DisplayName: s.DisplayName(id)}
 	var exists string
@@ -157,11 +190,22 @@ func (s *Store) HostChecklist(id string, now time.Time) (HostChecklist, error) {
 	add("reachability", reachability, status, "Configure the access path below and verify SSH from the operator box. Only Tailscale has agent evidence.", "runbooks/OPERATOR-BOX-SSH.md")
 	add("sudoers", "Scoped sudoers", check(f.Sudoers), "Configure the expected drop-in below; install the reviewed scoped policy on the host.", "runbooks/NEW-HOST.md")
 	clis := profile.ExpectedCLIs
+	expected := map[string]bool{}
+	for _, name := range clis {
+		expected[name] = true
+	}
 	if len(clis) == 0 {
 		clis = []string{"claude", "codex", "grok", "agy"}
+		if expected, err = s.assignedReadinessCLIs(id); err != nil {
+			return v, err
+		}
 	}
 	for _, name := range clis {
-		add("signin:"+name, name+" signed in", check(f.SignedIn[name]), "Sign in interactively as the agent service user, then wait for the agent to report the sign-in status.", "FLEET-AI-CLIS.md")
+		status, action := check(f.SignedIn[name]), "Sign in interactively as the agent service user, then wait for the agent to report the sign-in status."
+		if !expected[name] && status != "pass" {
+			status, action = "not_assigned", "No profile assigned to this machine installs this CLI."
+		}
+		add("signin:"+name, name+" signed in", status, action, "FLEET-AI-CLIS.md")
 	}
 	var n int
 	if err = s.rdb.QueryRow(`SELECT COUNT(*) FROM channel_bindings WHERE machine_id=?`, id).Scan(&n); err != nil {
