@@ -10,17 +10,24 @@ bootstrap -> enroll -> resolve profile -> runtimes -> app -> verify -> managed
 
 ## Bootstrap boundary
 
-The bootstrap owns the components required before an endpoint can pull work:
+The Linux bootstrap, `install-agent.sh`, owns the components required before an
+endpoint can pull work:
 
-- Tailscale installation and tailnet join
 - the static `clawctl-agent` binary
 - enrollment and the machine credential
 - the systemd system unit with an explicit unprivileged `User=` and the
   lingered user manager used by managed runtime services
 - the enabled job loop
-- rootless Podman and subordinate UID/GID ranges
 - fixed, initially disabled OpenClaw and Hermes user units
 - Hub artifact trust and local release/state directories
+
+Two components depend on the Hub URL and the flags:
+
+- Tailscale is installed and joined only for a Hub at
+  `http://<tailscale-ipv4>:<port>`. An Autopilot Hub at `https://<hostname>`, a
+  Hub at `http://127.0.0.1:<port>`, and `--no-tailscale` skip it.
+- Rootless Podman and subordinate UID/GID ranges are set up unless
+  `--no-container-runtime` is given. Only Hermes container jobs need them.
 
 Node, Python, uv, npm, Git and application frameworks are catalog runtimes.
 They are installed in the same onboarding operation only when the selected
@@ -37,7 +44,7 @@ archives with an exact Hub/Agent release marker. Hub install and upgrade publish
 both architectures atomically under the running Hub version. Enrollment offers
 the two authenticated downloads with their sizes and SHA-256 digests. On the
 target, one `install-agent.sh --hub URL` run installs and joins
-Tailscale when needed, installs the matching static Agent, enables linger for
+Tailscale for a tailnet Hub URL, installs the matching static Agent, enables linger for
 the managed runtime services, redeems enrollment, starts the Agent system
 service, and waits for a fresh Hub receipt
 that proves the exact Agent version and jobs channel are active. Non-interactive
