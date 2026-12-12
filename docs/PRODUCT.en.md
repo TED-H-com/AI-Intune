@@ -1,6 +1,6 @@
 # Product overview: AI-Intune
 
-This document says what AI-Intune is, who it is for, and what success looks like. The technical design is in [SPEC.md](SPEC.md), which is in Traditional Chinese. The Chinese original of this overview is [PRODUCT.md](PRODUCT.md). Section numbers match, so a reference such as "PRODUCT.md §5.5" or "Foundation 2" points to the same section in both files.
+This document says what AI-Intune is, who it is for, and what success looks like. The technical design is in [SPEC.md](SPEC.md). The Chinese original of this overview is [PRODUCT.md](PRODUCT.md). Section numbers match, so a reference such as "PRODUCT.md §5.5" or "Foundation 2" points to the same section in both files.
 
 ## 1. In one sentence
 
@@ -171,7 +171,7 @@ Those three questions are this user's whole problem.
 
 The strategy is to borrow capabilities and draw the boundary ourselves. systemd, launchd, or Task Scheduler keeps the process running. Tailscale or public HTTPS carries the network. SQLite stores the ledger, and Prometheus collects metrics. AI-Intune does not rewrite any of these. Nobody had defined what "healthy", "succeeded", and "evidence" mean for an AI agent, and that layer is the one thing this project writes.
 
-The integration tradeoffs are in [SPEC.md §7](SPEC.md#7-開源整合決策).
+The integration tradeoffs are in [SPEC.md §7](SPEC.md#7-open-source-integration-decisions).
 
 ## 7. What Intune taught us
 
