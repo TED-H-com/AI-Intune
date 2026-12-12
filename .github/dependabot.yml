@@ -24,3 +24,11 @@ updates:
     groups:
       docker-minor-patch:
         update-types: [minor, patch]
+  - package-ecosystem: docker-compose
+    directory: /ops/docker
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      docker-compose-minor-patch:
+        update-types: [minor, patch]

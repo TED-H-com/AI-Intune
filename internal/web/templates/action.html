@@ -3,7 +3,7 @@
 <h1>{{if .Status}}{{$text.Text .Status.Headline}}{{else}}{{.Headline}}{{end}}</h1>
 <div class="panel">
   {{if .Subject}}<p style="margin-top:0"><b>{{.Subject}}</b></p>{{end}}
-  {{if .Status}}{{range .Status.Detail}}<p>{{$text.Text .}}</p>{{end}}{{with .Status.Evidence}}<pre class="copy">{{.}}</pre>{{end}}{{else}}<p style="white-space: pre-line">{{.Detail}}</p>{{end}}
+  {{if .Status}}{{range .Status.Detail}}<p style="white-space: pre-line">{{$text.Text .}}</p>{{end}}{{with .Status.Evidence}}<pre class="copy">{{.}}</pre>{{end}}{{else}}<p style="white-space: pre-line">{{.Detail}}</p>{{end}}
   <p class="small dim">{{if .Changed}}{{$text.T "action.retained"}}{{else}}{{$text.T "action.unchanged"}}{{end}}</p>
   <p><a href="{{.Back}}">← {{if .Status}}{{$text.Text .BackText}}{{else}}{{.BackLabel}}{{end}}</a></p>
 </div>

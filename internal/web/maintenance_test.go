@@ -37,7 +37,7 @@ func TestMaintenanceRendersADiskCleanSummaryRow(t *testing.T) {
 	stdout := webDiskSummary(t, published.ConfigDigest)
 	succeedWebDiskJob(t, st, dry.JobIDs[0], stdout, now)
 
-	page := tailnetAdminGet(t, s, "/tenant/maintenance")
+	page := adminGetInLanguage(t, s, "/tenant/maintenance", "zh-Hant")
 	if page.Code != http.StatusOK {
 		t.Fatalf("maintenance=%d body=%s", page.Code, page.Body.String())
 	}
@@ -201,8 +201,8 @@ func TestMaintenanceShowsCurrentPolicyAndUsesExactAdminCapability(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	view := renderWithCapabilities(t, s, "/tenant/maintenance", operatorauth.CapabilityNames{View: names.View})
-	for _, want := range []string{"<h1>維護</h1>", "30 天", "14 天", "400 天", "尚未執行過清理", "Tenant administration", "磁碟清理", "目前沒有已指派或已回報的磁碟清理摘要。"} {
+	view := renderWithCapabilitiesInLanguage(t, s, "/tenant/maintenance", operatorauth.CapabilityNames{View: names.View}, "zh-Hant")
+	for _, want := range []string{"<h1>維護</h1>", "30 天", "14 天", "400 天", "尚未執行過清理", "租用戶管理", "磁碟清理", "目前沒有已指派或已回報的磁碟清理摘要。"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view-only maintenance missing %q", want)
 		}
@@ -210,7 +210,7 @@ func TestMaintenanceShowsCurrentPolicyAndUsesExactAdminCapability(t *testing.T) 
 	if strings.Contains(view, `action="/tenant/maintenance/retention/prune-preview"`) {
 		t.Fatal("view-only operator received retention mutation control")
 	}
-	admin := renderWithCapabilities(t, s, "/tenant/maintenance", operatorauth.CapabilityNames{Admin: names.Admin})
+	admin := renderWithCapabilitiesInLanguage(t, s, "/tenant/maintenance", operatorauth.CapabilityNames{Admin: names.Admin}, "zh-Hant")
 	if !strings.Contains(admin, `action="/tenant/maintenance/retention/prune-preview"`) ||
 		!strings.Contains(admin, "預覽清理範圍") ||
 		!strings.Contains(admin, `action="/tenant/maintenance/restore-drill-preview"`) {
@@ -260,9 +260,9 @@ func TestMaintenanceRestoreDrillPreviewEnqueueAndResult(t *testing.T) {
 	s.SetOperatorService(service)
 	s.SetDrillStampReader(func() (time.Time, bool) { return restoredrill.ReadStamp(stamp) })
 
-	preview := postForm(t, s, "/tenant/maintenance/restore-drill-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/tenant/maintenance/restore-drill-preview", url.Values{
 		"reason": {"季度備份復原驗證"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "確認還原演練") ||
 		!strings.Contains(preview.Body.String(), "VERIFY clawctl-20260911T120000Z-before-web.sqlite") ||
 		!strings.Contains(preview.Body.String(), "正式資料庫不會被替換") ||
@@ -280,7 +280,7 @@ func TestMaintenanceRestoreDrillPreviewEnqueueAndResult(t *testing.T) {
 		t.Fatalf("created=%d headers=%v body=%s", created.Code, created.Header(), created.Body.String())
 	}
 	operationPath := created.Header().Get("Location")
-	queued := tailnetAdminGet(t, s, operationPath)
+	queued := adminGetInLanguage(t, s, operationPath, "zh-Hant")
 	if queued.Code != http.StatusOK || !strings.Contains(queued.Body.String(), "已排隊") ||
 		!strings.Contains(queued.Body.String(), "重新整理") {
 		t.Fatalf("queued=%d body=%s", queued.Code, queued.Body.String())
@@ -288,12 +288,12 @@ func TestMaintenanceRestoreDrillPreviewEnqueueAndResult(t *testing.T) {
 	if processed, err := service.RunQueuedRestoreDrillOperations(t.Context()); err != nil || processed != 1 {
 		t.Fatalf("processed=%d err=%v", processed, err)
 	}
-	completed := tailnetAdminGet(t, s, operationPath)
+	completed := adminGetInLanguage(t, s, operationPath, "zh-Hant")
 	if completed.Code != http.StatusOK || !strings.Contains(completed.Body.String(), "備份可還原") ||
 		!strings.Contains(completed.Body.String(), "成功") || !strings.Contains(completed.Body.String(), "</html>") {
 		t.Fatalf("completed=%d body=%s", completed.Code, completed.Body.String())
 	}
-	maintenance := tailnetAdminGet(t, s, "/tenant/maintenance")
+	maintenance := adminGetInLanguage(t, s, "/tenant/maintenance", "zh-Hant")
 	if maintenance.Code != http.StatusOK || !strings.Contains(maintenance.Body.String(), "最近的還原演練") ||
 		!strings.Contains(maintenance.Body.String(), "90 天內已完成") || !strings.Contains(maintenance.Body.String(), operationPath) {
 		t.Fatalf("maintenance=%d body=%s", maintenance.Code, maintenance.Body.String())
@@ -315,9 +315,9 @@ func TestMaintenancePrunePreviewApplyAndReplay(t *testing.T) {
 		}
 	}
 
-	preview := postForm(t, s, "/tenant/maintenance/retention/prune-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/tenant/maintenance/retention/prune-preview", url.Values{
 		"reason": {"例行資料保留維護"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "確認永久清理") ||
 		!strings.Contains(preview.Body.String(), "DELETE 2 ROWS") ||
 		!strings.Contains(preview.Body.String(), "保護的最新證據") ||
@@ -335,7 +335,7 @@ func TestMaintenancePrunePreviewApplyAndReplay(t *testing.T) {
 		"idempotency_key":      {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 		"confirm":              {"DELETE 2 ROWS"},
 	}
-	applied := postForm(t, s, "/tenant/maintenance/retention/prunes", form)
+	applied := postFormInLanguage(t, s, "/tenant/maintenance/retention/prunes", form, "zh-Hant")
 	if applied.Code != http.StatusOK || !strings.Contains(applied.Body.String(), "已永久刪除 2 列") ||
 		!strings.Contains(applied.Body.String(), "此結果已留存") {
 		t.Fatalf("apply=%d body=%s", applied.Code, applied.Body.String())
@@ -346,7 +346,7 @@ func TestMaintenancePrunePreviewApplyAndReplay(t *testing.T) {
 		t.Fatalf("old checkins remain=%d err=%v", oldRows, err)
 	}
 
-	replayed := postForm(t, s, "/tenant/maintenance/retention/prunes", form)
+	replayed := postFormInLanguage(t, s, "/tenant/maintenance/retention/prunes", form, "zh-Hant")
 	if replayed.Code != http.StatusOK || !strings.Contains(replayed.Body.String(), "沒有再次刪除資料") {
 		t.Fatalf("replay=%d body=%s", replayed.Code, replayed.Body.String())
 	}
@@ -357,7 +357,7 @@ func TestMaintenancePrunePreviewApplyAndReplay(t *testing.T) {
 		entries.Items[0].IdempotencyKey != form.Get("idempotency_key") {
 		t.Fatalf("retention audit=%+v err=%v", entries, err)
 	}
-	status := tailnetAdminGet(t, s, "/tenant/maintenance")
+	status := adminGetInLanguage(t, s, "/tenant/maintenance", "zh-Hant")
 	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), "刪除 2 列") {
 		t.Fatalf("maintenance status=%d body=%s", status.Code, status.Body.String())
 	}
@@ -365,9 +365,9 @@ func TestMaintenancePrunePreviewApplyAndReplay(t *testing.T) {
 
 func TestMaintenanceZeroRowPreviewHasNoApplyAction(t *testing.T) {
 	s, _ := newServer(t)
-	preview := postForm(t, s, "/tenant/maintenance/retention/prune-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/tenant/maintenance/retention/prune-preview", url.Values{
 		"reason": {"確認目前資料保留範圍"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "目前沒有資料需要清理") {
 		t.Fatalf("zero preview=%d body=%s", preview.Code, preview.Body.String())
 	}
@@ -399,7 +399,7 @@ func TestMaintenanceMalformedApplyIsAuditedWithoutReceipt(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			s, st := newServer(t)
-			response := postForm(t, s, "/tenant/maintenance/retention/prunes", test.form)
+			response := postFormInLanguage(t, s, "/tenant/maintenance/retention/prunes", test.form, "zh-Hant")
 			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "請重新預覽") {
 				t.Fatalf("malformed apply=%d body=%s", response.Code, response.Body.String())
 			}

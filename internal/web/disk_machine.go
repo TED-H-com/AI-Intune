@@ -236,7 +236,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if scope == "root" {
-				s.renderActionStatus(w, r, 412, "Disk", "Root helper unavailable", "Root schedules require helper-ready targets; this agent adapter has no installed root helper.", back)
+				s.renderRefusal(w, r, http.StatusPreconditionFailed, id, back, localized("flows.disk.root_helper"), localized("flows.disk.root_helper.detail"))
 				return
 			}
 			reason := req.Reason

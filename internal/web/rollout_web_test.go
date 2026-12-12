@@ -758,8 +758,8 @@ func TestUpdatesShowsFetchedArtifactsAndMissingPackagePreview(t *testing.T) {
 	if err := st.SetMachineChannel(id, "stable"); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/updates")
-	for _, want := range []string{"Hub artifact catalog evidence", "2026.9.2", record.SHA256[:12], "sampleagent2", "2026.9.1", "最後觀測版本", "觀測收件時間", "顯示 Hub 保存的最後一筆觀測", "影響 0 台，衝突 0，缺套件 1，unreachable 0"} {
+	body := getInLanguage(t, s, "/updates", "zh-Hant")
+	for _, want := range []string{"安裝套件目錄", "2026.9.2", record.SHA256[:12], "sampleagent2", "2026.9.1", "最後觀測版本", "觀測收件時間", "顯示 Hub 保存的最後一筆觀測", "影響 0 台，衝突 0，缺套件 1，unreachable 0"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Updates 缺少 %q", want)
 		}
@@ -767,7 +767,7 @@ func TestUpdatesShowsFetchedArtifactsAndMissingPackagePreview(t *testing.T) {
 	if strings.Count(body, "<button") != 1 || strings.Count(body, `<button class="language-switch"`) != 1 {
 		t.Fatal("Updates 除了導覽語言切換之外不該有任何按鈕")
 	}
-	if strings.Count(body, "stable promote 鎖著（stable_promotion_locked）") != 1 {
+	if strings.Count(body, "Stable 升級：</b>阻擋（") != 1 {
 		t.Fatalf("stable 應有且只有一行 gate、canary 不該加：%s", body)
 	}
 }
@@ -783,16 +783,17 @@ func TestUpdatesShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T) {
 	}}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/updates", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "updates.html", page{
 		Title: "更新", Nav: "updates", Updates: &updatesPage{
 			Channels: []channelUpdate{{
 				Name: "stable",
 				Previews: []channelPreview{{
 					Artifact: updateArtifactRow{Version: "2026.9.2"},
-					Summary:  "影響 0 台",
-					Promote: fmt.Sprintf("stable promote 鎖著（stable_promotion_locked）；跨故障域 verifier %d / %d 台通過",
-						1, len(targets)),
-					PromotionTargets: targets,
+					Summary:  localized("maintenance.updates.preview.plan", 0, 0, 0, 0),
+					Promotion: &operator.DeploymentPromotionPreview{
+						Blockers: []string{"stable_promotion_locked"}, IndependentPassedTargets: 1, IndependentTargets: targets,
+					},
 				}},
 			}},
 		},
@@ -818,7 +819,7 @@ func TestUpdatesShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T) {
 func TestUpdatesTrueZeroMessagesAndBothChannels(t *testing.T) {
 	s, _ := newServer(t)
 	s.SetArtifactsDir(t.TempDir())
-	body := get(t, s, "/updates")
+	body := getInLanguage(t, s, "/updates", "zh-Hant")
 	for _, want := range []string{
 		"沒有 artifact", "canary channel", "stable channel", "沒有成員", "還沒有部署過",
 		`href="/apps?view=fetch"`, `href="/machines"`, `href="/deployments?view=new"`,
@@ -858,7 +859,7 @@ func TestUpdatesRendersMissingArtifactSizeAsUnknownEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetArtifactsDir(dir)
-	body := get(t, s, "/updates")
+	body := getInLanguage(t, s, "/updates", "zh-Hant")
 	if !strings.Contains(body, "sidecar_invalid_json") || !strings.Contains(body, ">未知</td>") {
 		t.Fatalf("Updates did not preserve unknown size evidence: %s", body)
 	}
@@ -885,7 +886,7 @@ func TestUpdatesStrictQueryAndDiscoverableArtifactPagination(t *testing.T) {
 		}
 	}
 
-	first := doGet(t, s, "/updates?section=channel-canary")
+	first := getWithLanguage(t, s, "/updates?section=channel-canary", nil, "zh-Hant")
 	if first.Code != http.StatusOK {
 		t.Fatalf("first updates page=%d: %s", first.Code, first.Body.String())
 	}
@@ -902,7 +903,7 @@ func TestUpdatesStrictQueryAndDiscoverableArtifactPagination(t *testing.T) {
 		nextURL.Query().Get("cursor") == "" || nextURL.Fragment != "channel-canary" {
 		t.Fatalf("next updates URL did not preserve section/cursor: url=%v err=%v", nextURL, err)
 	}
-	second := doGet(t, s, nextURL.RequestURI())
+	second := getWithLanguage(t, s, nextURL.RequestURI(), nil, "zh-Hant")
 	if second.Code != http.StatusOK ||
 		!strings.Contains(second.Body.String(), "本頁 1 項；符合條件共 101 項") ||
 		!strings.Contains(second.Body.String(), "從第一頁重新開始") ||

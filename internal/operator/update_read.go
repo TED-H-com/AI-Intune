@@ -148,15 +148,6 @@ func (s *Service) updateChannel(channel string, artifacts []ArtifactSummary, eva
 	if err != nil {
 		return UpdateChannelSummary{}, err
 	}
-	// NodeVersion is machine-supplied observation data. Normalize its trust
-	// boundary once before the per-artifact loop: malformed or oversized input is
-	// unknown evidence, and must not be repeatedly split/parsed for every catalog
-	// item on an Updates page.
-	for i := range facts {
-		if !validDeploymentIdentifier(facts[i].NodeVersion, 128) {
-			facts[i].NodeVersion = ""
-		}
-	}
 	for _, item := range artifacts {
 		preview := UpdateArtifactPreview{Artifact: item, Blockers: []string{}}
 		if item.Status != ArtifactAvailableUnverified || item.Name == nil || *item.Name != "openclaw" ||

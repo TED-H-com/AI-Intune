@@ -1,7 +1,6 @@
 package web
 
 import (
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -437,27 +436,24 @@ func (s *Server) previewCompliancePolicy(w http.ResponseWriter, r *http.Request)
 	policyID := strings.TrimSpace(r.FormValue("policy_id"))
 	policy, ok := compliancePolicyFromForm(r)
 	if !ok {
-		s.renderComplianceStatus(w, r, http.StatusBadRequest, policyID, "未建立合規性原則預覽",
-			"勾選的規則門檻必須是整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, policyID, complianceBack, localized("flows.compliance.policy_preview_failed"), localized("flows.compliance.refusal.thresholds"))
 		return
 	}
 	reason := r.FormValue("reason")
 	if !validWebBoundedText(reason, 500) {
-		s.renderComplianceStatus(w, r, http.StatusBadRequest, policyID, "未建立合規性原則預覽",
-			"理由不可省略、前後不可有空白，且最多 500 字。")
+		s.renderRefusal(w, r, http.StatusBadRequest, policyID, complianceBack, localized("flows.compliance.policy_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
 	preview, err := s.operator.PreviewCompliancePolicy(operator.CompliancePolicyPreviewRequest{
 		PolicyID: policyID, Policy: policy,
 	})
 	if err != nil {
-		s.renderComplianceError(w, r, err, policyID, "未建立合規性原則預覽", "compliance policy preview")
+		s.renderOperatorRefusal(w, r, err, "compliance policy preview", policyID, complianceBack, localized("flows.compliance.policy_preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-compliance-policy")
 	if err != nil {
-		s.renderComplianceStatus(w, r, http.StatusInternalServerError, policyID,
-			"未建立合規性原則預覽", "無法建立 request key。")
+		s.renderRefusal(w, r, http.StatusInternalServerError, policyID, complianceBack, localized("flows.compliance.policy_preview_failed"), localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "compliance_policy_review.html", page{
@@ -475,8 +471,7 @@ func (s *Server) publishCompliancePolicy(w http.ResponseWriter, r *http.Request)
 	policy, ok := compliancePolicyFromForm(r)
 	expected, revisionErr := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
 	if !ok || revisionErr != nil || expected < 0 {
-		s.renderComplianceStatus(w, r, http.StatusBadRequest, policyID, "未發佈合規性原則",
-			"規則門檻與 revision 必須是整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, policyID, complianceBack, localized("flows.compliance.policy_failed"), localized("flows.compliance.refusal.thresholds_revision"))
 		return
 	}
 	result, err := s.operator.PublishCompliancePolicy(operator.CompliancePolicyPublishRequest{
@@ -487,7 +482,7 @@ func (s *Server) publishCompliancePolicy(w http.ResponseWriter, r *http.Request)
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderComplianceError(w, r, err, policyID, "未發佈合規性原則", "compliance policy publish")
+		s.renderOperatorRefusal(w, r, err, "compliance policy publish", policyID, complianceBack, localized("flows.compliance.policy_failed"))
 		return
 	}
 	if result.Replayed {
@@ -501,14 +496,12 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 	scopeID := strings.TrimSpace(r.FormValue("scope_id"))
 	revision, revisionErr := strconv.ParseInt(r.FormValue("policy_revision"), 10, 64)
 	if revisionErr != nil || revision <= 0 {
-		s.renderComplianceStatus(w, r, http.StatusBadRequest, scopeID, "未建立指派預覽",
-			"policy revision 必須是正整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, complianceBack, localized("flows.assignment.preview_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	reason := r.FormValue("reason")
 	if !validWebBoundedText(reason, 500) {
-		s.renderComplianceStatus(w, r, http.StatusBadRequest, scopeID, "未建立指派預覽",
-			"理由不可省略、前後不可有空白，且最多 500 字。")
+		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, complianceBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
 	preview, err := s.operator.PreviewComplianceAssignment(operator.ComplianceAssignmentPreviewRequest{
@@ -516,13 +509,12 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		PolicyID: strings.TrimSpace(r.FormValue("policy_id")), Revision: revision,
 	})
 	if err != nil {
-		s.renderComplianceError(w, r, err, scopeID, "未建立指派預覽", "compliance assignment preview")
+		s.renderOperatorRefusal(w, r, err, "compliance assignment preview", scopeID, complianceBack, localized("flows.assignment.preview_failed"))
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-compliance-assign")
 	if err != nil {
-		s.renderComplianceStatus(w, r, http.StatusInternalServerError, scopeID,
-			"未建立指派預覽", "無法建立 request key。")
+		s.renderRefusal(w, r, http.StatusInternalServerError, scopeID, complianceBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "compliance_assignment_review.html", page{
@@ -540,8 +532,7 @@ func (s *Server) applyComplianceAssignment(w http.ResponseWriter, r *http.Reques
 	scopeID := strings.TrimSpace(r.FormValue("scope_id"))
 	revision, revisionErr := strconv.ParseInt(r.FormValue("policy_revision"), 10, 64)
 	if revisionErr != nil || revision <= 0 {
-		s.renderComplianceStatus(w, r, http.StatusBadRequest, scopeID, "未指派合規性原則",
-			"policy revision 必須是正整數。")
+		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, complianceBack, localized("flows.compliance.assignment_failed"), localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.operator.AssignCompliancePolicy(operator.ComplianceAssignmentRequest{
@@ -552,36 +543,11 @@ func (s *Server) applyComplianceAssignment(w http.ResponseWriter, r *http.Reques
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderComplianceError(w, r, err, scopeID, "未指派合規性原則", "compliance assignment")
+		s.renderOperatorRefusal(w, r, err, "compliance assignment", scopeID, complianceBack, localized("flows.compliance.assignment_failed"))
 		return
 	}
 	if result.Replayed {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
 	http.Redirect(w, r, complianceBack, http.StatusSeeOther)
-}
-
-func (s *Server) renderComplianceError(w http.ResponseWriter, r *http.Request, err error,
-	subject, headline, what string,
-) {
-	status, _, detail := operator.HTTPError(err)
-	if status == http.StatusInternalServerError {
-		log.Printf("operator %s failed: %v", what, err)
-	}
-	s.renderComplianceStatus(w, r, status, subject, headline, detail)
-}
-
-func (s *Server) renderComplianceStatus(w http.ResponseWriter, r *http.Request, status int,
-	subject, headline, detail string,
-) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: "machines-compliance",
-		Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{
-			Subject: subject, Headline: headline, Detail: detail,
-			Back: complianceBack, BackLabel: "回裝置合規性",
-		},
-	})
 }

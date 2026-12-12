@@ -1,35 +1,35 @@
 {{define "lifecycle.html"}}{{template "head" .}}
-{{$v := .Lifecycle}}
+{{$v := .Lifecycle}}{{$l := .Locale}}
 <div class="page-heading"><div>
-  <h1>名冊整理</h1>
-  <p>建立滿 1 小時、從未完成註冊也從未回報，且沒有有效註冊票券或待核准申請的名冊列。{{if .Access.CanAdmin}}在裝置頁預覽並確認退役。{{end}}</p>
+  <h1>{{$l.T "flows.registry_cleanup.page"}}</h1>
+  <p>{{$l.T "flows.registry_cleanup.summary"}}{{if .Access.CanAdmin}}{{$l.T "flows.registry_cleanup.summary_admin"}}{{end}}</p>
 </div></div>
 
 <div class="panel table-panel">
-<div class="table-scroll" role="region" aria-label="待整理名冊列" tabindex="0">
+<div class="table-scroll" role="region" aria-label="{{$l.T "flows.registry_cleanup.table"}}" tabindex="0">
 <table>
 <thead><tr>
-  <th scope="col">裝置</th><th scope="col">建立時間</th><th scope="col">整理依據</th><th scope="col">同名回報裝置</th>{{if .Access.CanAdmin}}<th scope="col">動作</th>{{end}}
+  <th scope="col">{{$l.T "flows.registry_cleanup.device"}}</th><th scope="col">{{$l.T "flows.registry_cleanup.created"}}</th><th scope="col">{{$l.T "flows.registry_cleanup.basis"}}</th><th scope="col">{{$l.T "flows.registry_cleanup.duplicates"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$l.T "flows.registry_cleanup.action"}}</th>{{end}}
 </tr></thead>
 <tbody>
 {{range $v.Rows}}
   <tr>
     <td class="name"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span>{{with .Hostname}}<span class="sub">{{.}}</span>{{end}}</td>
-    <td>{{.CreatedAt.Local.Format "2006-01-02 15:04"}}<div class="small dim">已建立 {{.AgeHours}} 小時</div></td>
-    <td>{{range .Branches}}{{if eq . "duplicate-of-active"}}<div>有同名回報裝置</div>{{else if eq . "abandoned-24h"}}<div>建立滿 24 小時</div>{{end}}{{end}}</td>
-    <td>{{range .DuplicateOf}}<div><a class="mono" href="/machines/{{.}}">{{.}}</a></div>{{else}}<span class="dim">無</span>{{end}}{{if .RelatedTruncated}}<div class="small dim">顯示前 100 筆</div>{{end}}</td>
-    {{if $.Access.CanAdmin}}<td><a href="/machines/{{.MachineID}}?section=actions#action-lifecycle">檢視退役</a></td>{{end}}
+    <td>{{.CreatedAt.Local.Format "2006-01-02 15:04"}}<div class="small dim">{{$l.T "flows.registry_cleanup.age" .AgeHours}}</div></td>
+    <td>{{range .Branches}}{{if eq . "duplicate-of-active"}}<div>{{$l.T "flows.registry_cleanup.branch.duplicate"}}</div>{{else if eq . "abandoned-24h"}}<div>{{$l.T "flows.registry_cleanup.branch.abandoned"}}</div>{{end}}{{end}}</td>
+    <td>{{range .DuplicateOf}}<div><a class="mono" href="/machines/{{.}}">{{.}}</a></div>{{else}}<span class="dim">{{$l.T "flows.registry_cleanup.none"}}</span>{{end}}{{if .RelatedTruncated}}<div class="small dim">{{$l.T "flows.registry_cleanup.first_100"}}</div>{{end}}</td>
+    {{if $.Access.CanAdmin}}<td><a href="/machines/{{.MachineID}}?section=actions#action-lifecycle">{{$l.T "flows.registry_cleanup.review_retire"}}</a></td>{{end}}
   </tr>
 {{else}}
-  <tr><td colspan="{{if .Access.CanAdmin}}5{{else}}4{{end}}" class="empty">{{if $v.Continued}}此頁沒有待整理的名冊列。{{else}}沒有待整理的名冊列。{{end}}</td></tr>
+  <tr><td colspan="{{if .Access.CanAdmin}}5{{else}}4{{end}}" class="empty">{{if $v.Continued}}{{$l.T "flows.registry_cleanup.empty_page"}}{{else}}{{$l.T "flows.registry_cleanup.empty"}}{{end}}</td></tr>
 {{end}}
 </tbody>
 </table>
 </div>
-{{if or $v.Continued $v.NextHref}}<nav class="pagination" aria-label="名冊整理分頁">
-  {{if $v.Truncated}}<span role="status">本頁顯示 {{$v.Limit}} 筆，尚有其他候選。</span>{{end}}
-  {{if $v.Continued}}<a href="/machines/lifecycle">回第一頁</a>{{end}}
-  {{with $v.NextHref}}<a href="{{.}}" rel="next">下一頁 →</a>{{end}}
+{{if or $v.Continued $v.NextHref}}<nav class="pagination" aria-label="{{$l.T "flows.registry_cleanup.pagination"}}">
+  {{if $v.Truncated}}<span role="status">{{$l.T "flows.registry_cleanup.truncated" $v.Limit}}</span>{{end}}
+  {{if $v.Continued}}<a href="/machines/lifecycle">{{$l.T "flows.registry_cleanup.first_page"}}</a>{{end}}
+  {{with $v.NextHref}}<a href="{{.}}" rel="next">{{$l.T "flows.registry_cleanup.next"}}</a>{{end}}
 </nav>{{end}}
 </div>
 {{template "foot" .}}{{end}}

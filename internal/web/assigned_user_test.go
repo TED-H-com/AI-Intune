@@ -69,7 +69,7 @@ func TestAssignedUserWebPreviewConfirmStaleAndClear(t *testing.T) {
 	id := onlineMachine(t, st, "指派測試")
 	s.SetTailnetStatus(assignedUserWebStatus())
 	path := "/machines/" + id
-	preview := postForm(t, s, path+"/assigned-user-preview", url.Values{"user_id": {"42"}, "expected_revision": {"0"}})
+	preview := postFormInLanguage(t, s, path+"/assigned-user-preview", url.Values{"user_id": {"42"}, "expected_revision": {"0"}}, "zh-Hant")
 	if preview.Code != 200 || !strings.Contains(preview.Body.String(), "未指派 → user@example.com") || !strings.Contains(preview.Body.String(), `name="confirm_display_name"`) {
 		t.Fatalf("預覽=%d %s", preview.Code, preview.Body.String())
 	}

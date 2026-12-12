@@ -374,7 +374,7 @@ func (s *Server) revokeVerifier(w http.ResponseWriter, r *http.Request) {
 	if result.Replayed {
 		headline = localized("verifiers.revoked.replayed", result.DisplayName)
 	}
-	detail := []localizedText{
+	detail := []displayText{
 		localized("verifiers.revoked.reason", reason),
 		localized("verifiers.revoked.at", verifierTime(result.RevokedAt)),
 		localized("verifiers.reports_kept", result.EvidenceRows),
@@ -393,9 +393,5 @@ func (s *Server) revokeVerifier(w http.ResponseWriter, r *http.Request) {
 func (s *Server) verifierRefusal(w http.ResponseWriter, r *http.Request, step, subject, back string,
 	headline localizedText, err error,
 ) {
-	status, _, _ := operator.HTTPError(err)
-	if status == http.StatusInternalServerError {
-		log.Printf("operator verifier %s failed subject=%q: %v", step, subject, err)
-	}
-	s.renderRefusal(w, r, status, subject, back, headline, operatorRefusal(err)...)
+	s.renderOperatorRefusal(w, r, err, "verifier "+step, subject, back, headline)
 }
