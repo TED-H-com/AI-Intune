@@ -18,13 +18,22 @@ type assignedUserPreview struct {
 }
 
 func assignedUserWebLabel(id, login string) string {
+	if name := assignedUserName(id, login); name != "" {
+		return name
+	}
+	return "未指派"
+}
+
+// assignedUserName is the assigned user's login, or id when the login is
+// unknown; "" means nobody is assigned.
+func assignedUserName(id, login string) string {
 	if login != "" {
 		return safeWebDerivedText(login, nil)
 	}
 	if id != "" {
 		return safeWebDerivedText(id, nil)
 	}
-	return "未指派"
+	return ""
 }
 
 func assignedUserDirectory(status tailnet.Status) tailnet.UserDirectory {

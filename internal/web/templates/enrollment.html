@@ -33,7 +33,7 @@
 <h2 id="enrollment-limit" class="section-anchor">{{$.Locale.T "enrollment.limit.heading"}}</h2>
 {{$limit := .EnrollmentLimit}}{{$atLimit := and $limit.State.Set $limit.State.AtLimit}}
 <div class="panel">
-  <p style="margin-top:0"><span class="dot {{if $atLimit}}amber{{else}}green{{end}}" aria-hidden="true"></span> {{template "enrollment-limit-state" $}}</p>
+  <p style="margin-top:0"><span class="dot {{if $atLimit}}amber{{else}}green{{end}}" aria-hidden="true"></span> {{$.Locale.Text (enrollmentLimitText $limit.State)}}</p>
   {{if $atLimit}}<p class="small">{{$.Locale.T "enrollment.limit.next_step"}}</p>{{end}}
   {{if .Access.CanAdmin}}
   <form class="enrollment-form" method="post" action="/machines/enrollment/limit-preview">
@@ -144,7 +144,5 @@
 </div>
 
 {{template "foot" .}}{{end}}
-
-{{define "enrollment-limit-state"}}{{$s := .EnrollmentLimit.State}}{{if not $s.Set}}{{.Locale.T "enrollment.limit.unset" $s.InDenominator $s.Retired}}{{else if $s.AtLimit}}{{.Locale.T "enrollment.limit.at_limit" $s.MaxMachines $s.InDenominator $s.Retired}}{{else}}{{.Locale.T "enrollment.limit.headroom" $s.MaxMachines $s.InDenominator $s.Retired $s.Headroom}}{{end}}{{end}}
 
 {{define "enrollment-mode-select"}}<select name="monitor_only"><option value="false">{{.Locale.T "enrollment.mode.managed"}}</option><option value="true">{{.Locale.T "enrollment.mode.monitor_only"}}</option></select>{{end}}

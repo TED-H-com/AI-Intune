@@ -117,24 +117,25 @@ func TestABlankLimitIsRefusedNotReadAsZero(t *testing.T) {
 
 func TestMalformedEnrollmentLimitApplyKeepsTypedOperatorAudit(t *testing.T) {
 	tests := []struct {
-		name string
-		form url.Values
-		code operator.EnrollmentLimitTransportRejectionCode
+		name    string
+		form    url.Values
+		code    operator.EnrollmentLimitTransportRejectionCode
+		refusal string
 	}{
 		{"invalid limit", url.Values{
 			"max_machines": {"four"}, "expected_revision": {"0"},
 			"idempotency_key": {"bad-limit-form"},
-		}, operator.EnrollmentLimitTransportRejectionFormInvalid},
+		}, operator.EnrollmentLimitTransportRejectionFormInvalid, "action.limit.form_invalid"},
 		{"invalid revision", url.Values{
 			"max_machines": {"4"}, "expected_revision": {"not-a-revision"},
 			"idempotency_key": {"bad-limit-revision"},
-		}, operator.EnrollmentLimitTransportRejectionRevisionInvalid},
+		}, operator.EnrollmentLimitTransportRejectionRevisionInvalid, "action.refusal.incomplete"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			s, st := enrollmentLimitWebFixture(t, 1)
 			response := postForm(t, s, "/machines/enrollment/limits", test.form)
-			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "請重新預覽") {
+			if response.Code != http.StatusBadRequest || !showsEnglish(t, response.Body.String(), test.refusal) {
 				t.Fatalf("malformed apply=%d body=%s", response.Code, response.Body.String())
 			}
 			entries, err := st.Audit("", 10)
@@ -186,7 +187,7 @@ func TestResubmittingTheSameLimitConfirmationChangesNothingTwice(t *testing.T) {
 	if second.Code != http.StatusOK {
 		t.Fatalf("第二次 = %d：%s", second.Code, second.Body.String())
 	}
-	if !strings.Contains(second.Body.String(), "已回放原判決") {
+	if !showsEnglish(t, second.Body.String(), "action.limit.replayed") {
 		t.Fatalf("重送沒有講出它沒有再改一次：\n%s", second.Body.String())
 	}
 	state, err := st.EnrollmentLimit()

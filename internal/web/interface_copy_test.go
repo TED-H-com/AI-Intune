@@ -216,11 +216,12 @@ func TestRenderedInterfaceCopy(t *testing.T) {
 		for name, path := range pages {
 			assertRenderedInterfaceCopy(t, string(locale)+" "+name, getInLanguage(t, s, path, string(locale)))
 		}
-		path, filters := enrollmentPathPages(t, string(locale), locale, "copy-review-node")
+		path, filters, devices := enrollmentPathPages(t, string(locale), locale, "copy-review-node")
 		for _, page := range path {
 			assertRenderedInterfaceCopy(t, string(locale)+" "+page.name, page.response.Body.String())
 		}
 		assertRenderedInterfaceCopy(t, string(locale)+" device filter", filters)
+		assertRenderedInterfaceCopy(t, string(locale)+" device list", devices)
 	}
 }
 

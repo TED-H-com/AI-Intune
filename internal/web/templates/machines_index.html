@@ -1,8 +1,8 @@
 {{define "machines-index.html"}}
 {{$view := .MachineList}}
-<div class="section-title">
-  <h2 id="machines" class="section-anchor" tabindex="-1">所有裝置</h2>
-  <p class="dim small">符合篩選 {{$view.Result.MatchedTotal}} 台 · 已載入 {{$view.Result.Total}} 台</p>
+<div class="section-title" lang="{{$.Locale.Tag}}">
+  <h2 id="machines" class="section-anchor" tabindex="-1">{{$.Locale.T "devices.heading"}}</h2>
+  <p class="dim small">{{$.Locale.T "devices.count" $view.Result.MatchedTotal $view.Result.Total}}</p>
 </div>
 
 <form method="get" action="/machines" class="panel filter-panel" aria-label="{{$.Locale.T "devices.filter.label"}}" lang="{{$.Locale.Tag}}">
@@ -38,37 +38,37 @@
   </fieldset>
 </form>
 
-<div class="panel table-panel">
+<div class="panel table-panel" lang="{{$.Locale.Tag}}">
 <table>
 <thead><tr>
-  <th style="width:220px">裝置</th><th style="width:120px">生命週期／狀態</th>
-  <th style="width:105px">納管</th><th style="width:115px">回報</th>
-  <th style="width:110px">通道</th><th>指派使用者</th><th>Hub 收到的最新證據</th>
+  <th style="width:220px">{{$.Locale.T "devices.column.device"}}</th><th style="width:120px">{{$.Locale.T "devices.column.state"}}</th>
+  <th style="width:105px">{{$.Locale.T "devices.column.managed"}}</th><th style="width:115px">{{$.Locale.T "devices.column.reporting"}}</th>
+  <th style="width:110px">{{$.Locale.T "devices.column.channel"}}</th><th>{{$.Locale.T "devices.column.assigned_user"}}</th><th>{{$.Locale.T "devices.column.evidence"}}</th>
 </tr></thead>
 <tbody>
 {{range $view.Result.Items}}
 <tr>
-  <td class="name"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span>
-    {{range .Issues}}<span class="sub st amber">{{.}}</span>{{end}}
+  <td class="name"><a href="/machines/{{.MachineID}}">{{if machineNameMissing .Issues}}{{$.Locale.T "devices.unnamed"}}{{else}}{{.DisplayName}}{{end}}</a><span class="sub mono">{{.MachineID}}</span>
+    {{range .Issues}}{{with machineIssueLabelID .}}<span class="sub st amber">{{$.Locale.T .}}</span>{{else}}<span class="sub st amber mono">{{.}}</span>{{end}}{{end}}
   </td>
-  <td>{{if .RetiredAt}}<span class="st dim">Retired</span>{{else if .State}}<span class="st">{{statusDisplayLabel .State}}</span>{{$machineID := .MachineID}}{{with index $view.AttentionReasons .MachineID}} <span class="small dim attention-reasons">— {{.}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">Review findings and next steps</a>{{end}}{{else}}Unknown{{end}}</td>
-  <td>{{if .Expected}}是{{else}}否{{end}}</td>
-  <td>{{triBool .Reporting}}</td>
-  <td>{{if .Channel}}{{.Channel}}{{else}}未指派{{end}} <span class="sub">rev {{.ChannelRevision}}</span></td>
-  <td>{{with index $view.AssignedUsers .MachineID}}{{.}}{{else}}無法取得{{end}}</td>
+  <td>{{if .RetiredAt}}<span class="st dim">{{$.Locale.T "devices.retired"}}</span>{{else if .State}}<span class="st">{{$.Locale.T (stateLabelID .State)}}</span>{{$machineID := .MachineID}}{{with index $view.AttentionReasons .MachineID}} <span class="small dim attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td>
+  <td>{{if .Expected}}{{$.Locale.T "devices.yes"}}{{else}}{{$.Locale.T "devices.no"}}{{end}}</td>
+  <td>{{$.Locale.T (reportingLabelID .Reporting)}}</td>
+  <td>{{with .Channel}}{{with channelLabelID .}}{{$.Locale.T .}}{{else}}<span class="mono">{{.}}</span>{{end}}{{else}}{{$.Locale.T "devices.filter.channel.none"}}{{end}} <span class="sub">{{$.Locale.T "devices.channel_revision" .ChannelRevision}}</span></td>
+  <td>{{$user := index $view.AssignedUsers .MachineID}}{{if not $user.Known}}{{$.Locale.T "devices.assigned_user.unavailable"}}{{else if $user.User}}{{$user.User}}{{else}}{{$.Locale.T "devices.assigned_user.none"}}{{end}}</td>
   <td class="small dim">
-    check-in：{{if .LastCheckinReceivedAt}}{{ago .LastCheckinReceivedAt}}{{else}}unknown{{end}}<br>
-    observation：{{if .LastObservationReceivedAt}}{{ago .LastObservationReceivedAt}}{{else}}unknown{{end}}
+    {{if .LastCheckinReceivedAt}}{{$.Locale.T "devices.checkin" ($.Locale.Text (relativeTime .LastCheckinReceivedAt))}}{{else}}{{$.Locale.T "devices.checkin" ($.Locale.T "devices.unknown")}}{{end}}<br>
+    {{if .LastObservationReceivedAt}}{{$.Locale.T "devices.observation" ($.Locale.Text (relativeTime .LastObservationReceivedAt))}}{{else}}{{$.Locale.T "devices.observation" ($.Locale.T "devices.unknown")}}{{end}}
   </td>
 </tr>
 {{else}}
-<tr><td colspan="7" class="empty">沒有符合篩選條件的裝置。</td></tr>
+<tr><td colspan="7" class="empty">{{$.Locale.T "devices.empty"}}</td></tr>
 {{end}}
 </tbody>
 </table>
-<div class="pagination" aria-label="裝置清單分頁">
-  {{if $view.FirstPageHref}}<a href="{{$view.FirstPageHref}}">回第一頁</a>{{end}}
-  {{if $view.NextHref}}<a href="{{$view.NextHref}}">下一頁 →</a>{{end}}
+<div class="pagination" aria-label="{{$.Locale.T "devices.pagination"}}">
+  {{if $view.FirstPageHref}}<a href="{{$view.FirstPageHref}}">{{$.Locale.T "devices.first_page"}}</a>{{end}}
+  {{if $view.NextHref}}<a href="{{$view.NextHref}}">{{$.Locale.T "devices.next_page"}} →</a>{{end}}
 </div>
 </div>
 {{end}}

@@ -25,9 +25,11 @@ const (
 // localizedTemplates are the page templates whose every visible string comes
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
+	"action.html":                  true,
 	"enrollment.html":              true,
 	"enrollment_preview.html":      true,
 	"enrollment_limit_review.html": true,
+	"revoke_token_preview.html":    true,
 	"token.html":                   true,
 }
 
@@ -56,9 +58,10 @@ var englishTemplates = map[string]bool{
 // resolves every message.
 type navigationLocaleView struct {
 	locale         navigationLocale
+	title          localizedText
 	Tag            string
 	ContentTag     string
-	PageTitle      string
+	pageTitle      string
 	ToggleLocale   string
 	ToggleReturnTo string
 	ToggleLabel    string
@@ -68,6 +71,44 @@ type navigationLocaleView struct {
 // unknown id is an error, so the template stops instead of rendering a blank.
 func (v navigationLocaleView) T(id string, args ...any) (string, error) {
 	return v.locale.text(id, args...)
+}
+
+// Text renders a catalog message that Go chose in this locale.
+func (v navigationLocaleView) Text(message localizedText) (string, error) {
+	return v.locale.text(message.ID, message.Args...)
+}
+
+// Join renders each message and joins them with this locale's list separator.
+func (v navigationLocaleView) Join(items []localizedText) (string, error) {
+	separator, err := v.T("list.separator")
+	if err != nil {
+		return "", err
+	}
+	parts := make([]string, 0, len(items))
+	for _, item := range items {
+		part, err := v.Text(item)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, separator), nil
+}
+
+// Content is this view in the main region's language: the request locale on
+// a localized page, and the language a page not yet localized is written in.
+func (v navigationLocaleView) Content() navigationLocaleView {
+	v.locale = navigationLocale(v.ContentTag)
+	return v
+}
+
+// Title is the page title: the catalog title of a localized page, or the
+// navigation table's translation of a page's Traditional Chinese title.
+func (v navigationLocaleView) Title() (string, error) {
+	if v.title.ID == "" {
+		return v.pageTitle, nil
+	}
+	return v.Text(v.title)
 }
 
 // navigationLocaleFromRequest picks the page locale: an explicit cookie choice,
@@ -149,19 +190,19 @@ func parseNavigationLocale(raw string) (navigationLocale, bool) {
 	}
 }
 
-func navigationLocaleFor(r *http.Request, name, title string) navigationLocaleView {
+func navigationLocaleFor(r *http.Request, name, title string, titleText localizedText) navigationLocaleView {
 	locale := navigationLocaleFromRequest(r)
 	requestURI := "/"
 	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.RequestURI(), "/") {
 		requestURI = r.URL.RequestURI()
 	}
 	view := navigationLocaleView{
-		locale: locale, Tag: string(locale), ContentTag: string(navigationLocaleTraditionalChinese),
-		PageTitle: traditionalNavigationText(title), ToggleReturnTo: requestURI,
+		locale: locale, title: titleText, Tag: string(locale), ContentTag: string(navigationLocaleTraditionalChinese),
+		pageTitle: traditionalNavigationText(title), ToggleReturnTo: requestURI,
 		ToggleLocale: string(navigationLocaleEnglish), ToggleLabel: "English",
 	}
 	if locale == navigationLocaleEnglish {
-		view.PageTitle = englishNavigationText(title)
+		view.pageTitle = englishNavigationText(title)
 		view.ToggleLocale, view.ToggleLabel = string(navigationLocaleTraditionalChinese), "繁體中文"
 	}
 	switch {
@@ -201,7 +242,6 @@ var englishNavigationTexts = map[string]string{
 	"確認部署動作":                "Confirm deployment action",
 	"確認永久清理":                "Confirm permanent cleanup",
 	"確認還原演練":                "Confirm restore drill",
-	"確認註冊上限":                "Confirm enrollment limit",
 	"確認派工":                  "Confirm assignment",
 	"確認設定原則":                "Confirm configuration policy",
 	"確認設定指派":                "Confirm configuration assignment",
@@ -211,7 +251,6 @@ var englishNavigationTexts = map[string]string{
 	"確認 Profile":            "Confirm profile",
 	"確認 Profile Assignment": "Confirm profile assignment",
 	"Default AI CLIs 已發布":   "Default AI CLIs published",
-	"註冊上限已更新":               "Enrollment limit updated",
 	"資料清理完成":                "Data cleanup completed",
 
 	"裝置子選單":         "Devices navigation",
@@ -279,20 +318,17 @@ var englishNavigationTexts = map[string]string{
 	"已 skip failed batch":                            "Failed batch skipped",
 	"已 skip_failed_batch deployment":                 "Failed batch skipped",
 	"已建立 deployment":                                 "Deployment created",
-	"已撤銷 pending enrollment ticket":                  "Pending enrollment ticket revoked",
 	"已確認原本的 deployment abandon 結果（replay）":           "Deployment already abandoned",
 	"已確認原本的 deployment continue 結果（replay）":          "Deployment already continued",
 	"已確認原本的 deployment create 結果（replay）":            "Deployment already created",
 	"已確認原本的 deployment retry 結果（replay）":             "Deployment already retried",
 	"已確認原本的 deployment skip_failed_batch 結果（replay）": "Failed batch already skipped",
-	"已確認原本的 pending enrollment ticket 撤銷結果（replay）":  "Pending enrollment ticket already revoked",
 	"已確認原本的 skip failed batch 結果（replay）":            "Failed batch already skipped",
 	"找不到機器":                                          "Device not found",
 	"指派未完成":                                          "Assignment not completed",
 	"指派版本已變更":                                        "Assignment revision changed",
 	"排程操作失敗":                                         "Schedule action failed",
 	"未建立 Tailnet 規則預覽":                               "Tailnet rule preview not created",
-	"未建立上限預覽":                                        "Enrollment limit preview not created",
 	"未建立合規性原則預覽":                                     "Compliance policy preview not created",
 	"未建立指派預覽":                                        "Assignment preview not created",
 	"未建立清理預覽":                                        "Cleanup preview not created",
@@ -301,7 +337,6 @@ var englishNavigationTexts = map[string]string{
 	"未建立還原演練":                                        "Restore drill not created",
 	"未指派合規性原則":                                       "Compliance policy not assigned",
 	"未指派設定原則":                                        "Configuration policy not assigned",
-	"未更改上限":                                          "Enrollment limit not changed",
 	"未清理資料":                                          "Data not cleaned up",
 	"未發佈合規性原則":                                       "Compliance policy not published",
 	"未發佈設定原則":                                        "Configuration policy not published",
@@ -319,7 +354,6 @@ var englishNavigationTexts = map[string]string{
 	"沒有建立 deployment":                                "Deployment not created",
 	"沒有建立 deployment action preview":                 "Deployment action preview not created",
 	"沒有建立 deployment preview":                        "Deployment preview not created",
-	"沒有建立 enroll 預覽":                                 "Enrollment preview not created",
 	"沒有建立 fetch operation":                           "Fetch operation not created",
 	"沒有建立 fetch preview":                             "Fetch preview not created",
 	"沒有建立 package preview":                           "Package preview not created",
@@ -327,13 +361,11 @@ var englishNavigationTexts = map[string]string{
 	"沒有建立 Default AI CLIs preview":                   "Default AI CLIs preview not created",
 	"沒有建立 skip failed batch preview":                 "Skip failed batch preview not created",
 	"沒有建立名冊備註預覽":                                     "Registry notes preview not created",
-	"沒有建立待兌換 enroll 票的撤銷預覽":                          "Pending enrollment ticket revocation preview not created",
 	"沒有建立派工預覽":                                       "Assignment preview not created",
 	"沒有建立生命週期預覽":                                     "Lifecycle preview not created",
 	"沒有建立重新命名預覽":                                     "Rename preview not created",
 	"沒有指派 profile":                                   "Profile not assigned",
 	"沒有指派 verifier":                                  "Verifier not assigned",
-	"沒有撤銷待兌換的 enroll 票":                              "Pending enrollment ticket not revoked",
 	"沒有改 channel":                                    "Channel not changed",
 	"沒有更新名冊備註":                                       "Registry notes not updated",
 	"沒有發布 package":                                   "Package not published",
@@ -343,9 +375,7 @@ var englishNavigationTexts = map[string]string{
 	"沒有確認派工結果":                                       "Assignment result not confirmed",
 	"沒有變更機器生命週期":                                     "Device lifecycle not changed",
 	"沒有重新命名":                                         "Device not renamed",
-	"沒有開 enroll 票":                                   "Enrollment ticket not issued",
 	"沒有開啟終端":                                         "Terminal not opened",
-	"沒有顯示 enroll 票":                                  "Enrollment ticket not shown",
 	"無法讀取 fetch operation":                           "Fetch operation unavailable",
 	"無法變更離線通知":                                       "Offline alerts not changed",
 	"無法顯示 fetch operation":                           "Fetch operation unavailable",
