@@ -17,11 +17,9 @@ import (
 var storeFilesNotYetEnglish = map[string]bool{
 	"agent_session.go":               true,
 	"artifact_fetch.go":              true,
-	"compliance_policy.go":           true,
 	"operator_catalog.go":            true,
 	"operator_deployment.go":         true,
 	"operator_profile_assignment.go": true,
-	"setting_policy.go":              true,
 }
 
 // legacyTextFile keeps the sentences the Store wrote before it wrote English,

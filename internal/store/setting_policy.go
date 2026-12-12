@@ -100,11 +100,11 @@ func (s *Store) ApplyOperatorSettingPolicy(req OperatorSettingPolicyRequest) (Op
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorSettingPolicyResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorSettingPolicyResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	operation := "setting-policy:" + req.PolicyID
@@ -129,7 +129,7 @@ func (s *Store) ApplyOperatorSettingPolicy(req OperatorSettingPolicyRequest) (Op
 			}
 			out.Replayed, out.Audited = true, true
 			return out, nil
-		}, "沒有再次發佈新的 revision")
+		}, "no new revision was published again")
 	if err != nil {
 		return OperatorSettingPolicyResult{}, err
 	}
@@ -149,17 +149,17 @@ func (s *Store) ApplyOperatorSettingPolicy(req OperatorSettingPolicyRequest) (Op
 		return reject(OperatorCodeSettingPolicyInvalid, err.Error())
 	}
 	if !validAuditReason(req.Reason) {
-		return reject(OperatorCodeReasonRequired, "reason 不可省略：這一份設定會改變機器的節奏")
+		return reject(OperatorCodeReasonRequired, "reason is required: this setting policy changes how often machines work.")
 	}
 	if req.ConfirmPolicyID != req.PolicyID {
 		return reject(OperatorCodeConfirmationMismatch,
-			fmt.Sprintf("確認欄位打的是 %q，不是 %q", req.ConfirmPolicyID, req.PolicyID))
+			fmt.Sprintf("The confirmation field has %q, not %q.", req.ConfirmPolicyID, req.PolicyID))
 	}
 	if err := req.Settings.Validate(); err != nil {
 		return reject(OperatorCodeSettingPolicyInvalid, strings.TrimPrefix(err.Error(), "settingpolicy: invalid settings: "))
 	}
 	if req.ExpectedRevision == nil {
-		return reject(OperatorCodePreconditionRequired, "expected_revision 不可省略")
+		return reject(OperatorCodePreconditionRequired, "expected_revision is required.")
 	}
 
 	var current int64
@@ -171,7 +171,7 @@ func (s *Store) ApplyOperatorSettingPolicy(req OperatorSettingPolicyRequest) (Op
 	}
 	if *req.ExpectedRevision != current {
 		return reject(OperatorCodeSettingPolicyConflict, fmt.Sprintf(
-			"%s 目前的 revision 是 %d，不是 request 預期的 %d；請重新讀取後再發佈",
+			"%s is at revision %d, not the %d the request expected. Read it again, then publish.",
 			req.PolicyID, current, *req.ExpectedRevision))
 	}
 
@@ -181,7 +181,7 @@ func (s *Store) ApplyOperatorSettingPolicy(req OperatorSettingPolicyRequest) (Op
 	}
 	if req.PreviewDigest != want {
 		return reject(OperatorCodeSettingPreviewStale,
-			"預覽已過期：這一份設定或它的 revision 在你按下確認之前變了；請重新預覽")
+			"The preview is stale: this setting policy or its revision changed before you confirmed. Preview again.")
 	}
 
 	digest, err := settingpolicy.Digest(req.Settings)
@@ -270,11 +270,11 @@ func (s *Store) ApplyOperatorSettingAssignment(req OperatorSettingAssignmentRequ
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorSettingAssignmentResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorSettingAssignmentResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	operation := fmt.Sprintf("setting-assign:%s:%s", req.Scope, req.ScopeID)
@@ -302,7 +302,7 @@ func (s *Store) ApplyOperatorSettingAssignment(req OperatorSettingAssignmentRequ
 			}
 			out.Replayed, out.Audited = true, true
 			return out, nil
-		}, "沒有再次寫入指派")
+		}, "the assignment was not written again")
 	if err != nil {
 		return OperatorSettingAssignmentResult{}, err
 	}
@@ -319,11 +319,11 @@ func (s *Store) ApplyOperatorSettingAssignment(req OperatorSettingAssignmentRequ
 	}
 
 	if !validAuditReason(req.Reason) {
-		return reject(OperatorCodeReasonRequired, "reason 不可省略：這一份指派會改變機器的節奏")
+		return reject(OperatorCodeReasonRequired, "reason is required: this assignment changes how often machines work.")
 	}
 	if req.ConfirmScopeID != req.ScopeID {
 		return reject(OperatorCodeConfirmationMismatch,
-			fmt.Sprintf("確認欄位打的是 %q，不是 %q", req.ConfirmScopeID, req.ScopeID))
+			fmt.Sprintf("The confirmation field has %q, not %q.", req.ConfirmScopeID, req.ScopeID))
 	}
 	switch req.Scope {
 	case settingpolicy.ScopeMachine:
@@ -331,20 +331,20 @@ func (s *Store) ApplyOperatorSettingAssignment(req OperatorSettingAssignmentRequ
 		if err := tx.QueryRow(`SELECT retired_at FROM machine_registry WHERE machine_id=?`,
 			req.ScopeID).Scan(&retiredAt); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return reject(OperatorCodeMachineNotFound, "找不到 machine "+req.ScopeID)
+				return reject(OperatorCodeMachineNotFound, "Machine not found: "+req.ScopeID)
 			}
 			return OperatorSettingAssignmentResult{}, fmt.Errorf("store: inspect setting scope machine: %w", err)
 		}
 		if retiredAt.Valid {
 			return reject(OperatorCodeMachineRetired,
-				fmt.Sprintf("%s 已在 %s 退役；先放回分母，才能指派設定", req.ScopeID, retiredAt.String))
+				fmt.Sprintf("%s was retired at %s. Reactivate it before assigning settings to it.", req.ScopeID, retiredAt.String))
 		}
 	case settingpolicy.ScopeChannel:
 		if req.ScopeID != "canary" && req.ScopeID != "stable" {
-			return reject(OperatorCodeBadChannel, "channel 只接受 canary 或 stable")
+			return reject(OperatorCodeBadChannel, "channel must be canary or stable.")
 		}
 	default:
-		return reject(OperatorCodeSettingScopeInvalid, "scope 只接受 machine 或 channel")
+		return reject(OperatorCodeSettingScopeInvalid, "scope must be machine or channel.")
 	}
 
 	var raw, digest string
@@ -352,7 +352,7 @@ func (s *Store) ApplyOperatorSettingAssignment(req OperatorSettingAssignmentRequ
 	 WHERE policy_id=? AND policy_revision=?`, req.PolicyID, req.PolicyRevision).Scan(&raw, &digest); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return reject(OperatorCodeSettingPolicyNotFound,
-				fmt.Sprintf("找不到 %s 的 revision %d；先發佈它，再指派", req.PolicyID, req.PolicyRevision))
+				fmt.Sprintf("%s has no revision %d. Publish it, then assign it.", req.PolicyID, req.PolicyRevision))
 		}
 		return OperatorSettingAssignmentResult{}, fmt.Errorf("store: inspect setting policy revision: %w", err)
 	}
@@ -362,7 +362,7 @@ func (s *Store) ApplyOperatorSettingAssignment(req OperatorSettingAssignmentRequ
 	}
 	if want := SettingAssignmentPreviewDigest(req.Scope, req.ScopeID, req.PolicyID, req.PolicyRevision); req.PreviewDigest != want {
 		return reject(OperatorCodeSettingPreviewStale,
-			"預覽已過期：指派的目標在你按下確認之前變了；請重新預覽")
+			"The preview is stale: the assignment target changed before you confirmed. Preview again.")
 	}
 
 	var currentRev int64

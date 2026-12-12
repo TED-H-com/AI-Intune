@@ -1253,6 +1253,16 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeVerificationAssignmentJobNotFound:    localized("flows.refusal.job_not_found"),
 	store.OperatorCodeVerificationAssignmentDomainConflict: localized("flows.refusal.domain_conflict"),
 	store.OperatorCodeVerificationAssignmentPreviewStale:   localized("action.refusal.preview_stale"),
+
+	// Configuration and compliance policies.
+	store.OperatorCodeSettingPolicyConflict:    localized("flows.configuration.refusal.conflict"),
+	store.OperatorCodeSettingPolicyNotFound:    localized("flows.configuration.refusal.not_found"),
+	store.OperatorCodeSettingPreviewStale:      localized("action.refusal.preview_stale"),
+	store.OperatorCodeSettingScopeInvalid:      localized("flows.assignment.refusal.scope"),
+	store.OperatorCodeCompliancePolicyConflict: localized("flows.compliance.refusal.conflict"),
+	store.OperatorCodeCompliancePolicyNotFound: localized("flows.compliance.refusal.not_found"),
+	store.OperatorCodeCompliancePreviewStale:   localized("action.refusal.preview_stale"),
+	store.OperatorCodeComplianceScopeInvalid:   localized("flows.assignment.refusal.scope"),
 }
 
 // operatorRefusal is an operator service error as catalog text. For a
