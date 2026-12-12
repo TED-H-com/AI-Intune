@@ -36,14 +36,14 @@ type deploymentJobCount struct {
 }
 
 type deploymentsPage struct {
-	Rows         []deploymentLedgerRow
-	View         string
-	CurrentLabel string
-	Heading      localizedText
-	Empty        localizedText
-	Total        int
-	IsNew        bool
-	Artifacts    []deploymentArtifactOption
+	Rows      []deploymentLedgerRow
+	View      string
+	NavItem   string
+	Heading   localizedText
+	Empty     localizedText
+	Total     int
+	IsNew     bool
+	Artifacts []deploymentArtifactOption
 }
 
 type deploymentActionEligibility struct {
@@ -240,23 +240,21 @@ func parseDeploymentsPageRequest(r *http.Request) (deploymentsPage, error) {
 	if !ok {
 		return deploymentsPage{}, errPageQuery
 	}
-	// CurrentLabel stays the Traditional Chinese sub-navigation label; the
-	// navigation table translates it with every other sub-navigation entry.
 	return deploymentsPage{
-		View: view, CurrentLabel: listView.label, IsNew: view == "new",
+		View: view, NavItem: listView.navItem, IsNew: view == "new",
 		Heading: localized(listView.heading), Empty: localized(listView.empty),
 	}, nil
 }
 
-// deploymentListViews names each ledger view's sub-navigation label and the
+// deploymentListViews names each ledger view's rail item and the
 // catalog heading and empty sentence of its table. The new view shows the
 // settings form instead of a table, so it has no empty sentence.
-var deploymentListViews = map[string]struct{ label, heading, empty string }{
-	"all":      {"全部", "deployments.view.all.heading", "deployments.view.all.empty"},
-	"active":   {"進行中", "deployments.view.active.heading", "deployments.view.active.empty"},
-	"stuck":    {"Paused / Stuck", "deployments.view.stuck.heading", "deployments.view.stuck.empty"},
-	"finished": {"已完成", "deployments.view.finished.heading", "deployments.view.finished.empty"},
-	"new":      {"新增部署", "deployments.new.heading", ""},
+var deploymentListViews = map[string]struct{ navItem, heading, empty string }{
+	"all":      {"nav.all", "deployments.view.all.heading", "deployments.view.all.empty"},
+	"active":   {"nav.active", "deployments.view.active.heading", "deployments.view.active.empty"},
+	"stuck":    {"nav.paused_stuck", "deployments.view.stuck.heading", "deployments.view.stuck.empty"},
+	"finished": {"nav.finished", "deployments.view.finished.heading", "deployments.view.finished.empty"},
+	"new":      {"nav.new_deployment", "deployments.new.heading", ""},
 }
 
 func deploymentSummaryMatchesListView(item operator.DeploymentSummary, selected string) bool {

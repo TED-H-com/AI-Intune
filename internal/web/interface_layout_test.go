@@ -22,7 +22,9 @@ func TestPrimaryNavigationTracksNestedPages(t *testing.T) {
 		{"/tenant/schedules", "/tenant/maintenance"}, {"/tenant/certificates", "/tenant/maintenance"},
 		{"/tenant/disk-alerts", "/tenant/maintenance"}, {"/tenant/offline-alerts", "/tenant/maintenance"},
 		{"/tenant/verifiers", "/tenant/maintenance"},
-		{"/readiness", "/readiness"}, {"/signins", "/signins"},
+		{"/readiness", "/machines#machines"}, {"/signins", "/apps"},
+		{"/channels", "/tenant/maintenance"}, {"/secrets", "/tenant/maintenance"},
+		{"/attention/loops", "/machines/diagnostics"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			body := get(t, s, tc.path)

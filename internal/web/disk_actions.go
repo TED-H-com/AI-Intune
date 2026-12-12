@@ -74,7 +74,7 @@ func (s *Server) diskActionConfirmation(w http.ResponseWriter, r *http.Request, 
 		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
-	s.render(w, r, "disk_action.html", page{Title: "Confirm disk action", DiskAction: &diskActionView{Preview: preview, Manifest: manifest, RequestJSON: string(raw), Key: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	s.render(w, r, "disk_action.html", page{Title: "Confirm disk action", Nav: "machines-detail", DiskAction: &diskActionView{Preview: preview, Manifest: manifest, RequestJSON: string(raw), Key: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) diskActionApply(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "request", "manifest_id", "idempotency_key", "confirm_action", "password", "code") {
@@ -120,7 +120,7 @@ func (s *Server) diskQuarantine(w http.ResponseWriter, r *http.Request) {
 		s.diskOpsError(w, r, err, "/")
 		return
 	}
-	s.render(w, r, "disk_quarantine.html", page{Title: "Quarantine", DiskQuarantine: &diskQuarantineView{Machine: r.PathValue("id"), Items: items, Admin: humanWebAdmin(r)}})
+	s.render(w, r, "disk_quarantine.html", page{Title: "Quarantine", Nav: "machines-detail", DiskQuarantine: &diskQuarantineView{Machine: r.PathValue("id"), Items: items, Admin: humanWebAdmin(r)}})
 }
 func (s *Server) diskRestoreAction(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "quarantine_id", "item_ids", "reason", "password", "code") {

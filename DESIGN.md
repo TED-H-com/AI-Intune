@@ -65,7 +65,8 @@ Use the established templates before introducing new styles. Replace repeated
 inline layout rules with shared classes. Avoid nested decorative cards, disabled
 unavailable actions, fabricated metrics and implementation language in product copy.
 Keep navigation localized; do not relabel untranslated evidence as English.
-`navigationGroup` keeps detail/report/tenant pages selected in their parent workload.
+`navPlaces` in `internal/web/navigation.go` places every page in one of the eight workloads and
+names its rail item; a rail lists only pages of its own workload, and labels come from the catalog.
 
 ## Review
 

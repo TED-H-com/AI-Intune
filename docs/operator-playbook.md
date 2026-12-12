@@ -125,7 +125,7 @@ space episodes, approved previews and verified recovered bytes.
 
 **Symptom:** Frequent successful check-ins or repeated tool calls occur without task progress.
 
-**Hub today:** Open **Attention / Loops** from the main navigation, or review the
+**Hub today:** Open **Troubleshooting + support → Attention / Loops**, or review the
 Loop episodes panel on a machine. The default detector opens an episode above 50
 identical calls in 10 minutes without reported progress. Human admins can change
 the call threshold and window on that page. The bundled agent reports heartbeat
@@ -425,7 +425,7 @@ attempt is reported in readiness, not as a separate Hub audit event.
 
 ## Restore a CLI sign-in
 
-Open **Sign-ins**, find the account and machine display name, then choose
+Open **Apps → Sign-ins**, find the account and machine display name, then choose
 **Sign in**. Administrators using local accounts need fresh MFA. Complete the
 linked provider page; paste its authorization code only when the Hub requests
 one. Device flows instead use the one-time code shown beside that machine.

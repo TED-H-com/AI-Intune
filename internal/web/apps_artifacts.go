@@ -45,7 +45,7 @@ const artifactFetchWebFormMaxBytes int64 = 64 << 10
 
 type appsSurfacePage struct {
 	View              string
-	CurrentLabel      string
+	NavItem           string
 	Overview          *appsOverview
 	OpenClaw          []appSurfaceMachine
 	Artifacts         *operator.ArtifactListResult
@@ -143,7 +143,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	data := &appsSurfacePage{View: view, CurrentLabel: appsSurfaceLabel(view)}
+	data := &appsSurfacePage{View: view, NavItem: appsSurfaceNavItem(view)}
 	switch view {
 	case "overview", "openclaw":
 		rows, err := s.openClawSurfaceRows()
@@ -271,24 +271,24 @@ func appsSurfaceTitle(view string) localizedText {
 	}
 }
 
-func appsSurfaceLabel(view string) string {
+func appsSurfaceNavItem(view string) string {
 	switch view {
 	case "openclaw":
-		return "OpenClaw"
+		return "nav.openclaw"
 	case "artifacts":
-		return "Artifacts"
+		return "nav.installation_packages"
 	case "store":
-		return "Store"
+		return "nav.app_catalog"
 	case "profiles":
-		return "Profiles"
+		return "nav.profiles"
 	case "assignments":
-		return "Assignments"
+		return "nav.assignments"
 	case "fetch":
-		return "Fetch"
+		return "nav.package_fetches"
 	case "operations":
-		return "Operations"
+		return "nav.operations"
 	default:
-		return "概觀"
+		return "nav.overview"
 	}
 }
 
@@ -695,28 +695,28 @@ func (s *Server) renderAppsRefusal(w http.ResponseWriter, r *http.Request, statu
 ) {
 	s.renderStatus(w, r, status, "action.html", page{
 		TitleText: headline, Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Apps: &appsSurfacePage{CurrentLabel: appsSurfaceLabelFromBack(back)},
+		Apps: &appsSurfacePage{NavItem: appsSurfaceNavItemFromBack(back)},
 		Action: &actionResult{
 			Subject: subject, Back: back, Status: &actionStatus{Headline: headline, Detail: detail},
 		},
 	})
 }
 
-func appsSurfaceLabelFromBack(back string) string {
+func appsSurfaceNavItemFromBack(back string) string {
 	switch {
 	case strings.Contains(back, "view=artifacts"):
-		return "Artifacts"
+		return "nav.installation_packages"
 	case strings.Contains(back, "view=store"):
-		return "Store"
+		return "nav.app_catalog"
 	case strings.Contains(back, "view=profiles"):
-		return "Profiles"
+		return "nav.profiles"
 	case strings.Contains(back, "view=assignments"):
-		return "Assignments"
+		return "nav.assignments"
 	case strings.Contains(back, "view=operations"):
-		return "Operations"
+		return "nav.operations"
 	case strings.Contains(back, "view=fetch"):
-		return "Fetch"
+		return "nav.package_fetches"
 	default:
-		return "概觀"
+		return "nav.overview"
 	}
 }
