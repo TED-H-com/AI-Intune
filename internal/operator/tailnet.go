@@ -140,10 +140,10 @@ func emptyTailnetOverview() TailnetOverview {
 func (s *Service) PreviewTailnetPeerIgnore(ctx context.Context, req TailnetPeerIgnorePreviewRequest, now time.Time) (TailnetPeerIgnorePreview, error) {
 	peerID, reason := strings.TrimSpace(req.PeerID), strings.TrimSpace(req.Reason)
 	if peerID == "" || len(peerID) > 128 || reason == "" || len(reason) > 500 || (req.Action != "ignore" && req.Action != "unignore") {
-		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerInvalid, Detail: "peer、action 與 reason 必須完整且合法"}
+		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerInvalid, Detail: "peer, action and reason are required and must be valid."}
 	}
 	if req.Action == "ignore" && (!req.ExpiresAt.After(now.UTC()) || req.ExpiresAt.After(now.UTC().Add(366*24*time.Hour))) {
-		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerInvalid, Detail: "expires_at 必須在現在之後且不超過 366 天"}
+		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerInvalid, Detail: "expires_at must be in the future and at most 366 days away."}
 	}
 	current, found, err := s.store.TailnetPeerIgnore(peerID, now)
 	if err != nil {
@@ -151,7 +151,7 @@ func (s *Service) PreviewTailnetPeerIgnore(ctx context.Context, req TailnetPeerI
 	}
 	currentlyIgnored := found && current.Active
 	if req.Action == "unignore" && !currentlyIgnored {
-		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerInvalid, Detail: "這台 peer 目前沒有有效的忽略規則"}
+		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerInvalid, Detail: "This peer has no active ignore rule."}
 	}
 	var status tailnet.Status
 	if s.tailnetSource != nil {
@@ -167,11 +167,11 @@ func (s *Service) PreviewTailnetPeerIgnore(ctx context.Context, req TailnetPeerI
 		if !status.Available {
 			detail := status.Unavailable
 			if detail == "" {
-				detail = "Tailnet 清單無法取得"
+				detail = "The Tailnet list is unavailable."
 			}
 			return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetSourceUnavailable, Detail: detail}
 		}
-		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerNotFound, Detail: "目前 Tailnet 清單找不到這台 peer"}
+		return TailnetPeerIgnorePreview{}, &store.OperatorRequestError{Code: store.OperatorCodeTailnetPeerNotFound, Detail: "This peer is not in the current Tailnet list."}
 	}
 	revision := int64(0)
 	if found {

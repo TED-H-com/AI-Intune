@@ -39,7 +39,7 @@ func TestMachineActionsCLIPrintsWhatIsAvailableAndWhatIsBlocked(t *testing.T) {
 		operator.MachineActionLabel(operator.MachineActionDiagnosticNoop),
 		operator.MachineActionLabel(operator.MachineActionNotes),
 		operator.MachineActionLabel(operator.MachineActionRetire),
-		"撤銷註冊票: 這台沒有還沒兌換的註冊票。",
+		"Revoke enrollment ticket: This device has no unused enrollment ticket.",
 		"7 available, 2 blocked.",
 	} {
 		if !strings.Contains(text, want) {
@@ -83,7 +83,7 @@ func TestMachineActionsCLIBlockedLinesCarryTheirNextStep(t *testing.T) {
 	}, &out, &errOut, deps); err != nil {
 		t.Fatalf("err=%v errOut=%s", err, errOut.String())
 	}
-	want := operator.MachineActionLabel(operator.MachineActionDiagnosticNoop) + ": 這台從來沒有報到過。  Next step: " +
+	want := operator.MachineActionLabel(operator.MachineActionDiagnosticNoop) + ": This device has never checked in.  Next step: " +
 		operator.MachineActionBlockerNextStep(operator.MachineActionBlockerNeverReported)
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("輸出少了 %q：\n%s", want, out.String())
@@ -146,11 +146,11 @@ func TestMachineActionsCLIShowsOpenTerminalBlockedUntilTheLinkIsUp(t *testing.T)
 		t.Fatalf("err=%v errOut=%s", err, errOut.String())
 	}
 	text := out.String()
-	row := machineActionsTableRow(t, text, "開啟終端")
+	row := machineActionsTableRow(t, text, "Open terminal")
 	if !strings.Contains(row, "blocked") {
 		t.Fatalf("開啟終端那一列應該被擋：%q", row)
 	}
-	want := "開啟終端: 這台的終端連線目前沒有接上 Hub。  Next step: 確認這台機器上的 agent 與 bat-server 都在執行。"
+	want := "Open terminal: This device's terminal connection is not linked to the Hub.  Next step: Check that the agent and bat-server are running on this device."
 	if !strings.Contains(text, want) {
 		t.Fatalf("輸出少了 %q：\n%s", want, text)
 	}

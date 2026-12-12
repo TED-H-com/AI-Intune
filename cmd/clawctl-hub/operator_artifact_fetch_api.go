@@ -212,7 +212,7 @@ func writeOperatorArtifactFetchPreviewError(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusGatewayTimeout, "REGISTRY_TIMEOUT", "reading registry metadata timed out")
 	case errors.Is(err, artifact.ErrRegistryUnreachable):
 		writeErr(w, http.StatusBadGateway, "REGISTRY_UNREACHABLE",
-			"the Hub could not reach the package source; check that the Hub has direct outbound HTTPS, then preview again")
+			"the Hub could not reach the package source; check the Hub's outbound HTTPS and its HTTPS_PROXY setting, then preview again")
 	case errors.Is(err, artifact.ErrVersionNotFound):
 		writeErr(w, http.StatusNotFound, "VERSION_NOT_FOUND",
 			"the package source has no such version; check the exact version, then preview again")

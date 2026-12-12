@@ -16,10 +16,12 @@ groups:
           source: prometheus
           machine: hub
         annotations:
-          summary: 'Hub 沒有回應'
+          summary: 'The Hub is not answering'
           description: >-
-            {{ $labels.instance }} 連續 5 分鐘沒有回 200。主控台打不開，
-            經這個網址報到的機器也報不到。下一步：到 Hub 主機查 Hub 服務的狀態。
+            {{ $labels.instance }} has not answered 200 for 5 minutes. The
+            console does not open, and machines that check in through this
+            address cannot check in. Next step: check the Hub service on the
+            Hub host.
 
       - alert: HubProbeNotRunning
         expr: up{job="clawctl-hub-healthz"} == 0 or absent(up{job="clawctl-hub-healthz"})
@@ -29,7 +31,11 @@ groups:
           source: prometheus
           machine: hub
         annotations:
-          summary: 'Hub 探測沒有在跑'
+          summary: 'The Hub probe is not running'
           description: >-
-            Prometheus 連續 10 分鐘拿不到 Hub 探測的結果，這段時間沒有人在看 Hub 有沒有回應。
-            下一步：在觀測主機上跑 systemctl status prometheus-blackbox-exporter；exporter 在跑的話，是 Hub 探測的 scrape job 不在了，帶原本的 CLAWCTL_HUB_URL 重跑 ops/prometheus/install-hub-probe.sh 把它加回去。
+            Prometheus has had no Hub probe result for 10 minutes, so nothing is
+            watching whether the Hub answers. Next step: on the monitoring host
+            run systemctl status prometheus-blackbox-exporter. If the exporter
+            runs, the Hub probe scrape job is gone; rerun
+            ops/prometheus/install-hub-probe.sh with the original
+            CLAWCTL_HUB_URL to add it back.

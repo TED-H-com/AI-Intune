@@ -439,9 +439,13 @@ var messages = map[string]message{
 	"errors.agent_bundle_unavailable": {"The agent package could not be downloaded. Try again in a moment.", "Agent bootstrap 下載失敗"},
 
 	// First-run fixes: Apps fetch previews that name the package source's
-	// answer, and the tailnet panels of a Hub that has no Tailscale.
-	"firstrun.fetch.source_unreachable": {"The Hub could not reach the package source. Check that the Hub has direct outbound HTTPS, then preview again.", "Hub 連不到套件來源。請確認 Hub 可以直接對外連線 HTTPS，再重新預覽。"},
+	// answer, where the fetch page finds each package's versions, and the
+	// tailnet panels of a Hub that has no Tailscale.
+	"firstrun.fetch.source_unreachable": {"The Hub could not reach the package source. Check the Hub's outbound HTTPS and its HTTPS_PROXY setting, then preview again.", "Hub 連不到套件來源。請確認 Hub 的對外 HTTPS 連線與 HTTPS_PROXY 設定，再重新預覽。"},
 	"firstrun.fetch.version_not_found":  {"The package source has no such version. Check the exact version, then preview again.", "套件來源沒有這個版本。請確認完整版本，再重新預覽。"},
+	"firstrun.fetch.versions_heading":   {"Where to find versions", "到哪裡查版本"},
+	"firstrun.fetch.versions_column":    {"Versions are listed at", "版本列表"},
+	"firstrun.fetch.versions_current":   {"Only the version upstream publishes now. A preview of another version names it.", "只能取得上游目前發佈的版本。預覽其他版本時，會顯示目前的版本。"},
 	"firstrun.tailnet.off":              {"Tailnet discovery is off: Tailscale is not installed on this Hub, so the device registry is the only device list.", "這台 Hub 沒有使用 Tailnet 探索：Hub 上沒有安裝 Tailscale，所以名冊是唯一的機器清單。"},
 
 	// Machine flows: lifecycle.html, lifecycle_preview.html, tailnet.html,
@@ -1187,6 +1191,8 @@ var messages = map[string]message{
 	"jobs.detail.revision":                        {"Revision %d", "revision %d"},
 	"jobs.detail.desired":                         {"Desired state", "desired"},
 	"jobs.detail.resource":                        {"Resource", "資源"},
+	"jobs.resource.diagnostic_noop":               {"Nothing (diagnostic job)", "無（診斷工作單）"},
+	"jobs.resource.diagnostic_noop_detail":        {"Nothing. This diagnostic job only checks that the Agent picks up a job and reports back. It installs and changes nothing on the machine.", "無。這張診斷工作單只確認 Agent 會領取工作單並回報，不安裝、也不變更機器上的任何東西。"},
 	"jobs.detail.revision_label":                  {"Revision", "revision"},
 	"jobs.detail.lease":                           {"Lease", "租約"},
 	"jobs.detail.irreversible":                    {"Irreversible change", "不可逆變更"},
@@ -1766,6 +1772,64 @@ var messages = map[string]message{
 	"approvals.reject":                 {"Preview rejection", "預覽拒絕"},
 	"approvals.empty":                  {"No approvals match these filters. Disk operations that need a person's decision create approval requests.", "沒有符合篩選條件的核准。需要人工決定的磁碟操作會建立核准要求。"},
 	"approvals.admin_only":             {"Only a human administrator can approve or reject pending requests.", "只有人類管理員可以核准或拒絕待決定的要求。"},
+
+	// Readiness: the readiness-panel partial on the device page. Item names
+	// are keyed by the checklist key; next steps by the store's sentence.
+	"readiness.heading":                        {"Readiness", "就緒狀態"},
+	"readiness.intro":                          {"Reports refresh automatically. Missing or old reports show Unknown.", "回報會自動更新。沒有回報或回報過舊時顯示「未知」。"},
+	"readiness.channels_link":                  {"Configure notification channels", "設定通知管道"},
+	"readiness.ready_disks":                    {"Disks ready to set up (%d)", "可以設定的磁碟（%d）"},
+	"readiness.service_user":                   {"Agent service user: %s", "Agent 服務使用者：%s"},
+	"readiness.last_report":                    {"Last report: %s", "最近一次回報：%s"},
+	"readiness.unknown":                        {"Unknown", "未知"},
+	"readiness.waiting_first_report":           {"Waiting for the first report", "等待第一次回報"},
+	"readiness.bucket.needs_you":               {"Needs you (%d)", "需要你處理（%d）"},
+	"readiness.bucket.auto":                    {"Fixing itself (%d)", "自動處理中（%d）"},
+	"readiness.bucket.done":                    {"Done (%d)", "已完成（%d）"},
+	"readiness.instructions":                   {"Instructions", "說明"},
+	"readiness.nothing_needs_you":              {"Nothing needs you right now.", "目前沒有需要你處理的項目。"},
+	"readiness.backup_last_ok":                 {"Backup last completed OK: %s", "備份上次成功完成：%s"},
+	"readiness.form.path":                      {"Access path", "連線路徑"},
+	"readiness.form.fleet_default":             {"Uses fleet default", "使用機隊預設值"},
+	"readiness.form.sudoers":                   {"Scoped sudoers drop-in", "限定範圍的 sudoers drop-in"},
+	"readiness.form.backup_unit":               {"Backup user service unit", "備份用的使用者服務 unit"},
+	"readiness.form.save":                      {"Save readiness targets", "儲存就緒目標"},
+	"readiness.ask_admin":                      {"Ask a Hub administrator to configure readiness targets.", "請 Hub 管理員設定就緒目標。"},
+	"readiness.no_machines":                    {"No enrolled machines.", "還沒有已註冊的機器。"},
+	"readiness.enroll_first":                   {"Enroll the first machine to begin its readiness checklist.", "註冊第一台機器，開始它的就緒檢查清單。"},
+	"readiness.status_sentence":                {"%s. %s", "%s。%s"},
+	"readiness.status.pass":                    {"Pass", "通過"},
+	"readiness.status.fail":                    {"Fail", "未通過"},
+	"readiness.status.not_assigned":            {"Not assigned", "未指派"},
+	"readiness.item.checkin":                   {"Agent check-in", "Agent 報到"},
+	"readiness.item.reachability":              {"Reachability", "連線可達性"},
+	"readiness.item.reachability_path":         {"Reachability (%s)", "連線可達性（%s）"},
+	"readiness.item.sudoers":                   {"Scoped sudoers", "限定範圍的 sudoers"},
+	"readiness.item.signin":                    {"%s signed in", "%s 登入狀態"},
+	"readiness.item.notifications":             {"Notification bindings", "通知綁定"},
+	"readiness.item.backup_unit":               {"Backup job", "備份工作"},
+	"readiness.item.backup_recent":             {"Backup last completed OK", "備份上次成功完成"},
+	"readiness.item.unit":                      {"%s on", "%s 已開啟"},
+	"readiness.action.checkin":                 {"Check the agent service and reconnect; freshness limit is 10 minutes.", "檢查 Agent 服務並重新連線；回報必須在 10 分鐘內。"},
+	"readiness.action.checkin_offline":         {"The machine is off or unreachable. Turn it on and check its connection.", "這台機器關機或連不到。請開機並檢查它的網路連線。"},
+	"readiness.action.reachability":            {"Configure the access path below and verify SSH from the operator box. Only Tailscale has agent evidence.", "在下方設定連線路徑，並從操作機驗證 SSH。只有 Tailscale 有 Agent 回報的證據。"},
+	"readiness.action.choose_path":             {"Choose an access path.", "請選擇連線路徑。"},
+	"readiness.action.tailscale_approve":       {"Approve the machine in the Tailscale admin console.", "請在 Tailscale 管理主控台核准這台機器。"},
+	"readiness.action.verify_ssh":              {"Verify SSH access from your operator computer.", "請從你的操作電腦驗證 SSH 連線。"},
+	"readiness.action.sudoers":                 {"Configure the expected drop-in below; install the reviewed scoped policy on the host.", "在下方設定預期的 drop-in，並在主機上安裝審核過的限定範圍政策。"},
+	"readiness.action.choose_sudoers":          {"Choose the scoped sudoers drop-in.", "請選擇限定範圍的 sudoers drop-in。"},
+	"readiness.action.signin":                  {"Sign in interactively as the agent service user, then wait for the agent to report the sign-in status.", "以 Agent 服務使用者互動登入，再等 Agent 回報登入狀態。"},
+	"readiness.action.signin_oauth":            {"Sign in interactively as the agent service user and approve OAuth consent.", "以 Agent 服務使用者互動登入，並同意 OAuth 授權。"},
+	"readiness.action.signin_not_assigned":     {"No profile assigned to this machine installs this CLI.", "指派給這台機器的設定檔都不會安裝這個 CLI。"},
+	"readiness.action.notifications":           {"Open Channels and bind a selected channel to this machine; send a test there.", "打開「通知管道」，把一個管道綁定到這台機器，並在那裡傳送測試訊息。"},
+	"readiness.action.backup_unit":             {"Configure the user backup service unit below and enable its timer on the host.", "在下方設定使用者備份服務 unit，並在主機上啟用它的 timer。"},
+	"readiness.action.backup_recent":           {"Inspect the selected backup service and run a backup; completion must be within 48 hours.", "檢查選定的備份服務並執行一次備份；必須在 48 小時內完成。"},
+	"readiness.action.wait_next":               {"Wait for the next report.", "等待下一次回報。"},
+	"readiness.action.unit_last_failed":        {"Last run failed; check the unit on the machine", "上次執行失敗；請到機器上檢查這個 unit"},
+	"readiness.action.unit_remediation_failed": {"Could not turn on the unit: %s", "無法開啟這個 unit：%s"},
+	"readiness.action.unit_install":            {"Install this unit with the host bootstrap, then wait for the next report.", "請用主機 bootstrap 安裝這個 unit，再等下一次回報。"},
+	"readiness.action.unit_auto":               {"The agent will turn on this installed user timer or service.", "Agent 會開啟這個已安裝的使用者 timer 或服務。"},
+	"readiness.action.unit_check":              {"Check the unit on the machine.", "請到機器上檢查這個 unit。"},
 
 	// Reauthentication: the disk_reauthentication partial that schedule and
 	// disk reviews include.
@@ -2445,7 +2509,7 @@ var messages = map[string]message{
 	"timeline.category.jobs":                            {"Jobs", "工作單"},
 	"timeline.category.jobs.holds":                      {"Every job sent to this device: state, revision, lease, timeout and artifact digest, and which batch of which deployment it belongs to. New disk setup jobs keep the approved identity, settings, state and result without automatic pruning; view them on the device's Disks panel.", "派給這台的每一張工作單：狀態、修訂號、租約、逾時、產出物摘要，以及它屬於哪一次部署的哪一批。新的磁碟設定工作單保留核准的身分、設定、狀態與結果，不會自動清除；在這台的磁碟面板查看。"},
 	"timeline.category.disk_clean":                      {"Disk cleanup", "磁碟清理"},
-	"timeline.category.disk_clean.holds":                {"Cleanup summaries, assignments, approvals, private reports, exact manifests, quarantine and restore, expiry jobs, timer evidence, ownership, canaries and alerts. Reports and pressure records are kept 30 days and incomplete uploads 24 hours; timer history keeps at most 10 entries and 14 days plus the latest evidence; cleared alerts and canaries 90 days; notification budgets 48 hours. Growth samples are kept 25 hours by Hub receipt; the latest mount rates are kept until replaced and read as unknown after 15 minutes.", "清理摘要、指派、批准、私密報告、精確 manifest、隔離與還原、到期工作、計時器證據、權責、canary 及告警。報告和壓力紀錄 30 天、未完成上傳 24 小時；計時器歷史最多 10 筆及 14 天並保留最新證據、已清除告警及 canary 90 天、通知預算 48 小時。成長樣本依 Hub 收到時刻保留 25 小時；最新的掛載點速率保留到被取代為止，15 分鐘後視為未知。"},
+	"timeline.category.disk_clean.holds":                {"Cleanup summaries, assignments, approvals, private reports, exact manifests, quarantine and restore, expiry jobs, timer evidence, ownership, canaries and alerts. Reports and pressure records are kept 30 days and incomplete uploads 24 hours; timer history keeps at most 10 entries and 14 days plus the latest evidence; cleared alerts and canaries 90 days; notification budgets 48 hours. Growth samples are kept 25 hours by Hub receipt; latest mount rates are kept until replaced, unknown after 15 minutes.", "清理摘要、指派、批准、私密報告、精確 manifest、隔離與還原、到期工作、計時器證據、權責、canary 及告警。報告和壓力紀錄 30 天、未完成上傳 24 小時；計時器歷史最多 10 筆及 14 天並保留最新證據、已清除告警及 canary 90 天、通知預算 48 小時。成長樣本依 Hub 收到時刻保留 25 小時；最新的掛載點速率保留到被取代為止，15 分鐘後視為未知。"},
 	"timeline.category.disk_clean.free_text":            {"Hostnames, users, attention notes, category notes, report paths and alert acknowledgement reasons in summaries.", "摘要裡的主機名稱、使用者、attention、分類備註、報告路徑與告警確認理由。"},
 	"timeline.category.assignments":                     {"Assignments", "指派"},
 	"timeline.category.assignments.holds":               {"Profiles and tickets assigned to this device: when, by whom, and the profile digest. Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) are kept until explicitly removed; they route nothing. Readiness: host_readiness_config, fleet_readiness_profile. fleet_host_profile: shared Linux setup. Sign-in metadata and logout deduplication state are kept; sign-in URLs, codes and credentials are not stored.", "指到這台的設定檔與票證：指派時刻、指派的人、設定檔摘要。通知管道綁定與機器人清單（名稱、種類、主機、代理程式類型、token 參照、狀態與備註）保留到明確移除為止，不會轉送任何訊息。整備檢查：host_readiness_config、fleet_readiness_profile。fleet_host_profile：共用的 Linux 設定。保留登入中繼資料與登出去重狀態；不存登入網址、代碼與憑證。"},
@@ -4288,6 +4352,10 @@ var messages = map[string]message{
 	"nav.data_disclosure":       {"Data disclosure", "資料揭露"},
 	"nav.device_diagnostics":    {"Device diagnostics", "裝置診斷"},
 	"nav.attention":             {"Attention / Loops", "待處理事項"},
+
+	// Operator refusals the console words by code.
+	"operator.refusal.compliance_policy_not_found": {"This compliance policy or revision is not published. Publish it, then assign it.", "找不到這個合規性原則或版本；先發佈它，再指派。"},
+	"operator.refusal.setting_policy_not_found":    {"This setting policy or revision is not published. Publish it, then assign it.", "找不到這個設定原則或版本；先發佈它，再指派。"},
 
 	// Machine disk page: disk_machine.html and its partials, the disk growth
 	// panel and the disk alert table that disk_alerts.html also includes.

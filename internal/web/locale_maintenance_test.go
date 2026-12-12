@@ -239,21 +239,26 @@ func TestMaintenanceCleanupResultFollowsTheRequestLanguage(t *testing.T) {
 	}
 }
 
-// TestRestoreDrillFailureShowsTheRecordedDetailInChinese renders a failed
-// drill: Traditional Chinese shows the detail the Hub recorded, English shows
-// the sentence for its failure code, and an unknown code points at the code.
-func TestRestoreDrillFailureShowsTheRecordedDetailInChinese(t *testing.T) {
+// TestRestoreDrillFailureFollowsItsCode renders a failed drill: a known
+// failure code reads as its catalog sentence in both languages, and an unknown
+// code shows the recorded detail on a page in the detail's language and points
+// at the code on the other.
+func TestRestoreDrillFailureFollowsItsCode(t *testing.T) {
 	s, _ := newServer(t)
-	code, detail := operator.RestoreDrillFailureEmptyRegistry, "備份可開啟但名冊為空"
-	unknownCode := "RESTORE_DRILL_SOMETHING_NEW"
+	code, detail := operator.RestoreDrillFailureEmptyRegistry, "The backup opens, but its registry is empty."
+	unknownCode, legacyDetail := "RESTORE_DRILL_SOMETHING_NEW", "備份可開啟但名冊為空"
 	now := time.Now().UTC()
 	for _, test := range []struct {
 		name         string
 		code, detail *string
 		en, zh       string
 	}{
-		{"known code", &code, &detail, mustText(t, navigationLocaleEnglish, "maintenance.drill.failure.empty_registry"), detail},
-		{"unknown code", &unknownCode, &detail, mustText(t, navigationLocaleEnglish, "maintenance.drill.failure.other"), detail},
+		{"known code", &code, &detail, mustText(t, navigationLocaleEnglish, "maintenance.drill.failure.empty_registry"),
+			mustText(t, navigationLocaleTraditionalChinese, "maintenance.drill.failure.empty_registry")},
+		{"known code, earlier detail", &code, &legacyDetail, detail,
+			mustText(t, navigationLocaleTraditionalChinese, "maintenance.drill.failure.empty_registry")},
+		{"unknown code", &unknownCode, &detail, detail, mustText(t, navigationLocaleTraditionalChinese, "maintenance.drill.failure.other")},
+		{"unknown code, earlier detail", &unknownCode, &legacyDetail, mustText(t, navigationLocaleEnglish, "maintenance.drill.failure.other"), legacyDetail},
 		{"no detail", nil, nil, mustText(t, navigationLocaleEnglish, "maintenance.drill.no_detail"), mustText(t, navigationLocaleTraditionalChinese, "maintenance.drill.no_detail")},
 	} {
 		operation := store.RestoreDrillOperation{

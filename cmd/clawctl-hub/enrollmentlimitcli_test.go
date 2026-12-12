@@ -37,12 +37,12 @@ func TestEnrollmentLimitCLIPrintsWhatTheLimitCountsAndWhatItBlocks(t *testing.T)
 	if err != nil {
 		t.Fatalf("err=%v\n%s", err, text)
 	}
-	for _, want := range []string{"沒有設註冊上限", "roster", "已退役", "only retirement does"} {
+	for _, want := range []string{"No enrollment limit is set", "roster", "retired, not counted", "only retirement does"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("輸出少了 %q：\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "上限 0") {
+	if strings.Contains(text, "limit: 0") {
 		t.Fatalf("沒設上限被講成上限 0：\n%s", text)
 	}
 }
@@ -76,7 +76,7 @@ func TestEnrollmentLimitCLIPreviewChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err=%v\n%s", err, after)
 	}
-	if !strings.Contains(after, "沒有設註冊上限") {
+	if !strings.Contains(after, "No enrollment limit is set") {
 		t.Fatalf("預覽寫進去了：\n%s", after)
 	}
 }
@@ -94,7 +94,7 @@ func TestEnrollmentLimitCLISetsALimitThatThenBlocksIssuance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err=%v\n%s", err, text)
 	}
-	if !strings.Contains(text, "現在開不了新的票") {
+	if !strings.Contains(text, "New tickets cannot be issued") {
 		t.Fatalf("設到跟現在一樣多，卻沒說開不了票：\n%s", text)
 	}
 	preview, err := f.store.PreviewOperatorEnrollToken("blocked", 3600)
@@ -126,7 +126,7 @@ func TestEnrollmentLimitCLIClearSaysWhoRemovedIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err=%v\n%s", err, text)
 	}
-	for _, want := range []string{"沒有設註冊上限", "不再限制台數", "Last updated"} {
+	for _, want := range []string{"No enrollment limit is set", "不再限制台數", "Last updated"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("取消之後少了 %q：\n%s", want, text)
 		}

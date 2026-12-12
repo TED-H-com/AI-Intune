@@ -97,7 +97,7 @@ func (s *Service) PublishDiskCleanProfile(req DiskCleanProfilePublishRequest) (s
 	})
 	s.recordSettingFallback(req.Actor, store.AuditMaintenanceProfile, req.ScopeType+":"+req.ScopeID,
 		req.Reason, req.IdempotencyKey, digest, result.Audited, result.Replayed,
-		"沒有再次發佈新的 revision", err)
+		"no new revision was published", err)
 	return result, err
 }
 
@@ -114,7 +114,7 @@ func (s *Service) ApplyDiskCleanDryRun(req DiskCleanTargetApplyRequest) (store.D
 	result, err := s.store.ApplyDiskCleanDryRun(diskCleanTargetStoreRequest(req, digest))
 	s.recordSettingFallback(req.Actor, store.AuditMaintenanceDryRun,
 		diskCleanTargetSubject(req), req.Reason, req.IdempotencyKey, digest,
-		result.Audited, result.Replayed, "沒有再次建立 dry-run 工作單", err)
+		result.Audited, result.Replayed, "no new dry-run job was created", err)
 	return result, err
 }
 
@@ -132,7 +132,7 @@ func (s *Service) ApplyDiskCleanCanary(req DiskCleanTargetApplyRequest) (store.D
 	result, err := s.store.ApplyDiskCleanCanary(diskCleanTargetStoreRequest(req, digest))
 	s.recordSettingFallback(req.Actor, store.AuditMaintenanceCanary,
 		diskCleanTargetSubject(req), req.Reason, req.IdempotencyKey, digest,
-		result.Audited, result.Replayed, "沒有再次開啟 canary", err)
+		result.Audited, result.Replayed, "the canary was not opened again", err)
 	return result, err
 }
 
@@ -152,7 +152,7 @@ func (s *Service) ApplyDiskCleanContinue(req DiskCleanControlApplyRequest) (stor
 	result, err := s.store.ApplyDiskCleanContinue(diskCleanControlStoreRequest(req, digest))
 	s.recordSettingFallback(req.Actor, store.AuditMaintenanceContinue, req.RolloutID,
 		req.Reason, req.IdempotencyKey, digest, result.Audited, result.Replayed,
-		"沒有再次繼續 rollout", err)
+		"the rollout was not continued again", err)
 	return result, err
 }
 
@@ -162,7 +162,7 @@ func (s *Service) ApplyDiskCleanAbandon(req DiskCleanControlApplyRequest) (store
 	result, err := s.store.ApplyDiskCleanAbandon(diskCleanControlStoreRequest(req, digest))
 	s.recordSettingFallback(req.Actor, store.AuditMaintenanceAbandon, req.RolloutID,
 		req.Reason, req.IdempotencyKey, digest, result.Audited, result.Replayed,
-		"沒有再次放棄 rollout", err)
+		"the rollout was not abandoned again", err)
 	return result, err
 }
 

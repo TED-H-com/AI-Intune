@@ -33,15 +33,15 @@ import (
 func TerminalJobOutcome(state deploy.JobState) string {
 	switch state {
 	case deploy.Failed:
-		return "失敗"
+		return "failed"
 	case deploy.Rejected:
-		return "被拒絕，機器沒有改動"
+		return "was rejected; the device was not changed"
 	case deploy.LeaseExpired:
-		return "代理程式沒有回報，Hub 收了這張單"
+		return "stopped reporting, so the Hub closed the job"
 	case deploy.ManualIntervention:
-		return "需要人介入，沒有回退證據"
+		return "needs manual intervention; there is no rollback evidence"
 	default:
-		return "終態未成功"
+		return "ended without succeeding"
 	}
 }
 
@@ -208,31 +208,31 @@ type DeploymentActionEligibility struct {
 func DeploymentBlockerLabel(blocker string) string {
 	switch blocker {
 	case "deployment_not_paused", "deployment_not_retryable":
-		return "deployment 目前狀態不允許這個動作"
+		return "The deployment's current state does not allow this action"
 	case "nonterminal_jobs":
-		return "仍有未終態工作單"
+		return "Some jobs have not ended"
 	case "no_terminal_failure_targets":
-		return "沒有終態未成功且可 retry 的機器"
+		return "No device ended without success and can be retried"
 	case "stable_promotion_locked":
-		return "stable promotion 安全閘門目前未通過"
+		return "The stable promotion safety gate is not passing"
 	case "invalid_material", "material_unavailable", "material_identity_changed":
-		return "Hub 無法重新驗證原 deployment material"
+		return "The Hub cannot check the original deployment material again"
 	case "active_resource_deployment":
-		return "同一資源已有 active deployment"
+		return "An active deployment already holds the same resource"
 	case "no_opened_batch":
-		return "帳本沒有已開批次"
+		return "The ledger has no opened batch"
 	case "next_batch_empty", "no_included_targets":
-		return "沒有可開啟的 target"
+		return "No target can be opened"
 	case "target_snapshot_changed":
-		return "target snapshot 已變更"
+		return "The target snapshot has changed"
 	case "control_revision_exhausted":
-		return "deployment 控制版本已達上限，不能再執行動作"
+		return "The deployment control revision has reached its limit; no further action can run"
 	case "failed_batch_requires_explicit_skip":
-		return "plain Continue 拒絕失敗批次。請改用單獨標示的 skip failed batch，並留下理由。"
+		return "Plain Continue refuses a failed batch. Use the separately labelled skip failed batch instead, and leave a reason."
 	case "opened_batch_not_failed":
-		return "目前已開批次沒有失敗終態，不能 skip failed batch"
+		return "The opened batch did not end in failure, so skip failed batch cannot run"
 	default:
-		return "目前安全條件不允許這個動作（" + blocker + "）"
+		return "The current safety conditions do not allow this action (" + blocker + ")"
 	}
 }
 
@@ -245,23 +245,23 @@ func DeploymentActionImpact(action string, eligibility DeploymentActionEligibili
 		switch action {
 		case "continue":
 			if eligibility.Outcome == "finish" {
-				return "所有批次都已開完且最後一批是 succeeded；確認後會把 deployment 收成 finished。"
+				return "Every batch is open and the last one succeeded; confirming closes the deployment as finished."
 			}
-			return fmt.Sprintf("將開下一批 %d 台。目前批次的 Hub 判決是 succeeded；Continue 不會跳過失敗批次。", eligibility.AffectedTargets)
+			return fmt.Sprintf("Opens the next batch. Devices in it: %d. The Hub verdict on the current batch is succeeded; Continue never skips a failed batch.", eligibility.AffectedTargets)
 		case "skip_failed_batch":
-			return fmt.Sprintf("將跳過失敗批次並開下一批 %d 台。失敗的工作單不會重開。理由會寫進稽核與 Hub 事件。這不是 Continue。", eligibility.AffectedTargets)
+			return fmt.Sprintf("Skips the failed batch and opens the next one. Devices in it: %d. Failed jobs are not reopened. The reason is written to the audit log and the Hub events. This is not Continue.", eligibility.AffectedTargets)
 		case "retry":
 			// ⚠ terminal_failure 含沒有改動機器及沒有回退證據的終態，不能統稱失敗；見 internal/deploy/deploy.go:106-110。
-			return fmt.Sprintf("將建立新的 deployment，為 %d 台終態未成功的機器重新開單；不會沿用原本那張單的進度，也不會判斷機器停在哪一步。", eligibility.AffectedTargets)
+			return fmt.Sprintf("Creates a new deployment that opens new jobs for the devices that ended without success: %d. It does not reuse the original job's progress or guess where a device stopped.", eligibility.AffectedTargets)
 		case "abandon":
-			return fmt.Sprintf("將收成 finished；%d 台尚未開單的機器不會再開單。", eligibility.AffectedTargets)
+			return fmt.Sprintf("Closes the deployment as finished. Devices without a job that will not get one: %d.", eligibility.AffectedTargets)
 		}
 	}
 	labels := make([]string, 0, len(eligibility.Blockers))
 	for _, blocker := range eligibility.Blockers {
 		labels = append(labels, DeploymentBlockerLabel(blocker))
 	}
-	return strings.Join(labels, "；")
+	return strings.Join(labels, "; ")
 }
 
 type DeploymentActionEligibilitySet struct {

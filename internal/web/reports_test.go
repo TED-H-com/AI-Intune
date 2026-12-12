@@ -167,14 +167,16 @@ func TestTheTimelinePageSaysWhatEachSourceRead(t *testing.T) {
 		if read.Count == 0 {
 			t.Fatalf("這台機器在 %s 上沒有任何一列，這一頁的那一欄就測不到", read.Source)
 		}
-		if !strings.Contains(body, html.EscapeString(read.Label)) ||
-			!strings.Contains(body, html.EscapeString(read.Evidence)) {
+		label := mustTextOf(t, codeSentence(timelineSourceLabelIDs, read.Source), navigationLocaleTraditionalChinese)
+		evidence := mustTextOf(t, codeSentence(timelineSourceEvidenceIDs, read.Source), navigationLocaleTraditionalChinese)
+		if !strings.Contains(body, html.EscapeString(label)) || !strings.Contains(body, html.EscapeString(evidence)) {
 			t.Errorf("畫面少了來源 %s 的交代", read.Source)
 		}
 	}
 	for _, entry := range result.Entries {
-		if !strings.Contains(body, html.EscapeString(entry.Summary)) {
-			t.Errorf("畫面少了這一列：%s %s", entry.At.Format(time.RFC3339), entry.Summary)
+		summary := mustTextOf(t, timelineEntry(entry).Summary, navigationLocaleTraditionalChinese)
+		if !strings.Contains(body, html.EscapeString(summary)) {
+			t.Errorf("畫面少了這一列：%s %s", entry.At.Format(time.RFC3339), summary)
 		}
 	}
 	if result.Complete && strings.Contains(body, "沒讀完") {
@@ -203,7 +205,7 @@ func TestTheTimelinePageWarnsWhenStateHistoryDidNotReadTheWholeWindow(t *testing
 	body := getInLanguage(t, s, "/machines/"+id+"/timeline", "zh-Hant")
 	for _, want := range []string{
 		"沒讀完",
-		operator.MachineTimelineIncompleteNextStep(operator.MachineTimelineSourceState),
+		mustTextOf(t, codeSentence(timelineSourceNextStepIDs, operator.MachineTimelineSourceState), navigationLocaleTraditionalChinese),
 		"有來源沒讀完這段期間，總數會少算。",
 	} {
 		if !strings.Contains(stripTags(body), want) {
@@ -226,12 +228,13 @@ func TestTheTimelinePageIsOrderedNewestFirst(t *testing.T) {
 	}
 	previous := -1
 	for _, entry := range result.Entries {
-		at := strings.Index(body, html.EscapeString(entry.Summary))
+		summary := mustTextOf(t, timelineEntry(entry).Summary, navigationLocaleTraditionalChinese)
+		at := strings.Index(body, html.EscapeString(summary))
 		if at < 0 {
-			t.Fatalf("畫面上找不到 %q", entry.Summary)
+			t.Fatalf("畫面上找不到 %q", summary)
 		}
 		if at < previous {
-			t.Fatalf("%q 出現在比它舊的列後面", entry.Summary)
+			t.Fatalf("%q 出現在比它舊的列後面", summary)
 		}
 		previous = at
 	}

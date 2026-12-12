@@ -48,7 +48,7 @@ func TestTheAssignedUserOnALinkedLinuxMachineCanOpenATerminal(t *testing.T) {
 	got := catalogueWith(t, service, machineID, now, allGrants(), "42", "42", true)
 	action := actionIn(t, got, MachineActionOpenTerminal)
 	if !action.Available || action.Blocker != "" || action.Situation != "" || action.NextStep != "" ||
-		action.Label != "開啟終端" || action.Effect != MachineActionEffect(MachineActionOpenTerminal) ||
+		action.Label != "Open terminal" || action.Effect != MachineActionEffect(MachineActionOpenTerminal) ||
 		action.Capability != MachineActionCapabilityOperate || action.Surface != MachineActionSurfaceWeb ||
 		action.Confirm != MachineActionConfirmNone || action.Method != "" || action.Path != "" || action.PreviewPath != "" {
 		t.Fatalf("open_terminal=%+v", action)
@@ -135,7 +135,7 @@ func TestAnUnlinkedTerminalBlocksOpenTerminalBeforeTheCap(t *testing.T) {
 	action := actionIn(t, catalogueWith(t, service, machineID, now, allGrants(), "42", "42", false),
 		MachineActionOpenTerminal)
 	if action.Available || action.Blocker != MachineActionBlockerTerminalNotLinked ||
-		action.Situation != "這台的終端連線目前沒有接上 Hub。" ||
+		action.Situation != "This device's terminal connection is not linked to the Hub." ||
 		action.NextStep != MachineActionBlockerNextStep(MachineActionBlockerTerminalNotLinked) {
 		t.Fatalf("unlinked open_terminal=%+v", action)
 	}
@@ -160,7 +160,7 @@ func TestOpenTerminalBlocksAtFourOpenRowsAndIgnoresClosedOnes(t *testing.T) {
 	}
 	full := actionIn(t, catalogueWith(t, service, machineID, now, allGrants(), "42", "42", true),
 		MachineActionOpenTerminal)
-	want := fmt.Sprintf("這台已有 %d 個開啟中的終端，已達上限。", store.MaxOpenAgentSessionsPerMachine)
+	want := fmt.Sprintf("This device has %d open terminals, which is the limit.", store.MaxOpenAgentSessionsPerMachine)
 	if full.Available || full.Blocker != MachineActionBlockerTerminalLimitReached ||
 		full.Situation != want ||
 		full.NextStep != MachineActionBlockerNextStep(MachineActionBlockerTerminalLimitReached) {

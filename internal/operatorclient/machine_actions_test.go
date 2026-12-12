@@ -15,7 +15,7 @@ func machineActionCatalogue(now time.Time) operator.MachineActionCatalogue {
 		Available: 1, Blocked: 1,
 		Actions: []operator.MachineAction{
 			{
-				Kind: operator.MachineActionConnect, Label: "連到這台的 BAT",
+				Kind: operator.MachineActionConnect, Label: "Connect to this device's BAT",
 				Effect: "取得位址並留紀錄。", Capability: operator.MachineActionCapabilityOperate,
 				Surface:   operator.MachineActionSurfaceWeb,
 				Confirm:   operator.MachineActionConfirmNone,
@@ -29,7 +29,7 @@ func machineActionCatalogue(now time.Time) operator.MachineActionCatalogue {
 				Method:  "PUT", Path: "/v1/operator/machines/{id}/lifecycle",
 				PreviewPath: "/v1/operator/machines/{id}/lifecycle-preview",
 				Available:   false, Blocker: operator.MachineActionBlockerActiveJobs,
-				Situation: "這台還有 2 張未結束的工作單。",
+				Situation: "This device has 2 unfinished jobs.",
 				NextStep:  operator.MachineActionBlockerNextStep(operator.MachineActionBlockerActiveJobs),
 			},
 		},
@@ -39,7 +39,7 @@ func machineActionCatalogue(now time.Time) operator.MachineActionCatalogue {
 func openTerminalBlocked(blocker operator.MachineActionBlocker, situation string) operator.MachineAction {
 	return operator.MachineAction{
 		Kind: operator.MachineActionOpenTerminal, Label: "開啟終端",
-		Effect:     "在這台機器上開一個終端，由你直接輸入。關閉或重新整理終端頁、或連線中斷，都會結束終端裡正在執行的工作。",
+		Effect:     "Opens a terminal on this device for you to type in. Closing or refreshing the terminal page, or losing the connection, ends whatever runs in it.",
 		Capability: operator.MachineActionCapabilityOperate,
 		Surface:    operator.MachineActionSurfaceWeb,
 		Confirm:    operator.MachineActionConfirmNone,
@@ -51,8 +51,8 @@ func openTerminalBlocked(blocker operator.MachineActionBlocker, situation string
 func TestMachineActionsClientAcceptsOpenTerminalBlockedByEachNewBlocker(t *testing.T) {
 	now := time.Date(2026, 9, 12, 12, 0, 0, 0, time.UTC)
 	for blocker, situation := range map[operator.MachineActionBlocker]string{
-		operator.MachineActionBlockerTerminalNotLinked:    "這台的終端連線目前沒有接上 Hub。",
-		operator.MachineActionBlockerTerminalLimitReached: "這台已有 4 個開啟中的終端，已達上限。",
+		operator.MachineActionBlockerTerminalNotLinked:    "This device's terminal connection is not linked to the Hub.",
+		operator.MachineActionBlockerTerminalLimitReached: "This device has 4 open terminals, which is the limit.",
 	} {
 		t.Run(string(blocker), func(t *testing.T) {
 			body := machineActionCatalogue(now)
@@ -81,7 +81,7 @@ func TestMachineActionsClientRefusesOpenTerminalWhoseNextStepDoesNotMatch(t *tes
 	} {
 		t.Run(string(blocker), func(t *testing.T) {
 			body := machineActionCatalogue(now)
-			action := openTerminalBlocked(blocker, "這台的終端連線目前沒有接上 Hub。")
+			action := openTerminalBlocked(blocker, "This device's terminal connection is not linked to the Hub.")
 			action.NextStep = operator.MachineActionBlockerNextStep(operator.MachineActionBlockerRetired)
 			body.Actions = []operator.MachineAction{body.Actions[0], action, body.Actions[1]}
 			body.Blocked = 2

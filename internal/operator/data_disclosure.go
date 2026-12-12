@@ -41,11 +41,11 @@ const (
 func DataSourceSentence(source DataSource) string {
 	switch source {
 	case DataSourceMachine:
-		return "機器自己送上來的。"
+		return "Sent by the device itself."
 	case DataSourceHub:
-		return "Hub 自己量到或判定的。"
+		return "Measured or judged by the Hub itself."
 	case DataSourceOperator:
-		return "操作員輸入或按下去留下的。"
+		return "Entered or triggered by operators."
 	default:
 		return ""
 	}
@@ -80,16 +80,16 @@ func DataRetentionSentence(retention DataRetention) string {
 	var head string
 	switch retention.Kind {
 	case DataRetentionTimed:
-		head = fmt.Sprintf("留 %d 天，每一組最新的那一列永遠留著。", retention.Days)
+		head = fmt.Sprintf("Kept %d days; the newest row of each group is always kept.", retention.Days)
 	case DataRetentionUsagePolicy:
 		return "Usage policy retention: daily contributions, accounts and receipts use DailyRetentionDays; windows use WindowRetentionDays; sessions, jobs, recommendations and usage approvals use SessionRetentionDays. Snoozed recommendations and their current approvals remain until SessionRetentionDays after reopen_at. File replay checkpoints remain; task labels are not stored."
 	case DataRetentionKept:
-		head = "不按時間清。"
+		head = "Not removed by age."
 	default:
 		return ""
 	}
 	if retention.RingRows > 0 {
-		return fmt.Sprintf("%s%s只留最近 %d 筆。",
+		return fmt.Sprintf("%s %s: only the latest %d are kept.",
 			head, retention.RingSubject, retention.RingRows)
 	}
 	return head
@@ -102,11 +102,11 @@ func DataRetentionSentence(retention DataRetention) string {
 func DataRetirementSentence(retention DataRetention) string {
 	switch retention.Kind {
 	case DataRetentionTimed:
-		return "退役不刪列，但不再有新的一列；現有的照上面那個天數自然到期。"
+		return "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above."
 	case DataRetentionUsagePolicy:
 		return "Expired usage rows continue to be pruned after retirement; file replay checkpoints remain."
 	case DataRetentionKept:
-		return "退役不刪列，也不再有新的一列；現有的留著。"
+		return "Retirement deletes no rows and no new rows arrive; existing rows are kept."
 	default:
 		return ""
 	}
@@ -163,9 +163,9 @@ type DataCategory struct {
 // 取值都受控；自由文字是別人寫的，長度不受控，內容也不受控。
 func DataFreeTextSentence(freeText string) string {
 	if freeText == "" {
-		return "沒有自由文字，每一格都是 Hub 自己的詞彙。"
+		return "No free text; every field uses the Hub's own vocabulary."
 	}
-	return "含自由文字：" + freeText
+	return "Contains free text: " + freeText
 }
 
 type dataCategoryShape struct {
@@ -188,11 +188,11 @@ var dataCategoryOrder = []DataCategoryKey{
 
 var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	DataCategoryObservedLatest: {
-		title:    "最新觀測",
-		holds:    "每台機器、kind 與 subject 的最新一筆觀測，包含原始 payload 與兩個時鐘。不按時間清除；機器移除時一併移除。",
+		title:    "Latest observations",
+		holds:    "The latest observation for each device, kind and subject, with its raw payload and both clocks. Not removed by age; removed with the device.",
 		source:   DataSourceMachine,
 		tables:   []string{"observed_latest"},
-		freeText: "最新觀測 payload（機器送上來的原文）。",
+		freeText: "Latest observation payloads (the device's own text).",
 		path:     "/machines",
 	},
 	DataCategoryUsageRecords: {
@@ -214,81 +214,81 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		path:     "/machines",
 	},
 	DataCategoryRegistry: {
-		title:  "名冊",
-		holds:  "這台機器的顯示名稱、主機名稱、作業系統、架構、Tailscale 位址、執行身分、通道，以及進名冊與退役的時刻。",
+		title:  "Registry",
+		holds:  "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, when it was enrolled and retired, and when its Agent credential was issued, rotated or revoked. Credentials are kept only as hashes.",
 		source: DataSourceOperator,
 		tables: []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials"},
 		// notes 是人自己打的備忘。
-		freeText: "名冊備註（人自己打的）。",
+		freeText: "Registry notes (typed by people).",
 		path:     "/machines",
 	},
 	DataCategoryIdentity: {
-		title:  "機器身分線索",
-		holds:  "機器自報的 machine-id 線索，以及它被看到幾次、第一次與最後一次是什麼時候。",
+		title:  "Device identity hints",
+		holds:  "The machine-id hints the device reports, how many times each was seen, and when it was first and last seen.",
 		source: DataSourceMachine,
 		tables: []string{"machine_identity_hints"},
 		path:   "/machines",
 	},
 	DataCategoryCheckins: {
-		title:  "報到",
-		holds:  "每兩分鐘一筆：agent 版本、開機識別、序號、開機時長、磁碟剩餘與總量、觀測年齡、時鐘偏移、設定摘要，以及該次報到明示的固定工作原語能力。",
+		title:  "Check-ins",
+		holds:  "One every two minutes: agent version, boot ID, sequence number, uptime, free and total disk, observation age, clock skew, configuration digest, and the fixed job primitives that check-in declares.",
 		source: DataSourceMachine,
 		tables: []string{"machine_checkins", "machine_job_capabilities"},
 		path:   "/machines",
 	},
 	DataCategoryObservations: {
-		title:    "觀測",
-		holds:    "agent 量到的每一件事，照 kind 與 subject 分格；payload 是機器送上來的原文。",
+		title:    "Observations",
+		holds:    "Everything the agent measures, by kind and subject; each payload is the device's own text.",
 		source:   DataSourceMachine,
 		tables:   []string{"observed_state"},
-		freeText: "觀測 payload（機器送上來的原文，內容與長度都不受 Hub 控制）。",
+		freeText: "Observation payloads (the device's own text; the Hub controls neither content nor length).",
 		path:     "/reports/changes",
 	},
 	DataCategoryTickets: {
-		title:    "票證使用量",
-		holds:    "每一個 provider 的佔用觀測：回合、token 量、最後一次成功與失敗、模型名稱。",
+		title:    "Ticket usage",
+		holds:    "Usage observations for each provider: turns, token counts, last success and failure, and model name.",
 		source:   DataSourceMachine,
 		tables:   []string{"ticket_occupancy_observation"},
-		freeText: "佔用證據、最後一次的錯誤原文與模型名稱。",
+		freeText: "Usage evidence, the last error as written, and model names.",
 		path:     "/reports/tickets",
 	},
 	DataCategoryCredentials: {
-		title:    "憑證狀態",
-		holds:    "每一個 provider 的憑證狀態、回報的到期時刻、最後一次續期與真正用到的時刻、驗證方式。",
+		title:    "Credential status",
+		holds:    "Each provider's credential status, reported expiry, last renewal and last actual use, and how it was verified.",
 		source:   DataSourceMachine,
 		tables:   []string{"credential_on_machine", "credential_ledger_event"},
-		freeText: "最後一次的錯誤原文與人留的備註。⚠ 憑證本身不存，只存狀態。",
+		freeText: "The last error as written and notes people left. Credentials themselves are not stored, only their status.",
 		path:     "/machines",
 	},
 	DataCategoryVerifications: {
-		title:    "驗證證據",
-		holds:    "每一次驗證的規則、離開碼、通過與否、產生它的是誰、Hub 什麼時候收到。",
+		title:    "Verification evidence",
+		holds:    "Each verification's rule, exit code and result, who produced it, and when the Hub received it.",
 		source:   DataSourceMachine,
 		tables:   []string{"verification_results"},
-		freeText: "驗證指令，以及 stdout 與 stderr 的摘錄。",
+		freeText: "Verification commands and excerpts of stdout and stderr.",
 		path:     "/jobs",
 	},
 	DataCategoryState: {
-		title:    "狀態判定",
-		holds:    "Hub 判定這台進入哪一個狀態、什麼時候進去、什麼時候離開。離線通知每台最多保留一筆事件與送達狀態，直到復原或退役。",
+		title:    "Health state",
+		holds:    "Which state the Hub judged the device to be in, and when it entered and left it. Offline alerts keep at most one event and its delivery status per device until it recovers or retires.",
 		source:   DataSourceHub,
 		tables:   []string{"machine_state_history", "machine_state_transition_events", "machine_offline_alerts"},
-		freeText: "判定理由（Hub 自己寫的句子，長度不設上限）。",
+		freeText: "Judgement reasons (sentences the Hub writes, with no length limit).",
 		path:     "/machines",
 	},
 	DataCategoryWorkload: {
-		title:  "工作負載證據",
-		holds:  "Hub 從觀測推出的工作負載判決：OpenClaw 在不在、跑的是哪一版、對到哪一份原則。",
+		title:  "Workload evidence",
+		holds:  "Workload verdicts the Hub derives from observations: whether OpenClaw is present, which version runs, and which policy it matches.",
 		source: DataSourceHub,
 		tables: []string{"workload_observation_witness", "workload_observation_evidence"},
 		path:   "/machines",
 	},
 	DataCategoryCanary: {
-		title:    "沉默失敗",
-		holds:    "Hub 判定這台在活著的情況下沒有把事情做完，以及它從什麼時候開始這樣。",
+		title:    "Silent failures",
+		holds:    "When the Hub judged that the device is alive but not finishing its work, and since when.",
 		source:   DataSourceHub,
 		tables:   []string{"canary_silent_failures"},
-		freeText: "判定理由（Hub 自己寫的句子）。",
+		freeText: "Judgement reasons (sentences the Hub writes).",
 		path:     "/deployments",
 	},
 	DataCategoryLoops: {
@@ -299,37 +299,37 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		path:   "/attention/loops",
 	},
 	DataCategoryJobs: {
-		title:  "工作單",
-		holds:  "派給這台的每一張工作單：狀態、修訂號、租約、逾時、產出物摘要，以及它屬於哪一次部署的哪一批。 New disk setup jobs retain approved identity, settings, state and result without automatic pruning; view them on the machine Disks panel.",
+		title:  "Jobs",
+		holds:  "Every job sent to this device: state, revision, lease, timeout and artifact digest, and which batch of which deployment it belongs to. New disk setup jobs keep the approved identity, settings, state and result without automatic pruning; view them on the device's Disks panel.",
 		source: DataSourceOperator,
 		tables: []string{"jobs", "deployment_targets", "disk_setup_jobs"},
 		path:   "/jobs",
 	},
 	DataCategoryDiskClean: {
-		title:    "磁碟清理",
-		holds:    "清理摘要、指派、批准、私密報告、精確 manifest、隔離與還原、到期工作、計時器證據、權責、canary 及告警。報告和壓力紀錄 30 天、未完成上傳 24 小時；計時器歷史最多 10 筆及 14 天並保留最新證據、已清除告警及 canary 90 天、通知預算 48 小時。 Growth samples: 25h by Hub receipt; latest mount rates retained until replaced, unknown after 15m.",
+		title:    "Disk cleanup",
+		holds:    "Cleanup summaries, assignments, approvals, private reports, exact manifests, quarantine and restore, expiry jobs, timer evidence, ownership, canaries and alerts. Reports and pressure records are kept 30 days and incomplete uploads 24 hours; timer history keeps at most 10 entries and 14 days plus the latest evidence; cleared alerts and canaries 90 days; notification budgets 48 hours. Growth samples are kept 25 hours by Hub receipt; latest mount rates are kept until replaced, unknown after 15 minutes.",
 		source:   DataSourceHub,
 		tables:   []string{"disk_reports", "disk_deep_trigger_slots", "ops_approvals", "ops_manifests", "disk_quarantine", "disk_action_receipts", "disk_action_items", "disk_expiry_jobs", "maintenance_summaries", "maintenance_rollout_targets", "maintenance_assignments", "maintenance_alert_state", "disk_timer_observations", "disk_timer_ingestion", "disk_ownership", "disk_alerts", "disk_alert_delivery_reservations", "disk_canary_days", "disk_growth_samples", "disk_growth_evidence"},
-		freeText: "摘要裡的主機名稱、使用者、attention、分類備註、報告路徑與告警確認理由。",
+		freeText: "Hostnames, users, attention notes, category notes, report paths and alert acknowledgement reasons in summaries.",
 		path:     "/tenant/maintenance",
 	},
 	DataCategoryAssignments: {
-		title:    "指派",
-		holds:    "指到這台的設定檔與票證：指派時刻、指派的人、設定檔摘要。Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) are retained until explicitly removed. They have no routing behavior. Readiness: host_readiness_config, fleet_readiness_profile. fleet_host_profile: shared Linux setup. Sign-in metadata and logout dedup state kept; login URLs, codes and credentials are not stored.",
+		title:    "Assignments",
+		holds:    "Profiles and tickets assigned to this device: when, by whom, and the profile digest. Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) are kept until explicitly removed; they route nothing. Readiness: host_readiness_config, fleet_readiness_profile. fleet_host_profile: shared Linux setup. Sign-in metadata and logout deduplication state are kept; sign-in URLs, codes and credentials are not stored.",
 		source:   DataSourceOperator,
 		tables:   []string{"machine_profile_assignments", "ticket_static_assignment", "channel_bindings", "channel_bots", "host_readiness_config", "fleet_host_profile", "signin_sessions", "signin_notification_state"},
 		freeText: "Bot inventory names, token references and notes; resolved tokens are not stored.",
 		path:     "/machines/configuration",
 	},
 	DataCategoryAudit: {
-		title:       "稽核記錄",
-		holds:       "每一次對這台機器的操作，以及獲准的即時 session：動作、結果、來源位址、Tailscale 節點與使用者、權限判定、開啟與關閉時刻。",
+		title:       "Audit log",
+		holds:       "Every operation on this device and every approved live session: action, outcome, source address, Tailscale node and user, permission decision, and when it opened and closed.",
 		source:      DataSourceOperator,
 		tables:      []string{"audit_log", "agent_sessions"},
-		freeText:    "操作理由、session 關閉原因、請求細節與 User-Agent。⚠ 這一類存的是操作員的身分，不是機器的。",
+		freeText:    "Operation reasons, session close reasons, request details and User-Agent. This category stores operator identities, not device identities.",
 		path:        "/audit",
 		ringRows:    store.OperatorDenialAuditLimit,
-		ringSubject: "被拒絕的請求",
+		ringSubject: "Denied requests",
 	},
 }
 
@@ -575,18 +575,18 @@ func MachineDataCSV(result MachineDataResult) ReportCSVDocument {
 	document := ReportCSVDocument{
 		Filename: "ai-intune-data-" + result.MachineID + ".csv",
 		Columns: []ReportCSVColumn{
-			{Key: "category", Header: "類別"},
-			{Key: "source", Header: "來源"},
-			{Key: "tables", Header: "表"},
-			{Key: "rows", Header: "列數"},
-			{Key: "undated_rows", Header: "沒有時刻的列數"},
-			{Key: "oldest", Header: "最舊"},
-			{Key: "newest", Header: "最新"},
-			{Key: "retention", Header: "留多久"},
-			{Key: "cutoff_at", Header: "現在的清除界線"},
-			{Key: "retirement", Header: "退役之後"},
-			{Key: "free_text", Header: "自由文字"},
-			{Key: "holds", Header: "留的是什麼"},
+			{Key: "category", Header: "Category"},
+			{Key: "source", Header: "Source"},
+			{Key: "tables", Header: "Tables"},
+			{Key: "rows", Header: "Rows"},
+			{Key: "undated_rows", Header: "Undated rows"},
+			{Key: "oldest", Header: "Oldest"},
+			{Key: "newest", Header: "Newest"},
+			{Key: "retention", Header: "Kept for"},
+			{Key: "cutoff_at", Header: "Current cutoff"},
+			{Key: "retirement", Header: "After retirement"},
+			{Key: "free_text", Header: "Free text"},
+			{Key: "holds", Header: "What it holds"},
 		},
 	}
 	for _, measured := range result.Categories {

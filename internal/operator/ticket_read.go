@@ -284,23 +284,23 @@ func (result TicketReadResult) TotalErrorRuns() int {
 // cannot become a spreadsheet formula when the export is opened.
 // TicketCSV 是票證使用量的匯出。它走 ReportCSV，跟每一份匯出共用同一套欄位
 // 檢查、同一種時間寫法與同一道公式防護。
-// ⚠ 欄名寫的是「距上次跑完」不是「距上次成功」——我們沒有成功這個資料。
+// ⚠ 欄名寫的是「Since last completed run」不是「since last success」——我們沒有成功這個資料。
 func TicketCSV(result TicketReadResult) ReportCSVDocument {
 	doc := ReportCSVDocument{
 		Filename: "ai-intune-ticket-usage.csv",
 		Columns: []ReportCSVColumn{
 			{Key: "provider_ref", Header: "provider_ref"},
-			{Key: "provider", Header: "provider（上游文字）"},
-			{Key: "machines", Header: "機器"},
-			{Key: "agents", Header: "代理程式數"},
-			{Key: "runs", Header: "跑完回合"},
-			{Key: "peak_per_hour", Header: "尖峰每小時"},
-			{Key: "peak_hour", Header: "尖峰時段（UTC）"},
-			{Key: "since_last_run", Header: "距上次跑完"},
-			{Key: "last_run_at", Header: "上次跑完（UTC）"},
-			{Key: "error_runs", Header: "有錯誤的回合"},
-			{Key: "top_error", Header: "最常見的錯誤原文"},
-			{Key: "evidence_truncated", Header: "證據截斷"},
+			{Key: "provider", Header: "Provider (upstream text)"},
+			{Key: "machines", Header: "Devices"},
+			{Key: "agents", Header: "Agents"},
+			{Key: "runs", Header: "Completed runs"},
+			{Key: "peak_per_hour", Header: "Peak per hour"},
+			{Key: "peak_hour", Header: "Peak hour (UTC)"},
+			{Key: "since_last_run", Header: "Since last completed run"},
+			{Key: "last_run_at", Header: "Last completed run (UTC)"},
+			{Key: "error_runs", Header: "Runs with errors"},
+			{Key: "top_error", Header: "Most common error (as written)"},
+			{Key: "evidence_truncated", Header: "Evidence truncated"},
 		},
 	}
 	for _, item := range result.Items {
@@ -328,14 +328,14 @@ func TicketCSV(result TicketReadResult) ReportCSVDocument {
 
 func humanTicketDuration(value time.Duration) string {
 	if value < 0 {
-		return "agent 時間晚於 Hub 評估時間"
+		return "agent time is later than the Hub evaluation time"
 	}
 	switch {
 	case value < time.Hour:
-		return fmt.Sprintf("%d 分鐘", int(value.Minutes()))
+		return reportCount(int(value.Minutes()), "minute")
 	case value < 48*time.Hour:
-		return fmt.Sprintf("%d 小時", int(value.Hours()))
+		return reportCount(int(value.Hours()), "hour")
 	default:
-		return fmt.Sprintf("%d 天", int(value.Hours()/24))
+		return reportCount(int(value.Hours()/24), "day")
 	}
 }

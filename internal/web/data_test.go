@@ -13,13 +13,17 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
+// The English page says every category in the operator's own words, the ones
+// the API and the CSV carry; the Traditional Chinese page says the same
+// categories in the catalog's Chinese.
 func TestTheDisclosurePageNamesEveryCategoryAndWhatItHolds(t *testing.T) {
 	s, _ := newServer(t)
-	rec := getWithLanguage(t, s, "/tenant/data", nil, "zh-Hant")
+	rec := getWithLanguage(t, s, "/tenant/data", nil, "en")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	body := html.UnescapeString(rec.Body.String())
+	chineseBody := html.UnescapeString(getWithLanguage(t, s, "/tenant/data", nil, "zh-Hant").Body.String())
 	disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -33,8 +37,14 @@ func TestTheDisclosurePageNamesEveryCategoryAndWhatItHolds(t *testing.T) {
 				t.Errorf("%s 少了 %q", category.Key, want)
 			}
 		}
+		row := dataCategoryTextOf(category)
+		for _, part := range []displayText{row.Title, row.Holds, row.Source, row.Retention, row.Retirement, row.FreeTextSentence} {
+			if want := mustTextOf(t, part, navigationLocaleTraditionalChinese); !strings.Contains(chineseBody, want) {
+				t.Errorf("%s 的中文頁少了 %q", category.Key, want)
+			}
+		}
 	}
-	if !strings.Contains(body, "保留期的數字讀的是這個 Hub 現行的設定") {
+	if !strings.Contains(chineseBody, "保留期的數字讀的是這個 Hub 現行的設定") {
 		t.Error("這一頁沒有講出那些天數是從哪裡來的")
 	}
 }
@@ -86,7 +96,8 @@ func TestTheMachineDataPageCountsEveryCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, measured := range result.Categories {
-		if !strings.Contains(body, measured.Category.Title) {
+		title := mustTextOf(t, dataCategoryTextOf(measured.Category).Title, navigationLocaleTraditionalChinese)
+		if !strings.Contains(body, title) {
 			t.Errorf("畫面少了 %s", measured.Category.Key)
 		}
 	}
@@ -169,15 +180,17 @@ func TestTheSummaryCountsMatchTheTablesBelowThem(t *testing.T) {
 	}
 	section := body[strings.Index(body, "id=\"free-text\""):]
 	for _, category := range freeText {
-		if !strings.Contains(section, category.FreeText) {
-			t.Errorf("自由文字那一節少了 %s 的 %q", category.Key, category.FreeText)
+		want := mustTextOf(t, dataCategoryTextOf(category).FreeText, navigationLocaleTraditionalChinese)
+		if !strings.Contains(section, want) {
+			t.Errorf("自由文字那一節少了 %s 的 %q", category.Key, want)
 		}
 	}
 	for _, measured := range result.Categories {
 		if measured.Category.FreeText != "" {
 			continue
 		}
-		if strings.Contains(section, ">"+measured.Category.Title+"<") {
+		title := mustTextOf(t, dataCategoryTextOf(measured.Category).Title, navigationLocaleTraditionalChinese)
+		if strings.Contains(section, ">"+title+"<") {
 			t.Errorf("%s 沒有自由文字，卻被列在自由文字那一節", measured.Category.Key)
 		}
 	}
@@ -208,7 +221,7 @@ func TestTheMachineDataCSVExportsExactlyWhatIsOnThePage(t *testing.T) {
 	if len(rows) != len(operator.DataCategoryKeys())+1 {
 		t.Fatalf("CSV 有 %d 列（含表頭），類別有 %d 類", len(rows), len(operator.DataCategoryKeys()))
 	}
-	if rows[0][0] != "類別" || rows[0][len(rows[0])-1] != "留的是什麼" {
+	if rows[0][0] != "Category" || rows[0][len(rows[0])-1] != "What it holds" {
 		t.Fatalf("表頭=%v", rows[0])
 	}
 }

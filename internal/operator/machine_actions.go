@@ -112,22 +112,22 @@ type machineActionShape struct {
 // 只有可用性會隨機器改變。
 var machineActionShapes = map[MachineActionKind]machineActionShape{
 	MachineActionConnect: {
-		label:      "連到這台的 BAT",
-		effect:     "取得這台的 bat-server 位址並留下一筆動作紀錄；機器本身不變。",
+		label:      "Connect to this device's BAT",
+		effect:     "Gets this device's bat-server address and records the action. The device does not change.",
 		capability: MachineActionCapabilityOperate,
 		surface:    MachineActionSurfaceWeb,
 		confirm:    MachineActionConfirmNone,
 	},
 	MachineActionOpenTerminal: {
-		label:      "開啟終端",
-		effect:     "在這台機器上開一個終端，由你直接輸入。關閉或重新整理終端頁、或連線中斷，都會結束終端裡正在執行的工作。",
+		label:      "Open terminal",
+		effect:     "Opens a terminal on this device for you to type in. Closing or refreshing the terminal page, or losing the connection, ends whatever runs in it.",
 		capability: MachineActionCapabilityOperate,
 		surface:    MachineActionSurfaceWeb,
 		confirm:    MachineActionConfirmNone,
 	},
 	MachineActionDiagnosticNoop: {
-		label:      "開一張診斷工作單",
-		effect:     "開一張不改任何設定的工作單，走完整條派工與回報路徑。",
+		label:      "Open a diagnostic job",
+		effect:     "Opens a job that changes no settings and runs the whole dispatch and report path.",
 		capability: MachineActionCapabilityOperate,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "POST", path: "/v1/operator/machines/{id}/diagnostic-noop-jobs",
@@ -135,8 +135,8 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionRename: {
-		label:       "重新命名",
-		effect:      "改 Hub 名冊名稱與名稱型 expectations；machine ID、agent 與機器上的 hostname 都不變。",
+		label:       "Rename",
+		effect:      "Changes the Hub registry name and name-based expectations. The device ID, the agent, and the device's hostname stay the same.",
 		capability:  MachineActionCapabilityAdmin,
 		surface:     MachineActionSurfaceOperatorAPI,
 		method:      "PUT",
@@ -145,8 +145,8 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionNotes: {
-		label:       "編輯名冊備註",
-		effect:      "更新 Hub 名冊中的人工備註；機器設定與 agent 不變。",
+		label:       "Edit registry notes",
+		effect:      "Updates the notes in the Hub registry. The device settings and the agent do not change.",
 		capability:  MachineActionCapabilityAdmin,
 		surface:     MachineActionSurfaceOperatorAPI,
 		method:      "PUT",
@@ -155,16 +155,16 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionChannel: {
-		label:      "指派部署通道",
-		effect:     "改變這台會領到哪一批部署；已在跑的工作單不受影響。",
+		label:      "Assign deployment channel",
+		effect:     "Changes which deployments this device receives. Jobs already running are not affected.",
 		capability: MachineActionCapabilityAdmin,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "PUT", path: "/v1/operator/machines/{id}/channel",
 		confirm: MachineActionConfirmDisplayName,
 	},
 	MachineActionRevokeEnrollToken: {
-		label:      "撤銷註冊票",
-		effect:     "讓還沒兌換的註冊票失效；名冊列與已發出的 agent 憑證都不動。",
+		label:      "Revoke enrollment ticket",
+		effect:     "Invalidates the unused enrollment ticket. The registry entry and issued agent credentials stay unchanged.",
 		capability: MachineActionCapabilityAdmin,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "POST", path: "/v1/operator/machines/{id}/enrollment-token/revocations",
@@ -172,8 +172,8 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		confirm:     MachineActionConfirmNone,
 	},
 	MachineActionRetire: {
-		label:      "退役",
-		effect:     "退出分母、拒絕這台的 agent 驗證；名冊、歷史、通道與憑證都保留。",
+		label:      "Retire",
+		effect:     "Removes the device from the device total and rejects its agent. The registry entry, history, channel, and credentials are kept.",
 		capability: MachineActionCapabilityAdmin,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "PUT", path: "/v1/operator/machines/{id}/lifecycle",
@@ -181,8 +181,8 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionRestore: {
-		label:      "恢復管理",
-		effect:     "放回分母、恢復這台的 agent 驗證；退役期間的歷史都還在。",
+		label:      "Restore management",
+		effect:     "Returns the device to the device total and accepts its agent again. History from while it was retired is kept.",
 		capability: MachineActionCapabilityAdmin,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "PUT", path: "/v1/operator/machines/{id}/lifecycle",
@@ -216,21 +216,21 @@ func MachineActionEffect(kind MachineActionKind) string {
 func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 	switch blocker {
 	case MachineActionBlockerRetired:
-		return "先恢復管理，這台才會回到分母裡。"
+		return "Restore management to bring it back into the device total."
 	case MachineActionBlockerNeverReported:
-		return "等它第一次報到。"
+		return "Wait for its first check-in."
 	case MachineActionBlockerExecutionUnknown:
-		return "等下一次報到帶回 agent 的工作單開關。"
+		return "Wait for the next check-in to report the agent's job setting."
 	case MachineActionBlockerExecutionDisabled:
-		return "在那台上開啟 agent 的工作單執行。"
+		return "Turn on job execution in the agent on that device."
 	case MachineActionBlockerActiveJobs:
-		return "等未結束的工作單收尾，或到工作單頁處理掉。"
+		return "Wait for the unfinished jobs to end, or resolve them on the Jobs page."
 	case MachineActionBlockerNoConnectAddress:
-		return "等 agent 回報 bat-server 的監聽位址。"
+		return "Wait for the agent to report the bat-server listening address."
 	case MachineActionBlockerTerminalNotLinked:
-		return "確認這台機器上的 agent 與 bat-server 都在執行。"
+		return "Check that the agent and bat-server are running on this device."
 	case MachineActionBlockerTerminalLimitReached:
-		return "先關閉其中一個終端的分頁。"
+		return "Close one of the terminal tabs first."
 	default:
 		return credentialActionBlockerNextStep(blocker)
 	}
@@ -386,7 +386,7 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 	if !req.Connect.Available {
 		out[MachineActionConnect] = machineActionVerdict{
 			blocker:   MachineActionBlockerNoConnectAddress,
-			situation: "這台還沒給出可以連過去的 bat-server 位址。",
+			situation: "This device has not reported a bat-server address to connect to.",
 		}
 	}
 
@@ -438,7 +438,7 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 		}
 		out[MachineActionRevokeEnrollToken] = machineActionVerdict{
 			blocker:   MachineActionBlockerNoPendingToken,
-			situation: "這台沒有還沒兌換的註冊票。",
+			situation: "This device has no unused enrollment ticket.",
 		}
 	}
 
@@ -505,7 +505,7 @@ func (s *Service) openTerminalVerdict(req MachineActionsRequest) (machineActionV
 	if !req.TerminalLinked {
 		return machineActionVerdict{
 			blocker:   MachineActionBlockerTerminalNotLinked,
-			situation: "這台的終端連線目前沒有接上 Hub。",
+			situation: "This device's terminal connection is not linked to the Hub.",
 		}, true, nil
 	}
 	count, err := s.store.OpenAgentSessionCount(machineID)
@@ -515,7 +515,7 @@ func (s *Service) openTerminalVerdict(req MachineActionsRequest) (machineActionV
 	if count >= store.MaxOpenAgentSessionsPerMachine {
 		return machineActionVerdict{
 			blocker:   MachineActionBlockerTerminalLimitReached,
-			situation: fmt.Sprintf("這台已有 %d 個開啟中的終端，已達上限。", count),
+			situation: "This device has " + reportCount(count, "open terminal") + ", which is the limit.",
 		}, true, nil
 	}
 	return machineActionVerdict{}, true, nil
@@ -525,21 +525,21 @@ func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, ac
 	switch blocker {
 	case store.OperatorDiagnosticNoopBlockerRetired:
 		return machineActionVerdict{
-			blocker: MachineActionBlockerRetired, situation: "這台已經退役。",
+			blocker: MachineActionBlockerRetired, situation: "This device is retired.",
 		}, nil
 	case store.OperatorDiagnosticNoopBlockerNeverReported:
 		return machineActionVerdict{
-			blocker: MachineActionBlockerNeverReported, situation: "這台從來沒有報到過。",
+			blocker: MachineActionBlockerNeverReported, situation: "This device has never checked in.",
 		}, nil
 	case store.OperatorDiagnosticNoopBlockerExecutionUnknown:
 		return machineActionVerdict{
 			blocker:   MachineActionBlockerExecutionUnknown,
-			situation: "Hub 還不知道這台的 agent 有沒有開工作單執行。",
+			situation: "The Hub does not know yet whether this device's agent runs jobs.",
 		}, nil
 	case store.OperatorDiagnosticNoopBlockerExecutionDisabled:
 		return machineActionVerdict{
 			blocker:   MachineActionBlockerExecutionDisabled,
-			situation: "這台的 agent 關掉了工作單執行。",
+			situation: "Job execution is turned off in this device's agent.",
 		}, nil
 	case store.OperatorDiagnosticNoopBlockerNonterminalJob:
 		return machineActionVerdict{
@@ -553,11 +553,11 @@ func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, ac
 
 func machineRetiredSituation(lifecycle MachineLifecycleReadResult) string {
 	if lifecycle.RetiredAt == nil {
-		return "這台已經退役。"
+		return "This device is retired."
 	}
-	return "這台在 " + lifecycle.RetiredAt.Local().Format("2006-01-02 15:04") + " 退役。"
+	return "This device was retired on " + lifecycle.RetiredAt.Local().Format("2006-01-02 15:04") + "."
 }
 
 func activeJobsSituation(count int64) string {
-	return fmt.Sprintf("這台還有 %d 張未結束的工作單。", count)
+	return "This device has " + reportCount(int(count), "unfinished job") + "."
 }

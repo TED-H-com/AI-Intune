@@ -825,7 +825,7 @@ func TestConnectUndecodableObservationFailsClosedWithoutRenderingRawPayload(t *t
 	}
 	entries, err := st.Audit(id, 10)
 	if err != nil || len(entries) != 1 || entries[0].OK ||
-		!strings.Contains(entries[0].Detail, "typed") || strings.Contains(entries[0].Detail, "PRIVATE_BAT_ARGV") {
+		!strings.Contains(entries[0].Detail, "usable address") || strings.Contains(entries[0].Detail, "PRIVATE_BAT_ARGV") {
 		t.Fatalf("invalid BAT audit=%+v err=%v", entries, err)
 	}
 }

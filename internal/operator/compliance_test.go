@@ -15,15 +15,15 @@ func TestComplianceGraceLabelNamesEveryOperatorFacingStep(t *testing.T) {
 		seconds int
 		want    string
 	}{
-		{seconds: 0, want: "判定不符合就立即生效"},
-		{seconds: 1, want: "連續不符合 1 秒後生效"},
-		{seconds: 59, want: "連續不符合 59 秒後生效"},
-		{seconds: 60, want: "連續不符合 1 分鐘後生效"},
-		{seconds: 3599, want: "連續不符合 3599 秒後生效"},
-		{seconds: 3600, want: "連續不符合 1 小時後生效"},
-		{seconds: 5400, want: "連續不符合 90 分鐘後生效"},
-		{seconds: 82800, want: "連續不符合 23 小時後生效"},
-		{seconds: 86400, want: "連續不符合 1 天後生效"},
+		{seconds: 0, want: "applies as soon as the device is noncompliant"},
+		{seconds: 1, want: "applies after 1 sec of continuous noncompliance"},
+		{seconds: 59, want: "applies after 59 sec of continuous noncompliance"},
+		{seconds: 60, want: "applies after 1 min of continuous noncompliance"},
+		{seconds: 3599, want: "applies after 3599 sec of continuous noncompliance"},
+		{seconds: 3600, want: "applies after 1 hour of continuous noncompliance"},
+		{seconds: 5400, want: "applies after 90 min of continuous noncompliance"},
+		{seconds: 82800, want: "applies after 23 hours of continuous noncompliance"},
+		{seconds: 86400, want: "applies after 1 day of continuous noncompliance"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.want, func(t *testing.T) {

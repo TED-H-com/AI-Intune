@@ -116,7 +116,7 @@ func (s *Service) PublishCompliancePolicy(req CompliancePolicyPublishRequest) (C
 	})
 	s.recordSettingFallback(req.Actor, store.AuditCompliancePolicy, req.PolicyID,
 		req.Reason, req.IdempotencyKey, digest, result.Audited, result.Replayed,
-		"沒有再次發佈新的 revision", err)
+		"no new revision was published", err)
 	return result, err
 }
 
@@ -168,7 +168,7 @@ func (s *Service) PreviewComplianceAssignment(req ComplianceAssignmentPreviewReq
 		if errors.Is(err, store.ErrCompliancePolicyNotFound) {
 			return ComplianceAssignmentPreviewResult{}, &store.OperatorRequestError{
 				Code:   store.OperatorCodeCompliancePolicyNotFound,
-				Detail: "找不到合規性原則 " + req.PolicyID + "；先發佈它，再指派",
+				Detail: "Compliance policy " + req.PolicyID + " is not published. Publish it, then assign it.",
 			}
 		}
 		return ComplianceAssignmentPreviewResult{}, err
@@ -183,7 +183,7 @@ func (s *Service) PreviewComplianceAssignment(req ComplianceAssignmentPreviewReq
 	if chosen == nil {
 		return ComplianceAssignmentPreviewResult{}, &store.OperatorRequestError{
 			Code: store.OperatorCodeCompliancePolicyNotFound,
-			Detail: fmt.Sprintf("%s 沒有 revision %d；目前最新的是 %d",
+			Detail: fmt.Sprintf("%s has no revision %d. The latest is %d.",
 				req.PolicyID, req.Revision, revs[0].Revision),
 		}
 	}
@@ -229,7 +229,7 @@ func (s *Service) AssignCompliancePolicy(req ComplianceAssignmentRequest) (Compl
 	})
 	s.recordSettingFallback(req.Actor, store.AuditComplianceAssign,
 		string(req.Scope)+":"+req.ScopeID, req.Reason, req.IdempotencyKey, digest,
-		result.Audited, result.Replayed, "沒有再次寫入指派", err)
+		result.Audited, result.Replayed, "the assignment was not written again", err)
 	return result, err
 }
 
@@ -384,19 +384,19 @@ func describeActions(p compliance.Policy) []ComplianceAction {
 // to the action: when it starts, not how many seconds it is.
 func complianceGraceLabel(seconds int) string {
 	if seconds <= 0 {
-		return "判定不符合就立即生效"
+		return "applies as soon as the device is noncompliant"
 	}
 	d := time.Duration(seconds) * time.Second
+	length := fmt.Sprintf("%d sec", seconds)
 	switch {
 	case d%(24*time.Hour) == 0:
-		return fmt.Sprintf("連續不符合 %d 天後生效", int(d/(24*time.Hour)))
+		length = reportCount(int(d/(24*time.Hour)), "day")
 	case d%time.Hour == 0:
-		return fmt.Sprintf("連續不符合 %d 小時後生效", int(d/time.Hour))
+		length = reportCount(int(d/time.Hour), "hour")
 	case d%time.Minute == 0:
-		return fmt.Sprintf("連續不符合 %d 分鐘後生效", int(d/time.Minute))
-	default:
-		return fmt.Sprintf("連續不符合 %d 秒後生效", seconds)
+		length = fmt.Sprintf("%d min", int(d/time.Minute))
 	}
+	return "applies after " + length + " of continuous noncompliance"
 }
 
 // compliancePolicyReach counts the machines this policy judges today.
@@ -437,7 +437,7 @@ func complianceScopeLabel(scope compliance.Scope) string {
 	if scope == compliance.ScopeChannel {
 		return "channel"
 	}
-	return "裝置"
+	return "device"
 }
 
 func trimComplianceError(err error) string {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -132,8 +133,9 @@ func TestDeploymentPagesRenderInTheRequestLanguage(t *testing.T) {
 }
 
 // TestDeploymentBlockerAndImpactWordingMatchesTheOperator keeps the catalog's
-// Traditional Chinese equal to the operator sentences the CLI and API show,
-// for every blocker token DeploymentBlockerLabel names and every impact.
+// English equal to the operator sentences the CLI and API show, for every
+// blocker token DeploymentBlockerLabel names and every impact, and gives each
+// its own Traditional Chinese.
 func TestDeploymentBlockerAndImpactWordingMatchesTheOperator(t *testing.T) {
 	tokens := operatorBlockerTokens(t)
 	if len(tokens) < 10 {
@@ -144,13 +146,7 @@ func TestDeploymentBlockerAndImpactWordingMatchesTheOperator(t *testing.T) {
 		if _, known := deploymentBlockerIDs[token]; !known && token != "a_blocker_nobody_named" {
 			t.Errorf("blocker %q has a sentence in the operator package but no catalog label", token)
 		}
-		got, err := text.render(navigationLocaleTraditionalChinese)
-		if want := operator.DeploymentBlockerLabel(token); err != nil || got != want {
-			t.Errorf("blocker %q reads %q (%v) in Traditional Chinese, want the operator's %q", token, got, err, want)
-		}
-		if english, err := text.render(navigationLocaleEnglish); err != nil || english == "" {
-			t.Errorf("blocker %q has no English label: %q (%v)", token, english, err)
-		}
+		assertOperatorSentence(t, "blocker "+token, text, operator.DeploymentBlockerLabel(token))
 	}
 
 	for _, action := range []string{"continue", "skip_failed_batch", "retry", "abandon", "not_an_action"} {
@@ -162,21 +158,19 @@ func TestDeploymentBlockerAndImpactWordingMatchesTheOperator(t *testing.T) {
 			{},
 		} {
 			reason := deploymentActionView(action, eligibility).Reason
-			got, err := reason.render(navigationLocaleTraditionalChinese)
-			if want := operator.DeploymentActionImpact(action, eligibility); err != nil || got != want {
-				t.Errorf("%s %+v reads %q (%v) in Traditional Chinese, want the operator's %q", action, eligibility, got, err, want)
+			want := operator.DeploymentActionImpact(action, eligibility)
+			if want == "" {
+				if got, err := reason.render(navigationLocaleEnglish); err != nil || got != "" {
+					t.Errorf("%s %+v reads %q (%v), want nothing", action, eligibility, got, err)
+				}
+				continue
 			}
-			if _, err := reason.render(navigationLocaleEnglish); err != nil {
-				t.Errorf("%s %+v has no English wording: %v", action, eligibility, err)
-			}
+			assertOperatorSentence(t, fmt.Sprintf("%s %+v", action, eligibility), reason, want)
 		}
 	}
 
 	for _, state := range deploy.AllJobStates {
-		got, err := localized(terminalOutcomeID(state)).render(navigationLocaleTraditionalChinese)
-		if want := operator.TerminalJobOutcome(state); err != nil || got != want {
-			t.Errorf("terminal outcome %q reads %q (%v), want the operator's %q", state, got, err, want)
-		}
+		assertOperatorSentence(t, "terminal outcome "+string(state), localized(terminalOutcomeID(state)), operator.TerminalJobOutcome(state))
 	}
 }
 

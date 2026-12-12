@@ -1,22 +1,22 @@
-{{define "readiness-panel"}}
-<div class="panel" id="readiness"><h2>Readiness</h2>
-<p>Reports refresh automatically. Missing or old reports show Unknown. <a href="/channels">Configure notification channels</a>.</p>
+{{define "readiness-panel"}}{{$L := $.Locale}}
+<div class="panel" id="readiness"><h2>{{$L.T "readiness.heading"}}</h2>
+<p>{{$L.T "readiness.intro"}} <a href="/channels">{{$L.T "readiness.channels_link"}}</a></p>
 {{range .Items}}{{$host := .}}<h3><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></h3>
-<p><a href="/machines/{{.MachineID}}#disks">Disks ready to set up ({{.ReadyDisks}})</a></p>
-<p>Agent service user: {{if .Facts.ServiceUser}}{{.Facts.ServiceUser}}{{else}}Unknown{{end}} · Last report: {{if .ReceivedAt}}{{timeOrDash .ReceivedAt}}{{else}}Waiting for the first report{{end}}</p>
+<p><a href="/machines/{{.MachineID}}#disks">{{$L.T "readiness.ready_disks" .ReadyDisks}}</a></p>
+<p>{{if .Facts.ServiceUser}}{{$L.T "readiness.service_user" .Facts.ServiceUser}}{{else}}{{$L.T "readiness.service_user" ($L.T "readiness.unknown")}}{{end}} · {{if .ReceivedAt}}{{$L.T "readiness.last_report" (timeOrDash .ReceivedAt)}}{{else}}{{$L.T "readiness.waiting_first_report"}}{{end}}</p>
 {{range readinessBuckets}}{{$bucket := .}}
-{{if eq . "done"}}<details><summary>Done ({{$host.Done}})</summary>{{else}}<h4>{{readinessBucketTitle .}} ({{if eq . "needs_you"}}{{$host.NeedsYou}}{{else}}{{$host.Auto}}{{end}})</h4>{{end}}
-<ul>{{range $host.Items}}{{if eq .Bucket $bucket}}<li><strong>{{.Name}}</strong> — {{readinessStatus .Status}}. {{.NextAction}} <a href="{{.Doc}}">Instructions</a></li>{{end}}{{end}}</ul>
+{{if eq . "done"}}<details><summary>{{$L.T "readiness.bucket.done" $host.Done}}</summary>{{else if eq . "needs_you"}}<h4>{{$L.T "readiness.bucket.needs_you" $host.NeedsYou}}</h4>{{else}}<h4>{{$L.T "readiness.bucket.auto" $host.Auto}}</h4>{{end}}
+<ul>{{range $host.Items}}{{if eq .Bucket $bucket}}<li><strong>{{$L.Text (readinessItemName .)}}</strong> — {{$L.T "readiness.status_sentence" ($L.Text (readinessStatusText .Status)) ($L.Text (readinessActionText .NextAction))}} <a href="{{.Doc}}">{{$L.T "readiness.instructions"}}</a></li>{{end}}{{end}}</ul>
 {{if eq . "done"}}</details>{{end}}{{end}}
-{{if eq .NeedsYou 0}}<p>Nothing needs you right now.</p>{{end}}
-{{if .Facts.BackupLastSuccess}}<p>Backup last completed OK: {{timeOrDash .Facts.BackupLastSuccess}}</p>{{end}}
+{{if eq .NeedsYou 0}}<p>{{$L.T "readiness.nothing_needs_you"}}</p>{{end}}
+{{if .Facts.BackupLastSuccess}}<p>{{$L.T "readiness.backup_last_ok" (timeOrDash .Facts.BackupLastSuccess)}}</p>{{end}}
 {{if $.Manage}}<form method="post" action="/readiness" class="disk-form">
 <input type="hidden" name="machine" value="{{.MachineID}}">
-<label>Access path<select name="path"><option value="">Uses fleet default</option>{{ $path := .Config.Path }}{{range readinessPaths}}<option value="{{.}}" {{if eq . $path}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-<label>Scoped sudoers drop-in<input name="sudoers_path" value="{{.Config.SudoersPath}}" placeholder="Uses fleet default"></label>
-<label>Backup user service unit<input name="backup_unit" value="{{.Config.BackupUnit}}" placeholder="Uses fleet default"></label>
-<button>Save readiness targets</button></form>{{else}}<p>Ask a Hub administrator to configure readiness targets.</p>{{end}}
-{{else}}<p>No enrolled machines. <a href="/machines/enrollment">Enroll the first machine</a> to begin its readiness checklist.</p>{{end}}</div>
+<label>{{$L.T "readiness.form.path"}}<select name="path"><option value="">{{$L.T "readiness.form.fleet_default"}}</option>{{ $path := .Config.Path }}{{range readinessPaths}}<option value="{{.}}" {{if eq . $path}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>{{$L.T "readiness.form.sudoers"}}<input name="sudoers_path" value="{{.Config.SudoersPath}}" placeholder="{{$L.T "readiness.form.fleet_default"}}"></label>
+<label>{{$L.T "readiness.form.backup_unit"}}<input name="backup_unit" value="{{.Config.BackupUnit}}" placeholder="{{$L.T "readiness.form.fleet_default"}}"></label>
+<button>{{$L.T "readiness.form.save"}}</button></form>{{else}}<p>{{$L.T "readiness.ask_admin"}}</p>{{end}}
+{{else}}<p>{{$L.T "readiness.no_machines"}} <a href="/machines/enrollment">{{$L.T "readiness.enroll_first"}}</a></p>{{end}}</div>
 {{end}}
 {{define "readiness.html"}}{{template "head" .}}<h1>Host readiness</h1>
 {{$v := .Readiness}}

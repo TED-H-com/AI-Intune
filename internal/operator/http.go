@@ -20,7 +20,7 @@ func HTTPError(err error) (status int, code, detail string) {
 	}
 	var rejection *store.OperatorRequestError
 	if !errors.As(err, &rejection) {
-		return http.StatusInternalServerError, "INTERNAL", "控制面操作失敗"
+		return http.StatusInternalServerError, "INTERNAL", "The Hub could not complete this operation. Check the Hub log."
 	}
 	status = http.StatusBadRequest
 	switch rejection.Code {

@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func init() {
@@ -16,6 +18,19 @@ func init() {
 	funcs["jobPhaseLabelID"] = func(phase operator.JobEventPhase) string { return jobPhaseLabelIDs[phase] }
 	funcs["assignmentStateText"] = assignmentStateText
 	funcs["independentVerdictText"] = independentVerdictText
+	funcs["jobIsDiagnosticNoop"] = jobIsDiagnosticNoop
+}
+
+// diagnosticNoopDigest is the digest a diagnostic job pins. Its spec names no
+// artifact, so the job carries the digest of the spec bytes themselves.
+var diagnosticNoopDigest = model.SpecDigest([]byte(store.OperatorDiagnosticNoopSpec))
+
+// jobIsDiagnosticNoop reports a diagnostic job. It is filed under the OpenClaw
+// resource only to take a revision number; it installs and changes nothing.
+func jobIsDiagnosticNoop(job operator.JobSummary) bool {
+	return job.ResourceKind == store.OperatorDiagnosticNoopResourceKind &&
+		job.ResourceID == store.OperatorDiagnosticNoopResourceID &&
+		job.ArtifactDigest != nil && *job.ArtifactDigest == diagnosticNoopDigest
 }
 
 // jobStateLabelIDs names the catalog label of every job state. The state

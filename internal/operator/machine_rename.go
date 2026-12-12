@@ -57,7 +57,7 @@ func (s *Service) RenameMachine(req MachineRenameRequest) (MachineRenameResult, 
 	if err != nil {
 		entry.Detail = err.Error()
 	} else if result.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次更改名冊顯示名稱"
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + "the registry display name was not changed again"
 	} else {
 		entry.Detail = result.PreviousDisplayName + " → " + result.DisplayName
 	}

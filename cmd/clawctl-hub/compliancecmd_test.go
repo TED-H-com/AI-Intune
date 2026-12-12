@@ -164,7 +164,7 @@ func TestComplianceCLICarriesTheConsequenceThroughPreviewPublishAndBoard(t *test
 		"--checkin-max-age", "15m", "--block-jobs-after", "1h", "--preview")
 	for _, want := range []string{
 		"actions block_jobs(grace 3600s)",
-		"Withhold jobs: Gets no new jobs and is left out of new deployments, 連續不符合 1 小時後生效",
+		"Withhold jobs: Gets no new jobs and is left out of new deployments, applies after 1 hour of continuous noncompliance",
 	} {
 		if !strings.Contains(preview, want) {
 			t.Fatalf("發佈預覽沒說出後果 %q：%q", want, preview)

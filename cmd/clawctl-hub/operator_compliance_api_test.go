@@ -313,7 +313,7 @@ func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 	if len(preview.Actions) != 1 || preview.Actions[0].Kind != compliance.ActionBlockJobs ||
 		preview.Actions[0].Label != "Withhold jobs" ||
 		preview.Actions[0].Effect != "Gets no new jobs and is left out of new deployments" ||
-		preview.Actions[0].Grace != "連續不符合 1 小時後生效" {
+		preview.Actions[0].Grace != "applies after 1 hour of continuous noncompliance" {
 		t.Fatalf("預覽沒有說出這份原則會做什麼：%+v", preview.Actions)
 	}
 
@@ -351,7 +351,7 @@ func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 	decodeSettingJSON(t, settingPost(t, f, "/v1/operator/compliance-assignments/preview", "",
 		complianceAssignmentPreviewOperatorRequest{Scope: "machine", ScopeID: f.machine.id,
 			PolicyID: "job-floor", Revision: 1}), http.StatusOK, &assignPreview)
-	if len(assignPreview.Actions) != 1 || assignPreview.Actions[0].Grace != "連續不符合 1 小時後生效" {
+	if len(assignPreview.Actions) != 1 || assignPreview.Actions[0].Grace != "applies after 1 hour of continuous noncompliance" {
 		t.Fatalf("指派預覽沒說出會對這台做什麼：%+v", assignPreview.Actions)
 	}
 	decodeSettingJSON(t, settingPost(t, f, "/v1/operator/compliance-assignments", "action-assign-key",

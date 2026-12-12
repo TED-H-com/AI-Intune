@@ -321,7 +321,7 @@ func TestRetirementClosesChannelAndDiagnosticsAndSaysWhen(t *testing.T) {
 		channel.NextStep != MachineActionBlockerNextStep(MachineActionBlockerRetired) {
 		t.Fatalf("channel=%+v", channel)
 	}
-	if want := retiredAt.Local().Format("2006-01-02 15:04"); channel.Situation != "這台在 "+want+" 退役。" {
+	if want := retiredAt.Local().Format("2006-01-02 15:04"); channel.Situation != "This device was retired on "+want+"." {
 		t.Fatalf("channel situation=%q", channel.Situation)
 	}
 	diagnostic := actionIn(t, catalogue, MachineActionDiagnosticNoop)
@@ -337,7 +337,7 @@ func TestAnUnfinishedJobHoldsBackBothTheDrillAndRetirement(t *testing.T) {
 	for _, kind := range []MachineActionKind{MachineActionDiagnosticNoop, MachineActionRetire} {
 		action := actionIn(t, catalogue, kind)
 		if action.Available || action.Blocker != MachineActionBlockerActiveJobs ||
-			action.Situation != "這台還有 1 張未結束的工作單。" || action.NextStep == "" {
+			action.Situation != "This device has 1 unfinished job." || action.NextStep == "" {
 			t.Fatalf("%s=%+v", kind, action)
 		}
 	}
@@ -399,7 +399,7 @@ func TestAMachineThatNeverReportedCanOnlyHaveItsTicketRevoked(t *testing.T) {
 	catalogue := catalogueOf(t, service, machineID, now, allGrants())
 	drill := actionIn(t, catalogue, MachineActionDiagnosticNoop)
 	if drill.Available || drill.Blocker != MachineActionBlockerNeverReported ||
-		drill.Situation != "這台從來沒有報到過。" || drill.NextStep == "" {
+		drill.Situation != "This device has never checked in." || drill.NextStep == "" {
 		t.Fatalf("drill=%+v", drill)
 	}
 	revoke := actionIn(t, catalogue, MachineActionRevokeEnrollToken)
@@ -424,15 +424,15 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		label  string
 		effect string
 	}{
-		{MachineActionConnect, "連到這台的 BAT", "取得這台的 bat-server 位址並留下一筆動作紀錄；機器本身不變。"},
-		{MachineActionOpenTerminal, "開啟終端", "在這台機器上開一個終端，由你直接輸入。關閉或重新整理終端頁、或連線中斷，都會結束終端裡正在執行的工作。"},
-		{MachineActionDiagnosticNoop, "開一張診斷工作單", "開一張不改任何設定的工作單，走完整條派工與回報路徑。"},
-		{MachineActionRename, "重新命名", "改 Hub 名冊名稱與名稱型 expectations；machine ID、agent 與機器上的 hostname 都不變。"},
-		{MachineActionNotes, "編輯名冊備註", "更新 Hub 名冊中的人工備註；機器設定與 agent 不變。"},
-		{MachineActionChannel, "指派部署通道", "改變這台會領到哪一批部署；已在跑的工作單不受影響。"},
-		{MachineActionRevokeEnrollToken, "撤銷註冊票", "讓還沒兌換的註冊票失效；名冊列與已發出的 agent 憑證都不動。"},
-		{MachineActionRetire, "退役", "退出分母、拒絕這台的 agent 驗證；名冊、歷史、通道與憑證都保留。"},
-		{MachineActionRestore, "恢復管理", "放回分母、恢復這台的 agent 驗證；退役期間的歷史都還在。"},
+		{MachineActionConnect, "Connect to this device's BAT", "Gets this device's bat-server address and records the action. The device does not change."},
+		{MachineActionOpenTerminal, "Open terminal", "Opens a terminal on this device for you to type in. Closing or refreshing the terminal page, or losing the connection, ends whatever runs in it."},
+		{MachineActionDiagnosticNoop, "Open a diagnostic job", "Opens a job that changes no settings and runs the whole dispatch and report path."},
+		{MachineActionRename, "Rename", "Changes the Hub registry name and name-based expectations. The device ID, the agent, and the device's hostname stay the same."},
+		{MachineActionNotes, "Edit registry notes", "Updates the notes in the Hub registry. The device settings and the agent do not change."},
+		{MachineActionChannel, "Assign deployment channel", "Changes which deployments this device receives. Jobs already running are not affected."},
+		{MachineActionRevokeEnrollToken, "Revoke enrollment ticket", "Invalidates the unused enrollment ticket. The registry entry and issued agent credentials stay unchanged."},
+		{MachineActionRetire, "Retire", "Removes the device from the device total and rejects its agent. The registry entry, history, channel, and credentials are kept."},
+		{MachineActionRestore, "Restore management", "Returns the device to the device total and accepts its agent again. History from while it was retired is kept."},
 		{MachineActionRotateCredential, "Rotate Agent credential", "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The machine keeps reporting."},
 		{MachineActionRevokeCredential, "Revoke Agent credential", "The Agent is refused from now on. The registry entry and its history stay; enrolling with a new ticket manages the machine again."},
 	}
@@ -461,14 +461,14 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		blocker MachineActionBlocker
 		next    string
 	}{
-		{MachineActionBlockerRetired, "先恢復管理，這台才會回到分母裡。"},
-		{MachineActionBlockerNeverReported, "等它第一次報到。"},
-		{MachineActionBlockerExecutionUnknown, "等下一次報到帶回 agent 的工作單開關。"},
-		{MachineActionBlockerExecutionDisabled, "在那台上開啟 agent 的工作單執行。"},
-		{MachineActionBlockerActiveJobs, "等未結束的工作單收尾，或到工作單頁處理掉。"},
-		{MachineActionBlockerNoConnectAddress, "等 agent 回報 bat-server 的監聽位址。"},
-		{MachineActionBlockerTerminalNotLinked, "確認這台機器上的 agent 與 bat-server 都在執行。"},
-		{MachineActionBlockerTerminalLimitReached, "先關閉其中一個終端的分頁。"},
+		{MachineActionBlockerRetired, "Restore management to bring it back into the device total."},
+		{MachineActionBlockerNeverReported, "Wait for its first check-in."},
+		{MachineActionBlockerExecutionUnknown, "Wait for the next check-in to report the agent's job setting."},
+		{MachineActionBlockerExecutionDisabled, "Turn on job execution in the agent on that device."},
+		{MachineActionBlockerActiveJobs, "Wait for the unfinished jobs to end, or resolve them on the Jobs page."},
+		{MachineActionBlockerNoConnectAddress, "Wait for the agent to report the bat-server listening address."},
+		{MachineActionBlockerTerminalNotLinked, "Check that the agent and bat-server are running on this device."},
+		{MachineActionBlockerTerminalLimitReached, "Close one of the terminal tabs first."},
 		{MachineActionBlockerCredentialUnavailable, "Enroll the machine with a new enrollment ticket."},
 		{MachineActionBlockerCredentialRotationPending, "Wait for the Agent's next check-in."},
 		{MachineActionBlockerCredentialRotationNeedsAgent, "Update the Agent on this machine."},
@@ -483,6 +483,6 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 
 	// 沒東西可撤銷不是待辦事項。
 	if got := MachineActionBlockerNextStep(MachineActionBlockerNoPendingToken); got != "" {
-		t.Errorf("沒有待撤銷註冊票時，下一步實際是 %q，期望是 %q", got, "")
+		t.Errorf("沒有待Revoke enrollment ticket時，下一步實際是 %q，期望是 %q", got, "")
 	}
 }

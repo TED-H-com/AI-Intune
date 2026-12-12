@@ -81,17 +81,17 @@ func TestTheEnrollmentLimitClientRefusesAPageThatContradictsItself(t *testing.T)
 		},
 		"沒有上限卻帶著台數": func(p *operator.EnrollmentLimitResult) {
 			p.State.Set, p.State.AtLimit, p.State.Headroom = false, false, 0
-			p.Headline = "沒有設註冊上限"
+			p.Headline = "No enrollment limit is set."
 		},
 		"從來沒設定過卻說得出誰改的": func(p *operator.EnrollmentLimitResult) {
 			p.State.Set, p.State.MaxMachines, p.State.Revision = false, 0, 0
 			p.State.AtLimit, p.State.Headroom = false, 0
-			p.Headline = "沒有設註冊上限"
+			p.Headline = "No enrollment limit is set."
 		},
 		"上限被改過卻說不出誰改的": func(p *operator.EnrollmentLimitResult) {
 			p.State.Set, p.State.MaxMachines = false, 0
 			p.State.AtLimit, p.State.Headroom = false, 0
-			p.State.UpdatedBy, p.Headline = "", "沒有設註冊上限"
+			p.State.UpdatedBy, p.Headline = "", "No enrollment limit is set."
 		},
 	} {
 		page := enrollmentLimitClientPage(now)

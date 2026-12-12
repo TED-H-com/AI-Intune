@@ -10,17 +10,24 @@ bootstrap -> enroll -> resolve profile -> runtimes -> app -> verify -> managed
 
 ## Bootstrap boundary
 
-The bootstrap owns the components required before an endpoint can pull work:
+The Linux bootstrap, `install-agent.sh`, owns the components required before an
+endpoint can pull work:
 
-- Tailscale installation and tailnet join
 - the static `clawctl-agent` binary
 - enrollment and the machine credential
 - the systemd system unit with an explicit unprivileged `User=` and the
   lingered user manager used by managed runtime services
 - the enabled job loop
-- rootless Podman and subordinate UID/GID ranges
 - fixed, initially disabled OpenClaw and Hermes user units
 - Hub artifact trust and local release/state directories
+
+Two components depend on the Hub URL and the flags:
+
+- Tailscale is installed and joined only for a Hub at
+  `http://<tailscale-ipv4>:<port>`. An Autopilot Hub at `https://<hostname>`, a
+  Hub at `http://127.0.0.1:<port>`, and `--no-tailscale` skip it.
+- Rootless Podman and subordinate UID/GID ranges are set up unless
+  `--no-container-runtime` is given. Only Hermes container jobs need them.
 
 Node, Python, uv, npm, Git and application frameworks are catalog runtimes.
 They are installed in the same onboarding operation only when the selected
@@ -37,7 +44,7 @@ archives with an exact Hub/Agent release marker. Hub install and upgrade publish
 both architectures atomically under the running Hub version. Enrollment offers
 the two authenticated downloads with their sizes and SHA-256 digests. On the
 target, one `install-agent.sh --hub URL` run installs and joins
-Tailscale when needed, installs the matching static Agent, enables linger for
+Tailscale for a tailnet Hub URL, installs the matching static Agent, enables linger for
 the managed runtime services, redeems enrollment, starts the Agent system
 service, and waits for a fresh Hub receipt
 that proves the exact Agent version and jobs channel are active. Non-interactive
@@ -347,6 +354,29 @@ Official source references:
 - <https://github.com/pinokiocomputer/sitefeed/blob/main/docs/featured.json>
 - <https://github.com/pinokiocomputer/home/blob/main/js/app.js>
 
+## Outbound proxy
+
+The Hub fetches packages through a proxy when its process starts with
+`HTTPS_PROXY` set, for example `HTTPS_PROXY=http://proxy.example.com:3128`.
+Every package source is HTTPS, so `HTTPS_PROXY` is the variable that applies;
+`HTTP_PROXY` covers only plain HTTP addresses. `NO_PROXY` lists the hosts the
+Hub reaches directly. The Hub reads the three variables once, at startup, so
+restart it after you change them. A request cannot name a proxy.
+
+The proxy does not change what the Hub accepts:
+
+- The Hub checks each URL before it sends the request: HTTPS only, the fixed
+  host of each source, and for BAT Server only the GitHub release hosts.
+- An HTTPS fetch through the proxy is a `CONNECT` tunnel to that fixed host.
+  TLS runs end to end and verifies the upstream certificate for that host, so
+  the proxy sees only the host name and cannot answer for the source.
+- The redirect rules, the size limits and the pinned digests apply to the
+  response exactly as on a direct connection.
+
+A proxy that decrypts TLS works only when the Hub trusts the proxy's CA, for
+example through `SSL_CERT_FILE`. Trusting that CA lets the proxy answer for
+every source, so add it only for a proxy you control.
+
 ## Antigravity
 
 Antigravity is a Standard Store app. Fetch reads the six latest-pointer manifests at
@@ -411,9 +441,10 @@ default [--preview]`, or **Apps > Profiles > Default AI CLIs** on the Web.
 All three need `admin`.
 
 Fetch the five packages first, each at an exact `major.minor.patch` version, under
-**Apps > Package fetches** or with `clawctl-hub artifact fetch`. The Hub
-downloads from the upstream hosts below directly and does not use
-`HTTPS_PROXY`, so it needs direct outbound HTTPS to them.
+**Apps > Package fetches** or with `clawctl-hub artifact fetch`. The fetch page
+links to the upstream page that lists each package's versions. The Hub
+downloads from the upstream hosts below. It needs outbound HTTPS to them,
+directly or through the proxy that [Outbound proxy](#outbound-proxy) describes.
 
 | Package | The version must exist at |
 | --- | --- |

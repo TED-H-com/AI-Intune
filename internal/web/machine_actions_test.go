@@ -30,7 +30,8 @@ var machineActionHrefPattern = regexp.MustCompile(`href="#(action-[a-z-]+)"`)
 // 「退役」「恢復管理」這些詞。它認得兩種語言的名稱。
 func listsAction(panel string, kind operator.MachineActionKind) bool {
 	english, _ := navigationLocaleEnglish.text(machineActionTextIDs[kind].label)
-	for _, label := range []string{operator.MachineActionLabel(kind), html.EscapeString(english)} {
+	chinese, _ := navigationLocaleTraditionalChinese.text(machineActionTextIDs[kind].label)
+	for _, label := range []string{chinese, html.EscapeString(english)} {
 		if strings.Contains(panel, ">"+label+"</a>") || strings.Contains(panel, "<td>"+label+"</td>") {
 			return true
 		}
@@ -74,8 +75,9 @@ func TestTheActionCatalogueNamesEveryActionItsStateAndItsEffect(t *testing.T) {
 		operator.MachineActionChannel, operator.MachineActionRevokeEnrollToken,
 		operator.MachineActionRetire,
 	} {
-		if !strings.Contains(panel, operator.MachineActionLabel(kind)) ||
-			!strings.Contains(panel, operator.MachineActionEffect(kind)) {
+		ids := machineActionTextIDs[kind]
+		if !strings.Contains(panel, mustTextOf(t, localized(ids.label), navigationLocaleTraditionalChinese)) ||
+			!strings.Contains(panel, mustTextOf(t, localized(ids.effect), navigationLocaleTraditionalChinese)) {
 			t.Fatalf("目錄少了 %s 的名稱或後果：\n%s", kind, panel)
 		}
 	}
@@ -100,11 +102,11 @@ func TestABlockedActionSaysWhatIsTrueNowAndWhatToDoNext(t *testing.T) {
 	if !strings.Contains(panel, want) {
 		t.Fatalf("被擋的撤票沒有說明現況：\n%s", panel)
 	}
-	next := operator.MachineActionBlockerNextStep(operator.MachineActionBlockerNoConnectAddress)
+	next := mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerNoConnectAddress].nextStep), navigationLocaleTraditionalChinese)
 	if !strings.Contains(panel, "這台還沒給出可以連過去的 bat-server 位址。 "+next) {
 		t.Fatalf("被擋的連線沒有把下一步接在現況後面：\n%s", panel)
 	}
-	drill := operator.MachineActionBlockerNextStep(operator.MachineActionBlockerNeverReported)
+	drill := mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerNeverReported].nextStep), navigationLocaleTraditionalChinese)
 	if !strings.Contains(panel, "這台從來沒有報到過。 "+drill) {
 		t.Fatalf("被擋的診斷沒有把下一步接在現況後面：\n%s", panel)
 	}
@@ -132,7 +134,7 @@ func TestARetiredMachineIsOfferedRestoreNotRetirement(t *testing.T) {
 		!strings.Contains(body, `id="action-lifecycle"`) {
 		t.Fatalf("恢復管理沒有連到生命週期那一段：\n%s", panel)
 	}
-	if !strings.Contains(panel, operator.MachineActionBlockerNextStep(operator.MachineActionBlockerRetired)) {
+	if !strings.Contains(panel, mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerRetired].nextStep), navigationLocaleTraditionalChinese)) {
 		t.Fatalf("退役擋住的動作沒有講出下一步：\n%s", panel)
 	}
 }
@@ -206,7 +208,7 @@ func TestTheCataloguePageAgreesWithTheServiceItProjects(t *testing.T) {
 		if row.Available && !strings.Contains(panel, `href="#`+row.Anchor+`"`) {
 			t.Fatalf("%s 在服務裡可用，畫面卻沒給連結：\n%s", row.Kind, panel)
 		}
-		if !row.Available && !strings.Contains(panel, row.Situation) {
+		if !row.Available && !strings.Contains(panel, mustTextOf(t, row.SituationText, navigationLocaleTraditionalChinese)) {
 			t.Fatalf("%s 被擋，畫面沒說現況：\n%s", row.Kind, panel)
 		}
 	}

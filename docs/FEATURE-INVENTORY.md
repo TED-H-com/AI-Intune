@@ -47,12 +47,12 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 391 個 production operations 基線
+## 392 個 production operations 基線
 
-此數字按 HTTP method + route 計數：34 個 non-operator operations、357 個 operator
-operations；其中 168 個為 operator JSON、189 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=133`、`operate=34`、`admin=190`。這組數字由 route/API/service/Web/CLI
-合約測試固定；391-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
+此數字按 HTTP method + route 計數：34 個 non-operator operations、358 個 operator
+operations；其中 169 個為 operator JSON、189 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=134`、`operate=34`、`admin=190`。這組數字由 route/API/service/Web/CLI
+合約測試固定；392-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -103,9 +103,9 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
-| 382 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
+| 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（357）
+### Operator HTML/BFF 與 JSON（358）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -482,15 +482,16 @@ domain service 見 `internal/operator/`。
 | 379 | `POST /tenant/disk-clean/rollouts/{id}/continuations` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；打開其餘機器，沒有其餘機器則完成 |
 | 380 | `POST /tenant/disk-clean/rollouts/{id}/abandonment-preview` | HTML form | 是，preview | `admin`；必填理由；工作單都結束後才給確認頁，列出已執行的機器與不會再執行的等待機器 |
 | 381 | `POST /tenant/disk-clean/rollouts/{id}/abandonments` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；不再開工作單，指派留著 |
-| 383 | `GET /v1/operator/machines/{id}/credential` | JSON | Read | `view`; Agent credential state, when it was issued, last rotated or revoked, and whether the Agent can rotate; never a credential or hash |
-| 384 | `POST /v1/operator/machines/{id}/credential-rotation-preview` | JSON | Yes, preview | `admin`; refuses a revoked, retired or already-rotating machine; digest binds the credential state |
-| 385 | `POST /v1/operator/machines/{id}/credential-rotations` | JSON | Yes | `admin`; reason, digest and Idempotency-Key; fresh `201`, replay `200`; audit in the same transaction; an Agent that cannot rotate leaves the rotation waiting |
-| 386 | `POST /v1/operator/machines/{id}/credential-revocation-preview` | JSON | Yes, preview | `admin`; refuses a machine with no working credential; retired machines can still be revoked |
-| 387 | `POST /v1/operator/machines/{id}/credential-revocations` | JSON | Yes | `admin`; typed display name (`428` on mismatch), reason, digest and Idempotency-Key; refuses the Agent at once; registry row and history stay |
-| 388 | `POST /machines/{id}/credential-rotation-preview` | HTML form | Yes, preview | `admin`; required reason; review page with the overlap and the old-Agent warning |
-| 389 | `POST /machines/{id}/credential-rotations` | HTML form | Yes | `admin`; carries the preview digest and request key; redirects to the machine's credential panel |
-| 390 | `POST /machines/{id}/credential-revocation-preview` | HTML form | Yes, preview | `admin`; required reason; review page asks for the display name |
-| 391 | `POST /machines/{id}/credential-revocations` | HTML form | Yes | `admin`; typed display name, digest and request key; the machine page then shows "Credential revoked" |
+| 382 | `GET /v1/operator/openapi.json` | JSON | 讀取 | `view`；service-token eligible；回 [OpenAPI 3.1 描述](openapi/operator-v1.json)本身，涵蓋每一條 operator JSON route、共用錯誤 envelope 與兩種 security scheme；文件由 route 表產生，parity test 對 router 檢查；不接受任何 query parameter |
+| 384 | `GET /v1/operator/machines/{id}/credential` | JSON | Read | `view`; Agent credential state, when it was issued, last rotated or revoked, and whether the Agent can rotate; never a credential or hash |
+| 385 | `POST /v1/operator/machines/{id}/credential-rotation-preview` | JSON | Yes, preview | `admin`; refuses a revoked, retired or already-rotating machine; digest binds the credential state |
+| 386 | `POST /v1/operator/machines/{id}/credential-rotations` | JSON | Yes | `admin`; reason, digest and Idempotency-Key; fresh `201`, replay `200`; audit in the same transaction; an Agent that cannot rotate leaves the rotation waiting |
+| 387 | `POST /v1/operator/machines/{id}/credential-revocation-preview` | JSON | Yes, preview | `admin`; refuses a machine with no working credential; retired machines can still be revoked |
+| 388 | `POST /v1/operator/machines/{id}/credential-revocations` | JSON | Yes | `admin`; typed display name (`428` on mismatch), reason, digest and Idempotency-Key; refuses the Agent at once; registry row and history stay |
+| 389 | `POST /machines/{id}/credential-rotation-preview` | HTML form | Yes, preview | `admin`; required reason; review page with the overlap and the old-Agent warning |
+| 390 | `POST /machines/{id}/credential-rotations` | HTML form | Yes | `admin`; carries the preview digest and request key; redirects to the machine's credential panel |
+| 391 | `POST /machines/{id}/credential-revocation-preview` | HTML form | Yes, preview | `admin`; required reason; review page asks for the display name |
+| 392 | `POST /machines/{id}/credential-revocations` | HTML form | Yes | `admin`; typed display name, digest and request key; the machine page then shows "Credential revoked" |
 
 ## Workload / submenu parity matrix
 

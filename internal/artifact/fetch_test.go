@@ -47,9 +47,6 @@ func TestNewFetcherFailsClosed(t *testing.T) {
 	if !ok {
 		t.Fatalf("transport type = %T", fetcher.client.Transport)
 	}
-	if transport.Proxy != nil {
-		t.Fatal("production transport retained an ambient proxy hook")
-	}
 	if !transport.DisableCompression {
 		t.Fatal("production transport permits transparent representation changes")
 	}
@@ -105,8 +102,9 @@ func TestNewFetcherFailsClosed(t *testing.T) {
 	if testFetcher.client == inputClient || testFetcher.client.Transport == inputTransport {
 		t.Fatal("newFetcher mutated rather than cloning the injected client/transport")
 	}
-	if testFetcher.client.Transport.(*http.Transport).Proxy != nil {
-		t.Fatal("cloned test transport retained proxy hook")
+	proxy, _ := testFetcher.client.Transport.(*http.Transport).Proxy(httptest.NewRequest(http.MethodGet, "http://registry.test/", nil))
+	if proxy != nil && proxy.Host == "ambient-proxy.invalid" {
+		t.Fatal("cloned test transport kept the injected proxy hook")
 	}
 	if inputTransport.Proxy == nil || inputClient.Timeout != time.Hour {
 		t.Fatal("injected client was mutated")
