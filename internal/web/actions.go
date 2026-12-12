@@ -152,6 +152,9 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[52], s.openTerminal)
 	mux.HandleFunc(patterns[53], s.previewDeploymentSkipFailedBatch)
 	mux.HandleFunc(patterns[54], s.applyDeploymentSkipFailedBatch)
+	patterns = append(patterns, "POST /apps/profiles/default-preview", "POST /apps/profiles/default")
+	mux.HandleFunc("POST /apps/profiles/default-preview", s.previewDefaultProfiles)
+	mux.HandleFunc("POST /apps/profiles/default", s.applyDefaultProfiles)
 	return patterns
 }
 

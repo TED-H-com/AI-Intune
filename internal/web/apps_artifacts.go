@@ -37,6 +37,8 @@ type catalogWebOperator interface {
 	PublishReviewedMachineProfile(context.Context, operator.MachineProfilePublishRequest) (operator.MachineProfilePublishResult, error)
 	PreviewMachineProfileAssignment(context.Context, operator.MachineProfileAssignmentPreviewRequest) (operator.MachineProfileAssignmentPreviewResult, error)
 	AssignMachineProfile(context.Context, operator.MachineProfileAssignmentRequest) (operator.MachineProfileAssignmentResult, error)
+	PreviewDefaultProfiles(context.Context) (operator.DefaultProfilePreviewResult, error)
+	ApplyDefaultProfiles(context.Context, operator.DefaultProfileApplyRequest) (operator.DefaultProfileApplyResult, error)
 }
 
 const artifactFetchWebFormMaxBytes int64 = 64 << 10

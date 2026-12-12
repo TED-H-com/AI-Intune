@@ -120,6 +120,15 @@
 {{else}}<p class="empty">還沒有 Profile。先<a href="/apps?view=store">在 Store 發布 package</a>，再回到本頁發布 Profile。</p>{{end}}
 </div>
 {{if $.Access.CanAdmin}}
+<div class="panel"><h2 style="margin-top:0">Default AI CLIs</h2>
+<p>以 Store 每個套件最新的 artifact 固定 Claude Code、Codex、Grok、Antigravity 與 BAT Server 的版本；Linux、macOS、Windows 各發布一份 Profile，BAT Server 只在 Linux。</p>
+<form method="post" action="/apps/profiles/default-preview">
+  <div class="action-form">
+    <label><span class="field-label">發布理由</span><input name="reason" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">Review Default AI CLIs</button>
+  </div>
+</form>
+</div>
 <div class="panel"><h2 style="margin-top:0">Publish profile</h2>
 {{if .Packages}}
 <form method="post" action="/apps/profiles/preview">

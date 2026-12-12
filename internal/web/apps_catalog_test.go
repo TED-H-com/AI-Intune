@@ -462,7 +462,7 @@ func TestCatalogWebHidesAdminFormsFromViewOnlyOperator(t *testing.T) {
 	}
 	for _, view := range []string{"store", "profiles", "assignments"} {
 		body := renderWithCapabilities(t, s, "/apps?view="+view, operatorauth.CapabilityNames{View: names.View})
-		for _, action := range []string{"/apps/store/packages/preview", "/apps/profiles/preview", "/apps/profile-assignments/preview"} {
+		for _, action := range []string{"/apps/store/packages/preview", "/apps/profiles/preview", "/apps/profiles/default-preview", "/apps/profile-assignments/preview"} {
 			if strings.Contains(body, `action="`+action+`"`) {
 				t.Errorf("view-only %s exposed %s", view, action)
 			}
