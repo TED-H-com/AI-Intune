@@ -293,7 +293,11 @@ func post(t *testing.T, mux *http.ServeMux, path, token string, body []byte, wan
 func getPage(t *testing.T, mux *http.ServeMux, path string) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+	req := httptest.NewRequest("GET", path, nil)
+	// These assertions read the Traditional Chinese copy; the console
+	// defaults to English without a language preference.
+	req.Header.Set("Accept-Language", "zh-Hant")
+	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s = %d：%s", path, rec.Code, rec.Body.String())
 	}
