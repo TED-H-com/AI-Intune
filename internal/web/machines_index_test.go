@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 var machineIndexRowLinkRE = regexp.MustCompile(`<a href="/machines/([^"]+)">([^<]*)</a>`)
-var machineIndexNextLinkRE = regexp.MustCompile(`href="([^"]+)">下一頁`)
+var machineIndexNextLinkRE = regexp.MustCompile(`href="([^"]+)">Next page`)
 
 func machineIndexRowsHTML(t *testing.T, body string) string {
 	t.Helper()
@@ -114,7 +114,7 @@ func TestMachineIndexCanonicalFiltersReachTheSharedReadModel(t *testing.T) {
 					t.Errorf("GET %s leaked non-matching machine %s into the index", test.path, id)
 				}
 			}
-			if !strings.Contains(body, "符合篩選 1 台 · 已載入 4 台") {
+			if !showsEnglish(t, body, "devices.count", 1, 4) {
 				t.Errorf("GET %s did not preserve full-fleet and matched totals", test.path)
 			}
 		})
@@ -144,7 +144,7 @@ func TestMachineIndexPagingPreservesFiltersAndCreationCeiling(t *testing.T) {
 
 	seen := map[string]bool{firstIDs[0]: true}
 	for page := 1; ; page++ {
-		if !strings.Contains(body, "符合篩選 3 台 · 已載入 3 台") {
+		if !showsEnglish(t, body, "devices.count", 3, 3) {
 			t.Fatalf("page %d changed the ceiling traversal totals", page)
 		}
 		next := machineIndexNextHref(body)
@@ -163,7 +163,7 @@ func TestMachineIndexPagingPreservesFiltersAndCreationCeiling(t *testing.T) {
 			t.Fatalf("page %d rows=%v already-seen=%v", page+1, ids, seen)
 		}
 		seen[ids[0]] = true
-		if !strings.Contains(body, ">回第一頁</a>") {
+		if !strings.Contains(body, ">"+mustText(t, navigationLocaleEnglish, "devices.first_page")+"</a>") {
 			t.Fatalf("continuation page %d does not expose a first-page recovery link", page+1)
 		}
 		if page > len(original) {
@@ -254,7 +254,7 @@ func TestMachineIndexRendersSafeProjectionAndNoPrivateRegistryFields(t *testing.
 
 	body := get(t, s, "/machines?machine_id="+url.QueryEscape(id))
 	rows := machineIndexRowsHTML(t, body)
-	for _, want := range []string{id, `unsafe&lt;script&gt;�name`, "display_name_control_or_format_replaced"} {
+	for _, want := range []string{id, `unsafe&lt;script&gt;�name`, mustText(t, navigationLocaleEnglish, "devices.issue.control_replaced")} {
 		if !strings.Contains(rows, want) {
 			t.Errorf("safe machine row is missing %q: %s", want, rows)
 		}
@@ -330,7 +330,7 @@ func TestMachineIndexAncillarySectionsUseTheSafeDisplayNameProjection(t *testing
 	}
 	for _, want := range []string{
 		`unsafe&lt;script&gt;��ancillary`,
-		`display_name_control_or_format_replaced`,
+		mustText(t, navigationLocaleEnglish, "devices.issue.control_replaced"),
 		`id="double-agents"`,
 		`machine_checkins.observation_age_seconds`,
 		`>工具版本</h2>`,

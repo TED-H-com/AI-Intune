@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // HTTPError is the shared presentation contract for operator adapters. HTML

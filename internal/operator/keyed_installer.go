@@ -3,7 +3,7 @@ package operator
 import (
 	"errors"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // KeyedInstallerDownload records delivery metadata only. The enrollment secret

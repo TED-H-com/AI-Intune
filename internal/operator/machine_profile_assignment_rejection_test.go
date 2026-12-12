@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Exercise reachable enrollment and publication paths, including a profile

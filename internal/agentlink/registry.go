@@ -8,7 +8,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
 )
 
 // CloseReason is a closed vocabulary for operator-visible session closure

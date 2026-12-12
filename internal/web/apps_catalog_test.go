@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func writeCatalogWebArtifact(t *testing.T, dir, name, version, engines string) artifact.Sidecar {

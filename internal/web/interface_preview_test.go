@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -9,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 // TestInterfacePreview exports real server-rendered pages for local browser review.
@@ -40,9 +41,12 @@ func TestInterfacePreview(t *testing.T) {
 		}
 	}
 	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
-		path, _ := enrollmentPathPages(t, string(locale), locale, "review-node")
+		path, _, devices := enrollmentPathPages(t, string(locale), locale, "review-node")
 		for _, page := range path {
 			exportInterfaceFixture(t, dir, "enrollment-path-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "enrollment-path-"+string(locale)+"-device-list.html"), []byte(devices), 0600); err != nil {
+			t.Fatal(err)
 		}
 		for _, page := range hubAddressPages(t, string(locale)) {
 			exportInterfaceFixture(t, dir, "hub-address-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
@@ -140,7 +144,7 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := verifiedWebRequest(httptest.NewRequest("GET", "/machines/enrollment", nil), "example.com/cap/clawctl-admin")
 		req.Header.Set("Accept-Language", review.acceptLanguage)
-		s.render(rec, req, "enrollment_preview.html", page{Title: "確認 " + longName + " 的註冊票證", Nav: "machines-enrollment", EnrollPreview: &enrollPreviewResult{
+		s.render(rec, req, "enrollment_preview.html", page{TitleText: localized("enrollment.preview.heading", longName), Nav: "machines-enrollment", EnrollPreview: &enrollPreviewResult{
 			Name: longName, Reason: review.reason, TTLHours: 2, ExpiresAt: "2026-11-08 16:00", CreatesExpectedMachine: true, RevocationKeepsRegistryRow: true,
 		}})
 		exportInterfaceFixture(t, dir, fixture, rec)
@@ -152,7 +156,9 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 
 func exportInterfaceFixture(t *testing.T, dir, name string, rec *httptest.ResponseRecorder) {
 	t.Helper()
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "</html>") {
+	// Refusals on the enrollment path are pages too; the walk test checks
+	// each status, so a fixture only has to be a whole page.
+	if rec.Code == http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "</html>") {
 		t.Fatalf("incomplete fixture %s (status %d)", name, rec.Code)
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {

@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/artifact/standardfixture"
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/artifact/standardfixture"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func writeDefaultProfileArtifacts(t *testing.T, dir string, versions map[string]string) {

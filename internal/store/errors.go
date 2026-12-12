@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/errlog"
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 )
 
 const errorTimeFormat = "2006-01-02T15:04:05.000000000Z"

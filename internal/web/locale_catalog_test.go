@@ -11,12 +11,13 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 var (
 	messageVerbRE        = regexp.MustCompile(`%[-+# 0]*[0-9]*(?:\.[0-9]+)?[a-zA-Z%]`)
 	templateMessageRefRE = regexp.MustCompile(`\.T\s+"([^"]+)"`)
+	goMessageRefRE       = regexp.MustCompile(`"([a-z_]+\.[a-z0-9_.]+)"`)
 	templateActionRE     = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 	decorativeMarkupRE   = regexp.MustCompile(`(?s)<[a-z]+\b[^>]*\baria-hidden="true"[^>]*>[^<]*</[a-z]+>`)
 	markupTagRE          = regexp.MustCompile(`(?s)<[^>]*>`)
@@ -57,10 +58,29 @@ func TestMessageCatalog(t *testing.T) {
 	}
 
 	ids := make([]string, 0, len(messages))
+	groups := map[string]bool{}
 	for id := range messages {
 		ids = append(ids, id)
+		groups[strings.SplitN(id, ".", 2)[0]] = true
 	}
 	sort.Strings(ids)
+	// Go code names messages for templates to render, as in localized("id")
+	// or in a table of ids. A literal in a catalog group that the catalog does
+	// not have would fail only when a page reached it.
+	for path, source := range sources {
+		if !strings.HasSuffix(path, ".go") {
+			continue
+		}
+		for _, match := range goMessageRefRE.FindAllStringSubmatch(source, -1) {
+			id := match[1]
+			if !groups[strings.SplitN(id, ".", 2)[0]] || strings.HasSuffix(id, ".html") {
+				continue
+			}
+			if _, ok := messages[id]; !ok {
+				t.Errorf("%s names message %q, which the catalog does not have", path, id)
+			}
+		}
+	}
 	for _, id := range ids {
 		m := messages[id]
 		if strings.TrimSpace(m.en) == "" || strings.TrimSpace(m.zhHant) == "" {
@@ -95,11 +115,16 @@ func TestMessageCatalog(t *testing.T) {
 	}
 }
 
+// localizedPartials are templates whose regions follow the request language
+// inside a page that is still Traditional Chinese, so they are not in
+// localizedTemplates.
+var localizedPartials = []string{"machines_index.html"}
+
 // TestLocalizedTemplatesTakeEveryWordFromTheCatalog fails for a word typed
 // into the markup of the shell or of a localized page. Such a word renders in
 // one language whatever the request asked for.
 func TestLocalizedTemplatesTakeEveryWordFromTheCatalog(t *testing.T) {
-	files := []string{"base.html"}
+	files := append([]string{"base.html"}, localizedPartials...)
 	for page := range localizedTemplates {
 		files = append(files, page)
 	}

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func (c *Client) MachineReadiness(ctx context.Context, id string) (store.HostChecklist, error) {

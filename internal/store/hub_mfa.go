@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
 )
 
 func (s *Store) MFAEnabled(id string) (bool, error) {

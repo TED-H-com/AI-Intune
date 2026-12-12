@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func joinHTTPRequest(mux *http.ServeMux, method, path, body string) *httptest.ResponseRecorder {

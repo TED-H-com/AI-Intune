@@ -28,20 +28,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agenthub"
-	"github.com/teddashh/AI-Intune/internal/chat"
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/compliance"
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/diskreport"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/secrets"
-	"github.com/teddashh/AI-Intune/internal/sessionid"
-	"github.com/teddashh/AI-Intune/internal/state"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/chat"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/sessionid"
+	"github.com/TED-H-com/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 //go:embed templates/*.html
@@ -393,7 +393,7 @@ func (s *Server) enrollment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "enrollment.html", page{
-		Title:           "裝置註冊",
+		TitleText:       localized("enrollment.heading"),
 		Nav:             "machines-enrollment",
 		Now:             now.Local().Format("2006-01-02 15:04"),
 		Overview:        ov,
@@ -435,6 +435,7 @@ type page struct {
 	DiskApprovals         *diskApprovalsPage
 	DiskApprovalReview    *diskApprovalReviewPage
 	Title                 string
+	TitleText             localizedText // catalog title of a localized page, in place of Title
 	Nav                   string
 	Now                   string
 	Locale                navigationLocaleView
@@ -1666,7 +1667,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 			data.SigninNeeds += g.Needs
 		}
 	}
-	data.Locale = navigationLocaleFor(r, name, data.Title)
+	data.Locale = navigationLocaleFor(r, name, data.Title, data.TitleText)
+	if data.Action != nil && data.Action.Status == nil {
+		// The handler passed Traditional Chinese text, not catalog messages.
+		data.Locale.ContentTag = string(navigationLocaleTraditionalChinese)
+	}
 	if data.DiskMachine != nil {
 		t := &data.DiskMachine.Status.Thresholds
 		defaults := store.DefaultDiskPolicy().Thresholds
@@ -2214,15 +2219,6 @@ var funcs = template.FuncMap{
 	// 的話，哪天多一種要人動手的狀態，畫面會少標一批格子而沒有人發現。
 	"runtimeMisattributed": func(finding *operator.ToolRuntimeFinding) bool {
 		return finding != nil && operator.ToolRuntimeMisattributed(finding.State)
-	},
-	"triBool": func(value *bool) string {
-		if value == nil {
-			return "Unknown"
-		}
-		if *value {
-			return "是"
-		}
-		return "否"
 	},
 	"jobStateClass": func(s deploy.JobState) string {
 		switch s {

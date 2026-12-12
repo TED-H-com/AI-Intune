@@ -5,8 +5,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/state"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Hub 對自己的日誌。理由在 schema.sql 的 hub_events 上面。

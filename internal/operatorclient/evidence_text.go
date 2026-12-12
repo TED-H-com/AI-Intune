@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 type evidenceTextPolicy uint8

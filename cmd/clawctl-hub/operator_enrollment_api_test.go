@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 func decodeEnrollmentReport(t *testing.T, body []byte) operator.EnrollmentReport {

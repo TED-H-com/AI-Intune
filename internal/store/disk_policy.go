@@ -5,15 +5,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"reflect"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/diskpolicy"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/diskpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 // Disk policy aliases preserve the P2-01 public Go API.

@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // Artifacts returns the safe operator projection of Hub artifact inventory.

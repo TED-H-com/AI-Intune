@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 var ErrServiceToken = errors.New("service token rejected")

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func newOperatorLifecycleFixture(t *testing.T, name string) (*Store, string, string, string, time.Time) {

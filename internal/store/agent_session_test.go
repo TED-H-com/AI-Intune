@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/sessionid"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/sessionid"
 )
 
 func TestAgentSessionIDAcceptedByStoreIsAlwaysAcceptedByWire(t *testing.T) {

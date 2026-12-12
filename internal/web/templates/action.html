@@ -1,15 +1,11 @@
 {{define "action.html"}}{{template "head" .}}
-{{with .Action}}
-<h1>{{.Headline}}</h1>
+{{with .Action}}{{$text := $.Locale.Content}}
+<h1>{{if .Status}}{{$text.Text .Status.Headline}}{{else}}{{.Headline}}{{end}}</h1>
 <div class="panel">
-  <p style="margin-top:0"><b>{{.Subject}}</b></p>
-  <p style="white-space: pre-line">{{.Detail}}</p>
-  {{if .Changed}}
-  <p class="small dim">此結果已留存；重新送出相同確認不會再次執行動作。</p>
-  {{else}}
-  <p class="small dim">狀態未變更。</p>
-  {{end}}
-  <p><a href="{{.Back}}">← {{.BackLabel}}</a></p>
+  {{if .Subject}}<p style="margin-top:0"><b>{{.Subject}}</b></p>{{end}}
+  {{if .Status}}{{range .Status.Detail}}<p>{{$text.Text .}}</p>{{end}}{{else}}<p style="white-space: pre-line">{{.Detail}}</p>{{end}}
+  <p class="small dim">{{if .Changed}}{{$text.T "action.retained"}}{{else}}{{$text.T "action.unchanged"}}{{end}}</p>
+  <p><a href="{{.Back}}">← {{if .Status}}{{$text.Text .BackText}}{{else}}{{.BackLabel}}{{end}}</a></p>
 </div>
 {{end}}
 {{template "foot" .}}{{end}}

@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // Set 是載入結果。

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // enrollmentClientReport 造一份六個階段都有人的報告，數字自己對得起來。

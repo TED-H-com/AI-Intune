@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/expect"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/settingpolicy"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func settingAPIFixture(t *testing.T) jobsFixture {

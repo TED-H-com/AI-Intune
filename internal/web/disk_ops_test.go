@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/maintenance"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/maintenance"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 const diskFixturePassword = "example fixture password 123!"
@@ -147,7 +147,7 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	}
 	p := diskWebPrincipal(true, true, account.AccountID)
 	w := diskWebRequest(t, s, "POST", diskPoliciesBack+"/preview", diskWebEditForm(), p, true)
-	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Enable disk writes in Hub configuration") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Restart the Hub with --disk-ops-v2-writes") {
 		t.Fatal("apply offered while disk writes are disabled", w.Code, w.Body.String())
 	}
 	st.ConfigureDiskOpsV2Writes(true)

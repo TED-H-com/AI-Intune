@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
 )
 
 type chatHuman struct {

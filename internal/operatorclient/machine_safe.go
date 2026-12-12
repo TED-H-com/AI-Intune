@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/scrubguard"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/scrubguard"
 )
 
 // MachineSafe reads the bot-safe detail/evidence projection. It intentionally

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func perfPct(d []time.Duration, p float64) time.Duration {

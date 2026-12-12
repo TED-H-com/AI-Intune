@@ -3,8 +3,8 @@ package operatoragent
 import (
 	"context"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/diskreport"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type diskActionsHub interface {

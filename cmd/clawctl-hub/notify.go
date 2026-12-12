@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/processenv"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // notifier is the delivery seam. nil means nothing is configured. The command

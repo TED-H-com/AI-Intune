@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 註冊報告：說好要納管的機器，來了沒有。

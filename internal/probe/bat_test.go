@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // argv 全部照實機抄的。⚠ 四台的安裝路徑四個都不一樣，

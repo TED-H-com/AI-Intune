@@ -7,8 +7,8 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Pointer revisions preserve the wire distinction between a missing

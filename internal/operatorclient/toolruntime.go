@@ -3,7 +3,7 @@ package operatorclient
 import (
 	"fmt"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // 「版號講的是哪一份」那一軸的重數，軟體清查與每機安裝狀態共用這一份。

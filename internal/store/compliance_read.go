@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
-	"github.com/teddashh/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 )
 
 // CompliancePolicySummary is one policy as the console lists it: its newest

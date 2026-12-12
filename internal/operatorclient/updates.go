@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // Updates returns the native read model behind the Updates overview and the

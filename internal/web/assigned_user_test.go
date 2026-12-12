@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 func assignedUserWebStatus() tailnet.Status {
@@ -59,7 +59,7 @@ func TestAssignedUserWebStatesAndAvailableActions(t *testing.T) {
 		}
 	}
 	body = get(t, s, "/machines")
-	if !strings.Contains(body, "<th>指派使用者</th>") || !strings.Contains(body, "未指派") {
+	if !strings.Contains(body, "<th>Assigned user</th>") || !strings.Contains(body, ">Unassigned</td>") {
 		t.Fatal("清單缺少指派使用者")
 	}
 }

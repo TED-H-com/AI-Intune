@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func verifiedWebRequest(req *http.Request, capability string) *http.Request {
@@ -899,7 +899,7 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 		"name": {"sampleagent6"}, "idempotency_key": {"web-enroll-token-no-preview"},
 	})
 	if missingPreview.Code != http.StatusPreconditionRequired ||
-		!strings.Contains(missingPreview.Body.String(), "preview") {
+		!showsEnglish(t, missingPreview.Body.String(), "action.refusal.incomplete") {
 		t.Fatalf("create 沒有 preview = %d：%s", missingPreview.Code, missingPreview.Body.String())
 	}
 }
@@ -1132,7 +1132,7 @@ func TestEnrollCreateChangedReasonWithSameKeyConflicts(t *testing.T) {
 	}
 	changed.Set("reason", "changed after review")
 	conflict := postForm(t, s, "/enrollments", changed)
-	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "idempotency") {
+	if conflict.Code != http.StatusConflict || !showsEnglish(t, conflict.Body.String(), "action.refusal.idempotency_conflict") {
 		t.Fatalf("same key with changed reason = %d：%s", conflict.Code, conflict.Body.String())
 	}
 	ov, err := st.Overview(time.Now().UTC())
@@ -1263,16 +1263,21 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 		t.Fatalf("revocation review digest = %q", digest)
 	}
 	for _, want := range []string{
-		"Pending enrollment ticket 將失效",
 		"名字打錯了",
-		"名冊列", "保留",
-		"管理分母變化", `<span class="mono">0</span>`,
-		"已啟用 agent credential", "不受影響",
-		"票到期時間",
+		`<span class="mono">0</span>`,
 		`action="/machines/` + id + `/revoke-token"`,
 	} {
 		if !strings.Contains(previewBody, want) {
 			t.Errorf("revocation review 缺少 %q：\n%s", want, previewBody)
+		}
+	}
+	for _, id := range []string{
+		"revoke.effect", "revoke.registry_entry", "revoke.registry_kept",
+		"revoke.total_change", "revoke.credentials", "revoke.credentials_unaffected",
+		"revoke.expires_at",
+	} {
+		if !showsEnglish(t, previewBody, id) {
+			t.Errorf("revocation review 缺少 %s：\n%s", id, previewBody)
 		}
 	}
 	if preview.Header().Get("Cache-Control") != "no-store" {
@@ -1303,15 +1308,17 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 	if rec := postForm(t, s, "/machines/"+id+"/revoke-token", revokeForm); rec.Code != http.StatusOK {
 		t.Fatalf("撤銷失敗：%d %s", rec.Code, rec.Body.String())
 	} else {
-		for _, want := range []string{
-			"已撤銷 pending enrollment ticket", "撤銷時間 ", "票撤銷時未過期",
-			"理由：名字打錯了",
-			"名冊列保留", "管理分母變化 0", "active agent credential 未受影響",
-			"此結果已留存",
+		for _, want := range []localizedText{
+			localized("action.revoke.done"), localized("action.revoke.unexpired"),
+			localized("action.revoke.reason", "名字打錯了"),
+			localized("action.revoke.impact"), localized("action.retained"),
 		} {
-			if !strings.Contains(rec.Body.String(), want) {
-				t.Errorf("fresh revocation receipt missing %q: %s", want, rec.Body.String())
+			if !showsEnglish(t, rec.Body.String(), want.ID, want.Args...) {
+				t.Errorf("fresh revocation receipt missing %s: %s", want.ID, rec.Body.String())
 			}
+		}
+		if !strings.Contains(rec.Body.String(), "Revoked at ") {
+			t.Errorf("fresh revocation receipt has no revocation time: %s", rec.Body.String())
 		}
 		if rec.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("fresh revocation receipt cache-control=%q", rec.Header().Get("Cache-Control"))
@@ -1336,8 +1343,8 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 	// Reposting the exact reviewed form is a successful replay, even though the
 	// ticket row is already gone. It must not attempt a second direct deletion.
 	if replay := postForm(t, s, "/machines/"+id+"/revoke-token", revokeForm); replay.Code != http.StatusOK ||
-		!strings.Contains(replay.Body.String(), "撤銷結果（replay）") ||
-		!strings.Contains(replay.Body.String(), "active agent credential 未受影響") {
+		!showsEnglish(t, replay.Body.String(), "action.revoke.replayed") ||
+		!showsEnglish(t, replay.Body.String(), "action.revoke.impact") {
 		t.Fatalf("revocation replay = %d：%s", replay.Code, replay.Body.String())
 	}
 	replayEntries, err := st.Audit("", 10)
@@ -1356,7 +1363,7 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 	}
 	changed.Set("reason", "review 後換了理由")
 	conflict := postForm(t, s, "/machines/"+id+"/revoke-token", changed)
-	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "idempotency") {
+	if conflict.Code != http.StatusConflict || !showsEnglish(t, conflict.Body.String(), "action.refusal.idempotency_conflict") {
 		t.Fatalf("same revocation key with changed reason = %d：%s", conflict.Code, conflict.Body.String())
 	}
 	if p, err := st.PendingEnrollToken(id, time.Now().UTC()); err != nil || p != nil {
@@ -1413,15 +1420,15 @@ func TestEnrollTokenRevocationCraftedConfirmationsFailClosedAndKeepMachineNaviga
 		status               int
 		form                 url.Values
 	}{
-		{"missing preview", "/machines/" + firstID + "/revoke-token", "preview_digest 不可省略", http.StatusPreconditionRequired, missingPreview},
-		{"stale preview", "/machines/" + firstID + "/revoke-token", "請重新預覽", http.StatusPreconditionFailed, stalePreview},
-		{"different target", "/machines/" + secondID + "/revoke-token", "請重新預覽", http.StatusPreconditionFailed, differentTarget},
-		{"missing key", "/machines/" + firstID + "/revoke-token", "Idempotency-Key 不可省略", http.StatusBadRequest, missingKey},
+		{"missing preview", "/machines/" + firstID + "/revoke-token", "action.refusal.incomplete", http.StatusPreconditionRequired, missingPreview},
+		{"stale preview", "/machines/" + firstID + "/revoke-token", "action.refusal.preview_stale", http.StatusPreconditionFailed, stalePreview},
+		{"different target", "/machines/" + secondID + "/revoke-token", "action.refusal.preview_stale", http.StatusPreconditionFailed, differentTarget},
+		{"missing key", "/machines/" + firstID + "/revoke-token", "action.refusal.incomplete", http.StatusBadRequest, missingKey},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := postForm(t, s, tc.path, tc.form)
-			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.wantText) {
+			if rec.Code != tc.status || !showsEnglish(t, rec.Body.String(), tc.wantText) {
 				t.Fatalf("crafted confirmation status=%d body=%s", rec.Code, rec.Body.String())
 			}
 			nav := renderedSubNavigation(t, rec.Body.String(), "Device details navigation")
@@ -1459,7 +1466,7 @@ func TestEnrollTokenRevocationRollsBackTicketDeleteWhenAtomicAuditFails(t *testi
 	}
 	failed := postForm(t, s, "/machines/"+id+"/revoke-token", revokeForm)
 	if failed.Code != http.StatusInternalServerError ||
-		!strings.Contains(failed.Body.String(), "控制面操作失敗") {
+		!showsEnglish(t, failed.Body.String(), "action.refusal.internal") {
 		t.Fatalf("audit write failure = %d：%s", failed.Code, failed.Body.String())
 	}
 	if pending, err := st.PendingEnrollToken(id, time.Now().UTC()); err != nil || pending == nil {

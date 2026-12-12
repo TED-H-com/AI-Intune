@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // 這份 fixture 用到的那幾個檔案。⚠ 它們是手寫的，不是叫 operator.ToolRuntimeOf 算出

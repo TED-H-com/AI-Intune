@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 func quietFleet(now time.Time) Input {

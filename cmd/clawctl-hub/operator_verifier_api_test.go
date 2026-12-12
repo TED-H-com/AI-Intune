@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestTheVerifierRevocationReplayIsLabelledOnAllThreeChannels(t *testing.T) {

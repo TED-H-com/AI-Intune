@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scheduledcheck"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 // ScheduledCheckReports reuses the read-report presentation without exposing

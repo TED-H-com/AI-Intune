@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/restoredrill"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 造一份「真的」備份：用正式的 store 寫兩台機器、一顆心跳，關掉，抄進備份目錄。

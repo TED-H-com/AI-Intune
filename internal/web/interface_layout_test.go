@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestPrimaryNavigationTracksNestedPages(t *testing.T) {
@@ -144,7 +144,7 @@ func diskActionFixtures() []diskActionFixture {
 		preview := store.DiskPolicyResult{Policy: store.OpsPolicy{ID: "disk-default", Revision: 2}, ExpectedRevision: 1, ExpiresAt: deadline, PreviewDigest: "sha256:" + strings.Repeat("d", 64)}
 		return page{Title: "Review disk policy", Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Body: "{}", Reason: "retain older temporary files", IdempotencyKey: "fixture-key", WritesEnabled: writes}}
 	}
-	const writesNextStep = "Enable disk writes in Hub configuration, then preview again."
+	const writesNextStep = "Restart the Hub with --disk-ops-v2-writes to allow disk writes, then preview again."
 	return []diskActionFixture{
 		{"disk-no-policy", "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: writesOn}}, []string{"No disk policy yet."}, []string{`name="policy_id"`, "Create a disk policy first"}},
 		{"disk-writes-disabled", "disk_machine.html", machine(writesOff, policies), []string{"Disk writes are disabled.", `value="preview"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`}},

@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 var serviceTokenPatterns = []string{"GET /v1/operator/service-tokens/self", "POST /v1/operator/service-tokens/rotate", "GET /account/service-tokens", "POST /account/service-tokens/create", "POST /account/service-tokens/revoke", "POST /account/service-tokens/routes"}

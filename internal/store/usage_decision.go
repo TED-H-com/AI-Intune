@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 // DecideUsageRecommendation only stores intent. It cannot dispatch any job.

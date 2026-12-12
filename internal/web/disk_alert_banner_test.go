@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestDiskAlertBannerCacheConcurrencyExpiryAndErrors(t *testing.T) {

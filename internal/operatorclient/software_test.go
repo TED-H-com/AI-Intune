@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // softwareClientReport 造一份六種狀態、七種「版號講的是哪一份」都有摘要格子的報告，

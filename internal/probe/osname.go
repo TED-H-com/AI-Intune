@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 const (

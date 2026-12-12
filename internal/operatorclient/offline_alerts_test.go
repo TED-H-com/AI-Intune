@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestOfflineAlertClientRejectsInvalidOrUnboundServerEvidence(t *testing.T) {

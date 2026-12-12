@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // 三段實際從 sampleagent3 量回來的 systemd 輸出。它們不是憑空編的格式：

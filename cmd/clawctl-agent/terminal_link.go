@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentpty"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/batremote"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/coder/websocket"
-	"github.com/teddashh/AI-Intune/internal/agentpty"
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/batremote"
-	"github.com/teddashh/AI-Intune/internal/model"
 )
 
 const (

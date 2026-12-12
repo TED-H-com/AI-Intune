@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // DataDisclosure reads what this Hub keeps about a machine: what each kind

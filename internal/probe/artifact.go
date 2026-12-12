@@ -4,7 +4,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // CheckArtifacts 對每一條期望去看那個檔案，回報**事實**：在不在、多舊。

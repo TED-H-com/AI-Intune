@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 var ErrLoopActivity = errors.New("invalid loop activity")

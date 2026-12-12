@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // ProfileReport reads what this Hub published, what it assigned and what it saw.

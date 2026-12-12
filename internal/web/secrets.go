@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
 )
 
 // SetSecretProvider installs the configured registry for status and admin tests.
