@@ -87,10 +87,10 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		const sessionID = "session-missing-machine"
 		rec := postTerminalOpen(t, s, machineID, terminalOpenForm(sessionID, "key-missing-machine"), nil)
 		assertTerminalOpenRefusal(t, rec, machineID, http.StatusNotFound, "名冊裡找不到這台機器。")
-		if strings.Contains(rec.Body.String(), "找不到 machine") {
+		if strings.Contains(rec.Body.String(), "Machine not found") {
 			t.Fatalf("page copied the ledger detail:\n%s", rec.Body.String())
 		}
-		assertTerminalOpenAudit(t, st, terminalOpenAuditWant(t, s, machineID, sessionID, "key-missing-machine", false, "找不到 machine "+machineID))
+		assertTerminalOpenAudit(t, st, terminalOpenAuditWant(t, s, machineID, sessionID, "key-missing-machine", false, "Machine not found: "+machineID))
 		if got := countTerminalRows(t, st, `SELECT COUNT(*) FROM agent_sessions`); got != 0 {
 			t.Fatalf("missing machine wrote %d sessions", got)
 		}
@@ -111,7 +111,7 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		attachTerminalLink(t, s, machineID)
 		rec := postTerminalOpen(t, s, machineID, terminalOpenForm("session-unassigned", "key-unassigned"), nil)
 		assertTerminalOpenRefusal(t, rec, machineID, http.StatusForbidden, "這台機器沒有指派使用者，不能開啟終端。")
-		if strings.Contains(rec.Body.String(), "不能開啟 session") {
+		if strings.Contains(rec.Body.String(), "A session cannot be opened") {
 			t.Fatalf("page copied the ledger detail:\n%s", rec.Body.String())
 		}
 	})

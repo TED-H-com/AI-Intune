@@ -81,9 +81,7 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 ) (store.OperatorMachineProfileAssignmentPrepared, error) {
 	osDisplay, unameArch, err := s.store.MachinePlatformIdentity(machineID)
 	if errors.Is(err, store.ErrNotFound) {
-		return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-			Code: store.OperatorCodeMachineNotFound, Detail: "找不到這台機器",
-		}
+		return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachineNotFound)
 	}
 	if err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
@@ -92,33 +90,23 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 	if err != nil {
 		var resolutionErr *appcatalog.ResolutionError
 		if errors.As(err, &resolutionErr) && resolutionErr.Code == appcatalog.CodeUnsupportedPlatform {
-			return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-				Code: store.OperatorCodeMachinePlatformUnsupported, Detail: "agent 沒有支援這台機器平台的 adapter 或可執行套件；不可建立 profile job",
-			}
+			return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachinePlatformUnsupported)
 		}
-		return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-			Code: store.OperatorCodeMachinePlatformUnknown, Detail: "機器的作業系統或架構資料無法辨識；請確認 agent 回報",
-		}
+		return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachinePlatformUnknown)
 	}
 	if !agentadapter.HasExecutorForPlatform(target) {
-		return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-			Code: store.OperatorCodeMachinePlatformUnsupported, Detail: "agent 沒有支援這台機器平台的 adapter 或可執行套件；不可建立 profile job",
-		}
+		return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachinePlatformUnsupported)
 	}
 	profile, err := s.store.MachineProfile(profileID, profileRevision)
 	if errors.Is(err, store.ErrNotFound) {
-		return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-			Code: store.OperatorCodeMachineProfileNotFound, Detail: "找不到指定的 profile 版本；請重新選擇 profile",
-		}
+		return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachineProfileNotFound)
 	}
 	if err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
 	}
 	plan, err := s.store.ResolveMachineProfile(profileID, profileRevision, target)
 	if err != nil {
-		return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-			Code: store.OperatorCodeMachineProfileUnresolvable, Detail: "profile 無法在這台機器的平台解析",
-		}
+		return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachineProfileUnresolvable)
 	}
 	if err := s.verifyMachineProfilePlan(ctx, plan); err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
@@ -140,9 +128,7 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 		manifest := planned.Manifest
 		contract, ok := agentadapter.Lookup(manifest.Adapter)
 		if !ok || !agentadapter.SupportsManifest(manifest) {
-			return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-				Code: store.OperatorCodeCatalogAdapterUnsupported, Detail: "profile 包含 agent 不支援的 adapter",
-			}
+			return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogAdapterUnsupported)
 		}
 		candidate := store.OperatorMachineProfileAssignmentPreparedPackage{
 			PackageID: manifest.ID, PackageVersion: manifest.Version,
@@ -157,134 +143,100 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 			material, resolveErr := artifact.ResolveOpenClawMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindNodeRuntime:
 			material, resolveErr := artifact.ResolveNodeRuntimeMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindCodex:
 			material, resolveErr := artifact.ResolveCodexMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindGrok:
 			material, resolveErr := artifact.ResolveGrokMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindAntigravity:
 			material, resolveErr := artifact.ResolveAntigravityMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindBATServer:
 			material, resolveErr := artifact.ResolveBATServerMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch ||
 				material.BinarySHA256 == "" {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindClaudeCode:
 			material, resolveErr := artifact.ResolveClaudeCodeMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		case agentadapter.ExecutorKindHermes:
 			material, resolveErr := artifact.ResolveHermesMaterialContext(ctx, s.artifactsDir,
 				manifest.Version, manifest.Artifact.SHA256, target.OS, target.Arch)
 			if resolveErr != nil {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactUnavailable, Detail: "profile artifact bytes 不可用",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactUnavailable)
 			}
 			if material.Artifact.Name != manifest.ID || material.Version != manifest.Version ||
 				material.Artifact.Size != manifest.Artifact.Size || material.Digest != candidate.ArtifactDigest ||
 				material.TargetOS != target.OS || material.TargetArch != target.Arch {
-				return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-					Code: store.OperatorCodeCatalogArtifactMismatch, Detail: "profile artifact 與 manifest identity 不一致",
-				}
+				return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			candidate.Spec = material.Spec
 		default:
-			return store.OperatorMachineProfileAssignmentPrepared{}, &store.OperatorRequestError{
-				Code: store.OperatorCodeCatalogAdapterUnsupported, Detail: "profile 包含 agent 不支援的 adapter",
-			}
+			return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeCatalogAdapterUnsupported)
 		}
 		prepared.Packages = append(prepared.Packages, candidate)
 	}

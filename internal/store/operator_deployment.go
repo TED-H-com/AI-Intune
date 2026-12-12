@@ -42,7 +42,7 @@ const (
 	operatorDeploymentReceiptVersion  = "v1"
 	operatorDeploymentCreateOperation = "deployment-create:v1"
 	operatorDeploymentRejectPrefix    = "operator deployment rejection code="
-	operatorDeploymentCacheInvalid    = "operator deployment idempotency cache invalid；未回放結果"
+	operatorDeploymentCacheInvalid    = "operator deployment idempotency cache invalid; nothing was replayed"
 )
 
 type operatorDeploymentAction string
@@ -129,11 +129,11 @@ func (s *Store) applyOperatorDeployment(action operatorDeploymentAction, req Ope
 ) (OperatorDeploymentResult, error) {
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorDeploymentResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorDeploymentResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 	operation := operatorDeploymentOperation(action, req.DeploymentID)
 	audit := operatorDeploymentAudit(action, req)
@@ -312,7 +312,7 @@ func (s *Store) rejectOperatorDeploymentTx(tx dbTx, action operatorDeploymentAct
 	if !ok {
 		return OperatorDeploymentResult{}, errors.New("store: invalid operator deployment rejection code")
 	}
-	storedDetail := truncAudit(operatorDeploymentRejectPrefix+code+"；"+detail, auditMaxReason)
+	storedDetail := rejectionEvidence(operatorDeploymentRejectPrefix, code, detail)
 	audit.OK = false
 	audit.Detail = storedDetail
 	if err := s.recordAuditTx(tx, audit); err != nil {
@@ -337,25 +337,24 @@ func (s *Store) replayOperatorDeployment(tx dbTx, action operatorDeploymentActio
 ) (OperatorDeploymentResult, error) {
 	audit.At = s.now().UTC().Truncate(time.Second)
 	if cached.Operation != operation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
 		audit.OK = false
-		audit.Detail = "idempotency conflict：" + detail
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorDeploymentResult{}, fmt.Errorf("store: record deployment idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorDeploymentResult{}, fmt.Errorf("store: commit deployment idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, detail)
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorDeploymentResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
 		detail, allowed := historicalOperatorDeploymentRejectionDetail(cached.ErrorCode.String)
 		canonical, canonicalOK := canonicalOperatorDeploymentRejectionDetail(cached.ErrorCode.String)
-		wantStored := operatorDeploymentRejectPrefix + cached.ErrorCode.String + "；" + canonical
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!allowed || !canonicalOK || cached.ErrorDetail.String != wantStored ||
+			!allowed || !canonicalOK ||
+			!isRejectionEvidence(cached.ErrorDetail.String, operatorDeploymentRejectPrefix, cached.ErrorCode.String, canonical) ||
 			!canonicalOperatorDeploymentCacheTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorDeploymentCache(tx, audit)
 		}
@@ -367,7 +366,7 @@ func (s *Store) replayOperatorDeployment(tx dbTx, action operatorDeploymentActio
 			return s.rejectInvalidOperatorDeploymentCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + detail
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + detail
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorDeploymentResult{}, fmt.Errorf("store: record rejected deployment replay audit: %w", err)
 		}
@@ -654,10 +653,10 @@ func validateOperatorDeploymentSuccessEvidence(tx dbTx, receipt operatorDeployme
 	err = tx.QueryRow(`SELECT COUNT(*) FROM audit_log
  WHERE action=? AND COALESCE(machine_id,'')=? AND subject=? AND COALESCE(reason,'')=?
    AND idempotency_key=? AND request_digest=? AND at=? AND outcome='ok'
-   AND COALESCE(detail,'')=?`, string(audit.Action), audit.MachineID,
+   AND COALESCE(detail,'') IN (?,?)`, string(audit.Action), audit.MachineID,
 		truncAudit(receipt.Deployment.DeploymentID, auditMaxReason), truncReason(audit.Reason),
 		req.IdempotencyKey, req.RequestDigest, fmtTime(receipt.AppliedAt),
-		operatorDeploymentSuccessDetail(receipt)).Scan(&originalSuccessAudits)
+		operatorDeploymentSuccessDetail(receipt), legacyOperatorDeploymentSuccessDetail(receipt)).Scan(&originalSuccessAudits)
 	return originalSuccessAudits == 1, err
 }
 
@@ -774,39 +773,52 @@ func operatorDeploymentResult(receipt operatorDeploymentReceipt) OperatorDeploym
 }
 
 func operatorDeploymentSuccessDetail(receipt operatorDeploymentReceipt) string {
-	return fmt.Sprintf("operation=deployment-%s；deployment_id=%s；state=%s；control_revision=%d；opened_batch=%d；jobs=%d",
-		receipt.Action, receipt.Deployment.DeploymentID, receipt.Deployment.State,
-		receipt.Deployment.ControlRevision, receipt.OpenedBatch, len(receipt.Jobs))
+	return deploymentSuccessLine(receipt, "; ")
 }
+
+func deploymentSuccessLine(receipt operatorDeploymentReceipt, separator string) string {
+	return strings.Join([]string{
+		"operation=deployment-" + string(receipt.Action),
+		"deployment_id=" + receipt.Deployment.DeploymentID,
+		"state=" + string(receipt.Deployment.State),
+		fmt.Sprintf("control_revision=%d", receipt.Deployment.ControlRevision),
+		fmt.Sprintf("opened_batch=%d", receipt.OpenedBatch),
+		fmt.Sprintf("jobs=%d", len(receipt.Jobs)),
+	}, separator)
+}
+
+// deploymentContinueRefusedDetail was already English when the Store wrote
+// its other deployment sentences in Chinese.
+const deploymentContinueRefusedDetail = "plain Continue refuses a failed batch. Use the separately labelled skip failed batch action and record a reason."
 
 func canonicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeDeploymentPreviewStale:
-		return "preview_digest 或 deployment/material/target snapshot 已變更；請重新預覽", true
+		return "preview_digest or the deployment, material or target snapshot changed. Preview again.", true
 	case OperatorCodePreconditionRequired:
-		return "expected_control_revision 與 expected_opened_batch 不可省略；請重新讀取 deployment", true
+		return "expected_control_revision and expected_opened_batch are required. Reload the deployment.", true
 	case OperatorCodeDeploymentPreconditionFailed:
-		return "deployment control revision 或 opened batch 不符合 request 預期；請重新讀取並預覽", true
+		return "The deployment control revision or opened batch is not what the request expected. Reload the deployment and preview again.", true
 	case OperatorCodeDeploymentContinueRefused:
-		return "plain Continue refuses a failed batch. Use the separately labelled skip failed batch action and record a reason.", true
+		return deploymentContinueRefusedDetail, true
 	case OperatorCodeDeploymentNotFound:
-		return "找不到指定的 deployment", true
+		return "Deployment not found.", true
 	case OperatorCodeDeploymentNotPaused:
-		return "deployment 不是可 continue/retry/abandon 的 paused 狀態", true
+		return "The deployment is not paused, so it cannot be continued, retried or abandoned.", true
 	case OperatorCodeDeploymentActiveJobs:
-		return "deployment 仍有未終態 job；不能執行這個控制動作", true
+		return "The deployment still has jobs that have not finished, so this control action cannot run.", true
 	case OperatorCodeDeploymentNoRetryTargets:
-		return "deployment 沒有可 retry 的終態失敗 targets", true
+		return "The deployment has no targets that ended in failure to retry.", true
 	case OperatorCodeDeploymentNoIncludedTargets:
-		return "目前沒有可排進計畫的機器；請處理排除原因後再預覽", true
+		return "No machine can be planned right now. Resolve the exclusion reasons, then preview again.", true
 	case OperatorCodeDeploymentPromotionBlocked:
-		return "stable promotion safety gate 目前拒絕這個 deployment 動作", true
+		return "The stable promotion safety gate refuses this deployment action right now.", true
 	case OperatorCodeDeploymentConfirmationMismatch:
-		return "deployment typed confirmation 與操作目標不符", true
+		return "The typed confirmation does not match the deployment the action targets.", true
 	case OperatorCodeBadChannel:
-		return "deployment channel 只接受 canary 或 stable", true
+		return "deployment channel must be canary or stable.", true
 	default:
 		return "", false
 	}
@@ -816,7 +828,7 @@ func historicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 	if _, ok := canonicalOperatorDeploymentRejectionDetail(code); !ok {
 		return "", false
 	}
-	return "原 deployment request 當時以 " + code + " 拒絕", true
+	return "The original deployment request was refused with " + code + ".", true
 }
 
 func isCanonicalOperatorDeploymentRejection(code string) bool {

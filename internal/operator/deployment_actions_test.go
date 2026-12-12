@@ -910,7 +910,7 @@ func TestDeploymentApplyWithNoIncludedTargetsSaysSoInsteadOfStalePreview(t *test
 		t.Errorf("create rejection=%+v err=%v; expected code=%s replayed=false: 409 reports the fleet fact so the operator can address the previewed exclusion reasons; 412 claims a stale snapshot even though the digest matches, and automation that retries 412 would loop forever on the same blocker",
 			rejection, err, store.OperatorCodeDeploymentNoIncludedTargets)
 	}
-	wantDetail := "目前沒有可排進計畫的機器；請處理排除原因後再預覽"
+	wantDetail := "No machine can be planned right now. Resolve the exclusion reasons, then preview again."
 	if rejection != nil && rejection.Detail != wantDetail {
 		t.Errorf("rejection.Detail=%q; expected %q: this is the line the operator actually reads in Web and JSON; it must point to actionable exclusion reasons instead of telling them to repeat a preview that cannot change the decision",
 			rejection.Detail, wantDetail)
@@ -967,7 +967,7 @@ func TestCreateApplyWithAnUnsupportedChannelSaysBadChannelNotStalePreview(t *tes
 				tt.channel, rejection, err, store.OperatorCodeBadChannel)
 		}
 
-		wantDetail := "deployment channel 只接受 canary 或 stable"
+		wantDetail := "deployment channel must be canary or stable."
 		if rejection != nil && rejection.Detail != wantDetail {
 			t.Errorf("channel=%q rejection.Detail=%q; expected %q: this is the line the operator actually reads in Web and JSON, so it must name the valid channel values; otherwise the operator cannot know how to fix the bad body, while a stale-preview message would cause an unchanged re-preview and endless retries",
 				tt.channel, rejection.Detail, wantDetail)

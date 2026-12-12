@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
@@ -107,17 +108,17 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 		if f.CanaryBlock != "" {
 			d.Reasons = append(d.Reasons, f.CanaryBlock)
 		} else {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("canary 沒部署過 %s（digest %s）", f.Version, shortPromote(f.Digest, 12)))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayCanaryNeverDeployed, f.Version, shortPromote(f.Digest, 12))))
 		}
 		d.Allowed = false
 		return d
 	}
 	run := f.Canary
 	if len(run.Targets) == 0 {
-		d.Reasons = append(d.Reasons, fmt.Sprintf("canary 部署 %s 沒有任何成功證人", shortPromote(run.DeploymentID, 8)))
+		d.Reasons = append(d.Reasons, Say(phrase.P(SayCanaryNoWitness, shortPromote(run.DeploymentID, 8))))
 	}
 	if run.Stuck > 0 {
-		d.Reasons = append(d.Reasons, fmt.Sprintf("canary 部署 %s 有 %d 台 stuck", shortPromote(run.DeploymentID, 8), run.Stuck))
+		d.Reasons = append(d.Reasons, Say(phrase.P(SayCanaryStuck, shortPromote(run.DeploymentID, 8), run.Stuck)))
 	}
 
 	waitFrom := run.WaitFrom
@@ -127,12 +128,11 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 	earliest := earliestCompleteBusinessDay(waitFrom, loc)
 	if now.Before(earliest) {
 		d.EarliestAt = earliest
-		anchor := fmt.Sprintf("canary %s 完成", run.FinishedAt.In(loc).Format(promoteTimeFormat))
+		wait := phrase.P(SayWaitAfterCanary, run.FinishedAt.In(loc).Format(promoteTimeFormat), earliest.Format(promoteTimeFormat))
 		if waitFrom.After(run.FinishedAt) {
-			anchor = fmt.Sprintf("同一 artifact 最近在 %s 再次套用", waitFrom.In(loc).Format(promoteTimeFormat))
+			wait = phrase.P(SayWaitAfterReapply, waitFrom.In(loc).Format(promoteTimeFormat), earliest.Format(promoteTimeFormat))
 		}
-		d.Reasons = append(d.Reasons, fmt.Sprintf("%s，最早 %s 才滿一個完整工作天",
-			anchor, earliest.Format(promoteTimeFormat)))
+		d.Reasons = append(d.Reasons, Say(wait))
 	}
 
 	// ⚠ 擋 PHASES 死法 C：「4 小時全綠，第 10 小時沉默失敗」不能被後來的綠燈洗掉。
@@ -142,15 +142,16 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 		limit = 3
 	}
 	for _, failure := range f.Silent[:limit] {
-		when := failure.FirstSeenAt.In(loc).Format(promoteTimeFormat)
+		first := failure.FirstSeenAt.In(loc).Format(promoteTimeFormat)
+		silent := phrase.P(SaySilentFailure, failure.DisplayName, first, failure.Reason)
 		if !failure.LastSeenAt.Equal(failure.FirstSeenAt) {
-			when += "～" + failure.LastSeenAt.In(loc).Format(promoteTimeFormat)
+			silent = phrase.P(SaySilentFailureSpan, failure.DisplayName, first,
+				failure.LastSeenAt.In(loc).Format(promoteTimeFormat), failure.Reason)
 		}
-		d.Reasons = append(d.Reasons, fmt.Sprintf("canary 這段期間有沉默失敗：%s %s（%s）",
-			failure.DisplayName, when, failure.Reason))
+		d.Reasons = append(d.Reasons, Say(silent))
 	}
 	if more := len(f.Silent) - limit; more > 0 {
-		d.Reasons = append(d.Reasons, fmt.Sprintf("+%d", more))
+		d.Reasons = append(d.Reasons, Say(phrase.P(SaySilentFailureMore, more)))
 	}
 	for _, target := range run.Targets {
 		name := target.DisplayName
@@ -172,73 +173,73 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 			})
 		}
 		if target.Retired {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 已退場，canary 的結果現在沒有證人", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetRetired, name)))
 			// 退場已經足以擋 promote；Overview 刻意不替退場機器下現在的判決，
 			// 再補一句「沒有判決」只是把同一個缺口講兩次。
 			continue
 		}
 		if target.ExcludedReason != "" {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 在 canary 被排除（%s）", name, target.ExcludedReason))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetExcluded, name, target.ExcludedReason)))
 			continue
 		}
 		if !target.Ran {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 沒有跑到 canary 工作單", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetNotRan, name)))
 			continue
 		}
 		if !target.Succeeded {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 的 canary 工作單沒有成功完成", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetNotSucceeded, name)))
 			continue
 		}
 		if !target.Judged {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在沒有判決", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetNotJudged, name)))
 			continue
 		}
 		if target.IdentityConflict {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在有身分衝突，不能當 canary 證人", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetIdentity, name)))
 			continue
 		}
 		if target.ClockUntrusted {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 的時鐘跟 Hub 偏差超過 %s，不能當 canary 證人", name, state.ClockSkewTolerance))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetClock, name, state.ClockSkewTolerance.String())))
 			continue
 		}
 		if target.Unreachable {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在失聯", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetUnreachable, name)))
 		}
 		if target.SilentNow {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在就有沉默失敗", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetSilentNow, name)))
 		}
 		if target.LastObservation.IsZero() || now.Sub(target.LastObservation) > state.ObservationStale {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在沒有新鮮觀測（門檻 %s）", name, state.ObservationStale))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetStale, name, state.ObservationStale.String())))
 		}
 		// 沒有 witness 的 target 往下交給 !WorkloadReady 說出誠實的原因。
 		if target.WorkloadObserved && !target.OpenClawPresent {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在回報 OpenClaw 不存在", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetOpenClawAbsent, name)))
 			continue
 		}
 		if !target.WorkloadReady {
 			reason := target.WorkloadReason
 			if reason == "" {
-				reason = "沒有合格的同批 workload 證據"
+				reason = Say(phrase.P(SayWorkloadNoEvidence))
 			}
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 不能當 canary 證人：%s", name, reason))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetNoWitness, name, reason)))
 			continue
 		}
 		switch {
 		case target.RunningVersion == "":
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在跑的 OpenClaw 版本不知道", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetVersionUnknown, name)))
 		case target.RunningVersion != f.Version:
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 現在跑的是 %s，不是 %s", name, target.RunningVersion, f.Version))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetVersionOther, name, target.RunningVersion, f.Version)))
 		}
 		applied := strings.TrimPrefix(target.AppliedDigest, "sha256:")
 		want := strings.TrimPrefix(f.Digest, "sha256:")
 		switch {
 		case target.AppliedReason != "":
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 的 applied witness 不可信：%s", name, target.AppliedReason))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetAppliedDistrust, name, target.AppliedReason)))
 		case applied == "":
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 找不到成功套用這個 digest 的工作單", name))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetAppliedMissing, name)))
 		case !strings.EqualFold(applied, want):
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s 最近成功套用的 digest %s，不是 canary 的 %s",
-				name, shortPromote(applied, 12), shortPromote(want, 12)))
+			d.Reasons = append(d.Reasons, Say(phrase.P(SayTargetAppliedOther,
+				name, shortPromote(applied, 12), shortPromote(want, 12))))
 		}
 		state := target.IndependentGate
 		if state == "" {
@@ -266,41 +267,45 @@ func earliestCompleteBusinessDay(finished time.Time, loc *time.Location) time.Ti
 
 func (d PromoteDecision) Summary() string {
 	if !d.Allowed {
-		return "promote 鎖著：" + strings.Join(d.Reasons, "；")
+		return LockedSummaryPrefix + JoinReasons(d.Reasons)
 	}
 	loc := d.loc
 	if loc == nil {
 		loc = time.Local
 	}
 	run := d.facts.Canary
-	return fmt.Sprintf("promote 可以：canary %s %s 完成，滿一個完整工作天，期間沒有沉默失敗，跨故障域 verifier 已通過",
+	return fmt.Sprintf("Promotion is allowed: canary %s finished at %s, a full business day has passed with no silent failure, and the cross-failure-domain verifier passed",
 		shortPromote(run.DeploymentID, 8), run.FinishedAt.In(loc).Format(promoteTimeFormat))
 }
 
 func independentGateReason(name, jobID string, state IndependentGateState) string {
-	job := ""
+	parts := []phrase.Part{phrase.P(SayGateCanary, name)}
 	if jobID != "" {
-		job = "（工作單 " + shortPromote(jobID, 8) + "）"
+		parts = append(parts, phrase.P(SayGateJob, shortPromote(jobID, 8)))
 	}
+	return Say(append(parts, phrase.P(independentGateSentence(state)))...)
+}
+
+func independentGateSentence(state IndependentGateState) phrase.Code {
 	switch state {
 	case IndependentGateAwaitingReport:
-		return fmt.Sprintf("%s 的 canary%s 已指派跨故障域 verifier，正在等完整回報", name, job)
+		return SayGateAwaitingReport
 	case IndependentGateIncompleteReport:
-		return fmt.Sprintf("%s 的 canary%s 只有部分 verifier 規則回報；重新執行已指派的 verifier", name, job)
+		return SayGateIncompleteReport
 	case IndependentGateProducerRevoked:
-		return fmt.Sprintf("%s 的 canary%s 只剩已撤銷 verifier 的證據；指派仍有效的跨故障域 verifier", name, job)
+		return SayGateProducerRevoked
 	case IndependentGateDigestMismatch:
-		return fmt.Sprintf("%s 的 canary%s 有獨立證據 digest 衝突；確認 artifact 後重跑 canary", name, job)
+		return SayGateDigestMismatch
 	case IndependentGateReleaseMismatch:
-		return fmt.Sprintf("%s 的 canary%s 跨故障域 verifier 看到另一個 OpenClaw 版本；修復後重跑 canary", name, job)
+		return SayGateReleaseMismatch
 	case IndependentGateReleaseUnreported:
-		return fmt.Sprintf("%s 的 canary%s 跨故障域 verifier 沒有回報結構化版本；升級後重新指派 verifier", name, job)
+		return SayGateReleaseUnreported
 	case IndependentGateStale:
-		return fmt.Sprintf("%s 的 canary%s 獨立證據早於工作單完成；重新指派 verifier", name, job)
+		return SayGateStale
 	case IndependentGateFailed:
-		return fmt.Sprintf("%s 的 canary%s 獨立證據沒有通過；修復後重跑 canary", name, job)
+		return SayGateFailed
 	default:
-		return fmt.Sprintf("%s 的 canary%s 尚未指派跨故障域 verifier；先到工作單指派", name, job)
+		return SayGateUnassigned
 	}
 }
 

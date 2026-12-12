@@ -14,12 +14,7 @@ import (
 
 // operatorFilesNotYetEnglish are the operator files whose sentences are still
 // Chinese. The list only shrinks: convert a file, then delete its line.
-// machine_profile_assignment.go words its refusals exactly as the store's
-// canonical details (internal/store/operator_profile_assignment.go), so a
-// preview and an apply say the same sentence; it converts with that file.
-var operatorFilesNotYetEnglish = map[string]bool{
-	"machine_profile_assignment.go": true,
-}
+var operatorFilesNotYetEnglish = map[string]bool{}
 
 // TestOperatorSourcesHaveNoChineseText guards the sentences the operator
 // package writes to JSON, the terminal and CSV exports: those readers get

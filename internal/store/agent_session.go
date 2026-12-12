@@ -25,30 +25,30 @@ const (
 	OperatorCodeAgentSessionNotFound             = "AGENT_SESSION_NOT_FOUND"
 	OperatorCodeAgentSessionClosed               = "AGENT_SESSION_CLOSED"
 	OperatorCodeAgentSessionCloseReasonRequired  = "AGENT_SESSION_CLOSE_REASON_REQUIRED"
-	AgentSessionCloseReasonAssignedUserChanged   = "機器指派使用者已變更"
-	AgentSessionCloseReasonMachineRetired        = "機器已退役"
-	AgentSessionCloseReasonHubRestart            = "Hub 已重新啟動"
-	AgentSessionCloseReasonAgentConnectionEnded  = "Agent 連線已結束"
-	AgentSessionCloseReasonNeverAttached         = "終端開啟後沒有連上"
-	AgentSessionCloseReasonViewerClosed          = "終端頁面已關閉或斷線"
-	AgentSessionCloseReasonViewerInvalid         = "終端頁面送出無效的內容"
-	AgentSessionCloseReasonViewerTooSlow         = "終端頁面接收輸出太慢"
-	AgentSessionCloseReasonExited                = "終端程式已結束"
-	AgentSessionCloseReasonAccessRevoked         = "終端存取權已撤銷"
-	AgentSessionCloseReasonAuthUnavailable       = "無法確認操作者身分"
-	AgentSessionCloseReasonMachineError          = "機器端終端發生錯誤"
-	AgentSessionCloseReasonTerminalNotLinked     = "開啟時終端連線沒有接上 Hub"
-	AgentSessionCloseReasonIdleTimeout           = "終端閒置逾時，已自動關閉"
-	AgentSessionCloseReasonLifetimeReached       = "終端已達最長使用時間，已自動關閉"
+	AgentSessionCloseReasonAssignedUserChanged   = "The machine's assigned user changed"
+	AgentSessionCloseReasonMachineRetired        = "The machine was retired"
+	AgentSessionCloseReasonHubRestart            = "The Hub restarted"
+	AgentSessionCloseReasonAgentConnectionEnded  = "The Agent connection ended"
+	AgentSessionCloseReasonNeverAttached         = "The terminal never connected after it opened"
+	AgentSessionCloseReasonViewerClosed          = "The terminal page closed or disconnected"
+	AgentSessionCloseReasonViewerInvalid         = "The terminal page sent invalid content"
+	AgentSessionCloseReasonViewerTooSlow         = "The terminal page read output too slowly"
+	AgentSessionCloseReasonExited                = "The terminal program exited"
+	AgentSessionCloseReasonAccessRevoked         = "Terminal access was revoked"
+	AgentSessionCloseReasonAuthUnavailable       = "The operator's identity could not be confirmed"
+	AgentSessionCloseReasonMachineError          = "The terminal on the machine failed"
+	AgentSessionCloseReasonTerminalNotLinked     = "The terminal connection had not reached the Hub when it opened"
+	AgentSessionCloseReasonIdleTimeout           = "The terminal was idle too long and closed automatically"
+	AgentSessionCloseReasonLifetimeReached       = "The terminal reached its longest allowed open time and closed automatically"
 	// MaxOpenAgentSessionsPerMachine bounds the live PTYs, agent workers, and
 	// output queues one machine carries. Four lets an operator keep a second
 	// terminal open beside the one they are working in, and still leaves room
 	// for another operator-driven session on the same machine.
 	MaxOpenAgentSessionsPerMachine  = 4
-	agentSessionOpenReplayDetail    = "session 仍開著，沒有建立第二列"
-	agentSessionCloseReplayDetail   = "沒有改寫第一次的關閉時間或原因"
-	agentSessionInvalidAuditSubject = "無效的 session 識別碼"
-	agentSessionInvalidAuditReason  = "session 識別碼未通過驗證"
+	agentSessionOpenReplayDetail    = "the session is still open; no second row was created"
+	agentSessionCloseReplayDetail   = "the first close time and reason were not rewritten"
+	agentSessionInvalidAuditSubject = "invalid session ID"
+	agentSessionInvalidAuditReason  = "the session ID failed validation"
 )
 
 func closeOpenAgentSessionsForMachine(tx dbTx, machineID string, closedAt time.Time, reason string) ([]string, error) {
@@ -289,15 +289,15 @@ type AgentSessionResult struct {
 func (s *Store) OpenAgentSession(req OpenAgentSessionRequest) (AgentSessionResult, error) {
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return AgentSessionResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
 		return AgentSessionResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return AgentSessionResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	operation := "agent-session-open:" + req.SessionID
@@ -327,7 +327,7 @@ func (s *Store) OpenAgentSession(req OpenAgentSessionRequest) (AgentSessionResul
 		&displayName, &assignedUserID, &retiredAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-				OperatorCodeAgentSessionMachineNotFound, "找不到 machine "+req.MachineID)
+				OperatorCodeAgentSessionMachineNotFound, "Machine not found: "+req.MachineID)
 		}
 		return AgentSessionResult{}, fmt.Errorf("store: inspect agent session machine: %w", err)
 	}
@@ -336,38 +336,38 @@ func (s *Store) OpenAgentSession(req OpenAgentSessionRequest) (AgentSessionResul
 	}
 	if retiredAt.Valid {
 		return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-			OperatorCodeAgentSessionMachineRetired, displayName+" 已退役，不能開啟 session")
+			OperatorCodeAgentSessionMachineRetired, displayName+" is retired. A session cannot be opened on it.")
 	}
 	if assignedUserID.String == "" {
 		return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-			OperatorCodeAgentSessionMachineUnassigned, displayName+" 沒有指派使用者，不能開啟 session")
+			OperatorCodeAgentSessionMachineUnassigned, displayName+" has no assigned user. A session cannot be opened on it.")
 	}
 	if req.OperatorTailnetUserID == "" {
 		return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-			OperatorCodeAgentSessionOperatorUserRequired, "operator tailnet 使用者 ID 不可省略")
+			OperatorCodeAgentSessionOperatorUserRequired, "The operator tailnet user ID is required.")
 	}
 	if req.OperatorTailnetUserID != assignedUserID.String {
 		return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-			OperatorCodeAgentSessionAssignedUserMismatch, "這台機器只允許指派使用者開啟 session")
+			OperatorCodeAgentSessionAssignedUserMismatch, "Only the machine's assigned user can open a session on it.")
 	}
 	if !validAgentSessionID(req.SessionID) || len(req.OperatorTailnetUserLogin) > 320 ||
 		strings.ContainsAny(req.OperatorTailnetUserLogin, "\r\n") {
 		return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-			OperatorCodeAgentSessionInvalid, "session 識別碼或 operator login 無效")
+			OperatorCodeAgentSessionInvalid, "The session ID or operator login is invalid.")
 	}
 
 	if cached != nil {
 		live, err := agentSessionByID(tx, req.SessionID, req.MachineID)
 		if errors.Is(err, ErrAgentSessionNotFound) {
 			return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-				OperatorCodeAgentSessionClosed, "原 session 已不存在，不能重新開啟")
+				OperatorCodeAgentSessionClosed, "The original session no longer exists and cannot be opened again.")
 		}
 		if err != nil {
 			return AgentSessionResult{}, err
 		}
 		if live.ClosedAt != nil {
 			return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, cached,
-				OperatorCodeAgentSessionClosed, "原 session 已關閉，不能重新開啟")
+				OperatorCodeAgentSessionClosed, "The original session is closed and cannot be opened again.")
 		}
 		if live.OperatorTailnetUserID != req.OperatorTailnetUserID ||
 			cached.OperatorTailnetUserID != req.OperatorTailnetUserID ||
@@ -389,7 +389,7 @@ func (s *Store) OpenAgentSession(req OpenAgentSessionRequest) (AgentSessionResul
 
 	if _, err := agentSessionByID(tx, req.SessionID, ""); err == nil {
 		return AgentSessionResult{}, s.rejectAgentSessionOpen(tx, req, operation, &audit, nil,
-			OperatorCodeAgentSessionExists, "session 識別碼已存在")
+			OperatorCodeAgentSessionExists, "The session ID already exists.")
 	} else if !errors.Is(err, ErrAgentSessionNotFound) {
 		return AgentSessionResult{}, err
 	}
@@ -434,15 +434,15 @@ func (s *Store) CloseAgentSession(req CloseAgentSessionRequest) (AgentSessionRes
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return AgentSessionResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
 		return AgentSessionResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return AgentSessionResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	operation := "agent-session-close:" + req.SessionID
@@ -494,18 +494,18 @@ func (s *Store) CloseAgentSession(req CloseAgentSessionRequest) (AgentSessionRes
 			req.RequestDigest, &audit, code, detail)
 	}
 	if req.OperatorTailnetUserID == "" {
-		return reject(OperatorCodeAgentSessionOperatorUserRequired, "operator tailnet 使用者 ID 不可省略")
+		return reject(OperatorCodeAgentSessionOperatorUserRequired, "The operator tailnet user ID is required.")
 	}
 	if !sessionIDValid || req.MachineID == "" {
-		return reject(OperatorCodeAgentSessionInvalid, "session 識別碼與 machine ID 不可省略")
+		return reject(OperatorCodeAgentSessionInvalid, "The session ID and machine ID are required.")
 	}
 	if !reasonValid {
-		return reject(OperatorCodeAgentSessionCloseReasonRequired, "關閉原因必須是單行純文字、前後不可有空白，且最多 500 bytes")
+		return reject(OperatorCodeAgentSessionCloseReasonRequired, "The close reason must be one line of plain text with no leading or trailing spaces, at most 500 bytes.")
 	}
 
 	result, err := agentSessionByID(tx, req.SessionID, req.MachineID)
 	if errors.Is(err, ErrAgentSessionNotFound) {
-		return reject(OperatorCodeAgentSessionNotFound, "找不到這個 machine 的 session")
+		return reject(OperatorCodeAgentSessionNotFound, "Session not found on this machine.")
 	}
 	if err != nil {
 		return AgentSessionResult{}, err
@@ -608,8 +608,8 @@ func (s *Store) agentSessionOpenIdempotency(tx dbTx, req OpenAgentSessionRequest
 		return nil, fmt.Errorf("store: inspect agent session open idempotency key: %w", err)
 	}
 	if cached.Operation != operation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
-		audit.OK, audit.Detail = false, "idempotency conflict："+detail
+		detail := idempotencyConflictDetail
+		audit.OK, audit.Detail = false, idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, *audit); err != nil {
 			return nil, fmt.Errorf("store: record agent session idempotency conflict audit: %w", err)
 		}
@@ -625,7 +625,7 @@ func (s *Store) agentSessionOpenIdempotency(tx dbTx, req OpenAgentSessionRequest
 			return nil, errors.New("store: cached agent session rejection is incomplete")
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + cached.ErrorDetail.String
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + cached.ErrorDetail.String
 		if err := s.recordAuditTx(tx, *audit); err != nil {
 			return nil, fmt.Errorf("store: record rejected agent session replay audit: %w", err)
 		}
@@ -646,7 +646,7 @@ func (s *Store) agentSessionOpenIdempotency(tx dbTx, req OpenAgentSessionRequest
 }
 
 func agentSessionLimitReachedDetail(openCount int) string {
-	return fmt.Sprintf("這台機器已有 %d 個開啟中的 session，上限 %d 個；請先關閉一個，再開新的 session",
+	return fmt.Sprintf("This machine already has %d open sessions and the limit is %d. Close one before opening another.",
 		openCount, MaxOpenAgentSessionsPerMachine)
 }
 
@@ -657,7 +657,7 @@ func (s *Store) rejectAgentSessionOpen(tx dbTx, req OpenAgentSessionRequest, ope
 		return s.policyReject(tx, req.IdempotencyKey, operation, req.RequestDigest, audit, code, detail)
 	}
 	audit.OK = false
-	audit.Detail = OperatorIdempotencyReplayPrefix + "目前判決：" + detail
+	audit.Detail = OperatorIdempotencyReplayPrefix + "current decision: " + detail
 	if err := s.recordAuditTx(tx, *audit); err != nil {
 		return fmt.Errorf("store: record invalidated agent session replay audit: %w", err)
 	}

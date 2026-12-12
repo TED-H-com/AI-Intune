@@ -231,7 +231,7 @@ func TestDeploymentDriverPausesDeterministicBoundaryBlocksWithOneVisibleEvent(t 
 		arrange    func(*testing.T, jobsFixture, store.Deployment)
 	}{
 		{
-			name: "promote lock", wantKind: store.DeploymentPausePromoteLocked, wantReason: "promote 鎖著",
+			name: "promote lock", wantKind: store.DeploymentPausePromoteLocked, wantReason: "Promotion is locked: ",
 			arrange: func(t *testing.T, f jobsFixture, d store.Deployment) {
 				if _, err := f.store.DB().Exec(`UPDATE deployments SET channel='stable' WHERE deployment_id=?`, d.DeploymentID); err != nil {
 					t.Fatal(err)

@@ -41,8 +41,8 @@ func TestPromoteGateNeedsACompleteBusinessCalendarDay(t *testing.T) {
 			if !at.Allowed || !at.EarliestAt.IsZero() || len(at.Reasons) != 0 {
 				t.Fatalf("界線上仍被擋：%+v", at)
 			}
-			if got := at.Summary(); !strings.Contains(got, "promote 可以：canary 12345678") ||
-				!strings.Contains(got, "滿一個完整工作天，期間沒有沉默失敗，跨故障域 verifier 已通過") {
+			if got := at.Summary(); !strings.Contains(got, "Promotion is allowed: canary 12345678") ||
+				!strings.Contains(got, "a full business day has passed with no silent failure, and the cross-failure-domain verifier passed") {
 				t.Fatalf("允許摘要=%q", got)
 			}
 		})
@@ -62,19 +62,19 @@ func TestPromoteGateListsEveryReasonAndCapsSilentFailures(t *testing.T) {
 			},
 		},
 		Silent: []SilentFailure{
-			{FirstSeenAt: finished.Add(10 * time.Hour), LastSeenAt: finished.Add(10 * time.Hour), DisplayName: "samplehub1", Reason: "8 小時沒完成"},
-			{FirstSeenAt: finished.Add(11 * time.Hour), LastSeenAt: finished.Add(11 * time.Hour), DisplayName: "samplehub1", Reason: "仍然沒有"},
-			{FirstSeenAt: finished.Add(12 * time.Hour), LastSeenAt: finished.Add(12 * time.Hour), DisplayName: "sampleagent2", Reason: "失聯"},
-			{FirstSeenAt: finished.Add(13 * time.Hour), LastSeenAt: finished.Add(13 * time.Hour), DisplayName: "sampleagent4", Reason: "失聯"},
+			{FirstSeenAt: finished.Add(10 * time.Hour), LastSeenAt: finished.Add(10 * time.Hour), DisplayName: "samplehub1", Reason: "no completion for 8 hours"},
+			{FirstSeenAt: finished.Add(11 * time.Hour), LastSeenAt: finished.Add(11 * time.Hour), DisplayName: "samplehub1", Reason: "still none"},
+			{FirstSeenAt: finished.Add(12 * time.Hour), LastSeenAt: finished.Add(12 * time.Hour), DisplayName: "sampleagent2", Reason: "Unreachable"},
+			{FirstSeenAt: finished.Add(13 * time.Hour), LastSeenAt: finished.Add(13 * time.Hour), DisplayName: "sampleagent4", Reason: "Unreachable"},
 		},
 	}
 	d := PromoteGate(facts, finished.Add(14*time.Hour), loc)
-	joined := strings.Join(d.Reasons, "；")
+	joined := strings.Join(d.Reasons, "; ")
 	for _, want := range []string{
-		"canary 部署 deployme 有 2 台 stuck", "最早 2026-09-09 00:00 EDT",
-		"samplehub1 2026-09-07 20:00 EDT（8 小時沒完成）", "+1",
-		"retired 已退場，canary 的結果現在沒有證人",
-		"offline 現在失聯", "silent-now 現在就有沉默失敗",
+		"Canary deployment deployme has stuck devices: 2", "one full business day ends at 2026-09-09 00:00 EDT at the earliest",
+		"samplehub1 at 2026-09-07 20:00 EDT (no completion for 8 hours)", "Silent failures not listed: 1",
+		"retired is retired, so nothing witnesses the canary result now",
+		"offline is unreachable now", "silent-now has a silent failure now",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("reasons 缺少 %q：%s", want, joined)
@@ -83,10 +83,10 @@ func TestPromoteGateListsEveryReasonAndCapsSilentFailures(t *testing.T) {
 	if strings.Contains(joined, "sampleagent4") {
 		t.Fatalf("沉默失敗超過三筆仍逐筆列出：%s", joined)
 	}
-	if strings.Contains(joined, "retired 現在沒有判決") {
+	if strings.Contains(joined, "retired has no current judgement") {
 		t.Fatalf("退場機器重複講沒有判決：%s", joined)
 	}
-	if got := d.Summary(); got != "promote 鎖著："+joined {
+	if got := d.Summary(); got != "Promotion is locked: "+joined {
 		t.Fatalf("Summary=%q", got)
 	}
 }
@@ -102,8 +102,8 @@ func TestPromoteGateRejectsExcludedAndUnrunCanaryTargets(t *testing.T) {
 		},
 	}}
 	d := PromoteGate(facts, now, time.UTC)
-	joined := strings.Join(d.Reasons, "；")
-	for _, want := range []string{"node-old 在 canary 被排除（missing_package）", "not-opened 沒有跑到 canary 工作單"} {
+	joined := strings.Join(d.Reasons, "; ")
+	for _, want := range []string{"node-old was excluded from the canary (missing_package)", "not-opened did not run a canary job"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("判決缺少 %q：%s", want, joined)
 		}
@@ -133,18 +133,18 @@ func TestPromoteGateRequiresFreshMatchingRunningAndAppliedEvidence(t *testing.T)
 		mutate func(*CanaryTarget)
 		want   string
 	}{
-		{"觀測過期", func(t *CanaryTarget) { t.LastObservation = now.Add(-21 * time.Minute) }, "沒有新鮮觀測"},
-		{"OpenClaw 不存在", func(t *CanaryTarget) { t.OpenClawPresent = false }, "OpenClaw 不存在"},
-		{"時鐘不可信", func(t *CanaryTarget) { t.ClockUntrusted = true }, "時鐘跟 Hub 偏差"},
+		{"觀測過期", func(t *CanaryTarget) { t.LastObservation = now.Add(-21 * time.Minute) }, "has no fresh observation now"},
+		{"OpenClaw 不存在", func(t *CanaryTarget) { t.OpenClawPresent = false }, "reports that OpenClaw is not installed"},
+		{"時鐘不可信", func(t *CanaryTarget) { t.ClockUntrusted = true }, "clock is more than 2m0s off the Hub's"},
 		{"workload 證據不完整", func(t *CanaryTarget) {
 			t.WorkloadReady = false
-			t.WorkloadReason = "最新同一批 workload observation 證據不完整"
-		}, "workload observation 證據不完整"},
-		{"版本不同", func(t *CanaryTarget) { t.RunningVersion = "2026.9.1" }, "現在跑的是 2026.9.1，不是 2026.9.2"},
-		{"版本未知", func(t *CanaryTarget) { t.RunningVersion = "" }, "現在跑的 OpenClaw 版本不知道"},
-		{"applied 順序不可信", func(t *CanaryTarget) { t.AppliedReason = "工作單時間順序不可信" }, "工作單時間順序不可信"},
-		{"digest 不同", func(t *CanaryTarget) { t.AppliedDigest = strings.Repeat("e", 64) }, "最近成功套用的 digest"},
-		{"digest 未知", func(t *CanaryTarget) { t.AppliedDigest = "" }, "找不到成功套用這個 digest 的工作單"},
+			t.WorkloadReason = "the latest workload observation batch is incomplete"
+		}, "cannot witness the canary: the latest workload observation batch is incomplete"},
+		{"版本不同", func(t *CanaryTarget) { t.RunningVersion = "2026.9.1" }, "runs 2026.9.1 now, not 2026.9.2"},
+		{"版本未知", func(t *CanaryTarget) { t.RunningVersion = "" }, "runs an unknown OpenClaw version now"},
+		{"applied 順序不可信", func(t *CanaryTarget) { t.AppliedReason = "job times are out of order" }, "applied witness cannot be trusted: job times are out of order"},
+		{"digest 不同", func(t *CanaryTarget) { t.AppliedDigest = strings.Repeat("e", 64) }, "last applied digest eeeeeeeeeeee, not the canary's dddddddddddd"},
+		{"digest 未知", func(t *CanaryTarget) { t.AppliedDigest = "" }, "has no job that applied this digest successfully"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,16 +169,16 @@ func TestPromoteGateReportsMissingWorkloadWitnessHonestly(t *testing.T) {
 		Targets: []CanaryTarget{{
 			DisplayName: "samplehub1", JobID: "job-cnode", Judged: true, Ran: true, Succeeded: true,
 			LastObservation: now, WorkloadObserved: false, OpenClawPresent: false, WorkloadReady: false,
-			WorkloadReason: "還沒有同一批證據完整的 workload observation",
+			WorkloadReason: "no complete workload observation batch yet",
 			RunningVersion: "2026.9.2", AppliedDigest: digest, IndependentGate: IndependentGatePassed,
 		}},
 	}}
 	d := PromoteGate(facts, now, time.UTC)
 	summary := d.Summary()
-	if strings.Contains(summary, "現在回報 OpenClaw 不存在") {
+	if strings.Contains(summary, "now reports that OpenClaw is not installed") {
 		t.Fatalf("沒有 workload witness 卻宣稱機器回報不存在：%s", summary)
 	}
-	if !strings.Contains(summary, "還沒有同一批證據完整的 workload observation") {
+	if !strings.Contains(summary, "no complete workload observation batch yet") {
 		t.Fatalf("沒有說出 workload witness 缺口：%s", summary)
 	}
 	if d.Allowed {
@@ -198,15 +198,15 @@ func TestPromoteGateRequiresOneCompleteFleetPeerReportPerSuccessfulTarget(t *tes
 		state IndependentGateState
 		want  string
 	}{
-		{IndependentGateUnassigned, "尚未指派跨故障域 verifier；先到工作單指派"},
-		{IndependentGateAwaitingReport, "正在等完整回報"},
-		{IndependentGateIncompleteReport, "只有部分 verifier 規則回報；重新執行"},
-		{IndependentGateProducerRevoked, "只剩已撤銷 verifier 的證據；指派仍有效"},
-		{IndependentGateDigestMismatch, "獨立證據 digest 衝突；確認 artifact 後重跑 canary"},
-		{IndependentGateReleaseMismatch, "verifier 看到另一個 OpenClaw 版本；修復後重跑 canary"},
-		{IndependentGateReleaseUnreported, "verifier 沒有回報結構化版本；升級後重新指派 verifier"},
-		{IndependentGateStale, "獨立證據早於工作單完成；重新指派 verifier"},
-		{IndependentGateFailed, "獨立證據沒有通過；修復後重跑 canary"},
+		{IndependentGateUnassigned, "(job 12345678) has no cross-failure-domain verifier yet: assign one on the job page"},
+		{IndependentGateAwaitingReport, "waits for its complete report"},
+		{IndependentGateIncompleteReport, "has reports for only some verifier rules: run the assigned verifier again"},
+		{IndependentGateProducerRevoked, "has evidence only from revoked verifiers: assign an active"},
+		{IndependentGateDigestMismatch, "conflicting digest: check the artifact, then rerun the canary"},
+		{IndependentGateReleaseMismatch, "saw another OpenClaw version: repair it, then rerun the canary"},
+		{IndependentGateReleaseUnreported, "reported no structured version: upgrade it, then assign the verifier again"},
+		{IndependentGateStale, "older than the job's completion: assign the verifier again"},
+		{IndependentGateFailed, "did not pass: repair it, then rerun the canary"},
 	} {
 		t.Run(string(test.state), func(t *testing.T) {
 			target := base
@@ -231,7 +231,7 @@ func TestPromoteGateRequiresOneCompleteFleetPeerReportPerSuccessfulTarget(t *tes
 		DeploymentID: "canary-gate", FinishedAt: now.Add(-48 * time.Hour), Targets: []CanaryTarget{passed},
 	}}, now, time.UTC)
 	if !decision.Allowed || len(decision.IndependentTargets) != 1 ||
-		!strings.Contains(decision.Summary(), "跨故障域 verifier 已通過") {
+		!strings.Contains(decision.Summary(), "the cross-failure-domain verifier passed") {
 		t.Fatalf("完整獨立報告仍被擋：%+v", decision)
 	}
 }
@@ -248,7 +248,7 @@ func TestPromotionDoesNotAskForAVerifierOnAFailedCanaryJob(t *testing.T) {
 	if decision.Allowed || len(decision.IndependentTargets) != 1 ||
 		decision.IndependentTargets[0].State != IndependentGateCanaryNotSucceeded ||
 		decision.IndependentTargets[0].JobID != "failed-job" ||
-		!strings.Contains(decision.Summary(), "工作單沒有成功完成") {
+		!strings.Contains(decision.Summary(), "canary job did not succeed") {
 		t.Fatalf("failed canary got a verifier action: %+v", decision)
 	}
 }
@@ -310,16 +310,16 @@ func TestPromoteGateSilentFailureAtHourTenPermanentlyLocksThatRun(t *testing.T) 
 	finished := time.Date(2026, 9, 7, 0, 0, 0, 0, loc)
 	facts := PromoteFacts{Version: "2026.9.2", Digest: strings.Repeat("b", 64), Canary: &CanaryRun{
 		DeploymentID: "abcdefghi", FinishedAt: finished,
-	}, Silent: []SilentFailure{{FirstSeenAt: finished.Add(10 * time.Hour), LastSeenAt: finished.Add(10 * time.Hour), DisplayName: "samplehub1", Reason: "8 小時無合格完成事件"}}}
+	}, Silent: []SilentFailure{{FirstSeenAt: finished.Add(10 * time.Hour), LastSeenAt: finished.Add(10 * time.Hour), DisplayName: "samplehub1", Reason: "no qualifying completion event for 8 hours"}}}
 	d := PromoteGate(facts, finished.Add(30*24*time.Hour), loc)
-	if d.Allowed || !strings.Contains(d.Summary(), "canary 這段期間有沉默失敗") {
+	if d.Allowed || !strings.Contains(d.Summary(), "Silent failure during the canary") {
 		t.Fatalf("第 10 小時的沉默失敗被時間洗掉：%+v", d)
 	}
 }
 
 func TestPromoteGateWithoutCanary(t *testing.T) {
 	d := PromoteGate(PromoteFacts{Version: "2026.9.2", Digest: "1234567890abcdef"}, time.Now(), time.UTC)
-	if d.Allowed || len(d.Reasons) != 1 || d.Reasons[0] != "canary 沒部署過 2026.9.2（digest 1234567890ab）" {
+	if d.Allowed || len(d.Reasons) != 1 || d.Reasons[0] != "No canary has deployed 2026.9.2 (digest 1234567890ab)" {
 		t.Fatalf("decision=%+v", d)
 	}
 }

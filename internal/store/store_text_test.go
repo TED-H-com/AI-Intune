@@ -14,16 +14,7 @@ import (
 
 // storeFilesNotYetEnglish are the Store files whose sentences are still
 // Chinese. The list only shrinks: convert a file, then delete its line.
-var storeFilesNotYetEnglish = map[string]bool{
-	"agent_session.go":               true,
-	"artifact_fetch.go":              true,
-	"compliance_policy.go":           true,
-	"operator_catalog.go":            true,
-	"operator_deployment.go":         true,
-	"operator_profile_assignment.go": true,
-	"promote.go":                     true,
-	"setting_policy.go":              true,
-}
+var storeFilesNotYetEnglish = map[string]bool{}
 
 // legacyTextFile keeps the sentences the Store wrote before it wrote English,
 // so replays of rows written then still match. Nothing writes them.

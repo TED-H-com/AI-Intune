@@ -12,9 +12,16 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
+
+// UnreachableSilentFailure is the reason recorded for a canary silent
+// failure while a device is unreachable. Rows written before it was English
+// hold legacyUnreachableSilentFailure; CanarySilentFailuresSince reads them as
+// this reason.
+var UnreachableSilentFailure = rollout.Say(phrase.P(rollout.SaySilentUnreachable))
 
 // RecordCanarySilentFailure 把同一台一小時內連續看到的失敗延伸成一段區間。
 // ⚠ 不能只做「每小時一個點」：deployment 若在那一小時中間完成，持續到完成後的失敗會被前一個點吞掉。
@@ -183,7 +190,7 @@ func materializeFleetBatch(tx dbTx, machines []MachineRow, now time.Time) error 
 		}
 		failureReason := ""
 		if machine.State == state.Unreachable {
-			failureReason = "失聯"
+			failureReason = UnreachableSilentFailure
 		} else {
 			for _, finding := range machine.Findings {
 				if finding.Kind == "workload" && !finding.Advisory {
@@ -229,6 +236,9 @@ func (s *Store) CanarySilentFailuresSince(machineIDs []string, since, now time.T
 			return nil, fmt.Errorf("store: scan canary silent failure: %w", err)
 		}
 		failure.FirstSeenAt, failure.LastSeenAt = parseTime(first), parseTime(last)
+		if failure.Reason == legacyUnreachableSilentFailure {
+			failure.Reason = UnreachableSilentFailure
+		}
 		out = append(out, failure)
 	}
 	return out, rows.Err()
@@ -288,8 +298,8 @@ func (s *Store) PromoteFacts(version, digest string, now time.Time) (rollout.Pro
 			ErrDeploymentMaterialMismatch, latest.DeploymentID)
 	}
 	if latest.State != DeploymentFinished || latest.FinishedAt == nil {
-		facts.CanaryBlock = fmt.Sprintf("最新 canary 部署 %s 還是 %s，不能拿更舊的結果",
-			shortStoreID(latest.DeploymentID, 8), latest.State)
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayCanaryUnfinished,
+			shortStoreID(latest.DeploymentID, 8), string(latest.State)))
 		return facts, nil
 	}
 	var soakBoundaryEvidenceID int64
@@ -297,15 +307,13 @@ func (s *Store) PromoteFacts(version, digest string, now time.Time) (rollout.Pro
 		latest.DeploymentID).Scan(&soakBoundaryEvidenceID); errors.Is(err, sql.ErrNoRows) {
 		// schema migration can create the boundary table, but it cannot reconstruct
 		// which observations were appended before an already-finished deployment.
-		facts.CanaryBlock = fmt.Sprintf("最新 canary 部署 %s 沒有 observation sequence boundary；必須重跑 canary",
-			shortStoreID(latest.DeploymentID, 8))
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayCanaryNoBoundary, shortStoreID(latest.DeploymentID, 8)))
 		return facts, nil
 	} else if err != nil {
 		return facts, fmt.Errorf("store: read canary soak evidence boundary: %w", err)
 	}
 	if soakBoundaryEvidenceID < 0 {
-		facts.CanaryBlock = fmt.Sprintf("最新 canary 部署 %s 的 observation sequence boundary 無效；必須重跑 canary",
-			shortStoreID(latest.DeploymentID, 8))
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayCanaryBadBoundary, shortStoreID(latest.DeploymentID, 8)))
 		return facts, nil
 	}
 	evidenceEpoch, epochPublished, err := s.canaryEvidenceEpoch()
@@ -313,21 +321,21 @@ func (s *Store) PromoteFacts(version, digest string, now time.Time) (rollout.Pro
 		return facts, err
 	}
 	if !epochPublished {
-		facts.CanaryBlock = "Hub 還沒有 canary evidence history 的啟用邊界；必須在 recorder 啟用後重跑 canary"
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayEvidenceEpochMissing))
 		return facts, nil
 	}
 	// 新表在 upgrade 時是空的；不能用 migration 前完成的 canary，搭配升級後
 	// 一筆 fresh healthy witness，把整段未曾記錄的歷史冒充成「沒有 failure」。
 	// 同秒沒有足夠順序證據，也必須重跑到嚴格晚於 epoch。
 	if !latest.FinishedAt.After(evidenceEpoch) {
-		facts.CanaryBlock = fmt.Sprintf("最新 canary 部署 %s 完成於 evidence history 啟用邊界 %s 之前；必須重跑 canary",
-			shortStoreID(latest.DeploymentID, 8), fmtTime(evidenceEpoch))
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayCanaryBeforeEpoch,
+			shortStoreID(latest.DeploymentID, 8), fmtTime(evidenceEpoch)))
 		return facts, nil
 	}
 	if latestSpec.Version != version || latestSpec.Artifact.SHA256 != want {
-		facts.CanaryBlock = fmt.Sprintf("最新 canary 部署 %s 是 %s（digest %s），不能拿更舊的 %s（digest %s）結果",
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayCanaryOtherRelease,
 			shortStoreID(latest.DeploymentID, 8), latestSpec.Version, shortStoreID(latestSpec.Artifact.SHA256, 12),
-			version, shortStoreID(want, 12))
+			version, shortStoreID(want, 12)))
 		return facts, nil
 	}
 
@@ -465,8 +473,8 @@ func (s *Store) PromoteFacts(version, digest string, now time.Time) (rollout.Pro
 		run.Targets[i].IndependentGate = gate
 	}
 	if !run.FinishedAt.After(evidenceEpoch) {
-		facts.CanaryBlock = fmt.Sprintf("canary %s 的 cohort 完成時間沒有嚴格晚於 evidence history 啟用邊界 %s；必須重跑 canary",
-			shortStoreID(latest.DeploymentID, 8), fmtTime(evidenceEpoch))
+		facts.CanaryBlock = rollout.Say(phrase.P(rollout.SayCohortBeforeEpoch,
+			shortStoreID(latest.DeploymentID, 8), fmtTime(evidenceEpoch)))
 		return facts, nil
 	}
 	run.WaitFrom = run.FinishedAt
@@ -528,13 +536,12 @@ func (s *Store) PromoteFacts(version, digest string, now time.Time) (rollout.Pro
 		ct.AppliedReason = appliedWitness.reason
 		if appliedWitness.jobID != "" {
 			if _, inLineage := lineageJobIDs[appliedWitness.jobID]; !inLineage {
-				lineageReason := fmt.Sprintf(
-					"最近一張 applied digest 的 OpenClaw 工作單 %s 是 canary retry lineage 外重套；必須重跑 canary",
-					shortStoreID(appliedWitness.jobID, 8))
+				lineageReason := rollout.Say(phrase.P(rollout.SayAppliedOutsideLineage,
+					shortStoreID(appliedWitness.jobID, 8)))
 				if ct.AppliedReason == "" {
 					ct.AppliedReason = lineageReason
 				} else {
-					ct.AppliedReason += "；" + lineageReason
+					ct.AppliedReason = rollout.JoinReasons([]string{ct.AppliedReason, lineageReason})
 				}
 			}
 		}
@@ -605,7 +612,8 @@ WITH current_assignments AS (
 		           AND observed_version<>'' AND observed_version<>? THEN 1 ELSE 0 END) AS release_clashes,
          SUM(CASE WHEN revoked_at IS NULL AND terminal_at IS NOT NULL AND terminal_at<>''
                    AND received_at>terminal_at THEN 1 ELSE 0 END) AS fresh,
-         -- 終態前送到的列還不能描述終態，不是可用規則；算進 failed 會讓 Stale 指示的重新指派反而把 gate 鎖成 Failed。
+         -- A row received before the terminal state cannot describe it, so it is not a usable rule. Counting it as failed
+         -- would turn the reassignment that Stale asks for into a gate locked as Failed.
          SUM(CASE WHEN revoked_at IS NULL AND terminal_at IS NOT NULL AND terminal_at<>''
                    AND received_at>terminal_at AND passed=0 THEN 1 ELSE 0 END) AS failed,
 		 SUM(CASE WHEN revoked_at IS NULL AND current_report=1 AND rule_id=? AND passed=1
@@ -761,10 +769,10 @@ func (s *Store) workloadObservationCoverage(machineID, displayName, version stri
 	since = since.UTC().Truncate(time.Second)
 	now = now.UTC().Truncate(time.Second)
 	if since.IsZero() || now.Before(since) {
-		return false, "canary workload 觀測窗口的時間無效", nil
+		return false, rollout.Say(phrase.P(rollout.SayCoverageWindowInvalid)), nil
 	}
 	if !policy.published || policy.generation <= 0 || !policy.valid {
-		return false, "active workload policy 無效，無法驗證連續觀測", nil
+		return false, rollout.Say(phrase.P(rollout.SayCoveragePolicyInvalid)), nil
 	}
 	expectedToken := workloadPolicyToken(policy.fingerprint, policy.generation, displayName)
 	rows, err := s.rdb.Query(`SELECT received_at,evidence_at,verdict,openclaw_present,
@@ -787,55 +795,55 @@ func (s *Store) workloadObservationCoverage(machineID, displayName, version stri
 		}
 		receivedAt := parseTime(receivedRaw)
 		if receivedAt.IsZero() {
-			return false, "workload 觀測 ledger 有無效 received_at，時間覆蓋不可信", nil
+			return false, rollout.Say(phrase.P(rollout.SayLedgerReceivedInvalid)), nil
 		}
 		if receivedAt.After(now) {
-			return false, "workload 觀測 ledger 的 received_at 晚於目前判斷時間", nil
+			return false, rollout.Say(phrase.P(rollout.SayLedgerReceivedAhead)), nil
 		}
 		if receivedAt.Before(since) {
-			return false, "canary 完成後 append 的 workload 觀測時間早於完成時間，Hub 時鐘順序不可信", nil
+			return false, rollout.Say(phrase.P(rollout.SayLedgerBeforeFinish)), nil
 		}
 		if !started {
 			started = true
 			if receivedAt.Sub(since) > state.ObservationStale {
-				return false, fmt.Sprintf("canary 完成後有超過 %s 沒有 workload 觀測", state.ObservationStale), nil
+				return false, rollout.Say(phrase.P(rollout.SayCoverageGapAfterFinish, state.ObservationStale.String())), nil
 			}
 		} else {
 			switch {
 			case receivedAt.Before(previousReceived):
-				return false, "workload 觀測 ledger 的 Hub 時間倒退，連續覆蓋不可信", nil
+				return false, rollout.Say(phrase.P(rollout.SayLedgerTimeBackwards)), nil
 			case receivedAt.Sub(previousReceived) > state.ObservationStale:
-				return false, fmt.Sprintf("workload 觀測中間有超過 %s 的空窗", state.ObservationStale), nil
+				return false, rollout.Say(phrase.P(rollout.SayCoverageGap, state.ObservationStale.String())), nil
 			}
 		}
 
 		evidenceAt := parseTime(evidenceRaw)
 		switch {
 		case verdict == workloadWitnessFailure:
-			return false, "canary 期間有一批 workload 觀測明確失敗", nil
+			return false, rollout.Say(phrase.P(rollout.SayCanaryBatchFailed)), nil
 		case verdict != workloadWitnessHealthy:
-			return false, "canary 期間有一批 workload 觀測證據不完整", nil
+			return false, rollout.Say(phrase.P(rollout.SayCanaryBatchIncomplete)), nil
 		case !policyValid || policyToken == "" || policyToken != expectedToken:
-			return false, "canary 期間 workload policy generation/token 曾經不同", nil
+			return false, rollout.Say(phrase.P(rollout.SayCanaryPolicyChanged)), nil
 		case !openClawPresent:
-			return false, "canary 期間有一批觀測回報 OpenClaw 不存在", nil
+			return false, rollout.Say(phrase.P(rollout.SayCanaryOpenClawAbsent)), nil
 		case runningVersion == "" || runningVersion != version:
-			return false, fmt.Sprintf("canary 期間 workload 版本曾是 %q，不是 %s", runningVersion, version), nil
+			return false, rollout.Say(phrase.P(rollout.SayCanaryVersionOther, runningVersion, version)), nil
 		case evidenceAt.IsZero():
-			return false, "canary 期間有一批 workload 觀測沒有可信 evidence_at", nil
+			return false, rollout.Say(phrase.P(rollout.SayCanaryEvidenceDistrust)), nil
 		case evidenceAt.After(now):
-			return false, "workload 觀測 ledger 的 evidence_at 晚於目前判斷時間", nil
+			return false, rollout.Say(phrase.P(rollout.SayLedgerEvidenceAhead)), nil
 		case evidenceAt.After(receivedAt):
-			return false, "workload 觀測的 evidence_at 晚於 Hub received_at", nil
+			return false, rollout.Say(phrase.P(rollout.SayEvidenceAfterReceived)), nil
 		// 這一臂同時涵蓋 canary 完成後第一列：同列的 received 不早於 since，
 		// 因此 evidence 一旦落後 since 超過一個 stale 窗，received 落後 evidence
 		// 也必然超過一個 stale 窗，這一臂會先開火。
 		case receivedAt.Sub(evidenceAt) > state.ObservationStale:
-			return false, fmt.Sprintf("workload 觀測的量測證據落後 Hub 收件超過 %s", state.ObservationStale), nil
+			return false, rollout.Say(phrase.P(rollout.SayEvidenceLag, state.ObservationStale.String())), nil
 		case !previousEvidence.IsZero() && !evidenceAt.After(previousEvidence):
-			return false, "workload 觀測的 evidence_at 沒有嚴格向前，連續覆蓋不可信", nil
+			return false, rollout.Say(phrase.P(rollout.SayEvidenceNotForward)), nil
 		case !previousEvidence.IsZero() && evidenceAt.Sub(previousEvidence) > state.ObservationStale:
-			return false, fmt.Sprintf("workload 量測證據中間有超過 %s 的空窗", state.ObservationStale), nil
+			return false, rollout.Say(phrase.P(rollout.SayEvidenceGap, state.ObservationStale.String())), nil
 		}
 		previousReceived, previousEvidence = receivedAt, evidenceAt
 	}
@@ -843,10 +851,10 @@ func (s *Store) workloadObservationCoverage(machineID, displayName, version stri
 		return false, "", fmt.Errorf("store: workload observation coverage rows for %s: %w", machineID, err)
 	}
 	if !started {
-		return false, "canary 完成後沒有 workload 觀測覆蓋", nil
+		return false, rollout.Say(phrase.P(rollout.SayCoverageNoneAfter)), nil
 	}
 	if now.Sub(previousReceived) > state.ObservationStale || now.Sub(previousEvidence) > state.ObservationStale {
-		return false, fmt.Sprintf("最近 %s 內沒有 workload 觀測覆蓋", state.ObservationStale), nil
+		return false, rollout.Say(phrase.P(rollout.SayCoverageNoneRecent, state.ObservationStale.String())), nil
 	}
 	return true, "", nil
 }
@@ -898,31 +906,31 @@ func workloadWitnessReadiness(witness workloadObservationWitness, policy activeW
 	expectedToken := workloadPolicyToken(policy.fingerprint, policy.generation, displayName)
 	switch {
 	case !policy.published:
-		return false, "Hub 還沒有發布 active workload expectations policy"
+		return false, rollout.Say(phrase.P(rollout.SayPolicyUnpublished))
 	case policy.generation <= 0:
-		return false, "Hub 的 active workload expectations policy generation 無效"
+		return false, rollout.Say(phrase.P(rollout.SayPolicyGenerationBad))
 	case !policy.valid:
-		return false, "Hub 的 active workload expectations policy 無效"
+		return false, rollout.Say(phrase.P(rollout.SayPolicyInvalid))
 	case witness.receivedAt.IsZero():
-		return false, "還沒有同一批證據完整的 workload observation"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessNone))
 	case witness.evidenceAt.IsZero():
-		return false, "最新 workload observation 沒有可信的量測時間"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessTimeDistrust))
 	case witness.policyToken == "" || witness.policyToken != expectedToken:
-		return false, "workload expectations 已變更，還沒有按新規則完成一批觀測"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessPolicyChanged))
 	case !witness.policyValid:
-		return false, "最新 workload observation 是在無效 expectations policy 下量的"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessPolicyInvalid))
 	case witness.verdict == workloadWitnessFailure:
-		return false, "最新同一批 workload observation 明確失敗"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessFailed))
 	case witness.verdict != workloadWitnessHealthy:
-		return false, "最新同一批 workload observation 證據不完整"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessIncomplete))
 	case !witness.openClawPresent:
-		return false, "workload witness 對應的 OpenClaw observation 明確不存在"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessOpenClawAbsent))
 	case witness.runningVersion == "" || witness.runningVersion != version:
-		return false, fmt.Sprintf("workload witness 的 OpenClaw 版本是 %q，不是 %s", witness.runningVersion, version)
+		return false, rollout.Say(phrase.P(rollout.SayWitnessVersionOther, witness.runningVersion, version))
 	case witness.evidenceAt.After(now.UTC()):
-		return false, "workload witness 的 evidence_at 晚於目前判斷時間"
+		return false, rollout.Say(phrase.P(rollout.SayWitnessEvidenceAhead))
 	case now.UTC().Sub(witness.evidenceAt) > state.ObservationStale:
-		return false, fmt.Sprintf("workload witness 不新鮮（門檻 %s）", state.ObservationStale)
+		return false, rollout.Say(phrase.P(rollout.SayWitnessStale, state.ObservationStale.String()))
 	default:
 		return true, ""
 	}
@@ -971,7 +979,7 @@ func (s *Store) latestSucceededOpenClawWitnesses(machineIDs []string) (map[strin
 			}
 			if !deploy.IsTerminal(jobState) {
 				if blockedReason == "" {
-					blockedReason = fmt.Sprintf("OpenClaw 工作單 %s 仍是非終態 %s", shortStoreID(jobID, 8), jobState)
+					blockedReason = rollout.Say(phrase.P(rollout.SayAppliedUnfinished, shortStoreID(jobID, 8), string(jobState)))
 				}
 				continue
 			}
@@ -979,7 +987,7 @@ func (s *Store) latestSucceededOpenClawWitnesses(machineIDs []string) (map[strin
 			// created_at 猜先後，再跟另一筆成功拼成 witness。
 			if !terminalAt.Valid || parseTime(terminalAt.String).IsZero() {
 				if blockedReason == "" {
-					blockedReason = fmt.Sprintf("OpenClaw 工作單 %s 缺少有效 terminal_at，時間順序不可信", shortStoreID(jobID, 8))
+					blockedReason = rollout.Say(phrase.P(rollout.SayAppliedNoTerminal, shortStoreID(jobID, 8)))
 				}
 				continue
 			}
@@ -990,8 +998,8 @@ func (s *Store) latestSucceededOpenClawWitnesses(machineIDs []string) (map[strin
 			candidate.jobID = jobID
 			candidate.terminalAt = parseTime(terminalAt.String)
 			if jobState != deploy.Succeeded {
-				candidate.reason = fmt.Sprintf("最近一張 explicit OpenClaw 工作單 %s 是 %s，不是 succeeded",
-					shortStoreID(jobID, 8), jobState)
+				candidate.reason = rollout.Say(phrase.P(rollout.SayAppliedNotSucceeded,
+					shortStoreID(jobID, 8), string(jobState)))
 				continue
 			}
 			if resourceKind == "openclaw" && resourceID == "openclaw" && spec.Artifact != nil &&
@@ -999,8 +1007,7 @@ func (s *Store) latestSucceededOpenClawWitnesses(machineIDs []string) (map[strin
 				digest.Valid && digest.String == "sha256:"+spec.Artifact.SHA256 {
 				candidate.digest = spec.Artifact.SHA256
 			} else {
-				candidate.reason = fmt.Sprintf("最近一張 explicit OpenClaw 工作單 %s 的 material 不完整或不一致",
-					shortStoreID(jobID, 8))
+				candidate.reason = rollout.Say(phrase.P(rollout.SayAppliedMaterial, shortStoreID(jobID, 8)))
 			}
 		}
 		if err := rows.Err(); err != nil {

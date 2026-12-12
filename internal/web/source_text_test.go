@@ -128,7 +128,4 @@ func TestAJudgeSentenceStoredInChineseStillReads(t *testing.T) {
 	if got, err := text.render(navigationLocaleEnglish); err != nil || got != want {
 		t.Errorf("English = %q, %v; want %q", got, err, want)
 	}
-	if got := silentFailureReasonID("失聯"); got != "deployment.canary_silent.unreachable" {
-		t.Errorf("silentFailureReasonID(stored unreachable) = %q", got)
-	}
 }

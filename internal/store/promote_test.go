@@ -216,6 +216,23 @@ func TestCanarySilentFailureExtendsAnIntervalAndStartsANewOneAfterAGap(t *testin
 	}
 }
 
+// A canary silent failure recorded while a device was unreachable used to hold
+// the Chinese word for it. The reader gives such a row the reason the Store
+// writes now, so the promote gate and the console read one sentence.
+func TestCanarySilentFailureReadsTheEarlierUnreachableReasonAsTheCurrentOne(t *testing.T) {
+	s := rolloutStore(t)
+	addRolloutMachine(t, s, "cnode", "samplehub1", true)
+	at := time.Date(2026, 9, 7, 12, 0, 0, 0, time.UTC)
+	if _, err := s.DB().Exec(`INSERT INTO canary_silent_failures(machine_id,reason,first_seen_at,last_seen_at,open)
+	 VALUES('cnode',?,?,?,0)`, legacyUnreachableSilentFailure, fmtTime(at), fmtTime(at)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.CanarySilentFailuresSince([]string{"cnode"}, at, at.Add(time.Hour))
+	if err != nil || len(got) != 1 || got[0].Reason != UnreachableSilentFailure {
+		t.Fatalf("failures=%+v err=%v, want reason %q", got, err, UnreachableSilentFailure)
+	}
+}
+
 func TestCanarySilentFailureIntervalsOverlapFinishedAtInclusively(t *testing.T) {
 	s := rolloutStore(t)
 	addRolloutMachine(t, s, "cnode", "samplehub1", true)
@@ -383,10 +400,10 @@ func TestPromoteFactsReportsTargetWithoutWorkloadObservationHonestly(t *testing.
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
 	summary := decision.Summary()
-	if strings.Contains(summary, "現在回報 OpenClaw 不存在") {
+	if strings.Contains(summary, "now reports that OpenClaw is not installed") {
 		t.Fatalf("沒有 workload witness 卻宣稱機器回報不存在：%s", summary)
 	}
-	if !strings.Contains(summary, "還沒有同一批證據完整的 workload observation") {
+	if !strings.Contains(summary, "No workload observation has complete evidence from one batch yet") {
 		t.Fatalf("沒有說出 workload witness 缺口：%s", summary)
 	}
 	if decision.Allowed {
@@ -729,7 +746,7 @@ func TestPromoteFactsRejectsIdentityConflictAsCurrentWitness(t *testing.T) {
 		t.Fatal(err)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "身分衝突") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "has an identity conflict now") {
 		t.Fatalf("IdentityConflict 拼接 shared machine_id 證據解鎖：%+v", decision)
 	}
 }
@@ -764,7 +781,7 @@ func TestPromoteFactsRejectsUntrustedClockAsCurrentWitness(t *testing.T) {
 		t.Fatalf("clock trust 沒投影到 canary witness：%+v", facts.Canary)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "時鐘") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "clock is more than") {
 		t.Fatalf("超過 clock skew tolerance 仍解鎖：%s", decision.Summary())
 	}
 }
@@ -803,7 +820,7 @@ func TestPromoteFactsRejectsAbsentOpenClawEvenWithExactInstallMetadata(t *testin
 		t.Fatalf("Present=false 沒投影到 canary witness：%+v", facts.Canary)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "OpenClaw 不存在") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "now reports that OpenClaw is not installed") {
 		t.Fatalf("Present=false + exact install metadata 仍解鎖：%s", decision.Summary())
 	}
 }
@@ -837,8 +854,8 @@ func TestPromoteFactsKeepsExcludedAndUnopenedTargetsInSnapshot(t *testing.T) {
 		t.Fatalf("snapshot=%+v", facts.Canary)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "excluded 在 canary 被排除") ||
-		!strings.Contains(decision.Summary(), "unopened 沒有跑到 canary 工作單") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "excluded was excluded from the canary") ||
+		!strings.Contains(decision.Summary(), "unopened did not run a canary job") {
 		t.Fatalf("排除／未開單沒擋住：%s", decision.Summary())
 	}
 }
@@ -878,7 +895,7 @@ func TestPromoteFactsOnlyUsesLatestCanaryAttempt(t *testing.T) {
 				t.Fatalf("pause newer changed=%v err=%v", changed, err)
 			}
 			facts, err := s.PromoteFacts("2026.9.2", oldDigest, now)
-			if err != nil || facts.Canary != nil || !strings.Contains(facts.CanaryBlock, "最新 canary 部署") {
+			if err != nil || facts.Canary != nil || !strings.Contains(facts.CanaryBlock, "The latest canary deployment") {
 				t.Fatalf("舊 canary 被較新的 attempt 穿透：facts=%+v err=%v", facts, err)
 			}
 		})
@@ -972,8 +989,8 @@ func TestPromoteFactsDetectsSameVersionDifferentDigestAppliedLater(t *testing.T)
 		t.Fatalf("latest applied digest=%q，預期 %q", got, newDigest)
 	}
 	if d := rollout.PromoteGate(facts, now, time.UTC); d.Allowed ||
-		!strings.Contains(d.Summary(), "lineage 外重套") ||
-		!strings.Contains(d.Summary(), "重跑 canary") {
+		!strings.Contains(d.Summary(), "ran outside the canary retry lineage") ||
+		!strings.Contains(d.Summary(), "rerun the canary") {
 		t.Fatalf("同版換 artifact 沒擋住：%s", d.Summary())
 	}
 }
@@ -1067,8 +1084,8 @@ func TestPromoteFactsExternalSameDigestAlwaysRequiresFreshCanary(t *testing.T) {
 				t.Fatal(err)
 			}
 			decision := rollout.PromoteGate(facts, now, time.UTC)
-			if decision.Allowed || !strings.Contains(decision.Summary(), "lineage 外重套") ||
-				!strings.Contains(decision.Summary(), "重跑 canary") {
+			if decision.Allowed || !strings.Contains(decision.Summary(), "ran outside the canary retry lineage") ||
+				!strings.Contains(decision.Summary(), "rerun the canary") {
 				t.Fatalf("lineage 外同 digest 沒有要求重跑 canary：%s", decision.Summary())
 			}
 		})
@@ -1107,7 +1124,7 @@ func TestPromoteFactsFreshnessBelongsToTheSelectedOpenClawVersionEvidence(t *tes
 		t.Fatal(err)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "OpenClaw 不存在") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "now reports that OpenClaw is not installed") {
 		t.Fatalf("fresh check-in 與更早的不同版本觀測洗亮舊目標版本 evidence：%s", decision.Summary())
 	}
 }
@@ -1446,7 +1463,7 @@ func TestPromotionIsLockedByASilenceThatOnlyTheCurrentJudgementSees(t *testing.T
 		t.Errorf("decision.Allowed=%v want=false：錯誤放行會讓 Hub 真的替全機隊開出 stable deployment；create 持有 writer lock 時歷史臂無法救回這次開單，而唯一 canary 已沉默超過八小時",
 			decision.Allowed)
 	}
-	wantSummary := "samplehub1 現在就有沉默失敗"
+	wantSummary := "samplehub1 has a silent failure now"
 	if !strings.Contains(decision.Summary(), wantSummary) {
 		t.Errorf("decision.Summary()=%q want substring=%q：operator 必須讀到是哪台機器現在沉默；若只說期間內有沉默失敗，會誤導他查找 writer lock 下尚未存在的歷史區間",
 			decision.Summary(), wantSummary)

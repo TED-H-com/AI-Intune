@@ -258,9 +258,8 @@ func TestCanaryReasonAndRollbackWordingMatchesRollout(t *testing.T) {
 // own sentence in Traditional Chinese and a short label in English.
 func TestCanarySilentFailureReasonKeepsTheJudgeSentenceInChinese(t *testing.T) {
 	for reason, id := range map[string]string{
-		"失聯":                          "deployment.canary_silent.unreachable",
 		"OpenClaw process 不存在（pid=0）": "attention.openclaw_stopped",
-		"第 10 小時沒有合格完成事件，之前曾有 3 次成功": "attention.workload",
+		"第 10 小時沒有合格完成事件，之前曾有 3 次成功":  "attention.workload",
 	} {
 		text := chineseSourceText{reason, localized(silentFailureReasonID(reason))}
 		if got, _ := text.render(navigationLocaleTraditionalChinese); got != reason {
@@ -269,6 +268,19 @@ func TestCanarySilentFailureReasonKeepsTheJudgeSentenceInChinese(t *testing.T) {
 		if got, want := mustTextOf(t, text, navigationLocaleEnglish), mustText(t, navigationLocaleEnglish, id); got != want {
 			t.Errorf("%q reads %q in English, want %q", reason, got, want)
 		}
+	}
+}
+
+// The Store records an unreachable device's silent failure in English; the
+// page shows it in its own language.
+func TestCanarySilentFailureWhileUnreachableReadsInThePageLanguage(t *testing.T) {
+	reason := store.UnreachableSilentFailure
+	text := judgeText{reason, localized(silentFailureReasonID(reason))}
+	if got := mustTextOf(t, text, navigationLocaleTraditionalChinese); got != "失聯" {
+		t.Errorf("Traditional Chinese = %q, want 失聯", got)
+	}
+	if got := mustTextOf(t, text, navigationLocaleEnglish); got != "Unreachable" {
+		t.Errorf("English = %q, want Unreachable", got)
 	}
 }
 

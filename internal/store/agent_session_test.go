@@ -399,7 +399,7 @@ func TestOpenAgentSessionRecordsAudit(t *testing.T) {
 	}
 	if audits[1].outcome != "failed" || audits[1].machineID != machineID ||
 		audits[1].subject != "tailscale-user:u-2" || audits[1].login != "other@example.com" ||
-		!strings.Contains(audits[1].detail, "只允許指派使用者") {
+		!strings.Contains(audits[1].detail, "Only the machine's assigned user") {
 		t.Fatalf("rejection audit=%+v", audits[1])
 	}
 }

@@ -142,12 +142,12 @@ func ApplyCanaryFirst(plan DeploymentPlan, laterBatchSize int) DeploymentPlan {
 }
 
 func (p DeploymentPlan) Summary() string {
-	s := fmt.Sprintf("影響 %d 台，衝突 %d，缺套件 %d，unreachable %d", p.Impact, p.Conflicts, p.MissingPackages, p.Unreachable)
+	s := fmt.Sprintf("Devices affected: %d, conflicts: %d, missing packages: %d, unreachable: %d", p.Impact, p.Conflicts, p.MissingPackages, p.Unreachable)
 	if p.UnknownNodes > 0 {
-		s += fmt.Sprintf("，node 版本未知 %d", p.UnknownNodes)
+		s += fmt.Sprintf(", unknown Node version: %d", p.UnknownNodes)
 	}
 	if p.Noncompliant > 0 {
-		s += fmt.Sprintf("，合規性停發工作單 %d", p.Noncompliant)
+		s += fmt.Sprintf(", held back by compliance: %d", p.Noncompliant)
 	}
 	return s
 }

@@ -1255,6 +1255,36 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeVerificationAssignmentPreviewStale:   localized("action.refusal.preview_stale"),
 	store.OperatorCodeCompliancePolicyNotFound:             localized("operator.refusal.compliance_policy_not_found"),
 	store.OperatorCodeSettingPolicyNotFound:                localized("operator.refusal.setting_policy_not_found"),
+
+	// Configuration and compliance policies.
+	store.OperatorCodeSettingPolicyConflict:    localized("refusal.configuration_conflict"),
+	store.OperatorCodeSettingPreviewStale:      localized("action.refusal.preview_stale"),
+	store.OperatorCodeSettingScopeInvalid:      localized("refusal.policy_scope"),
+	store.OperatorCodeCompliancePolicyConflict: localized("refusal.compliance_conflict"),
+	store.OperatorCodeCompliancePreviewStale:   localized("action.refusal.preview_stale"),
+	store.OperatorCodeComplianceScopeInvalid:   localized("refusal.policy_scope"),
+
+	// Catalog packages, machine profiles and profile assignments.
+	store.OperatorCodeCatalogManifestInvalid:             localized("refusal.package_invalid"),
+	store.OperatorCodeCatalogAdapterUnsupported:          localized("refusal.package_adapter"),
+	store.OperatorCodeCatalogArtifactUnavailable:         localized("refusal.package_artifact_unavailable"),
+	store.OperatorCodeCatalogArtifactMismatch:            localized("refusal.package_artifact_mismatch"),
+	store.OperatorCodeCatalogManifestConflict:            localized("refusal.package_version_taken"),
+	store.OperatorCodeCatalogCapacity:                    localized("refusal.package_catalog_full"),
+	store.OperatorCodeCatalogPreviewStale:                localized("action.refusal.preview_stale"),
+	store.OperatorCodeCatalogConfirmationMismatch:        localized("refusal.package_confirmation"),
+	store.OperatorCodeCatalogDependencyInvalid:           localized("refusal.package_node_runtime"),
+	store.OperatorCodeMachineProfileInvalid:              localized("refusal.profile_invalid"),
+	store.OperatorCodeMachineProfileUnresolvable:         localized("refusal.profile_unresolvable"),
+	store.OperatorCodeMachineProfileConflict:             localized("refusal.profile_revision_taken"),
+	store.OperatorCodeMachineProfileCapacity:             localized("refusal.profile_catalog_full"),
+	store.OperatorCodeMachineProfilePreviewStale:         localized("action.refusal.preview_stale"),
+	store.OperatorCodeMachineProfileConfirmationMismatch: localized("refusal.profile_confirmation"),
+	store.OperatorCodeMachineProfileNotFound:             localized("refusal.profile_not_found"),
+	store.OperatorCodeProfileAssignmentInvalid:           localized("refusal.assignment_invalid"),
+	store.OperatorCodeProfileAssignmentPreviewStale:      localized("action.refusal.preview_stale"),
+	store.OperatorCodeMachinePlatformUnknown:             localized("refusal.platform_unknown"),
+	store.OperatorCodeMachinePlatformUnsupported:         localized("refusal.platform_unsupported"),
 }
 
 // operatorRefusal is an operator service error as catalog text. For a

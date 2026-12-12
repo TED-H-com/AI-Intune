@@ -14,7 +14,7 @@ func TestHistoricalProfileReplacementRejectionIsReplayOnly(t *testing.T) {
 	if _, current := canonicalOperatorProfileAssignmentRejectionDetail(historicalProfileReplacementCode); current {
 		t.Fatal("historical profile replacement rejection is still active")
 	}
-	if detail, stored := storedOperatorProfileAssignmentRejectionDetail(historicalProfileReplacementCode); !stored || detail != "目前已有不同 profile；請使用 replacement workflow" {
+	if detail, stored := storedOperatorProfileAssignmentRejectionDetail(historicalProfileReplacementCode); !stored || detail != profileReplacementRequiredDetail {
 		t.Fatalf("stored detail=%q present=%v", detail, stored)
 	}
 }

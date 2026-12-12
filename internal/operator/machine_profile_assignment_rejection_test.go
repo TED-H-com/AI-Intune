@@ -29,19 +29,19 @@ func TestProfileAssignmentRejectionsKeepTheirCauseThroughPreviewApplyAndReplay(t
 		status     int
 		cause      string
 	}{
-		{"never enrolled", "", "", true, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "作業系統或架構"},
-		{"missing OS", "", "amd64", false, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "作業系統或架構"},
-		{"missing architecture", "macOS 15.1", "", false, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "作業系統或架構"},
-		{"malformed architecture", "Linux", " amd64", false, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "作業系統或架構"},
-		{"Mac arm with Linux-only profile", "macOS 15.1", "arm64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
-		{"Mac x86 with Linux-only profile", "macOS 15.1", "x86_64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
-		{"unsupported architecture", "Linux", "riscv64", false, 1, store.OperatorCodeMachinePlatformUnsupported, store.ErrMachinePlatformUnsupported, http.StatusConflict, "套件"},
-		{"Windows 11 x86", "Windows 11 Pro", "x86_64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
-		{"windows tailscale amd64", "windows", "amd64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
-		{"Windows Server arm", "Windows Server 2022", "aarch64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
-		{"Microsoft Windows 10", "Microsoft Windows 10", "x86_64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
-		{"missing profile revision", "Ubuntu 26.04 LTS", "x86_64", false, 2, store.OperatorCodeMachineProfileNotFound, store.ErrMachineProfileNotFound, http.StatusNotFound, "profile 版本"},
-		{"profile platform mismatch", "Linux", "aarch64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "解析"},
+		{"never enrolled", "", "", true, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "operating system or architecture"},
+		{"missing OS", "", "amd64", false, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "operating system or architecture"},
+		{"missing architecture", "macOS 15.1", "", false, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "operating system or architecture"},
+		{"malformed architecture", "Linux", " amd64", false, 1, store.OperatorCodeMachinePlatformUnknown, store.ErrMachinePlatformUnknown, http.StatusConflict, "operating system or architecture"},
+		{"Mac arm with Linux-only profile", "macOS 15.1", "arm64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
+		{"Mac x86 with Linux-only profile", "macOS 15.1", "x86_64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
+		{"unsupported architecture", "Linux", "riscv64", false, 1, store.OperatorCodeMachinePlatformUnsupported, store.ErrMachinePlatformUnsupported, http.StatusConflict, "runnable package"},
+		{"Windows 11 x86", "Windows 11 Pro", "x86_64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
+		{"windows tailscale amd64", "windows", "amd64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
+		{"Windows Server arm", "Windows Server 2022", "aarch64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
+		{"Microsoft Windows 10", "Microsoft Windows 10", "x86_64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
+		{"missing profile revision", "Ubuntu 26.04 LTS", "x86_64", false, 2, store.OperatorCodeMachineProfileNotFound, store.ErrMachineProfileNotFound, http.StatusNotFound, "Profile version"},
+		{"profile platform mismatch", "Linux", "aarch64", false, 1, store.OperatorCodeMachineProfileUnresolvable, store.ErrMachineProfileUnresolvable, http.StatusBadRequest, "cannot be resolved"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, st, _, record := catalogManifestService(t)
@@ -109,12 +109,12 @@ func TestProfileAssignmentRejectionsKeepTheirCauseThroughPreviewApplyAndReplay(t
 				t.Fatal(err)
 			}
 			if outcome != "rejected" || code != test.code || auditDetail != detail ||
-				!strings.HasSuffix(detail, "；"+applied.Detail) || !strings.Contains(detail, "code="+test.code) {
+				!strings.HasSuffix(detail, "; "+applied.Detail) || !strings.Contains(detail, "code="+test.code) {
 				t.Fatalf("receipt=(%q,%q,%q) audit=%q", outcome, code, detail, auditDetail)
 			}
 			_, err = service.AssignMachineProfile(t.Context(), request)
 			replayed := assertRejection(err, true, true)
-			if !strings.Contains(replayed.Detail, test.code) || !strings.Contains(replayed.Detail, "當時") {
+			if !strings.Contains(replayed.Detail, test.code) || !strings.Contains(replayed.Detail, "original") {
 				t.Fatalf("replay must describe the historical decision: %q", replayed.Detail)
 			}
 			for _, table := range []string{"machine_profile_assignments", "machine_profile_assignment_packages", "desired_state", "jobs"} {
@@ -165,7 +165,7 @@ func TestProfileAssignmentUsesStoredMacIdentityInsteadOfCallingItUnknown(t *test
 		t.Fatalf("stored mac identity rejection=%+v err=%v; want %s, not a false request for another agent report",
 			rejection, err, store.OperatorCodeMachineProfileUnresolvable)
 	}
-	if strings.Contains(rejection.Detail, "agent 回報") {
+	if strings.Contains(rejection.Detail, "Check what the agent reports") {
 		t.Fatalf("Hub 已保存 macOS identity evidence，卻仍建議等待 agent 回報：%q", rejection.Detail)
 	}
 }
@@ -209,7 +209,7 @@ func checkProfileAssignmentUsesStoredWindowsIdentityInsteadOfLinuxPackages(t *te
 		t.Fatalf("stored windows identity rejection=%+v err=%v; want %s, not a linux package pin",
 			rejection, err, store.OperatorCodeMachineProfileUnresolvable)
 	}
-	if strings.Contains(rejection.Detail, "agent 回報") {
+	if strings.Contains(rejection.Detail, "Check what the agent reports") {
 		t.Fatalf("Hub 已保存 Windows identity evidence，卻仍建議等待 agent 回報：%q", rejection.Detail)
 	}
 	for _, table := range []string{"machine_profile_assignments", "machine_profile_assignment_packages", "desired_state", "jobs"} {
