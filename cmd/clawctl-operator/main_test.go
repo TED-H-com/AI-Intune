@@ -28,6 +28,20 @@ func TestRunRejectsANonTailscaleOrigin(t *testing.T) {
 	}
 }
 
+func TestRunNamesTokenFileForAnHTTPSHubWithoutAToken(t *testing.T) {
+	for _, args := range [][]string{
+		{"--hub-url", "https://hub.example.com", "call", "fleet_overview"},
+		{"--hub-url", "https://hub.example.com", "token", "rotate"},
+	} {
+		var out, errOut bytes.Buffer
+		err := run(args, strings.NewReader(""), &out, &errOut)
+		want := "an https:// Hub URL needs a service token. Save a token from Account security > Service tokens in a mode 0600 file, then add --token-file PATH"
+		if err == nil || !strings.Contains(errOut.String(), want) || out.Len() != 0 {
+			t.Fatalf("args=%q err=%v stdout=%s stderr=%s", args, err, out.String(), errOut.String())
+		}
+	}
+}
+
 func TestCallLocalArgumentErrorsAreInvalidArguments(t *testing.T) {
 	var out, errOut bytes.Buffer
 	err := run([]string{"--hub-url", "http://100.64.0.1:8787", "call", "sudo"}, strings.NewReader(""), &out, &errOut)

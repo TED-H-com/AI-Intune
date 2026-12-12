@@ -50,6 +50,39 @@ func TestServiceTokenFileAndOrigin(t *testing.T) {
 	}
 }
 
+func TestServiceTokenFileErrorsNameThePathAndTheFix(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing")
+	wideMode := filepath.Join(dir, "wide")
+	if err := os.WriteFile(wideMode, []byte("cst_"+strings.Repeat("a", 64)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(wideMode, 0644); err != nil {
+		t.Fatal(err)
+	}
+	notToken := filepath.Join(dir, "not-token")
+	if err := os.WriteFile(notToken, []byte("leaked-password"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{missing, "token file " + missing + " does not exist. Save a service token from Account security > Service tokens there, then run chmod 600 " + missing},
+		{wideMode, "token file " + wideMode + " has mode 0644. Run chmod 600 " + wideMode},
+		{notToken, "token file " + notToken + " does not hold a service token"},
+		{dir, "token file " + dir + " is not a regular file"},
+	} {
+		_, err := ReadServiceTokenFile(tc.path)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("ReadServiceTokenFile(%s) error = %v, want %q", tc.path, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "leaked-password") {
+			t.Errorf("error repeats the file contents: %v", err)
+		}
+	}
+}
+
 func TestServiceTokenHTTPSRequest(t *testing.T) {
 	secret := "cst_" + strings.Repeat("a", 64)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

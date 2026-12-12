@@ -42,7 +42,9 @@ func sweepOpenAgentSessionsOnStartup(st agentSessionStartupStore, logf func(stri
 	if err != nil {
 		return err
 	}
-	logf("hub restarted: closed %d terminal sessions left open by the previous run", closed)
+	if closed > 0 {
+		logf("hub restarted: closed %d terminal sessions left open by the previous run", closed)
+	}
 	return nil
 }
 

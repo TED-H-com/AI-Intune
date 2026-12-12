@@ -45,6 +45,7 @@ func TestLocalTrialStartupErrorsNameTheNextCommand(t *testing.T) {
 		dbPath    string
 		publicURL string
 		want      []string
+		absent    []string
 	}{
 		{
 			name:     "default Tailscale mode on loopback",
@@ -59,6 +60,16 @@ func TestLocalTrialStartupErrorsNameTheNextCommand(t *testing.T) {
 				"CLAWCTL_PUBLIC_URL is not set",
 				"CLAWCTL_PUBLIC_URL=" + loopbackURL + " with CLAWCTL_LISTEN=" + listen,
 			},
+		},
+		{
+			name:      "invalid public URL",
+			dbPath:    filepath.Join(missingDir, "clawctl.sqlite"),
+			publicURL: "https://operator:hunter2@hub.example.com/console",
+			want: []string{
+				"CLAWCTL_PUBLIC_URL must be an https:// origin, or http:// on a loopback address, with no path, query, or fragment",
+				"CLAWCTL_PUBLIC_URL=" + loopbackURL + " with CLAWCTL_LISTEN=" + listen,
+			},
+			absent: []string{"hunter2", "hub.example.com"},
 		},
 		{
 			name:      "missing data directory",
@@ -86,6 +97,7 @@ func TestLocalTrialStartupErrorsNameTheNextCommand(t *testing.T) {
 				"agent bundles for Hub version dev are missing from " + bundleDir,
 				"make agent-bundles VERSION=dev && bash ops/publish-agent-bundles.sh --version dev --source-dir build --state-dir " + stateDir,
 			},
+			absent: []string{"hub restarted", "expectations rules=0"},
 		},
 		{
 			name:      "public URL agents refuse",
@@ -122,6 +134,11 @@ func TestLocalTrialStartupErrorsNameTheNextCommand(t *testing.T) {
 			for _, want := range tc.want {
 				if !strings.Contains(string(output), want) {
 					t.Fatalf("startup output lacks %q:\n%s", want, output)
+				}
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(string(output), absent) {
+					t.Fatalf("startup output repeats %q:\n%s", absent, output)
 				}
 			}
 		})

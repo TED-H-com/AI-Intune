@@ -199,6 +199,9 @@ done:
 		base, err := operatorclient.ServiceOrigin(selected)
 		return base, args[i:], err
 	}
+	if strings.HasPrefix(selected, "https://") {
+		return "", nil, errors.New("an https:// Hub URL needs a service token. Save a token from Account security > Service tokens in a mode 0600 file, then add --token-file PATH")
+	}
 	endpoint, err := operatorendpoint.ParseBaseURL(selected)
 	if err != nil {
 		return "", nil, fmt.Errorf("operator Hub URL: %w", err)

@@ -73,14 +73,15 @@ func cloudConfiguration(mode authMode, listen string) (cloudBoundaryConfig, erro
 	if err != nil {
 		return cloudBoundaryConfig{}, err
 	}
+	port := endpoint.Port()
+	nextStep := fmt.Sprintf("Set CLAWCTL_PUBLIC_URL=https://<hostname> when agents run on other machines, or CLAWCTL_PUBLIC_URL=http://127.0.0.1:%d with CLAWCTL_LISTEN=127.0.0.1:%d to try the Hub on this machine", port, port)
 	raw := os.Getenv("CLAWCTL_PUBLIC_URL")
 	if raw == "" {
-		port := endpoint.Port()
-		return cloudBoundaryConfig{}, fmt.Errorf("CLAWCTL_PUBLIC_URL is not set. Set CLAWCTL_PUBLIC_URL=https://<hostname> when agents run on other machines, or CLAWCTL_PUBLIC_URL=http://127.0.0.1:%d with CLAWCTL_LISTEN=127.0.0.1:%d to try the Hub on this machine", port, port)
+		return cloudBoundaryConfig{}, fmt.Errorf("CLAWCTL_PUBLIC_URL is not set. %s", nextStep)
 	}
 	public, err := operatorendpoint.ParsePublicURL(raw)
 	if err != nil {
-		return cloudBoundaryConfig{}, err
+		return cloudBoundaryConfig{}, fmt.Errorf("CLAWCTL_PUBLIC_URL must be an https:// origin, or http:// on a loopback address, with no path, query, or fragment. %s", nextStep)
 	}
 	if public.Scheme() == "http" && !endpoint.Destination().IsLoopback() {
 		return cloudBoundaryConfig{}, fmt.Errorf("HTTP CLAWCTL_PUBLIC_URL requires a loopback CLAWCTL_LISTEN/--listen IP (127.0.0.0/8 or ::1); use HTTPS for non-loopback listeners")

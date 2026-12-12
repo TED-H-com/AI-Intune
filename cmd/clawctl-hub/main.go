@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"text/tabwriter"
 	"time"
 
 	"github.com/teddashh/AI-Intune/internal/agentlink"
@@ -320,6 +321,9 @@ func main() {
 		case "notify-check":
 			cmdNotifyCheck(os.Args[2:])
 			return
+		case "help":
+			serve([]string{"-help"})
+			return
 		}
 	}
 	serve(os.Args[1:])
@@ -412,6 +416,42 @@ func runOperatorAuthCheckWithFactory(argv []string, out io.Writer,
 	return nil
 }
 
+// hubCommands is the positional subcommand list. classifyTopLevel accepts
+// exactly these names and --help prints them in this order.
+var hubCommands = []struct{ name, summary string }{
+	{"bootstrap-admin", "create the first admin account (Hub stopped)"},
+	{"add-admin", "add an admin account (Hub stopped)"},
+	{"set-email", "set or clear an account email (Hub stopped)"},
+	{"rename-user", "rename an account (Hub stopped)"},
+	{"disable-user", "disable an account (Hub stopped)"},
+	{"enable-user", "enable a disabled account (Hub stopped)"},
+	{"reset-admin-password", "set a new admin password (Hub stopped)"},
+	{"regenerate-recovery-codes", "print new MFA recovery codes (Hub stopped)"},
+	{"enroll-token", "create or revoke a machine enrollment token"},
+	{"enrollment-limit", "show or set the enrollment limit"},
+	{"machines", "list machines or show one machine"},
+	{"machine", "change one machine: lifecycle, channel, name, notes, assigned user"},
+	{"retire", "retire a machine"},
+	{"tailnet", "list tailnet peers, or ignore or unignore one"},
+	{"catalog", "manage packages, profiles, and assignments"},
+	{"artifact", "fetch, list, or show package artifacts"},
+	{"deployment", "preview, create, and follow deployments"},
+	{"job", "create, list, or show jobs"},
+	{"verifier", "register, assign, or revoke verifiers"},
+	{"settings", "publish and assign check-in settings"},
+	{"compliance", "publish and assign compliance policies"},
+	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
+	{"report", "show the daily report and fleet reports"},
+	{"audit", "list audit records"},
+	{"tickets", "show AI provider runs for recent days"},
+	{"data", "list the data this Hub keeps for each machine"},
+	{"prune", "delete expired data (preview by default)"},
+	{"restore-drill", "check that a Hub backup restores"},
+	{"notify-check", "check the notify channels"},
+	{"version", "print the Hub version"},
+	{"help", "show this help"},
+}
+
 // classifyTopLevel separates positional subcommands from the flag-only serve
 // invocation before anything can open or migrate the database.  flag.FlagSet
 // stops parsing at an unknown positional instead of rejecting it; without this
@@ -421,14 +461,24 @@ func classifyTopLevel(argv []string) (string, error) {
 	if len(argv) == 0 || strings.HasPrefix(argv[0], "-") {
 		return "", nil
 	}
-	switch argv[0] {
-	case "add-admin", "set-email", "rename-user", "disable-user", "enable-user", "bootstrap-admin", "reset-admin-password", "regenerate-recovery-codes", "enroll-token", "machines", "audit", "retire", "report", "data", "tickets", "tailnet",
-		"offline-alerts", "enrollment-limit", "prune", "restore-drill", "job", "machine", "deployment",
-		"artifact", "catalog", "verifier", "settings", "compliance", "version", "notify-check":
-		return argv[0], nil
-	default:
-		return "", fmt.Errorf("unrecognized command %q; Hub accepts flags like --listen, --db, or subcommands (e.g. notify-check)", argv[0])
+	for _, command := range hubCommands {
+		if argv[0] == command.name {
+			return argv[0], nil
+		}
 	}
+	return "", fmt.Errorf("unrecognized command %q. Run clawctl-hub --help to list commands and flags", argv[0])
+}
+
+func writeHubUsage(flags *flag.FlagSet) {
+	out := flags.Output()
+	fmt.Fprint(out, "Usage:\n  clawctl-hub [flags]       start the Hub\n  clawctl-hub COMMAND ...   run a command\n\nCommands:\n")
+	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, command := range hubCommands {
+		fmt.Fprintf(table, "  %s\t%s\n", command.name, command.summary)
+	}
+	_ = table.Flush()
+	fmt.Fprint(out, "\nRun clawctl-hub COMMAND --help to see its options.\n\nFlags:\n")
+	flags.PrintDefaults()
 }
 
 // rejectUnexpectedServePositionals runs after flag parsing but before Store.Open.
@@ -465,6 +515,7 @@ func runRollbackCompatibility(argv []string, out io.Writer) error {
 
 func serve(argv []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	fs.Usage = func() { writeHubUsage(fs) }
 	pprofEnabled := fs.Bool("pprof", os.Getenv("CLAWCTL_HUB_PPROF") == "1", "enable admin-only /debug/pprof/")
 	unchangedRaw := fs.String("obs-unchanged-interval", os.Getenv("CLAWCTL_OBS_UNCHANGED_INTERVAL"), "identical cli_tool/systemd storage interval (default 30m; 0 disables)")
 	diskManifestSigningKey := fs.String("disk-manifest-signing-key", "", "private RSA PEM key for exact disk action grants; local helper public key must be independently pinned")
@@ -1187,7 +1238,7 @@ func publicBase(listen string, configuredMode ...string) (base, why string) {
 	if configured := strings.TrimRight(os.Getenv("CLAWCTL_PUBLIC_URL"), "/"); configured != "" && configured != base {
 		// Do not echo the configured value: environment files also hold bearer
 		// material, and a mistaken URL can itself contain credentials.
-		return "", fmt.Sprintf("CLAWCTL_PUBLIC_URL does not match pinned operator authority %q; alternate hostname or TLS origin not supported", base)
+		return "", fmt.Sprintf("CLAWCTL_PUBLIC_URL does not match --listen. Set CLAWCTL_PUBLIC_URL=%s or unset it", base)
 	}
 	return base, ""
 }
@@ -1434,9 +1485,7 @@ func loadExpectations(st *store.Store) *expect.Set {
 	switch {
 	case exps.Err != "":
 		log.Printf("expectations configuration failed: %s; rules=0", exps.Err)
-	case !exps.Configured:
-		log.Printf("expectations rules=0")
-	default:
+	case exps.Configured:
 		log.Printf("loaded %d expectations (%s)", len(exps.Rules), exps.Path)
 	}
 	st.SetExpectations(exps)
