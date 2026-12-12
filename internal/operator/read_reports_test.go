@@ -3,6 +3,7 @@ package operator
 import (
 	"encoding/json"
 	"github.com/TED-H-com/AI-Intune/internal/store"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -18,7 +19,7 @@ func TestReadReportProjectionRejectsUntrustedText(t *testing.T) {
 				t.Fatalf("identity leaked: %s", encoded)
 			}
 		}
-		if out.Status != "warn" || len(out.Metrics) == 0 || len(out.Findings) != 2 {
+		if out.Status != "warn" || len(out.Metrics) == 0 || !reflect.DeepEqual(out.Findings, []CheckFinding{{Reason: "expected_peers_offline"}, {Reason: "incomplete"}}) {
 			t.Fatal(out)
 		}
 	}
@@ -35,11 +36,27 @@ func TestReadReportIncompleteAndStatusSemantics(t *testing.T) {
 	}
 	for _, status := range []string{"ok", "warn", "urgent", "error"} {
 		out := projectReadReport(store.ReadReportReceipt{ScriptID: "oci-cost-report-v1", JobID: "job", Output: `{"schema_version":1,"status":"` + status + `","metrics":{"mtd_usd":-1,"running_instances":1.2}}`})
-		if out.Status != status || out.Metrics[0].Value != "Unknown / 未知" || out.Metrics[1].Value != "Unknown / 未知" {
+		if out.Status != status || out.Metrics[0] != (CheckMetric{Key: "mtd_usd"}) || out.Metrics[1] != (CheckMetric{Key: "running_instances"}) {
 			t.Fatal(out)
 		}
 	}
-	if out := projectReadReport(store.ReadReportReceipt{}); out.Status != "unknown" {
+	if out := projectReadReport(store.ReadReportReceipt{}); out.Status != "not_run" {
 		t.Fatal(out)
+	}
+	if out := projectReadReport(store.ReadReportReceipt{ScriptID: "oci-cost-report-v1", JobID: "job", State: "running"}); out.Status != "awaiting" {
+		t.Fatal(out)
+	}
+}
+
+func TestReadReportMeasurements(t *testing.T) {
+	out := projectReadReport(store.ReadReportReceipt{ScriptID: "bat-release-check-v1", JobID: "job", Output: `{"schema_version":1,"status":"ok","metrics":{"installed_version":"v3.2.14","latest_stable":"latest","newer_available":true}}`})
+	yes := true
+	want := []CheckMetric{{Key: "installed_version", Value: "v3.2.14"}, {Key: "latest_stable"}, {Key: "newer_available", Yes: &yes}}
+	if !reflect.DeepEqual(out.Metrics, want) {
+		t.Fatalf("metrics = %+v", out.Metrics)
+	}
+	out = projectReadReport(store.ReadReportReceipt{ScriptID: "oci-cost-report-v1", JobID: "job", Output: `{"schema_version":1,"status":"ok","metrics":{"mtd_usd":12.345,"running_instances":3}}`})
+	if out.Metrics[0].Value != "USD 12.35" || out.Metrics[1].Value != "3" {
+		t.Fatalf("metrics = %+v", out.Metrics)
 	}
 }

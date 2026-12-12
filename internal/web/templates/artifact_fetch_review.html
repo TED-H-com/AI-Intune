@@ -1,28 +1,28 @@
-{{define "artifact_fetch_review.html"}}{{template "head" .}}
+{{define "artifact_fetch_review.html"}}{{template "head" .}}{{$t := .Locale}}
 {{with .ArtifactFetchReview}}
 <div class="page-heading"><div>
-  <h1>確認 fetch {{.Name}}@{{.Version}}</h1>
-  <p>建立 operation 前的 metadata 預覽。</p>
+  <h1>{{$t.T "apps.fetch_review.heading" .Name .Version}}</h1>
+  <p>{{$t.T "apps.fetch_review.summary"}}</p>
 </div></div>
 
 <div class="panel">
-  <h2 style="margin-top:0">Pinned intake plan</h2>
+  <h2 style="margin-top:0">{{$t.T "apps.fetch_review.plan"}}</h2>
   <dl class="facts">
-    <dt>Artifact</dt><dd>{{.Name}}@{{.Version}}</dd>
-	<dt>Source</dt><dd class="mono">{{.SourceKind}}</dd>
-    <dt>Policy</dt><dd class="mono">{{.PolicyVersion}}</dd>
-	{{with .EnginesNode}}<dt>Node engines</dt><dd class="mono">{{.}}</dd>{{end}}
-    <dt>Maximum bytes</dt><dd>{{bytes .MaxBytes}}</dd>
-    <dt>Reason</dt><dd>{{if .Reason}}{{.Reason}}{{else}}未填{{end}}</dd>
-    <dt>Already available and verified</dt><dd>{{if .AlreadyAvailableAndVerified}}是{{else}}否{{end}}</dd>
-    {{if .AlreadyAvailableAndVerified}}<dt>Existing SHA-256</dt><dd class="mono">{{with .ExistingArtifactSHA256}}{{.}}{{else}}不一致{{end}}</dd>{{end}}
+    <dt>{{$t.T "apps.column.artifact"}}</dt><dd>{{.Name}}@{{.Version}}</dd>
+	<dt>{{$t.T "apps.fetch_review.source"}}</dt><dd class="mono">{{.SourceKind}}</dd>
+    <dt>{{$t.T "apps.fetch_review.policy"}}</dt><dd class="mono">{{.PolicyVersion}}</dd>
+	{{with .EnginesNode}}<dt>{{$t.T "apps.node_engines"}}</dt><dd class="mono">{{.}}</dd>{{end}}
+    <dt>{{$t.T "apps.fetch_review.max_bytes"}}</dt><dd>{{bytes .MaxBytes}}</dd>
+    <dt>{{$t.T "apps.fetch_review.reason"}}</dt><dd>{{if .Reason}}{{.Reason}}{{else}}{{$t.T "apps.fetch_review.no_reason"}}{{end}}</dd>
+    <dt>{{$t.T "apps.fetch_review.cached"}}</dt><dd>{{if .AlreadyAvailableAndVerified}}{{$t.T "apps.yes"}}{{else}}{{$t.T "apps.no"}}{{end}}</dd>
+    {{if .AlreadyAvailableAndVerified}}<dt>{{$t.T "apps.fetch_review.existing_sha256"}}</dt><dd class="mono">{{with .ExistingArtifactSHA256}}{{.}}{{else}}{{$t.T "apps.fetch_review.inconsistent"}}{{end}}</dd>{{end}}
   </dl>
-  {{if .Blockers}}<p class="caveat"><b>目前不可入列：</b>{{range .Blockers}}{{.}} {{end}}</p>{{end}}
+  {{if .Blockers}}<p class="caveat"><b>{{$t.T "apps.fetch_review.blocked"}}</b>{{range .Blockers}}{{.}} {{end}}</p>{{end}}
 </div>
 
 <div class="panel">
   {{if and .EnqueueAllowed .CapabilityAllowed}}
-  <p>輸入 package 與 exact version 以確認。</p>
+  <p>{{$t.T "apps.fetch_review.confirm"}}</p>
   <form method="post" action="/apps/artifact-fetches">
     <input type="hidden" name="name" value="{{.Name}}">
     <input type="hidden" name="version" value="{{.Version}}">
@@ -30,15 +30,15 @@
     <input type="hidden" name="reason" value="{{.Reason}}">
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
     <div class="action-form">
-      <label><span class="field-label">輸入 package：{{.Name}}</span><input name="confirm_name" autocomplete="off" required></label>
-      <label><span class="field-label">輸入 exact version：{{.Version}}</span><input name="confirm_version" autocomplete="off" required></label>
-      <button type="submit">確認並建立 fetch operation</button>
+      <label><span class="field-label">{{$t.T "apps.fetch_review.type_package" .Name}}</span><input name="confirm_name" autocomplete="off" required></label>
+      <label><span class="field-label">{{$t.T "apps.fetch_review.type_version" .Version}}</span><input name="confirm_version" autocomplete="off" required></label>
+      <button type="submit">{{$t.T "apps.fetch_review.create"}}</button>
     </div>
   </form>
   {{else}}
-	<p class="small dim">此 preview 無法建立 operation。</p>
+	<p class="small dim">{{$t.T "apps.fetch_review.cannot_create"}}</p>
   {{end}}
-  <p><a href="/apps?view=fetch">取消，回 Fetch</a></p>
+  <p><a href="/apps?view=fetch">{{$t.T "apps.fetch_review.cancel"}}</a></p>
 </div>
 {{end}}
 {{template "foot" .}}{{end}}

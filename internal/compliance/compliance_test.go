@@ -203,9 +203,9 @@ func TestADeviceReportedVersionIsNeverEchoedUnlessItLooksLikeAVersion(t *testing
 }
 
 func TestJudgeNeverCallsAnUnmeasuredMachineCompliant(t *testing.T) {
-	pass := RuleResult{Kind: RuleJobsEnabled, Outcome: OutcomePass}
-	fail := RuleResult{Kind: RuleCheckinMaxAge, Outcome: OutcomeFail}
-	gap := RuleResult{Kind: RuleSettingsApplied, Outcome: OutcomeUnmeasured}
+	pass := RuleResult{Rule: Rule{Kind: RuleJobsEnabled}, Outcome: OutcomePass}
+	fail := RuleResult{Rule: Rule{Kind: RuleCheckinMaxAge}, Outcome: OutcomeFail}
+	gap := RuleResult{Rule: Rule{Kind: RuleSettingsApplied}, Outcome: OutcomeUnmeasured}
 	for name, test := range map[string]struct {
 		assigned      bool
 		everCheckedIn bool

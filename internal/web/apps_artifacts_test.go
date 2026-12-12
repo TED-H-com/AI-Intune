@@ -66,14 +66,14 @@ func TestAppsViewsAreStrictAndArtifactDetailRevalidatesWithoutPrivateProvenance(
 			t.Errorf("GET %s status=%d, want 400", path, rec.Code)
 		}
 	}
-	overview := get(t, s, "/apps")
+	overview := getInLanguage(t, s, "/apps", "zh-Hant")
 	if !strings.Contains(overview, `href="/apps?view=openclaw"><span class="metric-label">機器觀測到的版本數`) ||
 		!strings.Contains(overview, "去重後的機器版本") {
 		t.Fatalf("observed-version metric did not preserve the machine-observation boundary: %s", overview)
 	}
 
-	list := get(t, s, "/apps?view=artifacts")
-	for _, want := range []string{"Artifacts", "2026.9.8", "available_unverified", digest[:12], "Detail verification：SHA-256"} {
+	list := getInLanguage(t, s, "/apps?view=artifacts", "zh-Hant")
+	for _, want := range []string{"安裝套件", "2026.9.8", "可用，未驗證", digest[:12], "Detail verification：SHA-256"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("artifact list missing %q", want)
 		}
@@ -85,7 +85,7 @@ func TestAppsViewsAreStrictAndArtifactDetailRevalidatesWithoutPrivateProvenance(
 	}
 
 	detail := get(t, s, "/apps/artifacts/"+digest)
-	for _, want := range []string{"Artifact evidence", "ready", digest, "Verified in this request"} {
+	for _, want := range []string{"Artifact evidence", "Ready", digest, "Verified in this request"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("artifact detail missing %q", want)
 		}
@@ -137,7 +137,7 @@ func TestArtifactFetchOperationPagesUseNarrowSafeProjection(t *testing.T) {
 		"/apps?view=operations", "/apps/artifact-fetches/" + created.Operation.OperationID,
 	} {
 		body := get(t, s, path)
-		for _, want := range []string{created.Operation.OperationID[:12], "openclaw@2026.9.8", "failed", "ARTIFACT_FETCH_TEST_FAILURE"} {
+		for _, want := range []string{created.Operation.OperationID[:12], "openclaw@2026.9.8", "Failed", "ARTIFACT_FETCH_TEST_FAILURE"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET %s missing %q", path, want)
 			}
@@ -231,9 +231,9 @@ func TestArtifactFetchFormsAreAdminOnlyTypedStrictAndReuseOneRequestIdentity(t *
 		t.Fatal("admin fetch view missing POST preview form")
 	}
 
-	preview := postForm(t, s, "/apps/artifact-fetches/preview", url.Values{
+	preview := postFormInLanguage(t, s, "/apps/artifact-fetches/preview", url.Values{
 		"name": {"openclaw"}, "version": {"2026.9.8"}, "reason": {" scheduled intake "},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "輸入 package 與 exact version 以確認") ||
 		!strings.Contains(preview.Body.String(), `name="confirm_name"`) ||
 		!strings.Contains(preview.Body.String(), `name="confirm_version"`) {

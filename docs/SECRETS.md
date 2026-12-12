@@ -157,3 +157,14 @@ fixed outcome. Agent must validate destination policy, atomically write `0600`
 in a `0700` directory, and acknowledge delivery without echoing values. Failed or
 uncertain deliveries need explicit retry/idempotency semantics. Until those
 contracts exist, use pull; no delivery_mode config field is accepted here.
+
+## Local admin TOTP key
+
+Local admin TOTP secrets do not use these providers. The Hub seals each one with
+AES-256-GCM under a 256-bit key in `<database>.totp.key`, a `0600` file next to
+the database that the Hub creates on first start. The key file is not part of the
+SQLite database, its Litestream replica or the `backups/` snapshots. On Fly, the
+secret `CLAWCTL_TOTP_KEY` can hold a copy, and the entrypoint writes the file from
+it when the volume has none. See
+[Required authenticator MFA](AUTOPILOT.md#required-authenticator-mfa) for recovery
+when the key file is lost.

@@ -14,8 +14,8 @@ import (
 
 // TestDevicePageRendersInTheRequestLanguage walks one device page per
 // lifecycle stage in each locale. The whole page declares the request
-// language and shows nothing from the other one, apart from panels it shares
-// with pages that are not localized yet.
+// language and shows nothing from the other one, apart from the panels it
+// shares with English-only pages.
 func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 	s, st := newServer(t)
 	pendingID, _, err := st.CreateEnrollTokenFor("edge-pending", time.Hour)
@@ -57,9 +57,9 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 						t.Errorf("%s declares %s %q, want %q", device.name, label, got, test.tag)
 					}
 				}
-				shared := devicePageBilingualPanels
+				shared := []*regexp.Regexp(nil)
 				if test.tag == "zh-Hant" {
-					shared = append(shared, devicePageEnglishPanels...)
+					shared = devicePageEnglishPanels
 				}
 				assertOneLanguage(t, device.name, withoutElements(body, shared...), test.tag)
 				text := html.UnescapeString(body)
@@ -73,22 +73,14 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 	}
 }
 
-var (
-	// devicePageBilingualPanels open the panels that the device page shares
-	// with the checks page, which shows both languages side by side.
-	devicePageBilingualPanels = []*regexp.Regexp{
-		regexp.MustCompile(`<section class="panel" aria-label="Machine profile">`),
-		regexp.MustCompile(`<section class="panel" id="checks">`),
-	}
-	// devicePageEnglishPanels open the panels that the device page shares
-	// with English-only pages: readiness, disks, loops and disk growth.
-	devicePageEnglishPanels = []*regexp.Regexp{
-		regexp.MustCompile(`<div class="panel" id="readiness">`),
-		regexp.MustCompile(`<div class="panel section-anchor" id="disks">`),
-		regexp.MustCompile(`<div class="panel" id="loops">`),
-		regexp.MustCompile(`<div class="panel"><h2>Disk growth</h2>`),
-	}
-)
+// devicePageEnglishPanels open the panels that the device page shares with
+// English-only pages: readiness, disks, loops and disk growth.
+var devicePageEnglishPanels = []*regexp.Regexp{
+	regexp.MustCompile(`<div class="panel" id="readiness">`),
+	regexp.MustCompile(`<div class="panel section-anchor" id="disks">`),
+	regexp.MustCompile(`<div class="panel" id="loops">`),
+	regexp.MustCompile(`<div class="panel"><h2>Disk growth</h2>`),
+}
 
 // withoutElements returns body without each element whose start tag matches
 // one of opens, up to its matching end tag.
@@ -154,6 +146,29 @@ func TestEveryDeviceActionHasEnglishWords(t *testing.T) {
 			if _, ok := messages[id]; id != "" && !ok {
 				t.Errorf("blocker %q names %q, which is not in the catalog", blocker, id)
 			}
+		}
+	}
+}
+
+// TestDeviceOperatingSystemOmitsMissingParts keeps the identity table from
+// ending the operating system with a separator when no version was reported.
+func TestDeviceOperatingSystemOmitsMissingParts(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	cell := regexp.MustCompile(`<th>Operating system</th><td class="mono">([^<]*)</td>`)
+	for _, test := range []struct{ name, kernel, want string }{
+		{"no-version", "", "linux amd64"},
+		{"with-version", "6.8.0-49-generic", "linux amd64 · 6.8.0-49-generic"},
+	} {
+		id := enroll(t, st, test.name, now.Add(-time.Hour))
+		b := batch(now.Add(-time.Minute))
+		b.Identity.Kernel = test.kernel
+		if err := st.RecordObservation(id, b, now.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		body := getInLanguage(t, s, "/machines/"+id, "en")
+		if got := strings.TrimSpace(html.UnescapeString(submatch(cell, body))); got != test.want {
+			t.Errorf("kernel %q: operating system reads %q, want %q", test.kernel, got, test.want)
 		}
 	}
 }

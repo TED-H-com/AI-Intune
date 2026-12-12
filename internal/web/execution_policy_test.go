@@ -41,7 +41,7 @@ func TestMonitorOnlyProfileSSRPreviewConfirmAndHiddenActions(t *testing.T) {
 		t.Fatalf("apply=%d %s", apply.Code, apply.Body.String())
 	}
 	body := diskWebRequest(t, s, "GET", path, nil, p, false).Body.String()
-	if !strings.Contains(body, "只監控 / Monitor only") || !strings.Contains(body, "</html>") {
+	if !strings.Contains(body, `<span class="st blue">`+mustText(t, navigationLocaleEnglish, "machine.profile.monitor_only")+`</span>`) || !strings.Contains(body, "</html>") {
 		t.Fatal("missing profile badge or truncated page")
 	}
 	saveProfileScreenshot(t, "monitor-only-machine", body, id)

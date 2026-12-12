@@ -4,7 +4,7 @@ Proves the R2 replica can rebuild the Hub database. Run it monthly and after any
 Production is never touched: no `fly ssh`, and no machine, volume, or secret changes.
 
 ## 1. Pick a throwaway location
-- **Preferred: an off-host sandbox** on an operator box. The restored copy holds password hashes and TOTP secrets,
+- **Preferred: an off-host sandbox** on an operator box. The restored copy holds password hashes and sealed TOTP secrets,
   so keep it on tmpfs and let it vanish. Example: `bwrap --unshare-all --share-net --ro-bind / / --tmpfs /tmp ...`,
   or a disposable container.
 - In-place alternative: `fly ssh console -a <app> -C clawctl-restore-drill` restores into a temp dir on the live machine.
@@ -43,7 +43,22 @@ Just before the restore, sign in to the Hub as an admin and read `GET /v1/operat
 
 Record the `time` of the restore (RTO for data; a full rebuild adds deploy and boot time).
 
-## 5. Clean up and record
+## 5. Know where the TOTP key comes from
+The replica holds only the database. The Hub seals TOTP secrets with `/var/lib/clawctl/clawctl.sqlite.totp.key`,
+which stays on the volume and is not replicated. The drill does not need it: the integrity check and the counts read
+the database only. A Hub started on a restored database does need it. Without it, the Hub refuses to start and names
+the file and the accounts.
+- A Fly volume snapshot holds the database and the key file. `ops/fly/deploy.sh` takes one before every deploy.
+- For a restore from R2, set the Fly secret `CLAWCTL_TOTP_KEY` to the saved key file's contents before the Hub starts.
+  The entrypoint writes the key file from it, owned by uid 65532 with mode `0600`, when the volume has none.
+- Off Fly, copy the saved key file next to the restored database with the same name plus `.totp.key`, owned by
+  the Hub user, mode `0600`.
+- Without a saved key, run `clawctl-hub reset-admin-password --db PATH --username U --disable-mfa` for each account
+  that the startup error names, with the Hub stopped. Those accounts enroll a new authenticator at their next login.
+
+Check that the saved copy is current: it must match the live key file. A different key makes the Hub refuse to start.
+
+## 6. Clean up and record
 Exit the sandbox (or `rm -rf` the drill dir), `shred -u` the env file, and confirm no `clawctl.sqlite*` copies or
 `litestream` processes remain. Then write the date, versions, timings, counts and result into your ops log.
 
