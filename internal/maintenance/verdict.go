@@ -42,7 +42,7 @@ func EvaluateObservationDisk(free, total int64, rule *compliance.Rule) DiskEvalu
 		DiskTotalBytes: total,
 	})
 	for _, result := range results {
-		if result.Kind != compliance.RuleDiskFreeMinPercent {
+		if result.Rule.Kind != compliance.RuleDiskFreeMinPercent {
 			continue
 		}
 		percent := 0
