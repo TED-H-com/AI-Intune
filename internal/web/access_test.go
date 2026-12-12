@@ -23,10 +23,21 @@ func requestWithCapabilities(method, path string, granted operatorauth.Capabilit
 
 func renderWithCapabilities(t *testing.T, s *Server, path string, granted operatorauth.CapabilityNames) string {
 	t.Helper()
+	return renderWithCapabilitiesInLanguage(t, s, path, granted, "")
+}
+
+// renderWithCapabilitiesInLanguage is renderWithCapabilities with an
+// Accept-Language header; "" sends none.
+func renderWithCapabilitiesInLanguage(t *testing.T, s *Server, path string, granted operatorauth.CapabilityNames, acceptLanguage string) string {
+	t.Helper()
 	mux := http.NewServeMux()
 	s.Routes(mux)
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, requestWithCapabilities(http.MethodGet, path, granted))
+	req := requestWithCapabilities(http.MethodGet, path, granted)
+	if acceptLanguage != "" {
+		req.Header.Set("Accept-Language", acceptLanguage)
+	}
+	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "</html>") {
 		t.Fatalf("GET %s status=%d body=%s", path, rec.Code, rec.Body.String())
 	}

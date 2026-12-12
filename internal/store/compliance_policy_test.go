@@ -337,7 +337,7 @@ func TestMachineComplianceStatesJudgeOnlyFromReportedFacts(t *testing.T) {
 
 	// 判決要說得出是哪一條規則，不能只給一個顏色。
 	for _, r := range byID[full].Results {
-		if r.Kind == compliance.RuleDiskFreeMinPercent {
+		if r.Rule.Kind == compliance.RuleDiskFreeMinPercent {
 			if r.Outcome != compliance.OutcomeFail || !strings.Contains(r.Detail, "2%") {
 				t.Fatalf("磁碟那條沒有說出量到什麼：%+v", r)
 			}

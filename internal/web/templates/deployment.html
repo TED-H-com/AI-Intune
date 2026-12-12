@@ -3,62 +3,62 @@
 
 <div class="page-heading section-anchor" id="deployment-overview" tabindex="-1">
   <div>
-    <h1>部署 <span class="mono">{{$v.DeploymentID}}</span></h1>
-    <p>{{$v.Channel}} · {{$d.Version}} · desired revision {{$v.DesiredRevision}} · control revision {{$v.ControlRevision}} · attempt {{$v.Attempt}}</p>
+    <h1>{{.Locale.T "deployment.heading"}} <span class="mono">{{$v.DeploymentID}}</span></h1>
+    <p>{{$v.Channel}} · {{with $d.Version}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}} · {{.Locale.T "deployment.revisions" $v.DesiredRevision $v.ControlRevision $v.Attempt}}</p>
   </div>
-  <div class="command-bar" aria-label="部署證據">
-    <a class="button secondary" href="{{$d.JobsURL}}">查看此部署所有工作單</a>
+  <div class="command-bar" aria-label="{{.Locale.T "deployment.evidence"}}">
+    <a class="button secondary" href="{{$d.JobsURL}}">{{.Locale.T "deployment.all_jobs"}}</a>
   </div>
 </div>
 
 {{/* ⚠ SPEC §9：Stuck 是第一個下鑽，不埋在逐台流水帳後面。 */}}
-<h2 id="stuck" class="section-anchor" tabindex="-1">Stuck（{{$v.Stuck}} 台）</h2>
+<h2 id="stuck" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.stuck.heading" $v.Stuck}}</h2>
 <div class="panel">
-  <h3>終態未成功（{{$v.TerminalStuck}} 台）</h3>
+  <h3>{{.Locale.T "deployment.stuck.terminal.heading" $v.TerminalStuck}}</h3>
   {{range $d.TerminalStuck}}
-    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>：{{terminalJobOutcome .JobState}}（<span class="mono">{{.JobState}}</span>，job <a class="mono" href="/jobs/{{.JobID}}" aria-label="工作單 {{.JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>）</p>
-  {{else}}<p class="empty">沒有未成功的終態。</p>{{end}}
-  <h3>15 分鐘沒事件（{{$v.SilentStuck}} 台）</h3>
+    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}{{$.Locale.T (terminalOutcomeID .JobState)}}{{$.Locale.T "deployment.open"}}<span class="mono">{{.JobState}}</span>{{$.Locale.T "deployment.job_after"}}<a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>{{$.Locale.T "deployment.close"}}</p>
+  {{else}}<p class="empty">{{.Locale.T "deployment.stuck.terminal.empty"}}</p>{{end}}
+  <h3>{{.Locale.T "deployment.stuck.silent.heading" $v.SilentStuck}}</h3>
   {{range $d.SilentStuck}}
-    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>：15 分鐘沒事件（<span class="mono">{{.JobState}}</span>，job <a class="mono" href="/jobs/{{.JobID}}" aria-label="工作單 {{.JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>）</p>
-  {{else}}<p class="empty">沒有非終態工作單超過 15 分鐘沒事件。</p>{{end}}
+    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}{{$.Locale.T "deployment.stuck.silent"}}{{$.Locale.T "deployment.open"}}<span class="mono">{{.JobState}}</span>{{$.Locale.T "deployment.job_after"}}<a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>{{$.Locale.T "deployment.close"}}</p>
+  {{else}}<p class="empty">{{.Locale.T "deployment.stuck.silent.empty"}}</p>{{end}}
 </div>
 
 {{if $d.ShowCanarySilent}}
-<h2 id="canary-silent-failures" class="section-anchor" tabindex="-1">finished 之後 canary 集合的沉默失敗</h2>
+<h2 id="canary-silent-failures" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.canary_silent.heading"}}</h2>
 <div class="panel">
 {{range $d.CanarySilent}}
-	 <p>{{.DisplayName}} · {{.FirstSeenAt.Local.Format "2006-01-02 15:04 MST"}}～{{.LastSeenAt.Local.Format "2006-01-02 15:04 MST"}} · {{.Reason}}</p>
-{{else}}<p class="empty">沒有</p>{{end}}
+	 <p>{{.DisplayName}} · {{$.Locale.T "deployment.canary_silent.span" (.FirstSeenAt.Local.Format "2006-01-02 15:04 MST") (.LastSeenAt.Local.Format "2006-01-02 15:04 MST")}} · {{$.Locale.Text .Reason}}</p>
+{{else}}<p class="empty">{{.Locale.T "deployment.none"}}</p>{{end}}
 </div>
 {{end}}
 
-<h2>計數</h2>
+<h2>{{.Locale.T "deployment.counts.heading"}}</h2>
 <div class="panel">
   <p>
-    {{range $d.JobCounts}}<span style="display:inline-block;margin-right:10px"><a href="{{.Href}}" aria-label="查看此部署的 {{.Count}} 張 {{.State}} 工作單">{{.Count}} {{.State}}</a></span>{{else}}0 jobs{{end}}
-    {{if gt $d.RestartCount 0}}（Hub 這段期間重啟過 {{$d.RestartCount}} 次；見總覽的 Hub 日誌）{{end}}
+    {{range $d.JobCounts}}<span style="display:inline-block;margin-right:10px"><a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" .Count .State}}">{{.Count}} {{.State}}</a></span>{{else}}{{.Locale.T "deployment.no_jobs"}}{{end}}
+    {{if gt $d.RestartCount 0}}{{.Locale.T "deployment.counts.restarts" $d.RestartCount}}{{end}}
   </p>
 </div>
 
-<h2 id="deployment-targets" class="section-anchor" tabindex="-1">Targets 與 Jobs</h2>
+<h2 id="deployment-targets" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.targets.heading"}}</h2>
 <div class="panel" style="padding:8px 10px 4px">
-  <p style="margin-top:0">跨故障域證據：已開單的 {{$d.Independent.OpenedTargets}} 台中，{{$d.Independent.PassedTargets}} 台有第二個 producer 回報通過；可用 producer {{$d.Independent.LiveProducers}}。</p>
-  <p class="small dim">{{range $d.Independent.Verdicts}}<span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{.Targets}} 台　{{end}}</p>
+  <p style="margin-top:0">{{.Locale.T "deployment.independent.summary" $d.Independent.OpenedTargets $d.Independent.PassedTargets $d.Independent.LiveProducers}}</p>
+  <p class="small dim">{{range $d.Independent.Verdicts}}<span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.T "deployment.independent.verdict_targets" .Targets}}{{end}}</p>
 </div>
 <div class="panel table-panel">
 <table>
-<caption class="sr-only">此 deployment 的 included targets、工作單與跨故障域證據</caption>
-<thead><tr><th scope="col">機器</th><th scope="col">批次</th><th scope="col">job</th><th scope="col">狀態</th><th scope="col">terminal_at</th><th scope="col">跨故障域</th></tr></thead>
+<caption class="sr-only">{{.Locale.T "deployment.targets.caption"}}</caption>
+<thead><tr><th scope="col">{{.Locale.T "deployment.device"}}</th><th scope="col">{{.Locale.T "deployment.batch"}}</th><th scope="col">{{.Locale.T "deployment.job"}}</th><th scope="col">{{.Locale.T "deployment.state"}}</th><th scope="col">{{.Locale.T "deployment.targets.ended_at"}}</th><th scope="col">{{.Locale.T "deployment.cross_domain"}}</th></tr></thead>
 <tbody>
 {{range $d.Included}}
 <tr>
   <th scope="row"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></th><td>{{.BatchNo}}</td>
   {{if .JobID}}
-    <td><a class="mono" href="/jobs/{{.JobID}}" aria-label="工作單 {{.JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a></td><td>{{.JobState}}</td><td>{{timeOrDash .TerminalAt}}</td>
-    <td><span class="{{independentVerdictClass .Independent}}" title="{{independentVerdictLabel .Independent}}">{{.Independent}}</span> <span class="small dim">{{.IndependentRows}} 筆／可用 producer {{.IndependentLive}}</span></td>
+    <td><a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a></td><td>{{.JobState}}</td><td>{{timeOrDash .TerminalAt}}</td>
+    <td><span class="{{independentVerdictClass .Independent}}" title="{{with independentVerdictLabelID .Independent}}{{$.Locale.T .}}{{else}}{{.Independent}}{{end}}">{{.Independent}}</span> <span class="small dim">{{$.Locale.T "deployment.independent.rows" .IndependentRows .IndependentLive}}</span></td>
   {{else}}
-    <td>—</td><td>not_opened</td><td>—</td><td>—</td>
+    <td>—</td><td>{{$.Locale.T "deployment.not_opened"}}</td><td>—</td><td>—</td>
   {{end}}
 </tr>
 {{end}}
@@ -66,69 +66,69 @@
 </table>
 </div>
 
-<h3>排除</h3>
+<h3 id="deployment-excluded">{{.Locale.T "deployment.excluded.heading"}}</h3>
 <div class="panel">
 {{range $d.Excluded}}
-  <p><a href="/machines/{{.Target.MachineID}}">{{.Target.DisplayName}}</a>：<span class="mono">{{.Target.ExcludedReason}}</span> —— {{.Reason}}</p>
-{{else}}<p class="empty">沒有排除任何機器。</p>{{end}}
+  <p><a href="/machines/{{.Target.MachineID}}">{{.Target.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}<span class="mono">{{.Target.ExcludedReason}}</span>{{$.Locale.T "deployment.dash"}}{{$.Locale.Text .Reason}}</p>
+{{else}}<p class="empty">{{.Locale.T "deployment.excluded.empty"}}</p>{{end}}
 </div>
 
-<h2 id="deployment-actions" class="section-anchor" tabindex="-1">動作</h2>
+<h2 id="deployment-actions" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.actions.heading"}}</h2>
 <div class="panel">
-  <h3 id="canary-rollout">Canary rollout</h3>
+  <h3 id="canary-rollout">{{.Locale.T "deployment.canary.heading"}}</h3>
   <dl class="facts">
-    <dt>Phase</dt><dd class="mono">{{$d.Rollout.Phase}}</dd>
-    <dt>Canary</dt><dd>{{if $d.Rollout.CanaryDisplayName}}{{$d.Rollout.CanaryDisplayName}}{{else}}—{{end}}</dd>
-    <dt>Hub job</dt><dd class="mono">{{if $d.Rollout.CanaryJobState}}{{$d.Rollout.CanaryJobState}}{{else}}not opened{{end}}</dd>
-    <dt>Cross-failure-domain</dt><dd class="mono">{{if $d.Rollout.CanaryIndependent}}{{$d.Rollout.CanaryIndependent}}{{else}}—{{end}}</dd>
-    <dt>Expand allowed</dt><dd>{{if $d.Rollout.ExpandAllowed}}yes{{else}}no{{end}}</dd>
+    <dt>{{.Locale.T "deployment.canary.phase"}}</dt><dd class="mono">{{$d.Rollout.Phase}}</dd>
+    <dt>{{.Locale.T "deployment.canary.device"}}</dt><dd>{{if $d.Rollout.CanaryDisplayName}}{{$d.Rollout.CanaryDisplayName}}{{else}}—{{end}}</dd>
+    <dt>{{.Locale.T "deployment.canary.hub_job"}}</dt><dd class="mono">{{if $d.Rollout.CanaryJobState}}{{$d.Rollout.CanaryJobState}}{{else}}{{.Locale.T "deployment.not_opened"}}{{end}}</dd>
+    <dt>{{.Locale.T "deployment.cross_domain"}}</dt><dd class="mono">{{if $d.Rollout.CanaryIndependent}}{{$d.Rollout.CanaryIndependent}}{{else}}—{{end}}</dd>
+    <dt>{{.Locale.T "deployment.canary.expand_allowed"}}</dt><dd>{{if $d.Rollout.ExpandAllowed}}{{.Locale.T "deployment.yes"}}{{else}}{{.Locale.T "deployment.no"}}{{end}}</dd>
   </dl>
-  <p>{{$d.Rollout.Reason}}</p>
-  <ul class="small">{{range $d.Rollout.Rollback}}<li>{{.}}</li>{{end}}</ul>
-  <p>{{$d.Status}}</p>
+  {{if $d.CanaryReason.ID}}<p>{{.Locale.Text $d.CanaryReason}}</p>{{end}}
+  <ul class="small">{{range deploymentRollbackTexts}}<li>{{$.Locale.Text .}}</li>{{end}}</ul>
+  {{if $d.Status.ID}}<p>{{.Locale.Text $d.Status}}</p>{{end}}
   {{if $v.BoundaryPause}}
-  <p class="small">boundary kind：<span class="mono">{{$v.BoundaryPause.Kind}}</span></p>
+  <p class="small">{{.Locale.T "deployment.boundary_kind"}}<span class="mono">{{$v.BoundaryPause.Kind}}</span></p>
   {{end}}
 
-  <h3>Continue next batch</h3>
-  <p class="small {{if not $d.Continue.Eligible}}dim{{end}}">{{$d.Continue.Reason}}</p>
+  <h3>{{.Locale.T "deployment.continue.heading"}}</h3>
+  <p class="small {{if not $d.Continue.Eligible}}dim{{end}}">{{.Locale.Text $d.Continue.Reason}}</p>
   {{if $d.Continue.Eligible}}
     {{if $.Access.CanOperate}}
     <form class="action-form" method="post" action="/deployments/{{$v.DeploymentID}}/continue-preview">
-      <label><span class="field-label">變更理由</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
-      <button type="submit">Preview Continue</button>
+      <label><span class="field-label">{{.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+      <button type="submit">{{.Locale.T "deployment.continue.preview"}}</button>
     </form>
     {{end}}
   {{end}}
 
-  <h3>skip failed batch</h3>
-  <p class="small {{if not $d.SkipFailedBatch.Eligible}}dim{{end}}">{{$d.SkipFailedBatch.Reason}}</p>
+  <h3>{{.Locale.T "deployment.skip.heading"}}</h3>
+  <p class="small {{if not $d.SkipFailedBatch.Eligible}}dim{{end}}">{{.Locale.Text $d.SkipFailedBatch.Reason}}</p>
   {{if $d.SkipFailedBatch.Eligible}}
     {{if $.Access.CanOperate}}
     <form class="action-form" method="post" action="/deployments/{{$v.DeploymentID}}/skip-failed-batch-preview">
-      <label><span class="field-label">理由</span><input type="text" name="reason" maxlength="500" autocomplete="off" required></label>
-      <button type="submit">skip failed batch</button>
+      <label><span class="field-label">{{.Locale.T "deployment.reason"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off" required></label>
+      <button type="submit">{{.Locale.T "deployment.skip.preview"}}</button>
     </form>
     {{end}}
   {{end}}
 
-  <h3>Retry terminal failures</h3>
-  <p class="small {{if not $d.Retry.Eligible}}dim{{end}}">{{$d.Retry.Reason}}</p>
+  <h3>{{.Locale.T "deployment.retry.heading"}}</h3>
+  <p class="small {{if not $d.Retry.Eligible}}dim{{end}}">{{.Locale.Text $d.Retry.Reason}}</p>
   {{if $d.Retry.Eligible}}
     {{if $.Access.CanOperate}}
     <form class="action-form" method="post" action="/deployments/{{$v.DeploymentID}}/retry-preview">
-      <label><span class="field-label">變更理由</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
-      <button type="submit">Preview Retry</button>
+      <label><span class="field-label">{{.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+      <button type="submit">{{.Locale.T "deployment.retry.preview"}}</button>
     </form>
     {{end}}
   {{end}}
 
-  <h3 id="previous-release">Previous release</h3>
+  <h3 id="previous-release">{{.Locale.T "deployment.previous.heading"}}</h3>
   {{with $d.PreviousRelease}}
-    <p class="small">上一版 <span class="mono">{{.Version}}</span>（<a class="mono" href="/deployments/{{.DeploymentID}}">{{short .DeploymentID 8}}</a>）。</p>
+    <p class="small">{{$.Locale.T "deployment.previous.version"}}<span class="mono">{{.Version}}</span>{{$.Locale.T "deployment.open"}}<a class="mono" href="/deployments/{{.DeploymentID}}">{{short .DeploymentID 8}}</a>{{$.Locale.T "deployment.previous.version_end"}}</p>
     {{if $.Access.CanAdmin}}
       {{if .ActiveDeploymentID}}
-      <p class="small">Deployment <a class="mono" href="/deployments/{{.ActiveDeploymentID}}">{{short .ActiveDeploymentID 8}}</a> 尚未結束。先將它 Abandon 或 Continue 到結束，再預覽 OpenClaw {{.Version}}。</p>
+      <p class="small">{{$.Locale.T "deployment.previous.active"}}<a class="mono" href="/deployments/{{.ActiveDeploymentID}}">{{short .ActiveDeploymentID 8}}</a>{{$.Locale.T "deployment.previous.active_after" .Version}}</p>
       {{else if .ArtifactAvailable}}
       <form class="action-form" method="post" action="/deployments/preview">
         <input type="hidden" name="channel" value="{{$v.Channel}}">
@@ -137,39 +137,39 @@
         <input type="hidden" name="batch_size" value="1">
         <input type="hidden" name="execution_timeout_seconds" value="600">
         <input type="hidden" name="irreversible" value="false">
-        <label><span class="field-label">變更理由</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
-        <button type="submit">Preview {{.Version}}</button>
+        <label><span class="field-label">{{$.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+        <button type="submit">{{$.Locale.T "deployment.previous.preview" .Version}}</button>
       </form>
       {{else}}
-      <p class="small">Artifact 不在 Hub。先<a href="/apps?view=fetch">取得 OpenClaw {{.Version}}</a>，再回到這裡預覽。</p>
+      <p class="small">{{$.Locale.T "deployment.previous.missing"}}<a href="/apps?view=fetch">{{$.Locale.T "deployment.previous.fetch" .Version}}</a>{{$.Locale.T "deployment.previous.fetch_after"}}</p>
       {{end}}
     {{end}}
   {{else}}
-    <p class="small dim">這個 channel 沒有更早的成功版本。</p>
+    <p class="small dim">{{.Locale.T "deployment.previous.none"}}</p>
   {{end}}
 
-  <h3>Abandon</h3>
-  <p class="small {{if not $d.Abandon.Eligible}}dim{{end}}">{{$d.Abandon.Reason}}</p>
+  <h3>{{.Locale.T "deployment.abandon.heading"}}</h3>
+  <p class="small {{if not $d.Abandon.Eligible}}dim{{end}}">{{.Locale.Text $d.Abandon.Reason}}</p>
   {{if $d.Abandon.Eligible}}
     {{if $.Access.CanAdmin}}
     <form class="action-form" method="post" action="/deployments/{{$v.DeploymentID}}/abandon-preview">
-      <label><span class="field-label">變更理由</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
-      <button type="submit">Preview Abandon</button>
+      <label><span class="field-label">{{.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+      <button type="submit">{{.Locale.T "deployment.abandon.preview"}}</button>
     </form>
     {{end}}
   {{end}}
 </div>
 
-<h2 id="deployment-settings" class="section-anchor" tabindex="-1">設定</h2>
+<h2 id="deployment-settings" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.settings.heading"}}</h2>
 <div class="panel">
   <dl class="facts">
-    <dt>Resource</dt><dd>{{$v.ResourceKind}} / {{$v.ResourceID}}</dd>
-    <dt>Batch size</dt><dd>{{$v.BatchSize}}</dd>
-    <dt>Material status</dt><dd>{{$v.Material.Status}}</dd>
-    <dt>Version</dt><dd>{{with $v.Material.Version}}{{.}}{{else}}未知{{end}}</dd>
-    <dt>Artifact digest</dt><dd class="mono">{{with $v.Material.ArtifactDigest}}{{.}}{{else}}未知{{end}}</dd>
-    <dt>Size</dt><dd>{{with $v.Material.SizeBytes}}{{bytes .}}{{else}}未知{{end}}</dd>
-    <dt>Node engines</dt><dd class="mono">{{with $v.Material.EnginesNode}}{{.}}{{else}}未宣告{{end}}</dd>
+    <dt>{{.Locale.T "deployment.settings.resource"}}</dt><dd>{{$v.ResourceKind}} / {{$v.ResourceID}}</dd>
+    <dt>{{.Locale.T "deployment.batch_size"}}</dt><dd>{{$v.BatchSize}}</dd>
+    <dt>{{.Locale.T "deployment.settings.material_status"}}</dt><dd>{{$v.Material.Status}}</dd>
+    <dt>{{.Locale.T "deployment.version"}}</dt><dd>{{with $v.Material.Version}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</dd>
+    <dt>{{.Locale.T "deployment.settings.artifact_digest"}}</dt><dd class="mono">{{with $v.Material.ArtifactDigest}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</dd>
+    <dt>{{.Locale.T "deployment.size"}}</dt><dd>{{with $v.Material.SizeBytes}}{{bytes .}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</dd>
+    <dt>{{.Locale.T "deployment.node_engines"}}</dt><dd class="mono">{{with $v.Material.EnginesNode}}{{.}}{{else}}{{$.Locale.T "deployment.not_declared"}}{{end}}</dd>
   </dl>
 </div>
 

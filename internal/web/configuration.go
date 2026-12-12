@@ -33,13 +33,13 @@ type configurationMachineRow struct {
 	MachineID   string
 	DisplayName string
 	Channel     string
-	SourceLabel string
+	SourceLabel localizedText
 	PolicyID    string
 	Revision    int64
 	Checkin     int
 	Observation int
 	Verdict     settingpolicy.Verdict
-	Label       string
+	Label       localizedText
 	ReportedAt  *time.Time
 	Tone        string
 }
@@ -54,7 +54,32 @@ type settingAssignmentReviewPage struct {
 	Preview        operator.SettingAssignmentPreviewResult
 	Reason         string
 	IdempotencyKey string
-	ScopeLabel     string
+	ScopeLabel     localizedText
+}
+
+var configurationVerdictTextIDs = map[settingpolicy.Verdict]string{
+	settingpolicy.VerdictApplied:       "configuration.verdict.applied",
+	settingpolicy.VerdictPending:       "configuration.verdict.pending",
+	settingpolicy.VerdictMismatch:      "configuration.verdict.mismatch",
+	settingpolicy.VerdictUnknown:       "configuration.verdict.unknown",
+	settingpolicy.VerdictNeverReported: "configuration.verdict.never_reported",
+}
+
+func init() { funcs["configurationDevices"] = configurationDeviceCount }
+
+// configurationDeviceCount is a number of devices in the review headings.
+func configurationDeviceCount(n int) localizedText {
+	if n == 1 {
+		return localized("configuration.devices.one")
+	}
+	return localized("configuration.devices.other", n)
+}
+
+func configurationScopeText(scope settingpolicy.Scope) localizedText {
+	if scope == settingpolicy.ScopeChannel {
+		return localized("configuration.scope.channel")
+	}
+	return localized("configuration.scope.machine")
 }
 
 func (s *Server) configuration(w http.ResponseWriter, r *http.Request) {
@@ -76,10 +101,10 @@ func (s *Server) configuration(w http.ResponseWriter, r *http.Request) {
 	for _, machine := range board.Machines {
 		view.Machines = append(view.Machines, configurationMachineRow{
 			MachineID: machine.MachineID, DisplayName: machine.DisplayName, Channel: machine.Channel,
-			SourceLabel: configurationSourceLabel(machine.Source), PolicyID: machine.PolicyID,
+			SourceLabel: configurationSourceText(machine.Source), PolicyID: machine.PolicyID,
 			Revision: machine.Revision, Checkin: machine.Settings.CheckinIntervalSeconds,
 			Observation: machine.Settings.ObservationIntervalSeconds, Verdict: machine.Verdict,
-			Label: machine.VerdictLabel, ReportedAt: machine.ReportedAt,
+			Label: localized(configurationVerdictTextIDs[machine.Verdict]), ReportedAt: machine.ReportedAt,
 			Tone: configurationVerdictTone(machine.Verdict),
 		})
 		if machine.Source == settingpolicy.SourceDefault {
@@ -87,19 +112,19 @@ func (s *Server) configuration(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, "configuration.html", page{
-		Title: "裝置組態", Nav: "machines-configuration",
+		TitleText: localized("configuration.heading"), Nav: "machines-configuration",
 		Now: now.Local().Format("2006-01-02 15:04"), Configuration: view,
 	})
 }
 
-func configurationSourceLabel(source settingpolicy.Source) string {
+func configurationSourceText(source settingpolicy.Source) localizedText {
 	switch source {
 	case settingpolicy.SourceMachine:
-		return "裝置指派"
+		return localized("configuration.source.machine")
 	case settingpolicy.SourceChannel:
-		return "通道指派"
+		return localized("configuration.source.channel")
 	default:
-		return "預設值"
+		return localized("configuration.defaults")
 	}
 }
 
@@ -165,7 +190,7 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "configuration_policy_review.html", page{
-		Title: "確認設定原則", Nav: "machines-configuration",
+		TitleText: localized("configuration.policy_review.title"), Nav: "machines-configuration",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		SettingPolicyReview: &settingPolicyReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
@@ -234,11 +259,11 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "configuration_assignment_review.html", page{
-		Title: "確認設定指派", Nav: "machines-configuration",
+		TitleText: localized("configuration.assignment_review.title"), Nav: "machines-configuration",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		SettingAssignmentReview: &settingAssignmentReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
-			ScopeLabel: preview.ScopeLabel,
+			ScopeLabel: configurationScopeText(preview.Scope),
 		},
 	})
 }

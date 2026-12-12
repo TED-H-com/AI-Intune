@@ -65,7 +65,8 @@ type appsOverview struct {
 
 // appSurfaceMachine is deliberately narrower than store.Machine and install
 // facts. In particular, no executable or release-directory path reaches the
-// template data graph.
+// template data graph. Version and NodeVersion are "" when the device has
+// reported no usable value.
 type appSurfaceMachine struct {
 	MachineID      string
 	DisplayName    string
@@ -157,7 +158,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 		overview := &appsOverview{ActiveMachines: len(rows)}
 		versions := make(map[string]struct{})
 		for _, row := range rows {
-			if row.Version != "未知" {
+			if row.Version != "" {
 				overview.ObservedInstalls++
 				versions[row.Version] = struct{}{}
 			}
@@ -212,7 +213,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 		data.Assignments = assignmentsView
 	}
 	s.render(w, r, "apps.html", page{
-		Title: appsSurfaceLabel(view), Nav: "apps", Now: now.Local().Format("2006-01-02 15:04"),
+		TitleText: appsSurfaceTitle(view), Nav: "apps", Now: now.Local().Format("2006-01-02 15:04"),
 		Apps: data,
 	})
 }
@@ -245,6 +246,28 @@ func parseAppsSurfaceView(r *http.Request) (string, error) {
 		return view, nil
 	default:
 		return "", errors.New("應用 view 不合法。")
+	}
+}
+
+// appsSurfaceTitle is the catalog title of an Apps view.
+func appsSurfaceTitle(view string) localizedText {
+	switch view {
+	case "openclaw":
+		return localized("apps.openclaw.heading")
+	case "artifacts":
+		return localized("apps.artifacts.heading")
+	case "store":
+		return localized("apps.store.heading")
+	case "profiles":
+		return localized("apps.profiles.heading")
+	case "assignments":
+		return localized("apps.assignments.heading")
+	case "fetch":
+		return localized("apps.fetch.heading")
+	case "operations":
+		return localized("apps.operations.heading")
+	default:
+		return localized("apps.overview.title")
 	}
 }
 
@@ -291,7 +314,7 @@ func (s *Server) openClawSurfaceRows() ([]appSurfaceMachine, error) {
 	for _, machine := range active {
 		row := appSurfaceMachine{
 			MachineID: machine.MachineID, DisplayName: machine.DisplayName,
-			Channel: machine.Channel, Version: "未知", NodeVersion: "未知",
+			Channel: machine.Channel,
 		}
 		if install := installs[machine.MachineID]; install != nil {
 			// Observation fields are agent-controlled. Keep the HTML projection on
@@ -347,7 +370,7 @@ func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "artifact_detail.html", page{
-		Title: "Artifact " + short(result.Item.ArtifactID, 12), Nav: "apps",
+		TitleText: localized("apps.artifact.heading", short(result.Item.ArtifactID, 12)), Nav: "apps",
 		Now:            now.Local().Format("2006-01-02 15:04"),
 		ArtifactDetail: &artifactDetailPage{Item: result.Item, EvaluatedAt: result.EvaluatedAt},
 	})
@@ -371,7 +394,7 @@ func (s *Server) artifactFetchOperationDetail(w http.ResponseWriter, r *http.Req
 	}
 	now := time.Now().UTC()
 	s.render(w, r, "artifact_fetch_operation.html", page{
-		Title: "Fetch operation " + short(operation.OperationID, 12), Nav: "apps",
+		TitleText: localized("apps.operation.heading", short(operation.OperationID, 12)), Nav: "apps",
 		Now:                    now.Local().Format("2006-01-02 15:04"),
 		ArtifactFetchOperation: &artifactFetchOperationPage{Item: projectArtifactFetchOperation(operation)},
 	})
@@ -442,7 +465,7 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	s.render(w, r, "artifact_fetch_review.html", page{
-		Title: "確認 fetch " + name + "@" + version, Nav: "apps", Now: now.Local().Format("2006-01-02 15:04"),
+		TitleText: localized("apps.fetch_review.heading", name, version), Nav: "apps", Now: now.Local().Format("2006-01-02 15:04"),
 		ArtifactFetchReview: &artifactFetchReviewPage{
 			Name: preview.Name, Version: preview.Version, SourceKind: preview.SourceKind,
 			PolicyVersion: preview.PolicyVersion,

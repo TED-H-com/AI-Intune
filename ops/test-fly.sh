@@ -288,7 +288,7 @@ SH
   cat > "$tmpdir/bin/clawctl-hub" <<'SH'
 #!/bin/sh
 printf 'hub:%s:%s:%s:%s\n' "$CLAWCTL_AUTH_MODE" "$CLAWCTL_LISTEN" "${CLAWCTL_PUBLIC_URL:-}" "${CLAWCTL_TRUSTED_PROXIES:-}|${CLAWCTL_CLIENT_IP_HEADER:-}" >> "$STUB_LOG"
-[ -z "${TS_AUTHKEY:-}${TELEGRAM_BOT_TOKEN:-}${TELEGRAM_CHAT_ID:-}" ] || exit 1
+[ -z "${TS_AUTHKEY:-}${TELEGRAM_BOT_TOKEN:-}${TELEGRAM_CHAT_ID:-}${CLAWCTL_TOTP_KEY:-}" ] || exit 1
 if [ -n "${CLAWCTL_NOTIFY_ENV:-}" ]; then
   [ "$(stat -c %a "$CLAWCTL_NOTIFY_ENV")" = 600 ] || exit 1
 fi
@@ -410,6 +410,22 @@ SH
   boot R2_ENDPOINT=https://stub.example.com R2_ACCESS_KEY_ID=stub-key R2_SECRET_ACCESS_KEY=stub-private-secret R2_BUCKET=stub-bucket
   ! grep -q '^litestream:restore$' "$tmpdir/calls"
   grep -q '^litestream:replicate$' "$tmpdir/calls"
+  totp_key="$tmpdir/data/clawctl.sqlite.totp.key"
+  boot CLAWCTL_TOTP_KEY=stub-private-secret-key
+  [ "$(cat "$totp_key")" = stub-private-secret-key ]
+  [ "$(stat -c %a "$totp_key")" = 600 ]
+  grep -q '^hub:local:' "$tmpdir/calls"
+  if grep -q 'stub-private-secret' "$tmpdir/output"; then exit 1; fi
+  boot CLAWCTL_TOTP_KEY=stub-private-secret-other
+  [ "$(cat "$totp_key")" = stub-private-secret-key ]
+  grep -q 'differs from' "$tmpdir/output"
+  if grep -q 'stub-private-secret' "$tmpdir/output"; then exit 1; fi
+  rm "$totp_key"
+  boot CLAWCTL_TOTP_KEY="$(printf 'stub-private-secret-key\r\n')"
+  [ "$(cat "$totp_key")" = stub-private-secret-key ]
+  ln -sf "$tmpdir/elsewhere" "$tmpdir/data/clawctl.sqlite.totp.key"
+  fail_boot 'refusing symlink' CLAWCTL_TOTP_KEY=stub-private-secret-key
+  rm "$totp_key"
 )
 
 test_fly_configs() {

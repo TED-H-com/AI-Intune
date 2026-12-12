@@ -296,11 +296,45 @@ const (
 	OutcomeUnmeasured Outcome = "unmeasured"
 )
 
+// Finding names what one rule found. With the rule and the reported value in
+// its RuleResult, it says everything Detail says, so each surface can word it
+// in its own language.
+type Finding string
+
+const (
+	FindingNeverReported    Finding = "never_reported"
+	FindingCheckinFresh     Finding = "checkin_fresh"
+	FindingCheckinStale     Finding = "checkin_stale"
+	FindingVersionMatches   Finding = "version_matches"
+	FindingVersionMissing   Finding = "version_missing"
+	FindingVersionMalformed Finding = "version_malformed"
+	FindingVersionDiffers   Finding = "version_differs"
+	FindingDiskMissing      Finding = "disk_missing"
+	FindingDiskEnough       Finding = "disk_enough"
+	FindingDiskLow          Finding = "disk_low"
+	FindingSettingsMissing  Finding = "settings_missing"
+	FindingSettingsMatch    Finding = "settings_match"
+	FindingSettingsDiffer   Finding = "settings_differ"
+	FindingJobsMissing      Finding = "jobs_missing"
+	FindingJobsEnabled      Finding = "jobs_enabled"
+	FindingJobsDisabled     Finding = "jobs_disabled"
+	FindingUnknownRule      Finding = "unknown_rule"
+)
+
 // RuleResult is one rule's conclusion with the sentence an operator reads.
 type RuleResult struct {
-	Kind    RuleKind `json:"kind"`
-	Outcome Outcome  `json:"outcome"`
-	Detail  string   `json:"detail"`
+	Rule    Rule    `json:"rule"`
+	Outcome Outcome `json:"outcome"`
+	Finding Finding `json:"finding"`
+	// Observed is the number the finding compared with the rule: seconds
+	// since the last check-in, or the free-space percentage. Zero for every
+	// other finding.
+	Observed int64 `json:"observed,omitempty"`
+	// ReportedVersion is the version-shaped agent version a machine reported
+	// when it differs from the rule. A value that is not version shaped is
+	// never kept.
+	ReportedVersion string `json:"reported_version,omitempty"`
+	Detail          string `json:"detail"`
 }
 
 // Evaluate runs every rule in the policy against one machine's facts. The
@@ -316,63 +350,70 @@ func Evaluate(p Policy, f Facts) []RuleResult {
 }
 
 func (r Rule) evaluate(f Facts) RuleResult {
-	result := func(outcome Outcome, detail string) RuleResult {
-		return RuleResult{Kind: r.Kind, Outcome: outcome, Detail: detail}
+	result := func(outcome Outcome, finding Finding, detail string) RuleResult {
+		return RuleResult{Rule: r, Outcome: outcome, Finding: finding, Detail: detail}
+	}
+	measured := func(outcome Outcome, finding Finding, observed int64, detail string) RuleResult {
+		out := result(outcome, finding, detail)
+		out.Observed = observed
+		return out
 	}
 	if !f.EverCheckedIn {
-		return result(OutcomeUnmeasured, "機器從未報到，這條規則沒有可以評估的證據")
+		return result(OutcomeUnmeasured, FindingNeverReported, "機器從未報到，這條規則沒有可以評估的證據")
 	}
 	switch r.Kind {
 	case RuleCheckinMaxAge:
 		age := int64(f.CheckinAge / time.Second)
 		if age <= int64(r.MaxAgeSeconds) {
-			return result(OutcomePass, fmt.Sprintf("上次報到在 %d 秒前，上限 %d 秒",
+			return measured(OutcomePass, FindingCheckinFresh, age, fmt.Sprintf("上次報到在 %d 秒前，上限 %d 秒",
 				age, r.MaxAgeSeconds))
 		}
-		return result(OutcomeFail, fmt.Sprintf("上次報到在 %d 秒前，超過上限 %d 秒",
+		return measured(OutcomeFail, FindingCheckinStale, age, fmt.Sprintf("上次報到在 %d 秒前，超過上限 %d 秒",
 			age, r.MaxAgeSeconds))
 	case RuleAgentVersion:
 		if f.AgentVersion == r.AgentVersion {
-			return result(OutcomePass, fmt.Sprintf("回報的 agent 版本是 %s", r.AgentVersion))
+			return result(OutcomePass, FindingVersionMatches, fmt.Sprintf("回報的 agent 版本是 %s", r.AgentVersion))
 		}
 		shown, ok := versionShaped(f.AgentVersion)
 		if !ok {
 			if f.AgentVersion == "" {
-				return result(OutcomeUnmeasured, fmt.Sprintf(
+				return result(OutcomeUnmeasured, FindingVersionMissing, fmt.Sprintf(
 					"機器沒有回報 agent 版本；要求 %s", r.AgentVersion))
 			}
-			return result(OutcomeFail, fmt.Sprintf(
+			return result(OutcomeFail, FindingVersionMalformed, fmt.Sprintf(
 				"機器回報的不是版本字串；要求 %s", r.AgentVersion))
 		}
-		return result(OutcomeFail, fmt.Sprintf("回報的是 %s，要求 %s", shown, r.AgentVersion))
+		out := result(OutcomeFail, FindingVersionDiffers, fmt.Sprintf("回報的是 %s，要求 %s", shown, r.AgentVersion))
+		out.ReportedVersion = shown
+		return out
 	case RuleDiskFreeMinPercent:
 		if f.DiskTotalBytes <= 0 || f.DiskFreeBytes < 0 || f.DiskFreeBytes > f.DiskTotalBytes {
-			return result(OutcomeUnmeasured, "機器沒有回報可用的磁碟容量")
+			return result(OutcomeUnmeasured, FindingDiskMissing, "機器沒有回報可用的磁碟容量")
 		}
 		// 用整數算，避免浮點讓邊界值在不同機器上落在不同邊。
 		percent := f.DiskFreeBytes * 100 / f.DiskTotalBytes
 		if percent >= int64(r.MinFreePercent) {
-			return result(OutcomePass, fmt.Sprintf("剩餘空間 %d%%，下限 %d%%",
+			return measured(OutcomePass, FindingDiskEnough, percent, fmt.Sprintf("剩餘空間 %d%%，下限 %d%%",
 				percent, r.MinFreePercent))
 		}
-		return result(OutcomeFail, fmt.Sprintf("剩餘空間 %d%%，低於下限 %d%%",
+		return measured(OutcomeFail, FindingDiskLow, percent, fmt.Sprintf("剩餘空間 %d%%，低於下限 %d%%",
 			percent, r.MinFreePercent))
 	case RuleSettingsApplied:
 		if f.SettingsApplied == nil {
-			return result(OutcomeUnmeasured, "機器還沒回報它在跑哪一份設定")
+			return result(OutcomeUnmeasured, FindingSettingsMissing, "機器還沒回報它在跑哪一份設定")
 		}
 		if *f.SettingsApplied {
-			return result(OutcomePass, "回報的設定就是 Hub 指派的那一份")
+			return result(OutcomePass, FindingSettingsMatch, "回報的設定就是 Hub 指派的那一份")
 		}
-		return result(OutcomeFail, "回報的設定不是 Hub 指派的那一份")
+		return result(OutcomeFail, FindingSettingsDiffer, "回報的設定不是 Hub 指派的那一份")
 	case RuleJobsEnabled:
 		if f.JobsEnabled == nil {
-			return result(OutcomeUnmeasured, "機器沒有回報它收不收工作單")
+			return result(OutcomeUnmeasured, FindingJobsMissing, "機器沒有回報它收不收工作單")
 		}
 		if *f.JobsEnabled {
-			return result(OutcomePass, "機器回報它收工作單")
+			return result(OutcomePass, FindingJobsEnabled, "機器回報它收工作單")
 		}
-		return result(OutcomeFail, "機器回報它不收工作單")
+		return result(OutcomeFail, FindingJobsDisabled, "機器回報它不收工作單")
 	}
-	return result(OutcomeUnmeasured, "這個 Hub 不認得這條規則")
+	return result(OutcomeUnmeasured, FindingUnknownRule, "這個 Hub 不認得這條規則")
 }

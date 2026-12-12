@@ -255,6 +255,26 @@ if [ -L "$CLAWCTL_DB" ]; then
   exit 1
 fi
 
+# Hub seals TOTP secrets with this key file. Litestream does not replicate it,
+# so the Fly secret CLAWCTL_TOTP_KEY carries it to a volume restored from R2.
+totp_key="$CLAWCTL_DB.totp.key"
+saved_totp_key=$(printf '%s' "${CLAWCTL_TOTP_KEY:-}" | tr -d '[:space:]')
+unset CLAWCTL_TOTP_KEY || true
+if [ -n "$saved_totp_key" ]; then
+  if [ -L "$totp_key" ]; then
+    echo "clawctl-fly: refusing symlink $totp_key" >&2
+    exit 1
+  elif [ ! -e "$totp_key" ]; then
+    (umask 077 && printf '%s\n' "$saved_totp_key" >"$totp_key")
+    chown 65532:65532 "$totp_key"
+    chmod 0600 "$totp_key"
+    echo "clawctl-fly: wrote $totp_key from CLAWCTL_TOTP_KEY. The key is not printed."
+  elif [ "$(cat "$totp_key")" != "$saved_totp_key" ]; then
+    echo "clawctl-fly: WARNING: CLAWCTL_TOTP_KEY differs from $totp_key; Hub uses the file. Set the Fly secret to the file's contents so a restore from R2 gets the right key." >&2
+  fi
+fi
+saved_totp_key=
+
 litestream_required=0
 case ${LITESTREAM_REQUIRED:-} in
   1 | true | TRUE | yes | YES) litestream_required=1 ;;

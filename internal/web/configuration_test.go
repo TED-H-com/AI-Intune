@@ -17,12 +17,12 @@ import (
 // same digest, revision and request key an operator's browser would post back.
 func publishConfigurationPolicy(t *testing.T, s *Server, policyID string, checkin, observation int, reason string) string {
 	t.Helper()
-	preview := postForm(t, s, "/machines/configuration/policy-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/configuration/policy-preview", url.Values{
 		"policy_id":                    {policyID},
 		"checkin_interval_seconds":     {strconv.Itoa(checkin)},
 		"observation_interval_seconds": {strconv.Itoa(observation)},
 		"reason":                       {reason},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("設定原則預覽 = %d：%s", preview.Code, preview.Body.String())
 	}
@@ -45,10 +45,10 @@ func publishConfigurationPolicy(t *testing.T, s *Server, policyID string, checki
 
 func assignConfigurationPolicy(t *testing.T, s *Server, scope, scopeID, policyID string, revision int64, reason string) string {
 	t.Helper()
-	preview := postForm(t, s, "/machines/configuration/assignment-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/configuration/assignment-preview", url.Values{
 		"scope": {scope}, "scope_id": {scopeID}, "policy_id": {policyID},
 		"policy_revision": {strconv.Itoa(int(revision))}, "reason": {reason},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("設定指派預覽 = %d：%s", preview.Code, preview.Body.String())
 	}
@@ -71,7 +71,7 @@ func TestConfigurationPageShowsDefaultsBeforeAnyPolicyExists(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "configuration-default")
 
-	body := get(t, s, "/machines/configuration")
+	body := getInLanguage(t, s, "/machines/configuration", "zh-Hant")
 	for _, want := range []string{
 		"裝置組態", "目前每台都跑預設值：報到 120 秒、量測 600 秒",
 		"configuration-default", "預設值", "120 秒", "600 秒",
@@ -127,7 +127,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 		}
 	}
 
-	board := get(t, s, "/machines/configuration")
+	board := getInLanguage(t, s, "/machines/configuration", "zh-Hant")
 	for _, want := range []string{
 		"fast-fleet", "裝置指派", "60 秒", "300 秒",
 		settingpolicy.Label(settingpolicy.VerdictUnknown),
@@ -152,7 +152,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 	}, at); err != nil {
 		t.Fatal(err)
 	}
-	applied := get(t, s, "/machines/configuration")
+	applied := getInLanguage(t, s, "/machines/configuration", "zh-Hant")
 	if !strings.Contains(applied, settingpolicy.Label(settingpolicy.VerdictApplied)) ||
 		!strings.Contains(applied, `<span class="st green">`) {
 		t.Fatalf("回報 digest 之後盤面沒有說已套用：%s", tail(applied, 2000))
@@ -224,16 +224,16 @@ func TestConfigurationReviewPagesOfferAWayOutThatChangesNothing(t *testing.T) {
 		body string
 		back string
 	}{
-		"發佈": {postForm(t, s, "/machines/configuration/policy-preview", url.Values{
+		"發佈": {postFormInLanguage(t, s, "/machines/configuration/policy-preview", url.Values{
 			"policy_id":                    {"steady-fleet"},
 			"checkin_interval_seconds":     {"90"},
 			"observation_interval_seconds": {"600"},
 			"reason":                       {"縮短報到"},
-		}).Body.String(), "/machines/configuration#publish"},
-		"指派": {postForm(t, s, "/machines/configuration/assignment-preview", url.Values{
+		}, "zh-Hant").Body.String(), "/machines/configuration#publish"},
+		"指派": {postFormInLanguage(t, s, "/machines/configuration/assignment-preview", url.Values{
 			"scope": {"machine"}, "scope_id": {id},
 			"policy_id": {"steady-fleet"}, "policy_revision": {"1"}, "reason": {"先一台"},
-		}).Body.String(), "/machines/configuration#policies"},
+		}, "zh-Hant").Body.String(), "/machines/configuration#policies"},
 	}
 	for name, review := range reviews {
 		t.Run(name, func(t *testing.T) {

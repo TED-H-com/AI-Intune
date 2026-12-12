@@ -23,10 +23,12 @@ func (s *Store) MFAEnabled(id string) (bool, error) {
 	return enabled.Valid, err
 }
 
-// TOTP secrets must remain readable for verification: DB read access = MFA bypass.
-// Protect DB backups as sensitive credentials, just like the live database.
 func (s *Store) BeginTOTPEnrollment(id string) (string, error) {
 	secret, err := totp.NewSecret()
+	if err != nil {
+		return "", err
+	}
+	sealed, err := s.totpSealer.seal(id, secret)
 	if err != nil {
 		return "", err
 	}
@@ -36,7 +38,7 @@ func (s *Store) BeginTOTPEnrollment(id string) (string, error) {
 		return "", err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`INSERT INTO hub_account_mfa(account_id,totp_secret,pending_secret) VALUES (?,'',?) ON CONFLICT(account_id) DO UPDATE SET pending_secret=COALESCE(hub_account_mfa.pending_secret,excluded.pending_secret) WHERE enabled_at IS NULL`, id, secret)
+	res, err := tx.Exec(`INSERT INTO hub_account_mfa(account_id,totp_secret,pending_secret) VALUES (?,'',?) ON CONFLICT(account_id) DO UPDATE SET pending_secret=COALESCE(hub_account_mfa.pending_secret,excluded.pending_secret) WHERE enabled_at IS NULL`, id, sealed)
 	if err != nil {
 		return "", err
 	}
@@ -47,7 +49,10 @@ func (s *Store) BeginTOTPEnrollment(id string) (string, error) {
 	if n != 1 {
 		return "", ErrAccountAuth
 	}
-	if err = tx.QueryRow(`SELECT pending_secret FROM hub_account_mfa WHERE account_id=?`, id).Scan(&secret); err != nil {
+	if err = tx.QueryRow(`SELECT pending_secret FROM hub_account_mfa WHERE account_id=?`, id).Scan(&sealed); err != nil {
+		return "", err
+	}
+	if secret, err = s.totpSealer.open(id, sealed); err != nil {
 		return "", err
 	}
 	return secret, tx.Commit()
@@ -64,12 +69,16 @@ func (s *Store) ConfirmTOTPForSession(id, code, keepToken string, metadata ...Au
 		return nil, err
 	}
 	defer tx.Rollback()
-	var secret, username string
-	err = tx.QueryRow(`SELECT m.pending_secret,a.username FROM hub_account_mfa m JOIN hub_accounts a USING(account_id) WHERE m.account_id=? AND m.enabled_at IS NULL`, id).Scan(&secret, &username)
-	step, ok := totp.Verify(secret, code, s.nowFn())
+	var sealed, username string
+	err = tx.QueryRow(`SELECT m.pending_secret,a.username FROM hub_account_mfa m JOIN hub_accounts a USING(account_id) WHERE m.account_id=? AND m.enabled_at IS NULL`, id).Scan(&sealed, &username)
 	if err != nil {
 		return nil, ErrAccountAuth
 	}
+	secret, err := s.totpSealer.open(id, sealed)
+	if err != nil {
+		return nil, err
+	}
+	step, ok := totp.Verify(secret, code, s.nowFn())
 	if !ok {
 		if err = s.recordAuditTx(tx, accountAudit(AuditMFAFailed, HubAccount{AccountID: id, Username: username}, false, metadata...)); err != nil {
 			return nil, err
@@ -177,11 +186,16 @@ func (s *Store) verifySecondFactorTx(tx *writeTx, id, clientIP, code string, all
 	}
 	accountUntil, _ := time.Parse(time.RFC3339, accountLocked.String)
 	codesLocked := now.Before(accountUntil)
-	var secret string
+	var sealed, secret string
 	var last int64
-	err = tx.QueryRow(`SELECT totp_secret,last_used_step FROM hub_account_mfa WHERE account_id=? AND enabled_at IS NOT NULL`, id).Scan(&secret, &last)
+	err = tx.QueryRow(`SELECT totp_secret,last_used_step FROM hub_account_mfa WHERE account_id=? AND enabled_at IS NOT NULL`, id).Scan(&sealed, &last)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
+	}
+	if err == nil {
+		if secret, err = s.totpSealer.open(id, sealed); err != nil {
+			return err
+		}
 	}
 	step, valid := totp.Verify(secret, code, now)
 	valid = valid && step > last && err == nil && !blocked && !codesLocked

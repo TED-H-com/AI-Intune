@@ -59,3 +59,34 @@ func TestHostChecklistCompatibilityAndFreshness(t *testing.T) {
 		}
 	}
 }
+
+func TestHostChecklistNamesReachabilityByItsAccessPath(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := s.UpsertMachine(Machine{MachineID: "example", DisplayName: "Example", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	reachability := func() string {
+		t.Helper()
+		v, err := s.HostChecklist("example", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range v.Items {
+			if item.Key == "reachability" {
+				return item.Name
+			}
+		}
+		t.Fatal("no reachability item")
+		return ""
+	}
+	if got := reachability(); got != "Reachability" {
+		t.Fatalf("without an access path the item reads %q", got)
+	}
+	if err := s.SaveHostReadinessConfig("example", model.ReadinessConfig{Path: "tailscale"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := reachability(); got != "Reachability (tailscale)" {
+		t.Fatalf("with an access path the item reads %q", got)
+	}
+}
