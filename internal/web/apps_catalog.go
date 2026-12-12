@@ -254,7 +254,7 @@ func (s *Server) previewCatalogPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "catalog_review.html", page{
 		TitleText: localized("apps.package_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Apps: &appsSurfacePage{CurrentLabel: "Store"},
+		Apps: &appsSurfacePage{NavItem: "nav.app_catalog"},
 		CatalogPackageReview: &catalogPackageReviewPage{
 			Preview: preview, ManifestToken: token, Reason: reason, IdempotencyKey: key,
 			PackageIdentity: preview.Manifest.ID + "@" + preview.Manifest.Version, CanApply: true,
@@ -346,7 +346,7 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "catalog_review.html", page{
 		TitleText: localized("apps.profile_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Apps: &appsSurfacePage{CurrentLabel: "Profiles"},
+		Apps: &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogProfileReview: &catalogProfileReviewPage{
 			Preview: preview, ProfileToken: token, Reason: values.Get("reason"), IdempotencyKey: key,
 			ProfileIdentity: preview.Profile.ID + "@" + strconv.FormatInt(preview.Profile.Revision, 10), CanApply: true,
@@ -414,7 +414,7 @@ func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) 
 	}
 	s.render(w, r, "catalog_review.html", page{
 		TitleText: localized("apps.default_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Apps: &appsSurfacePage{CurrentLabel: "Profiles"},
+		Apps: &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogDefaultReview: &catalogDefaultProfilesReviewPage{
 			Preview: preview, Reason: values.Get("reason"), IdempotencyKey: key,
 			CanApply: len(preview.MissingPackages) == 0 && len(preview.Profiles) != 0,
@@ -453,7 +453,7 @@ func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "catalog_review.html", page{
 		TitleText: localized("apps.default_result.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Apps:                 &appsSurfacePage{CurrentLabel: "Profiles"},
+		Apps:                 &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogDefaultResult: &catalogDefaultProfilesResultPage{Result: result},
 	})
 }
@@ -492,7 +492,7 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 	}
 	s.render(w, r, "catalog_review.html", page{
 		TitleText: localized("apps.assignment_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Apps: &appsSurfacePage{CurrentLabel: "Assignments"},
+		Apps: &appsSurfacePage{NavItem: "nav.assignments"},
 		CatalogAssignmentReview: &catalogAssignmentReviewPage{
 			Preview: preview, Reason: values.Get("reason"), IdempotencyKey: key, CanApply: len(preview.Blockers) == 0,
 		},

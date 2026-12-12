@@ -1179,7 +1179,7 @@ canonical policy digests and inherits Hub defaults.
 
 ## Loop episodes (UI first)
 
-Human entry: **Attention / Loops** (`GET /attention/loops`), also linked from
+Human entry: **Troubleshooting + support → Attention / Loops** (`GET /attention/loops`), also linked from
 machine detail with an inline episode panel. Human administrators can save a
 threshold/window and acknowledge or resolve an episode with `POST /attention/loops`.
 The operator boundary enforces admin scope and same-origin protection for writes;

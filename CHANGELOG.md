@@ -30,6 +30,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Changed
 
+- The console navigation shows the eight workloads of the admin center: Host readiness moved under Devices, Sign-ins under Apps, Channels and Secrets under Tenant administration, and Attention / Loops under Troubleshooting + support. Every page keeps one workload and rail item selected, disk and review pages included, and rail labels follow the console language.
 - The Agent now writes its probe reasons, install and job errors, and unit summaries in English, so an English device page shows no Chinese from an upgraded Agent. The Hub still accepts the Chinese device-sync evidence that earlier Agents send, and a test fails if Chinese text returns to the Agent's sources.
 - A device's Event timeline (`/machines/{id}/timeline`) and Data (`/machines/{id}/data`) pages and the Data disclosure page (`/tenant/data`) now follow the browser language: an English browser sees them in English, including each event, category, retention and refusal, and a Traditional Chinese browser sees what it saw before. The operator API JSON and the CSV exports are unchanged (#243).
 - The job list, job evidence, terminal, and diagnostics pages, their error bodies, and the terminal's connection messages now follow the browser language; job states and phases keep their stored codes and only their labels change (#246).

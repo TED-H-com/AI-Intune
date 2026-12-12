@@ -339,59 +339,6 @@ var englishNavigationTexts = map[string]string{
 	"Default AI CLIs 已發布":   "Default AI CLIs published",
 	"資料清理完成":                "Data cleanup completed",
 
-	"裝置子選單":         "Devices navigation",
-	"裝置詳細資料子選單":     "Device details navigation",
-	"更新子選單":         "Updates navigation",
-	"代理程式子選單":       "Agents navigation",
-	"代理程式活動詳細資料子選單": "Agent activity details navigation",
-	"疑難排解子選單":       "Troubleshooting navigation",
-	"應用子選單":         "Apps navigation",
-	"部署子選單":         "Deployments navigation",
-	"部署詳細資料子選單":     "Deployment details navigation",
-	"報告子選單":         "Reports navigation",
-	"租用戶子選單":        "Tenant administration navigation",
-	"代理程式":          "Agents",
-	"疑難排解 + 支援":     "Troubleshooting + support",
-	"租用戶管理":         "Tenant administration",
-	"概觀":            "Overview",
-	"所有裝置":          "All devices",
-	"監視":            "Monitor",
-	"註冊裝置":          "Enroll devices",
-	"組態":            "Configuration",
-	"合規性":           "Compliance",
-	"名冊整理":          "Registry cleanup",
-	"已退役":           "Retired",
-	"裝置診斷":          "Device diagnostics",
-	"活動":            "Activity",
-	"設定檔":           "Profiles",
-	"所有活動":          "All activity",
-	"期望狀態":          "Desired state",
-	"事件":            "Events",
-	"驗證證據":          "Verification evidence",
-	"屬性":            "Properties",
-	"應用與憑證":         "Apps and credentials",
-	"工作單":           "Jobs",
-	"動作":            "Actions",
-	"事件時間軸":         "Event timeline",
-	"資料":            "Data",
-	"應用程式目錄":        "App catalog",
-	"指派":            "Assignments",
-	"安裝套件":          "Installation packages",
-	"套件擷取":          "Package fetches",
-	"作業":            "Operations",
-	"全部":            "All",
-	"進行中":           "Active",
-	"已暫停 / 卡住":      "Paused / stuck",
-	"已完成":           "Finished",
-	"監視與卡住":         "Monitoring and stuck",
-	"目標與工作單":        "Targets and jobs",
-	"設定":            "Settings",
-	"更新概觀":          "Update overview",
-	"報告總覽":          "Reports overview",
-	"註冊":            "Enrollment",
-	"安裝狀態":          "Installation status",
-	"Checks / 檢查":   "Checks",
-	"離線通知":          "Offline alerts",
 	"確認 Tailnet 規則": "Confirm Tailnet rule",
 	"確認指派使用者":       "Confirm assigned user",
 	// Action results, the titles of the pages a form submission returns.
@@ -502,21 +449,6 @@ func englishNavigationText(value string) string {
 	return value
 }
 
-func localizeSubNavigation(nav *subNavigation, locale navigationLocale) {
-	if nav == nil {
-		return
-	}
-	translate := traditionalNavigationText
-	if locale == navigationLocaleEnglish {
-		translate = englishNavigationText
-	}
-	nav.Label = translate(nav.Label)
-	nav.Title = translate(nav.Title)
-	for index := range nav.Items {
-		nav.Items[index].Label = translate(nav.Items[index].Label)
-	}
-}
-
 func (s *Server) setNavigationLanguage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
@@ -564,35 +496,10 @@ func navigationReturnTarget(target string) (string, error) {
 	return parsed.RequestURI(), nil
 }
 
-// navigationGroup keeps detail pages selected in their parent workload.
-func navigationGroup(nav string) string {
-	switch {
-	case nav == "machines-diagnostics":
-		return "support"
-	case nav == "updates" || nav == "machines" || strings.HasPrefix(nav, "machines-"):
-		return "machines"
-	case strings.HasPrefix(nav, "tenant-"):
-		return "tenant"
-	case strings.HasSuffix(nav, "-report"):
-		return "reports"
-	}
-	switch nav {
-	case "reports", "checks", "changes", "tickets", "audit":
-		return "reports"
-	default:
-		return nav
-	}
-}
-
-func init() { funcs["navigationGroup"] = navigationGroup }
-
 var traditionalNavigationTexts = map[string]string{
-	"Waiting to join": "等待加入", "Schedules": "排程", "Disk policies": "磁碟原則",
-	"Disk alerts": "磁碟警示", "Approvals": "核准", "Certificates": "憑證",
-	"Verifiers":   "驗證者",
-	"Checks / 檢查": "檢查", "Host readiness": "整備檢查", "Sign-ins": "登入狀態",
+	"Disk policies": "磁碟原則", "Disk alerts": "磁碟警示", "Approvals": "核准",
+	"Certificates": "憑證", "Host readiness": "整備檢查", "Sign-ins": "登入狀態",
 	"Channels": "通知管道", "Secrets": "密鑰管理", "Attention / Loops": "待處理事項",
-	"Disk cleanup": "磁碟清理",
 }
 
 func traditionalNavigationText(value string) string {

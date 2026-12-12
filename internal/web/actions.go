@@ -1070,45 +1070,78 @@ type actionStatus struct {
 // BackText is the label of the link back to the page the form came from.
 func (a actionResult) BackText() localizedText { return actionBackText(a.Back) }
 
+// actionNav is the Nav of the page an action result returns to, so the
+// result keeps that page's workload and rail.
 func actionNav(back string) string {
+	path, _, _ := strings.Cut(back, "#")
+	path, _, _ = strings.Cut(path, "?")
+	if nav, ok := actionNavs[path]; ok {
+		return nav
+	}
 	switch {
-	case back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?"):
-		return "machines-enrollment"
-	case back == "/machines/diagnostics":
-		return "machines-diagnostics"
-	case back == complianceBack:
-		return "machines-compliance"
-	case back == configurationBack:
-		return "machines-configuration"
-	case back == "/machines/join":
-		return "machines-join"
-	case strings.HasPrefix(back, "/machines/"):
+	case strings.HasPrefix(path, "/machines/"), strings.HasPrefix(path, "/disk-reports/"):
 		return "machines-detail"
-	case back == "/apps" || strings.HasPrefix(back, "/apps?"):
+	case strings.HasPrefix(path, "/apps/"):
 		return "apps"
-	case back == "/settings/tailnet":
-		return "tailnet"
-	case strings.HasPrefix(back, "/deployments/"):
+	case strings.HasPrefix(path, "/deployments/"):
 		return "deployments-detail"
-	case strings.HasPrefix(back, "/jobs/"):
+	case strings.HasPrefix(path, "/jobs/"):
 		return "jobs-detail"
-	case back == diskCleanBack:
-		return "tenant-disk-clean"
-	case back == diskPoliciesBack:
-		return "tenant-disk-policies"
-	case back == diskApprovalsBack:
-		return "tenant-approvals"
-	case back == "/tenant/maintenance":
+	case strings.HasPrefix(path, maintenanceBack+"/"):
 		return "tenant-maintenance"
-	case back == schedulesBack:
+	case strings.HasPrefix(path, diskPoliciesBack+"/"):
+		return "tenant-disk-policies"
+	case strings.HasPrefix(path, schedulesBack+"/"):
 		return "tenant-schedules"
-	case back == offlineAlertsBack:
-		return "tenant-offline-alerts"
-	case back == verifiersBack || strings.HasPrefix(back, verifiersBack+"/"):
+	case strings.HasPrefix(path, verifiersBack+"/"):
 		return "tenant-verifiers"
 	default:
 		return ""
 	}
+}
+
+// actionNavs maps the console pages a form can return to onto their Nav.
+// Pages under a resource path (a device, a deployment, a job) are matched by
+// prefix in actionNav instead.
+var actionNavs = map[string]string{
+	"/":                      "dashboard",
+	"/machines":              "machines",
+	enrollmentBack:           "machines-enrollment",
+	"/machines/join":         "machines-join",
+	configurationBack:        "machines-configuration",
+	"/machines/host-profile": "machines-configuration",
+	complianceBack:           "machines-compliance",
+	"/readiness":             "readiness",
+	"/machines/lifecycle":    "machines-lifecycle",
+	"/updates":               "updates",
+	"/apps":                  "apps",
+	"/signins":               "signins",
+	"/deployments":           "deployments",
+	"/settings/tailnet":      "tailnet",
+	"/jobs":                  "jobs",
+	"/reports":               "reports",
+	"/checks":                "checks",
+	"/reports/changes":       "changes",
+	"/reports/tickets":       "tickets",
+	"/reports/enrollment":    "enrollment-report",
+	"/reports/software":      "software-report",
+	"/reports/install":       "install-report",
+	"/reports/profile":       "profile-report",
+	"/audit":                 "audit",
+	maintenanceBack:          "tenant-maintenance",
+	offlineAlertsBack:        "tenant-offline-alerts",
+	"/channels":              "channels",
+	diskPoliciesBack:         "tenant-disk-policies",
+	diskCleanBack:            "tenant-disk-clean",
+	diskApprovalsBack:        "tenant-approvals",
+	"/tenant/disk-alerts":    "tenant-disk-alerts",
+	schedulesBack:            "tenant-schedules",
+	"/tenant/certificates":   "tenant-certificates",
+	"/secrets":               "secrets",
+	verifiersBack:            "tenant-verifiers",
+	"/tenant/data":           "tenant-data",
+	diagnosticsBack:          "machines-diagnostics",
+	"/attention/loops":       "loops",
 }
 
 func actionBackText(back string) localizedText {

@@ -107,8 +107,8 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	machineNav := map[string]string{
 		"/machines/join":                       "等待加入",
 		sectionHref("/machines", "fleet-kpis"): "概觀", sectionHref("/machines", "machines"): "所有裝置",
-		sectionHref("/machines", "findings"): "監視", "/jobs": "代理程式活動", "/machines/enrollment": "註冊裝置",
-		"/machines/configuration": "組態", "/machines/compliance": "合規性",
+		sectionHref("/machines", "findings"): "監視", "/machines/enrollment": "註冊裝置",
+		"/machines/configuration": "組態", "/machines/compliance": "合規性", "/readiness": "整備檢查",
 		"/machines/lifecycle": "名冊整理", "/updates": "更新",
 		"/machines?lifecycle=retired&section=machines#machines": "已退役",
 	}
@@ -121,21 +121,21 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/machines/lifecycle", "裝置子選單", "名冊整理", machineNav)
 	assertSubNavigation(t, s, "/machines/configuration", "裝置子選單", "組態", machineNav)
 	assertSubNavigation(t, s, "/machines/compliance", "裝置子選單", "合規性", machineNav)
-	assertSubNavigation(t, s, "/machines/diagnostics", "疑難排解子選單", "裝置診斷", map[string]string{
-		"/machines/diagnostics": "裝置診斷",
-	})
+	assertSubNavigation(t, s, "/readiness", "裝置子選單", "整備檢查", machineNav)
+	supportNav := map[string]string{"/machines/diagnostics": "裝置診斷", "/attention/loops": "待處理事項"}
+	assertSubNavigation(t, s, "/machines/diagnostics", "疑難排解子選單", "裝置診斷", supportNav)
+	assertSubNavigation(t, s, "/attention/loops", "疑難排解子選單", "待處理事項", supportNav)
 	detailBase := "/machines/" + id
 	detailNav := map[string]string{
 		sectionHref(detailBase, "machine-overview"): "概觀", sectionHref(detailBase, "monitor"): "監視",
 		sectionHref(detailBase, "properties"): "屬性", sectionHref(detailBase, "apps-and-credentials"): "應用與憑證",
 		sectionHref(detailBase, "jobs"): "工作單", sectionHref(detailBase, "actions"): "動作",
-		detailBase + "/timeline": "事件時間軸", detailBase + "/data": "資料",
+		detailBase + "/disk": "磁碟", detailBase + "/timeline": "事件時間軸", detailBase + "/data": "資料",
 	}
 	assertSubNavigation(t, s, detailBase, "裝置詳細資料子選單", "概觀", detailNav)
 	assertSubNavigation(t, s, sectionHref(detailBase, "monitor"), "裝置詳細資料子選單", "監視", detailNav)
 	agentNav := map[string]string{
 		sectionHref("/jobs", "agent-overview"): "概觀", sectionHref("/jobs", "job-ledger"): "活動",
-		"/machines/enrollment": "裝置註冊", "/apps?view=profiles": "設定檔", "/deployments": "部署", "/audit": "稽核記錄",
 	}
 	assertSubNavigation(t, s, "/jobs", "代理程式子選單", "概觀", agentNav)
 	assertSubNavigation(t, s, sectionHref("/jobs", "job-ledger"), "代理程式子選單", "活動", agentNav)
@@ -163,11 +163,13 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 		"/apps?view=artifacts":   "安裝套件",
 		"/apps?view=fetch":       "套件擷取",
 		"/apps?view=operations":  "作業",
+		"/signins":               "登入狀態",
 		"/deployments":           "部署",
 	}
 	assertSubNavigation(t, s, "/apps", "應用子選單", "概觀", appsNav)
 	assertSubNavigation(t, s, "/apps?view=artifacts", "應用子選單", "安裝套件", appsNav)
 	assertSubNavigation(t, s, "/apps?view=operations", "應用子選單", "作業", appsNav)
+	assertSubNavigation(t, s, "/signins", "應用子選單", "登入狀態", appsNav)
 	deploymentNav := map[string]string{
 		"/deployments":               "全部",
 		"/deployments?view=active":   "進行中",
@@ -204,7 +206,8 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	// 同一台機器的兩頁要給同一份子選單。少一項的選單看起來像那一節在這裡不存在。
 	assertSubNavigation(t, s, detailBase+"/timeline", "裝置詳細資料子選單", "事件時間軸", detailNav)
 	assertSubNavigation(t, s, detailBase+"/data", "裝置詳細資料子選單", "資料", detailNav)
-	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/disk-clean": "磁碟清理", "/tenant/verifiers": "驗證者", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/data": "資料揭露"}
+	assertSubNavigation(t, s, detailBase+"/disk", "裝置詳細資料子選單", "磁碟", detailNav)
+	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/disk-clean": "磁碟清理", "/tenant/verifiers": "驗證者", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/data": "資料揭露", "/channels": "通知管道", "/secrets": "密鑰管理"}
 	assertSubNavigation(t, s, "/tenant/offline-alerts", "租用戶子選單", "離線通知", tenantNav)
 	assertSubNavigation(t, s, "/tenant/maintenance", "租用戶子選單", "維護", tenantNav)
 	assertSubNavigation(t, s, "/tenant/data", "租用戶子選單", "資料揭露", tenantNav)
@@ -214,6 +217,8 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/tenant/disk-alerts", "租用戶子選單", "磁碟警示", tenantNav)
 	assertSubNavigation(t, s, "/tenant/certificates", "租用戶子選單", "憑證", tenantNav)
 	assertSubNavigation(t, s, "/tenant/verifiers", "租用戶子選單", "驗證者", tenantNav)
+	assertSubNavigation(t, s, "/channels", "租用戶子選單", "通知管道", tenantNav)
+	assertSubNavigation(t, s, "/secrets", "租用戶子選單", "密鑰管理", tenantNav)
 	assertSubNavigation(t, s, "/reports/changes", "報告子選單", "變更", reportsNav)
 	assertSubNavigation(t, s, "/reports/tickets", "報告子選單", "票證使用量", reportsNav)
 	assertSubNavigation(t, s, "/reports/enrollment", "報告子選單", "註冊", reportsNav)
