@@ -149,6 +149,9 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 		}})
 		exportInterfaceFixture(t, dir, fixture, rec)
 	}
+	for _, f := range diskActionFixtures() {
+		exportInterfaceFixture(t, dir, f.name, renderDiskActionFixture(s, f))
+	}
 }
 
 func exportInterfaceFixture(t *testing.T, dir, name string, rec *httptest.ResponseRecorder) {
