@@ -63,10 +63,10 @@ func (s *Service) CreateDiagnosticNoop(req DiagnosticNoopRequest) (DiagnosticNoo
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	} else if result.Replayed {
 		entry.Detail = store.OperatorIdempotencyReplayPrefix + "replayed"

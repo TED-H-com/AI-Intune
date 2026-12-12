@@ -96,7 +96,7 @@ func (s *Service) PublishSettingPolicy(req SettingPolicyPublishRequest) (Setting
 	})
 	s.recordSettingFallback(req.Actor, store.AuditSettingPolicy, req.PolicyID,
 		req.Reason, req.IdempotencyKey, digest, result.Audited, result.Replayed,
-		"沒有再次發佈新的 revision", err)
+		"no new revision was published", err)
 	return result, err
 }
 
@@ -146,7 +146,7 @@ func (s *Service) PreviewSettingAssignment(req SettingAssignmentPreviewRequest) 
 		if errors.Is(err, store.ErrSettingPolicyNotFound) {
 			return SettingAssignmentPreviewResult{}, &store.OperatorRequestError{
 				Code:   store.OperatorCodeSettingPolicyNotFound,
-				Detail: "找不到設定原則 " + req.PolicyID + "；先發佈它，再指派",
+				Detail: "Setting policy " + req.PolicyID + " is not published. Publish it, then assign it.",
 			}
 		}
 		return SettingAssignmentPreviewResult{}, err
@@ -161,7 +161,7 @@ func (s *Service) PreviewSettingAssignment(req SettingAssignmentPreviewRequest) 
 	if chosen == nil {
 		return SettingAssignmentPreviewResult{}, &store.OperatorRequestError{
 			Code: store.OperatorCodeSettingPolicyNotFound,
-			Detail: fmt.Sprintf("%s 沒有 revision %d；目前最新的是 %d",
+			Detail: fmt.Sprintf("%s has no revision %d. The latest is %d.",
 				req.PolicyID, req.Revision, revs[0].Revision),
 		}
 	}
@@ -206,7 +206,7 @@ func (s *Service) AssignSettingPolicy(req SettingAssignmentRequest) (SettingAssi
 	})
 	s.recordSettingFallback(req.Actor, store.AuditSettingAssign,
 		string(req.Scope)+":"+req.ScopeID, req.Reason, req.IdempotencyKey, digest,
-		result.Audited, result.Replayed, "沒有再次寫入指派", err)
+		result.Audited, result.Replayed, "the assignment was not written again", err)
 	return result, err
 }
 
@@ -311,7 +311,7 @@ func settingScopeLabel(scope settingpolicy.Scope) string {
 	if scope == settingpolicy.ScopeChannel {
 		return "channel"
 	}
-	return "裝置"
+	return "device"
 }
 
 func trimSettingError(err error) string {
@@ -359,7 +359,7 @@ func (s *Service) recordSettingFallback(actor Actor, action store.AuditAction,
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 	} else if replayed {
 		entry.Detail = store.OperatorIdempotencyReplayPrefix + replayDetail

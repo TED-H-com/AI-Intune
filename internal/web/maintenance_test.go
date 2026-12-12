@@ -414,7 +414,7 @@ func TestMaintenanceMalformedApplyIsAuditedWithoutReceipt(t *testing.T) {
 			}
 			entry := entries[0]
 			wantDetail := store.OperatorTransportRejectionPrefix + string(test.code) +
-				": canonical request digest 無法取得"
+				": the canonical request digest could not be computed"
 			if entry.Action != store.AuditRetentionPrune || entry.Subject != "retention" || entry.OK ||
 				entry.Detail != wantDetail || entry.IdempotencyKey != test.form.Get("idempotency_key") ||
 				entry.RequestDigest != "" || entry.Reason != "" || entry.SourceKind != operator.SourceKindWeb ||

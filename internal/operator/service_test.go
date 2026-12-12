@@ -463,7 +463,7 @@ func TestEnrollTokenCorruptCachedRejectionMapsToFixedInternalFailure(t *testing.
 		t.Fatalf("corrupt result=%+v err=%v", result, err)
 	}
 	status, code, detail := HTTPError(err)
-	if status != 500 || code != "INTERNAL" || detail != "控制面操作失敗" {
+	if status != 500 || code != "INTERNAL" || detail != "The Hub could not complete this operation. Check the Hub log." {
 		t.Fatalf("HTTP mapping=(%d,%q,%q)", status, code, detail)
 	}
 	entries, auditErr := st.Audit("", 10)

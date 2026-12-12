@@ -681,7 +681,7 @@ func TestTheTimelineActionDetailSaysTheseExactWords(t *testing.T) {
 			event: AuditEvent{
 				Outcome: &failed,
 			},
-			want: "failed，連來源位址都沒有",
+			want: "failed，No source address",
 		},
 	}
 

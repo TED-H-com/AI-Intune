@@ -226,7 +226,7 @@ func TestRestoreDrillServiceReplaysWhenARetryPreviewFails(t *testing.T) {
 	}
 
 	var failedAudits, receipts int
-	if err := live.DB().QueryRow(`SELECT COUNT(*) FROM audit_log WHERE idempotency_key=? AND detail='還原演練目前無法建立'`,
+	if err := live.DB().QueryRow(`SELECT COUNT(*) FROM audit_log WHERE idempotency_key=? AND detail='the restore drill could not be created'`,
 		req.IdempotencyKey).Scan(&failedAudits); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestRestoreDrillServiceAuditsAFailedPreviewWithoutConsumingTheKey(t *testin
 	}
 
 	var failedAudits, receipts int
-	if err := live.DB().QueryRow(`SELECT COUNT(*) FROM audit_log WHERE idempotency_key=? AND outcome='failed' AND detail='還原演練目前無法建立'`,
+	if err := live.DB().QueryRow(`SELECT COUNT(*) FROM audit_log WHERE idempotency_key=? AND outcome='failed' AND detail='the restore drill could not be created'`,
 		req.IdempotencyKey).Scan(&failedAudits); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestRestoreDrillServiceAuditsApplyWhenNoBackupIsAvailable(t *testing.T) {
 	}
 	if len(audit) != 1 || audit[0].Action != store.AuditRestoreDrill || audit[0].OK ||
 		audit[0].IdempotencyKey != req.IdempotencyKey || audit[0].RequestDigest != RestoreDrillSemanticDigest(req) ||
-		audit[0].Detail != "還原演練目前無法建立" {
+		audit[0].Detail != "the restore drill could not be created" {
 		t.Fatalf("audit=%+v", audit)
 	}
 }

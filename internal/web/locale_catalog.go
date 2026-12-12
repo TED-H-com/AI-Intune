@@ -4227,6 +4227,10 @@ var messages = map[string]message{
 	"nav.device_diagnostics":    {"Device diagnostics", "裝置診斷"},
 	"nav.attention":             {"Attention / Loops", "待處理事項"},
 
+	// Operator refusals the console words by code.
+	"operator.refusal.compliance_policy_not_found": {"This compliance policy or revision is not published. Publish it, then assign it.", "找不到這個合規性原則或版本；先發佈它，再指派。"},
+	"operator.refusal.setting_policy_not_found":    {"This setting policy or revision is not published. Publish it, then assign it.", "找不到這個設定原則或版本；先發佈它，再指派。"},
+
 	// Machine disk page: disk_machine.html and its partials, the disk growth
 	// panel and the disk alert table that disk_alerts.html also includes.
 	"disk.title.review":                     {"Review disk operation", "審查磁碟作業"},

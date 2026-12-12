@@ -134,7 +134,7 @@ func TestMachineConnectKeepsUndecodableAndMalformedEvidenceUnavailable(t *testin
 		result, err := service.MachineConnect(detail)
 		if err != nil || !result.BAT.Observed || result.BAT.Decoded || !result.BAT.Invalid ||
 			result.BAT.Value != nil || result.Available || result.URL != nil ||
-			!strings.Contains(result.Why.Text, "typed") {
+			!strings.Contains(result.Why.Text, "usable address") {
 			t.Fatalf("undecodable result=%+v err=%v", result, err)
 		}
 	})
@@ -191,7 +191,7 @@ func TestMachineConnectAuditOwnsEveryButtonOutcomeShape(t *testing.T) {
 		{"projection unavailable", MachineConnectAuditProjectionUnavailable, false, false, "", false,
 			"machine-id", "operator machine connect projection unavailable"},
 		{"address unavailable", MachineConnectAuditAddressUnavailable, true, false, "inspect BAT", false,
-			"connect-machine", "尚無 bat-server 觀測"},
+			"connect-machine", "No bat-server observation yet."},
 		{"redirected", MachineConnectAuditRedirected, true, true, "open console", true,
 			"connect-machine → https://100.64.0.10:9876", ""},
 	}

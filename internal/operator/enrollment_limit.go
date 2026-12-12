@@ -96,14 +96,14 @@ func (s *Service) EnrollmentLimit(now time.Time) (EnrollmentLimitResult, error) 
 // 的值，意思是誰都不准再納管——兩句話在畫面上是相反的意思。
 func EnrollmentLimitHeadline(state EnrollmentLimitState) string {
 	if !state.Set {
-		return fmt.Sprintf("沒有設註冊上限；名冊上 %d 台（已退役 %d 台不算）。",
+		return fmt.Sprintf("No enrollment limit is set. Registered devices: %d (retired, not counted: %d).",
 			state.InDenominator, state.Retired)
 	}
 	if state.AtLimit {
-		return fmt.Sprintf("上限 %d 台，名冊上已有 %d 台（已退役 %d 台不算）——現在開不了新的票。",
+		return fmt.Sprintf("Device limit: %d. Registered devices: %d (retired, not counted: %d). New tickets cannot be issued.",
 			state.MaxMachines, state.InDenominator, state.Retired)
 	}
-	return fmt.Sprintf("上限 %d 台，名冊上 %d 台（已退役 %d 台不算），還可以再納管 %d 台。",
+	return fmt.Sprintf("Device limit: %d. Registered devices: %d (retired, not counted: %d). Devices that can still be enrolled: %d.",
 		state.MaxMachines, state.InDenominator, state.Retired, state.Headroom)
 }
 
@@ -111,7 +111,7 @@ func enrollmentLimitNextStep(state EnrollmentLimitState) string {
 	if !state.Set || !state.AtLimit {
 		return ""
 	}
-	return "要再納管就先退役不用的機器，或把上限調高。"
+	return "To enroll another device, retire an unused device or raise the limit."
 }
 
 // PreviewEnrollmentLimit says what changing the limit would do.
@@ -133,16 +133,16 @@ func enrollmentLimitPreviewHeadline(preview store.OperatorEnrollmentLimitPreview
 	current := preview.Current
 	if !preview.Set {
 		if !current.Set {
-			return "現在就沒有註冊上限，這次送出不會改變任何事。"
+			return "No enrollment limit is set now, so submitting changes nothing."
 		}
-		return fmt.Sprintf("取消上限（現在是 %d 台）；之後開票不再受台數限制。", current.MaxMachines)
+		return fmt.Sprintf("Remove the device limit (currently %d). New tickets are no longer limited by device count.", current.MaxMachines)
 	}
 	if preview.AlreadyOver {
-		return fmt.Sprintf("上限設成 %d 台，名冊上已有 %d 台——不會退役任何一台，"+
-			"但在退役到 %d 台以下之前開不了新的票。",
+		return fmt.Sprintf("Set the device limit to %d. Registered devices: %d. No device is retired, "+
+			"but new tickets cannot be issued until the registry count drops below %d.",
 			preview.MaxMachines, current.InDenominator, preview.MaxMachines)
 	}
-	return fmt.Sprintf("上限設成 %d 台，名冊上 %d 台，之後還可以再納管 %d 台。",
+	return fmt.Sprintf("Set the device limit to %d. Registered devices: %d. Devices that can still be enrolled: %d.",
 		preview.MaxMachines, current.InDenominator, preview.MaxMachines-current.InDenominator)
 }
 
@@ -179,7 +179,7 @@ func (s *Service) SetEnrollmentLimit(req EnrollmentLimitApplyRequest) (Enrollmen
 
 // EnrollmentLimitAuditSubject is the audit subject of a request that could not
 // become a canonical enrollment-limit change, whichever surface refused it.
-const EnrollmentLimitAuditSubject = "註冊上限"
+const EnrollmentLimitAuditSubject = "enrollment limit"
 
 // RecordEnrollmentLimitTransportRejection owns the audit shape for a Web form
 // that could not become a canonical enrollment-limit request. It deliberately
@@ -195,15 +195,15 @@ func (s *Service) RecordEnrollmentLimitTransportRejection(req EnrollmentLimitTra
 	entry.Action = store.AuditEnrollmentLimit
 	entry.Subject = EnrollmentLimitAuditSubject
 	entry.IdempotencyKey = req.IdempotencyKey
-	entry.Detail = store.OperatorTransportRejectionPrefix + string(req.Code) + ": canonical request digest 無法取得"
+	entry.Detail = store.OperatorTransportRejectionPrefix + string(req.Code) + ": the canonical request digest could not be computed"
 	return s.store.RecordAudit(entry)
 }
 
 func enrollmentLimitAuditSubject(req EnrollmentLimitApplyRequest) string {
 	if !req.Set {
-		return "取消上限"
+		return "no limit"
 	}
-	return fmt.Sprintf("上限 %d 台", req.MaxMachines)
+	return "limit " + reportCount(req.MaxMachines, "machine")
 }
 
 // EnrollmentLimitSemanticDigest digests what the operator asked for, not how it

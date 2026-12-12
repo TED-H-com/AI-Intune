@@ -20,6 +20,14 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
+// Audit detail prefixes, written the way the Store writes them: a replay of a
+// refused request names the original decision, and a reused idempotency key
+// says so before the refusal.
+const (
+	replayedDecisionPrefix    = "original decision: "
+	idempotencyConflictPrefix = "idempotency conflict: "
+)
+
 type TailnetSource interface {
 	Get(context.Context) tailnet.Status
 }
@@ -204,13 +212,13 @@ func (s *Service) RevokeEnrollToken(req EnrollTokenRevocationRequest) (EnrollTok
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	} else if result.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次刪除 pending enrollment ticket；active agent credential 未受影響"
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + "the pending enrollment ticket was not deleted again; the active agent credential is unaffected"
 	}
 	alreadyAudited := result.Audited
 	var rejection *store.OperatorRequestError
@@ -247,7 +255,7 @@ func (s *Service) CreateEnrollToken(req EnrollTokenCreateRequest) (EnrollTokenCr
 	entry.Action = store.AuditEnrollToken
 	entry.Subject = req.DisplayName
 	if entry.Subject == "" {
-		entry.Subject = "(沒有名字)"
+		entry.Subject = "(no name)"
 	}
 	entry.Reason = req.Reason
 	entry.IdempotencyKey = req.IdempotencyKey
@@ -261,10 +269,10 @@ func (s *Service) CreateEnrollToken(req EnrollTokenCreateRequest) (EnrollTokenCr
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	}
 	alreadyAudited := result.Audited
@@ -328,16 +336,16 @@ func (s *Service) ChangeMachineChannel(req MachineChannelRequest) (MachineChanne
 		entry.Subject = result.DisplayName
 		entry.Reason = channelLabel(result.PreviousChannel) + " → " + channelLabel(result.Channel)
 		if result.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次改 state 或 revision"
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + "the state and revision were not changed again"
 		}
 	} else {
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	}
 	alreadyAudited := result.Audited
@@ -420,7 +428,7 @@ func NewIdempotencyKey(prefix string) (string, error) {
 
 func channelLabel(channel string) string {
 	if channel == "" {
-		return "未指派"
+		return "unassigned"
 	}
 	return channel
 }

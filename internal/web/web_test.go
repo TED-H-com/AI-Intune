@@ -3205,10 +3205,10 @@ func TestTicketCSVHeaderIsHonestOnItsOwn(t *testing.T) {
 	if !strings.HasPrefix(body, "\ufeff") {
 		t.Error("沒有 BOM —— Excel 會把中文欄名讀成亂碼，而那是它唯一會被打開的地方")
 	}
-	if !strings.Contains(body, "距上次跑完") {
+	if !strings.Contains(body, "Since last completed run") {
 		t.Errorf("CSV 欄名沒寫「跑完」：%q", firstLine(body))
 	}
-	if strings.Contains(body, "距上次成功") {
+	if strings.Contains(strings.ToLower(body), "since last success") {
 		t.Errorf("CSV 欄名寫了「成功」，而我們沒有成功這個資料：%q", firstLine(body))
 	}
 }

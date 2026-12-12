@@ -89,15 +89,15 @@ func (s *Service) ChangeMachineLifecycle(req MachineLifecycleRequest) (MachineLi
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	} else if result.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次改 lifecycle state、revision 或 transition ledger"
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + "lifecycle state, revision and transition ledger were not changed again"
 	} else if result.NoOp {
-		entry.Detail = "lifecycle no-op；state、revision 與 transition ledger 都未改變"
+		entry.Detail = "lifecycle no-op; state, revision and transition ledger are unchanged"
 	}
 	alreadyAudited := result.Audited
 	var rejection *store.OperatorRequestError

@@ -47,19 +47,18 @@ var restoreDrillFailureIDs = map[string]string{
 	operator.RestoreDrillFailureVerification:  "maintenance.drill.failure.verification",
 }
 
-// restoreDrillFailure says why a drill failed: the detail the Hub recorded in
-// Traditional Chinese, and a sentence chosen by its failure code elsewhere.
+// restoreDrillFailure says why a drill failed: the sentence its failure code
+// names, or the detail the Hub recorded when the code is not one of them.
 func restoreDrillFailure(o store.RestoreDrillOperation) displayText {
 	if o.ErrorDetail == nil {
 		return localized("maintenance.drill.no_detail")
 	}
-	id := "maintenance.drill.failure.other"
 	if o.ErrorCode != nil {
-		if known, ok := restoreDrillFailureIDs[*o.ErrorCode]; ok {
-			id = known
+		if id, ok := restoreDrillFailureIDs[*o.ErrorCode]; ok {
+			return localized(id)
 		}
 	}
-	return chineseSourceText{*o.ErrorDetail, localized(id)}
+	return sourceText(*o.ErrorDetail, localized("maintenance.drill.failure.other"))
 }
 
 // maintenanceRefusalTexts words the refusals of a retention cleanup and a
