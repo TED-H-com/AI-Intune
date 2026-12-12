@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
@@ -213,6 +214,8 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 		"artifact fetch":     canonicalOperatorArtifactFetchRejectionDetail,
 		"deployment":         canonicalOperatorDeploymentRejectionDetail,
 		"profile assignment": storedOperatorProfileAssignmentRejectionDetail,
+		"catalog manifest":   canonicalOperatorCatalogManifestRejectionDetail,
+		"machine profile":    canonicalOperatorMachineProfileRejectionDetail,
 	}
 	written := make(map[string]bool)
 	check := func(family, code, sentence string) {
@@ -831,6 +834,98 @@ func TestOperatorProfileAssignmentReplaysRowsWrittenInChinese(t *testing.T) {
 		}
 		rewriteSuccessLine(t, st, req.IdempotencyKey, "; ", legacyCodeSeparator)
 		replay, err := st.ApplyOperatorMachineProfileAssignment(req, prepare)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorCatalogManifestReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, earlier string
+			replays       bool
+		}{
+			{"earlier wording", "artifact sidecar 與 manifest identity 不一致；修正 manifest 後重新發布", true},
+			{"another code's sentence", "catalog preview 已改變；重新預覽", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				st := newTestStore(t)
+				req := operatorCatalogRequest(t, "catalog-chinese-rejection")
+				verify := func() error { return operatorError(OperatorCodeCatalogArtifactMismatch, "not persisted") }
+				if _, err := st.ApplyOperatorCatalogManifest(req, verify); !isOperatorCode(err, OperatorCodeCatalogArtifactMismatch) {
+					t.Fatalf("first rejection err=%v", err)
+				}
+				rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorCatalogManifestRejectPrefix,
+					OperatorCodeCatalogArtifactMismatch, tc.earlier)
+				_, err := st.ApplyOperatorCatalogManifest(req, verify)
+				if !tc.replays {
+					if !errors.Is(err, ErrCatalogManifestCacheInvalid) {
+						t.Fatalf("replay err=%v, want the cache refused", err)
+					}
+					return
+				}
+				historical, _ := historicalOperatorCatalogManifestRejectionDetail(OperatorCodeCatalogArtifactMismatch)
+				wantReplayedCode(t, err, OperatorCodeCatalogArtifactMismatch, historical)
+			})
+		}
+	})
+	t.Run("success", func(t *testing.T) {
+		st := newTestStore(t)
+		req := operatorCatalogRequest(t, "catalog-chinese-success")
+		if _, err := st.ApplyOperatorCatalogManifest(req, func() error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
+		replay, err := st.ApplyOperatorCatalogManifest(req, func() error { return nil })
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorMachineProfileReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, earlier string
+			replays       bool
+		}{
+			{"earlier wording", "profile package graph 無法解析；修正 package selection", true},
+			{"another code's sentence", "machine profile preview 已改變；重新預覽", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				st := newTestStore(t)
+				req := operatorMachineProfileRequest(t, "profile-chinese-rejection")
+				verify := func(appcatalog.MachineProfile) error {
+					return operatorError(OperatorCodeMachineProfileUnresolvable, "not persisted")
+				}
+				if _, err := st.ApplyOperatorMachineProfile(req, verify); !isOperatorCode(err, OperatorCodeMachineProfileUnresolvable) {
+					t.Fatalf("first rejection err=%v", err)
+				}
+				rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorMachineProfileRejectPrefix,
+					OperatorCodeMachineProfileUnresolvable, tc.earlier)
+				_, err := st.ApplyOperatorMachineProfile(req, verify)
+				if !tc.replays {
+					if !errors.Is(err, ErrMachineProfileCacheInvalid) {
+						t.Fatalf("replay err=%v, want the cache refused", err)
+					}
+					return
+				}
+				historical, _ := historicalOperatorMachineProfileRejectionDetail(OperatorCodeMachineProfileUnresolvable)
+				wantReplayedCode(t, err, OperatorCodeMachineProfileUnresolvable, historical)
+			})
+		}
+	})
+	t.Run("success", func(t *testing.T) {
+		st := newTestStore(t)
+		publishMachineProfileCatalog(t, st)
+		req := operatorMachineProfileRequest(t, "profile-chinese-success")
+		verify := func(appcatalog.MachineProfile) error { return nil }
+		if _, err := st.ApplyOperatorMachineProfile(req, verify); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
+		replay, err := st.ApplyOperatorMachineProfile(req, verify)
 		if err != nil || !replay.Replayed {
 			t.Fatalf("replay=%+v err=%v", replay, err)
 		}

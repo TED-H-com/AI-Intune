@@ -70,11 +70,11 @@ func (s *Store) ApplyOperatorCatalogManifest(req OperatorCatalogManifestRequest,
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorCatalogManifestResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
 		return OperatorCatalogManifestResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 必須是 canonical sha256")
+			OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256.")
 	}
 	audit := operatorCatalogManifestAudit(req)
 
@@ -244,7 +244,7 @@ func (s *Store) rejectOperatorCatalogManifestTx(tx dbTx, req OperatorCatalogMani
 	if !ok {
 		return OperatorCatalogManifestResult{}, errors.New("store: invalid catalog manifest rejection code")
 	}
-	stored := operatorCatalogManifestRejectPrefix + code + "；" + detail
+	stored := rejectionEvidence(operatorCatalogManifestRejectPrefix, code, detail)
 	audit.OK = false
 	audit.Detail = stored
 	if err := s.recordAuditTx(tx, audit); err != nil {
@@ -267,23 +267,23 @@ func (s *Store) rejectOperatorCatalogManifestTx(tx dbTx, req OperatorCatalogMani
 func canonicalOperatorCatalogManifestRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeCatalogManifestInvalid:
-		return "manifest、publisher 或 reason 不合法", true
+		return "The manifest, publisher or reason is invalid.", true
 	case OperatorCodeCatalogAdapterUnsupported:
-		return "manifest adapter 無法執行；選擇支援的 package manifest", true
+		return "The manifest's adapter cannot run. Choose a supported package manifest.", true
 	case OperatorCodeCatalogArtifactUnavailable:
-		return "artifact bytes 未通過完整驗證；重新取得相同 digest 的 artifact", true
+		return "The artifact bytes failed verification. Fetch the artifact with the same digest again.", true
 	case OperatorCodeCatalogArtifactMismatch:
-		return "artifact sidecar 與 manifest identity 不一致；修正 manifest 後重新發布", true
+		return "The artifact sidecar does not match the manifest identity. Fix the manifest, then publish again.", true
 	case OperatorCodeCatalogManifestConflict:
-		return "package identity 已綁定另一份 immutable manifest；改用新版本", true
+		return "This package version is already bound to another immutable manifest. Use a new version.", true
 	case OperatorCodeCatalogCapacity:
-		return "catalog manifest ledger 已達容量上限；停止發布", true
+		return "The catalog manifest ledger is full. Stop publishing.", true
 	case OperatorCodeCatalogPreviewStale:
-		return "catalog preview 已改變；重新預覽", true
+		return "The catalog preview changed. Preview again.", true
 	case OperatorCodeCatalogConfirmationMismatch:
-		return "package confirmation 與 manifest 不一致", true
+		return "The package confirmation does not match the manifest.", true
 	case OperatorCodeCatalogDependencyInvalid:
-		return "選擇已發布且符合 engines.node 的 Node runtime", true
+		return "Choose a published Node runtime that satisfies engines.node.", true
 	default:
 		return "", false
 	}
@@ -292,23 +292,23 @@ func canonicalOperatorCatalogManifestRejectionDetail(code string) (string, bool)
 func historicalOperatorCatalogManifestRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeCatalogManifestInvalid:
-		return "原 manifest publication request 不合法", true
+		return "The original manifest publication request was invalid.", true
 	case OperatorCodeCatalogAdapterUnsupported:
-		return "原 manifest 的 typed adapter 未受支援", true
+		return "The original manifest's typed adapter was not supported.", true
 	case OperatorCodeCatalogArtifactUnavailable:
-		return "原 manifest 對應的 artifact bytes 未通過完整驗證", true
+		return "The artifact bytes for the original manifest failed verification.", true
 	case OperatorCodeCatalogArtifactMismatch:
-		return "原 artifact sidecar 與 manifest identity 不一致", true
+		return "The original artifact sidecar did not match the manifest identity.", true
 	case OperatorCodeCatalogManifestConflict:
-		return "原 package identity 已綁定另一份 immutable manifest", true
+		return "The original package version was already bound to another immutable manifest.", true
 	case OperatorCodeCatalogCapacity:
-		return "原 publication 當時 catalog manifest ledger 已滿", true
+		return "The catalog manifest ledger was full when the original publication arrived.", true
 	case OperatorCodeCatalogPreviewStale:
-		return "原 catalog preview 與 publication request 不一致", true
+		return "The original catalog preview did not match the publication request.", true
 	case OperatorCodeCatalogConfirmationMismatch:
-		return "原 package confirmation 與 manifest 不一致", true
+		return "The original package confirmation did not match the manifest.", true
 	case OperatorCodeCatalogDependencyInvalid:
-		return "原 Node runtime dependency 不符合 package contract", true
+		return "The original Node runtime dependency did not meet the package contract.", true
 	default:
 		return "", false
 	}
@@ -324,29 +324,28 @@ func (s *Store) replayOperatorCatalogManifest(tx dbTx, req OperatorCatalogManife
 ) (OperatorCatalogManifestResult, error) {
 	audit.At = s.now().UTC().Truncate(time.Second)
 	if cached.Operation != operatorCatalogManifestOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
 		audit.OK = false
-		audit.Detail = "idempotency conflict：" + detail
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorCatalogManifestResult{}, fmt.Errorf("store: record catalog manifest idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorCatalogManifestResult{}, fmt.Errorf("store: commit catalog manifest idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, detail)
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorCatalogManifestResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
 		canonical, canonicalOK := canonicalOperatorCatalogManifestRejectionDetail(cached.ErrorCode.String)
 		historical, historicalOK := historicalOperatorCatalogManifestRejectionDetail(cached.ErrorCode.String)
-		wantStored := operatorCatalogManifestRejectPrefix + cached.ErrorCode.String + "；" + canonical
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!canonicalOK || !historicalOK || cached.ErrorDetail.String != wantStored ||
+			!canonicalOK || !historicalOK ||
+			!isRejectionEvidence(cached.ErrorDetail.String, operatorCatalogManifestRejectPrefix, cached.ErrorCode.String, canonical) ||
 			!canonicalArtifactFetchRawTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorCatalogManifestCache(tx, audit)
 		}
-		valid, err := validateOperatorCatalogManifestOriginalAudit(tx, req, cached.CreatedAt, false, wantStored)
+		valid, err := validateOperatorCatalogManifestOriginalAudit(tx, req, cached.CreatedAt, false, cached.ErrorDetail.String)
 		if err != nil {
 			return OperatorCatalogManifestResult{}, err
 		}
@@ -354,7 +353,7 @@ func (s *Store) replayOperatorCatalogManifest(tx dbTx, req OperatorCatalogManife
 			return s.rejectInvalidOperatorCatalogManifestCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorCatalogManifestResult{}, fmt.Errorf("store: record rejected catalog manifest replay audit: %w", err)
 		}
@@ -384,6 +383,10 @@ func (s *Store) replayOperatorCatalogManifest(tx dbTx, req OperatorCatalogManife
 	}
 	valid, err := validateOperatorCatalogManifestOriginalAudit(tx, req, cached.CreatedAt, true,
 		operatorCatalogManifestSuccessDetail(receipt))
+	if err == nil && !valid {
+		valid, err = validateOperatorCatalogManifestOriginalAudit(tx, req, cached.CreatedAt, true,
+			legacyCatalogManifestSuccessDetail(receipt))
+	}
 	if err != nil {
 		return OperatorCatalogManifestResult{}, err
 	}
@@ -451,8 +454,12 @@ func catalogManifestReceiptMatchesRecord(receipt operatorCatalogManifestReceipt,
 }
 
 func operatorCatalogManifestSuccessDetail(receipt operatorCatalogManifestReceipt) string {
-	return fmt.Sprintf("manifest_digest=%s，artifact_sha256=%s，already_published=%t",
-		receipt.ManifestDigest, receipt.ArtifactSHA256, receipt.AlreadyPublished)
+	return catalogManifestSuccessLine(receipt, ", ")
+}
+
+func catalogManifestSuccessLine(receipt operatorCatalogManifestReceipt, separator string) string {
+	return fmt.Sprintf("manifest_digest=%s%sartifact_sha256=%s%salready_published=%t",
+		receipt.ManifestDigest, separator, receipt.ArtifactSHA256, separator, receipt.AlreadyPublished)
 }
 
 func validateOperatorCatalogManifestOriginalAudit(tx dbTx, req OperatorCatalogManifestRequest,
@@ -529,11 +536,11 @@ func (s *Store) ApplyOperatorMachineProfile(req OperatorMachineProfileRequest,
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorMachineProfileResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
 		return OperatorMachineProfileResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 必須是 canonical sha256")
+			OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256.")
 	}
 	audit := operatorMachineProfileAudit(req)
 
@@ -737,7 +744,7 @@ func (s *Store) rejectOperatorMachineProfileTx(tx dbTx, req OperatorMachineProfi
 	if !ok {
 		return OperatorMachineProfileResult{}, errors.New("store: invalid machine profile rejection code")
 	}
-	stored := operatorMachineProfileRejectPrefix + code + "；" + detail
+	stored := rejectionEvidence(operatorMachineProfileRejectPrefix, code, detail)
 	audit.OK = false
 	audit.Detail = stored
 	if err := s.recordAuditTx(tx, audit); err != nil {
@@ -760,23 +767,23 @@ func (s *Store) rejectOperatorMachineProfileTx(tx dbTx, req OperatorMachineProfi
 func canonicalOperatorMachineProfileRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeMachineProfileInvalid:
-		return "profile、publisher 或 reason 不合法；修正後重新發布", true
+		return "The profile, publisher or reason is invalid. Fix it, then publish again.", true
 	case OperatorCodeMachineProfileUnresolvable:
-		return "profile package graph 無法解析；修正 package selection", true
+		return "The profile's package graph cannot be resolved. Fix the package selection.", true
 	case OperatorCodeMachineProfileConflict:
-		return "profile identity 已綁定另一份 immutable profile；增加 revision", true
+		return "This profile revision is already bound to another immutable profile. Increase the revision.", true
 	case OperatorCodeMachineProfileCapacity:
-		return "machine profile ledger 已達容量上限；停止發布", true
+		return "The machine profile ledger is full. Stop publishing.", true
 	case OperatorCodeCatalogAdapterUnsupported:
-		return "profile 包含無法執行的 manifest adapter；選擇支援的 package", true
+		return "The profile includes a manifest adapter that cannot run. Choose a supported package.", true
 	case OperatorCodeCatalogArtifactUnavailable:
-		return "profile artifact bytes 未通過完整驗證；重新取得相同 digest 的 artifact", true
+		return "The profile's artifact bytes failed verification. Fetch the artifact with the same digest again.", true
 	case OperatorCodeCatalogArtifactMismatch:
-		return "profile artifact sidecar 與 manifest identity 不一致；修正 package manifest", true
+		return "The profile's artifact sidecar does not match the manifest identity. Fix the package manifest.", true
 	case OperatorCodeMachineProfilePreviewStale:
-		return "machine profile preview 已改變；重新預覽", true
+		return "The machine profile preview changed. Preview again.", true
 	case OperatorCodeMachineProfileConfirmationMismatch:
-		return "profile confirmation 與 publication 不一致", true
+		return "The profile confirmation does not match the publication.", true
 	default:
 		return "", false
 	}
@@ -785,23 +792,23 @@ func canonicalOperatorMachineProfileRejectionDetail(code string) (string, bool) 
 func historicalOperatorMachineProfileRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeMachineProfileInvalid:
-		return "原 machine profile publication request 不合法", true
+		return "The original machine profile publication request was invalid.", true
 	case OperatorCodeMachineProfileUnresolvable:
-		return "原 profile package graph 無法解析", true
+		return "The original profile's package graph could not be resolved.", true
 	case OperatorCodeMachineProfileConflict:
-		return "原 profile identity 已綁定另一份 immutable profile", true
+		return "The original profile revision was already bound to another immutable profile.", true
 	case OperatorCodeMachineProfileCapacity:
-		return "原 publication 當時 machine profile ledger 已滿", true
+		return "The machine profile ledger was full when the original publication arrived.", true
 	case OperatorCodeCatalogAdapterUnsupported:
-		return "原 profile 包含無法執行的 manifest adapter", true
+		return "The original profile included a manifest adapter that cannot run.", true
 	case OperatorCodeCatalogArtifactUnavailable:
-		return "原 profile artifact bytes 未通過完整驗證", true
+		return "The original profile's artifact bytes failed verification.", true
 	case OperatorCodeCatalogArtifactMismatch:
-		return "原 profile artifact sidecar 與 manifest identity 不一致", true
+		return "The original profile's artifact sidecar did not match the manifest identity.", true
 	case OperatorCodeMachineProfilePreviewStale:
-		return "原 machine profile preview 與 publication request 不一致", true
+		return "The original machine profile preview did not match the publication request.", true
 	case OperatorCodeMachineProfileConfirmationMismatch:
-		return "原 profile confirmation 與 publication 不一致", true
+		return "The original profile confirmation did not match the publication.", true
 	default:
 		return "", false
 	}
@@ -817,29 +824,28 @@ func (s *Store) replayOperatorMachineProfile(tx dbTx, req OperatorMachineProfile
 ) (OperatorMachineProfileResult, error) {
 	audit.At = s.now().UTC().Truncate(time.Second)
 	if cached.Operation != operatorMachineProfileOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
 		audit.OK = false
-		audit.Detail = "idempotency conflict：" + detail
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineProfileResult{}, fmt.Errorf("store: record machine profile idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorMachineProfileResult{}, fmt.Errorf("store: commit machine profile idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, detail)
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorMachineProfileResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
 		canonical, canonicalOK := canonicalOperatorMachineProfileRejectionDetail(cached.ErrorCode.String)
 		historical, historicalOK := historicalOperatorMachineProfileRejectionDetail(cached.ErrorCode.String)
-		wantStored := operatorMachineProfileRejectPrefix + cached.ErrorCode.String + "；" + canonical
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!canonicalOK || !historicalOK || cached.ErrorDetail.String != wantStored ||
+			!canonicalOK || !historicalOK ||
+			!isRejectionEvidence(cached.ErrorDetail.String, operatorMachineProfileRejectPrefix, cached.ErrorCode.String, canonical) ||
 			!canonicalArtifactFetchRawTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorMachineProfileCache(tx, audit)
 		}
-		valid, err := validateOperatorMachineProfileOriginalAudit(tx, req, cached.CreatedAt, false, wantStored)
+		valid, err := validateOperatorMachineProfileOriginalAudit(tx, req, cached.CreatedAt, false, cached.ErrorDetail.String)
 		if err != nil {
 			return OperatorMachineProfileResult{}, err
 		}
@@ -847,7 +853,7 @@ func (s *Store) replayOperatorMachineProfile(tx dbTx, req OperatorMachineProfile
 			return s.rejectInvalidOperatorMachineProfileCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorMachineProfileResult{}, fmt.Errorf("store: record rejected machine profile replay audit: %w", err)
 		}
@@ -877,6 +883,10 @@ func (s *Store) replayOperatorMachineProfile(tx dbTx, req OperatorMachineProfile
 	}
 	valid, err := validateOperatorMachineProfileOriginalAudit(tx, req, cached.CreatedAt, true,
 		operatorMachineProfileSuccessDetail(receipt))
+	if err == nil && !valid {
+		valid, err = validateOperatorMachineProfileOriginalAudit(tx, req, cached.CreatedAt, true,
+			legacyMachineProfileSuccessDetail(receipt))
+	}
 	if err != nil {
 		return OperatorMachineProfileResult{}, err
 	}
@@ -942,7 +952,11 @@ func machineProfileReceiptMatchesRecord(receipt operatorMachineProfileReceipt, r
 }
 
 func operatorMachineProfileSuccessDetail(receipt operatorMachineProfileReceipt) string {
-	return fmt.Sprintf("profile_digest=%s，already_published=%t", receipt.ProfileDigest, receipt.AlreadyPublished)
+	return machineProfileSuccessLine(receipt, ", ")
+}
+
+func machineProfileSuccessLine(receipt operatorMachineProfileReceipt, separator string) string {
+	return fmt.Sprintf("profile_digest=%s%salready_published=%t", receipt.ProfileDigest, separator, receipt.AlreadyPublished)
 }
 
 func validateOperatorMachineProfileOriginalAudit(tx dbTx, req OperatorMachineProfileRequest,

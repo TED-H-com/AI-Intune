@@ -140,6 +140,28 @@ var legacyText = map[string]string{
 	"The agent has not reported whether it runs jobs.": "agent 尚未回報工作單執行狀態",
 	"The agent does not run jobs.":                     "agent 工作單執行未啟用",
 	profileReplacementRequiredDetail:                   "目前已有不同 profile；請使用 replacement workflow",
+
+	// Catalog manifest publication.
+	"The manifest, publisher or reason is invalid.":                                                    "manifest、publisher 或 reason 不合法",
+	"The manifest's adapter cannot run. Choose a supported package manifest.":                          "manifest adapter 無法執行；選擇支援的 package manifest",
+	"The artifact bytes failed verification. Fetch the artifact with the same digest again.":           "artifact bytes 未通過完整驗證；重新取得相同 digest 的 artifact",
+	"The artifact sidecar does not match the manifest identity. Fix the manifest, then publish again.": "artifact sidecar 與 manifest identity 不一致；修正 manifest 後重新發布",
+	"This package version is already bound to another immutable manifest. Use a new version.":          "package identity 已綁定另一份 immutable manifest；改用新版本",
+	"The catalog manifest ledger is full. Stop publishing.":                                            "catalog manifest ledger 已達容量上限；停止發布",
+	"The catalog preview changed. Preview again.":                                                      "catalog preview 已改變；重新預覽",
+	"The package confirmation does not match the manifest.":                                            "package confirmation 與 manifest 不一致",
+	"Choose a published Node runtime that satisfies engines.node.":                                     "選擇已發布且符合 engines.node 的 Node runtime",
+
+	// Machine profile publication.
+	"The profile, publisher or reason is invalid. Fix it, then publish again.":                         "profile、publisher 或 reason 不合法；修正後重新發布",
+	"The profile's package graph cannot be resolved. Fix the package selection.":                       "profile package graph 無法解析；修正 package selection",
+	"This profile revision is already bound to another immutable profile. Increase the revision.":      "profile identity 已綁定另一份 immutable profile；增加 revision",
+	"The machine profile ledger is full. Stop publishing.":                                             "machine profile ledger 已達容量上限；停止發布",
+	"The profile includes a manifest adapter that cannot run. Choose a supported package.":             "profile 包含無法執行的 manifest adapter；選擇支援的 package",
+	"The profile's artifact bytes failed verification. Fetch the artifact with the same digest again.": "profile artifact bytes 未通過完整驗證；重新取得相同 digest 的 artifact",
+	"The profile's artifact sidecar does not match the manifest identity. Fix the package manifest.":   "profile artifact sidecar 與 manifest identity 不一致；修正 package manifest",
+	"The machine profile preview changed. Preview again.":                                              "machine profile preview 已改變；重新預覽",
+	"The profile confirmation does not match the publication.":                                         "profile confirmation 與 publication 不一致",
 }
 
 // legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
@@ -194,4 +216,16 @@ func legacyOperatorDeploymentSuccessDetail(receipt operatorDeploymentReceipt) st
 // machine profile assignment as the Store wrote it before.
 func legacyOperatorProfileAssignmentSuccessDetail(receipt operatorProfileAssignmentReceipt) string {
 	return profileAssignmentSuccessLine(receipt, legacyCodeSeparator)
+}
+
+// legacyCatalogManifestSuccessDetail is the success line of a catalog
+// manifest publication as the Store wrote it before.
+func legacyCatalogManifestSuccessDetail(receipt operatorCatalogManifestReceipt) string {
+	return catalogManifestSuccessLine(receipt, legacyFieldSeparator)
+}
+
+// legacyMachineProfileSuccessDetail is the success line of a machine profile
+// publication as the Store wrote it before.
+func legacyMachineProfileSuccessDetail(receipt operatorMachineProfileReceipt) string {
+	return machineProfileSuccessLine(receipt, legacyFieldSeparator)
 }
