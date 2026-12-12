@@ -216,29 +216,19 @@ func main() {
 		}
 		switch command {
 		case "add-admin":
-			if err := runAdminPasswordCommand("add-admin", os.Args[2:], os.Stdin); err != nil {
-				log.Fatal(err)
-			}
+			exitUnlessHelp(runAdminPasswordCommand("add-admin", os.Args[2:], os.Stdin))
 			return
 		case "set-email", "rename-user", "disable-user", "enable-user":
-			if err := runUserCommand(command, os.Args[2:]); err != nil {
-				log.Fatal(err)
-			}
+			exitUnlessHelp(runUserCommand(command, os.Args[2:]))
 			return
 		case "bootstrap-admin":
-			if err := runBootstrapAdmin(os.Args[2:], os.Stdin); err != nil {
-				log.Fatal(err)
-			}
+			exitUnlessHelp(runBootstrapAdmin(os.Args[2:], os.Stdin))
 			return
 		case "regenerate-recovery-codes":
-			if err := runRegenerateRecoveryCodes(os.Args[2:], os.Stdout); err != nil {
-				log.Fatal(err)
-			}
+			exitUnlessHelp(runRegenerateRecoveryCodes(os.Args[2:], os.Stdout))
 			return
 		case "reset-admin-password":
-			if err := runResetAdminPassword(os.Args[2:], os.Stdin); err != nil {
-				log.Fatal(err)
-			}
+			exitUnlessHelp(runResetAdminPassword(os.Args[2:], os.Stdin))
 			return
 		case "enroll-token":
 			cmdEnrollToken(os.Args[2:])
@@ -316,6 +306,10 @@ func main() {
 			cmdCompliance(os.Args[2:])
 			return
 		case "version":
+			if len(os.Args) > 2 && isHelpArg(os.Args[2]) {
+				fmt.Println("Usage: clawctl-hub version\n  Print the Hub version.")
+				return
+			}
 			fmt.Println(version)
 			return
 		case "notify-check":
@@ -479,6 +473,20 @@ func writeHubUsage(flags *flag.FlagSet) {
 	_ = table.Flush()
 	fmt.Fprint(out, "\nRun clawctl-hub COMMAND --help to see its options.\n\nFlags:\n")
 	flags.PrintDefaults()
+}
+
+// isHelpArg reports a request for a command's usage in place of its
+// subcommand, as `clawctl-hub COMMAND --help` from the top-level help.
+func isHelpArg(arg string) bool {
+	return arg == "-h" || arg == "-help" || arg == "--help"
+}
+
+// exitUnlessHelp ends a command that returned err. A help request already
+// printed the usage, so it exits 0.
+func exitUnlessHelp(err error) {
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
+		log.Fatal(err)
+	}
 }
 
 // rejectUnexpectedServePositionals runs after flag parsing but before Store.Open.

@@ -23,9 +23,12 @@ import (
 )
 
 func cmdDeployment(argv []string) {
-	if len(argv) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub deployment preview|create|list|show|continue|retry|abandon")
-		log.Fatal("deployment: must specify subcommand")
+	if len(argv) == 0 || isHelpArg(argv[0]) {
+		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub deployment preview|create|list|show|continue|retry|abandon\n  Run clawctl-hub deployment SUBCOMMAND --help to see its options.")
+		if len(argv) == 0 {
+			log.Fatal("deployment: must specify subcommand")
+		}
+		return
 	}
 	switch argv[0] {
 	case "preview", "list", "show":

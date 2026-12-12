@@ -21,9 +21,12 @@ func artifactsDirFor(dbPath string) string {
 }
 
 func cmdArtifact(argv []string) {
-	if len(argv) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub artifact fetch|list|show [flags]")
-		os.Exit(2)
+	if len(argv) == 0 || isHelpArg(argv[0]) {
+		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub artifact fetch|list|show [flags]\n  Run clawctl-hub artifact SUBCOMMAND --help to see its options.")
+		if len(argv) == 0 {
+			os.Exit(2)
+		}
+		return
 	}
 	switch argv[0] {
 	case "fetch":

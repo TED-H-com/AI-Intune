@@ -31,9 +31,12 @@ func runVerifierCommand(ctx context.Context, argv []string, out, errOut io.Write
 func runVerifierCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer,
 	deps machineCommandDeps,
 ) error {
-	if len(argv) == 0 {
+	if len(argv) == 0 || isHelpArg(argv[0]) {
 		writeVerifierUsage(errOut)
-		return errors.New("verifier: must specify list, show, register, revoke, or assign")
+		if len(argv) == 0 {
+			return errors.New("verifier: must specify list, show, register, revoke, or assign")
+		}
+		return flag.ErrHelp
 	}
 	switch argv[0] {
 	case "list":
