@@ -23,7 +23,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // ToolRuntime 是「正在跑的那一份，跟我量版號的那一份，是什麼關係」。

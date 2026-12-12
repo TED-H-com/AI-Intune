@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestDailyReportCLIDiscoversTheRunningHubWithoutTouchingSQLite(t *testing.T) {

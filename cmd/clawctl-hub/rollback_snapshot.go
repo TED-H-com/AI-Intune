@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/ledgerlock"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/ledgerlock"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"golang.org/x/sys/unix"
 )
 

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/teddashh/AI-Intune/internal/channels"
-	"github.com/teddashh/AI-Intune/internal/secrets"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // TestChannel records intent before delivery and a fixed-text outcome afterward.

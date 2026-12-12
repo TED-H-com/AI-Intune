@@ -41,9 +41,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/processenv"
-	"github.com/teddashh/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
 )
 
 const (

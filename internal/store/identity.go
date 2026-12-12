@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // identityRowsQueryer is implemented by both *sql.DB and *sql.Tx. Keeping the

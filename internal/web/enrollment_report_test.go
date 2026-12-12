@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // enrollmentPageFleet 造出一台已納管、一台票過期沒用、一台已退役。

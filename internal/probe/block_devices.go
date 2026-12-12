@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 type lsDevice struct {

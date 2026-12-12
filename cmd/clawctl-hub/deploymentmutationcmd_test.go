@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestDeploymentCreateCLIHTTPFreshAndCanonicalReplay(t *testing.T) {

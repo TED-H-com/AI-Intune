@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 const DefaultOfflineAlertMinutes = 10

@@ -3,16 +3,16 @@ package web
 import (
 	"errors"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agenthub"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 這個 console 的寫入路徑。

@@ -10,8 +10,8 @@ import (
 	"log"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 type MachineAssignedUserRequest struct {

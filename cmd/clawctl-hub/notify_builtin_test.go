@@ -21,7 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/teddashh/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
 )
 
 const (

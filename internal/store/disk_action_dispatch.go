@@ -6,11 +6,11 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 // ConfigureDiskManifestSigningKey is process configuration, never an operator

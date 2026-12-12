@@ -6,9 +6,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 裝置動作目錄。

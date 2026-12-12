@@ -10,14 +10,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"io"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 func TestNodeSatisfiesRange(t *testing.T) {

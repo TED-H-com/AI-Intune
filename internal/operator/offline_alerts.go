@@ -1,6 +1,6 @@
 package operator
 
-import "github.com/teddashh/AI-Intune/internal/store"
+import "github.com/TED-H-com/AI-Intune/internal/store"
 
 func (s *Service) OfflineAlertSettings() (store.OfflineAlertSettings, error) {
 	return s.store.OfflineAlertSettings()

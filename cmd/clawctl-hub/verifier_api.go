@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // verifierAuthed is the third producer plane's middleware. It resolves a

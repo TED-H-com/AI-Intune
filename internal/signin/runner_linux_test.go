@@ -5,7 +5,7 @@ package signin
 import (
 	"context"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"io"
 	"os"
 	"os/exec"

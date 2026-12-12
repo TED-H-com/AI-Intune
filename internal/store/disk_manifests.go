@@ -6,14 +6,14 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/diskreport"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 const QuarantineTTL = 7 * 24 * time.Hour

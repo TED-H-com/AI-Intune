@@ -3,7 +3,7 @@ package operator
 import (
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
 )
 
 func TestComplianceGraceLabelNamesEveryOperatorFacingStep(t *testing.T) {

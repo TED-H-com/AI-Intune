@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"io"
 	"strings"
 	"time"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 const (

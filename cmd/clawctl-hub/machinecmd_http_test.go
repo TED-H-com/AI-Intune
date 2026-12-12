@@ -16,9 +16,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/ledgerlock"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/ledgerlock"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestMachineRenameCLIHTTPPreviewApplyAndReplayNeverTouchDB(t *testing.T) {

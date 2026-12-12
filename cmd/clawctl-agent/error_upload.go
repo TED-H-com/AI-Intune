@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/errlog"
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 )
 
 const (

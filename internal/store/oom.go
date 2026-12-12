@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // RecentOOMKills bounds both historical reads and event count; overlap is deduplicated.

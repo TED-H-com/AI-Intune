@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/totp"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 func TestServiceTokenBoundary(t *testing.T) {

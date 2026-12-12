@@ -1,6 +1,6 @@
 package main
 
-import "github.com/teddashh/AI-Intune/internal/agentlink"
+import "github.com/TED-H-com/AI-Intune/internal/agentlink"
 
 // installOperatorTerminalSessionCloser wires the process-lifetime operator
 // service to the registry the Hub and the web server already share.

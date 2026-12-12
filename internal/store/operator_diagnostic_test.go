@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 func diagnosticNoopFixture(t *testing.T) (*Store, string, time.Time) {

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/maintenance"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/maintenance"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 )
 
 // diskCleanTools is the disk-clean part of the catalog. id and idem are the

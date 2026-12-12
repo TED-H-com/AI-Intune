@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 func TestRegistryReturnsDefensiveDeterministicCopies(t *testing.T) {

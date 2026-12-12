@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 func (s *Server) downloadKeyedInstaller(w http.ResponseWriter, r *http.Request) {

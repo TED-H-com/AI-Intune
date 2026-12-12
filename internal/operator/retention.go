@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type RetentionStatus = store.OperatorRetentionStatus

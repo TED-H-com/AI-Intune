@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func (h *hub) sendSignin(machine string, c model.SigninCommand) error {

@@ -1,13 +1,13 @@
 package web
 
 import (
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // 註冊上限的畫面：這個 Hub 還收不收得下一台。

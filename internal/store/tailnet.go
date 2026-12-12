@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 // tailnet 忽略清單 —— 「這台我知道，我不打算納管」。

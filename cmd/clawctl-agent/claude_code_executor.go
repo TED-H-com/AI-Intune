@@ -16,9 +16,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const maxClaudeCodeArtifactBytes = int64(3 << 30)

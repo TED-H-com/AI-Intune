@@ -3,8 +3,8 @@ package web
 import (
 	"context"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/channels"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"time"
 )
 

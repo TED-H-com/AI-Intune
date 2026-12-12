@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
-	"github.com/teddashh/AI-Intune/internal/scrubguard"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scrubguard"
 )
 
 // HistoryLimit bounds failure streak reads per target. A full page is a lower bound.

@@ -1,8 +1,8 @@
 package store
 
 import (
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/totp"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
 	"strings"
 	"testing"
 	"time"

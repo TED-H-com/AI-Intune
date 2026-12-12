@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 var evNow = time.Date(2026, 9, 4, 21, 0, 0, 0, time.UTC)

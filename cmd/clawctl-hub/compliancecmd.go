@@ -12,8 +12,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 )
 
 func cmdCompliance(argv []string) {

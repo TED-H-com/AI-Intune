@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/teddashh/AI-Intune/internal/secrets"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/secrets"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // TestSecret records intent before resolution and only a fixed-text outcome.

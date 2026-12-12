@@ -3,11 +3,11 @@ package store
 import (
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/schedulecron"
-	"github.com/teddashh/AI-Intune/internal/scheduledcheck"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/schedulecron"
+	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // ScheduledChecks optionally limits results to enabled schedules. Manual runs and unrelated jobs

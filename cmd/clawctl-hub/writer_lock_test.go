@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/ledgerlock"
+	"github.com/TED-H-com/AI-Intune/internal/ledgerlock"
 )
 
 // The listener still comes first so an unowned Tailscale address cannot touch

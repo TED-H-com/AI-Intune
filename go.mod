@@ -1,4 +1,4 @@
-module github.com/teddashh/AI-Intune
+module github.com/TED-H-com/AI-Intune
 
 go 1.27.5
 

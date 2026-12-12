@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scrubguard"
+	"github.com/TED-H-com/AI-Intune/internal/scrubguard"
 )
 
 // MachineSafeResult is a detached JSON projection: no source-only fields or

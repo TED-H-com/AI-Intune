@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
+	"github.com/TED-H-com/AI-Intune/internal/batremote"
 	"github.com/coder/websocket"
-	"github.com/teddashh/AI-Intune/internal/agentrelay"
-	"github.com/teddashh/AI-Intune/internal/batremote"
 )
 
 func TestTerminalRecordReap(t *testing.T) {

@@ -1,6 +1,6 @@
 package store
 
-import "github.com/teddashh/AI-Intune/internal/boundedtext"
+import "github.com/TED-H-com/AI-Intune/internal/boundedtext"
 
 func validAuditReason(reason string) bool {
 	_, err := boundedtext.Reason(reason)

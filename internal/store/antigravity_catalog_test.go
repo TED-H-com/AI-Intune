@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func TestApplyOperatorArtifactFetchAcceptsAntigravityBundleBudget(t *testing.T) {

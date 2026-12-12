@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 )
 
 // cmdEnrollmentLimit 回答「這個 Hub 還收不收得下一台」，並且改得動那個答案。

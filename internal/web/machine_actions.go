@@ -1,7 +1,7 @@
 package web
 
 import (
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // 單機頁的動作目錄。

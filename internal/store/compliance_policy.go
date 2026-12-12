@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
 )
 
 var (

@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/operatorendpoint"
+	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
 )
 
 // loopbackHosts are the only plain-HTTP Hub hosts outside a tailnet. Traffic

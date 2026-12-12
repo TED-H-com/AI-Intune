@@ -3,7 +3,7 @@ package probe
 import (
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 const darwinSystemVersionFixture = `<?xml version="1.0" encoding="UTF-8"?>

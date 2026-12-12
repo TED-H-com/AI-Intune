@@ -11,7 +11,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 var (

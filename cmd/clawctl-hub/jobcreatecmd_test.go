@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 )
 
 func TestJobCreateCLIUsesHTTPPreviewApplyAndReplay(t *testing.T) {

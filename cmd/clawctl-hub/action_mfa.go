@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/localauth"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/localauth"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 var actionMFAForm = web.NewAccountTemplate("step-up", `{{template "account-head" "Confirm your identity"}}<h1>Confirm your identity</h1><p>{{.Why}}</p>{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}<form method="post" action="{{.Action}}">{{range $key,$values := .Fields}}{{range $values}}<input type="hidden" name="{{$key}}" value="{{.}}">{{end}}{{end}}<label>Current password <input type="password" name="password" required maxlength="256" autocomplete="current-password"></label><label>Authenticator code <input name="code" required maxlength="6" autocomplete="one-time-code"></label><button>Confirm and continue</button></form>{{template "account-foot" .}}`)

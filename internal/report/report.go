@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scheduledcheck"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // MaxLines 是早報的行數上限。
