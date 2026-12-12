@@ -16,7 +16,6 @@ import (
 // Chinese. The list only shrinks: convert a file, then delete its line.
 var storeFilesNotYetEnglish = map[string]bool{
 	"operator_catalog.go":            true,
-	"operator_deployment.go":         true,
 	"operator_profile_assignment.go": true,
 }
 

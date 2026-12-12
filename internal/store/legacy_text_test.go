@@ -211,6 +211,7 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 		"retention cleanup": canonicalOperatorRetentionRejectionDetail,
 		"restore drill":     restoreDrillRejectionDetail,
 		"artifact fetch":    canonicalOperatorArtifactFetchRejectionDetail,
+		"deployment":        canonicalOperatorDeploymentRejectionDetail,
 	}
 	written := make(map[string]bool)
 	check := func(family, code, sentence string) {
@@ -219,6 +220,9 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 		if !ok {
 			t.Errorf("%s %s: %q has no earlier form in legacyText", family, code, sentence)
 			return
+		}
+		if legacy == sentence && !containsChineseText(sentence) {
+			return // already English then; only the separator was fullwidth
 		}
 		if !containsChineseText(legacy) || containsChineseText(sentence) {
 			t.Errorf("%s %s: legacyText[%q] = %q, want an English key and the earlier Chinese sentence",
@@ -676,6 +680,74 @@ func TestOperatorArtifactFetchReplaysRowsWrittenInChinese(t *testing.T) {
 		}
 		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
 		replay, err := st.ApplyOperatorArtifactFetch(req, prepare)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
+}
+
+func TestOperatorDeploymentReplaysRowsWrittenInChinese(t *testing.T) {
+	reject := func(t *testing.T, code, earlierSentence string) error {
+		t.Helper()
+		st := rolloutStore(t)
+		st.nowFn = func() time.Time { return time.Date(2026, 9, 8, 13, 30, 0, 0, time.UTC) }
+		req := OperatorDeploymentRequest{
+			PreviewDigest: operatorDeploymentTestPreviewDigest, IdempotencyKey: "deployment-chinese-rejection",
+			ConfirmChannel: "canary", ConfirmVersion: "2026.9.2",
+			RequestDigest: "sha256:chinese-rejection", Audit: AuditEntry{SourceAddr: "test", Reason: "reject me"},
+		}
+		prepare := func() (OperatorDeploymentPrepared, error) {
+			return OperatorDeploymentPrepared{}, &OperatorRequestError{Code: code}
+		}
+		if _, err := st.ApplyOperatorDeploymentCreate(req, prepare); !isOperatorCode(err, code) {
+			t.Fatalf("first rejection err=%v", err)
+		}
+		rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorDeploymentRejectPrefix, code, earlierSentence)
+		_, err := st.ApplyOperatorDeploymentCreate(req, prepare)
+		return err
+	}
+	historical := func(code string) string {
+		detail, _ := historicalOperatorDeploymentRejectionDetail(code)
+		return detail
+	}
+	t.Run("earlier wording", func(t *testing.T) {
+		err := reject(t, OperatorCodeDeploymentPreviewStale,
+			"preview_digest 或 deployment/material/target snapshot 已變更；請重新預覽")
+		wantReplayedCode(t, err, OperatorCodeDeploymentPreviewStale, historical(OperatorCodeDeploymentPreviewStale))
+	})
+	t.Run("sentence that was already English", func(t *testing.T) {
+		err := reject(t, OperatorCodeDeploymentContinueRefused, deploymentContinueRefusedDetail)
+		wantReplayedCode(t, err, OperatorCodeDeploymentContinueRefused, historical(OperatorCodeDeploymentContinueRefused))
+	})
+	t.Run("another code's sentence", func(t *testing.T) {
+		err := reject(t, OperatorCodeDeploymentPreviewStale, "找不到指定的 deployment")
+		if err == nil || !strings.Contains(err.Error(), "idempotency cache is invalid") {
+			t.Fatalf("replay err=%v, want the cache refused", err)
+		}
+	})
+	t.Run("success", func(t *testing.T) {
+		st := rolloutStore(t)
+		st.nowFn = func() time.Time { return time.Date(2026, 9, 8, 14, 0, 0, 0, time.UTC) }
+		addRolloutMachine(t, st, "create-target", "create-target", true)
+		prepared := OperatorDeploymentPrepared{
+			CurrentPreviewDigest: operatorDeploymentTestPreviewDigest,
+			Deployment: NewDeployment{
+				Channel: "canary", ResourceKind: "openclaw", ResourceID: "openclaw",
+				Spec: rolloutTestOpenClawSpec, BatchSize: 1, CreatedBy: "operator-test",
+				Targets: []NewDeploymentTarget{{MachineID: "create-target", BatchNo: 1}},
+			},
+		}
+		req := OperatorDeploymentRequest{
+			PreviewDigest: prepared.CurrentPreviewDigest, IdempotencyKey: "deployment-chinese-success",
+			ConfirmChannel: "canary", ConfirmVersion: "2026.9.2",
+			RequestDigest: "sha256:chinese-success", Audit: AuditEntry{SourceAddr: "test", Reason: "roll out"},
+		}
+		prepare := func() (OperatorDeploymentPrepared, error) { return prepared, nil }
+		if _, err := st.ApplyOperatorDeploymentCreate(req, prepare); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, "; ", legacyCodeSeparator)
+		replay, err := st.ApplyOperatorDeploymentCreate(req, prepare)
 		if err != nil || !replay.Replayed {
 			t.Fatalf("replay=%+v err=%v", replay, err)
 		}

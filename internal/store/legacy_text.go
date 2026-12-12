@@ -108,6 +108,21 @@ var legacyText = map[string]string{
 	"The artifact metadata could not be prepared. Retry with a new idempotency key.": "artifact metadata 無法準備；請使用新的 idempotency key 重試",
 	"The registry metadata identity changed. Preview again.":                         "registry metadata identity 已改變；請重新預覽",
 	"A fetch for the same artifact version or metadata identity is already active.":  "同一 artifact 版本或 metadata identity 已有 active fetch",
+
+	// Deployment control.
+	"preview_digest or the deployment, material or target snapshot changed. Preview again.":                                      "preview_digest 或 deployment/material/target snapshot 已變更；請重新預覽",
+	"expected_control_revision and expected_opened_batch are required. Reload the deployment.":                                   "expected_control_revision 與 expected_opened_batch 不可省略；請重新讀取 deployment",
+	"The deployment control revision or opened batch is not what the request expected. Reload the deployment and preview again.": "deployment control revision 或 opened batch 不符合 request 預期；請重新讀取並預覽",
+	"Deployment not found.": "找不到指定的 deployment",
+	"The deployment is not paused, so it cannot be continued, retried or abandoned.":           "deployment 不是可 continue/retry/abandon 的 paused 狀態",
+	"The deployment still has jobs that have not finished, so this control action cannot run.": "deployment 仍有未終態 job；不能執行這個控制動作",
+	"The deployment has no targets that ended in failure to retry.":                            "deployment 沒有可 retry 的終態失敗 targets",
+	"No machine can be planned right now. Resolve the exclusion reasons, then preview again.":  "目前沒有可排進計畫的機器；請處理排除原因後再預覽",
+	"The stable promotion safety gate refuses this deployment action right now.":               "stable promotion safety gate 目前拒絕這個 deployment 動作",
+	"The typed confirmation does not match the deployment the action targets.":                 "deployment typed confirmation 與操作目標不符",
+	"deployment channel must be canary or stable.":                                             "deployment channel 只接受 canary 或 stable",
+	// Already English then; only its separator was fullwidth.
+	deploymentContinueRefusedDetail: deploymentContinueRefusedDetail,
 }
 
 // legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
@@ -150,4 +165,10 @@ func legacyVerifierRevocationSuccessDetail(receipt operatorVerifierRevocationRec
 // as the Store wrote it before.
 func legacyArtifactFetchSuccessDetail(receipt operatorArtifactFetchReceipt) string {
 	return artifactFetchSuccessLine(receipt, legacyFieldSeparator)
+}
+
+// legacyOperatorDeploymentSuccessDetail is the success line of a deployment
+// action as the Store wrote it before.
+func legacyOperatorDeploymentSuccessDetail(receipt operatorDeploymentReceipt) string {
+	return deploymentSuccessLine(receipt, legacyCodeSeparator)
 }
