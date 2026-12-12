@@ -3159,7 +3159,7 @@ func TestMachinePageShowsOpenClawInstallFacts(t *testing.T) {
 // 而沒有名字的空白會被讀成「那一欄不重要」，不是「我們還不知道」。
 func TestTicketPageKeepsReportFocusedOnRecordedFields(t *testing.T) {
 	s, _ := newServer(t)
-	body := stripTags(get(t, s, "/reports/tickets"))
+	body := stripTags(getInLanguage(t, s, "/reports/tickets", "zh-Hant"))
 
 	for _, want := range []string{"報到率", "provider", "距上次跑完", "有錯誤的回合"} {
 		if !strings.Contains(body, want) {
@@ -3181,7 +3181,7 @@ func TestLowReportingRateBlocksSchedulingTalk(t *testing.T) {
 	for _, n := range []string{"sampleagent1", "sampleagent2", "sampleagent3", "sampleagent4"} {
 		enroll(t, st, n, time.Now().UTC().Add(-time.Hour))
 	}
-	body := stripTags(get(t, s, "/reports/tickets"))
+	body := stripTags(getInLanguage(t, s, "/reports/tickets", "zh-Hant"))
 	if !strings.Contains(body, "調度分析停用") {
 		t.Errorf("報到率只有五分之一還照常顯示 —— 那張表的每個結論都是抽樣偏誤\n%s",
 			around(body, "報到率"))

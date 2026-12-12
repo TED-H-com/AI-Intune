@@ -1,0 +1,133 @@
+package web
+
+import (
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/store"
+)
+
+// TestTicketPagesRenderInTheRequestLanguage walks ticket usage and the pages
+// that used to pair Traditional Chinese with English labels, in each locale.
+// Each page must say which language it is in and show nothing from the other
+// language apart from data such as device names and agent output.
+func TestTicketPagesRenderInTheRequestLanguage(t *testing.T) {
+	for _, test := range []struct{ acceptLanguage, tag string }{
+		{"en-US,en;q=0.9", "en"},
+		{"zh-TW,zh;q=0.9", "zh-Hant"},
+	} {
+		t.Run(test.tag, func(t *testing.T) {
+			locale := navigationLocale(test.tag)
+			for _, page := range ticketLanguagePages(t, test.acceptLanguage) {
+				body := page.response.Body.String()
+				if page.response.Code != page.status || !strings.Contains(body, "</html>") {
+					t.Fatalf("%s = %d, want %d:\n%s", page.name, page.response.Code, page.status, tail(body, 400))
+				}
+				for label, got := range map[string]string{
+					"Content-Language": page.response.Result().Header.Get("Content-Language"),
+					"<html lang>":      submatch(htmlLangRE, body),
+					"<main lang>":      submatch(mainLangRE, body),
+				} {
+					if got != test.tag {
+						t.Errorf("%s declares %s %q, want %q", page.name, label, got, test.tag)
+					}
+				}
+				assertOneLanguage(t, page.name, body, test.tag)
+				text := html.UnescapeString(body)
+				for _, want := range page.says {
+					if want := mustText(t, locale, want.ID, want.Args...); !strings.Contains(text, want) {
+						t.Errorf("%s does not say %q", page.name, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLanguagePage {
+	t.Helper()
+	get := func(s *Server, path string) *httptest.ResponseRecorder {
+		return getWithLanguage(t, s, path, nil, acceptLanguage)
+	}
+	empty, _ := newServer(t)
+	s, st := newServer(t)
+	ticketUsageFleet(t, st)
+	return []machineFlowLanguagePage{
+		{"ticket usage, empty", http.StatusOK, get(empty, "/reports/tickets"),
+			[]localizedText{localized("tickets.summary"), localized("tickets.empty"), localized("tickets.evidence.run_outcome.value")}},
+		{"ticket usage", http.StatusOK, get(s, "/reports/tickets?days=14"), []localizedText{
+			localized("tickets.scheduling_off.next"), localized("tickets.period.days", 14),
+			localized("tickets.metric.reporting.note", 1, 5), localized("tickets.row.error_runs", 7),
+			localized("tickets.row.errors_shown", 5, 6), localized("tickets.evidence.no_provider.value", 2),
+		}},
+	}
+}
+
+// ticketUsageFleet is five expected devices, one of them reporting, and a
+// provider whose runs carry more error variants than the page lists.
+func ticketUsageFleet(t *testing.T, st *store.Store) {
+	t.Helper()
+	id := onlineMachine(t, st, "ticket-host")
+	for _, name := range []string{"ticket-quiet-1", "ticket-quiet-2", "ticket-quiet-3", "ticket-quiet-4"} {
+		enroll(t, st, name, time.Now().UTC().Add(-time.Hour))
+	}
+	received := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	insert := func(observation, provider, measured, errorText string) {
+		t.Helper()
+		if _, err := st.DB().Exec(`INSERT INTO ticket_occupancy_observation
+(observation_id,machine_id,provider,measured_at,received_at,occupant_evidence,agent_id,process_alive,run_status,last_error_text,source)
+VALUES(?,?,?,?,?,?,?,?,?,?,?)`, observation, id, provider, measured, received, "run", "ticket-agent", 0, "ok", errorText, "cron_run_logs"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, errorText := range []string{"", "rate limit exceeded", "quota exhausted", "unauthorized", "timeout", "upstream reset", "bad gateway", "rate limit exceeded"} {
+		insert("ticket-run-"+string(rune('a'+i)), "openai", received, errorText)
+	}
+	insert("ticket-run-malformed", "openai", "not-a-time", "")
+	// The newest OpenClaw observation of each device carries the count of runs
+	// without a provider.
+	latest := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	if _, err := st.DB().Exec(`INSERT INTO observed_state(observation_id,machine_id,measured_at,received_at,kind,subject,payload,source)
+VALUES('ticket-openclaw',?,?,?,'openclaw','','{"db":{"occupancy_rows_no_provider":2}}','agent')`, id, latest, latest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTicketPlainErrorsFollowTheRequestLanguage covers the plain-text answers
+// on ticket usage and the generic answer for an unexpected failure: the body
+// is in the request language and the status code stays the same.
+func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
+	s, _ := newServer(t)
+	broken, brokenStore := newServer(t)
+	if _, err := brokenStore.DB().Exec(`DROP TABLE ticket_occupancy_observation`); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		server *Server
+		path   string
+		status int
+		id     string
+	}{
+		{s, "/reports/tickets?days=0", http.StatusBadRequest, "tickets.query_invalid"},
+		{s, "/reports/tickets.csv?unknown=1", http.StatusBadRequest, "tickets.query_invalid"},
+		{s, "/reports/tickets?days=31", http.StatusBadRequest, "tickets.query_invalid"},
+		{broken, "/reports/tickets", http.StatusInternalServerError, "errors.internal"},
+		{s, "/machines?limit=0", http.StatusBadRequest, "errors.devices_query"},
+		{s, "/machines/missing-machine", http.StatusNotFound, "action.refusal.machine_not_found"},
+		{s, "/jobs/missing-job", http.StatusNotFound, "flows.refusal.job_not_found"},
+	} {
+		for _, tag := range []string{"en", "zh-Hant"} {
+			rec := getWithLanguage(t, test.server, test.path, nil, tag)
+			want := mustText(t, navigationLocale(tag), test.id)
+			if rec.Code != test.status || rec.Header().Get("Content-Language") != tag ||
+				strings.TrimSpace(rec.Body.String()) != want {
+				t.Errorf("%s %s: status=%d Content-Language=%q body=%q, want %d %q", tag, test.path, rec.Code,
+					rec.Header().Get("Content-Language"), rec.Body.String(), test.status, want)
+			}
+		}
+	}
+}
