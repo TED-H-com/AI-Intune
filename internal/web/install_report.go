@@ -96,7 +96,7 @@ func (s *Server) installReportCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.InstallReportCSV(report), "產生每機安裝狀態 CSV 失敗")
+	s.writeReportCSV(w, r, operator.InstallReportCSV(report), "產生每機安裝狀態 CSV 失敗")
 }
 
 func (s *Server) readInstallReport(w http.ResponseWriter, r *http.Request) (operator.InstallReport, bool) {

@@ -157,7 +157,7 @@ func TestTheReportsPageRefusesAQueryItDoesNotRead(t *testing.T) {
 // 的時間軸，沒有辦法回答「這裡面有沒有漏」。
 func TestTheTimelinePageSaysWhatEachSourceRead(t *testing.T) {
 	s, _, id := timelineFixture(t)
-	body := get(t, s, "/machines/"+id+"/timeline")
+	body := getInLanguage(t, s, "/machines/"+id+"/timeline", "zh-Hant")
 	result := timelineOnScreen(t, s, id, "")
 	if len(result.Sources) == 0 {
 		t.Fatal("時間軸沒有任何來源")
@@ -199,7 +199,7 @@ func TestTheTimelinePageWarnsWhenStateHistoryDidNotReadTheWholeWindow(t *testing
 		}
 	}
 
-	body := get(t, s, "/machines/"+id+"/timeline")
+	body := getInLanguage(t, s, "/machines/"+id+"/timeline", "zh-Hant")
 	for _, want := range []string{
 		"沒讀完",
 		operator.MachineTimelineIncompleteNextStep(operator.MachineTimelineSourceState),
@@ -218,7 +218,7 @@ func TestTheTimelinePageWarnsWhenStateHistoryDidNotReadTheWholeWindow(t *testing
 // 當成剛剛發生的。
 func TestTheTimelinePageIsOrderedNewestFirst(t *testing.T) {
 	s, _, id := timelineFixture(t)
-	body := get(t, s, "/machines/"+id+"/timeline")
+	body := getInLanguage(t, s, "/machines/"+id+"/timeline", "zh-Hant")
 	result := timelineOnScreen(t, s, id, "")
 	if len(result.Entries) < 2 {
 		t.Fatalf("時間軸只有 %d 列，排序測不出來", len(result.Entries))

@@ -93,7 +93,7 @@ func (s *Server) softwareReportCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.SoftwareReportCSV(report), "產生軟體清查 CSV 失敗")
+	s.writeReportCSV(w, r, operator.SoftwareReportCSV(report), "產生軟體清查 CSV 失敗")
 }
 
 func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (operator.SoftwareReport, bool) {

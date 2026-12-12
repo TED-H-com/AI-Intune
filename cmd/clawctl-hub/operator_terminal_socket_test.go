@@ -399,13 +399,27 @@ func readPage(t *testing.T, conn *websocket.Conn) (map[string]any, []byte) {
 	return msg, payload
 }
 
-func assertErrorFrame(t *testing.T, conn *websocket.Conn, reason string) []byte {
+// assertErrorFrame reads one error frame and wants reason in English, the
+// language of a socket whose upgrade request names none.
+func assertErrorFrame(t *testing.T, conn *websocket.Conn, reason web.TerminalSentence) []byte {
+	t.Helper()
+	return assertErrorFrameText(t, conn, reason.For(nil))
+}
+
+func assertErrorFrameText(t *testing.T, conn *websocket.Conn, reason string) []byte {
 	t.Helper()
 	msg, raw := readPage(t, conn)
 	if msg["type"] != "error" || msg["reason"] != reason {
 		t.Fatalf("frame = %#v, want error %q", msg, reason)
 	}
 	return raw
+}
+
+// zhHantPage is a page request that asks for Traditional Chinese.
+func zhHantPage() *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Accept-Language", "zh-Hant")
+	return r
 }
 
 func assertNoRoute(t *testing.T, f *operatorTerminalFixture, sessionID string) {
@@ -421,7 +435,14 @@ func assertNoRoute(t *testing.T, f *operatorTerminalFixture, sessionID string) {
 	t.Fatalf("route %s still registered", sessionID)
 }
 
-func assertRefusal(t *testing.T, resp *http.Response, err error, status int, sentence string) {
+// assertRefusal wants the handshake refused with status and sentence in
+// English, the language of an upgrade request that names none.
+func assertRefusal(t *testing.T, resp *http.Response, err error, status int, reason web.TerminalSentence) {
+	t.Helper()
+	assertRefusalText(t, resp, err, status, reason.For(nil))
+}
+
+func assertRefusalText(t *testing.T, resp *http.Response, err error, status int, sentence string) {
 	t.Helper()
 	if err == nil {
 		t.Fatal("handshake succeeded")
@@ -484,7 +505,7 @@ func TestOperatorTerminalHandshakeRefusals(t *testing.T) {
 		session string
 		header  http.Header
 		status  int
-		body    string
+		body    web.TerminalSentence
 		setup   func()
 	}{
 		{name: "no origin", session: "opterm-refuse", header: http.Header{}, status: http.StatusForbidden, body: operatorTerminalOriginRefused},
@@ -1056,11 +1077,11 @@ func TestOperatorTerminalDeliverDuringEnd(t *testing.T) {
 func TestOperatorTerminalUpstreamErrors(t *testing.T) {
 	t.Run("revoked", func(t *testing.T) {
 		f, conn := openReadyTerminal(t, "opterm-revoked")
-		if operatorTerminalRevoked != "這個終端的存取權已撤銷，終端已結束。請回到機器頁。" {
-			t.Fatalf("revoked sentence = %q", operatorTerminalRevoked)
+		if got := operatorTerminalRevoked.For(zhHantPage()); got != "這個終端的存取權已撤銷，終端已結束。請回到機器頁。" {
+			t.Fatalf("revoked sentence = %q", got)
 		}
 		f.hub.agentLinks.CloseSessions([]string{"opterm-revoked"}, agentlink.ReasonSessionRevoked)
-		raw := assertErrorFrame(t, conn, "這個終端的存取權已撤銷，終端已結束。請回到機器頁。")
+		raw := assertErrorFrame(t, conn, operatorTerminalRevoked)
 		if strings.Contains(string(raw), agentlink.ReasonSessionRevoked.String()) {
 			t.Fatalf("registry reason reached the page: %s", raw)
 		}
@@ -1084,6 +1105,48 @@ func TestOperatorTerminalUpstreamErrors(t *testing.T) {
 		}
 		f.awaitReason("opterm-machine", store.AgentSessionCloseReasonMachineError)
 		assertNoRoute(t, f, "opterm-machine")
+	})
+}
+
+// The socket's refusals and reasons follow its upgrade request's language.
+// The browser sends that request with the terminal page's cookie and
+// Accept-Language, so the page and its socket speak one language.
+func TestOperatorTerminalSpeaksThePageLanguage(t *testing.T) {
+	for _, test := range []struct {
+		lang, body string
+	}{
+		{"zh-Hant", "這個終端只接受從 Hub 頁面開啟的連線。請從機器頁開啟終端。"},
+		{"en", "This terminal accepts connections only from Hub pages. Open the terminal from the device page."},
+	} {
+		t.Run("refusal "+test.lang, func(t *testing.T) {
+			f := newOperatorTerminalFixture(t)
+			f.openSession("opterm-lang-refuse")
+			header := http.Header{}
+			header.Set("Origin", "http://8.8.8.8:8787")
+			header.Set("Accept-Language", test.lang)
+			_, resp, err := f.dial("opterm-lang-refuse", header, []string{operatorTerminalSubprotocol})
+			assertRefusalText(t, resp, err, http.StatusForbidden, test.body)
+			if got := resp.Header.Get("Content-Language"); got != test.lang {
+				t.Fatalf("Content-Language = %q, want %q", got, test.lang)
+			}
+		})
+	}
+	t.Run("reason frame", func(t *testing.T) {
+		f := newOperatorTerminalFixture(t)
+		f.openSession("opterm-lang-revoked")
+		header := f.origin()
+		header.Set("Accept-Language", "zh-Hant")
+		conn, resp, err := f.dial("opterm-lang-revoked", header, []string{operatorTerminalSubprotocol})
+		if err != nil {
+			t.Fatalf("dial: %v body=%s", err, responseBody(resp))
+		}
+		t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+		writePageJSON(t, conn, map[string]any{"type": "resize", "cols": 80, "rows": 24})
+		f.link.await(t, 1)
+		f.ready(conn, "opterm-lang-revoked")
+		f.hub.agentLinks.CloseSessions([]string{"opterm-lang-revoked"}, agentlink.ReasonSessionRevoked)
+		assertErrorFrameText(t, conn, "這個終端的存取權已撤銷，終端已結束。請回到機器頁。")
+		f.awaitReason("opterm-lang-revoked", store.AgentSessionCloseReasonAccessRevoked)
 	})
 }
 
@@ -1284,7 +1347,7 @@ func TestOperatorTerminalInputAfterReadyQueued(t *testing.T) {
 			}
 			s := newOperatorTerminalSession(h, nil, store.AgentSessionResult{
 				SessionID: "session", MachineID: "machine",
-			}, defaultOperatorTerminalSettings(h))
+			}, defaultOperatorTerminalSettings(h), nil)
 			if err := h.agentLinks.OpenSession("session", "machine", s); err != nil {
 				t.Fatal(err)
 			}
@@ -1441,7 +1504,7 @@ func TestOperatorTerminalExitWithoutCode(t *testing.T) {
 	f.ready(conn, "opterm-exit-nocode")
 	f.deliver("opterm-exit-nocode", agentrelay.Upstream{Type: agentrelay.UpstreamExit})
 	msg, _ := readPage(t, conn)
-	if msg["type"] != "error" || msg["reason"] != operatorTerminalEnded {
+	if msg["type"] != "error" || msg["reason"] != operatorTerminalEnded.For(nil) {
 		t.Fatalf("frame = %#v, want ended error", msg)
 	}
 	f.awaitReason("opterm-exit-nocode", store.AgentSessionCloseReasonExited)

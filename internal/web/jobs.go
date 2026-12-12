@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -32,7 +31,7 @@ type jobsPage struct {
 
 type jobStateOption struct {
 	Value    string
-	Label    string
+	Label    displayText
 	Selected bool
 }
 
@@ -40,16 +39,16 @@ type jobStateOption struct {
 // machine plane; this page only consumes the same operator service as JSON and
 // the official CLI.
 func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
-	request, view, err := parseWebJobListRequest(r)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	request, view, refusal := parseWebJobListRequest(r)
+	if refusal != nil {
+		localizedHTTPError(w, r, http.StatusBadRequest, *refusal)
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListJobs(request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidJobRead) || errors.Is(err, store.ErrInvalidJobRead) {
-			http.Error(w, "工作單篩選或續頁游標不合法。", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.query.cursor"))
 			return
 		}
 		s.fail(w, r, "讀取工作單帳本失敗", err)
@@ -60,20 +59,26 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 		view.NextURL = webJobListURL(request, *result.NextCursor)
 	}
 	s.render(w, r, "jobs.html", page{
-		Title: "代理程式活動", Nav: "jobs", Now: now.Local().Format("2006-01-02 15:04"), JobList: &view,
+		TitleText: localized("jobs.heading"), Nav: "jobs", Now: now.Local().Format("2006-01-02 15:04"), JobList: &view,
 	})
 }
 
-func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage, error) {
+// parseWebJobListRequest reads the job list query. A refused query comes back
+// as the catalog sentence that says why.
+func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage, *localizedText) {
+	refuse := func(id string, args ...any) (operator.JobListRequest, jobsPage, *localizedText) {
+		text := localized(id, args...)
+		return operator.JobListRequest{}, jobsPage{}, &text
+	}
 	if r == nil || r.URL == nil {
-		return operator.JobListRequest{}, jobsPage{}, errors.New("工作單查詢不存在。")
+		return refuse("jobs.query.missing")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, errors.New("工作單查詢格式不合法。")
+		return refuse("jobs.query.invalid")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return operator.JobListRequest{}, jobsPage{}, errors.New("工作單查詢不可是空的問號。")
+		return refuse("jobs.query.empty_marker")
 	}
 	allowed := map[string]bool{
 		"machine_id": true, "state": true, "deployment_id": true,
@@ -81,7 +86,7 @@ func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage,
 	}
 	for key, entries := range values {
 		if !allowed[key] {
-			return operator.JobListRequest{}, jobsPage{}, fmt.Errorf("不支援工作單查詢參數 %q。", key)
+			return refuse("jobs.query.unsupported", key)
 		}
 		// Optional form controls may submit a single empty value. Preserve
 		// duplicate and malformed nonempty values for strict validation below.
@@ -90,58 +95,60 @@ func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage,
 		}
 	}
 
-	single := func(name string, maxBytes int) (string, error) {
+	single := func(name string, maxBytes int) (string, *localizedText) {
 		entries, present := values[name]
 		if !present {
 			return "", nil
 		}
 		if len(entries) != 1 || entries[0] == "" || entries[0] != strings.TrimSpace(entries[0]) ||
 			len(entries[0]) > maxBytes {
-			return "", fmt.Errorf("工作單查詢參數 %q 必須恰有一個非空且長度合法的值。", name)
+			text := localized("jobs.query.single", name)
+			return "", &text
 		}
 		for _, char := range entries[0] {
 			if unicode.IsControl(char) || unicode.Is(unicode.Cf, char) {
-				return "", fmt.Errorf("工作單查詢參數 %q 不可含控制或隱形格式字元。", name)
+				text := localized("jobs.query.control", name)
+				return "", &text
 			}
 		}
 		return entries[0], nil
 	}
-	machineID, err := single("machine_id", 256)
-	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, err
+	machineID, refusal := single("machine_id", 256)
+	if refusal != nil {
+		return operator.JobListRequest{}, jobsPage{}, refusal
 	}
-	deploymentID, err := single("deployment_id", 256)
-	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, err
+	deploymentID, refusal := single("deployment_id", 256)
+	if refusal != nil {
+		return operator.JobListRequest{}, jobsPage{}, refusal
 	}
-	resourceKind, err := single("resource_kind", 128)
-	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, err
+	resourceKind, refusal := single("resource_kind", 128)
+	if refusal != nil {
+		return operator.JobListRequest{}, jobsPage{}, refusal
 	}
-	resourceID, err := single("resource_id", 256)
-	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, err
+	resourceID, refusal := single("resource_id", 256)
+	if refusal != nil {
+		return operator.JobListRequest{}, jobsPage{}, refusal
 	}
-	cursor, err := single("cursor", 2048)
-	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, err
+	cursor, refusal := single("cursor", 2048)
+	if refusal != nil {
+		return operator.JobListRequest{}, jobsPage{}, refusal
 	}
-	section, err := single("section", 32)
-	if err != nil {
-		return operator.JobListRequest{}, jobsPage{}, err
+	section, refusal := single("section", 32)
+	if refusal != nil {
+		return operator.JobListRequest{}, jobsPage{}, refusal
 	}
 	if section != "" && section != "agent-overview" && section != "job-ledger" {
-		return operator.JobListRequest{}, jobsPage{}, errors.New("代理程式頁面位置不合法。")
+		return refuse("jobs.query.section")
 	}
 
 	limit := defaultWebJobPageSize
 	if raw, present := values["limit"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return operator.JobListRequest{}, jobsPage{}, errors.New("工作單 limit 必須恰有一個整數值。")
+			return refuse("jobs.query.limit_single")
 		}
 		parsed, parseErr := strconv.Atoi(raw[0])
 		if parseErr != nil || parsed < 1 || parsed > operator.MaxJobReadLimit {
-			return operator.JobListRequest{}, jobsPage{}, fmt.Errorf("工作單 limit 必須介於 1 與 %d。", operator.MaxJobReadLimit)
+			return refuse("jobs.query.limit_range", operator.MaxJobReadLimit)
 		}
 		limit = parsed
 	}
@@ -155,13 +162,13 @@ func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage,
 	for _, raw := range values["state"] {
 		state := deploy.JobState(raw)
 		if raw == "" || raw != strings.TrimSpace(raw) || !deploy.IsKnownJobState(state) || selectedStates[state] {
-			return operator.JobListRequest{}, jobsPage{}, fmt.Errorf("工作單 state %q 不合法或重複。", raw)
+			return refuse("jobs.query.state", raw)
 		}
 		selectedStates[state] = true
 		request.States = append(request.States, state)
 	}
 	if resourceID != "" && resourceKind == "" {
-		return operator.JobListRequest{}, jobsPage{}, errors.New("工作單 resource_id 必須搭配 resource_kind。")
+		return refuse("jobs.query.resource_id")
 	}
 
 	view := jobsPage{
@@ -173,7 +180,7 @@ func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage,
 	}
 	for _, state := range deploy.AllJobStates {
 		view.States = append(view.States, jobStateOption{
-			Value: string(state), Label: string(state), Selected: selectedStates[state],
+			Value: string(state), Label: jobStateText(state), Selected: selectedStates[state],
 		})
 	}
 	return request, view, nil

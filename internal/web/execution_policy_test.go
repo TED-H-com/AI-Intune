@@ -117,7 +117,7 @@ func TestMonitorOnlyPausedSchedulesExplainProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{schedulesBack, w.Header().Get("Location")} {
-		body := diskWebRequest(t, s, "GET", path, nil, p, false).Body.String()
+		body := scheduleRequestInLanguage(t, s, "GET", path, nil, p, "zh-Hant").Body.String()
 		if !strings.Contains(body, "目標機器已改為只監控，排程已停用。") || strings.Contains(body, "machine_monitor_only") {
 			t.Fatal("missing profile explanation", path)
 		}

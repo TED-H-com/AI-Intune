@@ -19,7 +19,7 @@ func TestDiagnosticsWebPreviewApplyAndAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	viewOnly := renderWithCapabilities(t, s, "/machines/diagnostics", operatorauth.CapabilityNames{View: names.View})
+	viewOnly := renderWithCapabilitiesInLanguage(t, s, "/machines/diagnostics", operatorauth.CapabilityNames{View: names.View}, "zh-Hant")
 	if !strings.Contains(viewOnly, "<h1>診斷</h1>") || !strings.Contains(viewOnly, "diagnostic-web") {
 		t.Fatalf("view page=%s", viewOnly)
 	}
@@ -35,9 +35,9 @@ func TestDiagnosticsWebPreviewApplyAndAccess(t *testing.T) {
 		t.Fatalf("operate page=%s", operate)
 	}
 
-	preview := postForm(t, s, "/machines/"+id+"/diagnostic-noop-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/"+id+"/diagnostic-noop-preview", url.Values{
 		"timeout": {"90"}, "reason": {"verify protocol"},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "建立 1 張 noop 工作單；機器設定不變。") ||
 		!strings.Contains(preview.Body.String(), "<td>已啟用</td>") ||
 		!strings.Contains(preview.Body.String(), `action="/machines/`+id+`/diagnostic-noop-jobs"`) {
@@ -91,9 +91,9 @@ func TestDiagnosticsWebBlocksDisabledExecution(t *testing.T) {
 	if err := st.RecordCheckin(id, latest, latest.SentAt); err != nil {
 		t.Fatal(err)
 	}
-	preview := postForm(t, s, "/machines/"+id+"/diagnostic-noop-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/"+id+"/diagnostic-noop-preview", url.Values{
 		"timeout": {"90"}, "reason": {"verify protocol"},
-	})
+	}, "zh-Hant")
 	body := preview.Body.String()
 	if preview.Code != http.StatusOK || !strings.Contains(body, "工作單執行未啟用") ||
 		!strings.Contains(body, "jobs_enabled 設為 true") || strings.Contains(body, "建立診斷工作單</button>") {

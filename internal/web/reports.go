@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type reportIndexView struct {
@@ -20,7 +22,26 @@ type machineTimelineView struct {
 	MachineHref   string
 	ExportHref    string
 	WindowOptions []timelineWindowOption
-	Incomplete    []operator.MachineTimelineSourceRead
+	Sources       []timelineSourceView
+	Entries       []timelineEntryView
+}
+
+// timelineSourceView is one source read in the page's language. Every
+// sentence the operator wrote shows as written on a Traditional Chinese page,
+// so that page says what the export says; English pages show the catalog.
+type timelineSourceView struct {
+	Label, Evidence displayText
+	Count           int
+	Complete        bool
+	NextStep        displayText
+}
+
+// timelineEntryView is one row in the page's language. Detail is nil when
+// the row has none.
+type timelineEntryView struct {
+	At                      time.Time
+	Source, Summary, Detail displayText
+	Href                    string
 }
 
 type timelineWindowOption struct {
@@ -56,7 +77,7 @@ func (s *Server) machineTimeline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "machine_timeline.html", page{
-		Title: result.DisplayName + " 事件時間軸", Nav: "machines-detail",
+		Title: result.DisplayName + " 事件時間軸", TitleText: localized("timeline.page", result.DisplayName), Nav: "machines-detail",
 		Now:             time.Now().Local().Format("2006-01-02 15:04"),
 		MachineTimeline: buildMachineTimelineView(result),
 	})
@@ -69,13 +90,13 @@ func (s *Server) machineTimelineCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.MachineTimelineCSV(result), "產生單機事件時間軸 CSV 失敗")
+	s.writeReportCSV(w, r, operator.MachineTimelineCSV(result), "產生單機事件時間軸 CSV 失敗")
 }
 
 func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (operator.MachineTimelineResult, bool) {
 	days, err := parseTimelineDays(r)
 	if err != nil {
-		http.Error(w, "事件時間軸範圍不合法", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 		return operator.MachineTimelineResult{}, false
 	}
 	result, err := s.operator.MachineTimeline(operator.MachineTimelineRequest{
@@ -83,10 +104,10 @@ func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (op
 	}, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidMachineTimeline) {
-			http.Error(w, "事件時間軸範圍不合法", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 			return operator.MachineTimelineResult{}, false
 		}
-		http.Error(w, "名冊上沒有這台機器。", http.StatusNotFound)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
 		return operator.MachineTimelineResult{}, false
 	}
 	return result, true
@@ -133,11 +154,107 @@ func buildMachineTimelineView(result operator.MachineTimelineResult) *machineTim
 		})
 	}
 	for _, read := range result.Sources {
-		if !read.Complete {
-			view.Incomplete = append(view.Incomplete, read)
-		}
+		view.Sources = append(view.Sources, timelineSourceView{
+			Label:    codeSentence(timelineSourceLabelIDs, read.Source, read.Label),
+			Evidence: codeSentence(timelineSourceEvidenceIDs, read.Source, read.Evidence),
+			Count:    read.Count, Complete: read.Complete,
+			NextStep: codeSentence(timelineSourceNextStepIDs, read.Source, read.NextStep),
+		})
+	}
+	for _, entry := range result.Entries {
+		view.Entries = append(view.Entries, timelineEntry(entry))
 	}
 	return view
+}
+
+var timelineSourceLabelIDs = map[operator.MachineTimelineSource]string{
+	operator.MachineTimelineSourceRegistry: "timeline.source.registry",
+	operator.MachineTimelineSourceState:    "timeline.source.state",
+	operator.MachineTimelineSourceJob:      "timeline.source.job",
+	operator.MachineTimelineSourceAction:   "timeline.source.action",
+}
+
+var timelineSourceEvidenceIDs = map[operator.MachineTimelineSource]string{
+	operator.MachineTimelineSourceRegistry: "timeline.source.registry.evidence",
+	operator.MachineTimelineSourceState:    "timeline.source.state.evidence",
+	operator.MachineTimelineSourceJob:      "timeline.source.job.evidence",
+	operator.MachineTimelineSourceAction:   "timeline.source.action.evidence",
+}
+
+var timelineSourceNextStepIDs = map[operator.MachineTimelineSource]string{
+	operator.MachineTimelineSourceRegistry: "timeline.source.registry.next_step",
+	operator.MachineTimelineSourceState:    "timeline.source.state.next_step",
+	operator.MachineTimelineSourceJob:      "timeline.source.job.next_step",
+	operator.MachineTimelineSourceAction:   "timeline.source.action.next_step",
+}
+
+var timelineJobOutcomeIDs = map[deploy.JobState]string{
+	deploy.Succeeded:          "timeline.entry.job.succeeded",
+	deploy.Failed:             "timeline.entry.job.failed",
+	deploy.Rejected:           "timeline.entry.job.rejected",
+	deploy.LeaseExpired:       "timeline.entry.job.lease_expired",
+	deploy.ManualIntervention: "timeline.entry.job.manual_intervention",
+}
+
+// timelineEntry words one row from the record it was read from. A Traditional
+// Chinese page shows the operator's own summary and detail.
+func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
+	view := timelineEntryView{
+		At: entry.At, Href: entry.Href,
+		Source: codeSentence(timelineSourceLabelIDs, entry.Source,
+			operator.MachineTimelineSourceLabel(entry.Source)),
+	}
+	var summary, detail localizedText
+	switch {
+	case entry.Kind == operator.MachineTimelineEnrolled:
+		summary = localized("timeline.entry.enrolled")
+	case entry.Kind == operator.MachineTimelineRetired:
+		summary = localized("timeline.entry.retired")
+	case entry.StateSpan != nil:
+		summary = localized("timeline.entry.state_entered", localized(stateLabelID(entry.StateSpan.State)))
+		if entry.Detail != "" {
+			view.Detail = stateSpanReasonText(*entry.StateSpan)
+		}
+	case entry.Job != nil:
+		summary = localized("timeline.entry.job_opened")
+		if entry.Kind == operator.MachineTimelineJobFinished {
+			summary = localized("timeline.entry.job.other", string(entry.Job.State))
+			if id, ok := timelineJobOutcomeIDs[entry.Job.State]; ok {
+				summary = localized(id)
+			}
+		}
+		detail = localized("timeline.entry.job.resource", entry.Job.ResourceKind, entry.Job.ResourceID)
+	case entry.Action != nil:
+		view.Summary = verbatimText(entry.Action.Action)
+		if entry.Action.Action == "" {
+			view.Summary = localized("history.audit.action_unreadable")
+		}
+		view.Detail = chineseSourceText{entry.Detail, localized("timeline.entry.action.detail",
+			timelineActionOutcome(entry.Action.Outcome), auditWho(*entry.Action))}
+		return view
+	default:
+		view.Summary = verbatimText(entry.Kind)
+		return view
+	}
+	view.Summary = chineseSourceText{entry.Summary, summary}
+	if detail.ID != "" {
+		view.Detail = chineseSourceText{entry.Detail, detail}
+	}
+	return view
+}
+
+// timelineActionOutcome is an audit row's outcome in the audit page's words.
+func timelineActionOutcome(outcome *store.AuditOutcome) displayText {
+	switch {
+	case outcome == nil:
+		return localized("timeline.entry.action.outcome_unknown")
+	case *outcome == store.AuditOutcomeOK:
+		return localized("history.audit.result.ok")
+	case *outcome == store.AuditOutcomeFailed:
+		return localized("history.audit.result.failed")
+	default:
+		return verbatimText(*outcome)
+	}
 }
 
 func timelineHref(path string, days int) string {

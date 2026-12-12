@@ -38,7 +38,7 @@ func (s *Server) enrollmentReportCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.EnrollmentReportCSV(report), "產生註冊報告 CSV 失敗")
+	s.writeReportCSV(w, r, operator.EnrollmentReportCSV(report), "產生註冊報告 CSV 失敗")
 }
 
 func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (operator.EnrollmentReport, bool) {

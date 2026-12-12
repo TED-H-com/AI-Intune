@@ -995,25 +995,6 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 	http.Redirect(w, r, "/machines/"+id+"?section=actions#actions", http.StatusSeeOther)
 }
 
-// renderActionStatus is the page for handlers that still pass Traditional
-// Chinese text instead of catalog messages.
-//
-// ⚠ 不用 http.Error：那會給一個沒有導覽、沒有回頭路的白畫面，
-// 而人在那個畫面上唯一會做的事是按上一頁然後再按一次同一個按鈕。
-func (s *Server) renderActionStatus(w http.ResponseWriter, r *http.Request, status int,
-	subject, headline, detail, back string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: actionNav(back),
-		Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{
-			Subject: subject, Headline: headline, Detail: detail, Back: back,
-			BackLabel: actionBackLabel(back),
-		},
-	})
-}
-
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
@@ -1076,8 +1057,6 @@ type actionResult struct {
 	Subject, Back string
 	Changed       bool
 	Status        *actionStatus
-
-	Headline, Detail, BackLabel string
 }
 
 type actionStatus struct {
@@ -1121,6 +1100,10 @@ func actionNav(back string) string {
 		return "tenant-approvals"
 	case back == "/tenant/maintenance":
 		return "tenant-maintenance"
+	case back == schedulesBack:
+		return "tenant-schedules"
+	case back == offlineAlertsBack:
+		return "tenant-offline-alerts"
 	case back == verifiersBack || strings.HasPrefix(back, verifiersBack+"/"):
 		return "tenant-verifiers"
 	default:
@@ -1154,6 +1137,10 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.overview")
 	case back == "/tenant/maintenance":
 		return localized("action.back.maintenance")
+	case back == schedulesBack:
+		return localized("schedules.back")
+	case back == offlineAlertsBack:
+		return localized("schedules.offline.back")
 	case back == verifiersBack:
 		return localized("verifiers.back.list")
 	case strings.HasPrefix(back, verifiersBack+"/"):
@@ -1161,13 +1148,6 @@ func actionBackText(back string) localizedText {
 	default:
 		return localized("action.back.previous")
 	}
-}
-
-// actionBackLabel is actionBackText in Traditional Chinese, for handlers that
-// pass Traditional Chinese text.
-func actionBackLabel(back string) string {
-	label, _ := navigationLocaleTraditionalChinese.text(actionBackText(back).ID)
-	return label
 }
 
 // operatorRefusalTexts says, for each refusal the enrollment and verifier
@@ -1205,6 +1185,13 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeVerifierNotFound:               localized("verifiers.refusal.not_found"),
 	store.OperatorCodeVerifierAlreadyRevoked:         localized("verifiers.refusal.already_revoked"),
 	store.OperatorCodeVerifierPreviewStale:           localized("action.refusal.preview_stale"),
+
+	// Diagnostics and other job-creating flows.
+	store.OperatorCodeBadDiagnosticTimeout: localized("jobs.diagnostics.refusal.timeout_range",
+		store.OperatorDiagnosticNoopMinTimeoutSeconds, store.OperatorDiagnosticNoopMaxTimeoutSeconds),
+	store.OperatorCodeDiagnosticPreviewStale: localized("action.refusal.preview_stale"),
+	store.OperatorCodeAgentExecutionUnknown:  localized("jobs.diagnostics.blocker.execution_unknown"),
+	store.OperatorCodeAgentExecutionDisabled: localized("jobs.diagnostics.blocker.execution_disabled"),
 
 	"MACHINE_MONITOR_ONLY":                                 localized("flows.refusal.monitor_only"),
 	store.OperatorCodeMachineRetired:                       localized("flows.refusal.machine_retired"),

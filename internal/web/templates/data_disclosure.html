@@ -1,39 +1,40 @@
 {{define "data_disclosure.html"}}{{template "head" .}}
 {{$p := .DataDisclosure}}
 {{$d := $p.Disclosure}}
+{{$t := .Locale}}
 
 <div class="page-heading">
   <div>
-    <h1>資料揭露</h1>
-    <p>這個 Hub 對每一台機器留了什麼、是誰產生的、留多久、退役之後還剩什麼。</p>
+    <h1>{{$t.T "timeline.disclosure.page"}}</h1>
+    <p>{{$t.T "timeline.disclosure.summary"}}</p>
   </div>
 </div>
 
-<section class="metric-grid" aria-label="資料揭露摘要">
+<section class="metric-grid" aria-label="{{$t.T "timeline.disclosure.metrics"}}">
   <article class="metric-card">
-    <div class="metric-label">資料類別</div>
+    <div class="metric-label">{{$t.T "timeline.disclosure.categories"}}</div>
     <div class="metric-value">{{len $d.Categories}}</div>
-    <div class="metric-note">涵蓋 {{$d.Tables}} 張存著機器識別碼的表</div>
+    <div class="metric-note">{{$t.T "timeline.disclosure.tables" $d.Tables}}</div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">會被保留期清掉</div>
+    <div class="metric-label">{{$t.T "timeline.data.timed"}}</div>
     <div class="metric-value">{{$d.Timed}}</div>
-    <div class="metric-note">其餘的留著，不按時間清</div>
+    <div class="metric-note">{{$t.T "timeline.disclosure.kept"}}</div>
   </article>
 </section>
 
-<h2 id="categories" class="section-anchor" tabindex="-1">留了什麼</h2>
+<h2 id="categories" class="section-anchor" tabindex="-1">{{$t.T "timeline.disclosure.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>類別</th><th>留的是什麼</th><th>留多久</th><th>退役之後</th><th>看得到它</th></tr></thead>
+<thead><tr><th>{{$t.T "timeline.data.column.category"}}</th><th>{{$t.T "timeline.disclosure.column.holds"}}</th><th>{{$t.T "timeline.data.column.retention"}}</th><th>{{$t.T "timeline.disclosure.column.retirement"}}</th><th>{{$t.T "timeline.disclosure.column.where"}}</th></tr></thead>
 <tbody>
-{{range $d.Categories}}
+{{range $p.Categories}}
 <tr>
-  <td>{{.Title}}<div class="sub small">{{.SourceSentence}}</div></td>
-  <td class="small">{{.Holds}}<div class="sub">{{.FreeTextSentence}}</div></td>
-  <td class="small">{{.RetentionSentence}}</td>
-  <td class="small">{{.RetirementSentence}}</td>
-  <td class="small"><a href="{{.Path}}">{{.Path}}</a><div class="sub">需要 {{.Capability}} 權限</div></td>
+  <td>{{$t.Text .Text.Title}}<div class="sub small">{{$t.Text .Text.Source}}</div></td>
+  <td class="small">{{$t.Text .Text.Holds}}<div class="sub">{{$t.Text .Text.FreeTextSentence}}</div></td>
+  <td class="small">{{$t.Text .Text.Retention}}</td>
+  <td class="small">{{$t.Text .Text.Retirement}}</td>
+  <td class="small"><a href="{{.Category.Path}}">{{.Category.Path}}</a><div class="sub">{{$t.T "timeline.disclosure.capability" .Category.Capability}}</div></td>
 </tr>
 {{end}}
 </tbody>
@@ -41,9 +42,9 @@
 </div>
 
 <p class="small dim">
-  保留期的數字讀的是這個 Hub 現行的設定，改了就跟著改；
-  <a href="/tenant/maintenance">在維護那一頁改</a>。
-  要看某一台實際留了多少列，從那一台的<a href="/machines">裝置頁</a>進去。
+  {{$t.T "timeline.disclosure.retention_note"}}
+  <a href="/tenant/maintenance">{{$t.T "timeline.disclosure.retention_link"}}</a>{{$t.T "timeline.disclosure.retention_end"}}
+  {{$t.T "timeline.disclosure.device_note"}}<a href="/machines">{{$t.T "timeline.disclosure.device_link"}}</a>{{$t.T "timeline.disclosure.device_end"}}
 </p>
 
 {{template "foot" .}}{{end}}

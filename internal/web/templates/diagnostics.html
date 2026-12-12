@@ -1,26 +1,26 @@
 {{define "diagnostics.html"}}{{template "head" .}}
 <div class="page-heading"><div>
-  <h1>診斷</h1>
-  <p>驗證工作單的領取、事件與結果回報。</p>
+  <h1>{{.Locale.T "jobs.diagnostics.heading"}}</h1>
+  <p>{{.Locale.T "jobs.diagnostics.summary"}}</p>
 </div></div>
 
 <div class="panel table-panel">
 <table>
-<thead><tr><th>機器</th><th>狀態</th>{{if .Access.CanOperate}}<th>診斷</th>{{end}}</tr></thead>
+<thead><tr><th>{{.Locale.T "jobs.column.device"}}</th><th>{{.Locale.T "jobs.filter.state"}}</th>{{if .Access.CanOperate}}<th>{{.Locale.T "jobs.diagnostics.heading"}}</th>{{end}}</tr></thead>
 <tbody>
 {{range .Diagnostics.Rows}}
 <tr>
   <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><div class="mono small dim">{{.MachineID}}</div></td>
-  <td><span class="st">{{.State}}</span></td>
+  <td><span class="st">{{$.Locale.T (stateLabelID .State)}}</span></td>
   {{if $.Access.CanOperate}}<td>
     <form class="action-form" method="post" action="/machines/{{.MachineID}}/diagnostic-noop-preview">
-      <label><span class="field-label">逾時（秒）</span><input type="number" name="timeout" min="1" max="3600" value="600" required aria-required="true"></label>
-      <label><span class="field-label">理由</span><input type="text" name="reason" autocomplete="off" required aria-required="true"></label>
-      <button type="submit">預覽</button>
+      <label><span class="field-label">{{$.Locale.T "jobs.diagnostics.timeout_seconds"}}</span><input type="number" name="timeout" min="1" max="3600" value="600" required aria-required="true"></label>
+      <label><span class="field-label">{{$.Locale.T "jobs.reason"}}</span><input type="text" name="reason" autocomplete="off" required aria-required="true"></label>
+      <button type="submit">{{$.Locale.T "jobs.diagnostics.preview"}}</button>
     </form>
   </td>{{end}}
 </tr>
-{{else}}<tr><td colspan="3" class="empty">沒有可診斷的機器。</td></tr>{{end}}
+{{else}}<tr><td colspan="3" class="empty">{{.Locale.T "jobs.diagnostics.empty"}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>

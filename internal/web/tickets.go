@@ -68,7 +68,7 @@ func (s *Server) ticketsCSV(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.writeReportCSV(w, operator.TicketCSV(result), "產生票證使用量 CSV 失敗")
+	s.writeReportCSV(w, r, operator.TicketCSV(result), "產生票證使用量 CSV 失敗")
 }
 
 func parseTicketPageRequest(r *http.Request) (operator.TicketReadRequest, error) {
@@ -146,10 +146,10 @@ func ticketPageHref(path string, request operator.TicketReadRequest) string {
 //
 // 檔名、BOM 與公式防護都由 operator.ReportCSV 決定，所以網頁下載到的檔案跟 CLI
 // 匯出到的檔案是同一個檔案。
-func (s *Server) writeReportCSV(w http.ResponseWriter, doc operator.ReportCSVDocument, failure string) {
+func (s *Server) writeReportCSV(w http.ResponseWriter, r *http.Request, doc operator.ReportCSVDocument, failure string) {
 	body, err := operator.ReportCSV(doc)
 	if err != nil {
-		s.fail(w, nil, failure, err)
+		s.fail(w, r, failure, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")

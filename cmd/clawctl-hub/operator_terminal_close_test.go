@@ -102,9 +102,9 @@ func TestOpenTerminalPageReceivesRevokedSentenceWhenHubRetiresMachine(t *testing
 	if rec.Code != http.StatusOK {
 		t.Fatalf("retire=%d %s", rec.Code, rec.Body.String())
 	}
-	assertErrorFrame(t, conn, operatorTerminalRevokedSentence)
-	if operatorTerminalRevoked != operatorTerminalRevokedSentence {
-		t.Fatalf("revoked sentence = %q", operatorTerminalRevoked)
+	assertErrorFrame(t, conn, operatorTerminalRevoked)
+	if got := operatorTerminalRevoked.For(zhHantPage()); got != operatorTerminalRevokedSentence {
+		t.Fatalf("revoked sentence = %q", got)
 	}
 }
 

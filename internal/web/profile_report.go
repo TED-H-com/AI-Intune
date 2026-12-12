@@ -68,7 +68,7 @@ func (s *Server) profileReportCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.ProfileReportCSV(report), "產生發佈與指派對照 CSV 失敗")
+	s.writeReportCSV(w, r, operator.ProfileReportCSV(report), "產生發佈與指派對照 CSV 失敗")
 }
 
 func (s *Server) readProfileReport(w http.ResponseWriter, r *http.Request) (operator.ProfileReport, bool) {

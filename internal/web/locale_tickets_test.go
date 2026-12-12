@@ -250,7 +250,7 @@ func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 		{broken, "/reports/tickets", http.StatusInternalServerError, "errors.internal"},
 		{s, "/machines?limit=0", http.StatusBadRequest, "errors.devices_query"},
 		{s, "/machines/missing-machine", http.StatusNotFound, "action.refusal.machine_not_found"},
-		{s, "/jobs/missing-job", http.StatusNotFound, "flows.refusal.job_not_found"},
+		{s, "/jobs/missing-job", http.StatusNotFound, "jobs.detail.not_found"},
 	} {
 		for _, tag := range []string{"en", "zh-Hant"} {
 			rec := getWithLanguage(t, test.server, test.path, nil, tag)

@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -20,7 +20,7 @@ type diagnosticPageView struct {
 type diagnosticPageRow struct {
 	MachineID   string
 	DisplayName string
-	State       string
+	State       state.State
 }
 
 type diagnosticPreviewView struct {
@@ -33,8 +33,8 @@ type diagnosticPreviewView struct {
 	CurrentRevision int64
 	PlannedRevision int64
 	ActiveJobCount  int64
-	JobsEnabled     string
-	Blockers        []string
+	JobsEnabled     localizedText
+	Blockers        []localizedText
 }
 
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
@@ -51,11 +51,11 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	view := &diagnosticPageView{Rows: make([]diagnosticPageRow, 0, len(overview.Machines))}
 	for _, machine := range overview.Machines {
 		view.Rows = append(view.Rows, diagnosticPageRow{
-			MachineID: machine.MachineID, DisplayName: machine.DisplayName, State: string(machine.State),
+			MachineID: machine.MachineID, DisplayName: machine.DisplayName, State: machine.State,
 		})
 	}
 	s.render(w, r, "diagnostics.html", page{
-		Title: "診斷", Nav: "machines-diagnostics",
+		TitleText: localized("jobs.diagnostics.heading"), Nav: "machines-diagnostics",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), Diagnostics: view,
 	})
 }
@@ -64,33 +64,30 @@ func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	reason := strings.TrimSpace(r.FormValue("reason"))
+	headline := localized("jobs.diagnostics.preview_failed")
 	if reason == "" {
-		s.renderActionStatus(w, r, http.StatusBadRequest, id,
-			"診斷預覽失敗", "請填寫理由。", "/machines/diagnostics")
+		s.renderRefusal(w, r, http.StatusBadRequest, id, diagnosticsBack, headline,
+			localized("action.refusal.reason"))
 		return
 	}
 	timeout, err := strconv.Atoi(r.FormValue("timeout"))
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusBadRequest, id,
-			"診斷預覽失敗", "逾時秒數格式錯誤。", "/machines/diagnostics")
+		s.renderRefusal(w, r, http.StatusBadRequest, id, diagnosticsBack, headline,
+			localized("jobs.diagnostics.refusal.timeout_format"))
 		return
 	}
 	preview, err := s.operator.PreviewDiagnosticNoop(operator.DiagnosticNoopPreviewRequest{
 		MachineID: id, ExecutionTimeoutSeconds: timeout,
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator diagnostic preview failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "診斷預覽失敗", detail, "/machines/diagnostics")
+		s.renderOperatorRefusal(w, r, err, "diagnostic preview", id, diagnosticsBack, headline)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-diagnostic-noop")
 	if err != nil {
 		log.Printf("operator diagnostic preview key failed machine=%s: %v", id, err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.DisplayName,
-			"診斷預覽失敗", "無法建立確認。請重試。", "/machines/diagnostics")
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.DisplayName, diagnosticsBack, headline,
+			localized("jobs.diagnostics.refusal.confirmation"))
 		return
 	}
 	view := &diagnosticPreviewView{
@@ -105,45 +102,51 @@ func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 		view.Blockers = append(view.Blockers, diagnosticBlockerLabel(blocker, preview.ActiveJobCount))
 	}
 	s.render(w, r, "diagnostic_noop_preview.html", page{
-		Title: "確認 " + preview.DisplayName + " 的診斷", Nav: "machines-diagnostics",
+		TitleText: localized("jobs.diagnostics.confirm.heading", preview.DisplayName), Nav: "machines-diagnostics",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DiagnosticPreview: view,
 	})
 }
 
-func diagnosticBlockerLabel(blocker store.OperatorDiagnosticNoopBlocker, activeJobs int64) string {
+// diagnosticsBack is where a diagnostics refusal sends the operator.
+const diagnosticsBack = "/machines/diagnostics"
+
+// diagnosticBlockerLabel says why the preview offers no create button. A
+// blocker the catalog has no sentence for names its code.
+func diagnosticBlockerLabel(blocker store.OperatorDiagnosticNoopBlocker, activeJobs int64) localizedText {
 	switch blocker {
 	case store.OperatorDiagnosticNoopBlockerRetired:
-		return "機器已退役"
+		return localized("jobs.diagnostics.blocker.retired")
 	case store.OperatorDiagnosticNoopBlockerNeverReported:
-		return "尚無 agent 回報"
+		return localized("jobs.diagnostics.blocker.never_reported")
 	case store.OperatorDiagnosticNoopBlockerNonterminalJob:
-		return fmt.Sprintf("%d 張工作單執行中", activeJobs)
+		return localized("jobs.diagnostics.blocker.active_jobs", activeJobs)
 	case store.OperatorDiagnosticNoopBlockerExecutionUnknown:
-		return "Agent 尚未回報工作單執行狀態；等待下一次 check-in 後重新預覽"
+		return localized("jobs.diagnostics.blocker.execution_unknown")
 	case store.OperatorDiagnosticNoopBlockerExecutionDisabled:
-		return "Agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent"
+		return localized("jobs.diagnostics.blocker.execution_disabled")
 	default:
-		return string(blocker)
+		return localized("action.refusal.other", string(blocker))
 	}
 }
 
-func diagnosticExecutionLabel(enabled *bool) string {
+func diagnosticExecutionLabel(enabled *bool) localizedText {
 	if enabled == nil {
-		return "等待回報"
+		return localized("jobs.diagnostics.execution.waiting")
 	}
 	if *enabled {
-		return "已啟用"
+		return localized("jobs.diagnostics.execution.enabled")
 	}
-	return "未啟用"
+	return localized("jobs.diagnostics.execution.disabled")
 }
 
 func (s *Server) applyDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
+	headline := localized("jobs.diagnostics.create_failed")
 	timeout, err := strconv.Atoi(r.FormValue("timeout"))
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusBadRequest, id,
-			"診斷建立失敗", "逾時秒數格式錯誤。", "/machines/diagnostics")
+		s.renderRefusal(w, r, http.StatusBadRequest, id, diagnosticsBack, headline,
+			localized("jobs.diagnostics.refusal.timeout_format"))
 		return
 	}
 	result, err := s.operator.CreateDiagnosticNoop(operator.DiagnosticNoopRequest{
@@ -153,17 +156,13 @@ func (s *Server) applyDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		if status == http.StatusInternalServerError {
-			log.Printf("operator diagnostic apply failed machine=%s: %v", id, err)
-		}
-		s.renderActionStatus(w, r, status, id, "診斷建立失敗", detail, "/machines/diagnostics")
+		s.renderOperatorRefusal(w, r, err, "diagnostic apply", id, diagnosticsBack, headline)
 		return
 	}
 	if result.MachineID != id || result.DisplayName == "" || result.JobID == "" || result.DesiredID == "" {
 		log.Printf("operator diagnostic apply inconsistent machine=%s", id)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, id,
-			"診斷建立失敗", "工作單結果不完整。", "/machines/diagnostics")
+		s.renderRefusal(w, r, http.StatusInternalServerError, id, diagnosticsBack, headline,
+			localized("jobs.diagnostics.refusal.incomplete"), localized("flows.refusal.receipt"))
 		return
 	}
 	http.Redirect(w, r, "/jobs/"+result.JobID, http.StatusSeeOther)
