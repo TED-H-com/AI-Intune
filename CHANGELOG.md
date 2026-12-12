@@ -18,6 +18,7 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Fixed
 
 - First-run rough edges from the README walkthrough: an Apps fetch preview says whether the package source was unreachable or has no such version, an AI CLI sign-in check reads Not assigned instead of Fail on a machine whose profiles do not install that CLI, a Hub without Tailscale says Tailnet discovery is off instead of showing an error, the Traditional Chinese Apps Profiles and Assignments views no longer mix in English names, every `clawctl-hub` subcommand answers `--help`, new authenticator entries are named AI-Intune Hub, the Agent removes a used enrollment token file, and the setup, sign-in, account, and identity check pages send `Content-Language: en`.
+- First-run rough edges from the README walkthrough, part 2: the Hub fetches packages through `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` with every intake rule kept, and the fetch page links to where each package lists its versions; a diagnostic job says it changes nothing instead of naming `openclaw/openclaw`; the Agent no longer logs BAT Server and orphan scope errors on a machine without AI CLIs; the device page's readiness panel speaks Traditional Chinese; Prometheus alert text and the Grafana dashboard are in English; and `clawctl-agent verify` reads a credential file the Agent has just replaced.
 
 ## [v0.1.0] - 2026-12-12
 
