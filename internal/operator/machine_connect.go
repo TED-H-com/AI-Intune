@@ -176,12 +176,12 @@ func (s *Service) MachineConnect(detail MachineDetailResult) (MachineConnectResu
 	result.BAT = projectMachineConnectBAT(raw.Connect, detail.EvaluatedAt)
 	if !result.BAT.Observed {
 		result.Why = projectMachineConnectText(machineConnectWhy,
-			"尚無 bat-server 觀測")
+			"No bat-server observation yet.")
 		return result, nil
 	}
 	if !result.BAT.Decoded || result.BAT.Invalid || result.BAT.Value == nil {
 		result.Why = projectMachineConnectText(machineConnectWhy,
-			"bat-server observation 無法形成可信的 typed 連線座標")
+			"The bat-server observation does not give a usable address.")
 		return result, nil
 	}
 
@@ -193,7 +193,7 @@ func (s *Service) MachineConnect(detail MachineDetailResult) (MachineConnectResu
 	connectURL, why := model.ConnectURL(bat, identityIP)
 	if connectURL == "" {
 		if why == "" {
-			why = "這台給不出可以連過去的位址"
+			why = "This device has no address to connect to."
 		}
 		result.Why = projectMachineConnectText(machineConnectWhy, why)
 		return result, nil
@@ -201,7 +201,7 @@ func (s *Service) MachineConnect(detail MachineDetailResult) (MachineConnectResu
 	if !validMachineConnectURL(connectURL, bat.Port) {
 		result.BAT.Invalid = true
 		result.Why = projectMachineConnectText(machineConnectWhy,
-			"bat-server observation 產生了不合法的連線座標")
+			"The bat-server observation gives an invalid address.")
 		return result, nil
 	}
 	projectedURL := projectMachineConnectText(machineConnectURL, connectURL)

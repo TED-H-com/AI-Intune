@@ -99,7 +99,7 @@ func (s *Service) resolveVerifierHubDomain(kind, hubHost string) (string, error)
 	if strings.TrimSpace(hubHost) == "" {
 		return "", &store.OperatorRequestError{
 			Code:   store.OperatorCodeVerifierDomainInvalid,
-			Detail: "這個 Hub 沒有設定 --hub-host，無法確定 hub_prober 的 failure_domain",
+			Detail: "This Hub has no --hub-host, so the failure_domain of a hub_prober cannot be set.",
 		}
 	}
 	return s.store.ResolveHubMachineID(hubHost)
@@ -136,7 +136,7 @@ func (s *Service) RegisterVerifier(req VerifierCreateRequest) (VerifierCreateRes
 	entry.Action = store.AuditVerifierRegister
 	entry.Subject = req.DisplayName
 	if entry.Subject == "" {
-		entry.Subject = "(沒有名字)"
+		entry.Subject = "(no name)"
 	}
 	entry.Reason = req.Reason
 	entry.IdempotencyKey = req.IdempotencyKey
@@ -146,10 +146,10 @@ func (s *Service) RegisterVerifier(req VerifierCreateRequest) (VerifierCreateRes
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	}
 	recordOperatorFallbackAudit(s.store, entry, result.Audited, err)
@@ -187,13 +187,13 @@ func (s *Service) RevokeVerifier(req VerifierRevocationRequest) (VerifierRevocat
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	} else if result.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次撤銷；既有證據與名冊列都還在"
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + "not revoked again; existing evidence and the registry row remain"
 	}
 	recordOperatorFallbackAudit(s.store, entry, result.Audited, err)
 	return result, err
@@ -254,7 +254,7 @@ func (s *Service) VerifierDetail(verifierID string) (VerifierDetailResult, error
 	if err != nil {
 		if errors.Is(err, store.ErrVerifierNotFound) {
 			return VerifierDetailResult{}, &store.OperatorRequestError{
-				Code: store.OperatorCodeVerifierNotFound, Detail: "找不到這個 verifier"}
+				Code: store.OperatorCodeVerifierNotFound, Detail: "Verifier not found."}
 		}
 		return VerifierDetailResult{}, err
 	}

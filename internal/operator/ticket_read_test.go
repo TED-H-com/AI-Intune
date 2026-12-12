@@ -83,15 +83,15 @@ func TestTheTicketDurationVocabularySaysTheseExactWords(t *testing.T) {
 		input    time.Duration
 		expected string
 	}{
-		{name: "剛好同一刻", input: 0, expected: "0 分鐘"},
-		{name: "不到一小時", input: 45 * time.Minute, expected: "45 分鐘"},
-		{name: "差一分鐘就一小時", input: 59 * time.Minute, expected: "59 分鐘"},
-		{name: "剛好一小時", input: time.Hour, expected: "1 小時"},
-		{name: "快滿兩天", input: 47 * time.Hour, expected: "47 小時"},
-		{name: "剛好兩天", input: 48 * time.Hour, expected: "2 天"},
-		{name: "三天", input: 72 * time.Hour, expected: "3 天"},
+		{name: "剛好同一刻", input: 0, expected: "0 minutes"},
+		{name: "不到一小時", input: 45 * time.Minute, expected: "45 minutes"},
+		{name: "差一分鐘就一小時", input: 59 * time.Minute, expected: "59 minutes"},
+		{name: "剛好一小時", input: time.Hour, expected: "1 hour"},
+		{name: "快滿兩天", input: 47 * time.Hour, expected: "47 hours"},
+		{name: "剛好兩天", input: 48 * time.Hour, expected: "2 days"},
+		{name: "三天", input: 72 * time.Hour, expected: "3 days"},
 		// 這一格是匯出檔裡唯一會講出「agent 時鐘比 Hub 快」的地方，負數不可以被當成一段正的時間長度印出去。
-		{name: "agent 的時間跑到 Hub 前面", input: -5 * time.Minute, expected: "agent 時間晚於 Hub 評估時間"},
+		{name: "agent 的時間跑到 Hub 前面", input: -5 * time.Minute, expected: "agent time is later than the Hub evaluation time"},
 	}
 
 	for _, test := range tests {

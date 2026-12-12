@@ -68,7 +68,7 @@ func TestHTTPErrorKeepsAdaptersOnOneDomainMapping(t *testing.T) {
 
 func TestHTTPErrorHidesUnexpectedInternalDetail(t *testing.T) {
 	status, code, detail := HTTPError(errors.New("sqlite secret path /private/hub.db"))
-	if status != http.StatusInternalServerError || code != "INTERNAL" || detail != "控制面操作失敗" {
+	if status != http.StatusInternalServerError || code != "INTERNAL" || detail != "The Hub could not complete this operation. Check the Hub log." {
 		t.Fatalf("unexpected error mapping = (%d,%q,%q)", status, code, detail)
 	}
 }

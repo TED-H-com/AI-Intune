@@ -89,13 +89,13 @@ func MachineTimelineSourceOf(kind MachineTimelineKind) (MachineTimelineSource, b
 func MachineTimelineSourceLabel(source MachineTimelineSource) string {
 	switch source {
 	case MachineTimelineSourceRegistry:
-		return "名冊"
+		return "Registry"
 	case MachineTimelineSourceState:
-		return "健康判定"
+		return "Health state"
 	case MachineTimelineSourceJob:
-		return "工作單"
+		return "Jobs"
 	case MachineTimelineSourceAction:
-		return "操作員動作"
+		return "Operator actions"
 	default:
 		return string(source)
 	}
@@ -105,13 +105,13 @@ func MachineTimelineSourceLabel(source MachineTimelineSource) string {
 func MachineTimelineSourceEvidence(source MachineTimelineSource) string {
 	switch source {
 	case MachineTimelineSourceRegistry:
-		return "名冊自己記下的兩個時刻：進名冊與退役。"
+		return "The two moments the registry records: enrollment and retirement."
 	case MachineTimelineSourceState:
-		return "Hub 自己判定這台進入哪一個狀態，以及判定的理由。"
+		return "Each state the Hub judged this device to be in, and why."
 	case MachineTimelineSourceJob:
-		return "派給這台的工作單什麼時候開、什麼時候收尾。"
+		return "When each job sent to this device opened and finished."
 	case MachineTimelineSourceAction:
-		return "有人透過 Hub 對這台做過什麼。"
+		return "What operators did to this device through the Hub."
 	default:
 		return ""
 	}
@@ -119,7 +119,16 @@ func MachineTimelineSourceEvidence(source MachineTimelineSource) string {
 
 // MachineTimelineIncompleteNextStep 是某個來源沒讀完時的下一步。
 func MachineTimelineIncompleteNextStep(source MachineTimelineSource) string {
-	return "把範圍縮短再看一次，" + MachineTimelineSourceLabel(source) + "才讀得完這段期間。"
+	rows := map[MachineTimelineSource]string{
+		MachineTimelineSourceRegistry: "registry row",
+		MachineTimelineSourceState:    "state change",
+		MachineTimelineSourceJob:      "job",
+		MachineTimelineSourceAction:   "operator action",
+	}[source]
+	if rows == "" {
+		rows = string(source) + " row"
+	}
+	return "Choose a shorter period to read every " + rows + "."
 }
 
 type MachineTimelineWindow struct {
@@ -269,10 +278,10 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 
 	// 名冊：進名冊與退役是名冊自己記下的兩個時刻。
 	if detail.Item.EnrolledAt != nil {
-		add(MachineTimelineEntry{At: *detail.Item.EnrolledAt, Kind: MachineTimelineEnrolled, Summary: "進了名冊"})
+		add(MachineTimelineEntry{At: *detail.Item.EnrolledAt, Kind: MachineTimelineEnrolled, Summary: "Enrolled"})
 	}
 	if detail.Item.RetiredAt != nil {
-		add(MachineTimelineEntry{At: *detail.Item.RetiredAt, Kind: MachineTimelineRetired, Summary: "退役"})
+		add(MachineTimelineEntry{At: *detail.Item.RetiredAt, Kind: MachineTimelineRetired, Summary: "Retired"})
 	}
 
 	// 健康判定：每一段狀態的起點。
@@ -283,7 +292,7 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		}
 		add(MachineTimelineEntry{
 			At: span.EnteredAt, Kind: MachineTimelineStateEntered,
-			Summary: "判定為 " + string(span.State), Detail: span.Reason.Text, StateSpan: &span,
+			Summary: "State: " + string(span.State), Detail: span.Reason.Text, StateSpan: &span,
 		})
 	}
 	reads[MachineTimelineSourceState].Truncated = detail.StateHistory.Truncated
@@ -297,15 +306,15 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 			oldestJob = job.CreatedAt
 		}
 		href := "/jobs/" + job.JobID
-		resource := job.ResourceKind + "：" + job.ResourceID
+		resource := job.ResourceKind + ": " + job.ResourceID
 		add(MachineTimelineEntry{
 			At: job.CreatedAt, Kind: MachineTimelineJobOpened,
-			Summary: "開了一張工作單", Detail: resource, Href: href, Job: &job,
+			Summary: "Job opened", Detail: resource, Href: href, Job: &job,
 		})
 		if job.TerminalAt != nil {
 			add(MachineTimelineEntry{
 				At: *job.TerminalAt, Kind: MachineTimelineJobFinished,
-				Summary: "工作單" + machineTimelineJobOutcome(job.State), Detail: resource, Href: href, Job: &job,
+				Summary: machineTimelineJobOutcome(job.State), Detail: resource, Href: href, Job: &job,
 			})
 		}
 	}
@@ -385,17 +394,17 @@ func machineTimelineKindOrder(kind MachineTimelineKind) int {
 func machineTimelineJobOutcome(jobState deploy.JobState) string {
 	switch jobState {
 	case deploy.Succeeded:
-		return "成功"
+		return "Job succeeded"
 	case deploy.Failed:
-		return "失敗"
+		return "Job failed"
 	case deploy.Rejected:
-		return "被拒絕"
+		return "Job rejected"
 	case deploy.LeaseExpired:
-		return "租約過期"
+		return "Job lease expired"
 	case deploy.ManualIntervention:
-		return "需要人介入"
+		return "Job needs manual intervention"
 	default:
-		return "收尾（" + string(jobState) + "）"
+		return "Job ended (" + string(jobState) + ")"
 	}
 }
 
@@ -404,13 +413,13 @@ func machineTimelineJobOutcome(jobState deploy.JobState) string {
 // disagree about what happened.
 func machineTimelineActionSummary(event AuditEvent) string {
 	if event.Action == "" {
-		return "動作無法判讀"
+		return "Action unreadable"
 	}
 	return event.Action
 }
 
 func machineTimelineActionDetail(event AuditEvent) string {
-	outcome := "結果未記錄"
+	outcome := "Outcome not recorded"
 	if event.OutcomeKnown() {
 		outcome = string(*event.Outcome)
 	}
@@ -418,7 +427,7 @@ func machineTimelineActionDetail(event AuditEvent) string {
 	if who == "" {
 		return outcome
 	}
-	return outcome + "，" + who
+	return outcome + ", " + who
 }
 
 // machineTimelineActionHref 指向這一列自己的證據：稽核頁篩到這台機器的這個動作。
@@ -441,12 +450,12 @@ func MachineTimelineCSV(result MachineTimelineResult) ReportCSVDocument {
 	doc := ReportCSVDocument{
 		Filename: "ai-intune-timeline-" + result.MachineID + ".csv",
 		Columns: []ReportCSVColumn{
-			{Key: "at", Header: "時間（UTC）"},
-			{Key: "source", Header: "來源"},
-			{Key: "kind", Header: "種類"},
-			{Key: "summary", Header: "發生了什麼"},
-			{Key: "detail", Header: "說明"},
-			{Key: "evidence", Header: "證據"},
+			{Key: "at", Header: "Time (UTC)"},
+			{Key: "source", Header: "Source"},
+			{Key: "kind", Header: "Kind"},
+			{Key: "summary", Header: "What happened"},
+			{Key: "detail", Header: "Detail"},
+			{Key: "evidence", Header: "Evidence"},
 		},
 	}
 	for _, entry := range result.Entries {

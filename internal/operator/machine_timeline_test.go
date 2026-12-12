@@ -157,7 +157,7 @@ func TestATruncatedSourceThatCannotReachTheWindowStartSaysSo(t *testing.T) {
 	if machineTimelineSourceComplete(true, time.Time{}, from) {
 		t.Error("截斷了又說不出最舊一列是什麼時候，不能算完整")
 	}
-	if got := MachineTimelineIncompleteNextStep(MachineTimelineSourceJob); !strings.Contains(got, "工作單") {
+	if got := MachineTimelineIncompleteNextStep(MachineTimelineSourceJob); !strings.Contains(got, "every job") {
 		t.Errorf("下一步沒說是哪一個來源讀不完：%q", got)
 	}
 }
@@ -256,13 +256,13 @@ func TestEveryRowCarriesItsRecordWhileTheJSONKeepsItsFields(t *testing.T) {
 		}
 		switch entry.Kind {
 		case MachineTimelineStateEntered:
-			if entry.StateSpan == nil || entry.Summary != "判定為 "+string(entry.StateSpan.State) ||
+			if entry.StateSpan == nil || entry.Summary != "State: "+string(entry.StateSpan.State) ||
 				entry.Detail != entry.StateSpan.Reason.Text {
 				t.Errorf("state row %q / %q carries %+v", entry.Summary, entry.Detail, entry.StateSpan)
 			}
 		case MachineTimelineJobOpened, MachineTimelineJobFinished:
 			if entry.Job == nil || entry.Href != "/jobs/"+entry.Job.JobID ||
-				entry.Detail != entry.Job.ResourceKind+"："+entry.Job.ResourceID {
+				entry.Detail != entry.Job.ResourceKind+": "+entry.Job.ResourceID {
 				t.Errorf("job row %q carries %+v", entry.Href, entry.Job)
 			}
 		case MachineTimelineOperatorAction:
@@ -411,7 +411,7 @@ func TestTheTimelineSaysTheSameOutcomeTheJobPageSays(t *testing.T) {
 		label string
 		end   func(*testing.T, *store.Store, string, string, time.Time)
 	}{
-		{deploy.Succeeded, "成功", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
+		{deploy.Succeeded, "Job succeeded", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
 			token, err := st.ClaimJob(jobID, machineID, terminalAt.Add(-4*time.Second), time.Hour)
 			if err != nil {
 				t.Fatal(err)
@@ -430,12 +430,12 @@ func TestTheTimelineSaysTheSameOutcomeTheJobPageSays(t *testing.T) {
 				t.Fatalf("mark succeeded: state=%q err=%v", state, err)
 			}
 		}},
-		{deploy.Failed, "失敗", func(t *testing.T, st *store.Store, _, jobID string, terminalAt time.Time) {
+		{deploy.Failed, "Job failed", func(t *testing.T, st *store.Store, _, jobID string, terminalAt time.Time) {
 			if err := st.FailJob(jobID, false, terminalAt); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{deploy.Rejected, "被拒絕", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
+		{deploy.Rejected, "Job rejected", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
 			token, err := st.ClaimJob(jobID, machineID, terminalAt.Add(-time.Second), time.Hour)
 			if err != nil {
 				t.Fatal(err)
@@ -444,7 +444,7 @@ func TestTheTimelineSaysTheSameOutcomeTheJobPageSays(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{deploy.LeaseExpired, "租約過期", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
+		{deploy.LeaseExpired, "Job lease expired", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
 			if _, err := st.ClaimJob(jobID, machineID, terminalAt.Add(-time.Second), time.Hour); err != nil {
 				t.Fatal(err)
 			}
@@ -452,7 +452,7 @@ func TestTheTimelineSaysTheSameOutcomeTheJobPageSays(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{deploy.ManualIntervention, "需要人介入", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
+		{deploy.ManualIntervention, "Job needs manual intervention", func(t *testing.T, st *store.Store, machineID, jobID string, terminalAt time.Time) {
 			original, err := st.JobForMachine(jobID, machineID)
 			if err != nil {
 				t.Fatal(err)
@@ -513,7 +513,7 @@ func TestTheTimelineSaysTheSameOutcomeTheJobPageSays(t *testing.T) {
 			if !entry.At.Equal(job.TerminalAt.UTC()) {
 				t.Errorf("終態 %q 收尾時間：工作單頁 %v，時間軸 %v", test.state, job.TerminalAt, entry.At)
 			}
-			if want := "工作單" + test.label; entry.Summary != want {
+			if want := test.label; entry.Summary != want {
 				t.Errorf("終態 %q 摘要=%q want=%q", test.state, entry.Summary, want)
 			}
 			if want := "/jobs/" + job.JobID; entry.Href != want {
@@ -567,27 +567,27 @@ func TestTheTimelineExportIsNamedAfterTheMachineIDNotItsDisplayName(t *testing.T
 }
 
 var pinnedTimelineSourceLabels = map[MachineTimelineSource]string{
-	MachineTimelineSourceRegistry: "名冊",
-	MachineTimelineSourceState:    "健康判定",
-	MachineTimelineSourceJob:      "工作單",
-	MachineTimelineSourceAction:   "操作員動作",
+	MachineTimelineSourceRegistry: "Registry",
+	MachineTimelineSourceState:    "Health state",
+	MachineTimelineSourceJob:      "Jobs",
+	MachineTimelineSourceAction:   "Operator actions",
 	// 不認得的來源刻意原樣回傳 token，不是漏寫。
 	MachineTimelineSource("nope"): "nope",
 }
 
 var pinnedTimelineSourceEvidence = map[MachineTimelineSource]string{
-	MachineTimelineSourceRegistry: "名冊自己記下的兩個時刻：進名冊與退役。",
-	MachineTimelineSourceState:    "Hub 自己判定這台進入哪一個狀態，以及判定的理由。",
-	MachineTimelineSourceJob:      "派給這台的工作單什麼時候開、什麼時候收尾。",
-	MachineTimelineSourceAction:   "有人透過 Hub 對這台做過什麼。",
+	MachineTimelineSourceRegistry: "The two moments the registry records: enrollment and retirement.",
+	MachineTimelineSourceState:    "Each state the Hub judged this device to be in, and why.",
+	MachineTimelineSourceJob:      "When each job sent to this device opened and finished.",
+	MachineTimelineSourceAction:   "What operators did to this device through the Hub.",
 	MachineTimelineSource("nope"): "",
 }
 
 var pinnedTimelineSourceIncompleteNextSteps = map[MachineTimelineSource]string{
-	MachineTimelineSourceRegistry: "把範圍縮短再看一次，名冊才讀得完這段期間。",
-	MachineTimelineSourceState:    "把範圍縮短再看一次，健康判定才讀得完這段期間。",
-	MachineTimelineSourceJob:      "把範圍縮短再看一次，工作單才讀得完這段期間。",
-	MachineTimelineSourceAction:   "把範圍縮短再看一次，操作員動作才讀得完這段期間。",
+	MachineTimelineSourceRegistry: "Choose a shorter period to read every registry row.",
+	MachineTimelineSourceState:    "Choose a shorter period to read every state change.",
+	MachineTimelineSourceJob:      "Choose a shorter period to read every job.",
+	MachineTimelineSourceAction:   "Choose a shorter period to read every operator action.",
 }
 
 func TestTheTimelineSourceVocabularySaysTheseExactWords(t *testing.T) {
@@ -665,7 +665,7 @@ func TestTheTimelineActionDetailSaysTheseExactWords(t *testing.T) {
 				WhoNode: auditWhoPtr("operator-laptop"),
 				WhoUser: auditWhoPtr("owner@example.com"),
 			},
-			want: "ok，operator-laptop（owner@example.com）",
+			want: "ok, operator-laptop (owner@example.com)",
 		},
 		{
 			name: "結果沒記錄但歸因還在",
@@ -674,14 +674,14 @@ func TestTheTimelineActionDetailSaysTheseExactWords(t *testing.T) {
 				WhoNode: auditWhoPtr("operator-laptop"),
 				WhoUser: auditWhoPtr("owner@example.com"),
 			},
-			want: "結果未記錄，operator-laptop（owner@example.com）",
+			want: "Outcome not recorded, operator-laptop (owner@example.com)",
 		},
 		{
 			name: "一筆什麼來源都沒有的紀錄仍然講得出歸因",
 			event: AuditEvent{
 				Outcome: &failed,
 			},
-			want: "failed，連來源位址都沒有",
+			want: "failed, No source address",
 		},
 	}
 

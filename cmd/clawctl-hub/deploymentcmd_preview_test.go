@@ -14,10 +14,10 @@ func TestWriteDeploymentActionPreviewShowsTerminalFailureOutcomesOnlyInHumanOutp
 		operator.DeploymentTerminalFailurePreview
 		outcome string
 	}{
-		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-failed", DisplayName: "failed-machine", JobID: "job-failed", JobState: deploy.Failed}, outcome: "失敗"},
-		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-rejected", DisplayName: "rejected-machine", JobID: "job-rejected", JobState: deploy.Rejected}, outcome: "被拒絕，機器沒有改動"},
-		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-expired", DisplayName: "expired-machine", JobID: "job-expired", JobState: deploy.LeaseExpired}, outcome: "代理程式沒有回報，Hub 收了這張單"},
-		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-manual", DisplayName: "manual-machine", JobID: "job-manual", JobState: deploy.ManualIntervention}, outcome: "需要人介入，沒有回退證據"},
+		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-failed", DisplayName: "failed-machine", JobID: "job-failed", JobState: deploy.Failed}, outcome: "failed"},
+		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-rejected", DisplayName: "rejected-machine", JobID: "job-rejected", JobState: deploy.Rejected}, outcome: "was rejected; the device was not changed"},
+		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-expired", DisplayName: "expired-machine", JobID: "job-expired", JobState: deploy.LeaseExpired}, outcome: "stopped reporting, so the Hub closed the job"},
+		{DeploymentTerminalFailurePreview: operator.DeploymentTerminalFailurePreview{MachineID: "machine-manual", DisplayName: "manual-machine", JobID: "job-manual", JobState: deploy.ManualIntervention}, outcome: "needs manual intervention; there is no rollback evidence"},
 	}
 	terminalFailureTargets := make([]operator.DeploymentTerminalFailurePreview, 0, len(targets))
 	for _, target := range targets {
@@ -47,8 +47,8 @@ func TestWriteDeploymentActionPreviewShowsTerminalFailureOutcomesOnlyInHumanOutp
 		}
 		if target.JobState != deploy.Failed {
 			for _, line := range strings.Split(human.String(), "\n") {
-				if strings.Contains(line, target.DisplayName) && strings.Contains(line, "失敗") {
-					t.Errorf("human preview row for %q contains 失敗: %s", target.DisplayName, line)
+				if strings.Contains(line, target.DisplayName) && strings.Contains(line, "failed") {
+					t.Errorf("human preview row for %q says failed: %s", target.DisplayName, line)
 				}
 			}
 		}
@@ -59,7 +59,8 @@ func TestWriteDeploymentActionPreviewShowsTerminalFailureOutcomesOnlyInHumanOutp
 		t.Fatal(err)
 	}
 	for _, target := range targets {
-		if strings.Contains(jsonOutput.String(), target.outcome) {
+		// The failed outcome is the job state's own word, which JSON carries.
+		if target.outcome != string(target.JobState) && strings.Contains(jsonOutput.String(), target.outcome) {
 			t.Errorf("JSON preview contains human outcome %q: %s", target.outcome, jsonOutput.String())
 		}
 	}
@@ -79,7 +80,7 @@ func TestWriteDeploymentActionPreviewAddsHumanImpactOnlyToHumanOutput(t *testing
 				Deployment:  operator.DeploymentSummary{DeploymentID: "deployment-finish", Channel: "canary"},
 				Eligibility: operator.DeploymentActionEligibility{Eligible: true, Outcome: "finish"},
 			},
-			wantHuman:       "Action on confirmation: \"所有批次都已開完且最後一批是 succeeded；確認後會把 deployment 收成 finished。\"",
+			wantHuman:       "Action on confirmation: \"Every batch is open and the last one succeeded; confirming closes the deployment as finished.\"",
 			forbiddenInJSON: []string{"Action on confirmation", "所有批次都已開完"},
 		},
 		{
@@ -92,8 +93,8 @@ func TestWriteDeploymentActionPreviewAddsHumanImpactOnlyToHumanOutput(t *testing
 					Blockers: []string{"material_unavailable", "nonterminal_jobs"},
 				},
 			},
-			wantHuman:       "Currently not executable: \"Hub 無法重新驗證原 deployment material；仍有未終態工作單\"",
-			forbiddenInJSON: []string{"Currently not executable", "Hub 無法重新驗證原 deployment material", "仍有未終態工作單"},
+			wantHuman:       "Currently not executable: \"The Hub cannot check the original deployment material again; Some jobs have not ended\"",
+			forbiddenInJSON: []string{"Currently not executable", "The Hub cannot check the original deployment material again", "Some jobs have not ended"},
 		},
 	}
 	for _, tt := range tests {

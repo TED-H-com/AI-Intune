@@ -57,11 +57,11 @@ func (s *Service) UpdateMachineNotes(req MachineNotesRequest) (MachineNotesResul
 	if err != nil {
 		entry.Detail = err.Error()
 	} else if result.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次更改名冊備註"
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + "the registry notes were not changed again"
 	} else if result.NotesPresent {
-		entry.Detail = "名冊備註已更新；機器設定與 agent 不變"
+		entry.Detail = "registry notes updated; device settings and agent unchanged"
 	} else {
-		entry.Detail = "名冊備註已清除；機器設定與 agent 不變"
+		entry.Detail = "registry notes cleared; device settings and agent unchanged"
 	}
 	alreadyAudited := result.Audited
 	var rejection *store.OperatorRequestError

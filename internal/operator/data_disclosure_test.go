@@ -76,7 +76,7 @@ func TestTheDisclosedRetentionFollowsThePolicyInForce(t *testing.T) {
 	if !strings.Contains(narrow.RetentionSentence, "11") {
 		t.Errorf("文案沒有跟著保留期走：%q", narrow.RetentionSentence)
 	}
-	if !strings.Contains(narrow.RetirementSentence, "自然到期") {
+	if !strings.Contains(narrow.RetirementSentence, "expire after the period above") {
 		t.Errorf("會被清掉的類別沒有講退役之後會怎樣：%q", narrow.RetirementSentence)
 	}
 }
@@ -90,7 +90,7 @@ func TestWhatIsNeverPrunedSaysSo(t *testing.T) {
 		if category.Retention.Kind != DataRetentionKept || category.Retention.Days != 0 {
 			t.Errorf("%s 說自己會被時間清：%+v", key, category.Retention)
 		}
-		if strings.Contains(category.RetentionSentence, "天") {
+		if strings.Contains(category.RetentionSentence, "days") {
 			t.Errorf("%s 的文案給了一個天數：%q", key, category.RetentionSentence)
 		}
 	}
@@ -122,7 +122,7 @@ func TestEveryCategorySaysWhetherItHoldsFreeText(t *testing.T) {
 			t.Errorf("%s 沒有交代有沒有自由文字", category.Key)
 		}
 		if category.FreeText == "" {
-			if !strings.Contains(category.FreeTextSentence, "沒有自由文字") {
+			if !strings.Contains(category.FreeTextSentence, "No free text") {
 				t.Errorf("%s 沒有自由文字，文案卻是 %q", category.Key, category.FreeTextSentence)
 			}
 			continue
@@ -348,7 +348,7 @@ func TestMachineDataCSVExportsEveryCategory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"類別", "留多久", "退役之後", "自由文字", "名冊", "稽核記錄"} {
+	for _, want := range []string{"Category", "Kept for", "After retirement", "Free text", "Registry", "Audit log"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("CSV 少了 %q：\n%s", want, text)
 		}
@@ -375,9 +375,9 @@ func TestTheDisclosureSentencesSayTheseExactWords(t *testing.T) {
 			source DataSource
 			want   string
 		}{
-			"機器":  {source: DataSourceMachine, want: "機器自己送上來的。"},
-			"Hub": {source: DataSourceHub, want: "Hub 自己量到或判定的。"},
-			"操作員": {source: DataSourceOperator, want: "操作員輸入或按下去留下的。"},
+			"機器":  {source: DataSourceMachine, want: "Sent by the device itself."},
+			"Hub": {source: DataSourceHub, want: "Measured or judged by the Hub itself."},
+			"操作員": {source: DataSourceOperator, want: "Entered or triggered by operators."},
 			"不認得": {source: DataSource("nope"), want: ""},
 		} {
 			if got := DataSourceSentence(test.source); got != test.want {
@@ -393,19 +393,19 @@ func TestTheDisclosureSentencesSayTheseExactWords(t *testing.T) {
 		}{
 			"按時間清": {
 				retention: DataRetention{Kind: DataRetentionTimed, Days: 90},
-				want:      "留 90 天，每一組最新的那一列永遠留著。",
+				want:      "Kept 90 days; the newest row of each group is always kept.",
 			},
 			"不按時間清": {
 				retention: DataRetention{Kind: DataRetentionKept},
-				want:      "不按時間清。",
+				want:      "Not removed by age.",
 			},
 			"按時間清且有固定筆數": {
-				retention: DataRetention{Kind: DataRetentionTimed, Days: 90, RingRows: 200, RingSubject: "報到"},
-				want:      "留 90 天，每一組最新的那一列永遠留著。報到只留最近 200 筆。",
+				retention: DataRetention{Kind: DataRetentionTimed, Days: 90, RingRows: 200, RingSubject: "Check-ins"},
+				want:      "Kept 90 days; the newest row of each group is always kept. Check-ins: only the latest 200 are kept.",
 			},
 			"不按時間清且有固定筆數": {
-				retention: DataRetention{Kind: DataRetentionKept, RingRows: 50, RingSubject: "事件"},
-				want:      "不按時間清。事件只留最近 50 筆。",
+				retention: DataRetention{Kind: DataRetentionKept, RingRows: 50, RingSubject: "Events"},
+				want:      "Not removed by age. Events: only the latest 50 are kept.",
 			},
 			"不認得": {
 				retention: DataRetention{Kind: "nope", RingRows: 5, RingSubject: "x"},
@@ -425,11 +425,11 @@ func TestTheDisclosureSentencesSayTheseExactWords(t *testing.T) {
 		}{
 			"按時間清": {
 				retention: DataRetention{Kind: DataRetentionTimed},
-				want:      "退役不刪列，但不再有新的一列；現有的照上面那個天數自然到期。",
+				want:      "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
 			},
 			"不按時間清": {
 				retention: DataRetention{Kind: DataRetentionKept},
-				want:      "退役不刪列，也不再有新的一列；現有的留著。",
+				want:      "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
 			},
 			"不認得": {retention: DataRetention{Kind: "nope"}, want: ""},
 		} {
@@ -444,8 +444,8 @@ func TestTheDisclosureSentencesSayTheseExactWords(t *testing.T) {
 			freeText string
 			want     string
 		}{
-			"沒有": {freeText: "", want: "沒有自由文字，每一格都是 Hub 自己的詞彙。"},
-			"有":  {freeText: "名冊備註", want: "含自由文字：名冊備註"},
+			"沒有": {freeText: "", want: "No free text; every field uses the Hub's own vocabulary."},
+			"有":  {freeText: "Registry notes", want: "Contains free text: Registry notes"},
 		} {
 			if got := DataFreeTextSentence(test.freeText); got != test.want {
 				t.Errorf("%s 的實際值=%q，期望值=%q", name, got, test.want)
@@ -457,17 +457,17 @@ func TestTheDisclosureSentencesSayTheseExactWords(t *testing.T) {
 func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 	disclosure := disclosureAt(t, store.DefaultRetention())
 	sourceSentences := map[DataSource]string{
-		DataSourceMachine:  "機器自己送上來的。",
-		DataSourceHub:      "Hub 自己量到或判定的。",
-		DataSourceOperator: "操作員輸入或按下去留下的。",
+		DataSourceMachine:  "Sent by the device itself.",
+		DataSourceHub:      "Measured or judged by the Hub itself.",
+		DataSourceOperator: "Entered or triggered by operators.",
 	}
 	retentionHeads := map[DataRetentionKind]string{
-		DataRetentionTimed: "留 %d 天，每一組最新的那一列永遠留著。",
-		DataRetentionKept:  "不按時間清。",
+		DataRetentionTimed: "Kept %d days; the newest row of each group is always kept.",
+		DataRetentionKept:  "Not removed by age.",
 	}
 	retirementSentences := map[DataRetentionKind]string{
-		DataRetentionTimed: "退役不刪列，但不再有新的一列；現有的照上面那個天數自然到期。",
-		DataRetentionKept:  "退役不刪列，也不再有新的一列；現有的留著。",
+		DataRetentionTimed: "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
+		DataRetentionKept:  "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
 	}
 
 	for _, category := range disclosure.Categories {
@@ -492,7 +492,7 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 					wantRetention = fmt.Sprintf(retentionHead, category.Retention.Days)
 				}
 				if category.Retention.RingRows > 0 {
-					wantRetention += fmt.Sprintf("%s只留最近 %d 筆。", category.Retention.RingSubject, category.Retention.RingRows)
+					wantRetention += fmt.Sprintf(" %s: only the latest %d are kept.", category.Retention.RingSubject, category.Retention.RingRows)
 				}
 				if category.RetentionSentence != wantRetention {
 					t.Errorf("保留期句子的實際值=%q，期望值=%q", category.RetentionSentence, wantRetention)
@@ -502,9 +502,9 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 				}
 			}
 
-			wantFreeText := "沒有自由文字，每一格都是 Hub 自己的詞彙。"
+			wantFreeText := "No free text; every field uses the Hub's own vocabulary."
 			if category.FreeText != "" {
-				wantFreeText = "含自由文字：" + category.FreeText
+				wantFreeText = "Contains free text: " + category.FreeText
 			}
 			if category.FreeTextSentence != wantFreeText {
 				t.Errorf("自由文字句子的實際值=%q，期望值=%q", category.FreeTextSentence, wantFreeText)

@@ -61,7 +61,7 @@ func TestAuditReadProjectsSafeExplicitEvidenceAndSampling(t *testing.T) {
 	if first.Action != string(want.Action) || first.MachineID == nil || *first.MachineID != want.MachineID ||
 		first.Outcome == nil || *first.Outcome != store.AuditOutcomeOK || !first.Replayed ||
 		first.TransportRejection || first.AuthSubject == nil || *first.AuthSubject != want.AuthSubject ||
-		first.WhoLabel() != "operator-laptop（owner@example.com）" || first.Issues == nil ||
+		first.WhoLabel() != "operator-laptop (owner@example.com)" || first.Issues == nil ||
 		first.AlteredFields == nil || !first.Succeeded() || first.Failed() {
 		t.Fatalf("projected event=%+v who=%q", first, first.WhoLabel())
 	}
@@ -211,7 +211,7 @@ func TestTheAuditWhoColumnSaysTheseExactWords(t *testing.T) {
 				WhoUser:    auditWhoPtr("owner@example.com"),
 				SourceAddr: "100.64.0.9",
 			},
-			want: "operator-laptop（owner@example.com）",
+			want: "operator-laptop (owner@example.com)",
 		},
 		{
 			name: "只問得到節點",
@@ -227,14 +227,14 @@ func TestTheAuditWhoColumnSaysTheseExactWords(t *testing.T) {
 				WhoUser:    auditWhoPtr("owner@example.com"),
 				SourceAddr: "100.64.0.9",
 			},
-			want: "100.64.0.9（owner@example.com）",
+			want: "100.64.0.9 (owner@example.com)",
 		},
 		{
 			name: "使用者問得到但連位址都沒有",
 			event: AuditEvent{
 				WhoUser: auditWhoPtr("owner@example.com"),
 			},
-			want: "未知裝置（owner@example.com）",
+			want: "Unknown device (owner@example.com)",
 		},
 		{
 			name: "只有位址，附上問不到節點的理由",
@@ -242,7 +242,7 @@ func TestTheAuditWhoColumnSaysTheseExactWords(t *testing.T) {
 				SourceAddr:     "100.64.0.9",
 				WhoUnavailable: auditWhoPtr("operator-principal-unavailable"),
 			},
-			want: "100.64.0.9 —— operator-principal-unavailable",
+			want: "100.64.0.9 — operator-principal-unavailable",
 		},
 		{
 			name: "只有位址",
@@ -254,7 +254,7 @@ func TestTheAuditWhoColumnSaysTheseExactWords(t *testing.T) {
 		{
 			name:  "什麼都沒有",
 			event: AuditEvent{},
-			want:  "連來源位址都沒有",
+			want:  "No source address",
 		},
 		{
 			name: "授權主體不算傳輸來源",

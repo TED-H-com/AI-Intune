@@ -155,10 +155,10 @@ func buildMachineTimelineView(result operator.MachineTimelineResult) *machineTim
 	}
 	for _, read := range result.Sources {
 		view.Sources = append(view.Sources, timelineSourceView{
-			Label:    codeSentence(timelineSourceLabelIDs, read.Source, read.Label),
-			Evidence: codeSentence(timelineSourceEvidenceIDs, read.Source, read.Evidence),
+			Label:    codeSentence(timelineSourceLabelIDs, read.Source),
+			Evidence: codeSentence(timelineSourceEvidenceIDs, read.Source),
 			Count:    read.Count, Complete: read.Complete,
-			NextStep: codeSentence(timelineSourceNextStepIDs, read.Source, read.NextStep),
+			NextStep: codeSentence(timelineSourceNextStepIDs, read.Source),
 		})
 	}
 	for _, entry := range result.Entries {
@@ -196,13 +196,12 @@ var timelineJobOutcomeIDs = map[deploy.JobState]string{
 	deploy.ManualIntervention: "timeline.entry.job.manual_intervention",
 }
 
-// timelineEntry words one row from the record it was read from. A Traditional
-// Chinese page shows the operator's own summary and detail.
+// timelineEntry words one row from the record it was read from, in the page's
+// language; the operator's English summary and detail use the same words.
 func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 	view := timelineEntryView{
 		At: entry.At, Href: entry.Href,
-		Source: codeSentence(timelineSourceLabelIDs, entry.Source,
-			operator.MachineTimelineSourceLabel(entry.Source)),
+		Source: codeSentence(timelineSourceLabelIDs, entry.Source),
 	}
 	var summary, detail localizedText
 	switch {
@@ -229,16 +228,16 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 		if entry.Action.Action == "" {
 			view.Summary = localized("history.audit.action_unreadable")
 		}
-		view.Detail = chineseSourceText{entry.Detail, localized("timeline.entry.action.detail",
-			timelineActionOutcome(entry.Action.Outcome), auditWho(*entry.Action))}
+		view.Detail = localized("timeline.entry.action.detail",
+			timelineActionOutcome(entry.Action.Outcome), auditWho(*entry.Action))
 		return view
 	default:
 		view.Summary = verbatimText(entry.Kind)
 		return view
 	}
-	view.Summary = chineseSourceText{entry.Summary, summary}
+	view.Summary = summary
 	if detail.ID != "" {
-		view.Detail = chineseSourceText{entry.Detail, detail}
+		view.Detail = detail
 	}
 	return view
 }

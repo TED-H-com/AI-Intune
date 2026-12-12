@@ -72,7 +72,7 @@ func timelinePages(t *testing.T, acceptLanguage string) map[string]string {
 // the device data page and the data disclosure page in each locale. Every page
 // declares the request language and the English pages show no Chinese; device
 // names, job resources and action codes are data. The Traditional Chinese
-// pages keep the operator's own sentences, the words the export carries.
+// pages say the operator's English sentences in the catalog's Chinese.
 func TestTimelineAndDataPagesRenderInTheRequestLanguage(t *testing.T) {
 	for _, test := range []struct{ acceptLanguage, tag string }{
 		{"en-US,en;q=0.9", "en"},
@@ -92,13 +92,13 @@ func TestTimelineAndDataPagesRenderInTheRequestLanguage(t *testing.T) {
 					localized("timeline.range.day"), localized("timeline.range.days", 7),
 					localized("timeline.sources.heading"), localized("timeline.complete"),
 					localized("timeline.total.lead", 7), localized("timeline.events.heading"),
-					timelineEntry(operator.MachineTimelineEntry{Kind: operator.MachineTimelineEnrolled, Summary: "進了名冊"}).Summary,
+					timelineEntry(operator.MachineTimelineEntry{Kind: operator.MachineTimelineEnrolled, Summary: "Enrolled"}).Summary,
 					timelineEntry(operator.MachineTimelineEntry{
-						Kind: operator.MachineTimelineStateEntered, Summary: "判定為 " + string(state.Degraded),
+						Kind: operator.MachineTimelineStateEntered, Summary: "State: " + string(state.Degraded),
 						StateSpan: &operator.MachineStateSpan{State: state.Degraded},
 					}).Summary,
 					timelineEntry(operator.MachineTimelineEntry{
-						Kind: operator.MachineTimelineJobOpened, Summary: "開了一張工作單",
+						Kind: operator.MachineTimelineJobOpened, Summary: "Job opened",
 						Job: &operator.JobSummary{State: deploy.NotStarted},
 					}).Summary,
 				},
@@ -139,6 +139,49 @@ func TestTimelineAndDataPagesRenderInTheRequestLanguage(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTimelineWordsMatchTheOperator holds the event timeline's English page to
+// the words the operator API and the CSV export carry: every source's label,
+// evidence and next step, and the summary and detail of the registry and job
+// rows. State and action rows name the state and the outcome in the page's
+// words; the export keeps the state and outcome codes.
+func TestTimelineWordsMatchTheOperator(t *testing.T) {
+	for _, source := range operator.MachineTimelineSources() {
+		name := "timeline source " + string(source)
+		assertOperatorSentence(t, name+" label", codeSentence(timelineSourceLabelIDs, source), operator.MachineTimelineSourceLabel(source))
+		assertOperatorSentence(t, name+" evidence", codeSentence(timelineSourceEvidenceIDs, source), operator.MachineTimelineSourceEvidence(source))
+		assertOperatorSentence(t, name+" next step", codeSentence(timelineSourceNextStepIDs, source), operator.MachineTimelineIncompleteNextStep(source))
+	}
+	s, st, id := timelineFixture(t)
+	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.operator.MachineTimeline(operator.MachineTimelineRequest{MachineID: id, Days: 7}, time.Now().UTC().Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := map[operator.MachineTimelineKind]bool{}
+	for _, entry := range result.Entries {
+		if entry.StateSpan != nil || entry.Action != nil {
+			continue
+		}
+		view := timelineEntry(entry)
+		if got := mustTextOf(t, view.Summary, navigationLocaleEnglish); got != entry.Summary {
+			t.Errorf("English %s summary = %q, want the operator's %q", entry.Kind, got, entry.Summary)
+		}
+		if view.Detail != nil {
+			if got := mustTextOf(t, view.Detail, navigationLocaleEnglish); got != entry.Detail {
+				t.Errorf("English %s detail = %q, want the operator's %q", entry.Kind, got, entry.Detail)
+			}
+		}
+		checked[entry.Kind] = true
+	}
+	for _, kind := range []operator.MachineTimelineKind{operator.MachineTimelineEnrolled, operator.MachineTimelineRetired, operator.MachineTimelineJobOpened} {
+		if !checked[kind] {
+			t.Errorf("the fixture timeline has no %s row to compare: %+v", kind, result.Entries)
+		}
 	}
 }
 
@@ -216,17 +259,19 @@ func TestEveryTimelineSourceAndDataCategoryHasCatalogText(t *testing.T) {
 			t.Errorf("retention kind %s has no catalog retirement text", category.Retention.Kind)
 		}
 		row := dataCategoryTextOf(category)
-		for name, part := range map[string]displayText{
-			"title": row.Title, "holds": row.Holds, "source": row.Source, "retention": row.Retention,
-			"retirement": row.Retirement, "free text": row.FreeTextSentence,
+		for name, part := range map[string]struct {
+			text     displayText
+			operator string
+		}{
+			"title": {row.Title, category.Title}, "holds": {row.Holds, category.Holds},
+			"source": {row.Source, category.SourceSentence}, "retention": {row.Retention, category.RetentionSentence},
+			"retirement": {row.Retirement, category.RetirementSentence}, "free text": {row.FreeTextSentence, category.FreeTextSentence},
 		} {
-			if _, verbatim := part.(verbatimText); verbatim {
+			if _, verbatim := part.text.(verbatimText); verbatim {
 				t.Errorf("data category %s shows its %s as a bare code", category.Key, name)
 			}
-			// The Traditional Chinese page shows what the export says.
-			if got := mustTextOf(t, part, navigationLocaleTraditionalChinese); name == "title" && got != category.Title {
-				t.Errorf("data category %s reads %q in Traditional Chinese, the export says %q", category.Key, got, category.Title)
-			}
+			// English says what the export and the operator API say.
+			assertOperatorSentence(t, string(category.Key)+" "+name, part.text, part.operator)
 		}
 	}
 }

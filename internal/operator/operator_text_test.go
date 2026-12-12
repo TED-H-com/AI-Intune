@@ -14,33 +14,11 @@ import (
 
 // operatorFilesNotYetEnglish are the operator files whose sentences are still
 // Chinese. The list only shrinks: convert a file, then delete its line.
+// machine_profile_assignment.go words its refusals exactly as the store's
+// canonical details (internal/store/operator_profile_assignment.go), so a
+// preview and an apply say the same sentence; it converts with that file.
 var operatorFilesNotYetEnglish = map[string]bool{
-	"artifact_fetch.go":             true,
-	"assigned_user.go":              true,
-	"audit_read.go":                 true,
-	"compliance.go":                 true,
-	"data_disclosure.go":            true,
-	"deployment.go":                 true,
-	"deployment_actions.go":         true,
-	"diagnostic.go":                 true,
-	"disk_clean.go":                 true,
-	"enrollment_limit.go":           true,
-	"http.go":                       true,
-	"lifecycle.go":                  true,
-	"machine_actions.go":            true,
-	"machine_connect.go":            true,
-	"machine_notes.go":              true,
 	"machine_profile_assignment.go": true,
-	"machine_rename.go":             true,
-	"machine_timeline.go":           true,
-	"restore_drill.go":              true,
-	"retention.go":                  true,
-	"service.go":                    true,
-	"setting_policy.go":             true,
-	"tailnet.go":                    true,
-	"ticket_read.go":                true,
-	"verification_assignment.go":    true,
-	"verifier.go":                   true,
 }
 
 // TestOperatorSourcesHaveNoChineseText guards the sentences the operator

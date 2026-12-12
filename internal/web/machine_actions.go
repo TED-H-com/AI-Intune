@@ -23,11 +23,12 @@ type machineActionsView struct {
 type machineActionRow struct {
 	operator.MachineAction
 	Anchor string
-	// The row's words in the page's language. The operator package writes
-	// them only in Traditional Chinese. NextStepText is nil when the blocker
-	// has nothing for the operator to do.
-	LabelText, EffectText, SituationText chineseSourceText
-	NextStepText                         displayText
+	// The row's words in the page's language. The operator writes the
+	// catalog's English word for word; a situation that carries a count or a
+	// time keeps the operator's English on English pages. NextStepText is nil
+	// when the blocker has nothing for the operator to do.
+	LabelText, EffectText       localizedText
+	SituationText, NextStepText displayText
 }
 
 // machineActionTextIDs are the catalog stand-ins for each action's label and
@@ -89,8 +90,8 @@ func loopbackOnly(addresses []operator.EvidenceText) bool {
 	return len(addresses) > 0
 }
 
-func machineActionEffectText(action operator.MachineAction) chineseSourceText {
-	return chineseSourceText{action.Effect, localized(machineActionTextIDs[action.Kind].effect)}
+func machineActionEffectText(action operator.MachineAction) localizedText {
+	return localized(machineActionTextIDs[action.Kind].effect)
 }
 
 // machineActionAnchors 把每一個動作對到這一頁上放著它表單的那個段落。動作目錄
@@ -107,9 +108,9 @@ var machineActionAnchors = map[operator.MachineActionKind]string{
 	operator.MachineActionRestore:           "action-lifecycle",
 }
 
-// machineTerminalOpen is the form shown when 開啟終端 is available.
+// machineTerminalOpen is the form shown when Open terminal is available.
 type machineTerminalOpen struct {
-	Effect         chineseSourceText
+	Effect         localizedText
 	SessionID      string
 	IdempotencyKey string
 }
@@ -122,14 +123,14 @@ func machineActionsViewFrom(catalogue operator.MachineActionCatalogue) *machineA
 	for _, action := range catalogue.Actions {
 		row := machineActionRow{
 			MachineAction: action, Anchor: machineActionAnchors[action.Kind],
-			LabelText:  chineseSourceText{action.Label, localized(machineActionTextIDs[action.Kind].label)},
+			LabelText:  localized(machineActionTextIDs[action.Kind].label),
 			EffectText: machineActionEffectText(action),
 		}
 		if !action.Available {
 			ids := machineActionBlockerTextIDs[action.Blocker]
-			row.SituationText = chineseSourceText{action.Situation, localized(ids.situation)}
+			row.SituationText = sourceText(action.Situation, localized(ids.situation))
 			if action.NextStep != "" {
-				row.NextStepText = chineseSourceText{action.NextStep, localized(ids.nextStep)}
+				row.NextStepText = localized(ids.nextStep)
 			}
 		}
 		view.Rows = append(view.Rows, row)

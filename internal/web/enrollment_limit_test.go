@@ -144,8 +144,8 @@ func TestMalformedEnrollmentLimitApplyKeepsTypedOperatorAudit(t *testing.T) {
 			}
 			entry := entries[0]
 			wantDetail := store.OperatorTransportRejectionPrefix + string(test.code) +
-				": canonical request digest 無法取得"
-			if entry.Action != store.AuditEnrollmentLimit || entry.Subject != "註冊上限" || entry.OK ||
+				": the canonical request digest could not be computed"
+			if entry.Action != store.AuditEnrollmentLimit || entry.Subject != operator.EnrollmentLimitAuditSubject || entry.OK ||
 				entry.Detail != wantDetail || entry.IdempotencyKey != test.form.Get("idempotency_key") ||
 				entry.RequestDigest != "" || entry.Reason != "" || entry.SourceKind != operator.SourceKindWeb ||
 				entry.AuthSubject != "tailscale-user:42" {

@@ -136,19 +136,19 @@ func (e AuditEvent) Failed() bool {
 func (e AuditEvent) WhoLabel() string {
 	switch {
 	case e.WhoNode != nil && e.WhoUser != nil:
-		return *e.WhoNode + "（" + *e.WhoUser + "）"
+		return *e.WhoNode + " (" + *e.WhoUser + ")"
 	case e.WhoNode != nil:
 		return *e.WhoNode
 	// Tailscale 授權不要求節點名字；問不到名字不等於使用者匿名。
 	case e.WhoUser != nil:
-		return firstNonEmpty(e.SourceAddr, "未知裝置") + "（" + *e.WhoUser + "）"
+		return firstNonEmpty(e.SourceAddr, "Unknown device") + " (" + *e.WhoUser + ")"
 	case e.SourceAddr != "":
 		if e.WhoUnavailable != nil {
-			return e.SourceAddr + " —— " + *e.WhoUnavailable
+			return e.SourceAddr + " — " + *e.WhoUnavailable
 		}
 		return e.SourceAddr
 	default:
-		return "連來源位址都沒有"
+		return "No source address"
 	}
 }
 

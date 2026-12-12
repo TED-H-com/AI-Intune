@@ -37,20 +37,20 @@ func reportClientTimeline(now time.Time) operator.MachineTimelineResult {
 			{
 				At: to.Add(-time.Hour), Kind: operator.MachineTimelineOperatorAction,
 				Source: operator.MachineTimelineSourceAction, Summary: "diagnostic_noop",
-				Detail: "ok，operator@example.com", Href: "/audit?action=diagnostic_noop&machine_id=m1",
+				Detail: "ok, operator@example.com", Href: "/audit?action=diagnostic_noop&machine_id=m1",
 			},
 			{
 				At: to.Add(-2 * time.Hour), Kind: operator.MachineTimelineJobOpened,
-				Source: operator.MachineTimelineSourceJob, Summary: "開了一張工作單",
-				Detail: "openclaw：openclaw", Href: "/jobs/j1",
+				Source: operator.MachineTimelineSourceJob, Summary: "Job opened",
+				Detail: "openclaw: openclaw", Href: "/jobs/j1",
 			},
 			{
 				At: to.Add(-3 * time.Hour), Kind: operator.MachineTimelineStateEntered,
-				Source: operator.MachineTimelineSourceState, Summary: "判定為 Degraded",
+				Source: operator.MachineTimelineSourceState, Summary: "State: Degraded",
 			},
 			{
 				At: to.Add(-4 * time.Hour), Kind: operator.MachineTimelineEnrolled,
-				Source: operator.MachineTimelineSourceRegistry, Summary: "進了名冊",
+				Source: operator.MachineTimelineSourceRegistry, Summary: "Enrolled",
 			},
 		},
 	}

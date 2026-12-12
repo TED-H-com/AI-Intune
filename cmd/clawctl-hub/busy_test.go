@@ -104,7 +104,7 @@ func TestOperatorWriteErrMapsBusyToRetryAfter(t *testing.T) {
 	other := httptest.NewRecorder()
 	status, code, detail = operator.HTTPError(errors.New("sqlite secret path /private/hub.db"))
 	writeErr(other, status, code, detail)
-	assertInternal(t, other, "控制面操作失敗")
+	assertInternal(t, other, "The Hub could not complete this operation. Check the Hub log.")
 	if other.Header().Get("Retry-After") != "" {
 		t.Fatalf("operator internal error set Retry-After %q", other.Header().Get("Retry-After"))
 	}

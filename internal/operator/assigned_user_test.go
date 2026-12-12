@@ -127,7 +127,7 @@ type scriptedTailnet struct {
 func (s *scriptedTailnet) Get(context.Context) tailnet.Status {
 	s.calls++
 	if len(s.statuses) == 0 {
-		return tailnet.Status{Unavailable: "沒有 tailnet 來源，不能核對要指派的使用者"}
+		return tailnet.Status{Unavailable: "No Tailnet source is configured, so the user cannot be checked."}
 	}
 	status := s.statuses[0]
 	if len(s.statuses) > 1 {

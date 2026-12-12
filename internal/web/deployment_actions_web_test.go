@@ -638,7 +638,7 @@ func TestDeploymentApplyFormFailsClosedWithoutPersistingRawBytes(t *testing.T) {
 		{"malformed encoding", "/deployments/" + deploymentID + "/continue", "application/x-www-form-urlencoded",
 			validShape + "&reason=%RAW_ENCODING", "RAW_ENCODING"},
 	}
-	wantDetail := store.OperatorTransportRejectionPrefix + "BAD_REQUEST: canonical request digest 無法取得"
+	wantDetail := store.OperatorTransportRejectionPrefix + "BAD_REQUEST: the canonical request digest could not be computed"
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			rec := postRawDeploymentForm(t, s, test.target, test.mediaType, test.body)

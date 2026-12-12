@@ -46,7 +46,7 @@ func TestDeploymentTransportRejectionOwnsItsAuditShape(t *testing.T) {
 		{"abandon", DeploymentTransportRejectionAbandon, "deployment-abandon", store.AuditDeploymentAbandon, "deployment-abandon"},
 		{"invalid target", DeploymentTransportRejectionContinue, "../raw-target", store.AuditDeploymentContinue, "deployment action"},
 	}
-	wantDetail := store.OperatorTransportRejectionPrefix + "BAD_REQUEST: canonical request digest 無法取得"
+	wantDetail := store.OperatorTransportRejectionPrefix + "BAD_REQUEST: the canonical request digest could not be computed"
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			st := newDeploymentOperatorStore(t)
