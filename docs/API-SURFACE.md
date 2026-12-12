@@ -1393,7 +1393,7 @@ in an elevated PowerShell session under the intended agent account. The public
 `GET /join.ps1` script templates the same HTTPS Hub URL and prints the join code,
 approval page and expiry. Download it first to pass `-Hub`, `-LogFile` (default
 `%ProgramData%\clawctl\join.log`) or `-JobsEnabled`. Windows defaults to
-monitor-only (`jobs_enabled=false`) and installs a user logon scheduled task.
+monitor-only (`jobs_enabled=false`) and installs a scheduled task that starts at boot.
 It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked

@@ -238,7 +238,7 @@ validate_source_bundle() {
       echo "Invalid Windows installer." >&2
       return 1
     fi
-    for entry in '<?xml' '<Task' '<LogonTrigger>' InteractiveToken LeastPrivilege '@@CLAWCTL_AGENT_BIN@@' '\clawctl\clawctl-agent'; do
+    for entry in '<?xml' '<Task' '<BootTrigger>' '<LogonTrigger>' '<LogonType>S4U</LogonType>' LeastPrivilege '@@CLAWCTL_AGENT_BIN@@' '\clawctl\clawctl-agent'; do
       grep -Fq -- "$entry" "$extract/clawctl-agent.task.xml" || { echo "Invalid Windows task XML." >&2; return 1; }
     done
     if grep -Fq '[Unit]' "$extract/clawctl-agent.task.xml" || grep -Fq '<plist' "$extract/clawctl-agent.task.xml"; then

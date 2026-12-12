@@ -24,6 +24,21 @@ func TestWindowsNativeTaskObservation(t *testing.T) {
 			t.Fatalf("invented restart or pid: %+v", got)
 		}
 	})
+	t.Run("running task is active since the agent started", func(t *testing.T) {
+		started := lastRun.Add(-time.Hour)
+		got := windowsObservedUnit(windowsAgentTaskUnit, windowsTaskView{
+			Found: true, State: windowsTaskStateRunning, LastRun: lastRun,
+		}.runningSince(started), nil)
+		if got.ActiveEnterTimestamp == nil || !got.ActiveEnterTimestamp.Equal(started) {
+			t.Fatalf("active since %v, want the agent start %v", got.ActiveEnterTimestamp, started)
+		}
+		ready := windowsObservedUnit(windowsAgentTaskUnit, windowsTaskView{
+			Found: true, State: windowsTaskStateReady, LastRun: lastRun,
+		}.runningSince(started), nil)
+		if ready.ActiveEnterTimestamp == nil || !ready.ActiveEnterTimestamp.Equal(lastRun) {
+			t.Fatalf("ready task last run %v, want %v", ready.ActiveEnterTimestamp, lastRun)
+		}
+	})
 	t.Run("ready is registered and not running", func(t *testing.T) {
 		got := windowsObservedUnit(windowsAgentTaskUnit, windowsTaskView{
 			Found: true, State: windowsTaskStateReady,
