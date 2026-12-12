@@ -323,14 +323,14 @@ func TestMachineIndexAncillarySectionsUseTheSafeDisplayNameProjection(t *testing
 	// Filter the table to the never-reported machine. The active machine is now
 	// off-page, so its dead/double/deployment names can only be sanitized from
 	// the complete StoreOverview bridge rather than Result.Items.
-	body := get(t, s, "/machines?machine_id="+url.QueryEscape(neverID)+"&limit=1")
+	body := getInLanguage(t, s, "/machines?machine_id="+url.QueryEscape(neverID)+"&limit=1", "zh-Hant")
 	rows := machineIndexRowsHTML(t, body)
 	if !strings.Contains(rows, neverID) || strings.Contains(rows, activeID) || strings.Contains(rows, credentialTargetID) {
 		t.Fatalf("fixture did not keep the ancillary machine off-page: %s", rows)
 	}
 	for _, want := range []string{
 		`unsafe&lt;script&gt;��ancillary`,
-		mustText(t, navigationLocaleEnglish, "devices.issue.control_replaced"),
+		mustText(t, navigationLocaleTraditionalChinese, "devices.issue.control_replaced"),
 		`id="double-agents"`,
 		`machine_checkins.observation_age_seconds`,
 		`>工具版本</h2>`,

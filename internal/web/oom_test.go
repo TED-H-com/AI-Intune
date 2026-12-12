@@ -26,7 +26,7 @@ func TestMachineOOMKills(t *testing.T) {
 			t.Fatalf("missing %s", want)
 		}
 	}
-	if !strings.Contains(get(t, s, "/machines?machines=attention"), "Recent OOM kills") {
+	if !showsEnglish(t, get(t, s, "/machines?machines=attention"), "attention.memory") {
 		t.Fatal("missing fleet attention")
 	}
 }
