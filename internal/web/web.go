@@ -26,7 +26,6 @@ import (
 	"reflect"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 	"github.com/TED-H-com/AI-Intune/internal/chat"
@@ -1955,9 +1954,7 @@ var funcs = template.FuncMap{
 	},
 	// hasHan reports that stored text, such as a Hub event detail, is written
 	// in Chinese, so the page can mark its language.
-	"hasHan": func(text string) bool {
-		return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
-	},
+	"hasHan":          hasHan,
 	"severityLabelID": severityLabelID,
 	"sevLabel": func(n int) (string, error) {
 		return navigationLocaleTraditionalChinese.text(severityLabelID(n))

@@ -3523,6 +3523,8 @@ var messages = map[string]message{
 	"machine.connect.why.unusable":        {"The bat-server observation does not give a usable address.", "bat-server observation 無法形成可信的 typed 連線座標"},
 	"machine.connect.why.no_address":      {"This device has no address to connect to.", "這台給不出可以連過去的位址"},
 	"machine.connect.why.not_running":     {"bat-server is not running on this device.", "沒有看到 bat-server 在跑"},
+	"machine.connect.why.no_tailscale":    {"This device's Tailscale address is unknown.", "不知道這台的 Tailscale 位址"},
+	"machine.connect.why.not_listening":   {"Nothing is listening on port %d in the kernel socket table.", "核心的 socket 表上沒有東西在聽 %d"},
 	"machine.connect.why.loopback_only":   {"bat-server listens only on loopback addresses, so other devices cannot connect. Bind it to an external address or use SSH port forwarding.", "bat-server 只綁在 loopback 位址，從別台機器連不進來；要先改成對外綁定或者走 SSH port forward"},
 	"machine.connect.running":             {"bat-server is running", "bat-server 確實在跑"},
 	"machine.connect.argv":                {". Command line:", "，命令列原文："},

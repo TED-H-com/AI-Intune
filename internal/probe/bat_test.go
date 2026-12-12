@@ -365,7 +365,7 @@ func TestConnectURLMatchesTheFleet(t *testing.T) {
 		{name: "sampleagent2：綁 localhost，不准給位址",
 			tsIP:    "100.64.200.6",
 			bat:     model.BAT{Running: true, Port: 9876, Bind: "localhost", ListenAddrs: []string{"127.0.0.1"}},
-			wantWhy: "連不進來"},
+			wantWhy: "other devices cannot connect"},
 
 		{name: "綁在所有介面，用它自己報的 tailnet 位址",
 			tsIP:    "100.64.200.5",

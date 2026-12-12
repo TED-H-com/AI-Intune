@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -117,6 +118,21 @@ func (t chineseSourceText) render(locale navigationLocale) (string, error) {
 		return t.sentence, nil
 	}
 	return t.standIn.render(locale)
+}
+
+// sourceText is a sentence another package wrote. Those packages write
+// English; a sentence stored before they did is Traditional Chinese. Pages
+// in the sentence's language show it, other pages show the stand-in.
+func sourceText(sentence string, standIn localizedText) displayText {
+	if hasHan(sentence) {
+		return chineseSourceText{sentence, standIn}
+	}
+	return englishSourceText{sentence, standIn}
+}
+
+// hasHan reports that text holds a Chinese character.
+func hasHan(text string) bool {
+	return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
 }
 
 // credentialStatusLabelIDs names the catalog label of each credential state.

@@ -21,7 +21,7 @@ func ConnectURL(b BAT, tailscaleIP string) (url, why string) {
 	case b.Reason != "" && !b.Running:
 		return "", b.Reason
 	case !b.Running:
-		return "", "沒有看到 bat-server 在跑"
+		return "", ConnectWhyNotRunning
 	case b.Port == 0:
 		return "", b.Reason
 	}
@@ -45,19 +45,31 @@ func ConnectURL(b BAT, tailscaleIP string) (url, why string) {
 
 	if len(b.ListenAddrs) > 0 && loopbackOnly {
 		return "", fmt.Sprintf(
-			"bat-server 只綁在 %s（argv 是 --bind=%s）—— 從別台機器連不進來，"+
-				"要先改成對外綁定或者走 SSH port forward",
-			strings.Join(b.ListenAddrs, "、"), firstNonEmpty(b.Bind, "?"))
+			"bat-server listens only on %s (argv is --bind=%s), so other devices cannot connect; "+
+				"bind it to an external address or use SSH port forwarding",
+			strings.Join(b.ListenAddrs, ", "), firstNonEmpty(b.Bind, "?"))
 	}
 	if tailscaleIP == "" {
-		return "", firstNonEmpty(b.Reason, "不知道這台的 Tailscale 位址")
+		return "", firstNonEmpty(b.Reason, ConnectWhyNoTailscale)
 	}
 	if len(b.ListenAddrs) == 0 {
-		return "", firstNonEmpty(b.Reason,
-			fmt.Sprintf("核心的 socket 表上沒有東西在聽 %d", b.Port))
+		return "", firstNonEmpty(b.Reason, ConnectWhyNotListening(b.Port))
 	}
 	// 綁在所有介面上：用它自己報的 tailnet 位址。
 	return "https://" + net.JoinHostPort(tailscaleIP, strconv.Itoa(b.Port)), ""
+}
+
+// Reasons ConnectURL gives when it has no address. The console matches them
+// to show the same reason in the operator's language.
+const (
+	ConnectWhyNotRunning  = "bat-server is not running"
+	ConnectWhyNoTailscale = "this device's Tailscale address is unknown"
+)
+
+// ConnectWhyNotListening is the reason when the kernel socket table shows
+// nothing listening on the bat-server port.
+func ConnectWhyNotListening(port int) string {
+	return fmt.Sprintf("nothing is listening on port %d in the kernel socket table", port)
 }
 
 func firstNonEmpty(vals ...string) string {
