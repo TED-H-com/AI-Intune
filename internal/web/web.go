@@ -590,6 +590,8 @@ type page struct {
 	CatalogPackageReview    *catalogPackageReviewPage
 	CatalogProfileReview    *catalogProfileReviewPage
 	CatalogAssignmentReview *catalogAssignmentReviewPage
+	CatalogDefaultReview    *catalogDefaultProfilesReviewPage
+	CatalogDefaultResult    *catalogDefaultProfilesResultPage
 
 	// Retention 是「這一頁看到的資料往回只到哪裡」。
 	//

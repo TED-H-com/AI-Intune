@@ -402,11 +402,42 @@ Standard Store preview/publish for every package. Fetch does not install.
 - `artifact fetch antigravity@<major.minor.patch>` follows
   [Antigravity](#antigravity).
 
-Remaining, in order:
+### Default AI CLIs profile
 
-1. A default profile that selects those exact versions.
-2. Assignment preview/apply remains the pin; upgrades are a new profile
-   revision plus typed confirmation.
+One action publishes the default library as pinned profiles. It is
+`POST /v1/operator/machine-profiles/default-preview` then
+`POST /v1/operator/machine-profiles/defaults`, `clawctl-hub catalog profile
+default [--preview]`, or **Apps > Profiles > Default AI CLIs** on the Web.
+All three need `admin`.
+
+- Preview takes, per package, the Store artifact with the highest numeric
+  `major.minor.patch` version. It builds the standard manifest from that
+  artifact and verifies it exactly as `catalog package add` does. Two
+  artifacts of one version prefer the one a published manifest already names.
+- Profiles are per OS: `default-ai-clis-linux`, `default-ai-clis-darwin`, and
+  `default-ai-clis-windows`. A package joins an OS profile only when both its
+  standard manifest and its registered adapter support that OS. Linux pins
+  Claude Code, Codex, Grok, Antigravity, and BAT Server. macOS and Windows pin
+  the four CLIs. None of these manifests depends on Node, so no runtime is
+  added.
+- The revision is the latest published revision when the package list is
+  unchanged, otherwise the next one. The same Store artifacts always give the
+  same profiles and the same preview digest. A newer standard version shows up
+  only as a new revision in a new preview.
+- A preview with a package missing from the Store names it and lists no
+  profiles. Apply refuses with `CATALOG_ARTIFACT_UNAVAILABLE`.
+- Apply needs the typed confirmation `default-ai-clis`, the preview digest, a
+  reason, and an `Idempotency-Key`. It runs the reviewed publish for every
+  manifest, then every profile, each with its own receipt and audit event and
+  a key derived from the request key. A retry with the same key replays every
+  step while the Store artifacts are unchanged. A newer artifact makes the
+  retry `412 MACHINE_PROFILE_PREVIEW_STALE`, and the next preview carries it.
+- Fetch stays separate. The action reads only artifacts already in the Store
+  and opens no network connection.
+
+Assignment preview/apply remains the install authority. Assign
+`default-ai-clis-<os>@<revision>` to a machine of that OS through the existing
+assignment flow. Upgrades are a new profile revision plus typed confirmation.
 
 **Pinokio** remains optional discovery metadata. Upstream Featured JSON
 (`https://raw.githubusercontent.com/pinokiocomputer/sitefeed/main/docs/featured.json`)

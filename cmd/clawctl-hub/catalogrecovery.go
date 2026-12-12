@@ -30,6 +30,7 @@ const (
 	catalogRecoveryPackage       = "publish_package"
 	catalogRecoveryProfile       = "publish_profile"
 	catalogRecoveryAssignment    = "assign_profile"
+	catalogRecoveryDefaults      = "publish_default_profiles"
 )
 
 type catalogPackageRecoveryRequest struct {
@@ -57,16 +58,23 @@ type catalogAssignmentRecoveryRequest struct {
 	Reason             string `json:"reason"`
 }
 
+type catalogDefaultProfilesRecoveryRequest struct {
+	ConfirmProfileSet string `json:"confirm_profile_set"`
+	PreviewDigest     string `json:"preview_digest"`
+	Reason            string `json:"reason"`
+}
+
 type catalogMutationRecovery struct {
-	SchemaVersion  int                               `json:"schema_version"`
-	Action         string                            `json:"action"`
-	HubURL         string                            `json:"hub_url"`
-	IdempotencyKey string                            `json:"idempotency_key"`
-	Package        *catalogPackageRecoveryRequest    `json:"package,omitempty"`
-	Profile        *catalogProfileRecoveryRequest    `json:"profile,omitempty"`
-	Assignment     *catalogAssignmentRecoveryRequest `json:"assignment,omitempty"`
-	RequestDigest  string                            `json:"request_digest"`
-	ReceiptDigest  string                            `json:"receipt_digest"`
+	SchemaVersion  int                                    `json:"schema_version"`
+	Action         string                                 `json:"action"`
+	HubURL         string                                 `json:"hub_url"`
+	IdempotencyKey string                                 `json:"idempotency_key"`
+	Package        *catalogPackageRecoveryRequest         `json:"package,omitempty"`
+	Profile        *catalogProfileRecoveryRequest         `json:"profile,omitempty"`
+	Assignment     *catalogAssignmentRecoveryRequest      `json:"assignment,omitempty"`
+	Defaults       *catalogDefaultProfilesRecoveryRequest `json:"defaults,omitempty"`
+	RequestDigest  string                                 `json:"request_digest"`
+	ReceiptDigest  string                                 `json:"receipt_digest"`
 }
 
 func newCatalogPackageRecovery(hubURL, key string,
@@ -112,6 +120,21 @@ func newCatalogAssignmentRecovery(hubURL, key string,
 			ConfirmDisplayName: request.ConfirmDisplayName, PreviewDigest: request.PreviewDigest, Reason: request.Reason,
 		},
 		RequestDigest: operator.MachineProfileAssignmentSemanticDigest(request),
+	}
+	document.ReceiptDigest = catalogRecoveryReceiptDigest(document)
+	return document
+}
+
+func newCatalogDefaultProfilesRecovery(hubURL, key string,
+	request operator.DefaultProfileApplyRequest,
+) catalogMutationRecovery {
+	document := catalogMutationRecovery{
+		SchemaVersion: catalogRecoverySchemaVersion, Action: catalogRecoveryDefaults,
+		HubURL: hubURL, IdempotencyKey: key,
+		Defaults: &catalogDefaultProfilesRecoveryRequest{
+			ConfirmProfileSet: request.ConfirmProfileSet, PreviewDigest: request.PreviewDigest, Reason: request.Reason,
+		},
+		RequestDigest: operator.DefaultProfileApplySemanticDigest(request),
 	}
 	document.ReceiptDigest = catalogRecoveryReceiptDigest(document)
 	return document
@@ -167,7 +190,7 @@ func validateCatalogRecovery(document catalogMutationRecovery) error {
 		return errors.New("invalid catalog recovery file request key")
 	}
 	present := 0
-	for _, ok := range []bool{document.Package != nil, document.Profile != nil, document.Assignment != nil} {
+	for _, ok := range []bool{document.Package != nil, document.Profile != nil, document.Assignment != nil, document.Defaults != nil} {
 		if ok {
 			present++
 		}
@@ -214,6 +237,15 @@ func validateCatalogRecovery(document catalogMutationRecovery) error {
 			MachineID: document.Assignment.MachineID, ProfileID: document.Assignment.ProfileID,
 			ProfileRevision: document.Assignment.ProfileRevision, ConfirmDisplayName: document.Assignment.ConfirmDisplayName,
 			PreviewDigest: document.Assignment.PreviewDigest, Reason: document.Assignment.Reason,
+		})
+	case catalogRecoveryDefaults:
+		if document.Defaults == nil || document.Defaults.ConfirmProfileSet != operator.DefaultProfileSetID ||
+			!validCatalogRecoveryDigest(document.Defaults.PreviewDigest) || validateCatalogReason(document.Defaults.Reason) != nil {
+			return errors.New("invalid catalog recovery default profiles request")
+		}
+		wanted = operator.DefaultProfileApplySemanticDigest(operator.DefaultProfileApplyRequest{
+			ConfirmProfileSet: document.Defaults.ConfirmProfileSet, PreviewDigest: document.Defaults.PreviewDigest,
+			Reason: document.Defaults.Reason,
 		})
 	default:
 		return errors.New("invalid catalog recovery file action")
@@ -311,6 +343,8 @@ func runCatalogRecover(ctx context.Context, argv []string, out, errOut io.Writer
 				value.Record.Profile.Revision, value.Record.Digest, value.Replayed)
 		case operator.MachineProfileAssignmentResult:
 			err = writeCatalogAssignmentResult(out, value)
+		case operator.DefaultProfileApplyResult:
+			err = writeCatalogDefaultResult(out, value)
 		default:
 			return errors.New("unexpected response type from catalog recover")
 		}
@@ -339,6 +373,11 @@ func replayCatalogRecovery(ctx context.Context, client *operatorclient.Client,
 		return client.AssignMachineProfile(ctx, document.IdempotencyKey, operator.MachineProfileAssignmentRequest{
 			MachineID: request.MachineID, ProfileID: request.ProfileID, ProfileRevision: request.ProfileRevision,
 			ConfirmDisplayName: request.ConfirmDisplayName, PreviewDigest: request.PreviewDigest, Reason: request.Reason,
+		})
+	case catalogRecoveryDefaults:
+		request := document.Defaults
+		return client.ApplyDefaultProfiles(ctx, document.IdempotencyKey, operator.DefaultProfileApplyRequest{
+			ConfirmProfileSet: request.ConfirmProfileSet, PreviewDigest: request.PreviewDigest, Reason: request.Reason,
 		})
 	default:
 		return nil, errors.New("invalid catalog recovery action")

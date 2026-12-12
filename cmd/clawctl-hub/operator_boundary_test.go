@@ -131,12 +131,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 39/39",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 327 || len(operatorRoutePolicies) != 327 {
-		t.Fatalf("operator registered=%d policies=%d, want 327/327",
+	if len(operatorRegistered) != 331 || len(operatorRoutePolicies) != 331 {
+		t.Fatalf("operator registered=%d policies=%d, want 331/331",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 366 {
-		t.Fatalf("all registered routes=%d, 預期 366", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 370 {
+		t.Fatalf("all registered routes=%d, 預期 370", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -146,14 +146,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 129 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 164 {
-		t.Fatalf("permission counts=%v, want view=129 operate=34 admin=164", counts)
+	if counts[operatorauth.View] != 129 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 168 {
+		t.Fatalf("permission counts=%v, want view=129 operate=34 admin=168", counts)
 	}
-	if representations[operatorJSON] != 161 || representations[operatorHTML] != 165 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=161 HTML=165 plain=1", representations)
+	if representations[operatorJSON] != 163 || representations[operatorHTML] != 167 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=163 HTML=167 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 326 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=326 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 330 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=330 terminal=1", profiles)
 	}
 }
 
@@ -419,6 +419,8 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/machines/{id}/profile-assignments", "/v1/operator/machines/machine-1/profile-assignments", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligibleOperatorAdmin}},
 		{"POST /v1/operator/catalog-manifests/standard-preview", "/v1/operator/catalog-manifests/standard-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/machine-profiles/preview", "/v1/operator/machine-profiles/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/machine-profiles/default-preview", "/v1/operator/machine-profiles/default-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/machine-profiles/defaults", "/v1/operator/machine-profiles/defaults", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/tailnet", "/v1/operator/tailnet", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/tailnet/peer-ignore-preview", "/v1/operator/tailnet/peer-ignore-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"PUT /v1/operator/tailnet/peer-ignores/{id}", "/v1/operator/tailnet/peer-ignores/node-1", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
@@ -436,6 +438,8 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /apps/store/packages", "/apps/store/packages", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /apps/profiles/preview", "/apps/profiles/preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /apps/profiles", "/apps/profiles", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /apps/profiles/default-preview", "/apps/profiles/default-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /apps/profiles/default", "/apps/profiles/default", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /apps/profile-assignments/preview", "/apps/profile-assignments/preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /apps/profile-assignments", "/apps/profile-assignments", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /jobs/{id}/verifier-assignment-preview", "/jobs/job-1/verifier-assignment-preview", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -2378,8 +2382,8 @@ func TestCatalogWritesCostAdminOnEveryPlane(t *testing.T) {
 			t.Errorf("%s 實際需要 %s，預期 admin；否則非 admin operator 能把軟體安裝到機隊機器", pattern, policy.Permission)
 		}
 	}
-	if writes != 12 {
-		t.Fatalf("實際掃到 %d 條 catalog 寫入路徑，預期 12 條（JSON 6、Web 6）；少一條表示有路徑改名卻未被規則涵蓋，多一條表示有新的 catalog 寫入路徑進入", writes)
+	if writes != 16 {
+		t.Fatalf("實際掃到 %d 條 catalog 寫入路徑，預期 16 條（JSON 8、Web 8）；少一條表示有路徑改名卻未被規則涵蓋，多一條表示有新的 catalog 寫入路徑進入", writes)
 	}
 }
 

@@ -28,7 +28,7 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 | 庫 | 鎖文規則 | 本樹現況 |
 |---|---|---|
-| Default（always pinned） | Claude、Codex、Grok/xAI、Antigravity 四 CLI + BAT | Claude Code、Codex、Grok、Antigravity 已有官方 fetch、standard catalog 與 adapter；Linux BAT Server 也已有釘版套件路徑。完整預設 profile 仍缺。Connect BAT 的單機連線入口與釘版 BAT Server 是不同能力 |
+| Default（always pinned） | Claude、Codex、Grok/xAI、Antigravity 四 CLI + BAT | Claude Code、Codex、Grok、Antigravity 已有官方 fetch、standard catalog 與 adapter；Linux BAT Server 也已有釘版套件路徑。Default AI CLIs 一鍵發布 `default-ai-clis-<os>`（linux、darwin、windows）釘版 profiles（Web、CLI、API）。Connect BAT 的單機連線入口與釘版 BAT Server 是不同能力 |
 | Pinokio（optional） | 指派／管理時釘版；升級 check + approve；可浮動收錄 | Go catalog／adapter 沒有 `pinokio`。README 的 discovery metadata 不是已交付流程 |
 
 收錄進 catalog ≠ 每台安裝。觀測到的 `cli_tool`（claude／codex／grok 等）是清查，不是 catalog pin。Node 的 darwin／windows 接線不代表 default 庫已交付。
@@ -47,12 +47,12 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 360 個 production operations 基線
+## 364 個 production operations 基線
 
-此數字按 HTTP method + route 計數：33 個 non-operator operations、327 個 operator
-operations；其中 161 個為 operator JSON、166 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=129`、`operate=34`、`admin=164`。這組數字由 route/API/service/Web/CLI
-合約測試固定；360-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
+此數字按 HTTP method + route 計數：33 個 non-operator operations、331 個 operator
+operations；其中 163 個為 operator JSON、168 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=129`、`operate=34`、`admin=168`。這組數字由 route/API/service/Web/CLI
+合約測試固定；364-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -104,7 +104,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 
-### Operator HTML/BFF 與 JSON（327）
+### Operator HTML/BFF 與 JSON（331）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -460,6 +460,10 @@ domain service 見 `internal/operator/`。
 | 358 | `POST /machines/{id}/execution-policy/apply` | HTML form | Yes | Human admin + fresh MFA; exact preview, revision, reason, confirmation and request key |
 | 359 | `POST /v1/operator/schedule-jobs/{id}/cancel` | JSON | Yes | `admin` (or operator-admin service token); cancels one scheduled job that is still `not_started` and never claimed; required reason and Idempotency-Key, receipt replay and audit |
 | 360 | `GET /v1/operator/stale-machines` | JSON | 讀取 | `view`；未完成註冊且從未回報的名冊候選，每頁最多 100 筆，live keyset `cursor`；MCP `stale_machines_list` |
+| 361 | `POST /v1/operator/machine-profiles/default-preview` | JSON | 是，preview | `admin`；Default AI CLIs：每個 package 取 Store 最高版本 artifact，回 manifests、缺少的 packages、三份 per-OS profiles 與 preview digest |
+| 362 | `POST /v1/operator/machine-profiles/defaults` | JSON | 是 | `admin`；typed `default-ai-clis` 與 digest confirmation，逐一 reviewed publish manifests 與 profiles，衍生子步驟 key、receipt 與 audit；fresh `201`、already-published/replay `200` |
+| 363 | `POST /apps/profiles/default-preview` | HTML form | 是，preview | `admin`；Default AI CLIs review：packages、缺少的 artifacts、每個 OS 的 profile revision |
+| 364 | `POST /apps/profiles/default` | HTML form | 是 | `admin`；typed `default-ai-clis` confirm；結果頁列出已發布 profiles 並連到 Assignments |
 
 ## Workload / submenu parity matrix
 
@@ -572,6 +576,7 @@ Operations」八個 submenu；OpenClaw 觀測、可部署 package/profile、mach
 |---|---|---:|---:|---:|---|---|
 | Standard package preview/publish | `PreviewStandardCatalogManifest/PublishStandardCatalogManifest` | ✅ Store | ✅ GET/POST preview/publish | ✅ `catalog package` HTTP | 是 | 固定 Node／OpenClaw／Hermes／Claude Code／Codex／Grok／Antigravity／Linux BAT Server manifest，重新完整驗 artifact；OpenClaw 綁 exact 已發布 Node；OpenClaw/Hermes 衝突且同屬 `primary-agent-runtime`。Pinokio 尚不在這條路徑 |
 | Profile preview/publish | `PreviewMachineProfile/PublishReviewedMachineProfile` | ✅ Profiles | ✅ GET/POST preview/publish | ✅ `catalog profile` HTTP | 是 | Profile 只存 directly selected packages；publication 驗證 exact material 與 canonical digest |
+| Default AI CLIs | `PreviewDefaultProfiles/ApplyDefaultProfiles` | ✅ Profiles > Default AI CLIs | ✅ POST `machine-profiles/default-preview`／`defaults` | ✅ `catalog profile default` HTTP＋recovery | 是 | 每個 package 取 Store 最高版本 artifact；`default-ai-clis-<os>` 在 linux、darwin、windows 各一份；內容不變沿用 revision，較新版本經 preview 成為下一個 revision；逐步 reviewed publish、receipt 與 audit |
 | 已發佈那幾版現在怎麼樣 | `operator.Service.ProfileReport` | ✅ Profiles | ✅ `GET /v1/operator/profile-report` | ✅ `report profile` | 讀取 | 每一版帶「現在穿在幾台身上」「另有幾台已退役仍是這一版」與四種互斥狀態各自的下一步；⚠ 與 `/reports/profile` 讀同一份投影，不各自算一次 |
 | Profile assignment | `PreviewMachineProfileAssignment/AssignMachineProfile` | ✅ Assignments | ✅ POST preview/apply | ✅ `catalog assign` HTTP | 是 | 選 OpenClaw 即展開 Node；選 Hermes 即綁 exact OCI；不同 profile 建立 append-only supersession；依賴順序的 desired states、jobs、edges、receipt 與 audit 同 transaction |
 | 現在誰穿著哪一版 | `operator.Service.ProfileReport` 反過來讀 | ✅ Assignments | ✅ 同上 | ✅ 同上 | 讀取 | 名冊上每一台一列：現行那一份指派的 `id@revision`、指派時間與指派人；沒有的那一格講出「還沒有被指派過任何 profile」，不是留白。⚠ 一台只能穿一版（`FleetProfileAssignments` 只回 `assignment_revision` 最大的那一筆），反過來的報告當場拒絕；已退役的機器不在分母也不在表單上 |
@@ -802,7 +807,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Delivered | Restore-drill Maintenance | 租戶管理 > 維護、operator JSON、strict client 與 HTTP-first `restore-drill` 共用 pinned-backup preview、durable async enqueue/list/detail；worker 在私有副本以正式 schema 驗證，startup/run-token fence、typed failure、idempotency 與 atomic operation/receipt/audit 已由合約測試固定；`b2dced9` 已正式部署並以 operation `d40a949ad11d569a45ba8f865f791c31` 完成非破壞演練與 replay 驗收 |
 | Delivered | 派工（指名 verifier 驗某一張工作單）| 工作單頁面板、確認頁、operator JSON preview/apply、strict client 與 `verifier assign` 共用同一寫入契約；`verification_assignments` 沒有 claimed_at／lease／state 欄位。Fleet peer 要在最新派工後送齊三種必要規則，partial report 繼續 pending；其他 verifier kind 一列即可。Hub 不下發指令，verifier bearer 也看不到未指派的工作單 |
 | Delivered | Independent actual-state verifier 與 stable promotion gate | agent-03 的 fleet-peer runner 以獨立 bearer／主機／SSH 路徑回報三條編譯在 binary 裡的規則；正常啟動的 15–20 秒 HTTP 窗口由 5 秒間隔、最多 30 秒 settling 吸收。工作單終態不等 verifier，stable 才逐 canary target 要求完整 report；`current_release` 另回結構化版號，Hub 對 canary exact version 判斷。Web／JSON／CLI 顯示十一種 gate state 與 exact 下一步 |
-| Pending | Default 四 CLI＋BAT 釘版交付 | Claude Code、Codex、Grok、Antigravity 與 Linux BAT Server 已有官方 fetch、adapter、standard catalog 與量測路徑。完整預設 profile 與跨平台實機驗收仍待完成 |
+| Pending | Default 四 CLI＋BAT 釘版交付 | Claude Code、Codex、Grok、Antigravity 與 Linux BAT Server 已有官方 fetch、adapter、standard catalog、量測路徑與 Default AI CLIs per-OS profiles。跨平台實機驗收仍待完成 |
 | Pending | Pinokio optional 庫 | 指派時釘版、升級 check + approve。本樹沒有 Pinokio catalog／adapter |
 | Pending | Windows agent 最小切片 | 與 macOS 同為一等平台。本樹 Windows amd64／arm64 已可交叉編譯；credential ACL、user scheduled task installer／觀測、Task Scheduler 記錄摘要、Hub bootstrap 雙架構組與 Node runtime adapter 已接線；實機 enrollment 與 OpenClaw／Hermes 仍待完成 |
 | P2 | Reports Tickets + Apps drilldowns | Tickets 的 exact upper bound、truncation/disclosure evidence 與 HTTP-first CLI 已交付；剩下統一 export/filter 與 resource/deployment linkage |

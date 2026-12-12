@@ -88,6 +88,17 @@ type catalogProfileReviewPage struct {
 	CanApply        bool
 }
 
+type catalogDefaultProfilesReviewPage struct {
+	Preview        operator.DefaultProfilePreviewResult
+	Reason         string
+	IdempotencyKey string
+	CanApply       bool
+}
+
+type catalogDefaultProfilesResultPage struct {
+	Result operator.DefaultProfileApplyResult
+}
+
 type catalogAssignmentReviewPage struct {
 	Preview        operator.MachineProfileAssignmentPreviewResult
 	Reason         string
@@ -389,6 +400,83 @@ func (s *Server) publishCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
 	http.Redirect(w, r, "/apps?view=profiles", http.StatusSeeOther)
+}
+
+func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.requireCatalogAdmin(w, r, "/apps?view=profiles") {
+		return
+	}
+	values, err := parseCatalogWebForm(w, r, map[string]int{"reason": 1}, []string{"reason"})
+	if err != nil {
+		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有建立 Default AI CLIs preview",
+			err.Error(), "/apps?view=profiles", "回 Profiles")
+		return
+	}
+	if !validWebBoundedText(values.Get("reason"), 500) {
+		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有建立 Default AI CLIs preview",
+			"發布理由不合法。", "/apps?view=profiles", "回 Profiles")
+		return
+	}
+	preview, err := s.catalogOperator.PreviewDefaultProfiles(r.Context())
+	if err != nil {
+		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID,
+			"沒有建立 Default AI CLIs preview", "/apps?view=profiles", "回 Profiles")
+		return
+	}
+	key, err := operator.NewIdempotencyKey("web-catalog-default-profiles")
+	if err != nil {
+		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID,
+			"沒有建立 Default AI CLIs preview", "/apps?view=profiles", "回 Profiles")
+		return
+	}
+	s.render(w, r, "catalog_review.html", page{
+		Title: "確認 Default AI CLIs", Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
+		Apps: &appsSurfacePage{CurrentLabel: "Profiles"},
+		CatalogDefaultReview: &catalogDefaultProfilesReviewPage{
+			Preview: preview, Reason: values.Get("reason"), IdempotencyKey: key,
+			CanApply: len(preview.MissingPackages) == 0 && len(preview.Profiles) != 0,
+		},
+	})
+}
+
+func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.requireCatalogAdmin(w, r, "/apps?view=profiles") {
+		return
+	}
+	values, err := parseCatalogWebForm(w, r, map[string]int{
+		"preview_digest": 1, "confirm_profile_set": 1, "reason": 1, "idempotency_key": 1,
+	}, []string{"preview_digest", "confirm_profile_set", "reason", "idempotency_key"})
+	if err != nil {
+		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有發布 Default AI CLIs",
+			err.Error(), "/apps?view=profiles", "回 Profiles")
+		return
+	}
+	if !validWebBoundedText(values.Get("reason"), 500) || !validCatalogWebKey(values.Get("idempotency_key")) ||
+		!validCatalogWebDigest(values.Get("preview_digest")) {
+		s.renderAppsActionStatus(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "沒有發布 Default AI CLIs",
+			"確認文字或 request identity 不合法。", "/apps?view=profiles", "回 Profiles")
+		return
+	}
+	result, err := s.catalogOperator.ApplyDefaultProfiles(r.Context(), operator.DefaultProfileApplyRequest{
+		ConfirmProfileSet: values.Get("confirm_profile_set"), PreviewDigest: values.Get("preview_digest"),
+		Reason: values.Get("reason"), IdempotencyKey: values.Get("idempotency_key"),
+		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
+	})
+	if err != nil {
+		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID, "沒有發布 Default AI CLIs",
+			"/apps?view=profiles", "回 Profiles")
+		return
+	}
+	if result.Replayed {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	s.render(w, r, "catalog_review.html", page{
+		Title: "Default AI CLIs 已發布", Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
+		Apps:                 &appsSurfacePage{CurrentLabel: "Profiles"},
+		CatalogDefaultResult: &catalogDefaultProfilesResultPage{Result: result},
+	})
 }
 
 func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request) {

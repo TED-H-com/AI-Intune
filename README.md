@@ -31,7 +31,7 @@ AI agents fail quietly. A process can stay alive after its sign-in expired, its 
 - **Fleet inventory.** A named register of every enrolled machine with check-in history, operating system facts, versions, storage, processes, and CLI sign-in state. A software report shows which tools are installed where, at which versions, and which machines never reported. Prometheus metrics, a daily summary, and Telegram, Discord, or webhook notifications are built in.
 - **Enrollment.** One-time enrollment tickets, a keyed Linux installer for each machine, Windows join codes, a fleet-wide enrollment limit, and retirement that revokes a machine's credential.
 - **Configuration and compliance.** Versioned settings policies assigned to machines or channels. A machine counts as applied only when its Agent reports the exact settings digest the Hub resolved. Compliance rules use only facts the Hub measures, and can stop new jobs for a machine that stays noncompliant past a grace period.
-- **App catalog and deployments.** Content-addressed artifacts checked by SHA-256 and size, immutable package manifests and machine profiles with dependency resolution, and leased jobs that stage, activate, verify, and roll back. Deployments move through canary and stable channels.
+- **App catalog and deployments.** Content-addressed artifacts checked by SHA-256 and size, immutable package manifests and machine profiles with dependency resolution, and leased jobs that stage, activate, verify, and roll back. Deployments move through canary and stable channels. One **Default AI CLIs** action publishes a pinned profile for each operating system: Claude Code, Codex, Grok, and Antigravity everywhere, plus BAT Server on Linux.
 - **Independent verification.** Verifiers run on another host with their own credential. Stable promotion waits for their report, and the job page shows their verdict apart from the executor's.
 - **Audit and recovery.** Every change goes through preview, confirm, and apply with an idempotency key, and commits its audit record in the same transaction. Retention maintenance, backup restore drills, and CSV report exports are part of the console.
 - **Operator access.** A web console, the `clawctl-hub` CLI, a browser terminal to each Agent, and `clawctl-operator`, an MCP server and CLI for AI operators. On a public Hub it signs in with a scoped service token.
@@ -43,7 +43,7 @@ These packages have typed install and verification adapters today:
 | Claude Code, Codex, Grok, Antigravity, Node runtime | Linux, macOS, Windows (`amd64`, `arm64`) |
 | OpenClaw, Hermes Agent, BAT Server | Linux (`amd64`, `arm64`) |
 
-The Agent runs on all three operating systems. Linux is the production path. The macOS and Windows Agents pass the repository tests and are waiting for hardware acceptance. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
+The Agent runs on all three operating systems. Linux is the production path. On every pull request, CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub. Their installers and background services still wait for hardware acceptance. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
 
 ## Quick start
 

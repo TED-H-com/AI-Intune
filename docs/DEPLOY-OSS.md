@@ -12,7 +12,7 @@ Status: **Milestone 4 — Hub-enforced canary hold**. For this advanced path, ru
 [Fly.io](DEPLOY-FLY.md) is the documented hosted example: one always-on machine,
 Tailscale, and no public HTTP service. The sections below retain the Tailscale operator auth model; Autopilot above provides the local-account alternative.
 
-Related: [OPERATOR-AUTH.md](OPERATOR-AUTH.md), [PRODUCT.md](PRODUCT.md),
+Related: [OPERATOR-AUTH.md](OPERATOR-AUTH.md), [product overview](PRODUCT.en.md),
 [`ops/docker/README.md`](../ops/docker/README.md), [`ops/install-hub.sh`](../ops/install-hub.sh).
 
 ---
