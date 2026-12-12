@@ -158,6 +158,6 @@ outbound-only transport、per-machine bearer、lease fencing 與既有 observati
 2. Store-owned canonical preview/apply 與 atomic writer 已完成；公開 adapter 必須只呼叫這份 authority，
    不得另寫 desired state 或 job。
 3. 同一刀完成 Web、JSON、CLI、Devices 目錄、audit、recovery receipt 與 mutation tests，才可讓操作員看見。
-4. 經明示授權選一台非 sampleagent1 機器做 live drill，分開驗「job 終態」與「Hub 收到較新的 observation」。
+4. 經明示授權選一台非 agent-01 機器做 live drill，分開驗「job 終態」與「Hub 收到較新的 observation」。
 
-sampleagent1 不參與部署、演練或分母調整。
+agent-01 不參與部署、演練或分母調整。

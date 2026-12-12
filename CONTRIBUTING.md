@@ -25,7 +25,24 @@ make cross        # Linux amd64 and arm64 Agents
 make cross-darwin
 make cross-windows
 make agent-bundles
+make agent-bundles-darwin
+make agent-bundles-windows
+make probe        # run a read-only probe of this machine with a fresh Agent
 ```
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `cmd/clawctl-hub/` | Hub server, web console, CLI, APIs, schedulers, and workers |
+| `cmd/clawctl-agent/` | Endpoint probe, enrollment, job loop, adapters, and verification |
+| `cmd/clawctl-operator/` | Operator CLI and MCP server over the Hub's operator API |
+| `internal/store/` | SQLite ledger on `modernc.org/sqlite`: fleet state, policies, job evidence, and audit |
+| `internal/agentadapter/` | The registry that joins catalog packages, Hub job kinds, and Agent executors |
+| `internal/` | Other domain services, strict clients, catalog, deployment, and auth |
+| `ops/` | Installers, upgrades, bundle publication, monitoring, and notifications |
+| `site/` | The GitHub Pages site |
+| `docs/` | Guides, references, and design notes, listed in [docs/README.md](docs/README.md) |
 
 ## Test
 
@@ -42,6 +59,8 @@ bash ops/test-install-agent-macos.sh
 ```
 
 `make test` runs the Go tests and `ops/test-ops.sh` together, each in a temporary directory under `~/agent-work/tmp` that is removed when the run exits.
+`make test-go` and `make test-ops` run one half each. `make test-go` allows 30 minutes per package instead of Go's default 10, because the SQLite suites keep their data on disk.
+`make vet` and `make fmt` run `go vet` and `go fmt` over the module.
 The ops tests make no network calls and do not touch `~/.config` or a real machine.
 
 CI also runs `go test -race`, the maintenance-wrapper tests, the macOS installer tests on macOS, a darwin and windows cross-build, and a Hub image build.

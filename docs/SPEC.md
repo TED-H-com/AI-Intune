@@ -28,7 +28,7 @@
 | PostgreSQL、分散式鎖、佇列 | 全部是過度工程。SQLite 單檔 + 一個 process |
 | 「30 台裡有 3 台失敗」 | 「5 台裡有 1 台失敗」—— 但那 1 台的名字你必須立刻看得到 |
 
-**分母小不代表問題小。** 量測當下，4 台遠端機器的 Claude 登入**全部過期**（137 天 / 68 天 / 13 天 / 剛過期），sampleagent1 磁碟 97% 且它自己的 agent 已經連續喊了三次以上 URGENT 而沒有人發現。**問題不在規模，在能見度。**
+**分母小不代表問題小。** 量測當下，4 台遠端機器的 Claude 登入**全部過期**（137 天 / 68 天 / 13 天 / 剛過期），agent-01 磁碟 97% 且它自己的 agent 已經連續喊了三次以上 URGENT 而沒有人發現。**問題不在規模，在能見度。**
 
 ---
 
@@ -140,7 +140,7 @@ WantedBy=default.target
 **它去升級一個 Node 寫的 CLI 時，不能把自己一起搞死。**
 
 - 不依賴 Node、Python、OpenClaw，或任何它管理的 CLI
-- **內建 SQLite 讀取，不 shell out 到 `sqlite3`** —— 實測 samplehub1 上根本沒裝 `sqlite3`（PHASE0 §1.5，私人工作筆記，不在這個公開倉庫）
+- **內建 SQLite 讀取，不 shell out 到 `sqlite3`** —— 實測 hub-01 上根本沒裝 `sqlite3`（PHASE0 §1.5，私人工作筆記，不在這個公開倉庫）
 - 自升級一年兩次，用 `install.sh` 或 Ansible，**不走工作單** —— 站在梯子上搬梯子
 
 ---
@@ -152,7 +152,7 @@ WantedBy=default.target
 實測結果：OpenClaw 的成功訊號存在，但**它的語意是「agent 的回合正常結束並產出文字」，不是「任務目標達成」**。
 
 - 最近 400 筆 `status='ok'` 裡 **257 筆（64%）的 summary 在描述失敗**
-- `sampleagent4-heartbeat` **連續 12 次以上成功地回報自己失敗**，而 `consecutive_errors` 一直是 0
+- `agent-04-heartbeat` **連續 12 次以上成功地回報自己失敗**，而 `consecutive_errors` 一直是 0
 
 **這就是地基二預言的假綠燈，而且它已經在生產環境裡了。** 所以：
 
@@ -334,9 +334,9 @@ CREATE TABLE credential_on_machine (    -- 該機看得到的狀態
 所以 Agent 只回報 `expired` / `configured` / `unknown`，判決層也不從 `expires_at` 自己算任何東西。**真正該偵測的訊號不是「快到期」，是「這張票不再自動續了」**—— 那要看 `last_refresh` 有沒有卡住，是跨時間、跨機器的比對，不是一個常數門檻。那條規則屬於 Phase 2 的歷史分析，而三元組 `{expires_at, last_refresh, file_mtime}` 存在的理由就是這個。
 
 > ✅ **2026-09-06 做了，而且它修的是「過期」那一側的鏡像問題。**
-> 實測 `observed_state` 三天的歷史：samplehub1 的 claude 續了 8 次、每次都在到期前幾分鐘，
+> 實測 `observed_state` 三天的歷史：hub-01 的 claude 續了 8 次、每次都在到期前幾分鐘，
 > 也就是**用到才續**。於是機器閒置 9 小時，這張 8 小時的票就「過期」，然後下次用到自己好。
-> 2026-09-05 的告警紀錄：`CredentialExpired` 在 samplehub1/claude、samplehub1/grok、sampleagent2/claude
+> 2026-09-05 的告警紀錄：`CredentialExpired` 在 hub-01/claude、hub-01/grok、agent-02/claude
 > 上一天各燒兩輪、每輪一小時、自己熄掉 —— 跟被刪掉的 `expires_soon` 是同一種永遠會被靜音的燈。
 >
 > 現在的規則（`state.CredGrace`，判決、早報、Prometheus 規則三處同一條）：
@@ -347,11 +347,11 @@ CREATE TABLE credential_on_machine (    -- 該機看得到的狀態
 > （`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`）。
 > 上線當天的效果：四台 `Degraded` 變成三台，剩下的三張過期票（4 天／16 天／70 天）全部是真的要重新登入。
 > 跨機器那一半 **2026-09-06 做了 provider 層級的**：一張過了寬限還沒續的票，判決句會補上
-> 「同一家的登入這段時間在 samplehub1 上自己續了 8 次（最近 2 小時前）」，用來排除「那家整個掛了」，
+> 「同一家的登入這段時間在 hub-01 上自己續了 8 次（最近 2 小時前）」，用來排除「那家整個掛了」，
 > 把矛頭指回這一台的 session。⚠ 票的名冊（`credential_profile` / `ticket_static_assignment`）還是空的，
 > 所以 Hub **分不出兩台用的是不是同一張票**，文案必須說「同一家」、不准說「同一張」，
 > 而且要明講「票的名冊還沒建」。同儕證據**只補解釋、不點燈**：寬限內的票不因它升級，configured 完全不碰。
-> 上線當天：sampleagent2/grok、sampleagent3/claude、sampleagent4/claude 三句都指向 samplehub1 的 8 次續期。
+> 上線當天：agent-02/grok、agent-03/claude、agent-04/claude 三句都指向 hub-01 的 8 次續期。
 
 **「被踢掉」偵測不到 —— 用三元組繞過去。** 本機檔案裡沒有任何欄位能表達「session 被伺服器端撤銷了」。所以 Agent 回報 `{reported_expiry_at, last_refresh_at, file_mtime}`，**由 Hub 做跨機器比對**：同一張票在 A 上一直在更新、在 B 上 mtime 卡住三天 → B 大概被踢了。判斷在 Hub，不在 Agent。
 
@@ -408,8 +408,8 @@ CREATE TABLE credential_ledger_event (    -- 生命週期，只 append
 >
 > | layout | 位置 | 實測 provider 填充率 |
 > |---|---|---|
-> | consolidated (2026.6.x) | `cron_run_logs` 表 | samplehub1 3315/4035 |
-> | split (2026.5.x) | `~/.openclaw/cron/runs/*.jsonl` | sampleagent2 2793/2942 |
+> | consolidated (2026.6.x) | `cron_run_logs` 表 | hub-01 3315/4035 |
+> | split (2026.5.x) | `~/.openclaw/cron/runs/*.jsonl` | agent-02 2793/2942 |
 >
 > 另外兩個欄位也改了，完整理由寫在 `schema.sql` 的註解裡：
 >
@@ -420,8 +420,8 @@ CREATE TABLE credential_ledger_event (    -- 生命週期，只 append
 > - **`profile_id` 目前一律 NULL，而那是對的。** 我們有證據證明「用了 openai
 >   這一家」，沒有證據證明「用了哪一張票」。硬填就是違反下面那條硬規則。
 >
-> ⚠️ **provider 一律存上游原文，不正規化。** 實測 samplehub1 寫 `openai`、
-> sampleagent2 寫 `openai-codex`，那是同一條 codex 訂閱在不同 OpenClaw 版本下的
+> ⚠️ **provider 一律存上游原文，不正規化。** 實測 hub-01 寫 `openai`、
+> agent-02 寫 `openai-codex`，那是同一條 codex 訂閱在不同 OpenClaw 版本下的
 > 兩個名字。自動併起來會蓋掉真實差異；自動拆開會看起來像一次從來沒發生過的換票。
 
 **兩條規則：**
@@ -685,7 +685,7 @@ Credential probes are offline file inspections. Claude automation uses a plain s
 `tailscale status --json` 是一份**不是我們產生**的機器清單。兩份的差集就是你沒在看的東西。
 實機第一次跑：tailnet 上 11 台、名冊上 5 台、6 台在名冊外。
 
-更有價值的是反過來那一半：`sampleagent1` 在 Hub 上是「從未報到」，
+更有價值的是反過來那一半：`agent-01` 在 Hub 上是「從未報到」，
 而 Tailscale 說它 online —— 於是那一列會多一句
 「機器活著，是 agent 沒在跟 Hub 講話」。
 「機器死了」跟「agent 沒在報」下一步要做的事完全不同，而 Hub 自己分不出來。
@@ -697,7 +697,7 @@ Credential probes are offline file inspections. Claude automation uses a plain s
 
 #### 死人之鐘變成兩條
 
-`ops/deadman.sh`（sampleagent2）擋得住 samplehub1 掛掉，但擋不住 sampleagent2 自己掛掉、
+`ops/deadman.sh`（agent-02）擋得住 hub-01 掛掉，但擋不住 agent-02 自己掛掉、
 或整個機隊一起掛掉。`CLAWCTL_REPORT_PING_URL` 完全在機隊之外。
 兩條不是重複，是不同的失效面 —— 而且兩條的語意一樣硬：
 **只有 daily、而且只有推播真的送達之後**才蓋章／才 ping。
