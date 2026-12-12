@@ -27,7 +27,7 @@ const (
 	operatorRestoreDrillOperation      = "maintenance-restore-drill-enqueue:v1"
 	operatorRestoreDrillReceiptVersion = "v1"
 	restoreDrillRejectPrefix           = "operator restore drill rejection code="
-	restoreDrillCacheInvalid           = "operator restore drill idempotency cache invalid；未回放 operation"
+	restoreDrillCacheInvalid           = "operator restore drill idempotency cache invalid; no operation was replayed"
 )
 
 type RestoreDrillState string
@@ -158,10 +158,10 @@ func (s *Store) ApplyOperatorRestoreDrill(req OperatorRestoreDrillRequest) (Oper
 	}
 
 	if strings.TrimSpace(req.IdempotencyKey) != req.IdempotencyKey || req.IdempotencyKey == "" || len(req.IdempotencyKey) > 200 {
-		return OperatorRestoreDrillResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+		return OperatorRestoreDrillResult{}, operatorError(OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and must be at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
-		return OperatorRestoreDrillResult{}, operatorError(OperatorCodeRequestDigestRequired, "request body digest 必須是 canonical sha256")
+		return OperatorRestoreDrillResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256.")
 	}
 	audit := req.Audit
 	audit.Action, audit.IdempotencyKey, audit.RequestDigest = AuditRestoreDrill, req.IdempotencyKey, req.RequestDigest
@@ -322,7 +322,7 @@ func (s *Store) rejectRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 	if !ok {
 		return OperatorRestoreDrillResult{}, errors.New("store: invalid restore drill rejection code")
 	}
-	stored := restoreDrillRejectPrefix + code + "；" + detail
+	stored := rejectionEvidence(restoreDrillRejectPrefix, code, detail)
 	audit.OK, audit.Detail = false, stored
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorRestoreDrillResult{}, fmt.Errorf("store: record restore drill rejection audit: %w", err)
@@ -344,13 +344,13 @@ func (s *Store) rejectRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 func restoreDrillRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeRestoreDrillInvalid:
-		return "還原演練 request 不合法", true
+		return "The restore drill request is invalid.", true
 	case OperatorCodeRestoreDrillPreviewStale:
-		return "最新備份已改變；請重新預覽", true
+		return "The latest backup changed. Preview again.", true
 	case OperatorCodeRestoreDrillActive:
-		return "已有還原演練正在排隊或執行", true
+		return "A restore drill is already queued or running.", true
 	case OperatorCodeConfirmationMismatch:
-		return "確認文字與最新備份不符", true
+		return "The confirmation text does not match the latest backup.", true
 	default:
 		return "", false
 	}
@@ -361,25 +361,25 @@ func (s *Store) replayRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 ) (OperatorRestoreDrillResult, error) {
 	if cached.Operation != operatorRestoreDrillOperation || cached.Digest != req.RequestDigest {
 		audit.OK = false
-		audit.Detail = "idempotency conflict：key 已被不同 request 使用"
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorRestoreDrillResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorRestoreDrillResult{}, err
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, "idempotency key 已被不同 request 使用")
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorRestoreDrillResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
 		detail, ok := restoreDrillRejectionDetail(cached.ErrorCode.String)
-		stored := restoreDrillRejectPrefix + cached.ErrorCode.String + "；" + detail
 		if !ok || !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			cached.ErrorDetail.String != stored || !canonicalArtifactFetchRawTime(cached.CreatedAt) {
+			!isRejectionEvidence(cached.ErrorDetail.String, restoreDrillRejectPrefix, cached.ErrorCode.String, detail) ||
+			!canonicalArtifactFetchRawTime(cached.CreatedAt) {
 			return s.invalidRestoreDrillCache(tx, audit)
 		}
-		valid, err := validateRestoreDrillOriginalAudit(tx, req, cached.CreatedAt, false, stored)
+		valid, err := validateRestoreDrillOriginalAudit(tx, req, cached.CreatedAt, false, cached.ErrorDetail.String)
 		if err != nil {
 			return OperatorRestoreDrillResult{}, err
 		}
@@ -387,7 +387,7 @@ func (s *Store) replayRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 			return s.invalidRestoreDrillCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + detail
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + detail
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorRestoreDrillResult{}, err
 		}
@@ -426,6 +426,10 @@ func (s *Store) replayRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 	}
 	valid, err := validateRestoreDrillOriginalAudit(tx, req, cached.CreatedAt, true,
 		restoreDrillSuccessDetail(receipt))
+	if err == nil && !valid {
+		valid, err = validateRestoreDrillOriginalAudit(tx, req, cached.CreatedAt, true,
+			legacyRestoreDrillSuccessDetail(receipt))
+	}
 	if err != nil {
 		return OperatorRestoreDrillResult{}, err
 	}
@@ -434,7 +438,7 @@ func (s *Store) replayRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 	}
 	audit.Subject = receipt.Backup.Name
 	audit.OK = true
-	audit.Detail = OperatorIdempotencyReplayPrefix + fmt.Sprintf("operation_id=%s，current_state=%s", receipt.OperationID, record.Operation.State)
+	audit.Detail = OperatorIdempotencyReplayPrefix + fmt.Sprintf("operation_id=%s, current_state=%s", receipt.OperationID, record.Operation.State)
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorRestoreDrillResult{}, err
 	}
@@ -445,7 +449,12 @@ func (s *Store) replayRestoreDrill(tx dbTx, req OperatorRestoreDrillRequest, aud
 }
 
 func restoreDrillSuccessDetail(receipt operatorRestoreDrillReceipt) string {
-	return fmt.Sprintf("queued operation_id=%s，backup=%s，sha256=%s", receipt.OperationID, receipt.Backup.Name, receipt.Backup.SHA256)
+	return restoreDrillSuccessLine(receipt, ", ")
+}
+
+func restoreDrillSuccessLine(receipt operatorRestoreDrillReceipt, separator string) string {
+	return fmt.Sprintf("queued operation_id=%s%sbackup=%s%ssha256=%s",
+		receipt.OperationID, separator, receipt.Backup.Name, separator, receipt.Backup.SHA256)
 }
 
 // ⚠ 原始列身分是 key、request digest、寫入時間、判決與 detail；subject 記的是判決當下最新備份，會隨輪替改變，不得讓回放依賴今天的外部世界。

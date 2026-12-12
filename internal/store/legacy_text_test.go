@@ -208,6 +208,8 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 		"diagnostic noop":   canonicalOperatorDiagnosticNoopRejectionDetail,
 		"machine lifecycle": canonicalOperatorMachineLifecycleRejectionDetail,
 		"enrollment limit":  canonicalEnrollmentLimitRejectionDetail,
+		"retention cleanup": canonicalOperatorRetentionRejectionDetail,
+		"restore drill":     restoreDrillRejectionDetail,
 	}
 	written := make(map[string]bool)
 	check := func(family, code, sentence string) {
@@ -568,5 +570,64 @@ func TestTailnetPeerIgnoreReplaysARejectionWrittenInChinese(t *testing.T) {
 	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodePreconditionFailed ||
 		rejection.Detail != earlier {
 		t.Fatalf("replay rejection=%#v err=%v", rejection, err)
+	}
+}
+
+func TestRetentionReplaysARejectionWrittenInChinese(t *testing.T) {
+	st, now, preview := retentionFixture(t)
+	if _, err := st.Prune(now, DefaultRetention(), false); err != nil {
+		t.Fatal(err)
+	}
+	req := retentionApplyRequest(preview)
+	req.IdempotencyKey = "retention-chinese-rejection"
+	req.RequestDigest = OperatorPruneSemanticDigest(req)
+	if _, err := st.ApplyOperatorPrune(req); err == nil {
+		t.Fatal("a stale retention revision was accepted")
+	}
+	const earlier = "retention revision 已變更；請重新預覽"
+	for _, table := range []string{"operator_idempotency SET error_detail", "audit_log SET detail"} {
+		if _, err := st.db.Exec(`UPDATE `+table+`=? WHERE idempotency_key=?`, earlier, req.IdempotencyKey); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := st.ApplyOperatorPrune(req)
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodePreconditionFailed {
+		t.Fatalf("replay rejection=%#v err=%v", rejection, err)
+	}
+}
+
+func TestRestoreDrillReplaysRowsWrittenInChinese(t *testing.T) {
+	st := newTestStore(t)
+	st.nowFn = func() time.Time { return time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC) }
+	first := restoreDrillTestRequest("restore-drill-chinese-1", "d")
+	created, err := st.ApplyOperatorRestoreDrill(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlierSuccess := "queued operation_id=" + created.Operation.OperationID + "，backup=" +
+		first.Prepared.Backup.Name + "，sha256=" + first.Prepared.Backup.SHA256
+	if _, err := st.db.Exec(`UPDATE audit_log SET detail=? WHERE idempotency_key=?`,
+		earlierSuccess, first.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	if replay, err := st.ApplyOperatorRestoreDrill(first); err != nil || !replay.Replayed {
+		t.Fatalf("success replay=%+v err=%v", replay, err)
+	}
+
+	second := restoreDrillTestRequest("restore-drill-chinese-2", "e")
+	if _, err := st.ApplyOperatorRestoreDrill(second); err == nil {
+		t.Fatal("a second drill was accepted while one is queued")
+	}
+	earlierRejection := restoreDrillRejectPrefix + OperatorCodeRestoreDrillActive + "；已有還原演練正在排隊或執行"
+	for _, table := range []string{"operator_idempotency SET error_detail", "audit_log SET detail"} {
+		if _, err := st.db.Exec(`UPDATE `+table+`=? WHERE idempotency_key=?`, earlierRejection, second.IdempotencyKey); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = st.ApplyOperatorRestoreDrill(second)
+	var rejection *OperatorRequestError
+	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodeRestoreDrillActive {
+		t.Fatalf("rejection replay=%#v err=%v", rejection, err)
 	}
 }

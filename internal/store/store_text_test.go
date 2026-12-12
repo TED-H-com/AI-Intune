@@ -21,9 +21,7 @@ var storeFilesNotYetEnglish = map[string]bool{
 	"operator_catalog.go":            true,
 	"operator_deployment.go":         true,
 	"operator_profile_assignment.go": true,
-	"operator_retention.go":          true,
 	"promote.go":                     true,
-	"restore_drill.go":               true,
 	"setting_policy.go":              true,
 }
 

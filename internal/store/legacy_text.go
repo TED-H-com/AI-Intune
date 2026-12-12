@@ -84,6 +84,20 @@ var legacyText = map[string]string{
 	tailnetPeerIgnoreHostnameMismatch: "確認名稱與目前 Tailnet hostname 不同",
 	tailnetPeerIgnorePreviewStale:     "Tailnet peer 或忽略規則已變更；請重新預覽",
 	tailnetPeerIgnoreRevisionChanged:  "忽略規則 revision 已變更；請重新預覽",
+
+	// Retention cleanup.
+	"reason is required, cannot start or end with spaces, and must be at most 500 characters.": "reason 不可省略、前後不可有空白，且最多 500 字",
+	"The retention policy or evaluation time is invalid.":                                      "保留期或評估時間不合法",
+	"The retention revision changed. Preview again.":                                           "retention revision 已變更；請重新預覽",
+	"What would be pruned changed. Preview again.":                                             "清理範圍已變更；請重新預覽",
+	"The confirmation text does not match the preview.":                                        "確認字串與預覽不符",
+	"No data is past its retention period, so there is nothing to prune.":                      "目前沒有超過保留期且可刪除的資料",
+
+	// Restore drill.
+	"The restore drill request is invalid.":                   "還原演練 request 不合法",
+	"The latest backup changed. Preview again.":               "最新備份已改變；請重新預覽",
+	"A restore drill is already queued or running.":           "已有還原演練正在排隊或執行",
+	"The confirmation text does not match the latest backup.": "確認文字與最新備份不符",
 }
 
 // legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
@@ -108,6 +122,12 @@ func legacyEnrollTokenRevocationSuccessDetail(receipt operatorEnrollTokenRevocat
 // as the Store wrote it before.
 func legacyVerifierSuccessDetail(receipt operatorVerifierReceipt) string {
 	return verifierSuccessLine(receipt, legacyFieldSeparator)
+}
+
+// legacyRestoreDrillSuccessDetail is the success line of a restore drill as
+// the Store wrote it before.
+func legacyRestoreDrillSuccessDetail(receipt operatorRestoreDrillReceipt) string {
+	return restoreDrillSuccessLine(receipt, legacyFieldSeparator)
 }
 
 // legacyVerifierRevocationSuccessDetail is the success line of a verifier
