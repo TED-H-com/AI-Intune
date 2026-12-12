@@ -2,9 +2,9 @@ package web
 
 import (
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/docs/runbooks"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/docs/runbooks"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
 	"time"
 )

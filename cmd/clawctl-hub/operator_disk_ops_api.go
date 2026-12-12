@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
 	"strings"
 	"time"

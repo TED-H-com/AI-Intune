@@ -49,7 +49,7 @@ Agent 支援這三種作業系統。Linux 是正式上線的路徑；每個 pull
 
 建議的正式部署是 Autopilot：一台 Linux 伺服器上的 Hub，前面是 Caddy，使用本機管理員帳號、強制 TOTP 與公開 HTTPS 網域。端點主動以 HTTPS 連出，不需要開 inbound port，也不需要 VPN。
 
-你需要一台裝有 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個指向它的 DNS 名稱，並開放 inbound TCP 80 與 443。
+你需要一台裝有 Docker Engine 與 Compose plugin 的 Linux 伺服器、一個指向它的 DNS 名稱，並開放 inbound TCP 80 與 443。想先在一台 Linux 機器上試用、不需要網域也不需要 Docker，見 [在一台機器上試用](docs/AUTOPILOT.md#try-it-on-one-machine)（英文）。
 
 ```bash
 git clone https://github.com/TED-H-com/AI-Intune.git
@@ -77,6 +77,8 @@ docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/d
 make build           # build/clawctl-hub、build/clawctl-agent、build/clawctl-operator
 make agent-bundles   # Hub 提供下載的 Linux Agent bootstrap bundle
 ```
+
+每個 [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) 都附上預先建置的壓縮檔與簽章過的 `SHA256SUMS`：Linux 版的 Hub 與 `clawctl-operator`，以及 Linux、macOS、Windows 版的 Agent。驗證方式見 [docs/RELEASE.md](docs/RELEASE.md#verifying-downloads)（英文）。
 
 ## 架構
 

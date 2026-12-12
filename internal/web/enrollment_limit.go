@@ -1,73 +1,69 @@
 package web
 
 import (
-	"fmt"
-	"github.com/teddashh/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // 註冊上限的畫面：這個 Hub 還收不收得下一台。
 //
 // 它擺在裝置註冊那一頁的最上面，因為它擋的就是那一頁上的那個按鈕。一個藏在設定
 // 深處的上限，會讓「為什麼我開不了票」變成一個要問人的問題。
-const enrollmentLimitBack = "/machines/enrollment"
+const enrollmentBack = "/machines/enrollment"
 
 func (s *Server) previewEnrollmentLimit(w http.ResponseWriter, r *http.Request) {
-	reason := r.FormValue("reason")
-	reason, reasonErr := boundedtext.Reason(reason)
+	failed := localized("action.limit_preview.failed")
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	if reasonErr != nil {
-		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", enrollmentBack, failed, localized("action.refusal.reason"))
 		return
 	}
 	set, maxMachines, ok := parseEnrollmentLimitForm(r)
 	if !ok {
-		s.renderActionStatus(w, r, http.StatusBadRequest, "註冊上限",
-			"未建立上限預覽", fmt.Sprintf("上限必須是 0 到 %d 之間的整數。", operator.MaxEnrollmentLimitMachines),
-			enrollmentLimitBack)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", enrollmentBack, failed,
+			localized("action.refusal.limit_invalid", operator.MaxEnrollmentLimitMachines))
 		return
 	}
 	preview, err := s.operator.PreviewEnrollmentLimit(operator.EnrollmentLimitPreviewRequest{
 		Set: set, MaxMachines: maxMachines,
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator enrollment limit preview failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, "註冊上限", "未建立上限預覽", detail, enrollmentLimitBack)
+		s.renderRefusal(w, r, status, "", enrollmentBack, failed, operatorRefusal(err)...)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-enrollment-limit")
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusInternalServerError, "註冊上限",
-			"未建立上限預覽", "無法建立 request key。", enrollmentLimitBack)
+		s.renderRefusal(w, r, http.StatusInternalServerError, "", enrollmentBack, failed, localized("action.refusal.internal"))
 		return
 	}
 	s.render(w, r, "enrollment_limit_review.html", page{
-		Title: "確認註冊上限", Nav: "machines-enrollment",
+		TitleText: localized("enrollment.limit_review.heading"), Nav: "machines-enrollment",
 		Now:                   time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollmentLimitReview: &preview, EnrollmentLimitReason: reason, IdempotencyKey: key,
 	})
 }
 
 func (s *Server) applyEnrollmentLimit(w http.ResponseWriter, r *http.Request) {
+	failed := localized("action.limit.failed")
 	set, maxMachines, ok := parseEnrollmentLimitForm(r)
 	if !ok {
 		s.recordEnrollmentLimitWebTransportRejection(r, operator.EnrollmentLimitTransportRejectionFormInvalid)
-		s.renderActionStatus(w, r, http.StatusBadRequest, "註冊上限", "未更改上限",
-			"上限不合法；請重新預覽。", enrollmentLimitBack)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", enrollmentBack, failed, localized("action.limit.form_invalid"))
 		return
 	}
 	revision, err := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
 	if err != nil || revision < 0 {
 		s.recordEnrollmentLimitWebTransportRejection(r, operator.EnrollmentLimitTransportRejectionRevisionInvalid)
-		s.renderActionStatus(w, r, http.StatusBadRequest, "註冊上限", "未更改上限",
-			"預覽座標不合法；請重新預覽。", enrollmentLimitBack)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", enrollmentBack, failed, localized("action.refusal.incomplete"))
 		return
 	}
 	result, err := s.operator.SetEnrollmentLimit(operator.EnrollmentLimitApplyRequest{
@@ -79,25 +75,41 @@ func (s *Server) applyEnrollmentLimit(w http.ResponseWriter, r *http.Request) {
 		Actor: operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator enrollment limit apply failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, "註冊上限", "未更改上限", detail, enrollmentLimitBack)
+		s.renderRefusal(w, r, status, "", enrollmentBack, failed, operatorRefusal(err)...)
 		return
 	}
-	detail := operator.EnrollmentLimitHeadline(result.State)
+	var detail []localizedText
 	if result.Replayed {
-		detail = "已回放原判決；上限沒有再改一次。" + detail
+		detail = append(detail, localized("action.limit.replayed"))
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	s.render(w, r, "action.html", page{
-		Title: "註冊上限已更新", Nav: "machines-enrollment",
-		Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{Subject: "註冊上限", Headline: "註冊上限已更新", Detail: detail,
-			Back: enrollmentLimitBack, BackLabel: actionBackLabel(enrollmentLimitBack), Changed: true},
+	detail = append(detail, enrollmentLimitText(result.State))
+	if result.State.Set && result.State.AtLimit {
+		detail = append(detail, localized("enrollment.limit.next_step"))
+	}
+	s.renderAction(w, r, http.StatusOK, actionResult{
+		Back: enrollmentBack, Changed: true,
+		Status: &actionStatus{Headline: localized("action.limit.updated"), Detail: detail},
 	})
 }
+
+// enrollmentLimitText says what the limit allows: no limit, no room for
+// another device, or how many more devices can enroll.
+func enrollmentLimitText(state operator.EnrollmentLimitState) localizedText {
+	switch {
+	case !state.Set:
+		return localized("enrollment.limit.unset", state.InDenominator, state.Retired)
+	case state.AtLimit:
+		return localized("enrollment.limit.at_limit", state.MaxMachines, state.InDenominator, state.Retired)
+	default:
+		return localized("enrollment.limit.headroom", state.MaxMachines, state.InDenominator, state.Retired, state.Headroom)
+	}
+}
+
+func init() { funcs["enrollmentLimitText"] = enrollmentLimitText }
 
 // parseEnrollmentLimitForm reads the two things the form can say: 取消上限,
 // or a number.

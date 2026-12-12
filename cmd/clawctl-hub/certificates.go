@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/teddashh/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
 	"net/http"
 	"strings"
 	"sync"

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/teddashh/AI-Intune/internal/blobstore"
+	"github.com/TED-H-com/AI-Intune/internal/blobstore"
 )
 
 // serveRemoteArtifact streams a Hub-measured artifact when the local tarball

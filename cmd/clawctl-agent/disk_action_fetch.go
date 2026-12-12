@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 func (executor scriptExecutor) fetchDiskGrant(ctx context.Context, job, id, digest string) (json.RawMessage, error) {

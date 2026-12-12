@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 func (c *Client) Jobs(ctx context.Context, request operator.JobListRequest) (operator.JobListResult, error) {

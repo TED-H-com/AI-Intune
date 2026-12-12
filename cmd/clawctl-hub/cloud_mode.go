@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/operatorendpoint"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
 )
 
 type authMode string

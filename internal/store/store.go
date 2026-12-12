@@ -42,10 +42,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/expect"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 
 	_ "modernc.org/sqlite"
 )

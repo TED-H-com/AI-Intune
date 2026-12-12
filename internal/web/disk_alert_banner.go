@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // One fleet entry per Server; the lock also coalesces concurrent refreshes.

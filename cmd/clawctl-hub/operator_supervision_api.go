@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func parseSupervisionQuery(r *http.Request, jobs bool) (operator.SupervisionFilter, error) {

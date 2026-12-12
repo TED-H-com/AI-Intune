@@ -2,7 +2,7 @@ package store
 
 import (
 	"context"
-	"github.com/teddashh/AI-Intune/internal/errlog"
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"path/filepath"
 	"testing"
 	"time"

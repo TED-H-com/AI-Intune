@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/certificates"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/web"
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 	"net/http"
 	"net/http/httptest"
 	"strings"

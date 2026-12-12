@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/diskreport"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func manifestFixture(t *testing.T) (*Store, DiskActionRequest, time.Time) {

@@ -3,7 +3,7 @@ package operatorclient
 import (
 	"context"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
 	"net/http"
 	"testing"
 )

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/state"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func timelineOf(t *testing.T, service *Service, machineID string, now time.Time, days int) MachineTimelineResult {

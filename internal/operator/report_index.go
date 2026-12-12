@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // 報告的落地頁。

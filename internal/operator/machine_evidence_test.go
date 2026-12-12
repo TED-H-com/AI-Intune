@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // ⚠⚠ TestMachineEvidenceWireKeysAreAnExactSet 只守 operator wire 的結構鍵集合，不是內容掃描器：

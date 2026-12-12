@@ -3,8 +3,8 @@ package operatoragent
 import (
 	"context"
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Optional interface keeps existing Hub adapters source compatible.

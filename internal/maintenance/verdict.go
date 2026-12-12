@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/compliance"
 )
 
 const (

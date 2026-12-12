@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/maintenance"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/maintenance"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Disk-clean writes compute the request digest here and pass it to the store.

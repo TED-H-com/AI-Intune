@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // ⚠⚠ 正式機隊 2026-09-12 samplehub1 的形狀：Hub 量版號的是 ~/.local/bin/openclaw，真正

@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type SupervisionFilter = store.SupervisionFilter

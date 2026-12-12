@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // bat-server 的偵測。

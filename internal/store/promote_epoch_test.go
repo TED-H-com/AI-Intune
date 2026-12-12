@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/expect"
-	"github.com/teddashh/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
 )
 
 func readCanaryEvidenceEpoch(t *testing.T, s *Store) time.Time {

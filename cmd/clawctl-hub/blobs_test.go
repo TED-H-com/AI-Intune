@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/blobstore"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/blobstore"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func newRemoteArtifactFixture(t *testing.T, backend blobstore.Backend) (jobsFixture, *hub) {

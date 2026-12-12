@@ -11,7 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // cmdReportProfile 印出「我發佈了哪幾版 profile、誰身上是它、它點名的版本我指派過

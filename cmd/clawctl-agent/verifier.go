@@ -31,8 +31,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 const (

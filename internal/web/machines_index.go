@@ -8,13 +8,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/state"
-	"github.com/teddashh/AI-Intune/internal/store"
-	"github.com/teddashh/AI-Intune/internal/tailnet"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 type machineIndexPageView struct {
@@ -32,14 +33,110 @@ type machineIndexPageView struct {
 	NextHref         string
 	FirstPageHref    string
 	CurrentLabel     string
-	AssignedUsers    map[string]string
-	AttentionReasons map[string]string
+	AssignedUsers    map[string]assignedUserCell
+	AttentionReasons map[string][]localizedText
+}
+
+// assignedUserCell is a device's assigned user as the table shows it. User is
+// the login or id, and "" means nobody is assigned. A device missing from the
+// map has an assignment the page could not read.
+type assignedUserCell struct {
+	Known bool
+	User  string
 }
 
 type machineStateFilter struct {
 	Value    string
 	LabelID  string
 	Selected bool
+}
+
+func init() {
+	funcs["stateLabelID"] = stateLabelID
+	funcs["channelLabelID"] = channelLabelID
+	funcs["reportingLabelID"] = reportingLabelID
+	funcs["machineIssueLabelID"] = machineIssueLabelID
+	funcs["machineNameMissing"] = machineNameMissing
+	funcs["relativeTime"] = relativeTime
+}
+
+func stateLabelID(s state.State) string {
+	if id, ok := machineStateLabelIDs[s]; ok {
+		return id
+	}
+	return "devices.unknown"
+}
+
+// channelLabelID is "" for a channel the catalog has no label for; the page
+// shows that value as data.
+func channelLabelID(channel string) string {
+	switch channel {
+	case "canary":
+		return "devices.filter.channel.canary"
+	case "stable":
+		return "devices.filter.channel.stable"
+	}
+	return ""
+}
+
+func reportingLabelID(reporting *bool) string {
+	switch {
+	case reporting == nil:
+		return "devices.unknown"
+	case *reporting:
+		return "devices.yes"
+	}
+	return "devices.no"
+}
+
+// machineIssueLabelID is "" for an issue code the catalog has no label for;
+// the page shows that code as data.
+func machineIssueLabelID(code string) string {
+	return map[string]string{
+		"display_name_invalid_utf8":               "devices.issue.invalid_utf8",
+		"display_name_control_or_format_replaced": "devices.issue.control_replaced",
+		"display_name_missing":                    "devices.issue.name_missing",
+		"display_name_truncated":                  "devices.issue.name_truncated",
+	}[code]
+}
+
+// machineNameMissing reports that the operator replaced an empty display name
+// with its placeholder, which the page replaces with catalog text.
+func machineNameMissing(issues []string) bool {
+	for _, issue := range issues {
+		if issue == "display_name_missing" {
+			return true
+		}
+	}
+	return false
+}
+
+// relativeTime is how long ago t was, as catalog text. A timestamp ahead of
+// the Hub's clock reads as ahead, not ago.
+func relativeTime(t time.Time) localizedText {
+	if t.IsZero() {
+		return localized("time.never")
+	}
+	d := time.Since(t)
+	ago := d >= 0
+	if !ago {
+		d = -d
+	}
+	pick := func(past, ahead string, arg any) localizedText {
+		if ago {
+			return localized(past, arg)
+		}
+		return localized(ahead, arg)
+	}
+	switch {
+	case d < time.Minute:
+		return pick("time.seconds_ago", "time.seconds_ahead", int(d.Seconds()))
+	case d < time.Hour:
+		return pick("time.minutes_ago", "time.minutes_ahead", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return pick("time.hours_ago", "time.hours_ahead", d.Hours())
+	}
+	return pick("time.days_ago", "time.days_ahead", int(d.Hours()/24))
 }
 
 // machineStateLabelIDs names the catalog label of every judgement state.
@@ -207,15 +304,15 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 		Reporting: string(request.Reporting), Channel: string(request.Channel), Limit: request.Limit,
 		CurrentLabel: "所有機器",
 	}
-	view.AssignedUsers = map[string]string{}
-	view.AttentionReasons = map[string]string{}
+	view.AssignedUsers = map[string]assignedUserCell{}
+	view.AttentionReasons = map[string][]localizedText{}
 	if overview, ok := result.StoreOverview(); ok {
 		for _, row := range overview.Machines {
 			view.AttentionReasons[row.Machine.MachineID] = attentionReasons(row.State, row.Facts.Credentials, row.Findings, row.Reason)
-			view.AssignedUsers[row.Machine.MachineID] = assignedUserWebLabel(row.Machine.AssignedUserID, row.Machine.AssignedUserLogin)
+			view.AssignedUsers[row.Machine.MachineID] = assignedUserCell{Known: true, User: assignedUserName(row.Machine.AssignedUserID, row.Machine.AssignedUserLogin)}
 		}
 		for _, m := range overview.Retired {
-			view.AssignedUsers[m.MachineID] = assignedUserWebLabel(m.AssignedUserID, m.AssignedUserLogin)
+			view.AssignedUsers[m.MachineID] = assignedUserCell{Known: true, User: assignedUserName(m.AssignedUserID, m.AssignedUserLogin)}
 		}
 	}
 	if view.Lifecycle == "" {

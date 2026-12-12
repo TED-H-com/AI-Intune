@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 // UpdateServiceTokenRoutes changes only the current, live credential's grants.

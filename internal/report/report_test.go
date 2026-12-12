@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 var now = time.Date(2026, 9, 3, 8, 0, 0, 0, time.UTC)

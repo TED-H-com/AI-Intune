@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	"github.com/teddashh/AI-Intune/internal/deploy"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/rollout"
-	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 const machineChannelRevisionTrigger = "tr_machine_registry_channel_revision"

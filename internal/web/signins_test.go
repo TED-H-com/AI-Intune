@@ -2,10 +2,10 @@ package web
 
 import (
 	"context"
-	"github.com/teddashh/AI-Intune/internal/channels"
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/operatorauth"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"net/url"

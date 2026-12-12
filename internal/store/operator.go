@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 // Operator mutations use a separate error vocabulary from the machine-facing

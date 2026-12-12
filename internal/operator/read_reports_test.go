@@ -2,7 +2,7 @@ package operator
 
 import (
 	"encoding/json"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"strings"
 	"testing"
 )

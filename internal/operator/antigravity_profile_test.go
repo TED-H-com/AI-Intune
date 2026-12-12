@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/artifact/standardfixture"
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/artifact/standardfixture"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func TestAntigravityProfileAssignmentResolvesEachPlatform(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agentadapter"
-	"github.com/teddashh/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 func TestMachineMayDownloadArtifactRequiresExactOwnedNonterminalJob(t *testing.T) {

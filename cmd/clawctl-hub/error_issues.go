@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/errorissues"
+	"github.com/TED-H-com/AI-Intune/internal/errorissues"
 )
 
 // startErrorIssues returns without starting any job when the flag is off.

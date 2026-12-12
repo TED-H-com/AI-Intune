@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/channels"
-	"github.com/teddashh/AI-Intune/internal/chat"
-	"github.com/teddashh/AI-Intune/internal/operator"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/channels"
+	"github.com/TED-H-com/AI-Intune/internal/chat"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type channelRow struct {

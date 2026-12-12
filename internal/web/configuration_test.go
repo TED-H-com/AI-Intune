@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/settingpolicy"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // publishConfigurationPolicy walks the rendered preview so the test uses the

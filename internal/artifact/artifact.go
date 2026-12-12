@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // Sidecar 是 Hub 下載 artifact 時留下的量測紀錄。

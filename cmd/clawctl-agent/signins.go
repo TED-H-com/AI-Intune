@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
-	"github.com/teddashh/AI-Intune/internal/probe"
-	"github.com/teddashh/AI-Intune/internal/signin"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/probe"
+	"github.com/TED-H-com/AI-Intune/internal/signin"
 )
 
 var agentSignins atomic.Pointer[signin.Runner]

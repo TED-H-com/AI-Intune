@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 )
 
 func storedCatalogManifest(id, version, digest string, kind appcatalog.PackageKind) appcatalog.Manifest {

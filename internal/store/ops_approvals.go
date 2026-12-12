@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/scriptcatalog"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
 
 // OpsApproval contains no paths or executable arguments. It is ledger evidence,

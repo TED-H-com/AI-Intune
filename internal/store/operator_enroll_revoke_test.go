@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func newOperatorRevocationFixture(t *testing.T, name string) (*Store, string, string) {

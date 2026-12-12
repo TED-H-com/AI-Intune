@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/artifact"
-	appcatalog "github.com/teddashh/AI-Intune/internal/catalog"
-	"github.com/teddashh/AI-Intune/internal/rollout"
-	"github.com/teddashh/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 const StandardCatalogPreviewSchemaVersion = 1

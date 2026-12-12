@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const windowsTaskEventLog = "Microsoft-Windows-TaskScheduler/Operational"

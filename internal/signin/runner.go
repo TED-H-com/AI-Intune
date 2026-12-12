@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 type Process interface {

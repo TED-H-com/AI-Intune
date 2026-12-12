@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func writeCountingCommand(t *testing.T, path, counter, stdout string, exitCode int) {

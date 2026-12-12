@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
-	"github.com/teddashh/AI-Intune/internal/clientip"
+	"github.com/TED-H-com/AI-Intune/internal/clientip"
 )
 
 // Tests in this package lower these costs; production uses 64 MiB, three passes.

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/teddashh/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 )
 
 // The Hub hands out a ticket, an installer command or a keyed installer only
