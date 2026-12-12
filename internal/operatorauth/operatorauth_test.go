@@ -604,7 +604,7 @@ func TestPrincipalContextAndHonestAttribution(t *testing.T) {
 // 可達性並非假想：tailcfg.UserProfile.LoginName 是普通 string、沒有 omitempty，註解明寫
 // "for display purposes only"；Tailscale 的 ipnlocal 也用 if newLoginName != "" 與
 // <missing-profile> 後備。apitype.WhoIsResponse 只保證成功時 Node 與 UserProfile 非 nil，
-// 並未保證 LoginName 非空；docs/VERIFIER-TOPOLOGY.md:200 也明文寫著會拒絕沒有
+// 並未保證 LoginName 非空；docs/VERIFIER-TOPOLOGY.md §4.2 也明文寫著會拒絕沒有
 // UserProfile.LoginName 的 node。
 // 兩個子測試分別餵空字串與純空白，因 production 用 strings.TrimSpace(...) == ""；
 // 若只餵空字串，移除 TrimSpace 後測試仍會通過。ID: 42 刻意避開後續 ID == 0 的拒絕，

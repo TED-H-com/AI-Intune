@@ -146,7 +146,7 @@ func TestLoopbackDefaultsFailBeforeOpeningDB(t *testing.T) {
 	}
 
 	doc := hubSection(t)
-	for _, want := range []string{"fail-closed placeholder", "不再能安靜啟動第二個 writer"} {
+	for _, want := range []string{"fail-closed placeholder", "can no longer quietly start a second writer"} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("docs/DEPLOY-OSS.md §2.2 沒有說明 loopback 失敗契約 %q", want)
 		}
