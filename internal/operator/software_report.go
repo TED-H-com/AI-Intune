@@ -81,37 +81,37 @@ type softwareStateShape struct {
 // 沒有下一步。
 var softwareStateShapes = map[SoftwareState]softwareStateShape{
 	SoftwareNewest: {
-		title:     "跟機隊裡最新的一樣",
-		meaning:   "這台裝的版號，跟這個機隊裡看到的最新版一樣。",
+		title:     "Same as the newest on the fleet",
+		meaning:   "This device has the newest version seen on this fleet.",
 		installed: true,
 	},
 	SoftwareBehind: {
-		title:     "比機隊裡最新的舊",
-		meaning:   "這台裝的版號，比這個機隊裡看到的最新版舊。",
-		nextStep:  "要追上就在這台上升級；這個 Hub 不知道上游今天發了什麼，所以它只講機隊內部的差距。",
+		title:     "Older than the newest on the fleet",
+		meaning:   "This device has an older version than the newest seen on this fleet.",
+		nextStep:  "Upgrade this device to catch up. This Hub does not know upstream releases, so it reports only the gap within the fleet.",
 		installed: true,
 	},
 	SoftwareIncomparable: {
-		title:     "比不出來",
-		meaning:   "這台有版號，但它跟機隊裡最新的那個比不出先後。",
-		nextStep:  "到這台的裝置頁看它自報的原字串。",
+		title:     "Cannot compare",
+		meaning:   "This device reports a version, but it cannot be ordered against the newest on the fleet.",
+		nextStep:  "Open this device's page to see the raw version it reported.",
 		installed: true,
 	},
 	SoftwareNoVersion: {
-		title:     "裝了，問不到版號",
-		meaning:   "這台上有這個工具，但問不到它的版號。",
-		nextStep:  "到這台的裝置頁看它為什麼答不出版號。",
+		title:     "Installed, version unknown",
+		meaning:   "This tool is on this device, but its version could not be read.",
+		nextStep:  "Open this device's page to see why it could not report a version.",
 		installed: true,
 	},
 	SoftwareAbsent: {
-		title:    "這台上沒有",
-		meaning:  "這台回報過，而且說它上面沒有這個工具。",
-		nextStep: "要用就在這台上安裝。",
+		title:    "Not on this device",
+		meaning:  "This device reported, and this tool is not on it.",
+		nextStep: "Install it on this device if it should have it.",
 	},
 	SoftwareUnreported: {
-		title:    "沒回報過",
-		meaning:  "這台從來沒回報過這個工具，所以裝沒裝都還不知道。",
-		nextStep: "到這台的裝置頁看 agent 有沒有在回報。",
+		title:    "Never reported",
+		meaning:  "This device has never reported this tool, so whether it is installed is unknown.",
+		nextStep: "Open this device's page to check whether its agent is reporting.",
 	},
 }
 
@@ -241,7 +241,7 @@ type SoftwareReport struct {
 //
 // ⚠ 它不是免責聲明，是這份報告的判準本身：沒有上游版本來源的時候，「最新」只可能
 // 是「這個機隊裡最新」。不寫在畫面上的話，一張全綠的表會被讀成「都是最新的」。
-const SoftwareReportCaveat = "「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版。"
+const SoftwareReportCaveat = "“Newest” means the newest version seen on this fleet, not the newest upstream release."
 
 // SoftwareReport 回答「機隊上裝了什麼、各是哪一版、哪幾台沒有」。
 func (s *Service) SoftwareReport(evaluatedAt time.Time) (SoftwareReport, error) {
@@ -597,37 +597,37 @@ func SoftwareToolHeadline(tool SoftwareTool) string {
 	total := tool.InstalledOn + tool.AbsentOn + tool.UnreportedOn
 	if tool.InstalledOn == 0 {
 		if tool.UnreportedOn == total {
-			return fmt.Sprintf("%s：%d 台都還沒回報過這個工具。", tool.Name, total)
+			return fmt.Sprintf("%s: none of %s has reported this tool yet.", tool.Name, reportCount(total, "device"))
 		}
 		// ⚠⚠ 「都沒有」只有在每一台都回報過的時候才是實話。把沒回報過的那幾台算進
 		// 去，這一行字就把沉默講成了一個已知的答案——而這一行正是最多人只讀它就走的
 		// 地方。一台沒裝的要去裝東西，一台沒回報的要去看它的 agent。
 		if tool.UnreportedOn > 0 {
-			return fmt.Sprintf("%s：%d 台上沒有；另有 %d 台沒回報過。",
-				tool.Name, tool.AbsentOn, tool.UnreportedOn)
+			return fmt.Sprintf("%s: not on %s; %s never reported it.",
+				tool.Name, reportCount(tool.AbsentOn, "device"), reportCount(tool.UnreportedOn, "device"))
 		}
-		return fmt.Sprintf("%s：%d 台上都沒有。", tool.Name, total)
+		return fmt.Sprintf("%s: not installed on any of %s.", tool.Name, reportCount(total, "device"))
 	}
-	headline := fmt.Sprintf("%s：%d/%d 台上有", tool.Name, tool.InstalledOn, total)
+	headline := fmt.Sprintf("%s: installed on %d of %s", tool.Name, tool.InstalledOn, reportCount(total, "device"))
 	switch {
 	case tool.Spread > 1:
-		headline += fmt.Sprintf("，%d 種版號不一致", tool.Spread)
+		headline += fmt.Sprintf(", on %d different versions", tool.Spread)
 	case tool.Newest != "":
-		headline += fmt.Sprintf("，都是 %s", tool.Newest)
+		headline += fmt.Sprintf(", all on %s", tool.Newest)
 	}
 	if tool.UnreportedOn > 0 {
-		headline += fmt.Sprintf("；另有 %d 台沒回報過", tool.UnreportedOn)
+		headline += fmt.Sprintf("; %s never reported it", reportCount(tool.UnreportedOn, "device"))
 	}
-	return headline + "。"
+	return headline + "."
 }
 
 // softwareToolNextStep 只有在有事可做的時候才給一句。
 func softwareToolNextStep(tool SoftwareTool) string {
 	if tool.Spread > 1 && tool.Newest != "" {
-		return fmt.Sprintf("要拉齊就把落後的那幾台升到 %s。", tool.Newest)
+		return fmt.Sprintf("To align them, upgrade the devices that are behind to %s.", tool.Newest)
 	}
 	if tool.UnreportedOn > 0 {
-		return "沒回報過的那幾台先去看 agent 有沒有在回報。"
+		return "For the devices that never reported it, first check whether their agent is reporting."
 	}
 	return ""
 }
@@ -635,41 +635,41 @@ func softwareToolNextStep(tool SoftwareTool) string {
 // SoftwareReportHeadline 是整份清查那一行字。
 func SoftwareReportHeadline(report SoftwareReport) string {
 	if report.Machines == 0 {
-		return "名冊上沒有機器，沒有東西可以清查。"
+		return "No devices on the roster, so there is nothing to inventory."
 	}
 	if len(report.Tools) == 0 {
-		return fmt.Sprintf("分母 %d 台，還沒有任何一台回報過工具。", report.Machines)
+		return fmt.Sprintf("%s counted; none has reported any tools yet.", reportCount(report.Machines, "device"))
 	}
-	headline := fmt.Sprintf("分母 %d 台，%d 台回報過；%d 個工具",
-		report.Machines, report.Reporting, len(report.Tools))
+	headline := fmt.Sprintf("%s counted, %s reporting; %s", reportCount(report.Machines, "device"),
+		reportCount(report.Reporting, "device"), reportCount(len(report.Tools), "tool"))
 	if report.Drifted == 0 {
-		headline += "的版號在機隊上都一致"
+		headline += ", each on one version across the fleet"
 	} else {
-		headline += fmt.Sprintf("裡有 %d 個的版號在機隊上不一致", report.Drifted)
+		headline += fmt.Sprintf(", %d of them on more than one version across the fleet", report.Drifted)
 	}
 	// ⚠⚠ 這一句跟在版號那一句後面，而且不能省。有格子的版號量的是沒在跑的那一份時，
 	// 上面那個「都一致」講的是一批沒有人在用的檔案——一張全綠的表少了這一句，會被讀成
 	// 機隊上跑的東西都對得起來。
 	if report.Misattributed > 0 {
-		return headline + fmt.Sprintf("；另有 %d 格的版號講的不是正在跑的那一份。",
-			report.Misattributed)
+		return headline + fmt.Sprintf("; in %s, the version is not from the running copy.",
+			reportCount(report.Misattributed, "cell"))
 	}
-	return headline + "。"
+	return headline + "."
 }
 
 // softwareReportNextStep 只有在有事可做的時候才給一句。
 func softwareReportNextStep(report SoftwareReport) string {
 	if report.Machines > 0 && report.Reporting < report.Machines {
-		return fmt.Sprintf("有 %d 台一個工具都沒回報過，先去看它們的 agent 有沒有在回報。",
-			report.Machines-report.Reporting)
+		return fmt.Sprintf("No tools reported from %s; first check whether their agent is reporting.",
+			reportCount(report.Machines-report.Reporting, "device"))
 	}
 	// ⚠⚠ 排在版號不一致前面。那幾格的版號量的是沒在跑的那一份，所以「誰比較新」比的
 	// 是一個沒有人在用的檔案——先確定在比哪一個檔案，再談哪一台落後。
 	if report.Misattributed > 0 {
-		return "先看那幾格版號講的不是正在跑的那一份，再談哪一台落後。"
+		return "Start with the cells whose version is not from the running copy, then look at which devices are behind."
 	}
 	if report.Drifted > 0 {
-		return "版號不一致的工具點開來看是哪幾台落後。"
+		return "Open the tools on more than one version to see which devices are behind."
 	}
 	return ""
 }
@@ -686,20 +686,20 @@ func SoftwareReportCSV(report SoftwareReport) ReportCSVDocument {
 		Filename: "ai-intune-software.csv",
 		Caveat:   SoftwareReportCaveat,
 		Columns: []ReportCSVColumn{
-			{Key: "tool", Header: "工具"},
-			{Key: "machine", Header: "機器"},
+			{Key: "tool", Header: "Tool"},
+			{Key: "machine", Header: "Device"},
 			{Key: "machine_id", Header: "machine_id"},
-			{Key: "state", Header: "這一格是什麼"},
-			{Key: "version", Header: "版號"},
-			{Key: "from_disk", Header: "版號讀自檔案"},
-			{Key: "shadowed", Header: "被另一條 PATH 遮住"},
-			{Key: "runtime", Header: "版號講的是哪一份"},
-			{Key: "measured_file", Header: "量版號的那個檔案"},
-			{Key: "running_file", Header: "正在跑的那個檔案"},
-			{Key: "fleet_newest", Header: "機隊裡最新"},
-			{Key: "measured_at", Header: "機器量的時刻"},
-			{Key: "observed_at", Header: "Hub 收到的時刻"},
-			{Key: "next_step", Header: "下一步"},
+			{Key: "state", Header: "Status"},
+			{Key: "version", Header: "Version"},
+			{Key: "from_disk", Header: "Version read from the file"},
+			{Key: "shadowed", Header: "Shadowed by another PATH entry"},
+			{Key: "runtime", Header: "Version source"},
+			{Key: "measured_file", Header: "File the version was measured on"},
+			{Key: "running_file", Header: "Running file"},
+			{Key: "fleet_newest", Header: "Newest on the fleet"},
+			{Key: "measured_at", Header: "Measured by the device"},
+			{Key: "observed_at", Header: "Received by the Hub"},
+			{Key: "next_step", Header: "Next step"},
 		},
 	}
 	for _, tool := range report.Tools {
@@ -710,8 +710,8 @@ func SoftwareReportCSV(report SoftwareReport) ReportCSVDocument {
 				row.MachineID,
 				row.Title,
 				row.Version,
-				softwareCSVBool(row.FromDisk),
-				softwareCSVBool(row.Shadowed),
+				reportCSVBool(row.FromDisk),
+				reportCSVBool(row.Shadowed),
 				toolRuntimeCSV(row.Runtime, func(f ToolRuntimeFinding) string { return f.Title }),
 				toolRuntimeCSV(row.Runtime, func(f ToolRuntimeFinding) string { return f.MeasuredFile }),
 				toolRuntimeCSV(row.Runtime, func(f ToolRuntimeFinding) string { return f.RunningFile }),
@@ -723,11 +723,4 @@ func SoftwareReportCSV(report SoftwareReport) ReportCSVDocument {
 		}
 	}
 	return document
-}
-
-func softwareCSVBool(value bool) string {
-	if value {
-		return "是"
-	}
-	return "否"
 }

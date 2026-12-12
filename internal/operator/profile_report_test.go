@@ -274,7 +274,7 @@ func TestAVersionThisHubNeitherAssignedNorSawIsItsOwnState(t *testing.T) {
 		t.Errorf("憑空生出了指派或觀測：intents=%d seen=%d last=%v",
 			pkg.Intents, pkg.SeenOn, pkg.LastAssignedAt)
 	}
-	if !strings.Contains(row.Headline, "沒有指派過") {
+	if !strings.Contains(row.Headline, "neither assigned nor seen by this Hub") {
 		t.Errorf("那一列的一句話沒有講出這件事：%q", row.Headline)
 	}
 }
@@ -408,7 +408,7 @@ func TestTheProfileCountsAddUpOnScreen(t *testing.T) {
 // 這一頁講兩個事實與它們的方向，沒有一句是判決。
 func TestTheProfileReportNeverCallsAnythingAFailure(t *testing.T) {
 	report := profileReportOf(t, profileFixture(t))
-	banned := []string{"失敗", "廢棄", "過期", "落後", "孤兒", "沒用", "錯誤", "違規"}
+	banned := []string{"fail", "abandon", "obsolete", "stale", "expired", "behind", "orphan", "useless", "error", "violat"}
 	var sentences []string
 	sentences = append(sentences, report.Headline, report.Caveat, report.NextStep)
 	for _, count := range report.States {
@@ -425,7 +425,7 @@ func TestTheProfileReportNeverCallsAnythingAFailure(t *testing.T) {
 	}
 	for _, sentence := range sentences {
 		for _, word := range banned {
-			if strings.Contains(sentence, word) {
+			if strings.Contains(strings.ToLower(sentence), word) {
 				t.Errorf("這一頁講了一句判決：%q 裡有 %q", sentence, word)
 			}
 		}
@@ -439,7 +439,7 @@ func TestTheProfileReportCarriesTheLimitItCanSpeakTo(t *testing.T) {
 		t.Fatalf("那句限制不在報告上：%q", report.Caveat)
 	}
 	for _, sentence := range []string{report.Headline, report.NextStep} {
-		if strings.Contains(sentence, "最新版") || strings.Contains(sentence, "上游") {
+		if strings.Contains(strings.ToLower(sentence), "newest version") || strings.Contains(strings.ToLower(sentence), "upstream") {
 			t.Errorf("這一頁講了一句它沒有來源的話：%q", sentence)
 		}
 	}
@@ -456,7 +456,7 @@ func TestAHubWithNoProfilePublishedSaysSoInOneSentence(t *testing.T) {
 	if report.Published != 0 || len(report.Profiles) != 0 {
 		t.Fatalf("憑空生出了 profile：%+v", report.Profiles)
 	}
-	if report.Headline != "還沒有發佈任何 profile。" {
+	if report.Headline != "No profile has been published yet." {
 		t.Errorf("開場白=%q", report.Headline)
 	}
 	if report.NextStep == "" {
@@ -560,7 +560,7 @@ func TestTheProfileCSVMarksARetiredWearerAsRetired(t *testing.T) {
 			continue
 		}
 		found = true
-		if row[5] != "old-box（已退役）" {
+		if row[5] != "old-box (retired)" {
 			t.Errorf("穿著它的那一格是 %q，沒有標出已退役", row[5])
 		}
 		if row[3] != "0" || row[4] != "1" {
@@ -588,7 +588,7 @@ func TestAProfileThatNamesNothingStillHasItsOwnRow(t *testing.T) {
 	if row.State != ProfileUnassigned {
 		t.Fatalf("狀態=%q", row.State)
 	}
-	if !strings.Contains(row.Headline, "一個套件都沒點名") {
+	if !strings.Contains(row.Headline, "it names no packages") {
 		t.Errorf("那一列的一句話沒有講出這件事：%q", row.Headline)
 	}
 	document := ProfileReportCSV(ProfileReport{Profiles: []ProfileRow{row}})
@@ -716,7 +716,7 @@ func TestTheMostReassuringProfileCellCanRestEntirelyOnAFileNobodyRuns(t *testing
 	report := profileReportOf(t, profileFixture(t))
 	row := profileRowNamed(t, report, "openclaw-standard", 1)
 	pkg := profilePackageOf(t, row, "openclaw")
-	if pkg.State != ProfilePackageAssignedAndSeen || !strings.Contains(pkg.NextStep, "到每機安裝狀態核對執行檔與其版號") {
+	if pkg.State != ProfilePackageAssignedAndSeen || !strings.Contains(pkg.NextStep, "check the executable and its version in Per-device installation status") {
 		t.Fatalf("2026.5.20 該是指派過也看得到，但必須指出執行檔與量測檔不符：state=%q next=%q",
 			pkg.State, pkg.NextStep)
 	}
@@ -724,7 +724,7 @@ func TestTheMostReassuringProfileCellCanRestEntirelyOnAFileNobodyRuns(t *testing
 		t.Fatalf("sampleagent2 在跑的那個檔案已經不見了：seen=%d misattributed=%d",
 			pkg.SeenOn, pkg.SeenMisattributedOn)
 	}
-	if !strings.Contains(row.Headline, "另有 1 個看得到的版號量的是沒在跑的那一份") {
+	if !strings.Contains(row.Headline, "; for 1, the seen version was measured on a copy that is not running") {
 		t.Errorf("那一列的一句話少了這件事：%s", row.Headline)
 	}
 }
@@ -778,7 +778,7 @@ func TestTheProfileReportCountsTheCellsWhoseSeenEvidenceIsNotRunning(t *testing.
 	if report.SeenMisattributed != cells {
 		t.Errorf("報告說 %d 格，逐格數出 %d 格", report.SeenMisattributed, cells)
 	}
-	if !strings.Contains(report.Headline, "另有 2 格看得到的版號量的是沒在跑的那一份") {
+	if !strings.Contains(report.Headline, "; in 2 cells, the seen version was measured on a copy that is not running") {
 		t.Errorf("整份報告那一行字少了這一句：%s", report.Headline)
 	}
 }
@@ -826,9 +826,9 @@ func TestTheProfileNextStepAsksTheHarderQuestionsFirst(t *testing.T) {
 		report ProfileReport
 		want   string
 	}{
-		"三件事都有":    {withCounts(1, 1, 1), "先看那幾個這個 Hub 沒有指派過也沒有看到過的套件版本。"},
-		"量錯檔案與沒指派": {withCounts(0, 1, 1), "先看那幾格看得到的版號量的是沒在跑的那一份，再談哪一份還沒指派。"},
-		"只有沒指派":    {withCounts(0, 0, 1), "先看那幾份發佈了卻一台都沒指派的 profile。"},
+		"三件事都有":    {withCounts(1, 1, 1), "Start with the package versions this Hub has neither assigned nor seen."},
+		"量錯檔案與沒指派": {withCounts(0, 1, 1), "Start with the versions measured on a copy that is not running, before the unassigned profiles."},
+		"只有沒指派":    {withCounts(0, 0, 1), "Start with the profiles that are published and assigned to no device."},
 		"都沒有":      {withCounts(0, 0, 0), ""},
 	} {
 		if got := profileReportNextStep(shape.report); got != shape.want {

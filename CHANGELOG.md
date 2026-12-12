@@ -9,6 +9,18 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Changed
+
+- The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
+
+### Fixed
+
+- First-run rough edges from the README walkthrough: an Apps fetch preview says whether the package source was unreachable or has no such version, an AI CLI sign-in check reads Not assigned instead of Fail on a machine whose profiles do not install that CLI, a Hub without Tailscale says Tailnet discovery is off instead of showing an error, the Traditional Chinese Apps Profiles and Assignments views no longer mix in English names, every `clawctl-hub` subcommand answers `--help`, new authenticator entries are named AI-Intune Hub, the Agent removes a used enrollment token file, and the setup, sign-in, account, and identity check pages send `Content-Language: en`.
+
+## [v0.1.0] - 2026-12-12
+
+The first release of AI-Intune.
+
 ### Added
 
 - Hub, Agent, and operator CLI for a self-hosted fleet of AI CLI hosts on Linux `amd64` and `arm64`, with macOS and Windows Agents.
@@ -63,7 +75,6 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Fixed
 
-- First-run rough edges from the README walkthrough: an Apps fetch preview says whether the package source was unreachable or has no such version, an AI CLI sign-in check reads Not assigned instead of Fail on a machine whose profiles do not install that CLI, a Hub without Tailscale says Tailnet discovery is off instead of showing an error, the Traditional Chinese Apps Profiles and Assignments views no longer mix in English names, every `clawctl-hub` subcommand answers `--help`, new authenticator entries are named AI-Intune Hub, the Agent removes a used enrollment token file, and the setup, sign-in, account, and identity check pages send `Content-Language: en`.
 - The README path works as written: the one-machine trial starts from release downloads as well as from source, the README shows how to fetch and assign the Default AI CLIs profile, where to see what the Agent verified, and how to report a bug, and the site's install links point at sections that exist. The setup page names `journalctl --user -u clawctl-hub` and `docker logs clawctl-hub` (#251).
 - The audit log can filter offline-alert settings changes; they were written but read back as an unknown action. A write refused while the Hub is upgrading now answers in the request language, the device page's disk growth panel follows the page language, audit and changes refusals send Content-Language, and the disk page shows the timer's measurement time in the console's time format (#249).
 - The console shows typed states instead of raw booleans and implementation copy (#191).
@@ -73,3 +84,6 @@ The release workflow reads that section as the release notes, so keep the headin
 - The enrollment page no longer lists the Hub's own unnamed tailnet node as a device to enroll (#211).
 - Stale counts, package lists, and links in the docs (#194).
 - A deployment create preview for a channel no longer fails when one machine reports a malformed Node version. That machine is excluded as `unknown_node`, and the rest of the channel is planned. Retry previews behave the same (#233).
+
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.0...HEAD
+[v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0

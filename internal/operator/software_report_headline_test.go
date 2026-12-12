@@ -14,40 +14,40 @@ func TestTheToolHeadlineSaysTheseExactWords(t *testing.T) {
 		{
 			name: "有裝且版號一致也沒人沉默",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 4, AbsentOn: 0, UnreportedOn: 0, Spread: 1, Newest: "2026.7.1"},
-			want: "openclaw：4/4 台上有，都是 2026.7.1。",
+			want: "openclaw: installed on 4 of 4 devices, all on 2026.7.1.",
 		},
 		// 版號散開時必須明講幾種版號不一致，不能改口說「都是」最新版。
 		{
 			name: "有裝但版號散開",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 5, Spread: 3, Newest: "2026.7.1"},
-			want: "openclaw：5/5 台上有，3 種版號不一致。",
+			want: "openclaw: installed on 5 of 5 devices, on 3 different versions.",
 		},
 		// 沉默在 InstalledOn > 0 的那一行也不可以被吞掉；對照 production :601-604 的 ⚠⚠ 註解與只走 InstalledOn == 0 的既有測試。
 		{
 			name: "有裝且版號一致但有人沉默",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 3, AbsentOn: 0, UnreportedOn: 2, Spread: 1, Newest: "2026.7.1"},
-			want: "openclaw：3/5 台上有，都是 2026.7.1；另有 2 台沒回報過。",
+			want: "openclaw: installed on 3 of 5 devices, all on 2026.7.1; 2 devices never reported it.",
 		},
 		{
 			name: "有裝且版號散開又有人沉默",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 4, AbsentOn: 1, UnreportedOn: 2, Spread: 2, Newest: "2026.7.1"},
-			want: "openclaw：4/7 台上有，2 種版號不一致；另有 2 台沒回報過。",
+			want: "openclaw: installed on 4 of 7 devices, on 2 different versions; 2 devices never reported it.",
 		},
 		{
 			name: "有裝但沒有可比較的最新版",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 2, AbsentOn: 1, UnreportedOn: 0, Spread: 1, Newest: ""},
-			want: "openclaw：2/3 台上有。",
+			want: "openclaw: installed on 2 of 3 devices.",
 		},
 		// AbsentOn 在 InstalledOn > 0 的句子裡只進分母，不會被單獨講出來。
 		{
 			name: "有裝也有人沒裝",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 3, AbsentOn: 2, UnreportedOn: 0, Spread: 1, Newest: "2026.7.1"},
-			want: "openclaw：3/5 台上有，都是 2026.7.1。",
+			want: "openclaw: installed on 3 of 5 devices, all on 2026.7.1.",
 		},
 		{
 			name: "版號散開但比不出最新版",
 			tool: SoftwareTool{Name: "openclaw", InstalledOn: 3, Spread: 2, Newest: ""},
-			want: "openclaw：3/3 台上有，2 種版號不一致。",
+			want: "openclaw: installed on 3 of 3 devices, on 2 different versions.",
 		},
 	}
 
@@ -70,13 +70,13 @@ func TestTheToolNextStepSaysTheseExactWords(t *testing.T) {
 		{
 			name: "版號散開且有最新版",
 			tool: SoftwareTool{Spread: 2, Newest: "2026.7.1"},
-			want: "要拉齊就把落後的那幾台升到 2026.7.1。",
+			want: "To align them, upgrade the devices that are behind to 2026.7.1.",
 		},
 		// 這是目前的行為：比不出最新版時，版號不一致在下一步裡不見了，只留下沉默那句。
 		{
 			name: "版號散開但沒有最新版且有人沉默",
 			tool: SoftwareTool{Spread: 2, Newest: "", UnreportedOn: 1},
-			want: "沒回報過的那幾台先去看 agent 有沒有在回報。",
+			want: "For the devices that never reported it, first check whether their agent is reporting.",
 		},
 		// 這是目前的行為：比不出最新版又沒人沉默時，drift 完全沒有下一步。
 		{
@@ -87,7 +87,7 @@ func TestTheToolNextStepSaysTheseExactWords(t *testing.T) {
 		{
 			name: "版號沒有散開但有人沉默",
 			tool: SoftwareTool{Spread: 1, UnreportedOn: 2},
-			want: "沒回報過的那幾台先去看 agent 有沒有在回報。",
+			want: "For the devices that never reported it, first check whether their agent is reporting.",
 		},
 		{
 			name: "沒事可做",
@@ -113,8 +113,8 @@ func TestTheSoftwareReportHeadlineSaysTheseExactWords(t *testing.T) {
 		report SoftwareReport
 		want   string
 	}{
-		{"名冊沒有機器", SoftwareReport{Machines: 0}, "名冊上沒有機器，沒有東西可以清查。"},
-		{"沒有任何工具", SoftwareReport{Machines: 5, Tools: []SoftwareTool{}}, "分母 5 台，還沒有任何一台回報過工具。"},
+		{"名冊沒有機器", SoftwareReport{Machines: 0}, "No devices on the roster, so there is nothing to inventory."},
+		{"沒有任何工具", SoftwareReport{Machines: 5, Tools: []SoftwareTool{}}, "5 devices counted; none has reported any tools yet."},
 	}
 
 	for _, tt := range tests {

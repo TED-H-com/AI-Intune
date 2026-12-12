@@ -63,7 +63,7 @@ func runSoftwareCLI(t *testing.T, argv ...string) string {
 func TestSoftwareCLIPrintsWhatIsInstalledAndWhatItCannotKnow(t *testing.T) {
 	text := runSoftwareCLI(t)
 	for _, want := range []string{
-		"分母", "回報過", operator.SoftwareReportCaveat,
+		"counted", "reporting", operator.SoftwareReportCaveat,
 		"tools", "tool", "present", "absent", "unreported", "newest in fleet", "versions",
 		"claude", "gemini", "openclaw",
 		"2.1.195", "2026.6.10 (read from file)",
@@ -93,12 +93,13 @@ func TestTheSoftwareCLIFirstLineCountsTheMachinesThatReported(t *testing.T) {
 
 	text := runSoftwareCLI(t)
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	wantHeadline := fmt.Sprintf("分母 %d 台，%d 台回報過；%d 個工具",
-		report.Machines, report.Reporting, len(report.Tools))
+	wantHeadline := fmt.Sprintf("%s counted, %s reporting; %s",
+		cliCount(report.Machines, "device"), cliCount(report.Reporting, "device"),
+		cliCount(len(report.Tools), "tool"))
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], wantHeadline) {
 		t.Fatalf("第一行是 %q，期望以前綴 %q 開頭", lines[0], wantHeadline)
 	}
-	wantNextStep := fmt.Sprintf("有 %d 台", report.Machines-report.Reporting)
+	wantNextStep := "from " + cliCount(report.Machines-report.Reporting, "device") + ";"
 	if !strings.Contains(lines[len(lines)-1], wantNextStep) {
 		t.Fatalf("最後一行是 %q，期望包含 %q", lines[len(lines)-1], wantNextStep)
 	}
@@ -134,7 +135,7 @@ func TestSoftwareCLILeadsWithTheVersionThatIsNotRunning(t *testing.T) {
 // 每一台的每一列都推寬——包含那些不必看的列。
 func TestSoftwareCLIKeepsThePathsOutOfThePerMachineTable(t *testing.T) {
 	text := runSoftwareCLI(t)
-	head := strings.Index(text, "openclaw：")
+	head := strings.Index(text, "openclaw: ")
 	if head < 0 {
 		t.Fatalf("輸出沒有 openclaw 那一段：\n%s", text)
 	}
@@ -368,4 +369,13 @@ func TestTheSoftwareCellNextStepDoesNotWidenTheAlignedColumns(t *testing.T) {
 	if short != long {
 		t.Fatalf("另一列的長下一步把這一列推寬了：\n%q\n%q", short, long)
 	}
+}
+
+// cliCount writes a count with its noun the way the report sentences do:
+// "1 device", "2 devices".
+func cliCount(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }

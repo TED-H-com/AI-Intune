@@ -109,75 +109,75 @@ type installStateShape struct {
 // CSV 講的是同一組句子。對得上的那一格沒有下一步——硬編一句會讓人以為還有事要做。
 var installStateShapes = map[InstallState]installStateShape{
 	InstallMatches: {
-		title:           "指派的跟看到的一樣",
-		meaning:         "Hub 最後指派的版號，跟這台上看到的版號一樣。",
+		title:           "Assigned matches seen",
+		meaning:         "The version the Hub last assigned is the version seen on this device.",
 		assigned:        true,
 		observedVersion: true,
 		present:         true,
 	},
 	InstallAssignedNewer: {
-		title:           "指派的比看到的新",
-		meaning:         "Hub 最後指派的版號，比這台上看到的新。",
-		nextStep:        "到這台的裝置頁看這個資源的工作單走到哪裡了。",
+		title:           "Assigned is newer than seen",
+		meaning:         "The version the Hub last assigned is newer than the version seen on this device.",
+		nextStep:        "Open this device's page to see how far this resource's job has progressed.",
 		assigned:        true,
 		observedVersion: true,
 		present:         true,
 		differs:         true,
 	},
 	InstallAssignedOlder: {
-		title:           "指派的比看到的舊",
-		meaning:         "Hub 最後指派的版號，比這台上看到的舊。",
-		nextStep:        "決定哪一邊是對的：重新指派這台目前跑的那一版，或把這台部署回指派的那一版。",
+		title:           "Assigned is older than seen",
+		meaning:         "The version the Hub last assigned is older than the version seen on this device.",
+		nextStep:        "Decide which side is right: reassign the version this device runs now, or deploy the assigned version to this device again.",
 		assigned:        true,
 		observedVersion: true,
 		present:         true,
 		differs:         true,
 	},
 	InstallIncomparable: {
-		title:           "比不出來",
-		meaning:         "指派的與看到的都有版號，但它們比不出先後。",
-		nextStep:        "到這台的裝置頁看它自報的原字串。",
+		title:           "Cannot compare",
+		meaning:         "Both the assigned and the seen version are known, but which is newer cannot be determined.",
+		nextStep:        "Open this device's page to see the version string it reported.",
 		assigned:        true,
 		observedVersion: true,
 		present:         true,
 	},
 	InstallAssignedNoVersion: {
-		title:           "指派的那一筆沒講版號",
-		meaning:         "Hub 指派過這台，但那一筆指派沒有講版號，所以對不起來。",
-		nextStep:        "到部署頁看那一筆指派的內容。",
+		title:           "Assignment names no version",
+		meaning:         "The Hub assigned this device, but that assignment names no version, so the two cannot be matched.",
+		nextStep:        "Open the deployments page to see what that assignment contains.",
 		assigned:        true,
 		observedVersion: true,
 		present:         true,
 	},
 	InstallObservedNoVersion: {
-		title:    "裝了，問不到版號",
-		meaning:  "這台上有這個東西，但問不到它的版號，所以跟指派的對不起來。",
-		nextStep: "到這台的裝置頁看它為什麼答不出版號。",
+		title:    "Installed, version unknown",
+		meaning:  "This device has the resource, but its version could not be read, so it cannot be matched with the assignment.",
+		nextStep: "Open this device's page to see why it reports no version.",
 		assigned: true,
 		present:  true,
 	},
 	InstallAbsent: {
-		title:    "指派了，這台上沒有",
-		meaning:  "Hub 指派過這台，而這台回報說它上面沒有這個東西。",
-		nextStep: "到這台的裝置頁看這個資源的工作單走到哪裡了。",
+		title:    "Assigned, not on this device",
+		meaning:  "The Hub assigned this device, and the device reports that it does not have the resource.",
+		nextStep: "Open this device's page to see how far this resource's job has progressed.",
 		assigned: true,
 	},
 	InstallUnobserved: {
-		title:    "指派了，看不到這個東西",
-		meaning:  "Hub 指派過這台，這台也在回報，但它的回報裡沒有這個東西。",
-		nextStep: "到這台的裝置頁看它回報了什麼。",
+		title:    "Assigned, not seen",
+		meaning:  "The Hub assigned this device and the device reports, but its reports do not include this resource.",
+		nextStep: "Open this device's page to see what it reported.",
 		assigned: true,
 	},
 	InstallUnreported: {
-		title:    "指派了，這台沒回報過",
-		meaning:  "Hub 指派過這台，但這台從來沒回報過，所以裝沒裝都還不知道。",
-		nextStep: "到這台的裝置頁看 agent 有沒有在回報。",
+		title:    "Assigned, device never reported",
+		meaning:  "The Hub assigned this device, but the device has never reported, so whether it is installed is unknown.",
+		nextStep: "Open this device's page to check whether the agent is reporting.",
 		assigned: true,
 	},
 	InstallUnassigned: {
-		title:    "沒有被指派過",
-		meaning:  "這台從來沒有被指派過這個東西。",
-		nextStep: "要讓這台裝它就指派一次。",
+		title:    "Never assigned",
+		meaning:  "This device was never assigned this resource.",
+		nextStep: "Assign it once to have this device install it.",
 	},
 }
 
@@ -342,7 +342,7 @@ type InstallReport struct {
 // ⚠ 它不是免責聲明，是這份報告的判準本身：Hub 只知道自己指派過什麼與自己看到什麼，
 // 不知道機器上的東西是從哪條路徑來的。不寫在畫面上的話，一列「指派的比看到的舊」會
 // 被讀成「有人亂動這台機器」——而正式環境上那正是預期的樣子。
-const InstallReportCaveat = "這份報告比的是 Hub 指派過什麼與 Hub 看到什麼；機器上的東西可以從指派以外的路徑裝上去。"
+const InstallReportCaveat = "This report compares what the Hub assigned with what the Hub sees; software can reach a device by paths other than assignments."
 
 // InstallReport 回答「我叫它裝的那一個，跟我看到的一不一樣」。
 func (s *Service) InstallReport(evaluatedAt time.Time) (InstallReport, error) {
@@ -693,9 +693,9 @@ func installRowSentences(row InstallRow) InstallRow {
 // installScopeLabel 把「這一筆指派是給誰的」講成一句人看得懂的話。
 func installScopeLabel(scopeType, scopeID string) string {
 	if scopeType == "channel" {
-		return fmt.Sprintf("指派給 %s channel", scopeID)
+		return fmt.Sprintf("Assigned to the %s channel", scopeID)
 	}
-	return "指派給這台"
+	return "Assigned to this device"
 }
 
 func installTimes(observation installObservation) (*time.Time, *time.Time) {
@@ -714,30 +714,30 @@ func installTimes(observation installObservation) (*time.Time, *time.Time) {
 func InstallResourceHeadline(resource InstallResource) string {
 	total := resource.AssignedOn + resource.UnassignedOn
 	if resource.AssignedOn == 0 {
-		return fmt.Sprintf("%s：%d 台都沒有被指派過。", resource.Name, total)
+		return fmt.Sprintf("%s: never assigned on %s.", resource.Name, reportCount(total, "device"))
 	}
-	headline := fmt.Sprintf("%s：%d/%d 台被指派過", resource.Name, resource.AssignedOn, total)
+	headline := fmt.Sprintf("%s: assigned on %d of %s", resource.Name, resource.AssignedOn, reportCount(total, "device"))
 	// ⚠⚠ 只講「幾台不一樣」而不講「幾台對不起來」的話，一台沒回報過的機器會被算進
 	// 「沒有不一樣」裡——而這一行正是最多人只讀它就走的地方。沉默不是一個對得上。
 	unknown := resource.AssignedOn - resource.MatchingOn - resource.DifferingOn
 	switch {
 	case resource.DifferingOn > 0:
-		headline += fmt.Sprintf("，其中 %d 台指派的跟看到的不一樣", resource.DifferingOn)
+		headline += fmt.Sprintf(", assigned and seen differ on %d", resource.DifferingOn)
 	case resource.MatchingOn == resource.AssignedOn:
-		headline += "，指派的跟看到的都一樣"
+		headline += ", assigned and seen match on all of them"
 	}
 	// ⚠⚠ 緊跟在上面那一句後面，而且兩個分支都要有。「指派的跟看到的都一樣」是這一行
 	// 最讓人放下心的一句，而它可以整句講的是一批沒有人在跑的檔案。
 	if resource.MisattributedOn > 0 {
-		headline += fmt.Sprintf("；其中 %d 台看到的版號量的是沒在跑的那一份", resource.MisattributedOn)
+		headline += fmt.Sprintf("; on %d, the seen version comes from a copy that is not running", resource.MisattributedOn)
 	}
 	if unknown > 0 {
-		headline += fmt.Sprintf("；有 %d 台對不起來", unknown)
+		headline += fmt.Sprintf("; %d cannot be matched", unknown)
 	}
 	if resource.UnassignedOn > 0 {
-		headline += fmt.Sprintf("；另有 %d 台沒有被指派過", resource.UnassignedOn)
+		headline += fmt.Sprintf("; %d never assigned", resource.UnassignedOn)
 	}
-	return headline + "。"
+	return headline + "."
 }
 
 // installResourceNextStep 只有在有事可做的時候才給一句。
@@ -745,13 +745,13 @@ func installResourceNextStep(resource InstallResource) string {
 	// ⚠⚠ 排在「不一樣」前面。那幾台看到的版號量在一個沒在跑的檔案上，所以「哪一邊是
 	// 對的」問的是一個沒有人在用的檔案——先確定在比哪一個檔案，再談要不要回滾。
 	if resource.MisattributedOn > 0 {
-		return "先看那幾台看到的版號量的是沒在跑的那一份，再談哪一邊是對的。"
+		return "Start with the devices whose seen version comes from a copy that is not running, then decide which side is right."
 	}
 	if resource.DifferingOn > 0 {
-		return "先看指派的跟看到的不一樣的那幾台，決定哪一邊是對的。"
+		return "Start with the devices where assigned and seen differ, and decide which side is right."
 	}
 	if resource.UnassignedOn > 0 {
-		return "沒有被指派過的那幾台，要讓它們裝就指派一次。"
+		return "Assign it once to the devices that have never had it, if they should install it."
 	}
 	return ""
 }
@@ -759,39 +759,39 @@ func installResourceNextStep(resource InstallResource) string {
 // InstallReportHeadline 是整份報告那一行字。
 func InstallReportHeadline(report InstallReport) string {
 	if report.Machines == 0 {
-		return "名冊上沒有機器，沒有東西可以對。"
+		return "No devices on the roster, so there is nothing to compare."
 	}
 	if len(report.Resources) == 0 {
-		return fmt.Sprintf("分母 %d 台，還沒有任何一台被指派過任何東西。", report.Machines)
+		return fmt.Sprintf("%s counted; none has been assigned anything yet.", reportCount(report.Machines, "device"))
 	}
-	headline := fmt.Sprintf("分母 %d 台、%d 個資源：%d 台被指派過",
-		report.Machines, len(report.Resources), report.Assigned)
+	headline := fmt.Sprintf("%s and %s: %s assigned", reportCount(report.Machines, "device"),
+		reportCount(len(report.Resources), "resource"), reportCount(report.Assigned, "device"))
 	if report.Differing > 0 {
-		headline += fmt.Sprintf("，%d 個資源上指派的跟看到的不一樣", report.Differing)
+		headline += fmt.Sprintf(", assigned and seen differ on %s", reportCount(report.Differing, "resource"))
 	}
 	// ⚠⚠ 緊跟在版號那一句後面，而且不能省。有格子的版號量的是沒在跑的那一份時，上面
 	// 那句「不一樣」比的是一個沒有人在用的檔案——少了這一句，它會被讀成有人動過機器。
 	if report.Misattributed > 0 {
-		headline += fmt.Sprintf("；另有 %d 格看到的版號量的是沒在跑的那一份", report.Misattributed)
+		headline += fmt.Sprintf("; in %s, the seen version was measured on a copy that is not running", reportCount(report.Misattributed, "cell"))
 	}
 	unassigned := report.Machines - report.Assigned
 	if unassigned > 0 {
-		headline += fmt.Sprintf("；另有 %d 台一個資源都沒有被指派過", unassigned)
+		headline += fmt.Sprintf("; no assignment on %s", reportCount(unassigned, "device"))
 	}
-	return headline + "。"
+	return headline + "."
 }
 
 // installReportNextStep 只有在有事可做的時候才給一句。
 func installReportNextStep(report InstallReport) string {
 	// ⚠⚠ 排在「不一樣」前面，理由跟 installResourceNextStep 那一句一樣。
 	if report.Misattributed > 0 {
-		return "先看那幾格看到的版號量的是沒在跑的那一份，再談哪一個資源對不起來。"
+		return "Start with the cells whose seen version comes from a copy that is not running, then look at the resources that do not match."
 	}
 	if report.Differing > 0 {
-		return "先看指派的跟看到的不一樣的那幾個資源。"
+		return "Start with the resources where assigned and seen differ."
 	}
 	if report.Machines > report.Assigned {
-		return "一個資源都沒有被指派過的那幾台，要讓它們裝東西就指派一次。"
+		return "Assign resources to the devices that have none, if they should install something."
 	}
 	return ""
 }
@@ -814,25 +814,25 @@ func InstallReportCSV(report InstallReport) ReportCSVDocument {
 		Filename: "ai-intune-install.csv",
 		Caveat:   InstallReportCaveat,
 		Columns: []ReportCSVColumn{
-			{Key: "resource", Header: "資源"},
+			{Key: "resource", Header: "Resource"},
 			{Key: "resource_kind", Header: "resource_kind"},
 			{Key: "resource_id", Header: "resource_id"},
-			{Key: "machine", Header: "機器"},
+			{Key: "machine", Header: "Device"},
 			{Key: "machine_id", Header: "machine_id"},
-			{Key: "state", Header: "這一格是什麼"},
-			{Key: "assigned", Header: "指派的版號"},
-			{Key: "observed", Header: "看到的版號"},
-			{Key: "from_disk", Header: "看到的版號讀自檔案"},
-			{Key: "runtime", Header: "版號講的是哪一份"},
-			{Key: "measured_file", Header: "量版號的那個檔案"},
-			{Key: "running_file", Header: "正在跑的那個檔案"},
-			{Key: "scope", Header: "指派給誰"},
+			{Key: "state", Header: "Status"},
+			{Key: "assigned", Header: "Assigned version"},
+			{Key: "observed", Header: "Seen version"},
+			{Key: "from_disk", Header: "Seen version read from the file"},
+			{Key: "runtime", Header: "Version source"},
+			{Key: "measured_file", Header: "File the version was measured on"},
+			{Key: "running_file", Header: "Running file"},
+			{Key: "scope", Header: "Assigned to"},
 			{Key: "revision", Header: "revision"},
-			{Key: "assigned_at", Header: "指派的時刻"},
-			{Key: "assigned_by", Header: "指派的人"},
-			{Key: "measured_at", Header: "機器量的時刻"},
-			{Key: "observed_at", Header: "Hub 收到的時刻"},
-			{Key: "next_step", Header: "下一步"},
+			{Key: "assigned_at", Header: "Assigned"},
+			{Key: "assigned_by", Header: "Assigned by"},
+			{Key: "measured_at", Header: "Measured by the device"},
+			{Key: "observed_at", Header: "Received by the Hub"},
+			{Key: "next_step", Header: "Next step"},
 		},
 	}
 	for _, resource := range report.Resources {
@@ -846,7 +846,7 @@ func InstallReportCSV(report InstallReport) ReportCSVDocument {
 				row.Title,
 				row.Assigned,
 				row.Observed,
-				installCSVBool(row.FromDisk),
+				reportCSVBool(row.FromDisk),
 				toolRuntimeCSV(row.Runtime, func(f ToolRuntimeFinding) string { return f.Title }),
 				toolRuntimeCSV(row.Runtime, func(f ToolRuntimeFinding) string { return f.MeasuredFile }),
 				toolRuntimeCSV(row.Runtime, func(f ToolRuntimeFinding) string { return f.RunningFile }),
@@ -861,13 +861,6 @@ func InstallReportCSV(report InstallReport) ReportCSVDocument {
 		}
 	}
 	return document
-}
-
-func installCSVBool(value bool) string {
-	if value {
-		return "是"
-	}
-	return "否"
 }
 
 // installCSVRevision 沒有指派的那一列是空格，不是 0。

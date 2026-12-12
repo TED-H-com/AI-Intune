@@ -16,7 +16,7 @@ func init() {
 	funcs["artifactFetchPhaseLabelID"] = artifactFetchPhaseLabelID
 }
 
-// profileStateTextIDs names the catalog stand-ins for the sentences the
+// profileStateTextIDs names the catalog entries for the sentences the
 // operator writes for each profile row state. nextStep is "" for a state
 // whose row asks nothing of the admin.
 var profileStateTextIDs = map[operator.ProfileState]struct{ title, nextStep string }{
@@ -33,13 +33,13 @@ var profilePackageStateTextIDs = map[operator.ProfilePackageState]string{
 	operator.ProfilePackageNeither:         "apps.profile_package_state.neither",
 }
 
-func profileReportCaveat(report operator.ProfileReport) chineseSourceText {
-	return chineseSourceText{report.Caveat, localized("apps.profile_report.caveat")}
+func profileReportCaveat(operator.ProfileReport) localizedText {
+	return localized("apps.profile_report.caveat")
 }
 
 // profileReportNextStep follows the order in which the operator picks the
-// report's next step, so the stand-in names the same step.
-func profileReportNextStep(report operator.ProfileReport) chineseSourceText {
+// report's next step, so the page names the same step.
+func profileReportNextStep(report operator.ProfileReport) localizedText {
 	neither := false
 	for _, count := range report.PackageStates {
 		neither = neither || count.State == operator.ProfilePackageNeither && count.Count > 0
@@ -53,19 +53,19 @@ func profileReportNextStep(report operator.ProfileReport) chineseSourceText {
 	case report.SeenMisattributed > 0:
 		id = "apps.profile_report.next.misattributed"
 	}
-	return chineseSourceText{report.NextStep, localized(id)}
+	return localized(id)
 }
 
-func profileRowTitle(row operator.ProfileRow) chineseSourceText {
-	return chineseSourceText{row.Title, localized(profileStateTextIDs[row.State].title)}
+func profileRowTitle(row operator.ProfileRow) localizedText {
+	return localized(profileStateTextIDs[row.State].title)
 }
 
-func profileRowNextStep(row operator.ProfileRow) chineseSourceText {
-	return chineseSourceText{row.NextStep, localized(profileStateTextIDs[row.State].nextStep)}
+func profileRowNextStep(row operator.ProfileRow) localizedText {
+	return localized(profileStateTextIDs[row.State].nextStep)
 }
 
-func profilePackageTitle(pkg operator.ProfilePackage) chineseSourceText {
-	return chineseSourceText{pkg.Title, localized(profilePackageStateTextIDs[pkg.State])}
+func profilePackageTitle(pkg operator.ProfilePackage) localizedText {
+	return localized(profilePackageStateTextIDs[pkg.State])
 }
 
 var artifactStatusLabelIDs = map[operator.ArtifactReadStatus]string{
