@@ -69,7 +69,16 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 	admin := func(s *Server, method, path string, form url.Values) *httptest.ResponseRecorder {
 		return adminRequestInLanguage(t, s, method, path, form, acceptLanguage)
 	}
+	approvals, policy := approvalLanguageLedger(t)
 	return []machineFlowLanguagePage{
+		{"approvals", http.StatusOK, admin(approvals, http.MethodGet, "/tenant/approvals", nil), []localizedText{
+			localized("approvals.summary"), localized("approvals.writes_disabled"), localized("approvals.state.expired"),
+			localized("approvals.operation.usage_advice"), localized("approvals.item.policy_revision", policy.ID, policy.Revision),
+			localized("approvals.approve"), localized("approvals.monitor_only"),
+		}},
+		{"approvals, viewer", http.StatusOK, principalRequestInLanguage(t, approvals, http.MethodGet, "/tenant/approvals?state=expired&operation=restore", nil,
+			diskWebPrincipal(false, false, ""), acceptLanguage),
+			[]localizedText{localized("approvals.empty"), localized("approvals.admin_only")}},
 		{"sign-ins", http.StatusOK, admin(signins, http.MethodGet, "/signins", nil), []localizedText{
 			localized("signins.summary"), localized("signins.state.waiting_for_code"), localized("signins.send_code"),
 			localized("signins.reason.timeout"), localized("signins.state.logged_out"), localized("signins.sign_in_all"),
@@ -94,13 +103,18 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 // passed MFA moments ago, with an Accept-Language header.
 func adminRequestInLanguage(t *testing.T, s *Server, method, path string, form url.Values, acceptLanguage string) *httptest.ResponseRecorder {
 	t.Helper()
+	p := diskWebPrincipal(true, true, "fixture")
+	p.MFAVerifiedAt = time.Now()
+	return principalRequestInLanguage(t, s, method, path, form, p, acceptLanguage)
+}
+
+func principalRequestInLanguage(t *testing.T, s *Server, method, path string, form url.Values, p operatorauth.Principal, acceptLanguage string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	s.Routes(mux)
 	r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Accept-Language", acceptLanguage)
-	p := diskWebPrincipal(true, true, "fixture")
-	p.MFAVerifiedAt = time.Now()
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, operatorauth.WithPrincipal(r, p))
 	return w
@@ -143,6 +157,46 @@ func signinLanguageFleet(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// approvalLanguageLedger has pending, approved, rejected and expired
+// approvals, one of them for usage advice and one on a monitor-only device,
+// while disk writes are off.
+func approvalLanguageLedger(t *testing.T) (*Server, store.OpsPolicy) {
+	t.Helper()
+	s, st := newServer(t)
+	policy := createDiskWebPolicy(t, s, st)
+	st.ConfigureDiskOpsV2Writes(false)
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, id := range []string{"approval-host", "approval-monitor"} {
+		if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: id, OS: "linux", CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for _, row := range []struct {
+		id, state, machine, operation string
+		created                       time.Time
+	}{
+		{"approval-pending", "pending", "approval-host", "quarantine", now},
+		{"approval-expired", "pending", "approval-host", "safe-clean", now.Add(-time.Hour)},
+		{"approval-advice", "approved", "approval-host", "usage-recommendation-v1", now},
+		{"approval-monitor", "rejected", "approval-monitor", "delete", now},
+	} {
+		var decider, decided any
+		if row.state != "pending" {
+			decider, decided = "example-admin", now.Format(time.RFC3339)
+		}
+		if _, err := st.DB().Exec(`INSERT INTO ops_approvals(id,state,actor,machine_id,operation,policy_id,policy_revision,policy_digest,item_digest,created_at,deadline,decision_actor,decided_at)
+VALUES(?,?,'example-admin',?,?,?,?,?,?,?,?,?,?)`, row.id, row.state, row.machine, row.operation, policy.ID, policy.Revision, policy.Digest, digest,
+			row.created.Format(time.RFC3339), row.created.Add(30*time.Minute).Format(time.RFC3339), decider, decided); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id='approval-monitor'`); err != nil {
+		t.Fatal(err)
+	}
+	return s, policy
 }
 
 // ticketUsageFleet is five expected devices, one of them reporting, and a
