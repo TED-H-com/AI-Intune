@@ -2,6 +2,7 @@ package operatorclient
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -16,31 +17,36 @@ import (
 // ReadServiceTokenFile verifies the opened file as well as the directory entry.
 // SameFile prevents a replacement between Lstat and Open from being accepted.
 func ReadServiceTokenFile(path string) (string, error) {
-	invalid := errors.New("token file must be a regular, non-symlink file with mode 0600 containing a service token")
 	before, err := os.Lstat(path)
-	if err != nil {
-		return "", invalid
+	if errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("token file %s does not exist. Save a service token from Account security > Service tokens there, then run chmod 600 %s", path, path)
 	}
-	if !before.Mode().IsRegular() || before.Mode().Perm() != 0600 {
-		return "", invalid
+	if err != nil {
+		return "", fmt.Errorf("token file %s cannot be read: %w", path, err)
+	}
+	if !before.Mode().IsRegular() {
+		return "", fmt.Errorf("token file %s is not a regular file. Pass the token file itself to --token-file, not a symlink or directory", path)
+	}
+	if before.Mode().Perm() != 0600 {
+		return "", fmt.Errorf("token file %s has mode %04o. Run chmod 600 %s", path, before.Mode().Perm(), path)
 	}
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return "", invalid
+		return "", fmt.Errorf("token file %s cannot be read: %w", path, err)
 	}
 	f := os.NewFile(uintptr(fd), "service-token")
 	defer f.Close()
 	after, err := f.Stat()
 	if err != nil || !os.SameFile(before, after) || !after.Mode().IsRegular() || after.Mode().Perm() != 0600 {
-		return "", invalid
+		return "", fmt.Errorf("token file %s changed while it was read. Run the command again", path)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 128))
 	if err != nil {
-		return "", invalid
+		return "", fmt.Errorf("token file %s cannot be read: %w", path, err)
 	}
 	secret := strings.TrimSpace(string(data))
 	if !store.ValidServiceSecret(secret) {
-		return "", invalid
+		return "", fmt.Errorf("token file %s does not hold a service token. Save a service token from Account security > Service tokens there", path)
 	}
 	return secret, nil
 }

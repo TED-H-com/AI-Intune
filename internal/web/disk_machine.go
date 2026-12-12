@@ -27,6 +27,11 @@ type diskMachinePage struct {
 	Operation       string
 }
 
+func (p *diskMachinePage) ScheduleActions(v store.Schedule) bool {
+	entry, _ := scriptcatalog.Lookup(v.ScriptID)
+	return !p.MonitorOnly && (p.Status.WritesEnabled || entry.Mode == "read")
+}
+
 func (s *Server) diskMachine(w http.ResponseWriter, r *http.Request) {
 	status, err := s.operator.DiskOpsStatus(r.PathValue("id"))
 	if err != nil {
