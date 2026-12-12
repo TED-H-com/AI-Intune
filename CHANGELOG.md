@@ -28,6 +28,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
 - CI and Pages workflows pin every third-party action to a commit SHA (#190).
 - The device page (`/machines/{id}`) now follows the browser language in full: an English browser sees every section in English, and the few English labels a Traditional Chinese browser saw are now in Chinese.
+- The device page's Machine profile and Checks panels, and the Checks page (`/checks`), follow the browser language instead of showing English and Chinese side by side. On the device page, Reachability no longer shows empty parentheses without an access path, and the operating system no longer ends in a separator when no version is reported.
 
 ### Fixed
 
