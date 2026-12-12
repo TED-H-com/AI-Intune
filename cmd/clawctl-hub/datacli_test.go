@@ -53,7 +53,7 @@ func TestDataDisclosureCLIPrintsHubVocabularyUnquoted(t *testing.T) {
 		&out, &errOut, deps); err != nil {
 		t.Fatalf("err=%v errOut=%s", err, errOut.String())
 	}
-	if strings.Contains(out.String(), `"名冊"`) {
+	if strings.Contains(out.String(), `"Registry"`) {
 		t.Fatalf("Hub 自己的詞彙被加了引號：\n%s", out.String())
 	}
 }
@@ -74,8 +74,8 @@ func TestALongDescriptionDoesNotWidenTheDisclosureColumns(t *testing.T) {
 		return out.String()
 	}
 	title := operator.DataCategoryKeys()[0]
-	short := dataLineContaining(t, render("一句話。"), string("名冊"))
-	long := dataLineContaining(t, render(strings.Repeat("這一類留的東西很多。", 200)), "名冊")
+	short := dataLineContaining(t, render("One sentence."), "Registry")
+	long := dataLineContaining(t, render(strings.Repeat("This category holds a lot. ", 200)), "Registry")
 	if short != long {
 		t.Fatalf("%s：長說明把類別那一列撐開了：\n%q\n%q", title, short, long)
 	}
@@ -93,7 +93,7 @@ func TestMachineDataCLIPrintsEveryCategoryAndTheCutoff(t *testing.T) {
 	for _, want := range []string{
 		"total rows in the Hub", "still checking in, will continue to increase",
 		"CATEGORY", "ROWS", "OLDEST (UTC)", "RETENTION",
-		"名冊", "報到", "觀測", "稽核記錄", "currently pruning rows received before",
+		"Registry", "Check-ins", "Observations", "Audit log", "currently pruning rows received before",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("輸出少了 %q：\n%s", want, text)

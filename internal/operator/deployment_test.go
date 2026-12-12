@@ -843,7 +843,7 @@ func TestTheBlockerLabelSaysTheseExactWords(t *testing.T) {
 		{"control_revision_exhausted", "The deployment control revision has reached its limit; no further action can run"},
 		{"failed_batch_requires_explicit_skip", "Plain Continue refuses a failed batch. Use the separately labelled skip failed batch instead, and leave a reason."},
 		{"opened_batch_not_failed", "The opened batch did not end in failure, so skip failed batch cannot run"},
-		{"some_unknown_blocker", "The current safety conditions do not allow this action (some_unknown_blocker）"},
+		{"some_unknown_blocker", "The current safety conditions do not allow this action (some_unknown_blocker)"},
 	}
 
 	for _, test := range tests {
