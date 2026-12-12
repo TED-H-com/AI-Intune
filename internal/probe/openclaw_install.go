@@ -124,7 +124,7 @@ func discoverInstall(ctx context.Context, deps installDeps) *model.OpenClawInsta
 	discoverDiskFree(i, deps)
 
 	if deps.systemctl == nil {
-		i.UnitReason = "systemctl runner 沒有設定"
+		i.UnitReason = "no systemctl runner is configured"
 		return i
 	}
 	// ⚠ 一次問完，避免查到一半 unit 剛好重載或重啟，拼出從沒同時存在過的
@@ -142,7 +142,7 @@ func discoverInstall(ctx context.Context, deps installDeps) *model.OpenClawInsta
 	// ⚠ systemctl show 對不存在的 unit 仍可能 exit 0；用 exit code 會把
 	// 「沒有 unit」說成「有 unit」，真正的分界是 FragmentPath 有沒有值。
 	if props["FragmentPath"] == "" {
-		i.UnitReason = "systemctl 回報 FragmentPath 為空：沒有 openclaw-gateway.service"
+		i.UnitReason = "systemctl reports an empty FragmentPath: openclaw-gateway.service does not exist"
 		return i
 	}
 
@@ -178,18 +178,18 @@ func discoverRunningDir(i *model.OpenClawInstall, deps installDeps) {
 	path := deps.fsPath(i.RunningDir)
 	fi, err := os.Stat(path)
 	if err != nil {
-		i.RunningDirReason = appendReason(i.RunningDirReason, "讀不到執行目錄："+err.Error())
+		i.RunningDirReason = appendReason(i.RunningDirReason, "cannot read the running directory: "+err.Error())
 		return
 	}
 	if !fi.IsDir() {
-		i.RunningDirReason = appendReason(i.RunningDirReason, "ExecStart 指的套件路徑不是目錄")
+		i.RunningDirReason = appendReason(i.RunningDirReason, "the package path in ExecStart is not a directory")
 		return
 	}
 	i.RunningDirExists = true
 	if owner, ok := unixFileOwner(fi); ok {
 		i.RunningDirOwner = owner
 	} else {
-		i.RunningDirReason = appendReason(i.RunningDirReason, "stat 沒有 Unix uid")
+		i.RunningDirReason = appendReason(i.RunningDirReason, "stat returned no Unix uid")
 	}
 
 	if writable, reason := dirWritable(path); writable != nil {
@@ -200,7 +200,7 @@ func discoverRunningDir(i *model.OpenClawInstall, deps installDeps) {
 
 	version, err := readPackageVersion(filepath.Join(path, "package.json"))
 	if err != nil {
-		i.RunningDirReason = appendReason(i.RunningDirReason, "讀不到 package.json version："+err.Error())
+		i.RunningDirReason = appendReason(i.RunningDirReason, "cannot read the version in package.json: "+err.Error())
 		return
 	}
 	i.RunningDirVersion = version
@@ -235,13 +235,13 @@ func readPackageVersion(path string) (string, error) {
 
 func discoverProcess(i *model.OpenClawInstall, deps installDeps, unitIndexJS string) {
 	if i.MainPID == 0 {
-		i.ProcessReason = "unit 沒有 main process"
+		i.ProcessReason = "the unit has no main process"
 		return
 	}
 	path := filepath.Join(deps.procRoot, strconv.Itoa(i.MainPID), "cmdline")
 	b, err := os.ReadFile(path)
 	if err != nil {
-		i.ProcessReason = "讀不到 /proc/<MainPID>/cmdline：" + err.Error()
+		i.ProcessReason = "cannot read /proc/<MainPID>/cmdline: " + err.Error()
 		return
 	}
 	// ⚠ 只讀 cmdline；/proc/<pid>/exe 需要 ptrace 權限，agent 以非特權
@@ -250,7 +250,7 @@ func discoverProcess(i *model.OpenClawInstall, deps installDeps, unitIndexJS str
 		if strings.HasSuffix(arg, "/dist/index.js") {
 			i.ProcessIndexJS = arg
 			if unitIndexJS == "" {
-				i.ProcessReason = "ExecStart 裡沒有可供比對的 …/dist/index.js"
+				i.ProcessReason = "ExecStart has no .../dist/index.js to compare with"
 				return
 			}
 			v := unitIndexJS != "" && arg == unitIndexJS
@@ -258,7 +258,7 @@ func discoverProcess(i *model.OpenClawInstall, deps installDeps, unitIndexJS str
 			return
 		}
 	}
-	i.ProcessReason = "cmdline 裡找不到 …/dist/index.js"
+	i.ProcessReason = "the process command line has no .../dist/index.js"
 	if unitIndexJS != "" {
 		v := false
 		i.ProcessMatchesUnit = &v
@@ -280,7 +280,7 @@ func discoverNode(ctx context.Context, i *model.OpenClawInstall, deps installDep
 	}
 	i.NodeVersion = strings.TrimSpace(out)
 	if i.NodeVersion == "" {
-		i.NodeVersionReason = i.NodePath + " --version 沒有輸出"
+		i.NodeVersionReason = i.NodePath + " --version printed nothing"
 	}
 }
 
@@ -309,16 +309,16 @@ func discoverNPM(ctx context.Context, i *model.OpenClawInstall, deps installDeps
 		i.NpmPath = candidate
 		i.NpmVersion = strings.TrimSpace(out)
 		if i.NpmVersion == "" {
-			failures = append(failures, candidate+" --version 沒有輸出")
+			failures = append(failures, candidate+" --version printed nothing")
 			continue
 		}
 		return
 	}
 	// ⚠ npm 不一定在 /usr/bin：sampleagent3 跟 gateway 的 node 一起住在
 	// ~/.local/node24/bin；只查 agent PATH 會錯過真正配套的 npm。
-	prefix := fmt.Sprintf("找不到可用的 npm：試過 node 同目錄的 %s，也查過 agent PATH (%s)", preferred, deps.agentPath)
+	prefix := fmt.Sprintf("no usable npm: tried %s next to node and the Agent PATH (%s)", preferred, deps.agentPath)
 	if len(failures) > 0 {
-		prefix += "；" + strings.Join(failures, "；")
+		prefix += "; " + strings.Join(failures, "; ")
 	}
 	i.NpmReason = prefix
 }
@@ -385,13 +385,13 @@ func appendReason(current, next string) string {
 	if current == "" {
 		return next
 	}
-	return current + "；" + next
+	return current + "; " + next
 }
 
 func commandFailure(command, stdout, stderr string, err error) string {
 	detail := strings.TrimSpace(strings.Join([]string{stdout, stderr}, " "))
 	if detail == "" {
-		return fmt.Sprintf("%s 失敗：%v", command, err)
+		return fmt.Sprintf("%s failed: %v", command, err)
 	}
-	return fmt.Sprintf("%s 失敗：%v（%s）", command, err, detail)
+	return fmt.Sprintf("%s failed: %v (%s)", command, err, detail)
 }

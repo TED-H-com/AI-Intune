@@ -36,7 +36,7 @@ func dirWritable(path string) (*bool, string) {
 		v := false
 		return &v, ""
 	} else {
-		return nil, "量不到目錄可寫性：" + err.Error()
+		return nil, "cannot tell whether the directory is writable: " + err.Error()
 	}
 }
 
@@ -49,7 +49,7 @@ func diskFreeAvailable(path string) (int64, error) {
 }
 
 func diskFreeError(target string, err error) string {
-	return "statfs " + target + "：" + err.Error()
+	return "statfs " + target + ": " + err.Error()
 }
 
 func credentialOwnedByUser(fi os.FileInfo) bool {

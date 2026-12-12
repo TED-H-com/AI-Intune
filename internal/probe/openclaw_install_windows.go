@@ -14,7 +14,7 @@ func unixFileOwner(os.FileInfo) (string, bool) { return "", false }
 func dirWritable(path string) (*bool, string) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return nil, "量不到目錄可寫性：" + err.Error()
+		return nil, "cannot tell whether the directory is writable: " + err.Error()
 	}
 	handle, err := windows.CreateFile(p, windows.GENERIC_WRITE,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
@@ -28,7 +28,7 @@ func dirWritable(path string) (*bool, string) {
 		v := false
 		return &v, ""
 	}
-	return nil, "量不到目錄可寫性：" + err.Error()
+	return nil, "cannot tell whether the directory is writable: " + err.Error()
 }
 
 func diskFreeAvailable(path string) (int64, error) {
@@ -44,7 +44,7 @@ func diskFreeAvailable(path string) (int64, error) {
 }
 
 func diskFreeError(target string, err error) string {
-	return "GetDiskFreeSpaceEx " + target + "：" + err.Error()
+	return "GetDiskFreeSpaceEx " + target + ": " + err.Error()
 }
 
 // POSIX ownership cannot be established for these Linux fleet token contracts.

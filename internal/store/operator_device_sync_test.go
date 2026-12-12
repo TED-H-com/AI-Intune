@@ -1600,51 +1600,69 @@ func TestOperatorDeviceSyncReplayRequiresSucceededVerificationAuthority(t *testi
 		}
 	})
 
-	t.Run("verified success", func(t *testing.T) {
-		st, machineID, now := deviceSyncFixture(t)
-		preview, err := st.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req := deviceSyncRequest(machineID, preview, "device-sync-verified-success")
-		result, err := st.ApplyOperatorDeviceSync(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		token, err := st.ClaimJob(result.JobID, machineID, now, time.Minute)
-		if err != nil {
-			t.Fatal(err)
-		}
-		appendDeviceSyncPhaseEvent(t, st, result.JobID, machineID, token, 1, "start", now.Add(time.Second))
-		if _, err := st.AdvanceJobByAgent(result.JobID, machineID, token, deploy.Start, now.Add(time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		st.nowFn = func() time.Time { return now.Add(2 * time.Second) }
-		if err := st.RecordVerification(result.JobID, machineID, token, model.DeviceSyncVerificationRuleID,
-			model.DeviceSyncVerificationCommand, 0, model.DeviceSyncVerificationStdout, "", true,
-			now.Add(2*time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		appendDeviceSyncPhaseEvent(t, st, result.JobID, machineID, token, 2, "finish", now.Add(3*time.Second))
-		if _, err := st.AdvanceJobByAgent(result.JobID, machineID, token, deploy.FinishWork, now.Add(3*time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.MarkSucceededIfVerified(result.JobID, now.Add(4*time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		st.nowFn = func() time.Time { return now.Add(5 * time.Second) }
-		replay, err := st.ApplyOperatorDeviceSync(req)
-		if err != nil || !replay.Replayed || !replay.Audited || replay.JobID != result.JobID ||
-			replay.DesiredID != result.DesiredID {
-			t.Fatalf("verified success replay=%+v err=%v", replay, err)
-		}
-		if countRows(t, st, `SELECT COUNT(*) FROM audit_log WHERE action='device-sync'`) != 2 ||
-			countRows(t, st, `SELECT COUNT(*) FROM verification_results WHERE job_id=? AND passed=1`, result.JobID) != 1 ||
-			countRows(t, st, `SELECT COUNT(*) FROM desired_state`) != 1 ||
-			countRows(t, st, `SELECT COUNT(*) FROM jobs WHERE state='succeeded'`) != 1 {
-			t.Fatal("verified success replay changed device-sync authority")
-		}
-	})
+	// Agents released before the English excerpt still send the Chinese one
+	// until they upgrade, so a success replay accepts either, and nothing else.
+	for _, tc := range []struct {
+		name, stdout string
+		accepted     bool
+	}{
+		{"current", model.DeviceSyncVerificationStdout, true},
+		{"previous", "同步要求已接受；工作單終態後排入一輪完整觀測。", true},
+		{"other", "Sync request accepted.", false},
+	} {
+		name, stdout := tc.name, tc.stdout
+		t.Run("verified success "+name, func(t *testing.T) {
+			st, machineID, now := deviceSyncFixture(t)
+			preview, err := st.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := deviceSyncRequest(machineID, preview, "device-sync-verified-success-"+name)
+			result, err := st.ApplyOperatorDeviceSync(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			token, err := st.ClaimJob(result.JobID, machineID, now, time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			appendDeviceSyncPhaseEvent(t, st, result.JobID, machineID, token, 1, "start", now.Add(time.Second))
+			if _, err := st.AdvanceJobByAgent(result.JobID, machineID, token, deploy.Start, now.Add(time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			st.nowFn = func() time.Time { return now.Add(2 * time.Second) }
+			if err := st.RecordVerification(result.JobID, machineID, token, model.DeviceSyncVerificationRuleID,
+				model.DeviceSyncVerificationCommand, 0, stdout, "", true,
+				now.Add(2*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			appendDeviceSyncPhaseEvent(t, st, result.JobID, machineID, token, 2, "finish", now.Add(3*time.Second))
+			if _, err := st.AdvanceJobByAgent(result.JobID, machineID, token, deploy.FinishWork, now.Add(3*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.MarkSucceededIfVerified(result.JobID, now.Add(4*time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			st.nowFn = func() time.Time { return now.Add(5 * time.Second) }
+			replay, err := st.ApplyOperatorDeviceSync(req)
+			if !tc.accepted {
+				if err == nil || !strings.Contains(err.Error(), "idempotency cache invalid") {
+					t.Fatalf("replay with excerpt %q: replay=%+v err=%v", stdout, replay, err)
+				}
+				return
+			}
+			if err != nil || !replay.Replayed || !replay.Audited || replay.JobID != result.JobID ||
+				replay.DesiredID != result.DesiredID {
+				t.Fatalf("verified success replay=%+v err=%v", replay, err)
+			}
+			if countRows(t, st, `SELECT COUNT(*) FROM audit_log WHERE action='device-sync'`) != 2 ||
+				countRows(t, st, `SELECT COUNT(*) FROM verification_results WHERE job_id=? AND passed=1`, result.JobID) != 1 ||
+				countRows(t, st, `SELECT COUNT(*) FROM desired_state`) != 1 ||
+				countRows(t, st, `SELECT COUNT(*) FROM jobs WHERE state='succeeded'`) != 1 {
+				t.Fatal("verified success replay changed device-sync authority")
+			}
+		})
+	}
 }
 
 func TestOperatorDeviceSyncReplayRequiresFixedSucceededVerification(t *testing.T) {

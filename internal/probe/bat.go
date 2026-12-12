@@ -70,16 +70,16 @@ func batServerWithSocketPaths(procs []procInfo, processScan string, socketPaths 
 		// 同時可能是 unavailable 與 restricted（ReadDir 成功但過濾後 0 個也是 restricted）。
 		switch processScan {
 		case model.ProcessScanUnavailable:
-			return model.BAT{Reason: "讀不到 /proc，這台的 process 偵測整個是關的"}
+			return model.BAT{Reason: "/proc is unreadable, so process detection is off on this device"}
 		case model.ProcessScanComplete:
 			return model.BAT{Reason: fmt.Sprintf(
-				"掃了 %d 個 process，沒有一個是 %s", len(procs), batProcName)}
+				"scanned %s; none is %s", processCount(len(procs)), batProcName)}
 		case model.ProcessScanRestricted:
 			return model.BAT{Reason: fmt.Sprintf(
-				"只掃得到 %d 個 process，這台的 /proc 視野被限制了，查不出 %s 是否在跑", len(procs), batProcName)}
+				"only %s visible because /proc is restricted on this device, so whether %s is running is unknown", processCount(len(procs)), batProcName)}
 		default:
 			return model.BAT{Reason: fmt.Sprintf(
-				"process 掃描沒有完成，查不出 %s 是否在跑", batProcName)}
+				"the process scan did not finish, so whether %s is running is unknown", batProcName)}
 		}
 	}
 
@@ -91,10 +91,10 @@ func batServerWithSocketPaths(procs []procInfo, processScan string, socketPaths 
 	case b.Port == 0:
 		// ⚠ 認不得就說認不得，不要填一個預設值。上一個版本填的預設值
 		// 就是 8080，而它在四台機器上全錯。
-		b.Reason = "認不得 argv 裡的 --port，原文留在 argv 欄位"
+		b.Reason = "the command line has no readable --port; the full command line is in the argv field"
 		return b
 	case b.Bind == "":
-		b.Reason = "認不得 argv 裡的 --bind —— 不知道它有沒有綁在對外的介面上"
+		b.Reason = "the command line has no readable --bind, so whether it listens on an external interface is unknown"
 	}
 
 	var measured bool
@@ -103,10 +103,10 @@ func batServerWithSocketPaths(procs []procInfo, processScan string, socketPaths 
 		if measured {
 			// argv 說了要綁哪裡，但核心的表上沒有。這是「啟動了但沒綁成功」。
 			b.Reason = fmt.Sprintf(
-				"process 在跑（--port=%d），但核心的 socket 表上沒有任何東西在聽這個 port", b.Port)
+				"the process is running (--port=%d), but nothing in the kernel socket table listens on that port", b.Port)
 		} else {
 			b.Reason = fmt.Sprintf(
-				"這台的核心 socket 表量測沒有跑到底（--port=%d），查不出這個 port 上有沒有東西在聽", b.Port)
+				"the kernel socket table could not be read in full (--port=%d), so whether anything listens on that port is unknown", b.Port)
 		}
 	}
 	return b

@@ -482,6 +482,17 @@ func TestUnitStateOnlyPassesForActiveRunning(t *testing.T) {
 	}
 }
 
+func TestUnitStateSummaryReadsInEnglish(t *testing.T) {
+	got := judgeUnitState(sshResult{Stdout: "LoadState=loaded\nActiveState=active\nSubState=running\nNRestarts=2\n"})
+	if want := "active/running (loaded, restarts 2)"; got.Summary != want {
+		t.Fatalf("summary = %q, want %q", got.Summary, want)
+	}
+	got = judgeUnitState(sshResult{Stdout: "LoadState=loaded\nActiveState=failed\nSubState=failed\n"})
+	if want := "failed/failed (loaded)"; got.Summary != want {
+		t.Fatalf("summary = %q, want %q", got.Summary, want)
+	}
+}
+
 func TestCurrentReleaseJudgementReadsTheSymlinkAndNothingElse(t *testing.T) {
 	for _, test := range []struct {
 		name     string

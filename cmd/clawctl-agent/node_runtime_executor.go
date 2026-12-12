@@ -456,7 +456,7 @@ func errorText(stderr string, err error) string {
 	if stderr == "" {
 		return err.Error()
 	}
-	return err.Error() + "：" + stderr
+	return err.Error() + ": " + stderr
 }
 
 func nodeRuntimeFailure(d execDeps, rule, command string, err error) *model.JobVerificationRequest {

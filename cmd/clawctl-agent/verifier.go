@@ -193,13 +193,13 @@ func judgeUnitState(res sshResult) verifierJudgement {
 	if !hasLoad || !hasActive || !hasSub {
 		return verifierJudgement{}
 	}
-	summary := fmt.Sprintf("%s／%s（%s", active, sub, load)
+	summary := fmt.Sprintf("%s/%s (%s", active, sub, load)
 	if restarts, ok := props["NRestarts"]; ok {
-		summary += "，restarts " + restarts
+		summary += ", restarts " + restarts
 	}
 	return verifierJudgement{Observed: true,
 		Passed:  active == "active" && sub == "running",
-		Summary: summary + "）"}
+		Summary: summary + ")"}
 }
 
 // parseKeyValues 把 key=value 逐行收成 map。同一個 key 出現兩個不同的值時
