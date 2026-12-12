@@ -47,12 +47,12 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 375 個 production operations 基線
+## 381 個 production operations 基線
 
-此數字按 HTTP method + route 計數：33 個 non-operator operations、342 個 operator
-operations；其中 163 個為 operator JSON、179 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=132`、`operate=34`、`admin=176`。這組數字由 route/API/service/Web/CLI
-合約測試固定；375-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
+此數字按 HTTP method + route 計數：33 個 non-operator operations、348 個 operator
+operations；其中 163 個為 operator JSON、185 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=132`、`operate=34`、`admin=182`。這組數字由 route/API/service/Web/CLI
+合約測試固定；381-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -104,7 +104,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 
-### Operator HTML/BFF 與 JSON（342）
+### Operator HTML/BFF 與 JSON（348）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -464,17 +464,23 @@ domain service 見 `internal/operator/`。
 | 362 | `POST /v1/operator/machine-profiles/defaults` | JSON | 是 | `admin`；typed `default-ai-clis` 與 digest confirmation，逐一 reviewed publish manifests 與 profiles，衍生子步驟 key、receipt 與 audit；fresh `201`、already-published/replay `200` |
 | 363 | `POST /apps/profiles/default-preview` | HTML form | 是，preview | `admin`；Default AI CLIs review：packages、缺少的 artifacts、每個 OS 的 profile revision |
 | 364 | `POST /apps/profiles/default` | HTML form | 是 | `admin`；typed `default-ai-clis` confirm；結果頁列出已發布 profiles 並連到 Assignments |
-| 365 | `GET /tenant/disk-clean` | HTML | 讀取 | `view`；每個 scope 最新的 revision、目標與 dry-run 證據，以及最新 50 個 rollout（以下一次 reconcile 會給的狀態顯示）。讀取不寫入；admin 另有發布與 dry-run 表單 |
+| 365 | `GET /tenant/disk-clean` | HTML | 讀取 | `view`；每個 scope 最新的 revision、目標與 dry-run 證據，以及最新 50 個 rollout（以下一次 reconcile 會給的狀態顯示）。讀取不寫入；admin 另有發布、dry-run、canary 表單，以及每個可繼續或放棄的 rollout 的動作 |
 | 366 | `POST /tenant/disk-clean/profile-preview` | HTML form | 是，preview | `admin`；渲染 conf，凍結 preview digest 與一把 idempotency key，不寫 revision |
 | 367 | `POST /tenant/disk-clean/profiles` | HTML form | 是 | `admin`；沿用預覽的 digest、expected revision 與 key。replay 回原結果，同一份 conf 不產生新 revision |
 | 368 | `POST /tenant/disk-clean/dry-run-preview` | HTML form | 是，preview | `admin`；點名目標，列出每台 blocker。有 blocker 不給確認按鈕 |
-| 369 | `POST /tenant/disk-clean/dry-runs` | HTML form | 是 | `admin`；每台一張可逆工作單。canary、continue、abandon 仍走 JSON API |
+| 369 | `POST /tenant/disk-clean/dry-runs` | HTML form | 是 | `admin`；每台一張可逆工作單 |
 | 370 | `GET /tenant/verifiers` | HTML | 讀取 | `view`；verifier 名冊、有效／已撤銷計數；`admin` 另見註冊表單 |
 | 371 | `GET /tenant/verifiers/{id}` | HTML | 讀取 | `view`；單一 verifier 的種類、故障域、報告數與是否計入 stable；`admin` 對有效者另見撤銷表單 |
 | 372 | `POST /tenant/verifiers/preview` | HTML form | 是，preview | `admin`；必填理由；呼叫 `PreviewVerifier`，凍結 digest 與一把 request key |
 | 373 | `POST /tenant/verifiers` | HTML form | 是 | `admin`；`RegisterVerifier`；fresh 只在這一頁顯示一次 bearer（`no-store`），replay 不含 bearer 並給撤銷後重新註冊的步驟 |
 | 374 | `POST /tenant/verifiers/{id}/revocation-preview` | HTML form | 是，preview | `admin`；必填理由；列出保留的報告數與只靠這個 verifier 的工作單數 |
 | 375 | `POST /tenant/verifiers/{id}/revocations` | HTML form | 是 | `admin`；逐字輸入名稱、revision CAS、digest 與 request key；replay 回原結果 |
+| 376 | `POST /tenant/disk-clean/canary-preview` | HTML form | 是，preview | `admin`；canary 只能從已通過 dry-run 的機器選，恰好一台；其餘點名機器等 continue。列出每台 blocker，有 blocker 不給確認按鈕 |
+| 377 | `POST /tenant/disk-clean/canaries` | HTML form | 是 | `admin`；逐字輸入 scope ID，沿用預覽的 digest 與 key；只對 canary 建立工作單，replay 回原結果 |
+| 378 | `POST /tenant/disk-clean/rollouts/{id}/continuation-preview` | HTML form | 是，preview | `admin`；必填理由；只在 canary 成功且暫停時給確認頁，列出接著執行的機器數 |
+| 379 | `POST /tenant/disk-clean/rollouts/{id}/continuations` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；打開其餘機器，沒有其餘機器則完成 |
+| 380 | `POST /tenant/disk-clean/rollouts/{id}/abandonment-preview` | HTML form | 是，preview | `admin`；必填理由；工作單都結束後才給確認頁，列出已執行的機器與不會再執行的等待機器 |
+| 381 | `POST /tenant/disk-clean/rollouts/{id}/abandonments` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；不再開工作單，指派留著 |
 
 ## Workload / submenu parity matrix
 
@@ -756,7 +762,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | Retention status | `operator.Service.RetentionStatus`; `internal/store/operator_retention.go` | ✅ Maintenance＋Dashboard evidence | ✅ | ✅ preview | 讀取 | Policy、revision、never-run/zero-row-run 與上次刪除數共用 typed contract |
 | Prune preview/apply | `PreviewRetentionPrune`／`ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是，破壞性 | Evaluation time、policy、四表 counts、protected newest、typed `DELETE N ROWS`、revision、idempotency、atomic retention ledger/audit |
 | Restore drill preview/run/status | `operator.Service`；`internal/restoredrill`；`internal/store/restore_drill.go` | ✅ preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 是，高風險 | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 schema migration 與 SQLite quick check；只有成功才寫 completion stamp；不替換 live DB |
-| Disk-clean profile publish and dry run | `operator.Service` disk-clean；`internal/store/maintenance.go`；`internal/store/maintenance_board.go` | ✅ Disk cleanup board/preview/confirm | ✅ | ✅ `disk_clean_*` | 是，dry run 可逆 | Canary、continue、abandon 只有 JSON API 與 CLI；console 頁是下一步 |
+| Disk-clean rollout | `operator.Service` disk-clean；`internal/store/maintenance.go`；`internal/store/maintenance_board.go` | ✅ Disk cleanup board；publish、dry run、canary、continue、abandon 各有 preview/confirm | ✅ | ✅ `disk_clean_*` | 是；dry run 可逆，canary 與 continue 會刪檔（依 profile） | 五步都走同一個 operator service、preview digest 與 idempotency key；動作只在 rollout 允許時出現 |
 
 ## CLI transport debt
 

@@ -168,17 +168,17 @@ example.com/cap/clawctl-admin
 |---|---|
 | `view` | Prometheus `GET /metrics`（plain text；沒有 grant 回 403）；所有已註冊的 HTML/CSV `GET`；管理中心導覽語言的同源 form `POST`（唯一歸為 `view` 的 unsafe route）；operator Machines／Jobs／Deployments／Artifacts list/detail、Store packages、Profiles、job evidence、machine evidence、artifact-fetch operation list/detail、Updates／Audit／Changes／Reports 落地頁、每日早報預覽與單機事件時間軸（含 CSV 匯出）、資料揭露面與單機留存量（含 CSV 匯出）／Tailnet／Retention read、註冊上限 read、軟體清查（含 CSV 匯出）、machine-channel、machine-lifecycle、pending enrollment-ticket metadata 與 verifier registry list/detail、disk-clean summaries `GET` |
 | `operate` | Connect BAT；開啟終端；終端頁；終端連線；deployment Continue/Retry 與 skip failed batch、noop diagnostic 的 Web／JSON preview/apply；派工（指名 verifier 驗某一張工作單）的 Web／JSON preview/apply |
-| `admin` | enroll-ticket create／pending-ticket revoke、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 JSON preview/apply（目前沒有 Web 入口）；disk-clean profile、dry-run、canary、continue 與 abandon 的 JSON preview/apply（維護頁只讀） |
+| `admin` | enroll-ticket create／pending-ticket revoke、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 JSON preview/apply（目前沒有 Web 入口）；disk-clean profile、dry-run、canary、continue 與 abandon 的 Web 與 JSON preview/apply（維護頁只讀） |
 
 此 Tailscale surface 不含另列於 [API-SURFACE.md](API-SURFACE.md) 的 6 條公開 account operations；包含新的 Admin keyed-installer download。
 
 另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
 
-目前 code route manifest 固定為 375 operations：33 條 non-operator，加上 342 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=132`、`operate=34`、`admin=176`，
-其中 `/v1/operator/*` JSON routes 共 163 條、HTML/BFF/CSV/download 共 179 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 381 operations：33 條 non-operator，加上 348 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=132`、`operate=34`、`admin=182`，
+其中 `/v1/operator/*` JSON routes 共 163 條、HTML/BFF/CSV/download 共 185 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-375-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布與預覽執行。
+381-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before

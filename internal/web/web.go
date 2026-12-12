@@ -624,6 +624,8 @@ type page struct {
 	DiskClean              *diskCleanBoardView
 	DiskCleanProfileReview *diskCleanProfileReview
 	DiskCleanDryRunReview  *diskCleanDryRunReview
+	DiskCleanCanaryReview  *diskCleanCanaryReview
+	DiskCleanRolloutReview *diskCleanRolloutReview
 
 	Verifiers              *verifierListView
 	Verifier               *verifierDetailView

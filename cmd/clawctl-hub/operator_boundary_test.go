@@ -131,12 +131,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 39/39",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 342 || len(operatorRoutePolicies) != 342 {
-		t.Fatalf("operator registered=%d policies=%d, want 342/342",
+	if len(operatorRegistered) != 348 || len(operatorRoutePolicies) != 348 {
+		t.Fatalf("operator registered=%d policies=%d, want 348/348",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 381 {
-		t.Fatalf("all registered routes=%d, 預期 381", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 387 {
+		t.Fatalf("all registered routes=%d, 預期 387", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -146,14 +146,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 132 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 176 {
-		t.Fatalf("permission counts=%v, want view=132 operate=34 admin=176", counts)
+	if counts[operatorauth.View] != 132 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 182 {
+		t.Fatalf("permission counts=%v, want view=132 operate=34 admin=182", counts)
 	}
-	if representations[operatorJSON] != 163 || representations[operatorHTML] != 178 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=163 HTML=178 plain=1", representations)
+	if representations[operatorJSON] != 163 || representations[operatorHTML] != 184 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=163 HTML=184 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 341 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=341 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 347 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=347 terminal=1", profiles)
 	}
 }
 
@@ -542,6 +542,12 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /tenant/disk-clean/profiles", "/tenant/disk-clean/profiles", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/disk-clean/dry-run-preview", "/tenant/disk-clean/dry-run-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/disk-clean/dry-runs", "/tenant/disk-clean/dry-runs", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/canary-preview", "/tenant/disk-clean/canary-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/canaries", "/tenant/disk-clean/canaries", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/rollouts/{id}/continuation-preview", "/tenant/disk-clean/rollouts/rollout-1/continuation-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/rollouts/{id}/continuations", "/tenant/disk-clean/rollouts/rollout-1/continuations", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/rollouts/{id}/abandonment-preview", "/tenant/disk-clean/rollouts/rollout-1/abandonment-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /tenant/disk-clean/rollouts/{id}/abandonments", "/tenant/disk-clean/rollouts/rollout-1/abandonments", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /tenant/approvals", "/tenant/approvals", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/approvals/preview", "/tenant/approvals/preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/approvals/apply", "/tenant/approvals/apply", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -2418,6 +2424,96 @@ func TestEnrollmentWritesCostAdminOnEveryPlane(t *testing.T) {
 	}
 	if writes != 12 {
 		t.Fatalf("實際掃到 %d 條 enrollment 寫入路徑，預期 12 條（JSON 6、Web 6）；少一條表示有 enrollment 寫入路徑改名卻未被規則涵蓋（Web 撤票就是這種命名不對稱的例子），非 admin operator 可能繞過限制；多一條表示有新的 enrollment 寫入路徑進入，必須確認 operator 權限", writes)
+	}
+}
+
+// Every disk-clean write is admin on both planes. Unlike a deployment, where
+// continuing an approved plan is operate, a disk-clean continue starts an
+// irreversible cleanup on the rest of the fleet, so the console must not open
+// it to an operate grant that the JSON API refuses.
+func TestDiskCleanWritesCostAdminOnEveryPlane(t *testing.T) {
+	writes := 0
+	for pattern, policy := range operatorRoutePolicies {
+		method, path, _ := strings.Cut(pattern, " ")
+		if method == "GET" || method == "HEAD" || !strings.Contains(path, "/disk-clean/") {
+			continue
+		}
+		writes++
+		if policy.Permission != operatorauth.Admin {
+			t.Errorf("%s needs %s; every disk-clean write is admin", pattern, policy.Permission)
+		}
+	}
+	// Ten on each plane: publish, dry run, canary, continue and abandon, each
+	// a preview and an apply.
+	if writes != 20 {
+		t.Fatalf("found %d disk-clean write routes, want 20 (JSON 10, Web 10)", writes)
+	}
+}
+
+// TestDiskCleanRolloutPagesRefuseAnOperateGrant sends each console canary,
+// continue and abandon step through the whole hub handler. An operate grant
+// is refused before the handler, and nothing is written; an admin grant
+// reaches the handler.
+func TestDiskCleanRolloutPagesRefuseAnOperateGrant(t *testing.T) {
+	st := boundaryStore(t)
+	ui, err := web.New(st, "hub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &hub{store: st}
+	operate := boundaryAuthorizeFunc(func(r *http.Request, permission operatorauth.Permission) (*http.Request, operatorauth.Decision) {
+		if permission == operatorauth.Admin {
+			return nil, operatorauth.Decision{HTTPStatus: http.StatusForbidden, Code: operatorauth.CapabilityRequired, Detail: "operate grant only"}
+		}
+		principal := boundaryPrincipal(permission)
+		return operatorauth.WithPrincipal(r, principal), operatorauth.Decision{
+			Allowed: true, HTTPStatus: http.StatusOK, Code: operatorauth.Authorized, Principal: principal, Detail: "authorized",
+		}
+	})
+	operateHandler, err := newHubHTTPHandler(h, ui, operate, testOperatorAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminHandler, err := newHubHTTPHandler(h, ui, &boundaryAuthorizer{allow: true}, testOperatorAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{
+		"scope_type": {"channel"}, "scope_id": {"stable"}, "revision": {"1"}, "canary_machine_id": {"m"},
+		"preview_digest": {"sha256:" + strings.Repeat("0", 64)}, "confirm_scope_id": {"stable"},
+		"confirm_rollout_id": {"r"}, "expected_control_revision": {"1"}, "expected_opened_batch": {"1"},
+		"reason": {"must not run"}, "idempotency_key": {"web-disk-clean-operate-grant"},
+	}
+	post := func(handler http.Handler, path string) *httptest.ResponseRecorder {
+		req := newBoundaryRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.RemoteAddr = "100.100.10.20:4321"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Origin", "http://"+testOperatorAuthority)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	paths := []string{
+		"/tenant/disk-clean/canary-preview", "/tenant/disk-clean/canaries",
+		"/tenant/disk-clean/rollouts/r/continuation-preview", "/tenant/disk-clean/rollouts/r/continuations",
+		"/tenant/disk-clean/rollouts/r/abandonment-preview", "/tenant/disk-clean/rollouts/r/abandonments",
+	}
+	for _, path := range paths {
+		if rec := post(operateHandler, path); rec.Code != http.StatusForbidden {
+			t.Errorf("operate grant POST %s = %d, want 403", path, rec.Code)
+		}
+	}
+	for _, table := range []string{"operator_idempotency", "maintenance_rollouts", "jobs"} {
+		var rows int
+		if err := st.DB().QueryRow("SELECT COUNT(*) FROM " + table).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("operate grant wrote %s rows=%d err=%v", table, rows, err)
+		}
+	}
+	for _, path := range paths {
+		if rec := post(adminHandler, path); rec.Code == http.StatusForbidden || rec.Code == http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "</html>") {
+			t.Errorf("admin grant POST %s = %d, want the console's own answer:\n%s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
 

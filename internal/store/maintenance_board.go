@@ -45,17 +45,32 @@ type DiskCleanTargetView struct {
 }
 
 // DiskCleanRolloutView is one rollout in the state the next reconcile would
-// give it, so the board shows what a control preview would see.
+// give it, so the board and the control previews agree on what an operator
+// may do. OpenedBatch is 1 while only the canary has a job and 2 once every
+// target has one.
 type DiskCleanRolloutView struct {
 	RolloutID       string
 	ScopeType       string
 	ScopeID         string
 	Revision        int64
 	State           string
+	OpenedBatch     int
 	CanaryMachineID string
 	Targets         int
 	RunningJobs     int
 	UpdatedAt       time.Time
+}
+
+// CanContinue is the continue precondition: the canary succeeded and nothing
+// else is open yet.
+func (v DiskCleanRolloutView) CanContinue() bool {
+	return v.State == diskCleanStatePaused && v.OpenedBatch == 1
+}
+
+// CanAbandon is the abandon precondition: the rollout is not over and none of
+// its jobs is still running.
+func (v DiskCleanRolloutView) CanAbandon() bool {
+	return v.State != diskCleanStateFinished && v.State != diskCleanStateAbandoned && v.RunningJobs == 0
 }
 
 // DiskCleanBoard reads the board.
@@ -161,7 +176,7 @@ func diskCleanBoardTargets(tx *sql.Tx, scopeType, scopeID string) ([]DiskCleanTa
 
 func diskCleanBoardRollouts(tx *sql.Tx) ([]DiskCleanRolloutView, error) {
 	rows, err := tx.Query(`
-SELECT r.rollout_id, r.scope_type, r.scope_id, r.revision, r.state, r.canary_machine_id, r.updated_at,
+SELECT r.rollout_id, r.scope_type, r.scope_id, r.revision, r.state, r.opened_batch, r.canary_machine_id, r.updated_at,
        (SELECT COUNT(*) FROM maintenance_rollout_targets t WHERE t.rollout_id=r.rollout_id)
   FROM maintenance_rollouts r
  ORDER BY r.updated_at DESC, r.rollout_id
@@ -174,7 +189,7 @@ SELECT r.rollout_id, r.scope_type, r.scope_id, r.revision, r.state, r.canary_mac
 		var view DiskCleanRolloutView
 		var at string
 		if err := rows.Scan(&view.RolloutID, &view.ScopeType, &view.ScopeID, &view.Revision, &view.State,
-			&view.CanaryMachineID, &at, &view.Targets); err != nil {
+			&view.OpenedBatch, &view.CanaryMachineID, &at, &view.Targets); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("store: scan disk-clean rollout: %w", err)
 		}

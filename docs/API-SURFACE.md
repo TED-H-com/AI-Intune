@@ -3,7 +3,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 381 個 HTTP operations（39 non-operator＋342 operator；163 條 operator JSON）、
+> 逐一對照 387 個 HTTP operations（39 non-operator＋348 operator；163 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -12,7 +12,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 381-operation tally above (39 non-operator + 342 operator). The inventory/contract excludes these six public account operations and totals 375. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 387-operation tally above (39 non-operator + 348 operator). The inventory/contract excludes these six public account operations and totals 381. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -175,12 +175,12 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `POST` | `/v1/operator/disk-clean/profiles` | 磁碟清理頁發布確認 | `disk_clean_profile_publish` | `admin`；`expected_revision` 是這個 scope 目前的 revision（沒有則 0）。不符回 `409`，preview digest 不符回 `412`。同一份 conf 不產生新 revision。fresh `201`，replay 或 unchanged `200`。Idempotency-Key 與 audit 同 transaction |
 | `POST` | `/v1/operator/disk-clean/dry-run-preview` | 磁碟清理頁預覽執行檢視 | `disk_clean_dry_run_preview` | `admin`；純讀。點名要跑可逆 dry-run 的機器。capability、jobs 與進行中的工作單是 blocker，不進 digest |
 | `POST` | `/v1/operator/disk-clean/dry-runs` | 磁碟清理頁開始預覽執行 | `disk_clean_dry_run_apply` | `admin`；每台一張可逆工作單，並寫下指派。blocker 在 apply 回 `409`，不是 `412`。fresh `201`，replay `200` |
-| `POST` | `/v1/operator/disk-clean/canary-preview` | — | `disk_clean_canary_preview` | `admin`；純讀。canary 恰好一台，而且必須在 machine_ids 裡。其餘機器要等 continue |
-| `POST` | `/v1/operator/disk-clean/canaries` | — | `disk_clean_canary_apply` | `admin`；只開第一批，恰好那一台。每一台目標都必須已有這份 revision 的成功 dry-run。fresh `201`，replay `200`。不會在 continue 之前對其餘機器建立工作單 |
-| `POST` | `/v1/operator/disk-clean/continuation-preview` | — | `disk_clean_continue_preview` | `admin`；純讀。digest 含 rollout 目前的 state，所以 preview 和 apply 之間若 reconcile 改變了狀態，apply 回 `412` |
-| `POST` | `/v1/operator/disk-clean/continuations` | — | `disk_clean_continue_apply` | `admin`；要求 preview_digest、expected_control_revision 與 expected_opened_batch。只在 canary 成功且狀態是 paused 時打開其餘機器。沒有其餘機器則直接 finished，不建工作單 |
-| `POST` | `/v1/operator/disk-clean/abandonment-preview` | — | `disk_clean_abandon_preview` | `admin`；純讀。放棄不會再開工作單 |
-| `POST` | `/v1/operator/disk-clean/abandonments` | — | `disk_clean_abandon_apply` | `admin`；進行中的工作單還沒結束時拒絕。指派留著。fresh `201`，replay `200` |
+| `POST` | `/v1/operator/disk-clean/canary-preview` | 磁碟清理頁金絲雀檢視 | `disk_clean_canary_preview` | `admin`；純讀。canary 恰好一台，而且必須在 machine_ids 裡。其餘機器要等 continue |
+| `POST` | `/v1/operator/disk-clean/canaries` | 磁碟清理頁開始金絲雀（逐字輸入範圍 ID） | `disk_clean_canary_apply` | `admin`；只開第一批，恰好那一台。每一台目標都必須已有這份 revision 的成功 dry-run。fresh `201`，replay `200`。不會在 continue 之前對其餘機器建立工作單 |
+| `POST` | `/v1/operator/disk-clean/continuation-preview` | 磁碟清理頁部署的繼續檢視 | `disk_clean_continue_preview` | `admin`；純讀。digest 含 rollout 目前的 state，所以 preview 和 apply 之間若 reconcile 改變了狀態，apply 回 `412` |
+| `POST` | `/v1/operator/disk-clean/continuations` | 磁碟清理頁繼續確認（逐字輸入部署 ID） | `disk_clean_continue_apply` | `admin`；要求 preview_digest、expected_control_revision 與 expected_opened_batch。只在 canary 成功且狀態是 paused 時打開其餘機器。沒有其餘機器則直接 finished，不建工作單 |
+| `POST` | `/v1/operator/disk-clean/abandonment-preview` | 磁碟清理頁部署的放棄檢視 | `disk_clean_abandon_preview` | `admin`；純讀。放棄不會再開工作單 |
+| `POST` | `/v1/operator/disk-clean/abandonments` | 磁碟清理頁放棄確認（逐字輸入部署 ID） | `disk_clean_abandon_apply` | `admin`；進行中的工作單還沒結束時拒絕。指派留著。fresh `201`，replay `200` |
 | `GET` | `/v1/operator/maintenance/retention` | Tenant administration > Maintenance | `prune` 的 policy/status 契約 | `view`；回 canonical 秒級 policy、revision、never-run/zero-row-run 可區分的最新清理時間與刪除數 |
 | `POST` | `/v1/operator/maintenance/retention/prune-preview` | Maintenance 清理 review | `prune` 或 apply 前自動預覽 | `admin`；固定 evaluation time、policy、revision、五張表 exact boundary／deleted／protected-newest counts、`DELETE N ROWS` 與 digest；zero-row 不建立 apply request |
 | `POST` | `/v1/operator/maintenance/retention/prunes` | typed `DELETE N ROWS` confirm | `prune --apply --reason ... --confirm ...`；ambiguous retry 重用原 key、評估時間、revision、digest 與三個 policy 值；`--db` 僅 stopped-service break-glass | `admin`；revision/scope stale fail closed，`Idempotency-Key` 綁 canonical request；delete、五筆 retention log、immutable receipt 與 structured audit 同 transaction，fresh/replay 均回 `200` |
