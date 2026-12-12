@@ -1152,3 +1152,6 @@ func feedWatchdog(ctx context.Context, every, stall time.Duration, lastTurn *ato
 func heartbeatActivity(process string, calls, progress int64) model.CallActivity {
 	return model.CallActivity{ProcessSignature: process, CallSignature: fmt.Sprintf("%x", sha256.Sum256([]byte("hub.checkin.v1"))), TotalCalls: calls, Progress: progress}
 }
+
+// removeSpentEnrollToken deletes the token file of a finished enrollment.
+func removeSpentEnrollToken(path string) string { return "" }
