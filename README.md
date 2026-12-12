@@ -49,7 +49,7 @@ The Agent runs on all three operating systems. Linux is the production path. On 
 
 The recommended production setup is Autopilot: a Hub on one Linux server behind Caddy, with local admin accounts, required TOTP, and a public HTTPS name. Endpoints connect out over HTTPS and need no inbound port and no VPN.
 
-You need a Linux server with Docker Engine and the Compose plugin, a DNS name that points at it, and inbound TCP ports 80 and 443 open.
+You need a Linux server with Docker Engine and the Compose plugin, a DNS name that points at it, and inbound TCP ports 80 and 443 open. To try AI-Intune first on one Linux machine, with no domain or Docker, follow [Try it on one machine](docs/AUTOPILOT.md#try-it-on-one-machine).
 
 ```bash
 git clone https://github.com/TED-H-com/AI-Intune.git
@@ -77,6 +77,8 @@ To build the binaries yourself, use Go 1.27.5 and `make`:
 make build           # build/clawctl-hub, build/clawctl-agent, build/clawctl-operator
 make agent-bundles   # Linux Agent bootstrap bundles that the Hub serves
 ```
+
+Each [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) attaches prebuilt archives with a signed `SHA256SUMS`: the Hub and `clawctl-operator` for Linux, and the Agent for Linux, macOS, and Windows. [docs/RELEASE.md](docs/RELEASE.md#verifying-downloads) shows how to verify them.
 
 ## Architecture
 
