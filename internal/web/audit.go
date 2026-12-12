@@ -39,7 +39,109 @@ type auditPageView struct {
 
 type auditActionFilter struct {
 	Value    string
+	Label    displayText
 	Selected bool
+}
+
+// auditActionIDs names every audit action this Hub writes. Only the page shows
+// the name; filters, the CSV and the operator API keep the stored code.
+var auditActionIDs = map[string]string{
+	"machine-execution-policy-preview": "history.audit.action.machine_execution_policy_preview",
+	"machine-execution-policy-apply":   "history.audit.action.machine_execution_policy_apply",
+	"signin_start":                     "history.audit.action.signin_start",
+	"signin_code_submitted":            "history.audit.action.signin_code_submitted",
+	"signin_cancel":                    "history.audit.action.signin_cancel",
+	"signin_result":                    "history.audit.action.signin_result",
+	"signin_notifications":             "history.audit.action.signin_notifications",
+	"channel-manage":                   "history.audit.action.channel_manage",
+	"channel-test":                     "history.audit.action.channel_test",
+	"secret-test":                      "history.audit.action.secret_test",
+	"usage-policy-apply":               "history.audit.action.usage_policy_apply",
+	"disk-policy-preview":              "history.audit.action.disk_policy_preview",
+	"disk-policy-apply":                "history.audit.action.disk_policy_apply",
+	"ops-approval":                     "history.audit.action.ops_approval",
+	"schedule-upsert-preview":          "history.audit.action.schedule_upsert_preview",
+	"schedule-upsert-apply":            "history.audit.action.schedule_upsert_apply",
+	"schedule-set-enabled-preview":     "history.audit.action.schedule_set_enabled_preview",
+	"schedule-set-enabled-apply":       "history.audit.action.schedule_set_enabled_apply",
+	"schedule-run":                     "history.audit.action.schedule_run",
+	"schedule-run-now":                 "history.audit.action.schedule_run_now",
+	"schedule-job-cancel":              "history.audit.action.schedule_job_cancel",
+	"script-run-preview":               "history.audit.action.script_run_preview",
+	"script-run-apply":                 "history.audit.action.script_run_apply",
+	"script-run-complete":              "history.audit.action.script_run_complete",
+	"hub-login-guessing":               "history.audit.action.hub_login_guessing",
+	"hub-setup":                        "history.audit.action.hub_setup",
+	"hub-user-created":                 "history.audit.action.hub_user_created",
+	"hub-user-disabled":                "history.audit.action.hub_user_disabled",
+	"hub-user-enabled":                 "history.audit.action.hub_user_enabled",
+	"hub-user-renamed":                 "history.audit.action.hub_user_renamed",
+	"hub-user-email-changed":           "history.audit.action.hub_user_email_changed",
+	"hub-login-ok":                     "history.audit.action.hub_login_ok",
+	"hub-login-failed":                 "history.audit.action.hub_login_failed",
+	"hub-lockout":                      "history.audit.action.hub_lockout",
+	"hub-logout":                       "history.audit.action.hub_logout",
+	"mfa-enabled":                      "history.audit.action.mfa_enabled",
+	"mfa-disabled":                     "history.audit.action.mfa_disabled",
+	"mfa-failed":                       "history.audit.action.mfa_failed",
+	"recovery-code-used":               "history.audit.action.recovery_code_used",
+	"recovery-codes-regenerated":       "history.audit.action.recovery_codes_regenerated",
+	"connect":                          "history.audit.action.connect",
+	"retire":                           "history.audit.action.retire",
+	"unretire":                         "history.audit.action.unretire",
+	"join_approve":                     "history.audit.action.join_approve",
+	"join_reject":                      "history.audit.action.join_reject",
+	"keyed-installer-download":         "history.audit.action.keyed_installer_download",
+	"enroll-token":                     "history.audit.action.enroll_token",
+	"revoke-token":                     "history.audit.action.revoke_token",
+	"enrollment-limit":                 "history.audit.action.enrollment_limit",
+	"deployment-create":                "history.audit.action.deployment_create",
+	"deployment-retry":                 "history.audit.action.deployment_retry",
+	"deployment-continue":              "history.audit.action.deployment_continue",
+	"deployment-skip-failed-batch":     "history.audit.action.deployment_skip_failed_batch",
+	"deployment-abandon":               "history.audit.action.deployment_abandon",
+	"artifact-fetch":                   "history.audit.action.artifact_fetch",
+	"catalog-manifest":                 "history.audit.action.catalog_manifest",
+	"machine-profile":                  "history.audit.action.machine_profile",
+	"machine-profile-assign":           "history.audit.action.machine_profile_assign",
+	"machine-channel":                  "history.audit.action.machine_channel",
+	"machine-assigned-user":            "history.audit.action.machine_assigned_user",
+	"agent-session-open":               "history.audit.action.agent_session_open",
+	"agent-session-close":              "history.audit.action.agent_session_close",
+	"machine-lifecycle":                "history.audit.action.machine_lifecycle",
+	"machine-rename":                   "history.audit.action.machine_rename",
+	"machine-notes":                    "history.audit.action.machine_notes",
+	"diagnostic-noop":                  "history.audit.action.diagnostic_noop",
+	"device-sync":                      "history.audit.action.device_sync",
+	"tailnet-peer-ignore":              "history.audit.action.tailnet_peer_ignore",
+	"retention-prune":                  "history.audit.action.retention_prune",
+	"restore-drill":                    "history.audit.action.restore_drill",
+	"verifier-register":                "history.audit.action.verifier_register",
+	"verifier-revoke":                  "history.audit.action.verifier_revoke",
+	"verification-assign":              "history.audit.action.verification_assign",
+	"setting-policy":                   "history.audit.action.setting_policy",
+	"setting-assign":                   "history.audit.action.setting_assign",
+	"compliance-policy":                "history.audit.action.compliance_policy",
+	"compliance-assign":                "history.audit.action.compliance_assign",
+	"maintenance-profile":              "history.audit.action.maintenance_profile",
+	"maintenance-dry-run":              "history.audit.action.maintenance_dry_run",
+	"maintenance-canary":               "history.audit.action.maintenance_canary",
+	"maintenance-continue":             "history.audit.action.maintenance_continue",
+	"maintenance-abandon":              "history.audit.action.maintenance_abandon",
+	"operator-denied":                  "history.audit.action.operator_denied",
+	"offline-alert-settings":           "history.audit.action.offline_alert_settings",
+}
+
+// auditActionText names a stored audit action. A code this Hub has no name for
+// shows as stored, so a newer or foreign action is still readable.
+func auditActionText(action string) displayText { return codeText(auditActionIDs, action) }
+
+// changeKindText names a stored change kind for the change count header.
+func changeKindText(kind string) displayText { return codeText(changeKindIDs, kind) }
+
+func init() {
+	funcs["auditActionText"] = auditActionText
+	funcs["changeKindText"] = changeKindText
 }
 
 // auditPage is an HTML adapter over the same safe read service used by the
@@ -82,7 +184,9 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 			request.Denials == operator.AuditDenialsAll || request.Limit != auditWebPageLimit,
 	}
 	for _, action := range store.AuditActions() {
-		view.Actions = append(view.Actions, auditActionFilter{Value: string(action), Selected: selected[action]})
+		view.Actions = append(view.Actions, auditActionFilter{
+			Value: string(action), Label: auditActionText(string(action)), Selected: selected[action],
+		})
 	}
 	if result.NextCursor != nil {
 		view.NextHref = auditWebURL(request, *result.NextCursor)

@@ -124,7 +124,7 @@ type deploymentArtifactOption struct {
 func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 	list, err := parseDeploymentsPageRequest(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -204,37 +204,41 @@ func (s *Server) operatorDeployments(now time.Time) ([]operator.DeploymentSummar
 	}
 }
 
+// errPageQuery is a page link whose query the page does not take. Handlers
+// answer it with the gaps.link_invalid message.
+var errPageQuery = errors.New("page query is not valid")
+
 func parseDeploymentsPageRequest(r *http.Request) (deploymentsPage, error) {
 	if r == nil || r.URL == nil {
-		return deploymentsPage{}, errors.New("部署查詢不存在。")
+		return deploymentsPage{}, errPageQuery
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return deploymentsPage{}, errors.New("部署查詢不可是空的問號。")
+		return deploymentsPage{}, errPageQuery
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return deploymentsPage{}, errors.New("部署查詢格式不合法。")
+		return deploymentsPage{}, errPageQuery
 	}
 	for key := range values {
 		if key != "view" && key != "section" {
-			return deploymentsPage{}, fmt.Errorf("不支援部署查詢參數 %q。", key)
+			return deploymentsPage{}, errPageQuery
 		}
 	}
 	if section, present := values["section"]; present {
 		if len(section) != 1 || (section[0] != "deployment-ledger" && section[0] != "deployment-new") {
-			return deploymentsPage{}, errors.New("部署 section 不合法。")
+			return deploymentsPage{}, errPageQuery
 		}
 	}
 	view := "all"
 	if raw, present := values["view"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return deploymentsPage{}, errors.New("部署 view 必須恰有一個非空值。")
+			return deploymentsPage{}, errPageQuery
 		}
 		view = raw[0]
 	}
 	listView, ok := deploymentListViews[view]
 	if !ok {
-		return deploymentsPage{}, errors.New("部署 view 只接受 all、active、stuck、finished 或 new。")
+		return deploymentsPage{}, errPageQuery
 	}
 	// CurrentLabel stays the Traditional Chinese sub-navigation label; the
 	// navigation table translates it with every other sub-navigation entry.
@@ -273,7 +277,7 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 	detail, err := s.operator.DeploymentDetail(r.PathValue("id"), now)
 	if err != nil {
 		if errors.Is(err, store.ErrDeploymentNotFound) {
-			http.Error(w, "找不到這個 deployment。", http.StatusNotFound)
+			localizedHTTPError(w, r, http.StatusNotFound, localized("deployment.refusal.not_found"))
 			return
 		}
 		s.fail(w, r, "讀取 deployment 失敗", err)
@@ -824,7 +828,7 @@ type channelPreview struct {
 func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	pageRequest, err := parseUpdatesPageRequest(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.updates_query"))
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -837,7 +841,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.Updates(request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidUpdateRead) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.updates_query"))
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.updates_cursor"))
 			return
 		}
 		s.fail(w, r, "讀取 updates 原生模型失敗", err)
@@ -900,35 +904,35 @@ func updatePlanText(item operator.UpdateArtifactPreview) localizedText {
 
 func parseUpdatesPageRequest(r *http.Request) (updatesPageRequest, error) {
 	if r == nil || r.URL == nil {
-		return updatesPageRequest{}, errors.New("updates query is missing")
+		return updatesPageRequest{}, errPageQuery
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return updatesPageRequest{}, errors.New("updates query is an empty question mark")
+		return updatesPageRequest{}, errPageQuery
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return updatesPageRequest{}, errors.New("updates query does not parse")
+		return updatesPageRequest{}, errPageQuery
 	}
 	for key := range values {
 		if key != "section" && key != "cursor" {
-			return updatesPageRequest{}, fmt.Errorf("updates query parameter %q is not supported", key)
+			return updatesPageRequest{}, errPageQuery
 		}
 	}
 	result := updatesPageRequest{}
 	if raw, present := values["section"]; present {
 		if len(raw) != 1 || !validUpdatesPageQueryValue(raw[0], 32) {
-			return updatesPageRequest{}, errors.New("updates section needs exactly one canonical value")
+			return updatesPageRequest{}, errPageQuery
 		}
 		switch raw[0] {
 		case "artifacts", "channel-canary", "channel-stable":
 			result.Section = raw[0]
 		default:
-			return updatesPageRequest{}, errors.New("updates section is unknown")
+			return updatesPageRequest{}, errPageQuery
 		}
 	}
 	if raw, present := values["cursor"]; present {
 		if len(raw) != 1 || !validUpdatesPageQueryValue(raw[0], 2048) {
-			return updatesPageRequest{}, errors.New("updates cursor needs exactly one canonical value")
+			return updatesPageRequest{}, errPageQuery
 		}
 		result.Cursor = raw[0]
 	}

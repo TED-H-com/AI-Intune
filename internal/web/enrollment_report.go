@@ -43,13 +43,13 @@ func (s *Server) enrollmentReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (operator.EnrollmentReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		http.Error(w, "註冊報告不接受查詢參數", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.EnrollmentReport{}, false
 	}
 	report, err := s.operator.EnrollmentReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidEnrollmentReport) {
-			http.Error(w, "名冊現在的狀態產不出註冊報告。", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
 			return operator.EnrollmentReport{}, false
 		}
 		s.fail(w, r, "讀取註冊報告失敗", err)

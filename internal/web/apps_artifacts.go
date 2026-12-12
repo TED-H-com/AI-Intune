@@ -139,7 +139,7 @@ type artifactFetchReviewPage struct {
 func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 	view, err := parseAppsSurfaceView(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -220,24 +220,24 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 
 func parseAppsSurfaceView(r *http.Request) (string, error) {
 	if r == nil || r.URL == nil {
-		return "", errors.New("應用查詢不存在。")
+		return "", errPageQuery
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return "", errors.New("應用查詢不可是空的問號。")
+		return "", errPageQuery
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return "", errors.New("應用查詢格式不合法。")
+		return "", errPageQuery
 	}
 	for key := range values {
 		if key != "view" {
-			return "", fmt.Errorf("不支援應用查詢參數 %q。", key)
+			return "", errPageQuery
 		}
 	}
 	view := "overview"
 	if raw, present := values["view"]; present {
 		if len(raw) != 1 || raw[0] == "" || raw[0] != strings.TrimSpace(raw[0]) {
-			return "", errors.New("應用 view 必須只出現一次且不可為空。")
+			return "", errPageQuery
 		}
 		view = raw[0]
 	}
@@ -245,7 +245,7 @@ func parseAppsSurfaceView(r *http.Request) (string, error) {
 	case "overview", "openclaw", "store", "profiles", "assignments", "artifacts", "fetch", "operations":
 		return view, nil
 	default:
-		return "", errors.New("應用 view 不合法。")
+		return "", errPageQuery
 	}
 }
 
@@ -348,7 +348,7 @@ func (s *Server) openClawSurfaceRows() ([]appSurfaceMachine, error) {
 func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !requestHasNoQuery(r) {
-		http.Error(w, "artifact detail 不接受 query parameters", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	if strings.TrimSpace(s.artifactsDir) == "" {
@@ -377,7 +377,7 @@ func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 func (s *Server) artifactFetchOperationDetail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !requestHasNoQuery(r) {
-		http.Error(w, "artifact fetch operation detail 不接受 query parameters", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	operation, err := s.artifactOperator.ArtifactFetchOperation(r.PathValue("id"))

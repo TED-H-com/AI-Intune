@@ -106,6 +106,20 @@ var scheduleRefusalTexts = map[string]localizedText{
 	store.OperatorCodeSettingPolicyConflict: localized("schedules.offline.refusal.change"),
 }
 
+// scheduleModeText names a catalog script's execution mode. A mode this Hub
+// has no name for shows as stored.
+func scheduleModeText(mode string) displayText {
+	switch mode {
+	case "read":
+		return localized("schedules.mode.read")
+	case "write":
+		return localized("schedules.mode.write")
+	}
+	return verbatimText(mode)
+}
+
+func init() { funcs["scheduleModeText"] = scheduleModeText }
+
 // scheduleRefusal is why the Hub refused a schedule or offline alert request.
 // The Hub's own check on a rejected schedule is shown as evidence. Only an
 // unexpected failure is logged.

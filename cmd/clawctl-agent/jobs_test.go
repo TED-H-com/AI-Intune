@@ -1057,7 +1057,7 @@ func TestNoopExecutorReturnsConciseVerificationEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(verification) != 1 || verification[0].StdoutExcerpt != "工作單驗證完成。" ||
+	if len(verification) != 1 || verification[0].StdoutExcerpt != "Job verification completed." ||
 		verification[0].Command != "true" || !verification[0].Passed ||
 		!verification[0].VerifiedAt.Equal(verifiedAt) {
 		t.Fatalf("verification=%+v", verification)

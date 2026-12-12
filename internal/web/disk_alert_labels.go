@@ -1,23 +1,25 @@
 package web
 
 import (
-	"fmt"
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"strings"
 )
 
+// diskAlertTableView is the disk alert table of the fleet alert page and the
+// machine disk page, in the locale its including page renders.
 type diskAlertTableView struct {
+	Locale   navigationLocaleView
 	Items    []diskAlertRow
 	CanAdmin bool
 }
 type diskAlertRow struct {
 	store.DiskAlert
-	Label string
+	Label displayText
 }
 
-func diskAlertTable(items []store.DiskAlert, admin bool, labels ...map[string][]store.DiskMountUsage) diskAlertTableView {
-	out := diskAlertTableView{CanAdmin: admin}
+func diskAlertTable(locale navigationLocaleView, items []store.DiskAlert, admin bool, labels ...map[string][]store.DiskMountUsage) diskAlertTableView {
+	out := diskAlertTableView{Locale: locale, CanAdmin: admin}
 	for _, a := range items {
 		out.Items = append(out.Items, diskAlertRow{DiskAlert: a, Label: diskAlertConditionLabel(a.ConditionKey, func() []store.DiskMountUsage {
 			if len(labels) > 0 {
@@ -28,26 +30,28 @@ func diskAlertTable(items []store.DiskAlert, admin bool, labels ...map[string][]
 	}
 	return out
 }
-func diskAlertConditionLabel(key string, mounts []store.DiskMountUsage) string {
+
+// diskAlertConditionLabel names an alert's condition key. Mount digests become
+// the mount path when the device still reports it.
+func diskAlertConditionLabel(key string, mounts []store.DiskMountUsage) displayText {
 	if strings.HasPrefix(key, "growth:") {
 		for _, m := range mounts {
 			if scriptcatalog.Digest([]byte(m.Mount)) == strings.TrimPrefix(key, "growth:") {
-				label := m.Mount + " sustained disk growth"
-				if g := m.Growth; g != nil && g.Known {
-					label += fmt.Sprintf(" · %.2f GB/hour · %d min window · %.1f min coverage · %d samples", g.GBPerHour, g.WindowMinutes, g.CoverageMinutes, g.Samples)
-					if g.TimeToFullHours != nil {
-						label += fmt.Sprintf(" · estimated %.1f hours to full", *g.TimeToFullHours)
-					}
-				} else {
-					label += " · rate unknown; wait for fresh agent observations"
+				g := m.Growth
+				switch {
+				case g == nil || !g.Known:
+					return localized("disk.alert.growth_unknown", m.Mount)
+				case g.TimeToFullHours != nil:
+					return localized("disk.alert.growth_to_full", m.Mount, g.GBPerHour, g.WindowMinutes, g.CoverageMinutes, g.Samples, *g.TimeToFullHours)
+				default:
+					return localized("disk.alert.growth_known", m.Mount, g.GBPerHour, g.WindowMinutes, g.CoverageMinutes, g.Samples)
 				}
-				return label
 			}
 		}
-		return "Sustained disk growth · open machine disk details"
+		return localized("disk.alert.growth_unmatched")
 	}
 	if strings.HasPrefix(key, "mount:") {
-		mount := "Mount"
+		var mount any = localized("disk.alert.mount_unnamed")
 		digest := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(key, "mount:"), ":critical"), ":warn")
 		for _, m := range append([]store.DiskMountUsage{{Mount: "/"}}, mounts...) {
 			if scriptcatalog.Digest([]byte(m.Mount)) == digest {
@@ -56,30 +60,30 @@ func diskAlertConditionLabel(key string, mounts []store.DiskMountUsage) string {
 			}
 		}
 		if strings.HasSuffix(key, ":critical") {
-			return mount + " disk usage critical"
+			return localized("disk.alert.mount_critical", mount)
 		}
-		return mount + " disk usage warning"
+		return localized("disk.alert.mount_warning", mount)
 	}
 	switch {
 	case strings.HasPrefix(key, "dual-owner:"):
-		return "Dual ownership · " + diskAlertScope(key)
+		return localized("disk.alert.dual_owner", diskAlertScope(key))
 	case strings.HasPrefix(key, "summary-stale:"):
-		return "Cleanup summary older than 48 hours · " + diskAlertScope(key)
+		return localized("disk.alert.summary_stale", diskAlertScope(key))
 	case strings.HasPrefix(key, "consecutive-lock-skips:"):
-		return "Two consecutive lock skips · " + diskAlertScope(key)
+		return localized("disk.alert.lock_skips", diskAlertScope(key))
 	case key == "approvals-pending":
-		return "Disk approvals pending longer than 24 hours"
+		return localized("disk.alert.approvals_pending")
 	case key == "truncated-scan" || key == "truncated-safe-scan":
-		return "Disk scan truncated"
+		return localized("disk.alert.scan_truncated")
 	case strings.HasPrefix(key, "delivery-failed:"):
-		return "Critical alert delivery delayed"
+		return localized("disk.alert.delivery_delayed")
 	default:
-		return "Disk alert"
+		return localized("disk.alert.other")
 	}
 }
-func diskAlertScope(key string) string {
+func diskAlertScope(key string) displayText {
 	if strings.HasSuffix(key, ":root") {
-		return "root scope"
+		return localized("disk.scope.root")
 	}
-	return "user scope"
+	return localized("disk.scope.user")
 }

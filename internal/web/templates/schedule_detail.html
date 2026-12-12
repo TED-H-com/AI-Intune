@@ -1,5 +1,5 @@
 {{define "schedule_detail.html"}}{{template "head" .}}{{$v := .Schedules}}{{$s := $v.Selected}}{{$l := .Locale}}
-<div class="page-heading"><div><h1>{{$s.Name}}</h1><p><code>{{$s.ScriptID}}</code> · <span class="mono">{{$s.ExecutionMode}}</span>{{if eq $s.ExecutionMode "write"}} · ⚠ {{$l.T "schedules.write_admin"}}{{end}}</p></div><a class="button secondary" href="/tenant/schedules">{{$l.T "schedules.all"}}</a>{{if $v.Manage}}<a class="button" href="/tenant/schedules/{{$s.ID}}/edit">{{$l.T "schedules.edit"}}</a>{{end}}</div>
+<div class="page-heading"><div><h1>{{$s.Name}}</h1><p><code>{{$s.ScriptID}}</code> · {{$l.Text (scheduleModeText $s.ExecutionMode)}}{{if eq $s.ExecutionMode "write"}} · ⚠ {{$l.T "schedules.write_admin"}}{{end}}</p></div><a class="button secondary" href="/tenant/schedules">{{$l.T "schedules.all"}}</a>{{if $v.Manage}}<a class="button" href="/tenant/schedules/{{$s.ID}}/edit">{{$l.T "schedules.edit"}}</a>{{end}}</div>
 <div class="panel"><h2>{{$l.T "schedules.detail.definition"}}</h2><dl class="facts">
 <dt>{{$l.T "schedules.detail.targets"}}</dt><dd>{{$l.Text $s.TargetsLabel}}</dd>
 <dt>{{$l.T "schedules.detail.when"}}</dt><dd><code>{{$s.Cron}}</code> · {{$s.TZ}}</dd>

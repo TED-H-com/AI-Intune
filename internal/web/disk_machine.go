@@ -18,13 +18,14 @@ type diskMachinePage struct {
 	Policies        []store.OpsPolicy
 	Schedules       []store.Schedule
 	History         []operator.JobSummary
-	Review          string
-	Request         string
-	Digest          string
-	Key             string
-	ReadOnly        bool
-	Reports         []store.DiskReportSummary
-	Operation       string
+	// Review names the reviewed operation; an empty ID means no review.
+	Review    localizedText
+	Request   string
+	Digest    string
+	Key       string
+	ReadOnly  bool
+	Reports   []store.DiskReportSummary
+	Operation string
 }
 
 func (p *diskMachinePage) ScheduleActions(v store.Schedule) bool {
@@ -79,7 +80,7 @@ func (s *Server) diskMachine(w http.ResponseWriter, r *http.Request) {
 		}
 		canary[scope] = v
 	}
-	s.render(w, r, "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{MonitorOnly: s.store.MachineExecutionAllowed(status.MachineID) != nil, Status: status, Canary: canary, Policies: policies, Schedules: schedules, History: history.Items, Reports: reports}})
+	s.render(w, r, "disk_machine.html", page{Title: "Disk", TitleText: localized("disk.heading", status.MachineID), DiskMachine: &diskMachinePage{MonitorOnly: s.store.MachineExecutionAllowed(status.MachineID) != nil, Status: status, Canary: canary, Policies: policies, Schedules: schedules, History: history.Items, Reports: reports}})
 }
 func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -170,7 +171,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Request key", err)
 			return
 		}
-		s.render(w, r, "disk_machine.html", page{Title: "Review scheduled cleanup", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: "Run scheduled disk job now", Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
+		s.render(w, r, "disk_machine.html", page{Title: "Review scheduled cleanup", TitleText: localized("disk.title.run_now"), DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: localized("disk.op.run_now"), Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
 		return
 	}
 
@@ -221,9 +222,9 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 		view.Request = string(raw)
 		view.Digest = out.PreviewDigest
 		view.Operation = "script"
-		view.Review = "Run safe cleanup"
+		view.Review = localized("disk.op.cleanup")
 		if action == "deep" {
-			view.Review = "Run deep analysis (read only)"
+			view.Review = localized("disk.op.deep")
 		}
 	} else if action == "schedule" || action == "toggle" {
 		req := store.ScheduleRequest{Reason: r.PostForm.Get("reason")}
@@ -304,13 +305,13 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 		view.Request = string(raw)
 		view.Digest = out.PreviewDigest
 		view.Operation = op
-		view.Review = "Review disk schedule"
+		view.Review = localized("disk.op.schedule")
 		view.ReadOnly = out.Schedule.ExecutionMode == "read"
 	} else {
 		s.diskFormError(w, r, back)
 		return
 	}
-	s.render(w, r, "disk_machine.html", page{Title: "Review disk operation", DiskMachine: view})
+	s.render(w, r, "disk_machine.html", page{Title: "Review disk operation", TitleText: localized("disk.title.review"), DiskMachine: view})
 }
 func diskScheduleTarget(v store.Schedule, id string) bool {
 	return scriptcatalog.IsDisk(v.ScriptID) && len(v.Targets) == 1 && v.Targets[0] == id

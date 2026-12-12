@@ -383,7 +383,7 @@ func TestDiskMachineScreenshotFixtures(t *testing.T) {
 		view *diskMachinePage
 	}{
 		{"disk-machine", &diskMachinePage{Status: status, Policies: []store.OpsPolicy{{ID: "disk-default", Revision: 1}}, Schedules: []store.Schedule{{ID: "schedule-fixture", Name: "safe-disk-user", Cron: "17 3 * * *", Enabled: true, Revision: 1, LastJobIDs: []string{"job-fixture"}}}}},
-		{"disk-cleanup-review", &diskMachinePage{Status: status, Review: "Run safe cleanup", Request: `{"scope":"user","policy_id":"disk-default","machine_id":"machine-fixture"}`, Digest: "sha256:" + strings.Repeat("a", 64), Key: "fixture-key", Operation: "script"}},
+		{"disk-cleanup-review", &diskMachinePage{Status: status, Review: localized("disk.op.cleanup"), Request: `{"scope":"user","policy_id":"disk-default","machine_id":"machine-fixture"}`, Digest: "sha256:" + strings.Repeat("a", 64), Key: "fixture-key", Operation: "script"}},
 	} {
 		w := httptest.NewRecorder()
 		s.render(w, r, "disk_machine.html", page{Title: "Disk", DiskMachine: f.view})
@@ -458,13 +458,13 @@ func TestDiskMachinePolishedSizesBadgesAndEmptyStates(t *testing.T) {
 	evidence.Summary.Categories = map[string]maintenance.SummaryCategory{"uv": {Status: "skipped", Note: "cache lock held"}, "npm": {Status: "ok"}, "docker": {Status: "error"}}
 	status.LastSafeTier, status.Preview = evidence, evidence
 	status.WritesEnabled = true
-	for _, review := range []string{"", "Run safe cleanup"} {
+	for _, review := range []localizedText{{}, localized("disk.op.cleanup")} {
 		w := httptest.NewRecorder()
 		s.render(w, r, "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: status, Policies: []store.OpsPolicy{{ID: "disk-default", Revision: 1}}, Review: review}})
 		body := w.Body.String()
 		for _, want := range []string{`title="1073741824 bytes">1.0 GiB`, `title="1048576 bytes">1.0 MiB`, `title="2048 bytes">2.0 KiB`, `disk-badge disk-ok`, `disk-badge disk-skipped`, `disk-badge disk-error`, `<fieldset>`, `disk-button-row`} {
 			if !strings.Contains(body, want) {
-				t.Fatalf("review %q lacks %s", review, want)
+				t.Fatalf("review %q lacks %s", review.ID, want)
 			}
 		}
 	}

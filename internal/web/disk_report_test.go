@@ -30,7 +30,7 @@ func TestDeepDiskScreenshotFixtures(t *testing.T) {
 		p              page
 	}{
 		{"disk-deep-analysis", "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: status, Policies: []store.OpsPolicy{{ID: "disk-default", Revision: 1}}, Reports: []store.DiskReportSummary{report.DiskReportSummary}}}},
-		{"disk-deep-review", "disk_machine.html", page{Title: "Review deep analysis", DiskMachine: &diskMachinePage{Status: status, ReadOnly: true, Review: "Run deep analysis (read only)", Request: `{"script_id":"disk-deep-report-v1","targets":["machine-fixture"]}`, Digest: report.Digest, Key: "fixture-key", Operation: "script"}}},
+		{"disk-deep-review", "disk_machine.html", page{Title: "Review deep analysis", DiskMachine: &diskMachinePage{Status: status, ReadOnly: true, Review: localized("disk.op.deep"), Request: `{"script_id":"disk-deep-report-v1","targets":["machine-fixture"]}`, Digest: report.Digest, Key: "fixture-key", Operation: "script"}}},
 		{"disk-report-viewer", "disk_report.html", page{Title: "Deep disk analysis", DiskReport: &diskReportView{Report: report}}},
 	}
 	for _, f := range fixtures {
