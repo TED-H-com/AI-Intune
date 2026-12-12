@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+## [v0.1.0] - 2026-12-12
+
+The first release of AI-Intune.
+
 ### Added
 
 - Hub, Agent, and operator CLI for a self-hosted fleet of AI CLI hosts on Linux `amd64` and `arm64`, with macOS and Windows Agents.
@@ -72,3 +76,6 @@ The release workflow reads that section as the release notes, so keep the headin
 - The enrollment page no longer lists the Hub's own unnamed tailnet node as a device to enroll (#211).
 - Stale counts, package lists, and links in the docs (#194).
 - A deployment create preview for a channel no longer fails when one machine reports a malformed Node version. That machine is excluded as `unknown_node`, and the rest of the channel is planned. Retry previews behave the same (#233).
+
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.0...HEAD
+[v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0
