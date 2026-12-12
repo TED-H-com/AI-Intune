@@ -85,7 +85,7 @@ func (s *Server) configuration(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	board, err := s.operator.SettingBoard()
 	if err != nil {
-		s.fail(w, "讀取裝置組態失敗", err)
+		s.fail(w, r, "讀取裝置組態失敗", err)
 		return
 	}
 	view := &configurationPageView{

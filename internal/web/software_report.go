@@ -93,7 +93,7 @@ func (s *Server) softwareReportCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.SoftwareReportCSV(report), "產生軟體清查 CSV 失敗")
+	s.writeReportCSV(w, r, operator.SoftwareReportCSV(report), "產生軟體清查 CSV 失敗")
 }
 
 func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (operator.SoftwareReport, bool) {
@@ -107,7 +107,7 @@ func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (ope
 			http.Error(w, "機隊現在的狀態產不出軟體清查。", http.StatusBadRequest)
 			return operator.SoftwareReport{}, false
 		}
-		s.fail(w, "讀取軟體清查失敗", err)
+		s.fail(w, r, "讀取軟體清查失敗", err)
 		return operator.SoftwareReport{}, false
 	}
 	return report, true

@@ -33,7 +33,7 @@ func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request) {
 	access := accessFromRequest(r)
 	result, err := s.operator.ListStaleMachineCandidates(now, cursor, func(string) bool { return access.CanView })
 	if err != nil {
-		s.fail(w, "讀取名冊整理失敗", err)
+		s.fail(w, r, "讀取名冊整理失敗", err)
 		return
 	}
 	view := &lifecyclePageView{Rows: []lifecyclePageRow{}, Continued: cursor != "", Truncated: result.Truncated, Limit: result.Limit}

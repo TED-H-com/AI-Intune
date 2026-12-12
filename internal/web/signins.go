@@ -47,12 +47,12 @@ func (s *Server) signinRoutes(mux *http.ServeMux) []string {
 func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !accessFromRequest(r).CanView {
-		http.Error(w, "View access required", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.view"))
 		return
 	}
 	groups, e := s.operator.Signins()
 	if e != nil {
-		http.Error(w, "Sign-ins are unavailable", 500)
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
 		return
 	}
 	if r.URL.Path == "/v1/operator/signins" {
@@ -83,7 +83,7 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sessions, e := s.store.SigninSessions()
 	if e != nil {
-		http.Error(w, "Sign-ins are unavailable", 500)
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
 		return
 	}
 	for _, v := range sessions {
@@ -100,32 +100,32 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		view.Sessions = append(view.Sessions, signinSessionView{v, s.store.DisplayName(v.MachineID), u, active, monitorOnly})
 	}
-	s.render(w, r, "signins.html", page{Title: "Sign-ins", Nav: "signins", Signins: view})
+	s.render(w, r, "signins.html", page{Title: "Sign-ins", TitleText: localized("signins.title"), Nav: "signins", Signins: view})
 }
 func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !humanWebAdmin(r) {
-		http.Error(w, "Admin access required", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.refusal.admin_session"))
 		return
 	}
 	p, _ := operatorauth.PrincipalFromContext(r.Context())
 	if p.AuthMethod == operatorauth.AuthMethodLocalAccountSession && !p.ActionMFAAuthorized && !operatorauth.MFAWithin(p.MFAVerifiedAt, time.Now(), operatorauth.DangerousMFAWindow) {
-		http.Error(w, "Confirm your identity with fresh MFA first", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.mfa"))
 		return
 	}
 	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" {
-		http.Error(w, "Same-origin form required", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.same_origin"))
 		return
 	}
 	if !operatorWebForm(w, r, map[string]bool{"target": true}, "target", "session", "signin_code", "channel") {
-		http.Error(w, "Invalid sign-in form", 400)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.form"))
 		return
 	}
 	a := store.AuditEntry{}
 	operator.ApplyActor(&a, operator.ActorFromRequest(r, operator.SourceKindWeb))
 	if r.URL.Path == "/signins/notifications" {
 		if e := s.store.SetSigninNotificationChannel(r.Context(), r.PostForm.Get("channel"), a); e != nil {
-			http.Error(w, "Choose an available channel", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.channel"))
 			return
 		}
 	} else if r.URL.Path == "/signins/start" {
@@ -133,12 +133,12 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 		// never arbitrary commands, paths, CLI names or account-home directories.
 		targets := r.PostForm["target"]
 		if len(targets) == 0 || len(targets) > 50 {
-			http.Error(w, "Choose a machine", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.target"))
 			return
 		}
 		groups, e := s.operator.Signins()
 		if e != nil {
-			http.Error(w, "Sign-ins are unavailable", 500)
+			localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
 			return
 		}
 		for _, target := range targets {
@@ -148,7 +148,7 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 					if target == signinTarget(h) {
 						v, e := s.store.StartSignin(r.Context(), h.MachineID, h.CLI, h.Slot, a)
 						if e != nil {
-							http.Error(w, "A sign-in is already active or this machine cannot sign in from the Hub", 409)
+							localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.active"))
 							return
 						}
 						found = true
@@ -157,7 +157,7 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if !found {
-				http.Error(w, "Sign-in target not found; refresh this page", 400)
+				localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.target_missing"))
 				return
 			}
 		}
@@ -171,7 +171,7 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 		r.PostForm.Del("signin_code")
 		r.Form.Del("signin_code")
 		if e := s.store.SigninAction(r.Context(), id, op, code, a); e != nil {
-			http.Error(w, "This sign-in has ended or the code was already sent", 409)
+			localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.ended"))
 			return
 		}
 		sessions, _ := s.store.SigninSessions()
@@ -188,12 +188,45 @@ func signinTarget(h store.SigninHost) string {
 	return h.MachineID + ":" + h.CLI + ":" + string(rune('0'+h.Slot))
 }
 
-func signinLabel(state string) string {
-	labels := map[string]string{"pending": "Queued", "started": "Signing in", "waiting_for_code": "Waiting for your code", "submitted": "Code sent", "done": "Completed", "failed": "Could not sign in", "expired": "Timed out", "cancelled": "Cancelled", "ok": "Signed in", "expiring": "Expires soon", "logged_out": "Signed out", "failing": "Recent sign-in failure", "unknown": "Unknown"}
-	if label, ok := labels[state]; ok {
-		return label
+// signinLabelIDs name the catalog label of each sign-in session state and
+// account status.
+var signinLabelIDs = map[string]string{
+	"pending": "signins.state.pending", "started": "signins.state.started",
+	"waiting_for_code": "signins.state.waiting_for_code", "submitted": "signins.state.submitted",
+	"done": "signins.state.done", "failed": "signins.state.failed", "expired": "signins.state.expired",
+	"cancelled": "signins.state.cancelled", "ok": "signins.state.ok", "expiring": "signins.state.expiring",
+	"logged_out": "signins.state.logged_out", "failing": "signins.state.failing", "unknown": "signins.state.unknown",
+}
+
+func signinLabelID(state string) string {
+	if id, ok := signinLabelIDs[state]; ok {
+		return id
 	}
-	return "Unknown"
+	return "signins.state.unknown"
+}
+
+// signinReasonTexts translate the closed set of sentences the store records
+// as a sign-in session's reason.
+var signinReasonTexts = map[string]localizedText{
+	"Sign-in completed":                               localized("signins.reason.success"),
+	"The CLI could not complete sign-in":              localized("signins.reason.exit_failed"),
+	"Sign-in timed out":                               localized("signins.reason.timeout"),
+	"Sign-in cancelled":                               localized("signins.reason.cancelled"),
+	"Agent connection interrupted":                    localized("signins.reason.delivery_failed"),
+	"Four sign-ins are already running":               localized("signins.reason.limit"),
+	"The CLI could not be started":                    localized("signins.reason.start_failed"),
+	"Finish in a browser on that machine is required": localized("signins.reason.browser_required"),
+	"You are not logged into Antigravity":             localized("signins.reason.logged_out"),
+	"The CLI exited but no saved sign-in was found":   localized("signins.reason.not_configured"),
+}
+
+// signinReasonText is a session reason in the page's language. A sentence
+// outside the closed set shows as written on English pages.
+func signinReasonText(reason string) displayText {
+	if text, ok := signinReasonTexts[reason]; ok {
+		return text
+	}
+	return englishSourceText{reason, localized("signins.reason.other")}
 }
 
 func signinNeeds(status string) bool {

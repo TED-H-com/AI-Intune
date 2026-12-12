@@ -51,7 +51,7 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 			localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.query.cursor"))
 			return
 		}
-		s.fail(w, "讀取工作單帳本失敗", err)
+		s.fail(w, r, "讀取工作單帳本失敗", err)
 		return
 	}
 	view.Result = result

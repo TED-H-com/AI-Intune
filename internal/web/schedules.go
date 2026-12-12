@@ -130,7 +130,7 @@ func scheduleRefusal(headline localizedText, err error) (int, *actionStatus) {
 func (s *Server) scheduleBad(w http.ResponseWriter, r *http.Request) {
 	action := scheduleAuditAction(r)
 	if err := s.operator.RejectScheduleTransport(operator.ActorFromRequest(r, operator.SourceKindWeb), action); err != nil {
-		s.fail(w, "Audit", err)
+		s.fail(w, r, "Audit", err)
 		return
 	}
 	s.renderRefusal(w, r, http.StatusBadRequest, "", schedulesBack, localized("schedules.refusal.invalid_form"), localized("schedules.refusal.again"))
@@ -287,7 +287,7 @@ func (s *Server) scheduleActor(w http.ResponseWriter, r *http.Request, req store
 				auditErr = s.operator.RejectScheduleTransport(actor, scheduleAuditAction(r))
 			}
 			if auditErr != nil {
-				s.fail(w, "Audit", auditErr)
+				s.fail(w, r, "Audit", auditErr)
 			} else {
 				s.scheduleError(w, r, err)
 			}
@@ -300,7 +300,7 @@ func (s *Server) scheduleActor(w http.ResponseWriter, r *http.Request, req store
 	if write {
 		if !p.Has(operatorauth.Admin) {
 			if err := s.operator.RejectScheduleTransport(actor, scheduleAuditAction(r)); err != nil {
-				s.fail(w, "Audit", err)
+				s.fail(w, r, "Audit", err)
 				return actor, false
 			}
 			s.renderRefusal(w, r, http.StatusForbidden, "", schedulesBack, localized("schedules.refusal.admin"), localized("schedules.refusal.write"))
@@ -365,7 +365,7 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := operator.NewIdempotencyKey("web-schedule")
 	if err != nil {
-		s.fail(w, "Request key", err)
+		s.fail(w, r, "Request key", err)
 		return
 	}
 	raw, _ := json.Marshal(req)
@@ -501,7 +501,7 @@ func (s *Server) scheduleRunNow(w http.ResponseWriter, r *http.Request) {
 		}
 		key, err := operator.NewIdempotencyKey("web-schedule-now")
 		if err != nil {
-			s.fail(w, "Request key", err)
+			s.fail(w, r, "Request key", err)
 			return
 		}
 		s.scheduleRender(w, r, http.StatusOK, "schedule_preview.html", &schedulePage{Confirm: true, RunNow: true, Edit: store.ScheduleRequest{ID: id, Name: v.Name}, Key: key})
@@ -561,7 +561,7 @@ func (s *Server) scheduleReauthenticate(w http.ResponseWriter, r *http.Request) 
 			action = store.AuditScheduleRunNow
 		}
 		if auditErr := s.operator.RejectScheduleTransport(actor, action); auditErr != nil {
-			s.fail(w, "Audit", auditErr)
+			s.fail(w, r, "Audit", auditErr)
 			return false
 		}
 		status, result := scheduleRefusal(localized("schedules.refusal.failed"), err)

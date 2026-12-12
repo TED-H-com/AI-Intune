@@ -359,7 +359,7 @@ func TestDeploymentCreateWebPreviewApplyReplayAndVerifiedActor(t *testing.T) {
 	form := deploymentCreateApplyForm(t, preview.Body.String(), "canary", record.Version)
 	created := postForm(t, s, "/deployments", form)
 	if created.Code != http.StatusOK || created.Header().Get("Cache-Control") != "no-store" ||
-		!strings.Contains(created.Body.String(), "已建立 deployment") {
+		!showsEnglish(t, created.Body.String(), "deployment.done.create") {
 		t.Fatalf("create apply=%d cache=%q: %s", created.Code, created.Header().Get("Cache-Control"), created.Body.String())
 	}
 	var deploymentID, createdBy string
@@ -420,7 +420,7 @@ func TestDeploymentRetryWebUsesExactTerminalFailureSnapshot(t *testing.T) {
 	form := deploymentControlApplyForm(t, preview.Body.String(), "retry", "canary", record.Version)
 	result := postForm(t, s, "/deployments/"+parent.DeploymentID+"/retry", form)
 	if result.Code != http.StatusOK || result.Header().Get("Cache-Control") != "no-store" ||
-		!strings.Contains(result.Body.String(), "已 retry deployment") {
+		!showsEnglish(t, result.Body.String(), "deployment.done.retry") {
 		t.Fatalf("retry apply=%d cache=%q: %s", result.Code, result.Header().Get("Cache-Control"), result.Body.String())
 	}
 	parentAfter, err := st.Deployment(parent.DeploymentID)
@@ -527,7 +527,7 @@ func TestDeploymentAbandonWebRequiresTypedIDAndDoesNotNeedArtifactBytes(t *testi
 	}
 	result := postForm(t, s, "/deployments/"+parent.DeploymentID+"/abandon", form)
 	if result.Code != http.StatusOK || result.Header().Get("Cache-Control") != "no-store" ||
-		!strings.Contains(result.Body.String(), "已 abandon deployment") {
+		!showsEnglish(t, result.Body.String(), "deployment.done.abandon") {
 		t.Fatalf("abandon apply=%d cache=%q: %s", result.Code, result.Header().Get("Cache-Control"), result.Body.String())
 	}
 	if current, err := st.Deployment(parent.DeploymentID); err != nil || current.State != store.DeploymentFinished {
@@ -560,7 +560,7 @@ func TestDeploymentContinueWebRejectsStaleReview(t *testing.T) {
 	}
 	stale := postForm(t, s, "/deployments/"+parent.DeploymentID+"/continue", form)
 	if stale.Code != http.StatusPreconditionFailed || stale.Header().Get("Cache-Control") != "no-store" ||
-		!strings.Contains(stale.Body.String(), "preview") {
+		!showsEnglish(t, stale.Body.String(), "action.refusal.preview_stale") {
 		t.Fatalf("stale continue=%d cache=%q: %s", stale.Code, stale.Header().Get("Cache-Control"), stale.Body.String())
 	}
 	var after int

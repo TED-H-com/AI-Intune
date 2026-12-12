@@ -80,13 +80,13 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	} else {
 		ids, err := s.store.ReadinessMachineIDs()
 		if err != nil {
-			s.fail(w, "Unable to load readiness", err)
+			s.fail(w, r, "Unable to load readiness", err)
 			return
 		}
 		for _, machineID := range ids {
 			item, err := s.store.HostChecklist(machineID, time.Now().UTC())
 			if err != nil {
-				s.fail(w, "Unable to load readiness", err)
+				s.fail(w, r, "Unable to load readiness", err)
 				return
 			}
 			view.Items = append(view.Items, item)
@@ -100,7 +100,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	var err error
 	view.Fleet, err = s.store.FleetReadinessProfile()
 	if err != nil {
-		s.fail(w, "Unable to load fleet defaults", err)
+		s.fail(w, r, "Unable to load fleet defaults", err)
 		return
 	}
 	view.group()

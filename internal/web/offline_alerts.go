@@ -34,7 +34,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		settings, err := s.operator.OfflineAlertSettings()
 		if err != nil {
-			s.fail(w, "讀取離線通知設定失敗", err)
+			s.fail(w, r, "讀取離線通知設定失敗", err)
 			return
 		}
 		view.Settings = settings
@@ -57,7 +57,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 			}
 			key, err := operator.NewIdempotencyKey("web-offline-alerts")
 			if err != nil {
-				s.fail(w, "Unable to create request key", err)
+				s.fail(w, r, "Unable to create request key", err)
 				return
 			}
 			view = offlineAlertsPage{Settings: preview.Current, Preview: &preview, Reason: r.PostForm.Get("reason"), Key: key}
@@ -81,7 +81,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) offlineAlertFormError(w http.ResponseWriter, r *http.Request) {
 	if err := s.operator.RecordOfflineAlertTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb)); err != nil {
-		s.fail(w, "Unable to record offline alert settings rejection", err)
+		s.fail(w, r, "Unable to record offline alert settings rejection", err)
 		return
 	}
 	s.renderRefusal(w, r, http.StatusBadRequest, "", offlineAlertsBack, localized("schedules.offline.failed"), localized("schedules.offline.refusal.form"))

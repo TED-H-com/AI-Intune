@@ -334,21 +334,21 @@ func (s *Server) downloadAgentBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	file, got, err := inspectAgentBundle(s.agentBundles.dir, s.agentBundles.version, spec)
 	if err != nil {
-		http.Error(w, "Agent bootstrap 下載失敗", http.StatusServiceUnavailable)
+		localizedHTTPError(w, r, http.StatusServiceUnavailable, localized("errors.agent_bundle_unavailable"))
 		return
 	}
 	defer file.Close()
 	if got.SHA256 != want.SHA256 || got.SizeBytes != want.SizeBytes || got.Filename != want.Filename {
-		http.Error(w, "Agent bootstrap 下載失敗", http.StatusServiceUnavailable)
+		localizedHTTPError(w, r, http.StatusServiceUnavailable, localized("errors.agent_bundle_unavailable"))
 		return
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		http.Error(w, "Agent bootstrap 下載失敗", http.StatusServiceUnavailable)
+		localizedHTTPError(w, r, http.StatusServiceUnavailable, localized("errors.agent_bundle_unavailable"))
 		return
 	}
 	info, err := file.Stat()
 	if err != nil {
-		http.Error(w, "Agent bootstrap 下載失敗", http.StatusServiceUnavailable)
+		localizedHTTPError(w, r, http.StatusServiceUnavailable, localized("errors.agent_bundle_unavailable"))
 		return
 	}
 	w.Header().Set("Content-Type", "application/gzip")

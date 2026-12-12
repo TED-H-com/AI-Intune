@@ -131,7 +131,7 @@ func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 	if list.IsNew {
 		entries, readErr := artifact.ScanCatalog(s.artifactsDir)
 		if readErr != nil {
-			s.fail(w, "讀取 Hub artifact catalog 失敗", readErr)
+			s.fail(w, r, "讀取 Hub artifact catalog 失敗", readErr)
 			return
 		}
 		for _, entry := range entries {
@@ -156,7 +156,7 @@ func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 	}
 	items, total, err := s.operatorDeployments(now)
 	if err != nil {
-		s.fail(w, "讀取部署帳本失敗", err)
+		s.fail(w, r, "讀取部署帳本失敗", err)
 		return
 	}
 	// ⚠ 擋的是一張舊 finished 把仍在跑或暫停的部署推到第一屏下面。
@@ -276,12 +276,12 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "找不到這個 deployment。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, "讀取 deployment 失敗", err)
+		s.fail(w, r, "讀取 deployment 失敗", err)
 		return
 	}
 	events, err := s.store.HubEventsBetween(detail.Item.CreatedAt, now)
 	if err != nil {
-		s.fail(w, "讀取 deployment 期間的 Hub 日誌失敗", err)
+		s.fail(w, r, "讀取 deployment 期間的 Hub 日誌失敗", err)
 		return
 	}
 	dp := &deploymentPage{
@@ -294,7 +294,7 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 		dp.ShowCanarySilent = true
 		failures, err := s.deploymentCanarySilentFailures(detail, now)
 		if err != nil {
-			s.fail(w, "讀取 canary finished 之後的沉默失敗證據失敗", err)
+			s.fail(w, r, "讀取 canary finished 之後的沉默失敗證據失敗", err)
 			return
 		}
 		for _, failure := range failures {
@@ -840,7 +840,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "更新 cursor 不合法或不屬於目前 filter。", http.StatusBadRequest)
 			return
 		}
-		s.fail(w, "讀取 updates 原生模型失敗", err)
+		s.fail(w, r, "讀取 updates 原生模型失敗", err)
 		return
 	}
 	view := &updatesPage{

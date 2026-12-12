@@ -148,7 +148,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 	case "overview", "openclaw":
 		rows, err := s.openClawSurfaceRows()
 		if err != nil {
-			s.fail(w, "讀取 OpenClaw 應用事實失敗", err)
+			s.fail(w, r, "讀取 OpenClaw 應用事實失敗", err)
 			return
 		}
 		if view == "openclaw" {
@@ -175,7 +175,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 				Limit: operator.MaxArtifactReadLimit,
 			}, now)
 			if err != nil {
-				s.fail(w, "讀取 artifact catalog 失敗", err)
+				s.fail(w, r, "讀取 artifact catalog 失敗", err)
 				return
 			}
 			data.Artifacts = &result
@@ -186,28 +186,28 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 			Limit: store.MaxArtifactFetchReadLimit,
 		})
 		if err != nil {
-			s.fail(w, "讀取 artifact fetch operations 失敗", err)
+			s.fail(w, r, "讀取 artifact fetch operations 失敗", err)
 			return
 		}
 		data.Operations = projectArtifactFetchOperations(result)
 	case "store":
 		storeView, err := s.catalogStoreSurface(now)
 		if err != nil {
-			s.fail(w, "讀取 Standard Store 失敗", err)
+			s.fail(w, r, "讀取 Standard Store 失敗", err)
 			return
 		}
 		data.Store = storeView
 	case "profiles":
 		profilesView, err := s.catalogProfilesSurface(now)
 		if err != nil {
-			s.fail(w, "讀取 Profiles 失敗", err)
+			s.fail(w, r, "讀取 Profiles 失敗", err)
 			return
 		}
 		data.Profiles = profilesView
 	case "assignments":
 		assignmentsView, err := s.catalogAssignmentsSurface(now)
 		if err != nil {
-			s.fail(w, "讀取 Assignments 失敗", err)
+			s.fail(w, r, "讀取 Assignments 失敗", err)
 			return
 		}
 		data.Assignments = assignmentsView

@@ -188,7 +188,7 @@ func TestDiskApprovalWebDecisionsBindingsFiltersAndViewOnly(t *testing.T) {
 	a := createDiskWebApproval(t, s, st, "approval-example")
 	p := diskWebPrincipal(true, false, "")
 	w := diskWebRequest(t, s, "GET", diskApprovalsBack+"?state=pending", nil, p, false)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "approval-example") || !strings.Contains(w.Body.String(), "Approve · preview") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "approval-example") || !showsEnglish(t, w.Body.String(), "approvals.approve") {
 		t.Fatal(w.Body.String())
 	}
 	view := diskWebPrincipal(false, false, "")

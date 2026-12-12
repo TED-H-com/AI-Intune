@@ -60,7 +60,7 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	index, err := s.operator.ReportIndex(s.retentionPolicy, now)
 	if err != nil {
-		s.fail(w, "讀取報告清單失敗", err)
+		s.fail(w, r, "讀取報告清單失敗", err)
 		return
 	}
 	s.render(w, r, "reports.html", page{
@@ -90,7 +90,7 @@ func (s *Server) machineTimelineCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.MachineTimelineCSV(result), "產生單機事件時間軸 CSV 失敗")
+	s.writeReportCSV(w, r, operator.MachineTimelineCSV(result), "產生單機事件時間軸 CSV 失敗")
 }
 
 func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (operator.MachineTimelineResult, bool) {

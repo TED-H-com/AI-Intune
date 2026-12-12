@@ -1234,7 +1234,7 @@ func TestMachinePagePendingEnrollmentAmbiguityFailsClosed(t *testing.T) {
 
 	rec := doGet(t, s, "/machines/"+machineID)
 	if rec.Code != http.StatusInternalServerError ||
-		!strings.Contains(rec.Body.String(), "讀取 pending enrollment ticket 失敗") ||
+		!showsEnglish(t, rec.Body.String(), "errors.internal") ||
 		strings.Contains(rec.Body.String(), forgedHash) || strings.Contains(rec.Body.String(), "ambiguous pending enrollment token identity") {
 		t.Fatalf("ambiguous pending identity did not fail closed: status=%d body=%s", rec.Code, rec.Body.String())
 	}

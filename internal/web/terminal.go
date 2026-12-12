@@ -51,7 +51,7 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, "讀取終端失敗", err)
+		s.fail(w, r, "讀取終端失敗", err)
 		return
 	}
 	// Reject a segment the session grammar does not accept before it reaches
@@ -75,7 +75,7 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, "讀取終端失敗", err)
+		s.fail(w, r, "讀取終端失敗", err)
 		return
 	}
 	if session.MachineID != machine.MachineID || session.ClosedAt != nil ||

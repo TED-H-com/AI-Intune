@@ -103,7 +103,7 @@ func TestEnglishNavigationCoversEveryTitleAndLabel(t *testing.T) {
 	// The floor only proves the collector still finds the package's titles and
 	// labels. It moves down as pages take their titles from the catalog
 	// (TitleText), which TestMessageCatalog checks instead.
-	if len(exprs) < 150 || candidates < 200 {
+	if len(exprs) < 150 || candidates < 175 {
 		t.Errorf("collected %d expressions and checked %d candidate strings", len(exprs), candidates)
 	}
 }

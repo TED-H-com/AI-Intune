@@ -309,12 +309,12 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	status, err := s.operator.RetentionStatus(s.retentionPolicy, now)
 	if err != nil {
-		s.fail(w, "讀取維護狀態失敗", err)
+		s.fail(w, r, "讀取維護狀態失敗", err)
 		return
 	}
 	restoreOperations, err := s.operator.RestoreDrillOperations(5)
 	if err != nil {
-		s.fail(w, "讀取還原演練狀態失敗", err)
+		s.fail(w, r, "讀取還原演練狀態失敗", err)
 		return
 	}
 	restoreActive := false
@@ -325,7 +325,7 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 	}
 	diskClean, err := s.operator.DiskCleanSummaries(now)
 	if err != nil {
-		s.fail(w, "讀取磁碟清理狀態失敗", err)
+		s.fail(w, r, "讀取磁碟清理狀態失敗", err)
 		return
 	}
 	s.render(w, r, "maintenance.html", page{
@@ -347,7 +347,7 @@ func (s *Server) restoreDrillOperation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, "讀取還原演練 operation 失敗", err)
+		s.fail(w, r, "讀取還原演練 operation 失敗", err)
 		return
 	}
 	s.render(w, r, "maintenance_restore_drill_operation.html", page{
@@ -360,7 +360,7 @@ func (s *Server) restoreDrillOperation(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tailnetSettings(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.Tailnet(r.Context(), time.Now().UTC())
 	if err != nil {
-		s.fail(w, "讀取 Tailnet 狀態失敗", err)
+		s.fail(w, r, "讀取 Tailnet 狀態失敗", err)
 		return
 	}
 	s.render(w, r, "tailnet.html", page{
@@ -377,17 +377,17 @@ func (s *Server) enrollment(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	machines, err := s.operator.ListMachines(now)
 	if err != nil {
-		s.fail(w, "讀取機器名冊失敗", err)
+		s.fail(w, r, "讀取機器名冊失敗", err)
 		return
 	}
 	ov, ok := machines.StoreOverview()
 	if !ok {
-		s.fail(w, "讀取機器名冊失敗", errors.New("operator machine overview bridge unavailable"))
+		s.fail(w, r, "讀取機器名冊失敗", errors.New("operator machine overview bridge unavailable"))
 		return
 	}
 	limit, err := s.operator.EnrollmentLimit(now)
 	if err != nil {
-		s.fail(w, "讀取註冊上限失敗", err)
+		s.fail(w, r, "讀取註冊上限失敗", err)
 		return
 	}
 	s.render(w, r, "enrollment.html", page{
@@ -1026,7 +1026,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/machines" {
 		machineRequest, err = parseMachineIndexRequest(r)
 		if err != nil {
-			http.Error(w, "裝置查詢無效，請重新選擇篩選條件", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.devices_query"))
 			return
 		}
 	}
@@ -1037,12 +1037,12 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		machines, err = s.operator.ListMachines(now)
 	}
 	if err != nil {
-		s.fail(w, "讀取機隊狀態失敗", err)
+		s.fail(w, r, "讀取機隊狀態失敗", err)
 		return
 	}
 	ov, ok := machines.StoreOverview()
 	if !ok {
-		s.fail(w, "讀取機隊狀態失敗", errors.New("operator machine overview bridge unavailable"))
+		s.fail(w, r, "讀取機隊狀態失敗", errors.New("operator machine overview bridge unavailable"))
 		return
 	}
 	displayNames := machineDisplayNameProjection(ov)
@@ -1289,12 +1289,12 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		result, err := s.operator.MachineSafe(r.PathValue("id"), time.Now().UTC())
 		if err != nil {
-			http.Error(w, "Machine unavailable", http.StatusNotFound)
+			localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
 			return
 		}
 		raw, err := json.MarshalIndent(result, "", "  ")
 		if err != nil {
-			s.fail(w, "Unable to render bot view", err)
+			s.fail(w, r, "Unable to render bot view", err)
 			return
 		}
 		s.render(w, r, "machine_bot.html", page{Title: "Bot view", BotJSON: string(raw)})
@@ -1304,22 +1304,22 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	machine, err := s.operator.MachineDetail(r.PathValue("id"), now)
 	if err != nil {
-		http.Error(w, "名冊上沒有這台機器。", http.StatusNotFound)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
 		return
 	}
 	connect, err := s.operator.MachineConnect(machine)
 	if err != nil {
-		s.fail(w, "讀取 BAT 連線座標失敗", err)
+		s.fail(w, r, "讀取 BAT 連線座標失敗", err)
 		return
 	}
 	lifecycle, err := s.operator.MachineLifecycle(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "讀取機器 lifecycle 失敗", err)
+		s.fail(w, r, "讀取機器 lifecycle 失敗", err)
 		return
 	}
 	machineView, err := machinePageMachineFrom(machine, lifecycle)
 	if err != nil {
-		s.fail(w, "讀取機器名冊欄位失敗", err)
+		s.fail(w, r, "讀取機器名冊欄位失敗", err)
 		return
 	}
 	// Detail and evidence share one evaluation cutoff, but this composition is
@@ -1329,7 +1329,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		MachineID: machine.Item.MachineID,
 	}, now)
 	if err != nil {
-		s.fail(w, "讀取機器文字證據失敗", err)
+		s.fail(w, r, "讀取機器文字證據失敗", err)
 		return
 	}
 	var pendingEnrollment *operator.EnrollTokenStatusResult
@@ -1340,7 +1340,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrEnrollTokenNotPending):
 		// No unused ticket is the normal state after enrollment or revocation.
 	default:
-		s.fail(w, "讀取 pending enrollment ticket 失敗", err)
+		s.fail(w, r, "讀取 pending enrollment ticket 失敗", err)
 		return
 	}
 	journals := make(map[string]operator.MachineJournal, len(evidence.Journals.Items))
@@ -1352,13 +1352,13 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		Limit:     10,
 	}, now)
 	if err != nil {
-		s.fail(w, "讀取機器工作單失敗", err)
+		s.fail(w, r, "讀取機器工作單失敗", err)
 		return
 	}
 	access := accessFromRequest(r)
 	assignedUser, err := s.operator.MachineAssignedUser(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "讀取指派使用者失敗", err)
+		s.fail(w, r, "讀取指派使用者失敗", err)
 		return
 	}
 	principal, _ := operatorauth.PrincipalFromContext(r.Context())
@@ -1370,14 +1370,14 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		TerminalLinked:        s.terminalLinks != nil && s.terminalLinks.HasLink(machine.Item.MachineID),
 	})
 	if err != nil {
-		s.fail(w, "讀取裝置動作目錄失敗", err)
+		s.fail(w, r, "讀取裝置動作目錄失敗", err)
 		return
 	}
 	assignedUser.UserLogin = assignedUserName(assignedUser.UserID, assignedUser.UserLogin)
 	directory := s.assignedUserDirectoryForRequest(r, s.tailnet.Get(r.Context()))
 	channelKey, err := operator.NewIdempotencyKey("web-machine-channel")
 	if err != nil {
-		s.fail(w, "產生 channel 表單 request key 失敗", err)
+		s.fail(w, r, "產生 channel 表單 request key 失敗", err)
 		return
 	}
 	var terminalOpen *machineTerminalOpen
@@ -1387,7 +1387,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		}
 		terminalKey, keyErr := operator.NewIdempotencyKey("web-machine-terminal")
 		if keyErr != nil {
-			s.fail(w, "產生終端表單 request key 失敗", keyErr)
+			s.fail(w, r, "產生終端表單 request key 失敗", keyErr)
 			return
 		}
 		terminalOpen = &machineTerminalOpen{
@@ -1408,27 +1408,27 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	}
 	growth, err := s.operator.DiskGrowthRead(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "disk growth", err)
+		s.fail(w, r, "disk growth", err)
 		return
 	}
 	loopItems, err := s.store.LoopEpisodes(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "Unable to load loop episodes", err)
+		s.fail(w, r, "Unable to load loop episodes", err)
 		return
 	}
 	oomKills, err := s.operator.MachineOOMKills(machine.Item.MachineID, now)
 	if err != nil {
-		s.fail(w, "Read OOM evidence", err)
+		s.fail(w, r, "Read OOM evidence", err)
 		return
 	}
 	checklist, err := s.store.HostChecklist(machine.Item.MachineID, time.Now().UTC())
 	if err != nil {
-		s.fail(w, "Unable to load readiness", err)
+		s.fail(w, r, "Unable to load readiness", err)
 		return
 	}
 	disks, err := s.store.MachineDisks(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "Unable to load disks", err)
+		s.fail(w, r, "Unable to load disks", err)
 		return
 	}
 	owner := ""
@@ -1438,12 +1438,12 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	principal, _ = operatorauth.PrincipalFromContext(r.Context())
 	checks, err := s.operator.MachineReadReports(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "Read checks", err)
+		s.fail(w, r, "Read checks", err)
 		return
 	}
 	policy, err := s.operator.MachineExecutionPolicy(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, "Read machine profile", err)
+		s.fail(w, r, "Read machine profile", err)
 		return
 	}
 	monitorOnly := policy.Mode != "managed"
@@ -1522,7 +1522,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, "讀取工作單失敗", err)
+		s.fail(w, r, "讀取工作單失敗", err)
 		return
 	}
 	evidence, err := s.operator.JobEvidence(operator.JobEvidenceRequest{JobID: r.PathValue("id")}, now)
@@ -1535,7 +1535,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, "讀取工作單證據失敗", err)
+		s.fail(w, r, "讀取工作單證據失敗", err)
 		return
 	}
 	view := &jobPage{
@@ -1556,7 +1556,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	if accessFromRequest(r).CanOperate {
 		verifiers, err := s.operator.Verifiers()
 		if err != nil {
-			s.fail(w, "讀取 verifier 名冊失敗", err)
+			s.fail(w, r, "讀取 verifier 名冊失敗", err)
 			return
 		}
 		for _, verifier := range verifiers.Verifiers {
@@ -1682,10 +1682,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		}
 	}
 	data.Locale = navigationLocaleFor(r, name, data.Title, data.TitleText)
-	if data.Action != nil && data.Action.Status == nil {
-		// The handler passed Traditional Chinese text, not catalog messages.
-		data.Locale.ContentTag = string(navigationLocaleTraditionalChinese)
-	}
 	if data.DiskMachine != nil {
 		t := &data.DiskMachine.Status.Thresholds
 		defaults := store.DefaultDiskPolicy().Thresholds
@@ -2073,9 +2069,11 @@ func detailIDFromBack(back, prefix string) string {
 	return id
 }
 
-func (s *Server) fail(w http.ResponseWriter, msg string, err error) {
+// fail answers a request the Hub could not serve. The body is one generic
+// sentence in the request's language; the log keeps msg and err.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, msg string, err error) {
 	log.Printf("%s：%v", msg, err)
-	http.Error(w, msg, http.StatusInternalServerError)
+	localizedHTTPError(w, r, http.StatusInternalServerError, localized("errors.internal"))
 }
 
 func dedupe(in []string) []string {
@@ -2134,17 +2132,23 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
-	"readinessLines":  func(v []string) string { return strings.Join(v, "\n") },
-	"signinLabel":     signinLabel,
-	"signinBulk":      func(cli string) bool { return cli == "codex" || cli == "agy" || cli == "claude" || cli == "gh" },
-	"signinTarget":    signinTarget,
-	"signinSupported": store.SigninSupported,
-	"signinNeeds":     signinNeeds,
-	"signinGroupData": func(g store.SigninGroup, manage bool) any {
+	"readinessLines":        func(v []string) string { return strings.Join(v, "\n") },
+	"signinLabelID":         signinLabelID,
+	"signinReasonText":      signinReasonText,
+	"approvalStates":        approvalStates,
+	"approvalOperations":    approvalOperations,
+	"approvalStateLabelID":  approvalStateLabelID,
+	"approvalOperationText": approvalOperationText,
+	"signinBulk":            func(cli string) bool { return cli == "codex" || cli == "agy" || cli == "claude" || cli == "gh" },
+	"signinTarget":          signinTarget,
+	"signinSupported":       store.SigninSupported,
+	"signinNeeds":           signinNeeds,
+	"signinGroupData": func(g store.SigninGroup, manage bool, locale navigationLocaleView) any {
 		return struct {
 			Group  store.SigninGroup
 			Manage bool
-		}{g, manage}
+			Locale navigationLocaleView
+		}{g, manage, locale}
 	},
 	"readinessStatus": func(v string) string {
 		switch v {

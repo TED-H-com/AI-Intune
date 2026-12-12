@@ -167,7 +167,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 		}
 		key, err := operator.NewIdempotencyKey("web-disk-now")
 		if err != nil {
-			s.fail(w, "Request key", err)
+			s.fail(w, r, "Request key", err)
 			return
 		}
 		s.render(w, r, "disk_machine.html", page{Title: "Review scheduled cleanup", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: "Run scheduled disk job now", Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
@@ -186,7 +186,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 	args, _ := json.Marshal(map[string]string{"scope": scope, "policy_id": policy.ID, "policy_digest": policy.Digest})
 	key, err := operator.NewIdempotencyKey("web-disk")
 	if err != nil {
-		s.fail(w, "Request key", err)
+		s.fail(w, r, "Request key", err)
 		return
 	}
 	view := &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, Key: key}

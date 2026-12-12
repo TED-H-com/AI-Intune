@@ -55,6 +55,11 @@ var localizedTemplates = map[string]bool{
 	"verifier_revoke_review.html":    true,
 	"verifier_credential.html":       true,
 
+	"disk_approvals.html":   true,
+	"execution_policy.html": true,
+	"signins.html":          true,
+	"tickets.html":          true,
+
 	"compliance.html":                      true,
 	"compliance_policy_review.html":        true,
 	"compliance_assignment_review.html":    true,
@@ -514,23 +519,23 @@ func localizeSubNavigation(nav *subNavigation, locale navigationLocale) {
 func (s *Server) setNavigationLanguage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
-		http.Error(w, "導覽語言請求無效。", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, int64(navigationLanguageFormMaxBytes))
 	if err := r.ParseForm(); err != nil || len(r.PostForm) != 2 ||
 		len(r.PostForm["locale"]) != 1 || len(r.PostForm["return_to"]) != 1 {
-		http.Error(w, "導覽語言請求無效。", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
 		return
 	}
 	locale, ok := parseNavigationLocale(r.PostForm.Get("locale"))
 	if !ok {
-		http.Error(w, "不支援的導覽語言。", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_unsupported"))
 		return
 	}
 	returnTarget, err := navigationReturnTarget(r.PostForm.Get("return_to"))
 	if err != nil {
-		http.Error(w, "導覽語言請求無效。", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{

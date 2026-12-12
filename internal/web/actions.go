@@ -995,25 +995,6 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 	http.Redirect(w, r, "/machines/"+id+"?section=actions#actions", http.StatusSeeOther)
 }
 
-// renderActionStatus is the page for handlers that still pass Traditional
-// Chinese text instead of catalog messages.
-//
-// ⚠ 不用 http.Error：那會給一個沒有導覽、沒有回頭路的白畫面，
-// 而人在那個畫面上唯一會做的事是按上一頁然後再按一次同一個按鈕。
-func (s *Server) renderActionStatus(w http.ResponseWriter, r *http.Request, status int,
-	subject, headline, detail, back string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: actionNav(back),
-		Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{
-			Subject: subject, Headline: headline, Detail: detail, Back: back,
-			BackLabel: actionBackLabel(back),
-		},
-	})
-}
-
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
@@ -1076,8 +1057,6 @@ type actionResult struct {
 	Subject, Back string
 	Changed       bool
 	Status        *actionStatus
-
-	Headline, Detail, BackLabel string
 }
 
 type actionStatus struct {
@@ -1171,38 +1150,41 @@ func actionBackText(back string) localizedText {
 	}
 }
 
-// actionBackLabel is actionBackText in Traditional Chinese, for handlers that
-// pass Traditional Chinese text.
-func actionBackLabel(back string) string {
-	label, _ := navigationLocaleTraditionalChinese.text(actionBackText(back).ID)
-	return label
-}
-
 // operatorRefusalTexts says, for each refusal the enrollment and verifier
 // handlers can get from the operator service, what happened and the next step.
 var operatorRefusalTexts = map[string]localizedText{
-	store.OperatorCodeBadDisplayName:              localized("action.refusal.display_name"),
-	store.OperatorCodeBadTTL:                      localized("action.refusal.preview_stale"),
-	store.OperatorCodePreviewStale:                localized("action.refusal.preview_stale"),
-	store.OperatorCodePreconditionFailed:          localized("action.refusal.preview_stale"),
-	store.OperatorCodePreviewRequired:             localized("action.refusal.incomplete"),
-	store.OperatorCodeIdempotencyKeyRequired:      localized("action.refusal.incomplete"),
-	store.OperatorCodeRequestDigestRequired:       localized("action.refusal.incomplete"),
-	store.OperatorCodeIdempotencyConflict:         localized("action.refusal.idempotency_conflict"),
-	store.OperatorCodeReasonRequired:              localized("action.refusal.reason"),
-	store.OperatorCodeEnrollmentLimitReached:      localized("action.refusal.limit_reached"),
-	store.OperatorCodeEnrollmentLimitInvalid:      localized("action.refusal.limit_invalid", operator.MaxEnrollmentLimitMachines),
-	store.OperatorCodeEnrollmentLimitPreviewStale: localized("action.refusal.limit_changed"),
-	store.OperatorCodeMachineNotFound:             localized("action.refusal.machine_not_found"),
-	store.OperatorCodeEnrollTokenNotPending:       localized("action.refusal.no_pending_ticket"),
-	store.OperatorCodePreconditionRequired:        localized("action.refusal.incomplete"),
-	store.OperatorCodeConfirmationMismatch:        localized("action.refusal.confirmation_mismatch"),
-	store.OperatorCodeVerifierInvalid:             localized("verifiers.refusal.invalid"),
-	store.OperatorCodeVerifierDomainInvalid:       localized("verifiers.refusal.domain"),
-	store.OperatorCodeVerifierNameTaken:           localized("verifiers.refusal.name_taken"),
-	store.OperatorCodeVerifierNotFound:            localized("verifiers.refusal.not_found"),
-	store.OperatorCodeVerifierAlreadyRevoked:      localized("verifiers.refusal.already_revoked"),
-	store.OperatorCodeVerifierPreviewStale:        localized("action.refusal.preview_stale"),
+	store.OperatorCodeBadDisplayName:                 localized("action.refusal.display_name"),
+	store.OperatorCodeBadTTL:                         localized("action.refusal.preview_stale"),
+	store.OperatorCodePreviewStale:                   localized("action.refusal.preview_stale"),
+	store.OperatorCodePreconditionFailed:             localized("action.refusal.preview_stale"),
+	store.OperatorCodePreviewRequired:                localized("action.refusal.incomplete"),
+	store.OperatorCodeIdempotencyKeyRequired:         localized("action.refusal.incomplete"),
+	store.OperatorCodeRequestDigestRequired:          localized("action.refusal.incomplete"),
+	store.OperatorCodeIdempotencyConflict:            localized("action.refusal.idempotency_conflict"),
+	store.OperatorCodeReasonRequired:                 localized("action.refusal.reason"),
+	store.OperatorCodeEnrollmentLimitReached:         localized("action.refusal.limit_reached"),
+	store.OperatorCodeEnrollmentLimitInvalid:         localized("action.refusal.limit_invalid", operator.MaxEnrollmentLimitMachines),
+	store.OperatorCodeEnrollmentLimitPreviewStale:    localized("action.refusal.limit_changed"),
+	store.OperatorCodeMachineNotFound:                localized("action.refusal.machine_not_found"),
+	store.OperatorCodeEnrollTokenNotPending:          localized("action.refusal.no_pending_ticket"),
+	store.OperatorCodePreconditionRequired:           localized("action.refusal.incomplete"),
+	store.OperatorCodeConfirmationMismatch:           localized("action.refusal.confirmation_mismatch"),
+	store.OperatorCodeDeploymentPreviewStale:         localized("action.refusal.preview_stale"),
+	store.OperatorCodeDeploymentPreconditionFailed:   localized("deployment.refusal.changed"),
+	store.OperatorCodeDeploymentContinueRefused:      localized("deployment.blocker.failed_batch_requires_explicit_skip"),
+	store.OperatorCodeDeploymentNotFound:             localized("deployment.refusal.not_found"),
+	store.OperatorCodeDeploymentNotPaused:            localized("deployment.refusal.not_paused"),
+	store.OperatorCodeDeploymentActiveJobs:           localized("deployment.refusal.active_jobs"),
+	store.OperatorCodeDeploymentNoRetryTargets:       localized("deployment.blocker.no_terminal_failure_targets"),
+	store.OperatorCodeDeploymentNoIncludedTargets:    localized("deployment.refusal.no_targets"),
+	store.OperatorCodeDeploymentPromotionBlocked:     localized("deployment.refusal.promotion_blocked"),
+	store.OperatorCodeDeploymentConfirmationMismatch: localized("action.refusal.confirmation_mismatch"),
+	store.OperatorCodeVerifierInvalid:                localized("verifiers.refusal.invalid"),
+	store.OperatorCodeVerifierDomainInvalid:          localized("verifiers.refusal.domain"),
+	store.OperatorCodeVerifierNameTaken:              localized("verifiers.refusal.name_taken"),
+	store.OperatorCodeVerifierNotFound:               localized("verifiers.refusal.not_found"),
+	store.OperatorCodeVerifierAlreadyRevoked:         localized("verifiers.refusal.already_revoked"),
+	store.OperatorCodeVerifierPreviewStale:           localized("action.refusal.preview_stale"),
 
 	// Diagnostics and other job-creating flows.
 	store.OperatorCodeBadDiagnosticTimeout: localized("jobs.diagnostics.refusal.timeout_range",

@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -38,21 +37,21 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Cache-Control", "no-store")
 	request, reason, err := parseDeploymentCreateForm(w, r, false)
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusBadRequest, "deployment create",
-			"沒有建立 deployment preview", err.Error(), "/deployments?view=new")
+		s.renderRefusal(w, r, http.StatusBadRequest, "deployment create", "/deployments?view=new",
+			localized("deployment.refusal.create_preview"), deploymentFormRefusalText(err))
 		return
 	}
 	preview, err := s.operator.PreviewDeploymentCreateContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
 		s.renderDeploymentWebError(w, r, "create preview", "deployment create",
-			"沒有建立 deployment preview", "/deployments?view=new", err)
+			localized("deployment.refusal.create_preview"), "/deployments?view=new", err)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-deployment-create")
 	if err != nil {
 		log.Printf("deployment create preview failed to generate idempotency key: %v", err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, "deployment create",
-			"沒有建立 deployment preview", "無法產生這次確認所需的 request key。", "/deployments?view=new")
+		s.renderRefusal(w, r, http.StatusInternalServerError, "deployment create", "/deployments?view=new",
+			localized("deployment.refusal.create_preview"), localized("flows.refusal.request_key"))
 		return
 	}
 	s.render(w, r, "deployment_create_review.html", page{
@@ -81,11 +80,11 @@ func (s *Server) applyDeploymentCreate(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		s.renderDeploymentWebError(w, r, "create", "deployment create", "沒有建立 deployment",
+		s.renderDeploymentWebError(w, r, "create", "deployment create", localized("deployment.refusal.create"),
 			"/deployments?view=new", err)
 		return
 	}
-	s.renderDeploymentMutation(w, r, result, "已建立 deployment", "已確認原本的 deployment create 結果（replay）")
+	s.renderDeploymentMutation(w, r, result, "create")
 }
 
 func (s *Server) previewDeploymentContinue(w http.ResponseWriter, r *http.Request) {
@@ -108,19 +107,19 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Cache-Control", "no-store")
 	values, err := parseDeploymentWebForm(w, r, map[string]bool{"reason": true}, nil)
 	if err != nil {
-		s.renderActionStatus(w, r, http.StatusBadRequest, r.PathValue("id"),
-			"沒有建立 deployment action preview", err.Error(), "/deployments/"+r.PathValue("id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, r.PathValue("id"), "/deployments/"+r.PathValue("id"),
+			localized("deployment.refusal.action_preview"), deploymentFormRefusalText(err))
 		return
 	}
 	reason := strings.TrimSpace(values.Get("reason"))
 	if action == "skip_failed_batch" && reason == "" {
-		s.renderActionStatus(w, r, http.StatusBadRequest, r.PathValue("id"),
-			"沒有建立 skip failed batch preview", "skip failed batch 必須留下理由。", "/deployments/"+r.PathValue("id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, r.PathValue("id"), "/deployments/"+r.PathValue("id"),
+			localized("deployment.refusal.skip_preview"), localized("deployment.refusal.skip_reason"))
 		return
 	}
 	if len([]rune(reason)) > 500 {
-		s.renderActionStatus(w, r, http.StatusBadRequest, r.PathValue("id"),
-			"沒有建立 deployment action preview", "變更理由最多 500 bytes。", "/deployments/"+r.PathValue("id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, r.PathValue("id"), "/deployments/"+r.PathValue("id"),
+			localized("deployment.refusal.action_preview"), localized("deployment.refusal.reason_long"))
 		return
 	}
 	id, now := r.PathValue("id"), time.Now().UTC()
@@ -139,14 +138,14 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 	}
 	if err != nil {
 		s.renderDeploymentWebError(w, r, action+" preview", id,
-			"沒有建立 deployment action preview", "/deployments/"+id, err)
+			localized("deployment.refusal.action_preview"), "/deployments/"+id, err)
 		return
 	}
 	key, err := operator.NewIdempotencyKey("web-deployment-" + action)
 	if err != nil {
 		log.Printf("deployment %s preview failed to generate idempotency key: %v", action, err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, id,
-			"沒有建立 deployment action preview", "無法產生這次確認所需的 request key。", "/deployments/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, id, "/deployments/"+id,
+			localized("deployment.refusal.action_preview"), localized("flows.refusal.request_key"))
 		return
 	}
 	access := accessFromRequest(r)
@@ -223,24 +222,24 @@ func (s *Server) applyDeploymentControl(w http.ResponseWriter, r *http.Request, 
 	expectedRevision, err := parseCanonicalInt64(values.Get("expected_control_revision"), 0, 1<<62)
 	if err != nil {
 		s.rejectDeploymentWebForm(w, r, deploymentTransportRejectionAction(action), r.PathValue("id"),
-			errors.New("expected control revision 不合法"))
+			refuseDeploymentForm("deployment.form.revision"))
 		return
 	}
 	expectedOpened, err := parseCanonicalInt(values.Get("expected_opened_batch"), 0, 1<<30)
 	if err != nil {
 		s.rejectDeploymentWebForm(w, r, deploymentTransportRejectionAction(action), r.PathValue("id"),
-			errors.New("expected opened batch 不合法"))
+			refuseDeploymentForm("deployment.form.opened_batch"))
 		return
 	}
 	reason := strings.TrimSpace(values.Get("reason"))
 	if action == "skip_failed_batch" && reason == "" {
 		s.rejectDeploymentWebForm(w, r, operator.DeploymentTransportRejectionSkipFailedBatch, r.PathValue("id"),
-			errors.New("skip failed batch 必須留下理由"))
+			refuseDeploymentForm("deployment.refusal.skip_reason"))
 		return
 	}
 	if len([]rune(reason)) > 500 {
 		s.rejectDeploymentWebForm(w, r, deploymentTransportRejectionAction(action), r.PathValue("id"),
-			errors.New("變更理由最多 500 bytes"))
+			refuseDeploymentForm("deployment.refusal.reason_long"))
 		return
 	}
 	id := r.PathValue("id")
@@ -279,18 +278,41 @@ func (s *Server) applyDeploymentControl(w http.ResponseWriter, r *http.Request, 
 		err = errors.New("invalid deployment action")
 	}
 	if err != nil {
-		headline := "沒有 " + action + " deployment"
-		if action == "skip_failed_batch" {
-			headline = "沒有 skip failed batch"
-		}
-		s.renderDeploymentWebError(w, r, action, id, headline, "/deployments/"+id, err)
+		s.renderDeploymentWebError(w, r, action, id, deploymentActionTexts[action].failed, "/deployments/"+id, err)
 		return
 	}
-	fresh, replay := "已 "+action+" deployment", "已確認原本的 deployment "+action+" 結果（replay）"
-	if action == "skip_failed_batch" {
-		fresh, replay = "已 skip failed batch", "已確認原本的 skip failed batch 結果（replay）"
+	s.renderDeploymentMutation(w, r, result, action)
+}
+
+// deploymentActionTexts say, for each deployment action and create, what the
+// result page reads when the action was refused, ran, or was a replay.
+var deploymentActionTexts = map[string]struct{ failed, done, replayed localizedText }{
+	"create":            {localized("deployment.refusal.create"), localized("deployment.done.create"), localized("deployment.done.create.replayed")},
+	"continue":          {localized("deployment.refusal.continue"), localized("deployment.done.continue"), localized("deployment.done.continue.replayed")},
+	"retry":             {localized("deployment.refusal.retry"), localized("deployment.done.retry"), localized("deployment.done.retry.replayed")},
+	"abandon":           {localized("deployment.refusal.abandon"), localized("deployment.done.abandon"), localized("deployment.done.abandon.replayed")},
+	"skip_failed_batch": {localized("deployment.refusal.skip"), localized("deployment.done.skip"), localized("deployment.done.skip.replayed")},
+}
+
+// deploymentFormRefusal is a deployment form the Hub refused before reading
+// its values, with the catalog sentence that says what to fix.
+type deploymentFormRefusal struct{ text localizedText }
+
+func (e deploymentFormRefusal) Error() string {
+	text, _ := e.text.render(navigationLocaleEnglish)
+	return text
+}
+
+func refuseDeploymentForm(id string, args ...any) error {
+	return deploymentFormRefusal{localized(id, args...)}
+}
+
+func deploymentFormRefusalText(err error) displayText {
+	var refusal deploymentFormRefusal
+	if errors.As(err, &refusal) {
+		return refusal.text
 	}
-	s.renderDeploymentMutation(w, r, result, fresh, replay)
+	return localized("deployment.form.invalid")
 }
 
 func parseDeploymentCreateForm(w http.ResponseWriter, r *http.Request, apply bool) (operator.DeploymentCreatePreviewRequest, string, error) {
@@ -309,19 +331,19 @@ func parseDeploymentCreateForm(w http.ResponseWriter, r *http.Request, apply boo
 	}
 	batchSize, err := parseCanonicalInt(values.Get("batch_size"), 1, store.MaxDeploymentBatchSize)
 	if err != nil {
-		return operator.DeploymentCreatePreviewRequest{}, "", errors.New("batch size 不合法")
+		return operator.DeploymentCreatePreviewRequest{}, "", refuseDeploymentForm("deployment.form.batch_size")
 	}
 	timeout, err := parseCanonicalInt(values.Get("execution_timeout_seconds"), 1, 86400)
 	if err != nil {
-		return operator.DeploymentCreatePreviewRequest{}, "", errors.New("execution timeout 不合法")
+		return operator.DeploymentCreatePreviewRequest{}, "", refuseDeploymentForm("deployment.form.timeout")
 	}
 	irreversible, err := strconv.ParseBool(values.Get("irreversible"))
 	if err != nil || (values.Get("irreversible") != "true" && values.Get("irreversible") != "false") {
-		return operator.DeploymentCreatePreviewRequest{}, "", errors.New("irreversible 必須是 true 或 false")
+		return operator.DeploymentCreatePreviewRequest{}, "", refuseDeploymentForm("deployment.form.irreversible")
 	}
 	reason := strings.TrimSpace(values.Get("reason"))
 	if len([]rune(reason)) > 500 {
-		return operator.DeploymentCreatePreviewRequest{}, "", errors.New("變更理由最多 500 bytes")
+		return operator.DeploymentCreatePreviewRequest{}, "", refuseDeploymentForm("deployment.refusal.reason_long")
 	}
 	return operator.DeploymentCreatePreviewRequest{
 		Channel: values.Get("channel"), Version: values.Get("version"), ArtifactSHA256: values.Get("artifact_sha256"),
@@ -331,27 +353,27 @@ func parseDeploymentCreateForm(w http.ResponseWriter, r *http.Request, apply boo
 
 func parseDeploymentWebForm(w http.ResponseWriter, r *http.Request, allowed map[string]bool, required []string) (url.Values, error) {
 	if r == nil || r.URL == nil || r.URL.ForceQuery || r.URL.RawQuery != "" {
-		return nil, errors.New("deployment form 不接受 query parameters")
+		return nil, refuseDeploymentForm("deployment.form.query")
 	}
 	if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
-		return nil, errors.New("deployment form 只接受 application/x-www-form-urlencoded")
+		return nil, refuseDeploymentForm("deployment.form.content_type")
 	}
 	if r.Body == nil {
-		return nil, errors.New("deployment form 缺少 request body")
+		return nil, refuseDeploymentForm("deployment.form.empty")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, deploymentWebFormMaxBytes)
 	if err := r.ParseForm(); err != nil {
-		return nil, errors.New("deployment form 編碼不合法")
+		return nil, refuseDeploymentForm("deployment.form.encoding")
 	}
 	for key, values := range r.PostForm {
 		if !allowed[key] || len(values) != 1 {
-			return nil, fmt.Errorf("deployment form 欄位 %q 不合法或重複", key)
+			return nil, refuseDeploymentForm("deployment.form.field", key)
 		}
 	}
 	for _, key := range required {
 		values, ok := r.PostForm[key]
 		if !ok || len(values) != 1 || values[0] == "" {
-			return nil, fmt.Errorf("deployment form 缺少 %s", key)
+			return nil, refuseDeploymentForm("deployment.form.missing", key)
 		}
 	}
 	return r.PostForm, nil
@@ -397,45 +419,48 @@ func (s *Server) rejectDeploymentWebForm(w http.ResponseWriter, r *http.Request,
 	}); err != nil {
 		log.Printf("failed to write deployment web transport rejection audit action=%s: %v", action, err)
 	}
-	s.renderActionStatus(w, r, http.StatusBadRequest, subject,
-		"沒有執行 deployment action", cause.Error(), deploymentBack(subject))
+	s.renderRefusal(w, r, http.StatusBadRequest, subject, deploymentBack(subject),
+		localized("deployment.refusal.action"), deploymentFormRefusalText(cause))
 }
 
-func (s *Server) renderDeploymentWebError(w http.ResponseWriter, r *http.Request, action, subject,
-	headline, back string, err error,
+func (s *Server) renderDeploymentWebError(w http.ResponseWriter, r *http.Request, action, subject string,
+	headline localizedText, back string, err error,
 ) {
-	status, _, detail := operator.HTTPError(err)
+	status, _, _ := operator.HTTPError(err)
+	detail := operatorRefusal(err)
 	if errors.Is(err, operator.ErrInvalidDeploymentPreview) || errors.Is(err, operator.ErrInvalidDeploymentAction) {
-		status, detail = http.StatusBadRequest, "deployment settings 或 action request 不合法。"
+		status, detail = http.StatusBadRequest, deploymentReplayed(err, localized("deployment.refusal.invalid"))
 	} else if errors.Is(err, store.ErrDeploymentNotFound) {
-		status, detail = http.StatusNotFound, "找不到指定的 deployment。"
-	}
-	var rejection *store.OperatorRequestError
-	if errors.As(err, &rejection) && rejection.Replayed {
-		detail = "這是原 request 的回放判決，未重新評估目前 artifact 或 deployment 狀態：" + detail
+		status, detail = http.StatusNotFound, deploymentReplayed(err, localized("deployment.refusal.not_found"))
 	}
 	if status == http.StatusInternalServerError {
 		log.Printf("deployment web %s failed: %v", action, err)
 	}
-	s.renderActionStatus(w, r, status, subject, headline, detail, back)
+	s.renderRefusal(w, r, status, subject, back, headline, detail...)
+}
+
+// deploymentReplayed is detail, said to be the first answer when err is a
+// replayed request: the Hub did not look at the artifact or deployment again.
+func deploymentReplayed(err error, detail displayText) []displayText {
+	var rejection *store.OperatorRequestError
+	if errors.As(err, &rejection) && rejection.Replayed {
+		return []displayText{localized("action.refusal.replayed"), detail}
+	}
+	return []displayText{detail}
 }
 
 func (s *Server) renderDeploymentMutation(w http.ResponseWriter, r *http.Request,
-	result operator.DeploymentMutationResult, freshHeadline, replayHeadline string,
+	result operator.DeploymentMutationResult, action string,
 ) {
 	w.Header().Set("Cache-Control", "no-store")
-	headline := freshHeadline
+	headline := deploymentActionTexts[action].done
 	if result.Replayed {
-		headline = replayHeadline
+		headline = deploymentActionTexts[action].replayed
 	}
-	detail := fmt.Sprintf("state=%s；desired revision=%d；control revision=%d；opened batch=%d；new jobs=%d。",
-		result.State, result.DesiredRevision, result.ControlRevision, result.OpenedBatch, len(result.Jobs))
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: "deployments-detail", Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{
-			Subject: result.DeploymentID, Headline: headline, Detail: detail,
-			Back: "/deployments/" + result.DeploymentID, BackLabel: "回該部署", Changed: true,
-		},
+	s.renderAction(w, r, http.StatusOK, actionResult{
+		Subject: result.DeploymentID, Back: "/deployments/" + result.DeploymentID, Changed: true,
+		Status: &actionStatus{Headline: headline, Detail: []displayText{localized("deployment.done.detail",
+			result.State, result.DesiredRevision, result.ControlRevision, result.OpenedBatch, len(result.Jobs))}},
 	})
 }
 

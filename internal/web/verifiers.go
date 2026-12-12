@@ -155,7 +155,7 @@ const verifierReportEndpoint = "POST /v1/verifications"
 func (s *Server) verifiers(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.Verifiers()
 	if err != nil {
-		s.fail(w, "讀取驗證者名冊失敗", err)
+		s.fail(w, r, "讀取驗證者名冊失敗", err)
 		return
 	}
 	view := &verifierListView{Active: result.Active, Revoked: result.Revoked}
@@ -167,7 +167,7 @@ func (s *Server) verifiers(w http.ResponseWriter, r *http.Request) {
 			Lifecycle: operator.MachineLifecycleActive, Limit: operator.MaxMachineReadLimit,
 		}, time.Now().UTC())
 		if err != nil {
-			s.fail(w, "讀取機器名冊失敗", err)
+			s.fail(w, r, "讀取機器名冊失敗", err)
 			return
 		}
 		view.Register = &verifierRegisterForm{Machines: machines.Items}

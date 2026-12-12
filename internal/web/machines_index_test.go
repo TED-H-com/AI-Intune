@@ -210,7 +210,7 @@ func TestMachineIndexRejectsUnknownAmbiguousAndNonCanonicalQuery(t *testing.T) {
 		"/machines?machines=attention&state=Degraded",
 	} {
 		t.Run(path, func(t *testing.T) {
-			response := doGet(t, s, path)
+			response := getWithLanguage(t, s, path, nil, "zh-Hant")
 			if response.Code != http.StatusBadRequest ||
 				!strings.Contains(response.Body.String(), "裝置查詢無效，請重新選擇篩選條件") {
 				t.Fatalf("GET %s = %d: %s", path, response.Code, response.Body.String())

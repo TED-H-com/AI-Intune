@@ -295,7 +295,7 @@ func diskCleanProfileJSON(profile maintenance.Profile) string {
 func (s *Server) diskClean(w http.ResponseWriter, r *http.Request) {
 	board, names, err := s.diskCleanBoardRead()
 	if err != nil {
-		s.fail(w, "讀取磁碟清理失敗", err)
+		s.fail(w, r, "讀取磁碟清理失敗", err)
 		return
 	}
 	view := &diskCleanBoardView{}
@@ -325,7 +325,7 @@ func (s *Server) diskClean(w http.ResponseWriter, r *http.Request) {
 			Lifecycle: operator.MachineLifecycleActive, Limit: operator.MaxMachineReadLimit,
 		}, time.Now().UTC())
 		if err != nil {
-			s.fail(w, "讀取機器名冊失敗", err)
+			s.fail(w, r, "讀取機器名冊失敗", err)
 			return
 		}
 		form := &diskCleanPublishForm{Profile: diskCleanProfileJSON(profile)}

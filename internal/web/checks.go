@@ -75,7 +75,7 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	var reqs []store.ScheduleRequest
 	if err := json.Unmarshal(runbooks.Phase0Schedules, &reqs); err != nil {
-		s.fail(w, "Schedule examples", err)
+		s.fail(w, r, "Schedule examples", err)
 		return
 	}
 	v := &checksPage{}
@@ -96,7 +96,7 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 		}
 		key, err := operator.NewIdempotencyKey("web-check-schedule")
 		if err != nil {
-			s.fail(w, "Request key", err)
+			s.fail(w, r, "Request key", err)
 			return
 		}
 		raw, _ := json.Marshal(req)

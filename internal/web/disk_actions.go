@@ -71,7 +71,7 @@ func (s *Server) diskActionConfirmation(w http.ResponseWriter, r *http.Request, 
 	raw, _ := json.Marshal(plan.Request)
 	key, err := operator.NewIdempotencyKey("disk-action")
 	if err != nil {
-		s.fail(w, "Unable to create request key", err)
+		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
 	s.render(w, r, "disk_action.html", page{Title: "Confirm disk action", DiskAction: &diskActionView{Preview: preview, Manifest: manifest, RequestJSON: string(raw), Key: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})

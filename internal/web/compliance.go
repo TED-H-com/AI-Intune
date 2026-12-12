@@ -246,7 +246,7 @@ func (s *Server) compliance(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	board, err := s.operator.ComplianceBoard()
 	if err != nil {
-		s.fail(w, "讀取合規性失敗", err)
+		s.fail(w, r, "讀取合規性失敗", err)
 		return
 	}
 	view := &compliancePageView{

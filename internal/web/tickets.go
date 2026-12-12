@@ -37,19 +37,19 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseTicketPageRequest(r)
 	if err != nil {
-		http.Error(w, "票證使用量篩選不合法", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("tickets.query_invalid"))
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListTicketsContext(r.Context(), request, now)
 	if err != nil {
-		if !writeTicketPageReadError(w, err) {
-			s.fail(w, "讀取票證使用量失敗", err)
+		if !writeTicketPageReadError(w, r, err) {
+			s.fail(w, r, "讀取票證使用量失敗", err)
 		}
 		return
 	}
 	s.render(w, r, "tickets.html", page{
-		Title: "票證使用量", Nav: "tickets", Now: now.Local().Format("2006-01-02 15:04"),
+		Title: "票證使用量", TitleText: localized("tickets.title"), Nav: "tickets", Now: now.Local().Format("2006-01-02 15:04"),
 		Tickets: buildTicketPage(request, result),
 	})
 }
@@ -58,17 +58,17 @@ func (s *Server) ticketsCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseTicketPageRequest(r)
 	if err != nil {
-		http.Error(w, "票證使用量篩選不合法", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("tickets.query_invalid"))
 		return
 	}
 	result, err := s.operator.ListTicketsContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
-		if !writeTicketPageReadError(w, err) {
-			s.fail(w, "匯出票證使用量失敗", err)
+		if !writeTicketPageReadError(w, r, err) {
+			s.fail(w, r, "匯出票證使用量失敗", err)
 		}
 		return
 	}
-	s.writeReportCSV(w, operator.TicketCSV(result), "產生票證使用量 CSV 失敗")
+	s.writeReportCSV(w, r, operator.TicketCSV(result), "產生票證使用量 CSV 失敗")
 }
 
 func parseTicketPageRequest(r *http.Request) (operator.TicketReadRequest, error) {
@@ -103,12 +103,12 @@ func parseTicketPageRequest(r *http.Request) (operator.TicketReadRequest, error)
 	return operator.NormalizeTicketReadRequest(request)
 }
 
-func writeTicketPageReadError(w http.ResponseWriter, err error) bool {
+func writeTicketPageReadError(w http.ResponseWriter, r *http.Request, err error) bool {
 	switch {
 	case errors.Is(err, operator.ErrInvalidTicketRead), errors.Is(err, store.ErrInvalidTicketRead):
-		http.Error(w, "票證使用量篩選不合法", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("tickets.query_invalid"))
 	case errors.Is(err, store.ErrTicketReadTooBroad):
-		http.Error(w, "票證使用量查詢超過安全上限；請縮短天數", http.StatusUnprocessableEntity)
+		localizedHTTPError(w, r, http.StatusUnprocessableEntity, localized("tickets.query_too_broad"))
 	default:
 		return false
 	}
@@ -146,10 +146,10 @@ func ticketPageHref(path string, request operator.TicketReadRequest) string {
 //
 // 檔名、BOM 與公式防護都由 operator.ReportCSV 決定，所以網頁下載到的檔案跟 CLI
 // 匯出到的檔案是同一個檔案。
-func (s *Server) writeReportCSV(w http.ResponseWriter, doc operator.ReportCSVDocument, failure string) {
+func (s *Server) writeReportCSV(w http.ResponseWriter, r *http.Request, doc operator.ReportCSVDocument, failure string) {
 	body, err := operator.ReportCSV(doc)
 	if err != nil {
-		s.fail(w, failure, err)
+		s.fail(w, r, failure, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")

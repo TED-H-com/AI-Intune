@@ -40,12 +40,12 @@ type diagnosticPreviewView struct {
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.ListMachines(time.Now().UTC())
 	if err != nil {
-		s.fail(w, "讀取診斷目標失敗", err)
+		s.fail(w, r, "讀取診斷目標失敗", err)
 		return
 	}
 	overview, ok := result.StoreOverview()
 	if !ok {
-		s.fail(w, "讀取診斷目標失敗", errors.New("operator machine overview unavailable"))
+		s.fail(w, r, "讀取診斷目標失敗", errors.New("operator machine overview unavailable"))
 		return
 	}
 	view := &diagnosticPageView{Rows: make([]diagnosticPageRow, 0, len(overview.Machines))}

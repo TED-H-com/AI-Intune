@@ -23,12 +23,12 @@ func (s *Server) loops(w http.ResponseWriter, r *http.Request) {
 	machine := r.URL.Query().Get("machine_id")
 	items, err := s.store.LoopEpisodes(machine)
 	if err != nil {
-		s.fail(w, "Unable to load loops", err)
+		s.fail(w, r, "Unable to load loops", err)
 		return
 	}
 	policy, err := s.store.LoopPolicy()
 	if err != nil {
-		s.fail(w, "Unable to load loop policy", err)
+		s.fail(w, r, "Unable to load loop policy", err)
 		return
 	}
 	s.render(w, r, "loops.html", page{Title: "Attention / Loops", Nav: "loops", Loops: &loopsPage{Policy: policy, Items: items, Machine: machine}})
@@ -64,7 +64,7 @@ func (s *Server) loopAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.renderActionStatus(w, r, 400, "Loops", "Unable to update loop evidence", "Check the policy bounds or reload the episode.", "/attention/loops")
+		s.renderRefusal(w, r, http.StatusBadRequest, "Loops", "/attention/loops", localized("flows.loops.update_failed"), localized("flows.loops.update_failed.detail"))
 		return
 	}
 	http.Redirect(w, r, "/attention/loops", http.StatusSeeOther)

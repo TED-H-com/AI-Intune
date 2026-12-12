@@ -340,7 +340,7 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	if strings.Contains(pausedPage, "clawctl-hub deployment") || strings.Contains(pausedPage, `name="confirm_channel"`) {
 		t.Fatal("deployment detail exposed CLI-only instructions or skipped the review step")
 	}
-	emptyReason := postForm(t, s, "/deployments/"+d.DeploymentID+"/skip-failed-batch-preview", url.Values{"reason": {""}})
+	emptyReason := postFormInLanguage(t, s, "/deployments/"+d.DeploymentID+"/skip-failed-batch-preview", url.Values{"reason": {""}}, "zh-Hant")
 	if emptyReason.Code != http.StatusBadRequest || !strings.Contains(emptyReason.Body.String(), "必須留下理由") {
 		t.Fatalf("empty skip reason = %d %s", emptyReason.Code, emptyReason.Body.String())
 	}
@@ -394,7 +394,7 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	}
 	ok := postForm(t, s, "/deployments/"+d.DeploymentID+"/skip-failed-batch", applyForm)
 	if ok.Code != http.StatusOK || ok.Header().Get("Cache-Control") != "no-store" ||
-		!strings.Contains(ok.Body.String(), "已 skip failed batch") {
+		!showsEnglish(t, ok.Body.String(), "deployment.done.skip") {
 		t.Fatalf("skip = %d cache=%q body=%s", ok.Code, ok.Header().Get("Cache-Control"), ok.Body.String())
 	}
 	view, err := st.DeploymentView(d.DeploymentID, time.Now().UTC())

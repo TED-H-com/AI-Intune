@@ -42,6 +42,63 @@ type diskApprovalsPage struct {
 	State, Machine, Operation string
 	WritesEnabled             bool
 }
+
+// approvalStateLabelIDs name the approval states the ledger filters by, in
+// the order the filter lists them.
+var approvalStateLabelIDs = []struct{ state, id string }{
+	{"pending", "approvals.state.pending"},
+	{"approved", "approvals.state.approved"},
+	{"rejected", "approvals.state.rejected"},
+	{"expired", "approvals.state.expired"},
+	{"consumed", "approvals.state.consumed"},
+}
+
+// approvalOperationIDs name the operations an approval can bind. The ledger
+// filters by the first four, the disk operations a person approves.
+var approvalOperationIDs = []struct{ operation, id string }{
+	{"quarantine", "approvals.operation.quarantine"},
+	{"delete", "approvals.operation.delete"},
+	{"restore", "approvals.operation.restore"},
+	{"safe-clean", "approvals.operation.safe_clean"},
+	{"usage-recommendation-v1", "approvals.operation.usage_advice"},
+}
+
+func approvalStates() []string {
+	out := make([]string, 0, len(approvalStateLabelIDs))
+	for _, s := range approvalStateLabelIDs {
+		out = append(out, s.state)
+	}
+	return out
+}
+
+func approvalOperations() []string {
+	out := make([]string, 0, 4)
+	for _, o := range approvalOperationIDs[:4] {
+		out = append(out, o.operation)
+	}
+	return out
+}
+
+func approvalStateLabelID(state string) string {
+	for _, s := range approvalStateLabelIDs {
+		if s.state == state {
+			return s.id
+		}
+	}
+	return "approvals.state.unknown"
+}
+
+// approvalOperationText is the operation's name; an operation this Hub has
+// no name for shows its stored code.
+func approvalOperationText(operation string) displayText {
+	for _, o := range approvalOperationIDs {
+		if o.operation == operation {
+			return localized(o.id)
+		}
+	}
+	return verbatimText(operation)
+}
+
 type diskApprovalReviewPage struct {
 	Preview        store.OpsApprovalDecisionResult
 	IdempotencyKey string
@@ -89,7 +146,7 @@ func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error,
 }
 func (s *Server) diskFormError(w http.ResponseWriter, r *http.Request, back string) {
 	if err := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); err != nil {
-		s.fail(w, "Unable to record request rejection", err)
+		s.fail(w, r, "Unable to record request rejection", err)
 		return
 	}
 	s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("flows.disk.failed"), localized("action.refusal.incomplete"))
@@ -168,7 +225,7 @@ func (s *Server) diskPolicies(w http.ResponseWriter, r *http.Request) {
 		view.ID = p.ID
 		view.ExpectedRevision = p.Revision
 		if err = json.Unmarshal(p.Body, &view.Edit); err != nil {
-			s.fail(w, "Unable to read policy", err)
+			s.fail(w, r, "Unable to read policy", err)
 			return
 		}
 		view.ProtectPaths = strings.Join(view.Edit.ProtectPaths, "\n")
@@ -243,7 +300,7 @@ func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := operator.NewIdempotencyKey("web-disk-policy")
 	if err != nil {
-		s.fail(w, "Unable to create request key", err)
+		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
 	s.render(w, r, "disk_policy_review.html", page{Title: "Review disk policy", Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
@@ -260,7 +317,7 @@ func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request,
 	r.Form.Del("code")
 	if err != nil {
 		if ae := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); ae != nil {
-			s.fail(w, "Unable to record rejection", ae)
+			s.fail(w, r, "Unable to record rejection", ae)
 		} else {
 			s.diskOpsError(w, r, err, back)
 		}
@@ -311,7 +368,7 @@ func (s *Server) diskApprovals(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		monitor[item.MachineID] = s.store.MachineExecutionAllowed(item.MachineID) != nil
 	}
-	s.render(w, r, "disk_approvals.html", page{Title: "Approvals", Nav: "tenant-approvals", DiskApprovals: &diskApprovalsPage{MonitorOnly: monitor, Items: items, State: q.Get("state"), Machine: q.Get("machine_id"), Operation: q.Get("operation"), WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	s.render(w, r, "disk_approvals.html", page{Title: "Approvals", TitleText: localized("approvals.title"), Nav: "tenant-approvals", DiskApprovals: &diskApprovalsPage{MonitorOnly: monitor, Items: items, State: q.Get("state"), Machine: q.Get("machine_id"), Operation: q.Get("operation"), WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "decision", "reason") {
@@ -326,7 +383,7 @@ func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := operator.NewIdempotencyKey("web-disk-decision")
 	if err != nil {
-		s.fail(w, "Unable to create request key", err)
+		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
 	s.render(w, r, "disk_approval_review.html", page{Title: "Review approval decision", Nav: "tenant-approvals", DiskApprovalReview: &diskApprovalReviewPage{Preview: out, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})

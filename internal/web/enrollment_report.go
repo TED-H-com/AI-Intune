@@ -38,7 +38,7 @@ func (s *Server) enrollmentReportCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeReportCSV(w, operator.EnrollmentReportCSV(report), "產生註冊報告 CSV 失敗")
+	s.writeReportCSV(w, r, operator.EnrollmentReportCSV(report), "產生註冊報告 CSV 失敗")
 }
 
 func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (operator.EnrollmentReport, bool) {
@@ -52,7 +52,7 @@ func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (o
 			http.Error(w, "名冊現在的狀態產不出註冊報告。", http.StatusBadRequest)
 			return operator.EnrollmentReport{}, false
 		}
-		s.fail(w, "讀取註冊報告失敗", err)
+		s.fail(w, r, "讀取註冊報告失敗", err)
 		return operator.EnrollmentReport{}, false
 	}
 	return report, true
