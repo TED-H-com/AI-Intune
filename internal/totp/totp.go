@@ -60,7 +60,7 @@ func Verify(secret, code string, now time.Time) (int64, bool) {
 
 // URI builds an authenticator enrollment URI with escaped label components.
 func URI(secret, username, publicHost string) string {
-	issuer := "clawctl Hub (" + publicHost + ")"
+	issuer := "AI-Intune Hub (" + publicHost + ")"
 	q := url.Values{"secret": {secret}, "issuer": {issuer}, "algorithm": {"SHA1"}, "digits": {"6"}, "period": {"30"}}
 	return "otpauth://totp/" + strings.ReplaceAll(url.PathEscape(issuer), ":", "%3A") + ":" + strings.ReplaceAll(url.PathEscape(username), ":", "%3A") + "?" + q.Encode()
 }
