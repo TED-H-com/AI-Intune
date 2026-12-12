@@ -113,6 +113,7 @@ Report a vulnerability privately as described in [SECURITY.md](SECURITY.md). The
 - [App Catalog and machine profiles](docs/APP-CATALOG.md) explains packages, profiles, and jobs.
 - [Open-source deploy guide](docs/DEPLOY-OSS.md) covers storage, backups, and the Tailscale-only Hub.
 - [API surface](docs/API-SURFACE.md) and the [control-plane contract](docs/CONTROL-PLANE-CONTRACT.md) are the reference for routes and contracts.
+- [OpenAPI 3.1 description](docs/openapi/operator-v1.json) of the operator API, checked against the router. A running Hub serves it at `/v1/operator/openapi.json`.
 - [Changelog](CHANGELOG.md) records changes by release.
 
 ## Report a bug

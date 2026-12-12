@@ -1584,6 +1584,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		}
 	}
 	data.Locale = navigationLocaleFor(r, name, data.Title, data.TitleText)
+	if data.Readiness != nil {
+		data.Readiness.Locale = data.Locale
+	}
 	if data.DiskMachine != nil {
 		t := &data.DiskMachine.Status.Thresholds
 		defaults := store.DefaultDiskPolicy().Thresholds
@@ -1680,17 +1683,7 @@ func label(s state.State) string {
 
 var funcs = template.FuncMap{
 	"readinessBuckets": func() []string { return []string{"needs_you", "auto", "done"} },
-	"readinessBucketTitle": func(b string) string {
-		switch b {
-		case "needs_you":
-			return "Needs you"
-		case "auto":
-			return "Fixing itself"
-		default:
-			return "Done"
-		}
-	},
-	"readinessCLIs": func() []string { return []string{"claude", "codex", "grok", "agy"} },
+	"readinessCLIs":    func() []string { return []string{"claude", "codex", "grok", "agy"} },
 	"readinessHasCLI": func(p model.FleetReadinessProfile, c string) bool {
 		for _, v := range p.ExpectedCLIs {
 			if v == c {
@@ -1716,18 +1709,6 @@ var funcs = template.FuncMap{
 			Manage bool
 			Locale navigationLocaleView
 		}{g, manage, locale}
-	},
-	"readinessStatus": func(v string) string {
-		switch v {
-		case "pass":
-			return "Pass"
-		case "fail":
-			return "Fail"
-		case "not_assigned":
-			return "Not assigned"
-		default:
-			return "Unknown"
-		}
 	},
 	"unusedDisk": model.UnusedDisk,
 	"signinEligibleCount": func(g store.SigninGroup) int {

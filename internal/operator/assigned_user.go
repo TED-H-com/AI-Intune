@@ -90,16 +90,16 @@ func (s *Service) ChangeMachineAssignedUser(ctx context.Context, req MachineAssi
 		entry.Subject = result.DisplayName
 		entry.Reason = assignedUserLabel(result.PreviousUserID, result.PreviousUserLogin) + " → " + assignedUserLabel(result.UserID, result.UserLogin)
 		if result.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "沒有再次改 state 或 revision"
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + "the state and revision were not changed again"
 		}
 	} else {
 		entry.Detail = err.Error()
 		var rejection *store.OperatorRequestError
 		if errors.As(err, &rejection) && rejection.Replayed {
-			entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+			entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 		}
 		if errors.Is(err, store.ErrIdempotencyConflict) {
-			entry.Detail = "idempotency conflict：" + entry.Detail
+			entry.Detail = idempotencyConflictPrefix + entry.Detail
 		}
 	}
 	alreadyAudited := result.Audited
@@ -139,13 +139,13 @@ func (s *Service) assignedUserLogin(ctx context.Context, userID string) (string,
 		return login, nil
 	}
 	if s.tailnetSource == nil {
-		return "", assignedUserSourceError("沒有 tailnet 來源，不能核對要指派的使用者")
+		return "", assignedUserSourceError("No Tailnet source is configured, so the user cannot be checked.")
 	}
 	status := s.tailnetSource.Get(ctx)
 	if !status.Available {
 		detail := strings.TrimSpace(status.Unavailable)
 		if detail == "" {
-			detail = "沒有 tailnet 來源，不能核對要指派的使用者"
+			detail = "No Tailnet source is configured, so the user cannot be checked."
 		}
 		return "", assignedUserSourceError(detail)
 	}
@@ -156,7 +156,7 @@ func (s *Service) assignedUserLogin(ctx context.Context, userID string) (string,
 			detail = strings.TrimSpace(status.Unavailable)
 		}
 		if detail == "" {
-			detail = "沒有 tailnet 來源，不能核對要指派的使用者"
+			detail = "No Tailnet source is configured, so the user cannot be checked."
 		}
 		return "", assignedUserSourceError(detail)
 	}
@@ -168,14 +168,14 @@ func (s *Service) assignedUserLogin(ctx context.Context, userID string) (string,
 		if login == "" {
 			return "", &store.OperatorRequestError{
 				Code:   store.OperatorCodeBadAssignedUser,
-				Detail: "使用者 " + userID + " 沒有 login，不能指派",
+				Detail: "User " + userID + " has no login, so it cannot be assigned.",
 			}
 		}
 		return login, nil
 	}
 	return "", &store.OperatorRequestError{
 		Code:   store.OperatorCodeAssignedUserNotInRoster,
-		Detail: fmt.Sprintf("tailnet 上沒有擁有機器的使用者 %s；重新讀取 tailnet 後再指派", userID),
+		Detail: fmt.Sprintf("No Tailnet user %s owns a device. Reload the Tailnet, then assign again.", userID),
 	}
 }
 
@@ -198,5 +198,5 @@ func assignedUserLabel(id, login string) string {
 	if id != "" {
 		return id
 	}
-	return "未指派"
+	return "unassigned"
 }

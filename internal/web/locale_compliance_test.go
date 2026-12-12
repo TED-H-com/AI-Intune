@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -298,8 +299,9 @@ func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
 }
 
 // TestComplianceReviewGraceMatchesTheOperatorPreview checks the review page's
-// grace wording against the sentence the operator preview still returns to
-// the CLI, for every unit the wording switches between.
+// English grace wording against the sentence the operator preview returns to
+// the CLI, for every unit the wording switches between, and that Traditional
+// Chinese has its own.
 func TestComplianceReviewGraceMatchesTheOperatorPreview(t *testing.T) {
 	s, _ := newServer(t)
 	for _, seconds := range []int{0, 1, 59, 60, 90, 3599, 3600, 5400, 7200, 82800, compliance.MaxGraceSeconds} {
@@ -314,9 +316,6 @@ func TestComplianceReviewGraceMatchesTheOperatorPreview(t *testing.T) {
 		if err != nil || len(preview.Actions) != 1 {
 			t.Fatalf("preview with %d s grace = %+v, %v", seconds, preview.Actions, err)
 		}
-		got, err := complianceReviewGraceText(seconds).render(navigationLocaleTraditionalChinese)
-		if err != nil || got != preview.Actions[0].Grace {
-			t.Errorf("%d s grace reads %q (%v) on the review page and %q in the preview", seconds, got, err, preview.Actions[0].Grace)
-		}
+		assertOperatorSentence(t, fmt.Sprintf("%d s grace", seconds), complianceReviewGraceText(seconds), preview.Actions[0].Grace)
 	}
 }

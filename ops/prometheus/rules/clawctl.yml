@@ -32,12 +32,13 @@ groups:
           severity: warning
           source: prometheus
         annotations:
-          summary: '{{ $labels.machine }} 在名冊上，但抓不到'
+          summary: '{{ $labels.machine }} is on the roster but cannot be scraped'
           description: >-
-            fleet.json 裡宣告了 {{ $labels.machine }}，Prometheus 連續 10 分鐘
-            抓不到它的 :9100。這**只說明抓不到**，不說明它壞了 ——
-            可能是 node_exporter 沒裝、tailnet 斷了、或那台根本還沒開機。
-            要知道它到底怎麼了，得去看它，而不是看這則告警。
+            fleet.json lists {{ $labels.machine }}, and Prometheus has not
+            scraped its :9100 for 10 minutes. This only says the scrape fails,
+            not that the machine is broken: node_exporter may not be installed,
+            the tailnet may be down, or the machine may be off. Check the
+            machine itself to find out which.
 
       # ── 這一條在守 scrape 設定本身 ─────────────────────────────
       #
@@ -63,13 +64,14 @@ groups:
           severity: warning
           source: prometheus
         annotations:
-          summary: '{{ $labels.__name__ }} 被 scrape 設定改名了（job={{ $labels.job }}）'
+          summary: '{{ $labels.__name__ }} was relabelled by the scrape config (job={{ $labels.job }})'
           description: >-
-            這個指標自己帶的 machine label 被 target label 蓋掉，真值跑到
-            exported_machine 去了。⚠ 這代表**這個指標上所有的機器名都是錯的**，
-            而它不會讓任何東西壞掉 —— 告警照常觸發、數量照常正確、
-            只是每一則都指著錯的機器。去看 prometheus.yml 裡那個 job 的
-            static_configs / file_sd 是不是加了不該加的 label。
+            A target label replaced the metric's own machine label, and the real
+            value moved to exported_machine. Every machine name on this metric
+            is therefore wrong, and nothing else breaks: alerts still fire and
+            counts stay right, but each one points at the wrong machine. Check
+            the static_configs or file_sd of that job in prometheus.yml for a
+            label that should not be there.
 
       # ── agent 的心跳（clawctl 自己的資料）─────────────────────
       # ⚠ 這一條跟上面那條問的是**不同的問題**，不要合併：
@@ -83,10 +85,12 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 的 agent 已經 {{ $value | humanizeDuration }} 沒回報'
+          summary: 'The Agent on {{ $labels.machine }} has not checked in for {{ $value | humanizeDuration }}'
           description: >-
-            agent 是每 10 分鐘一輪，超過 30 分鐘沒送就是它自己出事了。
-            ⚠ 這條沉默**不代表**那台機器沒事 —— 它只代表 Hub 這邊沒收到東西。
+            The Agent checks in every 10 minutes, so 30 minutes without a
+            check-in means the Agent itself has a problem. When this alert is
+            quiet it only means the Hub is receiving check-ins, not that the
+            machine is fine.
 
       # ── 兩邊資料第一次真的互相幫忙 ────────────────────────────
       # 這是整個搬家的理由：把「AI agent 的事實」跟「作業系統的事實」
@@ -106,11 +110,12 @@ groups:
           severity: warning
           source: joined
         annotations:
-          summary: '{{ $labels.machine }} 機器活著，但 clawctl-agent 不說話'
+          summary: '{{ $labels.machine }} is up, but clawctl-agent is silent'
           description: >-
-            node_exporter 抓得到（所以機器開著、網路通、tailnet 沒斷），
-            但 clawctl-agent 超過 30 分鐘沒回報。**問題在 agent 自己**，
-            不在機器或網路 —— 這是原本兩套分開時問不出來的那一句。
+            node_exporter answers, so the machine is on and its network and
+            tailnet work, but clawctl-agent has not checked in for over 30
+            minutes. The problem is in the Agent, not the machine or the
+            network.
 
       # ── 推出去的東西有沒有落地 ────────────────────────────────
       #
@@ -128,13 +133,13 @@ groups:
         for: 2h
         labels: { severity: warning, source: clawctl }
         annotations:
-          summary: '機隊分裂成 {{ $value }} 個 agent 版本'
+          summary: 'The fleet runs {{ $value }} Agent versions'
           description: >-
-            版本不一致代表某一台的推沒有落地。從版本字串上看不出哪一台有哪個修正 ——
-            2026-09-03 全機隊都是 f83eadd-dirty，而修掉那個 CLI bug 的 commit 是
-            08119ac，最後只能靠實際餵它一個認不得的參數才知道誰有。
-            對答案：在 Prometheus 查 count by (version, machine) (clawctl_agent_info)，
-            版本不同的那幾台就是沒落地的。
+            Different versions mean a rollout did not reach every machine. The
+            version string does not say which fix a machine has. To find the
+            machines the rollout missed, query
+            count by (version, machine) (clawctl_agent_info) in Prometheus and
+            look for the machines on a different version.
 
       - alert: MachineReportsButHasNoAgentVersion
         # ⚠⚠ 這一條抓的是「安靜地不存在」那一類，跟
@@ -153,11 +158,12 @@ groups:
         for: 30m
         labels: { severity: warning, source: clawctl }
         annotations:
-          summary: '{{ $labels.machine }} 有在報到，但沒有回報 agent 版本'
+          summary: '{{ $labels.machine }} checks in but reports no Agent version'
           description: >-
-            這台的 agent 舊到不送 agent_version 這個欄位（或送了空字串）。
-            推到它身上的東西無法驗收 —— 不是「推失敗了」，是「問不出來」。
-            先在 {{ $labels.machine }} 上重新安裝一次新版 agent（ops/install-agent.sh 或你的部署工具）。
+            The Agent on this machine is too old to send agent_version, or sends
+            an empty one. A rollout to it cannot be checked: not failed, just
+            unknown. Reinstall a current Agent on {{ $labels.machine }} with
+            ops/install-agent.sh or your deployment tool.
 
       # ── 還原演練（PHASES.md D 表最後一列）─────────────────────
       #
@@ -177,12 +183,14 @@ groups:
           severity: info
           source: clawctl
         annotations:
-          summary: '還原演練過期了（限 90 天），或從來沒做過'
+          summary: 'The last restore drill is older than 90 days, or none has run'
           description: >-
-            跑 clawctl-hub restore-drill。它會把最新那份備份抄到暫存目錄、
-            用正式的程式打開、讀名冊、跟正式庫對一下，通過就蓋章。
-            不碰正式庫、不碰備份檔本身。幾秒鐘。
-            ⚠ 這條亮著的時候，upgrade-hub.sh 的 --rollback 是一個沒有人驗證過的承諾。
+            Run clawctl-hub restore-drill. It copies the newest backup to a
+            temporary directory, opens it with the Hub, reads the roster,
+            compares it with the live database and records the drill when they
+            match. It touches neither the live database nor the backup file and
+            takes a few seconds. While this alert fires, the --rollback of
+            upgrade-hub.sh rests on a backup nobody has opened.
 
   # ⚠⚠ 這一組在 2026-09-06 之前寫不出來，因為材料只有一半。
   #
@@ -220,14 +228,14 @@ groups:
           severity: warning
           source: clawctl
         annotations:
-          summary: '{{ $labels.machine }} 有 {{ $value }} 個排程工作過了該跑的時間，兩小時沒追上'
+          summary: '{{ $value }} scheduled jobs on {{ $labels.machine }} are past due and have not caught up for 2 hours'
           description: >-
-            這個時刻是 OpenClaw 的排程器自己宣告的（nextRunAtMs），不是我們挑的門檻。
-            它過了而且沒有被往前推，代表**排程器沒有在跑那幾個工作**。
-            去那台看 openclaw 的 gateway 還在不在、cron 那一段有沒有在動。
-            ⚠ 這條**不管**「一個工作都沒宣告」那種安靜 —— 那是 sampleagent3 的情況，
-            由 MachineReportsButNothingIsDeclaredForIt 接手，而且那是要人去
-            決定「這台該不該有工作」，不是程式能替他回答的。
+            The due time is the one OpenClaw's scheduler declared (nextRunAtMs),
+            not a threshold we chose. It has passed and was not moved forward,
+            so the scheduler is not running those jobs. On that machine, check
+            that the OpenClaw gateway is running and its cron is moving. A
+            machine with no scheduled jobs at all is covered by
+            MachineReportsButNothingIsDeclaredForIt instead.
 
   - name: clawctl-notify
     interval: 60s

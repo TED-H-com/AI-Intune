@@ -18,6 +18,9 @@ type readinessPage struct {
 	Fleet                model.FleetReadinessProfile
 	Summary              []readinessGroup
 	NeedsYou, Auto, Done int
+	// Locale is the page's language; render sets it so the readiness panel
+	// speaks the language of the page that includes it.
+	Locale navigationLocaleView
 }
 
 func (s *Server) readinessRoutes(mux *http.ServeMux) []string {

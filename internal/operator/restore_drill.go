@@ -76,7 +76,7 @@ func (s *Service) ApplyRestoreDrill(ctx context.Context, req RestoreDrillApplyRe
 		entry := auditFromActor(req.Actor)
 		entry.Action, entry.Subject, entry.Reason = store.AuditRestoreDrill, "restore drill", req.Reason
 		entry.IdempotencyKey, entry.RequestDigest = req.IdempotencyKey, requestDigest
-		entry.OK, entry.Detail = false, "還原演練目前無法建立"
+		entry.OK, entry.Detail = false, "the restore drill could not be created"
 		if auditErr := s.store.RecordAudit(entry); auditErr != nil {
 			log.Printf("operator restore drill audit failed: %v", auditErr)
 		}
@@ -104,7 +104,7 @@ func (s *Service) ApplyRestoreDrill(ctx context.Context, req RestoreDrillApplyRe
 		entry := auditFromActor(req.Actor)
 		entry.Action, entry.Subject, entry.Reason = store.AuditRestoreDrill, "restore drill", req.Reason
 		entry.IdempotencyKey, entry.RequestDigest = req.IdempotencyKey, storeReq.RequestDigest
-		entry.OK, entry.Detail = false, "還原演練目前無法建立"
+		entry.OK, entry.Detail = false, "the restore drill could not be created"
 		if auditErr := s.store.RecordAudit(entry); auditErr != nil {
 			log.Printf("operator restore drill audit failed: %v", auditErr)
 		}
@@ -220,16 +220,16 @@ func (s *Service) runRestoreDrillOperation(ctx context.Context, id string, recla
 func classifyRestoreDrillFailure(err error) (string, string) {
 	switch {
 	case errors.Is(err, restoredrill.ErrNoBackup):
-		return RestoreDrillFailureNoBackup, "找不到可供驗證的備份"
+		return RestoreDrillFailureNoBackup, "No backup is available to verify."
 	case errors.Is(err, restoredrill.ErrUnsafeBackup):
-		return RestoreDrillFailureUnsafeBackup, "最新備份不是可安全開啟的 standalone regular file"
+		return RestoreDrillFailureUnsafeBackup, "The latest backup is not a standalone regular file that can be opened safely."
 	case errors.Is(err, restoredrill.ErrBackupChanged):
-		return RestoreDrillFailureBackupChanged, "預覽選定的備份已改變"
+		return RestoreDrillFailureBackupChanged, "The backup chosen in the preview has changed."
 	case errors.Is(err, restoredrill.ErrEmptyRegistry):
-		return RestoreDrillFailureEmptyRegistry, "備份可開啟但名冊為空"
+		return RestoreDrillFailureEmptyRegistry, "The backup opens, but its registry is empty."
 	case errors.Is(err, restoredrill.ErrStamp):
-		return RestoreDrillFailureStamp, "驗證完成但無法保存完成章"
+		return RestoreDrillFailureStamp, "Verification finished, but the Hub could not save the completion record."
 	default:
-		return RestoreDrillFailureVerification, "備份副本未通過還原驗證"
+		return RestoreDrillFailureVerification, "The backup copy did not pass the restore check."
 	}
 }

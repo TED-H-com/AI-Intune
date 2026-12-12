@@ -1253,14 +1253,14 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeVerificationAssignmentJobNotFound:    localized("flows.refusal.job_not_found"),
 	store.OperatorCodeVerificationAssignmentDomainConflict: localized("flows.refusal.domain_conflict"),
 	store.OperatorCodeVerificationAssignmentPreviewStale:   localized("action.refusal.preview_stale"),
+	store.OperatorCodeCompliancePolicyNotFound:             localized("operator.refusal.compliance_policy_not_found"),
+	store.OperatorCodeSettingPolicyNotFound:                localized("operator.refusal.setting_policy_not_found"),
 
 	// Configuration and compliance policies.
 	store.OperatorCodeSettingPolicyConflict:    localized("refusal.configuration_conflict"),
-	store.OperatorCodeSettingPolicyNotFound:    localized("refusal.configuration_not_found"),
 	store.OperatorCodeSettingPreviewStale:      localized("action.refusal.preview_stale"),
 	store.OperatorCodeSettingScopeInvalid:      localized("refusal.policy_scope"),
 	store.OperatorCodeCompliancePolicyConflict: localized("refusal.compliance_conflict"),
-	store.OperatorCodeCompliancePolicyNotFound: localized("refusal.compliance_not_found"),
 	store.OperatorCodeCompliancePreviewStale:   localized("action.refusal.preview_stale"),
 	store.OperatorCodeComplianceScopeInvalid:   localized("refusal.policy_scope"),
 

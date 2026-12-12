@@ -81,6 +81,9 @@ Alertmanager listens on `127.0.0.1:9093` with its cluster listener off.
 Alertmanager sends one message per machine, repeats an unchanged group every
 24 hours (`severity="info"`: 72 hours), and holds back a machine's warning and
 info alerts while that machine does not answer.
+Each message starts with `FIRING — <machine> (<n> alerts)` or `RESOLVED — …`,
+lists the summary and description of each alert, and ends with the `amtool`
+command that silences that machine for 24 hours.
 
 To silence a machine:
 

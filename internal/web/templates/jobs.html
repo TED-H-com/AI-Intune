@@ -62,7 +62,7 @@
 <tr>
   <td class="mono"><a href="/jobs/{{.JobID}}">{{short .JobID 8}}</a><br><span class="small dim" title="{{.DesiredID}}">{{$.Locale.T "jobs.ledger.desired" (short .DesiredID 8)}}</span></td>
   <td class="name"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span></td>
-  <td><span class="mono">{{.ResourceKind}}/{{.ResourceID}}</span><br><span class="small dim">{{$.Locale.T "jobs.ledger.revision_timeout" .Revision .ExecutionTimeoutSeconds $change}}</span><br>{{with .ArtifactDigest}}<span class="small mono dim" title="{{deref .}}">{{$.Locale.T "jobs.digest" (short (deref .) 18)}}</span>{{else}}<span class="small dim">{{$.Locale.T "jobs.digest.none"}}</span>{{end}}</td>
+  <td>{{if jobIsDiagnosticNoop .}}<span>{{$.Locale.T "jobs.resource.diagnostic_noop"}}</span>{{else}}<span class="mono">{{.ResourceKind}}/{{.ResourceID}}</span>{{end}}<br><span class="small dim">{{$.Locale.T "jobs.ledger.revision_timeout" .Revision .ExecutionTimeoutSeconds $change}}</span><br>{{with .ArtifactDigest}}<span class="small mono dim" title="{{deref .}}">{{$.Locale.T "jobs.digest" (short (deref .) 18)}}</span>{{else}}<span class="small dim">{{$.Locale.T "jobs.digest.none"}}</span>{{end}}</td>
   <td><span class="{{jobStateClass .State}}">{{$.Locale.Text (jobStateText .State)}}</span><br><span class="small dim">{{$.Locale.Text (jobLeaseText .LeaseStatus .LeaseExpiresAt $p.Result.EvaluatedAt)}}</span></td>
   <td class="small"><span class="mono">{{.CreatedAt.Local.Format "01-02 15:04:05"}}</span><br><span class="dim">{{timeOrDash .TerminalAt}}</span></td>
   <td>{{.EventCount}}{{with .LastEventReceivedAt}}<br><span class="small dim">{{$.Locale.T "jobs.events.last" (.Local.Format "01-02 15:04:05")}}</span>{{end}}</td>

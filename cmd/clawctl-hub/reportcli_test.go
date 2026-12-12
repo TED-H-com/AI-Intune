@@ -114,7 +114,7 @@ func TestMachineTimelineCLIPrintsEverySourceAndEveryRow(t *testing.T) {
 	for _, want := range []string{
 		"cnode-operator (" + f.machine.id + ") last 7 days, ",
 		"SOURCE", "ROWS", "EVIDENCE READ", "TIME (UTC)", "WHAT HAPPENED",
-		"判定為 Degraded", "開了一張工作單", "Detail: 磁碟快滿了", "Evidence: /jobs/",
+		"State: Degraded", "Job opened", "Detail: 磁碟快滿了", "Evidence: /jobs/",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("輸出少了 %q：\n%s", want, text)
@@ -197,7 +197,7 @@ func TestALongReasonDoesNotWidenTheTimelineColumns(t *testing.T) {
 			Entries: []operator.MachineTimelineEntry{{
 				At: at, Kind: operator.MachineTimelineStateEntered,
 				Source:  operator.MachineTimelineSourceState,
-				Summary: "判定為 Degraded", Detail: detail,
+				Summary: "State: Degraded", Detail: detail,
 			}},
 		}
 		for _, source := range operator.MachineTimelineSources() {
@@ -214,8 +214,8 @@ func TestALongReasonDoesNotWidenTheTimelineColumns(t *testing.T) {
 	}
 	short := render("磁碟快滿了")
 	long := render(strings.Repeat("這條判定的理由很長。", 200))
-	shortRow := timelineLineContaining(t, short, "判定為 Degraded")
-	longRow := timelineLineContaining(t, long, "判定為 Degraded")
+	shortRow := timelineLineContaining(t, short, "State: Degraded")
+	longRow := timelineLineContaining(t, long, "State: Degraded")
 	if shortRow != longRow {
 		t.Fatalf("長理由把事件那一列撐開了：\n%q\n%q", shortRow, longRow)
 	}

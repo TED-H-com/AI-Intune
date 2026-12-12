@@ -226,6 +226,16 @@
   </form>
   {{end}}
 </div>
+{{if $.Access.CanAdmin}}
+<div class="section-title"><h2>{{$t.T "firstrun.fetch.versions_heading"}}</h2></div>
+<div class="panel table-panel">
+<table>
+<caption class="sr-only">{{$t.T "firstrun.fetch.versions_heading"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "firstrun.fetch.versions_column"}}</th></tr></thead>
+<tbody>{{range $a.FetchPackages}}<tr><th scope="row">{{.Label}}</th><td>{{with .VersionsURL}}<a href="{{.}}" rel="noopener noreferrer">{{.}}</a>{{else}}{{$t.T "firstrun.fetch.versions_current"}}{{end}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
 
 {{else if eq $a.View "operations"}}
 <div class="page-heading"><div><h1>{{$t.T "apps.operations.heading"}}</h1><p>{{$t.T "apps.operations.summary"}}</p></div></div>

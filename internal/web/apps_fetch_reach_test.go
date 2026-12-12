@@ -20,8 +20,8 @@ func TestArtifactFetchWebPreviewNamesUnreachableSourceAndMissingVersion(t *testi
 	}{
 		{fmt.Errorf("%w: read Claude Code manifest: lookup downloads.claude.ai: no such host", artifact.ErrRegistryUnreachable),
 			http.StatusBadGateway,
-			"The Hub could not reach the package source. Check that the Hub has direct outbound HTTPS, then preview again.",
-			"Hub 連不到套件來源。請確認 Hub 可以直接對外連線 HTTPS，再重新預覽。"},
+			"The Hub could not reach the package source. Check the Hub&#39;s outbound HTTPS and its HTTPS_PROXY setting, then preview again.",
+			"Hub 連不到套件來源。請確認 Hub 的對外 HTTPS 連線與 HTTPS_PROXY 設定，再重新預覽。"},
 		{fmt.Errorf("%w: Claude Code manifest returned HTTP 404", artifact.ErrVersionNotFound),
 			http.StatusNotFound,
 			"The package source has no such version. Check the exact version, then preview again.",
@@ -37,5 +37,22 @@ func TestArtifactFetchWebPreviewNamesUnreachableSourceAndMissingVersion(t *testi
 			}
 			assertOneLanguage(t, "fetch preview refusal", body, tag)
 		}
+	}
+}
+
+func TestArtifactFetchPageListsWhereVersionsAre(t *testing.T) {
+	s, _ := newServer(t)
+	for tag, want := range map[string][]string{
+		"en":      {"Where to find versions", "Only the version upstream publishes now."},
+		"zh-Hant": {"到哪裡查版本", "只能取得上游目前發佈的版本。"},
+	} {
+		body := getInLanguage(t, s, "/apps?view=fetch", tag)
+		for _, text := range append(want, `href="https://nodejs.org/dist/"`,
+			`href="https://github.com/tony1223/better-agent-terminal/releases"`) {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s fetch page lacks %q", tag, text)
+			}
+		}
+		assertOneLanguage(t, "fetch page", body, tag)
 	}
 }

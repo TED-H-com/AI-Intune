@@ -128,9 +128,9 @@ func buildMachineDataView(result operator.MachineDataResult) *machineDataView {
 	return view
 }
 
-// dataCategoryText is a data category's sentences in the page's language. A
-// Traditional Chinese page shows the operator's own sentences, as the export
-// and the operator API do; English pages show the catalog.
+// dataCategoryText is a data category's sentences in the page's language. The
+// English catalog text is the operator's own sentence, the one the export and
+// the operator API carry.
 type dataCategoryText struct {
 	Title, Holds, Source, Retention, Retirement, FreeText, FreeTextSentence displayText
 }
@@ -178,16 +178,15 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 		return dataCategoryText{Title: code, Holds: code, Source: code, Retention: code, Retirement: code, FreeText: code, FreeTextSentence: code}
 	}
 	text := dataCategoryText{
-		Title:            chineseSourceText{category.Title, localized(ids.title)},
-		Holds:            chineseSourceText{category.Holds, localized(ids.holds)},
-		Source:           codeSentence(dataSourceIDs, category.Source, category.SourceSentence),
-		Retirement:       codeSentence(dataRetirementIDs, category.Retention.Kind, category.RetirementSentence),
-		FreeTextSentence: chineseSourceText{category.FreeTextSentence, localized("timeline.data.free_text.none")},
+		Title:            localized(ids.title),
+		Holds:            localized(ids.holds),
+		Source:           codeSentence(dataSourceIDs, category.Source),
+		Retirement:       codeSentence(dataRetirementIDs, category.Retention.Kind),
+		FreeTextSentence: localized("timeline.data.free_text.none"),
 	}
 	if ids.freeText != "" {
-		text.FreeText = chineseSourceText{category.FreeText, localized(ids.freeText)}
-		text.FreeTextSentence = chineseSourceText{category.FreeTextSentence,
-			localized("timeline.data.free_text.some", localized(ids.freeText))}
+		text.FreeText = localized(ids.freeText)
+		text.FreeTextSentence = localized("timeline.data.free_text.some", localized(ids.freeText))
 	}
 	var retention localizedText
 	switch category.Retention.Kind {
@@ -196,7 +195,7 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 	case operator.DataRetentionKept:
 		retention = localized("timeline.data.retention.kept")
 	case operator.DataRetentionUsagePolicy:
-		text.Retention = chineseSourceText{category.RetentionSentence, localized("timeline.data.retention.usage_policy")}
+		text.Retention = localized("timeline.data.retention.usage_policy")
 		return text
 	default:
 		text.Retention = verbatimText(category.Retention.Kind)
@@ -205,15 +204,16 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 	if category.Retention.RingRows > 0 && ids.ring != "" {
 		retention = localized("timeline.data.retention.ring", retention, localized(ids.ring, category.Retention.RingRows))
 	}
-	text.Retention = chineseSourceText{category.RetentionSentence, retention}
+	text.Retention = retention
 	return text
 }
 
-// codeSentence is the operator's sentence for code, with the catalog text ids
-// names as its stand-in, or code itself when the catalog does not know it.
-func codeSentence[K ~string](ids map[K]string, code K, sentence string) displayText {
+// codeSentence is the catalog text ids names for code, in the page's language,
+// or code itself when the catalog does not know it. The operator's English
+// sentence for a known code uses the same words.
+func codeSentence[K ~string](ids map[K]string, code K) displayText {
 	if id, ok := ids[code]; ok {
-		return chineseSourceText{sentence, localized(id)}
+		return localized(id)
 	}
 	return verbatimText(code)
 }

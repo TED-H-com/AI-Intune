@@ -29,7 +29,7 @@ func TestRetentionTransportRejectionOwnsItsAuditShape(t *testing.T) {
 	}
 	entry := entries[0]
 	wantDetail := store.OperatorTransportRejectionPrefix + string(request.Code) +
-		": canonical request digest 無法取得"
+		": the canonical request digest could not be computed"
 	if entry.Action != store.AuditRetentionPrune || entry.Subject != "retention" || entry.OK ||
 		entry.IdempotencyKey != request.IdempotencyKey || entry.RequestDigest != "" || entry.Reason != "" ||
 		entry.Detail != wantDetail || entry.SourceAddr != request.Actor.SourceAddr ||

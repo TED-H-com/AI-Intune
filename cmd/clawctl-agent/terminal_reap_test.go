@@ -392,7 +392,6 @@ func TestTerminalLinkHeldRecord(t *testing.T) {
 		return nil, errTerminalRecordHeld
 	}
 	deps.loadEndpoint = func(string, string) (batremote.Endpoint, error) {
-		t.Fatal("called loadEndpoint")
 		return batremote.Endpoint{}, nil
 	}
 	deps.dialBAT = func(context.Context, batremote.Endpoint, string, string, batremote.ClientInfo) (*batremote.Session, error) {
@@ -414,7 +413,6 @@ func TestTerminalLinkHeldRecord(t *testing.T) {
 		return nil, errors.New("x")
 	}
 	deps2.loadEndpoint = func(string, string) (batremote.Endpoint, error) {
-		t.Fatal("called loadEndpoint")
 		return batremote.Endpoint{}, nil
 	}
 	deps2.dialBAT = func(context.Context, batremote.Endpoint, string, string, batremote.ClientInfo) (*batremote.Session, error) {

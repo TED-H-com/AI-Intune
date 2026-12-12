@@ -187,7 +187,7 @@ func (s *Service) RecordDeploymentTransportRejection(request DeploymentTransport
 	entry := auditFromActor(request.Actor)
 	entry.Action = action
 	entry.Subject = subject
-	entry.Detail = store.OperatorTransportRejectionPrefix + "BAD_REQUEST: canonical request digest 無法取得"
+	entry.Detail = store.OperatorTransportRejectionPrefix + "BAD_REQUEST: the canonical request digest could not be computed"
 	return s.store.RecordAudit(entry)
 }
 
@@ -1077,7 +1077,7 @@ func (s *Service) recordDeploymentActionFallback(action store.AuditAction, subje
 	entry.Action, entry.Subject, entry.OK = action, subject, false
 	entry.Detail = err.Error()
 	if errors.As(err, &rejection) && rejection.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：" + entry.Detail
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + entry.Detail
 	}
 	if auditErr := s.store.RecordAudit(entry); auditErr != nil {
 		log.Printf("operator deployment audit write failed action=%s subject=%s: %v", action, subject, auditErr)

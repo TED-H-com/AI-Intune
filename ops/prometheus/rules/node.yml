@@ -49,14 +49,16 @@ groups:
           severity: warning
           source: prometheus
         annotations:
-          summary: '{{ $labels.machine }} 的 {{ $labels.mountpoint }} 照現在的速度兩週內會寫滿'
+          summary: '{{ $labels.mountpoint }} on {{ $labels.machine }} fills up within two weeks at the current rate'
           description: >-
-            現在還剩 {{ $value | humanize1024 }}B。這條看的是**斜率**不是比例 ——
-            一台穩定停在 86% 的機器不會觸發它，一台正在往下掉的會。
-            ⚠ 它只說「照這個速度」。速度會變，所以這不是預言，是一個提早的問句：
-            那些位元組是誰寫的？先看 `du -sh` 排前幾名的目錄，再決定要不要清。
-            ⚠ 磁碟寫滿的機器，它的 agent 會先安靜下來 —— 到時候你看到的會是
-            「失聯」，而不是「磁碟滿了」。這條存在的意義就是搶在那之前講。
+            {{ $value | humanize1024 }}B is left. This alert follows the slope,
+            not the percentage: a machine steady at 86% does not fire it, one
+            that keeps dropping does. The rate can change, so this is an early
+            question, not a forecast: what is writing those bytes? Look at the
+            largest directories with `du -sh` before deciding what to clean.
+            When the disk is full the Agent goes quiet first, and the machine
+            then looks disconnected rather than full; this alert says it
+            before that.
 
       # ── 這一條在守上面那條的前提 ───────────────────────────────
       #
@@ -74,10 +76,10 @@ groups:
           severity: info
           source: prometheus
         annotations:
-          summary: '{{ $labels.machine }} 抓得到，但沒有根目錄的磁碟資料'
+          summary: '{{ $labels.machine }} is scraped but has no disk data for /'
           description: >-
-            node_exporter 有在答（up == 1），卻沒有 mountpoint="/" 的
-            node_filesystem_avail_bytes。**這不代表那台磁碟沒問題** ——
-            代表上面那條「會不會寫滿」對這台**從來沒有評估過**。
-            可能是 filesystem collector 被關掉，或根目錄的 fstype
-            落在排除清單裡。要嘛修 collector，要嘛改排除清單。
+            node_exporter answers (up == 1) but reports no
+            node_filesystem_avail_bytes for mountpoint="/". DiskWillFillWithinTwoWeeks
+            has therefore never been evaluated for this machine. The filesystem
+            collector may be off, or the root fstype may be on the exclusion
+            list. Fix the collector or the exclusion list.

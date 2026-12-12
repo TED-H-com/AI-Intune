@@ -110,3 +110,11 @@ The filer opens GitHub issues for fleet errors ([ERROR_ISSUES.md](ERROR_ISSUES.m
 | `ERROR_ISSUES_TOKEN_FILE` | none | GitHub token file, owned by root or the service user, mode 0600 or 0400. Required unless `ERROR_ISSUES_DRY_RUN` is `true`. |
 | `ERROR_ISSUES_INTUNE_REPO` | `TED-H-com/AI-Intune` | Repository for errors of `intune` components. |
 | `ERROR_ISSUES_BAT_REPO` | `TED-H-com/bat-agent-connector` | Repository for errors of the BAT components. |
+
+## Package fetch proxy
+
+`serve` sends package fetches through the proxy in `HTTPS_PROXY` and reaches
+the hosts in `NO_PROXY` directly. Package sources are all HTTPS, so
+`HTTP_PROXY` does not apply to them. The Hub reads these variables at startup,
+and no request can choose a proxy. The fetch keeps its host, TLS, size and
+digest checks through the proxy ([APP-CATALOG.md](APP-CATALOG.md#outbound-proxy)).

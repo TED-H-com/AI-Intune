@@ -321,7 +321,7 @@ func (s *Service) recordArtifactFetchFallback(request ArtifactFetchApplyRequest,
 	entry.IdempotencyKey, entry.RequestDigest, entry.OK = request.IdempotencyKey, digest, false
 	entry.Detail = "artifact fetch request failed before enqueue"
 	if errors.As(err, &rejection) && rejection.Replayed {
-		entry.Detail = store.OperatorIdempotencyReplayPrefix + "原判決：artifact fetch 未再次入列"
+		entry.Detail = store.OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + "the artifact fetch was not queued again"
 	}
 	if auditErr := s.store.RecordAudit(entry); auditErr != nil {
 		log.Printf("operator artifact fetch audit write failed subject=%s: %v", entry.Subject, auditErr)

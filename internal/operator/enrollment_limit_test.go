@@ -25,7 +25,7 @@ func TestTheLimitHeadlineSaysEveryCountInEveryState(t *testing.T) {
 		t.Fatalf("state=%+v", room.State)
 	}
 	assertFourLimitCountsDiffer(t, room.State)
-	want := fmt.Sprintf("上限 %d 台，名冊上 %d 台（已退役 %d 台不算），還可以再納管 %d 台。",
+	want := fmt.Sprintf("Device limit: %d. Registered devices: %d (retired, not counted: %d). Devices that can still be enrolled: %d.",
 		room.State.MaxMachines, room.State.InDenominator, room.State.Retired, room.State.Headroom)
 	if room.Headline != want {
 		t.Fatalf("實際整句：%q；期望整句：%q", room.Headline, want)
@@ -34,7 +34,7 @@ func TestTheLimitHeadlineSaysEveryCountInEveryState(t *testing.T) {
 	unsetState := room.State
 	unsetState.Set = false
 	got := EnrollmentLimitHeadline(unsetState)
-	want = fmt.Sprintf("沒有設註冊上限；名冊上 %d 台（已退役 %d 台不算）。",
+	want = fmt.Sprintf("No enrollment limit is set. Registered devices: %d (retired, not counted: %d).",
 		unsetState.InDenominator, unsetState.Retired)
 	if got != want {
 		t.Fatalf("實際整句：%q；期望整句：%q", got, want)
@@ -49,7 +49,7 @@ func TestTheLimitHeadlineSaysEveryCountInEveryState(t *testing.T) {
 		t.Fatalf("state=%+v", full.State)
 	}
 	assertFourLimitCountsDiffer(t, full.State)
-	want = fmt.Sprintf("上限 %d 台，名冊上已有 %d 台（已退役 %d 台不算）——現在開不了新的票。",
+	want = fmt.Sprintf("Device limit: %d. Registered devices: %d (retired, not counted: %d). New tickets cannot be issued.",
 		full.State.MaxMachines, full.State.InDenominator, full.State.Retired)
 	if full.Headline != want {
 		t.Fatalf("實際整句：%q；期望整句：%q", full.Headline, want)
@@ -76,7 +76,7 @@ func TestThePreviewHeadlineSaysEveryCountTheChangeWillLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("取消上限（現在是 %d 台）；之後開票不再受台數限制。", cleared.Current.MaxMachines)
+	want := fmt.Sprintf("Remove the device limit (currently %d). New tickets are no longer limited by device count.", cleared.Current.MaxMachines)
 	if cleared.Headline != want {
 		t.Fatalf("實際整句：%q；期望整句：%q", cleared.Headline, want)
 	}
@@ -85,7 +85,7 @@ func TestThePreviewHeadlineSaysEveryCountTheChangeWillLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = fmt.Sprintf("上限設成 %d 台，名冊上已有 %d 台——不會退役任何一台，但在退役到 %d 台以下之前開不了新的票。",
+	want = fmt.Sprintf("Set the device limit to %d. Registered devices: %d. No device is retired, but new tickets cannot be issued until the registry count drops below %d.",
 		lower.MaxMachines, lower.Current.InDenominator, lower.MaxMachines)
 	if lower.Headline != want {
 		t.Fatalf("實際整句：%q；期望整句：%q", lower.Headline, want)
@@ -95,7 +95,7 @@ func TestThePreviewHeadlineSaysEveryCountTheChangeWillLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = fmt.Sprintf("上限設成 %d 台，名冊上 %d 台，之後還可以再納管 %d 台。",
+	want = fmt.Sprintf("Set the device limit to %d. Registered devices: %d. Devices that can still be enrolled: %d.",
 		higher.MaxMachines, higher.Current.InDenominator, higher.MaxMachines-higher.Current.InDenominator)
 	if higher.Headline != want {
 		t.Fatalf("實際整句：%q；期望整句：%q", higher.Headline, want)
@@ -145,7 +145,7 @@ func TestTheLimitPageNeverCallsNoLimitALimitOfZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(unset.Headline, "沒有設註冊上限") || strings.Contains(unset.Headline, "上限 0") {
+	if !strings.Contains(unset.Headline, "No enrollment limit is set") || strings.Contains(unset.Headline, "limit: 0") {
 		t.Fatalf("沒設上限講成：%s", unset.Headline)
 	}
 	if unset.NextStep != "" {
@@ -160,7 +160,7 @@ func TestTheLimitPageNeverCallsNoLimitALimitOfZero(t *testing.T) {
 	if !zero.State.Set || !zero.State.AtLimit {
 		t.Fatalf("state=%+v", zero.State)
 	}
-	if strings.Contains(zero.Headline, "沒有設註冊上限") {
+	if strings.Contains(zero.Headline, "No enrollment limit is set") {
 		t.Fatalf("上限 0 講成沒有上限：%s", zero.Headline)
 	}
 	if zero.NextStep == "" {
@@ -185,7 +185,7 @@ func TestTheLimitPageSaysWhatIsBlockingAndHowToClearIt(t *testing.T) {
 	if !page.State.AtLimit || page.State.Headroom != 0 {
 		t.Fatalf("state=%+v", page.State)
 	}
-	for _, want := range []string{"開不了新的票", "退役"} {
+	for _, want := range []string{"New tickets cannot be issued", "retire"} {
 		if !strings.Contains(page.Headline+page.NextStep, want) {
 			t.Errorf("這一頁少了 %q：%s / %s", want, page.Headline, page.NextStep)
 		}
@@ -204,7 +204,7 @@ func TestThePreviewSaysALowerLimitRetiresNothing(t *testing.T) {
 	if !preview.AlreadyOver {
 		t.Fatal("預覽沒說新上限已經比現在的台數小")
 	}
-	if !strings.Contains(preview.Headline, "不會退役任何一台") {
+	if !strings.Contains(preview.Headline, "No device is retired") {
 		t.Fatalf("預覽沒講清楚它不會退役機器：%s", preview.Headline)
 	}
 	if preview.ExpectedRevision != preview.Current.Revision {
@@ -219,7 +219,7 @@ func TestThePreviewOfClearingAnUnsetLimitSaysItChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(preview.Headline, "不會改變任何事") {
+	if !strings.Contains(preview.Headline, "changes nothing") {
 		t.Fatalf("preview headline=%s", preview.Headline)
 	}
 }
@@ -323,7 +323,7 @@ func TestALimitChangeRefusedBeforeTheStoreWritesIsStillAudited(t *testing.T) {
 	if len(entries.Items) != 1 {
 		t.Fatalf("進交易之前被拒的請求留下 %d 筆稽核", len(entries.Items))
 	}
-	if entries.Items[0].Subject != "上限 4 台" {
+	if entries.Items[0].Subject != "limit 4 machines" {
 		t.Fatalf("稽核沒說出它想改成什麼：%q", entries.Items[0].Subject)
 	}
 }
@@ -347,8 +347,8 @@ func TestEnrollmentLimitTransportRejectionOwnsItsAuditShape(t *testing.T) {
 	}
 	entry := entries[0]
 	wantDetail := store.OperatorTransportRejectionPrefix + string(request.Code) +
-		": canonical request digest 無法取得"
-	if entry.Action != store.AuditEnrollmentLimit || entry.Subject != "註冊上限" || entry.OK ||
+		": the canonical request digest could not be computed"
+	if entry.Action != store.AuditEnrollmentLimit || entry.Subject != EnrollmentLimitAuditSubject || entry.OK ||
 		entry.IdempotencyKey != request.IdempotencyKey || entry.RequestDigest != "" || entry.Reason != "" ||
 		entry.Detail != wantDetail || entry.SourceAddr != request.Actor.SourceAddr ||
 		entry.AuthSubject != request.Actor.AuthSubject || entry.AuthCapability != request.Actor.AuthCapability ||

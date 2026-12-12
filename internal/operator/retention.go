@@ -95,6 +95,6 @@ func (s *Service) RecordRetentionTransportRejection(req RetentionTransportReject
 	entry.Action = store.AuditRetentionPrune
 	entry.Subject = "retention"
 	entry.IdempotencyKey = req.IdempotencyKey
-	entry.Detail = store.OperatorTransportRejectionPrefix + string(req.Code) + ": canonical request digest 無法取得"
+	entry.Detail = store.OperatorTransportRejectionPrefix + string(req.Code) + ": the canonical request digest could not be computed"
 	return s.store.RecordAudit(entry)
 }

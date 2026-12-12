@@ -113,6 +113,7 @@ make agent-bundles   # Hub 提供下載的 Linux Agent bootstrap bundle
 - [App Catalog 與 machine profile](docs/APP-CATALOG.md) 說明套件、profile 與工作單。
 - [開放部署指南](docs/DEPLOY-OSS.md) 涵蓋儲存、備份與只走 Tailscale 的 Hub。
 - [API surface](docs/API-SURFACE.md) 與 [控制面契約](docs/CONTROL-PLANE-CONTRACT.md) 是 route 與契約的參考。
+- Operator API 的 [OpenAPI 3.1 描述](docs/openapi/operator-v1.json)由測試對照 router；執行中的 Hub 在 `/v1/operator/openapi.json` 提供同一份文件。
 - [Changelog](CHANGELOG.md) 依版本記錄變更。
 
 ## 回報錯誤

@@ -451,7 +451,7 @@ deterministic multi-platform bundle；Claude Code 固定從 `https://downloads.c
 `tag_name` 為 `rust-v<version>`，並釘住 linux musl、darwin、windows msvc amd64／arm64 六份
 `codex-package` archive 與 `codex-package_SHA256SUMS`；Hermes 固定從 Docker Hub 解析 exact official image tag、釘住 upstream index digest
 與 Linux amd64/arm64 完整 OCI descriptor closure，再建成 deterministic multi-platform OCI bundle。
-Request 不能換 origin、redirect/proxy 或 max-bytes policy。Preview 固定 upstream
+Request 不能換 origin、redirect、proxy 或 max-bytes policy；proxy 只來自 Hub 程序的 `HTTPS_PROXY`、`HTTP_PROXY` 與 `NO_PROXY`。Preview 固定 upstream
 identity，apply 重讀 metadata 後才 durable enqueue；private typed source plan 只在 Store/worker
 邊界以 canonical JSON 傳遞，不進 public DTO。Operation/idempotency receipt/原始 audit 同
 transaction。Hub 在 READY 前只清理 stale temp 並輪替所有 running authority，不執行
@@ -479,8 +479,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-381（33 non-operator＋348 operator；163 operator JSON＋185 HTML/BFF/CSV/download），exact auth tally 是
-`view=132`／`operate=34`／`admin=182`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+382（33 non-operator＋349 operator；164 operator JSON＋185 HTML/BFF/CSV/download），exact auth tally 是
+`view=133`／`operate=34`／`admin=182`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、

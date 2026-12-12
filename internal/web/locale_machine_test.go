@@ -33,7 +33,8 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 	}{
 		{"pending device", pendingID, []string{"machine.actions.heading", "machine.enrollment.pending", "machine.lifecycle.heading"}},
 		{"online device", onlineID, []string{"machine.checkin.heading", "machine.identity.heading", "machine.actions.heading", "machine.lifecycle.heading",
-			"machine.occupancy.heading", "machine.credentials.heading", "machine.tools.heading", "machine.expectations.heading", "machine.systemd.heading"}},
+			"machine.occupancy.heading", "machine.credentials.heading", "machine.tools.heading", "machine.expectations.heading", "machine.systemd.heading",
+			"readiness.heading", "readiness.item.checkin", "readiness.form.save"}},
 		{"retired device", retiredID, []string{"machine.retired", "machine.checkin.heading", "machine.identity.heading"}},
 	}
 	for _, test := range []struct{ acceptLanguage, tag string }{
@@ -74,9 +75,8 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 }
 
 // devicePageEnglishPanels open the panels that the device page shares with
-// English-only pages: readiness, disks, loops and disk growth.
+// English-only pages: disks, loops and disk growth.
 var devicePageEnglishPanels = []*regexp.Regexp{
-	regexp.MustCompile(`<div class="panel" id="readiness">`),
 	regexp.MustCompile(`<div class="panel section-anchor" id="disks">`),
 	regexp.MustCompile(`<div class="panel" id="loops">`),
 	regexp.MustCompile(`<div class="panel"><h2>Disk growth</h2>`),
@@ -113,7 +113,8 @@ func withoutElements(body string, opens ...*regexp.Regexp) string {
 
 // TestEveryDeviceActionHasEnglishWords keeps the action table from rendering
 // an empty English label when the operator package adds an action or a
-// reason an action is blocked.
+// reason an action is blocked, and keeps the catalog's English equal to the
+// operator's words, which the CLI and the API show.
 func TestEveryDeviceActionHasEnglishWords(t *testing.T) {
 	for _, kind := range operator.MachineActionKinds() {
 		ids, ok := machineActionTextIDs[kind]
@@ -126,6 +127,8 @@ func TestEveryDeviceActionHasEnglishWords(t *testing.T) {
 				t.Errorf("action %q names %q, which is not in the catalog", kind, id)
 			}
 		}
+		assertOperatorSentence(t, string(kind)+" label", localized(ids.label), operator.MachineActionLabel(kind))
+		assertOperatorSentence(t, string(kind)+" effect", localized(ids.effect), operator.MachineActionEffect(kind))
 	}
 	source, err := os.ReadFile("../operator/machine_actions.go")
 	if err != nil {
@@ -146,6 +149,13 @@ func TestEveryDeviceActionHasEnglishWords(t *testing.T) {
 			if _, ok := messages[id]; id != "" && !ok {
 				t.Errorf("blocker %q names %q, which is not in the catalog", blocker, id)
 			}
+		}
+		next := operator.MachineActionBlockerNextStep(blocker)
+		switch {
+		case ids.nextStep == "" && next != "":
+			t.Errorf("blocker %q has the operator next step %q but no catalog wording", blocker, next)
+		case ids.nextStep != "":
+			assertOperatorSentence(t, string(blocker)+" next step", localized(ids.nextStep), next)
 		}
 	}
 }

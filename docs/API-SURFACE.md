@@ -3,16 +3,25 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 387 個 HTTP operations（39 non-operator＋348 operator；163 條 operator JSON）、
+> 逐一對照 388 個 HTTP operations（39 non-operator＋349 operator；164 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
+
+The [OpenAPI 3.1 description of the operator API](openapi/operator-v1.json) covers every
+operator JSON route: parameters, request bodies, success responses, the shared error
+envelope, and the service-token and local-session security schemes. It is generated from
+the route table and Go types by `TestOperatorOpenAPIDocumentIsGenerated`, and
+`TestOperatorOpenAPIDocumentMatchesRouter` fails when the router and the document disagree.
+`TestOperatorOpenAPIFullSchemasMatchHubResponses` validates the ten full read schemas against
+responses from a store-backed Hub and rejects fields the document does not list.
+A running Hub serves the same document at `GET /v1/operator/openapi.json`.
 
 The additional provider-authenticated `POST /v1/channels/{id}/inbound` operation
 is off by default and uses its own signature/secret boundary. See [CHANNELS.md](CHANNELS.md).
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 387-operation tally above (39 non-operator + 348 operator). The inventory/contract excludes these six public account operations and totals 381. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 388-operation tally above (39 non-operator + 349 operator). The inventory/contract excludes these six public account operations and totals 382. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -146,6 +155,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日早報本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
 | `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選 |
 | `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。十四類資料涵蓋二十四張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的、含不含自由文字、留多久、退役之後還剩什麼、去哪一頁看。「哪些表存著機器的資料」由 SQLite 自己回答，「哪些表會被清、看哪一個保留期」由真的在刪東西的 prune 表與已驗證的 FK cascade 回答；不接受任何 query parameter |
+| `GET` | `/v1/operator/openapi.json` | — | Any HTTP client or code generator | `view`；service-token eligible；`Cache-Control: no-store`；不接受 query。Returns the [OpenAPI 3.1 description](openapi/operator-v1.json) embedded in the Hub binary, byte for byte the file in the repository |
 | `GET` | `/v1/operator/machines/{id}/data` | machine detail 的「資料」 | `machine data --machine <id>`（`--json`／`--csv`） | `view`；同一份目錄加上這台實際的列數、最舊與最新、現在的清除界線。時間一律用 Hub 自己的鐘；沒有 Hub 時刻的列照樣算進列數但不進最舊 / 最新；不接受任何 query parameter |
 | `GET` | `/v1/operator/enrollment-report` | `/reports/enrollment` 與 `/reports/enrollment.csv` | `report enrollment`（`--json`／`--csv`） | `view`；`schema_version=1` 的註冊報告。名冊就是分母，每一列剛好落在一個階段，各自附「這是什麼」與「下一步」。「報到過沒有」讀機隊清單那一份投影，「票過期了沒有」讀單機頁在用的同一條 SQL 判準；離開分母只有一條路：退役。名冊超過 2,000 列時拒絕回一份少算的分母；不接受任何 query parameter |
 | `GET` | `/v1/operator/software-report` | `/reports/software` 與 `/reports/software.csv`，總覽的「工具版本」也讀同一份 | `report software`（`--json`／`--csv`） | `view`；`schema_version=2` 的軟體清查。每一台每一個工具一格，六種互斥且窮盡的狀態各自附「這是什麼」與「下一步」；「沒回報過」與「這台上沒有」是兩件事，不併成一個「沒有」。分母與註冊報告共用同一份名冊投影，退役的機器不出現也不決定「最新是哪一版」，只有退役那台有過的工具整列都不在。「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版——這個 Hub 沒有上游版本來源，所以那句限制隨報告一起送出。版號用點分數字比大小，比不出來的既不當基準也不被講成落後。⚠ 裝著東西的那幾格還帶第二個軸 `runtime`：那個版號講的是不是正在跑的那一份，七種互斥且窮盡（量的就是跑的／正在跑的是另一個檔案／正在跑的那個檔案已經不在磁碟上／有 process 在跑它但說不出跑的是哪一個檔案／process 偵測沒有跑到底／沒有找到在跑它的 process／這一筆觀測沒有講 process 的事），各自附「這是什麼」「下一步」與它講的那兩個檔案。它跟 `shadowed` 是兩個獨立的軸，不合成一個布林。只有中間那兩種算進 `misattributed`——「我不知道」不是發現，算進去機隊上每一格都會變成待辦事項；`misattributed` 在摘要與下一步裡都排在版號不一致前面，因為那幾格的版號量的是沒在跑的那一份，拿它們比「誰比較新」比的是沒有人在用的檔案。`running_exe` 對 node CLI 一律是解譯器，所以對不上安裝路徑的 exe 算「說不出來」，不算「另一個檔案」。這一軸不回答「哪一份是 Hub 放的」——agent 還沒把那件事講進觀測裡，由 Hub 比對路徑長相等於猜。分母超過 2,000 台或回報超過 200 個工具時拒絕回一份少算的清查；不接受任何 query parameter |
@@ -294,8 +304,10 @@ Codex 固定從 `https://releases.openai.com/codex/releases/<version>/release.js
 Grok 固定從 `https://registry.npmjs.org` 取得 exact `@xai-official/grok` 與六個 `@xai-official/grok-<os>-<cpu>` 平台套件。
 BAT Server 固定從 `https://api.github.com` 讀 `tony1223/better-agent-terminal` 的 exact release，不收 draft 或 prerelease，
 只取 linux amd64／arm64 asset。
-這八種 source 都停用 ambient proxy 與自動 redirect；只有 BAT Server 的 release asset 在 GitHub release hosting 內
-手動跟最多 5 次 redirect，每一跳重新驗證 URL。全部 source 都使用 private `0700` directory、`0600` temp、fsync 與
+這八種 source 都停用自動 redirect；只有 BAT Server 的 release asset 在 GitHub release hosting 內
+手動跟最多 5 次 redirect，每一跳重新驗證 URL。Hub 程序啟動時的 `HTTPS_PROXY`、`HTTP_PROXY` 與 `NO_PROXY`
+決定是否經 proxy，request 不能指定 proxy。經 proxy 的 HTTPS 是到固定上游 host 的 CONNECT tunnel，TLS 仍驗證該 host，
+URL、host、大小與 digest 檢查都不變。全部 source 都使用 private `0700` directory、`0600` temp、fsync 與
 identity-collision-checked atomic publish。Preview/apply 綁同一份 exact source identity，source plan 只供 worker 使用，
 不進 public operation DTO。
 
