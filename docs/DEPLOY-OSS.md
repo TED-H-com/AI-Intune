@@ -267,6 +267,10 @@ docker compose -f ops/docker/docker-compose.yml --env-file ops/docker/hub.env st
 Bare-metal installs still use the paths under `~/.local/share/clawctl/` and
 `ops/upgrade-hub.sh` snapshots. Restore = replace volume contents / SQLite file
 then start Hub; validate with `/healthz` and operator homepage HTTP 200.
+The volume archive above includes `clawctl.sqlite.totp.key`, the key that seals
+admin TOTP secrets. A `backups/` snapshot from `ops/upgrade-hub.sh` does not.
+Restore a snapshot next to its key file, or see
+[Required authenticator MFA](AUTOPILOT.md#required-authenticator-mfa).
 
 ---
 

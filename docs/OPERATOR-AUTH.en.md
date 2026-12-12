@@ -11,7 +11,7 @@ Each plane has its own credential. A credential from one plane is never accepted
 | Plane | Who | Credential | What the Hub stores |
 |---|---|---|---|
 | Operator, `tailscale` mode | A person on a tailnet device | Tailscale node identity and app capabilities, checked on every request through LocalAPI `WhoIsForIP` | Nothing. Tailscale policy is the authority. |
-| Operator, `local` mode | A person with a local account | Username or email, password, and TOTP code. The browser holds a session cookie. | Argon2id password hash, SHA-256 session hash, SHA-256 recovery-code hashes, and the TOTP secret as plaintext |
+| Operator, `local` mode | A person with a local account | Username or email, password, and TOTP code. The browser holds a session cookie. | Argon2id password hash, SHA-256 session hash, SHA-256 recovery-code hashes, and the TOTP secret sealed with AES-256-GCM under a key file kept outside the database |
 | Operator automation | `clawctl-operator`, an AI operator, or a script | Scoped service token with a route allowlist, optional source CIDRs, and an expiry of at most 90 days | SHA-256 token hash |
 | Machine | `clawctl-agent` on an endpoint | A one-time enrollment ticket, then a per-machine bearer | SHA-256 hash of the ticket and of the bearer |
 | Verifier | An independent verifier on another host | Verifier bearer | SHA-256 hash, in a separate `verifiers` table |
@@ -27,7 +27,7 @@ Each plaintext secret appears once and is never shown again:
 
 On the endpoint, the agent keeps its bearer in `~/.config/clawctl/agent.json`. The file is private. It has mode `0600` on Linux and macOS, and a protected DACL for the current user on Windows.
 
-The TOTP secret is stored as plaintext because the server needs it to check codes. Read access to the database is therefore an MFA bypass. Protect database backups like the live database.
+The Hub keeps the TOTP secret because it needs it to check codes. It seals the secret with AES-256-GCM under a key in `<database>.totp.key`, a `0600` file next to the database. A copy of the database alone is therefore not an MFA bypass. Read access to both the database and the key file is. [Required authenticator MFA](AUTOPILOT.md#required-authenticator-mfa) explains how to keep and restore the key file.
 
 ## What crosses the network
 
@@ -218,7 +218,7 @@ Section 6 of [OPERATOR-AUTH.md](OPERATOR-AUTH.md#6-上線順序與實測) record
 
 - Tailscale mode asserts who owns the node, not that the person just passed MFA.
 - All local accounts have the admin role. There is no viewer or operator role for local accounts.
-- The TOTP secret is stored as plaintext. Database read access is an MFA bypass.
+- Read access to both the database and its TOTP key file is an MFA bypass. The Hub cannot rotate the TOTP key.
 - The Hub cannot rotate an active machine bearer. Retirement blocks it, and reactivation restores it.
 - A keyed installer package holds an enrollment token and is password-equivalent until the ticket is used, revoked, or expires after 2 hours.
 - Without a service token, the operator CLI and MCP server reach the Hub only in `tailscale` mode.

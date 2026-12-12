@@ -129,6 +129,15 @@ fly logs -a <your-app-name>
 
 Read the generated first-run setup code from the Hub log; protect log access. Press Ctrl-C to stop following logs. If you supplied `CLAWCTL_SETUP_CODE`, use that value instead: it is not printed. Open **`https://<your-app-name>.fly.dev/setup`**, enter the code, and create your admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: 12–256 bytes). Add the displayed TOTP secret to your authenticator, confirm a six-digit code, and save the one-time recovery codes. MFA is required by default. Setup closes after the first admin exists; subsequent sign-ins use `/login`.
 
+Then keep a copy of the TOTP key outside the R2 replica. Hub seals the authenticator secrets with `/var/lib/clawctl/clawctl.sqlite.totp.key`, and Litestream replicates only the database. Store the file's contents as the Fly secret `CLAWCTL_TOTP_KEY`:
+
+```sh
+fly ssh console -a <your-app-name> -C "cat /var/lib/clawctl/clawctl.sqlite.totp.key" \
+  | sed 's/^/CLAWCTL_TOTP_KEY=/' | fly secrets import --stage -a <your-app-name>
+```
+
+When the volume has no key file, the entrypoint writes it from that secret before Hub starts, so a database restored from R2 can still check authenticator codes. When both exist and differ, Hub uses the file and the entrypoint logs a warning.
+
 Account security can regenerate ten recovery codes with the current password and an unused authenticator code; recovery codes are not accepted. All previous codes are invalidated. Failures count toward the shared account/client lockout. New codes are shown once, and the regeneration audit contains no codes. Alternatively, stop the Hub and run `clawctl-hub regenerate-recovery-codes --db PATH --username U`, then restart it; the host command requires MFA enabled and prints one code per line.
 
 ### 5. Optional custom domain — choose before enrolling machines
@@ -366,6 +375,7 @@ the environment variable alone on an older image does not change its config.
 | `/var/lib/clawctl` | 65532, mode 0700 | SQLite parent. Hub refuses another owner or any group/other bit. |
 | `clawctl.sqlite`, `-wal`, `-shm` | 65532 | The ledger. Hub opens it in WAL mode. |
 | `clawctl.sqlite.writer.lock`, `.upgrade.lock` | 65532 | Local locks. Not part of the SQLite replica. |
+| `clawctl.sqlite.totp.key` | 65532, mode 0600 | Key that seals the admin TOTP secrets. Not part of the SQLite replica; keep a copy in the `CLAWCTL_TOTP_KEY` secret. |
 | `agent-bootstrap/<version>/` | 65532 | Linux amd64 and arm64 bundles plus `SHA256SUMS`. Seeded once. An existing release is not replaced. |
 | `tailscale/` | root, mode 0700 | tailscaled state. Excluded from the chown. |
 

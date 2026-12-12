@@ -29,6 +29,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - CI and Pages workflows pin every third-party action to a commit SHA (#190).
 - The device page (`/machines/{id}`) now follows the browser language in full: an English browser sees every section in English, and the few English labels a Traditional Chinese browser saw are now in Chinese.
 - The Windows agent keeps reporting after the user signs out or the machine restarts: its scheduled task runs as the installing user with S4U logon, starts at boot and sign-in, and starts the agent again within a minute if it exits. Run `install-agent-windows.ps1` as Administrator; it replaces the earlier logon task.
+- Security: the Hub seals local admin TOTP secrets with AES-256-GCM under a key file next to the database (`<database>.totp.key`, created with mode `0600` on first start), so a copy of the database alone no longer allows an MFA bypass. The first start seals existing secrets in one transaction. Downgrading to an earlier Hub, including `ops/upgrade-hub.sh --rollback`, is not supported: it rejects every authenticator code on a sealed database, so restore the pre-upgrade backup instead. Keep a copy of the key file apart from database backups; on Fly, store it as the secret `CLAWCTL_TOTP_KEY`.
 
 ### Fixed
 

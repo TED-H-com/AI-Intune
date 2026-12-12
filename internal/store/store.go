@@ -378,6 +378,8 @@ type Store struct {
 	diskGrowthDefaults atomic.Pointer[DiskGrowthPolicy]
 	diskOpsV2Writes    atomic.Bool
 	diskManifestSigner atomic.Pointer[rsa.PrivateKey]
+	// totpSealer is set once by ConfigureTOTPKey before serving.
+	totpSealer totpSealer
 	// db is the single writer connection. rdb is the query-only reader pool,
 	// opened on the same file after migrations. Reads that do not need to see
 	// the caller's uncommitted writes go to rdb: with MaxOpenConns(1), a read
