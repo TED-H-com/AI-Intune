@@ -102,6 +102,12 @@ var legacyText = map[string]string{
 	"The latest backup changed. Preview again.":               "最新備份已改變；請重新預覽",
 	"A restore drill is already queued or running.":           "已有還原演練正在排隊或執行",
 	"The confirmation text does not match the latest backup.": "確認文字與最新備份不符",
+
+	// Artifact fetch.
+	"The artifact fetch request or its prepared metadata is invalid.":                "artifact fetch request 或 prepared metadata 不合法",
+	"The artifact metadata could not be prepared. Retry with a new idempotency key.": "artifact metadata 無法準備；請使用新的 idempotency key 重試",
+	"The registry metadata identity changed. Preview again.":                         "registry metadata identity 已改變；請重新預覽",
+	"A fetch for the same artifact version or metadata identity is already active.":  "同一 artifact 版本或 metadata identity 已有 active fetch",
 }
 
 // legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
@@ -138,4 +144,10 @@ func legacyRestoreDrillSuccessDetail(receipt operatorRestoreDrillReceipt) string
 // revocation as the Store wrote it before.
 func legacyVerifierRevocationSuccessDetail(receipt operatorVerifierRevocationReceipt) string {
 	return verifierRevocationSuccessLine(receipt, legacyFieldSeparator)
+}
+
+// legacyArtifactFetchSuccessDetail is the success line of an artifact fetch
+// as the Store wrote it before.
+func legacyArtifactFetchSuccessDetail(receipt operatorArtifactFetchReceipt) string {
+	return artifactFetchSuccessLine(receipt, legacyFieldSeparator)
 }

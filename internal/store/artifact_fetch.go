@@ -37,7 +37,7 @@ const (
 	operatorArtifactFetchOperation      = "artifact-fetch-enqueue:v1"
 	operatorArtifactFetchReceiptVersion = "v1"
 	operatorArtifactFetchRejectPrefix   = "operator artifact fetch rejection code="
-	operatorArtifactFetchCacheInvalid   = "operator artifact fetch idempotency cache invalid；未回放 operation"
+	operatorArtifactFetchCacheInvalid   = "operator artifact fetch idempotency cache invalid; no operation was replayed"
 )
 
 const (
@@ -213,11 +213,11 @@ func (s *Store) ApplyOperatorArtifactFetch(req OperatorArtifactFetchRequest,
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorArtifactFetchResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if !validArtifactFetchDigest(req.RequestDigest) {
 		return OperatorArtifactFetchResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 必須是 canonical sha256")
+			OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256.")
 	}
 	audit := operatorArtifactFetchAudit(req)
 
@@ -402,7 +402,7 @@ func (s *Store) rejectOperatorArtifactFetchTx(tx dbTx, req OperatorArtifactFetch
 	if !ok {
 		return OperatorArtifactFetchResult{}, errors.New("store: invalid artifact fetch rejection code")
 	}
-	stored := operatorArtifactFetchRejectPrefix + code + "；" + detail
+	stored := rejectionEvidence(operatorArtifactFetchRejectPrefix, code, detail)
 	audit.OK = false
 	audit.Detail = stored
 	if err := s.recordAuditTx(tx, audit); err != nil {
@@ -425,15 +425,15 @@ func (s *Store) rejectOperatorArtifactFetchTx(tx dbTx, req OperatorArtifactFetch
 func canonicalOperatorArtifactFetchRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeArtifactFetchInvalid:
-		return "artifact fetch request 或 prepared metadata 不合法", true
+		return "The artifact fetch request or its prepared metadata is invalid.", true
 	case OperatorCodeArtifactFetchPrepareFailed:
-		return "artifact metadata 無法準備；請使用新的 idempotency key 重試", true
+		return "The artifact metadata could not be prepared. Retry with a new idempotency key.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeArtifactFetchPreviewStale:
-		return "registry metadata identity 已改變；請重新預覽", true
+		return "The registry metadata identity changed. Preview again.", true
 	case OperatorCodeArtifactFetchActive:
-		return "同一 artifact 版本或 metadata identity 已有 active fetch", true
+		return "A fetch for the same artifact version or metadata identity is already active.", true
 	default:
 		return "", false
 	}
@@ -442,15 +442,15 @@ func canonicalOperatorArtifactFetchRejectionDetail(code string) (string, bool) {
 func historicalOperatorArtifactFetchRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeArtifactFetchInvalid:
-		return "原 request 或 prepared metadata 當時不合法", true
+		return "The original request or its prepared metadata was invalid.", true
 	case OperatorCodeArtifactFetchPrepareFailed:
-		return "原 request 當時無法準備 artifact metadata", true
+		return "The original request could not prepare the artifact metadata.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request lacked the required preview_digest.", true
 	case OperatorCodeArtifactFetchPreviewStale:
-		return "原 request 的 preview 與當時 registry metadata identity 不符", true
+		return "The original request's preview did not match the registry metadata identity at the time.", true
 	case OperatorCodeArtifactFetchActive:
-		return "原 request 當時已有同版本或同 identity 的 active fetch", true
+		return "A fetch for the same version or identity was already active when the original request arrived.", true
 	default:
 		return "", false
 	}
@@ -470,29 +470,28 @@ func (s *Store) replayOperatorArtifactFetch(tx dbTx, req OperatorArtifactFetchRe
 	}
 	audit.At = requestAt
 	if cached.Operation != operatorArtifactFetchOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
 		audit.OK = false
-		audit.Detail = "idempotency conflict：" + detail
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorArtifactFetchResult{}, fmt.Errorf("store: record artifact fetch idempotency conflict audit: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return OperatorArtifactFetchResult{}, fmt.Errorf("store: commit artifact fetch idempotency conflict audit: %w", err)
 		}
-		rejection := operatorError(OperatorCodeIdempotencyConflict, detail)
+		rejection := operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		rejection.Audited = true
 		return OperatorArtifactFetchResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
 		historical, historicalOK := historicalOperatorArtifactFetchRejectionDetail(cached.ErrorCode.String)
 		canonical, canonicalOK := canonicalOperatorArtifactFetchRejectionDetail(cached.ErrorCode.String)
-		wantStored := operatorArtifactFetchRejectPrefix + cached.ErrorCode.String + "；" + canonical
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!historicalOK || !canonicalOK || cached.ErrorDetail.String != wantStored ||
+			!historicalOK || !canonicalOK ||
+			!isRejectionEvidence(cached.ErrorDetail.String, operatorArtifactFetchRejectPrefix, cached.ErrorCode.String, canonical) ||
 			!canonicalArtifactFetchRawTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorArtifactFetchCache(tx, audit)
 		}
-		valid, err := validateOperatorArtifactFetchOriginalAudit(tx, req, cached.CreatedAt, false, wantStored)
+		valid, err := validateOperatorArtifactFetchOriginalAudit(tx, req, cached.CreatedAt, false, cached.ErrorDetail.String)
 		if err != nil {
 			return OperatorArtifactFetchResult{}, err
 		}
@@ -500,7 +499,7 @@ func (s *Store) replayOperatorArtifactFetch(tx dbTx, req OperatorArtifactFetchRe
 			return s.rejectInvalidOperatorArtifactFetchCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorArtifactFetchResult{}, fmt.Errorf("store: record rejected artifact fetch replay audit: %w", err)
 		}
@@ -531,6 +530,10 @@ func (s *Store) replayOperatorArtifactFetch(tx dbTx, req OperatorArtifactFetchRe
 	}
 	valid, err := validateOperatorArtifactFetchOriginalAudit(tx, req, cached.CreatedAt, true,
 		operatorArtifactFetchSuccessDetail(receipt))
+	if err == nil && !valid {
+		valid, err = validateOperatorArtifactFetchOriginalAudit(tx, req, cached.CreatedAt, true,
+			legacyArtifactFetchSuccessDetail(receipt))
+	}
 	if err != nil {
 		return OperatorArtifactFetchResult{}, err
 	}
@@ -539,7 +542,7 @@ func (s *Store) replayOperatorArtifactFetch(tx dbTx, req OperatorArtifactFetchRe
 	}
 	audit.Subject = artifactFetchSubject(receipt.Name, receipt.Version)
 	audit.OK = true
-	audit.Detail = OperatorIdempotencyReplayPrefix + fmt.Sprintf("operation_id=%s，current_state=%s",
+	audit.Detail = OperatorIdempotencyReplayPrefix + fmt.Sprintf("operation_id=%s, current_state=%s",
 		receipt.OperationID, record.Operation.State)
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorArtifactFetchResult{}, fmt.Errorf("store: record successful artifact fetch replay audit: %w", err)
@@ -635,8 +638,12 @@ func artifactFetchReceiptMatchesRecord(receipt operatorArtifactFetchReceipt,
 }
 
 func operatorArtifactFetchSuccessDetail(receipt operatorArtifactFetchReceipt) string {
-	return fmt.Sprintf("queued operation_id=%s，artifact=%s，identity=%s",
-		receipt.OperationID, artifactFetchSubject(receipt.Name, receipt.Version), receipt.IdentityDigest)
+	return artifactFetchSuccessLine(receipt, ", ")
+}
+
+func artifactFetchSuccessLine(receipt operatorArtifactFetchReceipt, separator string) string {
+	return fmt.Sprintf("queued operation_id=%s%sartifact=%s%sidentity=%s", receipt.OperationID,
+		separator, artifactFetchSubject(receipt.Name, receipt.Version), separator, receipt.IdentityDigest)
 }
 
 // GetArtifactFetchOperation returns only the safe projection.

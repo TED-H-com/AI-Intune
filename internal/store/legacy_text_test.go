@@ -210,6 +210,7 @@ func TestLegacyTextCoversEverySentenceThatIsCompared(t *testing.T) {
 		"enrollment limit":  canonicalEnrollmentLimitRejectionDetail,
 		"retention cleanup": canonicalOperatorRetentionRejectionDetail,
 		"restore drill":     restoreDrillRejectionDetail,
+		"artifact fetch":    canonicalOperatorArtifactFetchRejectionDetail,
 	}
 	written := make(map[string]bool)
 	check := func(family, code, sentence string) {
@@ -630,4 +631,53 @@ func TestRestoreDrillReplaysRowsWrittenInChinese(t *testing.T) {
 	if !errors.As(err, &rejection) || !rejection.Replayed || rejection.Code != OperatorCodeRestoreDrillActive {
 		t.Fatalf("rejection replay=%#v err=%v", rejection, err)
 	}
+}
+
+func TestOperatorArtifactFetchReplaysRowsWrittenInChinese(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, earlier string
+			replays       bool
+		}{
+			{"earlier wording", "registry metadata identity 已改變；請重新預覽", true},
+			{"another code's sentence", "同一 artifact 版本或 metadata identity 已有 active fetch", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				st := newTestStore(t)
+				st.nowFn = func() time.Time { return time.Date(2026, 9, 8, 21, 0, 0, 0, time.UTC) }
+				req := artifactFetchTestRequest("artifact-fetch-chinese-rejection", "c")
+				stale := func() (ArtifactFetchPrepared, error) {
+					return ArtifactFetchPrepared{}, &OperatorRequestError{Code: OperatorCodeArtifactFetchPreviewStale}
+				}
+				if _, err := st.ApplyOperatorArtifactFetch(req, stale); !errors.Is(err, ErrArtifactFetchPreviewStale) {
+					t.Fatalf("first rejection err=%v", err)
+				}
+				rewriteEvidenceRows(t, st, req.IdempotencyKey, operatorArtifactFetchRejectPrefix,
+					OperatorCodeArtifactFetchPreviewStale, tc.earlier)
+				_, err := st.ApplyOperatorArtifactFetch(req, stale)
+				if !tc.replays {
+					if !errors.Is(err, ErrArtifactFetchCacheInvalid) {
+						t.Fatalf("replay err=%v, want the cache refused", err)
+					}
+					return
+				}
+				historical, _ := historicalOperatorArtifactFetchRejectionDetail(OperatorCodeArtifactFetchPreviewStale)
+				wantReplayedCode(t, err, OperatorCodeArtifactFetchPreviewStale, historical)
+			})
+		}
+	})
+	t.Run("success", func(t *testing.T) {
+		st := newTestStore(t)
+		st.nowFn = func() time.Time { return time.Date(2026, 9, 8, 21, 0, 0, 0, time.UTC) }
+		req := artifactFetchTestRequest("artifact-fetch-chinese-success", "b")
+		prepare := func() (ArtifactFetchPrepared, error) { return artifactFetchTestPrepared(req), nil }
+		if _, err := st.ApplyOperatorArtifactFetch(req, prepare); err != nil {
+			t.Fatal(err)
+		}
+		rewriteSuccessLine(t, st, req.IdempotencyKey, ", ", legacyFieldSeparator)
+		replay, err := st.ApplyOperatorArtifactFetch(req, prepare)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("replay=%+v err=%v", replay, err)
+		}
+	})
 }
