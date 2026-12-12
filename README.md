@@ -43,7 +43,7 @@ These packages have typed install and verification adapters today:
 | Claude Code, Codex, Grok, Antigravity, Node runtime | Linux, macOS, Windows (`amd64`, `arm64`) |
 | OpenClaw, Hermes Agent, BAT Server | Linux (`amd64`, `arm64`) |
 
-The Agent runs on all three operating systems. Linux is the production path. The macOS and Windows Agents pass the repository tests and are waiting for hardware acceptance. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
+The Agent runs on all three operating systems. Linux is the production path. On every pull request, CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub. Their installers and background services still wait for hardware acceptance. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
 
 ## Quick start
 

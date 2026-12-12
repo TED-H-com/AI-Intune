@@ -120,6 +120,122 @@ jobs:
           /bin/bash ops/test-install-agent-macos.sh
           /bin/bash -n ops/install-agent-macos.sh
 
+  # Real-OS acceptance: each leg starts a Hub on loopback, enrolls the agent
+  # built from this commit and reads its check-in back (ops/acceptance). The
+  # Linux Hub and its agent bundles are built once here. Windows runs that Hub
+  # in WSL, whose localhost is forwarded to Windows; macOS builds a Hub for
+  # itself, since GitHub's macOS runners cannot run Linux binaries.
+  acceptance-hub:
+    name: acceptance Hub
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the Hub and publish Linux agent bundles
+        run: |
+          set -euo pipefail
+          make hub agent-bundles VERSION=acceptance
+          stage="$RUNNER_TEMP/acceptance-hub"
+          install -d -m 700 "$stage/state"
+          bash ops/publish-agent-bundles.sh --version acceptance --source-dir build --state-dir "$stage/state"
+          install -m 755 build/clawctl-hub "$stage/clawctl-hub"
+          tar --owner=0 --group=0 --numeric-owner -cf acceptance-hub.tar -C "$stage" clawctl-hub state
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-hub
+          path: acceptance-hub.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  acceptance:
+    name: acceptance (${{ matrix.os }})
+    needs: acceptance-hub
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-latest
+          - os: macos
+            runner: macos-latest
+          - os: windows
+            runner: windows-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acceptance-hub
+          path: acceptance-hub
+
+      - name: Build the agent and run acceptance (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          tar -xf acceptance-hub/acceptance-hub.tar -C "$RUNNER_TEMP"
+          make agent VERSION=acceptance
+          go run ./ops/acceptance --agent build/clawctl-agent --work "$RUNNER_TEMP/work" \
+            -- "$RUNNER_TEMP/clawctl-hub" --db "$RUNNER_TEMP/state/clawctl.sqlite"
+
+      - name: Build the Hub and agent and run acceptance (macOS)
+        if: matrix.os == 'macos'
+        run: |
+          set -euo pipefail
+          tar -xf acceptance-hub/acceptance-hub.tar -C "$RUNNER_TEMP" state
+          make hub agent VERSION=acceptance
+          go run ./ops/acceptance --agent build/clawctl-agent --work "$RUNNER_TEMP/work" \
+            -- build/clawctl-hub --db "$RUNNER_TEMP/state/clawctl.sqlite"
+
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        if: matrix.os == 'windows'
+        with:
+          distribution: Debian-13
+
+      - name: Unpack the Hub in WSL (Windows)
+        if: matrix.os == 'windows'
+        shell: wsl-bash_Debian-13 {0}
+        run: |
+          install -d -m 700 /root/acceptance
+          tar --no-same-owner -xf acceptance-hub/acceptance-hub.tar -C /root/acceptance
+
+      - name: Build the agent and run acceptance (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          go build -trimpath -ldflags "-H=windowsgui -X main.version=acceptance" -o build/clawctl-agent.exe ./cmd/clawctl-agent
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go run ./ops/acceptance --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\work" `
+            wsl.exe -d Debian-13 --exec /root/acceptance/clawctl-hub --db /root/acceptance/state/clawctl.sqlite
+
+      - name: Upload Hub and agent logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-logs-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/work/*.log
+            ${{ runner.temp }}/work/home/AppData/Local/clawctl/logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   race:
     name: race (${{ matrix.name }})
     runs-on: ubuntu-latest

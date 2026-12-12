@@ -43,7 +43,7 @@ AI agent 常常安靜地失敗。Process 還活著，但登入已經過期、run
 | Claude Code、Codex、Grok、Antigravity、Node runtime | Linux、macOS、Windows（`amd64`、`arm64`） |
 | OpenClaw、Hermes Agent、BAT Server | Linux（`amd64`、`arm64`） |
 
-Agent 支援這三種作業系統。Linux 是正式上線的路徑；macOS 與 Windows Agent 已通過 repository 測試，仍待實機驗收。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
+Agent 支援這三種作業系統。Linux 是正式上線的路徑；每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回回報；安裝程式與背景服務仍待實機驗收。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
 
 ## 快速開始
 
