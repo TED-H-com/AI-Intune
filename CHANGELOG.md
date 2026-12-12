@@ -45,6 +45,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The deployment pages (`/deployments`, `/deployments/{id}`, and the create and action reviews) now follow the browser language in full: an English browser sees them in English, and the English labels a Traditional Chinese browser saw are now in Chinese. The public demo shows the English deployments page (#229).
 - Security: the Hub seals local admin TOTP secrets with AES-256-GCM under a key file next to the database (`<database>.totp.key`, created with mode `0600` on first start), so a copy of the database alone no longer allows an MFA bypass. The first start seals existing secrets in one transaction. Downgrading to an earlier Hub, including `ops/upgrade-hub.sh --rollback`, is not supported: it rejects every authenticator code on a sealed database, so restore the pre-upgrade backup instead. Keep a copy of the key file apart from database backups; on Fly, store it as the secret `CLAWCTL_TOTP_KEY` (#234).
 - Every third-party container image in the Dockerfile, the Compose packs, the release workflow, and the ops scripts is pinned as `tag@sha256:<digest>`, and the Cloudflare Tunnel image moves from `latest` to `2026.12.0`. Dependabot now watches the Compose files too, and `ops/docker/test-image-pins.sh` fails when an unpinned image returns (#231).
+- CI installs promtool from the Prometheus 3.17.0 release, checks the tarball against the release's `sha256sums.txt`, and runs `promtool check rules` and `promtool test rules` on every rule and rule-test file (#232).
 
 ### Fixed
 
