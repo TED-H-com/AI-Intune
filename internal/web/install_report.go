@@ -101,13 +101,13 @@ func (s *Server) installReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readInstallReport(w http.ResponseWriter, r *http.Request) (operator.InstallReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		http.Error(w, "每機安裝狀態不接受查詢參數", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.InstallReport{}, false
 	}
 	report, err := s.operator.InstallReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidInstallReport) {
-			http.Error(w, "機隊現在的狀態產不出每機安裝狀態。", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
 			return operator.InstallReport{}, false
 		}
 		s.fail(w, r, "讀取每機安裝狀態失敗", err)

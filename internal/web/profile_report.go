@@ -73,13 +73,13 @@ func (s *Server) profileReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readProfileReport(w http.ResponseWriter, r *http.Request) (operator.ProfileReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		http.Error(w, "發佈與指派對照不接受查詢參數", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.ProfileReport{}, false
 	}
 	report, err := s.operator.ProfileReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidProfileReport) {
-			http.Error(w, "機隊現在的狀態產不出發佈與指派對照。", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
 			return operator.ProfileReport{}, false
 		}
 		s.fail(w, r, "讀取發佈與指派對照失敗", err)

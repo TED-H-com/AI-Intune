@@ -98,13 +98,13 @@ func (s *Server) softwareReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (operator.SoftwareReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		http.Error(w, "軟體清查不接受查詢參數", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.SoftwareReport{}, false
 	}
 	report, err := s.operator.SoftwareReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidSoftwareReport) {
-			http.Error(w, "機隊現在的狀態產不出軟體清查。", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
 			return operator.SoftwareReport{}, false
 		}
 		s.fail(w, r, "讀取軟體清查失敗", err)

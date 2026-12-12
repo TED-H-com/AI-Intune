@@ -54,7 +54,7 @@ type timelineWindowOption struct {
 func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		http.Error(w, "報告清單不接受查詢參數", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()

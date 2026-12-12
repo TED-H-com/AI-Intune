@@ -725,6 +725,12 @@ var messages = map[string]message{
 	"flows.join.run":                                   {"On the new device, run:", "在新裝置上執行："},
 	"flows.apps.refusal.form":                          {"This form is incomplete. Open the page again and fill in every field.", "表單不完整，請重新開啟頁面並填寫每個欄位。"},
 
+	// Plain-text error bodies of pages that take no query, or whose query is
+	// not valid.
+	"gaps.link_invalid":       {"This link is not valid. Open the page again from the navigation.", "這個連結無效，請從導覽重新開啟頁面。"},
+	"gaps.updates_cursor":     {"This Updates page link does not match the current filter. Open Updates again.", "這個更新頁連結不符合目前的篩選，請重新開啟更新頁。"},
+	"gaps.report_unavailable": {"This report cannot be built from the current fleet data.", "目前的機隊資料無法產生這份報告。"},
+
 	// Ticket usage: tickets.html. Providers, device names and error text are
 	// agent evidence and show as reported.
 	"tickets.title":                            {"Ticket usage", "票證使用量"},
