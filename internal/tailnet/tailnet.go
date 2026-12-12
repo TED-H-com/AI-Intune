@@ -74,8 +74,11 @@ type Status struct {
 	Available bool
 	// Unavailable 說明為什麼問不到，要能直接貼給人看。
 	Unavailable string
-	Self        Peer
-	Peers       []Peer
+	// NotInstalled reports a Hub that has no tailscale command. Such a Hub
+	// does not use Tailscale, so tailnet discovery is off rather than broken.
+	NotInstalled bool
+	Self         Peer
+	Peers        []Peer
 	// TailnetUsers 是這次讀到的 User map。問不到的時候是 nil。
 	TailnetUsers []TailnetUser `json:"-"`
 	// userPeerIDs 是每一台 peer（含 Self、含沒有 hostname 的）的使用者 ID。

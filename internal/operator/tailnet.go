@@ -19,6 +19,7 @@ import (
 type TailnetOverview struct {
 	Available          bool                      `json:"available"`
 	Unavailable        string                    `json:"unavailable,omitempty"`
+	NotInstalled       bool                      `json:"-"`
 	ObservedAt         time.Time                 `json:"observed_at,omitempty"`
 	PeerCount          int                       `json:"peer_count"`
 	Unenrolled         []tailnet.Peer            `json:"unenrolled"`

@@ -28,6 +28,8 @@ type RosterEntry struct {
 type Result struct {
 	Available   bool
 	Unavailable string
+	// NotInstalled carries Status.NotInstalled: tailnet discovery is off.
+	NotInstalled bool
 
 	// Unenrolled：tailnet 上看得到、名冊裡沒有、也沒有被明確忽略的機器。
 	//
