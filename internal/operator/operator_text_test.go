@@ -16,7 +16,6 @@ import (
 // Chinese. The list only shrinks: convert a file, then delete its line.
 var operatorFilesNotYetEnglish = map[string]bool{
 	"data_disclosure.go":            true,
-	"machine_actions.go":            true,
 	"machine_profile_assignment.go": true,
 	"machine_timeline.go":           true,
 }

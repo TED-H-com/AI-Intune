@@ -221,7 +221,7 @@ func TestOperatorMachineActionsOffersOpenTerminalToTheAssignedUser(t *testing.T)
 	unlinked := machineActionByKind(t, decodeMachineActions(t, machineActionsRequest(t, f, path, true, true)),
 		operator.MachineActionOpenTerminal)
 	if unlinked.Available || unlinked.Blocker != operator.MachineActionBlockerTerminalNotLinked ||
-		unlinked.Situation != "這台的終端連線目前沒有接上 Hub。" {
+		unlinked.Situation != "This device's terminal connection is not linked to the Hub." {
 		t.Fatalf("unlinked=%+v", unlinked)
 	}
 	if _, err := h.agentLinks.Attach(f.machine.id, terminalOpenProbeLink{}); err != nil {

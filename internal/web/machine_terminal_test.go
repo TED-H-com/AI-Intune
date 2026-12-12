@@ -75,7 +75,7 @@ func TestTheAssignedUserOnALinkedMachineGetsAnOpenTerminalForm(t *testing.T) {
 	if !strings.HasPrefix(key, "web-machine-terminal-") {
 		t.Fatalf("idempotency_key=%q", key)
 	}
-	if !strings.Contains(form, operator.MachineActionEffect(operator.MachineActionOpenTerminal)) ||
+	if !strings.Contains(form, mustTextOf(t, localized(machineActionTextIDs[operator.MachineActionOpenTerminal].effect), navigationLocaleTraditionalChinese)) ||
 		!strings.Contains(form, ">開啟終端</button>") {
 		t.Fatalf("終端段落少了後果或按鈕：\n%s", form)
 	}
@@ -109,7 +109,7 @@ func assertOpenTerminalBlockedWithoutAForm(t *testing.T, s *Server, id string) {
 		t.Fatalf("被擋的開啟終端不該是連結：\n%s", panel)
 	}
 	if !strings.Contains(panel, "這台的終端連線目前沒有接上 Hub。 "+
-		operator.MachineActionBlockerNextStep(operator.MachineActionBlockerTerminalNotLinked)) {
+		mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerTerminalNotLinked].nextStep), navigationLocaleTraditionalChinese)) {
 		t.Fatalf("被擋的開啟終端沒有講出現況與下一步：\n%s", panel)
 	}
 	if strings.Contains(body, `id="action-terminal"`) || strings.Contains(body, `/terminals`) {
