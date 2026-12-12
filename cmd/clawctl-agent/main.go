@@ -22,6 +22,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"math/big"
 	"net"
@@ -301,6 +302,9 @@ func runEnroll(args []string) {
 		log.Fatalf("failed to write config: %v", err)
 	}
 	fmt.Print(enrollmentStoredNotice(resp.MachineID, configPath(), runtime.GOOS))
+	if *tokenFile != "" {
+		fmt.Print(removeSpentEnrollToken(*tokenFile))
+	}
 }
 
 func readSecretFile(path string) (string, error) {
@@ -1154,4 +1158,15 @@ func heartbeatActivity(process string, calls, progress int64) model.CallActivity
 }
 
 // removeSpentEnrollToken deletes the token file of a finished enrollment.
-func removeSpentEnrollToken(path string) string { return "" }
+// The token is single-use, so the file only holds a spent secret.
+func removeSpentEnrollToken(path string) string {
+	err := os.Remove(path)
+	switch {
+	case err == nil:
+		return "Removed the used enrollment token file " + path + "\n"
+	case errors.Is(err, fs.ErrNotExist):
+		return ""
+	default:
+		return "The enrollment token in " + path + " is used up but could not be removed (" + err.Error() + "). Delete it.\n"
+	}
+}
