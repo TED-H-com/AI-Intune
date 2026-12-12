@@ -39,6 +39,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Disk pages show only the actions an operator can use; where an action is unavailable, the page says why instead of showing a disabled button (#213).
 - Updated Docker base images, GitHub Actions, and Go modules (#199, #200, #201, #202, #203).
 - The Windows agent keeps reporting after the user signs out or the machine restarts: its scheduled task runs as the installing user with S4U logon, starts at boot and sign-in, and starts the agent again within a minute if it exits. Run `install-agent-windows.ps1` as Administrator; it replaces the earlier logon task (#230).
+- Apps (`/apps`) and the pages it opens (package, profile, assignment and Default AI CLIs reviews, artifact detail, fetch review and fetch operation) follow the browser language: an English browser sees them in English, and the English labels a Traditional Chinese browser saw there are now in Chinese (#226).
 
 ### Fixed
 
