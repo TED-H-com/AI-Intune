@@ -64,6 +64,8 @@ var (
 	ErrArtifactTooLarge    = errors.New("artifact: tarball exceeds limit")
 	ErrIntegrityMismatch   = errors.New("artifact: tarball integrity mismatch")
 	ErrArtifactStorage     = errors.New("artifact: storage operation failed")
+	ErrRegistryUnreachable = errors.New("artifact: package source could not be reached")
+	ErrVersionNotFound     = errors.New("artifact: package source has no such version")
 )
 
 var exactNPMVersionPattern = regexp.MustCompile(

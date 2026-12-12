@@ -25,6 +25,11 @@ const (
 	artifactFetchWorkerIdentityPrefix = "artifact-fetch-operation:"
 )
 
+const (
+	ArtifactFetchFailureRegistryUnreachable = "ARTIFACT_FETCH_REGISTRY_UNREACHABLE"
+	ArtifactFetchFailureVersionNotFound     = "ARTIFACT_FETCH_VERSION_NOT_FOUND"
+)
+
 var ErrArtifactFetchWorkerUnavailable = errors.New("operator: artifact fetch worker is unavailable")
 
 type artifactFetchFailure struct {
