@@ -928,7 +928,9 @@ func TestTerminalLinkIsSilentWhileBATServerIsNotInstalled(t *testing.T) {
 	deps := defaultTerminalLinkDeps()
 	deps.goos = agentrelay.TerminalOS
 	deps.userHomeDir = func() (string, error) { return home, nil }
-	deps.openRecord = testTerminalRecordOpener(t, t.TempDir())
+	deps.openRecord = func(home string) (*terminalRecord, error) {
+		return (&terminalRecordStore{}).open(terminalRecordDir(home))
+	}
 	deps.dialBAT = func(context.Context, batremote.Endpoint, string, string, batremote.ClientInfo) (*batremote.Session, error) {
 		t.Fatal("BAT Server dialed although it is not installed")
 		return nil, nil

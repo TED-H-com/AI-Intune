@@ -227,13 +227,13 @@ func runTerminalLinkAttempt(ctx context.Context, cfg config, deps terminalLinkDe
 	if err != nil {
 		return terminalAttemptResult{}
 	}
-	record, err := deps.openRecord(home)
-	if err != nil {
-		return terminalAttemptResult{recordHeld: errors.Is(err, errTerminalRecordHeld)}
-	}
 	endpoint, err := deps.loadEndpoint(model.BATServerTokenFile(home), model.BATServerDataDir(home))
 	if err != nil {
 		return terminalAttemptResult{batNotInstalled: errors.Is(err, errBATServerNotInstalled)}
+	}
+	record, err := deps.openRecord(home)
+	if err != nil {
+		return terminalAttemptResult{recordHeld: errors.Is(err, errTerminalRecordHeld)}
 	}
 	result := terminalAttemptResult{endpointAvailable: true}
 
