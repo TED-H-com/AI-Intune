@@ -29,7 +29,7 @@ AI agent 常常安靜地失敗。Process 還活著，但登入已經過期、run
 ## 核心能力
 
 - **機隊名冊。** 每台已註冊機器的具名名冊，含 check-in 歷史、作業系統資訊、版本、儲存空間、process 與 CLI 登入狀態。軟體清查報告列出哪些工具裝在哪裡、版本為何，以及哪些機器從未回報。內建 Prometheus 指標、每日摘要，以及 Telegram、Discord 或 webhook 通知。
-- **註冊。** 一次性 enrollment ticket、每台機器專屬的 Linux 安裝包、Windows join code、全機隊註冊上限，以及會撤銷機器憑證的退役。
+- **註冊。** 一次性 enrollment ticket、每台機器專屬的 Linux 或 macOS 安裝包、Windows join code、全機隊註冊上限，以及會撤銷機器憑證的退役。
 - **組態與合規性。** 可指派給機器或 channel 的版本化設定原則。只有 Agent 回報的設定 digest 與 Hub 算出的完全相同，才算已套用。合規規則只使用 Hub 自己量到的事實；機器持續不合規超過寬限期時，可以停止派發新工作。
 - **應用程式目錄與部署。** 以 SHA-256 與大小驗證的內容定址 artifact、不可變的套件 manifest 與 machine profile（含依賴解析），以及會 stage、啟用、驗證與 rollback 的租約式工作單。部署依 canary 與 stable channel 推進。一個 **Default AI CLIs** 動作會為每個作業系統發布釘版 profile：各平台都有 Claude Code、Codex、Grok 與 Antigravity，Linux 另含 BAT Server。
 - **獨立驗證。** Verifier 在另一台主機上以自己的憑證執行。Stable promotion 會等它的報告，工作單頁面把它的判決與執行者的結果分開顯示。
@@ -65,8 +65,8 @@ docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/d
 
 1. 開啟 `https://hub.example.com/setup`，輸入 Hub log 裡的 setup code。
 2. 建立管理員帳號，把 TOTP secret 加進驗證器 app，並保存 recovery codes。
-3. 在儀表板選 **註冊裝置**，登記一台機器，並從 ticket 頁面下載它專屬的 Linux 安裝包。
-4. 在那台機器上，以之後要執行 Agent 的非 root 帳號解開安裝包，執行 `./install-agent.sh`。
+3. 在儀表板選 **註冊裝置**，登記一台機器，並從 ticket 頁面下載它專屬的 Linux 或 macOS 安裝包。
+4. 在那台機器上，以之後要執行 Agent 的非 root 帳號解開安裝包，執行 `./install-agent.sh`（Mac 上執行 `./install-agent-macos.sh`）。
 5. 開啟該機器頁面，確認有新的 check-in。
 
 完整步驟、自備 reverse proxy 的 bare Linux 安裝，以及 [Fly.io](docs/DEPLOY-FLY.md#autopilot-on-fly-recommended)、[Oracle Cloud VM](docs/DEPLOY-OCI.md) 與 [GCP](docs/DEPLOY-GCP.md) 的託管做法，見 [docs/AUTOPILOT.md](docs/AUTOPILOT.md)（英文）。Windows 機器請用 [Windows 說明](docs/WINDOWS-AGENT-VALIDATION.md#one-command-join) 的 join 指令；macOS 見 [macOS 說明](docs/MACOS-AGENT-VALIDATION.md)。只在 Tailscale 內可連的私有 Hub 是進階選項，見 [開放部署指南](docs/DEPLOY-OSS.md)。

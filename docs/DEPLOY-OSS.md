@@ -2,7 +2,7 @@
 
 ## Autopilot (no Tailscale)
 
-The recommended OSS path is [Autopilot](AUTOPILOT.md): local admin, public HTTPS, and a keyed Linux installer. Use the standalone [docker-compose.autopilot.yml](../ops/docker/docker-compose.autopilot.yml) with Caddy; do not layer it over the Tailscale file. The existing deployment content below describes the **advanced Tailscale path**. Shared storage/backup and notification guidance still applies; use the Autopilot project's volume names.
+The recommended OSS path is [Autopilot](AUTOPILOT.md): local admin, public HTTPS, and a keyed Linux or macOS installer. Use the standalone [docker-compose.autopilot.yml](../ops/docker/docker-compose.autopilot.yml) with Caddy; do not layer it over the Tailscale file. The existing deployment content below describes the **advanced Tailscale path**. Shared storage/backup and notification guidance still applies; use the Autopilot project's volume names.
 
 本機管理員＋公開 HTTPS 的建議路徑請見 [Autopilot（英文）](AUTOPILOT.md)；以下保留進階 Tailscale 部署內容。
 

@@ -268,7 +268,7 @@ func TestIndependentEvidenceCopyReportsEvidenceNotAConclusion(t *testing.T) {
 	for _, block := range []struct{ name, file, open, close string }{
 		{"templates/job.html independent section", "templates/job.html", "{{with $v.Evidence.Independent}}", ""},
 		{"templates/deployment.html independent section", "templates/deployment.html",
-			`<h2 id="deployment-targets"`, "<h3>排除</h3>"},
+			`<h2 id="deployment-targets"`, `<h3 id="deployment-excluded">`},
 	} {
 		raw, err := templateFS.ReadFile(block.file)
 		if err != nil {
@@ -290,6 +290,26 @@ func TestIndependentEvidenceCopyReportsEvidenceNotAConclusion(t *testing.T) {
 	}
 	if independentVerdictLabel("not-a-verdict") != "not-a-verdict" {
 		t.Error("an unknown verdict must not be given one of the six sentences")
+	}
+	// The deployment page's independent section reads its words from the
+	// catalog, so those words are held to the same rule in both languages.
+	for _, id := range []string{
+		"deployment.targets.heading", "deployment.independent.summary", "deployment.independent.verdict_targets",
+		"deployment.targets.caption", "deployment.device", "deployment.batch", "deployment.job",
+		"deployment.state", "deployment.targets.ended_at", "deployment.cross_domain",
+		"deployment.independent.rows", "deployment.not_opened", "deployment.job_label",
+		"deployment.verdict.absent", "deployment.verdict.producer_revoked",
+		"deployment.verdict.digest_mismatch", "deployment.verdict.release_mismatch",
+		"deployment.verdict.release_unreported", "deployment.verdict.stale",
+		"deployment.verdict.failed", "deployment.verdict.passed",
+	} {
+		m, ok := messages[id]
+		if !ok {
+			t.Errorf("catalog has no %q", id)
+			continue
+		}
+		surfaces["catalog "+id+" (en)"] = m.en
+		surfaces["catalog "+id+" (zh-Hant)"] = m.zhHant
 	}
 	for _, state := range []string{
 		operator.JobAssignmentReported, operator.JobAssignmentProducerRevoked,

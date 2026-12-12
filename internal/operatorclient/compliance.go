@@ -269,7 +269,7 @@ func validateComplianceBoard(board operator.ComplianceBoardResult) error {
 			if r.Label == "" || r.Detail == "" {
 				return errors.New("operator client: compliance board rule verdict lacks description")
 			}
-			results = append(results, compliance.RuleResult{Kind: r.Kind, Outcome: r.Outcome, Detail: r.Detail})
+			results = append(results, compliance.RuleResult{Rule: r.Rule, Outcome: r.Outcome, Finding: r.Finding, Detail: r.Detail})
 		}
 		// ⚠ 用戶端自己重算一次判決。判決是規則結果的函數，如果 Hub 送來的
 		// 判決跟它自己列出來的證據推不出來，那份證據就不能用來做決定。
