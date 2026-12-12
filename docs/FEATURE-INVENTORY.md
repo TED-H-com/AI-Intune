@@ -311,7 +311,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 234 | `POST /v1/operator/disk-clean/continuations` | JSON | 是 | `admin`；paused 且 canary 成功後才打開其餘機器 |
 | 235 | `POST /v1/operator/disk-clean/abandonment-preview` | JSON | 是，preview | `admin`；放棄不開新工作單 |
 | 236 | `POST /v1/operator/disk-clean/abandonments` | JSON | 是 | `admin`；進行中的工作單還沒結束時拒絕。指派留著 |
-| 237 | `POST /machines/{id}/keyed-installer` | download | Read / download | `admin`; verified Linux bootstrap plus Hub URL and one-time enrollment token; no redemption; no-store |
+| 237 | `POST /machines/{id}/keyed-installer` | download | Read / download | `admin`; verified Linux or macOS bootstrap plus Hub URL and one-time enrollment token; no redemption; no-store |
 
 | 238 | `GET /account/security` | HTML | Read | `admin`; local sessions only; Tailscale principals receive 404 |
 | 239 | `POST /account/security/totp/begin` | HTML | Mutation | `admin`; local sessions only; Tailscale principals receive 404 |
