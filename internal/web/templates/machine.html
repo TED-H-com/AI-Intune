@@ -9,6 +9,7 @@
   <h1><span class="dot {{color $md.Judgement.State}}" aria-hidden="true"></span>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T (deviceStateLabelID $md.Judgement.State $md.Item.EnrolledAt))}}{{with detailAttentionReasons $md.Judgement $.MachineEvidence}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span>{{end}}</h1>
   <p>{{$.Locale.T "machine.assigned_user" (or .AssignedUser.UserLogin ($.Locale.T "devices.assigned_user.none"))}} · {{$.Locale.Text (detailJudgeReasonText $md.Judgement $md.Monitor)}} · {{$.Locale.T "machine.channel" (or $m.Channel ($.Locale.T "devices.filter.channel.none"))}}</p>
   {{end}}
+  {{with .AgentCredential}}{{if .Revoked}}<p><span class="st red">{{$.Locale.Text .StateText}}</span> {{$.Locale.T "machine.agent_credential.banner"}} <a href="#action-credential">{{$.Locale.T "machine.agent_credential.heading"}}</a></p>{{end}}{{end}}
   {{if $md.Checkins.Truncated}}<p class="small dim">{{$.Locale.T "machine.checkins_truncated" $.CheckinWindowText $md.Disclosure.CheckinLimit $md.Disclosure.CheckinLimit (len $.Strip)}}</p>{{end}}
   {{if $md.Checkins.Invalid}}<p class="small dim">{{$.Locale.T "machine.checkins_invalid" $md.Checkins.Invalid}}</p>{{end}}
 </div></div>
@@ -926,4 +927,31 @@
 </div>
 
 {{end}}
+{{template "agent-credential-panel" .}}
 {{template "foot" .}}{{end}}
+
+{{define "agent-credential-panel"}}{{with .AgentCredential}}{{$m := $.Machine}}
+<h2 id="action-credential" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.agent_credential.heading"}}</h2>
+<div class="panel">
+  <p style="margin-top:0"><span class="st {{.Tone}}">{{$.Locale.Text .StateText}}</span></p>
+  <p class="small dim">{{$.Locale.Text .StateDetail}}</p>
+  <p class="small">{{with .Status.IssuedAt}}{{$.Locale.T "machine.agent_credential.issued" (.Local.Format "2006-01-02 15:04")}}{{else}}{{$.Locale.T "machine.agent_credential.not_issued"}}{{end}}
+    {{$.Locale.T "machine.separator"}} {{with .Status.RotatedAt}}{{$.Locale.T "machine.agent_credential.rotated" (.Local.Format "2006-01-02 15:04")}}{{else}}{{$.Locale.T "machine.agent_credential.never_rotated"}}{{end}}
+    {{with .Status.RevokedAt}}{{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.agent_credential.revoked_at" (.Local.Format "2006-01-02 15:04")}}{{end}}</p>
+  {{with .Status.PreviousValidUntil}}<p class="small dim">{{$.Locale.T "machine.agent_credential.previous_until" (.Local.Format "2006-01-02 15:04")}}</p>{{end}}
+  {{with .Rotate}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-rotation-preview">
+    <p class="small dim">{{$.Locale.Text .EffectText}}</p>
+    <label><span class="field-label">{{$.Locale.T "machine.agent_credential.rotate.reason"}}</span>
+      <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.agent_credential.rotate.preview"}}</button>
+  </form>{{else}}<p class="small"><b>{{$.Locale.Text .LabelText}}</b>{{$.Locale.T "machine.separator"}} {{$.Locale.Text .SituationText}}{{with .NextStepText}} {{$.Locale.Text .}}{{end}}</p>{{end}}{{end}}
+  {{with .Revoke}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-revocation-preview">
+    <p class="small dim">{{$.Locale.Text .EffectText}}</p>
+    <label><span class="field-label">{{$.Locale.T "machine.agent_credential.revoke.reason"}}</span>
+      <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.agent_credential.revoke.preview"}}</button>
+  </form>{{end}}{{end}}
+</div>
+{{end}}{{end}}

@@ -110,6 +110,81 @@
         ],
         "type": "object"
       },
+      "AgentCredentialStatus": {
+        "properties": {
+          "agent_supports_rotation": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "previous_valid_until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retired": {
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rotated_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rotation_issued_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rotation_requested_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "state",
+          "retired",
+          "issued_at",
+          "rotated_at",
+          "rotation_requested_at",
+          "rotation_issued_at",
+          "previous_valid_until",
+          "revoked_at",
+          "agent_supports_rotation"
+        ],
+        "type": "object"
+      },
       "ApprovalsSummary": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -7044,6 +7119,66 @@
         },
         "required": [
           "settings",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "OperatorAgentCredentialPreview": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "credential": {
+            "type": "object"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "previewed_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential",
+          "previewed_at",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "OperatorAgentCredentialResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "action",
+          "state",
+          "applied_at",
+          "preview_digest",
           "replayed"
         ],
         "type": "object"
@@ -17936,6 +18071,334 @@
           }
         ],
         "summary": "Set the update channel of a machine",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/credential": {
+      "get": {
+        "description": "Never carries a credential or a hash.",
+        "operationId": "getAgentCredentialStateOfMachine",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCredentialStatus"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Get the Agent credential state of a machine",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/credential-revocation-preview": {
+      "post": {
+        "operationId": "previewRevokingAgentCredential",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAgentCredentialPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview revoking the Agent credential",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/credential-revocations": {
+      "post": {
+        "description": "confirm_display_name must match the machine's display name (428 otherwise). The Agent is refused at once; the registry entry and its history stay.",
+        "operationId": "revokeAgentCredential",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm_display_name": {
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAgentCredentialResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAgentCredentialResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Revoke the Agent credential",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/credential-rotation-preview": {
+      "post": {
+        "operationId": "previewRotatingAgentCredential",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAgentCredentialPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview rotating the Agent credential",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/credential-rotations": {
+      "post": {
+        "description": "The Agent exchanges its credential at its next check-in. The replaced credential keeps working for 10 minutes after the Agent first uses the new one.",
+        "operationId": "askAgentToRotateItsCredential",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAgentCredentialResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAgentCredentialResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Ask the Agent to rotate its credential",
         "tags": [
           "machines"
         ],

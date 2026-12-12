@@ -225,6 +225,26 @@ CREATE TABLE IF NOT EXISTS machine_job_capabilities (
   FOREIGN KEY (machine_id, sent_at) REFERENCES machine_checkins(machine_id, sent_at) ON DELETE CASCADE
 );
 
+-- Rotation and revocation state of a machine's Agent credential. The current
+-- credential's hash stays in machine_registry.agent_token_hash; a machine
+-- with no row here has the credential it enrolled with. Only hashes are
+-- stored: pending_hash is the credential handed out by a rotation and not yet
+-- used, previous_hash the replaced one, which works until
+-- previous_valid_until. Rows are kept for the life of the registry row; a
+-- new enrollment of the row clears them.
+CREATE TABLE IF NOT EXISTS machine_credentials (
+  machine_id            TEXT PRIMARY KEY REFERENCES machine_registry(machine_id),
+  updated_at            TEXT NOT NULL,
+  issued_at             TEXT,
+  rotated_at            TEXT,
+  rotation_requested_at TEXT,
+  pending_hash          TEXT,
+  pending_issued_at     TEXT,
+  previous_hash         TEXT,
+  previous_valid_until  TEXT,
+  revoked_at            TEXT
+);
+
 -- 完整觀測。⚠ append-only，永不覆蓋。
 --
 -- 不可以做成一台一列的快照。上游的資料庫 7 天 / 每 job 2000 筆就會把歷史吃掉，

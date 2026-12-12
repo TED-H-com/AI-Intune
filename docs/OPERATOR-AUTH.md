@@ -166,27 +166,27 @@ example.com/cap/clawctl-admin
 
 | Capability | Route |
 |---|---|
-| `view` | Prometheus `GET /metrics`（plain text；沒有 grant 回 403）；所有已註冊的 HTML/CSV `GET`；管理中心導覽語言的同源 form `POST`（唯一歸為 `view` 的 unsafe route）；operator Machines／Jobs／Deployments／Artifacts list/detail、Store packages、Profiles、job evidence、machine evidence、artifact-fetch operation list/detail、Updates／Audit／Changes／Reports 落地頁、每日早報預覽與單機事件時間軸（含 CSV 匯出）、資料揭露面與單機留存量（含 CSV 匯出）／Tailnet／Retention read、註冊上限 read、軟體清查（含 CSV 匯出）、machine-channel、machine-lifecycle、pending enrollment-ticket metadata 與 verifier registry list/detail、disk-clean summaries `GET` |
+| `view` | Prometheus `GET /metrics`（plain text；沒有 grant 回 403）；所有已註冊的 HTML/CSV `GET`；管理中心導覽語言的同源 form `POST`（唯一歸為 `view` 的 unsafe route）；operator Machines／Jobs／Deployments／Artifacts list/detail、Store packages、Profiles、job evidence、machine evidence、artifact-fetch operation list/detail、Updates／Audit／Changes／Reports 落地頁、每日早報預覽與單機事件時間軸（含 CSV 匯出）、資料揭露面與單機留存量（含 CSV 匯出）／Tailnet／Retention read、註冊上限 read、軟體清查（含 CSV 匯出）、machine-channel、machine-lifecycle、Agent credential state、pending enrollment-ticket metadata 與 verifier registry list/detail、disk-clean summaries `GET` |
 | `operate` | Connect BAT；開啟終端；終端頁；終端連線；deployment Continue/Retry 與 skip failed batch、noop diagnostic 的 Web／JSON preview/apply；派工（指名 verifier 驗某一張工作單）的 Web／JSON preview/apply |
-| `admin` | enroll-ticket create／pending-ticket revoke、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 Web（租用戶管理 > 驗證者）與 JSON preview/apply；disk-clean profile、dry-run、canary、continue 與 abandon 的 Web 與 JSON preview/apply（維護頁只讀） |
+| `admin` | enroll-ticket create／pending-ticket revoke、Agent credential rotate／revoke 的 Web／JSON preview/apply、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 Web（租用戶管理 > 驗證者）與 JSON preview/apply；disk-clean profile、dry-run、canary、continue 與 abandon 的 Web 與 JSON preview/apply（維護頁只讀） |
 
 此 Tailscale surface 不含另列於 [API-SURFACE.md](API-SURFACE.md) 的 6 條公開 account operations；包含新的 Admin keyed-installer download。
 
 另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
 
-目前 code route manifest 固定為 382 operations：33 條 non-operator，加上 349 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=133`、`operate=34`、`admin=182`，
-其中 `/v1/operator/*` JSON routes 共 164 條、HTML/BFF/CSV/download 共 185 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 392 operations：34 條 non-operator，加上 358 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=134`、`operate=34`、`admin=190`，
+其中 `/v1/operator/*` JSON routes 共 169 條、HTML/BFF/CSV/download 共 189 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-382-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
+392-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
 idempotency replay. Expired local sessions use the Hub UI step-up flow.
 
 operator route manifest 與實際註冊清單在 Hub 啟動時做雙向比對。繞過 operator
-boundary 的 33 條 route 也有另一份完整 manifest；兩份不能
-重疊。那 33 條是 28 條 machine transport、2 條 verifier transport、`/healthz`、`/version` 與一條 signed chat webhook；其中
+boundary 的 34 條 route 也有另一份完整 manifest；兩份不能
+重疊。那 34 條是 29 條 machine transport、2 條 verifier transport、`/healthz`、`/version` 與一條 signed chat webhook；其中
 `POST /v1/verifications`（write schema v2）與 `GET /v1/verification-assignments` 走的是 verifier bearer 而不是 machine
 bearer，manifest 仍把它們歸在 non-operator，因為它們同樣不經 operator boundary。
 Machine plane 的 `/v1/` 第二段必須是 literal 且不能是 `operator`，所以
@@ -451,6 +451,18 @@ credential/ticket/job 狀態。Malformed/oversized apply 無法得到 canonical 
 `machine-lifecycle` transport rejection audit、不占 idempotency key；修正 bytes 後可沿用同 key。
 退役不刪 bearer 或 pending ticket，所以 restore active 可能立即恢復保留 bearer 的驗證與
 未過期 ticket 的兌換；這是 preview/typed confirmation 的安全契約，不是 credential rotation。
+
+Agent credential GET 要求 exact `view`；rotation 與 revocation 的 Web/JSON preview 與 apply 要求 exact
+`admin`，都不開放 service token。Preview 是 exact `{}`，apply 要 preview digest、reason 與
+`Idempotency-Key`，revocation 另要 exact display name（不符回 428
+`AGENT_CREDENTIAL_CONFIRMATION_MISMATCH`）。Fresh 回 201、replay 回 200 與
+`Idempotency-Replayed: true`；request、receipt 與 audit 同 transaction，回應與 audit 都不含
+credential 或 hash。Rotation 只登記請求：Agent 在下次 check-in 看到 `credential_rotation_requested`，
+用現有 credential 呼叫 `POST /v1/agent/credential` 換新的；Hub 只存新 credential 的 hash，Agent
+第一次用新的那一刻才切換，舊的再撐 10 分鐘。已經在等的 rotation 回 409
+`AGENT_CREDENTIAL_ROTATION_PENDING`；沒有可用 credential（已撤銷或從未註冊）回 409
+`AGENT_CREDENTIAL_UNAVAILABLE`。Revocation 立即清掉所有 credential，已開的終端連線在 5 秒內斷；
+名冊與歷史保留，回來的路是新的 enrollment ticket，restore active 不會讓已撤銷的 credential 復活。
 
 `/metrics` 會曝露機器 ID、名稱與版本，所以它是 exact `view` 的 operator route，與其他
 operator route 走同一個 boundary：釘住的 `Host`，加上 tailscale 模式的 LocalAPI 授權或

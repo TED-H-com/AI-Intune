@@ -11,6 +11,8 @@ The communication between the endpoint agent and the Hub strictly uses these def
 - **Payload:** The payload must include operating-system facts, disk space, agent version, installed features/packages state, and running process info. The state is represented as a structured JSON object over HTTP or Protocol Buffers over gRPC.
 - **Time Synchronization:** The Hub determines the freshness of a check-in solely by its own clock upon receipt. The agent's local clock is not trusted for check-in freshness.
 - **Settings Resolution:** In the HTTP response (or gRPC stream), the Hub provides the desired state and the resolved settings digest for that specific agent profile.
+- **Credential rotation fields:** An Agent that can rotate its credential sends `"credential_rotation_v1": true` in every check-in. While an operator-requested rotation waits, the check-in response carries `"credential_rotation_requested": true`. Both fields are omitted when false, so an Agent that does not know them ignores them and keeps working. The Hub records the latest check-in's capability, and the console shows a rotation as waiting for an Agent update when the latest check-in came from an Agent without it.
+- **Credential exchange:** `POST /v1/agent/credential` with the machine bearer and the exact body `{"schema_version":1}` returns `{"schema_version":1,"machine_id":"...","agent_token":"..."}` once, with `Cache-Control: no-store`. It answers only while a rotation waits; otherwise it returns `409 CREDENTIAL_ROTATION_NOT_REQUESTED`. The Hub stores only the SHA-256 of the new credential.
 
 ## 2. Evidence Hashing Specification
 
@@ -35,6 +37,7 @@ To ensure control plane reliability and prevent thundering herds, the Hub enforc
 When a node stops checking in or loses its identity, standard recovery steps are:
 
 - **Lost Connection / Missed Window:** If an agent misses its check-in window, it enters a `stale` or `unknown` state on the Hub.
-- **Credential Rotation / Revocation:** If an agent's token is revoked, it will receive an HTTP 401/403. The operator must generate a new enrollment token.
+- **Credential Rotation:** The Agent writes the new credential atomically (temporary file, owner-only permissions, rename) before it uses it, then keeps using it. Until the Agent first authenticates with the new credential, the current one keeps working, so a crash between the exchange and the write leaves the Agent on its current credential; at its next check-in it asks again and the Hub replaces the unused credential. Once the Agent uses the new one, the Hub accepts the previous one for 10 more minutes, which covers requests already in flight and a crash just after the switch.
+- **Credential Revocation:** A revoked Agent receives HTTP 401 on every request, and an open terminal link closes within 5 seconds. The registry row and its history stay. To manage the machine again, the operator creates a new enrollment ticket; enrolling with it creates a new registry row.
 - **Re-enrollment:** Run the agent installation bootstrap again with the new `Join code` or enrollment token.
 - **State Reset:** If the node's local database or persistent storage is corrupted, remove the local agent directory entirely and execute a fresh install. The Hub will re-push the canonical desired state on the first successful check-in.

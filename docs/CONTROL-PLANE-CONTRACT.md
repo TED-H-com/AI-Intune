@@ -479,8 +479,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-382（33 non-operator＋349 operator；164 operator JSON＋185 HTML/BFF/CSV/download），exact auth tally 是
-`view=133`／`operate=34`／`admin=182`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+392（34 non-operator＋358 operator；169 operator JSON＋189 HTML/BFF/CSV/download），exact auth tally 是
+`view=134`／`operate=34`／`admin=190`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、

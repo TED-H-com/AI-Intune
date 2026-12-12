@@ -75,6 +75,8 @@ func (h *hub) agentRoutes(mux *http.ServeMux) []string {
 		"POST /v1/verifications",
 		"GET /v1/verification-assignments",
 	}
+	patterns = append(patterns, "POST /v1/agent/credential")
+	mux.HandleFunc("POST /v1/agent/credential", h.authed(h.handleAgentCredential))
 	patterns = append(patterns, "POST /v1/agent/signins")
 	mux.HandleFunc("POST /v1/agent/signins", h.authed(h.handleSigninUpdate))
 	patterns = append(patterns, "POST /v1/disk-actions/{job_id}/results")
@@ -129,7 +131,7 @@ func (h *hub) authed(next func(w http.ResponseWriter, r *http.Request, machineID
 			writeErr(w, http.StatusUnauthorized, model.ErrUnauthorized, "missing bearer token")
 			return
 		}
-		machineID, err := h.store.AuthenticateAgent(tok)
+		machineID, err := h.store.AuthenticateAgentFrom(tok, h.clientIP.Resolve(r))
 		if err != nil {
 			// ⚠ 不要在錯誤訊息裡透露 token 是「不存在」還是「不對」。
 			// 鎖競爭不是憑證錯誤：回 401 會讓 agent 丟掉 token。
@@ -280,17 +282,23 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	if allowed {
 		signins = h.store.SigninCommands(machineID)
 	}
+	rotateCredential, err := h.store.AgentCredentialRotationRequested(machineID)
+	if err != nil {
+		h.writeStoreError(w, "credential rotation", machineID, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, model.CheckinResponse{ExecutionPolicy: executionPolicy,
 		DiskJobs: diskJobs, HostProfile: hostProfile, HostProfileDigest: hostDigest,
-		SigninCommands:             signins,
-		ReadinessConfig:            readinessConfig,
-		DiskTimerTransitions:       transitions,
-		ReceivedAt:                 received,
-		CheckinIntervalSeconds:     settings.CheckinIntervalSeconds,
-		ObservationIntervalSeconds: settings.ObservationIntervalSeconds,
-		SettingsDigest:             settingsDigest,
-		Expectations:               exps,
-		WorkloadPolicyToken:        policyToken,
+		SigninCommands:              signins,
+		ReadinessConfig:             readinessConfig,
+		DiskTimerTransitions:        transitions,
+		ReceivedAt:                  received,
+		CheckinIntervalSeconds:      settings.CheckinIntervalSeconds,
+		ObservationIntervalSeconds:  settings.ObservationIntervalSeconds,
+		SettingsDigest:              settingsDigest,
+		Expectations:                exps,
+		WorkloadPolicyToken:         policyToken,
+		CredentialRotationRequested: rotateCredential,
 	})
 }
 

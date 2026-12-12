@@ -27,7 +27,7 @@ import (
 // OpenAgentSessionCount（寫入路徑拿來跟上限比的同一個函式）與
 // MachinePlatformIdentity；呼叫端是不是指派使用者、終端連線接沒接上，由呼叫端傳進來。
 
-const MachineActionsSchemaVersion = 5
+const MachineActionsSchemaVersion = 6
 
 // MachineActionKind is one named thing an operator can do to one machine.
 type MachineActionKind string
@@ -232,7 +232,7 @@ func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 	case MachineActionBlockerTerminalLimitReached:
 		return "Close one of the terminal tabs first."
 	default:
-		return ""
+		return credentialActionBlockerNextStep(blocker)
 	}
 }
 
@@ -468,6 +468,9 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 			return nil, fmt.Errorf("operator: unrecognized machine lifecycle blocker %q", string(blocker))
 		}
 		break
+	}
+	if err := s.credentialActionVerdicts(req, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

@@ -63,6 +63,7 @@ func TestOperatorOpenAPIFullSchemasMatchHubResponses(t *testing.T) {
 		{"GET /v1/operator/machines", "/v1/operator/machines"},
 		{"GET /v1/operator/machines/{id}", "/v1/operator/machines/" + f.machine.id},
 		{"GET /v1/operator/machines/{id}/evidence", "/v1/operator/machines/" + f.machine.id + "/evidence"},
+		{"GET /v1/operator/machines/{id}/credential", "/v1/operator/machines/" + f.machine.id + "/credential"},
 		{"GET /v1/operator/stale-machines", "/v1/operator/stale-machines"},
 		{"GET /v1/operator/jobs", "/v1/operator/jobs"},
 		{"GET /v1/operator/jobs/{id}", "/v1/operator/jobs/" + jobID},

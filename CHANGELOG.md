@@ -12,6 +12,7 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Added
 
 - An OpenAPI 3.1 description of the operator API in `docs/openapi/operator-v1.json`, served by the Hub at `GET /v1/operator/openapi.json` with the same sign-in or service token as other reads. It covers every operator JSON route with parameters, request bodies, success responses, the shared error envelope and both security schemes; tests fail when the router and the document disagree, or when a Hub response for machines, machine evidence, jobs, deployments, compliance, the software report or stale machines carries a field the document does not describe.
+- Operators can rotate or revoke an enrolled Agent's credential from the device page, `clawctl-hub machine credential`, or the operator API, each with preview, reason, idempotent apply and audit. A rotated Agent switches to its new credential at its next check-in and the old one stops working 10 minutes after the new one is first used; revocation needs the device's name typed and refuses the Agent at once, showing "Credential revoked" until it is enrolled again with a new ticket. An Agent too old to rotate keeps working, and the device page shows the rotation waiting for an Agent update.
 
 ### Changed
 

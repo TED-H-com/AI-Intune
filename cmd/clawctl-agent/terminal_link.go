@@ -275,7 +275,7 @@ func runTerminalLinkAttempt(ctx context.Context, cfg config, deps terminalLinkDe
 	dialCtx, cancelDial := context.WithTimeout(ctx, agentTerminalDialTimeout)
 	conn, response, err := deps.dialHub(dialCtx, strings.TrimRight(cfg.HubURL, "/")+agentTerminalPath, &websocket.DialOptions{
 		HTTPClient:      terminalClient,
-		HTTPHeader:      http.Header{"Authorization": []string{"Bearer " + cfg.AgentToken}},
+		HTTPHeader:      http.Header{"Authorization": []string{"Bearer " + agentBearer(cfg.AgentToken)}},
 		Subprotocols:    []string{agentTerminalSubprotocol},
 		CompressionMode: websocket.CompressionDisabled,
 	})

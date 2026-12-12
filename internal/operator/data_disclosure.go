@@ -215,9 +215,9 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryRegistry: {
 		title:  "Registry",
-		holds:  "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, and when it was enrolled and retired.",
+		holds:  "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, when it was enrolled and retired, and when its Agent credential was issued, rotated or revoked. Credentials are kept only as hashes.",
 		source: DataSourceOperator,
-		tables: []string{"machine_registry", "machine_registry_lifecycle_events"},
+		tables: []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials"},
 		// notes 是人自己打的備忘。
 		freeText: "Registry notes (typed by people).",
 		path:     "/machines",

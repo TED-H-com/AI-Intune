@@ -124,6 +124,11 @@ type Checkin struct {
 	// agent_version text.
 	MaintenanceDiskCleanV1 bool `json:"maintenance_disk_clean_v1,omitempty"`
 
+	// CredentialRotationV1 says this process can exchange its machine
+	// credential when the Hub asks (see agent_credential.go). Omission means
+	// unsupported; the console then shows the rotation as waiting.
+	CredentialRotationV1 bool `json:"credential_rotation_v1,omitempty"`
+
 	// 本機狀態檔的年齡。心跳成功但這個一直變大 = Agent 在線但沒在觀測。
 	ObservationAgeSeconds *int64 `json:"observation_age_seconds,omitempty"`
 
@@ -170,6 +175,11 @@ type CheckinResponse struct {
 	// opaque 身分。Agent 必須把 token 跟規則當成同一包保存，並在用這包
 	// 規則量完 observation 後原樣帶回；Hub 不可以替 incoming batch 補 token。
 	WorkloadPolicyToken string `json:"workload_policy_token,omitempty"`
+
+	// CredentialRotationRequested asks the Agent to exchange its machine
+	// credential through POST /v1/agent/credential. Older Agents ignore it
+	// and keep working on the credential they have.
+	CredentialRotationRequested bool `json:"credential_rotation_requested,omitempty"`
 }
 
 // AgentReadinessResponse is the Hub receipt for the latest check-in and

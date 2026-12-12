@@ -24,7 +24,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/subtle"
 	"database/sql"
 	_ "embed"
 	"encoding/base64"
@@ -1411,6 +1410,9 @@ WHERE machine_id = ?`,
 		// 也不要無聲地生一個沒人宣告過的身分出來。
 		return "", "", fmt.Errorf("store: registry row %s bound to this ticket does not exist", machineID)
 	}
+	if err := clearAgentCredentialTx(tx, machineID); err != nil {
+		return "", "", err
+	}
 	if _, err := tx.Exec(
 		`UPDATE enrollment_tokens SET used_at = ?, used_by = ? WHERE token_hash = ? AND used_at IS NULL`,
 		fmtTime(now), machineID, hashToken(tok)); err != nil {
@@ -1428,22 +1430,7 @@ WHERE machine_id = ?`,
 // retirement that replaced or retired the credential it was opened with.
 // The comparison is constant time, like AuthenticateAgent.
 func (s *Store) AgentTokenCurrent(machineID, bearer string) (bool, error) {
-	if machineID == "" || bearer == "" {
-		return false, nil
-	}
-	var stored sql.NullString
-	err := s.rdb.QueryRow(`SELECT agent_token_hash FROM machine_registry
-	 WHERE machine_id=? AND retired_at IS NULL`, machineID).Scan(&stored)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("store: agent token check: %w", err)
-	}
-	if !stored.Valid || stored.String == "" {
-		return false, nil
-	}
-	return subtle.ConstantTimeCompare([]byte(stored.String), []byte(hashToken(bearer))) == 1, nil
+	return s.agentCredentialCurrent(machineID, bearer)
 }
 
 // AuthenticateAgent 用 bearer token 換 machine_id。
@@ -1454,33 +1441,13 @@ func (s *Store) AgentTokenCurrent(machineID, bearer string) (bool, error) {
 //  2. 已 retire 的機器不給過。retire 的定義就是「它不該再寫東西進來了」；
 //     讓它繼續寫會讓一台已經處理掉的機器重新出現在畫面上。
 func (s *Store) AuthenticateAgent(bearer string) (string, error) {
-	want := []byte(hashToken(bearer))
-	rows, err := s.rdb.Query(`
-SELECT machine_id, agent_token_hash FROM machine_registry
- WHERE agent_token_hash IS NOT NULL AND agent_token_hash <> '' AND retired_at IS NULL`)
-	if err != nil {
-		return "", fmt.Errorf("store: auth: %w", err)
-	}
-	defer rows.Close()
+	return s.authenticateAgentCredential(bearer, "")
+}
 
-	found := ""
-	for rows.Next() {
-		var id, h string
-		if err := rows.Scan(&id, &h); err != nil {
-			return "", fmt.Errorf("store: auth scan: %w", err)
-		}
-		if subtle.ConstantTimeCompare([]byte(h), want) == 1 {
-			found = id
-		}
-		// ⚠ 不 break。提早離開會讓「命中第一列」比「命中最後一列」快。
-	}
-	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("store: auth rows: %w", err)
-	}
-	if found == "" {
-		return "", ErrUnauthorized
-	}
-	return found, nil
+// AuthenticateAgentFrom is AuthenticateAgent with the caller's address, which
+// the audit row of a completed credential rotation records.
+func (s *Store) AuthenticateAgentFrom(bearer, sourceAddr string) (string, error) {
+	return s.authenticateAgentCredential(bearer, sourceAddr)
 }
 
 // ---------------------------------------------------------------- 名冊
@@ -1840,6 +1807,9 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,'script_v1',1)`, machineID, fmtTime(c.SentAt)); err != nil {
 			return err
 		}
+	}
+	if err := recordCredentialRotationCapabilityTx(tx, machineID, c); err != nil {
+		return err
 	}
 	if c.MaintenanceDiskCleanV1 {
 		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities
