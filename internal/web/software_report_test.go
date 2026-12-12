@@ -174,7 +174,7 @@ func TestTheDashboardDoesNotCallTheFleetConsistentWhenTheVersionIsNotRunning(t *
 		t.Fatalf("fixture 要的是「版號一致但有錯歸因」：drifted=%d misattributed=%d",
 			report.Drifted, report.Misattributed)
 	}
-	body := html.UnescapeString(webRequest(t, s, "/").Body.String())
+	body := html.UnescapeString(getInLanguage(t, s, "/", "zh-Hant"))
 	if !strings.Contains(body, "版號不是跑的那一份") {
 		t.Errorf("總覽上那張表沒有標出那一格")
 	}
@@ -223,7 +223,7 @@ func TestTheSoftwarePageSaysWhatItCannotKnow(t *testing.T) {
 	if !strings.Contains(body, operator.SoftwareReportCaveat) {
 		t.Errorf("這一頁沒有講出它講得出口的極限：\n%s", body)
 	}
-	dashboard := html.UnescapeString(webRequest(t, s, "/").Body.String())
+	dashboard := html.UnescapeString(getInLanguage(t, s, "/", "zh-Hant"))
 	if !strings.Contains(dashboard, operator.SoftwareReportCaveat) {
 		t.Errorf("總覽上那張表沒有帶著同一句限制：\n%s", dashboard)
 	}

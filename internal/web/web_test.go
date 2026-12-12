@@ -599,7 +599,7 @@ func TestDashboardKeepsTheSilentMachineOnScreen(t *testing.T) {
 	// 第 5 台只登記在名冊上，從來沒講過話。
 	enroll(t, st, "sampleagent3", time.Now().UTC().Add(-72*time.Hour))
 
-	body := get(t, s, "/")
+	body := getInLanguage(t, s, "/", "zh-Hant")
 
 	if !strings.Contains(body, "sampleagent3") {
 		t.Fatal("從未報到的機器從畫面上消失了 —— 這正是這個產品要修的那個 bug")
@@ -658,12 +658,12 @@ func TestAdminCenterShellAndOverviewSummary(t *testing.T) {
 
 	dashboard := get(t, s, "/")
 	for _, want := range []string{
-		"<h1>儀表板</h1>",
+		"<h1>Dashboard</h1>",
 		`class="metric-grid"`,
-		"受管理裝置",
-		"正在回報",
-		"需要查看",
-		"目前發現",
+		"Managed devices",
+		"Reporting",
+		"Needs attention",
+		"Current findings",
 		`id="kpi-managed" href="/machines?lifecycle=active#machines"`,
 		`id="kpi-reporting" href="/machines?lifecycle=active&amp;reporting=true#machines"`,
 		`id="kpi-attention" href="/machines?lifecycle=active&amp;state=Degraded&amp;state=Unreachable&amp;state=NeverReported&amp;state=IdentityConflict#machines"`,
@@ -699,7 +699,7 @@ func TestMachinesNavigationHasItsOwnTruthfulPageIdentity(t *testing.T) {
 	s, _ := newServer(t)
 	body := get(t, s, "/machines")
 	for _, want := range []string{
-		"<title>Devices · AI-Intune</title>", "<h1>裝置</h1>",
+		"<title>Devices · AI-Intune</title>", "<h1>Devices</h1>",
 		`href="/machines#machines" class="nav-item on" aria-current="page"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -1270,7 +1270,7 @@ func TestDashboardStatsPreservesDenominatorAndUnknowns(t *testing.T) {
 	if got.ActiveDeployments != 2 || got.StuckDeployments != 1 || !got.DeploymentsKnown {
 		t.Fatalf("deployment KPI = %+v，want active=2 stuck=1 known=true", got)
 	}
-	first := headline(ov)[0]
+	first := traditionalTexts(t, headline(ov))[0]
 	if !strings.Contains(first, "名冊上 5 台，4 台正在回報。") {
 		t.Fatalf("headline 跟 KPI 使用不同分母：%q", first)
 	}
@@ -1293,7 +1293,7 @@ func TestStaleIdentityConflictDoesNotClaimCurrentReporting(t *testing.T) {
 	if rows := buildDashboardMachineTable(ov, "reporting").Rows; len(rows) != 0 {
 		t.Fatalf("reporting filter contains stale conflict: %+v", rows)
 	}
-	if first := headline(ov)[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
+	if first := traditionalTexts(t, headline(ov))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
 		t.Fatalf("headline revived stale conflict heartbeat: %q", first)
 	}
 }
@@ -1389,7 +1389,7 @@ func TestHeadlineIncludesEveryActiveIdentityConflict(t *testing.T) {
 		},
 	}
 
-	got := strings.Join(headline(ov), "\n")
+	got := strings.Join(traditionalTexts(t, headline(ov)), "\n")
 	if !strings.Contains(got, "其中 2 台的身分對不上") {
 		t.Fatalf("active identity conflicts 沒有使用 lifecycle 分母：%q", got)
 	}
@@ -1425,7 +1425,7 @@ func TestNeverClaimsHealthyOrSuccessful(t *testing.T) {
 func TestGreenLightSaysItRan(t *testing.T) {
 	s, st := newServer(t)
 	onlineMachine(t, st, "samplehub1")
-	body := get(t, s, "/")
+	body := getInLanguage(t, s, "/", "zh-Hant")
 	if !strings.Contains(body, "跑完") {
 		t.Error("綠燈那一欄沒有說出「跑完」—— 它是這個綠燈唯一的意思")
 	}
@@ -1451,7 +1451,7 @@ func TestFirstScreenDoesNotContradictItself(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	body := get(t, s, "/")
+	body := getInLanguage(t, s, "/", "zh-Hant")
 	head := firstHeadline(body)
 
 	if strings.Contains(head, "沒有需要處理的事") {
@@ -1482,7 +1482,7 @@ func TestAdvisoryFindingUsesSameSuffixOnDashboardAndMachinePage(t *testing.T) {
 		t.Errorf("單機頁的 advisory finding 沒有標示不影響狀態：%s", machineFindings)
 	}
 
-	dashboardFindings := sectionOf(t, get(t, s, "/"), `<h2 id="findings"`, "<h2>機器註冊與名冊之外</h2>")
+	dashboardFindings := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `<h2 id="findings"`, "<h2>機器註冊與名冊之外</h2>")
 	if !strings.Contains(dashboardFindings, "（不影響狀態）") {
 		t.Errorf("總覽的 advisory finding 沒有標示不影響狀態：%s", dashboardFindings)
 	}
@@ -1521,7 +1521,7 @@ func TestConflictedMachineCountsAsReporting(t *testing.T) {
 	id := onlineMachine(t, st, "samplehub1")
 	conflictObservation(t, st, id)
 
-	body := stripTags(get(t, s, "/"))
+	body := stripTags(getInLanguage(t, s, "/", "zh-Hant"))
 
 	if strings.Contains(body, "0 台正在回報") {
 		t.Error("有回報但身分衝突的機器被算成「沒回報」—— 表格裡明明寫著它幾秒前才講過話")
@@ -1603,7 +1603,7 @@ func TestNoStraySpaceBetweenChineseChars(t *testing.T) {
 	enroll(t, st, "sampleagent1", time.Now().UTC().Add(-72*time.Hour))
 
 	for _, path := range []string{"/", "/machines/" + id} {
-		body := get(t, s, path)
+		body := getInLanguage(t, s, path, "zh-Hant")
 		// 先把標籤拔掉，否則 <td>中文</td> 之類的換行會被誤判。
 		text := stripTags(body)
 		for _, line := range strings.Split(text, "\n") {
@@ -1612,6 +1612,20 @@ func TestNoStraySpaceBetweenChineseChars(t *testing.T) {
 			}
 		}
 	}
+}
+
+// traditionalTexts renders each text in Traditional Chinese.
+func traditionalTexts[T displayText](t *testing.T, texts []T) []string {
+	t.Helper()
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		value, err := text.render(navigationLocaleTraditionalChinese)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = value
+	}
+	return out
 }
 
 func stripTags(s string) string {
@@ -2385,7 +2399,7 @@ func batPanel(body string) string {
 // 要告訴人下一步該打什麼指令。
 func TestEmptyFleetStillRenders(t *testing.T) {
 	s, _ := newServer(t)
-	body := get(t, s, "/")
+	body := getInLanguage(t, s, "/", "zh-Hant")
 	if !strings.Contains(body, "名冊是空的") {
 		t.Error("空名冊沒有講出「這裡是空的」")
 	}
@@ -2442,7 +2456,7 @@ func TestDoesNotSingleOutOneOfManyIdenticalMachines(t *testing.T) {
 		}
 	}
 
-	body := get(t, s, "/")
+	body := getInLanguage(t, s, "/", "zh-Hant")
 	head := firstHeadline(body)
 
 	if !strings.Contains(head, "名冊上 5 台，1 台正在回報。4 台從未報到。") {
@@ -2467,7 +2481,7 @@ func TestNamesTheSingleWorstMachine(t *testing.T) {
 		t.Fatalf("token: %v", err)
 	}
 
-	head := firstHeadline(get(t, s, "/"))
+	head := firstHeadline(getInLanguage(t, s, "/", "zh-Hant"))
 	if !strings.Contains(head, "最該看的是 sampleagent3：") {
 		t.Errorf("沒有點名唯一那台，或接的字用錯：%s", head)
 	}
@@ -2513,7 +2527,7 @@ func TestNoTailscaleIsShownAsUnknownNotAsClean(t *testing.T) {
 
 func TestUnreadableDeploymentLedgerIsUnknownNotInformational(t *testing.T) {
 	body := renderDashboardWithTailnet(t, tailnet.Result{}, deploymentHeadlineRow{
-		Text: "讀不到部署帳本，不能判斷有沒有部署卡住。", Unknown: true,
+		Text: localized("dashboard.deployments.unavailable"), Unknown: true,
 	})
 	if !strings.Contains(body, `data-state="unknown"`) ||
 		!strings.Contains(around(body, `data-state="unknown"`), `dot amber`) {
@@ -2538,7 +2552,8 @@ func renderDashboardWithTailnet(t *testing.T, res tailnet.Result, deployments ..
 	}
 	var buf bytes.Buffer
 	if err := s.tmpl.ExecuteTemplate(&buf, "dashboard.html", page{
-		Title: "總覽", Nav: "dashboard", Now: "2026-09-03 07:00",
+		Locale: navigationLocaleView{locale: navigationLocaleTraditionalChinese, Tag: "zh-Hant", ContentTag: "zh-Hant"},
+		Nav:    "dashboard", Now: "2026-09-03 07:00",
 		Overview: ov, Dashboard: buildDashboardStats(ov, nil, true),
 		MachineTable: buildDashboardMachineTable(ov, ""),
 		Headline:     headline(ov), Tailnet: res, DeploymentHeadlines: deployments,
@@ -3403,7 +3418,7 @@ func TestAPrunedPageDoesNotClaimToShowEverything(t *testing.T) {
 		t.Error("畫面沒有顯示最舊保留觀測")
 	}
 	// 總覽也要跟著改口。
-	dash := get(t, s, "/")
+	dash := getInLanguage(t, s, "/", "zh-Hant")
 	if strings.Contains(dash, "還沒清過任何舊資料") {
 		t.Error("清過了，總覽還在說「還沒清過」")
 	}
@@ -3438,7 +3453,7 @@ func TestUnknownRetentionIsNotReportedAsNothingPruned(t *testing.T) {
 		{path: "/", want: "觀測清理狀態未知"},
 		{path: "/machines/" + id, want: "觀測保留狀態未知"},
 	} {
-		body := get(t, s, tc.path)
+		body := getInLanguage(t, s, tc.path, "zh-Hant")
 		if !strings.Contains(body, tc.want) {
 			t.Errorf("%s 沒有顯示 %q", tc.path, tc.want)
 		}
@@ -3493,7 +3508,7 @@ func TestAnUnreadableTailnetListIsNotShownAsACleanFleet(t *testing.T) {
 	})
 
 	const cleanFleet = "Tailscale 上看得到的機器，名冊裡都有。"
-	if body := get(t, s, "/"); !strings.Contains(body, cleanFleet) {
+	if body := getInLanguage(t, s, "/", "zh-Hant"); !strings.Contains(body, cleanFleet) {
 		t.Fatal("基底就不是好消息，這支測試證明不了任何事")
 	}
 
@@ -3502,7 +3517,7 @@ func TestAnUnreadableTailnetListIsNotShownAsACleanFleet(t *testing.T) {
 	}
 
 	for _, path := range []string{"/", "/machines/enrollment"} {
-		body := get(t, s, path)
+		body := getInLanguage(t, s, path, "zh-Hant")
 		if !strings.Contains(body, "cannot read the ignored peer list") {
 			t.Errorf("%s 沒有顯示讀不到忽略清單的理由", path)
 		}
@@ -3831,7 +3846,7 @@ VALUES (?, ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 		}
 	}
 
-	body := get(t, s, "/")
+	body := getInLanguage(t, s, "/", "zh-Hant")
 	for _, want := range []string{"2.1.258", "2.1.178", "工具版本"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("總覽上找不到 %q —— 四台的版號要在同一個畫面上比得出來，"+
@@ -3875,7 +3890,7 @@ VALUES ('onlyone', ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 	// 說明文字裡也出現 —— 於是把欄位改成「從觀測長出來」（那台機器整欄消失）
 	// 之後，那兩個斷言還是綠的。§5.12 一模一樣的形狀：
 	// 抓到的是頁面上另一處的同一個字串。
-	table := sectionOf(t, get(t, s, "/"), "工具版本", "</table>")
+	table := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), "工具版本", "</table>")
 	if !strings.Contains(table, "sampleagent3") {
 		t.Error("一台沒回報過任何工具的機器，在版本表上沒有欄位 —— " +
 			"它從畫面上消失了，而它正是最該被看到的那一台")
@@ -3970,7 +3985,7 @@ func TestADoubleAgentIsNamedOnTheDashboard(t *testing.T) {
 	s.SetTailnetStatus(tailnet.Status{})
 	twoAgents(t, st, "sampleagent3", 2*time.Minute)
 
-	sec := sectionOf(t, get(t, s, "/"), `id="double-agents"`, "</div>")
+	sec := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `id="double-agents"`, "</div>")
 	for _, want := range []string{"sampleagent3", "最多同時 2 個 agent", "現在還在發生", "顆心跳"} {
 		if !strings.Contains(sec, want) {
 			t.Errorf("這一段要提到 %q，實際：\n%s", want, sec)

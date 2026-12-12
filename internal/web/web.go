@@ -27,6 +27,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/teddashh/AI-Intune/internal/agenthub"
 	"github.com/teddashh/AI-Intune/internal/chat"
@@ -473,7 +474,7 @@ type page struct {
 	MachineTable dashboardMachineTable
 	MachineIndex bool
 	MachineList  *machineIndexPageView
-	Headline     []string
+	Headline     []localizedText
 	HubInFleet   string
 	// HubEvents：Hub 這 24 小時對自己的日誌（重啟、迴圈卡住、時鐘跳動）。
 	// ⚠ 空的意思是「沒記到」，不是「沒事」。網路斷線它自己看不到。
@@ -807,7 +808,7 @@ type dashboardStats struct {
 // Overview；KPI、headline、findings 因而仍以完整且各自明定的 scope 計算。
 type dashboardMachineTable struct {
 	Filter      string
-	FilterLabel string
+	FilterLabel localizedText
 	Rows        []store.MachineRow
 }
 
@@ -816,15 +817,15 @@ func buildDashboardMachineTable(ov store.Overview, filter string) dashboardMachi
 	var include func(store.MachineRow) bool
 	switch filter {
 	case "managed":
-		table.Filter, table.FilterLabel = filter, "名冊機器（分母內）"
+		table.Filter, table.FilterLabel = filter, localized("dashboard.filter.managed")
 		include = func(machine store.MachineRow) bool { return machine.InDenominator() }
 	case "reporting":
-		table.Filter, table.FilterLabel = filter, "正在回報"
+		table.Filter, table.FilterLabel = filter, localized("dashboard.kpi.reporting")
 		include = func(machine store.MachineRow) bool {
 			return machine.InDenominator() && state.IsReportingAt(machine.Facts, ov.Now)
 		}
 	case "attention":
-		table.Filter, table.FilterLabel = filter, "需要查看"
+		table.Filter, table.FilterLabel = filter, localized("dashboard.kpi.attention")
 		include = func(machine store.MachineRow) bool {
 			return machine.InDenominator() && machine.State != state.Online
 		}
@@ -1064,22 +1065,22 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	deploymentsKnown := err == nil
 	if err != nil {
 		log.Printf("failed to read deployment ledger (overview displays normally): %v", err)
-		deploymentLines = []deploymentHeadlineRow{{Text: "讀不到部署帳本，不能判斷有沒有部署卡住。", Unknown: true}}
+		deploymentLines = []deploymentHeadlineRow{{Text: localized("dashboard.deployments.unavailable"), Unknown: true}}
 	} else {
 		deploymentViews = projectDeploymentDisplayNames(deploymentViews, displayNames)
 		deploymentLines = deploymentHeadlineRows(deploymentViews)
 	}
 
 	nav := "dashboard"
-	title := "總覽"
+	title := localized("dashboard.title")
 	machineIndex := false
 	if r.URL.Path == "/machines" {
 		nav = "machines"
-		title = "裝置"
+		title = localized("dashboard.devices.heading")
 		machineIndex = true
 	}
 	s.render(w, r, "dashboard.html", page{
-		Title:               title,
+		TitleText:           title,
 		Nav:                 nav,
 		Now:                 now.Local().Format("2006-01-02 15:04"),
 		Overview:            ov,
@@ -1130,8 +1131,8 @@ func (s *Server) tailnetResult(ctx context.Context, ov store.Overview) tailnet.R
 //
 // ⚠ 它刻意回傳「句子」而不是一包數字。第一屏不是一排圓點，
 // 是幾句你不必翻譯就懂的話。
-func headline(ov store.Overview) []string {
-	var out []string
+func headline(ov store.Overview) []localizedText {
+	var out []localizedText
 	counts := ov.DenominatorCounts()
 
 	// 第一句永遠是分母。名冊有 5 台、只有 4 台報到，那 1 台要出現在這句話裡。
@@ -1148,43 +1149,37 @@ func headline(ov store.Overview) []string {
 	// 同一個 bug，只是換了一個狀態再犯一次。
 	conflicts := counts[state.IdentityConflict]
 	reported := ov.ReportingCount()
-	first := fmt.Sprintf("名冊上 %d 台，%d 台正在回報。", ov.Expected, reported)
-	var missing []string
+	var missing localizedList
 	for _, st := range []state.State{state.Unreachable, state.NeverReported} {
 		if n := counts[st]; n > 0 {
-			missing = append(missing, fmt.Sprintf("%d 台%s", n, label(st)))
+			missing = append(missing, localized(headlineMissingIDs[st], n))
 		}
 	}
 	if len(missing) > 0 {
-		first += strings.Join(missing, "、") + "。"
+		out = append(out, localized("dashboard.headline.registry_missing", ov.Expected, reported, missing))
+	} else {
+		out = append(out, localized("dashboard.headline.registry", ov.Expected, reported))
 	}
-	out = append(out, first)
 
 	// 身分衝突自己一句。它是最嚴重的狀態，而且它的意思不是一般人猜得到的：
 	// 「有回報」跟「知道是誰在回報」是兩件事，而一個只會數台數的第一屏
 	// 沒辦法表達這個差別。
-	if conflicts > 0 {
-		const why = "同一個 machine_id 被一台以上的機器使用，所以你不知道那些回報來自哪一台。"
-		// ⚠ 兩個分支各自寫完整的句子，不要用字串拼一半。
-		// 拼出來的第一版是「其中 %s」+「的身分對不上」，機器名是拉丁字母，
-		// 結果變成「其中 drilltarget3的身分對不上」—— 拉丁字後面漏了空格。
-		// 中文跟拉丁字之間的空格規則沒辦法靠拼接維持，只能靠寫完整句子。
-		var s string
-		if conflicts == 1 {
-			// 只有一台就點名。「其中 1 台」逼人自己去表格裡找是哪一台，
-			// 而第一屏的工作正是讓人不必找。
-			name := ""
-			for _, m := range ov.Machines {
-				if m.InDenominator() && m.State == state.IdentityConflict {
-					name = m.DisplayName
-					break
-				}
+	//
+	// ⚠ 兩個分支各自寫完整的句子，不要用字串拼一半。機器名是拉丁字母，
+	// 中文跟拉丁字之間的空格規則沒辦法靠拼接維持，只能靠寫完整句子。
+	if conflicts == 1 {
+		// 只有一台就點名。「其中 1 台」逼人自己去表格裡找是哪一台，
+		// 而第一屏的工作正是讓人不必找。
+		name := ""
+		for _, m := range ov.Machines {
+			if m.InDenominator() && m.State == state.IdentityConflict {
+				name = m.DisplayName
+				break
 			}
-			s = fmt.Sprintf("其中 %s 的身分對不上 —— %s", name, why)
-		} else {
-			s = fmt.Sprintf("其中 %d 台的身分對不上 —— %s", conflicts, why)
 		}
-		out = append(out, s)
+		out = append(out, localized("dashboard.headline.conflict_one", name))
+	} else if conflicts > 1 {
+		out = append(out, localized("dashboard.headline.conflict_many", conflicts))
 	}
 
 	// 第二句：最該看的那台是誰、為什麼。Machines 已經照嚴重度排好。
@@ -1210,11 +1205,11 @@ func headline(ov store.Overview) []string {
 	}
 	if hasWorst && worst.State != state.Online && worst.State != state.IdentityConflict {
 		if counts[worst.State] == 1 {
-			out = append(out, fmt.Sprintf("最該看的是 %s：%s", worst.DisplayName, worst.Reason))
+			out = append(out, localized("dashboard.headline.worst", worst.DisplayName, judgeReasonText(worst)))
 		} else if worst.State == state.Degraded {
 			// 降級沒有出現在第一句的清單裡，所以這裡要講出來。
-			out = append(out, fmt.Sprintf("%d 台降級，先看 %s：%s",
-				counts[worst.State], worst.DisplayName, worst.Reason))
+			out = append(out, localized("dashboard.headline.degraded",
+				counts[worst.State], worst.DisplayName, judgeReasonText(worst)))
 		}
 	}
 
@@ -1226,13 +1221,17 @@ func headline(ov store.Overview) []string {
 		}
 	}
 	if len(expired) > 0 {
-		out = append(out, fmt.Sprintf("%s 的登入需要重新處理。", strings.Join(dedupe(expired), "、")))
+		var names localizedList
+		for _, name := range dedupe(expired) {
+			names = append(names, name)
+		}
+		out = append(out, localized("dashboard.headline.sign_in_again", names))
 	}
 
 	if len(out) == 1 {
 		switch {
 		case ov.Expected == 0:
-			out = append(out, "名冊是空的 —— 還沒有任何機器被納管。")
+			out = append(out, localized("dashboard.headline.empty"))
 
 		case reported == ov.Expected && len(ov.Findings) > 0:
 			// ⚠ 有 advisory 的時候不准說「沒事」。
@@ -1242,15 +1241,20 @@ func headline(ov store.Overview) []string {
 			// 而人會相信上面那句，因為它比較大。advisory 的意思是
 			// 「不影響狀態」，不是「不存在」。把 unknown 洗成綠燈是這個
 			// 專案最想避免的事，第一屏尤其不能帶頭洗。
-			out = append(out, fmt.Sprintf("所有機器都在回報，另有 %d 筆發現列在下方。", len(ov.Findings)))
+			out = append(out, localized("dashboard.headline.findings", len(ov.Findings)))
 
 		case reported == ov.Expected:
 			// ⚠ 措辭：「都在回報」，不是「一切正常」。
 			// 我們知道它們在講話，不知道它們講的內容對不對。
-			out = append(out, "所有機器都在回報，沒有任何發現。")
+			out = append(out, localized("dashboard.headline.no_findings"))
 		}
 	}
 	return out
+}
+
+var headlineMissingIDs = map[state.State]string{
+	state.Unreachable:   "dashboard.headline.unreachable",
+	state.NeverReported: "dashboard.headline.never_reported",
 }
 
 // hubInFleet 回答「Hub 是不是裝在它自己管的機器上」。
@@ -2274,20 +2278,9 @@ var funcs = template.FuncMap{
 	"independentVerdictClass": independentVerdictClass,
 	"assignmentStateLabel":    assignmentStateLabel,
 	"assignmentStateClass":    assignmentStateClass,
-	"hubEventLabel": func(kind string) string {
-		switch kind {
-		case store.JobLeaseExpired:
-			return "工作單租約過期"
-		case store.JobTimeout:
-			return "工作單逾時"
-		case store.HubDeploymentBoundaryPaused:
-			return "部署安全閘門暫停"
-		case store.HubDeploymentAbandoned:
-			return "部署已明確放棄"
-		default:
-			return kind
-		}
-	},
+	// hubEventLabelID is "" for a kind the catalog has no label for; the page
+	// shows that kind as data.
+	"hubEventLabelID": func(kind string) string { return hubEventLabelIDs[kind] },
 
 	// ago 講人話。「11 小時」比 "11h0m0s" 好讀，而這個產品的整個賣點
 	// 就是讓人一眼看懂。
@@ -2450,16 +2443,37 @@ var funcs = template.FuncMap{
 		}
 		return "grey"
 	},
-	"sevLabel": func(n int) string {
-		switch {
-		case n >= 3:
-			return "嚴重"
-		case n == 2:
-			return "警告"
-		default:
-			return "資訊"
-		}
+	// hasHan reports that stored text, such as a Hub event detail, is written
+	// in Chinese, so the page can mark its language.
+	"hasHan": func(text string) bool {
+		return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
 	},
+	"severityLabelID": severityLabelID,
+	"sevLabel": func(n int) (string, error) {
+		return navigationLocaleTraditionalChinese.text(severityLabelID(n))
+	},
+	"findingText":     findingText,
+	"judgeReasonText": judgeReasonText,
+	"deadSignalText":  deadSignalText,
+	"doubleAgentText": doubleAgentText,
+}
+
+var hubEventLabelIDs = map[string]string{
+	store.JobLeaseExpired:             "dashboard.hub_event.job_lease_expired",
+	store.JobTimeout:                  "dashboard.hub_event.job_timeout",
+	store.HubDeploymentBoundaryPaused: "dashboard.hub_event.boundary_paused",
+	store.HubDeploymentAbandoned:      "dashboard.hub_event.abandoned",
+}
+
+func severityLabelID(n int) string {
+	switch {
+	case n >= 3:
+		return "dashboard.severity.critical"
+	case n == 2:
+		return "dashboard.severity.warning"
+	default:
+		return "dashboard.severity.info"
+	}
 }
 
 // independentVerdictLabel names which of the eight the verdict is. Six of them

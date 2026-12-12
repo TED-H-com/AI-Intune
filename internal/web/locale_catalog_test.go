@@ -115,9 +115,8 @@ func TestMessageCatalog(t *testing.T) {
 	}
 }
 
-// localizedPartials are templates whose regions follow the request language
-// inside a page that is still Traditional Chinese, so they are not in
-// localizedTemplates.
+// localizedPartials are templates that a localized page includes. They are
+// not pages of their own, so they are not in localizedTemplates.
 var localizedPartials = []string{"machines_index.html"}
 
 // TestLocalizedTemplatesTakeEveryWordFromTheCatalog fails for a word typed

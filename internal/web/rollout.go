@@ -503,21 +503,13 @@ func hubRestartCount(events []store.HubEvent) int {
 
 type deploymentHeadlineRow struct {
 	DeploymentID string
-	Text         string
+	Text         localizedText
 	Stuck        bool
 	Unknown      bool
 }
 
-// deploymentHeadline 產生 SPEC §8.2 的第四句；多張 deployment 以換行分隔。
-func deploymentHeadline(views []store.DeploymentView) string {
-	rows := deploymentHeadlineRows(views)
-	texts := make([]string, 0, len(rows))
-	for _, row := range rows {
-		texts = append(texts, row.Text)
-	}
-	return strings.Join(texts, "\n")
-}
-
+// deploymentHeadlineRows 產生 SPEC §8.2 的第四句，一張進行中的部署一行；
+// 卡住的部署先講。
 func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRow {
 	active := make([]store.DeploymentView, 0, len(views))
 	for _, view := range views {
@@ -526,7 +518,7 @@ func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRo
 		}
 	}
 	if len(active) == 0 {
-		return []deploymentHeadlineRow{{Text: "沒有部署在跑。"}}
+		return []deploymentHeadlineRow{{Text: localized("dashboard.deployments.none")}}
 	}
 	sort.SliceStable(active, func(i, j int) bool {
 		iStuck := active[i].State == store.DeploymentPaused || active[i].Stuck > 0
@@ -538,19 +530,19 @@ func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRo
 	})
 	rows := make([]deploymentHeadlineRow, 0, len(active))
 	for _, view := range active {
+		id := short(view.DeploymentID, 8)
 		isStuck := view.State == store.DeploymentPaused || view.Stuck > 0
 		if !isStuck {
 			rows = append(rows, deploymentHeadlineRow{DeploymentID: view.DeploymentID,
-				Text: fmt.Sprintf("%s 部署 %s 在跑：%s。", view.Channel, short(view.DeploymentID, 8), formatJobCounts(view.Counts))})
+				Text: localized("dashboard.deployments.running", view.Channel, id, formatJobCounts(view.Counts))})
 			continue
 		}
 		if view.BoundaryPause != nil {
 			rows = append(rows, deploymentHeadlineRow{DeploymentID: view.DeploymentID, Stuck: true,
-				Text: fmt.Sprintf("部署卡住 —— %s %s：安全閘門在批次 %d 後停住（%s）",
-					view.Channel, short(view.DeploymentID, 8), view.BoundaryPause.OpenedBatch, view.BoundaryPause.Reason)})
+				Text: localized("dashboard.deployments.boundary", view.Channel, id, view.BoundaryPause.OpenedBatch, view.BoundaryPause.Reason)})
 			continue
 		}
-		var machines []string
+		var machines localizedList
 		for _, target := range view.Targets {
 			if target.StuckKind == "" {
 				continue
@@ -559,21 +551,37 @@ func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRo
 				break
 			}
 			if target.StuckKind == "no_event" {
-				machines = append(machines, fmt.Sprintf("%s 15 分鐘沒事件（%s）", target.DisplayName, target.JobState))
+				machines = append(machines, localized("dashboard.deployments.no_event", target.DisplayName, target.JobState))
 			} else {
-				machines = append(machines, fmt.Sprintf("%s %s（%s）", target.DisplayName, operator.TerminalJobOutcome(target.JobState), target.JobState))
+				machines = append(machines, localized("dashboard.deployments.terminal", target.DisplayName, localized(terminalOutcomeID(target.JobState)), target.JobState))
 			}
 		}
 		if more := view.Stuck - len(machines); more > 0 {
-			machines = append(machines, fmt.Sprintf("+%d 台", more))
+			machines = append(machines, localized("dashboard.deployments.more", more))
 		}
 		if len(machines) == 0 {
-			machines = append(machines, "部署已暫停，但帳本沒有列出 stuck 機器")
+			machines = append(machines, localized("dashboard.deployments.no_stuck_targets"))
 		}
 		rows = append(rows, deploymentHeadlineRow{DeploymentID: view.DeploymentID, Stuck: true,
-			Text: fmt.Sprintf("部署卡住 —— %s %s：%s。", view.Channel, short(view.DeploymentID, 8), strings.Join(machines, "、"))})
+			Text: localized("dashboard.deployments.stuck", view.Channel, id, machines)})
 	}
 	return rows
+}
+
+// terminalOutcomeID names a terminal job state that did not succeed, so
+// failed, rejected, expired and manual jobs never share one sentence.
+func terminalOutcomeID(s deploy.JobState) string {
+	switch s {
+	case deploy.Failed:
+		return "dashboard.deployments.outcome.failed"
+	case deploy.Rejected:
+		return "dashboard.deployments.outcome.rejected"
+	case deploy.LeaseExpired:
+		return "dashboard.deployments.outcome.lease_expired"
+	case deploy.ManualIntervention:
+		return "dashboard.deployments.outcome.manual_intervention"
+	}
+	return "dashboard.deployments.outcome.other"
 }
 
 type updatesPage struct {

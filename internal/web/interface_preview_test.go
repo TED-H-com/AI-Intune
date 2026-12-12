@@ -35,7 +35,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"enrollment", "devices"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -50,6 +50,9 @@ func TestInterfacePreview(t *testing.T) {
 		}
 		for _, page := range hubAddressPages(t, string(locale)) {
 			exportInterfaceFixture(t, dir, "hub-address-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
+		}
+		for _, page := range dashboardPages(t, string(locale)) {
+			exportInterfaceFixture(t, dir, "dashboard-populated-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
 		}
 	}
 	for _, setup := range []bool{false, true} {

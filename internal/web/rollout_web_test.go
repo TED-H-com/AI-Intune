@@ -525,6 +525,17 @@ func TestPhaseFourNavigationAndMachineChannelFieldAreVisible(t *testing.T) {
 	}
 }
 
+// deploymentHeadline is the dashboard's deployment lines in Traditional
+// Chinese, one per line.
+func deploymentHeadline(t *testing.T, views []store.DeploymentView) string {
+	t.Helper()
+	var texts []localizedText
+	for _, row := range deploymentHeadlineRows(views) {
+		texts = append(texts, row.Text)
+	}
+	return strings.Join(traditionalTexts(t, texts), "\n")
+}
+
 func TestDeploymentHeadlineFourSituationsAndCapsMachineNames(t *testing.T) {
 	base := store.DeploymentView{Deployment: store.Deployment{DeploymentID: "1234567890", Channel: "canary", State: store.DeploymentRunning}, Counts: map[deploy.JobState]int{deploy.Succeeded: 3, deploy.Running: 1}}
 	cases := []struct {
@@ -539,7 +550,7 @@ func TestDeploymentHeadlineFourSituationsAndCapsMachineNames(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := deploymentHeadline(tc.in); got != tc.want {
+			if got := deploymentHeadline(t, tc.in); got != tc.want {
 				t.Fatalf("headline=%q，預期 %q", got, tc.want)
 			}
 		})
@@ -549,7 +560,7 @@ func TestDeploymentHeadlineFourSituationsAndCapsMachineNames(t *testing.T) {
 	for _, name := range []string{"a", "b", "c", "d"} {
 		many.Targets = append(many.Targets, store.DeploymentTarget{DisplayName: name, JobState: deploy.Failed, StuckKind: "terminal_failure"})
 	}
-	if got := deploymentHeadline([]store.DeploymentView{many}); !strings.Contains(got, "a 失敗") || !strings.Contains(got, "+1 台") || strings.Contains(got, "d 失敗") {
+	if got := deploymentHeadline(t, []store.DeploymentView{many}); !strings.Contains(got, "a 失敗") || !strings.Contains(got, "+1 台") || strings.Contains(got, "d 失敗") {
 		t.Fatalf("stuck 名單沒有最多三台：%q", got)
 	}
 }
@@ -571,7 +582,7 @@ func TestDeploymentHeadlineDistinguishesTerminalOutcomes(t *testing.T) {
 			Stuck:      1,
 			Targets:    []store.DeploymentTarget{{DisplayName: "samplehub1", JobState: tc.state, StuckKind: "terminal_failure"}},
 		}
-		got := deploymentHeadline([]store.DeploymentView{view})
+		got := deploymentHeadline(t, []store.DeploymentView{view})
 		if got != tc.want {
 			t.Errorf("state %s headline=%q，預期 %q", tc.state, got, tc.want)
 		}

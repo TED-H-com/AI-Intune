@@ -6,6 +6,7 @@ import (
 
 	"github.com/teddashh/AI-Intune/internal/operator"
 	"github.com/teddashh/AI-Intune/internal/state"
+	"github.com/teddashh/AI-Intune/internal/store"
 )
 
 // statusDisplayLabel is UI-only; wire values and filter values stay canonical.
@@ -55,14 +56,7 @@ func attentionReasons(s state.State, credentials []state.CredFact, findings []st
 		if f.Kind == "credential" && credentialReasonCount > 0 {
 			continue
 		}
-		id := attentionFindingIDs[f.Kind]
-		if f.Kind == "workload" && f.Advisory {
-			id = "attention.workload_advisory"
-		}
-		if id == "" {
-			id = "attention.finding"
-		}
-		add(localized(shortJudgeReason(f.Message, id)))
+		add(localized(findingSummaryID(f)))
 	}
 	if len(reasons) == 0 {
 		id := "attention.judge"
@@ -94,6 +88,90 @@ var attentionFindingIDs = map[string]string{
 	"config":     "attention.config",
 	"credential": "attention.credential",
 	"machine":    "attention.machine",
+}
+
+// findingSummaryID is the catalog id of a finding's short, safe summary.
+func findingSummaryID(f state.Finding) string {
+	id := attentionFindingIDs[f.Kind]
+	if f.Kind == "workload" && f.Advisory {
+		id = "attention.workload_advisory"
+	}
+	if id == "" {
+		id = "attention.finding"
+	}
+	return shortJudgeReason(f.Message, id)
+}
+
+// chineseSourceText is a sentence that another package writes only in
+// Traditional Chinese, such as a judge reason from internal/state. Pages in
+// that locale show the sentence; other locales show the catalog stand-in.
+type chineseSourceText struct {
+	sentence string
+	standIn  localizedText
+}
+
+func (t chineseSourceText) render(locale navigationLocale) (string, error) {
+	if locale == navigationLocaleTraditionalChinese {
+		return t.sentence, nil
+	}
+	return t.standIn.render(locale)
+}
+
+func findingText(f state.Finding) chineseSourceText {
+	return chineseSourceText{f.Message, localized(findingSummaryID(f))}
+}
+
+// judgeReasonText is a device's judge reason. Its stand-in comes from the
+// device's state and facts, or, for a device that needs attention, from the
+// finding the judge promoted to its reason.
+func judgeReasonText(machine store.MachineRow) chineseSourceText {
+	standIn := localized(shortJudgeReason(machine.Reason, "attention.judge"))
+	switch machine.State {
+	case state.Online:
+		standIn = localized("dashboard.reason.online", relativeTime(machine.Facts.LastCheckinReceived))
+	case state.Unreachable:
+		standIn = localized("dashboard.reason.unreachable", relativeTime(machine.Facts.LastCheckinReceived))
+	case state.NeverReported:
+		standIn = localized("dashboard.reason.never_reported")
+	case state.IdentityConflict:
+		standIn = localized("dashboard.reason.identity_conflict")
+	case state.Degraded:
+		for _, f := range machine.Findings {
+			if f.Message == machine.Reason {
+				standIn = localized(findingSummaryID(f))
+				break
+			}
+		}
+	}
+	return chineseSourceText{machine.Reason, standIn}
+}
+
+// deadSignalText is an evidence check's finding. Its stand-in names what the
+// operator cannot see while the column stays empty.
+func deadSignalText(d store.DeadSignal) chineseSourceText {
+	what, ok := deadSignalWhatIDs[d.Column]
+	if !ok {
+		what = "dashboard.dead_signal.other"
+	}
+	return chineseSourceText{d.Reason, localized("dashboard.dead_signal", d.Rows, localized(what))}
+}
+
+var deadSignalWhatIDs = map[string]string{
+	"observation_age_seconds": "dashboard.dead_signal.observation_age",
+	"agent_started_at":        "dashboard.dead_signal.agent_started_at",
+	"clock_skew_seconds":      "dashboard.dead_signal.clock_skew",
+	"provider":                "dashboard.dead_signal.provider",
+}
+
+// doubleAgentText is the finding that more than one agent reports for one
+// device, with a stand-in built from the overlap the store measured.
+func doubleAgentText(d store.DoubleAgent) chineseSourceText {
+	id := "dashboard.double_agent.ended"
+	if d.Ongoing {
+		id = "dashboard.double_agent.ongoing"
+	}
+	return chineseSourceText{d.Reason, localized(id, d.DisplayName, d.Peak,
+		d.From.Local().Format("15:04"), d.Until.Local().Format("15:04"), int(d.Overlap.Minutes()))}
 }
 
 func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvidenceResult) []localizedText {
