@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teddashh/AI-Intune/internal/agenthub"
 	"github.com/teddashh/AI-Intune/internal/operator"
 	"github.com/teddashh/AI-Intune/internal/store"
 )
@@ -536,9 +537,10 @@ const enrollTTLSeconds = int64(enrollTTL / time.Second)
 // Refreshing or resubmitting the eventual create therefore cannot mint a
 // second credential under a conveniently new key.
 func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.FormValue("name"))
+	failed := localized("action.enroll_preview.failed")
 	if err := EnrollmentRefusal(s.hubBase); err != nil {
-		s.renderActionStatus(w, r, http.StatusConflict, strings.TrimSpace(r.FormValue("name")),
-			"沒有建立 enroll 預覽", err.Error(), "/machines/enrollment")
+		s.renderRefusal(w, r, http.StatusConflict, name, enrollmentBack, failed, publicURLRefusalText(err))
 		return
 	}
 	preview, err := s.operator.PreviewEnrollToken(operator.EnrollTokenPreviewRequest{
@@ -546,31 +548,30 @@ func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 		TTLSeconds: enrollTTLSeconds,
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator enroll preview failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, strings.TrimSpace(r.FormValue("name")),
-			"沒有建立 enroll 預覽", detail, "/machines/enrollment")
+		s.renderRefusal(w, r, status, name, enrollmentBack, failed, operatorRefusal(err)...)
 		return
 	}
 	if err := validateEnrollPreviewRenderResult(preview); err != nil {
 		log.Printf("operator enroll preview returned inconsistent result: %v", err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.DisplayName,
-			"沒有建立 enroll 預覽", "預覽結果不符合一次性憑證與名冊影響契約。", "/machines/enrollment")
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.DisplayName, enrollmentBack,
+			failed, localized("action.refusal.internal"))
 		return
 	}
 
 	key, err := operator.NewIdempotencyKey("web-enroll-token")
 	if err != nil {
 		log.Printf("operator enroll preview failed to generate idempotency key: %v", err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.DisplayName,
-			"沒有建立 enroll 預覽", "無法產生這次確認所需的 request key。請回機器註冊後重試。", "/machines/enrollment")
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.DisplayName, enrollmentBack,
+			failed, localized("action.refusal.internal"))
 		return
 	}
 
 	s.render(w, r, "enrollment_preview.html", page{
-		Title: "確認 " + preview.DisplayName + " 的註冊票證", Nav: "machines-enrollment",
+		TitleText: localized("enrollment.preview.heading", preview.DisplayName), Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollPreview: &enrollPreviewResult{
 			MonitorOnly: preview.MonitorOnly, Name: preview.DisplayName, Reason: strings.TrimSpace(r.FormValue("reason")),
@@ -621,9 +622,10 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	// Production's operator boundary already sets this globally; keep the
 	// secret-bearing handler safe when embedded or tested without that wrapper.
 	w.Header().Set("Cache-Control", "no-store")
+	name := strings.TrimSpace(r.FormValue("name"))
+	failed := localized("action.enroll.failed")
 	if err := EnrollmentRefusal(s.hubBase); err != nil {
-		s.renderActionStatus(w, r, http.StatusConflict, strings.TrimSpace(r.FormValue("name")),
-			"沒有開 enroll 票", err.Error(), "/machines/enrollment")
+		s.renderRefusal(w, r, http.StatusConflict, name, enrollmentBack, failed, publicURLRefusalText(err))
 		return
 	}
 	result, err := s.operator.CreateEnrollToken(operator.EnrollTokenCreateRequest{
@@ -635,12 +637,11 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator enroll create failed: %v", err)
 		}
-		s.renderActionStatus(w, r, status, strings.TrimSpace(r.FormValue("name")),
-			"沒有開 enroll 票", detail, "/machines/enrollment")
+		s.renderRefusal(w, r, status, name, enrollmentBack, failed, operatorRefusal(err)...)
 		return
 	}
 	if err := validateEnrollTokenRenderResult(result); err != nil {
@@ -648,13 +649,13 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 		// secret.  The flags below are enough to diagnose a service-contract bug.
 		log.Printf("operator enroll create returned inconsistent result: %v (replayed=%t secret_available=%t recovery_required=%t)",
 			err, result.Replayed, result.SecretAvailable, result.RecoveryRequired)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, result.DisplayName,
-			"沒有顯示 enroll 票", "建立結果不符合一次性 secret 契約；請從 audit 確認結果，勿直接重送。", "/machines/enrollment")
+		s.renderRefusal(w, r, http.StatusInternalServerError, result.DisplayName, enrollmentBack,
+			localized("action.enroll.not_shown"), localized("action.enroll.not_shown.detail"))
 		return
 	}
 
 	s.render(w, r, "token.html", page{
-		Title: result.DisplayName + " 的註冊票證", Nav: "machines-enrollment",
+		TitleText: localized("token.heading", result.DisplayName), Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Token: &tokenResult{
 			Name: result.DisplayName, MachineID: result.MachineID,
@@ -696,29 +697,27 @@ func (s *Server) previewRevokeToken(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	preview, err := s.operator.PreviewEnrollTokenRevocation(
 		operator.EnrollTokenRevocationPreviewRequest{MachineID: id})
+	failed := localized("action.revoke_preview.failed")
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator pending enrollment ticket revocation preview failed machine=%s: %v", id, err)
 		}
-		s.renderActionStatus(w, r, status, id,
-			"沒有建立待兌換 enroll 票的撤銷預覽", detail, "/machines/"+id)
+		s.renderRefusal(w, r, status, id, "/machines/"+id, failed, operatorRefusal(err)...)
 		return
 	}
 	if err := validateEnrollTokenRevocationPreviewRenderResult(id, preview); err != nil {
 		log.Printf("operator pending enrollment ticket revocation preview returned inconsistent result machine=%s: %v", id, err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, id,
-			"沒有建立待兌換 enroll 票的撤銷預覽",
-			"預覽結果不符合名冊、管理分母與 agent credential 影響契約。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, id, "/machines/"+id,
+			failed, localized("action.refusal.internal"))
 		return
 	}
 
 	key, err := operator.NewIdempotencyKey("web-enroll-token-revoke")
 	if err != nil {
 		log.Printf("operator pending enrollment ticket revocation preview failed to generate idempotency key machine=%s: %v", id, err)
-		s.renderActionStatus(w, r, http.StatusInternalServerError, preview.DisplayName,
-			"沒有建立待兌換 enroll 票的撤銷預覽",
-			"無法產生這次確認所需的 request key；請回機器頁重試。", "/machines/"+id)
+		s.renderRefusal(w, r, http.StatusInternalServerError, preview.DisplayName, "/machines/"+id,
+			failed, localized("action.refusal.internal"))
 		return
 	}
 
@@ -727,7 +726,7 @@ func (s *Server) previewRevokeToken(w http.ResponseWriter, r *http.Request) {
 	// old operator decision.
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "revoke_token_preview.html", page{
-		Title: "確認撤銷 " + preview.DisplayName + " 的待兌換 enroll 票", Nav: "machines-detail",
+		TitleText: localized("revoke.heading", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollTokenRevocationPreview: &enrollTokenRevocationPreviewResult{
 			MachineID: preview.MachineID, Name: preview.DisplayName,
@@ -776,40 +775,34 @@ func (s *Server) doRevokeToken(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	})
 	if err != nil {
-		status, _, detail := operator.HTTPError(err)
-		var rejection *store.OperatorRequestError
-		if errors.As(err, &rejection) && rejection.Replayed {
-			detail = "這是原 request 的回放判決，沒有再次變更 pending enrollment ticket：" + detail
-		}
+		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
 			log.Printf("operator pending enrollment ticket revocation failed machine=%s: %v", id, err)
 		}
-		s.renderActionStatus(w, r, status, id,
-			"沒有撤銷待兌換的 enroll 票", detail, "/machines/"+id)
+		s.renderRefusal(w, r, status, id, "/machines/"+id,
+			localized("action.revoke.failed"), operatorRefusal(err)...)
 		return
 	}
-	headline := "已撤銷 pending enrollment ticket"
+	headline := localized("action.revoke.done")
 	if result.Replayed {
-		headline = "已確認原本的 pending enrollment ticket 撤銷結果（replay）"
+		headline = localized("action.revoke.replayed")
 	}
-	reasonReceipt := "未填"
+	reasonText := localized("action.revoke.no_reason")
 	if reason != "" {
-		reasonReceipt = reason
+		reasonText = localized("action.revoke.reason", reason)
 	}
-	expiry := "票撤銷時未過期"
+	expiry := localized("action.revoke.unexpired")
 	if result.TokenWasExpired {
-		expiry = "票撤銷時已過期"
+		expiry = localized("action.revoke.expired")
 	}
-	detail := fmt.Sprintf(
-		"理由：%s；撤銷時間 %s；%s；名冊列保留；管理分母變化 0；active agent credential 未受影響。",
-		reasonReceipt, result.RevokedAt.Local().Format("2006-01-02 15:04:05 MST"), expiry)
-	s.render(w, r, "action.html", page{
-		Title: headline, Nav: "machines-detail",
-		Now: time.Now().Local().Format("2006-01-02 15:04"),
-		Action: &actionResult{
-			Subject: result.DisplayName, Headline: headline, Detail: detail,
-			Back: "/machines/" + id, BackLabel: "回那台機器", Changed: true,
-		},
+	s.renderAction(w, r, http.StatusOK, actionResult{
+		Subject: result.DisplayName, Back: "/machines/" + id, Changed: true,
+		Status: &actionStatus{Headline: headline, Detail: []localizedText{
+			reasonText,
+			localized("action.revoke.revoked_at", result.RevokedAt.Local().Format("2006-01-02 15:04:05 MST")),
+			expiry,
+			localized("action.revoke.impact"),
+		}},
 	})
 }
 
@@ -1042,26 +1035,8 @@ func (s *Server) renderActionStatus(w http.ResponseWriter, r *http.Request, stat
 	subject, headline, detail, back string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	nav := ""
-	if back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?") {
-		nav = "machines-enrollment"
-	} else if back == "/machines/diagnostics" {
-		nav = "machines-diagnostics"
-	} else if strings.HasPrefix(back, "/machines/") {
-		nav = "machines-detail"
-	} else if strings.HasPrefix(back, "/deployments/") {
-		nav = "deployments-detail"
-	} else if strings.HasPrefix(back, "/jobs/") {
-		nav = "jobs-detail"
-	} else if back == diskPoliciesBack {
-		nav = "tenant-disk-policies"
-	} else if back == diskApprovalsBack {
-		nav = "tenant-approvals"
-	} else if back == "/tenant/maintenance" {
-		nav = "tenant-maintenance"
-	}
 	s.render(w, r, "action.html", page{
-		Title: headline, Nav: nav,
+		Title: headline, Nav: actionNav(back),
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Action: &actionResult{
 			Subject: subject, Headline: headline, Detail: detail, Back: back,
@@ -1070,26 +1045,143 @@ func (s *Server) renderActionStatus(w http.ResponseWriter, r *http.Request, stat
 	})
 }
 
-type actionResult struct {
-	Subject, Headline, Detail, Back, BackLabel string
-	Changed                                    bool
+// renderAction writes the page a form submission returns when the handler
+// states the result as catalog text in action.Status.
+func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	s.render(w, r, "action.html", page{
+		TitleText: action.Status.Headline, Nav: actionNav(action.Back),
+		Now:    time.Now().Local().Format("2006-01-02 15:04"),
+		Action: &action,
+	})
 }
 
-func actionBackLabel(back string) string {
+// renderRefusal is the page for a request the Hub did not carry out.
+func (s *Server) renderRefusal(w http.ResponseWriter, r *http.Request, status int,
+	subject, back string, headline localizedText, detail ...localizedText) {
+	s.renderAction(w, r, status, actionResult{
+		Subject: subject, Back: back, Status: &actionStatus{Headline: headline, Detail: detail},
+	})
+}
+
+// actionResult is the page a submitted form returns. Status holds the result
+// as catalog text, so the page follows the request language. Handlers not yet
+// converted leave Status nil and pass Traditional Chinese in Headline, Detail
+// and BackLabel.
+type actionResult struct {
+	Subject, Back string
+	Changed       bool
+	Status        *actionStatus
+
+	Headline, Detail, BackLabel string
+}
+
+type actionStatus struct {
+	Headline localizedText
+	Detail   []localizedText
+}
+
+// BackText is the label of the link back to the page the form came from.
+func (a actionResult) BackText() localizedText { return actionBackText(a.Back) }
+
+func actionNav(back string) string {
 	switch {
 	case back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?"):
-		return "回機器註冊"
+		return "machines-enrollment"
 	case back == "/machines/diagnostics":
-		return "回診斷"
+		return "machines-diagnostics"
 	case strings.HasPrefix(back, "/machines/"):
-		return "回那台機器"
+		return "machines-detail"
 	case strings.HasPrefix(back, "/deployments/"):
-		return "回該部署"
-	case back == "/" || strings.HasPrefix(back, "/?"):
-		return "回總覽"
+		return "deployments-detail"
+	case strings.HasPrefix(back, "/jobs/"):
+		return "jobs-detail"
+	case back == diskPoliciesBack:
+		return "tenant-disk-policies"
+	case back == diskApprovalsBack:
+		return "tenant-approvals"
 	case back == "/tenant/maintenance":
-		return "回維護"
+		return "tenant-maintenance"
 	default:
-		return "回上一個控制面頁面"
+		return ""
+	}
+}
+
+func actionBackText(back string) localizedText {
+	switch {
+	case back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?"):
+		return localized("enrollment.back")
+	case back == "/machines/diagnostics":
+		return localized("action.back.diagnostics")
+	case strings.HasPrefix(back, "/machines/"):
+		return localized("action.back.device")
+	case strings.HasPrefix(back, "/deployments/"):
+		return localized("action.back.deployment")
+	case back == "/" || strings.HasPrefix(back, "/?"):
+		return localized("action.back.overview")
+	case back == "/tenant/maintenance":
+		return localized("action.back.maintenance")
+	default:
+		return localized("action.back.previous")
+	}
+}
+
+// actionBackLabel is actionBackText in Traditional Chinese, for handlers that
+// pass Traditional Chinese text.
+func actionBackLabel(back string) string {
+	label, _ := navigationLocaleTraditionalChinese.text(actionBackText(back).ID)
+	return label
+}
+
+// operatorRefusalTexts says, for each refusal the enrollment handlers can get
+// from the operator service, what happened and the next step.
+var operatorRefusalTexts = map[string]localizedText{
+	store.OperatorCodeBadDisplayName:              localized("action.refusal.display_name"),
+	store.OperatorCodeBadTTL:                      localized("action.refusal.preview_stale"),
+	store.OperatorCodePreviewStale:                localized("action.refusal.preview_stale"),
+	store.OperatorCodePreconditionFailed:          localized("action.refusal.preview_stale"),
+	store.OperatorCodePreviewRequired:             localized("action.refusal.incomplete"),
+	store.OperatorCodeIdempotencyKeyRequired:      localized("action.refusal.incomplete"),
+	store.OperatorCodeRequestDigestRequired:       localized("action.refusal.incomplete"),
+	store.OperatorCodeIdempotencyConflict:         localized("action.refusal.idempotency_conflict"),
+	store.OperatorCodeReasonRequired:              localized("action.refusal.reason"),
+	store.OperatorCodeEnrollmentLimitReached:      localized("action.refusal.limit_reached"),
+	store.OperatorCodeEnrollmentLimitInvalid:      localized("action.refusal.limit_invalid", operator.MaxEnrollmentLimitMachines),
+	store.OperatorCodeEnrollmentLimitPreviewStale: localized("action.refusal.limit_changed"),
+	store.OperatorCodeMachineNotFound:             localized("action.refusal.machine_not_found"),
+	store.OperatorCodeEnrollTokenNotPending:       localized("action.refusal.no_pending_ticket"),
+}
+
+// operatorRefusal is an operator service error as catalog text. A replayed
+// refusal first says that the Hub repeated its original answer.
+func operatorRefusal(err error) []localizedText {
+	if store.IsBusy(err) {
+		return []localizedText{localized("action.refusal.busy")}
+	}
+	var rejection *store.OperatorRequestError
+	if !errors.As(err, &rejection) {
+		return []localizedText{localized("action.refusal.internal")}
+	}
+	detail, ok := operatorRefusalTexts[rejection.Code]
+	if !ok {
+		detail = localized("action.refusal.other", rejection.Code)
+	}
+	if rejection.Replayed {
+		return []localizedText{localized("action.refusal.replayed"), detail}
+	}
+	return []localizedText{detail}
+}
+
+// publicURLRefusalText says which Hub URL agents refuse and what to set.
+func publicURLRefusalText(err error) localizedText {
+	var refusal *agenthub.PublicURLRefusal
+	switch {
+	case !errors.As(err, &refusal):
+		return localized("action.refusal.internal")
+	case refusal.LoopbackPublicURL != "":
+		return localized("enrollment.unavailable.loopback", refusal.PublicURL, refusal.LoopbackPublicURL, refusal.LoopbackListen)
+	default:
+		return localized("enrollment.unavailable.https", refusal.PublicURL)
 	}
 }

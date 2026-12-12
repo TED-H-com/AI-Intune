@@ -1214,9 +1214,9 @@ func TestDashboardMachineFilterIsVisibleAndClearable(t *testing.T) {
 		`<option value="active" selected>Active</option>`,
 		`name="state" value="Degraded" checked`,
 		`name="state" value="Unreachable" checked`,
-		`符合篩選 0 台 · 已載入 1 台`,
+		mustText(t, navigationLocaleEnglish, "devices.count", 0, 1),
 		`href="/machines#machines">Clear</a>`,
-		`沒有符合篩選條件的裝置`,
+		mustText(t, navigationLocaleEnglish, "devices.empty"),
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("attention 篩選頁缺少 %q", want)
@@ -4627,7 +4627,7 @@ func TestDashboardRequiresActualOnlineTailnetPeer(t *testing.T) {
 func TestLocalSessionBadgeDoesNotClaimTailscaleVerification(t *testing.T) {
 	s, _ := newServer(t)
 	var out bytes.Buffer
-	if err := s.tmpl.ExecuteTemplate(&out, "dashboard.html", page{Access: accessView{Known: true, LocalSession: true}, Locale: navigationLocaleFor(httptest.NewRequest("GET", "/?lang=en", nil), "dashboard.html", "")}); err != nil {
+	if err := s.tmpl.ExecuteTemplate(&out, "dashboard.html", page{Access: accessView{Known: true, LocalSession: true}, Locale: navigationLocaleFor(httptest.NewRequest("GET", "/?lang=en", nil), "dashboard.html", "", localizedText{})}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Local account · MFA verified") || strings.Contains(out.String(), "Tailscale verified") {
