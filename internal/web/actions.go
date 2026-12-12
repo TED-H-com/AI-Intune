@@ -1028,33 +1028,15 @@ func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int
 	})
 }
 
-// renderStatus renders a page under a status other than 200 OK. render sets
-// the page's language headers, so the status line waits for the first write;
-// written first, it would send the page without Content-Language.
+// renderStatus renders a page under a status other than 200 OK. The status
+// line goes out before render runs, so the language headers render sets
+// would come too late; they are set here first, from the same request.
 func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, status int, name string, data page) {
-	s.render(&deferredStatusWriter{ResponseWriter: w, status: status}, r, name, data)
-}
-
-// deferredStatusWriter sends status with the first write. An explicit
-// WriteHeader, such as http.Error after a template failure, wins.
-type deferredStatusWriter struct {
-	http.ResponseWriter
-	status int
-	sent   bool
-}
-
-func (w *deferredStatusWriter) WriteHeader(code int) {
-	if !w.sent {
-		w.sent = true
-		w.ResponseWriter.WriteHeader(code)
-	}
-}
-
-func (w *deferredStatusWriter) Write(b []byte) (int, error) {
-	if !w.sent {
-		w.WriteHeader(w.status)
-	}
-	return w.ResponseWriter.Write(b)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", string(navigationLocaleFromRequest(r)))
+	w.Header().Add("Vary", "Cookie, Accept-Language")
+	w.WriteHeader(status)
+	s.render(w, r, name, data)
 }
 
 // renderRefusal is the page for a request the Hub did not carry out.
