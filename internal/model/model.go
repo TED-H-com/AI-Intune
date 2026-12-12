@@ -13,7 +13,11 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"time"
 )
@@ -382,6 +386,48 @@ func ParseJobSpec(raw []byte) (kind string, artifact *ArtifactRef, err error) {
 		return "", nil, err
 	}
 	return spec.Kind, spec.Artifact, nil
+}
+
+// SpecDigest is the digest a job pins when its spec names no artifact:
+// sha256 of the exact spec bytes the Agent is handed.
+func SpecDigest(spec []byte) string {
+	sum := sha256.Sum256(spec)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// CheckJobDigest errors. Each text is the Agent's PRECONDITION_FAILED detail.
+var (
+	ErrJobDigestMissing  = errors.New("Hub has no pinned artifact digest")
+	ErrJobDigestArtifact = errors.New("pinned job digest does not match spec artifact")
+	ErrJobDigestSpec     = errors.New("job without artifact must have digest matching spec sha256")
+)
+
+// CheckJobDigest is the Agent's admission rule for the digest the Hub pinned
+// on a job. A spec that names an artifact must carry that artifact's digest;
+// any other spec must carry SpecDigest of its own bytes.
+func CheckJobDigest(digest string, spec []byte) error {
+	// ⚠ Hub 沒釘 digest 的單不准進 executor；否則產物可在 activation 前被掉包。
+	if digest == "" {
+		return ErrJobDigestMissing
+	}
+	_, artifact, err := ParseJobSpec(spec)
+	if err != nil {
+		return fmt.Errorf("job spec is not valid JSON: %w", err)
+	}
+	if artifact != nil && artifact.SHA256 != "" {
+		if digest != "sha256:"+artifact.SHA256 {
+			// ⚠ 擋的是工作單 digest 與 spec 指向不同 artifact：若放行，下一刀的
+			// executor 可能驗 A 的 digest、卻依 spec 啟用 B 的 tarball。
+			return ErrJobDigestArtifact
+		}
+		return nil
+	}
+	if digest != SpecDigest(spec) {
+		// ⚠ 擋的是無 artifact 工作單在 Hub 編碼後內容已變，卻仍沿用舊 digest；
+		// 這會讓 agent 對一份沒有被 Hub 釘住的 spec 動作。
+		return ErrJobDigestSpec
+	}
+	return nil
 }
 
 // JobResponse 是 Hub 交給已認證 Agent 的工作單。
