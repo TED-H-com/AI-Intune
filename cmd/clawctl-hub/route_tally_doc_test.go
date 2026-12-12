@@ -158,7 +158,7 @@ func assertAPISurfaceTally(t *testing.T, tally routeTally) {
 	lead := leadUntilHeading(t, "../../docs/API-SURFACE.md")
 	matches := apiSurfaceTallyRE.FindAllStringSubmatch(lead, -1)
 	if len(matches) != 1 {
-		t.Fatalf("docs/API-SURFACE.md 開頭的 HTTP operations 句子出現 %d 次", len(matches))
+		t.Fatalf("docs/API-SURFACE.md has %d HTTP operations tally sentences before its first ## heading, want 1", len(matches))
 	}
 	got := matches[0]
 	requireEqual(t, "API-SURFACE total", atoi(t, got[1]), tally.total)
@@ -481,7 +481,7 @@ func atoi(t *testing.T, s string) int {
 }
 
 var (
-	apiSurfaceTallyRE = regexp.MustCompile(`逐一對照 (\d+) 個 HTTP operations（(\d+) non-operator＋(\d+) operator；(\d+) 條 operator JSON）`)
+	apiSurfaceTallyRE = regexp.MustCompile(`maps all (\d+) HTTP operations \((\d+) non-operator \+ (\d+) operator; (\d+) operator JSON\)`)
 	featureHeadingRE  = regexp.MustCompile(`(?m)^## (\d+) 個 production operations 基線\s*$`)
 	featureTallyRE    = regexp.MustCompile(
 		`此數字按 HTTP method \+ route 計數：(\d+) 個 non-operator operations、(\d+) 個 operator\s+` +
