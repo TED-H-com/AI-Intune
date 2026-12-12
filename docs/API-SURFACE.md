@@ -3,7 +3,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 375 個 HTTP operations（39 non-operator＋336 operator；163 條 operator JSON）、
+> 逐一對照 381 個 HTTP operations（39 non-operator＋342 operator；163 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -12,7 +12,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 375-operation tally above (39 non-operator + 336 operator). The inventory/contract excludes these six public account operations and totals 369. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 381-operation tally above (39 non-operator + 342 operator). The inventory/contract excludes these six public account operations and totals 375. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -188,12 +188,12 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `POST` | `/v1/operator/maintenance/restore-drills` | typed `VERIFY filename` confirm | `restore-drill run --reason ... --confirm ...`；ambiguous retry 同時重用原 key 與 preview digest；`--db` 僅 stopped-service break-glass | `admin`；durable async enqueue，operation、immutable receipt 與 structured audit 同 transaction；fresh `202`、replay `200` |
 | `GET` | `/v1/operator/maintenance/restore-drills` | Maintenance recent operations | `restore-drill list` | `view`；1..100 bounded newest-first ledger，回 queued/running/succeeded/failed 與 safe evidence |
 | `GET` | `/v1/operator/maintenance/restore-drills/{id}` | Restore-drill operation detail | `restore-drill show <operation-id>` | `view`；固定備份身分、attempt/timestamps、成功 counts 或 typed failure；不回 run token、private reason、request digest 或 idempotency key |
-| `POST` | `/v1/operator/verifiers/preview` | —（本切片不加導覽入口） | `verifier register --preview` 或 apply 前自動呼叫 | `admin`；純 preview，驗 kind、display name 與 failure domain（`fleet_peer_agent`／`hub_prober` 的 domain 必須是名冊上未退役的 machine ID），回固定 policy（separation rule、`first-response-only`、撤銷保留列，以及只有 `fleet_peer_agent` 的 `grants_deployment_gate=true`）與綁住三者的 `preview_digest`；不寫 `verifiers`、`operator_idempotency`、`audit_log` |
-| `POST` | `/v1/operator/verifiers` | —（本切片不加導覽入口） | `verifier register` preview→apply | `admin`；要求 preview digest 與 `Idempotency-Key`；registry row、redacted receipt 與 audit 同一 transaction；fresh `201` 只在該 response 回一次 credential 明文，replay `200` 完全不含 credential 欄位並回 `revoke_and_register`——沒有 reissue |
-| `GET` | `/v1/operator/verifiers` | —（本切片不加導覽入口） | `verifier list` | `view`；active 與 revoked 兩段計數相加等於列數，id 與 display name 都不重複；只回 registry projection，沒有 credential 或 hash 欄位 |
-| `GET` | `/v1/operator/verifiers/{id}` | —（本切片不加導覽入口） | `verifier show <verifier-id>` | `view`；state 與 `revoked_at` 必須一致，時鐘一律 UTC；`last_seen_at` 是 Hub 收到該 verifier 最後一次寫入的時間，不是它自己宣告的 |
-| `POST` | `/v1/operator/verifiers/{id}/revocation-preview` | —（本切片不加導覽入口） | `verifier revoke --preview` 或 apply 前自動呼叫 | `admin`；exact `{}` 純讀 preview；digest 綁 verifier identity 與固定影響：registry 列保留、既有證據列保留、失去唯一 producer 的工作單數不超過受影響證據列數 |
-| `POST` | `/v1/operator/verifiers/{id}/revocations` | —（本切片不加導覽入口） | `verifier revoke` preview→apply，retry 需帶 `--expected-revision` | `admin`；要求 preview digest、`Idempotency-Key` 與 revision CAS；憑證即刻失效，列與證據都不刪，該 verifier 為唯一 producer 的工作單 verdict 轉為 `producer_revoked`，display name 仍占用 |
+| `POST` | `/v1/operator/verifiers/preview` | Tenant administration > Verifiers 的註冊表單→確認頁 | `verifier register --preview` 或 apply 前自動呼叫 | `admin`；純 preview，驗 kind、display name 與 failure domain（`fleet_peer_agent`／`hub_prober` 的 domain 必須是名冊上未退役的 machine ID），回固定 policy（separation rule、`first-response-only`、撤銷保留列，以及只有 `fleet_peer_agent` 的 `grants_deployment_gate=true`）與綁住三者的 `preview_digest`；不寫 `verifiers`、`operator_idempotency`、`audit_log` |
+| `POST` | `/v1/operator/verifiers` | 註冊確認頁；bearer 只在下一頁顯示一次 | `verifier register` preview→apply | `admin`；要求 preview digest 與 `Idempotency-Key`；registry row、redacted receipt 與 audit 同一 transaction；fresh `201` 只在該 response 回一次 credential 明文，replay `200` 完全不含 credential 欄位並回 `revoke_and_register`——沒有 reissue |
+| `GET` | `/v1/operator/verifiers` | `/tenant/verifiers` | `verifier list` | `view`；active 與 revoked 兩段計數相加等於列數，id 與 display name 都不重複；只回 registry projection，沒有 credential 或 hash 欄位 |
+| `GET` | `/v1/operator/verifiers/{id}` | `/tenant/verifiers/{id}` | `verifier show <verifier-id>` | `view`；state 與 `revoked_at` 必須一致，時鐘一律 UTC；`last_seen_at` 是 Hub 收到該 verifier 最後一次寫入的時間，不是它自己宣告的 |
+| `POST` | `/v1/operator/verifiers/{id}/revocation-preview` | `/tenant/verifiers/{id}` 的撤銷表單→確認頁 | `verifier revoke --preview` 或 apply 前自動呼叫 | `admin`；exact `{}` 純讀 preview；digest 綁 verifier identity 與固定影響：registry 列保留、既有證據列保留、失去唯一 producer 的工作單數不超過受影響證據列數 |
+| `POST` | `/v1/operator/verifiers/{id}/revocations` | 撤銷確認頁（逐字輸入名稱） | `verifier revoke` preview→apply，retry 需帶 `--expected-revision` | `admin`；要求 preview digest、`Idempotency-Key` 與 revision CAS；憑證即刻失效，列與證據都不刪，該 verifier 為唯一 producer 的工作單 verdict 轉為 `producer_revoked`，display name 仍占用 |
 | `POST` | `/v1/operator/verifiers/{id}/assignment-preview` | `/jobs/{id}` 的派工面板 | `verifier assign --preview` 或 apply 前自動呼叫 | `operate`；exact `{"job_id":…}` 純讀 preview；回兩邊識別、工作單目前狀態與固定 policy（separation rule、發單需終態、Hub 不下發指令，以及只有 `fleet_peer_agent` 授予部署閘）。Fleet peer 的 `satisfied_by` 是同一次派工後三個 exact rule ID 全到齊；其他 kind 維持一列證據即可。Digest 綁 verifier／failure domain／job／machine＋policy；刻意不綁工作單狀態，因為預覽到套用之間工作單結束是預期，不是 stale |
 | `POST` | `/v1/operator/verifiers/{id}/assignments` | `/jobs/{id}` 的派工面板 | `verifier assign` preview→apply | `operate`；要求 preview digest、逐字相同的 `confirm_verifier_name` 與 `Idempotency-Key`；派工列、receipt 與 audit 同一 transaction。同一組 verifier＋job 可再派一次；fleet peer 要等該次派工後三條必要規則全到齊才不再出現在 polling 清單。派工永遠不決定工作單成敗；只有完成的 fleet-peer report 參與 stable promotion |
 
@@ -486,7 +486,7 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | restore drill | ✅ Maintenance preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 production schema migration 與 SQLite quick check；成功才寫完成章，永不替換 live DB |
 | Changes read | ✅ | ✅ safe projection | ✅ `report changes` HTTP | transition 與 endpoint delta 語意分離；Hub clock window、bounded paging、retention/malformed coverage 與 raw-evidence redaction 已交付；bare `report` 保留 legacy daily preview |
 | Ticket usage | ✅ filter/table/CSV | ✅ safe projection | ✅ `tickets` HTTP text/JSON/CSV | 固定 receive-time snapshot、provider drill-down、成本與字串界線、coverage/disclosure 已交付；CSV 中可執行的前導文字會中和 |
-| 獨立 verifier 註冊／撤銷 | —（本切片不加導覽入口） | ✅ preview/apply/list/detail/revoke-preview/revoke | ✅ `verifier list/show/register/revoke` HTTP／break-glass | 六條 canonical route 已走共同寫入契約（exact capability、純 preview、`preview_digest`、typed confirmation、revision CAS、`Idempotency-Key`、state＋receipt＋audit 同 transaction、一次性 secret）|
+| 獨立 verifier 註冊／撤銷 | ✅ Tenant administration > Verifiers 清單／詳細／註冊與撤銷確認頁 | ✅ preview/apply/list/detail/revoke-preview/revoke | ✅ `verifier list/show/register/revoke` HTTP／break-glass | 六條 canonical route 已走共同寫入契約（exact capability、純 preview、`preview_digest`、typed confirmation、revision CAS、`Idempotency-Key`、state＋receipt＋audit 同 transaction、一次性 secret）|
 | 派工（指名 verifier 驗某一張工作單）| ✅ `/jobs/{id}` 面板＋確認頁 | ✅ assignment-preview/assignments | ✅ `verifier assign` HTTP／break-glass | `operate`；同 failure domain 在 preview 就以 `409 VERIFICATION_ASSIGNMENT_DOMAIN_CONFLICT` 擋下，不必等證據寫入被 403。「做完」定義為證據存在（同 job＋verifier 且 `received_at >= assigned_at`），沒有 claim／lease／state 欄位。verifier 平面只拿得到指派給它的單，因此被偷走的 verifier bearer 看不到整個機隊的工作單 |
 | 跨故障域證據與 stable promotion gate | ✅ 工作單證據段＋部署／更新 review | ✅ job evidence v6＋deployment preview v4＋updates v5 | ✅ `job evidence` 與 deployment review | 工作單終態仍只採 executor 證據，避免「終態後才派工」形成死鎖；stable promotion 則要求每個 effective successful canary job 都有 active `fleet_peer_agent` 的完整三規則 report，且 `current_release` 的結構化版號與 canary exact version 相同。十一種 gate state 與 exact 下一步由 Hub 計算，Web／JSON／CLI 同步呈現；Hub 不解析 stdout 猜版號 |
 

@@ -20,6 +20,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Signed multi-arch Hub images on GHCR with SBOM and provenance attestations.
 - The enrollment ticket page offers a keyed macOS installer for `arm64` and `amd64`; `./install-agent-macos.sh` reads the embedded Hub URL and enrollment token, and CI installs a Mac with it.
 - A Disk cleanup console page (`/tenant/disk-clean`) that lists disk-clean profiles and rollouts and lets an admin publish a profile and dry-run it with a preview, a frozen digest and one idempotency key; canary, continue and abandon stay on the operator API.
+- Console pages for the verifier registry under Tenant administration > Verifiers: list, detail, register with a preview and a bearer shown once, and revoke with a preview and a typed name.
 
 ### Changed
 

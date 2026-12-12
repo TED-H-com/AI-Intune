@@ -174,11 +174,11 @@ example.com/cap/clawctl-admin
 
 另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
 
-目前 code route manifest 固定為 369 operations：33 條 non-operator，加上 336 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=130`、`operate=34`、`admin=172`，
-其中 `/v1/operator/*` JSON routes 共 163 條、HTML/BFF/CSV/download 共 173 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 375 operations：33 條 non-operator，加上 342 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=132`、`operate=34`、`admin=176`，
+其中 `/v1/operator/*` JSON routes 共 163 條、HTML/BFF/CSV/download 共 179 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-369-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布與預覽執行。
+375-operation boundary 包含 machine-bearer bootstrap readiness receipt、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布與預覽執行。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before

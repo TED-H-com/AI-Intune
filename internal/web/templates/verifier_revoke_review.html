@@ -1,0 +1,37 @@
+{{define "verifier_revoke_review.html"}}{{template "head" .}}
+{{with .VerifierRevokeReview}}
+<div class="page-heading" id="verifier-revoke-review">
+  <div>
+    <h1>{{$.Locale.T "verifiers.revoke_review.heading" .DisplayName}}</h1>
+    <p>{{$.Locale.T "verifiers.revoke_review.summary"}}</p>
+  </div>
+</div>
+
+<div class="caveat"><b>{{$.Locale.T "verifiers.revoke_review.effect"}}</b></div>
+
+<div class="panel">
+  <h2>{{$.Locale.T "verifiers.review.impact"}}</h2>
+  <dl class="facts">
+    <dt>{{$.Locale.T "verifiers.revoke_review.verifier"}}</dt><dd><b>{{.DisplayName}}</b><br><span class="mono small">{{.VerifierID}}</span></dd>
+    <dt>{{$.Locale.T "verifiers.column.kind"}}</dt><dd>{{$.Locale.Text .KindText}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.domain"}}</dt><dd><span class="mono">{{.FailureDomain}}</span></dd>
+    <dt>{{$.Locale.T "verifiers.detail.registered"}}</dt><dd>{{.Created}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.reports"}}</dt><dd>{{$.Locale.T "verifiers.reports_kept" .EvidenceRows}}</dd>
+    <dt>{{$.Locale.T "verifiers.revoke_review.jobs_label"}}</dt><dd>{{if .JobsLosingOnlyProducer}}<span class="st amber">{{$.Locale.T "verifiers.revoke_review.jobs" .JobsLosingOnlyProducer}}</span>{{else}}{{$.Locale.T "verifiers.revoke_review.no_jobs"}}{{end}}</dd>
+    <dt>{{$.Locale.T "verifiers.detail.stable"}}</dt><dd>{{if .GrantsDeploymentGate}}{{$.Locale.T "verifiers.detail.stable.counts"}}{{else}}{{$.Locale.T "verifiers.detail.stable.not_counted"}}{{end}}</dd>
+    <dt>{{$.Locale.T "verifiers.column.name"}}</dt><dd>{{$.Locale.T "verifiers.revoke_review.name_kept" .DisplayName}}</dd>
+    <dt>{{$.Locale.T "verifiers.register.reason"}}</dt><dd>{{.Reason}}</dd>
+  </dl>
+  <form class="action-form" method="post" action="/tenant/verifiers/{{.VerifierID}}/revocations">
+    <input type="hidden" name="expected_revision" value="{{.Revision}}">
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <input type="hidden" name="reason" value="{{.Reason}}">
+    <label><span class="field-label">{{$.Locale.T "verifiers.revoke_review.confirm_label"}}</span>
+      <input type="text" name="confirm_display_name" autocomplete="off" required aria-required="true">
+    </label>
+    <div class="command-bar"><button type="submit" class="danger">{{$.Locale.T "verifiers.revoke_review.confirm"}}</button><a class="button secondary" href="/tenant/verifiers/{{.VerifierID}}">{{$.Locale.T "verifiers.review.cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
