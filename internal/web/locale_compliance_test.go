@@ -161,8 +161,8 @@ func complianceLanguagePages(t *testing.T, acceptLanguage string) []complianceLa
 
 // TestComplianceFindingsSayWhatTheRuleDetailSays keeps the console's finding
 // wording and the domain's own sentence in step: every finding the rules can
-// reach renders, in Traditional Chinese, exactly the Detail the rule wrote,
-// and in English with no Chinese left in it.
+// reach renders, in English, exactly the Detail the rule wrote for the API,
+// and in Traditional Chinese as a Chinese sentence.
 func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 	yes, no := true, false
 	reported := func(f compliance.Facts) compliance.Facts {
@@ -201,12 +201,12 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 				ReportedVersion: result.ReportedVersion, Detail: result.Detail,
 			}
 			text := complianceFindingText(shown)
-			if got, err := text.render(navigationLocaleTraditionalChinese); err != nil || got != result.Detail {
-				t.Errorf("%s in Traditional Chinese = %q (%v), want the rule's own %q", result.Finding, got, err, result.Detail)
+			if got, err := text.render(navigationLocaleEnglish); err != nil || got != result.Detail {
+				t.Errorf("%s in English = %q (%v), want the rule's own %q", result.Finding, got, err, result.Detail)
 			}
-			english, err := text.render(navigationLocaleEnglish)
-			if err != nil || english == "" || strings.IndexFunc(english, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0 {
-				t.Errorf("%s in English = %q (%v)", result.Finding, english, err)
+			chinese, err := text.render(navigationLocaleTraditionalChinese)
+			if err != nil || strings.IndexFunc(chinese, func(r rune) bool { return unicode.Is(unicode.Han, r) }) < 0 {
+				t.Errorf("%s in Traditional Chinese = %q (%v)", result.Finding, chinese, err)
 			}
 		}
 	}
@@ -223,21 +223,21 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 }
 
 // TestComplianceAndConfigurationLabelsKeepTheDomainWords holds the catalog's
-// Traditional Chinese names to the words internal/compliance and
-// internal/settingpolicy still give the CLI and the API, so a renamed rule,
-// action or verdict cannot drift apart on the two surfaces.
+// English names to the words internal/compliance and internal/settingpolicy
+// give the CLI and the API, so a renamed rule, action or verdict cannot drift
+// apart on the two surfaces.
 func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
-	zh := navigationLocaleTraditionalChinese
+	en := navigationLocaleEnglish
 	for _, kind := range compliance.RuleKinds() {
 		ids, ok := complianceRuleTextIDs[kind]
 		if !ok {
 			t.Errorf("rule %s has no catalog text", kind)
 			continue
 		}
-		if got := mustText(t, zh, ids.label); got != compliance.RuleLabel(kind) {
+		if got := mustText(t, en, ids.label); got != compliance.RuleLabel(kind) {
 			t.Errorf("rule %s is %q in the catalog and %q in the domain", kind, got, compliance.RuleLabel(kind))
 		}
-		mustText(t, zh, ids.help)
+		mustText(t, en, ids.help)
 	}
 	for _, rule := range []compliance.Rule{
 		{Kind: compliance.RuleCheckinMaxAge, MaxAgeSeconds: 300},
@@ -254,7 +254,7 @@ func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
 			}
 			continue
 		}
-		if got, err := bound.render(zh); err != nil || got != want {
+		if got, err := bound.render(en); err != nil || got != want {
 			t.Errorf("rule %s bound = %q (%v), want %q", rule.Kind, got, err, want)
 		}
 	}
@@ -264,21 +264,21 @@ func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
 			t.Errorf("action %s has no catalog text", kind)
 			continue
 		}
-		if got := mustText(t, zh, ids.label); got != compliance.ActionLabel(kind) {
+		if got := mustText(t, en, ids.label); got != compliance.ActionLabel(kind) {
 			t.Errorf("action %s is %q in the catalog and %q in the domain", kind, got, compliance.ActionLabel(kind))
 		}
-		if got := mustText(t, zh, ids.effect); got != compliance.ActionEffect(kind) {
+		if got := mustText(t, en, ids.effect); got != compliance.ActionEffect(kind) {
 			t.Errorf("action %s effect is %q in the catalog and %q in the domain", kind, got, compliance.ActionEffect(kind))
 		}
-		mustText(t, zh, ids.help)
+		mustText(t, en, ids.help)
 	}
 	for state, id := range complianceActionStateTextIDs {
-		if got := mustText(t, zh, id); got != compliance.ActionStateLabel(state) {
+		if got := mustText(t, en, id); got != compliance.ActionStateLabel(state) {
 			t.Errorf("action state %s is %q in the catalog and %q in the domain", state, got, compliance.ActionStateLabel(state))
 		}
 	}
 	for verdict, id := range complianceVerdictTextIDs {
-		if got := mustText(t, zh, id); got != compliance.Label(verdict) {
+		if got := mustText(t, en, id); got != compliance.Label(verdict) {
 			t.Errorf("compliance verdict %s is %q in the catalog and %q in the domain", verdict, got, compliance.Label(verdict))
 		}
 	}
@@ -291,7 +291,7 @@ func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
 			t.Errorf("configuration verdict %s has no catalog text", verdict)
 			continue
 		}
-		if got := mustText(t, zh, id); got != settingpolicy.Label(verdict) {
+		if got := mustText(t, en, id); got != settingpolicy.Label(verdict) {
 			t.Errorf("configuration verdict %s is %q in the catalog and %q in the domain", verdict, got, settingpolicy.Label(verdict))
 		}
 	}

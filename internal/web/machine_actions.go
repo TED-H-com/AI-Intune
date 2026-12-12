@@ -3,6 +3,7 @@ package web
 import (
 	"net"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
@@ -57,21 +58,26 @@ var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situ
 	operator.MachineActionBlockerTerminalLimitReached: {"machine.blocker.terminal_limit", "machine.blocker.terminal_limit.next"},
 }
 
-// connectWhyText is why this device has no BAT address, with a stand-in
-// built from what the Hub observed.
-func connectWhyText(c operator.MachineConnectResult) chineseSourceText {
-	id := "machine.connect.why.no_address"
+// connectWhyText is why this device has no BAT address. The Hub writes the
+// reason in English; the stand-in, built from what the Hub observed, carries
+// it on pages in another language.
+func connectWhyText(c operator.MachineConnectResult) displayText {
+	standIn := localized("machine.connect.why.no_address")
 	switch bat := c.BAT.Value; {
 	case !c.BAT.Observed:
-		id = "machine.connect.why.no_observation"
+		standIn = localized("machine.connect.why.no_observation")
 	case !c.BAT.Decoded || c.BAT.Invalid || bat == nil:
-		id = "machine.connect.why.unusable"
+		standIn = localized("machine.connect.why.unusable")
 	case !bat.Running:
-		id = "machine.connect.why.not_running"
+		standIn = localized("machine.connect.why.not_running")
 	case loopbackOnly(bat.ListenAddrs.Items):
-		id = "machine.connect.why.loopback_only"
+		standIn = localized("machine.connect.why.loopback_only")
+	case c.Why.Text == model.ConnectWhyNoTailscale:
+		standIn = localized("machine.connect.why.no_tailscale")
+	case c.Why.Text == model.ConnectWhyNotListening(bat.Port):
+		standIn = localized("machine.connect.why.not_listening", bat.Port)
 	}
-	return chineseSourceText{c.Why.Text, localized(id)}
+	return sourceText(c.Why.Text, standIn)
 }
 
 func loopbackOnly(addresses []operator.EvidenceText) bool {

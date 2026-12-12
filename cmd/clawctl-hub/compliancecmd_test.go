@@ -40,14 +40,14 @@ func TestComplianceCLIPublishesAssignsAndPrintsTheEvidence(t *testing.T) {
 	empty := runComplianceCLI(t, deps, "list")
 	if !strings.Contains(empty, "evaluated at: ") ||
 		!strings.Contains(empty, "(no compliance policies published yet)") ||
-		!strings.Contains(empty, "未指派合規性原則") {
+		!strings.Contains(empty, "No compliance policy assigned") {
 		t.Fatalf("空盤面=%q", empty)
 	}
 
 	preview := runComplianceCLI(t, deps, "publish", "--policy", "fleet-floor",
 		"--checkin-max-age", "15m", "--settings-applied", "--preview")
 	if !strings.Contains(preview, "revision 0 → 1") ||
-		!strings.Contains(preview, "checkin_max_age(最久 900 秒)") ||
+		!strings.Contains(preview, "checkin_max_age(at most 900 sec)") ||
 		!strings.Contains(preview, "affects 0 machines") || !strings.Contains(preview, "without --preview") {
 		t.Fatalf("發佈預覽=%q", preview)
 	}
@@ -84,7 +84,7 @@ func TestComplianceCLIPublishesAssignsAndPrintsTheEvidence(t *testing.T) {
 
 	// 指派完、機器還沒報到：盤面說從未報到，不說不符合。
 	silent := runComplianceCLI(t, deps, "list")
-	if !strings.Contains(silent, "機器從未報到") || !strings.Contains(silent, "fleet-floor@1") {
+	if !strings.Contains(silent, "Device has never checked in") || !strings.Contains(silent, "fleet-floor@1") {
 		t.Fatalf("尚未報到的盤面=%q", silent)
 	}
 
@@ -92,7 +92,7 @@ func TestComplianceCLIPublishesAssignsAndPrintsTheEvidence(t *testing.T) {
 	base := time.Now().UTC()
 	first := settingCheckin(t, f, base, "")
 	unmeasured := runComplianceCLI(t, deps, "list")
-	if !strings.Contains(unmeasured, "有規則量不到") ||
+	if !strings.Contains(unmeasured, "A rule could not be measured") ||
 		!strings.Contains(unmeasured, "checkin_max_age=pass settings_applied=unmeasured") {
 		t.Fatalf("只報到、沒回報 digest 的盤面=%q", unmeasured)
 	}
@@ -112,9 +112,9 @@ func TestComplianceCLIPublishesAssignsAndPrintsTheEvidence(t *testing.T) {
 	}
 
 	board := runComplianceCLI(t, deps, "list")
-	if !strings.Contains(board, "符合") ||
+	if !strings.Contains(board, "Compliant") ||
 		!strings.Contains(board, "checkin_max_age=pass settings_applied=pass") ||
-		!strings.Contains(board, "checkin_max_age(最久 900 秒) settings_applied") {
+		!strings.Contains(board, "checkin_max_age(at most 900 sec) settings_applied") {
 		t.Fatalf("回報 digest 之後的盤面=%q", board)
 	}
 }
@@ -164,7 +164,7 @@ func TestComplianceCLICarriesTheConsequenceThroughPreviewPublishAndBoard(t *test
 		"--checkin-max-age", "15m", "--block-jobs-after", "1h", "--preview")
 	for _, want := range []string{
 		"actions block_jobs(grace 3600s)",
-		"停發工作單: 不再領到新的工作單，也不會被算進新的部署, 連續不符合 1 小時後生效",
+		"Withhold jobs: Gets no new jobs and is left out of new deployments, 連續不符合 1 小時後生效",
 	} {
 		if !strings.Contains(preview, want) {
 			t.Fatalf("發佈預覽沒說出後果 %q：%q", want, preview)
@@ -180,14 +180,14 @@ func TestComplianceCLICarriesTheConsequenceThroughPreviewPublishAndBoard(t *test
 
 	assigned := runComplianceCLI(t, deps, "assign", "--scope", "machine",
 		"--scope-id", f.machine.id, "--policy", "job-floor", "--revision", "1", "--reason", reason)
-	if !strings.Contains(assigned, "停發工作單: ") {
+	if !strings.Contains(assigned, "Withhold jobs: ") {
 		t.Fatalf("指派輸出沒說出會對這台做什麼：%q", assigned)
 	}
 
 	// 從未報到不是不符合：動作欄要說未觸發。
 	silent := runComplianceCLI(t, deps, "list")
 	if !strings.Contains(silent, "block_jobs(grace 3600s)") ||
-		!strings.Contains(silent, "停發工作單=未觸發") {
+		!strings.Contains(silent, "Withhold jobs=not triggered") {
 		t.Fatalf("尚未報到的盤面=%q", silent)
 	}
 
@@ -199,7 +199,7 @@ func TestComplianceCLICarriesTheConsequenceThroughPreviewPublishAndBoard(t *test
 		t.Fatalf("寫入測試 check-in 失敗：%v", err)
 	}
 	enforced := runComplianceCLI(t, deps, "list")
-	if !strings.Contains(enforced, "停發工作單=生效中") {
+	if !strings.Contains(enforced, "Withhold jobs=in force") {
 		t.Fatalf("超過寬限期的盤面=%q", enforced)
 	}
 
@@ -210,7 +210,7 @@ func TestComplianceCLICarriesTheConsequenceThroughPreviewPublishAndBoard(t *test
 	runComplianceCLI(t, quietDeps, "assign", "--scope", "machine",
 		"--scope-id", quiet.machine.id, "--policy", "watch-floor", "--revision", "1", "--reason", reason)
 	board := runComplianceCLI(t, quietDeps, "list")
-	if !strings.Contains(board, "report only") || strings.Contains(board, "停發工作單") {
+	if !strings.Contains(board, "report only") || strings.Contains(board, "Withhold jobs") {
 		t.Fatalf("只回報的盤面=%q", board)
 	}
 }

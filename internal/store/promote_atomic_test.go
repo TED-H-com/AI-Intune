@@ -224,7 +224,7 @@ func TestObservationFailureThenRecoveryBeforeReconcileStillLocksStableCreate(t *
 
 	before := deploymentWriteCounts(t, s)
 	_, _, decision, err := s.createStableOpenClawDeployment(n, time.UTC)
-	if !errors.Is(err, ErrPromoteLocked) || decision.Allowed || !strings.Contains(decision.Summary(), "process 不存在") {
+	if !errors.Is(err, ErrPromoteLocked) || decision.Allowed || !strings.Contains(decision.Summary(), "process is not running") {
 		t.Fatalf("create err=%v decision=%s", err, decision.Summary())
 	}
 	assertDeploymentWriteCounts(t, s, before)

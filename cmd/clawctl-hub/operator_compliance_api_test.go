@@ -62,7 +62,7 @@ func TestOperatorCompliancePolicyJudgesTheFleet(t *testing.T) {
 		http.StatusOK, &preview)
 	if preview.CurrentRev != 0 || preview.NextRev != 1 || preview.Unchanged ||
 		preview.PreviewDigest == "" || preview.Digest == "" || preview.AffectedMachines != 0 ||
-		len(preview.Rules) != 2 || preview.Rules[0].Bound != "最久 900 秒" {
+		len(preview.Rules) != 2 || preview.Rules[0].Bound != "at most 900 sec" {
 		t.Fatalf("第一次 preview=%+v", preview)
 	}
 
@@ -311,8 +311,8 @@ func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 		compliancePolicyPreviewOperatorRequest{PolicyID: "job-floor", Rules: rules, Actions: actions}),
 		http.StatusOK, &preview)
 	if len(preview.Actions) != 1 || preview.Actions[0].Kind != compliance.ActionBlockJobs ||
-		preview.Actions[0].Label != "停發工作單" ||
-		preview.Actions[0].Effect != "不再領到新的工作單，也不會被算進新的部署" ||
+		preview.Actions[0].Label != "Withhold jobs" ||
+		preview.Actions[0].Effect != "Gets no new jobs and is left out of new deployments" ||
 		preview.Actions[0].Grace != "連續不符合 1 小時後生效" {
 		t.Fatalf("預覽沒有說出這份原則會做什麼：%+v", preview.Actions)
 	}
@@ -365,7 +365,7 @@ func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 	if board.Machines[0].Verdict != compliance.VerdictNeverReported || board.Blocked != 0 ||
 		len(board.Machines[0].Actions) != 1 ||
 		board.Machines[0].Actions[0].State != compliance.ActionStateNotTriggered ||
-		board.Machines[0].Actions[0].StateLabel != "未觸發" {
+		board.Machines[0].Actions[0].StateLabel != "not triggered" {
 		t.Fatalf("從未報到的機器被動作碰到了：blocked=%d %+v", board.Blocked, board.Machines[0].Actions)
 	}
 
@@ -379,7 +379,7 @@ func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 	board = complianceBoard(t, f)
 	if board.Machines[0].Verdict != compliance.VerdictNoncompliant || board.Blocked != 1 ||
 		board.Machines[0].Actions[0].State != compliance.ActionStateEnforced ||
-		board.Machines[0].Actions[0].StateLabel != "生效中" ||
+		board.Machines[0].Actions[0].StateLabel != "in force" ||
 		board.Machines[0].Actions[0].Since == nil ||
 		board.Machines[0].Actions[0].DueAt != nil {
 		t.Fatalf("停發工作單沒有生效：blocked=%d %+v", board.Blocked, board.Machines[0].Actions)

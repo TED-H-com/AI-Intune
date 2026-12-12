@@ -79,7 +79,7 @@ func TestDeclaredButNeverMeasuredIsNotAPass(t *testing.T) {
 
 	var seen bool
 	for _, x := range findingsOf(j, "workload") {
-		if strings.Contains(x.Message, "尚無量測") {
+		if strings.Contains(x.Message, "has not been measured yet") {
 			seen = true
 		}
 	}
@@ -107,10 +107,10 @@ func TestCannotSeeIsNotTheSameAsDidNotProduce(t *testing.T) {
 			msg = x.Message
 		}
 	}
-	if !strings.Contains(msg, "看不到") {
+	if !strings.Contains(msg, "cannot be seen") {
 		t.Fatalf("權限錯誤沒有被講成「看不到」：%s", msg)
 	}
-	if strings.Contains(msg, "不存在") {
+	if strings.Contains(msg, "does not exist") {
 		t.Fatalf("把「看不到」講成了「不存在」：%s", msg)
 	}
 }
@@ -149,10 +149,10 @@ func TestAFreshArtifactDoesNotClaimCorrectness(t *testing.T) {
 			msg = x.Message
 		}
 	}
-	if !strings.Contains(msg, "在 1 分鐘前更新") {
+	if !strings.Contains(msg, "was updated 1m ago") {
 		t.Fatalf("新鮮產出物應顯示量測結果：%s", msg)
 	}
-	for _, claim := range []string{"成功", "正確", "通過"} {
+	for _, claim := range []string{"succe", "correct", "pass"} {
 		if strings.Contains(msg, claim) {
 			t.Fatalf("mtime finding 包含成果判決 %q：%s", claim, msg)
 		}
@@ -170,21 +170,21 @@ func TestTheArtifactFreshnessSentenceNeverCallsAFutureMtimeThePast(t *testing.T)
 		{
 			name:    "mtime 在過去",
 			modTime: now.Add(-time.Minute),
-			want:    "在 1 分鐘前更新",
-			banned:  []string{"晚", "後"},
+			want:    "was updated 1m ago",
+			banned:  []string{"ahead", "from now"},
 		},
 		// 這列鎖定分支條件是 age < 0，不是 age <= 0。
 		{
 			name:    "mtime 剛好是現在",
 			modTime: now,
-			want:    "在 0 秒前更新",
-			banned:  []string{"晚", "後"},
+			want:    "was updated 0s ago",
+			banned:  []string{"ahead", "from now"},
 		},
 		{
 			name:    "agent 的鐘快一點",
 			modTime: now.Add(80 * time.Second),
-			want:    "的更新時間比現在晚 1 分鐘",
-			banned:  []string{"在 1 分鐘前更新", "後"},
+			want:    "is dated 1m ahead of now",
+			banned:  []string{"ago", "from now"},
 		},
 	}
 
@@ -233,7 +233,7 @@ func TestNoDeclarationsProducesNoArtifactFindings(t *testing.T) {
 	now := time.Date(2026, 9, 4, 12, 0, 0, 0, time.UTC)
 	j := Derive(baseFacts(now))
 	for _, x := range findingsOf(j, "workload") {
-		if strings.Contains(x.Message, "產出物") {
+		if strings.Contains(x.Message, "artifact") {
 			t.Fatalf("沒有宣告卻冒出產出物的 finding：%s", x.Message)
 		}
 	}

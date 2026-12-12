@@ -12,6 +12,7 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Changed
 
 - The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
+- The Hub now writes device state reasons and findings, compliance and setting-policy verdicts, bat-server connect reasons and the daily report (`clawctl-hub report`, `GET /v1/operator/daily-report`, notifications) in English, and durations read `45s`, `2m`, `1.5h` or `3d`. The Traditional Chinese console still shows each reason in Chinese, durations included, from catalog text matched to the reason's parts; reasons stored in the earlier Chinese wording still show as written, and a test fails if Chinese text returns to these packages.
 
 ### Fixed
 

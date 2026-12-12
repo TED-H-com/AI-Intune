@@ -23,14 +23,14 @@ func TestObservationProcessScanControlsCanaryFailureReason(t *testing.T) {
 			name:        "unavailable 是偵測警告",
 			processScan: model.ProcessScanUnavailable,
 			reason:      "讀不到 /proc，這台的 process 偵測整個是關的",
-			want:        "偵測是關的",
-			notWant:     "process 不存在",
+			want:        "detection is off",
+			notWant:     "process is not running",
 		},
 		{
 			name:        "complete 是缺席判決",
 			processScan: model.ProcessScanComplete,
 			reason:      "掃了 312 個 process，沒有一個對得上",
-			want:        "process 不存在",
+			want:        "process is not running",
 		},
 	}
 

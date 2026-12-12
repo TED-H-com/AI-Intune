@@ -203,9 +203,9 @@ func header(in Input) string {
 	c := in.FleetCounts
 	var parts []string
 	if in.ReportingKnown {
-		parts = append(parts, fmt.Sprintf("%d/%d 報到", in.Reporting, in.Expected))
+		parts = append(parts, fmt.Sprintf("%d/%d reporting", in.Reporting, in.Expected))
 	} else {
-		parts = append(parts, fmt.Sprintf("?/%d 報到（freshness 不明）", in.Expected))
+		parts = append(parts, fmt.Sprintf("?/%d reporting (freshness unknown)", in.Expected))
 	}
 	for _, s := range []state.State{state.Degraded, state.Unreachable, state.NeverReported, state.IdentityConflict} {
 		if c[s] > 0 {
@@ -218,34 +218,30 @@ func header(in Input) string {
 func labelOf(s state.State) string {
 	switch s {
 	case state.Online:
-		return "在線"
+		return "online"
 	case state.Degraded:
-		return "降級"
+		return "degraded"
 	case state.Unreachable:
-		return "失聯"
+		return "unreachable"
 	case state.NeverReported:
-		return "從未報到"
+		return "never reported"
 	case state.IdentityConflict:
-		return "身分衝突"
+		return "identity conflict"
 	}
 	return string(s)
 }
 
-// withinPhrase 產生「在……之內」這一整句，連前面的「在」一起。
+// withinPhrase says how close together a group of devices went quiet.
 //
-// ⚠ 連「在」一起回傳，不是為了方便，是因為空格規則跟後面的內容有關：
-// 中文夾阿拉伯數字要空格（「在 2 分鐘內」），夾中文不要（「在同一秒」）。
-// 拆成 `"在%s"` + humanSpan 的話，這個規則就沒有地方可以住，
-// 而它已經被寫錯過一次（「在 3 分鐘 內」）。
-//
-// ⚠ 0 秒要講成「同一秒」而不是「0 分鐘」——「在 0 分鐘內一起失聯」讀起來
-// 像是程式漏填了一個數字，而那正好是最有說服力的那個情況（真的同時）。
+// ⚠ Zero reads as "the same second", not "0 min": "within 0 min" reads like a
+// number the program forgot to fill in, and it is the most convincing case
+// there is (truly at the same time).
 func withinPhrase(d time.Duration) string {
 	switch {
 	case d < time.Second:
-		return "在同一秒"
+		return "within the same second"
 	case d < time.Minute:
-		return fmt.Sprintf("在 %d 秒內", int(d.Seconds()))
+		return fmt.Sprintf("within %d sec", int(d.Seconds()))
 	default:
 		// ⚠ 有餘數才進位，不是無條件 +1。
 		// 無條件 +1 會把「剛好 60 秒」講成「2 分鐘內」——那句話沒有錯，
@@ -255,7 +251,7 @@ func withinPhrase(d time.Duration) string {
 		if d%time.Minute != 0 {
 			mins++
 		}
-		return fmt.Sprintf("在 %d 分鐘內", mins)
+		return fmt.Sprintf("within %d min", mins)
 	}
 }
 
@@ -273,7 +269,7 @@ func clockPhrase(t, now time.Time) string {
 	case d == 0:
 		return t.Format("15:04")
 	case d == 1:
-		return "昨天 " + t.Format("15:04")
+		return "yesterday " + t.Format("15:04")
 	default:
 		// 窗口可以用 --since 調長，所以還是要有一個「更久以前」的講法。
 		return t.Format("1/2 15:04")
@@ -425,9 +421,9 @@ func blinkCause(b blink, evs []HubEvent, now time.Time) string {
 		}
 	}
 	if best == nil {
-		return "同時失聯通常是 Hub 自己沒在聽，但 Hub 這段時間沒記到自己重啟或卡住 —— 成因還沒有解釋，先查 Hub 的網路再查這幾台"
+		return "devices going quiet together usually means the Hub itself was not listening, but the Hub recorded no restart or stall of its own in that time; the cause is not explained yet, so check the Hub's network first, then these devices"
 	}
-	return fmt.Sprintf("Hub 自己沒在聽：%s %s", clockPhrase(best.At, now), best.Detail)
+	return fmt.Sprintf("the Hub itself was not listening: %s %s", clockPhrase(best.At, now), best.Detail)
 }
 
 // restoreDrillLine：該催的時候催一行。
@@ -442,7 +438,7 @@ func restoreDrillLine(in Input) (line, bool) {
 	}
 	if !rd.Done {
 		return line{rank: 4, tiebreak: "\x00restore-drill", text: fmt.Sprintf(
-			"restore drill overdue：尚無還原演練紀錄；週期 %s",
+			"restore drill overdue: no restore drill on record; cycle %s",
 			state.HumanDur(RestoreDrillEvery))}, true
 	}
 	age := in.Now.Sub(rd.At)
@@ -450,7 +446,7 @@ func restoreDrillLine(in Input) (line, bool) {
 		return line{}, false
 	}
 	return line{rank: 4, tiebreak: "\x00restore-drill", text: fmt.Sprintf(
-		"restore drill overdue：上一次還原演練是 %s前（%s）；週期 %s",
+		"restore drill overdue: the last restore drill was %s ago (%s); cycle %s",
 		state.HumanDur(age), rd.At.Local().Format("01-02"), state.HumanDur(RestoreDrillEvery))}, true
 }
 
@@ -520,13 +516,13 @@ func collect(in Input) []line {
 		// 整則早報只有兩行，第一行說沒有半台在報到，第二行說已經恢復了。
 		// 一個只在「事情已經結束」時才成立的措辭，被用在了一個
 		// 「事情正在發生」也會走到的路徑上。
-		what := "一起失聯又恢復"
+		what := "went quiet together and came back"
 		switch {
 		case len(stillDown) == len(b.ids):
-			what = "一起失聯，到現在都還連不上"
+			what = "went quiet together and are still unreachable"
 		case len(stillDown) > 0:
-			what = fmt.Sprintf("一起失聯，其中 %s 到現在還連不上",
-				strings.Join(stillDown, "、"))
+			what = fmt.Sprintf("went quiet together; %s still unreachable",
+				strings.Join(stillDown, ", "))
 		}
 		// ⚠ 時刻要印出來。一天可以眨兩次眼（實機當天就是 00:46 跟 08:16），
 		// 沒有時刻的話兩行長得一模一樣，讀的人會以為早報自己在重複。
@@ -538,8 +534,8 @@ func collect(in Input) []line {
 		out = append(out, line{
 			rank: 1, tiebreak: fmt.Sprintf("\x00blink%02d", bi),
 			text: fmt.Sprintf(
-				"%s %s（%s 起）%s —— %s",
-				strings.Join(b.names, "、"), withinPhrase(b.span), at, what,
+				"%s %s (from %s) %s — %s",
+				strings.Join(b.names, ", "), withinPhrase(b.span), at, what,
 				blinkCause(b, in.HubEvents, in.Now)),
 		})
 	}
@@ -560,7 +556,7 @@ func collect(in Input) []line {
 	if len(deadNew) > 0 {
 		out = append(out, line{
 			rank: 1, tiebreak: "\x00dead-new",
-			text: fmt.Sprintf("%s 在名冊上但從未報到", nameList(deadNew)),
+			text: fmt.Sprintf("%s on the roster but never checked in", nameList(deadNew)),
 		})
 	}
 	if len(deadOld) > 0 {
@@ -579,7 +575,7 @@ func collect(in Input) []line {
 			out = append(out, line{
 				rank:     5,
 				tiebreak: m.DisplayName,
-				text: fmt.Sprintf("%s still broken since %s（%s）",
+				text: fmt.Sprintf("%s still broken since %s (%s)",
 					m.DisplayName, m.StateSince.Format("Jan 2"), labelOf(m.State)),
 			})
 			continue
@@ -615,13 +611,13 @@ func collect(in Input) []line {
 			var txt string
 			switch {
 			case newcomer:
-				txt = fmt.Sprintf("%s 第一次報到就是%s：%s",
+				txt = fmt.Sprintf("%s first checked in %s: %s",
 					m.DisplayName, labelOf(m.State), m.Reason)
 			case fromBlink:
-				txt = fmt.Sprintf("%s %s：%s",
+				txt = fmt.Sprintf("%s %s: %s",
 					m.DisplayName, labelOf(m.State), m.Reason)
 			default:
-				txt = fmt.Sprintf("%s %s → %s：%s",
+				txt = fmt.Sprintf("%s %s → %s: %s",
 					m.DisplayName, labelOf(m.PreviousState), labelOf(m.State), m.Reason)
 			}
 			out = append(out, line{rank: 1, tiebreak: m.DisplayName, text: txt})
@@ -635,9 +631,9 @@ func collect(in Input) []line {
 			if fromBlink {
 				continue
 			}
-			txt := fmt.Sprintf("%s 恢復（原本是%s）", m.DisplayName, labelOf(m.PreviousState))
+			txt := fmt.Sprintf("%s recovered (was %s)", m.DisplayName, labelOf(m.PreviousState))
 			if newcomer {
-				txt = fmt.Sprintf("%s 第一次報到", m.DisplayName)
+				txt = fmt.Sprintf("%s checked in for the first time", m.DisplayName)
 			}
 			out = append(out, line{rank: 4, tiebreak: m.DisplayName, text: txt})
 			continue
@@ -647,18 +643,18 @@ func collect(in Input) []line {
 		for _, c := range m.CredExpiries {
 			switch c.Status {
 			case "expired":
-				txt := fmt.Sprintf("%s 的 %s 登入已過期", m.DisplayName, c.Provider)
+				txt := fmt.Sprintf("%s %s sign-in expired", m.DisplayName, c.Provider)
 				if c.ExpiresAt != nil {
-					txt += fmt.Sprintf("（%s 起）", c.ExpiresAt.Format("Jan 2"))
+					txt += fmt.Sprintf(" (since %s)", c.ExpiresAt.Format("Jan 2"))
 				}
 				if peer, _, ok := state.MostActiveCredPeer(c.Peers); ok {
-					txt += fmt.Sprintf("；同一家在 %s 有在續", peer.DisplayName)
+					txt += fmt.Sprintf("; the same provider is renewing on %s", peer.DisplayName)
 				}
 				out = append(out, line{rank: 2, tiebreak: m.DisplayName + c.Provider, text: txt})
 			case "expires_soon":
-				txt := fmt.Sprintf("%s 的 %s 登入即將過期", m.DisplayName, c.Provider)
+				txt := fmt.Sprintf("%s %s sign-in expires soon", m.DisplayName, c.Provider)
 				if c.ExpiresAt != nil {
-					txt = fmt.Sprintf("%s 的 %s 登入 %s 到期",
+					txt = fmt.Sprintf("%s %s sign-in expires %s",
 						m.DisplayName, c.Provider, c.ExpiresAt.Format("Jan 2 15:04"))
 				}
 				out = append(out, line{rank: 2, tiebreak: m.DisplayName + c.Provider, text: txt})
@@ -670,7 +666,7 @@ func collect(in Input) []line {
 			if f.Kind == "workload" && !f.Advisory {
 				out = append(out, line{
 					rank: 3, tiebreak: m.DisplayName,
-					text: fmt.Sprintf("%s %s", m.DisplayName, f.Message),
+					text: fmt.Sprintf("%s — %s", m.DisplayName, f.Message),
 				})
 			}
 		}
@@ -702,7 +698,7 @@ func collect(in Input) []line {
 			}
 			out = append(out, line{
 				rank: rank, tiebreak: m.DisplayName,
-				text: fmt.Sprintf("%s %s：%s", m.DisplayName, labelOf(m.State), m.Reason),
+				text: fmt.Sprintf("%s %s: %s", m.DisplayName, labelOf(m.State), m.Reason),
 			})
 		}
 	}
@@ -728,9 +724,9 @@ func nameList(ms []Machine) string {
 	}
 	sort.Strings(names)
 	if len(names) <= maxNames {
-		return strings.Join(names, "、")
+		return strings.Join(names, ", ")
 	}
-	return fmt.Sprintf("%s 等 %d 台", strings.Join(names[:maxNames-1], "、"), len(names))
+	return fmt.Sprintf("%s and others (%d devices)", strings.Join(names[:maxNames-1], ", "), len(names))
 }
 
 func earliest(ms []Machine) time.Time {

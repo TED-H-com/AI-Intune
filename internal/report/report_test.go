@@ -31,7 +31,7 @@ func TestQuietDayStillSpeaks(t *testing.T) {
 	if !strings.Contains(got, "alive; 0 changes") {
 		t.Fatalf("沒變化的日子必須送 alive 行，實際輸出：\n%s", got)
 	}
-	if !strings.Contains(got, "5/5 報到") {
+	if !strings.Contains(got, "5/5 reporting") {
 		t.Errorf("第一行應該是名冊分母，實際輸出：\n%s", got)
 	}
 }
@@ -40,7 +40,7 @@ func TestMissingReportingMeasurementIsUnknownNotZero(t *testing.T) {
 	in := base()
 	in.Reporting, in.ReportingKnown = 0, false
 	got := Render(in)
-	if !strings.Contains(got, "?/5 報到（freshness 不明）") || strings.Contains(got, "0/5 報到") {
+	if !strings.Contains(got, "?/5 reporting (freshness unknown)") || strings.Contains(got, "0/5 reporting") {
 		t.Fatalf("missing reporting measurement was made into a real zero:\n%s", got)
 	}
 }
@@ -102,10 +102,10 @@ func TestHeaderShowsDenominatorNotJustReporters(t *testing.T) {
 	in.FleetCounts = map[state.State]int{state.Online: 3, state.NeverReported: 2}
 	in.Reporting = 3
 	got := Render(in)
-	if !strings.Contains(got, "3/5 報到") {
+	if !strings.Contains(got, "3/5 reporting") {
 		t.Errorf("分母應該是名冊上的 5，不是有回報的 3。實際：\n%s", got)
 	}
-	if !strings.Contains(got, "從未報到 2") {
+	if !strings.Contains(got, "never reported 2") {
 		t.Errorf("從未報到的機器必須出現在標題，實際：\n%s", got)
 	}
 }
@@ -124,7 +124,7 @@ func TestLineCapAndOverflow(t *testing.T) {
 	// 標題 1 行 + 空行被 TrimSpace/Split 處理後，內容行數不該超過 MaxLines+2
 	var content int
 	for _, l := range body {
-		if strings.HasSuffix(l, "-box 降級：磁碟 90% 已用") {
+		if strings.HasSuffix(l, "-box degraded: 磁碟 90% 已用") {
 			content++
 		}
 	}
@@ -185,7 +185,7 @@ func TestRecoveryIsReported(t *testing.T) {
 		Changed: true, PreviousState: state.Unreachable,
 	}}
 	got := Render(in)
-	if !strings.Contains(got, "sampleagent4 恢復") {
+	if !strings.Contains(got, "sampleagent4 recovered") {
 		t.Errorf("恢復要出現在早報，實際：\n%s", got)
 	}
 }
@@ -203,7 +203,8 @@ func TestCredentialExpiryOutranksGenericDegraded(t *testing.T) {
 		},
 	}
 	got := Render(in)
-	if strings.Index(got, "a-box 的 claude 登入已過期") > strings.Index(got, "z-box 降級") {
+	first, second := strings.Index(got, "a-box claude sign-in expired"), strings.Index(got, "z-box degraded")
+	if first < 0 || second < 0 || first > second {
 		t.Errorf("憑證過期應該排在一般降級前面：\n%s", got)
 	}
 }
@@ -220,18 +221,18 @@ func TestCredentialExpiryPeerTailStaysShort(t *testing.T) {
 	in := base()
 	in.Machines = []Machine{machine}
 	withoutPeer := Render(in)
-	wantOriginal := "sampleagent2 的 claude 登入已過期（Sep 1 起）"
+	wantOriginal := "sampleagent2 claude sign-in expired (since Sep 1)"
 	if !strings.Contains(withoutPeer, wantOriginal) {
 		t.Fatalf("沒有同儕時原句不准改：\n%s", withoutPeer)
 	}
-	if strings.Contains(withoutPeer, "；同一家") {
+	if strings.Contains(withoutPeer, "; the same provider") {
 		t.Fatalf("沒有同儕卻多出跨機器尾巴：\n%s", withoutPeer)
 	}
 
 	machine.CredExpiries[0].Peers = []state.CredPeer{{DisplayName: "samplehub1", RefreshesSeen: 8}}
 	in.Machines = []Machine{machine}
 	withPeer := Render(in)
-	if !strings.Contains(withPeer, wantOriginal+"；同一家在 samplehub1 有在續") {
+	if !strings.Contains(withPeer, wantOriginal+"; the same provider is renewing on samplehub1") {
 		t.Errorf("有同儕時應補短尾巴：\n%s", withPeer)
 	}
 	if strings.Contains(withPeer, "分不出是不是同一張") {
@@ -292,13 +293,13 @@ func TestNewMachineIsNotCalledRecovery(t *testing.T) {
 			Changed: true, PreviousState: "", // 之前沒有任何狀態
 		}},
 	})
-	if strings.Contains(out, "（）") {
+	if strings.Contains(out, "()") {
 		t.Errorf("印出了空括號：\n%s", out)
 	}
-	if strings.Contains(out, "恢復") {
+	if strings.Contains(out, "recovered") {
 		t.Errorf("把第一次報到講成了恢復：\n%s", out)
 	}
-	if !strings.Contains(out, "第一次報到") {
+	if !strings.Contains(out, "checked in for the first time") {
 		t.Errorf("沒有講出這是第一次報到：\n%s", out)
 	}
 }
@@ -316,7 +317,7 @@ func TestRealRecoveryStillSaysWhatItRecoveredFrom(t *testing.T) {
 			Changed: true, PreviousState: state.Unreachable,
 		}},
 	})
-	if !strings.Contains(out, "恢復") || !strings.Contains(out, "失聯") {
+	if !strings.Contains(out, "recovered (was unreachable)") {
 		t.Errorf("沒有講出從什麼狀態恢復的：\n%s", out)
 	}
 }
@@ -356,7 +357,7 @@ func TestNeverReportedMachinesCollapseToOneLine(t *testing.T) {
 	body := strings.Split(strings.TrimSpace(out), "\n")[1:] // 去掉開頭的分母那行
 	dead := 0
 	for _, l := range body {
-		if strings.Contains(l, "從未報到") {
+		if strings.Contains(l, "never") {
 			dead++
 		}
 	}
@@ -370,7 +371,7 @@ func TestNeverReportedMachinesCollapseToOneLine(t *testing.T) {
 			t.Errorf("%s 的名字不見了 —— 只給數字的話人不知道要去修哪台：\n%s", n, out)
 		}
 	}
-	if strings.Contains(out, "新報到就是") {
+	if strings.Contains(out, "first checked in never") {
 		t.Errorf("出現了「新報到就是 從未報到」這種廢話：\n%s", out)
 	}
 }
@@ -390,7 +391,7 @@ func TestManyNeverReportedTruncatesNames(t *testing.T) {
 		})
 	}
 	out := Render(in)
-	if !strings.Contains(out, "等 12 台") {
+	if !strings.Contains(out, "and others (12 devices)") {
 		t.Errorf("名字沒有截斷：\n%s", out)
 	}
 	if len(strings.Split(strings.TrimSpace(out), "\n")) > MaxLines+1 {
@@ -417,10 +418,10 @@ func TestLeavingNeverReportedReadsAsFirstAppearance(t *testing.T) {
 			Changed: true, PreviousState: state.NeverReported,
 		}},
 	})
-	if strings.Contains(out, "從未報到 →") {
+	if strings.Contains(out, "never reported →") {
 		t.Errorf("讀起來像在說它現在沒報到：\n%s", out)
 	}
-	if !strings.Contains(out, "第一次報到就是降級") {
+	if !strings.Contains(out, "first checked in degraded") {
 		t.Errorf("沒有講成第一次出現：\n%s", out)
 	}
 	// 理由要留著 —— 沒有理由的狀態轉移不能行動。

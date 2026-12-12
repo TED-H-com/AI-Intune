@@ -721,7 +721,7 @@ func TestConnectRecordsEvenWhenItCannotConnect(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("連不上時應該回一頁說明，得到 %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "listens only on loopback addresses") {
+	if !strings.Contains(rec.Body.String(), "bat-server listens only on 127.0.0.1 (argv is --bind=localhost)") {
 		t.Errorf("沒有把連不上的原因講出來：\n%s", rec.Body.String())
 	}
 

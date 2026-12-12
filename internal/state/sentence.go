@@ -1,0 +1,248 @@
+package state
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
+)
+
+// The judge writes every reason and finding from the templates below. The
+// API, the CLI and the daily report read the English sentence; the console
+// reads it back with ParseSentence and shows catalog text keyed by the same
+// codes, so a Traditional Chinese page still reads in Chinese.
+//
+// ⚠ A code's wording may change, but the console keeps one catalog entry per
+// code: change both together. internal/web tests compare them.
+const (
+	sayOpenClawUnobserved  phrase.Code = "openclaw_unobserved"
+	sayOpenClawAbsent      phrase.Code = "openclaw_absent"
+	sayOpenClawScanOff     phrase.Code = "openclaw_scan_off"
+	sayOpenClawScanUnknown phrase.Code = "openclaw_scan_unknown"
+	sayOpenClawStopped     phrase.Code = "openclaw_stopped"
+	sayOpenClawDatabase    phrase.Code = "openclaw_database"
+	sayOpenClawNoTasks     phrase.Code = "openclaw_no_tasks"
+	sayOpenClawStalled     phrase.Code = "openclaw_stalled"
+	sayTaskAhead           phrase.Code = "task_ahead"
+	sayTaskAgo             phrase.Code = "task_ago"
+
+	sayArtifactUnmeasured phrase.Code = "artifact_unmeasured"
+	sayArtifactUnreadable phrase.Code = "artifact_unreadable"
+	sayArtifactMissing    phrase.Code = "artifact_missing"
+	sayArtifactNoTime     phrase.Code = "artifact_no_time"
+	sayArtifactStale      phrase.Code = "artifact_stale"
+	sayArtifactAhead      phrase.Code = "artifact_ahead"
+	sayArtifactFresh      phrase.Code = "artifact_fresh"
+
+	sayEventsUnreadable     phrase.Code = "events_unreadable"
+	sayEventsReported       phrase.Code = "events_reported"
+	sayEventsQuiet          phrase.Code = "events_quiet"
+	sayEventsUndeclared     phrase.Code = "events_undeclared"
+	sayEventsUndeclaredMore phrase.Code = "events_undeclared_more"
+	sayEventsMalformed      phrase.Code = "events_malformed"
+
+	sayIdentityShared    phrase.Code = "identity_shared"
+	sayIdentityConflict  phrase.Code = "identity_conflict"
+	sayNeverCheckedIn    phrase.Code = "never_checked_in"
+	sayNeverReported     phrase.Code = "never_reported"
+	sayUnreachable       phrase.Code = "unreachable"
+	sayUnreachableLinger phrase.Code = "unreachable_linger"
+	sayLingerOff         phrase.Code = "linger_off"
+
+	sayAgentRestartsManual phrase.Code = "agent_restarts_manual"
+	sayAgentCrashLoop      phrase.Code = "agent_crash_loop"
+	sayAgentSystemdRestart phrase.Code = "agent_systemd_restarts"
+	sayMachineReboots      phrase.Code = "machine_reboots"
+	sayObservationStale    phrase.Code = "observation_stale"
+	sayObservationMissing  phrase.Code = "observation_missing"
+	sayDiskLow             phrase.Code = "disk_low"
+	sayDiskCritical        phrase.Code = "disk_critical"
+	sayDiskWarning         phrase.Code = "disk_warning"
+
+	sayCredentialExpiryAhead         phrase.Code = "credential_expiry_ahead"
+	sayCredentialGrace               phrase.Code = "credential_grace"
+	sayCredentialGraceWatched        phrase.Code = "credential_grace_watched"
+	sayCredentialExpired             phrase.Code = "credential_expired"
+	sayCredentialExpiredAgo          phrase.Code = "credential_expired_ago"
+	sayCredentialStopped             phrase.Code = "credential_renewals_stopped"
+	sayCredentialNeverRenewed        phrase.Code = "credential_never_renewed"
+	sayCredentialPeer                phrase.Code = "credential_peer"
+	sayCredentialPeerAhead           phrase.Code = "credential_peer_ahead"
+	sayCredentialPeerRecent          phrase.Code = "credential_peer_recent"
+	sayCredentialPeerOthers          phrase.Code = "credential_peer_others"
+	sayCredentialPeerTail            phrase.Code = "credential_peer_tail"
+	sayCredentialSignInAgain         phrase.Code = "credential_sign_in_again"
+	sayCredentialExpiresSoon         phrase.Code = "credential_expires_soon"
+	sayCredentialExpiresIn           phrase.Code = "credential_expires_in"
+	sayCredentialFailed              phrase.Code = "credential_failed"
+	sayCredentialInvalid             phrase.Code = "credential_invalid"
+	sayCredentialUnparseable         phrase.Code = "credential_unparseable"
+	sayCredentialUnparseableNoExpiry phrase.Code = "credential_unparseable_no_expiry"
+	sayCredentialUnknown             phrase.Code = "credential_unknown"
+	sayCredentialNoExpiry            phrase.Code = "credential_no_expiry"
+	sayCredentialUnreported          phrase.Code = "credential_unreported"
+	sayCredentialUnrecognized        phrase.Code = "credential_unrecognized"
+	sayClockSkew                     phrase.Code = "clock_skew"
+	sayOOMKills                      phrase.Code = "oom_kills"
+	sayOnline                        phrase.Code = "online"
+	sayOnlineTaskAhead               phrase.Code = "online_task_ahead"
+	sayOnlineTaskAgo                 phrase.Code = "online_task_ago"
+)
+
+var sentenceTemplates = map[phrase.Code]string{
+	sayOpenClawUnobserved:  "No OpenClaw observation from this device yet",
+	sayOpenClawAbsent:      "OpenClaw is not installed on this device",
+	sayOpenClawScanOff:     "OpenClaw process detection is off: %s",
+	sayOpenClawScanUnknown: "OpenClaw process detection did not report this round: upgrade this device's agent to the Hub's version",
+	sayOpenClawStopped:     "The node just checked in, but the OpenClaw process is not running",
+	sayOpenClawDatabase:    "The OpenClaw state database cannot be read: %s",
+	sayOpenClawNoTasks:     "OpenClaw is installed, but there is no record of any task run; it has never finished anything",
+	sayOpenClawStalled:     "No task has finished for %v (the process is still running)",
+	sayTaskAhead:           "The last finished task is dated %v ahead of now",
+	sayTaskAgo:             "The last task finished %v ago",
+
+	sayArtifactUnmeasured: "%s artifact %s has not been measured yet",
+	sayArtifactUnreadable: "%s artifact %s cannot be seen: %s",
+	sayArtifactMissing:    "%s should produce %s, but that file does not exist — %s",
+	sayArtifactNoTime:     "%s artifact %s exists, but its time cannot be read",
+	sayArtifactStale:      "%s artifact %s has not been updated for %v (expected within %v) — %s",
+	sayArtifactAhead:      "%s artifact %s is dated %v ahead of now",
+	sayArtifactFresh:      "%s artifact %s was updated %v ago",
+
+	sayEventsUnreadable:     "%s event stream %s cannot be read: %s",
+	sayEventsReported:       "%s, over the last %v, reported %s — %s",
+	sayEventsQuiet:          "%s, over the last %v, did not report %s",
+	sayEventsUndeclared:     "%s undeclared events: %s",
+	sayEventsUndeclaredMore: ", plus %d more kinds not listed",
+	sayEventsMalformed:      "%s event stream has %d lines that cannot be parsed",
+
+	sayIdentityShared:    "More than one device uses the same identity",
+	sayIdentityConflict:  "Identity conflict: more than one device uses the same machine_id; both rows are kept",
+	sayNeverCheckedIn:    "On the roster but has never checked in",
+	sayNeverReported:     "Never checked in; counted in the managed total",
+	sayUnreachable:       "Unreachable for %v (last check-in %s)",
+	sayUnreachableLinger: "; linger is off, so logging out stops the agent",
+	sayLingerOff:         "linger is off: logging out stops the systemd --user unit",
+
+	sayAgentRestartsManual: "The agent restarted %d times in an hour; systemd restart count=0",
+	sayAgentCrashLoop:      "The agent restarted %d times in an hour; crash-loop",
+	sayAgentSystemdRestart: " (systemd restarted it %d times)",
+	sayMachineReboots:      "This device rebooted %d times in an hour",
+	sayObservationStale:    "The agent is online, but its state data has not been updated for %v",
+	sayObservationMissing:  "Checked in, but has not sent a complete observation yet",
+	sayDiskLow:             "Only %s of disk left (%d%% used) — writes can start failing at any time",
+	sayDiskCritical:        "Disk %d%% used, only %s left",
+	sayDiskWarning:         "Disk %d%% used",
+
+	sayCredentialExpiryAhead:         "%s sign-in expiry is %v ahead of now",
+	sayCredentialGrace:               "%s sign-in expired %v ago. This kind of ticket lives %v and renews on use; it counts as stuck only if it has not renewed in another %v",
+	sayCredentialGraceWatched:        " (watched for %v, it renewed itself %d times)",
+	sayCredentialExpired:             "%s sign-in has expired",
+	sayCredentialExpiredAgo:          "%s sign-in expired %v ago",
+	sayCredentialStopped:             ", in the %v before it renewed itself %d times and has now stopped",
+	sayCredentialNeverRenewed:        ", no renewal in %v of watching",
+	sayCredentialPeer:                " — in that time the same provider's sign-in on %s renewed itself %d times",
+	sayCredentialPeerAhead:           " (dated %v ahead of now)",
+	sayCredentialPeerRecent:          " (latest %v ago)",
+	sayCredentialPeerOthers:          ", and %d more devices are renewing too",
+	sayCredentialPeerTail:            "; the %s provider still renews, but this device's session stopped renewing",
+	sayCredentialSignInAgain:         " — sign in again",
+	sayCredentialExpiresSoon:         "%s sign-in expires soon",
+	sayCredentialExpiresIn:           "%s sign-in expires in %v",
+	sayCredentialFailed:              "%s's last real request failed",
+	sayCredentialInvalid:             "%s credential invalid: %s",
+	sayCredentialUnparseable:         "%s credential unparseable: %s",
+	sayCredentialUnparseableNoExpiry: "%s credential unparseable: the expiry time cannot be read",
+	sayCredentialUnknown:             "%s sign-in state is unknown: %s",
+	sayCredentialNoExpiry:            "%s sign-in state is unknown: the expiry time cannot be read",
+	sayCredentialUnreported:          "%s sign-in reported no state: upgrade this device's agent to the Hub's version",
+	sayCredentialUnrecognized:        "%s sign-in reported an unrecognized state %q: upgrade this device's agent to the Hub's version",
+	sayClockSkew:                     "This device's clock differs from the Hub by %v — the times it reports cannot be trusted (liveness is not affected)",
+	sayOOMKills:                      "Recent OOM kills: review machine memory evidence",
+	sayOnline:                        "Checked in %v ago",
+	sayOnlineTaskAhead:               "; the last finished task is dated %v ahead of now",
+	sayOnlineTaskAgo:                 "; the last task finished %v ago",
+}
+
+var sentenceShapes = []phrase.Shape{
+	{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
+	{{Codes: []phrase.Code{sayUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
+	{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: []phrase.Code{sayAgentSystemdRestart}}},
+	{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
+	{
+		{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},
+		{Optional: true, Codes: []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}},
+		{Optional: true, Codes: []phrase.Code{sayCredentialPeer}},
+		{Optional: true, Codes: []phrase.Code{sayCredentialPeerAhead, sayCredentialPeerRecent}},
+		{Optional: true, Codes: []phrase.Code{sayCredentialPeerOthers}},
+		{Optional: true, Codes: []phrase.Code{sayCredentialPeerTail, sayCredentialSignInAgain}},
+	},
+	{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
+}
+
+var sentences = phrase.NewBook(sentenceTemplates, sentenceShapes, phrase.Durations{
+	Format:  HumanDur,
+	Pattern: `[0-9]+s|[0-9]+m|[0-9]+\.[0-9]h|[0-9]+d`,
+	Parse:   parseHumanDur,
+})
+
+// Sentences is the judge's template book: its codes and English wording.
+func Sentences() *phrase.Book { return sentences }
+
+// ParseSentence reads a judge reason or finding back into its parts. It
+// reports false for a sentence the judge did not write in this form, such as
+// one stored in Chinese before the judge wrote English.
+func ParseSentence(text string) ([]phrase.Part, bool) { return sentences.Parse(text) }
+
+func say(parts ...phrase.Part) string { return sentences.Format(parts...) }
+
+// HumanDur writes a length of time briefly: "45s", "12m", "3.5h", "4d". The
+// judge, the daily report and the Hub journal use it; the console shows the
+// same lengths in the operator's language.
+//
+// ⚠ The judge and the pages must agree on one rounding. When two places round
+// separately, the report says 21.1h and the page says 21h, and people read
+// that as two different events.
+func HumanDur(d time.Duration) string {
+	if d < 0 {
+		d = -d
+	}
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%.1fh", d.Hours())
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
+}
+
+// parseHumanDur reads what HumanDur wrote, to the precision it was written.
+func parseHumanDur(text string) (time.Duration, bool) {
+	if len(text) < 2 {
+		return 0, false
+	}
+	number, unit := text[:len(text)-1], text[len(text)-1]
+	value, err := strconv.ParseFloat(number, 64)
+	if err != nil || value < 0 {
+		return 0, false
+	}
+	var scale time.Duration
+	switch unit {
+	case 's':
+		scale = time.Second
+	case 'm':
+		scale = time.Minute
+	case 'h':
+		scale = time.Hour
+	case 'd':
+		scale = 24 * time.Hour
+	default:
+		return 0, false
+	}
+	return time.Duration(math.Round(value*float64(scale/time.Second))) * time.Second, true
+}

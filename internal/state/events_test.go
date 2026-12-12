@@ -88,11 +88,11 @@ func TestQuietEventStreamDoesNotClaimHealth(t *testing.T) {
 		t.Fatalf("沒有不 OK 的事件就不該降級，得到 %s", j.State)
 	}
 	m := msgsOf(j, "workload")
-	if !strings.Contains(m, "沒有回報") {
+	if !strings.Contains(m, "did not report") {
 		t.Fatalf("要講「沒有回報」：%q", m)
 	}
 	// ⚠ 措辭界線：我們知道的只是它沒寫出這幾個名字，不是它沒問題。
-	for _, banned := range []string{"沒有問題", "一切正常", "健康"} {
+	for _, banned := range []string{"no problem", "all good", "health"} {
 		if strings.Contains(m, banned) {
 			t.Fatalf("安靜不等於沒事，不准說「%s」：%q", banned, m)
 		}
@@ -144,7 +144,7 @@ func TestUndeclaredTruncationIsDisclosed(t *testing.T) {
 	})}
 	m := msgsOf(Derive(f), "workload")
 	// ⚠ 有上限就一定要講總數，不然截斷會偽裝成「就這些」。
-	if !strings.Contains(m, "9 種") {
+	if !strings.Contains(m, "plus 9 more kinds") {
 		t.Fatalf("要講出還有幾種沒列出來：%q", m)
 	}
 }
@@ -177,7 +177,7 @@ func TestMalformedLinesAreSurfaced(t *testing.T) {
 		Declared: []EventCount{{Type: "baseline_hash_mismatch", Count: 0}},
 	})}
 	m := msgsOf(Derive(f), "workload")
-	if !strings.Contains(m, "1440") || !strings.Contains(m, "無法解析") {
+	if !strings.Contains(m, "1440") || !strings.Contains(m, "cannot be parsed") {
 		t.Fatalf("無法解析的行數要講出來：%q", m)
 	}
 }
@@ -236,7 +236,7 @@ func TestArtifactWithoutEventSpecIsUnaffected(t *testing.T) {
 	if j.State != Online {
 		t.Fatalf("要 Healthy，得到 %s", j.State)
 	}
-	if m := msgsOf(j, "workload"); strings.Contains(m, "事件") {
+	if m := msgsOf(j, "workload"); strings.Contains(m, "event") {
 		t.Fatalf("沒宣告事件流就不該講事件：%q", m)
 	}
 }

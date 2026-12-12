@@ -87,15 +87,15 @@ func Judge(effectiveDigest string, knownDigests []string, r Report) Verdict {
 func Label(v Verdict) string {
 	switch v {
 	case VerdictApplied:
-		return "已套用"
+		return "Applied"
 	case VerdictPending:
-		return "下次報到時套用"
+		return "Applies at next check-in"
 	case VerdictMismatch:
-		return "機器回報的設定不是 Hub 指派的"
+		return "Device reports settings the Hub did not assign"
 	case VerdictUnknown:
-		return "機器還沒回報設定"
+		return "Device has not reported its settings"
 	case VerdictNeverReported:
-		return "機器從未報到"
+		return "Device has never checked in"
 	default:
 		return string(v)
 	}

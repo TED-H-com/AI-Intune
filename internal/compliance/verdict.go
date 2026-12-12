@@ -76,15 +76,15 @@ func Judge(assigned bool, everCheckedIn bool, results []RuleResult) Verdict {
 func Label(v Verdict) string {
 	switch v {
 	case VerdictCompliant:
-		return "符合"
+		return "Compliant"
 	case VerdictNoncompliant:
-		return "不符合"
+		return "Noncompliant"
 	case VerdictUnmeasured:
-		return "有規則量不到"
+		return "A rule could not be measured"
 	case VerdictNeverReported:
-		return "機器從未報到"
+		return "Device has never checked in"
 	case VerdictNotEvaluated:
-		return "未指派合規性原則"
+		return "No compliance policy assigned"
 	default:
 		return string(v)
 	}
@@ -99,11 +99,11 @@ func Label(v Verdict) string {
 func RuleBound(r Rule) string {
 	switch r.Kind {
 	case RuleCheckinMaxAge:
-		return fmt.Sprintf("最久 %d 秒", r.MaxAgeSeconds)
+		return fmt.Sprintf("at most %d sec", r.MaxAgeSeconds)
 	case RuleAgentVersion:
-		return r.AgentVersion
+		return "exactly " + r.AgentVersion
 	case RuleDiskFreeMinPercent:
-		return fmt.Sprintf("至少 %d%%", r.MinFreePercent)
+		return fmt.Sprintf("at least %d%%", r.MinFreePercent)
 	default:
 		return ""
 	}
@@ -112,15 +112,15 @@ func RuleBound(r Rule) string {
 func RuleLabel(k RuleKind) string {
 	switch k {
 	case RuleCheckinMaxAge:
-		return "報到新鮮度"
+		return "Check-in freshness"
 	case RuleAgentVersion:
-		return "Agent 版本"
+		return "Agent version"
 	case RuleSettingsApplied:
-		return "設定已套用"
+		return "Settings applied"
 	case RuleDiskFreeMinPercent:
-		return "磁碟剩餘空間"
+		return "Free disk space"
 	case RuleJobsEnabled:
-		return "接受工作單"
+		return "Accepts jobs"
 	default:
 		return string(k)
 	}

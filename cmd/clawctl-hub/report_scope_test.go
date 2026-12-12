@@ -20,7 +20,7 @@ func TestDailyReportIncludesEveryActiveMachineInDenominator(t *testing.T) {
 	if !strings.Contains(body, "observer-outside-denominator") {
 		t.Fatalf("daily report omitted an active machine because of legacy expected=false:\n%s", body)
 	}
-	if !strings.Contains(body, "0/2 報到") {
+	if !strings.Contains(body, "0/2 reporting") {
 		t.Fatalf("daily report denominator/reporting header drifted:\n%s", body)
 	}
 }

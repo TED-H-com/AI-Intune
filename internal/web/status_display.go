@@ -1,12 +1,15 @@
 package web
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -119,6 +122,21 @@ func (t chineseSourceText) render(locale navigationLocale) (string, error) {
 	return t.standIn.render(locale)
 }
 
+// sourceText is a sentence another package wrote. Those packages write
+// English; a sentence stored before they did is Traditional Chinese. Pages
+// in the sentence's language show it, other pages show the stand-in.
+func sourceText(sentence string, standIn localizedText) displayText {
+	if hasHan(sentence) {
+		return chineseSourceText{sentence, standIn}
+	}
+	return englishSourceText{sentence, standIn}
+}
+
+// hasHan reports that text holds a Chinese character.
+func hasHan(text string) bool {
+	return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
+}
+
 // credentialStatusLabelIDs names the catalog label of each credential state.
 var credentialStatusLabelIDs = map[model.CredStatus]string{
 	model.CredAbsent:      "machine.credential.absent",
@@ -137,19 +155,58 @@ var verifyMethodLabelIDs = map[model.VerifyMethod]string{
 	"":                      "machine.credential.source_unknown",
 }
 
-func findingText(f state.Finding) chineseSourceText {
-	return chineseSourceText{f.Message, localized(findingSummaryID(f))}
+func findingText(f state.Finding) judgeText {
+	return judgeText{f.Message, localized(findingSummaryID(f))}
+}
+
+// judgeText is a reason or finding the judge in internal/state wrote. The
+// judge writes English from fixed templates; a sentence that reads back into
+// them renders through the catalog in the page's language, so a Traditional
+// Chinese page still reads in Chinese. A sentence stored in Chinese before the
+// judge wrote English shows as written on Chinese pages and as the stand-in on
+// others.
+type judgeText struct {
+	sentence string
+	standIn  localizedText
+}
+
+func (t judgeText) render(locale navigationLocale) (string, error) {
+	parts, ok := state.ParseSentence(t.sentence)
+	if !ok {
+		return sourceText(t.sentence, t.standIn).render(locale)
+	}
+	var out strings.Builder
+	for _, part := range parts {
+		id, ok := judgeSentenceIDs[part.Code]
+		if !ok {
+			return "", fmt.Errorf("no catalog text for judge sentence %q", part.Code)
+		}
+		args := make([]any, len(part.Args))
+		for i, arg := range part.Args {
+			if d, ok := arg.(time.Duration); ok {
+				args[i] = durationText(d)
+				continue
+			}
+			args[i] = arg
+		}
+		text, err := locale.text(id, args...)
+		if err != nil {
+			return "", err
+		}
+		out.WriteString(text)
+	}
+	return out.String(), nil
 }
 
 // judgeReasonText is a device's judge reason. Its stand-in comes from the
 // device's state and facts, or, for a device that needs attention, from the
 // finding the judge promoted to its reason.
-func judgeReasonText(machine store.MachineRow) chineseSourceText {
+func judgeReasonText(machine store.MachineRow) judgeText {
 	return judgementReasonText(machine.State, machine.Reason, machine.Facts.LastCheckinReceived, machine.Findings)
 }
 
 // detailJudgeReasonText is judgeReasonText for the single-device page.
-func detailJudgeReasonText(j operator.MachineJudgement, m operator.MachineMonitor) chineseSourceText {
+func detailJudgeReasonText(j operator.MachineJudgement, m operator.MachineMonitor) judgeText {
 	var lastCheckin time.Time
 	if m.LastCheckinReceivedAt != nil {
 		lastCheckin = *m.LastCheckinReceivedAt
@@ -157,7 +214,7 @@ func detailJudgeReasonText(j operator.MachineJudgement, m operator.MachineMonito
 	return judgementReasonText(j.State, j.Reason.Text, lastCheckin, detailFindings(j))
 }
 
-func judgementReasonText(s state.State, reason string, lastCheckin time.Time, findings []state.Finding) chineseSourceText {
+func judgementReasonText(s state.State, reason string, lastCheckin time.Time, findings []state.Finding) judgeText {
 	standIn := localized(shortJudgeReason(reason, "attention.judge"))
 	switch s {
 	case state.Online:
@@ -176,12 +233,12 @@ func judgementReasonText(s state.State, reason string, lastCheckin time.Time, fi
 			}
 		}
 	}
-	return chineseSourceText{reason, standIn}
+	return judgeText{reason, standIn}
 }
 
 // stateSpanReasonText is the judge reason of a past state. Only its wording
 // is kept, so the stand-in comes from the state and that wording.
-func stateSpanReasonText(span operator.MachineStateSpan) chineseSourceText {
+func stateSpanReasonText(span operator.MachineStateSpan) judgeText {
 	id := shortJudgeReason(span.Reason.Text, "attention.judge")
 	switch span.State {
 	case state.Online:
@@ -193,11 +250,11 @@ func stateSpanReasonText(span operator.MachineStateSpan) chineseSourceText {
 	case state.IdentityConflict:
 		id = "dashboard.reason.identity_conflict"
 	}
-	return chineseSourceText{span.Reason.Text, localized(id)}
+	return judgeText{span.Reason.Text, localized(id)}
 }
 
 // machineFindingText is findingText for a finding on the single-device page.
-func machineFindingText(f operator.MachineFinding) chineseSourceText {
+func machineFindingText(f operator.MachineFinding) judgeText {
 	return findingText(machineFinding(f))
 }
 
@@ -254,6 +311,16 @@ func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvid
 // shortJudgeReason recognizes Hub judge wording but only returns the catalog
 // id of a fixed, safe summary.
 func shortJudgeReason(message, fallback string) string {
+	if parts, ok := state.ParseSentence(message); ok {
+		for _, part := range parts {
+			if id, ok := judgeAttentionIDs[part.Code]; ok {
+				return id
+			}
+		}
+		return fallback
+	}
+	// The judge wrote Chinese before it wrote English, and the Hub keeps those
+	// sentences in state history and canary silent failures.
 	for _, rule := range []struct{ match, id string }{
 		{"OpenClaw process 不存在", "attention.openclaw_stopped"},
 		{"狀態資料庫讀不到內容", "attention.openclaw_database"},
@@ -269,4 +336,88 @@ func shortJudgeReason(message, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// judgeAttentionIDs names the short summary of a judge sentence part that has
+// a more specific one than its finding kind.
+var judgeAttentionIDs = map[phrase.Code]string{
+	"openclaw_stopped":    "attention.openclaw_stopped",
+	"openclaw_database":   "attention.openclaw_database",
+	"openclaw_no_tasks":   "attention.openclaw_no_tasks",
+	"openclaw_stalled":    "attention.openclaw_stalled",
+	"agent_crash_loop":    "attention.agent_restarting",
+	"observation_missing": "attention.observation_missing",
+	"observation_stale":   "attention.observation_stale",
+	"linger_off":          "attention.linger",
+}
+
+// judgeSentenceIDs names the catalog text of each judge sentence part.
+var judgeSentenceIDs = map[phrase.Code]string{
+	"agent_crash_loop":                 "judge.agent_crash_loop",
+	"agent_restarts_manual":            "judge.agent_restarts_manual",
+	"agent_systemd_restarts":           "judge.agent_systemd_restarts",
+	"artifact_ahead":                   "judge.artifact_ahead",
+	"artifact_fresh":                   "judge.artifact_fresh",
+	"artifact_missing":                 "judge.artifact_missing",
+	"artifact_no_time":                 "judge.artifact_no_time",
+	"artifact_stale":                   "judge.artifact_stale",
+	"artifact_unmeasured":              "judge.artifact_unmeasured",
+	"artifact_unreadable":              "judge.artifact_unreadable",
+	"clock_skew":                       "judge.clock_skew",
+	"credential_expired":               "judge.credential_expired",
+	"credential_expired_ago":           "judge.credential_expired_ago",
+	"credential_expires_in":            "judge.credential_expires_in",
+	"credential_expires_soon":          "judge.credential_expires_soon",
+	"credential_expiry_ahead":          "judge.credential_expiry_ahead",
+	"credential_failed":                "judge.credential_failed",
+	"credential_grace":                 "judge.credential_grace",
+	"credential_grace_watched":         "judge.credential_grace_watched",
+	"credential_invalid":               "judge.credential_invalid",
+	"credential_never_renewed":         "judge.credential_never_renewed",
+	"credential_no_expiry":             "judge.credential_no_expiry",
+	"credential_peer":                  "judge.credential_peer",
+	"credential_peer_ahead":            "judge.credential_peer_ahead",
+	"credential_peer_others":           "judge.credential_peer_others",
+	"credential_peer_recent":           "judge.credential_peer_recent",
+	"credential_peer_tail":             "judge.credential_peer_tail",
+	"credential_renewals_stopped":      "judge.credential_renewals_stopped",
+	"credential_sign_in_again":         "judge.credential_sign_in_again",
+	"credential_unknown":               "judge.credential_unknown",
+	"credential_unparseable":           "judge.credential_unparseable",
+	"credential_unparseable_no_expiry": "judge.credential_unparseable_no_expiry",
+	"credential_unrecognized":          "judge.credential_unrecognized",
+	"credential_unreported":            "judge.credential_unreported",
+	"disk_critical":                    "judge.disk_critical",
+	"disk_low":                         "judge.disk_low",
+	"disk_warning":                     "judge.disk_warning",
+	"events_malformed":                 "judge.events_malformed",
+	"events_quiet":                     "judge.events_quiet",
+	"events_reported":                  "judge.events_reported",
+	"events_undeclared":                "judge.events_undeclared",
+	"events_undeclared_more":           "judge.events_undeclared_more",
+	"events_unreadable":                "judge.events_unreadable",
+	"identity_conflict":                "judge.identity_conflict",
+	"identity_shared":                  "judge.identity_shared",
+	"linger_off":                       "judge.linger_off",
+	"machine_reboots":                  "judge.machine_reboots",
+	"never_checked_in":                 "judge.never_checked_in",
+	"never_reported":                   "judge.never_reported",
+	"observation_missing":              "judge.observation_missing",
+	"observation_stale":                "judge.observation_stale",
+	"online":                           "judge.online",
+	"online_task_ago":                  "judge.online_task_ago",
+	"online_task_ahead":                "judge.online_task_ahead",
+	"oom_kills":                        "judge.oom_kills",
+	"openclaw_absent":                  "judge.openclaw_absent",
+	"openclaw_database":                "judge.openclaw_database",
+	"openclaw_no_tasks":                "judge.openclaw_no_tasks",
+	"openclaw_scan_off":                "judge.openclaw_scan_off",
+	"openclaw_scan_unknown":            "judge.openclaw_scan_unknown",
+	"openclaw_stalled":                 "judge.openclaw_stalled",
+	"openclaw_stopped":                 "judge.openclaw_stopped",
+	"openclaw_unobserved":              "judge.openclaw_unobserved",
+	"task_ago":                         "judge.task_ago",
+	"task_ahead":                       "judge.task_ahead",
+	"unreachable":                      "judge.unreachable",
+	"unreachable_linger":               "judge.unreachable_linger",
 }
