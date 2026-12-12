@@ -16,7 +16,7 @@ import (
 const (
 	operatorVerifierRevokeVersion = "v2"
 
-	operatorVerifierRevokeCacheInvalid = "operator verifier revocation idempotency cache invalid；未回放結果"
+	operatorVerifierRevokeCacheInvalid = "operator verifier revocation idempotency cache invalid; nothing was replayed"
 	operatorVerifierRevokeRejectPrefix = "operator verifier revocation rejection code="
 )
 
@@ -132,14 +132,14 @@ func loadOperatorVerifierRevocationTarget(q operatorRowQuerier, verifierID strin
  FROM verifiers WHERE verifier_id=?`, verifierID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Verifier{}, operatorVerifierRevocationImpact{}, operatorError(
-			OperatorCodeVerifierNotFound, "找不到這個 verifier")
+			OperatorCodeVerifierNotFound, "Verifier not found.")
 	}
 	if err != nil {
 		return Verifier{}, operatorVerifierRevocationImpact{}, fmt.Errorf("store: load verifier revocation target: %w", err)
 	}
 	if verifier.RevokedAt != nil {
 		return Verifier{}, operatorVerifierRevocationImpact{}, operatorError(
-			OperatorCodeVerifierAlreadyRevoked, "這個 verifier 已經撤銷過了")
+			OperatorCodeVerifierAlreadyRevoked, "This verifier is already revoked.")
 	}
 	impact, err := operatorVerifierRevocationImpactFor(q, verifierID)
 	if err != nil {
@@ -202,19 +202,19 @@ func operatorVerifierRevokeOperation(verifierID string) string {
 func canonicalOperatorVerifierRevocationRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeVerifierNotFound:
-		return "找不到這個 verifier", true
+		return "Verifier not found.", true
 	case OperatorCodeVerifierAlreadyRevoked:
-		return "這個 verifier 已經撤銷過了", true
+		return "This verifier is already revoked.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodeVerifierPreviewStale:
-		return "preview_digest 與這個 verifier 目前的狀態不符；請重新預覽", true
+		return "preview_digest no longer matches this verifier's state. Preview again.", true
 	case OperatorCodePreconditionRequired:
-		return "expected_revision 不可省略", true
+		return "expected_revision is required.", true
 	case OperatorCodePreconditionFailed:
-		return "expected_revision 與這個 verifier 目前的 revision 不符；請重新讀取", true
+		return "expected_revision does not match this verifier's revision. Reload the verifier.", true
 	case OperatorCodeConfirmationMismatch:
-		return "confirm_display_name 必須與這個 verifier 的 display_name 完全一致", true
+		return "confirm_display_name must match this verifier's display_name exactly.", true
 	default:
 		return "", false
 	}
@@ -223,28 +223,36 @@ func canonicalOperatorVerifierRevocationRejectionDetail(code string) (string, bo
 func historicalOperatorVerifierRevocationRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeVerifierNotFound:
-		return "原 request 當時找不到這個 verifier", true
+		return "The original request's verifier was not found.", true
 	case OperatorCodeVerifierAlreadyRevoked:
-		return "原 request 當時這個 verifier 已經撤銷", true
+		return "The original request's verifier was already revoked.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request had no preview_digest.", true
 	case OperatorCodeVerifierPreviewStale:
-		return "原 request 的 preview_digest 不符合當時的 verifier 狀態", true
+		return "The original request's preview_digest did not match the verifier's state of the time.", true
 	case OperatorCodePreconditionRequired:
-		return "原 request 當時缺少必要的 expected_revision", true
+		return "The original request had no expected_revision.", true
 	case OperatorCodePreconditionFailed:
-		return "原 request 的 expected_revision 不符合當時的 revision", true
+		return "The original request's expected_revision did not match the revision of the time.", true
 	case OperatorCodeConfirmationMismatch:
-		return "原 request 的 confirm_display_name 與當時的 display_name 不符", true
+		return "The original request's confirm_display_name did not match the display_name of the time.", true
 	default:
 		return "", false
 	}
 }
 
 func operatorVerifierRevocationSuccessDetail(receipt operatorVerifierRevocationReceipt) string {
-	return fmt.Sprintf("verifier_id=%s，kind=%s，failure_domain=%s，revision=%d→%d，evidence_rows=%d，jobs_losing_only_producer=%d，registry_row_retained=true，evidence_retained=true",
-		receipt.VerifierID, receipt.Kind, receipt.FailureDomain,
-		receipt.PreviousRevision, receipt.Revision, receipt.EvidenceRows, receipt.JobsLosingOnlyProducer)
+	return verifierRevocationSuccessLine(receipt, ", ")
+}
+
+func verifierRevocationSuccessLine(receipt operatorVerifierRevocationReceipt, separator string) string {
+	return strings.Join([]string{
+		"verifier_id=" + receipt.VerifierID, "kind=" + receipt.Kind, "failure_domain=" + receipt.FailureDomain,
+		fmt.Sprintf("revision=%d→%d", receipt.PreviousRevision, receipt.Revision),
+		fmt.Sprintf("evidence_rows=%d", receipt.EvidenceRows),
+		fmt.Sprintf("jobs_losing_only_producer=%d", receipt.JobsLosingOnlyProducer),
+		"registry_row_retained=true", "evidence_retained=true",
+	}, separator)
 }
 
 // ApplyOperatorVerifierRevocation commits the revocation, receipt, idempotency
@@ -259,11 +267,11 @@ func (s *Store) ApplyOperatorVerifierRevocation(req OperatorVerifierRevocationRe
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorVerifierRevocationResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorVerifierRevocationResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	audit := req.Audit
@@ -298,7 +306,7 @@ func (s *Store) ApplyOperatorVerifierRevocation(req OperatorVerifierRevocationRe
 		if !ok {
 			return OperatorVerifierRevocationResult{}, errors.New("store: invalid verifier revocation rejection code")
 		}
-		storedDetail := truncAudit(operatorVerifierRevokeRejectPrefix+code+"；"+detail, auditMaxReason)
+		storedDetail := rejectionEvidence(operatorVerifierRevokeRejectPrefix, code, detail)
 		audit.OK, audit.Detail = false, storedDetail
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorVerifierRevocationResult{}, fmt.Errorf("store: record verifier revocation rejection audit: %w", err)
@@ -407,8 +415,8 @@ func (s *Store) replayOperatorVerifierRevocation(tx dbTx, req OperatorVerifierRe
 ) (OperatorVerifierRevocationResult, error) {
 	if cached.Operation != operatorVerifierRevokeOperation(req.VerifierID) ||
 		cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
-		audit.OK, audit.Detail = false, "idempotency conflict："+detail
+		detail := idempotencyConflictDetail
+		audit.OK, audit.Detail = false, idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorVerifierRevocationResult{}, fmt.Errorf("store: record verifier revocation conflict audit: %w", err)
 		}
@@ -422,8 +430,8 @@ func (s *Store) replayOperatorVerifierRevocation(tx dbTx, req OperatorVerifierRe
 	if cached.Outcome == "rejected" {
 		historical, allowed := historicalOperatorVerifierRevocationRejectionDetail(cached.ErrorCode.String)
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!allowed || !strings.HasPrefix(cached.ErrorDetail.String,
-			operatorVerifierRevokeRejectPrefix+cached.ErrorCode.String+"；") ||
+			!allowed || !rejectionEvidenceNamesCode(cached.ErrorDetail.String,
+			operatorVerifierRevokeRejectPrefix, cached.ErrorCode.String) ||
 			!canonicalOperatorEnrollCacheTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorVerifierRevocationCache(tx, audit)
 		}
@@ -435,7 +443,7 @@ func (s *Store) replayOperatorVerifierRevocation(tx dbTx, req OperatorVerifierRe
 			return s.rejectInvalidOperatorVerifierRevocationCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorVerifierRevocationResult{}, fmt.Errorf("store: record rejected verifier revocation replay audit: %w", err)
 		}
@@ -466,7 +474,7 @@ func (s *Store) replayOperatorVerifierRevocation(tx dbTx, req OperatorVerifierRe
 	}
 	audit.Subject = receipt.DisplayName
 	audit.OK = true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "沒有再次撤銷；credential 自原判決起就已失效，名冊列與既有證據都還在"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "not revoked again; the credential has been invalid since the original decision, and the registry row and its evidence remain"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorVerifierRevocationResult{}, fmt.Errorf("store: record successful verifier revocation replay audit: %w", err)
 	}
@@ -572,10 +580,10 @@ func validateOperatorVerifierRevocationSuccessEvidence(tx dbTx,
 	err = tx.QueryRow(`SELECT COUNT(*) FROM audit_log
 	 WHERE action=? AND machine_id IS NULL AND subject=? AND COALESCE(reason,'')=?
 	   AND idempotency_key=? AND request_digest=? AND at=? AND outcome='ok'
-	   AND COALESCE(detail,'')=?`,
+	   AND COALESCE(detail,'') IN (?,?)`,
 		string(AuditVerifierRevoke), truncAudit(receipt.DisplayName, auditMaxReason),
-		truncReason(req.Reason), req.IdempotencyKey, req.RequestDigest,
-		fmtTime(receipt.RevokedAt), operatorVerifierRevocationSuccessDetail(receipt)).Scan(&count)
+		truncReason(req.Reason), req.IdempotencyKey, req.RequestDigest, fmtTime(receipt.RevokedAt),
+		operatorVerifierRevocationSuccessDetail(receipt), legacyVerifierRevocationSuccessDetail(receipt)).Scan(&count)
 	if err != nil {
 		return false, err
 	}

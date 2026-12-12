@@ -20,7 +20,7 @@ const (
 
 	operatorEnrollTokenRevocationVersion         = "v1"
 	operatorEnrollTokenRevocationOperationPrefix = "enrollment-token-revocation:v1:"
-	operatorEnrollTokenRevocationCacheInvalid    = "operator enrollment token revocation idempotency cache invalid；未回放結果"
+	operatorEnrollTokenRevocationCacheInvalid    = "operator enrollment token revocation idempotency cache invalid; nothing was replayed"
 	operatorEnrollTokenRevocationRejectPrefix    = "operator enrollment token revocation rejection code="
 )
 
@@ -153,14 +153,14 @@ func loadOperatorPendingEnrollToken(q operatorRowQuerier, machineID string, now 
 		&machineName, &tokenHash, &tokenName, &createdRaw, &expiresRaw, &pendingCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return operatorPendingEnrollTokenIdentity{}, operatorError(
-			OperatorCodeMachineNotFound, "找不到這台機器")
+			OperatorCodeMachineNotFound, "Machine not found.")
 	}
 	if err != nil {
 		return operatorPendingEnrollTokenIdentity{}, fmt.Errorf("store: inspect pending operator enrollment token: %w", err)
 	}
 	if pendingCount == 0 && tokenHash == "" {
 		return operatorPendingEnrollTokenIdentity{}, operatorError(
-			OperatorCodeEnrollTokenNotPending, "這台機器沒有尚未兌換的 enroll token")
+			OperatorCodeEnrollTokenNotPending, "This machine has no enrollment ticket waiting to be redeemed.")
 	}
 	// Issuance currently creates one registry row per ticket, but the schema did
 	// not historically enforce that invariant. Never delete one selected row
@@ -224,8 +224,12 @@ func operatorEnrollTokenRevocationOperation(machineID string) string {
 }
 
 func operatorEnrollTokenRevocationSuccessDetail(receipt operatorEnrollTokenRevocationReceipt) string {
-	return fmt.Sprintf("pending enroll token revoked；token_created_at=%s token_expires_at=%s registry_retained=true denominator_delta=0 active_agent_credential_affected=false",
-		fmtTime(receipt.TokenCreatedAt), fmtTime(receipt.TokenExpiresAt))
+	return enrollTokenRevocationSuccessLine(receipt, "; ")
+}
+
+func enrollTokenRevocationSuccessLine(receipt operatorEnrollTokenRevocationReceipt, separator string) string {
+	return fmt.Sprintf("pending enroll token revoked%stoken_created_at=%s token_expires_at=%s registry_retained=true denominator_delta=0 active_agent_credential_affected=false",
+		separator, fmtTime(receipt.TokenCreatedAt), fmtTime(receipt.TokenExpiresAt))
 }
 
 // ApplyOperatorEnrollTokenRevocation commits the exact token DELETE, durable
@@ -240,11 +244,11 @@ func (s *Store) ApplyOperatorEnrollTokenRevocation(req OperatorEnrollTokenRevoca
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" || len(req.IdempotencyKey) > 200 {
 		return OperatorEnrollTokenRevocationResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略且最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorEnrollTokenRevocationResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	audit := req.Audit
@@ -280,7 +284,7 @@ func (s *Store) ApplyOperatorEnrollTokenRevocation(req OperatorEnrollTokenRevoca
 		if !ok {
 			return OperatorEnrollTokenRevocationResult{}, errors.New("store: invalid enrollment token revocation rejection code")
 		}
-		storedDetail := truncAudit(operatorEnrollTokenRevocationRejectPrefix+code+"；"+detail, auditMaxReason)
+		storedDetail := rejectionEvidence(operatorEnrollTokenRevocationRejectPrefix, code, detail)
 		audit.OK, audit.Detail = false, storedDetail
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollTokenRevocationResult{}, fmt.Errorf("store: record enrollment token revocation rejection audit: %w", err)
@@ -365,13 +369,13 @@ func (s *Store) ApplyOperatorEnrollTokenRevocation(req OperatorEnrollTokenRevoca
 func canonicalOperatorEnrollTokenRevocationRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeMachineNotFound:
-		return "找不到這台機器", true
+		return "Machine not found.", true
 	case OperatorCodeEnrollTokenNotPending:
-		return "這台機器沒有尚未兌換的 enroll token", true
+		return "This machine has no enrollment ticket waiting to be redeemed.", true
 	case OperatorCodePreviewRequired:
-		return "preview_digest 不可省略；請先重新預覽", true
+		return "preview_digest is required. Preview again.", true
 	case OperatorCodePreviewStale:
-		return "preview_digest 與目前的 pending enroll token 或 revocation policy 不符；請重新預覽", true
+		return "preview_digest no longer matches the pending enrollment ticket or the revocation policy. Preview again.", true
 	default:
 		return "", false
 	}
@@ -380,13 +384,13 @@ func canonicalOperatorEnrollTokenRevocationRejectionDetail(code string) (string,
 func historicalOperatorEnrollTokenRevocationRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeMachineNotFound:
-		return "原 request 指定的 machine 當時不存在", true
+		return "The original request's machine did not exist.", true
 	case OperatorCodeEnrollTokenNotPending:
-		return "原 request 指定的 machine 當時沒有尚未兌換的 enroll token", true
+		return "The original request's machine had no enrollment ticket waiting to be redeemed.", true
 	case OperatorCodePreviewRequired:
-		return "原 request 當時缺少必要的 preview_digest", true
+		return "The original request had no preview_digest.", true
 	case OperatorCodePreviewStale:
-		return "原 request 的 preview_digest 不符合當時的 ticket 或 policy", true
+		return "The original request's preview_digest did not match the ticket or policy of the time.", true
 	default:
 		return "", false
 	}
@@ -408,9 +412,9 @@ func (s *Store) replayOperatorEnrollTokenRevocation(tx dbTx,
 ) (OperatorEnrollTokenRevocationResult, error) {
 	wantOperation := operatorEnrollTokenRevocationOperation(req.MachineID)
 	if cached.Operation != wantOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
+		detail := idempotencyConflictDetail
 		audit.OK = false
-		audit.Detail = "idempotency conflict：" + detail
+		audit.Detail = idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollTokenRevocationResult{}, fmt.Errorf("store: record revocation idempotency conflict audit: %w", err)
 		}
@@ -424,8 +428,8 @@ func (s *Store) replayOperatorEnrollTokenRevocation(tx dbTx,
 	if cached.Outcome == "rejected" {
 		historical, allowed := historicalOperatorEnrollTokenRevocationRejectionDetail(cached.ErrorCode.String)
 		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid || !allowed ||
-			!strings.HasPrefix(cached.ErrorDetail.String,
-				operatorEnrollTokenRevocationRejectPrefix+cached.ErrorCode.String+"；") ||
+			!rejectionEvidenceNamesCode(cached.ErrorDetail.String,
+				operatorEnrollTokenRevocationRejectPrefix, cached.ErrorCode.String) ||
 			!canonicalOperatorEnrollCacheTime(cached.CreatedAt) {
 			return s.rejectInvalidOperatorEnrollTokenRevocationCache(tx, audit)
 		}
@@ -437,7 +441,7 @@ func (s *Store) replayOperatorEnrollTokenRevocation(tx dbTx,
 			return s.rejectInvalidOperatorEnrollTokenRevocationCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + historical
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollTokenRevocationResult{}, fmt.Errorf("store: record revocation rejection replay audit: %w", err)
 		}
@@ -466,7 +470,7 @@ func (s *Store) replayOperatorEnrollTokenRevocation(tx dbTx,
 	audit.MachineID = receipt.MachineID
 	audit.Subject = receipt.DisplayName
 	audit.OK = true
-	audit.Detail = OperatorIdempotencyReplayPrefix + "原 pending enrollment ticket 已撤銷；沒有再次刪除 pending enrollment ticket；active agent credential 未受影響"
+	audit.Detail = OperatorIdempotencyReplayPrefix + "the pending enrollment ticket was already revoked and was not deleted again; the active agent credential is unaffected"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorEnrollTokenRevocationResult{}, fmt.Errorf("store: record revocation success replay audit: %w", err)
 	}
@@ -523,10 +527,10 @@ func validateOperatorEnrollTokenRevocationSuccessEvidence(tx dbTx,
 	err := tx.QueryRow(`SELECT COUNT(*) FROM audit_log
 	 WHERE action=? AND machine_id=? AND subject=? AND COALESCE(reason,'')=?
 	   AND idempotency_key=? AND request_digest=? AND at=? AND outcome='ok'
-	   AND COALESCE(detail,'')=?`, string(AuditRevokeToken), receipt.MachineID,
+	   AND COALESCE(detail,'') IN (?,?)`, string(AuditRevokeToken), receipt.MachineID,
 		truncAudit(receipt.DisplayName, auditMaxReason), truncReason(req.Reason),
 		req.IdempotencyKey, req.RequestDigest, fmtTime(receipt.RevokedAt),
-		operatorEnrollTokenRevocationSuccessDetail(receipt)).Scan(&auditCount)
+		operatorEnrollTokenRevocationSuccessDetail(receipt), legacyEnrollTokenRevocationSuccessDetail(receipt)).Scan(&auditCount)
 	return auditCount == 1, err
 }
 

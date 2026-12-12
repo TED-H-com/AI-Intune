@@ -209,24 +209,28 @@ func validateEnrollmentLimitIntent(set bool, maxMachines int) error {
 		return nil
 	}
 	if maxMachines < 0 || maxMachines > MaxEnrollmentLimitMachines {
-		return operatorError(OperatorCodeEnrollmentLimitInvalid,
-			fmt.Sprintf("上限必須介於 0 與 %d 之間", MaxEnrollmentLimitMachines))
+		return enrollmentLimitRejection(OperatorCodeEnrollmentLimitInvalid)
 	}
 	return nil
 }
 
-func canonicalEnrollmentLimitRejection(code, detail string) bool {
+func enrollmentLimitRejection(code string) *OperatorRequestError {
+	detail, _ := canonicalEnrollmentLimitRejectionDetail(code)
+	return operatorError(code, detail)
+}
+
+func canonicalEnrollmentLimitRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeEnrollmentLimitInvalid:
-		return detail == fmt.Sprintf("上限必須介於 0 與 %d 之間", MaxEnrollmentLimitMachines)
+		return fmt.Sprintf("The limit must be between 0 and %d.", MaxEnrollmentLimitMachines), true
 	case OperatorCodeReasonRequired:
-		return detail == "reason 不可省略，最多 500 bytes"
+		return "reason is required and must be at most 500 characters.", true
 	case OperatorCodeEnrollmentLimitPreviewStale:
-		return detail == "上限已經被別人改過；請重新預覽"
+		return "Someone else changed the limit. Preview again.", true
 	case OperatorCodePreconditionFailed:
-		return detail == "上限 revision 已變更；請重新預覽"
+		return "The limit revision changed. Reload the limit, then preview again.", true
 	default:
-		return false
+		return "", false
 	}
 }
 
@@ -246,15 +250,15 @@ func (s *Store) ApplyOperatorEnrollmentLimit(req OperatorEnrollmentLimitRequest)
 
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return OperatorEnrollmentLimitResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 不可省略")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required.")
 	}
 	if len(req.IdempotencyKey) > 200 {
 		return OperatorEnrollmentLimitResult{}, operatorError(
-			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key 最多 200 bytes")
+			OperatorCodeIdempotencyKeyRequired, "Idempotency-Key must be at most 200 bytes.")
 	}
 	if req.RequestDigest == "" {
 		return OperatorEnrollmentLimitResult{}, operatorError(
-			OperatorCodeRequestDigestRequired, "request body digest 不可省略")
+			OperatorCodeRequestDigestRequired, "The request body digest is required.")
 	}
 
 	audit := req.Audit
@@ -284,8 +288,9 @@ func (s *Store) ApplyOperatorEnrollmentLimit(req OperatorEnrollmentLimitRequest)
 		return OperatorEnrollmentLimitResult{}, fmt.Errorf("store: inspect enrollment limit idempotency key: %w", err)
 	}
 
-	reject := func(code, detail string) (OperatorEnrollmentLimitResult, error) {
-		if !canonicalEnrollmentLimitRejection(code, detail) {
+	reject := func(code string) (OperatorEnrollmentLimitResult, error) {
+		detail, ok := canonicalEnrollmentLimitRejectionDetail(code)
+		if !ok {
 			return OperatorEnrollmentLimitResult{}, errors.New("store: invalid enrollment limit rejection")
 		}
 		audit.OK, audit.Detail = false, detail
@@ -311,11 +316,11 @@ func (s *Store) ApplyOperatorEnrollmentLimit(req OperatorEnrollmentLimitRequest)
 		if !errors.As(validationErr, &rejection) {
 			return OperatorEnrollmentLimitResult{}, validationErr
 		}
-		return reject(rejection.Code, rejection.Detail)
+		return reject(rejection.Code)
 	}
 	reason := strings.TrimSpace(req.Reason)
 	if reason == "" || len([]rune(reason)) > 500 {
-		return reject(OperatorCodeReasonRequired, "reason 不可省略，最多 500 bytes")
+		return reject(OperatorCodeReasonRequired)
 	}
 
 	current, err := enrollmentLimitState(tx)
@@ -323,11 +328,11 @@ func (s *Store) ApplyOperatorEnrollmentLimit(req OperatorEnrollmentLimitRequest)
 		return OperatorEnrollmentLimitResult{}, err
 	}
 	if req.ExpectedRevision != current.Revision {
-		return reject(OperatorCodePreconditionFailed, "上限 revision 已變更；請重新預覽")
+		return reject(OperatorCodePreconditionFailed)
 	}
 	if req.PreviewDigest == "" ||
 		req.PreviewDigest != EnrollmentLimitPreviewDigest(current, req.Set, req.MaxMachines) {
-		return reject(OperatorCodeEnrollmentLimitPreviewStale, "上限已經被別人改過；請重新預覽")
+		return reject(OperatorCodeEnrollmentLimitPreviewStale)
 	}
 
 	// ⚠ 取消上限也是一次寫入，不是刪除：revision 只會往前走，而「誰把上限拿掉、
@@ -384,8 +389,8 @@ func (s *Store) replayOperatorEnrollmentLimit(tx dbTx, req OperatorEnrollmentLim
 	audit AuditEntry, cached operatorCachedRequest,
 ) (OperatorEnrollmentLimitResult, error) {
 	if cached.Operation != operatorEnrollmentLimitOperation || cached.Digest != req.RequestDigest {
-		detail := "idempotency key 已被不同的 operation 或 canonical request body 使用"
-		audit.OK, audit.Detail = false, "idempotency conflict："+detail
+		detail := idempotencyConflictDetail
+		audit.OK, audit.Detail = false, idempotencyConflictAudit
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollmentLimitResult{}, err
 		}
@@ -397,13 +402,14 @@ func (s *Store) replayOperatorEnrollmentLimit(tx dbTx, req OperatorEnrollmentLim
 		return OperatorEnrollmentLimitResult{}, rejection
 	}
 	if cached.Outcome == "rejected" {
-		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid ||
-			!canonicalEnrollmentLimitRejection(cached.ErrorCode.String, cached.ErrorDetail.String) ||
+		canonical, ok := canonicalEnrollmentLimitRejectionDetail(cached.ErrorCode.String)
+		if !cached.ErrorCode.Valid || !cached.ErrorDetail.Valid || cached.ResponseJSON.Valid || !ok ||
+			!storedSentenceIs(cached.ErrorDetail.String, canonical) ||
 			!canonicalOperatorEnrollCacheTime(cached.CreatedAt) {
 			return s.rejectInvalidEnrollmentLimitCache(tx, audit)
 		}
 		audit.OK = false
-		audit.Detail = OperatorIdempotencyReplayPrefix + "原判決：" + cached.ErrorDetail.String
+		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + canonical
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return OperatorEnrollmentLimitResult{}, err
 		}
@@ -411,7 +417,7 @@ func (s *Store) replayOperatorEnrollmentLimit(tx dbTx, req OperatorEnrollmentLim
 			return OperatorEnrollmentLimitResult{}, err
 		}
 		return OperatorEnrollmentLimitResult{}, &OperatorRequestError{
-			Code: cached.ErrorCode.String, Detail: cached.ErrorDetail.String,
+			Code: cached.ErrorCode.String, Detail: canonical,
 			Replayed: true, Audited: true,
 		}
 	}
@@ -432,7 +438,7 @@ func (s *Store) replayOperatorEnrollmentLimit(tx dbTx, req OperatorEnrollmentLim
 	if err != nil {
 		return OperatorEnrollmentLimitResult{}, err
 	}
-	audit.OK, audit.Detail = true, OperatorIdempotencyReplayPrefix+"沒有再次變更註冊上限"
+	audit.OK, audit.Detail = true, OperatorIdempotencyReplayPrefix+"the enrollment limit was not changed again"
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorEnrollmentLimitResult{}, err
 	}
@@ -446,7 +452,7 @@ func (s *Store) replayOperatorEnrollmentLimit(tx dbTx, req OperatorEnrollmentLim
 }
 
 func (s *Store) rejectInvalidEnrollmentLimitCache(tx dbTx, audit AuditEntry) (OperatorEnrollmentLimitResult, error) {
-	detail := "enrollment limit idempotency cache invalid；未回放結果"
+	detail := "enrollment limit idempotency cache invalid; nothing was replayed"
 	audit.OK, audit.Detail = false, detail
 	if err := s.recordAuditTx(tx, audit); err != nil {
 		return OperatorEnrollmentLimitResult{}, err
@@ -461,28 +467,33 @@ func (s *Store) rejectInvalidEnrollmentLimitCache(tx dbTx, audit AuditEntry) (Op
 
 func enrollmentLimitSubject(set bool, maxMachines int) string {
 	if !set {
-		return "取消上限"
+		return "no limit"
 	}
-	return fmt.Sprintf("上限 %d 台", maxMachines)
+	return "limit " + machineCount(maxMachines)
+}
+
+// machineCount says how many machines, as "1 machine" or "3 machines".
+func machineCount(count int) string {
+	if count == 1 {
+		return "1 machine"
+	}
+	return fmt.Sprintf("%d machines", count)
 }
 
 func enrollmentLimitSuccessAuditDetail(receipt operatorEnrollmentLimitReceipt) string {
-	previous := "原本沒有上限"
+	previous := "no limit"
 	if receipt.PreviousSet {
-		previous = fmt.Sprintf("原本上限 %d 台", receipt.PreviousMax)
+		previous = "limit " + machineCount(receipt.PreviousMax)
 	}
-	now := "取消上限"
-	if receipt.Set {
-		now = fmt.Sprintf("上限 %d 台", receipt.MaxMachines)
-	}
-	return truncAudit(fmt.Sprintf("%s；改成%s（revision %d）", previous, now, receipt.Revision), auditMaxReason)
+	return truncAudit(fmt.Sprintf("%s before; now %s (revision %d)", previous,
+		enrollmentLimitSubject(receipt.Set, receipt.MaxMachines), receipt.Revision), auditMaxReason)
 }
 
 // enrollmentLimitReachedDetail 講的是這個判決當下的事實，不是一句通則。
 //
 // 兩個下一步都是操作員自己做得到的：退役一台不用的，或把上限調高。
 func enrollmentLimitReachedDetail(limit EnrollmentLimitState) string {
-	return fmt.Sprintf("名冊上已有 %d 台（不含已退役 %d 台），上限 %d 台；"+
-		"請先退役不用的機器，或把上限調高",
-		limit.InDenominator, limit.Retired, limit.MaxMachines)
+	return fmt.Sprintf("The registry has %s (not counting %d retired) and the limit is %d. "+
+		"Retire a machine you no longer use, or raise the limit.",
+		machineCount(limit.InDenominator), limit.Retired, limit.MaxMachines)
 }

@@ -287,6 +287,9 @@ var messages = map[string]message{
 	"signins.refusal.target_missing":  {"This sign-in target is gone. Refresh the page.", "找不到這個登入目標，請重新整理頁面。"},
 	"signins.refusal.ended":           {"This sign-in has ended, or its code was already sent.", "這個登入已結束，或代碼已經送出。"},
 
+	// Store refusals the console shows in both languages.
+	"store.refusal.bad_lifecycle": {"A device can only be set to Active or Retired. Choose one of them and preview again.", "機器只能設為使用中或已退役；請擇一後重新預覽。"},
+
 	// Device enrollment: enrollment.html.
 	"enrollment.heading":                   {"Device enrollment", "裝置註冊"},
 	"enrollment.summary":                   {"Create enrollment tickets, download agent packages, and bring new devices under management.", "建立註冊票證、下載代理程式安裝套件，並將新裝置加入管理。"},

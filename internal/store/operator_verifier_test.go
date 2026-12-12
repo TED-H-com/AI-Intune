@@ -852,8 +852,8 @@ func TestRevokingAnAlreadyRevokedVerifierIsRefusedAndRecorded(t *testing.T) {
 	if !replayed.Replayed || !replayed.Audited {
 		t.Fatalf("replayed rejection replayed=%t audited=%t", replayed.Replayed, replayed.Audited)
 	}
-	if replayed.Detail != "原 request 當時這個 verifier 已經撤銷" {
-		t.Fatalf("replayed rejection detail=%q want %q", replayed.Detail, "原 request 當時這個 verifier 已經撤銷")
+	if replayed.Detail != "The original request's verifier was already revoked." {
+		t.Fatalf("replayed rejection detail=%q want %q", replayed.Detail, "The original request's verifier was already revoked.")
 	}
 }
 
@@ -867,7 +867,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "找不到 verifier",
 		code:        OperatorCodeVerifierNotFound,
-		want:        "找不到這個 verifier",
+		want:        "Verifier not found.",
 		consequence: "漂成過去式之後，operator 會以為「那時沒有、現在也許有了」，換一把 key 再送一次撤銷；這個 id 現在仍然不存在，他會在一個不存在的目標上反覆重試，而不是回頭查自己是不是打錯 id。",
 		breakRequest: func(_ *testing.T, _ *Store, request *OperatorVerifierRevocationRequest) {
 			request.VerifierID = "verifier-does-not-exist"
@@ -876,7 +876,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "verifier 已經撤銷",
 		code:        OperatorCodeVerifierAlreadyRevoked,
-		want:        "這個 verifier 已經撤銷過了",
+		want:        "This verifier is already revoked.",
 		consequence: "漂成過去式之後，operator 會去翻一筆他從來沒送出過的前次 request，或把這次拒絕當成重放快取；這其實是這把 key 第一次出現。",
 		breakRequest: func(t *testing.T, st *Store, request *OperatorVerifierRevocationRequest) {
 			first := *request
@@ -889,7 +889,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "缺少 preview digest",
 		code:        OperatorCodePreviewRequired,
-		want:        "preview_digest 不可省略；請先重新預覽",
+		want:        "preview_digest is required. Preview again.",
 		consequence: "「請先重新預覽」這個現在該做的下一步消失之後，operator 不知道要去按預覽，他會去查當時那筆 request 的內容。",
 		breakRequest: func(_ *testing.T, _ *Store, request *OperatorVerifierRevocationRequest) {
 			request.PreviewDigest = ""
@@ -898,7 +898,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "preview digest 已過期",
 		code:        OperatorCodeVerifierPreviewStale,
-		want:        "preview_digest 與這個 verifier 目前的狀態不符；請重新預覽",
+		want:        "preview_digest no longer matches this verifier's state. Preview again.",
 		consequence: "「與目前的狀態不符」變成「不符合當時的狀態」之後，operator 會以為手上這份 digest 對現在也許還有效，換一把 key 用同一份過期 digest 再送一次。",
 		breakRequest: func(_ *testing.T, _ *Store, request *OperatorVerifierRevocationRequest) {
 			request.PreviewDigest = "sha256:stale"
@@ -907,7 +907,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "缺少 expected revision",
 		code:        OperatorCodePreconditionRequired,
-		want:        "expected_revision 不可省略",
+		want:        "expected_revision is required.",
 		consequence: "「expected_revision 不可省略」這句講的是現在這筆 request 缺欄位；講成過去式，operator 會去補一筆舊 request 的欄位，而不是把欄位加進手上這一筆。",
 		breakRequest: func(_ *testing.T, _ *Store, request *OperatorVerifierRevocationRequest) {
 			request.ExpectedRevision = nil
@@ -916,7 +916,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "expected revision 不符",
 		code:        OperatorCodePreconditionFailed,
-		want:        "expected_revision 與這個 verifier 目前的 revision 不符；請重新讀取",
+		want:        "expected_revision does not match this verifier's revision. Reload the verifier.",
 		consequence: "「與目前的 revision 不符；請重新讀取」變成「不符合當時的 revision」之後，operator 會用同一個舊 revision 換一把 key 再送，而不是重讀現在的 revision。",
 		breakRequest: func(_ *testing.T, _ *Store, request *OperatorVerifierRevocationRequest) {
 			wrongRevision := *request.ExpectedRevision + 1
@@ -926,7 +926,7 @@ var verifierRevocationRefusalCases = []struct {
 	{
 		name:        "確認名稱不符",
 		code:        OperatorCodeConfirmationMismatch,
-		want:        "confirm_display_name 必須與這個 verifier 的 display_name 完全一致",
+		want:        "confirm_display_name must match this verifier's display_name exactly.",
 		consequence: "「必須與這個 verifier 的 display_name 完全一致」變成「與當時的 display_name 不符」之後，operator 會以為名字後來被改過，去查改名紀錄，而不是把現在這台的 display_name 抄對。",
 		breakRequest: func(_ *testing.T, _ *Store, request *OperatorVerifierRevocationRequest) {
 			request.ConfirmDisplayName = "不是這個名字"
@@ -959,8 +959,10 @@ func TestAFirstVerifierRevocationRefusalNeverSpeaksOfAnEarlierRequest(t *testing
 	for _, tc := range verifierRevocationRefusalCases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, _ := canonicalOperatorVerifierRevocationRejectionDetail(tc.code)
-			if strings.Contains(got, "原 request") {
-				t.Errorf("%s 的 canonical 文案是 %q，預期不含 %q —— %s", tc.code, got, "原 request", consequence)
+			for _, replayOnly := range []string{"原 request", "original request"} {
+				if strings.Contains(got, replayOnly) {
+					t.Errorf("%s 的 canonical 文案是 %q，預期不含 %q —— %s", tc.code, got, replayOnly, consequence)
+				}
 			}
 		})
 	}

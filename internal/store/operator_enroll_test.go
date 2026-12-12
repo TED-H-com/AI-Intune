@@ -306,7 +306,7 @@ func TestOperatorEnrollTokenReplayNeverReturnsSecretOrCreatesSecondMachine(t *te
 	}
 	entries, err := st.Audit(first.MachineID, 10)
 	if err != nil || len(entries) != 2 || !entries[0].IsOperatorReplay() ||
-		!strings.Contains(entries[0].Detail, "明文不會重顯") {
+		!strings.Contains(entries[0].Detail, "secret is not shown again") {
 		t.Fatalf("replay audit=%+v err=%v", entries, err)
 	}
 }

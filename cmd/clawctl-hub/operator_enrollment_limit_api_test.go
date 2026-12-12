@@ -190,7 +190,7 @@ func TestOperatorEnrollmentLimitBlocksTheEnrollTokenAPI(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("到上限還開得了票，或狀態碼講錯了：status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	for _, want := range []string{store.OperatorCodeEnrollmentLimitReached, "上限", "退役"} {
+	for _, want := range []string{store.OperatorCodeEnrollmentLimitReached, "the limit is 1", "Retire"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("被擋的回應少了 %q：%s", want, rec.Body.String())
 		}

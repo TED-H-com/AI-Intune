@@ -1,0 +1,94 @@
+package store
+
+import (
+	"fmt"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
+)
+
+// This file keeps the sentences the Store wrote before its messages were
+// English. Idempotency receipts and audit rows written then still hold them,
+// and a replay compares those rows with what the Store writes. Replay checks
+// accept the current form or the form kept here; nothing writes these any
+// more. The text guard in store_text_test.go skips this file and no other.
+
+// legacyCodeSeparator joined a rejection code and its sentence, and
+// legacyFieldSeparator joined the fields of a success receipt line.
+const (
+	legacyCodeSeparator  = "；"
+	legacyFieldSeparator = "，"
+)
+
+// legacyText maps a sentence the Store writes now to the sentence it wrote for
+// the same decision before.
+var legacyText = map[string]string{
+	// Shared by device sync, diagnostic noop and machine lifecycle.
+	"Machine not found.": "找不到這台機器",
+	"confirm_display_name must match the current display name exactly.":                       "confirm_display_name 必須與目前顯示名稱逐字相同",
+	"preview_digest is required. Preview again.":                                              "preview_digest 不可省略；請先重新預覽",
+	"reason is required and cannot be blank.":                                                 "reason 不可省略或只含空白",
+	"The agent has not reported whether it runs jobs. Preview again after its next check-in.": "agent 尚未回報工作單執行狀態；等待下一次 check-in 後重新預覽",
+	"The agent does not run jobs. Set jobs_enabled to true and restart clawctl-agent.":        "agent 工作單執行未啟用；將 jobs_enabled 設為 true 並重新啟動 clawctl-agent",
+
+	// Device sync.
+	fmt.Sprintf("execution_timeout_seconds must be between %d and %d.",
+		model.DeviceSyncMinTimeoutSeconds, model.DeviceSyncMaxTimeoutSeconds): fmt.Sprintf("execution_timeout_seconds 必須介於 %d 與 %d",
+		model.DeviceSyncMinTimeoutSeconds, model.DeviceSyncMaxTimeoutSeconds),
+	"The machine, its latest check-in, its job occupancy or its device:sync revision changed. Preview again.":       "機器、最新 check-in、工作單占用或 device:sync revision 已變更；請重新預覽",
+	"The machine is retired, so no sync job was created.":                                                           "機器已退役，不建立同步工作單",
+	"The latest check-in does not confirm device-sync v1. Preview again after an agent that supports it checks in.": "最新 check-in 未確認 device-sync v1；等待支援此能力的 agent 回報後重新預覽",
+	"The machine has a job that has not finished. Preview again once it finishes.":                                  "機器已有未終態 job；先讓工作單結束再重新預覽",
+
+	// Diagnostic noop.
+	fmt.Sprintf("execution_timeout_seconds must be between %d and %d.",
+		OperatorDiagnosticNoopMinTimeoutSeconds, OperatorDiagnosticNoopMaxTimeoutSeconds): fmt.Sprintf("execution_timeout_seconds 必須介於 %d 與 %d",
+		OperatorDiagnosticNoopMinTimeoutSeconds, OperatorDiagnosticNoopMaxTimeoutSeconds),
+	"preview_digest no longer matches the machine lifecycle, job occupancy, revision or diagnostic policy. Preview again.": "preview_digest 與目前 machine lifecycle、job occupancy、revision 或 diagnostic policy 不符；請重新預覽",
+	"The machine has a job that has not finished. Run the drill once it finishes.":                                         "機器已有未終態 job；先讓工作單結束再跑 protocol drill",
+	"The machine is retired, so no diagnostic job was created.":                                                            "機器已退役，不建立 diagnostic job",
+	"The machine has never reported, so a diagnostic job cannot reach it.":                                                 "機器從未回報；diagnostic delivery unavailable",
+
+	// Machine lifecycle.
+	"desired_state must be active or retired.":                                                             "desired_state 只接受 active 或 retired",
+	"The lifecycle revision is exhausted or damaged, so it cannot be read or changed.":                     "lifecycle revision 已耗盡或損毀；拒絕讀取或變更",
+	"The machine still has a job that has not finished. Retire it once the job finishes.":                  "機器仍有未終態 job；先讓工作單結束，再退役機器",
+	"The lifecycle revision changed. Reload the machine, then preview again.":                              "lifecycle revision 已改變；請重新讀取機器後再預覽",
+	"expected_revision is required.":                                                                       "expected_revision 不可省略",
+	"preview_digest no longer matches the lifecycle, credentials, tickets, jobs or policy. Preview again.": "preview_digest 與目前 lifecycle、credential、ticket、job 或 policy 不符；請重新預覽",
+
+	// Enrollment limit.
+	fmt.Sprintf("The limit must be between 0 and %d.", MaxEnrollmentLimitMachines): fmt.Sprintf("上限必須介於 0 與 %d 之間", MaxEnrollmentLimitMachines),
+	"reason is required and must be at most 500 characters.":                       "reason 不可省略，最多 500 bytes",
+	"Someone else changed the limit. Preview again.":                               "上限已經被別人改過；請重新預覽",
+	"The limit revision changed. Reload the limit, then preview again.":            "上限 revision 已變更；請重新預覽",
+}
+
+// legacyMachineLifecycleSuccessAuditDetail is the success line of a lifecycle
+// change as the Store wrote it before.
+func legacyMachineLifecycleSuccessAuditDetail(receipt operatorMachineLifecycleReceipt) string {
+	return machineLifecycleSuccessLine(receipt, legacyCodeSeparator)
+}
+
+// legacyEnrollTokenSuccessDetail is the success line of an enrollment ticket
+// as the Store wrote it before.
+func legacyEnrollTokenSuccessDetail(receipt operatorEnrollTokenReceipt) string {
+	return enrollTokenSuccessLine(receipt, legacyFieldSeparator)
+}
+
+// legacyEnrollTokenRevocationSuccessDetail is the success line of a ticket
+// revocation as the Store wrote it before.
+func legacyEnrollTokenRevocationSuccessDetail(receipt operatorEnrollTokenRevocationReceipt) string {
+	return enrollTokenRevocationSuccessLine(receipt, legacyCodeSeparator)
+}
+
+// legacyVerifierSuccessDetail is the success line of a verifier registration
+// as the Store wrote it before.
+func legacyVerifierSuccessDetail(receipt operatorVerifierReceipt) string {
+	return verifierSuccessLine(receipt, legacyFieldSeparator)
+}
+
+// legacyVerifierRevocationSuccessDetail is the success line of a verifier
+// revocation as the Store wrote it before.
+func legacyVerifierRevocationSuccessDetail(receipt operatorVerifierRevocationReceipt) string {
+	return verifierRevocationSuccessLine(receipt, legacyFieldSeparator)
+}

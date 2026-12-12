@@ -1284,7 +1284,7 @@ func TestOperatorDeviceSyncConflictAuditFailurePreservesOriginalDecision(t *test
 	conflict := req
 	conflict.RequestDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	if _, err := st.DB().Exec(`CREATE TRIGGER fail_device_sync_conflict_audit
-		BEFORE INSERT ON audit_log WHEN NEW.detail LIKE 'idempotency conflict：%'
+		BEFORE INSERT ON audit_log WHEN NEW.detail LIKE 'idempotency conflict: %'
 		BEGIN SELECT RAISE(ABORT, 'conflict audit unavailable'); END`); err != nil {
 		t.Fatal(err)
 	}

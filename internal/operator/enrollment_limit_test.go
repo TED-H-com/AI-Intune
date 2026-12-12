@@ -262,7 +262,7 @@ func TestEnrollmentRefusedByTheLimitIsAuditedWithItsCode(t *testing.T) {
 	if !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeEnrollmentLimitReached {
 		t.Fatalf("到上限還開得了票：%v", err)
 	}
-	if !strings.Contains(rejection.Detail, "上限") {
+	if !strings.Contains(rejection.Detail, "the limit is") {
 		t.Fatalf("拒絕的說明沒講上限：%s", rejection.Detail)
 	}
 
