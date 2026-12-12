@@ -72,7 +72,7 @@ func TestUnknownPositionalExitsBeforeDatabaseOrListener(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{name: "first argument typo", argv: []string{"rollback-snapshot", "--help"}, want: "unrecognized command"},
+		{name: "first argument typo", argv: []string{"rollback-snapshot", "--help"}, want: `unrecognized command "rollback-snapshot". Run clawctl-hub --help to list commands and flags`},
 		{name: "positional after serve flags", argv: []string{"--listen", "127.0.0.1:0", "rollback-snapshot", "--help"}, want: "does not accept positional"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,6 +102,41 @@ func TestUnknownPositionalExitsBeforeDatabaseOrListener(t *testing.T) {
 				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("unknown command touched database path %s: %v", path, err)
 				}
+			}
+		})
+	}
+}
+
+func TestHubHelpListsCommandsAndFlagsWithoutOpeningTheDatabase(t *testing.T) {
+	for _, argv := range [][]string{{"--help"}, {"-h"}, {"help"}} {
+		t.Run(argv[0], func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "must-not-exist.sqlite")
+			rawArgs, err := json.Marshal(argv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestUnknownCommandProcessHelper$")
+			cmd.Env = dispatchHelperEnv(dbPath, string(rawArgs))
+			output, runErr := cmd.CombinedOutput()
+			if runErr != nil {
+				t.Fatalf("help exit err=%v, want exit 0\n%s", runErr, output)
+			}
+			for _, want := range []string{
+				"clawctl-hub [flags]",
+				"bootstrap-admin            create the first admin account (Hub stopped)",
+				"enroll-token               create or revoke a machine enrollment token",
+				"notify-check",
+				"Run clawctl-hub COMMAND --help to see its options.",
+				"-listen string",
+			} {
+				if !strings.Contains(string(output), want) {
+					t.Fatalf("help output lacks %q:\n%s", want, output)
+				}
+			}
+			if _, err := os.Stat(dbPath); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("help touched database path %s: %v", dbPath, err)
 			}
 		})
 	}
@@ -247,7 +282,7 @@ func TestConflictingPublicURLExitsBeforeDatabaseOpen(t *testing.T) {
 	if !errors.As(runErr, &exitErr) || exitErr.ExitCode() == 0 {
 		t.Fatalf("conflicting public URL exit err=%v, want a non-zero exit\n%s", runErr, output)
 	}
-	for _, want := range []string{"invalid operator console address configuration", "CLAWCTL_PUBLIC_URL", "does not match"} {
+	for _, want := range []string{"CLAWCTL_PUBLIC_URL does not match --listen. Set CLAWCTL_PUBLIC_URL=http://100.64.200.2:8787 or unset it"} {
 		if !strings.Contains(string(output), want) {
 			t.Fatalf("error does not explain authority conflict; want %q in:\n%s", want, output)
 		}

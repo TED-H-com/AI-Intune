@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -516,7 +517,43 @@ func TestSQLiteSidecarOwnerMismatchIsRejected(t *testing.T) {
 		Uid:   uint32(os.Geteuid()) + 1,
 		Nlink: 1,
 	}
-	if err := validateOwnedRegular("SQLite sidecar", "/ledger-wal", &stat); err == nil || !strings.Contains(err.Error(), "not owned") {
-		t.Fatalf("owner mismatch error = %v", err)
+	name := testUserName(t)
+	want := "/srv/clawctl/clawctl.sqlite-wal is owned by another user. Give the data directory to " + name + ", then start again: sudo chown -R " + name + " /srv/clawctl"
+	if err := validateOwnedRegular("SQLite sidecar", "/srv/clawctl/clawctl.sqlite-wal", &stat); err == nil || err.Error() != want {
+		t.Fatalf("owner mismatch error = %v, want %q", err, want)
 	}
+}
+
+func TestLedgerParentOwnedByAnotherUserNamesTheFix(t *testing.T) {
+	stat := unix.Stat_t{Mode: unix.S_IFDIR | 0o700, Uid: uint32(os.Geteuid()) + 1}
+	name := testUserName(t)
+	want := "data directory /srv/clawctl is owned by another user. Give it to " + name + ", then start again: sudo chown " + name + " /srv/clawctl"
+	if err := validatePrivateParent("/srv/clawctl", &stat); err == nil || err.Error() != want {
+		t.Fatalf("parent owner error = %v, want %q", err, want)
+	}
+}
+
+func TestUnwritableDataDirectoryNamesTheFix(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a mode 0500 directory")
+	}
+	dbPath := privateLedgerPath(t)
+	dir := filepath.Dir(dbPath)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	want := "data directory " + dir + " is not writable. Make it writable, then start again: chmod 700 " + dir
+	if _, err := AcquireWriter(dbPath); err == nil || err.Error() != want {
+		t.Fatalf("unwritable data directory error = %v, want %q", err, want)
+	}
+}
+
+func testUserName(t *testing.T) string {
+	t.Helper()
+	account, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return account.Username
 }
