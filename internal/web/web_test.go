@@ -1734,7 +1734,8 @@ func TestMachinePageDoesNotClaimLingerIsOffWhenItWasNeverMeasured(t *testing.T) 
 		t.Fatalf("寫入未量到 linger 的 identity 觀測失敗：%v", err)
 	}
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
-	if !strings.Contains(body, "<tr><th>linger</th><td>\n      <span class=\"dim\">未知</span>") {
+	lingerRow := "<tr><th>" + mustText(t, navigationLocaleTraditionalChinese, "machine.checkin.linger") + "</th><td>\n      <span class=\"dim\">未知</span>"
+	if !strings.Contains(body, lingerRow) {
 		t.Errorf("未量到 linger 的裝置頁沒有在 linger 欄顯示『未知』；畫面片段對不上：%s", tail(body, 1200))
 	}
 	for _, falseClaim := range []string{"未開啟", "登出時 agent 會停止"} {
@@ -4660,5 +4661,44 @@ func TestLocalSessionBadgeDoesNotClaimTailscaleVerification(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Local account · MFA verified") || strings.Contains(out.String(), "Tailscale verified") {
 		t.Fatal("incorrect local session badge")
+	}
+}
+
+// TestDevicePageOpensOnItsHeadingAndNamesFieldsInWords: the device page starts
+// with the device's own heading, shows the enrollment section only when a
+// ticket is pending, labels OpenClaw and check-in facts in words, and prints
+// report times the way the rest of the console does.
+func TestDevicePageOpensOnItsHeadingAndNamesFieldsInWords(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "polished-device")
+	pendingID, _, err := st.CreateEnrollTokenFor("ticket-pending", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"en", "zh-Hant"} {
+		locale := navigationLocale(tag)
+		body := getInLanguage(t, s, "/machines/"+id, tag)
+		heading := strings.Index(body, "<h1>")
+		profile := strings.Index(body, `aria-label="`+mustText(t, locale, "machine.profile.heading")+`"`)
+		if heading < 0 || profile < 0 || profile < heading {
+			t.Errorf("%s device page shows the profile panel (at %d) before its heading (at %d)", tag, profile, heading)
+		}
+		if strings.Contains(body, `id="action-enrollment"`) {
+			t.Errorf("%s device page of an enrolled device keeps an empty enrollment heading", tag)
+		}
+		for _, id := range []string{"machine.openclaw.task_runs", "machine.openclaw.terminal_outcome", "machine.checkin.linger", "machine.identity.hostname"} {
+			if want := ">" + mustText(t, locale, id) + "</th>"; !strings.Contains(body, want) {
+				t.Errorf("%s device page is missing the row %q", tag, want)
+			}
+		}
+		for _, raw := range []string{">task_runs", ">cron_run_logs", ">terminal_outcome", ">linger</th>", ">hostname</th>", "+0000 UTC"} {
+			if strings.Contains(body, raw) {
+				t.Errorf("%s device page still shows %q", tag, raw)
+			}
+		}
+		pending := getInLanguage(t, s, "/machines/"+pendingID, tag)
+		if want := `<h2 id="action-enrollment" class="section-anchor" tabindex="-1">` + mustText(t, locale, "machine.enrollment.heading") + `</h2>`; !strings.Contains(pending, want) {
+			t.Errorf("%s device page with a pending ticket lacks %q", tag, want)
+		}
 	}
 }

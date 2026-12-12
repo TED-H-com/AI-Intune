@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -1607,6 +1608,52 @@ func TestATransportRejectionNamesAKnownMachineByItsDisplayName(t *testing.T) {
 			if entries[0].Subject != knownDisplayName {
 				t.Errorf("audit subject got=%q，預期等於名冊上的 display name；"+knownSubjectConsequence,
 					entries[0].Subject, tc.label, tc.label)
+			}
+		})
+	}
+}
+
+// TestOperatorListReadsSayHowToRecoverFromARefusedQuery: every paged operator
+// read answers a query the operator service refuses with the same message,
+// naming the list and what to do next, instead of "X filter 或 cursor 不合法".
+func TestOperatorListReadsSayHowToRecoverFromARefusedQuery(t *testing.T) {
+	f := observedOperatorFixture(t)
+	get := func(path string) func() *httptest.ResponseRecorder {
+		return func() *httptest.ResponseRecorder {
+			return operatorRequest(t, f.mux, http.MethodGet, path+"?cursor=bm90LWEtY3Vyc29y", "", "")
+		}
+	}
+	for _, test := range []struct {
+		name    string
+		list    operatorList
+		respond func() *httptest.ResponseRecorder
+	}{
+		{"jobs", operatorListJobs, get("/v1/operator/jobs")},
+		{"machines", operatorListMachines, get("/v1/operator/machines")},
+		{"audit events", operatorListAudit, get("/v1/operator/audit-events")},
+		{"deployments", operatorListDeployments, get("/v1/operator/deployments")},
+		{"updates", operatorListUpdates, get("/v1/operator/updates")},
+		{"artifacts", operatorListArtifacts, get("/v1/operator/artifacts")},
+		{"catalog manifests", operatorListCatalogManifests, get("/v1/operator/catalog-manifests")},
+		{"machine profiles", operatorListMachineProfiles, get("/v1/operator/machine-profiles")},
+		// The changes parser refuses a malformed cursor itself, so the operator
+		// service's own refusal is written directly.
+		{"changes", operatorListChanges, func() *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			writeOperatorChangeReadError(rec, operator.ErrInvalidChangeRead)
+			return rec
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			rec := test.respond()
+			assertAPIError(t, rec, http.StatusBadRequest, "BAD_REQUEST")
+			var got model.APIError
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			want := string(test.list) + "查詢無效：請檢查篩選條件，或移除 cursor 從第一頁重新讀取"
+			if got.Message != want {
+				t.Fatalf("message = %q, want %q", got.Message, want)
 			}
 		})
 	}

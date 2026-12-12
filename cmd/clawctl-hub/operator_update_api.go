@@ -23,7 +23,7 @@ func (h *hub) handleGetOperatorUpdates(w http.ResponseWriter, r *http.Request) {
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).Updates(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidUpdateRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "update filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListUpdates)
 			return
 		}
 		log.Printf("failed to read operator updates: %v", err)

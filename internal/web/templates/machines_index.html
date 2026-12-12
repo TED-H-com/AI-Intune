@@ -1,7 +1,7 @@
 {{define "machines-index.html"}}
 {{$view := .MachineList}}
 <div class="section-title" lang="{{$.Locale.Tag}}">
-  <h2 id="machines" class="section-anchor" tabindex="-1">{{$.Locale.T "devices.heading"}}</h2>
+  <h2 id="machines" class="section-anchor" tabindex="-1">{{$.Locale.T $view.HeadingID}}</h2>
   <p class="dim small">{{$.Locale.T "devices.count" $view.Result.MatchedTotal $view.Result.Total}}</p>
 </div>
 
@@ -10,9 +10,9 @@
     <label class="small">{{$.Locale.T "devices.filter.machine_id"}}<input name="machine_id" value="{{$view.MachineID}}" size="24"></label>
     <label class="small">{{$.Locale.T "devices.filter.display_name"}}<input name="display_name" value="{{$view.DisplayName}}" size="20"></label>
     <label class="small">{{$.Locale.T "devices.filter.lifecycle"}}<select name="lifecycle">
-      <option value="any" {{if eq $view.Lifecycle "any"}}selected{{end}}>{{$.Locale.T "devices.filter.any"}}</option>
       <option value="active" {{if eq $view.Lifecycle "active"}}selected{{end}}>{{$.Locale.T "devices.filter.lifecycle.active"}}</option>
       <option value="retired" {{if eq $view.Lifecycle "retired"}}selected{{end}}>{{$.Locale.T "devices.filter.lifecycle.retired"}}</option>
+      <option value="any" {{if eq $view.Lifecycle "any"}}selected{{end}}>{{$.Locale.T "devices.filter.any"}}</option>
     </select></label>
     <label class="small">{{$.Locale.T "devices.filter.reporting"}}<select name="reporting">
       <option value="any" {{if eq $view.Reporting "any"}}selected{{end}}>{{$.Locale.T "devices.filter.any"}}</option>
@@ -39,6 +39,8 @@
 </form>
 
 <div class="panel table-panel" lang="{{$.Locale.Tag}}">
+{{range $view.Groups}}
+{{with .HeadingID}}<h3 class="table-group-heading">{{$.Locale.T .}}</h3>{{end}}
 <table>
 <thead><tr>
   <th style="width:220px">{{$.Locale.T "devices.column.device"}}</th><th style="width:120px">{{$.Locale.T "devices.column.state"}}</th>
@@ -46,12 +48,12 @@
   <th style="width:110px">{{$.Locale.T "devices.column.channel"}}</th><th>{{$.Locale.T "devices.column.assigned_user"}}</th><th>{{$.Locale.T "devices.column.evidence"}}</th>
 </tr></thead>
 <tbody>
-{{range $view.Result.Items}}
+{{range .Items}}
 <tr>
   <td class="name"><a href="/machines/{{.MachineID}}">{{if machineNameMissing .Issues}}{{$.Locale.T "devices.unnamed"}}{{else}}{{.DisplayName}}{{end}}</a><span class="sub mono">{{.MachineID}}</span>
     {{range .Issues}}{{with machineIssueLabelID .}}<span class="sub st amber">{{$.Locale.T .}}</span>{{else}}<span class="sub st amber mono">{{.}}</span>{{end}}{{end}}
   </td>
-  <td>{{if .RetiredAt}}<span class="st dim">{{$.Locale.T "devices.retired"}}</span>{{else if .State}}<span class="st">{{$.Locale.T (stateLabelID .State)}}</span>{{$machineID := .MachineID}}{{with index $view.AttentionReasons .MachineID}} <span class="small dim attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td>
+  <td>{{if .RetiredAt}}<span class="st dim">{{$.Locale.T "devices.retired"}}</span>{{else if .State}}<span class="st">{{$.Locale.T (deviceStateLabelID .State .EnrolledAt)}}</span>{{$machineID := .MachineID}}{{with index $view.AttentionReasons .MachineID}} <span class="small dim attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td>
   <td>{{if .Expected}}{{$.Locale.T "devices.yes"}}{{else}}{{$.Locale.T "devices.no"}}{{end}}</td>
   <td>{{$.Locale.T (reportingLabelID .Reporting)}}</td>
   <td>{{with .Channel}}{{with channelLabelID .}}{{$.Locale.T .}}{{else}}<span class="mono">{{.}}</span>{{end}}{{else}}{{$.Locale.T "devices.filter.channel.none"}}{{end}} <span class="sub">{{$.Locale.T "devices.channel_revision" .ChannelRevision}}</span></td>
@@ -66,6 +68,7 @@
 {{end}}
 </tbody>
 </table>
+{{end}}
 <div class="pagination" aria-label="{{$.Locale.T "devices.pagination"}}">
   {{if $view.FirstPageHref}}<a href="{{$view.FirstPageHref}}">{{$.Locale.T "devices.first_page"}}</a>{{end}}
   {{if $view.NextHref}}<a href="{{$view.NextHref}}">{{$.Locale.T "devices.next_page"}} →</a>{{end}}

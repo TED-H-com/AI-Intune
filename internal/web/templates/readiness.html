@@ -3,13 +3,13 @@
 <p>Reports refresh automatically. Missing or old reports show Unknown. <a href="/channels">Configure notification channels</a>.</p>
 {{range .Items}}{{$host := .}}<h3><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></h3>
 <p><a href="/machines/{{.MachineID}}#disks">Disks ready to set up ({{.ReadyDisks}})</a></p>
-<p>Agent service user: {{if .Facts.ServiceUser}}{{.Facts.ServiceUser}}{{else}}Unknown{{end}} · Last report: {{if .ReceivedAt}}{{.ReceivedAt}}{{else}}Waiting for the first report{{end}}</p>
+<p>Agent service user: {{if .Facts.ServiceUser}}{{.Facts.ServiceUser}}{{else}}Unknown{{end}} · Last report: {{if .ReceivedAt}}{{timeOrDash .ReceivedAt}}{{else}}Waiting for the first report{{end}}</p>
 {{range readinessBuckets}}{{$bucket := .}}
 {{if eq . "done"}}<details><summary>Done ({{$host.Done}})</summary>{{else}}<h4>{{readinessBucketTitle .}} ({{if eq . "needs_you"}}{{$host.NeedsYou}}{{else}}{{$host.Auto}}{{end}})</h4>{{end}}
 <ul>{{range $host.Items}}{{if eq .Bucket $bucket}}<li><strong>{{.Name}}</strong> — {{readinessStatus .Status}}. {{.NextAction}} <a href="{{.Doc}}">Instructions</a></li>{{end}}{{end}}</ul>
 {{if eq . "done"}}</details>{{end}}{{end}}
 {{if eq .NeedsYou 0}}<p>Nothing needs you right now.</p>{{end}}
-{{if .Facts.BackupLastSuccess}}<p>Backup last completed OK: {{.Facts.BackupLastSuccess}}</p>{{end}}
+{{if .Facts.BackupLastSuccess}}<p>Backup last completed OK: {{timeOrDash .Facts.BackupLastSuccess}}</p>{{end}}
 {{if $.Manage}}<form method="post" action="/readiness" class="disk-form">
 <input type="hidden" name="machine" value="{{.MachineID}}">
 <label>Access path<select name="path"><option value="">Uses fleet default</option>{{ $path := .Config.Path }}{{range readinessPaths}}<option value="{{.}}" {{if eq . $path}}selected{{end}}>{{.}}</option>{{end}}</select></label>
