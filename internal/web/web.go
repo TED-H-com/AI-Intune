@@ -296,10 +296,9 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 
 type maintenancePageView struct {
 	Status            operator.RetentionStatus
-	Observations      string
-	Checkins          string
-	Occupancy         string
-	LastRun           string
+	Observations      localizedText
+	Checkins          localizedText
+	Occupancy         localizedText
 	Restore           restoreDrillNote
 	RestoreOperations store.RestoreDrillListResult
 	RestoreActive     bool
@@ -329,17 +328,13 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "讀取磁碟清理狀態失敗", err)
 		return
 	}
-	lastRun := "尚未執行過清理"
-	if status.HasRun && status.LastPruneAt != nil {
-		lastRun = fmt.Sprintf("%s，刪除 %d 列", status.LastPruneAt.Local().Format("2006-01-02 15:04:05"), status.LastPruneRows)
-	}
 	s.render(w, r, "maintenance.html", page{
-		Title: "維護", Nav: "tenant-maintenance", Now: now.Local().Format("2006-01-02 15:04"),
+		Title: "維護", TitleText: localized("maintenance.heading"), Nav: "tenant-maintenance",
+		Now: now.Local().Format("2006-01-02 15:04"),
 		Maintenance: &maintenancePageView{
-			Status: status, Observations: state.HumanDur(s.retentionPolicy.Observations),
-			Checkins: state.HumanDur(s.retentionPolicy.Checkins), Occupancy: state.HumanDur(s.retentionPolicy.Occupancy),
-			LastRun: lastRun, Restore: s.restoreDrill(now),
-			RestoreOperations: restoreOperations, RestoreActive: restoreActive,
+			Status: status, Observations: durationText(s.retentionPolicy.Observations),
+			Checkins: durationText(s.retentionPolicy.Checkins), Occupancy: durationText(s.retentionPolicy.Occupancy),
+			Restore: s.restoreDrill(now), RestoreOperations: restoreOperations, RestoreActive: restoreActive,
 			DiskClean: diskClean,
 		},
 	})
@@ -356,7 +351,8 @@ func (s *Server) restoreDrillOperation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "maintenance_restore_drill_operation.html", page{
-		Title: "還原演練", Nav: "tenant-maintenance", Now: time.Now().Local().Format("2006-01-02 15:04"),
+		Title: "還原演練", TitleText: localized("maintenance.drill.heading", short(operation.OperationID, 12)),
+		Nav: "tenant-maintenance", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		RestoreDrillOperation: &operation,
 	})
 }
@@ -2334,20 +2330,6 @@ var funcs = template.FuncMap{
 		}
 		return t.Local().Format("2006-01-02 15:04")
 	},
-	"restoreDrillStateLabel": func(value store.RestoreDrillState) string {
-		switch value {
-		case store.RestoreDrillQueued:
-			return "已排隊"
-		case store.RestoreDrillRunning:
-			return "驗證中"
-		case store.RestoreDrillSucceeded:
-			return "成功"
-		case store.RestoreDrillFailed:
-			return "失敗"
-		default:
-			return string(value)
-		}
-	},
 	"restoreDrillStateClass": func(value store.RestoreDrillState) string {
 		switch value {
 		case store.RestoreDrillQueued, store.RestoreDrillRunning:
@@ -2358,18 +2340,6 @@ var funcs = template.FuncMap{
 			return "st red"
 		default:
 			return "st grey"
-		}
-	},
-	"restoreDrillPhaseLabel": func(value store.RestoreDrillPhase) string {
-		switch value {
-		case store.RestoreDrillPhaseQueued:
-			return "等待驗證"
-		case store.RestoreDrillPhaseVerifying:
-			return "驗證備份副本"
-		case store.RestoreDrillPhaseComplete:
-			return "完成"
-		default:
-			return string(value)
 		}
 	},
 

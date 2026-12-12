@@ -1,60 +1,60 @@
 {{define "updates.html"}}{{template "head" .}}
-{{$u := .Updates}}
+{{$u := .Updates}}{{$t := .Locale}}
 
-<div class="page-heading"><div><h1>更新</h1><p>檢視 artifact、channel 成員與部署安全閘門。第一批一台的部署在 <a href="/deployments?view=new">新增部署</a> 建立，phase 在該 deployment 的動作區。Hub 在 canary 工作單 succeeded 之後才開下一批；失敗會暫停。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "maintenance.updates.heading"}}</h1><p>{{$t.T "maintenance.updates.summary"}}<a href="/deployments?view=new">{{$t.T "deployments.new.heading"}}</a>{{$t.T "maintenance.updates.summary_after"}}</p></div></div>
 
 <div class="panel">
-<h2>開始更新</h2>
+<h2>{{$t.T "maintenance.updates.start"}}</h2>
 <ol>
-  <li><a href="/apps?view=fetch">取得支援的 OpenClaw artifact</a>，選擇完整版本並預覽下載。</li>
-  <li><a href="/machines">選擇機器並指派 channel</a>：在機器詳細頁的「部署通道」選擇 canary。</li>
-  <li><a href="/deployments?view=new">預覽 canary 部署</a>：填入版本與 SHA-256，以 batch size 1 檢查第一台機器與安全閘門；預覽不會執行部署。</li>
+  <li><a href="/apps?view=fetch">{{$t.T "maintenance.updates.start.fetch"}}</a>{{$t.T "maintenance.updates.start.fetch_after"}}</li>
+  <li><a href="/machines">{{$t.T "maintenance.updates.start.assign"}}</a>{{$t.T "maintenance.updates.start.assign_after"}}</li>
+  <li><a href="/deployments?view=new">{{$t.T "maintenance.updates.start.preview"}}</a>{{$t.T "maintenance.updates.start.preview_after"}}</li>
 </ol>
 </div>
 
-<div class="section-title"><h2 id="artifacts" class="section-anchor" tabindex="-1">Hub artifact catalog evidence</h2><p class="active-filter">本頁 {{len $u.Artifacts}} 項；符合條件共 {{$u.ArtifactTotal}} 項</p></div>
+<div class="section-title"><h2 id="artifacts" class="section-anchor" tabindex="-1">{{$t.T "maintenance.updates.artifacts"}}</h2><p class="active-filter">{{$t.T "apps.artifacts.count" (len $u.Artifacts) $u.ArtifactTotal}}</p></div>
 <div class="panel table-panel">
 {{if $u.Artifacts}}
 <table>
-<thead><tr><th>版本</th><th>狀態</th><th>sha256</th><th>大小</th><th>engines</th><th>部署引用</th><th>收下時間</th></tr></thead>
+<thead><tr><th>{{$t.T "maintenance.updates.version"}}</th><th>{{$t.T "maintenance.updates.status"}}</th><th>{{$t.T "maintenance.sha256"}}</th><th>{{$t.T "maintenance.updates.size"}}</th><th>{{$t.T "maintenance.updates.engines"}}</th><th>{{$t.T "maintenance.updates.references"}}</th><th>{{$t.T "maintenance.updates.fetched"}}</th></tr></thead>
 <tbody>{{range $u.Artifacts}}
 <tr>
-  <td><a href="/apps/artifacts/{{.ArtifactID}}">{{.Version}}</a></td>
-  <td>{{.Status}}{{if .Issue}} · <span class="st red">{{.Issue}}</span>{{end}}</td>
-  <td class="mono">{{short .SHA256 12}}</td><td>{{if .SizeKnown}}{{bytes .Size}}{{else}}未知{{end}}</td><td class="mono">{{.EnginesNode}}</td>
-  <td>{{.ActiveDeploymentReferences}} active / {{.DeploymentReferences}} total</td>
-  <td class="small dim">{{if .FetchedAt}}{{.FetchedAt.Local.Format "2006-01-02 15:04:05"}}{{else}}未知{{end}}</td>
+  <td><a href="/apps/artifacts/{{.ArtifactID}}">{{if .Version}}{{.Version}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</a></td>
+  <td>{{with artifactStatusLabelID .Status}}{{$t.T .}}{{else}}{{.Status}}{{end}}{{if .Issue}} · <span class="st red">{{.Issue}}</span>{{end}}</td>
+  <td class="mono">{{if .SHA256}}{{short .SHA256 12}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</td><td>{{if .SizeKnown}}{{bytes .Size}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</td><td class="mono">{{if .EnginesNode}}{{.EnginesNode}}{{else}}{{$t.T "apps.artifact.engines_undeclared"}}{{end}}</td>
+  <td>{{$t.T "maintenance.updates.references.count" .ActiveDeploymentReferences .DeploymentReferences}}</td>
+  <td class="small dim">{{if .FetchedAt}}{{.FetchedAt.Local.Format "2006-01-02 15:04:05"}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</td>
 </tr>
 {{end}}</tbody>
 </table>
-{{else if $u.Continuation}}<p class="empty">本頁沒有 artifact；catalog 可能已變更，或這個 cursor 已到結尾。</p>
-{{else}}<p class="empty">沒有 artifact。<a href="/apps?view=fetch">取得支援的 artifact</a> 後再預覽部署。</p>{{end}}
+{{else if $u.Continuation}}<p class="empty">{{$t.T "maintenance.updates.page_empty"}}</p>
+{{else}}<p class="empty">{{$t.T "maintenance.updates.empty"}}<a href="/apps?view=fetch">{{$t.T "maintenance.updates.empty.fetch"}}</a>{{$t.T "maintenance.updates.empty.fetch_after"}}</p>{{end}}
 </div>
 {{if or $u.StartOverHref $u.NextHref}}<p class="small dim">
-  {{if $u.StartOverHref}}<a href="{{$u.StartOverHref}}">從第一頁重新開始</a>{{end}}
+  {{if $u.StartOverHref}}<a href="{{$u.StartOverHref}}">{{$t.T "maintenance.updates.start_over"}}</a>{{end}}
   {{if and $u.StartOverHref $u.NextHref}} · {{end}}
-  {{if $u.NextHref}}<a href="{{$u.NextHref}}">下一頁</a>{{end}}
+  {{if $u.NextHref}}<a href="{{$u.NextHref}}">{{$t.T "maintenance.updates.next"}}</a>{{end}}
 </p>{{end}}
 
-{{range $u.Channels}}
-<h2 id="channel-{{.Name}}" class="section-anchor" tabindex="-1">{{.Name}} channel</h2>
+{{range $u.Channels}}{{$channel := .Name}}
+<h2 id="channel-{{.Name}}" class="section-anchor" tabindex="-1">{{$t.T "maintenance.updates.channel" .Name}}</h2>
 <div class="panel">
-  <h3>成員</h3>
+  <h3>{{$t.T "maintenance.updates.members"}}</h3>
   {{if .Members}}
-  <table><thead><tr><th>機器</th><th>最後觀測版本</th><th>觀測收件時間</th></tr></thead><tbody>
-  {{range .Members}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{if .LastObservedVersion}}{{.LastObservedVersion}}{{else}}未知{{end}}</td><td>{{if .LastObservationReceivedAt}}{{.LastObservationReceivedAt.Local.Format "2006-01-02 15:04:05"}}{{else}}沒有觀測{{end}}</td></tr>{{end}}
+  <table><thead><tr><th>{{$t.T "maintenance.updates.device"}}</th><th>{{$t.T "maintenance.updates.observed_version"}}</th><th>{{$t.T "maintenance.updates.observed_at"}}</th></tr></thead><tbody>
+  {{range .Members}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{if .LastObservedVersion}}{{.LastObservedVersion}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</td><td>{{if .LastObservationReceivedAt}}{{.LastObservationReceivedAt.Local.Format "2006-01-02 15:04:05"}}{{else}}{{$t.T "maintenance.updates.no_observation"}}{{end}}</td></tr>{{end}}
   </tbody></table>
-  {{else}}<p class="empty">沒有成員。<a href="/machines">選擇機器</a>，在「部署通道」指派到 {{.Name}}。</p>{{end}}
-  <p class="small dim">顯示 Hub 保存的最後一筆觀測。</p>
-  <h3>最近一張 deployment</h3>
-  {{if .Latest}}<p><a href="/deployments/{{.Latest.DeploymentID}}">{{if .Latest.Material.Version}}{{.Latest.Material.Version}}{{else}}版本未知{{end}} · {{.Latest.State}} · {{short .Latest.DeploymentID 8}}</a></p>
-  {{else}}<p class="empty">還沒有部署過。完成 artifact 與 channel 指派後，<a href="/deployments?view=new">預覽部署</a>。</p>{{end}}
-  <h3>本頁每個 catalog evidence 的預覽</h3>
-  {{range .Previews}}<p><span class="mono">{{.Artifact.Version}}</span>：{{.Summary}}{{if .Promote}}<br>{{.Promote}}{{end}}</p>
-  {{if .PromotionTargets}}<table><thead><tr><th>Canary 機器</th><th>工作單</th><th>獨立證據</th><th>下一步</th></tr></thead><tbody>
-  {{range .PromotionTargets}}<tr><td>{{.DisplayName}}</td>{{if .JobID}}<td><a class="mono" href="/jobs/{{.JobID}}">{{short .JobID 8}}</a></td>{{else}}<td>—</td>{{end}}<td>{{.State}}</td><td>{{if eq .NextStep "none"}}無{{else if eq .NextStep "assign_verifier"}}到工作單指派跨故障域 verifier{{else if eq .NextStep "wait_for_verifier"}}等待已指派 verifier 完整回報{{else if eq .NextStep "rerun_verifier"}}重新執行已指派 verifier{{else if eq .NextStep "assign_active_verifier"}}到工作單指派仍有效的 verifier{{else if eq .NextStep "reassign_verifier"}}重新指派 verifier{{else if eq .NextStep "upgrade_and_reassign_verifier"}}升級後重新指派 verifier{{else if eq .NextStep "repair_and_rerun_canary"}}修復後重跑 canary{{else}}確認 artifact 後重跑 canary{{end}}</td></tr>{{end}}
-  </tbody></table>{{end}}
-  {{else}}<p class="empty">沒有預覽。先<a href="/apps?view=fetch">取得 artifact</a>，再<a href="/deployments?view=new">預覽部署與安全閘門</a>。</p>{{end}}
+  {{else}}<p class="empty">{{$t.T "maintenance.updates.no_members"}}<a href="/machines">{{$t.T "maintenance.updates.no_members.choose"}}</a>{{$t.T "maintenance.updates.no_members.after" $channel}}</p>{{end}}
+  <p class="small dim">{{$t.T "maintenance.updates.observation_note"}}</p>
+  <h3>{{$t.T "maintenance.updates.latest"}}</h3>
+  {{if .Latest}}<p><a href="/deployments/{{.Latest.DeploymentID}}">{{if .Latest.Material.Version}}{{.Latest.Material.Version}}{{else}}{{$t.T "maintenance.updates.version_unknown"}}{{end}} · {{.Latest.State}} · {{short .Latest.DeploymentID 8}}</a></p>
+  {{else}}<p class="empty">{{$t.T "maintenance.updates.no_deployment"}}<a href="/deployments?view=new">{{$t.T "maintenance.updates.preview_deployment"}}</a>{{$t.T "maintenance.updates.sentence_end"}}</p>{{end}}
+  <h3>{{$t.T "maintenance.updates.previews"}}</h3>
+  {{range .Previews}}<p><span class="mono">{{if .Artifact.Version}}{{.Artifact.Version}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</span>{{$t.T "maintenance.updates.preview.separator"}}{{$t.Text .Summary}}{{with .Promotion}}<br><b>{{$t.T "deployment.promotion.label"}}</b>{{if .Allowed}}{{$t.T "deployment.promotion.allowed"}}{{else}}{{$t.T "deployment.promotion.blocked" (deploymentBlockers .Blockers)}}{{end}}{{with .EarliestAt}}{{$t.T "maintenance.updates.promotion.earliest" (.Local.Format "2006-01-02 15:04")}}{{end}}{{$t.T "deployment.promotion.independent" .IndependentPassedTargets (len .IndependentTargets)}}{{end}}</p>
+  {{with .Promotion}}{{if .IndependentTargets}}<table><thead><tr><th>{{$t.T "deployment.promotion.canary_device"}}</th><th>{{$t.T "deployment.job"}}</th><th>{{$t.T "deployment.promotion.evidence"}}</th><th>{{$t.T "deployment.promotion.next_step"}}</th></tr></thead><tbody>
+  {{range .IndependentTargets}}<tr><td>{{.DisplayName}}</td>{{if .JobID}}<td><a class="mono" href="/jobs/{{.JobID}}">{{short .JobID 8}}</a></td>{{else}}<td>—</td>{{end}}<td>{{.State}}</td><td>{{$t.T (promotionNextStepID .NextStep)}}</td></tr>{{end}}
+  </tbody></table>{{end}}{{end}}
+  {{else}}<p class="empty">{{$t.T "maintenance.updates.no_previews"}}<a href="/apps?view=fetch">{{$t.T "maintenance.updates.no_previews.fetch"}}</a>{{$t.T "maintenance.updates.no_previews.then"}}<a href="/deployments?view=new">{{$t.T "maintenance.updates.no_previews.preview"}}</a>{{$t.T "maintenance.updates.sentence_end"}}</p>{{end}}
 </div>
 {{end}}
 
