@@ -28,7 +28,7 @@
 # Hub/agent for the target platform (BuildKit sets TARGETOS/TARGETARCH), so a
 # multi-arch build (linux/amd64 + linux/arm64) needs no emulation. Without
 # BuildKit both are empty and the binaries are built for the builder's arch.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -133,7 +133,7 @@ EOF
 # ---- volume init (one-shot; not the default build target) ----
 # busybox supplies sh, chown, and chmod. The Hub image is distroless and
 # cannot fix a root-owned volume itself.
-FROM busybox:1.38.0 AS hub-init
+FROM busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS hub-init
 ARG CLAWCTL_VERSION=dev
 ARG CLAWCTL_COMMIT=unknown
 ARG CLAWCTL_BUILD_TIME=unknown
@@ -146,7 +146,7 @@ ENTRYPOINT ["/bin/sh", "/usr/local/bin/hub-data-init.sh"]
 # ---- runtime (default target) ----
 # Distroless: static binary, non-root, no shell. --listen defaults from
 # CLAWCTL_LISTEN inside the binary (serveListenDefault); no shell expansion needed.
-FROM gcr.io/distroless/static-debian12:nonroot AS hub
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS hub
 
 LABEL org.opencontainers.image.title="clawctl-hub" \
       org.opencontainers.image.description="clawctl fleet Hub (Go + SQLite); Tailscale operator auth" \
@@ -175,15 +175,14 @@ ENTRYPOINT ["/usr/local/bin/clawctl-hub"]
 CMD ["--db", "/var/lib/clawctl/clawctl.sqlite", "--report-stamp", "/var/lib/clawctl/last-report.stamp"]
 
 # ---- Fly.io (kernel tailscaled + Litestream). Not the default target. ----
-# Pins are explicit image tags. Do not float to :latest.
-# tailscale/tailscale:v1.102.5 publishes tailscaled and tailscale at
-# /usr/local/bin. litestream/litestream:0.5.17 publishes litestream at
-# /usr/local/bin. Both stay in their own stages so this image does not run
-# their entrypoints.
-FROM tailscale/tailscale:v1.106.4 AS tailscale-bins
-FROM litestream/litestream:0.5.20 AS litestream-bins
+# Every base image is pinned as tag@sha256 (ops/docker/test-image-pins.sh).
+# The tailscale image publishes tailscaled and tailscale at /usr/local/bin.
+# The litestream image publishes litestream at /usr/local/bin. Both stay in
+# their own stages so this image does not run their entrypoints.
+FROM tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c AS tailscale-bins
+FROM litestream/litestream:0.5.20@sha256:476fc859510fdf28362ba41919ac43e74d3a60ece4adba7db188d0e1f534587e AS litestream-bins
 
-FROM debian:bookworm-slim AS hub-fly
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS hub-fly
 ARG CLAWCTL_VERSION=dev
 ARG CLAWCTL_COMMIT=unknown
 ARG CLAWCTL_BUILD_TIME=unknown
