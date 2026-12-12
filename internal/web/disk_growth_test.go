@@ -40,7 +40,7 @@ func TestDiskGrowthPolicyFormAndRendering(t *testing.T) {
 	}
 	s, _ := newServer(t)
 	w := httptest.NewRecorder()
-	if err := s.tmpl.ExecuteTemplate(w, "disk_growth_panel", []store.DiskGrowth{g}); err != nil {
+	if err := s.tmpl.ExecuteTemplate(w, "disk_growth", diskGrowthPanel([]store.DiskGrowth{g})); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(w.Body.String(), "Top growing mount") || !strings.Contains(w.Body.String(), "Configure growth alerts") || !strings.Contains(w.Body.String(), "2.0 hours to full") || strings.Contains(w.Body.String(), "%!") {

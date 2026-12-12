@@ -59,6 +59,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Fixed
 
+- The audit log can filter offline-alert settings changes; they were written but read back as an unknown action. A write refused while the Hub is upgrading now answers in the request language, the device page's disk growth panel follows the page language, audit and changes refusals send Content-Language, and the disk page shows the timer's measurement time in the console's time format.
 - The console shows typed states instead of raw booleans and implementation copy (#191).
 - `publish-agent-bundles.sh` accepts the bundles that `make agent-bundles` builds. The bundle layout now lives in one file, `ops/agent-bundle-layout.txt` (#192).
 - Disk-clean dry runs, canaries, and rollouts run on real Agents. The Hub pinned each job to the config digest, so every Agent rejected it with `job without artifact must have digest matching spec sha256`; jobs now pin the spec digest (#221).

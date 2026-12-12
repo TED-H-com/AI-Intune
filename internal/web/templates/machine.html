@@ -48,7 +48,7 @@
 </div>
 {{end}}
 
-{{template "disk_growth_panel" .DiskGrowth}}
+{{template "disk_growth" (diskGrowthPanel .DiskGrowth $.Locale)}}
 <p><a href="/machines/{{$m.MachineID}}/disk">{{$.Locale.T "machine.disk_link"}}</a></p>
 <h2 id="monitor" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.checkin.heading"}}</h2>
 <div class="panel">

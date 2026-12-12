@@ -12,6 +12,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 const upgradeMaintenanceSuffix = ".upgrade-maintenance"
@@ -224,8 +226,7 @@ func maintenanceMiddleware(markerPath string, next http.Handler) http.Handler {
 
 		_, err := os.Lstat(markerPath)
 		if err == nil || !errors.Is(err, fs.ErrNotExist) {
-			w.Header().Set("Retry-After", "5")
-			http.Error(w, "Hub 正在維護，請稍後再試", http.StatusServiceUnavailable)
+			web.RefuseDuringMaintenance(w, r)
 			return
 		}
 

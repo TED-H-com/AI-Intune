@@ -124,3 +124,31 @@ func TestMaintenanceMiddlewareFailsClosedWithoutLeakingStatError(t *testing.T) {
 		})
 	}
 }
+
+func TestMaintenanceRefusalAnswersInTheRequestLanguage(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "upgrade-maintenance")
+	if err := os.WriteFile(marker, []byte("upgrade\n"), 0o600); err != nil {
+		t.Fatalf("create marker: %v", err)
+	}
+	handler := maintenanceMiddleware(marker, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("a write reached the handler during maintenance")
+	}))
+	for _, tc := range []struct{ lang, want string }{
+		{"en", "The Hub is being upgraded and is not taking changes. Try again in a few seconds."},
+		{"zh-Hant", "Hub 正在升級，升級期間不接受變更，請幾秒後再試。"},
+	} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, "/write", nil)
+		request.Header.Set("Accept-Language", tc.lang)
+		handler.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusServiceUnavailable || recorder.Header().Get("Retry-After") != "5" {
+			t.Fatalf("%s: status=%d Retry-After=%q", tc.lang, recorder.Code, recorder.Header().Get("Retry-After"))
+		}
+		if got := recorder.Header().Get("Content-Language"); got != tc.lang {
+			t.Errorf("%s: Content-Language=%q", tc.lang, got)
+		}
+		if got := strings.TrimSpace(recorder.Body.String()); got != tc.want {
+			t.Errorf("%s: body=%q, want %q", tc.lang, got, tc.want)
+		}
+	}
+}

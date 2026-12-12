@@ -83,7 +83,7 @@ type diskGrowthView struct {
 }
 
 // diskGrowthPanel builds the growth panel in locale. Without a locale the
-// panel renders in English, as the device page's disk_growth_panel call does.
+// panel renders in English.
 func diskGrowthPanel(items []store.DiskGrowth, locale ...navigationLocaleView) diskGrowthView {
 	view := diskGrowthView{}
 	if len(locale) > 0 {

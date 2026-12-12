@@ -7,7 +7,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -347,11 +349,33 @@ func TestEveryDeclaredAuditActionIsReadable(t *testing.T) {
 // string cannot be mistaken for a declaration.
 func declaredAuditActions(t *testing.T) []AuditAction {
 	t.Helper()
-	fileSet := token.NewFileSet()
-	parsed, err := parser.ParseFile(fileSet, "audit.go", nil, 0)
+	// Every file of the package counts: offline_alerts.go declared
+	// offline-alert-settings outside audit.go, and a parse of audit.go alone
+	// let the read catalog miss it.
+	paths, err := filepath.Glob("*.go")
 	if err != nil {
-		t.Fatalf("parse audit.go: %v", err)
+		t.Fatal(err)
 	}
+	fileSet := token.NewFileSet()
+	var actions []AuditAction
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(fileSet, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		actions = append(actions, declaredAuditActionsIn(t, parsed)...)
+	}
+	if len(actions) == 0 {
+		t.Fatal("一個 AuditAction 宣告都沒解析到")
+	}
+	return actions
+}
+
+func declaredAuditActionsIn(t *testing.T, parsed *ast.File) []AuditAction {
+	t.Helper()
 	var actions []AuditAction
 	for _, decl := range parsed.Decls {
 		general, ok := decl.(*ast.GenDecl)
@@ -379,9 +403,6 @@ func declaredAuditActions(t *testing.T) []AuditAction {
 				actions = append(actions, AuditAction(unquoted))
 			}
 		}
-	}
-	if len(actions) == 0 {
-		t.Fatal("audit.go 裡一個 AuditAction 宣告都沒解析到")
 	}
 	return actions
 }
