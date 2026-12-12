@@ -1191,6 +1191,8 @@ var messages = map[string]message{
 	"jobs.detail.revision":                        {"Revision %d", "revision %d"},
 	"jobs.detail.desired":                         {"Desired state", "desired"},
 	"jobs.detail.resource":                        {"Resource", "資源"},
+	"jobs.resource.diagnostic_noop":               {"Nothing (diagnostic job)", "無（診斷工作單）"},
+	"jobs.resource.diagnostic_noop_detail":        {"Nothing. This diagnostic job only checks that the Agent picks up a job and reports back. It installs and changes nothing on the machine.", "無。這張診斷工作單只確認 Agent 會領取工作單並回報，不安裝、也不變更機器上的任何東西。"},
 	"jobs.detail.revision_label":                  {"Revision", "revision"},
 	"jobs.detail.lease":                           {"Lease", "租約"},
 	"jobs.detail.irreversible":                    {"Irreversible change", "不可逆變更"},

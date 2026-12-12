@@ -73,6 +73,35 @@ func TestDiagnosticsWebPreviewApplyAndAccess(t *testing.T) {
 	}
 }
 
+func TestDiagnosticJobSaysItChangesNothing(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "diagnostic-resource")
+	preview := postForm(t, s, "/machines/"+id+"/diagnostic-noop-preview", url.Values{"timeout": {"90"}, "reason": {"walkthrough"}})
+	created := postForm(t, s, "/machines/"+id+"/diagnostic-noop-jobs", url.Values{
+		"timeout":         {"90"},
+		"confirm":         {"diagnostic-resource"},
+		"reason":          {"walkthrough"},
+		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
+		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
+	})
+	jobPath := created.Header().Get("Location")
+	if created.Code != http.StatusSeeOther || !strings.HasPrefix(jobPath, "/jobs/") {
+		t.Fatalf("apply status=%d headers=%v body=%s", created.Code, created.Header(), created.Body.String())
+	}
+	for _, tc := range []struct{ tag, detail, ledger string }{
+		{"en", "Nothing. This diagnostic job only checks that the Agent picks up a job and reports back.", "Nothing (diagnostic job)"},
+		{"zh-Hant", "無。這張診斷工作單只確認 Agent 會領取工作單並回報", "無（診斷工作單）"},
+	} {
+		for path, want := range map[string]string{jobPath: tc.detail, "/jobs": tc.ledger} {
+			body := getInLanguage(t, s, path, tc.tag)
+			if !strings.Contains(body, want) || strings.Contains(body, "openclaw/openclaw") {
+				t.Fatalf("%s %s: want %q and no openclaw/openclaw, body=%s", tc.tag, path, want, body)
+			}
+			assertOneLanguage(t, path, body, tc.tag)
+		}
+	}
+}
+
 func countWebRows(t *testing.T, st *store.Store, table string) int {
 	t.Helper()
 	var count int

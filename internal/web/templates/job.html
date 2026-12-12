@@ -10,7 +10,7 @@
   <table><tbody>
     <tr><th style="width:190px">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>
     <tr><th>{{.Locale.T "jobs.detail.desired"}}</th><td class="mono">{{$v.Summary.DesiredID}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.resource"}}</th><td class="mono">{{$v.Summary.ResourceKind}}/{{$v.Summary.ResourceID}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.resource"}}</th>{{if jobIsDiagnosticNoop $v.Summary}}<td>{{.Locale.T "jobs.resource.diagnostic_noop_detail"}}</td>{{else}}<td class="mono">{{$v.Summary.ResourceKind}}/{{$v.Summary.ResourceID}}</td>{{end}}</tr>
     <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$v.Summary.Revision}}</td></tr>
     <tr><th>{{.Locale.T "jobs.filter.state"}}</th><td><span class="{{jobStateClass $v.Summary.State}}">{{.Locale.Text (jobStateText $v.Summary.State)}}</span></td></tr>
     <tr><th>{{.Locale.T "jobs.detail.lease"}}</th><td>{{.Locale.Text (jobLeaseText $v.Summary.LeaseStatus $v.Summary.LeaseExpiresAt $v.Evidence.EvaluatedAt)}}</td></tr>
