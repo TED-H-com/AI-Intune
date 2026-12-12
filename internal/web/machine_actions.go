@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net"
+
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
@@ -20,6 +22,69 @@ type machineActionsView struct {
 type machineActionRow struct {
 	operator.MachineAction
 	Anchor string
+	// The row's words in the page's language. The operator package writes
+	// them only in Traditional Chinese. NextStepText is nil when the blocker
+	// has nothing for the operator to do.
+	LabelText, EffectText, SituationText chineseSourceText
+	NextStepText                         displayText
+}
+
+// machineActionTextIDs are the catalog stand-ins for each action's label and
+// effect.
+var machineActionTextIDs = map[operator.MachineActionKind]struct{ label, effect string }{
+	operator.MachineActionConnect:           {"machine.action.connect", "machine.action.connect.effect"},
+	operator.MachineActionOpenTerminal:      {"machine.action.open_terminal", "machine.action.open_terminal.effect"},
+	operator.MachineActionDiagnosticNoop:    {"machine.action.diagnostic_noop", "machine.action.diagnostic_noop.effect"},
+	operator.MachineActionRename:            {"machine.action.rename", "machine.action.rename.effect"},
+	operator.MachineActionNotes:             {"machine.action.notes", "machine.action.notes.effect"},
+	operator.MachineActionChannel:           {"machine.action.channel", "machine.action.channel.effect"},
+	operator.MachineActionRevokeEnrollToken: {"machine.action.revoke_ticket", "machine.action.revoke_ticket.effect"},
+	operator.MachineActionRetire:            {"machine.action.retire", "machine.action.retire.effect"},
+	operator.MachineActionRestore:           {"machine.action.restore", "machine.action.restore.effect"},
+}
+
+// machineActionBlockerTextIDs are the catalog stand-ins for what is true
+// while an action is blocked and what makes it available again.
+var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situation, nextStep string }{
+	operator.MachineActionBlockerRetired:              {"machine.blocker.retired", "machine.blocker.retired.next"},
+	operator.MachineActionBlockerNeverReported:        {"machine.blocker.never_reported", "machine.blocker.never_reported.next"},
+	operator.MachineActionBlockerExecutionUnknown:     {"machine.blocker.execution_unknown", "machine.blocker.execution_unknown.next"},
+	operator.MachineActionBlockerExecutionDisabled:    {"machine.blocker.execution_disabled", "machine.blocker.execution_disabled.next"},
+	operator.MachineActionBlockerActiveJobs:           {"machine.blocker.active_jobs", "machine.blocker.active_jobs.next"},
+	operator.MachineActionBlockerNoPendingToken:       {"machine.blocker.no_pending_ticket", ""},
+	operator.MachineActionBlockerNoConnectAddress:     {"machine.blocker.no_connect_address", "machine.blocker.no_connect_address.next"},
+	operator.MachineActionBlockerTerminalNotLinked:    {"machine.blocker.terminal_not_linked", "machine.blocker.terminal_not_linked.next"},
+	operator.MachineActionBlockerTerminalLimitReached: {"machine.blocker.terminal_limit", "machine.blocker.terminal_limit.next"},
+}
+
+// connectWhyText is why this device has no BAT address, with a stand-in
+// built from what the Hub observed.
+func connectWhyText(c operator.MachineConnectResult) chineseSourceText {
+	id := "machine.connect.why.no_address"
+	switch bat := c.BAT.Value; {
+	case !c.BAT.Observed:
+		id = "machine.connect.why.no_observation"
+	case !c.BAT.Decoded || c.BAT.Invalid || bat == nil:
+		id = "machine.connect.why.unusable"
+	case !bat.Running:
+		id = "machine.connect.why.not_running"
+	case loopbackOnly(bat.ListenAddrs.Items):
+		id = "machine.connect.why.loopback_only"
+	}
+	return chineseSourceText{c.Why.Text, localized(id)}
+}
+
+func loopbackOnly(addresses []operator.EvidenceText) bool {
+	for _, address := range addresses {
+		if ip := net.ParseIP(address.Text); ip != nil && !ip.IsLoopback() {
+			return false
+		}
+	}
+	return len(addresses) > 0
+}
+
+func machineActionEffectText(action operator.MachineAction) chineseSourceText {
+	return chineseSourceText{action.Effect, localized(machineActionTextIDs[action.Kind].effect)}
 }
 
 // machineActionAnchors 把每一個動作對到這一頁上放著它表單的那個段落。動作目錄
@@ -38,7 +103,7 @@ var machineActionAnchors = map[operator.MachineActionKind]string{
 
 // machineTerminalOpen is the form shown when 開啟終端 is available.
 type machineTerminalOpen struct {
-	Effect         string
+	Effect         chineseSourceText
 	SessionID      string
 	IdempotencyKey string
 }
@@ -49,9 +114,19 @@ func machineActionsViewFrom(catalogue operator.MachineActionCatalogue) *machineA
 	}
 	view := &machineActionsView{Catalogue: catalogue, Rows: make([]machineActionRow, 0, len(catalogue.Actions))}
 	for _, action := range catalogue.Actions {
-		view.Rows = append(view.Rows, machineActionRow{
+		row := machineActionRow{
 			MachineAction: action, Anchor: machineActionAnchors[action.Kind],
-		})
+			LabelText:  chineseSourceText{action.Label, localized(machineActionTextIDs[action.Kind].label)},
+			EffectText: machineActionEffectText(action),
+		}
+		if !action.Available {
+			ids := machineActionBlockerTextIDs[action.Blocker]
+			row.SituationText = chineseSourceText{action.Situation, localized(ids.situation)}
+			if action.NextStep != "" {
+				row.NextStepText = chineseSourceText{action.NextStep, localized(ids.nextStep)}
+			}
+		}
+		view.Rows = append(view.Rows, row)
 	}
 	return view
 }

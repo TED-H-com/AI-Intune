@@ -421,14 +421,19 @@ func TestDeploymentLastFinishedMetricAppearsOnlyAfterFinish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	finished := time.Now().UTC().Truncate(time.Second)
-	if changed, err := st.SetDeploymentState(d.DeploymentID, store.DeploymentRunning, store.DeploymentFinished, finished); err != nil || !changed {
+	if changed, err := st.SetDeploymentState(d.DeploymentID, store.DeploymentRunning, store.DeploymentFinished, time.Now().UTC()); err != nil || !changed {
 		t.Fatalf("finish changed=%v err=%v", changed, err)
+	}
+	// The Store stamps finished_at with its own clock once it holds the
+	// writer, not with the caller's time, so read back what it recorded.
+	stored, err := st.Deployment(d.DeploymentID)
+	if err != nil || stored.FinishedAt == nil {
+		t.Fatalf("finished deployment=%+v err=%v", stored, err)
 	}
 	fam := parseExposition(t, getMetrics(t, mux))
 	last := fam["clawctl_deployment_last_finished_timestamp_seconds"]
-	if last == nil || len(last.samples) != 1 || last.samples[0].labels["channel"] != "stable" || last.samples[0].value != float64(finished.Unix()) {
-		t.Fatalf("last finished=%+v", last)
+	if last == nil || len(last.samples) != 1 || last.samples[0].labels["channel"] != "stable" || last.samples[0].value != float64(stored.FinishedAt.Unix()) {
+		t.Fatalf("last finished=%+v, want %d", last, stored.FinishedAt.Unix())
 	}
 	if stuck := fam["clawctl_deployment_stuck_machines"]; stuck != nil {
 		for _, sample := range stuck.samples {

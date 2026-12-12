@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html"
 	"regexp"
 	"strings"
 	"testing"
@@ -26,10 +27,15 @@ func actionsPanel(body string) string {
 var machineActionHrefPattern = regexp.MustCompile(`href="#(action-[a-z-]+)"`)
 
 // listsAction 只看目錄第一欄那個格子，不看整段文字：blocker 的句子裡也會出現
-// 「退役」「恢復管理」這些詞。
+// 「退役」「恢復管理」這些詞。它認得兩種語言的名稱。
 func listsAction(panel string, kind operator.MachineActionKind) bool {
-	label := operator.MachineActionLabel(kind)
-	return strings.Contains(panel, ">"+label+"</a>") || strings.Contains(panel, "<td>"+label+"</td>")
+	english, _ := navigationLocaleEnglish.text(machineActionTextIDs[kind].label)
+	for _, label := range []string{operator.MachineActionLabel(kind), html.EscapeString(english)} {
+		if strings.Contains(panel, ">"+label+"</a>") || strings.Contains(panel, "<td>"+label+"</td>") {
+			return true
+		}
+	}
+	return false
 }
 
 // 目錄說得出口的每一件事，操作員都必須在同一頁按得到。一個指向不存在段落的
@@ -61,7 +67,7 @@ func TestEveryAvailableActionLinksToSomewhereOnThisPage(t *testing.T) {
 func TestTheActionCatalogueNamesEveryActionItsStateAndItsEffect(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	panel := actionsPanel(get(t, s, "/machines/"+id))
+	panel := actionsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	for _, kind := range []operator.MachineActionKind{
 		operator.MachineActionConnect, operator.MachineActionDiagnosticNoop,
 		operator.MachineActionRename, operator.MachineActionNotes,
@@ -80,7 +86,7 @@ func TestTheActionCatalogueNamesEveryActionItsStateAndItsEffect(t *testing.T) {
 		!strings.Contains(panel, `<span class="st amber">被擋</span>`) {
 		t.Fatalf("目錄沒有分出可用與被擋：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 <strong>6</strong> 項，被擋 <strong>1</strong> 項。") {
+	if !strings.Contains(panel, "現在可用 6 項，被擋 1 項。") {
 		t.Fatalf("目錄沒有講出可用與被擋的張數：\n%s", panel)
 	}
 }
@@ -89,7 +95,7 @@ func TestABlockedActionSaysWhatIsTrueNowAndWhatToDoNext(t *testing.T) {
 	s, st := newServer(t)
 	// 只註冊、從沒回報過的機器：連不上、做不了診斷，票也早就兌換掉了。
 	id := enroll(t, st, "quiet1", time.Now().UTC().Add(-time.Hour))
-	panel := actionsPanel(get(t, s, "/machines/"+id))
+	panel := actionsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	want := "這台沒有還沒兌換的註冊票。"
 	if !strings.Contains(panel, want) {
 		t.Fatalf("被擋的撤票沒有說明現況：\n%s", panel)
@@ -106,7 +112,7 @@ func TestABlockedActionSaysWhatIsTrueNowAndWhatToDoNext(t *testing.T) {
 		strings.Contains(panel, `href="#action-diagnostic"`) {
 		t.Fatalf("被擋的動作不該是可按的連結：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 <strong>4</strong> 項，被擋 <strong>3</strong> 項。") {
+	if !strings.Contains(panel, "現在可用 4 項，被擋 3 項。") {
 		t.Fatalf("張數不對：\n%s", panel)
 	}
 }
@@ -117,7 +123,7 @@ func TestARetiredMachineIsOfferedRestoreNotRetirement(t *testing.T) {
 	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	panel := actionsPanel(body)
 	if !listsAction(panel, operator.MachineActionRestore) || listsAction(panel, operator.MachineActionRetire) {
 		t.Fatalf("退役後的目錄=%s", panel)
@@ -195,7 +201,7 @@ func TestTheCataloguePageAgreesWithTheServiceItProjects(t *testing.T) {
 	if view == nil || len(view.Rows) != len(catalogue.Actions) {
 		t.Fatalf("view=%+v", view)
 	}
-	panel := actionsPanel(get(t, s, "/machines/"+id))
+	panel := actionsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	for _, row := range view.Rows {
 		if row.Available && !strings.Contains(panel, `href="#`+row.Anchor+`"`) {
 			t.Fatalf("%s 在服務裡可用，畫面卻沒給連結：\n%s", row.Kind, panel)

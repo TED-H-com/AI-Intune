@@ -42,12 +42,12 @@ func TestAssignedUserWebStatesAndAvailableActions(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "指派測試")
 	s.SetTailnetStatus(tailnet.Status{})
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "指派使用者：未指派") || !strings.Contains(body, "使用者名冊：來源不可用") || strings.Contains(body, "使用者名冊：沒有可指派的使用者") {
 		t.Fatal("來源不可用與空名冊未分開")
 	}
 	s.SetTailnetStatus(tailnet.Status{Available: true})
-	body = get(t, s, "/machines/"+id)
+	body = getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "使用者名冊：沒有可指派的使用者") || strings.Contains(body, "使用者名冊：來源不可用") {
 		t.Fatal("空名冊狀態不符")
 	}
@@ -108,7 +108,7 @@ func TestAssignedUserWebPreviewConfirmStaleAndClear(t *testing.T) {
 	}
 	s.SetTailnetStatus(tailnet.Status{})
 	body = assignedUserPage(t, s, path, "example.com/cap/clawctl-admin")
-	if !strings.Contains(body, "來源不可用") || !strings.Contains(body, `value="none"`) {
+	if !strings.Contains(body, mustText(t, navigationLocaleEnglish, "machine.assignee.directory_unavailable")) || !strings.Contains(body, `value="none"`) {
 		t.Fatal("來源不可用時缺少取消指派")
 	}
 	form.Set("user_id", "none")
@@ -117,7 +117,7 @@ func TestAssignedUserWebPreviewConfirmStaleAndClear(t *testing.T) {
 	if rec := postForm(t, s, path+"/assigned-user", form); rec.Code != 303 {
 		t.Fatalf("取消=%d %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(get(t, s, path), "指派使用者：未指派") {
+	if !strings.Contains(getInLanguage(t, s, path, "zh-Hant"), "指派使用者：未指派") {
 		t.Fatal("取消後未顯示未指派")
 	}
 }

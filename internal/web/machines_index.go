@@ -58,6 +58,7 @@ func init() {
 	funcs["machineIssueLabelID"] = machineIssueLabelID
 	funcs["machineNameMissing"] = machineNameMissing
 	funcs["relativeTime"] = relativeTime
+	funcs["duration"] = durationText
 }
 
 func stateLabelID(s state.State) string {
@@ -137,6 +138,23 @@ func relativeTime(t time.Time) localizedText {
 		return pick("time.hours_ago", "time.hours_ahead", d.Hours())
 	}
 	return pick("time.days_ago", "time.days_ahead", int(d.Hours()/24))
+}
+
+// durationText is a length of time as catalog text, in the units
+// state.HumanDur uses. A negative duration reads as its length.
+func durationText(d time.Duration) localizedText {
+	if d < 0 {
+		d = -d
+	}
+	switch {
+	case d < time.Minute:
+		return localized("time.seconds", int(d.Seconds()))
+	case d < time.Hour:
+		return localized("time.minutes", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return localized("time.hours", d.Hours())
+	}
+	return localized("time.days", int(d.Hours()/24))
 }
 
 // machineStateLabelIDs names the catalog label of every judgement state.

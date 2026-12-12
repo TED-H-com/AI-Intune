@@ -218,7 +218,7 @@ func TestWritePathsRefuseGET(t *testing.T) {
 func TestMachineRenameWebReviewApplyAndReplayUseCanonicalWorkflow(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "rename-web-before")
-	page := doGet(t, s, "/machines/"+id+"?section=actions")
+	page := getWithLanguage(t, s, "/machines/"+id+"?section=actions", nil, "zh-Hant")
 	if page.Code != http.StatusOK ||
 		!strings.Contains(page.Body.String(), `action="/machines/`+id+`/display-name-preview"`) ||
 		!strings.Contains(page.Body.String(), "machine ID、agent 與機器上的 hostname 都不變") {
@@ -265,7 +265,7 @@ func TestMachineRenameWebReviewApplyAndReplayUseCanonicalWorkflow(t *testing.T) 
 func TestMachineNotesWebReviewApplyAndReplayDoNotCopyTextToAudit(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "notes-web")
-	page := doGet(t, s, "/machines/"+id+"?section=actions")
+	page := getWithLanguage(t, s, "/machines/"+id+"?section=actions", nil, "zh-Hant")
 	if page.Code != http.StatusOK ||
 		!strings.Contains(page.Body.String(), `action="/machines/`+id+`/notes-preview"`) ||
 		!strings.Contains(page.Body.String(), "機器設定與 agent 不變") {
@@ -465,7 +465,7 @@ func TestRetiredMachineChannelIsReadOnlyInUIAndCraftedPostIsAudited(t *testing.T
 	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	page := doGet(t, s, "/machines/"+id).Body.String()
+	page := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(page, "已退役") || !strings.Contains(page, "唯讀") ||
 		strings.Contains(page, `action="/machines/`+id+`/channel"`) {
 		t.Fatalf("retired machine channel UI is not read-only: %s", page)
@@ -618,7 +618,7 @@ func TestRetireThenUnretireIsFullyReversible(t *testing.T) {
 		t.Errorf("退役後分母還是 %d", ov.Expected)
 	}
 	// 機器頁上要看得到「已經退場」跟放回去的按鈕。
-	body := doGet(t, s, "/machines/"+id).Body.String()
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "這台已經退場") {
 		t.Error("機器頁沒有講出它已經退場")
 	}
@@ -795,7 +795,7 @@ func TestConnectUndecodableObservationFailsClosedWithoutRenderingRawPayload(t *t
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, want := range []string{
 		"BAT 連線座標無效", "BAT 連線位址不可用",
 	} {
@@ -1168,7 +1168,7 @@ func TestMintedMachineIsInTheDenominatorImmediately(t *testing.T) {
 	}
 	// 而且那一頁要解釋那格紅燈是「還沒裝」，不是「壞了」。
 	id := ov.Machines[0].MachineID
-	page := doGet(t, s, "/machines/"+id).Body.String()
+	page := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(page, "開了票，還沒報到") {
 		t.Errorf("機器頁沒有解釋那格紅燈的意思 —— 人會以為機器壞了")
 	}
@@ -1186,7 +1186,7 @@ func TestMachinePagePendingEnrollmentUsesSafeOperatorProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+machineID)
+	body := getInLanguage(t, s, "/machines/"+machineID, "zh-Hant")
 	if !strings.Contains(body, "開了票，還沒報到") ||
 		!strings.Contains(body, `action="/machines/`+machineID+`/revoke-token/preview"`) {
 		t.Fatalf("pending enrollment metadata/action missing: %s", body)
@@ -1201,7 +1201,7 @@ func TestMachinePagePendingEnrollmentUsesSafeOperatorProjection(t *testing.T) {
 		createdAt.Format(time.RFC3339), expiresAt.Format(time.RFC3339), machineID); err != nil {
 		t.Fatal(err)
 	}
-	expiredBody := get(t, s, "/machines/"+machineID)
+	expiredBody := getInLanguage(t, s, "/machines/"+machineID, "zh-Hant")
 	if !strings.Contains(expiredBody, "開過票，但它過期了") ||
 		strings.Contains(expiredBody, token) || strings.Contains(expiredBody, tokenHash) {
 		t.Fatalf("expired pending enrollment projection is missing or unsafe: %s", expiredBody)

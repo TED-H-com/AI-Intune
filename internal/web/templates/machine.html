@@ -3,16 +3,16 @@
 {{template "execution-policy-panel" .ExecutionPolicy}}
 {{$md := .MachineDetail}}{{$m := .Machine}}{{$c := .MachineConnect}}{{$mon := $md.Monitor}}
 
-<div class="page-heading section-anchor" id="machine-overview" tabindex="-1"><div>
+<div class="page-heading section-anchor" id="machine-overview" tabindex="-1" lang="{{$.Locale.Tag}}"><div>
   {{if $m.RetiredAt}}
-  <h1>{{$m.DisplayName}} —— 已退役</h1>
-  <p>{{$m.RetiredAt.Local.Format "2006-01-02 15:04"}} 退出管理分母；退役前觀測已保留。</p>
+  <h1>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T "machine.retired")}}</h1>
+  <p>{{$.Locale.T "machine.retired_summary" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
   {{else}}
-  <h1><span class="dot {{color $md.Judgement.State}}" aria-hidden="true"></span>{{$m.DisplayName}} —— {{label $md.Judgement.State}}{{with detailAttentionReasons $md.Judgement $.MachineEvidence}} <span class="small attention-reasons">— {{$.Locale.Content.Join .}}</span>{{end}}</h1>
-  <p>指派使用者：{{.AssignedUser.UserLogin}} · {{$md.Judgement.Reason.Text}} · channel：{{if $m.Channel}}{{$m.Channel}}{{else}}未指派{{end}}</p>
+  <h1><span class="dot {{color $md.Judgement.State}}" aria-hidden="true"></span>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T (stateLabelID $md.Judgement.State))}}{{with detailAttentionReasons $md.Judgement $.MachineEvidence}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span>{{end}}</h1>
+  <p>{{$.Locale.T "machine.assigned_user" (or .AssignedUser.UserLogin ($.Locale.T "devices.assigned_user.none"))}} · {{$.Locale.Text (detailJudgeReasonText $md.Judgement $md.Monitor)}} · {{$.Locale.T "machine.channel" (or $m.Channel ($.Locale.T "devices.filter.channel.none"))}}</p>
   {{end}}
-  {{if $md.Checkins.Truncated}}<p class="small dim">{{$.CheckinWindowText}}內超過 {{$md.Disclosure.CheckinLimit}} 筆心跳。已取回最近 {{$md.Disclosure.CheckinLimit}} 筆，狀態條畫出其中最近 {{len $.Strip}} 筆。</p>{{end}}
-  {{if $md.Checkins.Invalid}}<p class="small dim">已取回的心跳裡有 {{$md.Checkins.Invalid}} 筆無效，沒有畫進狀態條。</p>{{end}}
+  {{if $md.Checkins.Truncated}}<p class="small dim">{{$.Locale.T "machine.checkins_truncated" $.CheckinWindowText $md.Disclosure.CheckinLimit $md.Disclosure.CheckinLimit (len $.Strip)}}</p>{{end}}
+  {{if $md.Checkins.Invalid}}<p class="small dim">{{$.Locale.T "machine.checkins_invalid" $md.Checkins.Invalid}}</p>{{end}}
 </div></div>
 {{template "readiness-panel" .Readiness}}
 {{template "disk-setup-panel" .DiskSetup}}
@@ -30,154 +30,160 @@
 {{template "loop_episodes" .}}
 
 {{if $md.Judgement.Findings.Total}}
-<h2>{{if $m.RetiredAt}}保留觀測的診斷{{else}}發現{{end}}</h2>
+<div lang="{{$.Locale.Tag}}">
+<h2>{{if $m.RetiredAt}}{{$.Locale.T "machine.findings.retained"}}{{else}}{{$.Locale.T "machine.findings.heading"}}{{end}}</h2>
 <div class="panel">
-  {{if $m.RetiredAt}}<p class="small dim" style="margin-top:0">依退役前保留資料重算。</p>{{end}}
-  {{if $md.Judgement.Findings.Truncated}}<p class="small dim" style="margin-top:0">顯示前 {{$md.Disclosure.FindingLimit}} 筆診斷。</p>{{end}}
-  {{if $md.Judgement.Findings.Invalid}}<p class="small dim" style="margin-top:0">{{$md.Judgement.Findings.Invalid}} 筆診斷無效。</p>{{end}}
+  {{if $m.RetiredAt}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.recomputed"}}</p>{{end}}
+  {{if $md.Judgement.Findings.Truncated}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.truncated" $md.Disclosure.FindingLimit}}</p>{{end}}
+  {{if $md.Judgement.Findings.Invalid}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.invalid" $md.Judgement.Findings.Invalid}}</p>{{end}}
   <ul class="findings">
   {{range $md.Judgement.Findings.Items}}
     <li>
       <span class="dot {{sevColor .Severity}}" style="margin-top:9px" aria-hidden="true"></span>
-      <span class="sr-only">嚴重度：{{sevLabel .Severity}}。</span>
+      <span class="sr-only">{{$.Locale.T "machine.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who">{{.Kind}}</span>
-      <span>{{.Message.Text}}{{if .Advisory}} <span class="dim small">（不影響狀態）</span>{{end}}</span>
+      <span>{{$.Locale.Text (machineFindingText .)}}{{if .Advisory}} <span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
     </li>
   {{end}}
   </ul>
+</div>
 </div>
 {{end}}
 
 {{template "disk_growth_panel" .DiskGrowth}}
 <p><a href="/machines/{{$m.MachineID}}/disk">Disk usage and safe cleanup →</a></p>
-<h2 id="monitor" class="section-anchor" tabindex="-1">心跳</h2>
+<div lang="{{$.Locale.Tag}}">
+<h2 id="monitor" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.checkin.heading"}}</h2>
 <div class="panel">
   {{if .Strip}}
     <div class="strip" aria-hidden="true">
       {{range .Strip}}<i class="{{.Class}}" style="height:{{.Height}}px"></i>{{end}}
     </div>
     <div class="small dim" style="margin-top:6px">
-      最近 {{len .Strip}} 次心跳，最舊的在左邊。格子的高度是「距離上一次多久」。
-      圖例：{{range .StripTiers}}<i class="swatch {{.Class}}" aria-hidden="true"></i>{{.Meaning}}{{end}}
+      {{$.Locale.T "machine.checkin.strip.caption" (len .Strip)}}
+      {{$.Locale.T "machine.checkin.strip.legend"}}{{range .StripTiers}}<i class="swatch {{.Class}}" aria-hidden="true"></i>{{$.Locale.Text .Meaning}}{{end}}
     </div>
     <details class="small" style="margin-top:8px">
-      <summary>以文字查看每次心跳</summary>
-      <ol>{{range .Strip}}<li>{{.Title}}，{{.Status}}</li>{{end}}</ol>
+      <summary>{{$.Locale.T "machine.checkin.strip.list"}}</summary>
+      <ol>{{range .Strip}}<li>{{$.Locale.Text .Text}}</li>{{end}}</ol>
     </details>
   {{else}}
-    <p class="empty">尚無心跳。</p>
+    <p class="empty">{{$.Locale.T "machine.checkin.none"}}</p>
   {{end}}
 
   <p class="dim small" style="margin-top:8px">
   {{if not .Retention.Known}}
-    觀測保留狀態未知。
+    {{$.Locale.T "machine.retention.unknown"}}
   {{else if not .Retention.EverRun}}
-    尚未清理觀測資料。
+    {{$.Locale.T "machine.retention.never"}}
   {{else}}
-    上次清理：{{.Retention.LastPrune.Local.Format "2006-01-02 15:04"}}（{{.Retention.Rows}} 列）。
+    {{$.Locale.T "machine.retention.last" (.Retention.LastPrune.Local.Format "2006-01-02 15:04") .Retention.Rows}}
     {{if .Retention.HasOldest}}
-    最舊保留觀測：<b>{{.Retention.Oldest.Local.Format "2006-01-02 15:04"}}</b>。
+    {{$.Locale.T "machine.retention.oldest" (.Retention.Oldest.Local.Format "2006-01-02 15:04")}}
     {{end}}
   {{end}}
   </p>
 
   <table style="margin-top:14px">
   <tbody>
-    <tr><th style="width:190px">最後一次收到</th><td>
-      {{if $mon.EverCheckedIn}}{{ago (deref $mon.LastCheckinReceivedAt)}}
-        <span class="dim small">（Hub received_at {{$mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05"}}）</span>
-      {{else}}從未{{end}}
+    <tr><th style="width:190px">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
+      {{if $mon.EverCheckedIn}}{{$.Locale.Text (relativeTime (deref $mon.LastCheckinReceivedAt))}}
+        <span class="dim small">{{$.Locale.T "machine.checkin.received_at" ($mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span>
+      {{else}}{{$.Locale.T "time.never"}}{{end}}
     </td></tr>
-    <tr><th>約定間隔</th><td>{{dur .MachineMonitorInterval}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.checkin.interval"}}</th><td>{{$.Locale.Text (duration .MachineMonitorInterval)}}</td></tr>
     {{if and .Schedule.Known (not $m.RetiredAt)}}
-    <tr><th>下一次應該到</th><td>
+    <tr><th>{{$.Locale.T "machine.checkin.due"}}</th><td>
       {{.Schedule.DueAt.Local.Format "15:04:05"}}
-      {{if .Schedule.Overdue}} <span class="st amber">已經遲到</span>{{end}}
+      {{if .Schedule.Overdue}} <span class="st amber">{{$.Locale.T "machine.checkin.overdue"}}</span>{{end}}
     </td></tr>
-    <tr><th>幾點會判失聯</th><td>
-      {{.Schedule.UnreachableAt.Local.Format "15:04:05"}} —— {{.Schedule.CountdownText}}
+    <tr><th>{{$.Locale.T "machine.checkin.unreachable_at"}}</th><td>
+      {{.Schedule.UnreachableAt.Local.Format "15:04:05"}} —— {{$.Locale.Text .Schedule.Countdown}}
     </td></tr>
     {{end}}
-    <tr><th>時鐘偏移</th><td>
-      {{if .MachineMonitorClockSkew}}{{dur (deref .MachineMonitorClockSkew)}}
-        <span class="dim small">（機器時鐘與 Hub 的差距）</span>{{else}}—{{end}}
+    <tr><th>{{$.Locale.T "machine.checkin.clock_skew"}}</th><td>
+      {{if .MachineMonitorClockSkew}}{{$.Locale.Text (duration (deref .MachineMonitorClockSkew))}}
+        <span class="dim small">{{$.Locale.T "machine.checkin.clock_skew_note"}}</span>{{else}}—{{end}}
     </td></tr>
-    <tr><th>一小時內不同 agent 啟動身分</th><td>
-      {{if not $mon.DistinctAgentStarts1h}}<span class="dim">未知</span>
-      {{else if ge (deref $mon.DistinctAgentStarts1h) 3}}<span class="st red">{{deref $mon.DistinctAgentStarts1h}} 個</span>
-        <span class="dim small">疑似重啟迴圈</span>
-      {{else}}{{deref $mon.DistinctAgentStarts1h}} 個{{end}}
+    <tr><th>{{$.Locale.T "machine.checkin.agent_starts"}}</th><td>
+      {{if not $mon.DistinctAgentStarts1h}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>
+      {{else if ge (deref $mon.DistinctAgentStarts1h) 3}}<span class="st red">{{$.Locale.T "machine.checkin.agent_start_count" (deref $mon.DistinctAgentStarts1h)}}</span>
+        <span class="dim small">{{$.Locale.T "machine.checkin.restart_loop"}}</span>
+      {{else}}{{$.Locale.T "machine.checkin.agent_start_count" (deref $mon.DistinctAgentStarts1h)}}{{end}}
     </td></tr>
-    <tr><th>一小時內不同 boot identity</th><td>
-      {{if $mon.DistinctBootIDs1h}}{{deref $mon.DistinctBootIDs1h}}{{else}}<span class="dim">未知</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.checkin.boot_ids"}}</th><td>
+      {{if $mon.DistinctBootIDs1h}}{{deref $mon.DistinctBootIDs1h}}{{else}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>{{end}}
     </td></tr>
-    <tr><th>linger</th><td>
+    <tr><th>{{$.Locale.T "machine.checkin.linger"}}</th><td>
       {{if $mon.LingerEnabled}}
-        {{if deref $mon.LingerEnabled}}已開啟
-        {{else}}<span class="st amber">未開啟</span>
-          <span class="dim small">登出時 agent 會停止</span>
+        {{if deref $mon.LingerEnabled}}{{$.Locale.T "machine.checkin.linger_on"}}
+        {{else}}<span class="st amber">{{$.Locale.T "machine.checkin.linger_off"}}</span>
+          <span class="dim small">{{$.Locale.T "machine.checkin.linger_off_note"}}</span>
         {{end}}
-      {{else}}<span class="dim">未知</span>{{end}}
+      {{else}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>{{end}}
     </td></tr>
-    <tr><th>完整觀測最後更新</th><td>
-      {{if $mon.LastObservationReceivedAt}}{{ago (deref $mon.LastObservationReceivedAt)}}
-      {{else}}<span class="dim">從未</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.checkin.last_observation"}}</th><td>
+      {{if $mon.LastObservationReceivedAt}}{{$.Locale.Text (relativeTime (deref $mon.LastObservationReceivedAt))}}
+      {{else}}<span class="dim">{{$.Locale.T "time.never"}}</span>{{end}}
     </td></tr>
     {{with .LatestMachineCheckin}}
-    <tr><th>最新 agent 版本</th><td class="mono">{{with .AgentVersion}}{{.Text}}{{else}}未知{{end}}</td></tr>
-    <tr><th>最新 agent sequence / uptime</th><td class="mono">
+    <tr><th>{{$.Locale.T "machine.checkin.agent_version"}}</th><td class="mono">{{with .AgentVersion}}{{.Text}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.checkin.agent_sequence"}}</th><td class="mono">
       seq={{with .AgentSeq}}{{deref .}}{{else}}unknown{{end}} · uptime={{with .UptimeSeconds}}{{deref .}}s{{else}}unknown{{end}}
     </td></tr>
-    <tr><th>最新 boot identity</th><td class="mono">{{with .BootID}}{{.Text}}{{else}}未知{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.checkin.boot_id"}}</th><td class="mono">{{with .BootID}}{{.Text}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}</td></tr>
     {{end}}
   </tbody>
   </table>
 </div>
+</div>
 
-<h2 id="properties" class="section-anchor" tabindex="-1">身分</h2>
+<div lang="{{$.Locale.Tag}}">
+<h2 id="properties" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.identity.heading"}}</h2>
 <div class="panel">
   {{if gt $md.IdentityHints.Total 1}}
   <div class="caveat" style="margin-top:0">
-    <b>這個身分由 {{$md.IdentityHints.Total}} 個 machine-id 使用。</b>
+    <b>{{$.Locale.T "machine.identity.shared" $md.IdentityHints.Total}}</b>
   </div>
   {{end}}
   <table>
-  <thead><tr><th style="width:190px">machine-id</th><th>第一次看到</th><th>最後看到</th><th>次數</th></tr></thead>
+  <thead><tr><th style="width:190px">{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th></tr></thead>
   <tbody>
   {{range $md.IdentityHints.Items}}
     <tr>
-      <td class="mono">{{.Hint.Text}}{{if .RegistryDeclared}} <span class="dim small">（名冊登記的）</span>{{end}}</td>
-      <td class="small dim">{{with .FirstSeenAt}}{{ago (deref .)}}{{else}}—{{end}}</td>
-      <td class="small dim">{{with .LastSeenAt}}{{ago (deref .)}}{{else}}—{{end}}</td>
+      <td class="mono">{{.Hint.Text}}{{if .RegistryDeclared}} <span class="dim small">{{$.Locale.T "machine.identity.registered"}}</span>{{end}}</td>
+      <td class="small dim">{{with .FirstSeenAt}}{{$.Locale.Text (relativeTime (deref .))}}{{else}}—{{end}}</td>
+      <td class="small dim">{{with .LastSeenAt}}{{$.Locale.Text (relativeTime (deref .))}}{{else}}—{{end}}</td>
       <td class="small dim">{{.ObservationCount}}</td>
     </tr>
   {{else}}
-    <tr><td colspan="4" class="empty">還沒收到過任何身分資訊。</td></tr>
+    <tr><td colspan="4" class="empty">{{$.Locale.T "machine.identity.no_hints"}}</td></tr>
   {{end}}
   </tbody>
   </table>
-	{{if $md.IdentityHints.Truncated}}<p class="small dim">identity hints 超過上限，只顯示前 {{$md.Disclosure.IdentityHintLimit}} 筆；衝突總數仍是 {{$md.IdentityHints.Total}}。</p>{{end}}
-	{{if $md.IdentityHints.Invalid}}<p class="small dim">另有 {{$md.IdentityHints.Invalid}} 筆 identity hint metadata 無效。</p>{{end}}
+	{{if $md.IdentityHints.Truncated}}<p class="small dim">{{$.Locale.T "machine.identity.hints_truncated" $md.Disclosure.IdentityHintLimit $md.IdentityHints.Total}}</p>{{end}}
+	{{if $md.IdentityHints.Invalid}}<p class="small dim">{{$.Locale.T "machine.identity.hints_invalid" $md.IdentityHints.Invalid}}</p>{{end}}
 
   {{if not $md.Identity.Observed}}
-  <p class="empty">還沒收到 identity 觀測。</p>
+  <p class="empty">{{$.Locale.T "machine.identity.not_observed"}}</p>
   {{else if not $md.Identity.Decoded}}
-  <p class="st amber">Identity 觀測無效。</p>
+  <p class="st amber">{{$.Locale.T "machine.identity.invalid"}}</p>
   {{else}}
   {{with $md.Identity.Value}}
   <table style="margin-top:14px">
   <tbody>
-    <tr><th style="width:190px">hostname</th><td class="mono">{{.Hostname.Text}}
-      {{if ne .Hostname.Text $m.DisplayName}}<span class="dim small">（顯示名稱：{{$m.DisplayName}}）</span>{{end}}
+    <tr><th style="width:190px">{{$.Locale.T "machine.identity.hostname"}}</th><td class="mono">{{.Hostname.Text}}
+      {{if ne .Hostname.Text $m.DisplayName}}<span class="dim small">{{$.Locale.T "machine.identity.display_name" $m.DisplayName}}</span>{{end}}
     </td></tr>
-    <tr><th>作業系統</th><td class="mono">{{.OS.Text}} {{.Arch.Text}} · {{.Kernel.Text}}</td></tr>
-    <tr><th>執行身分</th><td class="mono">{{.UnixUser.Text}}</td></tr>
-    <tr><th>LAN 位址</th><td class="mono">{{range .LANIPv4.Items}}<div>{{.}}</div>{{else}}未回報{{end}}{{if .LANIPv4.Invalid}}<span class="small dim">（{{.LANIPv4.Invalid}} 筆無效或重複）</span>{{end}}{{if .LANIPv4.Truncated}}<span class="small dim">（已截斷）</span>{{end}}</td></tr>
-    <tr><th>Tailscale</th><td class="mono">{{with .TailscaleIP}}{{.Text}}{{else}}—{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.identity.os"}}</th><td class="mono">{{.OS.Text}} {{.Arch.Text}} · {{.Kernel.Text}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.identity.user"}}</th><td class="mono">{{.UnixUser.Text}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.identity.lan"}}</th><td class="mono">{{range .LANIPv4.Items}}<div>{{.}}</div>{{else}}{{$.Locale.T "machine.identity.lan_none"}}{{end}}{{if .LANIPv4.Invalid}}<span class="small dim">{{$.Locale.T "machine.identity.lan_invalid" .LANIPv4.Invalid}}</span>{{end}}{{if .LANIPv4.Truncated}}<span class="small dim">{{$.Locale.T "machine.identity.truncated"}}</span>{{end}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.identity.tailscale"}}</th><td class="mono">{{with .TailscaleIP}}{{.Text}}{{else}}—{{end}}</td></tr>
   </tbody>
   </table>
   {{end}}
   {{end}}
+</div>
 </div>
 
 <h2 id="oom-kills">Recent OOM kills</h2>
@@ -206,27 +212,29 @@
 </div>
 
 {{if $md.Resources.Observed}}
-<h2>資源</h2>
+<div lang="{{$.Locale.Tag}}">
+<h2>{{$.Locale.T "machine.resources.heading"}}</h2>
 <div class="panel">
   {{if not $md.Resources.Decoded}}
-  <p class="st amber">收到 resources 觀測，但 payload 解不開。</p>
+  <p class="st amber">{{$.Locale.T "machine.resources.undecodable"}}</p>
   {{else if $md.Resources.Invalid}}
-  <p class="st amber">Resources 觀測無效。</p>
+  <p class="st amber">{{$.Locale.T "machine.resources.invalid"}}</p>
   {{else}}
   {{with $md.Resources.Value}}
   <table><tbody>
-    <tr><th style="width:190px">磁碟</th><td>
-      已用 {{pct .DiskFreeBytes .DiskTotalBytes}}%
-      <span class="dim small">（剩 {{bytes .DiskFreeBytes}} / 共 {{bytes .DiskTotalBytes}}）</span>
+    <tr><th style="width:190px">{{$.Locale.T "machine.resources.disk"}}</th><td>
+      {{$.Locale.T "machine.resources.disk_used" (pct .DiskFreeBytes .DiskTotalBytes)}}
+      <span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
     </td></tr>
-    <tr><th>記憶體</th><td>
-      {{if .MemMeasured}}可用 {{bytes .MemAvailableBytes}} <span class="dim small">/ 共 {{bytes .MemTotalBytes}}</span>
-      {{else}}<span class="dim">未知</span>{{end}}
+    <tr><th>{{$.Locale.T "machine.resources.memory"}}</th><td>
+      {{if .MemMeasured}}{{$.Locale.T "machine.resources.memory_available" (bytes .MemAvailableBytes)}} <span class="dim small">{{$.Locale.T "machine.resources.memory_total" (bytes .MemTotalBytes)}}</span>
+      {{else}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>{{end}}
     </td></tr>
-    <tr><th>負載</th><td>{{if .Load1m}}{{printf "%.2f" (deref .Load1m)}}{{else}}<span class="dim">未知</span>{{end}} <span class="dim small">/ {{.CPUCount}} 核</span></td></tr>
+    <tr><th>{{$.Locale.T "machine.resources.load"}}</th><td>{{if .Load1m}}{{printf "%.2f" (deref .Load1m)}}{{else}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>{{end}} <span class="dim small">{{$.Locale.T "machine.resources.cores" .CPUCount}}</span></td></tr>
   </tbody></table>
   {{end}}
   {{end}}
+</div>
 </div>
 {{end}}
 
@@ -600,11 +608,12 @@
 </div>
 
 {{template "machine_checks" .}}
-<h2 id="jobs" class="section-anchor" tabindex="-1">工作單</h2>
+<div lang="{{$.Locale.Tag}}">
+<h2 id="jobs" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.jobs.heading"}}</h2>
 <div class="panel table-panel">
 {{if .Jobs}}
 <table>
-<thead><tr><th>job</th><th>revision</th><th>狀態</th><th>建立</th><th>終態</th><th>digest</th></tr></thead>
+<thead><tr><th>{{$.Locale.T "machine.jobs.job"}}</th><th>{{$.Locale.T "machine.jobs.revision"}}</th><th>{{$.Locale.T "machine.jobs.state"}}</th><th>{{$.Locale.T "machine.jobs.created"}}</th><th>{{$.Locale.T "machine.jobs.finished"}}</th><th>{{$.Locale.T "machine.jobs.digest"}}</th></tr></thead>
 <tbody>
 {{range $job := .Jobs}}
   <tr>
@@ -619,8 +628,9 @@
 </tbody>
 </table>
 {{else}}
-<p class="empty">這台還沒有任何工作單</p>
+<p class="empty">{{$.Locale.T "machine.jobs.none"}}</p>
 {{end}}
+</div>
 </div>
 
 <h2>systemd unit</h2>
@@ -697,242 +707,246 @@
 {{end}}
 </div>
 
-<h2>狀態歷史</h2>
+<div lang="{{$.Locale.Tag}}">
+<h2>{{$.Locale.T "machine.history.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th style="width:120px">狀態</th><th style="width:170px">進入時間</th><th style="width:120px">持續</th><th>當時的理由</th></tr></thead>
+<thead><tr><th style="width:120px">{{$.Locale.T "machine.history.state"}}</th><th style="width:170px">{{$.Locale.T "machine.history.entered"}}</th><th style="width:120px">{{$.Locale.T "machine.history.duration"}}</th><th>{{$.Locale.T "machine.history.reason"}}</th></tr></thead>
 <tbody>
 {{range $md.StateHistory.Items}}
   <tr>
-    <td class="st {{color .State}}">{{label .State}}</td>
+    <td class="st {{color .State}}">{{$.Locale.T (stateLabelID .State)}}</td>
     <td class="small dim">{{.EnteredAt.Local.Format "2006-01-02 15:04"}}</td>
-    <td class="small dim">{{if .LeftAt}}{{dur (sub (deref .LeftAt) .EnteredAt)}}{{else}}至今{{end}}</td>
-    <td class="small dim">{{.Reason.Text}}</td>
+    <td class="small dim">{{if .LeftAt}}{{$.Locale.Text (duration (sub (deref .LeftAt) .EnteredAt))}}{{else}}{{$.Locale.T "machine.history.ongoing"}}{{end}}</td>
+    <td class="small dim">{{$.Locale.Text (stateSpanReasonText .)}}</td>
   </tr>
 {{else}}
-  <tr><td colspan="4" class="empty">還沒有任何狀態轉移。</td></tr>
+  <tr><td colspan="4" class="empty">{{$.Locale.T "machine.history.none"}}</td></tr>
 {{end}}
 </tbody>
 </table>
-{{if $md.StateHistory.Truncated}}<p class="small dim">顯示最近 {{$md.Disclosure.StateHistoryLimit}} 段狀態歷史。</p>{{end}}
-{{if $md.StateHistory.Invalid}}<p class="small dim">{{$md.StateHistory.Invalid}} 段狀態歷史無效。</p>{{end}}
+{{if $md.StateHistory.Truncated}}<p class="small dim">{{$.Locale.T "machine.history.truncated" $md.Disclosure.StateHistoryLimit}}</p>{{end}}
+{{if $md.StateHistory.Invalid}}<p class="small dim">{{$.Locale.T "machine.history.invalid" $md.StateHistory.Invalid}}</p>{{end}}
+</div>
 </div>
 
 {{if not .ExecutionPolicy.MonitorOnly}}
+<div lang="{{$.Locale.Tag}}">
 {{with .MachineActions}}
-<h2 id="actions" class="section-anchor" tabindex="-1">動作</h2>
+<h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th>動作</th><th>狀態</th><th>做了會怎樣</th></tr></thead>
+<thead><tr><th>{{$.Locale.T "machine.actions.action"}}</th><th>{{$.Locale.T "machine.actions.status"}}</th><th>{{$.Locale.T "machine.actions.effect"}}</th></tr></thead>
 <tbody>
 {{range .Rows}}
 <tr>
-  <td>{{if .Available}}<a href="#{{.Anchor}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</td>
-  <td>{{if .Available}}<span class="st green">可用</span>{{else}}<span class="st amber">被擋</span>{{end}}</td>
-  <td class="small">{{.Effect}}{{if not .Available}}<div class="sub">{{.Situation}}{{if .NextStep}} {{.NextStep}}{{end}}</div>{{end}}</td>
+  <td>{{if .Available}}<a href="#{{.Anchor}}">{{$.Locale.Text .LabelText}}</a>{{else}}{{$.Locale.Text .LabelText}}{{end}}</td>
+  <td>{{if .Available}}<span class="st green">{{$.Locale.T "machine.actions.available"}}</span>{{else}}<span class="st amber">{{$.Locale.T "machine.actions.blocked"}}</span>{{end}}</td>
+  <td class="small">{{$.Locale.Text .EffectText}}{{if not .Available}}<div class="sub">{{$.Locale.Text .SituationText}}{{with .NextStepText}} {{$.Locale.Text .}}{{end}}</div>{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">現在可用 <strong>{{.Catalogue.Available}}</strong> 項，被擋 <strong>{{.Catalogue.Blocked}}</strong> 項。狀態會隨機器改變，重新整理就是最新的。</p>
+<p class="small dim">{{$.Locale.T "machine.actions.summary" .Catalogue.Available .Catalogue.Blocked}}</p>
 {{end}}
 
-<h2 id="action-rename" class="section-anchor" tabindex="-1">重新命名</h2>
+<h2 id="action-rename" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.rename.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">改 Hub 名冊名稱與名稱型 expectations；machine ID、agent 與機器上的 hostname 都不變。</p>
+  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.action.rename.effect"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/display-name-preview">
-    <label><span class="field-label">新的顯示名稱</span>
+    <label><span class="field-label">{{$.Locale.T "machine.rename.name"}}</span>
       <input type="text" name="display_name" maxlength="256" autocomplete="off" required aria-required="true">
     </label>
-    <label><span class="field-label">重新命名理由（必填）</span>
+    <label><span class="field-label">{{$.Locale.T "machine.rename.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">預覽重新命名</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.rename.preview"}}</button>
   </form>{{end}}
 </div>
 
-<h2 id="action-notes" class="section-anchor" tabindex="-1">名冊備註</h2>
+<h2 id="action-notes" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.notes.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">更新 Hub 名冊中的人工備註；機器設定與 agent 不變。留空可在預覽後清除現有備註。</p>
+  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.notes.summary"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/notes-preview">
-    <label><span class="field-label">新的名冊備註</span>
+    <label><span class="field-label">{{$.Locale.T "machine.notes.notes"}}</span>
       <input type="text" name="notes" maxlength="1000" autocomplete="off">
     </label>
-    <label><span class="field-label">更新理由（必填）</span>
+    <label><span class="field-label">{{$.Locale.T "machine.notes.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">預覽備註變更</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.notes.preview"}}</button>
   </form>{{end}}
 </div>
 
-<h2 id="action-assigned-user" class="section-anchor" tabindex="-1">指派使用者</h2>
+<h2 id="action-assigned-user" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.assignee.heading"}}</h2>
 <div class="panel">
-  <p>目前指派：{{.AssignedUser.UserLogin}}</p>
-  {{if not .AssignedUserDirectory.Available}}<p>使用者名冊：來源不可用</p>{{else if not .AssignedUserDirectory.Users}}<p>使用者名冊：沒有可指派的使用者</p>{{end}}
+  <p>{{$.Locale.T "machine.assignee.current" (or .AssignedUser.UserLogin ($.Locale.T "devices.assigned_user.none"))}}</p>
+  {{if not .AssignedUserDirectory.Available}}<p>{{$.Locale.T "machine.assignee.directory_unavailable"}}</p>{{else if not .AssignedUserDirectory.Users}}<p>{{$.Locale.T "machine.assignee.directory_empty"}}</p>{{end}}
   {{if and $.Access.CanAdmin (not $m.RetiredAt)}}
   {{if or .AssignedUserDirectory.Users .AssignedUser.UserID}}
   <form method="post" action="/machines/{{$m.MachineID}}/assigned-user-preview">
     <input type="hidden" name="expected_revision" value="{{.AssignedUser.Revision}}">
-    <label><span class="field-label">指派給</span>
+    <label><span class="field-label">{{$.Locale.T "machine.assignee.assign_to"}}</span>
       <select name="user_id" required>
-        <option value="none">取消指派</option>
-        {{range .AssignedUserDirectory.Users}}<option value="{{.UserID}}" {{if eq .UserID $.AssignedUser.UserID}}selected{{end}}>{{.Login}}（{{.UserID}}）</option>{{end}}
+        <option value="none">{{$.Locale.T "machine.assignee.unassign"}}</option>
+        {{range .AssignedUserDirectory.Users}}<option value="{{.UserID}}" {{if eq .UserID $.AssignedUser.UserID}}selected{{end}}>{{$.Locale.T "machine.assignee.user" .Login .UserID}}</option>{{end}}
       </select>
     </label>
-    <button type="submit">預覽指派</button>
+    <button type="submit">{{$.Locale.T "machine.assignee.preview"}}</button>
   </form>
   {{end}}{{end}}
 </div>
 
-<h2 id="action-channel" class="section-anchor" tabindex="-1">部署通道</h2>
+<h2 id="action-channel" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.channel_form.heading"}}</h2>
 <div class="panel">
 {{if $m.RetiredAt}}
-  <p style="margin:0"><span class="st amber">唯讀</span> 已退役；恢復管理後可變更 channel。</p>
+  <p style="margin:0"><span class="st amber">{{$.Locale.T "machine.channel_form.read_only"}}</span> {{$.Locale.T "machine.channel_form.retired"}}</p>
 {{else}}
-  <p class="small dim" style="margin-top:0">變更通道需確認機器名稱。</p>
+  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.channel_form.summary"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/channel">
     <input type="hidden" name="expected_revision" value="{{$m.ChannelRevision}}">
     <input type="hidden" name="idempotency_key" value="{{.ChannelIdempotencyKey}}">
-    <label><span class="field-label">部署通道</span>
+    <label><span class="field-label">{{$.Locale.T "machine.channel_form.heading"}}</span>
       <select name="channel" style="padding:6px" required aria-required="true">
         <option value="canary" {{if eq $m.Channel "canary"}}selected{{end}}>canary</option>
         <option value="stable" {{if eq $m.Channel "stable"}}selected{{end}}>stable</option>
         <option value="none" {{if not $m.Channel}}selected{{end}}>none</option>
       </select>
     </label>
-    <label><span class="field-label">確認機器名稱</span>
-      <input type="text" name="confirm" placeholder="輸入 {{$m.DisplayName}}"
+    <label><span class="field-label">{{$.Locale.T "machine.channel_form.confirm"}}</span>
+      <input type="text" name="confirm" placeholder="{{$.Locale.T "machine.channel_form.confirm_placeholder" $m.DisplayName}}"
              style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">指派 channel</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.channel_form.submit"}}</button>
   </form>{{end}}
 {{end}}
 </div>
 
-<h2 id="action-connect" class="section-anchor" tabindex="-1">連到這台的 BAT</h2>
+<h2 id="action-connect" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.action.connect"}}</h2>
 <div class="panel">
 {{with $c}}
 {{if .Available}}
-  <p style="margin-top:0">BAT 位址</p>
+  <p style="margin-top:0">{{$.Locale.T "machine.connect.address"}}</p>
   <pre class="copy">{{.URL.Text}}</pre>
   {{with .BAT.Value}}
   <p class="small dim">
-    port={{.Port}}{{if .Bind}} · bind={{.Bind.Text}}{{end}}{{if .ListenAddrs.Items}} · listeners {{range $i, $a := .ListenAddrs.Items}}{{if $i}}、{{end}}<span class="mono">{{$a.Text}}</span>{{end}}{{end}}{{with $c.BAT.ObservedAt}} · agent {{ago .MeasuredAt}} / Hub {{ago .ReceivedAt}}{{end}}
+    port={{.Port}}{{if .Bind}} · bind={{.Bind.Text}}{{end}}{{if .ListenAddrs.Items}} · listeners {{range $i, $a := .ListenAddrs.Items}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}<span class="mono">{{$a.Text}}</span>{{end}}{{end}}{{with $c.BAT.ObservedAt}} · agent {{$.Locale.Text (relativeTime .MeasuredAt)}} / Hub {{$.Locale.Text (relativeTime .ReceivedAt)}}{{end}}
   </p>
   {{end}}
 {{else}}
-  <p class="empty" style="margin-top:0">BAT 連線位址不可用。</p>
-  <p><b>{{.Why.Text}}</b></p>
-  {{if .Why.Truncated}}<p class="small dim">原因已截斷。</p>{{end}}
+  <p class="empty" style="margin-top:0">{{$.Locale.T "machine.connect.unavailable"}}</p>
+  <p><b>{{$.Locale.Text (connectWhyText .)}}</b></p>
+  {{if .Why.Truncated}}<p class="small dim">{{$.Locale.T "machine.connect.why_truncated"}}</p>{{end}}
   {{with .BAT.Value}}{{if .Running}}
   <p class="small dim">
-    bat-server 確實在跑{{if .Argv}}，命令列原文：<br><span class="mono">{{.Argv.Text}}</span>{{end}}
-    {{if .ListenAddrs.Items}}<br>核心的 socket 表上，{{range $i, $a := .ListenAddrs.Items}}{{if $i}}、{{end}}<span class="mono">{{$a.Text}}</span>{{end}} 在聽 {{.Port}}。{{end}}
+    {{$.Locale.T "machine.connect.running"}}{{if .Argv}}{{$.Locale.T "machine.connect.argv"}}<br><span class="mono">{{.Argv.Text}}</span>{{end}}
+    {{if .ListenAddrs.Items}}<br>{{$.Locale.T "machine.connect.sockets"}}{{range $i, $a := .ListenAddrs.Items}}{{if $i}}{{$.Locale.T "list.separator"}}{{end}}<span class="mono">{{$a.Text}}</span>{{end}}{{$.Locale.T "machine.connect.listening" .Port}}{{end}}
   </p>
-  {{if .ListenAddrs.Truncated}}<p class="small dim">顯示前 {{$c.Disclosure.ListenerLimit}} 個 listener。</p>{{end}}
-  {{if .ListenAddrs.Invalid}}<p class="small dim">{{.ListenAddrs.Invalid}} 個 listener address 無效。</p>{{end}}
+  {{if .ListenAddrs.Truncated}}<p class="small dim">{{$.Locale.T "machine.connect.listeners_truncated" $c.Disclosure.ListenerLimit}}</p>{{end}}
+  {{if .ListenAddrs.Invalid}}<p class="small dim">{{$.Locale.T "machine.connect.listeners_invalid" .ListenAddrs.Invalid}}</p>{{end}}
   {{end}}{{end}}
-  {{with .BAT.ObservedAt}}<p class="small dim">BAT evidence clocks：agent {{ago .MeasuredAt}}量到，Hub {{ago .ReceivedAt}}收到。</p>{{end}}
-  {{if .BAT.Invalid}}<p class="small dim">BAT 連線座標無效。</p>{{end}}
-  {{if .Identity.Invalid}}<p class="small dim">連線位址無效。</p>{{end}}
+  {{with .BAT.ObservedAt}}<p class="small dim">{{$.Locale.T "machine.connect.clocks" (relativeTime .MeasuredAt) (relativeTime .ReceivedAt)}}</p>{{end}}
+  {{if .BAT.Invalid}}<p class="small dim">{{$.Locale.T "machine.connect.bat_invalid"}}</p>{{end}}
+  {{if .Identity.Invalid}}<p class="small dim">{{$.Locale.T "machine.connect.address_invalid"}}</p>{{end}}
 {{end}}
 {{if .RegistryIP}}
-  <p class="small">Enrollment IP <span class="mono">{{.RegistryIP.Text}}</span>；最新 Tailnet IP 已變更。</p>
+  <p class="small">{{$.Locale.T "machine.connect.registry_ip"}} <span class="mono">{{.RegistryIP.Text}}</span>{{$.Locale.T "machine.connect.registry_ip_changed"}}</p>
 {{end}}
-{{if .RegistryIPInvalid}}<p class="small dim">Enrollment IP 無效。</p>{{end}}
+{{if .RegistryIPInvalid}}<p class="small dim">{{$.Locale.T "machine.connect.registry_ip_invalid"}}</p>{{end}}
 {{end}}
 {{if and $c.Available $.Access.CanOperate}}
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/connect">
-    <label><span class="sr-only">連線理由（選填）</span>
-      <input type="text" name="reason" placeholder="為什麼要連過去（可以不填）"
+    <label><span class="sr-only">{{$.Locale.T "machine.connect.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.connect.reason_placeholder"}}"
              autocomplete="off">
     </label>
-    <button type="submit" style="padding:6px 14px">留紀錄並連過去</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.connect.submit"}}</button>
   </form>
 {{end}}
 </div>
 
 {{with .TerminalOpen}}
-<h2 id="action-terminal" class="section-anchor" tabindex="-1">終端</h2>
+<h2 id="action-terminal" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.terminal.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">{{.Effect}}</p>
+  <p class="small dim" style="margin-top:0">{{$.Locale.Text .Effect}}</p>
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/terminals">
     <input type="hidden" name="session_id" value="{{.SessionID}}">
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-    <button type="submit" style="padding:6px 14px">開啟終端</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.action.open_terminal"}}</button>
   </form>
 </div>
 {{end}}
 
-<h2 id="action-diagnostic" class="section-anchor" tabindex="-1">診斷</h2>
+<h2 id="action-diagnostic" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.diagnostic.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">開一張不改任何設定的工作單，走完整條派工與回報路徑。</p>
+  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.action.diagnostic_noop.effect"}}</p>
   {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/diagnostic-noop-preview">
-    <label><span class="field-label">逾時（秒）</span>
+    <label><span class="field-label">{{$.Locale.T "machine.diagnostic.timeout"}}</span>
       <input type="number" name="timeout" min="1" max="3600" value="600" required aria-required="true"></label>
-    <label><span class="field-label">診斷理由（必填）</span>
-      <input type="text" name="reason" placeholder="為什麼要做這次驗證"
+    <label><span class="field-label">{{$.Locale.T "machine.diagnostic.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.diagnostic.reason_placeholder"}}"
              style="width:100%;padding:6px" autocomplete="off" required aria-required="true"></label>
-    <button type="submit" style="padding:6px 14px">預覽診斷工作單</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.diagnostic.preview"}}</button>
   </form>{{end}}
 </div>
 
-<h2 id="action-enrollment" class="section-anchor" tabindex="-1">名冊</h2>
+<h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 {{if .PendingEnrollment}}
 <div class="panel">
   {{with .PendingEnrollment}}
   {{if .TokenExpired}}
-  <p style="margin-top:0"><span class="st amber">開過票，但它過期了</span>
-     —— {{.TokenExpiresAt.Local.Format "2006-01-02 15:04"}} 過期，機器一直沒來報到。</p>
-  <p class="small dim">若仍要納管：撤銷舊票、退役此名冊列，再重新註冊；否則退役。</p>
+  <p style="margin-top:0"><span class="st amber">{{$.Locale.T "machine.enrollment.expired"}}</span>
+     —— {{$.Locale.T "machine.enrollment.expired_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
+  <p class="small dim">{{$.Locale.T "machine.enrollment.expired_next"}}</p>
   {{else}}
-  <p style="margin-top:0"><span class="st amber">開了票，還沒報到</span>
-     —— 這張票 {{.TokenExpiresAt.Local.Format "2006-01-02 15:04"}} 過期。</p>
+  <p style="margin-top:0"><span class="st amber">{{$.Locale.T "machine.enrollment.pending"}}</span>
+     —— {{$.Locale.T "machine.enrollment.expires_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
   {{end}}
   {{end}}
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/revoke-token/preview">
-    <label><span class="field-label">撤銷理由（選填）</span>
-      <input type="text" name="reason" placeholder="為什麼撤銷"
+    <label><span class="field-label">{{$.Locale.T "machine.enrollment.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.enrollment.reason_placeholder"}}"
              autocomplete="off">
     </label>
-    <button type="submit" style="padding:6px 14px">預覽撤銷 pending enrollment ticket</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "token.revoke_preview.this"}}</button>
   </form>{{end}}
   <p class="small dim" style="margin-bottom:0">
-    撤銷會使 pending ticket 失效；名冊與 agent credential 不變。
+    {{$.Locale.T "machine.enrollment.scope"}}
   </p>
 </div>
 {{end}}
-<h2 id="action-lifecycle" class="section-anchor" tabindex="-1">生命週期</h2>
+<h2 id="action-lifecycle" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.lifecycle.heading"}}</h2>
 <div class="panel">
 {{if $m.RetiredAt}}
-  <p style="margin-top:0"><b>這台已經退場</b>（{{$m.RetiredAt.Local.Format "2006-01-02 15:04"}}）。</p>
-  <p class="small dim">歷史與存取材料保留；恢復後可重新生效。</p>
+  <p style="margin-top:0"><b>{{$.Locale.T "machine.lifecycle.retired"}}</b>{{$.Locale.T "machine.lifecycle.retired_at" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
+  <p class="small dim">{{$.Locale.T "machine.lifecycle.retired_kept"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
     <input type="hidden" name="desired_state" value="active">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
-    <label><span class="field-label">恢復管理理由（必填）</span>
-      <input type="text" name="reason" placeholder="為什麼放回來"
+    <label><span class="field-label">{{$.Locale.T "machine.lifecycle.restore_reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.lifecycle.restore_placeholder"}}"
              autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">預覽恢復管理</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.lifecycle.restore_preview"}}</button>
   </form>{{end}}
 {{else}}
-  <p style="margin-top:0" class="small dim">退役影響：離開分母；agent 驗證拒絕；bearer、歷史、channel 與名冊列保留。</p>
-  <p class="small dim">退役前會顯示影響並要求確認機器名稱。</p>
+  <p style="margin-top:0" class="small dim">{{$.Locale.T "machine.lifecycle.retire_impact"}}</p>
+  <p class="small dim">{{$.Locale.T "machine.lifecycle.retire_confirm"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
     <input type="hidden" name="desired_state" value="retired">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
-    <label><span class="field-label">退役理由（必填）</span>
-      <input type="text" name="reason" placeholder="為什麼要退役"
+    <label><span class="field-label">{{$.Locale.T "machine.lifecycle.retire_reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.lifecycle.retire_placeholder"}}"
              style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">預覽退役</button>
+    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.lifecycle.retire_preview"}}</button>
   </form>{{end}}
 {{end}}
   <p class="small dim" style="margin-bottom:0">
-    <a href="/audit?machine_id={{$m.MachineID}}">看這台的動作紀錄 →</a>
+    <a href="/audit?machine_id={{$m.MachineID}}">{{$.Locale.T "machine.lifecycle.audit"}}</a>
   </p>
+</div>
 </div>
 
 {{end}}

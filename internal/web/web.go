@@ -558,7 +558,7 @@ type page struct {
 	L2NotWired              bool
 	Strip                   []Block
 	StripTiers              []StripTier
-	CheckinWindowText       string
+	CheckinWindowText       localizedText
 	Schedule                Schedule
 	MachineMonitorInterval  time.Duration
 	MachineMonitorClockSkew *time.Duration
@@ -902,8 +902,8 @@ type Schedule struct {
 	Overdue bool
 	// UnreachableAt 是「再沒消息就判失聯」的那一刻。
 	UnreachableAt time.Time
-	// CountdownText 用人話講還剩多久，或已經超過多久。
-	CountdownText string
+	// Countdown 用人話講還剩多久，或已經超過多久。
+	Countdown localizedText
 }
 
 func scheduleOf(f state.Facts, now time.Time) Schedule {
@@ -920,14 +920,14 @@ func scheduleOf(f state.Facts, now time.Time) Schedule {
 	s := Schedule{Known: true, DueAt: due, UnreachableAt: deadline, Overdue: now.After(due)}
 	switch {
 	case now.After(deadline):
-		s.CountdownText = fmt.Sprintf("已經超過判定門檻 %s", state.HumanDur(now.Sub(deadline)))
+		s.Countdown = localized("machine.checkin.countdown_passed", durationText(now.Sub(deadline)))
 	default:
 		// ⚠ 「%s沒消息」不是「%s 沒消息」。HumanDur 回傳的是「3 分鐘」，
 		// 後面再補一個空格就變成「再 3 分鐘 沒消息」—— 兩個中文字中間夾一個
 		// 半形空格。這個 bug 在 state.go 修過一次，換一層又重演了一次，
 		// 所以下面那支 TestNoStraySpaceBetweenChineseChars 掃的是整頁輸出，
 		// 不是逐條字串比對。
-		s.CountdownText = fmt.Sprintf("再 %s沒消息就判失聯", state.HumanDur(deadline.Sub(now)))
+		s.Countdown = localized("machine.checkin.countdown", durationText(deadline.Sub(now)))
 	}
 	return s
 }
@@ -1376,7 +1376,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "讀取裝置動作目錄失敗", err)
 		return
 	}
-	assignedUser.UserLogin = assignedUserWebLabel(assignedUser.UserID, assignedUser.UserLogin)
+	assignedUser.UserLogin = assignedUserName(assignedUser.UserID, assignedUser.UserLogin)
 	directory := s.assignedUserDirectoryForRequest(r, s.tailnet.Get(r.Context()))
 	channelKey, err := operator.NewIdempotencyKey("web-machine-channel")
 	if err != nil {
@@ -1394,7 +1394,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		terminalOpen = &machineTerminalOpen{
-			Effect: action.Effect, SessionID: sessionid.New(), IdempotencyKey: terminalKey,
+			Effect: machineActionEffectText(action), SessionID: sessionid.New(), IdempotencyKey: terminalKey,
 		}
 		break
 	}
@@ -1579,8 +1579,9 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 type Block struct {
 	Class  string
 	Height int
-	Title  string
-	Status string
+	// Status is the block's tier in the legend; Text describes the check-in.
+	Status localizedText
+	Text   localizedText
 }
 
 // StripTier 是心跳狀態條的封閉詞彙：一個顏色配一句意義。
@@ -1590,25 +1591,25 @@ type Block struct {
 // 漂掉要紅，而不是靠共用常數讓它不可能漂。
 type StripTier struct {
 	Class   string
-	Meaning string
+	Meaning localizedText
 }
 
 func stripTiers() []StripTier {
 	return []StripTier{
-		{Class: "green", Meaning: "準時"},
-		{Class: "amber", Meaning: "稍晚"},
-		{Class: "red", Meaning: "嚴重遲到"},
-		{Class: "grey", Meaning: "顯示範圍起點，前一筆未知"},
+		{Class: "green", Meaning: localized("machine.checkin.tier.on_time")},
+		{Class: "amber", Meaning: localized("machine.checkin.tier.late")},
+		{Class: "red", Meaning: localized("machine.checkin.tier.very_late")},
+		{Class: "grey", Meaning: localized("machine.checkin.tier.first")},
 	}
 }
 
 // disclosureWindowText 把讀取窗口講成人話。
 // ⚠ 整數小時要講「24 小時」，不是 state.HumanDur 的「24.0 小時」。
-func disclosureWindowText(d time.Duration) string {
+func disclosureWindowText(d time.Duration) localizedText {
 	if d > 0 && d < 48*time.Hour && d%time.Hour == 0 {
-		return fmt.Sprintf("%d 小時", int(d/time.Hour))
+		return localized("time.whole_hours", int(d/time.Hour))
 	}
-	return state.HumanDur(d)
+	return durationText(d)
 }
 
 func machineDetailStrip(pts []operator.MachineCheckin, interval time.Duration) []Block {
@@ -1635,11 +1636,12 @@ func stripReceivedAt(received []time.Time, interval time.Duration) []Block {
 	}
 	out := make([]Block, 0, len(received))
 	for i, receivedAt := range received {
+		at := receivedAt.Local().Format("01-02 15:04:05")
 		if i == 0 && predecessor == nil {
+			status := localized("machine.checkin.tier.first")
 			out = append(out, Block{
-				Class: "grey", Height: 6,
-				Title:  receivedAt.Local().Format("01-02 15:04:05"),
-				Status: "顯示範圍起點，前一筆未知",
+				Class: "grey", Height: 6, Status: status,
+				Text: localized("machine.checkin.strip.first", at, status),
 			})
 			continue
 		}
@@ -1650,12 +1652,12 @@ func stripReceivedAt(received []time.Time, interval time.Duration) []Block {
 			previous = received[i-1]
 		}
 		gap := receivedAt.Sub(previous)
-		class, status := "green", "準時"
+		class, status := "green", localized("machine.checkin.tier.on_time")
 		switch {
 		case gap > 3*interval:
-			class, status = "red", "嚴重遲到"
+			class, status = "red", localized("machine.checkin.tier.very_late")
 		case gap > interval*3/2:
-			class, status = "amber", "稍晚"
+			class, status = "amber", localized("machine.checkin.tier.late")
 		}
 		// 6..26px，以 interval 的 4 倍為滿格。
 		h := 6 + int(float64(gap)/float64(4*interval)*20)
@@ -1666,11 +1668,8 @@ func stripReceivedAt(received []time.Time, interval time.Duration) []Block {
 			h = 6
 		}
 		out = append(out, Block{
-			Class:  class,
-			Height: h,
-			Title: fmt.Sprintf("%s　距上一次 %s",
-				receivedAt.Local().Format("01-02 15:04:05"), state.HumanDur(gap)),
-			Status: status,
+			Class: class, Height: h, Status: status,
+			Text: localized("machine.checkin.strip.gap", at, durationText(gap), status),
 		})
 	}
 	return out
@@ -2472,10 +2471,14 @@ var funcs = template.FuncMap{
 	"sevLabel": func(n int) (string, error) {
 		return navigationLocaleTraditionalChinese.text(severityLabelID(n))
 	},
-	"findingText":     findingText,
-	"judgeReasonText": judgeReasonText,
-	"deadSignalText":  deadSignalText,
-	"doubleAgentText": doubleAgentText,
+	"findingText":           findingText,
+	"judgeReasonText":       judgeReasonText,
+	"detailJudgeReasonText": detailJudgeReasonText,
+	"machineFindingText":    machineFindingText,
+	"stateSpanReasonText":   stateSpanReasonText,
+	"connectWhyText":        connectWhyText,
+	"deadSignalText":        deadSignalText,
+	"doubleAgentText":       doubleAgentText,
 }
 
 var hubEventLabelIDs = map[string]string{
