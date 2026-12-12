@@ -117,8 +117,10 @@ docker rm -f clawctl-hub >/dev/null 2>&1 || true
 docker run -d --name clawctl-hub --restart unless-stopped --stop-timeout 60 --env-file "$config/hub.env" --publish 127.0.0.1:8787:8787 --mount "type=bind,src=$state,dst=/var/lib/clawctl" --health-cmd 'sqlite3 -readonly /var/lib/clawctl/clawctl.sqlite "SELECT 1"' --health-interval 30s --health-start-period 60s "$image" >/dev/null
 docker rm -f clawctl-tunnel >/dev/null 2>&1 || true
 if [[ ${GCP_SKIP_TUNNEL:-0} != 1 ]]; then
+  # Same digest-pinned image as the Compose tunnel pack, which Dependabot updates.
+  tunnel_image=${GCP_TUNNEL_IMAGE:-$(awk '$1 == "image:" { print $2; exit }' "$root/ops/docker/docker-compose.tunnel.yml")}
   # Host network lets cloudflared reach the loopback-only Hub listener.
-  docker run -d --name clawctl-tunnel --restart unless-stopped --network host --env-file "$config/tunnel.env" "${GCP_TUNNEL_IMAGE:-cloudflare/cloudflared:latest}" tunnel --no-autoupdate run >/dev/null
+  docker run -d --name clawctl-tunnel --restart unless-stopped --network host --env-file "$config/tunnel.env" "${tunnel_image:?no image in ops/docker/docker-compose.tunnel.yml}" tunnel --no-autoupdate run >/dev/null
 fi
 deadline=$((SECONDS + 180))
 while :; do

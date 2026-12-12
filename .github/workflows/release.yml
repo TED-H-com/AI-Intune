@@ -71,7 +71,7 @@ jobs:
       # Dry-run registry. Present on every run (services cannot be
       # conditional); publish runs never push to it.
       registry:
-        image: registry:2.8.3
+        image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
         ports:
           - 5000:5000
     env:
