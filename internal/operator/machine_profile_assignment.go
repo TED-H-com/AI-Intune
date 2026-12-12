@@ -108,7 +108,7 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 	if err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeMachineProfileUnresolvable)
 	}
-	if err := s.verifyMachineProfilePlan(ctx, plan); err != nil {
+	if err := s.verifyMachineProfilePlan(ctx, plan, store.ProfileAssignmentRejection); err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
 	}
 	records, err := s.store.CatalogManifests()

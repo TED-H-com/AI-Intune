@@ -975,12 +975,9 @@ func TestMachineProfileAssignmentSemanticDigestBindsMeaningNotTransport(t *testi
 // Both now come from store.ProfileAssignmentRejection, so there is one source.
 // The test copies no sentence on purpose and only compares the two sides; a copy
 // here would be a second list to keep in step.
-// It does not cover the verifyMachineProfilePlan family:
-// prepareMachineProfileAssignment calls it first, and that family uses
-// machineProfileRejection, whose detail is the code itself. With the artifact
-// removed from artifactDir, preview hands the operator
-// "CATALOG_ARTIFACT_UNAVAILABLE" while apply hands the Store's sentence, so that
-// row stays out of the table until machine_profile.go uses the same source.
+// The artifact rows cover verifyMachineProfilePlan, which publication and
+// assignment share: it words a refusal with the wording of the request that
+// called it, here store.ProfileAssignmentRejection.
 func TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence(t *testing.T) {
 	service, st, _, manifestRequest := admittedOpenClawProfileService(t)
 	profileRequest := machineProfileRequest(manifestRequest.Manifest, "profile-seam-profile")
@@ -988,7 +985,7 @@ func TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence(t *testi
 		t.Fatal(err)
 	}
 
-	assertSameSentence := func(t *testing.T, machineID, profileID string, profileRevision int64,
+	assertSameSentence := func(t *testing.T, service *Service, machineID, profileID string, profileRevision int64,
 		idempotencyKey string,
 	) {
 		t.Helper()
@@ -1031,13 +1028,27 @@ func TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence(t *testi
 	}
 
 	t.Run("機器不在名冊上", func(t *testing.T) {
-		assertSameSentence(t, "machine-not-enrolled", profileRequest.Profile.ID,
+		assertSameSentence(t, service, "machine-not-enrolled", profileRequest.Profile.ID,
 			profileRequest.Profile.Revision, "profile-seam-not-enrolled")
 	})
 
 	t.Run("profile 不存在", func(t *testing.T) {
 		machineID := enrollProfileAssignmentMachine(t, st, "profile-seam-missing")
-		assertSameSentence(t, machineID, "no-such-profile", 1, "profile-seam-missing-profile")
+		assertSameSentence(t, service, machineID, "no-such-profile", 1, "profile-seam-missing-profile")
+	})
+
+	t.Run("artifact bytes removed", func(t *testing.T) {
+		removedService, removedStore, dir, removedManifest := admittedOpenClawProfileService(t)
+		removedProfile := machineProfileRequest(removedManifest.Manifest, "profile-seam-removed-profile")
+		if _, err := removedService.PublishMachineProfile(t.Context(), removedProfile); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(dir, removedManifest.Manifest.Artifact.SHA256+".tgz")); err != nil {
+			t.Fatal(err)
+		}
+		machineID := enrollProfileAssignmentMachine(t, removedStore, "profile-seam-removed")
+		assertSameSentence(t, removedService, machineID, removedProfile.Profile.ID,
+			removedProfile.Profile.Revision, "profile-seam-artifact-removed")
 	})
 
 	t.Run("機器平台解析不出來", func(t *testing.T) {
@@ -1046,7 +1057,7 @@ func TestProfileAssignmentPreviewAndApplyGiveTheOperatorTheSameSentence(t *testi
 			"riscv64", machineID); err != nil {
 			t.Fatal(err)
 		}
-		assertSameSentence(t, machineID, profileRequest.Profile.ID,
+		assertSameSentence(t, service, machineID, profileRequest.Profile.ID,
 			profileRequest.Profile.Revision, "profile-seam-unresolved-platform")
 	})
 }

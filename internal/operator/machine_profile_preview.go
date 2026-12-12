@@ -48,7 +48,7 @@ func (s *Service) PreviewMachineProfile(ctx context.Context,
 	}
 	if existing, existingErr := s.store.MachineProfile(profile.ID, profile.Revision); existingErr == nil {
 		if existing.Digest != digest {
-			return MachineProfilePreviewResult{}, machineProfileRejection(store.OperatorCodeMachineProfileConflict)
+			return MachineProfilePreviewResult{}, store.MachineProfileRejection(store.OperatorCodeMachineProfileConflict)
 		}
 		result.AlreadyPublished = true
 	} else if !errors.Is(existingErr, store.ErrNotFound) {
