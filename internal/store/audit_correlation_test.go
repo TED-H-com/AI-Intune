@@ -171,7 +171,7 @@ func TestAuditDoesNotPersistOversizedIdempotencyKey(t *testing.T) {
 	}
 	got := entries[0].IdempotencyKey
 	if got == key || len(got) > 200 || !strings.HasPrefix(got, "invalid-key-sha256:") ||
-		!strings.Contains(got, "未保存") {
+		!strings.Contains(got, "not stored") {
 		t.Fatalf("oversized key was not replaced by bounded labelled hash: %q", got)
 	}
 }
@@ -194,8 +194,8 @@ func TestAuditBoundsCallerControlledSubject(t *testing.T) {
 		t.Fatalf("audit=%+v err=%v", entries, err)
 	}
 	if got := entries[0].Subject; got == oversized ||
-		len([]rune(got)) != auditMaxReason+len([]rune("…（已截斷）")) ||
-		!strings.HasPrefix(got, oversized[:auditMaxReason]) || !strings.HasSuffix(got, "…（已截斷）") {
+		len([]rune(got)) != auditMaxReason+len([]rune(auditTruncationMarker)) ||
+		!strings.HasPrefix(got, oversized[:auditMaxReason]) || !strings.HasSuffix(got, auditTruncationMarker) {
 		t.Fatalf("caller-controlled subject was not bounded to %d runes plus marker: len=%d", auditMaxReason, len([]rune(got)))
 	}
 }

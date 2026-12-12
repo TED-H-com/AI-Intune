@@ -17,7 +17,6 @@ import (
 var storeFilesNotYetEnglish = map[string]bool{
 	"agent_session.go":               true,
 	"artifact_fetch.go":              true,
-	"audit.go":                       true,
 	"compliance_policy.go":           true,
 	"deadsignal.go":                  true,
 	"doubleagent.go":                 true,

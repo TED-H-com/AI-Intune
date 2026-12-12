@@ -477,3 +477,63 @@ func TestOperatorVerificationAssignmentReplaysRejectionWrittenInChinese(t *testi
 	_, err = s.ApplyOperatorVerificationAssignment(req)
 	wantReplayedCode(t, err, OperatorCodePreviewRequired, "The original request had no preview_digest.")
 }
+
+func TestAuditReadsClassifyMarkersWrittenInChinese(t *testing.T) {
+	st := newTestStore(t)
+	for _, entry := range []AuditEntry{
+		{Action: AuditMachineChannel, Subject: "replayed", SourceAddr: "100.64.0.7",
+			Detail: OperatorIdempotencyReplayPrefix + "the state and revision were not changed again"},
+		{Action: AuditMachineChannel, Subject: "refused", SourceAddr: "100.64.0.7",
+			Detail: OperatorTransportRejectionPrefix + "BAD_REQUEST: body is not JSON"},
+		{Action: AuditMachineChannel, Subject: "decided"},
+	} {
+		if err := st.RecordAudit(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for subject, row := range map[string][2]string{
+		"replayed": {"idempotency replay；沒有再次改 state 或 revision", "100.64.0.7"},
+		"refused":  {"operator transport rejection；BAD_REQUEST: body is not JSON", "100.64.0.7"},
+		"decided":  {"", "(呼叫端沒有傳來源位址)"},
+	} {
+		if _, err := st.DB().Exec(`UPDATE audit_log SET detail=NULLIF(?,''),source_addr=? WHERE subject=?`,
+			row[0], row[1], subject); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := st.ListAuditReads(AuditReadFilter{Limit: 10})
+	if err != nil || len(page.Items) != 3 {
+		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	for _, item := range page.Items {
+		replay, refused, missing := item.IsOperatorReplay(), item.IsOperatorTransportRejection(),
+			IsAuditMissingSourceAddr(item.SourceAddr)
+		if replay != (item.Subject == "replayed") || refused != (item.Subject == "refused") ||
+			missing != (item.Subject == "decided") {
+			t.Errorf("%s: replay=%v transport rejection=%v missing source=%v", item.Subject, replay, refused, missing)
+		}
+	}
+}
+
+func TestOperatorDeviceSyncReplaysAuditWrittenWithChineseMarkers(t *testing.T) {
+	st, machineID, _ := deviceSyncFixture(t)
+	preview, err := st.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := deviceSyncRequest(machineID, preview, "device-sync-chinese-markers")
+	req.Audit.SourceAddr = ""
+	req.Audit.UserAgent = "Mozilla/5.0 " + strings.Repeat("(extension) ", 30)
+	original, err := st.ApplyOperatorDeviceSync(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`UPDATE audit_log SET source_addr=?,user_agent=? WHERE idempotency_key=?`,
+		"(呼叫端沒有傳來源位址)", req.Audit.UserAgent[:200]+"…（已截斷）", req.IdempotencyKey); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := st.ApplyOperatorDeviceSync(req)
+	if err != nil || !replay.Replayed || replay.JobID != original.JobID {
+		t.Fatalf("replay=%+v err=%v", replay, err)
+	}
+}

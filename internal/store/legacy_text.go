@@ -19,6 +19,21 @@ const (
 	legacyFieldSeparator = "，"
 )
 
+// Audit markers as the Store wrote them before. Readers accept them; see
+// IsOperatorReplayDetail, IsOperatorTransportRejectionDetail and
+// IsAuditMissingSourceAddr.
+const (
+	legacyOperatorTransportRejectionPrefix = "operator transport rejection；"
+	legacyOperatorIdempotencyReplayPrefix  = "idempotency replay；"
+	legacyAuditMissingSourceAddr           = "(呼叫端沒有傳來源位址)"
+	legacyAuditTruncationMarker            = "…（已截斷）"
+)
+
+// legacyTruncAudit is truncAudit as the Store wrote it before.
+func legacyTruncAudit(s string, max int) string {
+	return truncAuditWith(s, max, legacyAuditTruncationMarker)
+}
+
 // legacyText maps a sentence the Store writes now to the sentence it wrote for
 // the same decision before.
 var legacyText = map[string]string{

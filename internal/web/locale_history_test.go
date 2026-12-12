@@ -219,3 +219,18 @@ func TestHistoryRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 		}
 	}
 }
+
+// Audit rows written before the Store's markers were English keep the earlier
+// missing-source marker; both read as the typed state, never as an address.
+func TestAuditWhoReadsTheMissingSourceMarkerInEitherForm(t *testing.T) {
+	user := "cli@example.com"
+	for _, addr := range []string{store.AuditMissingSourceAddr, "(呼叫端沒有傳來源位址)"} {
+		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+			got, err := auditWho(operator.AuditEvent{SourceAddr: addr, WhoUser: &user}).render(locale)
+			want, _ := localized("history.audit.who.node_user", localized("history.audit.who.missing_source"), user).render(locale)
+			if err != nil || got != want {
+				t.Errorf("%s %q: got %q, want %q (err %v)", locale, addr, got, want, err)
+			}
+		}
+	}
+}

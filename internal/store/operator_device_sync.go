@@ -916,24 +916,25 @@ func parseCanonicalOperatorDeviceSyncStoredTime(raw string) (time.Time, bool) {
 func validateOperatorDeviceSyncAudit(tx dbTx, req OperatorDeviceSyncRequest, createdAt, subject string,
 	ok bool, detail string,
 ) (bool, error) {
-	sourceAddr := req.Audit.SourceAddr
+	sourceAddr, legacySourceAddr := req.Audit.SourceAddr, req.Audit.SourceAddr
 	if sourceAddr == "" {
-		sourceAddr = AuditMissingSourceAddr
+		sourceAddr, legacySourceAddr = AuditMissingSourceAddr, legacyAuditMissingSourceAddr
 	}
 	var count int
 	err := tx.QueryRow(`SELECT COUNT(*) FROM audit_log
 	 WHERE action=? AND machine_id=? AND COALESCE(reason,'')=? AND idempotency_key=? AND request_digest=?
 	   AND at=? AND (?='' OR subject=?) AND outcome=? AND COALESCE(detail,'')=?
-	   AND source_addr=? AND COALESCE(who_node,'')=? AND COALESCE(who_user,'')=?
-	   AND COALESCE(who_unavailable,'')=? AND COALESCE(user_agent,'')=?
+	   AND source_addr IN (?,?) AND COALESCE(who_node,'')=? AND COALESCE(who_user,'')=?
+	   AND COALESCE(who_unavailable,'')=? AND COALESCE(user_agent,'') IN (?,?)
 	   AND COALESCE(auth_subject,'')=? AND COALESCE(auth_node_id,'')=?
 	   AND COALESCE(auth_capability,'')=? AND COALESCE(auth_method,'')=?
 	   AND COALESCE(auth_decision,'')=? AND COALESCE(boundary_decision,'')=?
 	   AND COALESCE(source_kind,'')=?`,
 		string(AuditDeviceSync), req.MachineID, truncReason(req.Reason), req.IdempotencyKey,
 		req.RequestDigest, createdAt, subject, truncAudit(subject, auditMaxReason), outcomeOf(ok),
-		truncAudit(detail, auditMaxReason), sourceAddr, req.Audit.WhoNode, req.Audit.WhoUser,
-		req.Audit.WhoUnavailable, truncAudit(req.Audit.UserAgent, 200), req.Audit.AuthSubject,
+		truncAudit(detail, auditMaxReason), sourceAddr, legacySourceAddr, req.Audit.WhoNode, req.Audit.WhoUser,
+		req.Audit.WhoUnavailable, truncAudit(req.Audit.UserAgent, 200), legacyTruncAudit(req.Audit.UserAgent, 200),
+		req.Audit.AuthSubject,
 		req.Audit.AuthNodeID, req.Audit.AuthCapability, req.Audit.AuthMethod, req.Audit.AuthDecision,
 		req.Audit.BoundaryDecision, req.Audit.SourceKind).Scan(&count)
 	return count == 1, err
