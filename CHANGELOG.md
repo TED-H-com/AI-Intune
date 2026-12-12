@@ -27,6 +27,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The Go module path is now `github.com/TED-H-com/AI-Intune`, the repository's own path, so `go install github.com/TED-H-com/AI-Intune/cmd/clawctl-hub@latest` resolves.
 - Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
 - CI and Pages workflows pin every third-party action to a commit SHA (#190).
+- Every third-party container image in the Dockerfile, the Compose packs, the release workflow, and the ops scripts is pinned as `tag@sha256:<digest>`, and the Cloudflare Tunnel image moves from `latest` to `2026.12.0`. Dependabot now watches the Compose files too, and `ops/docker/test-image-pins.sh` fails when an unpinned image returns.
 - The device page (`/machines/{id}`) now follows the browser language in full: an English browser sees every section in English, and the few English labels a Traditional Chinese browser saw are now in Chinese.
 - The Windows agent keeps reporting after the user signs out or the machine restarts: its scheduled task runs as the installing user with S4U logon, starts at boot and sign-in, and starts the agent again within a minute if it exits. Run `install-agent-windows.ps1` as Administrator; it replaces the earlier logon task.
 
