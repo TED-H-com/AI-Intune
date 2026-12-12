@@ -2212,7 +2212,7 @@ var funcs = template.FuncMap{
 	},
 	"attentionReasons":       attentionReasons,
 	"detailAttentionReasons": detailAttentionReasons,
-	"deploymentBlockerLabel": operator.DeploymentBlockerLabel,
+	"deploymentBlockers":     deploymentBlockers,
 	"ruleLabel":              func(kind compliance.RuleKind) string { return compliance.RuleLabel(kind) },
 	"ruleBound":              func(rule compliance.Rule) string { return compliance.RuleBound(rule) },
 	"outcomeTone":            complianceOutcomeTone,
@@ -2261,9 +2261,9 @@ var funcs = template.FuncMap{
 			return ""
 		}
 	},
-	"terminalJobOutcome": func(s deploy.JobState) string {
-		return operator.TerminalJobOutcome(s)
-	},
+	"terminalOutcomeID":       terminalOutcomeID,
+	"promotionNextStepID":     promotionNextStepID,
+	"deploymentRollbackTexts": func() []localizedText { return deploymentRollback },
 	"jobLeaseLabel": func(status operator.JobLeaseStatus, expiresAt *time.Time, evaluatedAt time.Time) string {
 		switch status {
 		case operator.JobLeaseActive:
@@ -2302,6 +2302,9 @@ var funcs = template.FuncMap{
 	// hubEventLabelID is "" for a kind the catalog has no label for; the page
 	// shows that kind as data.
 	"hubEventLabelID": func(kind string) string { return hubEventLabelIDs[kind] },
+	// independentVerdictLabelID is "" for a verdict the catalog has no label
+	// for; the page shows that verdict as data.
+	"independentVerdictLabelID": func(verdict string) string { return independentVerdictLabelIDs[verdict] },
 
 	// ago 講人話。「11 小時」比 "11h0m0s" 好讀，而這個產品的整個賣點
 	// 就是讓人一眼看懂。
@@ -2480,30 +2483,34 @@ func severityLabelID(n int) string {
 // the second producer's rows show. Every sentence attributes the claim to the
 // producer that wrote it; none of them promotes a report into a conclusion
 // about the job.
+//
+// The sentences live in the catalog (independentVerdictLabelIDs); this is
+// their Traditional Chinese wording for pages not yet localized.
 func independentVerdictLabel(verdict string) string {
-	switch store.IndependentVerdict(verdict) {
-	case store.IndependentAbsent:
-		return "沒有第二個 producer 為這張工作單寫過證據"
-	case store.IndependentProducerRevoked:
-		return "寫過這些證據的 producer 都已撤銷"
-	case store.IndependentDigestMismatch:
-		return "第二個 producer 看到的 artifact digest 與這張工作單的不同"
-	case store.IndependentReleaseMismatch:
-		return "第二個 producer 看到的 OpenClaw 版本與這張工作單的不同"
-	case store.IndependentReleaseUnreported:
-		return "第二個 producer 沒有回報可與這張工作單比較的結構化 OpenClaw 版本"
-	case store.IndependentStale:
-		return "第二個 producer 的證據都在這張工作單結束前送達"
-	case store.IndependentFailed:
-		return "第二個 producer 回報至少一條規則失敗"
-	case store.IndependentPassed:
-		// ⚠ 不可以寫成「digest 與這張工作單相同」。沒有回報 digest 的列一樣會落到
-		// passed，而那是「沒有比過」，不是「比過而且一樣」。把沒比過講成相同，
-		// 等於把一盞燈調亮到它照不到的地方。
-		return "第二個 producer 回報的規則全部通過，沒有一列的 digest 與這張工作單相衝突"
-	default:
+	id, ok := independentVerdictLabelIDs[verdict]
+	if !ok {
 		return verdict
 	}
+	label, err := navigationLocaleTraditionalChinese.text(id)
+	if err != nil {
+		return verdict
+	}
+	return label
+}
+
+// independentVerdictLabelIDs names the catalog sentence of each verdict.
+// ⚠ passed 不可以寫成「digest 與這張工作單相同」。沒有回報 digest 的列一樣會落到
+// passed，而那是「沒有比過」，不是「比過而且一樣」。把沒比過講成相同，
+// 等於把一盞燈調亮到它照不到的地方。
+var independentVerdictLabelIDs = map[string]string{
+	string(store.IndependentAbsent):            "deployment.verdict.absent",
+	string(store.IndependentProducerRevoked):   "deployment.verdict.producer_revoked",
+	string(store.IndependentDigestMismatch):    "deployment.verdict.digest_mismatch",
+	string(store.IndependentReleaseMismatch):   "deployment.verdict.release_mismatch",
+	string(store.IndependentReleaseUnreported): "deployment.verdict.release_unreported",
+	string(store.IndependentStale):             "deployment.verdict.stale",
+	string(store.IndependentFailed):            "deployment.verdict.failed",
+	string(store.IndependentPassed):            "deployment.verdict.passed",
 }
 
 // independentVerdictClass keeps the four non-pass outcomes visually distinct

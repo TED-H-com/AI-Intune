@@ -39,8 +39,8 @@ type deploymentsPage struct {
 	Rows         []deploymentLedgerRow
 	View         string
 	CurrentLabel string
-	Heading      string
-	Empty        string
+	Heading      localizedText
+	Empty        localizedText
 	Total        int
 	IsNew        bool
 	Artifacts    []deploymentArtifactOption
@@ -48,14 +48,14 @@ type deploymentsPage struct {
 
 type deploymentActionEligibility struct {
 	Eligible bool
-	Reason   string
+	Reason   deploymentActionReason
 }
 
 type deploymentPage struct {
 	Summary          operator.DeploymentSummary
 	PreviousRelease  *operator.DeploymentPreviousRelease
 	Version          string
-	Status           string
+	Status           localizedText
 	JobCounts        []deploymentJobCount
 	JobsURL          string
 	RestartCount     int
@@ -64,13 +64,23 @@ type deploymentPage struct {
 	Included         []deploymentTargetRow
 	Excluded         []deploymentExcluded
 	ShowCanarySilent bool
-	CanarySilent     []rollout.SilentFailure
+	CanarySilent     []deploymentSilentFailure
 	Independent      deploymentIndependentSummary
 	Continue         deploymentActionEligibility
 	SkipFailedBatch  deploymentActionEligibility
 	Retry            deploymentActionEligibility
 	Abandon          deploymentActionEligibility
 	Rollout          rollout.CanaryAssessment
+	CanaryReason     localizedText
+}
+
+// deploymentSilentFailure is one canary silent failure row. Reason is the
+// judge's Traditional Chinese sentence, shown as written in that locale.
+type deploymentSilentFailure struct {
+	DisplayName string
+	FirstSeenAt time.Time
+	LastSeenAt  time.Time
+	Reason      chineseSourceText
 }
 
 // deploymentIndependentSummary is the deployment's own cross-domain line. It
@@ -90,7 +100,7 @@ type deploymentIndependentVerdictRow struct {
 
 type deploymentExcluded struct {
 	Target deploymentTargetRow
-	Reason string
+	Reason localizedText
 }
 
 type deploymentTargetRow struct {
@@ -139,8 +149,8 @@ func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		s.render(w, r, "deployments.html", page{
-			Title: "新增部署", Nav: "deployments", Now: now.Local().Format("2006-01-02 15:04"),
-			DeploymentList: &list,
+			Title: "新增部署", TitleText: localized("deployments.new.heading"), Nav: "deployments",
+			Now: now.Local().Format("2006-01-02 15:04"), DeploymentList: &list,
 		})
 		return
 	}
@@ -169,8 +179,8 @@ func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 	}
 	list.Rows = rows
 	s.render(w, r, "deployments.html", page{
-		Title: "部署", Nav: "deployments", Now: now.Local().Format("2006-01-02 15:04"),
-		DeploymentList: &list,
+		Title: "部署", TitleText: localized("deployments.title"), Nav: "deployments",
+		Now: now.Local().Format("2006-01-02 15:04"), DeploymentList: &list,
 	})
 }
 
@@ -222,22 +232,27 @@ func parseDeploymentsPageRequest(r *http.Request) (deploymentsPage, error) {
 		}
 		view = raw[0]
 	}
-	result := deploymentsPage{View: view}
-	switch view {
-	case "all":
-		result.CurrentLabel, result.Heading, result.Empty = "全部", "全部 deployment", "還沒有任何部署"
-	case "active":
-		result.CurrentLabel, result.Heading, result.Empty = "進行中", "進行中的 deployment", "目前沒有 running 或 paused deployment。"
-	case "stuck":
-		result.CurrentLabel, result.Heading, result.Empty = "Paused / Stuck", "Paused / Stuck deployment", "目前沒有 paused 或 stuck deployment。"
-	case "finished":
-		result.CurrentLabel, result.Heading, result.Empty = "已完成", "已完成的 deployment", "目前沒有 finished deployment。"
-	case "new":
-		result.CurrentLabel, result.Heading, result.IsNew = "新增部署", "新增部署", true
-	default:
+	listView, ok := deploymentListViews[view]
+	if !ok {
 		return deploymentsPage{}, errors.New("部署 view 只接受 all、active、stuck、finished 或 new。")
 	}
-	return result, nil
+	// CurrentLabel stays the Traditional Chinese sub-navigation label; the
+	// navigation table translates it with every other sub-navigation entry.
+	return deploymentsPage{
+		View: view, CurrentLabel: listView.label, IsNew: view == "new",
+		Heading: localized(listView.heading), Empty: localized(listView.empty),
+	}, nil
+}
+
+// deploymentListViews names each ledger view's sub-navigation label and the
+// catalog heading and empty sentence of its table. The new view shows the
+// settings form instead of a table, so it has no empty sentence.
+var deploymentListViews = map[string]struct{ label, heading, empty string }{
+	"all":      {"全部", "deployments.view.all.heading", "deployments.view.all.empty"},
+	"active":   {"進行中", "deployments.view.active.heading", "deployments.view.active.empty"},
+	"stuck":    {"Paused / Stuck", "deployments.view.stuck.heading", "deployments.view.stuck.empty"},
+	"finished": {"已完成", "deployments.view.finished.heading", "deployments.view.finished.empty"},
+	"new":      {"新增部署", "deployments.new.heading", ""},
 }
 
 func deploymentSummaryMatchesListView(item operator.DeploymentSummary, selected string) bool {
@@ -277,10 +292,16 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 	}
 	if detail.Item.Channel == "canary" && detail.Item.State == store.DeploymentFinished && detail.Item.FinishedAt != nil {
 		dp.ShowCanarySilent = true
-		dp.CanarySilent, err = s.deploymentCanarySilentFailures(detail, now)
+		failures, err := s.deploymentCanarySilentFailures(detail, now)
 		if err != nil {
 			s.fail(w, "讀取 canary finished 之後的沉默失敗證據失敗", err)
 			return
+		}
+		for _, failure := range failures {
+			dp.CanarySilent = append(dp.CanarySilent, deploymentSilentFailure{
+				DisplayName: failure.DisplayName, FirstSeenAt: failure.FirstSeenAt, LastSeenAt: failure.LastSeenAt,
+				Reason: chineseSourceText{failure.Reason, localized(silentFailureReasonID(failure.Reason))},
+			})
 		}
 	}
 	for _, target := range detail.Targets {
@@ -301,12 +322,14 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 	}
 	dp.Independent = deploymentIndependentFromSafe(detail.Independent)
 	dp.Rollout = canaryAssessment(detail)
+	dp.CanaryReason = canaryReasonText(dp.Rollout, detail.Item.PauseAfterCanary)
 	dp.Continue = deploymentActionView("continue", detail.Actions.Continue)
 	dp.SkipFailedBatch = deploymentActionView("skip_failed_batch", detail.Actions.SkipFailedBatch)
 	dp.Retry = deploymentActionView("retry", detail.Actions.Retry)
 	dp.Abandon = deploymentActionView("abandon", detail.Actions.Abandon)
 	s.render(w, r, "deployment.html", page{
-		Title: "部署 " + short(detail.Item.DeploymentID, 8), Nav: "deployments-detail",
+		Title:     "部署 " + short(detail.Item.DeploymentID, 8),
+		TitleText: localized("deployment.label", short(detail.Item.DeploymentID, 8)), Nav: "deployments-detail",
 		Now: now.Local().Format("2006-01-02 15:04"), Deployment: dp,
 	})
 }
@@ -373,11 +396,13 @@ func deploymentIndependentFromSafe(summary operator.DeploymentIndependentSummary
 	return view
 }
 
+// deploymentMaterialVersion is the recorded OpenClaw version, or "" when the
+// ledger has none; the page says unknown in its own language.
 func deploymentMaterialVersion(material operator.DeploymentMaterialSummary) string {
 	if material.Status == operator.DeploymentMaterialRecorded && material.Version != nil {
 		return *material.Version
 	}
-	return "未知"
+	return ""
 }
 
 func deploymentSafeJobCounts(deploymentID string, counts []operator.JobStateCount) []deploymentJobCount {
@@ -391,8 +416,179 @@ func deploymentSafeJobCounts(deploymentID string, counts []operator.JobStateCoun
 func deploymentActionView(action string, eligibility operator.DeploymentActionEligibility) deploymentActionEligibility {
 	return deploymentActionEligibility{
 		Eligible: eligibility.Eligible,
-		Reason:   operator.DeploymentActionImpact(action, eligibility),
+		Reason:   deploymentActionReason{action: action, eligibility: eligibility},
 	}
+}
+
+// deploymentActionReason is operator.DeploymentActionImpact in the page's
+// language: what confirming the action does, or why it cannot run. The zero
+// value, like an unknown action, renders nothing.
+type deploymentActionReason struct {
+	action      string
+	eligibility operator.DeploymentActionEligibility
+}
+
+func (r deploymentActionReason) render(locale navigationLocale) (string, error) {
+	e := r.eligibility
+	switch r.action {
+	case "continue", "retry", "abandon", "skip_failed_batch":
+	default:
+		return "", nil
+	}
+	if e.Eligible {
+		switch r.action {
+		case "continue":
+			if e.Outcome == "finish" {
+				return locale.text("deployment.impact.finish")
+			}
+			return locale.text("deployment.impact.continue", e.AffectedTargets)
+		case "skip_failed_batch":
+			return locale.text("deployment.impact.skip_failed_batch", e.AffectedTargets)
+		case "retry":
+			return locale.text("deployment.impact.retry", e.AffectedTargets)
+		case "abandon":
+			return locale.text("deployment.impact.abandon", e.AffectedTargets)
+		}
+	}
+	return deploymentBlockerList(e.Blockers).render(locale)
+}
+
+// deploymentBlockerIDs names the catalog label of each blocker token that
+// operator.DeploymentBlockerLabel words; tokens that share a sentence there
+// share a label here.
+var deploymentBlockerIDs = map[string]string{
+	"deployment_not_paused":               "deployment.blocker.state",
+	"deployment_not_retryable":            "deployment.blocker.state",
+	"nonterminal_jobs":                    "deployment.blocker.nonterminal_jobs",
+	"no_terminal_failure_targets":         "deployment.blocker.no_terminal_failure_targets",
+	"stable_promotion_locked":             "deployment.blocker.stable_promotion_locked",
+	"invalid_material":                    "deployment.blocker.material",
+	"material_unavailable":                "deployment.blocker.material",
+	"material_identity_changed":           "deployment.blocker.material",
+	"active_resource_deployment":          "deployment.blocker.active_resource_deployment",
+	"no_opened_batch":                     "deployment.blocker.no_opened_batch",
+	"next_batch_empty":                    "deployment.blocker.no_targets",
+	"no_included_targets":                 "deployment.blocker.no_targets",
+	"target_snapshot_changed":             "deployment.blocker.target_snapshot_changed",
+	"control_revision_exhausted":          "deployment.blocker.control_revision_exhausted",
+	"failed_batch_requires_explicit_skip": "deployment.blocker.failed_batch_requires_explicit_skip",
+	"opened_batch_not_failed":             "deployment.blocker.opened_batch_not_failed",
+}
+
+// deploymentBlocker is a blocker token's label. A token the catalog does not
+// know is named as it is, so a new blocker still reads as a blocker.
+func deploymentBlocker(token string) localizedText {
+	if id, ok := deploymentBlockerIDs[token]; ok {
+		return localized(id)
+	}
+	return localized("deployment.blocker.unknown", token)
+}
+
+// deploymentBlockerList is blocker tokens as one text: their labels joined
+// the way operator.DeploymentActionImpact joins them.
+type deploymentBlockerList []string
+
+func (l deploymentBlockerList) render(locale navigationLocale) (string, error) {
+	separator, err := locale.text("deployment.blocker.separator")
+	if err != nil {
+		return "", err
+	}
+	words := make([]string, len(l))
+	for i, token := range l {
+		if words[i], err = deploymentBlocker(token).render(locale); err != nil {
+			return "", err
+		}
+	}
+	return strings.Join(words, separator), nil
+}
+
+// deploymentBlockers is the template's list of blocker tokens, as one text.
+func deploymentBlockers(tokens []string) deploymentBlockerList {
+	return deploymentBlockerList(tokens)
+}
+
+// promotionNextStepIDs names the catalog wording of each promotion next step.
+// A step the catalog does not know reads as the general canary rerun.
+var promotionNextStepIDs = map[string]string{
+	operator.PromotionNextStepNone:                       "deployment.next.none",
+	operator.PromotionNextStepAssignVerifier:             "deployment.next.assign_verifier",
+	operator.PromotionNextStepWaitForVerifier:            "deployment.next.wait_for_verifier",
+	operator.PromotionNextStepRerunVerifier:              "deployment.next.rerun_verifier",
+	operator.PromotionNextStepAssignActiveVerifier:       "deployment.next.assign_active_verifier",
+	operator.PromotionNextStepReassignVerifier:           "deployment.next.reassign_verifier",
+	operator.PromotionNextStepUpgradeAndReassignVerifier: "deployment.next.upgrade_and_reassign_verifier",
+	operator.PromotionNextStepRepairAndRerunCanary:       "deployment.next.repair_and_rerun_canary",
+	operator.PromotionNextStepRerunCanary:                "deployment.next.rerun_canary",
+}
+
+func promotionNextStepID(step string) string {
+	if id, ok := promotionNextStepIDs[step]; ok {
+		return id
+	}
+	return "deployment.next.rerun_canary"
+}
+
+// deploymentRollback is rollout.RollbackSentences in the page's language.
+var deploymentRollback = []localizedText{
+	localized("deployment.rollback.previous"),
+	localized("deployment.rollback.abandon"),
+	localized("deployment.rollback.outcomes"),
+	localized("deployment.rollback.hold"),
+	localized("deployment.rollback.promotion"),
+	localized("deployment.rollback.succeeded"),
+}
+
+// canaryReasonText is the Reason rollout.AssessCanary wrote for a, in the
+// page's language. The English catalog text is the rollout sentence itself.
+func canaryReasonText(a rollout.CanaryAssessment, pauseAfterCanary bool) localizedText {
+	switch a.Phase {
+	case rollout.CanaryNoTargets:
+		return localized("deployment.canary.reason.no_targets")
+	case rollout.CanaryNotSingular:
+		return localized("deployment.canary.reason.not_singular", a.FirstBatchMachines)
+	case rollout.CanaryStopped:
+		switch deploy.JobState(a.CanaryJobState) {
+		case deploy.Failed:
+			return localized("deployment.canary.reason.failed")
+		case deploy.ManualIntervention:
+			return localized("deployment.canary.reason.manual_intervention")
+		case deploy.Rejected:
+			return localized("deployment.canary.reason.rejected")
+		case deploy.LeaseExpired:
+			return localized("deployment.canary.reason.lease_expired")
+		}
+		return localized("deployment.canary.reason.stopped", a.CanaryJobState)
+	case rollout.CanaryPending:
+		if a.CanaryJobState == "" {
+			return localized("deployment.canary.reason.not_open")
+		}
+		return localized("deployment.canary.reason.pending", a.CanaryJobState)
+	case rollout.CanaryExpandStopped:
+		return localized("deployment.canary.reason.expand_stopped")
+	case rollout.CanaryReadyToExpand:
+		switch a.DeploymentState {
+		case "running":
+			if pauseAfterCanary {
+				return localized("deployment.canary.reason.ready_hold")
+			}
+			return localized("deployment.canary.reason.ready_driver")
+		case "paused":
+			return localized("deployment.canary.reason.ready_paused")
+		}
+		return localized("deployment.canary.reason.ready")
+	case rollout.CanaryExpanding:
+		return localized("deployment.canary.reason.expanding")
+	}
+	return localized("deployment.canary.reason.finished")
+}
+
+// silentFailureReasonID names the short label that stands in for a canary
+// silent failure's Traditional Chinese reason outside that locale.
+func silentFailureReasonID(reason string) string {
+	if reason == "失聯" {
+		return "deployment.canary_silent.unreachable"
+	}
+	return shortJudgeReason(reason, "attention.workload")
 }
 
 func deploymentJobsURL(deploymentID string) string {
@@ -440,36 +636,35 @@ func (s *Server) deploymentCanarySilentFailures(detail operator.DeploymentDetail
 	return s.store.CanarySilentFailuresSince(ids, *item.FinishedAt, now)
 }
 
-func deploymentStatus(item operator.DeploymentSummary) string {
+func deploymentStatus(item operator.DeploymentSummary) localizedText {
 	switch item.State {
 	case store.DeploymentPaused:
 		if item.BoundaryPause != nil {
-			return fmt.Sprintf("paused —— 安全閘門在批次 %d 後停住（%s）；後續批次沒有開始（沒有 auto-continue）",
-				item.BoundaryPause.OpenedBatch, item.BoundaryPause.Kind)
+			return localized("deployment.status.boundary", item.BoundaryPause.OpenedBatch, item.BoundaryPause.Kind)
 		}
-		return fmt.Sprintf("paused —— 批次 %d 失敗即停；後續批次沒有開始（沒有 auto-continue）", item.OpenedBatch)
+		return localized("deployment.status.failed_batch", item.OpenedBatch)
 	case store.DeploymentFinished:
 		if item.Stuck > 0 {
-			return fmt.Sprintf("finished，%d 台 stuck", item.Stuck)
+			return localized("deployment.status.finished_stuck", item.Stuck)
 		}
-		return "finished。"
+		return localized("deployment.status.finished")
 	default:
-		return fmt.Sprintf("running；已開批次 %d / %d。", item.OpenedBatch, item.TotalBatches)
+		return localized("deployment.status.running", item.OpenedBatch, item.TotalBatches)
 	}
 }
 
-func exclusionReason(reason string) string {
+func exclusionReason(reason string) localizedText {
 	switch reason {
 	case "conflict":
-		return "已有同一資源的非終態工作單；為避免兩張單同時改它而排除。"
+		return localized("deployment.exclusion.conflict")
 	case "missing_package":
-		return "目前量到的 Node 版本不符合 artifact 的 engines 要求。"
+		return localized("deployment.exclusion.missing_package")
 	case "unknown_node":
-		return "Node 版本未知；artifact 相容性阻擋。"
+		return localized("deployment.exclusion.unknown_node")
 	case "noncompliant":
-		return "合規性動作生效中，這台領不到新工作單，所以不開單給它。"
+		return localized("deployment.exclusion.noncompliant")
 	default:
-		return "未識別的排除原因：" + reason
+		return localized("deployment.exclusion.unknown", reason)
 	}
 }
 

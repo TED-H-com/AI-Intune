@@ -28,6 +28,10 @@ const (
 var localizedTemplates = map[string]bool{
 	"action.html":                    true,
 	"dashboard.html":                 true,
+	"deployments.html":               true,
+	"deployment.html":                true,
+	"deployment_create_review.html":  true,
+	"deployment_action_review.html":  true,
 	"disk_clean.html":                true,
 	"disk_clean_profile_review.html": true,
 	"disk_clean_canary_review.html":  true,

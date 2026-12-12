@@ -21,9 +21,10 @@ func renderDeploymentActionReview(t *testing.T, s *Server, preview operator.Depl
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/deployments/"+preview.Deployment.DeploymentID+"/review", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_action_review.html", page{
 		Title: "確認部署動作", Nav: "deployments", DeploymentActionReview: &deploymentActionReview{
-			Title: "確認部署動作", Preview: preview,
+			Title: localized("deployment.action.continue.title"), Preview: preview,
 			ActionView: deploymentActionView(preview.Action, preview.Eligibility),
 		},
 	})
@@ -98,6 +99,7 @@ func TestDeploymentCreateReviewLabelsBlockersWithoutWireTokens(t *testing.T) {
 	s, _ := newServer(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_create_review.html", page{
 		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{
@@ -126,6 +128,7 @@ func TestDeploymentDetailAndActionReviewUseIdenticalImpact(t *testing.T) {
 
 	detailRec := httptest.NewRecorder()
 	detailReq := httptest.NewRequest(http.MethodGet, "/deployments/deployment-shared", nil)
+	detailReq.Header.Set("Accept-Language", "zh-Hant")
 	s.render(detailRec, detailReq, "deployment.html", page{
 		Title: "deployment", Deployment: &deploymentPage{
 			Summary:  operator.DeploymentSummary{DeploymentID: "deployment-shared"},
@@ -144,6 +147,7 @@ func TestDeploymentReviewShowsIndependentGateStateAndExactNextStep(t *testing.T)
 	s, _ := newServer(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	promotion := operator.DeploymentPromotionPreview{
 		Allowed: false, Blockers: []string{"stable_promotion_locked"}, IndependentRequired: true,
 		IndependentTargets: []operator.DeploymentPromotionIndependentTargetPreview{{
@@ -180,7 +184,7 @@ func TestDeploymentReviewShowsIndependentGateStateAndExactNextStep(t *testing.T)
 	actionRec := httptest.NewRecorder()
 	s.render(actionRec, req, "deployment_action_review.html", page{
 		Title: "確認部署動作", Nav: "deployments", DeploymentActionReview: &deploymentActionReview{
-			Title: "確認繼續", Preview: operator.DeploymentActionPreviewResult{
+			Title: localized("deployment.action.continue.title"), Preview: operator.DeploymentActionPreviewResult{
 				Action: "continue", Promotion: &promotion,
 				Eligibility: operator.DeploymentActionEligibility{Blockers: []string{"stable_promotion_locked"}},
 				Deployment:  operator.DeploymentSummary{DeploymentID: "deployment-one", Channel: "stable"},
@@ -199,6 +203,7 @@ func TestDeploymentReviewShowsIndependentGateStateAndExactNextStep(t *testing.T)
 func TestDeploymentReviewShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T) {
 	s, _ := newServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	promotion := operator.DeploymentPromotionPreview{
 		Allowed: false, Blockers: []string{"stable_promotion_locked"}, IndependentRequired: true,
 		IndependentPassedTargets: 1,
@@ -234,7 +239,7 @@ func TestDeploymentReviewShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T
 			rec := httptest.NewRecorder()
 			s.render(rec, req, "deployment_action_review.html", page{
 				Title: "確認部署動作", Nav: "deployments", DeploymentActionReview: &deploymentActionReview{
-					Title: "確認繼續", Preview: operator.DeploymentActionPreviewResult{
+					Title: localized("deployment.action.continue.title"), Preview: operator.DeploymentActionPreviewResult{
 						Action: "continue", Promotion: &promotion,
 						Eligibility: operator.DeploymentActionEligibility{Blockers: []string{"stable_promotion_locked"}},
 						Deployment:  operator.DeploymentSummary{DeploymentID: "deployment-one", Channel: "stable"},
@@ -398,7 +403,7 @@ func TestDeploymentRetryWebUsesExactTerminalFailureSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview := postForm(t, s, "/deployments/"+parent.DeploymentID+"/retry-preview", url.Values{"reason": {"retry exact terminal"}})
+	preview := postFormInLanguage(t, s, "/deployments/"+parent.DeploymentID+"/retry-preview", url.Values{"reason": {"retry exact terminal"}}, "zh-Hant")
 	if preview.Code != http.StatusOK || preview.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("retry preview=%d cache=%q: %s", preview.Code, preview.Header().Get("Cache-Control"), preview.Body.String())
 	}
@@ -475,7 +480,7 @@ func TestDeploymentRetryReviewExplainsEveryTerminalFailureState(t *testing.T) {
 			if changed, err := st.SetDeploymentState(parent.DeploymentID, store.DeploymentRunning, store.DeploymentPaused, time.Now().UTC()); err != nil || !changed {
 				t.Fatalf("pause parent changed=%t err=%v", changed, err)
 			}
-			preview := postForm(t, s, "/deployments/"+parent.DeploymentID+"/retry-preview", url.Values{"reason": {"review terminal outcome"}})
+			preview := postFormInLanguage(t, s, "/deployments/"+parent.DeploymentID+"/retry-preview", url.Values{"reason": {"review terminal outcome"}}, "zh-Hant")
 			if preview.Code != http.StatusOK {
 				t.Fatalf("retry preview=%d: %s", preview.Code, preview.Body.String())
 			}
@@ -503,7 +508,7 @@ func TestDeploymentAbandonWebRequiresTypedIDAndDoesNotNeedArtifactBytes(t *testi
 	if changed, err := st.SetDeploymentState(parent.DeploymentID, store.DeploymentRunning, store.DeploymentPaused, time.Now().UTC()); err != nil || !changed {
 		t.Fatalf("pause parent changed=%t err=%v", changed, err)
 	}
-	preview := postForm(t, s, "/deployments/"+parent.DeploymentID+"/abandon-preview", url.Values{"reason": {"stop unopened work"}})
+	preview := postFormInLanguage(t, s, "/deployments/"+parent.DeploymentID+"/abandon-preview", url.Values{"reason": {"stop unopened work"}}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "輸入完整 deployment ID") {
 		t.Fatalf("abandon preview=%d: %s", preview.Code, preview.Body.String())
 	}
@@ -515,7 +520,7 @@ func TestDeploymentAbandonWebRequiresTypedIDAndDoesNotNeedArtifactBytes(t *testi
 	if current, _ := st.Deployment(parent.DeploymentID); current.State != store.DeploymentPaused {
 		t.Fatalf("bad abandon confirmation changed state=%s", current.State)
 	}
-	preview = postForm(t, s, "/deployments/"+parent.DeploymentID+"/abandon-preview", url.Values{"reason": {"stop unopened work"}})
+	preview = postFormInLanguage(t, s, "/deployments/"+parent.DeploymentID+"/abandon-preview", url.Values{"reason": {"stop unopened work"}}, "zh-Hant")
 	form := deploymentControlApplyForm(t, preview.Body.String(), "abandon", parent.DeploymentID, "")
 	if err := os.Remove(filepath.Join(artifactDir, record.SHA256+".tgz")); err != nil {
 		t.Fatal(err)
@@ -666,6 +671,7 @@ func TestDeploymentCreateReviewShowsCurrentToTargetVersion(t *testing.T) {
 	current, excludedCurrent, conflict := "2026.9.1", "2026.8.7", "conflict"
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_create_review.html", page{
 		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{
@@ -700,6 +706,7 @@ func TestDeploymentDetailOffersThePreviousReleaseThroughTheCreatePreview(t *test
 	render := func(previous *operator.DeploymentPreviousRelease, granted operatorauth.CapabilityNames) string {
 		rec := httptest.NewRecorder()
 		req := requestWithCapabilities(http.MethodGet, "/deployments/deployment-current", granted)
+		req.Header.Set("Accept-Language", "zh-Hant")
 		s.render(rec, req, "deployment.html", page{
 			Title: "deployment", Deployment: &deploymentPage{
 				Summary:         operator.DeploymentSummary{DeploymentID: "deployment-current", Channel: "canary"},
@@ -715,7 +722,7 @@ func TestDeploymentDetailOffersThePreviousReleaseThroughTheCreatePreview(t *test
 		`<form class="action-form" method="post" action="/deployments/preview">`,
 		`name="channel" value="canary"`, `name="version" value="2026.9.1"`, `name="artifact_sha256" value="` + sha + `"`,
 		`name="batch_size" value="1"`, `name="execution_timeout_seconds" value="600"`, `name="irreversible" value="false"`,
-		"Preview 2026.9.1", `href="/deployments/deployment-previous"`,
+		"預覽 2026.9.1", `href="/deployments/deployment-previous"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("previous release missing %q", want)
@@ -752,6 +759,7 @@ func TestDeploymentCreateReviewNamesTheDeploymentHoldingTheResource(t *testing.T
 	active := "deployment-paused"
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
+	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_create_review.html", page{
 		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{

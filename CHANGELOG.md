@@ -28,6 +28,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Go 1.27.5 and current `golang.org/x/crypto`, `x/net`, `x/sys`, `x/sync`, and `x/exp` modules (#189).
 - CI and Pages workflows pin every third-party action to a commit SHA (#190).
 - The device page (`/machines/{id}`) now follows the browser language in full: an English browser sees every section in English, and the few English labels a Traditional Chinese browser saw are now in Chinese.
+- The deployment pages (`/deployments`, `/deployments/{id}`, and the create and action reviews) now follow the browser language in full: an English browser sees them in English, and the English labels a Traditional Chinese browser saw are now in Chinese. The public demo shows the English deployments page.
 
 ### Fixed
 
