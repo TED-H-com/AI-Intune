@@ -16,7 +16,7 @@ var errNotifyCheckFailed = errors.New("notify-check failed")
 func cmdNotifyCheck(argv []string) {
 	if err := runNotifyCheck(argv, os.Stdout, os.Stderr, ""); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			os.Exit(2)
+			return
 		}
 		if !errors.Is(err, errNotifyCheckFailed) {
 			log.Print(err)

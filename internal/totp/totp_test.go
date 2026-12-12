@@ -35,8 +35,19 @@ func TestSecretURI(t *testing.T) {
 		t.Fatal(secret, err)
 	}
 	u, err := url.Parse(URI(secret, "a+b: c", "host.example:443"))
-	if err != nil || u.Query().Get("issuer") != "clawctl Hub (host.example:443)" || !strings.Contains(u.Path, "a+b: c") || u.Query().Get("secret") != secret {
+	if err != nil || u.Query().Get("issuer") != "AI-Intune Hub (host.example:443)" || !strings.Contains(u.Path, "AI-Intune Hub (host.example:443):a+b: c") || u.Query().Get("secret") != secret {
 		t.Fatal(u, err)
+	}
+	// The issuer is only the authenticator's label. Verify reads the secret
+	// alone, so an entry enrolled under the earlier "clawctl Hub" issuer keeps
+	// producing codes the Hub accepts.
+	step := time.Now().Unix() / 30
+	code, err := Code(secret, step)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Verify(secret, code, time.Unix(step*30, 0)); !ok {
+		t.Fatal("a code from the enrolled secret was refused")
 	}
 }
 

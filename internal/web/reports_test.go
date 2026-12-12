@@ -106,10 +106,11 @@ func TestTheReportsPageNamesEveryReportAndWhereItGoes(t *testing.T) {
 		if !strings.Contains(body, `href="`+entry.Path+`"`) {
 			t.Errorf("%s 沒有連到 %s", entry.Kind, entry.Path)
 		}
-		for _, want := range []string{
-			entry.Title, entry.Question, entry.Evidence,
-			entry.ScopeSentence, entry.RangeSentence, entry.HorizonSentence,
+		row := reportIndexRowFor(entry)
+		for _, text := range []displayText{
+			row.Title, row.Question, row.Evidence, row.Scope, row.Range, row.Horizon,
 		} {
+			want := zhText(t, text)
 			if !strings.Contains(body, html.EscapeString(want)) {
 				t.Errorf("%s 的畫面上少了 %q", entry.Kind, want)
 			}

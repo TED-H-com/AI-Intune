@@ -111,9 +111,9 @@ func TestTheProfilePageLeadsWithTheVersionThisHubHasNeverSeen(t *testing.T) {
 	for _, want := range []string{
 		"點名了一個這個 Hub 沒有見過的版本",
 		"2026.9.2",
-		operator.ProfilePackageStateTitle(operator.ProfilePackageNeither),
-		operator.ProfileStateTitle(operator.ProfileUnassigned),
-		operator.ProfileReportCaveat,
+		zhText(t, profilePackageStateText(operator.ProfilePackageNeither).Title),
+		zhText(t, profileStateText(operator.ProfileUnassigned).Title),
+		mustText(t, navigationLocaleTraditionalChinese, "apps.profile_report.caveat"),
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("這一頁沒有講 %q", want)
@@ -140,7 +140,7 @@ func TestTheProfilePageSeparatesPublishedToNobodyFromSuperseded(t *testing.T) {
 			t.Errorf("「發佈了，一台都沒指派」那一節混進了 %s", unwanted)
 		}
 	}
-	if !strings.Contains(body, operator.ProfileStateTitle(operator.ProfileReplaced)) {
+	if !strings.Contains(body, zhText(t, profileStateText(operator.ProfileReplaced).Title)) {
 		t.Error("畫面上沒有「已經發佈到更新的版本」這個狀態")
 	}
 }
@@ -192,7 +192,7 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 	if len(rows) != cells+1 {
 		t.Fatalf("CSV %d 列（含表頭），畫面上有 %d 格", len(rows), cells)
 	}
-	if rows[0][0] != "profile" || rows[0][len(rows[0])-1] != "這份報告的限制" {
+	if rows[0][0] != "profile" || rows[0][len(rows[0])-1] != "Limits of this report" {
 		t.Fatalf("表頭=%v", rows[0])
 	}
 	// ⚠ 欄位照表頭找，不照位置。中間插一欄的時候，按位置寫的斷言會安靜地去檢查隔壁
@@ -213,26 +213,26 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 			continue
 		}
 		found = true
-		if row[at["這一版現在是什麼"]] != operator.ProfileStateTitle(operator.ProfileUnassigned) {
-			t.Errorf("rev 3 那一列是 %q，該是發佈了一台都沒指派", row[at["這一版現在是什麼"]])
+		if row[at["Revision status"]] != operator.ProfileStateTitle(operator.ProfileUnassigned) {
+			t.Errorf("rev 3 那一列是 %q，該是發佈了一台都沒指派", row[at["Revision status"]])
 		}
-		if row[at["機隊上穿著它的台數"]] != "0" || row[at["已退役還穿著它的台數"]] != "0" ||
-			row[at["穿著它的機器"]] != "" {
+		if row[at["Devices wearing it"]] != "0" || row[at["Retired devices wearing it"]] != "0" ||
+			row[at["Devices wearing this revision"]] != "" {
 			t.Errorf("一台都沒指派的那一列帶著機器：%q/%q/%q",
-				row[at["機隊上穿著它的台數"]], row[at["已退役還穿著它的台數"]],
-				row[at["穿著它的機器"]])
+				row[at["Devices wearing it"]], row[at["Retired devices wearing it"]],
+				row[at["Devices wearing this revision"]])
 		}
-		if row[at["版號"]] != "2026.9.2" ||
-			row[at["這一版在這個 Hub 身上是什麼"]] !=
+		if row[at["Version"]] != "2026.9.2" ||
+			row[at["Status on this Hub"]] !=
 				operator.ProfilePackageStateTitle(operator.ProfilePackageNeither) {
 			t.Errorf("rev 3 點名的那一版是 %q／%q",
-				row[at["版號"]], row[at["這一版在這個 Hub 身上是什麼"]])
+				row[at["Version"]], row[at["Status on this Hub"]])
 		}
-		if row[at["指派過幾次"]] != "0" || row[at["機隊上看到幾台"]] != "0" ||
-			row[at["其中版號不是跑的那一份的台數"]] != "0" {
+		if row[at["Assignments"]] != "0" || row[at["Seen on devices"]] != "0" ||
+			row[at["Measured on the wrong file"]] != "0" {
 			t.Errorf("沒見過的那一版帶著指派或觀測：intents=%q seen=%q misattributed=%q",
-				row[at["指派過幾次"]], row[at["機隊上看到幾台"]],
-				row[at["其中版號不是跑的那一份的台數"]])
+				row[at["Assignments"]], row[at["Seen on devices"]],
+				row[at["Measured on the wrong file"]])
 		}
 	}
 	if !found {
@@ -246,12 +246,12 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 			continue
 		}
 		found = true
-		if row[at["機隊上看到幾台"]] != "1" || row[at["其中版號不是跑的那一份的台數"]] != "1" {
+		if row[at["Seen on devices"]] != "1" || row[at["Measured on the wrong file"]] != "1" {
 			t.Errorf("rev 1 那一列：seen=%q misattributed=%q",
-				row[at["機隊上看到幾台"]], row[at["其中版號不是跑的那一份的台數"]])
+				row[at["Seen on devices"]], row[at["Measured on the wrong file"]])
 		}
-		if !strings.Contains(row[at["這個套件版本的下一步"]], "到每機安裝狀態核對執行檔與其版號") {
-			t.Errorf("CSV 的 rev 1 沒有指出查核動作：%q", row[at["這個套件版本的下一步"]])
+		if !strings.Contains(row[at["Next step for this package version"]], "check the executable and its version in Per-device installation status") {
+			t.Errorf("CSV 的 rev 1 沒有指出查核動作：%q", row[at["Next step for this package version"]])
 		}
 	}
 	if !found {
@@ -304,7 +304,7 @@ func TestTheProfilePagePutsTheSoftEvidenceAheadOfTheUnassignedProfiles(t *testin
 	section := body[misattributed:unassigned]
 	for _, want := range []string{
 		"rev 1", "2026.5.20",
-		operator.ProfilePackageStateTitle(operator.ProfilePackageAssignedAndSeen),
+		zhText(t, profilePackageStateText(operator.ProfilePackageAssignedAndSeen).Title),
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("那一節沒有講 %q：%s", want, section)

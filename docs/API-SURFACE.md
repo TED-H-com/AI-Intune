@@ -1331,8 +1331,10 @@ client validates the bounded typed response before returning it to the tool.
 
 `GET /v1/operator/machines/{id}/readiness` (View, authenticated human operator;
 no service-token grants) returns `machine_id`, `config`, Hub `received_at`, typed
-`facts`, and `items` with `name`, `status` (`pass`, `fail`, `unknown`), `next_action`,
-and `doc`. Unknown machine returns 404. It uses the same projection as `/readiness`
+`facts`, and `items` with `name`, `status` (`pass`, `fail`, `unknown`, `not_assigned`), `next_action`,
+and `doc`. An AI CLI sign-in reads `not_assigned` when the fleet names no expected CLIs,
+the machine's current profile does not install that CLI, and the CLI is not signed in.
+Unknown machine returns 404. It uses the same projection as `/readiness`
 and the machine detail panel. Admin-only `POST /readiness` configures measurement
 targets from the UI. Optional `readiness_config` in check-in responses and
 `readiness` in schema-v1 observations are backward compatible. Readiness is evidence,

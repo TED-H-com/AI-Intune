@@ -405,7 +405,7 @@ func (f *HermesImageFetcher) getManifest(ctx context.Context, identity string) (
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return nil, "", "", fmt.Errorf("%w: OCI manifest returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return nil, "", "", sourceStatusError("OCI manifest", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return nil, "", "", fmt.Errorf("%w: OCI manifest Content-Encoding is not identity", ErrMetadataInvalid)
@@ -448,7 +448,7 @@ func (f *HermesImageFetcher) registryGet(ctx context.Context, rawURL, accept str
 	f.tokenMu.Unlock()
 	resp, err := request(token)
 	if err != nil {
-		return nil, fmt.Errorf("artifact: read OCI registry: %w", err)
+		return nil, sourceUnreachable("OCI registry", err)
 	}
 	if resp.StatusCode != http.StatusUnauthorized {
 		return resp, nil
@@ -492,7 +492,7 @@ func (f *HermesImageFetcher) exchangeRegistryToken(ctx context.Context, challeng
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("artifact: read OCI token: %w", err)
+		return "", sourceUnreachable("OCI token", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

@@ -168,12 +168,12 @@ func (f *ClaudeCodeFetcher) PreviewPlan(ctx context.Context, version string) (Cl
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return ClaudeCodeFetchPlan{}, fmt.Errorf("%w: read Claude Code manifest: %v", ErrMetadataInvalid, err)
+		return ClaudeCodeFetchPlan{}, sourceUnreachable("Claude Code manifest", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return ClaudeCodeFetchPlan{}, fmt.Errorf("%w: Claude Code manifest returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return ClaudeCodeFetchPlan{}, sourceStatusError("Claude Code manifest", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return ClaudeCodeFetchPlan{}, fmt.Errorf("%w: Claude Code manifest Content-Encoding is not identity", ErrMetadataInvalid)

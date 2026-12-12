@@ -844,7 +844,8 @@ elif [[ ! -f "$CONFIG_FILE" || "$REENROLL" == "1" ]]; then
   elif ! as_agent "$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"; then
     fail "Enrollment failed"
   fi
-  if [[ "$EMBEDDED_TOKEN" == "1" || "$TOKEN_FILE" == "$SCRIPT_DIR/enroll-token" ]]; then
+  # The Agent removes a token file it can delete; remove what it left.
+  if [[ ( "$EMBEDDED_TOKEN" == "1" || "$TOKEN_FILE" == "$SCRIPT_DIR/enroll-token" ) && -e "$SCRIPT_DIR/enroll-token" ]]; then
     rm -- "$SCRIPT_DIR/enroll-token"
     echo "Embedded enroll-token removed after successful enrollment."
   fi

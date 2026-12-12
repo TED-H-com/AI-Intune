@@ -69,9 +69,9 @@ const (
 func ReportScopeSentence(scope ReportScope) string {
 	switch scope {
 	case ReportScopeFleet:
-		return "整個機隊一份。"
+		return "One report for the whole fleet."
 	case ReportScopeMachine:
-		return "一台機器一份，先挑一台。"
+		return "One report per device; choose a device first."
 	default:
 		return ""
 	}
@@ -85,16 +85,16 @@ func ReportScopeSentence(scope ReportScope) string {
 func ReportExportSentence(state ReportExportState, scope ReportScope, rangeValue ReportRange) string {
 	switch state {
 	case ReportExportWholeWindow:
-		whole := "匯出的就是這個範圍裡的全部"
+		whole := "Exports everything in the range"
 		if rangeValue.Instant {
-			whole = "匯出的就是現在手上的全部"
+			whole = "Exports everything the Hub holds now"
 		}
 		if scope == ReportScopeMachine {
-			return whole + "，只含那一台。"
+			return whole + ", for that device only."
 		}
-		return whole + "。"
+		return whole + "."
 	case ReportExportPagedOnly:
-		return "這份報告一次讀一頁，沒有整份匯出。"
+		return "Read one page at a time; no full export."
 	default:
 		return ""
 	}
@@ -111,12 +111,21 @@ type ReportRange struct {
 // ReportRangeSentence describes the range in one line.
 func ReportRangeSentence(value ReportRange) string {
 	if value.Instant {
-		return "不是一段期間，是 Hub 現在手上的全部。"
+		return "Not a period: everything the Hub holds now."
 	}
 	if value.DefaultDays == 0 {
-		return "範圍由你指定。"
+		return "You choose the range."
 	}
-	return fmt.Sprintf("預設 %d 天，最多 %d 天。", value.DefaultDays, value.MaxDays)
+	return fmt.Sprintf("%s by default, up to %s.", reportCount(value.DefaultDays, "day"), reportCount(value.MaxDays, "day"))
+}
+
+// reportCount writes a count with its noun, singular for one: "1 device",
+// "3 devices". Every noun the reports count takes a plain s.
+func reportCount(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 // ReportHorizonKind 是「看得回去多遠」的三種答案。
@@ -152,13 +161,13 @@ type ReportHorizon struct {
 func ReportHorizonSentence(value ReportHorizon) string {
 	switch value.Kind {
 	case ReportHorizonUnbounded:
-		return "從 Hub 的第一天起都還在。"
+		return "Complete since the Hub's first day."
 	case ReportHorizonRetention:
-		return fmt.Sprintf("看得到 %d 天，再往前的已經被保留期清掉了。", value.Days)
+		return fmt.Sprintf("Covers %s; retention has removed older rows.", reportCount(value.Days, "day"))
 	case ReportHorizonPerCategory:
-		return "每一類資料各自不同，這份報告會逐類講。"
+		return "Differs by data category; the report states each one."
 	case ReportHorizonNewestKept:
-		return "讀的是每一台最新的那一筆，保留期永遠留著那一筆；再往前的版號已經被清掉了。"
+		return "Reads each device's newest row, which retention always keeps; older versions have been removed."
 	default:
 		return ""
 	}
@@ -211,9 +220,9 @@ type reportShape struct {
 
 var reportShapes = map[ReportKind]reportShape{
 	ReportChanges: {
-		title:    "變更",
-		question: "這段期間哪些機器的什麼東西變了。",
-		evidence: "Hub 收下的每一次量測，加上它自己的狀態判定與名冊異動。",
+		title:    "Changes",
+		question: "What changed on which devices during this period.",
+		evidence: "Every measurement the Hub received, plus its own state judgements and roster changes.",
 		scope:    ReportScopeFleet,
 		path:     "/reports/changes",
 		rangeValue: ReportRange{
@@ -223,9 +232,9 @@ var reportShapes = map[ReportKind]reportShape{
 		retained: func(policy store.RetentionPolicy) time.Duration { return policy.Observations },
 	},
 	ReportTickets: {
-		title:      "票證使用量",
-		question:   "這段期間每一個 provider 跑了幾回合、錯了幾回合。",
-		evidence:   "agent 回報的票證佔用觀測，照 provider 彙總。",
+		title:      "Ticket usage",
+		question:   "How many turns each provider ran, and how many failed, during this period.",
+		evidence:   "Ticket occupancy observations reported by agents, totaled by provider.",
 		scope:      ReportScopeFleet,
 		path:       "/reports/tickets",
 		rangeValue: ReportRange{DefaultDays: DefaultTicketReadDays, MaxDays: MaxTicketReadDays},
@@ -233,9 +242,9 @@ var reportShapes = map[ReportKind]reportShape{
 		exportPath: "/reports/tickets.csv",
 	},
 	ReportEnrollment: {
-		title:    "註冊",
-		question: "說好要納管的機器，來了沒有。",
-		evidence: "名冊上每一列的宣告時刻、票的狀態，以及它報到過沒有。",
+		title:    "Enrollment",
+		question: "Whether the devices you planned to manage have arrived.",
+		evidence: "Each roster row's declaration time, its ticket state, and whether it has checked in.",
 		scope:    ReportScopeFleet,
 		path:     "/reports/enrollment",
 		// 名冊不按時間清，所以這份報告看得到第一天；它問的也不是一段期間，
@@ -244,9 +253,9 @@ var reportShapes = map[ReportKind]reportShape{
 		exportPath: "/reports/enrollment.csv",
 	},
 	ReportSoftware: {
-		title:    "軟體清查",
-		question: "機隊上裝了什麼、各是哪一版、哪幾台沒有，以及那個版號講的是不是正在跑的那一份。",
-		evidence: "每一台最新一筆工具觀測，加上名冊上一台都還沒回報過的那幾台。",
+		title:    "Software inventory",
+		question: "What is installed across the fleet, which version each device has, which devices lack it, and whether that version comes from the running copy.",
+		evidence: "Each device's latest tool observation, plus the roster devices that have never reported.",
 		scope:    ReportScopeFleet,
 		path:     "/reports/software",
 		// 它問的不是一段期間，而是「現在機隊上有什麼」。
@@ -255,9 +264,9 @@ var reportShapes = map[ReportKind]reportShape{
 		exportPath: "/reports/software.csv",
 	},
 	ReportInstall: {
-		title:    "每機安裝狀態",
-		question: "我叫它裝的那一個，跟我看到的一不一樣，以及看到的那個版號講的是不是正在跑的那一份。",
-		evidence: "每一台最後一筆安裝意圖，對上它最新一筆工具觀測。",
+		title:    "Per-device installation status",
+		question: "Whether what you assigned matches what the Hub sees, and whether the seen version comes from the running copy.",
+		evidence: "Each device's last installation intent, compared with its latest tool observation.",
 		scope:    ReportScopeFleet,
 		path:     "/reports/install",
 		// 它問的不是一段期間，而是「現在指派的跟看到的對不對得上」。
@@ -268,9 +277,9 @@ var reportShapes = map[ReportKind]reportShape{
 		exportPath: "/reports/install.csv",
 	},
 	ReportProfile: {
-		title:    "發佈與指派",
-		question: "這份 profile 發佈了，然後呢。",
-		evidence: "已發佈的每一版 profile，對上現在誰身上是它、它點名的版本這個 Hub 指派過沒有與看到過沒有。",
+		title:    "Published and assigned",
+		question: "What happened after a profile was published.",
+		evidence: "Every published profile revision, compared with which devices wear it now and whether this Hub assigned and saw the versions it names.",
 		scope:    ReportScopeFleet,
 		path:     "/reports/profile",
 		// 它問的不是一段期間，而是「現在發佈的那幾版各自走到哪一步」。
@@ -281,25 +290,25 @@ var reportShapes = map[ReportKind]reportShape{
 		exportPath: "/reports/profile.csv",
 	},
 	ReportAudit: {
-		title:    "稽核記錄",
-		question: "誰在什麼時候、透過哪一條路徑、對什麼做了什麼。",
-		evidence: "每一次通過 operator 邊界的請求，成功與被拒都在內。",
+		title:    "Audit log",
+		question: "Who did what to what, when, and through which path.",
+		evidence: "Every request that crossed the operator boundary, accepted or refused.",
 		scope:    ReportScopeFleet,
 		path:     "/audit",
 	},
 	ReportMachineTimeline: {
-		title:      "單機事件時間軸",
-		question:   "一台機器在這段期間依序發生了什麼。",
-		evidence:   "名冊、健康判定、工作單與操作員動作，照時間排成一條。",
+		title:      "Device event timeline",
+		question:   "What happened on one device, in order, during this period.",
+		evidence:   "Roster, health judgements, jobs and operator actions on one timeline.",
 		scope:      ReportScopeMachine,
 		path:       "/machines",
 		rangeValue: ReportRange{DefaultDays: DefaultMachineTimelineDays, MaxDays: MaxMachineTimelineDays},
 		exportable: true,
 	},
 	ReportMachineData: {
-		title:       "這台留了什麼",
-		question:    "Hub 現在替一台機器留著哪些資料、各留多久、退役之後還剩什麼。",
-		evidence:    "每一張存著 machine_id 的表，逐類的列數與最舊 / 最新。",
+		title:       "Data kept for a device",
+		question:    "What data the Hub keeps for a device, for how long, and what remains after retirement.",
+		evidence:    "Every table that stores a device ID, with row counts and the oldest and newest row per category.",
 		scope:       ReportScopeMachine,
 		path:        "/tenant/data",
 		rangeValue:  ReportRange{Instant: true},

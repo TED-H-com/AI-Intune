@@ -106,7 +106,7 @@ func registerUserRoutes(mux *http.ServeMux, st *store.Store, resolver clientip.R
 		}{users, message, []string{"create", "disable", "enable", "email", "rename"}})
 	}
 	for _, pattern := range userPatterns {
-		mux.HandleFunc(pattern, handler)
+		mux.Handle(pattern, web.DeclareAccountLanguage(http.HandlerFunc(handler)))
 	}
 	return userPatterns
 }

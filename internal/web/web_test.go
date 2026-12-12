@@ -3872,7 +3872,7 @@ VALUES (?, ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 	}
 	// ⚠⚠ 這支測試的名字承諾的就是這一句。沒有它，一張全綠的表會被讀成「都是最新的」——
 	// 而這個 Hub 沒有任何上游的版本來源，它只知道這個機隊裡誰最新。
-	if !strings.Contains(body, operator.SoftwareReportCaveat) {
+	if !strings.Contains(body, mustText(t, navigationLocaleTraditionalChinese, "reports.software.caveat")) {
 		t.Errorf("工具版本表沒有帶著它自己的極限：\n%s", body)
 	}
 }
