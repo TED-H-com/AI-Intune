@@ -62,8 +62,8 @@ var localizedTemplates = map[string]bool{
 	"configuration_policy_review.html":     true,
 	"configuration_assignment_review.html": true,
 
-	"audit.html":   true,
-	"changes.html": true,
+	"audit.html":                               true,
+	"changes.html":                             true,
 	"maintenance.html":                         true,
 	"maintenance_prune_review.html":            true,
 	"maintenance_restore_drill_review.html":    true,
