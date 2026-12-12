@@ -22,22 +22,27 @@ func TestComplianceGraceWordsNamesEveryOperatorFacingStep(t *testing.T) {
 	tests := []struct {
 		seconds int
 		want    string
+		english string
 	}{
-		{seconds: 0, want: "立即生效"},
-		{seconds: 1, want: "連續 1 秒後生效"},
-		{seconds: 59, want: "連續 59 秒後生效"},
-		{seconds: 60, want: "連續 1 分鐘後生效"},
-		{seconds: 3599, want: "連續 3599 秒後生效"},
-		{seconds: 3600, want: "連續 1 小時後生效"},
-		{seconds: 5400, want: "連續 90 分鐘後生效"},
-		{seconds: 82800, want: "連續 23 小時後生效"},
-		{seconds: 86400, want: "連續 1 天後生效"},
+		{seconds: 0, want: "立即生效", english: "applies immediately"},
+		{seconds: 1, want: "連續 1 秒後生效", english: "applies after 1 sec noncompliant"},
+		{seconds: 59, want: "連續 59 秒後生效", english: "applies after 59 sec noncompliant"},
+		{seconds: 60, want: "連續 1 分鐘後生效", english: "applies after 1 min noncompliant"},
+		{seconds: 3599, want: "連續 3599 秒後生效", english: "applies after 3599 sec noncompliant"},
+		{seconds: 3600, want: "連續 1 小時後生效", english: "applies after 1 hour noncompliant"},
+		{seconds: 5400, want: "連續 90 分鐘後生效", english: "applies after 90 min noncompliant"},
+		{seconds: 82800, want: "連續 23 小時後生效", english: "applies after 23 hours noncompliant"},
+		{seconds: 86400, want: "連續 1 天後生效", english: "applies after 1 day noncompliant"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.want, func(t *testing.T) {
-			got := complianceGraceWords(tc.seconds)
-			if got != tc.want {
-				t.Errorf("seconds=%d：實際輸出 %q，期望輸出 %q", tc.seconds, got, tc.want)
+			for locale, want := range map[navigationLocale]string{
+				navigationLocaleTraditionalChinese: tc.want, navigationLocaleEnglish: tc.english,
+			} {
+				got, err := complianceGraceText(tc.seconds).render(locale)
+				if err != nil || got != want {
+					t.Errorf("seconds=%d %s：實際輸出 %q（%v），期望輸出 %q", tc.seconds, locale, got, err, want)
+				}
 			}
 		})
 	}
@@ -49,7 +54,7 @@ func publishCompliancePolicyWeb(t *testing.T, s *Server, policyID string, form u
 	t.Helper()
 	form.Set("policy_id", policyID)
 	form.Set("reason", reason)
-	preview := postForm(t, s, "/machines/compliance/policy-preview", form)
+	preview := postFormInLanguage(t, s, "/machines/compliance/policy-preview", form, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("合規性原則預覽 = %d：%s", preview.Code, preview.Body.String())
 	}
@@ -72,10 +77,10 @@ func publishCompliancePolicyWeb(t *testing.T, s *Server, policyID string, form u
 func assignCompliancePolicyWeb(t *testing.T, s *Server, scope, scopeID, policyID string,
 	revision int64, reason string) string {
 	t.Helper()
-	preview := postForm(t, s, "/machines/compliance/assignment-preview", url.Values{
+	preview := postFormInLanguage(t, s, "/machines/compliance/assignment-preview", url.Values{
 		"scope": {scope}, "scope_id": {scopeID}, "policy_id": {policyID},
 		"policy_revision": {strconv.Itoa(int(revision))}, "reason": {reason},
-	})
+	}, "zh-Hant")
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("合規性指派預覽 = %d：%s", preview.Code, preview.Body.String())
 	}
@@ -98,7 +103,7 @@ func TestCompliancePageSaysUnevaluatedBeforeAnyPolicyExists(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "compliance-default")
 
-	body := get(t, s, "/machines/compliance")
+	body := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
 	for _, want := range []string{
 		"裝置合規性", "還沒有發佈過合規性原則", "compliance-default",
 		compliance.Label(compliance.VerdictNotEvaluated),
@@ -173,7 +178,7 @@ func TestComplianceWebPublishesAssignsAndShowsTheEvidence(t *testing.T) {
 		}
 	}
 
-	board := get(t, s, "/machines/compliance")
+	board := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
 	for _, want := range []string{
 		"fleet-floor", "裝置指派", "報到新鮮度", "設定已套用",
 	} {
@@ -203,7 +208,7 @@ func TestComplianceWebPublishesAssignsAndShowsTheEvidence(t *testing.T) {
 	}, at); err != nil {
 		t.Fatal(err)
 	}
-	measured := get(t, s, "/machines/compliance")
+	measured := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
 	if !strings.Contains(measured, compliance.Label(compliance.VerdictCompliant)) ||
 		!strings.Contains(measured, `<span class="st green">`) {
 		t.Fatalf("每一條都量到而且通過，盤面卻沒說符合：%s", tail(measured, 2500))
@@ -290,14 +295,14 @@ func TestComplianceReviewPagesOfferAWayOutThatChangesNothing(t *testing.T) {
 		body string
 		back string
 	}{
-		"發佈": {postForm(t, s, "/machines/compliance/policy-preview", url.Values{
+		"發佈": {postFormInLanguage(t, s, "/machines/compliance/policy-preview", url.Values{
 			"policy_id": {"steady-floor"}, "rule_checkin_max_age": {"on"},
 			"max_age_seconds": {"600"}, "reason": {"縮短容忍"},
-		}).Body.String(), "/machines/compliance#publish"},
-		"指派": {postForm(t, s, "/machines/compliance/assignment-preview", url.Values{
+		}, "zh-Hant").Body.String(), "/machines/compliance#publish"},
+		"指派": {postFormInLanguage(t, s, "/machines/compliance/assignment-preview", url.Values{
 			"scope": {"machine"}, "scope_id": {id},
 			"policy_id": {"steady-floor"}, "policy_revision": {"1"}, "reason": {"先一台"},
-		}).Body.String(), "/machines/compliance#policies"},
+		}, "zh-Hant").Body.String(), "/machines/compliance#policies"},
 	}
 	for name, review := range reviews {
 		t.Run(name, func(t *testing.T) {
@@ -321,7 +326,7 @@ func TestComplianceReviewPagesOfferAWayOutThatChangesNothing(t *testing.T) {
 // 沒看過的原則 —— 而 preview digest 應該在那之前就擋下來。
 func TestComplianceReviewCarriesEveryRuleItShowed(t *testing.T) {
 	s, _ := newServer(t)
-	body := postForm(t, s, "/machines/compliance/policy-preview", url.Values{
+	body := postFormInLanguage(t, s, "/machines/compliance/policy-preview", url.Values{
 		"policy_id": {"wide-floor"}, "reason": {"全部都要"},
 		"rule_checkin_max_age": {"on"}, "max_age_seconds": {"900"},
 		"rule_agent_version": {"on"}, "agent_version": {"92fcd02"},
@@ -330,7 +335,7 @@ func TestComplianceReviewCarriesEveryRuleItShowed(t *testing.T) {
 		// 寬限期 0 是一個有效的選擇（判定不符合就立即生效），所以確認頁必須
 		// 無條件把它帶回去；漏掉它，送出的會是輸入框的預設值。
 		"action_block_jobs": {"on"}, "grace_block_jobs": {"0"},
-	}).Body.String()
+	}, "zh-Hant").Body.String()
 	for _, want := range []string{
 		`name="rule_checkin_max_age" value="on"`, `name="max_age_seconds" value="900"`,
 		`name="rule_agent_version" value="on"`, `name="agent_version" value="92fcd02"`,
@@ -370,7 +375,7 @@ func TestComplianceBoardSeparatesWithheldFromStillInGrace(t *testing.T) {
 		assignCompliancePolicyWeb(t, s, "machine", id, "job-floor", 1, "停發沒在報到的機器")
 	}
 
-	board := get(t, s, "/machines/compliance")
+	board := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
 	for _, want := range []string{
 		"合規性動作目前停發工作單的裝置：<strong>1</strong> 台。判定一恢復就自動解除。",
 		"不符合時", "停發工作單", "連續 1 小時後生效",
@@ -395,7 +400,7 @@ func TestComplianceBoardStaysQuietWhenEveryPolicyOnlyReports(t *testing.T) {
 	}, "只看不動")
 	assignCompliancePolicyWeb(t, s, "machine", id, "watch-floor", 1, "只看不動")
 
-	board := get(t, s, "/machines/compliance")
+	board := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
 	if strings.Contains(board, "合規性動作目前停發工作單的裝置") {
 		t.Errorf("只回報的機隊被告知有裝置被停發：%s", tail(board, 2000))
 	}

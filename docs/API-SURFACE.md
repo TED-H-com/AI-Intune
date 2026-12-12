@@ -164,7 +164,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `POST` | `/v1/operator/setting-policies` | typed policy-id confirm | `settings publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；同值重發不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `POST` | `/v1/operator/setting-assignments/preview` | 指派設定原則 → review | `settings assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的值、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404` |
 | `POST` | `/v1/operator/setting-assignments` | typed scope-id confirm | `settings assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
-| `GET` | `/v1/operator/compliance` | Devices > 合規性 的盤面 | `compliance list` 預設走 discovery HTTP | `view`；一次回已發佈的合規性原則、目前指派、每台的判決與推出那個判決的每一條規則結果、原則的不合規動作對每一台做到哪一步（未觸發／寬限中／生效中），以及被停發工作單的台數與判決時間；判決與動作狀態都現算不落表，因為它們是「現在幾點」的函數 |
+| `GET` | `/v1/operator/compliance` | Devices > 合規性 的盤面 | `compliance list` 預設走 discovery HTTP | `view`；一次回已發佈的合規性原則、目前指派、每台的判決與推出那個判決的每一條規則結果（每一條帶型別化的 `finding` 代碼、規則本身與比對值 `observed`／`reported_version`，主控台用它們以瀏覽器語言寫出結果）、原則的不合規動作對每一台做到哪一步（未觸發／寬限中／生效中），以及被停發工作單的台數與判決時間；判決與動作狀態都現算不落表，因為它們是「現在幾點」的函數 |
 | `POST` | `/v1/operator/compliance-policies/preview` | 發佈合規性原則 → review | `compliance publish --preview` | `admin`；純讀；回 current/next revision、canonical rules digest、preview digest、是否 unchanged、不合規動作各自會做什麼與寬限期怎麼算的說明，以及今天由這個原則判決的機器數 |
 | `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404` |
@@ -1393,7 +1393,7 @@ in an elevated PowerShell session under the intended agent account. The public
 `GET /join.ps1` script templates the same HTTPS Hub URL and prints the join code,
 approval page and expiry. Download it first to pass `-Hub`, `-LogFile` (default
 `%ProgramData%\clawctl\join.log`) or `-JobsEnabled`. Windows defaults to
-monitor-only (`jobs_enabled=false`) and installs a user logon scheduled task.
+monitor-only (`jobs_enabled=false`) and installs a scheduled task that starts at boot.
 It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked

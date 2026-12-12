@@ -689,8 +689,9 @@ func validateWindowsTaskXML(reader io.Reader, size int64) error {
 	}
 	text := string(body)
 	if !strings.Contains(text, "<?xml") || !strings.Contains(text, "<Task") ||
+		!strings.Contains(text, "<BootTrigger>") ||
 		!strings.Contains(text, "<LogonTrigger>") ||
-		!strings.Contains(text, "InteractiveToken") ||
+		!strings.Contains(text, "<LogonType>S4U</LogonType>") ||
 		!strings.Contains(text, "LeastPrivilege") ||
 		!strings.Contains(text, "<Command>@@CLAWCTL_AGENT_BIN@@</Command>") ||
 		!strings.Contains(text, "<Hidden>true</Hidden>") ||

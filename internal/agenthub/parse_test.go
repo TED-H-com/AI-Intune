@@ -89,6 +89,11 @@ func TestInstallerHubURLMatchesParse(t *testing.T) {
 		filepath.Join(root, "ops", "install-agent.sh"),
 		filepath.Join(root, "ops", "install-agent-macos.sh"),
 	}
+	if _, err := exec.LookPath("pwsh"); err == nil {
+		scripts = append(scripts, filepath.Join(root, "ops", "install-agent-windows.ps1"))
+	} else {
+		t.Log("pwsh is not installed; install-agent-windows.ps1 not checked")
+	}
 	accepted := []string{
 		"http://100.64.0.1:8787",
 		"http://100.64.0.1:8787/",
@@ -196,6 +201,9 @@ func TestCheckPublicURLMatchesParse(t *testing.T) {
 
 func runHubCheck(script, hub string) (string, error) {
 	cmd := exec.Command("bash", script, "--hub", hub)
+	if strings.HasSuffix(script, ".ps1") {
+		cmd = exec.Command("pwsh", "-NoProfile", "-NonInteractive", "-File", script, "--hub", hub)
+	}
 	cmd.Env = append(os.Environ(), "CLAWCTL_INSTALL_AGENT_CHECK_HUB=1")
 	out, err := cmd.Output()
 	if err != nil {

@@ -1,51 +1,51 @@
 {{define "apps.html"}}{{template "head" .}}
-{{$a := .Apps}}
+{{$a := .Apps}}{{$t := .Locale}}
 
 {{if eq $a.View "overview"}}
-<div class="page-heading"><div><h1>應用概觀</h1><p>管理應用程式套件、設定檔、裝置指派與執行觀測。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.overview.heading"}}</h1><p>{{$t.T "apps.overview.summary"}}</p></div></div>
 {{with $a.Overview}}
 <div class="metric-grid">
-  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">使用中的裝置</span><span class="metric-value">{{.ActiveMachines}}</span><span class="metric-note">逐台查看 OpenClaw 觀測。</span></a>
-  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">量到版本</span><span class="metric-value">{{.ObservedInstalls}}</span><span class="metric-note">其餘機器：未知。</span></a>
-  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">clawctl release</span><span class="metric-value">{{.ManagedReleases}}</span><span class="metric-note">機器回報的 managed release。</span></a>
-  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">機器觀測到的版本數</span><span class="metric-value">{{.KnownVersions}}</span><span class="metric-note">去重後的機器版本。</span></a>
+  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">{{$t.T "apps.overview.active"}}</span><span class="metric-value">{{.ActiveMachines}}</span><span class="metric-note">{{$t.T "apps.overview.active_note"}}</span></a>
+  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">{{$t.T "apps.overview.observed"}}</span><span class="metric-value">{{.ObservedInstalls}}</span><span class="metric-note">{{$t.T "apps.overview.observed_note"}}</span></a>
+  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">{{$t.T "apps.column.release"}}</span><span class="metric-value">{{.ManagedReleases}}</span><span class="metric-note">{{$t.T "apps.overview.releases_note"}}</span></a>
+  <a class="metric-card" href="/apps?view=openclaw"><span class="metric-label">{{$t.T "apps.overview.versions"}}</span><span class="metric-value">{{.KnownVersions}}</span><span class="metric-note">{{$t.T "apps.overview.versions_note"}}</span></a>
 </div>
 {{end}}
 <div class="panel">
-  <h2 style="margin-top:0">套件與指派</h2>
-  <p><a href="/apps?view=store">應用程式目錄</a> 發布套件；<a href="/apps?view=profiles">設定檔</a> 組合軟體集合；<a href="/apps?view=assignments">指派</a> 套用到裝置。</p>
+  <h2 style="margin-top:0">{{$t.T "apps.overview.flow"}}</h2>
+  <p><a href="/apps?view=store">{{$t.T "apps.overview.flow.store"}}</a> {{$t.T "apps.overview.flow.store_does"}}<a href="/apps?view=profiles">{{$t.T "apps.profiles.heading"}}</a> {{$t.T "apps.overview.flow.profiles_do"}}<a href="/apps?view=assignments">{{$t.T "apps.assignments.heading"}}</a> {{$t.T "apps.overview.flow.assignments_do"}}</p>
 </div>
 
 {{else if eq $a.View "openclaw"}}
-<div class="page-heading"><div><h1>OpenClaw</h1><p>Active 機器最近一次 OpenClaw 觀測。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.openclaw.heading"}}</h1><p>{{$t.T "apps.openclaw.summary"}}</p></div></div>
 <div class="panel table-panel">
 <table>
-<caption class="sr-only">OpenClaw 機器觀測</caption>
-<thead><tr><th scope="col">機器</th><th scope="col">目前版本</th><th scope="col">clawctl release</th><th scope="col">node</th><th scope="col">最近 succeeded job</th><th scope="col">channel</th></tr></thead>
+<caption class="sr-only">{{$t.T "apps.openclaw.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.device"}}</th><th scope="col">{{$t.T "apps.column.current_version"}}</th><th scope="col">{{$t.T "apps.column.release"}}</th><th scope="col">{{$t.T "apps.column.node"}}</th><th scope="col">{{$t.T "apps.column.succeeded_job"}}</th><th scope="col">{{$t.T "apps.column.channel"}}</th></tr></thead>
 <tbody>
 {{range $a.OpenClaw}}
 <tr>
   <th scope="row"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></th>
-  <td>{{.Version}}</td>
-  <td>{{if .ReleaseKnown}}{{if .ManagedRelease}}是{{else}}否{{end}}{{else}}未知{{end}}</td>
-  <td class="mono">{{.NodeVersion}}</td>
-  <td>{{if .SucceededJobID}}<a href="/jobs/{{.SucceededJobID}}">{{.SucceededJobAt.Local.Format "2006-01-02 15:04"}} · {{short .SucceededJobID 8}}</a>{{else}}沒有{{end}}</td>
-  <td>{{if .Channel}}{{.Channel}}{{else}}未指派{{end}}</td>
+  <td>{{with .Version}}{{.}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
+  <td>{{if .ReleaseKnown}}{{if .ManagedRelease}}{{$t.T "apps.yes"}}{{else}}{{$t.T "apps.no"}}{{end}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
+  <td class="mono">{{with .NodeVersion}}{{.}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
+  <td>{{if .SucceededJobID}}<a href="/jobs/{{.SucceededJobID}}">{{.SucceededJobAt.Local.Format "2006-01-02 15:04"}} · {{short .SucceededJobID 8}}</a>{{else}}{{$t.T "apps.none"}}{{end}}</td>
+  <td>{{if .Channel}}{{.Channel}}{{else}}{{$t.T "apps.unassigned"}}{{end}}</td>
 </tr>
-{{else}}<tr><td colspan="6" class="empty">名冊上沒有未退場的機器。</td></tr>{{end}}
+{{else}}<tr><td colspan="6" class="empty">{{$t.T "apps.openclaw.empty"}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>
-<p class="small dim">偵測規則：版本命令、service 啟動事實、執行中程序與 health 回應；artifact digest 由 Hub 開單時釘住。</p>
+<p class="small dim">{{$t.T "apps.openclaw.detection"}}</p>
 
 {{else if eq $a.View "store"}}
-<div class="page-heading"><div><h1>Standard Store</h1><p>已驗證、可由 Agent 執行的固定版本套件。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.store.heading"}}</h1><p>{{$t.T "apps.store.summary"}}</p></div></div>
 {{with $a.Store}}
-<div class="section-title"><h2>Packages</h2><p class="active-filter">{{len .Packages}} 個版本</p></div>
+<div class="section-title"><h2>{{$t.T "apps.store.packages"}}</h2><p class="active-filter">{{$t.T "apps.store.versions" (len .Packages)}}</p></div>
 <div class="panel table-panel">
 {{if .Packages}}
-<table><caption class="sr-only">Standard Store packages</caption>
-<thead><tr><th scope="col">Package</th><th scope="col">類型</th><th scope="col">相依</th><th scope="col">平台</th><th scope="col">Artifact</th></tr></thead>
+<table><caption class="sr-only">{{$t.T "apps.store.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "apps.column.type"}}</th><th scope="col">{{$t.T "apps.column.dependencies"}}</th><th scope="col">{{$t.T "apps.column.platform"}}</th><th scope="col">{{$t.T "apps.column.artifact"}}</th></tr></thead>
 <tbody>{{range .Packages}}<tr>
   <th scope="row">{{.Manifest.Title}} <span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span></th>
   <td>{{.Manifest.Kind}}</td>
@@ -53,198 +53,198 @@
   <td>{{range .Manifest.Platforms}}<span class="mono">{{.OS}}/{{.Arch}}</span> {{end}}</td>
   <td class="mono">{{short .Manifest.Artifact.SHA256 12}}</td>
 </tr>{{end}}</tbody></table>
-{{else}}<p class="empty">Store 還沒有 package。先<a href="/apps?view=fetch">取得支援的 artifact</a>，再回到本頁發布 package。</p>{{end}}
+{{else}}<p class="empty">{{$t.T "apps.store.empty"}}<a href="/apps?view=fetch">{{$t.T "apps.fetch_link"}}</a>{{$t.T "apps.store.empty_then"}}</p>{{end}}
 </div>
 {{if $.Access.CanAdmin}}
 <div class="panel">
-  <h2 style="margin-top:0">Add package</h2>
+  <h2 style="margin-top:0">{{$t.T "apps.store.add"}}</h2>
   {{if .CatalogConfigured}}
   {{if .Artifacts}}
   <form method="post" action="/apps/store/packages/preview"><div class="action-form">
-    <label><span class="field-label">Artifact</span><select name="artifact_sha256" required>{{range .Artifacts}}<option value="{{.SHA256}}">{{.Name}}@{{.Version}} · {{short .SHA256 12}}</option>{{end}}</select></label>
-    <label><span class="field-label">Node runtime for OpenClaw</span><select name="node_runtime_version"><option value="">Node.js 不需要</option>{{range .NodeVersions}}<option value="{{.}}">Node.js {{.}}</option>{{end}}</select></label>
-    <label><span class="field-label">發布理由</span><input name="reason" maxlength="500" autocomplete="off" required></label>
-    <button type="submit">Review package</button>
+    <label><span class="field-label">{{$t.T "apps.column.artifact"}}</span><select name="artifact_sha256" required>{{range .Artifacts}}<option value="{{.SHA256}}">{{.Name}}@{{.Version}} · {{short .SHA256 12}}</option>{{end}}</select></label>
+    <label><span class="field-label">{{$t.T "apps.store.node_runtime"}}</span><select name="node_runtime_version"><option value="">{{$t.T "apps.store.no_node"}}</option>{{range .NodeVersions}}<option value="{{.}}">{{$t.T "apps.store.node_version" .}}</option>{{end}}</select></label>
+    <label><span class="field-label">{{$t.T "apps.reason.publish"}}</span><input name="reason" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">{{$t.T "apps.store.review"}}</button>
   </div></form>
-  {{else}}<p class="empty">沒有可選的 OpenClaw、Hermes Agent 或 Node.js artifact。<a href="/apps?view=fetch">取得支援的 artifact</a>。</p>{{end}}
-  {{else}}<p class="empty">Artifact catalog 不可用。</p>{{end}}
+  {{else}}<p class="empty">{{$t.T "apps.store.no_artifacts"}}<a href="/apps?view=fetch">{{$t.T "apps.fetch_action"}}</a>{{$t.T "apps.period"}}</p>{{end}}
+  {{else}}<p class="empty">{{$t.T "apps.store.catalog_unavailable"}}</p>{{end}}
 </div>
 {{end}}
 {{end}}
 
 {{else if eq $a.View "profiles"}}
 <div class="page-heading">
-  <div><h1>Profiles</h1><p>選取直接套件；相依套件依固定版本自動加入。在本頁發布 Profile，再到 <a href="/apps?view=assignments">Assignments 指派到機器</a>；<a href="/reports/profile">報告</a>用來核對發佈、指派與觀測。</p></div>
-  <div class="command-bar" aria-label="Profiles 命令列">
-    <a class="button secondary" href="/reports/profile">發佈與指派對照</a>
+  <div><h1>{{$t.T "apps.profiles.heading"}}</h1><p>{{$t.T "apps.profiles.summary"}}<a href="/apps?view=assignments">{{$t.T "apps.profiles.summary_assign"}}</a>{{$t.T "apps.profiles.summary_and"}}<a href="/reports/profile">{{$t.T "apps.profiles.summary_report"}}</a>{{$t.T "apps.profiles.summary_report_does"}}</p></div>
+  <div class="command-bar" aria-label="{{$t.T "apps.profiles.commands"}}">
+    <a class="button secondary" href="/reports/profile">{{$t.T "apps.report_link"}}</a>
   </div>
 </div>
 {{with $a.Profiles}}
 {{$r := .Report}}
-<section class="metric-grid" aria-label="Profiles 摘要">
+<section class="metric-grid" aria-label="{{$t.T "apps.profiles.metrics"}}">
   <article class="metric-card">
-    <div class="metric-label">已發佈的版本</div>
+    <div class="metric-label">{{$t.T "apps.profiles.published"}}</div>
     <div class="metric-value">{{$r.Published}}</div>
-    <div class="metric-note">machine_profiles 上的 revision</div>
+    <div class="metric-note">{{$t.T "apps.profiles.published_note"}}</div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">身上有一份 profile</div>
+    <div class="metric-label">{{$t.T "apps.profiles.wearing"}}</div>
     <div class="metric-value">{{$r.Wearing}} / {{$r.Machines}}</div>
     <div class="metric-note">
       <span class="metric-state"><span class="dot {{if $r.Bare}}amber{{else}}green{{end}}" aria-hidden="true"></span>
-      {{if $r.Bare}}{{$r.Bare}} 台身上還沒有{{else}}分母裡每一台身上都有一份{{end}}</span>
+      {{if $r.Bare}}{{$t.T "apps.profiles.bare" $r.Bare}}{{else}}{{$t.T "apps.profiles.none_bare"}}{{end}}</span>
     </div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">發佈了一台都沒指派</div>
+    <div class="metric-label">{{$t.T "apps.profiles.unassigned"}}</div>
     <div class="metric-value">{{$r.Unassigned}}</div>
     <div class="metric-note">
       <span class="metric-state"><span class="dot {{if $r.Unassigned}}amber{{else}}green{{end}}" aria-hidden="true"></span>
-      {{if $r.Unassigned}}這幾版是最新的一版而一台都沒穿{{else}}每一版最新的都有機器穿著{{end}}</span>
+      {{if $r.Unassigned}}{{$t.T "apps.profiles.unassigned_some"}}{{else}}{{$t.T "apps.profiles.unassigned_none"}}{{end}}</span>
     </div>
   </article>
 </section>
-<p class="small dim">{{$r.Caveat}}</p>
-{{if $r.NextStep}}<p class="small">{{$r.NextStep}}</p>{{end}}
+<p class="small dim">{{$t.Text (profileReportCaveat $r)}}</p>
+{{if $r.NextStep}}<p class="small">{{$t.Text (profileReportNextStep $r)}}</p>{{end}}
 <div class="panel table-panel">
-{{if $r.Profiles}}<table><caption class="sr-only">Machine profiles</caption>
-<thead><tr><th scope="col">Profile</th><th scope="col">直接套件</th><th scope="col">現在穿在幾台身上</th>
-  <th scope="col">這一格是什麼</th><th scope="col">發布時間</th></tr></thead>
+{{if $r.Profiles}}<table><caption class="sr-only">{{$t.T "apps.profiles.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.profile"}}</th><th scope="col">{{$t.T "apps.column.direct_packages"}}</th><th scope="col">{{$t.T "apps.profiles.column.worn_by"}}</th>
+  <th scope="col">{{$t.T "apps.profiles.column.meaning"}}</th><th scope="col">{{$t.T "apps.profiles.column.published"}}</th></tr></thead>
 <tbody>{{range $r.Profiles}}<tr><th scope="row" class="mono">{{.ProfileID}}@{{.Revision}}</th>
 <td class="small">{{range .Packages}}<span class="mono">{{.PackageID}}@{{.Version}}</span>
-  <span class="dim">（{{.Title}}）</span><br>{{else}}<span class="dim">這一版沒有點名任何套件</span>{{end}}</td>
-<td class="small">{{.AssignedOn}} / {{$r.Machines}} 台{{if .RetiredOn}}<div class="sub">另有 {{.RetiredOn}} 台已退役仍是這一版</div>{{end}}</td>
-<td class="small">{{if eq .State "unassigned"}}<span class="st amber">{{.Title}}</span>{{else}}{{.Title}}{{end}}
-  {{if .NextStep}}<div class="sub">{{.NextStep}}</div>{{end}}</td>
+  <span class="dim">{{$t.T "apps.parenthetical" (profilePackageTitle .)}}</span><br>{{else}}<span class="dim">{{$t.T "apps.profiles.no_packages"}}</span>{{end}}</td>
+<td class="small">{{$t.T "apps.profiles.worn_by" .AssignedOn $r.Machines}}{{if .RetiredOn}}<div class="sub">{{$t.T "apps.profiles.retired_on" .RetiredOn}}</div>{{end}}</td>
+<td class="small">{{if eq .State "unassigned"}}<span class="st amber">{{$t.Text (profileRowTitle .)}}</span>{{else}}{{$t.Text (profileRowTitle .)}}{{end}}
+  {{if .NextStep}}<div class="sub">{{$t.Text (profileRowNextStep .)}}</div>{{end}}</td>
 <td class="small mono">{{.PublishedAt.Local.Format "2006-01-02 15:04"}}</td></tr>{{end}}</tbody></table>
-{{else}}<p class="empty">還沒有 Profile。先<a href="/apps?view=store">在 Store 發布 package</a>，再回到本頁發布 Profile。</p>{{end}}
+{{else}}<p class="empty">{{$t.T "apps.profiles.empty"}}<a href="/apps?view=store">{{$t.T "apps.publish_package_link"}}</a>{{$t.T "apps.profiles.empty_then"}}</p>{{end}}
 </div>
 {{if $.Access.CanAdmin}}
-<div class="panel"><h2 style="margin-top:0">Default AI CLIs</h2>
-<p>以 Store 每個套件最新的 artifact 固定 Claude Code、Codex、Grok、Antigravity 與 BAT Server 的版本；Linux、macOS、Windows 各發布一份 Profile，BAT Server 只在 Linux。</p>
+<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.default.heading"}}</h2>
+<p>{{$t.T "apps.default.summary"}}</p>
 <form method="post" action="/apps/profiles/default-preview">
   <div class="action-form">
-    <label><span class="field-label">發布理由</span><input name="reason" maxlength="500" autocomplete="off" required></label>
-    <button type="submit">Review Default AI CLIs</button>
+    <label><span class="field-label">{{$t.T "apps.reason.publish"}}</span><input name="reason" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">{{$t.T "apps.default.review"}}</button>
   </div>
 </form>
 </div>
-<div class="panel"><h2 style="margin-top:0">Publish profile</h2>
+<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.profiles.publish"}}</h2>
 {{if .Packages}}
 <form method="post" action="/apps/profiles/preview">
   <div class="action-form">
-    <label><span class="field-label">Profile ID</span><input name="profile_id" maxlength="128" autocomplete="off" required></label>
-    <label><span class="field-label">Revision</span><input name="revision" type="number" min="1" step="1" value="1" required></label>
-    <fieldset><legend>直接套件</legend>{{range .Packages}}<label><input type="checkbox" name="package" value="{{.Manifest.ID}}@{{.Manifest.Version}}"> {{.Manifest.Title}} <span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span></label>{{end}}</fieldset>
-    <label><span class="field-label">發布理由</span><input name="reason" maxlength="500" autocomplete="off" required></label>
-    <button type="submit">Review profile</button>
+    <label><span class="field-label">{{$t.T "apps.profiles.profile_id"}}</span><input name="profile_id" maxlength="128" autocomplete="off" required></label>
+    <label><span class="field-label">{{$t.T "apps.column.revision"}}</span><input name="revision" type="number" min="1" step="1" value="1" required></label>
+    <fieldset><legend>{{$t.T "apps.column.direct_packages"}}</legend>{{range .Packages}}<label><input type="checkbox" name="package" value="{{.Manifest.ID}}@{{.Manifest.Version}}"> {{.Manifest.Title}} <span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span></label>{{end}}</fieldset>
+    <label><span class="field-label">{{$t.T "apps.reason.publish"}}</span><input name="reason" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">{{$t.T "apps.profiles.review"}}</button>
   </div>
 </form>
-{{else}}<p class="empty">先<a href="/apps?view=store">在 Store 發布 package</a>。</p>{{end}}
+{{else}}<p class="empty">{{$t.T "apps.profiles.first"}}<a href="/apps?view=store">{{$t.T "apps.publish_package_link"}}</a>{{$t.T "apps.period"}}</p>{{end}}
 </div>
 {{end}}
 {{end}}
 
 {{else if eq $a.View "assignments"}}
 <div class="page-heading">
-  <div><h1>Assignments</h1><p>將一個固定 Profile revision 套用到一台機器，並看出名冊上每一台現在穿著哪一版。</p></div>
-  <div class="command-bar" aria-label="Assignments 命令列">
-    <a class="button secondary" href="/reports/profile">發佈與指派對照</a>
+  <div><h1>{{$t.T "apps.assignments.heading"}}</h1><p>{{$t.T "apps.assignments.summary"}}</p></div>
+  <div class="command-bar" aria-label="{{$t.T "apps.assignments.commands"}}">
+    <a class="button secondary" href="/reports/profile">{{$t.T "apps.report_link"}}</a>
   </div>
 </div>
 {{with $a.Assignments}}
 {{$r := .Report}}
 {{if $.Access.CanAdmin}}
-<div class="panel"><h2 style="margin-top:0">Assign profile</h2>
+<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.assignments.assign"}}</h2>
 {{if and $r.Profiles .Machines}}
 <form method="post" action="/apps/profile-assignments/preview"><div class="action-form">
-  <label><span class="field-label">Machine</span><select name="machine_id" required>{{range .Machines}}<option value="{{.MachineID}}">{{.DisplayName}} · {{.OS}}/{{.Arch}}</option>{{end}}</select></label>
-  <label><span class="field-label">Profile</span><select name="profile" required>{{range $r.Profiles}}<option value="{{.ProfileID}}@{{.Revision}}">{{.ProfileID}}@{{.Revision}}</option>{{end}}</select></label>
-  <label><span class="field-label">指派理由</span><input name="reason" maxlength="500" autocomplete="off" required></label>
-  <button type="submit">Review assignment</button>
+  <label><span class="field-label">{{$t.T "apps.column.device"}}</span><select name="machine_id" required>{{range .Machines}}<option value="{{.MachineID}}">{{.DisplayName}} · {{.OS}}/{{.Arch}}</option>{{end}}</select></label>
+  <label><span class="field-label">{{$t.T "apps.column.profile"}}</span><select name="profile" required>{{range $r.Profiles}}<option value="{{.ProfileID}}@{{.Revision}}">{{.ProfileID}}@{{.Revision}}</option>{{end}}</select></label>
+  <label><span class="field-label">{{$t.T "apps.reason.assign"}}</span><input name="reason" maxlength="500" autocomplete="off" required></label>
+  <button type="submit">{{$t.T "apps.assignments.review"}}</button>
 </div></form>
-{{else}}<p class="empty">需要至少一台 active 機器與一個 Profile。<a href="/machines">查看機器名冊</a>，並<a href="/apps?view=profiles">發布 Profile</a> 後回來指派。</p>{{end}}
+{{else}}<p class="empty">{{$t.T "apps.assignments.needs"}}<a href="/machines">{{$t.T "apps.assignments.registry_link"}}</a>{{$t.T "apps.assignments.needs_and"}}<a href="/apps?view=profiles">{{$t.T "apps.assignments.publish_link"}}</a>{{$t.T "apps.assignments.needs_then"}}</p>{{end}}
 </div>
 {{end}}
 <div class="panel table-panel">
-<table><caption class="sr-only">每一台現在穿著哪一版</caption>
-<thead><tr><th scope="col">機器</th><th scope="col">平台</th><th scope="col">現在穿著的 Profile</th>
-  <th scope="col">指派時間</th><th scope="col">指派人</th></tr></thead>
+<table><caption class="sr-only">{{$t.T "apps.assignments.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.device"}}</th><th scope="col">{{$t.T "apps.column.platform"}}</th><th scope="col">{{$t.T "apps.assignments.column.profile"}}</th>
+  <th scope="col">{{$t.T "apps.assignments.column.assigned_at"}}</th><th scope="col">{{$t.T "apps.assignments.column.assigned_by"}}</th></tr></thead>
 <tbody>{{range .Machines}}<tr><th scope="row"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></th>
 <td class="mono">{{.OS}}/{{.Arch}}</td>
 {{with .Profile}}<td class="small mono">{{.ProfileID}}@{{.Revision}}</td>
 <td class="small mono">{{.AssignedAt.Local.Format "2006-01-02 15:04"}}</td>
 <td class="small">{{.AssignedBy}}</td>
-{{else}}<td class="small dim">還沒有被指派過任何 profile</td><td class="small">—</td><td class="small">—</td>{{end}}
-</tr>{{else}}<tr><td colspan="5" class="empty">沒有 active 機器。</td></tr>{{end}}</tbody></table>
+{{else}}<td class="small dim">{{$t.T "apps.assignments.none"}}</td><td class="small">—</td><td class="small">—</td>{{end}}
+</tr>{{else}}<tr><td colspan="5" class="empty">{{$t.T "apps.assignments.empty"}}</td></tr>{{end}}</tbody></table>
 </div>
-<p class="small">{{$r.Wearing}} / {{$r.Machines}} 台身上有一份 profile。{{if $r.Bare}}要讓其餘 {{$r.Bare}} 台照一份固定的軟體集合走，在上面指派一個 Profile revision 給它。{{end}}</p>
-<p class="small dim">{{$r.Caveat}}</p>
+<p class="small">{{$t.T "apps.assignments.wearing" $r.Wearing $r.Machines}}{{if $r.Bare}}{{$t.T "apps.assignments.bare" $r.Bare}}{{end}}</p>
+<p class="small dim">{{$t.Text (profileReportCaveat $r)}}</p>
 {{end}}
 
 {{else if eq $a.View "artifacts"}}
-<div class="page-heading"><div><h1>Artifacts</h1><p>List verification：no-follow metadata、檔案類型、大小。Detail verification：SHA-256。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.artifacts.heading"}}</h1><p>{{$t.T "apps.artifacts.summary"}}</p></div></div>
 {{if not $a.CatalogConfigured}}
-<p class="caveat"><b>Artifact catalog 無法取得。</b></p>
+<p class="caveat"><b>{{$t.T "apps.artifacts.unavailable"}}</b></p>
 {{else}}
 {{with $a.Artifacts}}
-<div class="section-title"><h2>Catalog</h2><p class="active-filter">本頁 {{len .Items}} 項；符合條件共 {{.Total}} 項</p></div>
+<div class="section-title"><h2>{{$t.T "apps.artifacts.catalog"}}</h2><p class="active-filter">{{$t.T "apps.artifacts.count" (len .Items) .Total}}</p></div>
 <div class="panel table-panel">
 {{if .Items}}
 <table>
-<caption class="sr-only">Hub artifact catalog</caption>
-<thead><tr><th scope="col">Artifact</th><th scope="col">版本</th><th scope="col">狀態</th><th scope="col">大小</th><th scope="col">deployment references</th><th scope="col">ingest evidence</th></tr></thead>
+<caption class="sr-only">{{$t.T "apps.artifacts.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.artifact"}}</th><th scope="col">{{$t.T "apps.column.version"}}</th><th scope="col">{{$t.T "apps.column.status"}}</th><th scope="col">{{$t.T "apps.column.size"}}</th><th scope="col">{{$t.T "apps.column.deployment_references"}}</th><th scope="col">{{$t.T "apps.column.ingest_evidence"}}</th></tr></thead>
 <tbody>{{range .Items}}
 <tr>
   <th scope="row" class="mono"><a href="/apps/artifacts/{{.ArtifactID}}" title="{{.ArtifactID}}">{{short .ArtifactID 12}}</a></th>
-  <td>{{with .Name}}{{.}}{{else}}未知 app{{end}} {{with .Version}}@{{.}}{{else}}· 未知版本{{end}}</td>
-  <td><span class="st {{if eq .Status "available_unverified"}}blue{{else if eq .Status "unavailable"}}amber{{else}}red{{end}}">{{.Status}}</span>{{with .Issue}}<br><span class="small mono">{{.}}</span>{{end}}</td>
-  <td>{{with .SizeBytes}}{{bytes .}}{{else}}未知{{end}}</td>
-  <td>{{.DeploymentReferences}} total；{{.ActiveDeploymentReferences}} active</td>
-  <td>{{with .FetchedAt}}{{.Local.Format "2006-01-02 15:04"}}{{else}}沒有可信 sidecar 時間{{end}}</td>
+  <td>{{with .Name}}{{.}}{{else}}{{$t.T "apps.artifacts.unknown_app"}}{{end}} {{with .Version}}@{{.}}{{else}}{{$t.T "apps.artifacts.unknown_version"}}{{end}}</td>
+  <td><span class="st {{if eq .Status "available_unverified"}}blue{{else if eq .Status "unavailable"}}amber{{else}}red{{end}}">{{with artifactStatusLabelID .Status}}{{$t.T .}}{{else}}{{.Status}}{{end}}</span>{{with .Issue}}<br><span class="small mono">{{.}}</span>{{end}}</td>
+  <td>{{with .SizeBytes}}{{bytes .}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
+  <td>{{$t.T "apps.references" .DeploymentReferences .ActiveDeploymentReferences}}</td>
+  <td>{{with .FetchedAt}}{{.Local.Format "2006-01-02 15:04"}}{{else}}{{$t.T "apps.no_sidecar_time"}}{{end}}</td>
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<p class="empty">Artifact catalog 是空的。<a href="/apps?view=fetch">取得支援的 artifact</a>。</p>{{end}}
+{{else}}<p class="empty">{{$t.T "apps.artifacts.empty"}}<a href="/apps?view=fetch">{{$t.T "apps.fetch_action"}}</a>{{$t.T "apps.period"}}</p>{{end}}
 </div>
-{{if .NextCursor}}<p class="small dim">此 catalog 超過 Web 單頁上限；完整 keyset 可由 operator API 或 CLI 繼續讀取。</p>{{end}}
+{{if .NextCursor}}<p class="small dim">{{$t.T "apps.artifacts.more"}}</p>{{end}}
 {{end}}
 {{end}}
 
 {{else if eq $a.View "fetch"}}
-<div class="page-heading"><div><h1>Fetch</h1><p>選擇 package 與完整版本，建立 intake preview。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.fetch.heading"}}</h1><p>{{$t.T "apps.fetch.summary"}}</p></div></div>
 <div class="panel">
-  <h2 style="margin-top:0">建立 intake preview</h2>
+  <h2 style="margin-top:0">{{$t.T "apps.fetch.create"}}</h2>
   {{if $.Access.CanAdmin}}
   <form method="post" action="/apps/artifact-fetches/preview">
     <div class="action-form">
-	  <label><span class="field-label">Package</span><select name="name" required><option value="openclaw">OpenClaw</option><option value="hermes-agent">Hermes Agent</option><option value="node-runtime">Node runtime</option><option value="claude-code">Claude Code</option><option value="codex">Codex</option><option value="grok">Grok</option><option value="bat-server">BAT Server</option><option value="antigravity">Antigravity</option></select></label>
-	  <label><span class="field-label">Exact version</span><input name="version" autocomplete="off" required placeholder="例如 2026.9.8、24.21.0、0.155.1、1.0.40 或 3.2.10"></label>
-      <label><span class="field-label">變更理由</span><input name="reason" maxlength="500" autocomplete="off" required></label>
-      <button type="submit">Preview fetch</button>
+	  <label><span class="field-label">{{$t.T "apps.column.package"}}</span><select name="name" required>{{range $a.FetchPackages}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select></label>
+	  <label><span class="field-label">{{$t.T "apps.fetch.version"}}</span><input name="version" autocomplete="off" required placeholder="{{$t.T "apps.fetch.version_example"}}"></label>
+      <label><span class="field-label">{{$t.T "apps.reason.change"}}</span><input name="reason" maxlength="500" autocomplete="off" required></label>
+      <button type="submit">{{$t.T "apps.fetch.preview"}}</button>
     </div>
   </form>
   {{end}}
 </div>
 
 {{else if eq $a.View "operations"}}
-<div class="page-heading"><div><h1>Operations</h1><p>Artifact intake 狀態與進度。</p></div></div>
+<div class="page-heading"><div><h1>{{$t.T "apps.operations.heading"}}</h1><p>{{$t.T "apps.operations.summary"}}</p></div></div>
 {{with $a.Operations}}
-<div class="section-title"><h2>Fetch 帳本</h2><p class="active-filter">本頁 {{len .Items}} 項；帳本共 {{.Total}} 項</p></div>
+<div class="section-title"><h2>{{$t.T "apps.operations.ledger"}}</h2><p class="active-filter">{{$t.T "apps.operations.count" (len .Items) .Total}}</p></div>
 <div class="panel table-panel">
 {{if .Items}}
 <table>
-<caption class="sr-only">Artifact fetch operations</caption>
-<thead><tr><th scope="col">Operation</th><th scope="col">Artifact</th><th scope="col">state</th><th scope="col">phase</th><th scope="col">progress</th><th scope="col">attempt</th><th scope="col">failure code</th><th scope="col">updated</th></tr></thead>
+<caption class="sr-only">{{$t.T "apps.operations.caption"}}</caption>
+<thead><tr><th scope="col">{{$t.T "apps.column.operation"}}</th><th scope="col">{{$t.T "apps.column.artifact"}}</th><th scope="col">{{$t.T "apps.column.state"}}</th><th scope="col">{{$t.T "apps.column.phase"}}</th><th scope="col">{{$t.T "apps.column.progress"}}</th><th scope="col">{{$t.T "apps.column.attempt"}}</th><th scope="col">{{$t.T "apps.column.failure_code"}}</th><th scope="col">{{$t.T "apps.column.updated"}}</th></tr></thead>
 <tbody>{{range .Items}}
 <tr>
   <th scope="row" class="mono"><a href="/apps/artifact-fetches/{{.OperationID}}" title="{{.OperationID}}">{{short .OperationID 12}}</a></th>
-  <td>{{.Name}}@{{.Version}}</td><td>{{.State}}</td><td>{{.Phase}}</td>
+  <td>{{.Name}}@{{.Version}}</td><td>{{with artifactFetchStateLabelID .State}}{{$t.T .}}{{else}}{{.State}}{{end}}</td><td>{{with artifactFetchPhaseLabelID .Phase}}{{$t.T .}}{{else}}{{.Phase}}{{end}}</td>
   <td>{{bytes .ProgressBytes}}</td><td>{{.Attempt}}</td><td class="mono">{{with .ErrorCode}}{{.}}{{else}}—{{end}}</td><td>{{.UpdatedAt.Local.Format "2006-01-02 15:04"}}</td>
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<p class="empty">還沒有 artifact fetch operation。<a href="/apps?view=fetch">預覽 artifact 下載</a>。</p>{{end}}
+{{else}}<p class="empty">{{$t.T "apps.operations.empty"}}<a href="/apps?view=fetch">{{$t.T "apps.operations.preview_link"}}</a>{{$t.T "apps.period"}}</p>{{end}}
 </div>
 {{end}}
 {{end}}

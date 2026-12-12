@@ -35,7 +35,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "configuration"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -163,6 +163,9 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hant"} {
 		for _, page := range diskCleanPages(t, locale) {
 			exportInterfaceFixture(t, dir, "disk-clean-"+locale+"-"+page.name, page.response)
+		}
+		for _, page := range appsPages(t, locale) {
+			exportInterfaceFixture(t, dir, "apps-"+locale+"-"+page.name, page.response)
 		}
 	}
 	for _, locale := range []struct{ tag, name, reason string }{
