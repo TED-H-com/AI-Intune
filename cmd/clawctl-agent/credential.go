@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
@@ -23,7 +24,10 @@ import (
 //
 //   - the exchange fails or the response is lost: nothing changed; the next
 //     check-in asks again and the Hub replaces the unused credential;
-//   - the write fails: the new credential is dropped and never sent;
+//   - agent.json cannot be written: the Agent finds out by saving the file
+//     unchanged before it asks, so it asks for nothing it could not keep;
+//   - the write fails anyway (the disk filled in between): the new credential
+//     is dropped and never sent, and the Hub replaces it at the next try;
 //   - the process dies after the rename: it restarts with the new credential
 //     and its first request completes the switch.
 //
@@ -31,6 +35,16 @@ import (
 // agentBearer maps any credential this process replaced to the one it holds
 // now, at every place a request header is set, and saveConfig uses it so a
 // stale config copy cannot write a replaced credential back to disk.
+//
+// A write failure is a local fault (permissions, a read-only or full disk)
+// that rarely clears by the next check-in, so credentialRotationBackoff
+// spaces the attempts out: 5 minutes after the first failure, doubling to at
+// most an hour. The current credential keeps working the whole time, because
+// the Hub ends it only after the Agent uses a new one, so waiting costs
+// nothing but the rotation's delay, while retrying at every check-in would
+// only repeat the same log line and, without the check above, the same
+// exchange at the Hub. Each attempt logs one line; skipped check-ins log
+// nothing. The backoff lives in memory: a restart tries once at once.
 
 type credentialRotations struct {
 	mu       sync.RWMutex
@@ -66,9 +80,41 @@ func replaceCredential(previous, next string) {
 	delete(processCredentials.replaced, next)
 }
 
-// errCredentialNotSaved means the exchange returned a credential that could
-// not be written to agent.json. The Agent keeps its current credential.
-var errCredentialNotSaved = errors.New("the new credential could not be saved; keeping the current one")
+// errCredentialNotSaved means agent.json could not be read back or written,
+// before or after the exchange. The Agent keeps its current credential.
+var errCredentialNotSaved = errors.New("agent.json cannot be written, so the Agent keeps its current credential")
+
+const (
+	credentialRotationRetryFirst = 5 * time.Minute
+	credentialRotationRetryMax   = time.Hour
+)
+
+// credentialRotationBackoff spaces out rotations while agent.json cannot be
+// written. The zero value tries at once. Only the check-in loop uses it.
+type credentialRotationBackoff struct {
+	failures  int
+	notBefore time.Time
+}
+
+// rotateWhenDue runs one rotation unless an earlier write failure asks it to
+// wait until later than now. It logs at most one line and never a credential.
+func (b *credentialRotationBackoff) rotateWhenDue(ctx context.Context, cfg config, now time.Time, deps credentialRotationDeps) {
+	if now.Before(b.notBefore) {
+		return
+	}
+	err := rotateAgentCredential(ctx, cfg, deps)
+	if errors.Is(err, errCredentialNotSaved) {
+		wait := min(credentialRotationRetryFirst<<min(b.failures, 8), credentialRotationRetryMax)
+		b.failures++
+		b.notBefore = now.Add(wait)
+		log.Printf("credential rotation is waiting %s: %v", wait, err)
+		return
+	}
+	*b = credentialRotationBackoff{}
+	if err != nil {
+		log.Printf("credential rotation did not complete (will retry at the next check-in): %v", err)
+	}
+}
 
 // credentialRotationDeps are the steps of one rotation, replaceable in tests.
 type credentialRotationDeps struct {
@@ -99,6 +145,11 @@ func defaultCredentialRotationDeps() credentialRotationDeps {
 // logs or returns a credential.
 func rotateAgentCredential(ctx context.Context, cfg config, deps credentialRotationDeps) error {
 	current := agentBearer(cfg.AgentToken)
+	// Save agent.json unchanged first: a file that cannot be written now
+	// would lose the new credential, and the Hub would hold one for nothing.
+	if err := saveCredentialFile(cfg, current, deps); err != nil {
+		return err
+	}
 	resp, err := deps.exchange(ctx, cfg.HubURL, current)
 	if err != nil {
 		var httpErr *hubHTTPError
@@ -112,13 +163,8 @@ func rotateAgentCredential(ctx context.Context, cfg config, deps credentialRotat
 		next == "" || next != strings.TrimSpace(next) || strings.ContainsAny(next, "\r\n\t ") || len(next) > 200 {
 		return errors.New("the Hub's credential receipt is not valid for this machine; keeping the current one")
 	}
-	onDisk, err := deps.load()
-	if err != nil || onDisk.MachineID != cfg.MachineID || onDisk.HubURL != cfg.HubURL {
-		return errCredentialNotSaved
-	}
-	onDisk.AgentToken = next
-	if err := deps.save(onDisk); err != nil {
-		return errCredentialNotSaved
+	if err := saveCredentialFile(cfg, next, deps); err != nil {
+		return err
 	}
 	replaceCredential(current, next)
 	if err := deps.confirm(ctx, cfg.HubURL, next); err != nil {
@@ -127,5 +173,20 @@ func rotateAgentCredential(ctx context.Context, cfg config, deps credentialRotat
 		return nil
 	}
 	log.Printf("rotated the agent credential; the previous one stops working shortly")
+	return nil
+}
+
+// saveCredentialFile writes agent.json as it is on disk with token as its
+// credential. A read error is not quoted, since it can carry file content;
+// a write error is, since it names the path and the cause.
+func saveCredentialFile(cfg config, token string, deps credentialRotationDeps) error {
+	onDisk, err := deps.load()
+	if err != nil || onDisk.MachineID != cfg.MachineID || onDisk.HubURL != cfg.HubURL {
+		return fmt.Errorf("%w: agent.json could not be read back for this machine", errCredentialNotSaved)
+	}
+	onDisk.AgentToken = token
+	if err := deps.save(onDisk); err != nil {
+		return fmt.Errorf("%w: %w", errCredentialNotSaved, err)
+	}
 	return nil
 }

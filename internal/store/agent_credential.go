@@ -481,14 +481,36 @@ func (s *Store) IssueAgentCredential(machineID, bearer, sourceAddr string) (stri
 		return "", ErrCredentialRotationNotRequested
 	}
 	detail := "Issued a new credential to the Agent. Its current credential keeps working until the Agent uses the new one."
-	if row.pendingHash.Valid && row.pendingHash.String != "" {
+	replacement := row.pendingHash.Valid && row.pendingHash.String != ""
+	if replacement {
 		detail = "Issued a replacement credential to the Agent. The earlier unused one no longer works."
 	}
-	if err := s.recordAuditTx(tx, AuditEntry{
-		At: now, Action: AuditAgentCredentialIssue, MachineID: machineID, Subject: row.displayName,
-		SourceAddr: sourceAddr, OK: true, Detail: detail,
-	}); err != nil {
-		return "", err
+	// An Agent that cannot save what it got asks again with the same current
+	// credential, and each answer replaces the unused one. When this
+	// rotation's latest issue row already records the same source, the
+	// repeat adds nothing to the record, so it writes no row; a request from
+	// another address still does.
+	repeat := false
+	if replacement {
+		var lastSource string
+		err := tx.QueryRow(`SELECT source_addr FROM audit_log WHERE machine_id=? AND action=? AND at>=?
+		 ORDER BY audit_id DESC LIMIT 1`, machineID, string(AuditAgentCredentialIssue), row.requestedAt.String).Scan(&lastSource)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", fmt.Errorf("store: read the last credential issue: %w", err)
+		}
+		recorded := sourceAddr
+		if recorded == "" {
+			recorded = AuditMissingSourceAddr // what recordAudit stores for no source
+		}
+		repeat = err == nil && lastSource == recorded
+	}
+	if !repeat {
+		if err := s.recordAuditTx(tx, AuditEntry{
+			At: now, Action: AuditAgentCredentialIssue, MachineID: machineID, Subject: row.displayName,
+			SourceAddr: sourceAddr, OK: true, Detail: detail,
+		}); err != nil {
+			return "", err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return "", fmt.Errorf("store: commit credential issue: %w", err)

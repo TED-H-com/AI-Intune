@@ -566,3 +566,64 @@ func TestRevokedAgentCredentialsAgreesWithEachMachinesState(t *testing.T) {
 		t.Fatalf("state=%s", got)
 	}
 }
+
+// An Agent that cannot save its new credential asks again, and each answer
+// replaces the unused one. The first issue is audited, and so is a request
+// from another address, but the same Agent asking again from the same
+// address is the same event and writes no new row.
+func TestRepeatedReplacementFromTheSameAddressIsAuditedOnce(t *testing.T) {
+	st, machineID, oldTok, clock := credentialFixture(t, "rotate-reissue")
+	recordCredentialCheckin(t, st, machineID, *clock, true)
+	requestRotation(t, st, machineID, "rotate-reissue-1")
+	issueRows := func() int {
+		t.Helper()
+		var n int
+		if err := st.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE machine_id=? AND action=?`,
+			machineID, string(AuditAgentCredentialIssue)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	issue := func(addr string) string {
+		t.Helper()
+		*clock = clock.Add(2 * time.Minute)
+		tok, err := st.IssueAgentCredential(machineID, oldTok, addr)
+		if err != nil {
+			t.Fatalf("issue from %s: %v", addr, err)
+		}
+		return tok
+	}
+
+	var last string
+	for range 6 {
+		last = issue("100.64.0.30")
+	}
+	if n := issueRows(); n != 1 {
+		t.Fatalf("six issues from one address wrote %d audit rows, want 1", n)
+	}
+	issue("100.64.0.99")
+	issue("100.64.0.99")
+	if n := issueRows(); n != 2 {
+		t.Fatalf("a request from a second address: %d rows, want 2", n)
+	}
+	last = issue("100.64.0.30")
+	if n := issueRows(); n != 3 {
+		t.Fatalf("back to the first address: %d rows, want 3", n)
+	}
+	// Every replacement still ended the credential before it.
+	if !authenticatesAs(t, st, last, machineID) || !authenticatesAs(t, st, oldTok, machineID) {
+		t.Fatal("the newest credential and the current one must both work")
+	}
+
+	// A new rotation starts a new record, even from the same address.
+	*clock = clock.Add(20 * time.Minute)
+	requestRotation(t, st, machineID, "rotate-reissue-2")
+	newTok, err := st.IssueAgentCredential(machineID, last, "100.64.0.30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := issueRows(); n != 4 {
+		t.Fatalf("the first issue of a new rotation: %d rows, want 4", n)
+	}
+	assertNoPlaintextStored(t, st, oldTok, last, newTok)
+}
