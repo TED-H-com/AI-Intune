@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestReconcileRecordsEligibleFailureFactsForEveryNonRetiredMachine(t *testing.T) {
@@ -62,7 +63,7 @@ func TestReconcileRecordsEligibleFailureFactsForEveryNonRetiredMachine(t *testin
 	for _, row := range rows {
 		reasons += row.Reason + "\n"
 	}
-	if !strings.Contains(reasons, "OpenClaw") || !strings.Contains(reasons, "失聯") {
+	if !strings.Contains(reasons, "OpenClaw") || !strings.Contains(reasons, store.UnreachableSilentFailure) {
 		t.Fatalf("沒有沿用 Overview finding 與失聯理由：%s", reasons)
 	}
 	var stableRows int

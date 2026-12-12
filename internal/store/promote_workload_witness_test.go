@@ -745,7 +745,7 @@ func TestExplicitProcessMismatchOpensHistoricalFailureAndRecoveryCannotEraseIt(t
 	if err != nil || len(facts.Silent) == 0 {
 		t.Fatalf("closed process mismatch disappeared from canary window: silent=%+v err=%v", facts.Silent, err)
 	}
-	if decision := rollout.PromoteGate(facts, decisionAt, time.UTC); decision.Allowed || !strings.Contains(decision.Summary(), "沉默失敗") {
+	if decision := rollout.PromoteGate(facts, decisionAt, time.UTC); decision.Allowed || !strings.Contains(decision.Summary(), "Silent failure during the canary") {
 		t.Fatalf("recovered process mismatch erased canary history: %s", decision.Summary())
 	}
 }
@@ -1282,7 +1282,7 @@ func TestTransientExplicitOpenClawAbsenceIsPreservedInCanaryHistory(t *testing.T
 	if err != nil || len(facts.Silent) == 0 {
 		t.Fatalf("transient absence disappeared after recovery: silent=%+v err=%v", facts.Silent, err)
 	}
-	if decision := rollout.PromoteGate(facts, decisionAt, time.UTC); decision.Allowed || !strings.Contains(decision.Summary(), "沉默失敗") {
+	if decision := rollout.PromoteGate(facts, decisionAt, time.UTC); decision.Allowed || !strings.Contains(decision.Summary(), "Silent failure during the canary") {
 		t.Fatalf("transient absence did not keep canary locked: %s", decision.Summary())
 	}
 }
@@ -1343,8 +1343,8 @@ func TestLineageExternalSameDigestCannotUseForgedTerminalTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "lineage 外重套") ||
-		!strings.Contains(decision.Summary(), "重跑 canary") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "ran outside the canary retry lineage") ||
+		!strings.Contains(decision.Summary(), "rerun the canary") {
 		t.Fatalf("external reapply reused forged terminal time: %s", decision.Summary())
 	}
 }
@@ -1371,11 +1371,11 @@ func TestReappliedExactDigestRequiresFreshCanary(t *testing.T) {
 	}
 	if facts.Canary == nil || !facts.Canary.FinishedAt.Equal(oldFinished) ||
 		!facts.Canary.WaitFrom.Equal(oldFinished) ||
-		!strings.Contains(facts.Canary.Targets[0].AppliedReason, "lineage 外重套") {
+		!strings.Contains(facts.Canary.Targets[0].AppliedReason, "ran outside the canary retry lineage") {
 		t.Fatalf("A→B→A did not require a fresh canary: canary=%+v", facts.Canary)
 	}
 	decision := rollout.PromoteGate(facts, now, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "重跑 canary") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "rerun the canary") {
 		t.Fatalf("reapplied A reused old canary lineage: %s", decision.Summary())
 	}
 }
@@ -1412,13 +1412,13 @@ func TestLaterExactApplyDoesNotEraseEarlierCanarySilentFailure(t *testing.T) {
 	}
 	if facts.Canary == nil || !facts.Canary.FinishedAt.Equal(canaryFinished) ||
 		!facts.Canary.WaitFrom.Equal(canaryFinished) ||
-		!strings.Contains(facts.Canary.Targets[0].AppliedReason, "lineage 外重套") {
+		!strings.Contains(facts.Canary.Targets[0].AppliedReason, "ran outside the canary retry lineage") {
 		t.Fatalf("canary history/wait anchors collapsed: %+v", facts.Canary)
 	}
 	if len(facts.Silent) == 0 || !facts.Silent[0].FirstSeenAt.Equal(failureAt) {
 		t.Fatalf("later exact apply erased T0..T2 failure history: %+v", facts.Silent)
 	}
-	if decision := rollout.PromoteGate(facts, now, time.UTC); decision.Allowed || !strings.Contains(decision.Summary(), "沉默失敗") {
+	if decision := rollout.PromoteGate(facts, now, time.UTC); decision.Allowed || !strings.Contains(decision.Summary(), "Silent failure during the canary") {
 		t.Fatalf("failure before reapply no longer locks promote: %s", decision.Summary())
 	}
 }

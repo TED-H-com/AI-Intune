@@ -606,7 +606,7 @@ func TestStableCreateCannotCrossAnUnassignedIndependentGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	decision, err := s.PreviewStableOpenClawPromotion("2026.9.2", n.Job.ArtifactDigest, s.now())
-	if err != nil || decision.Allowed || !strings.Contains(decision.Summary(), "尚未指派跨故障域 verifier") {
+	if err != nil || decision.Allowed || !strings.Contains(decision.Summary(), "has no cross-failure-domain verifier yet") {
 		t.Fatalf("preview decision=%+v err=%v", decision, err)
 	}
 	before := deploymentWriteCounts(t, s)
@@ -627,7 +627,7 @@ func TestStableCreateCannotCrossAnIndependentReleaseMismatch(t *testing.T) {
 	}
 	decision, err := s.PreviewStableOpenClawPromotion("2026.9.2", n.Job.ArtifactDigest, s.now())
 	if err != nil || decision.Allowed ||
-		!strings.Contains(decision.Summary(), "verifier 看到另一個 OpenClaw 版本") {
+		!strings.Contains(decision.Summary(), "verifier that saw another OpenClaw version") {
 		t.Fatalf("preview decision=%+v err=%v", decision, err)
 	}
 	before := deploymentWriteCounts(t, s)

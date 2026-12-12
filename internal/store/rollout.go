@@ -13,6 +13,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
@@ -635,7 +636,7 @@ func (s *Store) previewStableOpenClawPromotion(version, digest string, now time.
 	loc, err := loadLocation()
 	if err != nil {
 		return rollout.PromoteDecision{Reasons: []string{
-			fmt.Sprintf("The Hub host time zone is unavailable, so complete business days cannot be counted: %v", err),
+			rollout.Say(phrase.P(rollout.SayHubTimeZone, err.Error())),
 		}}, nil
 	}
 	return s.previewStableOpenClawPromotionAt(version, digest, now, loc)

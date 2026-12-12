@@ -243,7 +243,7 @@ func TestStableCreateRechecksAfterPreviewAndSeesNewerCanary(t *testing.T) {
 		[]NewDeploymentTarget{{MachineID: "cnode", BatchNo: 1}})
 	before := deploymentWriteCounts(t, s)
 	_, _, decision, err := s.createStableOpenClawDeployment(n, time.UTC)
-	if !errors.Is(err, ErrPromoteLocked) || decision.Allowed || !strings.Contains(decision.Summary(), "最新 canary 部署") {
+	if !errors.Is(err, ErrPromoteLocked) || decision.Allowed || !strings.Contains(decision.Summary(), "The latest canary deployment") {
 		t.Fatalf("create err=%v decision=%s", err, decision.Summary())
 	}
 	assertDeploymentWriteCounts(t, s, before)

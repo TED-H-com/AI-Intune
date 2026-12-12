@@ -46,7 +46,7 @@ func TestPlanSeparatesExclusionsAndBatches(t *testing.T) {
 	if got.Impact != 2 || got.Conflicts != 1 || got.MissingPackages != 1 || got.UnknownNodes != 1 || got.Unreachable != 1 {
 		t.Fatalf("計數混在一起：%+v", got)
 	}
-	if got.Summary() != "影響 2 台，衝突 1，缺套件 1，unreachable 1，node 版本未知 1" {
+	if got.Summary() != "Devices affected: 2, conflicts: 1, missing packages: 1, unreachable: 1, unknown Node version: 1" {
 		t.Fatalf("預覽句子不符：%q", got.Summary())
 	}
 	want := []Target{
@@ -85,13 +85,13 @@ func TestPlanExcludesMachinesACompliancePolicyIsWithholdingWorkFrom(t *testing.T
 			t.Fatalf("%s 被排進第 %d 批", target.DisplayName, target.BatchNo)
 		}
 	}
-	if got.Summary() != "影響 1 台，衝突 0，缺套件 0，unreachable 0，合規性停發工作單 3" {
+	if got.Summary() != "Devices affected: 1, conflicts: 0, missing packages: 0, unreachable: 0, held back by compliance: 3" {
 		t.Fatalf("預覽句子不符：%q", got.Summary())
 	}
 	// 沒有機器被停發時，這句話不該出現 —— 機隊沒指派原則就不必讀到合規性字樣。
 	clean := Plan([]MachineFacts{{MachineID: "a", DisplayName: "alpha",
 		Reachable: true, NodeVersion: "24.15.0"}}, ">=24.15.0 <25", 5)
-	if strings.Contains(clean.Summary(), "合規性") {
+	if strings.Contains(clean.Summary(), "compliance") {
 		t.Fatalf("沒有被停發的機器卻提到合規性：%q", clean.Summary())
 	}
 }

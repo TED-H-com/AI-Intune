@@ -92,7 +92,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 			}
 			recordPromoteCoverageObservation(t, f.store, at, "2026.9.2", nil)
 		}
-		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "觀測") {
+		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "Workload observations have a gap") {
 			t.Fatalf("coverage gap unlocked stable: %s", decision.Summary())
 		}
 	})
@@ -103,7 +103,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		recordPromoteCoverageRange(t, f, map[time.Time]func(*model.ObservationBatch){
 			unknownAt: func(b *model.ObservationBatch) { b.CLITools = nil },
 		})
-		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "觀測") {
+		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "workload observations had incomplete evidence") {
 			t.Fatalf("unknown evidence was washed out by later healthy batch: %s", decision.Summary())
 		}
 	})
@@ -119,8 +119,8 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		})
 		decision := coverageDecision(t, f)
 		want := []string{
-			"canary 這段期間有沉默失敗：samplehub1 2026-09-08 00:00 UTC～2026-09-08 00:20 UTC（" + OpenClawFailureNoMainPID + "）",
-			"samplehub1 不能當 canary 證人：canary 期間有一批 workload 觀測明確失敗",
+			"Silent failure during the canary: samplehub1 from 2026-09-08 00:00 UTC to 2026-09-08 00:20 UTC (" + OpenClawFailureNoMainPID + ")",
+			"samplehub1 cannot witness the canary: A batch of workload observations failed during the canary",
 		}
 		if decision.Allowed {
 			t.Errorf("decision.Allowed=%t，預期 false：soak 期間 gateway 明確沒有在跑的那一批被後面的綠燈洗掉，這台機器就會被當成合格的 canary 證人，把這一版開到 stable 全機隊。", decision.Allowed)
@@ -142,7 +142,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		recordPromoteCoverageRange(t, f, nil)
 		decision := coverageDecision(t, f)
 		want := []string{
-			"samplehub1 不能當 canary 證人：canary 完成後 append 的 workload 觀測時間早於完成時間，Hub 時鐘順序不可信",
+			"samplehub1 cannot witness the canary: A workload observation appended after the canary finished is dated before it finished, so the Hub clock order cannot be trusted",
 		}
 		if decision.Allowed {
 			t.Errorf("decision.Allowed=%t，預期 false：這份 soak 會被當成完整覆蓋，這一版會被開到 stable 全機隊。", decision.Allowed)
@@ -176,7 +176,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		recordPromoteCoverageObservation(t, f.store, f.now, "2026.9.2", nil)
 		decision := coverageDecision(t, f)
 		want := []string{
-			"samplehub1 不能當 canary 證人：workload 觀測 ledger 的 Hub 時間倒退，連續覆蓋不可信",
+			"samplehub1 cannot witness the canary: The Hub time in the workload observation ledger went backwards, so continuous coverage cannot be trusted",
 		}
 		if decision.Allowed {
 			t.Errorf("decision.Allowed=%t，預期 false：牆鐘倒退那段時間其實沒有可信的連續覆蓋，這份 soak 會被當成完整，這一版會被開到 stable 全機隊。", decision.Allowed)
@@ -206,7 +206,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		})
 		decision := coverageDecision(t, f)
 		want := []string{
-			"samplehub1 不能當 canary 證人：workload 觀測 ledger 的 received_at 晚於目前判斷時間",
+			"samplehub1 cannot witness the canary: The workload observation ledger has a received_at later than the time of this check",
 		}
 		if decision.Allowed {
 			t.Errorf("decision.Allowed=%t，預期 false：判決時刻之後才進帳本的收件被當成這次判決的 soak 證據，沒監看到的空窗被補綠，這一版會被開到 stable 全機隊。", decision.Allowed)
@@ -229,7 +229,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 			},
 		})
 		decision := coverageDecision(t, f)
-		want := fmt.Sprintf("samplehub1 不能當 canary 證人：workload 量測證據中間有超過 %s 的空窗", state.ObservationStale)
+		want := fmt.Sprintf("samplehub1 cannot witness the canary: Workload measurements have a gap longer than %s", state.ObservationStale)
 		if decision.Allowed {
 			t.Fatalf("measurement blackout unlocked stable: %s", decision.Summary())
 		}
@@ -251,7 +251,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 			}
 			recordPromoteCoverageObservation(t, f.store, at, version, nil)
 		}
-		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "版本") {
+		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "The workload version was \"2026.9.1\" during the canary") {
 			t.Fatalf("temporary version drift was washed out: %s", decision.Summary())
 		}
 	})
@@ -278,7 +278,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		recordPromoteCoverageRange(t, f, nil)
 		future := f.now.Add(time.Minute)
 		recordPromoteCoverageObservation(t, f.store, future, "2026.9.2", nil)
-		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "判斷時間") {
+		if decision := coverageDecision(t, f); decision.Allowed || !strings.Contains(decision.Summary(), "later than the time of this check") {
 			t.Fatalf("future evidence unlocked stable: %s", decision.Summary())
 		}
 	})
@@ -290,7 +290,7 @@ func TestCoverageLedgerMigrationDoesNotBackfillFromLatestWitness(t *testing.T) {
 	// 但新 ledger 在先前 48 小時是空的，不能反推那段歷史也健康。
 	recordPromoteCoverageObservation(t, f.store, f.now, "2026.9.2", nil)
 	decision := coverageDecision(t, f)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "canary 完成後") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "after the canary finished") {
 		t.Fatalf("empty migrated ledger was backfilled from latest witness: %s", decision.Summary())
 	}
 }
@@ -307,7 +307,7 @@ func TestMigratedFinishedCanaryWithoutSequenceBoundaryRequiresRerun(t *testing.T
 	}
 	decision := rollout.PromoteGate(facts, f.now, time.UTC)
 	if decision.Allowed || !strings.Contains(decision.Summary(), "sequence boundary") ||
-		!strings.Contains(decision.Summary(), "重跑 canary") {
+		!strings.Contains(decision.Summary(), "rerun the canary") {
 		t.Fatalf("migrated finished canary without append boundary unlocked stable: %s", decision.Summary())
 	}
 }
@@ -376,7 +376,7 @@ func TestCanaryFinishBusinessAnchorUsesStoreClockAcrossMidnight(t *testing.T) {
 		t.Fatal(err)
 	}
 	decision := rollout.PromoteGate(facts, decisionAt, time.UTC)
-	if decision.Allowed || !strings.Contains(decision.Summary(), "完整工作天") {
+	if decision.Allowed || !strings.Contains(decision.Summary(), "one full business day ends at") {
 		t.Fatalf("caller-controlled pre-midnight finish bought Friday: %s", decision.Summary())
 	}
 }

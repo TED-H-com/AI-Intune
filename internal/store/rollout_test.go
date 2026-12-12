@@ -327,7 +327,7 @@ func TestPlanChannelDeploymentUsesOverviewJudgementAndSeparatesUnknownNode(t *te
 	if len(members) != 5 {
 		t.Fatalf("members=%d", len(members))
 	}
-	if got := plan.Summary(); got != "影響 2 台，衝突 1，缺套件 1，unreachable 1，node 版本未知 1" {
+	if got := plan.Summary(); got != "Devices affected: 2, conflicts: 1, missing packages: 1, unreachable: 1, unknown Node version: 1" {
 		t.Fatalf("summary=%q targets=%+v", got, plan.Targets)
 	}
 }
@@ -682,7 +682,7 @@ func TestStableOpenAndContinueRecheckPromoteGateBeforeNewJobs(t *testing.T) {
 		relabelDeploymentStable(t, s, d)
 		before := snapshotRetryLedger(t, s)
 		_, err := s.OpenDeploymentBatch(d.DeploymentID, 2, time.Now().UTC())
-		if !errors.Is(err, ErrPromoteLocked) || !strings.Contains(err.Error(), "promote 鎖著") {
+		if !errors.Is(err, ErrPromoteLocked) || !strings.Contains(err.Error(), "Promotion is locked: No canary has deployed") {
 			t.Fatalf("legacy stable OpenBatch 沒有人話 gate error：%v", err)
 		}
 		if after := snapshotRetryLedger(t, s); after != before {
@@ -700,7 +700,7 @@ func TestStableOpenAndContinueRecheckPromoteGateBeforeNewJobs(t *testing.T) {
 		relabelDeploymentStable(t, s, d)
 		before := snapshotRetryLedger(t, s)
 		_, _, err := s.ContinueDeployment(d.DeploymentID, time.Now().UTC())
-		if !errors.Is(err, ErrPromoteLocked) || !strings.Contains(err.Error(), "promote 鎖著") {
+		if !errors.Is(err, ErrPromoteLocked) || !strings.Contains(err.Error(), "Promotion is locked: No canary has deployed") {
 			t.Fatalf("legacy stable Continue 沒有人話 gate error：%v", err)
 		}
 		if after := snapshotRetryLedger(t, s); after != before {

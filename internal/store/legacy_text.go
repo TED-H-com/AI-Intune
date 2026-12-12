@@ -29,6 +29,10 @@ const (
 	legacyAuditTruncationMarker            = "…（已截斷）"
 )
 
+// legacyUnreachableSilentFailure is UnreachableSilentFailure as canary silent
+// failure rows hold it from before.
+const legacyUnreachableSilentFailure = "失聯"
+
 // legacyTruncAudit is truncAudit as the Store wrote it before.
 func legacyTruncAudit(s string, max int) string {
 	return truncAuditWith(s, max, legacyAuditTruncationMarker)

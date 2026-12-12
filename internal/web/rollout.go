@@ -588,7 +588,7 @@ func canaryReasonText(a rollout.CanaryAssessment, pauseAfterCanary bool) localiz
 // silentFailureReasonID names the short label that stands in for a canary
 // silent failure's reason when the page cannot show it in its language.
 func silentFailureReasonID(reason string) string {
-	if reason == "失聯" {
+	if reason == store.UnreachableSilentFailure {
 		return "deployment.canary_silent.unreachable"
 	}
 	for _, failure := range openClawFailureIDs {
@@ -753,7 +753,8 @@ func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRo
 		}
 		if view.BoundaryPause != nil {
 			rows = append(rows, deploymentHeadlineRow{DeploymentID: view.DeploymentID, Stuck: true,
-				Text: localized("dashboard.deployments.boundary", view.Channel, id, view.BoundaryPause.OpenedBatch, view.BoundaryPause.Reason)})
+				Text: localized("dashboard.deployments.boundary", view.Channel, id, view.BoundaryPause.OpenedBatch,
+					boundaryReasonText(view.BoundaryPause.Kind, view.BoundaryPause.Reason))})
 			continue
 		}
 		var machines localizedList
