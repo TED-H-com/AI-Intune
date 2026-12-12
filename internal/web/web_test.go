@@ -228,14 +228,14 @@ func TestMachinePageListsJobsAndExplainsRealZero(t *testing.T) {
 	s, st := newServer(t)
 	withJob := enroll(t, st, "with-job", time.Now().UTC())
 	jobID, _, _ := createWebJob(t, st, withJob, false)
-	body := get(t, s, "/machines/"+withJob)
+	body := getInLanguage(t, s, "/machines/"+withJob, "zh-Hant")
 	jobs := sectionOf(t, body, `<h2 id="jobs" class="section-anchor" tabindex="-1">工作單</h2>`, "<h2>systemd unit</h2>")
 	if !strings.Contains(jobs, jobID[:8]) || !strings.Contains(jobs, "sha256:11111") {
 		t.Fatalf("機器頁沒有列出 job_id 與 digest 前綴：%s", jobs)
 	}
 
 	withoutJobs := enroll(t, st, "without-job", time.Now().UTC())
-	body = get(t, s, "/machines/"+withoutJobs)
+	body = getInLanguage(t, s, "/machines/"+withoutJobs, "zh-Hant")
 	jobs = sectionOf(t, body, `<h2 id="jobs" class="section-anchor" tabindex="-1">工作單</h2>`, "<h2>systemd unit</h2>")
 	if !strings.Contains(jobs, "這台還沒有任何工作單") {
 		t.Fatalf("零張工作單沒有說出真 0：%s", jobs)
@@ -714,7 +714,7 @@ func TestMachinesNavigationHasItsOwnTruthfulPageIdentity(t *testing.T) {
 func TestCanonicalChannelFormHasAccessibleRequiredNames(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "cnode-accessible")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, want := range []string{
 		`<span class="field-label">部署通道</span>`,
 		`<select name="channel" style="padding:6px" required aria-required="true">`,
@@ -737,7 +737,7 @@ func TestRetiredMachineDetailDoesNotPresentLiveAlarmOrSchedule(t *testing.T) {
 	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "<h1>cnode-retired —— 已退役</h1>") ||
 		!strings.Contains(body, "退役前觀測已保留") {
 		t.Fatalf("retired detail lacks neutral heading: %s", body)
@@ -1310,14 +1310,15 @@ func TestHeartbeatStripUsesRealPredecessorAtDisplayBoundary(t *testing.T) {
 	if len(blocks) != 90 {
 		t.Fatalf("strip len=%d, want 90", len(blocks))
 	}
-	if blocks[0].Class != "red" || blocks[0].Status != "嚴重遲到" || !strings.Contains(blocks[0].Title, "10 分鐘") {
+	text := mustText(t, navigationLocaleTraditionalChinese, blocks[0].Text.ID, blocks[0].Text.Args...)
+	if blocks[0].Class != "red" || blocks[0].Status.ID != "machine.checkin.tier.very_late" || !strings.Contains(text, "10 分鐘") {
 		t.Fatalf("first displayed block forgot hidden predecessor: %+v", blocks[0])
 	}
 }
 
 func TestHeartbeatStripDoesNotInventPredecessor(t *testing.T) {
 	blocks := machineDetailStrip([]operator.MachineCheckin{{ReceivedAt: time.Now().UTC()}}, state.CheckinInterval)
-	if len(blocks) != 1 || blocks[0].Class != "grey" || blocks[0].Status != "顯示範圍起點，前一筆未知" {
+	if len(blocks) != 1 || blocks[0].Class != "grey" || blocks[0].Status.ID != "machine.checkin.tier.first" {
 		t.Fatalf("first-ever heartbeat was invented as on-time: %+v", blocks)
 	}
 }
@@ -1336,12 +1337,12 @@ func TestTheHeartbeatStripLegendCoversEveryTierItCanRender(t *testing.T) {
 		{points: []operator.MachineCheckin{{ReceivedAt: base}, {ReceivedAt: base.Add(3*interval + time.Second)}}, index: 1},
 	} {
 		blocks := machineDetailStrip(scenario.points, interval)
-		actual[blocks[scenario.index].Class] = blocks[scenario.index].Status
+		actual[blocks[scenario.index].Class] = blocks[scenario.index].Status.ID
 	}
 
 	legend := make(map[string]string)
 	for _, tier := range stripTiers() {
-		legend[tier.Class] = tier.Meaning
+		legend[tier.Class] = tier.Meaning.ID
 	}
 	for class, status := range actual {
 		meaning, ok := legend[class]
@@ -1364,10 +1365,10 @@ func TestTheHeartbeatStripLegendCoversEveryTierItCanRender(t *testing.T) {
 func TestTheHeartbeatStripLegendSaysTheseExactWordsAndNoColourNames(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	for _, tier := range stripTiers() {
-		if !strings.Contains(body, tier.Meaning) {
+		if meaning := mustText(t, navigationLocaleTraditionalChinese, tier.Meaning.ID); !strings.Contains(body, meaning) {
 			t.Errorf("got contains(%q) = false, expected true; 圖例少了一階，操作員看到那個顏色時沒有任何地方告訴他那是什麼意思", tier.Meaning)
 		}
 	}
@@ -1477,7 +1478,7 @@ func TestAdvisoryFindingUsesSameSuffixOnDashboardAndMachinePage(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	machineFindings := sectionOf(t, get(t, s, "/machines/"+id), "<h2>發現</h2>", `<h2 id="monitor"`)
+	machineFindings := sectionOf(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"), "<h2>發現</h2>", `<h2 id="monitor"`)
 	if !strings.Contains(machineFindings, "（不影響狀態）") {
 		t.Errorf("單機頁的 advisory finding 沒有標示不影響狀態：%s", machineFindings)
 	}
@@ -1685,7 +1686,7 @@ func findCJKSpaceCJK(line string) string {
 func TestMachinePageSaysWhenItWouldBeJudgedUnreachable(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	if !strings.Contains(body, "下一次應該到") {
 		t.Error("單機頁沒有寫下一次心跳該什麼時候到")
@@ -1701,7 +1702,7 @@ func TestMachinePageSaysWhenItWouldBeJudgedUnreachable(t *testing.T) {
 func TestMachinePageRendersTypedMonitorIdentityAndResources(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
 	for _, marker := range []string{
 		"最新 agent 版本", "0.1.0", "最新 agent sequence / uptime", "seq=1 · uptime=86400s",
@@ -1728,7 +1729,7 @@ func TestMachinePageDoesNotClaimLingerIsOffWhenItWasNeverMeasured(t *testing.T) 
 	if err := st.RecordObservation(id, b, now.Add(-time.Minute)); err != nil {
 		t.Fatalf("寫入未量到 linger 的 identity 觀測失敗：%v", err)
 	}
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "<tr><th>linger</th><td>\n      <span class=\"dim\">未知</span>") {
 		t.Errorf("未量到 linger 的裝置頁沒有在 linger 欄顯示『未知』；畫面片段對不上：%s", tail(body, 1200))
 	}
@@ -1753,7 +1754,8 @@ func TestTheCheckinWindowTextSaysTheseExactWords(t *testing.T) {
 	const consequence = "讀取窗口在頁面上被講成一個跟常數對不起來的長度，操作員會以為自己看的是別的時間範圍"
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := disclosureWindowText(tc.input)
+			window := disclosureWindowText(tc.input)
+			got := mustText(t, navigationLocaleTraditionalChinese, window.ID, window.Args...)
 			if got != tc.expected {
 				t.Errorf("disclosureWindowText(%s) = %q，預期 %q —— %s", tc.input, got, tc.expected, consequence)
 			}
@@ -1777,8 +1779,9 @@ func TestTheTruncatedCheckinNoticeDoesNotOverstateWhatThePageDraws(t *testing.T)
 		}
 	}
 
-	body := get(t, s, "/machines/"+id)
-	wantWindow := disclosureWindowText(store.DetailCheckinWindow)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
+	window := disclosureWindowText(store.DetailCheckinWindow)
+	wantWindow := mustText(t, navigationLocaleTraditionalChinese, window.ID, window.Args...)
 	if !strings.Contains(body, wantWindow) {
 		t.Errorf("機器詳情頁沒有出現 %q —— 頁面沒有講出讀取窗口，操作員不知道這些心跳是多長一段時間裡的", wantWindow)
 	}
@@ -1804,7 +1807,7 @@ func TestTheInvalidCheckinNoticeSaysWhichSetItCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	want := "已取回的心跳裡有 1 筆無效，沒有畫進狀態條。"
 	if !strings.Contains(body, want) {
 		t.Errorf("機器詳情頁沒有出現 %q —— 無效心跳的提示沒有講清楚範圍，那幾筆可能一筆都不在下面的逐筆清單裡，操作員會去找一個找不到的東西", want)
@@ -2288,7 +2291,7 @@ func TestConnectRefusesToGuessWhenBATIsBoundToLocalhost(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	panel := batPanel(get(t, s, "/machines/"+id))
+	panel := batPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	if strings.Contains(panel, `<pre class="copy">`) {
 		t.Errorf("綁在 localhost 卻還是給了一個位址 —— 那個位址一定連不上：\n%s", panel)
 	}
@@ -2312,7 +2315,7 @@ func TestConnectSaysSoWhenBATIsNotRunningAtAll(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	panel := batPanel(get(t, s, "/machines/"+id))
+	panel := batPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	if strings.Contains(panel, `<pre class="copy">`) {
 		t.Errorf("沒有 bat-server 卻給了位址：\n%s", panel)
 	}
@@ -2329,7 +2332,7 @@ func TestConnectDistinguishesUnknownFromAbsent(t *testing.T) {
 	s, st := newServer(t)
 	id := enroll(t, st, "oldagent", time.Now().UTC().Add(-time.Hour))
 
-	panel := batPanel(get(t, s, "/machines/"+id))
+	panel := batPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
 	if !strings.Contains(panel, "尚無 bat-server 觀測") {
 		t.Errorf("沒收過 BAT 觀測時說錯了話：\n%s", panel)
 	}
@@ -2624,7 +2627,7 @@ func TestCredentialExpiredGraceControlsStatusColor(t *testing.T) {
 			if err := st.RecordObservation(id, b, now); err != nil {
 				t.Fatal(err)
 			}
-			body := get(t, s, "/machines/"+id)
+			body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 			credentials := sectionOf(t, body, "<h2>登入憑證</h2>", "<h2>CLI 工具</h2>")
 			anchor := strings.Index(credentials, "<td>"+test.provider+"</td>")
 			if anchor < 0 {
@@ -2825,7 +2828,7 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 	if err := st.RecordObservation(id, b, now); err != nil {
 		t.Fatalf("record: %v", err)
 	}
-	rendered := get(t, s, "/machines/"+id)
+	rendered := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	body := stripTags(rendered)
 
 	seen := map[string]model.CredStatus{}
@@ -3397,7 +3400,7 @@ func TestAPrunedPageDoesNotClaimToShowEverything(t *testing.T) {
 	}
 
 	// 清之前：畫面要顯示尚未清理的 typed 狀態。
-	page := get(t, s, "/machines/"+id)
+	page := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(page, "尚未清理觀測資料") {
 		t.Error("還沒清過的時候，畫面沒有顯示尚未清理狀態")
 	}
@@ -3410,7 +3413,7 @@ func TestAPrunedPageDoesNotClaimToShowEverything(t *testing.T) {
 		t.Fatal("設定就錯了：這一輪什麼都沒清掉，後面的斷言測不到東西")
 	}
 
-	page = get(t, s, "/machines/"+id)
+	page = getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if strings.Contains(page, "尚未清理觀測資料") {
 		t.Errorf("已經清掉 %d 列了，畫面還顯示尚未清理", rep.Total())
 	}
@@ -4487,8 +4490,8 @@ func TestTheHeartbeatStripSaysTheseExactWordsAtEachTier(t *testing.T) {
 			if blocks[1].Class != tt.wantClass {
 				t.Errorf("second block class = %q, want %q", blocks[1].Class, tt.wantClass)
 			}
-			if blocks[1].Status != tt.wantStatus {
-				t.Errorf("second block status = %q, want %q", blocks[1].Status, tt.wantStatus)
+			if status := mustText(t, navigationLocaleTraditionalChinese, blocks[1].Status.ID); status != tt.wantStatus {
+				t.Errorf("second block status = %q, want %q", status, tt.wantStatus)
 			}
 		})
 	}
@@ -4508,7 +4511,7 @@ func TestMachinePageDoesNotClaimAMacHasNoMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	start := strings.Index(body, "<tr><th>記憶體</th><td>")
 	if start < 0 {
 		t.Fatal("機器頁找不到記憶體列；畫面若沒有清楚標示未知，operator 可能會把沒量到當成記憶體耗盡")
@@ -4536,7 +4539,7 @@ func TestMachinePageDoesNotClaimAnUnmeasuredMacIsIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	start := strings.Index(body, "<tr><th>負載</th><td>")
 	if start < 0 {
 		t.Fatal("機器頁找不到負載列；把沒量到畫成 0.00，operator 會以為那台 Mac 很閒")
@@ -4568,7 +4571,7 @@ func TestMachinePageStillShowsMemoryAndLoadWhenTheyWereMeasured(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	memoryStart := strings.Index(body, "<tr><th>記憶體</th><td>")
 	if memoryStart < 0 {
 		t.Fatal("機器頁找不到記憶體列；量到的數字若被畫成「未知」，operator 會以為 Hub 什麼都沒收到，於是跑去查一台其實回報正常的機器")

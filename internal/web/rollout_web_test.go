@@ -514,7 +514,7 @@ func TestPhaseFourNavigationAndMachineChannelFieldAreVisible(t *testing.T) {
 	if err := st.SetMachineChannel(id, "canary"); err != nil {
 		t.Fatal(err)
 	}
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, want := range []string{`href="/apps"`, `href="/jobs"`, "channel：canary", `/machines/` + id + `/channel`, `name="expected_revision" value="1"`, "輸入 samplehub1"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Phase 4 導覽或 channel 欄缺少 %q", want)
