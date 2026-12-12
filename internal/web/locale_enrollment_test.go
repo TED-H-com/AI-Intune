@@ -106,7 +106,7 @@ func assertDeviceTable(t *testing.T, body string, locale navigationLocale) {
 	for _, want := range []localizedText{
 		localized("devices.heading"), localized("devices.column.assigned_user"),
 		localized("devices.retired"), localized("devices.state.online"),
-		localized("devices.state.never_reported"), localized("devices.yes"),
+		localized("devices.state.waiting_to_enroll"), localized("devices.yes"),
 		localized("devices.assigned_user.none"), localized("devices.filter.channel.none"),
 	} {
 		if want := mustText(t, locale, want.ID, want.Args...); !strings.Contains(text, want) {

@@ -370,6 +370,29 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	}
 }
 
+// operatorList names a paged operator read whose filters or cursor the
+// operator service can refuse.
+type operatorList string
+
+const (
+	operatorListJobs             operatorList = "工作單"
+	operatorListMachines         operatorList = "裝置"
+	operatorListAudit            operatorList = "稽核記錄"
+	operatorListChanges          operatorList = "變更"
+	operatorListDeployments      operatorList = "部署"
+	operatorListUpdates          operatorList = "更新"
+	operatorListArtifacts        operatorList = "安裝套件"
+	operatorListCatalogManifests operatorList = "應用程式目錄"
+	operatorListMachineProfiles  operatorList = "設定檔"
+)
+
+// writeInvalidListQuery answers a list read that the operator service
+// refused. A cursor only continues the filters that produced it, so the
+// message says to check the filters or start again from the first page.
+func writeInvalidListQuery(w http.ResponseWriter, list operatorList) {
+	writeErr(w, http.StatusBadRequest, "BAD_REQUEST", string(list)+"查詢無效：請檢查篩選條件，或移除 cursor 從第一頁重新讀取")
+}
+
 func writeErr(w http.ResponseWriter, code int, apiCode, msg string) {
 	if apiCode == model.ErrHubBusy {
 		w.Header().Set("Retry-After", strconv.Itoa(hubBusyRetryAfter()))

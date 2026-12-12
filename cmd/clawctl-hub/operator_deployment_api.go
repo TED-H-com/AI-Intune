@@ -82,7 +82,7 @@ func (h *hub) handleListOperatorDeployments(w http.ResponseWriter, r *http.Reque
 	result, err := operator.New(h.store).ListDeployments(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidDeploymentRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListDeployments)
 			return
 		}
 		log.Printf("failed to read operator deployment list: %v", err)

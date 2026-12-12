@@ -374,7 +374,7 @@ func (h *hub) handleListOperatorJobs(w http.ResponseWriter, r *http.Request) {
 	result, err := operator.New(h.store).ListJobs(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidJobRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "工作單 filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListJobs)
 			return
 		}
 		log.Printf("failed to read operator job list: %v", err)
@@ -643,7 +643,7 @@ func (h *hub) handleListOperatorMachines(w http.ResponseWriter, r *http.Request)
 	result, err := operator.New(h.store).ListMachinesPage(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidMachineRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "裝置查詢無效，請重新選擇篩選條件")
+			writeInvalidListQuery(w, operatorListMachines)
 			return
 		}
 		log.Printf("failed to read operator machine list: %v", err)

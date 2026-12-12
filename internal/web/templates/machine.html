@@ -1,6 +1,4 @@
 {{define "machine.html"}}{{template "head" .}}
-{{if not .ExecutionPolicy.MonitorOnly}}<p><a href="/signins">{{$.Locale.T "machine.signins_link"}}</a></p>{{end}}
-{{template "execution-policy-panel" .}}
 {{$md := .MachineDetail}}{{$m := .Machine}}{{$c := .MachineConnect}}{{$mon := $md.Monitor}}
 
 <div class="page-heading section-anchor" id="machine-overview" tabindex="-1"><div>
@@ -8,12 +6,14 @@
   <h1>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T "machine.retired")}}</h1>
   <p>{{$.Locale.T "machine.retired_summary" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
   {{else}}
-  <h1><span class="dot {{color $md.Judgement.State}}" aria-hidden="true"></span>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T (stateLabelID $md.Judgement.State))}}{{with detailAttentionReasons $md.Judgement $.MachineEvidence}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span>{{end}}</h1>
+  <h1><span class="dot {{color $md.Judgement.State}}" aria-hidden="true"></span>{{$.Locale.T "machine.heading" $m.DisplayName ($.Locale.T (deviceStateLabelID $md.Judgement.State $md.Item.EnrolledAt))}}{{with detailAttentionReasons $md.Judgement $.MachineEvidence}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span>{{end}}</h1>
   <p>{{$.Locale.T "machine.assigned_user" (or .AssignedUser.UserLogin ($.Locale.T "devices.assigned_user.none"))}} · {{$.Locale.Text (detailJudgeReasonText $md.Judgement $md.Monitor)}} · {{$.Locale.T "machine.channel" (or $m.Channel ($.Locale.T "devices.filter.channel.none"))}}</p>
   {{end}}
   {{if $md.Checkins.Truncated}}<p class="small dim">{{$.Locale.T "machine.checkins_truncated" $.CheckinWindowText $md.Disclosure.CheckinLimit $md.Disclosure.CheckinLimit (len $.Strip)}}</p>{{end}}
   {{if $md.Checkins.Invalid}}<p class="small dim">{{$.Locale.T "machine.checkins_invalid" $md.Checkins.Invalid}}</p>{{end}}
 </div></div>
+{{template "execution-policy-panel" .}}
+{{if not .ExecutionPolicy.MonitorOnly}}<p><a href="/signins">{{$.Locale.T "machine.signins_link"}}</a></p>{{end}}
 {{template "readiness-panel" .Readiness}}
 {{template "disk-setup-panel" .DiskSetup}}
 <p><a href="/readiness">{{$.Locale.T "machine.readiness_link"}}</a></p>
@@ -339,9 +339,7 @@
         {{if .NextCronRunAt}}{{timeOrDash .NextCronRunAt}}{{else}}{{$.Locale.T "machine.openclaw.next_cron_none"}}{{end}}{{$.Locale.T "machine.openclaw.cron_overdue" .CronJobsOverdue}}
       {{else}}<span class="dim">{{$.Locale.T "machine.openclaw.next_cron_unmeasured"}}</span>{{end}}
     </td></tr>
-    <tr><th>{{$.Locale.T "machine.openclaw.terminal_outcome"}}</th><td>
-      {{$.Locale.T "machine.openclaw.terminal_outcome_rows" .TerminalOutcomePopulated}}
-    </td></tr>
+    <tr><th>{{$.Locale.T "machine.openclaw.terminal_outcome"}}</th><td>{{.TerminalOutcomePopulated}}</td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.crash_bundles"}}</th><td>{{$e.OpenClaw.CrashBundles}}</td></tr>
   </tbody></table>
   {{else}}{{if $e.OpenClaw.DBInvalid}}<p class="st amber">{{$.Locale.T "machine.openclaw.db_invalid"}}</p>{{end}}
@@ -870,8 +868,8 @@
   </form>{{end}}
 </div>
 
-<h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 {{if .PendingEnrollment}}
+<h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 <div class="panel">
   {{with .PendingEnrollment}}
   {{if .TokenExpired}}

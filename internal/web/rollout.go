@@ -824,7 +824,7 @@ type channelPreview struct {
 func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	pageRequest, err := parseUpdatesPageRequest(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.updates_query"))
 		return
 	}
 	now := time.Now().UTC()
@@ -837,7 +837,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.Updates(request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidUpdateRead) {
-			http.Error(w, "更新 cursor 不合法或不屬於目前 filter。", http.StatusBadRequest)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.updates_query"))
 			return
 		}
 		s.fail(w, r, "讀取 updates 原生模型失敗", err)
@@ -900,35 +900,35 @@ func updatePlanText(item operator.UpdateArtifactPreview) localizedText {
 
 func parseUpdatesPageRequest(r *http.Request) (updatesPageRequest, error) {
 	if r == nil || r.URL == nil {
-		return updatesPageRequest{}, errors.New("更新查詢不存在。")
+		return updatesPageRequest{}, errors.New("updates query is missing")
 	}
 	if r.URL.ForceQuery && r.URL.RawQuery == "" {
-		return updatesPageRequest{}, errors.New("更新查詢不可是空的問號。")
+		return updatesPageRequest{}, errors.New("updates query is an empty question mark")
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
-		return updatesPageRequest{}, errors.New("更新查詢格式不合法。")
+		return updatesPageRequest{}, errors.New("updates query does not parse")
 	}
 	for key := range values {
 		if key != "section" && key != "cursor" {
-			return updatesPageRequest{}, fmt.Errorf("不支援更新查詢參數 %q。", key)
+			return updatesPageRequest{}, fmt.Errorf("updates query parameter %q is not supported", key)
 		}
 	}
 	result := updatesPageRequest{}
 	if raw, present := values["section"]; present {
 		if len(raw) != 1 || !validUpdatesPageQueryValue(raw[0], 32) {
-			return updatesPageRequest{}, errors.New("更新 section 必須恰有一個 canonical 值。")
+			return updatesPageRequest{}, errors.New("updates section needs exactly one canonical value")
 		}
 		switch raw[0] {
 		case "artifacts", "channel-canary", "channel-stable":
 			result.Section = raw[0]
 		default:
-			return updatesPageRequest{}, errors.New("更新 section 不合法。")
+			return updatesPageRequest{}, errors.New("updates section is unknown")
 		}
 	}
 	if raw, present := values["cursor"]; present {
 		if len(raw) != 1 || !validUpdatesPageQueryValue(raw[0], 2048) {
-			return updatesPageRequest{}, errors.New("更新 cursor 必須恰有一個 canonical 值。")
+			return updatesPageRequest{}, errors.New("updates cursor needs exactly one canonical value")
 		}
 		result.Cursor = raw[0]
 	}

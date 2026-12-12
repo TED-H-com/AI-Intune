@@ -77,8 +77,13 @@ func TestRetireLeavesDenominatorKeepsHistoryAndKillsTheToken(t *testing.T) {
 	if strings.Contains(fleetTable(t, body), "leaver") {
 		t.Error("退役的機器還在機隊表格上 —— 那它就沒有離開分母")
 	}
-	if !strings.Contains(body, "leaver") {
-		t.Error("退役的機器從畫面上整個消失了 —— 離開分母不等於離開畫面")
+	// 首頁只寫退役台數並連到已退役名冊；名冊上要找得到它，而且連得到
+	// 它的單機頁（取消退役在那裡）。
+	if !strings.Contains(body, `href="/machines?lifecycle=retired#machines"`) {
+		t.Error("首頁沒有連到已退役名冊 —— 離開分母不等於離開畫面")
+	}
+	if roster := getPage(t, mux, "/machines?lifecycle=retired"); !strings.Contains(roster, `href="/machines/`+gone.id+`"`) {
+		t.Error("已退役名冊上找不到退役的機器 —— 離開分母不等於離開畫面")
 	}
 	if !strings.Contains(fleetTable(t, body), "keeper") {
 		t.Error("退役一台把另一台也弄不見了")

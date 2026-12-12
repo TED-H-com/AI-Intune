@@ -124,3 +124,35 @@ func dashboardPages(t *testing.T, acceptLanguage string) []languagePage {
 	}
 	return pages
 }
+
+// TestDashboardLinksToTheRetiredRoster: the dashboard counts retired devices
+// and links to their list; it does not repeat the whole retired table.
+func TestDashboardLinksToTheRetiredRoster(t *testing.T) {
+	s, st := newServer(t)
+	onlineMachine(t, st, "still-managed")
+	retiredID := onlineMachine(t, st, "long-gone")
+	if err := st.RetireMachine(retiredID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"en", "zh-Hant"} {
+		locale := navigationLocale(tag)
+		body := getInLanguage(t, s, "/", tag)
+		start := strings.Index(body, `<h2 id="retired"`)
+		if start < 0 {
+			t.Fatalf("%s dashboard has no retired section", tag)
+		}
+		section := body[start:]
+		section = section[:strings.Index(section, `<h2 id="findings"`)]
+		for _, want := range []string{
+			mustText(t, locale, "dashboard.retired.summary", 1),
+			`<a href="/machines?lifecycle=retired#machines">` + mustText(t, locale, "dashboard.retired.view") + ` →</a>`,
+		} {
+			if !strings.Contains(html.UnescapeString(section), want) {
+				t.Errorf("%s retired section is missing %q:\n%s", tag, want, section)
+			}
+		}
+		if strings.Contains(section, "<table") || strings.Contains(section, retiredID) {
+			t.Errorf("%s dashboard still lists retired devices one by one:\n%s", tag, section)
+		}
+	}
+}

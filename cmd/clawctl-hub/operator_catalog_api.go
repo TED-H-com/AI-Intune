@@ -72,7 +72,7 @@ func (h *hub) handleListOperatorCatalogManifests(w http.ResponseWriter, r *http.
 	result, err := operator.New(h.store).ListCatalogManifests(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidCatalogRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "catalog manifest filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListCatalogManifests)
 			return
 		}
 		log.Printf("failed to read catalog manifests: %v", err)
@@ -178,7 +178,7 @@ func (h *hub) handleListOperatorMachineProfiles(w http.ResponseWriter, r *http.R
 	result, err := operator.New(h.store).ListMachineProfiles(request, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidCatalogRead) {
-			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine profile filter 或 cursor 不合法")
+			writeInvalidListQuery(w, operatorListMachineProfiles)
 			return
 		}
 		log.Printf("failed to read machine profiles: %v", err)

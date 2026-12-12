@@ -82,7 +82,7 @@
       {{if .RetiredAt}} · {{$.Locale.T "dashboard.registry.retired"}}{{end}}
     </span>
   </td>
-  <td class="st {{color .State}}">{{$.Locale.T (stateLabelID .State)}}{{$machineID := .MachineID}}{{with attentionReasons .State .Facts.Credentials .Findings .Reason}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}</td>
+  <td class="st {{color .State}}">{{$.Locale.T (deviceStateLabelID .State .EnrolledAt)}}{{$machineID := .MachineID}}{{with attentionReasons .State .Facts.Credentials .Findings .Reason}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}</td>
   <td class="reason">{{$.Locale.Text (judgeReasonText .)}}
     {{$seen := onlineSilentPeer $.Tailnet .MachineID}}
     {{if $seen}}<br><span class="st amber">{{$.Locale.T "dashboard.registry.tailnet_online" $seen.IP}}</span>
@@ -113,25 +113,9 @@
 </div>
 
 <h2 id="retired" class="section-anchor" tabindex="-1">{{.Locale.T "dashboard.retired.heading"}}</h2>
-{{if .Overview.Retired}}
 <div class="panel">
-  <p style="margin-top:0">
-    {{.Locale.T "dashboard.retired.summary" (len .Overview.Retired)}}
-    <span class="dim small">{{.Locale.T "dashboard.retired.history"}}</span>
-  </p>
-  <table>
-    <tr><th style="width:200px">{{.Locale.T "dashboard.retired.device"}}</th><th style="width:150px">{{.Locale.T "dashboard.retired.retired_at"}}</th><th>{{.Locale.T "dashboard.retired.former"}}</th></tr>
-    {{range .Overview.Retired}}
-    <tr>
-      <td class="name"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
-      <td class="dim small">{{if .RetiredAt}}{{.RetiredAt.Local.Format "2006-01-02 15:04"}}{{else}}—{{end}}</td>
-      <td class="dim small">
-        {{if .Hostname}}{{.Hostname}}{{else}}—{{end}}
-        {{if .TailscaleIP}} · <span class="mono">{{.TailscaleIP}}</span>{{end}}
-      </td>
-    </tr>
-    {{end}}
-  </table>
+{{if .Overview.Retired}}
+  <p>{{.Locale.T "dashboard.retired.summary" (len .Overview.Retired)}} <a href="/machines?lifecycle=retired#machines">{{.Locale.T "dashboard.retired.view"}} →</a></p>
   {{if .Tailnet.RetiredButOnline}}
   <div class="caveat" style="margin-top:12px">
     <b>{{.Locale.T "dashboard.retired.sources_disagree"}}</b>{{.Locale.T "dashboard.retired.still_online"}}
@@ -147,11 +131,10 @@
     </ul>
   </div>
   {{end}}
-  <p class="dim small">{{.Locale.T "dashboard.retired.restore"}}</p>
-</div>
 {{else}}
-<div class="panel"><p class="empty">{{.Locale.T "dashboard.retired.none"}}</p></div>
+  <p class="empty">{{.Locale.T "dashboard.retired.none"}}</p>
 {{end}}
+</div>
 {{end}}
 
 <h2 id="findings" class="section-anchor" tabindex="-1">{{.Locale.T "dashboard.findings.heading"}}</h2>
