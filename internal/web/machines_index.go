@@ -38,8 +38,17 @@ type machineIndexPageView struct {
 
 type machineStateFilter struct {
 	Value    string
-	Label    string
+	LabelID  string
 	Selected bool
+}
+
+// machineStateLabelIDs names the catalog label of every judgement state.
+var machineStateLabelIDs = map[state.State]string{
+	state.Online:           "devices.state.online",
+	state.Degraded:         "devices.state.degraded",
+	state.Unreachable:      "devices.state.unreachable",
+	state.NeverReported:    "devices.state.never_reported",
+	state.IdentityConflict: "devices.state.identity_conflict",
 }
 
 func parseMachineIndexRequest(r *http.Request) (operator.MachineListRequest, error) {
@@ -220,7 +229,7 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 	}
 	for _, candidate := range state.AllStates {
 		view.States = append(view.States, machineStateFilter{
-			Value: string(candidate), Label: statusDisplayLabel(candidate), Selected: selected[candidate],
+			Value: string(candidate), LabelID: machineStateLabelIDs[candidate], Selected: selected[candidate],
 		})
 	}
 	view.HasFilters = request.MachineID != "" || request.DisplayName != "" || len(request.States) > 0 ||

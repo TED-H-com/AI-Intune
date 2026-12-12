@@ -486,9 +486,13 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
 Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 control/format 字元的同站 request URI。
 這條 `view` route 不開 Store、不留 audit，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
-unsafe `view` route，cross-site POST 仍在 handler 前被拒。英文切換目前只涵蓋 product bar、
-workload/resource navigation、breadcrumb 與 document title；各頁的證據與動作文案仍以
-`lang="zh-Hant"` 明確標示，直到該內容完成逐句契約翻譯。
+unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
+選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；
+都沒有就是英文。回應帶 `Content-Language` 與 `Vary: Cookie, Accept-Language`。兩種語系都涵蓋
+product bar、workload/resource navigation、breadcrumb、document title 與裝置註冊流程（註冊頁、
+開票預覽、票證頁、註冊上限確認、裝置篩選），字串來自 `internal/web/locale_catalog.go` 的訊息
+目錄，每個 key 都有兩種語言。其他頁的證據與動作文案仍以 `lang="zh-Hant"` 明確標示（只用英文
+寫成的頁面標 `lang="en"`），直到該內容完成逐句契約翻譯。
 
 Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
 operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub

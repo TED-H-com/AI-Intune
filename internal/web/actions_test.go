@@ -35,11 +35,20 @@ func verifiedWebRequest(req *http.Request, capability string) *http.Request {
 
 func postForm(t *testing.T, s *Server, path string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
+	return postFormInLanguage(t, s, path, form, "")
+}
+
+// postFormInLanguage is postForm with an Accept-Language header; "" sends none.
+func postFormInLanguage(t *testing.T, s *Server, path string, form url.Values, acceptLanguage string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	s.Routes(mux)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if acceptLanguage != "" {
+		req.Header.Set("Accept-Language", acceptLanguage)
+	}
 	// 用 tailnet 位址保留真實 request provenance 的形狀；verified
 	// principal 由下面的 context fixture 注入，handler 不應再執行 whois。
 	req.RemoteAddr = "100.64.200.2:54321"
@@ -850,7 +859,7 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 	preview, form := previewEnrollForm(t, s, "sampleagent5", "  新開的機器  ")
 	body := preview.Body.String()
 	for _, want := range []string{
-		"建立前預覽", "2h0m0s", "從未報到",
+		"Preview before creation", "2 hours", "Never reported",
 		"新開的機器", `action="/enrollments"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -921,14 +930,14 @@ func TestEnrollTokenAppearsExactlyOnceAndNeverInTheAudit(t *testing.T) {
 		t.Fatal("agent bootstrap command 沒有使用互動式 secret 輸入")
 	}
 
-	if !strings.Contains(body, "只顯示一次") {
+	if !strings.Contains(body, "shown only once") {
 		t.Error("沒有講出這串字只出現一次")
 	}
-	if !strings.Contains(body, "撤銷只影響 pending ticket") {
+	if !strings.Contains(body, "Revoking affects only the pending ticket") {
 		t.Error("沒有列出撤銷影響")
 	}
 	// 開票改變了分母，那件事必須寫在畫面上，否則會被當成 bug。
-	if !strings.Contains(body, "已加入名冊") {
+	if !strings.Contains(body, "joined the registry") {
 		t.Error("沒有講出開票就進分母")
 	}
 
@@ -1019,8 +1028,8 @@ func TestParallelEnrollCreateWithSameKeyReturnsOneSecretAndOneRecovery(t *testin
 			}
 			continue
 		}
-		if strings.Contains(body, "原票已建立；token 無法重顯") &&
-			strings.Contains(body, "預覽撤銷原本的 pending enrollment ticket") {
+		if strings.Contains(body, "The original ticket was created; its token cannot be shown again.") &&
+			strings.Contains(body, "Preview revoking the original pending enrollment ticket") {
 			recoveryCount++
 			continue
 		}
@@ -1077,7 +1086,7 @@ func TestEnrollCreateReplayRedactsSecretAndOffersRecovery(t *testing.T) {
 		t.Fatalf("redacted replay response 沒有 no-store：%q", replay.Header().Get("Cache-Control"))
 	}
 	replayBody := replay.Body.String()
-	for _, want := range []string{"原票已建立", "token 無法重顯", "撤銷原票"} {
+	for _, want := range []string{"The original ticket was created", "cannot be shown again", "Revoke the original ticket"} {
 		if !strings.Contains(replayBody, want) {
 			t.Errorf("recovery page 缺少 %q：\n%s", want, replayBody)
 		}
@@ -1269,9 +1278,9 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 	if preview.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("帶 request key 的 revocation review 沒有 no-store：%q", preview.Header().Get("Cache-Control"))
 	}
-	previewNav := renderedSubNavigation(t, previewBody, "裝置詳細資料子選單")
+	previewNav := renderedSubNavigation(t, previewBody, "Device details navigation")
 	if strings.Count(previewNav, `aria-current="location"`) != 1 ||
-		!strings.Contains(previewNav, `aria-current="location">動作</a>`) ||
+		!strings.Contains(previewNav, `aria-current="location">Actions</a>`) ||
 		!strings.Contains(previewNav, `href="/machines/`+id+`?section=machine-overview#machine-overview"`) {
 		t.Fatalf("revocation review 沒有保留可達的 machine submenu，或 current 不是動作：%s", previewNav)
 	}
@@ -1415,8 +1424,8 @@ func TestEnrollTokenRevocationCraftedConfirmationsFailClosedAndKeepMachineNaviga
 			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.wantText) {
 				t.Fatalf("crafted confirmation status=%d body=%s", rec.Code, rec.Body.String())
 			}
-			nav := renderedSubNavigation(t, rec.Body.String(), "裝置詳細資料子選單")
-			if !strings.Contains(nav, `aria-current="location">動作</a>`) {
+			nav := renderedSubNavigation(t, rec.Body.String(), "Device details navigation")
+			if !strings.Contains(nav, `aria-current="location">Actions</a>`) {
 				t.Fatalf("crafted confirmation error lost machine action navigation: %s", nav)
 			}
 		})

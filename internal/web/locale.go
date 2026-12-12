@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -21,53 +22,120 @@ const (
 	navigationLanguageFormMaxBytes = len("locale=zh-Hant&return_to=") + 3*navigationReturnTargetMaxBytes
 )
 
-type navigationLocaleView struct {
-	SignoutLabel    string
-	AccountLabel    string
-	SecretsLabel    string
-	ChannelsLabel   string
-	AttentionLabel  string
-	SigninsLabel    string
-	ReadinessLabel  string
-	Tag             string
-	ContentTag      string
-	PageTitle       string
-	ToggleLocale    string
-	ToggleReturnTo  string
-	ToggleLabel     string
-	ToggleTitle     string
-	SkipLabel       string
-	BrandAria       string
-	BrandLabel      string
-	VerifiedLabel   string
-	UnverifiedLabel string
-	MainNavAria     string
-	NavGroupLabel   string
-	DashboardLabel  string
-	DevicesLabel    string
-	AppsLabel       string
-	EndpointLabel   string
-	AgentsLabel     string
-	ReportsLabel    string
-	TenantLabel     string
-	SupportLabel    string
-	BreadcrumbAria  string
-	BreadcrumbHome  string
+// localizedTemplates are the page templates whose every visible string comes
+// from the message catalog, so their main region follows the request locale.
+var localizedTemplates = map[string]bool{
+	"enrollment.html":              true,
+	"enrollment_preview.html":      true,
+	"enrollment_limit_review.html": true,
+	"token.html":                   true,
 }
 
+// englishTemplates are the page templates written only in English. Their main
+// region declares lang="en" in either locale. Every page in neither registry
+// is written in Traditional Chinese and declares lang="zh-Hant".
+var englishTemplates = map[string]bool{
+	"certificates.html":         true,
+	"channels.html":             true,
+	"disk_action.html":          true,
+	"disk_alerts.html":          true,
+	"disk_approval_review.html": true,
+	"disk_policies.html":        true,
+	"disk_policy_review.html":   true,
+	"disk_quarantine.html":      true,
+	"disk_report.html":          true,
+	"host_profile.html":         true,
+	"loops.html":                true,
+	"machine_bot.html":          true,
+	"readiness.html":            true,
+	"secrets.html":              true,
+}
+
+// navigationLocaleView is the request's locale as templates see it. The zero
+// value renders English, so a template executed without a request still
+// resolves every message.
+type navigationLocaleView struct {
+	locale         navigationLocale
+	Tag            string
+	ContentTag     string
+	PageTitle      string
+	ToggleLocale   string
+	ToggleReturnTo string
+	ToggleLabel    string
+}
+
+// T returns catalog message id in this locale, formatted with args. An
+// unknown id is an error, so the template stops instead of rendering a blank.
+func (v navigationLocaleView) T(id string, args ...any) (string, error) {
+	return v.locale.text(id, args...)
+}
+
+// navigationLocaleFromRequest picks the page locale: an explicit cookie choice,
+// then the browser's Accept-Language, then English.
 func navigationLocaleFromRequest(r *http.Request) navigationLocale {
 	if r == nil {
-		return navigationLocaleTraditionalChinese
+		return navigationLocaleEnglish
 	}
-	cookie, err := r.Cookie(navigationLocaleCookie)
-	if err != nil {
-		return navigationLocaleTraditionalChinese
+	if cookie, err := r.Cookie(navigationLocaleCookie); err == nil {
+		if locale, ok := parseNavigationLocale(cookie.Value); ok {
+			return locale
+		}
 	}
-	locale, ok := parseNavigationLocale(cookie.Value)
-	if !ok {
-		return navigationLocaleTraditionalChinese
+	return acceptLanguageLocale(r.Header.Values("Accept-Language"))
+}
+
+// acceptLanguageLocale returns the supported locale with the highest quality.
+// Traditional Chinese tags (zh-Hant, zh-TW, zh-HK, zh-MO) select zh-Hant and
+// English tags select en. Other tags, Simplified Chinese included, are skipped,
+// and English is the answer when nothing supported remains.
+func acceptLanguageLocale(headers []string) navigationLocale {
+	best, bestQuality := navigationLocaleEnglish, 0.0
+	for _, header := range headers {
+		for _, entry := range strings.Split(header, ",") {
+			tag, params, _ := strings.Cut(strings.TrimSpace(entry), ";")
+			locale, ok := languageTagLocale(strings.TrimSpace(tag))
+			if !ok {
+				continue
+			}
+			quality, ok := acceptLanguageQuality(params)
+			if ok && quality > bestQuality {
+				best, bestQuality = locale, quality
+			}
+		}
 	}
-	return locale
+	return best
+}
+
+func languageTagLocale(tag string) (navigationLocale, bool) {
+	subtags := strings.Split(strings.ToLower(tag), "-")
+	switch subtags[0] {
+	case "en":
+		return navigationLocaleEnglish, true
+	case "zh":
+		for _, subtag := range subtags[1:] {
+			switch subtag {
+			case "hans":
+				return "", false
+			case "hant", "tw", "hk", "mo":
+				return navigationLocaleTraditionalChinese, true
+			}
+		}
+	}
+	return "", false
+}
+
+// acceptLanguageQuality reads the q parameter; a missing q is 1 and an
+// unparseable one disqualifies the entry.
+func acceptLanguageQuality(params string) (float64, bool) {
+	for _, param := range strings.Split(params, ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(param), "=")
+		if !strings.EqualFold(strings.TrimSpace(name), "q") {
+			continue
+		}
+		quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return quality, err == nil && quality >= 0 && quality <= 1
+	}
+	return 1, true
 }
 
 func parseNavigationLocale(raw string) (navigationLocale, bool) {
@@ -77,84 +145,31 @@ func parseNavigationLocale(raw string) (navigationLocale, bool) {
 	case navigationLocaleEnglish:
 		return navigationLocaleEnglish, true
 	default:
-		return navigationLocaleTraditionalChinese, false
+		return "", false
 	}
 }
 
-func navigationLocaleFor(r *http.Request, title string) navigationLocaleView {
+func navigationLocaleFor(r *http.Request, name, title string) navigationLocaleView {
 	locale := navigationLocaleFromRequest(r)
 	requestURI := "/"
 	if r != nil && r.URL != nil && strings.HasPrefix(r.URL.RequestURI(), "/") {
 		requestURI = r.URL.RequestURI()
 	}
-	target := navigationLocaleEnglish
 	view := navigationLocaleView{
-		SignoutLabel:    "登出",
-		AccountLabel:    "帳號安全性",
-		SecretsLabel:    "密鑰管理",
-		ChannelsLabel:   "通知管道",
-		AttentionLabel:  "待處理事項",
-		SigninsLabel:    "登入狀態",
-		ReadinessLabel:  "整備檢查",
-		Tag:             string(navigationLocaleTraditionalChinese),
-		ContentTag:      string(navigationLocaleTraditionalChinese),
-		PageTitle:       traditionalNavigationText(title),
-		ToggleLabel:     "English",
-		ToggleTitle:     "將管理中心導覽切換為英文",
-		SkipLabel:       "跳到主要內容",
-		BrandAria:       "AI-Intune 管理中心首頁",
-		BrandLabel:      "AI-Intune 系統管理中心",
-		VerifiedLabel:   "Tailscale 已驗證",
-		UnverifiedLabel: "Operator 未驗證",
-		MainNavAria:     "主要導覽",
-		NavGroupLabel:   "管理中心",
-		DashboardLabel:  "儀表板",
-		DevicesLabel:    "裝置",
-		AppsLabel:       "應用程式",
-		EndpointLabel:   "端點安全性",
-		AgentsLabel:     "代理程式",
-		ReportsLabel:    "報告",
-		TenantLabel:     "租用戶管理",
-		SupportLabel:    "疑難排解 + 支援",
-		BreadcrumbAria:  "麵包屑",
-		BreadcrumbHome:  "AI-Intune 管理中心",
+		locale: locale, Tag: string(locale), ContentTag: string(navigationLocaleTraditionalChinese),
+		PageTitle: traditionalNavigationText(title), ToggleReturnTo: requestURI,
+		ToggleLocale: string(navigationLocaleEnglish), ToggleLabel: "English",
 	}
 	if locale == navigationLocaleEnglish {
-		target = navigationLocaleTraditionalChinese
-		view = navigationLocaleView{
-			SignoutLabel:    "Sign out",
-			AccountLabel:    "Account security",
-			SecretsLabel:    "Secrets",
-			ChannelsLabel:   "Channels",
-			AttentionLabel:  "Attention / Loops",
-			SigninsLabel:    "Sign-ins",
-			ReadinessLabel:  "Readiness",
-			Tag:             string(navigationLocaleEnglish),
-			ContentTag:      string(navigationLocaleTraditionalChinese),
-			PageTitle:       englishNavigationText(title),
-			ToggleLabel:     "繁體中文",
-			ToggleTitle:     "Switch management-center navigation to Traditional Chinese",
-			SkipLabel:       "Skip to main content",
-			BrandAria:       "AI-Intune admin center home",
-			BrandLabel:      "AI-Intune admin center",
-			VerifiedLabel:   "Tailscale verified",
-			UnverifiedLabel: "Operator not verified",
-			MainNavAria:     "Primary navigation",
-			NavGroupLabel:   "Admin center",
-			DashboardLabel:  "Dashboard",
-			DevicesLabel:    "Devices",
-			AppsLabel:       "Apps",
-			EndpointLabel:   "Endpoint security",
-			AgentsLabel:     "Agents",
-			ReportsLabel:    "Reports",
-			TenantLabel:     "Tenant administration",
-			SupportLabel:    "Troubleshooting + support",
-			BreadcrumbAria:  "Breadcrumb",
-			BreadcrumbHome:  "AI-Intune admin center",
-		}
+		view.PageTitle = englishNavigationText(title)
+		view.ToggleLocale, view.ToggleLabel = string(navigationLocaleTraditionalChinese), "繁體中文"
 	}
-	view.ToggleLocale = string(target)
-	view.ToggleReturnTo = requestURI
+	switch {
+	case localizedTemplates[name]:
+		view.ContentTag = view.Tag
+	case englishTemplates[name]:
+		view.ContentTag = string(navigationLocaleEnglish)
+	}
 	return view
 }
 
@@ -344,7 +359,7 @@ var englishNavigationTexts = map[string]string{
 // must come before every shorter pattern that would also match its titles.
 var englishNavigationPatterns = []struct{ zhPrefix, zhSuffix, enPrefix, enSuffix string }{
 	{"確認撤銷 ", " 的待兌換 enroll 票", "Confirm revoking the pending enrollment ticket for ", ""},
-	{"確認 ", " 的 enroll 票", "Confirm the enrollment ticket for ", ""},
+	{"確認 ", " 的註冊票證", "Confirm the enrollment ticket for ", ""},
 	{"確認 ", " 的生命週期變更", "Confirm the lifecycle change for ", ""},
 	{"確認 ", " 的診斷", "Confirm diagnostics for ", ""},
 	{"代理程式活動 ", "", "Agent activity ", ""},
@@ -356,7 +371,7 @@ var englishNavigationPatterns = []struct{ zhPrefix, zhSuffix, enPrefix, enSuffix
 	{"", " 的資料", "", " data"},
 	{"", " 事件時間軸", "", " event timeline"},
 	{"", " 的終端", "", " terminal"},
-	{"", " 的 enroll 票", "", " enrollment ticket"},
+	{"", " 的註冊票證", "", " enrollment ticket"},
 }
 
 func englishNavigationText(value string) string {
@@ -386,13 +401,6 @@ func localizeSubNavigation(nav *subNavigation, locale navigationLocale) {
 	for index := range nav.Items {
 		nav.Items[index].Label = translate(nav.Items[index].Label)
 	}
-}
-
-func localizeAccessView(access *accessView, locale navigationLocale) {
-	if access == nil || locale != navigationLocaleEnglish || !access.Known {
-		return
-	}
-	access.Attribution = "Source device " + access.Device + "; Tailscale user " + access.Login
 }
 
 func (s *Server) setNavigationLanguage(w http.ResponseWriter, r *http.Request) {
