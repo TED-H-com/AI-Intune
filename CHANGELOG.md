@@ -42,6 +42,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Apps (`/apps`) and the pages it opens (package, profile, assignment and Default AI CLIs reviews, artifact detail, fetch review and fetch operation) follow the browser language: an English browser sees them in English, and the English labels a Traditional Chinese browser saw there are now in Chinese (#226).
 - Device compliance (`/machines/compliance`) and device configuration (`/machines/configuration`) and their review pages now follow the browser language: an English browser sees them in English, including each rule's finding, and the English host setup link on Configuration is now in Chinese for a Traditional Chinese browser. Compliance rule results in the operator API also carry a typed `finding` code (#227).
 - The device page's Machine profile and Checks panels, and the Checks page (`/checks`), follow the browser language instead of showing English and Chinese side by side. On the device page, Reachability no longer shows empty parentheses without an access path, and the operating system no longer ends in a separator when no version is reported (#228).
+- The deployment pages (`/deployments`, `/deployments/{id}`, and the create and action reviews) now follow the browser language in full: an English browser sees them in English, and the English labels a Traditional Chinese browser saw are now in Chinese. The public demo shows the English deployments page (#229).
 
 ### Fixed
 
