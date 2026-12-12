@@ -32,7 +32,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 	"github.com/TED-H-com/AI-Intune/internal/chat"
 	"github.com/TED-H-com/AI-Intune/internal/clientip"
-	"github.com/TED-H-com/AI-Intune/internal/compliance"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/diskreport"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -2213,15 +2212,11 @@ var funcs = template.FuncMap{
 	"attentionReasons":       attentionReasons,
 	"detailAttentionReasons": detailAttentionReasons,
 	"deploymentBlockers":     deploymentBlockers,
-	"ruleLabel":              func(kind compliance.RuleKind) string { return compliance.RuleLabel(kind) },
-	"ruleBound":              func(rule compliance.Rule) string { return compliance.RuleBound(rule) },
 	"outcomeTone":            complianceOutcomeTone,
-	"actionLabel":            func(kind compliance.ActionKind) string { return compliance.ActionLabel(kind) },
 	"timelineSource": func(source operator.MachineTimelineSource) string {
 		return operator.MachineTimelineSourceLabel(source)
 	},
 	"actionTone": complianceActionTone,
-	"graceLabel": complianceGraceWords,
 	"color":      func(s state.State) string { return s.Color() },
 	"evidenceReplaced": func(issues []string) bool {
 		for _, issue := range issues {

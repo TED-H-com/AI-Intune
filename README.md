@@ -29,7 +29,7 @@ AI agents fail quietly. A process can stay alive after its sign-in expired, its 
 ## Core capabilities
 
 - **Fleet inventory.** A named register of every enrolled machine with check-in history, operating system facts, versions, storage, processes, and CLI sign-in state. A software report shows which tools are installed where, at which versions, and which machines never reported. Prometheus metrics, a daily summary, and Telegram, Discord, or webhook notifications are built in.
-- **Enrollment.** One-time enrollment tickets, a keyed Linux installer for each machine, Windows join codes, a fleet-wide enrollment limit, and retirement that revokes a machine's credential.
+- **Enrollment.** One-time enrollment tickets, a keyed Linux or macOS installer for each machine, Windows join codes, a fleet-wide enrollment limit, and retirement that revokes a machine's credential.
 - **Configuration and compliance.** Versioned settings policies assigned to machines or channels. A machine counts as applied only when its Agent reports the exact settings digest the Hub resolved. Compliance rules use only facts the Hub measures, and can stop new jobs for a machine that stays noncompliant past a grace period.
 - **App catalog and deployments.** Content-addressed artifacts checked by SHA-256 and size, immutable package manifests and machine profiles with dependency resolution, and leased jobs that stage, activate, verify, and roll back. Deployments move through canary and stable channels. One **Default AI CLIs** action publishes a pinned profile for each operating system: Claude Code, Codex, Grok, and Antigravity everywhere, plus BAT Server on Linux.
 - **Independent verification.** Verifiers run on another host with their own credential. Stable promotion waits for their report, and the job page shows their verdict apart from the executor's.
@@ -43,7 +43,7 @@ These packages have typed install and verification adapters today:
 | Claude Code, Codex, Grok, Antigravity, Node runtime | Linux, macOS, Windows (`amd64`, `arm64`) |
 | OpenClaw, Hermes Agent, BAT Server | Linux (`amd64`, `arm64`) |
 
-The Agent runs on all three operating systems. Linux is the production path. On every pull request, CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub. Their installers and background services still wait for hardware acceptance. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
+The Agent runs on all three operating systems. Linux is the production path. On every pull request, CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub. On Windows, CI also installs with `install-agent-windows.ps1` and checks that Task Scheduler runs the Agent outside any sign-in session and starts it again after it stops. Their installers and background services still wait for hardware acceptance. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
 
 ## Quick start
 
@@ -65,8 +65,8 @@ Replace `hub.example.com` with your DNS name. Then:
 
 1. Open `https://hub.example.com/setup` and enter the setup code from the Hub log.
 2. Create the admin account, add the TOTP secret to an authenticator app, and save the recovery codes.
-3. Select **Enroll devices** on the dashboard, register a machine, and download its keyed Linux installer from the ticket page.
-4. On that machine, as the non-root account that will run the Agent, extract the archive and run `./install-agent.sh`.
+3. Select **Enroll devices** on the dashboard, register a machine, and download its keyed installer for Linux or macOS from the ticket page.
+4. On that machine, as the non-root account that will run the Agent, extract the archive and run `./install-agent.sh` (`./install-agent-macos.sh` on a Mac).
 5. Open the machine page and confirm a new check-in.
 
 [docs/AUTOPILOT.md](docs/AUTOPILOT.md) has the full steps, a bare Linux setup with your own reverse proxy, and hosted setups on [Fly.io](docs/DEPLOY-FLY.md#autopilot-on-fly-recommended), an [Oracle Cloud VM](docs/DEPLOY-OCI.md), and [GCP](docs/DEPLOY-GCP.md). To enroll Windows machines, use the join command in the [Windows guide](docs/WINDOWS-AGENT-VALIDATION.md#one-command-join). For macOS, see the [macOS guide](docs/MACOS-AGENT-VALIDATION.md). A private Hub reachable only over Tailscale is an advanced option in the [open-source deploy guide](docs/DEPLOY-OSS.md).

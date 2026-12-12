@@ -1,23 +1,23 @@
 {{define "compliance_policy_review.html"}}{{template "head" .}}
 {{$r := .CompliancePolicyReview}}{{$p := $r.Preview}}
 <div class="page-heading"><div>
-  <h1>確認合規性原則 {{$p.PolicyID}}</h1>
+  <h1>{{$.Locale.T "compliance.policy_review.heading" $p.PolicyID}}</h1>
   {{if $p.Unchanged}}
-  <p>這組規則就是目前的 revision {{$p.CurrentRev}}；發佈不會產生新的 revision。</p>
+  <p>{{$.Locale.T "compliance.policy_review.unchanged" $p.CurrentRev}}</p>
   {{else}}
-  <p>revision {{$p.CurrentRev}} → {{$p.NextRev}}；{{$p.AffectedMachines}} 台裝置會立刻改用這組條件判決。</p>
+  <p>{{$.Locale.T "compliance.policy_review.changes" $p.CurrentRev $p.NextRev (complianceDevices $p.AffectedMachines)}}</p>
   {{end}}
 </div></div>
 
 <div class="panel">
 <table><tbody>
-  <tr><th style="width:270px">原則</th><td class="mono">{{$p.PolicyID}}</td></tr>
-  <tr><th>revision</th><td class="mono">{{$p.CurrentRev}} → {{$p.NextRev}}</td></tr>
-  <tr><th>規則</th><td>{{range $p.Rules}}<div>{{.Label}}{{with .Bound}} <span class="dim">{{.}}</span>{{end}}</div>{{end}}</td></tr>
-  <tr><th>不符合時</th><td>{{range $p.Actions}}<div>{{.Label}} <span class="dim">{{.Grace}}</span><span class="sub">{{.Effect}}</span></div>{{else}}<span class="dim">只回報，不改變任何裝置拿得到什麼</span>{{end}}</td></tr>
-  <tr><th>影響裝置</th><td>{{$p.AffectedMachines}} 台</td></tr>
-  <tr><th>規則身分</th><td class="mono small">{{$p.Digest}}</td></tr>
-  <tr><th>理由</th><td>{{$r.Reason}}</td></tr>
+  <tr><th style="width:270px">{{$.Locale.T "compliance.field.policy"}}</th><td class="mono">{{$p.PolicyID}}</td></tr>
+  <tr><th>{{$.Locale.T "compliance.field.revision"}}</th><td class="mono">{{$p.CurrentRev}} → {{$p.NextRev}}</td></tr>
+  <tr><th>{{$.Locale.T "compliance.field.rules"}}</th><td>{{range $p.Policy.Rules}}<div>{{$.Locale.Text (complianceRuleLabel .Kind)}}{{with complianceRuleBound .}} <span class="dim">{{$.Locale.Text .}}</span>{{end}}</div>{{end}}</td></tr>
+  <tr><th>{{$.Locale.T "compliance.field.when_noncompliant"}}</th><td>{{range $p.Policy.Actions}}<div>{{$.Locale.Text (complianceActionLabel .Kind)}} <span class="dim">{{$.Locale.Text (complianceReviewGrace .GraceSeconds)}}</span><span class="sub">{{$.Locale.Text (complianceActionEffect .Kind)}}</span></div>{{else}}<span class="dim">{{$.Locale.T "compliance.review.report_only"}}</span>{{end}}</td></tr>
+  <tr><th>{{$.Locale.T "compliance.review.affected"}}</th><td>{{$.Locale.T "compliance.review.affected.value" $p.AffectedMachines}}</td></tr>
+  <tr><th>{{$.Locale.T "compliance.review.digest"}}</th><td class="mono small">{{$p.Digest}}</td></tr>
+  <tr><th>{{$.Locale.T "compliance.field.reason"}}</th><td>{{$r.Reason}}</td></tr>
 </tbody></table>
 <form method="post" action="/machines/compliance/policies" style="margin-top:18px">
   <input type="hidden" name="policy_id" value="{{$p.PolicyID}}">
@@ -35,8 +35,8 @@
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
   <input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
   <input type="hidden" name="reason" value="{{$r.Reason}}">
-  <label><span class="field-label">輸入 {{$p.PolicyID}} 確認</span><input name="confirm_policy_id" required autocomplete="off"></label>
-  <div class="command-bar" style="margin-top:14px"><button type="submit">發佈 revision {{$p.NextRev}}</button><a class="button secondary" href="/machines/compliance#publish">取消</a></div>
+  <label><span class="field-label">{{$.Locale.T "compliance.review.confirm" $p.PolicyID}}</span><input name="confirm_policy_id" required autocomplete="off"></label>
+  <div class="command-bar" style="margin-top:14px"><button type="submit">{{$.Locale.T "compliance.policy_review.submit" $p.NextRev}}</button><a class="button secondary" href="/machines/compliance#publish">{{$.Locale.T "compliance.review.cancel"}}</a></div>
 </form>
 </div>
 {{template "foot" .}}{{end}}

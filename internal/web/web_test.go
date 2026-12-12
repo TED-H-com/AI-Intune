@@ -119,7 +119,7 @@ func batch(measuredAt time.Time) model.ObservationBatch {
 				LastTaskEndedAt: &lastTask, TaskRunRows: 120,
 				RecentSummaries: []model.RunSummary{{
 					JobID: "job-7", At: measuredAt.Add(-time.Hour), Status: "ok",
-					Summary: "我沒辦法連上 API，所以這次沒有做任何事。",
+					Summary: "I couldn't reach the API, so I didn't do anything this run.",
 				}},
 			},
 		},
@@ -1838,7 +1838,7 @@ func TestRunSummariesAppearVerbatim(t *testing.T) {
 	id := onlineMachine(t, st, "samplehub1")
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
-	if !strings.Contains(body, "我沒辦法連上 API，所以這次沒有做任何事。") {
+	if !strings.Contains(html.UnescapeString(body), "I couldn't reach the API, so I didn't do anything this run.") {
 		t.Error("摘要原文沒有出現在畫面上")
 	}
 	if !strings.Contains(body, "measured_at（agent）") || !strings.Contains(body, "received_at（Hub）") {

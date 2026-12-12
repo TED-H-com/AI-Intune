@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -41,36 +40,29 @@ type compliancePageView struct {
 // consequence with two different grace periods.
 type complianceActionChoice struct {
 	Kind    compliance.ActionKind
-	Label   string
-	Effect  string
 	Max     int
 	Default int
-	Help    string
 }
 
 // complianceRuleChoice is one row of the publish form. The form offers every
 // rule kind once, so a policy cannot be written with the same rule twice.
 type complianceRuleChoice struct {
-	Kind        compliance.RuleKind
-	Label       string
-	Field       string
-	Unit        string
-	Min         int
-	Max         int
-	Default     int
-	TextDefault string
-	Help        string
+	Kind    compliance.RuleKind
+	Field   string
+	Min     int
+	Max     int
+	Default int
 }
 
 type complianceMachineRow struct {
 	MachineID   string
 	DisplayName string
 	Channel     string
-	SourceLabel string
+	SourceLabel localizedText
 	PolicyID    string
 	Revision    int64
 	Verdict     compliance.Verdict
-	Label       string
+	Label       localizedText
 	Results     []operator.ComplianceRuleResult
 	Actions     []operator.ComplianceActionOutcome
 	ReportedAt  *time.Time
@@ -87,7 +79,128 @@ type complianceAssignmentReviewPage struct {
 	Preview        operator.ComplianceAssignmentPreviewResult
 	Reason         string
 	IdempotencyKey string
-	ScopeLabel     string
+	ScopeLabel     localizedText
+}
+
+// complianceRuleTextIDs are the catalog name and form help of every rule.
+var complianceRuleTextIDs = map[compliance.RuleKind]struct{ label, help string }{
+	compliance.RuleCheckinMaxAge:      {"compliance.rule.checkin_max_age", "compliance.rule.checkin_max_age.help"},
+	compliance.RuleAgentVersion:       {"compliance.rule.agent_version", "compliance.rule.agent_version.help"},
+	compliance.RuleSettingsApplied:    {"compliance.rule.settings_applied", "compliance.rule.settings_applied.help"},
+	compliance.RuleDiskFreeMinPercent: {"compliance.rule.disk_free_min_percent", "compliance.rule.disk_free_min_percent.help"},
+	compliance.RuleJobsEnabled:        {"compliance.rule.jobs_enabled", "compliance.rule.jobs_enabled.help"},
+}
+
+// complianceActionTextIDs are the catalog name, effect and form help of
+// every consequence.
+var complianceActionTextIDs = map[compliance.ActionKind]struct{ label, effect, help string }{
+	compliance.ActionBlockJobs: {"compliance.action.block_jobs", "compliance.action.block_jobs.effect", "compliance.action.block_jobs.help"},
+}
+
+var complianceActionStateTextIDs = map[compliance.ActionState]string{
+	compliance.ActionStateNotTriggered: "compliance.action_state.not_triggered",
+	compliance.ActionStateInGrace:      "compliance.action_state.in_grace",
+	compliance.ActionStateEnforced:     "compliance.action_state.enforced",
+}
+
+var complianceVerdictTextIDs = map[compliance.Verdict]string{
+	compliance.VerdictCompliant:     "compliance.verdict.compliant",
+	compliance.VerdictNoncompliant:  "compliance.verdict.noncompliant",
+	compliance.VerdictUnmeasured:    "compliance.verdict.unmeasured",
+	compliance.VerdictNeverReported: "compliance.verdict.never_reported",
+	compliance.VerdictNotEvaluated:  "compliance.verdict.not_evaluated",
+}
+
+var complianceFindingTextIDs = map[compliance.Finding]string{
+	compliance.FindingNeverReported:    "compliance.finding.never_reported",
+	compliance.FindingCheckinFresh:     "compliance.finding.checkin_fresh",
+	compliance.FindingCheckinStale:     "compliance.finding.checkin_stale",
+	compliance.FindingVersionMatches:   "compliance.finding.version_matches",
+	compliance.FindingVersionMissing:   "compliance.finding.version_missing",
+	compliance.FindingVersionMalformed: "compliance.finding.version_malformed",
+	compliance.FindingVersionDiffers:   "compliance.finding.version_differs",
+	compliance.FindingDiskMissing:      "compliance.finding.disk_missing",
+	compliance.FindingDiskEnough:       "compliance.finding.disk_enough",
+	compliance.FindingDiskLow:          "compliance.finding.disk_low",
+	compliance.FindingSettingsMissing:  "compliance.finding.settings_missing",
+	compliance.FindingSettingsMatch:    "compliance.finding.settings_match",
+	compliance.FindingSettingsDiffer:   "compliance.finding.settings_differ",
+	compliance.FindingJobsMissing:      "compliance.finding.jobs_missing",
+	compliance.FindingJobsEnabled:      "compliance.finding.jobs_enabled",
+	compliance.FindingJobsDisabled:     "compliance.finding.jobs_disabled",
+	compliance.FindingUnknownRule:      "compliance.finding.unknown_rule",
+}
+
+func init() {
+	funcs["complianceRuleLabel"] = func(kind compliance.RuleKind) localizedText {
+		return localized(complianceRuleTextIDs[kind].label)
+	}
+	funcs["complianceRuleHelp"] = func(kind compliance.RuleKind) localizedText {
+		return localized(complianceRuleTextIDs[kind].help)
+	}
+	funcs["complianceRuleBound"] = complianceRuleBound
+	funcs["complianceActionLabel"] = func(kind compliance.ActionKind) localizedText {
+		return localized(complianceActionTextIDs[kind].label)
+	}
+	funcs["complianceActionEffect"] = func(kind compliance.ActionKind) localizedText {
+		return localized(complianceActionTextIDs[kind].effect)
+	}
+	funcs["complianceActionHelp"] = func(kind compliance.ActionKind) localizedText {
+		return localized(complianceActionTextIDs[kind].help)
+	}
+	funcs["complianceActionState"] = func(state compliance.ActionState) localizedText {
+		return localized(complianceActionStateTextIDs[state])
+	}
+	funcs["complianceGrace"] = complianceGraceText
+	funcs["complianceReviewGrace"] = complianceReviewGraceText
+	funcs["complianceFinding"] = complianceFindingText
+	funcs["complianceDevices"] = complianceDeviceCount
+}
+
+// complianceRuleBound is a rule's threshold in the words next to its name,
+// or nil for a rule that takes none.
+func complianceRuleBound(rule compliance.Rule) displayText {
+	switch rule.Kind {
+	case compliance.RuleCheckinMaxAge:
+		return localized("compliance.rule.checkin_max_age.bound", rule.MaxAgeSeconds)
+	case compliance.RuleAgentVersion:
+		return localized("compliance.rule.agent_version.bound", rule.AgentVersion)
+	case compliance.RuleDiskFreeMinPercent:
+		return localized("compliance.rule.disk_free_min_percent.bound", rule.MinFreePercent)
+	}
+	return nil
+}
+
+// complianceFindingText words what one rule found, from the finding and the
+// values it compared.
+func complianceFindingText(result operator.ComplianceRuleResult) localizedText {
+	id, rule := complianceFindingTextIDs[result.Finding], result.Rule
+	switch result.Finding {
+	case compliance.FindingCheckinFresh, compliance.FindingCheckinStale:
+		return localized(id, result.Observed, rule.MaxAgeSeconds)
+	case compliance.FindingDiskEnough, compliance.FindingDiskLow:
+		return localized(id, result.Observed, rule.MinFreePercent)
+	case compliance.FindingVersionMatches, compliance.FindingVersionMissing, compliance.FindingVersionMalformed:
+		return localized(id, rule.AgentVersion)
+	case compliance.FindingVersionDiffers:
+		return localized(id, result.ReportedVersion, rule.AgentVersion)
+	}
+	return localized(id)
+}
+
+// complianceDeviceCount is a number of devices in the review headings.
+func complianceDeviceCount(n int) localizedText {
+	if n == 1 {
+		return localized("compliance.devices.one")
+	}
+	return localized("compliance.devices.other", n)
+}
+
+func complianceScopeText(scope compliance.Scope) localizedText {
+	if scope == compliance.ScopeChannel {
+		return localized("compliance.scope.channel")
+	}
+	return localized("compliance.scope.machine")
 }
 
 // complianceRuleChoices is the publish form's vocabulary. It is derived from
@@ -96,25 +209,18 @@ type complianceAssignmentReviewPage struct {
 func complianceRuleChoices() []complianceRuleChoice {
 	out := make([]complianceRuleChoice, 0, len(compliance.RuleKinds()))
 	for _, kind := range compliance.RuleKinds() {
-		choice := complianceRuleChoice{Kind: kind, Label: compliance.RuleLabel(kind)}
+		choice := complianceRuleChoice{Kind: kind}
 		switch kind {
 		case compliance.RuleCheckinMaxAge:
-			choice.Field, choice.Unit = "max_age_seconds", "秒"
+			choice.Field = "max_age_seconds"
 			choice.Min, choice.Max = compliance.MinCheckinMaxAgeSeconds, compliance.MaxCheckinMaxAgeSeconds
 			choice.Default = 900
-			choice.Help = "距離上次報到超過這個秒數就是不符合。"
 		case compliance.RuleAgentVersion:
 			choice.Field = "agent_version"
-			choice.Help = "回報的版本不是這一個就是不符合。"
 		case compliance.RuleDiskFreeMinPercent:
-			choice.Field, choice.Unit = "min_free_percent", "%"
+			choice.Field = "min_free_percent"
 			choice.Min, choice.Max = compliance.MinFreePercent, compliance.MaxFreePercent
 			choice.Default = 10
-			choice.Help = "剩餘空間低於這個百分比就是不符合。"
-		case compliance.RuleSettingsApplied:
-			choice.Help = "裝置回報的設定必須就是 Hub 指派的那一份。"
-		case compliance.RuleJobsEnabled:
-			choice.Help = "裝置必須回報它收工作單。"
 		}
 		out = append(out, choice)
 	}
@@ -127,12 +233,10 @@ func complianceRuleChoices() []complianceRuleChoice {
 func complianceActionChoices() []complianceActionChoice {
 	out := make([]complianceActionChoice, 0, len(compliance.ActionKinds()))
 	for _, kind := range compliance.ActionKinds() {
-		choice := complianceActionChoice{Kind: kind, Label: compliance.ActionLabel(kind),
-			Effect: compliance.ActionEffect(kind), Max: compliance.MaxGraceSeconds}
+		choice := complianceActionChoice{Kind: kind, Max: compliance.MaxGraceSeconds}
 		switch kind {
 		case compliance.ActionBlockJobs:
 			choice.Default = 3600
-			choice.Help = "連續不符合超過這個秒數，Hub 就不再把新工作單交給它；判定一恢復就自動解除。0 表示立即。"
 		}
 		out = append(out, choice)
 	}
@@ -164,28 +268,28 @@ func (s *Server) compliance(w http.ResponseWriter, r *http.Request) {
 	for _, machine := range board.Machines {
 		view.Machines = append(view.Machines, complianceMachineRow{
 			MachineID: machine.MachineID, DisplayName: machine.DisplayName,
-			Channel: machine.Channel, SourceLabel: complianceSourceLabel(machine.Source),
+			Channel: machine.Channel, SourceLabel: complianceSourceText(machine.Source),
 			PolicyID: machine.PolicyID, Revision: machine.Revision,
-			Verdict: machine.Verdict, Label: machine.VerdictLabel,
+			Verdict: machine.Verdict, Label: localized(complianceVerdictTextIDs[machine.Verdict]),
 			Results: machine.Results, Actions: machine.Actions,
 			ReportedAt: machine.ReportedAt,
 			Tone:       complianceVerdictTone(machine.Verdict),
 		})
 	}
 	s.render(w, r, "compliance.html", page{
-		Title: "裝置合規性", Nav: "machines-compliance",
+		TitleText: localized("compliance.heading"), Nav: "machines-compliance",
 		Now: now.Local().Format("2006-01-02 15:04"), Compliance: view,
 	})
 }
 
-func complianceSourceLabel(source compliance.Source) string {
+func complianceSourceText(source compliance.Source) localizedText {
 	switch source {
 	case compliance.SourceMachine:
-		return "裝置指派"
+		return localized("compliance.source.machine")
 	case compliance.SourceChannel:
-		return "通道指派"
+		return localized("compliance.source.channel")
 	default:
-		return "未指派"
+		return localized("compliance.not_assigned")
 	}
 }
 
@@ -277,22 +381,41 @@ func compliancePoliciesCarryActions(policies []store.CompliancePolicySummary) bo
 	return false
 }
 
-// complianceGraceWords is the grace period in the words next to the action.
-// Seconds are what the form takes; they are not what an operator reads.
-func complianceGraceWords(seconds int) string {
+// complianceGraceText is the grace period in the words next to the action on
+// the board. Seconds are what the form takes; they are not what an operator
+// reads.
+func complianceGraceText(seconds int) localizedText {
 	if seconds <= 0 {
-		return "立即生效"
+		return localized("compliance.grace.now")
 	}
+	return localized("compliance.grace.after", complianceGraceLength(seconds))
+}
+
+// complianceReviewGraceText is the grace period as a review page states it.
+func complianceReviewGraceText(seconds int) localizedText {
+	if seconds <= 0 {
+		return localized("compliance.review.grace.now")
+	}
+	return localized("compliance.review.grace.after", complianceGraceLength(seconds))
+}
+
+// complianceGraceLength is a grace period in the largest unit that divides
+// it evenly.
+func complianceGraceLength(seconds int) localizedText {
 	d := time.Duration(seconds) * time.Second
 	switch {
+	case d == 24*time.Hour:
+		return localized("compliance.length.day")
 	case d%(24*time.Hour) == 0:
-		return fmt.Sprintf("連續 %d 天後生效", int(d/(24*time.Hour)))
+		return localized("time.days", int(d/(24*time.Hour)))
+	case d == time.Hour:
+		return localized("compliance.length.hour")
 	case d%time.Hour == 0:
-		return fmt.Sprintf("連續 %d 小時後生效", int(d/time.Hour))
+		return localized("time.whole_hours", int(d/time.Hour))
 	case d%time.Minute == 0:
-		return fmt.Sprintf("連續 %d 分鐘後生效", int(d/time.Minute))
+		return localized("time.minutes", int(d/time.Minute))
 	default:
-		return fmt.Sprintf("連續 %d 秒後生效", seconds)
+		return localized("time.seconds", seconds)
 	}
 }
 
@@ -338,7 +461,7 @@ func (s *Server) previewCompliancePolicy(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "compliance_policy_review.html", page{
-		Title: "確認合規性原則", Nav: "machines-compliance",
+		TitleText: localized("compliance.policy_review.title"), Nav: "machines-compliance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		CompliancePolicyReview: &compliancePolicyReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
@@ -403,11 +526,11 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.render(w, r, "compliance_assignment_review.html", page{
-		Title: "確認合規性指派", Nav: "machines-compliance",
+		TitleText: localized("compliance.assignment_review.title"), Nav: "machines-compliance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		ComplianceAssignmentReview: &complianceAssignmentReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
-			ScopeLabel: preview.ScopeLabel,
+			ScopeLabel: complianceScopeText(preview.Scope),
 		},
 	})
 }

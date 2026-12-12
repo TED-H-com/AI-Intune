@@ -31,10 +31,10 @@ func TestDefaultAICLIsPreviewAndPublishFromTheProfilesPage(t *testing.T) {
 		t.Fatalf("profiles page has no Default AI CLIs action:\n%s", profilesPage)
 	}
 
-	preview := postForm(t, s, "/apps/profiles/default-preview", url.Values{"reason": {"pin the default AI CLIs"}})
+	preview := postFormInLanguage(t, s, "/apps/profiles/default-preview", url.Values{"reason": {"pin the default AI CLIs"}}, "zh-Hant")
 	body := preview.Body.String()
 	if preview.Code != http.StatusOK || !strings.Contains(body, "確認 Default AI CLIs") ||
-		!strings.Contains(body, "Publish Default AI CLIs") {
+		!strings.Contains(body, "發布 Default AI CLIs") {
 		t.Fatalf("preview status=%d body=%s", preview.Code, body)
 	}
 	for _, want := range []string{
@@ -60,7 +60,7 @@ func TestDefaultAICLIsPreviewAndPublishFromTheProfilesPage(t *testing.T) {
 	}
 
 	form.Set("confirm_profile_set", operator.DefaultProfileSetID)
-	published := postForm(t, s, "/apps/profiles/default", form)
+	published := postFormInLanguage(t, s, "/apps/profiles/default", form, "zh-Hant")
 	result := published.Body.String()
 	if published.Code != http.StatusOK || !strings.Contains(result, "Default AI CLIs 已發布") ||
 		!strings.Contains(result, `href="/apps?view=assignments"`) {
@@ -104,7 +104,7 @@ func TestDefaultAICLIsPreviewNamesMissingArtifactsWithoutAPublishForm(t *testing
 	dir := t.TempDir()
 	standardfixture.ClaudeCode(t, dir, "2.0.10")
 	s.SetArtifactsDir(dir)
-	preview := postForm(t, s, "/apps/profiles/default-preview", url.Values{"reason": {"pin the default AI CLIs"}})
+	preview := postFormInLanguage(t, s, "/apps/profiles/default-preview", url.Values{"reason": {"pin the default AI CLIs"}}, "zh-Hant")
 	body := preview.Body.String()
 	if preview.Code != http.StatusOK || !strings.Contains(body, "Store 缺少 artifact") ||
 		!strings.Contains(body, `href="/apps?view=fetch"`) {

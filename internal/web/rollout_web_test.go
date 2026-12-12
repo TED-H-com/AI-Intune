@@ -972,7 +972,7 @@ func writeWebCatalogArtifact(t *testing.T, dir, version string, body []byte, wit
 func TestAppsShowsUnknownForMachineWithoutObservation(t *testing.T) {
 	s, st := newServer(t)
 	_ = enroll(t, st, "sampleagent1", time.Now().UTC())
-	body := get(t, s, "/apps?view=openclaw")
+	body := getInLanguage(t, s, "/apps?view=openclaw", "zh-Hant")
 	section := sectionOf(t, body, "OpenClaw", "偵測規則")
 	if !strings.Contains(section, "sampleagent1") || !strings.Contains(section, "未知") {
 		t.Fatalf("Apps 沒把未觀測機器顯示成未知：%s", section)
@@ -1036,7 +1036,7 @@ func TestAppsTreatsUntrustedObservedTextAsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := get(t, s, "/apps?view=openclaw")
+	body := getInLanguage(t, s, "/apps?view=openclaw", "zh-Hant")
 	if strings.Contains(body, oversized) || strings.Contains(body, "private-release") {
 		t.Fatalf("Apps reflected untrusted observed text: %s", body)
 	}

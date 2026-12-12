@@ -168,7 +168,7 @@ example.com/cap/clawctl-admin
 |---|---|
 | `view` | Prometheus `GET /metrics`（plain text；沒有 grant 回 403）；所有已註冊的 HTML/CSV `GET`；管理中心導覽語言的同源 form `POST`（唯一歸為 `view` 的 unsafe route）；operator Machines／Jobs／Deployments／Artifacts list/detail、Store packages、Profiles、job evidence、machine evidence、artifact-fetch operation list/detail、Updates／Audit／Changes／Reports 落地頁、每日早報預覽與單機事件時間軸（含 CSV 匯出）、資料揭露面與單機留存量（含 CSV 匯出）／Tailnet／Retention read、註冊上限 read、軟體清查（含 CSV 匯出）、machine-channel、machine-lifecycle、pending enrollment-ticket metadata 與 verifier registry list/detail、disk-clean summaries `GET` |
 | `operate` | Connect BAT；開啟終端；終端頁；終端連線；deployment Continue/Retry 與 skip failed batch、noop diagnostic 的 Web／JSON preview/apply；派工（指名 verifier 驗某一張工作單）的 Web／JSON preview/apply |
-| `admin` | enroll-ticket create／pending-ticket revoke、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 JSON preview/apply（目前沒有 Web 入口）；disk-clean profile、dry-run、canary、continue 與 abandon 的 Web 與 JSON preview/apply（維護頁只讀） |
+| `admin` | enroll-ticket create／pending-ticket revoke、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 Web（租用戶管理 > 驗證者）與 JSON preview/apply；disk-clean profile、dry-run、canary、continue 與 abandon 的 Web 與 JSON preview/apply（維護頁只讀） |
 
 此 Tailscale surface 不含另列於 [API-SURFACE.md](API-SURFACE.md) 的 6 條公開 account operations；包含新的 Admin keyed-installer download。
 
@@ -835,7 +835,7 @@ in an elevated PowerShell session under the intended agent account. The public
 `GET /join.ps1` script templates the same HTTPS Hub URL and prints the join code,
 approval page and expiry. Download it first to pass `-Hub`, `-LogFile` (default
 `%ProgramData%\clawctl\join.log`) or `-JobsEnabled`. Windows defaults to
-monitor-only (`jobs_enabled=false`) and installs a user logon scheduled task.
+monitor-only (`jobs_enabled=false`) and installs a scheduled task that starts at boot.
 It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked

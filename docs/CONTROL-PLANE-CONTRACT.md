@@ -489,10 +489,11 @@ Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 contr
 unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
 選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；
 都沒有就是英文。回應帶 `Content-Language` 與 `Vary: Cookie, Accept-Language`。兩種語系都涵蓋
-product bar、workload/resource navigation、breadcrumb、document title 與裝置註冊流程（註冊頁、
-開票預覽、票證頁、註冊上限確認、裝置篩選），字串來自 `internal/web/locale_catalog.go` 的訊息
-目錄，每個 key 都有兩種語言。其他頁的證據與動作文案仍以 `lang="zh-Hant"` 明確標示（只用英文
-寫成的頁面標 `lang="en"`），直到該內容完成逐句契約翻譯。
+product bar、workload/resource navigation、breadcrumb 與 document title。主要內容也跟隨請求語系
+的頁面，登記在 `internal/web/locale.go` 的 `localizedTemplates`；這些頁面的每個字都來自
+`internal/web/locale_catalog.go` 的訊息目錄，每個 key 都有兩種語言，測試會擋下直接寫進這些
+樣板的文字。其他頁的證據與動作文案仍以 `lang="zh-Hant"` 明確標示（只用英文寫成、登記在
+`englishTemplates` 的頁面標 `lang="en"`），直到該頁完成逐句契約翻譯並登記進 `localizedTemplates`。
 
 Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
 operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub
@@ -1222,7 +1223,7 @@ in an elevated PowerShell session under the intended agent account. The public
 `GET /join.ps1` script templates the same HTTPS Hub URL and prints the join code,
 approval page and expiry. Download it first to pass `-Hub`, `-LogFile` (default
 `%ProgramData%\clawctl\join.log`) or `-JobsEnabled`. Windows defaults to
-monitor-only (`jobs_enabled=false`) and installs a user logon scheduled task.
+monitor-only (`jobs_enabled=false`) and installs a scheduled task that starts at boot.
 It uses the approval's one-time enrollment token, verifies the approved SHA-256,
 rejects archive traversal/links, and deletes temporary secrets. Windows joins
 use public HTTPS without configuring Tailscale; Linux-only jobs remain blocked
