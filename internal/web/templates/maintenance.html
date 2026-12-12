@@ -66,9 +66,9 @@
 <p class="empty">尚無還原演練 operation。</p>
 {{end}}
 
-<h2>磁碟清理</h2>
+<h2 id="disk-clean" class="section-anchor">磁碟清理</h2>
 <div class="panel">
-  <p>這一節唯讀。判決依機器回報的磁碟觀測；attention 欄是腳本提示，不影響判決。發布、預覽執行與 canary 請用 clawctl-operator。</p>
+  <p>這一節唯讀。判決依機器回報的磁碟觀測；attention 欄是腳本提示，不影響判決。發布、預覽執行、金絲雀、繼續與放棄在<a href="/tenant/disk-clean">磁碟清理</a>頁。</p>
   {{if $m.DiskClean}}
   <table><thead><tr><th>機器</th><th>判決</th><th>過期</th><th>摘要相符</th><th>磁碟</th><th>attention</th><th>root 摘要</th></tr></thead><tbody>
   {{range $m.DiskClean}}<tr>

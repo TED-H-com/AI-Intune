@@ -1,0 +1,105 @@
+{{define "disk_clean.html"}}{{template "head" .}}
+{{$v := .DiskClean}}
+<div class="page-heading">
+  <div>
+    <h1>{{$.Locale.T "diskclean.heading"}}</h1>
+    <p>{{$.Locale.T "diskclean.summary"}} <a href="/tenant/maintenance#disk-clean">{{$.Locale.T "diskclean.results_link"}}</a></p>
+  </div>
+  {{if $v.Publish}}<div class="command-bar" aria-label="{{$.Locale.T "diskclean.page_actions"}}">
+    <a class="button" href="#publish">{{$.Locale.T "diskclean.publish.heading"}}</a>
+  </div>{{end}}
+</div>
+
+<h2 id="rollouts" class="section-anchor">{{$.Locale.T "diskclean.rollouts"}}</h2>
+{{if $v.Rollouts}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "diskclean.rollouts"}}" tabindex="0">
+  <table>
+    <thead><tr><th>{{$.Locale.T "diskclean.column.rollout"}}</th><th>{{$.Locale.T "diskclean.column.scope"}}</th><th>{{$.Locale.T "diskclean.column.revision"}}</th><th>{{$.Locale.T "diskclean.column.state"}}</th><th>{{$.Locale.T "diskclean.column.canary"}}</th><th>{{$.Locale.T "diskclean.column.machines"}}</th><th>{{$.Locale.T "diskclean.column.updated"}}</th></tr></thead>
+    <tbody>{{range $v.Rollouts}}
+    <tr>
+      <td class="mono">{{short .RolloutID 12}}</td>
+      <td>{{$.Locale.Text .Scope}}</td>
+      <td>{{.Revision}}</td>
+      <td><span class="{{.StateClass}}">{{$.Locale.Text .StateText}}</span>{{if .RunningJobs}}<br><span class="small dim">{{$.Locale.T "diskclean.rollout.running" .RunningJobs}}</span>{{end}}</td>
+      <td>{{.Canary}}</td>
+      <td>{{.Targets}}</td>
+      <td class="small dim">{{.Updated}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+</div>
+{{if $.Access.CanAdmin}}{{range $v.Rollouts}}{{if .CanAbandon}}
+<div class="panel" id="rollout-{{.RolloutID}}">
+  <h3>{{$.Locale.T "diskclean.rollout.actions" (short .RolloutID 12) .StateText}}</h3>
+  <p>{{if .CanContinue}}{{if eq .Targets 1}}{{$.Locale.T "diskclean.rollout.continue_finish_hint"}}{{else}}{{$.Locale.T "diskclean.rollout.continue_hint" (minus .Targets 1)}}{{end}}{{else}}{{$.Locale.T "diskclean.rollout.abandon_hint"}}{{end}}</p>
+  <form class="action-form" method="post" action="/tenant/disk-clean/rollouts/{{.RolloutID}}/abandonment-preview">
+    <label><span class="field-label">{{$.Locale.T "diskclean.reason"}}</span>
+      <input type="text" name="reason" autocomplete="off" required aria-required="true">
+    </label>
+    {{if .CanContinue}}<button type="submit" formaction="/tenant/disk-clean/rollouts/{{.RolloutID}}/continuation-preview">{{$.Locale.T "diskclean.continue.preview"}}</button>{{end}}
+    <button type="submit" class="secondary">{{$.Locale.T "diskclean.abandon.preview"}}</button>
+  </form>
+</div>
+{{end}}{{end}}{{end}}
+{{else}}
+<div class="panel"><p class="empty">{{$.Locale.T "diskclean.rollouts.empty"}}</p></div>
+{{end}}
+
+<h2 id="revisions" class="section-anchor">{{$.Locale.T "diskclean.revisions"}}</h2>
+{{range $v.Revisions}}
+<section class="panel" aria-label="{{$.Locale.Text .Scope}}">
+  <div class="panel-title"><h3>{{$.Locale.T "diskclean.revision.heading" .Scope .Revision}}</h3>{{if $v.Publish}}<a href="/tenant/disk-clean?edit={{.ScopeKey}}#publish">{{$.Locale.T "diskclean.revision.edit"}}</a>{{end}}</div>
+  <dl class="facts">
+    <dt>{{$.Locale.T "diskclean.revision.mode"}}</dt><dd>{{$.Locale.Text .Mode.Text}}</dd>
+    <dt>{{$.Locale.T "diskclean.revision.config_digest"}}</dt><dd class="mono">{{.ConfigDigest}}</dd>
+    <dt>{{$.Locale.T "diskclean.revision.published"}}</dt><dd>{{$.Locale.T "diskclean.revision.published_by" .Published .PublishedBy}}</dd>
+    {{if .OpenRolloutID}}<dt>{{$.Locale.T "diskclean.revision.open_rollout"}}</dt><dd class="mono">{{short .OpenRolloutID 12}}</dd>{{end}}
+  </dl>
+  {{if .Targets}}
+  <table>
+    <thead><tr><th>{{$.Locale.T "diskclean.column.machine"}}</th><th>{{$.Locale.T "diskclean.column.dry_run"}}</th></tr></thead>
+    <tbody>{{range .Targets}}<tr><td>{{.DisplayName}}</td><td>{{if .DryRunPassed}}<span class="st green">{{$.Locale.T "diskclean.dry_run.passed"}}</span>{{else}}<span class="dim">{{$.Locale.T "diskclean.dry_run.none"}}</span>{{end}}</td></tr>{{end}}</tbody>
+  </table>
+  {{else}}
+  <p class="empty">{{$.Locale.T "diskclean.revision.no_targets"}}</p>
+  {{end}}
+  {{if and $v.Publish .Targets}}
+  <form class="disk-form" method="post" action="/tenant/disk-clean/dry-run-preview">
+    <input type="hidden" name="scope_type" value="{{.ScopeType}}"><input type="hidden" name="scope_id" value="{{.ScopeID}}"><input type="hidden" name="revision" value="{{.Revision}}">
+    <fieldset><legend>{{$.Locale.T "diskclean.dry_run.machines"}}</legend><div class="checkbox-row">{{range .Targets}}<label><input type="checkbox" name="machine_id" value="{{.MachineID}}" checked>{{.DisplayName}}</label>{{end}}</div></fieldset>
+    <label><span class="field-label">{{$.Locale.T "diskclean.reason"}}</span><input type="text" name="reason" autocomplete="off" required aria-required="true"></label>
+    <button type="submit" class="secondary">{{$.Locale.T "diskclean.dry_run.preview"}}</button>
+  </form>
+  {{if and .Passed (not .OpenRolloutID)}}
+  <form class="disk-form" method="post" action="/tenant/disk-clean/canary-preview">
+    <input type="hidden" name="scope_type" value="{{.ScopeType}}"><input type="hidden" name="scope_id" value="{{.ScopeID}}"><input type="hidden" name="revision" value="{{.Revision}}">
+    <fieldset><legend>{{$.Locale.T "diskclean.canary.machine"}}</legend><div class="checkbox-row">{{range $i, $m := .Passed}}<label><input type="radio" name="canary_machine_id" value="{{$m.MachineID}}" required{{if eq $i 0}} checked{{end}}>{{$m.DisplayName}}</label>{{end}}</div></fieldset>
+    {{if gt (len .Passed) 1}}<fieldset><legend>{{$.Locale.T "diskclean.canary.machines"}}</legend><div class="checkbox-row">{{range .Passed}}<label><input type="checkbox" name="machine_id" value="{{.MachineID}}" checked>{{.DisplayName}}</label>{{end}}</div></fieldset>{{end}}
+    <label><span class="field-label">{{$.Locale.T "diskclean.reason"}}</span><input type="text" name="reason" autocomplete="off" required aria-required="true"></label>
+    <button type="submit" class="secondary">{{$.Locale.T "diskclean.canary.preview"}}</button>
+  </form>
+  {{end}}
+  {{end}}
+</section>
+{{else}}
+<div class="panel"><p class="empty">{{$.Locale.T "diskclean.revisions.empty"}}</p></div>
+{{end}}
+
+{{with $v.Publish}}
+<h2 id="publish" class="section-anchor">{{$.Locale.T "diskclean.publish.heading"}}</h2>
+<div class="panel">
+  <form class="disk-form" method="post" action="/tenant/disk-clean/profile-preview">
+    <label><span class="field-label">{{$.Locale.T "diskclean.column.scope"}}</span>
+      <select name="scope" required>{{range .Scopes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{$.Locale.Text .Label}}</option>{{end}}</select>
+    </label>
+    <label><span class="field-label">{{$.Locale.T "diskclean.publish.profile"}}</span>
+      <textarea name="profile" class="mono" rows="18" spellcheck="false" required aria-required="true">{{.Profile}}</textarea>
+    </label>
+    <label><span class="field-label">{{$.Locale.T "diskclean.reason"}}</span><input type="text" name="reason" autocomplete="off" required aria-required="true"></label>
+    <button type="submit">{{$.Locale.T "diskclean.publish.preview"}}</button>
+  </form>
+  <p class="small dim">{{$.Locale.T "diskclean.publish.summary"}}</p>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

@@ -26,13 +26,17 @@ const (
 // localizedTemplates are the page templates whose every visible string comes
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
-	"action.html":                  true,
-	"dashboard.html":               true,
-	"enrollment.html":              true,
-	"enrollment_preview.html":      true,
-	"enrollment_limit_review.html": true,
-	"revoke_token_preview.html":    true,
-	"token.html":                   true,
+	"action.html":                    true,
+	"dashboard.html":                 true,
+	"disk_clean.html":                true,
+	"disk_clean_profile_review.html": true,
+	"disk_clean_rollout_review.html": true,
+	"disk_clean_target_review.html":  true,
+	"enrollment.html":                true,
+	"enrollment_preview.html":        true,
+	"enrollment_limit_review.html":   true,
+	"revoke_token_preview.html":      true,
+	"token.html":                     true,
 }
 
 // englishTemplates are the page templates written only in English. Their main
@@ -525,6 +529,7 @@ var traditionalNavigationTexts = map[string]string{
 	"Disk alerts": "磁碟警示", "Approvals": "核准", "Certificates": "憑證",
 	"Checks / 檢查": "檢查", "Host readiness": "整備檢查", "Sign-ins": "登入狀態",
 	"Channels": "通知管道", "Secrets": "密鑰管理", "Attention / Loops": "待處理事項",
+	"Disk cleanup": "磁碟清理",
 	"Set up disabled schedules / 建立停用排程": "建立停用排程",
 }
 

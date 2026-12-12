@@ -1097,6 +1097,8 @@ func actionNav(back string) string {
 		return "deployments-detail"
 	case strings.HasPrefix(back, "/jobs/"):
 		return "jobs-detail"
+	case back == diskCleanBack:
+		return "tenant-disk-clean"
 	case back == diskPoliciesBack:
 		return "tenant-disk-policies"
 	case back == diskApprovalsBack:
@@ -1118,6 +1120,8 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.device")
 	case strings.HasPrefix(back, "/deployments/"):
 		return localized("action.back.deployment")
+	case back == diskCleanBack:
+		return localized("diskclean.back")
 	case back == "/" || strings.HasPrefix(back, "/?"):
 		return localized("action.back.overview")
 	case back == "/tenant/maintenance":
