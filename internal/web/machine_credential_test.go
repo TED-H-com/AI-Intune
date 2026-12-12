@@ -70,7 +70,7 @@ func TestRotatingFromTheConsoleAsksTheAgentAndShowsTheWait(t *testing.T) {
 	}
 	panel := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, "en"))
 	if !strings.Contains(panel, "Rotation waiting for an Agent update") ||
-		!strings.Contains(panel, "Update the Agent on this machine.") ||
+		!strings.Contains(panel, "Update the Agent on this device.") ||
 		strings.Contains(panel, `/credential-rotation-preview"`) {
 		t.Fatalf("panel after rotation:\n%s", panel)
 	}
@@ -119,13 +119,13 @@ func TestRevokingFromTheConsoleNeedsTheNameAndShowsTheTypedState(t *testing.T) {
 		t.Fatalf("apply=%d body=%s", apply.Code, apply.Body.String())
 	}
 	english := getInLanguage(t, s, "/machines/"+id, "en")
-	if !strings.Contains(english, `<span class="st red">Credential revoked</span> The Agent on this machine is refused.`) {
+	if !strings.Contains(english, `<span class="st red">Credential revoked</span> The Agent on this device is refused.`) {
 		t.Fatalf("machine page does not show the revoked state:\n%s", agentCredentialPanel(english))
 	}
 	panel := agentCredentialPanel(english)
 	if strings.Contains(panel, "<form") || !strings.Contains(panel, "Revoked ") ||
 		!strings.Contains(panel, "Rotate Agent credential") ||
-		!strings.Contains(panel, "Enroll the machine with a new enrollment ticket.") {
+		!strings.Contains(panel, "Enroll the device with a new enrollment ticket.") {
 		t.Fatalf("panel after revocation:\n%s", panel)
 	}
 	if chinese := getInLanguage(t, s, "/machines/"+id, "zh-Hant"); !strings.Contains(chinese, "憑證已撤銷") {

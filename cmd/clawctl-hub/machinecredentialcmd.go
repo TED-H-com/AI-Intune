@@ -27,7 +27,7 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 		fmt.Fprintln(errOut, "Usage: "+machineCredentialUsage)
 		fmt.Fprintln(errOut, "  Without --rotate or --revoke, shows the Agent credential state.")
 		fmt.Fprintln(errOut, "  --rotate: the Agent gets a new credential at its next check-in; the current one stops working shortly after.")
-		fmt.Fprintln(errOut, "  --revoke: the Agent is refused from now on; enrolling with a new ticket manages the machine again. Needs --confirm-name.")
+		fmt.Fprintln(errOut, "  --revoke: the Agent is refused from now on; enrolling with a new ticket manages the device again. Needs --confirm-name.")
 		fs.PrintDefaults()
 	}
 	machine := fs.String("machine", "", "machine_id")
@@ -119,7 +119,7 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 		}
 		writeMachineCredentialStatus(out, preview.Credential)
 		if action == operator.AgentCredentialActionRevoke {
-			fmt.Fprintln(out, "Revoking refuses the Agent from now on. The registry entry and its history stay; enrolling with a new ticket manages the machine again.")
+			fmt.Fprintln(out, "Revoking refuses the Agent from now on. The registry entry and its history stay; enrolling with a new ticket manages the device again.")
 		} else {
 			fmt.Fprintf(out, "Rotating gives the Agent a new credential at its next check-in; the current one keeps working for %d minutes after the Agent first uses the new one.\n",
 				int(store.AgentCredentialOverlap/time.Minute))
@@ -160,7 +160,7 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 		fmt.Fprintf(out, "%s (machine %s): Agent credential revoked. To manage it again, enroll it with a new enrollment ticket.\n",
 			result.DisplayName, result.MachineID)
 	case store.AgentCredentialRotationWaitingAgent:
-		fmt.Fprintf(out, "%s (machine %s): rotation requested. The latest check-in came from an Agent that cannot rotate yet; update the Agent on this machine.\n",
+		fmt.Fprintf(out, "%s (machine %s): rotation requested. The latest check-in came from an Agent that cannot rotate yet; update the Agent on this device.\n",
 			result.DisplayName, result.MachineID)
 	default:
 		fmt.Fprintf(out, "%s (machine %s): rotation requested. The Agent switches at its next check-in.\n",
@@ -195,6 +195,6 @@ func writeMachineCredentialStatus(out io.Writer, status operatorclient.AgentCred
 	writeTime("previous credential works until", status.PreviousValidUntil)
 	writeTime("revoked", status.RevokedAt)
 	if status.Retired {
-		fmt.Fprintln(out, "This machine is retired.")
+		fmt.Fprintln(out, "This device is retired.")
 	}
 }

@@ -433,8 +433,8 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		{MachineActionRevokeEnrollToken, "Revoke enrollment ticket", "Invalidates the unused enrollment ticket. The registry entry and issued agent credentials stay unchanged."},
 		{MachineActionRetire, "Retire", "Removes the device from the device total and rejects its agent. The registry entry, history, channel, and credentials are kept."},
 		{MachineActionRestore, "Restore management", "Returns the device to the device total and accepts its agent again. History from while it was retired is kept."},
-		{MachineActionRotateCredential, "Rotate Agent credential", "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The machine keeps reporting."},
-		{MachineActionRevokeCredential, "Revoke Agent credential", "The Agent is refused from now on. The registry entry and its history stay; enrolling with a new ticket manages the machine again."},
+		{MachineActionRotateCredential, "Rotate Agent credential", "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The device keeps reporting."},
+		{MachineActionRevokeCredential, "Revoke Agent credential", "The Agent is refused from now on. The registry entry and its history stay; enrolling with a new ticket manages the device again."},
 	}
 	covered := make(map[MachineActionKind]bool, len(wants))
 	for _, want := range wants {
@@ -469,9 +469,9 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		{MachineActionBlockerNoConnectAddress, "Wait for the agent to report the bat-server listening address."},
 		{MachineActionBlockerTerminalNotLinked, "Check that the agent and bat-server are running on this device."},
 		{MachineActionBlockerTerminalLimitReached, "Close one of the terminal tabs first."},
-		{MachineActionBlockerCredentialUnavailable, "Enroll the machine with a new enrollment ticket."},
+		{MachineActionBlockerCredentialUnavailable, "Enroll the device with a new enrollment ticket."},
 		{MachineActionBlockerCredentialRotationPending, "Wait for the Agent's next check-in."},
-		{MachineActionBlockerCredentialRotationNeedsAgent, "Update the Agent on this machine."},
+		{MachineActionBlockerCredentialRotationNeedsAgent, "Update the Agent on this device."},
 	}
 	for _, want := range wants {
 		t.Run(string(want.blocker), func(t *testing.T) {

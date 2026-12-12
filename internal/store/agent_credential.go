@@ -77,12 +77,12 @@ const (
 	agentCredentialVersion          = "v1"
 	agentCredentialRotateReplay     = "the rotation was not requested again"
 	agentCredentialRevokeReplay     = "the credential was not revoked again"
-	agentCredentialUnavailableText  = "This machine has no working credential to change. To manage it again, enroll it with a new enrollment ticket."
-	agentCredentialPendingText      = "A rotation is already waiting for this machine's Agent."
-	agentCredentialRetiredText      = "This machine is retired. Unretire it before rotating its credential."
-	agentCredentialMismatchText     = "The confirmation name does not match the machine's display name. Preview again."
+	agentCredentialUnavailableText  = "This device has no working credential to change. To manage it again, enroll it with a new enrollment ticket."
+	agentCredentialPendingText      = "A rotation is already waiting for this device's Agent."
+	agentCredentialRetiredText      = "This device is retired. Restore management before rotating its credential."
+	agentCredentialMismatchText     = "The confirmation name does not match the device's display name. Preview again."
 	agentCredentialPreviewNeedText  = "preview_digest is required. Preview again."
-	agentCredentialPreviewStaleText = "The machine's credential changed after the preview. Preview again."
+	agentCredentialPreviewStaleText = "The device's credential changed after the preview. Preview again."
 	agentCredentialReasonText       = "reason is required, cannot start or end with spaces, and must be at most 500 characters."
 )
 
@@ -728,7 +728,7 @@ func (s *Store) applyAgentCredential(req OperatorAgentCredentialRequest, action 
 			return OperatorAgentCredentialResult{}, fmt.Errorf("store: record credential revocation: %w", err)
 		}
 		result.State = AgentCredentialRevoked
-		audit.Detail = "Revoked the machine credential. The Agent is refused from now on; enrolling with a new ticket manages the machine again."
+		audit.Detail = "Revoked the Agent credential. The Agent is refused from now on; enrolling with a new ticket manages the device again."
 	}
 	raw, err := json.Marshal(result)
 	if err != nil {

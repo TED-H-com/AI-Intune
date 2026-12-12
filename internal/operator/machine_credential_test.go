@@ -66,7 +66,7 @@ func TestAWaitingRotationSaysWhetherTheAgentCanTakeIt(t *testing.T) {
 	}
 	rotate := actionIn(t, catalogueOf(t, service, machineID, now, allGrants()), MachineActionRotateCredential)
 	if rotate.Available || rotate.Blocker != MachineActionBlockerCredentialRotationNeedsAgent ||
-		rotate.NextStep != "Update the Agent on this machine." {
+		rotate.NextStep != "Update the Agent on this device." {
 		t.Fatalf("rotate=%+v", rotate)
 	}
 
@@ -98,8 +98,8 @@ func TestARevokedCredentialLeavesNothingToRotateOrRevoke(t *testing.T) {
 	for _, kind := range []MachineActionKind{MachineActionRotateCredential, MachineActionRevokeCredential} {
 		action := actionIn(t, catalogue, kind)
 		if action.Available || action.Blocker != MachineActionBlockerCredentialUnavailable ||
-			action.NextStep != "Enroll the machine with a new enrollment ticket." ||
-			len(action.Situation) < len("This machine's Agent credential was revoked at ") {
+			action.NextStep != "Enroll the device with a new enrollment ticket." ||
+			len(action.Situation) < len("This device's Agent credential was revoked at ") {
 			t.Fatalf("%s=%+v", kind, action)
 		}
 	}

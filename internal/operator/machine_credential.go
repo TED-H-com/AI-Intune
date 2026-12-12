@@ -40,7 +40,7 @@ func init() {
 	machineActionOrder[MachineActionRevokeCredential] = 10
 	machineActionShapes[MachineActionRotateCredential] = machineActionShape{
 		label:       "Rotate Agent credential",
-		effect:      "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The machine keeps reporting.",
+		effect:      "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The device keeps reporting.",
 		capability:  MachineActionCapabilityAdmin,
 		surface:     MachineActionSurfaceOperatorAPI,
 		method:      "POST",
@@ -50,7 +50,7 @@ func init() {
 	}
 	machineActionShapes[MachineActionRevokeCredential] = machineActionShape{
 		label:       "Revoke Agent credential",
-		effect:      "The Agent is refused from now on. The registry entry and its history stay; enrolling with a new ticket manages the machine again.",
+		effect:      "The Agent is refused from now on. The registry entry and its history stay; enrolling with a new ticket manages the device again.",
 		capability:  MachineActionCapabilityAdmin,
 		surface:     MachineActionSurfaceOperatorAPI,
 		method:      "POST",
@@ -65,11 +65,11 @@ func init() {
 func credentialActionBlockerNextStep(blocker MachineActionBlocker) string {
 	switch blocker {
 	case MachineActionBlockerCredentialUnavailable:
-		return "Enroll the machine with a new enrollment ticket."
+		return "Enroll the device with a new enrollment ticket."
 	case MachineActionBlockerCredentialRotationPending:
 		return "Wait for the Agent's next check-in."
 	case MachineActionBlockerCredentialRotationNeedsAgent:
-		return "Update the Agent on this machine."
+		return "Update the Agent on this device."
 	default:
 		return ""
 	}
@@ -97,9 +97,9 @@ func (s *Service) credentialActionVerdicts(req MachineActionsRequest, out map[Ma
 				blocker: MachineActionBlockerRetired, situation: machineRetiredSituation(req.Lifecycle),
 			}, nil
 		case store.OperatorCodeAgentCredentialUnavailable:
-			situation := "This machine has no working Agent credential."
+			situation := "This device has no working Agent credential."
 			if status.RevokedAt != nil {
-				situation = "This machine's Agent credential was revoked at " +
+				situation = "This device's Agent credential was revoked at " +
 					status.RevokedAt.Local().Format("2006-01-02 15:04") + "."
 			}
 			return machineActionVerdict{blocker: MachineActionBlockerCredentialUnavailable, situation: situation}, nil
