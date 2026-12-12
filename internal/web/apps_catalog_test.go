@@ -173,16 +173,16 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	published := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	for _, want := range []string{
 		"openclaw-standard@1",
-		operator.ProfileStateTitle(operator.ProfileUnassigned),
-		operator.ProfileStateNextStep(operator.ProfileUnassigned),
+		zhText(t, profileStateText(operator.ProfileUnassigned).Title),
+		zhText(t, profileStateText(operator.ProfileUnassigned).NextStep),
 		"0 / 1 台",
-		operator.ProfileReportCaveat,
+		mustText(t, navigationLocaleTraditionalChinese, "apps.profile_report.caveat"),
 	} {
 		if !strings.Contains(published, want) {
 			t.Errorf("發佈之後那一頁少了 %q", want)
 		}
 	}
-	if strings.Contains(published, operator.ProfileStateTitle(operator.ProfileInUse)) {
+	if strings.Contains(published, zhText(t, profileStateText(operator.ProfileInUse).Title)) {
 		t.Errorf("一台都沒指派卻說機隊上有機器穿著這一版")
 	}
 
@@ -220,13 +220,13 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	// Assignments 那一台講得出它現在穿的是哪一版。
 	wearing := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	for _, want := range []string{
-		operator.ProfileStateTitle(operator.ProfileInUse), "1 / 1 台",
+		zhText(t, profileStateText(operator.ProfileInUse).Title), "1 / 1 台",
 	} {
 		if !strings.Contains(wearing, want) {
 			t.Errorf("指派之後 Profiles 那一頁少了 %q", want)
 		}
 	}
-	if strings.Contains(wearing, operator.ProfileStateTitle(operator.ProfileUnassigned)) {
+	if strings.Contains(wearing, zhText(t, profileStateText(operator.ProfileUnassigned).Title)) {
 		t.Errorf("已經指派了卻還說一台都沒指派")
 	}
 	worn := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=assignments", names, "zh-Hant"))
@@ -249,15 +249,15 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	}
 	retired := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
 	for _, want := range []string{
-		operator.ProfileStateTitle(operator.ProfileRetiredOnly),
-		operator.ProfileStateNextStep(operator.ProfileRetiredOnly),
+		zhText(t, profileStateText(operator.ProfileRetiredOnly).Title),
+		zhText(t, profileStateText(operator.ProfileRetiredOnly).NextStep),
 		"另有 1 台已退役仍是這一版",
 	} {
 		if !strings.Contains(retired, want) {
 			t.Errorf("退役之後那一頁少了 %q", want)
 		}
 	}
-	if strings.Contains(retired, operator.ProfileStateTitle(operator.ProfileUnassigned)) {
+	if strings.Contains(retired, zhText(t, profileStateText(operator.ProfileUnassigned).Title)) {
 		t.Errorf("退役機器身上還有這一版，卻被講成一台都沒指派")
 	}
 }
@@ -316,7 +316,7 @@ func TestTheAssignmentsPageSaysWhichMachinesWearNothing(t *testing.T) {
 	page := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=assignments", names, "zh-Hant"))
 	for _, want := range []string{
 		"bare-target", "還沒有被指派過任何 profile", "0 / 1 台身上有一份 profile",
-		"要讓其餘 1 台照一份固定的軟體集合走", operator.ProfileReportCaveat,
+		"要讓其餘 1 台照一份固定的軟體集合走", mustText(t, navigationLocaleTraditionalChinese, "apps.profile_report.caveat"),
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("那一頁少了 %q", want)

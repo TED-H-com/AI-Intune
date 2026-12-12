@@ -588,6 +588,20 @@ func TestRunArtifactFetchOperationPersistsOnlyCanonicalSafeFailure(t *testing.T)
 			wantCode: ArtifactFetchFailureIntegrityMismatch,
 		},
 		{
+			name: "unreachable source",
+			fetch: func(artifact.PreviewPlan) (artifact.Sidecar, error) {
+				return artifact.Sidecar{}, fmt.Errorf("%w: read https://registry.npmjs.org/private-token", artifact.ErrRegistryUnreachable)
+			},
+			wantCode: ArtifactFetchFailureRegistryUnreachable,
+		},
+		{
+			name: "version gone from source",
+			fetch: func(artifact.PreviewPlan) (artifact.Sidecar, error) {
+				return artifact.Sidecar{}, fmt.Errorf("%w: /srv/private returned HTTP 404", artifact.ErrVersionNotFound)
+			},
+			wantCode: ArtifactFetchFailureVersionNotFound,
+		},
+		{
 			name: "invalid result identity",
 			fetch: func(plan artifact.PreviewPlan) (artifact.Sidecar, error) {
 				record := artifactWorkerRecord(plan, 42)

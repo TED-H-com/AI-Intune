@@ -42,7 +42,7 @@ func TestSimultaneousUnreachablesAreReportedAsOneHubEvent(t *testing.T) {
 	}
 	got := Render(in)
 
-	if !strings.Contains(got, "Hub 自己沒在聽") {
+	if !strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("三台在 90 秒內一起從失聯恢復，早報沒有指出這通常是 Hub 的問題。\n實際輸出：\n%s", got)
 	}
 	// ⚠ 名字不能省。「3 台一起失聯」不能行動，列出名字才能。
@@ -52,7 +52,7 @@ func TestSimultaneousUnreachablesAreReportedAsOneHubEvent(t *testing.T) {
 		}
 	}
 	// 而且不可以再逐台重複講一次「失聯 → 降級」。
-	if n := strings.Count(got, "失聯 → "); n != 0 {
+	if n := strings.Count(got, "unreachable → "); n != 0 {
 		t.Errorf("合併過了還留著 %d 行逐台的「失聯 →」——"+
 			"那是把一件事拆回三件事\n%s", n, got)
 	}
@@ -76,7 +76,7 @@ func TestASingleUnreachableIsStillTheMachinesProblem(t *testing.T) {
 		},
 	}
 	got := Render(in)
-	if strings.Contains(got, "Hub 自己沒在聽") {
+	if strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("只有一台失聯卻甩鍋給 Hub —— 那會讓真的單機故障沒有人去查\n%s", got)
 	}
 	if !strings.Contains(got, "samplehub1") {
@@ -111,11 +111,11 @@ func TestMachinesStillDarkAreNotDescribedAsRecovered(t *testing.T) {
 		},
 	}
 	got := Render(in)
-	if strings.Contains(got, "恢復") {
+	if strings.Contains(got, "came back") || strings.Contains(got, "recovered") {
 		t.Errorf("三台現在都還連不上，早報卻說「恢復」——"+
 			"讀的人會以為事情過去了，而機隊正在黑著\n%s", got)
 	}
-	if !strings.Contains(got, "還連不上") {
+	if !strings.Contains(got, "still unreachable") {
 		t.Errorf("合併那一行沒有講出「現在還連不上」——"+
 			"逐台的行已經被合併掉了，這行不講就沒有人講了\n%s", got)
 	}
@@ -143,23 +143,24 @@ func TestPartialRecoveryNamesWhoIsStillDark(t *testing.T) {
 		},
 	}
 	got := Render(in)
-	if !strings.Contains(got, "sampleagent2 到現在還連不上") {
+	if !strings.Contains(got, "; sampleagent2 still unreachable") {
 		t.Errorf("三台一起失聯、只有 sampleagent2 沒回來，早報必須點名它\n%s", got)
 	}
-	if strings.Contains(got, "samplehub1 到現在") || strings.Contains(got, "sampleagent4 到現在") {
+	if strings.Contains(got, "samplehub1 still") || strings.Contains(got, "sampleagent4 still") {
 		t.Errorf("已經回來的機器被列進「還連不上」\n%s", got)
 	}
 }
 
-// 中文夾阿拉伯數字的空格。這不是美觀問題 ——
-// 「在 3 分鐘 內」跟「在2 分鐘內」都出現過，都是同一行字串拼錯。
-func TestTheTimeSpanReadsLikeChinese(t *testing.T) {
+// One space on each side of the number. This is not cosmetic: "within 3 min "
+// and "within2 min" both shipped once, each from the same mis-joined string.
+// A span of exactly one minute is "within 1 min", not "within 2 min".
+func TestTheTimeSpanReadsWithOneSpace(t *testing.T) {
 	for _, c := range []struct{ d, want string }{
-		{"0s", "在同一秒"},
-		{"45s", "在 45 秒內"},
-		{"60s", "在 1 分鐘內"}, // ⚠ 剛好一分鐘不是「2 分鐘內」
-		{"90s", "在 2 分鐘內"},
-		{"120s", "在 2 分鐘內"}, // 無條件 +1 會在這裡講成 3 分鐘
+		{"0s", "within the same second"},
+		{"45s", "within 45 sec"},
+		{"60s", "within 1 min"}, // ⚠ 剛好一分鐘不是「2 分鐘內」
+		{"90s", "within 2 min"},
+		{"120s", "within 2 min"}, // 無條件 +1 會在這裡講成 3 分鐘
 	} {
 		d, err := time.ParseDuration(c.d)
 		if err != nil {
@@ -186,7 +187,7 @@ func TestUnreachablesFarApartAreNotOneEvent(t *testing.T) {
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
-	if got := Render(in); strings.Contains(got, "Hub 自己沒在聽") {
+	if got := Render(in); strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("相隔 7 小時的兩次失聯被併成同一件事\n%s", got)
 	}
 }
@@ -209,7 +210,7 @@ func TestTwoOutOfManyIsNotEnoughToBlameTheHub(t *testing.T) {
 			State: state.Online, StateSince: at(now, -20*time.Hour),
 		})
 	}
-	if got := Render(in); strings.Contains(got, "Hub 自己沒在聽") {
+	if got := Render(in); strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("12 台裡有 2 台同時失聯就指控 Hub —— 那個比例不構成證據\n%s", got)
 	}
 }
@@ -237,7 +238,7 @@ func TestFourOutOfTenIsNotAFleetWideEvent(t *testing.T) {
 			State: state.Online, StateSince: at(now, -20*time.Hour),
 		})
 	}
-	if got := Render(in); strings.Contains(got, "Hub 自己沒在聽") {
+	if got := Render(in); strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("10 台裡 4 台同時黑掉就指控 Hub —— 那不是全機隊事件，"+
 			"而剩下 6 台好好的正是反證\n%s", got)
 	}
@@ -260,7 +261,7 @@ func TestRetiredMachinesAreNotInTheDenominator(t *testing.T) {
 			{ID: "e", DisplayName: "gone3", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
 		},
 	}
-	if got := Render(in); !strings.Contains(got, "Hub 自己沒在聽") {
+	if got := Render(in); !strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("活著的兩台一起黑掉，卻因為名冊上還掛著三台退役機器就不算全滅\n%s", got)
 	}
 }
@@ -286,7 +287,7 @@ func TestOneOutOfTwoIsStillTheMachinesProblem(t *testing.T) {
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
-	if got := Render(in); strings.Contains(got, "Hub 自己沒在聽") {
+	if got := Render(in); strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("兩台裡的一台失聯就指控 Hub —— 一台機器不會因為機隊小就變成觀測者的錯\n%s", got)
 	}
 }
@@ -334,7 +335,7 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 	got := Render(in)
 
 	// 兩次眨眼 = 兩行，不是一行也不是三行。
-	if n := strings.Count(got, "Hub 自己沒在聽"); n != 2 {
+	if n := strings.Count(got, "the Hub itself was not listening"); n != 2 {
 		t.Errorf("資料庫裡有兩次同時失聯（00:46 三台、08:15 兩台），早報寫了 %d 行\n%s", n, got)
 	}
 	// ⚠⚠ 同秒失聯的順序必須穩定 —— sampleagent2 跟 sampleagent4 在實機上就是同一秒。
@@ -348,11 +349,11 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 				got, i+2, again)
 		}
 	}
-	if !strings.Contains(got, "sampleagent2、sampleagent4") {
+	if !strings.Contains(got, "sampleagent2, sampleagent4") {
 		t.Errorf("同秒失聯沒有按名字排出穩定順序\n%s", got)
 	}
 	// 每一行都要有時刻 —— 沒有的話兩行長得一樣，讀的人會以為早報在重複。
-	for _, want := range []string{"00:46 起", "08:15 起"} {
+	for _, want := range []string{"(from 00:46", "(from 08:15"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("少了 %q 那一次\n%s", want, got)
 		}
@@ -363,7 +364,7 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 		t.Errorf("sampleagent2 的 grok 憑證真的過期了，這件事跟 Hub 有沒有在聽無關，不可以被吞掉\n%s", got)
 	}
 	// 但那個誤導人的箭頭要消失。
-	if strings.Contains(got, "失聯 → ") {
+	if strings.Contains(got, "unreachable → ") {
 		t.Errorf("還留著「失聯 →」—— 那個箭頭把 Hub 的失明講成了機器的病史\n%s", got)
 	}
 }
@@ -392,10 +393,10 @@ func TestOneMachineFlappingTwiceIsNotTwoMachines(t *testing.T) {
 		},
 	}
 	got := Render(in)
-	if strings.Contains(got, "Hub 自己沒在聽") {
+	if strings.Contains(got, "the Hub itself was not listening") {
 		t.Errorf("一台機器抖兩次被算成兩台一起失聯 —— 那是把它自己的毛病栽給觀測者\n%s", got)
 	}
-	if strings.Contains(got, "samplehub1、samplehub1") {
+	if strings.Contains(got, "samplehub1, samplehub1") {
 		t.Errorf("同一個名字出現兩次 —— 一句語法通順的胡話\n%s", got)
 	}
 	if !strings.Contains(got, "samplehub1") {
@@ -418,11 +419,11 @@ func TestATimeFromYesterdaySaysSo(t *testing.T) {
 		want string
 	}{
 		{"今天凌晨", time.Date(2026, 9, 4, 4, 15, 0, 0, loc), "04:15"},
-		{"昨晚", time.Date(2026, 9, 3, 20, 46, 0, 0, loc), "昨天 20:46"},
+		{"昨晚", time.Date(2026, 9, 3, 20, 46, 0, 0, loc), "yesterday 20:46"},
 		{"更久以前（--since 拉長時）", time.Date(2026, 9, 1, 9, 0, 0, 0, loc), "9/1 09:00"},
 		// ⚠ 存進資料庫的是 UTC。轉不轉時區在這一行看得出來：
 		// 2026-09-04T00:46Z = 前一天晚上 20:46 EDT。
-		{"UTC 進來要轉成本地", time.Date(2026, 9, 4, 0, 46, 0, 0, time.UTC), "昨天 20:46"},
+		{"UTC 進來要轉成本地", time.Date(2026, 9, 4, 0, 46, 0, 0, time.UTC), "yesterday 20:46"},
 	} {
 		if got := clockPhrase(c.at, now); got != c.want {
 			t.Errorf("%s：clockPhrase = %q，要 %q", c.what, got, c.want)

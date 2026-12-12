@@ -112,7 +112,7 @@ func TestTheInstallPageNeverCallsAnOlderAssignmentAFailure(t *testing.T) {
 			t.Errorf("畫面上出現了判決字眼 %q", banned)
 		}
 	}
-	if !strings.Contains(body, operator.InstallReportCaveat) {
+	if !strings.Contains(body, mustText(t, navigationLocaleTraditionalChinese, "reports.install.caveat")) {
 		t.Errorf("這一頁沒有帶著它自己的極限：\n%s", body)
 	}
 	if !strings.Contains(body, "不是「從 A 升到 B」") {
@@ -133,7 +133,7 @@ func TestTheInstallPageSaysNeverAssignedInsteadOfLeavingABlank(t *testing.T) {
 	if cell := body[matrix:states]; !strings.Contains(cell, "沒有指派") {
 		t.Errorf("那張表上沒有被指派過的那一格是留白的：\n%s", cell)
 	}
-	if !strings.Contains(body[states:], operator.InstallStateTitle(operator.InstallUnassigned)) {
+	if !strings.Contains(body[states:], zhText(t, installStateText(operator.InstallUnassigned).Title)) {
 		t.Error("狀態表裡沒有「沒有被指派過」")
 	}
 }
@@ -173,7 +173,7 @@ func TestTheInstallCSVExportsOneRowPerMachinePerResourceOverHTTP(t *testing.T) {
 	// ⚠⚠ 最後一欄是那句限制，而且每一列都帶著它。匯出檔會被帶到 Hub 以外的地方
 	// 打開，而一列「指派的比看到的舊」被單獨貼出去的時候，讀它的人沒有辦法知道
 	// 這個 Hub 看不到指派以外的安裝路徑——那一列於是變成一句它沒有說過的指控。
-	if rows[0][0] != "資源" || rows[0][len(rows[0])-1] != "這份報告的限制" {
+	if rows[0][0] != "Resource" || rows[0][len(rows[0])-1] != "Limits of this report" {
 		t.Fatalf("表頭=%v", rows[0])
 	}
 	// ⚠ 欄位照表頭找，不照位置。中間插一欄的時候，按位置寫的斷言會安靜地去檢查隔壁
@@ -190,19 +190,19 @@ func TestTheInstallCSVExportsOneRowPerMachinePerResourceOverHTTP(t *testing.T) {
 	// 匯出的檔案要答得出「哪一台沒有被指派過」——壓成統計就答不出來了。
 	var found bool
 	for _, row := range rows[1:] {
-		if row[at["機器"]] != "sampleagent4" {
+		if row[at["Device"]] != "sampleagent4" {
 			continue
 		}
 		found = true
-		if row[at["這一格是什麼"]] != operator.InstallStateTitle(operator.InstallUnassigned) {
-			t.Errorf("sampleagent4 那一列是 %q，該是沒有被指派過", row[at["這一格是什麼"]])
+		if row[at["Status"]] != operator.InstallStateTitle(operator.InstallUnassigned) {
+			t.Errorf("sampleagent4 那一列是 %q，該是沒有被指派過", row[at["Status"]])
 		}
-		if row[at["指派的版號"]] != "" || row[at["revision"]] != "" {
+		if row[at["Assigned version"]] != "" || row[at["revision"]] != "" {
 			t.Errorf("沒有被指派過的那一列帶著指派欄位：assigned=%q revision=%q",
-				row[at["指派的版號"]], row[at["revision"]])
+				row[at["Assigned version"]], row[at["revision"]])
 		}
 		// 沒有這一軸的那一列三欄都留白，不是寫一個看起來像答案的字。
-		for _, header := range []string{"版號講的是哪一份", "量版號的那個檔案", "正在跑的那個檔案"} {
+		for _, header := range []string{"Version source", "File the version was measured on", "Running file"} {
 			if row[at[header]] != "" {
 				t.Errorf("沒有被指派過的那一列 %s 欄寫了 %q", header, row[at[header]])
 			}
@@ -213,16 +213,16 @@ func TestTheInstallCSVExportsOneRowPerMachinePerResourceOverHTTP(t *testing.T) {
 	}
 	// 匯出的檔案要答得出「這一列的版號量錯了檔案」。
 	for _, row := range rows[1:] {
-		if row[at["機器"]] != "samplehub1" {
+		if row[at["Device"]] != "samplehub1" {
 			continue
 		}
-		if row[at["版號講的是哪一份"]] != operator.ToolRuntimeTitle(operator.ToolRuntimeOtherFile) {
-			t.Errorf("samplehub1 那一列的 runtime 欄是 %q", row[at["版號講的是哪一份"]])
+		if row[at["Version source"]] != operator.ToolRuntimeTitle(operator.ToolRuntimeOtherFile) {
+			t.Errorf("samplehub1 那一列的 runtime 欄是 %q", row[at["Version source"]])
 		}
-		if row[at["量版號的那個檔案"]] != installPageLoginCopy ||
-			row[at["正在跑的那個檔案"]] != installPageReleaseCopy {
+		if row[at["File the version was measured on"]] != installPageLoginCopy ||
+			row[at["Running file"]] != installPageReleaseCopy {
 			t.Errorf("那兩個檔案沒有各佔一欄：量的是 %q、跑的是 %q",
-				row[at["量版號的那個檔案"]], row[at["正在跑的那個檔案"]])
+				row[at["File the version was measured on"]], row[at["Running file"]])
 		}
 	}
 }
@@ -256,8 +256,8 @@ func TestTheInstallPageAsksWhichFileBeforeItAsksWhoDisagrees(t *testing.T) {
 	for _, want := range []string{
 		"samplehub1", "2026.5.26", "2026.6.6",
 		installPageLoginCopy, installPageReleaseCopy,
-		operator.ToolRuntimeTitle(operator.ToolRuntimeOtherFile),
-		operator.ToolRuntimeNextStep(operator.ToolRuntimeOtherFile),
+		zhText(t, toolRuntimeText(operator.ToolRuntimeOtherFile).Title),
+		zhText(t, toolRuntimeText(operator.ToolRuntimeOtherFile).NextStep),
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("那一節少了 %q：\n%s", want, section)
@@ -287,7 +287,7 @@ func TestTheInstallPageListsTheRowThatLinesUpButRunsAnotherFile(t *testing.T) {
 	if !strings.Contains(section, "sampleagent2") {
 		t.Errorf("指派的跟看到的一樣、卻量在一個沒在跑的檔案上的那一台沒有被列出來：\n%s", section)
 	}
-	if !strings.Contains(section, operator.ToolRuntimeTitle(operator.ToolRuntimeGoneFile)) {
+	if !strings.Contains(section, zhText(t, toolRuntimeText(operator.ToolRuntimeGoneFile).Title)) {
 		t.Errorf("那一節沒有講出「正在跑的那個檔案不見了」：\n%s", section)
 	}
 	// 它在「不一樣」那一節裡沒有事情要做——兩個軸是分開的。
@@ -346,8 +346,8 @@ func TestTheInstallPageListsEveryWayAVersionCanNameAFile(t *testing.T) {
 	}
 	section := body[runtimes:]
 	for _, stateValue := range operator.ToolRuntimes() {
-		if !strings.Contains(section, operator.ToolRuntimeTitle(stateValue)) {
-			t.Errorf("這一軸少了 %q：\n%s", operator.ToolRuntimeTitle(stateValue), section)
+		if !strings.Contains(section, zhText(t, toolRuntimeText(stateValue).Title)) {
+			t.Errorf("這一軸少了 %q：\n%s", zhText(t, toolRuntimeText(stateValue).Title), section)
 		}
 	}
 	// 只有那兩種要人動手，別的不要。這一句不在畫面上的話，七種看起來都像待辦事項。
@@ -390,7 +390,7 @@ func TestTheInstallPageLeavesTheRuntimeColumnEmptyWhereNothingWasSeen(t *testing
 		t.Fatalf("最後那張表上沒有 sampleagent4：\n%s", row)
 	}
 	cell := row[cut:min(cut+600, len(row))]
-	for _, banned := range []string{"量：", "跑：", operator.ToolRuntimeTitle(operator.ToolRuntimeIdle)} {
+	for _, banned := range []string{"量：", "跑：", zhText(t, toolRuntimeText(operator.ToolRuntimeIdle).Title)} {
 		if strings.Contains(cell, banned) {
 			t.Errorf("sampleagent4 那一列出現了這一軸的 %q：\n%s", banned, cell)
 		}

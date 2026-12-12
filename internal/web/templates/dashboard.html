@@ -153,14 +153,16 @@
 
 <h2>{{.Locale.T "dashboard.tailnet.heading"}}</h2>
 <div class="panel">
-{{if not .Tailnet.Available}}
+{{if .Tailnet.NotInstalled}}
+  <p>{{.Locale.T "firstrun.tailnet.off"}}</p>
+{{else if not .Tailnet.Available}}
   <p><span class="st amber">{{.Locale.T "dashboard.tailnet.unavailable"}}</span> <span lang="en">{{.Tailnet.Unavailable}}</span></p>
 {{else if .Tailnet.Unenrolled}}
   <p>{{.Locale.T "dashboard.tailnet.unenrolled" (len .Tailnet.Unenrolled)}}</p>
 {{else}}
   <p>{{.Locale.T "dashboard.tailnet.all_enrolled"}}</p>
 {{end}}
-  <p style="margin-bottom:0"><a href="/machines/enrollment">{{.Locale.T "dashboard.tailnet.review"}} →</a></p>
+  {{if not .Tailnet.NotInstalled}}<p style="margin-bottom:0"><a href="/machines/enrollment">{{.Locale.T "dashboard.tailnet.review"}} →</a></p>{{end}}
 </div>
 
 {{if .DoubleAgents}}

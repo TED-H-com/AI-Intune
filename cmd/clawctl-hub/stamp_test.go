@@ -72,7 +72,7 @@ func TestFailedDeliveryLeavesNoStamp(t *testing.T) {
 	h.notifyCmd = "exit 1" // 送不出去
 	now := time.Date(2026, 9, 3, 8, 0, 0, 0, time.UTC)
 
-	h.deliver("daily", "4/5 報到", now)
+	h.deliver("daily", "4/5 reporting", now)
 
 	if _, ok := readStamp(t, path); ok {
 		t.Fatal("推播失敗卻蓋了章 —— 死人之鐘會在早報完全沒送出去的日子維持綠燈")
@@ -84,7 +84,7 @@ func TestFailedDeliveryLeavesNoStamp(t *testing.T) {
 func TestPrintingToTheLogIsNotDelivery(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.stamp")
 	h := newHub(t, path) // notifyCmd 是空的
-	h.deliver("daily", "4/5 報到", time.Now().UTC())
+	h.deliver("daily", "4/5 reporting", time.Now().UTC())
 
 	if _, ok := readStamp(t, path); ok {
 		t.Fatal("沒有設定推播卻蓋了章 —— log 裡有一行不代表有人收到")

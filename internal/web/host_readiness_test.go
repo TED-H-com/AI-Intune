@@ -41,6 +41,9 @@ func TestReadinessHumanAndAPI(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Save readiness targets") || !strings.Contains(w.Body.String(), "Unknown") {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	if !strings.Contains(w.Body.String(), "<strong>claude signed in</strong> — Not assigned.") {
+		t.Fatalf("a CLI no profile installs should read Not assigned:\n%s", w.Body.String())
+	}
 	w = req("GET", "/v1/operator/machines/example/readiness", nil, false)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"path":"tailscale"`) {
 		t.Fatal(w.Code, w.Body.String())

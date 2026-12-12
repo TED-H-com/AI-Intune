@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -200,12 +201,14 @@ func TestProfileCLIKeepsARetiredWearerOutOfTheFleetCount(t *testing.T) {
 			continue
 		}
 		found = true
-		if want := operator.ProfileStateTitle(operator.ProfileRetiredOnly); fields[2] != want {
-			t.Errorf("legacy-standard rev 1 那一列是 %q，應該是 %q", fields[2], want)
+		cells := tableCells(line)
+		if want := operator.ProfileStateTitle(operator.ProfileRetiredOnly); len(cells) < 5 || cells[2] != want {
+			t.Errorf("legacy-standard rev 1 那一列是 %q，應該是 %q", cells, want)
+			continue
 		}
-		if fields[3] != "0" || fields[4] != "1" {
+		if cells[3] != "0" || cells[4] != "1" {
 			t.Errorf("legacy-standard rev 1 的台數是機隊上 %s、已退役 %s，應該是 0 與 1",
-				fields[3], fields[4])
+				cells[3], cells[4])
 		}
 	}
 	if !found {
@@ -370,9 +373,10 @@ func TestProfileCLISaysHowManyOfTheSeenMachinesMeasuredADeadFile(t *testing.T) {
 			continue
 		}
 		found = true
-		if fields[len(fields)-2] != "1" || fields[len(fields)-3] != "1" {
+		cells := tableCells(line)
+		if cells[len(cells)-2] != "1" || cells[len(cells)-3] != "1" {
 			t.Errorf("那一列的看到台數與其中量錯是 %q／%q，應該都是 1\n%s",
-				fields[len(fields)-3], fields[len(fields)-2], line)
+				cells[len(cells)-3], cells[len(cells)-2], line)
 		}
 	}
 	if !found {
@@ -393,15 +397,22 @@ func TestProfileCLIHeadlineCountsTheSeenEvidenceThatIsNotRunning(t *testing.T) {
 		t.Fatalf("fixture 數出 %d 格，這支測試認得的是 1", report.SeenMisattributed)
 	}
 	text := runProfileCLI(t)
-	if !strings.Contains(text, "另有 1 格看得到的版號量的是沒在跑的那一份") {
+	if !strings.Contains(text, "in 1 cell, the seen version was measured on a copy that is not running") {
 		t.Errorf("那一行字少了這一句：\n%s", text)
 	}
 	// ⚠ fixture 裡有一格「這個 Hub 沒有指派過也沒有看到過」，而那一問排在更前面——
 	// 那一版哪裡都不存在，比「證據不硬」更早要答。整份報告那一句下一步要原樣印在最後。
-	if report.NextStep != "先看那幾個這個 Hub 沒有指派過也沒有看到過的套件版本。" {
+	if report.NextStep != "Start with the package versions this Hub has neither assigned nor seen." {
 		t.Fatalf("下一步是 %q", report.NextStep)
 	}
 	if !strings.HasSuffix(strings.TrimSpace(text), report.NextStep) {
 		t.Errorf("那一句下一步沒有印在最後：\n%s", text)
 	}
+}
+
+// tableCells splits one line of an aligned terminal table into its cells.
+// The table pads columns with at least two spaces, and a cell such as a state
+// title can hold single spaces of its own.
+func tableCells(line string) []string {
+	return regexp.MustCompile(`\s{2,}`).Split(strings.TrimSpace(line), -1)
 }

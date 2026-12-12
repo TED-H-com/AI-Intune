@@ -237,12 +237,12 @@ func (f *GrokFetcher) getJSON(ctx context.Context, rawURL string) ([]byte, error
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: read Grok metadata: %v", ErrMetadataInvalid, err)
+		return nil, sourceUnreachable("Grok metadata", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return nil, fmt.Errorf("%w: Grok metadata returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return nil, sourceStatusError("Grok metadata", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return nil, fmt.Errorf("%w: Grok metadata Content-Encoding is not identity", ErrMetadataInvalid)

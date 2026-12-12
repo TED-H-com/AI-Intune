@@ -75,7 +75,7 @@ func TestConfigurationPageShowsDefaultsBeforeAnyPolicyExists(t *testing.T) {
 	for _, want := range []string{
 		"裝置組態", "目前每台都跑預設值：報到 120 秒、量測 600 秒",
 		"configuration-default", "預設值", "120 秒", "600 秒",
-		settingpolicy.Label(settingpolicy.VerdictUnknown),
+		"機器還沒回報設定",
 		`action="/machines/configuration/policy-preview"`,
 		"/machines/" + id,
 	} {
@@ -130,7 +130,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 	board := getInLanguage(t, s, "/machines/configuration", "zh-Hant")
 	for _, want := range []string{
 		"fast-fleet", "裝置指派", "60 秒", "300 秒",
-		settingpolicy.Label(settingpolicy.VerdictUnknown),
+		"機器還沒回報設定",
 	} {
 		if !strings.Contains(board, want) {
 			t.Errorf("指派後的盤面缺少 %q", want)
@@ -153,7 +153,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied := getInLanguage(t, s, "/machines/configuration", "zh-Hant")
-	if !strings.Contains(applied, settingpolicy.Label(settingpolicy.VerdictApplied)) ||
+	if !strings.Contains(applied, "已套用") ||
 		!strings.Contains(applied, `<span class="st green">`) {
 		t.Fatalf("回報 digest 之後盤面沒有說已套用：%s", tail(applied, 2000))
 	}

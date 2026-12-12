@@ -75,12 +75,12 @@ type deploymentPage struct {
 }
 
 // deploymentSilentFailure is one canary silent failure row. Reason is the
-// judge's or the Store's sentence, shown as written in its own language.
+// judge's or the Store's sentence, shown in the page's language.
 type deploymentSilentFailure struct {
 	DisplayName string
 	FirstSeenAt time.Time
 	LastSeenAt  time.Time
-	Reason      displayText
+	Reason      judgeText
 }
 
 // deploymentIndependentSummary is the deployment's own cross-domain line. It
@@ -302,7 +302,7 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 		for _, failure := range failures {
 			dp.CanarySilent = append(dp.CanarySilent, deploymentSilentFailure{
 				DisplayName: failure.DisplayName, FirstSeenAt: failure.FirstSeenAt, LastSeenAt: failure.LastSeenAt,
-				Reason: sourceText(failure.Reason, localized(silentFailureReasonID(failure.Reason))),
+				Reason: judgeText{failure.Reason, localized(silentFailureReasonID(failure.Reason))},
 			})
 		}
 	}
@@ -586,7 +586,7 @@ func canaryReasonText(a rollout.CanaryAssessment, pauseAfterCanary bool) localiz
 }
 
 // silentFailureReasonID names the short label that stands in for a canary
-// silent failure's Traditional Chinese reason outside that locale.
+// silent failure's reason when the page cannot show it in its language.
 func silentFailureReasonID(reason string) string {
 	if reason == "失聯" {
 		return "deployment.canary_silent.unreachable"

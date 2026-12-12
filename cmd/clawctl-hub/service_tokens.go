@@ -338,7 +338,7 @@ func registerServiceTokenRoutesWithLimiter(mux *http.ServeMux, st *store.Store, 
 		if strings.Contains(pattern, "/v1/operator/") {
 			mux.Handle(pattern, http.NotFoundHandler())
 		} else {
-			mux.HandleFunc(pattern, handler)
+			mux.Handle(pattern, web.DeclareAccountLanguage(http.HandlerFunc(handler)))
 		}
 	}
 	return serviceTokenPatterns

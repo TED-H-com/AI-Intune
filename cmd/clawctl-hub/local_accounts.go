@@ -287,7 +287,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 		http.Redirect(w, r, next, 303)
 	})
 	for _, p := range accountRoutePatterns {
-		mux.Handle(p, handler)
+		mux.Handle(p, web.DeclareAccountLanguage(handler))
 	}
 	return append([]string(nil), accountRoutePatterns...)
 }

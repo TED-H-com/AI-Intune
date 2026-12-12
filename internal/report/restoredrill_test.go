@@ -19,12 +19,12 @@ func TestRestoreDrillNagsWhenNeverDoneOrOverdue(t *testing.T) {
 
 	in := quietFleet(now)
 	in.RestoreDrill = RestoreDrill{Tracked: true, Done: false}
-	if got := Render(in); !strings.Contains(got, "restore drill overdue") || !strings.Contains(got, "尚無還原演練紀錄") {
+	if got := Render(in); !strings.Contains(got, "restore drill overdue") || !strings.Contains(got, "no restore drill on record") {
 		t.Errorf("從來沒做過要催：\n%s", got)
 	}
 
 	in.RestoreDrill = RestoreDrill{Tracked: true, Done: true, At: now.Add(-91 * 24 * time.Hour)}
-	if got := Render(in); !strings.Contains(got, "restore drill overdue") || !strings.Contains(got, "91 天前") {
+	if got := Render(in); !strings.Contains(got, "restore drill overdue") || !strings.Contains(got, "91d ago") {
 		t.Errorf("91 天要催、要講幾天：\n%s", got)
 	}
 }

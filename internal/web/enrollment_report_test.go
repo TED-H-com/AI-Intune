@@ -54,7 +54,7 @@ func TestTheEnrollmentPageLeadsWithTheMachinesThatNeverArrived(t *testing.T) {
 	if !strings.Contains(section, "sampleagent1") {
 		t.Errorf("票過期沒用的機器不在「還沒到」那一節：\n%s", section)
 	}
-	if !strings.Contains(section, operator.EnrollmentStageNextStep(operator.EnrollmentExpired)) {
+	if !strings.Contains(section, zhText(t, enrollmentStageText(operator.EnrollmentExpired).NextStep)) {
 		t.Error("票過期那一列沒有講下一步")
 	}
 	if !strings.Contains(body, "/machines/"+expired) {
@@ -152,7 +152,7 @@ func TestTheEnrollmentCSVExportsExactlyWhatIsOnThePage(t *testing.T) {
 	if len(rows) != report.Registered+1 {
 		t.Fatalf("CSV %d 列（含表頭），名冊上 %d 列", len(rows), report.Registered)
 	}
-	if rows[0][0] != "機器" || rows[0][len(rows[0])-1] != "下一步" {
+	if rows[0][0] != "Device" || rows[0][len(rows[0])-1] != "Next step" {
 		t.Fatalf("表頭=%v", rows[0])
 	}
 }

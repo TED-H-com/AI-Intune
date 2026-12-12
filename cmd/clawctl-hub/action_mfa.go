@@ -95,6 +95,7 @@ func (b *operatorBoundary) authorizeActionMFA(w http.ResponseWriter, r *http.Req
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", web.AccountPageLanguage)
 	w.WriteHeader(http.StatusForbidden)
 	_ = actionMFAForm.Execute(w, struct {
 		Why, Error, Action string

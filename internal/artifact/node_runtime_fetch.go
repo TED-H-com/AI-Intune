@@ -149,12 +149,12 @@ func (f *NodeRuntimeFetcher) PreviewPlan(ctx context.Context, version string) (N
 	req.Header.Set("Accept", "text/plain")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return NodeRuntimeFetchPlan{}, fmt.Errorf("%w: read Node checksums: %v", ErrMetadataInvalid, err)
+		return NodeRuntimeFetchPlan{}, sourceUnreachable("Node checksums", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return NodeRuntimeFetchPlan{}, fmt.Errorf("%w: Node checksums returned HTTP %d", ErrMetadataInvalid, resp.StatusCode)
+		return NodeRuntimeFetchPlan{}, sourceStatusError("Node checksums", resp.StatusCode)
 	}
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return NodeRuntimeFetchPlan{}, fmt.Errorf("%w: Node checksums Content-Encoding is not identity", ErrMetadataInvalid)

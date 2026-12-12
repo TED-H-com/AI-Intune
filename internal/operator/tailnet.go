@@ -19,6 +19,7 @@ import (
 type TailnetOverview struct {
 	Available          bool                      `json:"available"`
 	Unavailable        string                    `json:"unavailable,omitempty"`
+	NotInstalled       bool                      `json:"-"`
 	ObservedAt         time.Time                 `json:"observed_at,omitempty"`
 	PeerCount          int                       `json:"peer_count"`
 	Unenrolled         []tailnet.Peer            `json:"unenrolled"`
@@ -80,6 +81,7 @@ func (s *Service) Tailnet(ctx context.Context, now time.Time) (TailnetOverview, 
 	if !status.Available {
 		result := emptyTailnetOverview()
 		result.Unavailable = status.Unavailable
+		result.NotInstalled = status.NotInstalled
 		result.Ignored = active
 		result.LegacyIgnoredCount = legacyCount
 		return result, nil

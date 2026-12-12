@@ -225,7 +225,7 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 		_ = securityForm.Execute(w, data)
 	}
 	for _, pattern := range securityPatterns {
-		mux.HandleFunc(pattern, handler)
+		mux.Handle(pattern, web.DeclareAccountLanguage(http.HandlerFunc(handler)))
 	}
 	patterns := append(append([]string(nil), securityPatterns...), registerUserRoutes(mux, st, resolver, cloud...)...)
 	return append(patterns, registerServiceTokenRoutes(mux, st, resolver)...)

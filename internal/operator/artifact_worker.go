@@ -25,6 +25,11 @@ const (
 	artifactFetchWorkerIdentityPrefix = "artifact-fetch-operation:"
 )
 
+const (
+	ArtifactFetchFailureRegistryUnreachable = "ARTIFACT_FETCH_REGISTRY_UNREACHABLE"
+	ArtifactFetchFailureVersionNotFound     = "ARTIFACT_FETCH_VERSION_NOT_FOUND"
+)
+
 var ErrArtifactFetchWorkerUnavailable = errors.New("operator: artifact fetch worker is unavailable")
 
 type artifactFetchFailure struct {
@@ -242,6 +247,10 @@ func classifyArtifactFetchFailure(err error) artifactFetchFailure {
 		return artifactFetchFailure{ArtifactFetchFailureMetadataTooLarge, "registry metadata exceeded the accepted size limit"}
 	case errors.Is(err, artifact.ErrMetadataInvalid):
 		return artifactFetchFailure{ArtifactFetchFailureMetadataInvalid, "registry metadata or response representation was invalid"}
+	case errors.Is(err, artifact.ErrRegistryUnreachable):
+		return artifactFetchFailure{ArtifactFetchFailureRegistryUnreachable, "the package source could not be reached"}
+	case errors.Is(err, artifact.ErrVersionNotFound):
+		return artifactFetchFailure{ArtifactFetchFailureVersionNotFound, "the package source has no such version"}
 	case errors.Is(err, artifact.ErrArtifactTooLarge):
 		return artifactFetchFailure{ArtifactFetchFailureArtifactTooLarge, "artifact exceeded the accepted size limit"}
 	case errors.Is(err, artifact.ErrIntegrityMismatch):

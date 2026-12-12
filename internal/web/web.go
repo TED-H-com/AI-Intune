@@ -26,7 +26,6 @@ import (
 	"reflect"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 	"github.com/TED-H-com/AI-Intune/internal/chat"
@@ -1724,6 +1723,8 @@ var funcs = template.FuncMap{
 			return "Pass"
 		case "fail":
 			return "Fail"
+		case "not_assigned":
+			return "Not assigned"
 		default:
 			return "Unknown"
 		}
@@ -1844,21 +1845,6 @@ var funcs = template.FuncMap{
 	// for; the page shows that verdict as data.
 	"independentVerdictLabelID": func(verdict string) string { return independentVerdictLabelIDs[verdict] },
 
-	// ago 講人話。「11 小時」比 "11h0m0s" 好讀，而這個產品的整個賣點
-	// 就是讓人一眼看懂。
-	// ⚠ HumanDur 會把負的 duration 取絕對值，所以方向必須在這裡決定：
-	// 來源時鐘比 Hub 快的時候，那個時間戳是「之後」，不是「之前」。
-	"ago": func(t time.Time) string {
-		if t.IsZero() {
-			return "從未"
-		}
-		d := time.Since(t)
-		if d < 0 {
-			return state.HumanDur(d) + "後"
-		}
-		return state.HumanDur(d) + "前"
-	},
-	"dur":        state.HumanDur,
 	"secondsDur": func(seconds int64) time.Duration { return time.Duration(seconds) * time.Second },
 	"bytes":      humanBytes,
 	"sub":        func(a, b time.Time) time.Duration { return a.Sub(b) },
@@ -1955,9 +1941,7 @@ var funcs = template.FuncMap{
 	},
 	// hasHan reports that stored text, such as a Hub event detail, is written
 	// in Chinese, so the page can mark its language.
-	"hasHan": func(text string) bool {
-		return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
-	},
+	"hasHan":          hasHan,
 	"severityLabelID": severityLabelID,
 	"sevLabel": func(n int) (string, error) {
 		return navigationLocaleTraditionalChinese.text(severityLabelID(n))

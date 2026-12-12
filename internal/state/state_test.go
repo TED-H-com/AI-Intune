@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 )
 
 var now = time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
@@ -51,27 +52,27 @@ func TestTheLastTaskSentenceNeverCallsAFutureTimestampThePast(t *testing.T) {
 		{
 			name:          "跑完在過去",
 			lastTaskEnded: now.Add(-10 * time.Minute),
-			want:          "最近一次跑完是 10 分鐘前",
-			banned:        []string{"晚", "後"},
+			want:          "the last task finished 10m ago",
+			banned:        []string{"ahead", "from now"},
 		},
 		// 這列鎖定分支條件是 idle < 0，不是 idle <= 0。
 		{
 			name:          "剛好就是現在",
 			lastTaskEnded: now,
-			want:          "最近一次跑完是 0 秒前",
-			banned:        []string{"晚", "後"},
+			want:          "the last task finished 0s ago",
+			banned:        []string{"ahead", "from now"},
 		},
 		{
 			name:          "agent 的鐘快一點",
 			lastTaskEnded: now.Add(80 * time.Second),
-			want:          "最近一次跑完的時間比現在晚 1 分鐘",
-			banned:        []string{"是 1 分鐘前", "後"},
+			want:          "the last finished task is dated 1m ahead of now",
+			banned:        []string{"finished 1m ago", "from now"},
 		},
 		{
 			name:          "agent 的鐘快很多",
 			lastTaskEnded: now.Add(10 * time.Hour),
-			want:          "最近一次跑完的時間比現在晚 10.0 小時",
-			banned:        []string{"是 10.0 小時前", "後"},
+			want:          "the last finished task is dated 10.0h ahead of now",
+			banned:        []string{"finished 10.0h ago", "from now"},
 		},
 	}
 
@@ -100,7 +101,7 @@ func TestTheLastTaskSentenceNeverCallsAFutureTimestampThePast(t *testing.T) {
 
 			var workload *Finding
 			for i := range j.Findings {
-				if j.Findings[i].Kind == "workload" && strings.Contains(j.Findings[i].Message, "最近一次跑完") {
+				if j.Findings[i].Kind == "workload" && strings.Contains(strings.ToLower(j.Findings[i].Message), "the last ") {
 					workload = &j.Findings[i]
 					break
 				}
@@ -108,11 +109,11 @@ func TestTheLastTaskSentenceNeverCallsAFutureTimestampThePast(t *testing.T) {
 			if workload == nil {
 				t.Fatal("找不到最近一次跑完的 workload finding")
 			}
-			if !strings.Contains(workload.Message, tt.want) {
+			if !strings.Contains(strings.ToLower(workload.Message), tt.want) {
 				t.Errorf("workload finding 應包含 %q，實際：%s", tt.want, workload.Message)
 			}
 			for _, banned := range tt.banned {
-				if strings.Contains(workload.Message, banned) {
+				if strings.Contains(strings.ToLower(workload.Message), banned) {
 					t.Errorf("workload finding 不應包含 %q，實際：%s", banned, workload.Message)
 				}
 			}
@@ -133,7 +134,7 @@ func TestTheLastTaskSentenceNeverCallsAFutureTimestampThePast(t *testing.T) {
 // 有人來「改善文案」時，這個測試會擋住他。
 func TestOnlineNeverClaimsHealthyOrSuccess(t *testing.T) {
 	j := Derive(healthy())
-	banned := []string{"健康", "成功", "正常運作", "healthy", "success"}
+	banned := []string{"health", "success", "working normally", "Healthy", "Success"}
 	all := j.Reason
 	for _, f := range j.Findings {
 		all += " " + f.Message
@@ -143,7 +144,7 @@ func TestOnlineNeverClaimsHealthyOrSuccess(t *testing.T) {
 			t.Errorf("判決文字不准出現 %q —— L1 只知道「跑完了」，不知道「做對了」。實際：%s", w, all)
 		}
 	}
-	if !strings.Contains(all, "跑完") {
+	if !strings.Contains(all, "finished") {
 		t.Errorf("應該明確說「跑完」而不是含糊的好壞，實際：%s", all)
 	}
 }
@@ -156,7 +157,7 @@ func TestNeverCheckedInIsDeadNotMissing(t *testing.T) {
 	if j.State != NeverReported {
 		t.Fatalf("預期 NeverReported，得到 %s", j.State)
 	}
-	if !strings.Contains(j.Reason, "從未報到") || !strings.Contains(j.Reason, "管理分母") {
+	if !strings.Contains(j.Reason, "Never checked in") || !strings.Contains(j.Reason, "managed total") {
 		t.Errorf("理由要說明它算在分母裡，實際：%s", j.Reason)
 	}
 }
@@ -200,11 +201,11 @@ func TestUnmeasuredLingerProducesNoLingerFinding(t *testing.T) {
 	if j.State != Unreachable {
 		t.Fatalf("未量到 linger 的失聯機器預期 Unreachable，得到 %s", j.State)
 	}
-	if strings.Contains(j.Reason, "linger 未啟用") {
+	if strings.Contains(j.Reason, "; linger is off") {
 		t.Errorf("未量到 linger 的失聯理由卻聲稱 linger 未啟用：%s", j.Reason)
 	}
 	for _, finding := range j.Findings {
-		if strings.Contains(finding.Message, "未啟用 linger") {
+		if strings.Contains(finding.Message, "linger is off: logging out") {
 			t.Errorf("未量到 linger 卻產生『未啟用 linger』finding：%+v", finding)
 		}
 	}
@@ -218,7 +219,7 @@ func TestSilentFailureIsNotGreen(t *testing.T) {
 	if j.State == Online {
 		t.Fatalf("9 小時沒跑完任何東西不該是綠燈")
 	}
-	if !strings.Contains(j.Reason, "沒有任何任務跑完") {
+	if !strings.Contains(j.Reason, "No task has finished") {
 		t.Errorf("理由要講清楚是什麼沒發生，實際：%s", j.Reason)
 	}
 }
@@ -231,7 +232,7 @@ func TestNeverRanAnythingIsDegraded(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("預期 Degraded，得到 %s", j.State)
 	}
-	if !strings.Contains(j.Reason, "從來沒跑完") {
+	if !strings.Contains(j.Reason, "has never finished anything") {
 		t.Errorf("實際：%s", j.Reason)
 	}
 }
@@ -252,7 +253,7 @@ func TestUnreadableOpenClawDBDoesNotClaimItNeverRan(t *testing.T) {
 	if !strings.Contains(all, f.OpenClawDBReason) {
 		t.Errorf("判決理由或 findings 找不到 agent 原因，實際：%s", all)
 	}
-	if strings.Contains(all, "從來沒跑完過任何東西") {
+	if strings.Contains(all, "has never finished anything") {
 		t.Errorf("資料庫讀不到時不可以斷言從來沒跑完，實際：%s", all)
 	}
 
@@ -262,7 +263,7 @@ func TestUnreadableOpenClawDBDoesNotClaimItNeverRan(t *testing.T) {
 	for _, finding := range j.Findings {
 		all += " " + finding.Message
 	}
-	if !strings.Contains(all, "從來沒跑完過任何東西") {
+	if !strings.Contains(all, "has never finished anything") {
 		t.Errorf("沒有 DB 讀取錯誤時必須維持既有判決，實際：%s", all)
 	}
 }
@@ -287,10 +288,10 @@ func TestOpenClawObservationUnknownIsNotReportedAsAbsent(t *testing.T) {
 	for _, finding := range j.Findings {
 		all += " " + finding.Message
 	}
-	if !strings.Contains(all, "還沒收到這台的 OpenClaw 觀測") {
+	if !strings.Contains(all, "No OpenClaw observation from this device yet") {
 		t.Errorf("未觀測時要明說還沒收到觀測，實際：%s", all)
 	}
-	if strings.Contains(all, "這台沒有裝 OpenClaw") {
+	if strings.Contains(all, "OpenClaw is not installed on this device") {
 		t.Errorf("未觀測時不可以斷言沒裝 OpenClaw，實際：%s", all)
 	}
 	if j.State != baseline.State {
@@ -304,7 +305,7 @@ func TestOpenClawObservationUnknownIsNotReportedAsAbsent(t *testing.T) {
 	for _, finding := range j.Findings {
 		all += " " + finding.Message
 	}
-	if !strings.Contains(all, "這台沒有裝 OpenClaw") {
+	if !strings.Contains(all, "OpenClaw is not installed on this device") {
 		t.Errorf("明確觀測到沒裝時必須維持既有判決，實際：%s", all)
 	}
 }
@@ -317,9 +318,9 @@ func TestDiskPressure(t *testing.T) {
 		wantState  State
 		wantSubstr string
 	}{
-		{"97% used", 17 << 30, 512 << 30, Degraded, "磁碟"},
-		{"88% used", 60 << 30, 512 << 30, Degraded, "磁碟"},
-		{"almost empty", 100 << 20, 512 << 30, Degraded, "寫入隨時會開始失敗"},
+		{"97% used", 17 << 30, 512 << 30, Degraded, "Disk "},
+		{"88% used", 60 << 30, 512 << 30, Degraded, "Disk "},
+		{"almost empty", 100 << 20, 512 << 30, Degraded, "writes can start failing at any time"},
 		{"plenty", 400 << 30, 512 << 30, Online, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -350,7 +351,7 @@ func TestRepeatedRebootsAreNotOnline(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("一小時重開機 10 次不該是 Online，得到 %s", j.State)
 	}
-	if !strings.Contains(j.Reason, "重開機") {
+	if !strings.Contains(j.Reason, "rebooted") {
 		t.Errorf("實際：%s", j.Reason)
 	}
 }
@@ -382,7 +383,7 @@ func TestExpiredCredentialGetsOneLifetimeOfGrace(t *testing.T) {
 	if found == nil || !found.Advisory {
 		t.Fatalf("寬限內的過期票一定要出現在 findings 裡（advisory），得到 %+v", j.Findings)
 	}
-	for _, want := range []string{"claude", "8.0 小時", "續了 8 次", "才算卡住"} {
+	for _, want := range []string{"claude", "8.0h", "renewed itself 8 times", "counts as stuck"} {
 		if !strings.Contains(found.Message, want) {
 			t.Errorf("文案要講清楚為什麼還不算壞、什麼時候會算壞；缺 %q：%s", want, found.Message)
 		}
@@ -397,7 +398,7 @@ func TestExpiredCredentialGetsOneLifetimeOfGrace(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("過了一個壽命還沒續回來就是卡住，應該降級，得到 %s", j.State)
 	}
-	if !strings.Contains(j.Reason, "續過 8 次") || !strings.Contains(j.Reason, "重新登入") {
+	if !strings.Contains(j.Reason, "renewed itself 8 times and has now stopped") || !strings.Contains(j.Reason, "sign in again") {
 		t.Errorf("降級的理由要帶上歷史證據：%s", j.Reason)
 	}
 
@@ -409,7 +410,7 @@ func TestExpiredCredentialGetsOneLifetimeOfGrace(t *testing.T) {
 	if j = Derive(f); j.State != Degraded {
 		t.Fatalf("寬限上限一天：codex 過期兩天該降級，得到 %s", j.State)
 	}
-	if !strings.Contains(j.Reason, "沒續過一次") {
+	if !strings.Contains(j.Reason, "no renewal in") {
 		t.Errorf("從沒見它續過，句子要說出來：%s", j.Reason)
 	}
 
@@ -446,39 +447,39 @@ func TestTheExpiredCredentialSentenceNeverCallsAFutureExpiryThePast(t *testing.T
 	}{
 		{
 			name: "有壽命、已經過期", lifetime: 8 * time.Hour, expiresAt: now.Add(-90 * time.Minute),
-			want: "的登入 1.5 小時前過期", banned: []string{"晚"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
+			want: " sign-in expired 1.5h ago. ", banned: []string{"ahead"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
 		},
 		// 這列鎖定分支條件是 overdue < 0，不是 overdue <= 0。
 		{
 			name: "有壽命、剛好在這一刻到期", lifetime: 8 * time.Hour, expiresAt: now,
-			want: "的登入 0 秒前過期", banned: []string{"晚"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
+			want: " sign-in expired 0s ago. ", banned: []string{"ahead"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
 		},
 		{
 			name: "有壽命、agent 的鐘快一點", lifetime: 8 * time.Hour, expiresAt: now.Add(80 * time.Second),
-			want: "的登入的過期時間比現在晚 1 分鐘", banned: []string{"前過期", "才算卡住"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
+			want: " sign-in expiry is 1m ahead of now", banned: []string{"expired", "counts as stuck"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
 		},
 		{
 			name: "有壽命、agent 的鐘快很多", lifetime: 8 * time.Hour, expiresAt: now.Add(10 * time.Hour),
-			want: "的登入的過期時間比現在晚 10.0 小時", banned: []string{"前過期", "才算卡住"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
+			want: " sign-in expiry is 10.0h ahead of now", banned: []string{"expired", "counts as stuck"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
 		},
 		{
 			name: "沒壽命、已經過期", lifetime: 0, expiresAt: now.Add(-90 * time.Minute),
-			want: "的登入在 1.5 小時前就過期了", banned: []string{"晚"}, wantState: Degraded, wantAdvisory: false, wantSeverity: 3,
+			want: " sign-in expired 1.5h ago", banned: []string{"ahead", "counts as stuck"}, wantState: Degraded, wantAdvisory: false, wantSeverity: 3,
 		},
 		// 這列鎖定分支條件是 overdue < 0，不是 overdue <= 0。
 		{
 			name: "沒壽命、剛好在這一刻到期", lifetime: 0, expiresAt: now,
-			want: "的登入在 0 秒前就過期了", banned: []string{"晚"}, wantState: Degraded, wantAdvisory: false, wantSeverity: 3,
+			want: " sign-in expired 0s ago", banned: []string{"ahead", "counts as stuck"}, wantState: Degraded, wantAdvisory: false, wantSeverity: 3,
 		},
 		// 這列釘住沒有壽命的未來過期時間也不得 promote；
 		// 沒有它，攔截臂可以略過 Lifetime == 0，讓這種憑證繼續降級。
 		{
 			name: "沒壽命、agent 的鐘快一點", lifetime: 0, expiresAt: now.Add(80 * time.Second),
-			want: "的登入的過期時間比現在晚 1 分鐘", banned: []string{"前就過期了"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
+			want: " sign-in expiry is 1m ahead of now", banned: []string{"expired"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
 		},
 		{
 			name: "沒壽命、agent 的鐘快很多", lifetime: 0, expiresAt: now.Add(10 * time.Hour),
-			want: "的登入的過期時間比現在晚 10.0 小時", banned: []string{"前就過期了"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
+			want: " sign-in expiry is 10.0h ahead of now", banned: []string{"expired"}, wantState: Online, wantAdvisory: true, wantSeverity: 2,
 		},
 	}
 
@@ -544,12 +545,12 @@ func TestCredentialPeerEvidenceOnlyExplainsStuckExpiredLogin(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("超過寬限的過期登入仍然應該降級，得到 %s", j.State)
 	}
-	for _, want := range []string{"samplehub1", "續了 8 次", "另外 1 台也在續", "provider 仍更新", "session 已停止續期"} {
+	for _, want := range []string{"samplehub1", "renewed itself 8 times", "and 1 more devices are renewing too", "provider still renews", "session stopped renewing"} {
 		if !strings.Contains(j.Reason, want) {
 			t.Errorf("跨機器證據少了 %q：%s", want, j.Reason)
 		}
 	}
-	if strings.Contains(j.Reason, "sampleagent4 上自己續了") {
+	if strings.Contains(j.Reason, "on sampleagent4 renewed") {
 		t.Errorf("多台同儕只該點名最活躍的一台：%s", j.Reason)
 	}
 
@@ -589,21 +590,21 @@ func TestThePeerCredentialSentenceNeverCallsAFutureMtimeThePast(t *testing.T) {
 		{
 			name:      "peer 的 mtime 在過去",
 			fileMTime: now.Add(-2 * time.Hour),
-			want:      "（最近 2.0 小時前）",
-			banned:    []string{"晚"},
+			want:      " (latest 2.0h ago)",
+			banned:    []string{"ahead"},
 		},
 		// 這列鎖定分支條件是 since < 0，不是 since <= 0。
 		{
 			name:      "peer 的 mtime 剛好是現在",
 			fileMTime: now,
-			want:      "（最近 0 秒前）",
-			banned:    []string{"晚"},
+			want:      " (latest 0s ago)",
+			banned:    []string{"ahead"},
 		},
 		{
 			name:      "agent 的鐘快一點",
 			fileMTime: now.Add(80 * time.Second),
-			want:      "（更新時間比現在晚 1 分鐘）",
-			banned:    []string{"最近 1 分鐘前"},
+			want:      " (dated 1m ahead of now)",
+			banned:    []string{"latest 1m ago"},
 		},
 	}
 
@@ -644,8 +645,8 @@ func TestASingleActivePeerDoesNotSayAnotherZeroMachinesAreRenewing(t *testing.T)
 			peers: []CredPeer{
 				{DisplayName: "samplehub1", RefreshesSeen: 8, FileMTime: &recent},
 			},
-			want:   "在 samplehub1 上自己續了 8 次",
-			banned: []string{"另外 0 台"},
+			want:   "on samplehub1 renewed itself 8 times",
+			banned: []string{"and 0 more"},
 		},
 		{
 			name: "兩台同儕在續",
@@ -653,8 +654,8 @@ func TestASingleActivePeerDoesNotSayAnotherZeroMachinesAreRenewing(t *testing.T)
 				{DisplayName: "samplehub1", RefreshesSeen: 8, FileMTime: &recent},
 				{DisplayName: "sampleagent4", RefreshesSeen: 2, FileMTime: &recent},
 			},
-			want:   "另外 1 台也在續",
-			banned: []string{"另外 0 台", "另外 2 台"},
+			want:   "and 1 more devices are renewing too",
+			banned: []string{"and 0 more", "and 2 more"},
 		},
 	}
 
@@ -692,14 +693,14 @@ func TestCredentialStates(t *testing.T) {
 	}
 
 	f = healthy()
-	f.Credentials = []CredFact{{Provider: "openclaw", Status: "unknown", Note: "沒有過期欄位"}}
+	f.Credentials = []CredFact{{Provider: "openclaw", Status: "unknown", Note: "no expiry field"}}
 	j = Derive(f)
 	if j.State != Online {
 		t.Errorf("unknown 不該升級成 Degraded，得到 %s", j.State)
 	}
 	var seen bool
 	for _, fd := range j.Findings {
-		if fd.Kind == "credential" && strings.Contains(fd.Message, "未知") {
+		if fd.Kind == "credential" && strings.Contains(fd.Message, "unknown") {
 			seen = true
 		}
 	}
@@ -747,7 +748,7 @@ func TestUnrecognizedCredentialStatusIsVisible(t *testing.T) {
 		if len(findings) != 1 {
 			t.Fatalf("空狀態應該長出一個 credential finding，得到 %+v", findings)
 		}
-		if findings[0].Message != "claude 的登入沒有回報狀態：把這台的 agent 升到跟 Hub 同版" {
+		if findings[0].Message != "claude sign-in reported no state: upgrade this device's agent to the Hub's version" {
 			t.Errorf("空狀態的句子不對：%q", findings[0].Message)
 		}
 		if !findings[0].Advisory {
@@ -770,13 +771,13 @@ func TestUnrecognizedCredentialStatusIsVisible(t *testing.T) {
 
 	t.Run("unknown 維持 advisory 與原句", func(t *testing.T) {
 		f := healthy()
-		f.Credentials = []CredFact{{Provider: "openclaw", Status: "unknown", Note: "沒有過期欄位"}}
+		f.Credentials = []CredFact{{Provider: "openclaw", Status: "unknown", Note: "no expiry field"}}
 		j := Derive(f)
 		findings := credentialFindings(j)
 		if len(findings) != 1 {
 			t.Fatalf("unknown 應該長出一個 credential finding，得到 %+v", findings)
 		}
-		if findings[0].Message != "openclaw 的登入狀態未知：沒有過期欄位" || !findings[0].Advisory {
+		if findings[0].Message != "openclaw sign-in state is unknown: no expiry field" || !findings[0].Advisory {
 			t.Errorf("unknown 行為改變：%+v", findings[0])
 		}
 		if j.State != Online {
@@ -898,18 +899,11 @@ func TestSeverityOrdering(t *testing.T) {
 	}
 }
 
-// TestNoStraySpaceBeforeChinese 抓的是一類很小但很煩的排版 bug：
-//
-//	「已經 21.1 小時 沒有任何任務跑完」
-//	「5 秒 前回報」
-//
-// humanDur 回傳的是「數字 + 空格 + 中文單位」，所以格式字串裡再加一個空格，
-// 就會在兩個中文字之間留下一個空格。數字跟中文之間留空格是對的，
-// 中文跟中文之間不是。
-//
-// ⚠ 這種 bug 不會讓任何測試變紅，也不會有人回報 —— 它只是讓每一句話
-// 看起來都差一點。而這個產品賣的就是「一句人看得懂的話」。
-func TestNoStraySpaceBeforeChinese(t *testing.T) {
+// TestEverySentenceReadsBack checks the judge's sentences across a spread of
+// facts: each is English and reads back into the parts it was written from.
+// The console depends on that to show the same reason in Chinese; a sentence
+// that does not read back falls back to a stand-in there.
+func TestEverySentenceReadsBack(t *testing.T) {
 	now := time.Now().UTC()
 	expired := now.Add(-3 * time.Hour)
 	soon := now.Add(2 * time.Hour)
@@ -980,25 +974,24 @@ func TestNoStraySpaceBeforeChinese(t *testing.T) {
 		}},
 	}
 
-	// 中文單位後面直接跟著空格再接中文，就是這個 bug。
-	bad := []string{"秒 ", "分鐘 ", "小時 ", "天 "}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			texts := []string{Derive(c.f).Reason}
-			for _, fd := range Derive(c.f).Findings {
+			j := Derive(c.f)
+			texts := []string{j.Reason}
+			for _, fd := range j.Findings {
 				texts = append(texts, fd.Message)
 			}
 			for _, txt := range texts {
-				for _, b := range bad {
-					i := strings.Index(txt, b)
-					if i < 0 {
-						continue
-					}
-					// 後面接的是中文字才算錯；接標點或 ASCII 是正常的。
-					rest := []rune(txt[i+len(b):])
-					if len(rest) > 0 && rest[0] >= 0x4e00 && rest[0] <= 0x9fff {
-						t.Errorf("中文之間多了一個空格：%q", txt)
-					}
+				if strings.IndexFunc(txt, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0 {
+					t.Errorf("judge sentence is not English: %q", txt)
+				}
+				parts, ok := ParseSentence(txt)
+				if !ok {
+					t.Errorf("judge sentence does not read back: %q", txt)
+					continue
+				}
+				if again := Sentences().Format(parts...); again != txt {
+					t.Errorf("judge sentence read back as %q, want %q", again, txt)
 				}
 			}
 		})
@@ -1027,7 +1020,7 @@ func TestAgentRestartLoopIsCaughtEvenThoughTheMachineNeverRebooted(t *testing.T)
 	if j.State == Online {
 		t.Fatalf("agent 一小時重啟 24 次還判 Online：%s", j.Reason)
 	}
-	if !strings.Contains(j.Reason, "重啟") {
+	if !strings.Contains(j.Reason, "restarted") {
 		t.Errorf("主因沒說重啟，看的人不會知道要去看 systemd：%q", j.Reason)
 	}
 }
@@ -1095,10 +1088,10 @@ func TestOpenClawStoppedIsDegradedNotUnreachable(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("預期 Degraded，得到 %s", j.State)
 	}
-	if !strings.Contains(j.Reason, "OpenClaw process 不存在") {
+	if !strings.Contains(j.Reason, "the OpenClaw process is not running") {
 		t.Errorf("理由沒講出是哪個 process 不見了，實際：%s", j.Reason)
 	}
-	if !strings.Contains(j.Reason, "剛回報") {
+	if !strings.Contains(j.Reason, "just checked in") {
 		t.Errorf("理由沒講出「機器本身是活的」，人會誤以為要去查連線：%s", j.Reason)
 	}
 }
@@ -1109,11 +1102,11 @@ func TestOpenClawStoppedIsDegradedNotUnreachable(t *testing.T) {
 // 全機隊 running_pid 100% 是 NULL）。
 func TestRunningOpenClawIsNotReportedAsStopped(t *testing.T) {
 	j := Derive(healthy())
-	if strings.Contains(j.Reason, "process 不存在") {
+	if strings.Contains(j.Reason, "process is not running") {
 		t.Errorf("openclaw 在跑卻說它不在：%s", j.Reason)
 	}
 	for _, f := range j.Findings {
-		if strings.Contains(f.Message, "process 不存在") {
+		if strings.Contains(f.Message, "process is not running") {
 			t.Errorf("發現清單裡說它不在：%+v", f)
 		}
 	}
@@ -1129,13 +1122,13 @@ func TestUnreadableProcIsNotEvidenceThatOpenClawIsStopped(t *testing.T) {
 	f.OpenClawRunReason = "process 偵測沒有跑到"
 	j := Derive(f)
 
-	if strings.Contains(j.Reason, "process 不存在") {
+	if strings.Contains(j.Reason, "process is not running") {
 		t.Errorf("把「我讀不到」講成「它不在」了：%s", j.Reason)
 	}
 	// 但也不准就這樣算了 —— 偵測是關的這件事本身要看得到。
 	var said bool
 	for _, fi := range j.Findings {
-		if strings.Contains(fi.Message, "偵測是關的") {
+		if strings.Contains(fi.Message, "detection is off") {
 			said = true
 		}
 	}
@@ -1151,12 +1144,12 @@ func TestRestrictedProcessScanIsNotEvidenceOfAbsence(t *testing.T) {
 	f.OpenClawRunReason = "process 視野不完整"
 	j := Derive(f)
 
-	if strings.Contains(j.Reason, "process 不存在") {
+	if strings.Contains(j.Reason, "process is not running") {
 		t.Errorf("把受限的掃描講成 process 不在了：%s", j.Reason)
 	}
 	var said bool
 	for _, fi := range j.Findings {
-		if strings.Contains(fi.Message, "偵測是關的") {
+		if strings.Contains(fi.Message, "detection is off") {
 			said = true
 		}
 	}
@@ -1166,7 +1159,7 @@ func TestRestrictedProcessScanIsNotEvidenceOfAbsence(t *testing.T) {
 }
 
 func TestUnknownProcessScanIsNotEvidenceOfAbsence(t *testing.T) {
-	const unknownMessage = "OpenClaw 的 process 偵測沒有回報這一輪的結果：把這台的 agent 升到跟 Hub 同版"
+	const unknownMessage = "OpenClaw process detection did not report this round: upgrade this device's agent to the Hub's version"
 
 	t.Run("partial 是未知而非缺席", func(t *testing.T) {
 		f := healthy()
@@ -1175,7 +1168,7 @@ func TestUnknownProcessScanIsNotEvidenceOfAbsence(t *testing.T) {
 		f.OpenClawRunReason = ""
 		j := Derive(f)
 
-		if strings.Contains(j.Reason, "process 不存在") {
+		if strings.Contains(j.Reason, "process is not running") {
 			t.Errorf("把未知的掃描狀態講成 process 不在了：%s", j.Reason)
 		}
 		var found bool
@@ -1193,7 +1186,7 @@ func TestUnknownProcessScanIsNotEvidenceOfAbsence(t *testing.T) {
 		f := healthy()
 		f.OpenClawRunning = false
 		f.OpenClawProcessScan = "complete"
-		if j := Derive(f); !strings.Contains(j.Reason, "process 不存在") {
+		if j := Derive(f); !strings.Contains(j.Reason, "process is not running") {
 			t.Errorf("完整掃描沒有找到 process 卻未下缺席判決：%s", j.Reason)
 		}
 	})
@@ -1205,7 +1198,7 @@ func TestScannedButNotFoundIsEvidence(t *testing.T) {
 	f.OpenClawRunning = false
 	f.OpenClawProcessScan = "complete"
 	f.OpenClawRunReason = "掃了 312 個 process，沒有一個對得上"
-	if j := Derive(f); !strings.Contains(j.Reason, "process 不存在") {
+	if j := Derive(f); !strings.Contains(j.Reason, "process is not running") {
 		t.Errorf("掃過了、沒有它，這是真的證據，卻沒下判決：%s", j.Reason)
 	}
 }
@@ -1218,7 +1211,7 @@ func TestLegacyAgentProcessScanKeepsTodayBehaviour(t *testing.T) {
 		f.OpenClawRunning = false
 		f.OpenClawProcessScan = ""
 		f.OpenClawRunReason = "讀不到 /proc，這台的 process 偵測整個是關的"
-		if j := Derive(f); strings.Contains(j.Reason, "process 不存在") {
+		if j := Derive(f); strings.Contains(j.Reason, "process is not running") {
 			t.Errorf("舊 agent 的 unknown 被判成 process 不在：%s", j.Reason)
 		}
 	})
@@ -1228,7 +1221,7 @@ func TestLegacyAgentProcessScanKeepsTodayBehaviour(t *testing.T) {
 		f.OpenClawRunning = false
 		f.OpenClawProcessScan = ""
 		f.OpenClawRunReason = "掃了 312 個 process，沒有一個對得上"
-		if j := Derive(f); !strings.Contains(j.Reason, "process 不存在") {
+		if j := Derive(f); !strings.Contains(j.Reason, "process is not running") {
 			t.Errorf("舊 agent 掃完沒對上卻沒有下判決：%s", j.Reason)
 		}
 	})
@@ -1255,7 +1248,7 @@ func TestDeployIsNotACrashLoop(t *testing.T) {
 	}
 	var said bool
 	for _, fi := range j.Findings {
-		if strings.Contains(fi.Message, "一小時內重啟 5 次") && strings.Contains(fi.Message, "systemd restart count=0") {
+		if strings.Contains(fi.Message, "restarted 5 times in an hour") && strings.Contains(fi.Message, "systemd restart count=0") {
 			said = true
 		}
 	}
@@ -1275,7 +1268,7 @@ func TestSystemdPickingUpTheBodyIsACrashLoop(t *testing.T) {
 	if !strings.Contains(j.Reason, "crash-loop") {
 		t.Fatalf("systemd 收了五次屍卻不算 crash-loop：%s", j.Reason)
 	}
-	if !strings.Contains(j.Reason, "systemd 已經替它重新拉起來 5 次") {
+	if !strings.Contains(j.Reason, "systemd restarted it 5 times") {
 		t.Errorf("沒把那個數字講出來，人沒辦法判斷嚴重程度：%s", j.Reason)
 	}
 }
@@ -1329,41 +1322,55 @@ func TestNeverReportedDoesNotClaimTheMachineIsDead(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(j.Reason, "從未報到") || !strings.Contains(j.Reason, "管理分母") {
+	if !strings.Contains(j.Reason, "Never checked in") || !strings.Contains(j.Reason, "managed total") {
 		t.Errorf("理由沒有包含觀測狀態與管理範圍：%s", j.Reason)
 	}
-	for _, banned := range []string{"死了", "掛了", "當機"} {
+	for _, banned := range []string{"dead", "down", "crashed"} {
 		if strings.Contains(j.Reason, banned) {
 			t.Errorf("理由裡出現未量測的狀態 %q", banned)
 		}
 	}
 }
 
+// HumanDur is the one brief English duration of the judge, the daily report
+// and the Hub journal, on the console's thresholds: seconds under a minute,
+// minutes under an hour, tenths of an hour under two days, then days.
 func TestTheDurationVocabularySaysTheseExactWords(t *testing.T) {
 	tests := []struct {
 		name string
 		in   time.Duration
 		want string
 	}{
-		{name: "零", in: 0, want: "0 秒"},
-		{name: "不到一分鐘", in: 45 * time.Second, want: "45 秒"},
-		{name: "差一秒就一分鐘", in: 59 * time.Second, want: "59 秒"},
-		{name: "剛好一分鐘", in: time.Minute, want: "1 分鐘"},
-		{name: "一分半只講一分鐘", in: 90 * time.Second, want: "1 分鐘"},
-		{name: "差一秒就一小時", in: 59*time.Minute + 59*time.Second, want: "59 分鐘"},
-		{name: "剛好一小時", in: time.Hour, want: "1.0 小時"},
-		{name: "小時帶半", in: 11*time.Hour + 30*time.Minute, want: "11.5 小時"},
-		{name: "快滿兩天", in: 47 * time.Hour, want: "47.0 小時"},
-		{name: "剛好兩天", in: 48 * time.Hour, want: "2 天"},
-		{name: "九十天", in: 90 * 24 * time.Hour, want: "90 天"},
-		// 這支只講長度，方向是呼叫端的責任（見 internal/web 的 ago）。
-		{name: "負的時間只講長度不講方向", in: -5 * time.Minute, want: "5 分鐘"},
+		{name: "zero", in: 0, want: "0s"},
+		{name: "under a minute", in: 45 * time.Second, want: "45s"},
+		{name: "a second short of a minute", in: 59 * time.Second, want: "59s"},
+		{name: "exactly a minute", in: time.Minute, want: "1m"},
+		{name: "a minute and a half says one minute", in: 90 * time.Second, want: "1m"},
+		{name: "minutes round down", in: 145 * time.Second, want: "2m"},
+		{name: "a second short of an hour", in: 59*time.Minute + 59*time.Second, want: "59m"},
+		{name: "exactly an hour", in: time.Hour, want: "1.0h"},
+		{name: "an hour and a half", in: 90 * time.Minute, want: "1.5h"},
+		{name: "hours and a half", in: 11*time.Hour + 30*time.Minute, want: "11.5h"},
+		{name: "almost two days", in: 47 * time.Hour, want: "47.0h"},
+		{name: "exactly two days", in: 48 * time.Hour, want: "2d"},
+		{name: "three days", in: 72 * time.Hour, want: "3d"},
+		{name: "ninety days", in: 90 * 24 * time.Hour, want: "90d"},
+		// Only the length; the caller says which way it points.
+		{name: "a negative length reads as its length", in: -5 * time.Minute, want: "5m"},
+		{name: "negative seconds", in: -45 * time.Second, want: "45s"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := HumanDur(tt.in); got != tt.want {
-				t.Errorf("HumanDur(%s) = %q，要 %q", tt.in, got, tt.want)
+			got := HumanDur(tt.in)
+			if got != tt.want {
+				t.Errorf("HumanDur(%s) = %q, want %q", tt.in, got, tt.want)
+			}
+			// The console reads the length back and writes it again in the
+			// page language; read back, it must say the same.
+			back, ok := parseHumanDur(got)
+			if !ok || HumanDur(back) != got {
+				t.Errorf("parseHumanDur(%q) = %s, %v; writes back as %q", got, back, ok, HumanDur(back))
 			}
 		})
 	}

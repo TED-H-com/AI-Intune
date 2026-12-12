@@ -86,8 +86,8 @@ func TestTheSoftwarePageLeadsWithTheVersionThatIsNotRunning(t *testing.T) {
 	section := body[misattributed:drifted]
 	for _, want := range []string{
 		"sampleagent3", "claude", measured, running,
-		operator.ToolRuntimeTitle(operator.ToolRuntimeOtherFile),
-		operator.ToolRuntimeNextStep(operator.ToolRuntimeOtherFile),
+		zhText(t, toolRuntimeText(operator.ToolRuntimeOtherFile).Title),
+		zhText(t, toolRuntimeText(operator.ToolRuntimeOtherFile).NextStep),
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("那一節少了 %q：\n%s", want, section)
@@ -220,11 +220,11 @@ func TestTheSoftwarePageSaysWhatItCannotKnow(t *testing.T) {
 	s, st := newServer(t)
 	softwarePageFleet(t, st)
 	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
-	if !strings.Contains(body, operator.SoftwareReportCaveat) {
+	if !strings.Contains(body, mustText(t, navigationLocaleTraditionalChinese, "reports.software.caveat")) {
 		t.Errorf("這一頁沒有講出它講得出口的極限：\n%s", body)
 	}
 	dashboard := html.UnescapeString(getInLanguage(t, s, "/", "zh-Hant"))
-	if !strings.Contains(dashboard, operator.SoftwareReportCaveat) {
+	if !strings.Contains(dashboard, mustText(t, navigationLocaleTraditionalChinese, "reports.software.caveat")) {
 		t.Errorf("總覽上那張表沒有帶著同一句限制：\n%s", dashboard)
 	}
 }
@@ -235,10 +235,10 @@ func TestTheSoftwarePageKeepsSilenceApartFromAbsence(t *testing.T) {
 	softwarePageFleet(t, st)
 	body := html.UnescapeString(getWithLanguage(t, s, "/reports/software", nil, "zh-Hant").Body.String())
 	for _, want := range []string{
-		operator.SoftwareStateTitle(operator.SoftwareUnreported),
-		operator.SoftwareStateTitle(operator.SoftwareAbsent),
-		operator.SoftwareStateNextStep(operator.SoftwareUnreported),
-		operator.SoftwareStateNextStep(operator.SoftwareAbsent),
+		zhText(t, softwareStateText(operator.SoftwareUnreported).Title),
+		zhText(t, softwareStateText(operator.SoftwareAbsent).Title),
+		zhText(t, softwareStateText(operator.SoftwareUnreported).NextStep),
+		zhText(t, softwareStateText(operator.SoftwareAbsent).NextStep),
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("畫面上沒有 %q：\n%s", want, body)
@@ -372,7 +372,7 @@ func TestTheSoftwareCSVExportsOneRowPerMachinePerTool(t *testing.T) {
 	// ⚠⚠ 最後一欄是那句限制，而且每一列都帶著它。一列「比機隊裡最新的舊」離開
 	// Hub 之後，讀它的人會以為那是「該升級了」——而這個 Hub 沒有上游版本來源，
 	// 從來沒有資格講那句話。
-	if rows[0][0] != "工具" || rows[0][len(rows[0])-1] != "這份報告的限制" {
+	if rows[0][0] != "Tool" || rows[0][len(rows[0])-1] != "Limits of this report" {
 		t.Fatalf("表頭=%v", rows[0])
 	}
 	for index, row := range rows[1:] {
@@ -414,7 +414,7 @@ func TestTheSoftwareCSVSaysWhichFileEachVersionCameFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	for index, header := range map[int]string{
-		7: "版號講的是哪一份", 8: "量版號的那個檔案", 9: "正在跑的那個檔案",
+		7: "Version source", 8: "File the version was measured on", 9: "Running file",
 	} {
 		if rows[0][index] != header {
 			t.Fatalf("第 %d 欄是 %q，該是 %q", index, rows[0][index], header)

@@ -106,7 +106,7 @@ func TestCompliancePageSaysUnevaluatedBeforeAnyPolicyExists(t *testing.T) {
 	body := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
 	for _, want := range []string{
 		"裝置合規性", "還沒有發佈過合規性原則", "compliance-default",
-		compliance.Label(compliance.VerdictNotEvaluated),
+		"未指派合規性原則",
 		`action="/machines/compliance/policy-preview"`,
 		"/machines/" + id,
 	} {
@@ -191,7 +191,7 @@ func TestComplianceWebPublishesAssignsAndShowsTheEvidence(t *testing.T) {
 	}
 	// 機器還沒回報它在跑哪一份設定，那一條就量不到，整台不是合規。
 	if strings.Contains(board, `<span class="st green">`) ||
-		!strings.Contains(board, compliance.Label(compliance.VerdictUnmeasured)) {
+		!strings.Contains(board, "有規則量不到") {
 		t.Fatalf("有一條規則量不到卻判成合規：%s", tail(board, 2500))
 	}
 
@@ -209,7 +209,7 @@ func TestComplianceWebPublishesAssignsAndShowsTheEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	measured := getInLanguage(t, s, "/machines/compliance", "zh-Hant")
-	if !strings.Contains(measured, compliance.Label(compliance.VerdictCompliant)) ||
+	if !strings.Contains(measured, "符合") ||
 		!strings.Contains(measured, `<span class="st green">`) {
 		t.Fatalf("每一條都量到而且通過，盤面卻沒說符合：%s", tail(measured, 2500))
 	}

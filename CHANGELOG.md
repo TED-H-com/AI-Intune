@@ -9,6 +9,20 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Changed
+
+- The enrollment, per-device installation, software inventory and profile reports, and the reports index, now give their headlines, states, next steps and limits in English in the operator API, `clawctl-hub report` and the CSV exports, and the CSV column headers are English; column order, field names, state codes and numbers are unchanged. The Traditional Chinese console still shows these reports in Chinese, and a test fails if Chinese text returns to those operator sources. The operator CLI and the Hub must run the same release, as before, because the CLI checks each report sentence against its own.
+- The Hub now writes device state reasons and findings, compliance and setting-policy verdicts, bat-server connect reasons and the daily report (`clawctl-hub report`, `GET /v1/operator/daily-report`, notifications) in English, and durations read `45s`, `2m`, `1.5h` or `3d`. The Traditional Chinese console still shows each reason in Chinese, durations included, from catalog text matched to the reason's parts; reasons stored in the earlier Chinese wording still show as written, and a test fails if Chinese text returns to these packages.
+- The Hub's channel, assigned user, registry notes, rename, Tailnet ignore, retention cleanup and restore drill refusals, its audit markers, and the reasons it records for dead signals, overlapping agents, OpenClaw silent failures and deployment events are now in English, and the Traditional Chinese console words them from its own catalog. Deployment events carry key=value evidence. Replays and audit readers still accept rows written in the earlier wording, and a test fails if they stop.
+
+### Fixed
+
+- First-run rough edges from the README walkthrough: an Apps fetch preview says whether the package source was unreachable or has no such version, an AI CLI sign-in check reads Not assigned instead of Fail on a machine whose profiles do not install that CLI, a Hub without Tailscale says Tailnet discovery is off instead of showing an error, the Traditional Chinese Apps Profiles and Assignments views no longer mix in English names, every `clawctl-hub` subcommand answers `--help`, new authenticator entries are named AI-Intune Hub, the Agent removes a used enrollment token file, and the setup, sign-in, account, and identity check pages send `Content-Language: en`.
+
+## [v0.1.0] - 2026-12-12
+
+The first release of AI-Intune.
+
 ### Added
 
 - Hub, Agent, and operator CLI for a self-hosted fleet of AI CLI hosts on Linux `amd64` and `arm64`, with macOS and Windows Agents.
@@ -33,7 +47,6 @@ The release workflow reads that section as the release notes, so keep the headin
 - The console navigation shows the eight workloads of the admin center: Host readiness moved under Devices, Sign-ins under Apps, Channels and Secrets under Tenant administration, and Attention / Loops under Troubleshooting + support. Every page keeps one workload and rail item selected, disk and review pages included, and rail labels follow the console language (#254).
 - The Hub now answers in English everywhere outside the console: operator API and machine API error messages, `/metrics` HELP text and error bodies, `clawctl-hub` subcommand output, log lines and Hub journal entries. Error codes, field names and HTTP statuses are unchanged. The page the Hub boundary returns when it refuses a browser request (cross-origin write, wrong address, sign-in unavailable) follows the browser language, and a test fails if Chinese text returns to the Hub's sources (#252).
 - The Hub's device sync, diagnostic, lifecycle, enrollment ticket and limit, and verifier refusals, and the audit lines it writes for them, are now in English; the Traditional Chinese console keeps its own sentences. Replays still accept receipts and audit rows written in the earlier wording, and a test fails if they stop (#253).
-- The Hub's channel, assigned user, registry notes, rename, Tailnet ignore, retention cleanup and restore drill refusals, its audit markers, and the reasons it records for dead signals, overlapping agents, OpenClaw silent failures and deployment events are now in English, and the Traditional Chinese console words them from its own catalog. Deployment events carry key=value evidence. Replays and audit readers still accept rows written in the earlier wording, and a test fails if they stop.
 - The Agent now writes its probe reasons, install and job errors, and unit summaries in English, so an English device page shows no Chinese from an upgraded Agent. The Hub still accepts the Chinese device-sync evidence that earlier Agents send, and a test fails if Chinese text returns to the Agent's sources.
 - A device's Event timeline (`/machines/{id}/timeline`) and Data (`/machines/{id}/data`) pages and the Data disclosure page (`/tenant/data`) now follow the browser language: an English browser sees them in English, including each event, category, retention and refusal, and a Traditional Chinese browser sees what it saw before. The operator API JSON and the CSV exports are unchanged (#243).
 - The job list, job evidence, terminal, and diagnostics pages, their error bodies, and the terminal's connection messages now follow the browser language; job states and phases keep their stored codes and only their labels change (#246).
@@ -73,3 +86,6 @@ The release workflow reads that section as the release notes, so keep the headin
 - The enrollment page no longer lists the Hub's own unnamed tailnet node as a device to enroll (#211).
 - Stale counts, package lists, and links in the docs (#194).
 - A deployment create preview for a channel no longer fails when one machine reports a malformed Node version. That machine is excluded as `unknown_node`, and the rest of the channel is planned. Retry previews behave the same (#233).
+
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.0...HEAD
+[v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0

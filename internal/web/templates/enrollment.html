@@ -87,7 +87,9 @@
 
 <h2 id="tailnet-candidates" class="section-anchor">{{$.Locale.T "enrollment.tailnet.heading"}}</h2>
 <div class="panel">
-{{if not .Tailnet.Available}}
+{{if .Tailnet.NotInstalled}}
+  <p>{{$.Locale.T "firstrun.tailnet.off"}}</p>
+{{else if not .Tailnet.Available}}
   <p><span class="st amber">{{$.Locale.T "enrollment.tailnet.unavailable"}}</span> <span lang="en">{{.Tailnet.Unavailable}}</span></p>
 {{else}}
   {{if .Tailnet.Unenrolled}}

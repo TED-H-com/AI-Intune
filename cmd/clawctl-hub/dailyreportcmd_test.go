@@ -102,7 +102,7 @@ func TestDailyReportCLIExplicitDBUsesTheStoppedServiceFence(t *testing.T) {
 	}, &out, &errOut, deps); err != nil {
 		t.Fatalf("direct report: %v; stderr=%s", err, errOut.String())
 	}
-	if stopped.Load() != 1 || !strings.Contains(out.String(), "/1 報到") ||
+	if stopped.Load() != 1 || !strings.Contains(out.String(), "/1 reporting") ||
 		!strings.Contains(out.String(), "http://100.64.200.2:8787/") {
 		t.Fatalf("stopped=%d output=%q", stopped.Load(), out.String())
 	}

@@ -123,39 +123,39 @@ func TestEveryRuleSaysPassFailOrNoEvidence(t *testing.T) {
 		outcome Outcome
 		detail  string
 	}{
-		"報到夠新": {checkinRule(300), measured, OutcomePass, "上次報到在 60 秒前，上限 300 秒"},
+		"報到夠新": {checkinRule(300), measured, OutcomePass, "Last check-in 60 sec ago, limit 300 sec"},
 		"報到太舊": {checkinRule(60), Facts{EverCheckedIn: true, CheckinAge: 3 * time.Minute},
-			OutcomeFail, "上次報到在 180 秒前，超過上限 60 秒"},
+			OutcomeFail, "Last check-in 180 sec ago, over the 60 sec limit"},
 		"版本相符": {Rule{Kind: RuleAgentVersion, AgentVersion: "92fcd02"}, measured,
-			OutcomePass, "回報的 agent 版本是 92fcd02"},
+			OutcomePass, "Reported agent version is 92fcd02"},
 		"版本不符": {Rule{Kind: RuleAgentVersion, AgentVersion: "92fcd02"},
 			Facts{EverCheckedIn: true, AgentVersion: "fb0e269"},
-			OutcomeFail, "回報的是 fb0e269，要求 92fcd02"},
+			OutcomeFail, "Reported fb0e269; 92fcd02 is required"},
 		"沒回報版本": {Rule{Kind: RuleAgentVersion, AgentVersion: "92fcd02"},
-			Facts{EverCheckedIn: true}, OutcomeUnmeasured, "機器沒有回報 agent 版本"},
+			Facts{EverCheckedIn: true}, OutcomeUnmeasured, "The device reported no agent version"},
 		"空間夠": {Rule{Kind: RuleDiskFreeMinPercent, MinFreePercent: 20}, measured,
-			OutcomePass, "剩餘空間 60%，下限 20%"},
+			OutcomePass, "60% free, minimum 20%"},
 		"空間不足": {Rule{Kind: RuleDiskFreeMinPercent, MinFreePercent: 20},
 			Facts{EverCheckedIn: true, DiskFreeBytes: 5, DiskTotalBytes: 100},
-			OutcomeFail, "剩餘空間 5%，低於下限 20%"},
+			OutcomeFail, "5% free, below the 20% minimum"},
 		"沒回報容量": {Rule{Kind: RuleDiskFreeMinPercent, MinFreePercent: 20},
-			Facts{EverCheckedIn: true}, OutcomeUnmeasured, "沒有回報可用的磁碟容量"},
+			Facts{EverCheckedIn: true}, OutcomeUnmeasured, "reported no usable disk capacity"},
 		"容量自相矛盾": {Rule{Kind: RuleDiskFreeMinPercent, MinFreePercent: 20},
 			Facts{EverCheckedIn: true, DiskFreeBytes: 200, DiskTotalBytes: 100},
-			OutcomeUnmeasured, "沒有回報可用的磁碟容量"},
-		"設定已套用": {rule(RuleSettingsApplied), measured, OutcomePass, "就是 Hub 指派的那一份"},
+			OutcomeUnmeasured, "reported no usable disk capacity"},
+		"設定已套用": {rule(RuleSettingsApplied), measured, OutcomePass, "are the ones the Hub assigned"},
 		"設定不是指派的": {rule(RuleSettingsApplied),
 			Facts{EverCheckedIn: true, SettingsApplied: boolPtr(false)},
-			OutcomeFail, "不是 Hub 指派的那一份"},
+			OutcomeFail, "are not the ones the Hub assigned"},
 		"設定量不到": {rule(RuleSettingsApplied), Facts{EverCheckedIn: true},
-			OutcomeUnmeasured, "還沒回報它在跑哪一份設定"},
-		"收工作單": {rule(RuleJobsEnabled), measured, OutcomePass, "回報它收工作單"},
+			OutcomeUnmeasured, "has not reported which settings it runs"},
+		"收工作單": {rule(RuleJobsEnabled), measured, OutcomePass, "reports that it accepts jobs"},
 		"不收工作單": {rule(RuleJobsEnabled),
 			Facts{EverCheckedIn: true, JobsEnabled: boolPtr(false)},
-			OutcomeFail, "回報它不收工作單"},
+			OutcomeFail, "reports that it does not accept jobs"},
 		"沒回報收不收": {rule(RuleJobsEnabled), Facts{EverCheckedIn: true},
-			OutcomeUnmeasured, "沒有回報它收不收工作單"},
-		"從未報到": {checkinRule(300), Facts{}, OutcomeUnmeasured, "機器從未報到"},
+			OutcomeUnmeasured, "has not reported whether it accepts jobs"},
+		"從未報到": {checkinRule(300), Facts{}, OutcomeUnmeasured, "has never checked in"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := test.rule.evaluate(test.facts)
@@ -190,7 +190,7 @@ func TestADeviceReportedVersionIsNeverEchoedUnlessItLooksLikeAVersion(t *testing
 			if strings.Contains(got.Detail, reported) {
 				t.Fatalf("把裝置回報的原文放進了畫面：%q", got.Detail)
 			}
-			if !strings.Contains(got.Detail, "機器回報的不是版本字串") {
+			if !strings.Contains(got.Detail, "reported something that is not a version") {
 				t.Fatalf("detail=%q 沒有說清楚為什麼不顯示原文", got.Detail)
 			}
 		})

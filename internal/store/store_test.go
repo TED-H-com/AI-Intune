@@ -249,7 +249,7 @@ func TestProcessScanCrossPackageBinding(t *testing.T) {
 		t.Fatalf("process scan = %q，want %q", facts.OpenClawProcessScan, model.ProcessScanUnavailable)
 	}
 	for _, finding := range state.WorkloadFindings(facts) {
-		if strings.Contains(finding.Message, "process 不存在") {
+		if strings.Contains(finding.Message, "process is not running") {
 			t.Errorf("typed unavailable 穿過 Store 後仍被判成 process 不在：%+v", finding)
 		}
 	}
@@ -273,7 +273,7 @@ func TestProcessScanCrossPackageBinding(t *testing.T) {
 	}
 	var absent bool
 	for _, finding := range state.WorkloadFindings(completeFacts) {
-		if strings.Contains(finding.Message, "process 不存在") {
+		if strings.Contains(finding.Message, "process is not running") {
 			absent = true
 		}
 	}
@@ -404,7 +404,7 @@ func TestCredentialStatusCrossPackageBinding(t *testing.T) {
 		j := state.Derive(facts)
 		var found bool
 		for _, finding := range j.Findings {
-			if finding.Kind == "credential" && strings.Contains(finding.Message, "claude 的登入即將過期") {
+			if finding.Kind == "credential" && strings.Contains(finding.Message, "claude sign-in expires soon") {
 				found = true
 			}
 		}
@@ -1413,7 +1413,7 @@ func TestUnreadableOpenClawDBReasonDistinguishesUnknownFromNeverRan(t *testing.T
 	if f.OpenClawDBReason != reason {
 		t.Fatalf("OpenClawDBReason = %q, want %q", f.OpenClawDBReason, reason)
 	}
-	if j := state.Derive(f); strings.Contains(j.Reason, "從來沒跑完過任何東西") {
+	if j := state.Derive(f); strings.Contains(j.Reason, "it has never finished anything") {
 		t.Fatalf("資料庫讀不到時不可以斷言從來沒跑完：%s", j.Reason)
 	}
 
@@ -1429,7 +1429,7 @@ func TestUnreadableOpenClawDBReasonDistinguishesUnknownFromNeverRan(t *testing.T
 	if f.OpenClawDBReason != "" {
 		t.Fatalf("OpenClawDBReason = %q, want empty when task table was read", f.OpenClawDBReason)
 	}
-	if j := state.Derive(f); !strings.Contains(j.Reason, "從來沒跑完過任何東西") {
+	if j := state.Derive(f); !strings.Contains(j.Reason, "it has never finished anything") {
 		t.Fatalf("任務表已讀到且沒有跑完紀錄時必須維持既有判決：%s", j.Reason)
 	}
 }
@@ -1455,10 +1455,10 @@ func TestFactsDistinguishesUnobservedOpenClawFromObservedAbsence(t *testing.T) {
 	for _, finding := range j.Findings {
 		all += " " + finding.Message
 	}
-	if strings.Contains(all, "這台沒有裝 OpenClaw") {
+	if strings.Contains(all, "OpenClaw is not installed on this device") {
 		t.Errorf("沒有 observation 時不可以斷言沒裝 OpenClaw，實際：%s", all)
 	}
-	if !strings.Contains(all, "還沒收到這台的 OpenClaw 觀測") {
+	if !strings.Contains(all, "No OpenClaw observation from this device yet") {
 		t.Errorf("沒有 observation 時要明說還沒收到觀測，實際：%s", all)
 	}
 
