@@ -39,7 +39,7 @@ func TestSettingsCLIPublishesAssignsAndReadsTheBoard(t *testing.T) {
 	empty := runSettingsCLI(t, deps, "list")
 	if !strings.Contains(empty, "defaults: check-in 120s, observation 600s") ||
 		!strings.Contains(empty, "(no setting policies published yet)") ||
-		!strings.Contains(empty, "機器從未報到") {
+		!strings.Contains(empty, "Device has never checked in") {
 		t.Fatalf("空盤面=%q", empty)
 	}
 
@@ -91,7 +91,7 @@ func TestSettingsCLIPublishesAssignsAndReadsTheBoard(t *testing.T) {
 	}
 
 	board := runSettingsCLI(t, deps, "list")
-	if !strings.Contains(board, "fast-fleet") || !strings.Contains(board, "已套用") ||
+	if !strings.Contains(board, "fast-fleet") || !strings.Contains(board, "Applied") ||
 		!strings.Contains(board, "60s") {
 		t.Fatalf("盤面=%q", board)
 	}

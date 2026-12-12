@@ -15,11 +15,11 @@ func valid() Settings {
 // Verdict 只有常數、沒有宣告清單（沒有 Verdicts()），所以這張表是手寫的，新增常數時要自己回來加一列。
 func TestTheSettingVerdictVocabularySaysTheseExactWords(t *testing.T) {
 	labels := map[Verdict]string{
-		VerdictApplied:       "已套用",
-		VerdictPending:       "下次報到時套用",
-		VerdictMismatch:      "機器回報的設定不是 Hub 指派的",
-		VerdictUnknown:       "機器還沒回報設定",
-		VerdictNeverReported: "機器從未報到",
+		VerdictApplied:       "Applied",
+		VerdictPending:       "Applies at next check-in",
+		VerdictMismatch:      "Device reports settings the Hub did not assign",
+		VerdictUnknown:       "Device has not reported its settings",
+		VerdictNeverReported: "Device has never checked in",
 		// 不認得的判決 token 刻意原樣回傳，讓操作員看見實際收到的值。
 		Verdict("nope"): "nope",
 	}

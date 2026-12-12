@@ -54,7 +54,7 @@ func ActionKinds() []ActionKind {
 func ActionLabel(kind ActionKind) string {
 	switch kind {
 	case ActionBlockJobs:
-		return "停發工作單"
+		return "Withhold jobs"
 	default:
 		return string(kind)
 	}
@@ -64,7 +64,7 @@ func ActionLabel(kind ActionKind) string {
 func ActionEffect(kind ActionKind) string {
 	switch kind {
 	case ActionBlockJobs:
-		return "不再領到新的工作單，也不會被算進新的部署"
+		return "Gets no new jobs and is left out of new deployments"
 	default:
 		return ""
 	}
@@ -113,11 +113,11 @@ const (
 func ActionStateLabel(s ActionState) string {
 	switch s {
 	case ActionStateNotTriggered:
-		return "未觸發"
+		return "not triggered"
 	case ActionStateInGrace:
-		return "寬限中"
+		return "in grace period"
 	case ActionStateEnforced:
-		return "生效中"
+		return "in force"
 	default:
 		return string(s)
 	}

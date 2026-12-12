@@ -359,61 +359,61 @@ func (r Rule) evaluate(f Facts) RuleResult {
 		return out
 	}
 	if !f.EverCheckedIn {
-		return result(OutcomeUnmeasured, FindingNeverReported, "機器從未報到，這條規則沒有可以評估的證據")
+		return result(OutcomeUnmeasured, FindingNeverReported, "The device has never checked in, so this rule has no evidence to evaluate")
 	}
 	switch r.Kind {
 	case RuleCheckinMaxAge:
 		age := int64(f.CheckinAge / time.Second)
 		if age <= int64(r.MaxAgeSeconds) {
-			return measured(OutcomePass, FindingCheckinFresh, age, fmt.Sprintf("上次報到在 %d 秒前，上限 %d 秒",
+			return measured(OutcomePass, FindingCheckinFresh, age, fmt.Sprintf("Last check-in %d sec ago, limit %d sec",
 				age, r.MaxAgeSeconds))
 		}
-		return measured(OutcomeFail, FindingCheckinStale, age, fmt.Sprintf("上次報到在 %d 秒前，超過上限 %d 秒",
+		return measured(OutcomeFail, FindingCheckinStale, age, fmt.Sprintf("Last check-in %d sec ago, over the %d sec limit",
 			age, r.MaxAgeSeconds))
 	case RuleAgentVersion:
 		if f.AgentVersion == r.AgentVersion {
-			return result(OutcomePass, FindingVersionMatches, fmt.Sprintf("回報的 agent 版本是 %s", r.AgentVersion))
+			return result(OutcomePass, FindingVersionMatches, fmt.Sprintf("Reported agent version is %s", r.AgentVersion))
 		}
 		shown, ok := versionShaped(f.AgentVersion)
 		if !ok {
 			if f.AgentVersion == "" {
 				return result(OutcomeUnmeasured, FindingVersionMissing, fmt.Sprintf(
-					"機器沒有回報 agent 版本；要求 %s", r.AgentVersion))
+					"The device reported no agent version; %s is required", r.AgentVersion))
 			}
 			return result(OutcomeFail, FindingVersionMalformed, fmt.Sprintf(
-				"機器回報的不是版本字串；要求 %s", r.AgentVersion))
+				"The device reported something that is not a version; %s is required", r.AgentVersion))
 		}
-		out := result(OutcomeFail, FindingVersionDiffers, fmt.Sprintf("回報的是 %s，要求 %s", shown, r.AgentVersion))
+		out := result(OutcomeFail, FindingVersionDiffers, fmt.Sprintf("Reported %s; %s is required", shown, r.AgentVersion))
 		out.ReportedVersion = shown
 		return out
 	case RuleDiskFreeMinPercent:
 		if f.DiskTotalBytes <= 0 || f.DiskFreeBytes < 0 || f.DiskFreeBytes > f.DiskTotalBytes {
-			return result(OutcomeUnmeasured, FindingDiskMissing, "機器沒有回報可用的磁碟容量")
+			return result(OutcomeUnmeasured, FindingDiskMissing, "The device reported no usable disk capacity")
 		}
 		// 用整數算，避免浮點讓邊界值在不同機器上落在不同邊。
 		percent := f.DiskFreeBytes * 100 / f.DiskTotalBytes
 		if percent >= int64(r.MinFreePercent) {
-			return measured(OutcomePass, FindingDiskEnough, percent, fmt.Sprintf("剩餘空間 %d%%，下限 %d%%",
+			return measured(OutcomePass, FindingDiskEnough, percent, fmt.Sprintf("%d%% free, minimum %d%%",
 				percent, r.MinFreePercent))
 		}
-		return measured(OutcomeFail, FindingDiskLow, percent, fmt.Sprintf("剩餘空間 %d%%，低於下限 %d%%",
+		return measured(OutcomeFail, FindingDiskLow, percent, fmt.Sprintf("%d%% free, below the %d%% minimum",
 			percent, r.MinFreePercent))
 	case RuleSettingsApplied:
 		if f.SettingsApplied == nil {
-			return result(OutcomeUnmeasured, FindingSettingsMissing, "機器還沒回報它在跑哪一份設定")
+			return result(OutcomeUnmeasured, FindingSettingsMissing, "The device has not reported which settings it runs")
 		}
 		if *f.SettingsApplied {
-			return result(OutcomePass, FindingSettingsMatch, "回報的設定就是 Hub 指派的那一份")
+			return result(OutcomePass, FindingSettingsMatch, "Reported settings are the ones the Hub assigned")
 		}
-		return result(OutcomeFail, FindingSettingsDiffer, "回報的設定不是 Hub 指派的那一份")
+		return result(OutcomeFail, FindingSettingsDiffer, "Reported settings are not the ones the Hub assigned")
 	case RuleJobsEnabled:
 		if f.JobsEnabled == nil {
-			return result(OutcomeUnmeasured, FindingJobsMissing, "機器沒有回報它收不收工作單")
+			return result(OutcomeUnmeasured, FindingJobsMissing, "The device has not reported whether it accepts jobs")
 		}
 		if *f.JobsEnabled {
-			return result(OutcomePass, FindingJobsEnabled, "機器回報它收工作單")
+			return result(OutcomePass, FindingJobsEnabled, "The device reports that it accepts jobs")
 		}
-		return result(OutcomeFail, FindingJobsDisabled, "機器回報它不收工作單")
+		return result(OutcomeFail, FindingJobsDisabled, "The device reports that it does not accept jobs")
 	}
-	return result(OutcomeUnmeasured, FindingUnknownRule, "這個 Hub 不認得這條規則")
+	return result(OutcomeUnmeasured, FindingUnknownRule, "This Hub does not recognize this rule")
 }
