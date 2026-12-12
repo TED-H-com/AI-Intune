@@ -104,7 +104,7 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 		v.Previews = append(v.Previews, schedulePage{Body: string(raw), Canonical: string(canonical), Digest: out.PreviewDigest, Key: key, Edit: req})
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	s.render(w, r, "check_schedules.html", page{Title: "Set up disabled schedules / 建立停用排程", Nav: "checks", Checks: v})
+	s.render(w, r, "check_schedules.html", page{TitleText: localized("checks.setup.heading"), Nav: "checks", Checks: v})
 }
 
 // checkResultsView is what the check_results partial renders: check reports

@@ -62,6 +62,13 @@ var localizedTemplates = map[string]bool{
 	"configuration_policy_review.html":     true,
 	"configuration_assignment_review.html": true,
 
+	"schedules.html":        true,
+	"schedule_detail.html":  true,
+	"schedule_form.html":    true,
+	"schedule_preview.html": true,
+	"check_schedules.html":  true,
+	"offline_alerts.html":   true,
+
 	"reports.html":                             true,
 	"enrollment_report.html":                   true,
 	"install_report.html":                      true,
@@ -69,6 +76,9 @@ var localizedTemplates = map[string]bool{
 	"profile_report.html":                      true,
 	"audit.html":                               true,
 	"changes.html":                             true,
+	"machine_timeline.html":                    true,
+	"machine_data.html":                        true,
+	"data_disclosure.html":                     true,
 	"maintenance.html":                         true,
 	"maintenance_prune_review.html":            true,
 	"maintenance_restore_drill_review.html":    true,
@@ -378,7 +388,6 @@ var englishNavigationTexts = map[string]string{
 	"離線通知":          "Offline alerts",
 	"確認 Tailnet 規則": "Confirm Tailnet rule",
 	"確認指派使用者":       "Confirm assigned user",
-	"Set up disabled schedules / 建立停用排程": "Set up disabled schedules",
 	// Action results, the titles of the pages a form submission returns.
 	"使用者不在名冊":                                        "User not in the roster",
 	"來源不可用":                                          "Source unavailable",
@@ -397,7 +406,6 @@ var englishNavigationTexts = map[string]string{
 	"找不到機器":                                          "Device not found",
 	"指派未完成":                                          "Assignment not completed",
 	"指派版本已變更":                                        "Assignment revision changed",
-	"排程操作失敗":                                         "Schedule action failed",
 	"未建立 Tailnet 規則預覽":                               "Tailnet rule preview not created",
 	"未建立合規性原則預覽":                                     "Compliance policy preview not created",
 	"未建立指派預覽":                                        "Assignment preview not created",
@@ -411,7 +419,6 @@ var englishNavigationTexts = map[string]string{
 	"未發佈合規性原則":                                       "Compliance policy not published",
 	"未發佈設定原則":                                        "Configuration policy not published",
 	"未變更 Tailnet 規則":                                 "Tailnet rule not changed",
-	"權限不足":                                           "Insufficient permissions",
 	"沒有 abandon deployment":                          "Deployment not abandoned",
 	"沒有 continue deployment":                         "Deployment not continued",
 	"沒有 retry deployment":                            "Deployment not retried",
@@ -447,11 +454,9 @@ var englishNavigationTexts = map[string]string{
 	"沒有重新命名":                                         "Device not renamed",
 	"沒有開啟終端":                                         "Terminal not opened",
 	"無法讀取 fetch operation":                           "Fetch operation unavailable",
-	"無法變更離線通知":                                       "Offline alerts not changed",
 	"無法顯示 fetch operation":                           "Fetch operation unavailable",
 	"無法驗證 artifact":                                  "Artifact not verified",
 	"目前沒有資料需要清理":                                     "No data to clean up",
-	"表單不合法":                                          "Invalid form",
 	"診斷建立失敗":                                         "Diagnostics not created",
 	"診斷預覽失敗":                                         "Diagnostics preview not created",
 	"這台給不出可以連過去的位址":                                  "No reachable address for this device",
@@ -582,7 +587,6 @@ var traditionalNavigationTexts = map[string]string{
 	"Checks / 檢查": "檢查", "Host readiness": "整備檢查", "Sign-ins": "登入狀態",
 	"Channels": "通知管道", "Secrets": "密鑰管理", "Attention / Loops": "待處理事項",
 	"Disk cleanup": "磁碟清理",
-	"Set up disabled schedules / 建立停用排程": "建立停用排程",
 }
 
 func traditionalNavigationText(value string) string {

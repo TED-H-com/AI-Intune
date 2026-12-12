@@ -27,7 +27,7 @@ func (s *Server) offlineAlertsRoutes(mux *http.ServeMux) []string {
 func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
-		http.Error(w, "query parameters not supported", 400)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("schedules.offline.query"))
 		return
 	}
 	view := offlineAlertsPage{}
@@ -76,7 +76,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, r, "offline_alerts.html", page{Title: "離線通知", Nav: "tenant-offline-alerts", Now: time.Now().Local().Format("2006-01-02 15:04"), OfflineAlerts: &view})
+	s.render(w, r, "offline_alerts.html", page{TitleText: localized("schedules.offline.heading"), Nav: "tenant-offline-alerts", Now: time.Now().Local().Format("2006-01-02 15:04"), OfflineAlerts: &view})
 }
 
 func (s *Server) offlineAlertFormError(w http.ResponseWriter, r *http.Request) {
@@ -84,10 +84,10 @@ func (s *Server) offlineAlertFormError(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "Unable to record offline alert settings rejection", err)
 		return
 	}
-	s.renderActionStatus(w, r, 400, "離線通知", "無法變更離線通知", "Invalid form. Return to the page and preview again.", offlineAlertsBack)
+	s.renderRefusal(w, r, http.StatusBadRequest, "", offlineAlertsBack, localized("schedules.offline.failed"), localized("schedules.offline.refusal.form"))
 }
 
 func (s *Server) offlineAlertError(w http.ResponseWriter, r *http.Request, err error) {
-	status, _, detail := operator.HTTPError(err)
-	s.renderActionStatus(w, r, status, "離線通知", "無法變更離線通知", detail, offlineAlertsBack)
+	status, result := scheduleRefusal(localized("schedules.offline.failed"), err)
+	s.renderAction(w, r, status, actionResult{Back: offlineAlertsBack, Status: result})
 }

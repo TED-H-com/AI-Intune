@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -214,6 +215,70 @@ func TestEveryEntryNamesItsSourceAndOnlyLinksWhereEvidenceExists(t *testing.T) {
 			if entry.Href != "" {
 				t.Errorf("列 %s 給了一個沒有證據頁的連結：%q", entry.Kind, entry.Href)
 			}
+		}
+	}
+}
+
+// A state, job or operator action row carries the record it was read from, so
+// the console can word the row in its own language. The operator API keeps
+// its fields: the records never reach the JSON.
+func TestEveryRowCarriesItsRecordWhileTheJSONKeepsItsFields(t *testing.T) {
+	service, st, machineID, now := machineActionsFixture(t, "timeline-records", enabledCheckin())
+	if err := st.RecordStateTransition(machineID, state.Degraded, "磁碟快滿了", now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	startDiagnosticJob(t, service, machineID)
+	result := timelineOf(t, service, machineID, time.Now().UTC().Add(time.Second), 0)
+	body, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Entries []map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil || len(decoded.Entries) != len(result.Entries) {
+		t.Fatalf("decoded %d entries of %d: %v", len(decoded.Entries), len(result.Entries), err)
+	}
+	fields := map[string]bool{"at": true, "kind": true, "source": true, "summary": true, "detail": true, "href": true}
+	seen := map[MachineTimelineKind]bool{}
+	for index, entry := range result.Entries {
+		seen[entry.Kind] = true
+		for field := range decoded.Entries[index] {
+			if !fields[field] {
+				t.Errorf("%s row JSON has field %q", entry.Kind, field)
+			}
+		}
+		records := 0
+		for _, set := range []bool{entry.StateSpan != nil, entry.Job != nil, entry.Action != nil} {
+			if set {
+				records++
+			}
+		}
+		switch entry.Kind {
+		case MachineTimelineStateEntered:
+			if entry.StateSpan == nil || entry.Summary != "判定為 "+string(entry.StateSpan.State) ||
+				entry.Detail != entry.StateSpan.Reason.Text {
+				t.Errorf("state row %q / %q carries %+v", entry.Summary, entry.Detail, entry.StateSpan)
+			}
+		case MachineTimelineJobOpened, MachineTimelineJobFinished:
+			if entry.Job == nil || entry.Href != "/jobs/"+entry.Job.JobID ||
+				entry.Detail != entry.Job.ResourceKind+"："+entry.Job.ResourceID {
+				t.Errorf("job row %q carries %+v", entry.Href, entry.Job)
+			}
+		case MachineTimelineOperatorAction:
+			if entry.Action == nil || entry.Action.Action != entry.Summary || entry.Detail != machineTimelineActionDetail(*entry.Action) {
+				t.Errorf("action row %q carries %+v", entry.Summary, entry.Action)
+			}
+		default:
+			records++
+		}
+		if records != 1 {
+			t.Errorf("%s row carries %d records", entry.Kind, records)
+		}
+	}
+	for _, kind := range []MachineTimelineKind{MachineTimelineStateEntered, MachineTimelineJobOpened, MachineTimelineOperatorAction} {
+		if !seen[kind] {
+			t.Errorf("the fixture has no %s row", kind)
 		}
 	}
 }

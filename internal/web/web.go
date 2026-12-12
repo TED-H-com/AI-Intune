@@ -2213,11 +2213,8 @@ var funcs = template.FuncMap{
 	"detailAttentionReasons": detailAttentionReasons,
 	"deploymentBlockers":     deploymentBlockers,
 	"outcomeTone":            complianceOutcomeTone,
-	"timelineSource": func(source operator.MachineTimelineSource) string {
-		return operator.MachineTimelineSourceLabel(source)
-	},
-	"actionTone": complianceActionTone,
-	"color":      func(s state.State) string { return s.Color() },
+	"actionTone":             complianceActionTone,
+	"color":                  func(s state.State) string { return s.Color() },
 	"evidenceReplaced": func(issues []string) bool {
 		for _, issue := range issues {
 			if issue == "control_or_format_replaced" || issue == "invalid_utf8" {
