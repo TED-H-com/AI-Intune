@@ -33,13 +33,13 @@
 {{if $md.Judgement.Findings.Total}}
 <h2>{{if $m.RetiredAt}}{{$.Locale.T "machine.findings.retained"}}{{else}}{{$.Locale.T "machine.findings.heading"}}{{end}}</h2>
 <div class="panel">
-  {{if $m.RetiredAt}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.recomputed"}}</p>{{end}}
-  {{if $md.Judgement.Findings.Truncated}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.truncated" $md.Disclosure.FindingLimit}}</p>{{end}}
-  {{if $md.Judgement.Findings.Invalid}}<p class="small dim" style="margin-top:0">{{$.Locale.T "machine.findings.invalid" $md.Judgement.Findings.Invalid}}</p>{{end}}
+  {{if $m.RetiredAt}}<p class="small dim findings-note">{{$.Locale.T "machine.findings.recomputed"}}</p>{{end}}
+  {{if $md.Judgement.Findings.Truncated}}<p class="small dim findings-note">{{$.Locale.T "machine.findings.truncated" $md.Disclosure.FindingLimit}}</p>{{end}}
+  {{if $md.Judgement.Findings.Invalid}}<p class="small dim findings-note">{{$.Locale.T "machine.findings.invalid" $md.Judgement.Findings.Invalid}}</p>{{end}}
   <ul class="findings">
   {{range $md.Judgement.Findings.Items}}
     <li>
-      <span class="dot {{sevColor .Severity}}" style="margin-top:9px" aria-hidden="true"></span>
+      <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "machine.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who">{{.Kind}}</span>
       <span>{{$.Locale.Text (machineFindingText .)}}{{if .Advisory}} <span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
@@ -54,14 +54,14 @@
 <h2 id="monitor" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.checkin.heading"}}</h2>
 <div class="panel">
   {{if .Strip}}
-    <div class="strip" aria-hidden="true">
-      {{range .Strip}}<i class="{{.Class}}" style="height:{{.Height}}px"></i>{{end}}
-    </div>
-    <div class="small dim" style="margin-top:6px">
+    <svg class="strip" width="{{stripWidth .Strip}}" height="{{stripHeight}}" viewBox="0 0 {{stripWidth .Strip}} {{stripHeight}}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      {{range .Strip}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{stripBarWidth}}" height="{{.Height}}" rx="1"/>{{end}}
+    </svg>
+    <div class="small dim strip-caption">
       {{$.Locale.T "machine.checkin.strip.caption" (len .Strip)}}
       {{$.Locale.T "machine.checkin.strip.legend"}}{{range .StripTiers}}<i class="swatch {{.Class}}" aria-hidden="true"></i>{{$.Locale.Text .Meaning}}{{end}}
     </div>
-    <details class="small" style="margin-top:8px">
+    <details class="small strip-list">
       <summary>{{$.Locale.T "machine.checkin.strip.list"}}</summary>
       <ol>{{range .Strip}}<li>{{$.Locale.Text .Text}}</li>{{end}}</ol>
     </details>
@@ -69,7 +69,7 @@
     <p class="empty">{{$.Locale.T "machine.checkin.none"}}</p>
   {{end}}
 
-  <p class="dim small" style="margin-top:8px">
+  <p class="dim small checkin-retention">
   {{if not .Retention.Known}}
     {{$.Locale.T "machine.retention.unknown"}}
   {{else if not .Retention.EverRun}}
@@ -82,9 +82,9 @@
   {{end}}
   </p>
 
-  <table style="margin-top:14px">
+  <table class="detail-table">
   <tbody>
-    <tr><th style="width:190px">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
+    <tr><th class="col-190">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
       {{if $mon.EverCheckedIn}}{{$.Locale.Text (relativeTime (deref $mon.LastCheckinReceivedAt))}}
         <span class="dim small">{{$.Locale.T "machine.checkin.received_at" ($mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span>
       {{else}}{{$.Locale.T "time.never"}}{{end}}
@@ -138,12 +138,12 @@
 <h2 id="properties" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.identity.heading"}}</h2>
 <div class="panel">
   {{if gt $md.IdentityHints.Total 1}}
-  <div class="caveat" style="margin-top:0">
+  <div class="caveat">
     <b>{{$.Locale.T "machine.identity.shared" $md.IdentityHints.Total}}</b>
   </div>
   {{end}}
   <table>
-  <thead><tr><th style="width:190px">{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th></tr></thead>
+  <thead><tr><th class="col-190">{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th></tr></thead>
   <tbody>
   {{range $md.IdentityHints.Items}}
     <tr>
@@ -166,9 +166,9 @@
   <p class="st amber">{{$.Locale.T "machine.identity.invalid"}}</p>
   {{else}}
   {{with $md.Identity.Value}}
-  <table style="margin-top:14px">
+  <table class="detail-table">
   <tbody>
-    <tr><th style="width:190px">{{$.Locale.T "machine.identity.hostname"}}</th><td class="mono">{{.Hostname.Text}}
+    <tr><th class="col-190">{{$.Locale.T "machine.identity.hostname"}}</th><td class="mono">{{.Hostname.Text}}
       {{if ne .Hostname.Text $m.DisplayName}}<span class="dim small">{{$.Locale.T "machine.identity.display_name" $m.DisplayName}}</span>{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.identity.os"}}</th><td class="mono">{{.OS.Text}} {{.Arch.Text}}{{if and (or .OS.Text .Arch.Text) .Kernel.Text}} · {{end}}{{.Kernel.Text}}</td></tr>
@@ -216,7 +216,7 @@
   {{else}}
   {{with $md.Resources.Value}}
   <table><tbody>
-    <tr><th style="width:190px">{{$.Locale.T "machine.resources.disk"}}</th><td>
+    <tr><th class="col-190">{{$.Locale.T "machine.resources.disk"}}</th><td>
       {{$.Locale.T "machine.resources.disk_used" (pct .DiskFreeBytes .DiskTotalBytes)}}
       <span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
     </td></tr>
@@ -240,21 +240,21 @@
   <p class="st amber">{{$.Locale.T "machine.openclaw.invalid"}}</p>
 {{else}}
   {{with $e.OpenClaw.ObservedAt}}
-  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.openclaw.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
+  <p class="small dim">{{$.Locale.T "machine.openclaw.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   {{end}}
   <table><tbody>
-    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.present"}}</th><td>{{if $e.OpenClaw.Present}}{{$.Locale.T "machine.yes"}}{{else}}{{$.Locale.T "machine.no"}}{{end}}</td></tr>
+    <tr><th class="col-190">{{$.Locale.T "machine.openclaw.present"}}</th><td>{{if $e.OpenClaw.Present}}{{$.Locale.T "machine.yes"}}{{else}}{{$.Locale.T "machine.no"}}{{end}}</td></tr>
     {{with $e.OpenClaw.Reason}}<tr><th>{{$.Locale.T "machine.openclaw.reason"}}</th><td class="small">{{.Text}}</td></tr>{{end}}
-    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.cli_version"}}</th><td class="mono">{{with $e.OpenClaw.CLIVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
+    <tr><th class="col-190">{{$.Locale.T "machine.openclaw.cli_version"}}</th><td class="mono">{{with $e.OpenClaw.CLIVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.gateway_version"}}</th><td class="mono">{{with $e.OpenClaw.GatewayVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.upstream_version"}}</th><td class="mono">{{with $e.OpenClaw.UpstreamVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
   </tbody></table>
   {{with $e.OpenClaw.CLIVersionRaw}}<p class="small dim">{{$.Locale.T "machine.openclaw.cli_version_raw"}}</p><pre class="copy">{{.Text}}</pre>{{if .Truncated}}<p class="small dim">{{$.Locale.T "machine.truncated"}}</p>{{end}}{{end}}
 
-  <h3 style="margin-top:18px">{{$.Locale.T "machine.openclaw.install.heading"}}</h3>
+  <h3>{{$.Locale.T "machine.openclaw.install.heading"}}</h3>
   {{with $e.OpenClaw.Install}}
   <table><tbody>
-    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.unit_file"}}</th><td>
+    <tr><th class="col-190">{{$.Locale.T "machine.openclaw.unit_file"}}</th><td>
       {{if .UnitFound}}{{$.Locale.T "machine.openclaw.found"}}{{if .DropInCount}}{{$.Locale.T "machine.openclaw.drop_ins" .DropInCount}}{{end}}
       {{else}}<span class="dim">{{with .UnitReason}}{{$.Locale.T "machine.openclaw.not_found_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.not_found"}}{{end}}</span>{{end}}
     </td></tr>
@@ -301,8 +301,8 @@
   {{end}}
 
   {{with $e.OpenClaw.DB}}
-  <table style="margin-top:14px"><tbody>
-    <tr><th style="width:190px">{{$.Locale.T "machine.openclaw.db"}}</th><td>
+  <table class="detail-table"><tbody>
+    <tr><th class="col-190">{{$.Locale.T "machine.openclaw.db"}}</th><td>
       {{if .Present}}{{$.Locale.T "machine.openclaw.found"}}
         {{with .Layout}}<span class="dim small">{{$.Locale.T "machine.openclaw.db_layout" .Text}}</span>{{end}}
         {{with .Reason}}<span class="st amber">{{$.Locale.T "machine.openclaw.db_unreadable" .Text}}</span>{{end}}
@@ -321,7 +321,7 @@
         <span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastCronRunAt)}}</span>
       {{else}}{{with .Reason}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_last_unmeasured"}}</span>{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_last_none"}}</span>{{end}}{{end}}
       {{if and .CronJobsTotalMeasured (eq .CronJobsTotal 0)}}
-        <div class="st amber" style="margin-top:6px"><b>{{$.Locale.T "machine.openclaw.cron_zero"}}</b></div>
+        <div class="st amber cron-warning"><b>{{$.Locale.T "machine.openclaw.cron_zero"}}</b></div>
       {{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.task_runs"}}</th><td>{{.TaskRunRows}}</td></tr>
@@ -383,8 +383,8 @@
   {{if $e.Occupancy.Items}}
   <table>
   <thead><tr>
-    <th style="width:150px">{{$.Locale.T "machine.occupancy.provider"}}</th><th style="width:90px">{{$.Locale.T "machine.occupancy.runs"}}</th>
-    <th style="width:140px">{{$.Locale.T "machine.occupancy.last"}}</th><th>{{$.Locale.T "machine.occupancy.agents"}}</th>
+    <th class="col-150">{{$.Locale.T "machine.occupancy.provider"}}</th><th class="col-90">{{$.Locale.T "machine.occupancy.runs"}}</th>
+    <th class="col-140">{{$.Locale.T "machine.occupancy.last"}}</th><th>{{$.Locale.T "machine.occupancy.agents"}}</th>
   </tr></thead>
   <tbody>
   {{range $e.Occupancy.Items}}
@@ -413,9 +413,9 @@
 <div class="panel table-panel">
 <table>
 <thead><tr>
-  <th style="width:110px">{{$.Locale.T "machine.credentials.provider"}}</th><th style="width:190px">{{$.Locale.T "machine.credentials.status"}}</th>
-  <th style="width:170px">{{$.Locale.T "machine.credentials.source"}}</th>
-  <th style="width:150px">{{$.Locale.T "machine.credentials.expires"}}</th><th style="width:210px">{{$.Locale.T "machine.credentials.refreshes"}}</th><th>{{$.Locale.T "machine.credentials.notes"}}</th>
+  <th class="col-110">{{$.Locale.T "machine.credentials.provider"}}</th><th class="col-190">{{$.Locale.T "machine.credentials.status"}}</th>
+  <th class="col-170">{{$.Locale.T "machine.credentials.source"}}</th>
+  <th class="col-150">{{$.Locale.T "machine.credentials.expires"}}</th><th class="col-210">{{$.Locale.T "machine.credentials.refreshes"}}</th><th>{{$.Locale.T "machine.credentials.notes"}}</th>
 </tr></thead>
 <tbody>
 {{range $e.Credentials.Items}}
@@ -438,7 +438,7 @@
     <td class="small dim">
       {{if .ActiveAccountSelected}}{{if gt .AccountCount 1}}{{$.Locale.T "machine.credentials.active_accounts" .AccountCount}}{{else}}{{$.Locale.T "machine.credentials.active_account"}}{{end}}{{end}}
       {{with .Note}}{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}{{end}}
-      {{with .LastError}}<div class="st amber mono" style="white-space:pre-wrap">{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</div>{{end}}
+      {{with .LastError}}<div class="st amber mono error-excerpt">{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</div>{{end}}
       <div class="dim">{{$.Locale.T "machine.evidence.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</div>
     </td>
   </tr>
@@ -454,7 +454,7 @@
 <h2>{{$.Locale.T "machine.tools.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th style="width:110px">{{$.Locale.T "machine.tools.tool"}}</th><th style="width:150px">{{$.Locale.T "machine.tools.version"}}</th><th>{{$.Locale.T "machine.tools.evidence"}}</th></tr></thead>
+<thead><tr><th class="col-110">{{$.Locale.T "machine.tools.tool"}}</th><th class="col-150">{{$.Locale.T "machine.tools.version"}}</th><th>{{$.Locale.T "machine.tools.evidence"}}</th></tr></thead>
 <tbody>
 {{range $e.CLITools.Items}}
   <tr>
@@ -518,15 +518,15 @@
 {{else}}
   <table>
   <thead><tr>
-    <th style="width:200px">{{$.Locale.T "machine.expectations.unit"}}</th><th>{{$.Locale.T "machine.expectations.artifact"}}</th>
-    <th style="width:110px">{{$.Locale.T "machine.expectations.updated"}}</th><th style="width:90px">{{$.Locale.T "machine.expectations.expected"}}</th>
+    <th class="col-200">{{$.Locale.T "machine.expectations.unit"}}</th><th>{{$.Locale.T "machine.expectations.artifact"}}</th>
+    <th class="col-110">{{$.Locale.T "machine.expectations.updated"}}</th><th class="col-90">{{$.Locale.T "machine.expectations.expected"}}</th>
   </tr></thead>
   <tbody>
   {{range $md.Expectations.Rules.Items}}
     <tr>
       <td class="mono small">{{.Unit.Text}}</td>
       <td class="mono small">{{.Artifact.Text}}
-        <div class="dim" style="font-family:inherit">{{.Why.Text}}</div></td>
+        <div class="dim">{{.Why.Text}}</div></td>
       <td class="small">
         {{$obs := .Observation}}
         {{if not $obs.Observed}}<span class="dim">{{$.Locale.T "machine.expectations.not_measured"}}</span>
@@ -543,8 +543,8 @@
     {{with .Events}}
     <tr>
       <td></td>
-      <td colspan="3" class="small" style="border-top:0;padding-top:0">
-        <div style="border-left:2px solid #444;padding-left:10px">
+      <td colspan="3" class="small expectation-events">
+        <div class="event-thread">
           <div class="dim">{{$.Locale.T "machine.expectations.events_declared" (duration (secondsDur .WindowSeconds))}}
             {{range .FailureTypes.Items}}<span class="mono">{{.Text}}</span> {{end}}
             {{if .FailureTypes.Truncated}}{{$.Locale.T "machine.expectations.types_truncated" .FailureTypes.Total $md.Disclosure.EventTypeLimit}}{{end}}
@@ -566,19 +566,19 @@
               {{if .LastAt}}<span class="dim">{{$.Locale.T "machine.expectations.last_at" (relativeTime (deref .LastAt))}}</span>{{end}}
             {{end}}
             {{if .Declared.Truncated}}<span class="dim">{{$.Locale.T "machine.expectations.types_truncated" .Declared.Total $md.Disclosure.EventTypeLimit}}</span>{{end}}
-            {{if .Declared.Invalid}}<span style="color:var(--warning-text)">{{$.Locale.T "machine.expectations.count_invalid" .Declared.Invalid}}</span>{{end}}
+            {{if .Declared.Invalid}}<span class="warning-text">{{$.Locale.T "machine.expectations.count_invalid" .Declared.Invalid}}</span>{{end}}
             {{if .Partial}}
-              <div style="color:var(--warning-text)">{{with .CoveredFrom}}{{$.Locale.T "machine.expectations.partial_from" (relativeTime (deref .))}}{{else}}{{$.Locale.T "machine.expectations.partial"}}{{end}}</div>
+              <div class="warning-text">{{with .CoveredFrom}}{{$.Locale.T "machine.expectations.partial_from" (relativeTime (deref .))}}{{else}}{{$.Locale.T "machine.expectations.partial"}}{{end}}</div>
             {{end}}
             {{if .Undeclared.Total}}
-              <div class="dim" style="margin-top:4px">{{$.Locale.T "machine.expectations.undeclared"}}
+              <div class="dim undeclared-events">{{$.Locale.T "machine.expectations.undeclared"}}
                 {{range .Undeclared.Items}}<span class="mono">{{.Type.Text}} ×{{.Count}}</span> {{end}}
                 {{if .Undeclared.Truncated}}<span>{{$.Locale.T "machine.expectations.types_truncated" .Undeclared.Total $md.Disclosure.EventTypeLimit}}</span>{{end}}
-                {{if .Undeclared.Invalid}}<span style="color:var(--warning-text)">{{$.Locale.T "machine.expectations.count_invalid" .Undeclared.Invalid}}</span>{{end}}
+                {{if .Undeclared.Invalid}}<span class="warning-text">{{$.Locale.T "machine.expectations.count_invalid" .Undeclared.Invalid}}</span>{{end}}
               </div>
             {{end}}
             {{if .Malformed}}
-              <div style="color:var(--warning-text)">{{$.Locale.T "machine.expectations.malformed" .Malformed}}</div>
+              <div class="warning-text">{{$.Locale.T "machine.expectations.malformed" .Malformed}}</div>
             {{end}}
           {{end}}
         </div>
@@ -621,8 +621,8 @@
 <div class="panel table-panel">
 <table>
 <thead><tr>
-  <th style="width:230px">{{$.Locale.T "machine.systemd.unit"}}</th><th style="width:120px">{{$.Locale.T "machine.systemd.state"}}</th>
-  <th style="width:150px">{{$.Locale.T "machine.systemd.active_since"}}</th><th>{{$.Locale.T "machine.systemd.restarts"}}</th>
+  <th class="col-230">{{$.Locale.T "machine.systemd.unit"}}</th><th class="col-120">{{$.Locale.T "machine.systemd.state"}}</th>
+  <th class="col-150">{{$.Locale.T "machine.systemd.active_since"}}</th><th>{{$.Locale.T "machine.systemd.restarts"}}</th>
 </tr></thead>
 <tbody>
 {{range $.MachineEvidence.SystemdUnits.Items}}
@@ -630,7 +630,7 @@
     <td class="mono">{{.Name.Text}}
       {{if .Name.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated"}}</span>{{end}}
       {{if evidenceReplaced .Name.Issues}}<span class="small dim">{{$.Locale.T "machine.replaced"}}</span>{{end}}
-      <div class="small dim" style="font-family:inherit">
+      <div class="small dim">
         {{$.Locale.T "machine.evidence.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}
       </div>
     </td>
@@ -644,20 +644,20 @@
   {{$j := index $.MachineJournals .Name.Text}}
   {{if $j.Unit.Text}}
   <tr>
-    <td colspan="4" style="padding:2px 8px 10px 8px;border-top:0">
+    <td colspan="4" class="journal-cell">
       {{if $j.ReadFailed}}
-        <span class="small" style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.journal_failed"}}</span>
+        <span class="small warning-text">{{$.Locale.T "machine.systemd.journal_failed"}}</span>
         <pre class="copy">{{$j.Err.Text}}</pre>
         {{if $j.Err.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel $j.Err.MaxBytes) $j.Err.Bytes}}</span>{{end}}
         {{if evidenceReplaced $j.Err.Issues}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}
       {{else if eq $j.Lines 0}}
         <span class="small dim">{{$.Locale.T "machine.systemd.journal_empty"}}</span>
       {{else}}
-        <div class="small dim" style="margin-bottom:3px">
-          {{if $j.LinesAreLowerBound}}{{$.Locale.T "machine.systemd.journal_summary_min" $j.Lines $j.Shapes}}<span style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.journal_capped" $j.Lines}}</span>{{else}}{{$.Locale.T "machine.systemd.journal_summary" $j.Lines $j.Shapes}}{{end}}
+        <div class="small dim journal-summary">
+          {{if $j.LinesAreLowerBound}}{{$.Locale.T "machine.systemd.journal_summary_min" $j.Lines $j.Shapes}}<span class="warning-text">{{$.Locale.T "machine.systemd.journal_capped" $j.Lines}}</span>{{else}}{{$.Locale.T "machine.systemd.journal_summary" $j.Lines $j.Shapes}}{{end}}
         </div>
         {{range $j.Top}}
-          <div class="small mono" style="padding:1px 0 1px 10px;border-left:2px solid #333">
+          <div class="small mono journal-pattern">
             <span class="dim">×{{.Count}}</span>
             <pre class="copy">{{.Example.Text}}</pre>
             {{if .Example.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Example.MaxBytes) .Example.Bytes}}</span>{{end}}
@@ -675,9 +675,9 @@
 </tbody>
 </table>
 {{with .MachineEvidence}}
-  {{if .SystemdUnits.Invalid}}<p class="small" style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.invalid" .SystemdUnits.Invalid}}</p>{{end}}
+  {{if .SystemdUnits.Invalid}}<p class="small warning-text">{{$.Locale.T "machine.systemd.invalid" .SystemdUnits.Invalid}}</p>{{end}}
   {{if .SystemdUnits.Truncated}}<p class="small dim">{{$.Locale.T "machine.systemd.truncated" .SystemdUnits.Total}}</p>{{end}}
-  {{if .Journals.Undecodable}}<p class="small" style="color:var(--warning-text)">{{$.Locale.T "machine.systemd.journal_undecodable" .Journals.Undecodable}}</p>{{end}}
+  {{if .Journals.Undecodable}}<p class="small warning-text">{{$.Locale.T "machine.systemd.journal_undecodable" .Journals.Undecodable}}</p>{{end}}
   {{if .Journals.UnitsWithoutJournal}}
     <p class="small dim">{{$.Locale.T "machine.systemd.without_journal"}}
       {{range .Journals.UnitsWithoutJournal}}<code>{{.Text}}</code>{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}} {{end}}
@@ -691,7 +691,7 @@
 <h2>{{$.Locale.T "machine.history.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th style="width:120px">{{$.Locale.T "machine.history.state"}}</th><th style="width:170px">{{$.Locale.T "machine.history.entered"}}</th><th style="width:120px">{{$.Locale.T "machine.history.duration"}}</th><th>{{$.Locale.T "machine.history.reason"}}</th></tr></thead>
+<thead><tr><th class="col-120">{{$.Locale.T "machine.history.state"}}</th><th class="col-170">{{$.Locale.T "machine.history.entered"}}</th><th class="col-120">{{$.Locale.T "machine.history.duration"}}</th><th>{{$.Locale.T "machine.history.reason"}}</th></tr></thead>
 <tbody>
 {{range $md.StateHistory.Items}}
   <tr>
@@ -731,7 +731,7 @@
 
 <h2 id="action-rename" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.rename.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.action.rename.effect"}}</p>
+  <p class="small dim">{{$.Locale.T "machine.action.rename.effect"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/display-name-preview">
     <label><span class="field-label">{{$.Locale.T "machine.rename.name"}}</span>
       <input type="text" name="display_name" maxlength="256" autocomplete="off" required aria-required="true">
@@ -739,13 +739,13 @@
     <label><span class="field-label">{{$.Locale.T "machine.rename.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.rename.preview"}}</button>
+    <button type="submit">{{$.Locale.T "machine.rename.preview"}}</button>
   </form>{{end}}
 </div>
 
 <h2 id="action-notes" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.notes.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.notes.summary"}}</p>
+  <p class="small dim">{{$.Locale.T "machine.notes.summary"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/notes-preview">
     <label><span class="field-label">{{$.Locale.T "machine.notes.notes"}}</span>
       <input type="text" name="notes" maxlength="1000" autocomplete="off">
@@ -753,7 +753,7 @@
     <label><span class="field-label">{{$.Locale.T "machine.notes.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.notes.preview"}}</button>
+    <button type="submit">{{$.Locale.T "machine.notes.preview"}}</button>
   </form>{{end}}
 </div>
 
@@ -779,14 +779,14 @@
 <h2 id="action-channel" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.channel_form.heading"}}</h2>
 <div class="panel">
 {{if $m.RetiredAt}}
-  <p style="margin:0"><span class="st amber">{{$.Locale.T "machine.channel_form.read_only"}}</span> {{$.Locale.T "machine.channel_form.retired"}}</p>
+  <p><span class="st amber">{{$.Locale.T "machine.channel_form.read_only"}}</span> {{$.Locale.T "machine.channel_form.retired"}}</p>
 {{else}}
-  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.channel_form.summary"}}</p>
+  <p class="small dim">{{$.Locale.T "machine.channel_form.summary"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/channel">
     <input type="hidden" name="expected_revision" value="{{$m.ChannelRevision}}">
     <input type="hidden" name="idempotency_key" value="{{.ChannelIdempotencyKey}}">
     <label><span class="field-label">{{$.Locale.T "machine.channel_form.heading"}}</span>
-      <select name="channel" style="padding:6px" required aria-required="true">
+      <select name="channel" required aria-required="true">
         <option value="canary" {{if eq $m.Channel "canary"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.canary"}}</option>
         <option value="stable" {{if eq $m.Channel "stable"}}selected{{end}}>{{$.Locale.T "devices.filter.channel.stable"}}</option>
         <option value="none" {{if not $m.Channel}}selected{{end}}>{{$.Locale.T "devices.filter.channel.none"}}</option>
@@ -794,9 +794,9 @@
     </label>
     <label><span class="field-label">{{$.Locale.T "machine.channel_form.confirm"}}</span>
       <input type="text" name="confirm" placeholder="{{$.Locale.T "machine.channel_form.confirm_placeholder" $m.DisplayName}}"
-             style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
+             autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.channel_form.submit"}}</button>
+    <button type="submit">{{$.Locale.T "machine.channel_form.submit"}}</button>
   </form>{{end}}
 {{end}}
 </div>
@@ -805,7 +805,7 @@
 <div class="panel">
 {{with $c}}
 {{if .Available}}
-  <p style="margin-top:0">{{$.Locale.T "machine.connect.address"}}</p>
+  <p>{{$.Locale.T "machine.connect.address"}}</p>
   <pre class="copy">{{.URL.Text}}</pre>
   {{with .BAT.Value}}
   <p class="small dim">
@@ -813,7 +813,7 @@
   </p>
   {{end}}
 {{else}}
-  <p class="empty" style="margin-top:0">{{$.Locale.T "machine.connect.unavailable"}}</p>
+  <p class="empty">{{$.Locale.T "machine.connect.unavailable"}}</p>
   <p><b>{{$.Locale.Text (connectWhyText .)}}</b></p>
   {{if .Why.Truncated}}<p class="small dim">{{$.Locale.T "machine.connect.why_truncated"}}</p>{{end}}
   {{with .BAT.Value}}{{if .Running}}
@@ -839,7 +839,7 @@
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.connect.reason_placeholder"}}"
              autocomplete="off">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.connect.submit"}}</button>
+    <button type="submit">{{$.Locale.T "machine.connect.submit"}}</button>
   </form>
 {{end}}
 </div>
@@ -847,25 +847,25 @@
 {{with .TerminalOpen}}
 <h2 id="action-terminal" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.terminal.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">{{$.Locale.Text .Effect}}</p>
+  <p class="small dim">{{$.Locale.Text .Effect}}</p>
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/terminals">
     <input type="hidden" name="session_id" value="{{.SessionID}}">
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.action.open_terminal"}}</button>
+    <button type="submit">{{$.Locale.T "machine.action.open_terminal"}}</button>
   </form>
 </div>
 {{end}}
 
 <h2 id="action-diagnostic" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.diagnostic.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">{{$.Locale.T "machine.action.diagnostic_noop.effect"}}</p>
+  <p class="small dim">{{$.Locale.T "machine.action.diagnostic_noop.effect"}}</p>
   {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/diagnostic-noop-preview">
     <label><span class="field-label">{{$.Locale.T "machine.diagnostic.timeout"}}</span>
       <input type="number" name="timeout" min="1" max="3600" value="600" required aria-required="true"></label>
     <label><span class="field-label">{{$.Locale.T "machine.diagnostic.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.diagnostic.reason_placeholder"}}"
-             style="width:100%;padding:6px" autocomplete="off" required aria-required="true"></label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.diagnostic.preview"}}</button>
+             autocomplete="off" required aria-required="true"></label>
+    <button type="submit">{{$.Locale.T "machine.diagnostic.preview"}}</button>
   </form>{{end}}
 </div>
 
@@ -874,11 +874,11 @@
 <div class="panel">
   {{with .PendingEnrollment}}
   {{if .TokenExpired}}
-  <p style="margin-top:0"><span class="st amber">{{$.Locale.T "machine.enrollment.expired"}}</span>
+  <p><span class="st amber">{{$.Locale.T "machine.enrollment.expired"}}</span>
      {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expired_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
   <p class="small dim">{{$.Locale.T "machine.enrollment.expired_next"}}</p>
   {{else}}
-  <p style="margin-top:0"><span class="st amber">{{$.Locale.T "machine.enrollment.pending"}}</span>
+  <p><span class="st amber">{{$.Locale.T "machine.enrollment.pending"}}</span>
      {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expires_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
   {{end}}
   {{end}}
@@ -887,9 +887,9 @@
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.enrollment.reason_placeholder"}}"
              autocomplete="off">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "token.revoke_preview.this"}}</button>
+    <button type="submit">{{$.Locale.T "token.revoke_preview.this"}}</button>
   </form>{{end}}
-  <p class="small dim" style="margin-bottom:0">
+  <p class="small dim">
     {{$.Locale.T "machine.enrollment.scope"}}
   </p>
 </div>
@@ -897,7 +897,7 @@
 <h2 id="action-lifecycle" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.lifecycle.heading"}}</h2>
 <div class="panel">
 {{if $m.RetiredAt}}
-  <p style="margin-top:0"><b>{{$.Locale.T "machine.lifecycle.retired"}}</b>{{$.Locale.T "machine.lifecycle.retired_at" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
+  <p><b>{{$.Locale.T "machine.lifecycle.retired"}}</b>{{$.Locale.T "machine.lifecycle.retired_at" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
   <p class="small dim">{{$.Locale.T "machine.lifecycle.retired_kept"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
     <input type="hidden" name="desired_state" value="active">
@@ -906,22 +906,22 @@
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.lifecycle.restore_placeholder"}}"
              autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.lifecycle.restore_preview"}}</button>
+    <button type="submit">{{$.Locale.T "machine.lifecycle.restore_preview"}}</button>
   </form>{{end}}
 {{else}}
-  <p style="margin-top:0" class="small dim">{{$.Locale.T "machine.lifecycle.retire_impact"}}</p>
+  <p class="small dim">{{$.Locale.T "machine.lifecycle.retire_impact"}}</p>
   <p class="small dim">{{$.Locale.T "machine.lifecycle.retire_confirm"}}</p>
   {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
     <input type="hidden" name="desired_state" value="retired">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
     <label><span class="field-label">{{$.Locale.T "machine.lifecycle.retire_reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.lifecycle.retire_placeholder"}}"
-             style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
+             autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.lifecycle.retire_preview"}}</button>
+    <button type="submit">{{$.Locale.T "machine.lifecycle.retire_preview"}}</button>
   </form>{{end}}
 {{end}}
-  <p class="small dim" style="margin-bottom:0">
+  <p class="small dim">
     <a href="/audit?machine_id={{$m.MachineID}}">{{$.Locale.T "machine.lifecycle.audit"}}</a>
   </p>
 </div>
@@ -933,7 +933,7 @@
 {{define "agent-credential-panel"}}{{with .AgentCredential}}{{$m := $.Machine}}
 <h2 id="action-credential" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.agent_credential.heading"}}</h2>
 <div class="panel">
-  <p style="margin-top:0"><span class="st {{.Tone}}">{{$.Locale.Text .StateText}}</span></p>
+  <p><span class="st {{.Tone}}">{{$.Locale.Text .StateText}}</span></p>
   <p class="small dim">{{$.Locale.Text .StateDetail}}</p>
   <p class="small">{{with .Status.IssuedAt}}{{$.Locale.T "machine.agent_credential.issued" (.Local.Format "2006-01-02 15:04")}}{{else}}{{$.Locale.T "machine.agent_credential.not_issued"}}{{end}}
     {{$.Locale.T "machine.separator"}} {{with .Status.RotatedAt}}{{$.Locale.T "machine.agent_credential.rotated" (.Local.Format "2006-01-02 15:04")}}{{else}}{{$.Locale.T "machine.agent_credential.never_rotated"}}{{end}}
@@ -945,14 +945,14 @@
     <label><span class="field-label">{{$.Locale.T "machine.agent_credential.rotate.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.agent_credential.rotate.preview"}}</button>
+    <button type="submit">{{$.Locale.T "machine.agent_credential.rotate.preview"}}</button>
   </form>{{else}}<p class="small"><b>{{$.Locale.Text .LabelText}}</b>{{$.Locale.T "machine.separator"}} {{$.Locale.Text .SituationText}}{{with .NextStepText}} {{$.Locale.Text .}}{{end}}</p>{{end}}{{end}}
   {{with .Revoke}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-revocation-preview">
     <p class="small dim">{{$.Locale.Text .EffectText}}</p>
     <label><span class="field-label">{{$.Locale.T "machine.agent_credential.revoke.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 14px">{{$.Locale.T "machine.agent_credential.revoke.preview"}}</button>
+    <button type="submit">{{$.Locale.T "machine.agent_credential.revoke.preview"}}</button>
   </form>{{end}}{{end}}
 </div>
 {{end}}{{end}}

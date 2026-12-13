@@ -10,13 +10,13 @@
   <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{$p.Reason}}</td></tr>
   <tr><th>{{$.Locale.T "flows.tailnet_review.revision"}}</th><td>{{$p.ExpectedRevision}}</td></tr>
 </tbody></table>
-<form method="post" action="/settings/tailnet/peer-ignores" style="margin-top:18px">
+<form method="post" action="/settings/tailnet/peer-ignores" class="review-form">
   <input type="hidden" name="peer_id" value="{{$p.PeerID}}"><input type="hidden" name="action" value="{{$p.Action}}">
   <input type="hidden" name="expires_at" value="{{$p.ExpiresAt.Format "2006-01-02T15:04:05.999999999Z07:00"}}">
   <input type="hidden" name="expected_revision" value="{{$p.ExpectedRevision}}"><input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{$p.Reason}}"><input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
   <label><span class="field-label">{{$.Locale.T "flows.field.type_to_confirm" $p.Hostname}}</span><input name="confirm_hostname" required autocomplete="off"></label>
-  <div class="command-bar" style="margin-top:14px"><button type="submit">{{$.Locale.T "flows.apply"}}</button><a class="button secondary" href="/settings/tailnet">{{$.Locale.T "flows.cancel"}}</a></div>
+  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "flows.apply"}}</button><a class="button secondary" href="/settings/tailnet">{{$.Locale.T "flows.cancel"}}</a></div>
 </form>
 </div>
 {{template "foot" .}}{{end}}

@@ -16,7 +16,7 @@
     <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{.MachineNotesReason}}</td></tr>
   </tbody>
 </table>
-<form method="post" action="/machines/{{$p.MachineID}}/notes" style="margin-top:18px">
+<form method="post" action="/machines/{{$p.MachineID}}/notes" class="review-form">
   <input type="hidden" name="notes" value="{{$p.Notes}}">
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{.MachineNotesReason}}">
@@ -25,7 +25,7 @@
     <input type="text" name="confirm_display_name" placeholder="{{$.Locale.T "flows.field.type_name" $p.DisplayName}}"
            autocomplete="off" required aria-required="true">
   </label>
-  <div class="command-bar" style="margin-top:14px"><button type="submit">{{if $p.Notes}}{{$.Locale.T "flows.notes.submit_update"}}{{else}}{{$.Locale.T "flows.notes.submit_clear"}}{{end}}</button><a class="button secondary" href="/machines/{{$p.MachineID}}?section=actions#actions">{{$.Locale.T "flows.cancel"}}</a></div>
+  <div class="command-bar form-actions"><button type="submit">{{if $p.Notes}}{{$.Locale.T "flows.notes.submit_update"}}{{else}}{{$.Locale.T "flows.notes.submit_clear"}}{{end}}</button><a class="button secondary" href="/machines/{{$p.MachineID}}?section=actions#actions">{{$.Locale.T "flows.cancel"}}</a></div>
 </form>
 </div>
 {{template "foot" .}}{{end}}

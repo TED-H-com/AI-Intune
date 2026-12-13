@@ -3,7 +3,7 @@
 <h1>{{$.Locale.T "enrollment.preview.heading" .Name}}</h1>
 
 <div class="panel">
-  <p style="margin-top:0"><b>{{$.Locale.T "enrollment.preview.before_creation"}}</b></p>
+  <p><b>{{$.Locale.T "enrollment.preview.before_creation"}}</b></p>
   <dl class="facts">
     <dt>{{$.Locale.T "enrollment.mode"}}</dt><dd>{{if .MonitorOnly}}{{$.Locale.T "enrollment.preview.monitor_only"}}{{else}}{{$.Locale.T "enrollment.mode.managed"}}{{end}}</dd>
  <dt>{{$.Locale.T "enrollment.preview.registry_name"}}</dt><dd>{{.Name}}</dd>
@@ -22,7 +22,7 @@
 </div>
 
 <div class="panel">
-  <p style="margin-top:0"><b>{{$.Locale.T "enrollment.preview.token_once"}}</b></p>
+  <p><b>{{$.Locale.T "enrollment.preview.token_once"}}</b></p>
   {{if .RevocationKeepsRegistryRow}}
   <p class="small dim">{{$.Locale.T "enrollment.preview.revocation_impact"}}</p>
   {{end}}
@@ -33,7 +33,7 @@
     <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
     <button type="submit">{{$.Locale.T "enrollment.preview.confirm"}}</button>
-    <a href="/machines/enrollment" style="margin-left:12px">{{$.Locale.T "enrollment.preview.cancel"}}</a>
+    <a href="/machines/enrollment" class="cancel-link">{{$.Locale.T "enrollment.preview.cancel"}}</a>
   </form>{{end}}
 </div>
 {{end}}

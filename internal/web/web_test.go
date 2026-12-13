@@ -719,7 +719,7 @@ func TestCanonicalChannelFormHasAccessibleRequiredNames(t *testing.T) {
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	for _, want := range []string{
 		`<span class="field-label">部署通道</span>`,
-		`<select name="channel" style="padding:6px" required aria-required="true">`,
+		`<select name="channel" required aria-required="true">`,
 		`<span class="field-label">確認機器名稱</span>`,
 		`autocomplete="off" required aria-required="true">`,
 	} {

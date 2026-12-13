@@ -7,7 +7,7 @@
 
 <div class="panel">
 <table><tbody>
-  <tr><th style="width:220px">{{.Locale.T "jobs.column.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
+  <tr><th class="col-220">{{.Locale.T "jobs.column.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
   <tr><th>{{.Locale.T "jobs.diagnostics.timeout"}}</th><td>{{.Locale.T "time.seconds" $p.Timeout}}</td></tr>
   <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$p.CurrentRevision}} → {{$p.PlannedRevision}}</td></tr>
   <tr><th>{{.Locale.T "jobs.diagnostics.execution"}}</th><td>{{.Locale.Text $p.JobsEnabled}}</td></tr>

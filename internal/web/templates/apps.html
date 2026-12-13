@@ -12,7 +12,7 @@
 </div>
 {{end}}
 <div class="panel">
-  <h2 style="margin-top:0">{{$t.T "apps.overview.flow"}}</h2>
+  <h2>{{$t.T "apps.overview.flow"}}</h2>
   <p><a href="/apps?view=store">{{$t.T "apps.overview.flow.store"}}</a> {{$t.T "apps.overview.flow.store_does"}}<a href="/apps?view=profiles">{{$t.T "apps.profiles.heading"}}</a> {{$t.T "apps.overview.flow.profiles_do"}}<a href="/apps?view=assignments">{{$t.T "apps.assignments.heading"}}</a> {{$t.T "apps.overview.flow.assignments_do"}}</p>
 </div>
 
@@ -57,7 +57,7 @@
 </div>
 {{if $.Access.CanAdmin}}
 <div class="panel">
-  <h2 style="margin-top:0">{{$t.T "apps.store.add"}}</h2>
+  <h2>{{$t.T "apps.store.add"}}</h2>
   {{if .CatalogConfigured}}
   {{if .Artifacts}}
   <form method="post" action="/apps/store/packages/preview"><div class="action-form">
@@ -120,7 +120,7 @@
 {{else}}<p class="empty">{{$t.T "apps.profiles.empty"}}<a href="/apps?view=store">{{$t.T "apps.publish_package_link"}}</a>{{$t.T "apps.profiles.empty_then"}}</p>{{end}}
 </div>
 {{if $.Access.CanAdmin}}
-<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.default.heading"}}</h2>
+<div class="panel"><h2>{{$t.T "apps.default.heading"}}</h2>
 <p>{{$t.T "apps.default.summary"}}</p>
 <form method="post" action="/apps/profiles/default-preview">
   <div class="action-form">
@@ -129,7 +129,7 @@
   </div>
 </form>
 </div>
-<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.profiles.publish"}}</h2>
+<div class="panel"><h2>{{$t.T "apps.profiles.publish"}}</h2>
 {{if .Packages}}
 <form method="post" action="/apps/profiles/preview">
   <div class="action-form">
@@ -155,7 +155,7 @@
 {{with $a.Assignments}}
 {{$r := .Report}}
 {{if $.Access.CanAdmin}}
-<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.assignments.assign"}}</h2>
+<div class="panel"><h2>{{$t.T "apps.assignments.assign"}}</h2>
 {{if and $r.Profiles .Machines}}
 <form method="post" action="/apps/profile-assignments/preview"><div class="action-form">
   <label><span class="field-label">{{$t.T "apps.column.device"}}</span><select name="machine_id" required>{{range .Machines}}<option value="{{.MachineID}}">{{.DisplayName}} · {{.OS}}/{{.Arch}}</option>{{end}}</select></label>
@@ -214,7 +214,7 @@
 {{else if eq $a.View "fetch"}}
 <div class="page-heading"><div><h1>{{$t.T "apps.fetch.heading"}}</h1><p>{{$t.T "apps.fetch.summary"}}</p></div></div>
 <div class="panel">
-  <h2 style="margin-top:0">{{$t.T "apps.fetch.create"}}</h2>
+  <h2>{{$t.T "apps.fetch.create"}}</h2>
   {{if $.Access.CanAdmin}}
   <form method="post" action="/apps/artifact-fetches/preview">
     <div class="action-form">

@@ -61,7 +61,7 @@
 <tr>
   <th scope="row" class="mono">
     <a href="/deployments/{{.Summary.DeploymentID}}" aria-label="{{$.Locale.T "deployment.label" .Summary.DeploymentID}}" title="{{.Summary.DeploymentID}}">{{short .Summary.DeploymentID 8}}</a>
-    <span class="sub mono dim" style="display:block;word-break:break-all">{{.Summary.DeploymentID}}</span>
+    <span class="sub mono dim full-id">{{.Summary.DeploymentID}}</span>
   </th>
   <td>{{.Summary.Channel}}</td><td>{{with .Version}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</td><td>{{$.Locale.T "deployments.revisions" .Summary.DesiredRevision .Summary.ControlRevision}}</td>
   <td>{{.Summary.State}}{{with .Summary.BoundaryPause}}<div class="small">{{$.Locale.T "deployment.safety_gate" .Kind}}</div>{{end}}</td><td>{{.Summary.OpenedBatch}} / {{.Summary.TotalBatches}}</td>

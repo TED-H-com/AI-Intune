@@ -19,7 +19,7 @@
 
 {{with .CatalogProfileReview}}
 <div class="page-heading"><div><h1>{{$t.T "apps.profile_review.heading"}}</h1><p class="mono">{{.ProfileIdentity}}</p></div></div>
-<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.column.direct_packages"}}</h2><ol>{{range .Preview.Profile.Packages}}<li class="mono">{{.PackageID}}@{{.Version}}</li>{{end}}</ol>
+<div class="panel"><h2>{{$t.T "apps.column.direct_packages"}}</h2><ol>{{range .Preview.Profile.Packages}}<li class="mono">{{.PackageID}}@{{.Version}}</li>{{end}}</ol>
 <p>{{if .Preview.AlreadyPublished}}{{$t.T "apps.profile_review.already_published"}}{{else}}{{$t.T "apps.profile_review.publishes"}}{{end}}</p></div>
 {{if .CanApply}}<div class="panel"><form method="post" action="/apps/profiles">
   <input type="hidden" name="profile" value="{{.ProfileToken}}"><input type="hidden" name="preview_digest" value="{{.Preview.PreviewDigest}}">
@@ -35,7 +35,7 @@
 <thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "apps.column.artifact"}}</th><th scope="col">{{$t.T "apps.column.store_state"}}</th></tr></thead>
 <tbody>{{range .Preview.Packages}}<tr><th scope="row"><span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span> <span class="dim">{{$t.T "apps.parenthetical" .Manifest.Title}}</span></th>
 <td class="small mono">{{.Manifest.Artifact.SHA256}}</td><td>{{if .AlreadyPublished}}{{$t.T "apps.review.published"}}{{else}}{{$t.T "apps.review.new_version"}}{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if .Preview.MissingPackages}}<div class="panel"><h2 style="margin-top:0">{{$t.T "apps.default_review.missing"}}</h2>
+{{if .Preview.MissingPackages}}<div class="panel"><h2>{{$t.T "apps.default_review.missing"}}</h2>
 <ul>{{range .Preview.MissingPackages}}<li class="mono">{{.}}</li>{{end}}</ul>
 <p><a href="/apps?view=fetch">{{$t.T "apps.default_review.fetch_link"}}</a>{{$t.T "apps.default_review.fetch_then"}}</p></div>{{end}}
 {{if .Preview.Profiles}}<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_review.profiles_caption"}}</caption>
@@ -66,7 +66,7 @@
 <div class="page-heading"><div><h1>{{$t.T "apps.assignment_review.heading"}}</h1><p>{{.Preview.DisplayName}} · <span class="mono">{{.Preview.ProfileID}}@{{.Preview.ProfileRevision}}</span></p></div></div>
 <div class="metric-grid">
   <div class="metric-card"><span class="metric-label">{{$t.T "apps.assignment_review.creates_jobs"}}</span><span class="metric-value">{{.Preview.CreatesJobs}}</span></div>
-  <div class="metric-card"><span class="metric-label">{{$t.T "apps.column.platform"}}</span><span class="metric-value" style="font-size:20px">{{.Preview.Target.OS}}/{{.Preview.Target.Arch}}</span></div>
+  <div class="metric-card"><span class="metric-label">{{$t.T "apps.column.platform"}}</span><span class="metric-value metric-platform">{{.Preview.Target.OS}}/{{.Preview.Target.Arch}}</span></div>
   <div class="metric-card"><span class="metric-label">{{$t.T "apps.assignment_review.active_jobs"}}</span><span class="metric-value">{{.Preview.ActiveJobCount}}</span></div>
 </div>
 <div class="panel"><table><caption class="sr-only">{{$t.T "apps.assignment_review.caption"}}</caption>

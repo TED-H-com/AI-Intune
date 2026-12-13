@@ -21,7 +21,7 @@
 
 <div class="panel">
 <table><tbody>
-  <tr><th style="width:270px">{{$.Locale.T "flows.lifecycle_preview.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
+  <tr><th class="col-270">{{$.Locale.T "flows.lifecycle_preview.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
   <tr><th>{{$.Locale.T "flows.lifecycle_preview.state"}}</th><td><span class="mono">{{$p.CurrentState}} → {{$p.DesiredState}}</span> / {{$p.Revision}}</td></tr>
   <tr><th>{{$.Locale.T "flows.lifecycle_preview.total"}}</th><td>{{if $p.InDenominatorBefore}}{{$counted}}{{else}}{{$uncounted}}{{end}} → {{if $p.InDenominatorAfter}}{{$counted}}{{else}}{{$uncounted}}{{end}}{{$.Locale.T "flows.lifecycle_preview.delta" $p.DenominatorDelta}}</td></tr>
   <tr><th>{{$.Locale.T "flows.lifecycle_preview.registry"}}</th><td>{{if $p.RegistryRetained}}{{$.Locale.T "flows.lifecycle_preview.registry_kept"}}{{else}}{{$.Locale.T "flows.lifecycle_preview.registry_dropped"}}{{end}}{{if $p.HistoryPreserved}}{{$.Locale.T "flows.lifecycle_preview.history_kept"}}{{else}}{{$.Locale.T "flows.lifecycle_preview.history_dropped"}}{{end}}</td></tr>
@@ -36,7 +36,7 @@
 
 {{if not $p.Blockers}}
 <div class="panel">
-  <p style="margin-top:0">{{$.Locale.T "flows.lifecycle_preview.apply_hint"}}</p>
+  <p>{{$.Locale.T "flows.lifecycle_preview.apply_hint"}}</p>
   <form class="action-form" method="post" action="/machines/{{$p.MachineID}}/{{if eq $p.DesiredState "active"}}unretire{{else}}retire{{end}}">
     <input type="hidden" name="desired_state" value="{{$p.DesiredState}}">
     <input type="hidden" name="expected_revision" value="{{$p.Revision}}">

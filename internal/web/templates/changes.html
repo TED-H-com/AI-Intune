@@ -26,14 +26,14 @@
       <input name="limit" type="number" min="1" max="100" value="{{$p.Limit}}" inputmode="numeric">
     </label>
   </div>
-  <fieldset style="margin:14px 0 10px">
+  <fieldset class="choice-group">
     <legend class="field-label">{{$t.T "history.changes.kinds"}}</legend>
-    <div style="display:flex;flex-wrap:wrap;gap:8px 16px">
+    <div class="choice-list">
       {{range $p.Kinds}}<label class="small mono"><input type="checkbox" name="kind" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$t.Text .Label}}</label>{{end}}
     </div>
   </fieldset>
   <button type="submit">{{$t.T "history.apply_filters"}}</button>
-  {{if $p.HasFilters}} <a href="/reports/changes" style="margin-left:10px">{{$t.T "history.clear_filters"}}</a>{{end}}
+  {{if $p.HasFilters}} <a href="/reports/changes" class="clear-link">{{$t.T "history.clear_filters"}}</a>{{end}}
 </form>
 </div>
 
@@ -67,12 +67,12 @@
   <div class="section-title"><h2 id="change-coverage-title">{{$t.T "history.changes.coverage.heading"}}</h2></div>
   <div class="panel">
     {{if $p.CoveragePartial}}
-      <p class="st amber" style="margin-top:0"><b>{{$t.T "history.changes.coverage.partial"}}</b></p>
+      <p class="st amber"><b>{{$t.T "history.changes.coverage.partial"}}</b></p>
       <ul class="small">{{range $p.CoverageMessages}}<li>{{$t.Text .}}</li>{{end}}</ul>
     {{else}}
-      <p class="st green" style="margin-top:0">{{$t.T "history.changes.coverage.complete"}}</p>
+      <p class="st green">{{$t.T "history.changes.coverage.complete"}}</p>
     {{end}}
-    {{with $p.Result.Coverage}}<p class="small dim" style="margin-bottom:0">{{$t.T "history.changes.coverage.observation_comparison"}}<span class="mono">{{.ObservationComparison}}</span>{{$t.T "history.changes.coverage.observation_history"}}<span class="mono">{{.ObservationHistory}}</span>{{$t.T "history.changes.coverage.registry_history"}}<span class="mono">{{.RegistryHistory}}</span>{{$t.T "history.changes.coverage.state_history"}}<span class="mono">{{.StateHistory}}</span>{{$t.T "history.changes.coverage.endpoint_delta"}}</p>{{end}}
+    {{with $p.Result.Coverage}}<p class="small dim">{{$t.T "history.changes.coverage.observation_comparison"}}<span class="mono">{{.ObservationComparison}}</span>{{$t.T "history.changes.coverage.observation_history"}}<span class="mono">{{.ObservationHistory}}</span>{{$t.T "history.changes.coverage.registry_history"}}<span class="mono">{{.RegistryHistory}}</span>{{$t.T "history.changes.coverage.state_history"}}<span class="mono">{{.StateHistory}}</span>{{$t.T "history.changes.coverage.endpoint_delta"}}</p>{{end}}
   </div>
 </section>
 
@@ -80,11 +80,11 @@
   <div class="section-title"><h2 id="change-ledger-title">{{$t.T "history.changes.ledger.heading"}}</h2></div>
   {{if $p.Rows}}
     {{range $p.Rows}}
-    <article class="panel" data-change-kind="{{.Item.Kind}}" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <article class="panel record-panel" data-change-kind="{{.Item.Kind}}">
+      <div class="record-head">
         <div>
-          <p style="margin:0"><b>{{$t.Text .KindLabel}}</b> · <span class="mono">{{.Item.Subject}}</span></p>
-          <p class="small" style="margin:5px 0 0">
+          <p class="record-title"><b>{{$t.Text .KindLabel}}</b> · <span class="mono">{{.Item.Subject}}</span></p>
+          <p class="small record-subject">
             {{if .MachineHref}}<a href="{{.MachineHref}}">{{.Item.DisplayName}}</a> <span class="mono dim">{{.MachineID}}</span>
             {{else}}{{.Item.DisplayName}} <span class="dim">{{$t.T "history.changes.ledger.no_link"}}</span>{{end}}
           </p>
@@ -96,15 +96,15 @@
       </div>
 
       <p class="small dim">{{$t.Text .Semantics}} · {{$t.Text .Baseline}}{{if .Severity}} · {{$t.T "history.changes.ledger.severity" .Severity}}{{end}}</p>
-      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:start">
+      <div class="record-compare">
         <div>
-          <p class="field-label" style="margin-top:0">{{$t.T "history.changes.ledger.before"}}</p>
+          <p class="field-label">{{$t.T "history.changes.ledger.before"}}</p>
           {{if .Before.Fields}}<dl class="facts">{{range .Before.Fields}}<dt>{{$t.Text .Label}}</dt><dd class="mono">{{$t.Text .Value}}</dd>{{end}}</dl>
           {{else}}<p class="small dim">{{$t.Text .Before.Unavailable}}</p>{{end}}
         </div>
-        <div aria-hidden="true" style="font-size:24px;padding-top:24px">→</div>
+        <div aria-hidden="true" class="record-arrow">→</div>
         <div>
-          <p class="field-label" style="margin-top:0">{{$t.T "history.changes.ledger.after"}}</p>
+          <p class="field-label">{{$t.T "history.changes.ledger.after"}}</p>
           {{if .After.Fields}}<dl class="facts">{{range .After.Fields}}<dt>{{$t.Text .Label}}</dt><dd class="mono">{{$t.Text .Value}}</dd>{{end}}</dl>
           {{else}}<p class="small dim">{{$t.Text .After.Unavailable}}</p>{{end}}
         </div>
@@ -122,7 +122,7 @@
 </section>
 
 {{if or $p.FirstPageHref $p.NextHref}}
-<nav aria-label="{{$t.T "history.changes.pagination"}}" style="display:flex;gap:12px;align-items:center;margin:12px 0">
+<nav aria-label="{{$t.T "history.changes.pagination"}}" class="page-links">
   {{if $p.FirstPageHref}}<a href="{{$p.FirstPageHref}}">{{$t.T "history.first_page"}}</a>{{end}}
   {{if $p.NextHref}}<a rel="next" href="{{$p.NextHref}}">{{$t.T "history.changes.next_page"}}</a>{{end}}
 </nav>

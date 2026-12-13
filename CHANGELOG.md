@@ -28,6 +28,10 @@ The release workflow reads that section as the release notes, so keep the headin
 - First-run rough edges from the README walkthrough, part 2: the Hub fetches packages through `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` with every intake rule kept, and the fetch page links to where each package lists its versions; a diagnostic job says it changes nothing instead of naming `openclaw/openclaw`; the Agent no longer logs BAT Server and orphan scope errors on a machine without AI CLIs; the device page's readiness panel speaks Traditional Chinese; Prometheus alert text and the Grafana dashboard are in English; and `clawctl-agent verify` reads a credential file the Agent has just replaced.
 - Agent credential follow-ups: the device list, dashboard and diagnostics rows say "Credential revoked" in English and Traditional Chinese; a monitor-only device's page shows its credential state without rotate or revoke and says why; an Agent that cannot write `agent.json` asks for no new credential, keeps its current one and tries again 5 minutes later, doubling to at most an hour, and the Hub stops auditing each repeat from the same address; and machine profile previews refuse with the same sentence as publication and assignment instead of the bare code.
 
+### Security
+
+- Console and account pages no longer use inline `style` attributes, so the Hub's Content-Security-Policy now allows only the console's own stylesheet, by its sha256 hash, instead of `style-src 'unsafe-inline'`; the terminal page keeps `'unsafe-inline'` because xterm.js styles itself at run time. Pages look the same, except that the language switch is now a full 36px touch target, the danger red is a shared token, and phone layouts follow the 760px breakpoint only.
+
 ## [v0.1.0] - 2026-12-12
 
 The first release of AI-Intune.

@@ -3,19 +3,19 @@
 <div class="page-heading"><div><h1>{{$.Locale.T "enrollment.limit_review.heading"}}</h1><p>{{template "enrollment-limit-preview" $}}</p></div></div>
 {{if $p.AlreadyOver}}<div class="caveat"><b>{{$.Locale.T "enrollment.limit_review.below_registry"}}</b> {{$.Locale.T "enrollment.limit_review.below_registry_detail" $p.MaxMachines}}</div>{{end}}
 <div class="panel">
-  <div class="metric-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+  <div class="metric-grid metric-grid-triple">
     <div class="metric-card"><div class="metric-label">{{$.Locale.T "enrollment.limit_review.current"}}</div><div class="metric-value">{{if $p.Current.Set}}{{$p.Current.MaxMachines}}{{else}}{{$.Locale.T "enrollment.limit_review.no_limit"}}{{end}}</div><div class="metric-note">{{$.Locale.T "enrollment.limit_review.revision" $p.Current.Revision}}</div></div>
     <div class="metric-card"><div class="metric-label">{{$.Locale.T "enrollment.limit_review.new"}}</div><div class="metric-value">{{if $p.Set}}{{$p.MaxMachines}}{{else}}{{$.Locale.T "enrollment.limit_review.no_limit"}}{{end}}</div><div class="metric-note">{{$.Locale.T "enrollment.limit_review.takes_effect"}}</div></div>
     <div class="metric-card"><div class="metric-label">{{$.Locale.T "enrollment.limit_review.registry"}}</div><div class="metric-value">{{$p.Current.InDenominator}}</div><div class="metric-note">{{$.Locale.T "enrollment.limit_review.retired" $p.Current.Retired}}</div></div>
   </div>
   <p><b>{{$.Locale.T "enrollment.limit_review.reason"}}</b>{{.EnrollmentLimitReason}}</p>
-  <form method="post" action="/machines/enrollment/limits" style="margin-top:18px">
+  <form method="post" action="/machines/enrollment/limits" class="review-form">
     {{if $p.Set}}<input type="hidden" name="max_machines" value="{{$p.MaxMachines}}">{{else}}<input type="hidden" name="clear" value="1">{{end}}
     <input type="hidden" name="expected_revision" value="{{$p.Current.Revision}}">
     <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
     <input type="hidden" name="reason" value="{{.EnrollmentLimitReason}}">
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
-    <div class="command-bar" style="margin-top:14px"><button type="submit">{{if $p.Set}}{{$.Locale.T "enrollment.limit_review.apply_set" $p.MaxMachines}}{{else}}{{$.Locale.T "enrollment.limit_review.apply_clear"}}{{end}}</button><a class="button secondary" href="/machines/enrollment">{{$.Locale.T "enrollment.limit_review.cancel"}}</a></div>
+    <div class="command-bar form-actions"><button type="submit">{{if $p.Set}}{{$.Locale.T "enrollment.limit_review.apply_set" $p.MaxMachines}}{{else}}{{$.Locale.T "enrollment.limit_review.apply_clear"}}{{end}}</button><a class="button secondary" href="/machines/enrollment">{{$.Locale.T "enrollment.limit_review.cancel"}}</a></div>
   </form>
 </div>
 {{template "foot" .}}{{end}}

@@ -22,7 +22,7 @@
       <td class="mono">{{.Arch}}</td>
       <td class="mono">{{.Version}}</td>
       <td>{{bytes .SizeBytes}}</td>
-      <td class="mono small" style="overflow-wrap:anywhere">{{.SHA256}}</td>
+      <td class="mono small">{{.SHA256}}</td>
       <td><a class="button secondary" href="{{.URL}}">{{$.Locale.T "enrollment.bundles.download_platform" .OS .Arch}}</a></td>
     </tr>
     {{end}}</tbody>
@@ -33,29 +33,29 @@
 <h2 id="enrollment-limit" class="section-anchor">{{$.Locale.T "enrollment.limit.heading"}}</h2>
 {{$limit := .EnrollmentLimit}}{{$atLimit := and $limit.State.Set $limit.State.AtLimit}}
 <div class="panel">
-  <p style="margin-top:0"><span class="dot {{if $atLimit}}amber{{else}}green{{end}}" aria-hidden="true"></span> {{$.Locale.Text (enrollmentLimitText $limit.State)}}</p>
+  <p><span class="dot {{if $atLimit}}amber{{else}}green{{end}}" aria-hidden="true"></span> {{$.Locale.Text (enrollmentLimitText $limit.State)}}</p>
   {{if $atLimit}}<p class="small">{{$.Locale.T "enrollment.limit.next_step"}}</p>{{end}}
   {{if .Access.CanAdmin}}
   <form class="enrollment-form" method="post" action="/machines/enrollment/limit-preview">
     <label><span class="field-label">{{$.Locale.T "enrollment.limit.max_machines"}}</span>
       <input type="number" name="max_machines" min="0" max="10000" step="1"
              value="{{if $limit.State.Set}}{{$limit.State.MaxMachines}}{{end}}"
-             placeholder="{{$.Locale.T "enrollment.limit.max_machines_placeholder"}}" style="width:100%;padding:6px" autocomplete="off">
+             placeholder="{{$.Locale.T "enrollment.limit.max_machines_placeholder"}}" autocomplete="off">
     </label>
     <label><span class="field-label">{{$.Locale.T "enrollment.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "enrollment.limit.reason_placeholder"}}"
-             style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
+             autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 12px">{{$.Locale.T "enrollment.limit.preview"}}</button>
+    <button type="submit">{{$.Locale.T "enrollment.limit.preview"}}</button>
   </form>
   {{if $limit.State.Set}}
   <form class="enrollment-form" method="post" action="/machines/enrollment/limit-preview">
     <input type="hidden" name="clear" value="1">
     <label><span class="field-label">{{$.Locale.T "enrollment.limit.clear_reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "enrollment.limit.clear_reason_placeholder"}}"
-             style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
+             autocomplete="off" required aria-required="true">
     </label>
-    <button type="submit" style="padding:6px 12px">{{$.Locale.T "enrollment.limit.clear_preview"}}</button>
+    <button type="submit">{{$.Locale.T "enrollment.limit.clear_preview"}}</button>
   </form>
   {{end}}
   {{end}}
@@ -63,7 +63,7 @@
 
 <h2 id="create-enrollment" class="section-anchor">{{$.Locale.T "enrollment.ticket.heading"}}</h2>
 <div class="panel">
-  <p class="small dim" style="margin-top:0">{{$.Locale.T "enrollment.ticket.validity"}}</p>
+  <p class="small dim">{{$.Locale.T "enrollment.ticket.validity"}}</p>
   {{if $atLimit}}
   <p><span class="st amber">{{$.Locale.T "enrollment.limit.reached"}}</span> {{$.Locale.T "enrollment.limit.next_step"}}</p>
   {{end}}
@@ -74,13 +74,13 @@
  <label><span>{{$.Locale.T "enrollment.mode"}}</span>{{template "enrollment-mode-select" $}}</label>
     <label><span class="field-label">{{$.Locale.T "enrollment.ticket.name"}}</span>
       <input type="text" name="name" value="{{.EnrollmentName}}" placeholder="{{$.Locale.T "enrollment.ticket.name_placeholder"}}"
-             style="width:100%;padding:6px" autocomplete="off" required aria-required="true">
+             autocomplete="off" required aria-required="true">
     </label>
     <label><span class="field-label">{{$.Locale.T "enrollment.ticket.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "enrollment.ticket.reason_placeholder"}}"
-             style="width:100%;padding:6px" autocomplete="off">
+             autocomplete="off">
     </label>
-    <button type="submit" style="padding:6px 12px">{{$.Locale.T "enrollment.ticket.preview"}}</button>
+    <button type="submit">{{$.Locale.T "enrollment.ticket.preview"}}</button>
   </form>
   {{end}}
 </div>
@@ -115,7 +115,7 @@
       <input type="text" name="reason" placeholder="{{$.Locale.T "enrollment.ticket.reason_placeholder"}}"
              autocomplete="off">
     </label>
-    <button type="submit" style="padding:6px 12px">{{$.Locale.T "enrollment.tailnet.preview" .Hostname}}</button>
+    <button type="submit">{{$.Locale.T "enrollment.tailnet.preview" .Hostname}}</button>
   </form>
   {{end}}{{end}}
   {{else}}
