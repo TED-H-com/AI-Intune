@@ -1404,7 +1404,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		Machine:                 machineView,
 		MachineConnect:          &connect,
 		MachineActions:          actions,
-		AgentCredential:         machineCredentialViewFrom(credential, catalogue, monitorOnly),
+		AgentCredential:         machineCredentialViewFrom(credential, catalogue),
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		MachineEvidence:         &evidence,

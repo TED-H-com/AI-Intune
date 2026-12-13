@@ -13,6 +13,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -915,5 +916,29 @@ func TestDeploymentClientRequiresTheActiveDeploymentWithItsBlocker(t *testing.T)
 		if err := validateDeploymentCreatePreviewResult(result, request); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+// The Hub keeps every exclusion reason rollout.Plan gives, noncompliant
+// included, so a deployment with such a target is readable.
+func TestDeploymentClientReadsEveryExclusionTheHubStores(t *testing.T) {
+	for _, reason := range []string{rollout.ExcludedConflict, rollout.ExcludedMissingPackage,
+		rollout.ExcludedUnknownNode, rollout.ExcludedNoncompliant} {
+		t.Run(reason, func(t *testing.T) {
+			detail := deploymentClientTestDetail()
+			detail.Targets = append(detail.Targets, operator.DeploymentTargetSummary{
+				MachineID: "machine-c", DisplayName: "gamma", ExcludedReason: &reason,
+			})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				deploymentClientTestResponseHeaders(w)
+				_, _ = w.Write([]byte(deploymentClientTestJSON(t, detail)))
+			}))
+			defer server.Close()
+			got, err := operatorClientForServer(t, server).Deployment(t.Context(), "deployment-1")
+			if err != nil || len(got.Targets) != 3 || got.Targets[2].ExcludedReason == nil ||
+				*got.Targets[2].ExcludedReason != reason {
+				t.Fatalf("targets=%+v err=%v", got.Targets, err)
+			}
+		})
 	}
 }

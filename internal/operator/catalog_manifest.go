@@ -71,20 +71,20 @@ func (s *Service) publishCatalogManifest(ctx context.Context, request CatalogMan
 		}
 		entry, inspectErr := artifact.InspectCatalogEntry(ctx, s.artifactsDir, request.Manifest.Artifact.SHA256)
 		if errors.Is(inspectErr, artifact.ErrCatalogEntryNotFound) {
-			return catalogManifestRejection(store.OperatorCodeCatalogArtifactUnavailable)
+			return store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactUnavailable)
 		}
 		if inspectErr != nil {
 			return inspectErr
 		}
 		if entry.Status != artifact.CatalogReady || entry.Record == nil {
-			return catalogManifestRejection(store.OperatorCodeCatalogArtifactUnavailable)
+			return store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactUnavailable)
 		}
 		record := entry.Record
 		if entry.SHA256 != request.Manifest.Artifact.SHA256 ||
 			record.SHA256 != request.Manifest.Artifact.SHA256 ||
 			record.Name != request.Manifest.ID || record.Version != request.Manifest.Version ||
 			record.Size != request.Manifest.Artifact.Size {
-			return catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+			return store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 		}
 		if record.Name == "bat-server" {
 			targets := make([]artifact.NodeRuntimeTarget, 0, len(request.Manifest.Platforms))
@@ -92,7 +92,7 @@ func (s *Service) publishCatalogManifest(ctx context.Context, request CatalogMan
 				targets = append(targets, artifact.NodeRuntimeTarget{OS: platform.OS, Arch: platform.Arch})
 			}
 			if err := artifact.ValidateBATServerBundleTargetsContext(ctx, s.artifactsDir, *record, targets...); err != nil {
-				return catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+				return store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 		} else if record.Name == "node-runtime" || record.Name == "claude-code" || record.Name == "codex" || record.Name == "grok" || record.Name == "antigravity" {
 			targets := make([]artifact.NodeRuntimeTarget, 0, len(request.Manifest.Platforms))
@@ -112,10 +112,10 @@ func (s *Service) publishCatalogManifest(ctx context.Context, request CatalogMan
 			case "antigravity":
 				validateErr = artifact.ValidateAntigravityBundleTargetsContext(ctx, s.artifactsDir, *record, targets...)
 			default:
-				return catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+				return store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 			if validateErr != nil {
-				return catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+				return store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 			}
 		}
 		if extraVerify != nil {
@@ -138,13 +138,9 @@ func (s *Service) publishCatalogManifest(ctx context.Context, request CatalogMan
 
 func validateCatalogAdapterContract(manifest appcatalog.Manifest) error {
 	if !agentadapter.SupportsManifest(manifest) {
-		return catalogManifestRejection(store.OperatorCodeCatalogAdapterUnsupported)
+		return store.CatalogManifestRejection(store.OperatorCodeCatalogAdapterUnsupported)
 	}
 	return nil
-}
-
-func catalogManifestRejection(code string) *store.OperatorRequestError {
-	return &store.OperatorRequestError{Code: code, Detail: code}
 }
 
 // CatalogManifestPublishSemanticDigest binds operator-authored manifest and

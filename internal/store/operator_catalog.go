@@ -764,6 +764,17 @@ func (s *Store) rejectOperatorMachineProfileTx(tx dbTx, req OperatorMachineProfi
 	return OperatorMachineProfileResult{}, rejection
 }
 
+// CatalogManifestRejection is the refusal of a catalog manifest publication
+// with code, worded as the Store words it on publish, so a preview that
+// refuses for the same cause says the same sentence.
+func CatalogManifestRejection(code string) *OperatorRequestError {
+	detail, ok := canonicalOperatorCatalogManifestRejectionDetail(code)
+	if !ok {
+		detail = "catalog manifest request rejected"
+	}
+	return operatorError(code, detail)
+}
+
 // MachineProfileRejection is the refusal of a machine profile publication
 // with code, worded as the Store words it on publish, so a preview that
 // refuses for the same cause says the same sentence.

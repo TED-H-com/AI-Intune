@@ -67,6 +67,9 @@ const (
 	OperatorCodeAgentCredentialUnavailable          = "AGENT_CREDENTIAL_UNAVAILABLE"
 	OperatorCodeAgentCredentialRotationPending      = "AGENT_CREDENTIAL_ROTATION_PENDING"
 	OperatorCodeAgentCredentialConfirmationMismatch = "AGENT_CREDENTIAL_CONFIRMATION_MISMATCH"
+	// OperatorCodeMachineMonitorOnly refuses a change that needs the Agent to
+	// act on a device that is monitor only.
+	OperatorCodeMachineMonitorOnly = "MACHINE_MONITOR_ONLY"
 )
 
 // ErrCredentialRotationNotRequested refuses a credential exchange that no
@@ -80,6 +83,7 @@ const (
 	agentCredentialUnavailableText  = "This device has no working credential to change. To manage it again, enroll it with a new enrollment ticket."
 	agentCredentialPendingText      = "A rotation is already waiting for this device's Agent."
 	agentCredentialRetiredText      = "This device is retired. Restore management before rotating its credential."
+	agentCredentialMonitorOnlyText  = "This device is monitor only. Change its machine profile to Managed before rotating its credential."
 	agentCredentialMismatchText     = "The confirmation name does not match the device's display name. Preview again."
 	agentCredentialPreviewNeedText  = "preview_digest is required. Preview again."
 	agentCredentialPreviewStaleText = "The device's credential changed after the preview. Preview again."
@@ -570,6 +574,20 @@ func agentCredentialRotationRefusal(st AgentCredentialStatus) *OperatorRequestEr
 	return nil
 }
 
+// agentCredentialMonitorOnlyRefusal refuses a rotation on a monitor-only
+// device: the Agent there takes no work from the Hub, so it would never pick
+// up the new credential. Revocation is a Hub-side write and stays available.
+func agentCredentialMonitorOnlyRefusal(q operatorRowQuerier, machineID string) (*OperatorRequestError, error) {
+	policy, err := readExecutionPolicy(q, machineID)
+	if err != nil {
+		return nil, fmt.Errorf("store: read execution policy for credential rotation: %w", err)
+	}
+	if policy.Mode != model.ExecutionManaged {
+		return operatorError(OperatorCodeMachineMonitorOnly, agentCredentialMonitorOnlyText), nil
+	}
+	return nil, nil
+}
+
 func agentCredentialRevocationRefusal(st AgentCredentialStatus) *OperatorRequestError {
 	if !st.HasCredential() {
 		return operatorError(OperatorCodeAgentCredentialUnavailable, agentCredentialUnavailableText)
@@ -625,7 +643,11 @@ func (s *Store) previewAgentCredential(machineID, action string) (OperatorAgentC
 	}
 	refusal := agentCredentialRevocationRefusal(st)
 	if action == agentCredentialActionRotate {
-		refusal = agentCredentialRotationRefusal(st)
+		if refusal = agentCredentialRotationRefusal(st); refusal == nil {
+			if refusal, err = agentCredentialMonitorOnlyRefusal(s.rdb, machineID); err != nil {
+				return OperatorAgentCredentialPreview{}, err
+			}
+		}
 	}
 	if refusal != nil {
 		return OperatorAgentCredentialPreview{}, refusal
@@ -722,7 +744,11 @@ func (s *Store) applyAgentCredential(req OperatorAgentCredentialRequest, action 
 	}
 	refusal := agentCredentialRevocationRefusal(st)
 	if action == agentCredentialActionRotate {
-		refusal = agentCredentialRotationRefusal(st)
+		if refusal = agentCredentialRotationRefusal(st); refusal == nil {
+			if refusal, err = agentCredentialMonitorOnlyRefusal(tx, req.MachineID); err != nil {
+				return OperatorAgentCredentialResult{}, err
+			}
+		}
 	}
 	if refusal != nil {
 		return OperatorAgentCredentialResult{}, reject(refusal.Code, refusal.Detail)

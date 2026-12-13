@@ -457,7 +457,7 @@ var messages = map[string]message{
 	// Devices, Compliance, Configuration and Apps forms return.
 	"flows.refusal.request_key":                        {"The Hub could not prepare this confirmation. Preview again.", "Hub 無法準備這次確認，請重新預覽。"},
 	"flows.refusal.receipt":                            {"The Hub could not confirm the result. Check the audit log before you try again.", "Hub 無法確認結果；再試一次之前，請先到稽核記錄確認。"},
-	"flows.refusal.monitor_only":                       {"This device only reports observations. Actions are not available.", "這台機器只回報觀測資料，不能執行動作。"},
+	"flows.refusal.monitor_only":                       {"This device is monitor only: it reports observations and takes no work from the Hub. To run this, change its machine profile to Managed.", "這台是只監控：只回報觀測資料，不接 Hub 派的工作。要執行這個動作，請把管理模式改成可管理。"},
 	"flows.refusal.machine_retired":                    {"This device is retired. Restore management first.", "這台機器已退役；請先恢復管理。"},
 	"flows.refusal.never_observed":                     {"This device has not reported to the Hub yet.", "這台機器還沒有回報過 Hub。"},
 	"flows.refusal.active_job":                         {"This device has a job that is still running. Try again after it ends.", "這台機器有進行中的工作單；結束後再試一次。"},
@@ -3776,6 +3776,8 @@ var messages = map[string]message{
 	"machine.agent_credential.blocker.rotation_pending.next":       {"Wait for the Agent's next check-in.", "等 Agent 下次報到。"},
 	"machine.agent_credential.blocker.needs_agent":                 {"A credential rotation is waiting for an Agent that can rotate its credential.", "憑證輪替正在等能輪替憑證的 Agent。"},
 	"machine.agent_credential.blocker.needs_agent.next":            {"Update the Agent on this device.", "更新這台機器上的 Agent。"},
+	"machine.blocker.monitor_only":                                 {"This device is monitor only.", "這台是只監控。"},
+	"machine.blocker.monitor_only.next":                            {"Change its machine profile to Managed.", "把管理模式改成可管理。"},
 	"machine.agent_credential.audit.rotate":                        {"Agent credential rotation requested", "要求輪替 Agent 憑證"},
 	"machine.agent_credential.audit.revoke":                        {"Agent credential revoked", "撤銷 Agent 憑證"},
 	"machine.agent_credential.audit.issue":                         {"New Agent credential handed out", "發出新的 Agent 憑證"},
@@ -3801,7 +3803,6 @@ var messages = map[string]message{
 	"machine.agent_credential.revoke.preview_failed":               {"The revocation could not be previewed", "無法預覽撤銷"},
 	"machine.agent_credential.rotate.failed":                       {"The rotation was not requested", "輪替沒有送出"},
 	"machine.agent_credential.revoke.failed":                       {"The credential was not revoked", "憑證沒有撤銷"},
-	"machine.agent_credential.monitor_only":                        {"Rotate and revoke are not available while this device is monitor only. To use them, change its machine profile to Managed.", "這台是只監控，無法輪替或撤銷 Agent 憑證。要使用，請把管理模式改成可管理。"},
 
 	"machine.blocker.retired":                  {"This device is retired.", "這台已經退役。"},
 	"machine.blocker.retired.next":             {"Restore management to bring it back into the device total.", "先恢復管理，這台才會回到分母裡。"},
