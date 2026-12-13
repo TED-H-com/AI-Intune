@@ -191,7 +191,7 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 		MachineActionBlockerNoConnectAddress, MachineActionBlockerTerminalNotLinked,
 		MachineActionBlockerTerminalLimitReached,
 		MachineActionBlockerCredentialUnavailable, MachineActionBlockerCredentialRotationPending,
-		MachineActionBlockerCredentialRotationNeedsAgent,
+		MachineActionBlockerCredentialRotationNeedsAgent, MachineActionBlockerMonitorOnly,
 	}
 	// 只有「操作員得先去清掉」的 blocker 才有下一步；沒東西可撤銷不是待辦事項。
 	withoutNextStep := map[MachineActionBlocker]bool{MachineActionBlockerNoPendingToken: true}
@@ -472,6 +472,7 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		{MachineActionBlockerCredentialUnavailable, "Enroll the device with a new enrollment ticket."},
 		{MachineActionBlockerCredentialRotationPending, "Wait for the Agent's next check-in."},
 		{MachineActionBlockerCredentialRotationNeedsAgent, "Update the Agent on this device."},
+		{MachineActionBlockerMonitorOnly, "Change its machine profile to Managed."},
 	}
 	for _, want := range wants {
 		t.Run(string(want.blocker), func(t *testing.T) {
