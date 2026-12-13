@@ -81,7 +81,7 @@ func (s *Store) StartSignin(ctx context.Context, machine, cli string, slot int, 
 	if e = tx.QueryRow(`SELECT os FROM machine_registry WHERE machine_id=? AND retired_at IS NULL`, machine).Scan(&osname); e != nil {
 		return v, e
 	}
-	if osname != "linux" {
+	if !linuxOS(osname) {
 		return v, errors.New("Hub sign-in requires a Linux agent")
 	}
 	// Expiry is audited in the same transaction, including when a new session replaces it.
