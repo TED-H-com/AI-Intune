@@ -222,6 +222,33 @@ func (s *Store) AgentCredentialStatus(machineID string) (AgentCredentialStatus, 
 	return row.status(s.now().UTC()), nil
 }
 
+// RevokedAgentCredentials is the set of machines whose credential state is
+// AgentCredentialRevoked, for lists that show many machines at once. It is
+// the same rule as status: a revoked row with a working credential (a new
+// enrollment) is not revoked.
+func (s *Store) RevokedAgentCredentials() (map[string]bool, error) {
+	rows, err := s.rdb.Query(`SELECT c.machine_id FROM machine_credentials c
+	 JOIN machine_registry m ON m.machine_id=c.machine_id
+	 WHERE c.revoked_at IS NOT NULL AND c.revoked_at<>''
+	   AND (m.agent_token_hash IS NULL OR m.agent_token_hash='')`)
+	if err != nil {
+		return nil, fmt.Errorf("store: list revoked agent credentials: %w", err)
+	}
+	defer rows.Close()
+	revoked := map[string]bool{}
+	for rows.Next() {
+		var machineID string
+		if err := rows.Scan(&machineID); err != nil {
+			return nil, fmt.Errorf("store: scan revoked agent credential: %w", err)
+		}
+		revoked[machineID] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list revoked agent credentials: %w", err)
+	}
+	return revoked, nil
+}
+
 // AgentCredentialRotationRequested tells the check-in handler whether to ask
 // the Agent for an exchange. Only a machine with a working credential and a
 // rotation that has not been handed out yet, or was handed out and not used,
@@ -454,14 +481,36 @@ func (s *Store) IssueAgentCredential(machineID, bearer, sourceAddr string) (stri
 		return "", ErrCredentialRotationNotRequested
 	}
 	detail := "Issued a new credential to the Agent. Its current credential keeps working until the Agent uses the new one."
-	if row.pendingHash.Valid && row.pendingHash.String != "" {
+	replacement := row.pendingHash.Valid && row.pendingHash.String != ""
+	if replacement {
 		detail = "Issued a replacement credential to the Agent. The earlier unused one no longer works."
 	}
-	if err := s.recordAuditTx(tx, AuditEntry{
-		At: now, Action: AuditAgentCredentialIssue, MachineID: machineID, Subject: row.displayName,
-		SourceAddr: sourceAddr, OK: true, Detail: detail,
-	}); err != nil {
-		return "", err
+	// An Agent that cannot save what it got asks again with the same current
+	// credential, and each answer replaces the unused one. When this
+	// rotation's latest issue row already records the same source, the
+	// repeat adds nothing to the record, so it writes no row; a request from
+	// another address still does.
+	repeat := false
+	if replacement {
+		var lastSource string
+		err := tx.QueryRow(`SELECT source_addr FROM audit_log WHERE machine_id=? AND action=? AND at>=?
+		 ORDER BY audit_id DESC LIMIT 1`, machineID, string(AuditAgentCredentialIssue), row.requestedAt.String).Scan(&lastSource)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", fmt.Errorf("store: read the last credential issue: %w", err)
+		}
+		recorded := sourceAddr
+		if recorded == "" {
+			recorded = AuditMissingSourceAddr // what recordAudit stores for no source
+		}
+		repeat = err == nil && lastSource == recorded
+	}
+	if !repeat {
+		if err := s.recordAuditTx(tx, AuditEntry{
+			At: now, Action: AuditAgentCredentialIssue, MachineID: machineID, Subject: row.displayName,
+			SourceAddr: sourceAddr, OK: true, Detail: detail,
+		}); err != nil {
+			return "", err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return "", fmt.Errorf("store: commit credential issue: %w", err)

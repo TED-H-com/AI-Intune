@@ -26,6 +26,9 @@ type machineCredentialView struct {
 	// Rotate and Revoke are the catalogue rows for this operator. A row is
 	// nil when the operator may not run that action.
 	Rotate, Revoke *machineActionRow
+	// MonitorOnly is true when the device is monitor only, whose page offers
+	// no device actions, and this operator could otherwise run one of these.
+	MonitorOnly bool
 }
 
 // agentCredentialReview is the review page before a rotation or revocation.
@@ -56,7 +59,7 @@ func agentCredentialStateText(state string) localizedText {
 	return localized(agentCredentialStateIDs[state].label)
 }
 
-func machineCredentialViewFrom(status operator.AgentCredentialStatus, catalogue operator.MachineActionCatalogue) *machineCredentialView {
+func machineCredentialViewFrom(status operator.AgentCredentialStatus, catalogue operator.MachineActionCatalogue, monitorOnly bool) *machineCredentialView {
 	ids := agentCredentialStateIDs[status.State]
 	view := &machineCredentialView{
 		Status: status, StateText: localized(ids.label), StateDetail: localized(ids.detail),
@@ -70,6 +73,10 @@ func machineCredentialViewFrom(status operator.AgentCredentialStatus, catalogue 
 		case operator.MachineActionRevokeCredential:
 			view.Revoke = &row
 		}
+	}
+	if monitorOnly {
+		usable := view.Rotate != nil && view.Rotate.Available || view.Revoke != nil && view.Revoke.Available
+		view.Rotate, view.Revoke, view.MonitorOnly = nil, nil, usable
 	}
 	return view
 }

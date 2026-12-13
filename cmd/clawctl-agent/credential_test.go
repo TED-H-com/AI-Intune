@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
@@ -215,5 +217,144 @@ func TestRotateAgentCredentialKeepsTheSavedCredentialWhenConfirmationFails(t *te
 	}
 	if agentBearer(cfg.AgentToken) != testNewCredential || credentialOnDisk(t) != testNewCredential {
 		t.Fatal("the saved credential is not the one in use")
+	}
+}
+
+// unwritableConfigDir makes the directory that holds agent.json read-only,
+// so the temp file that saveConfig renames over agent.json cannot be
+// created. It skips where the mode does not bind (root, Windows).
+func unwritableConfigDir(t *testing.T) {
+	t.Helper()
+	dir := filepath.Dir(configPath())
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	probe := filepath.Join(dir, ".write-probe")
+	if f, err := os.Create(probe); err == nil {
+		_ = f.Close()
+		_ = os.Remove(probe)
+		t.Skip("a read-only directory is still writable here (root or Windows); run this test as an ordinary user")
+	}
+}
+
+// When agent.json cannot be written, the Agent asks the Hub for nothing,
+// keeps its saved credential, logs one line per attempt, and spaces the
+// attempts out with a growing, bounded delay instead of retrying at every
+// check-in.
+func TestUnwritableConfigBacksOffWithoutExchanging(t *testing.T) {
+	resetProcessCredentials(t)
+	var exchanges int
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/agent/credential" {
+			exchanges++
+			_ = json.NewEncoder(w).Encode(model.AgentCredentialResponse{SchemaVersion: model.SchemaVersion,
+				MachineID: "machine-1", AgentToken: testNewCredential})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer hub.Close()
+	cfg := writeCredentialTestConfig(t, hub.URL)
+	unwritableConfigDir(t)
+	var logs strings.Builder
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	var backoff credentialRotationBackoff
+	start := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	checkin := 2 * time.Minute
+	attempts := 0
+	var waits []time.Duration
+	last := start
+	for at := start; at.Before(start.Add(6 * time.Hour)); at = at.Add(checkin) {
+		lines := strings.Count(logs.String(), "\n")
+		backoff.rotateWhenDue(context.Background(), cfg, at, defaultCredentialRotationDeps())
+		if strings.Count(logs.String(), "\n") > lines {
+			if attempts > 0 {
+				waits = append(waits, at.Sub(last))
+			}
+			attempts++
+			last = at
+		}
+	}
+	if exchanges != 0 {
+		t.Fatalf("the Agent asked the Hub for %d credentials it could not save", exchanges)
+	}
+	if credentialOnDisk(t) != testOldCredential || agentBearer(cfg.AgentToken) != testOldCredential {
+		t.Fatal("the Agent left its saved credential")
+	}
+	if strings.Contains(logs.String(), testNewCredential) || strings.Contains(logs.String(), testOldCredential) {
+		t.Fatal("a log line names a credential")
+	}
+	if !strings.Contains(logs.String(), "permission denied") {
+		t.Fatalf("the log does not say why agent.json could not be written:\n%s", logs.String())
+	}
+	// 6 hours of 2-minute check-ins: 180 check-ins. Attempts at 0, 5, 15, 35,
+	// 75, 135 minutes, then hourly: 10 in all.
+	if attempts < 8 || attempts > 11 {
+		t.Fatalf("attempts=%d over 6 hours, want about 10; waits %v\n%s", attempts, waits, logs.String())
+	}
+	for i := 1; i < len(waits); i++ {
+		if waits[i] < waits[i-1] {
+			t.Fatalf("the delay shrank: %v", waits)
+		}
+	}
+	if waits[0] < credentialRotationRetryFirst || waits[len(waits)-1] > credentialRotationRetryMax+checkin {
+		t.Fatalf("delays %v are outside %v to %v", waits, credentialRotationRetryFirst, credentialRotationRetryMax)
+	}
+
+	// Once agent.json can be written again, the next due attempt rotates.
+	if err := os.Chmod(filepath.Dir(configPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	backoff.rotateWhenDue(context.Background(), cfg, last.Add(credentialRotationRetryMax), defaultCredentialRotationDeps())
+	if exchanges != 1 || credentialOnDisk(t) != testNewCredential || agentBearer(cfg.AgentToken) != testNewCredential {
+		t.Fatalf("after the fix: exchanges=%d, and the new credential is not saved and in use", exchanges)
+	}
+	if backoff != (credentialRotationBackoff{}) {
+		t.Fatal("a completed rotation did not clear the backoff")
+	}
+}
+
+// The write can also fail after the exchange (the disk filled between the
+// check and the write). The Agent drops the new credential, keeps the saved
+// one, and backs off the same way.
+func TestWriteFailureAfterExchangeBacksOff(t *testing.T) {
+	resetProcessCredentials(t)
+	cfg := writeCredentialTestConfig(t, "http://hub.invalid")
+	exchanges := 0
+	deps, confirmed := rotationDepsFor(t, func() (model.AgentCredentialResponse, error) {
+		exchanges++
+		return model.AgentCredentialResponse{SchemaVersion: model.SchemaVersion, MachineID: "machine-1", AgentToken: testNewCredential}, nil
+	})
+	saves := 0
+	deps.save = func(c config) error {
+		saves++
+		if c.AgentToken == testNewCredential {
+			return errors.New("no space left on device")
+		}
+		return saveConfig(c)
+	}
+	var logs strings.Builder
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	var backoff credentialRotationBackoff
+	at := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	backoff.rotateWhenDue(context.Background(), cfg, at, deps)
+	backoff.rotateWhenDue(context.Background(), cfg, at.Add(2*time.Minute), deps)
+	if exchanges != 1 || *confirmed {
+		t.Fatalf("exchanges=%d confirmed=%v, want one exchange inside the first delay", exchanges, *confirmed)
+	}
+	if credentialOnDisk(t) != testOldCredential || agentBearer(cfg.AgentToken) != testOldCredential {
+		t.Fatal("the Agent took up a credential it could not save")
+	}
+	if n := strings.Count(logs.String(), "no space left on device"); n != 1 {
+		t.Fatalf("logged the write failure %d times, want once:\n%s", n, logs.String())
+	}
+	backoff.rotateWhenDue(context.Background(), cfg, at.Add(credentialRotationRetryFirst), deps)
+	if exchanges != 2 || strings.Count(logs.String(), "no space left on device") != 2 {
+		t.Fatalf("exchanges=%d after the first delay, want 2", exchanges)
 	}
 }

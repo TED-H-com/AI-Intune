@@ -145,3 +145,86 @@ func TestCredentialWritesRefuseGet(t *testing.T) {
 		}
 	}
 }
+
+// revokeAgentCredential revokes one machine's credential through the store.
+func revokeAgentCredential(t *testing.T, st *store.Store, id string) {
+	t.Helper()
+	preview, err := st.PreviewAgentCredentialRevocation(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyAgentCredentialRevocation(store.OperatorAgentCredentialRequest{
+		MachineID: id, ConfirmDisplayName: preview.Credential.DisplayName, PreviewDigest: preview.PreviewDigest,
+		Reason: "lost device", IdempotencyKey: "revoke-" + id, RequestDigest: "sha256:revoke-" + id,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tableRowFor is the <tr> that links to one machine.
+func tableRowFor(t *testing.T, body, id string) string {
+	t.Helper()
+	link := strings.Index(body, `href="/machines/`+id+`"`)
+	if link < 0 {
+		t.Fatalf("no row links to %s", id)
+	}
+	start := strings.LastIndex(body[:link], "<tr")
+	end := strings.Index(body[link:], "</tr>")
+	if start < 0 || end < 0 {
+		t.Fatalf("the link to %s is not in a table row", id)
+	}
+	return body[start : link+end]
+}
+
+func TestEveryDeviceListRowShowsARevokedCredential(t *testing.T) {
+	s, st := newServer(t)
+	revoked := onlineMachine(t, st, "list-revoked")
+	active := onlineMachine(t, st, "list-active")
+	revokeAgentCredential(t, st, revoked)
+	for _, path := range []string{"/machines", "/", "/machines/diagnostics"} {
+		for lang, want := range map[string]string{"en": "Credential revoked", "zh-Hant": "憑證已撤銷"} {
+			body := getInLanguage(t, s, path, lang)
+			if row := tableRowFor(t, body, revoked); !strings.Contains(row, want) {
+				t.Errorf("%s (%s): the revoked device's row lacks %q:\n%s", path, lang, want, row)
+			}
+			if row := tableRowFor(t, body, active); strings.Contains(row, want) {
+				t.Errorf("%s (%s): a device with a working credential shows %q:\n%s", path, lang, want, row)
+			}
+		}
+	}
+}
+
+// A monitor-only device's page offers no device actions; the credential
+// panel keeps its state and says why rotate and revoke are not offered.
+func TestMonitorOnlyCredentialPanelShowsStateButNoActions(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "credential-monitor")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string][]string{
+		"en":      {"Agent credential", "Active", "Never rotated", "Rotate and revoke are not available while this device is monitor only."},
+		"zh-Hant": {"Agent 憑證", "使用中", "從未輪替", "這台是只監控，無法輪替或撤銷 Agent 憑證。"},
+	} {
+		panel := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, lang))
+		for _, text := range want {
+			if !strings.Contains(panel, text) {
+				t.Errorf("%s panel lacks %q:\n%s", lang, text, panel)
+			}
+		}
+		if strings.Contains(panel, "/credential-rotation-preview") || strings.Contains(panel, "/credential-revocation-preview") {
+			t.Errorf("%s monitor-only panel offers a credential action:\n%s", lang, panel)
+		}
+	}
+	viewer := agentCredentialPanel(diskWebRequest(t, s, "GET", "/machines/"+id, nil, diskWebPrincipal(false, false, ""), false).Body.String())
+	if !strings.Contains(viewer, "Active") || strings.Contains(viewer, "not available") {
+		t.Fatalf("a viewer is told about actions they cannot run:\n%s", viewer)
+	}
+	// Once revoked, a managed profile would not bring the actions back.
+	revokeAgentCredential(t, st, id)
+	revoked := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, "en"))
+	if !strings.Contains(revoked, "Credential revoked") || strings.Contains(revoked, "not available") ||
+		strings.Contains(revoked, "<form") {
+		t.Fatalf("revoked monitor-only panel:\n%s", revoked)
+	}
+}

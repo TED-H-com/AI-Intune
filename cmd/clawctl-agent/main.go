@@ -571,6 +571,7 @@ func runAgent() {
 	go func() {
 		notifyReady()
 		var skewTrack clockSkewTracker
+		var credentialBackoff credentialRotationBackoff
 		timerTransitions := map[string]model.DiskTimerTransition{}
 		var heartbeatCalls int64
 		for {
@@ -642,9 +643,7 @@ func runAgent() {
 				}
 				policy.Store(bundle)
 				if resp.CredentialRotationRequested {
-					if err := rotateAgentCredential(ctx, cfg, defaultCredentialRotationDeps()); err != nil {
-						log.Printf("credential rotation did not complete (will retry at the next check-in): %v", err)
-					}
+					credentialBackoff.rotateWhenDue(ctx, cfg, time.Now(), defaultCredentialRotationDeps())
 				}
 				if skew, ok := estimateClockSkew(hb.SentAt, resp.ReceivedAt, rtt); ok {
 					var event clockSkewEvent

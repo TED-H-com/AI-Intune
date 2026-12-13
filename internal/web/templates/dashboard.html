@@ -82,7 +82,7 @@
       {{if .RetiredAt}} · {{$.Locale.T "dashboard.registry.retired"}}{{end}}
     </span>
   </td>
-  <td class="st {{color .State}}">{{$.Locale.T (deviceStateLabelID .State .EnrolledAt)}}{{$machineID := .MachineID}}{{with attentionReasons .State .Facts.Credentials .Findings .Reason}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}</td>
+  <td class="st {{color .State}}">{{$.Locale.T (deviceStateLabelID .State .EnrolledAt)}}{{$machineID := .MachineID}}{{with attentionReasons .State .Facts.Credentials .Findings .Reason}} <span class="small attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}{{if index $.RevokedCredentials .MachineID}}<span class="sub st red">{{$.Locale.T "machine.agent_credential.state.revoked"}}</span>{{end}}</td>
   <td class="reason">{{$.Locale.Text (judgeReasonText .)}}
     {{$seen := onlineSilentPeer $.Tailnet .MachineID}}
     {{if $seen}}<br><span class="st amber">{{$.Locale.T "dashboard.registry.tailnet_online" $seen.IP}}</span>

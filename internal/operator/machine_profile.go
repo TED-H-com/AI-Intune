@@ -72,10 +72,10 @@ func (s *Service) publishMachineProfile(ctx context.Context, request MachineProf
 	}, func(profile appcatalog.MachineProfile) error {
 		if reviewed {
 			if request.ConfirmProfileID != profile.ID || request.ConfirmRevision != profile.Revision {
-				return machineProfileRejection(store.OperatorCodeMachineProfileConfirmationMismatch)
+				return store.MachineProfileRejection(store.OperatorCodeMachineProfileConfirmationMismatch)
 			}
 			if request.PreviewDigest != machineProfilePreviewDigest(profile) {
-				return machineProfileRejection(store.OperatorCodeMachineProfilePreviewStale)
+				return store.MachineProfileRejection(store.OperatorCodeMachineProfilePreviewStale)
 			}
 		}
 		return s.verifyMachineProfileMaterial(ctx, profile)
@@ -125,19 +125,28 @@ func (s *Service) verifyMachineProfileMaterial(ctx context.Context, profile appc
 		if resolveErr != nil {
 			continue
 		}
-		if err := s.verifyMachineProfilePlan(ctx, plan); err != nil {
+		if err := s.verifyMachineProfilePlan(ctx, plan, store.MachineProfileRejection); err != nil {
 			return err
 		}
 		return nil
 	}
-	return machineProfileRejection(store.OperatorCodeMachineProfileUnresolvable)
+	return store.MachineProfileRejection(store.OperatorCodeMachineProfileUnresolvable)
 }
 
-func (s *Service) verifyMachineProfilePlan(ctx context.Context, plan appcatalog.Plan) error {
+// verifyMachineProfilePlan checks every package's adapter and artifact. A
+// refusal is worded by reject, the Store's wording for the request that asked
+// (publication or assignment), so a preview says what apply would say.
+func (s *Service) verifyMachineProfilePlan(ctx context.Context, plan appcatalog.Plan,
+	reject func(code string) *store.OperatorRequestError,
+) error {
 	verified := make(map[string]struct{}, len(plan.Packages))
 	for _, planned := range plan.Packages {
 		manifest := planned.Manifest
 		if err := validateCatalogAdapterContract(manifest); err != nil {
+			var rejection *store.OperatorRequestError
+			if errors.As(err, &rejection) {
+				return reject(rejection.Code)
+			}
 			return err
 		}
 		if _, ok := verified[manifest.Artifact.SHA256]; ok {
@@ -145,26 +154,22 @@ func (s *Service) verifyMachineProfilePlan(ctx context.Context, plan appcatalog.
 		}
 		entry, err := artifact.InspectCatalogEntry(ctx, s.artifactsDir, manifest.Artifact.SHA256)
 		if errors.Is(err, artifact.ErrCatalogEntryNotFound) {
-			return machineProfileRejection(store.OperatorCodeCatalogArtifactUnavailable)
+			return reject(store.OperatorCodeCatalogArtifactUnavailable)
 		}
 		if err != nil {
 			return err
 		}
 		if entry.Status != artifact.CatalogReady || entry.Record == nil {
-			return machineProfileRejection(store.OperatorCodeCatalogArtifactUnavailable)
+			return reject(store.OperatorCodeCatalogArtifactUnavailable)
 		}
 		record := entry.Record
 		if entry.SHA256 != manifest.Artifact.SHA256 || record.SHA256 != manifest.Artifact.SHA256 ||
 			record.Name != manifest.ID || record.Version != manifest.Version || record.Size != manifest.Artifact.Size {
-			return machineProfileRejection(store.OperatorCodeCatalogArtifactMismatch)
+			return reject(store.OperatorCodeCatalogArtifactMismatch)
 		}
 		verified[manifest.Artifact.SHA256] = struct{}{}
 	}
 	return nil
-}
-
-func machineProfileRejection(code string) *store.OperatorRequestError {
-	return &store.OperatorRequestError{Code: code, Detail: code}
 }
 
 func MachineProfilePublishSemanticDigest(request MachineProfilePublishRequest) string {

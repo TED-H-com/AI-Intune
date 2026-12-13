@@ -764,6 +764,17 @@ func (s *Store) rejectOperatorMachineProfileTx(tx dbTx, req OperatorMachineProfi
 	return OperatorMachineProfileResult{}, rejection
 }
 
+// MachineProfileRejection is the refusal of a machine profile publication
+// with code, worded as the Store words it on publish, so a preview that
+// refuses for the same cause says the same sentence.
+func MachineProfileRejection(code string) *OperatorRequestError {
+	detail, ok := canonicalOperatorMachineProfileRejectionDetail(code)
+	if !ok {
+		detail = "machine profile request rejected"
+	}
+	return operatorError(code, detail)
+}
+
 func canonicalOperatorMachineProfileRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeMachineProfileInvalid:

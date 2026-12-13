@@ -517,3 +517,113 @@ func TestAgentCredentialOperatorRefusals(t *testing.T) {
 		t.Fatalf("refusals were not audited: %d err=%v", audits, err)
 	}
 }
+
+// Lists show the revoked state from one read. It must agree with the state
+// each machine's page shows: revoked until a new enrollment, never for a
+// machine whose credential works.
+func TestRevokedAgentCredentialsAgreesWithEachMachinesState(t *testing.T) {
+	st, revokedID, _, clock := credentialFixture(t, "listed-revoked")
+	ticket, err := st.CreateEnrollToken("listed-active", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeID, _, err := st.RedeemEnrollToken(ticket, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, EnrollToken: ticket,
+		Hostname: "listed-active", OS: "linux", Arch: "amd64", UnixUser: "example-user",
+	}, *clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := st.PreviewAgentCredentialRevocation(revokedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyAgentCredentialRevocation(credentialRequest(revokedID, preview, "listed-revoked-1")); err != nil {
+		t.Fatal(err)
+	}
+	revoked, err := st.RevokedAgentCredentials()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{revokedID, activeID} {
+		if want := credentialState(t, st, id).State == AgentCredentialRevoked; revoked[id] != want {
+			t.Fatalf("machine %s listed revoked=%v, its state says %v", id, revoked[id], want)
+		}
+	}
+	if !revoked[revokedID] || len(revoked) != 1 {
+		t.Fatalf("revoked set=%v", revoked)
+	}
+	// A credential row that still says revoked while a credential works (a
+	// new ticket bound to the row before the row is cleared) is not revoked.
+	if _, err := st.db.Exec(`INSERT INTO machine_credentials (machine_id, updated_at, revoked_at) VALUES (?,?,?)`,
+		activeID, fmtTime(*clock), fmtTime(*clock)); err != nil {
+		t.Fatal(err)
+	}
+	if revoked, err = st.RevokedAgentCredentials(); err != nil || revoked[activeID] {
+		t.Fatalf("a working credential is listed as revoked: %v err=%v", revoked, err)
+	}
+	if got := credentialState(t, st, activeID).State; got != AgentCredentialActive {
+		t.Fatalf("state=%s", got)
+	}
+}
+
+// An Agent that cannot save its new credential asks again, and each answer
+// replaces the unused one. The first issue is audited, and so is a request
+// from another address, but the same Agent asking again from the same
+// address is the same event and writes no new row.
+func TestRepeatedReplacementFromTheSameAddressIsAuditedOnce(t *testing.T) {
+	st, machineID, oldTok, clock := credentialFixture(t, "rotate-reissue")
+	recordCredentialCheckin(t, st, machineID, *clock, true)
+	requestRotation(t, st, machineID, "rotate-reissue-1")
+	issueRows := func() int {
+		t.Helper()
+		var n int
+		if err := st.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE machine_id=? AND action=?`,
+			machineID, string(AuditAgentCredentialIssue)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	issue := func(addr string) string {
+		t.Helper()
+		*clock = clock.Add(2 * time.Minute)
+		tok, err := st.IssueAgentCredential(machineID, oldTok, addr)
+		if err != nil {
+			t.Fatalf("issue from %s: %v", addr, err)
+		}
+		return tok
+	}
+
+	var last string
+	for range 6 {
+		last = issue("100.64.0.30")
+	}
+	if n := issueRows(); n != 1 {
+		t.Fatalf("six issues from one address wrote %d audit rows, want 1", n)
+	}
+	issue("100.64.0.99")
+	issue("100.64.0.99")
+	if n := issueRows(); n != 2 {
+		t.Fatalf("a request from a second address: %d rows, want 2", n)
+	}
+	last = issue("100.64.0.30")
+	if n := issueRows(); n != 3 {
+		t.Fatalf("back to the first address: %d rows, want 3", n)
+	}
+	// Every replacement still ended the credential before it.
+	if !authenticatesAs(t, st, last, machineID) || !authenticatesAs(t, st, oldTok, machineID) {
+		t.Fatal("the newest credential and the current one must both work")
+	}
+
+	// A new rotation starts a new record, even from the same address.
+	*clock = clock.Add(20 * time.Minute)
+	requestRotation(t, st, machineID, "rotate-reissue-2")
+	newTok, err := st.IssueAgentCredential(machineID, last, "100.64.0.30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := issueRows(); n != 4 {
+		t.Fatalf("the first issue of a new rotation: %d rows, want 4", n)
+	}
+	assertNoPlaintextStored(t, st, oldTok, last, newTok)
+}

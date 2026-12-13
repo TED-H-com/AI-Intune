@@ -3740,6 +3740,7 @@ var messages = map[string]message{
 	"machine.agent_credential.revoke.preview_failed":               {"The revocation could not be previewed", "無法預覽撤銷"},
 	"machine.agent_credential.rotate.failed":                       {"The rotation was not requested", "輪替沒有送出"},
 	"machine.agent_credential.revoke.failed":                       {"The credential was not revoked", "憑證沒有撤銷"},
+	"machine.agent_credential.monitor_only":                        {"Rotate and revoke are not available while this device is monitor only. To use them, change its machine profile to Managed.", "這台是只監控，無法輪替或撤銷 Agent 憑證。要使用，請把管理模式改成可管理。"},
 
 	"machine.blocker.retired":                  {"This device is retired.", "這台已經退役。"},
 	"machine.blocker.retired.next":             {"Restore management to bring it back into the device total.", "先恢復管理，這台才會回到分母裡。"},
