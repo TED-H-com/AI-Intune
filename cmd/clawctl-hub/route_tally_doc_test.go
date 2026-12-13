@@ -220,10 +220,10 @@ func assertFeatureInventoryTally(t *testing.T, tally routeTally) {
 
 func assertControlPlaneTally(t *testing.T, tally routeTally) {
 	t.Helper()
-	paragraph := uniqueParagraph(t, "../../docs/CONTROL-PLANE-CONTRACT.md", "目前 production surface 固定為")
+	paragraph := uniqueParagraph(t, "../../docs/CONTROL-PLANE-CONTRACT.md", "The current production surface is fixed at")
 	matches := contractTallyRE.FindAllStringSubmatch(paragraph, -1)
 	if len(matches) != 1 {
-		t.Fatalf("CONTROL-PLANE-CONTRACT production surface 句子出現 %d 次", len(matches))
+		t.Fatalf("CONTROL-PLANE-CONTRACT production surface sentence appears %d times", len(matches))
 	}
 	got := matches[0]
 	requireEqual(t, "CONTROL-PLANE total", atoi(t, got[1]), tally.total)
@@ -239,7 +239,7 @@ func assertControlPlaneTally(t *testing.T, tally routeTally) {
 func assertOperatorAuthTally(t *testing.T, tally routeTally) {
 	t.Helper()
 	section := sectionFromHeading(t, "../../docs/OPERATOR-AUTH.md",
-		`(?m)^## 2\. 三個 capability 不做隱含繼承\s*$`)
+		`(?m)^## 2\. The three capabilities do not imply each other\s*$`)
 	matches := operatorAuthTallyRE.FindAllStringSubmatch(section, -1)
 	if len(matches) != 1 {
 		t.Fatalf("OPERATOR-AUTH route manifest 句子出現 %d 次", len(matches))
@@ -274,8 +274,8 @@ func assertOperatorAuthTally(t *testing.T, tally routeTally) {
 	if len(rows) != 1 {
 		t.Fatalf("OPERATOR-AUTH operate 列出現 %d 次", len(rows))
 	}
-	if !strings.Contains(rows[0][1], "終端頁") {
-		t.Errorf("OPERATOR-AUTH operate 列沒有終端頁：%s", rows[0][1])
+	if !strings.Contains(rows[0][1], "terminal page") {
+		t.Errorf("OPERATOR-AUTH operate row does not name the terminal page: %s", rows[0][1])
 	}
 }
 
@@ -284,7 +284,7 @@ func assertOperatorAuthTally(t *testing.T, tally routeTally) {
 func verifierRoutesNamedByOperatorAuth(t *testing.T) []string {
 	t.Helper()
 	section := sectionFromHeading(t, "../../docs/OPERATOR-AUTH.md",
-		`(?m)^## 2\. 三個 capability 不做隱含繼承\s*$`)
+		`(?m)^## 2\. The three capabilities do not imply each other\s*$`)
 	from := strings.Index(section, "verifier transport")
 	to := strings.Index(section, "Machine plane")
 	if from < 0 || to < from {
@@ -491,17 +491,17 @@ var (
 	featureMachineHeadRE  = regexp.MustCompile(`(?m)^### Machine and verifier transport, telemetry \((\d+)\)\s*$`)
 	featureOperatorHeadRE = regexp.MustCompile(`(?m)^### Operator HTML/BFF and JSON \((\d+)\)\s*$`)
 	contractTallyRE       = regexp.MustCompile(
-		"目前 production surface 固定為\\s+" +
-			`(\d+)（(\d+) non-operator＋(\d+) operator；(\d+) operator JSON＋(\d+) HTML/BFF/CSV/download），exact auth tally 是\s+` +
-			"`view=(\\d+)`／`operate=(\\d+)`／`admin=(\\d+)`")
+		"The current production surface is fixed at\\s+" +
+			`(\d+) operations \((\d+) non-operator \+ (\d+) operator; (\d+) operator JSON \+ (\d+) HTML/BFF/CSV/download\), and the exact auth tally is\s+` +
+			"`view=(\\d+)`/`operate=(\\d+)`/`admin=(\\d+)`")
 	operatorAuthTallyRE = regexp.MustCompile(
-		"目前 code route manifest 固定為 (\\d+) operations：(\\d+) 條 non-operator，加上 (\\d+) 條 operator\\s+" +
-			"routes；operator manifest 的 exact capability tally 是 `view=(\\d+)`、`operate=(\\d+)`、`admin=(\\d+)`，\\s+" +
-			"其中 `/v1/operator/\\*` JSON routes 共 (\\d+) 條、HTML/BFF/CSV/download 共 (\\d+) 條")
+		"The code route manifest has (\\d+) operations: (\\d+) non-operator routes and (\\d+) operator routes\\.\\s+" +
+			"The operator manifest's exact capability tally is `view=(\\d+)`, `operate=(\\d+)`, and `admin=(\\d+)`\\.\\s+" +
+			"Of the operator routes, (\\d+) are `/v1/operator/\\*` JSON routes and (\\d+) are HTML/BFF/CSV/download routes")
 	operationBoundaryRE    = regexp.MustCompile(`(\d+)-operation boundary`)
 	nonOperatorBreakdownRE = regexp.MustCompile(
-		"繞過 operator\\s+boundary 的 (\\d+) 條 route 也有另一份完整 manifest；兩份不能\\s+" +
-			"重疊。那 (\\d+) 條是 (\\d+) 條 machine transport、(\\d+) 條 verifier transport、`/healthz`")
+		"The (\\d+) routes that bypass the operator boundary have their own complete manifest, and the two\\s+" +
+			"manifests cannot overlap\\. Those (\\d+) are (\\d+) machine transport routes, (\\d+) verifier transport routes, `/healthz`")
 	operateRowRE   = regexp.MustCompile("(?m)^\\| `operate` \\| (.+) \\|$")
 	inventoryRowRE = regexp.MustCompile("(?m)^\\| (\\d+) \\| `([^`]+)` \\|")
 	methodRouteRE  = regexp.MustCompile("`((?:GET|HEAD|POST|PUT|PATCH|DELETE) [^`]+)`")

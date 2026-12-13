@@ -1,970 +1,977 @@
-# 控制面契約：API、CLI 與雙觀測
+# Control-plane contract: API, CLI, and two-sided observation
 
-> 這份文件定義 AI-Intune 對「一個操作真的完成」的共同語意。UI、CLI、Hub、AWX/AAP 與 endpoint agent 都必須遵守；個別實作不能另創一套成功標準。
+A Traditional Chinese original from 2026-12-12 is kept in [CONTROL-PLANE-CONTRACT.zh-TW.md](CONTROL-PLANE-CONTRACT.zh-TW.md); this English document is the current one.
+
+> This document defines one shared meaning for "an operation really finished" in AI-Intune. The UI, the CLI, the Hub, AWX/AAP, and the endpoint agent must all follow it. No single implementation may invent its own definition of success.
 
 ---
 
-## 1. 三條產品硬規則
+## 1. Three hard product rules
 
-1. **所有 operator 能力都必須進 UI。** CLI 可以保留給自動化、除錯與 break-glass，但不能存在永久的 CLI-only 正常流程。內部 transport API 不需要變成原始按鈕；它產生的狀態、證據與錯誤必須在 UI 看得到。
-2. **操作介面採 Intune 的資訊架構。** 先看 fleet headline，再按 Machines、Apps、Deployments、Updates、Reports、Settings 往下鑽；每個數字都能點到受影響的機器與證據。
-3. **上游擁有通用能力，clawctl 只擁有產品語意。** Inventory、credentials、job execution、workflow、schedule、RBAC 與 job events 優先交給 AWX/AAP；clawctl 自己保留 desired state、promotion policy、AI-agent-specific observations、證據關聯與最終 verdict。
+1. **Every operator capability must be in the UI.** The CLI can stay for automation, debugging, and break-glass, but no normal workflow may stay CLI-only for good. Internal transport APIs do not need to become raw buttons. The state, evidence, and errors they produce must be visible in the UI.
+2. **The interface follows the Intune information architecture.** Start with the fleet headline, then drill down through Machines, Apps, Deployments, Updates, Reports, and Settings. Every number links to the affected devices and their evidence.
+3. **Upstream owns generic capabilities, and clawctl owns only product semantics.** Inventory, credentials, job execution, workflow, schedule, RBAC, and job events go to AWX/AAP first. clawctl keeps desired state, promotion policy, AI-agent-specific observations, evidence correlation, and the final verdict.
 
-## 2. 一個執行者，兩雙眼睛
+## 2. One executor, two pairs of eyes
 
-同一個 operation **只能有一個 writer / executor**。不能同時讓 Controller 與 endpoint agent 都嘗試安裝同一個 app，否則 retry、rollback、lock 與 attribution 都會產生競態。
+One operation **can have only one writer / executor**. The Controller and the endpoint agent must never both try to install the same app. Otherwise retry, rollback, lock, and attribution all race each other.
 
-執行結果則至少由兩個不同 failure domain 觀測：
+At least two different failure domains observe the result:
 
-| 角色 | 回答的問題 | 典型證據 | 能不能改狀態 |
+| Role | Question it answers | Typical evidence | Can it change state? |
 |---|---|---|---|
-| 執行端 | 我收到並執行了什麼？ | upstream job ID、exit code、event stream、artifact digest | 只有它可以 |
-| 獨立 actual-state verifier | target 現在實際變成什麼？ | installed version、process argv、service unit、probe、applied digest | 不可以，只讀；必須在 executor 之外的 failure domain |
-| Hub | 兩份證據是否對得上 policy？ | correlation、freshness、quorum、promotion window | 只下 verdict |
+| Executor | What did I receive and run? | upstream job ID, exit code, event stream, artifact digest | Only the executor can |
+| Independent actual-state verifier | What is the target actually like now? | installed version, process argv, service unit, probe, applied digest | No, it only reads. It must sit in a failure domain outside the executor |
+| Hub | Does the evidence from both sides match the policy? | correlation, freshness, quorum, promotion window | It only issues the verdict |
 
-第二雙眼睛不是補救機制。原本的 executor 必須獨立把正常工作做成功；第二觀測者用來抓出「命令成功但狀態沒變」、「舊事件誤認為本次成功」、「服務啟動後又立即死亡」等部分失敗。
+The second pair of eyes is not a fallback. The executor must still do its normal work successfully on its own. The second observer catches partial failures such as "the command succeeded but the state did not change", "an old event taken as this run's success", and "the service started and then died at once".
 
-### 2.1 兩種合法拓撲
+### 2.1 Two valid topologies
 
-- **Controller 執行，client agent 驗證：** AWX/AAP 經既有的 tailnet/SSH 執行已版本化的 automation；`clawctl-agent` 只讀本機 actual state，獨立回報。
-- **Client agent 執行，Controller 驗證：** Hub 維持 outbound pull 工作單；完成後 AWX/AAP 用獨立、唯讀 credential 檢查 actual state。
+- **The Controller executes and the client agent verifies:** AWX/AAP runs versioned automation over the existing tailnet/SSH. `clawctl-agent` only reads the local actual state and reports it independently.
+- **The client agent executes and the Controller verifies:** The Hub keeps the outbound pull job. When the job finishes, AWX/AAP checks the actual state with an independent, read-only credential.
 
-`clawctl-agent` 在兩種拓撲都維持 outbound-only，不新增自己的 inbound port；Controller 只可使用機器原本就存在、受 tailnet 與上游 credential/RBAC 管理的 SSH 控制面。沒有這條既有控制面時，該拓撲就是不可用，不能偷偷開 port。
+`clawctl-agent` stays outbound-only in both topologies and opens no inbound port of its own. The Controller may use only the SSH control plane that already exists on the device, under the tailnet and the upstream credential/RBAC. Without that existing control plane, the topology is unavailable. Nobody may quietly open a port instead.
 
-每個 deployment 在建立時選定其中一種拓撲，整個 attempt 不得中途換 writer。失去 executor 時必須 fenced、進入 unknown/manual intervention，不能偷偷由另一邊接手。
+Each deployment picks one of the two topologies when it is created. The writer never changes in the middle of an attempt. When the executor is lost, the attempt must be fenced and enter unknown/manual intervention. The other side must not quietly take over.
 
-### 2.2 獨立 verifier 的身分與隔離
+### 2.2 Identity and isolation of the independent verifier
 
-第二雙眼睛需要一個「不是機器 agent」的身分，Hub 才可能在帳本層面證明兩份證據不同源。
-`verifiers` 表就是這個身分：
+The second pair of eyes needs an identity that is not a device agent. Only then can the Hub prove in its ledger that the two pieces of evidence come from different sources.
+The `verifiers` table is that identity:
 
-| kind | failure domain 的意義 | 註冊時的驗證 |
+| kind | What the failure domain means | Check at registration |
 |---|---|---|
-| `external_job_runner` | 外部自動化平臺（例如 AWX/AAP）的自由字串標籤 | 只驗長度與字元 |
-| `fleet_peer_agent` | 另一台已入冊機器的 machine ID | 必須是同一份 registry 上未退役的列 |
-| `hub_prober` | Hub 主機在同一份 registry 的 machine ID；Hub 主機未入冊時才是字面值 `hub` | Hub 主機已入冊時必須等於那一列，不得宣稱字面值 `hub`——否則它會通過寫入比較並驗證自己所在的那台機器 |
+| `external_job_runner` | A free-form label for an external automation platform (for example AWX/AAP) | Length and characters only |
+| `fleet_peer_agent` | The machine ID of another enrolled device | Must be a row in the same registry that is not retired |
+| `hub_prober` | The Hub host's machine ID in the same registry. It is the literal value `hub` only when the Hub host is not enrolled | When the Hub host is enrolled, it must equal that row and must not claim the literal value `hub`. Otherwise it would pass the write comparison and verify the very device it runs on |
 
-三種 kind 的故障域都落在 `jobs.machine_id` 同一個命名空間，所以隔離規則只有一條，
-而且寫在 INSERT…SELECT 的 WHERE 裡：`verifiers.failure_domain <> jobs.machine_id`。
-「peer 驗自己」與「hub prober 驗 Hub 自己」因此是同一個比較，不是兩條特例；
-不符合時零列寫入，回 `403 VERIFIER_NOT_ELIGIBLE`。
+All three kinds put their failure domain in the same namespace as `jobs.machine_id`. So there is only one isolation rule,
+and it lives in the WHERE clause of the INSERT…SELECT: `verifiers.failure_domain <> jobs.machine_id`.
+"A peer verifying itself" and "a Hub prober verifying the Hub itself" are therefore the same comparison, not two special cases.
+When the rule fails, zero rows are written and the Hub returns `403 VERIFIER_NOT_ELIGIBLE`.
 
-Verifier credential 與 machine credential 是兩張表、兩組 hash，兩個方向都不互通，
-而且 verifier 平面只有兩條 route：`POST /v1/verifications` 送證據、
-`GET /v1/verification-assignments` 讀被指名的工作單。它不能領單、不能續租、
-不能報 event、不能收終態。撤銷保留 registry 列與它寫過的每一列證據，
-因為刪掉會讓既有證據無法歸屬。
+Verifier credentials and machine credentials live in two tables with two sets of hashes. Neither works in the other's place,
+and the verifier plane has only two routes. `POST /v1/verifications` sends evidence, and
+`GET /v1/verification-assignments` reads the jobs the verifier was named for. A verifier cannot claim a job, renew a lease,
+report an event, or receive a terminal state. Revoking a verifier keeps its registry row and every evidence row it wrote,
+because deleting them would leave the existing evidence with no owner.
 
-獨立證據不參與工作單終態：`Store.CompleteJob` 的條件仍是「一列可信 executor 證據、
-零失敗」。這是刻意的時序邊界——verifier 派工要等工作單終態才會發出；反過來要求
-verifier 才能收工作單會形成無法打破的循環。
+Independent evidence takes no part in a job's terminal state. The condition in `Store.CompleteJob` is still "one row of trusted executor evidence
+and zero failures". This is a deliberate timing boundary. Verifier assignments go out only after the job reaches a terminal state. The reverse, requiring
+a verifier before a job can finish, would create a loop that nothing can break.
 
-它參與的是 **stable promotion**。每一個 effective successful canary job 都必須被 operator
-指派給不同 failure domain 的 active `fleet_peer_agent`，而且同一個 producer 在最新一次派工後
-送齊 `openclaw.current_release`、`openclaw.gateway_http`、`openclaw.unit_state` 三條規則；三條
-都通過、`current_release` 的結構化 `observed_version` 等於 canary 要部署的 exact version，且沒有
-digest／release clash，才是該 target 的 `passed`。Hub 不解析 stdout 猜版號；`external_job_runner` 與 `hub_prober`
-仍可產生獨立證據，但 `grants_deployment_gate=false`，不會替 stable 放行。
+Independent evidence does take part in **stable promotion**. An operator must assign every effective successful canary job
+to an active `fleet_peer_agent` in a different failure domain. After the latest assignment, that same producer
+must send all three rules: `openclaw.current_release`, `openclaw.gateway_http`, and `openclaw.unit_state`. The target is `passed`
+only when all three pass, the structured `observed_version` of `current_release` equals the exact version the canary deploys, and there is
+no digest or release clash. The Hub does not parse stdout to guess the version. `external_job_runner` and `hub_prober`
+can still produce independent evidence, but they carry `grants_deployment_gate=false` and never clear stable promotion.
 
-這個判準先經過兩種真機量測。2026-09-12 停掉 agent-04 gateway 時，verifier 正確回 `failed`，
-同一張單的 executor 仍是 `succeeded`；重啟則量到 unit 先成為 `active/running`、HTTP 約 20 秒後
-才恢復。2026-09-13 再量一次是 HTTP 於 t+15 秒恢復。因此 runner 只在 unit 已 active/running、
-gateway 可觀測但尚未通過、且三條規則都可觀測時，每 5 秒重試 gateway，最多 30 秒；unit
-未 active 立即回失敗，重試途中變成量不到則整張 report 不送。這個等待吸收已量到的正常啟動
-窗口，不會把 inactive 或 transport failure 洗成通過。
+This rule was measured on real devices twice first. On 2026-09-12, with the agent-04 gateway stopped, the verifier correctly returned `failed`,
+while the executor of the same job still showed `succeeded`. On restart, the unit reached `active/running` first, and HTTP recovered about 20 seconds
+later. A second measurement on 2026-09-13 saw HTTP recover at t+15 seconds. So the runner retries the gateway every 5 seconds, for at most 30 seconds, only when the unit is already active/running,
+the gateway is observable but not yet passing, and all three rules are observable. If the unit
+is not active, the runner fails at once. If something becomes unmeasurable during the retries, the whole report is not sent. This wait absorbs the normal startup
+window that was measured. It never turns an inactive unit or a transport failure into a pass.
 
-### 2.3 獨立證據的八種 verdict
+### 2.3 Eight verdicts for independent evidence
 
-Hub 依固定優先序取第一個成立者，六種都不是通過也不是規則失敗：
+The Hub takes the first verdict that holds, in a fixed order of priority. Six of them are neither a pass nor a rule failure:
 
-| verdict | 意義 |
+| verdict | Meaning |
 |---|---|
-| `absent` | 沒有第二個 producer 為這張工作單寫過證據 |
-| `producer_revoked` | 寫過證據的 producer 都已撤銷 |
-| `digest_mismatch` | 第二個 producer 看到的 artifact digest 與工作單不同 |
-| `release_mismatch` | `current_release` 通過，但結構化版號與工作單的 exact OpenClaw 版號不同 |
-| `stale` | 證據都在工作單結束前送達 |
-| `failed` | 至少一條規則失敗 |
-| `release_unreported` | `current_release` 通過，但沒有回報結構化版號 |
-| `passed` | 規則全部通過，沒有 digest clash，且結構化版號與工作單相同 |
+| `absent` | No second producer has written evidence for this job |
+| `producer_revoked` | Every producer that wrote evidence has been revoked |
+| `digest_mismatch` | The artifact digest the second producer saw differs from the job's |
+| `release_mismatch` | `current_release` passed, but its structured version differs from the job's exact OpenClaw version |
+| `stale` | All evidence arrived before the job ended |
+| `failed` | At least one rule failed |
+| `release_unreported` | `current_release` passed, but it reported no structured version |
+| `passed` | All rules passed, there is no digest clash, and the structured version equals the job's |
 
-`digest_matches_job` 由 Hub 比較，不採信 verifier 自己的結論；
-`version_matches_job` 同樣由 Hub 以工作單 desired spec 的 exact OpenClaw 版號比較。
-`observed_version` 只准出現在通過的 `openclaw.current_release`；舊 verifier 沒有這個欄位時明列
-`release_unreported`，不能沿用 stdout 裡看似相同的字串放行。
-`reported_verified_at`（verifier 自報）與 `received_at`（Hub 觀測）分開保存，
-存活判定只採後者。
+The Hub computes `digest_matches_job` itself and does not trust the verifier's own conclusion.
+The Hub also computes `version_matches_job`, against the exact OpenClaw version in the job's desired spec.
+`observed_version` may appear only on a passing `openclaw.current_release`. When an old verifier has no such field, the verdict is
+`release_unreported`. A string in stdout that looks the same never clears the gate.
+`reported_verified_at` (reported by the verifier) and `received_at` (observed by the Hub) are stored separately,
+and only `received_at` decides liveness.
 
-`total`／`rows` 計的是每一列證據；`live_producers` 計的是同一張工作單上仍有效的 distinct
-`verifier_id`。同一個 verifier 一次送三條規則，或日後重新派工再送三條，只會算一個 producer；
-撤銷後它的歷史列仍保留在 `total`，但不再進 `live_producers`。Deployment 每個 target 也沿用
-這個 per-job 判準，不能把規則數或回報次數寫成第二雙眼睛的數量。
+`total`/`rows` count every evidence row. `live_producers` counts the distinct `verifier_id` values that are still valid
+on the same job. One verifier that sends three rules at once, or sends three more after a later reassignment, counts as one producer.
+After the verifier is revoked, its historical rows stay in `total` but no longer count in `live_producers`. Each deployment target uses
+the same per-job rule. The number of rules or reports must never be written as the number of second pairs of eyes.
 
-### 2.4 verifier 怎麼知道要驗哪一張單
+### 2.4 How a verifier knows which job to verify
 
-Verifier 不瀏覽工作單，也不自己挑。由 operator 指名配對：一列 `verification_assignments`
-（`assignment_id`／`job_id`／`verifier_id`／`assigned_at`／`assigned_by`），
-`GET /v1/verification-assignments` 只回指名給這個 credential 的那幾張。
-理由是 blast radius：job ID 是 16 bytes 的 crypto/rand，所以一支外流的 verifier bearer
-今天幾乎是惰性的——它得先知道 job ID 才寫得進任何東西；一條「列出我有資格驗的單」
-會把它變成整個機隊少一台的清單。
+A verifier does not browse jobs and does not pick its own. An operator names the pairing in one `verification_assignments` row
+(`assignment_id`/`job_id`/`verifier_id`/`assigned_at`/`assigned_by`).
+`GET /v1/verification-assignments` returns only the jobs named for this credential.
+The reason is blast radius. A job ID is 16 bytes from crypto/rand, so a leaked verifier bearer
+is nearly inert today. It has to know a job ID before it can write anything. An endpoint that lists "the jobs I may verify"
+would turn the bearer into a list of the whole fleet minus one device.
 
-這張表刻意沒有 state 欄位。「做完」是由證據推導。`fleet_peer_agent` 必須由同一個 producer
-在該次 `assigned_at` 後送齊三個 exact rule ID；重複同一個 rule 不足三種，兩個 producer
-各送一半也不能合併。其他不授予 gate 的 verifier kind 維持「一列證據存在」即可完成派工。
-因此 runner 說什麼都不能把自己的工作標成完成，也不需要 claim／lease／expiry 這一整套
-會跟證據漂移的生命週期。
+This table deliberately has no state column. "Done" is derived from evidence. For a `fleet_peer_agent`, the same producer
+must send all three exact rule IDs after that `assigned_at`. Repeating one rule does not make three kinds, and two producers
+that each send half cannot be combined. Other verifier kinds, which do not grant the gate, complete their assignment once one evidence row exists.
+So a runner can never mark its own work done, whatever it says. It also does not need the whole claim/lease/expiry lifecycle,
+which would drift away from the evidence.
 
-派工不帶指令。要驗什麼規則編譯在 verifier 自己的程式裡；一個會執行 Hub 下發指令的 verifier
-不是第二個判斷，是一條用單一 bearer 控管的遠端執行管道。
+An assignment carries no commands. The rules to verify are compiled into the verifier's own program. A verifier that runs commands sent by the Hub
+is not a second judgment. It is a remote execution channel controlled by a single bearer.
 
-發單要等工作單終態：executor 結束前產生的證據依 freshness 判準本來就是 stale，
-Hub 不量產保證過期的列。派工本身可以早下，工作單頁看得到它在等什麼。
+The Hub hands out an assignment only after the job reaches a terminal state. Under the freshness rule, evidence produced before the executor finishes is stale anyway,
+so the Hub does not mass-produce rows that are sure to expire. The assignment itself can be created early, and the job page shows what it is waiting for.
 
-派工是 `operate`，寫入走 preview→typed 確認→`Idempotency-Key`→單一 transaction 的同一組條件。
-只有 fleet-peer 派工的完整 report 會成為 stable promotion 的 input；派工本身不等於通過，
-也不會改變工作單終態。
+Assigning is `operate`. The write uses the same conditions as other writes: preview, typed confirmation, `Idempotency-Key`, and a single transaction.
+Only the complete report for a fleet-peer assignment becomes input to stable promotion. The assignment itself is not a pass,
+and it does not change the job's terminal state.
 
-Verifier 那一側的程式是 `clawctl-agent verifier`（`5ebedf7` 起）：讀 0600 的 verifier bearer、
-問 `GET /v1/verification-assignments`、用**編譯在自己程式裡**的規則量遠端、寫證據，跑一次就結束。
-它不從 agent 設定繼承任何東西，也不自己排程——`6272eb5` 起在 agent-03 上由一個
-`Type=oneshot` unit 加 `OnCalendar=*:0/15` 的 timer 週期執行，binary、unit 與憑證
-都跟 managed agent 分開（agent 仍停在 `fb0e269`，沒有被這件事帶著升級）。三種「量不到」——ssh 不通、遠端缺工具、
-機器不在它的 targets 檔裡——一律不寫證據，那張派工留在「等它回報」，
-因為 runner 的傳輸問題不是被測機器的判決。細節與第一次真機演練見
-[VERIFIER-TOPOLOGY.md](VERIFIER-TOPOLOGY.md) §4.3。
+The verifier side is `clawctl-agent verifier` (since `5ebedf7`). It reads a verifier bearer with mode 0600,
+asks `GET /v1/verification-assignments`, measures the remote device with rules **compiled into its own program**, writes evidence, and exits after one run.
+It inherits nothing from the agent configuration and does not schedule itself. Since `6272eb5`, a
+`Type=oneshot` unit with an `OnCalendar=*:0/15` timer runs it periodically on agent-03. Its binary, unit, and credential
+are all separate from the managed agent (the agent stayed at `fb0e269` and was not upgraded along with it). The three kinds of "cannot measure"
+(ssh fails, the remote device lacks a tool, or the device is not in the verifier's targets file) never write evidence. That assignment stays in "waiting for it to report",
+because a transport problem of the runner is not a verdict on the device under test. Details and the first real-device drill are in
+[VERIFIER-TOPOLOGY.md](VERIFIER-TOPOLOGY.md) §4.3.
 
-### 2.5 Stable promotion 的十一種獨立證據狀態
+### 2.5 Eleven independent evidence states for stable promotion
 
-Job evidence 的八種 verdict 回答「這張單有哪些獨立列」；promotion gate 另外回答「目前這一次
-指定的 fleet peer，是否已交出一份足以放行的完整報告」。兩者不可共用一個 enum。Gate 依固定
-優先序產生十一種狀態與下一步：
+The eight job evidence verdicts answer "which independent rows does this job have". The promotion gate answers a different question: "has the fleet peer
+named in the current assignment handed in a complete report that is good enough to clear the gate". The two must not share one enum. The gate produces
+eleven states and next steps, in a fixed order of priority:
 
-| state | 現況 | 下一步 |
+| state | Current situation | Next step |
 |---|---|---|
-| `unassigned` | 沒有可授予 gate 的 fleet-peer 派工 | 指派 verifier |
-| `awaiting_report` | 已指派，但尚未收到這次派工的列 | 等 verifier 回報 |
-| `incomplete_report` | 同一 producer 尚未送齊三種必要 rule | 重跑 verifier |
-| `producer_revoked` | 有報告，但 producer 已撤銷 | 指派 active verifier |
-| `digest_mismatch` | verifier 回報的非空 digest 與工作單衝突 | 重跑 canary |
-| `release_mismatch` | verifier 看到的結構化 OpenClaw 版號不是 canary 版號 | 修復後重跑 canary |
-| `stale` | 完整列沒有落在工作單終態後的可用時間窗 | 重新派工 |
-| `failed` | 至少一條可用規則沒有通過 | 修復後重跑 canary |
-| `canary_not_succeeded` | 這台的 canary 工作單沒有成功（被排除、沒開單、失敗或未完成） | 修復後重跑 canary |
-| `release_unreported` | `current_release` 沒有回報結構化版號 | 升級後重新指派 verifier |
-| `passed` | 同一 active fleet peer 的三條必要規則完整通過 | 無 |
+| `unassigned` | No fleet-peer assignment that can grant the gate | Assign a verifier |
+| `awaiting_report` | Assigned, but no row for this assignment has arrived | Wait for the verifier to report |
+| `incomplete_report` | The same producer has not sent all three required rules | Rerun the verifier |
+| `producer_revoked` | There is a report, but its producer has been revoked | Assign an active verifier |
+| `digest_mismatch` | The non-empty digest the verifier reported conflicts with the job | Rerun the canary |
+| `release_mismatch` | The structured OpenClaw version the verifier saw is not the canary version | Fix it, then rerun the canary |
+| `stale` | The complete rows do not fall in the usable window after the job's terminal state | Assign again |
+| `failed` | At least one usable rule did not pass | Fix it, then rerun the canary |
+| `canary_not_succeeded` | This device's canary job did not succeed (excluded, never created, failed, or unfinished) | Fix it, then rerun the canary |
+| `release_unreported` | `current_release` reported no structured version | Upgrade, then assign the verifier again |
+| `passed` | All three required rules from the same active fleet peer passed | None |
 
-⚠⚠ 最新一次派工會要求一份新的完整報告，舊的 pass 不得自動沿用；但在有效派工後已收到的
-failed、digest clash 或 release mismatch 也不能靠再派一次洗掉，必須重跑 canary。Stale 與舊版
-verifier 沒回結構化版號可以在升級後，用重新派工取得的新鮮完整 report 補正。所有比較以 Hub
-`received_at` 為準，並排除晚於這次 evaluation instant 的列；verifier
-自報時間只展示，不授予 gate。參與上述比較的 Hub 時間必須是 UTC 秒級、以 `Z` 結尾的 canonical
-RFC3339；任何一筆派工 `assigned_at`、independent `received_at` 或 job `terminal_at` 不是這個形式，
-閘門一律拒絕判定，不猜測先後。Partial POST 會讓派工繼續出現在 polling 清單，而不是把「收到一列」
-誤當成「完整」。
+⚠⚠ The latest assignment requires a new complete report, and an old pass never carries over on its own. But a failed result, a digest clash,
+or a release mismatch received after a valid assignment cannot be washed away by assigning again either. The canary must run again. A stale result, and an old
+verifier that sent no structured version, can be corrected after an upgrade with a fresh complete report from a new assignment. Every comparison uses the Hub's
+`received_at` and excludes rows later than this evaluation instant. The time a verifier
+reports is only displayed and never grants the gate. Every Hub time in these comparisons must be canonical
+RFC3339 in UTC, to the second, ending in `Z`. If any assignment `assigned_at`, independent `received_at`, or job `terminal_at` is not in that form,
+the gate refuses to decide and does not guess the order. A partial POST keeps the assignment in the polling list instead of treating "one row received"
+as "complete".
 
-## 3. API 還是 CLI
+## 3. API or CLI
 
-| 情境 | 首選 | 原因 |
+| Situation | First choice | Reason |
 |---|---|---|
-| Web 正常操作 | clawctl operator API | 穩定、可驗證、可做 idempotency/RBAC/audit |
-| clawctl CLI 正常操作 | 同一個 operator API | CLI 是另一個 client，不是第二套 business logic |
-| AWX/AAP runtime | 官方 REST API | 有結構化 job ID、events、status 與 OAuth |
-| AWX/AAP 平臺設定 | 官方 Ansible collection / configuration as code | 跟上游 schema 與 migration |
-| 上游只有穩定 CLI | Hub 內的版本鎖定 adapter | 對外仍暴露一致的 operator API；未知版本停寫 |
-| 官方 CLI | read-only smoke test、診斷、break-glass | 如果 CLI 只是包同一個 API，它只能驗 contract，不能算獨立部署證據 |
-| 無 Controller 的本機 Ansible | `ansible-runner` | 使用其 artifact/event model，不自行解析終端輸出 |
+| Normal web operation | clawctl operator API | Stable, verifiable, and supports idempotency/RBAC/audit |
+| Normal clawctl CLI operation | The same operator API | The CLI is another client, not a second set of business logic |
+| AWX/AAP runtime | Official REST API | Has structured job IDs, events, status, and OAuth |
+| AWX/AAP platform configuration | Official Ansible collection / configuration as code | Follows the upstream schema and migrations |
+| Upstream has only a stable CLI | A version-pinned adapter inside the Hub | Still exposes the same operator API to clients. Stops writing on an unknown version |
+| Official CLI | read-only smoke test, diagnostics, break-glass | If the CLI only wraps the same API, it can verify only the contract. It does not count as independent deployment evidence |
+| Local Ansible with no Controller | `ansible-runner` | Uses its artifact/event model and does not parse terminal output itself |
 
-Web server 不 shell out 到 `awx` CLI。若 API 與官方 CLI 都要測，測試結果分開標成 `api_contract` 與 `cli_contract`，不能把兩個成功誤算成雙觀測。
+The web server does not shell out to the `awx` CLI. When both the API and the official CLI are tested, label the results separately as `api_contract` and `cli_contract`. Two successes must never count as two-sided observation.
 
-⚠⚠ Web 表單在解析階段被拒、還組不出 canonical request digest 時，audit 仍是 operator domain
-evidence，不由 Web 自行決定 action／subject／detail。Web 只交 typed rejection code、原 request key
-與同一個 boundary 已驗證的 `Actor`；operator service 固定 audit shape、拒絕未列舉的 code，再以
-best-effort 寫入。這種 transport rejection 不建立 idempotency receipt，也不改 business state。
-第一個收斂點是 enrollment-limit malformed apply；其兩個 code 固定為
-`ENROLLMENT_LIMIT_FORM_INVALID` 與 `ENROLLMENT_LIMIT_FORM_REVISION_INVALID`。第二個 typed
-ownership 收斂點是 retention malformed apply；它只接受
-`RETENTION_FORM_EVALUATED_AT_INVALID` 與 `RETENTION_FORM_COORDINATES_INVALID`，且不把未解析的
-座標寫進 audit。第三個收斂點是 deployment malformed apply；Web 只交
-`create`／`continue`／`retry`／`abandon` 四種 typed action、path target 與 verified `Actor`，operator
-固定 canonical audit action、subject 與 `BAD_REQUEST` detail。無效 path target 只記為
-`deployment action`，不把原始 target 寫進 audit；不列舉的 action 拒絕寫入。這個邊界不代表
-Connect click audit 的既有 Web ownership 已一起遷移。第四個收斂點才是 Connect：Web 只交
-`detail_unavailable`／`projection_unavailable`／`address_unavailable`／`redirected` 四種 typed outcome、
-同一份 `MachineConnect` measured projection、reason 與 verified `Actor`；operator service 固定
-`connect` action、machine/display/URL subject 與 safe detail，拒絕 identity 不一致或 available/URL/why
-互相矛盾的 shape。這是 best-effort 的按鈕使用證據：audit 寫失敗不能擋住已量出的 redirect，直接
-複製頁面上的 BAT URL 也不會留下這筆紀錄。Production Web 已沒有直接 `s.store.RecordAudit`。
-restore-drill 原本另有一條
-「operator 成功卻沒回 operation ID」的 Web fallback audit；Store fresh／replay 成功都只會在合法
-operation 已寫入並讀回後回傳，因此該分支不可達，已直接移除而不是搬成新的相容路徑。
+⚠⚠ When a web form is rejected while it is parsed and no canonical request digest can be built yet, the audit is still operator domain
+evidence. The web layer does not decide the action, subject, or detail itself. The web layer passes only a typed rejection code, the original request key,
+and the `Actor` that the same boundary verified. The operator service fixes the audit shape, rejects codes that are not listed, and writes the record
+best-effort. This kind of transport rejection creates no idempotency receipt and changes no business state.
+The first convergence point is the malformed enrollment-limit apply. Its two codes are fixed as
+`ENROLLMENT_LIMIT_FORM_INVALID` and `ENROLLMENT_LIMIT_FORM_REVISION_INVALID`. The second typed
+ownership convergence point is the malformed retention apply. It accepts only
+`RETENTION_FORM_EVALUATED_AT_INVALID` and `RETENTION_FORM_COORDINATES_INVALID`, and it does not write unparsed
+coordinates into the audit. The third convergence point is the malformed deployment apply. The web layer passes only one of four typed actions
+(`create`, `continue`, `retry`, `abandon`), the path target, and the verified `Actor`. The operator
+fixes the canonical audit action, the subject, and the `BAD_REQUEST` detail. An invalid path target is recorded only as
+`deployment action`, and the raw target never goes into the audit. An action that is not listed is refused and not written. This boundary does not mean
+that the existing web ownership of the Connect click audit moved along with it. Connect is only the fourth convergence point. The web layer passes only one of four typed outcomes
+(`detail_unavailable`, `projection_unavailable`, `address_unavailable`, `redirected`),
+the same `MachineConnect` measured projection, the reason, and the verified `Actor`. The operator service fixes the
+`connect` action, the machine/display/URL subject, and a safe detail. It rejects a shape whose identity does not match or whose available, URL, and why fields
+contradict each other. This is best-effort evidence that the button was used. A failed audit write cannot block a redirect that was already measured, and
+copying the BAT URL straight from the page leaves no record. Production web code no longer calls `s.store.RecordAudit` directly.
+restore-drill used to have one more web fallback audit
+for "the operator succeeded but returned no operation ID". A Store fresh or replay success returns only after a valid
+operation has been written and read back, so that branch could not be reached. It was removed outright instead of being moved into a new compatibility path.
 
-## 4. 一個 app update 的閉環
+## 4. The closed loop of one app update
 
 ```text
 UI / CLI
-  │  create operation（Idempotency-Key + preview digest）
+  │  create operation (Idempotency-Key + preview digest)
   ▼
 clawctl operator API
   │  freeze targets + desired revision + correlation ID
   ▼
-唯一 executor（Controller 或 client agent）
+The only executor (Controller or client agent)
   │  receipt → stage → activate → executor result
   ▼
-另一側的獨立 actual-state verifier
-（Controller 執行 → endpoint 驗；agent 執行 → Controller 驗）
+Independent actual-state verifier on the other side
+(Controller executes → endpoint verifies; agent executes → Controller verifies)
   │  evidence bound to operation/attempt/target/artifact
   ▼
 Hub verdict
-  ├─ applied + stable → 才能建立 stable deployment
-  ├─ failed          → rollback 或停批
-  └─ unknown         → 保留現場，manual intervention
+  ├─ applied + stable → only then can a stable deployment be created
+  ├─ failed          → roll back or stop the batch
+  └─ unknown         → keep the scene as it is, manual intervention
 ```
 
-成功必須逐層呈現，不能壓成一個綠色布林值：
+Success must be shown layer by layer. It must never be squeezed into one green boolean:
 
-1. `accepted`：控制面接受請求並固定 targets。
-2. `dispatched`：唯一 executor 接到同一個 operation/attempt。
-3. `executed`：執行端完成，artifact digest 與 exit status 符合。
-4. `applied`：executor 之外的 verifier 證明 target actual state 符合 desired state。
-5. `stable`：觀察窗內沒有 silent failure，獨立觀測仍一致。
+1. `accepted`: the control plane accepts the request and fixes the targets.
+2. `dispatched`: the only executor receives the same operation/attempt.
+3. `executed`: the executor finishes, and the artifact digest and exit status match.
+4. `applied`: a verifier outside the executor proves that the target's actual state matches the desired state.
+5. `stable`: no silent failure occurs during the observation window, and the independent observations still agree.
 
-API `2xx`、CLI exit code `0`、Ansible job `successful` 都只可能證明前幾層，不能單獨宣告 `stable`。
+API `2xx`, CLI exit code `0`, and an Ansible job `successful` can each prove only the first few layers. None of them can declare `stable` alone.
 
 ## 5. Canonical operator API
 
-目標結構是 `UI adapter → operator application service ← HTTP API ← CLI`；同一個 service 再由 adapter 對接 AWX/AAP、agent protocol 與資料庫。Web BFF 不需要對自己繞一圈 HTTP，但不能另寫 validation 或 business logic；CLI 正常模式必須真的走 HTTP API，才能驗到 transport contract。除明確的 stopped-service recovery 外，不准正常流程直接改 SQLite。
-
-本輪 Machines read slice 依這個結構提供 `GET /v1/operator/machines` 與
-`GET /v1/operator/machines/{id}`：Web SSR 直接共用同一個 in-process operator service，
-不 hairpin 自己的 HTTP endpoint；CLI `machines` 正常模式預設以 deterministic discovery
-走 HTTP，只有明示 `--db` 才進 stopped-service break-glass。JSON 由 explicit allowlist DTO
-組成，不直接序列化 Store model。Fleet list 維持不輸出 free-form judgement reason 或 agent 自報版本；
-detail v5 另以明示 disclosure 公開 Hub judgement、bounded finding messages、expectation display definitions、artifact/event evidence、agent version、host identity、resources、check-ins 與 state history。
-Direct read 必須先證明 shell 載入的 workload policy 與 Hub 最後發布 identity 一致。List v2 支援
-exact machine/display、state/lifecycle/reporting/channel filters、1..100 limit 與 opaque cursor；
-cursor 綁 filters 與首頁 registry creation ceiling。後頁排除新建 machine，但既有 machine 的 health、
-channel、retire/unretire 與 membership 保持 live。每頁 health evidence 以該 response
-`evaluated_at` 的 Hub receive time 為上限；它不是跨 query/table snapshot。Restore、`VACUUM` 或
-stopped maintenance 後必須捨棄 cursor。List 已完成 parity；detail v5 的 judgement、expectations/artifact/events、monitor、identity/resources、
-24 小時 bounded check-ins、bounded state history 與 non-expiring identity hints，以及 MachineEvidence v4 的
-OpenClaw/CLI、credentials、occupancy、systemd metadata、run-summary/journal 都已 typed。Detail v3 把
-received_at 固定為 liveness clock，保留 sent_at／measured_at 但不採信為存活座標；host identity 與 Tailscale IP
-明示 included；expectations 保留 unconfigured/read-failed/no-applicable 三態、最多 50 條 display definitions，
-artifact 與 event observations 保留 observed/decoded/invalid/read-failed、兩個時鐘與 bounded counts。Artifact
-freshness probe 不讀內容也不代表 work outcome；event failure types 由 operator 宣告，observer 只解析結構化
-enum 欄位、不掃 free text 關鍵字，raw content 不進 DTO。Config-path 專用欄位與 parser 欄位 excluded；artifact
-path、why/error 是 bounded display text，可能含路徑且不做 path/secret 掃描。BAT connect coordinates 與 pending enrollment 明示 excluded。Judgement
-由 Hub 推導，但 input 可能含未獨立驗證的 machine evidence；active judgement 必須與 fleet state 一致，retired
-judgement 則保留診斷且 `affects_fleet_state=false`。Judgement reason、最多 100 筆 finding message 與 state-history
-reason 都只做 bounded display，不解析、不掃 path/secret；因此文字可能保留嵌入路徑，known dedicated secret fields
-則由 DTO 結構排除。Pending ticket HTML 另讀既有 typed operator contract；BAT HTML 另讀 coordinate-bearing `MachineConnect` v1 BFF projection，Machine detail HTML 已無 raw Store bridge；
-Machine detail 尚未把 verifier 的 target-side actual-state 證據接成自己的 section，所以 detail
-整體仍標 `△`；工作單與 stable promotion 已使用獨立 verifier。
-
-Machine evidence v6 由 HTML detail、`GET /v1/operator/machines/{id}/evidence` 與
-`machines evidence` 共用 `operator.Service.MachineEvidence`。⚠ v5 起 systemd unit 多了
-`measured`／`reason`，把「systemctl 問不到」跟「systemctl 說這個 unit 不存在」分開；v6 起
-CLI tool 多了 `process_scan`（`complete`／`restricted`／`unavailable`，空字串＝還沒送這一欄的
-舊 agent），讓「這一輪的 process 掃描本身有沒有跑完」變成 typed 值而不是一句話。
-`process_scan` 是封閉 enum 字串，跟 `path_source`／`daemon_reach` 同一類，不進 evidence text
-政策表；strict client 對不認得的值整份拒收。⚠ 不准寫成 `present ⇒ process_scan == complete`：
-PATH 命中就 `present=true`，跟 `/proc` 視野無關。Systemd observation 與 journal 的 producer
-都是 machine bearer 下的 observer agent，但仍是不同 evidence types：systemd 只公開 bounded
-unit/name、present、active/sub state、active-enter、restart count 與 agent/Hub clocks，volatile MainPID
-從 Store DTO 結構即排除；`systemd_state_is_work_outcome=false`，不能把 active/running 當作工作成功。
-Run summary 的 producer 是 OpenClaw：
-它先寫進自己的 sqlite，再由 observer agent 在 machine bearer 下 relay；journal 的 producer 則是
-observer agent 從 `journalctl` 讀取。Hub 沒有獨立驗證任一段，因此 DTO 固定
-`independent_verifier=false`，也把 journal 已在 agent 端做 secret-shape redaction、summary 完全沒有
-redaction step 分成兩個 boolean。所有 free text 只准做 invalid UTF-8/control/Cf scrub 與逐欄 byte
-truncation；不准解析、掃關鍵字或從內容推導 state/outcome。
-
-OpenClaw observation 與 CLI tool rows 也由 machine bearer 下的 observer agent 產生。DTO 分開保留
-CLI/gateway/upstream/running/package JSON 等版本來源與 `version_sources_disagree`，Hub 不挑一個來源冒充
-canonical version；unsupported 的 `version_raw` 採 bounded block-text，只顯示、不解析。Unit/binary/runtime/
-release/DB 的專用 host path 與 process PID 不存在於 Store/API DTO，只公開存在性、數量、可寫性、restart、
-各段 clocks，以及 agent 先由 path 座標推導的 `same|different` relationship。這些 relationship 不是 Hub
-重建路徑；bounded reason/raw text 也不做 path、PID 或 secret 掃描／遮罩，契約必須明說這個限制。
-
-Credential rows 同樣由 observer agent 在 machine bearer 下產生，status 保留六個 enum 詞與 verification
-method；`configured` 只代表本機檔案的到期時間未到，不是 session validity。DTO 保留 bounded note/error、
-file/refresh/expiry clocks、Hub 觀測 clocks 與 append-only refresh history，但 active account 只回
-`active_account_selected`／count，不回識別碼；token、hash 與其他 secret-bearing fields 不存在於 Store/API DTO。
-同 provider 的 peer 只證明另一台曾自動續期，不證明兩台是同一張票，且每列最多六個 peers。
-
-Occupancy rows 只從 Hub append-only `ticket_occupancy_observation` 聚合真的完成回合，不讀 process 或憑證檔。
-OpenClaw task log 是 producer、observer agent 是 relay、Hub 是 aggregator；provider/source 保留上游原文不正規化，
-error 只計數不分類。Profile ID、session/occupant evidence、job/model、token 與 raw error 都不進 DTO；每個
-provider/source 最多列六個 agent 並回 exact total/truncated。最新 OpenClaw DB scan 另列
-`rows_seen`／`rows_without_provider` 與 agent/Hub clocks，格式不可信時用 `observation_invalid`，不把缺口補成猜測。
-
-這份 DTO 固定四條不能合併的語義：(1) `lines_are_lower_bound` 是 agent 撞到 source line cap，
-`EvidenceText.truncated` 是 Hub 撞到該欄 byte cap；(2) `read_failed=true`＋`err` 是沒有聽到，與
-成功讀取但 `lines=0` 的 quiet 不同；(3) `units_without_journal` 是這一輪未收集，不是 quiet，已有 bytes
-但 payload 解不開則另計 `undecodable`；(4) OpenClaw `status=ok` 只代表回合結束並產出文字，DTO 固定
-`status_is_outcome=false`、`terminal_outcome_recorded=false`。OpenClaw observation 與 DB section 的
-存在性另以 `observed`／`db_observed` 分開，所有列表回 pre-limit truthful total/truncated。
-
-Devices > Lifecycle 也已落在同一結構：`GET /v1/operator/machines/{id}/lifecycle`、
-`POST /v1/operator/machines/{id}/lifecycle-preview` 與
-`PUT /v1/operator/machines/{id}/lifecycle` 共用 `operator.Service` 與唯一 canonical Store
-writer；Web 由 machine detail 進入 preview/confirm 頁，舊
-retire/unretire POST 只保留為同一 apply 的穩定 adapter。CLI `machine lifecycle` 正常模式經
-deterministic discovery 走 HTTP，只有明示 `--db` 才能在 Hub 完全停止時直接呼叫同一 service。
-Read 回 `active|retired`、獨立 `lifecycle_revision` / `ETag`、分母、channel、保留
-credential/pending-ticket 的存在性與當下是否允許驗證／兌換，不回 legacy `expected` 或 secret/hash。
-Preview 綁定這些影響、exact revision 與非終態 job 數；它另回
-`open_agent_session_count`，只表示這台機器在 preview 時開啟的終端工作階段數。這個數字不進
-impact、preview digest、apply response 或 immutable receipt，工作階段開關不會讓被退役者把
-preview 刷成 stale。active→retired 有任何非終態 job 時以 `nonterminal_jobs` blocker 拒絕，
-因為退役後 agent 會立即失去身分驗證。
-
-Retire 閣住 machine bearer 驗證與未過期 pending enrollment-ticket 兌換，並結束套用時仍開啟的
-終端工作階段；preview 顯示的數字不承諾套用時恰好結束同樣數量。它保留
-registry row、history、channel、credential 與 ticket。因此 restore active 也是高風險變更：保留的
-bearer 可能立即重新通過驗證，未過期票券可能重新兌換；兩方向都必須有
-reason、exact display-name confirmation、preview digest、expected lifecycle revision 與
-`Idempotency-Key`。真實 transition 將 projection/revision、append-only lifecycle event、immutable
-receipt 與原始 structured audit 同 transaction commit；no-op 只留 receipt/audit，不增 revision
-且不建 event。成功與拒絕 replay 都使用原判決，不重新解釋後來狀態。這份
-契約有 Store/service/API/strict-client/Web/CLI 合約測試，並已由 `c91695b` live 驗收（實機紀錄是私人工作筆記，不在這個公開倉庫）。
-
-Devices 的「重新命名」是 **Hub 名冊顯示名稱** mutation，不是遠端 hostname mutation。
-`POST /v1/operator/machines/{id}/display-name-preview` 與
-`PUT /v1/operator/machines/{id}/display-name` 以 immutable machine ID 鎖定目標；preview digest
-再綁目前名稱、新名稱與固定影響，apply 要操作員逐字確認目前名稱。套用前若目前名稱已變，
-就以 stale preview／confirmation mismatch 拒絕，不把新的現在式重新解釋成舊決定。
-
-⚠⚠ 顯示名稱同時是 expectation 規則的比對 key，也是未兌換 enrollment ticket 的 metadata。
-所以成功改名後，名稱型 expectations 會自然改以新名稱匹配；這個影響必須在 Web／CLI／JSON
-preview 明說。所有綁定同一 machine ID、尚未兌換的 ticket 標籤則在同一 transaction 更新，
-token plaintext/hash 都不改，否則既有兌換路徑會因 ticket 名稱與 registry 名稱不一致而拒絕。
-名冊名稱、pending-ticket 標籤、immutable idempotency receipt 與 structured audit 缺任何一項都整筆
-rollback。machine ID、machine bearer、agent、機器 hostname、channel 與 active/retired lifecycle
-全部不變；active 與 retired registry row 都可重新命名。
-
-Devices 的「編輯名冊備註」是另一條 Hub-only mutation。備註只存在
-`machine_registry.notes`；不會轉成 machine configuration，不會派 job，也不要求 agent
-報回。preview digest 綁 immutable machine ID、目前 display name、舊備註、新備註與
-固定影響；apply 再要 exact current-name confirmation、reason、`Idempotency-Key`，並以
-舊備註 CAS 擋住並行更新。空字串是明確的清除意圖；沒有帶 `--set` 不能被 CLI
-解讀為清除。active 與 retired row 都可更新。
-
-⚠⚠ 備註是人工 free text，audit 與 immutable idempotency receipt 必須證明「誰在何時因何
-更新／清除」，但不複製備註內容。receipt 只存更新前／後是否有備註；
-audit detail 只存具名動作與不變的影響。canonical request digest 仍綁定 exact 內容，
-因此同 key 換內容會衝突，而成功 replay 不需把 free text 放進永久 receipt。
-
-Jobs read slice 同樣落在 `UI adapter → operator service ← HTTP API ← CLI`：新增
-`GET /v1/operator/jobs`、`GET /v1/operator/jobs/{id}` 與 global HTML `GET /jobs`；Web SSR
-共用 in-process service，`job list`／`job show` 預設以 deterministic discovery 走 HTTP，只有
-明示 `--db` 才能進 stopped-service fence。List cursor 綁定 filters 與第一頁的 per-traversal
-creation ceiling，因此不會在後頁納入之後插入的 job；這仍是 **creation-ceiling live keyset**，
-不是 snapshot。既有列的 state、lease、event/verification counts 可在翻頁間改變，state-filtered
-membership 也可能跨頁變動。Cursor 只適用於同一 ledger generation 的連續 traversal；stopped
-maintenance、restore 或手動 `VACUUM` 後必須捨棄舊 cursor、從第一頁重來，因為 hidden rowid
-不是 durable generation token。
-
-Operator JSON 使用獨立 safe projection：desired 只回 identity/scope/resource metadata，event
-只回 sequence/phase/time，verification 只回受限結果 metadata；desired spec、raw event payload、
-verifier command、stdout/stderr、free-form detail 與 lease token 一律省略，而且 safe Store query
-不選取 raw content 欄位。Agent event payload／verification excerpts 寫入上限為 64 KiB，verification
-command 為 16 KiB。HTML job detail 不再有 raw Store-model bridge：desired spec、verifier
-rule/command/output 與從 raw event payload 解出的 rejection code/detail 由 `operator.Service.JobEvidence`
-的 `schema_version=6` typed evidence DTO 揭露（scrub、每欄依自報 `max_bytes` 截斷、bytes/truncated/issues、每段 1..100 筆），
-`GET /v1/operator/jobs/{id}/evidence`（exact `view`）與 `job evidence` 回同一份；raw payload 只回 byte 數。
-Event 與 rejection producer 可為該 machine 的 executor agent（machine bearer 租約），或 Hub scheduler
-依 dependency graph 產生的 `DEPENDENCY_FAILED`；agent callback 不接受這個 Hub-only code。
-新 event/verification row 原子保存 producer ID/kind、role、authority 與 row provenance；verification 另保存
-`provenance_recorded=true` 與 Hub received_at；migration 不替 legacy row 造收件時間，後者維持
-`provenance_recorded=false`／`received_at=null`。`MarkSucceededIfVerified` 也不接受 verifier-role-only evidence
-取代 executor evidence。DTO 另有 `independent` 段（八種 verdict、verifier 身分、兩個時鐘、
-Hub 算出的 `digest_matches_job`／`version_matches_job`，以及 expected／observed version），
-`independent_verifier` 由該單 live producer 數算出來而不是常數。
-live ledger 已有 agent-03 的 `fleet_peer_agent` 以另一組 bearer、另一台主機與另一條 SSH 路徑
-產生的獨立 verification；executor provenance 仍是原 machine bearer，兩段不互相取代。
-Noop diagnostic 已是 canonical operator operation：Diagnostics Web、兩條 operator JSON mutation
-與 `job create --kind noop` HTTP CLI 共用 `operator.Service.CreateDiagnosticNoop`。Preview 綁 machine
-lifecycle、active-job occupancy、OpenClaw revision 與固定 `{"kind":"noop"}` spec；apply 以 typed
-display name、reason、preview digest 與 idempotency key 原子建立 desired state、job、receipt 和 audit。
-Agent claim/lease/event/verification/complete/reject callbacks 的 per-machine bearer 邊界不變。
-
-第九個 Devices 遠端動作選「同步裝置資料」，不把 noop 改名。第一個最小切片只建立 fixed
-`device-sync` v1 executor 與 capability handshake：spec 不含 command/path/URL/free text，resource 固定
-為 `device/sync`、`irreversible=false`、timeout 1～300 秒。Agent 在 check-in 明示
-`device_sync_v1=true`，Hub 綁定 exact check-in 保存並從同一筆 latest check-in 回 readiness receipt；舊 agent
-維持 null，絕不從 version 字串猜。Executor evidence 只說同步要求已接受，Hub 確認工作單終態後才
-排既有 observation loop；它不等於新 observation 已抵達。公開 preview/apply 與 Devices 入口尚未
-建立，因此現在不會向舊 agent 產生這種 job。威脅模型、回復與後續啟用閘見
-[DEVICE-SYNC.md](DEVICE-SYNC.md)。
-
-Deployments 現在也落在同一結構：safe list/detail、create preview/apply，以及
-continue/retry/abandon 的 preview/apply 都由 `operator.Service` 擁有。Web 有 All、Active、
-Paused/Stuck、Finished、New 五個 submenu；HTML adapter 不再接 raw spec/created_by。
-CLI 正常模式用 deterministic discovery 呼叫相同的 10 條 JSON operations，只有明示 `--db`
-才進 stopped-service fence 並直接呼叫同一 service。每個 apply 都綁 canonical lowercase
-`sha256:` preview digest；既有 deployment 再以 control revision 與至少為 1 的 opened batch 做 CAS，
-control revision 已到上限或 ledger 中為負值時禁止任何遞增。Deployment、desired state、jobs、
-Hub event、idempotency receipt 與 audit 在一個 writer transaction commit；相同 key/body replay
-使用原判決，不重新依賴今天的 artifact 或 fleet 狀態。Create apply 的 channel、version、
-artifact、batch、timeout、irreversible 六個 planning fields 都必須在 JSON 明列，missing/null
-或 batch/timeout 的顯式 `0` 都不能借 domain default 取得另一種 canonical spelling。OpenClaw spec artifact 與 job template
-digest 在 initial create 及每次延後開批的 writer transaction 都必須一致；split-authority ledger
-只可 finish/abandon，不可再長出 job。成功 replay 須對上 canonical success receipt，並以原
-request digest 重新核對 typed channel/version/deployment confirmation，再驗完整 durable
-deployment/job/target graph 與恰好一筆原始 success audit；Retry 還要重驗整條 terminal、material-coherent
-ancestor lineage。拒絕 replay 只對 canonical rejection code/detail 與恰好一筆原始 failed audit，
-不因今天的 deployment/fleet state 改變歷史判決。Corrupt/orphan cache 一律不回放。
-已開 target 的 `job_id` 也必須全局單一，且 job 的 machine/desired/revision 必須與
-target/deployment 一致；反向也要求 deployment 專屬 `desired_id` 下的每張 job 都恰好連回
-該 deployment 的 matching target。Graph 另要求 desired-state 的 channel/resource/revision identity
-仍與 deployment 相同、每個 target machine 仍存在、job state 為已知值，且 terminal state
-恰好有 `terminal_at` 證據。Preview projection 與所有會開新 job 或釋放 owner 的 writer
-transaction 都重驗；owner admission 也會掃描同資源所有 deployment-owned 非終態 job，
-損壞、legacy 錯鏈或被 finished row 隱藏的工作都不得取得第二份執行 authority。會再開 job 的
-delayed batch／Continue、Retry、promotion 與 cached-success evidence 另逐張核對 linked job
-artifact digest 與 OpenClaw spec；fresh finish-only Continue／Abandon 不依賴已下架的 material。Promotion 會對
-每一代 canary attempt 重驗 stored batch plan，超過 batch-size blast radius 的舊帳不得成為放行證據。
-
-CLI 的正常 HTTP mutation 在 apply 前必須有已 fsync 的 private recovery receipt，
-綁定完整 request、key、reason、CAS pointers 與正規化後的唯一 Hub authority。
-`--recovery-file` 只能以原 action 原樣 replay，不接受另一組 request/transport flags；
-result 全部寫出後才能刪除，否則必須保留。
-
-Artifacts/Updates 也使用同一結構。Catalog list 是 bounded no-follow metadata inspection，
-matching bytes 只能叫 `available_unverified`；artifact detail 才在已開啟的 descriptor 上完整計算
-SHA-256 並回 `ready`；detail 與 deployment preview/apply 共用單目錄 hash 限流及 caller cancellation。
-壞 sidecar、orphan 或被替換的 tarball 是各自的 unavailable/invalid evidence，
-不能把整個 catalog 洗成零；safe projection 不回 filesystem path、upstream tarball URL 或 fetched-by
-identity。Updates service 在同一 evaluation instant 組合這份 metadata-only catalog、channel members、
-最後觀測版本與 Hub 收件時間、latest deployment、rollout plan 與 stable promotion gate，不另建一套
-update writer；沒有 freshness threshold 的歷史 observation 不得標成 current。
-
-Artifact intake 只接受 exact `openclaw@semver`、`node-runtime@major.minor.patch`、
-`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch` 與 `codex@major.minor.patch`。OpenClaw production origin 固定為
-`https://registry.npmjs.org`；Node runtime 固定從 `https://nodejs.org` 讀取 official
-`SHASUMS256.txt`，釘住 Linux／Darwin `.tar.gz` 與 Windows `.zip`（x64/arm64）六個 archive 後建成
-deterministic multi-platform bundle；Claude Code 固定從 `https://downloads.claude.ai/claude-code-releases`
-讀取 official `manifest.json` 並釘住 linux／darwin／windows amd64／arm64 六份 binary；Codex 固定從
-`https://releases.openai.com/codex/releases/<version>/release.json` 讀取 official release，要求
-`tag_name` 為 `rust-v<version>`，並釘住 linux musl、darwin、windows msvc amd64／arm64 六份
-`codex-package` archive 與 `codex-package_SHA256SUMS`；Hermes 固定從 Docker Hub 解析 exact official image tag、釘住 upstream index digest
-與 Linux amd64/arm64 完整 OCI descriptor closure，再建成 deterministic multi-platform OCI bundle。
-Request 不能換 origin、redirect、proxy 或 max-bytes policy；proxy 只來自 Hub 程序的 `HTTPS_PROXY`、`HTTP_PROXY` 與 `NO_PROXY`。Preview 固定 upstream
-identity，apply 重讀 metadata 後才 durable enqueue；private typed source plan 只在 Store/worker
-邊界以 canonical JSON 傳遞，不進 public DTO。Operation/idempotency receipt/原始 audit 同
-transaction。Hub 在 READY 前只清理 stale temp 並輪替所有 running authority，不執行
-upstream I/O；READY 後的單一 runtime worker 才 oldest-first reclaim running work、再持續 claim queue。
-run token 會 fence 舊 worker 的 progress/terminal write，terminal write 未完成會在下一輪安全
-reclaim。CLI HTTP enqueue 同樣先建立 fsync、`0700`/`0600` private recovery receipt；
-5xx/transport ambiguity 只接受原 request replay，確定性 4xx 拒絕會完成 receipt cleanup。
-Queued/running artifact fetch 也列入 rollback compatibility gate，不能把仍在進行的 durable intent
-留給不理解這張表或 worker protocol 的舊 binary。
-Apps 的概觀、OpenClaw、Store、Profiles、Assignments、Artifacts、Fetch、Operations 八個
-submenu 與 detail/actions 都消費這些 native services。Store/Profile/Assignment 共用一個
-artifact-aware operator service：從已驗證 material 建立固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest，
-OpenClaw 綁 exact 已發布 Node；OpenClaw 與 Hermes 互斥且同屬 `primary-agent-runtime` exclusive group。
-Profile preview 重新驗證 bytes；assignment preview 解析全部 dependency graph，apply 在一個
-transaction 建立 dependency-ordered desired states、jobs、edges、idempotency receipt 與 audit。
-不同 profile 的 apply 建立帶 `supersedes_assignment_id` 的下一版 append-only assignment；端點 adapter
-負責 OpenClaw ↔ Hermes 的 stop/disable、enable/start、runtime identity 驗證與失敗回復。
-Profile assignment 與 noop diagnostic 的 `jobs_enabled` 建立閘，以嚴格 RFC3339 解析後真實時間
-（instant）最新的 check-in 為準，不取 `received_at` 字典序最大的字串；可解析的 offset 形式正常
-參與比較，不採 device-sync 的全歷史 canonical-strict 契約，避免不影響結果的舊列阻斷既有 live
-route 的合法操作。任何一筆 `received_at` 無法解析時則一律 fail closed，因為略過它可能讓較舊的
-enabled 列勝出；preview 與 apply 都拒絕且不建立任何 authority row，而 preview 仍是 autocommit
-讀取，沒有新增 transaction。
-Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/digest/apply 契約；CLI
-在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
-
-目前 production surface 固定為
-392（34 non-operator＋358 operator；169 operator JSON＋189 HTML/BFF/CSV/download），exact auth tally 是
-`view=134`／`operate=34`／`admin=190`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
-
-管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
-`POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
-Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 control/format 字元的同站 request URI。
-這條 `view` route 不開 Store、不留 audit，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
-unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
-選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；
-都沒有就是英文。回應帶 `Content-Language` 與 `Vary: Cookie, Accept-Language`。兩種語系都涵蓋
-product bar、workload/resource navigation、breadcrumb 與 document title。主要內容也跟隨請求語系
-的頁面，登記在 `internal/web/locale.go` 的 `localizedTemplates`；這些頁面的每個字都來自
-`internal/web/locale_catalog.go` 的訊息目錄，每個 key 都有兩種語言，測試會擋下直接寫進這些
-樣板的文字。其他頁的證據與動作文案仍以 `lang="zh-Hant"` 明確標示（只用英文寫成、登記在
-`englishTemplates` 的頁面標 `lang="en"`），直到該頁完成逐句契約翻譯並登記進 `localizedTemplates`。
-
-Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
-operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub
-evaluation time、秒級 policy、revision、五張表的 exact boundary/deleted/protected-newest counts
-與 `DELETE N ROWS`。Apply 重新計算同一份 preview，stale scope/revision fail closed，並在一個
-transaction 提交 deletion、每表 retention ledger、immutable idempotency receipt 與 structured
-audit。Zero-row preview 不建立 apply action；明示 direct DB 仍須通過 stopped-service writer fence。
-
-Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit [list]` 共用
-`operator.Service.ListAudit`。輸出採 explicit safe allowlist；畸形時間／結果以 `null` 加 `issues`
-保存證據，無效 UTF-8 與 Unicode control/format 字元替換並列出 `altered_fields`。所有 exact filters
-與最後一筆 writer sequence 都綁進 opaque cursor，第一頁另固定 creation ceiling；`matched_total`
-代表 denial 採樣前的符合數。預設只納入 traversal 最新 50 筆 `operator-denied`，明示
-`denials=all` 才完整顯示。這是 live keyset，不是 snapshot；unsafe denial 又有最新 1000 筆
-bounded ring，因此 restore、VACUUM 或 ring deletion 後不能把舊 cursor 當 durable generation token。
-
-`action` 這個 filter 與列上的 `unknown_action` 標記都來自 `store` 的 canonical action 目錄。
-**加一個新的 audit action 時，寫入面與這份目錄要一起改**：漏掉讀取面不會 compile error，
-但那個動作寫下的每一列都會被標成產品認不得的證據，而且任何 filter 都找不到它
-（`945e198` 修掉 `verification-assign` 的這個狀況，並由測試比對宣告與目錄）。
-
-Changes read 由 `/reports/changes`、`GET /v1/operator/changes` 與
-`clawctl-hub report changes` 共用 `operator.Service.ListChanges`。Registry create／retire／unretire
-與 Hub state history 以逐筆 transition 呈現；agent observation 只做 `(from,to]` endpoint delta，
-明確不聲稱中間事件序列。預設 window 24 小時、最長 30 天，所有 membership/order 使用 Hub-owned
-receipt/transition time；agent `measured_at` 是分開顯示的不受信任座標。Cursor 綁 exact filters、
-window、evaluation instant 與所有 append-source/retention ceilings；retention 若讓 traversal 移位就
-以 `410` fail closed。Store 先下推 exact filters，篩選後 traversal 的 `total`／`matched_total` 必須
-相等，kind counts 也只計該集合。每次最多檢查 250,000 筆 observation window rows、每個 selected
-source 250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate
-metadata 與 32 MiB endpoint payload；超限 `422`、兩個 read slot 已滿 `429`、10 秒
-逾時 `503`。Typed safe DTO 不直接序列化 Store payload，也不輸出 hostname/account/path/PID/argv 或
-free-form note/error/reason；非公開 credential／CLI／systemd subject 一律固定遮罩且不能查詢。
-systemd 的 `present` 是三態：`true` 是量到 unit 存在；`false` 必定同時帶 `measured=true`，
-代表 systemctl 明確回答沒有這個 unit；`null` 同時帶 `measured=false`，代表這一輪沒拿到
-systemctl 的回答（含還不會送 `measured` 的舊 agent），那一格也不輸出 `restarts`。
-⚠ `present=true` 時 `measured` 一律是 null——`model.Unit` 上不存在 `Present ⇒ Measured`
-的不變量，投影 `measured=false` 會把舊 agent 的零值講成「沒量到」。agent 給的原因原文
-不進這個 DTO。公開 change DTO 的欄位或欄位語意改變時 `ChangeReadSchemaVersion` 必須升版
-（目前 2）；cursor 綁同一個常數，所以升版會一併拒絕舊 cursor 並要求重新查詢。
-Retention、registry/state transition migration 與 malformed/unplaceable timestamp coverage 都是 response
-contract 的一部分；被 exact filters 排除、實際未讀取的來源明列 `not_applicable`。State current-span
-projection 可在同秒覆寫，Changes 因此只讀 trigger 維護的
-append-only transition event ledger；升級會回填 surviving spans，但對升級前已消失的同秒值保持 partial。
-
-Ticket usage read 由 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與
-`clawctl-hub tickets` 共用 `operator.Service.ListTicketsContext`。查詢採 Hub `received_at` 的固定
-`[from,to]` 交易快照，預設 7 天、最多 30 天，可用 SHA-256 opaque provider reference 精確下鑽。
-Store 在 materialize 前固定 250,000 candidate rows 與 32 MiB evidence bytes 上限；operator DTO 再固定
-100 providers、每 provider 50 machines、50 agents、5 error variants，以及 256-byte identity／2048-byte
-error text。所有文字使用共用 scrub/truncation metadata，完成回合與驗證成功分開，報到率低於 80%
-時調度資格為 false。Web、JSON、terminal 與 spreadsheet-safe CSV 都只讀這個 typed projection。
-
-資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
-`GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
-`clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-十四類資料涵蓋二十四張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的（機器自報／Hub 判定／
-操作員輸入）、含不含自由文字、留多久、退役之後還剩什麼。
-
-⚠ 目錄不自己抄任何對照表。哪些表存著機器的資料由 SQLite 的 `machine_id` 欄位回答；哪些表會被
-時間清、看哪一個保留期由 `pruneJobs` 與已驗證的 FK cascade 回答；「留多久」讀的是這台 Hub 現行
-的保留期。`machine_job_capabilities` 沒有自己的 Hub 時刻，它綁在 exact check-in 上並隨父列清除，
-不能被講成永久保留。一個自己抄一份的揭露面會漂，而漂掉的樣子是產品承諾了一個它不會遵守的
-保留期。同一類裡的表必須全部同一種待遇——半數被清、半數留著的類別只給得出一句保留期，而那
-一句對其中一半是假的，所以那種類別拒絕算出結果而不是挑一邊講。
-
-單機那一份逐類量列數、最舊與最新，時間一律用 Hub 自己的鐘。沒有 Hub 時刻的列照樣算進列數，
-但不進最舊 / 最新，也不被擺到某一個時刻上；生產庫裡真的有這種列。會被時間清的類別另外給出
-現行保留期算出來的清除界線，並說明每一組最新的那一列永遠留著。揭露面只讀不寫；退役不刪任何
-一列，它改變的只有「不再有新的一列」。
-
-註冊報告由 `/reports/enrollment`、`/reports/enrollment.csv`、`GET /v1/operator/enrollment-report`
-與 `clawctl-hub report enrollment` 共用 `operator.Service.EnrollmentReport`。它回答一句話：說好要
-納管的機器，來了沒有。開一張票就是有人明確說出「我打算納管這台」，從那一刻起這一列就在分母裡。
-名冊上的每一列剛好落在一個階段——已納管、拿了憑證沒回來、等它來、票過期沒用、沒有票可以用、
-已退役——每一個階段各自附一句「這是什麼」與一句「下一步做什麼」，Web、JSON、terminal 與 CSV
-講的是同一組句子。
-
-⚠ 這份報告不自己判斷任何一件事實。「報到過沒有」讀的是機隊清單那一份 `machineSummariesFrom`
-投影裡的最後一次報到；「票過期了沒有」讀的是單機頁在用的同一條 SQL 判準
-`enrollmentTicketExpiredPredicate`。兩份各自算一次的話，畫面上會出現同一台機器在兩頁上有兩個
-答案。解不出來的 `expires_at` 一律算過期，跟兌換路徑同一條規則。一台報到過卻沒有兌換時刻的
-機器在協定上走不到，所以它讓整份報告失敗，而不是被塞進某一個階段。
-
-離開分母只有一條路：退役。撤票、票過期都不會讓一列名冊消失——「你說要納管、但它沒來」是事實
-的一部分，而把它藏起來正是 agent-03 隱形七週那個 bug 的形狀。名冊讀不完（超過 2,000 列）或未用票
-讀不完（超過 5,000 張）時，兩邊都拒絕回一份少算的清單，因為一個少算的分母看起來就是全部。
-
-⚠⚠ 分母只看 lifecycle：`retired_at IS NULL` 的每一列都算，`retired_at IS NOT NULL` 的每一列都不算。
-Machines list 舊 schema／回應裡仍存在的 `expected` 欄位不參與判決、清單重數、dashboard、週報或 Hub
-主機辨識；它不能成為第二條讓機器安靜離開分母的路。生命週期 read／preview／apply DTO 已移除該欄位，
-新 immutable receipt 使用 v2；v1 receipt 仍可嚴格回放。Prometheus 只用 `clawctl_machines_total` 表示
-未退役名冊分母；不再輸出與它同值、卻暗示另一套判準的 `clawctl_machines_expected`，Grafana 也只查前者。
-
-註冊上限由 `/machines/enrollment`、`POST /machines/enrollment/limit-preview`、
-`POST /machines/enrollment/limits`、`GET /v1/operator/enrollment-limit`、
-`POST /v1/operator/enrollment-limit/preview`、`POST /v1/operator/enrollment-limit` 與
-`clawctl-hub enrollment-limit` 共用 `operator.Service.EnrollmentLimit`／`PreviewEnrollmentLimit`／
-`SetEnrollmentLimit`。它回答「這個 Hub 還收不收得下一台」，並且改得動那個答案：現在名冊上幾台、
-上限幾台、還可以再納管幾台，以及到了上限要再納管該做什麼。
-
-⚠ 上限算的台數必須逐台等於註冊報告的分母。兩邊共用同一條 SQL 判準
-`enrollmentDenominatorPredicate` 與同一個 Go 投影，不是各自寫一次——兩份各自算一次的話，
-畫面上會出現「報告說 5 台」而「上限說 4 台」，而那兩個數字沒有一個問得出誰是對的。因此撤票
-與票過期都不會空出名額，退役才會，跟報告那一段同一條規則。
-
-⚠ 沒有設上限不是上限 0。上限 0 是一個真的可以設的值，意思是誰都不准再納管；兩句話在畫面上
-是相反的意思。取消上限是把 `limit_set` 寫成 0 的一次 upsert，不是刪掉那一列：`revision` 只准
-往前走，而 `revision` 就是「你看到的還是不是現在這一份」那個判準——一個會倒退的版本號，會在
-設了又取消之後把一份早就過期的預覽重新變成有效的。留著那一列也讓「誰把上限拿掉、為什麼」
-問得到答案，不必去翻稽核。空白的台數欄位不准讀成 0，台數也不准 TrimSpace：一個會自己修掉
-輸入的欄位，會讓 `" 4"` 跟 `"4"` 變成兩個看起來一樣、canonical request digest 卻不同的請求。
-
-改上限走 preview/apply：preview digest digest 的是「要改成什麼」，不是「現在有幾台」——現在
-有幾台是機隊隨時在動的事實，把它放進 digest 會讓一份沒有問題的確認在有機器報到時失效。
-過期由 `expected_revision` 這個 precondition 擋，送出時逐字比對。上限本身不擋 preview，只有
-真的開票那一次擋：那一次數發生在開票的同一筆 writer transaction 裡，因為開票會加一列名冊。
-
-到上限時開票回 `409 ENROLLMENT_LIMIT_REACHED`，不是 400——那是機隊現在的事實，不是送錯的
-request：同一份 body 在退役一台或把上限調高之後就會成立，回 400 會叫呼叫端去改一個沒有錯的
-body。預覽過期回 `412 ENROLLMENT_LIMIT_PREVIEW_STALE`。每一次改上限與每一次被上限擋下的
-註冊都留稽核，包含在寫進 store 之前就被擋下的那些。
-
-軟體清查由 `/reports/software`、`/reports/software.csv`、`GET /v1/operator/software-report`、
-`clawctl-hub report software` 與總覽上那張「工具版本」共用
-`operator.Service.SoftwareReport`。它回答「機隊上裝了什麼、各是哪一版、哪幾台沒有」，
-只讀 Hub 已經在收的 `cli_tool` 觀測，不新增任何要 agent 自己說「我做到了」的欄位。
-
-⚠⚠ 這份報告最危險的地方不是算錯，是講太多。這個 Hub 沒有任何上游的版本來源：不知道
-claude 最新是幾版、不知道 openclaw 今天發了什麼。所以它講得出口的只有「這個機隊裡最新的是
-X，這一台是 Y」，而不是「這一台該升級了」——後面那句話需要一個我們沒有的事實。整個機隊都
-落後兩個月的時候這份報告全綠，那不是 bug，那是它能誠實說出的極限，而那句限制隨報告一起送
-出（`SoftwareReportCaveat`），在網頁、terminal 與 JSON 上都印出來：一張全綠的表少了那句話會
-被讀成「都是最新的」。
-
-⚠ 一格有六種互斥且窮盡的狀態，全部是正面陳述：跟機隊裡最新的一樣／比機隊裡最新的舊／比不
-出來／裝了問不到版號／這台上沒有／沒回報過。最後兩種一定要分開：前者是「這台回報過，而且
-說它上面沒有」，後者是「這台從來沒回報過這個工具」。兩者的下一步完全不同——一個要去裝東
-西，一個要去看那台的 agent——而把兩者併成一個「沒有」，等於讓沉默看起來像一個已知的答案。
-同一條規則管到那一行摘要：一個工具沒有任何一台裝著時，只有在每一台都回報過的情況下才可以
-說「都沒有」，否則要把「幾台上沒有」與「幾台沒回報過」兩個數字分開講。
-
-⚠ 分母是名冊上沒有退役的台數，跟註冊報告共用同一份 `machineSummariesFrom` 投影；機器來自
-名冊而不是來自觀測，因為讓觀測決定有哪些機器等於讓「有回報的」變成分母，而一台從來沒回報
-過的機器正是最該被看到的那一台。退役的機器不出現，也不決定「最新是哪一版」，而且只有退役
-那台有過的工具整列都不在：留著它，機隊上每一台都會是「沒回報過」，而那一列永遠不會變綠——
-沒有人少裝了任何東西。工具清單取自觀測裡出現過的 subject 聯集，不是一份寫死的表（那份表住
-在 agent 那一側）。
-
-⚠⚠ 版號一律用點分數字比大小，不可以用字串比。實測 hub-01 的 grok 自報 1.0.3、agent-02 是
-1.0.13——字串比會說 1.0.3 比較新，於是畫面會叫人把 agent-02 那台降級。有任何一段不是純數字
-（`1.0.3-beta`）就算比不出來：比不出來的既不參加「誰是最新」的選舉，也不會被講成落後，因為
-一個猜出來的「落後」會讓人動手改一台其實沒問題的機器。候選人要先排序再選——第一版直接
-range 一個 map，於是當 map 剛好先吐出比不出來的那一個時，整列的基準會變成空的（實測 30 跑
-1 敗），而偶爾錯的燈會被當成雜訊。
-
-⚠⚠ 一格還有第二個軸：那個版號，講的是不是正在跑的那一份（`operator.ToolRuntimeOf`，
-`schema_version=2`）。七種互斥且窮盡：量版號的那一份就是正在跑的那一份／正在跑的是另一個檔
-案／正在跑的那個檔案已經不在磁碟上／有 process 在跑它但說不出跑的是哪一個檔案／process 偵測
-沒有跑到底／沒有找到在跑它的 process／這一筆觀測沒有講 process 的事。後面四種一定要分開：「正在
-跑的是另一個檔案」是一個發現；「說不出跑的是哪一個檔案」是關於 Hub 自己的事實；「process 偵測
-沒有跑到底」是這一輪的量測邊界（`model.CLITool.ProcessScan` 不是 `complete`）；「沒有找到在跑
-它的 process」只有在掃描確實跑完時才說得出口。⚠ 舊 agent 不送 `process_scan`，那一格仍落在
-「沒有找到」——這裡被禁止改去掃 `running_reason` 的句子（`docs/PRODUCT.md` 地基二），所以機隊
-升級完成以前，空值只能保守沿用今天的答案。併成一個「對不上」的話，唯一要人動手的那一種會被
-埋在一堆「我不知道」裡。它跟 `shadowed` 是兩個獨立的軸，不准合成一個布林：前者問「人那條
-PATH 跟 daemon 那條 PATH 解到的是不是同一個檔案」，後者問「我量版號的那個檔案跟現在活著的
-process 在跑的是不是同一個」。
-
-⚠⚠ 2026-09-12 實測（5 台在籍、6 個工具、24 格有觀測）：17 格裝著東西，**沒有一格**能說出「我
-量版號的那個檔案就是正在跑的那個檔案」——4 格正在跑的是另一個檔案（hub-01／agent-02／agent-03／
-agent-04 的 openclaw，各自量的是 `~/.local/bin/openclaw`（agent-02 是 `/usr/bin/openclaw`），跑的
-是 `~/.local/share/clawctl/openclaw/releases/<ver>/…/dist/index.js`）、1 格正在跑的檔案已經不在
-磁碟上（agent-02 的 agy 量到 1.2.2，活著的 process 跑的是 `agy.1787036247195252617.old`）、3 格
-說不出跑的是哪一個檔案、9 格沒有找到在跑它的 process。四台 openclaw 今天兩份的版號剛好一樣，
-所以畫面是對的——那是巧合，不是保證；任何人 `npm i -g openclaw@新版`，畫面立刻變成新版，實際
-在跑的還是舊 release。
-
-⚠ 只有「正在跑的是另一個檔案」與「正在跑的那個檔案已經不在磁碟上」算進 `misattributed`
-（`ToolRuntimeMisattributed`）。「說不出來」與「沒有找到在跑它的 process」不算：把「我不知
-道」算成一個發現，機隊上每一格都會變成待辦事項，然後沒有人再看這個數字——實測 17 格裡有 12 格
-落在那兩種上。`misattributed` 在那一行摘要與下一步裡都排在版號不一致前面：那幾格的版號量的是
-沒在跑的那一份，所以拿它們去比「誰比較新」，比的是一個沒有人在用的檔案，版號不一致的判定本身
-就還不能信。同一句話也印在總覽上那張「工具版本」表上——那是最多人看的一頁，一張「工具版本一
-致」的表講的是一批沒有人在跑的檔案時，那一頁就變成一個讓人放心的謊。
-
-⚠ 這一軸**不**回答「哪一份是 Hub 放的」。那句話需要知道 Hub 自己的安裝版面，而 agent 現在沒有
-把「這個檔案在我的 release 目錄底下」講進觀測裡——由 Hub 去比對路徑長相等於猜。`running_exe`
-對 node CLI 一律是 `/usr/bin/node`，它對「跑的是哪一份」一點資訊都沒有，所以只有
-`running_script`，或者 `running_exe` 真的對得上這個工具自己的安裝路徑，才算說出了正在跑的是哪
-一個檔案；對不上的 exe 算「說不出來」，不算「另一個檔案」——把一個解譯器講成第二份安裝，會叫人
-去收掉一個不存在的檔案。「沒有找到在跑它的 process」也不講成「它沒在跑」：agent 把「讀不到
-/proc」「視野被限制」「掃過了真的沒有」只編成一句散文，而掃字串判狀態是禁止的。
-
-版號可以是它自己講的，也可以是從 `package.json` 讀的；後者要說清楚不是它本人講的，因為工
-具壞掉的時候檔案上那個版號會跟真正跑起來的版本不一樣。分母超過 2,000 台或回報超過 200 個
-工具時拒絕回一份少算的清查，跟註冊報告同一條理由。這份報告讀的是每一台最新的那一筆，而保
-留期的 prune 永遠留著每一組 `(machine_id, kind, subject)` 的最新一列，所以它的保留期交代是
-`newest_kept`，不是 `unbounded`，也不是一般的 retention 窗。
-
-每機安裝狀態由 `/reports/install`、`/reports/install.csv`、`GET /v1/operator/install-report` 與
-`clawctl-hub report install` 共用 `operator.Service.InstallReport`。它回答「我叫這一台裝的那一
-個，跟我在它上面看到的一不一樣」，比的是兩件 Hub 自己知道的事：帳本上最後一筆安裝意圖，跟
-這台最新一筆工具觀測。
-
-⚠⚠ 「這台最後被指派裝什麼」不是「這台自己那一筆」。部署一律是 channel scope，所以一台機器
-收到的東西多半根本沒有 machine scope 的那一列。正確答案是 `machine:<id>` 與 `channel:<它的
-channel>` 兩個 scope 合起來、revision 最大的那一筆——而這件事成立是因為 `createDesiredStateTx`
-的計數器 key 是 `resourceKind+":"+resourceID`，**是資源不是 scope**，同一個資源在整個機隊上共用
-一條號碼帶。agent 用來擋跨 scope 降版的 `MaxSeen` 走的就是這條規則，所以這一頁跟機器實際收到
-的那一筆不可能不一致。只查 channel 或只查 machine 都會得到一份看起來很乾淨但是錯的報告：第
-一次量的時候只查了 channel，結論是「5 台裡有 4 台沒有安裝意圖」，兩個 scope 一起查才看到 4 台
-其實都有、而且 3 台完全對得上。
-
-⚠ 這條資源號碼帶上的每個 revision 必須唯一。`createDesiredStateTx` 配號後、寫入前會檢查相同
-`(resource_kind, resource_id, revision)` 是否已存在；schema 的
-`ux_desired_state_resource_revision` unique index 另作 backstop，連繞過共用 writer 的寫入也不能製造
-同號歧義。帳本若在索引建立前已經有碰撞，這個 Hub 會拒絕開啟，不刪列、不選 winner，也不改
-counter。同一個號碼若對應兩筆不同的 `desired_state`，agent 的 `MaxSeen` 與 receipt replay 都會失去
-唯一可判讀的 authority。
-
-⚠ `{"kind":"noop"}` 的診斷單不是安裝意圖。`validateDeploymentMaterial` 本來就不把它當可部署的
-材料，而實測機隊上 22 筆 machine scope 有 12 筆是 noop、四台的**最後**一筆 machine scope 全是
-noop。所以 `FleetInstallIntents` 在標記「這個 scope 已經看過了」**之前**就先丟掉 noop，否則一張
-診斷單會把它前面那一筆真的指派整個擦掉，畫面會說這台從來沒有被指派過。
-
-⚠ 一格有十種互斥且窮盡的狀態，全部是正面陳述：指派的跟看到的一樣／指派的比看到的新／指派的
-比看到的舊／比不出來／指派的那一筆沒講版號／裝了問不到版號／指派了這台上沒有／指派了看不到
-這個東西／指派了這台沒回報過／沒有被指派過。中間那五種都是「對不起來」，但它們要人做的事完
-全不同——去看那一筆指派的內容、去看這台為什麼答不出版號、去看這個資源的工作單、去看這台回
-報了什麼、去看 agent 有沒有在回報——所以它們維持五個不同的答案，不併成一個「未知」。「沒有
-被指派過」是自己的一種狀態，不是空白：畫面上的空白會被讀成「查不到」，而這裡的事實是「還沒
-有人叫它裝」。
-
-⚠⚠ 「指派的比看到的舊」不是失敗，也不准被講成落後或裝失敗。hub-01 上真的跑著比它的指派新
-的那一版，因為四台機器都從 `releases/<ver>/` 起動，而那條路不經過部署。這個 Hub 看不到指派以
-外的安裝路徑，所以那句限制隨報告一起送出（`InstallReportCaveat`），網頁、terminal、CSV 與 JSON
-都印：少了那句話，一列「指派的比看到的舊」會被讀成有人亂動這台，而下一步會變成回滾一台好機
-器。這一格的下一步是「決定哪一邊是對的」，不是「修好它」。
-
-⚠⚠ 那句限制擋得住「有人從別的路徑裝了東西」，擋不住「我量的那個版號根本不是正在跑的那一
-份」。所以這台回報說它上面有的那幾格再答第二個問題：`InstallRow.Runtime` 帶著軟體清查那一份
-`ToolRuntimeOf` 的同一個判準與同一組句子（`other_file`／`gone_file`／`same_file`／
-`unattributed`／`idle`／`unstated`），以及量版號的那個檔案與正在跑的那個檔案。只有 `other_file`
-與 `gone_file` 算進 `Misattributed`／`MisattributedOn`（`ToolRuntimeMisattributed`）：把「說不出
-來」也算進去，機隊上每一格都會變成待辦事項，然後沒有人再看這個數字。
-
-⚠⚠ 這個數字在那一行字與下一步上都**排在「指派的跟看到的不一樣」前面**。正式庫 2026-09-12 的
-hub-01 就是那一格——版號量在 login copy 上，在跑的是 `releases/<ver>/` 那一份——照「指派的比看
-到的舊」動手，第一件事會是把一台其實沒事的機器部署回舊版。而它跟 `MatchingOn`／`DifferingOn`
-是**兩個獨立的軸，不是它們的一部分**：一台「指派的跟看到的一樣」也可以是量在一個已經被 unlink
-的檔案上（正式庫上 agent-02 的 `agy` 就是），而那一格看起來最安全。用戶端那一邊逐格重數，而且
-那幾個檔案名要對得起來：`other_file` 兩邊必須真的是兩個檔案（`SameToolFile`），說得出正在跑的
-是哪一個檔案的那三種一定要講出來、說不出來的那三種一定要留白。
-
-⚠ 版號比大小與軟體清查共用同一個點分數字比較器，理由一樣：字串比會說 1.0.3 比 1.0.13 新。觀
-測到的版號可以是它自己講的，也可以是從 `package.json` 讀的，後者在每一個平面都標示出處。分母
-是名冊上沒有退役的台數，跟註冊報告與軟體清查共用同一份投影；超過 2,000 台或超過 200 個資源時
-拒絕回一份少算的報告。`desired_state` 不在 prune 的五張表裡，所以指派那一側沒有保留期問題；觀
-測那一側跟軟體清查一樣是 `newest_kept`。
-
-發佈與指派由 `/reports/profile`、`/reports/profile.csv`、`GET /v1/operator/profile-report` 與
-`clawctl-hub report profile` 共用 `operator.Service.ProfileReport`。它回答「這份 profile 發佈了，
-然後呢」。
-
-⚠⚠ 每機安裝狀態的分母是機器，所以一份一台都沒指派的 profile 在那一頁上完全不存在。
-這一頁的分母是**已發佈的 revision**，它存在的唯一理由就是把那幾列畫出來。正式庫
-2026-09-12 的形狀：`machine_profiles` 1 列（`openclaw-standard` rev 1，點名 openclaw
-2026.9.2），`machine_profile_assignments` 0 列，`desired_state` 22 列裡一列都沒提過
-2026.9.2，五台在籍機器裡回報 openclaw 的那四台分別是 2026.6.10／2026.6.6／2026.5.26／
-2026.5.20。所以正式庫上唯一那一列會是「發佈了一台都沒指派」，它點名的那一個套件版本會是
-「沒有指派過也沒有看到過」——而在每機安裝狀態上，這件事一個字都看不到。
-
-⚠ 一份已發佈的 revision 有四種互斥且窮盡的狀態：機隊上有機器穿著這一版／只有已退役的
-機器身上還是這一版／這個 profile 已經發佈到更新的版本／發佈了一台都沒指派。後兩種刻意
-分開——沒有人穿而有更新的 revision 是舊版本的預期樣子，沒有人穿而它就是最新的那一版才是
-發現。它點名的每一個（套件, 版本）另有四種：指派過也看得到／指派過但沒有一台回報它／
-沒有指派過但看得到／沒有指派過也沒有看到過。「指派過沒有」與「看到過沒有」是兩個獨立的
-軸，合成一個「有沒有」會把兩個相反的發現寫進同一格：前者是工作單那一側的事，後者是有人
-從指派以外的路徑裝上去的。
-
-⚠⚠ `SeenOn` 只回答機器上有沒有那個版號的檔案，不能回答那是不是正在跑的那一份。
-`SeenMisattributedOn` 因此另數 `SeenOn` 裡由共用 `ToolRuntimeOf` 判成 `other_file` 或
-`gone_file` 的台數；那些機器**照樣算進 `SeenOn`**，因為檔案確實裝上去了。把它們扣掉會把一份
-已經裝上去的 profile 寫成「沒有一台回報它」，接著叫人再指派一次。它也不是第五種套件狀態：
-「這個 Hub 指派過沒有」與「看到的版號量的是哪一份」是兩個獨立的問題；塞回狀態會把四種狀態
-拆成八種。整份報告的 `SeenMisattributed` 數的是「一份 revision × 一個套件版本」的格數，不是
-台數；同一台機器可以出現在多份 profile 的同版套件裡。用戶端逐格重數這個總數，並拒收
-`SeenMisattributedOn > SeenOn` 的回應。
-
-⚠⚠ 「這個 Hub 指派過這一版沒有」讀的是整條 `desired_state` 的歷史
-（`FleetIntentVersions`），不是現行意圖。現行意圖只回每個 scope 每個資源的最後一筆，拿它
-回答過去式的問題，會讓一版指派過後來被蓋掉的套件顯示成從來沒有指派過。沒講版號的意圖不算
-一版——一筆「指派過但沒說哪一版」回答不了「有沒有指派過這一版」。
-
-⚠ 分母與註冊報告、每機安裝狀態共用同一份名冊投影。退役機器的觀測不算「機隊上看得到」，
-但它身上的指派照樣列出來。這個 Hub 沒有上游版本來源，所以它不講「那一版是不是最新」，
-那句限制隨報告一起送出（`ProfileReportCaveat`），網頁、CSV 與 JSON 都印。匯出的一列是
-「一份已發佈的 revision × 它點名的一個套件版本」，不是一台機器一列——後者會讓一份一台都
-沒指派的 profile 在檔案裡一列都沒有，而 0 列跟「這份 profile 不存在」在試算表裡長得一模
-一樣。
-
-一格的版號講的是哪一份安裝，由 `operator.ToolRuntimeOf` 回答。它讀的是同一筆工具觀測，
-不多讀任何東西。
-
-⚠⚠ 正式機隊 2026-09-12 的形狀：四台在籍機器上 openclaw 各有**兩份**安裝。Hub 量版號的是
-人 PATH 上那一份（`path_source=login`），而真正活著的 process 跑的是
-`~/.local/share/clawctl/openclaw/releases/<ver>/…` 那一份——部署放進 `releases/<ver>/`、把
-unit 指過去，**刻意不碰**人 PATH 上那一份，所以兩份會一直並存。今天兩份的版號剛好一樣，
-所以畫面是對的，那是巧合不是保證：任何人 `npm i -g openclaw@新版`，畫面立刻變成新版而實際
-在跑的還是舊 release，每機安裝狀態會說「指派的比看到的舊」，然後有人會去回滾一台其實沒事的
-機器。同一份量測裡 24 格 (機器, 工具) **沒有一格**說得出「我量版號的那個檔案就是正在跑的那
-個檔案」：4 格是另一個檔案或已經被刪掉的檔案、4 格說不出正在跑的是哪一個、16 格沒有找到在
-跑它的 process。
-
-⚠ 六種互斥且窮盡，全部是正面陳述：量版號的那一份就是正在跑的那一份／正在跑的是另一個檔案／
-正在跑的那個檔案已經不在磁碟上／有 process 但說不出跑的是哪一個檔案／沒有找到在跑它的
-process／這一筆觀測沒有講 process 的事。後三種刻意分開——第一種是關於這台機器的事實，第二種
-是「我掃過了」，第三種是「它什麼都沒說」，而把它們併成一個「對不上」會讓唯一要人動手的那一
-種被埋在一堆「我不知道」裡。兩個檔案的路徑隨狀態一起出去：一句「正在跑的是另一個檔案」沒有
-講出是哪兩個檔案的時候，讀的人不知道該去收掉哪一份。「量的那一份」是解開 symlink 之後那個真
-的檔案，不是 PATH 上那個名字——兩個指向同一個檔案的 symlink 不是兩份安裝，而要收掉的是檔案。
-
-⚠⚠ `running_exe` 對 node CLI 一律是 `/usr/bin/node`，它對「跑的是哪一份」一點資訊都沒有。
-所以只有 `running_script`，或者 `running_exe` 真的對得上這個工具自己的安裝路徑，才算說出了
-正在跑的是哪一個檔案；對不上的 exe 算「說不出來」，不算「另一個檔案」。把一個解譯器講成
-「這台上的第二份安裝」，下一步會是去找一個不存在的檔案。同理，說不出來的時候那個路徑欄位要
-留白——一個填著 `/usr/bin/node` 的「正在跑的檔案」會被引用。⚠ 已經被 unlink 的檔案是例外：
-那是 `/proc` 講的事實，跟認不認得出是哪一份無關，所以它自己一種狀態，不因為對不上安裝路徑就
-被降級成「說不出來」。
-
-⚠⚠ agent 那一側的「找不到 process」其實是三種事實（讀不到 `/proc`／`/proc` 視野被限制／掃過
-了真的沒有），而它們今天**只以句子的形式**存在（`probe.go` 的 `RunningReason`）。Hub 不准掃那
-句話來判狀態（地基二），所以這一格對三種都講同一句「沒有找到在跑它的 process」，而那一句不准
-升級成「它沒在跑」——後者是一個 Hub 現在證明不了的斷言，而且那三種裡有兩種的意思是「我看不
-見」。要分開它們得由 agent 多講一個結構化欄位，那是自己的一刀。
-
-⚠ 這一段**不**回答「哪一份是 Hub 放的」。那句話需要 Hub 知道自己的安裝版面，而 agent 現在沒有
-把「這個檔案在我的 release 目錄底下」講進觀測裡；由 Hub 去比對路徑長相等於猜。接管（把
-unmanaged 的那一份收成 managed）要等那個欄位，而且「都變 managed」是一個會重算的狀態不是一次
-性遷移——人隨時可以 `npm i -g` 裝回來，一張「已遷移」的清單三天後就開始說謊。
-
-每日早報預覽由 `GET /v1/operator/daily-report` 與 `clawctl-hub report` 共用 running Hub 的
-`buildReport`。正常 CLI 不再自行開 SQLite：它從 explicit URL、環境或 `operator.json` 發現 Hub，
-discovery 失敗就失敗，不回退本機 DB。因此預覽讀到的是 service process 已載入的 expectations、
-釘住的 public URL 與還原演練章，而不是另一個 shell process 重建的一個相似世界。
-
-⚠⚠ 這個 GET 只產生「現在會生成的本文」，不呼叫 `deliver`，也不寫 notification receipt；讀一次
-不能吃掉今天尚未送出的早報。窗以 `since_seconds` 表達，預設 24 小時、最短 1 秒、最長 30 天，
-回應同時帶 Hub 的整秒 `evaluated_at`、`since` 與 `window_seconds`。官方 client 要自己重算三者，
-並拒收超過 64 KiB、沒有結尾換行或帶終端控制／格式字元的本文。明示 `--db` 的相容路徑只在 Hub
-完全停止時可用，沿用 upgrade→writer locks、ledger identity、maintenance 與 exact unit stopped proof，
-並要求 shell expectations 與 Hub 最後發布的 workload policy identity 相同；它不是正常 transport。
-
-### 5.1 UI 覆蓋規則
-
-每一個 operator API operation 都要同時具備：
-
-- 可發現的 UI 入口；
-- preview/impact/不可逆警告；
-- operation、target、actor、time、request digest 與結果的 audit；
-- 同一頁可追 executor 與另一 failure domain 的 verifier evidence；
-- 錯誤時的 retry、abandon 或 manual-intervention 路徑；
-- 對應 CLI client，供 automation 與 break-glass 使用。
-
-高風險操作不是藏回 CLI，而是在 UI 加權限、typed confirmation、preview 與 maintenance mode。
-
-Verifier 註冊／撤銷六條 route 目前只有 JSON API 與 CLI，沒有導覽入口。第一個 verifier
-（agent-03 的 fleet-peer runner）已經上線，所以這六條 route 不再是例外，而是待補的 UI parity 缺口。
-
-### 5.2 寫入共同條件
-
-所有 mutation 必須有：
-
-- `Idempotency-Key` 與 canonical body digest；同 key 不同 body 回 conflict；
-- preview 產生的 `preview_digest`；targets/policy 改變時執行回 precondition failed；
-- 全鏈路 `correlation_id`、per-target `attempt_id` 與 executor job ID；
-- request actor、來源（UI/CLI/automation）、Hub receipt time 與 audit event；
-- optimistic concurrency / revision guard；
-- 一次性 secret 只在 fresh response 出現一次，replay 完全不含該欄位（不是遮罩，是欄位不存在），
-  且只提供「撤銷後重建」這一條復原路徑，沒有 reissue；
-- 明確 timeout、cancel、retry 與 fencing 語意。
-
-### 5.3 證據共同欄位
-
-每份 verification evidence 至少包含：
-
-- `evidence_id`（可去重）、`operation_id`、`attempt_id`、`target_id`；
-- `producer_id`、producer type、evidence role（executor / verifier）、adapter/version 與 credential scope；
-  獨立證據的 producer 另存 verifier ID、kind、display name、failure domain 與撤銷狀態；
-- expected value、observed value、artifact/config digest；
-- target observed time、Hub received time、freshness limit；
-- rule ID/version、command/probe identity、exit code 與受限輸出摘要；
-- verdict (`pass` / `fail` / `unknown`) 與 failure class。
-
-同一 sequence number 若 body digest 不同必須拒絕為 replay conflict；不能靜默保留第一份。
-
-## 6. 上游與自寫邊界
-
-| 能力 | System of record | clawctl 保存什麼 |
+The target structure is `UI adapter → operator application service ← HTTP API ← CLI`. Adapters then connect the same service to AWX/AAP, the agent protocol, and the database. The web BFF does not need to make an HTTP round trip to itself, but it must not write its own validation or business logic. The CLI's normal mode must really go through the HTTP API, so that the transport contract is tested. Except for explicit stopped-service recovery, no normal workflow may change SQLite directly.
+
+In this round, the Machines read slice follows this structure and provides `GET /v1/operator/machines` and
+`GET /v1/operator/machines/{id}`. Web SSR shares the same in-process operator service directly
+and does not hairpin to its own HTTP endpoint. The CLI `machines` normal mode goes over HTTP by default with deterministic discovery.
+Only an explicit `--db` enters stopped-service break-glass. The JSON is built from an explicit allowlist DTO
+and never serializes the Store model directly. The fleet list still does not output a free-form judgement reason or the version the agent reports about itself.
+Detail v7 uses an explicit disclosure to publish the Hub judgement, bounded finding messages, expectation display definitions, artifact/event evidence, agent version, host identity, resources, check-ins, and state history.
+A direct read must first prove that the workload policy the shell loaded matches the identity the Hub last published. List v2 supports
+exact machine/display, state/lifecycle/reporting/channel filters, a 1..100 limit, and an opaque cursor.
+The cursor is bound to the filters and to the registry creation ceiling of the first page. Later pages exclude newly created machines, but the health,
+channel, retire/unretire, and membership of existing machines stay live. Health evidence on each page is capped at the Hub receive time of that response's
+`evaluated_at`. It is not a snapshot across queries or tables. A cursor must be discarded after a restore, a `VACUUM`, or
+stopped maintenance. The list has reached parity. Detail v7's judgement, expectations/artifact/events, monitor, identity/resources,
+bounded 24-hour check-ins, bounded state history, and non-expiring identity hints are all typed, and so are MachineEvidence v6's
+OpenClaw/CLI, credentials, occupancy, systemd metadata, and run-summary/journal. Detail v3 fixed
+received_at as the liveness clock. It keeps sent_at/measured_at but does not trust them as liveness coordinates. Host identity and the Tailscale IP
+are explicitly included. Expectations keep three states (unconfigured/read-failed/no-applicable) and at most 50 display definitions.
+Artifact and event observations keep observed/decoded/invalid/read-failed, two clocks, and bounded counts. The artifact
+freshness probe does not read content and does not stand for a work outcome. The operator declares event failure types. The observer parses only structured
+enum fields and does not scan free text for keywords, and raw content never enters the DTO. Config-path-only fields and parser fields are excluded. The artifact
+path and why/error are bounded display text. They may contain paths and are not scanned for paths or secrets. BAT connect coordinates and pending enrollment are explicitly excluded. The Hub derives
+the judgement, but its input may contain machine evidence that was not independently verified. An active judgement must agree with the fleet state. A retired
+judgement keeps its diagnosis with `affects_fleet_state=false`. The judgement reason, up to 100 finding messages, and the state-history
+reason are bounded display text only. They are not parsed and not scanned for paths or secrets, so the text may keep embedded paths. Known dedicated secret fields
+are excluded by the DTO structure. The pending ticket HTML reads the existing typed operator contract. The BAT HTML reads the coordinate-bearing `MachineConnect` v1 BFF projection. The machine detail HTML no longer has a raw Store bridge.
+Machine detail does not yet wire the verifier's target-side actual-state evidence into a section of its own, so detail
+as a whole is still marked `△`. Jobs and stable promotion already use the independent verifier.
+
+Machine evidence v6 is shared by the HTML detail, `GET /v1/operator/machines/{id}/evidence`, and
+`machines evidence` through `operator.Service.MachineEvidence`. ⚠ Since v5, systemd units have
+`measured`/`reason`, which separate "systemctl could not be asked" from "systemctl says this unit does not exist". Since v6,
+CLI tools have `process_scan` (`complete`/`restricted`/`unavailable`, where an empty string means an
+old agent that does not send this field yet). It makes "did this round's process scan itself finish" a typed value instead of a sentence.
+`process_scan` is a closed enum string, in the same class as `path_source`/`daemon_reach`, and it is not in the evidence text
+policy table. A strict client rejects the whole document on a value it does not know. ⚠ Never write `present ⇒ process_scan == complete`.
+A PATH hit sets `present=true` regardless of what `/proc` can see. The systemd observation and the journal both have
+the observer agent under the machine bearer as their producer, but they are still different evidence types. Systemd publishes only the bounded
+unit/name, present, active/sub state, active-enter, restart count, and the agent/Hub clocks. The volatile MainPID
+is excluded by the Store DTO structure itself. `systemd_state_is_work_outcome=false`, so active/running must never be taken as work success.
+The producer of the run summary is OpenClaw.
+OpenClaw first writes it into its own sqlite, and the observer agent then relays it under the machine bearer. The producer of the journal is the
+observer agent, which reads it from `journalctl`. The Hub verifies neither part independently, so the DTO fixes
+`independent_verifier=false`. It also uses two booleans to keep apart the facts that the journal already had secret-shape redaction on the agent side and that the summary has no
+redaction step at all. All free text may only get an invalid UTF-8/control/Cf scrub and per-field byte
+truncation. It must never be parsed, scanned for keywords, or used to derive state or outcome.
+
+OpenClaw observations and CLI tool rows are also produced by the observer agent under the machine bearer. The DTO keeps
+the version sources separate (CLI/gateway/upstream/running/package JSON and others) along with `version_sources_disagree`. The Hub does not pick one source to pose as the
+canonical version. An unsupported `version_raw` is bounded block text that is only displayed, never parsed. Dedicated host paths for the unit/binary/runtime/
+release/DB and process PIDs do not exist in the Store/API DTO. Only existence, counts, writability, restarts,
+the clocks of each part, and the `same|different` relationship that the agent first derived from the path coordinates are published. These relationships are not paths the Hub
+rebuilt. The bounded reason/raw text is also not scanned or masked for paths, PIDs, or secrets, and the contract must state this limit.
+
+Credential rows are also produced by the observer agent under the machine bearer. The status keeps six enum words and the verification
+method. `configured` means only that the expiry time in the local file has not passed. It is not session validity. The DTO keeps the bounded note/error,
+the file/refresh/expiry clocks, the Hub observation clocks, and an append-only refresh history. For the active account it returns only
+`active_account_selected`/count, never an identifier. Tokens, hashes, and other secret-bearing fields do not exist in the Store/API DTO.
+A peer with the same provider only proves that another device once renewed automatically. It does not prove that the two devices hold the same ticket, and each row lists at most six peers.
+
+Occupancy rows aggregate only rounds that really finished, from the Hub's append-only `ticket_occupancy_observation`. They do not read processes or credential files.
+The OpenClaw task log is the producer, the observer agent is the relay, and the Hub is the aggregator. provider/source keep the upstream text as it is, without normalizing,
+and errors are only counted, not classified. The profile ID, session/occupant evidence, job/model, tokens, and the raw error never enter the DTO. Each
+provider/source lists at most six agents and returns an exact total/truncated. The latest OpenClaw DB scan also lists
+`rows_seen`/`rows_without_provider` and the agent/Hub clocks. When the format cannot be trusted, it uses `observation_invalid` and never fills the gap with a guess.
+
+This DTO fixes four meanings that must not be merged. (1) `lines_are_lower_bound` means the agent hit the source line cap, while
+`EvidenceText.truncated` means the Hub hit that field's byte cap. (2) `read_failed=true` plus `err` means nothing was heard, which differs from
+a quiet source that was read successfully with `lines=0`. (3) `units_without_journal` means this round did not collect it, not that it was quiet. Bytes that arrived
+but whose payload cannot be decoded are counted separately as `undecodable`. (4) OpenClaw `status=ok` means only that the round ended and produced text. The DTO fixes
+`status_is_outcome=false` and `terminal_outcome_recorded=false`. The existence of the OpenClaw observation and of the DB section
+is tracked separately with `observed`/`db_observed`, and every list returns a truthful pre-limit total/truncated.
+
+Devices > Lifecycle uses the same structure. `GET /v1/operator/machines/{id}/lifecycle`,
+`POST /v1/operator/machines/{id}/lifecycle-preview`, and
+`PUT /v1/operator/machines/{id}/lifecycle` share `operator.Service` and the one canonical Store
+writer. The web console enters the preview/confirm page from machine detail. The old
+retire/unretire POST stays only as a stable adapter to the same apply. The CLI `machine lifecycle` normal mode goes over HTTP with
+deterministic discovery. Only an explicit `--db` can call the same service directly, and only when the Hub is fully stopped.
+The read returns `active|retired`, a separate `lifecycle_revision` / `ETag`, the denominator, the channel, whether a
+credential and a pending ticket are kept, and whether verification and redemption are allowed right now. It never returns the legacy `expected` or a secret/hash.
+The preview binds these impacts, the exact revision, and the number of non-terminal jobs. It also returns
+`open_agent_session_count`, which only means the number of terminal sessions open on this device at preview time. That number never enters the
+impact, the preview digest, the apply response, or the immutable receipt, so a device being retired cannot make the
+preview stale by opening and closing sessions. active→retired is refused with the `nonterminal_jobs` blocker when any non-terminal job exists,
+because the agent loses authentication as soon as the device is retired.
+
+Retire blocks machine bearer authentication and redemption of an unexpired pending enrollment ticket, and it ends the
+terminal sessions that are still open at apply time. The number shown in the preview does not promise that exactly that many sessions end at apply time. Retire keeps the
+registry row, history, channel, credential, and ticket. So restoring to active is also a high-risk change. The kept
+bearer may pass authentication again at once, and an unexpired ticket may be redeemed again. Both directions require
+a reason, exact display-name confirmation, a preview digest, the expected lifecycle revision, and an
+`Idempotency-Key`. A real transition commits the projection/revision, an append-only lifecycle event, the immutable
+receipt, and the original structured audit in one transaction. A no-op leaves only the receipt/audit, does not increase the revision,
+and creates no event. Both successful and refused replays use the original verdict and do not reinterpret later state. This
+contract has Store/service/API/strict-client/Web/CLI contract tests, and `c91695b` passed live acceptance (the real-device record is a private working note and is not in this public repository).
+
+Renaming in Devices is a mutation of the **Hub registry display name**, not of the remote hostname.
+`POST /v1/operator/machines/{id}/display-name-preview` and
+`PUT /v1/operator/machines/{id}/display-name` lock the target by its immutable machine ID. The preview digest
+also binds the current name, the new name, and the fixed impact, and the apply requires the operator to type the current name exactly. If the current name changed before the apply,
+the apply is refused as a stale preview or a confirmation mismatch. The new present state is never reinterpreted as the old decision.
+
+⚠⚠ The display name is also the match key for expectation rules and the metadata of unredeemed enrollment tickets.
+So after a successful rename, name-based expectations naturally match the new name. The Web, CLI, and JSON
+previews must say so. The labels of all unredeemed tickets bound to the same machine ID are updated in the same transaction,
+and neither the token plaintext nor its hash changes. Otherwise the existing redemption path would refuse them because the ticket name would not match the registry name.
+If any one of the registry name, the pending-ticket labels, the immutable idempotency receipt, or the structured audit is missing, the whole write
+rolls back. The machine ID, machine bearer, agent, device hostname, channel, and active/retired lifecycle
+all stay unchanged. Both active and retired registry rows can be renamed.
+
+Editing registry notes in Devices is another Hub-only mutation. Notes live only in
+`machine_registry.notes`. They never become machine configuration, never dispatch a job, and never require the agent
+to report back. The preview digest binds the immutable machine ID, the current display name, the old notes, the new notes, and
+the fixed impact. The apply also requires exact current-name confirmation, a reason, and an `Idempotency-Key`, and it uses a CAS on the
+old notes to block concurrent updates. An empty string is an explicit intent to clear. The CLI must not read a missing `--set`
+as a clear. Both active and retired rows can be updated.
+
+⚠⚠ Notes are free text written by people. The audit and the immutable idempotency receipt must prove who updated or cleared them, when, and why,
+but they must not copy the notes' content. The receipt stores only whether notes existed before and after the change.
+The audit detail stores only the named action and the unchanging impact. The canonical request digest still binds the exact content,
+so reusing a key with different content conflicts, and a successful replay does not need the free text in a permanent receipt.
+
+The Jobs read slice follows the same `UI adapter → operator service ← HTTP API ← CLI` structure. It adds
+`GET /v1/operator/jobs`, `GET /v1/operator/jobs/{id}`, and the global HTML `GET /jobs`. Web SSR
+shares the in-process service. `job list`/`job show` go over HTTP with deterministic discovery by default, and only
+an explicit `--db` can enter the stopped-service fence. The list cursor binds the filters and the per-traversal
+creation ceiling of the first page, so later pages never include jobs inserted after it. This is still a **creation-ceiling live keyset**,
+not a snapshot. The state, lease, and event/verification counts of existing rows can change between pages, and state-filtered
+membership can also move across pages. A cursor applies only to a continuous traversal within the same ledger generation. After stopped
+maintenance, a restore, or a manual `VACUUM`, discard the old cursor and start again from the first page, because the hidden rowid
+is not a durable generation token.
+
+Operator JSON uses a separate safe projection. desired returns only identity/scope/resource metadata, event
+returns only sequence/phase/time, and verification returns only limited result metadata. The desired spec, raw event payload,
+verifier command, stdout/stderr, free-form detail, and lease token are always omitted, and the safe Store query
+does not select raw content columns. Writes of agent event payloads and verification excerpts are capped at 64 KiB, and verification
+commands at 16 KiB. HTML job detail no longer has a raw Store-model bridge. The desired spec, the verifier
+rule/command/output, and the rejection code/detail decoded from the raw event payload are disclosed by the `schema_version=6` typed evidence DTO of `operator.Service.JobEvidence`
+(scrubbed, each field truncated to its self-reported `max_bytes`, with bytes/truncated/issues, and 1..100 items per part).
+`GET /v1/operator/jobs/{id}/evidence` (exact `view`) and `job evidence` return the same document. The raw payload returns only its byte count.
+The producer of events and rejections is either the machine's executor agent (under the machine bearer lease) or the Hub scheduler,
+which produces `DEPENDENCY_FAILED` from the dependency graph. Agent callbacks do not accept this Hub-only code.
+New event/verification rows atomically store the producer ID/kind, role, authority, and row provenance. Verification also stores
+`provenance_recorded=true` and the Hub received_at. The migration does not invent a receive time for legacy rows, which keep
+`provenance_recorded=false`/`received_at=null`. `MarkSucceededIfVerified` also does not accept verifier-role-only evidence
+in place of executor evidence. The DTO also has an `independent` part (the eight verdicts, the verifier identity, two clocks,
+the Hub-computed `digest_matches_job`/`version_matches_job`, and the expected/observed version).
+`independent_verifier` is computed from the job's number of live producers, not a constant.
+The live ledger already has independent verification from agent-03's `fleet_peer_agent`, produced with a different bearer, on a different host, over a different SSH path.
+Executor provenance is still the original machine bearer, and neither part replaces the other.
+The noop diagnostic is already a canonical operator operation. The Diagnostics web page, two operator JSON mutations,
+and the `job create --kind noop` HTTP CLI share `operator.Service.CreateDiagnosticNoop`. The preview binds the machine
+lifecycle, active-job occupancy, the OpenClaw revision, and the fixed `{"kind":"noop"}` spec. The apply uses a typed
+display name, a reason, the preview digest, and an idempotency key to create the desired state, job, receipt, and audit atomically.
+The per-machine bearer boundary of the agent claim/lease/event/verification/complete/reject callbacks is unchanged.
+
+The ninth remote action in Devices is "sync device data". The noop is not renamed. The first minimal slice only builds a fixed
+`device-sync` v1 executor and a capability handshake. The spec has no command/path/URL/free text, the resource is fixed
+as `device/sync` with `irreversible=false`, and the timeout is 1 to 300 seconds. The agent states
+`device_sync_v1=true` explicitly in its check-in. The Hub stores it bound to that exact check-in and returns a readiness receipt from the same latest check-in. An old agent
+stays null, and the Hub never guesses from a version string. Executor evidence only says the sync request was accepted. Only after the Hub confirms the job's terminal state
+does it schedule the existing observation loop, which does not mean that a new observation has arrived. The public preview/apply and the Devices entry point are not
+built yet, so no such job is created for old agents today. The threat model, recovery, and the gates for turning it on later are in
+[DEVICE-SYNC.md](DEVICE-SYNC.md).
+
+Deployments now use the same structure as well. Safe list/detail, create preview/apply, and the
+preview/apply of continue/retry/abandon are all owned by `operator.Service`. The web console has five submenus: All, Active,
+Paused/Stuck, Finished, and New. The HTML adapter no longer receives the raw spec/created_by.
+The CLI normal mode calls the same 10 JSON operations with deterministic discovery. Only an explicit `--db`
+enters the stopped-service fence and calls the same service directly. Every apply binds a canonical lowercase
+`sha256:` preview digest. An existing deployment also does a CAS on the control revision and on the opened batch, which is at least 1.
+When the control revision is already at its maximum, or is negative in the ledger, no increment is allowed. The deployment, desired state, jobs,
+Hub event, idempotency receipt, and audit commit in one writer transaction. A replay with the same key/body
+uses the original verdict and does not depend again on today's artifact or fleet state. Create apply must list all six planning fields in JSON:
+channel, version, artifact, batch, timeout, and irreversible. A missing or null field,
+or an explicit `0` for batch/timeout, cannot borrow a domain default to get another canonical spelling. The OpenClaw spec artifact and the job template
+digest must match in the writer transaction of the initial create and of every delayed batch opening. A split-authority ledger
+can only finish or abandon and can never grow another job. A successful replay must match the canonical success receipt. It rechecks the
+typed channel/version/deployment confirmation against the original request digest, then checks the complete durable
+deployment/job/target graph and exactly one original success audit. Retry also rechecks the whole terminal, material-coherent
+ancestor lineage. A refused replay checks only the canonical rejection code/detail and exactly one original failed audit.
+Today's deployment or fleet state never changes a historical verdict. A corrupt or orphaned cache is never replayed.
+The `job_id` of an opened target must also be globally unique, and the job's machine/desired/revision must match the
+target/deployment. In the other direction, every job under the deployment's own `desired_id` must link back to exactly one
+matching target of that deployment. The graph also requires that the desired state's channel/resource/revision identity
+still matches the deployment, that every target machine still exists, that the job state is a known value, and that a terminal state
+has exactly its `terminal_at` evidence. The preview projection and every writer
+transaction that opens a new job or releases an owner recheck all of this. Owner admission also scans every deployment-owned non-terminal job on the same resource.
+Damaged work, legacy work with a wrong link, or work hidden behind a finished row can never get a second execution authority. A delayed batch/Continue, Retry, promotion, or cached-success evidence
+that opens jobs again also checks each linked job's
+artifact digest and OpenClaw spec one by one. A fresh finish-only Continue/Abandon does not depend on material that has been withdrawn. Promotion rechecks
+the stored batch plan for every generation of canary attempt. An old ledger that exceeds the batch-size blast radius can never become evidence for promotion.
+
+A normal HTTP mutation from the CLI must have an fsynced private recovery receipt before apply.
+The receipt binds the complete request, the key, the reason, the CAS pointers, and the one normalized Hub authority.
+`--recovery-file` can only replay the original action exactly as it was and does not accept a different set of request/transport flags.
+The receipt can be deleted only after the whole result is written out. Otherwise it must be kept.
+
+Artifacts/Updates use the same structure. The catalog list is a bounded no-follow metadata inspection,
+and matching bytes may only be called `available_unverified`. Only artifact detail computes the full
+SHA-256 on an already opened descriptor and returns `ready`. Detail and deployment preview/apply share a single-directory hash rate limit and caller cancellation.
+A broken sidecar, an orphan, or a replaced tarball is its own unavailable/invalid evidence
+and cannot wash the whole catalog to zero. The safe projection does not return the filesystem path, the upstream tarball URL, or the fetched-by
+identity. The Updates service combines, at the same evaluation instant, this metadata-only catalog, the channel members,
+the last observed version with the Hub receive time, the latest deployment, the rollout plan, and the stable promotion gate. It does not build a separate
+update writer. A historical observation without a freshness threshold must never be marked current.
+
+Artifact intake accepts only exact `openclaw@semver`, `node-runtime@major.minor.patch`,
+`hermes-agent@major.minor.patch`, `claude-code@major.minor.patch`, `codex@major.minor.patch`, `grok@major.minor.patch`,
+`bat-server@major.minor.patch`, and `antigravity@major.minor.patch`. The OpenClaw production origin is fixed as
+`https://registry.npmjs.org`. Node runtime always reads the official
+`SHASUMS256.txt` from `https://nodejs.org`, pins six archives (Linux/Darwin `.tar.gz` and Windows `.zip`, x64/arm64), and builds a
+deterministic multi-platform bundle. Claude Code always reads the official `manifest.json` from `https://downloads.claude.ai/claude-code-releases`
+and pins six binaries (linux/darwin/windows, amd64/arm64). Codex always reads the official release from
+`https://releases.openai.com/codex/releases/<version>/release.json`, requires
+`tag_name` to be `rust-v<version>`, and pins six
+`codex-package` archives (linux musl, darwin, and windows msvc, each amd64/arm64) and `codex-package_SHA256SUMS`. Hermes always resolves the exact official image tag on Docker Hub, pins the upstream index digest
+and the complete Linux amd64/arm64 OCI descriptor closure, and then builds a deterministic multi-platform OCI bundle.
+Grok always takes the exact `@xai-official/grok` and its six `@xai-official/grok-<os>-<cpu>` platform packages from `https://registry.npmjs.org`.
+BAT Server always reads an exact release of `tony1223/better-agent-terminal` from `https://api.github.com`, refuses drafts and prereleases,
+and takes only the linux amd64/arm64 assets. Antigravity reads six per-platform manifests, each naming only the version upstream publishes now, from
+`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app` and downloads the official files from `https://storage.googleapis.com`.
+A request cannot change the origin, the redirect policy, the proxy, or the max-bytes policy. The proxy comes only from the Hub process's `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY`. The preview fixes the upstream
+identity, and the apply rereads the metadata before a durable enqueue. The private typed source plan is passed as canonical JSON only at the Store/worker
+boundary and never enters a public DTO. The operation, the idempotency receipt, and the original audit share one
+transaction. Before READY, the Hub only cleans up stale temp files and rotates every running authority, and runs no
+upstream I/O. After READY, the single runtime worker first reclaims running work oldest first and then keeps claiming the queue.
+A run token fences progress and terminal writes from an old worker, and an unfinished terminal write is reclaimed safely
+in the next round. CLI HTTP enqueue also first creates an fsynced private recovery receipt with `0700`/`0600`.
+A 5xx or transport ambiguity accepts only a replay of the original request, and a definite 4xx refusal completes the receipt cleanup.
+Queued or running artifact fetches are also part of the rollback compatibility gate, so a durable intent that is still in progress
+is never left to an old binary that does not understand this table or the worker protocol.
+The eight Apps submenus (Overview, OpenClaw, Store, Profiles, Assignments, Artifacts, Fetch, and Operations)
+and their detail/actions all consume these native services. Store/Profile/Assignment share one
+artifact-aware operator service. It builds fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifests from verified material.
+OpenClaw is bound to an exact published Node. OpenClaw and Hermes exclude each other and both belong to the `primary-agent-runtime` exclusive group.
+Profile preview verifies the bytes again. Assignment preview resolves the whole dependency graph, and apply creates the
+dependency-ordered desired states, jobs, edges, idempotency receipt, and audit in one transaction.
+An apply of a different profile creates the next append-only assignment with `supersedes_assignment_id`. The endpoint adapter
+handles the OpenClaw ↔ Hermes stop/disable, enable/start, runtime identity check, and failure recovery.
+The `jobs_enabled` creation gate for profile assignment and the noop diagnostic uses the check-in that is latest in real time
+(instant) after strict RFC3339 parsing, not the `received_at` string that is largest in dictionary order. Parsable offset forms take part
+in the comparison normally. The gate does not use the device-sync contract, which is canonical-strict over the whole history, so old rows that do not affect the result cannot block
+a valid operation on an existing live route. If any `received_at` cannot be parsed, the gate always fails closed, because skipping it could let an older
+enabled row win. Both preview and apply refuse and create no authority row. Preview is still an autocommit
+read, with no new transaction.
+Web, operator JSON, the strict Go client, and the HTTP CLI share the same preview/digest/apply contract. The CLI
+creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
+
+The current production surface is fixed at
+392 operations (34 non-operator + 358 operator; 169 operator JSON + 189 HTML/BFF/CSV/download), and the exact auth tally is
+`view=134`/`operate=34`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+
+The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
+`POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
+Path=/ cookie. The return location must be a single same-site request URI of bounded length with no control or format characters.
+This `view` route opens no Store, leaves no audit, and creates no third language fallback. It is the only
+unsafe `view` route that the startup check allows, and a cross-site POST is still refused before the handler. Without a cookie, the language comes from `Accept-Language`.
+`en` selects English, `zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` select Traditional Chinese, and `zh-CN` and other languages are skipped.
+When none of them match, the language is English. Responses carry `Content-Language` and `Vary: Cookie, Accept-Language`. Both languages cover the
+product bar, workload/resource navigation, breadcrumbs, and the document title. Pages whose main content also follows the request language
+are registered in `localizedTemplates` in `internal/web/locale.go`. Every word on these pages comes from the message catalog in
+`internal/web/locale_catalog.go`, every key has both languages, and tests block text written directly into these
+templates. On other pages, evidence and action copy is still marked explicitly with `lang="zh-Hant"` (pages written only in English and registered in
+`englishTemplates` are marked `lang="en"`), until that page finishes its sentence-by-sentence contract translation and is registered in `localizedTemplates`.
+
+Retention maintenance shares one operator service across the web console, operator JSON, the strict client, and the HTTP-first CLI.
+Status lists the active policy, the revision, and the latest cleanup. The preview fixes the Hub
+evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for five tables,
+and `DELETE N ROWS`. The apply recomputes the same preview, fails closed on a stale scope/revision, and commits the deletion, the per-table retention ledger, the immutable idempotency receipt, and the structured
+audit in one transaction. A zero-row preview creates no apply action. An explicit direct DB still has to pass the stopped-service writer fence.
+
+Audit read is shared by `/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit [list]` through
+`operator.Service.ListAudit`. The output uses an explicit safe allowlist. A malformed time or result is kept as evidence with `null` plus `issues`.
+Invalid UTF-8 and Unicode control/format characters are replaced and listed in `altered_fields`. All exact filters
+and the last writer sequence are bound into the opaque cursor, and the first page also fixes a creation ceiling. `matched_total`
+is the number of matches before denial sampling. By default only the latest 50 `operator-denied` rows of the traversal are included, and only an explicit
+`denials=all` shows them all. This is a live keyset, not a snapshot. Unsafe denials also have a bounded ring of the latest 1000 rows,
+so after a restore, a VACUUM, or a ring deletion, an old cursor cannot be treated as a durable generation token.
+
+The `action` filter and the `unknown_action` mark on a row both come from the canonical action directory in `store`.
+**When you add a new audit action, change the write side and this directory together.** Missing the read side causes no compile error,
+but every row that action writes is marked as evidence the product does not recognize, and no filter can find it
+(`945e198` fixed this for `verification-assign`, and a test now compares the declarations with the directory).
+
+Changes read is shared by `/reports/changes`, `GET /v1/operator/changes`, and
+`clawctl-hub report changes` through `operator.Service.ListChanges`. Registry create/retire/unretire
+and Hub state history are shown transition by transition. Agent observations show only the `(from,to]` endpoint delta
+and explicitly do not claim the sequence of events in between. The default window is 24 hours and the longest is 30 days. All membership and order use the Hub-owned
+receipt/transition time. The agent's `measured_at` is an untrusted coordinate shown separately. The cursor binds the exact filters,
+the window, the evaluation instant, and every append-source/retention ceiling. If retention shifts the traversal, the read
+fails closed with `410`. The Store pushes the exact filters down first, and after filtering, the traversal's `total`/`matched_total` must be
+equal. Kind counts also count only that set. Each read checks at most 250,000 observation window rows, 250,000 malformed timestamps per selected
+source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate
+metadata, and 32 MiB of endpoint payload. Over a limit it returns `422`, when both read slots are full it returns `429`, and after a 10-second
+timeout it returns `503`. The typed safe DTO never serializes the Store payload directly and never outputs hostname/account/path/PID/argv or
+free-form note/error/reason. Non-public credential/CLI/systemd subjects are always masked the same way and cannot be queried.
+The systemd `present` field has three states. `true` means the unit was measured as existing. `false` always comes with `measured=true`
+and means that systemctl answered explicitly that there is no such unit. `null` comes with `measured=false` and means that this round got no answer
+from systemctl (including old agents that do not send `measured` yet), and that cell also outputs no `restarts`.
+⚠ When `present=true`, `measured` is always null. `model.Unit` has no `Present ⇒ Measured`
+invariant, so projecting `measured=false` would turn an old agent's zero value into "not measured". The agent's reason text
+never enters this DTO. When a field or the meaning of a field in the public change DTO changes, `ChangeReadSchemaVersion` must go up
+(it is 2 today). The cursor binds the same constant, so raising it also rejects old cursors and requires a new query.
+Retention, the registry/state transition migration, and malformed or unplaceable timestamp coverage are all part of the response
+contract. A source that the exact filters exclude, and that is therefore not read at all, is listed as `not_applicable`. The current-span
+projection of state can be overwritten within the same second, so Changes reads only the
+append-only transition event ledger that a trigger maintains. An upgrade backfills surviving spans, but it stays partial for same-second values that vanished before the upgrade.
+
+Ticket usage read is shared by `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and
+`clawctl-hub tickets` through `operator.Service.ListTicketsContext`. The query is a transaction snapshot over a fixed
+`[from,to]` of the Hub's `received_at`, 7 days by default and 30 days at most, and it can drill down exactly with a SHA-256 opaque provider reference.
+Before it materializes rows, the Store fixes limits of 250,000 candidate rows and 32 MiB of evidence bytes. The operator DTO then fixes
+100 providers, 50 machines per provider, 50 agents, 5 error variants, and 256-byte identity and 2048-byte
+error text. All text uses the shared scrub/truncation metadata. Finished rounds and successful verification are kept apart, and when the check-in rate is below 80%,
+scheduling eligibility is false. The web console, JSON, terminal, and spreadsheet-safe CSV all read only this typed projection.
+
+Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
+`GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
+`clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
+Eighteen categories of data cover 63 tables that store `machine_id`. Each category says what it keeps, who produced it (device-reported, Hub-judged, or
+operator-entered), whether it contains free text, how long it is kept, and what remains after the device is retired.
+
+⚠ The catalog copies no mapping table of its own. SQLite's `machine_id` column answers which tables hold device data. `pruneJobs` and the verified FK cascade answer
+which tables are cleared by age and which retention period applies. "How long it is kept" reads the retention period currently in force
+on this Hub. `machine_job_capabilities` has no Hub time of its own. It is bound to an exact check-in and is cleared with its parent row,
+so it must not be described as kept forever. A disclosure that keeps its own copy drifts, and the drift looks like the product promising a
+retention period it will not keep. All tables in one category must get the same treatment. A category where half the tables are cleared and half are kept can give only one retention sentence, and that
+sentence is false for one half. So such a category refuses to produce a result instead of picking a side.
+
+The per-device view counts rows, the oldest, and the newest for each category, always on the Hub's own clock. Rows with no Hub time still count toward the row count,
+but they do not enter the oldest/newest and are not placed at any time. The production database really has such rows. Categories that are cleared by age also give
+the clearing boundary computed from the current retention period, and say that the newest row of each group is always kept. The disclosure only reads and never writes. Retiring a device deletes no
+rows. The only thing it changes is that no new row arrives.
+
+The enrollment report is shared by `/reports/enrollment`, `/reports/enrollment.csv`, `GET /v1/operator/enrollment-report`,
+and `clawctl-hub report enrollment` through `operator.Service.EnrollmentReport`. It answers one question: did the devices we agreed
+to manage show up? Opening a ticket means someone explicitly said "I plan to manage this device", and from that moment the row is in the denominator.
+Every row in the registry falls into exactly one stage: managed, took the credential and never came back, waiting for it to arrive, ticket expired unused, no usable ticket, or
+retired. Each stage carries one sentence for "what this is" and one for "what to do next", and the web console, JSON, terminal, and CSV
+say the same sentences.
+
+⚠ This report decides no fact on its own. "Has it checked in" reads the last check-in in the `machineSummariesFrom`
+projection that the fleet list uses. "Has the ticket expired" reads the same SQL predicate that the device page uses,
+`enrollmentTicketExpiredPredicate`. If each computed its own answer, the screen would show the same device with two
+answers on two pages. An `expires_at` that cannot be parsed always counts as expired, the same rule as the redemption path. A device that has checked in but has no redemption time
+cannot happen under the protocol, so it fails the whole report instead of being forced into some stage.
+
+There is only one way out of the denominator: retirement. Neither revoking nor expiring a ticket makes a registry row disappear. "You said you would manage it, but it never came" is part
+of the facts, and hiding it is exactly the shape of the bug where agent-03 was invisible for seven weeks. When the registry cannot be read in full (more than 2,000 rows) or the unused tickets
+cannot be read in full (more than 5,000), both refuse to return an undercounted list, because an undercounted denominator looks like the whole.
+
+⚠⚠ The denominator looks only at the lifecycle. Every row with `retired_at IS NULL` counts, and every row with `retired_at IS NOT NULL` does not.
+The `expected` field that still exists in the old Machines list schema/response takes no part in verdicts, list recounts, the dashboard, the weekly report, or Hub
+host identification. It must not become a second way for a device to leave the denominator quietly. The lifecycle read/preview/apply DTOs have removed that field,
+and new immutable receipts use v2. v1 receipts can still be replayed strictly. Prometheus uses only `clawctl_machines_total` for the
+unretired registry denominator. It no longer outputs `clawctl_machines_expected`, which had the same value but implied a different rule, and Grafana queries only the former.
+
+The enrollment limit is shared by `/machines/enrollment`, `POST /machines/enrollment/limit-preview`,
+`POST /machines/enrollment/limits`, `GET /v1/operator/enrollment-limit`,
+`POST /v1/operator/enrollment-limit/preview`, `POST /v1/operator/enrollment-limit`, and
+`clawctl-hub enrollment-limit` through `operator.Service.EnrollmentLimit`/`PreviewEnrollmentLimit`/
+`SetEnrollmentLimit`. It answers "can this Hub take one more device", and it can change that answer: how many devices are in the registry now,
+what the limit is, how many more can be managed, and what to do to manage more once the limit is reached.
+
+⚠ The device count that the limit uses must equal the enrollment report's denominator, device by device. The two share one SQL predicate,
+`enrollmentDenominatorPredicate`, and one Go projection, instead of each writing its own. If each computed its own count,
+the screen could show "the report says 5" while "the limit says 4", and neither number could tell you which one is right. So revoking a ticket
+or letting it expire never frees a slot. Only retirement does, the same rule as in the report section.
+
+⚠ No limit set is not a limit of 0. A limit of 0 is a value you can really set, and it means that nobody may enroll any more devices. On screen, the two sentences
+mean opposite things. Removing the limit is one upsert that writes `limit_set` as 0, not a deletion of the row. `revision` may only
+move forward, and `revision` is the test for "is what you saw still the current one". A version number that could go backward would
+make a long-expired preview valid again after the limit is set and then removed. Keeping the row also means that "who removed the limit, and why"
+can be answered without searching the audit log. An empty count field must never be read as 0, and the count must never be trimmed with TrimSpace. A field that fixes its own
+input would turn `" 4"` and `"4"` into two requests that look the same but have different canonical request digests.
+
+Changing the limit goes through preview/apply. The preview digest covers "what to change it to", not "how many devices there are now". How many
+devices there are is a fact the fleet changes at any moment, and putting it in the digest would invalidate a perfectly good confirmation whenever a device checks in.
+Staleness is blocked by the `expected_revision` precondition, which is compared exactly on submit. The limit itself does not block a preview. Only
+the actual ticket creation is blocked. That count happens in the same writer transaction as the ticket creation, because creating a ticket adds a registry row.
+
+At the limit, creating a ticket returns `409 ENROLLMENT_LIMIT_REACHED`, not 400. It is a fact about the fleet right now, not a malformed
+request. The same body succeeds after one device is retired or the limit is raised, and a 400 would tell the caller to change a body that is not
+wrong. A stale preview returns `412 ENROLLMENT_LIMIT_PREVIEW_STALE`. Every limit change and every enrollment that the limit blocks
+leaves an audit record, including those blocked before anything is written to the store.
+
+The software inventory is shared by `/reports/software`, `/reports/software.csv`, `GET /v1/operator/software-report`,
+`clawctl-hub report software`, and the **Tool versions** card on the overview, through
+`operator.Service.SoftwareReport`. It answers "what is installed across the fleet, which version each device has, and which devices lack it".
+It reads only the `cli_tool` observations that the Hub already receives and adds no field that asks the agent to say "I did it" on its own.
+
+⚠⚠ The biggest danger in this report is not miscounting but saying too much. This Hub has no upstream version source. It does not know
+the latest version of claude or what openclaw released today. So the only thing it can say is "the newest in this fleet is
+X, and this device has Y", not "this device should upgrade". That second sentence needs a fact we do not have. When the whole fleet
+is two months behind, this report is all green. That is not a bug. It is the limit of what the report can say honestly, and that limit ships
+with the report (`SoftwareReportCaveat`) and is printed on the web page, in the terminal, and in JSON. Without that sentence, an all-green table would
+be read as "everything is up to date".
+
+⚠ A cell has six mutually exclusive and exhaustive states, all stated positively: same as the newest in the fleet, older than the newest in the fleet, cannot
+compare, installed but the version cannot be read, not on this device, and never reported. The last two must stay apart. The first means "this device reported,
+and said it does not have the tool". The second means "this device has never reported this tool". The next steps are completely different. One needs something
+installed, and the other needs someone to look at that device's agent. Merging both into one "no" makes silence look like a known answer.
+The same rule governs the summary line. When no device has a tool installed, the summary may say "none have it" only if every device has reported.
+Otherwise it must give two separate numbers: how many devices do not have it and how many have never reported.
+
+⚠ The denominator is the number of unretired devices in the registry, and it shares the same `machineSummariesFrom` projection as the enrollment report. Devices come from
+the registry, not from observations. Letting observations decide which devices exist would make "the ones that reported" the denominator, and a device that has never
+reported is exactly the one that most needs to be seen. Retired devices do not appear and do not decide "which version is newest". A tool that only a retired
+device ever had is left out entirely. Keeping it would make every device in the fleet "never reported" for that tool, and that row would never turn green,
+even though nobody is missing anything. The tool list is the union of subjects that have appeared in observations, not a hard-coded table (that table lives
+on the agent side).
+
+⚠⚠ Versions are always compared as dot-separated numbers, never as strings. In a real measurement, hub-01's grok reported 1.0.3 and agent-02's reported
+1.0.13. A string comparison would say that 1.0.3 is newer, and the screen would tell someone to downgrade agent-02. If any part is not purely numeric
+(`1.0.3-beta`), the versions cannot be compared. A version that cannot be compared neither takes part in choosing "the newest" nor is described as behind, because
+a guessed "behind" would make someone change a device that is actually fine. Candidates must be sorted before one is chosen. The first version
+ranged over a map directly, so when the map happened to yield the incomparable one first, the whole row's baseline became empty (measured as 1 failure
+in 30 runs), and a light that is wrong now and then gets dismissed as noise.
+
+⚠⚠ A cell has a second axis: does that version describe the copy that is actually running (`operator.ToolRuntimeOf`,
+`schema_version=2`). There are seven mutually exclusive and exhaustive states. The copy whose version was measured is the copy that is running. A different file
+is running. The running file is no longer on disk. A process runs it but cannot say which file it runs. Process detection
+did not finish. No process running it was found. This observation says nothing about processes. The last four must stay apart. "A different file
+is running" is a finding. "Cannot say which file it runs" is a fact about the Hub itself. "Process detection
+did not finish" is this round's measurement boundary (`model.CLITool.ProcessScan` is not `complete`). "No process running
+it was found" can be said only when the scan really finished. ⚠ Old agents do not send `process_scan`, so their cell still lands in
+"not found". Scanning the `running_reason` sentence instead is forbidden here (`docs/PRODUCT.md` Foundation 2), so until the fleet
+finishes upgrading, an empty value can only conservatively keep today's answer. If these were merged into one "does not match", the one case that needs a person to act would be
+buried in a pile of "I don't know". This axis and `shadowed` are two independent axes and must never be combined into one boolean. `shadowed` asks whether
+the PATH a person uses and the PATH the daemon uses resolve to the same file. This axis asks whether the file whose version I measured is the same file that the live
+process is running.
+
+⚠⚠ Measured on 2026-09-12 (5 enrolled devices, 6 tools, 24 cells with observations): 17 cells had something installed, and **not one cell** could say "the file
+whose version I measured is the file that is running". In 4 cells a different file was running (the openclaw on hub-01, agent-02, agent-03, and
+agent-04, each measuring `~/.local/bin/openclaw` (`/usr/bin/openclaw` on agent-02) while running
+`~/.local/share/clawctl/openclaw/releases/<ver>/…/dist/index.js`). In 1 cell the running file was no longer
+on disk (agent-02's agy measured 1.2.2, while the live process ran `agy.1787036247195252617.old`). 3 cells
+could not say which file was running, and 9 cells found no process running it. The two versions of openclaw on the four devices happened to match today,
+so the screen was right. That was luck, not a guarantee. If anyone runs `npm i -g openclaw@<new-version>`, the screen shows the new version at once, while
+the old release is still what actually runs.
+
+⚠ Only "a different file is running" and "the running file is no longer on disk" count toward `misattributed`
+(`ToolRuntimeMisattributed`). "Cannot say" and "no process running it was found" do not. Counting "I don't
+know" as a finding would turn every cell in the fleet into a to-do item, and then nobody would look at this number again. In the measurement, 12 of the 17 cells
+fell into those two states. `misattributed` comes before version mismatch in both the summary line and the next step. The versions in those cells were measured on
+copies that are not running, so comparing them to see "which is newer" compares files that nobody uses, and the version mismatch verdict itself
+cannot be trusted yet. The same sentence is also printed on the **Tool versions** table on the overview. That is the page most people look at, and when a "Tool versions
+match." table describes a set of files that nobody is running, the page becomes a reassuring lie.
+
+⚠ This axis does **not** answer "which copy did the Hub put there". That needs knowledge of the Hub's own install layout, and the agent does not yet
+put "this file is under my release directory" into its observations. Having the Hub match path shapes would be guessing. For a node CLI, `running_exe`
+is always `/usr/bin/node`, which says nothing about which copy is running. So only
+`running_script`, or a `running_exe` that really matches this tool's own install path, counts as saying which
+file is running. An exe that does not match counts as "cannot say", not as "a different file". Calling an interpreter a second install would tell someone
+to remove a file that does not exist. "No process running it was found" is also not stated as "it is not running". The agent encodes "cannot read
+/proc", "restricted view", and "scanned and really found none" as one prose sentence, and judging state by scanning strings is forbidden.
+
+The version can be what the tool says about itself, or it can be read from `package.json`. The latter must say clearly that the tool itself did not say it, because
+when the tool is broken, the version in the file differs from the version that actually runs. When the denominator exceeds 2,000 devices or more than 200
+tools are reported, the report refuses to return an undercounted inventory, for the same reason as the enrollment report. This report reads the newest row for each device, and
+retention pruning always keeps the newest row of every `(machine_id, kind, subject)` group, so its retention disclosure is
+`newest_kept`, not `unbounded`, and not a normal retention window.
+
+The per-device install status is shared by `/reports/install`, `/reports/install.csv`, `GET /v1/operator/install-report`, and
+`clawctl-hub report install` through `operator.Service.InstallReport`. It answers "is what I told this device to install
+the same as what I see on it". It compares two things that the Hub knows itself: the last install intent in the ledger, and
+the device's newest tool observation.
+
+⚠⚠ "What was this device last assigned to install" is not "this device's own row". Deployments are always channel-scoped, so most of what a device
+receives has no machine-scope row at all. The correct answer is the row with the highest revision across the two scopes `machine:<id>` and `channel:<its channel>`
+together. This holds because the counter key of `createDesiredStateTx`
+is `resourceKind+":"+resourceID`, **the resource, not the scope**, so one resource shares one
+number sequence across the whole fleet. The agent's `MaxSeen`, which blocks cross-scope downgrades, follows the same rule, so this page cannot disagree with the row
+that the device actually received. Querying only the channel or only the machine gives a report that looks clean but is wrong. The first
+measurement queried only the channel and concluded that "4 of the 5 devices have no install intent". Querying both scopes together showed that all 4
+did have one, and that 3 matched exactly.
+
+⚠ Every revision on this resource number sequence must be unique. After `createDesiredStateTx` assigns a number and before it writes, it checks whether the same
+`(resource_kind, resource_id, revision)` already exists. The schema's
+`ux_desired_state_resource_revision` unique index is a backstop, so even a write that bypasses the shared writer cannot create
+an ambiguous duplicate number. If the ledger already had a collision before the index was created, this Hub refuses to open. It deletes no rows, picks no winner, and does not change the
+counter. If one number mapped to two different `desired_state` rows, the agent's `MaxSeen` and receipt replay would both lose
+their one readable authority.
+
+⚠ A `{"kind":"noop"}` diagnostic job is not an install intent. `validateDeploymentMaterial` never treated it as deployable
+material, and in the measured fleet, 12 of 22 machine-scope rows were noop, and the **last** machine-scope row on all four devices was
+noop. So `FleetInstallIntents` drops noop **before** it marks "this scope has been seen". Otherwise one
+diagnostic job would erase the real assignment before it, and the screen would say that this device was never assigned anything.
+
+⚠ A cell has ten mutually exclusive and exhaustive states, all stated positively: assigned matches seen, assigned is newer than seen, assigned
+is older than seen, cannot compare, the assigned row states no version, installed but the version cannot be read, assigned but not on this device, assigned but
+this item is not visible, assigned but this device has never reported, and never assigned. The middle five are all "does not line up", but each asks a person to do something
+completely different: look at the content of that assignment, look at why this device cannot report a version, look at the jobs for this resource, look at what this device
+reported, or look at whether the agent is reporting at all. So they stay five different answers and are not merged into one "unknown". "Never
+assigned" is a state of its own, not a blank. A blank on screen is read as "could not look it up", while the fact here is "nobody has told it
+to install anything yet".
+
+⚠⚠ "Assigned is older than seen" is not a failure, and it must never be described as behind or as a failed install. hub-01 really runs a version newer than its assignment,
+because all four devices start from `releases/<ver>/`, and that path does not go through deployment. This Hub cannot see install paths
+outside assignments, so that limit ships with the report (`InstallReportCaveat`) and is printed on the web page, in the terminal, in CSV, and in JSON.
+Without that sentence, a row of "assigned is older than seen" would be read as someone tampering with this device, and the next step would become rolling back a good
+device. The next step for this cell is "decide which side is right", not "fix it".
+
+⚠⚠ That limit catches "someone installed something by another path". It does not catch "the version I measured is not the copy that is running
+at all". So the cells where this device reports that it has the item answer a second question. `InstallRow.Runtime` carries the same rule and the same sentences as the software inventory's
+`ToolRuntimeOf` (`other_file`/`gone_file`/`same_file`/
+`unattributed`/`unscanned`/`idle`/`unstated`), along with the file whose version was measured and the file that is running. Only `other_file`
+and `gone_file` count toward `Misattributed`/`MisattributedOn` (`ToolRuntimeMisattributed`). Counting "cannot
+say" as well would turn every cell in the fleet into a to-do item, and then nobody would look at this number again.
+
+⚠⚠ This number **comes before "assigned differs from seen"** in both the summary line and the next step. On 2026-09-12,
+hub-01 in the production database was exactly that cell. Its version was measured on the login copy, while the `releases/<ver>/` copy was running. Acting on "assigned is older
+than seen" would first deploy a device that is actually fine back to the old version. It is also **an axis independent of `MatchingOn`/`DifferingOn`,
+not part of them**. A cell where "assigned matches seen" can still be measured on a file that has been unlinked
+(agent-02's `agy` in production is one), and that cell looks the safest. The client recounts cell by cell, and
+the file names must line up. For `other_file`, the two sides must really be two files (`SameToolFile`). The three states that can say which
+file is running must state it, and the four states that cannot must stay blank.
+
+⚠ Version comparison shares the same dot-separated numeric comparator as the software inventory, for the same reason: a string comparison would say that 1.0.3 is newer than 1.0.13. The observed
+version can be what the tool says about itself or can be read from `package.json`, and every surface marks the latter's source. The denominator
+is the number of unretired devices in the registry, sharing the same projection as the enrollment report and the software inventory. Beyond 2,000 devices or 200 resources,
+the report refuses to return an undercounted report. `desired_state` is not among the five pruned tables, so the assignment side has no retention problem. The observation
+side is `newest_kept`, like the software inventory.
+
+Published and assigned is shared by `/reports/profile`, `/reports/profile.csv`, `GET /v1/operator/profile-report`, and
+`clawctl-hub report profile` through `operator.Service.ProfileReport`. It answers "this profile was published,
+and then what?"
+
+⚠⚠ The per-device install status uses devices as its denominator, so a profile assigned to no device does not exist on that page at all.
+This page's denominator is **published revisions**, and the only reason it exists is to draw those rows. The shape of the production database
+on 2026-09-12: `machine_profiles` had 1 row (`openclaw-standard` rev 1, naming openclaw
+2026.9.2), `machine_profile_assignments` had 0 rows, none of the 22 rows in `desired_state` mentioned
+2026.9.2, and the four of the five enrolled devices that reported openclaw were on 2026.6.10, 2026.6.6, 2026.5.26, and
+2026.5.20. So the only row in production would be "published and assigned to no device", and the package version it names would be
+"never assigned and never seen". On the per-device install status page, none of this is visible at all.
+
+⚠ A published revision has four mutually exclusive and exhaustive states: devices in the fleet run this revision; only retired
+devices still have this revision; this profile has been published at a newer revision; and published and assigned to no device. The last two are deliberately
+separate. Nobody running it while a newer revision exists is what an old revision should look like. Nobody running it while it is the newest revision is the
+finding. Each (package, version) it names has four more states: assigned and seen; assigned but no device reports it;
+not assigned but seen; and never assigned and never seen. "Was it assigned" and "was it seen" are two independent
+axes. Merging them into one "yes or no" would put two opposite findings in one cell. The first is about jobs, and the second means that someone
+installed it by a path other than assignment.
+
+⚠⚠ `SeenOn` only answers whether a device has a file with that version. It cannot answer whether that file is the copy that is running.
+So `SeenMisattributedOn` separately counts the devices in `SeenOn` that the shared `ToolRuntimeOf` judges as `other_file` or
+`gone_file`. Those devices **still count toward `SeenOn`**, because the file really was installed. Subtracting them would describe a profile
+that is already installed as "no device reports it", and then tell someone to assign it again. It is also not a fifth package state.
+"Has this Hub assigned it" and "which copy did the seen version come from" are two independent questions. Putting it back into the states would split four states
+into eight. The report-wide `SeenMisattributed` counts cells of "one revision × one package version", not
+devices. The same device can appear under the same package version in several profiles. The client recounts this total cell by cell and rejects
+a response with `SeenMisattributedOn > SeenOn`.
+
+⚠⚠ "Has this Hub ever assigned this version" reads the whole `desired_state` history
+(`FleetIntentVersions`), not the current intent. The current intent returns only the last row for each resource in each scope. Using it
+to answer a past-tense question would show a package version that was assigned and later overwritten as never assigned. An intent with no version does not count
+as a version. A row that says "assigned but did not say which version" cannot answer "was this version ever assigned".
+
+⚠ The denominator shares one roster projection with the enrollment report and the per-device install status. Observations from retired devices do not count as
+"seen on the fleet", but the assignments on those devices are still listed. This Hub has no upstream version source, so it does not say "that version is the latest".
+That limit goes out with the report (`ProfileReportCaveat`), and the web page, CSV, and JSON all print it. One exported row is
+"one published revision × one package version it names", not one row per device. One row per device would leave a profile that is assigned to no device
+with no rows at all in the file, and in a spreadsheet 0 rows looks exactly like "this profile does not exist".
+
+Which install a cell's version describes is answered by `operator.ToolRuntimeOf`. It reads the same tool observation
+and nothing more.
+
+⚠⚠ The shape of the production fleet on 2026-09-12: each of the four enrolled devices had **two** openclaw installs. The Hub measured the version of
+the one on the person's PATH (`path_source=login`), while the process that was actually alive ran
+the copy at `~/.local/share/clawctl/openclaw/releases/<ver>/…`. A deployment puts the files in `releases/<ver>/` and points
+the unit there. It **deliberately leaves alone** the copy on the person's PATH, so the two copies always exist side by side. That day both copies had the same version,
+so the screen was right. That was luck, not a guarantee. If anyone runs `npm i -g openclaw@<new-version>`, the screen shows the new version at once while the old release
+keeps running. The per-device install status then says "the assigned version is older than the one seen", and someone rolls back a device
+that is fine. In that same measurement, **not one** of the 24 (device, tool) cells could say "the file I measured the version of is the file that is
+running". 4 cells were another file or a file that had been deleted, 4 could not say which file was running, and 16 found no process
+running the tool.
+
+⚠ There are seven states. They are mutually exclusive and exhaustive, and every one is a positive statement: the measured copy is the copy that is running; another file is running;
+the running file is no longer on disk; a process exists but it cannot say which file it runs; process detection did not finish; no process was found
+running it; this observation says nothing about processes. The last four are kept apart on purpose. "Process detection did not finish" means the scan itself
+was cut short. "No process found" means "I scanned". "Says nothing about processes" means "it said nothing". Merging them into one "does not match" would bury the one
+state that needs a person to act under a pile of "I don't know". The paths of both files go out with the state. When "another file is running" does not
+name the two files, the reader does not know which copy to remove. The "measured copy" is the real file after resolving symlinks,
+not the name on PATH. Two symlinks that point to the same file are not two installs, and what you remove is the file.
+
+⚠⚠ For a node CLI, `running_exe` is always `/usr/bin/node`, so it says nothing about which copy is running.
+So only `running_script`, or a `running_exe` that really matches this tool's own install path, counts as naming
+the running file. An exe that does not match counts as "cannot say", not as "another file". Calling an interpreter
+"a second install on this device" would send the next person to look for a file that does not exist. For the same reason, when it cannot say, the path field
+stays blank. A "running file" filled in with `/usr/bin/node` would get quoted. ⚠ A file that has already been unlinked is the exception.
+That is a fact `/proc` reports, and it does not depend on recognizing which copy it is. So it is a state of its own, and it is not downgraded to
+"cannot say" just because it does not match the install path.
+
+⚠⚠ On the agent side, "no process found" is really three facts: `/proc` cannot be read, the view of `/proc` is restricted, or the scan finished
+and really found nothing. The agent now reports which one in a structured field, `process_scan` (machine evidence v6): `complete`,
+`restricted`, or `unavailable`. When that field is present and is not `complete`, the cell says "process detection did not finish" (`unscanned`).
+Only an old agent that does not send `process_scan` still states this **only as a sentence** (`RunningReason` in `probe.go`). The Hub must not
+scan that sentence to decide a state (Foundation 2), so for such an agent the cell says the same "no process found running it" for all three,
+and that sentence must not be upgraded to "it is not running". The latter is a claim the Hub cannot prove, and two of the three
+facts mean "I cannot see".
+
+⚠ This section does **not** answer "which copy did the Hub place". That needs the Hub to know its own install layout, and the agent does not yet
+report "this file is under my release directory" in its observation. Having the Hub compare what paths look like would be guessing. Takeover (turning
+the unmanaged copy into a managed one) waits for that field. "Everything is managed" is a state that gets recomputed, not a one-time
+migration. A person can reinstall with `npm i -g` at any time, and a list of "migrated" devices starts lying three days later.
+
+The daily report preview is served by `GET /v1/operator/daily-report` and `clawctl-hub report`, which share the running Hub's
+`buildReport`. The normal CLI no longer opens SQLite on its own. It discovers the Hub from an explicit URL, the environment, or `operator.json`.
+If discovery fails, the command fails, and it does not fall back to the local DB. So the preview reads the expectations the service process has loaded,
+the pinned public URL, and the restore drill stamp, not a similar world rebuilt by another shell process.
+
+⚠⚠ This GET only produces "the body that would be generated now". It does not call `deliver` and does not write a notification receipt. One read
+cannot use up today's daily report that has not been sent yet. The window is given by `since_seconds`: the default is 24 hours, the minimum is 1 second, and the maximum is 30 days.
+The response also carries the Hub's whole-second `evaluated_at`, `since`, and `window_seconds`. The official client must recompute all three
+and reject a body that is over 64 KiB, has no trailing newline, or contains terminal control or format characters. The compatibility path with an explicit `--db` works only when the Hub
+is fully stopped. It reuses the upgrade→writer locks, ledger identity, maintenance, and exact unit stopped proof,
+and requires the shell expectations to match the identity of the workload policy the Hub last published. It is not a normal transport.
+
+### 5.1 UI coverage rules
+
+Every operator API operation must have all of these:
+
+- a discoverable UI entry;
+- preview, impact, and irreversibility warnings;
+- an audit of the operation, target, actor, time, request digest, and result;
+- executor evidence and verifier evidence from another failure domain, traceable on the same page;
+- a retry, abandon, or manual-intervention path on error;
+- a matching CLI client, for automation and break-glass use.
+
+High-risk operations are not hidden back in the CLI. Instead the UI adds permissions, typed confirmation, preview, and maintenance mode.
+
+The six verifier register and revoke routes now have UI parity under Tenant administration > Verifiers: `GET /tenant/verifiers`,
+`GET /tenant/verifiers/{id}`, `POST /tenant/verifiers/preview`, `POST /tenant/verifiers`, `POST /tenant/verifiers/{id}/revocation-preview`,
+and `POST /tenant/verifiers/{id}/revocations`. The first verifier (the fleet-peer runner on agent-03) is already live.
+
+### 5.2 Common write conditions
+
+Every mutation must have:
+
+- an `Idempotency-Key` and a canonical body digest; the same key with a different body returns a conflict;
+- a `preview_digest` produced by the preview; when the targets or the policy change, the run returns precondition failed;
+- an end-to-end `correlation_id`, a per-target `attempt_id`, and the executor job ID;
+- the request actor, the source (UI/CLI/automation), the Hub receipt time, and an audit event;
+- optimistic concurrency / a revision guard;
+- a one-time secret that appears only once, in the fresh response; a replay does not contain the field at all (it is not masked, the field is absent),
+  and the only recovery path is "revoke, then recreate"; there is no reissue;
+- explicit timeout, cancel, retry, and fencing semantics.
+
+### 5.3 Common evidence fields
+
+Every piece of verification evidence contains at least:
+
+- `evidence_id` (deduplicable), `operation_id`, `attempt_id`, `target_id`;
+- `producer_id`, producer type, evidence role (executor / verifier), adapter/version, and credential scope;
+  for independent evidence, the producer also stores the verifier ID, kind, display name, failure domain, and revocation state;
+- expected value, observed value, artifact/config digest;
+- target observed time, Hub received time, freshness limit;
+- rule ID/version, command/probe identity, exit code, and a bounded output summary;
+- verdict (`pass` / `fail` / `unknown`) and failure class.
+
+If the same sequence number arrives with a different body digest, it must be refused as a replay conflict. The first copy must never be kept silently.
+
+## 6. Upstream and in-house boundary
+
+| Capability | System of record | What clawctl keeps |
 |---|---|---|
-| Inventory / hosts / groups | AWX/AAP | upstream ID、machine mapping、產品額外 metadata |
-| Credentials / execution environments | AWX/AAP | reference 與 capability，不複製 secret |
-| Job templates / workflows / schedules | AWX/AAP | template mapping、policy binding、correlation |
-| Runtime jobs / events | AWX/AAP | normalized summary、upstream link、必要證據 hash |
-| Endpoint actual state | clawctl observations | 原始受限證據、freshness、producer identity |
-| Desired state / channel / revision | clawctl | 完整產品狀態 |
-| Canary promotion / silent-failure gate | clawctl | policy、判決與證據 |
+| Inventory / hosts / groups | AWX/AAP | upstream ID, machine mapping, extra product metadata |
+| Credentials / execution environments | AWX/AAP | reference and capability; no copy of secrets |
+| Job templates / workflows / schedules | AWX/AAP | template mapping, policy binding, correlation |
+| Runtime jobs / events | AWX/AAP | normalized summary, upstream link, hash of required evidence |
+| Endpoint actual state | clawctl observations | raw bounded evidence, freshness, producer identity |
+| Desired state / channel / revision | clawctl | complete product state |
+| Canary promotion / silent-failure gate | clawctl | policy, verdict, and evidence |
 | UI navigation / fleet verdict | clawctl | Intune-like view model |
 
-Webhook 只用來加速更新；定期讀官方 API 才是 convergence truth。不得讀寫 AWX/AAP 私有資料庫，也不 fork 它的 UI。
+Webhooks are only used to speed up updates. Periodic reads of the official API are the convergence truth. Never read or write the AWX/AAP private database, and do not fork its UI.
 
-### 6.1 UI 的上游邊界
+### 6.1 Upstream boundary of the UI
 
-- [AI Solutions Intelligence Dashboard](https://github.com/microsoft/AI-Solutions-Intelligence-Dashboard) 與 [AI-in-One Dashboard](https://github.com/microsoft/AI-in-One-Dashboard) 是 Power BI 分析產品；只借它們的 KPI 與 drill-down，不把 Power BI 當 control plane。它們在資料缺漏時可能只留下空白 visual；`unavailable ≠ zero` 並明標 unknown 是 clawctl 另外堅持的規則，不歸功於這兩個 repo。
-- [Intune Dashboard](https://github.com/haavarstein/intune-dashboard/blob/main/docs/FEATURES.md) 是直接讀 Microsoft Graph 的 client-side portal；借它的 overview → filtered list → detail 流程，不複製它的 Intune-only data model 或 browser token 邊界。
-- clawctl 維持可獨立部署的薄 SSR/BFF，不 fork AWX UI。AAP 具備官方 plugin route 時只用官方路由掛入；免費 AWX 則用同一套 standalone UI 與 API adapter。
-- 不為了外觀引入第二套 SPA business logic。通用 widgets 可以跟成熟上游元件走，但 verdict、權限與 mutation 一律留在 server-side operator API。
+- [AI Solutions Intelligence Dashboard](https://github.com/microsoft/AI-Solutions-Intelligence-Dashboard) and [AI-in-One Dashboard](https://github.com/microsoft/AI-in-One-Dashboard) are Power BI analytics products. We borrow only their KPIs and drill-down, and do not use Power BI as a control plane. When data is missing they may leave only a blank visual. `unavailable ≠ zero` with an explicit unknown label is a rule clawctl holds on its own, and it is not credited to these two repos.
+- [Intune Dashboard](https://github.com/haavarstein/intune-dashboard/blob/main/docs/FEATURES.md) is a client-side portal that reads Microsoft Graph directly. We borrow its overview → filtered list → detail flow, and do not copy its Intune-only data model or its browser token boundary.
+- clawctl stays a thin SSR/BFF that can be deployed on its own, and does not fork the AWX UI. When AAP has an official plugin route, clawctl mounts only through that official route. Free AWX uses the same standalone UI and API adapter.
+- Do not add a second set of SPA business logic for looks. Generic widgets can follow mature upstream components, but verdicts, permissions, and mutations always stay in the server-side operator API.
 
-## 7. 現況與實作順序
+## 7. Current state and implementation order
 
-目前 Hub 的 JSON API 同時包含 agent transport 與已明確分類的 operator plane。Canonical
-operator vertical slices 包含 machine channel、machine lifecycle、machine registry rename、enroll-token create、pending enrollment-ticket
-revoke、Artifacts read/async fetch、Updates read，以及 Deployments 完整 read/control；Read plane 另有
-Machines、Jobs 與 Reports Changes safe reads。Machines 的 run-summary/journal evidence 與 Jobs evidence
-都由 Web/JSON/CLI 共用 service/API；noop diagnostic 也由 Diagnostics Web、JSON API 與 HTTP CLI
-共用同一個 service，明示 `--db` 才走 stopped-service break-glass。
-Artifacts 與 Deployments 的 Web、JSON、CLI 已共用各自的 native service，正常 CLI 不再直接開 ledger。這些已遷移的
-CLI 只有明示 `--db` 才進 stopped-service break-glass；該路徑要求既有 canonical ledger、依序
-取得 lifecycle（upgrade）→ writer locks、**拒絕** active/stale maintenance marker，由 systemd
-證明同一 managed binary／DB 已 exact stopped，再驗完整 Phase-1 schema identity。其他尚未遷移的
-standalone CLI process 仍列為 debt。現有 deployment 已具備 revision、lease/fencing、
-stage/activate/rollback、artifact digest、promotion window、silent-failure gate、canonical control
-transaction 與 safe presentation；verification ledger 已保存 producer/role/authority 與 Hub received_at。
-第二個 producer 已在 agent-03 上線：`verifiers` registry、一次性 verifier bearer、以
-`verifiers.failure_domain <> jobs.machine_id` 在 INSERT 內隔離的證據寫入，以及工作單讀模型的
-八種 verdict（見 §2.2、§2.3）。同一組 verdict 也已經接到 deployment detail：每個已開單 target
-一個 verdict，加一個由 targets 推導的 rollup，所以「這批有幾台被第二個 producer 講過」
-可以在 deployment 這一層讀到。Stable promotion 另用派工、producer kind、三條必要規則、
-Hub 收件時間、結構化 exact release version 與 evaluation upper bound 計算十一種 gate state；detail rollup 本身不是 gate。
-工作單完成仍只採 executor 證據，stable 建立則必須讓每個 effective successful canary target
-通過這個獨立 gate。
+Today the Hub's JSON API contains both the agent transport and a clearly classified operator plane. The canonical
+operator vertical slices are machine channel, machine lifecycle, machine registry rename, enroll-token create, pending enrollment-ticket
+revoke, Artifacts read/async fetch, Updates read, and full Deployments read/control. The read plane also has
+safe reads for Machines, Jobs, and Reports Changes. Machines run-summary/journal evidence and Jobs evidence
+both use a service/API shared by Web, JSON, and CLI. The noop diagnostic also uses one service shared by the Diagnostics web page, the JSON API, and the HTTP CLI.
+Only an explicit `--db` takes the stopped-service break-glass path.
+Artifacts and Deployments each share their native service across Web, JSON, and CLI, and the normal CLI no longer opens the ledger directly. These migrated
+CLIs enter the stopped-service break-glass path only with an explicit `--db`. That path requires an existing canonical ledger. It takes the
+lifecycle (upgrade) lock and then the writer locks, in that order, **refuses** an active or stale maintenance marker, has systemd
+prove that the same managed binary and DB are exactly stopped, and then checks the full Phase-1 schema identity. The other standalone CLI processes
+that are not migrated yet are still listed as debt. The existing deployment already has revision, lease/fencing,
+stage/activate/rollback, artifact digest, promotion window, silent-failure gate, canonical control
+transaction, and safe presentation. The verification ledger already stores producer, role, and authority, and the Hub received_at.
+The second producer is live on agent-03: the `verifiers` registry, a one-time verifier bearer, evidence writes isolated inside the INSERT by
+`verifiers.failure_domain <> jobs.machine_id`, and the job read model's
+eight verdicts (see §2.2 and §2.3). The same set of verdicts is also wired into deployment detail: one verdict for each target that has a job,
+plus a rollup derived from the targets. So "how many devices in this batch has the second producer spoken about"
+can be read at the deployment level. Stable promotion separately computes eleven gate states from the dispatch, producer kind, three required rules,
+Hub receipt time, structured exact release version, and evaluation upper bound. The detail rollup itself is not a gate.
+Job completion still uses only executor evidence. Creating a stable release requires every effective successful canary target
+to pass this independent gate.
 
-Upgrade/rollback 則在整支 lifecycle 持有 upgrade lock；Hub 停乾淨後，script 再取得 writer
-lock 才能讀、snapshot、quarantine 或 restore ledger。啟動受控 Hub 前必須放掉 shell 的 writer
-lock，避免和 Hub 自己的 process-lifetime lock 死結；upgrade lifecycle lock 仍由 script 持有，
-而已建立的 maintenance marker 會跨過這段 handoff，讓 candidate 即使已開 DB 也只能讀，直到
-六道驗收（單一 process、health、唯一 build info、完整首頁、`NRestarts=0`、writer lock 確實被 Hub 持有）
-成功才 durable unlink。任何 automatic/manual recovery 也都會把 marker 保留到復原後 Hub 的驗收通過；
-已啟動的 recovery 若驗收失敗，會先將 installed binary 變成不可執行、停掉並排空 process，
-保留 marker 與 DB 當下原貌，不猜測哪一個 rollback coordinate 應該覆蓋可能合法的寫入。
-Direct break-glass 不建立或借用這個 marker，
-看到 marker 反而必須拒絕，因為它代表前一個 lifecycle 尚未安全收尾。
+Upgrade and rollback hold the upgrade lock for the whole lifecycle. After the Hub has stopped cleanly, the script takes the writer
+lock before it can read, snapshot, quarantine, or restore the ledger. Before it starts the managed Hub, the shell must release its writer
+lock, so it does not deadlock with the Hub's own process-lifetime lock. The script still holds the upgrade lifecycle lock.
+The maintenance marker that was already created spans this handoff, so even a candidate that has opened the DB can only read until
+six acceptance checks pass (single process, health, unique build info, complete home page, `NRestarts=0`, writer lock really held by the Hub).
+Only then is the marker durably unlinked. Any automatic or manual recovery also keeps the marker until the recovered Hub passes acceptance.
+If a recovery that has started fails acceptance, it first makes the installed binary non-executable, stops and drains the process,
+and keeps the marker and the DB exactly as they are. It does not guess which rollback coordinate should overwrite writes that may be legitimate.
+Direct break-glass neither creates nor borrows this marker.
+When it sees a marker it must refuse instead, because the marker means the previous lifecycle has not finished safely.
 
-Flock 是合法 writer 之間的協作協定：state directory 必須保持 private `0700`，參與者不得在
-持 lock 期間 rename/unlink ledger、SQLite sidecar 或 lock pathname。它不聲稱能對抗已完全控制同一 UID
-的程式；這種攻擊者無須繞過 flock，本來就能直接篡改 ledger。
+Flock is a cooperation protocol between legitimate writers. The state directory must stay private `0700`, and participants must not
+rename or unlink the ledger, the SQLite sidecars, or the lock pathname while holding the lock. It does not claim to defend against a program that fully controls the same UID.
+Such an attacker does not need to get around flock, because it can already tamper with the ledger directly.
 
-現況的逐項 parity 與缺口以 [API-SURFACE.md](API-SURFACE.md) 為準；那張表沒有打勾的能力，不能因為 CLI 可用就宣稱已經進了控制面。
+[API-SURFACE.md](API-SURFACE.md) is the source of truth for current item-by-item parity and gaps. A capability that is not checked in that table cannot be claimed as part of the control plane just because the CLI can do it.
 
-因此依序完成：
+So the order is:
 
-1. Machines list、Reports > Changes、Devices > Lifecycle 與 Devices > Diagnostics parity 都已 live（`aa22597`／`3351cab`／`c91695b`／`c16d17c`）；Jobs HTML raw evidence 已改為 typed evidence disclosure（`f6cdd6d`／`bb1698a` 已 live）；Machines detail 的 machine evidence、monitor/identity/resources/history、judgement/findings 與 expectations/artifact/events 已依序收斂到 typed contract（detail v5 `7082e5d` 已 live），pending HTML bridge 由 `faa0659` 收斂到 dedicated operator contract，BAT connect bridge 亦由 `c82de07`／`713f276` 收斂到 typed BFF；下一步處理其他 CLI-only／direct-Store capability。
-2. 將 Deployments 已交付的 idempotency、preview precondition、atomic audit/replay 模式套到其餘 Web／CLI mutation，並補統一 correlation。
-3. Deployment evidence 的 producer/role-aware schema、agent-03 fleet-peer runner 與 stable promotion
-   gate 已完成；工作單仍由 executor evidence 收終態，stable 才要求另一 failure domain 的完整三規則 report。
-4. 接 AWX/AAP adapter；先 read-only inventory/job visibility，再接單一 executor topology。
-5. 將所有 operator capability 放進 Intune-like UI，逐項做 API/UI/CLI parity 測試。
+1. Machines list, Reports > Changes, Devices > Lifecycle, and Devices > Diagnostics parity are all live (`aa22597`/`3351cab`/`c91695b`/`c16d17c`). Jobs HTML raw evidence has been changed to a typed evidence disclosure (`f6cdd6d`/`bb1698a` are live). Machines detail machine evidence, monitor/identity/resources/history, judgement/findings, and expectations/artifact/events have converged on a typed contract, in that order (detail v5 `7082e5d` is live). The pending HTML bridge converged on a dedicated operator contract in `faa0659`, and the BAT connect bridge converged on a typed BFF in `c82de07`/`713f276`. The next step handles the other CLI-only and direct-Store capabilities.
+2. Apply the idempotency, preview precondition, and atomic audit/replay pattern that Deployments already ships to the remaining Web and CLI mutations, and add unified correlation.
+3. The producer- and role-aware schema for deployment evidence, the agent-03 fleet-peer runner, and the stable promotion
+   gate are done. Jobs still reach their final state from executor evidence. Only stable requires a full three-rule report from another failure domain.
+4. Connect the AWX/AAP adapter: first read-only inventory and job visibility, then the single-executor topology.
+5. Put every operator capability into the Intune-like UI, with an API/UI/CLI parity test for each one.
 
-在這五步完成前，不以「又多一個按鈕」宣稱控制面完成。
-
+Until these five steps are done, adding one more button does not count as finishing the control plane.
 
 ## Phase 2 disk foundation (P2-01)
 
