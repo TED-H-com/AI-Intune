@@ -1,15 +1,13 @@
-# clawctl-hub Docker 部署 / Docker deploy
+# clawctl-hub Docker deploy
 
 For the recommended local-admin + public HTTPS path, use the standalone [Autopilot Docker+Caddy pack](../../docs/AUTOPILOT.md). The existing instructions below describe the advanced Tailscale pack.
-
-建議先參閱 [Autopilot（英文）](../../docs/AUTOPILOT.md)；以下保留進階 Tailscale 路徑。
 
 > **Any small Linux VPS / Docker host works** — not Oracle Cloud specific.  
 > **Do not host the Hub on a build/CI machine** (that is a build environment, not a fleet console).
 
 ---
 
-## English (brief)
+## Short version
 
 ### Locked architecture
 
@@ -54,70 +52,70 @@ See [docs/DEPLOY-OSS.md](../../docs/DEPLOY-OSS.md) for the full open-source depl
 
 ---
 
-## 中文（精簡）
+## Detailed version
 
-### 架構（已鎖定）
+### Architecture (locked)
 
-| 層 | 做法 |
+| Layer | Approach |
 |---|---|
-| Hub | 維持 Go + SQLite（`clawctl-hub`），**不要**改寫成 Vercel / Workers |
-| 執行 | Docker Compose + 持久 volume `clawctl-data` |
-| Operator 身分 | **Tailscale grants app capability**（見 `docs/OPERATOR-AUTH.md`） |
-| 公網入口 | 可選 Cloudflare Tunnel（目前只適合作 **agent 實驗**；operator UI 仍走 Tailscale IP） |
-| 物件儲存 | SQLite = 狀態與 digest；有設 `R2_*` 或 `S3_*` 才把大檔放到物件儲存；否則沿用本機 artifacts。GitHub = 程式碼 |
+| Hub | Keep Go + SQLite (`clawctl-hub`); **do not** rewrite it for Vercel / Workers |
+| Runtime | Docker Compose + persistent volume `clawctl-data` |
+| Operator identity | **Tailscale grants app capability** (see `docs/OPERATOR-AUTH.md`) |
+| Public ingress | Optional Cloudflare Tunnel (for now only fit for **agent experiments**; the operator UI still goes through the Tailscale IP) |
+| Object storage | SQLite = state and digests; large files go to object storage only when `R2_*` or `S3_*` is set, otherwise local artifacts are used. GitHub = code |
 
-### 硬性限制
+### Hard constraint
 
-Hub 的 `--listen` / `CLAWCTL_LISTEN` **必須是本機的 literal Tailscale IP:port**（例如 `100.64.0.12:8787`）。  
-Hub **沒有**正式環境預設埠。`--listen` 旗標預設 `127.0.0.1:8770` 會被拒絕。`8787` 只是慣例範例。grant `dst`、`CLAWCTL_PUBLIC_URL`、agent `--hub`、tunnel origin 必須與 `CLAWCTL_LISTEN` 同一個埠。  
-`0.0.0.0`、`127.0.0.1`、LAN／公網 IP、hostname 都會在開 DB 前被拒絕。  
-因此 compose 使用 **`network_mode: host`**，並掛載 `tailscaled.sock`。
+The Hub's `--listen` / `CLAWCTL_LISTEN` **must be this host's literal Tailscale IP:port** (for example `100.64.0.12:8787`).  
+The Hub has **no** production default port. The `--listen` flag default `127.0.0.1:8770` is rejected. `8787` is only the conventional example. The grant `dst`, `CLAWCTL_PUBLIC_URL`, agent `--hub` and the tunnel origin must use the same port as `CLAWCTL_LISTEN`.  
+`0.0.0.0`, `127.0.0.1`, LAN or public IPs, and hostnames are all rejected before the DB opens.  
+That is why compose uses **`network_mode: host`** and mounts `tailscaled.sock`.
 
-Hub **不信任** `X-Forwarded-*`／`Forwarded` 做 operator 身分。
+The Hub **does not trust** `X-Forwarded-*` or `Forwarded` for operator identity.
 
-### 規格與全新主機設置
+### Sizing and fresh VM setup
 
-- **主機規格**：Hub 至少需要 1 GB 可用 RAM（建議 2 GB RAM VM；在 1 GB VM 上本機建置映像檔可能遇到記憶體不足 OOM —— 若有發布，可改用 `docs/RELEASE.md` 的 `docker-compose.ghcr.yml` 跑 GHCR 預編映像檔）。
-- **全新主機**：從 Docker 官方 apt repo 安裝 Docker Engine，並以 Tailscale 官方腳本安裝 Tailscale。以 `sudo tailscale up`（或透過 `--auth-key=file:PATH` 讀取 0600 金鑰檔）加入 tailnet。雲端防火牆關閉公網 SSH、使用 Tailscale SSH、啟用 `unattended-upgrades`、保持專機專用。詳見 [全新主機設置（Docker 路徑）](../../docs/DEPLOY-OSS.md#fresh-vm-setup-docker-path)。
+- **VM size**: The Hub needs at least 1 GB of free RAM. A 2 GB RAM VM is recommended, because building the image locally on a 1 GB VM can run out of memory (OOM). If the image is published, run the prebuilt GHCR image with `docker-compose.ghcr.yml` from `docs/RELEASE.md` instead.
+- **Fresh VM**: Install Docker Engine from Docker's official apt repo, and install Tailscale with Tailscale's official script. Join the tailnet with `sudo tailscale up` (or with `--auth-key=file:PATH`, which reads a 0600 key file). Close public SSH at the cloud firewall, use Tailscale SSH, enable `unattended-upgrades`, and keep the VM single-purpose. Details: [Fresh VM setup (Docker path)](../../docs/DEPLOY-OSS.md#fresh-vm-setup-docker-path).
 
-### 步驟（任意 VPS）
+### Steps (any VPS)
 
-1. **加入免費 Tailscale tailnet**（主機安裝 `tailscaled`，記下 `tailscale ip -4`）。
-2. 在 Tailscale ACL 寫入三個 app capability grant（`…-view` / `…-operate` / `…-admin`），`dst` 指到該 IP，埠與 `CLAWCTL_LISTEN` 相同（範例才是 `tcp:8787`）。詳見 [docs/OPERATOR-AUTH.md#quick-start-english](../../docs/OPERATOR-AUTH.md#quick-start-english)。
-3. 複製環境檔並填值：
+1. **Join a free Tailscale tailnet** (install `tailscaled` on the host and note `tailscale ip -4`).
+2. Write three app capability grants (`…-view` / `…-operate` / `…-admin`) into the Tailscale ACL, with `dst` pointing at that IP and the same port as `CLAWCTL_LISTEN` (`tcp:8787` is only the example). Details: [docs/OPERATOR-AUTH.md#quick-start-english](../../docs/OPERATOR-AUTH.md#quick-start-english).
+3. Copy the env file and fill in the values:
    ```bash
    cp ops/docker/hub.env.example ops/docker/hub.env
-   # CLAWCTL_LISTEN=$(tailscale ip -4):<port>   # 8787 只是慣例範例，非 Hub 預設
+   # CLAWCTL_LISTEN=$(tailscale ip -4):<port>   # 8787 is only the conventional example, not a Hub default
    # CLAWCTL_OPERATOR_CAPABILITY_PREFIX=example.com/cap/clawctl
-   # CLAWCTL_VERSION=d217deb                  # hub.env 不做 shell 展開；填入 git rev-parse --short HEAD 字面值，或在 shell 執行 export CLAWCTL_VERSION="$(git rev-parse --short HEAD)"
+   # CLAWCTL_VERSION=d217deb                  # hub.env is not shell-expanded; put the literal output of git rev-parse --short HEAD here, or run export CLAWCTL_VERSION="$(git rev-parse --short HEAD)" in the shell
    ```
-4. **建置並啟動**（在 repo 根目錄）。`hub-data-init` 會先把 volume `clawctl-data` 收成 uid **65532**、mode **0700**，並在第一次啟動時把 Linux agent bundles 種進 `/var/lib/clawctl/agent-bootstrap/<版本>/`，然後 Hub 才起來：
+4. **Build and start** (from the repo root). `hub-data-init` first sets the volume `clawctl-data` to uid **65532** and mode **0700**, and on first start seeds the Linux agent bundles into `/var/lib/clawctl/agent-bootstrap/<version>/`. Only then does the Hub start:
    ```bash
    docker compose -f ops/docker/docker-compose.yml --env-file ops/docker/hub.env up -d --build
    ```
-   版本用 build arg `CLAWCTL_VERSION`（預設 `dev`），同時寫進 Hub `main.version` 與 bundle 目錄名。Hub 啟動時固定讀 `<db 目錄>/agent-bootstrap/<版本>` 的 linux amd64 與 arm64，沒有別的路徑可設。重用相同版本名稱不會重新覆寫 volume 內既有的 bundles。
-5. **首次登入**：從**已授權的 tailnet 裝置**開啟 `http://<CLAWCTL_LISTEN>/`，確認 top bar 顯示 login／capability。
-6. **註冊第一台機器**：UI 開 enroll ticket → 在目標機跑 agent installer → agent outbound check-in。若需將既有端點遷移至此 Hub，請參考 [docs/MOVE-AGENTS.md](../../docs/MOVE-AGENTS.md)。
-7. （可選）Cloudflare Tunnel。不要用 `--profile tunnel`：Compose v5 會插值 profile 沒開的 service，token 寫在主檔會讓每個指令都失敗。token 只放在 overlay：
+   The version comes from build arg `CLAWCTL_VERSION` (default `dev`), which is written both into the Hub's `main.version` and into the bundle directory name. At startup the Hub always reads the linux amd64 and arm64 bundles from `<db directory>/agent-bootstrap/<version>`; no other path can be set. Reusing the same version name does not overwrite the bundles already in the volume.
+5. **First login**: From an **authorized tailnet device**, open `http://<CLAWCTL_LISTEN>/` and check that the top bar shows your login and capability.
+6. **Enroll the first device**: open an enrollment ticket in the UI → run the agent installer on the target device → the agent checks in outbound. To move existing endpoints to this Hub, see [docs/MOVE-AGENTS.md](../../docs/MOVE-AGENTS.md).
+7. (Optional) Cloudflare Tunnel. Do not use `--profile tunnel`: Compose v5 interpolates services whose profile is off, so a token in the main file would make every command fail. Put the token only in the overlay:
    ```bash
-   # hub.env 設 CLOUDFLARE_TUNNEL_TOKEN，tunnel 的 origin 指到 http://<CLAWCTL_LISTEN>
+   # Set CLOUDFLARE_TUNNEL_TOKEN in hub.env and point the tunnel origin at http://<CLAWCTL_LISTEN>
    docker compose -f ops/docker/docker-compose.yml \
      -f ops/docker/docker-compose.tunnel.yml \
      --env-file ops/docker/hub.env up -d
    ```
-   沒設 token 時，這條指令在插值階段就失敗。公網 hostname **不能**當 operator UI；僅 agent 實驗。
+   Without the token, this command fails at interpolation. The public hostname **cannot** serve the operator UI; agent experiments only.
 
-### 備份
+### Backups
 
-Docker 套件目前沒有連續複寫功能（Litestream 連續備份目前僅建置於 Fly 映像檔；見 `docs/DEPLOY-FLY.md`）。請停止容器後以 tar 封存 `clawctl-data`，複製至主機外部保存。測試每份封存檔：解壓縮至另一台機器的暫存目錄，並執行 `sqlite3 clawctl.sqlite 'PRAGMA integrity_check;'`（預期輸出 `ok`）。內建的 `clawctl-hub restore-drill` 僅檢查 Hub 自行寫入的獨立 SQLite 備份。
+The Docker pack has no continuous replication yet (Litestream continuous backup is built only into the Fly image today; see `docs/DEPLOY-FLY.md`). Stop the container, archive `clawctl-data` with tar, and copy the archive off the host. Test each archive: extract it into a scratch directory on another machine and run `sqlite3 clawctl.sqlite 'PRAGMA integrity_check;'` (expect `ok`). The built-in `clawctl-hub restore-drill` checks only the standalone SQLite backups that the Hub writes itself.
 
-### 沒有 Docker 時
+### Without Docker
 
 ```bash
-./ops/docker/smoke-build.sh   # 會退回 make hub
-# 或沿用既有：make hub && ./ops/install-hub.sh --listen … --operator-capability-prefix …
+./ops/docker/smoke-build.sh   # falls back to make hub
+# or keep the existing path: make hub && ./ops/install-hub.sh --listen … --operator-capability-prefix …
 ```
 
-完整說明：`docs/DEPLOY-OSS.md`。託管範例：`docs/DEPLOY-FLY.md`（Fly.io）。Cloudflare Containers 尚未實作。
+Full guide: `docs/DEPLOY-OSS.md`. Hosted example: `docs/DEPLOY-FLY.md` (Fly.io). Cloudflare Containers is not implemented yet.
 
 The Autopilot pack uses a fixed bridge subnet as Hub trusted proxies and publishes no Hub port. Caddy v2.5+ appends the real client to `X-Forwarded-For` and ignores client-sent forwarded headers unless Caddy itself has `trusted_proxies` configured. See [Caddy documentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy).

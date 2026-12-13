@@ -1,171 +1,173 @@
-# Mac agent 安裝與報到驗收
+# Mac agent installation and check-in acceptance
 
-在 Linux 建置端產出可攜帶到 Mac 的完整安裝包：
+A Traditional Chinese original from 2026-12-12 is kept in [MACOS-AGENT-VALIDATION.zh-TW.md](MACOS-AGENT-VALIDATION.zh-TW.md); this English document is the current one.
+
+On the Linux build host, produce complete bundles that you can carry to a Mac:
 
 ```sh
 make agent-bundles-darwin
 ```
 
-`build/` 會產生兩個檔案，建置輸出會列出各自的 SHA-256：
+This produces two files in `build/`, and the build output lists the SHA-256 of each:
 
-- `clawctl-agent-bootstrap-darwin-arm64.tar.gz`：Apple Silicon。
-- `clawctl-agent-bootstrap-darwin-amd64.tar.gz`：Intel Mac。
+- `clawctl-agent-bootstrap-darwin-arm64.tar.gz`: Apple Silicon.
+- `clawctl-agent-bootstrap-darwin-amd64.tar.gz`: Intel Mac.
 
-每包包含 `VERSION`、`clawctl-agent`、`clawctl-agent.plist` 與
-`install-agent-macos.sh`。版本值由 Makefile 的 `VERSION` 決定；需要指定時使用
-`make agent-bundles-darwin VERSION='<已選定版本>'`。
+Each bundle contains `VERSION`, `clawctl-agent`, `clawctl-agent.plist`, and
+`install-agent-macos.sh`. The Makefile's `VERSION` sets the version value. To set it yourself, use
+`make agent-bundles-darwin VERSION='<chosen version>'`.
 
-## Hub 發布與下載
+## Hub publishing and downloads
 
-Hub 的 bootstrap release 保留 Linux amd64／arm64 必要組；同目錄若出現 Darwin
-檔案，amd64／arm64 必須同時存在且通過版本、archive layout 與 Mach-O 架構檢查。
-Publisher 保留整組檔案與 SHA256SUMS，同版重送必須位元組及平台組合完全一致。
-`upgrade-hub.sh` 的建置步驟已包括 `agent-bundles-darwin`；這是程式行為，
-本輪沒有執行 live upgrade 或 publish。
+The Hub's bootstrap release keeps the required Linux amd64 and arm64 pair. If Darwin
+files appear in the same directory, both amd64 and arm64 must be present and pass the version, archive layout, and Mach-O architecture checks.
+The publisher keeps the whole set of files and SHA256SUMS. Republishing the same version must match byte for byte, with the same set of platforms.
+The build step in `upgrade-hub.sh` already includes `agent-bundles-darwin`. That is what the code does;
+this round did not run a live upgrade or publish.
 
-註冊頁列出已發布的 OS／架構。既有 Linux `/downloads/agent/amd64`、`arm64`
-連結保留；Darwin 使用同一路由的 `darwin-amd64`、`darwin-arm64`。
-不存在的 Darwin 組不顯示下載。取回的檔名、digest 與 Hub 版本須與所選組一致。
+The enrollment page lists the published OSes and architectures. The existing Linux `/downloads/agent/amd64` and `arm64`
+links remain. Darwin uses `darwin-amd64` and `darwin-arm64` on the same route.
+A Darwin pair that does not exist shows no download. The downloaded file name, digest, and Hub version must match the chosen pair.
 
-## 在目標 Mac 上驗收
+## Acceptance on the target Mac
 
-1. 將符合 Mac 架構的安裝包複製到該機。以 `shasum -a 256 '<安裝包>'`
-   與建置端列出的 SHA-256 核對，再解壓到新的目錄。
-2. 在解壓目錄執行 `cat VERSION`、`./clawctl-agent version`，核對版本一致。
-3. 以將執行 agent 的一般使用者帳號安裝。enrollment token 檔案留在 Mac，
-   權限設為 `0600`，不要填進命令列或貼回工作紀錄：
+1. Copy the bundle that matches the Mac's architecture to that machine. Check it with `shasum -a 256 '<bundle>'`
+   against the SHA-256 that the build host listed, then extract it into a new directory.
+2. In the extracted directory, run `cat VERSION` and `./clawctl-agent version`, and check that the versions match.
+3. Install as the standard user account that will run the agent. Keep the enrollment token file on the Mac
+   with mode `0600`. Do not put the token on the command line or paste it into work notes:
 
    ```sh
-   ./install-agent-macos.sh --hub '<Hub-URL>' --token-file '<Mac-本機-token-檔案>'
+   ./install-agent-macos.sh --hub '<Hub-URL>' --token-file '<token-file-on-the-Mac>'
    ```
 
-   請先替換引號內的位址與路徑。已有有效 enrollment 的機器，可只傳
-   `--hub '<Hub-URL>'`。
-4. installer 最後必須回報 `Hub ready`，其中 machine ID、agent 版本與
-   `evidence=darwin/arm64` 或 `evidence=darwin/amd64` 要符合該機。
-   此步驟會等到 Hub 保存本次啟動後的 check-in、identity 量測與執行能力。
-5. 從 Hub 該機詳情核對 macOS 版本、架構與報到時間。Hub 上的 OS 必須是
-   `macOS` 加上版本，不能是空白。空白是未知，不是 Linux。
-   在該 Mac 上另外記錄兩項獨立量測（不記錄 token）：
+   Replace the address and path inside the quotes first. A machine that already has a valid enrollment can pass only
+   `--hub '<Hub-URL>'`.
+4. The installer must end by reporting `Hub ready`, with a machine ID, agent version, and
+   `evidence=darwin/arm64` or `evidence=darwin/amd64` that match the machine.
+   This step waits until the Hub has stored the check-in, identity measurement, and execution capability from this start.
+5. On the Hub's page for the device, check the macOS version, architecture, and check-in time. The OS on the Hub must be
+   `macOS` plus a version, not blank. Blank means unknown, not Linux.
+   On the Mac, also record two independent measurements (do not record the token):
 
    ```sh
    xxd -p -l 8 /System/Library/CoreServices/SystemVersion.plist
    /usr/bin/sw_vers
    ```
 
-   輸出的前綴 `62706c697374` 是 binary plist（`bplist`）；`3c3f786d6c`
-   是 XML（`<?xml`）。`sw_vers` 的 ProductName 必須是 `macOS`，並帶
-   ProductVersion。Hub 的 OS 字串在 plist 為 XML 時採用
-   ProductUserVisibleVersion（若該鍵有值），否則採用 ProductVersion；
-   `sw_vers` 只列出 ProductVersion。兩者可能不同，都要寫進驗收紀錄。
-   來源：`sw_vers(1)` 與
-   `/System/Library/CoreServices/SystemVersion.plist`。
-   Linux 上的編譯與 `go test` 不是這一步。
-6. 記錄 bundle 版本、machine ID、`Hub ready` 結果、Hub OS／架構、
-   plist 前八位元組、`sw_vers` 輸出與驗收時間；不記錄任何 token。
-7. 核對 uptime 有量測值，後續 check-in 會增加；agent process 重啟後不應
-   歸零。若有進行 Mac 睡眠／喚醒，再核對 uptime 包含這段經過時間。
-   讀取失敗的狀態仍應為未知，不能當成剛開機的 0 秒。
+   An output prefix of `62706c697374` is a binary plist (`bplist`). `3c3f786d6c`
+   is XML (`<?xml`). The ProductName from `sw_vers` must be `macOS`, with a
+   ProductVersion. When the plist is XML, the Hub's OS string uses
+   ProductUserVisibleVersion (if that key has a value), and otherwise ProductVersion.
+   `sw_vers` lists only ProductVersion. The two may differ; write both into the acceptance record.
+   Sources: `sw_vers(1)` and
+   `/System/Library/CoreServices/SystemVersion.plist`.
+   A build and `go test` on Linux do not count as this step.
+6. Record the bundle version, machine ID, the `Hub ready` result, the Hub's OS and architecture,
+   the first eight bytes of the plist, the `sw_vers` output, and the acceptance time. Do not record any token.
+7. Check that uptime has a measured value that grows with later check-ins. It should not
+   reset to zero when the agent process restarts. If you put the Mac to sleep and wake it, also check that uptime includes that time.
+   A failed read must still show as unknown, never as 0 seconds after boot.
 
-遇到失敗時，保留 installer 的失敗步驟與
-`~/Library/Logs/clawctl/agent.log` 中相關且已去除敏感值的錯誤訊息。
+On failure, keep the installer's failed step and the relevant error messages from
+`~/Library/Logs/clawctl/agent.log`, with sensitive values removed.
 
-## 本地 profile 串接驗證
+## Local profile chain verification
 
-在 repo 根目錄執行：
+Run from the repository root:
 
 ```sh
 go test ./cmd/clawctl-agent -run '^TestDarwinNodeProfileExecutorEvidenceCompletesAssignedJob$' -count=1
 go test ./cmd/clawctl-agent -run '^TestDarwinNodeJobsRunnerCompletesThroughHubHTTP$' -count=1
 ```
 
-此測試從已存的 Mac identity 建立 exact Node profile 指派，將產生的工作單
-交給 executor，再將其原始 artifact／Node／npm 證據存入 Hub store。
-證據尚未齊全時不得完成，齊全後須寫入成功狀態；涵蓋 arm64／amd64，
-以及首次啟用、重用同一份釘版套件兩種情境。
+The first test creates an exact Node profile assignment from a stored Mac identity, hands the resulting job
+to the executor, and then stores its raw artifact, Node, and npm evidence in the Hub store.
+The job must not complete while evidence is incomplete, and it must record success once evidence is complete. It covers arm64 and amd64,
+each with two cases: first activation, and reuse of the same pinned package.
 
-第二支測試在 Linux 建置端啟動臨時 Hub test process，使用正式 machine API
-與 bearer 認證。jobs runner 經 HTTP 領單、下載 exact artifact、回報三筆證據、
-送出 finish／complete，再核對 Hub 成功狀態及 agent 已套用版本。
-arm64／amd64 都涵蓋正常回應與第一個 complete 回應遺失後重試；收到成功
-回應前，agent 不得先更新已套用版本。Node runtime 的下載授權要求工作單
-屬於該機、尚未完成，且 job、spec 與要求下載的 digest 一致。
+The second test starts a temporary Hub test process on the Linux build host and uses the production machine API
+with bearer authentication. The jobs runner claims the job over HTTP, downloads the exact artifact, reports three evidence rows,
+and sends finish and complete. The test then checks the Hub's success state and the agent's applied version.
+Both arm64 and amd64 cover a normal response and a retry after the first complete response is lost. The agent must not
+update its applied version before it receives a success response. Download authorization for the Node runtime requires that the job
+belongs to that machine, is not finished, and that the job, spec, and requested digest agree.
 
-HTTP 測試另涵蓋 npm 在暫存檢查與切換後檢查失敗：Hub 應回 `failed`，
-不因成功證據未齊而停在 `verifying`；agent 已套用版本不前進，終態工作單
-清除租約。切換後失敗須保存回復證據，首次安裝的 `current` 應被移除。
-兩個架構與完成回應遺失後重試都包含在內，共 12 個初次執行情境。
+The HTTP test also covers npm failing the staging check and failing the check after the switch. The Hub should return `failed`
+and not stay in `verifying` because success evidence is incomplete. The agent's applied version does not advance, and the terminal job
+clears its lease. A failure after the switch must keep rollback evidence, and the `current` of a first install should be removed.
+Both architectures and the retry after a lost complete response are included, for 12 initial-run scenarios in total.
 
-8 個失敗情境接著以正式 operator client 經 HTTP 重新 preview／apply 同一份
-profile：profile revision、Node 版本與 digest 不變，assignment 與工作單
-revision 增加，產生新 job ID。重建 jobs runner 時沿用原本的日誌與安裝目錄。
-暫存檢查失敗後重新下載；切換後檢查失敗則重驗並重用保留的 release。
-新工作單經 HTTP 回報成功，收到完成回應才將已套用 revision 從 0 更新為 2，
-舊工作單及失敗證據完整保留。恢復成功後再次指派同版，應回 already assigned，
-不產生新 revision 或工作單。共驗證 20 次 HTTP 工作單執行，含 8 次恢復。
+The 8 failure scenarios then use the production operator client to preview and apply the same
+profile again over HTTP. The profile revision, Node version, and digest stay the same. The assignment and job
+revisions increase, and a new job ID is created. The rebuilt jobs runner reuses the original log and install directories.
+After a staging-check failure it downloads again. After a post-switch check failure it verifies again and reuses the kept release.
+The new job reports success over HTTP, and only after the complete response does the applied revision move from 0 to 2.
+The old job and its failure evidence are kept in full. Assigning the same version again after a successful recovery should return already assigned,
+with no new revision or job. In total, 20 HTTP job runs are verified, including 8 recoveries.
 
-operator HTTP 另核對以下回應與稽核：
+Operator HTTP also checks the following responses and audit records:
 
-| 操作 | 預期結果 |
+| Operation | Expected result |
 | --- | --- |
-| 沿用工作單尚未失敗時的舊預覽 | HTTP 412、`PROFILE_ASSIGNMENT_PREVIEW_STALE`，不建立新指派 |
-| 同一 key 重送已被拒絕的要求 | 仍為 HTTP 412，`Idempotency-Replayed: true`，保留原拒絕判決 |
-| 重新預覽後以新 key 指派 | HTTP 201；若回應在落帳後遺失，同一 key 重試取得 HTTP 200 與原 assignment／job |
-| 恢復成功後再指派同版 | HTTP 200、already assigned；空 `prerequisite_packages` 為 `[]`，同一 key 回放仍可由正式 client 讀取 |
+| Reuse the old preview made before the job failed | HTTP 412, `PROFILE_ASSIGNMENT_PREVIEW_STALE`, and no new assignment |
+| Resend a refused request with the same key | Still HTTP 412, `Idempotency-Replayed: true`, and the original refusal is kept |
+| Assign with a new key after a new preview | HTTP 201. If the response is lost after the ledger write, a retry with the same key gets HTTP 200 and the original assignment and job |
+| Assign the same version again after a successful recovery | HTTP 200, already assigned. An empty `prerequisite_packages` is `[]`, and a replay with the same key is still readable by the production client |
 
-每個恢復情境核對三組原始／回放稽核，包含 request digest、成功或拒絕、
-verified operator subject／node／admin capability、來源與 client User-Agent。
-operator origin 保留正式 literal-IP contract，測試 dial 固定導向 loopback Hub；
-LocalAPI 身分由 fixture 提供，沒有連線至任何實際 Tailscale peer。
+Each recovery scenario checks three pairs of original and replay audit records, including the request digest, success or refusal,
+the verified operator subject, node, and admin capability, the source, and the client User-Agent.
+The operator origin keeps the production literal-IP contract, and the test dial always goes to the loopback Hub.
+A fixture provides the LocalAPI identity, and no real Tailscale peer is contacted.
 
-恢復完成後，上述 HTTP 測試也啟動 CLI 子行程，對舊失敗 job 與新成功 job
-分別執行 `job show`／`job evidence` 的 JSON 與文字模式。8 組恢復流程共
-16 張工作單、64 次 CLI 查證、44 筆 executor 證據；核對終態、清除的 lease、
-原 artifact digest／spec／revision、通過與失敗數、rule／command／stdout／stderr、
-量測及收件時間與 executor 來源。查詢後 assignment／desired state／job 數維持不變。
+After recovery, the same HTTP test also starts CLI subprocesses that run `job show` and `job evidence`
+in JSON and text modes against both the old failed job and the new successful job. The 8 recovery flows cover
+16 jobs, 64 CLI checks, and 44 executor evidence rows. They check the terminal state, the cleared lease,
+the original artifact digest, spec, and revision, pass and fail counts, rule, command, stdout, and stderr,
+measurement and receipt times, and the executor source. After the queries, the assignment, desired state, and job counts are unchanged.
 
-Operator 可把 recovery 結果中的 job ID 代入下列 `JOB_ID`；舊失敗 job 保留
-原失敗證據，新 job 須回 `succeeded` 並有完整 Node／npm 證據：
+An operator can substitute a job ID from the recovery result for `JOB_ID` below. The old failed job keeps
+its original failure evidence. The new job must return `succeeded` with complete Node and npm evidence:
 
 ```sh
 clawctl-hub job show --json JOB_ID
 clawctl-hub job evidence JOB_ID --json --limit 100
 ```
 
-`catalog assign` 的本機 recovery 鏈另由以下測試驗證：
+The following test verifies the local recovery chain of `catalog assign`:
 
 ```sh
 go test ./cmd/clawctl-hub -run '^TestCatalogCLIAssignmentRecoveryReplaysCommittedDarwinJob$' -count=1
 ```
 
-此測試使用正式 CLI command dispatcher、operator client、HTTP boundary 與
-Hub ledger。arm64／amd64 各測一次及連續兩次回應遺失，共四個情境；handler
-先完成指派或回放，再關閉 socket。每次失敗保留 `0700` 目錄內的 `0600`
-recovery 檔及重試指令；再次執行只提供檔案路徑，不重新 discovery 或 preview。
-沿用原 Hub authority、key、machine、profile revision、確認名稱、reason 與
-preview digest，成功時 JSON 回傳原 assignment／job，`replayed=true`，並清除檔案。
-全程每台仍只有一筆 assignment／desired state／job，Node 版本與 artifact digest
-不變；共核對 10 筆原始／回放稽核與 recovery request digest。
+This test uses the production CLI command dispatcher, operator client, HTTP boundary, and
+Hub ledger. Each of arm64 and amd64 is tested with one lost response and with two consecutive lost responses, for four scenarios. The handler
+completes the assignment or replay first, then closes the socket. Each failure keeps a `0600`
+recovery file inside a `0700` directory, along with the retry command. The next run supplies only the file path and does not repeat discovery or preview.
+It reuses the original Hub authority, key, machine, profile revision, confirmation name, reason, and
+preview digest. On success, the JSON returns the original assignment and job with `replayed=true`, and the file is removed.
+Throughout, each machine still has only one assignment, desired state, and job, and the Node version and artifact digest
+do not change. In total, 10 original and replay audit records and the recovery request digest are checked.
 
-CLI 輸出中斷另由 `TestCatalogCLIOutputInterruptionRetainsRecovery` 驗證：
+`TestCatalogCLIOutputInterruptionRetainsRecovery` verifies interrupted CLI output:
 
 ```sh
 go test ./cmd/clawctl-hub -run '^TestCatalogCLIOutputInterruptionRetainsRecovery$' -count=1
 ```
 
-Mac 雙架構各涵蓋 JSON 部分輸出、文字摘要中斷、摘要成功後 job 行中斷；
-另外涵蓋 package／profile 發布的 JSON／文字模式，共 10 個情境。
-初次指派與 recover 的文字輸出皆包含每張工作單的
-`job POSITION PACKAGE@VERSION JOB_ID`；job 行中斷在這兩條路徑各自驗證。
-writer 先接收部分內容，再由已關閉讀端的本機 pipe 回傳 `EPIPE`。
-初次操作與第一次 recover 都中斷，recovery 檔須逐 byte 保留；第三次完整
-輸出才清除檔案。Hub 保留原成功結果，重試不新增工作單、不改釘版；共核對
-30 筆原始／回放稽核。輸出失敗會回傳錯誤並指出操作已完成，可沿用原檔重試。
-四個文字情境再從成功輸出的 job 行取出 ID，執行 `job show`／`job evidence`
-共八次正式 CLI command／HTTP 查詢，核對原 machine、desired revision、artifact
-digest；尚未執行的工作單維持 `not_started`，沒有終止時間或 executor 證據。
+For each Mac architecture it covers partial JSON output, an interrupted text summary, and an interrupted job line after a successful summary.
+It also covers JSON and text modes of package and profile publishing, for 10 scenarios in total.
+The text output of both the first assignment and recover includes
+`job POSITION PACKAGE@VERSION JOB_ID` for each job, and an interrupted job line is verified on each of the two paths.
+The writer accepts part of the content first, and then a local pipe whose read end is closed returns `EPIPE`.
+Both the first operation and the first recover are interrupted, and the recovery file must be kept byte for byte. Only the third, complete
+output removes the file. The Hub keeps the original success result, and a retry adds no job and does not change the pin. In total,
+30 original and replay audit records are checked. An output failure returns an error that says the operation completed, and you can retry with the same file.
+The four text scenarios then take IDs from the job lines of the successful output and run `job show` and `job evidence`,
+eight production CLI command and HTTP queries in total. They check the original machine, desired revision, and artifact
+digest. A job that has not run yet stays `not_started`, with no end time or executor evidence.
 
-實際遇到指派回應遺失或 CLI 輸出中斷時，在原 operator CLI 主機沿用 stderr 顯示的路徑：
+When an assignment response is actually lost or CLI output is interrupted, use the path shown on stderr, on the same operator CLI host:
 
 ```sh
 clawctl-hub catalog recover --recovery-file /absolute/path/from-stderr.json
@@ -173,62 +175,62 @@ clawctl-hub job show --json JOB_ID
 clawctl-hub job evidence JOB_ID --json --limit 100
 ```
 
-將恢復輸出各 `job` 行的最後一欄代入 `JOB_ID`；需要完整 assignment 結果時，
-在 recover 命令加 `--json`。確認原 job ID 與 `replayed`，再依 job evidence 核對執行結果。
-回放指派回應不會將尚未執行的 job 判為成功。recovery 檔不需移到 Mac，
-也不含 machine token。
+Substitute the last column of each `job` line in the recovery output for `JOB_ID`. For the full assignment result,
+add `--json` to the recover command. Confirm the original job ID and `replayed`, then check the run result with job evidence.
+A replayed assignment response does not mark a job that has not run as successful. The recovery file does not need to move to the Mac,
+and it contains no machine token.
 
-Node／npm 使用本地 shell fixture；這些測試不構成 Mac 實機執行驗收。
+Node and npm use local shell fixtures. These tests are not acceptance on a real Mac.
 
-## 共用多套件 recovery 查證
+## Shared multi-package recovery check
 
 ```sh
 go test ./cmd/clawctl-hub -run '^TestCatalogCLIMultiPackageRecoveryPreservesDependencyJobs$' -count=1
 ```
 
-目前 standard OpenClaw manifest 只宣告 Linux，所以這支測試使用 Linux
-arm64／amd64 identity，查證共用的 catalog／recovery／job 讀取鏈。
-它不表示 OpenClaw 已支援 Mac，也不是 Mac 發行或實機驗收的新增前置條件。
+The standard OpenClaw manifest currently declares only Linux, so this test uses Linux
+arm64 and amd64 identities to check the shared catalog, recovery, and job read chain.
+It does not mean that OpenClaw supports Mac, and it is not a new prerequisite for a Mac release or real-machine acceptance.
 
-每個架構各測 JSON／文字模式，以及直接成功／失敗後重新指派，共八情境。
-各情境先經指派回應遺失、第一次 recovery 輸出中斷、第二次 recovery 成功。
-文字中斷點在 Node job 行完整輸出後、
-OpenClaw job 行途中；recovery 檔仍須保留。最後兩張工作單須依 Node →
-OpenClaw 排列，保留原 job ID、版本、digest、revision 與相依邊。
-單純恢復不增加 assignment、desired state 或 job。
+Each architecture is tested in JSON and text modes, each with direct success and with reassignment after failure, for eight scenarios.
+Each scenario goes through a lost assignment response, an interrupted first recovery output, and a successful second recovery.
+The text interruption point is after the Node job line is complete and partway through the
+OpenClaw job line, and the recovery file must still be kept. The final two jobs must be ordered Node, then
+OpenClaw, and keep the original job IDs, versions, digests, revisions, and dependency edge.
+A plain recovery adds no assignment, desired state, or job.
 
-恢復及終態均透過 `job show`／`job evidence` 查證，八情境共 120 次
-operator HTTP 讀取。Machine HTTP handlers 驗證 OpenClaw 不能提前
-claim，`/next` 先回原 Node job；Node 只被 claim 時，`/next` 回 204。
+Both recovery and terminal states are checked with `job show` and `job evidence`, 120
+operator HTTP reads across the eight scenarios. The machine HTTP handlers verify that OpenClaw cannot be claimed
+early: `/next` returns the original Node job first, and while Node is only claimed, `/next` returns 204.
 
-Node 開始後，沒有證據的 `/complete` 回 409、狀態停在 `verifying`；
-補齊 artifact／Node／npm 三筆 fixture 證據但尚未 complete，仍不放行
-OpenClaw。Hub 判定 Node 成功後，`/next` 才回原 OpenClaw 工作單，核對
-job／desired ID、revision、完整 spec、版本與 artifact digest。
-重送 Node `/complete` 回放 succeeded，不重建工作單；原 OpenClaw 可以
-claim，送版本 fixture 證據後完成，重送 complete 仍回同一終態。
+After Node starts, `/complete` without evidence returns 409 and the state stays at `verifying`.
+With the three fixture evidence rows (artifact, Node, and npm) in place but no complete yet, OpenClaw is still held back.
+Only after the Hub judges Node successful does `/next` return the original OpenClaw job, and the test checks
+the job and desired IDs, revision, full spec, version, and artifact digest.
+Resending Node's `/complete` replays succeeded and does not recreate the job. The original OpenClaw job can be
+claimed, completes after it sends version fixture evidence, and a resent complete still returns the same terminal state.
 
-失敗路徑送 npm 失敗證據，Node 判為 failed，相依 OpenClaw 判為 rejected。
-CLI JSON／文字均能查到 `DEPENDENCY_FAILED`、原 Node job ID，以及
-`hub_scheduler`／`dependency_graph` 拒絕來源。重新指派同一釘版 profile
-產生新一輪 Node → OpenClaw 工作單，兩者都成功；舊失敗證據與拒絕事件不變。
+The failure path sends npm failure evidence. Node is judged failed, and the dependent OpenClaw job is judged rejected.
+CLI JSON and text both show `DEPENDENCY_FAILED`, the original Node job ID, and
+the `hub_scheduler` and `dependency_graph` rejection source. Reassigning the same pinned profile
+creates a new round of Node and OpenClaw jobs, and both succeed. The old failure evidence and rejection events do not change.
 
-每個情境最後再指派一次，須回 `already_assigned`，保留完成的工作單，
-不增加 revision 或工作；`/next` 回 204。直接成功保留一筆 assignment／
-兩張 job，失敗再成功保留兩筆 assignment／四張 job。
+Each scenario ends with one more assignment, which must return `already_assigned`, keep the completed jobs,
+and add no revision or work. `/next` returns 204. Direct success keeps one assignment and
+two jobs. Failure followed by success keeps two assignments and four jobs.
 
-八情境共 36 筆 executor fixture 證據、4 筆 scheduler 拒絕事件、36 筆
-catalog 原始／回放稽核。CLI 核對證據內容、量測及 Hub 收件時間、來源，
-並確認終態清除 lease。此測試驗證 Hub 協定，沒有執行實際 Node／OpenClaw。
-完整收斂範圍及檢查記錄見私人工作筆記，不在這個公開倉庫。
+The eight scenarios produce 36 executor fixture evidence rows, 4 scheduler rejection events, and 36
+catalog original and replay audit records. The CLI checks the evidence content, measurement and Hub receipt times, and source,
+and confirms that the terminal state clears the lease. This test verifies the Hub protocol and does not run real Node or OpenClaw.
+The full convergence scope and check records are in a private working note, not in this public repository.
 
-## 實機 profile 驗收
+## Real-machine profile acceptance
 
-以這台已報到的 Mac 預覽一個只含 exact Node runtime 版本的 profile，
-核對 target 為 darwin、套件版本與 artifact digest 固定。指派後核對工作單
-回報的 Node／npm 執行驗證。這仍需 Mac 實機結果，Linux 上的打包與交叉編譯
-不構成實機驗收。
+On this checked-in Mac, preview a profile that contains only an exact Node runtime version,
+and check that the target is darwin and that the package version and artifact digest are pinned. After assignment, check the
+Node and npm run verification that the job reports. This still needs results from a real Mac. Packaging and cross-compiling on Linux
+are not real-machine acceptance.
 
-完整 default 庫仍依 operator 鎖定的方向包含 4 CLIs＋BAT 並固定版本；Pinokio 為
-optional，只有使用者選擇指派時才釘版。此 Node runtime 驗收不代表完整
-default 庫已交付，升級仍需 check + approve。
+The full default library still follows the direction the operator locked: 4 CLIs plus BAT, with pinned versions. Pinokio is
+optional and is pinned only when a user chooses to assign it. This Node runtime acceptance does not mean the full
+default library has shipped. Upgrades still need check + approve.

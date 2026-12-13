@@ -1,6 +1,6 @@
 # Documentation
 
-Every document under `docs/`, grouped by purpose. The [README](../README.md) names the ones to start with. English documents come first. Documents written mainly in Traditional Chinese are listed together at the end, with their titles translated.
+Every document under `docs/`, grouped by purpose. The [README](../README.md) names the ones to start with. Every document is in English. The Traditional Chinese originals of the contracts and specifications are listed at the end.
 
 ## Start here
 
@@ -38,6 +38,19 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 - [Releases: GitHub Release assets and signed Hub images](RELEASE.md)
 - [Windows agent logging](windows-agent-logging.md)
 
+## Contracts and specifications
+
+- [API, UI, and CLI capability inventory](API-SURFACE.md)
+- [Control-plane contract: API, CLI, and two-sided observation](CONTROL-PLANE-CONTRACT.md)
+- [Devices "sync device data" action](DEVICE-SYNC.md)
+- [Feature inventory: Intune-style workload and submenu parity](FEATURE-INVENTORY.md)
+- [Intune coverage matrix](INTUNE-COVERAGE-MATRIX.md)
+- [macOS agent install and check-in validation](MACOS-AGENT-VALIDATION.md)
+- [Operator identity, permissions, and browser boundary: full contract](OPERATOR-AUTH.md). The security model under **Start here** is the shorter introduction.
+- [Technical specification](SPEC.md)
+- [Independent verifier: producer topology and failure domains](VERIFIER-TOPOLOGY.md)
+- [Windows agent install and check-in validation](WINDOWS-AGENT-VALIDATION.md)
+
 ## Design notes
 
 - [Design: Fleet error logging, Hub upload, and automatic GitHub Issues](design/fleet-error-logging.md)
@@ -69,16 +82,17 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 
 ## Documents in Traditional Chinese
 
-These documents are written mainly in Traditional Chinese. Some include English sections, noted after the title.
-
 - [Product overview, Chinese original](PRODUCT.md). The English version is under **Start here**.
-- [Operator identity, permissions, and browser boundary: full contract](OPERATOR-AUTH.md). The English security model is under **Start here**. The quick start and the service-token, MFA, and join sections of this file are in English.
-- [API, UI, and CLI capability inventory](API-SURFACE.md). Mixed: some sections are in English.
-- [Control-plane contract: API, CLI, and two-sided observation](CONTROL-PLANE-CONTRACT.md)
-- [Devices "sync device data" action](DEVICE-SYNC.md)
-- [Feature inventory: Intune-style workload and submenu parity](FEATURE-INVENTORY.md). Mixed: some sections are in English.
-- [Intune coverage matrix](INTUNE-COVERAGE-MATRIX.md)
-- [macOS agent install and check-in validation](MACOS-AGENT-VALIDATION.md)
-- [Technical specification](SPEC.md)
-- [Independent verifier: producer topology and failure domains](VERIFIER-TOPOLOGY.md)
-- [Windows agent install and check-in validation](WINDOWS-AGENT-VALIDATION.md). The one-command join section is in English.
+
+These are the Traditional Chinese originals of the contracts and specifications as of 2026-12-12. They are no longer updated; the English documents above are the current ones.
+
+- [API, UI, and CLI capability inventory](API-SURFACE.zh-TW.md)
+- [Control-plane contract](CONTROL-PLANE-CONTRACT.zh-TW.md)
+- [Devices "sync device data" action](DEVICE-SYNC.zh-TW.md)
+- [Feature inventory](FEATURE-INVENTORY.zh-TW.md)
+- [Intune coverage matrix](INTUNE-COVERAGE-MATRIX.zh-TW.md)
+- [macOS agent install and check-in validation](MACOS-AGENT-VALIDATION.zh-TW.md)
+- [Operator identity, permissions, and browser boundary](OPERATOR-AUTH.zh-TW.md)
+- [Technical specification](SPEC.zh-TW.md)
+- [Independent verifier topology](VERIFIER-TOPOLOGY.zh-TW.md)
+- [Windows agent install and check-in validation](WINDOWS-AGENT-VALIDATION.zh-TW.md)

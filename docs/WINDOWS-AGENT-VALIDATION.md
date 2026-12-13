@@ -1,98 +1,100 @@
-# Windows agent 安裝與報到驗收
+# Windows agent installation and check-in acceptance
 
-在 Linux 建置端產出可攜帶到 Windows 的完整安裝包：
+A Traditional Chinese original from 2026-12-12 is kept in [WINDOWS-AGENT-VALIDATION.zh-TW.md](WINDOWS-AGENT-VALIDATION.zh-TW.md); this English document is the current one.
+
+On the Linux build host, produce complete bundles that you can carry to Windows:
 
 ```sh
 make agent-bundles-windows
 ```
 
-`build/` 會產生兩個檔案，建置輸出會列出各自的 SHA-256：
+This produces two files in `build/`, and the build output lists the SHA-256 of each:
 
-- `clawctl-agent-bootstrap-windows-amd64.tar.gz`：64-bit x86 Windows。
-- `clawctl-agent-bootstrap-windows-arm64.tar.gz`：ARM64 Windows。
+- `clawctl-agent-bootstrap-windows-amd64.tar.gz`: 64-bit x86 Windows.
+- `clawctl-agent-bootstrap-windows-arm64.tar.gz`: ARM64 Windows.
 
-每包包含 `VERSION`、`clawctl-agent.exe`、`clawctl-agent.task.xml` 與
-`install-agent-windows.ps1`。版本值由 Makefile 的 `VERSION` 決定；需要指定時使用
-`make agent-bundles-windows VERSION='<已選定版本>'`。
+Each bundle contains `VERSION`, `clawctl-agent.exe`, `clawctl-agent.task.xml`, and
+`install-agent-windows.ps1`. The Makefile's `VERSION` sets the version value. To set it yourself, use
+`make agent-bundles-windows VERSION='<chosen version>'`.
 
-這是安裝者帳號的 scheduled task，對應 Linux 以明確 `User=` 執行的 systemd system unit 與 macOS 的
-LaunchAgent。沒有 LocalSystem service。Task 以 S4U 登入：不論有沒有人登入，都以該帳號執行，
-不保存密碼。開機與該帳號登入時各啟動一次；agent 結束後，每分鐘一次的觸發會再啟動它，
-執行中則略過。登出或重新開機到登入畫面後，該機仍持續報到。
+The agent runs as a scheduled task of the installing account. It is the counterpart of the Linux systemd system unit that runs with an explicit `User=`, and of the macOS
+LaunchAgent. There is no LocalSystem service. The task signs in with S4U: it runs as that account whether or not anyone is signed in,
+and it stores no password. It starts once at boot and once when that account signs in. After the agent exits, a once-a-minute trigger starts it again,
+and the trigger is skipped while the agent runs. After sign-out, or after a restart that stops at the sign-in screen, the device keeps checking in.
 
-S4U 的限制：
+S4U limits:
 
-- agent 在 session 0 以該帳號執行，可讀寫該帳號的 profile 與本機檔案，可連 HTTPS Hub。
-- 沒有網路憑證：不能以該帳號存取檔案分享，也不能通過要求 Windows 驗證的 proxy。
-- 讀不到 EFS 加密檔與 DPAPI 保護的祕密，例如存在 Windows 認證管理員的 CLI 登入。
-  這類 CLI 的登入狀態會顯示為未登入或未知。
-- 帳號需要「以批次工作登入」（Log on as a batch job）權限。Administrators 群組預設具備。
-  群組原則移除這項權限時，task 無法啟動，Task Scheduler 記錄事件 104，installer 停在
-  Hub readiness。
-- 一般使用者不能註冊 S4U task，所以 installer 要在系統管理員 PowerShell 執行。
+- The agent runs as that account in session 0. It can read and write that account's profile and local files, and it can reach an HTTPS Hub.
+- It has no network credentials. It cannot reach file shares as that account, and it cannot pass a proxy that requires Windows authentication.
+- It cannot read EFS-encrypted files or DPAPI-protected secrets, such as CLI sign-ins stored in Windows Credential Manager.
+  The sign-in state of such CLIs shows as signed out or unknown.
+- The account needs the "Log on as a batch job" right. The Administrators group has it by default.
+  When Group Policy removes this right, the task cannot start, Task Scheduler logs event 104, and the installer stops at
+  Hub readiness.
+- A standard user cannot register an S4U task, so run the installer in an Administrator PowerShell.
 
-## Hub 發布與下載
+## Hub publishing and downloads
 
-Hub 的 bootstrap release 保留 Linux amd64／arm64 必要組；同目錄若出現 Windows
-檔案，amd64／arm64 必須同時存在且通過版本、archive layout 與 PE 架構／executable
-檢查。Publisher 保留整組檔案與 SHA256SUMS，同版重送必須位元組及平台組合完全一致。
-`upgrade-hub.sh` 的建置步驟已包括 `agent-bundles-windows`。這是程式行為，
-本輪沒有執行 live upgrade 或 publish。
+The Hub's bootstrap release keeps the required Linux amd64 and arm64 pair. If Windows
+files appear in the same directory, both amd64 and arm64 must be present and pass the version, archive layout, and PE architecture and executable
+checks. The publisher keeps the whole set of files and SHA256SUMS. Republishing the same version must match byte for byte, with the same set of platforms.
+The build step in `upgrade-hub.sh` already includes `agent-bundles-windows`. That is what the code does;
+this round did not run a live upgrade or publish.
 
-註冊頁列出已發布的 OS／架構。既有 Linux 與 Darwin 下載連結保留；Windows 使用
-同一路由的 `windows-amd64`、`windows-arm64`。不存在的 Windows 組不顯示下載。
+The enrollment page lists the published OSes and architectures. The existing Linux and Darwin download links remain. Windows uses
+`windows-amd64` and `windows-arm64` on the same route. A Windows pair that does not exist shows no download.
 
-## 在目標 Windows 上驗收
+## Acceptance on the target Windows machine
 
-1. 將符合該機架構的安裝包複製到該機。以檔案 SHA-256 與建置端列出的值核對，
-   再解壓到新的目錄。
-2. 在解壓目錄執行 `Get-Content VERSION` 與 `.\clawctl-agent.exe version`，核對版本一致。
-3. 以將執行 agent 的使用者帳號登入，開啟系統管理員 PowerShell 安裝。enrollment token
-   檔案留在該機，設為僅目前使用者可讀寫，不要填進命令列或貼回工作紀錄：
+1. Copy the bundle that matches the machine's architecture to that machine. Check the file's SHA-256 against the value that the build host listed,
+   then extract it into a new directory.
+2. In the extracted directory, run `Get-Content VERSION` and `.\clawctl-agent.exe version`, and check that the versions match.
+3. Sign in as the user account that will run the agent, open an Administrator PowerShell, and install. Keep the enrollment token
+   file on the machine, readable and writable only by the current user. Do not put the token on the command line or paste it into work notes:
 
    ```powershell
-   .\install-agent-windows.ps1 --hub '<Hub-URL>' --token-file '<Windows-本機-token-檔案>'
+   .\install-agent-windows.ps1 --hub '<Hub-URL>' --token-file '<token-file-on-the-Windows-machine>'
    ```
 
-   請先替換引號內的位址與路徑。已有有效 enrollment 的機器，可只傳
-   `--hub '<Hub-URL>'`。已裝舊版登入時啟動的 task 時，installer 先停止該 task 與它的
-   agent，再註冊新的 task，不會同時執行兩個 agent。
-4. installer 最後必須回報 Hub ready，其中 machine ID、agent 版本與
-   `evidence=windows/amd64` 或 `evidence=windows/arm64` 要符合該機。
-   此步驟會等到 Hub 保存本次啟動後的 check-in、identity 量測與執行能力。
-5. 從 Hub 該機詳情核對 Windows NT 版本、架構與報到時間。Hub 上的 OS 必須是
-   `Windows NT` 加上量到的版本；空白是未知。
-6. 核對 task 以 S4U 執行：
+   Replace the address and path inside the quotes first. A machine that already has a valid enrollment can pass only
+   `--hub '<Hub-URL>'`. When an older task that starts at sign-in is installed, the installer first stops that task and its
+   agent, then registers the new task, so two agents never run at once.
+4. The installer must end by reporting Hub ready, with a machine ID, agent version, and
+   `evidence=windows/amd64` or `evidence=windows/arm64` that match the machine.
+   This step waits until the Hub has stored the check-in, identity measurement, and execution capability from this start.
+5. On the Hub's page for the device, check the Windows NT version, architecture, and check-in time. The OS on the Hub must be
+   `Windows NT` plus the measured version. Blank means unknown.
+6. Check that the task runs with S4U:
    `(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName clawctl-agent).Principal.LogonType`
-   是 `S4U`，State 是 `Running`。登出，或重新開機後停在登入畫面，五分鐘後 Hub 該機
-   仍是 Online。
-7. 核對 `clawctl-agent.service` 的 journal 摘要：有行數或安靜（0 行且無讀取失敗）。
-   讀取失敗與安靜分開。摘要只有行數與句型，不是健康判決。
-8. 記錄 bundle 版本、machine ID、Hub ready 結果、Hub OS／架構與驗收時間；
-   不記錄任何 token。
+   is `S4U`, and State is `Running`. Sign out, or restart and stop at the sign-in screen. After five minutes the device
+   is still Online on the Hub.
+7. Check the journal summary for `clawctl-agent.service`: it has a line count, or it is quiet (0 lines and no read failure).
+   A read failure is kept separate from quiet. The summary has only line counts and message shapes; it is not a health verdict.
+8. Record the bundle version, machine ID, the Hub ready result, the Hub's OS and architecture, and the acceptance time.
+   Do not record any token.
 
-遇到失敗時，保留 installer 的失敗步驟。Linux 上的編譯與 `go test` 不是這一步。
+On failure, keep the installer's failed step. A build and `go test` on Linux do not count as this step.
 
-## Join 已 enrollment，但 scheduled task 安裝失敗時復原
+## Recovery when join enrolled the device but the scheduled task install failed
 
-先查看 `%ProgramData%\clawctl\join.log` 的已遮蔽 installer 診斷。若 join 已完成
-enrollment，卻在註冊 scheduled task 時失敗，下載並解壓修正後的 Windows 安裝包，
-以原本 enrollment 的使用者帳號開啟系統管理員 PowerShell，在解壓目錄執行：
+First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed
+enrollment but failed while it registered the scheduled task, download and extract the fixed Windows bundle.
+Open an Administrator PowerShell as the user account that enrolled, and run this in the extracted directory:
 
 ```powershell
 .\install-agent-windows.ps1 --hub '<hub>' --jobs-enabled false --binary '<exe>'
 ```
 
-將 `<hub>` 換成 Hub URL、`<exe>` 換成該機架構的 `clawctl-agent.exe` 路徑。
-`%APPDATA%\clawctl\agent.json` 已存在時，installer 會略過 enrollment，重新安裝並啟動
-scheduled task，最後驗證 Hub readiness。無需新的 enrollment token。
+Replace `<hub>` with the Hub URL and `<exe>` with the path to the `clawctl-agent.exe` for the machine's architecture.
+When `%APPDATA%\clawctl\agent.json` already exists, the installer skips enrollment, reinstalls and starts the
+scheduled task, and finally verifies Hub readiness. No new enrollment token is needed.
 
-## 實機 profile 驗收
+## Real-machine profile acceptance
 
-以這台已報到的 Windows 預覽一個只含 exact Node runtime 版本的 profile，
-核對 target 為 windows、套件版本與 artifact digest 固定。指派後核對工作單
-回報的 Node／npm 執行驗證（`bin/node.exe`）。這仍需 Windows 實機結果，Linux
-上的打包與交叉編譯不構成實機驗收。
+On this checked-in Windows machine, preview a profile that contains only an exact Node runtime version,
+and check that the target is windows and that the package version and artifact digest are pinned. After assignment, check the
+Node and npm run verification that the job reports (`bin/node.exe`). This still needs results from a real Windows machine. Packaging and
+cross-compiling on Linux are not real-machine acceptance.
 
 ## One-command join
 

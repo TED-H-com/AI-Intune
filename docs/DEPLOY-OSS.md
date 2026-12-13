@@ -4,8 +4,6 @@
 
 The recommended OSS path is [Autopilot](AUTOPILOT.md): local admin, public HTTPS, and a keyed Linux or macOS installer. Use the standalone [docker-compose.autopilot.yml](../ops/docker/docker-compose.autopilot.yml) with Caddy; do not layer it over the Tailscale file. The existing deployment content below describes the **advanced Tailscale path**. Shared storage/backup and notification guidance still applies; use the Autopilot project's volume names.
 
-本機管理員＋公開 HTTPS 的建議路徑請見 [Autopilot（英文）](AUTOPILOT.md)；以下保留進階 Tailscale 部署內容。
-
 Status: **Milestone 4 — Hub-enforced canary hold**. For this advanced path, run Hub on
 **any Linux host with Docker** (`ops/docker`, `docker compose`). A systemd install
 (`ops/install-hub.sh`) is the alternative when the host has no Docker.
@@ -420,38 +418,38 @@ This section documents the systemd installation contract for running Hub without
 ### 2.2 Hub
 
 ```bash
-# 先照 docs/OPERATOR-AUTH.md 存好 Tailscale grant，再安裝：
+# Save the Tailscale grant first, as docs/OPERATOR-AUTH.md describes, then install:
 ./ops/install-hub.sh \
   --listen 100.x.x.x:8787 \
   --operator-capability-prefix example.com/cap/clawctl
 ```
 
-⚠ **這裡刻意不列出它做了哪幾步。** 這一節原本就是那幾步的手抄本，
-而手抄本會過期 —— unit 檔改了 `ExecStart`、Makefile 改了輸出目錄，
-這段文字不會跟著紅。腳本會壞，文字只會過期。要知道它做什麼就去讀它，
-那份註解跟程式碼在同一個檔案裡，不會各自漂走。
+⚠ **This section deliberately does not list the steps the script takes.** This section used to be a hand copy of those steps,
+and a hand copy goes stale. When the unit file changed `ExecStart` or the Makefile changed its output directory,
+this text did not turn red. A script breaks; text only goes stale. To know what the script does, read it.
+Its comments live in the same file as its code, so the two cannot drift apart.
 
-它會拒絕 root、先開 linger 再碰 `systemctl --user`（順序不能換，
-理由在腳本裡）、擋掉「這台已經有一個 Hub 在跑」，
-最後不只打 `/healthz`，也會打 operator 首頁確認 LocalAPI app capability 真能回 200。
-`systemctl is-active` 不是判準，它只證明檔案放對位置；只有 healthz 綠也不能證明
-管理者沒有被 policy 鎖在外面。這個首頁 probe 只驗 Hub 本機的 Tailscale principal；
-外部 operator 工作站仍必須照 [OPERATOR-AUTH.md](OPERATOR-AUTH.md) §6 驗收。
+The script refuses root. It enables linger before it touches `systemctl --user` (the order cannot change,
+and the script explains why). It refuses to install when a Hub is already running on this host.
+At the end it probes not only `/healthz` but also the operator homepage, to confirm that the LocalAPI app capability really returns 200.
+`systemctl is-active` is not the test, because it proves only that the files are in the right place. A green healthz alone also cannot prove
+that policy has not locked the administrator out. This homepage probe checks only the Hub host's own Tailscale principal.
+An external operator workstation must still pass the acceptance check in [OPERATOR-AUTH.md](OPERATOR-AUTH.md) §6.
 
-裝完監聽你明示的 Tailscale literal IP；沒有 `--listen` 時腳本會嘗試用
-`tailscale ip -4`，但 capability prefix 不猜。
-資料庫在 `~/.local/share/clawctl/clawctl.sqlite`。CLI 的 `defaultDB()` 與 unit 的
-explicit `--db` 必須指向同一處，並由跨檔測試鎖住；service 明寫參數是為了讓
-`hub.env`／user-manager ambient 的 `CLAWCTL_DB` 不能把 live writer 導離 upgrade
-script 實際 snapshot／restore 的 ledger。
+After installation the Hub listens on the Tailscale literal IP you gave. Without `--listen`, the script tries
+`tailscale ip -4`, but it never guesses the capability prefix.
+The database is at `~/.local/share/clawctl/clawctl.sqlite`. The CLI's `defaultDB()` and the unit's
+explicit `--db` must point to the same place, and a cross-file test locks that. The service states the flag explicitly so that
+a `CLAWCTL_DB` from `hub.env` or the user manager's ambient environment cannot steer the live writer away from the ledger
+that the upgrade script actually snapshots and restores.
 
-⚠ unit 裡的 `127.0.0.1:8787` 只是 env 檔缺失時的 fail-closed placeholder；新版
-binary 會在開 DB 前拒絕 loopback、hostname、`0.0.0.0`、LAN/public IP。UI/API 逐 request
-使用 Tailscale `WhoIsForIP` 與 `view`／`operate`／`admin` app capability；完整契約見
-[OPERATOR-AUTH.md](OPERATOR-AUTH.md)。
+⚠ The `127.0.0.1:8787` in the unit is only a fail-closed placeholder for when the env file is missing. The current
+binary refuses loopback, a hostname, `0.0.0.0`, and LAN or public IPs before it opens the database. The UI and API check every request
+with Tailscale `WhoIsForIP` and the `view`, `operate`, and `admin` app capabilities.
+[OPERATOR-AUTH.md](OPERATOR-AUTH.md) has the full contract.
 
-> ⚠ 直接跑 `clawctl-hub`（不透過 unit）時 `--listen` 的預設是 `127.0.0.1:8770`，
-> 跟 unit 的 8787 不同；兩者現在都會被 operator auth 的 tailnet-IP validation 擋掉，
-> 不再能安靜啟動第二個 writer。正式啟動必須明示 tailnet listener 與 capability prefix。
+> ⚠ When you run `clawctl-hub` directly (not through the unit), the `--listen` default is `127.0.0.1:8770`,
+> which differs from the unit's 8787. Operator auth's tailnet-IP validation now refuses both,
+> so they can no longer quietly start a second writer. A production start must state the tailnet listener and the capability prefix explicitly.
 
 Linux agent installation and push upgrades use the root-owned `/usr/local/bin/clawctl-agent`; legacy binaries under `~/.local/bin` are retained.
