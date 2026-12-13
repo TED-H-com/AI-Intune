@@ -1,102 +1,104 @@
-# Feature inventory：Intune-style workload / submenu parity
+# Feature inventory: Intune-style workload / submenu parity
 
-> 這是可維護的功能與入口帳本。它回答四件事：native capability 在哪裡、
-> operator API／UI／CLI 是否有 parity、是否適合由人手動觸發，以及補齊前的依賴。
-> API 的安全與成功語意仍以 [API-SURFACE.md](API-SURFACE.md) 與
-> [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md) 為準。
+A Traditional Chinese original from 2026-12-12 is kept in [FEATURE-INVENTORY.zh-TW.md](FEATURE-INVENTORY.zh-TW.md); this English document is the current one.
 
-## 狀態與邊界
+> This is a maintained ledger of features and entry points. It answers four questions: where the native capability lives,
+> whether the operator API, UI and CLI have parity, whether a person should trigger it by hand, and what it depends on before it is complete.
+> For API security and success semantics, [API-SURFACE.md](API-SURFACE.md) and
+> [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md) remain the authority.
 
-- `✅`：已有可用入口；對 operator JSON API 而言，代表 stable canonical contract。
-- `△`：只有部分 read/detail/preview，或仍由 Web／CLI 直接呼叫 Store。
-- `—`：尚未提供。
-- 「人工 action」的 `否` 是刻意的 trust boundary，不是待補按鈕。Agent callback 只能由
-  per-machine bearer 呼叫；browser/operator credential 不得代替 agent claim、續租或回報結果。
-- 正常 runtime 的 mutation 應收斂到 domain service + operator JSON API。Direct-Store CLI
-  只應是明示、停服且受 writer fence 保護的 break-glass 路徑。
+## States and boundaries
 
-來源總錨點：machine API 註冊於 `cmd/clawctl-hub/api.go`，operator route 與權限
-manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
-`internal/web/web.go`、`internal/web/actions.go`，CLI dispatcher 位於
-`cmd/clawctl-hub/main.go`。
+- `✅`: An entry point is available. For the operator JSON API, it means a stable canonical contract.
+- `△`: Only part of read, detail or preview exists, or the Web or CLI still calls the Store directly.
+- `—`: Not provided yet.
+- A `No` in the "Manual action" column is a deliberate trust boundary, not a missing button. Only the
+  per-machine bearer can call an Agent callback. A browser or operator credential must not stand in for an agent's claim, lease renewal or result report.
+- Mutations in a normal runtime should converge on a domain service plus the operator JSON API. A direct-Store CLI
+  should only be an explicit break-glass path, run with the service stopped and protected by the writer fence.
 
-## 平台涵蓋
+Source anchors: the machine API is registered in `cmd/clawctl-hub/api.go`, the operator routes and permission
+manifest are in `cmd/clawctl-hub/operator_boundary.go`, the Web routes are in
+`internal/web/web.go` and `internal/web/actions.go`, and the CLI dispatcher is in
+`cmd/clawctl-hub/main.go`.
 
-方向（2026-09-19 私人鎖文，不在這個公開倉庫）：Linux、macOS、Windows 都是一等受管平台。只有 RDP 後排。下表是本樹程式與本地測試，不是硬體驗收。
+## Platform coverage
 
-### 兩套軟體庫
+Direction (a private locked decision from 2026-09-19, not in this public repository): Linux, macOS and Windows are all first-class managed platforms. Only RDP comes later. The tables below describe the code and local tests in this tree, not hardware acceptance.
 
-| 庫 | 鎖文規則 | 本樹現況 |
+### Two software libraries
+
+| Library | Locked rule | State in this tree |
 |---|---|---|
-| Default（always pinned） | Claude、Codex、Grok/xAI、Antigravity 四 CLI + BAT | Claude Code、Codex、Grok、Antigravity 已有官方 fetch、standard catalog 與 adapter；Linux BAT Server 也已有釘版套件路徑。Default AI CLIs 一鍵發布 `default-ai-clis-<os>`（linux、darwin、windows）釘版 profiles（Web、CLI、API）。Connect BAT 的單機連線入口與釘版 BAT Server 是不同能力 |
-| Pinokio（optional） | 指派／管理時釘版；升級 check + approve；可浮動收錄 | Go catalog／adapter 沒有 `pinokio`。README 的 discovery metadata 不是已交付流程 |
+| Default (always pinned) | Four CLIs (Claude, Codex, Grok/xAI, Antigravity) plus BAT | Claude Code, Codex, Grok and Antigravity have an official fetch, a standard catalog entry and an adapter. Linux BAT Server also has a pinned package path. Default AI CLIs publishes the pinned `default-ai-clis-<os>` profiles (linux, darwin, windows) in one action (Web, CLI, API). The per-device Connect BAT entry and the pinned BAT Server are different capabilities |
+| Pinokio (optional) | Pinned when assigned or managed; an upgrade needs a check and an approval; may be cataloged unpinned | The Go catalog and adapters have no `pinokio`. The Pinokio discovery metadata described in [APP-CATALOG.md](APP-CATALOG.md) is not a delivered workflow |
 
-收錄進 catalog ≠ 每台安裝。觀測到的 `cli_tool`（claude／codex／grok 等）是清查，不是 catalog pin。Node 的 darwin／windows 接線不代表 default 庫已交付。
+Being in the catalog does not mean being installed on every device. An observed `cli_tool` (claude, codex, grok and others) is inventory, not a catalog pin. Node's darwin and windows wiring does not mean the default library is delivered.
 
-### 逐 OS 矩陣
+### Matrix by OS
 
-| 層 | Linux | macOS | Windows |
+| Layer | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| Agent | 已出貨；linux amd64／arm64 | darwin amd64／arm64 交叉編譯通過；尚未實機驗收 | windows amd64／arm64 交叉編譯通過；原生 probe 已接線，尚未實機驗收 |
-| Enrollment | systemd installer 兌換票 | installer／LaunchAgent／Hub readiness 已有 Linux fixture 驗證 | credential ACL、user scheduled task installer、Hub bootstrap 雙架構組與 fixture check-in／readiness 已接線；尚未實機 enrollment |
-| Service | systemd system unit + 明確非特權 `User=`；user manager 保留 linger 供 runtime units 使用 | LaunchAgent；沒有對應的 watchdog／CPU／記憶體上限 | 安裝者帳號的 S4U scheduled task（開機與登入時啟動，結束後一分鐘內再啟動，不需有人登入）；沒有 linger／watchdog／CPU／記憶體上限 |
-| Check-in | 報到、心跳與觀測在線 | XML plist 優先；binary／無法讀取時以有逾時與輸出上限的 `sw_vers` 取得身分；uptime 已接線 | NT 版本、原生架構、CPU、uptime、磁碟與記憶體接入共用 probe；credential restart 後的 check-in／readiness 已有本機 fixture；尚未實機 enrollment |
-| Evidence | systemd／journal／`/proc` | 記憶體、load、boot_id、服務與日誌仍缺原生量測 | 原生資源量測、MachineGuid 候選、clawctl-agent scheduled task 狀態與 Task Scheduler 一小時記錄摘要；load／linger／boot_id 保留未知 |
-| Profile | Node／OpenClaw／Hermes | Node 本地 HTTP／executor／recovery 已驗證；OpenClaw／Hermes 仍只 Linux | Node 本地 preview／apply／executor／Hub 量測證據已驗證；OpenClaw／Hermes 仍只 Linux |
-| Packaging | Hub 發布／下載 Linux 必要雙架構組 | Hub 可發布／下載完整 Darwin 雙架構組，沿用既有下載 route；舊 Linux-only release 仍可讀 | Hub 可發布／下載完整 Windows 雙架構組；舊 Linux-only／Linux+Darwin release 仍可讀 |
+| Agent | Shipped; linux amd64 and arm64 | darwin amd64 and arm64 cross-compile; no hardware acceptance yet | windows amd64 and arm64 cross-compile; native probes are wired; no hardware acceptance yet |
+| Enrollment | The systemd installer redeems the ticket | Installer, LaunchAgent and Hub readiness are verified with a Linux fixture | Credential ACL, user scheduled task installer, the Hub bootstrap two-architecture set, and fixture check-in and readiness are wired; no hardware enrollment yet |
+| Service | systemd system unit plus an explicit unprivileged `User=`; the user manager keeps linger for runtime units | LaunchAgent; no matching watchdog, CPU limit or memory limit | S4U scheduled task of the installing account (starts at boot and at sign-in, starts again within one minute after it stops, needs no signed-in user); no linger, watchdog, CPU limit or memory limit |
+| Check-in | Check-in, heartbeat and observations are live | XML plist first; for a binary or unreadable plist, identity comes from `sw_vers` with a timeout and an output limit; uptime is wired | NT version, native architecture, CPU, uptime, disk and memory feed the shared probe; check-in and readiness after a credential restart have a local fixture; no hardware enrollment yet |
+| Evidence | systemd, journal, `/proc` | Memory, load, boot_id, services and logs still lack native measurement | Native resource measurement, MachineGuid candidate, clawctl-agent scheduled task state and a one-hour Task Scheduler log summary; load, linger and boot_id stay unknown |
+| Profile | Node, OpenClaw, Hermes | Node local HTTP, executor and recovery are verified; OpenClaw and Hermes are still Linux only | Node local preview, apply, executor and Hub measurement evidence are verified; OpenClaw and Hermes are still Linux only |
+| Packaging | The Hub publishes and downloads the required Linux two-architecture set | The Hub can publish and download the full Darwin two-architecture set through the existing download route; old Linux-only releases stay readable | The Hub can publish and download the full Windows two-architecture set; old Linux-only and Linux+Darwin releases stay readable |
 
-Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
+The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## 392 個 production operations 基線
+## Baseline of 392 production operations
 
-此數字按 HTTP method + route 計數：34 個 non-operator operations、358 個 operator
-operations；其中 169 個為 operator JSON、189 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=134`、`operate=34`、`admin=190`。這組數字由 route/API/service/Web/CLI
-合約測試固定；392-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
-以及只開兩條 route 的 verifier transport；
-這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
-新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
+This count is by HTTP method and route: 34 non-operator operations and 358 operator
+operations. Of the operator operations, 169 are operator JSON and 189 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=134`, `operate=34` and `admin=190`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 392-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation,
+and the verifier transport, which opens only two routes.
+This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
+When you add or remove a route or change a method, update this section and the route manifest test together.
 
-### Machine 與 verifier transport、telemetry（34）
+### Machine and verifier transport, telemetry (34)
 
-| # | Method / route | Native source | 人工 action | Operator 呈現方向 |
+| # | Method / route | Native source | Manual action | Operator presentation |
 |---:|---|---|---|---|
-| 1 | `POST /v1/enrollments` | `cmd/clawctl-hub/api.go` | 否；agent 兌換一次性票券 | Enrollment 顯示票券與 machine 結果，不替 agent 兌換 |
-| 2 | `POST /v1/checkins` | `cmd/clawctl-hub/api.go` | 否；agent callback | Device > Monitor 顯示 freshness、agent instance 與版本 |
-| 3 | `POST /v1/observations:batch` | `cmd/clawctl-hub/api.go` | 否；agent callback | Device inventory / discovered apps / health evidence |
-| 4 | `GET /v1/jobs/next` | `cmd/clawctl-hub/jobs.go` | 否；agent polling | Jobs queue 與每台 machine 的 read-only 狀態；帶 resource kind/ID 供 Agent 選定獨立 revision 水位；合規性動作生效中的機器回 `204` |
-| 5 | `GET /v1/agent/readiness` | `cmd/clawctl-hub/api.go` | 否；bootstrap verification | 回傳 authenticated machine 的最新 Hub-owned check-in receipt；candidate installer 綁本次 process start、exact agent version、jobs-enabled 與 fixed `device_sync_v1` executor capability；舊 agent 該欄為 null |
-| 6 | `POST /v1/jobs/{id}/claims` | `cmd/clawctl-hub/jobs.go` | 否；agent callback | Job detail 顯示 target machine 與 lease 狀態；帳本沒有另存 claimant identity |
-| 7 | `POST /v1/jobs/{id}/lease:renew` | `cmd/clawctl-hub/jobs.go` | 否；agent callback | Job detail 顯示 expiry / remaining time |
-| 8 | `POST /v1/jobs/{id}/events` | `cmd/clawctl-hub/jobs.go` | 否；agent callback | Job detail 顯示 phase、sequence 與時間；raw payload 不在表格中揭露 |
-| 9 | `POST /v1/jobs/{id}/verifications` | `cmd/clawctl-hub/jobs.go` | 否；agent callback | Job detail 顯示 verifier evidence |
-| 10 | `POST /v1/jobs/{id}/complete` | `cmd/clawctl-hub/jobs.go` | 否；agent callback | 顯示 Hub 依 evidence 收斂後的終態 |
-| 11 | `POST /v1/jobs/{id}/reject` | `cmd/clawctl-hub/jobs.go` | 否；agent callback | 顯示 rejection reason；不做 operator「代拒單」 |
-| 12 | `GET /v1/capabilities` | `cmd/clawctl-hub/jobs.go` | 否；protocol negotiation | Device > Monitor 顯示 protocol compatibility |
-| 13 | `GET /v1/artifacts/{sha256}` | `cmd/clawctl-hub/artifacts.go` | 否；machine download | Apps > Artifacts 顯示 provenance/digest；operator fetch 另立 operation |
-| 14 | `HEAD /v1/artifacts/{sha256}` | `cmd/clawctl-hub/artifacts.go` | 否；machine probe | 同上 |
-| 15 | `GET /healthz` | `cmd/clawctl-hub/api.go` | 否；probe | Tenant administration > Service health |
-| 16 | `POST /v1/verifications` | `cmd/clawctl-hub/verifier_api.go` | 否；獨立 verifier callback | Verifier write schema v2；通過的 `openclaw.current_release` 必須帶結構化 `observed_version`。Job evidence 的 producer 是 registry 上的 verifier，不是這台機器的 agent |
-| 17 | `GET /v1/verification-assignments` | `cmd/clawctl-hub/verifier_api.go` | 否；獨立 verifier polling | 只回 operator 指派給這個 credential、工作單已終態、且這次派工尚未完成的工作；fleet peer 要同一 producer 送齊三個 exact rule ID，其他 kind 一列即可。沒有 filter、資格列舉或 Hub 下發的 rule／command／digest |
-| 18 | `GET /v1/agent/terminal-link` | `cmd/clawctl-hub/agent_terminal_link.go` | 否；agent 維持終端連線 | 這台機器的 agent 以 machine bearer 接上 Hub，已開啟終端的輸入與輸出經這條連線轉送；operator 不呼叫這條 route |
+| 1 | `POST /v1/enrollments` | `cmd/clawctl-hub/api.go` | No; the agent redeems a one-time ticket | Enrollment shows the ticket and the device result, and does not redeem the ticket for the agent |
+| 2 | `POST /v1/checkins` | `cmd/clawctl-hub/api.go` | No; agent callback | Device > Monitor shows freshness, agent instance and version |
+| 3 | `POST /v1/observations:batch` | `cmd/clawctl-hub/api.go` | No; agent callback | Device inventory / discovered apps / health evidence |
+| 4 | `GET /v1/jobs/next` | `cmd/clawctl-hub/jobs.go` | No; agent polling | Jobs queue and the read-only state of each device; carries the resource kind and ID so the Agent can pick an independent revision watermark; a device under a compliance action in effect gets `204` |
+| 5 | `GET /v1/agent/readiness` | `cmd/clawctl-hub/api.go` | No; bootstrap verification | Returns the latest Hub-owned check-in receipt of the authenticated device; the candidate installer binds it to this process start, the exact agent version, jobs-enabled and the fixed `device_sync_v1` executor capability; for an old agent that field is null |
+| 6 | `POST /v1/jobs/{id}/claims` | `cmd/clawctl-hub/jobs.go` | No; agent callback | Job detail shows the target device and the lease state; the ledger does not store a separate claimant identity |
+| 7 | `POST /v1/jobs/{id}/lease:renew` | `cmd/clawctl-hub/jobs.go` | No; agent callback | Job detail shows expiry and remaining time |
+| 8 | `POST /v1/jobs/{id}/events` | `cmd/clawctl-hub/jobs.go` | No; agent callback | Job detail shows phase, sequence and time; the table does not reveal the raw payload |
+| 9 | `POST /v1/jobs/{id}/verifications` | `cmd/clawctl-hub/jobs.go` | No; agent callback | Job detail shows verifier evidence |
+| 10 | `POST /v1/jobs/{id}/complete` | `cmd/clawctl-hub/jobs.go` | No; agent callback | Shows the final state that the Hub reaches from the evidence |
+| 11 | `POST /v1/jobs/{id}/reject` | `cmd/clawctl-hub/jobs.go` | No; agent callback | Shows the rejection reason; the operator cannot reject on the agent's behalf |
+| 12 | `GET /v1/capabilities` | `cmd/clawctl-hub/jobs.go` | No; protocol negotiation | Device > Monitor shows protocol compatibility |
+| 13 | `GET /v1/artifacts/{sha256}` | `cmd/clawctl-hub/artifacts.go` | No; machine download | Apps > Artifacts shows provenance and digest; an operator fetch is a separate operation |
+| 14 | `HEAD /v1/artifacts/{sha256}` | `cmd/clawctl-hub/artifacts.go` | No; machine probe | Same as above |
+| 15 | `GET /healthz` | `cmd/clawctl-hub/api.go` | No; probe | Tenant administration > Service health |
+| 16 | `POST /v1/verifications` | `cmd/clawctl-hub/verifier_api.go` | No; independent verifier callback | Verifier write schema v2; a passing `openclaw.current_release` must carry a structured `observed_version`. The producer of job evidence is the verifier on the registry, not this device's agent |
+| 17 | `GET /v1/verification-assignments` | `cmd/clawctl-hub/verifier_api.go` | No; independent verifier polling | Returns only work that an operator assigned to this credential, whose job is already terminal and whose assignment is not yet complete; a fleet peer needs the same producer to send all three exact rule IDs, and other kinds need one row. No filter, no eligibility listing, and no rule, command or digest sent down by the Hub |
+| 18 | `GET /v1/agent/terminal-link` | `cmd/clawctl-hub/agent_terminal_link.go` | No; the agent keeps the terminal connection open | This device's agent connects to the Hub with the machine bearer, and the input and output of an open terminal pass through this connection; operators do not call this route |
 
-Machine bearer 與 operator auth 不互相繼承；實作邊界見
-`cmd/clawctl-hub/api.go`、`cmd/clawctl-hub/operator_boundary.go`。Verifier bearer 與這兩者也不互相繼承，
-resolver 在 `cmd/clawctl-hub/verifier_api.go`。
+Machine bearer and operator auth do not inherit from each other. The implementation boundary is in
+`cmd/clawctl-hub/api.go` and `cmd/clawctl-hub/operator_boundary.go`. Verifier bearer does not inherit from either of them,
+and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 
-| 19 | `POST /v1/disk-reports/{job_id}/chunks` | machine typed report channel | 否 | Active assigned read job, sequence/digest, 64 KiB chunks, 2 MiB total |
-| 20 | `POST /v1/disk-reports/{job_id}/complete` | machine typed report channel | 否 | Canonical report digest/item-count binding; private paths never audited |
+| 19 | `POST /v1/disk-reports/{job_id}/chunks` | machine typed report channel | No | Active assigned read job, sequence/digest, 64 KiB chunks, 2 MiB total |
+| 20 | `POST /v1/disk-reports/{job_id}/complete` | machine typed report channel | No | Canonical report digest/item-count binding; private paths never audited |
 
-| 21 | `GET /v1/ops-manifests/{id}` | signed private disk action grant | 否；assigned machine only | Active exact job/lease/digest, consumed human approval, current policy; renewed at every mutation boundary |
+| 21 | `GET /v1/ops-manifests/{id}` | signed private disk action grant | No; assigned machine only | Active exact job/lease/digest, consumed human approval, current policy; renewed at every mutation boundary |
 
-| 22 | `POST /v1/disk-actions/{job_id}/results` | Machine credential | 否 | Private exact action receipts; immutable replay ledger |
+| 22 | `POST /v1/disk-actions/{job_id}/results` | Machine credential | No | Private exact action receipts; immutable replay ledger |
 
 | 23 | `POST /v1/channels/{id}/inbound` | Signed provider webhook | Chat commands | Disabled by default; Telegram secret / Discord signature, allowlist, canonical permissions and one-time approvals; see CHANNELS.md |
 | 24 | `GET /version` | JSON | Public | Build version, commit and build time only |
-| 25 | `GET /join.sh` | Embedded public script | 否 | Secret-free Linux join command |
-| 26 | `POST /v1/join/start` | Join service | 否 | Rate limited device request; no operator authority |
-| 27 | `POST /v1/join/poll` | Join service | 否 | Device secret body; single-use approval delivery |
-| 28 | `GET /v1/join/bundle/{arch}` | Join service | 否 | Pending/approved device bearer; expires with request |
+| 25 | `GET /join.sh` | Embedded public script | No | Secret-free Linux join command |
+| 26 | `POST /v1/join/start` | Join service | No | Rate limited device request; no operator authority |
+| 27 | `POST /v1/join/poll` | Join service | No | Device secret body; single-use approval delivery |
+| 28 | `GET /v1/join/bundle/{arch}` | Join service | No | Pending/approved device bearer; expires with request |
 | 29 | `POST /v1/agent/signins` | Agent transport | No | Machine bearer; sanitized sign-in updates only |
 | 30 | `GET /join.ps1` | Embedded public script | No | Secret-free Windows join; monitor-only by default |
 
@@ -105,213 +107,213 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（358）
+### Operator HTML/BFF and JSON (358)
 
-| # | Method / route | 類型 | 人工 action | 備註 |
+| # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
-| 34 | `GET /metrics` | plain text | 讀取 | Requires the operator view grant. A caller without that grant, including every managed machine, receives 403. `/healthz` stays public. |
-| 35 | `GET /` | HTML | 讀取 | Overview dashboard |
-| 36 | `GET /machines` | HTML | 讀取 | All devices |
-| 37 | `GET /machines/enrollment` | HTML | 讀取／建立入口 | Enrollment 專頁與 Tailnet 候選對照 |
-| 38 | `GET /machines/{id}` | HTML | 讀取 | Device detail；judgement、expectation/artifact/event、monitor/identity/resources/history 與 machine evidence 都由 typed bounded DTO 渲染；pending metadata 讀 dedicated typed operator service；BAT coordinates 讀 `MachineConnect` v1 typed BFF，不再有 raw Store bridge |
-| 39 | `GET /jobs` | HTML | 讀取 | Global Jobs list、filters 與 keyset paging；SSR 共用 in-process operator service |
-| 40 | `GET /jobs/{id}` | HTML | 讀取 | Job detail；desired/verifier evidence 與 rejection detail 改由 typed bounded evidence DTO 渲染（scrub、依欄位 `max_bytes` 截斷、agent/Hub provenance），不再有 raw Store-model bridge；獨立證據分開顯示列數與 distinct live verifier 身分數，同一 verifier 的多條規則／多次重派不冒充多雙眼睛 |
-| 41 | `GET /apps` | HTML | 讀取 | Apps 的概觀／OpenClaw／Store／Profiles／Assignments／Artifacts／Fetch／Operations 八個 submenu；Profiles 每一版說出它現在穿在幾台身上與那一格是什麼，Assignments 名冊上每一台說出它現在穿著哪一版，兩頁與 `/reports/profile` 讀同一份 `ProfileReport` |
-| 42 | `GET /apps/artifacts/{id}` | HTML | 讀取／完整驗證 | Artifact safe detail；完整重算 SHA-256 後才可顯示 `ready` |
-| 43 | `GET /apps/artifact-fetches/{id}` | HTML | 讀取 | Durable fetch operation safe detail |
-| 44 | `GET /deployments` | HTML | 讀取 | Deployment list |
-| 45 | `GET /deployments/{id}` | HTML | 讀取 | Deployment detail；Previous release 區塊把上一版帶進 create preview（admin）；另一張 deployment 仍 running/paused 時改列它與下一步；targets 表加一欄跨故障域證據（每個已開單 target 的 verdict、rows、distinct 可用 producer），表頭一行數出「已開單的 N 台中有幾台被第二個 producer 回報通過」。沒開單的 target 留空，不給 verdict |
-| 46 | `GET /updates` | HTML | 讀取／preview | 共用 native Updates model 的 artifacts、channel 成員、最近部署與 rollout gate |
-| 47 | `GET /reports/tickets` | HTML | 讀取 | Ticket ledger |
-| 48 | `GET /reports/tickets.csv` | CSV | 讀取／下載 | Browser export，不是 stable JSON API |
-| 49 | `GET /audit` | HTML | 讀取 | Audit safe ledger；SSR 共用 operator service、完整 filters 與 creation-ceiling paging |
-| 50 | `POST /machines/{id}/connect` | BFF | 是 | Redirect 到 BAT；Web 不代理遠端工作階段 |
-| 51 | `POST /apps/artifact-fetches/preview` | HTML form | 是，preview | 固定 production registry 的 exact-version intake review |
-| 52 | `POST /apps/artifact-fetches` | HTML form | 是 | typed package/version、idempotent durable enqueue 與 atomic audit |
-| 53 | `POST /machines/{id}/retire` | HTML form | 是 | 穩定 Web apply route；現由 canonical lifecycle service 要求 preview/revision/typed confirmation/idempotency |
-| 54 | `POST /machines/{id}/unretire` | HTML form | 是 | 穩定 Web apply route；與 retire 共用同一 atomic lifecycle writer 與完整確認 |
-| 55 | `POST /enrollments/preview` | HTML form | 是，preview | Web adapter 呼叫 canonical operator service |
-| 56 | `POST /enrollments` | HTML form | 是 | 一次性 secret；Web adapter 呼叫 canonical service |
-| 57 | `POST /machines/{id}/revoke-token/preview` | HTML form | 是，preview | 顯示 exact pending-ticket identity 與固定影響 |
-| 58 | `POST /machines/{id}/revoke-token` | HTML form | 是 | **只撤銷 pending enrollment ticket**，不是 active credential |
-| 59 | `POST /machines/{id}/channel` | HTML form | 是 | Web adapter 呼叫 canonical channel service |
-| 60 | `POST /deployments/preview` | HTML form | 是，preview | canonical create preview；固定 artifact、target snapshot、policy digest |
-| 61 | `POST /deployments` | HTML form | 是 | canonical create apply；typed channel/version、idempotency、atomic audit |
-| 62 | `POST /deployments/{id}/continue-preview` | HTML form | 是，preview | canonical；精確下一批或 finish outcome |
-| 63 | `POST /deployments/{id}/continue` | HTML form | 是 | canonical；control revision/opened batch precondition |
-| 64 | `POST /deployments/{id}/retry-preview` | HTML form | 是，preview | canonical；只列 exact terminal-failure targets |
-| 65 | `POST /deployments/{id}/retry` | HTML form | 是 | canonical；建立有 lineage 的新 attempt |
-| 66 | `POST /deployments/{id}/abandon-preview` | HTML form | 是，preview | canonical；列出不再開單的 targets |
-| 67 | `POST /deployments/{id}/abandon` | HTML form | 是 | canonical；full-ID confirmation、terminal-job gate |
-| 68 | `GET /v1/operator/machines/{id}/channel` | JSON | 讀取 | canonical；回 revision / `ETag` |
-| 69 | `PUT /v1/operator/machines/{id}/channel` | JSON | 是 | canonical；typed confirmation + revision + idempotency |
-| 70 | `POST /v1/operator/enrollment-tokens/preview` | JSON | 是，preview | canonical；回 policy-bound preview digest |
-| 71 | `POST /v1/operator/enrollment-tokens` | JSON | 是 | canonical；明文 token 只在 fresh response 回傳一次 |
-| 72 | `GET /v1/operator/machines/{id}/enrollment-token` | JSON | 讀取 | canonical；只回唯一 pending ticket metadata，不回 hash/secret；多張歧義時 fail closed |
-| 73 | `POST /v1/operator/machines/{id}/enrollment-token/revocation-preview` | JSON | 是，preview | canonical；digest 綁 exact ticket 與影響 policy |
-| 74 | `POST /v1/operator/machines/{id}/enrollment-token/revocations` | JSON | 是 | canonical；fresh `201`、redacted replay `200`、atomic audit |
-| 75 | `GET /v1/operator/machines` | JSON | 讀取 | schema v2；safe DTO、machine/display/state/lifecycle/reporting/channel filters、1..100 paging、filter-bound registry-creation ceiling live keyset；分母只看 active/retired，legacy `expected` 不參與重數；不接受 `expected` filter |
-| 76 | `GET /v1/operator/machines/{id}` | JSON | 讀取 | schema v5 typed detail；safe summary＋Hub judgement／100 findings＋最多 50 條 expectation display definitions 與 bounded artifact/event evidence＋monitor/identity/resources/check-ins/state history。保留 clocks、unknown/read-failed/invalid/truncated；artifact freshness 不讀內容、不冒充 outcome，event 只用 operator-declared enums 與 structured counts、不掃關鍵字；connect/pending excluded |
-| 77 | `GET /v1/operator/jobs` | JSON | 讀取 | Jobs list read slice；filters、creation-ceiling live keyset 與 safe DTO |
-| 78 | `GET /v1/operator/jobs/{id}` | JSON | 讀取 | Job safe detail；省略 desired spec、raw event payload 與 verifier command/output（typed evidence 見 85） |
-| 79 | `GET /v1/operator/artifacts` | JSON | 讀取 | Metadata-only catalog list；`available_unverified` 不冒充 byte verification |
-| 80 | `GET /v1/operator/artifacts/{sha256}` | JSON | 讀取／完整驗證 | Safe detail；no-follow descriptor 上完整重算 SHA-256 |
-| 81 | `POST /v1/operator/artifact-fetches/preview` | JSON | 是，preview | exact OpenClaw 固定 npm origin/SHA-512/engine；exact Node runtime 固定 nodejs.org checksums 與 deterministic multiarch bundle；exact Hermes 固定 Docker Hub official image index 與完整 Linux amd64/arm64 OCI closure；exact Claude Code 固定 downloads.claude.ai manifest 與 linux／darwin／windows amd64／arm64 binary SHA-256；exact Codex 固定 releases.openai.com `release.json`、`rust-v<version>`、六份 codex-package archive 與 `codex-package_SHA256SUMS`；exact Grok 固定 registry.npmjs.org 的 `@xai-official/grok` 與六個平台套件；exact BAT Server 固定 api.github.com 的 GitHub release；exact Antigravity 固定六份 latest-pointer manifest，只接受上游目前發佈的版號 |
-| 82 | `POST /v1/operator/artifact-fetches` | JSON | 是 | durable enqueue；fresh/replay 均為 `202`，replay 另有 header/body evidence；idempotency/audit 同 transaction |
-| 83 | `GET /v1/operator/artifact-fetches` | JSON | 讀取 | Durable operation list；state/name/version filters |
-| 84 | `GET /v1/operator/artifact-fetches/{id}` | JSON | 讀取 | Operation phase/progress/result 或 bounded failure code/detail |
-| 85 | `GET /v1/operator/updates` | JSON | 讀取／preview | `schema_version=5`；Artifacts、channel members、latest deployment、rollout plan，以及逐 canary target 顯示十一種獨立證據狀態與下一步的 stable promotion gate |
-| 86 | `GET /v1/operator/deployments` | JSON | 讀取 | canonical safe list；channel/state/stuck filters、live keyset cursor |
-| 87 | `GET /v1/operator/deployments/{id}` | JSON | 讀取 | canonical safe detail（`schema_version=4`）；另帶 `previous_release`：同 channel、同資源、比這張早、至少一張 Hub succeeded 工作單、且版號不同的最新 deployment（`deployment_id`、`version`、`artifact_sha256`、`artifact_available`、`active_deployment_id`）；沒有就是 `null`。回到上一版就是用這三個值走一般的 create preview，同樣經過 canary 與驗證。targets、material summary、action eligibility；每個已開單 target 帶 `independent`（八種 verdict 之一／rows／distinct live_producers），未開單 target 為 `null`；另有 deployment 層 rollup（opened/passed targets、逐 target live producers 加總、八種 verdict 的 target 計數），由 targets 推導而非另一份真相；不回 raw spec/created_by |
-| 88 | `POST /v1/operator/deployments/preview` | JSON | 是，preview | `schema_version=6`；create preview；重新驗 artifact bytes，固定 targets（含每台 `current_version`，計入 digest）與 promote verdict；同一資源已有 running/paused deployment 時回 `active_resource_deployment` 與 `active_deployment_id`；stable 逐台要求 active fleet peer 在最新派工後送齊三條必要規則，且 `current_release` 的結構化版號等於 canary exact version |
-| 89 | `POST /v1/operator/deployments` | JSON | 是 | create apply；fresh `201`、成功 replay `200`；拒絕 replay 保留原錯誤 status/code |
-| 90 | `POST /v1/operator/deployments/{id}/continuation-preview` | JSON | 是，preview | continue/finish preview |
-| 91 | `POST /v1/operator/deployments/{id}/continuations` | JSON | 是 | optimistic precondition + idempotent apply |
-| 92 | `POST /v1/operator/deployments/{id}/retry-preview` | JSON | 是，preview | exact terminal-failure retry scope |
-| 93 | `POST /v1/operator/deployments/{id}/retries` | JSON | 是 | 新 attempt、fresh `201`、lineage receipt |
-| 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | 是，preview | terminal-job gate 與 unopened impact |
-| 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | 是 | paused → finished；full-ID confirmation |
-| 96 | `GET /v1/operator/audit-events` | JSON | 讀取 | Safe allowlist audit read；完整 filters、creation-ceiling cursor 與 bounded denial sampling |
-| 97 | `GET /reports/changes` | HTML | 讀取 | Changes typed safe read；SSR 共用 operator service、固定 window/ceilings、coverage 與 paging |
-| 98 | `GET /v1/operator/changes` | JSON | 讀取 | Transition + endpoint-delta safe DTO；Hub clock、bounded filters/window/paging、retention/malformed disclosure |
-| 99 | `GET /machines/lifecycle` | HTML | 讀取 | Devices > 名冊整理；與 `GET /v1/operator/stale-machines` 同一份候選與分頁；Admin 由單機頁預覽並確認退役 |
-| 100 | `POST /machines/{id}/lifecycle-preview` | HTML form | 是，preview | Web adapter 呼叫 canonical lifecycle service；retire 確認另列當下開啟的終端工作階段數，並說明套用時仍開啟者會結束；restore 不顯示這項退役影響 |
-| 101 | `GET /v1/operator/machines/{id}/lifecycle` | JSON | 讀取 | Safe current projection；回 `lifecycle_revision` / `ETag`，分母只由 active/retired 決定；不回 legacy `expected` 或 credential/token hash |
-| 102 | `POST /v1/operator/machines/{id}/lifecycle-preview` | JSON | 是，preview | `admin`；另回不綁 digest/receipt 的 `open_agent_session_count` preview-time fact；其餘保留／存取影響綁 exact revision；非終態 job 會阻擋 active→retired |
-| 103 | `PUT /v1/operator/machines/{id}/lifecycle` | JSON | 是 | `admin`；typed name/reason、preview digest、revision、idempotency；retire 結束套用時仍開啟的終端工作階段；projection/event/receipt/audit 原子提交 |
-| 104 | `GET /v1/operator/jobs/{id}/evidence` | JSON | 讀取 | `view`；`schema_version=6` typed bounded evidence：desired spec、event metadata＋payload bytes、最後一筆 rejected code/detail、verification rule/command/stdout/stderr；每欄依自報 `max_bytes` scrub/截斷（16 KiB／256／64）、每段 1..100 筆；event 與 rejection 明列 agent 或 Hub scheduler producer；新 event/verification row 明列 producer/role/authority 與 row provenance，verification 另有 Hub received_at；legacy row 明列未記錄；另有 `independent` 段：八種 verdict、verifier 的 kind／ID／display name／failure domain／撤銷狀態、`verifier_bearer` authority、兩個時鐘與 expected／observed version；digest/version match 都由 Hub 比較，stdout 不參與版號判斷；`independent_verifier` 由該單 live producer 數算出來，不是常數；不回 raw payload／lease token |
-| 105 | `GET /v1/operator/machines/{id}/evidence` | JSON | 讀取 | `view`；`schema_version=6` typed bounded OpenClaw/CLI/credential/occupancy/systemd/run-summary/journal evidence；systemd unit 帶 `measured`／`reason`、CLI tool 帶 `process_scan`，把「問不到」與「確實不存在」分開；版本來源與 conflict 不合併、raw version 只顯示不解析；專用 host path／DB location／PID、credential secret/account 與 occupancy event identity 均結構性排除；各段有 clocks、truthful totals/invalid、producer/relay、redaction 差異及 strict-client coherence |
-| 106 | `GET /machines/diagnostics` | HTML | 讀取／建立入口 | Devices > Diagnostics；列出名冊機器與 noop protocol drill 表單 |
-| 107 | `POST /machines/{id}/diagnostic-noop-preview` | HTML form | 是，preview | `operate`；顯示 timeout、revision、heartbeat execution 狀態、active-job occupancy、固定 impact 與 blockers |
-| 108 | `POST /machines/{id}/diagnostic-noop-jobs` | HTML form | 是 | `operate`；typed machine-name confirm，成功後導向 canonical job detail |
-| 109 | `POST /v1/operator/machines/{id}/diagnostic-noop-preview` | JSON | 是，preview | `operate`；固定 noop spec、machine lifecycle、最新 `jobs_enabled`、active jobs、OpenClaw revision 與 preview digest；execution unknown/false 回 typed blocker |
-| 110 | `POST /v1/operator/machines/{id}/diagnostic-noop-jobs` | JSON | 是 | `operate`；fresh `201`／replay `200`；atomic desired state、job、idempotency receipt 與 audit，回 Location/ETag |
-| 111 | `POST /apps/store/packages/preview` | HTML form | 是，preview | `admin`；從已驗證 artifact 產生 fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest review |
-| 112 | `POST /apps/store/packages` | HTML form | 是 | `admin`；canonical token、typed package/version confirm 與 atomic publication/audit |
-| 113 | `POST /apps/profiles/preview` | HTML form | 是，preview | `admin`；選取 exact packages，顯示完整解析結果 |
-| 114 | `POST /apps/profiles` | HTML form | 是 | `admin`；canonical token、typed profile/revision confirm 與 atomic publication/audit |
-| 115 | `POST /apps/profile-assignments/preview` | HTML form | 是，preview | `admin`；顯示 exact machine/profile、dependency order、jobs、prerequisites 與 blockers |
-| 116 | `POST /apps/profile-assignments` | HTML form | 是 | `admin`；typed machine-name confirm，atomic 建立 desired states/jobs/edges/receipt/audit |
-| 117 | `GET /v1/operator/catalog-manifests` | JSON | 讀取 | `view`；safe package/kind filters 與 filter-bound keyset cursor |
-| 118 | `POST /v1/operator/catalog-manifests/standard-preview` | JSON | 是，preview | `admin`；full artifact verification，固定 Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest 與 exact dependency/conflict contract |
-| 119 | `POST /v1/operator/catalog-manifests` | JSON | 是 | `admin`；typed package/version/digest confirmation，fresh `201`、replay/already-published `200` |
-| 120 | `GET /v1/operator/machine-profiles` | JSON | 讀取 | `view`；safe profile filter 與 filter-bound keyset cursor |
-| 121 | `POST /v1/operator/machine-profiles/preview` | JSON | 是，preview | `admin`；驗證 selected packages 並固定 canonical profile digest |
-| 122 | `POST /v1/operator/machine-profiles` | JSON | 是 | `admin`；typed profile/revision/digest confirmation，fresh `201`、replay/already-published `200` |
-| 123 | `POST /v1/operator/machines/{id}/profile-assignment-preview` | JSON | 是，preview | `admin`；解析 compatible dependency graph 與 exact job impact |
-| 124 | `POST /v1/operator/machines/{id}/profile-assignments` | JSON | 是 | `admin`；fresh `201`／replay `200`；atomic desired states、dependency-ordered jobs、edges、receipt 與 audit |
-| 125 | `GET /downloads/agent/{arch}` | download | 讀取／下載 | `view`；既有 `amd64`／`arm64` 與 Linux aliases、已發布的 `darwin-amd64`／`darwin-arm64`。每次下載重開 no-follow descriptor 並重驗版本、ELF／Mach-O 架構、archive layout、大小與 SHA-256 |
-| 126 | `GET /settings/tailnet` | HTML | 讀取 | `view`；顯示 source observation time、stable peer identity、未納管／已忽略／在線無心跳／退役仍在線分類 |
-| 127 | `POST /settings/tailnet/peer-ignore-preview` | HTML form | 是，preview | `admin`；固定 peer stable ID、目前 hostname、expiry、reason 與 revision |
-| 128 | `POST /settings/tailnet/peer-ignores` | HTML form | 是 | `admin`；typed hostname confirmation、preview digest、revision、idempotency 與 atomic audit |
-| 129 | `GET /v1/operator/tailnet` | JSON | 讀取 | `view`；canonical reconcile DTO；來源不可用與空清單分開，本地 active ignore rules 仍可讀取，所有 collections 非 null |
-| 130 | `POST /v1/operator/tailnet/peer-ignore-preview` | JSON | 是，preview | `admin`；stable node ID identity、1..366 天 expiry 與 current rule revision |
-| 131 | `PUT /v1/operator/tailnet/peer-ignores/{id}` | JSON | 是 | `admin`；fresh/replay 均為 `200`，replay header/body 一致；domain state、receipt、audit 原子提交 |
-| 132 | `GET /tenant/maintenance` | HTML | 讀取 | `view`；顯示目前 retention policy、revision、上次清理與還原演練狀態 |
-| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | 是，preview | `admin`；以目前 Hub policy 固定 evaluation time、revision、五張表的刪除／保留數與 protected newest evidence |
-| 134 | `POST /tenant/maintenance/retention/prunes` | HTML form | 是 | `admin`；逐字 `DELETE N ROWS`、reason、revision、preview digest 與 idempotency；刪除、retention ledger、receipt、audit 原子提交 |
-| 135 | `GET /v1/operator/maintenance/retention` | JSON | 讀取 | `view`；canonical policy、revision 與 never-run／zero-row-run 可區分的最新狀態 |
-| 136 | `POST /v1/operator/maintenance/retention/prune-preview` | JSON | 是，preview | `admin`；可明示秒級 policy 與 evaluation time，回 exact boundaries/counts/confirmation/digest |
-| 137 | `POST /v1/operator/maintenance/retention/prunes` | JSON | 是 | `admin`；fresh/replay 均 `200`；stale revision/scope fail closed，domain deletion 與證據原子提交 |
-| 138 | `GET /tenant/maintenance/restore-drills/{id}` | HTML | 讀取 | `view`；顯示 queued/running/succeeded/failed、固定備份身分、結果或 typed failure |
-| 139 | `POST /tenant/maintenance/restore-drill-preview` | HTML form | 是，preview | `admin`；固定最新 standalone backup 的 name/size/mtime/SHA-256、live expected 與 `VERIFY filename` |
-| 140 | `POST /tenant/maintenance/restore-drills` | HTML form | 是 | `admin`；確認後 durable enqueue，導向 operation detail；不替換正式資料庫 |
-| 141 | `POST /v1/operator/maintenance/restore-drill-preview` | JSON | 是，preview | `admin`；strict empty object，回 pinned backup identity、live expected、confirmation 與 digest |
-| 142 | `POST /v1/operator/maintenance/restore-drills` | JSON | 是 | `admin`；durable async enqueue，fresh `202`／replay `200`，operation／receipt／audit 原子提交 |
-| 143 | `GET /v1/operator/maintenance/restore-drills` | JSON | 讀取 | `view`；bounded newest-first durable operation ledger |
-| 144 | `GET /v1/operator/maintenance/restore-drills/{id}` | JSON | 讀取 | `view`；safe operation detail，不回 run token、private reason 或 idempotency material |
-| 145 | `GET /v1/operator/tickets` | JSON | 讀取 | `view`；固定 `[from,to]` Hub receive-time snapshot、1..30 天與 opaque provider filter；bounded/scrubbed provider、machine、agent、error evidence |
-| 146 | `POST /v1/operator/verifiers/preview` | JSON | 是 | `admin`；純 preview，回 policy 與綁 kind／name／failure domain 的 `preview_digest`；只有 `fleet_peer_agent` 的 `grants_deployment_gate=true`；零列寫入 |
-| 147 | `POST /v1/operator/verifiers` | JSON | 是 | `admin`；canonical；fresh `201` 只回一次 credential 明文，replay `200` 不含 credential 並回 `revoke_and_register` |
-| 148 | `GET /v1/operator/verifiers` | JSON | 讀取 | `view`；active／revoked 計數與列數一致，沒有 credential 或 hash 欄位 |
-| 149 | `GET /v1/operator/verifiers/{id}` | JSON | 讀取 | `view`；state 與 `revoked_at` 一致，`last_seen_at` 是 Hub 觀測到的寫入時間 |
-| 150 | `POST /v1/operator/verifiers/{id}/revocation-preview` | JSON | 是 | `admin`；exact `{}`；固定影響：registry 列與既有證據都保留 |
-| 151 | `POST /v1/operator/verifiers/{id}/revocations` | JSON | 是 | `admin`；revision CAS＋`Idempotency-Key`；憑證失效但列與證據保留，唯一 producer 的工作單轉 `producer_revoked` |
-| 152 | `POST /v1/operator/verifiers/{id}/assignment-preview` | JSON | 是，preview | `operate`；exact `{"job_id":…}` 純讀；digest 綁兩邊識別與固定 policy（separation rule、kind-specific satisfied_by／gate、發單需終態、Hub 不下發指令），刻意不綁工作單狀態 |
-| 153 | `POST /v1/operator/verifiers/{id}/assignments` | JSON | 是 | `operate`；preview digest＋逐字 `confirm_verifier_name`＋`Idempotency-Key`；派工列、receipt 與 audit 同 transaction；同域以 `409` 擋下。Fleet peer 要同一次派工後三條必要規則全到齊才算完成，其他 kind 一列即可 |
-| 154 | `POST /jobs/{id}/verifier-assignment-preview` | HTML form | 是，preview | `operate`；工作單頁只列出 failure domain 不同的 active verifier；確認頁帶理由與 preview digest |
-| 155 | `POST /jobs/{id}/verifier-assignments` | HTML form | 是 | `operate`；逐字 verifier 名稱確認交由 writer 在同一 transaction 比對；成功 303 回工作單頁，該頁即顯示待回報 |
-| 156 | `GET /machines/configuration` | HTML | 讀取 | `view`；Devices > Configuration 盤面：已發佈原則、目前指派、每台的 effective settings、verdict 與最後回報時間
-| 157 | `POST /machines/configuration/policy-preview` | HTML form | 是，preview | `admin`；純讀；回 current/next revision、canonical settings digest、preview digest 與影響機器數
-| 158 | `POST /machines/configuration/policies` | HTML form | 是 | `admin`；typed policy-id 確認；同值重發不產生新 revision，`expected_revision` 不符回衝突
-| 159 | `POST /machines/configuration/assignment-preview` | HTML form | 是，preview | `admin`；純讀；回目前生效的原則與指派後的值，原則或 revision 不存在回 `404`
-| 160 | `POST /machines/configuration/assignments` | HTML form | 是 | `admin`；typed scope-id 確認；assignment、receipt 與 audit 同 transaction
-| 161 | `GET /v1/operator/settings` | JSON | 讀取 | `view`；與 Web 盤面同一個 operator service；verdict 依 never_reported／unknown／mismatch／pending／applied 優先序取第一個成立者
-| 162 | `POST /v1/operator/setting-policies/preview` | JSON | 是，preview | `admin`；零列寫入；`preview_digest` 綁 canonical settings
-| 163 | `POST /v1/operator/setting-policies` | JSON | 是 | `admin`；fresh `201`、replay/unchanged `200`；policy row、receipt 與 audit 同 transaction
-| 164 | `POST /v1/operator/setting-assignments/preview` | JSON | 是，preview | `admin`；零列寫入；回這個範圍涵蓋的機器數
-| 165 | `POST /v1/operator/setting-assignments` | JSON | 是 | `admin`；scope 只接受 machine（須存在且未退役）或 channel；同 digest 不產生新 assignment revision
-| 166 | `GET /machines/compliance` | HTML | 讀取 | `view`；Devices > 合規性 盤面：四個判決計數、已發佈原則與它們不符合時會做什麼、目前指派，以及每台的判決、推出它的每一條規則結果，與動作現在做到哪一步（未觸發／寬限中／生效中）；有原則帶動作時多一行被停發工作單的台數
-| 167 | `POST /machines/compliance/policy-preview` | HTML form | 是，preview | `admin`；純讀；規則來自一個規則種類一列的 checkbox，動作也是一種一列（checkbox ＋寬限秒數），重複規則或重複動作在這個平面表達不出來
-| 168 | `POST /machines/compliance/policies` | HTML form | 是 | `admin`；typed policy-id 確認；同一組規則與動作換順序寫仍是同一份，不產生新 revision；確認頁無條件帶回每個動作的寬限秒數，因為 0 是「判定不符合就立即生效」而不是沒填
-| 169 | `POST /machines/compliance/assignment-preview` | HTML form | 是，preview | `admin`；純讀；回目前生效的原則與指派後的規則與動作，原則或 revision 不存在回 `404`
-| 170 | `POST /machines/compliance/assignments` | HTML form | 是 | `admin`；typed scope-id 確認；assignment、receipt 與 audit 同 transaction
-| 171 | `GET /v1/operator/compliance` | JSON | 讀取 | `view`；判決與動作狀態現算不落表，回應帶判決時間；每台連同每一條規則的 pass／fail／unmeasured 與每個動作的狀態一起回，另回被停發工作單的台數
-| 172 | `POST /v1/operator/compliance-policies/preview` | JSON | 是，preview | `admin`；零列寫入；`preview_digest` 綁 canonical rules
-| 173 | `POST /v1/operator/compliance-policies` | JSON | 是 | `admin`；fresh `201`、replay/unchanged `200`；policy row、receipt 與 audit 同 transaction
-| 174 | `POST /v1/operator/compliance-assignments/preview` | JSON | 是，preview | `admin`；零列寫入；回這個範圍涵蓋的機器數
-| 175 | `POST /v1/operator/compliance-assignments` | JSON | 是 | `admin`；scope 只接受 machine（須存在且未退役）或 channel；同 digest 不產生新 assignment revision
-| 176 | `GET /v1/operator/machines/{id}/actions` | JSON | 讀取 | `view`；`schema_version=6` 的裝置動作目錄。每個動作帶一個封閉的 `surface`（`operator-api`／`web`）；`web` 的動作沒有 operator API 路徑，`method`／`path` 缺席而不是填一條做不到那件事的路徑。十一個具名動作中 retire／restore 只出現會改變狀態的一個方向，因此這台的指派使用者在 Linux 機器上最多十列，其他人最多九列。`connect` 與 `open_terminal` 是兩個 `surface=web` 的動作，`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上；每個動作的可用與否直接取自守住它寫入路徑的 preview/read contract，目錄不自己再判一次；重新命名與編輯名冊備註對 active／retired 都可用，輸入由各自專用 preview 判；只列出 principal 握有 capability 的動作
-| 177 | `GET /reports` | HTML | 讀取 | `view`；報告落地頁。每一份報告在點進去之前就說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出；「看得到多遠」取現行保留期與該報告單次讀取上限的較小者；只有在範圍裡完整的報告才給匯出連結
-| 178 | `GET /v1/operator/reports` | JSON | 讀取 | `view`；同一份報告清單的 canonical DTO；不接受任何 query parameter
-| 179 | `GET /machines/{id}/timeline` | HTML | 讀取 | `view`；單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自那一頁自己在用的讀取器；每個來源各自交代讀到幾列與有沒有讀完；1..30 天，預設 7
-| 180 | `GET /machines/{id}/timeline.csv` | CSV | 讀取／下載 | `view`；匯出的就是畫面上那些列，一列不多一列不少；檔名帶 machine_id 而不是顯示名稱；走與票證匯出同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
-| 181 | `GET /v1/operator/machines/{id}/timeline` | JSON | 讀取 | `view`；同一條時間軸的 canonical DTO；窗的兩端取整秒以對齊稽核的時間篩選，只接受 `days`
-| 182 | `GET /tenant/data` | HTML | 讀取 | `view`；資料揭露面。十四類資料各自交代留的是什麼、誰產生的、含不含自由文字、留多久、退役之後還剩什麼、去哪一頁看；「留多久」讀的是這台 Hub 現行的保留期，而「會不會被清」讀的是真的在刪東西的那張 prune 表
-| 183 | `GET /machines/{id}/data` | HTML | 讀取 | `view`；單機的留存量。同一份目錄加上這台實際的列數、最舊與最新、現在的清除界線；沒有 Hub 時刻的列照樣算進列數，但不進最舊 / 最新
-| 184 | `GET /machines/{id}/data.csv` | CSV | 讀取／下載 | `view`；匯出的就是畫面上那些類，一類不多一類不少；走與票證、時間軸同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
-| 185 | `GET /v1/operator/data-disclosure` | JSON | 讀取 | `view`；`schema_version=1` 的揭露面 canonical DTO；不接受任何 query parameter
-| 186 | `GET /v1/operator/machines/{id}/data` | JSON | 讀取 | `view`；同一份單機留存量的 canonical DTO；不接受任何 query parameter
-| 187 | `GET /reports/enrollment` | HTML | 讀取 | `view`；註冊報告。說好要納管的機器來了沒有；名冊每一列剛好落在一個階段（已納管／拿了憑證沒回來／等它來／票過期沒用／沒有票可以用／已退役），各自附「這是什麼」與「下一步」；還沒到的排在最上面，等最久的排最前面；不接受任何 query parameter
-| 188 | `GET /reports/enrollment.csv` | CSV | 讀取／下載 | `view`；匯出的就是畫面上那些列，一列不多一列不少；走與票證、時間軸、資料揭露同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
-| 189 | `GET /v1/operator/enrollment-report` | JSON | 讀取 | `view`；`schema_version=1` 的註冊報告 canonical DTO；不接受任何 query parameter；名冊超過 2,000 列時拒絕回一份少算的分母
-| 190 | `POST /machines/enrollment/limit-preview` | HTML | 是 | `admin`；改註冊上限的 review 頁。現在的上限、要改成什麼、名冊上幾台三張卡一起講；空白的台數欄位拒收，不讀成 0；比目前台數小的上限明說它退役不了任何一台
-| 191 | `POST /machines/enrollment/limits` | HTML | 是 | `admin`；confirm。要求 preview digest、`expected_revision` 與 idempotency key；取消上限走同一條路，並記下是誰取消的
-| 192 | `GET /v1/operator/enrollment-limit` | JSON | 讀取 | `view`；`schema_version=1` 的註冊上限 canonical DTO；算的台數與註冊報告的分母共用同一條 SQL 判準；沒有設上限回「沒有上限」而不是上限 0；不接受任何 query parameter
-| 193 | `POST /v1/operator/enrollment-limit/preview` | JSON | 是 | `admin`；純 preview，驗 0..10000 台；digest 綁「要改成什麼」，不綁「現在有幾台」
-| 194 | `POST /v1/operator/enrollment-limit` | JSON | 是 | `admin`；fresh/replay 均回 `200`；preview 過期回 `412`，開票撞上限回 `409`；replay 回的是今天的上限，不是當時改成什麼
-| 195 | `GET /reports/software` | HTML | 讀取 | `view`；軟體清查。機隊上裝了什麼、各是哪一版、哪幾台沒有，以及那個版號講的是不是正在跑的那一份；每一台每一個工具一格，六種互斥且窮盡的狀態（跟機隊裡最新的一樣／比機隊裡最新的舊／比不出來／裝了問不到版號／這台上沒有／沒回報過）各自附「這是什麼」與「下一步」；裝著東西的那幾格再帶第二個軸（量的就是跑的／正在跑的是另一個檔案／正在跑的那個檔案已經不在磁碟上／有 process 在跑它但說不出跑的是哪一個／process 偵測沒有跑到底／沒有找到在跑它的 process／這一筆觀測沒有講 process 的事）與它講的那兩個檔案，「正在跑的是另一個檔案」與「已經不在磁碟上」那幾格單獨列一節排在版號不一致前面；「最新」指的是機隊裡看到的最新版，那句限制留在畫面上；不接受任何 query parameter
-| 196 | `GET /reports/software.csv` | CSV | 讀取／下載 | `view`；一列是「一台機器 × 一個工具」，一格不多一格不少，15 欄含「Version source」「File the version was measured on」「Running file」；走與票證、時間軸、資料揭露、註冊報告同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
-| 197 | `GET /v1/operator/software-report` | JSON | 讀取 | `view`；`schema_version=2` 的軟體清查 canonical DTO（`runtime`／`misattributed`／`runtime_states`；加欄位就要把版號 +1，strict decoder 對不認得的欄位整份拒收）；不接受任何 query parameter；分母超過 2,000 台或回報超過 200 個工具時拒絕回一份少算的清查
-| 198 | `GET /reports/install` | HTML | 讀取 | `view`；每機安裝狀態。我叫哪幾台裝什麼、我在它們上面看到什麼；每一台每一個資源一格，十種互斥且窮盡的狀態（指派的跟看到的一樣／指派的比看到的新／指派的比看到的舊／比不出來／指派的那一筆沒講版號／裝了問不到版號／指派了這台上沒有／指派了看不到這個東西／指派了這台沒回報過／沒有被指派過）各自附「這是什麼」與「下一步」；「指派的」取 machine scope 與該台所在 channel scope 裡 revision 最大的那一筆，跟 agent 實際收到的是同一條規則；「指派的比看到的舊」不講成落後或失敗，那句「東西可以從指派以外的路徑裝上去」留在畫面上；這台回報說它上面有的那幾格再答「看到的那個版號量的是不是正在跑的那一份」（跟軟體清查同一份判準與同一組句子），量錯檔案的那幾格單獨一節排在「指派的跟看到的不一樣」前面、也標在資源 × 機器那張表的每一格上，摘要卡與報告那一行字都帶著那個數字；不接受任何 query parameter
-| 199 | `GET /reports/install.csv` | CSV | 讀取／下載 | `view`；一列是「一台機器 × 一個資源」，一格不多一格不少；走與票證、時間軸、資料揭露、註冊報告、軟體清查同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）；`Version source`／`File the version was measured on`／`Running file` 三欄各自佔一欄，因為照 `Seen version` 排序的人只能從那兩欄看出這一列量錯了檔案
-| 200 | `GET /v1/operator/install-report` | JSON | 讀取 | `view`；`schema_version=2` 的每機安裝狀態 canonical DTO（`misattributed`、`runtime_states`、每一列的 `runtime`、每一個資源的 `misattributed_on`）；不接受任何 query parameter；分母超過 2,000 台或超過 200 個資源時拒絕回一份少算的報告
-| 201 | `GET /reports/profile` | HTML | 讀取 | `view`；發佈與指派。這份 profile 發佈了然後呢；每一個已發佈的 revision 四種狀態（有機器穿著／只有已退役的還穿著／已發佈到更新的版本／發佈了一台都沒指派），它點名的每一個（套件, 版本）四種狀態（指派過也看得到／指派過但沒一台回報／沒指派過但看得到／沒指派過也沒看到過）；「發佈了一台都沒指派」與「點名了一個這個 Hub 沒見過的版本」各自有自己的一節，不埋在大表裡；看得到的版號量在沒人跑的那份檔案上的格子另有一節，排在「一台都沒指派」前面，逐版表也列出其中幾台量錯；不接受任何 query parameter
-| 202 | `GET /reports/profile.csv` | CSV | 讀取／下載 | `view`；一列是「一份已發佈的 revision × 它點名的一個套件版本」，一列不多一列不少——改成一台機器一列的話，一份一台都沒指派的 profile 在檔案裡一列都沒有；穿著它的機器擠在一格裡並標出已退役；`其中版號不是跑的那一份的台數` 獨立成欄，量錯檔案的機器仍算進看到幾台；走與票證、時間軸、註冊、軟體清查、安裝狀態同一條匯出管線（BOM、公式中和、UTC、那句限制當最後一欄）
-| 203 | `GET /v1/operator/profile-report` | JSON | 讀取 | `view`；`schema_version=2` 的發佈與指派對照 canonical DTO；每一個已發佈的 profile revision 四種狀態，它點名的每一個（套件, 版本）四種狀態；每格的 `seen_misattributed_on` 是 `seen_on` 的子集，整份的 `seen_misattributed` 按格數計，兩者都不另造第五種狀態；有量錯檔案的那一格，下一步改成到每機安裝狀態核對執行檔與其版號；「指派過沒有」讀整條 `desired_state` 歷史，不是現行意圖；不接受任何 query parameter；分母超過 2,000 台或發佈超過 500 版時拒絕回一份少算的報告
-| 204 | `POST /machines/{id}/display-name-preview` | HTML | 是，preview | `admin`；單機動作的重新命名 review。明列目前名稱、新名稱、immutable machine ID、名稱型 expectations 的 key 變更，以及 pending enrollment ticket 標籤是否一併更新；要求理由但不寫入
-| 205 | `POST /machines/{id}/display-name` | HTML | 是 | `admin`；逐字確認目前名稱後經 canonical service 套用，成功仍以 machine ID 導回 detail；replay 不再次改名
-| 206 | `POST /v1/operator/machines/{id}/display-name-preview` | JSON | 是，preview | `admin`；只讀、no-store；驗新名稱格式與跨名冊重複，digest 綁目前名稱與固定影響
-| 207 | `PUT /v1/operator/machines/{id}/display-name` | JSON | 是 | `admin`；名冊名稱、未兌換 ticket 標籤、immutable receipt 與 audit 同 transaction；machine ID、agent credential、token/hash、hostname、channel 與 lifecycle 不變；stale preview `412`，確認缺失／不符 `428`，重複名稱 `409`
-| 208 | `POST /machines/{id}/notes-preview` | HTML | 是，preview | `admin`；單機動作的名冊備註 review；顯示舊值、新值、理由與固定影響，要求理由但不寫入
-| 209 | `POST /machines/{id}/notes` | HTML | 是 | `admin`；逐字確認目前 display name 後經 canonical service 套用；成功與 replay 都以 machine ID 導回動作區
-| 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | 是，preview | `admin`；只讀、no-store；空字串表示清除，其餘備註限 1000 bytes UTF-8 且不收邊界空白／digest 綁舊值與新值
-| 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | 是 | `admin`；備註 CAS、immutable receipt 與 audit 同 transaction；receipt/audit 不複製 free text；machine ID、機器設定與 agent 不變；stale preview `412`，preview 缺失／名稱不符 `428`
-| 212 | `GET /v1/operator/daily-report` | JSON | 讀取 | `view`；`schema_version=1`；running Hub 以自己的 expectations、public URL 與還原演練章產生 exact notification body；1 秒至 30 天，預設 24 小時；不送出、不寫 notification receipt；`clawctl-hub report` 正常模式只走這條 API，明示 `--db` 才進 stopped-service fence
-| 213 | `POST /preferences/navigation-language` | HTML form | 是，browser preference | `view`；右上角在 `en`／`zh-Hant` 間切換管理中心外框與導覽；同源 form 恰好一個 `locale` 與一個 `return_to`，cross-site POST 以 `CROSS_ORIGIN_REQUEST` 拒絕；HttpOnly SameSite=Lax cookie、同站 bounded `return_to`、不寫 Store／audit；沒有 cookie 時依 `Accept-Language`，預設英文；裝置註冊流程兩種語系完整，尚未翻譯的證據內容保留 `lang="zh-Hant"`
-| 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | 讀取 | `view`；使用者識別碼、登入名稱、版本與 `ETag` |
-| 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | 是 | `admin`；核對 Tailnet 使用者名冊、名稱確認、版本檢查、請求重放與稽核；`none` 取消指派 |
-| 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | 讀取／預覽 | `admin`；顯示目前與目標使用者，保留預期版本；要求輸入機器名稱 |
-| 217 | `POST /machines/{id}/assigned-user` | HTML form | 是 | `admin`；套用指派或取消指派後回機器明細；來源不可用與空名冊分別顯示 |
-| 218 | `GET /machines/{id}/terminals/{session}` | HTML | 讀取／輸入 | `operate`；這位操作員在這台機器上已開啟的終端，到達時顯示輸出並接受輸入。機器頁的「開啟終端」貼到列 204 |
-| 219 | `POST /machines/{id}/terminals` | HTML | 是 | `operate`；機器頁的「開啟終端」貼到這裡，開啟這台機器的終端，成功後前往該終端頁；重送同一組開啟請求回到同一個終端 |
-| 220 | `GET /machines/{id}/terminals/{session}/socket` | HTML | 讀取／輸入 | `operate`；終端連線。這位操作員的終端頁用這條連線收發這個工作階段的輸入與輸出。機器頁的「開啟終端」貼到列 204 |
-| 221 | `POST /deployments/{id}/skip-failed-batch-preview` | HTML form | 是，preview | `operate`；單獨標示的 skip failed batch。空理由在進 review 前拒絕。digest 與 Continue 不同 |
-| 222 | `POST /deployments/{id}/skip-failed-batch` | HTML form | 是 | `operate`；確認 channel。理由寫進稽核與 Hub event。失敗的工作單不重開。不能把最後一批收成 finished |
-| 223 | `POST /v1/operator/deployments/{id}/skip-failed-batch-preview` | JSON | 是，preview | `operate`；與 HTML 同一份 eligibility。opened batch 沒有失敗終態，或沒有下一批，則不可執行 |
-| 224 | `POST /v1/operator/deployments/{id}/skip-failed-batches` | JSON | 是 | `operate`；plain Continue 在失敗批次回 `DEPLOYMENT_CONTINUE_REFUSED`。MCP 不呼叫這條 |
-| 225 | `GET /v1/operator/disk-clean/summaries` | JSON | 讀取 | `view`；已指派或已回報的 disk-clean 摘要。Hub 判決、過期、digest、disk_free_min_percent 與 attention。不接受 query |
-| 226 | `GET /v1/operator/disk-clean/summaries/{id}` | JSON | 讀取 | `view`；單機。名冊沒有這台回 404。已註冊未指派仍回 stale |
-| 227 | `POST /v1/operator/disk-clean/profile-preview` | JSON | 是，preview | `admin`；渲染 conf 與 digest，不寫 revision |
-| 228 | `POST /v1/operator/disk-clean/profiles` | JSON | 是 | `admin`；expected_revision、preview_digest、Idempotency-Key。同一份 conf 不產生新 revision。fresh 201，replay 或 unchanged 200 |
-| 229 | `POST /v1/operator/disk-clean/dry-run-preview` | JSON | 是，preview | `admin`；點名 dry-run 目標。blocker 不進 digest |
-| 230 | `POST /v1/operator/disk-clean/dry-runs` | JSON | 是 | `admin`；每台一張可逆工作單。fresh 201，replay 200 |
-| 231 | `POST /v1/operator/disk-clean/canary-preview` | JSON | 是，preview | `admin`；canary 恰好一台 |
-| 232 | `POST /v1/operator/disk-clean/canaries` | JSON | 是 | `admin`；只開第一批。continue 之前不對其餘機器建立工作單 |
-| 233 | `POST /v1/operator/disk-clean/continuation-preview` | JSON | 是，preview | `admin`；digest 含目前 state |
-| 234 | `POST /v1/operator/disk-clean/continuations` | JSON | 是 | `admin`；paused 且 canary 成功後才打開其餘機器 |
-| 235 | `POST /v1/operator/disk-clean/abandonment-preview` | JSON | 是，preview | `admin`；放棄不開新工作單 |
-| 236 | `POST /v1/operator/disk-clean/abandonments` | JSON | 是 | `admin`；進行中的工作單還沒結束時拒絕。指派留著 |
+| 34 | `GET /metrics` | plain text | Read | Requires the operator view grant. A caller without that grant, including every managed machine, receives 403. `/healthz` stays public. |
+| 35 | `GET /` | HTML | Read | Overview dashboard |
+| 36 | `GET /machines` | HTML | Read | All devices |
+| 37 | `GET /machines/enrollment` | HTML | Read / create entry | Enrollment page and the Tailnet candidate comparison |
+| 38 | `GET /machines/{id}` | HTML | Read | Device detail; judgement, expectation/artifact/event, monitor/identity/resources/history and machine evidence all render from typed bounded DTOs; pending metadata reads the dedicated typed operator service; BAT coordinates read the `MachineConnect` v1 typed BFF, and no raw Store bridge remains |
+| 39 | `GET /jobs` | HTML | Read | Global Jobs list, filters and keyset paging; SSR shares the in-process operator service |
+| 40 | `GET /jobs/{id}` | HTML | Read | Job detail; desired/verifier evidence and rejection detail render from a typed bounded evidence DTO (scrub, truncation by each field's `max_bytes`, agent/Hub provenance), and no raw Store-model bridge remains; independent evidence shows the row count and the count of distinct live verifier identities separately, so several rules or reassignments of one verifier do not pass as several pairs of eyes |
+| 41 | `GET /apps` | HTML | Read | Eight Apps submenus: Overview, OpenClaw, Store, Profiles, Assignments, Artifacts, Fetch and Operations; Profiles says for each version how many devices run it now and which slot it fills, and Assignments says for each device in the registry which version it runs now; both pages and `/reports/profile` read the same `ProfileReport` |
+| 42 | `GET /apps/artifacts/{id}` | HTML | Read / full verification | Artifact safe detail; shows `ready` only after a full SHA-256 recomputation |
+| 43 | `GET /apps/artifact-fetches/{id}` | HTML | Read | Durable fetch operation safe detail |
+| 44 | `GET /deployments` | HTML | Read | Deployment list |
+| 45 | `GET /deployments/{id}` | HTML | Read | Deployment detail; the Previous release block carries the previous version into the create preview (admin); when another deployment is still running or paused, the page lists that deployment and its next step instead; the targets table has a cross-failure-domain evidence column (for each target with an opened job: verdict, rows, distinct usable producers), and a header line counts "how many of the N devices with an opened job a second producer reported as passed". A target without an opened job stays empty and gets no verdict |
+| 46 | `GET /updates` | HTML | Read / preview | Artifacts, channel members, recent deployments and the rollout gate from the shared native Updates model |
+| 47 | `GET /reports/tickets` | HTML | Read | Ticket ledger |
+| 48 | `GET /reports/tickets.csv` | CSV | Read / download | Browser export, not a stable JSON API |
+| 49 | `GET /audit` | HTML | Read | Audit safe ledger; SSR shares the operator service, full filters and creation-ceiling paging |
+| 50 | `POST /machines/{id}/connect` | BFF | Yes | Redirects to BAT; the Web does not proxy the remote session |
+| 51 | `POST /apps/artifact-fetches/preview` | HTML form | Yes, preview | Exact-version intake review against the fixed production registry |
+| 52 | `POST /apps/artifact-fetches` | HTML form | Yes | Typed package/version, idempotent durable enqueue and atomic audit |
+| 53 | `POST /machines/{id}/retire` | HTML form | Yes | Stable Web apply route; the canonical lifecycle service now requires preview, revision, typed confirmation and idempotency |
+| 54 | `POST /machines/{id}/unretire` | HTML form | Yes | Stable Web apply route; shares one atomic lifecycle writer and the full confirmation with retire |
+| 55 | `POST /enrollments/preview` | HTML form | Yes, preview | The Web adapter calls the canonical operator service |
+| 56 | `POST /enrollments` | HTML form | Yes | One-time secret; the Web adapter calls the canonical service |
+| 57 | `POST /machines/{id}/revoke-token/preview` | HTML form | Yes, preview | Shows the exact pending-ticket identity and the fixed impact |
+| 58 | `POST /machines/{id}/revoke-token` | HTML form | Yes | **Revokes only the pending enrollment ticket**, not the active credential |
+| 59 | `POST /machines/{id}/channel` | HTML form | Yes | The Web adapter calls the canonical channel service |
+| 60 | `POST /deployments/preview` | HTML form | Yes, preview | Canonical create preview; pins the artifact, target snapshot and policy digest |
+| 61 | `POST /deployments` | HTML form | Yes | Canonical create apply; typed channel/version, idempotency, atomic audit |
+| 62 | `POST /deployments/{id}/continue-preview` | HTML form | Yes, preview | Canonical; the exact next batch or the finish outcome |
+| 63 | `POST /deployments/{id}/continue` | HTML form | Yes | Canonical; control revision and opened-batch precondition |
+| 64 | `POST /deployments/{id}/retry-preview` | HTML form | Yes, preview | Canonical; lists only the exact terminal-failure targets |
+| 65 | `POST /deployments/{id}/retry` | HTML form | Yes | Canonical; creates a new attempt with lineage |
+| 66 | `POST /deployments/{id}/abandon-preview` | HTML form | Yes, preview | Canonical; lists the targets that get no new job |
+| 67 | `POST /deployments/{id}/abandon` | HTML form | Yes | Canonical; full-ID confirmation, terminal-job gate |
+| 68 | `GET /v1/operator/machines/{id}/channel` | JSON | Read | Canonical; returns revision / `ETag` |
+| 69 | `PUT /v1/operator/machines/{id}/channel` | JSON | Yes | Canonical; typed confirmation + revision + idempotency |
+| 70 | `POST /v1/operator/enrollment-tokens/preview` | JSON | Yes, preview | Canonical; returns a policy-bound preview digest |
+| 71 | `POST /v1/operator/enrollment-tokens` | JSON | Yes | Canonical; the plaintext token is returned once, only in the fresh response |
+| 72 | `GET /v1/operator/machines/{id}/enrollment-token` | JSON | Read | Canonical; returns only the metadata of the single pending ticket, never the hash or secret; fails closed when several tickets make it ambiguous |
+| 73 | `POST /v1/operator/machines/{id}/enrollment-token/revocation-preview` | JSON | Yes, preview | Canonical; the digest binds the exact ticket and the impact policy |
+| 74 | `POST /v1/operator/machines/{id}/enrollment-token/revocations` | JSON | Yes | Canonical; fresh `201`, redacted replay `200`, atomic audit |
+| 75 | `GET /v1/operator/machines` | JSON | Read | Schema v2; safe DTO, machine/display/state/lifecycle/reporting/channel filters, 1..100 paging, a filter-bound registry-creation ceiling live keyset; the denominator counts only active/retired, and legacy `expected` is not counted again; the `expected` filter is not accepted |
+| 76 | `GET /v1/operator/machines/{id}` | JSON | Read | Schema v7 typed detail; safe summary + Hub judgement / 100 findings + at most 50 expectation display definitions and bounded artifact/event evidence + monitor/identity/resources/check-ins/state history. Keeps clocks and unknown/read-failed/invalid/truncated; artifact freshness does not read content and does not pass as an outcome, and events use only operator-declared enums and structured counts, with no keyword scan; connect/pending excluded |
+| 77 | `GET /v1/operator/jobs` | JSON | Read | Jobs list read slice; filters, creation-ceiling live keyset and safe DTO |
+| 78 | `GET /v1/operator/jobs/{id}` | JSON | Read | Job safe detail; omits the desired spec, raw event payload and verifier command/output (typed evidence is row 104) |
+| 79 | `GET /v1/operator/artifacts` | JSON | Read | Metadata-only catalog list; `available_unverified` does not pass as byte verification |
+| 80 | `GET /v1/operator/artifacts/{sha256}` | JSON | Read / full verification | Safe detail; full SHA-256 recomputation on a no-follow descriptor |
+| 81 | `POST /v1/operator/artifact-fetches/preview` | JSON | Yes, preview | Exact OpenClaw pins the npm origin, SHA-512 and engine; exact Node runtime pins the nodejs.org checksums and a deterministic multiarch bundle; exact Hermes pins the Docker Hub official image index and the full Linux amd64/arm64 OCI closure; exact Claude Code pins the downloads.claude.ai manifest and the linux/darwin/windows amd64/arm64 binary SHA-256; exact Codex pins releases.openai.com `release.json`, `rust-v<version>`, six codex-package archives and `codex-package_SHA256SUMS`; exact Grok pins `@xai-official/grok` and six platform packages on registry.npmjs.org; exact BAT Server pins the GitHub release on api.github.com; exact Antigravity pins six latest-pointer manifests and accepts only the version that upstream publishes now |
+| 82 | `POST /v1/operator/artifact-fetches` | JSON | Yes | Durable enqueue; fresh and replay both return `202`, and a replay also carries header/body evidence; idempotency and audit in the same transaction |
+| 83 | `GET /v1/operator/artifact-fetches` | JSON | Read | Durable operation list; state/name/version filters |
+| 84 | `GET /v1/operator/artifact-fetches/{id}` | JSON | Read | Operation phase/progress/result, or a bounded failure code/detail |
+| 85 | `GET /v1/operator/updates` | JSON | Read / preview | `schema_version=5`; artifacts, channel members, latest deployment, rollout plan, and a stable promotion gate that shows eleven independent evidence states and the next step for each canary target |
+| 86 | `GET /v1/operator/deployments` | JSON | Read | Canonical safe list; channel/state/stuck filters, live keyset cursor |
+| 87 | `GET /v1/operator/deployments/{id}` | JSON | Read | Canonical safe detail (`schema_version=4`); also carries `previous_release`: the latest deployment on the same channel and resource that is older than this one, has at least one job the Hub marked succeeded, and has a different version (`deployment_id`, `version`, `artifact_sha256`, `artifact_available`, `active_deployment_id`); `null` when there is none. Going back to the previous version means running the ordinary create preview with these three values, through the same canary and verification. Targets, material summary, action eligibility; each target with an opened job carries `independent` (one of eight verdicts / rows / distinct live_producers), and a target without an opened job has `null`; a deployment-level rollup (opened/passed targets, the sum of live producers per target, target counts for the eight verdicts) is derived from the targets, not a second source of truth; does not return the raw spec or created_by |
+| 88 | `POST /v1/operator/deployments/preview` | JSON | Yes, preview | `schema_version=6`; create preview; verifies the artifact bytes again and pins the targets (including each device's `current_version`, counted in the digest) and the promote verdict; when the same resource already has a running or paused deployment, returns `active_resource_deployment` and `active_deployment_id`; stable requires, for each device, that an active fleet peer sends all three required rules after the latest assignment, and that the structured version of `current_release` equals the canary's exact version |
+| 89 | `POST /v1/operator/deployments` | JSON | Yes | Create apply; fresh `201`, successful replay `200`; a refused replay keeps the original error status/code |
+| 90 | `POST /v1/operator/deployments/{id}/continuation-preview` | JSON | Yes, preview | continue/finish preview |
+| 91 | `POST /v1/operator/deployments/{id}/continuations` | JSON | Yes | optimistic precondition + idempotent apply |
+| 92 | `POST /v1/operator/deployments/{id}/retry-preview` | JSON | Yes, preview | exact terminal-failure retry scope |
+| 93 | `POST /v1/operator/deployments/{id}/retries` | JSON | Yes | New attempt, fresh `201`, lineage receipt |
+| 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | Yes, preview | Terminal-job gate and unopened impact |
+| 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | Yes | Paused → finished; full-ID confirmation |
+| 96 | `GET /v1/operator/audit-events` | JSON | Read | Safe allowlist audit read; full filters, creation-ceiling cursor and bounded denial sampling |
+| 97 | `GET /reports/changes` | HTML | Read | Changes typed safe read; SSR shares the operator service, fixed window/ceilings, coverage and paging |
+| 98 | `GET /v1/operator/changes` | JSON | Read | Transition + endpoint-delta safe DTO; Hub clock, bounded filters/window/paging, retention/malformed disclosure |
+| 99 | `GET /machines/lifecycle` | HTML | Read | Devices > Registry cleanup; the same candidates and paging as `GET /v1/operator/stale-machines`; an admin previews and confirms retirement from the device page |
+| 100 | `POST /machines/{id}/lifecycle-preview` | HTML form | Yes, preview | The Web adapter calls the canonical lifecycle service; the retire confirmation also shows the count of terminal sessions open now, and says that sessions still open at apply time end; restore does not show this retirement impact |
+| 101 | `GET /v1/operator/machines/{id}/lifecycle` | JSON | Read | Safe current projection; returns `lifecycle_revision` / `ETag`, and only active/retired decide the denominator; does not return legacy `expected` or a credential/token hash |
+| 102 | `POST /v1/operator/machines/{id}/lifecycle-preview` | JSON | Yes, preview | `admin`; also returns `open_agent_session_count`, a preview-time fact that the digest and receipt do not bind; the other retention and access impacts bind the exact revision; a non-terminal job blocks active→retired |
+| 103 | `PUT /v1/operator/machines/{id}/lifecycle` | JSON | Yes | `admin`; typed name/reason, preview digest, revision, idempotency; retire ends the terminal sessions still open at apply time; projection/event/receipt/audit commit atomically |
+| 104 | `GET /v1/operator/jobs/{id}/evidence` | JSON | Read | `view`; `schema_version=6` typed bounded evidence: desired spec, event metadata + payload bytes, the last rejected code/detail, verification rule/command/stdout/stderr; each field is scrubbed and truncated by its self-reported `max_bytes` (16 KiB / 256 / 64), with 1..100 items per section; events and rejections name the agent or Hub scheduler producer; new event and verification rows name producer/role/authority and row provenance, and verifications also carry the Hub received_at; legacy rows say that this was not recorded; an `independent` section adds eight verdicts, the verifier's kind / ID / display name / failure domain / revocation state, the `verifier_bearer` authority, two clocks and the expected / observed version; the Hub compares both digest and version matches, and stdout does not take part in the version check; `independent_verifier` is computed from the job's live producer count, not a constant; does not return the raw payload or lease token |
+| 105 | `GET /v1/operator/machines/{id}/evidence` | JSON | Read | `view`; `schema_version=6` typed bounded OpenClaw/CLI/credential/occupancy/systemd/run-summary/journal evidence; a systemd unit carries `measured` / `reason` and a CLI tool carries `process_scan`, which separate "could not ask" from "really absent"; version sources and conflicts are not merged, and the raw version is shown but not parsed; dedicated host paths, DB location, PID, credential secret/account and occupancy event identity are structurally excluded; each section has clocks, truthful totals/invalid, producer/relay, redaction differences and strict-client coherence |
+| 106 | `GET /machines/diagnostics` | HTML | Read / create entry | Devices > Diagnostics; lists the devices in the registry and the noop protocol drill form |
+| 107 | `POST /machines/{id}/diagnostic-noop-preview` | HTML form | Yes, preview | `operate`; shows timeout, revision, heartbeat execution state, active-job occupancy, fixed impact and blockers |
+| 108 | `POST /machines/{id}/diagnostic-noop-jobs` | HTML form | Yes | `operate`; typed machine-name confirmation, and on success redirects to the canonical job detail |
+| 109 | `POST /v1/operator/machines/{id}/diagnostic-noop-preview` | JSON | Yes, preview | `operate`; pins the noop spec, machine lifecycle, latest `jobs_enabled`, active jobs, OpenClaw revision and preview digest; execution unknown/false returns a typed blocker |
+| 110 | `POST /v1/operator/machines/{id}/diagnostic-noop-jobs` | JSON | Yes | `operate`; fresh `201` / replay `200`; atomic desired state, job, idempotency receipt and audit, returns Location/ETag |
+| 111 | `POST /apps/store/packages/preview` | HTML form | Yes, preview | `admin`; builds a fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest review from a verified artifact |
+| 112 | `POST /apps/store/packages` | HTML form | Yes | `admin`; canonical token, typed package/version confirmation and atomic publication/audit |
+| 113 | `POST /apps/profiles/preview` | HTML form | Yes, preview | `admin`; selects exact packages and shows the full resolution result |
+| 114 | `POST /apps/profiles` | HTML form | Yes | `admin`; canonical token, typed profile/revision confirmation and atomic publication/audit |
+| 115 | `POST /apps/profile-assignments/preview` | HTML form | Yes, preview | `admin`; shows the exact machine/profile, dependency order, jobs, prerequisites and blockers |
+| 116 | `POST /apps/profile-assignments` | HTML form | Yes | `admin`; typed machine-name confirmation, and atomically creates desired states/jobs/edges/receipt/audit |
+| 117 | `GET /v1/operator/catalog-manifests` | JSON | Read | `view`; safe package/kind filters and a filter-bound keyset cursor |
+| 118 | `POST /v1/operator/catalog-manifests/standard-preview` | JSON | Yes, preview | `admin`; full artifact verification, pins the Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest and the exact dependency/conflict contract |
+| 119 | `POST /v1/operator/catalog-manifests` | JSON | Yes | `admin`; typed package/version/digest confirmation, fresh `201`, replay/already-published `200` |
+| 120 | `GET /v1/operator/machine-profiles` | JSON | Read | `view`; safe profile filter and a filter-bound keyset cursor |
+| 121 | `POST /v1/operator/machine-profiles/preview` | JSON | Yes, preview | `admin`; validates the selected packages and pins the canonical profile digest |
+| 122 | `POST /v1/operator/machine-profiles` | JSON | Yes | `admin`; typed profile/revision/digest confirmation, fresh `201`, replay/already-published `200` |
+| 123 | `POST /v1/operator/machines/{id}/profile-assignment-preview` | JSON | Yes, preview | `admin`; resolves the compatible dependency graph and the exact job impact |
+| 124 | `POST /v1/operator/machines/{id}/profile-assignments` | JSON | Yes | `admin`; fresh `201` / replay `200`; atomic desired states, dependency-ordered jobs, edges, receipt and audit |
+| 125 | `GET /downloads/agent/{arch}` | download | Read / download | `view`; the existing `amd64` / `arm64` and Linux aliases, plus the published `darwin-amd64` / `darwin-arm64`. Every download reopens a no-follow descriptor and checks the version, ELF / Mach-O architecture, archive layout, size and SHA-256 again |
+| 126 | `GET /settings/tailnet` | HTML | Read | `view`; shows the source observation time, stable peer identity, and the not-enrolled / ignored / online-without-heartbeat / retired-but-online categories |
+| 127 | `POST /settings/tailnet/peer-ignore-preview` | HTML form | Yes, preview | `admin`; pins the peer stable ID, current hostname, expiry, reason and revision |
+| 128 | `POST /settings/tailnet/peer-ignores` | HTML form | Yes | `admin`; typed hostname confirmation, preview digest, revision, idempotency and atomic audit |
+| 129 | `GET /v1/operator/tailnet` | JSON | Read | `view`; canonical reconcile DTO; an unavailable source is kept apart from an empty list, local active ignore rules stay readable, and no collection is null |
+| 130 | `POST /v1/operator/tailnet/peer-ignore-preview` | JSON | Yes, preview | `admin`; stable node ID identity, 1..366-day expiry and the current rule revision |
+| 131 | `PUT /v1/operator/tailnet/peer-ignores/{id}` | JSON | Yes | `admin`; fresh and replay both return `200`, and the replay header and body match; domain state, receipt and audit commit atomically |
+| 132 | `GET /tenant/maintenance` | HTML | Read | `view`; shows the current retention policy, revision, last cleanup and restore drill state |
+| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | Yes, preview | `admin`; uses the current Hub policy to pin the evaluation time, revision, the delete and keep counts of five tables, and the protected newest evidence |
+| 134 | `POST /tenant/maintenance/retention/prunes` | HTML form | Yes | `admin`; literal `DELETE N ROWS`, reason, revision, preview digest and idempotency; deletion, retention ledger, receipt and audit commit atomically |
+| 135 | `GET /v1/operator/maintenance/retention` | JSON | Read | `view`; canonical policy, revision, and a latest state that tells never-run apart from zero-row-run |
+| 136 | `POST /v1/operator/maintenance/retention/prune-preview` | JSON | Yes, preview | `admin`; may state the policy and evaluation time explicitly to the second; returns the exact boundaries/counts/confirmation/digest |
+| 137 | `POST /v1/operator/maintenance/retention/prunes` | JSON | Yes | `admin`; fresh and replay both `200`; a stale revision or scope fails closed, and the domain deletion and its evidence commit atomically |
+| 138 | `GET /tenant/maintenance/restore-drills/{id}` | HTML | Read | `view`; shows queued/running/succeeded/failed, the pinned backup identity, and the result or a typed failure |
+| 139 | `POST /tenant/maintenance/restore-drill-preview` | HTML form | Yes, preview | `admin`; pins the name/size/mtime/SHA-256 of the latest standalone backup, the live expected values and `VERIFY filename` |
+| 140 | `POST /tenant/maintenance/restore-drills` | HTML form | Yes | `admin`; durable enqueue after confirmation, then redirects to the operation detail; does not replace the production database |
+| 141 | `POST /v1/operator/maintenance/restore-drill-preview` | JSON | Yes, preview | `admin`; strict empty object; returns the pinned backup identity, live expected values, confirmation and digest |
+| 142 | `POST /v1/operator/maintenance/restore-drills` | JSON | Yes | `admin`; durable async enqueue, fresh `202` / replay `200`; operation, receipt and audit commit atomically |
+| 143 | `GET /v1/operator/maintenance/restore-drills` | JSON | Read | `view`; bounded newest-first durable operation ledger |
+| 144 | `GET /v1/operator/maintenance/restore-drills/{id}` | JSON | Read | `view`; safe operation detail; does not return the run token, private reason or idempotency material |
+| 145 | `GET /v1/operator/tickets` | JSON | Read | `view`; fixed `[from,to]` Hub receive-time snapshot, 1..30 days and an opaque provider filter; bounded, scrubbed provider, machine, agent and error evidence |
+| 146 | `POST /v1/operator/verifiers/preview` | JSON | Yes | `admin`; pure preview; returns the policy and a `preview_digest` bound to kind, name and failure domain; only `fleet_peer_agent` has `grants_deployment_gate=true`; writes zero rows |
+| 147 | `POST /v1/operator/verifiers` | JSON | Yes | `admin`; canonical; fresh `201` returns the plaintext credential once, and replay `200` carries no credential and returns `revoke_and_register` |
+| 148 | `GET /v1/operator/verifiers` | JSON | Read | `view`; the active and revoked counts match the rows, and there is no credential or hash field |
+| 149 | `GET /v1/operator/verifiers/{id}` | JSON | Read | `view`; state matches `revoked_at`, and `last_seen_at` is the write time that the Hub observed |
+| 150 | `POST /v1/operator/verifiers/{id}/revocation-preview` | JSON | Yes | `admin`; exact `{}`; fixed impact: the registry row and existing evidence are kept |
+| 151 | `POST /v1/operator/verifiers/{id}/revocations` | JSON | Yes | `admin`; revision CAS + `Idempotency-Key`; the credential stops working but the row and evidence are kept, and a job whose only producer this was moves to `producer_revoked` |
+| 152 | `POST /v1/operator/verifiers/{id}/assignment-preview` | JSON | Yes, preview | `operate`; exact `{"job_id":…}`, read only; the digest binds both identities and the fixed policy (separation rule, kind-specific satisfied_by and gate, assignment needs a terminal job, the Hub sends no commands) and deliberately does not bind the job state |
+| 153 | `POST /v1/operator/verifiers/{id}/assignments` | JSON | Yes | `operate`; preview digest + literal `confirm_verifier_name` + `Idempotency-Key`; assignment row, receipt and audit in the same transaction; the same failure domain is refused with `409`. A fleet peer is complete only when all three required rules arrive after the same assignment; other kinds need one row |
+| 154 | `POST /jobs/{id}/verifier-assignment-preview` | HTML form | Yes, preview | `operate`; the job page lists only active verifiers in a different failure domain; the confirmation page carries the reason and the preview digest |
+| 155 | `POST /jobs/{id}/verifier-assignments` | HTML form | Yes | `operate`; the writer compares the literal verifier name confirmation in the same transaction; on success, 303 back to the job page, which then shows the assignment as waiting for a report |
+| 156 | `GET /machines/configuration` | HTML | Read | `view`; the Devices > Configuration board: published policies, current assignments, each device's effective settings, verdict and last report time
+| 157 | `POST /machines/configuration/policy-preview` | HTML form | Yes, preview | `admin`; read only; returns the current and next revision, canonical settings digest, preview digest and the count of affected devices
+| 158 | `POST /machines/configuration/policies` | HTML form | Yes | `admin`; typed policy-id confirmation; publishing the same values again creates no new revision, and an `expected_revision` mismatch returns a conflict
+| 159 | `POST /machines/configuration/assignment-preview` | HTML form | Yes, preview | `admin`; read only; returns the policy in effect now and the values after the assignment; a missing policy or revision returns `404`
+| 160 | `POST /machines/configuration/assignments` | HTML form | Yes | `admin`; typed scope-id confirmation; assignment, receipt and audit in the same transaction
+| 161 | `GET /v1/operator/settings` | JSON | Read | `view`; the same operator service as the Web board; the verdict is the first that holds in the order never_reported, unknown, mismatch, pending, applied
+| 162 | `POST /v1/operator/setting-policies/preview` | JSON | Yes, preview | `admin`; writes zero rows; `preview_digest` binds the canonical settings
+| 163 | `POST /v1/operator/setting-policies` | JSON | Yes | `admin`; fresh `201`, replay/unchanged `200`; policy row, receipt and audit in the same transaction
+| 164 | `POST /v1/operator/setting-assignments/preview` | JSON | Yes, preview | `admin`; writes zero rows; returns the count of devices that this scope covers
+| 165 | `POST /v1/operator/setting-assignments` | JSON | Yes | `admin`; scope accepts only machine (must exist and not be retired) or channel; the same digest creates no new assignment revision
+| 166 | `GET /machines/compliance` | HTML | Read | `view`; the Devices > Compliance board: four verdict counts, the published policies and what they do on noncompliance, the current assignments, and for each device its verdict, the result of every rule behind it, and how far each action has gone (not triggered / in grace period / in effect); when a policy carries actions, one more line counts the devices whose jobs are held back
+| 167 | `POST /machines/compliance/policy-preview` | HTML form | Yes, preview | `admin`; read only; rules come from checkboxes with one row per rule kind, and actions also have one row per kind (checkbox + grace seconds), so this flat form cannot express a repeated rule or a repeated action
+| 168 | `POST /machines/compliance/policies` | HTML form | Yes | `admin`; typed policy-id confirmation; the same rules and actions written in another order are the same policy and create no new revision; the confirmation page always carries back each action's grace seconds, because 0 means "takes effect as soon as the device is judged noncompliant", not "left empty"
+| 169 | `POST /machines/compliance/assignment-preview` | HTML form | Yes, preview | `admin`; read only; returns the policy in effect now and the rules and actions after the assignment; a missing policy or revision returns `404`
+| 170 | `POST /machines/compliance/assignments` | HTML form | Yes | `admin`; typed scope-id confirmation; assignment, receipt and audit in the same transaction
+| 171 | `GET /v1/operator/compliance` | JSON | Read | `view`; verdicts and action states are computed on read and not stored, and the response carries the verdict time; each device comes back with the pass / fail / unmeasured result of every rule and the state of every action, plus the count of devices whose jobs are held back
+| 172 | `POST /v1/operator/compliance-policies/preview` | JSON | Yes, preview | `admin`; writes zero rows; `preview_digest` binds the canonical rules
+| 173 | `POST /v1/operator/compliance-policies` | JSON | Yes | `admin`; fresh `201`, replay/unchanged `200`; policy row, receipt and audit in the same transaction
+| 174 | `POST /v1/operator/compliance-assignments/preview` | JSON | Yes, preview | `admin`; writes zero rows; returns the count of devices that this scope covers
+| 175 | `POST /v1/operator/compliance-assignments` | JSON | Yes | `admin`; scope accepts only machine (must exist and not be retired) or channel; the same digest creates no new assignment revision
+| 176 | `GET /v1/operator/machines/{id}/actions` | JSON | Read | `view`; the `schema_version=6` device action catalog. Each action carries a closed `surface` (`operator-api` / `web`); a `web` action has no operator API path, so `method` / `path` are absent rather than filled with a path that cannot do the job. Of the eleven named actions, retire / restore shows only the direction that changes state, so the device's assigned user sees at most ten rows on a Linux device and everyone else at most nine. `connect` and `open_terminal` are the two `surface=web` actions, and `open_terminal` appears only for the device's assigned user and only on a Linux device; each action's availability comes straight from the preview/read contract that guards its write path, and the catalog does not judge it a second time; rename and registry notes are available for active and retired devices, and their own dedicated previews judge the input; lists only the actions for which the principal holds the capability
+| 177 | `GET /reports` | HTML | Read | `view`; the reports landing page. Before you open a report, it says what it answers, how wide its scope is, how far back it can see and whether it can be exported whole; "how far back" is the smaller of the current retention period and the report's single-read limit; only a report that is complete within its scope gets an export link
+| 178 | `GET /v1/operator/reports` | JSON | Read | `view`; the canonical DTO of the same report list; accepts no query parameter
+| 179 | `GET /machines/{id}/timeline` | HTML | Read | `view`; the event timeline of one device. Registry, health judgement, jobs and operator actions form one line from newest to oldest, and each row comes from the reader that its own page uses; each source states how many rows it read and whether it read them all; 1..30 days, default 7
+| 180 | `GET /machines/{id}/timeline.csv` | CSV | Read / download | `view`; exports exactly the rows on screen, no more and no fewer; the file name carries the machine_id, not the display name; follows the same CSV contract as the ticket export (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
+| 181 | `GET /v1/operator/machines/{id}/timeline` | JSON | Read | `view`; the canonical DTO of the same timeline; both ends of the window round to whole seconds to match the audit time filter, and only `days` is accepted
+| 182 | `GET /tenant/data` | HTML | Read | `view`; the data disclosure page. Each of the eighteen data categories states what is kept, who produces it, whether it holds free text, how long it is kept, what remains after retirement, and which page shows it; "how long" reads this Hub's current retention period, and "will it be pruned" reads the prune table that really deletes data
+| 183 | `GET /machines/{id}/data` | HTML | Read | `view`; the retained data of one device. The same catalog plus this device's actual row counts, oldest and newest, and the current prune boundary; rows without a Hub time still count toward the row count but not toward oldest / newest
+| 184 | `GET /machines/{id}/data.csv` | CSV | Read / download | `view`; exports exactly the categories on screen, no more and no fewer; follows the same CSV contract as tickets and the timeline (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
+| 185 | `GET /v1/operator/data-disclosure` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the disclosure page; accepts no query parameter
+| 186 | `GET /v1/operator/machines/{id}/data` | JSON | Read | `view`; the canonical DTO of the same per-device retained data; accepts no query parameter
+| 187 | `GET /reports/enrollment` | HTML | Read | `view`; the enrollment report. Did the devices you meant to manage arrive? Each registry row falls in exactly one stage (enrolled / took a credential and never came back / waiting for it / ticket expired unused / no usable ticket / retired), each with "what this is" and "next step"; devices that have not arrived come first, the longest waiting at the top; accepts no query parameter
+| 188 | `GET /reports/enrollment.csv` | CSV | Read / download | `view`; exports exactly the rows on screen, no more and no fewer; follows the same CSV contract as tickets, the timeline and the data disclosure (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
+| 189 | `GET /v1/operator/enrollment-report` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the enrollment report; accepts no query parameter; refuses to return an undercounted denominator when the registry has more than 2,000 rows
+| 190 | `POST /machines/enrollment/limit-preview` | HTML | Yes | `admin`; the review page for changing the enrollment limit. Three cards together show the current limit, the new limit and how many devices are in the registry; an empty count field is refused, not read as 0; a limit below the current count says plainly that it cannot retire any device
+| 191 | `POST /machines/enrollment/limits` | HTML | Yes | `admin`; confirm. Requires the preview digest, `expected_revision` and an idempotency key; removing the limit takes the same path and records who removed it
+| 192 | `GET /v1/operator/enrollment-limit` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the enrollment limit; the device count shares one SQL rule with the enrollment report's denominator; with no limit set it returns "no limit", not a limit of 0; accepts no query parameter
+| 193 | `POST /v1/operator/enrollment-limit/preview` | JSON | Yes | `admin`; pure preview, checks 0..10000 devices; the digest binds "what to change it to", not "how many devices there are now"
+| 194 | `POST /v1/operator/enrollment-limit` | JSON | Yes | `admin`; fresh and replay both return `200`; an expired preview returns `412`, and a ticket that hits the limit returns `409`; a replay returns today's limit, not the value it was changed to then
+| 195 | `GET /reports/software` | HTML | Read | `view`; the software inventory. What is installed across the fleet, which version each is, which devices lack it, and whether that version describes the copy that is running; one cell per device per tool, six mutually exclusive and exhaustive states (same as the newest on the fleet / older than the newest on the fleet / cannot compare / installed but the version cannot be read / not on this device / never reported), each with "what this is" and "next step"; cells where something is installed carry a second axis (the measured file is the running file / the running file is another file / the running file is no longer on disk / a process runs it but cannot say which file / process detection did not finish / no process running it was found / this observation says nothing about processes) and the two files it names; the "the running file is another file" and "no longer on disk" cells get their own section ahead of version mismatches; "newest" means the newest version seen on the fleet, and that limitation stays on screen; accepts no query parameter
+| 196 | `GET /reports/software.csv` | CSV | Read / download | `view`; one row is "one device × one tool", no more and no fewer cells, with 15 columns including "Version source", "File the version was measured on" and "Running file"; follows the same CSV contract as tickets, the timeline, the data disclosure and the enrollment report (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
+| 197 | `GET /v1/operator/software-report` | JSON | Read | `view`; the `schema_version=2` canonical DTO of the software inventory (`runtime` / `misattributed` / `runtime_states`; adding a field means raising the version by 1, and the strict decoder refuses a whole document with an unknown field); accepts no query parameter; refuses to return an undercounted inventory when the denominator exceeds 2,000 devices or the report exceeds 200 tools
+| 198 | `GET /reports/install` | HTML | Read | `view`; per-device install state. Which devices did I tell to install what, and what do I see on them? One cell per device per resource, ten mutually exclusive and exhaustive states (assigned matches seen / assigned is newer than seen / assigned is older than seen / cannot compare / the assignment states no version / installed but the version cannot be read / assigned but not on this device / assigned but this item cannot be seen / assigned but this device never reported / never assigned), each with "what this is" and "next step"; "assigned" takes the highest revision among the machine scope and the scope of the device's channel, the same rule as what the agent actually receives; "assigned is older than seen" is not described as behind or failed, and the sentence "software can reach a device by paths other than assignments" stays on screen; cells that the device reports as present also answer "does the seen version describe the copy that is running" (the same rule and sentences as the software inventory); cells measured on the wrong file get their own section ahead of "assigned differs from seen" and are also marked in every cell of the resource × device table, and the summary card and the report's line both carry that count; accepts no query parameter
+| 199 | `GET /reports/install.csv` | CSV | Read / download | `view`; one row is "one device × one resource", no more and no fewer cells; follows the same CSV contract as tickets, the timeline, the data disclosure, the enrollment report and the software inventory (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection); `Version source` / `File the version was measured on` / `Running file` each take their own column, because someone sorting by `Seen version` can tell only from those columns that the row measured the wrong file
+| 200 | `GET /v1/operator/install-report` | JSON | Read | `view`; the `schema_version=2` canonical DTO of per-device install state (`misattributed`, `runtime_states`, `runtime` on each row, `misattributed_on` for each resource); accepts no query parameter; refuses to return an undercounted report when the denominator exceeds 2,000 devices or there are more than 200 resources
+| 201 | `GET /reports/profile` | HTML | Read | `view`; releases and assignments. What happened after this profile was published? Each published revision has four states (devices run it / only retired devices still run it / published to a newer version / published but assigned to no device), and each (package, version) it names has four states (assigned and seen / assigned but no device reported it / not assigned but seen / neither assigned nor ever seen); "published but assigned to no device" and "names a version this Hub has never seen" each have their own section and are not buried in the big table; cells whose seen version was measured on a file that nobody runs get one more section, ahead of "assigned to no device", and the per-version table also lists how many devices were measured wrong; accepts no query parameter
+| 202 | `GET /reports/profile.csv` | CSV | Read / download | `view`; one row is "one published revision × one package version it names", no more and no fewer rows. With one row per device instead, a profile assigned to no device would have no row in the file; the devices running it share one cell and retired ones are marked; `Measured on the wrong file` is its own column, and devices measured on the wrong file still count toward how many devices saw it; follows the same export pipeline as tickets, the timeline, enrollment, the software inventory and install state (BOM, formula neutralization, UTC, the limitation sentence as the last column)
+| 203 | `GET /v1/operator/profile-report` | JSON | Read | `view`; the `schema_version=2` canonical DTO of the release and assignment comparison; four states for each published profile revision, and four states for each (package, version) it names; each cell's `seen_misattributed_on` is a subset of `seen_on`, and the report-wide `seen_misattributed` counts cells, neither creating a fifth state; for a cell measured on the wrong file, the next step changes to checking the executable and its version in per-device install state; "was it ever assigned" reads the whole `desired_state` history, not the current intent; accepts no query parameter; refuses to return an undercounted report when the denominator exceeds 2,000 devices or there are more than 500 published versions
+| 204 | `POST /machines/{id}/display-name-preview` | HTML | Yes, preview | `admin`; the rename review of the device actions. Lists the current name, new name, immutable machine ID, the key changes of name-based expectations, and whether the pending enrollment ticket label changes too; requires a reason but does not write it
+| 205 | `POST /machines/{id}/display-name` | HTML | Yes | `admin`; applies through the canonical service after a literal confirmation of the current name; on success it still redirects to the detail by machine ID; a replay does not rename again
+| 206 | `POST /v1/operator/machines/{id}/display-name-preview` | JSON | Yes, preview | `admin`; read only, no-store; checks the new name's format and duplicates across the registry; the digest binds the current name and the fixed impact
+| 207 | `PUT /v1/operator/machines/{id}/display-name` | JSON | Yes | `admin`; registry name, unredeemed ticket label, immutable receipt and audit in the same transaction; machine ID, agent credential, token/hash, hostname, channel and lifecycle do not change; stale preview `412`, missing or mismatched confirmation `428`, duplicate name `409`
+| 208 | `POST /machines/{id}/notes-preview` | HTML | Yes, preview | `admin`; the registry notes review of the device actions; shows the old value, new value, reason and fixed impact; requires a reason but does not write it
+| 209 | `POST /machines/{id}/notes` | HTML | Yes | `admin`; applies through the canonical service after a literal confirmation of the current display name; success and replay both redirect to the actions area by machine ID
+| 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | Yes, preview | `admin`; read only, no-store; an empty string clears the notes, any other notes are limited to 1000 bytes of UTF-8 with no leading or trailing whitespace; the digest binds the old and new values
+| 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | Yes | `admin`; notes CAS, immutable receipt and audit in the same transaction; the receipt and audit do not copy the free text; machine ID, device settings and agent do not change; stale preview `412`, missing preview or mismatched name `428`
+| 212 | `GET /v1/operator/daily-report` | JSON | Read | `view`; `schema_version=1`; the running Hub builds the exact notification body from its own expectations, public URL and restore drill section; 1 second to 30 days, default 24 hours; does not send and does not write a notification receipt; `clawctl-hub report` uses only this API in normal mode, and enters the stopped-service fence only with an explicit `--db`
+| 213 | `POST /preferences/navigation-language` | HTML form | Yes, browser preference | `view`; the top-right control switches the admin center frame and navigation between `en` / `zh-Hant`; the same-origin form carries exactly one `locale` and one `return_to`, and a cross-site POST is refused with `CROSS_ORIGIN_REQUEST`; HttpOnly SameSite=Lax cookie, same-site bounded `return_to`, no Store or audit write; without a cookie it follows `Accept-Language`, default English; the device enrollment flow is complete in both languages, and evidence content not yet translated keeps `lang="zh-Hant"`
+| 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | Read | `view`; user identifier, sign-in name, version and `ETag` |
+| 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | Yes | `admin`; checks the Tailnet user roster, name confirmation, version, request replay and audit; `none` removes the assignment |
+| 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | Read / preview | `admin`; shows the current and target user and keeps the expected version; requires the device name |
+| 217 | `POST /machines/{id}/assigned-user` | HTML form | Yes | `admin`; applies the assignment or its removal, then returns to the device detail; an unavailable source and an empty roster are shown differently |
+| 218 | `GET /machines/{id}/terminals/{session}` | HTML | Read / input | `operate`; a terminal that this operator opened on this device, which shows output as it arrives and accepts input. The device page's "Open terminal" posts to row 219 |
+| 219 | `POST /machines/{id}/terminals` | HTML | Yes | `operate`; the device page's "Open terminal" posts here; opens a terminal on this device and, on success, goes to that terminal page; sending the same open request again returns to the same terminal |
+| 220 | `GET /machines/{id}/terminals/{session}/socket` | HTML | Read / input | `operate`; the terminal connection. This operator's terminal page sends and receives the session's input and output over this connection. The device page's "Open terminal" posts to row 219 |
+| 221 | `POST /deployments/{id}/skip-failed-batch-preview` | HTML form | Yes, preview | `operate`; skip failed batch, labeled on its own. An empty reason is refused before the review. The digest differs from Continue |
+| 222 | `POST /deployments/{id}/skip-failed-batch` | HTML form | Yes | `operate`; confirms the channel. The reason goes into the audit and a Hub event. Failed jobs are not reopened. Cannot close the last batch as finished |
+| 223 | `POST /v1/operator/deployments/{id}/skip-failed-batch-preview` | JSON | Yes, preview | `operate`; the same eligibility as the HTML route. Cannot run when the opened batch has no failed terminal state or there is no next batch |
+| 224 | `POST /v1/operator/deployments/{id}/skip-failed-batches` | JSON | Yes | `operate`; a plain Continue on a failed batch returns `DEPLOYMENT_CONTINUE_REFUSED`. MCP does not call this route |
+| 225 | `GET /v1/operator/disk-clean/summaries` | JSON | Read | `view`; disk-clean summaries that are assigned or reported. Hub verdict, expiry, digest, disk_free_min_percent and attention. Accepts no query |
+| 226 | `GET /v1/operator/disk-clean/summaries/{id}` | JSON | Read | `view`; one device. Returns 404 when the registry has no such device. An enrolled device without an assignment still returns stale |
+| 227 | `POST /v1/operator/disk-clean/profile-preview` | JSON | Yes, preview | `admin`; renders the conf and digest, writes no revision |
+| 228 | `POST /v1/operator/disk-clean/profiles` | JSON | Yes | `admin`; expected_revision, preview_digest, Idempotency-Key. The same conf creates no new revision. Fresh 201, replay or unchanged 200 |
+| 229 | `POST /v1/operator/disk-clean/dry-run-preview` | JSON | Yes, preview | `admin`; names the dry-run targets. Blockers do not enter the digest |
+| 230 | `POST /v1/operator/disk-clean/dry-runs` | JSON | Yes | `admin`; one reversible job per device. Fresh 201, replay 200 |
+| 231 | `POST /v1/operator/disk-clean/canary-preview` | JSON | Yes, preview | `admin`; the canary is exactly one device |
+| 232 | `POST /v1/operator/disk-clean/canaries` | JSON | Yes | `admin`; opens only the first batch. Creates no job for the other devices before continue |
+| 233 | `POST /v1/operator/disk-clean/continuation-preview` | JSON | Yes, preview | `admin`; the digest includes the current state |
+| 234 | `POST /v1/operator/disk-clean/continuations` | JSON | Yes | `admin`; opens the other devices only after a pause and a successful canary |
+| 235 | `POST /v1/operator/disk-clean/abandonment-preview` | JSON | Yes, preview | `admin`; abandoning opens no new job |
+| 236 | `POST /v1/operator/disk-clean/abandonments` | JSON | Yes | `admin`; refused while a job in progress has not finished. The assignment stays |
 | 237 | `POST /machines/{id}/keyed-installer` | download | Read / download | `admin`; verified Linux or macOS bootstrap plus Hub URL and one-time enrollment token; no redemption; no-store |
 
 | 238 | `GET /account/security` | HTML | Read | `admin`; local sessions only; Tailscale principals receive 404 |
@@ -333,9 +335,9 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 254 | `GET /v1/operator/schedules/{id}` | JSON | Read | `view`; stored schedule configuration and run metadata |
 | 255 | `POST /v1/operator/schedules/{operation}/{phase}` | JSON | Preview / Mutation | `operate` for read scripts, `admin` for write scripts; `upsert` / `set-enabled`, `preview` / `apply`; apply binds preview digest, expected revision and idempotency key; returns the next five runs |
 | 256 | `POST /v1/operator/schedules/{id}/run-now` | JSON | Mutation | `operate` for read scripts, `admin` for write scripts; required Idempotency-Key, saved job-ID replay, approved hash and overlap guard |
-| 257 | `GET /v1/operator/jobs-summary` | JSON | 讀取 | `view`; bounded supervision counts, latency and Hub threshold flags |
-| 258 | `GET /v1/operator/approvals-summary` | JSON | 讀取 | `view`; observed approvals; disk_ops ledger counts/oldest pending age; legacy unpersisted preview metrics remain null |
-| 259 | `GET /v1/operator/hub-status` | JSON | 讀取 | `view`; uptime, storage sizes, restore evidence and machine coverage; no paths or secrets |
+| 257 | `GET /v1/operator/jobs-summary` | JSON | Read | `view`; bounded supervision counts, latency and Hub threshold flags |
+| 258 | `GET /v1/operator/approvals-summary` | JSON | Read | `view`; observed approvals; disk_ops ledger counts/oldest pending age; legacy unpersisted preview metrics remain null |
+| 259 | `GET /v1/operator/hub-status` | JSON | Read | `view`; uptime, storage sizes, restore evidence and machine coverage; no paths or secrets |
 
 | 260 | `GET /account/service-tokens` | HTML | Admin | Local human session and MFA; service token management |
 | 261 | `POST /account/service-tokens/create` | HTML | Admin | Local human session and MFA; service token management |
@@ -363,35 +365,35 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 
 The inventory excludes six public account routes; API-SURFACE includes them.
 
-HTML/BFF handlers 見 `internal/web/web.go`、`internal/web/actions.go`、
-`internal/web/terminal_open.go`、
-`internal/web/verifier_assignment_actions.go`、`internal/web/assigned_user.go`；
-終端連線見 `cmd/clawctl-hub/operator_terminal_socket.go`；
-156 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
-`cmd/clawctl-hub/operator_assigned_user_api.go`、
-`cmd/clawctl-hub/operator_deployment_api.go`、`cmd/clawctl-hub/operator_artifact_api.go`、
-`cmd/clawctl-hub/operator_artifact_fetch_api.go`、`cmd/clawctl-hub/operator_update_api.go` 與
-`cmd/clawctl-hub/operator_audit_api.go`、`cmd/clawctl-hub/operator_change_api.go`、
-`cmd/clawctl-hub/operator_machine_lifecycle_api.go`、`cmd/clawctl-hub/operator_diagnostic_api.go`、
-`cmd/clawctl-hub/operator_ticket_api.go`、`cmd/clawctl-hub/operator_report_api.go`、
-`cmd/clawctl-hub/operator_enrollment_limit_api.go`、
-`cmd/clawctl-hub/operator_machine_rename_api.go`、
-`cmd/clawctl-hub/operator_catalog_api.go`、`cmd/clawctl-hub/operator_retention_api.go`、
-`cmd/clawctl-hub/operator_restore_drill_api.go`、
-`cmd/clawctl-hub/operator_verification_assignment_api.go`，共用
-domain service 見 `internal/operator/`。
+HTML/BFF handlers are in `internal/web/web.go`, `internal/web/actions.go`,
+`internal/web/terminal_open.go`,
+`internal/web/verifier_assignment_actions.go` and `internal/web/assigned_user.go`.
+The terminal connection is in `cmd/clawctl-hub/operator_terminal_socket.go`.
+The 169 operator JSON routes (Secrets status comes from `internal/web/secrets.go`) are in `cmd/clawctl-hub/operator_api.go`, `cmd/clawctl-hub/operator_disk_clean_api.go`,
+`cmd/clawctl-hub/operator_assigned_user_api.go`,
+`cmd/clawctl-hub/operator_deployment_api.go`, `cmd/clawctl-hub/operator_artifact_api.go`,
+`cmd/clawctl-hub/operator_artifact_fetch_api.go`, `cmd/clawctl-hub/operator_update_api.go`,
+`cmd/clawctl-hub/operator_audit_api.go`, `cmd/clawctl-hub/operator_change_api.go`,
+`cmd/clawctl-hub/operator_machine_lifecycle_api.go`, `cmd/clawctl-hub/operator_diagnostic_api.go`,
+`cmd/clawctl-hub/operator_ticket_api.go`, `cmd/clawctl-hub/operator_report_api.go`,
+`cmd/clawctl-hub/operator_enrollment_limit_api.go`,
+`cmd/clawctl-hub/operator_machine_rename_api.go`,
+`cmd/clawctl-hub/operator_catalog_api.go`, `cmd/clawctl-hub/operator_retention_api.go`,
+`cmd/clawctl-hub/operator_restore_drill_api.go`,
+`cmd/clawctl-hub/operator_verification_assignment_api.go` and the other `cmd/clawctl-hub/operator_*_api.go` files. The shared
+domain service is in `internal/operator/`.
 
-| 282 | `GET /v1/operator/disk-ops/reports` | operator.DiskReports | 否 | View; finalized summaries, no private paths |
-| 283 | `GET /v1/operator/disk-ops/reports/{id}` | operator.DiskReport | 否 | View; cursor/limit <=100; sanitized display paths |
-| 284 | `GET /disk-reports/{id}` | operator.DiskReportHuman | 否 | Human viewer; admin may see full paths; exact human decisions, quarantine and restore available |
+| 282 | `GET /v1/operator/disk-ops/reports` | operator.DiskReports | No | View; finalized summaries, no private paths |
+| 283 | `GET /v1/operator/disk-ops/reports/{id}` | operator.DiskReport | No | View; cursor/limit <=100; sanitized display paths |
+| 284 | `GET /disk-reports/{id}` | operator.DiskReportHuman | No | Human viewer; admin may see full paths; exact human decisions, quarantine and restore available |
 | 285 | `POST /v1/operator/disk-ops/actions/preview` | JSON | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
 | 286 | `POST /v1/operator/disk-ops/actions/decide` | JSON | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
-| 287 | `GET /v1/operator/disk-ops/quarantine/{machine_id}` | JSON | 讀取 | P2-04 human-only quarantine / restore |
+| 287 | `GET /v1/operator/disk-ops/quarantine/{machine_id}` | JSON | Read | P2-04 human-only quarantine / restore |
 | 288 | `POST /v1/operator/disk-ops/restores/preview` | JSON | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
 | 289 | `POST /v1/operator/disk-ops/restores` | JSON | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
 | 290 | `POST /disk-reports/{id}/actions` | HTML form | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
 | 291 | `POST /disk-actions/apply` | HTML form | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
-| 292 | `GET /machines/{id}/quarantine` | HTML | 讀取 | P2-04 human-only quarantine / restore |
+| 292 | `GET /machines/{id}/quarantine` | HTML | Read | P2-04 human-only quarantine / restore |
 | 293 | `POST /machines/{id}/quarantine/restore` | HTML form | Human admin + fresh reauth | P2-04 human-only quarantine / restore |
 
 | 294 | `GET /v1/operator/disk-ops/alerts` | JSON | No | P2-05; exact view permission; shared operator service and audited human mutations |
@@ -404,39 +406,39 @@ domain service 見 `internal/operator/`。
 | 301 | `POST /tenant/disk-alerts/ack/preview` | HTML | Yes | P2-05; exact admin permission; shared operator service and audited human mutations |
 | 302 | `POST /tenant/disk-alerts/ack` | HTML | Yes | P2-05; exact admin permission; shared operator service and audited human mutations |
 | 303 | `POST /machines/{id}/disk/ownership` | HTML | Yes | P2-05; exact admin permission; shared operator service and audited human mutations |
-| 304 | `GET /tenant/schedules` | HTML | 否 | `view`；schedule list |
-| 305 | `GET /tenant/schedules/new` | HTML | 否 | `operate`；new schedule form |
-| 306 | `GET /tenant/schedules/{id}` | HTML | 否 | `view`；schedule detail |
-| 307 | `GET /tenant/schedules/{id}/edit` | HTML | 否 | `operate`；edit schedule form |
-| 308 | `POST /tenant/schedules/preview` | HTML | 是，preview | `operate`；upsert/set-enabled preview; write catalog scripts require admin |
-| 309 | `POST /tenant/schedules/apply` | HTML | 是 | `operate`；digest-bound, idempotent upsert/set-enabled apply; write catalog scripts require admin |
-| 310 | `POST /tenant/schedules/{id}/run-now` | HTML | 是 | `operate`；idempotent manual run; write catalog scripts require admin |
-| 311 | `GET /secrets` | HTML | 讀取 | `admin`；read-only secret reference status; never values |
-| 312 | `GET /v1/operator/secrets` | JSON | 讀取 | `admin`；name/ref/status only; never values |
-| 313 | `GET /channels` | HTML | 讀取 | `view`；channel health and metadata bindings |
-| 314 | `GET /v1/operator/channels` | JSON | 讀取 | `view`；safe channel inventory |
-| 315 | `POST /channels/{operation}` | HTML | 寫入 | `admin`；save/remove/test/bind/unbind; audited and same-origin |
-| 316 | `POST /secrets/test` | HTML form | 寫入 | `admin`；configured ref test fetch; audited and same-origin; status only |
+| 304 | `GET /tenant/schedules` | HTML | No | `view`; schedule list |
+| 305 | `GET /tenant/schedules/new` | HTML | No | `operate`; new schedule form |
+| 306 | `GET /tenant/schedules/{id}` | HTML | No | `view`; schedule detail |
+| 307 | `GET /tenant/schedules/{id}/edit` | HTML | No | `operate`; edit schedule form |
+| 308 | `POST /tenant/schedules/preview` | HTML | Yes, preview | `operate`; upsert/set-enabled preview; write catalog scripts require admin |
+| 309 | `POST /tenant/schedules/apply` | HTML | Yes | `operate`; digest-bound, idempotent upsert/set-enabled apply; write catalog scripts require admin |
+| 310 | `POST /tenant/schedules/{id}/run-now` | HTML | Yes | `operate`; idempotent manual run; write catalog scripts require admin |
+| 311 | `GET /secrets` | HTML | Read | `admin`; read-only secret reference status; never values |
+| 312 | `GET /v1/operator/secrets` | JSON | Read | `admin`; name/ref/status only; never values |
+| 313 | `GET /channels` | HTML | Read | `view`; channel health and metadata bindings |
+| 314 | `GET /v1/operator/channels` | JSON | Read | `view`; safe channel inventory |
+| 315 | `POST /channels/{operation}` | HTML | Write | `admin`; save/remove/test/bind/unbind; audited and same-origin |
+| 316 | `POST /secrets/test` | HTML form | Write | `admin`; configured ref test fetch; audited and same-origin; status only |
 | 317 | `POST /account/service-tokens/routes` | HTML form | Human admin + fresh MFA | Exact manifest route edits; per-route old-to-new audit diff |
-| 318 | `GET /attention/loops` | HTML | 讀取 | `view`；loop episode list, policy, coverage and actionable empty state |
-| 319 | `POST /attention/loops` | HTML form | 寫入 | `admin`；policy update and acknowledge/resolve actions |
-| 320 | `GET /v1/operator/loops` | JSON | 讀取 | `view`；bounded agent-reported loop evidence; optional machine filter |
-| 321 | `GET /tenant/certificates` | HTML | 是 | View; TLS evidence, empty state and next actions |
-| 322 | `POST /tenant/certificates` | HTML form | 是 | Human Admin; audited add/edit/remove/queued probe |
-| 323 | `GET /v1/operator/certificates` | JSON | 是 | View; sorted certificate inventory |
-| 324 | `GET /v1/operator/certificates/{id}` | JSON | 是 | View; certificate configuration and latest evidence |
-| 325 | `POST /v1/operator/certificates` | JSON | 是 | Human Admin; create certificate monitor |
-| 326 | `PUT /v1/operator/certificates/{id}` | JSON | 是 | Human Admin; revision-checked configuration replacement |
-| 327 | `DELETE /v1/operator/certificates/{id}` | JSON | 是 | Human Admin; revision-checked removal |
-| 328 | `POST /v1/operator/certificates/{id}/probe` | JSON | 是 | Human Admin; revision-checked queued probe |
+| 318 | `GET /attention/loops` | HTML | Read | `view`; loop episode list, policy, coverage and actionable empty state |
+| 319 | `POST /attention/loops` | HTML form | Write | `admin`; policy update and acknowledge/resolve actions |
+| 320 | `GET /v1/operator/loops` | JSON | Read | `view`; bounded agent-reported loop evidence; optional machine filter |
+| 321 | `GET /tenant/certificates` | HTML | Yes | View; TLS evidence, empty state and next actions |
+| 322 | `POST /tenant/certificates` | HTML form | Yes | Human Admin; audited add/edit/remove/queued probe |
+| 323 | `GET /v1/operator/certificates` | JSON | Yes | View; sorted certificate inventory |
+| 324 | `GET /v1/operator/certificates/{id}` | JSON | Yes | View; certificate configuration and latest evidence |
+| 325 | `POST /v1/operator/certificates` | JSON | Yes | Human Admin; create certificate monitor |
+| 326 | `PUT /v1/operator/certificates/{id}` | JSON | Yes | Human Admin; revision-checked configuration replacement |
+| 327 | `DELETE /v1/operator/certificates/{id}` | JSON | Yes | Human Admin; revision-checked removal |
+| 328 | `POST /v1/operator/certificates/{id}/probe` | JSON | Yes | Human Admin; revision-checked queued probe |
 | 329 | `GET /v1/operator/machines/{id}/oom-kills` | JSON | Read | `view`; recent typed OOM attribution; machine detail UI and MCP |
 | 330 | `GET /readiness` | HTML | Read | View; grouped Needs you / Fixing itself / Done, fleet defaults and next actions |
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults |
 | 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
-| 334 | `GET /machines/join` | HTML | 讀取 | View: waiting machines and join command |
-| 335 | `POST /machines/join/decide` | HTML form | 是 | Human Admin and fresh MFA; approve/reject, including approve all |
-| 336 | `GET /v1/operator/joins` | JSON | 讀取 | View: pending metadata only; read MCP join_requests_list |
+| 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
+| 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all |
+| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
 | 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile |
 | 339 | `GET /v1/operator/host-profile` | JSON | Read | View; same profile and host reports; MCP `host_profile_get` |
@@ -449,8 +451,8 @@ domain service 見 `internal/operator/`。
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
 | 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification |
-| 349 | `GET /checks` | HTML | 讀取 | `view`；機隊唯讀檢查結果 |
-| 350 | `POST /checks/schedules/preview` | HTML form | 預覽 | `operate`；五個停用排程 |
+| 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results |
+| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; five disabled schedules |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |
 | 352 | `POST /v1/operator/offline-alert-settings/preview` | JSON | Yes | `admin`; Read-only threshold preview and digest |
 | 353 | `POST /v1/operator/offline-alert-settings` | JSON | Yes | `admin`; Revision, digest, confirmation, idempotency and audit |
@@ -460,29 +462,29 @@ domain service 見 `internal/operator/`。
 | 357 | `POST /machines/{id}/execution-policy/preview` | HTML form | Yes, preview | Human admin; audited profile preview |
 | 358 | `POST /machines/{id}/execution-policy/apply` | HTML form | Yes | Human admin + fresh MFA; exact preview, revision, reason, confirmation and request key |
 | 359 | `POST /v1/operator/schedule-jobs/{id}/cancel` | JSON | Yes | `admin` (or operator-admin service token); cancels one scheduled job that is still `not_started` and never claimed; required reason and Idempotency-Key, receipt replay and audit |
-| 360 | `GET /v1/operator/stale-machines` | JSON | 讀取 | `view`；未完成註冊且從未回報的名冊候選，每頁最多 100 筆，live keyset `cursor`；MCP `stale_machines_list` |
-| 361 | `POST /v1/operator/machine-profiles/default-preview` | JSON | 是，preview | `admin`；Default AI CLIs：每個 package 取 Store 最高版本 artifact，回 manifests、缺少的 packages、三份 per-OS profiles 與 preview digest |
-| 362 | `POST /v1/operator/machine-profiles/defaults` | JSON | 是 | `admin`；typed `default-ai-clis` 與 digest confirmation，逐一 reviewed publish manifests 與 profiles，衍生子步驟 key、receipt 與 audit；fresh `201`、already-published/replay `200` |
-| 363 | `POST /apps/profiles/default-preview` | HTML form | 是，preview | `admin`；Default AI CLIs review：packages、缺少的 artifacts、每個 OS 的 profile revision |
-| 364 | `POST /apps/profiles/default` | HTML form | 是 | `admin`；typed `default-ai-clis` confirm；結果頁列出已發布 profiles 並連到 Assignments |
-| 365 | `GET /tenant/disk-clean` | HTML | 讀取 | `view`；每個 scope 最新的 revision、目標與 dry-run 證據，以及最新 50 個 rollout（以下一次 reconcile 會給的狀態顯示）。讀取不寫入；admin 另有發布、dry-run、canary 表單，以及每個可繼續或放棄的 rollout 的動作 |
-| 366 | `POST /tenant/disk-clean/profile-preview` | HTML form | 是，preview | `admin`；渲染 conf，凍結 preview digest 與一把 idempotency key，不寫 revision |
-| 367 | `POST /tenant/disk-clean/profiles` | HTML form | 是 | `admin`；沿用預覽的 digest、expected revision 與 key。replay 回原結果，同一份 conf 不產生新 revision |
-| 368 | `POST /tenant/disk-clean/dry-run-preview` | HTML form | 是，preview | `admin`；點名目標，列出每台 blocker。有 blocker 不給確認按鈕 |
-| 369 | `POST /tenant/disk-clean/dry-runs` | HTML form | 是 | `admin`；每台一張可逆工作單 |
-| 370 | `GET /tenant/verifiers` | HTML | 讀取 | `view`；verifier 名冊、有效／已撤銷計數；`admin` 另見註冊表單 |
-| 371 | `GET /tenant/verifiers/{id}` | HTML | 讀取 | `view`；單一 verifier 的種類、故障域、報告數與是否計入 stable；`admin` 對有效者另見撤銷表單 |
-| 372 | `POST /tenant/verifiers/preview` | HTML form | 是，preview | `admin`；必填理由；呼叫 `PreviewVerifier`，凍結 digest 與一把 request key |
-| 373 | `POST /tenant/verifiers` | HTML form | 是 | `admin`；`RegisterVerifier`；fresh 只在這一頁顯示一次 bearer（`no-store`），replay 不含 bearer 並給撤銷後重新註冊的步驟 |
-| 374 | `POST /tenant/verifiers/{id}/revocation-preview` | HTML form | 是，preview | `admin`；必填理由；列出保留的報告數與只靠這個 verifier 的工作單數 |
-| 375 | `POST /tenant/verifiers/{id}/revocations` | HTML form | 是 | `admin`；逐字輸入名稱、revision CAS、digest 與 request key；replay 回原結果 |
-| 376 | `POST /tenant/disk-clean/canary-preview` | HTML form | 是，preview | `admin`；canary 只能從已通過 dry-run 的機器選，恰好一台；其餘點名機器等 continue。列出每台 blocker，有 blocker 不給確認按鈕 |
-| 377 | `POST /tenant/disk-clean/canaries` | HTML form | 是 | `admin`；逐字輸入 scope ID，沿用預覽的 digest 與 key；只對 canary 建立工作單，replay 回原結果 |
-| 378 | `POST /tenant/disk-clean/rollouts/{id}/continuation-preview` | HTML form | 是，preview | `admin`；必填理由；只在 canary 成功且暫停時給確認頁，列出接著執行的機器數 |
-| 379 | `POST /tenant/disk-clean/rollouts/{id}/continuations` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；打開其餘機器，沒有其餘機器則完成 |
-| 380 | `POST /tenant/disk-clean/rollouts/{id}/abandonment-preview` | HTML form | 是，preview | `admin`；必填理由；工作單都結束後才給確認頁，列出已執行的機器與不會再執行的等待機器 |
-| 381 | `POST /tenant/disk-clean/rollouts/{id}/abandonments` | HTML form | 是 | `admin`；逐字輸入 rollout ID、expected control revision／opened batch、digest 與 key；不再開工作單，指派留著 |
-| 382 | `GET /v1/operator/openapi.json` | JSON | 讀取 | `view`；service-token eligible；回 [OpenAPI 3.1 描述](openapi/operator-v1.json)本身，涵蓋每一條 operator JSON route、共用錯誤 envelope 與兩種 security scheme；文件由 route 表產生，parity test 對 router 檢查；不接受任何 query parameter |
+| 360 | `GET /v1/operator/stale-machines` | JSON | Read | `view`; registry candidates that never finished enrollment and never reported, at most 100 per page, live keyset `cursor`; MCP `stale_machines_list` |
+| 361 | `POST /v1/operator/machine-profiles/default-preview` | JSON | Yes, preview | `admin`; Default AI CLIs: takes the highest-version artifact in the Store for each package, and returns the manifests, missing packages, three per-OS profiles and the preview digest |
+| 362 | `POST /v1/operator/machine-profiles/defaults` | JSON | Yes | `admin`; typed `default-ai-clis` and digest confirmation; publishes the reviewed manifests and profiles one by one, with derived sub-step keys, receipt and audit; fresh `201`, already-published/replay `200` |
+| 363 | `POST /apps/profiles/default-preview` | HTML form | Yes, preview | `admin`; Default AI CLIs review: packages, missing artifacts and the profile revision for each OS |
+| 364 | `POST /apps/profiles/default` | HTML form | Yes | `admin`; typed `default-ai-clis` confirmation; the result page lists the published profiles and links to Assignments |
+| 365 | `GET /tenant/disk-clean` | HTML | Read | `view`; the latest revision, targets and dry-run evidence of each scope, and the latest 50 rollouts (shown in the state that the next reconcile will give). Reading writes nothing; an admin also gets the publish, dry-run and canary forms, and actions for each rollout that can continue or be abandoned |
+| 366 | `POST /tenant/disk-clean/profile-preview` | HTML form | Yes, preview | `admin`; renders the conf, freezes the preview digest and one idempotency key, writes no revision |
+| 367 | `POST /tenant/disk-clean/profiles` | HTML form | Yes | `admin`; reuses the preview's digest, expected revision and key. A replay returns the original result, and the same conf creates no new revision |
+| 368 | `POST /tenant/disk-clean/dry-run-preview` | HTML form | Yes, preview | `admin`; names the targets and lists each device's blockers. No confirm button while a blocker exists |
+| 369 | `POST /tenant/disk-clean/dry-runs` | HTML form | Yes | `admin`; one reversible job per device |
+| 370 | `GET /tenant/verifiers` | HTML | Read | `view`; the verifier registry and the active and revoked counts; an `admin` also sees the registration form |
+| 371 | `GET /tenant/verifiers/{id}` | HTML | Read | `view`; one verifier's kind, failure domain, report count and whether it counts for stable; an `admin` also sees the revoke form for an active verifier |
+| 372 | `POST /tenant/verifiers/preview` | HTML form | Yes, preview | `admin`; reason required; calls `PreviewVerifier` and freezes the digest and one request key |
+| 373 | `POST /tenant/verifiers` | HTML form | Yes | `admin`; `RegisterVerifier`; a fresh result shows the bearer once, only on this page (`no-store`), and a replay carries no bearer and gives the steps to revoke and register again |
+| 374 | `POST /tenant/verifiers/{id}/revocation-preview` | HTML form | Yes, preview | `admin`; reason required; lists the count of kept reports and the count of jobs that depend only on this verifier |
+| 375 | `POST /tenant/verifiers/{id}/revocations` | HTML form | Yes | `admin`; literal name entry, revision CAS, digest and request key; a replay returns the original result |
+| 376 | `POST /tenant/disk-clean/canary-preview` | HTML form | Yes, preview | `admin`; the canary can only be chosen from devices that passed a dry-run, and is exactly one device; the other named devices wait for continue. Lists each device's blockers, and there is no confirm button while a blocker exists |
+| 377 | `POST /tenant/disk-clean/canaries` | HTML form | Yes | `admin`; literal scope ID entry, reusing the preview's digest and key; creates a job only for the canary, and a replay returns the original result |
+| 378 | `POST /tenant/disk-clean/rollouts/{id}/continuation-preview` | HTML form | Yes, preview | `admin`; reason required; gives a confirmation page only when the canary succeeded and the rollout is paused, and lists how many devices run next |
+| 379 | `POST /tenant/disk-clean/rollouts/{id}/continuations` | HTML form | Yes | `admin`; literal rollout ID entry, expected control revision / opened batch, digest and key; opens the other devices, or finishes when there are none |
+| 380 | `POST /tenant/disk-clean/rollouts/{id}/abandonment-preview` | HTML form | Yes, preview | `admin`; reason required; gives a confirmation page only after all jobs end, and lists the devices that ran and the waiting devices that will not run |
+| 381 | `POST /tenant/disk-clean/rollouts/{id}/abandonments` | HTML form | Yes | `admin`; literal rollout ID entry, expected control revision / opened batch, digest and key; opens no more jobs, and the assignment stays |
+| 382 | `GET /v1/operator/openapi.json` | JSON | Read | `view`; service-token eligible; returns the [OpenAPI 3.1 description](openapi/operator-v1.json) itself, covering every operator JSON route, the shared error envelope and two security schemes; the route table generates the document, and a parity test checks it against the router; accepts no query parameter |
 | 384 | `GET /v1/operator/machines/{id}/credential` | JSON | Read | `view`; Agent credential state, when it was issued, last rotated or revoked, and whether the Agent can rotate; never a credential or hash |
 | 385 | `POST /v1/operator/machines/{id}/credential-rotation-preview` | JSON | Yes, preview | `admin`; refuses a revoked, retired or already-rotating machine; digest binds the credential state |
 | 386 | `POST /v1/operator/machines/{id}/credential-rotations` | JSON | Yes | `admin`; reason, digest and Idempotency-Key; fresh `201`, replay `200`; audit in the same transaction; an Agent that cannot rotate leaves the rotation waiting |
@@ -497,356 +499,356 @@ domain service 見 `internal/operator/`。
 
 ### Home > Overview / Service health
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Fleet overview | `operator.Service.ListMachines`；`internal/operator` | ✅ Dashboard，SSR 共用 in-process service | ✅ Machines safe summary slice | ✅ `machines` HTTP | 讀取 | Dead signals、double agents、Hub events 等 ancillary diagnostics 仍待 typed API |
-| Dead signals / double agents | `internal/store/deadsignal.go`; `internal/store/doubleagent.go` | ✅ | — | — | 讀取 | 納入 overview/alerts read API；保留 unknown 與 zero 的差別 |
-| Hub events / fleet tools | `internal/store/hubevents.go`; `internal/store/fleettools.go` | ✅ | — | — | 讀取 | 建立 diagnostics read API；再做 drilldown |
-| Hub health / metrics | `GET /healthz` is a public probe; `GET /metrics` requires the operator view grant and a managed machine receives 403 | △ 摘要 | view | — | 否；probe/scrape | Health submenu 僅顯示結果，不包裝成 mutation |
+| Fleet overview | `operator.Service.ListMachines`; `internal/operator` | ✅ Dashboard, SSR shares the in-process service | ✅ Machines safe summary slice | ✅ `machines` HTTP | Read | Ancillary diagnostics such as dead signals, double agents and Hub events still wait for a typed API |
+| Dead signals / double agents | `internal/store/deadsignal.go`; `internal/store/doubleagent.go` | ✅ | — | — | Read | Add to the overview/alerts read API; keep the difference between unknown and zero |
+| Hub events / fleet tools | `internal/store/hubevents.go`; `internal/store/fleettools.go` | ✅ | — | — | Read | Build a diagnostics read API, then add drilldown |
+| Hub health / metrics | `GET /healthz` is a public probe; `GET /metrics` requires the operator view grant and a managed machine receives 403 | △ Summary | view | — | No; probe/scrape | The Health submenu only shows results and does not wrap them as a mutation |
 
 ### Devices > All devices
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Machine list / status | `operator.Service.ListMachinesPage`；`internal/operator` | ✅ canonical filters/paging | ✅ `GET /v1/operator/machines` schema v2 | ✅ `machines` HTTP | 讀取 | machine/display/state/lifecycle/reporting/channel filters；creation-ceiling live keyset；received-at evidence cutoff；restore/VACUUM 後重開 traversal，不宣稱 atomic snapshot |
-| Machine detail | `operator.Service.MachineDetail`＋`MachineEvidence`＋`MachineSafe`；`internal/operator` | ✅ typed human detail/evidence and auditable Bot view | ✅ human detail/evidence unchanged; opt-in `GET /v1/operator/machines/{id}/safe` recursively scrubs every string and reports redaction count/flags | ✅ `machines show`＋`machines evidence`; MCP `machine_safe_detail` | 讀取 | Human DTOs retain their existing bounded display text. Bot view uses a detached combined detail/evidence JSON tree and the reusable `internal/scrubguard` heuristic for credential assignments, authorization values, provider prefixes, private-key PEM, credential URLs, JWTs and high-entropy strings. The service-token editor labels it “scrubbed machine detail”; it is not in Hermes defaults. Heuristics can false-positive on long diverse path components and cannot prove all secrets absent. |
-| Registry display-name rename | `ApplyOperatorMachineRename`；display-name preview + `PUT` | ✅ 單機動作 preview/confirm | ✅ | ✅ `machine rename` HTTP only | 是 | 唯一名稱、typed current-name confirmation、stale preview、idempotent replay 與 atomic registry/pending-ticket-label/receipt/audit；名稱型 expectations 改用新名稱，machine ID、agent、hostname、channel 與 lifecycle 不變 |
-| 機器指派使用者 | `MachineAssignedUser/ChangeMachineAssignedUser` | ✅ 明細、Devices 欄位與預覽／確認 | ✅ `GET/PUT assigned-user` | ✅ `machine assigned-user` HTTP／資料庫；`machines show` | 是 | Tailnet 使用者識別碼或 `none`；名稱確認、版本檢查、請求重放與稽核 |
-| Registry notes | `ApplyOperatorMachineNotes`；notes preview + `PUT` | ✅ 單機動作 preview/confirm | ✅ | ✅ `machine notes` HTTP only | 是 | 空字串清除、typed current-name confirmation、舊備註 CAS、stale preview、idempotent replay 與 atomic registry/receipt/audit；receipt/audit 只記錄有無與動作，不複製 free text；機器設定與 agent 不變 |
-| Actual-state history | checkins/observations；`internal/store/store.go` | ✅ bounded recent history | ✅ detail v5 | ✅ `machines show` | 讀取 | 已有 source provenance、兩個 clocks 與 truthful limit/truncated；後續若需要任意 range 再另加 keyset endpoint，不把 24h/20 段冒稱完整歷史 |
+| Machine list / status | `operator.Service.ListMachinesPage`; `internal/operator` | ✅ canonical filters/paging | ✅ `GET /v1/operator/machines` schema v2 | ✅ `machines` HTTP | Read | machine/display/state/lifecycle/reporting/channel filters; creation-ceiling live keyset; received-at evidence cutoff; traversal restarts after restore/VACUUM and does not claim an atomic snapshot |
+| Machine detail | `operator.Service.MachineDetail` + `MachineEvidence` + `MachineSafe`; `internal/operator` | ✅ typed human detail/evidence and auditable Bot view | ✅ human detail/evidence unchanged; opt-in `GET /v1/operator/machines/{id}/safe` recursively scrubs every string and reports redaction count/flags | ✅ `machines show` + `machines evidence`; MCP `machine_safe_detail` | Read | Human DTOs retain their existing bounded display text. Bot view uses a detached combined detail/evidence JSON tree and the reusable `internal/scrubguard` heuristic for credential assignments, authorization values, provider prefixes, private-key PEM, credential URLs, JWTs and high-entropy strings. The service-token editor labels it “scrubbed machine detail”; it is not in Hermes defaults. Heuristics can false-positive on long diverse path components and cannot prove all secrets absent. |
+| Registry display-name rename | `ApplyOperatorMachineRename`; display-name preview + `PUT` | ✅ Device action preview/confirm | ✅ | ✅ `machine rename` HTTP only | Yes | Unique name, typed current-name confirmation, stale preview, idempotent replay and atomic registry/pending-ticket-label/receipt/audit; name-based expectations switch to the new name, and machine ID, agent, hostname, channel and lifecycle do not change |
+| Device assigned user | `MachineAssignedUser/ChangeMachineAssignedUser` | ✅ Detail, Devices column and preview/confirm | ✅ `GET/PUT assigned-user` | ✅ `machine assigned-user` HTTP / database; `machines show` | Yes | Tailnet user identifier or `none`; name confirmation, version check, request replay and audit |
+| Registry notes | `ApplyOperatorMachineNotes`; notes preview + `PUT` | ✅ Device action preview/confirm | ✅ | ✅ `machine notes` HTTP only | Yes | An empty string clears the notes; typed current-name confirmation, CAS on the old notes, stale preview, idempotent replay and atomic registry/receipt/audit; the receipt and audit record only presence and action and do not copy the free text; device settings and agent do not change |
+| Actual-state history | checkins/observations; `internal/store/store.go` | ✅ bounded recent history | ✅ detail v7 | ✅ `machines show` | Read | Source provenance, two clocks and a truthful limit/truncated already exist; if an arbitrary range is needed later, add a separate keyset endpoint, and do not present 24h/20 segments as the full history |
 
 ### Devices > Monitor / Agent
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Agent version / instance | `CheckinPoint`；`internal/store/store.go` | ✅ 最新值＋heartbeat strip | ✅ detail v3 | ✅ `machines show` | 讀取 | agent version、boot ID、sequence、uptime 與 distinct start/boot identities 都 typed；舊 agent 未送欄位維持 null/unknown |
-| Job execution readiness | heartbeat `jobs_enabled`；`machine_checkins` | ✅ Diagnostics preview | ✅ diagnostic preview/apply | ✅ `job create --preview` | 讀取／preflight | enrollment 預設啟用；latest true 才建立 diagnostic desired state 與 job，unknown/false 回 typed blocker |
-| Observation freshness | `Detail` / observations | ✅ | ✅ detail v3 | ✅ `machines show` | 讀取 | latest Hub receive time、agent measured/sent clocks、clock skew 與 absent/undecodable 分開；liveness 只採 received_at |
-| Protocol capabilities | check-in `device_sync_v1`＋`GET /v1/agent/readiness`；`GET /v1/capabilities` | — | — | agent only | 否；agent negotiation | 第九個 Devices 候選已選「同步裝置資料」；fixed executor/capability receipt 與 Store-only canonical preview/apply 已落地，但尚無公開 operator create path，Devices 目錄仍不顯示。舊 agent 不從 version 猜支援 |
-| Expected tools / units | `FleetTools`、machine detail resources | ✅ 部分 | — | — | 讀取 | 統一 compliance/evidence view；依賴 detail API |
+| Agent version / instance | `CheckinPoint`; `internal/store/store.go` | ✅ Latest value + heartbeat strip | ✅ detail v7 | ✅ `machines show` | Read | Agent version, boot ID, sequence, uptime and distinct start/boot identities are all typed; fields that an old agent does not send stay null/unknown |
+| Job execution readiness | heartbeat `jobs_enabled`; `machine_checkins` | ✅ Diagnostics preview | ✅ diagnostic preview/apply | ✅ `job create --preview` | Read / preflight | Enabled by default at enrollment; the diagnostic desired state and job are created only when the latest value is true, and unknown/false returns a typed blocker |
+| Observation freshness | `Detail` / observations | ✅ | ✅ detail v7 | ✅ `machines show` | Read | The latest Hub receive time, the agent's measured/sent clocks, clock skew and absent/undecodable are kept apart; liveness uses only received_at |
+| Protocol capabilities | check-in `device_sync_v1` + `GET /v1/agent/readiness`; `GET /v1/capabilities` | — | — | agent only | No; agent negotiation | The ninth Devices candidate is "sync device data"; the fixed executor/capability receipt and the Store-only canonical preview/apply have landed, but there is no public operator create path yet, and the Devices catalog still does not show it. Support for an old agent is not guessed from its version |
+| Expected tools / units | `FleetTools`, machine detail resources | ✅ Partial | — | — | Read | A unified compliance/evidence view; depends on the detail API |
 
 ### Devices > Enrollment
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Enrollment preview | canonical service；`internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | 是，安全 preview | 已移入可發現的專頁；Dashboard 保留 CTA |
-| Enrollment ticket create | canonical service；`internal/operator/service.go` | ✅ | ✅ | ✅ | 是 | 增加 enrollment list/history read model；不保存明文 token |
-| Agent redeem ticket | `POST /v1/enrollments` | 僅顯示結果 | machine API only | agent `enroll` | **否；agent callback** | 回應是版本化 authority receipt；agent 嚴格拒絕未知／重複／尾隨 JSON，machine/token/interval/settings identity 不完整時不寫設定也不啟用 deploy jobs。缺少、錯誤、已過期票券皆明確失敗；不新增 operator/browser redeem action |
-| Pending ticket get | `OperatorPendingEnrollToken` | ✅ 每台唯一一張；多張 fail closed | ✅ per-machine GET | ✅ revoke preview | 讀取 | 後續再加跨 machine list、expiry/state filters |
-| Pending ticket revoke | `ApplyOperatorEnrollTokenRevocation` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | 已有 digest、idempotency、stale-state、atomic redacted receipt/audit |
+| Enrollment preview | canonical service; `internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | Yes, safe preview | Moved to a page that operators can find; the Dashboard keeps a CTA |
+| Enrollment ticket create | canonical service; `internal/operator/service.go` | ✅ | ✅ | ✅ | Yes | Add an enrollment list/history read model; do not store the plaintext token |
+| Agent redeem ticket | `POST /v1/enrollments` | Shows the result only | machine API only | agent `enroll` | **No; agent callback** | The response is a versioned authority receipt; the agent strictly refuses unknown, duplicate or trailing JSON, and when the machine/token/interval/settings identity is incomplete it writes no settings and does not enable deploy jobs. A missing, wrong or expired ticket fails explicitly; no operator or browser redeem action is added |
+| Pending ticket get | `OperatorPendingEnrollToken` | ✅ One per device; several fail closed | ✅ per-machine GET | ✅ revoke preview | Read | Later, add a cross-machine list and expiry/state filters |
+| Pending ticket revoke | `ApplyOperatorEnrollTokenRevocation` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | Digest, idempotency, stale-state and an atomic redacted receipt/audit are in place |
 
 #### Credential terminology is a security contract
 
-`POST /machines/{id}/revoke-token` 只撤銷**尚未兌換的 enrollment ticket**，handler
-透過 canonical operator service 進入同一個 transaction。它不是
-「revoke agent token」。Active Agent credential 的 rotate／revoke 是另一組動作
-（`rotate_credential`／`revoke_credential`，見下方 lifecycle 表）。Retire 只會因
-authentication query 排除 retired machine 而停止授權，見 `internal/store/store.go`；
-也不應冒充 credential rotation 或 revocation。
+`POST /machines/{id}/revoke-token` revokes only an **enrollment ticket that has not been redeemed**. The handler
+enters the same transaction through the canonical operator service. It is not
+"revoke agent token". Rotating or revoking an active Agent credential is a separate pair of actions
+(`rotate_credential` / `revoke_credential`, see the lifecycle table below). Retire stops authorization only because the
+authentication query excludes retired machines, see `internal/store/store.go`;
+it must not pass as credential rotation or revocation either.
 
-功能與畫面固定拆成三項：
+The features and screens are always split into three:
 
-1. Pending enrollment ticket revoke。
-2. Active Agent credential rotate／revoke：rotate 在下次 check-in 換發，舊的在 Agent
-   第一次用新的之後再撐 10 分鐘；revoke 立即拒絕，回來的路是新的 enrollment ticket。
-3. Machine retire/unretire（名冊 lifecycle，可逆狀態）。
+1. Pending enrollment ticket revoke.
+2. Active Agent credential rotate / revoke: rotate issues the new credential at the next check-in, and the old one keeps working for 10 more minutes after the Agent
+   first uses the new one; revoke refuses at once, and the way back is a new enrollment ticket.
+3. Machine retire/unretire (registry lifecycle, a reversible state).
 
-### Devices > 名冊整理與 lifecycle
+### Devices > Registry cleanup and lifecycle
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| 名冊整理 | `ListStaleMachineCandidates`；`GET /v1/operator/stale-machines` | ✅ `/machines/lifecycle` 分頁候選 | ✅ | ✅ `call stale_machines_list` | 讀取 | 與 `clawctl-hub machine retire-stale` 同一資格；同名裝置只作核對；逐台退役走單機頁既有預覽／確認，整批退役走 host-local `retire-stale --apply` |
-| Lifecycle read | `OperatorMachineLifecycle`；`GET /v1/operator/machines/{id}/lifecycle` | ✅ machine detail entry | ✅ | ✅ `machine lifecycle` HTTP／break-glass | 讀取 | Safe projection 明列 revision、分母、channel、credential/ticket 可用性與非終態 job；不曝 secret/hash；`c91695b` 已完成 live rollout |
-| Retire | `ApplyOperatorMachineLifecycle`；preview + `PUT .../lifecycle` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | Preview 明列當下開啟的終端工作階段數；Web caveat 與 CLI apply notice 說明套用時仍開啟者會結束。Count 不綁 digest/receipt；其餘獨立 `lifecycle_revision`、typed name/reason、digest/idempotency、atomic event/receipt/audit 與 `nonterminal_jobs` blocker 已完成合約測試 |
-| Restore active | 同一 canonical lifecycle service/API | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | 保留 registry/history/channel；明列恢復後 retained bearer 可立即再驗證、未過期 pending ticket 可再兌換，不冒充 credential rotation |
-| Agent credential rotate | `operator.Service.RotateAgentCredential`；preview + `POST .../credential-rotations` | ✅ machine page credential panel → review | ✅ | ✅ `machine credential --rotate` | 是 | The Hub stores only hashes. The Agent learns of the request at its next check-in, exchanges its current credential over `POST /v1/agent/credential` and writes the new one atomically; the Hub switches on first use and accepts the old one for 10 more minutes. An Agent that cannot rotate keeps working and the console shows the rotation waiting for an Agent update |
-| Agent credential revoke | `operator.Service.RevokeAgentCredential`；preview + `POST .../credential-revocations` | ✅ preview, typed display name | ✅ | ✅ `machine credential --revoke --confirm-name` | 是，高風險 | Refuses the Agent at once and the machine shows "Credential revoked"; the registry row and history stay. The way back is a new enrollment ticket, which enrolls a new registry row; restoring a retired machine does not bring a revoked credential back |
+| Registry cleanup | `ListStaleMachineCandidates`; `GET /v1/operator/stale-machines` | ✅ `/machines/lifecycle` paged candidates | ✅ | ✅ `call stale_machines_list` | Read | The same eligibility as `clawctl-hub machine retire-stale`; devices with the same name are only for cross-checking; retire one device through the existing preview/confirm on its page, or a whole batch with the host-local `retire-stale --apply` |
+| Lifecycle read | `OperatorMachineLifecycle`; `GET /v1/operator/machines/{id}/lifecycle` | ✅ machine detail entry | ✅ | ✅ `machine lifecycle` HTTP / break-glass | Read | The safe projection lists the revision, denominator, channel, credential/ticket availability and non-terminal jobs; no secret or hash is exposed; `c91695b` completed the live rollout |
+| Retire | `ApplyOperatorMachineLifecycle`; preview + `PUT .../lifecycle` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | The preview lists the count of terminal sessions open now; the Web caveat and the CLI apply notice say that sessions still open at apply time end. The count is not bound to the digest or receipt; the independent `lifecycle_revision`, typed name/reason, digest/idempotency, atomic event/receipt/audit and the `nonterminal_jobs` blocker have contract tests |
+| Restore active | The same canonical lifecycle service/API | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | Keeps the registry, history and channel; states that after a restore a retained bearer can authenticate again at once and an unexpired pending ticket can be redeemed again, and does not pass as credential rotation |
+| Agent credential rotate | `operator.Service.RotateAgentCredential`; preview + `POST .../credential-rotations` | ✅ machine page credential panel → review | ✅ | ✅ `machine credential --rotate` | Yes | The Hub stores only hashes. The Agent learns of the request at its next check-in, exchanges its current credential over `POST /v1/agent/credential` and writes the new one atomically; the Hub switches on first use and accepts the old one for 10 more minutes. An Agent that cannot rotate keeps working and the console shows the rotation waiting for an Agent update |
+| Agent credential revoke | `operator.Service.RevokeAgentCredential`; preview + `POST .../credential-revocations` | ✅ preview, typed display name | ✅ | ✅ `machine credential --revoke --confirm-name` | Yes, high risk | Refuses the Agent at once and the machine shows "Credential revoked"; the registry row and history stay. The way back is a new enrollment ticket, which enrolls a new registry row; restoring a retired machine does not bring a revoked credential back |
 
 ### Devices > Configuration
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| 設定盤面 | `operator.SettingBoard`；`GET /v1/operator/settings` | ✅ `/machines/configuration` | ✅ | ✅ `settings list` | 讀取 | 每台的 effective settings 與它回報的 digest 並列；verdict 由 `settingpolicy.Judge` 以最差證據優先決定 |
-| 發佈設定原則 | `ApplyOperatorSettingPolicy`；preview + `POST /v1/operator/setting-policies` | ✅ preview/confirm | ✅ | ✅ `settings publish` | 是 | revision 不可變、同值不生新 revision、`expected_revision` CAS、preview digest、idempotency 與 audit 同 transaction |
-| 指派設定原則 | `ApplyOperatorSettingAssignment`；preview + `POST /v1/operator/setting-assignments` | ✅ preview/confirm | ✅ | ✅ `settings assign` | 是 | scope 為 machine 或 channel；machine 優先於 channel 優先於預設值；退役機器不可指派 |
-| 合規性盤面 | `operator.ComplianceBoard`；`GET /v1/operator/compliance` | ✅ `/machines/compliance` | ✅ | ✅ `compliance list` | 讀取 | 每台的判決旁邊就是推出它的每一條規則結果，以及動作現在做到哪一步；判決由 `compliance.Judge`、動作由 `compliance.DecideActions` 現算，都不落表，因為它們是「現在幾點」的函數 |
-| 發佈合規性原則 | `ApplyOperatorCompliancePolicy`；preview + `POST /v1/operator/compliance-policies` | ✅ preview/confirm | ✅ | ✅ `compliance publish` | 是 | 規則只能建立在 Hub 量得到的事實上；不合規動作寫在同一份原則文件裡，所以改寬限期就是新的 revision；同一組規則與動作換順序寫仍是同一份，不生新 revision；`expected_revision` CAS、preview digest、idempotency 與 audit 同 transaction |
-| 指派合規性原則 | `ApplyOperatorComplianceAssignment`；preview + `POST /v1/operator/compliance-assignments` | ✅ preview/confirm | ✅ | ✅ `compliance assign` | 是 | scope 為 machine 或 channel；machine 優先於 channel；沒指派原則的機器是「未指派」而不是符合 |
-| 不合規動作 | `compliance.DecideActions`；`store.ComplianceBlocksJobs`／`ComplianceBlockedMachines` | ✅ 盤面動作欄＋停發台數 | ✅ 盤面與兩個 preview | ✅ `compliance publish --block-jobs-after` | 讀取 | 唯一一種後果是停發工作單（寬限 0–86400 秒）：`GET /v1/jobs/next` 回 `204`，部署預覽也把那台排除並印「合規性停發工作單」。「連續不符合多久」靠重判寬限期那段窗裡的每一次 check-in 證明，中間有一次過就重新起算；動作不落表，恢復報到就自動解除；從未報到與量不到都不觸發動作 |
-| 裝置動作目錄 | `operator.MachineActions`；`GET /v1/operator/machines/{id}/actions` | ✅ 單機頁「動作」那一節 | ✅ | ✅ `machine actions` | 讀取 | `schema_version=6`；十一個具名動作（連線、開啟終端、診斷工作單、重新命名、編輯名冊備註、部署通道、撤銷註冊票、退役、恢復管理、輪替 Agent credential、撤銷 Agent credential）。`connect` 與 `open_terminal` 是兩個 `surface=web` 的動作——連線沿用不設 coordinate JSON route 的 `MachineConnect` v1 BFF，開啟終端沿用機器頁的 `POST /machines/{id}/terminals`，所以目錄不給它們 operator API 路徑。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上，所以指派使用者最多十列，其他人最多九列。每個動作的可用與否直接取自守住它寫入路徑的 preview/read contract；重新命名與名冊備註對 active／retired 都可用，各自的輸入由專用 preview 判；退役／恢復管理只列會改變狀態的方向，view-only 不顯示動作節 |
-| 套用狀態 | `machine_checkins.settings_digest` | ✅ 盤面狀態欄 | ✅ board 的 `verdict` | ✅ `settings list` | 讀取 | 唯一證據是 agent 回送的 digest。不數心跳間隔、不讀 agent log —— 那是 `docs/PRODUCT.md` 地基二禁止的自證 |
-| 設定集合 | `internal/settingpolicy` | ✅ | ✅ | ✅ | — | 目前只有 check-in（30s–1h）與 observation（1m–24h）兩個間隔，且 observation 不得小於 check-in。加欄位要同時提 `SchemaVersion` 並補 `Validate` |
+| Settings board | `operator.SettingBoard`; `GET /v1/operator/settings` | ✅ `/machines/configuration` | ✅ | ✅ `settings list` | Read | Each device's effective settings sit beside the digest it reports; `settingpolicy.Judge` decides the verdict with the worst evidence first |
+| Publish settings policy | `ApplyOperatorSettingPolicy`; preview + `POST /v1/operator/setting-policies` | ✅ preview/confirm | ✅ | ✅ `settings publish` | Yes | Revisions are immutable, the same values create no new revision, and the `expected_revision` CAS, preview digest, idempotency and audit are in the same transaction |
+| Assign settings policy | `ApplyOperatorSettingAssignment`; preview + `POST /v1/operator/setting-assignments` | ✅ preview/confirm | ✅ | ✅ `settings assign` | Yes | Scope is machine or channel; machine wins over channel, which wins over the defaults; a retired device cannot be assigned |
+| Compliance board | `operator.ComplianceBoard`; `GET /v1/operator/compliance` | ✅ `/machines/compliance` | ✅ | ✅ `compliance list` | Read | Beside each device's verdict sit the results of every rule behind it and how far each action has gone; `compliance.Judge` computes the verdict and `compliance.DecideActions` computes the actions on read, and neither is stored, because both are functions of the current time |
+| Publish compliance policy | `ApplyOperatorCompliancePolicy`; preview + `POST /v1/operator/compliance-policies` | ✅ preview/confirm | ✅ | ✅ `compliance publish` | Yes | Rules can only rest on facts that the Hub measures; noncompliance actions are written in the same policy document, so changing a grace period is a new revision; the same rules and actions in another order are the same policy and create no new revision; the `expected_revision` CAS, preview digest, idempotency and audit are in the same transaction |
+| Assign compliance policy | `ApplyOperatorComplianceAssignment`; preview + `POST /v1/operator/compliance-assignments` | ✅ preview/confirm | ✅ | ✅ `compliance assign` | Yes | Scope is machine or channel; machine wins over channel; a device without an assigned policy is "not assigned", not compliant |
+| Noncompliance actions | `compliance.DecideActions`; `store.ComplianceBlocksJobs` / `ComplianceBlockedMachines` | ✅ Board action column + held-back device count | ✅ Board and two previews | ✅ `compliance publish --block-jobs-after` | Read | The only consequence is holding back jobs (grace 0–86400 seconds): `GET /v1/jobs/next` returns `204`, and the deployment preview also excludes that device and prints "A compliance action is in effect, so this device takes no new jobs and none is opened for it." "Noncompliant for how long" is proven by every check-in in the grace-period window, judged again; one passing check-in restarts the count; actions are not stored, and they lift on their own when check-ins recover; a device that never checked in or that cannot be measured does not trigger an action |
+| Device action catalog | `operator.MachineActions`; `GET /v1/operator/machines/{id}/actions` | ✅ The "Actions" section of the device page | ✅ | ✅ `machine actions` | Read | `schema_version=6`; eleven named actions (connect, open terminal, diagnostic job, rename, edit registry notes, deployment channel, revoke enrollment ticket, retire, restore management, rotate Agent credential, revoke Agent credential). `connect` and `open_terminal` are the two `surface=web` actions: connect uses the `MachineConnect` v1 BFF, which has no coordinate JSON route, and open terminal uses the device page's `POST /machines/{id}/terminals`, so the catalog gives them no operator API path. `open_terminal` appears only for the device's assigned user and only on a Linux device, so the assigned user sees at most ten rows and everyone else at most nine. Each action's availability comes straight from the preview/read contract that guards its write path; rename and registry notes are available for active and retired devices, and their dedicated previews judge their input; retire / restore management lists only the direction that changes state, and a view-only principal does not see the actions section |
+| Apply state | `machine_checkins.settings_digest` | ✅ Board state column | ✅ The board's `verdict` | ✅ `settings list` | Read | The only evidence is the digest that the agent sends back. It does not count heartbeat intervals or read agent logs; that would be the self-attestation that foundation two of `docs/PRODUCT.md` forbids |
+| Settings set | `internal/settingpolicy` | ✅ | ✅ | ✅ | — | Only two intervals exist now, check-in (30s–1h) and observation (1m–24h), and observation must not be shorter than check-in. Adding a field means raising `SchemaVersion` and extending `Validate` together |
 
 ### Devices > Channel assignments
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Channel read/change | `ApplyOperatorMachineChannel`；`internal/store/operator.go` | ✅ machine detail | ✅ GET/PUT | ✅ HTTP | 是 | 已完成 vertical slice；再加 list filter/bulk preview，不另開 direct-Store path |
+| Channel read/change | `ApplyOperatorMachineChannel`; `internal/store/operator.go` | ✅ machine detail | ✅ GET/PUT | ✅ HTTP | Yes | The vertical slice is complete; next add a list filter/bulk preview, without opening a separate direct-Store path |
 
 ### Devices > Remote assistance
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Connect BAT | `operator.Service.MachineConnect`／`RecordMachineConnectAudit`；`internal/web/actions.go` | ✅ | 不需要 proxy API | — | 是 | 保持 redirect/BFF；同一份 typed projection 決定 availability 與 audit，Web 不直接寫 Store；button audit 是 best-effort 且不涵蓋 copied URL。這是單機連線，不是 default 庫裡釘版的 BAT 套件；RDP 後排 |
+| Connect BAT | `operator.Service.MachineConnect` / `RecordMachineConnectAudit`; `internal/web/actions.go` | ✅ | No proxy API needed | — | Yes | Keep the redirect/BFF; the same typed projection decides availability and audit, and the Web does not write the Store directly; the button audit is best-effort and does not cover a copied URL. This is a single-device connection, not the pinned BAT package in the default catalog; RDP comes later |
 
 ### Apps > Discovered apps / OpenClaw
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Installed OpenClaw versions | `LatestOpenClawInstalls`；`internal/store/store.go` | ✅ OpenClaw submenu | — | 間接 | 讀取 | App detail、version distribution、failed/unknown drilldown；依賴 machine read API |
-| Latest install result | `LatestSucceededJobForResource` | △ | — | job list | 讀取 | 關聯 deployment/job/evidence，避免只用版本字串判成功 |
-| Other discovered resources | observation inventory | △ machine detail | — | — | 讀取 | 定義 resource-kind navigation；不要把未支援資源做成 action |
+| Installed OpenClaw versions | `LatestOpenClawInstalls`; `internal/store/store.go` | ✅ OpenClaw submenu | — | Indirect | Read | App detail, version distribution, failed/unknown drilldown; depends on the machine read API |
+| Latest install result | `LatestSucceededJobForResource` | △ | — | job list | Read | Link to deployment/job/evidence, so success is not judged from the version string alone |
+| Other discovered resources | observation inventory | △ machine detail | — | — | Read | Define resource-kind navigation; do not turn unsupported resources into actions |
 
-Apps UI 現在有「概觀、OpenClaw、Store、Profiles、Assignments、Artifacts、Fetch、
-Operations」八個 submenu；OpenClaw 觀測、可部署 package/profile、machine assignment、Hub material
-與非同步 intake ledger 分開呈現，見 `internal/web/templates/apps.html`。
+The Apps UI now has eight submenus: "Overview, OpenClaw, Store, Profiles, Assignments, Artifacts, Fetch,
+Operations". OpenClaw observations, deployable packages/profiles, machine assignments, Hub material
+and the asynchronous intake ledger appear separately, see `internal/web/templates/apps.html`.
 
 ### Apps > Store / Profiles / Assignments
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 契約 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Contract |
 |---|---|---:|---:|---:|---|---|
-| Standard package preview/publish | `PreviewStandardCatalogManifest/PublishStandardCatalogManifest` | ✅ Store | ✅ GET/POST preview/publish | ✅ `catalog package` HTTP | 是 | 固定 Node／OpenClaw／Hermes／Claude Code／Codex／Grok／Antigravity／Linux BAT Server manifest，重新完整驗 artifact；OpenClaw 綁 exact 已發布 Node；OpenClaw/Hermes 衝突且同屬 `primary-agent-runtime`。Pinokio 尚不在這條路徑 |
-| Profile preview/publish | `PreviewMachineProfile/PublishReviewedMachineProfile` | ✅ Profiles | ✅ GET/POST preview/publish | ✅ `catalog profile` HTTP | 是 | Profile 只存 directly selected packages；publication 驗證 exact material 與 canonical digest |
-| Default AI CLIs | `PreviewDefaultProfiles/ApplyDefaultProfiles` | ✅ Profiles > Default AI CLIs | ✅ POST `machine-profiles/default-preview`／`defaults` | ✅ `catalog profile default` HTTP＋recovery | 是 | 每個 package 取 Store 最高版本 artifact；`default-ai-clis-<os>` 在 linux、darwin、windows 各一份；內容不變沿用 revision，較新版本經 preview 成為下一個 revision；逐步 reviewed publish、receipt 與 audit |
-| 已發佈那幾版現在怎麼樣 | `operator.Service.ProfileReport` | ✅ Profiles | ✅ `GET /v1/operator/profile-report` | ✅ `report profile` | 讀取 | 每一版帶「現在穿在幾台身上」「另有幾台已退役仍是這一版」與四種互斥狀態各自的下一步；⚠ 與 `/reports/profile` 讀同一份投影，不各自算一次 |
-| Profile assignment | `PreviewMachineProfileAssignment/AssignMachineProfile` | ✅ Assignments | ✅ POST preview/apply | ✅ `catalog assign` HTTP | 是 | 選 OpenClaw 即展開 Node；選 Hermes 即綁 exact OCI；不同 profile 建立 append-only supersession；依賴順序的 desired states、jobs、edges、receipt 與 audit 同 transaction |
-| 現在誰穿著哪一版 | `operator.Service.ProfileReport` 反過來讀 | ✅ Assignments | ✅ 同上 | ✅ 同上 | 讀取 | 名冊上每一台一列：現行那一份指派的 `id@revision`、指派時間與指派人；沒有的那一格講出「還沒有被指派過任何 profile」，不是留白。⚠ 一台只能穿一版（`FleetProfileAssignments` 只回 `assignment_revision` 最大的那一筆），反過來的報告當場拒絕；已退役的機器不在分母也不在表單上 |
+| Standard package preview/publish | `PreviewStandardCatalogManifest/PublishStandardCatalogManifest` | ✅ Store | ✅ GET/POST preview/publish | ✅ `catalog package` HTTP | Yes | Fixed Node / OpenClaw / Hermes / Claude Code / Codex / Grok / Antigravity / Linux BAT Server manifests, with the artifact fully verified again; OpenClaw binds an exact published Node; OpenClaw and Hermes conflict and both belong to `primary-agent-runtime`. Pinokio is not on this path yet |
+| Profile preview/publish | `PreviewMachineProfile/PublishReviewedMachineProfile` | ✅ Profiles | ✅ GET/POST preview/publish | ✅ `catalog profile` HTTP | Yes | A profile stores only directly selected packages; publication verifies the exact material and the canonical digest |
+| Default AI CLIs | `PreviewDefaultProfiles/ApplyDefaultProfiles` | ✅ Profiles > Default AI CLIs | ✅ POST `machine-profiles/default-preview` / `defaults` | ✅ `catalog profile default` HTTP + recovery | Yes | Each package takes the highest-version artifact in the Store; there is one `default-ai-clis-<os>` each for linux, darwin and windows; unchanged content keeps its revision, and a newer version becomes the next revision through a preview; reviewed publish, receipt and audit step by step |
+| How the published revisions are doing now | `operator.Service.ProfileReport` | ✅ Profiles | ✅ `GET /v1/operator/profile-report` | ✅ `report profile` | Read | Each revision carries "how many devices run it now", "how many more retired devices are still on it" and a next step for each of four mutually exclusive states; ⚠ it reads the same projection as `/reports/profile`, not a count of its own |
+| Profile assignment | `PreviewMachineProfileAssignment/AssignMachineProfile` | ✅ Assignments | ✅ POST preview/apply | ✅ `catalog assign` HTTP | Yes | Choosing OpenClaw expands to Node; choosing Hermes binds the exact OCI; a different profile creates an append-only supersession; desired states in dependency order, jobs, edges, receipt and audit are in the same transaction |
+| Who runs which revision now | `operator.Service.ProfileReport` read the other way | ✅ Assignments | ✅ Same as above | ✅ Same as above | Read | One row for each device in the registry: the current assignment's `id@revision`, assignment time and who assigned it; a device without one says "No profile has been assigned yet" instead of a blank. ⚠ A device can run only one revision (`FleetProfileAssignments` returns only the row with the largest `assignment_revision`), and the reverse report refuses on the spot otherwise; retired devices are neither in the denominator nor on the form |
 
-Store 與 Profiles list 都是 bounded safe DTO 與 filter-bound keyset cursor。Web apply 攜帶 server 產生的
-canonical token；CLI 每個 mutation 都依 preview 建立 private recovery receipt，同一 request 可精確重放。
-⚠ Profiles 與 Assignments 兩頁的「已發佈那幾版」已改讀 `ProfileReport`，不再讀 `ListMachineProfiles`：
-後者的上限是 100 版而且**靜靜截斷**，所以第 101 版發佈之後那兩頁會漏掉它而畫面上完全看不出來；
-報告那一側超過 500 版是拒絕，不是截斷。
+The Store and Profiles lists are both bounded safe DTOs with a filter-bound keyset cursor. A Web apply carries a server-generated
+canonical token; for every CLI mutation, the CLI builds a private recovery receipt from the preview, and the same request can be replayed exactly.
+⚠ The "published revisions" on the Profiles and Assignments pages now read `ProfileReport` instead of `ListMachineProfiles`.
+The latter has a cap of 100 revisions and **truncates silently**, so once the 101st revision was published, those two pages would miss it with no sign on screen.
+The report side refuses past 500 revisions; it does not truncate.
 
 ### Apps > Artifacts
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Artifact list/detail | `operator.Service.ListArtifacts/ArtifactDetail`；`internal/artifact/catalog.go` | ✅ Artifacts submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact list/show` HTTP／break-glass | 讀取 | List 只做 bounded no-follow metadata inspection 並回 `available_unverified`；detail 才由已開啟的 descriptor 完整重算 SHA-256，成功後回 `ready`；detail 與 deployment preview/apply 共用單目錄限流及 caller cancellation；單筆壞 sidecar/orphan 不拖垮全 catalog |
-| Official artifact fetch preview/enqueue | `PreviewArtifactFetch/ApplyArtifactFetch`；`internal/artifact/fetch.go` | ✅ Fetch review/apply | ✅ `POST` preview/create | ✅ `artifact fetch` HTTP／break-glass | 是，高風險 | 接受 exact `openclaw@semver`、`node-runtime@major.minor.patch`、`hermes-agent@major.minor.patch`、`claude-code@major.minor.patch`、`codex@major.minor.patch`、`grok@major.minor.patch`、`bat-server@major.minor.patch` 與 `antigravity@major.minor.patch`；固定 npm／nodejs.org／Docker Hub／downloads.claude.ai／releases.openai.com／Antigravity manifest／api.github.com origin。Antigravity 只接受上游目前發佈的版號。Claude Code 釘住官方 manifest 的 linux／darwin／windows amd64／arm64 六份 binary SHA-256。Codex 釘住 `release.json` 的 `rust-v<version>`、六份 `codex-package` archive 與 `codex-package_SHA256SUMS`。兩者都建成 deterministic bundle。Grok 釘住 npm 上的 `@xai-official/grok` 與六個平台套件。BAT Server 釘住 `tony1223/better-agent-terminal` 的 exact GitHub release，release asset 只在 GitHub release hosting 內手動跟最多 5 次 redirect，每一跳重新驗證。不接受 arbitrary origin、proxy、自動 redirect、Codex GitHub fallback、`latest` channel 或 request 自訂大小上限 |
-| Fetch operation list/detail | `ArtifactFetchOperations/ArtifactFetchOperation`；`internal/store/artifact_fetch.go` | ✅ Operations submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact fetch list/show` HTTP／break-glass | 讀取 | Durable queued/running/succeeded/failed ledger；明列 downloading/verifying/publishing/complete phase、monotonic progress、attempt 與 bounded failure |
-| Machine artifact download | `GET/HEAD /v1/artifacts/{sha256}` | 僅 evidence | machine API only | agent only | **否；agent callback** | UI 不呼叫 machine route；bearer 只能下載該 machine 目前 active exact job 所綁 digest，不能列舉或換 path；由 artifact/detail 顯示 serving readiness |
+| Artifact list/detail | `operator.Service.ListArtifacts/ArtifactDetail`; `internal/artifact/catalog.go` | ✅ Artifacts submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact list/show` HTTP / break-glass | Read | The list does only a bounded no-follow metadata inspection and returns `available_unverified`; only the detail fully recomputes SHA-256 from the opened descriptor and returns `ready` on success; detail and deployment preview/apply share a single-directory rate limit and caller cancellation; one broken sidecar/orphan does not bring down the whole catalog |
+| Official artifact fetch preview/enqueue | `PreviewArtifactFetch/ApplyArtifactFetch`; `internal/artifact/fetch.go` | ✅ Fetch review/apply | ✅ `POST` preview/create | ✅ `artifact fetch` HTTP / break-glass | Yes, high risk | Accepts exact `openclaw@semver`, `node-runtime@major.minor.patch`, `hermes-agent@major.minor.patch`, `claude-code@major.minor.patch`, `codex@major.minor.patch`, `grok@major.minor.patch`, `bat-server@major.minor.patch` and `antigravity@major.minor.patch`; fixed npm / nodejs.org / Docker Hub / downloads.claude.ai / releases.openai.com / Antigravity manifest / api.github.com origins. Antigravity accepts only the version upstream publishes now. Claude Code pins the SHA-256 of the six linux / darwin / windows amd64 / arm64 binaries in the official manifest. Codex pins `rust-v<version>` in `release.json`, the six `codex-package` archives and `codex-package_SHA256SUMS`. Both build a deterministic bundle. Grok pins `@xai-official/grok` and the six platform packages on npm. BAT Server pins the exact GitHub release of `tony1223/better-agent-terminal`; a release asset follows at most 5 redirects by hand, only inside GitHub release hosting, and each hop is verified again. No arbitrary origin, proxy, automatic redirect, Codex GitHub fallback, `latest` channel or request-defined size cap is accepted |
+| Fetch operation list/detail | `ArtifactFetchOperations/ArtifactFetchOperation`; `internal/store/artifact_fetch.go` | ✅ Operations submenu + safe detail | ✅ `GET` list/detail | ✅ `artifact fetch list/show` HTTP / break-glass | Read | Durable queued/running/succeeded/failed ledger; shows the downloading/verifying/publishing/complete phase, monotonic progress, attempt and bounded failure |
+| Machine artifact download | `GET/HEAD /v1/artifacts/{sha256}` | Evidence only | machine API only | agent only | **No; agent callback** | The UI does not call the machine route; the bearer can download only the digest bound to that machine's current active exact job, and cannot list or change the path; artifact/detail shows serving readiness |
 
-Fetch enqueue、immutable idempotency receipt 與原始 structured audit 在同一 writer transaction；
-同 package/version 或 material identity 同時間只允許一個 active operation。Hub 啟動時只清理 stale temp
-並輪替既有 `running` authority，再對外 READY；runtime worker 才 oldest-first reclaim running work，
-接著處理 durable queue。每次 claim/reclaim 都換 run token，舊 worker 的 progress/terminal write 因
-fencing 失效；暫時性 terminal write 失敗留下的 running row 會由下一輪安全 reclaim。Worker-only tarball URL、run token、
-idempotency key、request digest 與 private reason 不進 safe operation DTO；artifact read 也不回 filesystem
-path 或 fetched-by identity。HTTP CLI 在 enqueue 前建立 fsync、`0700`/`0600`、no-clobber private
-recovery receipt；ambiguous response 只可用 `--recovery-file` 原 request 重放，完整輸出後才清除。
+The fetch enqueue, the immutable idempotency receipt and the original structured audit are in one writer transaction.
+Only one active operation is allowed at a time for the same package/version or material identity. At startup the Hub only cleans stale temp files
+and rotates the existing `running` authority, then reports READY; only the runtime worker reclaims running work oldest-first,
+then processes the durable queue. Every claim/reclaim switches the run token, so an old worker's progress/terminal write fails
+the fencing check; a running row left by a transient terminal-write failure is safely reclaimed in the next round. The worker-only tarball URL, run token,
+idempotency key, request digest and private reason do not enter the safe operation DTO; the artifact read does not return a filesystem
+path or the fetched-by identity either. Before enqueue, the HTTP CLI builds an fsync'd, `0700`/`0600`, no-clobber private
+recovery receipt; an ambiguous response can only be replayed with the original request via `--recovery-file`, and the receipt is cleared only after the full output.
 
 ### Updates > Overview / Artifacts / Canary / Stable
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Update read model | `operator.Service.Updates`；`internal/operator/update_read.go` | ✅ 更新概觀／Artifacts／Canary／Stable | ✅ `GET /v1/operator/updates` | —；strict Go client 已交付 | 讀取／preview | `schema_version=5`；同一 evaluation instant 組合 metadata-only artifact page、channel members、last-observed versions＋Hub receive times、latest safe deployment、rollout plan 與 stable promotion gate；stable 逐 target 帶 machine/job、十一種 gate state 與 typed next step；channel/status/version/limit/cursor filters 共用 artifact 契約，沒有 freshness threshold 時不冒稱 current |
+| Update read model | `operator.Service.Updates`; `internal/operator/update_read.go` | ✅ Updates overview / Artifacts / Canary / Stable | ✅ `GET /v1/operator/updates` | —; a strict Go client has shipped | Read / preview | `schema_version=5`; one evaluation instant combines a metadata-only artifact page, channel members, last-observed versions + Hub receive times, the latest safe deployment, the rollout plan and the stable promotion gate; stable carries machine/job, eleven gate states and a typed next step for each target; the channel/status/version/limit/cursor filters share the artifact contract, and without a freshness threshold it does not claim current |
 
-Updates 是 read/preview composition，不是第二套 deployment writer：真正 create/promotion 仍走
-Deployments 的 canonical preview/apply。Artifact list 在 Updates 仍是 metadata-only，必須點進 Apps
-artifact detail 或進 deployment preview/apply 才能取得當下 bytes 的完整 hash 證明。
+Updates is a read/preview composition, not a second deployment writer. A real create/promotion still goes through
+the canonical preview/apply of Deployments. The artifact list in Updates is still metadata-only; to get a full hash proof of the
+current bytes, open the Apps artifact detail or go through deployment preview/apply.
 
 ### Deployments > All deployments / Details
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| List/detail | `operator.Service.ListDeployments/DeploymentDetail` | ✅ 五個 submenu + safe detail | ✅ | ✅ HTTP／break-glass | 讀取 | 已共用 revision、target、batch、material 與 action eligibility safe DTO；revision 耗盡明列 blocker；list 是 filter-bound live keyset，不是 snapshot |
-| Create / promotion preview | `operator.Service.PreviewDeploymentCreate` | ✅ settings → review | ✅ | ✅ HTTP／break-glass | 是，preview | `schema_version=6`；固定 targets（含每台 `current_version`）、policy digest 與已重新驗 bytes 的 artifact identity；stable promotion 要求每個 effective successful canary job 的 active fleet-peer 完整 report 與 exact release version |
+| List/detail | `operator.Service.ListDeployments/DeploymentDetail` | ✅ Five submenus + safe detail | ✅ | ✅ HTTP / break-glass | Read | Already shares the revision, target, batch, material and action-eligibility safe DTO; revision exhaustion is listed as a blocker; the list is a filter-bound live keyset, not a snapshot |
+| Create / promotion preview | `operator.Service.PreviewDeploymentCreate` | ✅ settings → review | ✅ | ✅ HTTP / break-glass | Yes, preview | `schema_version=6`; fixes the targets (including each device's `current_version`), the policy digest and the artifact identity with bytes verified again; stable promotion requires a complete report from an active fleet peer and the exact release version for every effective successful canary job |
 
 ### Deployments > Create / Rollout controls
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Create | `ApplyDeploymentCreate` | ✅ typed channel/version | ✅ | ✅ HTTP／break-glass | 是，高風險 | Preview digest、verified actor、idempotency receipt 與 mutation/audit 同 transaction；不可繞 promote lock |
-| Continue | `ApplyDeploymentContinue` | ✅ typed channel | ✅ | ✅ HTTP／break-glass | 是 | CAS 綁 control revision/opened batch（batch 至少 1，revision 不可耗盡）；只開下一批或收尾，不重開既有失敗 job |
-| Retry | `ApplyDeploymentRetry` | ✅ typed channel/version | ✅ | ✅ HTTP／break-glass | 是 | 只接受 preview 中 exact terminal-failure identities，建立可追 lineage 的新 attempt |
-| Abandon | `ApplyDeploymentAbandon` | ✅ full-ID confirmation | ✅ | ✅ HTTP／break-glass | 是，高風險 | 所有已開 job 必須終態；明列未開 targets 後 paused → finished |
+| Create | `ApplyDeploymentCreate` | ✅ typed channel/version | ✅ | ✅ HTTP / break-glass | Yes, high risk | Preview digest, verified actor, idempotency receipt and mutation/audit are in the same transaction; the promote lock cannot be bypassed |
+| Continue | `ApplyDeploymentContinue` | ✅ typed channel | ✅ | ✅ HTTP / break-glass | Yes | CAS binds the control revision/opened batch (batch at least 1, revision not exhausted); opens only the next batch or finishes, and does not reopen existing failed jobs |
+| Retry | `ApplyDeploymentRetry` | ✅ typed channel/version | ✅ | ✅ HTTP / break-glass | Yes | Accepts only the exact terminal-failure identities in the preview, and creates a new attempt with traceable lineage |
+| Abandon | `ApplyDeploymentAbandon` | ✅ full-ID confirmation | ✅ | ✅ HTTP / break-glass | Yes, high risk | Every opened job must be terminal; lists the unopened targets, then paused → finished |
 
-所有四個 mutation 共用同一個 Store transaction primitive：deployment／desired state／jobs、
-hub event、idempotency receipt 與 structured audit 一起 commit。相同 key/body replay 回原 receipt，
-不同 body/operation 回 conflict；replay 走持久化判決，不會因今天 artifact 已移除而偷偷重做。
-Create apply 六個 planning fields 必須明列，batch/timeout 顯式 `0` 也拒絕；四種 apply 的 preview
-digest 必須是 canonical lowercase `sha256:`，既有 deployment 的 opened batch 必須至少為 1；
-control revision 為負或已達上限時所有需要遞增 revision 的 lifecycle writer 都 fail closed。OpenClaw spec 與 job template digest 在 initial/delayed
-batch transaction 都綁同一份 material。成功 replay 只有在 canonical success receipt、
-request-digest-bound 原 typed confirmations、完整 durable
-deployment/job/target graph 與唯一原始 success audit 三者一致時成立；Retry 另重驗整條 ancestor
-lineage。拒絕 replay 則驗 canonical rejection 與 exact failed audit，不依賴今天的 fleet state；
-corrupt/orphan cache 一律 fail closed。
-已開 target 另要求 `job_id` 全局單一且 machine/desired/revision 綁定正確；反向也要求
-deployment `desired_id` 下每張 job 恰好連回同一 deployment 的 matching target。Desired-state
-channel/resource/revision identity、target machine registry existence、known job state 與
-terminal-state/`terminal_at` 對應也都屬 graph invariant。同資源被 finished/corrupt deployment
-隱藏的非終態 job 在新 owner admission、UI projection 與 writer transaction 都 fail closed，不可
-開新 job 或釋放 owner。會再開 job 的 delayed batch／Continue、Retry、promotion 與 cached-success
-evidence 另逐張核對 linked job artifact digest 與 OpenClaw spec；fresh finish-only Continue／Abandon 不依賴已下架的
-material。Promotion 另對 lineage 每一代重驗 stored batch plan，拒絕超出
-batch-size blast radius 的 legacy 證據。
-Web list/detail 只接收 operator safe DTO，不再把 raw desired spec 或 `created_by` 放進 template model。
-正常 HTTP CLI mutation 在 apply 前自動建立 `0700`/`0600` private recovery receipt，
-綁定 exact request/key/transport 且不在 terminal 顯示 private reason；ambiguous response 後以
-同 action `--recovery-file` 重放，只有在結果完整寫出後才刪除。
+All four mutations share one Store transaction primitive: deployment / desired state / jobs,
+hub event, idempotency receipt and structured audit commit together. A replay with the same key/body returns the original receipt;
+a different body/operation returns a conflict. A replay goes through the persisted decision and does not quietly redo the work because the artifact was removed today.
+A create apply must list all six planning fields, and an explicit batch/timeout of `0` is also refused. The preview
+digest of all four applies must be a canonical lowercase `sha256:`, and the opened batch of an existing deployment must be at least 1.
+When the control revision is negative or at its cap, every lifecycle writer that has to increment the revision fails closed. The OpenClaw spec and job template digest bind the same material in both the initial and the delayed
+batch transaction. A successful replay holds only when the canonical success receipt,
+the original typed confirmations bound to the request digest, the complete durable
+deployment/job/target graph and the single original success audit all agree; Retry also verifies the whole ancestor
+lineage again. A refused replay verifies the canonical rejection and the exact failed audit, and does not depend on today's fleet state.
+A corrupt/orphan cache always fails closed.
+An opened target also requires a globally unique `job_id` with correct machine/desired/revision binding. In reverse, every job under the
+deployment's `desired_id` must link back to exactly one matching target of the same deployment. Desired-state
+channel/resource/revision identity, target machine registry existence, known job state and the
+match between terminal state and `terminal_at` are graph invariants too. A non-terminal job on the same resource hidden by a finished/corrupt deployment
+fails closed in new-owner admission, UI projection and the writer transaction; it cannot
+open a new job or release the owner. A delayed batch / Continue, Retry, promotion and cached-success
+evidence that would open jobs again also check each linked job's artifact digest and OpenClaw spec one by one. A fresh finish-only Continue / Abandon does not depend on material
+that has been taken down. Promotion also verifies the stored batch plan again for every generation in the lineage, and refuses legacy evidence beyond the
+batch-size blast radius.
+The Web list/detail receives only the operator safe DTO and no longer puts the raw desired spec or `created_by` into the template model.
+Before apply, a normal HTTP CLI mutation automatically builds a `0700`/`0600` private recovery receipt,
+bound to the exact request/key/transport, and it does not show the private reason in the terminal. After an ambiguous response, it replays with
+`--recovery-file` on the same action, and deletes the receipt only after the result is fully written out.
 
 ### Devices > Jobs / Monitor
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Global job list | `operator.Service.ListJobs`；`internal/operator/job_read.go` | ✅ `/jobs` submenu | ✅ `GET /v1/operator/jobs` | ✅ `job list` HTTP | 讀取 | 支援 machine/state/deployment/resource filters 與 live keyset；creation ceiling 只擋新插入列，不凍結 mutable state |
-| Job detail / desired state | `operator.Service.JobDetail`＋`JobEvidence`；`internal/operator/job_read.go`、`job_evidence.go` | ✅ safe summary＋typed evidence | ✅ `GET /v1/operator/jobs/{id}` safe detail＋`/evidence` typed disclosure | ✅ `job show`／`job evidence` HTTP | 讀取 | safe detail 只回 desired metadata；desired spec 與 rejection detail 改由 `schema_version=6` evidence DTO 揭露（scrub、依欄位 `max_bytes` 截斷、bytes/truncated/issues、code_known、event producer、八種獨立 verdict、expected／observed version、派工段） |
-| Lease state | claim/renew Store methods；`internal/store/deploy.go` | ✅ status/expiry | ✅ safe status/expiry | ✅ list/show | **否；agent callback** | 只做觀測，不提供 operator claim/renew button；lease token 不進 read DTO |
-| Job prerequisite graph | `job_dependencies`＋`NextJobForMachine`；`internal/store/deploy.go` | ✅ terminal state/evidence | ✅ safe job state/evidence | ✅ `job show/evidence` | **否；Hub writer** | 最多 128 條同機 immutable ordered edges；全成功才 runnable；terminal failure 由 Hub scheduler 向下收斂成 `DEPENDENCY_FAILED`；claim SQL＋DB trigger 雙層阻擋；同資源 revision 有序、不同資源依建立順序 |
-| Event stream + payload | `JobEvents`; `internal/store/deploy.go` | ✅ typed metadata＋payload bytes；rejected detail 經 scrub/截斷 | ✅ safe metadata；evidence DTO 回 payload bytes 與 rejected code/detail | ✅ `job evidence` | **否；agent callback／Hub scheduler** | raw payload 永不揭露（只回 byte 數）；window 內最後一筆 rejected 事件的 code/detail 被解出並 scrub；每筆明列 executor-agent 或 dependency-graph producer |
-| Verification evidence | `JobVerifications`; `internal/store/deploy.go` | ✅ typed rule/command/stdout/stderr（scrub、依欄位 `max_bytes` 截斷）＋producer/role/two clocks | ✅ safe counts；evidence DTO 回 typed rule/command/output、`reported_verified_at` 與 optional Hub `received_at` | ✅ `job evidence` | **否；agent callback** | 新 row 原子記 producer/role/authority/Hub clock；legacy 不回填不存在的 clock。Executor 段的 producer 仍是 job machine 的 executor agent |
-| 跨故障域證據 | `Store.RecordIndependentVerification`＋`EvaluateIndependentVerdict`＋stable promotion gate；`internal/store/verifier.go`、`promote.go` | ✅ `/jobs/{id}` 證據段＋部署／更新 review 的逐 target gate | ✅ evidence DTO v6、deployment preview v4、updates v5 | ✅ `job evidence` 與 deployment review | **否；verifier callback** | 工作單終態仍只採 executor；stable promotion 才要求 active fleet peer 的完整三規則 report 與 exact release version。八種 evidence verdict、十一種 gate state 各有 exact 下一步 |
-| 獨立 verifier registry | `Store.RegisterVerifier`／`RevokeVerifier`；`internal/store/verifier.go`、`operator_verifier.go` | ✅ Tenant administration > Verifiers：清單、詳細、註冊 preview→apply（bearer 只顯示一次）、撤銷 preview→apply | ✅ preview/apply/list/detail/revoke-preview/revoke 六條 route | ✅ `verifier list/show/register/revoke` | 是；`admin` preview→apply | agent-03 的 fleet peer 已上線；只有 `fleet_peer_agent` 授予 stable gate，撤銷保留列與證據 |
-| Noop protocol drill | `operator.Service.CreateDiagnosticNoop`；`internal/store/operator_diagnostic.go` | ✅ `/machines/diagnostics` preview/apply | ✅ preview/create | ✅ `job create --kind noop` HTTP／break-glass | 是，診斷 | 固定 noop spec、不改機器設定；revision、occupancy、typed confirm、idempotency 與 atomic audit 已完成 |
+| Global job list | `operator.Service.ListJobs`; `internal/operator/job_read.go` | ✅ `/jobs` submenu | ✅ `GET /v1/operator/jobs` | ✅ `job list` HTTP | Read | Supports machine/state/deployment/resource filters and a live keyset; the creation ceiling only blocks newly inserted rows and does not freeze mutable state |
+| Job detail / desired state | `operator.Service.JobDetail` + `JobEvidence`; `internal/operator/job_read.go`, `job_evidence.go` | ✅ safe summary + typed evidence | ✅ `GET /v1/operator/jobs/{id}` safe detail + `/evidence` typed disclosure | ✅ `job show` / `job evidence` HTTP | Read | The safe detail returns only desired metadata; the desired spec and rejection detail are disclosed by the `schema_version=6` evidence DTO instead (scrub, truncation by the per-field `max_bytes`, bytes/truncated/issues, code_known, event producer, eight independent verdicts, expected / observed version, the dispatch segment) |
+| Lease state | claim/renew Store methods; `internal/store/deploy.go` | ✅ status/expiry | ✅ safe status/expiry | ✅ list/show | **No; agent callback** | Observation only, with no operator claim/renew button; the lease token does not enter the read DTO |
+| Job prerequisite graph | `job_dependencies` + `NextJobForMachine`; `internal/store/deploy.go` | ✅ terminal state/evidence | ✅ safe job state/evidence | ✅ `job show/evidence` | **No; Hub writer** | At most 128 immutable ordered edges on the same machine; runnable only when all succeed; the Hub scheduler converges a terminal failure downstream into `DEPENDENCY_FAILED`; claim SQL + DB trigger block it in two layers; revisions on the same resource are ordered, and different resources follow creation order |
+| Event stream + payload | `JobEvents`; `internal/store/deploy.go` | ✅ typed metadata + payload bytes; rejected detail is scrubbed/truncated | ✅ safe metadata; the evidence DTO returns payload bytes and the rejected code/detail | ✅ `job evidence` | **No; agent callback / Hub scheduler** | The raw payload is never disclosed (only the byte count); the code/detail of the last rejected event in the window is decoded and scrubbed; each row names the executor-agent or dependency-graph producer |
+| Verification evidence | `JobVerifications`; `internal/store/deploy.go` | ✅ typed rule/command/stdout/stderr (scrub, truncation by the per-field `max_bytes`) + producer/role/two clocks | ✅ safe counts; the evidence DTO returns typed rule/command/output, `reported_verified_at` and the optional Hub `received_at` | ✅ `job evidence` | **No; agent callback** | A new row atomically records producer/role/authority/Hub clock; legacy rows do not backfill a clock that does not exist. The producer of the executor segment is still the executor agent of the job's machine |
+| Cross-fault-domain evidence | `Store.RecordIndependentVerification` + `EvaluateIndependentVerdict` + stable promotion gate; `internal/store/verifier.go`, `promote.go` | ✅ the evidence section of `/jobs/{id}` + the per-target gate in deployment / update review | ✅ evidence DTO v6, deployment preview v6, updates v5 | ✅ `job evidence` and deployment review | **No; verifier callback** | The job's terminal state still comes only from the executor; only stable promotion requires the complete three-rule report from an active fleet peer and the exact release version. The eight evidence verdicts and eleven gate states each have an exact next step |
+| Independent verifier registry | `Store.RegisterVerifier` / `RevokeVerifier`; `internal/store/verifier.go`, `operator_verifier.go` | ✅ Tenant administration > Verifiers: list, detail, register preview→apply (the bearer shows only once), revoke preview→apply | ✅ six routes: preview/apply/list/detail/revoke-preview/revoke | ✅ `verifier list/show/register/revoke` | Yes; `admin` preview→apply | The agent-03 fleet peer is live; only `fleet_peer_agent` grants the stable gate, and revoke keeps the row and its evidence |
+| Noop protocol drill | `operator.Service.CreateDiagnosticNoop`; `internal/store/operator_diagnostic.go` | ✅ `/machines/diagnostics` preview/apply | ✅ preview/create | ✅ `job create --kind noop` HTTP / break-glass | Yes, diagnostic | Fixed noop spec, no change to device settings; revision, occupancy, typed confirm, idempotency and atomic audit are complete |
 
-`/jobs` 與 detail Web adapter 共用 canonical in-process operator service；JSON／CLI 使用明列的
-safe projection，不直接序列化 Store model，也不輸出 desired spec、raw event payload、verifier
-command、stdout/stderr 或 free-form detail；safe Store query 從資料庫層就不選取 raw content。
-Agent event payload／verification excerpts 寫入上限為 64 KiB，verification command 為 16 KiB，
-避免單列內容放大。`internal/web/templates/job.html` 不再持有 raw Store-model bridge：desired spec、
-verifier rule/command/output 與從 raw payload 解出的 rejection code/detail 全部經 `operator.Service.JobEvidence`
-的 `schema_version=6` typed DTO（invalid UTF-8/control/Cf scrub、每欄依自報 `max_bytes` 截斷並帶 bytes/truncated/issues、
-每段 1..100 筆、rejection `code_known`／`payload_decodable`），`GET /v1/operator/jobs/{id}/evidence` 與
-`job evidence` 回同一份；event/rejection producer 明確區分 executor agent 與 Hub dependency scheduler；
-新 event/verification row 保存 producer ID/kind、role、authority 與 row provenance，verification 另保存 Hub
-received_at，legacy row 保留 provenance 未記錄／received_at null。`independent` 段的 verdict 八選一
-（`absent`／`producer_revoked`／`digest_mismatch`／`release_mismatch`／`stale`／`failed`／
-`release_unreported`／`passed`）依固定優先序取第一個成立者；
-每列帶第二個 producer 的 kind／verifier ID／display name／failure domain／state、`verifier_bearer` authority，
-以及 verifier 自報的 `reported_verified_at` 與 Hub 的 `received_at` 兩個時鐘；`digest_matches_job` 由 Hub
-比較 `observed_digest` 與工作單 digest 得出，`version_matches_job` 由 Hub 比較 desired spec 的 exact version
-與 `current_release` 的 `observed_version` 得出，不採信 verifier 結論，也不解析 stdout。
-`independent_verifier` 由這張單的 live producer 數計算，不是常數，也不改變完成判定。
-`independent.assignments`：
-每一列說明誰被指派看這張單、何時指派，以及 `reported`／`producer_revoked`／`waiting_for_job`／
-`awaiting_report` 四種互斥狀態之一，讓 `absent` 分得出「沒有人被指派」與「有人被指派但還沒回報」；
-狀態全部由既有事實推導，沒有可被宣告成完成的欄位。List pagination 是 **creation-ceiling live keyset**：第一頁把當時已存在
-的 job 列釘成上限，後頁不納入之後才插入的列，但 state、lease、event/verification counts 等 mutable
-欄位不做 snapshot；state filter 的成員資格可能在翻頁間改變，total/counts 也應讀成各頁當下判決。
-Cursor 只適用同一 ledger generation 的連續 traversal；stopped maintenance、restore 或手動 `VACUUM`
-後要丟棄舊 cursor、重新讀第一頁，hidden rowid 不可當 durable generation token。
-Agent claim、renew、event、verification、complete、reject callbacks 仍只接受 per-machine bearer，沒有
-因 operator read slice 而變成人工 action。
+The `/jobs` and detail Web adapters share the canonical in-process operator service. JSON / CLI use an explicitly listed
+safe projection. They do not serialize the Store model directly, and they do not output the desired spec, raw event payload, verifier
+command, stdout/stderr or free-form detail; the safe Store query does not select raw content even at the database layer.
+Agent event payload / verification excerpts are capped at 64 KiB on write, and the verification command at 16 KiB,
+so that a single row cannot blow up. `internal/web/templates/job.html` no longer holds a raw Store-model bridge: the desired spec,
+verifier rule/command/output and the rejection code/detail decoded from the raw payload all go through the `schema_version=6` typed DTO of `operator.Service.JobEvidence`
+(invalid UTF-8/control/Cf scrub, each field truncated by its self-reported `max_bytes` with bytes/truncated/issues,
+1..100 rows per segment, rejection `code_known` / `payload_decodable`). `GET /v1/operator/jobs/{id}/evidence` and
+`job evidence` return the same DTO. The event/rejection producer clearly separates the executor agent from the Hub dependency scheduler.
+A new event/verification row stores the producer ID/kind, role, authority and row provenance; verification also stores the Hub
+received_at, and a legacy row keeps provenance as not recorded / received_at null. The verdict of the `independent` segment is one of eight
+(`absent` / `producer_revoked` / `digest_mismatch` / `release_mismatch` / `stale` / `failed` /
+`release_unreported` / `passed`), and the first one that holds in a fixed precedence order wins.
+Each row carries the second producer's kind / verifier ID / display name / failure domain / state, the `verifier_bearer` authority,
+and two clocks: the verifier's self-reported `reported_verified_at` and the Hub's `received_at`. The Hub derives `digest_matches_job`
+by comparing `observed_digest` with the job digest, and derives `version_matches_job` by comparing the exact version in the desired spec
+with the `observed_version` of `current_release`. It does not trust the verifier's conclusion and does not parse stdout.
+`independent_verifier` is computed from the job's live producer count. It is not a constant, and it does not change the completion decision.
+`independent.assignments`:
+each row says who was assigned to watch this job and when, and which of four mutually exclusive states it is in: `reported` / `producer_revoked` / `waiting_for_job` /
+`awaiting_report`. This lets `absent` tell "nobody was assigned" apart from "someone was assigned but has not reported yet".
+Every state is derived from existing facts, and no field can be declared complete. List pagination is a **creation-ceiling live keyset**: the first page pins the job rows
+that existed at that time as the ceiling, and later pages leave out rows inserted afterwards. Mutable fields such as state, lease and event/verification counts
+are not snapshotted; membership in a state filter can change between pages, and total/counts should also be read as each page's verdict at that moment.
+A cursor applies only to a continuous traversal of the same ledger generation. After stopped maintenance, a restore or a manual `VACUUM`,
+discard the old cursor and read the first page again; the hidden rowid cannot serve as a durable generation token.
+The agent claim, renew, event, verification, complete and reject callbacks still accept only the per-machine bearer; none of them
+became a manual action because of the operator read slice.
 
 ### Endpoint security > Tailnet
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Roster / reconcile | `operator.Service.Tailnet`; `internal/operator/tailnet.go` | ✅ Tailnet Settings＋Enrollment 摘要 | ✅ | ✅ HTTP／break-glass | 是，reconcile | Source observation time、unavailable state 與四種 reconcile 分類已固定 |
-| Ignored peers list | `TailnetPeerIgnores`; `internal/store/tailnet_operator.go` | ✅ active rules | ✅ | ✅ `tailnet` | 讀取 | Stable peer ID、hostname snapshot、reason、expiry、revision |
-| Ignore / unignore | `PreviewTailnetPeerIgnore`／`ApplyTailnetPeerIgnore` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是 | 1..366 天 expiry、typed hostname confirm、revision、idempotency、atomic audit |
+| Roster / reconcile | `operator.Service.Tailnet`; `internal/operator/tailnet.go` | ✅ Tailnet Settings + Enrollment summary | ✅ | ✅ HTTP / break-glass | Yes, reconcile | Source observation time, unavailable state and four reconcile categories are fixed |
+| Ignored peers list | `TailnetPeerIgnores`; `internal/store/tailnet_operator.go` | ✅ active rules | ✅ | ✅ `tailnet` | Read | Stable peer ID, hostname snapshot, reason, expiry, revision |
+| Ignore / unignore | `PreviewTailnetPeerIgnore` / `ApplyTailnetPeerIgnore` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | Expiry of 1..366 days, typed hostname confirm, revision, idempotency, atomic audit |
 
-Enrollment 明確只有 ignored count/提示，見 `internal/web/templates/enrollment.html`。
+Enrollment shows only the ignored count and a hint, see `internal/web/templates/enrollment.html`.
 
 ### Reports > Tickets / Audit / Changes
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Tickets ledger | `operator.Service.ListTicketsContext`；`internal/operator/ticket_read.go` | ✅ Intune-style filter/table/detail/CSV | ✅ `GET /v1/operator/tickets` | ✅ HTTP-first text/JSON/CSV；明示 `--db` 才進 fenced break-glass | 讀取／export | 固定 `[from,to]` received-time snapshot、7/14/30 UI window、1..30 API bound、opaque provider filter、成本上限與 safe evidence projection 已交付 |
-| Audit ledger | `operator.Service.ListAudit`；`internal/store/audit_read.go` | ✅ 完整 filters／paging | ✅ safe read | ✅ HTTP／break-glass | 讀取 | 已交付 explicit allowlist、malformed evidence、creation-ceiling keyset 與 bounded denial sampling；跨 restore/VACUUM 須重開 traversal |
-| Changes typed read | `operator.Service.ListChanges`；`internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP；bare `report` 保留 daily preview | 讀取 | Registry/state 是逐筆 transition；observations 是 `(from,to]` endpoint delta；Hub clock、bounded paging、safe DTO 與 retention/malformed coverage 已交付 |
+| Tickets ledger | `operator.Service.ListTicketsContext`; `internal/operator/ticket_read.go` | ✅ Intune-style filter/table/detail/CSV | ✅ `GET /v1/operator/tickets` | ✅ HTTP-first text/JSON/CSV; only an explicit `--db` enters the fenced break-glass | Read / export | Shipped: a fixed `[from,to]` received-time snapshot, 7/14/30 UI window, 1..30 API bound, opaque provider filter, cost cap and safe evidence projection |
+| Audit ledger | `operator.Service.ListAudit`; `internal/store/audit_read.go` | ✅ Full filters / paging | ✅ safe read | ✅ HTTP / break-glass | Read | Shipped: an explicit allowlist, malformed evidence, creation-ceiling keyset and bounded denial sampling; a traversal must restart across restore/VACUUM |
+| Changes typed read | `operator.Service.ListChanges`; `internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP; bare `report` keeps the daily preview | Read | Registry/state are per-row transitions; observations are an `(from,to]` endpoint delta; Hub clock, bounded paging, safe DTO and retention/malformed coverage have shipped |
 
-Audit 的 action 可重複，其他 exact filters 包含 machine、outcome、principal、capability、source kind、
-correlation 與秒精度 RFC3339 時間窗。`matched_total` 是 denial 採樣前符合數；預設只納入整段
-traversal 最新 50 筆 `operator-denied`，明示 `denials=all` 才不採樣。Safe DTO 將畸形時間／結果
-投影為 `null` 加 `issues`，無效 UTF-8 與 Unicode control/format 字元替換並列出
-`altered_fields`。Cursor 綁 filters、writer sequence 與 creation ceiling；它仍是 live keyset，且
-denial ledger 有最新 1000 筆 bounded ring，不能跨 restore、VACUUM 或 ring deletion 當 durable token。
+The audit action filter can repeat. The other exact filters are machine, outcome, principal, capability, source kind,
+correlation and an RFC3339 time window with second precision. `matched_total` is the match count before denial sampling. By default only the newest 50
+`operator-denied` rows of the whole traversal are included; only an explicit `denials=all` turns sampling off. The safe DTO projects a malformed time / result
+as `null` plus `issues`, and replaces invalid UTF-8 and Unicode control/format characters and lists them in
+`altered_fields`. The cursor binds the filters, writer sequence and creation ceiling. It is still a live keyset, and
+the denial ledger is a bounded ring of the newest 1000 rows, so it cannot serve as a durable token across a restore, VACUUM or ring deletion.
 
-Changes 的 registry/state 記錄來自 Hub append-only transition；identity、credential、CLI、systemd、
-OpenClaw 則只比較 window 兩端最新 observation。排序與 `(from,to]` membership 一律用 Hub-owned
-時間，agent `measured_at` 另列且不參與判定。Opaque cursor 固定 exact filters、window/evaluation
-instant 與五個 source ceilings；retention 若刪除 continuation 所依賴的 observation，舊 traversal
-以 `410` 直接失效。Exact filters 下推到 Store，`total`／`matched_total` 與 kind counts 都只計篩選後
-集合。單次查詢硬限 250,000 筆 observation window rows、每個 selected source 250,000 筆 malformed
-timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate metadata、32 MiB endpoint
-payload、兩個並行 reader 與 10 秒；過寬／忙碌／逾時分別是 `422`／`429`／`503`。
-Safe projection 不輸出 raw payload、hostname/account、path/PID/argv/free-form text；未知 credential／
-CLI／systemd subject 固定遮罩且不能 query，並把 retention、舊 ledger registry/state transition
-tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 選取的 source 明列
-`not_applicable`。State current span 的同秒 overwrite
-另由 append-only event ledger 捕捉；migration 只回填 surviving spans，不宣稱重建已遺失值。
+The registry/state records in Changes come from Hub append-only transitions; identity, credential, CLI, systemd and
+OpenClaw compare only the newest observation at each end of the window. Ordering and `(from,to]` membership always use Hub-owned
+time; the agent's `measured_at` is listed separately and takes no part in the decision. The opaque cursor fixes the exact filters, the window/evaluation
+instant and five source ceilings. If retention deletes an observation that a continuation depends on, the old traversal
+fails at once with `410`. Exact filters are pushed down into the Store, and `total` / `matched_total` and the kind counts count only the filtered
+set. A single query is hard-limited to 250,000 observation window rows, 250,000 malformed
+timestamps for each selected source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate metadata, 32 MiB of endpoint
+payload, two concurrent readers and 10 seconds; too wide / busy / timed out return `422` / `429` / `503` respectively.
+The safe projection does not output raw payload, hostname/account, path/PID/argv or free-form text. Unknown credential /
+CLI / systemd subjects are always masked and cannot be queried. Retention, old-ledger registry/state transition
+tracking and malformed/unplaceable timestamps all count toward coverage; a source that the filter did not select is listed as
+`not_applicable`. A same-second overwrite of the current state span
+is also captured by the append-only event ledger; the migration backfills only surviving spans and does not claim to rebuild lost values.
 
 ### Tenant administration > Maintenance
 
-| 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
+| Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Retention status | `operator.Service.RetentionStatus`; `internal/store/operator_retention.go` | ✅ Maintenance＋Dashboard evidence | ✅ | ✅ preview | 讀取 | Policy、revision、never-run/zero-row-run 與上次刪除數共用 typed contract |
-| Prune preview/apply | `PreviewRetentionPrune`／`ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是，破壞性 | Evaluation time、policy、四表 counts、protected newest、typed `DELETE N ROWS`、revision、idempotency、atomic retention ledger/audit |
-| Restore drill preview/run/status | `operator.Service`；`internal/restoredrill`；`internal/store/restore_drill.go` | ✅ preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 是，高風險 | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 schema migration 與 SQLite quick check；只有成功才寫 completion stamp；不替換 live DB |
-| Disk-clean rollout | `operator.Service` disk-clean；`internal/store/maintenance.go`；`internal/store/maintenance_board.go` | ✅ Disk cleanup board；publish、dry run、canary、continue、abandon 各有 preview/confirm | ✅ | ✅ `disk_clean_*` | 是；dry run 可逆，canary 與 continue 會刪檔（依 profile） | 五步都走同一個 operator service、preview digest 與 idempotency key；動作只在 rollout 允許時出現 |
+| Retention status | `operator.Service.RetentionStatus`; `internal/store/operator_retention.go` | ✅ Maintenance + Dashboard evidence | ✅ | ✅ preview | Read | Policy, revision, never-run/zero-row-run and the last deletion count share a typed contract |
+| Prune preview/apply | `PreviewRetentionPrune` / `ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes, destructive | Evaluation time, policy, counts for four tables, protected newest, typed `DELETE N ROWS`, revision, idempotency, atomic retention ledger/audit |
+| Restore drill preview/run/status | `operator.Service`; `internal/restoredrill`; `internal/store/restore_drill.go` | ✅ preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP / break-glass | Yes, high risk | Fixed standalone backup identity and SHA-256; durable async worker/startup fence; the schema migration and SQLite quick check run on a private copy; the completion stamp is written only on success; the live DB is not replaced |
+| Disk-clean rollout | `operator.Service` disk-clean; `internal/store/maintenance.go`; `internal/store/maintenance_board.go` | ✅ Disk cleanup board; publish, dry run, canary, continue and abandon each have a preview/confirm | ✅ | ✅ `disk_clean_*` | Yes; dry run is reversible, canary and continue delete files (per the profile) | All five steps go through the same operator service, preview digest and idempotency key; an action appears only when the rollout allows it |
 
 ## CLI transport debt
 
-只有 `machines list/show/evidence`、`job list/show/evidence`、`audit [list]`、`deployment` 全組、`artifact list/show/fetch`（含
-`artifact fetch list/show` operation status）、
-`enroll-token` create／revoke、`machine channel`、`machine lifecycle`、`tailnet`、`prune` 與 `restore-drill` 的正常模式已走 operator HTTP API，見
-`cmd/clawctl-hub/machinescmd.go`、`cmd/clawctl-hub/enrollcmd.go`、`cmd/clawctl-hub/enrollrevcmd.go`、
-`cmd/clawctl-hub/machinecmd.go`、`cmd/clawctl-hub/jobreadcmd.go`、`cmd/clawctl-hub/deploymentcmd.go`、
-`cmd/clawctl-hub/artifactreadcmd.go`、`cmd/clawctl-hub/artifactfetchcmd.go` 與
-`cmd/clawctl-hub/auditcmd.go`、`cmd/clawctl-hub/reportchangescmd.go`、`cmd/clawctl-hub/tailnetcmd.go`、
-`cmd/clawctl-hub/prunecmd.go`、`cmd/clawctl-hub/restoredrillcmd.go`。只有本機帳號 break-glass 命令
-（`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
-以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
+The normal mode of only these commands goes through the operator HTTP API: `machines list/show/evidence`, `job list/show/evidence`, `audit [list]`, the whole `deployment` group, `artifact list/show/fetch` (including
+the `artifact fetch list/show` operation status),
+`enroll-token` create / revoke, `machine channel`, `machine lifecycle`, `tailnet`, `prune` and `restore-drill`. See
+`cmd/clawctl-hub/machinescmd.go`, `cmd/clawctl-hub/enrollcmd.go`, `cmd/clawctl-hub/enrollrevcmd.go`,
+`cmd/clawctl-hub/machinecmd.go`, `cmd/clawctl-hub/jobreadcmd.go`, `cmd/clawctl-hub/deploymentcmd.go`,
+`cmd/clawctl-hub/artifactreadcmd.go`, `cmd/clawctl-hub/artifactfetchcmd.go` and
+`cmd/clawctl-hub/auditcmd.go`, `cmd/clawctl-hub/reportchangescmd.go`, `cmd/clawctl-hub/tailnetcmd.go`,
+`cmd/clawctl-hub/prunecmd.go`, `cmd/clawctl-hub/restoredrillcmd.go`. Only the local-account break-glass commands
+(`add-admin`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`)
+open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_accounts.go`. The status of each command:
 
-| CLI | 現有能力 | 應收斂到的 submenu/API |
+| CLI | Current capability | Submenu/API it should converge on |
 |---|---|---|
-| `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices；`machines evidence` 支援逐 section `--limit`；預設以 deterministic discovery 走 HTTP，僅明示 `--db` 進 stopped-service break-glass |
-| `machine lifecycle`；`retire` alias | read/preview/apply active/retired | Machine detail > 生命週期；retire preview 顯示當下開啟的終端工作階段數，apply 前若非零會提示套用時仍開啟者會結束；兩方向都要 typed confirm/reason；僅明示 `--db` 進 stopped-service canonical service |
-| `report`, `report changes`, `tickets` | legacy daily preview、typed Changes、typed Ticket usage text/JSON/CSV；`tickets` 預設 discovery HTTP，明示 `--db` 才進 stopped-service fenced break-glass | Reports |
-| `tailnet` | reconcile、stable-ID ignore/unignore；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Endpoint security > Tailnet |
-| `prune` | retention preview/apply；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance |
-| `restore-drill` | restore preview/run/list/show；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance；durable async operation/status 與 writer-fenced break-glass 已收斂 |
-| `job list`, `job show`, `job evidence` | filtered global list、safe detail、typed bounded evidence（`--limit` 1..100） | Devices > Jobs；預設 deterministic discovery HTTP，僅明示 `--db` 進 stopped-service fenced break-glass |
-| `audit [list]` | filtered safe audit ledger | Reports > Audit；預設 deterministic discovery HTTP，僅明示 `--db` 進 stopped-service fenced break-glass |
-| `job create` | noop protocol drill | Devices > Diagnostics；Web、operator JSON、HTTP CLI 與 stopped-service `--db` 共用 canonical service |
-| `deployment` | preview/create/list/show/continue/retry/abandon | Deployments；正常 read/preview 走 HTTP，四個 mutation 走 preview→private recovery→apply；只有明示 `--db` 才進 stopped-service canonical service |
-| `artifact` | list/show/fetch；fetch list/show 為 operation status | Apps > Artifacts／Fetch／Operations；預設 deterministic discovery HTTP，只有明示 `--db` 進 stopped-service fenced break-glass；HTTP enqueue 有 private recovery receipt |
-| `catalog` | package list/add、profile list/publish、machine assign/recover | Apps > Store／Profiles／Assignments；只走 deterministic discovery HTTP；每個 apply 先 preview，typed confirmation 後建立 private canonical recovery receipt；package／profile／assign／recover 完整輸出後才清除，broken pipe 保留原檔供重試 |
+| `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices; `machines evidence` supports a per-section `--limit`; by default it uses deterministic discovery over HTTP, and only an explicit `--db` enters the stopped-service break-glass |
+| `machine lifecycle`; `retire` alias | read/preview/apply active/retired | Machine detail > Lifecycle; the retire preview shows the count of terminal sessions open now, and if it is not zero, apply warns that sessions still open at apply time end; both directions need a typed confirm/reason; only an explicit `--db` enters the stopped-service canonical service |
+| `report`, `report changes`, `tickets` | legacy daily preview, typed Changes, typed Ticket usage text/JSON/CSV; `tickets` uses discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass | Reports |
+| `tailnet` | reconcile, stable-ID ignore/unignore; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Endpoint security > Tailnet |
+| `prune` | retention preview/apply; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Tenant administration > Maintenance |
+| `restore-drill` | restore preview/run/list/show; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Tenant administration > Maintenance; the durable async operation/status and writer-fenced break-glass have converged |
+| `job list`, `job show`, `job evidence` | filtered global list, safe detail, typed bounded evidence (`--limit` 1..100) | Devices > Jobs; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
+| `audit [list]` | filtered safe audit ledger | Reports > Audit; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
+| `job create` | noop protocol drill | Devices > Diagnostics; Web, operator JSON, HTTP CLI and stopped-service `--db` share the canonical service |
+| `deployment` | preview/create/list/show/continue/retry/abandon | Deployments; normal read/preview goes over HTTP, and the four mutations go preview → private recovery → apply; only an explicit `--db` enters the stopped-service canonical service |
+| `artifact` | list/show/fetch; fetch list/show is the operation status | Apps > Artifacts / Fetch / Operations; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass; the HTTP enqueue has a private recovery receipt |
+| `catalog` | package list/add, profile list/publish, machine assign/recover | Apps > Store / Profiles / Assignments; deterministic discovery HTTP only; every apply runs a preview first and builds a private canonical recovery receipt after the typed confirmation; package / profile / assign / recover clear it only after the full output, and a broken pipe keeps the original file for a retry |
 
-完整 command anchors：`cmd/clawctl-hub/main.go`、
-`cmd/clawctl-hub/tickets.go`、`cmd/clawctl-hub/jobcmd.go`、`cmd/clawctl-hub/jobreadcmd.go`、
-`cmd/clawctl-hub/deploymentcmd.go`、`cmd/clawctl-hub/artifactreadcmd.go`、
-`cmd/clawctl-hub/artifactfetchcmd.go`、`cmd/clawctl-hub/auditcmd.go`、
-`cmd/clawctl-hub/catalogcmd.go`、`cmd/clawctl-hub/catalogrecovery.go`、
-`cmd/clawctl-hub/reportchangescmd.go`、`cmd/clawctl-hub/machinelifecyclecmd.go`。
+Full command anchors: `cmd/clawctl-hub/main.go`,
+`cmd/clawctl-hub/tickets.go`, `cmd/clawctl-hub/jobcmd.go`, `cmd/clawctl-hub/jobreadcmd.go`,
+`cmd/clawctl-hub/deploymentcmd.go`, `cmd/clawctl-hub/artifactreadcmd.go`,
+`cmd/clawctl-hub/artifactfetchcmd.go`, `cmd/clawctl-hub/auditcmd.go`,
+`cmd/clawctl-hub/catalogcmd.go`, `cmd/clawctl-hub/catalogrecovery.go`,
+`cmd/clawctl-hub/reportchangescmd.go` and `cmd/clawctl-hub/machinelifecyclecmd.go`.
 
 ## Delivery order and dependencies
 
-| 優先 | Vertical slice | 原因 / 前置依賴 |
+| Priority | Vertical slice | Reason / prerequisites |
 |---|---|---|
-| Delivered | Shared list reads：Machines／Jobs／Deployments | 都有 safe DTO、共用 service、filters、bounded paging 與 creation-ceiling live keyset；都明列不是跨頁 snapshot |
-| Delivered | Reports Changes typed safe read | Web／JSON／CLI 共用 operator service；Hub clock、transition/endpoint-delta 語意、safe DTO、bounded paging、retention/lifecycle/malformed coverage 已交付 |
-| Delivered | Machine Lifecycle | Retire/restore 的 native read/preview/apply、獨立 revision、active-job blocker、atomic transition/idempotency/audit 及 UI/API/CLI parity 已交付；retained bearer/pending-ticket 恢復語意已明列；`c91695b` 已 live 驗收（retired→retired no-op 與 CLI/JSON replay） |
-| Delivered | Noop protocol Diagnostics | Devices > Diagnostics、operator JSON 與 HTTP-first CLI 共用 fixed-spec preview/apply；revision、active-job occupancy、typed confirm、idempotency、atomic desired/job/receipt/audit 已交付；`c16d17c` 已 live 驗收 |
-| Delivered | Deployment preview/create/continue/retry/abandon | 已共用 artifact provenance、target snapshot、promote lock、control revision、idempotency、audit 與 UI/API/CLI adapters；stable promotion 另逐 canary target 要求 active fleet-peer 的完整三規則 report |
-| Delivered | Artifact list/detail/fetch operation + Updates read | Artifact catalog、fixed-origin async intake、durable recovery/fencing、Apps 的 Artifacts／Fetch／Operations 已具 API/UI/CLI adapters；Updates composition 已具 API/UI/strict operator client，全部共用 native services |
-| Delivered | Standard Store / Profiles / Assignments | 已驗證 artifact → fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest → reviewed profile → dependency-expanded、可 supersede 的 machine assignment；Web、8 條 operator JSON routes、strict Go client 與 HTTP CLI 共用 native services；所有 apply 具 typed confirmation、idempotency、atomic audit 與 exact recovery |
-| Delivered | Audit safe read | Reports > Audit 的 Web、JSON 與 CLI 共用 native operator service；具完整 filters、safe projection、creation-ceiling cursor 與 bounded denial sampling |
-| Delivered | Jobs evidence disclosure | Web／JSON／CLI 共用 `operator.Service.JobEvidence` v6 typed bounded DTO（scrub、依欄位 `max_bytes` 截斷、1..100 筆）；HTML raw Store-model bridge 已拆；event/rejection 分辨 executor agent 與 Hub dependency scheduler，verification 保存 producer/role/authority 與 Hub received_at，legacy 明示未記錄；獨立段與派工段分開呈現，`independent_verifier` 由 live producer 證據推導 |
-| Delivered | Machine systemd/run-summary/journal evidence disclosure | Web／JSON／CLI 共用 `operator.Service.MachineEvidence` v2 typed bounded DTO；systemd producer/two clocks/invalid、MainPID omission、state 非 outcome，以及文字的 producer/relay、redaction差異、read-failed/quiet/not-collected/undecodable 都明列；HTML 已拆掉 raw unit 與 free-text bridge 欄位；`ecb0175` 已 live 驗收 |
-| Delivered | Machine credential/occupancy evidence disclosure | `MachineEvidence` 升為 v3；credential 六態／verification method／續期史／bounded peers 與 occupancy completed-run Hub-ledger aggregation 都有 producer、clocks、bounded text、total/truncated/invalid；active account ID、secret fields、profile/session/job/model/raw-error event details 結構性排除，HTML 的 `Store.Detail` credentials/occupancy bridge 已刪；`b5d86fc` 已 live 驗收 |
-| Delivered | Machine OpenClaw/CLI evidence disclosure | `MachineEvidence` 升為 v4；OpenClaw install/runtime/DB 與 CLI tool rows 有 typed allowlist、clocks、paging/invalid、獨立版本來源/conflict 及 display-only raw version。專用 host path／DB location／PID 欄位排除，只留下 count/boolean/relationship；bounded reason/raw text 明列未做內容掃描。HTML 的 `Store.Detail.OpenClaw`／`CLITools` bridge 與 queries 已刪；`a45c022` 已 live 驗收 |
-| Delivered | Machine monitor/identity/resources/recent-history typed detail | `MachineDetail` 升為 v3；24h/1000 check-ins、20 state spans、100 non-expiring identity hints 與 identity/resources observations 都有 bounded allowlist、agent/Hub clocks、unknown/invalid/truncated、machine-bearer producer 與 exclusion disclosure。Host identity/Tailscale IP 明示 included；connect/pending/expectation paths excluded；state reason display-only、不解析／不掃 path。HTML 與 human/JSON CLI 已改讀 typed sections；`12a5866` 已 live 驗收 |
-| Delivered | Machine judgement/finding typed detail | `MachineDetail` 升為 v4；Hub-derived state/reason 與 100 筆 finding page 都有 bounded text、total/invalid/truncated 與明示 disclosure。Active judgement 鎖定 fleet state；retired retained diagnosis 明列 `affects_fleet_state=false`。文字不解析、不掃 path/secret，known dedicated secret fields 結構排除；HTML 與 human/JSON CLI 已改讀 typed judgement；`9a77c99` 已 live 驗收 |
-| Delivered | Machine expectation/artifact/event typed detail | `MachineDetail` 升為 v5；unconfigured/read-failed/no-applicable 三態、50 條 display definitions、artifact stat 與 20-entry event enum/count pages 都有 clocks、unknown/invalid/truncated。Artifact freshness 不讀內容且不是 outcome；event failure enums 由 operator 宣告、不掃 free text，config-path 專用欄位/parser fields/raw content excluded；HTML 與 human/JSON CLI 已改讀 typed expectations；`7082e5d` 已 live 驗收 |
-| Delivered | Machine pending enrollment typed HTML read | Device detail 的 pending card 改讀既有 `operator.Service.PendingEnrollToken`，與 `GET /v1/operator/machines/{id}/enrollment-token` 共用只含 identity/timestamps/expired 的 contract；token plaintext/hash 不進 page model，多張未兌換票或 malformed identity fail closed。`store.Detail.Pending` 與附帶 query 已刪；`faa0659` 已 live 驗收 |
-| Delivered | Machine BAT connect typed BFF | Device detail 與 connect POST 共用 `MachineConnect` v1 typed projection；public detail v5 仍排除 coordinates，BFF 不另設 JSON route，HTTP decoded detail 也不能取得 private source。只接受 literal HTTPS IP、合法 port，以及 explicit listener 或最新 decoded identity IP；registry IP 僅展示、永不形成 URL。保留 observed/decoded/invalid、兩個 clocks、20-entry bound、bounded display text 與 producer/disclosure；credentials 排除、Hub 不做代理、invalid/unavailable fail closed。四種 button audit outcome 另由 operator service 固定 identity／shape，Web direct `RecordAudit` 為 0；audit 寫失敗不阻擋 redirect，copied URL 不在涵蓋內。HTML raw `Store.Detail` bridge 已刪；`c82de07`／`713f276` 已 live 驗收 |
-| Delivered | Tailnet Settings | Web／operator JSON／strict client／HTTP-first CLI 共用 stable-ID reconcile 與 ignore preview/apply；source freshness、typed confirmation、expiry/revision、idempotency 與 atomic audit 具合約測試；`8abdd43`／`8df9d5a` 已 live 驗收 |
-| Delivered | Retention Maintenance | 租戶管理 > 維護、operator JSON、strict client 與 HTTP-first `prune` 共用 policy/revision-bound preview/apply；typed destructive confirmation、protected-newest counts、idempotency，以及 delete/ledger/receipt/audit atomicity 已由合約測試固定；`320e0fb` 正式環境 read/preview 驗收完成，未為部署測試刪資料 |
-| Delivered | Restore-drill Maintenance | 租戶管理 > 維護、operator JSON、strict client 與 HTTP-first `restore-drill` 共用 pinned-backup preview、durable async enqueue/list/detail；worker 在私有副本以正式 schema 驗證，startup/run-token fence、typed failure、idempotency 與 atomic operation/receipt/audit 已由合約測試固定；`b2dced9` 已正式部署並以 operation `d40a949ad11d569a45ba8f865f791c31` 完成非破壞演練與 replay 驗收 |
-| Delivered | 派工（指名 verifier 驗某一張工作單）| 工作單頁面板、確認頁、operator JSON preview/apply、strict client 與 `verifier assign` 共用同一寫入契約；`verification_assignments` 沒有 claimed_at／lease／state 欄位。Fleet peer 要在最新派工後送齊三種必要規則，partial report 繼續 pending；其他 verifier kind 一列即可。Hub 不下發指令，verifier bearer 也看不到未指派的工作單 |
-| Delivered | Independent actual-state verifier 與 stable promotion gate | agent-03 的 fleet-peer runner 以獨立 bearer／主機／SSH 路徑回報三條編譯在 binary 裡的規則；正常啟動的 15–20 秒 HTTP 窗口由 5 秒間隔、最多 30 秒 settling 吸收。工作單終態不等 verifier，stable 才逐 canary target 要求完整 report；`current_release` 另回結構化版號，Hub 對 canary exact version 判斷。Web／JSON／CLI 顯示十一種 gate state 與 exact 下一步 |
-| Pending | Default 四 CLI＋BAT 釘版交付 | Claude Code、Codex、Grok、Antigravity 與 Linux BAT Server 已有官方 fetch、adapter、standard catalog、量測路徑與 Default AI CLIs per-OS profiles。跨平台實機驗收仍待完成 |
-| Pending | Pinokio optional 庫 | 指派時釘版、升級 check + approve。本樹沒有 Pinokio catalog／adapter |
-| Pending | Windows agent 最小切片 | 與 macOS 同為一等平台。本樹 Windows amd64／arm64 已可交叉編譯；credential ACL、user scheduled task installer／觀測、Task Scheduler 記錄摘要、Hub bootstrap 雙架構組與 Node runtime adapter 已接線；實機 enrollment 與 OpenClaw／Hermes 仍待完成 |
-| P2 | Reports Tickets + Apps drilldowns | Tickets 的 exact upper bound、truncation/disclosure evidence 與 HTTP-first CLI 已交付；剩下統一 export/filter 與 resource/deployment linkage |
+| Delivered | Shared list reads: Machines / Jobs / Deployments | All have a safe DTO, a shared service, filters, bounded paging and a creation-ceiling live keyset; all state that they are not a cross-page snapshot |
+| Delivered | Reports Changes typed safe read | Web / JSON / CLI share the operator service; Hub clock, transition/endpoint-delta semantics, safe DTO, bounded paging and retention/lifecycle/malformed coverage have shipped |
+| Delivered | Machine Lifecycle | Native read/preview/apply for retire/restore, an independent revision, the active-job blocker, atomic transition/idempotency/audit and UI/API/CLI parity have shipped; the retained bearer/pending-ticket restore semantics are spelled out; `c91695b` passed live acceptance (retired→retired no-op and CLI/JSON replay) |
+| Delivered | Noop protocol Diagnostics | Devices > Diagnostics, operator JSON and the HTTP-first CLI share the fixed-spec preview/apply; revision, active-job occupancy, typed confirm, idempotency and atomic desired/job/receipt/audit have shipped; `c16d17c` passed live acceptance |
+| Delivered | Deployment preview/create/continue/retry/abandon | Already share artifact provenance, target snapshot, promote lock, control revision, idempotency, audit and the UI/API/CLI adapters; stable promotion also requires a complete three-rule report from an active fleet peer for each canary target |
+| Delivered | Artifact list/detail/fetch operation + Updates read | The artifact catalog, fixed-origin async intake, durable recovery/fencing and the Apps Artifacts / Fetch / Operations have API/UI/CLI adapters; the Updates composition has API/UI/strict operator client, all sharing native services |
+| Delivered | Standard Store / Profiles / Assignments | Verified artifact → fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest → reviewed profile → dependency-expanded machine assignment that can be superseded; the Web, 8 operator JSON routes, the strict Go client and the HTTP CLI share native services; every apply has typed confirmation, idempotency, atomic audit and exact recovery |
+| Delivered | Audit safe read | The Web, JSON and CLI of Reports > Audit share the native operator service, with full filters, safe projection, creation-ceiling cursor and bounded denial sampling |
+| Delivered | Jobs evidence disclosure | Web / JSON / CLI share the `operator.Service.JobEvidence` v6 typed bounded DTO (scrub, truncation by the per-field `max_bytes`, 1..100 rows); the HTML raw Store-model bridge is gone; event/rejection tells the executor agent from the Hub dependency scheduler, verification stores producer/role/authority and Hub received_at, and legacy rows say not recorded; the independent segment and the dispatch segment appear separately, and `independent_verifier` is derived from live producer evidence |
+| Delivered | Machine systemd/run-summary/journal evidence disclosure | Web / JSON / CLI share the `operator.Service.MachineEvidence` v2 typed bounded DTO (v6 now); systemd producer/two clocks/invalid, MainPID omission, state is not an outcome, and for text the producer/relay, redaction differences and read-failed/quiet/not-collected/undecodable are all spelled out; the HTML raw unit and free-text bridge fields are gone; `ecb0175` passed live acceptance |
+| Delivered | Machine credential/occupancy evidence disclosure | `MachineEvidence` was raised to v3; the six credential states / verification method / renewal history / bounded peers and the occupancy completed-run Hub-ledger aggregation all have producer, clocks, bounded text, total/truncated/invalid; active account ID, secret fields and profile/session/job/model/raw-error event details are structurally excluded, and the HTML `Store.Detail` credentials/occupancy bridge is deleted; `b5d86fc` passed live acceptance |
+| Delivered | Machine OpenClaw/CLI evidence disclosure | `MachineEvidence` was raised to v4; OpenClaw install/runtime/DB and CLI tool rows have a typed allowlist, clocks, paging/invalid, independent version source/conflict and a display-only raw version. Dedicated host path / DB location / PID fields are excluded, leaving only count/boolean/relationship; bounded reason/raw text states that its content is not scanned. The HTML `Store.Detail.OpenClaw` / `CLITools` bridge and queries are deleted; `a45c022` passed live acceptance |
+| Delivered | Machine monitor/identity/resources/recent-history typed detail | `MachineDetail` was raised to v3; 24h/1000 check-ins, 20 state spans, 100 non-expiring identity hints and identity/resources observations all have a bounded allowlist, agent/Hub clocks, unknown/invalid/truncated, machine-bearer producer and exclusion disclosure. Host identity/Tailscale IP are stated as included; connect/pending/expectation paths are excluded; the state reason is display-only and is not parsed or scanned for paths. The HTML and human/JSON CLI now read the typed sections; `12a5866` passed live acceptance |
+| Delivered | Machine judgement/finding typed detail | `MachineDetail` was raised to v4; the Hub-derived state/reason and the 100-row finding page all have bounded text, total/invalid/truncated and explicit disclosure. An active judgement locks the fleet state; a retained diagnosis of a retired device states `affects_fleet_state=false`. Text is not parsed or scanned for paths/secrets, and known dedicated secret fields are structurally excluded; the HTML and human/JSON CLI now read the typed judgement; `9a77c99` passed live acceptance |
+| Delivered | Machine expectation/artifact/event typed detail | `MachineDetail` was raised to v5; the three states unconfigured/read-failed/no-applicable, 50 display definitions, artifact stat and 20-entry event enum/count pages all have clocks, unknown/invalid/truncated. Artifact freshness does not read content and is not an outcome; event failure enums are declared by the operator and free text is not scanned; config-path dedicated fields/parser fields/raw content are excluded; the HTML and human/JSON CLI now read the typed expectations; `7082e5d` passed live acceptance |
+| Delivered | Machine pending enrollment typed HTML read | The pending card on the device detail now reads the existing `operator.Service.PendingEnrollToken`, sharing with `GET /v1/operator/machines/{id}/enrollment-token` a contract that holds only identity/timestamps/expired; token plaintext/hash does not enter the page model, and several unredeemed tickets or a malformed identity fail closed. `store.Detail.Pending` and its query are deleted; `faa0659` passed live acceptance |
+| Delivered | Machine BAT connect typed BFF | The device detail and the connect POST share the `MachineConnect` v1 typed projection; the public detail (v5 at this delivery, v7 now) still excludes coordinates, the BFF has no separate JSON route, and the HTTP decoded detail cannot reach the private source either. Only a literal HTTPS IP, a valid port, and an explicit listener or the latest decoded identity IP are accepted; the registry IP is display-only and never forms a URL. Observed/decoded/invalid, two clocks, a 20-entry bound, bounded display text and producer/disclosure are kept; credentials are excluded, the Hub does not proxy, and invalid/unavailable fail closed. The four button audit outcomes have their identity / shape fixed by the operator service, and Web direct `RecordAudit` calls are 0; a failed audit write does not block the redirect, and a copied URL is not covered. The HTML raw `Store.Detail` bridge is deleted; `c82de07` / `713f276` passed live acceptance |
+| Delivered | Tailnet Settings | Web / operator JSON / strict client / HTTP-first CLI share the stable-ID reconcile and ignore preview/apply; source freshness, typed confirmation, expiry/revision, idempotency and atomic audit have contract tests; `8abdd43` / `8df9d5a` passed live acceptance |
+| Delivered | Retention Maintenance | Tenant administration > Maintenance, operator JSON, the strict client and the HTTP-first `prune` share the policy/revision-bound preview/apply; typed destructive confirmation, protected-newest counts, idempotency and delete/ledger/receipt/audit atomicity are pinned by contract tests; `320e0fb` passed production read/preview acceptance, and no data was deleted to test the deployment |
+| Delivered | Restore-drill Maintenance | Tenant administration > Maintenance, operator JSON, the strict client and the HTTP-first `restore-drill` share the pinned-backup preview and durable async enqueue/list/detail; the worker verifies against the production schema on a private copy, and the startup/run-token fence, typed failure, idempotency and atomic operation/receipt/audit are pinned by contract tests; `b2dced9` was deployed to production and passed a non-destructive drill and replay acceptance with operation `d40a949ad11d569a45ba8f865f791c31` |
+| Delivered | Dispatch (assign a named verifier to check one job) | The job page panel, confirmation page, operator JSON preview/apply, strict client and `verifier assign` share one write contract; `verification_assignments` has no claimed_at / lease / state column. A fleet peer must send all three required rules after the latest assignment, and a partial report stays pending; other verifier kinds need one row. The Hub sends no commands, and a verifier bearer cannot see jobs it is not assigned to |
+| Delivered | Independent actual-state verifier and stable promotion gate | The agent-03 fleet-peer runner reports three rules compiled into the binary over an independent bearer / host / SSH path; the 15–20 second HTTP window of a normal start is absorbed by a 5-second interval and at most 30 seconds of settling. The job's terminal state does not wait for the verifier; only stable requires a complete report for each canary target; `current_release` also returns a structured version, and the Hub judges the canary's exact version. Web / JSON / CLI show eleven gate states and the exact next step |
+| Pending | Pinned delivery of the four default CLIs + BAT | Claude Code, Codex, Grok, Antigravity and Linux BAT Server already have official fetch, adapter, standard catalog, measurement path and Default AI CLIs per-OS profiles. Cross-platform acceptance on real devices is still to do |
+| Pending | Pinokio optional catalog | Pin the version at assignment, upgrade check + approve. This tree has no Pinokio catalog / adapter |
+| Pending | Minimal Windows agent slice | A first-class platform like macOS. In this tree Windows amd64 / arm64 already cross-compiles; credential ACL, the user scheduled task installer / observation, the Task Scheduler record summary, the Hub bootstrap two-architecture bundle and the Node runtime adapter are wired; real-device enrollment and OpenClaw / Hermes are still to do |
+| P2 | Reports Tickets + Apps drilldowns | The exact upper bound for Tickets, truncation/disclosure evidence and the HTTP-first CLI have shipped; what is left is unified export/filter and resource/deployment linkage |
 
-每個新的 operator mutation 在進 UI 前，都必須具備共用 validation、preview/impact、權限、
-必要確認、idempotency/revision、structured audit，以及 API/UI/CLI parity tests。詳細 Definition
-of Done 維持單一來源於 `docs/API-SURFACE.md`，本文件不重複實作規格。
+Before any new operator mutation enters the UI, it must have shared validation, preview/impact, permissions,
+the required confirmation, idempotency/revision, structured audit and API/UI/CLI parity tests. The single source for the detailed Definition
+of Done stays `docs/API-SURFACE.md`; this document does not repeat the implementation spec.
 
 Catalog scheduler: durable SQLite schedules and unique slot receipts; Hub ticks
 at 30 seconds, skips overlap and unavailable targets, discards missed slots on
@@ -974,7 +976,7 @@ is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-u
   to the prerequisite that can resolve them. New Deployment uses the same Fetch and
   Machines actions when no supported artifact candidate exists.
 - **Profiles:** Apps → Profiles publishes a profile and Apps → Assignments applies it
-  to a machine. Reports → 發佈與指派 is explicitly read-only and links back to both
+  to a machine. Reports → Published and assigned is explicitly read-only and links back to both
   task pages. Empty Store/catalog/profile/assignment/operation states point to their
   next available UI action.
 - These are navigation and copy contracts over existing UI/API capabilities; they do
