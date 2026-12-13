@@ -266,3 +266,41 @@ func TestMachineCredentialCLIRefusesContradictoryFlagsBeforeNetwork(t *testing.T
 		}
 	}
 }
+
+// On a monitor-only device the operator API and the CLI refuse rotation with
+// the monitor-only reason and its next step, and still revoke.
+func TestMonitorOnlyDeviceRevokesButDoesNotRotateOverAPIAndCLI(t *testing.T) {
+	f := observedOperatorFixture(t)
+	if _, err := f.store.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?`,
+		f.machine.id); err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/operator/machines/" + f.machine.id
+	rec := operatorCredentialRequest(t, f, http.MethodPost, base+"/credential-rotation-preview", "", "{}")
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "MACHINE_MONITOR_ONLY") ||
+		!strings.Contains(rec.Body.String(), "monitor only") || !strings.Contains(rec.Body.String(), "Managed") {
+		t.Fatalf("API rotation preview status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	server := httptest.NewServer(f.mux)
+	defer server.Close()
+	hubURL, deps := machineHTTPTestDeps(t, server)
+	run := func(args ...string) (string, error) {
+		var out, errOut bytes.Buffer
+		err := runMachineCommandWithDeps(t.Context(), append([]string{"credential", "--hub-url", hubURL, "--machine", f.machine.id}, args...),
+			&out, &errOut, deps)
+		return out.String(), err
+	}
+	if _, err := run("--rotate", "--preview"); err == nil || !strings.Contains(err.Error(), "MACHINE_MONITOR_ONLY") ||
+		!strings.Contains(err.Error(), "monitor only") {
+		t.Fatalf("CLI rotation preview err=%v", err)
+	}
+	if _, err := run("--rotate", "--reason", "quarterly hygiene"); err == nil || !strings.Contains(err.Error(), "MACHINE_MONITOR_ONLY") {
+		t.Fatalf("CLI rotation err=%v", err)
+	}
+	out, err := run("--revoke", "--reason", "lost laptop", "--confirm-name", "cnode-operator", "--json")
+	var result operatorclient.AgentCredentialResult
+	if err != nil || json.Unmarshal([]byte(out), &result) != nil || result.State != store.AgentCredentialRevoked {
+		t.Fatalf("CLI revoke out=%q err=%v", out, err)
+	}
+}
