@@ -267,7 +267,11 @@ Schedule tools: `schedule_list`, `schedule_get` (view),
 `schedule_set_enabled_preview` / `schedule_set_enabled_apply`, and
 `schedule_run_now` (operate for read scripts; admin for write scripts).
 Apply requires the matching preview digest, idempotency key, and current
-`expected_revision`; use zero for a new schedule. Cron is five-field numeric,
+`expected_revision`; use zero for a new schedule. `schedule_run_now` takes an
+idempotency key and the `expected_revision` read from `schedule_get`: without
+it the Hub answers 428 `PRECONDITION_REQUIRED`, and if the schedule changed
+since it answers 412 `PRECONDITION_FAILED`, queues nothing and audits the
+refusal. Cron is five-field numeric,
 evaluated in optional `tz` (IANA location; omitted means `UTC`), with a
 five-minute minimum. Missed runs are discarded, overlaps are audited and skipped.
 A changed catalog hash pauses the schedule until an upsert approves the new hash.

@@ -20,7 +20,7 @@ func (f *fakeScheduleHub) ScheduleManage(context.Context, store.ScheduleRequest,
 	f.callsSchedule++
 	return store.ScheduleResult{}, nil
 }
-func (f *fakeScheduleHub) ScheduleRunNow(context.Context, string, string) (any, error) {
+func (f *fakeScheduleHub) ScheduleRunNow(context.Context, string, string, int64) (any, error) {
 	f.callsSchedule++
 	return nil, nil
 }
@@ -37,8 +37,11 @@ func TestScheduleTools(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	if _, e := s.Call(context.Background(), "schedule_run_now", json.RawMessage(`{"id":"s-1"}`)); e == nil || f.callsSchedule != 0 {
+	if _, e := s.Call(context.Background(), "schedule_run_now", json.RawMessage(`{"id":"s-1","expected_revision":1}`)); e == nil || f.callsSchedule != 0 {
 		t.Fatal("manual run missing key called Hub")
+	}
+	if _, e := s.Call(context.Background(), "schedule_run_now", json.RawMessage(`{"id":"s-1","idempotency_key":"run-key"}`)); e == nil || f.callsSchedule != 0 {
+		t.Fatal("manual run missing reviewed revision called Hub")
 	}
 	if _, e := s.Call(context.Background(), "schedule_job_cancel", json.RawMessage(`{"job_id":"j-1","reason":"machine offline"}`)); e == nil || f.callsSchedule != 0 {
 		t.Fatal("cancel missing key called Hub")

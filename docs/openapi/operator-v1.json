@@ -20527,6 +20527,7 @@
     },
     "/v1/operator/schedules/{id}/run-now": {
       "post": {
+        "description": "expected_revision must be the revision read from GET /v1/operator/schedules/{id}. Without it the run returns 428 PRECONDITION_REQUIRED; if the schedule changed since, 412 PRECONDITION_FAILED. Neither queues a job, both are audited, and a refused key can be retried with the current revision.",
         "operationId": "runScheduleNow",
         "parameters": [
           {
@@ -20548,12 +20549,16 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer"
+                  }
+                },
                 "type": "object"
               }
             }
           },
-          "description": "An empty JSON object.",
+          "description": "The schedule revision the caller reviewed.",
           "required": true
         },
         "responses": {

@@ -587,13 +587,11 @@ var safeWritePending = map[string]string{
 	"POST /readiness":                             "fleet readiness profile; audited, but no key and no revision",
 	"POST /signins/notifications":                 "sign-in notification channel setting; no key and no revision",
 	"POST /tenant/certificates":                   "certificate monitors; revision and audit, but no key",
-	"POST /tenant/schedules/{id}/run-now":         "keyed and audited, but no schedule revision bound",
 	"POST /v1/operator/certificates":              "certificate monitors; audited, but no Idempotency-Key",
 	"PUT /v1/operator/certificates/{id}":          "certificate monitors; revision and audit, but no Idempotency-Key",
 	"DELETE /v1/operator/certificates/{id}":       "certificate monitors; revision and audit, but no Idempotency-Key",
 	"POST /v1/operator/certificates/{id}/probe":   "certificate monitors; revision and audit, but no Idempotency-Key",
 	"POST /v1/operator/schedule-jobs/{id}/cancel": "keyed and audited, but no job revision bound",
-	"POST /v1/operator/schedules/{id}/run-now":    "keyed and audited, but no schedule revision bound",
 }
 
 // safeWritePreviewWrites names the preview routes whose handler reaches a

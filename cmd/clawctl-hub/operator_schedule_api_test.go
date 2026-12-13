@@ -90,7 +90,23 @@ func TestOperatorScheduleAPI(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatalf("view %d", w.Code)
 	}
-	rec = diagnosticOperatorRequest(t, f.mux, "/v1/operator/schedules/"+result.Schedule.ID+"/run-now", "manual-api", `{}`)
+	runPath := "/v1/operator/schedules/" + result.Schedule.ID + "/run-now"
+	current := fmt.Sprintf(`{"expected_revision":%d}`, disabled.Schedule.Revision)
+	for _, refused := range []struct {
+		body   string
+		status int
+		code   string
+	}{
+		{`{}`, 428, store.OperatorCodePreconditionRequired},
+		{fmt.Sprintf(`{"expected_revision":%d}`, disabled.Schedule.Revision-1), 412, store.OperatorCodePreconditionFailed},
+	} {
+		rec = diagnosticOperatorRequest(t, f.mux, runPath, "manual-api", refused.body)
+		var apiErr model.APIError
+		if rec.Code != refused.status || json.Unmarshal(rec.Body.Bytes(), &apiErr) != nil || apiErr.Code != refused.code {
+			t.Fatalf("run-now %s: %d %s", refused.body, rec.Code, rec.Body.String())
+		}
+	}
+	rec = diagnosticOperatorRequest(t, f.mux, runPath, "manual-api", current)
 	if rec.Code != 200 {
 		t.Fatalf("run-now %d %s", rec.Code, rec.Body.String())
 	}
@@ -98,7 +114,7 @@ func TestOperatorScheduleAPI(t *testing.T) {
 	if e := json.Unmarshal(rec.Body.Bytes(), &run); e != nil || len(run.JobIDs) != 1 {
 		t.Fatalf("run shape %+v %v", run, e)
 	}
-	rec = diagnosticOperatorRequest(t, f.mux, "/v1/operator/schedules/"+result.Schedule.ID+"/run-now", "manual-api", `{}`)
+	rec = diagnosticOperatorRequest(t, f.mux, runPath, "manual-api", current)
 	if rec.Code != 200 {
 		t.Fatalf("duplicate run %d", rec.Code)
 	}
@@ -178,7 +194,7 @@ func TestScheduleMissingRunNowAuditsActor(t *testing.T) {
 	f := observedOperatorFixture(t)
 	h := &hub{store: f.store}
 	id, key := "missing-schedule", "missing-manual-key"
-	req := verifiedOperatorRequest(httptest.NewRequest(http.MethodPost, "/v1/operator/schedules/"+id+"/run-now", strings.NewReader(`{}`)), operatorauth.Operate)
+	req := verifiedOperatorRequest(httptest.NewRequest(http.MethodPost, "/v1/operator/schedules/"+id+"/run-now", strings.NewReader(`{"expected_revision":1}`)), operatorauth.Operate)
 	req.SetPathValue("id", id)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", key)

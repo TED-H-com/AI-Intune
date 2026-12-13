@@ -129,11 +129,11 @@ func TestDiskSafeScheduleTemplateAndGating(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.ConfigureDiskOpsV2Writes(false)
-	if _, err = s.ScheduleRunNow(out.Schedule.ID, "run-disabled", diskAdmin()); err == nil {
+	if _, err = s.ScheduleRunNow(out.Schedule.ID, "run-disabled", reviewedRevision(out.Schedule.Revision), diskAdmin()); err == nil {
 		t.Fatal("scheduled job bypassed writes flag")
 	}
 	s.ConfigureDiskOpsV2Writes(true)
-	jobs, err := s.ScheduleRunNow(out.Schedule.ID, "run-enabled", diskAdmin())
+	jobs, err := s.ScheduleRunNow(out.Schedule.ID, "run-enabled", reviewedRevision(out.Schedule.Revision), diskAdmin())
 	if err != nil || len(jobs.JobIDs) != 1 {
 		t.Fatal("run enabled", err)
 	}

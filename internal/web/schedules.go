@@ -104,6 +104,8 @@ func (s *Server) scheduleError(w http.ResponseWriter, r *http.Request, err error
 var scheduleRefusalTexts = map[string]localizedText{
 	"OFFLINE_ALERT_INVALID":                 localized("schedules.offline.refusal.range"),
 	store.OperatorCodeSettingPolicyConflict: localized("schedules.offline.refusal.change"),
+	store.OperatorCodePreconditionFailed:    localized("schedules.refusal.run_changed"),
+	store.OperatorCodePreconditionRequired:  localized("schedules.refusal.run_revision"),
 }
 
 // scheduleModeText names a catalog script's execution mode. A mode this Hub
@@ -498,7 +500,7 @@ func (s *Server) scheduleRunNow(w http.ResponseWriter, r *http.Request) {
 	if !s.scheduleAllowed(w, r, true) {
 		return
 	}
-	if !diskOpsForm(w, r, "confirm", "idempotency_key", "password", "code") {
+	if !diskOpsForm(w, r, "confirm", "idempotency_key", "expected_revision", "password", "code") {
 		s.scheduleBad(w, r)
 		return
 	}
@@ -518,10 +520,16 @@ func (s *Server) scheduleRunNow(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Request key", err)
 			return
 		}
-		s.scheduleRender(w, r, http.StatusOK, "schedule_preview.html", &schedulePage{Confirm: true, RunNow: true, Edit: store.ScheduleRequest{ID: id, Name: v.Name}, Key: key})
+		s.scheduleRender(w, r, http.StatusOK, "schedule_preview.html", &schedulePage{Confirm: true, RunNow: true, Edit: store.ScheduleRequest{ID: id, Name: v.Name, ExpectedRevision: v.Revision}, Key: key})
 		return
 	}
-	out, err := s.operator.ScheduleRunNow(id, r.PostForm.Get("idempotency_key"), actor)
+	// The review page carries the revision the operator saw; a missing or
+	// malformed one reaches the Store as absent and is refused there.
+	var req store.ScheduleRunNowRequest
+	if revision, err := strconv.ParseInt(r.PostForm.Get("expected_revision"), 10, 64); err == nil {
+		req.ExpectedRevision = &revision
+	}
+	out, err := s.operator.ScheduleRunNow(id, r.PostForm.Get("idempotency_key"), req, actor)
 	if err != nil {
 		s.scheduleError(w, r, err)
 		return
