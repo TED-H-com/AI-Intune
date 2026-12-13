@@ -17,7 +17,7 @@ CLI 與後端服務代號 `clawctl`。
 
 1. **所有 operator 功能與 API 都要有 UI。** CLI 保留給 automation、診斷與 break-glass，不得形成永久的 CLI-only 正常流程。
 2. **介面要像 Intune 一樣一目了然。** 先看 fleet headline，再從 Devices、Apps、Endpoint security、Agents、Reports、Tenant administration 與 Troubleshooting + support 往下鑽；數字必須能點到機器與證據。
-3. **盡量貼著上游走。** 通用 inventory、execution、workflow、credential 與 RBAC 的目標是交給 AWX/AAP 等上游；AWX/AAP adapter 尚未實作，是 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md#7-現況與實作順序) 實作順序的第 4 步。只有 desired state、AI agent 健康語意、promotion policy、雙觀測關聯與 verdict 由 clawctl 自己寫。
+3. **盡量貼著上游走。** 通用 inventory、execution、workflow、credential 與 RBAC 的目標是交給 AWX/AAP 等上游；AWX/AAP adapter 尚未實作，是 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order) 實作順序的第 4 步。只有 desired state、AI agent 健康語意、promotion policy、雙觀測關聯與 verdict 由 clawctl 自己寫。
 
 API、CLI 與雙端驗證的正式邊界見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
 
