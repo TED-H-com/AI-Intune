@@ -1486,8 +1486,16 @@ days past expiry are pruned lazily on start/list, without changing ledger retent
 `POST /machines/{id}/disks/approve` and `POST /machines/{id}/disks/cancel`
 are human Admin browser forms with fresh MFA, CSRF checks and atomic audit rows.
 The machine Disks panel is the write surface; there is no operator JSON write
-or MCP write. `GET /v1/operator/machines/{id}/disks` requires human View and
-returns `{devices: [...], jobs: [{job, state, created_at, result}]}`; read-only
+or MCP write. Approve without `confirm=yes` returns the review page with a
+`preview_digest` over the disk identity and setup, and an `idempotency_key`.
+Approve with `confirm=yes` requires both: a missing key is 400, a missing digest
+428, a changed disk or setup 412, an active job for the disk 400, and the same
+key with a different setup 409. Cancel takes `job_id`, the job's `digest` as
+`preview_digest`, and an `idempotency_key`; a job that changed state after it
+was read is 412. A repeated form is a replay (header `Idempotency-Replayed`),
+and every refusal is audited with outcome `failed`.
+`GET /v1/operator/machines/{id}/disks` requires human View and
+returns `{devices: [...], jobs: [{job, state, created_at, result, digest}]}`; read-only
 MCP `machine_disks` requires `machine_id` and exposes the same read through the
 strict operator client. These three routes are service-token ineligible.
 
