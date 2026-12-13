@@ -54,7 +54,9 @@ type DeploymentPlan struct {
 // Plan 建出建立 deployment 時要凍結的成員快照；不讀 DB、不看真實時鐘。
 func Plan(members []MachineFacts, engines string, batchSize int) DeploymentPlan {
 	if batchSize <= 0 {
-		batchSize = 5 // docs/SPEC.md §9 風險 2：預設 batch_size=5。
+		// docs/SPEC.md: an omitted batch_size means one device per batch,
+		// as operator.DefaultDeploymentBatchSize also says.
+		batchSize = 1
 	}
 	sorted := append([]MachineFacts(nil), members...)
 	sort.Slice(sorted, func(i, j int) bool {
