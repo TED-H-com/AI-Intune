@@ -32,29 +32,48 @@ func TestCertificatesHumanWorkflow(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Add the first endpoint") || !strings.Contains(w.Body.String(), "</html>") {
 		t.Fatalf("empty UI: %d %s", w.Code, w.Body.String())
 	}
+	saveKey := diskWebHidden(t, w.Body.String(), "idempotency_key").Get("idempotency_key")
+	if !strings.HasPrefix(saveKey, "web-certificate") {
+		t.Fatalf("add form key %q", saveKey)
+	}
 	v := url.Values{"operation": {"save"}, "endpoint": {"example.test:443"}, "expected": {"example.test www.example.test"}, "owner": {"<script>owner</script>"}, "days": {"30 14 7"}}
-	w = request("POST", "/tenant/certificates", v, true)
-	if w.Code != 303 {
-		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	if w = request("POST", "/tenant/certificates", v, true); w.Code != 400 || !strings.Contains(w.Body.String(), "Reload the page") {
+		t.Fatalf("save without a key: %d %s", w.Code, w.Body.String())
+	}
+	v.Set("idempotency_key", saveKey)
+	for i := 0; i < 2; i++ {
+		w = request("POST", "/tenant/certificates", v, true)
+		if w.Code != 303 || (w.Header().Get("Idempotency-Replayed") == "true") != (i == 1) {
+			t.Fatalf("save attempt %d: %d %s", i, w.Code, w.Body.String())
+		}
 	}
 	items, _ := st.Certificates()
 	if len(items) != 1 {
-		t.Fatal(items)
+		t.Fatal("a repeated save added a second monitor", items)
 	}
 	m := items[0]
 	w = request("GET", "/tenant/certificates?edit="+m.ID, nil, true)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Edit monitor") || strings.Contains(w.Body.String(), "<script>owner") {
 		t.Fatal("edit or escaping failed")
 	}
+	if strings.Count(w.Body.String(), `name="idempotency_key" value="web-certificate`) != 2 {
+		t.Fatal("the row form and the edit form each need their own key")
+	}
 	v.Set("id", m.ID)
 	v.Set("revision", strconv.FormatInt(m.Revision, 10))
 	v.Set("notes", "Renew with example team")
+	v.Set("idempotency_key", "web-edit-1")
 	if w = request("POST", "/tenant/certificates", v, true); w.Code != 303 {
 		t.Fatal(w.Code)
 	}
+	// The same edit form sent again with a fresh key is now a revision behind.
+	v.Set("idempotency_key", "web-edit-stale")
+	if w = request("POST", "/tenant/certificates", v, true); w.Code != 409 || !strings.Contains(w.Body.String(), "This monitor changed after the page was loaded.") {
+		t.Fatalf("stale edit: %d %s", w.Code, w.Body.String())
+	}
 	items, _ = st.Certificates()
 	m = items[0]
-	v = url.Values{"id": {m.ID}, "revision": {strconv.FormatInt(m.Revision, 10)}, "operation": {"probe"}}
+	v = url.Values{"id": {m.ID}, "revision": {strconv.FormatInt(m.Revision, 10)}, "operation": {"probe"}, "idempotency_key": {"web-probe-1"}}
 	if w = request("POST", "/tenant/certificates", v, false); w.Code != 403 {
 		t.Fatal("viewer mutated", w.Code)
 	}
@@ -64,6 +83,7 @@ func TestCertificatesHumanWorkflow(t *testing.T) {
 	items, _ = st.Certificates()
 	v.Set("revision", strconv.FormatInt(items[0].Revision, 10))
 	v.Set("operation", "delete")
+	v.Set("idempotency_key", "web-delete-1")
 	if w = request("POST", "/tenant/certificates", v, true); w.Code != 303 {
 		t.Fatal(w.Code)
 	}

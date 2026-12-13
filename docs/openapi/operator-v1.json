@@ -732,6 +732,31 @@
         ],
         "type": "object"
       },
+      "CertificateWriteResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "deleted",
+          "replayed"
+        ],
+        "type": "object"
+      },
       "ChangeListResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -11868,7 +11893,13 @@
         "x-clawctl-service-token": "allowed"
       },
       "post": {
+        "description": "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer.",
         "operationId": "createCertificateMonitor",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11904,7 +11935,7 @@
               }
             }
           },
-          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected. revision is ignored.",
           "required": true
         },
         "responses": {
@@ -11912,21 +11943,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/CertificateWriteResult"
                 }
               }
             },
-            "description": "The requested data."
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -11948,6 +11974,7 @@
     },
     "/v1/operator/certificates/{id}": {
       "delete": {
+        "description": "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer.",
         "operationId": "deleteCertificateMonitor",
         "parameters": [
           {
@@ -11959,6 +11986,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -12004,21 +12034,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/CertificateWriteResult"
                 }
               }
             },
-            "description": "The requested data."
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -12083,6 +12108,7 @@
         "x-clawctl-service-token": "allowed"
       },
       "put": {
+        "description": "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer.",
         "operationId": "updateCertificateMonitor",
         "parameters": [
           {
@@ -12094,6 +12120,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -12139,21 +12168,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/CertificateWriteResult"
                 }
               }
             },
-            "description": "The requested data."
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -12175,6 +12199,7 @@
     },
     "/v1/operator/certificates/{id}/probe": {
       "post": {
+        "description": "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer.",
         "operationId": "probeCertificateMonitorNow",
         "parameters": [
           {
@@ -12186,6 +12211,9 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -12231,21 +12259,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/CertificateWriteResult"
                 }
               }
             },
-            "description": "The requested data."
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"

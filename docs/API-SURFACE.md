@@ -1287,9 +1287,15 @@ Create/replace body (replace also requires `revision`):
 credentials. Expected names are concrete DNS names/IPs, not wildcard patterns.
 `days` defaults to 30/14/7, accepts 1–10 thresholds between 1 and 3650, and reports
 the smallest applicable threshold. Limits: 200 monitors, 64 expected names,
-200 owner bytes, 2000 notes bytes. Mutations return `{id: "…"}`;
-invalid fields, missing/stale revisions or exhausted inventory return 400;
-missing single reads return 404. Unsupported queries/unknown JSON fields are
+200 owner bytes, 2000 notes bytes. Every write needs an `Idempotency-Key`
+header and returns `{id, revision, deleted, replayed}` with 200; a retried key
+repeats its first answer (with `Idempotency-Replayed: true`), and the same key
+with another body is 409 `IDEMPOTENCY_CONFLICT`. A missing revision is 428
+`PRECONDITION_REQUIRED`, an older one 409 `REVISION_CONFLICT`, an unknown monitor
+404 `CERTIFICATE_NOT_FOUND`, invalid fields 400 `CERTIFICATE_INVALID` and a
+Hub at 200 monitors 409 `CERTIFICATE_LIMIT`. Every outcome, refusals included,
+is audited in the same transaction as the change. Missing single reads return
+404. Unsupported queries/unknown JSON fields are
 rejected. These writes are human-only; service tokens can receive explicitly
 granted read routes. MCP tools `certificate_list` and `certificate_get` use those
 reads. Notes, issuer and certificate names are free text, **not secret-scanned**;

@@ -33,11 +33,9 @@ type openAPIItems[T any] struct {
 }
 
 func operatorOpenAPIOperations() []openAPIOperation {
-	idOnly := struct {
-		ID string `json:"id"`
-	}{}
 	window := queryEnum("window", "Summary window.", "24h", "7d")
 	certificateBody := "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected."
+	certificateWrites := "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer."
 	return []openAPIOperation{
 		// Machines.
 		{Pattern: "GET /v1/operator/machines", Summary: "List machines", Response: operator.MachineListResult{}, Full: true,
@@ -346,13 +344,14 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		// Certificate monitors.
 		{Pattern: "GET /v1/operator/certificates", Summary: "List certificate monitors", Response: openAPIItems[certificates.Status]{}},
 		{Pattern: "GET /v1/operator/certificates/{id}", Summary: "Get a certificate monitor", Response: certificates.Status{}},
-		{Pattern: "POST /v1/operator/certificates", Summary: "Create a certificate monitor", Body: certificateWriteBody{}, BodyDescription: certificateBody, Response: idOnly},
+		{Pattern: "POST /v1/operator/certificates", Summary: "Create a certificate monitor", Body: certificateWriteBody{}, BodyDescription: certificateBody + " revision is ignored.",
+			Description: certificateWrites, Response: store.CertificateWriteResult{}, Success: successApply200},
 		{Pattern: "PUT /v1/operator/certificates/{id}", Summary: "Update a certificate monitor", Body: certificateWriteBody{},
-			BodyDescription: certificateBody + " revision must match the stored monitor.", Response: idOnly},
+			BodyDescription: certificateBody + " revision must match the stored monitor.", Description: certificateWrites, Response: store.CertificateWriteResult{}, Success: successApply200},
 		{Pattern: "DELETE /v1/operator/certificates/{id}", Summary: "Delete a certificate monitor", Body: certificateWriteBody{},
-			BodyDescription: certificateBody + " Only revision is read; it must match the stored monitor.", Response: idOnly},
+			BodyDescription: certificateBody + " Only revision is read; it must match the stored monitor.", Description: certificateWrites, Response: store.CertificateWriteResult{}, Success: successApply200},
 		{Pattern: "POST /v1/operator/certificates/{id}/probe", Summary: "Probe a certificate monitor now", Body: certificateWriteBody{},
-			BodyDescription: certificateBody + " Only revision is read; it must match the stored monitor.", Response: idOnly},
+			BodyDescription: certificateBody + " Only revision is read; it must match the stored monitor.", Description: certificateWrites, Response: store.CertificateWriteResult{}, Success: successApply200},
 
 		// Channels and secrets.
 		{Pattern: "GET /v1/operator/channels", Summary: "List notification channels", Response: struct {

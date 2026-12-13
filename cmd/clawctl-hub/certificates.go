@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/TED-H-com/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
 	"strings"
 	"sync"
@@ -161,21 +162,27 @@ func (h *hub) handleCertificates(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, rejection.Status, rejection.Code, rejection.Detail)
 		return
 	}
-	c := certificates.Config{Endpoint: req.Endpoint, Expected: req.Expected, Owner: req.Owner, Notes: req.Notes, Days: req.Days}
-	var err error
-	switch {
-	case r.Method == "DELETE":
-		err = h.retentionOperator().CertificateDelete(id, req.Revision, operatorActor(r))
-	case strings.HasSuffix(r.URL.Path, "/probe"):
-		err = h.retentionOperator().CertificateProbe(id, req.Revision, operatorActor(r))
-	default:
-		if err = c.Validate(); err == nil {
-			id, err = h.retentionOperator().CertificateSave(id, req.Revision, c, operatorActor(r))
-		}
+	write := store.CertificateWriteRequest{
+		ID: id, Revision: req.Revision, IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		Config: certificates.Config{Endpoint: req.Endpoint, Expected: req.Expected, Owner: req.Owner, Notes: req.Notes, Days: req.Days},
 	}
+	switch {
+	case r.Method == http.MethodDelete:
+		write.Operation = "delete"
+	case strings.HasSuffix(r.URL.Path, "/probe"):
+		write.Operation = "probe"
+	case r.Method == http.MethodPut:
+		write.Operation = "update"
+	default:
+		write.Operation = "create"
+	}
+	out, err := h.retentionOperator().CertificateWrite(write, operatorActor(r))
 	if err != nil {
-		writeErr(w, 400, "INVALID_MONITOR", "invalid fields or monitor revision; reload before retrying")
+		writeSettingErr(w, "certificate monitor "+write.Operation, err)
 		return
 	}
-	writeJSON(w, 200, map[string]string{"id": id})
+	if out.Replayed {
+		w.Header().Set("Idempotency-Replayed", "true")
+	}
+	writeJSON(w, http.StatusOK, out)
 }

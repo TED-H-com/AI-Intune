@@ -33,7 +33,8 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeSettingPolicyNotFound,
 		store.OperatorCodeCompliancePolicyNotFound,
 		store.OperatorCodeMaintenanceNotFound,
-		store.OperatorCodeScheduleJobNotFound:
+		store.OperatorCodeScheduleJobNotFound,
+		store.OperatorCodeCertificateNotFound:
 		status = http.StatusNotFound
 	case "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
 		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
@@ -73,6 +74,10 @@ func HTTPError(err error) (status int, code, detail string) {
 	case store.OperatorCodeMaintenancePreviewStale:
 		status = http.StatusPreconditionFailed
 	case store.OperatorCodeRetentionNothingToPrune:
+		status = http.StatusConflict
+	// The monitor limit is a fact about this Hub, not a malformed body: the
+	// same request succeeds once another monitor is removed.
+	case store.OperatorCodeCertificateLimit:
 		status = http.StatusConflict
 	// 到註冊上限是機隊現在的事實，不是送錯的 request：同一份 body 在退役一台、
 	// 或把上限調高之後就會成立。回 400 會叫呼叫端去改一個沒有錯的 body。
