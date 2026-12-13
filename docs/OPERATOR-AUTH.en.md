@@ -88,7 +88,7 @@ The keys do not imply each other. `admin` does not include `operate` or `view`. 
 - `operate` covers Connect BAT, opening and using a terminal, deployment Continue and Retry, skipping a failed batch, diagnostic jobs, and assigning a verifier to a job.
 - `admin` covers enrollment tickets, enrollment limits, channel assignment, machine lifecycle, registry renames and notes, settings and compliance policies, retention pruning, artifact fetch, Store packages, profiles and their assignments, deployment Create and Abandon, verifier registration and revocation, and the disk-clean rollout.
 
-The Hub checks its route manifest against the registered routes at startup, in both directions. A route without a classification, a policy for a route that does not exist, a duplicate, or an invalid class stops the Hub from starting. Routes that bypass the operator boundary have their own manifest, and the two manifests cannot overlap. Those routes are the machine and verifier transports, `/healthz`, `/version`, the public account routes, and an opt-in signed chat webhook with its own provider authentication, described in [CHANNELS.md](CHANNELS.md). The exact route table and counts are in [section 2 of the Chinese contract](OPERATOR-AUTH.md#2-三個-capability-不做隱含繼承). A test compares those counts with the code.
+The Hub checks its route manifest against the registered routes at startup, in both directions. A route without a classification, a policy for a route that does not exist, a duplicate, or an invalid class stops the Hub from starting. Routes that bypass the operator boundary have their own manifest, and the two manifests cannot overlap. Those routes are the machine and verifier transports, `/healthz`, `/version`, the public account routes, and an opt-in signed chat webhook with its own provider authentication, described in [CHANNELS.md](CHANNELS.md). The exact route table and counts are in [section 2 of the full contract](OPERATOR-AUTH.md#2-the-three-capabilities-do-not-imply-each-other). A test compares those counts with the code.
 
 ## Local accounts, MFA, and lockout
 
@@ -218,7 +218,7 @@ Save the policy before you change the binary. `/healthz` can be green while ever
 6. From an authorized device, confirm that the top bar shows your login, your device, and `view,operate,admin`.
 7. Test with an identity that can reach the port but lacks the capability, and confirm a 403. Confirm that a cross-site write changes nothing.
 
-Section 6 of [OPERATOR-AUTH.md](OPERATOR-AUTH.md#6-上線順序與實測) records the measurements from the live rollouts.
+Section 6 of [OPERATOR-AUTH.md](OPERATOR-AUTH.md#6-rollout-order-and-measured-results) records the measurements from the live rollouts.
 
 ## Known limits
 

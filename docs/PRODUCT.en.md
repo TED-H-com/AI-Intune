@@ -1,6 +1,6 @@
 # Product overview: AI-Intune
 
-This document says what AI-Intune is, who it is for, and what success looks like. The technical design is in [SPEC.md](SPEC.md), which is in Traditional Chinese. The Chinese original of this overview is [PRODUCT.md](PRODUCT.md). Section numbers match, so a reference such as "PRODUCT.md §5.5" or "Foundation 2" points to the same section in both files.
+This document says what AI-Intune is, who it is for, and what success looks like. The technical design is in [SPEC.md](SPEC.md). The Chinese original of this overview is [PRODUCT.md](PRODUCT.md). Section numbers match, so a reference such as "PRODUCT.md §5.5" or "Foundation 2" points to the same section in both files.
 
 ## 1. In one sentence
 
@@ -12,9 +12,9 @@ The CLI and backend services use the code name `clawctl`.
 
 1. **Every operator function and API has a UI.** The CLI exists for automation, diagnostics, and break-glass recovery. No normal workflow may stay CLI-only. The [API surface](API-SURFACE.md) marks the routes that have no UI yet.
 2. **The console reads like Intune.** You start from a fleet headline, then drill down through Devices, Apps, Endpoint security, Agents, Reports, Tenant administration, and Troubleshooting + support. Every number links to machines and evidence.
-3. **Stay close to upstream tools.** The goal is to hand generic inventory, execution, workflow, credentials, and RBAC to upstream systems such as AWX or Ansible Automation Platform. That adapter does not exist yet. It is step 4 of the implementation order in the [control-plane contract](CONTROL-PLANE-CONTRACT.md#7-現況與實作順序). AI-Intune writes only desired state, AI agent health semantics, promotion policy, the correlation of the two observations, and the verdict.
+3. **Stay close to upstream tools.** The goal is to hand generic inventory, execution, workflow, credentials, and RBAC to upstream systems such as AWX or Ansible Automation Platform. That adapter does not exist yet. It is step 4 of the implementation order in the [control-plane contract](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order). AI-Intune writes only desired state, AI agent health semantics, promotion policy, the correlation of the two observations, and the verdict.
 
-The formal boundaries of the API, the CLI, and two-sided verification are in the [control-plane contract](CONTROL-PLANE-CONTRACT.md), which is in Traditional Chinese.
+The formal boundaries of the API, the CLI, and two-sided verification are in the [control-plane contract](CONTROL-PLANE-CONTRACT.md).
 
 ## 2. Whose problem this is
 
@@ -171,7 +171,7 @@ Those three questions are this user's whole problem.
 
 The strategy is to borrow capabilities and draw the boundary ourselves. systemd, launchd, or Task Scheduler keeps the process running. Tailscale or public HTTPS carries the network. SQLite stores the ledger, and Prometheus collects metrics. AI-Intune does not rewrite any of these. Nobody had defined what "healthy", "succeeded", and "evidence" mean for an AI agent, and that layer is the one thing this project writes.
 
-The integration tradeoffs are in [SPEC.md §7](SPEC.md#7-開源整合決策).
+The integration tradeoffs are in [SPEC.md §7](SPEC.md#7-open-source-integration-decisions).
 
 ## 7. What Intune taught us
 

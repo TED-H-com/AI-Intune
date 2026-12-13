@@ -1,6 +1,8 @@
-# Operator identity, permissions, and browser boundary (Operator 身分、權限與瀏覽器邊界)
+# Operator identity, permissions, and browser boundary
 
-English readers: start with the [security model in English](OPERATOR-AUTH.en.md). This file is the full contract. Sections 1 to 6 are in Traditional Chinese, and the other sections are in English.
+A Traditional Chinese original from 2026-12-12 is kept in [OPERATOR-AUTH.zh-TW.md](OPERATOR-AUTH.zh-TW.md); this English document is the current one.
+
+For a shorter overview, start with the [security model](OPERATOR-AUTH.en.md). This file is the full contract.
 
 ## Auth modes
 
@@ -82,76 +84,54 @@ Open `http://<tailscale-ip>:<port>/` in a web browser from a device on your tail
   - **HTTP 503 Service Unavailable (`AUTH_SOURCE_UNAVAILABLE`)**: Tailscale LocalAPI is unreachable, `tailscaled` is not in the `Running` state, or the installed `tailscaled` version is older than `1.100.0`. Check `journalctl -u tailscaled` and ensure LocalAPI socket access is available.
   - **HTTP 503 Service Unavailable (`AUTH_CONFIGURATION_INVALID`)**: The Hub's configured destination IP does not match any Tailscale IP currently assigned to the host.
 
-The sections below (Traditional Chinese) are the full contract and the test-pinned route tallies.
+The sections below are the full contract and the test-pinned route tallies.
 
 ---
 
-> 下列「不另做帳號、密碼、cookie session」及 Tailscale 身分契約適用於 `tailscale` 模式；本機帳號＋公開 HTTPS 請見 [Autopilot（英文）](AUTOPILOT.md)。
+> The text below says that clawctl has no accounts, passwords, or cookie sessions of its own. That statement and the Tailscale identity contract apply to `tailscale` mode. For local accounts with public HTTPS, see [Autopilot](AUTOPILOT.md).
 
-> **Status / 狀態（2026-09-07 21:58Z）：Live / 已推 live。** Tailscale grant, Hub env,
+> **Status (2026-09-07 21:58Z): Live.** Tailscale grant, Hub env,
 > deterministic CLI discovery, writer fence, and `88fb5ff` enroll-token slice are live; the boundary
 > in this document is the formal operator plane contract.
-> （Tailscale grant、Hub env、deterministic CLI discovery、writer fence 與 `88fb5ff` enroll-token slice 都已上線；本文件的 boundary 現在就是正式 operator plane 契約。）
 
-Jobs、Deployments、Artifacts、Updates 與 Machine Lifecycle routes 沿用這個已上線 boundary；candidate contract 不冒充
-live 驗收。
+Jobs, Deployments, Artifacts, Updates, and Machine Lifecycle routes use this live boundary. A candidate contract does not pass itself off as live acceptance.
 
-`7c3c0bb` 先完成 auth boundary；`bf39c04` 再上線 deterministic CLI discovery、
-process-lifetime writer fence 與 upgrade lock handoff。§6 保留兩次 rollout 的獨立證據，
-不把後一版的驗收倒填到前一版。
+`7c3c0bb` delivered the auth boundary first. `bf39c04` then put deterministic CLI discovery, the process-lifetime writer fence, and the upgrade lock handoff live. §6 keeps separate evidence for the two rollouts and does not backdate the later version's acceptance to the earlier one.
 
-clawctl 不另做一套帳號、密碼、cookie session 或角色資料庫。Hub 的 operator plane
-直接使用 Tailscale 已經維護的 node identity、tailnet user 與 grants app capabilities；
-瀏覽器的 CSRF 防護直接使用 Go 標準庫。這符合本專案的原則：通用能力交給上游，
-clawctl 只保留「哪一條產品操作需要哪一種權限」的語意。
+clawctl has no accounts, passwords, cookie sessions, or role database of its own. The Hub's operator plane uses the node identity, tailnet user, and grants app capabilities that Tailscale already maintains. Browser CSRF protection uses the Go standard library. This follows the project's principle: general capabilities belong upstream, and clawctl keeps only the meaning of which product operation needs which permission.
 
-上游契約：
+Upstream contracts:
 
-- Tailscale grants app capabilities：<https://tailscale.com/docs/features/access-control/grants/grants-app-capabilities>
-- Tailscale grants 語法：<https://tailscale.com/docs/reference/syntax/grants>
-- Go LocalAPI `Client.WhoIsForIP`：<https://pkg.go.dev/tailscale.com/client/local#Client.WhoIsForIP>
-- Go `http.CrossOriginProtection`：<https://pkg.go.dev/net/http#CrossOriginProtection>
+- Tailscale grants app capabilities: <https://tailscale.com/docs/features/access-control/grants/grants-app-capabilities>
+- Tailscale grants syntax: <https://tailscale.com/docs/reference/syntax/grants>
+- Go LocalAPI `Client.WhoIsForIP`: <https://pkg.go.dev/tailscale.com/client/local#Client.WhoIsForIP>
+- Go `http.CrossOriginProtection`: <https://pkg.go.dev/net/http#CrossOriginProtection>
 
-## 1. 證明了什麼，也沒有證明什麼
+## 1. What a check proves and what it does not
 
-每一個匹配已註冊 UI／operator API route 的 request 都先要求 HTTP `Host`
-等於啟動時釘住的 literal Tailscale listener `IP:port`，再用
-`Request.RemoteAddr` 與該 listener IP 呼叫 `WhoIsForIP`。Hub 不讀 `Forwarded`、`X-Forwarded-*`、
-`X-Real-IP`、`Tailscale-*` 或 `Authorization` 來判斷 operator；在目前 direct-tailnet
-拓撲裡，那些都只是 caller 可以自己填的 HTTP bytes。
+Every request that matches a registered UI or operator API route must first have an HTTP `Host` equal to the literal Tailscale listener `IP:port` pinned at startup. The Hub then calls `WhoIsForIP` with `Request.RemoteAddr` and that listener IP. The Hub does not read `Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Tailscale-*`, or `Authorization` to decide who the operator is. In the current direct-tailnet topology, those are only HTTP bytes that the caller can fill in.
 
-`Host` 檢查不是把 header 當身分，而是釘住 server authority：否則已授權
-工作站瀏覽惡意網站時，對方可用 DNS rebinding 使 `evil.example`
-指到 Hub，並送出對惡意網站本身來說合法的 same-origin request。目前
-只接受 literal listener authority；MagicDNS/custom hostname 要等明確 allowlist 實作，
-不從 DNS 或 request header 自動猜。
+The `Host` check does not treat a header as identity. It pins the server authority. Without it, when an authorized workstation browses a malicious site, that site could use DNS rebinding to point `evil.example` at the Hub and send requests that are same-origin for the malicious site itself. Only the literal listener authority is accepted today. MagicDNS and custom hostnames wait for an explicit allowlist, and the Hub does not guess them from DNS or from request headers.
 
-成功判決證明：
+A successful decision proves three things:
 
-1. 來源是 tailscaled 認得的非 tagged node；
-2. 該 node 有明確的 tailnet user profile 與 stable user/node ID；
-3. Tailscale 對這個 source → Hub destination 回傳該 route 要求的 exact app capability。
+1. The source is a node without tags that tailscaled knows.
+2. The node has an explicit tailnet user profile and stable user and node IDs.
+3. For this source and this Hub destination, Tailscale returns the exact app capability that the route requires.
 
-它不證明「此刻坐在鍵盤前的人」剛完成登入或 MFA。若未來需要 Entra Conditional
-Access、fresh MFA、明確 logout 或 browser session，再在 operator plane 前加入
-oauth2-proxy／Entra OIDC；不要把目前的 node-owner assertion 改名成那種保證。
+It does not prove that the person at the keyboard right now just completed sign-in or MFA. If Entra Conditional Access, fresh MFA, explicit logout, or a browser session is needed later, add oauth2-proxy or Entra OIDC in front of the operator plane. Do not rename the current node-owner assertion as that kind of guarantee.
 
-Producer plane 用的是 bearer，而且有兩種：machine bearer 與 verifier bearer。
-兩者是不同表、不同 hash namespace，互相不認：machine bearer 送到 `POST /v1/verifications`
-回 401，verifier bearer 送到 `POST /v1/jobs/{id}/verifications` 也回 401，兩者都不能當
-operator credential。認證失敗一律回同一句話，不透露憑證是未知、已撤銷，還是屬於另一個 plane。
-Verifier credential 在註冊的 fresh response 明文出現一次，之後 list、detail、preview、
-receipt、audit 與 replay 都沒有這個欄位；遺失的唯一復原路徑是撤銷後重建。
+The producer plane uses bearers, and there are two kinds: the machine bearer and the verifier bearer. They live in different tables and different hash namespaces, and neither accepts the other. A machine bearer sent to `POST /v1/verifications` returns 401, and a verifier bearer sent to `POST /v1/jobs/{id}/verifications` also returns 401. Neither can be used as an operator credential. Every authentication failure returns the same message, which does not reveal whether the credential is unknown, revoked, or from another plane. A verifier credential appears in plaintext once, in the fresh registration response. After that, list, detail, preview, receipt, audit, and replay have no such field. The only recovery from a lost credential is to revoke it and register again.
 
-## 2. 三個 capability 不做隱含繼承
+## 2. The three capabilities do not imply each other
 
-必填 prefix 由環境或 flag 明示，例如：
+An environment variable or a flag sets the required prefix explicitly, for example:
 
 ```text
 CLAWCTL_OPERATOR_CAPABILITY_PREFIX=example.com/cap/clawctl
 ```
 
-Hub 只認三個 parameter-free fixed keys：
+The Hub recognizes only three fixed keys, and they take no parameters:
 
 ```text
 example.com/cap/clawctl-view
@@ -159,47 +139,37 @@ example.com/cap/clawctl-operate
 example.com/cap/clawctl-admin
 ```
 
-程式內沒有 `admin ⇒ operate ⇒ view`。需要完整控制台的管理者必須由 Tailscale policy
-明確取得三把 key；這讓 policy 保持 authority，不讓 Hub 重新解釋一個自製 role hierarchy。
+The code has no `admin ⇒ operate ⇒ view`. An administrator who needs the full console must get all three keys explicitly from Tailscale policy. This keeps the policy as the authority, and the Hub does not reinterpret it through a role hierarchy of its own.
 
-目前 route 分類：
+Current route classification:
 
 | Capability | Route |
 |---|---|
-| `view` | Prometheus `GET /metrics`（plain text；沒有 grant 回 403）；所有已註冊的 HTML/CSV `GET`；管理中心導覽語言的同源 form `POST`（唯一歸為 `view` 的 unsafe route）；operator Machines／Jobs／Deployments／Artifacts list/detail、Store packages、Profiles、job evidence、machine evidence、artifact-fetch operation list/detail、Updates／Audit／Changes／Reports 落地頁、每日早報預覽與單機事件時間軸（含 CSV 匯出）、資料揭露面與單機留存量（含 CSV 匯出）／Tailnet／Retention read、註冊上限 read、軟體清查（含 CSV 匯出）、machine-channel、machine-lifecycle、Agent credential state、pending enrollment-ticket metadata 與 verifier registry list/detail、disk-clean summaries `GET` |
-| `operate` | Connect BAT；開啟終端；終端頁；終端連線；deployment Continue/Retry 與 skip failed batch、noop diagnostic 的 Web／JSON preview/apply；派工（指名 verifier 驗某一張工作單）的 Web／JSON preview/apply |
-| `admin` | enroll-ticket create／pending-ticket revoke、Agent credential rotate／revoke 的 Web／JSON preview/apply、註冊上限設定／取消、channel 指派、machine lifecycle、Hub 名冊重新命名／備註、Tailnet ignore、裝置設定原則發佈／指派、裝置合規性原則發佈／指派與 retention prune 的 Web/JSON preview/apply、operator machine-channel `PUT`；artifact fetch、Standard Store package publication、Profile publication／Assignment 與 deployment Create/Abandon 的 Web 與 JSON preview/apply；verifier 註冊與撤銷的 Web（租用戶管理 > 驗證者）與 JSON preview/apply；disk-clean profile、dry-run、canary、continue 與 abandon 的 Web 與 JSON preview/apply（維護頁只讀） |
+| `view` | Prometheus `GET /metrics` (plain text; 403 without a grant); every registered HTML/CSV `GET` except the terminal page, the terminal connection, and the new and edit schedule forms (`operate`), and the account security, user, service-token, secrets, and disk policy pages (`admin`); the same-origin form `POST` that sets the console navigation language (the only unsafe `view` route that a person can call; the legacy `POST /v1/operator/service-tokens/rotate` is also classified `view`, but a person gets 401 and any service token gets 403 `SERVICE_TOKEN_ACTION_FORBIDDEN`); operator Machines, Jobs, Deployments, and Artifacts list and detail, Store packages, Profiles, job evidence, machine evidence, artifact-fetch operation list and detail, the Updates, Audit, Changes, and Reports landing pages, the daily report preview and the device event timeline (with CSV export), the data disclosure page and per-device retained data (with CSV export), Tailnet and Retention reads, the enrollment limit read, the software inventory (with CSV export), machine-channel, machine-lifecycle, Agent credential state, pending enrollment-ticket metadata, verifier registry list and detail, and disk-clean summaries `GET` |
+| `operate` | Connect BAT; opening a terminal; the terminal page; the terminal connection; Web and JSON preview/apply for deployment Continue/Retry, skip failed batch, and the noop diagnostic; Web and JSON preview/apply for verifier assignment (naming a verifier to check one job); schedule create, edit, preview, apply, and run-now on the Web and in JSON, and catalog script-run preview/apply in JSON (a request that names a write-class script, or a schedule that runs one, requires `admin` instead, as does a script run of `disk-deep-report-v1` or a request body over 64 KiB) |
+| `admin` | Web and JSON preview/apply for enroll-ticket create and pending-ticket revoke, Agent credential rotate and revoke, enrollment limit set and remove, channel assignment, machine lifecycle, Hub registry rename and notes, Tailnet ignore, device configuration policy publication and assignment, device compliance policy publication and assignment, and retention prune; the operator machine-channel `PUT`; Web and JSON preview/apply for artifact fetch, Standard Store package publication, Profile publication and Assignment, and deployment Create/Abandon; Web (Tenant administration > Verifiers) and JSON preview/apply for verifier registration and revocation; Web and JSON preview/apply for disk-clean profile, dry-run, canary, continue, and abandon (the maintenance page is read-only) |
 
-此 Tailscale surface 不含另列於 [API-SURFACE.md](API-SURFACE.md) 的 6 條公開 account operations；包含新的 Admin keyed-installer download。
+The rows name route groups. `operatorRoutePolicies` in `cmd/clawctl-hub/operator_boundary.go` holds the complete classification of every route.
 
-另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
+This Tailscale surface excludes the 6 public account operations that [API-SURFACE.md](API-SURFACE.md) lists separately. It includes the new Admin keyed-installer download.
 
-目前 code route manifest 固定為 392 operations：34 條 non-operator，加上 358 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=134`、`operate=34`、`admin=190`，
-其中 `/v1/operator/*` JSON routes 共 169 條、HTML/BFF/CSV/download 共 189 條。這些數字由 route manifest 測試固定，不能靠
-較高 capability 的隱含繼承湊數。
-392-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
+One more non-operator route is the opt-in signed chat webhook `POST /v1/channels/{id}/inbound`, which has its own provider authentication. See [CHANNELS.md](CHANNELS.md).
+
+The code route manifest has 392 operations: 34 non-operator routes and 358 operator routes. The operator manifest's exact capability tally is `view=134`, `operate=34`, and `admin=190`. Of the operator routes, 169 are `/v1/operator/*` JSON routes and 189 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
+The 392-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
 idempotency replay. Expired local sessions use the Hub UI step-up flow.
 
-operator route manifest 與實際註冊清單在 Hub 啟動時做雙向比對。繞過 operator
-boundary 的 34 條 route 也有另一份完整 manifest；兩份不能
-重疊。那 34 條是 29 條 machine transport、2 條 verifier transport、`/healthz`、`/version` 與一條 signed chat webhook；其中
-`POST /v1/verifications`（write schema v2）與 `GET /v1/verification-assignments` 走的是 verifier bearer 而不是 machine
-bearer，manifest 仍把它們歸在 non-operator，因為它們同樣不經 operator boundary。
-Machine plane 的 `/v1/` 第二段必須是 literal 且不能是 `operator`，所以
-`/v1/{plane}/...`、`/v1/{rest...}` 這類可能在 root mux 蓋過 operator API 的 pattern
-會被拒絕。新增 route 卻忘記分類、policy 多出不存在的 route、重複 route 或不合法
-分類都會讓 Hub 拒絕啟動；runtime 仍保留 fail-closed 檢查。
+At startup, the Hub compares the operator route manifest with the routes actually registered, in both directions. The 34 routes that bypass the operator boundary have their own complete manifest, and the two manifests cannot overlap. Those 34 are 29 machine transport routes, 2 verifier transport routes, `/healthz`, `/version`, and one signed chat webhook. Of these, `POST /v1/verifications` (write schema v2) and `GET /v1/verification-assignments` use the verifier bearer instead of the machine bearer. The manifest still classifies them as non-operator, because they also bypass the operator boundary.
+Machine plane routes must have a literal second segment after `/v1/`, and that segment cannot be `operator`. Patterns such as `/v1/{plane}/...` and `/v1/{rest...}`, which could shadow the operator API in the root mux, are therefore rejected. A new route without a classification, a policy for a route that does not exist, a duplicate route, or an invalid classification makes the Hub refuse to start. The runtime still keeps its fail-closed checks.
 
-Error transport 的 `POST /api/v1/machines/{id}/errors` 使用 machine bearer；`GET /api/v1/errors` 與 `GET /api/v1/errors/top` 使用獨立 `errors:read` token。這三條 exact patterns 也歸在 machine transport，不授予 operator authority。
+In the error transport, `POST /api/v1/machines/{id}/errors` uses the machine bearer, and `GET /api/v1/errors` and `GET /api/v1/errors/top` use a separate `errors:read` token. These three exact patterns are also classified as machine transport and grant no operator authority.
 
-## 3. Hub 主機的 Tailscale grant
+## 3. Tailscale grant for the Hub host
 
-在 Tailscale admin console 的 access controls 中，把下列 entry 合併進既有 `grants`
-陣列；不要覆蓋其他 policy：
+In the Tailscale admin console, under access controls, merge the following entry into the existing `grants` array. Do not overwrite the rest of the policy:
 
 ```json
 {
@@ -214,411 +184,204 @@ Error transport 的 `POST /api/v1/machines/{id}/errors` 使用 machine bearer；
 }
 ```
 
-先用 Tailscale policy editor 自己的 validation／test 功能驗證再儲存。這份 grant 同時
-限制 source identity、Hub destination 與 TCP reachability；Hub 再從 `WhoIsForIP`
-取得 destination-scoped app capability 做應用層判決。
+Validate it with the Tailscale policy editor's own validation and test features before you save. This grant limits the source identity, the Hub destination, and TCP reachability together. The Hub then gets the destination-scoped app capability from `WhoIsForIP` and makes the application-level decision.
 
-然後在 Hub 主機的 `~/.config/clawctl/hub.env` 加：
+Then add this line to `~/.config/clawctl/hub.env` on the Hub host:
 
 ```text
 CLAWCTL_OPERATOR_CAPABILITY_PREFIX=example.com/cap/clawctl
 ```
 
-設定檔本身不是 credential，但仍沿用既有 `0600`。`--listen` 必須是明確的 Tailscale
-IP（目前 `100.64.200.2:8787`）；hostname、`0.0.0.0`、LAN/public IP 與 loopback 都會
-在開 DB 之前被拒絕。authority destination 永遠不從 HTTP `Host` 推導。
-`CLAWCTL_PUBLIC_URL` 若仍存在，只能與推導出的
-`http://100.64.200.2:8787` 完全相同（尾斜線除外）；目前沒有 TLS termination 或
-可信 hostname allowlist，另一個 URL 會在開 DB 前被拒絕，不能產生一組 UI 會拒絕的
-早報連結或 enroll 指令。
+The file itself is not a credential, but it keeps the existing `0600` mode. `--listen` must be an explicit Tailscale IP (currently `100.64.200.2:8787`). A hostname, `0.0.0.0`, a LAN or public IP, and loopback are all rejected before the database opens. The authority destination is never derived from the HTTP `Host`. If `CLAWCTL_PUBLIC_URL` is still set, it must equal the derived `http://100.64.200.2:8787` exactly, apart from a trailing slash. There is no TLS termination or trusted hostname allowlist today, so any other URL is rejected before the database opens. It therefore cannot produce a daily report link or an enroll command that the UI would refuse.
 
-Hub 每次授權前也會透過 LocalAPI 確認 tailscaled 至少是 `1.100.0`；
-更舊的 daemon 可能忽略 `dst_ip` 而回傳未限定 destination 的 capability，
-所以一律 fail closed。目前實機是 `1.102.2`。
+Before every authorization, the Hub also confirms through LocalAPI that tailscaled is at least `1.100.0`. An older daemon may ignore `dst_ip` and return capabilities that are not limited to the destination, so the Hub always fails closed. The live machine currently runs `1.102.2`.
 
-### 3.1 CLI discovery 不是另一份 grant
+### 3.1 CLI discovery is not a second grant
 
-上面的 Tailscale grant 是持久 policy，不是每次操作都要 user 重跑一次。每一個 HTTP
-request 由 Hub 向 tailscaled LocalAPI 重驗目前 source／destination／capability；CLI 本身不
-保存 token，也不偽造登入 header。
+The Tailscale grant above is a persistent policy, and the user does not run it again for every operation. For every HTTP request, the Hub checks the current source, destination, and capability again with the tailscaled LocalAPI. The CLI itself stores no token and does not fake a login header.
 
-CLI 要保存的只有同一個 Hub origin。正常順位固定為：
+The only thing the CLI stores is the Hub origin. The normal order is fixed:
 
 1. explicit `--hub-url`
 2. `CLAWCTL_HUB_URL`
 3. `${XDG_CONFIG_HOME:-$HOME/.config}/clawctl/operator.json`
 
-`operator.json` 只有一個欄位：
+`operator.json` has only one field:
 
 ```json
 {"hub_url":"http://100.64.200.2:8787"}
 ```
 
-Fresh `install-hub.sh` 啟動服務後以 operator 首頁 HTTP 200 證明本機 principal 有 `view`，
-再原子寫入這個檔；它不宣稱已驗過 `operate` 或 `admin`。Forward `upgrade-hub.sh` 則在停 live
-Hub 前用 candidate 與 systemd 真正解析出的環境，從同一份 coherent LocalAPI `CapMap` 證明
-`view,operate,admin` 三把獨立 key，才原子寫入。兩者都把 `clawctl` config directory 收斂為
-`0700`，檔案為 `0600`。
+A fresh `install-hub.sh` starts the service and proves with an HTTP 200 from the operator homepage that the local principal has `view`. It then writes this file atomically. It does not claim to have checked `operate` or `admin`. A forward `upgrade-hub.sh` works before it stops the live Hub. It uses the candidate and the environment that systemd actually resolves to prove the three separate keys `view,operate,admin` from one coherent LocalAPI `CapMap`, and only then writes the file atomically. Both scripts set the `clawctl` config directory to `0700` and the file to `0600`.
 
-scripts 與 Go 的 `os.UserConfigDir` 使用同一條規則：`XDG_CONFIG_HOME` 有設定時必須是
-canonical absolute path，operator config 寫到該 root；未設定時才用 `$HOME/.config`。
-這只適用於 operator client discovery；systemd unit 與 `hub.env` 仍固定在
-`$HOME/.config/systemd/user`、`$HOME/.config/clawctl`，不會隨 custom XDG root 搬家。另一台
-operator workstation 只需一次建立同一份檔案，或設定 env；瀏覽器仍直接開 URL，不讀本機
-CLI config。選中的來源如果空白、malformed 或不安全會直接失敗，不能往下猜。`agent.json`
-含 machine bearer，`hub.env` 由 systemd 解析，`CLAWCTL_PUBLIC_URL` 是 server assertion，三者
-都不是 operator discovery authority。
+The scripts and Go's `os.UserConfigDir` use the same rule. When `XDG_CONFIG_HOME` is set, it must be a canonical absolute path, and the operator config is written under that root. Only when it is unset is `$HOME/.config` used. This rule applies only to operator client discovery. The systemd unit and `hub.env` stay at `$HOME/.config/systemd/user` and `$HOME/.config/clawctl`, and they do not move with a custom XDG root. Another operator workstation only needs to create the same file once, or set the environment variable. The browser still opens the URL directly and does not read the local CLI config. If the selected source is empty, malformed, or unsafe, the command fails at once and does not guess further down the list. `agent.json` holds the machine bearer, systemd parses `hub.env`, and `CLAWCTL_PUBLIC_URL` is a server assertion. None of the three is an operator discovery authority.
 
-Client 與 server 共用 strict endpoint parser：目前只接受
-`http://<canonical-literal-Tailscale-IP>:<nonzero-port>`，且沒有 base path、userinfo、query
-或 fragment。CLI 停用 ambient HTTP proxy、拒絕 redirect。Machine mutation client 會把
-machine ID、channel、display name、revision 與 ETag 對回原 request；Machines 與 Jobs read
-client 也 strict decode schema、nested unknown/duplicate/null/trailing body、大小上限與跨欄位
-invariants，不因 HTTP `2xx` 就接受不完整或矛盾的資料。Machines list client 另在 I/O 前驗全部
-filters/cursor，核對 creation ceiling、page order/continuation、global/matched totals、state lower bounds、
-safe projection evidence，並拒絕晚於 `evaluated_at` 的 health evidence。Deployment client 另核對 preview
-schema/policy/canonical lowercase `sha256:` digest、target canonical order、artifact/promotion coherence、control revision、
-retry lineage、fresh/replay status 與 header/body replay evidence。Deployment detail 的獨立證據也走同一條
-規則：每個已開單 target 必須帶八種之一的 verdict，`absent` 必須零列、零 live producer 必須是
-`producer_revoked`，未開單 target 不得帶 verdict，而 deployment 層的 rollup 由 client 自己從 targets
-重算；`release_mismatch`／`release_unreported` 也必須落在固定位置。Job evidence v6 另由 strict client
-重算 `version_reported`／`version_matches_job`，不採信 verifier 的判斷或 stdout。rollup 只要與 targets
-不一致，整個 response 被拒，不會挑其中一邊當答案。
+The client and the server share a strict endpoint parser. Today it accepts only `http://<canonical-literal-Tailscale-IP>:<nonzero-port>`, with no base path, userinfo, query, or fragment. The CLI turns off ambient HTTP proxies and refuses redirects. The machine mutation client checks that the machine ID, channel, display name, revision, and ETag match the original request. The Machines and Jobs read clients also strictly decode the schema, reject nested unknown, duplicate, or null fields and trailing body data, enforce size limits, and check cross-field invariants. They do not accept incomplete or contradictory data just because the HTTP status is `2xx`. Before any I/O, the Machines list client also validates all filters and the cursor. It checks the creation ceiling, page order and continuation, global and matched totals, state lower bounds, and safe projection evidence, and it rejects health evidence later than `evaluated_at`. The Deployment client also checks the preview schema, policy, and canonical lowercase `sha256:` digest, the canonical target order, artifact and promotion coherence, the control revision, retry lineage, fresh and replay status, and header and body replay evidence. Independent evidence in the Deployment detail follows the same rule. Every target with an opened job must carry one of eight verdicts. `absent` must have zero rows, and zero live producers must be `producer_revoked`. A target without an opened job must carry no verdict. The client recomputes the deployment-level rollup from the targets itself. `release_mismatch` and `release_unreported` must also sit in fixed positions. For Job evidence v6, the strict client also recomputes `version_reported` and `version_matches_job` and does not trust the verifier's judgement or stdout. If the rollup disagrees with the targets in any way, the whole response is rejected. The client does not pick one side as the answer.
 
-Machine lifecycle strict client 也會在 I/O 前拒絕非 canonical machine ID、state、revision、digest、
-typed confirmation/reason 與不完整 retry coordinates；response 必須同時符合 machine/state/revision、
-`ETag`、fresh/replay header/body、denominator、credential authentication、pending-ticket redemption、
-retired timestamp、transition event 與 blocker invariants。它不會因為 JSON 可 decode 或 HTTP `2xx` 就
-接受矛盾 receipt。
+Before any I/O, the Machine lifecycle strict client also rejects a non-canonical machine ID, state, revision, digest, typed confirmation or reason, and incomplete retry coordinates. The response must satisfy all of these invariants together: machine, state, and revision; `ETag`; fresh and replay header and body; denominator; credential authentication; pending-ticket redemption; retired timestamp; transition event; and blockers. The client does not accept a contradictory receipt just because the JSON decodes or the HTTP status is `2xx`.
 
-Artifact client 同樣 strict decode nested unknown/duplicate/null/trailing body、大小上限、status/count、
-digest/time、operation state/phase/progress 與 result/failure invariants。`artifact list/show` 與
-`artifact fetch list/show` 沒有明示 transport 時必須走 deterministic discovery HTTP；`artifact fetch`
-先取得 fixed-policy preview，再帶 typed exact version、reason、`Idempotency-Key` 與 preview digest
-durable enqueue。Production CLI 拒絕 `--registry`／`--max-bytes`，不能把 caller URL 變成 SSRF
-authority。只有 explicit `--db` 才進 stopped-service lifecycle/writer/systemd fence。
+The Artifact client likewise strictly decodes nested unknown, duplicate, and null fields and trailing body data. It checks size limits, status and count, digest and time, operation state, phase, and progress, and result and failure invariants. Without an explicit transport, `artifact list/show` and `artifact fetch list/show` must use deterministic discovery over HTTP. `artifact fetch` first gets a fixed-policy preview, then enqueues durably with a typed exact version, a reason, an `Idempotency-Key`, and the preview digest. The production CLI rejects `--registry` and `--max-bytes`, so a caller URL cannot become an SSRF authority. Only an explicit `--db` enters the stopped-service lifecycle, writer, and systemd fence.
 
-HTTP artifact enqueue 在送出 apply 前建立 private canonical recovery receipt，綁 exact request、
-idempotency key、private reason、preview digest 與 normalized Hub authority；預設 parent `0700`、
-檔案 `0600`，先 fsync/revalidate 再送出。Ambiguous response 只可用
-`artifact fetch --recovery-file <absolute-path>` 原樣 replay；receipt 在完整結果輸出後才做
-inode-checked cleanup，明確 4xx 拒絕也在收到 canonical 判決後清除；5xx 與 transport
-ambiguity 則保留給 exact replay。Private reason 不回 terminal。
+Before it sends the apply, an HTTP artifact enqueue creates a private canonical recovery receipt. The receipt binds the exact request, the idempotency key, the private reason, the preview digest, and the normalized Hub authority. By default the parent directory is `0700` and the file is `0600`, and the receipt is fsynced and revalidated before the request goes out. After an ambiguous response, the only option is an exact replay with `artifact fetch --recovery-file <absolute-path>`. The receipt gets an inode-checked cleanup only after the complete result is printed. A clear 4xx rejection also clears it once the canonical decision arrives. A 5xx response or transport ambiguity keeps it for an exact replay. The private reason is never echoed to the terminal.
 
-`clawctl-hub job list`／`job show`／`job evidence` 與 Machines read 一樣，沒有明示 transport 時必須走上述
-deterministic discovery HTTP，discovery 或 response 驗證失敗都不得靜默 fallback SQLite。
-`deployment preview/create/list/show/continue/retry/abandon` 亦遵守相同規則；mutation 先 preview，
-再以 digest、typed confirmation、idempotency key 與（既有 deployment）control/opened-batch
-precondition apply；opened batch 必須至少為 1，control revision 已耗盡時三個 action eligibility
-明列 blocker 且禁止 mutation。
-Ambiguous response 只能重用原整組 canonical inputs，不得只換 key 或 revision。
-四種 deployment HTTP mutation 會在 apply 前把 exact request、key、private reason、CAS
-pointers 與 normalized Hub authority 寫入 private canonical recovery receipt；預設目錄 `0700`、
-檔案 `0600`，並在發送前 fsync/revalidate。同 action 可用 `--recovery-file` 原樣重放，
-檔案只在完整結果寫出後做 inode-checked cleanup；private reason 不會出現在 terminal。
-只有 explicit `--db <absolute-canonical-existing-ledger>` 才進 stopped-service lifecycle/writer/
-systemd fence。`job create --kind noop` 已使用 canonical diagnostic preview/apply operator service；
-正常模式走 deterministic discovery HTTP，明示 `--db` 才進同一 stopped-service fence。
+Like the Machines reads, `clawctl-hub job list`, `job show`, and `job evidence` must use the deterministic discovery over HTTP described above when no transport is explicit. A failure in discovery or in response validation must never fall back silently to SQLite. `deployment preview/create/list/show/continue/retry/abandon` follows the same rule. A mutation first previews. It then applies with the digest, the typed confirmation, the idempotency key, and, for an existing deployment, the control and opened-batch preconditions. The opened batch must be at least 1. When the control revision is exhausted, all three action eligibilities list a blocker and mutation is refused.
+After an ambiguous response, only the complete original set of canonical inputs may be reused. Changing only the key or the revision is not allowed.
+Before the apply, the four deployment HTTP mutations write the exact request, key, private reason, CAS pointers, and normalized Hub authority to a private canonical recovery receipt. By default the directory is `0700` and the file is `0600`, and the receipt is fsynced and revalidated before sending. The same action can replay it exactly with `--recovery-file`. The file gets an inode-checked cleanup only after the complete result is written, and the private reason never appears in the terminal.
+Only an explicit `--db <absolute-canonical-existing-ledger>` enters the stopped-service lifecycle, writer, and systemd fence. `job create --kind noop` uses the canonical diagnostic preview/apply operator service. In normal mode it uses deterministic discovery over HTTP, and only an explicit `--db` enters the same stopped-service fence.
 
-`clawctl-hub machine lifecycle` 正常模式同樣只走 deterministic discovery HTTP；read、
-`--set active|retired --preview` 與 apply 都使用同一個 strict client。Apply 不會自動把 GET
-的 display name 代填成 confirmation，而是強制操作者明示 `--confirm-name` 與 `--reason`。
-Ambiguous response 只可同時重用原 `--idempotency-key`、`--expected-revision` 與
-`--preview-digest`，不得混搭新 preview。只有 explicit `--db` 才進已停服的同一 canonical
-service；舊 top-level `retire` 只是安全 alias，不再保留無 revision/preview 的 direct Store 旁路。
+In normal mode, `clawctl-hub machine lifecycle` also uses only deterministic discovery over HTTP. Read, `--set active|retired --preview`, and apply all use the same strict client. Apply does not fill in the display name from the GET as the confirmation. It requires the operator to give `--confirm-name` and `--reason` explicitly. After an ambiguous response, the original `--idempotency-key`, `--expected-revision`, and `--preview-digest` may only be reused together, never mixed with a new preview. Only an explicit `--db` enters the same canonical service with the Hub stopped. The old top-level `retire` is only a safe alias. It no longer keeps a direct Store bypass without a revision or preview.
 
-## 4. HTTP 與錯誤契約
+## 4. HTTP and error contract
 
-順序固定是：
+The order is fixed:
 
 ```text
 route classification → pinned Host authority → LocalAPI authorization → CrossOriginProtection → handler
 ```
 
-狀態碼：
+Status codes:
 
-| 狀況 | HTTP | code |
+| Condition | HTTP | code |
 |---|---:|---|
-| `Host` 不是釘住的 listener authority | 421 | `OPERATOR_AUTHORITY_REQUIRED` |
-| Tailscale 找不到 peer／來源不是 tailnet IP | 401 | `OPERATOR_IDENTITY_REQUIRED` |
-| tagged node 或沒有明確 user | 403 | `HUMAN_PRINCIPAL_REQUIRED` |
-| 缺 exact capability | 403 | `OPERATOR_CAPABILITY_REQUIRED` |
-| 跨來源 browser write | 403 | `CROSS_ORIGIN_REQUEST` |
-| LocalAPI/socket/timeout／daemon 過舊 | 503 | `AUTH_SOURCE_UNAVAILABLE` |
-| malformed app capability／route manifest | 503 | `AUTH_CONFIGURATION_INVALID` |
+| `Host` is not the pinned listener authority | 421 | `OPERATOR_AUTHORITY_REQUIRED` |
+| Tailscale cannot find the peer, or the source is not a tailnet IP | 401 | `OPERATOR_IDENTITY_REQUIRED` |
+| Tagged node, or no explicit user | 403 | `HUMAN_PRINCIPAL_REQUIRED` |
+| Missing the exact capability | 403 | `OPERATOR_CAPABILITY_REQUIRED` |
+| Cross-origin browser write | 403 | `CROSS_ORIGIN_REQUEST` |
+| LocalAPI or socket failure, timeout, or daemon too old | 503 | `AUTH_SOURCE_UNAVAILABLE` |
+| Malformed app capability or route manifest | 503 | `AUTH_CONFIGURATION_INVALID` |
 
-已註冊的 `/v1/operator/*` route 的 auth/Host/CSRF denial 回穩定 JSON
-`{"code","message"}`；Web route 回 HTML 說明頁。未知 path 與 method mismatch 沒有
-domain handler，保留 Go `ServeMux` 的 404/405，不把它偽裝成已分類 API contract。
-Operator response 一律 `Cache-Control: no-store`，並帶 CSP、`frame-ancestors 'none'`、
-`nosniff` 與 `Referrer-Policy: no-referrer`。
+An auth, Host, or CSRF denial on a registered `/v1/operator/*` route returns stable JSON `{"code","message"}`. A Web route returns an HTML explanation page. Unknown paths and method mismatches have no domain handler. They keep the 404 and 405 of Go `ServeMux` and are not disguised as a classified API contract. Every operator response sends `Cache-Control: no-store`, a CSP, `frame-ancestors 'none'`, `nosniff`, and `Referrer-Policy: no-referrer`.
 
-JSON operator routes（完整數量見 §2）包含 Machines/Jobs/Deployments/Artifacts read、job evidence、machine evidence、artifact-fetch
-preview/create/operation read、Updates/Audit/Changes read、machine channel、machine lifecycle read/preview/apply、enroll token、pending-ticket revoke，
-以及 Deployments create/continue/retry/abandon preview/apply。
-所有 read 要求 exact `view`；deployment Continue/Retry 要求 exact `operate`；Create/Abandon 與
-artifact fetch、其餘管理 mutation 要求 exact `admin`。Preview 不寫 state，回 policy-bound digest 與明列影響；
-apply 缺 preview 回 428 `PREVIEW_REQUIRED`；enrollment policy digest 過期回 412
-`PREVIEW_STALE`，deployment snapshot/material 變更回 412 `DEPLOYMENT_PREVIEW_STALE`；計畫沒有可排進的機器
-回 409 `DEPLOYMENT_NO_INCLUDED_TARGETS`。同一 idempotency key 換 body 或 operation 回 409
-`IDEMPOTENCY_CONFLICT`。Deployment Create/Retry fresh
-回 201，Continue/Abandon fresh 回 200；成功 replay 回 200、`Idempotency-Replayed: true`，
-並在 body 明列 `replayed=true`。拒絕 replay 保留原 domain error status/code，以同一 header 標示 replay，
-error body 不冒充 success receipt。Create apply 的六個 planning fields 都必須 explicit；missing/null
-或 batch/timeout 的顯式 `0`
-在進 service/idempotency ledger 前以 audited transport rejection 擋下。Deployment cached success
-只有在 canonical success receipt、request-digest-bound 原 typed confirmations、action lifecycle、完整 durable
-deployment/job/target graph 與唯一原始 success audit 全一致時才可 replay；Retry 另重驗整條
-ancestor lineage。Graph 會核對 desired-state identity、target machine registry、known job state 與
-terminal-state/`terminal_at` 證據；owner admission 也拒絕被 finished/corrupt ledger 隱藏的同資源
-非終態 job。會再開 job 的 delayed batch／Continue、Retry、promotion 與 cached-success evidence
-逐張核對 linked job artifact digest 與 OpenClaw spec；fresh finish-only Continue／Abandon 不依賴已下架的 material，
-promotion lineage 則逐代重驗 stored batch plan。Cached rejection 則驗
-canonical rejection code/detail 與唯一原始 failed audit，不重讀今天的 fleet state。Corrupt/orphan cache
-fail closed 且不把 forged value 複製到 audit。
-Enrollment create fresh 也回 201，但只在該次 response
-交付明文 token；replay 只回 redacted receipt。如需復原，必須撤銷原票、退役原本
-未報到的名冊列，再建立新列與票；目前沒有原 machine reissue，也不會重顯或另發 secret。
+The JSON operator routes (see §2 for the full count) include Machines, Jobs, Deployments, and Artifacts reads, job evidence, machine evidence, artifact-fetch preview, create, and operation read, Updates, Audit, and Changes reads, machine channel, machine lifecycle read, preview, and apply, enroll token, pending-ticket revoke, and Deployments create, continue, retry, and abandon preview and apply.
+Every read requires exact `view`. Deployment Continue and Retry require exact `operate`. Create, Abandon, artifact fetch, and the other admin mutations require exact `admin`. A preview writes no state and returns a policy-bound digest with an explicit list of effects. An apply without a preview returns 428 `PREVIEW_REQUIRED`. An expired enrollment policy digest returns 412 `PREVIEW_STALE`, and a change to the deployment snapshot or material returns 412 `DEPLOYMENT_PREVIEW_STALE`. A plan with no machine that can be scheduled returns 409 `DEPLOYMENT_NO_INCLUDED_TARGETS`. The same idempotency key with a different body or operation returns 409 `IDEMPOTENCY_CONFLICT`. A fresh Deployment Create or Retry returns 201, and a fresh Continue or Abandon returns 200. A successful replay returns 200 with `Idempotency-Replayed: true`, and the body states `replayed=true`. A replayed rejection keeps the original domain error status and code and marks the replay with the same header. The error body does not pass itself off as a success receipt. All six planning fields of a Create apply must be explicit. A missing or null field, or an explicit `0` for batch or timeout, is stopped by an audited transport rejection before it reaches the service or the idempotency ledger. A cached Deployment success can replay only when all of these agree: the canonical success receipt, the original typed confirmations bound to the request digest, the action lifecycle, the complete durable deployment, job, and target graph, and the single original success audit. A Retry also checks its whole ancestor lineage again. The graph check covers the desired-state identity, the target machine registry, known job states, and terminal-state and `terminal_at` evidence. Owner admission also rejects a non-terminal job on the same resource that a finished or corrupt ledger hides. A delayed batch or Continue that opens jobs again, a Retry, a promotion, and cached-success evidence check the linked job artifact digest and OpenClaw spec job by job. A fresh finish-only Continue or Abandon does not depend on material that was taken down. Promotion lineage checks the stored batch plan again for every generation. A cached rejection is checked against the canonical rejection code and detail and the single original failed audit, without reading today's fleet state again. A corrupt or orphaned cache fails closed and does not copy a forged value into the audit.
+A fresh enrollment create also returns 201, but only that response delivers the plaintext token. A replay returns only a redacted receipt. To recover, revoke the original ticket, retire the registry row that never reported, and then create a new row and ticket. There is no reissue for the original machine today, and the secret is never shown again or issued a second time.
 
-Artifact fetch preview 回 200 且不入列；create fresh 與成功 replay 都回 202，replay 由
-`Idempotency-Replayed: true` 和 body 的 `replayed=true` 共同證明。Metadata 在 apply 時改變回
-412 `ARTIFACT_FETCH_PREVIEW_STALE`，同 package/version 或相同 material 已有 active operation 回
-409 `ARTIFACT_FETCH_ACTIVE`；暫時 registry/prepare 失敗回 502，尚未入列也不消耗 key。
-Operation read 只要求 exact `view`，enqueue/preview 則要求 exact `admin`；worker-only tarball URL、
-run token、idempotency key、request digest 與 private reason 不進 safe operation response。
+An artifact fetch preview returns 200 and enqueues nothing. A fresh create and a successful replay both return 202, and `Idempotency-Replayed: true` together with `replayed=true` in the body proves a replay. If the metadata changed by the time of the apply, the apply returns 412 `ARTIFACT_FETCH_PREVIEW_STALE`. If an active operation already exists for the same package and version or the same material, it returns 409 `ARTIFACT_FETCH_ACTIVE`. A temporary registry or prepare failure returns 502. Nothing is enqueued and the key is not used up. An operation read requires only exact `view`, and enqueue and preview require exact `admin`. The worker-only tarball URL, run token, idempotency key, request digest, and private reason never enter the safe operation response.
 
-Jobs read 的 list cursor 固定原 filters 與第一頁的 creation ceiling；後頁不會納入 ceiling
-之後建立的 job，但這是 **live keyset** 而非資料庫 snapshot。既有列的 state、lease、event／
-verification counts 仍可改變，state filter 的成員也可能在頁與頁之間進出。Cursor 只適用同一
-ledger generation 的連續 traversal；stopped maintenance、restore 或手動 `VACUUM` 後必須丟棄
-舊 cursor、重新讀第一頁，server 不把 hidden rowid 當 durable generation token。JSON detail 只回
-desired/event/verification 的受限 metadata，刻意省略 raw desired spec、event payload、verifier
-command、stdout/stderr 與 free-form detail；safe Store query 也不選取 raw content 欄位。Agent
-event payload／verification excerpts 寫入上限為 64 KiB，verification command 為 16 KiB。
-這個安全投影之外，`GET /v1/operator/jobs/{id}/evidence`（exact `view`）、`job evidence` 與 HTML job detail
-共用 `operator.Service.JobEvidence` 的 `schema_version=6` typed evidence DTO：desired spec、verifier
-rule/command/output 與 rejected code/detail 經 scrub、每欄依自報 `max_bytes` 截斷並帶 bytes/truncated/issues，raw payload
-只回 byte 數；HTML 不再有 raw Store-model bridge。Event/rejection 明列 executor agent 或 Hub dependency
-scheduler producer；新 event/verification row 明列 producer ID/kind、role、authority 與 row provenance，
-verification 另存 Hub received_at；legacy row 維持 provenance 未記錄／received_at null。
-`independent` 是獨立的第二段，verdict 為 `absent`／`producer_revoked`／`digest_mismatch`／
-`release_mismatch`／`stale`／`failed`／`release_unreported`／`passed` 八選一，每列帶 verifier 的
-kind／ID／display name／failure domain／撤銷狀態、`verifier_bearer` authority，以及 verifier 自報
-時鐘與 Hub `received_at` 兩個座標。`current_release` 另帶結構化 `observed_version`；Hub 對 desired
-spec 的 exact OpenClaw version 重算 `version_reported`／`version_matches_job`，不解析 stdout。
-`disclosure.independent_verifier` 由這張單的 live producer 數算出來，不是常數；
-被獨立 producer 回報過的工作單算出 `true`，未回報者仍是 `false`。
+The Jobs read list cursor fixes the original filters and the creation ceiling of the first page. Later pages do not include jobs created after the ceiling, but this is a **live keyset**, not a database snapshot. The state, lease, and event and verification counts of existing rows can still change, and rows can move in and out of a state filter between pages. A cursor is valid only for a continuous traversal of the same ledger generation. After stopped maintenance, a restore, or a manual `VACUUM`, discard old cursors and read the first page again. The server does not treat a hidden rowid as a durable generation token. The JSON detail returns only bounded metadata for desired state, events, and verifications. It deliberately omits the raw desired spec, event payloads, verifier commands, stdout and stderr, and free-form detail, and the safe Store query does not select raw content columns. Agent event payloads and verification excerpts are capped at 64 KiB when written, and verification commands at 16 KiB.
+Beyond this safe projection, `GET /v1/operator/jobs/{id}/evidence` (exact `view`), `job evidence`, and the HTML job detail share the `schema_version=6` typed evidence DTO of `operator.Service.JobEvidence`. The desired spec, the verifier rule, command, and output, and the rejected code and detail are scrubbed. Each field is truncated to its own stated `max_bytes` and carries bytes, truncated, and issues. A raw payload returns only its byte count. HTML no longer has a raw Store-model bridge. Events and rejections name the producer: the executor agent or the Hub dependency scheduler. New event and verification rows record the producer ID and kind, role, authority, and row provenance, and verifications also store the Hub's received_at. Legacy rows keep provenance as not recorded and received_at as null.
+`independent` is a separate second section. Its verdict is one of eight: `absent`, `producer_revoked`, `digest_mismatch`, `release_mismatch`, `stale`, `failed`, `release_unreported`, or `passed`. Each row carries the verifier's kind, ID, display name, failure domain, and revocation state, the `verifier_bearer` authority, and two time coordinates: the verifier's self-reported clock and the Hub's `received_at`. `current_release` also carries a structured `observed_version`. The Hub recomputes `version_reported` and `version_matches_job` against the exact OpenClaw version in the desired spec, without parsing stdout.
+`disclosure.independent_verifier` is computed from the job's live producer count and is not a constant. A job that an independent producer reported on computes `true`, and a job without a report stays `false`.
 
-v5 另新增 `independent.assignments`：每一列說明哪一個 verifier 被指派看這張單、
-何時指派、以及四種互斥狀態之一 —— `reported`（已送出獨立證據）、`producer_revoked`
-（指派的 verifier 已撤銷，不會再回報）、`waiting_for_job`（等這張工作單結束才會發出）、
-`awaiting_report`（已發出，等它回報）。這一段存在的理由是讓 `absent` 這個 verdict
-分得出「沒有人被指派」與「有人被指派但還沒回報」；狀態全部由既有事實推導，
-沒有任何一個欄位可以被宣告成完成。
-executor 段的 role 仍只有 executor，operator 畫面或 API 同時讀到兩者不能算雙觀測。
+v5 also added `independent.assignments`. Each row says which verifier was assigned to look at this job, when it was assigned, and which of four exclusive states applies: `reported` (independent evidence was sent), `producer_revoked` (the assigned verifier was revoked and will not report), `waiting_for_job` (it will be handed out when this job finishes), or `awaiting_report` (handed out, waiting for the report). This section exists so that the `absent` verdict can tell "nobody was assigned" apart from "someone was assigned but has not reported yet". Every state is derived from existing facts, and no field can be declared complete.
+The role in the executor section is still only executor. An operator screen or API that reads both sections does not count as two observations.
 
-Machine evidence v4 由 `GET /v1/operator/machines/{id}/evidence`（exact `view`）、
-`machines evidence` 與 machine HTML detail 共用 `operator.Service.MachineEvidence`。Systemd 與 journals 都由
-machine bearer 下的 observer agent 取得，前者來自 systemd metadata、後者來自 `journalctl`；run summaries 則由 OpenClaw 寫入自己的
-sqlite，再由同一 observer agent 轉送。Systemd metadata 另列 producer、agent/Hub clocks、invalid count
-與 bounded paging；MainPID 不存在於 DTO，`systemd_main_pid_excluded=true`，而
-`systemd_state_is_work_outcome=false`。DTO 分開標示 producer 與 relay，固定
-`independent_verifier=false`、`status_is_outcome=false`、`terminal_outcome_recorded=false`；看到
-OpenClaw `status=ok` 不得當成任務成功。Journal err/example 在 agent 端做 secret-shape redaction，
-run summary 沒有 redaction step，兩個 disclosure boolean 不得合併。所有文字逐欄 bounded scrub，
-block fields 只保留 LF/TAB，response 每段 1..100 筆並回 truthful total/truncated；strict client 另有
-32 MiB response cap。`read_failed` 與 quiet 分開，agent 自己的 line cap 與 Hub byte truncation 分開，
-沒有 journal observation 的 unit 明列為 not collected（不是 quiet），存在但解不開的 journal 另計
-undecodable。Machine detail 的兩次 in-process read 共用 evaluation cutoff，但不是跨 query atomic snapshot。
-同一 DTO 的 credential section 只回本機檔案狀態、verification method、bounded note/error、續期史與
-bounded peer evidence；固定 `credential_status_is_session_validity=false`，active account ID、token/hash 等
-secret fields 結構性排除。Occupancy section 的 OpenClaw producer、observer-agent relay 與 Hub aggregation
-分開揭露；只使用 completed-run ledger，provider 不正規化、error 不分類、process 不作證據，並排除
-profile/session/job/model/raw-error event details。兩段皆保留 agent/Hub clocks、truthful total/truncated/invalid。
+`GET /v1/operator/machines/{id}/evidence` (exact `view`), `machines evidence`, and the machine HTML detail share Machine evidence v6 from `operator.Service.MachineEvidence`. The observer agent under the machine bearer collects both systemd data and journals: the first from systemd metadata, the second from `journalctl`. OpenClaw writes run summaries to its own sqlite, and the same observer agent relays them. Systemd metadata also lists the producer, agent and Hub clocks, an invalid count, and bounded paging. MainPID does not exist in the DTO: `systemd_main_pid_excluded=true`, and `systemd_state_is_work_outcome=false`. The DTO marks producer and relay separately and fixes `independent_verifier=false`, `status_is_outcome=false`, and `terminal_outcome_recorded=false`. An OpenClaw `status=ok` must never be read as task success. Journal err and example text get secret-shape redaction on the agent. Run summaries have no redaction step, so the two disclosure booleans must not be merged. All text is scrubbed field by field within bounds, and block fields keep only LF and TAB. Each response section holds 1..100 entries and returns a truthful total and truncated flag, and the strict client also has a 32 MiB response cap. `read_failed` is separate from quiet, and the agent's own line cap is separate from Hub byte truncation. A unit without a journal observation is listed as not collected, not as quiet. A journal that exists but cannot be decoded is counted separately as undecodable. The two in-process reads of the machine detail share an evaluation cutoff, but they are not an atomic snapshot across queries.
+The credential section of the same DTO returns only local file status, the verification method, a bounded note and error, renewal history, and bounded peer evidence. It fixes `credential_status_is_session_validity=false`, and secret fields such as the active account ID, tokens, and hashes are excluded by structure. The Occupancy section discloses the OpenClaw producer, the observer-agent relay, and Hub aggregation separately. It uses only the completed-run ledger. It does not normalize providers, classify errors, or use processes as evidence, and it excludes profile, session, job, model, and raw-error event details. Both sections keep agent and Hub clocks and a truthful total, truncated flag, and invalid count.
 
-Pending-ticket revoke 也採 preview + idempotency：preview digest 綁住 hidden ticket identity、
-registry retained、denominator delta 0 與 active agent credential unaffected。Fresh revoke 回 201，
-同 request replay 回 200 與原本的 redacted receipt；它從不回 token hash，也不把 pending ticket
-撤銷寫成「active agent credential 已撤銷」。
+Pending-ticket revoke also uses preview and idempotency. The preview digest binds the hidden ticket identity, the retained registry row, a denominator delta of 0, and an unaffected active agent credential. A fresh revoke returns 201. A replay of the same request returns 200 with the original redacted receipt. It never returns the token hash, and it never records a pending-ticket revocation as "active agent credential revoked".
 
-Machine lifecycle GET 要求 exact `view`；Web/JSON preview 與 apply 要求 exact `admin`。Preview 必須有
-`expected_revision`，apply 另要 `Idempotency-Key`、preview digest、reason 與 exact display name；
-缺 precondition/preview 回 428，stale revision/digest 回 412，active→retired 有非終態 job 回
-409 `MACHINE_HAS_ACTIVE_JOB`，revision 耗盡／損毀回 409 `LIFECYCLE_REVISION_EXHAUSTED`。
-Fresh 與成功 replay 均回 200；replay 以 `Idempotency-Replayed: true` 與 body
-`replayed=true` 共同證明。相同 key/body 的拒絕 replay 保留原 status/code，不重跑今日的
-credential/ticket/job 狀態。Malformed/oversized apply 無法得到 canonical digest，因此只記
-`machine-lifecycle` transport rejection audit、不占 idempotency key；修正 bytes 後可沿用同 key。
-退役不刪 bearer 或 pending ticket，所以 restore active 可能立即恢復保留 bearer 的驗證與
-未過期 ticket 的兌換；這是 preview/typed confirmation 的安全契約，不是 credential rotation。
+Machine lifecycle GET requires exact `view`, and Web and JSON preview and apply require exact `admin`. A preview must include `expected_revision`. An apply also needs an `Idempotency-Key`, the preview digest, a reason, and the exact display name. A missing precondition or preview returns 428, and a stale revision or digest returns 412. Going from active to retired with a non-terminal job returns 409 `MACHINE_HAS_ACTIVE_JOB`, and an exhausted or damaged revision returns 409 `LIFECYCLE_REVISION_EXHAUSTED`.
+A fresh apply and a successful replay both return 200, and `Idempotency-Replayed: true` together with `replayed=true` in the body proves a replay. A replayed rejection for the same key and body keeps the original status and code and does not re-evaluate today's credential, ticket, or job state. A malformed or oversized apply cannot produce a canonical digest. It therefore records only a `machine-lifecycle` transport rejection audit and does not take the idempotency key, so the same key can be used again after the bytes are fixed.
+Retirement does not delete the bearer or the pending ticket. Restoring the machine to active can therefore immediately restore authentication with the kept bearer and redemption of an unexpired ticket. This is the safety contract of preview and typed confirmation, not credential rotation.
 
-Agent credential GET 要求 exact `view`；rotation 與 revocation 的 Web/JSON preview 與 apply 要求 exact
-`admin`，都不開放 service token。Preview 是 exact `{}`，apply 要 preview digest、reason 與
-`Idempotency-Key`，revocation 另要 exact display name（不符回 428
-`AGENT_CREDENTIAL_CONFIRMATION_MISMATCH`）。Fresh 回 201、replay 回 200 與
-`Idempotency-Replayed: true`；request、receipt 與 audit 同 transaction，回應與 audit 都不含
-credential 或 hash。Rotation 只登記請求：Agent 在下次 check-in 看到 `credential_rotation_requested`，
-用現有 credential 呼叫 `POST /v1/agent/credential` 換新的；Hub 只存新 credential 的 hash，Agent
-第一次用新的那一刻才切換，舊的再撐 10 分鐘。已經在等的 rotation 回 409
-`AGENT_CREDENTIAL_ROTATION_PENDING`；沒有可用 credential（已撤銷或從未註冊）回 409
-`AGENT_CREDENTIAL_UNAVAILABLE`。Revocation 立即清掉所有 credential，已開的終端連線在 5 秒內斷；
-名冊與歷史保留，回來的路是新的 enrollment ticket，restore active 不會讓已撤銷的 credential 復活。
+Agent credential GET requires exact `view`. Web and JSON preview and apply for rotation and revocation require exact `admin`, and neither is open to service tokens. The preview body is exactly `{}`. An apply needs the preview digest, a reason, and an `Idempotency-Key`, and a revocation also needs the exact display name (a mismatch returns 428 `AGENT_CREDENTIAL_CONFIRMATION_MISMATCH`). A fresh apply returns 201, and a replay returns 200 with `Idempotency-Replayed: true`. The request, receipt, and audit commit in one transaction, and neither the response nor the audit contains the credential or its hash. Rotation only records a request. The Agent sees `credential_rotation_requested` at its next check-in and calls `POST /v1/agent/credential` with its current credential to get a new one. The Hub stores only the hash of the new credential and switches at the moment the Agent first uses the new one. The old one keeps working for 10 more minutes. A rotation that is already waiting returns 409 `AGENT_CREDENTIAL_ROTATION_PENDING`. No usable credential (revoked or never enrolled) returns 409 `AGENT_CREDENTIAL_UNAVAILABLE`. Revocation clears every credential at once, and an open terminal connection closes within 5 seconds. The registry row and history stay. The way back is a new enrollment ticket, and restoring the machine to active does not bring a revoked credential back.
 
-`/metrics` 會曝露機器 ID、名稱與版本，所以它是 exact `view` 的 operator route，與其他
-operator route 走同一個 boundary：釘住的 `Host`，加上 tailscale 模式的 LocalAPI 授權或
-local 模式的 session。`/healthz` 只回 `alive`，刻意保持無身分、無機隊資料的 liveness probe。
+`/metrics` exposes machine IDs, names, and versions, so it is an exact `view` operator route. It passes the same boundary as the other operator routes: the pinned `Host`, plus LocalAPI authorization in tailscale mode or the session in local mode. `/healthz` returns only `alive`. It stays a liveness probe with no identity and no fleet data on purpose.
 
-`CrossOriginProtection` 依上游契約允許沒有 `Origin`／`Sec-Fetch-Site` 的非瀏覽器 CLI，
-但 CLI 仍經同一個 LocalAPI capability 驗證，所以這不是 auth bypass。程式沒有加入
-trusted origin 或 insecure bypass pattern，也沒有自己維護 CSRF cookie/token lifecycle。
+Following the upstream contract, `CrossOriginProtection` allows a non-browser CLI that sends no `Origin` or `Sec-Fetch-Site`. The CLI still goes through the same LocalAPI capability check, so this is not an auth bypass. The code adds no trusted origin or insecure bypass pattern and keeps no CSRF cookie or token lifecycle of its own.
 
 ## 5. Audit
 
-每一筆已接入的 control write 同時保存 transport、adapter 與可用的 domain correlation；
-HTTP adapter 另外保存 authority：
+Every connected control write stores transport, adapter, and the available domain correlation together. The HTTP adapter also stores authority:
 
-- transport：source address、可讀 node/login、User-Agent；
-- authority：stable Tailscale user ID、node stable ID、exact authorized capability、auth
-  method、decision code；Host/CSRF 等 request guard 另存 `boundary_decision`；
-- adapter：`web`、`operator-api`，或刻意繞過 HTTP 的 `direct-db-cli`；後者的
-  `auth_*` 保持 NULL，UI 明示「不適用（本機 direct-DB process）」而不虛構 principal；
-- domain correlation：action、target、outcome、idempotency key／request digest（適用時）。
+- transport: source address, readable node and login, and User-Agent.
+- authority: stable Tailscale user ID, node stable ID, exact authorized capability, auth method, and decision code. Request guards such as Host and CSRF also store `boundary_decision`.
+- adapter: `web`, `operator-api`, or `direct-db-cli`, which bypasses HTTP on purpose. For `direct-db-cli` the `auth_*` fields stay NULL, and the UI shows "Source: direct-db-cli" instead of inventing a principal.
+- domain correlation: action, target, outcome, and the idempotency key and request digest where they apply.
 
-Host、auth 或 CSRF 在 unsafe method 前擋下時，只可能留下 `operator-denied` boundary
-row；domain handler、state revision 與 idempotency ledger 都不能被碰到。拒絕流量是
-不可信輸入，不能靠「每一包都永久寫 SQLite/journald」來製造磁碟 DoS，因此採固定
-cardinality 的全域 window：每分鐘前 12 筆 denial 進 log，而 unsafe denial 另有自己的
-前 12 筆持久化配額；safe GET flood 不會吃掉第一筆 unsafe audit。超額數量在下一個
-window request 聚合成一筆 summary，`operator-denied` 在 DB 只保留最新 1000 筆，普通
-domain/control audit 不受這個 ring 影響。Audit UI 再把 denial noise 最多顯示 50 筆，
-保留正常動作的可見性；這是顯示採樣，不是刪除正常 audit。
+When Host, auth, or CSRF stops an unsafe method, it can leave only an `operator-denied` boundary row. The domain handler, state revision, and idempotency ledger are never touched. Denied traffic is untrusted input, and it must not be able to cause a disk DoS by writing every packet to SQLite or journald forever. The Hub therefore uses a global window with fixed cardinality. Each minute, the first 12 denials go to the log, and unsafe denials have their own quota of the first 12 persisted rows, so a flood of safe GETs cannot use up the first unsafe audit. The excess is aggregated into one summary on the first request of the next window. The database keeps only the newest 1000 `operator-denied` rows, and ordinary domain and control audit is not affected by this ring. The audit UI also shows at most 50 denial rows, which keeps normal actions visible. This is display sampling, not deletion of normal audit.
 
-`/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit [list]` 共用同一個
-`operator.Service.ListAudit` safe read。它支援 machine、可重複 action、outcome、principal、
-capability、source kind、correlation、秒精度 RFC3339 時間窗、denial mode、limit 與 opaque cursor；
-cursor 綁 exact filters、最後一筆 writer sequence 與第一頁 creation ceiling。`matched_total` 是
-denial 採樣前符合數，`total` 是採樣後整段 traversal 的可見總數；預設只納入全 traversal 最新 50 筆 denial，
-`denials=all` 才不採樣。Safe projection 把畸形時間／結果改成 `null` 並附 `issues`，無效 UTF-8
-與 Unicode control/format 字元替換且列入 `altered_fields`，不把 private Store row 直接序列化。
-這仍是 live keyset；denial 的最新 1000 筆 ring、restore 或 `VACUUM` 都可能使舊 traversal 失效，
-所以 cursor 不宣稱 durable generation 或 historical snapshot。
+`/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit [list]` share the same `operator.Service.ListAudit` safe read. It supports machine, repeatable action, outcome, principal, capability, source kind, correlation, an RFC3339 time window with second precision, denial mode, limit, and an opaque cursor. The cursor binds the exact filters, the last writer sequence, and the creation ceiling of the first page. `matched_total` is the number of matches before denial sampling, and `total` is the visible total for the whole traversal after sampling. By default only the newest 50 denials of the whole traversal are included, and only `denials=all` turns sampling off. The safe projection turns a malformed time or outcome into `null` with `issues`. It replaces invalid UTF-8 and Unicode control and format characters and lists them in `altered_fields`. It never serializes a private Store row directly. This is still a live keyset. The newest-1000 denial ring, a restore, or `VACUUM` can invalidate an old traversal, so the cursor does not claim a durable generation or a historical snapshot.
 
-`/reports/changes`、`GET /v1/operator/changes` 與 `clawctl-hub report changes` 也共用同一個
-`operator.Service.ListChanges` safe read，兩條 HTTP GET 都要求 exact `view`。Exact machine、repeatable
-kind、subject、`(from,to]` 秒精度 window、limit 與 cursor 在進 Store 前先驗證；預設 24 小時、最多
-30 天與每頁 100 筆。Cursor 固定 filters/window 與各 append source ceiling，但 retention 可以讓舊
-traversal 以 `410` fail closed，所以不稱為 snapshot。Exact filters 在 Store 下推，兩個 total 與 kind
-counts 都描述篩選後 traversal。單次成本限 250,000 筆 observation window rows、每個 selected source
-250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate metadata、
-32 MiB endpoint payload、兩個並行 reader 與 10 秒；超限／忙碌／逾時分別回
-`422`／`429`／`503`。Registry/state 是逐筆 transition；agent observation 是 endpoint delta，排序只信
-Hub receipt/transition time。DTO 不含 raw payload、hostname/account、path、PID、argv 或 free-form reason；
-非 allowlist subject 固定遮罩且不能 query，並明列 retention、registry/state transition migration 與
-malformed timestamp coverage；未被 exact filters 選取的 source 回 `not_applicable`。State Changes 讀
-append-only event ledger；升級前被 current-span 同秒覆寫
-而已遺失的值不會被虛構回填。
+`/reports/changes`, `GET /v1/operator/changes`, and `clawctl-hub report changes` also share the same `operator.Service.ListChanges` safe read, and both HTTP GETs require exact `view`. The exact machine, repeatable kind, subject, `(from,to]` window with second precision, limit, and cursor are validated before they reach the Store. The defaults are 24 hours, at most 30 days, and 100 rows per page. The cursor fixes the filters, the window, and the ceiling of each append source. Retention can still make an old traversal fail closed with `410`, so it is not called a snapshot. Exact filters are pushed down into the Store, and both totals and the kind counts describe the filtered traversal. One read is limited to 250,000 observation window rows, 250,000 malformed timestamps per selected source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate metadata, 32 MiB of endpoint payload, two concurrent readers, and 10 seconds. Over the limit, busy, and timed out return `422`, `429`, and `503`. Registry and state changes are individual transitions. An agent observation is an endpoint delta, and ordering trusts only the Hub receipt or transition time. The DTO contains no raw payload, hostname or account, path, PID, argv, or free-form reason. Subjects outside the allowlist are always masked and cannot be queried. The DTO also lists retention, registry and state transition migration, and malformed timestamp coverage. A source that the exact filters did not select returns `not_applicable`. State Changes reads the append-only event ledger. A value that the current span overwrote in the same second before the upgrade is lost, and it is not invented or backfilled.
 
-`/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與 `clawctl-hub tickets`
-共用同一個 typed ticket-usage read。HTTP routes 要求 exact `view`，不接受 ETag 或 idempotency replay。
-固定 `[from,to]` Hub receive-time snapshot 最長 30 天，查詢先受 candidate row/byte 上限保護，再投影為
-有界且可追蹤 truncation/issues 的 provider、machine、agent 與 error evidence。CLI 正常模式使用
-deterministic Hub discovery；只有明示 `--db` 才能進 stopped-service writer-fenced break-glass。
+`/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and `clawctl-hub tickets` share the same typed ticket-usage read. The HTTP routes require exact `view` and accept no ETag or idempotency replay. A fixed `[from,to]` Hub receive-time snapshot covers at most 30 days. Candidate row and byte limits protect the query first, and the result is then projected into bounded provider, machine, agent, and error evidence that tracks truncation and issues. In normal mode the CLI uses deterministic Hub discovery. Only an explicit `--db` can enter the stopped-service, writer-fenced break-glass path.
 
-`/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
-`GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
-`clawctl-hub machine data` 共用同一份資料揭露目錄。五條 HTTP GET 都要求 exact `view`，一個
-query parameter 都不接受。目錄自己不抄任何對照表：哪些表存著機器的資料由 SQLite 的
-`machine_id` 欄位回答，哪些表會被時間清、看哪一個保留期由 `pruneJobs` 回答，「留多久」讀的是
-這台 Hub 現行的保留期而不是預設值。每一類宣告的「看得到它」那一頁與所需 capability，會跟 route
-manifest 上那條 route 真正要求的 permission 對照。單機那一份逐類量列數、最舊與最新，時間一律
-用 Hub 自己的鐘；沒有 Hub 時刻的列照樣算進列數但不進最舊 / 最新，也不被擺到某一個時刻上。
-揭露面只讀不寫，退役也不刪任何一列——它改變的只有「不再有新的一列」。
+`/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`, `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and `clawctl-hub machine data` share one data disclosure catalogue. All five HTTP GETs require exact `view` and accept no query parameter at all. The catalogue copies no lookup table of its own. The `machine_id` columns in SQLite answer which tables hold a machine's data. `pruneJobs` answers which tables are cleared by age and which retention period applies. How long data is kept reads this Hub's current retention, not the default. For each category, the page declared as the place to see it, and the capability that page needs, are checked against the permission that the route actually requires in the route manifest. The per-device view counts the rows of each category with the oldest and newest, always by the Hub's own clock. A row without a Hub time still counts toward the row count, but it does not count toward oldest or newest and is not placed at any time. The disclosure pages only read, and retirement does not delete any row either. The only thing retirement changes is that no new rows arrive.
 
-Host/CSRF 在授權前擋下的 row 會明示「授權未評估」，聚合 row 明示逐筆授權結果沒有
-保留；只有真正的舊 row 才標 legacy。舊 row 的 auth 欄位是 NULL，不倒填虛構身分。
+A row that the Host or CSRF check stopped before authorization says that authorization was not evaluated ("Authorization decision: not evaluated; the request was refused at the boundary."). An aggregated row says that the authorization result of each request was not kept. Only genuinely old rows are marked as legacy, and the audit page shows them as "Authorization evidence: not recorded". The auth fields of old rows are NULL, and no invented identity is backfilled.
 
-Verifier registry 的兩個 action 是 `verifier-register` 與 `verifier-revoke`，subject 都是
-verifier 的 display name。Register 的成功 detail 只有 `verifier_id`、`kind`、`failure_domain`
-與 separation rule；被拒的 intent 也留一筆 `failed` row 並帶 rejection code。
-Revoke 的成功 detail 帶 verifier identity、`revision=n→n+1`、受影響證據列數、失去唯一
-producer 的工作單數，以及 registry 列與證據都保留這兩個固定事實，不帶被保留證據的內容。
-兩個 action 都沒有 credential 明文——credential 從來沒有離開 fresh response 進到任何一張表。
+The verifier registry has two actions, `verifier-register` and `verifier-revoke`, and the subject of both is the verifier's display name. The detail of a successful register has only `verifier_id`, `kind`, `failure_domain`, and the separation rule. A rejected intent also leaves a `failed` row with the rejection code.
+The detail of a successful revoke has the verifier identity, `revision=n→n+1`, the number of affected evidence rows, the number of jobs that lost their only producer, and two fixed facts: the registry row is kept, and the evidence is kept. It does not carry the content of the kept evidence.
+Neither action holds the plaintext credential. The credential never leaves the fresh response for any table.
 
-## 6. 上線順序與實測
+## 6. Rollout order and measured results
 
-1. 先存 Tailscale grant。
-2. 從另一台已授權 tailnet 裝置確認 TCP 8787 可達。
-3. 加入 `CLAWCTL_OPERATOR_CAPABILITY_PREFIX`。
-4. 先跑 `./ops/stage-hub-unit.sh`。它只原子更新 checked-in user unit 並
-   `daemon-reload`，驗證 PID、numeric restart count 與 systemd `InvocationID` 都未變；不
-   stop/start/restart。生命週期鎖在開啟前也會把已確認 owner/canonical 的 Hub 私有 state
-   directory 收斂為 `0700`，且不會 truncate 既有 lock。正式 unit 會清掉
-   manager ambient 的 auth variables，再讓同一份 `hub.env` override，並以 explicit `--db`
-   把 live ledger 釘在 upgrade script 要 snapshot／restore 的路徑。
-5. 用正式 `./ops/upgrade-hub.sh` 換版。它不自己解析 `hub.env`，而是讓 systemd transient
-   service 以同一份 `EnvironmentFile` 與正式 sandbox 執行 candidate。Candidate 用同一套
-   HTTP success contract 與 LocalAPI coherent `CapMap`，驗證 Hub 自己對本機 trusted
-   destination 同時取得三把 exact capability。失敗會在停止 live Hub、開 DB 或建立
-   snapshot 之前退出；通過後再重驗 on-disk/loaded unit snapshot，才進
-   snapshot／rollback／health／agent recheck。Self-probe 成功後、停止 Hub 前，它會另把已證實
-   的 origin 寫入 `operator.json`；這不會把 app capability 或任何 bearer 複製進 CLI。
-   Script 從起點到結束持有 lifecycle（upgrade）lock；停乾淨後另持有 writer lock 才可碰
-   ledger，啟動 Hub 前釋放 writer lock，讓 Hub 自己取得 process-lifetime lock。Maintenance
-   marker 跨過這段 handoff，直到 candidate 的六道驗收完成前都封住 HTTP mutation；明示 direct-DB
-   break-glass 遇到 marker 則直接拒絕，不把它當作進場許可。
-6. 從已授權裝置確認首頁 top bar 顯示 login、device 與 `view,operate,admin`。
-7. 用「有 TCP 8787 reachability、但缺 required app capability」的 test identity 做 403
-   negative test；若正式 grant 同時擋 TCP，暫時建立只給 port、不給 app key 的測試 grant，
-   驗完即移除。再測 cross-site write 不改 state。
+1. Save the Tailscale grant first.
+2. From another authorized tailnet device, confirm that TCP 8787 is reachable.
+3. Add `CLAWCTL_OPERATOR_CAPABILITY_PREFIX`.
+4. Run `./ops/stage-hub-unit.sh` first. It only updates the checked-in user unit atomically and runs
+   `daemon-reload`, and it verifies that the PID, the numeric restart count, and the systemd `InvocationID` did not change. It does not
+   stop, start, or restart the Hub. Before it opens, the lifecycle lock also sets the Hub's private state
+   directory, once its owner and canonical path are confirmed, to `0700`, and it never truncates an existing lock. The production unit clears
+   the auth variables from the manager's ambient environment, lets the same `hub.env` override them, and uses an explicit `--db`
+   to pin the live ledger to the path that the upgrade script snapshots and restores.
+5. Switch versions with the production `./ops/upgrade-hub.sh`. It does not parse `hub.env` itself. Instead, a systemd transient
+   service runs the candidate with the same `EnvironmentFile` and the production sandbox. The candidate uses the same
+   HTTP success contract and a coherent LocalAPI `CapMap` to verify that the Hub itself receives all three exact capabilities
+   for its own trusted local destination. A failure exits before the live Hub stops, before the database opens, and before
+   a snapshot is created. After the check passes, the script verifies the on-disk and loaded unit snapshot again, and only then
+   moves on to snapshot, rollback, health, and agent recheck. After the self-probe succeeds and before the Hub stops, it also writes
+   the proven origin to `operator.json`. This copies no app capability and no bearer into the CLI.
+   The script holds the lifecycle (upgrade) lock from start to finish. Once the Hub has stopped cleanly, it also holds the writer lock before it touches
+   the ledger. It releases the writer lock before it starts the Hub, so that the Hub takes its own process-lifetime lock. A maintenance
+   marker spans this handoff and blocks HTTP mutations until the six acceptance checks of the candidate are complete. An explicit direct-DB
+   break-glass that meets the marker refuses to run and does not treat the marker as permission to enter.
+6. From an authorized device, confirm that the top bar of the homepage shows the login, the device, and `view,operate,admin`.
+7. Run a 403 negative test with a test identity that has TCP 8787 reachability but lacks the required app capability.
+   If the production grant also blocks TCP, create a temporary test grant that gives the port but no app key,
+   and remove it after the test. Then test that a cross-site write does not change state.
 
-`/healthz` 屬 machine/public plane，單看 readiness 仍可能是綠的，但 operator UI 會
-全部 403；所以順序固定是先 policy、後 binary，不能把管理者鎖在控制台外。
+`/healthz` belongs to the machine and public plane. Readiness alone can still be green while every operator UI page
+returns 403. The order is therefore fixed: policy first, binary second, so that administrators are never locked out of the console.
 
-**2026-09-07 15:45Z 實測：** visual editor 已保存 §3 的 exact grant；candidate 的
-LocalAPI self-probe 一次取得 `view,operate,admin`，source／destination 都是
-`100.64.200.2`。正式 `upgrade-hub.sh` 將 Hub `864c372`→`7c3c0bb`，先建立
-`clawctl-20260907T154537Z-before-7c3c0bb.sqlite` 一致 snapshot，再通過五道驗收。
-上線後 unit `active/running`、`NRestarts=0`，只監聽 `100.64.200.2:8787`；正確
-authority 首頁回 200，偽造 `Host: 127.0.0.1:8787` 回 421。Dashboard、Machines、
-Apps、Deployments、Updates、Tickets、Audit 七個頁面都回 200，Prometheus 官方 parser
-讀過 39 個指標／175 行 sample。四台受管 agent 在 20～44 秒內重新報到；第五台機器已被
-名冊宣告與監看，但刻意未裝 agent、未 enroll 且禁止自動推送，不是本次換版回歸。
+**Measured 2026-09-07 15:45Z:** the visual editor had saved the exact grant from §3. The candidate's
+LocalAPI self-probe received `view,operate,admin` in one call, with `100.64.200.2` as both source and destination.
+The production `upgrade-hub.sh` moved the Hub from `864c372` to `7c3c0bb`. It first created the consistent snapshot
+`clawctl-20260907T154537Z-before-7c3c0bb.sqlite` and then passed five acceptance checks.
+After the rollout, the unit was `active/running` with `NRestarts=0` and listened only on `100.64.200.2:8787`. The homepage at the correct
+authority returned 200, and a forged `Host: 127.0.0.1:8787` returned 421. Seven pages returned 200: Dashboard, Machines,
+Apps, Deployments, Updates, Tickets, and Audit. The official Prometheus parser
+read 39 metrics and 175 sample lines. Four managed agents checked in again within 20 to 44 seconds. A fifth machine is
+declared and watched in the registry, but on purpose it has no agent installed, is not enrolled, and blocks automatic pushes. It is not a regression from this upgrade.
 
-**2026-09-07 19:56～20:03Z 實測：** 正式 `upgrade-hub.sh` 將 Hub
-`7c3c0bb`→`bf39c04`，建立 `clawctl-20260907T195630Z-before-bf39c04.sqlite`
-獨立 snapshot（`0600`、73,732,096 bytes、SHA-256
-`2a217f2de7bd12a54fb265bc4e33a328b01a16c3acd3eb744b08a5413e248586`）。Candidate 在
-exact stopped-unit／recursive-cgroup、ledger path/schema 與 quiescence 通過後才建 snapshot；
-上線後六道 gate 全過，maintenance marker 才 durable unlink。最後一次受控
-maintenance drill 後，unit 為 `active/running`、PID `1441191`、`NRestarts=0`，只有
-`100.64.200.2:8787` listener，writer lock 實測 contended；首頁回 200 且顯示
-`operator@example.com` 與 `view,operate,admin`。`operator.json` 是 owner 的 `0600`、parent `0700`，
-沒有 bearer。
+**Measured 2026-09-07 19:56 to 20:03Z:** the production `upgrade-hub.sh` moved the Hub from
+`7c3c0bb` to `bf39c04` and created the separate snapshot `clawctl-20260907T195630Z-before-bf39c04.sqlite`
+(`0600`, 73,732,096 bytes, SHA-256
+`2a217f2de7bd12a54fb265bc4e33a328b01a16c3acd3eb744b08a5413e248586`). The candidate created the snapshot only after the
+exact stopped-unit and recursive-cgroup check, the ledger path and schema check, and the quiescence check passed.
+After the rollout, all six gates passed, and only then was the maintenance marker durably unlinked. After the last controlled
+maintenance drill, the unit was `active/running` with PID `1441191` and `NRestarts=0`. It had only the
+`100.64.200.2:8787` listener, and the writer lock was measured as contended. The homepage returned 200 and showed
+`operator@example.com` and `view,operate,admin`. `operator.json` was the owner's `0600` file in a `0700` parent,
+and it held no bearer.
 
-Installed CLI 未帶 `--hub-url` 或 `--db` 即經 discovery 對 live Hub 做 `canary`→`canary`，
-revision 維持 0；同 key replay 明示「未重做」，audit 記錄 `operator-api`、
-`operator@example.com`、exact admin capability 與 official client UA。明示空的 `CLAWCTL_HUB_URL`
-在 network 前 fail closed，audit 0 筆且 state 不變；清空 `NO_PROXY` 並同時設定無法連線的
-`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` 時仍成功，證明 ambient proxy 沒有成為第二 authority。
-Hub active 時明示 `--db` 被 writer-lock contention 在 SQLite open 前拒絕；只有在
-`inactive/dead/MainPID=0` 才成功，audit 明標 `direct-db-cli` 且不虛構 HTTP principal。
-官方 Prometheus parser 讀過 39 個指標／175 samples；四台已安裝 agent 都在最後
-Hub start 後 100 秒內重新 check-in，rollout 後 journal 無 error pattern 且無 warning-or-higher。
-實作前的 shell 225/225、全套 Go tests、`go vet`、race detector 與 static build 全過；
-兩份獨立對抗審查均無可重現 P0/P1。本次是首次從不理解新 handoff protocol 的舊版
-升級，因此 `.prev` 不支援新的手動 `--rollback`；本次 forward 當下的 automatic
-rollback 已有獨立復原路徑，之後由 `bf39c04` 開始的 rollout 才同時支援新手動協定。
+With neither `--hub-url` nor `--db`, the installed CLI used discovery to change the live Hub from `canary` to `canary`,
+and the revision stayed 0. A replay with the same key reported 「未重做」 (not redone), and the audit recorded `operator-api`,
+`operator@example.com`, the exact admin capability, and the official client UA. An explicitly empty `CLAWCTL_HUB_URL`
+failed closed before any network access, with 0 audit rows and unchanged state. With `NO_PROXY` cleared and unreachable
+`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` set, the command still succeeded, which proves that the ambient proxy did not become a second authority.
+While the Hub was active, an explicit `--db` was refused by writer-lock contention before SQLite opened. It succeeded only at
+`inactive/dead/MainPID=0`, and the audit was marked `direct-db-cli` without an invented HTTP principal.
+The official Prometheus parser read 39 metrics and 175 samples. All four installed agents checked in again within 100 seconds
+of the last Hub start, and after the rollout the journal had no error pattern and nothing at warning or higher.
+Before implementation, shell 225/225, the full Go test suite, `go vet`, the race detector, and the static build all passed.
+Two independent adversarial reviews found no reproducible P0 or P1. This was the first upgrade from an old version that does not understand the new handoff
+protocol, so `.prev` does not support the new manual `--rollback`. The automatic
+rollback during this forward upgrade had its own recovery path. Rollouts that start from `bf39c04` also support the new manual protocol.
 
-**2026-09-07 21:54～21:58Z 實測：** `upgrade-hub.sh` 將 `bf39c04`→`88fb5ff`，建立
-`clawctl-20260907T215445Z-before-88fb5ff.sqlite`（`0600`、75,075,584 bytes、SHA-256
-`632c65fe85d750a072e075eabb27c602be3f9ee17305fa37e9e0b673fb784f5b`）。六道 gate 全過；Hub
-`active/running`、PID 1672651、`NRestarts=0`、單一 tailnet listener 且持有 writer lock。官方 parser
-讀過 39 個指標／175 samples，四台 agent 心跳均新鮮，rollout 後 journal 無 warning-or-higher。
+**Measured 2026-09-07 21:54 to 21:58Z:** `upgrade-hub.sh` moved from `bf39c04` to `88fb5ff` and created
+`clawctl-20260907T215445Z-before-88fb5ff.sqlite` (`0600`, 75,075,584 bytes, SHA-256
+`632c65fe85d750a072e075eabb27c602be3f9ee17305fa37e9e0b673fb784f5b`). All six gates passed. The Hub was
+`active/running`, PID 1672651, `NRestarts=0`, with a single tailnet listener, and it held the writer lock. The official parser
+read 39 metrics and 175 samples, all four agent heartbeats were fresh, and after the rollout the journal had nothing at warning or higher.
 
-預設 discovery 的 live enroll 驗收證明 preview 不寫 state；fresh stdout 恰一個 32-byte base64url
-secret，create stderr／replay／audit 均無明文；同 key/body replay 非零結束且 stdout 空白，同 key 改 reason 回 409。
-撤票回 303，之後以原 token 兌換回 403 `ENROLL_TOKEN_INVALID`；測試 machine 再退役，active 分母回到
-5，永久 audit 含 fresh/replay/revoke/retire 且無明文。確認撤銷後已刪除 tmpfs secret。
+The live enroll acceptance with default discovery proved that preview writes no state. The fresh stdout held exactly one 32-byte base64url
+secret, and the create stderr, the replay, and the audit held no plaintext. A replay with the same key and body exited nonzero with empty stdout, and the same key with a changed reason returned 409.
+Revoking the ticket returned 303, and redeeming the original token afterwards returned 403 `ENROLL_TOKEN_INVALID`. The test machine was then retired, the active denominator returned to
+5, and the permanent audit held fresh, replay, revoke, and retire entries with no plaintext. After the revocation was confirmed, the tmpfs secret was deleted.
 
 ## Multiple admin accounts
 
@@ -799,7 +562,7 @@ routes. Future admin routes require explicit opt-in.
 
 The shared validator exports `boundedtext.MaxReasonRunes = 500`. Reasons are
 trimmed, must be valid UTF-8 and nonempty, and are counted in Unicode code points
-rather than bytes. English, 中文, other Unicode letters, digits, hostnames such
+rather than bytes. English, 中文 (Chinese), other Unicode letters, digits, hostnames such
 as `host1.example.com`, commas and ordinary punctuation are accepted. Control
 characters and line separators are rejected. Credential detection rejects clear
 password/token/secret assignments, bearer tokens, PEM blocks, known token
@@ -924,7 +687,7 @@ one hour when its non-empty display name or hostname exactly matches either name
 of an unretired machine with check-ins, or after 24 hours without a duplicate.
 Live unused enrollment codes and pending join requests block selection.
 `--json` includes each candidate's branches and duplicate machine IDs. The same
-candidates are readable without host access at Devices > 名冊整理, `GET
+candidates are readable without host access at Devices > Registry cleanup, `GET
 /v1/operator/stale-machines` (`view`) and MCP `stale_machines_list`.
 
 The default is a read-only dry-run and can run beside a live Hub. Stop the Hub
