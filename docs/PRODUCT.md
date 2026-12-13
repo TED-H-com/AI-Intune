@@ -202,7 +202,7 @@ credential 檔以目前使用者、受保護、不含繼承項的 DACL 建立與
 
 所以策略是：**能力借用、邊界自己畫。** systemd／launchd／Windows 排程工作顧 process、Tailscale 或公開 HTTPS 顧網路、SQLite 顧持久化、Prometheus 顧指標 —— 這些一律不自己寫。但「什麼叫健康」、「什麼叫成功」、「證據是什麼」這層語意，沒有人替你定義過，這是這個專案唯一真正要寫的東西。
 
-詳細的整合取捨見 [SPEC.md §7 開源整合決策](SPEC.md#7-開源整合決策)。
+詳細的整合取捨見 [SPEC.md §7 開源整合決策](SPEC.md#7-open-source-integration-decisions)。
 
 ---
 
