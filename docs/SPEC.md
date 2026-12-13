@@ -1,83 +1,85 @@
 # SPEC — AI-Intune / clawctl
 
-> 這份文件回答「技術上怎麼做」。
-> 為什麼要做在 [PRODUCT.md](PRODUCT.md)。時程與尚未有答案的問題記在私人工作筆記，不在這個公開倉庫。
+A Traditional Chinese original from 2026-12-12 is kept in [SPEC.zh-TW.md](SPEC.zh-TW.md); this English document is the current one.
+
+> This document answers "how does it work technically".
+> Why we build it is in [PRODUCT.md](PRODUCT.md). The schedule and the open questions are in private working notes, not in this public repository.
 >
-> **文件優先序：** 實機量測、辯論結論與三份模型提案是私人工作筆記，不在這個公開倉庫。本文件是這裡公開的規格。有衝突時，那些未公開的量測筆記高於本文件。量測推翻過辯論的數個核心假設，那些地方本文件已改寫。
+> **Document precedence:** The field measurements, the debate conclusions, and the three model proposals are private working notes, not in this public repository. This document is the public specification here. When they conflict, those unpublished measurement notes win over this document. Measurements overturned several core assumptions from the debate, and this document has been rewritten in those places.
 
 ---
 
-## 0. 讀這份 spec 之前要知道的七件事
+## 0. Seven things to know before you read this spec
 
-這七條是整份設計的約束來源，不是風格偏好。每一條後面都有一串設計是為了它而存在的。
+These seven items are where the constraints of the whole design come from. They are not style preferences. Each one has a chain of design decisions that exist because of it.
 
-1. **痛點是「我不知道」，不是「我按不下去」。** 觀測先做，控制晚一個月無所謂 —— 而且觀測那一半弄壞不了東西。
-2. **自證不算數。** 能自己說自己很好的東西，它的話不能當證據。
-3. **OpenClaw 的 `status='ok'` 不等於任務成功。** 實測 64% 的 `ok` 在描述失敗（PHASE0 §1.2，私人工作筆記，不在這個公開倉庫）。所以健康分成 L1 存活與 L2 成果兩層，而且 L2 第一版不自動化。
-4. **Agent 跑在使用者身分下，不是 root。** 所有 CLI 憑證都是 `0600` 屬於那個使用者，而且**每一台的 user 都不一樣**（`example-user` / `ubuntu` / `opc` / `example-user-b`）。
-5. **分母是 5 台 Linux + 4 台 Windows，不是 30 台。** 「~30」對應的是 agent 數量。這個數字小到讓很多分散式設計變成過度工程 —— 見 §0.1。
-6. **不是從零開始。** 已經有 inventory SSOT（`bat-servers.ps1`）與可用的健康監看（`bat-connect.ps1`）。本專案補的是**持久化、歷史、跨機器關聯，以及一支住在 Linux 上的 agent**。
-7. **複雜度上限 = 半夜一個人修得動。** 這是硬性的架構約束，不是口號。任何讓維護者不敢動它的設計都是錯的，不管它多正確。
+1. **The pain is "I don't know", not "I can't press the button".** Observation comes first. Control can arrive a month later and nobody minds, and the observation half cannot break anything.
+2. **Self-reports do not count.** If something can say that it is fine, its word cannot be evidence.
+3. **OpenClaw's `status='ok'` does not mean the task succeeded.** In measurements, 64% of `ok` rows describe a failure (PHASE0 §1.2, private working notes, not in this public repository). So health has two layers, L1 liveness and L2 outcome, and the first version does not automate L2.
+4. **The Agent runs as the user, not as root.** Every CLI credential is `0600` and belongs to that user, and **the user is different on every device** (`example-user` / `ubuntu` / `opc` / `example-user-b`).
+5. **The denominator is 5 Linux devices plus 4 Windows devices, not 30.** "About 30" is the number of agents. The number is small enough that many distributed designs become overengineering. See §0.1.
+6. **This does not start from zero.** An inventory single source of truth (`bat-servers.ps1`) and a working health monitor (`bat-connect.ps1`) already exist. This project adds **persistence, history, cross-device correlation, and an agent that lives on Linux**.
+7. **The complexity ceiling is what one person can fix alone at midnight.** This is a hard architectural constraint, not a slogan. Any design that makes the maintainer afraid to touch it is wrong, however correct it is.
 
-### 0.1 分母只有 5 台，這件事改變了什麼
+### 0.1 What a denominator of five devices changes
 
-| 原本的設計 | 5 台的現實 |
+| Original design | The reality of 5 devices |
 |---|---|
-| `batch_size=5` 分批推送 | **新 deployment 第一批就是 1 台。**省略 `batch_size` 時後續也是 1。明示 2–5 只決定後面每一批。canary 被 Hub 判 succeeded 之後暫停，要明示 Continue 才開下一批 |
-| 十張票的調度器 | 5 台機器、每台同時一個 agent → 尖峰同時占用最多 5。**10 張票配 5 台，搶票問題大概率不存在**。閘門幾乎確定不會通過，這是好消息 |
-| PostgreSQL、分散式鎖、佇列 | 全部是過度工程。SQLite 單檔 + 一個 process |
-| 「30 台裡有 3 台失敗」 | 「5 台裡有 1 台失敗」—— 但那 1 台的名字你必須立刻看得到 |
+| Batched rollout with `batch_size=5` | **The first batch of a new deployment is 1 device.** When `batch_size` is omitted, the later batches are 1 device too. An explicit 2–5 sets only the size of each later batch. After the Hub judges the canary `succeeded`, the deployment pauses, and an explicit Continue is needed to open the next batch |
+| A scheduler for ten tickets | 5 devices with one agent at a time on each, so peak concurrent use is at most 5. **With 10 tickets for 5 devices, contention over tickets most likely does not exist**. The gate will almost certainly never pass, and that is good news |
+| PostgreSQL, distributed locks, queues | All overengineering. One SQLite file and one process |
+| "3 of 30 failed" | "1 of 5 failed", but you must see the name of that 1 device at once |
 
-**分母小不代表問題小。** 量測當下，4 台遠端機器的 Claude 登入**全部過期**（137 天 / 68 天 / 13 天 / 剛過期），agent-01 磁碟 97% 且它自己的 agent 已經連續喊了三次以上 URGENT 而沒有人發現。**問題不在規模，在能見度。**
-
----
-
-## 1. 產品定義
-
-見 [PRODUCT.md](PRODUCT.md)。技術面只需要記住這條共用管線 —— **左邊選單每一項都是它，沒有第二條**：
-
-```
-指派期望狀態 → 產生工作單 → 分批執行 → 獨立驗證 → 回報結果 → 處理例外
-```
-
-`Update` 只是把群組的目標版本改掉。這一句讓後端少寫一半。
-
-控制面的共同契約見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)：**一個 operation 只有一個 executor，但必須有執行端與 endpoint 端兩個不同 failure domain 的證據**。目標正常路徑是 Web 與 CLI 共用同一個 operator application service / API，不能各自直寫資料庫或另算成功；尚未遷完的能力逐項列在 [API-SURFACE.md](API-SURFACE.md)，不把過渡狀態寫成完成。
+**A small denominator does not mean a small problem.** At the time of measurement, the Claude sign-ins on all four remote devices **had expired** (137 days / 68 days / 13 days / just expired). The disk on agent-01 was 97% full, and its own agent had shouted URGENT three or more times in a row without anyone noticing. **The problem is not scale. It is visibility.**
 
 ---
 
-## 2. 架構
+## 1. Product definition
 
-### 2.1 三個角色，不互相兼差
+See [PRODUCT.md](PRODUCT.md). On the technical side you only need to remember this one shared pipeline. **Every item in the left menu is this pipeline, and there is no second one:**
 
-| 角色 | 誰 | 職責 | 明確不做 |
+```
+assign desired state → create jobs → run in batches → verify independently → report results → handle exceptions
+```
+
+`Update` only changes the target version of a group. That one sentence removes half of the backend work.
+
+The shared control-plane contract is in [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md): **an operation has exactly one executor, but it needs evidence from two different failure domains, the executor side and the endpoint side**. The target normal path is that Web and CLI share one operator application service and API. Neither may write the database directly or compute success on its own. [API-SURFACE.md](API-SURFACE.md) lists each capability that has not moved yet, and a transitional state is not written up as done.
+
+---
+
+## 2. Architecture
+
+### 2.1 Three roles, and none does another's job
+
+| Role | Who | Responsibility | Explicitly does not |
 |---|---|---|---|
-| **讀與解釋** | AI agent（人在迴圈裡） | 看證據、寫人話、給建議 | 不決定紅綠燈、不排工作單 |
-| **動手** | `clawctl-agent`（Go static binary） | 觀測、執行工作單、跑驗證 | **不判斷自己健不健康** |
-| **判斷生死** | Hub | 收證據、算狀態、發工作單 | 不碰資料面 |
+| **Read and explain** | AI agent (human in the loop) | Reads evidence, writes plain language, gives recommendations | Does not set status colors and does not schedule jobs |
+| **Act** | `clawctl-agent` (Go static binary) | Observes, runs jobs, runs verification | **Does not judge its own health** |
+| **Judge life and death** | Hub | Collects evidence, computes state, issues jobs | Does not touch the data plane |
 
-> Agent 回報**事實**（時間、exit code、檔案內容、process 是否存在）。Hub 產生**判決**（Online / Degraded / Unreachable）。
-> Agent 永遠不准寫 `status='Online'` —— 那就是自證。
+> The Agent reports **facts** (times, exit codes, file contents, whether a process exists). The Hub produces **verdicts** (Online / Degraded / Unreachable).
+> The Agent must never write `status='Online'`. That would be a self-report.
 
-### 2.2 資料流
+### 2.2 Data flow
 
 ```
                       ┌──────────────────────────────────┐
    Browser ─────────▶ │  Hub                             │
-   clawctl CLI        │   名冊（分母）                   │──▶ Secret store
-                      │   desired state · revision       │    （只存 secret_ref）
-   Telegram ◀──────── │   工作單 · 證據 · 判決           │
-        ▲             │   每日推播                       │
+   clawctl CLI        │   registry (denominator)         │──▶ Secret store
+                      │   desired state · revision       │    (stores only secret_ref)
+   Telegram ◀──────── │   jobs · evidence · verdicts     │
+        ▲             │   daily notification             │
         │             └────────────────▲─────────────────┘
         │                              │
-   healthchecks.io                     │  ⚠ 只有 Agent 主動向外連線
-   （外部死人之鐘，                    │     HTTP over Tailscale/WireGuard
-     不是 Hub 自己）                   │     機器上不開任何 inbound 控制 port
+   healthchecks.io                     │  ⚠ only the Agent opens outbound connections
+   (external dead man's                │     HTTP over Tailscale/WireGuard
+    switch, not the Hub)               │     no inbound control port on the device
                       ┌────────────────┴─────────────────┐
                       │  Linux machine                   │
-                      │   clawctl-agent (system unit,   │
-                      │     explicit User=)             │
-                      │    ├── adapters（唯讀優先）      │
+                      │   clawctl-agent (system unit,    │
+                      │     explicit User=)              │
+                      │    ├── adapters (read-only first)│
                       │    └── watchdog                  │
                       │   OpenClaw + gateway             │
                       │   claude / codex / grok / agy    │
@@ -85,190 +87,209 @@
                       └──────────────────────────────────┘
 ```
 
-**三條鐵律：**
+**Three hard rules:**
 
-- **Hub 掛掉，機器上正在跑的工作不受影響。** Agent 是 pull-based；Hub 回來之後續拉同一個 revision。
-- **機器上不開任何 inbound 控制 port。** 沒有「Hub 連進去」這種東西。
-- **Hub 不在資料面上。** 這條在 BAT 那裡有一個已知的張力，見 §7.3，且第一版選擇不做。
+- **When the Hub is down, work that is already running on a device is not affected.** The Agent is pull-based. When the Hub comes back, the Agent keeps pulling the same revision.
+- **Devices open no inbound control port.** There is no such thing as "the Hub connects in".
+- **The Hub is not on the data plane.** BAT has a known tension with this rule. See §7.3. The first version chose not to build it.
 
-### 2.3 Hub 放哪裡
+### 2.3 Where the Hub runs
 
-**Hub 不可以放在被它管的機器上。** 這是預設會犯的錯 —— 大家都會裝在最熟的那台 GPU 機，然後那台死掉時同時失去服務與知道服務死掉的能力。
+**The Hub must not run on a device it manages.** This is the mistake everyone makes by default. Everyone installs it on the GPU machine they know best. When that machine dies, they lose the service and the ability to know that the service died, at the same time.
 
-- Hub 的 hostname 顯示在 Settings
-- 若 Hub 的 hostname 出現在未退役名冊 → **Dashboard 常駐警告**
-- 死人之鐘（healthchecks.io 或等價物）必須在 Hub 之外
+- Settings shows the Hub's hostname
+- If the Hub's hostname appears in the registry of devices that are not retired, **the Dashboard shows a persistent warning**
+- The dead man's switch (healthchecks.io or an equivalent) must be outside the Hub
 
-### 2.4 Agent 跑在哪個身分（實測決定，不是偏好）
+### 2.4 Which identity the Agent runs as (measured, not preferred)
 
-**`systemd --user` unit，跟 OpenClaw 同一個 user。**
+**A systemd system unit with an explicit unprivileged `User=`, the same user as OpenClaw.**
 
-原因（PHASE0 §2.6，私人工作筆記，不在這個公開倉庫）：所有 CLI 憑證都是 `0600` 且屬於該使用者。root daemon 讀得到（root 讀什麼都行），但那是不必要的權限擴張，而且判斷「現在是哪個帳號在用」本來就需要使用者的 session 脈絡。
+Reason (PHASE0 §2.6, private working notes, not in this public repository): every CLI credential is `0600` and belongs to that user. A root daemon can read them (root can read anything), but that is an unneeded expansion of privilege, and telling "which account is in use now" needs the user's session context anyway. The unit is a system unit so that the system manager applies `ProtectSystem=strict` and `ProtectHome=read-only`. A user manager can skip them.
 
-⚠️ **必須 `loginctl enable-linger <user>`**，否則使用者登出時 unit 會被停掉，然後 Hub 會顯示一整排 Unreachable 而機器其實好好的。這條要寫在 bootstrap 的第一步，不是註腳。
+⚠️ **Run `loginctl enable-linger <user>`.** The Agent manages Hermes, OpenClaw, and BAT as user services of that user. Without linger, the user manager stops when the user logs out, and those services stop with it, while the device itself is fine. `ops/install-agent.sh` enables linger and starts the user manager in its own step (`user manager persistence`), before it starts the Agent service. It is a step, not a footnote.
 
 ### 2.5 systemd unit
 
+This is `ops/clawctl-agent.service` with most of its comments left out. `ops/install-agent.sh` and `ops/upgrade-agent.sh` fill in the `@@...@@` placeholders before they write the unit to `/etc/systemd/system`.
+
 ```ini
 [Unit]
-Description=clawctl agent
+Description=clawctl agent (fleet observation)
 After=network-online.target
+Wants=network-online.target
+After=user@__CLAWCTL_AGENT_UID__.service
+Wants=user@__CLAWCTL_AGENT_UID__.service
 
 [Service]
 Type=notify
-ExecStart=/home/%u/.local/share/clawctl/current/clawctl-agent
-WatchdogSec=90
+NotifyAccess=main
+User=@@CLAWCTL_AGENT_USER@@
+Environment=HOME=@@CLAWCTL_AGENT_HOME@@
+Environment=XDG_RUNTIME_DIR=/run/user/@@CLAWCTL_AGENT_UID@@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@@CLAWCTL_AGENT_UID@@/bus
+ExecStart=@@CLAWCTL_AGENT_BIN@@
 Restart=always
 RestartSec=5
+WatchdogSec=90
 
-# ⚠ 沒有這行，installing 途中被 kill 會留下孤兒 wget/tar 佔著檔案
+# ⚠ Without this line, a kill during an install leaves orphan wget/tar processes holding files
 KillMode=control-group
 
 NoNewPrivileges=true
-PrivateTmp=false          # 要讀 /tmp/openclaw/ 的輔助線索
 ProtectSystem=strict
-ReadWritePaths=%h/.local/share/clawctl %h/.local/state/clawctl
+ProtectHome=read-only
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl @@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl @@CLAWCTL_AGENT_HOME@@/.openclaw
+PrivateTmp=false          # reads the auxiliary clues in /tmp/openclaw/
+RestrictSUIDSGID=true
+LockPersonality=true
+
+CPUQuota=20%
+MemoryHigh=224M
+MemoryMax=256M
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 ```
 
-`WatchdogSec` **只認心跳 goroutine**。心跳與工作執行分成兩條 goroutine：工作那條 deadlock 時，心跳仍然要能報「我卡在 job X 的 phase Y 已經 N 秒」，而不是整個 unit 被 watchdog 打死然後看起來像正常重啟。
+`WatchdogSec` **trusts only the heartbeat goroutine**. Heartbeat and job execution are two separate goroutines. When the job goroutine deadlocks, the heartbeat must still be able to report "I have been stuck in phase Y of job X for N seconds". The watchdog must not kill the whole unit so that it looks like a normal restart.
 
-### 2.6 為什麼 Agent 是 Go static binary
+### 2.6 Why the Agent is a Go static binary
 
-**它去升級一個 Node 寫的 CLI 時，不能把自己一起搞死。**
+**When it upgrades a CLI written in Node, it must not take itself down too.**
 
-- 不依賴 Node、Python、OpenClaw，或任何它管理的 CLI
-- **內建 SQLite 讀取，不 shell out 到 `sqlite3`** —— 實測 hub-01 上根本沒裝 `sqlite3`（PHASE0 §1.5，私人工作筆記，不在這個公開倉庫）
-- 自升級一年兩次，用 `install.sh` 或 Ansible，**不走工作單** —— 站在梯子上搬梯子
+- It does not depend on Node, Python, OpenClaw, or any CLI that it manages
+- **It reads SQLite with a built-in library and does not shell out to `sqlite3`.** Measurements found that hub-01 does not even have `sqlite3` installed (PHASE0 §1.5, private working notes, not in this public repository)
+- It upgrades itself twice a year with `ops/upgrade-agent.sh` or Ansible, **not through jobs**. Upgrading the Agent with a job is moving the ladder while you stand on it
 
 ---
 
-## 3. 健康模型（本專案唯一真正原創的部分）
+## 3. Health model (the only truly original part of this project)
 
-### 3.1 為什麼不能只有一盞燈
+### 3.1 Why one light is not enough
 
-實測結果：OpenClaw 的成功訊號存在，但**它的語意是「agent 的回合正常結束並產出文字」，不是「任務目標達成」**。
+Measured result: OpenClaw does have a success signal, but **it means "the agent's turn ended normally and produced text", not "the task goal was reached"**.
 
-- 最近 400 筆 `status='ok'` 裡 **257 筆（64%）的 summary 在描述失敗**
-- `agent-04-heartbeat` **連續 12 次以上成功地回報自己失敗**，而 `consecutive_errors` 一直是 0
+- Of the latest 400 rows with `status='ok'`, **257 (64%) have a summary that describes a failure**
+- `agent-04-heartbeat` **successfully reported its own failure 12 or more times in a row**, while `consecutive_errors` stayed at 0
 
-**這就是地基二預言的假綠燈，而且它已經在生產環境裡了。** 所以：
+**This is the false green light that Foundation 2 predicted, and it is already in production.** So:
 
-### 3.2 兩層
+### 3.2 Two layers
 
-| 層 | 問題 | 來源 | 第一版 |
+| Layer | Question | Source | First version |
 |---|---|---|---|
-| **L1 存活** | 排程還在轉嗎？ | `cron_run_logs.ts` 最大值、`task_runs.ended_at` | ✅ 自動判定，可靠 |
-| **L2 成果** | 它做的事情對嗎？ | **沒有結構化欄位** | ❌ 攤原文給人看 |
+| **L1 liveness** | Is the schedule still running? | Maximum of `cron_run_logs.ts`, `task_runs.ended_at` | ✅ Judged automatically, reliable |
+| **L2 outcome** | Did it do the right thing? | **No structured field** | ❌ Shows the raw text to a person |
 
-**UI 上的硬規定：**
+**Hard rules for the UI:**
 
-- L1 綠燈的文案是 **「最近有跑完」**，不准寫「健康」、不准寫「正常」
-- L2 未接通時，機器詳細頁**常駐一行**：`成果判定未接通 — 此處綠燈只代表跑完了，不代表做對了`
-- **絕對不准解析 summary 文字來推斷成敗。** 那是「掃 log 關鍵字」的變形，地基二否決過
+- The copy for an L1 green light says **when the last task finished**: `The last task finished %v ago` (zh-Hant console: 「最近一次跑完是 %v前」, from `judge.task_ago` in `internal/web/locale_catalog.go`). It must never say "healthy" or "normal"
+- While L2 is not connected, the device detail page shows no standing caveat line about it. The interface copy rules in AGENTS.md ban commentary about unfinished features, and `forbiddenInterfaceCopy` in `internal/web/interface_copy_test.go` bans `成果判定未接通`, the opening words of the earlier line `成果判定未接通 — 此處綠燈只代表跑完了，不代表做對了` (outcome checking is not connected: a green light here only means it finished, not that it did the right thing)
+- **Never parse the summary text to infer success or failure.** That is a variant of "scanning logs for keywords", which Foundation 2 rejected
 
-> 未來自動化 L2 的唯一合法路徑是**由管理端定義的獨立驗證指令**（§6），不是文字探勘。
+> The only legitimate path to automating L2 in the future is **an independent verification command that the management side defines** (§6), not text mining.
 
-### 3.3 五層成功，永遠不壓成一個布林
+### 3.3 Five layers of success, never collapsed into one boolean
 
-| 層 | 意思 | 綠的條件 |
+| Layer | Meaning | Condition for green |
 |---|---|---|
-| `auth` | 登入還在 | 真實請求成功，或獨立 verify 通過。**憑證檔沒過期只能是黃燈** |
-| `provider` | 上游服務通 | 最近一次真實呼叫沒有 5xx / 429 |
-| `tool` | CLI 跑得動 | `discover` 回得出 binary path + 版本 |
-| `workflow` | 任務跑完 | L1 有合格完成事件 |
-| `quality` | 做對了嗎 | **永遠 `unknown`**。這一版不假裝判得出來 |
+| `auth` | The sign-in is still valid | A real request succeeded, or an independent verify passed. **A credential file that has not expired can only be yellow** |
+| `provider` | The upstream service works | The latest real call returned no 5xx / 429 |
+| `tool` | The CLI runs | `discover` returns a binary path + version |
+| `workflow` | The task finished | L1 has a qualifying completion event |
+| `quality` | Did it do it right? | **Always `unknown`**. This version does not pretend that it can judge this |
 
-### 3.4 機器狀態（衍生值，Hub 算，Agent 不准寫）
+### 3.4 Device state (derived: the Hub computes it, and the Agent must never write it)
 
 ```
-NeverReported       未退役且從未成功 check-in
-Online              最近一次 received_at 在門檻內
-Degraded            在線，但工作負載 / 憑證 / crash-loop / 碟不足其中之一
-Unreachable         曾經在線，超過「下次應到 + 90s」沒收到
-Identity conflict    憑證或指紋衝突（兩列都保留，不合併）
-Hub unhealthy       外部死人之鐘沒響（這一列不是 Hub 自己寫的）
+NeverReported       not retired, and never checked in successfully
+Online              the latest received_at is within the threshold
+Degraded            online, but one of workload / credential / crash-loop / low disk is wrong
+Unreachable         was online, and nothing arrived for more than "next due + 90s"
+IdentityConflict    credential or fingerprint conflict (both rows stay, not merged)
+Hub unhealthy       the external dead man's switch did not fire (the Hub does not write this row itself)
 ```
 
-### 3.5 時間門檻
+### 3.5 Time thresholds
 
-| 項目 | 值 | 為什麼是這個數 |
+| Item | Value | Why this number |
 |---|---|---|
-| 心跳間隔 | **2 分鐘** ±20% jitter | jitter 防止 30 台在整分鐘同時撞 Hub |
-| Unreachable 門檻 | **下次應到 + 90s** | ⚠️ 心跳間隔 = 失聯門檻會製造假紅，第一週就會讓人關掉通知 |
-| observed state 上報 | 10 分鐘 | 比心跳慢；心跳失敗不等於狀態過期 |
-| 本機狀態檔過期 | mtime > 10 分鐘 | 顯示「Agent 在線，狀態檔過期 N 分鐘」 |
-| silent failure | 8 小時無合格完成事件 | |
-| job Stuck | 非終態且 `now - last_event.received_at > 15 分鐘` | |
-| job 執行逾時 | 預設 15 分鐘 | |
-| 時鐘不可信 | `abs(sent_at - received_at) > 120s` | |
+| Heartbeat interval | **2 minutes** ±20% jitter | Jitter keeps 30 devices from hitting the Hub at the same second of every minute |
+| Unreachable threshold | **Next due + 90s** | ⚠️ A heartbeat interval equal to the offline threshold creates false red, and people turn off notifications in the first week |
+| Observed state upload | 10 minutes | Slower than the heartbeat. A failed heartbeat does not mean stale state |
+| State data stale | Last full observation received more than 20 minutes ago (twice the observation interval) | Shows "The agent is online, but its state data has not been updated for N" |
+| Silent failure | 8 hours with no qualifying completion event | |
+| Job Stuck | Not terminal, and `now - last_event.received_at > 15 minutes` | |
+| Job execution timeout | 15 minutes by default | |
+| Clock untrustworthy | `abs(sent_at - received_at) > 120s` | |
 
-**生死一律用 Hub 的 `received_at` 算。** 機器時鐘快兩天，`last_success` 會看起來像一分鐘前。
+**Life and death are always computed from the Hub's `received_at`.** If a device clock runs two days fast, `last_success` looks like one minute ago.
 
-### 3.6 OpenClaw 觀測的實作限制（照做，這些都踩過）
+### 3.6 Limits of OpenClaw observation (follow them; each one bit us)
 
-| 限制 | 做法 |
+| Limit | What to do |
 |---|---|
-| **資料庫有兩種 layout，同時活在機隊上** | `2026.6.x` → `state/openclaw.sqlite`（`cron_jobs`+`cron_run_logs`+`task_runs`）；`2026.5.x` → `tasks/runs.sqlite`（只有 `task_runs`）。**兩個路徑都要試**。欄位相同，所以 L1 兩種都拿得到 |
-| WAL 有 5MB 未 checkpoint | 用 `file:...?mode=ro`，**不可用 `immutable=1`**，會讀到過期資料 |
-| 沒有 `sqlite3` CLI | Go 內建讀取 |
-| `terminal_outcome` 全機隊都是 NULL | 上游沒在寫。**L2 沒有結構化來源這件事在每一台都成立** |
-| `cron_jobs.last_run_at_ms` 是**開始**時間 | 完成時間只能用 `cron_run_logs.ts` / `task_runs.ended_at` |
-| `task_runs` 只留 7 天、`cron_run_logs` 每 job 2000 筆環形 | **Hub 是唯一的歷史**；輪詢必須快過最兇的 job 填滿 2000 筆 |
-| log 在 `/tmp/openclaw/`（tmpfs） | 重開機就沒了。只當輔助線索，不當健康判準也不當歷史 |
-| `systemctl is-active` 因 `Restart=always` 恆為 active | 用 `systemctl show -p ActiveEnterTimestamp` + 數 `~/.openclaw/logs/stability/*.json` |
-| webhook 只在 `summary` 非空時才發 | **失敗是靜音的。** pull 是唯一真實來源，webhook 只是延遲優化 |
+| **The database has two layouts, and both live in the fleet at the same time** | `2026.6.x` → `state/openclaw.sqlite` (`cron_jobs`+`cron_run_logs`+`task_runs`); `2026.5.x` → `tasks/runs.sqlite` (only `task_runs`). **Try both paths**. The columns are the same, so L1 is available in both |
+| The WAL holds 5MB that is not checkpointed | Use `file:...?mode=ro`. **Do not use `immutable=1`**, which reads stale data |
+| No `sqlite3` CLI | Read with the built-in Go library |
+| `terminal_outcome` is NULL across the whole fleet | Upstream does not write it. **L2 has no structured source, and that holds on every device** |
+| `cron_jobs.last_run_at_ms` is the **start** time | The finish time comes only from `cron_run_logs.ts` / `task_runs.ended_at` |
+| `task_runs` keeps only 7 days, and `cron_run_logs` is a ring of 2000 rows per job | **The Hub is the only history**. Polling must be faster than the busiest job fills 2000 rows |
+| Logs are in `/tmp/openclaw/` (tmpfs) | They are gone after a reboot. Use them only as auxiliary clues, not as a health criterion and not as history |
+| `systemctl is-active` is always active because of `Restart=always` | Use `systemctl show -p ActiveEnterTimestamp` + count `~/.openclaw/logs/stability/*.json` |
+| The webhook fires only when `summary` is not empty | **Failures are silent.** Pull is the only true source. The webhook is only a latency optimization |
 
-### 3.7 版本：一台機器上有三個座標
+### 3.7 Versions: three coordinates on one device
 
-實測同一台：CLI `2026.6.1` / gateway `2026.6.6` / upstream `2026.8.2`，而 `openclaw --version` **只報 CLI**，前面還有多行不一致警告。
+Measured on one device: CLI `2026.6.1` / gateway `2026.6.6` / upstream `2026.8.2`, while `openclaw --version` **reports only the CLI**, after several lines of inconsistency warnings.
 
-所以：
+So:
 
-- 三個座標**分開存**，UI 分開顯示 —— CLI 舊了跟 gateway 舊了的修法不一樣
-- **`--version` 全部不可信**（grok 說 1.0.3 實際 1.0.13；`bat-server` 根本沒有 `--version`）
-- 多來源（package.json / version.json / binary hash）交叉比對，**矛盾時如實顯示矛盾，不要挑一個當答案**
-- `discover` 必須回 `binary_path` + `pid` + `/proc/<pid>/exe` 的 realpath。三者不一致 → `Degraded`，文案寫「**裝的是 2.2.0，跑的是 2.1.0**」
+- Store the three coordinates **separately**, and show them separately in the UI. An old CLI and an old gateway need different fixes
+- **No `--version` output can be trusted** (grok says 1.0.3 but is really 1.0.13; `bat-server` has no `--version` at all)
+- Cross-check several sources (package.json / version.json / binary hash). **When they contradict each other, show the contradiction as it is. Do not pick one as the answer**
+- `discover` must return `binary_path` + `pid` + the realpath of `/proc/<pid>/exe`. If the three disagree, the state is `Degraded`, and the copy says "**2.2.0 is installed, 2.1.0 is running**"
 
 ---
 
-## 4. 資料模型
+## 4. Data model
 
-**Phase 1 就把最終形狀 migrate 出來。空表很便宜，重寫很貴。** Phase 1 的程式只寫名冊、check-in、observed、憑證中繼、票的占用、通知；`desired_*` / `jobs` 留空。
+**Phase 1 migrates the final shape right away. Empty tables are cheap, and rewrites are expensive.** Phase 1 code writes only the registry, check-ins, observations, credential metadata, ticket occupancy, and notifications. `desired_*` / `jobs` stay empty.
 
-型別以 SQLite 為準（`TEXT` 存 UUID / RFC3339，JSON 存 TEXT）。**30 台第一年不跑 PostgreSQL** —— 那是另一個要備份、要升級、會單獨死的 process。Repository 介面留著，切換條件是「測到 WAL 寫入 p99 > 100ms 連續一週」，不是「比較正式」。
+The SQL below shows the shape each table must keep. `internal/store/schema.sql` is the schema that the Hub creates. It has more columns than these blocks, and four columns here are not in it: `machine_registry.os_release`, and `current_job_id`, `current_job_phase`, and `stalled_seconds` in `machine_checkins`.
 
-### 4.1 名冊 —— 分母
+Types follow SQLite (`TEXT` stores UUID / RFC3339, and JSON is stored as TEXT). **30 devices do not run PostgreSQL in the first year.** That would be one more process to back up, to upgrade, and to die on its own. The repository interface stays. The switch condition is "WAL write p99 > 100ms measured for a full week", not "it looks more professional".
+
+### 4.1 Registry: the denominator
 
 ```sql
 CREATE TABLE machine_registry (
   machine_id     TEXT PRIMARY KEY,
   hostname       TEXT NOT NULL,
-  expected       INTEGER NOT NULL DEFAULT 1,  -- 舊欄位；分母不讀它
+  expected       INTEGER NOT NULL DEFAULT 1,  -- legacy column; the denominator does not read it
   tailscale_ip   TEXT,
   os_release     TEXT,
-  unix_user      TEXT NOT NULL,               -- agent 跑在誰身上
+  unix_user      TEXT NOT NULL,               -- the user the agent runs as
   enrolled_at    TEXT,
   retired_at     TEXT,
   notes          TEXT
 );
 ```
 
-> **名冊有 30 台、只有 27 台報到，那 3 台亮紅燈，不是從畫面上消失。**
-> 這是整個資料模型最重要的一句話。`retired_at IS NULL AND 從未 check-in` = `NeverReported`，佔一格紅。
+> **When the registry has 30 devices and only 27 check in, those 3 show a red light. They do not disappear from the screen.**
+> This is the most important sentence in the whole data model. `retired_at IS NULL AND never checked in` = `NeverReported`, which takes one red slot.
 
-### 4.2 觀測 —— 只 append，永不覆蓋
+### 4.2 Observations: append only, never overwrite
 
 ```sql
 CREATE TABLE machine_checkins (
   machine_id           TEXT NOT NULL,
   sent_at              TEXT NOT NULL,
-  received_at          TEXT NOT NULL,   -- 生死只用這個
+  received_at          TEXT NOT NULL,   -- life and death use only this
   agent_version        TEXT,
-  boot_id              TEXT,            -- crash-loop 偵測
-  agent_seq            INTEGER,         -- 單調遞增
+  boot_id              TEXT,            -- crash-loop detection
+  agent_seq            INTEGER,         -- strictly increasing
   disk_free_bytes      INTEGER,
   current_job_id       TEXT,
   current_job_phase    TEXT,
@@ -291,33 +312,33 @@ CREATE TABLE observed_state (
 CREATE INDEX ix_observed_recent ON observed_state (machine_id, subject, measured_at DESC);
 ```
 
-⚠️ **`observed_state` 不可以用 `machine_id` 當 PK 做成一台一列的快照。** Gemini 提案是那樣寫的，實測否決：上游 7 天 / 2000 筆就把歷史吃掉，Hub 是唯一的歷史。而且「今天是綠的，星期三就死了」只有 append-only 答得出來。
+⚠️ **`observed_state` must not use `machine_id` as its PK to become a one-row-per-device snapshot.** The Gemini proposal was written that way, and measurements rejected it: upstream eats the history after 7 days / 2000 rows, so the Hub is the only history. And only an append-only table can answer "it was green today, and it died on Wednesday".
 
-Dashboard 預設顯示**相對昨天的變化**，不是一排當下的紅綠燈 —— 這是這張表 append-only 才做得到的事。
+The Dashboard shows **the change since yesterday** by default, not a row of current red and green lights. Only an append-only table makes that possible.
 
-### 4.3 憑證 —— 五個詞，不是一個布林
+### 4.3 Credentials: five words, not one boolean
 
 ```sql
-CREATE TABLE credential_profile (       -- 票的身分
+CREATE TABLE credential_profile (       -- the identity of a ticket
   profile_id          TEXT PRIMARY KEY,
   profile_name        TEXT UNIQUE NOT NULL,   -- 'claude-02' / 'grok-01'
   provider            TEXT NOT NULL,
-  kind                TEXT NOT NULL,          -- oauth | api_key（寫入後不可改）
+  kind                TEXT NOT NULL,          -- oauth | api_key (cannot change after it is written)
   account_label       TEXT,
-  secret_ref          TEXT,                   -- ⚠ 僅 api_key。oauth 必須 NULL
-  soft_cap_machines   INTEGER,                -- 未測留 NULL，UI 寫「未測」
+  secret_ref          TEXT,                   -- ⚠ api_key only. Must be NULL for oauth
+  soft_cap_machines   INTEGER,                -- NULL until measured; the UI says "not measured"
   planned_rotation_at TEXT,
   revoked_at          TEXT,
   created_at          TEXT NOT NULL
 );
 
-CREATE TABLE credential_on_machine (    -- 該機看得到的狀態
+CREATE TABLE credential_on_machine (    -- the state that this device can see
   machine_id          TEXT NOT NULL,
   profile_id          TEXT NOT NULL,
   status              TEXT NOT NULL,    -- configured|expires_soon|expired|unknown|failed
   reported_expiry_at  TEXT,
-  last_refresh_at     TEXT,             -- 三元組之一
-  file_mtime          TEXT,             -- 三元組之一
+  last_refresh_at     TEXT,             -- one of the triple
+  file_mtime          TEXT,             -- one of the triple
   verified_at         TEXT,
   verification_method TEXT,
   last_real_use_at    TEXT,
@@ -327,40 +348,42 @@ CREATE TABLE credential_on_machine (    -- 該機看得到的狀態
 );
 ```
 
-**`configured` 不是 Auth OK。** 它只代表「檔案裡的過期時間還沒到」。讀不到 expiry 是 `unknown`，**不是** `configured` 當綠。
+**`configured` is not Auth OK.** It only means "the expiry time in the file has not passed yet". An expiry that cannot be read is `unknown`, **not** `configured` shown as green.
 
-**`expires_soon` 沒有生產者 —— 這是 Phase 1 實測改掉的，不是漏做。** 這份 spec 原本寫「剩餘 ≤ 3 天就 `expires_soon`」，程式一接上真機就發現這條規則會讓**全機隊永遠亮黃燈**：claude 的 access token 名目壽命 8 小時、背景自動續期，量到的剩餘是 2.3 小時 —— 任何「剩餘 < N 天」的門檻對它永遠成立。而永遠亮的黃燈幾天內就會被靜音，靜音之後這個產品就沒有存在意義了（這正是 Grok 在辯論中點名的失效模式 D1）。
+**`expires_soon` has no producer. Phase 1 measurements changed this on purpose; it was not missed.** This spec first said "`expires_soon` when 3 days or less remain". As soon as the code met real devices, that rule turned out to make **the whole fleet show yellow forever**. The claude access token has a nominal lifetime of 8 hours and renews in the background, and the measured remaining time was 2.3 hours. Any "less than N days remain" threshold is always true for it. A yellow light that is always on gets muted within days, and once it is muted this product has no reason to exist (this is exactly failure mode D1, which Grok named in the debate).
 
-所以 Agent 只回報 `expired` / `configured` / `unknown`，判決層也不從 `expires_at` 自己算任何東西。**真正該偵測的訊號不是「快到期」，是「這張票不再自動續了」**—— 那要看 `last_refresh` 有沒有卡住，是跨時間、跨機器的比對，不是一個常數門檻。那條規則屬於 Phase 2 的歷史分析，而三元組 `{expires_at, last_refresh, file_mtime}` 存在的理由就是這個。
+So the Agent reports only `expired` / `configured` / `unknown`, and the verdict layer does not compute anything from `expires_at` on its own. **The signal that really needs detecting is not "about to expire". It is "this ticket no longer renews itself".** That needs to see whether `last_refresh` has stopped moving, which is a comparison across time and across devices, not a constant threshold. That rule belongs to the Phase 2 history analysis, and it is the reason the triple `{expires_at, last_refresh, file_mtime}` exists.
 
-> ✅ **2026-09-06 做了，而且它修的是「過期」那一側的鏡像問題。**
-> 實測 `observed_state` 三天的歷史：hub-01 的 claude 續了 8 次、每次都在到期前幾分鐘，
-> 也就是**用到才續**。於是機器閒置 9 小時，這張 8 小時的票就「過期」，然後下次用到自己好。
-> 2026-09-05 的告警紀錄：`CredentialExpired` 在 hub-01/claude、hub-01/grok、agent-02/claude
-> 上一天各燒兩輪、每輪一小時、自己熄掉 —— 跟被刪掉的 `expires_soon` 是同一種永遠會被靜音的燈。
+> ✅ **Done on 2026-09-06, and it fixes the mirror image of the problem, on the "expired" side.**
+> Three days of `observed_state` history showed that hub-01's claude renewed 8 times, each time a few minutes before expiry.
+> In other words, **it renews only when it is used**. So when the device sits idle for 9 hours, this 8-hour ticket "expires", and then fixes itself the next time it is used.
+> The alert log for 2026-09-05: `CredentialExpired` on hub-01/claude, hub-01/grok, and agent-02/claude
+> each burned two rounds that day, an hour per round, and went out by themselves. That is the same kind of light as the deleted `expires_soon`, one that will always get muted.
 >
-> 現在的規則（`state.CredGrace`，判決、早報、Prometheus 規則三處同一條）：
-> **過期不到一個壽命 = 還沒被用到，看得見但不降級；過了一個壽命還沒續 = 續不回來，降級、要人。**
-> 壽命 = `expires_at − file_mtime`（claude 8h、grok 6h、codex 10d），寬限上限一天；
-> 算不出壽命的票沒有寬限。Hub 從 append-only 的歷史數出「看了多久、它自己續了幾次」，
-> 這兩個數字一起出現在判決句、詳細頁與 `/metrics`
-> （`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`）。
-> 上線當天的效果：四台 `Degraded` 變成三台，剩下的三張過期票（4 天／16 天／70 天）全部是真的要重新登入。
-> 跨機器那一半 **2026-09-06 做了 provider 層級的**：一張過了寬限還沒續的票，判決句會補上
-> 「同一家的登入這段時間在 hub-01 上自己續了 8 次（最近 2 小時前）」，用來排除「那家整個掛了」，
-> 把矛頭指回這一台的 session。⚠ 票的名冊（`credential_profile` / `ticket_static_assignment`）還是空的，
-> 所以 Hub **分不出兩台用的是不是同一張票**，文案必須說「同一家」、不准說「同一張」，
-> 而且要明講「票的名冊還沒建」。同儕證據**只補解釋、不點燈**：寬限內的票不因它升級，configured 完全不碰。
-> 上線當天：agent-02/grok、agent-03/claude、agent-04/claude 三句都指向 hub-01 的 8 次續期。
+> The current rule (`state.CredGrace`, the same rule in three places: the verdict, the morning report, and the Prometheus rules):
+> **Expired for less than one lifetime = not used yet: visible, but no downgrade. More than one lifetime without renewal = it cannot renew: downgrade, and ask for a person.**
+> Lifetime = `expires_at − file_mtime` (claude 8h, grok 6h, codex 10d), and the grace is capped at one day.
+> A ticket whose lifetime cannot be computed gets no grace. From the append-only history, the Hub counts "how long it has watched, and how many times the ticket renewed itself".
+> Both numbers appear in the verdict sentence, on the detail page, and in `/metrics`
+> (`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`).
+> Effect on launch day: four `Degraded` devices became three, and the remaining three expired tickets (4 days / 16 days / 70 days) all really needed a new sign-in.
+> The cross-device half **was done on 2026-09-06 at the provider level**: for a ticket that is past its grace without renewal, the verdict sentence adds
+> "in that time the same provider's sign-in on hub-01 renewed itself 8 times (latest 2 hours ago)". This rules out "that whole provider is down",
+> and points back at the session on this device. ⚠ The ticket registry (`credential_profile` / `ticket_static_assignment`) is still empty,
+> so the Hub **cannot tell whether two devices use the same ticket**. The copy must say "the same provider", never "the same ticket".
+> The first version of this copy also said outright that the ticket registry is not built yet. The current English sentence in
+> `internal/state/sentence.go` does not; it ends with "the claude provider still renews, but this device's session stopped renewing".
+> Peer evidence **only adds explanation and never lights a lamp**: a ticket within its grace is not escalated because of it, and configured is not touched at all.
+> On launch day: the three sentences for agent-02/grok, agent-03/claude, and agent-04/claude all pointed to the 8 renewals on hub-01.
 
-**「被踢掉」偵測不到 —— 用三元組繞過去。** 本機檔案裡沒有任何欄位能表達「session 被伺服器端撤銷了」。所以 Agent 回報 `{reported_expiry_at, last_refresh_at, file_mtime}`，**由 Hub 做跨機器比對**：同一張票在 A 上一直在更新、在 B 上 mtime 卡住三天 → B 大概被踢了。判斷在 Hub，不在 Agent。
+**A kicked session cannot be detected, so the triple works around it.** No field in the local file can express "the server revoked this session". So the Agent reports `{reported_expiry_at, last_refresh_at, file_mtime}`, and **the Hub compares across devices**: if the same ticket keeps updating on A while its mtime on B is stuck for three days, B was probably kicked. The judgment is on the Hub, not on the Agent.
 
-### 4.4 十張票的帳本 —— 第一版只收帳，不算調度
+### 4.4 The ledger of ten tickets: the first version records, it does not schedule
 
-這是本平台唯一沒有現成東西可抄的部分。**租約引擎可以沒有，帳本不能沒有** —— 沒有帳本，Phase 5 的輪替只會變成口頭故事。
+This is the only part of the platform with nothing ready-made to copy. **The lease engine can be missing, but the ledger cannot.** Without a ledger, the Phase 5 rotation stays a verbal story.
 
 ```sql
-CREATE TABLE ticket_static_assignment (   -- operator 的意圖
+CREATE TABLE ticket_static_assignment (   -- the operator's intent
   profile_id  TEXT NOT NULL,
   machine_id  TEXT NOT NULL,
   assigned_at TEXT NOT NULL,
@@ -369,7 +392,7 @@ CREATE TABLE ticket_static_assignment (   -- operator 的意圖
   PRIMARY KEY (profile_id, machine_id)
 );
 
-CREATE TABLE ticket_occupancy_observation (  -- 占用帳本，只 append
+CREATE TABLE ticket_occupancy_observation (  -- occupancy ledger, append only
   observation_id      TEXT PRIMARY KEY,
   machine_id          TEXT NOT NULL,
   profile_id          TEXT NOT NULL,
@@ -377,7 +400,7 @@ CREATE TABLE ticket_occupancy_observation (  -- 占用帳本，只 append
   kind                TEXT NOT NULL,
   measured_at         TEXT NOT NULL,
   received_at         TEXT NOT NULL,
-  occupant_evidence   TEXT NOT NULL,   -- ⚠ 沒證據不准寫 profile_id
+  occupant_evidence   TEXT NOT NULL,   -- ⚠ never write profile_id without evidence
   process_alive       INTEGER NOT NULL,
   last_success_at     TEXT,
   last_success_task_id TEXT,
@@ -386,7 +409,7 @@ CREATE TABLE ticket_occupancy_observation (  -- 占用帳本，只 append
   source              TEXT NOT NULL
 );
 
-CREATE TABLE credential_ledger_event (    -- 生命週期，只 append
+CREATE TABLE credential_ledger_event (    -- lifecycle, append only
   event_id    TEXT PRIMARY KEY,
   profile_id  TEXT NOT NULL,
   machine_id  TEXT,
@@ -400,47 +423,47 @@ CREATE TABLE credential_ledger_event (    -- 生命週期，只 append
 );
 ```
 
-> ⚠️ **上面的欄位定義被真機推翻過一次。實作以 `internal/store/schema.sql` 為準。**
+> ⚠️ **Real devices overturned the column definitions above once. The implementation follows `internal/store/schema.sql`.**
 >
-> 這一節原本說「以 `task_event` 為優先」。實測**上游根本沒有 `task_event` 這張表**，
-> 五台機器上都沒有。真正拿得到的占用證據是 cron 的執行紀錄，而且兩種 layout
-> 放在不同地方：
+> This section first said "prefer `task_event`". Measurements showed that **upstream has no `task_event` table at all**,
+> on any of the five devices. The occupancy evidence that is really available is the cron run record, and the two layouts
+> keep it in different places:
 >
-> | layout | 位置 | 實測 provider 填充率 |
+> | layout | Location | Measured provider fill rate |
 > |---|---|---|
-> | consolidated (2026.6.x) | `cron_run_logs` 表 | hub-01 3315/4035 |
+> | consolidated (2026.6.x) | `cron_run_logs` table | hub-01 3315/4035 |
 > | split (2026.5.x) | `~/.openclaw/cron/runs/*.jsonl` | agent-02 2793/2942 |
 >
-> 另外兩個欄位也改了，完整理由寫在 `schema.sql` 的註解裡：
+> Two more columns changed. The full reasons are in the comments in `schema.sql`:
 >
-> - **`last_error_category` 改成 `last_error_text`。** 把自由文字對到
->   `rate_limit|auth|timeout|…` 就是「掃 log 關鍵字」的變形，地基二否決過。
->   而且實測最常見的一句是 `cron: job interrupted by gateway restart`，
->   它不屬於上面列的任何一類 —— 硬分類只會分錯。
-> - **`profile_id` 目前一律 NULL，而那是對的。** 我們有證據證明「用了 openai
->   這一家」，沒有證據證明「用了哪一張票」。硬填就是違反下面那條硬規則。
+> - **`last_error_category` became `last_error_text`.** Mapping free text to
+>   `rate_limit|auth|timeout|…` is a variant of "scanning logs for keywords", which Foundation 2 rejected.
+>   And the most common message measured is `cron: job interrupted by gateway restart`,
+>   which fits none of the categories above. A hard classification can only classify wrongly.
+> - **`profile_id` is always NULL for now, and that is correct.** We have evidence that "the openai
+>   provider was used", and no evidence of "which ticket was used". Filling it in anyway breaks the hard rule below.
 >
-> ⚠️ **provider 一律存上游原文，不正規化。** 實測 hub-01 寫 `openai`、
-> agent-02 寫 `openai-codex`，那是同一條 codex 訂閱在不同 OpenClaw 版本下的
-> 兩個名字。自動併起來會蓋掉真實差異；自動拆開會看起來像一次從來沒發生過的換票。
+> ⚠️ **Always store provider as the upstream raw text, without normalizing it.** In measurements hub-01 writes `openai`
+> and agent-02 writes `openai-codex`. They are two names for the same codex subscription under different
+> OpenClaw versions. Merging them automatically hides a real difference. Splitting them automatically looks like a ticket swap that never happened.
 
-**兩條規則：**
+**Two rules:**
 
-- `ticket_occupancy_observation` **只寫真的跑完的回合**，帶 provider、時間、
-  session_key、錯誤原文。沒有 provider 的回合不入帳，但**要數進去並顯示出來** ——
-  實測缺 provider 的多半正好是失敗的回合，也就是最想知道「當時用的是哪張票」的那些。
-  一本安靜地丟掉三成資料的帳，看起來會跟一本完整的帳一模一樣。
-  **不准用 `process_alive` 假裝占用。**
-- 機器 Unreachable **不自動釋放** oauth 占用（session 還在那顆碟上），也不把 api_key 標成已歸還。帳本寫 `machine_offline`，要釋放由人按 `released_by_human`。**離線就當還鑰匙，是在製造帳上有票、世上沒票的洞。**
+- `ticket_occupancy_observation` **records only turns that really finished**, with the provider, the time,
+  the session_key, and the raw error text. A turn without a provider is not entered in the ledger, but **it must be counted and shown**.
+  In measurements, the turns that lack a provider are mostly the failed turns, which are exactly the ones where you most want to know "which ticket was in use then".
+  A ledger that quietly drops three tenths of its data looks exactly like a complete ledger.
+  **Never use `process_alive` to pretend that a ticket is occupied.**
+- When a device is Unreachable, the Hub **does not release** its oauth occupancy automatically (the session is still on that disk), and does not mark an api_key as returned either. The ledger writes `machine_offline`, and a person releases it with `released_by_human`. **Treating offline as returning the key creates a hole where the books have a ticket that the world does not.**
 
-⚠️ **`~/.codex/auth.json` 會被 BAT 熱抽換**，所以判斷「現在哪張票在用」必須同時讀 `~/.codex/codex-accounts.json` 的 `activeAccountId`，否則會答錯。
+⚠️ **BAT hot-swaps `~/.codex/auth.json`**, so telling "which ticket is in use now" must also read `activeAccountId` in `~/.codex/codex-accounts.json`. Otherwise the answer is wrong.
 
-### 4.5 期望狀態與工作單
+### 4.5 Desired state and jobs
 
 ```sql
 CREATE TABLE desired_state (
   desired_id    TEXT PRIMARY KEY,
-  scope_type    TEXT NOT NULL,   -- machine | channel（canary/stable）⚠ 不准任意 tag
+  scope_type    TEXT NOT NULL,   -- machine | channel (canary/stable) ⚠ no arbitrary tags
   scope_id      TEXT NOT NULL,
   resource_kind TEXT NOT NULL,
   resource_id   TEXT NOT NULL,
@@ -456,7 +479,7 @@ CREATE TABLE revision_counters (
 );
 
 CREATE TABLE jobs (
-  job_id            TEXT PRIMARY KEY,   -- 由 Hub 產生，冪等鍵
+  job_id            TEXT PRIMARY KEY,   -- created by the Hub; the idempotency key
   machine_id        TEXT NOT NULL,
   desired_id        TEXT NOT NULL,
   revision          INTEGER NOT NULL,
@@ -494,12 +517,12 @@ CREATE TABLE job_events (
   UNIQUE (job_id, seq)
 );
 
-CREATE TABLE verification_results (   -- ⚠ 獨立一張表，不是 job 的欄位
+CREATE TABLE verification_results (   -- ⚠ a separate table, not a column of a job
   verification_id TEXT PRIMARY KEY,
   job_id          TEXT NOT NULL,
   machine_id      TEXT NOT NULL,
   rule_id         TEXT NOT NULL,
-  command         TEXT NOT NULL,   -- 實際跑的指令
+  command         TEXT NOT NULL,   -- the command that actually ran
   exit_code       INTEGER,
   stdout_excerpt  TEXT,
   stderr_excerpt  TEXT,
@@ -508,337 +531,336 @@ CREATE TABLE verification_results (   -- ⚠ 獨立一張表，不是 job 的欄
 );
 ```
 
-`job_dependencies` 是 machine-local、ordered、immutable 的 DAG。Hub 只把所有 prerequisite
-都進入 `succeeded` 的工作單交給 agent；資料庫 trigger 同時禁止舊版 Hub 或直接 SQL 將 blocked
-child 從 `not_started` 改成 `claimed`。任何 prerequisite 進入失敗終態時，scheduler 在下一次該機器
-輪詢中把所有下游工作單收成 `rejected`，並寫入 producer=`hub_scheduler`、
-authority=`dependency_graph` 的 `DEPENDENCY_FAILED` 事件。相同 resource 的較低 revision 若仍在
-非終態，較高 revision 不可越序；不同 resource 的 revision counter 彼此獨立，從各自可執行的 head
-按建立順序選單。
+`job_dependencies` is a machine-local, ordered, immutable DAG. The Hub hands a job to the agent only when every prerequisite
+has reached `succeeded`. A database trigger also stops an older Hub or direct SQL from changing a blocked
+child from `not_started` to `claimed`. When any prerequisite reaches a failed terminal state, the scheduler moves every downstream job to `rejected`
+on that device's next poll, and writes a `DEPENDENCY_FAILED` event with producer=`hub_scheduler` and
+authority=`dependency_graph`. While a lower revision of the same resource is still
+not terminal, a higher revision must not jump ahead. Revision counters of different resources are independent, and the Hub picks jobs from each resource's runnable head
+in creation order.
 
-`verification_results` 是獨立的表，因為 executor 與第二個 producer 的證據都必須保留身分與角色，
-不能壓成 Agent 自己宣告的一個結果。`jobs.state='succeeded'` 只採 Hub 驗過的 executor-role evidence；
-工作單終態後才產生的 fleet-peer actual-state report 另進 stable promotion gate，兩者不互相取代。
-未認領（`not_started`）的工作單不得帶有執行證據（executor event 或 executor 驗證列）；獨立驗證列不在此限。
+`verification_results` is a separate table because the evidence from the executor and from the second producer must both keep their identity and role.
+It cannot be collapsed into one result that the Agent declares itself. `jobs.state='succeeded'` takes only executor-role evidence that the Hub has checked.
+A fleet-peer actual-state report produced after the job is terminal goes to the stable promotion gate separately, and neither replaces the other.
+A job that nobody has claimed (`not_started`) must carry no execution evidence (no executor event or executor verification row). Independent verification rows are exempt from this.
 
-### 4.6 群組畫在爆炸半徑上
+### 4.6 Groups follow the blast radius
 
-`linux` / `gpu` / `client-A` 這種重疊標籤當**分類**沒問題；當 `desired_state` 的 scope 就有問題。所以 `scope_type` 只准 `machine` 或 `channel`。
+Overlapping tags such as `linux` / `gpu` / `client-A` are fine as **classification**. As the scope of `desired_state` they are a problem. So `scope_type` allows only `machine` or `channel`.
 
-**`canary` 的定義是「壞掉我賠一個下午」，不是「硬體比較新」。**
+**`canary` means "if it breaks, I lose an afternoon", not "the hardware is newer".**
 
 ---
 
 ## 5. API
 
-原則：**Agent 只做 outbound。** 沒有任何一支 API 是 Hub 打進機器的。
+Principle: **the Agent only makes outbound calls.** No API exists that the Hub calls into a device.
 
 ### 5.1 Agent → Hub
 
-| Method | Path | 用途 |
+| Method | Path | Use |
 |---|---|---|
-| `POST` | `/v1/enrollments` | 用一次性 enroll token 換憑證 ⚠ 見下方註 |
-| `GET`  | `/v1/capabilities` | Hub 支援哪些 resource kind / adapter 版本 |
-| `POST` | `/v1/checkins` | 心跳（2 分鐘）。**UPSERT-only**；同一筆帶 nullable executor capability，舊 agent 的 `device_sync_v1` 維持未回報 |
-| `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次 |
-| `GET`  | `/v1/jobs/next` | 拉工作單（pull-based） |
-| `POST` | `/v1/jobs/{id}/claims` | 取得 lease + fencing token |
-| `POST` | `/v1/jobs/{id}/lease:renew` | 續租 |
-| `POST` | `/v1/jobs/{id}/events` | 階段事件（帶單調 `seq`） |
-| `POST` | `/v1/jobs/{id}/verifications` | 驗證結果 |
-| `POST` | `/v1/jobs/{id}/complete` | 收工 |
-| `POST` | `/v1/jobs/{id}/reject` | **合法拒絕**，見 §5.2 |
+| `POST` | `/v1/enrollments` | Exchange a one-time enroll token for a credential ⚠ see the note below |
+| `GET`  | `/v1/capabilities` | Which resource kinds / adapter versions the Hub supports |
+| `POST` | `/v1/checkins` | Heartbeat (2 minutes). **UPSERT-only**. The same row carries a nullable executor capability, and `device_sync_v1` from an old agent stays unreported |
+| `POST` | `/v1/observations:batch` | Observed state (10 minutes) in batches |
+| `GET`  | `/v1/jobs/next` | Pull a job (pull-based) |
+| `POST` | `/v1/jobs/{id}/claims` | Get a lease + fencing token |
+| `POST` | `/v1/jobs/{id}/lease:renew` | Renew the lease |
+| `POST` | `/v1/jobs/{id}/events` | Phase events (with a strictly increasing `seq`) |
+| `POST` | `/v1/jobs/{id}/verifications` | Verification results |
+| `POST` | `/v1/jobs/{id}/complete` | Finish |
+| `POST` | `/v1/jobs/{id}/reject` | **Legitimate rejection**, see §5.2 |
 
-⚠ **註（2026-09-06）：實作出貨的是 bearer token，不是這裡寫的 mTLS。**
-那是一筆有意識的偏離，Phase 4 開工時重新開過並且**決定不還成 mTLS**，
-改成把它要保護的三個性質寫成強制不變量。理由、這三條**擋不住什麼**、
-以及重新開這個決定的觸發條件，全部寫在私人工作筆記（PHASE1 §4，不在這個公開倉庫）。
-這一列留著原本的文字，因為那才是 spec 想要的東西 —— 偏離要看得見，
-不是把 spec 改成現況。
+⚠ **Note (2026-09-06): the implementation shipped a bearer token, not the mTLS written here.**
+That was a deliberate deviation. When Phase 4 started, the decision was reopened, and the result was **not to go back to mTLS**.
+Instead, the three properties that mTLS was meant to protect became enforced invariants. The reasons, what those three **cannot stop**,
+and the triggers for reopening this decision are all in private working notes (PHASE1 §4, not in this public repository).
+This row keeps its original text because that text is what the spec wants. A deviation must stay visible.
+We do not rewrite the spec to match the current state.
 
-**`/v1/checkins` 必須是 UPSERT-only。** 30 台帶 jitter 打進來，重試會撞；任何非冪等的實作都會在第一次網路抖動時產生重複列。
+**`/v1/checkins` must be UPSERT-only.** 30 devices with jitter call it, and retries collide. Any non-idempotent implementation creates duplicate rows at the first network glitch.
 
-### 5.2 Agent 可以合法拒絕工作單
+### 5.2 The Agent may legitimately reject a job
 
-**「拒絕」是一等公民，不是錯誤。** 一個只會說 yes 的 agent，遇到不該做的事只能做壞。
+**Rejection is a first-class result, not an error.** An agent that can only say yes can only do the wrong thing when it meets something it should not do.
 
-| 拒絕碼 | 什麼時候 |
+| Rejection code | When |
 |---|---|
-| `STALE_REVISION` | 收到的 revision < 本機同一 `(resource_kind, resource_id)` 的 `max_seen_revision` |
-| `DUPLICATE_JOB_ID` | 這個 job_id 已經是終態 → 回放原結果 |
-| `ARTIFACT_HASH_MISMATCH` | 下載的 digest 對不上 |
-| `LEASE_INVALID` | fencing token 過期或被搶走 |
-| `IRREVERSIBLE_MIGRATION` | 標為不可逆，需要人確認 |
-| `PRECONDITION_FAILED` | 碟不足、相依缺、CLI 版本不支援 |
-| `UNSPECIFIED_MODEL_SWITCH` | 要求換模型但沒有明確指定 |
+| `STALE_REVISION` | The received revision < the local `max_seen_revision` for the same `(resource_kind, resource_id)` |
+| `DUPLICATE_JOB_ID` | This job_id is already terminal → replay the original result |
+| `ARTIFACT_HASH_MISMATCH` | The digest of the download does not match |
+| `LEASE_INVALID` | The fencing token expired or was taken over |
+| `IRREVERSIBLE_MIGRATION` | Marked irreversible, and needs a person to confirm |
+| `PRECONDITION_FAILED` | Not enough disk, a missing dependency, an unsupported CLI version |
+| `UNSPECIFIED_MODEL_SWITCH` | Asks to switch models without naming the model explicitly |
 
-`DEPENDENCY_FAILED` 只由 Hub scheduler 寫入；agent 的 `/reject` allowlist 不接受這個碼。
+Only the Hub scheduler writes `DEPENDENCY_FAILED`. The agent's `/reject` allowlist does not accept this code.
 
-### 5.3 revision：兩個水位，不是一個
+### 5.3 Revisions: two watermarks, not one
 
-Agent 的 journal 以 `(resource_kind, resource_id)` 為 key，每個 resource **同時**
-保存 `max_seen_revision` 與 `max_applied_revision`。不同 app、runtime 或 policy 的
-revision 不會互相擋住。Hub 的領單回應必須同時帶 `resource_kind` 與
-`resource_id`，Agent 在執行前以這組 identity 選定水位。
+The Agent's journal is keyed by `(resource_kind, resource_id)`, and for each resource it keeps
+`max_seen_revision` and `max_applied_revision` **at the same time**. Revisions of different apps, runtimes, or policies
+do not block each other. The Hub's claim response must carry both `resource_kind` and
+`resource_id`, and the Agent picks the watermark by that identity before it runs the job.
 
-只記 `max_applied` 會有這個洞：同一 resource 在機器離線期間 Hub 發了
-41、42、43，上線後亂序送達，Agent 先套 43 再收到 41。如果 43 套用失敗，
-只比對 `max_applied` 會讓 41 成功，機器因此**成功地降版而且全綠**。
+Keeping only `max_applied` leaves this hole: while a device is offline, the Hub issues 41,
+42, and 43 for the same resource. They arrive out of order after the device comes back, and the Agent applies 43 first and then receives 41.
+If applying 43 failed, comparing only `max_applied` lets 41 succeed, so the device **successfully downgrades and shows all green**.
 
-**要回舊版，必須由 Hub 發一個更高 revision 的 rollback desired state。** 沒有「往回走」這種操作。
+**To go back to an older version, the Hub must issue a rollback desired state with a higher revision.** There is no "go backward" operation.
 
-### 5.4 Hub → 人
+### 5.4 Hub → people
 
-| Path | 用途 |
+| Path | Use |
 |---|---|
-| `GET /reports/tickets` | §4.4 的週表 |
-| `GET /machines/{id}` | 詳細頁（`Connect BAT` 在**最底下**） |
-| `POST /deployments/{id}/continue` | **`Continue next batch`，不是 `Retry all`** |
+| `GET /reports/tickets` | The weekly table from §4.4 |
+| `GET /machines/{id}` | The detail page (`Connect BAT` is at the **very bottom**) |
+| `POST /deployments/{id}/continue` | **`Continue next batch`, not `Retry all`** |
 
 ---
 
 ## 6. Adapter
 
-### 6.1 介面
+### 6.1 Interface
 
 ```go
 type Adapter interface {
     Name() string
     SupportedVersions() semver.Range
 
-    Discover(ctx) (Installed, error)      // binary_path, pid, /proc/<pid>/exe, 三個版本座標
-    AuthStatus(ctx) (CredStatus, error)   // 五個詞之一 + 三元組
+    Discover(ctx) (Installed, error)      // binary_path, pid, /proc/<pid>/exe, the three version coordinates
+    AuthStatus(ctx) (CredStatus, error)   // one of the five words + the triple
     Install(ctx, Spec) error
     Configure(ctx, Spec) error
     StartLogin(ctx, Level) (LoginSession, error)
     Verify(ctx, Rule) (VerificationResult, error)
-    Rollback(ctx, Snapshot) error         // ⚠ config + data，不只是 binary
+    Rollback(ctx, Snapshot) error         // ⚠ config + data, not only the binary
 }
 ```
 
-### 6.2 未知版本 → 唯讀
+### 6.2 Unknown version means read-only
 
-CLI 版本不在 `SupportedVersions()` 內時：**`Discover` 與 `AuthStatus` 繼續跑，所有寫入停用**，該工具標 `unsupported`，但仍回報 binary path 與 raw version 字串。
+When the CLI version is not in `SupportedVersions()`: **`Discover` and `AuthStatus` keep running, and every write is disabled**. The tool is marked `unsupported`, but it still reports the binary path and the raw version string.
 
-理由：讀錯了頂多顯示錯；寫錯了會把機器弄壞。而 CLI 改格式的頻率遠高於我們跟得上的頻率。
+Reason: a wrong read at worst shows something wrong. A wrong write breaks the device. And CLIs change their formats far more often than we can keep up.
 
-### 6.3 Adapter 停損
+### 6.3 Adapter stop-loss
 
-**連續 3 台同一個 Adapter 出現 format error → Hub 把該 Adapter 標成 `broken`，停掉該 CLI 的所有寫入工作單。**
+**When the same Adapter shows a format error on 3 devices in a row, the Hub marks that Adapter `broken` and stops every write job for that CLI.**
 
-擋的是這個情境：CLI 改版把 JSON 換成 SQLite，Adapter 還在讀那個檔（現在是屍體檔），讀到過期資料而且**看起來完全正常**。三台一致的解析失敗是「上游改格式了」的訊號，不是三次巧合。
+This blocks this case: a CLI release replaces JSON with SQLite, and the Adapter keeps reading the old file (now a dead file). It reads stale data that **looks completely normal**. The same parse failure on three devices is the signal that "upstream changed its format", not three coincidences.
 
-### 6.4 互動式登入的四級
+### 6.4 Four levels of interactive sign-in
 
-| 級 | 需要什麼 | 做法 |
+| Level | What it needs | How |
 |---|---|---|
-| 1 | device code | 全自動，Hub 顯示 code 給人輸入 |
-| 2 | stdin/stdout | Agent 代跑，回報階段 |
-| 3 | 完整 TTY | Agent 起 PTY |
-| 4 | 更複雜 | **退回 BAT，人自己來** |
+| 1 | device code | Fully automatic. The Hub shows the code for a person to enter |
+| 2 | stdin/stdout | The Agent runs it on the person's behalf and reports phases |
+| 3 | Full TTY | The Agent starts a PTY |
+| 4 | More complex | **Fall back to BAT, and the person does it** |
 
-第一版只做到第 1 級 + 第 4 級。中間兩級等真的需要再說。
+The first version does only level 1 + level 4. The two middle levels wait until they are really needed.
 
-### 6.5 憑證離線過期的配方（實測）
+### 6.5 Recipes for offline credential expiry (measured)
 
-| CLI | 檔案 | 欄位 | 有效期 |
+| CLI | File | Field | Lifetime |
 |---|---|---|---|
-| claude | `~/.config/claude-automation/oauth-token`; absent → `~/.claude/.credentials.json` | setup-token shape; fallback `.claudeAiOauth.expiresAt`（ms epoch） | automation expiry not encoded |
-| codex | `~/.codex/auth.json` | 解 `.tokens.access_token` 的 JWT `exp` | ~10 天 |
-| grok | `~/.grok/auth.json` | `.["https://auth.x.ai::<uuid>"][].expires_at` | ~6 小時 |
+| claude | `~/.config/claude-automation/oauth-token`; absent → `~/.claude/.credentials.json` | setup-token shape; fallback `.claudeAiOauth.expiresAt` (ms epoch) | automation expiry not encoded |
+| codex | `~/.codex/auth.json` | The JWT `exp` decoded from `.tokens.access_token` | About 10 days |
+| grok | `~/.grok/auth.json` | `.["https://auth.x.ai::<uuid>"][].expires_at` | About 6 hours |
 | agy (`gemini` slot) | `~/.gemini/antigravity-cli/antigravity-oauth-token` | `.token.refresh_token`; expiry only without refresh token | refreshable on use |
-| openclaw | — | **沒有任何過期欄位** | ❌ |
+| openclaw | — | **No expiry field at all** | ❌ |
 
-**三個一定會踩的坑：**
+**Three traps you will hit:**
 
-1. ⚠️ **codex 千萬不要用 `id_token`。** 它壽命 1 小時、實測現在就已經過期，而系統照常運作。拿它判斷會讓**每一台機器都亮紅燈**。要用 `access_token`。
-2. ⚠️ **grok 的頂層 key 是動態的**（`https://auth.x.ai::<uuid>`，每個帳號不同）。不能寫死，要遍歷。
-3. ⚠️ **`~/.codex/auth.json` 會被 BAT 熱抽換**，要同時讀 `codex-accounts.json` 的 `activeAccountId`。
+1. ⚠️ **Never use `id_token` for codex.** It lives 1 hour, it had already expired when measured, and the system still worked. Judging by it makes **every device show red**. Use `access_token`.
+2. ⚠️ **grok's top-level key is dynamic** (`https://auth.x.ai::<uuid>`, different for each account). Do not hardcode it. Iterate over the keys.
+3. ⚠️ **BAT hot-swaps `~/.codex/auth.json`**, so also read `activeAccountId` in `codex-accounts.json`.
 
 Credential probes are offline file inspections. Claude automation uses a plain setup-token line; agy uses JSON. See [Fleet AI CLIs](FLEET-AI-CLIS.md#agent-credential-observations) for file safety checks and the additive `source` contract. Refreshable agy and long-lived Claude automation report `configured` without `expires_at`; legacy Gemini credentials are ignored when agy is present.
 
 ---
 
-## 7. 開源整合決策
+## 7. Open-source integration decisions
 
-策略是**能力借用、邊界自己畫**。
+The strategy is **borrow capabilities, and draw the boundaries ourselves**.
 
-### 7.1 用
+### 7.1 Use
 
-| 工具 | 借它什麼 | 為什麼不自己寫 | 接上了嗎 |
+| Tool | What we borrow | Why we do not write it ourselves | Connected? |
 |---|---|---|---|
-| **systemd** | process 生命週期、watchdog、以 `User=` 降權的 Agent system unit 與 runtime user units | 自己寫 supervisor 是在重造一個更爛的 systemd | ✅ `ops/*.service`（⚠ watchdog 的教訓見私人工作筆記 PHASE1 §5.6，不在這個公開倉庫） |
-| **Tailscale** | 網路可達性、身分、**名冊的獨立證人** | 打洞、ACL、金鑰輪替，一個都不想碰 | ✅ `internal/tailnet` |
-| **SQLite** | 第一年的持久化 | 30 台。零維運、單檔備份 | ✅ |
-| **Ansible** | **推的那一半**：裝 agent、換版、每台的政策收斂 | 不自己寫 SSH 迴圈與並行；⚠ 它**不是**控制面，也不做驗收（見 7.2） | ✅ 四台實跑過；playbook 在私人工作筆記，不在這個公開倉庫 |
-| **healthchecks.io** | 外部死人之鐘 | **必須在 Hub 之外** —— Hub 說自己健康是自證 | ✅ `CLAWCTL_REPORT_PING_URL` |
-| **Go modernc.org/sqlite** | 純 Go 讀 SQLite | 免 cgo，維持 static binary；且機器上沒有 `sqlite3` | ✅ |
-| **Linux `/proc`** | process 在不在 | 不 spawn `ps`；⚠ 只能讀 `cmdline`/`comm`，**`exe` 需要 ptrace**（見私人工作筆記 PHASE1 §5.10，不在這個公開倉庫） | ✅ `internal/probe` |
+| **systemd** | Process lifecycle, watchdog, the Agent system unit that drops privileges with `User=`, and the runtime user units | Writing our own supervisor is rebuilding a worse systemd | ✅ `ops/*.service` (⚠ the watchdog lesson is in private working notes PHASE1 §5.6, not in this public repository) |
+| **Tailscale** | Network reachability, identity, and **an independent witness for the registry** | Hole punching, ACLs, key rotation: we want to touch none of them | ✅ `internal/tailnet` |
+| **SQLite** | Persistence for the first year | 30 devices. Zero operations, single-file backup | ✅ |
+| **Ansible** | **The push half**: install the agent, change versions, converge each device's policy | We do not write our own SSH loops and parallelism. ⚠ It is **not** the control plane, and it does not do acceptance (see 7.2) | ✅ Ran on four devices. The playbook is in private working notes, not in this public repository |
+| **healthchecks.io** | External dead man's switch | **Must be outside the Hub.** A Hub that says it is healthy is self-reporting | ✅ `CLAWCTL_REPORT_PING_URL` |
+| **Go modernc.org/sqlite** | Pure-Go SQLite reads | No cgo, so the binary stays static, and the devices have no `sqlite3` | ✅ |
+| **Linux `/proc`** | Whether a process exists | No `ps` spawn. ⚠ Only `cmdline`/`comm` are readable; **`exe` needs ptrace** (see private working notes PHASE1 §5.10, not in this public repository) | ✅ `internal/probe` |
 
-#### Tailscale 那一列後來長出了第二個用途
+#### The Tailscale row later grew a second use
 
-原本只打算借「網路可達性」。實作時發現它其實回答了一個更重要的問題：
+At first we only meant to borrow "network reachability". During implementation it turned out to answer a more important question:
 
-> **名冊是分母 —— 但名冊是我們自己寫進去的。**
-> 它永遠答不出「有沒有一台機器存在、而我忘了把它放進名冊」。
+> **The registry is the denominator, but we wrote the registry ourselves.**
+> It can never answer "is there a device that exists and that I forgot to put in the registry".
 
-`tailscale status --json` 是一份**不是我們產生**的機器清單。兩份的差集就是你沒在看的東西。
-實機第一次跑：tailnet 上 11 台、名冊上 5 台、6 台在名冊外。
+`tailscale status --json` is a device list that **we did not produce**. The difference between the two lists is what you are not watching.
+The first run on real devices: 11 devices on the tailnet, 5 in the registry, 6 outside the registry.
 
-更有價值的是反過來那一半：`agent-01` 在 Hub 上是「從未報到」，
-而 Tailscale 說它 online —— 於是那一列會多一句
-「機器活著，是 agent 沒在跟 Hub 講話」。
-「機器死了」跟「agent 沒在報」下一步要做的事完全不同，而 Hub 自己分不出來。
+The reverse half is more valuable: `agent-01` is "never reported" on the Hub,
+while Tailscale says it is online. So that row gains one more sentence:
+the device is alive, and it is the agent that is not talking to the Hub.
+"The device is dead" and "the agent is not reporting" need completely different next steps, and the Hub alone cannot tell them apart.
 
-⚠ 但 Tailscale 也不是真相，它只知道裝了 Tailscale 的機器。
-文案上永遠只能說「多一個獨立的來源說……」。
-而且問不到 `tailscale` 的時候必須回「沒有這個來源」，不是「0 台在名冊外」——
-一個空的、乾淨的、沒有壞消息的答案，第一個要懷疑的是有沒有問對地方（私人工作筆記 PHASE1 §5.9，不在這個公開倉庫）。
+⚠ But Tailscale is not the truth either. It only knows the devices that have Tailscale installed.
+The copy may only ever say "one more independent source says...".
+And when `tailscale` cannot be queried, the answer must be "this source is not available", not "0 devices outside the registry".
+For an empty, clean answer with no bad news, the first thing to suspect is whether you asked the right place (private working notes PHASE1 §5.9, not in this public repository).
 
-#### 死人之鐘變成兩條
+#### The dead man's switch became two
 
-`ops/deadman.sh`（agent-02）擋得住 hub-01 掛掉，但擋不住 agent-02 自己掛掉、
-或整個機隊一起掛掉。`CLAWCTL_REPORT_PING_URL` 完全在機隊之外。
-兩條不是重複，是不同的失效面 —— 而且兩條的語意一樣硬：
-**只有 daily、而且只有推播真的送達之後**才蓋章／才 ping。
+`ops/deadman.sh` (agent-02) catches hub-01 going down, but it cannot catch agent-02 itself going down,
+or the whole fleet going down together. `CLAWCTL_REPORT_PING_URL` is completely outside the fleet.
+The two are not duplicates. They cover different failure surfaces, and both have equally strict meaning:
+**only the daily run, and only after the notification was really delivered**, stamps or pings.
 
-### 7.2 不用
+### 7.2 Do not use
 
-| 工具 | 為什麼不用 |
+| Tool | Why not |
 |---|---|
-| **Ansible 當控制面** | push-based。機器離線就沒發生過這件事，沒有「稍後補做」也沒有狀態機。⚠ **這個反對到 2026-09-05 為止是對的，現在只對一半 —— 見下面「缺的狀態機補上了」** |
-| **osquery / Fleet** | 看得懂 OS，**看不懂 OAuth 過期與最後成功時間**。維運成本 > 省下的時間。第一年只留介面 |
-| **OTel / Loki** | 同上。而且它們回答不了名冊分母的問題 |
-| ~~**Grafana**~~ | ⚠ **2026-09-05 這一列作廢了，改成用。** 原本的理由「回答不了名冊分母的問題」沒有錯，錯的是把它當成不用的理由 —— 分母的問題是 clawctl 自己回答的（lifecycle-only `clawctl_machines_total`），Grafana 只是把已經有答案的東西畫出來。而「把四條不同來源的線放在同一個時間軸上」這件事，手寫網頁做不到，也不值得自己寫。`ops/prometheus/grafana/`，八格，每一格的 `expr` 都被 `check-dashboard.sh` 拿去對過真實資料 |
-| **PostgreSQL** | 另一個要備份、升級、會單獨死的 process。切換條件寫在 §4 |
-| **Vault** | 30 台、1 個使用者。`secret_ref` + 檔案權限就夠 |
-| **既有 RMM** | 抄 Intune 的是管理邏輯，不是功能廣度 |
+| **Ansible as the control plane** | Push-based. If a device is offline, the change never happened, with no "do it later" and no state machine. ⚠ **This objection was right until 2026-09-05. Now it is only half right. See "The missing state machine is now in place" below** |
+| **osquery / Fleet** | They understand the OS, but **not OAuth expiry or the last success time**. The operating cost is higher than the time they save. The first year keeps only the interface |
+| **OTel / Loki** | Same as above. And they cannot answer the registry denominator question |
+| ~~**Grafana**~~ | ⚠ **On 2026-09-05 this row was withdrawn and changed to "use".** The original reason, "it cannot answer the registry denominator question", was not wrong. The mistake was to treat that as a reason not to use it. clawctl answers the denominator question itself (the lifecycle-only `clawctl_machines_total`), and Grafana only draws what already has an answer. Putting four lines from different sources on one time axis is something a hand-written web page cannot do, and it is not worth writing ourselves. `ops/prometheus/grafana/` has ten panels (one text panel and nine query panels), and `check-dashboard.sh` checks the `expr` of every query panel against real data |
+| **PostgreSQL** | One more process to back up, to upgrade, and to die on its own. The switch condition is in §4 |
+| **Vault** | 30 devices, 1 user. `secret_ref` + file permissions are enough |
+| **Existing RMM** | What we copy from Intune is the management logic, not the breadth of features |
 
-#### 缺的狀態機補上了（2026-09-05）
+#### The missing state machine is now in place (2026-09-05)
 
-當初否決 Ansible 當控制面的理由是三件事：**push-based**、**機器離線就沒發生過**、
-**沒有狀態機**。前兩件今天依然成立，第三件不成立了。
+The original objection to Ansible as the control plane had three parts: **push-based**, **if a device is offline the change never happened**,
+and **no state machine**. The first two still hold today. The third no longer does.
 
-Prometheus 就是那個狀態機。它知道誰在線（`up`）、誰在報到
-（`clawctl_machine_last_checkin_age_seconds`）、每一台跑的是哪一版
-（`clawctl_agent_info`），而且這些全部**不經過 Ansible**。於是 Intune 的模型
-拼得起來：
+Prometheus is that state machine. It knows who is online (`up`), who checks in
+(`clawctl_machine_last_checkin_age_seconds`), and which version each device runs
+(`clawctl_agent_info`), and none of this **goes through Ansible**. So the Intune model
+fits together:
 
 ```
-宣告期望  →  Ansible 收斂  →  Prometheus 驗證它真的落地
-（git / ssh.json）  （agent.yml）      （verify.sh）
+declare intent  →  Ansible converges  →  Prometheus verifies it really landed
+(git / ssh.json)   (agent.yml)           (verify.sh)
 ```
 
-⚠⚠ 關鍵在第三格，而且它不是補充，它是重點。**Ansible 說 `changed` 不算數。**
-2026-09-03 的雙 agent 事故就是這個形狀：部署腳本回報成功，
-三台上各多了一個不受 systemd 管的第二個 agent，跑了六個多小時，
-兩個都誠實地送心跳，Hub 上每一盞燈都是綠的。
-一個**推的人自己出具的成功回報**，跟一個空的儀表板是同一種東西。
+⚠⚠ The key is the third box, and it is not an extra. It is the point. **Ansible saying `changed` does not count.**
+The dual-agent incident of 2026-09-03 had exactly this shape: the deployment script reported success,
+and each of three devices had a second agent that systemd did not manage. It ran for more than six hours,
+both agents honestly sent heartbeats, and every light on the Hub was green.
+**A success report that the pusher writes about itself** is the same kind of thing as an empty dashboard.
 
-實測（2026-09-05 推 `b94ec3b`）：`agent.yml` 四台全部回報成功之後，
-`verify.sh` 先看到 **2/4**，等了約 30 秒才 4/4。那個等待就是證據 ——
-它在等機器自己講話、等 Hub 收到、等 Prometheus 抓到，
-它讀的不是 Ansible 的回報。
+Measured (the 2026-09-05 push of `b94ec3b`): after `agent.yml` reported success on all four devices,
+`verify.sh` first saw **2/4**, and reached 4/4 only after about 30 seconds. That wait is the evidence.
+It was waiting for the devices to speak for themselves, for the Hub to receive it, and for Prometheus to scrape it.
+It was not reading Ansible's report.
 
-而前兩件事沒有被解決，只是被**分工**了：
-- Ansible 不負責「機器離線的時候稍後補做」—— 它就是當場失敗，然後那台在
-  `verify.sh` 裡是一格 ⬛ 或 ❌，不會被算成綠的。
-- 「稍後補做」仍然是 agent pull 那一側的事（§3 工作單）。
-  **推的那一半刻意不做重試，因為一個會自己重試的 push 會讓人以為它是 pull。**
+The first two parts were not solved. They were only **divided up**:
+- Ansible is not responsible for "do it later when the device is offline". It fails on the spot, and that device shows
+  as ⬛ or ❌ in `verify.sh`, never counted as green.
+- "Do it later" is still the job of the agent pull side (§3 jobs).
+  **The push half deliberately does not retry, because a push that retries by itself makes people think that it is a pull.**
 
-### 7.3 BAT：那個必須明講的取捨
+### 7.3 BAT: the tradeoff that must be stated
 
-實測（PHASE0 §3，私人工作筆記，不在這個公開倉庫）：`bat-server` v3.2.5 **沒有任何 HTTP 端點**、憑證 CN 是 `rcgen self signed cert` 且有效期到 **4096 年**、handshake **完全不認證**（給錯 token、不給 token、任意 Origin，全部回 `101`）。
+Measured (PHASE0 §3, private working notes, not in this public repository): `bat-server` v3.2.5 **has no HTTP endpoint at all**, its certificate CN is `rcgen self signed cert` and it is valid until **the year 4096**, and its handshake **does no authentication at all** (a wrong token, no token, and any Origin all get `101`).
 
-| 路徑 | 判決 |
+| Path | Verdict |
 |---|---|
-| iframe 嵌入 | ❌ 沒有 HTTP 端點可嵌 |
-| 瀏覽器直接 `wss://` | ❌ 瀏覽器對這種自簽憑證硬拒 |
-| Hub 反向代理 | ⚠️ 唯一可行，**但它讓 Hub 變成資料面的一跳** |
+| iframe embed | ❌ No HTTP endpoint to embed |
+| Browser connects directly with `wss://` | ❌ Browsers hard-reject this kind of self-signed certificate |
+| Hub reverse proxy | ⚠️ The only workable path, **but it makes the Hub one hop on the data plane** |
 
-**第一版的決定：不做代理。** `Connect BAT` 只顯示正確的 Tailscale 位址與一行可複製的指令，用 BAT 桌面客戶端連。
+**The first version's decision: no proxy.** `Connect BAT` only shows the correct Tailscale address and one command to copy, and you connect with the BAT desktop client.
 
-理由：**痛的是「不知道是哪一台」，不是「開終端機很難」。** 顯示位址已經消掉那個痛的八成，而且完整保住了「控制面與資料面分離」。
+Reason: **the pain is "I don't know which device", not "opening a terminal is hard".** Showing the address already removes about eighty percent of that pain, and it fully keeps "the control plane and the data plane are separate".
 
-要做代理的話，**必須當成一個寫在文件裡的明確取捨**，而不是為了 demo 好看偷偷加上去，而且要能一鍵關掉。另外：handshake 不認證代表任何能連到那個 tailnet 位址的東西都能建立連線 —— 目前靠網路層擋。Hub 若去代理，Hub 就成為那個東西，這會**放大既有風險**，不是中性的。
+If someone builds the proxy, **it must be an explicit tradeoff written in the documents**, not something added quietly so that a demo looks good, and it must be possible to turn it off in one step. Also: an unauthenticated handshake means anything that can reach that tailnet address can open a connection. Today the network layer blocks that. If the Hub proxies, the Hub becomes that "anything", which **amplifies the existing risk**. It is not neutral.
 
-（好消息：BAT 已有 `claude:auth-status` 與 `codex:auth-login` 這類 JSON-RPC，未來要做代跑登入不必自己發明協定。）
+(Good news: BAT already has JSON-RPC calls such as `claude:auth-status` and `codex:auth-login`, so running a sign-in on someone's behalf later needs no protocol of our own.)
 
 ---
 
 ## 8. UX
 
-### 8.1 左邊只顯示已交付的選單
+### 8.1 The left menu shows only delivered items
 
-沒進到該 phase 的選單**不畫出來**。灰掉的按鈕會讓人每次都重新確認一次它還是不能按。
+Menu items for a phase that has not started are **not drawn at all**. A grayed-out button makes people check again, every time, that it still cannot be pressed.
 
-Phase 1 的 UI 就兩頁：**Dashboard + Machines**。
+The Phase 1 UI has just two pages: **Dashboard + Machines**.
 
-### 8.2 Dashboard 第一屏是四句話，不是一排圓點
+### 8.2 The first Dashboard screen is four sentences, not a row of dots
 
-1. **名冊分母** —— Online / Degraded / Unreachable / NeverReported / conflict，可點
-2. **相對昨天變了什麼**
-3. **哪張票快到期、已 failed、或本小時在搶**
-4. **有沒有部署卡住**（Phase 4 才有，之前這格空白）
+1. **The registry denominator**: Online / Degraded / Unreachable / NeverReported / conflict, each clickable
+2. **What changed since yesterday**
+3. **Which ticket is about to expire, has already failed, or is contended this hour**
+4. **Whether any deployment is stuck** (only from Phase 4; this slot is empty before that)
 
-文案必須是句子：
+The copy must be sentences:
 
-> 節點 `gpu-07` 32 秒前回報；OpenClaw process 在；`claude-02` 最近一次跑完是 11 小時前。
-> ⚠ 成果判定未接通 —— 這裡的綠燈只代表跑完了，不代表做對了。
+> Node `gpu-07` reported 32 seconds ago; the OpenClaw process is running; `claude-02` last finished 11 hours ago.
 
-### 8.3 早報是產品，網頁是下鑽
+### 8.3 The morning report is the product, and the web console is the drill-down
 
-- **每天固定一則**，沒變化也要送 `alive; 0 changes` —— 「沒收到」必須明確代表「Hub 死了」
-- **最多 5 行**，超過寫 `+12 more in hub`
-- 同一條 Degraded 超過 7 天，第一行改成 `still broken since Sep 1`，**不是再加一盞燈**
-- 早報走公網（Telegram），Hub UI 可以留在 tailnet —— 早上不想先連 VPN 才看得到
-- **連續 14 天沒開網頁不算荒廢。** 成功指標是「早報準，而且人相信它」
-- **幾台在同一分鐘一起失聯，先懷疑觀測者。** 早報把它們合成一行，並拿 Hub
-  對自己寫的日誌（重啟／迴圈卡住／時鐘跳動；2026-09-06 起）講成因。
-  ⚠ 日誌裡找不到的時候要**明說沒有解釋**，不能寫成「Hub 沒問題」——
-  Hub 看不到自己的網路斷線，而「觀測者被排除了」是一句它沒量過的話
+- **One message every day, always.** With no changes it still sends `alive; 0 changes`, so that "nothing arrived" clearly means "the Hub is dead"
+- **At most 5 lines.** Beyond that it writes `+12 more in hub`
+- When the same Degraded item lasts more than 7 days, the first line changes to `still broken since Sep 1`, **instead of adding one more light**
+- The morning report goes over the public internet (Telegram), and the Hub UI can stay on the tailnet. Nobody wants to connect a VPN first thing in the morning to see it
+- **14 days in a row without opening the web console does not mean it is abandoned.** The success measure is "the morning report is accurate, and people trust it"
+- **When several devices go offline in the same minute, suspect the observer first.** The morning report merges them into one line, and uses the log
+  that the Hub writes about itself (restarts / stuck loops / clock jumps; since 2026-09-06) to explain the cause.
+  ⚠ When the log has nothing, it must **say plainly that there is no explanation**. It must not write "the Hub is fine".
+  The Hub cannot see its own network outage, and "the observer was ruled out" is a sentence it never measured
 
-### 8.4 每一盞燈都能展開到證據
+### 8.4 Every light expands to its evidence
 
-實際跑的指令、exit code、輸出摘要、驗證時間。點不進去的燈等於沒有燈。
-
----
-
-## 9. 三大風險
-
-### 風險 1：健康模型塌成「process 活著」
-
-**已經發生了，而且已知。** 成功事件存在但語意不對（§3.1）。
-
-處理：L1/L2 分層。L1 自動、可靠、答得出八成的痛。L2 攤原文給人看，UI 常駐聲明。**不拿 log 關鍵字、不拿 wrapper 心跳、不拿 agent 自己寫的 health JSON 填這個洞。** 三種都是自證。
-
-### 風險 2：控制面一次做太大 → 18 台成功 12 台卡住 → 人關掉早報 → 之後的綠燈是屍體
-
-處理：
-
-- Phase 3 之後**強制只使用一個日曆月**才准開始寫工作單
-- 工作單第一版**只覆蓋 OpenClaw 一個 app**
-- 新 deployment 省略 `batch_size` 時第一批 1 台、後續也是 1。明示的後續批次可以到 5。任一批失敗就暫停，沒有 auto-continue。canary 成功後也暫停，要明示 Continue 才擴張。既有 in-flight（`pause_after_canary=0`）仍由 driver 自動開下一批
-- `Stuck` 是一等公民，有獨立過濾。第一個按鈕是「列出那 12 台」，不是「再推一次」
-- canary promote 鎖到「滿一個完整工作天 **且** canary 集合沒有 silent failure」
-
-### 風險 3：十張票的焦慮在沒有資料時長出一個調度器
-
-處理：占用與 ledger 從 Phase 2 就開始寫，但**調度器有硬閘門**（私人工作筆記裡的週表儀式，那些筆記不在這個公開倉庫），第一年預設不寫。
-
-多數時候答案是「靜態指派指錯了」，改指派 + 等七天就解決了 —— 而那不需要寫任何程式。系統只給句子（「`claude-01` 見於 8 台、尖峰 5；`claude-03` 見於 0 台。建議把 3 台改指派到 `claude-03`」），**不給一顆會自動做的按鈕**。
+The command that actually ran, the exit code, an output excerpt, the verification time. A light you cannot click into is the same as no light.
 
 ---
 
-## 10. 給第一個 clone 這個 repo 的人
+## 9. Three major risks
 
-**預設值就是別人的底線。** 那個人不會讀完我們吵的五輪，他只會用預設值。
+### Risk 1: the health model collapses into "the process is alive"
 
-- `bat-server` 綁私網位址，不開公網
-- Agent 只做 outbound，機器上不開任何 inbound 控制 port
-- OAuth token 不離開節點
-- 上游新版只偵測、只開 PR，**不自動發版**
-- 未知版本的 CLI：讀取繼續，**寫入停用**
-- 新 deployment 第一批 1 台，失敗即停；canary 成功後要明示 Continue
+**It has already happened, and we know it.** Success events exist, but their meaning is wrong (§3.1).
 
-要放寬的人，自己承擔。
+Handling: split into L1 and L2. L1 is automatic, reliable, and answers eighty percent of the pain. L2 shows the raw text to a person, and the L1 copy never claims health. **Do not fill this hole with log keywords, wrapper heartbeats, or a health JSON that the agent writes itself.** All three are self-reports.
+
+### Risk 2: the control plane does too much at once, 18 succeed and 12 get stuck, people turn off the morning report, and every green light after that is a corpse
+
+Handling:
+
+- After Phase 3, **it must be used for one full calendar month** before anyone may start writing jobs
+- The first version of jobs **covers only one app, OpenClaw**
+- When a new deployment omits `batch_size`, the first batch is 1 device and the later batches are 1 device too. Explicit later batches can go up to 5. Any failed batch pauses the deployment, with no auto-continue. After the canary succeeds, it also pauses, and an explicit Continue is needed to expand. Existing in-flight deployments (`pause_after_canary=0`) still have the driver open the next batch automatically
+- `Stuck` is first-class and has its own filter. The first button is "list those 12 devices", not "push again"
+- Canary promotion is locked until "one full working day has passed **and** the canary set has no silent failure"
+
+### Risk 3: anxiety about ten tickets grows a scheduler before there is data
+
+Handling: occupancy and the ledger are written from Phase 2, but **the scheduler has a hard gate** (the weekly table ritual in the private working notes, which are not in this public repository), and by default it is not written in the first year.
+
+Most of the time the answer is "the static assignment points at the wrong place". Change the assignment, wait seven days, and it is solved, and that needs no code at all. The system only gives sentences ("`claude-01` seen on 8 devices, peak 5; `claude-03` seen on 0 devices. Move 3 devices to `claude-03`"), **not a button that does it automatically**.
+
+---
+
+## 10. For the first person who clones this repo
+
+**The defaults are other people's baseline.** That person will not read the five rounds of our debate. They will only use the defaults.
+
+- `bat-server` binds to a private network address and does not open to the public internet
+- The Agent only makes outbound calls, and devices open no inbound control port
+- OAuth tokens do not leave the node
+- A new upstream release is only detected and only opens a PR. **It is never released automatically**
+- A CLI with an unknown version: reads continue, **writes are disabled**
+- The first batch of a new deployment is 1 device and stops on failure. After the canary succeeds, an explicit Continue is needed
+
+Anyone who loosens these takes the responsibility.
