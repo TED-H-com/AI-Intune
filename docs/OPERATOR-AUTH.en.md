@@ -2,7 +2,7 @@
 
 This document explains who can act on an AI-Intune Hub, with which credential, and what each check proves. It is the English version of the security model in [OPERATOR-AUTH.md](OPERATOR-AUTH.md).
 
-OPERATOR-AUTH.md stays the full contract. Its sections 1 to 6 are in Traditional Chinese and hold the exact route classification, the route counts that tests check against the code, and the recorded rollout evidence. Its other sections are already in English, and this document links to them instead of repeating them. Secret providers are in [SECRETS.md](SECRETS.md). Password storage, lockout, sessions, and MFA for public Hubs are in [Autopilot: security model and current limits](AUTOPILOT.md#security-model-and-current-limits).
+OPERATOR-AUTH.md stays the full contract. Its sections 1 to 6 hold the exact route classification, the route counts that tests check against the code, and the recorded rollout evidence; this document links to its other sections instead of repeating them. Secret providers are in [SECRETS.md](SECRETS.md). Password storage, lockout, sessions, and MFA for public Hubs are in [Autopilot: security model and current limits](AUTOPILOT.md#security-model-and-current-limits).
 
 ## Credential planes
 
@@ -84,7 +84,7 @@ example.com/cap/clawctl-admin
 
 The keys do not imply each other. `admin` does not include `operate` or `view`. A full administrator needs all three keys in the Tailscale grant. Tailscale policy stays the authority, and the Hub does not invent a role hierarchy. A local account with the admin role holds all three capabilities. All local accounts have the admin role today.
 
-- `view` covers reads: every registered HTML and CSV `GET`, Prometheus `GET /metrics`, the operator read APIs, and evidence. One unsafe route is `view`: the same-origin form that sets the caller's own navigation language.
+- `view` covers reads: every registered HTML and CSV `GET` except the terminal page, the terminal connection and the schedule forms (`operate`) and the account security, user, service-token, secrets and disk policy pages (`admin`), Prometheus `GET /metrics`, the operator read APIs, and evidence. One unsafe route that a person can call is `view`: the same-origin form that sets the caller's own navigation language. The legacy `POST /v1/operator/service-tokens/rotate` is also classified `view`, but a person gets 401 and a service token gets 403.
 - `operate` covers Connect BAT, opening and using a terminal, deployment Continue and Retry, skipping a failed batch, diagnostic jobs, and assigning a verifier to a job.
 - `admin` covers enrollment tickets, enrollment limits, channel assignment, machine lifecycle, registry renames and notes, settings and compliance policies, retention pruning, artifact fetch, Store packages, profiles and their assignments, deployment Create and Abandon, verifier registration and revocation, and the disk-clean rollout.
 

@@ -57,7 +57,7 @@ and the verifier plane has only two routes. `POST /v1/verifications` sends evide
 report an event, or receive a terminal state. Revoking a verifier keeps its registry row and every evidence row it wrote,
 because deleting them would leave the existing evidence with no owner.
 
-Independent evidence takes no part in a job's terminal state. The condition in `Store.CompleteJob` is still "one row of trusted executor evidence
+Independent evidence takes no part in a job's terminal state. The condition in `Store.MarkSucceededIfVerified` is still "one row of trusted executor evidence
 and zero failures". This is a deliberate timing boundary. Verifier assignments go out only after the job reaches a terminal state. The reverse, requiring
 a verifier before a job can finish, would create a loop that nothing can break.
 
