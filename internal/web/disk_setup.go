@@ -173,5 +173,5 @@ func (s *Server) diskSetupRefusal(w http.ResponseWriter, r *http.Request, back s
 	} else if status < http.StatusInternalServerError {
 		detail[len(detail)-1] = localized("flows.disk_setup.failed.detail")
 	}
-	s.renderRefusal(w, r, status, "Disk setup", back, localized("flows.disk_setup.failed"), detail...)
+	s.renderRefusal(w, r, status, r.PathValue("id"), back, localized("flows.disk_setup.failed"), detail...)
 }

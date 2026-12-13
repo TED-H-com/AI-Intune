@@ -186,6 +186,9 @@ func TestDiskSetupSpeaksThePageLanguage(t *testing.T) {
 			"refusal":      {refusal.Body.String(), []string{mustText(t, locale, "flows.disk_setup.failed")}},
 		} {
 			assertOneLanguage(t, tag+" "+name, check.body, tag)
+			if tag != "en" && strings.Contains(check.body, "Disk setup") {
+				t.Errorf("%s %s shows the English words Disk setup", tag, name)
+			}
 			for _, want := range check.says {
 				if !strings.Contains(html.UnescapeString(check.body), want) {
 					t.Errorf("%s %s does not say %q", tag, name, want)
