@@ -581,8 +581,6 @@ var safeWritePending = map[string]string{
 	"POST /channels/{operation}":                  "chat allowlist; audited, but no key and no revision",
 	"POST /machines/host-profile":                 "host profile; audited, but no key and no revision",
 	"POST /machines/join/decide":                  "fleet membership; no key and no reviewed digest",
-	"POST /machines/{id}/disks/approve":           "formats a disk; confirm box only, no key and no reviewed digest",
-	"POST /machines/{id}/disks/cancel":            "cancels disk setup; no key and no revision",
 	"POST /machines/{id}/terminals":               "opens a terminal session; keyed and audited, but no revision bound",
 	"POST /readiness":                             "fleet readiness profile; audited, but no key and no revision",
 	"POST /signins/notifications":                 "sign-in notification channel setting; no key and no revision",

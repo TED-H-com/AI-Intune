@@ -1,0 +1,37 @@
+{{define "disk_setup_review.html"}}{{template "head" .}}
+{{$v := .DiskSetupReview}}{{$j := $v.Preview.Job}}{{$l := .Locale}}
+<div class="page-heading"><div>
+  <h1>{{$l.T "flows.disk_setup.review.heading" $j.Device}}</h1>
+  <p>{{$l.T "flows.disk_setup.review.summary"}}</p>
+</div></div>
+
+<div class="panel">
+<table>
+  <tbody>
+    <tr><th>{{$l.T "flows.field.device_id"}}</th><td class="mono">{{$v.Machine}}</td></tr>
+    <tr><th>{{$l.T "flows.disk_setup.review.disk"}}</th><td class="mono">{{$j.Device}}</td></tr>
+    <tr><th>{{$l.T "flows.disk_setup.review.model"}}</th><td>{{$j.Model}}</td></tr>
+    <tr><th>{{$l.T "flows.disk_setup.review.serial"}}</th><td class="mono">{{or $j.Serial "—"}}</td></tr>
+    <tr><th>{{$l.T "flows.disk_setup.review.wwn"}}</th><td class="mono">{{or $j.WWN "—"}}</td></tr>
+    <tr><th>{{$l.T "flows.disk_setup.review.size"}}</th><td>{{diskSize $j.SizeBytes}}</td></tr>
+    <tr><th>{{$l.T "machine.disks.field.mount_point"}}</th><td class="mono">{{$j.MountPoint}}</td></tr>
+    <tr><th>{{$l.T "machine.disks.field.fstype"}}</th><td>{{$j.FSType}}</td></tr>
+    <tr><th>{{$l.T "machine.disks.field.label"}}</th><td>{{$j.Label}}</td></tr>
+    <tr><th>{{$l.T "machine.disks.field.owner"}}</th><td>{{$j.Owner}}</td></tr>
+    <tr><th>{{$l.T "flows.field.impact"}}</th><td>{{$l.T "flows.disk_setup.review.impact"}}</td></tr>
+  </tbody>
+</table>
+<p>{{$l.T "flows.disk_setup.review.bound"}}</p>
+<form method="post" action="/machines/{{$v.Machine}}/disks/approve" class="review-form">
+  <input type="hidden" name="device" value="{{$j.Device}}">
+  <input type="hidden" name="mount_point" value="{{$j.MountPoint}}">
+  <input type="hidden" name="fstype" value="{{$j.FSType}}">
+  <input type="hidden" name="label" value="{{$j.Label}}">
+  <input type="hidden" name="owner" value="{{$j.Owner}}">
+  <input type="hidden" name="preview_digest" value="{{$v.Preview.Digest}}">
+  <input type="hidden" name="idempotency_key" value="{{$v.IdempotencyKey}}">
+  <label><input type="checkbox" name="confirm" value="yes" required> {{$l.T "flows.disk_setup.review.confirm" $j.Model (or $j.Serial $j.WWN) (diskSize $j.SizeBytes) $j.Device}}</label>
+  <div class="command-bar form-actions"><button type="submit">{{$l.T "flows.disk_setup.review.submit"}}</button><a class="button secondary" href="/machines/{{$v.Machine}}#disks">{{$l.T "flows.cancel"}}</a></div>
+</form>
+</div>
+{{template "foot" .}}{{end}}
