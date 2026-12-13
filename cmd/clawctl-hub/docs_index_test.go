@@ -164,7 +164,7 @@ func TestDocsIndexListsEveryDocument(t *testing.T) {
 			return nil
 		}
 		documentCount++
-		if indexed[relative] == 0 {
+		if indexed[relative] == 0 && !indexedThroughEnglishDocument(root, relative, indexed) {
 			t.Errorf("docs/README.md does not list %s", filepath.ToSlash(relative))
 		}
 		return nil
@@ -190,6 +190,30 @@ func TestDocsIndexListsEveryDocument(t *testing.T) {
 	if documentCount < 50 {
 		t.Fatalf("walked too few documents under docs/: %d", documentCount)
 	}
+}
+
+// indexedThroughEnglishDocument reports whether a frozen Traditional Chinese
+// original NAME.zh-TW.md is reachable from the index: docs/README.md lists
+// NAME.md, and NAME.md links to NAME.zh-TW.md.
+func indexedThroughEnglishDocument(root, relative string, indexed map[string]int) bool {
+	const suffix = ".zh-TW.md"
+	if !strings.HasSuffix(relative, suffix) {
+		return false
+	}
+	english := strings.TrimSuffix(relative, suffix) + ".md"
+	if indexed[english] == 0 {
+		return false
+	}
+	content, err := os.ReadFile(filepath.Join(root, english))
+	if err != nil {
+		return false
+	}
+	for _, target := range markdownRelativeLinks(string(content)) {
+		if resolveMarkdownTarget(english, target) == relative {
+			return true
+		}
+	}
+	return false
 }
 
 func TestMarkdownCodeLineReferences(t *testing.T) {
