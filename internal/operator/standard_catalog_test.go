@@ -393,3 +393,95 @@ func TestStandardCatalogPreviewRejectsInvalidIdentity(t *testing.T) {
 		t.Fatalf("nil context err=%v", err)
 	}
 }
+
+// A standard catalog preview that refuses for a cause publish would also
+// refuse for says the sentence publish says, not the bare code.
+func TestStandardCatalogPreviewAndPublishGiveTheSameSentence(t *testing.T) {
+	cases := []struct {
+		name  string
+		code  string
+		setup func(t *testing.T, service *Service, dir string, openClaw artifact.Sidecar) (
+			StandardCatalogManifestPreviewRequest, appcatalog.Manifest)
+	}{
+		{"artifact bytes removed", store.OperatorCodeCatalogArtifactUnavailable,
+			func(t *testing.T, service *Service, dir string, _ artifact.Sidecar) (StandardCatalogManifestPreviewRequest, appcatalog.Manifest) {
+				node := writeNodeRuntimeArtifact(t, dir, "24.21.0")
+				manifest, err := service.standardManifestFromRecord(node, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Join(dir, node.SHA256+".tgz")); err != nil {
+					t.Fatal(err)
+				}
+				return StandardCatalogManifestPreviewRequest{ArtifactSHA256: node.SHA256}, manifest
+			}},
+		{"bundle lacks a platform", store.OperatorCodeCatalogArtifactMismatch,
+			func(t *testing.T, service *Service, dir string, _ artifact.Sidecar) (StandardCatalogManifestPreviewRequest, appcatalog.Manifest) {
+				node := writeNodeRuntimeArtifactTargets(t, dir, "24.21.0", "linux-amd64", "linux-arm64")
+				manifest, err := service.standardManifestFromRecord(node, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return StandardCatalogManifestPreviewRequest{ArtifactSHA256: node.SHA256}, manifest
+			}},
+		{"Node runtime outside engines.node", store.OperatorCodeCatalogDependencyInvalid,
+			func(t *testing.T, service *Service, dir string, openClaw artifact.Sidecar) (StandardCatalogManifestPreviewRequest, appcatalog.Manifest) {
+				node := writeNodeRuntimeArtifact(t, dir, "23.1.0")
+				request := catalogManifestRequest(node, "sentence-old-node")
+				request.Manifest = nodeRuntimeManifest(node)
+				if _, err := service.PublishCatalogManifest(t.Context(), request); err != nil {
+					t.Fatal(err)
+				}
+				manifest := catalogManifestForArtifact(openClaw)
+				manifest.Dependencies = []appcatalog.PackageRef{{PackageID: "node-runtime", Version: node.Version}}
+				return StandardCatalogManifestPreviewRequest{
+					ArtifactSHA256: openClaw.SHA256, NodeRuntimeVersion: node.Version,
+				}, manifest
+			}},
+		{"version bound to another manifest", store.OperatorCodeCatalogManifestConflict,
+			func(t *testing.T, service *Service, dir string, openClaw artifact.Sidecar) (StandardCatalogManifestPreviewRequest, appcatalog.Manifest) {
+				node := writeNodeRuntimeArtifact(t, dir, "24.21.0")
+				nodePreview, err := service.PreviewStandardCatalogManifest(t.Context(),
+					StandardCatalogManifestPreviewRequest{ArtifactSHA256: node.SHA256})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := service.PublishStandardCatalogManifest(t.Context(),
+					standardCatalogPublishRequest(nodePreview, "sentence-node")); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := service.PublishCatalogManifest(t.Context(),
+					catalogManifestRequest(openClaw, "sentence-openclaw-without-node")); err != nil {
+					t.Fatal(err)
+				}
+				manifest, err := service.standardManifestFromRecord(openClaw, node.Version)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return StandardCatalogManifestPreviewRequest{
+					ArtifactSHA256: openClaw.SHA256, NodeRuntimeVersion: node.Version,
+				}, manifest
+			}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			service, _, dir, openClaw := catalogManifestService(t)
+			previewRequest, manifest := tc.setup(t, service, dir, openClaw)
+
+			_, previewErr := service.PreviewStandardCatalogManifest(t.Context(), previewRequest)
+			_, publishErr := service.PublishStandardCatalogManifest(t.Context(), standardCatalogPublishRequest(
+				StandardCatalogManifestPreviewResult{Manifest: manifest, PreviewDigest: standardCatalogPreviewDigest(manifest)},
+				"sentence-"+tc.code))
+			var preview, publish *store.OperatorRequestError
+			if !errors.As(previewErr, &preview) || !errors.As(publishErr, &publish) {
+				t.Fatalf("preview err=%v publish err=%v", previewErr, publishErr)
+			}
+			if preview.Code != tc.code || publish.Code != tc.code {
+				t.Fatalf("preview code=%q publish code=%q, want %q", preview.Code, publish.Code, tc.code)
+			}
+			if preview.Detail == preview.Code || preview.Detail != publish.Detail {
+				t.Fatalf("code=%q: preview says %q, publish says %q", tc.code, preview.Detail, publish.Detail)
+			}
+		})
+	}
+}
