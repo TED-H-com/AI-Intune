@@ -29,6 +29,10 @@ type Contract struct {
 	// ProbeTool is the command name a probe observation uses for this package.
 	// Empty means observations of this package are not joined by tool name.
 	ProbeTool string
+	// RemovalOS lists the operating systems where the Agent can remove the
+	// copy of this package that AI-Intune installed. Empty means removal is
+	// not supported for this package.
+	RemovalOS []string
 }
 
 var registered = []Contract{
@@ -69,6 +73,7 @@ var registered = []Contract{
 		PackageID: "claude-code", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindClaudeCode, RequiresMeasuredEvidence: true,
 		ProbeTool: "claude",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -83,6 +88,7 @@ var registered = []Contract{
 		PackageID: "codex", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindCodex, RequiresMeasuredEvidence: true,
 		ProbeTool: "codex",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -97,6 +103,7 @@ var registered = []Contract{
 		PackageID: "grok", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindGrok, RequiresMeasuredEvidence: true,
 		ProbeTool: "grok",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -120,6 +127,7 @@ var registered = []Contract{
 		PackageID: "antigravity", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindAntigravity, RequiresMeasuredEvidence: true,
 		ProbeTool: "agy",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -136,8 +144,48 @@ func Contracts() []Contract {
 	for i, contract := range registered {
 		result[i] = contract
 		result[i].Platforms = append([]appcatalog.Platform{}, contract.Platforms...)
+		result[i].RemovalOS = append([]string(nil), contract.RemovalOS...)
 	}
 	return result
+}
+
+// ContractForPackage returns the contract whose package ID is packageID.
+func ContractForPackage(packageID string) (Contract, bool) {
+	for _, contract := range registered {
+		if contract.PackageID == packageID {
+			contract.Platforms = append([]appcatalog.Platform{}, contract.Platforms...)
+			contract.RemovalOS = append([]string(nil), contract.RemovalOS...)
+			return contract, true
+		}
+	}
+	return Contract{}, false
+}
+
+// RemovalSupported says whether the Agent can remove packageID's managed copy
+// on goos.
+func RemovalSupported(packageID, goos string) bool {
+	contract, ok := ContractForPackage(packageID)
+	if !ok {
+		return false
+	}
+	for _, supported := range contract.RemovalOS {
+		if supported == goos {
+			return true
+		}
+	}
+	return false
+}
+
+// RemovablePackages lists, in registry order, the packages whose managed copy
+// the Agent can remove on at least one operating system.
+func RemovablePackages() []string {
+	var out []string
+	for _, contract := range registered {
+		if len(contract.RemovalOS) > 0 {
+			out = append(out, contract.PackageID)
+		}
+	}
+	return out
 }
 
 func Lookup(adapter appcatalog.Adapter) (Contract, bool) {

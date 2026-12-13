@@ -129,6 +129,11 @@ type Checkin struct {
 	// unsupported; the console then shows the rotation as waiting.
 	CredentialRotationV1 bool `json:"credential_rotation_v1,omitempty"`
 
+	// PackageRemovalV1 says this process has the package-removal executor
+	// (see package_removal.go). Omission means unsupported; the Hub sends no
+	// removal job to such an Agent and says the Agent is too old.
+	PackageRemovalV1 bool `json:"package_removal_v1,omitempty"`
+
 	// 本機狀態檔的年齡。心跳成功但這個一直變大 = Agent 在線但沒在觀測。
 	ObservationAgeSeconds *int64 `json:"observation_age_seconds,omitempty"`
 
@@ -575,6 +580,11 @@ type ObservationBatch struct {
 	Credentials []Credential  `json:"credentials"`
 	CLITools    []CLITool     `json:"cli_tools"`
 	BAT         BAT           `json:"bat"`
+
+	// ManagedPackages measures the copies of packages that AI-Intune itself
+	// installed under the managed root. Old Agents omit it; the Hub then has
+	// no measurement and must not read omission as "absent".
+	ManagedPackages []ManagedPackage `json:"managed_packages,omitempty"`
 }
 
 // BAT 是這台機器上的 bat-server —— 也就是 Phase 3 那個「連上去」的目標。

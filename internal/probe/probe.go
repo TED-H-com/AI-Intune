@@ -34,6 +34,8 @@ import (
 
 	_ "modernc.org/sqlite" // 純 Go，不需要 cgo；driver 名字是 "sqlite" 不是 "sqlite3"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
@@ -206,10 +208,29 @@ func Collect(ctx context.Context) (model.ObservationBatch, error) {
 		AuthHealth:    AuthHealth(ctx, home, now),
 		CLITools:      tools,
 		BAT:           bat,
+
+		ManagedPackages: ManagedPackages(home, runtime.GOOS),
 	}
 
 	lastObservationUnixNano.Store(time.Now().UnixNano())
 	return batch, nil
+}
+
+// ManagedPackages measures the managed copy of every package the Agent can
+// remove on goos. This is the measurement that confirms a removal: the same
+// managed root the install evidence names, read by the observation loop
+// rather than by the job that removed it.
+func ManagedPackages(home, goos string) []model.ManagedPackage {
+	if home == "" {
+		return nil
+	}
+	var out []model.ManagedPackage
+	for _, packageID := range agentadapter.RemovablePackages() {
+		if agentadapter.RemovalSupported(packageID, goos) {
+			out = append(out, managedinstall.Inspect(home, packageID, goos))
+		}
+	}
+	return out
 }
 
 // processObservations 把同一輪 process 掃描交給 CLI 工具與 BAT。

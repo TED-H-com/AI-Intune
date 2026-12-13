@@ -35,6 +35,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
 	"github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -742,6 +743,19 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 	checkin.DeviceSyncV1 = true
 	checkin.ScriptV1 = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Geteuid() != 0
 	checkin.MaintenanceDiskCleanV1 = true
+	checkin.PackageRemovalV1 = packageRemovalAdvertised(runtime.GOOS)
+}
+
+// packageRemovalAdvertised says whether this Agent can remove at least one
+// package's managed copy on goos. It is a fact about this binary, so an
+// older Agent, which omits it, never receives a removal job.
+func packageRemovalAdvertised(goos string) bool {
+	for _, packageID := range agentadapter.RemovablePackages() {
+		if agentadapter.RemovalSupported(packageID, goos) {
+			return true
+		}
+	}
+	return false
 }
 
 // applyWorkloadPolicy 的 caller 只 Load atomic pointer 一次；這個函式用那個
