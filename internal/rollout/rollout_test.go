@@ -125,3 +125,20 @@ func TestDecide(t *testing.T) {
 		})
 	}
 }
+
+// docs/SPEC.md: when a deployment omits batch_size, each batch is one device.
+func TestPlanWithoutABatchSizePutsOneDeviceInEachBatch(t *testing.T) {
+	members := []MachineFacts{
+		{MachineID: "a", DisplayName: "alpha", Reachable: true, NodeVersion: "24.15.0"},
+		{MachineID: "b", DisplayName: "beta", Reachable: true, NodeVersion: "24.15.0"},
+		{MachineID: "c", DisplayName: "gamma", Reachable: true, NodeVersion: "24.15.0"},
+	}
+	for _, omitted := range []int{0, -1} {
+		got := Plan(members, ">=24.15.0 <25", omitted)
+		for i, target := range got.Targets {
+			if target.BatchNo != i+1 {
+				t.Fatalf("batch_size %d: %s is in batch %d, want %d", omitted, target.DisplayName, target.BatchNo, i+1)
+			}
+		}
+	}
+}

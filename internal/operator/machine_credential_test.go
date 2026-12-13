@@ -163,3 +163,23 @@ func TestAgentCredentialRefusalsMapToTheirStatus(t *testing.T) {
 		}
 	}
 }
+
+// On a monitor-only device the Agent keeps reporting but takes no work from
+// the Hub, so rotation waits for Managed while revocation stays available.
+func TestAMonitorOnlyDeviceCanHaveItsCredentialRevokedButNotRotated(t *testing.T) {
+	service, st, machineID, now := machineActionsFixture(t, "credential-monitor-only", enabledCheckin())
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?`,
+		machineID); err != nil {
+		t.Fatal(err)
+	}
+	catalogue := catalogueOf(t, service, machineID, now, allGrants())
+	rotate := actionIn(t, catalogue, MachineActionRotateCredential)
+	if rotate.Available || rotate.Blocker != MachineActionBlocker("machine_monitor_only") ||
+		rotate.Situation != "This device is monitor only." ||
+		rotate.NextStep != "Change its machine profile to Managed." {
+		t.Fatalf("rotate=%+v", rotate)
+	}
+	if revoke := actionIn(t, catalogue, MachineActionRevokeCredential); !revoke.Available {
+		t.Fatalf("revoke=%+v", revoke)
+	}
+}

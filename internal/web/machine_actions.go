@@ -63,6 +63,7 @@ var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situ
 	operator.MachineActionBlockerCredentialUnavailable:        {"machine.agent_credential.blocker.unavailable", "machine.agent_credential.blocker.unavailable.next"},
 	operator.MachineActionBlockerCredentialRotationPending:    {"machine.agent_credential.blocker.rotation_pending", "machine.agent_credential.blocker.rotation_pending.next"},
 	operator.MachineActionBlockerCredentialRotationNeedsAgent: {"machine.agent_credential.blocker.needs_agent", "machine.agent_credential.blocker.needs_agent.next"},
+	operator.MachineActionBlockerMonitorOnly:                  {"machine.blocker.monitor_only", "machine.blocker.monitor_only.next"},
 }
 
 // connectWhyText is why this device has no BAT address. The Hub writes the
