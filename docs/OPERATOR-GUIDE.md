@@ -61,6 +61,16 @@ fetch official artifacts
 
 For Hermes, fetch and publish `hermes-agent`, publish a profile that contains it, and assign it. OpenClaw and Hermes are mutually exclusive primary runtimes. Assigning one stops and disables the other, keeps the selection across reboots, and verifies the live service and the exact runtime identity. If verification fails, the Agent restores the previous runtime. [APP-CATALOG.md](APP-CATALOG.md) describes manifests, profiles, and the execution graph.
 
+## Review updates before a deployment
+
+**Updates** shows each deployment channel, canary and stable, with its machines, its latest deployment, and what deploying each fetched artifact would reach: how many machines, conflicts, missing packages, machines with an unknown Node runtime, batches, and anything that blocks it. It only reads. You start the deployment from **Deployments**.
+
+```bash
+clawctl-hub updates
+clawctl-hub updates --channel canary --status available_unverified
+clawctl-hub updates --json
+```
+
 ## Publish and assign Agent settings
 
 Open **Devices → Configuration** to see the settings each Agent should run beside the settings it reported running. Publish a policy and assign it to a machine or a channel. The Hub hands the resolved values to the Agent on its next check-in. Machine assignments win over channel assignments, and channel assignments win over the Hub defaults.
