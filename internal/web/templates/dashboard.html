@@ -69,8 +69,8 @@
 <div class="panel table-panel">
 <table>
 <thead><tr>
-  <th style="width:200px">{{.Locale.T "dashboard.registry.device"}}</th><th style="width:110px">{{.Locale.T "dashboard.registry.state"}}</th>
-  <th>{{.Locale.T "dashboard.registry.assessment"}}</th><th style="width:130px">{{.Locale.T "dashboard.registry.last_checkin"}}</th><th style="width:150px">{{.Locale.T "dashboard.registry.last_task"}}</th>
+  <th class="col-200">{{.Locale.T "dashboard.registry.device"}}</th><th class="col-110">{{.Locale.T "dashboard.registry.state"}}</th>
+  <th>{{.Locale.T "dashboard.registry.assessment"}}</th><th class="col-130">{{.Locale.T "dashboard.registry.last_checkin"}}</th><th class="col-150">{{.Locale.T "dashboard.registry.last_task"}}</th>
 </tr></thead>
 <tbody>
 {{range .MachineTable.Rows}}
@@ -106,7 +106,7 @@
 {{end}}
 </tbody>
 </table>
-<div style="padding:6px 4px 2px">
+<div class="registry-enroll">
   <a href="/machines/enrollment">{{.Locale.T "dashboard.registry.enroll"}} →</a>
   <span class="dim small">{{.Locale.T "dashboard.registry.enroll_note"}}</span>
 </div>
@@ -117,9 +117,9 @@
 {{if .Overview.Retired}}
   <p>{{.Locale.T "dashboard.retired.summary" (len .Overview.Retired)}} <a href="/machines?lifecycle=retired#machines">{{.Locale.T "dashboard.retired.view"}} →</a></p>
   {{if .Tailnet.RetiredButOnline}}
-  <div class="caveat" style="margin-top:12px">
+  <div class="caveat sources-disagree">
     <b>{{.Locale.T "dashboard.retired.sources_disagree"}}</b>{{.Locale.T "dashboard.retired.still_online"}}
-    <ul style="margin-bottom:0">
+    <ul>
       {{range .Tailnet.RetiredButOnline}}
       <li>
         <a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>
@@ -142,7 +142,7 @@
   <ul class="findings">
   {{range .Overview.Findings}}
     <li>
-      <span class="dot {{sevColor .Severity}}" style="margin-top:9px" aria-hidden="true"></span>
+      <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "dashboard.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></span>
       <span>{{$.Locale.Text (findingText .Finding)}}{{if .Advisory}} <span class="dim small">{{$.Locale.T "dashboard.findings.advisory"}}</span>{{end}}</span>
@@ -162,7 +162,7 @@
 {{else}}
   <p>{{.Locale.T "dashboard.tailnet.all_enrolled"}}</p>
 {{end}}
-  {{if not .Tailnet.NotInstalled}}<p style="margin-bottom:0"><a href="/machines/enrollment">{{.Locale.T "dashboard.tailnet.review"}} →</a></p>{{end}}
+  {{if not .Tailnet.NotInstalled}}<p><a href="/machines/enrollment">{{.Locale.T "dashboard.tailnet.review"}} →</a></p>{{end}}
 </div>
 
 {{if .DoubleAgents}}
@@ -171,7 +171,7 @@
   <ul class="findings">
   {{range .DoubleAgents}}
     <li>
-      <span class="dot {{if .Ongoing}}red{{else}}amber{{end}}" style="margin-top:9px"></span>
+      <span class="dot {{if .Ongoing}}red{{else}}amber{{end}}"></span>
       <span class="who"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></span>
       <span>
         {{$.Locale.Text (doubleAgentText .)}}
@@ -194,7 +194,7 @@
   <ul class="findings">
   {{range .DeadSignals}}
     <li>
-      <span class="dot red" style="margin-top:9px"></span>
+      <span class="dot red"></span>
       <span class="who"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></span>
       <span><code>{{.Table}}.{{.Column}}</code>{{$.Locale.T "dashboard.dead_signals.separator"}}{{$.Locale.Text (deadSignalText .)}}</span>
     </li>
@@ -204,10 +204,10 @@
 {{end}}
 
 {{if .Tools.Rows}}
-<h2 style="margin:18px 0 6px">{{.Locale.T "dashboard.tools.heading"}}</h2>
+<h2 class="tools-heading">{{.Locale.T "dashboard.tools.heading"}}</h2>
 <div class="panel table-panel">
 <table>
-<thead><tr><th style="width:96px">{{.Locale.T "dashboard.tools.tool"}}</th>
+<thead><tr><th class="col-96">{{.Locale.T "dashboard.tools.tool"}}</th>
   {{range .Tools.Labels}}<th>{{.}}</th>{{end}}
 </tr></thead>
 <tbody>
@@ -234,13 +234,13 @@
 </tbody>
 </table>
 </div>
-<p class="dim small" style="margin:6px 0 0">{{if .Tools.Drifted}}{{.Locale.T "dashboard.tools.drifted" .Tools.Drifted}}{{else}}{{.Locale.T "dashboard.tools.consistent"}}{{end}}
+<p class="dim small footnote">{{if .Tools.Drifted}}{{.Locale.T "dashboard.tools.drifted" .Tools.Drifted}}{{else}}{{.Locale.T "dashboard.tools.consistent"}}{{end}}
 {{if .Tools.Misattributed}}{{.Locale.T "dashboard.tools.misattributed_count" .Tools.Misattributed}}{{end}}
 {{.Locale.T "dashboard.tools.newest"}}
 <a href="/reports/software">{{.Locale.T "dashboard.tools.software_report"}}</a>{{.Locale.T "dashboard.tools.software_report_note"}}</p>
 {{end}}
 
-<p class="dim small" style="margin:10px 0 0">
+<p class="dim small retention-note">
 {{if not .Retention.Known}}
   {{.Locale.T "dashboard.retention.unknown"}}
 {{else if not .Retention.EverRun}}
@@ -249,7 +249,7 @@
   {{.Locale.T "dashboard.retention.last" (.Retention.LastPrune.Local.Format "2006-01-02 15:04") .Retention.Rows}}
 {{end}}
 </p>
-<p class="dim small" style="margin:6px 0 0">
+<p class="dim small footnote">
 {{if not .RestoreDrill.Known}}
   {{.Locale.T "dashboard.restore_drill.unknown"}}
 {{else if not .RestoreDrill.Done}}
@@ -275,7 +275,7 @@
     <section class="panel" aria-labelledby="deployment-summary-title">
       <div class="panel-title"><h2 id="deployment-summary-title">{{.Locale.T "dashboard.deployments.heading"}}</h2><a href="/deployments">{{.Locale.T "dashboard.deployments.view_all"}} →</a></div>
       {{if .Dashboard.DeploymentsKnown}}
-      <p style="margin:0 0 10px">{{.Locale.T "dashboard.deployments.counts" .Dashboard.ActiveDeployments .Dashboard.StuckDeployments}}</p>
+      <p class="signal-summary">{{.Locale.T "dashboard.deployments.counts" .Dashboard.ActiveDeployments .Dashboard.StuckDeployments}}</p>
       {{end}}
       <ul class="signal-list">
       {{range .DeploymentHeadlines}}
@@ -294,11 +294,11 @@
 </div>
 {{end}}
 
-<details class="panel small" style="margin-top:14px">
+<details class="panel small hub-events">
   <summary>{{.Locale.T "dashboard.hub_events.summary"}}</summary>
-  <p style="margin:10px 0 4px"><a href="/audit">{{.Locale.T "dashboard.hub_events.audit"}} →</a></p>
+  <p><a href="/audit">{{.Locale.T "dashboard.hub_events.audit"}} →</a></p>
   {{if .HubEvents}}
-  <ul style="margin:4px 0 0 18px">
+  <ul>
     {{range .HubEvents}}<li><span class="mono dim">{{.At.Local.Format "01-02 15:04:05"}}</span> <span class="dim">{{with hubEventLabelID .Kind}}{{$.Locale.T .}}{{else}}{{.Kind}}{{end}}</span> {{if hasHan .Detail}}<span lang="zh-Hant">{{.Detail}}</span>{{else}}{{.Detail}}{{end}}</li>{{end}}
   </ul>
   {{else}}

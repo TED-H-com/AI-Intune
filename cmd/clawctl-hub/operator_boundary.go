@@ -1079,6 +1079,8 @@ func operatorPolicyAdmissible(pattern string, policy operatorRoutePolicy) bool {
 // lockedOperatorContentSecurityPolicyWithHashes returns the locked operator
 // policy. extraHashes are sha256- source values, without quotes, placed in
 // the single script-src directive after the reason and sign-in refresh hashes.
+// style-src names only the embedded console stylesheet: pages carry no style
+// attributes, so inline styles stay blocked.
 func lockedOperatorContentSecurityPolicyWithHashes(extraHashes ...string) string {
 	var policy strings.Builder
 	policy.WriteString("script-src '")
@@ -1091,7 +1093,9 @@ func lockedOperatorContentSecurityPolicyWithHashes(extraHashes ...string) string
 		policy.WriteString(hash)
 		policy.WriteByte('\'')
 	}
-	policy.WriteString("; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	policy.WriteString("; default-src 'none'; style-src '")
+	policy.WriteString(web.InterfaceStyleHash())
+	policy.WriteString("'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	return policy.String()
 }
 
@@ -1108,6 +1112,10 @@ var terminalDocumentCSPPrefix = "default-src 'none'; script-src '" +
 	terminalassets.FitJSHash + "' '" +
 	terminalassets.PageJSHash + "'; connect-src "
 
+// The terminal keeps style-src 'unsafe-inline': xterm.js creates <style>
+// elements and style attributes at run time (cell sizes, theme, cursor), so
+// their text cannot be hashed ahead of time, and a hash next to
+// 'unsafe-inline' would make browsers ignore 'unsafe-inline'.
 const terminalDocumentCSPSuffix = "; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 func (b *operatorBoundary) writeSecurityHeaders(w http.ResponseWriter, r *http.Request, profile operatorSecurityProfile) {

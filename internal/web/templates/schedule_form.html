@@ -1,17 +1,17 @@
 {{define "schedule_form.html"}}{{template "head" .}}{{$v := .Schedules}}{{$e := $v.Edit}}{{$l := .Locale}}
 <div class="page-heading"><div><h1>{{if $e.ID}}{{$l.T "schedules.form.edit_heading"}}{{else}}{{$l.T "schedules.new"}}{{end}}</h1><p>{{$l.T "schedules.form.summary"}}</p></div></div>
-{{with $v.Error}}<div class="panel" role="alert">{{range .Detail}}<p class="st amber" style="white-space: pre-line">{{$l.Text .}}</p>{{end}}{{with .Evidence}}<pre class="copy">{{.}}</pre>{{end}}</div>{{end}}
+{{with $v.Error}}<div class="panel" role="alert">{{range .Detail}}<p class="st amber status-detail">{{$l.Text .}}</p>{{end}}{{with .Evidence}}<pre class="copy">{{.}}</pre>{{end}}</div>{{end}}
 <div class="panel"><form class="disk-form" method="post" action="/tenant/schedules/preview">
 <input type="hidden" name="id" value="{{$e.ID}}"><input type="hidden" name="expected_revision" value="{{$e.ExpectedRevision}}"><input type="hidden" name="operation" value="upsert">
 <label><span class="field-label">{{$l.T "schedules.form.name"}}</span><input name="name" value="{{$e.Name}}" pattern="[a-z0-9][a-z0-9\-]{0,62}" maxlength="63" required><span class="small dim">{{$l.T "schedules.form.name_hint"}}</span></label>
 <label><span class="field-label">{{$l.T "schedules.form.script"}}</span><select name="script_id" required>{{range $v.Scripts}}{{if or (ne .Mode "write") $v.Admin .Selected}}<option value="{{.ID}}" {{if .Selected}}selected{{end}}>{{.ID}} · {{$l.Text (scheduleModeText .Mode)}}{{if eq .Mode "write"}} ⚠ {{$l.T "schedules.write_admin"}}{{end}}</option>{{end}}{{end}}</select></label>
-<label><span class="field-label">{{$l.T "schedules.form.args"}}</span><textarea style="width:100%" name="args" rows="8" class="mono" required>{{printf "%s" $e.Args}}</textarea></label><p class="small dim">{{$l.T "schedules.form.args_hint"}}</p>
+<label><span class="field-label">{{$l.T "schedules.form.args"}}</span><textarea name="args" rows="8" class="mono" required>{{printf "%s" $e.Args}}</textarea></label><p class="small dim">{{$l.T "schedules.form.args_hint"}}</p>
 <details><summary>{{$l.T "schedules.form.schemas"}}</summary>{{range $v.Scripts}}{{if or (ne .Mode "write") $v.Admin .Selected}}<h3>{{.ID}} · {{$l.Text (scheduleModeText .Mode)}}</h3><pre class="copy">{{.Schema}}</pre>{{end}}{{end}}</details>
-<fieldset><legend>{{$l.T "schedules.form.targets"}}</legend>{{range $v.Machines}}<label><input type="checkbox" style="width:auto" name="targets" value="{{.ID}}" {{if .Selected}}checked{{end}}> {{.Name}} <span class="mono small dim">{{.ID}}</span></label>{{else}}<p>{{$l.T "schedules.form.no_targets"}}</p>{{end}}</fieldset>
+<fieldset><legend>{{$l.T "schedules.form.targets"}}</legend>{{range $v.Machines}}<label><input type="checkbox" name="targets" value="{{.ID}}" {{if .Selected}}checked{{end}}> {{.Name}} <span class="mono small dim">{{.ID}}</span></label>{{else}}<p>{{$l.T "schedules.form.no_targets"}}</p>{{end}}</fieldset>
 <label><span class="field-label">{{$l.T "schedules.form.cron"}}</span><input name="cron" value="{{$e.Cron}}" required><span class="small dim">{{$l.T "schedules.form.cron_hint"}}</span></label>
 <label><span class="field-label">{{$l.T "schedules.form.tz"}}</span><select name="tz">{{range $v.Zones}}<option {{if eq . $e.TZ}}selected{{end}}>{{.}}</option>{{end}}</select></label>
 <p class="small dim">{{$l.T "schedules.form.dst"}}</p>
-<label><input type="checkbox" style="width:auto" name="enabled" value="true" {{if $e.Enabled}}checked{{end}}> {{$l.T "schedules.form.enabled"}}</label>
-<label><span class="field-label">{{$l.T "schedules.reason"}}</span><textarea style="width:100%" name="reason" maxlength="500" required>{{$e.Reason}}</textarea></label>
+<label><input type="checkbox" name="enabled" value="true" {{if $e.Enabled}}checked{{end}}> {{$l.T "schedules.form.enabled"}}</label>
+<label><span class="field-label">{{$l.T "schedules.reason"}}</span><textarea name="reason" maxlength="500" required>{{$e.Reason}}</textarea></label>
 <div class="command-bar"><button type="submit">{{$l.T "schedules.form.preview"}}</button><a class="button secondary" href="/tenant/schedules">{{$l.T "schedules.cancel"}}</a></div></form></div>
 {{template "foot" .}}{{end}}

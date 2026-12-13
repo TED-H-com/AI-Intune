@@ -2,8 +2,8 @@
 {{with .Action}}{{$text := $.Locale.Content}}
 <h1>{{$text.Text .Status.Headline}}</h1>
 <div class="panel">
-  {{if .Subject}}<p style="margin-top:0"><b>{{.Subject}}</b></p>{{end}}
-  {{range .Status.Detail}}<p style="white-space: pre-line">{{$text.Text .}}</p>{{end}}{{with .Status.Evidence}}<pre class="copy">{{.}}</pre>{{end}}
+  {{if .Subject}}<p><b>{{.Subject}}</b></p>{{end}}
+  {{range .Status.Detail}}<p class="status-detail">{{$text.Text .}}</p>{{end}}{{with .Status.Evidence}}<pre class="copy">{{.}}</pre>{{end}}
   <p class="small dim">{{if .Changed}}{{$text.T "action.retained"}}{{else}}{{$text.T "action.unchanged"}}{{end}}</p>
   <p><a href="{{.Back}}">← {{$text.Text .BackText}}</a></p>
 </div>

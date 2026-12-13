@@ -1485,8 +1485,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 }
 
 // Block 是心跳長條圖的一格。
+// X, Y and Height place the bar in the strip's SVG; the bar's height is the
+// chart's value, so it is geometry, not a style.
 type Block struct {
 	Class  string
+	X, Y   int
 	Height int
 	// Status is the block's tier in the legend; Text describes the check-in.
 	Status localizedText
@@ -1521,6 +1524,30 @@ func disclosureWindowText(d time.Duration) localizedText {
 	return durationText(d)
 }
 
+// The heartbeat strip is an SVG bar chart: bars stripBarWidth wide with
+// stripBarGap between them, bottom-aligned in a stripHeight-tall chart.
+const (
+	stripBarWidth = 6
+	stripBarGap   = 2
+	stripHeight   = 26
+)
+
+func init() {
+	funcs["stripBarWidth"] = func() int { return stripBarWidth }
+	funcs["stripHeight"] = func() int { return stripHeight }
+	funcs["stripWidth"] = stripWidth
+}
+
+// stripWidth is the chart's natural width for its bars. In a narrower panel
+// the chart shrinks to fit (.strip max-width with preserveAspectRatio="none"),
+// as the old flex strip did, and keeps its height.
+func stripWidth(blocks []Block) int {
+	if len(blocks) == 0 {
+		return 0
+	}
+	return len(blocks)*(stripBarWidth+stripBarGap) - stripBarGap
+}
+
 func machineDetailStrip(pts []operator.MachineCheckin, interval time.Duration) []Block {
 	received := make([]time.Time, 0, len(pts))
 	for _, point := range pts {
@@ -1544,14 +1571,19 @@ func stripReceivedAt(received []time.Time, interval time.Duration) []Block {
 		received = received[len(received)-maxBlocks:]
 	}
 	out := make([]Block, 0, len(received))
+	place := func(b Block) Block {
+		b.X = len(out) * (stripBarWidth + stripBarGap)
+		b.Y = stripHeight - b.Height
+		return b
+	}
 	for i, receivedAt := range received {
 		at := receivedAt.Local().Format("01-02 15:04:05")
 		if i == 0 && predecessor == nil {
 			status := localized("machine.checkin.tier.first")
-			out = append(out, Block{
+			out = append(out, place(Block{
 				Class: "grey", Height: 6, Status: status,
 				Text: localized("machine.checkin.strip.first", at, status),
-			})
+			}))
 			continue
 		}
 		var previous time.Time
@@ -1570,16 +1602,16 @@ func stripReceivedAt(received []time.Time, interval time.Duration) []Block {
 		}
 		// 6..26px，以 interval 的 4 倍為滿格。
 		h := 6 + int(float64(gap)/float64(4*interval)*20)
-		if h > 26 {
-			h = 26
+		if h > stripHeight {
+			h = stripHeight
 		}
 		if h < 6 {
 			h = 6
 		}
-		out = append(out, Block{
+		out = append(out, place(Block{
 			Class: class, Height: h, Status: status,
 			Text: localized("machine.checkin.strip.gap", at, durationText(gap), status),
-		})
+		}))
 	}
 	return out
 }

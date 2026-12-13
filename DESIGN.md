@@ -12,13 +12,17 @@ The public `site/` landing page has its own marketing layout.
 `internal/web/templates/styles.html` owns shared styles and tokens. `base.html`
 owns the authenticated shell. `account-layout.html` uses the same styles for sign-in,
 setup, MFA and account management; standalone Go templates use `web.NewAccountTemplate`.
-Styles are embedded in the binary and work with the existing inline-style CSP.
+Styles are embedded in the binary as one `<style>` element. Templates and Go-built
+HTML carry no `style` attributes, so the console Content-Security-Policy allows that
+stylesheet by its sha256 hash, computed at start-up, and nothing else. The terminal
+page keeps `style-src 'unsafe-inline'` because xterm.js writes its own styles at run time.
 
 ## Color and type
 
 Reuse the existing neutral palette: `--topbar` #323130, `--canvas` #faf9f8,
 `--surface` #fff, `--ink` #201f1e, `--dim` #605e5c and `--line` #e1dfdd.
 `--accent` #006fc9 is for links, selected navigation and primary actions.
+`--danger` #b42318 (hover `--danger-hover`) is for destructive actions only.
 Green, amber and red indicate status only; always include a text label.
 
 Use `--font-ui` (system UI with Traditional Chinese fallbacks), 14px body with
@@ -33,7 +37,8 @@ to wrap; use monospace for protocol values, never as the general interface font.
 - `.filter-panel`, `.filter-row`, `.filter-states`: labelled list filters, separate
   multi-select states, explicit submit and clear actions.
 - `.button` / `button`: primary; `.secondary`: supporting action; `.danger`: destructive.
-  Filter submission is outlined. Controls are 36px on desktop and 44px on mobile.
+  Filter submission is outlined. Controls, the language switch included, are 36px on
+  desktop and 44px on mobile.
 - `.disk-form`, `.enrollment-form`, `.action-form`: shared form patterns. Checkboxes
   and radios retain their intrinsic size. Actions do not stretch on desktop.
 - `.empty`: concise empty state. Alerts retain a readable message and next action.
@@ -55,14 +60,18 @@ Device lists put metrics, filters and rows before supporting overview evidence.
 
 At 1200px, use narrower rails and two-column summary tiles. At 1100px, the workload
 rail becomes a horizontally scrollable row above the content. At 760px, the primary
-rail becomes a scrollable row too, forms stack, and inputs use 16px text with 44px
-controls. Keep two summary tiles per row on phones. Wide ledgers scroll inside
+rail becomes a scrollable row too, forms stack, inputs use 16px text with 44px
+controls, the brand mark hides and page titles are 23px. There are no other
+breakpoints. Keep two summary tiles per row on phones. Wide ledgers scroll inside
 panels; the document must not overflow at 390, 768 or 1440px.
 
 ## Guardrails
 
-Use the established templates before introducing new styles. Replace repeated
-inline layout rules with shared classes. Avoid nested decorative cards, disabled
+Use the established templates and classes before introducing new styles. Never add
+a `style` attribute: name a class in `styles.html` for what the part is (a fixed
+evidence-table column width is `.col-N`), and draw a measured value, like the
+check-in strip, with SVG geometry attributes. `TestTemplatesCarryNoStyleAttributes`
+and `TestProductionGoHTMLCarriesNoStyleAttributes` fail on a new one. Avoid nested decorative cards, disabled
 unavailable actions, fabricated metrics and implementation language in product copy.
 Keep navigation localized; do not relabel untranslated evidence as English.
 `navPlaces` in `internal/web/navigation.go` places every page in one of the eight workloads and

@@ -11,7 +11,7 @@
 
 <div class="panel">
 <table><tbody>
-  <tr><th style="width:270px">{{$.Locale.T "compliance.field.policy"}}</th><td class="mono">{{$p.PolicyID}}</td></tr>
+  <tr><th class="col-270">{{$.Locale.T "compliance.field.policy"}}</th><td class="mono">{{$p.PolicyID}}</td></tr>
   <tr><th>{{$.Locale.T "compliance.field.revision"}}</th><td class="mono">{{$p.CurrentRev}} → {{$p.NextRev}}</td></tr>
   <tr><th>{{$.Locale.T "compliance.field.rules"}}</th><td>{{range $p.Policy.Rules}}<div>{{$.Locale.Text (complianceRuleLabel .Kind)}}{{with complianceRuleBound .}} <span class="dim">{{$.Locale.Text .}}</span>{{end}}</div>{{end}}</td></tr>
   <tr><th>{{$.Locale.T "compliance.field.when_noncompliant"}}</th><td>{{range $p.Policy.Actions}}<div>{{$.Locale.Text (complianceActionLabel .Kind)}} <span class="dim">{{$.Locale.Text (complianceReviewGrace .GraceSeconds)}}</span><span class="sub">{{$.Locale.Text (complianceActionEffect .Kind)}}</span></div>{{else}}<span class="dim">{{$.Locale.T "compliance.review.report_only"}}</span>{{end}}</td></tr>
@@ -19,7 +19,7 @@
   <tr><th>{{$.Locale.T "compliance.review.digest"}}</th><td class="mono small">{{$p.Digest}}</td></tr>
   <tr><th>{{$.Locale.T "compliance.field.reason"}}</th><td>{{$r.Reason}}</td></tr>
 </tbody></table>
-<form method="post" action="/machines/compliance/policies" style="margin-top:18px">
+<form method="post" action="/machines/compliance/policies" class="review-form">
   <input type="hidden" name="policy_id" value="{{$p.PolicyID}}">
   {{range $p.Policy.Rules}}
   <input type="hidden" name="rule_{{.Kind}}" value="on">
@@ -36,7 +36,7 @@
   <input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
   <input type="hidden" name="reason" value="{{$r.Reason}}">
   <label><span class="field-label">{{$.Locale.T "compliance.review.confirm" $p.PolicyID}}</span><input name="confirm_policy_id" required autocomplete="off"></label>
-  <div class="command-bar" style="margin-top:14px"><button type="submit">{{$.Locale.T "compliance.policy_review.submit" $p.NextRev}}</button><a class="button secondary" href="/machines/compliance#publish">{{$.Locale.T "compliance.review.cancel"}}</a></div>
+  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "compliance.policy_review.submit" $p.NextRev}}</button><a class="button secondary" href="/machines/compliance#publish">{{$.Locale.T "compliance.review.cancel"}}</a></div>
 </form>
 </div>
 {{template "foot" .}}{{end}}

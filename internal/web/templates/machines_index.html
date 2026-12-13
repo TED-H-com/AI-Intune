@@ -43,9 +43,9 @@
 {{with .HeadingID}}<h3 class="table-group-heading">{{$.Locale.T .}}</h3>{{end}}
 <table>
 <thead><tr>
-  <th style="width:220px">{{$.Locale.T "devices.column.device"}}</th><th style="width:120px">{{$.Locale.T "devices.column.state"}}</th>
-  <th style="width:105px">{{$.Locale.T "devices.column.managed"}}</th><th style="width:115px">{{$.Locale.T "devices.column.reporting"}}</th>
-  <th style="width:110px">{{$.Locale.T "devices.column.channel"}}</th><th>{{$.Locale.T "devices.column.assigned_user"}}</th><th>{{$.Locale.T "devices.column.evidence"}}</th>
+  <th class="col-220">{{$.Locale.T "devices.column.device"}}</th><th class="col-120">{{$.Locale.T "devices.column.state"}}</th>
+  <th class="col-105">{{$.Locale.T "devices.column.managed"}}</th><th class="col-115">{{$.Locale.T "devices.column.reporting"}}</th>
+  <th class="col-110">{{$.Locale.T "devices.column.channel"}}</th><th>{{$.Locale.T "devices.column.assigned_user"}}</th><th>{{$.Locale.T "devices.column.evidence"}}</th>
 </tr></thead>
 <tbody>
 {{range .Items}}

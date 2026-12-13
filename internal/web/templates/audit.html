@@ -48,20 +48,20 @@
       <input name="limit" type="number" min="1" max="100" value="{{$a.Limit}}">
     </label>
   </div>
-  <fieldset style="margin:14px 0 10px">
+  <fieldset class="choice-group">
     <legend class="field-label">{{$t.T "history.audit.actions"}}</legend>
-    <div style="display:flex;flex-wrap:wrap;gap:8px 16px">
+    <div class="choice-list">
       {{range $a.Actions}}<label class="small" title="{{.Value}}"><input type="checkbox" name="action" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$t.Text .Label}}</label>{{end}}
     </div>
   </fieldset>
   <button type="submit">{{$t.T "history.apply_filters"}}</button>
-  {{if $a.HasFilters}} <a href="/audit" style="margin-left:10px">{{$t.T "history.clear_filters"}}</a>{{end}}
+  {{if $a.HasFilters}} <a href="/audit" class="clear-link">{{$t.T "history.clear_filters"}}</a>{{end}}
 </form>
 </div>
 
 {{$r := $a.Result}}
 <div class="panel">
-<p class="small" style="margin:0">
+<p class="small">
   {{$t.T "history.audit.result.matched_lead"}}<b>{{$r.MatchedTotal}}</b>{{$t.T "history.audit.result.visible_lead"}}<b>{{$r.Total}}</b>{{$t.T "history.audit.result.outcomes" $r.Succeeded $r.Failed $r.UnknownOutcome}}
   {{$t.T "history.audit.result.denials" $r.Denials.Matched $r.Denials.Included $r.Denials.Omitted}}
   <span class="dim">{{$t.T "history.audit.result.order" $r.CreationCeiling $r.SchemaVersion}}</span>
@@ -72,14 +72,14 @@
 <div class="panel table-panel">
 <table>
 <thead><tr>
-  <th style="width:72px">{{$t.T "history.audit.column.id"}}</th>
-  <th style="width:150px">{{$t.T "history.audit.column.time"}}</th>
-  <th style="width:110px">{{$t.T "history.audit.column.action"}}</th>
-  <th style="width:130px">{{$t.T "history.audit.outcome"}}</th>
+  <th class="col-72">{{$t.T "history.audit.column.id"}}</th>
+  <th class="col-150">{{$t.T "history.audit.column.time"}}</th>
+  <th class="col-110">{{$t.T "history.audit.column.action"}}</th>
+  <th class="col-130">{{$t.T "history.audit.outcome"}}</th>
   <th>{{$t.T "history.audit.column.target"}}</th>
   <th>{{$t.T "history.audit.column.reason"}}</th>
-  <th style="width:260px">{{$t.T "history.audit.correlation"}}</th>
-  <th style="width:310px">{{$t.T "history.audit.column.authorization"}}</th>
+  <th class="col-260">{{$t.T "history.audit.correlation"}}</th>
+  <th class="col-310">{{$t.T "history.audit.column.authorization"}}</th>
 </tr></thead>
 <tbody>
 {{range $r.Items}}
@@ -98,7 +98,7 @@
       {{if .Issues}}<br><b>{{$t.T "history.audit.ledger_issues"}}</b> <span class="mono">{{range $i, $issue := .Issues}}{{if $i}}, {{end}}{{$issue}}{{end}}</span>{{end}}
       {{if .AlteredFields}}<br><span class="dim">{{$t.T "history.audit.altered"}}<span class="mono">{{range $i, $field := .AlteredFields}}{{if $i}}, {{end}}{{$field}}{{end}}</span></span>{{end}}
     </td>
-    <td class="small dim" style="overflow-wrap:anywhere">
+    <td class="small dim">
       {{if .IdempotencyKey}}{{$t.T "history.audit.key"}} <span class="mono">{{.IdempotencyKey}}</span>
       {{else if .RequestDigest}}{{$t.T "history.audit.key"}} — <span class="small">{{$t.T "history.audit.not_provided"}}</span>
       {{else if .IsOperatorTransportRejection}}{{$t.T "history.audit.key"}} — <span class="small">{{$t.T "history.audit.not_provided"}}</span>
@@ -131,7 +131,7 @@
 </tbody>
 </table>
 </div>
-<div style="display:flex;gap:12px;align-items:center;margin:12px 0">
+<div class="page-links">
   {{if $a.FirstPageHref}}<a href="{{$a.FirstPageHref}}">{{$t.T "history.first_page"}}</a>{{end}}
   {{if $a.NextHref}}<a href="{{$a.NextHref}}">{{$t.T "history.audit.next_page"}}</a>{{end}}
 </div>

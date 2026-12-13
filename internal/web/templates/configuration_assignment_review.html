@@ -11,7 +11,7 @@
 
 <div class="panel">
 <table><tbody>
-  <tr><th style="width:270px">{{$.Locale.T "configuration.assignment_review.target"}}</th><td>{{$.Locale.Text $r.ScopeLabel}} <span class="mono">{{$p.ScopeID}}</span></td></tr>
+  <tr><th class="col-270">{{$.Locale.T "configuration.assignment_review.target"}}</th><td>{{$.Locale.Text $r.ScopeLabel}} <span class="mono">{{$p.ScopeID}}</span></td></tr>
   <tr><th>{{$.Locale.T "configuration.assignment_review.current"}}</th><td>{{if $p.CurrentPolicyID}}<span class="mono">{{$p.CurrentPolicyID}}</span> {{$.Locale.T "configuration.rev" $p.CurrentRevision}}{{else}}{{$.Locale.T "configuration.defaults"}}{{end}}</td></tr>
   <tr><th>{{$.Locale.T "configuration.assignment_review.assigned"}}</th><td><span class="mono">{{$p.PolicyID}}</span> {{$.Locale.T "configuration.rev" $p.Revision}}</td></tr>
   <tr><th>{{$.Locale.T "configuration.field.checkin"}}</th><td>{{$.Locale.T "time.seconds" $p.Settings.CheckinIntervalSeconds}}</td></tr>
@@ -20,7 +20,7 @@
   <tr><th>{{$.Locale.T "configuration.review.digest"}}</th><td class="mono small">{{$p.Digest}}</td></tr>
   <tr><th>{{$.Locale.T "configuration.field.reason"}}</th><td>{{$r.Reason}}</td></tr>
 </tbody></table>
-<form method="post" action="/machines/configuration/assignments" style="margin-top:18px">
+<form method="post" action="/machines/configuration/assignments" class="review-form">
   <input type="hidden" name="scope" value="{{$p.Scope}}">
   <input type="hidden" name="scope_id" value="{{$p.ScopeID}}">
   <input type="hidden" name="policy_id" value="{{$p.PolicyID}}">
@@ -29,7 +29,7 @@
   <input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
   <input type="hidden" name="reason" value="{{$r.Reason}}">
   <label><span class="field-label">{{$.Locale.T "configuration.review.confirm" $p.ScopeID}}</span><input name="confirm_scope_id" required autocomplete="off"></label>
-  <div class="command-bar" style="margin-top:14px"><button type="submit">{{$.Locale.T "configuration.assignment_review.submit" $p.PolicyID $p.Revision}}</button><a class="button secondary" href="/machines/configuration#policies">{{$.Locale.T "configuration.review.cancel"}}</a></div>
+  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "configuration.assignment_review.submit" $p.PolicyID $p.Revision}}</button><a class="button secondary" href="/machines/configuration#policies">{{$.Locale.T "configuration.review.cancel"}}</a></div>
 </form>
 </div>
 {{template "foot" .}}{{end}}

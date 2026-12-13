@@ -36,14 +36,14 @@
 <h2>{{.Locale.T "deployment.counts.heading"}}</h2>
 <div class="panel">
   <p>
-    {{range $d.JobCounts}}<span style="display:inline-block;margin-right:10px"><a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" .Count .State}}">{{.Count}} {{.State}}</a></span>{{else}}{{.Locale.T "deployment.no_jobs"}}{{end}}
+    {{range $d.JobCounts}}<span class="job-count"><a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" .Count .State}}">{{.Count}} {{.State}}</a></span>{{else}}{{.Locale.T "deployment.no_jobs"}}{{end}}
     {{if gt $d.RestartCount 0}}{{.Locale.T "deployment.counts.restarts" $d.RestartCount}}{{end}}
   </p>
 </div>
 
 <h2 id="deployment-targets" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.targets.heading"}}</h2>
-<div class="panel" style="padding:8px 10px 4px">
-  <p style="margin-top:0">{{.Locale.T "deployment.independent.summary" $d.Independent.OpenedTargets $d.Independent.PassedTargets $d.Independent.LiveProducers}}</p>
+<div class="panel deployment-targets">
+  <p>{{.Locale.T "deployment.independent.summary" $d.Independent.OpenedTargets $d.Independent.PassedTargets $d.Independent.LiveProducers}}</p>
   <p class="small dim">{{range $d.Independent.Verdicts}}<span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.T "deployment.independent.verdict_targets" .Targets}}{{end}}</p>
 </div>
 <div class="panel table-panel">

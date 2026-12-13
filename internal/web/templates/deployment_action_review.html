@@ -6,7 +6,7 @@
 </div></div>
 
 <div class="panel">
-  <h2 style="margin-top:0">{{$.Locale.T "deployment.action.snapshot"}}</h2>
+  <h2>{{$.Locale.T "deployment.action.snapshot"}}</h2>
   <dl class="facts">
     <dt>{{$.Locale.T "deployment.heading"}}</dt><dd class="mono">{{$d.DeploymentID}}</dd>
     <dt>{{$.Locale.T "deployment.action.channel_version"}}</dt><dd>{{$d.Channel}} / {{with $d.Material.Version}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</dd>
@@ -25,7 +25,7 @@
 </div>
 
 <div class="panel">
-  <h2 style="margin-top:0">{{$.Locale.T "deployment.action.targets"}}</h2>
+  <h2>{{$.Locale.T "deployment.action.targets"}}</h2>
   {{if eq $p.Action "retry"}}
   <p>{{$.Locale.T "deployment.action.retry.scope"}}</p>
   <table><thead><tr><th>{{$.Locale.T "deployment.device"}}</th><th>{{$.Locale.T "deployment.action.retry.original_job"}}</th><th>{{$.Locale.T "deployment.action.retry.terminal"}}</th></tr></thead><tbody>

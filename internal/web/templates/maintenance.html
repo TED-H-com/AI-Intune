@@ -5,9 +5,9 @@
 </div>
 
 <div class="metric-grid">
-  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.observations"}}</div><div class="metric-value" style="font-size:25px">{{$t.Text $m.Observations}}</div><div class="metric-note">{{$t.T "maintenance.observations.note"}}</div></div>
-  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.checkins"}}</div><div class="metric-value" style="font-size:25px">{{$t.Text $m.Checkins}}</div><div class="metric-note">{{$t.T "maintenance.checkins.note"}}</div></div>
-  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.occupancy"}}</div><div class="metric-value" style="font-size:25px">{{$t.Text $m.Occupancy}}</div><div class="metric-note">{{$t.T "maintenance.occupancy.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.observations"}}</div><div class="metric-value metric-phrase">{{$t.Text $m.Observations}}</div><div class="metric-note">{{$t.T "maintenance.observations.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.checkins"}}</div><div class="metric-value metric-phrase">{{$t.Text $m.Checkins}}</div><div class="metric-note">{{$t.T "maintenance.checkins.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.occupancy"}}</div><div class="metric-value metric-phrase">{{$t.Text $m.Occupancy}}</div><div class="metric-note">{{$t.T "maintenance.occupancy.note"}}</div></div>
   <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.revision"}}</div><div class="metric-value">{{$m.Status.Revision}}</div><div class="metric-note">{{$t.T "maintenance.revision.note"}}</div></div>
 </div>
 
@@ -50,11 +50,11 @@
 
 <h2>{{$t.T "maintenance.restore.recent_heading"}}</h2>
 {{if $m.RestoreOperations.Items}}
-<div class="panel" style="padding:0;overflow:hidden">
+<div class="panel table-panel">
   <table><thead><tr><th>{{$t.T "maintenance.restore.operation"}}</th><th>{{$t.T "maintenance.restore.backup"}}</th><th>{{$t.T "maintenance.restore.state"}}</th><th>{{$t.T "maintenance.restore.phase"}}</th><th>{{$t.T "maintenance.restore.created"}}</th><th></th></tr></thead><tbody>
   {{range $m.RestoreOperations.Items}}<tr>
     <td class="mono">{{short .OperationID 12}}</td>
-    <td>{{.Backup.Name}}<span class="small dim" style="display:block">{{bytes .Backup.SizeBytes}}</span></td>
+    <td>{{.Backup.Name}}<span class="small dim subline">{{bytes .Backup.SizeBytes}}</span></td>
     <td><span class="{{restoreDrillStateClass .State}}">{{with restoreDrillStateLabelID .State}}{{$t.T .}}{{else}}{{.State}}{{end}}</span></td>
     <td>{{with restoreDrillPhaseLabelID .Phase}}{{$t.T .}}{{else}}{{.Phase}}{{end}}</td>
     <td>{{.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td>
@@ -73,10 +73,10 @@
   <table><thead><tr><th>{{$t.T "maintenance.disk_clean.device"}}</th><th>{{$t.T "maintenance.disk_clean.verdict"}}</th><th>{{$t.T "maintenance.disk_clean.stale"}}</th><th>{{$t.T "maintenance.disk_clean.digest"}}</th><th>{{$t.T "maintenance.disk_clean.disk"}}</th><th>{{$t.T "maintenance.disk_clean.attention"}}</th><th>{{$t.T "maintenance.disk_clean.root"}}</th></tr></thead><tbody>
   {{range $m.DiskClean}}<tr>
     <td>{{.DisplayName}}</td>
-    <td>{{.Verdict}}{{if .Mode}}<span class="small dim" style="display:block">{{.Mode}}</span>{{end}}</td>
+    <td>{{.Verdict}}{{if .Mode}}<span class="small dim subline">{{.Mode}}</span>{{end}}</td>
     <td>{{if .Stale}}{{$t.T "maintenance.disk_clean.yes"}}{{else}}{{$t.T "maintenance.disk_clean.no"}}{{end}}</td>
     <td>{{if .DigestMatches}}{{$t.T "maintenance.disk_clean.matches"}}{{else}}{{$t.T "maintenance.disk_clean.mismatch"}}{{end}}</td>
-    <td>{{.Disk.Outcome}}{{if .Disk.RuleAssigned}}<span class="small dim" style="display:block">{{$t.T "maintenance.disk_clean.free" .Disk.Percent .Disk.MinFreePercent}}</span>{{end}}</td>
+    <td>{{.Disk.Outcome}}{{if .Disk.RuleAssigned}}<span class="small dim subline">{{$t.T "maintenance.disk_clean.free" .Disk.Percent .Disk.MinFreePercent}}</span>{{end}}</td>
     <td>{{if .Attention}}{{.Attention}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}</td>
     <td>{{if .Summary}}{{if .Summary.Root}}{{.Summary.Root.Mode}}{{if .Summary.Root.Stale}}{{$t.T "maintenance.disk_clean.root_stale"}}{{end}}{{if .Summary.Root.Attention}}{{$t.T "maintenance.disk_clean.root_attention" .Summary.Root.Attention}}{{end}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}</td>
   </tr>{{end}}

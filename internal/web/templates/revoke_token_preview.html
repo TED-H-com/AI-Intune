@@ -12,7 +12,7 @@
 </div>
 
 <div class="panel">
-  <h2 style="margin-top:0">{{$.Locale.T "revoke.impact"}}</h2>
+  <h2>{{$.Locale.T "revoke.impact"}}</h2>
   <table>
     <tbody>
       <tr><th>{{$.Locale.T "revoke.device"}}</th><td><b>{{.Name}}</b><br><span class="mono small">{{.MachineID}}</span></td></tr>
@@ -33,7 +33,7 @@
     <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
     <input type="hidden" name="reason" value="{{.Reason}}">
     <button type="submit">{{$.Locale.T "revoke.confirm"}}</button>
-    <a href="/machines/{{.MachineID}}" style="margin-left:12px">{{$.Locale.T "revoke.cancel"}}</a>
+    <a href="/machines/{{.MachineID}}" class="cancel-link">{{$.Locale.T "revoke.cancel"}}</a>
   </form>
 </div>
 {{end}}

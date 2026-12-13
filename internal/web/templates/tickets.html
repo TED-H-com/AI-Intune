@@ -12,7 +12,7 @@
   </div>
 </div>
 
-<div class="panel" style="margin-bottom:18px">
+<div class="panel report-filters">
   <form method="get" action="/reports/tickets" class="action-form" aria-label="{{$l.T "tickets.filters"}}">
     <label><span class="field-label">{{$l.T "tickets.period"}}</span>
       <select name="days">
@@ -81,7 +81,7 @@
           </td>
           <td class="small">
             {{if $row.ErrorRuns}}<span class="st amber">{{$l.T "tickets.row.error_runs" $row.ErrorRuns}}</span>
-              {{range $row.Errors}}<div class="mono dim" style="white-space:pre-wrap;margin-top:4px">×{{.Count}} {{.Text.Text}}</div>{{end}}
+              {{range $row.Errors}}<div class="mono dim error-variant">×{{.Count}} {{.Text.Text}}</div>{{end}}
               {{if $row.ErrorsTruncated}}<div class="dim">{{$l.T "tickets.row.errors_shown" (len $row.Errors) $row.ErrorVariantsTotal}}</div>{{end}}
             {{else}}<span class="dim">0</span>{{end}}
           </td>

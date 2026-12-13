@@ -15,12 +15,12 @@
   </dl>
 </div>
 <div class="panel">
-  <h2 style="margin-top:0">{{$t.T "maintenance.drill.pinned_backup"}}</h2>
+  <h2>{{$t.T "maintenance.drill.pinned_backup"}}</h2>
   <dl class="facts">
     <dt>{{$t.T "maintenance.drill.file_name"}}</dt><dd>{{$o.Backup.Name}}</dd>
     <dt>{{$t.T "maintenance.drill.size"}}</dt><dd>{{bytes $o.Backup.SizeBytes}}</dd>
     <dt>{{$t.T "maintenance.drill.modified"}}</dt><dd>{{$o.Backup.ModifiedAt.Local.Format "2006-01-02 15:04:05"}}</dd>
-    <dt>{{$t.T "maintenance.sha256"}}</dt><dd class="mono" style="overflow-wrap:anywhere">{{$o.Backup.SHA256}}</dd>
+    <dt>{{$t.T "maintenance.sha256"}}</dt><dd class="mono">{{$o.Backup.SHA256}}</dd>
   </dl>
 </div>
 {{if eq (printf "%s" $o.State) "succeeded"}}
@@ -28,7 +28,7 @@
   <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.drill.machines"}}</div><div class="metric-value">{{intOrDash $o.Machines}}</div><div class="metric-note">{{$t.T "maintenance.drill.machines.note"}}</div></div>
   <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.drill.expected"}}</div><div class="metric-value">{{intOrDash $o.Expected}}</div><div class="metric-note">{{$t.T "maintenance.drill.expected.note"}}</div></div>
   <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.drill.live_expected"}}</div><div class="metric-value">{{intOrDash $o.LiveExpected}}</div><div class="metric-note">{{$t.T "maintenance.drill.live_expected.note"}}</div></div>
-  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.drill.duration"}}</div><div class="metric-value" style="font-size:25px">{{with $o.DurationMilliseconds}}{{$t.T "maintenance.drill.duration.value" (deref .)}}{{else}}—{{end}}</div><div class="metric-note">{{$t.T "maintenance.drill.duration.note"}}</div></div>
+  <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.drill.duration"}}</div><div class="metric-value metric-phrase">{{with $o.DurationMilliseconds}}{{$t.T "maintenance.drill.duration.value" (deref .)}}{{else}}—{{end}}</div><div class="metric-note">{{$t.T "maintenance.drill.duration.note"}}</div></div>
 </div>
 <div class="panel"><dl class="facts"><dt>{{$t.T "maintenance.drill.newest_checkin"}}</dt><dd>{{timeOrDash $o.NewestCheckinAt}}</dd><dt>{{$t.T "maintenance.drill.result"}}</dt><dd><span class="st green">{{$t.T "maintenance.drill.restorable"}}</span>{{$t.T "maintenance.drill.live_not_replaced"}}</dd></dl></div>
 {{else if eq (printf "%s" $o.State) "failed"}}

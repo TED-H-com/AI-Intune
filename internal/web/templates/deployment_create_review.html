@@ -6,7 +6,7 @@
 </div></div>
 
 <div class="panel">
-  <h2 style="margin-top:0">{{$.Locale.T "deployment.create.material.heading"}}</h2>
+  <h2>{{$.Locale.T "deployment.create.material.heading"}}</h2>
   <dl class="facts">
     <dt>{{$.Locale.T "deployment.channel"}}</dt><dd>{{$p.Channel}}</dd>
     <dt>{{$.Locale.T "deployment.version"}}</dt><dd>{{$p.Artifact.Version}}</dd>
@@ -21,7 +21,7 @@
 </div>
 
 <div class="panel">
-  <h2 style="margin-top:0">{{$.Locale.T "deployment.create.targets.heading" $p.Impact}}</h2>
+  <h2>{{$.Locale.T "deployment.create.targets.heading" $p.Impact}}</h2>
   <p>{{$.Locale.T "deployment.create.targets.summary" $p.TotalBatches $p.Conflicts $p.MissingPackages $p.UnknownNodes $p.Unreachable}}</p>
   <table><thead><tr><th>{{$.Locale.T "deployment.device"}}</th><th>{{$.Locale.T "deployment.create.current_version"}}</th><th>{{$.Locale.T "deployment.batch"}}</th><th>{{$.Locale.T "deployment.create.reachable"}}</th><th>{{$.Locale.T "deployment.excluded.heading"}}</th></tr></thead><tbody>
   {{range $t := $p.Targets}}<tr><td>{{.DisplayName}}<br><span class="mono small">{{.MachineID}}</span></td><td class="mono">{{with .CurrentVersion}}{{.}}{{if $t.BatchNo}} → {{$p.Artifact.Version}}{{end}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</td><td>{{if .BatchNo}}{{.BatchNo}}{{else}}—{{end}}</td><td>{{if .Reachable}}{{$.Locale.T "deployment.yes"}}{{else}}{{$.Locale.T "deployment.no"}}{{end}}</td><td>{{with .ExcludedReason}}{{.}}{{else}}—{{end}}</td></tr>{{end}}

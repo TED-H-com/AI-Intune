@@ -193,7 +193,7 @@ func TestSchedulePreviewTargetReasonsKeepLines(t *testing.T) {
 	form["targets"] = []string{first, second}
 	w := diskWebRequest(t, s, "POST", schedulesBack+"/preview", form, scheduleWebPrincipal(), false)
 	body := w.Body.String()
-	if w.Code != 400 || !strings.Contains(body, `white-space: pre-line`) {
+	if w.Code != 400 || !keepsLineBreaks(body) {
 		t.Fatal(w.Code, body)
 	}
 	for _, name := range []string{"First target", "Second target"} {
@@ -209,7 +209,7 @@ func TestScriptPreviewErrorKeepsLinesAndEscapesNames(t *testing.T) {
 	r := operatorauth.WithPrincipal(httptest.NewRequest("GET", "/", nil), scheduleWebPrincipal())
 	s.diskOpsError(w, r, &store.OperatorRequestError{Code: "SCRIPT_INVALID", Detail: "<first>: retired\nsecond: no check-in yet"}, "/machines")
 	body := w.Body.String()
-	if w.Code != 400 || !strings.Contains(body, `white-space: pre-line`) || !strings.Contains(body, "&lt;first&gt;: retired\nsecond: no check-in yet") {
+	if w.Code != 400 || !keepsLineBreaks(body) || !strings.Contains(body, "&lt;first&gt;: retired\nsecond: no check-in yet") {
 		t.Fatal(w.Code, body)
 	}
 }
@@ -345,4 +345,10 @@ func TestScheduleFormOffersWriteScriptsOnlyToAdmins(t *testing.T) {
 			t.Errorf("%s form offers write scripts = %v (want %v) or shows a disabled option", test.name, got, test.write)
 		}
 	}
+}
+
+// keepsLineBreaks reports whether the page shows its status detail with the
+// stylesheet rule that keeps the detail's line breaks.
+func keepsLineBreaks(body string) bool {
+	return strings.Contains(body, "status-detail\">") && strings.Contains(body, ".status-detail{white-space:pre-line}")
 }

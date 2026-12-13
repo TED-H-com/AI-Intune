@@ -34,9 +34,9 @@
 <table>
 <caption class="sr-only">{{$.Locale.T "configuration.policies.caption"}}</caption>
 <thead><tr>
-  <th>{{$.Locale.T "configuration.field.policy"}}</th><th style="width:110px">{{$.Locale.T "configuration.field.revision"}}</th><th style="width:120px">{{$.Locale.T "configuration.field.checkin"}}</th>
-  <th style="width:130px">{{$.Locale.T "configuration.field.observation"}}</th><th style="width:110px">{{$.Locale.T "configuration.policies.assignments"}}</th><th style="width:160px">{{$.Locale.T "configuration.policies.published"}}</th>
-  <th style="min-width:330px">{{$.Locale.T "configuration.policies.actions"}}</th>
+  <th>{{$.Locale.T "configuration.field.policy"}}</th><th class="col-110">{{$.Locale.T "configuration.field.revision"}}</th><th class="col-120">{{$.Locale.T "configuration.field.checkin"}}</th>
+  <th class="col-130">{{$.Locale.T "configuration.field.observation"}}</th><th class="col-110">{{$.Locale.T "configuration.policies.assignments"}}</th><th class="col-160">{{$.Locale.T "configuration.policies.published"}}</th>
+  <th class="col-min-330">{{$.Locale.T "configuration.policies.actions"}}</th>
 </tr></thead>
 <tbody>
 {{range $c.Policies}}
@@ -49,7 +49,7 @@
     <td class="small">{{.PublishedAt.Local.Format "2006-01-02 15:04"}}</td>
     <td>
       {{if $.Access.CanAdmin}}
-      <form class="action-form" method="post" action="/machines/configuration/assignment-preview" style="margin:0">
+      <form class="action-form cell-form" method="post" action="/machines/configuration/assignment-preview">
         <input type="hidden" name="policy_id" value="{{.PolicyID}}">
         <input type="hidden" name="policy_revision" value="{{.Revision}}">
         <label><span class="field-label">{{$.Locale.T "configuration.assign.scope"}}</span>
@@ -79,7 +79,7 @@
 {{if .Access.CanAdmin}}
 <h2 id="publish" class="section-anchor" tabindex="-1">{{$.Locale.T "configuration.publish.heading"}}</h2>
 <div class="panel">
-  <p style="margin-top:0">{{$.Locale.T "configuration.publish.summary"}}</p>
+  <p>{{$.Locale.T "configuration.publish.summary"}}</p>
   <form class="form-grid" method="post" action="/machines/configuration/policy-preview">
     <label><span class="field-label">{{$.Locale.T "configuration.publish.policy_id"}}</span>
       <input type="text" name="policy_id" value="{{$c.NextPolicy}}" placeholder="{{$.Locale.T "configuration.publish.policy_id.placeholder"}}" autocomplete="off" required aria-required="true">
@@ -103,9 +103,9 @@
 <table>
 <caption class="sr-only">{{$.Locale.T "configuration.devices.caption"}}</caption>
 <thead><tr>
-  <th>{{$.Locale.T "configuration.devices.device"}}</th><th style="width:120px">{{$.Locale.T "configuration.devices.source"}}</th><th style="width:180px">{{$.Locale.T "configuration.field.policy"}}</th>
-  <th style="width:110px">{{$.Locale.T "configuration.field.checkin"}}</th><th style="width:120px">{{$.Locale.T "configuration.field.observation"}}</th>
-  <th style="width:200px">{{$.Locale.T "configuration.devices.state"}}</th><th style="width:150px">{{$.Locale.T "configuration.devices.reported"}}</th>
+  <th>{{$.Locale.T "configuration.devices.device"}}</th><th class="col-120">{{$.Locale.T "configuration.devices.source"}}</th><th class="col-180">{{$.Locale.T "configuration.field.policy"}}</th>
+  <th class="col-110">{{$.Locale.T "configuration.field.checkin"}}</th><th class="col-120">{{$.Locale.T "configuration.field.observation"}}</th>
+  <th class="col-200">{{$.Locale.T "configuration.devices.state"}}</th><th class="col-150">{{$.Locale.T "configuration.devices.reported"}}</th>
 </tr></thead>
 <tbody>
 {{range $c.Machines}}

@@ -15,7 +15,7 @@
     <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{.MachineRenameReason}}</td></tr>
   </tbody>
 </table>
-<form method="post" action="/machines/{{$p.MachineID}}/display-name" style="margin-top:18px">
+<form method="post" action="/machines/{{$p.MachineID}}/display-name" class="review-form">
   <input type="hidden" name="display_name" value="{{$p.DisplayName}}">
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{.MachineRenameReason}}">
@@ -24,7 +24,7 @@
     <input type="text" name="confirm_display_name" placeholder="{{$.Locale.T "flows.field.type_name" $p.CurrentDisplayName}}"
            autocomplete="off" required aria-required="true">
   </label>
-  <div class="command-bar" style="margin-top:14px"><button type="submit">{{$.Locale.T "flows.rename.submit" $p.DisplayName}}</button><a class="button secondary" href="/machines/{{$p.MachineID}}?section=actions#actions">{{$.Locale.T "flows.cancel"}}</a></div>
+  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "flows.rename.submit" $p.DisplayName}}</button><a class="button secondary" href="/machines/{{$p.MachineID}}?section=actions#actions">{{$.Locale.T "flows.cancel"}}</a></div>
 </form>
 </div>
 {{template "foot" .}}{{end}}

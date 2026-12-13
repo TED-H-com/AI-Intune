@@ -8,7 +8,7 @@
 
 <div id="job-overview" class="panel section-anchor" tabindex="-1">
   <table><tbody>
-    <tr><th style="width:190px">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>
+    <tr><th class="col-190">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>
     <tr><th>{{.Locale.T "jobs.detail.desired"}}</th><td class="mono">{{$v.Summary.DesiredID}}</td></tr>
     <tr><th>{{.Locale.T "jobs.detail.resource"}}</th>{{if jobIsDiagnosticNoop $v.Summary}}<td>{{.Locale.T "jobs.resource.diagnostic_noop_detail"}}</td>{{else}}<td class="mono">{{$v.Summary.ResourceKind}}/{{$v.Summary.ResourceID}}</td>{{end}}</tr>
     <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$v.Summary.Revision}}</td></tr>
@@ -68,11 +68,11 @@
 {{range $v.Evidence.Verifications.Items}}
 {{$received := $.Locale.T "jobs.not_recorded_inline"}}{{with .ReceivedAt}}{{$received = .Local.Format "2006-01-02 15:04:05"}}{{end}}
 {{$provenance := $.Locale.T "jobs.not_recorded_inline"}}{{if .Producer.ProvenanceRecorded}}{{$provenance = $.Locale.T "jobs.recorded_inline"}}{{end}}
-<div class="panel" style="margin-bottom:12px">
-  <p style="margin-top:0"><span class="{{if .Passed}}st green{{else}}st amber{{end}}">{{if .Passed}}✓{{else}}✗{{end}} {{.RuleID.Text}}</span>{{if .RuleID.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .RuleID.MaxBytes) .RuleID.Bytes}}</span>{{end}}{{if evidenceReplaced .RuleID.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}} <span class="dim small">{{$.Locale.T "jobs.verification.times" (.ReportedVerifiedAt.Local.Format "2006-01-02 15:04:05") $received}}</span></p>
+<div class="panel record-panel">
+  <p><span class="{{if .Passed}}st green{{else}}st amber{{end}}">{{if .Passed}}✓{{else}}✗{{end}} {{.RuleID.Text}}</span>{{if .RuleID.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .RuleID.MaxBytes) .RuleID.Bytes}}</span>{{end}}{{if evidenceReplaced .RuleID.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}} <span class="dim small">{{$.Locale.T "jobs.verification.times" (.ReportedVerifiedAt.Local.Format "2006-01-02 15:04:05") $received}}</span></p>
   <p class="small dim">{{$.Locale.T "jobs.verification.producer" .Producer.Kind .Producer.ProducerID .Producer.EvidenceRole .Producer.Authority $provenance}}</p>
   <table><tbody>
-    <tr><th style="width:190px">{{$.Locale.T "jobs.verification.command"}}</th><td><code>{{.Command.Text}}</code>{{if .Command.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Command.MaxBytes) .Command.Bytes}}</span>{{end}}{{if evidenceReplaced .Command.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
+    <tr><th class="col-190">{{$.Locale.T "jobs.verification.command"}}</th><td><code>{{.Command.Text}}</code>{{if .Command.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Command.MaxBytes) .Command.Bytes}}</span>{{end}}{{if evidenceReplaced .Command.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.exit_code"}}</th><td>{{intOrDash .ExitCode}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.stdout"}}</th><td><pre class="copy">{{.StdoutExcerpt.Text}}</pre>{{if .StdoutExcerpt.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .StdoutExcerpt.MaxBytes) .StdoutExcerpt.Bytes}}</span>{{end}}{{if evidenceReplaced .StdoutExcerpt.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.stderr"}}</th><td><pre class="copy">{{.StderrExcerpt.Text}}</pre>{{if .StderrExcerpt.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .StderrExcerpt.MaxBytes) .StderrExcerpt.Bytes}}</span>{{end}}{{if evidenceReplaced .StderrExcerpt.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
@@ -85,14 +85,14 @@
 
 {{with $v.Evidence.Independent}}
 <h2 id="job-independent" class="section-anchor" tabindex="-1">{{$.Locale.T "jobs.independent.heading"}}</h2>
-<div class="panel" style="margin-bottom:12px">
-  <p style="margin-top:0"><span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.Text (independentVerdictText .Verdict)}}</p>
+<div class="panel record-panel">
+  <p><span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.Text (independentVerdictText .Verdict)}}</p>
   <p class="small dim">{{$.Locale.T "jobs.independent.counts" .Total .LiveProducers}}{{if .ArtifactDigest}}<code>{{.ArtifactDigest}}</code>{{else}}{{$.Locale.T "jobs.not_recorded_inline"}}{{end}}{{$.Locale.T "jobs.independent.expected_version"}}{{if .ExpectedVersion}}<code>{{.ExpectedVersion}}</code>{{else}}{{$.Locale.T "jobs.not_applicable"}}{{end}}</p>
 </div>
-<div class="panel" style="margin-bottom:12px">
-  <p style="margin-top:0">{{$.Locale.T "jobs.assignments.heading"}}</p>
+<div class="panel record-panel">
+  <p>{{$.Locale.T "jobs.assignments.heading"}}</p>
   {{if .Assignments}}
-  <table><thead><tr><th style="width:190px">{{$.Locale.T "jobs.assignments.verifier"}}</th><th style="width:170px">{{$.Locale.T "jobs.assignments.domain"}}</th><th style="width:150px">{{$.Locale.T "jobs.filter.state"}}</th><th>{{$.Locale.T "jobs.assignments.time"}}</th></tr></thead><tbody>
+  <table><thead><tr><th class="col-190">{{$.Locale.T "jobs.assignments.verifier"}}</th><th class="col-170">{{$.Locale.T "jobs.assignments.domain"}}</th><th class="col-150">{{$.Locale.T "jobs.filter.state"}}</th><th>{{$.Locale.T "jobs.assignments.time"}}</th></tr></thead><tbody>
   {{range .Assignments}}
     <tr>
       <td>{{.DisplayName.Text}}</td>
@@ -106,22 +106,22 @@
   <p class="empty">{{$.Locale.T "jobs.assignments.empty"}}</p>
   {{end}}
   {{if $v.EligibleVerifiers}}
-  <form method="post" action="/jobs/{{$v.Evidence.JobID}}/verifier-assignment-preview" style="margin-top:14px">
+  <form method="post" action="/jobs/{{$v.Evidence.JobID}}/verifier-assignment-preview" class="verifier-assign">
     <label><span class="field-label">{{$.Locale.T "jobs.assignments.assign"}}</span>
       <select name="verifier_id" required>
         {{range $v.EligibleVerifiers}}<option value="{{.VerifierID}}">{{$.Locale.T "jobs.assignments.option" .DisplayName .FailureDomain}}</option>{{end}}
       </select></label>
     <label><span class="field-label">{{$.Locale.T "jobs.reason"}}</span><input name="reason" required autocomplete="off" maxlength="500"></label>
-    <div class="command-bar" style="margin-top:12px"><button type="submit">{{$.Locale.T "jobs.assignments.preview"}}</button></div>
+    <div class="command-bar"><button type="submit">{{$.Locale.T "jobs.assignments.preview"}}</button></div>
   </form>
   {{end}}
 </div>
 {{range .Items}}
-<div class="panel" style="margin-bottom:12px">
-  <p style="margin-top:0"><span class="{{if .Passed}}st green{{else}}st amber{{end}}">{{if .Passed}}✓{{else}}✗{{end}} {{.RuleID.Text}}</span>{{if .RuleID.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .RuleID.MaxBytes) .RuleID.Bytes}}</span>{{end}}{{if evidenceReplaced .RuleID.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}} <span class="dim small">{{$.Locale.T "jobs.independent.times" (.ReportedVerifiedAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span></p>
+<div class="panel record-panel">
+  <p><span class="{{if .Passed}}st green{{else}}st amber{{end}}">{{if .Passed}}✓{{else}}✗{{end}} {{.RuleID.Text}}</span>{{if .RuleID.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .RuleID.MaxBytes) .RuleID.Bytes}}</span>{{end}}{{if evidenceReplaced .RuleID.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}} <span class="dim small">{{$.Locale.T "jobs.independent.times" (.ReportedVerifiedAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span></p>
   <p class="small dim">{{$.Locale.T "jobs.independent.producer" .Producer.Kind .Producer.DisplayName.Text .Producer.FailureDomain.Text .Producer.State .Producer.EvidenceRole .Producer.Authority}}</p>
   <table><tbody>
-    <tr><th style="width:190px">{{$.Locale.T "jobs.verification.command"}}</th><td><code>{{.Command.Text}}</code>{{if .Command.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Command.MaxBytes) .Command.Bytes}}</span>{{end}}{{if evidenceReplaced .Command.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
+    <tr><th class="col-190">{{$.Locale.T "jobs.verification.command"}}</th><td><code>{{.Command.Text}}</code>{{if .Command.Truncated}} <span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Command.MaxBytes) .Command.Bytes}}</span>{{end}}{{if evidenceReplaced .Command.Issues}} <span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.exit_code"}}</th><td>{{intOrDash .ExitCode}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.independent.observed_digest"}}</th><td>{{if .DigestReported}}<code>{{.ObservedDigest}}</code> {{if .DigestMatchesJob}}<span class="st green">{{$.Locale.T "jobs.independent.same"}}</span>{{else}}<span class="st amber">{{$.Locale.T "jobs.independent.different"}}</span>{{end}}{{else}}{{$.Locale.T "jobs.independent.not_reported"}}{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.independent.observed_version"}}</th><td>{{if .VersionReported}}<code>{{.ObservedVersion}}</code> {{if .VersionMatchesJob}}<span class="st green">{{$.Locale.T "jobs.independent.same"}}</span>{{else if $v.Evidence.Independent.ExpectedVersion}}<span class="st amber">{{$.Locale.T "jobs.independent.different_expected" $v.Evidence.Independent.ExpectedVersion}}</span>{{end}}{{else}}{{$.Locale.T "jobs.independent.not_reported"}}{{if and $v.Evidence.Independent.ExpectedVersion (eq .RuleID.Text "openclaw.current_release")}} <span class="st amber">{{$.Locale.T "jobs.independent.expected" $v.Evidence.Independent.ExpectedVersion}}</span>{{end}}{{end}}</td></tr>

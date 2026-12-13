@@ -2070,6 +2070,11 @@ func TestRenderedTerminalDocumentUsesTerminalSecurityProfile(t *testing.T) {
 	if got, want := rec.Header().Get("Content-Security-Policy"), terminalDocumentCSPForTest(false); got != want {
 		t.Fatalf("terminal CSP=%q\nwant %q", got, want)
 	}
+	// xterm.js writes <style> elements and style attributes at run time,
+	// which no hash can name ahead of time.
+	if sources := styleSources(t, rec.Header().Get("Content-Security-Policy")); strings.Join(sources, " ") != "'unsafe-inline'" {
+		t.Fatalf("terminal style-src=%q, want 'unsafe-inline' for xterm.js", sources)
+	}
 	scripts := scriptContents(rec.Body.String())
 	wantScripts := [][]byte{terminalassets.XTermJS, terminalassets.FitJS, terminalassets.PageJS}
 	wantHashes := []string{terminalassets.XTermJSHash, terminalassets.FitJSHash, terminalassets.PageJSHash}
@@ -2090,6 +2095,7 @@ func TestRenderedTerminalDocumentUsesTerminalSecurityProfile(t *testing.T) {
 	if got := dashboard.Header().Get("Content-Security-Policy"); got != lockedOperatorContentSecurityPolicy {
 		t.Fatalf("dashboard CSP=%q", got)
 	}
+	assertConsoleStylePolicy(t, "dashboard", dashboard.Header().Get("Content-Security-Policy"), dashboard.Body.String())
 }
 
 // connect-src 的 host 是呼叫端傳入的 authority，也就是啟動時釘住的 listener。
