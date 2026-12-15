@@ -100,6 +100,13 @@ jobs:
       - name: ops tests
         run: bash ops/test-ops.sh
 
+      - name: Console demo builds and passes its link and language checks
+        env:
+          CLAWCTL_DEMO_DIR: ${{ runner.temp }}/console-demo
+        run: |
+          go test ./internal/web -run '^TestDemoFleetExport$' -count=1
+          python3 ops/pages/build-demo.py --fixtures "$CLAWCTL_DEMO_DIR" --out "$RUNNER_TEMP/site-demo"
+
       - name: Cross-build agent (darwin, windows)
         env:
           CGO_ENABLED: "0"

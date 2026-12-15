@@ -38,13 +38,13 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Export console fixtures
+      - name: Export the sample-fleet console pages
         env:
-          CLAWCTL_INTERFACE_PREVIEW_DIR: ${{ runner.temp }}/console-preview
-        run: go test ./internal/web -run '^TestInterface(Populated)?Preview$' -count=1
+          CLAWCTL_DEMO_DIR: ${{ runner.temp }}/console-demo
+        run: go test ./internal/web -run '^TestDemoFleetExport$' -count=1
 
       - name: Build console demo
-        run: python3 ops/pages/build-demo.py --fixtures "$RUNNER_TEMP/console-preview" --out site/demo
+        run: python3 ops/pages/build-demo.py --fixtures "$RUNNER_TEMP/console-demo" --out site/demo
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
