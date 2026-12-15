@@ -75,10 +75,9 @@ func TestDevicePageRendersInTheRequestLanguage(t *testing.T) {
 }
 
 // devicePageEnglishPanels open the panels that the device page shares with
-// English-only pages: disks, loops and disk growth.
+// English-only pages: disks and disk growth.
 var devicePageEnglishPanels = []*regexp.Regexp{
 	regexp.MustCompile(`<div class="panel section-anchor" id="disks">`),
-	regexp.MustCompile(`<div class="panel" id="loops">`),
 	regexp.MustCompile(`<div class="panel"><h2>Disk growth</h2>`),
 }
 
