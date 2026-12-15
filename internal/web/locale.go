@@ -108,6 +108,11 @@ var localizedTemplates = map[string]bool{
 	"job.html":                     true,
 	"diagnostics.html":             true,
 	"diagnostic_noop_preview.html": true,
+
+	"host_profile.html": true,
+	"machine_bot.html":  true,
+	"readiness.html":    true,
+	"secrets.html":      true,
 }
 
 // englishTemplates are the page templates written only in English. Their main
@@ -123,10 +128,6 @@ var englishTemplates = map[string]bool{
 	"disk_policy_review.html":   true,
 	"disk_quarantine.html":      true,
 	"disk_report.html":          true,
-	"host_profile.html":         true,
-	"machine_bot.html":          true,
-	"readiness.html":            true,
-	"secrets.html":              true,
 }
 
 // navigationLocaleView is the request's locale as templates see it. The zero

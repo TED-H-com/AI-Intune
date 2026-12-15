@@ -18,25 +18,25 @@
 <button>{{$L.T "readiness.form.save"}}</button></form>{{else}}<p>{{$L.T "readiness.ask_admin"}}</p>{{end}}
 {{else}}<p>{{$L.T "readiness.no_machines"}} <a href="/machines/enrollment">{{$L.T "readiness.enroll_first"}}</a></p>{{end}}</div>
 {{end}}
-{{define "readiness.html"}}{{template "head" .}}<h1>Host readiness</h1>
+{{define "readiness.html"}}{{template "head" .}}{{$L := .Locale}}<h1>{{$L.T "readiness.page.heading"}}</h1>
 {{$v := .Readiness}}
-<section class="panel"><h2>Needs you ({{$v.NeedsYou}})</h2>
-{{if eq $v.NeedsYou 0}}<p>Nothing needs you right now.</p>{{end}}
-{{range $v.Summary}}{{if eq .Bucket "needs_you"}}{{template "readiness-group" .}}{{end}}{{end}}
-<details><summary>Fixing itself ({{$v.Auto}}) — the Hub and agents are handling these</summary>
-{{range $v.Summary}}{{if eq .Bucket "auto"}}{{template "readiness-group" .}}{{end}}{{end}}</details>
-<details><summary>Done ({{$v.Done}})</summary>{{range $v.Summary}}{{if eq .Bucket "done"}}{{template "readiness-group" .}}{{end}}{{end}}</details></section>
-<section class="panel"><h2>Fleet defaults</h2>
+<section class="panel"><h2>{{$L.T "readiness.bucket.needs_you" $v.NeedsYou}}</h2>
+{{if eq $v.NeedsYou 0}}<p>{{$L.T "readiness.nothing_needs_you"}}</p>{{end}}
+{{range $v.Groups "needs_you"}}{{template "readiness-group" .}}{{end}}
+<details><summary>{{$L.T "readiness.page.fixing" $v.Auto}}</summary>
+{{range $v.Groups "auto"}}{{template "readiness-group" .}}{{end}}</details>
+<details><summary>{{$L.T "readiness.bucket.done" $v.Done}}</summary>{{range $v.Groups "done"}}{{template "readiness-group" .}}{{end}}</details></section>
+<section class="panel"><h2>{{$L.T "readiness.page.fleet_heading"}}</h2>
 {{if $v.Manage}}<form method="post" action="/readiness" class="disk-form">
 <input type="hidden" name="scope" value="fleet">
-<label>Access path<select name="path"><option value="">Choose an access path</option>{{range readinessPaths}}<option value="{{.}}" {{if eq . $v.Fleet.Path}}selected{{end}}>{{$.Locale.T (readinessPathLabelID .)}}</option>{{end}}</select></label>
-<label>Scoped sudoers drop-in<input name="sudoers_path" value="{{$v.Fleet.SudoersPath}}" placeholder="/etc/sudoers.d/agent-scoped"></label>
-<label>Backup user service unit<input name="backup_unit" value="{{$v.Fleet.BackupUnit}}" placeholder="backup.service"></label>
-<fieldset><legend>Expected CLIs</legend>{{range readinessCLIs}}<label><input type="checkbox" name="expected_clis" value="{{.}}" {{if readinessHasCLI $v.Fleet .}}checked{{end}}>{{.}}</label>{{end}}</fieldset>
-<label>Expected user timers and services (one per line, maximum 16)<textarea name="expected_user_units">{{readinessLines $v.Fleet.ExpectedUserUnits}}</textarea></label>
-<label><input type="checkbox" name="auto_remediate" {{if $v.Fleet.AutoRemediateUserUnits}}checked{{end}}>Let agents turn on expected user timers and services that are installed but off</label>
-<p>On by default. Only listed expected user units can be turned on; an empty list does nothing. Eligible installed user units can be enabled or started at most once per hour. Missing units need installation.</p>
-<button>Save fleet defaults</button></form>
-{{else}}<p>Access path: {{with $v.Fleet.Path}}{{$.Locale.T (readinessPathLabelID .)}}{{end}} · Scoped sudoers drop-in: {{$v.Fleet.SudoersPath}} · Backup: {{$v.Fleet.BackupUnit}}</p><p>Expected CLIs: {{range $v.Fleet.ExpectedCLIs}}{{.}} {{else}}claude codex grok agy{{end}}</p><p>Expected user timers and services: {{range $v.Fleet.ExpectedUserUnits}}{{.}} {{else}}None{{end}}</p><p>Turn on installed user units automatically: {{if $v.Fleet.AutoRemediateUserUnits}}On{{else}}Off{{end}}</p>{{end}}</section>
+<label>{{$L.T "readiness.form.path"}}<select name="path"><option value="">{{$L.T "readiness.page.choose_path"}}</option>{{range readinessPaths}}<option value="{{.}}" {{if eq . $v.Fleet.Path}}selected{{end}}>{{$L.T (readinessPathLabelID .)}}</option>{{end}}</select></label>
+<label>{{$L.T "readiness.form.sudoers"}}<input name="sudoers_path" value="{{$v.Fleet.SudoersPath}}" placeholder="{{$L.T "readiness.page.sudoers_placeholder"}}"></label>
+<label>{{$L.T "readiness.form.backup_unit"}}<input name="backup_unit" value="{{$v.Fleet.BackupUnit}}" placeholder="{{$L.T "readiness.page.backup_placeholder"}}"></label>
+<fieldset><legend>{{$L.T "readiness.page.expected_clis"}}</legend>{{range readinessCLIs}}<label><input type="checkbox" name="expected_clis" value="{{.}}" {{if readinessHasCLI $v.Fleet .}}checked{{end}}>{{.}}</label>{{end}}</fieldset>
+<label>{{$L.T "readiness.page.expected_units"}}<textarea name="expected_user_units">{{readinessLines $v.Fleet.ExpectedUserUnits}}</textarea></label>
+<label><input type="checkbox" name="auto_remediate" {{if $v.Fleet.AutoRemediateUserUnits}}checked{{end}}>{{$L.T "readiness.page.auto_remediate"}}</label>
+<p>{{$L.T "readiness.page.auto_remediate_note"}}</p>
+<button>{{$L.T "readiness.page.save_fleet"}}</button></form>
+{{else}}<p>{{$L.T "readiness.page.summary_path" (or (and $v.Fleet.Path ($L.T (readinessPathLabelID $v.Fleet.Path))) "")}} · {{$L.T "readiness.page.summary_sudoers" $v.Fleet.SudoersPath}} · {{$L.T "readiness.page.summary_backup" $v.Fleet.BackupUnit}}</p><p>{{$L.T "readiness.page.summary_clis" (or (joinMountpoints $v.Fleet.ExpectedCLIs) "claude codex grok agy")}}</p><p>{{if $v.Fleet.ExpectedUserUnits}}{{$L.T "readiness.page.summary_units" (joinMountpoints $v.Fleet.ExpectedUserUnits)}}{{else}}{{$L.T "readiness.page.summary_units" ($L.T "readiness.page.none")}}{{end}}</p><p>{{if $v.Fleet.AutoRemediateUserUnits}}{{$L.T "readiness.page.summary_auto" ($L.T "readiness.page.on")}}{{else}}{{$L.T "readiness.page.summary_auto" ($L.T "readiness.page.off")}}{{end}}</p>{{end}}</section>
 {{template "readiness-panel" .Readiness}}{{template "foot" .}}{{end}}
-{{define "readiness-group"}}<p><strong>{{.Name}}</strong> — {{range $i,$h := .Hosts}}{{if $i}}, {{end}}<a href="/readiness?machine={{$h.ID}}#readiness">{{$h.Name}}</a>{{end}}<br>{{.Action}}</p>{{end}}
+{{define "readiness-group"}}{{$L := .Locale}}<p><strong>{{$L.Text (readinessItemName .Item)}}</strong>{{$L.T "readiness.page.group_colon"}}{{range $i,$h := .Hosts}}{{if $i}}{{$L.T "readiness.page.host_separator"}}{{end}}<a href="/readiness?machine={{$h.ID}}#readiness">{{$h.Name}}</a>{{end}}<br>{{$L.Text (readinessActionText .Action)}}</p>{{end}}
