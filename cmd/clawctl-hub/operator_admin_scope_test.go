@@ -142,7 +142,7 @@ func TestOperatorAdminScheduleAPI(t *testing.T) {
 	v = mutate("set-enabled", "disable")
 	req = store.ScheduleRequest{ID: v.ID, ExpectedRevision: v.Revision, Enabled: true, Reason: "resume inventory"}
 	v = mutate("set-enabled", "enable")
-	run := call("/v1/operator/schedules/"+v.ID+"/run-now", struct{}{}, "run")
+	run := call("/v1/operator/schedules/"+v.ID+"/run-now", map[string]int64{"expected_revision": v.Revision}, "run")
 	if run.Code != 200 {
 		t.Fatalf("run %d %s", run.Code, run.Body.String())
 	}

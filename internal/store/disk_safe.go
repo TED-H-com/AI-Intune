@@ -188,7 +188,7 @@ func (s *Store) DiskScheduleRunNow(id, digest, key string, apply bool, a AuditEn
 	}
 	a.IdempotencyKey = key
 	var receipt ScheduleRunNowResponse
-	out.JobIDs, err = s.runSchedule(id, s.now().UTC(), true, a, &receipt, digest)
+	out.JobIDs, err = s.runSchedule(id, s.now().UTC(), true, a, &receipt, nil, digest)
 	out.Replayed = receipt.Replayed
 	if err != nil {
 		a.OK = false

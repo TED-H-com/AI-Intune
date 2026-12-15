@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"strings"
@@ -147,7 +148,7 @@ func TestScheduleScopeRevisionAndDigest(t *testing.T) {
 	if _, e = s.ScheduleManage(r, "set-enabled", false, "", a); e == nil {
 		t.Fatal("stale revision")
 	}
-	if _, e = s.ScheduleRunNow(v.ID, "view-run", view); e == nil {
+	if _, e = s.ScheduleRunNow(v.ID, "view-run", reviewedRevision(v.Revision), view); e == nil {
 		t.Fatal("view run-now")
 	}
 }
@@ -285,7 +286,7 @@ func TestScheduleManualNamespaceReplayAndCronProgress(t *testing.T) {
 	s, v, a, _ := createTestSchedule(t)
 	now := v.NextRunAt
 	s.nowFn = func() time.Time { return now }
-	first, e := s.ScheduleRunNow(v.ID, "manual-request", a)
+	first, e := s.ScheduleRunNow(v.ID, "manual-request", reviewedRevision(v.Revision), a)
 	if e != nil || len(first.JobIDs) != 1 {
 		t.Fatalf("manual %+v %v", first, e)
 	}
@@ -302,19 +303,19 @@ func TestScheduleManualNamespaceReplayAndCronProgress(t *testing.T) {
 	}
 	s.DB().Exec(`UPDATE jobs SET state='succeeded' WHERE job_id=?`, first.JobIDs[0])
 	now = now.Add(2 * time.Minute)
-	replay, e := s.ScheduleRunNow(v.ID, "manual-request", a)
+	replay, e := s.ScheduleRunNow(v.ID, "manual-request", reviewedRevision(v.Revision), a)
 	if e != nil || !replay.Replayed || len(replay.JobIDs) != 1 || replay.JobIDs[0] != first.JobIDs[0] {
 		t.Fatalf("replay %+v %v", replay, e)
 	}
 	if e = s.rdb.QueryRow(`SELECT COUNT(*) FROM schedule_jobs`).Scan(&n); e != nil || n != 1 {
 		t.Fatalf("duplicate manual jobs %d %v", n, e)
 	}
-	if _, e = s.ScheduleRunNow(v.ID, "", a); e == nil {
+	if _, e = s.ScheduleRunNow(v.ID, "", reviewedRevision(v.Revision), a); e == nil {
 		t.Fatal("missing key accepted")
 	}
 	other := a
 	other.AuthSubject = "another-operator"
-	if _, e = s.ScheduleRunNow(v.ID, "manual-request", other); e == nil {
+	if _, e = s.ScheduleRunNow(v.ID, "manual-request", reviewedRevision(v.Revision), other); e == nil {
 		t.Fatal("other principal replayed receipt")
 	}
 	// A legacy/preexisting receipt must also advance the pointer on duplicates.
@@ -396,7 +397,7 @@ func TestScheduleManualHashPauseAuditsInitiator(t *testing.T) {
 			if _, e := s.DB().Exec(`UPDATE schedules SET script_sha256=? WHERE id=?`, hash, v.ID); e != nil {
 				t.Fatal(e)
 			}
-			out, e := s.ScheduleRunNow(v.ID, key, a)
+			out, e := s.ScheduleRunNow(v.ID, key, reviewedRevision(v.Revision), a)
 			if e != nil || len(out.JobIDs) != 0 {
 				t.Fatalf("pause %+v %v", out, e)
 			}
@@ -411,7 +412,7 @@ func TestScheduleManualHashPauseAuditsInitiator(t *testing.T) {
 			if e = s.rdb.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='schedule-run' AND auth_subject=? AND detail='script_changed'`, "scheduler:"+v.Name).Scan(&n); e != nil || n != 1 {
 				t.Fatalf("scheduler audit %d %v", n, e)
 			}
-			replay, e := s.ScheduleRunNow(v.ID, key, a)
+			replay, e := s.ScheduleRunNow(v.ID, key, reviewedRevision(v.Revision), a)
 			if e != nil || !replay.Replayed {
 				t.Fatalf("pause replay %+v %v", replay, e)
 			}
@@ -424,7 +425,7 @@ func TestScheduleManualPauseRequiresInitiatorAudit(t *testing.T) {
 	if _, e := s.DB().Exec(`CREATE TRIGGER reject_manual_audit BEFORE INSERT ON audit_log WHEN NEW.action='schedule-run-now' AND NEW.outcome='ok' BEGIN SELECT RAISE(ABORT,'test audit failure'); END`); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := s.ScheduleRunNow(v.ID, "manual-failed-audit", a); e == nil {
+	if _, e := s.ScheduleRunNow(v.ID, "manual-failed-audit", reviewedRevision(v.Revision), a); e == nil {
 		t.Fatal("pause without initiator audit")
 	}
 	got, _ := s.ScheduleGet(v.ID)
@@ -451,11 +452,11 @@ func TestBATReportScheduleRequiresAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor.AuthCapability = "operate"
-	if _, err := st.ScheduleRunNow(result.Schedule.ID, "bat-run-operate", actor); err == nil {
+	if _, err := st.ScheduleRunNow(result.Schedule.ID, "bat-run-operate", reviewedRevision(result.Schedule.Revision), actor); err == nil {
 		t.Fatal("operate ran admin-approved connector")
 	}
 	actor.AuthCapability = "admin"
-	if run, err := st.ScheduleRunNow(result.Schedule.ID, "bat-run-admin", actor); err != nil || len(run.JobIDs) != 1 {
+	if run, err := st.ScheduleRunNow(result.Schedule.ID, "bat-run-admin", reviewedRevision(result.Schedule.Revision), actor); err != nil || len(run.JobIDs) != 1 {
 		t.Fatalf("admin run %+v %v", run, err)
 	}
 }
@@ -560,7 +561,7 @@ func TestScheduleManualModePauseIsAtomicAndAudited(t *testing.T) {
 	if _, err := s.DB().Exec(`CREATE TRIGGER reject_mode_audit BEFORE INSERT ON audit_log WHEN NEW.action='schedule-run' AND NEW.detail='mode_changed' BEGIN SELECT RAISE(ABORT,'test audit failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ScheduleRunNow(v.ID, "failed-mode-pause", actor); err == nil {
+	if _, err := s.ScheduleRunNow(v.ID, "failed-mode-pause", reviewedRevision(v.Revision), actor); err == nil {
 		t.Fatal("pause without audit")
 	}
 	unchanged, err := s.ScheduleGet(v.ID)
@@ -570,11 +571,11 @@ func TestScheduleManualModePauseIsAtomicAndAudited(t *testing.T) {
 	if _, err := s.DB().Exec(`DROP TRIGGER reject_mode_audit`); err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.ScheduleRunNow(v.ID, "manual-mode-pause", actor)
+	out, err := s.ScheduleRunNow(v.ID, "manual-mode-pause", reviewedRevision(v.Revision), actor)
 	if err != nil || len(out.JobIDs) != 0 {
 		t.Fatal("manual mode pause failed")
 	}
-	replayed, err := s.ScheduleRunNow(v.ID, "manual-mode-pause", actor)
+	replayed, err := s.ScheduleRunNow(v.ID, "manual-mode-pause", reviewedRevision(v.Revision), actor)
 	if err != nil || !replayed.Replayed {
 		t.Fatal("mode-pause receipt did not replay")
 	}
@@ -1042,5 +1043,68 @@ func TestSchedulePreviewListsUpcomingRunsInTheScheduleTimezone(t *testing.T) {
 	disabled, err := s.ScheduleManage(disable, "set-enabled", false, "", a)
 	if err != nil || disabled.UpcomingRuns == nil || len(disabled.UpcomingRuns) != 0 {
 		t.Fatalf("disabled runs=%v err=%v", disabled.UpcomingRuns, err)
+	}
+}
+
+func reviewedRevision(revision int64) ScheduleRunNowRequest {
+	return ScheduleRunNowRequest{ExpectedRevision: &revision}
+}
+
+// A manual run is bound to the schedule revision the operator reviewed: an
+// edit made after the review is refused instead of running a definition
+// nobody saw, and the refusal leaves an audit row and no job.
+func TestScheduleRunNowIsBoundToTheReviewedRevision(t *testing.T) {
+	s, v, a, _ := createTestSchedule(t)
+	countJobs := func() int {
+		var n int
+		if e := s.rdb.QueryRow(`SELECT COUNT(*) FROM schedule_jobs`).Scan(&n); e != nil {
+			t.Fatal(e)
+		}
+		return n
+	}
+	wantCode := func(err error, code string) {
+		t.Helper()
+		var rejection *OperatorRequestError
+		if !errors.As(err, &rejection) || rejection.Code != code {
+			t.Fatalf("want %s, got %v", code, err)
+		}
+	}
+
+	_, err := s.ScheduleRunNow(v.ID, "run-without-revision", ScheduleRunNowRequest{}, a)
+	wantCode(err, OperatorCodePreconditionRequired)
+
+	if _, err = s.DB().Exec(`UPDATE schedules SET revision=revision+1 WHERE id=?`, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.ScheduleRunNow(v.ID, "run-stale", reviewedRevision(v.Revision), a)
+	wantCode(err, OperatorCodePreconditionFailed)
+	if got := countJobs(); got != 0 {
+		t.Fatalf("refused runs enqueued %d jobs", got)
+	}
+	var refused int
+	if err = s.rdb.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='schedule-run-now' AND outcome='failed' AND idempotency_key IN ('run-without-revision','run-stale')`).Scan(&refused); err != nil || refused != 2 {
+		t.Fatalf("refusal audits %d %v", refused, err)
+	}
+
+	current := v.Revision + 1
+	first, err := s.ScheduleRunNow(v.ID, "run-current", reviewedRevision(current), a)
+	if err != nil || len(first.JobIDs) != 1 || first.Replayed {
+		t.Fatalf("run at the current revision %+v %v", first, err)
+	}
+	// The receipt replays even after the schedule changes again.
+	if _, err = s.DB().Exec(`UPDATE schedules SET revision=revision+1 WHERE id=?`, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := s.ScheduleRunNow(v.ID, "run-current", reviewedRevision(current), a)
+	if err != nil || !replay.Replayed || len(replay.JobIDs) != 1 || replay.JobIDs[0] != first.JobIDs[0] {
+		t.Fatalf("replay %+v %v", replay, err)
+	}
+	// The same key with another revision is a different request.
+	_, err = s.ScheduleRunNow(v.ID, "run-current", reviewedRevision(current+1), a)
+	if err == nil {
+		t.Fatal("key reused with another revision was accepted")
+	}
+	if got := countJobs(); got != 1 {
+		t.Fatalf("jobs after replay and reuse: %d", got)
 	}
 }

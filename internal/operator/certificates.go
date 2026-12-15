@@ -1,8 +1,10 @@
 package operator
 
 import (
-	"github.com/TED-H-com/AI-Intune/internal/certificates"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/certificates"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // CertificateRead is shared by the HTML and operator API adapters. These fields
@@ -19,12 +21,10 @@ func (s *Service) CertificateRead() ([]certificates.Status, error) {
 	certificates.Sort(out)
 	return out, nil
 }
-func (s *Service) CertificateSave(id string, revision int64, c certificates.Config, actor Actor) (string, error) {
-	return s.store.SaveCertificate(id, revision, c, auditFromActor(actor))
-}
-func (s *Service) CertificateDelete(id string, revision int64, actor Actor) error {
-	return s.store.DeleteCertificate(id, revision, auditFromActor(actor))
-}
-func (s *Service) CertificateProbe(id string, revision int64, actor Actor) error {
-	return s.store.RequestCertificateProbe(id, revision, auditFromActor(actor))
+
+// CertificateWrite is the one write path for certificate monitors, shared
+// by the console and the operator API.
+func (s *Service) CertificateWrite(req store.CertificateWriteRequest, actor Actor) (store.CertificateWriteResult, error) {
+	req.Audit = auditFromActor(actor)
+	return s.store.CertificateWrite(req)
 }

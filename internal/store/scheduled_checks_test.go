@@ -95,7 +95,7 @@ func TestScheduledChecksDailyStreakAndManualIsolation(t *testing.T) {
 		}
 	}
 	// A successful manual retry does not erase five failed scheduled checks.
-	manual, err := s.ScheduleRunNow(v.ID, "manual-success", a)
+	manual, err := s.ScheduleRunNow(v.ID, "manual-success", reviewedRevision(v.Revision), a)
 	if err != nil {
 		t.Fatal(err)
 	}

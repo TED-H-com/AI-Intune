@@ -95,6 +95,7 @@ var localizedTemplates = map[string]bool{
 	"lifecycle_preview.html":                   true,
 	"machine_assigned_user_review.html":        true,
 	"machine_credential_review.html":           true,
+	"disk_setup_review.html":                   true,
 	"machine_notes_review.html":                true,
 	"machine_rename_review.html":               true,
 	"tailnet.html":                             true,
