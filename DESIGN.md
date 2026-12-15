@@ -93,6 +93,16 @@ and review confirmations. `TestDeepDiskScreenshotFixtures` exports disk reports 
 exports account pages with `CLAWCTL_INTERFACE_PREVIEW_DIR`. Fixtures use an isolated
 store and never access a running Hub.
 
+The public demo comes from a sample fleet in both languages. Export and build it with:
+
+```sh
+CLAWCTL_DEMO_DIR=/path/on/disk go test ./internal/web -run '^TestDemoFleetExport$' -count=1
+python3 ops/pages/build-demo.py --fixtures /path/on/disk --out site/demo
+```
+
+The build fails on a link to a missing page, Chinese text on an English page, or a
+form that still posts. Do not commit `site/demo`; the Pages workflow builds it.
+
 ## Applying the system
 
 For a list, use heading → filters → table → pagination. For a detail page, use

@@ -25,3 +25,6 @@ __pycache__/
 ops/docker/hub.env
 ops/notify.env
 ops/docker/autopilot.env
+
+# Built by the Pages workflow from the sample-fleet export
+site/demo/

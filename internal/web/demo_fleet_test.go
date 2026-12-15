@@ -1,0 +1,843 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/artifact/standardfixture"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/localauth"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/rollout"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/totp"
+)
+
+// The public console demo (ops/pages/build-demo.py) is built from the pages
+// exportDemoFleet writes. Every fact on them comes from a sample fleet seeded
+// through the calls the Hub itself makes: agents enroll, check in and report
+// through the Store calls of the agent API, and two local admin accounts sign
+// in and make their changes through the console's own forms.
+
+// demoAdmin is a local Hub account that signs in to the console.
+type demoAdmin struct{ username, email string }
+
+var demoAdmins = []demoAdmin{{"alex", "alex@example.com"}, {"jordan", "jordan@example.com"}}
+
+const demoPassword = "sample fleet password 2026"
+
+// demoDevice is one machine of the sample fleet as its agent reports it.
+type demoDevice struct {
+	name, os, arch string
+	enrolled       time.Duration     // how long ago the agent enrolled
+	lastSeen       time.Duration     // age of the last check-in; 0 means it never reported
+	diskFreeGiB    int64             // of a 512 GiB disk
+	channel        string            // set by an admin after enrollment
+	tools          map[string]string // AI CLI name to the version the agent reads
+	openclaw       string            // OpenClaw gateway version; empty when not installed
+	hermes         bool              // runs the Hermes gateway
+	signins        map[string]string // AI CLI name to sign-in status
+}
+
+var demoDevices = []demoDevice{
+	{name: "build-runner-01", os: "linux", arch: "amd64", enrolled: 41 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 212, channel: "canary",
+		tools: map[string]string{"claude": "2.0.10", "codex": "0.155.1"}, openclaw: "2026.8.20", hermes: true,
+		signins: map[string]string{"claude": "ok", "codex": "ok"}},
+	{name: "build-runner-02", os: "linux", arch: "amd64", enrolled: 41 * 24 * time.Hour, lastSeen: 2 * time.Minute, diskFreeGiB: 188, channel: "canary",
+		tools: map[string]string{"claude": "2.0.10", "codex": "0.155.1"}, openclaw: "2026.8.20",
+		signins: map[string]string{"claude": "ok", "codex": "ok"}},
+	{name: "build-runner-03", os: "linux", arch: "arm64", enrolled: 19 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 296, channel: "canary",
+		tools: map[string]string{"claude": "2.0.8", "codex": "0.155.1"}, openclaw: "2026.8.20",
+		signins: map[string]string{"claude": "ok", "codex": "logged_out"}},
+	{name: "research-mac-01", os: "darwin", arch: "arm64", enrolled: 33 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 301, channel: "stable",
+		tools:   map[string]string{"claude": "2.0.10", "codex": "0.155.1", "grok": "1.0.40", "agy": "1.2.14"},
+		signins: map[string]string{"claude": "ok", "codex": "ok", "grok": "ok"}},
+	{name: "research-mac-02", os: "darwin", arch: "arm64", enrolled: 12 * 24 * time.Hour, lastSeen: 3 * time.Minute, diskFreeGiB: 244, channel: "stable",
+		tools:   map[string]string{"claude": "2.0.10", "grok": "1.0.38", "agy": "1.2.14"},
+		signins: map[string]string{"claude": "logged_out", "grok": "ok"}},
+	{name: "design-mac-01", os: "darwin", arch: "amd64", enrolled: 27 * 24 * time.Hour, lastSeen: 2 * time.Minute, diskFreeGiB: 140, channel: "stable",
+		tools:   map[string]string{"claude": "2.0.10", "agy": "1.2.12"},
+		signins: map[string]string{"claude": "ok"}},
+	{name: "support-win-01", os: "windows", arch: "amd64", enrolled: 22 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 158, channel: "stable",
+		tools:   map[string]string{"claude": "2.0.10", "codex": "0.154.0"},
+		signins: map[string]string{"claude": "ok", "codex": "ok"}},
+	{name: "support-win-02", os: "windows", arch: "arm64", enrolled: 9 * 24 * time.Hour, lastSeen: 2 * time.Minute, diskFreeGiB: 121, channel: "stable",
+		tools:   map[string]string{"claude": "2.0.10", "codex": "0.155.1"},
+		signins: map[string]string{"claude": "ok", "codex": "logged_out"}},
+	{name: "data-linux-01", os: "linux", arch: "amd64", enrolled: 38 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 46, channel: "stable",
+		tools: map[string]string{"claude": "2.0.10", "codex": "0.155.1"}, openclaw: "2026.8.20", hermes: true,
+		signins: map[string]string{"claude": "ok", "codex": "ok"}},
+	{name: "eval-linux-02", os: "linux", arch: "arm64", enrolled: 30 * 24 * time.Hour, lastSeen: 5 * time.Hour, diskFreeGiB: 164, channel: "stable",
+		tools:   map[string]string{"claude": "2.0.8", "codex": "0.155.1"},
+		signins: map[string]string{"claude": "ok"}},
+	{name: "lab-mac-03", os: "darwin", arch: "arm64", enrolled: 2 * 24 * time.Hour},
+	{name: "build-runner-legacy", os: "linux", arch: "amd64", enrolled: 90 * 24 * time.Hour, lastSeen: 6 * 24 * time.Hour, diskFreeGiB: 140,
+		tools: map[string]string{"claude": "1.0.98"}},
+}
+
+// demoFleet is a console Server over a Store holding the sample fleet.
+type demoFleet struct {
+	t         *testing.T
+	s         *Server
+	st        *store.Store
+	now       time.Time
+	auth      *localauth.Authorizer
+	artifacts string            // the Hub's artifacts directory
+	sessions  map[string]string // admin username to session token
+	machines  map[string]string // display name to machine ID
+	seq       map[string]int64  // display name to the agent's heartbeat sequence
+}
+
+func newDemoFleet(t *testing.T) *demoFleet {
+	t.Helper()
+	// The Hub opens its database and seals TOTP secrets with the key file next
+	// to it before it serves anything; do the same.
+	dbPath := filepath.Join(t.TempDir(), "hub.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if _, err := st.ConfigureTOTPKey(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(st, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifacts := t.TempDir()
+	s.SetArtifactsDir(artifacts)
+	auth, err := localauth.New(st, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &demoFleet{t: t, s: s, st: st, now: time.Now().UTC().Truncate(time.Second), auth: auth,
+		artifacts: artifacts, sessions: map[string]string{}, machines: map[string]string{}, seq: map[string]int64{}}
+	// The Hub loads its expectations and publishes the evidence policy at
+	// startup, long before these devices enrolled.
+	st.SetExpectations(expect.Load(""))
+	if err := st.PublishExpectationsPolicy(f.now.Add(-120 * 24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	f.signInAdmins()
+	for _, device := range demoDevices {
+		f.enroll(device)
+	}
+	f.seed()
+	return f
+}
+
+// signInAdmins creates the first admin as Hub setup does, adds the second
+// one from the first one's account, enrolls both in TOTP and opens a session
+// for each with a verified second factor.
+func (f *demoFleet) signInAdmins() {
+	t := f.t
+	first, err := f.st.CreateFirstAdmin(demoAdmins[0].username, demoPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, admin := range demoAdmins {
+		if i > 0 {
+			if err := f.st.MutateHubUser("created", admin.username, admin.email, demoPassword, first.AccountID); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := f.st.MutateHubUser("email-changed", admin.username, admin.email, "", first.AccountID); err != nil {
+			t.Fatal(err)
+		}
+		account, err := f.st.VerifyPassword(admin.username, demoPassword, "192.0.2.10")
+		if err != nil {
+			t.Fatal(err)
+		}
+		secret, err := f.st.BeginTOTPEnrollment(account.AccountID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, err := totp.Code(secret, time.Now().Unix()/30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.st.ConfirmTOTP(account.AccountID, code); err != nil {
+			t.Fatal(err)
+		}
+		if account, err = f.st.VerifyPassword(admin.username, demoPassword, "192.0.2.10"); err != nil {
+			t.Fatal(err)
+		}
+		token, err := f.st.CreateSession(account, "192.0.2.10", "Mozilla/5.0", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.sessions[admin.username] = token
+	}
+}
+
+// enroll redeems a one-time ticket the way an installed agent does, then
+// sends the observation, check-ins and sign-in checks its agent would have
+// sent by now.
+func (f *demoFleet) enroll(d demoDevice) {
+	t := f.t
+	token, err := f.st.CreateEnrollToken(d.name, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrolledAt := f.now.Add(-d.enrolled)
+	id, _, err := f.st.RedeemEnrollToken(token, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, EnrollToken: token, Hostname: d.name,
+		OS: d.os, Arch: d.arch, UnixUser: demoUser(d), AgentVersion: "0.1.0",
+		MonitorOnlySupported: true, ExecutionPolicyV1: true,
+	}, enrolledAt)
+	if err != nil {
+		t.Fatalf("enroll %s: %v", d.name, err)
+	}
+	f.machines[d.name] = id
+	if d.lastSeen == 0 {
+		return
+	}
+	last := f.now.Add(-d.lastSeen)
+	f.observe(d, d.openclaw, last.Add(-time.Minute))
+	for i := 5; i >= 0; i-- {
+		f.checkin(d, last.Add(-time.Duration(i)*2*time.Minute))
+	}
+	var health []model.AuthHealth
+	for _, cli := range slices.Sorted(maps.Keys(d.signins)) {
+		health = append(health, model.AuthHealth{CLI: cli, Slot: 1, Account: d.name + "@example.com", Status: d.signins[cli]})
+	}
+	if len(health) > 0 {
+		if err := f.st.RecordSigninHealth(id, health, last); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// checkin records one heartbeat from d's agent. The agent echoes the digest
+// of the settings the Hub handed it on its previous heartbeat, which is the
+// digest of the settings the Hub resolves for it now.
+func (f *demoFleet) checkin(d demoDevice, at time.Time) {
+	f.t.Helper()
+	id := f.machines[d.name]
+	f.seq[d.name]++
+	c := checkin(at)
+	c.BootID = "boot-" + d.name
+	c.AgentSeq = f.seq[d.name]
+	c.DiskFreeBytes, c.DiskTotalBytes = d.diskFreeGiB<<30, 512<<30
+	c.AgentStartedAt = f.now.Add(-d.enrolled)
+	effective, err := f.st.ResolveMachineSettings(id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	c.SettingsDigest = effective.Digest
+	if c.SettingsDigest == "" {
+		c.SettingsDigest = settingpolicy.MustDigest(effective.Settings)
+	}
+	if err := f.st.RecordCheckin(id, c, at); err != nil {
+		f.t.Fatalf("check-in %s: %v", d.name, err)
+	}
+}
+
+func demoUser(d demoDevice) string {
+	switch d.os {
+	case "darwin":
+		return "researcher"
+	case "windows":
+		return "support"
+	}
+	return "builder"
+}
+
+// observe records one observation batch for d as its agent measures it, with
+// the OpenClaw gateway at openclawVersion.
+func (f *demoFleet) observe(d demoDevice, openclawVersion string, at time.Time) {
+	f.t.Helper()
+	user := demoUser(d)
+	b := model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+		Identity: model.Identity{
+			Hostname: d.name, OS: d.os, Arch: d.arch, UnixUser: user,
+			MachineIDHint: demoHint(d.name), BootID: "boot-" + d.name,
+		},
+		Resources: model.Resources{
+			DiskFreeBytes: d.diskFreeGiB << 30, DiskTotalBytes: 512 << 30,
+			MemTotalBytes: 32 << 30, MemAvailableBytes: 19 << 30, CPUCount: 10,
+		},
+		Credentials: []model.Credential{},
+		CLITools:    []model.CLITool{},
+	}
+	// The agent reports every AI CLI it watches, installed or not.
+	for _, name := range []string{"claude", "codex", "grok", "gemini", "agy"} {
+		tool := model.CLITool{Name: name, ProcessScan: model.ProcessScanComplete}
+		if version, ok := d.tools[name]; ok {
+			tool.Present, tool.OnPath, tool.Path = true, true, demoToolPath(d.os, user, name)
+			tool.RealPath, tool.VersionReported = tool.Path, version
+		}
+		b.CLITools = append(b.CLITools, tool)
+	}
+	if openclawVersion == "" {
+		b.CLITools = append(b.CLITools, model.CLITool{Name: "openclaw", ProcessScan: model.ProcessScanComplete})
+	} else {
+		home := "/home/" + user
+		releases := home + "/.local/share/clawctl/openclaw/releases"
+		running, matches := releases+"/"+openclawVersion, true
+		started := at.Add(-26 * time.Hour)
+		lastTask := at.Add(-9 * time.Minute)
+		b.CLITools = append(b.CLITools, model.CLITool{
+			Name: "openclaw", Present: true, OnPath: true, Path: home + "/.local/bin/openclaw",
+			RealPath: running + "/dist/index.js", VersionReported: openclawVersion, ProcessScan: model.ProcessScanComplete, RunningPID: 2417,
+			RunningExe: home + "/.local/share/clawctl/node/bin/node", RunningScript: running + "/dist/index.js",
+		})
+		b.OpenClaw = model.OpenClaw{
+			Present: true, CLIVersion: openclawVersion, GatewayVersion: openclawVersion,
+			Install: &model.OpenClawInstall{
+				UnitFound: true, MainPID: 2417, ProcessMatchesUnit: &matches, ActiveEnterAt: &started,
+				NodePath: home + "/.local/share/clawctl/node/bin/node", RunningDir: running,
+				RunningDirExists: true, RunningDirVersion: openclawVersion, NodeVersion: "24.15.0",
+				ReleasesDir: releases, ReleasesPresent: true, CurrentLink: releases + "/current",
+				DiskFreeBytes: d.diskFreeGiB << 30,
+			},
+			DB: &model.OpenClawDB{
+				Present: true, Layout: "consolidated", Path: home + "/.openclaw/state/openclaw.sqlite",
+				LastTaskEndedAt: &lastTask, TaskRunRows: 1840,
+			},
+		}
+		b.Systemd = append(b.Systemd, model.Unit{Name: "openclaw-gateway.service", Present: true, Measured: true, ActiveState: "active", SubState: "running", MainPID: 2417})
+		token, err := f.st.CurrentWorkloadPolicyToken(d.name)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		b.WorkloadPolicyToken = token
+	}
+	if d.hermes {
+		b.Systemd = append(b.Systemd, model.Unit{Name: "hermes-gateway.service", Present: true, Measured: true, ActiveState: "active", SubState: "running"})
+	}
+	if err := f.st.RecordObservation(f.machines[d.name], b, at); err != nil {
+		f.t.Fatalf("observation %s: %v", d.name, err)
+	}
+}
+
+func demoToolPath(osName, user, name string) string {
+	switch osName {
+	case "windows":
+		return `C:\Users\` + user + `\AppData\Roaming\npm\` + name + ".cmd"
+	case "darwin":
+		return "/opt/homebrew/bin/" + name
+	}
+	return "/home/" + user + "/.local/bin/" + name
+}
+
+// demoHint is a stable machine-id hint per device name, so no two sample
+// devices look like one cloned machine.
+func demoHint(name string) string {
+	const hex = "0123456789abcdef"
+	sum := 0
+	hint := make([]byte, 12)
+	for i := range hint {
+		for _, c := range name {
+			sum = sum*31 + int(c) + i
+		}
+		hint[i] = hex[(sum%16+16)%16]
+	}
+	return string(hint)
+}
+
+// seed has the two admins make the changes a small team makes in its first
+// weeks, through the console's own review and apply forms, and has the
+// agents answer the jobs those changes create the way they answer the Hub.
+func (f *demoFleet) seed() {
+	t := f.t
+	for _, d := range demoDevices {
+		if d.channel != "" {
+			admin := "alex"
+			if d.channel == "canary" {
+				admin = "jordan"
+			}
+			f.setChannel(admin, d.name, d.channel)
+		}
+	}
+	f.retire("alex", "build-runner-legacy", "Replaced by build-runner-03")
+
+	// Configuration and compliance: one policy each, assigned by channel.
+	f.publishPolicy("alex", "/machines/configuration", url.Values{
+		"policy_id": {"standard-intervals"}, "checkin_interval_seconds": {"120"},
+		"observation_interval_seconds": {"600"}, "reason": {"Same check-in rhythm for every device"},
+	})
+	f.publishPolicy("jordan", "/machines/compliance", url.Values{
+		"policy_id": {"disk-floor"}, "rule_disk_free_min_percent": {"on"}, "min_free_percent": {"10"},
+		"reason": {"Builds fail below ten percent free disk"},
+	})
+	for _, channel := range []string{"stable", "canary"} {
+		f.assignPolicy("alex", "/machines/configuration", "standard-intervals", channel)
+		f.assignPolicy("jordan", "/machines/compliance", "disk-floor", channel)
+	}
+
+	// Every device still reporting checks in once more and picks the
+	// assigned settings up from the Hub's answer.
+	for _, d := range demoDevices {
+		if d.lastSeen > 0 && d.lastSeen < 10*time.Minute {
+			f.checkin(d, time.Now().UTC())
+		}
+	}
+
+	// Apps: the Hub's fetched artifacts become Store packages and the
+	// Default AI CLIs profiles, assigned to two devices.
+	node := writeCatalogWebArtifact(t, f.artifacts, "node-runtime", "24.15.0", "")
+	openclaw := writeCatalogWebArtifact(t, f.artifacts, "openclaw", "2026.9.2", ">=24.15.0 <25")
+	for _, pkg := range []struct{ name, sha, node string }{
+		{"node-runtime@24.15.0", node.SHA256, ""}, {"openclaw@2026.9.2", openclaw.SHA256, node.Version},
+	} {
+		review := f.post("jordan", "/apps/store/packages/preview", url.Values{
+			"artifact_sha256": {pkg.sha}, "node_runtime_version": {pkg.node}, "reason": {"Pin for the canary rollout"},
+		})
+		f.expectRedirect(f.submit("jordan", review, "/apps/store/packages", url.Values{"confirm_package": {pkg.name}}))
+	}
+	for name, version := range map[string]string{
+		"claude-code": "2.0.10", "codex": "0.155.1", "grok": "1.0.40", "antigravity": "1.2.14", "bat-server": "3.2.10",
+	} {
+		standardfixture.Write(t, f.artifacts, name, version)
+	}
+	review := f.post("alex", "/apps/profiles/default-preview", url.Values{"reason": {"Standard AI CLIs for new devices"}})
+	f.expectOK(f.submit("alex", review, "/apps/profiles/default", url.Values{"confirm_profile_set": {operator.DefaultProfileSetID}}))
+	for _, name := range []string{"research-mac-01", "support-win-02"} {
+		profile := operator.DefaultProfileSetID + "-" + f.device(name).os + "@1"
+		review := f.post("alex", "/apps/profile-assignments/preview", url.Values{
+			"machine_id": {f.machines[name]}, "profile": {profile}, "reason": {"New starter device"},
+		})
+		f.expectRedirect(f.submit("alex", review, "/apps/profile-assignments", url.Values{"confirm_name": {name}}))
+	}
+	// support-win-02's agent takes its first install job and cannot create
+	// the release directory under its profile, as a locked-down Windows
+	// account answers.
+	f.agentFailsStage("support-win-02")
+
+	// OpenClaw 2026.9.2 goes to the canary channel one device at a time.
+	f.deployOpenClaw(openclaw.SHA256)
+
+	// Diagnostics: one finished and one still running.
+	f.agentJob(f.diagnosticJob("jordan", "support-win-01"), true, model.JobVerificationRequest{
+		RuleID: "noop", Command: "true", StdoutExcerpt: "Job verification completed.", Passed: true,
+	})
+	f.agentJob(f.diagnosticJob("jordan", "design-mac-01"), false)
+}
+
+func (f *demoFleet) device(name string) demoDevice {
+	for _, d := range demoDevices {
+		if d.name == name {
+			return d
+		}
+	}
+	f.t.Fatalf("no sample device %s", name)
+	return demoDevice{}
+}
+
+func (f *demoFleet) post(admin, path string, form url.Values) string {
+	f.t.Helper()
+	rec := f.request(admin, http.MethodPost, path, form, "en")
+	f.expectOK(rec)
+	return rec.Body.String()
+}
+
+func (f *demoFleet) expectOK(rec *httptest.ResponseRecorder) {
+	f.t.Helper()
+	if rec.Code != http.StatusOK {
+		f.t.Fatalf("status %d:\n%s", rec.Code, tail(rec.Body.String(), 3000))
+	}
+}
+
+func (f *demoFleet) expectRedirect(rec *httptest.ResponseRecorder) {
+	f.t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		f.t.Fatalf("status %d:\n%s", rec.Code, tail(rec.Body.String(), 3000))
+	}
+}
+
+func (f *demoFleet) setChannel(admin, name, channel string) {
+	id := f.machines[name]
+	body := f.request(admin, http.MethodGet, "/machines/"+id+"?section=actions", nil, "en").Body.String()
+	f.expectRedirect(f.submit(admin, body, "/machines/"+id+"/channel", url.Values{
+		"channel": {channel}, "confirm": {name},
+	}))
+}
+
+func (f *demoFleet) retire(admin, name, reason string) {
+	id := f.machines[name]
+	review := f.post(admin, "/machines/"+id+"/lifecycle-preview", url.Values{
+		"desired_state": {"retired"}, "expected_revision": {"0"}, "reason": {reason},
+	})
+	f.expectRedirect(f.submit(admin, review, "/machines/"+id+"/retire", url.Values{"confirm": {name}}))
+}
+
+// publishPolicy reviews and publishes a configuration or compliance policy
+// from the page at base.
+func (f *demoFleet) publishPolicy(admin, base string, form url.Values) {
+	review := f.post(admin, base+"/policy-preview", form)
+	values := url.Values{"confirm_policy_id": {form.Get("policy_id")}}
+	for key, value := range form {
+		values[key] = value
+	}
+	f.expectRedirect(f.submit(admin, review, base+"/policies", values))
+}
+
+func (f *demoFleet) assignPolicy(admin, base, policyID, channel string) {
+	review := f.post(admin, base+"/assignment-preview", url.Values{
+		"scope": {"channel"}, "scope_id": {channel}, "policy_id": {policyID},
+		"policy_revision": {"1"}, "reason": {"Every " + channel + " device"},
+	})
+	f.expectRedirect(f.submit(admin, review, base+"/assignments", url.Values{"confirm_scope_id": {channel}}))
+}
+
+func (f *demoFleet) diagnosticJob(admin, name string) string {
+	id := f.machines[name]
+	review := f.post(admin, "/machines/"+id+"/diagnostic-noop-preview", url.Values{
+		"timeout": {"90"}, "reason": {"Check the job path after the agent update"},
+	})
+	rec := f.submit(admin, review, "/machines/"+id+"/diagnostic-noop-jobs", url.Values{"confirm": {name}})
+	f.expectRedirect(rec)
+	return strings.TrimPrefix(rec.Header().Get("Location"), "/jobs/")
+}
+
+// deployOpenClaw creates the canary deployment through the console, one
+// device per batch. The first device's agent installs and verifies the
+// release, Jordan continues past the canary hold, the second device does
+// the same, and the third waits for its agent to pick up the job.
+func (f *demoFleet) deployOpenClaw(sha string) {
+	review := f.post("jordan", "/deployments/preview", url.Values{
+		"channel": {"canary"}, "version": {"2026.9.2"}, "artifact_sha256": {sha},
+		"batch_size": {"1"}, "execution_timeout_seconds": {"600"}, "irreversible": {"false"},
+		"reason": {"Gateway fix for stalled cron runs"},
+	})
+	f.expectOK(f.submit("jordan", review, "/deployments", url.Values{
+		"confirm_channel": {"canary"}, "confirm_version": {"2026.9.2"},
+	}))
+	for round := 0; round < 2; round++ {
+		views, err := f.st.RunningDeployments(time.Now().UTC())
+		if err != nil || len(views) != 1 {
+			f.t.Fatalf("running deployments: %d %v", len(views), err)
+		}
+		view := views[0]
+		var target store.DeploymentTarget
+		for _, candidate := range view.Targets {
+			if candidate.BatchNo == view.OpenedBatch && candidate.JobID != "" {
+				target = candidate
+			}
+		}
+		d := f.device(target.DisplayName)
+		f.agentJob(target.JobID, true, f.openclawVerifications(d, "2026.9.2")...)
+		f.observe(d, "2026.9.2", time.Now().UTC())
+		if round == 0 {
+			body := f.request("jordan", http.MethodGet, "/deployments/"+view.DeploymentID, nil, "en").Body.String()
+			review := f.submit("jordan", body, "/deployments/"+view.DeploymentID+"/continue-preview", url.Values{
+				"reason": {"Canary device verified"},
+			})
+			f.expectOK(review)
+			f.expectOK(f.submit("jordan", review.Body.String(), "/deployments/"+view.DeploymentID+"/continue",
+				url.Values{"confirm_channel": {"canary"}}))
+		}
+	}
+}
+
+// openclawVerifications are the four checks the agent's OpenClaw executor
+// reports after it switches the gateway to a new release.
+func (f *demoFleet) openclawVerifications(d demoDevice, version string) []model.JobVerificationRequest {
+	home := "/home/" + demoUser(d)
+	node := home + "/.local/share/clawctl/node/bin/node"
+	index := home + "/.local/share/clawctl/openclaw/releases/" + version + "/dist/index.js"
+	return []model.JobVerificationRequest{
+		{RuleID: "unit_execstart", Command: "systemctl --user show openclaw-gateway.service -p ActiveState -p MainPID -p ExecStart",
+			StdoutExcerpt: "ActiveState=active\nMainPID=2588\nExecStart=" + node + " " + index + " gateway", Passed: true},
+		{RuleID: "health", Command: "GET http://127.0.0.1:18789/health", StdoutExcerpt: `{"ok":true}`, Passed: true},
+		{RuleID: "process_cmdline", Command: "/proc/2588/cmdline", StdoutExcerpt: "MainPID=2588\n" + node + " " + index + " gateway", Passed: true},
+		{RuleID: "version", Command: node + " " + index + " --version", StdoutExcerpt: version, Passed: true},
+	}
+}
+
+var demoStageCommands = map[string]string{
+	"antigravity": "create Antigravity releases", "bat-server": "create BAT Server releases",
+	"claude-code": "create Claude Code releases", "codex": "create Codex releases",
+	"grok": "create Grok releases", "node-runtime": "create Node runtime releases",
+}
+
+// agentFailsStage has the named device's agent poll for its next job and
+// fail at the first step of the install, as the package executors report it.
+func (f *demoFleet) agentFailsStage(name string) {
+	t := f.t
+	job, ok, err := f.st.NextJobForMachine(f.machines[name])
+	if err != nil || !ok {
+		t.Fatalf("next job for %s: %v %v", name, ok, err)
+	}
+	desired, err := f.st.DesiredState(job.DesiredID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command, ok := demoStageCommands[desired.ResourceKind]
+	if !ok {
+		t.Fatalf("no stage command for %s", desired.ResourceKind)
+	}
+	dir := `C:\Users\` + demoUser(f.device(name)) + `\.local\share\clawctl\` + desired.ResourceKind + `\releases`
+	if state := f.agentJob(job.JobID, true, model.JobVerificationRequest{
+		RuleID: "stage", Command: command, ExitCode: 1,
+		StderrExcerpt: "mkdir " + dir + ": Access is denied.", Passed: false,
+	}); state != deploy.Failed {
+		t.Fatalf("%s install job ended %s, want failed", name, state)
+	}
+}
+
+// agentJob plays one job through the Store calls behind the agent job API:
+// claim, the start event, the executor's verifications and, when finish is
+// set, the finish event and the Hub's verdict on /complete followed by one
+// pass of the Hub's deployment driver.
+func (f *demoFleet) agentJob(jobID string, finish bool, verifications ...model.JobVerificationRequest) deploy.JobState {
+	t := f.t
+	t.Helper()
+	job, err := f.st.Job(jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	token, err := f.st.ClaimJob(jobID, job.MachineID, now, 2*time.Minute)
+	if err != nil {
+		t.Fatalf("claim %s: %v", jobID, err)
+	}
+	f.agentPhase(job, token, 1, "start", deploy.Start)
+	for _, v := range verifications {
+		if err := f.st.RecordVerification(jobID, job.MachineID, token, v.RuleID, v.Command, v.ExitCode,
+			v.StdoutExcerpt, v.StderrExcerpt, v.Passed, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !finish {
+		return deploy.Running
+	}
+	f.agentPhase(job, token, 2, "finish", deploy.FinishWork)
+	now = time.Now().UTC()
+	state, err := f.st.MarkSucceededIfVerified(jobID, now)
+	if errors.Is(err, store.ErrVerificationFailed) {
+		if err := f.st.FailJob(jobID, job.Irreversible, now); err != nil {
+			t.Fatal(err)
+		}
+		job, err = f.st.Job(jobID)
+		state = job.State
+	}
+	if err != nil {
+		t.Fatalf("complete %s: %v", jobID, err)
+	}
+	f.advanceDeployments(now)
+	return state
+}
+
+func (f *demoFleet) agentPhase(job store.Job, token string, seq int, phase string, ev deploy.Event) {
+	now := time.Now().UTC()
+	if _, err := f.st.AppendJobEventWithReplay(job.JobID, job.MachineID, token, seq, phase, `{}`, now, now); err != nil {
+		f.t.Fatal(err)
+	}
+	if _, err := f.st.AdvanceJobByAgent(job.JobID, job.MachineID, token, ev, now); err != nil {
+		f.t.Fatalf("%s %s: %v", phase, job.JobID, err)
+	}
+}
+
+// advanceDeployments makes the decisions the Hub's deployment driver makes
+// after a job ends: pause a batch with a failure, hold after the canary
+// batch, open the next batch or finish.
+func (f *demoFleet) advanceDeployments(now time.Time) {
+	t := f.t
+	views, err := f.st.RunningDeployments(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range views {
+		var current []rollout.JobState
+		for _, target := range view.Targets {
+			if target.JobID != "" && target.BatchNo == view.OpenedBatch {
+				current = append(current, rollout.JobState{MachineID: target.MachineID, State: target.JobState})
+			}
+		}
+		decision := rollout.Decide(current, view.OpenedBatch < view.TotalBatches)
+		switch {
+		case decision.Action == rollout.Pause:
+			if _, err := f.st.SetDeploymentState(view.DeploymentID, store.DeploymentRunning, store.DeploymentPaused, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.st.RecordHubEvent(store.HubDeploymentPaused, fmt.Sprintf("deployment %s paused after batch %d failed; machines=%s",
+				view.DeploymentID, view.OpenedBatch, strings.Join(decision.StuckMachineIDs, ",")), now); err != nil {
+				t.Fatal(err)
+			}
+		case decision.Action == rollout.OpenNext && view.PauseAfterCanary && view.OpenedBatch == 1:
+			if _, err := f.st.SetDeploymentState(view.DeploymentID, store.DeploymentRunning, store.DeploymentPaused, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.st.RecordHubEvent(store.HubDeploymentCanaryHeld, fmt.Sprintf(
+				"deployment %s canary batch succeeded; expansion waits for an explicit Continue", view.DeploymentID), now); err != nil {
+				t.Fatal(err)
+			}
+		case decision.Action == rollout.OpenNext:
+			if _, err := f.st.OpenDeploymentBatch(view.DeploymentID, view.OpenedBatch+1, now); err != nil {
+				t.Fatal(err)
+			}
+		case decision.Action == rollout.Finish:
+			if _, err := f.st.SetDeploymentState(view.DeploymentID, store.DeploymentRunning, store.DeploymentFinished, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// request sends one console request as a signed-in admin, through the same
+// local-account authorizer the Hub runs before the console sees a request.
+func (f *demoFleet) request(admin, method, path string, form url.Values, acceptLanguage string) *httptest.ResponseRecorder {
+	f.t.Helper()
+	var body *strings.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	} else {
+		body = strings.NewReader("")
+	}
+	req := httptest.NewRequest(method, path, body)
+	req.RemoteAddr = "192.0.2.10:52100"
+	req.Header.Set("User-Agent", "Mozilla/5.0")
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if acceptLanguage != "" {
+		req.Header.Set("Accept-Language", acceptLanguage)
+	}
+	req.AddCookie(&http.Cookie{Name: localauth.CookieName(false), Value: f.sessions[admin]})
+	required := operatorauth.View
+	if method != http.MethodGet {
+		required = operatorauth.Admin
+	}
+	authorized, decision := f.auth.Authorize(req, required)
+	if !decision.Allowed {
+		f.t.Fatalf("%s %s as %s: %+v", method, path, admin, decision)
+	}
+	mux := http.NewServeMux()
+	f.s.Routes(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, authorized)
+	return rec
+}
+
+// page renders one console page for the first admin.
+func (f *demoFleet) page(path, acceptLanguage string) string {
+	f.t.Helper()
+	rec := f.request(demoAdmins[0].username, http.MethodGet, path, nil, acceptLanguage)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "</html>") {
+		f.t.Fatalf("GET %s = %d:\n%s", path, rec.Code, tail(rec.Body.String(), 2000))
+	}
+	return rec.Body.String()
+}
+
+var demoHiddenInput = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"`)
+
+// submit posts the form whose action is action on body, with its hidden
+// fields and the given values, the way a browser submits a review page.
+func (f *demoFleet) submit(admin, body, action string, values url.Values) *httptest.ResponseRecorder {
+	f.t.Helper()
+	start := strings.Index(body, `action="`+action+`"`)
+	if start < 0 {
+		f.t.Fatalf("no form posts to %s:\n%s", action, tail(body, 2000))
+	}
+	formHTML := body[start:]
+	formHTML = formHTML[:strings.Index(formHTML, "</form>")]
+	form := url.Values{}
+	for _, m := range demoHiddenInput.FindAllStringSubmatch(formHTML, -1) {
+		form.Set(html.UnescapeString(m[1]), html.UnescapeString(m[2]))
+	}
+	for key, value := range values {
+		form[key] = value
+	}
+	return f.request(admin, http.MethodPost, action, form, "en")
+}
+
+// demoPage is one exported demo page: the file name, the console route, and
+// whether the demo index lists it. Every other machine of the fleet is
+// exported too, so a link from the device list opens that machine, but only
+// the featured one is listed.
+type demoPage struct {
+	Name, Route string
+	Listed      bool
+}
+
+// demoFeaturedDevice is the machine the demo index opens.
+const demoFeaturedDevice = "build-runner-01"
+
+func (f *demoFleet) pages() []demoPage {
+	pages := []demoPage{
+		{"dashboard", "/", true},
+		{"devices", "/machines", true},
+		{"device", "/machines/" + f.machines[demoFeaturedDevice], true},
+		{"enrollment", "/machines/enrollment", true},
+		{"configuration", "/machines/configuration", true},
+		{"compliance", "/machines/compliance", true},
+		{"updates", "/updates", true},
+		{"apps", "/apps", true},
+		{"deployments", "/deployments", true},
+		{"jobs", "/jobs", true},
+		{"reports", "/reports", true},
+		{"software", "/reports/software", true},
+		{"install", "/reports/install", true},
+		{"changes", "/reports/changes", true},
+		{"audit", "/audit", true},
+	}
+	for _, d := range demoDevices {
+		if d.name != demoFeaturedDevice {
+			pages = append(pages, demoPage{"device-" + d.name, "/machines/" + f.machines[d.name], false})
+		}
+	}
+	return pages
+}
+
+// demoLanguages are the console languages the demo is exported in, with the
+// file suffix build-demo.py reads.
+var demoLanguages = []struct{ tag, suffix string }{{"en", "en"}, {"zh-Hant", "zh-Hant"}}
+
+// exportDemoFleet writes DIR/demo/NAME.LANG.html for every demo page and
+// DIR/demo/pages.json, which lists each page's console route so the demo
+// build resolves links to exactly the pages that were exported.
+func exportDemoFleet(t *testing.T, dir string) {
+	t.Helper()
+	f := newDemoFleet(t)
+	out := filepath.Join(dir, "demo")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pages := f.pages()
+	for _, p := range pages {
+		for _, lang := range demoLanguages {
+			body := f.page(p.Route, lang.tag)
+			if err := os.WriteFile(filepath.Join(out, p.Name+"."+lang.suffix+".html"), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	manifest, err := json.MarshalIndent(pages, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "pages.json"), append(manifest, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDemoFleetExport seeds the sample fleet and renders every demo page in
+// both languages, so a change that breaks the public demo fails here. With
+// CLAWCTL_DEMO_DIR set it keeps the pages there for ops/pages/build-demo.py.
+func TestDemoFleetExport(t *testing.T) {
+	dir := os.Getenv("CLAWCTL_DEMO_DIR")
+	if dir == "" {
+		dir = t.TempDir()
+	}
+	exportDemoFleet(t, dir)
+}
