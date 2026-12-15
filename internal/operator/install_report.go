@@ -34,7 +34,7 @@ import (
 //
 // ⚠ 加一個欄位就要動它。用戶端的解碼器不收不認識的欄位，所以多一個欄位對舊的用戶端
 // 就是整份拒收——版號不動的話，那個拒收會看起來像 Hub 掛了。
-const InstallReportSchemaVersion = 2
+const InstallReportSchemaVersion = 3
 
 // MaxInstallReportMachines / MaxInstallReportResources 是一次讀得了多少。
 //
@@ -73,6 +73,13 @@ const (
 	InstallUnobserved InstallState = "unobserved"
 	// InstallUnreported：指派過，但這台從來沒回報過任何東西。
 	InstallUnreported InstallState = "unreported"
+	// InstallRemovalPending: the Hub last asked this device to remove
+	// AI-Intune's copy, and its own measurement has not yet shown it gone.
+	InstallRemovalPending InstallState = "removal_pending"
+	// InstallRemoved: the Hub last asked this device to remove AI-Intune's copy,
+	// and its own measurement no longer finds it. The removal job's evidence
+	// alone never makes a cell removed.
+	InstallRemoved InstallState = "removed"
 	// InstallUnassigned：從來沒有被指派過這個東西。
 	InstallUnassigned InstallState = "unassigned"
 )
@@ -80,7 +87,7 @@ const (
 var installStateOrder = []InstallState{
 	InstallMatches, InstallAssignedNewer, InstallAssignedOlder, InstallIncomparable,
 	InstallAssignedNoVersion, InstallObservedNoVersion, InstallAbsent,
-	InstallUnobserved, InstallUnreported, InstallUnassigned,
+	InstallUnobserved, InstallUnreported, InstallRemovalPending, InstallRemoved, InstallUnassigned,
 }
 
 // InstallStates returns every state in canonical order.
@@ -92,6 +99,11 @@ type installStateShape struct {
 	title, meaning, nextStep string
 	assigned                 bool
 	differs                  bool
+	// matches: the device is in the state the Hub last asked for.
+	matches bool
+	// removal: the Hub last asked for the removal of AI-Intune's copy, so the
+	// assignment names no version.
+	removal bool
 	// observedVersion：這一格帶得出「看到的版號」。
 	//
 	// ⚠ 它不等於「這台上有這個東西」：裝了卻問不到版號的那一格是有東西沒版號。
@@ -112,6 +124,7 @@ var installStateShapes = map[InstallState]installStateShape{
 		title:           "Assigned matches seen",
 		meaning:         "The version the Hub last assigned is the version seen on this device.",
 		assigned:        true,
+		matches:         true,
 		observedVersion: true,
 		present:         true,
 	},
@@ -174,6 +187,21 @@ var installStateShapes = map[InstallState]installStateShape{
 		nextStep: "Open this device's page to check whether the agent is reporting.",
 		assigned: true,
 	},
+	InstallRemovalPending: {
+		title:    "Removal requested",
+		meaning:  "The Hub asked this device to remove AI-Intune's copy, and has not yet measured it gone.",
+		nextStep: "Open this device's page to see how far the removal job has progressed.",
+		assigned: true,
+		differs:  true,
+		removal:  true,
+	},
+	InstallRemoved: {
+		title:    "Removed",
+		meaning:  "The Hub asked this device to remove AI-Intune's copy, and its latest measurement no longer finds it.",
+		assigned: true,
+		matches:  true,
+		removal:  true,
+	},
 	InstallUnassigned: {
 		title:    "Never assigned",
 		meaning:  "This device was never assigned this resource.",
@@ -184,6 +212,18 @@ var installStateShapes = map[InstallState]installStateShape{
 // InstallStateAssigned says whether this state means the Hub assigned something.
 func InstallStateAssigned(stateValue InstallState) bool {
 	return installStateShapes[stateValue].assigned
+}
+
+// InstallStateMatches says whether the device is in the state the Hub last
+// asked for: the assigned version is the one seen, or a removed copy is gone.
+func InstallStateMatches(stateValue InstallState) bool {
+	return installStateShapes[stateValue].matches
+}
+
+// InstallStateRemoval says whether the Hub's last request was a removal, so
+// the cell names no assigned version.
+func InstallStateRemoval(stateValue InstallState) bool {
+	return installStateShapes[stateValue].removal
 }
 
 // InstallStateDiffers says whether the assignment and the observation are known
@@ -371,6 +411,10 @@ func (s *Service) InstallReport(evaluatedAt time.Time) (InstallReport, error) {
 	if err != nil {
 		return InstallReport{}, err
 	}
+	managedRows, err := s.store.FleetManagedPackages()
+	if err != nil {
+		return InstallReport{}, err
+	}
 
 	inFleet := make(map[string]bool, len(machines))
 	for _, machine := range machines {
@@ -398,6 +442,17 @@ func (s *Service) InstallReport(evaluatedAt time.Time) (InstallReport, error) {
 		}
 	}
 
+	managed := make(map[string]map[string]store.FleetManagedPackage, len(machines))
+	for _, row := range managedRows {
+		if !inFleet[row.MachineID] {
+			continue
+		}
+		if managed[row.MachineID] == nil {
+			managed[row.MachineID] = map[string]store.FleetManagedPackage{}
+		}
+		managed[row.MachineID][row.PackageID] = row
+	}
+
 	resolved := resolveInstallIntents(machines, intents)
 	resources := installResourceKeys(resolved)
 	if len(resources) > MaxInstallReportResources {
@@ -422,7 +477,7 @@ func (s *Service) InstallReport(evaluatedAt time.Time) (InstallReport, error) {
 	counts := map[InstallState]int{}
 	runtimeCounts := map[ToolRuntime]int{}
 	for _, key := range resources {
-		resource := installResourceFor(key, machines, resolved, observations)
+		resource := installResourceFor(key, machines, resolved, observations, managed)
 		for _, row := range resource.Rows {
 			counts[row.State]++
 			if row.Runtime == nil {
@@ -587,6 +642,7 @@ func installResourceKeys(resolved map[string]map[installResourceKey]store.Instal
 func installResourceFor(key installResourceKey, machines []installMachine,
 	resolved map[string]map[installResourceKey]store.InstallIntent,
 	observations map[string]map[string]installObservation,
+	managed map[string]map[string]store.FleetManagedPackage,
 ) InstallResource {
 	resource := InstallResource{
 		Name: key.Name(), ResourceKind: key.Kind, ResourceID: key.ID, Rows: []InstallRow{},
@@ -600,6 +656,9 @@ func installResourceFor(key installResourceKey, machines []installMachine,
 			continue
 		}
 		row.Assigned = intent.Version
+		if intent.Kind == model.PackageRemovalJobKind {
+			row.Assigned = ""
+		}
 		row.Scope, row.ScopeID = intent.ScopeType, intent.ScopeID
 		row.ScopeLabel = installScopeLabel(intent.ScopeType, intent.ScopeID)
 		row.Revision, row.AssignedBy = intent.Revision, intent.CreatedBy
@@ -610,6 +669,20 @@ func installResourceFor(key installResourceKey, machines []installMachine,
 
 		// ⚠ 觀測用 resource_id 對 cli_tool 的 subject。對不到就是「看不到這個東西」，
 		// 不准退而求其次去猜別的 subject——猜出來的那一格會讓人以為 Hub 看得到它。
+		if intent.Kind == model.PackageRemovalJobKind {
+			// A removal is confirmed only by the Agent's later measurement of the
+			// managed root, never by the removal job's own evidence.
+			row.State = InstallRemovalPending
+			if m, ok := managed[machine.MachineID][key.ID]; ok {
+				row.MeasuredAt, row.ObservedAt = installTimes(installObservation{
+					measuredAt: m.MeasuredAt, observedAt: m.ReceivedAt})
+				if m.Error == "" && !m.Present {
+					row.State = InstallRemoved
+				}
+			}
+			resource.Rows = append(resource.Rows, installRowSentences(row))
+			continue
+		}
 		observation, reported := observations[machine.MachineID][key.ID]
 		switch {
 		case !reported && len(observations[machine.MachineID]) == 0:
@@ -645,7 +718,7 @@ func installResourceFor(key installResourceKey, machines []installMachine,
 		switch {
 		case !InstallStateAssigned(row.State):
 			resource.UnassignedOn++
-		case row.State == InstallMatches:
+		case InstallStateMatches(row.State):
 			resource.AssignedOn++
 			resource.MatchingOn++
 		case InstallStateDiffers(row.State):

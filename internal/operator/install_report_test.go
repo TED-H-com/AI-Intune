@@ -487,10 +487,10 @@ func TestTheInstallReportRefusesAZeroClock(t *testing.T) {
 	}
 }
 
-// 十種狀態每一種都要有題目與說明，而且每一種都是正面陳述。
+// 十二種狀態每一種都要有題目與說明，而且每一種都是正面陳述。
 func TestEveryInstallStateSaysWhatItIsAndWhatToDo(t *testing.T) {
 	states := InstallStates()
-	if len(states) != 10 {
+	if len(states) != 12 {
 		t.Fatalf("狀態數變了：%d", len(states))
 	}
 	titles := map[string]bool{}
@@ -503,12 +503,14 @@ func TestEveryInstallStateSaysWhatItIsAndWhatToDo(t *testing.T) {
 			t.Errorf("%s 的題目跟別人一樣：%q", stateValue, title)
 		}
 		titles[title] = true
-		if stateValue != InstallMatches && InstallStateNextStep(stateValue) == "" {
-			t.Errorf("%s 沒有下一步", stateValue)
+		// A state that is where the Hub asked has nothing left to do; every other one does.
+		if InstallStateMatches(stateValue) != (InstallStateNextStep(stateValue) == "") {
+			t.Errorf("%s: matches=%v but next step %q", stateValue,
+				InstallStateMatches(stateValue), InstallStateNextStep(stateValue))
 		}
 	}
-	if InstallStateNextStep(InstallMatches) != "" {
-		t.Error("對得上的那一種不該有下一步")
+	if !InstallStateMatches(InstallMatches) || !InstallStateMatches(InstallRemoved) {
+		t.Error("matches and removed are the two states that need nothing")
 	}
 }
 
@@ -1133,8 +1135,10 @@ func TestEveryInstallRuntimeCountAddsUpToEveryRowThatHasOne(t *testing.T) {
 
 // ⚠⚠ 加一個欄位就要把版號 +1。對面的 strict decoder 對著一個它不認得的欄位會整份拒
 // 收，所以悄悄加欄位會讓舊的用戶端在解碼那一刻才壞——而那時候它已經印了半份畫面。
+// A new state value changes the contract too: version 3 added removal_pending and
+// removed, which a version-2 client would refuse row by row.
 func TestAFieldAddedToTheInstallReportComesWithANewSchemaVersion(t *testing.T) {
-	if InstallReportSchemaVersion != 2 {
+	if InstallReportSchemaVersion != 3 {
 		t.Fatalf("版號是 %d；欄位清單跟它必須一起動", InstallReportSchemaVersion)
 	}
 	for _, shape := range []struct {

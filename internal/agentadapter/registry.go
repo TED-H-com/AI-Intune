@@ -20,8 +20,10 @@ const (
 )
 
 type Contract struct {
-	Adapter                  appcatalog.Adapter
-	PackageID                string
+	Adapter   appcatalog.Adapter
+	PackageID string
+	// Title is the product name, the same in every language.
+	Title                    string
 	PackageKind              appcatalog.PackageKind
 	ExecutorKind             string
 	RequiresMeasuredEvidence bool
@@ -38,7 +40,7 @@ type Contract struct {
 var registered = []Contract{
 	{
 		Adapter:   appcatalog.Adapter{Name: "node-runtime", Version: 1},
-		PackageID: "node-runtime", PackageKind: appcatalog.KindRuntime,
+		PackageID: "node-runtime", Title: "Node runtime", PackageKind: appcatalog.KindRuntime,
 		ExecutorKind: ExecutorKindNodeRuntime, RequiresMeasuredEvidence: true,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
@@ -51,7 +53,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "openclaw", Version: 1},
-		PackageID: "openclaw", PackageKind: appcatalog.KindApp,
+		PackageID: "openclaw", Title: "OpenClaw", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindOpenClaw, RequiresMeasuredEvidence: false,
 		ProbeTool: "openclaw",
 		Platforms: []appcatalog.Platform{
@@ -61,7 +63,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "hermes-agent", Version: 1},
-		PackageID: "hermes-agent", PackageKind: appcatalog.KindApp,
+		PackageID: "hermes-agent", Title: "Hermes Agent", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindHermes, RequiresMeasuredEvidence: false,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
@@ -70,7 +72,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "claude-code", Version: 1},
-		PackageID: "claude-code", PackageKind: appcatalog.KindApp,
+		PackageID: "claude-code", Title: "Claude Code", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindClaudeCode, RequiresMeasuredEvidence: true,
 		ProbeTool: "claude",
 		RemovalOS: []string{"linux"},
@@ -85,7 +87,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "codex", Version: 1},
-		PackageID: "codex", PackageKind: appcatalog.KindApp,
+		PackageID: "codex", Title: "Codex", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindCodex, RequiresMeasuredEvidence: true,
 		ProbeTool: "codex",
 		RemovalOS: []string{"linux"},
@@ -100,7 +102,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "grok", Version: 1},
-		PackageID: "grok", PackageKind: appcatalog.KindApp,
+		PackageID: "grok", Title: "Grok", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindGrok, RequiresMeasuredEvidence: true,
 		ProbeTool: "grok",
 		RemovalOS: []string{"linux"},
@@ -115,7 +117,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "bat-server", Version: 1},
-		PackageID: "bat-server", PackageKind: appcatalog.KindApp,
+		PackageID: "bat-server", Title: "BAT Server", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindBATServer, RequiresMeasuredEvidence: true,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
@@ -124,7 +126,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "antigravity", Version: 1},
-		PackageID: "antigravity", PackageKind: appcatalog.KindApp,
+		PackageID: "antigravity", Title: "Antigravity", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindAntigravity, RequiresMeasuredEvidence: true,
 		ProbeTool: "agy",
 		RemovalOS: []string{"linux"},

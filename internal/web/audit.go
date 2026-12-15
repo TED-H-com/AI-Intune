@@ -115,6 +115,7 @@ var auditActionIDs = map[string]string{
 	"agent-credential-revoke":          "machine.agent_credential.audit.revoke",
 	"agent-credential-issue":           "machine.agent_credential.audit.issue",
 	"agent-credential-switch":          "machine.agent_credential.audit.switch",
+	"package-removal":                  "history.audit.action.package_removal",
 	"diagnostic-noop":                  "history.audit.action.diagnostic_noop",
 	"device-sync":                      "history.audit.action.device_sync",
 	"tailnet-peer-ignore":              "history.audit.action.tailnet_peer_ignore",

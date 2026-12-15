@@ -205,7 +205,7 @@ func validateInstallResource(resource operator.InstallResource, machines int) er
 			continue
 		}
 		assignedOn++
-		if row.State == operator.InstallMatches {
+		if operator.InstallStateMatches(row.State) {
 			matchingOn++
 		}
 		if operator.InstallStateDiffers(row.State) {
@@ -270,6 +270,11 @@ func validateInstallRow(resourceName string, row operator.InstallRow) error {
 				resourceName, row.MachineID, row.State)
 		}
 	}
+	// "Removed" is a measurement: without one the cell would claim a fact it has not seen.
+	if row.State == operator.InstallRemoved && (row.MeasuredAt == nil || row.ObservedAt == nil) {
+		return fmt.Errorf("operator client: resource %q on %s is %q, but lacks the measurement that found it gone",
+			resourceName, row.MachineID, row.State)
+	}
 	for name, value := range map[string]*time.Time{
 		"measured_at": row.MeasuredAt, "observed_at": row.ObservedAt, "assigned_at": row.AssignedAt,
 	} {
@@ -333,6 +338,14 @@ func validateInstallRowAssignment(resourceName string, row operator.InstallRow) 
 	if row.AssignedAt == nil {
 		return fmt.Errorf("operator client: resource %q on %s is assigned, but lacks assignment timestamp",
 			resourceName, row.MachineID)
+	}
+	// A removal names no version, and nothing on its row may suggest one.
+	if operator.InstallStateRemoval(row.State) {
+		if row.Assigned != "" || row.Observed != "" {
+			return fmt.Errorf("operator client: resource %q on %s is a removal, but carries a version",
+				resourceName, row.MachineID)
+		}
+		return nil
 	}
 	// ⚠ 只有「指派的那一筆沒講版號」那一種才可以沒有版號。別的狀態少了版號，畫面上
 	// 那一格會變成一個空白的比較。

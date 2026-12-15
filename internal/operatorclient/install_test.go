@@ -30,7 +30,7 @@ func installClientRuntime(stateValue operator.ToolRuntime, running string) *oper
 	return &finding
 }
 
-// installClientReport 造一份十種狀態都有格子的報告，數字自己對得起來。
+// installClientReport 造一份十二種狀態都有格子的報告，數字自己對得起來。
 //
 // ⚠ 「版號講的是哪一份」那一軸刻意讓「正在跑的是另一個檔案」佔兩格。同一種狀態只有
 // 一格的話，一份把那一格數成 1 而不是逐格累加的摘要照樣對得起來。
@@ -64,7 +64,11 @@ func installClientReport(now time.Time) operator.InstallReport {
 		{"m-absent", "ag-absent", operator.InstallAbsent, "2026.5.26", "", false, nil},
 		{"m-unobserved", "ah-unobserved", operator.InstallUnobserved, "2026.5.26", "", false, nil},
 		{"m-unreported", "ai-unreported", operator.InstallUnreported, "2026.5.26", "", false, nil},
-		{"m-unassigned", "aj-unassigned", operator.InstallUnassigned, "", "", false, nil},
+		// A removal names no version on either side; the removed row carries the
+		// measurement that found the copy gone.
+		{"m-removal-pending", "aj-removal-pending", operator.InstallRemovalPending, "", "", false, nil},
+		{"m-removed", "ak-removed", operator.InstallRemoved, "", "", false, nil},
+		{"m-unassigned", "al-unassigned", operator.InstallUnassigned, "", "", false, nil},
 	}
 	report := operator.InstallReport{
 		SchemaVersion: operator.InstallReportSchemaVersion, EvaluatedAt: now,
@@ -98,7 +102,7 @@ func installClientReport(now time.Time) operator.InstallReport {
 			at := assignedAt
 			row.AssignedAt, row.AssignedBy = &at, "operator@test"
 			resource.AssignedOn++
-			if machine.state == operator.InstallMatches {
+			if operator.InstallStateMatches(machine.state) {
 				resource.MatchingOn++
 			}
 			if operator.InstallStateDiffers(machine.state) {
@@ -108,7 +112,8 @@ func installClientReport(now time.Time) operator.InstallReport {
 			resource.UnassignedOn++
 		}
 		switch machine.state {
-		case operator.InstallUnassigned, operator.InstallUnreported, operator.InstallUnobserved:
+		case operator.InstallUnassigned, operator.InstallUnreported, operator.InstallUnobserved,
+			operator.InstallRemovalPending:
 		default:
 			row.MeasuredAt, row.ObservedAt = &measured, &observed
 		}
@@ -154,7 +159,7 @@ func TestTheInstallClientAsksTheCanonicalPath(t *testing.T) {
 	if len(report.Resources) != 1 || len(report.Resources[0].Rows) != report.Machines {
 		t.Fatalf("report=%+v", report)
 	}
-	// fixture 要真的把十種狀態都放進去，否則下面那一長串 mutation 有一半沒有格子可改。
+	// fixture 要真的把十二種狀態都放進去，否則下面那一長串 mutation 有一半沒有格子可改。
 	seen := map[operator.InstallState]bool{}
 	for _, row := range report.Resources[0].Rows {
 		seen[row.State] = true
@@ -304,6 +309,15 @@ func TestTheInstallClientRefusesAReportThatContradictsItself(t *testing.T) {
 		},
 		"被指派過卻沒有指派的版號": func(r *operator.InstallReport) {
 			installRowWithState(r, operator.InstallMatches).Assigned = ""
+		},
+		"a removal that names an assigned version": func(r *operator.InstallReport) {
+			installRowWithState(r, operator.InstallRemovalPending).Assigned = "2026.6.10"
+		},
+		"a removed copy that still shows a seen version": func(r *operator.InstallReport) {
+			installRowWithState(r, operator.InstallRemoved).Observed = "2026.6.6"
+		},
+		"removed without the measurement that found it gone": func(r *operator.InstallReport) {
+			installRowWithState(r, operator.InstallRemoved).MeasuredAt = nil
 		},
 		"說指派沒講版號卻帶著版號": func(r *operator.InstallReport) {
 			installRowWithState(r, operator.InstallAssignedNoVersion).Assigned = "2026.6.10"

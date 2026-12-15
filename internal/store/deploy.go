@@ -437,7 +437,7 @@ func directManagedCatalogSpec(raw string) bool {
 	if err != nil {
 		return false
 	}
-	if kind == scriptcatalog.Kind {
+	if kind == scriptcatalog.Kind || kind == model.PackageRemovalJobKind {
 		return true
 	}
 	for _, registered := range agentadapter.ExecutorKinds() {
@@ -1331,6 +1331,11 @@ SELECT jobs.state,
 }
 
 func (s *Store) measuredEvidenceDecision(jobID string) (wired, required, ready bool, err error) {
+	// A removal shares its resource with the install it undoes, so it is
+	// decided by its spec kind before the resource's install checker runs.
+	if wired, required, ready, err = s.packageRemovalEvidenceReady(jobID); err != nil || wired {
+		return wired, required, ready, err
+	}
 	kind, err := s.jobResourceKind(jobID)
 	if err != nil {
 		return false, false, false, err

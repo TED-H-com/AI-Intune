@@ -199,6 +199,8 @@ var installStateTextIDs = map[operator.InstallState]stateTextIDs{
 	operator.InstallAbsent:            {"reports.install.state.absent", "reports.install.state.absent.meaning", "reports.install.state.absent.next"},
 	operator.InstallUnobserved:        {"reports.install.state.unobserved", "reports.install.state.unobserved.meaning", "reports.install.state.unobserved.next"},
 	operator.InstallUnreported:        {"reports.install.state.unreported", "reports.install.state.unreported.meaning", "reports.install.state.unreported.next"},
+	operator.InstallRemovalPending:    {"reports.install.state.removal_pending", "reports.install.state.removal_pending.meaning", "reports.install.state.removal_pending.next"},
+	operator.InstallRemoved:           {"reports.install.state.removed", "reports.install.state.removed.meaning", ""},
 	operator.InstallUnassigned:        {"reports.install.state.unassigned", "reports.install.state.unassigned.meaning", "reports.install.state.unassigned.next"},
 }
 
