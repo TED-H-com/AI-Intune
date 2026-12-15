@@ -75,7 +75,7 @@ func (s *Store) ApproveDiskSetup(machine string, j model.DiskJob, a AuditEntry) 
 		return "", e
 	}
 	var osName string
-	if e = tx.QueryRow(`SELECT os FROM machine_registry WHERE machine_id=?`, machine).Scan(&osName); e != nil || osName != "linux" {
+	if e = tx.QueryRow(`SELECT os FROM machine_registry WHERE machine_id=?`, machine).Scan(&osName); e != nil || !linuxOS(osName) {
 		return "", fmt.Errorf("Disk setup requires a Linux machine")
 	}
 	var raw string
