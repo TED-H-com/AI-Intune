@@ -65,7 +65,7 @@ For Hermes, fetch and publish `hermes-agent`, publish a profile that contains it
 
 A device page lists **Apps AI-Intune installed**: what the Agent last measured in the folders where AI-Intune installs apps. Each installed app has a **Review removing** button. The review lists every device in the scope and what removal would do there: remove AI-Intune's copy, record that it is already gone, or change nothing and say why (for example the device is monitor only, another assigned app needs it, or a job for it is still running). Nothing changes until you confirm with a reason.
 
-Removal deletes only AI-Intune's own copy and the command links it made. A copy installed some other way is never touched, and sign-in state, tokens and settings stay. The install report shows **Removal requested** until the Agent reports the app gone, then **Removed**.
+Removal deletes only AI-Intune's own folder for the app, `~/.local/share/clawctl/<app>`. A copy installed some other way is never touched: the review changes nothing on a device whose command on the path is that other copy. Sign-in state, tokens and settings stay. The install report shows **Removal requested** until the Agent reports the app gone, then **Removed**.
 
 From the CLI, preview first and then confirm:
 
