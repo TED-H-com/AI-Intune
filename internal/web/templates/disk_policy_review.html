@@ -1,19 +1,19 @@
-{{define "disk_policy_review.html"}}{{template "head" .}}
+{{define "disk_policy_review.html"}}{{template "head" .}}{{$L := .Locale.Content}}
 {{$r := .DiskPolicyReview}}{{$p := $r.Preview}}
-<div class="page-heading"><div><h1>Review disk policy · {{$p.Policy.ID}}</h1><p>Revision {{$p.ExpectedRevision}} → {{$p.Policy.Revision}}. Applying replaces the current revision and revokes its pending approvals and queued jobs.</p></div></div>
-<div class="panel"><h2>Changes</h2><table><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead><tbody>{{range $r.Changes}}<tr><th>{{.Field}}</th><td>{{.Before}}</td><td>{{.After}}</td></tr>{{else}}<tr><td colspan="3">No setting changes. Applying still creates a new revision and revokes the previous revision's grants.</td></tr>{{end}}</tbody></table>
-<p><strong>Reason:</strong> {{$r.Reason}}</p><p><strong>Preview expires:</strong> {{$p.ExpiresAt.Format "2006-01-02 15:04 UTC"}}</p>
-{{range $p.Warnings}}<p>{{.}}</p>{{end}}
-<h3>Canonical policy and digest</h3><p class="mono small">{{$p.Policy.Digest}}</p><pre class="policy-body">{{$r.Body}}</pre>
+<div class="page-heading"><div><h1>{{$L.T "disk.policy_review.heading" $p.Policy.ID}}</h1><p>{{$L.T "disk.policy_review.intro" $p.ExpectedRevision $p.Policy.Revision}}</p></div></div>
+<div class="panel"><h2>{{$L.T "disk.policy_review.changes"}}</h2><table><thead><tr><th>{{$L.T "disk.policy_review.col.setting"}}</th><th>{{$L.T "disk.policy_review.col.before"}}</th><th>{{$L.T "disk.policy_review.col.after"}}</th></tr></thead><tbody>{{range $r.Changes}}<tr><th>{{$L.Text (diskPolicyField .Key)}}</th><td>{{$L.Text (diskPolicyValue .Before)}}</td><td>{{$L.Text (diskPolicyValue .After)}}</td></tr>{{else}}<tr><td colspan="3">{{$L.T "disk.policy_review.no_changes"}}</td></tr>{{end}}</tbody></table>
+<p><strong>{{$L.T "disk.policy_review.reason"}}</strong> {{$r.Reason}}</p><p><strong>{{$L.T "disk.policy_review.expires"}}</strong> {{$p.ExpiresAt.Format "2006-01-02 15:04 UTC"}}</p>
+{{range $p.Warnings}}<p>{{$L.Text (diskPolicyWarning .)}}</p>{{end}}
+<h3>{{$L.T "disk.policy_review.canonical"}}</h3><p class="mono small">{{$p.Policy.Digest}}</p><pre class="policy-body">{{$r.Body}}</pre>
 {{if $r.WritesEnabled}}<form method="post" action="/tenant/disk-policies/apply">
 <input type="hidden" name="id" value="{{$p.Policy.ID}}"><input type="hidden" name="body" value="{{$r.Body}}"><input type="hidden" name="expected_revision" value="{{$p.ExpectedRevision}}"><input type="hidden" name="expires_at" value="{{diskTime $p.ExpiresAt}}"><input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}"><input type="hidden" name="reason" value="{{$r.Reason}}"><input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
-<label><span class="field-label">Type {{$p.Policy.ID}} to confirm</span><input name="confirm_id" required autocomplete="off"></label>
-{{if $p.RemovedProtectPaths}}<fieldset><legend>Remove protection</legend><p>These paths will lose their configured protection. Built-in protections remain enforced.</p>{{range $p.RemovedProtectPaths}}<label><input type="checkbox" name="acknowledge_removed_paths" value="{{.}}" required> Remove protection: <span class="mono">{{.}}</span></label>{{end}}</fieldset>{{end}}
+<label><span class="field-label">{{$L.T "disk.type_confirm" $p.Policy.ID}}</span><input name="confirm_id" required autocomplete="off"></label>
+{{if $p.RemovedProtectPaths}}<fieldset><legend>{{$L.T "disk.policy_review.remove_legend"}}</legend><p>{{$L.T "disk.policy_review.remove_note"}}</p>{{range $p.RemovedProtectPaths}}<label><input type="checkbox" name="acknowledge_removed_paths" value="{{.}}" required> {{$L.T "disk.policy_review.remove_path"}} <span class="mono">{{.}}</span></label>{{end}}</fieldset>{{end}}
 {{template "disk_reauthentication" .}}
-<div class="command-bar form-actions"><button type="submit">Apply policy revision {{$p.Policy.Revision}}</button><a class="button secondary" href="/tenant/disk-policies">Cancel</a></div>
-</form>{{else}}{{template "disk_writes_disabled"}}<div class="command-bar form-actions"><a class="button secondary" href="/tenant/disk-policies">Cancel</a></div>{{end}}</div>
+<div class="command-bar form-actions"><button type="submit">{{$L.T "disk.policy_review.apply" $p.Policy.Revision}}</button><a class="button secondary" href="/tenant/disk-policies">{{$L.T "disk.cancel"}}</a></div>
+</form>{{else}}{{template "disk_writes_disabled" $L}}<div class="command-bar form-actions"><a class="button secondary" href="/tenant/disk-policies">{{$L.T "disk.cancel"}}</a></div>{{end}}</div>
 {{template "foot" .}}{{end}}
-{{define "disk_writes_disabled"}}<p>Restart the Hub with --disk-ops-v2-writes to allow disk writes, then preview again.</p>{{end}}
+{{define "disk_writes_disabled"}}<p>{{.T "disk.writes_disabled.restart"}}</p>{{end}}
 {{define "disk_reauthentication"}}{{$l := .Locale.Content}}
 {{if .Access.SessionMFAWindow}}<p>{{$l.T "reauth.session"}}</p>{{else if .Access.LocalSession}}<fieldset class="reauth-fields"><legend>{{$l.T "reauth.legend"}}</legend><label><span class="field-label">{{$l.T "reauth.password"}}</span><input type="password" name="password" required maxlength="256" autocomplete="current-password"></label><label><span class="field-label">{{if .Access.MFAEnforcementDisabled}}{{$l.T "reauth.code_if_set"}}{{else}}{{$l.T "reauth.code"}}{{end}}</span><input name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" {{if not .Access.MFAEnforcementDisabled}}required{{end}}></label><p>{{$l.T "reauth.not_saved"}}</p></fieldset>{{else}}<p>{{$l.T "reauth.tailscale"}}</p>{{end}}
 {{end}}
