@@ -98,8 +98,8 @@ func TestNewDeploymentLeafExposesSettingsWithoutMutatingOnGET(t *testing.T) {
 
 	for _, want := range []string{
 		"新增部署", "部署設定", `method="post" action="/deployments/preview"`,
-		"預覽部署", "OpenClaw artifact 候選",
-		"驗證層級：清單 metadata", "preview SHA-256 與部署資格",
+		"預覽部署", "OpenClaw 產出物候選",
+		"驗證層級：清單中繼資料", "預覽 SHA-256 與部署資格",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("new deployment leaf missing %q", want)
@@ -136,7 +136,7 @@ func TestDeploymentPagesExposeAccessibleIDsAndJobDrilldowns(t *testing.T) {
 
 	list := getInLanguage(t, s, "/deployments?view=stuck", "zh-Hant")
 	for _, want := range []string{
-		`<caption class="sr-only">Paused / Stuck deployment</caption>`, `scope="col"`, `scope="row"`,
+		`<caption class="sr-only">已暫停或卡住的部署</caption>`, `scope="col"`, `scope="row"`,
 		`aria-label="部署 ` + d.DeploymentID + `"`, d.DeploymentID,
 		`/jobs?deployment_id=` + d.DeploymentID + `&amp;state=failed`,
 	} {
@@ -150,7 +150,7 @@ func TestDeploymentPagesExposeAccessibleIDsAndJobDrilldowns(t *testing.T) {
 		`href="/jobs?deployment_id=` + d.DeploymentID + `"`,
 		`aria-label="工作單 ` + jobs[0].JobID + `"`,
 		`/jobs?deployment_id=` + d.DeploymentID + `&amp;state=failed`,
-		`<caption class="sr-only">此 deployment 的 included targets、工作單與跨故障域證據</caption>`,
+		`<caption class="sr-only">此部署納入的目標、工作單與跨故障域證據</caption>`,
 		`id="canary-rollout"`, `canary_stopped`,
 	} {
 		if !strings.Contains(detail, want) {
@@ -192,7 +192,7 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 
 		body := renderDeploymentInChinese(t, s, "/deployments/"+d.DeploymentID, names)
 		for _, want := range []string{
-			"plain Continue 拒絕失敗批次", "重試終態未成功的機器",
+			"單純按「繼續」會拒絕失敗批次", "重試終態未成功的機器",
 			`action="/deployments/` + d.DeploymentID + `/abandon-preview"`,
 			`action="/deployments/` + d.DeploymentID + `/retry-preview"`,
 		} {
@@ -228,7 +228,7 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 		if strings.Contains(body, `action="/deployments/`+d.DeploymentID+`/continue-preview"`) {
 			t.Fatal("paused deployment with active job exposed doomed Continue form")
 		}
-		for _, want := range []string{"仍有未終態工作單", "沒有終態未成功且可 retry 的機器"} {
+		for _, want := range []string{"仍有未終態工作單", "沒有終態未成功且可重試的機器"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("blocked deployment detail missing %q", want)
 			}
@@ -253,7 +253,7 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 				t.Errorf("exhausted deployment exposed %s form", action)
 			}
 		}
-		if !strings.Contains(body, "deployment 控制版本已達上限，不能再執行動作") {
+		if !strings.Contains(body, "部署控制版本已達上限，不能再執行動作") {
 			t.Fatal("exhausted deployment did not explain the blocker")
 		}
 	})

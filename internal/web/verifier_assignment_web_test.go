@@ -74,17 +74,17 @@ func TestJobPageOffersOnlyVerifiersOutsideTheProducersDomain(t *testing.T) {
 
 	page := doGet(t, s, "/jobs/"+jobID).Body.String()
 	if !strings.Contains(page, `action="/jobs/`+jobID+`/verifier-assignment-preview"`) {
-		t.Fatalf("job page 沒有派工表單：\n%s", page)
+		t.Fatalf("工作單 page 沒有派工表單：\n%s", page)
 	}
 	if !strings.Contains(page, `value="`+verifier.VerifierID+`"`) {
-		t.Error("派工表單沒有列出不同 failure domain 的 verifier")
+		t.Error("派工表單沒有列出不同 failure domain 的驗證者")
 	}
 	if strings.Contains(page, `value="`+peer.VerifierID+`"`) {
-		t.Error("派工表單列出了跟工作單同一台機器的 verifier —— 那不是第二個判斷")
+		t.Error("派工表單列出了跟工作單同一台機器的驗證者 —— 那不是第二個判斷")
 	}
 
 	refused := postForm(t, s, "/jobs/"+jobID+"/verifier-assignment-preview", url.Values{
-		"verifier_id": {peer.VerifierID}, "reason": {"手動貼上同域 verifier"},
+		"verifier_id": {peer.VerifierID}, "reason": {"手動貼上同域驗證者"},
 	})
 	if refused.Code != http.StatusConflict {
 		t.Fatalf("同域派工預覽 = %d，應該是 409：%s", refused.Code, refused.Body.String())
@@ -111,7 +111,7 @@ func TestJobPageHidesAssignmentFormWithoutOperate(t *testing.T) {
 		t.Error("只有 view 權限的人看到了派工表單")
 	}
 	if strings.Contains(page, verifier.VerifierID) {
-		t.Error("只有 view 權限的人看到了 verifier 名冊")
+		t.Error("只有 view 權限的人看到了驗證者名冊")
 	}
 }
 
@@ -130,7 +130,7 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 	}
 	body := preview.Body.String()
 	for _, want := range []string{"sampleagent3-peer", "sampleagent3", "samplehub1 自己說成功，找 sampleagent3 看一次",
-		"這個 verifier 送齊三條必要規則的完整報告", "完整報告會參與 stable promotion",
+		"這個驗證者送齊三條必要規則的完整報告", "完整報告會參與 stable 升級",
 		"派工本身不決定這張工作單成不成功"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("預覽頁少了 %q：\n%s", want, body)
@@ -143,7 +143,7 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 	// page has nothing to say about commands, rules or expected digests.
 	for _, forbidden := range []string{"指令", "rule_id", "artifact_digest", "<code>"} {
 		if strings.Contains(body, forbidden) {
-			t.Errorf("預覽頁出現了 %q —— Hub 不決定 verifier 量什麼", forbidden)
+			t.Errorf("預覽頁出現了 %q —— Hub 不決定驗證者量什麼", forbidden)
 		}
 	}
 
@@ -153,7 +153,7 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 	wrong := assignmentForm(t, body)
 	wrong.Set("confirm_verifier_name", "sampleagent3")
 	if rec := postForm(t, s, "/jobs/"+jobID+"/verifier-assignments", wrong); rec.Code != http.StatusBadRequest {
-		t.Fatalf("打錯 verifier 名字 = %d，應該是 400：%s", rec.Code, rec.Body.String())
+		t.Fatalf("打錯驗證者名字 = %d，應該是 400：%s", rec.Code, rec.Body.String())
 	}
 	if rows := assignmentRows(t, st, jobID); len(rows) != 0 {
 		t.Fatalf("打錯名字卻寫了 %d 列派工", len(rows))
@@ -200,12 +200,12 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 	// The replay adds its own row because pressing again is a thing that
 	// happened; what it must not do is add two.
 	if got := assignmentAuditRows(t, st, jobID); got != 2 {
-		t.Fatalf("apply 加 replay 寫了 %d 筆 audit，want 2", got)
+		t.Fatalf("apply 加重放寫了 %d 筆 audit，want 2", got)
 	}
 
 	page := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	if !strings.Contains(page, "已發出，等它回報") {
-		t.Errorf("job 頁沒有顯示待回報的派工：\n%s", page)
+		t.Errorf("工作單頁沒有顯示待回報的派工：\n%s", page)
 	}
 
 	// And the verifier plane now has exactly this one job to look at.
@@ -214,7 +214,7 @@ func TestAssignVerifierFromTheJobPageWritesOneAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(pending) != 1 || pending[0].JobID != jobID {
-		t.Fatalf("verifier 平面拿到 %d 張單：%+v", len(pending), pending)
+		t.Fatalf("驗證者平面拿到 %d 張單：%+v", len(pending), pending)
 	}
 }
 
@@ -223,8 +223,8 @@ func TestAssignVerifierRefusesAnIncompleteConfirmation(t *testing.T) {
 	jobID, verifier, _ := assignmentFixture(t, st)
 
 	for name, form := range map[string]url.Values{
-		"沒有理由":        {"verifier_id": {verifier.VerifierID}, "reason": {""}},
-		"沒有 verifier": {"verifier_id": {""}, "reason": {"試試看"}},
+		"沒有理由":  {"verifier_id": {verifier.VerifierID}, "reason": {""}},
+		"沒有驗證者": {"verifier_id": {""}, "reason": {"試試看"}},
 	} {
 		rec := postForm(t, s, "/jobs/"+jobID+"/verifier-assignment-preview", form)
 		if rec.Code != http.StatusBadRequest {
@@ -232,9 +232,9 @@ func TestAssignVerifierRefusesAnIncompleteConfirmation(t *testing.T) {
 		}
 	}
 	for name, form := range map[string]url.Values{
-		"沒有 preview digest": {"verifier_id": {verifier.VerifierID}, "reason": {"x"},
+		"沒有預覽摘要": {"verifier_id": {verifier.VerifierID}, "reason": {"x"},
 			"idempotency_key": {"key-1"}, "confirm_verifier_name": {"sampleagent3-peer"}},
-		"沒有 request key": {"verifier_id": {verifier.VerifierID}, "reason": {"x"},
+		"沒有請求 key": {"verifier_id": {verifier.VerifierID}, "reason": {"x"},
 			"preview_digest": {"sha256:whatever"}, "confirm_verifier_name": {"sampleagent3-peer"}},
 	} {
 		rec := postForm(t, s, "/jobs/"+jobID+"/verifier-assignments", form)

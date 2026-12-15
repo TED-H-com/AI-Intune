@@ -112,10 +112,10 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 		"name=\"subject\" value=\"lifecycle\"",
 		"Hub 記下變更的時刻",
 		"Agent 量測的時刻",
-		"Before",
-		"After",
-		"Kind counts",
-		"Creation ceilings",
+		"變更前",
+		"變更後",
+		"各類變更筆數",
+		"建立上限",
 	} {
 		if !strings.Contains(filtered, want) {
 			t.Errorf("filtered Changes page missing %q", want)
@@ -206,7 +206,7 @@ func TestChangesPageRendersOnlyTypedEvidenceAndSeparatesHubAndAgentTimes(t *test
 	}
 	for _, want := range []string{
 		"data-change-kind=\"identity\"",
-		"OS",
+		"作業系統",
 		"linux-safe",
 		"kernel",
 		"6.8-safe",
@@ -214,7 +214,7 @@ func TestChangesPageRendersOnlyTypedEvidenceAndSeparatesHubAndAgentTimes(t *test
 		"Agent 量測的時刻",
 		"省略欄位",
 		"host_identity",
-		"window 起訖點比較",
+		"時間範圍起訖點比較",
 		"href=\"/machines/" + id + "\"",
 	} {
 		if !strings.Contains(body, want) {
@@ -267,7 +267,11 @@ func TestChangeCoveragePartialViewIsExplicit(t *testing.T) {
 	}
 	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
 		joined := strings.Join(renderedTexts(t, locale, messages), "\n")
-		for _, want := range []string{"retention", "Registry lifecycle", "State transition", "3", "1", "observation_history_pruned"} {
+		wants := []string{"retention", "Registry lifecycle", "State transition", "3", "1", "observation_history_pruned"}
+		if locale == navigationLocaleTraditionalChinese {
+			wants = []string{"保留期限", "名冊生命週期", "狀態轉換", "3", "1", "observation_history_pruned"}
+		}
+		for _, want := range wants {
 			if !strings.Contains(joined, want) {
 				t.Errorf("%s partial coverage explanation missing %q: %s", locale, want, joined)
 			}

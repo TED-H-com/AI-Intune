@@ -443,19 +443,19 @@ func TestThePassedSentenceNeverClaimsADigestComparisonThatDidNotHappen(t *testin
 		"sha256:"+strings.Repeat("a", 64), "", &terminalAt,
 		[]store.IndependentVerdictInput{{Passed: true, ReceivedAt: terminalAt.Add(time.Minute)}})
 	if verdict != store.IndependentPassed {
-		t.Fatalf("沒回報 digest 的通過列算出 %q，這支測試盯的是 passed 那一句", verdict)
+		t.Fatalf("沒回報摘要的通過列算出 %q，這支測試盯的是 passed 那一句", verdict)
 	}
 	label := mustTextOf(t, independentVerdictText(string(verdict)), navigationLocaleTraditionalChinese)
-	for _, claim := range []string{"digest 與這張工作單相同", "digest 相同", "digest 一致", "digest 相符"} {
+	for _, claim := range []string{"摘要與這張工作單相同", "摘要相同", "摘要一致", "摘要相符"} {
 		if strings.Contains(label, claim) {
-			t.Fatalf("passed 的句子說「%s」，但落到 passed 的列可以一個 digest 都沒回報。\n實際句子：%s",
+			t.Fatalf("passed 的句子說「%s」，但落到 passed 的列可以一個摘要都沒回報。\n實際句子：%s",
 				claim, label)
 		}
 	}
 	if !strings.Contains(label, "相衝突") {
-		t.Fatalf("passed 的句子能講的只有「沒有一列衝突」這個否定主張；一個沒有回報 digest 的列，既不衝突也不相同。句子裡沒有「相衝突」，就代表它已經改成在主張某種一致性。\n實際句子：%s", label)
+		t.Fatalf("passed 的句子能講的只有「沒有一列衝突」這個否定主張；一個沒有回報摘要的列，既不衝突也不相同。句子裡沒有「相衝突」，就代表它已經改成在主張某種一致性。\n實際句子：%s", label)
 	}
 	if !strings.Contains(label, "全部通過") {
-		t.Fatalf("passed 的句子要說清楚它在講的是規則通過，不是 digest 比對的結果。\n實際句子：%s", label)
+		t.Fatalf("passed 的句子要說清楚它在講的是規則通過，不是摘要比對的結果。\n實際句子：%s", label)
 	}
 }

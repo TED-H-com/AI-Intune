@@ -59,7 +59,7 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		machineID := assignedTerminalMachine(t, st, "samplehub1")
 		rec := postTerminalOpen(t, s, machineID, terminalOpenForm("session-unlinked", "key-unlinked"), nil)
 		assertTerminalOpenRefusal(t, rec, machineID, http.StatusConflict,
-			"這台的終端連線目前沒有接上 Hub。請確認機器上的 agent 與 bat-server 都在執行，再回到機器頁開啟。")
+			"這台的終端連線目前沒有接上 Hub。請確認機器上的 Agent 與 bat-server 都在執行，再回到機器頁開啟。")
 		assertNoTerminalLedger(t, st)
 	})
 	t.Run("nil links", func(t *testing.T) {
@@ -68,7 +68,7 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		s.SetTerminalLinks(nil)
 		rec := postTerminalOpen(t, s, machineID, terminalOpenForm("session-nil-link", "key-nil-link"), nil)
 		assertTerminalOpenRefusal(t, rec, machineID, http.StatusConflict,
-			"這台的終端連線目前沒有接上 Hub。請確認機器上的 agent 與 bat-server 都在執行，再回到機器頁開啟。")
+			"這台的終端連線目前沒有接上 Hub。請確認機器上的 Agent 與 bat-server 都在執行，再回到機器頁開啟。")
 		assertNoTerminalLedger(t, st)
 	})
 	t.Run("link false", func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		s.SetTerminalLinks(agentlink.New())
 		rec := postTerminalOpen(t, s, machineID, terminalOpenForm("session-false-link", "key-false-link"), nil)
 		assertTerminalOpenRefusal(t, rec, machineID, http.StatusConflict,
-			"這台的終端連線目前沒有接上 Hub。請確認機器上的 agent 與 bat-server 都在執行，再回到機器頁開啟。")
+			"這台的終端連線目前沒有接上 Hub。請確認機器上的 Agent 與 bat-server 都在執行，再回到機器頁開啟。")
 		assertNoTerminalLedger(t, st)
 	})
 	t.Run("machine not on roster", func(t *testing.T) {
@@ -177,7 +177,7 @@ func TestTerminalOpenRefusalsNameTheNextStep(t *testing.T) {
 		if _, err := st.CloseAgentSession(store.CloseAgentSessionRequest{
 			SessionID: sessionID, MachineID: machineID,
 			OperatorTailnetUserID: terminalOpenUserID, OperatorTailnetUserLogin: terminalOpenLogin,
-			Reason: "operator 離開終端", IdempotencyKey: "close-closed-replay",
+			Reason: "操作人員離開終端", IdempotencyKey: "close-closed-replay",
 			RequestDigest: "sha256:close-closed-replay",
 			Audit:         store.AuditEntry{SourceAddr: "local-test", AuthMethod: "test"},
 		}); err != nil {

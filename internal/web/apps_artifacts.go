@@ -175,7 +175,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 				Limit: operator.MaxArtifactReadLimit,
 			}, now)
 			if err != nil {
-				s.fail(w, r, "讀取 artifact catalog 失敗", err)
+				s.fail(w, r, "讀取產出物目錄失敗", err)
 				return
 			}
 			data.Artifacts = &result
@@ -186,7 +186,7 @@ func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 			Limit: store.MaxArtifactFetchReadLimit,
 		})
 		if err != nil {
-			s.fail(w, r, "讀取 artifact fetch operations 失敗", err)
+			s.fail(w, r, "讀取產出物取得作業失敗", err)
 			return
 		}
 		data.Operations = projectArtifactFetchOperations(result)
@@ -617,27 +617,27 @@ func parseArtifactFetchWebForm(w http.ResponseWriter, r *http.Request, allowed m
 	required []string,
 ) (url.Values, error) {
 	if r == nil || r.URL == nil || r.URL.ForceQuery || r.URL.RawQuery != "" {
-		return nil, errors.New("artifact fetch form 不接受 query parameters")
+		return nil, errors.New("產出物取得表單不接受 query parameters")
 	}
 	if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
-		return nil, errors.New("artifact fetch form 只接受 application/x-www-form-urlencoded")
+		return nil, errors.New("產出物取得表單只接受 application/x-www-form-urlencoded")
 	}
 	if r.Body == nil {
-		return nil, errors.New("artifact fetch form 缺少 request body")
+		return nil, errors.New("產出物取得表單缺少請求 body")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, artifactFetchWebFormMaxBytes)
 	if err := r.ParseForm(); err != nil {
-		return nil, errors.New("artifact fetch form 編碼不合法")
+		return nil, errors.New("產出物取得表單編碼不合法")
 	}
 	for key, values := range r.PostForm {
 		if !allowed[key] || len(values) != 1 {
-			return nil, fmt.Errorf("artifact fetch form 欄位 %q 不合法或重複", key)
+			return nil, fmt.Errorf("產出物取得表單欄位 %q 不合法或重複", key)
 		}
 	}
 	for _, key := range required {
 		values, ok := r.PostForm[key]
 		if !ok || len(values) != 1 || values[0] == "" {
-			return nil, fmt.Errorf("artifact fetch form 缺少 %s", key)
+			return nil, fmt.Errorf("產出物取得表單缺少 %s", key)
 		}
 	}
 	return r.PostForm, nil

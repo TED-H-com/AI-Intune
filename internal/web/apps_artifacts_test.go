@@ -73,7 +73,7 @@ func TestAppsViewsAreStrictAndArtifactDetailRevalidatesWithoutPrivateProvenance(
 	}
 
 	list := getInLanguage(t, s, "/apps?view=artifacts", "zh-Hant")
-	for _, want := range []string{"安裝套件", "2026.9.8", "可用，未驗證", digest[:12], "Detail verification：SHA-256"} {
+	for _, want := range []string{"安裝套件", "2026.9.8", "可用，未驗證", digest[:12], "細節驗證：SHA-256"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("artifact list missing %q", want)
 		}
@@ -234,7 +234,7 @@ func TestArtifactFetchFormsAreAdminOnlyTypedStrictAndReuseOneRequestIdentity(t *
 	preview := postFormInLanguage(t, s, "/apps/artifact-fetches/preview", url.Values{
 		"name": {"openclaw"}, "version": {"2026.9.8"}, "reason": {" scheduled intake "},
 	}, "zh-Hant")
-	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "輸入 package 與 exact version 以確認") ||
+	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "輸入套件與精確版本以確認") ||
 		!strings.Contains(preview.Body.String(), `name="confirm_name"`) ||
 		!strings.Contains(preview.Body.String(), `name="confirm_version"`) {
 		t.Fatalf("preview status=%d body=%s", preview.Code, preview.Body.String())

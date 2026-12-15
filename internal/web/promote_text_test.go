@@ -74,11 +74,11 @@ func TestBoundaryReasonReadsInThePageLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"promote 鎖著：",
+		"升級已鎖定：",
 		"canary 2026-09-07 10:00 UTC 完成，最早",
 		"canary 這段期間有沉默失敗：sampleagent2 2026-09-07 11:00 UTC～2026-09-07 12:00 UTC（失聯）",
-		"samplehub1 不能當 canary 證人：最新同一批 workload observation 明確失敗",
-		"samplehub2 的 canary（工作單 job-2） 尚未指派跨故障域 verifier",
+		"samplehub1 不能當 canary 證人：最新同一批工作負載觀測明確失敗",
+		"samplehub2 的 canary（工作單 job-2） 尚未指派跨故障域驗證者",
 		"；",
 	} {
 		if !strings.Contains(zh, want) {
@@ -100,7 +100,7 @@ func TestBoundaryReasonReadsInThePageLanguage(t *testing.T) {
 // A reason stored before the Hub wrote English shows as written on a
 // Traditional Chinese page and by its kind on an English page.
 func TestBoundaryReasonStoredInChineseStaysReadable(t *testing.T) {
-	reason := "store: promote locked: promote 鎖著：canary 尚未滿一個完整工作天"
+	reason := "store: promote locked: 升級已鎖定：canary 尚未滿一個完整工作天"
 	text := boundaryReasonText(store.DeploymentPausePromoteLocked, reason)
 	if zh, err := text.render(navigationLocaleTraditionalChinese); err != nil || zh != reason {
 		t.Errorf("Traditional Chinese = %q, %v; want %q", zh, err, reason)
@@ -125,7 +125,7 @@ func TestDashboardShowsAPromoteLockInThePageLanguage(t *testing.T) {
 		t.Errorf("English dashboard lacks the promote reasons: %s", en)
 	}
 	zh := getInLanguage(t, s, "/", "zh-Hant")
-	for _, want := range []string{"安全閘門", "promote 鎖著：", "尚未指派跨故障域 verifier"} {
+	for _, want := range []string{"安全閘門", "升級已鎖定：", "尚未指派跨故障域驗證者"} {
 		if !strings.Contains(zh, want) {
 			t.Errorf("Traditional Chinese dashboard lacks %q", want)
 		}

@@ -38,7 +38,7 @@ func TestConnectWhyReadsInThePageLanguage(t *testing.T) {
 			"nothing is listening on port 8443 in the kernel socket table", "核心的 socket 表上沒有東西在聽 8443"},
 		{"loopback only",
 			operator.MachineConnectResult{Why: operator.EvidenceText{Text: loopback}, BAT: running(8443, "127.0.0.1")},
-			loopback, "bat-server 只綁在 loopback 位址，從別台機器連不進來；要先改成對外綁定或者走 SSH port forward"},
+			loopback, "bat-server 只綁在本機回送位址，從別台機器連不進來；要先改成對外綁定或者走 SSH 連接埠轉送"},
 		{"reason stored in Chinese",
 			operator.MachineConnectResult{Why: operator.EvidenceText{Text: "不知道這台的 Tailscale 位址"}, BAT: running(8443, "0.0.0.0")},
 			"This device has no address to connect to.", "不知道這台的 Tailscale 位址"},
@@ -88,11 +88,11 @@ func TestJudgeReasonReadsInThePageLanguage(t *testing.T) {
 			HasObservation: true, LastObservation: now.Add(-time.Minute),
 			OpenClawObserved: true, OpenClawPresent: true, OpenClawRunning: true, HasTaskSignal: true,
 			LastTaskEnded: now.Add(-21 * time.Hour),
-		}, "No task has finished for 21.0 hours (the process is still running)", "已經 21.0 小時沒有任何任務跑完（process 還在）"},
+		}, "No task has finished for 21.0 hours (the process is still running)", "已經 21.0 小時沒有任何任務跑完（處理程序還在）"},
 		{"unreachable without linger", state.Facts{
 			Now: now, EverCheckedIn: true, LastCheckinReceived: now.Add(-3 * 24 * time.Hour), LingerEnabled: &no,
 		}, "Unreachable for 3 days (last check-in 12:00); linger is off, so logging out stops the agent",
-			"失聯 3 天（最後一次回報 12:00）；linger 未啟用，登出會停止 agent"},
+			"失聯 3 天（最後一次回報 12:00）；linger 未啟用，登出會停止 Agent"},
 		{"online", state.Facts{
 			Now: now, EverCheckedIn: true, LastCheckinReceived: now.Add(-45 * time.Second),
 			HasObservation: true, LastObservation: now.Add(-time.Minute),

@@ -253,6 +253,25 @@ func stateSpanReasonText(span operator.MachineStateSpan) judgeText {
 	return judgeText{span.Reason.Text, localized(id)}
 }
 
+// findingKindIDs name the judge's finding kinds, which operator.MachineFinding
+// lists as the only kinds it passes on.
+var findingKindIDs = map[string]string{
+	"agent":        "machine.findings.kind.agent",
+	"clock":        "machine.findings.kind.clock",
+	"config":       "machine.findings.kind.config",
+	"credential":   "machine.findings.kind.credential",
+	"disk":         "machine.findings.kind.disk",
+	"machine":      "machine.findings.kind.machine",
+	"memory":       "machine.findings.kind.memory",
+	"reachability": "machine.findings.kind.reachability",
+	"workload":     "machine.findings.kind.workload",
+}
+
+// findingKindText names a finding's kind; an unknown kind shows as stored.
+func findingKindText(kind string) displayText { return codeText(findingKindIDs, kind) }
+
+func init() { funcs["findingKindText"] = findingKindText }
+
 // machineFindingText is findingText for a finding on the single-device page.
 func machineFindingText(f operator.MachineFinding) judgeText {
 	return findingText(machineFinding(f))

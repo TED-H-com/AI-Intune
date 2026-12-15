@@ -79,7 +79,7 @@ func TestTheMachinePageListsAppsAIIntuneInstalledInBothLanguages(t *testing.T) {
 		t.Fatalf("English panel has Chinese text:\n%s", english)
 	}
 	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
-	for _, want := range []string{"AI-Intune 裝的 App", "已安裝，版本 2.1.278", "檢視移除 Claude Code"} {
+	for _, want := range []string{"AI-Intune 裝的應用程式", "已安裝，版本 2.1.278", "檢視移除 Claude Code"} {
 		if !strings.Contains(chinese, want) {
 			t.Fatalf("zh-Hant panel lacks %q:\n%s", want, chinese)
 		}

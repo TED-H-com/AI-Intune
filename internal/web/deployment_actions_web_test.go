@@ -44,17 +44,17 @@ func TestDeploymentActionReviewLabelsBlockersWithoutWireTokens(t *testing.T) {
 	})
 	for _, want := range []string{`class="caveat"`, "目前不可執行："} {
 		if !strings.Contains(body, want) {
-			t.Errorf("action review 缺少 %q: %s", want, body)
+			t.Errorf("動作 review 缺少 %q: %s", want, body)
 		}
 	}
-	for _, want := range []string{"Hub 無法重新驗證原 deployment material", "target snapshot 已變更"} {
+	for _, want := range []string{"Hub 無法重新驗證原部署內容", "目標快照已變更"} {
 		if !strings.Contains(body, want) {
-			t.Errorf("action review 缺少 %q: %s", want, body)
+			t.Errorf("動作 review 缺少 %q: %s", want, body)
 		}
 	}
 	for _, forbidden := range []string{"material_unavailable", "target_snapshot_changed"} {
 		if strings.Contains(body, forbidden) {
-			t.Errorf("action review 顯示 wire token %q: %s", forbidden, body)
+			t.Errorf("動作 review 顯示 wire token %q: %s", forbidden, body)
 		}
 	}
 }
@@ -65,9 +65,9 @@ func TestDeploymentActionReviewExplainsContinueFinish(t *testing.T) {
 		Action: "continue", Deployment: operator.DeploymentSummary{DeploymentID: "deployment-finish"},
 		Eligibility: operator.DeploymentActionEligibility{Eligible: true, Outcome: "finish"},
 	})
-	want := "確認後會發生：</b>所有批次都已開完且最後一批是 succeeded；確認後會把 deployment 收成 finished。"
+	want := "確認後會發生：</b>所有批次都已開完且最後一批是成功；確認後會把部署收成已完成。"
 	if !strings.Contains(body, want) || strings.Contains(body, "預覽允許：") {
-		t.Fatalf("action review 未正確解釋 finish: %s", body)
+		t.Fatalf("動作 review 未正確解釋 finish: %s", body)
 	}
 }
 
@@ -78,8 +78,8 @@ func TestDeploymentActionReviewExplainsEligibleImpacts(t *testing.T) {
 		want, forbidden       string
 	}{
 		{name: "continue next batch", action: "continue", outcome: "open_next_batch", affected: 3, want: "將開下一批 3 台"},
-		{name: "retry", action: "retry", affected: 4, want: "將建立新的 deployment，為 4 台終態未成功的機器重新開單"},
-		{name: "abandon", action: "abandon", affected: 5, want: "5 台尚未開單的機器不會再開單", forbidden: "未開 target"},
+		{name: "retry", action: "retry", affected: 4, want: "將建立新的部署，為 4 台終態未成功的機器重新開單"},
+		{name: "abandon", action: "abandon", affected: 5, want: "5 台尚未開單的機器不會再開單", forbidden: "未開目標"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,7 +89,7 @@ func TestDeploymentActionReviewExplainsEligibleImpacts(t *testing.T) {
 				Eligibility: operator.DeploymentActionEligibility{Eligible: true, Outcome: tt.outcome, AffectedTargets: tt.affected},
 			})
 			if !strings.Contains(body, tt.want) || tt.forbidden != "" && strings.Contains(body, tt.forbidden) {
-				t.Fatalf("action review impact 不符: %s", body)
+				t.Fatalf("動作 review impact 不符: %s", body)
 			}
 		})
 	}
@@ -101,7 +101,7 @@ func TestDeploymentCreateReviewLabelsBlockersWithoutWireTokens(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
 	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_create_review.html", page{
-		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
+		Title: "確認建立部署", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{
 				Blockers:  []string{"no_included_targets"},
 				Promotion: &operator.DeploymentPromotionPreview{Allowed: false, Blockers: []string{"stable_promotion_locked"}},
@@ -109,7 +109,7 @@ func TestDeploymentCreateReviewLabelsBlockersWithoutWireTokens(t *testing.T) {
 		},
 	})
 	body := rec.Body.String()
-	for _, want := range []string{"沒有可開啟的 target", "stable promotion 安全閘門目前未通過"} {
+	for _, want := range []string{"沒有可開啟的目標", "stable 升級安全閘門目前未通過"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("create review 缺少 %q: %s", want, body)
 		}
@@ -124,7 +124,7 @@ func TestDeploymentCreateReviewLabelsBlockersWithoutWireTokens(t *testing.T) {
 func TestDeploymentDetailAndActionReviewUseIdenticalImpact(t *testing.T) {
 	s, _ := newServer(t)
 	eligibility := operator.DeploymentActionEligibility{Eligible: true, Outcome: "open_next_batch", AffectedTargets: 3}
-	want := "將開下一批 3 台。目前批次的 Hub 判決是 succeeded；Continue 不會跳過失敗批次。"
+	want := "將開下一批 3 台。目前批次的 Hub 判決是成功；繼續不會跳過失敗批次。"
 
 	detailRec := httptest.NewRecorder()
 	detailReq := httptest.NewRequest(http.MethodGet, "/deployments/deployment-shared", nil)
@@ -159,7 +159,7 @@ func TestDeploymentReviewShowsIndependentGateStateAndExactNextStep(t *testing.T)
 		}},
 	}
 	s.render(rec, req, "deployment_create_review.html", page{
-		Title: "確認建立 deployment", Nav: "deployments", DeploymentCreateReview: &deploymentCreateReview{
+		Title: "確認建立部署", Nav: "deployments", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{
 				SchemaVersion: operator.DeploymentPreviewSchemaVersion, Channel: "stable",
 				Targets: []operator.DeploymentPlanTargetPreview{}, Promotion: &promotion,
@@ -172,9 +172,9 @@ func TestDeploymentReviewShowsIndependentGateStateAndExactNextStep(t *testing.T)
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"跨故障域 verifier 0 / 2 台通過", "canary-one", "unassigned",
-		`href="/jobs/job-independent"`, "到工作單指派跨故障域 verifier",
-		"canary-two", "release_unreported", "升級後重新指派 verifier",
+		"跨故障域驗證者 0 / 2 台通過", "canary-one", "unassigned",
+		`href="/jobs/job-independent"`, "到工作單指派跨故障域驗證者",
+		"canary-two", "release_unreported", "升級後重新指派驗證者",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("review 缺少 %q：%s", want, body)
@@ -193,10 +193,10 @@ func TestDeploymentReviewShowsIndependentGateStateAndExactNextStep(t *testing.T)
 	})
 	actionBody := actionRec.Body.String()
 	if actionRec.Code != http.StatusOK ||
-		!strings.Contains(actionBody, "到工作單指派跨故障域 verifier") ||
+		!strings.Contains(actionBody, "到工作單指派跨故障域驗證者") ||
 		!strings.Contains(actionBody, "release_unreported") ||
-		!strings.Contains(actionBody, "升級後重新指派 verifier") {
-		t.Fatalf("action review 沒有 exact 下一步：status=%d body=%s", actionRec.Code, actionRec.Body.String())
+		!strings.Contains(actionBody, "升級後重新指派驗證者") {
+		t.Fatalf("動作 review 沒有精確下一步：status=%d body=%s", actionRec.Code, actionRec.Body.String())
 	}
 }
 
@@ -222,7 +222,7 @@ func TestDeploymentReviewShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T
 		{name: "create", body: func() string {
 			rec := httptest.NewRecorder()
 			s.render(rec, req, "deployment_create_review.html", page{
-				Title: "確認建立 deployment", Nav: "deployments", DeploymentCreateReview: &deploymentCreateReview{
+				Title: "確認建立部署", Nav: "deployments", DeploymentCreateReview: &deploymentCreateReview{
 					Preview: operator.DeploymentCreatePreviewResult{
 						SchemaVersion: operator.DeploymentPreviewSchemaVersion, Channel: "stable",
 						Targets: []operator.DeploymentPlanTargetPreview{}, Promotion: &promotion,
@@ -254,7 +254,7 @@ func TestDeploymentReviewShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T
 	}
 	for _, pageBody := range pages {
 		for _, want := range []string{
-			"跨故障域 verifier 1 / 2 台通過",
+			"跨故障域驗證者 1 / 2 台通過",
 			`href="/jobs/job-passed"`,
 			"<td>canary-missing</td><td>—</td><td>canary_not_succeeded</td><td>修復後重跑 canary</td>",
 		} {
@@ -408,12 +408,12 @@ func TestDeploymentRetryWebUsesExactTerminalFailureSnapshot(t *testing.T) {
 		t.Fatalf("retry preview=%d cache=%q: %s", preview.Code, preview.Header().Get("Cache-Control"), preview.Body.String())
 	}
 	if !strings.Contains(preview.Body.String(), "retry-only-this") || strings.Contains(preview.Body.String(), "retry-not-opened") ||
-		!strings.Contains(preview.Body.String(), "Retry attempt 計畫") ||
-		!strings.Contains(preview.Body.String(), "新 attempt 結果") ||
+		!strings.Contains(preview.Body.String(), "重試嘗試計畫") ||
+		!strings.Contains(preview.Body.String(), "新嘗試結果") ||
 		!strings.Contains(preview.Body.String(), "範圍是下列機器") ||
-		!strings.Contains(preview.Body.String(), "確認後會建立新的 deployment") ||
-		!strings.Contains(preview.Body.String(), "只有下方「新 attempt 結果」標為「納入」的機器會開新工作單") ||
-		!strings.Contains(preview.Body.String(), "新 attempt 的 batch 與排除結果") ||
+		!strings.Contains(preview.Body.String(), "確認後會建立新的部署") ||
+		!strings.Contains(preview.Body.String(), "只有下方「新嘗試結果」標為「納入」的機器會開新工作單") ||
+		!strings.Contains(preview.Body.String(), "新嘗試的批次與排除結果") ||
 		!strings.Contains(preview.Body.String(), "納入") {
 		t.Fatalf("retry review did not show only exact terminal failure: %s", preview.Body.String())
 	}
@@ -509,7 +509,7 @@ func TestDeploymentAbandonWebRequiresTypedIDAndDoesNotNeedArtifactBytes(t *testi
 		t.Fatalf("pause parent changed=%t err=%v", changed, err)
 	}
 	preview := postFormInLanguage(t, s, "/deployments/"+parent.DeploymentID+"/abandon-preview", url.Values{"reason": {"stop unopened work"}}, "zh-Hant")
-	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "輸入完整 deployment ID") {
+	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "輸入完整部署 ID") {
 		t.Fatalf("abandon preview=%d: %s", preview.Code, preview.Body.String())
 	}
 	badForm := deploymentControlApplyForm(t, preview.Body.String(), "abandon", "wrong-deployment", "")
@@ -673,7 +673,7 @@ func TestDeploymentCreateReviewShowsCurrentToTargetVersion(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
 	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_create_review.html", page{
-		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
+		Title: "確認建立部署", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{
 				Artifact: operator.DeploymentArtifactPreview{Version: "2026.9.3"},
 				Targets: []operator.DeploymentPlanTargetPreview{
@@ -737,7 +737,7 @@ func TestDeploymentDetailOffersThePreviousReleaseThroughTheCreatePreview(t *test
 		!strings.Contains(body, `<a href="/apps?view=fetch">取得 OpenClaw 2026.9.1</a>`) {
 		t.Errorf("missing artifact view: %s", body)
 	}
-	if body := render(&missing, operatorauth.CapabilityNames{View: names.View, Operate: names.Operate}); strings.Contains(body, "Artifact 不在 Hub") ||
+	if body := render(&missing, operatorauth.CapabilityNames{View: names.View, Operate: names.Operate}); strings.Contains(body, "產出物不在 Hub") ||
 		!strings.Contains(body, `href="/deployments/deployment-previous"`) {
 		t.Errorf("operator without admin sees the fetch step: %s", body)
 	}
@@ -746,10 +746,10 @@ func TestDeploymentDetailOffersThePreviousReleaseThroughTheCreatePreview(t *test
 	blocked.ActiveDeploymentID = &active
 	if body := render(&blocked, names); strings.Contains(body, `action="/deployments/preview"`) ||
 		!strings.Contains(body, `<a class="mono" href="/deployments/deployment-current">`) ||
-		!strings.Contains(body, "尚未結束。先將它 Abandon 或 Continue 到結束，再預覽 OpenClaw 2026.9.1。") {
+		!strings.Contains(body, "尚未結束。先將它放棄或繼續到結束，再預覽 OpenClaw 2026.9.1。") {
 		t.Errorf("paused release view: %s", body)
 	}
-	if body := render(nil, names); !strings.Contains(body, "這個 channel 沒有更早的成功版本。") {
+	if body := render(nil, names); !strings.Contains(body, "這個通道沒有更早的成功版本。") {
 		t.Errorf("no previous release view: %s", body)
 	}
 }
@@ -761,7 +761,7 @@ func TestDeploymentCreateReviewNamesTheDeploymentHoldingTheResource(t *testing.T
 	req := httptest.NewRequest(http.MethodGet, "/deployments?view=new", nil)
 	req.Header.Set("Accept-Language", "zh-Hant")
 	s.render(rec, req, "deployment_create_review.html", page{
-		Title: "確認建立 deployment", DeploymentCreateReview: &deploymentCreateReview{
+		Title: "確認建立部署", DeploymentCreateReview: &deploymentCreateReview{
 			Preview: operator.DeploymentCreatePreviewResult{
 				Blockers: []string{"active_resource_deployment"}, ActiveDeploymentID: &active,
 			},
@@ -769,7 +769,7 @@ func TestDeploymentCreateReviewNamesTheDeploymentHoldingTheResource(t *testing.T
 		},
 	})
 	body := rec.Body.String()
-	if !strings.Contains(body, `先將 <a class="mono" href="/deployments/deployment-paused">deployment-paused</a> Abandon 或 Continue 到結束，再重新預覽。`) ||
+	if !strings.Contains(body, `先將 <a class="mono" href="/deployments/deployment-paused">deployment-paused</a> 放棄或繼續到結束，再重新預覽。`) ||
 		strings.Contains(body, `action="/deployments"`) || strings.Contains(body, "active_resource_deployment") {
 		t.Errorf("blocked create review: %s", body)
 	}

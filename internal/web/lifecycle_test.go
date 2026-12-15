@@ -122,7 +122,7 @@ func TestLifecycleWebPreviewMakesBearerImpactExplicitAndApplyReplays(t *testing.
 	assertOneLanguage(t, "lifecycle preview", preview.Body.String(), "en")
 	zhPreview, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "replace hardware", "zh-Hant")
 	for _, want := range []string{
-		"active → retired", "有保留的 bearer", "authentication 允許 → 拒絕",
+		"active → retired", "存取權杖已保留", "驗證 允許 → 拒絕",
 		"名冊列保留", "心跳、觀測與狀態歷史保留", "確認機器名稱",
 	} {
 		if !strings.Contains(zhPreview.Body.String(), want) {
@@ -161,7 +161,7 @@ func TestLifecycleWebPreviewMakesBearerImpactExplicitAndApplyReplays(t *testing.
 	}
 
 	restorePreview, restoreForm := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleActive, "undo retire", "zh-Hant")
-	for _, want := range []string{"retired → active", "authentication 拒絕 → 允許", "保留的 agent credential 與未過期 enrollment ticket 可重新使用"} {
+	for _, want := range []string{"retired → active", "驗證 拒絕 → 允許", "保留的 Agent 憑證與未過期註冊票證可重新使用"} {
 		if !strings.Contains(restorePreview.Body.String(), want) {
 			t.Errorf("restore preview missing %q: %s", want, restorePreview.Body.String())
 		}
@@ -184,7 +184,7 @@ func TestLifecycleWebRetireDisclosesOpenTerminalSessionsAndRestoreDoesNot(t *tes
 	retirePreview, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "replace machine", "zh-Hant")
 	retireBody := retirePreview.Body.String()
 	for _, want := range []string{
-		"退役會停止 agent 驗證、結束套用時仍開啟的終端工作階段，並移出管理分母；credential、ticket、channel 與歷史保留。",
+		"退役會停止 Agent 驗證、結束套用時仍開啟的終端工作階段，並移出管理分母；憑證、票證、通道與歷史保留。",
 		"開啟中的終端工作階段</th><td>2",
 	} {
 		if !strings.Contains(retireBody, want) {
@@ -309,7 +309,7 @@ func TestLifecycleWebRestoreMakesPendingEnrollmentTicketRedeemableAgain(t *testi
 		t.Fatal(err)
 	}
 	preview, retireForm := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "pause enrollment", "zh-Hant")
-	for _, want := range []string{"1 張（其中 0 張已過期）", "redemption 允許 → 拒絕"} {
+	for _, want := range []string{"1 張（其中 0 張已過期）", "兌換 允許 → 拒絕"} {
 		if !strings.Contains(preview.Body.String(), want) {
 			t.Errorf("pending-ticket retire preview missing %q: %s", want, preview.Body.String())
 		}
@@ -327,7 +327,7 @@ func TestLifecycleWebRestoreMakesPendingEnrollmentTicketRedeemableAgain(t *testi
 	}
 
 	restorePreview, restoreForm := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleActive, "resume enrollment", "zh-Hant")
-	if !strings.Contains(restorePreview.Body.String(), "redemption 拒絕 → 允許") {
+	if !strings.Contains(restorePreview.Body.String(), "兌換 拒絕 → 允許") {
 		t.Fatalf("pending-ticket restore impact not explicit: %s", restorePreview.Body.String())
 	}
 	restoreForm.Set("confirm", "lifecycle-pending")

@@ -2,6 +2,7 @@ package web
 
 import (
 	"html"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -193,6 +194,24 @@ func TestDiskSetupSpeaksThePageLanguage(t *testing.T) {
 				if !strings.Contains(html.UnescapeString(check.body), want) {
 					t.Errorf("%s %s does not say %q", tag, name, want)
 				}
+			}
+		}
+		// The plain refusals before the review: no access, MFA too old and
+		// a form with a field the page never sends.
+		stale := diskWebPrincipal(true, true, "language-admin")
+		stale.MFAVerifiedAt = now.Add(-time.Hour)
+		extra := url.Values{"device": {d.Path}, "force": {"true"}}
+		for name, check := range map[string]struct {
+			w    *httptest.ResponseRecorder
+			code int
+			id   string
+		}{
+			"no access": {principalRequestInLanguage(t, s, "POST", "/machines/language-disk/disks/approve", form, diskWebPrincipal(false, false, ""), tag), 403, "flows.disk_setup.refusal.access"},
+			"stale MFA": {principalRequestInLanguage(t, s, "POST", "/machines/language-disk/disks/approve", form, stale, tag), 403, "flows.disk_setup.refusal.mfa"},
+			"bad form":  {adminRequestInLanguage(t, s, "POST", "/machines/language-disk/disks/approve", extra, tag), 400, "flows.disk_setup.refusal.form"},
+		} {
+			if check.w.Code != check.code || strings.TrimSpace(check.w.Body.String()) != mustText(t, locale, check.id) || check.w.Header().Get("Content-Language") != tag {
+				t.Errorf("%s %s: %d %q (%s)", tag, name, check.w.Code, check.w.Body.String(), check.w.Header().Get("Content-Language"))
 			}
 		}
 	}

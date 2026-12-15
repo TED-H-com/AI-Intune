@@ -189,11 +189,11 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	})
 	assertSubNavigation(t, s, "/updates", "更新子選單", "更新概觀", map[string]string{
 		"/updates": "更新概觀", sectionHref("/updates", "artifacts"): "安裝套件",
-		sectionHref("/updates", "channel-canary"): "Canary", sectionHref("/updates", "channel-stable"): "Stable",
+		sectionHref("/updates", "channel-canary"): "Canary 通道", sectionHref("/updates", "channel-stable"): "Stable 通道",
 	})
-	assertSubNavigation(t, s, sectionHref("/updates", "channel-stable"), "更新子選單", "Stable", map[string]string{
+	assertSubNavigation(t, s, sectionHref("/updates", "channel-stable"), "更新子選單", "Stable 通道", map[string]string{
 		"/updates": "更新概觀", sectionHref("/updates", "artifacts"): "安裝套件",
-		sectionHref("/updates", "channel-canary"): "Canary", sectionHref("/updates", "channel-stable"): "Stable",
+		sectionHref("/updates", "channel-canary"): "Canary 通道", sectionHref("/updates", "channel-stable"): "Stable 通道",
 	})
 	reportsNav := map[string]string{
 		"/reports": "報告總覽", "/reports/changes": "變更", "/checks": "檢查",

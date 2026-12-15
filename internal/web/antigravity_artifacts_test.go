@@ -22,7 +22,7 @@ func TestArtifactFetchWebAntigravityPreviewNamesPublishedVersion(t *testing.T) {
 	form := url.Values{"name": {"antigravity"}, "version": {"1.2.13"}, "reason": {"fetch the published CLI"}}
 	for _, tc := range []struct{ tag, headline, sentence string }{
 		{"en", "Fetch preview not created", "The registry only offers Antigravity " + published + ". Preview again with this version."},
-		{"zh-Hant", "沒有建立 fetch preview", "上游目前只提供 Antigravity " + published + "；請用這個版本重新預覽。"},
+		{"zh-Hant", "沒有建立取得預覽", "上游目前只提供 Antigravity " + published + "；請用這個版本重新預覽。"},
 	} {
 		before := fake.previewCalls
 		preview := postFormInLanguage(t, s, "/apps/artifact-fetches/preview", form, tc.tag)

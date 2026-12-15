@@ -41,7 +41,7 @@
     <li>
       <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "machine.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
-      <span class="who">{{.Kind}}</span>
+      <span class="who" title="{{.Kind}}">{{$.Locale.Text (findingKindText .Kind)}}</span>
       <span>{{$.Locale.Text (machineFindingText .)}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
     </li>
   {{end}}

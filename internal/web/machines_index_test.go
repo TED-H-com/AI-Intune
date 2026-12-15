@@ -352,7 +352,7 @@ func TestMachineIndexAncillarySectionsUseTheSafeDisplayNameProjection(t *testing
 		`machine_checkins.observation_age_seconds`,
 		`>工具版本</h2>`,
 		`部署卡住`,
-		`在名冊上但從來沒有成功 check-in 過`,
+		`在名冊上但從來沒有成功報到過`,
 		`同一家的登入這段時間在 unsafe&lt;script&gt;��ancillary 上自己續了 1 次`,
 	} {
 		if !strings.Contains(body, want) {
@@ -403,14 +403,14 @@ func TestEnrollmentRetiredTailnetRowsUseTheSafeDisplayNameProjection(t *testing.
 
 func TestDoubleAgentProjectionReplacesWhitespaceOnlyPrefixWithoutRewritingSentenceSpacing(t *testing.T) {
 	raw := []store.DoubleAgent{{
-		MachineID: "machine-a", DisplayName: "   ", Reason: "    同時有兩個 agent 在回報",
+		MachineID: "machine-a", DisplayName: "   ", Reason: "    同時有兩個 Agent 在回報",
 	}}
 	projected := projectDoubleAgentDisplayNames(raw, map[string]string{"machine-a": "(unnamed machine)"})
 	if len(projected) != 1 || projected[0].DisplayName != "(unnamed machine)" ||
-		projected[0].Reason != "(unnamed machine) 同時有兩個 agent 在回報" {
+		projected[0].Reason != "(unnamed machine) 同時有兩個 Agent 在回報" {
 		t.Fatalf("whitespace-only double-agent projection=%+v", projected)
 	}
-	if raw[0].DisplayName != "   " || raw[0].Reason != "    同時有兩個 agent 在回報" {
+	if raw[0].DisplayName != "   " || raw[0].Reason != "    同時有兩個 Agent 在回報" {
 		t.Fatal("double-agent projection mutated Store-owned input")
 	}
 }
