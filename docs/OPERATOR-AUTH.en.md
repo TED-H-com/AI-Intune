@@ -215,7 +215,7 @@ Save the policy before you change the binary. `/healthz` can be green while ever
 3. Add `CLAWCTL_OPERATOR_CAPABILITY_PREFIX` to the Hub environment.
 4. Run `./ops/stage-hub-unit.sh`. It updates the user unit and reloads systemd without restarting the Hub.
 5. Run `./ops/upgrade-hub.sh`. Before it stops the live Hub, the candidate proves that it receives all three capabilities from LocalAPI. It then takes a database snapshot and keeps a rollback path.
-6. From an authorized device, confirm that the top bar shows your login, your device, and `view,operate,admin`.
+6. From an authorized device, confirm that the top bar shows your login, your device, and the permissions View, Operate, Admin.
 7. Test with an identity that can reach the port but lacks the capability, and confirm a 403. Confirm that a cross-site write changes nothing.
 
 Section 6 of [OPERATOR-AUTH.md](OPERATOR-AUTH.md#6-rollout-order-and-measured-results) records the measurements from the live rollouts.

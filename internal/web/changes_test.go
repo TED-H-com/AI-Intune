@@ -110,8 +110,8 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 		"href=\"/machines/" + ids[1] + "\"",
 		"name=\"kind\" value=\"registry\" checked",
 		"name=\"subject\" value=\"lifecycle\"",
-		"Hub changed_at",
-		"Agent measured_at",
+		"Hub 記下變更的時刻",
+		"Agent 量測的時刻",
 		"Before",
 		"After",
 		"Kind counts",
@@ -210,8 +210,8 @@ func TestChangesPageRendersOnlyTypedEvidenceAndSeparatesHubAndAgentTimes(t *test
 		"linux-safe",
 		"kernel",
 		"6.8-safe",
-		"Hub changed_at",
-		"Agent measured_at",
+		"Hub 記下變更的時刻",
+		"Agent 量測的時刻",
 		"省略欄位",
 		"host_identity",
 		"window 起訖點比較",
@@ -221,8 +221,8 @@ func TestChangesPageRendersOnlyTypedEvidenceAndSeparatesHubAndAgentTimes(t *test
 			t.Errorf("typed Changes evidence missing %q", want)
 		}
 	}
-	if strings.Count(body, "Hub changed_at") != 1 || strings.Count(body, "Agent measured_at") != 1 {
-		t.Error("Hub changed_at and agent measured_at were not rendered as distinct coordinates")
+	if strings.Count(body, "Hub 記下變更的時刻") != 1 || strings.Count(body, "Agent 量測的時刻") != 1 {
+		t.Error("the Hub change time and the agent measurement time were not rendered as distinct coordinates")
 	}
 }
 

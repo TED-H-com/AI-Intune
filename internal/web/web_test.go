@@ -410,7 +410,7 @@ func TestSucceededJobPageDoesNotOverclaimIndependentEvidenceAndKeepsBothClocks(t
 	for _, want := range []string{
 		"已保存的驗證均通過",
 		"producer", "role", "provenance recorded",
-		"來源", "occurred_at", "received_at（Hub）",
+		"來源", "發生時刻", "Hub 收到的時刻",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("成功證據頁缺少 %q", want)
@@ -548,7 +548,7 @@ func TestJobPageRendersTypedEvidenceWithTruncationAndProvenance(t *testing.T) {
 		"（已截斷至 16 KiB；帳本原文 ",
 		"（含已替換的控制／非法字元）",
 		"FUTURE_REJECTION（未知拒絕碼）",
-		"received_at（Hub）",
+		"Hub 收到的時刻",
 		"provenance recorded",
 	} {
 		if !strings.Contains(body, want) {
@@ -1846,7 +1846,7 @@ func TestRunSummariesAppearVerbatim(t *testing.T) {
 	if !strings.Contains(html.UnescapeString(body), "I couldn't reach the API, so I didn't do anything this run.") {
 		t.Error("摘要原文沒有出現在畫面上")
 	}
-	if !strings.Contains(body, "measured_at（agent）") || !strings.Contains(body, "received_at（Hub）") {
+	if !strings.Contains(body, "Agent 量測於") || !strings.Contains(body, "Hub 收到於") {
 		t.Error("摘要沒有顯示 agent/Hub 時鐘")
 	}
 }
@@ -1884,7 +1884,7 @@ func TestMachinePageRendersTypedFreeTextEvidenceWithoutOverclaiming(t *testing.T
 	for _, want := range []string{
 		"Journal 讀取失敗", "最近一小時 0 行", "最近一小時說了", "本輪未收集 journal", "missing.service",
 		"已截斷至 16 KiB", "含已替換的控制／非法字元", "active/running", "7",
-		"measured_at（agent）", "received_at（Hub）",
+		"Agent 量測於", "Hub 收到於",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("typed machine evidence page missing %q", want)
@@ -2739,7 +2739,7 @@ func TestMachinePageRendersTypedCredentialAndOccupancyWithoutPrivateIdentifiers(
 	for _, want := range []string{
 		"openai", "cron_run_logs", "main", "2 個回合中，1 個未記錄供應商",
 		"目前有選中的帳號（識別碼不揭露）", "共 2 個，會被熱抽換", "codex",
-		"note�[31m", "permission denied\nretry�[31m", "measured_at（agent）", "received_at（Hub）",
+		"note�[31m", "permission denied\nretry�[31m", "Agent 量測於", "Hub 收到於",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("typed credential/occupancy page missing %q", want)
@@ -4015,7 +4015,7 @@ func TestADoubleAgentIsNamedOnTheDashboard(t *testing.T) {
 	}
 	// ⚠ 機器自報的啟動時刻跟 Hub 收到的時間是兩個時鐘，畫面要標清楚哪個是誰。
 	// 實測 sampleagent4 快 79 秒，不標的話那一行看起來像資料壞了。
-	for _, want := range []string{"收到 ", "它自己說", "時間範圍採 Hub received_at"} {
+	for _, want := range []string{"收到 ", "它自己說", "時間以 Hub 收到每次報到的時刻為準"} {
 		if !strings.Contains(sec, want) {
 			t.Errorf("要標明時間是哪個時鐘的（缺 %q）：\n%s", want, sec)
 		}

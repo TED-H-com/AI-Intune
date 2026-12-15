@@ -42,7 +42,7 @@
       <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "machine.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who">{{.Kind}}</span>
-      <span>{{$.Locale.Text (machineFindingText .)}}{{if .Advisory}} <span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
+      <span>{{$.Locale.Text (machineFindingText .)}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
     </li>
   {{end}}
   </ul>
@@ -85,8 +85,7 @@
   <table class="detail-table">
   <tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
-      {{if $mon.EverCheckedIn}}{{$.Locale.Text (relativeTime (deref $mon.LastCheckinReceivedAt))}}
-        <span class="dim small">{{$.Locale.T "machine.checkin.received_at" ($mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span>
+      {{if $mon.EverCheckedIn}}{{$.Locale.Text (relativeTime (deref $mon.LastCheckinReceivedAt))}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.checkin.received_at" ($mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span>
       {{else}}{{$.Locale.T "time.never"}}{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.checkin.interval"}}</th><td>{{$.Locale.Text (duration .MachineMonitorInterval)}}</td></tr>
@@ -100,8 +99,7 @@
     </td></tr>
     {{end}}
     <tr><th>{{$.Locale.T "machine.checkin.clock_skew"}}</th><td>
-      {{if .MachineMonitorClockSkew}}{{$.Locale.Text (duration (deref .MachineMonitorClockSkew))}}
-        <span class="dim small">{{$.Locale.T "machine.checkin.clock_skew_note"}}</span>{{else}}—{{end}}
+      {{if .MachineMonitorClockSkew}}{{$.Locale.Text (duration (deref .MachineMonitorClockSkew))}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.checkin.clock_skew_note"}}</span>{{else}}—{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.checkin.agent_starts"}}</th><td>
       {{if not $mon.DistinctAgentStarts1h}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>
@@ -147,7 +145,7 @@
   <tbody>
   {{range $md.IdentityHints.Items}}
     <tr>
-      <td class="mono">{{.Hint.Text}}{{if .RegistryDeclared}} <span class="dim small">{{$.Locale.T "machine.identity.registered"}}</span>{{end}}</td>
+      <td class="mono">{{.Hint.Text}}{{if .RegistryDeclared}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.identity.registered"}}</span>{{end}}</td>
       <td class="small dim">{{with .FirstSeenAt}}{{$.Locale.Text (relativeTime (deref .))}}{{else}}—{{end}}</td>
       <td class="small dim">{{with .LastSeenAt}}{{$.Locale.Text (relativeTime (deref .))}}{{else}}—{{end}}</td>
       <td class="small dim">{{.ObservationCount}}</td>
@@ -217,8 +215,7 @@
   {{with $md.Resources.Value}}
   <table><tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.resources.disk"}}</th><td>
-      {{$.Locale.T "machine.resources.disk_used" (pct .DiskFreeBytes .DiskTotalBytes)}}
-      <span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
+      {{$.Locale.T "machine.resources.disk_used" (pct .DiskFreeBytes .DiskTotalBytes)}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
     </td></tr>
     <tr><th>{{$.Locale.T "machine.resources.memory"}}</th><td>
       {{if .MemMeasured}}{{$.Locale.T "machine.resources.memory_available" (bytes .MemAvailableBytes)}} <span class="dim small">{{$.Locale.T "machine.resources.memory_total" (bytes .MemTotalBytes)}}</span>
@@ -303,8 +300,7 @@
   {{with $e.OpenClaw.DB}}
   <table class="detail-table"><tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.openclaw.db"}}</th><td>
-      {{if .Present}}{{$.Locale.T "machine.openclaw.found"}}
-        {{with .Layout}}<span class="dim small">{{$.Locale.T "machine.openclaw.db_layout" .Text}}</span>{{end}}
+      {{if .Present}}{{$.Locale.T "machine.openclaw.found"}}{{with .Layout}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.openclaw.db_layout" .Text}}</span>{{end}}
         {{with .Reason}}<span class="st amber">{{$.Locale.T "machine.openclaw.db_unreadable" .Text}}</span>{{end}}
       {{else if eq .Support "unsupported"}}
         <span class="st amber">{{$.Locale.T "machine.openclaw.db_unsupported"}}</span>
@@ -312,13 +308,11 @@
       {{else}}<span class="dim">{{with .Reason}}{{$.Locale.T "machine.openclaw.unreadable_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.unreadable"}}{{end}}</span>{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.last_task"}}</th><td>
-      {{if .LastTaskEndedAt}}{{$.Locale.Text (relativeTime (deref .LastTaskEndedAt))}}
-        <span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastTaskEndedAt)}}</span>
+      {{if .LastTaskEndedAt}}{{$.Locale.Text (relativeTime (deref .LastTaskEndedAt))}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastTaskEndedAt)}}</span>
       {{else}}{{with .Reason}}<span class="dim">{{$.Locale.T "machine.openclaw.last_task_unmeasured"}}</span>{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.last_task_none"}}</span>{{end}}{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.cron"}}</th><td>
-      {{if .CronJobsTotalMeasured}}{{$.Locale.T "machine.openclaw.cron_total" .CronJobsTotal}}{{if .CronJobsEnabledMeasured}}{{$.Locale.T "machine.openclaw.cron_enabled" .CronJobsEnabled}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_total_unreadable"}}</span>{{end}}{{if .LastCronRunAt}}{{$.Locale.T "machine.openclaw.cron_last" (relativeTime (deref .LastCronRunAt))}}
-        <span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastCronRunAt)}}</span>
+      {{if .CronJobsTotalMeasured}}{{$.Locale.T "machine.openclaw.cron_total" .CronJobsTotal}}{{if .CronJobsEnabledMeasured}}{{$.Locale.T "machine.openclaw.cron_enabled" .CronJobsEnabled}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_total_unreadable"}}</span>{{end}}{{if .LastCronRunAt}}{{$.Locale.T "machine.openclaw.cron_last" (relativeTime (deref .LastCronRunAt))}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.parenthetical" (timeOrDash .LastCronRunAt)}}</span>
       {{else}}{{with .Reason}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_last_unmeasured"}}</span>{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.cron_last_none"}}</span>{{end}}{{end}}
       {{if and .CronJobsTotalMeasured (eq .CronJobsTotal 0)}}
         <div class="st amber cron-warning"><b>{{$.Locale.T "machine.openclaw.cron_zero"}}</b></div>
@@ -605,10 +599,10 @@
   <tr>
     <td class="mono"><a href="/jobs/{{.JobID}}">{{short .JobID 8}}</a></td>
     <td>{{.Revision}}</td>
-    <td><span class="{{jobStateClass .State}}">{{.State}}</span></td>
+    <td><span class="{{jobStateClass .State}}">{{$.Locale.Text (jobStateText .State)}}</span></td>
     <td class="small dim">{{.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td>
     <td class="small dim">{{timeOrDash .TerminalAt}}</td>
-    <td class="mono">{{with .ArtifactDigest}}{{short (deref .) 12}} <span class="dim">({{$job.ArtifactDigestStatus}})</span>{{else}}<span class="dim">{{$job.ArtifactDigestStatus}}</span>{{end}}</td>
+    <td>{{with .ArtifactDigest}}<code title="{{deref .}}">{{short (deref .) 12}}</code>{{else}}<span class="dim">{{$.Locale.T "jobs.not_recorded"}}</span>{{end}}</td>
   </tr>
 {{end}}
 </tbody>

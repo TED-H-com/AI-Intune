@@ -16,8 +16,8 @@
   <div class="topbar-tools">
     {{if .Access.Known}}
       <span class="topbar-boundary"><span class="dot green" aria-hidden="true"></span>{{if .Access.LocalSession}}{{if .Access.MFAEnforcementDisabled}}{{.Locale.T "shell.boundary.local_mfa_disabled"}}{{else}}{{.Locale.T "shell.boundary.local_mfa_verified"}}{{end}}{{else}}{{.Locale.T "shell.boundary.tailscale_verified"}}{{end}}</span>
-      <span class="operator-chip" title="{{.Locale.T "shell.operator_attribution" .Access.Device .Access.Login}}">
-        <span>{{.Access.Login}}</span><span class="operator-detail">{{.Access.Permissions}} · {{.Access.Device}}</span>
+      <span class="operator-chip" title="{{if .Access.LocalSession}}{{.Locale.T "shell.operator_attribution.local" .Access.Login}}{{else}}{{.Locale.T "shell.operator_attribution" .Access.Device .Access.Login}}{{end}}">
+        <span>{{.Access.Login}}</span><span class="operator-detail">{{.Locale.Join .Access.PermissionLabels}} · {{if .Access.LocalSession}}{{.Locale.T "shell.device.browser"}}{{else}}{{.Access.Device}}{{end}}</span>
       </span>
     {{else}}
       <span class="topbar-boundary"><span class="dot amber" aria-hidden="true"></span>{{.Locale.T "shell.boundary.unverified"}}</span>

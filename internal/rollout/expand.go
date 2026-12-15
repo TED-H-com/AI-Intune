@@ -25,11 +25,11 @@ const (
 // Nothing in this package rolls a fleet back. Callers show this text as-is.
 var RollbackSentences = []string{
 	"Previous release deploys the version this channel ran before as a new deployment, with the same preview, canary, and verification.",
-	"Abandon stops opening further jobs. Machines whose jobs already succeeded keep that result.",
-	"failed means Hub closed a reversible job as returned to the previous version. manual_intervention has no rollback evidence. rejected means the machine did not apply the job. lease_expired means the agent stopped reporting and the machine contents are unknown.",
-	"A new deployment pauses after its canary batch is succeeded. Expansion is an explicit Continue from the UI, CLI, or rollout_expand. Deployments created before that hold still let the driver open the next batch. Plain Continue refuses a failed batch. skip failed batch is a separate labelled action with its own preview digest and a recorded reason. MCP tools do not send that skip.",
+	"Abandon stops opening further jobs. Devices whose jobs already succeeded keep that result.",
+	"Failed means the Hub closed a reversible job as returned to the previous version. Needs manual intervention means there is no rollback evidence. Rejected means the device did not apply the job. Lease expired means the agent stopped reporting, so what is on the device is unknown.",
+	"A new deployment pauses after its canary batch succeeds. Expanding it is an explicit Continue from the console, the CLI, or the MCP expand tool. Deployments created before that hold still let the Hub open the next batch on its own. Plain Continue refuses a failed batch. Skipping a failed batch is a separate, labelled action with its own preview digest and a recorded reason. MCP tools do not send that skip.",
 	"Stable promotion uses the existing promotion gate: a finished canary, one full business day, and cross-failure-domain evidence. Opening the next canary batch is not that gate.",
-	"succeeded is the terminal state Hub writes after stored verification evidence. An agent finish_work report only enters verifying.",
+	"A job counts as succeeded only after the Hub stores its verification evidence. When the agent reports that it finished the work, the job only moves to Verifying.",
 }
 
 // CanaryMachine is one deployment target, included or excluded.
@@ -161,7 +161,7 @@ func AssessCanary(in CanaryInput) CanaryAssessment {
 		out.Reason = "A later batch is open. Those jobs are waiting for a Hub terminal state."
 	default:
 		out.Phase = CanaryFinished
-		out.Reason = "Every included machine is succeeded. No further batch is waiting."
+		out.Reason = "Every included device succeeded. No batch is waiting."
 	}
 	return out
 }
@@ -206,25 +206,47 @@ func anyOpenNonTerminal(targets []CanaryMachine) bool {
 	return false
 }
 
+// JobStateWords is how a rollout sentence names a job state: the console's
+// English label for it, so the API and the console read the same. A state
+// with no label is named by its code.
+func JobStateWords(state deploy.JobState) string {
+	if words, ok := jobStateWords[state]; ok {
+		return words
+	}
+	return string(state)
+}
+
+var jobStateWords = map[deploy.JobState]string{
+	deploy.NotStarted:         "Not started",
+	deploy.Claimed:            "Claimed",
+	deploy.Running:            "Running",
+	deploy.Verifying:          "Verifying",
+	deploy.Succeeded:          "Succeeded",
+	deploy.Failed:             "Failed",
+	deploy.Rejected:           "Rejected",
+	deploy.LeaseExpired:       "Lease expired",
+	deploy.ManualIntervention: "Needs manual intervention",
+}
+
 func pendingReason(canary CanaryMachine) string {
 	if !canary.Opened || canary.JobState == "" {
 		return "The canary job is not open yet. Hub has not written a verdict."
 	}
-	return fmt.Sprintf("The canary job is %s. Hub has not written succeeded.", canary.JobState)
+	return fmt.Sprintf("The canary job is still in progress (%s). The Hub has not marked it succeeded.", JobStateWords(canary.JobState))
 }
 
 func stoppedReason(canary CanaryMachine) string {
 	switch canary.JobState {
 	case deploy.Failed:
-		return "The canary job is failed. Hub closed that reversible job as returned to the previous version. The next batch stays closed."
+		return "The canary job failed. The Hub closed that reversible job as returned to the previous version. The next batch stays closed."
 	case deploy.ManualIntervention:
-		return "The canary job is manual_intervention. There is no rollback evidence for that machine. The next batch stays closed."
+		return "The canary job needs manual intervention. There is no rollback evidence for that device. The next batch stays closed."
 	case deploy.Rejected:
-		return "The canary job is rejected. The machine did not apply the job. The next batch stays closed."
+		return "The device rejected the canary job and did not apply it. The next batch stays closed."
 	case deploy.LeaseExpired:
-		return "The canary job is lease_expired. The agent stopped reporting and the machine contents are unknown. The next batch stays closed."
+		return "The canary job's lease expired: the agent stopped reporting, so what is on the device is unknown. The next batch stays closed."
 	default:
-		return fmt.Sprintf("The canary job is %s. The next batch stays closed.", canary.JobState)
+		return fmt.Sprintf("The canary job stopped (%s). The next batch stays closed.", JobStateWords(canary.JobState))
 	}
 }
 
@@ -232,12 +254,12 @@ func readyReason(state string, pauseAfterCanary bool) string {
 	switch state {
 	case "running":
 		if pauseAfterCanary {
-			return "The canary job is succeeded. A later machine is still unopened. The Hub pauses this deployment after that verdict. Expansion waits for an explicit Continue."
+			return "The canary job succeeded. A later device is still waiting. The Hub pauses the deployment after that result, and expanding it waits for an explicit Continue."
 		}
-		return "The canary job is succeeded. A later machine is still unopened. This deployment was created before the canary hold, so the Hub driver still opens the next batch."
+		return "The canary job succeeded. A later device is still waiting. This deployment was created before the canary hold existed, so the Hub still opens the next batch on its own."
 	case "paused":
-		return "The canary job is succeeded and the deployment is paused. A later machine is still unopened. The next write is the existing Continue preview, then Continue from the UI, CLI, or rollout_expand."
+		return "The canary job succeeded and the deployment is paused. A later device is still waiting. To go on, preview Continue, then run Continue from the console, the CLI, or the MCP expand tool."
 	default:
-		return "The canary job is succeeded. A later machine is still unopened."
+		return "The canary job succeeded. A later device is still waiting."
 	}
 }

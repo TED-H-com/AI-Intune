@@ -25,7 +25,7 @@ func TestAssessCanaryPhases(t *testing.T) {
 	if got.Phase != CanaryPending || got.ExpandAllowed || got.Stopped || got.CanaryMachineID != "m-a" {
 		t.Fatalf("pending: %+v", got)
 	}
-	if !strings.Contains(got.Reason, "verifying") {
+	if !strings.Contains(got.Reason, "Verifying") {
 		t.Fatalf("pending reason: %s", got.Reason)
 	}
 
@@ -140,7 +140,7 @@ func TestAssessCanaryRollbackTextIsStable(t *testing.T) {
 		}
 	}
 	joined := strings.Join(got.Rollback, "\n")
-	for _, want := range []string{"Previous release deploys the version this channel ran before", "manual_intervention", "lease_expired", "rollout_expand", "promotion gate", "finish_work"} {
+	for _, want := range []string{"Previous release deploys the version this channel ran before", "Needs manual intervention", "Lease expired", "MCP expand tool", "promotion gate", "finished the work"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("rollback missing %q: %s", want, joined)
 		}

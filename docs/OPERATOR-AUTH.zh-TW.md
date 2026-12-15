@@ -568,7 +568,7 @@ producer 的工作單數，以及 registry 列與證據都保留這兩個固定�
    ledger，啟動 Hub 前釋放 writer lock，讓 Hub 自己取得 process-lifetime lock。Maintenance
    marker 跨過這段 handoff，直到 candidate 的六道驗收完成前都封住 HTTP mutation；明示 direct-DB
    break-glass 遇到 marker 則直接拒絕，不把它當作進場許可。
-6. 從已授權裝置確認首頁 top bar 顯示 login、device 與 `view,operate,admin`。
+6. 從已授權裝置確認首頁 top bar 顯示 login、device 與權限「檢視、操作、管理」。
 7. 用「有 TCP 8787 reachability、但缺 required app capability」的 test identity 做 403
    negative test；若正式 grant 同時擋 TCP，暫時建立只給 port、不給 app key 的測試 grant，
    驗完即移除。再測 cross-site write 不改 state。

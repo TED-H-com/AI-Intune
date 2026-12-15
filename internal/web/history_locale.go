@@ -49,11 +49,16 @@ func auditSource(addr string) displayText {
 	}
 }
 
-// changeKindIDs names the catalog label of the change kinds whose code needs
-// a gloss; every other kind is shown by its code.
+// changeKindIDs names the catalog label of every change kind the read
+// returns. A kind added later without a label is still shown by its code.
 var changeKindIDs = map[string]string{
-	operator.ChangeKindState:    "history.changes.kind.state",
-	operator.ChangeKindRegistry: "history.changes.kind.registry",
+	operator.ChangeKindState:      "history.changes.kind.state",
+	operator.ChangeKindRegistry:   "history.changes.kind.registry",
+	operator.ChangeKindIdentity:   "history.changes.kind.identity",
+	operator.ChangeKindCredential: "history.changes.kind.credential",
+	operator.ChangeKindCLITool:    "history.changes.kind.cli_tool",
+	operator.ChangeKindSystemd:    "history.changes.kind.systemd",
+	operator.ChangeKindOpenClaw:   "history.changes.kind.openclaw",
 }
 
 var changeSemanticsIDs = map[string]string{

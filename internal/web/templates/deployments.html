@@ -64,9 +64,9 @@
     <span class="sub mono dim full-id">{{.Summary.DeploymentID}}</span>
   </th>
   <td>{{.Summary.Channel}}</td><td>{{with .Version}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}}</td><td>{{$.Locale.T "deployments.revisions" .Summary.DesiredRevision .Summary.ControlRevision}}</td>
-  <td>{{.Summary.State}}{{with .Summary.BoundaryPause}}<div class="small">{{$.Locale.T "deployment.safety_gate" .Kind}}</div>{{end}}</td><td>{{.Summary.OpenedBatch}} / {{.Summary.TotalBatches}}</td>
+  <td>{{$.Locale.Text (deploymentStateText .Summary.State)}}{{with .Summary.BoundaryPause}}<div class="small">{{$.Locale.T "deployment.safety_gate" .Kind}}</div>{{end}}</td><td>{{.Summary.OpenedBatch}} / {{.Summary.TotalBatches}}</td>
   <td class="small">
-    {{range .JobCounts}}<a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" .Count .State}}">{{.Count}} {{.State}}</a><br>{{else}}<span class="dim">{{$.Locale.T "deployment.no_jobs"}}</span>{{end}}
+    {{range .JobCounts}}<a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" (jobCountText .State .Count)}}">{{$.Locale.Text (jobCountText .State .Count)}}</a><br>{{else}}<span class="dim">{{$.Locale.T "deployment.no_jobs"}}</span>{{end}}
   </td>
   <td><a href="/deployments/{{.Summary.DeploymentID}}?section=stuck#stuck" aria-label="{{$.Locale.T "deployments.stuck_link"}}">{{.Summary.Stuck}}</a></td><td>{{.Summary.Attempt}}</td>
 </tr>
