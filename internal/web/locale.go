@@ -163,6 +163,16 @@ func (v navigationLocaleView) Join(items []localizedText) (string, error) {
 	return list.render(v.locale)
 }
 
+// NoteGap goes between a phrase and the parenthesised note after it: a space
+// in English, and nothing in Chinese, where the full-width parenthesis
+// already carries its own space.
+func (v navigationLocaleView) NoteGap() string {
+	if v.locale == navigationLocaleTraditionalChinese {
+		return ""
+	}
+	return " "
+}
+
 // localizedList renders its items joined by the locale's list separator. An
 // item that is display text renders in the same locale; any other item is
 // data and renders as it is.

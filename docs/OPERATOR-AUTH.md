@@ -329,7 +329,7 @@ Neither action holds the plaintext credential. The credential never leaves the f
    the ledger. It releases the writer lock before it starts the Hub, so that the Hub takes its own process-lifetime lock. A maintenance
    marker spans this handoff and blocks HTTP mutations until the six acceptance checks of the candidate are complete. An explicit direct-DB
    break-glass that meets the marker refuses to run and does not treat the marker as permission to enter.
-6. From an authorized device, confirm that the top bar of the homepage shows the login, the device, and `view,operate,admin`.
+6. From an authorized device, confirm that the top bar of the homepage shows the login, the device, and the permissions View, Operate, Admin (檢視、操作、管理 in Traditional Chinese).
 7. Run a 403 negative test with a test identity that has TCP 8787 reachability but lacks the required app capability.
    If the production grant also blocks TCP, create a temporary test grant that gives the port but no app key,
    and remove it after the test. Then test that a cross-site write does not change state.

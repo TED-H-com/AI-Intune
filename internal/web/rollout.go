@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -560,12 +559,12 @@ func canaryReasonText(a rollout.CanaryAssessment, pauseAfterCanary bool) localiz
 		case deploy.LeaseExpired:
 			return localized("deployment.canary.reason.lease_expired")
 		}
-		return localized("deployment.canary.reason.stopped", a.CanaryJobState)
+		return localized("deployment.canary.reason.stopped", jobStateText(deploy.JobState(a.CanaryJobState)))
 	case rollout.CanaryPending:
 		if a.CanaryJobState == "" {
 			return localized("deployment.canary.reason.not_open")
 		}
-		return localized("deployment.canary.reason.pending", a.CanaryJobState)
+		return localized("deployment.canary.reason.pending", jobStateText(deploy.JobState(a.CanaryJobState)))
 	case rollout.CanaryExpandStopped:
 		return localized("deployment.canary.reason.expand_stopped")
 	case rollout.CanaryReadyToExpand:
@@ -687,23 +686,6 @@ func exclusionReason(reason string) localizedText {
 	}
 }
 
-func formatJobCounts(counts map[deploy.JobState]int) string {
-	var parts []string
-	// 已完成先講，讓 Hub 重啟後直接讀成「18 succeeded / 12 not_started」。
-	for _, state := range []deploy.JobState{
-		deploy.Succeeded, deploy.Failed, deploy.ManualIntervention, deploy.Rejected,
-		deploy.LeaseExpired, deploy.Running, deploy.Verifying, deploy.Claimed, deploy.NotStarted,
-	} {
-		if counts[state] > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", counts[state], state))
-		}
-	}
-	if len(parts) == 0 {
-		return "0 jobs"
-	}
-	return strings.Join(parts, " / ")
-}
-
 func hubRestartCount(events []store.HubEvent) int {
 	n := 0
 	for _, event := range events {
@@ -748,7 +730,7 @@ func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRo
 		isStuck := view.State == store.DeploymentPaused || view.Stuck > 0
 		if !isStuck {
 			rows = append(rows, deploymentHeadlineRow{DeploymentID: view.DeploymentID,
-				Text: localized("dashboard.deployments.running", view.Channel, id, formatJobCounts(view.Counts))})
+				Text: localized("dashboard.deployments.running", view.Channel, id, jobCountsText(view.Counts))})
 			continue
 		}
 		if view.BoundaryPause != nil {

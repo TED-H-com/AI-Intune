@@ -796,6 +796,13 @@ func (f *demoFleet) pages() []demoPage {
 			pages = append(pages, demoPage{"device-" + d.name, "/machines/" + f.machines[d.name], false})
 		}
 	}
+	// The running deployment's own page, so the dashboard, device list and
+	// deployment list link to it instead of back to the index.
+	views, err := f.st.RunningDeployments(time.Now().UTC())
+	if err != nil || len(views) != 1 {
+		f.t.Fatalf("running deployments: %d %v", len(views), err)
+	}
+	pages = append(pages, demoPage{"deployment", "/deployments/" + views[0].DeploymentID, false})
 	return pages
 }
 

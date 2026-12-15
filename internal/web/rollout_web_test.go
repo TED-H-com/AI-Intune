@@ -198,7 +198,7 @@ func TestDeploymentPagePutsStuckFirstAndFinishedDoesNotWashItGreen(t *testing.T)
 	if stuckAt < 0 || statusAt < 0 || stuckAt >= statusAt {
 		t.Fatalf("Stuck 沒排在狀態句之前：stuck=%d status=%d", stuckAt, statusAt)
 	}
-	for _, want := range []string{"終態未成功", "samplehub1", "failed", "finished，1 台 stuck"} {
+	for _, want := range []string{"終態未成功", "samplehub1", "failed", "已完成，1 台卡住"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("deployment 詳細頁缺少 %q", want)
 		}
@@ -325,7 +325,7 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	}
 	pausedPage := getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
 	for _, want := range []string{
-		"paused", "批次 1 失敗即停；後續批次沒有開始（沒有 auto-continue）",
+		"已暫停", "批次 1 失敗即停；後續批次沒有開始，也不會自動繼續",
 		"plain Continue 拒絕失敗批次", "skip failed batch",
 		`action="/deployments/` + d.DeploymentID + `/skip-failed-batch-preview"`,
 		`action="/deployments/` + d.DeploymentID + `/retry-preview"`,
@@ -544,7 +544,7 @@ func TestDeploymentHeadlineFourSituationsAndCapsMachineNames(t *testing.T) {
 		want string
 	}{
 		{"none", nil, "沒有部署在跑。"},
-		{"running", []store.DeploymentView{base}, "canary 部署 12345678 在跑：3 succeeded / 1 running。"},
+		{"running", []store.DeploymentView{base}, "canary 部署 12345678 在跑：3 張成功、1 張執行中。"},
 		{"paused", []store.DeploymentView{{Deployment: store.Deployment{DeploymentID: "abcdefghi", Channel: "stable", State: store.DeploymentPaused}, Stuck: 1, Targets: []store.DeploymentTarget{{DisplayName: "samplehub1", JobState: deploy.Rejected, StuckKind: "terminal_failure"}}}}, "部署卡住 —— stable abcdefgh：samplehub1 被拒絕，機器沒有改動（rejected）。"},
 		{"running-stuck", []store.DeploymentView{{Deployment: store.Deployment{DeploymentID: "fedcba987", Channel: "canary", State: store.DeploymentRunning}, Stuck: 1, Targets: []store.DeploymentTarget{{DisplayName: "sampleagent4", JobState: deploy.Running, StuckKind: "no_event"}}}}, "部署卡住 —— canary fedcba98：sampleagent4 15 分鐘沒事件（running）。"},
 	}
@@ -659,8 +659,8 @@ func TestDeploymentPageDistinguishesTerminalOutcomesAndKeepsRawTokens(t *testing
 		t.Error("retry 邀請句不得使用「重做」")
 	}
 	for _, want := range []string{
-		"manual-machine</a>：需要人介入，沒有回退證據（<span class=\"mono\">manual_intervention</span>",
-		"rejected-machine</a>：被拒絕，機器沒有改動（<span class=\"mono\">rejected</span>",
+		"manual-machine</a>：需要人介入，沒有回退證據（<code>manual_intervention</code>",
+		"rejected-machine</a>：被拒絕，機器沒有改動（<code>rejected</code>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("部署頁缺少終態文案或原始 token %q", want)

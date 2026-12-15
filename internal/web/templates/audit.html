@@ -94,9 +94,9 @@
     </td>
     <td class="mono small">{{if .Subject}}{{.Subject}}{{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}</td>
     <td class="small">{{if .Reason}}{{.Reason}}{{else}}<span class="dim">{{$t.T "history.audit.no_reason"}}</span>{{end}}
-      {{if .Detail}}<br><span class="dim small">{{.Detail}}</span>{{end}}
-      {{if .Issues}}<br><b>{{$t.T "history.audit.ledger_issues"}}</b> <span class="mono">{{range $i, $issue := .Issues}}{{if $i}}, {{end}}{{$issue}}{{end}}</span>{{end}}
-      {{if .AlteredFields}}<br><span class="dim">{{$t.T "history.audit.altered"}}<span class="mono">{{range $i, $field := .AlteredFields}}{{if $i}}, {{end}}{{$field}}{{end}}</span></span>{{end}}
+      {{if .Detail}}<br><code class="dim small">{{.Detail}}</code>{{end}}
+      {{if .Issues}}<br><b>{{$t.T "history.audit.ledger_issues"}}</b> {{range $i, $issue := .Issues}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$issue}}</code>{{end}}{{end}}
+      {{if .AlteredFields}}<br><span class="dim">{{$t.T "history.audit.altered"}}{{range $i, $field := .AlteredFields}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$field}}</code>{{end}}</span>{{end}}
     </td>
     <td class="small dim">
       {{if .IdempotencyKey}}{{$t.T "history.audit.key"}} <span class="mono">{{.IdempotencyKey}}</span>

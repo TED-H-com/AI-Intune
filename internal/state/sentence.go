@@ -119,7 +119,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayEventsMalformed:      "%s event stream has %d lines that cannot be parsed",
 
 	sayIdentityShared:    "More than one device uses the same identity",
-	sayIdentityConflict:  "Identity conflict: more than one device uses the same machine_id; both rows are kept",
+	sayIdentityConflict:  "Identity conflict: more than one device uses the same device ID; both rows are kept",
 	sayNeverCheckedIn:    "On the roster but has never checked in",
 	sayNeverReported:     "Never checked in; counted in the managed total",
 	sayUnreachable:       "Unreachable for %v (last check-in %s)",

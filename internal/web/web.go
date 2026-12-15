@@ -695,6 +695,7 @@ type accessView struct {
 	Device                 string
 	Subject                string
 	Permissions            string
+	PermissionLabels       []localizedText
 	CanView                bool
 	CanOperate             bool
 	CanAdmin               bool
@@ -714,9 +715,33 @@ func accessFromRequest(r *http.Request) accessView {
 		LocalSession:           principal.AuthMethod == operatorauth.AuthMethodLocalAccountSession,
 		Known:                  true, Login: principal.TailnetUserLogin, Device: principal.DeviceName,
 		Subject: principal.StableSubject(), Permissions: principal.PermissionLabel(),
-		CanView: principal.Has(operatorauth.View), CanOperate: principal.Has(operatorauth.Operate),
+		PermissionLabels: permissionLabels(principal),
+		CanView:          principal.Has(operatorauth.View), CanOperate: principal.Has(operatorauth.Operate),
 		CanAdmin: principal.Has(operatorauth.Admin),
 	}
+}
+
+// permissionLabels names each permission the principal holds, in the order
+// View, Operate, Admin. They are separate grants, not ranks, so the header
+// lists every one instead of naming a single role.
+func permissionLabels(principal operatorauth.Principal) []localizedText {
+	var labels []localizedText
+	for _, permission := range []struct {
+		grant operatorauth.Permission
+		id    string
+	}{
+		{operatorauth.View, "shell.permission.view"},
+		{operatorauth.Operate, "shell.permission.operate"},
+		{operatorauth.Admin, "shell.permission.admin"},
+	} {
+		if principal.Has(permission.grant) {
+			labels = append(labels, localized(permission.id))
+		}
+	}
+	if len(labels) == 0 {
+		labels = append(labels, localized("shell.permission.none"))
+	}
+	return labels
 }
 
 // dashboardStats 是總覽第一屏的 rollup。模板只呈現，不從敘述句反推數字。
@@ -1822,6 +1847,16 @@ var funcs = template.FuncMap{
 		return "Profile validation"
 	},
 	"readinessPaths": func() []string { return []string{"tailscale", "cloudflare", "jump_host", "direct"} },
+	// readinessPathLabelID names the label of an access path. The path is the
+	// stored value the form posts; the label is what the select shows.
+	"readinessPathLabelID": func(path string) string {
+		return map[string]string{
+			"tailscale":  "readiness.path.tailscale",
+			"cloudflare": "readiness.path.cloudflare",
+			"jump_host":  "readiness.path.jump_host",
+			"direct":     "readiness.path.direct",
+		}[path]
+	},
 	"diskItemIDs": func(items []diskreport.Item) string {
 		ids := []string{}
 		for _, i := range items {
@@ -2026,6 +2061,15 @@ var hubEventLabelIDs = map[string]string{
 	store.JobTimeout:                  "dashboard.hub_event.job_timeout",
 	store.HubDeploymentBoundaryPaused: "dashboard.hub_event.boundary_paused",
 	store.HubDeploymentAbandoned:      "dashboard.hub_event.abandoned",
+	store.HubStarted:                  "dashboard.hub_event.started",
+	store.HubStopping:                 "dashboard.hub_event.stopping",
+	store.HubReconcileSlow:            "dashboard.hub_event.reconcile_slow",
+	store.HubLoopStall:                "dashboard.hub_event.loop_stall",
+	store.HubClockJump:                "dashboard.hub_event.clock_jump",
+	store.HubDeploymentPaused:         "dashboard.hub_event.paused",
+	store.HubDeploymentCanaryHeld:     "dashboard.hub_event.canary_held",
+	store.HubDeploymentFinished:       "dashboard.hub_event.finished",
+	"error_issue_updated":             "dashboard.hub_event.error_issue",
 
 	store.HubDeploymentCreated:            "store.hub_event.created",
 	store.HubDeploymentRetried:            "store.hub_event.retried",

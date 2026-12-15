@@ -145,7 +145,7 @@
       <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "dashboard.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></span>
-      <span>{{$.Locale.Text (findingText .Finding)}}{{if .Advisory}} <span class="dim small">{{$.Locale.T "dashboard.findings.advisory"}}</span>{{end}}</span>
+      <span>{{$.Locale.Text (findingText .Finding)}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "dashboard.findings.advisory"}}</span>{{end}}</span>
     </li>
   {{else}}<li class="empty">{{.Locale.T "dashboard.findings.none"}}</li>{{end}}
   </ul>
@@ -299,7 +299,7 @@
   <p><a href="/audit">{{.Locale.T "dashboard.hub_events.audit"}} →</a></p>
   {{if .HubEvents}}
   <ul>
-    {{range .HubEvents}}<li><span class="mono dim">{{.At.Local.Format "01-02 15:04:05"}}</span> <span class="dim">{{with hubEventLabelID .Kind}}{{$.Locale.T .}}{{else}}{{.Kind}}{{end}}</span> {{if hasHan .Detail}}<span lang="zh-Hant">{{.Detail}}</span>{{else}}{{.Detail}}{{end}}</li>{{end}}
+    {{range .HubEvents}}<li><span class="mono dim">{{.At.Local.Format "01-02 15:04:05"}}</span> <span class="dim">{{with hubEventLabelID .Kind}}{{$.Locale.T .}}{{else}}<code>{{.Kind}}</code>{{end}}</span> {{if hasHan .Detail}}<span lang="zh-Hant">{{.Detail}}</span>{{else}}<code>{{.Detail}}</code>{{end}}</li>{{end}}
   </ul>
   {{else}}
   <span class="dim">{{.Locale.T "dashboard.hub_events.none"}}</span>

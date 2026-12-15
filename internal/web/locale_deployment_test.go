@@ -292,3 +292,21 @@ func mustTextOf(t *testing.T, text displayText, locale navigationLocale) string 
 	}
 	return value
 }
+
+// TestRolloutNamesJobStatesWithTheConsoleLabels keeps the job state words in
+// rollout's sentences equal to the console's English labels, so a canary
+// reason reads the same in the API and on the page.
+func TestRolloutNamesJobStatesWithTheConsoleLabels(t *testing.T) {
+	for state := range jobStateLabelIDs {
+		label, err := jobStateText(state).render(navigationLocaleEnglish)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rollout.JobStateWords(state); got != label {
+			t.Errorf("rollout names %q as %q, the console labels it %q", state, got, label)
+		}
+	}
+	if got := rollout.JobStateWords("future_state"); got != "future_state" {
+		t.Errorf("an unknown state reads %q, want its code", got)
+	}
+}

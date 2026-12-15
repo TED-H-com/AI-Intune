@@ -16,11 +16,11 @@
 <div class="panel">
   <h3>{{.Locale.T "deployment.stuck.terminal.heading" $v.TerminalStuck}}</h3>
   {{range $d.TerminalStuck}}
-    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}{{$.Locale.T (terminalOutcomeID .JobState)}}{{$.Locale.T "deployment.open"}}<span class="mono">{{.JobState}}</span>{{$.Locale.T "deployment.job_after"}}<a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>{{$.Locale.T "deployment.close"}}</p>
+    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}{{$.Locale.T (terminalOutcomeID .JobState)}}{{$.Locale.T "deployment.open"}}<code>{{.JobState}}</code>{{$.Locale.T "deployment.job_after"}}<a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>{{$.Locale.T "deployment.close"}}</p>
   {{else}}<p class="empty">{{.Locale.T "deployment.stuck.terminal.empty"}}</p>{{end}}
   <h3>{{.Locale.T "deployment.stuck.silent.heading" $v.SilentStuck}}</h3>
   {{range $d.SilentStuck}}
-    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}{{$.Locale.T "deployment.stuck.silent"}}{{$.Locale.T "deployment.open"}}<span class="mono">{{.JobState}}</span>{{$.Locale.T "deployment.job_after"}}<a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>{{$.Locale.T "deployment.close"}}</p>
+    <p><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>{{$.Locale.T "deployment.colon"}}{{$.Locale.T "deployment.stuck.silent"}}{{$.Locale.T "deployment.open"}}<code>{{.JobState}}</code>{{$.Locale.T "deployment.job_after"}}<a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a>{{$.Locale.T "deployment.close"}}</p>
   {{else}}<p class="empty">{{.Locale.T "deployment.stuck.silent.empty"}}</p>{{end}}
 </div>
 
@@ -36,7 +36,7 @@
 <h2>{{.Locale.T "deployment.counts.heading"}}</h2>
 <div class="panel">
   <p>
-    {{range $d.JobCounts}}<span class="job-count"><a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" .Count .State}}">{{.Count}} {{.State}}</a></span>{{else}}{{.Locale.T "deployment.no_jobs"}}{{end}}
+    {{range $d.JobCounts}}<span class="job-count"><a href="{{.Href}}" aria-label="{{$.Locale.T "deployment.job_count_link" (jobCountText .State .Count)}}">{{$.Locale.Text (jobCountText .State .Count)}}</a></span>{{else}}{{.Locale.T "deployment.no_jobs"}}{{end}}
     {{if gt $d.RestartCount 0}}{{.Locale.T "deployment.counts.restarts" $d.RestartCount}}{{end}}
   </p>
 </div>
@@ -55,7 +55,7 @@
 <tr>
   <th scope="row"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></th><td>{{.BatchNo}}</td>
   {{if .JobID}}
-    <td><a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a></td><td>{{.JobState}}</td><td>{{timeOrDash .TerminalAt}}</td>
+    <td><a class="mono" href="/jobs/{{.JobID}}" aria-label="{{$.Locale.T "deployment.job_label" .JobID}}" title="{{.JobID}}">{{short .JobID 8}}</a></td><td>{{$.Locale.Text (jobStateText .JobState)}}</td><td>{{timeOrDash .TerminalAt}}</td>
     <td><span class="{{independentVerdictClass .Independent}}" title="{{with independentVerdictLabelID .Independent}}{{$.Locale.T .}}{{else}}{{.Independent}}{{end}}">{{.Independent}}</span> <span class="small dim">{{$.Locale.T "deployment.independent.rows" .IndependentRows .IndependentLive}}</span></td>
   {{else}}
     <td>—</td><td>{{$.Locale.T "deployment.not_opened"}}</td><td>—</td><td>—</td>
@@ -79,7 +79,7 @@
   <dl class="facts">
     <dt>{{.Locale.T "deployment.canary.phase"}}</dt><dd class="mono">{{$d.Rollout.Phase}}</dd>
     <dt>{{.Locale.T "deployment.canary.device"}}</dt><dd>{{if $d.Rollout.CanaryDisplayName}}{{$d.Rollout.CanaryDisplayName}}{{else}}—{{end}}</dd>
-    <dt>{{.Locale.T "deployment.canary.hub_job"}}</dt><dd class="mono">{{if $d.Rollout.CanaryJobState}}{{$d.Rollout.CanaryJobState}}{{else}}{{.Locale.T "deployment.not_opened"}}{{end}}</dd>
+    <dt>{{.Locale.T "deployment.canary.hub_job"}}</dt><dd class="mono">{{if $d.Rollout.CanaryJobState}}{{.Locale.Text (jobStateText $d.Rollout.CanaryJobState)}}{{else}}{{.Locale.T "deployment.not_opened"}}{{end}}</dd>
     <dt>{{.Locale.T "deployment.cross_domain"}}</dt><dd class="mono">{{if $d.Rollout.CanaryIndependent}}{{$d.Rollout.CanaryIndependent}}{{else}}—{{end}}</dd>
     <dt>{{.Locale.T "deployment.canary.expand_allowed"}}</dt><dd>{{if $d.Rollout.ExpandAllowed}}{{.Locale.T "deployment.yes"}}{{else}}{{.Locale.T "deployment.no"}}{{end}}</dd>
   </dl>

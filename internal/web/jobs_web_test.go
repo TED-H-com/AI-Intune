@@ -234,7 +234,7 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 	body = getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
 		"passed", "第二個 producer 回報的規則全部通過",
-		"verified_at（verifier）", "received_at（Hub）",
+		"Verifier 回報：", "Hub 收到：",
 		"failure domain " + peerID, "state active", "與工作單相同",
 		"peer-verifier",
 	} {

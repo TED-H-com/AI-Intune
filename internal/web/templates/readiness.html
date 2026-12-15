@@ -12,7 +12,7 @@
 {{if .Facts.BackupLastSuccess}}<p>{{$L.T "readiness.backup_last_ok" (timeOrDash .Facts.BackupLastSuccess)}}</p>{{end}}
 {{if $.Manage}}<form method="post" action="/readiness" class="disk-form">
 <input type="hidden" name="machine" value="{{.MachineID}}">
-<label>{{$L.T "readiness.form.path"}}<select name="path"><option value="">{{$L.T "readiness.form.fleet_default"}}</option>{{ $path := .Config.Path }}{{range readinessPaths}}<option value="{{.}}" {{if eq . $path}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>{{$L.T "readiness.form.path"}}<select name="path"><option value="">{{$L.T "readiness.form.fleet_default"}}</option>{{ $path := .Config.Path }}{{range readinessPaths}}<option value="{{.}}" {{if eq . $path}}selected{{end}}>{{$L.T (readinessPathLabelID .)}}</option>{{end}}</select></label>
 <label>{{$L.T "readiness.form.sudoers"}}<input name="sudoers_path" value="{{.Config.SudoersPath}}" placeholder="{{$L.T "readiness.form.fleet_default"}}"></label>
 <label>{{$L.T "readiness.form.backup_unit"}}<input name="backup_unit" value="{{.Config.BackupUnit}}" placeholder="{{$L.T "readiness.form.fleet_default"}}"></label>
 <button>{{$L.T "readiness.form.save"}}</button></form>{{else}}<p>{{$L.T "readiness.ask_admin"}}</p>{{end}}
@@ -29,7 +29,7 @@
 <section class="panel"><h2>Fleet defaults</h2>
 {{if $v.Manage}}<form method="post" action="/readiness" class="disk-form">
 <input type="hidden" name="scope" value="fleet">
-<label>Access path<select name="path"><option value="">Choose an access path</option>{{range readinessPaths}}<option value="{{.}}" {{if eq . $v.Fleet.Path}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Access path<select name="path"><option value="">Choose an access path</option>{{range readinessPaths}}<option value="{{.}}" {{if eq . $v.Fleet.Path}}selected{{end}}>{{$.Locale.T (readinessPathLabelID .)}}</option>{{end}}</select></label>
 <label>Scoped sudoers drop-in<input name="sudoers_path" value="{{$v.Fleet.SudoersPath}}" placeholder="/etc/sudoers.d/agent-scoped"></label>
 <label>Backup user service unit<input name="backup_unit" value="{{$v.Fleet.BackupUnit}}" placeholder="backup.service"></label>
 <fieldset><legend>Expected CLIs</legend>{{range readinessCLIs}}<label><input type="checkbox" name="expected_clis" value="{{.}}" {{if readinessHasCLI $v.Fleet .}}checked{{end}}>{{.}}</label>{{end}}</fieldset>
@@ -37,6 +37,6 @@
 <label><input type="checkbox" name="auto_remediate" {{if $v.Fleet.AutoRemediateUserUnits}}checked{{end}}>Let agents turn on expected user timers and services that are installed but off</label>
 <p>On by default. Only listed expected user units can be turned on; an empty list does nothing. Eligible installed user units can be enabled or started at most once per hour. Missing units need installation.</p>
 <button>Save fleet defaults</button></form>
-{{else}}<p>Access path: {{$v.Fleet.Path}} · Scoped sudoers drop-in: {{$v.Fleet.SudoersPath}} · Backup: {{$v.Fleet.BackupUnit}}</p><p>Expected CLIs: {{range $v.Fleet.ExpectedCLIs}}{{.}} {{else}}claude codex grok agy{{end}}</p><p>Expected user timers and services: {{range $v.Fleet.ExpectedUserUnits}}{{.}} {{else}}None{{end}}</p><p>Turn on installed user units automatically: {{if $v.Fleet.AutoRemediateUserUnits}}On{{else}}Off{{end}}</p>{{end}}</section>
+{{else}}<p>Access path: {{with $v.Fleet.Path}}{{$.Locale.T (readinessPathLabelID .)}}{{end}} · Scoped sudoers drop-in: {{$v.Fleet.SudoersPath}} · Backup: {{$v.Fleet.BackupUnit}}</p><p>Expected CLIs: {{range $v.Fleet.ExpectedCLIs}}{{.}} {{else}}claude codex grok agy{{end}}</p><p>Expected user timers and services: {{range $v.Fleet.ExpectedUserUnits}}{{.}} {{else}}None{{end}}</p><p>Turn on installed user units automatically: {{if $v.Fleet.AutoRemediateUserUnits}}On{{else}}Off{{end}}</p>{{end}}</section>
 {{template "readiness-panel" .Readiness}}{{template "foot" .}}{{end}}
 {{define "readiness-group"}}<p><strong>{{.Name}}</strong> — {{range $i,$h := .Hosts}}{{if $i}}, {{end}}<a href="/readiness?machine={{$h.ID}}#readiness">{{$h.Name}}</a>{{end}}<br>{{.Action}}</p>{{end}}

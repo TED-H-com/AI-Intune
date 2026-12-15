@@ -13,7 +13,19 @@ import (
 )
 
 func init() {
-	funcs["jobStateText"] = jobStateText
+	// Job states reach templates both typed and as the plain string a rollout
+	// assessment carries; both name the same stored state.
+	funcs["jobStateText"] = func(state any) displayText {
+		switch v := state.(type) {
+		case deploy.JobState:
+			return jobStateText(v)
+		case string:
+			return jobStateText(deploy.JobState(v))
+		}
+		return verbatimText("")
+	}
+	funcs["jobCountText"] = jobCountText
+	funcs["deploymentStateText"] = deploymentStateText
 	funcs["jobLeaseText"] = jobLeaseText
 	funcs["jobPhaseLabelID"] = func(phase operator.JobEventPhase) string { return jobPhaseLabelIDs[phase] }
 	funcs["assignmentStateText"] = assignmentStateText
@@ -51,6 +63,67 @@ var jobStateLabelIDs = map[deploy.JobState]string{
 // shows as written.
 func jobStateText(state deploy.JobState) displayText {
 	if id, ok := jobStateLabelIDs[state]; ok {
+		return localized(id)
+	}
+	return verbatimText(state)
+}
+
+// jobCountIDs names the catalog phrase that counts jobs in each state, such
+// as "2 succeeded". The order is the order a summary lists them in: finished
+// work first, so a reader sees the outcome before what is still waiting.
+var jobCountIDs = []struct {
+	state deploy.JobState
+	id    string
+}{
+	{deploy.Succeeded, "jobs.count.succeeded"},
+	{deploy.Failed, "jobs.count.failed"},
+	{deploy.ManualIntervention, "jobs.count.manual_intervention"},
+	{deploy.Rejected, "jobs.count.rejected"},
+	{deploy.LeaseExpired, "jobs.count.lease_expired"},
+	{deploy.Running, "jobs.count.running"},
+	{deploy.Verifying, "jobs.count.verifying"},
+	{deploy.Claimed, "jobs.count.claimed"},
+	{deploy.NotStarted, "jobs.count.not_started"},
+}
+
+// jobCountText is n jobs in one state, such as "1 not started". A state the
+// catalog has no phrase for shows its label after the number.
+func jobCountText(state deploy.JobState, n int) displayText {
+	for _, c := range jobCountIDs {
+		if c.state == state {
+			return localized(c.id, n)
+		}
+	}
+	return localized("jobs.count.other", n, jobStateText(state))
+}
+
+// jobCountsText lists how many jobs are in each state, finished work first,
+// and says so when there are none.
+func jobCountsText(counts map[deploy.JobState]int) displayText {
+	var list localizedList
+	for _, c := range jobCountIDs {
+		if counts[c.state] > 0 {
+			list = append(list, jobCountText(c.state, counts[c.state]))
+		}
+	}
+	if len(list) == 0 {
+		return localized("jobs.count.none")
+	}
+	return list
+}
+
+// deploymentStateLabelIDs names the label of every deployment state. The
+// state is the stored code; the label is for display only.
+var deploymentStateLabelIDs = map[string]string{
+	store.DeploymentRunning:  "deployment.state.running",
+	store.DeploymentPaused:   "deployment.state.paused",
+	store.DeploymentFinished: "deployment.state.finished",
+}
+
+// deploymentStateText is a deployment state's label. A state the catalog has
+// no label for shows as written.
+func deploymentStateText(state string) displayText {
+	if id, ok := deploymentStateLabelIDs[state]; ok {
 		return localized(id)
 	}
 	return verbatimText(state)

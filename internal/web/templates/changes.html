@@ -29,7 +29,7 @@
   <fieldset class="choice-group">
     <legend class="field-label">{{$t.T "history.changes.kinds"}}</legend>
     <div class="choice-list">
-      {{range $p.Kinds}}<label class="small mono"><input type="checkbox" name="kind" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$t.Text .Label}}</label>{{end}}
+      {{range $p.Kinds}}<label class="small"><input type="checkbox" name="kind" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$t.Text .Label}}</label>{{end}}
     </div>
   </fieldset>
   <button type="submit">{{$t.T "history.apply_filters"}}</button>
@@ -42,9 +42,9 @@
   <div class="panel">
     <dl class="facts">
       <dt>{{$t.T "history.changes.window.window"}}</dt><dd><span class="mono">{{$p.Result.Window.From.UTC.Format "2006-01-02T15:04:05Z"}}</span> → <span class="mono">{{$p.Result.Window.To.UTC.Format "2006-01-02T15:04:05Z"}}</span> <span class="small dim">{{$p.Result.Window.Boundary}}</span></dd>
-      <dt>{{$t.T "history.changes.window.time_basis"}}</dt><dd><span class="mono">{{$p.Result.Window.TimeBasis}}</span>{{$t.T "history.changes.window.time_basis_note"}}</dd>
+      <dt>{{$t.T "history.changes.window.time_basis"}}</dt><dd><code>{{$p.Result.Window.TimeBasis}}</code>{{$t.T "history.changes.window.time_basis_note"}}</dd>
       <dt>{{$t.T "history.changes.window.evaluated"}}</dt><dd><span class="mono">{{$p.Result.EvaluatedAt.Local.Format "2006-01-02 15:04:05"}}</span></dd>
-      <dt>{{$t.T "history.changes.window.consistency"}}</dt><dd><span class="mono">{{$p.Result.Consistency}}</span></dd>
+      <dt>{{$t.T "history.changes.window.consistency"}}</dt><dd><code>{{$p.Result.Consistency}}</code></dd>
       <dt>{{$t.T "history.changes.window.ceilings"}}</dt><dd class="mono small">{{with $p.Result.CreationCeilings}}{{$t.T "history.changes.window.ceiling_values" .Observations .StateHistory .Registry .RegistryLifecycle .RetentionLog}}{{end}}</dd>
     </dl>
   </div>
@@ -72,7 +72,7 @@
     {{else}}
       <p class="st green">{{$t.T "history.changes.coverage.complete"}}</p>
     {{end}}
-    {{with $p.Result.Coverage}}<p class="small dim">{{$t.T "history.changes.coverage.observation_comparison"}}<span class="mono">{{.ObservationComparison}}</span>{{$t.T "history.changes.coverage.observation_history"}}<span class="mono">{{.ObservationHistory}}</span>{{$t.T "history.changes.coverage.registry_history"}}<span class="mono">{{.RegistryHistory}}</span>{{$t.T "history.changes.coverage.state_history"}}<span class="mono">{{.StateHistory}}</span>{{$t.T "history.changes.coverage.endpoint_delta"}}</p>{{end}}
+    {{with $p.Result.Coverage}}<p class="small dim">{{$t.T "history.changes.coverage.observation_comparison"}}<code>{{.ObservationComparison}}</code>{{$t.T "history.changes.coverage.observation_history"}}<code>{{.ObservationHistory}}</code>{{$t.T "history.changes.coverage.registry_history"}}<code>{{.RegistryHistory}}</code>{{$t.T "history.changes.coverage.state_history"}}<code>{{.StateHistory}}</code>{{$t.T "history.changes.coverage.endpoint_delta"}}</p>{{end}}
   </div>
 </section>
 
@@ -83,7 +83,7 @@
     <article class="panel record-panel" data-change-kind="{{.Item.Kind}}">
       <div class="record-head">
         <div>
-          <p class="record-title"><b>{{$t.Text .KindLabel}}</b> · <span class="mono">{{.Item.Subject}}</span></p>
+          <p class="record-title"><b>{{$t.Text .KindLabel}}</b> · <code>{{.Item.Subject}}</code></p>
           <p class="small record-subject">
             {{if .MachineHref}}<a href="{{.MachineHref}}">{{.Item.DisplayName}}</a> <span class="mono dim">{{.MachineID}}</span>
             {{else}}{{.Item.DisplayName}} <span class="dim">{{$t.T "history.changes.ledger.no_link"}}</span>{{end}}
@@ -110,10 +110,10 @@
         </div>
       </div>
 
-      {{if .Item.ChangedFields}}<p class="small"><b>{{$t.T "history.changes.ledger.changed_fields"}}</b> <span class="mono">{{range $i, $field := .Item.ChangedFields}}{{if $i}}, {{end}}{{$field}}{{end}}</span></p>{{end}}
-      {{if .Item.RedactedFields}}<p class="small dim"><b>{{$t.T "history.changes.ledger.redacted_fields"}}</b> <span class="mono">{{range $i, $field := .Item.RedactedFields}}{{if $i}}, {{end}}{{$field}}{{end}}</span></p>{{end}}
-      {{if .Item.Issues}}<p class="small st amber"><b>{{$t.T "history.changes.ledger.issues"}}</b> <span class="mono">{{range $i, $issue := .Item.Issues}}{{if $i}}, {{end}}{{$issue}}{{end}}</span></p>{{end}}
-      {{if .Item.AlteredFields}}<p class="small dim"><b>{{$t.T "history.changes.ledger.altered_fields"}}</b> <span class="mono">{{range $i, $field := .Item.AlteredFields}}{{if $i}}, {{end}}{{$field}}{{end}}</span></p>{{end}}
+      {{if .Item.ChangedFields}}<p class="small"><b>{{$t.T "history.changes.ledger.changed_fields"}}</b> {{range $i, $field := .Item.ChangedFields}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$field}}</code>{{end}}</p>{{end}}
+      {{if .Item.RedactedFields}}<p class="small dim"><b>{{$t.T "history.changes.ledger.redacted_fields"}}</b> {{range $i, $field := .Item.RedactedFields}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$field}}</code>{{end}}</p>{{end}}
+      {{if .Item.Issues}}<p class="small st amber"><b>{{$t.T "history.changes.ledger.issues"}}</b> {{range $i, $issue := .Item.Issues}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$issue}}</code>{{end}}</p>{{end}}
+      {{if .Item.AlteredFields}}<p class="small dim"><b>{{$t.T "history.changes.ledger.altered_fields"}}</b> {{range $i, $field := .Item.AlteredFields}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$field}}</code>{{end}}</p>{{end}}
     </article>
     {{end}}
   {{else}}

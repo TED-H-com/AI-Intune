@@ -206,7 +206,7 @@ func TestPromoteRequiresContinuousHealthyWorkloadEvidence(t *testing.T) {
 		})
 		decision := coverageDecision(t, f)
 		want := []string{
-			"samplehub1 cannot witness the canary: The workload observation ledger has a received_at later than the time of this check",
+			"samplehub1 cannot witness the canary: The workload observation ledger has a Hub receive time later than the time of this check",
 		}
 		if decision.Allowed {
 			t.Errorf("decision.Allowed=%t，預期 false：判決時刻之後才進帳本的收件被當成這次判決的 soak 證據，沒監看到的空窗被補綠，這一版會被開到 stable 全機隊。", decision.Allowed)
