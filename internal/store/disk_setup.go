@@ -153,7 +153,7 @@ func diskSetupJob(q operatorRowQuerier, machine string, req DiskSetupRequest) (m
 	if e := q.QueryRow(`SELECT os FROM machine_registry WHERE machine_id=?`, machine).Scan(&osName); e != nil && !errors.Is(e, sql.ErrNoRows) {
 		return model.DiskJob{}, e
 	}
-	if osName != "linux" {
+	if !linuxOS(osName) {
 		return model.DiskJob{}, operatorError(OperatorCodeDiskNotReady, "Disk setup requires a Linux machine.")
 	}
 	var raw string

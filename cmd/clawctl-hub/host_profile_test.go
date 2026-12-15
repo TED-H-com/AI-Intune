@@ -34,4 +34,13 @@ func TestCheckinDeliversLinuxHostProfileOnly(t *testing.T) {
 	if resp.HostProfile != nil || resp.HostProfileDigest != "" {
 		t.Fatal("profile delivered to non-Linux machine")
 	}
+	// A real Linux Agent enrolls with its os-release name, not the word linux.
+	m.OS = "Ubuntu 24.04.5 LTS"
+	if err = f.store.UpsertMachine(m); err != nil {
+		t.Fatal(err)
+	}
+	resp = settingCheckin(t, f, jobsTestNow.Add(3*time.Minute), "")
+	if resp.HostProfile == nil || resp.HostProfileDigest != digest {
+		t.Fatal("profile missing for a machine that reports Ubuntu 24.04.5 LTS", resp)
+	}
 }

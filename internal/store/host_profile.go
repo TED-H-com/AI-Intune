@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"time"
 )
 
@@ -57,7 +58,13 @@ func (s *Store) SaveHostProfile(p model.HostProfile, a AuditEntry) error {
 func (s *Store) LinuxMachine(id string) (bool, error) {
 	var os string
 	err := s.rdb.QueryRow(`SELECT COALESCE(os,'') FROM machine_registry WHERE machine_id=?`, id).Scan(&os)
-	return os == "linux", err
+	return linuxOS(os), err
+}
+
+// linuxOS reports whether a registry OS name is Linux. A Linux Agent enrolls
+// with its os-release name, such as "Ubuntu 24.04.5 LTS", not the word linux.
+func linuxOS(name string) bool {
+	return scriptcatalog.OSFamily(name) == "linux"
 }
 func (s *Store) FleetHostProfile(now time.Time) (FleetHostProfile, error) {
 	v := FleetHostProfile{Hosts: []HostProfileStatus{}}
@@ -72,22 +79,26 @@ func (s *Store) FleetHostProfile(now time.Time) (FleetHostProfile, error) {
 	}
 	// Select one observation per host inside the set query. The correlated
 	// lookup visits the small current projection, never the retained ledger.
-	rows, err := s.rdb.Query(`SELECT m.machine_id,m.display_name,o.payload,o.received_at,o.machine_type,o.profile_source
+	rows, err := s.rdb.Query(`SELECT m.machine_id,m.display_name,COALESCE(m.os,''),o.payload,o.received_at,o.machine_type,o.profile_source
  FROM machine_registry m
  LEFT JOIN observed_latest o ON o.machine_id=m.machine_id AND o.kind='host_profile_apply'
  AND o.subject=(SELECT x.subject FROM observed_latest x
    WHERE x.machine_id=m.machine_id AND x.kind='host_profile_apply'
    ORDER BY x.received_at DESC,x.measured_at DESC,x.observation_sequence DESC LIMIT 1)
- WHERE m.os='linux' ORDER BY m.display_name,m.machine_id`)
+ ORDER BY m.display_name,m.machine_id`)
 	if err != nil {
 		return v, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var host HostProfileStatus
+		var osName string
 		var payload, received, machineType, profileSource sql.NullString
-		if err = rows.Scan(&host.MachineID, &host.DisplayName, &payload, &received, &machineType, &profileSource); err != nil {
+		if err = rows.Scan(&host.MachineID, &host.DisplayName, &osName, &payload, &received, &machineType, &profileSource); err != nil {
 			return v, err
+		}
+		if !linuxOS(osName) {
+			continue
 		}
 		v.Hosts = append(v.Hosts, host)
 		h := &v.Hosts[len(v.Hosts)-1]
