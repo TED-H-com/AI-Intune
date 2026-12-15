@@ -226,7 +226,8 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 		action == AuditMaintenanceProfile || action == AuditMaintenanceDryRun ||
 		action == AuditMaintenanceCanary || action == AuditMaintenanceContinue ||
 		action == AuditMaintenanceAbandon ||
-		action == AuditAgentCredentialRotate || action == AuditAgentCredentialRevoke
+		action == AuditAgentCredentialRotate || action == AuditAgentCredentialRevoke ||
+		action == AuditPackageRemoval
 }
 
 // auditMaxReason 是理由的長度上限。

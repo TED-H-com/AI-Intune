@@ -61,6 +61,21 @@ fetch official artifacts
 
 For Hermes, fetch and publish `hermes-agent`, publish a profile that contains it, and assign it. OpenClaw and Hermes are mutually exclusive primary runtimes. Assigning one stops and disables the other, keeps the selection across reboots, and verifies the live service and the exact runtime identity. If verification fails, the Agent restores the previous runtime. [APP-CATALOG.md](APP-CATALOG.md) describes manifests, profiles, and the execution graph.
 
+## Remove an app AI-Intune installed
+
+A device page lists **Apps AI-Intune installed**: what the Agent last measured in the folders where AI-Intune installs apps. Each installed app has a **Review removing** button. The review lists every device in the scope and what removal would do there: remove AI-Intune's copy, record that it is already gone, or change nothing and say why (for example the device is monitor only, another assigned app needs it, or a job for it is still running). Nothing changes until you confirm with a reason.
+
+Removal deletes only AI-Intune's own folder for the app, `~/.local/share/clawctl/<app>`. A copy installed some other way is never touched: the review changes nothing on a device whose command on the path is that other copy. Sign-in state, tokens and settings stay. The install report shows **Removal requested** until the Agent reports the app gone, then **Removed**.
+
+From the CLI, preview first and then confirm:
+
+```bash
+clawctl-hub catalog remove claude-code --machine MACHINE_ID --preview
+clawctl-hub catalog remove claude-code --machine MACHINE_ID --reason "moving to another tool"
+```
+
+`--channel NAME` removes the app from every device in a channel. Removal needs an admin and is not available to service tokens.
+
 ## Review updates before a deployment
 
 **Updates** shows each deployment channel, canary and stable, with its machines, its latest deployment, and what deploying each fetched artifact would reach: how many machines, conflicts, missing packages, machines with an unknown Node runtime, batches, and anything that blocks it. It only reads. You start the deployment from **Deployments**.

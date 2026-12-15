@@ -1,0 +1,106 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"runtime"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+)
+
+// packageRemovalExecutor removes the copy of a package that AI-Intune
+// installed under ~/.local/share/clawctl/<id>. It never touches anything
+// outside that managed root: sign-in state, OAuth tokens, API keys and
+// settings stay where the user put them.
+//
+// Its evidence is only that the managed root is gone. The Hub counts the
+// device as removed when a later observation measures the same root absent.
+type packageRemovalExecutor struct {
+	home     string
+	targetOS string
+	now      func() time.Time
+}
+
+func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.Getenv("HOME")
+	}
+	return packageRemovalExecutor{home: home, targetOS: runtime.GOOS, now: now}
+}
+
+func (e packageRemovalExecutor) Run(_ context.Context, job model.JobResponse) ([]model.JobVerificationRequest, error) {
+	spec, err := e.gate(job)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now
+	if e.now != nil {
+		now = e.now
+	}
+	root := managedinstall.Root(e.home, spec.PackageID)
+	evidence := model.JobVerificationRequest{
+		RuleID:  model.PackageRemovalVerificationRuleID,
+		Command: model.PackageRemovalVerificationCommand(root),
+	}
+	if _, err := managedinstall.Remove(e.home, spec.PackageID, spec.TargetOS); err != nil {
+		evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
+		evidence.VerifiedAt = now().UTC()
+		return []model.JobVerificationRequest{evidence}, nil
+	}
+	measured := managedinstall.Inspect(e.home, spec.PackageID, spec.TargetOS)
+	evidence.VerifiedAt = now().UTC()
+	switch {
+	case measured.Error != "":
+		evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(measured.Error)
+	case measured.Present:
+		evidence.ExitCode, evidence.StderrExcerpt = 1, "the managed root is still present"
+	default:
+		evidence.StdoutExcerpt, evidence.Passed = model.PackageRemovalVerificationStdout, true
+	}
+	return []model.JobVerificationRequest{evidence}, nil
+}
+
+// gate accepts only the v1 spec for a package this Agent can remove here,
+// on the job resource the install of that package uses.
+func (e packageRemovalExecutor) gate(job model.JobResponse) (model.PackageRemovalSpec, error) {
+	var spec model.PackageRemovalSpec
+	decoder := json.NewDecoder(bytes.NewReader(job.Spec))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&spec); err != nil {
+		return spec, rejectPrecondition("package removal spec is not a valid v1 document: " + err.Error())
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return spec, rejectPrecondition("package removal spec contains trailing data")
+	}
+	if spec.Kind != model.PackageRemovalJobKind || spec.SchemaVersion != model.PackageRemovalSpecSchemaVersion {
+		return spec, rejectPrecondition("package removal accepts only the v1 spec")
+	}
+	contract, ok := agentadapter.ContractForPackage(spec.PackageID)
+	if !ok || job.ResourceKind != contract.ExecutorKind || job.ResourceID != spec.PackageID {
+		return spec, rejectPrecondition("package removal job resource does not match its package")
+	}
+	if spec.TargetOS != e.targetOS {
+		return spec, rejectPrecondition("package removal target does not match this system")
+	}
+	if !agentadapter.RemovalSupported(spec.PackageID, spec.TargetOS) {
+		return spec, rejectPrecondition("removing " + spec.PackageID + " is not supported on " + spec.TargetOS)
+	}
+	return spec, nil
+}
+
+func truncateRemovalDetail(detail string) string {
+	const limit = 512
+	if len(detail) <= limit {
+		return detail
+	}
+	return detail[:limit]
+}

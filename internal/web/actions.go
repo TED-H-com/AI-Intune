@@ -156,7 +156,8 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	patterns = append(patterns, "POST /apps/profiles/default-preview", "POST /apps/profiles/default")
 	mux.HandleFunc("POST /apps/profiles/default-preview", s.previewDefaultProfiles)
 	mux.HandleFunc("POST /apps/profiles/default", s.applyDefaultProfiles)
-	return append(patterns, s.agentCredentialRoutes(mux)...)
+	patterns = append(patterns, s.agentCredentialRoutes(mux)...)
+	return append(patterns, s.packageRemovalRoutes(mux)...)
 }
 
 func (s *Server) previewMachineNotes(w http.ResponseWriter, r *http.Request) {

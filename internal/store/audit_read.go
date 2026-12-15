@@ -79,6 +79,7 @@ var allAuditActions = [...]AuditAction{
 	AuditMaintenanceContinue,
 	AuditMaintenanceAbandon,
 	AuditAgentCredentialRotate, AuditAgentCredentialRevoke, AuditAgentCredentialIssue, AuditAgentCredentialSwitch,
+	AuditPackageRemoval,
 	AuditOperatorDenied,
 	AuditUsagePolicyApply, AuditDiskPolicyPreview, AuditDiskPolicyApply, AuditOpsApproval,
 	AuditHubUserCreated, AuditHubUserDisabled, AuditHubUserEnabled, AuditHubUserRenamed, AuditHubUserEmailChanged,

@@ -68,6 +68,11 @@ const (
 	KindCredential = "credential"
 	KindCLITool    = "cli_tool"
 	KindBAT        = "bat"
+	// KindManagedPackage is the Agent's measurement of AI-Intune's own copy
+	// of a package (its managed root). Subject is the package ID. It is what
+	// proves a removal; it is never suppressed when unchanged, so its
+	// received_at always says when the Hub last saw the root.
+	KindManagedPackage = "managed_package"
 
 	SourceAgentMeasurement = "agent_measurement"
 	SourceTaskEvent        = "task_event"
@@ -1811,6 +1816,16 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 	if err := recordCredentialRotationCapabilityTx(tx, machineID, c); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
+		machineID, fmtTime(c.SentAt), model.PackageRemovalCapability); err != nil {
+		return fmt.Errorf("store: replace package removal capability: %w", err)
+	}
+	if c.PackageRemovalV1 {
+		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
+			machineID, fmtTime(c.SentAt), model.PackageRemovalCapability); err != nil {
+			return fmt.Errorf("store: record package removal capability: %w", err)
+		}
+	}
 	if c.MaintenanceDiskCleanV1 {
 		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities
 		 (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
@@ -2012,6 +2027,11 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 	}
 	for _, t := range b.CLITools {
 		if err := put(KindCLITool, t.Name, t); err != nil {
+			return err
+		}
+	}
+	for _, m := range managedPackageObservations(b.ManagedPackages) {
+		if err := put(KindManagedPackage, m.PackageID, m); err != nil {
 			return err
 		}
 	}

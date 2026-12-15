@@ -135,12 +135,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 358 || len(operatorRoutePolicies) != 358 {
-		t.Fatalf("operator registered=%d policies=%d, want 358/358",
+	if len(operatorRegistered) != 362 || len(operatorRoutePolicies) != 362 {
+		t.Fatalf("operator registered=%d policies=%d, want 362/362",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 398 {
-		t.Fatalf("all registered routes=%d, 預期 398", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 402 {
+		t.Fatalf("all registered routes=%d, want 402", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 134 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 190 {
-		t.Fatalf("permission counts=%v, want view=134 operate=34 admin=190", counts)
+	if counts[operatorauth.View] != 134 || counts[operatorauth.Operate] != 34 || counts[operatorauth.Admin] != 194 {
+		t.Fatalf("permission counts=%v, want view=134 operate=34 admin=194", counts)
 	}
-	if representations[operatorJSON] != 169 || representations[operatorHTML] != 188 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=169 HTML=188 plain=1", representations)
+	if representations[operatorJSON] != 171 || representations[operatorHTML] != 190 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=171 HTML=190 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 357 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=357 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 361 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=361 terminal=1", profiles)
 	}
 }
 
@@ -492,6 +492,8 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /machines/{id}/credential-rotations", "/machines/machine-1/credential-rotations", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /machines/{id}/credential-revocation-preview", "/machines/machine-1/credential-revocation-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /machines/{id}/credential-revocations", "/machines/machine-1/credential-revocations", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /apps/packages/{id}/removal-preview", "/apps/packages/claude-code/removal-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /apps/packages/{id}/removals", "/apps/packages/claude-code/removals", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /settings/tailnet/peer-ignore-preview", "/settings/tailnet/peer-ignore-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /settings/tailnet/peer-ignores", "/settings/tailnet/peer-ignores", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /tenant/maintenance/retention/prune-preview", "/tenant/maintenance/retention/prune-preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -510,6 +512,8 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/machines/{id}/credential-rotations", "/v1/operator/machines/machine-1/credential-rotations", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/machines/{id}/credential-revocation-preview", "/v1/operator/machines/machine-1/credential-revocation-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/machines/{id}/credential-revocations", "/v1/operator/machines/machine-1/credential-revocations", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/packages/{id}/removal-preview", "/v1/operator/packages/claude-code/removal-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/packages/{id}/removals", "/v1/operator/packages/claude-code/removals", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/verifiers/preview", "/v1/operator/verifiers/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/verifiers", "/v1/operator/verifiers", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/verifiers", "/v1/operator/verifiers", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},

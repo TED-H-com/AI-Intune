@@ -1,0 +1,156 @@
+package managedinstall
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// installFixture lays out what an executor leaves behind: a release with the
+// artifact marker, a current link to it, and a sealed bin directory.
+func installFixture(t *testing.T, home, packageID string) string {
+	t.Helper()
+	root := Root(home, packageID)
+	release := filepath.Join(root, "releases", "1.2.3")
+	bin := filepath.Join(release, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(release, ArtifactMarker), []byte("sha256:abc\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "tool"), []byte("#!/bin/sh\n"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(bin, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	// The test directory is removed after the test; a sealed directory left by
+	// a test that does not remove it would stop that removal for a user who is
+	// not root. The directory may already be gone.
+	t.Cleanup(func() { _ = os.Chmod(bin, 0o755) })
+	if err := os.Symlink(release, filepath.Join(root, "current")); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func writeFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInspectMeasuresManagedRoot(t *testing.T) {
+	home := t.TempDir()
+	if got := Inspect(home, "claude-code", "linux"); got.Present || got.Error != "" || got.Root != Root(home, "claude-code") {
+		t.Fatalf("empty home = %+v; want absent with no error", got)
+	}
+	installFixture(t, home, "claude-code")
+	got := Inspect(home, "claude-code", "linux")
+	if !got.Present || got.Current != "1.2.3" || got.Releases != 1 || got.Error != "" {
+		t.Fatalf("installed = %+v; want present, current 1.2.3, one release", got)
+	}
+	if got := Inspect(home, "node-runtime", "linux"); got.Present || got.Error == "" {
+		t.Fatalf("node-runtime = %+v; want an error, removal is not supported", got)
+	}
+}
+
+func TestRemoveDeletesOnlyTheManagedRoot(t *testing.T) {
+	home := t.TempDir()
+	root := installFixture(t, home, "antigravity")
+	installFixture(t, home, "codex")
+	token := filepath.Join(home, ".gemini", "oauth_creds.json")
+	writeFile(t, token, "{}")
+	outside := filepath.Join(home, "elsewhere", "keep.txt")
+	writeFile(t, outside, "keep")
+	// A link inside the managed root that points out of it must be removed as
+	// a link, never followed.
+	if err := os.Symlink(filepath.Dir(outside), filepath.Join(root, "releases", "1.2.3", "linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := Remove(home, "antigravity", "linux")
+	if err != nil || !removed {
+		t.Fatalf("Remove = %v, %v; want true, nil", removed, err)
+	}
+	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("managed root still exists: %v", err)
+	}
+	for _, kept := range []string{token, outside, Root(home, "codex")} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatalf("%s was touched: %v", kept, err)
+		}
+	}
+	if got := Inspect(home, "antigravity", "linux"); got.Present || got.Error != "" {
+		t.Fatalf("after removal = %+v; want absent", got)
+	}
+	removed, err = Remove(home, "antigravity", "linux")
+	if err != nil || removed {
+		t.Fatalf("second Remove = %v, %v; want false, nil", removed, err)
+	}
+}
+
+func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
+	t.Run("root is a link", func(t *testing.T) {
+		home := t.TempDir()
+		target := filepath.Join(home, "user-data")
+		writeFile(t, filepath.Join(target, "releases", "x"), "keep")
+		if err := os.MkdirAll(filepath.Dir(Root(home, "grok")), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, Root(home, "grok")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Remove(home, "grok", "linux"); err == nil {
+			t.Fatal("Remove followed a linked managed root")
+		}
+		if _, err := os.Stat(filepath.Join(target, "releases", "x")); err != nil {
+			t.Fatalf("link target was touched: %v", err)
+		}
+	})
+	t.Run("parent is a link", func(t *testing.T) {
+		home := t.TempDir()
+		real := filepath.Join(home, "other")
+		writeFile(t, filepath.Join(real, "grok", "releases", "x"), "keep")
+		if err := os.MkdirAll(filepath.Join(home, ".local", "share"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(home, ".local", "share", "clawctl")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Remove(home, "grok", "linux"); err == nil {
+			t.Fatal("Remove followed a linked parent directory")
+		}
+		if got := Inspect(home, "grok", "linux"); got.Error == "" {
+			t.Fatalf("Inspect = %+v; want an error for the linked parent", got)
+		}
+		if _, err := os.Stat(filepath.Join(real, "grok", "releases", "x")); err != nil {
+			t.Fatalf("link target was touched: %v", err)
+		}
+	})
+	t.Run("no releases directory", func(t *testing.T) {
+		home := t.TempDir()
+		writeFile(t, filepath.Join(Root(home, "codex"), "notes.txt"), "keep")
+		if _, err := Remove(home, "codex", "linux"); err == nil {
+			t.Fatal("Remove deleted a directory without a releases directory")
+		}
+	})
+	t.Run("unsupported package or system", func(t *testing.T) {
+		home := t.TempDir()
+		installFixture(t, home, "claude-code")
+		for _, c := range []struct{ id, goos string }{{"node-runtime", "linux"}, {"openclaw", "linux"}, {"claude-code", "darwin"}} {
+			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) {
+				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable", c.id, c.goos, err)
+			}
+		}
+		if _, err := Remove("relative/home", "claude-code", "linux"); err == nil {
+			t.Fatal("Remove accepted a relative home")
+		}
+	})
+}

@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 392 production operations
+## Baseline of 396 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 358 operator
-operations. Of the operator operations, 169 are operator JSON and 189 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=134`, `operate=34` and `admin=190`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 392-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation,
+This count is by HTTP method and route: 34 non-operator operations and 362 operator
+operations. Of the operator operations, 171 are operator JSON and 191 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=134`, `operate=34` and `admin=194`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 396-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (358)
+### Operator HTML/BFF and JSON (362)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -494,6 +494,10 @@ domain service is in `internal/operator/`.
 | 390 | `POST /machines/{id}/credential-rotations` | HTML form | Yes | `admin`; carries the preview digest and request key; redirects to the machine's credential panel |
 | 391 | `POST /machines/{id}/credential-revocation-preview` | HTML form | Yes, preview | `admin`; required reason; review page asks for the display name |
 | 392 | `POST /machines/{id}/credential-revocations` | HTML form | Yes | `admin`; typed display name, digest and request key; the machine page then shows "Credential revoked" |
+| 393 | `POST /v1/operator/packages/{id}/removal-preview` | JSON | Yes, preview | `admin`, human only; `{scope_type, scope_id}` for one device or one channel; each device reads remove, already gone or refused with the reason; digest binds every decision |
+| 394 | `POST /v1/operator/packages/{id}/removals` | JSON | Yes | `admin`, human only; reason, digest and Idempotency-Key; each device with AI-Intune's copy gets a removal job, done only when its next measurement no longer finds the copy |
+| 395 | `POST /apps/packages/{id}/removal-preview` | HTML form | Yes, preview | `admin`; required reason; review page lists each device's outcome in the page's language |
+| 396 | `POST /apps/packages/{id}/removals` | HTML form | Yes | `admin`; digest and request key; redirects to the device page or the install report |
 
 ## Workload / submenu parity matrix
 

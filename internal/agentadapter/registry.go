@@ -20,8 +20,10 @@ const (
 )
 
 type Contract struct {
-	Adapter                  appcatalog.Adapter
-	PackageID                string
+	Adapter   appcatalog.Adapter
+	PackageID string
+	// Title is the product name, the same in every language.
+	Title                    string
 	PackageKind              appcatalog.PackageKind
 	ExecutorKind             string
 	RequiresMeasuredEvidence bool
@@ -29,12 +31,16 @@ type Contract struct {
 	// ProbeTool is the command name a probe observation uses for this package.
 	// Empty means observations of this package are not joined by tool name.
 	ProbeTool string
+	// RemovalOS lists the operating systems where the Agent can remove the
+	// copy of this package that AI-Intune installed. Empty means removal is
+	// not supported for this package.
+	RemovalOS []string
 }
 
 var registered = []Contract{
 	{
 		Adapter:   appcatalog.Adapter{Name: "node-runtime", Version: 1},
-		PackageID: "node-runtime", PackageKind: appcatalog.KindRuntime,
+		PackageID: "node-runtime", Title: "Node runtime", PackageKind: appcatalog.KindRuntime,
 		ExecutorKind: ExecutorKindNodeRuntime, RequiresMeasuredEvidence: true,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
@@ -47,7 +53,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "openclaw", Version: 1},
-		PackageID: "openclaw", PackageKind: appcatalog.KindApp,
+		PackageID: "openclaw", Title: "OpenClaw", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindOpenClaw, RequiresMeasuredEvidence: false,
 		ProbeTool: "openclaw",
 		Platforms: []appcatalog.Platform{
@@ -57,7 +63,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "hermes-agent", Version: 1},
-		PackageID: "hermes-agent", PackageKind: appcatalog.KindApp,
+		PackageID: "hermes-agent", Title: "Hermes Agent", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindHermes, RequiresMeasuredEvidence: false,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
@@ -66,9 +72,10 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "claude-code", Version: 1},
-		PackageID: "claude-code", PackageKind: appcatalog.KindApp,
+		PackageID: "claude-code", Title: "Claude Code", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindClaudeCode, RequiresMeasuredEvidence: true,
 		ProbeTool: "claude",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -80,9 +87,10 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "codex", Version: 1},
-		PackageID: "codex", PackageKind: appcatalog.KindApp,
+		PackageID: "codex", Title: "Codex", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindCodex, RequiresMeasuredEvidence: true,
 		ProbeTool: "codex",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -94,9 +102,10 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "grok", Version: 1},
-		PackageID: "grok", PackageKind: appcatalog.KindApp,
+		PackageID: "grok", Title: "Grok", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindGrok, RequiresMeasuredEvidence: true,
 		ProbeTool: "grok",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -108,7 +117,7 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "bat-server", Version: 1},
-		PackageID: "bat-server", PackageKind: appcatalog.KindApp,
+		PackageID: "bat-server", Title: "BAT Server", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindBATServer, RequiresMeasuredEvidence: true,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
@@ -117,9 +126,10 @@ var registered = []Contract{
 	},
 	{
 		Adapter:   appcatalog.Adapter{Name: "antigravity", Version: 1},
-		PackageID: "antigravity", PackageKind: appcatalog.KindApp,
+		PackageID: "antigravity", Title: "Antigravity", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindAntigravity, RequiresMeasuredEvidence: true,
 		ProbeTool: "agy",
+		RemovalOS: []string{"linux"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -136,8 +146,48 @@ func Contracts() []Contract {
 	for i, contract := range registered {
 		result[i] = contract
 		result[i].Platforms = append([]appcatalog.Platform{}, contract.Platforms...)
+		result[i].RemovalOS = append([]string(nil), contract.RemovalOS...)
 	}
 	return result
+}
+
+// ContractForPackage returns the contract whose package ID is packageID.
+func ContractForPackage(packageID string) (Contract, bool) {
+	for _, contract := range registered {
+		if contract.PackageID == packageID {
+			contract.Platforms = append([]appcatalog.Platform{}, contract.Platforms...)
+			contract.RemovalOS = append([]string(nil), contract.RemovalOS...)
+			return contract, true
+		}
+	}
+	return Contract{}, false
+}
+
+// RemovalSupported says whether the Agent can remove packageID's managed copy
+// on goos.
+func RemovalSupported(packageID, goos string) bool {
+	contract, ok := ContractForPackage(packageID)
+	if !ok {
+		return false
+	}
+	for _, supported := range contract.RemovalOS {
+		if supported == goos {
+			return true
+		}
+	}
+	return false
+}
+
+// RemovablePackages lists, in registry order, the packages whose managed copy
+// the Agent can remove on at least one operating system.
+func RemovablePackages() []string {
+	var out []string
+	for _, contract := range registered {
+		if len(contract.RemovalOS) > 0 {
+			out = append(out, contract.PackageID)
+		}
+	}
+	return out
 }
 
 func Lookup(adapter appcatalog.Adapter) (Contract, bool) {

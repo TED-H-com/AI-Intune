@@ -1,0 +1,320 @@
+package store
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+)
+
+const removalTestRoot = "/home/example-user/.local/share/clawctl/claude-code"
+
+// removalFixture is one managed Linux device whose Agent can remove apps and
+// whose last report measured AI-Intune's copy of Claude Code.
+func removalFixture(t *testing.T) (*Store, *time.Time) {
+	t.Helper()
+	s := newDeployTestStore(t)
+	clock := deployTestNow
+	s.nowFn = func() time.Time { return clock }
+	registerDeployMachine(t, s, "dev-1")
+	if _, err := s.DB().Exec(`UPDATE machine_registry SET os='Ubuntu 24.04.1 LTS' WHERE machine_id='dev-1'`); err != nil {
+		t.Fatal(err)
+	}
+	recordRemovalCheckin(t, s, "dev-1", clock, true)
+	recordManaged(t, s, "dev-1", clock, model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot,
+		Present: true, Current: "2.1.278", Releases: 1}, &model.CLITool{Name: "claude", Present: true, OnPath: true,
+		Path: removalTestRoot + "/current/bin/claude", RealPath: removalTestRoot + "/releases/2.1.278/bin/claude"})
+	return s, &clock
+}
+
+func recordRemovalCheckin(t *testing.T, s *Store, machineID string, at time.Time, supports bool) {
+	t.Helper()
+	uptime := int64(60)
+	if err := s.RecordCheckin(machineID, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: at, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: supports,
+	}, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func recordManaged(t *testing.T, s *Store, machineID string, at time.Time, m model.ManagedPackage, tool *model.CLITool) {
+	t.Helper()
+	batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+		ManagedPackages: []model.ManagedPackage{m}}
+	if tool != nil {
+		batch.CLITools = []model.CLITool{*tool}
+	}
+	if err := s.RecordObservation(machineID, batch, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func removalRequest(preview OperatorPackageRemovalPreview, key string) OperatorPackageRemovalRequest {
+	return OperatorPackageRemovalRequest{
+		PackageID: preview.PackageID, ScopeType: preview.ScopeType, ScopeID: preview.ScopeID,
+		PreviewDigest: preview.PreviewDigest, Reason: "the team moved to another tool",
+		IdempotencyKey: key, RequestDigest: "sha256:" + sha256Hex(key+preview.PreviewDigest),
+		Audit: AuditEntry{SourceAddr: "100.64.0.20", AuthSubject: "tailscale-user:20", SourceKind: "operator-api"},
+	}
+}
+
+func requireOperatorCode(t *testing.T, err error, code string) {
+	t.Helper()
+	var refusal *OperatorRequestError
+	if !errors.As(err, &refusal) || refusal.Code != code {
+		t.Fatalf("error = %v, want operator code %s", err, code)
+	}
+}
+
+// TestPackageRemovalRemovesOnlyAfterTheHubMeasuresItGone walks one removal
+// end to end: preview, refused confirmations, the apply, a replay, the job's
+// evidence gate, and the later measurement that shows the copy gone.
+func TestPackageRemovalRemovesOnlyAfterTheHubMeasuresItGone(t *testing.T) {
+	s, clock := removalFixture(t)
+
+	preview, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Removing != 1 || preview.Refused != 0 || len(preview.Devices) != 1 ||
+		preview.Devices[0].Outcome != PackageRemovalRemove || preview.Devices[0].Release != "2.1.278" ||
+		preview.PackageTitle != "Claude Code" || preview.Devices[0].MeasuredAt == nil {
+		t.Fatalf("preview = %+v", preview)
+	}
+
+	noDigest := removalRequest(preview, "key-none")
+	noDigest.PreviewDigest = ""
+	_, err = s.ApplyPackageRemoval(noDigest)
+	requireOperatorCode(t, err, OperatorCodePreviewRequired)
+
+	noReason := removalRequest(preview, "key-reason")
+	noReason.Reason = " "
+	_, err = s.ApplyPackageRemoval(noReason)
+	requireOperatorCode(t, err, OperatorCodeReasonRequired)
+
+	stale := removalRequest(preview, "key-stale")
+	stale.PreviewDigest = "sha256:" + strings.Repeat("0", 64)
+	_, err = s.ApplyPackageRemoval(stale)
+	requireOperatorCode(t, err, OperatorCodePreviewStale)
+
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Devices) != 1 || result.Devices[0].JobID == "" || result.Replayed || !result.Audited {
+		t.Fatalf("result = %+v", result)
+	}
+	jobID := result.Devices[0].JobID
+
+	replay, err := s.ApplyPackageRemoval(removalRequest(preview, "key-1"))
+	if err != nil || !replay.Replayed || replay.Devices[0].JobID != jobID {
+		t.Fatalf("replay = %+v err=%v", replay, err)
+	}
+	var jobs int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM jobs WHERE machine_id='dev-1'`).Scan(&jobs); err != nil || jobs != 1 {
+		t.Fatalf("jobs = %d err=%v", jobs, err)
+	}
+	var audits int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action=? AND outcome='ok' AND machine_id='dev-1' AND detail LIKE 'Asked the Agent to remove%'`, string(AuditPackageRemoval)).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit rows = %d err=%v", audits, err)
+	}
+
+	// While the job is open, a second removal of the same app is refused.
+	again, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+	if err != nil || again.Devices[0].Refusal != PackageRemovalRefusedJobPending {
+		t.Fatalf("second preview = %+v err=%v", again, err)
+	}
+
+	token, err := s.ClaimJob(jobID, "dev-1", *clock, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []deploy.Event{deploy.Start, deploy.FinishWork} {
+		if _, err := s.AdvanceJobByAgent(jobID, "dev-1", token, event, *clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A self-report does not finish it (TestPackageRemovalEvidenceNamesTheManagedRoot
+	// covers evidence about the wrong path).
+	if err := s.RecordVerification(jobID, "dev-1", token, "self-report", "echo removed", 0, "ok", "", true, *clock); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MarkSucceededIfVerified(jobID, clock.Add(time.Second)); !errors.Is(err, ErrNoVerification) {
+		t.Fatalf("self-report: error=%v, want no verification", err)
+	}
+	if err := s.RecordVerification(jobID, "dev-1", token, model.PackageRemovalVerificationRuleID,
+		model.PackageRemovalVerificationCommand(removalTestRoot), 0, model.PackageRemovalVerificationStdout, "", true, *clock); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := s.MarkSucceededIfVerified(jobID, clock.Add(time.Second)); err != nil || state != deploy.Succeeded {
+		t.Fatalf("state=%q err=%v", state, err)
+	}
+
+	// The job succeeded, but until the Agent reports again the Hub's own
+	// measurement still finds the copy.
+	fleet, err := s.FleetManagedPackages()
+	if err != nil || len(fleet) != 1 || !fleet[0].Present {
+		t.Fatalf("fleet before report = %+v err=%v", fleet, err)
+	}
+	*clock = clock.Add(time.Minute)
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot}, nil)
+	fleet, err = s.FleetManagedPackages()
+	if err != nil || len(fleet) != 1 || fleet[0].Present || fleet[0].Error != "" || !fleet[0].ReceivedAt.Equal(*clock) {
+		t.Fatalf("fleet after report = %+v err=%v", fleet, err)
+	}
+
+	after, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+	if err != nil || after.Devices[0].Outcome != PackageRemovalAlreadyAbsent || after.AlreadyAbsent != 1 {
+		t.Fatalf("preview after removal = %+v err=%v", after, err)
+	}
+}
+
+func TestPackageRemovalRefusesACopyAIIntuneDidNotInstall(t *testing.T) {
+	s, clock := removalFixture(t)
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot},
+		&model.CLITool{Name: "claude", Present: true, OnPath: true, Path: "/usr/local/bin/claude",
+			RealPath: "/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js"})
+	preview, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := preview.Devices[0]
+	if d.Refusal != PackageRemovalRefusedInstalledElsewhere || !strings.Contains(d.Detail, "/usr/local/lib/node_modules") ||
+		d.Path == "" || preview.Refused != 1 {
+		t.Fatalf("device = %+v", d)
+	}
+	_, err = s.ApplyPackageRemoval(removalRequest(preview, "key-elsewhere"))
+	requireOperatorCode(t, err, OperatorCodePackageRemovalNoDevice)
+}
+
+func TestPackageRemovalRefusesAnOldAgentAndUnknownTargets(t *testing.T) {
+	s, clock := removalFixture(t)
+	*clock = clock.Add(time.Minute)
+	recordRemovalCheckin(t, s, "dev-1", *clock, false)
+	preview, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+	if err != nil || preview.Devices[0].Refusal != PackageRemovalRefusedAgentTooOld {
+		t.Fatalf("preview = %+v err=%v", preview, err)
+	}
+	_, err = s.PreviewPackageRemoval("no-such-package", "machine", "dev-1")
+	requireOperatorCode(t, err, OperatorCodePackageNotFound)
+	_, err = s.PreviewPackageRemoval("claude-code", "machine", "no-such-device")
+	requireOperatorCode(t, err, OperatorCodeMachineNotFound)
+	_, err = s.PreviewPackageRemoval("claude-code", "channel", "beta")
+	requireOperatorCode(t, err, OperatorCodePackageRemovalBadTarget)
+	_, err = s.PreviewPackageRemoval("claude-code", "tag", "x")
+	requireOperatorCode(t, err, OperatorCodePackageRemovalBadTarget)
+}
+
+func TestPackageRemovalSpecOnlyComesFromTheRemovalPath(t *testing.T) {
+	s := newDeployTestStore(t)
+	registerDeployMachine(t, s, "dev-1")
+	spec := `{"kind":"package-removal","schema_version":1,"package_id":"claude-code","target_os":"linux"}`
+	if _, _, err := s.CreateDesiredState("machine", "dev-1", "claude-code", "claude-code", spec, "test"); !errors.Is(err, ErrManagedCatalogDeploymentRequired) {
+		t.Fatalf("direct removal desired state error = %v", err)
+	}
+}
+
+func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
+	contract, ok := agentadapter.ContractForPackage("claude-code")
+	if !ok {
+		t.Fatal("claude-code contract missing")
+	}
+	present := &model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot, Present: true}
+	ready := packageRemovalFacts{MachineID: "m", DisplayName: "m", OSFamily: "linux", CheckedIn: true,
+		JobsEnabled: true, Capability: true, Managed: present}
+	cases := map[PackageRemovalRefusal]func(*packageRemovalFacts, *agentadapter.Contract){
+		PackageRemovalRefusedRetired:     func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.Retired = true },
+		PackageRemovalRefusedMonitorOnly: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.MonitorOnly = true },
+		PackageRemovalRefusedNeededBy:    func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.NeededBy = "openclaw" },
+		PackageRemovalRefusedUnsupportedPackage: func(_ *packageRemovalFacts, c *agentadapter.Contract) {
+			c.RemovalOS = nil
+		},
+		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "darwin" },
+		PackageRemovalRefusedNoCheckin:     func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.CheckedIn = false },
+		PackageRemovalRefusedJobsDisabled:  func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.JobsEnabled = false },
+		PackageRemovalRefusedAgentTooOld:   func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.Capability = false },
+		PackageRemovalRefusedJobPending:    func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.PendingJob = true },
+		PackageRemovalRefusedNotMeasured:   func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.Managed = nil },
+		PackageRemovalRefusedMeasurementFailed: func(f *packageRemovalFacts, _ *agentadapter.Contract) {
+			f.Managed = &model.ManagedPackage{PackageID: "claude-code", Error: "permission denied"}
+		},
+		PackageRemovalRefusedInstalledElsewhere: func(f *packageRemovalFacts, _ *agentadapter.Contract) {
+			f.Tool = &model.CLITool{Name: "claude", Present: true, RunningExe: "/opt/claude/bin/claude"}
+		},
+	}
+	for _, refusal := range PackageRemovalRefusals() {
+		mutate, ok := cases[refusal]
+		if !ok {
+			t.Fatalf("refusal %q has no case", refusal)
+		}
+		f, c := ready, contract
+		mutate(&f, &c)
+		d := evaluatePackageRemoval(c, f)
+		if d.Outcome != PackageRemovalRefused || d.Refusal != refusal || d.Detail == "" {
+			t.Fatalf("refusal %q: got %+v", refusal, d)
+		}
+	}
+	if d := evaluatePackageRemoval(contract, ready); d.Outcome != PackageRemovalRemove {
+		t.Fatalf("ready device: %+v", d)
+	}
+	absent := ready
+	absent.Managed = &model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot}
+	if d := evaluatePackageRemoval(contract, absent); d.Outcome != PackageRemovalAlreadyAbsent {
+		t.Fatalf("absent device: %+v", d)
+	}
+	// A copy found running from the managed root is AI-Intune's own.
+	own := ready
+	own.Tool = &model.CLITool{Name: "claude", Present: true, RunningExe: removalTestRoot + "/releases/2.1.278/bin/claude"}
+	if d := evaluatePackageRemoval(contract, own); d.Outcome != PackageRemovalRemove {
+		t.Fatalf("own running copy: %+v", d)
+	}
+}
+
+func TestManagedPackageObservationsKeepOnlyMeasuredRemovablePackages(t *testing.T) {
+	got := managedPackageObservations([]model.ManagedPackage{
+		{PackageID: "openclaw", Root: "/home/u/.local/share/clawctl/openclaw", Present: true},
+		{PackageID: "claude-code", Root: removalTestRoot, Present: true, Current: "2.1.278", Releases: -3},
+		{PackageID: "claude-code", Root: "/elsewhere", Present: true},
+		{PackageID: "codex", Root: "/etc/passwd", Present: true, Current: "x"},
+		{PackageID: "grok", Root: "/home/u/.local/share/clawctl/grok", Present: true, Error: "denied\x1b[31m"},
+	})
+	if len(got) != 3 {
+		t.Fatalf("rows = %+v", got)
+	}
+	if got[0].PackageID != "claude-code" || !got[0].Present || got[0].Releases != 0 || got[0].Current != "2.1.278" {
+		t.Fatalf("claude-code = %+v", got[0])
+	}
+	if got[1].PackageID != "codex" || got[1].Present || got[1].Error == "" || got[1].Current != "" {
+		t.Fatalf("codex with a foreign root = %+v", got[1])
+	}
+	if got[2].PackageID != "grok" || got[2].Present || strings.ContainsRune(got[2].Error, '\x1b') {
+		t.Fatalf("grok with an error = %+v", got[2])
+	}
+}
+
+func TestPackageRemovalEvidenceNamesTheManagedRoot(t *testing.T) {
+	absent := model.PackageRemovalVerificationStdout
+	for _, c := range []struct {
+		command, stdout string
+		want            bool
+	}{
+		{model.PackageRemovalVerificationCommand(removalTestRoot), absent, true},
+		{model.PackageRemovalVerificationCommand(removalTestRoot), absent + "\n", true},
+		{model.PackageRemovalVerificationCommand(removalTestRoot), "present", false},
+		{"test ! -e /tmp/elsewhere", absent, false},
+		{"test ! -e /home/x/.local/share/clawctl/codex", absent, false},
+		{"test ! -e /home/../.local/share/clawctl/claude-code", absent, false},
+		{"test ! -e /.local/share/clawctl/claude-code", absent, false},
+		{"test ! -e home/x/.local/share/clawctl/claude-code", absent, false},
+		{"rm -rf /home/x/.local/share/clawctl/claude-code", absent, false},
+	} {
+		if got := packageRemovalEvidenceMatches(c.command, c.stdout, "claude-code"); got != c.want {
+			t.Errorf("%q / %q: got %v, want %v", c.command, c.stdout, got, c.want)
+		}
+	}
+}

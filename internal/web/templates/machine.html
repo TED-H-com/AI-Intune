@@ -506,6 +506,7 @@
 {{if $e.CLITools.Truncated}}<p class="small dim">{{$.Locale.T "machine.tools.truncated" $e.Disclosure.Limit}}</p>{{end}}
 {{if $e.CLITools.Invalid}}<p class="small dim">{{$.Locale.T "machine.tools.invalid" $e.CLITools.Invalid}}</p>{{end}}
 </div>
+{{template "managed-apps-panel" $}}
 
 <h2>{{$.Locale.T "machine.expectations.heading"}}</h2>
 <div class="panel">
@@ -929,6 +930,38 @@
 {{end}}
 {{template "agent-credential-panel" .}}
 {{template "foot" .}}{{end}}
+
+{{define "managed-apps-panel"}}{{with .ManagedApps}}
+<h2 id="managed-apps" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.managed_apps.heading"}}</h2>
+<div class="panel table-panel">
+<p class="small dim">{{$.Locale.T "machine.managed_apps.summary"}}</p>
+<table>
+<thead><tr><th class="col-150">{{$.Locale.T "machine.managed_apps.app"}}</th><th>{{$.Locale.T "machine.managed_apps.state"}}</th><th class="col-150">{{$.Locale.T "machine.managed_apps.measured"}}</th></tr></thead>
+<tbody>
+{{range .Rows}}
+  <tr>
+    <td>{{.Title}}</td>
+    <td>{{if .Error}}<span class="st amber">{{$.Locale.T "machine.managed_apps.error"}}</span> <span class="mono">{{.Error}}</span>{{else if .Present}}{{with .Release}}{{$.Locale.T "machine.managed_apps.present_release" .}}{{else}}{{$.Locale.T "machine.managed_apps.present"}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.managed_apps.absent"}}</span>{{end}}</td>
+    <td class="small dim">{{.MeasuredAt.Local.Format "2006-01-02 15:04"}}</td>
+  </tr>
+{{else}}
+  <tr><td colspan="3" class="empty">{{$.Locale.T "machine.managed_apps.none"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+{{if .MonitorOnly}}<p class="small dim">{{$.Locale.T "machine.managed_apps.monitor_only"}}</p>
+{{else if .Retired}}<p class="small dim">{{$.Locale.T "machine.managed_apps.retired"}}</p>
+{{else if .Manage}}{{$m := .MachineID}}{{range .Rows}}{{if .Present}}<form class="action-form" method="post" action="/apps/packages/{{.PackageID}}/removal-preview">
+    <input type="hidden" name="scope_type" value="machine">
+    <input type="hidden" name="scope_id" value="{{$m}}">
+    <p class="small dim">{{$.Locale.T "machine.managed_apps.remove_effect" .Title}}</p>
+    <label><span class="field-label">{{$.Locale.T "machine.managed_apps.reason" .Title}}</span>
+      <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit">{{$.Locale.T "machine.managed_apps.preview" .Title}}</button>
+  </form>{{end}}{{end}}{{end}}
+</div>
+{{end}}{{end}}
 
 {{define "agent-credential-panel"}}{{with .AgentCredential}}{{$m := $.Machine}}
 <h2 id="action-credential" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.agent_credential.heading"}}</h2>

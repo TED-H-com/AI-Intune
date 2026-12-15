@@ -34,7 +34,7 @@ func runCatalogCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	deps machineCommandDeps,
 ) error {
 	usage := func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub catalog package list|add | profile list|publish|default | assign")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub catalog package list|add | profile list|publish|default | assign | remove")
 	}
 	if len(argv) == 0 || argv[0] == "-h" || argv[0] == "--help" {
 		usage()
@@ -74,6 +74,8 @@ func runCatalogCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 		return runCatalogAssign(ctx, argv[1:], out, errOut, deps)
 	case "recover":
 		return runCatalogRecover(ctx, argv[1:], out, errOut, deps)
+	case "remove":
+		return runCatalogRemove(ctx, argv[1:], out, errOut, deps)
 	default:
 		usage()
 		return fmt.Errorf("catalog: unrecognized subcommand %q", argv[0])
