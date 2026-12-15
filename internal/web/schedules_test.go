@@ -65,7 +65,15 @@ func TestScheduleWebPreviewApplyAndRunNow(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	run := diskWebHidden(t, w.Body.String(), "idempotency_key", "confirm")
+	run := diskWebHidden(t, w.Body.String(), "idempotency_key", "expected_revision", "confirm")
+	if run.Get("expected_revision") != "1" || !strings.Contains(w.Body.String(), "Reviewed revision: 1.") {
+		t.Fatalf("run-now review does not carry the reviewed revision: %v", run)
+	}
+	unbound := url.Values{"idempotency_key": {"run-unbound"}, "confirm": {"yes"}}
+	w = diskWebRequest(t, s, "POST", location+"/run-now", unbound, p, false)
+	if w.Code != 428 || !strings.Contains(w.Body.String(), "did not say which schedule revision was reviewed") {
+		t.Fatal(w.Code, w.Body.String())
+	}
 	for i := 0; i < 2; i++ {
 		w = diskWebRequest(t, s, "POST", location+"/run-now", run, p, false)
 		if w.Code != 303 {
@@ -98,6 +106,15 @@ func TestScheduleWebPreviewApplyAndRunNow(t *testing.T) {
 	got, err := st.ScheduleGet(items[0].ID)
 	if err != nil || got.Enabled || got.TZ != "America/New_York" {
 		t.Fatal(got, err)
+	}
+	// The old run-now review is now revision-stale (with a fresh key).
+	run.Set("idempotency_key", "run-after-edit")
+	w = diskWebRequest(t, s, "POST", location+"/run-now", run, p, false)
+	if w.Code != 412 || !strings.Contains(w.Body.String(), "This schedule changed after you opened the review.") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if ids, err = st.ScheduleJobIDs(items[0].ID); err != nil || len(ids) != 1 {
+		t.Fatal("stale run-now enqueued jobs", ids, err)
 	}
 	// The old configuration preview is now revision-stale (with a fresh key).
 	apply.Set("idempotency_key", "revision-stale")

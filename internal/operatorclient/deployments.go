@@ -281,10 +281,12 @@ func validateDeploymentDetailResult(result operator.DeploymentDetailResult, depl
 		previousName, previousID = target.DisplayName, target.MachineID
 		seenMachines[target.MachineID] = true
 		if target.ExcludedReason != nil {
+			if !validDeploymentExclusion(*target.ExcludedReason) {
+				return errors.New("operator client: deployment target has an unknown exclusion")
+			}
 			if target.BatchNo != 0 || target.JobID != nil || target.JobState != nil ||
 				target.JobCreatedAt != nil || target.TerminalAt != nil || target.LastActivityAt != nil ||
-				target.StuckKind != nil || target.Independent != nil ||
-				!validDeploymentExclusion(*target.ExcludedReason) {
+				target.StuckKind != nil || target.Independent != nil {
 				return errors.New("operator client: excluded deployment target has a job")
 			}
 			continue
@@ -1042,7 +1044,12 @@ func validateDeploymentClientText(name, value string, maxBytes int, allowEmpty b
 }
 
 func validDeploymentExclusion(value string) bool {
-	return value == "conflict" || value == "missing_package" || value == "unknown_node"
+	switch value {
+	case rollout.ExcludedConflict, rollout.ExcludedMissingPackage, rollout.ExcludedUnknownNode,
+		rollout.ExcludedNoncompliant:
+		return true
+	}
+	return false
 }
 
 func validDeploymentPauseKind(value string) bool {

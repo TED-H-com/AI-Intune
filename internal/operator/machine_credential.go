@@ -33,6 +33,10 @@ const (
 	// MachineActionBlockerCredentialRotationNeedsAgent: a rotation waits, and
 	// the latest check-in came from an Agent that cannot rotate.
 	MachineActionBlockerCredentialRotationNeedsAgent MachineActionBlocker = "credential_rotation_needs_agent_update"
+	// MachineActionBlockerMonitorOnly: the device is monitor only, so its
+	// Agent takes no work from the Hub. Rotation needs the Agent to act;
+	// revocation does not, so only rotation is blocked.
+	MachineActionBlockerMonitorOnly MachineActionBlocker = "machine_monitor_only"
 )
 
 func init() {
@@ -70,6 +74,8 @@ func credentialActionBlockerNextStep(blocker MachineActionBlocker) string {
 		return "Wait for the Agent's next check-in."
 	case MachineActionBlockerCredentialRotationNeedsAgent:
 		return "Update the Agent on this device."
+	case MachineActionBlockerMonitorOnly:
+		return "Change its machine profile to Managed."
 	default:
 		return ""
 	}
@@ -103,6 +109,10 @@ func (s *Service) credentialActionVerdicts(req MachineActionsRequest, out map[Ma
 					status.RevokedAt.Local().Format("2006-01-02 15:04") + "."
 			}
 			return machineActionVerdict{blocker: MachineActionBlockerCredentialUnavailable, situation: situation}, nil
+		case store.OperatorCodeMachineMonitorOnly:
+			return machineActionVerdict{
+				blocker: MachineActionBlockerMonitorOnly, situation: "This device is monitor only.",
+			}, nil
 		case store.OperatorCodeAgentCredentialRotationPending:
 			if status.State == store.AgentCredentialRotationWaitingAgent {
 				return machineActionVerdict{

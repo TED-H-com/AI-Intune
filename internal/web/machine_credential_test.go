@@ -194,17 +194,18 @@ func TestEveryDeviceListRowShowsARevokedCredential(t *testing.T) {
 	}
 }
 
-// A monitor-only device's page offers no device actions; the credential
-// panel keeps its state and says why rotate and revoke are not offered.
-func TestMonitorOnlyCredentialPanelShowsStateButNoActions(t *testing.T) {
+// A monitor-only device's page offers no device actions. Its credential
+// panel still offers revoke, a Hub-side write, and says why rotate, which
+// needs the Agent to act, is not offered.
+func TestMonitorOnlyCredentialPanelOffersRevokeButNotRotate(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "credential-monitor")
 	if _, err := st.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?`, id); err != nil {
 		t.Fatal(err)
 	}
 	for lang, want := range map[string][]string{
-		"en":      {"Agent credential", "Active", "Never rotated", "Rotate and revoke are not available while this device is monitor only."},
-		"zh-Hant": {"Agent 憑證", "使用中", "從未輪替", "這台是只監控，無法輪替或撤銷 Agent 憑證。"},
+		"en":      {"Agent credential", "Active", "Never rotated", "This device is monitor only.", "Change its machine profile to Managed."},
+		"zh-Hant": {"Agent 憑證", "使用中", "從未輪替", "這台是只監控。", "把管理模式改成可管理。"},
 	} {
 		panel := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, lang))
 		for _, text := range want {
@@ -212,19 +213,21 @@ func TestMonitorOnlyCredentialPanelShowsStateButNoActions(t *testing.T) {
 				t.Errorf("%s panel lacks %q:\n%s", lang, text, panel)
 			}
 		}
-		if strings.Contains(panel, "/credential-rotation-preview") || strings.Contains(panel, "/credential-revocation-preview") {
-			t.Errorf("%s monitor-only panel offers a credential action:\n%s", lang, panel)
+		if strings.Contains(panel, "/credential-rotation-preview") {
+			t.Errorf("%s monitor-only panel offers rotation:\n%s", lang, panel)
+		}
+		if !strings.Contains(panel, "/credential-revocation-preview") {
+			t.Errorf("%s monitor-only panel does not offer revocation:\n%s", lang, panel)
 		}
 	}
 	viewer := agentCredentialPanel(diskWebRequest(t, s, "GET", "/machines/"+id, nil, diskWebPrincipal(false, false, ""), false).Body.String())
-	if !strings.Contains(viewer, "Active") || strings.Contains(viewer, "not available") {
+	if !strings.Contains(viewer, "Active") || strings.Contains(viewer, "monitor only") || strings.Contains(viewer, "<form") {
 		t.Fatalf("a viewer is told about actions they cannot run:\n%s", viewer)
 	}
-	// Once revoked, a managed profile would not bring the actions back.
+	// Once revoked, neither action comes back.
 	revokeAgentCredential(t, st, id)
 	revoked := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, "en"))
-	if !strings.Contains(revoked, "Credential revoked") || strings.Contains(revoked, "not available") ||
-		strings.Contains(revoked, "<form") {
+	if !strings.Contains(revoked, "Credential revoked") || strings.Contains(revoked, "<form") {
 		t.Fatalf("revoked monitor-only panel:\n%s", revoked)
 	}
 }

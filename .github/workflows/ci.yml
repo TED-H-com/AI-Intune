@@ -70,17 +70,19 @@ jobs:
           bash ops/maint/test-clawctl-maint.sh "$maint_conf"
           bash ops/maint/test-clawctl-maint-macos.sh "$maint_conf"
 
+      # The digest is pinned here rather than read from the release's
+      # sha256sums.txt, which comes from the same place as the tarball.
       - name: Install promtool
         env:
           PROMETHEUS_VERSION: 3.17.0
+          PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
         run: |
           set -euo pipefail
           name="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
           url="https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}"
           cd "$RUNNER_TEMP"
           curl -fsSLO "$url/$name.tar.gz"
-          curl -fsSLO "$url/sha256sums.txt"
-          awk -v f="$name.tar.gz" '$2 == f' sha256sums.txt | sha256sum -c --strict -
+          echo "$PROMETHEUS_SHA256  $name.tar.gz" | sha256sum -c --strict -
           tar -xzf "$name.tar.gz" "$name/promtool"
           install -D -m 0755 "$name/promtool" "$RUNNER_TEMP/promtool/promtool"
           echo "$RUNNER_TEMP/promtool" >>"$GITHUB_PATH"

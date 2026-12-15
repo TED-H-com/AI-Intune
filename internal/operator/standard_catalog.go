@@ -43,7 +43,7 @@ func (s *Service) PreviewStandardCatalogManifest(ctx context.Context,
 	}
 	entry, err := artifact.InspectCatalogEntry(ctx, s.artifactsDir, request.ArtifactSHA256)
 	if errors.Is(err, artifact.ErrCatalogEntryNotFound) || err == nil && (entry.Status != artifact.CatalogReady || entry.Record == nil) {
-		return StandardCatalogManifestPreviewResult{}, catalogManifestRejection(store.OperatorCodeCatalogArtifactUnavailable)
+		return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactUnavailable)
 	}
 	if err != nil {
 		return StandardCatalogManifestPreviewResult{}, err
@@ -53,7 +53,7 @@ func (s *Service) PreviewStandardCatalogManifest(ctx context.Context,
 			artifact.NodeRuntimeTarget{OS: "linux", Arch: "amd64"},
 			artifact.NodeRuntimeTarget{OS: "linux", Arch: "arm64"})
 		if err != nil {
-			return StandardCatalogManifestPreviewResult{}, catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+			return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 		}
 	} else if entry.Record.Name == "node-runtime" || entry.Record.Name == "claude-code" || entry.Record.Name == "codex" || entry.Record.Name == "grok" || entry.Record.Name == "antigravity" {
 		targets := []artifact.NodeRuntimeTarget{
@@ -74,10 +74,10 @@ func (s *Service) PreviewStandardCatalogManifest(ctx context.Context,
 		case "antigravity":
 			err = artifact.ValidateAntigravityBundleTargetsContext(ctx, s.artifactsDir, *entry.Record, targets...)
 		default:
-			return StandardCatalogManifestPreviewResult{}, catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+			return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 		}
 		if err != nil {
-			return StandardCatalogManifestPreviewResult{}, catalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
+			return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 		}
 	}
 	manifest, err := s.standardManifestFromRecord(*entry.Record, request.NodeRuntimeVersion)
@@ -95,7 +95,7 @@ func (s *Service) PreviewStandardCatalogManifest(ctx context.Context,
 	}
 	if existing, existingErr := s.store.CatalogManifest(manifest.ID, manifest.Version); existingErr == nil {
 		if existing.Digest != digest {
-			return StandardCatalogManifestPreviewResult{}, catalogManifestRejection(store.OperatorCodeCatalogManifestConflict)
+			return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogManifestConflict)
 		}
 		result.AlreadyPublished = true
 	} else if !errors.Is(existingErr, store.ErrNotFound) {
@@ -110,10 +110,10 @@ func (s *Service) PublishStandardCatalogManifest(ctx context.Context,
 ) (CatalogManifestPublishResult, error) {
 	return s.publishCatalogManifest(ctx, request, func(record artifact.Sidecar) error {
 		if request.ConfirmPackageID != request.Manifest.ID || request.ConfirmVersion != request.Manifest.Version {
-			return catalogManifestRejection(store.OperatorCodeCatalogConfirmationMismatch)
+			return store.CatalogManifestRejection(store.OperatorCodeCatalogConfirmationMismatch)
 		}
 		if request.PreviewDigest != standardCatalogPreviewDigest(request.Manifest) {
-			return catalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
+			return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
 		}
 		nodeVersion := ""
 		if record.Name == "openclaw" && len(request.Manifest.Dependencies) == 1 &&
@@ -125,7 +125,7 @@ func (s *Service) PublishStandardCatalogManifest(ctx context.Context,
 			return err
 		}
 		if standardManifestDigest(expected) != standardManifestDigest(request.Manifest) {
-			return catalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
+			return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
 		}
 		return nil
 	})
@@ -244,18 +244,18 @@ func (s *Service) standardManifestFromRecord(record artifact.Sidecar,
 		}
 		node, err := s.store.CatalogManifest("node-runtime", nodeRuntimeVersion)
 		if errors.Is(err, store.ErrNotFound) {
-			return appcatalog.Manifest{}, catalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
+			return appcatalog.Manifest{}, store.CatalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
 		}
 		if err != nil {
 			return appcatalog.Manifest{}, err
 		}
 		if node.Manifest.ID != "node-runtime" || node.Manifest.Version != nodeRuntimeVersion ||
 			node.Manifest.Kind != appcatalog.KindRuntime || node.Manifest.Adapter != (appcatalog.Adapter{Name: "node-runtime", Version: 1}) {
-			return appcatalog.Manifest{}, catalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
+			return appcatalog.Manifest{}, store.CatalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
 		}
 		matched, understood := rollout.NodeSatisfiesRange(nodeRuntimeVersion, record.EnginesNode)
 		if !understood || !matched {
-			return appcatalog.Manifest{}, catalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
+			return appcatalog.Manifest{}, store.CatalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
 		}
 		manifest.Kind, manifest.Title = appcatalog.KindApp, "OpenClaw"
 		manifest.Source = appcatalog.Source{

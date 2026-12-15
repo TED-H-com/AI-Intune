@@ -252,7 +252,7 @@ func TestDeepWeeklyPressureSixHourSharedSlot(t *testing.T) {
 	if _, e = s.db.Exec(`UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id=?`, fmtTime(now), job); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.runSchedule(o.Schedule.ID, now.Add(6*time.Hour-time.Second), true, diskAdmin(), &ScheduleRunNowResponse{}); e == nil {
+	if _, e = s.runSchedule(o.Schedule.ID, now.Add(6*time.Hour-time.Second), true, diskAdmin(), &ScheduleRunNowResponse{}, nil); e == nil {
 		t.Fatal("manual schedule needs retry key")
 	}
 	available, e := deepAvailableTx(s.rdb, req.Targets[0], now.Add(6*time.Hour-time.Nanosecond))
@@ -303,7 +303,7 @@ func TestWeeklyDeepCoalescedSlotIsFinalizedAndAudited(t *testing.T) {
 	if _, e = s.db.Exec(`UPDATE schedules SET next_run_at=? WHERE id=?`, fmtTime(now), o.Schedule.ID); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.runSchedule(o.Schedule.ID, now, false, AuditEntry{}, nil); e != nil {
+	if _, e = s.runSchedule(o.Schedule.ID, now, false, AuditEntry{}, nil, nil); e != nil {
 		t.Fatal(e)
 	}
 	var outcome string

@@ -171,6 +171,13 @@ func TestSchedulePagesRenderInTheRequestLanguage(t *testing.T) {
 		}},
 		{"run now review", request(s, "POST", enabledPath+"/run-now", url.Values{}, operate), []displayText{
 			localized("schedules.preview.run_heading"), localized("schedules.preview.run_summary", "daily-probe"), localized("schedules.preview.run"),
+			localized("schedules.preview.run_revision", int64(1)),
+		}},
+		{"run now without a reviewed revision", request(s, "POST", enabledPath+"/run-now", url.Values{"confirm": {"yes"}, "idempotency_key": {"locale-unbound"}}, operate), []displayText{
+			localized("schedules.refusal.failed"), localized("schedules.refusal.run_revision"),
+		}},
+		{"run now after the schedule changed", request(s, "POST", enabledPath+"/run-now", url.Values{"confirm": {"yes"}, "idempotency_key": {"locale-stale"}, "expected_revision": {"99"}}, operate), []displayText{
+			localized("schedules.refusal.failed"), localized("schedules.refusal.run_changed"),
 		}},
 		{"disabled check schedules", request(s, "POST", "/checks/schedules/preview", url.Values{"target": {machine}}, operate), []displayText{
 			localized("checks.setup.heading"), localized("schedules.setup.summary"), localized("schedules.setup.save"),

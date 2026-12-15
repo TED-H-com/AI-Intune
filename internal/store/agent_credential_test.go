@@ -627,3 +627,43 @@ func TestRepeatedReplacementFromTheSameAddressIsAuditedOnce(t *testing.T) {
 	}
 	assertNoPlaintextStored(t, st, oldTok, last, newTok)
 }
+
+// A monitor-only device keeps reporting with its credential. Revoking it is
+// a Hub-side write, so it stays available. Rotation needs the Agent to take a
+// new credential, so preview and apply both refuse it, with one sentence.
+func TestMonitorOnlyDeviceCanRevokeButNotRotateItsCredential(t *testing.T) {
+	st, machineID, tok, _ := credentialFixture(t, "monitor-only")
+	managedPreview, err := st.PreviewAgentCredentialRotation(machineID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?`,
+		machineID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, previewErr := st.PreviewAgentCredentialRotation(machineID)
+	_, applyErr := st.ApplyAgentCredentialRotation(credentialRequest(machineID, managedPreview, "k-monitor-rotate"))
+	var preview, apply *OperatorRequestError
+	if !errors.As(previewErr, &preview) || !errors.As(applyErr, &apply) {
+		t.Fatalf("rotation on a monitor-only device: preview err=%v apply err=%v", previewErr, applyErr)
+	}
+	if preview.Code != "MACHINE_MONITOR_ONLY" || apply.Code != preview.Code ||
+		preview.Detail == preview.Code || apply.Detail != preview.Detail {
+		t.Fatalf("preview=%+v apply=%+v", preview, apply)
+	}
+	if got := credentialState(t, st, machineID); got.State != AgentCredentialActive || !authenticatesAs(t, st, tok, machineID) {
+		t.Fatalf("a refused rotation changed the credential: %+v", got)
+	}
+
+	revoke, err := st.PreviewAgentCredentialRevocation(machineID)
+	if err != nil {
+		t.Fatalf("revocation preview on a monitor-only device: %v", err)
+	}
+	if _, err := st.ApplyAgentCredentialRevocation(credentialRequest(machineID, revoke, "k-monitor-revoke")); err != nil {
+		t.Fatalf("revocation on a monitor-only device: %v", err)
+	}
+	if got := credentialState(t, st, machineID); got.State != AgentCredentialRevoked || authenticatesAs(t, st, tok, machineID) {
+		t.Fatalf("revocation did not stop the credential: %+v", got)
+	}
+}

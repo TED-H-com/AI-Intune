@@ -33,7 +33,8 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeSettingPolicyNotFound,
 		store.OperatorCodeCompliancePolicyNotFound,
 		store.OperatorCodeMaintenanceNotFound,
-		store.OperatorCodeScheduleJobNotFound, store.OperatorCodePackageNotFound:
+		store.OperatorCodeScheduleJobNotFound,
+		store.OperatorCodeCertificateNotFound, store.OperatorCodePackageNotFound:
 		status = http.StatusNotFound
 	case "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
 		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
@@ -73,6 +74,10 @@ func HTTPError(err error) (status int, code, detail string) {
 	case store.OperatorCodeMaintenancePreviewStale:
 		status = http.StatusPreconditionFailed
 	case store.OperatorCodeRetentionNothingToPrune:
+		status = http.StatusConflict
+	// The monitor limit is a fact about this Hub, not a malformed body: the
+	// same request succeeds once another monitor is removed.
+	case store.OperatorCodeCertificateLimit:
 		status = http.StatusConflict
 	// No device in the target can take the removal: a fact about the fleet. The
 	// same body works once a device checks in or a refusal clears.

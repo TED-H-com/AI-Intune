@@ -174,3 +174,151 @@ func TestHeartbeatStripBarsStandSideBySideOnTheBaseline(t *testing.T) {
 		t.Fatal("an empty strip has width")
 	}
 }
+
+// cssRule is one rule of the console stylesheet as the cascade reads it.
+type cssRule struct {
+	selectors          []string
+	minWidth, maxWidth int  // 0 when the @media sets no such bound
+	widthOnly          bool // false when the @media tests more than the width
+	declarations       map[string]string
+}
+
+var (
+	cssComment     = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	mediaWidth     = regexp.MustCompile(`\((min|max)-width:\s*(\d+)px\)`)
+	classCompound  = regexp.MustCompile(`^([a-z]+)?((?:\.[a-z0-9-]+)+)$`)
+	panelClassName = regexp.MustCompile(`\.(?:table-)?panel(?:$|[.:\[])`)
+)
+
+func consoleStylesheetRules(t *testing.T) []cssRule {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("templates", "styles.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := styleElement.FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("styles.html has no <style> element")
+	}
+	var rules []cssRule
+	var parse func(css string, scope cssRule)
+	parse = func(css string, scope cssRule) {
+		for {
+			open := strings.IndexByte(css, '{')
+			if open < 0 {
+				return
+			}
+			prelude := strings.TrimSpace(css[:open])
+			if strings.HasPrefix(prelude, "@media") {
+				depth, end := 0, open
+				for ; end < len(css); end++ {
+					if css[end] == '{' {
+						depth++
+					} else if css[end] == '}' {
+						if depth--; depth == 0 {
+							break
+						}
+					}
+				}
+				query := strings.TrimPrefix(prelude, "@media")
+				inner := cssRule{widthOnly: true}
+				for _, bound := range mediaWidth.FindAllStringSubmatch(query, -1) {
+					px, _ := strconv.Atoi(bound[2])
+					if bound[1] == "min" {
+						inner.minWidth = px
+					} else {
+						inner.maxWidth = px
+					}
+				}
+				rest := strings.ReplaceAll(mediaWidth.ReplaceAllString(query, ""), "and", "")
+				inner.widthOnly = strings.TrimSpace(rest) == ""
+				parse(css[open+1:end], inner)
+				css = css[end+1:]
+				continue
+			}
+			end := open + strings.IndexByte(css[open:], '}')
+			rule := scope
+			rule.declarations = map[string]string{}
+			for _, sel := range strings.Split(prelude, ",") {
+				rule.selectors = append(rule.selectors, strings.Join(strings.Fields(sel), " "))
+			}
+			for _, decl := range strings.Split(css[open+1:end], ";") {
+				if prop, value, ok := strings.Cut(decl, ":"); ok {
+					rule.declarations[strings.TrimSpace(prop)] = strings.TrimSpace(value)
+				}
+			}
+			rules = append(rules, rule)
+			css = css[end+1:]
+		}
+	}
+	parse(cssComment.ReplaceAllString(string(m[1]), ""), cssRule{widthOnly: true})
+	return rules
+}
+
+// cascadedPadding is the padding a bare <tag class="..."> gets at a viewport
+// width: of the rules whose selector names only that tag and those classes,
+// the most specific wins, and the later one wins a tie.
+func cascadedPadding(t *testing.T, rules []cssRule, width int, tag string, classes ...string) string {
+	t.Helper()
+	has := map[string]bool{}
+	for _, c := range classes {
+		has[c] = true
+	}
+	best, value := -1, ""
+	for _, rule := range rules {
+		padding, setsPadding := rule.declarations["padding"]
+		for prop := range rule.declarations {
+			setsPadding = setsPadding || strings.HasPrefix(prop, "padding-")
+		}
+		if !setsPadding || !rule.widthOnly || width < rule.minWidth || (rule.maxWidth > 0 && width > rule.maxWidth) {
+			continue
+		}
+		for _, sel := range rule.selectors {
+			subject := sel[strings.LastIndexAny(sel, " >+~")+1:]
+			compound := classCompound.FindStringSubmatch(subject)
+			if compound == nil || subject != sel {
+				if panelClassName.MatchString(subject) {
+					t.Fatalf("padding rule %q styles a panel in a way this check cannot judge", sel)
+				}
+				continue
+			}
+			if compound[1] != "" && compound[1] != tag {
+				continue
+			}
+			names := strings.Split(compound[2], ".")[1:]
+			matches := true
+			for _, name := range names {
+				matches = matches && has[name]
+			}
+			if !matches {
+				continue
+			}
+			if padding == "" || strings.Contains(padding, "!important") {
+				t.Fatalf("padding rule %q sets a longhand or !important; this check reads only the shorthand", sel)
+			}
+			specificity := 10 * len(names)
+			if compound[1] != "" {
+				specificity++
+			}
+			if specificity >= best {
+				best, value = specificity, padding
+			}
+		}
+	}
+	return value
+}
+
+// A table panel is an edge-aligned ledger (DESIGN.md): its table runs to the
+// panel's border at every width, and only its heading and footer are inset.
+// The phone layout pads ordinary panels, which must not reach the ledger.
+func TestTablePanelStaysEdgeAlignedAtEveryWidth(t *testing.T) {
+	rules := consoleStylesheetRules(t)
+	for _, width := range []int{390, 768, 1440} {
+		if got := cascadedPadding(t, rules, width, "div", "panel"); got == "" || got == "0" {
+			t.Fatalf("at %dpx an ordinary panel has padding %q; the check does not see the panel rules", width, got)
+		}
+		if got := cascadedPadding(t, rules, width, "div", "panel", "table-panel"); got != "0" {
+			t.Errorf("at %dpx a table panel has padding %q, want 0", width, got)
+		}
+	}
+}

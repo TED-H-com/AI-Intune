@@ -2,9 +2,13 @@ package store
 
 import (
 	"encoding/json"
-	"github.com/TED-H-com/AI-Intune/internal/model"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func setupDiskFixture(t *testing.T) (*Store, model.DiskJob, time.Time) {
@@ -62,7 +66,7 @@ func TestDiskSetupLifecycle(t *testing.T) {
 	}
 	for _, action := range []string{"disk_setup_approve", "disk_setup_result"} {
 		var n int
-		if err = s.rdb.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action=?`, action).Scan(&n); err != nil || n != 1 {
+		if err = s.rdb.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action=? AND outcome='ok'`, action).Scan(&n); err != nil || n != 1 {
 			t.Fatal(action, n, err)
 		}
 	}
@@ -157,5 +161,91 @@ func TestEmptyDiskInventoryClearsOldFacts(t *testing.T) {
 	out, err := s.MachineDisks("disk-machine")
 	if err != nil || len(out.Devices) != 0 {
 		t.Fatal(out, err)
+	}
+}
+
+// TestDiskSetupIsKeyedReviewedAndAudited covers the console's path: a
+// preview, an approval bound to it, a replay, a reused key, a disk that
+// changed after review, and a cancel bound to the job as it was read.
+func TestDiskSetupIsKeyedReviewedAndAudited(t *testing.T) {
+	s, j, now := setupDiskFixture(t)
+	req := DiskSetupRequest{Device: j.Device, MountPoint: j.MountPoint, FSType: j.FSType, Label: j.Label, Owner: j.Owner}
+	preview, err := s.PreviewDiskSetup("disk-machine", req)
+	if err != nil || preview.Job.Serial != "example" || preview.Job.SizeBytes != 2<<30 || preview.Digest == "" {
+		t.Fatal(preview, err)
+	}
+	code := func(err error) string {
+		var rejection *OperatorRequestError
+		if errors.As(err, &rejection) {
+			return rejection.Code
+		}
+		return fmt.Sprint(err)
+	}
+	if _, err = s.DiskSetupApprove("disk-machine", DiskSetupApproval{DiskSetupRequest: req, PreviewDigest: preview.Digest}); code(err) != OperatorCodeIdempotencyKeyRequired {
+		t.Fatalf("no key: %v", err)
+	}
+	if _, err = s.DiskSetupApprove("disk-machine", DiskSetupApproval{DiskSetupRequest: req, IdempotencyKey: "unbound"}); code(err) != OperatorCodePreconditionRequired {
+		t.Fatalf("no digest: %v", err)
+	}
+	other := req
+	other.MountPoint = "/srv"
+	if _, err = s.DiskSetupApprove("disk-machine", DiskSetupApproval{DiskSetupRequest: other, PreviewDigest: preview.Digest, IdempotencyKey: "other-setup"}); code(err) != OperatorCodePreconditionFailed {
+		t.Fatalf("setup changed after review: %v", err)
+	}
+	approval := DiskSetupApproval{DiskSetupRequest: req, PreviewDigest: preview.Digest, IdempotencyKey: "approve-1", Audit: AuditEntry{At: now}}
+	first, err := s.DiskSetupApprove("disk-machine", approval)
+	if err != nil || first.JobID == "" || first.Replayed {
+		t.Fatal(first, err)
+	}
+	again, err := s.DiskSetupApprove("disk-machine", approval)
+	if err != nil || again.JobID != first.JobID || !again.Replayed {
+		t.Fatal("replay", again, err)
+	}
+	reused := approval
+	reused.MountPoint = "/srv"
+	if _, err = s.DiskSetupApprove("disk-machine", reused); code(err) != OperatorCodeIdempotencyConflict {
+		t.Fatalf("reused key: %v", err)
+	}
+	if _, err = s.PreviewDiskSetup("disk-machine", req); code(err) != OperatorCodeDiskSetupActive {
+		t.Fatalf("preview of a disk with a waiting job: %v", err)
+	}
+	disks, err := s.MachineDisks("disk-machine")
+	if err != nil || len(disks.Jobs) != 1 || disks.Jobs[0].Digest == "" {
+		t.Fatal(disks, err)
+	}
+	shown := disks.Jobs[0].Digest
+	cancel := DiskSetupCancellation{JobID: first.JobID, PreviewDigest: shown, IdempotencyKey: "cancel-1"}
+	if _, err = s.DiskSetupCancel("disk-machine", DiskSetupCancellation{JobID: first.JobID, IdempotencyKey: "cancel-unbound"}); code(err) != OperatorCodePreconditionRequired {
+		t.Fatalf("cancel without digest: %v", err)
+	}
+	if _, err = s.DeliverDiskJobs("disk-machine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DiskSetupCancel("disk-machine", cancel); code(err) != OperatorCodePreconditionFailed || !strings.Contains(err.Error(), "delivered") {
+		t.Fatalf("cancel after delivery: %v", err)
+	}
+	if _, err = s.DiskSetupCancel("disk-machine", cancel); code(err) != OperatorCodePreconditionFailed {
+		t.Fatalf("a refused cancel replays its refusal: %v", err)
+	}
+	if _, err = s.DiskSetupCancel("disk-machine", DiskSetupCancellation{JobID: "missing-job", PreviewDigest: shown, IdempotencyKey: "cancel-missing"}); code(err) != OperatorCodeDiskSetupNotFound {
+		t.Fatalf("cancel of a missing job: %v", err)
+	}
+	for action, want := range map[string]string{"disk_setup_approve": "failed failed ok ok failed", "disk_setup_cancel": "failed failed failed failed"} {
+		rows, err := s.rdb.Query(`SELECT outcome FROM audit_log WHERE action=? AND idempotency_key IS NOT NULL ORDER BY audit_id`, action)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for rows.Next() {
+			var outcome string
+			if err := rows.Scan(&outcome); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, outcome)
+		}
+		rows.Close()
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s audit outcomes = %v, want %s", action, got, want)
+		}
 	}
 }
