@@ -65,6 +65,10 @@ func testScheduleClient(t *testing.T, makeClient func(http.HandlerFunc) *Client)
 			if key == "" {
 				t.Error("missing manual key")
 			}
+			var runBody store.ScheduleRunNowRequest
+			if e := json.NewDecoder(r.Body).Decode(&runBody); e != nil || runBody.ExpectedRevision == nil || *runBody.ExpectedRevision != schedule.Revision {
+				t.Errorf("run-now body %+v %v", runBody, e)
+			}
 			jobs := []string{}
 			replayed := false
 			if key == "manual-run" {
@@ -111,7 +115,7 @@ func testScheduleClient(t *testing.T, makeClient func(http.HandlerFunc) *Client)
 		if i == 2 {
 			key = "manual-empty-run"
 		}
-		out, e := client.ScheduleRunNow(ctx, "s-1", key)
+		out, e := client.ScheduleRunNow(ctx, "s-1", key, schedule.Revision)
 		if e != nil {
 			t.Fatal(e)
 		}

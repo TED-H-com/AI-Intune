@@ -547,6 +547,8 @@ type page struct {
 	AgentCredential *machineCredentialView
 	// AgentCredentialReview is populated only on the credential review page.
 	AgentCredentialReview *agentCredentialReview
+	// DiskSetupReview is populated only on the disk setup review page.
+	DiskSetupReview *diskSetupReview
 	// PendingEnrollment comes from the dedicated operator read contract. It is
 	// nil only when the registry machine has no unused enrollment ticket; token
 	// plaintext and hashes never enter this page model.
@@ -1375,10 +1377,22 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		actions = nil
 		terminalOpen = nil
 	}
+	diskSetup := &diskSetupPage{Machine: machine.Item.MachineID, Inventory: disks, Manage: principal.Has(operatorauth.Admin) && !monitorOnly, Owner: owner, Keys: map[string]string{}}
+	if diskSetup.Manage {
+		for _, j := range disks.Jobs {
+			if j.State != "pending" {
+				continue
+			}
+			if diskSetup.Keys[j.Job.ID], err = operator.NewIdempotencyKey("web-disk-setup-cancel"); err != nil {
+				s.fail(w, r, "Read disk setup", err)
+				return
+			}
+		}
+	}
 	s.render(w, r, "machine.html", page{
 		MachineChecks:           checks,
 		ExecutionPolicy:         &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
-		DiskSetup:               &diskSetupPage{Machine: machine.Item.MachineID, Inventory: disks, Manage: principal.Has(operatorauth.Admin) && !monitorOnly, Owner: owner},
+		DiskSetup:               diskSetup,
 		Readiness:               &readinessPage{Items: []store.HostChecklist{checklist}, Manage: principal.Has(operatorauth.Admin)},
 		DiskGrowth:              growth,
 		Loops:                   &loopsPage{Items: loopItems, Machine: machine.Item.MachineID},
@@ -1641,6 +1655,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	if data.Readiness != nil {
 		data.Readiness.Locale = data.Locale
 	}
+	if data.DiskSetup != nil {
+		data.DiskSetup.Locale = data.Locale
+	}
 	if data.DiskMachine != nil {
 		t := &data.DiskMachine.Status.Thresholds
 		defaults := store.DefaultDiskPolicy().Thresholds
@@ -1782,7 +1799,9 @@ var funcs = template.FuncMap{
 		}
 		return true
 	},
-	"diskSize": func(n int64) string { return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30)) },
+	"diskSize":         func(n int64) string { return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30)) },
+	"diskSetupStateID": diskSetupStateID,
+	"joinMountpoints":  func(m []string) string { return strings.Join(m, " ") },
 	"hostProfileLabel": func(name string) string {
 		for _, f := range hostProfileFields(model.HostProfile{}) {
 			if f.Name == name {

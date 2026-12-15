@@ -167,11 +167,21 @@ marked **Ready to set up**. Readiness links directly to these disks.
 
 An administrator chooses a mount point (default `/data`), ext4 or xfs, a label
 and an existing non-root owner (defaulting to the reported agent service user).
-The confirmation names the model, serial or WWN, device and size. Approval uses
-the Hub's protected browser form and fresh MFA window. Pending jobs can be
-cancelled; cancellation appears as Expired in the job list and is distinguished
-in the audit log. Approval, cancellation and final results each have an atomic
-audit entry: `disk_setup_approve`, `disk_setup_cancel`, `disk_setup_result`.
+**Review disk setup** opens a review page that names the device ID, model,
+serial or WWN, size and the chosen mount point, filesystem, label and owner,
+and says what will happen to the disk. Nothing is approved until the
+administrator ticks the confirmation there. The review carries a preview digest
+of the exact disk identity and setup, and a one-time form key. Approval uses the
+Hub's protected browser form and fresh MFA window, and is refused when the disk's
+latest report or the setup no longer matches the digest (review again), when
+another job is active for the disk, or when the form was already used for a
+different setup. A double submit of the same form is a replay and creates
+nothing new. Pending jobs can be cancelled; the cancel button carries the job's
+digest, so a job that was delivered in the meantime is not cancelled.
+Cancellation appears as Expired in the job list and is distinguished in the
+audit log. Approval, cancellation and final results each have an atomic audit
+entry: `disk_setup_approve`, `disk_setup_cancel`, `disk_setup_result`. Refused
+approvals and cancellations are audited too, with outcome `failed`.
 Only one job may be active for a device, serial or WWN on that machine.
 Uncollected approvals expire after 24 hours; delivered jobs remain single use.
 The panel shows pending and completed jobs, refusal reasons, UUID, mount point

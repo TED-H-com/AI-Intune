@@ -107,7 +107,7 @@ func (h *hub) handleScheduleRunNow(w http.ResponseWriter, r *http.Request) {
 	if p, ok := operatorauth.PrincipalFromContext(r.Context()); ok && p.Has(operatorauth.Admin) && !h.requireDiskJSONFreshHuman(w, r, action) {
 		return
 	}
-	var body struct{}
+	var body store.ScheduleRunNowRequest
 	if rejection := decodeOperatorBody(w, r, &body); rejection != nil {
 		h.rejectOperatorPolicyTransport(w, r, actor, action, rejection.Status, rejection.Code, rejection.Detail)
 		return
@@ -138,7 +138,7 @@ func (h *hub) handleScheduleRunNow(w http.ResponseWriter, r *http.Request) {
 			actor.AuthCapability = operatorauth.ServiceScopeOperatorAdmin
 		}
 	}
-	result, e := operator.New(h.store).ScheduleRunNow(v.ID, r.Header.Get("Idempotency-Key"), actor)
+	result, e := operator.New(h.store).ScheduleRunNow(v.ID, r.Header.Get("Idempotency-Key"), body, actor)
 	if e != nil {
 		writeSettingErr(w, "schedule", e)
 		return

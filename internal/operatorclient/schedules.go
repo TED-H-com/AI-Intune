@@ -99,11 +99,11 @@ func (c *Client) ScheduleJobCancel(ctx context.Context, jobID, reason, key strin
 	}
 	return out, e
 }
-func (c *Client) ScheduleRunNow(ctx context.Context, id, key string) (any, error) {
+func (c *Client) ScheduleRunNow(ctx context.Context, id, key string, expectedRevision int64) (any, error) {
 	if !validSettingIdempotencyKey(key) {
 		return nil, errors.New("idempotency key required")
 	}
-	r, e := c.postSettingJSON(ctx, "/v1/operator/schedules/"+url.PathEscape(id)+"/run-now", key, struct{}{})
+	r, e := c.postSettingJSON(ctx, "/v1/operator/schedules/"+url.PathEscape(id)+"/run-now", key, store.ScheduleRunNowRequest{ExpectedRevision: &expectedRevision})
 	if e != nil {
 		return nil, e
 	}

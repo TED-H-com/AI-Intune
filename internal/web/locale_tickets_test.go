@@ -289,7 +289,9 @@ func TestRefusalPagesFollowTheRequestLanguage(t *testing.T) {
 		{"/attention/loops", url.Values{"action": {"policy"}, "threshold": {"0"}, "window_seconds": {"60"}}, http.StatusBadRequest,
 			[]localizedText{localized("flows.loops.update_failed"), localized("flows.loops.update_failed.detail")}},
 		{"/tenant/certificates", url.Values{"operation": {"delete"}, "id": {"missing-monitor"}, "revision": {"1"}}, http.StatusBadRequest,
-			[]localizedText{localized("flows.certificates.save_failed"), localized("flows.certificates.save_failed.detail")}},
+			[]localizedText{localized("flows.certificates.save_failed"), localized("flows.certificates.refusal.reload")}},
+		{"/tenant/certificates", url.Values{"operation": {"delete"}, "id": {"missing-monitor"}, "revision": {"1"}, "idempotency_key": {"refusal-certificate"}}, http.StatusNotFound,
+			[]localizedText{localized("flows.certificates.save_failed"), localized("flows.certificates.refusal.not_found")}},
 		{"/machines/" + machine + "/disks/approve", url.Values{"device": {"/dev/sdz"}}, http.StatusBadRequest,
 			[]localizedText{localized("flows.disk_setup.failed")}},
 	} {

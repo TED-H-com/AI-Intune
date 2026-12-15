@@ -47,6 +47,18 @@ type ScheduleRunNowResponse struct {
 	Replayed bool     `json:"replayed"`
 }
 
+// ScheduleRunNowRequest binds a manual run to the schedule revision the
+// operator reviewed, so an edit made between reading the schedule and
+// pressing Run now is refused instead of running a definition nobody saw.
+type ScheduleRunNowRequest struct {
+	ExpectedRevision *int64 `json:"expected_revision"`
+}
+
+const (
+	scheduleRunNowRevisionRequired = "expected_revision is required: read the schedule and send its revision."
+	scheduleRunNowRevisionStale    = "This schedule changed after it was reviewed. Read it again before running it."
+)
+
 type ScheduleRequest struct {
 	ID               string          `json:"id,omitempty"`
 	Name             string          `json:"name,omitempty"`
@@ -400,17 +412,17 @@ func (s *Store) TickSchedules(now time.Time) error {
 	}
 	for _, v := range all {
 		if v.Enabled && !v.NextRunAt.After(now) {
-			if _, e = s.runSchedule(v.ID, now, false, AuditEntry{}, nil); e != nil {
+			if _, e = s.runSchedule(v.ID, now, false, AuditEntry{}, nil, nil); e != nil {
 				return e
 			}
 		}
 	}
 	return nil
 }
-func (s *Store) ScheduleRunNow(id, key string, a AuditEntry) (out ScheduleRunNowResponse, err error) {
+func (s *Store) ScheduleRunNow(id, key string, req ScheduleRunNowRequest, a AuditEntry) (out ScheduleRunNowResponse, err error) {
 	a.IdempotencyKey = key
 	out.JobIDs = []string{}
-	out.JobIDs, err = s.runSchedule(id, s.now().UTC(), true, a, &out)
+	out.JobIDs, err = s.runSchedule(id, s.now().UTC(), true, a, &out, &req)
 	if out.JobIDs == nil {
 		out.JobIDs = []string{}
 	}
@@ -423,7 +435,11 @@ func (s *Store) ScheduleRunNow(id, key string, a AuditEntry) (out ScheduleRunNow
 	}
 	return
 }
-func (s *Store) runSchedule(id string, now time.Time, manual bool, a AuditEntry, receipt *ScheduleRunNowResponse, binding ...string) (jobs []string, err error) {
+
+// runSchedule enqueues a schedule's jobs. A manual run carries either a
+// ScheduleRunNowRequest, whose expected revision must match, or a preview
+// digest binding (the disk cleanup path); a cron tick carries neither.
+func (s *Store) runSchedule(id string, now time.Time, manual bool, a AuditEntry, receipt *ScheduleRunNowResponse, runNow *ScheduleRunNowRequest, binding ...string) (jobs []string, err error) {
 	tx, err := s.beginWrite(context.Background(), "schedule_run")
 	if err != nil {
 		return
@@ -451,6 +467,12 @@ func (s *Store) runSchedule(id string, now time.Time, manual bool, a AuditEntry,
 		return nil, operatorError("REVISION_CONFLICT", "schedule preview changed")
 	}
 	requestDigest := "sha256:" + scriptcatalog.Digest(mustScriptJSON(struct{ ID, Principal string }{id, a.AuthSubject}))
+	if runNow != nil && runNow.ExpectedRevision != nil {
+		requestDigest = "sha256:" + scriptcatalog.Digest(mustScriptJSON(struct {
+			ID, Principal    string
+			ExpectedRevision int64
+		}{id, a.AuthSubject, *runNow.ExpectedRevision}))
+	}
 	if manual {
 		if a.IdempotencyKey == "" || len(a.IdempotencyKey) > 200 {
 			return nil, scriptBad("idempotency key required")
@@ -478,6 +500,14 @@ func (s *Store) runSchedule(id string, now time.Time, manual bool, a AuditEntry,
 		}
 		if !errors.Is(e, sql.ErrNoRows) {
 			return nil, e
+		}
+		if runNow != nil {
+			if runNow.ExpectedRevision == nil {
+				return nil, operatorError(OperatorCodePreconditionRequired, scheduleRunNowRevisionRequired)
+			}
+			if *runNow.ExpectedRevision != v.Revision {
+				return nil, operatorError(OperatorCodePreconditionFailed, scheduleRunNowRevisionStale)
+			}
 		}
 		if v.PausedReason != "" {
 			return nil, scriptBad("schedule paused")
