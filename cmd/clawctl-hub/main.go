@@ -269,6 +269,9 @@ func main() {
 		case "offline-alerts":
 			cmdOfflineAlerts(os.Args[2:])
 			return
+		case "updates":
+			cmdUpdates(os.Args[2:])
+			return
 		case "enrollment-limit":
 			cmdEnrollmentLimit(os.Args[2:])
 			return
@@ -429,6 +432,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"tailnet", "list tailnet peers, or ignore or unignore one"},
 	{"catalog", "manage packages, profiles, and assignments; remove an app"},
 	{"artifact", "fetch, list, or show package artifacts"},
+	{"updates", "show each channel's machines and what deploying each artifact would reach"},
 	{"deployment", "preview, create, and follow deployments"},
 	{"job", "create, list, or show jobs"},
 	{"verifier", "register, assign, or revoke verifiers"},

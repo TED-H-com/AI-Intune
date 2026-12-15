@@ -76,6 +76,16 @@ clawctl-hub catalog remove claude-code --machine MACHINE_ID --reason "moving to 
 
 `--channel NAME` removes the app from every device in a channel. Removal needs an admin and is not available to service tokens.
 
+## Review updates before a deployment
+
+**Updates** shows each deployment channel, canary and stable, with its machines, its latest deployment, and what deploying each fetched artifact would reach: how many machines, conflicts, missing packages, machines with an unknown Node runtime, batches, and anything that blocks it. It only reads. You start the deployment from **Deployments**.
+
+```bash
+clawctl-hub updates
+clawctl-hub updates --channel canary --status available_unverified
+clawctl-hub updates --json
+```
+
 ## Publish and assign Agent settings
 
 Open **Devices → Configuration** to see the settings each Agent should run beside the settings it reported running. Publish a policy and assign it to a machine or a channel. The Hub hands the resolved values to the Agent on its next check-in. Machine assignments win over channel assignments, and channel assignments win over the Hub defaults.
