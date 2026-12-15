@@ -8518,6 +8518,114 @@
         ],
         "type": "object"
       },
+      "OperatorPackageRemovalPreview": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "already_absent": {
+            "type": "integer"
+          },
+          "devices": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "package_id": {
+            "type": "string"
+          },
+          "package_title": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "previewed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "removing": {
+            "type": "integer"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "scope_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_id",
+          "package_title",
+          "scope_type",
+          "scope_id",
+          "devices",
+          "removing",
+          "already_absent",
+          "refused",
+          "previewed_at",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "OperatorPackageRemovalResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "devices": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "package_id": {
+            "type": "string"
+          },
+          "package_title": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "scope_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_id",
+          "package_title",
+          "scope_type",
+          "scope_id",
+          "devices",
+          "refused",
+          "applied_at",
+          "preview_digest",
+          "replayed"
+        ],
+        "type": "object"
+      },
       "OperatorPendingEnrollTokenResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -20324,6 +20432,160 @@
         "x-clawctl-service-token": "allowed"
       }
     },
+    "/v1/operator/packages/{id}/removal-preview": {
+      "post": {
+        "description": "scope_type is machine or channel. Each device shows remove, already_absent or refused, with the reason. Only the copy under AI-Intune's own install root is ever removed.",
+        "operationId": "previewRemovingAiIntuneSCopyOfApp",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "scope_id": {
+                    "type": "string"
+                  },
+                  "scope_type": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorPackageRemovalPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview removing AI-Intune's copy of an app",
+        "tags": [
+          "packages"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/packages/{id}/removals": {
+      "post": {
+        "description": "Each device that has AI-Intune's copy gets a removal job. The removal is done only when the device's later measurement no longer finds the copy; the install report shows it as removal_pending until then.",
+        "operationId": "removeAiIntuneSCopyOfApp",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  },
+                  "scope_type": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorPackageRemovalResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorPackageRemovalResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Remove AI-Intune's copy of an app",
+        "tags": [
+          "packages"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
     "/v1/operator/profile-report": {
       "get": {
         "operationId": "getProfileReport",
@@ -22526,6 +22788,9 @@
     },
     {
       "name": "openapi"
+    },
+    {
+      "name": "packages"
     },
     {
       "name": "profile-report"

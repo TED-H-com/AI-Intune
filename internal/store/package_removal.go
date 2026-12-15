@@ -289,6 +289,10 @@ func underManagedRoot(path, root string) bool {
 	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
+// PackageTitle is the name people know the package by, or its ID when the
+// Hub has no title for it.
+func PackageTitle(packageID string) string { return packageTitle(packageID) }
+
 func packageTitle(packageID string) string {
 	if contract, ok := agentadapter.ContractForPackage(packageID); ok && contract.Title != "" {
 		return contract.Title
@@ -296,11 +300,23 @@ func packageTitle(packageID string) string {
 	return packageID
 }
 
-func removablePackageList() string {
+// RemovablePackageTitles names every app AI-Intune can remove, in order.
+func RemovablePackageTitles() []string {
 	var titles []string
 	for _, id := range agentadapter.RemovablePackages() {
 		titles = append(titles, packageTitle(id))
 	}
+	return titles
+}
+
+// RemovalOS lists the operating systems where removing the package works.
+func RemovalOS(packageID string) []string {
+	contract, _ := agentadapter.ContractForPackage(packageID)
+	return append([]string(nil), contract.RemovalOS...)
+}
+
+func removablePackageList() string {
+	titles := RemovablePackageTitles()
 	if len(titles) < 2 {
 		return strings.Join(titles, "")
 	}
@@ -872,11 +888,32 @@ type FleetManagedPackage struct {
 // It is what confirms a removal: the install report calls a removal done only
 // when this measurement no longer finds the copy.
 func (s *Store) FleetManagedPackages() ([]FleetManagedPackage, error) {
-	rows, err := s.rdb.Query(`
+	return s.managedPackages("")
+}
+
+// MachineManagedPackages reads one device's latest managed-root measurement:
+// the apps AI-Intune installed there and whether they are still present.
+func (s *Store) MachineManagedPackages(machineID string) ([]FleetManagedPackage, error) {
+	if machineID == "" {
+		return nil, nil
+	}
+	return s.managedPackages(machineID)
+}
+
+// managedPackages reads every device's measurement, or one device's when
+// machineID is set.
+func (s *Store) managedPackages(machineID string) ([]FleetManagedPackage, error) {
+	query := `
 SELECT o.machine_id, o.subject, o.payload, o.measured_at, o.received_at
   FROM observed_latest o
- WHERE o.kind = ?
- ORDER BY o.machine_id ASC, o.subject ASC`, KindManagedPackage)
+ WHERE o.kind = ?`
+	args := []any{KindManagedPackage}
+	if machineID != "" {
+		query += ` AND o.machine_id = ?`
+		args = append(args, machineID)
+	}
+	rows, err := s.rdb.Query(query+`
+ ORDER BY o.machine_id ASC, o.subject ASC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read managed packages: %w", err)
 	}

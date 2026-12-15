@@ -1,0 +1,235 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+)
+
+// Removing AI-Intune's copy of an app. The device page lists what the Agent
+// last measured under AI-Intune's own install roots and offers a removal for
+// each copy that is there; the review page shows what the store decided for
+// each device, in the page's language, before anything changes. The store
+// makes every decision, so the console, the operator API and the CLI agree.
+
+// managedAppRow is one app AI-Intune installed on the device, as measured.
+type managedAppRow struct {
+	PackageID, Title, Release, Error string
+	Present                          bool
+	MeasuredAt                       time.Time
+}
+
+// managedAppsView is the device page panel. Manage is true when this
+// operator may ask for a removal; MonitorOnly and Retired say why not.
+type managedAppsView struct {
+	MachineID            string
+	Rows                 []managedAppRow
+	Manage               bool
+	MonitorOnly, Retired bool
+}
+
+func managedAppsViewFrom(machineID string, measured []store.FleetManagedPackage, manage, monitorOnly, retired bool) *managedAppsView {
+	view := &managedAppsView{MachineID: machineID, Manage: manage && !monitorOnly && !retired,
+		MonitorOnly: monitorOnly, Retired: retired}
+	for _, m := range measured {
+		at := m.ReceivedAt
+		if at.IsZero() {
+			at = m.MeasuredAt
+		}
+		view.Rows = append(view.Rows, managedAppRow{
+			PackageID: m.PackageID, Title: store.PackageTitle(m.PackageID), Release: m.Current,
+			Error: m.Error, Present: m.Present && m.Error == "", MeasuredAt: at,
+		})
+	}
+	return view
+}
+
+// packageRemovalDeviceRow is one device on the review page.
+type packageRemovalDeviceRow struct {
+	MachineID, DisplayName string
+	OutcomeText, Sentence  localizedText
+	Tone                   string
+	MeasuredAt             *time.Time
+}
+
+// packageRemovalReview is the review page before a removal.
+type packageRemovalReview struct {
+	Preview        operator.PackageRemovalPreview
+	Devices        []packageRemovalDeviceRow
+	ScopeText      localizedText
+	Back           string
+	Reason         string
+	IdempotencyKey string
+}
+
+// Changes is how many devices the removal records, with or without a job.
+func (v packageRemovalReview) Changes() int { return v.Preview.Removing + v.Preview.AlreadyAbsent }
+
+var packageRemovalOutcomeIDs = map[store.PackageRemovalOutcome]struct{ label, tone string }{
+	store.PackageRemovalRemove:        {"packages.removal.outcome.remove", "amber"},
+	store.PackageRemovalAlreadyAbsent: {"packages.removal.outcome.already_absent", "green"},
+	store.PackageRemovalRefused:       {"packages.removal.outcome.refused", "red"},
+}
+
+// packageRemovalSentence says in the page's language what the store decided
+// for one device. Each sentence names the same facts as the store's English
+// Detail, which the API and the CLI show.
+func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDevice) localizedText {
+	switch d.Outcome {
+	case store.PackageRemovalRemove:
+		return localized("packages.removal.sentence.remove", title)
+	case store.PackageRemovalAlreadyAbsent:
+		return localized("packages.removal.sentence.already_absent", title)
+	}
+	switch d.Refusal {
+	case store.PackageRemovalRefusedRetired:
+		return localized("packages.removal.refusal.retired")
+	case store.PackageRemovalRefusedMonitorOnly:
+		return localized("packages.removal.refusal.monitor_only")
+	case store.PackageRemovalRefusedNeededBy:
+		return localized("packages.removal.refusal.needed_by", store.PackageTitle(d.NeededBy), title, title)
+	case store.PackageRemovalRefusedUnsupportedPackage:
+		return localized("packages.removal.refusal.unsupported_package", title,
+			strings.Join(store.RemovablePackageTitles(), ", "))
+	case store.PackageRemovalRefusedUnsupportedOS:
+		supported := strings.Join(store.RemovalOS(packageID), ", ")
+		if d.OS == "" {
+			return localized("packages.removal.refusal.unknown_os", title, supported)
+		}
+		return localized("packages.removal.refusal.unsupported_os", title, supported, d.OS)
+	case store.PackageRemovalRefusedNoCheckin:
+		return localized("packages.removal.refusal.no_checkin")
+	case store.PackageRemovalRefusedJobsDisabled:
+		return localized("packages.removal.refusal.jobs_disabled")
+	case store.PackageRemovalRefusedAgentTooOld:
+		return localized("packages.removal.refusal.agent_too_old")
+	case store.PackageRemovalRefusedJobPending:
+		return localized("packages.removal.refusal.job_pending", title)
+	case store.PackageRemovalRefusedNotMeasured:
+		return localized("packages.removal.refusal.not_measured")
+	case store.PackageRemovalRefusedMeasurementFailed:
+		// The Agent's own error text stays as the Agent wrote it.
+		return localized("packages.removal.refusal.measurement_failed", title, measurementError(d.Detail))
+	case store.PackageRemovalRefusedInstalledElsewhere:
+		if d.Path == "" {
+			return localized("packages.removal.refusal.installed_elsewhere_unknown", title)
+		}
+		return localized("packages.removal.refusal.installed_elsewhere", title, d.Path)
+	}
+	return localized("packages.removal.refusal.other", d.Detail)
+}
+
+// measurementError is the Agent's own error inside the store's sentence.
+func measurementError(detail string) string {
+	if _, after, ok := strings.Cut(detail, " on this device: "); ok {
+		return after
+	}
+	return detail
+}
+
+func packageRemovalReviewFrom(preview operator.PackageRemovalPreview, scope localizedText, back, reason, key string) *packageRemovalReview {
+	review := &packageRemovalReview{Preview: preview, ScopeText: scope, Back: back, Reason: reason, IdempotencyKey: key}
+	for _, d := range preview.Devices {
+		ids := packageRemovalOutcomeIDs[d.Outcome]
+		review.Devices = append(review.Devices, packageRemovalDeviceRow{
+			MachineID: d.MachineID, DisplayName: d.DisplayName, OutcomeText: localized(ids.label),
+			Sentence: packageRemovalSentence(preview.PackageID, preview.PackageTitle, d),
+			Tone:     ids.tone, MeasuredAt: d.MeasuredAt,
+		})
+	}
+	return review
+}
+
+func (s *Server) packageRemovalRoutes(mux *http.ServeMux) []string {
+	routes := []struct {
+		pattern string
+		handler http.HandlerFunc
+	}{
+		{"POST /apps/packages/{id}/removal-preview", s.previewPackageRemoval},
+		{"POST /apps/packages/{id}/removals", s.applyPackageRemoval},
+	}
+	patterns := make([]string, 0, len(routes))
+	for _, route := range routes {
+		mux.HandleFunc(route.pattern, route.handler)
+		patterns = append(patterns, route.pattern)
+	}
+	return patterns
+}
+
+// packageRemovalBack is where the operator came from: the device page for one
+// device, the install report for a channel.
+func packageRemovalBack(scopeType, scopeID string) string {
+	if scopeType == "machine" && scopeID != "" {
+		return "/machines/" + scopeID + "#managed-apps"
+	}
+	return "/reports/install"
+}
+
+func (s *Server) previewPackageRemoval(w http.ResponseWriter, r *http.Request) {
+	packageID := r.PathValue("id")
+	scopeType, scopeID := r.FormValue("scope_type"), r.FormValue("scope_id")
+	back := packageRemovalBack(scopeType, scopeID)
+	failed := localized("packages.removal.preview_failed")
+	subject := store.PackageTitle(packageID)
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, back, failed, localized("action.refusal.reason"))
+		return
+	}
+	preview, err := s.operator.PreviewPackageRemoval(packageID, scopeType, scopeID)
+	if errors.Is(err, store.ErrNotFound) {
+		s.renderRefusal(w, r, http.StatusNotFound, subject, back, failed, localized("action.refusal.machine_not_found"))
+		return
+	}
+	if err != nil {
+		s.renderOperatorRefusal(w, r, err, "app removal preview", subject, back, failed)
+		return
+	}
+	key, err := operator.NewIdempotencyKey("web-package-removal")
+	if err != nil {
+		s.renderRefusal(w, r, http.StatusInternalServerError, subject, back, failed, localized("flows.refusal.request_key"))
+		return
+	}
+	scope := localized("packages.removal.scope.channel", preview.ScopeID)
+	if preview.ScopeType == "machine" {
+		name := preview.ScopeID
+		if len(preview.Devices) == 1 && preview.Devices[0].DisplayName != "" {
+			name = preview.Devices[0].DisplayName
+		}
+		scope = localized("packages.removal.scope.machine", name)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	s.render(w, r, "package_removal_review.html", page{
+		Title: "Remove " + preview.PackageTitle, TitleText: localized("packages.removal.page", preview.PackageTitle),
+		Nav: "machines-detail", Now: time.Now().Local().Format("2006-01-02 15:04"),
+		PackageRemovalReview: packageRemovalReviewFrom(preview, scope, back, reason, key),
+	})
+}
+
+func (s *Server) applyPackageRemoval(w http.ResponseWriter, r *http.Request) {
+	packageID := r.PathValue("id")
+	scopeType, scopeID := r.FormValue("scope_type"), r.FormValue("scope_id")
+	back := packageRemovalBack(scopeType, scopeID)
+	req := operator.PackageRemovalRequest{
+		PackageID: packageID, ScopeType: scopeType, ScopeID: scopeID,
+		PreviewDigest: r.FormValue("preview_digest"), Reason: r.FormValue("reason"),
+		IdempotencyKey: r.FormValue("idempotency_key"),
+		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
+	}
+	if _, err := s.operator.RemovePackage(req); err != nil {
+		s.renderOperatorRefusal(w, r, err, "app removal", store.PackageTitle(packageID), back,
+			localized("packages.removal.failed"))
+		return
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func init() {
+	operatorRefusalTexts[store.OperatorCodePackageNotFound] = localized("packages.removal.refusal.package_not_found")
+	operatorRefusalTexts[store.OperatorCodePackageRemovalNoDevice] = localized("packages.removal.refusal.no_device")
+}

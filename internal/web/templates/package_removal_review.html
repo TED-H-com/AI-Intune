@@ -1,0 +1,53 @@
+{{define "package_removal_review.html"}}{{template "head" .}}
+{{$v := .PackageRemovalReview}}{{$p := $v.Preview}}
+<div class="page-heading"><div>
+  <h1>{{$.Locale.T "packages.removal.heading" $p.PackageTitle}}</h1>
+  <p>{{$.Locale.Text $v.ScopeText}}</p>
+  <p>{{$.Locale.T "packages.removal.summary" $p.PackageTitle}}</p>
+</div></div>
+
+<div class="panel">
+<table>
+  <tbody>
+    <tr><th>{{$.Locale.T "packages.removal.review.app"}}</th><td>{{$p.PackageTitle}} <span class="mono dim">{{$p.PackageID}}</span></td></tr>
+    <tr><th>{{$.Locale.T "packages.removal.review.counts"}}</th><td>{{$.Locale.T "packages.removal.counts" $p.Removing $p.AlreadyAbsent $p.Refused}}</td></tr>
+    <tr><th>{{$.Locale.T "flows.field.impact"}}</th><td>{{$.Locale.T "packages.removal.impact"}}</td></tr>
+    <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{$v.Reason}}</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="panel table-panel">
+<table>
+<thead><tr><th class="col-150">{{$.Locale.T "packages.removal.review.device"}}</th><th class="col-110">{{$.Locale.T "packages.removal.review.outcome"}}</th><th>{{$.Locale.T "packages.removal.review.what"}}</th><th class="col-150">{{$.Locale.T "packages.removal.review.measured"}}</th></tr></thead>
+<tbody>
+{{range $v.Devices}}
+  <tr>
+    <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
+    <td><span class="st {{.Tone}}">{{$.Locale.Text .OutcomeText}}</span></td>
+    <td>{{$.Locale.Text .Sentence}}</td>
+    <td class="small dim">{{with .MeasuredAt}}{{.Local.Format "2006-01-02 15:04"}}{{else}}{{$.Locale.T "packages.removal.review.not_measured"}}{{end}}</td>
+  </tr>
+{{else}}
+  <tr><td colspan="4" class="empty">{{$.Locale.T "packages.removal.review.no_devices"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+
+<div class="panel">
+{{if $v.Changes}}
+<form method="post" action="/apps/packages/{{$p.PackageID}}/removals" class="review-form">
+  <input type="hidden" name="scope_type" value="{{$p.ScopeType}}">
+  <input type="hidden" name="scope_id" value="{{$p.ScopeID}}">
+  <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+  <input type="hidden" name="reason" value="{{$v.Reason}}">
+  <input type="hidden" name="idempotency_key" value="{{$v.IdempotencyKey}}">
+  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "packages.removal.submit" $p.PackageTitle}}</button><a class="button secondary" href="{{$v.Back}}">{{$.Locale.T "flows.cancel"}}</a></div>
+</form>
+{{else}}
+<p>{{$.Locale.T "packages.removal.nothing"}}</p>
+<div class="command-bar form-actions"><a class="button secondary" href="{{$v.Back}}">{{$.Locale.T "packages.removal.back"}}</a></div>
+{{end}}
+</div>
+{{template "foot" .}}{{end}}

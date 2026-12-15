@@ -547,6 +547,10 @@ type page struct {
 	AgentCredential *machineCredentialView
 	// AgentCredentialReview is populated only on the credential review page.
 	AgentCredentialReview *agentCredentialReview
+	// ManagedApps is the device page panel of apps AI-Intune installed;
+	// PackageRemovalReview is the review page before removing one.
+	ManagedApps          *managedAppsView
+	PackageRemovalReview *packageRemovalReview
 	// DiskSetupReview is populated only on the disk setup review page.
 	DiskSetupReview *diskSetupReview
 	// PendingEnrollment comes from the dedicated operator read contract. It is
@@ -1372,6 +1376,11 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read Agent credential", err)
 		return
 	}
+	managed, err := s.store.MachineManagedPackages(machine.Item.MachineID)
+	if err != nil {
+		s.fail(w, r, "Read apps AI-Intune installed", err)
+		return
+	}
 	actions := machineActionsViewFrom(catalogue)
 	if monitorOnly {
 		actions = nil
@@ -1390,21 +1399,23 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, "machine.html", page{
-		MachineChecks:           checks,
-		ExecutionPolicy:         &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
-		DiskSetup:               diskSetup,
-		Readiness:               &readinessPage{Items: []store.HostChecklist{checklist}, Manage: principal.Has(operatorauth.Admin)},
-		DiskGrowth:              growth,
-		Loops:                   &loopsPage{Items: loopItems, Machine: machine.Item.MachineID},
-		OOMKills:                oomKills.Items,
-		Title:                   machine.Item.DisplayName,
-		Nav:                     "machines-detail",
-		Now:                     now.Local().Format("2006-01-02 15:04"),
-		MachineDetail:           &machine,
-		Machine:                 machineView,
-		MachineConnect:          &connect,
-		MachineActions:          actions,
-		AgentCredential:         machineCredentialViewFrom(credential, catalogue),
+		MachineChecks:   checks,
+		ExecutionPolicy: &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
+		DiskSetup:       diskSetup,
+		Readiness:       &readinessPage{Items: []store.HostChecklist{checklist}, Manage: principal.Has(operatorauth.Admin)},
+		DiskGrowth:      growth,
+		Loops:           &loopsPage{Items: loopItems, Machine: machine.Item.MachineID},
+		OOMKills:        oomKills.Items,
+		Title:           machine.Item.DisplayName,
+		Nav:             "machines-detail",
+		Now:             now.Local().Format("2006-01-02 15:04"),
+		MachineDetail:   &machine,
+		Machine:         machineView,
+		MachineConnect:  &connect,
+		MachineActions:  actions,
+		AgentCredential: machineCredentialViewFrom(credential, catalogue),
+		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, managed,
+			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		MachineEvidence:         &evidence,

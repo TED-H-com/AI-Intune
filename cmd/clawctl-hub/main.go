@@ -427,7 +427,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"machine", "change one machine: lifecycle, channel, name, notes, assigned user"},
 	{"retire", "retire a machine"},
 	{"tailnet", "list tailnet peers, or ignore or unignore one"},
-	{"catalog", "manage packages, profiles, and assignments"},
+	{"catalog", "manage packages, profiles, and assignments; remove an app"},
 	{"artifact", "fetch, list, or show package artifacts"},
 	{"deployment", "preview, create, and follow deployments"},
 	{"job", "create, list, or show jobs"},
