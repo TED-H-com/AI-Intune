@@ -345,7 +345,7 @@ func (s *Server) restoreDrillOperation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, r, "讀取還原演練 operation 失敗", err)
+		s.fail(w, r, "讀取還原演練作業失敗", err)
 		return
 	}
 	s.render(w, r, "maintenance_restore_drill_operation.html", page{
@@ -1263,7 +1263,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	}
 	lifecycle, err := s.operator.MachineLifecycle(machine.Item.MachineID)
 	if err != nil {
-		s.fail(w, r, "讀取機器 lifecycle 失敗", err)
+		s.fail(w, r, "讀取機器生命週期失敗", err)
 		return
 	}
 	machineView, err := machinePageMachineFrom(machine, lifecycle)
@@ -1289,7 +1289,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrEnrollTokenNotPending):
 		// No unused ticket is the normal state after enrollment or revocation.
 	default:
-		s.fail(w, r, "讀取 pending enrollment ticket 失敗", err)
+		s.fail(w, r, "讀取 pending 註冊票證失敗", err)
 		return
 	}
 	journals := make(map[string]operator.MachineJournal, len(evidence.Journals.Items))
@@ -1326,7 +1326,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	directory := s.assignedUserDirectoryForRequest(r, s.tailnet.Get(r.Context()))
 	channelKey, err := operator.NewIdempotencyKey("web-machine-channel")
 	if err != nil {
-		s.fail(w, r, "產生 channel 表單 request key 失敗", err)
+		s.fail(w, r, "產生通道表單請求 key 失敗", err)
 		return
 	}
 	var terminalOpen *machineTerminalOpen
@@ -1336,7 +1336,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		}
 		terminalKey, keyErr := operator.NewIdempotencyKey("web-machine-terminal")
 		if keyErr != nil {
-			s.fail(w, r, "產生終端表單 request key 失敗", keyErr)
+			s.fail(w, r, "產生終端表單請求 key 失敗", keyErr)
 			return
 		}
 		terminalOpen = &machineTerminalOpen{
@@ -1530,7 +1530,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	if accessFromRequest(r).CanOperate {
 		verifiers, err := s.operator.Verifiers()
 		if err != nil {
-			s.fail(w, r, "讀取 verifier 名冊失敗", err)
+			s.fail(w, r, "讀取驗證者名冊失敗", err)
 			return
 		}
 		for _, verifier := range verifiers.Verifiers {
@@ -1896,11 +1896,11 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
-	"jobEvidenceLimitLabel": func(maxBytes int) string {
+	"jobEvidenceLimitLabel": func(maxBytes int) localizedText {
 		if maxBytes >= 1024 && maxBytes%1024 == 0 {
-			return fmt.Sprintf("%d KiB", maxBytes/1024)
+			return localized("jobs.limit.kib", maxBytes/1024)
 		}
-		return fmt.Sprintf("%d bytes", maxBytes)
+		return localized("disk.bytes", maxBytes)
 	},
 	"evidenceVerbatim": func(value operator.EvidenceText) bool {
 		return !value.Truncated && len(value.Issues) == 0

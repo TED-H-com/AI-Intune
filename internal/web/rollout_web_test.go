@@ -200,11 +200,11 @@ func TestDeploymentPagePutsStuckFirstAndFinishedDoesNotWashItGreen(t *testing.T)
 	}
 	for _, want := range []string{"終態未成功", "samplehub1", "failed", "已完成，1 台卡住"} {
 		if !strings.Contains(body, want) {
-			t.Errorf("deployment 詳細頁缺少 %q", want)
+			t.Errorf("部署詳細頁缺少 %q", want)
 		}
 	}
 	if strings.Contains(body, "失敗終態") {
-		t.Error("deployment 詳細頁不得把終態未成功的機器標成「失敗終態」")
+		t.Error("部署詳細頁不得把終態未成功的機器標成「失敗終態」")
 	}
 	if strings.Contains(body, `<script>`) {
 		t.Fatal("desired spec 沒有被 html/template 逃逸")
@@ -220,8 +220,8 @@ func TestDeploymentPagePutsStuckFirstAndFinishedDoesNotWashItGreen(t *testing.T)
 			t.Fatalf("safe deployment list disclosed raw Store field %q", raw)
 		}
 	}
-	if !strings.Contains(body, "finished 之後 canary 集合的沉默失敗") || !strings.Contains(body, ">沒有<") {
-		t.Fatal("finished canary 的真 0 沒講出來")
+	if !strings.Contains(body, "完成之後 canary 集合的沉默失敗") || !strings.Contains(body, ">沒有<") {
+		t.Fatal("已完成 canary 的真 0 沒講出來")
 	}
 }
 
@@ -239,9 +239,9 @@ func TestFinishedCanaryDeploymentPageShowsSilentFailuresAfterFinish(t *testing.T
 		t.Fatalf("recorded=%v err=%v", recorded, err)
 	}
 	body := getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
-	for _, want := range []string{"finished 之後 canary 集合的沉默失敗", "samplehub1", "第 10 小時沒有合格完成事件"} {
+	for _, want := range []string{"完成之後 canary 集合的沉默失敗", "samplehub1", "第 10 小時沒有合格完成事件"} {
 		if !strings.Contains(body, want) {
-			t.Errorf("canary deployment 頁缺少 %q", want)
+			t.Errorf("canary 部署頁缺少 %q", want)
 		}
 	}
 }
@@ -271,7 +271,7 @@ func TestFinishedCanaryRetryPageShowsSilentFailureFromPriorSuccessfulTarget(t *t
 
 	retry, retryJobs, err := st.CreateDeployment(store.NewDeployment{
 		Channel: "canary", ResourceKind: "openclaw", ResourceID: "openclaw",
-		Spec: root.Spec, BatchSize: 1, CreatedBy: "web retry 測試", RetryOf: root.DeploymentID,
+		Spec: root.Spec, BatchSize: 1, CreatedBy: "web 重試測試", RetryOf: root.DeploymentID,
 		Targets: []store.NewDeploymentTarget{{MachineID: ids["sampleagent2"], BatchNo: 1}},
 		Job:     store.NewJob{ArtifactDigest: "sha256:" + strings.Repeat("a", 64), ExecutionTimeout: 600},
 	})
@@ -285,15 +285,15 @@ func TestFinishedCanaryRetryPageShowsSilentFailureFromPriorSuccessfulTarget(t *t
 	if changed, err := st.SetDeploymentState(retry.DeploymentID, store.DeploymentRunning, store.DeploymentFinished, retryFinished); err != nil || !changed {
 		t.Fatalf("finish retry changed=%v err=%v", changed, err)
 	}
-	reason := "samplehub1 在 retry 完成後沒有合格事件"
+	reason := "samplehub1 在重試完成後沒有合格事件"
 	if recorded, err := st.RecordCanarySilentFailure(ids["samplehub1"], reason, retryFinished.Add(30*time.Minute)); err != nil || !recorded {
 		t.Fatalf("recorded=%v err=%v", recorded, err)
 	}
 
 	body := getInLanguage(t, s, "/deployments/"+retry.DeploymentID, "zh-Hant")
-	start := strings.Index(body, "finished 之後 canary 集合的沉默失敗")
+	start := strings.Index(body, "完成之後 canary 集合的沉默失敗")
 	if start < 0 {
-		t.Fatal("retry 詳細頁缺少 canary 沉默失敗區塊")
+		t.Fatal("重試詳細頁缺少 canary 沉默失敗區塊")
 	}
 	end := strings.Index(body[start:], "<h2>計數</h2>")
 	if end < 0 {
@@ -301,10 +301,10 @@ func TestFinishedCanaryRetryPageShowsSilentFailureFromPriorSuccessfulTarget(t *t
 	}
 	panel := body[start : start+end]
 	if !strings.Contains(panel, "samplehub1") || !strings.Contains(panel, reason) {
-		t.Fatalf("retry 詳細頁沒有顯示 ancestry 中先前成功 target 的失敗：%s", panel)
+		t.Fatalf("重試詳細頁沒有顯示 ancestry 中先前成功目標的失敗：%s", panel)
 	}
 	if strings.Contains(panel, `class="empty">沒有</p>`) {
-		t.Fatalf("retry 詳細頁有失敗卻說真 0：%s", panel)
+		t.Fatalf("重試詳細頁有失敗卻說真 0：%s", panel)
 	}
 }
 
@@ -318,20 +318,20 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	}
 
 	if rec := doGet(t, s, "/deployments/"+d.DeploymentID+"/continue"); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET continue = %d，預期 405", rec.Code)
+		t.Fatalf("GET 繼續 = %d，預期 405", rec.Code)
 	}
 	if rec := doGet(t, s, "/deployments/"+d.DeploymentID+"/continue-preview"); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET continue preview = %d，預期 405", rec.Code)
+		t.Fatalf("GET 繼續預覽 = %d，預期 405", rec.Code)
 	}
 	pausedPage := getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
 	for _, want := range []string{
 		"已暫停", "批次 1 失敗即停；後續批次沒有開始，也不會自動繼續",
-		"plain Continue 拒絕失敗批次", "skip failed batch",
+		"單純按「繼續」會拒絕失敗批次", "略過失敗批次",
 		`action="/deployments/` + d.DeploymentID + `/skip-failed-batch-preview"`,
 		`action="/deployments/` + d.DeploymentID + `/retry-preview"`,
 	} {
 		if !strings.Contains(pausedPage, want) {
-			t.Errorf("paused deployment 頁缺少 %q", want)
+			t.Errorf("已暫停部署頁缺少 %q", want)
 		}
 	}
 	if strings.Contains(pausedPage, `action="/deployments/`+d.DeploymentID+`/continue-preview"`) {
@@ -346,7 +346,7 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	}
 
 	continuePreview := postFormInLanguage(t, s, "/deployments/"+d.DeploymentID+"/continue-preview", url.Values{"reason": {"review next batch"}}, "zh-Hant")
-	if continuePreview.Code != http.StatusOK || !strings.Contains(continuePreview.Body.String(), "plain Continue 拒絕失敗批次") ||
+	if continuePreview.Code != http.StatusOK || !strings.Contains(continuePreview.Body.String(), "單純按「繼續」會拒絕失敗批次") ||
 		strings.Contains(continuePreview.Body.String(), `name="confirm_channel"`) {
 		t.Fatalf("continue preview did not refuse the failed batch: %d %s", continuePreview.Code, continuePreview.Body.String())
 	}
@@ -399,10 +399,10 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 	}
 	view, err := st.DeploymentView(d.DeploymentID, time.Now().UTC())
 	if err != nil || view.State != store.DeploymentRunning || view.Stuck != 1 || len(view.Counts) != 2 {
-		t.Fatalf("continue 後 view=%+v err=%v", view, err)
+		t.Fatalf("繼續後 view=%+v err=%v", view, err)
 	}
 	if view.Targets[0].JobID != jobs[0].JobID {
-		t.Fatal("Continue next batch 重開了 stuck 的 job")
+		t.Fatal("繼續 next 批次重開了卡住的工作單")
 	}
 	if err := os.Remove(filepath.Join(artifactDir, record.SHA256+".tgz")); err != nil {
 		t.Fatal(err)
@@ -423,7 +423,7 @@ func TestDeploymentContinueIsPOSTConfirmedAuditedAndDoesNotRetryStuck(t *testing
 		}
 	}
 	if err != nil || !foundAudit {
-		t.Fatalf("成功 continue 的 audit 不對：%+v err=%v", entries, err)
+		t.Fatalf("成功繼續的 audit 不對：%+v err=%v", entries, err)
 	}
 	events, _ := st.HubEventsBetween(d.CreatedAt, time.Now().UTC().Add(time.Second))
 	found := false
@@ -452,7 +452,7 @@ func TestDeploymentRestartHintOnlyCountsStartedKindInsideWindow(t *testing.T) {
 func TestDeploymentsListHasTrueZeroAndUnfinishedFirst(t *testing.T) {
 	s, st := newServer(t)
 	if body := getInLanguage(t, s, "/deployments", "zh-Hant"); !strings.Contains(body, "還沒有任何部署") {
-		t.Fatal("0 deployments 沒有講出真 0")
+		t.Fatal("0 部署沒有講出真 0")
 	}
 	finished, finishedJobs, ids := webDeployment(t, st, "canary", "old")
 	if _, err := st.DB().Exec(`UPDATE jobs SET state=?, terminal_at=? WHERE job_id=?`,
@@ -466,7 +466,7 @@ func TestDeploymentsListHasTrueZeroAndUnfinishedFirst(t *testing.T) {
 	running, _, _ := webDeployment(t, st, "stable", "new")
 	body := getInLanguage(t, s, "/deployments", "zh-Hant")
 	if strings.Index(body, running.DeploymentID[:8]) > strings.Index(body, finished.DeploymentID[:8]) {
-		t.Fatal("未 finished 的 deployment 沒排在 finished 前面")
+		t.Fatal("未已完成的部署沒排在已完成前面")
 	}
 }
 
@@ -500,10 +500,10 @@ func TestDeploymentPageShowsNotOpenedAndExplainsEveryExclusion(t *testing.T) {
 	body := getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
 	for _, want := range []string{
 		"未開單", "conflict", "避免兩張單同時改它", "missing_package",
-		"Node 版本不符合 artifact", "unknown_node", "Node 版本未知",
+		"Node 版本不符合產出物", "unknown_node", "Node 版本未知",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("deployment 逐台或排除清單缺少 %q", want)
+			t.Errorf("部署逐台或排除清單缺少 %q", want)
 		}
 	}
 }
@@ -515,13 +515,13 @@ func TestPhaseFourNavigationAndMachineChannelFieldAreVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
-	for _, want := range []string{`href="/apps"`, `href="/jobs"`, "channel：canary", `/machines/` + id + `/channel`, `name="expected_revision" value="1"`, "輸入 samplehub1"} {
+	for _, want := range []string{`href="/apps"`, `href="/jobs"`, "通道：canary", `/machines/` + id + `/channel`, `name="expected_revision" value="1"`, "輸入 samplehub1"} {
 		if !strings.Contains(body, want) {
-			t.Errorf("Phase 4 導覽或 channel 欄缺少 %q", want)
+			t.Errorf("Phase 4 導覽或通道欄缺少 %q", want)
 		}
 	}
 	if strings.Index(body, `id="action-channel"`) > strings.Index(body, `id="action-connect"`) {
-		t.Fatal("channel 表單沒有放在 Connect BAT 之上")
+		t.Fatal("通道表單沒有放在 Connect BAT 之上")
 	}
 }
 
@@ -561,7 +561,7 @@ func TestDeploymentHeadlineFourSituationsAndCapsMachineNames(t *testing.T) {
 		many.Targets = append(many.Targets, store.DeploymentTarget{DisplayName: name, JobState: deploy.Failed, StuckKind: "terminal_failure"})
 	}
 	if got := deploymentHeadline(t, []store.DeploymentView{many}); !strings.Contains(got, "a 失敗") || !strings.Contains(got, "+1 台") || strings.Contains(got, "d 失敗") {
-		t.Fatalf("stuck 名單沒有最多三台：%q", got)
+		t.Fatalf("卡住名單沒有最多三台：%q", got)
 	}
 }
 
@@ -608,11 +608,11 @@ func TestDeploymentPageDistinguishesTerminalOutcomesAndKeepsRawTokens(t *testing
 	}
 	manual, ok := jobsByMachineID[ids["manual-machine"]]
 	if !ok {
-		t.Fatalf("第一批 jobs 找不到 manual-machine（machine_id=%q）", ids["manual-machine"])
+		t.Fatalf("第一批工作單找不到 manual-machine（machine_id=%q）", ids["manual-machine"])
 	}
 	rejected, ok := jobsByMachineID[ids["rejected-machine"]]
 	if !ok {
-		t.Fatalf("第一批 jobs 找不到 rejected-machine（machine_id=%q）", ids["rejected-machine"])
+		t.Fatalf("第一批工作單找不到 rejected-machine（machine_id=%q）", ids["rejected-machine"])
 	}
 	if _, err := st.DB().Exec(`UPDATE jobs SET irreversible=1 WHERE job_id=?`, manual.JobID); err != nil {
 		t.Fatal(err)
@@ -644,19 +644,19 @@ func TestDeploymentPageDistinguishesTerminalOutcomesAndKeepsRawTokens(t *testing
 		t.Error("部署頁不得把含 rejected 的終態桶標成「失敗終態」")
 	}
 	for _, want := range []string{
-		"將建立新的 deployment",
+		"將建立新的部署",
 		"為 2 台終態未成功的機器重新開單",
 		"不會沿用原本那張單的進度，也不會判斷機器停在哪一步",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("retry 邀請句缺少 %q", want)
+			t.Errorf("重試邀請句缺少 %q", want)
 		}
 	}
 	if strings.Contains(body, "不會讀取機器現況") {
-		t.Error("retry 邀請句不得聲稱不會讀取機器現況")
+		t.Error("重試邀請句不得聲稱不會讀取機器現況")
 	}
 	if strings.Contains(body, "重做") {
-		t.Error("retry 邀請句不得使用「重做」")
+		t.Error("重試邀請句不得使用「重做」")
 	}
 	for _, want := range []string{
 		"manual-machine</a>：需要人介入，沒有回退證據（<code>manual_intervention</code>",
@@ -693,7 +693,7 @@ func TestBoundaryPausedDeploymentShowsItsRealReasonInsteadOfClaimingBatchFailure
 
 	dashboard := getInLanguage(t, s, "/", "zh-Hant")
 	if !strings.Contains(dashboard, "安全閘門") || !strings.Contains(dashboard, reason) ||
-		strings.Contains(dashboard, "部署已暫停，但帳本沒有列出 stuck 機器") {
+		strings.Contains(dashboard, "部署已暫停，但帳本沒有列出卡住機器") {
 		t.Fatalf("dashboard did not expose boundary reason truthfully: %s", dashboard)
 	}
 	list := getInLanguage(t, s, "/deployments", "zh-Hant")
@@ -718,7 +718,7 @@ func TestMachinePagesScrubPersistedBoundaryAndHubEventText(t *testing.T) {
 		// The reason appears once in the deployment headline and once in the
 		// persisted Hub event. Both paths must scrub presentation controls.
 		if !strings.Contains(page, "安全閘門") || strings.Count(page, safeReason) < 2 ||
-			strings.Contains(page, "部署已暫停，但帳本沒有列出 stuck 機器") ||
+			strings.Contains(page, "部署已暫停，但帳本沒有列出卡住機器") ||
 			strings.Contains(page, "\u202e") || strings.Contains(page, "\a") {
 			t.Fatalf("GET %s did not safely expose headline and Hub-event boundary truth: %s", path, page)
 		}
@@ -759,7 +759,7 @@ func TestUpdatesShowsFetchedArtifactsAndMissingPackagePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := getInLanguage(t, s, "/updates", "zh-Hant")
-	for _, want := range []string{"安裝套件目錄", "2026.9.2", record.SHA256[:12], "sampleagent2", "2026.9.1", "最後觀測版本", "觀測收件時間", "顯示 Hub 保存的最後一筆觀測", "影響 0 台，衝突 0，缺套件 1，unreachable 0"} {
+	for _, want := range []string{"安裝套件目錄", "2026.9.2", record.SHA256[:12], "sampleagent2", "2026.9.1", "最後觀測版本", "觀測收件時間", "顯示 Hub 保存的最後一筆觀測", "影響 0 台，衝突 0，缺套件 1，失聯 0"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Updates 缺少 %q", want)
 		}
@@ -803,7 +803,7 @@ func TestUpdatesShowsCanaryNotSucceededWithoutEmptyJobLink(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"跨故障域 verifier 1 / 2 台通過",
+		"跨故障域驗證者 1 / 2 台通過",
 		`href="/jobs/job-passed"`,
 		"<td>canary-missing</td><td>—</td><td>canary_not_succeeded</td><td>修復後重跑 canary</td>",
 	} {
@@ -821,18 +821,18 @@ func TestUpdatesTrueZeroMessagesAndBothChannels(t *testing.T) {
 	s.SetArtifactsDir(t.TempDir())
 	body := getInLanguage(t, s, "/updates", "zh-Hant")
 	for _, want := range []string{
-		"沒有 artifact", "canary channel", "stable channel", "沒有成員", "還沒有部署過",
+		"沒有產出物", "canary 通道", "stable 通道", "沒有成員", "還沒有部署過",
 		`href="/apps?view=fetch"`, `href="/machines"`, `href="/deployments?view=new"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("空 Updates 頁缺少 %q", want)
 		}
 	}
-	fetch := strings.Index(body, "取得支援的 OpenClaw artifact")
-	assign := strings.Index(body, "選擇機器並指派 channel")
+	fetch := strings.Index(body, "取得支援的 OpenClaw 產出物")
+	assign := strings.Index(body, "選擇機器並指派通道")
 	preview := strings.Index(body, "預覽 canary 部署")
 	if fetch < 0 || assign <= fetch || preview <= assign {
-		t.Errorf("空 Updates 頁沒有依 prerequisite 順序呈現 fetch → assign → preview：fetch=%d assign=%d preview=%d", fetch, assign, preview)
+		t.Errorf("空 Updates 頁沒有依 prerequisite 順序呈現取得 → assign → 預覽：fetch=%d assign=%d preview=%d", fetch, assign, preview)
 	}
 }
 
@@ -840,13 +840,13 @@ func TestNewDeploymentEmptyCatalogLinksToPrerequisites(t *testing.T) {
 	s, _ := newServer(t)
 	body := getInLanguage(t, s, "/deployments?view=new", "zh-Hant")
 	for _, want := range []string{
-		"沒有 OpenClaw artifact 候選",
+		"沒有 OpenClaw 產出物候選",
 		`href="/apps?view=fetch"`,
 		`href="/machines"`,
-		"指派 canary channel",
+		"指派 canary 通道",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("空 New Deployment 頁缺少 prerequisite action %q", want)
+			t.Errorf("空 New 部署頁缺少 prerequisite 動作 %q", want)
 		}
 	}
 }
@@ -984,10 +984,10 @@ func TestAppsShowsUnknownForMachineWithoutObservation(t *testing.T) {
 	body := getInLanguage(t, s, "/apps?view=openclaw", "zh-Hant")
 	section := sectionOf(t, body, "OpenClaw", "偵測規則")
 	if !strings.Contains(section, "sampleagent1") || !strings.Contains(section, "未知") {
-		t.Fatalf("Apps 沒把未觀測機器顯示成未知：%s", section)
+		t.Fatalf("應用程式沒把未觀測機器顯示成未知：%s", section)
 	}
 	if strings.Contains(body, "/proc/") {
-		t.Fatal("Apps 不應公開主機上的程序檔案位置")
+		t.Fatal("應用程式不應公開主機上的程序檔案位置")
 	}
 }
 
@@ -1015,11 +1015,11 @@ func TestAppsShowsRunningInstallAndLatestSucceededOpenClawJob(t *testing.T) {
 	body := get(t, s, "/apps?view=openclaw")
 	for _, want := range []string{"samplehub1", "2026.9.2", "24.15.0", job.JobID[:8], "canary"} {
 		if !strings.Contains(body, want) {
-			t.Errorf("Apps 缺少 %q", want)
+			t.Errorf("應用程式缺少 %q", want)
 		}
 	}
 	if strings.Contains(body, "/home/test/.local/share/clawctl") {
-		t.Fatal("Apps 不應公開主機上的 release 位置")
+		t.Fatal("應用程式不應公開主機上的發行版位置")
 	}
 }
 
@@ -1066,8 +1066,8 @@ func TestDeploymentPageStatesCrossDomainEvidencePerTarget(t *testing.T) {
 
 	page := getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
 	for _, want := range []string{
-		"跨故障域證據", "已開單的 1 台中，0 台有第二個 producer 回報通過", "可用 producer 0",
-		"absent", "沒有第二個 producer 為這張工作單寫過證據",
+		"跨故障域證據", "已開單的 1 台中，0 台有第二個產生者回報通過", "可用產生者 0",
+		"absent", "沒有第二個產生者為這張工作單寫過證據",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("day-one deployment page missing %q", want)
@@ -1088,8 +1088,8 @@ func TestDeploymentPageStatesCrossDomainEvidencePerTarget(t *testing.T) {
 
 	page = getInLanguage(t, s, "/deployments/"+d.DeploymentID, "zh-Hant")
 	for _, want := range []string{
-		"已開單的 1 台中，1 台有第二個 producer 回報通過", "可用 producer 1",
-		"passed", "第二個 producer 回報的規則全部通過",
+		"已開單的 1 台中，1 台有第二個產生者回報通過", "可用產生者 1",
+		"passed", "第二個產生者回報的規則全部通過",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("verified deployment page missing %q", want)

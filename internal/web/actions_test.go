@@ -70,7 +70,7 @@ func hiddenFormValue(t *testing.T, body, name string) string {
 	pattern := regexp.MustCompile(`name="` + regexp.QuoteMeta(name) + `" value="([^"]*)"`)
 	match := pattern.FindStringSubmatch(body)
 	if len(match) != 2 || match[1] == "" {
-		t.Fatalf("rendered form 缺少 hidden %s：\n%s", name, body)
+		t.Fatalf("rendered 表單缺少 hidden %s：\n%s", name, body)
 	}
 	return match[1]
 }
@@ -230,7 +230,7 @@ func TestMachineRenameWebReviewApplyAndReplayUseCanonicalWorkflow(t *testing.T) 
 	page := getWithLanguage(t, s, "/machines/"+id+"?section=actions", nil, "zh-Hant")
 	if page.Code != http.StatusOK ||
 		!strings.Contains(page.Body.String(), `action="/machines/`+id+`/display-name-preview"`) ||
-		!strings.Contains(page.Body.String(), "machine ID、agent 與機器上的 hostname 都不變") {
+		!strings.Contains(page.Body.String(), "機器 ID、Agent 與機器上的主機名稱都不變") {
 		t.Fatalf("machine page=%d body=%s", page.Code, page.Body.String())
 	}
 	preview := postFormInLanguage(t, s, "/machines/"+id+"/display-name-preview", url.Values{
@@ -238,7 +238,7 @@ func TestMachineRenameWebReviewApplyAndReplayUseCanonicalWorkflow(t *testing.T) 
 	}, "zh-Hant")
 	if preview.Code != http.StatusOK || preview.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(preview.Body.String(), "確認重新命名 rename-web-before") ||
-		!strings.Contains(preview.Body.String(), "名稱型 expectations 改用新名稱") {
+		!strings.Contains(preview.Body.String(), "名稱型預期改用新名稱") {
 		t.Fatalf("preview=%d headers=%v body=%s", preview.Code, preview.Header(), preview.Body.String())
 	}
 	form := url.Values{
@@ -277,7 +277,7 @@ func TestMachineNotesWebReviewApplyAndReplayDoNotCopyTextToAudit(t *testing.T) {
 	page := getWithLanguage(t, s, "/machines/"+id+"?section=actions", nil, "zh-Hant")
 	if page.Code != http.StatusOK ||
 		!strings.Contains(page.Body.String(), `action="/machines/`+id+`/notes-preview"`) ||
-		!strings.Contains(page.Body.String(), "機器設定與 agent 不變") {
+		!strings.Contains(page.Body.String(), "機器設定與 Agent 不變") {
 		t.Fatalf("machine page=%d body=%s", page.Code, page.Body.String())
 	}
 	preview := postFormInLanguage(t, s, "/machines/"+id+"/notes-preview", url.Values{
@@ -286,7 +286,7 @@ func TestMachineNotesWebReviewApplyAndReplayDoNotCopyTextToAudit(t *testing.T) {
 	if preview.Code != http.StatusOK || preview.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(preview.Body.String(), "確認名冊備註 notes-web") ||
 		!strings.Contains(preview.Body.String(), "GPU runner") ||
-		!strings.Contains(preview.Body.String(), "machine ID、機器設定與 agent 不變") {
+		!strings.Contains(preview.Body.String(), "機器 ID、機器設定與 Agent 不變") {
 		t.Fatalf("preview=%d headers=%v body=%s", preview.Code, preview.Header(), preview.Body.String())
 	}
 	form := url.Values{
@@ -328,7 +328,7 @@ func TestMachineChannelNeedsNameAndRejectsNeverObservedMachine(t *testing.T) {
 		"channel": {"stable"}, "confirm": {"sampleagent1"}, "expected_revision": {"0"}, "idempotency_key": {"never-observed"},
 	})
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "This device has not reported to the Hub yet.") {
-		t.Fatalf("未觀測機器指派 channel = %d：%s", rec.Code, rec.Body.String())
+		t.Fatalf("未觀測機器指派通道 = %d：%s", rec.Code, rec.Body.String())
 	}
 	if m, _ := st.GetMachine(id); m.Channel != "" {
 		t.Fatalf("結構性拒絕後 channel=%q", m.Channel)
@@ -349,7 +349,7 @@ func TestMachineChannelNeedsNameAndRejectsNeverObservedMachine(t *testing.T) {
 	}
 	entries, _ := st.Audit(seen, 10)
 	if len(entries) < 1 || entries[0].Action != store.AuditMachineChannel || entries[0].Reason != "none → canary" || !entries[0].OK {
-		t.Fatalf("channel audit 不對：%+v", entries)
+		t.Fatalf("通道 audit 不對：%+v", entries)
 	}
 }
 
@@ -555,7 +555,7 @@ func TestRetireNeedsTheNameTypedRight(t *testing.T) {
 	}
 	if entries[0].Action != store.AuditMachineLifecycle ||
 		!strings.Contains(entries[0].Detail, store.OperatorCodeConfirmationMismatch) {
-		t.Errorf("audit 沒留下 canonical lifecycle rejection：%+v", entries[0])
+		t.Errorf("audit 沒留下 canonical 生命週期 rejection：%+v", entries[0])
 	}
 	if entries[0].Reason != "要搬機房" {
 		t.Errorf("理由原文沒留住：%q", entries[0].Reason)
@@ -590,7 +590,7 @@ func TestRetireNeedsAReason(t *testing.T) {
 	}
 	if entries[0].Action != store.AuditMachineLifecycle ||
 		!strings.Contains(entries[0].Detail, store.OperatorCodeReasonRequired) {
-		t.Errorf("audit 沒留下 canonical lifecycle rejection：%+v", entries[0])
+		t.Errorf("audit 沒留下 canonical 生命週期 rejection：%+v", entries[0])
 	}
 }
 
@@ -632,7 +632,7 @@ func TestRetireThenUnretireIsFullyReversible(t *testing.T) {
 		t.Error("機器頁沒有講出它已經退場")
 	}
 	if !strings.Contains(body, "/lifecycle-preview") || !strings.Contains(body, "預覽恢復管理") {
-		t.Error("退場之後畫面上沒有原生 preview 回頭路 —— 那就等於不可逆")
+		t.Error("退場之後畫面上沒有原生預覽回頭路 —— 那就等於不可逆")
 	}
 
 	// 放回來。恢復會重新允許保留的 bearer / pending ticket，因此同樣
@@ -673,7 +673,7 @@ func TestRetireThenUnretireIsFullyReversible(t *testing.T) {
 	}
 	if entries[0].Reason != "按錯了" || !strings.Contains(entries[0].Detail, "retired→active") ||
 		!strings.Contains(entries[1].Detail, "active→retired") {
-		t.Errorf("lifecycle audit 沒留下兩個方向的 canonical receipt：%+v", entries)
+		t.Errorf("生命週期 audit 沒留下兩個方向的 canonical receipt：%+v", entries)
 	}
 }
 
@@ -872,7 +872,7 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 		"新開的機器", `action="/enrollments"`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("preview 沒有呈現 %q：\n%s", want, body)
+			t.Errorf("預覽沒有呈現 %q：\n%s", want, body)
 		}
 	}
 	if digest := form.Get("preview_digest"); !strings.HasPrefix(digest, "sha256:") {
@@ -883,10 +883,10 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 		t.Errorf("rendered idempotency key=%q", key)
 	}
 	if got := strings.Count(body, key); got != 1 {
-		t.Errorf("同一張 preview 應只凍結一把 request key，畫面出現 %d 次", got)
+		t.Errorf("同一張預覽應只凍結一把請求 key，畫面出現 %d 次", got)
 	}
 	if got := form.Get("reason"); got != "新開的機器" {
-		t.Errorf("preview 沒有凍結 operator 看過的 reason：%q", got)
+		t.Errorf("預覽沒有凍結操作人員看過的 reason：%q", got)
 	}
 
 	ov, err := st.Overview(time.Now().UTC())
@@ -894,14 +894,14 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ov.Expected != 0 || len(ov.Machines) != 0 {
-		t.Fatalf("preview 改了名冊：%+v", ov)
+		t.Fatalf("預覽改了名冊：%+v", ov)
 	}
 	entries, err := st.Audit("", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(entries) != 0 {
-		t.Fatalf("preview 寫了 audit：%+v", entries)
+		t.Fatalf("預覽寫了 audit：%+v", entries)
 	}
 
 	missingPreview := postForm(t, s, "/enrollments", url.Values{
@@ -909,7 +909,7 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 	})
 	if missingPreview.Code != http.StatusPreconditionRequired ||
 		!showsEnglish(t, missingPreview.Body.String(), "action.refusal.incomplete") {
-		t.Fatalf("create 沒有 preview = %d：%s", missingPreview.Code, missingPreview.Body.String())
+		t.Fatalf("create 沒有預覽 = %d：%s", missingPreview.Code, missingPreview.Body.String())
 	}
 }
 
@@ -936,7 +936,7 @@ func TestEnrollTokenAppearsExactlyOnceAndNeverInTheAudit(t *testing.T) {
 		t.Fatalf("fresh response 的 token 明文在整頁出現 %d 次，應恰好一次", got)
 	}
 	if !strings.Contains(body, "./install-agent.sh --hub") || strings.Contains(body, "--token '") {
-		t.Fatal("agent bootstrap command 沒有使用互動式 secret 輸入")
+		t.Fatal("Agent 啟動程式 command 沒有使用互動式 secret 輸入")
 	}
 
 	if !strings.Contains(body, "shown only once") {
@@ -964,7 +964,7 @@ func TestEnrollTokenAppearsExactlyOnceAndNeverInTheAudit(t *testing.T) {
 	}
 	if e.Reason != "新開的機器" || e.IdempotencyKey != createForm.Get("idempotency_key") ||
 		!strings.HasPrefix(e.RequestDigest, "sha256:") || e.SourceKind != operator.SourceKindWeb {
-		t.Errorf("operator audit correlation/provenance 記錯了：%+v", e)
+		t.Errorf("操作人員 audit correlation/provenance 記錯了：%+v", e)
 	}
 	for _, field := range []string{e.Subject, e.Reason, e.Detail, e.WhoNode, e.WhoUser} {
 		if strings.Contains(field, tok) {
@@ -1092,7 +1092,7 @@ func TestEnrollCreateReplayRedactsSecretAndOffersRecovery(t *testing.T) {
 		t.Fatalf("create replay = %d：%s", replay.Code, replay.Body.String())
 	}
 	if replay.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("redacted replay response 沒有 no-store：%q", replay.Header().Get("Cache-Control"))
+		t.Fatalf("redacted 重放 response 沒有 no-store：%q", replay.Header().Get("Cache-Control"))
 	}
 	replayBody := replay.Body.String()
 	for _, want := range []string{"The original ticket was created", "cannot be shown again", "Revoke the original ticket"} {
@@ -1101,10 +1101,10 @@ func TestEnrollCreateReplayRedactsSecretAndOffersRecovery(t *testing.T) {
 		}
 	}
 	if strings.Contains(replayBody, token) {
-		t.Fatal("replay response 重顯了第一次 response 的 token")
+		t.Fatal("重放 response 重顯了第一次 response 的 token")
 	}
 	if regexp.MustCompile(`(?s)<pre class="copy">[A-Za-z0-9_\-]{16,}</pre>`).MatchString(replayBody) {
-		t.Fatal("replay recovery page 帶了任何像 enrollment secret 的 copy block")
+		t.Fatal("重放 recovery page 帶了任何像註冊 secret 的 copy block")
 	}
 
 	entries, err := st.Audit("", 10)
@@ -1115,17 +1115,17 @@ func TestEnrollCreateReplayRedactsSecretAndOffersRecovery(t *testing.T) {
 		entries[0].MachineID != entries[1].MachineID ||
 		entries[0].IdempotencyKey != form.Get("idempotency_key") ||
 		entries[0].RequestDigest != entries[1].RequestDigest {
-		t.Fatalf("fresh/replay audit evidence 不對：%+v", entries)
+		t.Fatalf("fresh/replay audit 證據不對：%+v", entries)
 	}
 	if !strings.Contains(replayBody, `action="/machines/`+entries[0].MachineID+`/revoke-token/preview"`) {
-		t.Fatalf("recovery page 沒有針對原 machine 的 revoke review：%s", replayBody)
+		t.Fatalf("recovery page 沒有針對原機器的 revoke review：%s", replayBody)
 	}
 	ov, err := st.Overview(time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ov.Expected != 1 {
-		t.Fatalf("replay 又建立了一台機器，分母=%d", ov.Expected)
+		t.Fatalf("重放又建立了一台機器，分母=%d", ov.Expected)
 	}
 }
 
@@ -1290,23 +1290,23 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 		}
 	}
 	if preview.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("帶 request key 的 revocation review 沒有 no-store：%q", preview.Header().Get("Cache-Control"))
+		t.Errorf("帶請求 key 的 revocation review 沒有 no-store：%q", preview.Header().Get("Cache-Control"))
 	}
 	previewNav := renderedSubNavigation(t, previewBody, "Device details navigation")
 	if strings.Count(previewNav, `aria-current="location"`) != 1 ||
 		!strings.Contains(previewNav, `aria-current="location">Actions</a>`) ||
 		!strings.Contains(previewNav, `href="/machines/`+id+`?section=machine-overview#machine-overview"`) {
-		t.Fatalf("revocation review 沒有保留可達的 machine submenu，或 current 不是動作：%s", previewNav)
+		t.Fatalf("revocation review 沒有保留可達的機器 submenu，或 current 不是動作：%s", previewNav)
 	}
 	// Preview is a pure read: the same exact pending ticket remains and no
 	// revocation audit/idempotency row exists yet.
 	if p, err := st.PendingEnrollToken(id, time.Now().UTC()); err != nil || p == nil {
-		t.Fatalf("preview 改掉了 pending enrollment ticket：%v %+v", err, p)
+		t.Fatalf("預覽改掉了 pending 註冊票證：%v %+v", err, p)
 	}
 	if entries, err := st.Audit("", 10); err != nil {
 		t.Fatal(err)
 	} else if len(entries) != 1 || entries[0].Action != store.AuditEnrollToken {
-		t.Fatalf("preview 寫了 revocation audit：%+v", entries)
+		t.Fatalf("預覽寫了 revocation audit：%+v", entries)
 	}
 	var previewKeyRows int
 	if err := st.DB().QueryRow(`SELECT COUNT(*) FROM operator_idempotency WHERE idempotency_key=?`,
@@ -1346,7 +1346,7 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 		!strings.HasPrefix(entries[0].RequestDigest, "sha256:") ||
 		entries[0].SourceKind != operator.SourceKindWeb ||
 		!strings.Contains(entries[0].Detail, "registry_retained=true denominator_delta=0 active_agent_credential_affected=false") {
-		t.Fatalf("fresh atomic revocation audit/receipt evidence 不完整：%+v", entries)
+		t.Fatalf("fresh atomic revocation audit/receipt 證據不完整：%+v", entries)
 	}
 
 	// Reposting the exact reviewed form is a successful replay, even though the
@@ -1363,7 +1363,7 @@ func TestRevokedTokenCannotBeRedeemed(t *testing.T) {
 	if len(replayEntries) != 3 || !replayEntries[0].IsOperatorReplay() ||
 		replayEntries[0].IdempotencyKey != revokeForm.Get("idempotency_key") ||
 		replayEntries[0].RequestDigest != entries[0].RequestDigest {
-		t.Fatalf("revocation replay evidence 不對：%+v", replayEntries)
+		t.Fatalf("revocation 重放證據不對：%+v", replayEntries)
 	}
 
 	changed := url.Values{}
@@ -1479,7 +1479,7 @@ func TestEnrollTokenRevocationRollsBackTicketDeleteWhenAtomicAuditFails(t *testi
 		t.Fatalf("audit write failure = %d：%s", failed.Code, failed.Body.String())
 	}
 	if pending, err := st.PendingEnrollToken(id, time.Now().UTC()); err != nil || pending == nil {
-		t.Fatalf("audit failure 沒有 rollback exact ticket delete：err=%v pending=%+v", err, pending)
+		t.Fatalf("audit failure 沒有回退精確票證 delete：err=%v pending=%+v", err, pending)
 	}
 	var cached int
 	if err := st.DB().QueryRow(`SELECT COUNT(*) FROM operator_idempotency WHERE idempotency_key=?`,

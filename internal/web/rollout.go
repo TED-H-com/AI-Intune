@@ -130,7 +130,7 @@ func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 	if list.IsNew {
 		entries, readErr := artifact.ScanCatalog(s.artifactsDir)
 		if readErr != nil {
-			s.fail(w, r, "讀取 Hub artifact catalog 失敗", readErr)
+			s.fail(w, r, "讀取 Hub 產出物目錄失敗", readErr)
 			return
 		}
 		for _, entry := range entries {
@@ -277,12 +277,12 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 			localizedHTTPError(w, r, http.StatusNotFound, localized("deployment.refusal.not_found"))
 			return
 		}
-		s.fail(w, r, "讀取 deployment 失敗", err)
+		s.fail(w, r, "讀取部署失敗", err)
 		return
 	}
 	events, err := s.store.HubEventsBetween(detail.Item.CreatedAt, now)
 	if err != nil {
-		s.fail(w, r, "讀取 deployment 期間的 Hub 日誌失敗", err)
+		s.fail(w, r, "讀取部署期間的 Hub 日誌失敗", err)
 		return
 	}
 	dp := &deploymentPage{
@@ -295,7 +295,7 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 		dp.ShowCanarySilent = true
 		failures, err := s.deploymentCanarySilentFailures(detail, now)
 		if err != nil {
-			s.fail(w, r, "讀取 canary finished 之後的沉默失敗證據失敗", err)
+			s.fail(w, r, "讀取 canary 已完成之後的沉默失敗證據失敗", err)
 			return
 		}
 		for _, failure := range failures {

@@ -163,7 +163,7 @@ func TestComplianceWebPublishesAssignsAndShowsTheEvidence(t *testing.T) {
 		"rule_settings_applied": {"on"},
 	}, reason)
 	for _, want := range []string{
-		"確認合規性原則 fleet-floor", "revision 0 → 1", "報到新鮮度", "最久 900 秒",
+		"確認合規性原則 fleet-floor", "修訂 0 → 1", "報到新鮮度", "最久 900 秒",
 		"設定已套用", "0 台",
 	} {
 		if !strings.Contains(previewBody, want) {
@@ -257,7 +257,7 @@ func TestComplianceWebRefusesUnusableForms(t *testing.T) {
 		"沒有理由": {"/machines/compliance/policy-preview", url.Values{
 			"policy_id": {"no-reason"}, "rule_jobs_enabled": {"on"},
 		}, http.StatusBadRequest},
-		"指派不存在的 revision": {"/machines/compliance/assignment-preview", url.Values{
+		"指派不存在的修訂": {"/machines/compliance/assignment-preview", url.Values{
 			"scope": {"machine"}, "scope_id": {id}, "policy_id": {"slow-floor"},
 			"policy_revision": {"9"}, "reason": {"試試看"},
 		}, http.StatusNotFound},

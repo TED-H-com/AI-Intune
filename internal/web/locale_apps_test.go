@@ -222,16 +222,16 @@ func TestAppsPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 	}
 	for page, wants := range map[string][]string{
 		"overview":          {"應用概觀", "機器觀測到的版本數", "去重後的機器版本。"},
-		"openclaw":          {"偵測規則：版本命令、service 啟動事實、執行中程序與 health 回應", "未知"},
-		"store-empty":       {"Store 還沒有 package。先", "取得支援的 artifact", "，再回到本頁發布 package。"},
-		"profiles-empty":    {"還沒有 Profile。先", "這份報告比的是 Hub 發佈過什麼、指派過什麼與看到什麼；它沒有上游版本來源，也看不到指派以外的安裝路徑。"},
-		"assignments-empty": {"需要至少一台 active 機器與一個 Profile。", "還沒有被指派過任何 profile"},
-		"assignments-worn":  {"1 / 1 台身上有一份 profile。"},
+		"openclaw":          {"偵測規則：版本命令、服務啟動事實、執行中程序與健康檢查回應", "未知"},
+		"store-empty":       {"Store 還沒有套件。先", "取得支援的產出物", "，再回到本頁發布套件。"},
+		"profiles-empty":    {"還沒有設定檔。先", "這份報告比的是 Hub 發佈過什麼、指派過什麼與看到什麼；它沒有上游版本來源，也看不到指派以外的安裝路徑。"},
+		"assignments-empty": {"需要至少一台使用中機器與一個設定檔。", "還沒有被指派過任何設定檔"},
+		"assignments-worn":  {"1 / 1 台身上有一份設定檔。"},
 		"profiles":          {"發佈了，一台都沒指派", "0 / 1 台"},
-		"artifacts":         {"List verification：no-follow metadata、檔案類型、大小。Detail verification：SHA-256。"},
-		"default-review":    {"確認 Default AI CLIs", "輸入 default-ai-clis 確認"},
-		"default-published": {"Default AI CLIs 已發布"},
-		"fetch-review":      {"確認 fetch openclaw@2026.9.8", "輸入 package 與 exact version 以確認。"},
+		"artifacts":         {"清單驗證：不跟隨連結的中繼資料、檔案類型、大小。細節驗證：SHA-256。"},
+		"default-review":    {"確認預設 AI CLI", "輸入 default-ai-clis 確認"},
+		"default-published": {"預設 AI CLI 已發布"},
+		"fetch-review":      {"確認取得 openclaw@2026.9.8", "輸入套件與精確版本以確認。"},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(bodies[page], want) {

@@ -72,7 +72,7 @@ func profilePageFleet(t *testing.T, st *store.Store) (wearing string) {
 			Dependencies: []appcatalog.PackageRef{}, Provides: []string{"app.openclaw"},
 			Conflicts: []string{}, ExclusiveGroups: []string{},
 		}, "operator@test"); err != nil {
-			t.Fatalf("發佈 manifest %s: %v", version, err)
+			t.Fatalf("發佈清單 %s: %v", version, err)
 		}
 	}
 	var worn string
@@ -82,7 +82,7 @@ func profilePageFleet(t *testing.T, st *store.Store) (wearing string) {
 			Packages: []appcatalog.PackageRef{{PackageID: "openclaw", Version: version}},
 		}, "operator@test")
 		if err != nil {
-			t.Fatalf("發佈 profile rev %d: %v", revision, err)
+			t.Fatalf("發佈設定檔修訂 %d: %v", revision, err)
 		}
 		if revision == 2 {
 			worn = record.Digest
@@ -132,8 +132,8 @@ func TestTheProfilePageSeparatesPublishedToNobodyFromSuperseded(t *testing.T) {
 	if end := strings.Index(section, `id="states"`); end > 0 {
 		section = section[:end]
 	}
-	if !strings.Contains(section, "rev 3") {
-		t.Errorf("「發佈了，一台都沒指派」那一節沒有 rev 3：%s", section)
+	if !strings.Contains(section, "修訂 3") {
+		t.Errorf("「發佈了，一台都沒指派」那一節沒有修訂 3：%s", section)
 	}
 	for _, unwanted := range []string{"rev 1", "rev 2"} {
 		if strings.Contains(section, unwanted) {
@@ -214,7 +214,7 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 		}
 		found = true
 		if row[at["Revision status"]] != operator.ProfileStateTitle(operator.ProfileUnassigned) {
-			t.Errorf("rev 3 那一列是 %q，該是發佈了一台都沒指派", row[at["Revision status"]])
+			t.Errorf("修訂 3 那一列是 %q，該是發佈了一台都沒指派", row[at["Revision status"]])
 		}
 		if row[at["Devices wearing it"]] != "0" || row[at["Retired devices wearing it"]] != "0" ||
 			row[at["Devices wearing this revision"]] != "" {
@@ -225,7 +225,7 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 		if row[at["Version"]] != "2026.9.2" ||
 			row[at["Status on this Hub"]] !=
 				operator.ProfilePackageStateTitle(operator.ProfilePackageNeither) {
-			t.Errorf("rev 3 點名的那一版是 %q／%q",
+			t.Errorf("修訂 3 點名的那一版是 %q／%q",
 				row[at["Version"]], row[at["Status on this Hub"]])
 		}
 		if row[at["Assignments"]] != "0" || row[at["Seen on devices"]] != "0" ||
@@ -236,7 +236,7 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("CSV 裡沒有 rev 3 那一列：%v", rows)
+		t.Errorf("CSV 裡沒有修訂 3 那一列：%v", rows)
 	}
 	// 匯出的檔案要答得出「這一格的看得到有多硬」：rev 1 那一版只有一台看得到，而那一台
 	// 量的是一份沒有人在跑的安裝。
@@ -247,15 +247,15 @@ func TestTheProfileCSVExportsOneRowPerRevisionPerPackageOverHTTP(t *testing.T) {
 		}
 		found = true
 		if row[at["Seen on devices"]] != "1" || row[at["Measured on the wrong file"]] != "1" {
-			t.Errorf("rev 1 那一列：seen=%q misattributed=%q",
+			t.Errorf("修訂 1 那一列：seen=%q misattributed=%q",
 				row[at["Seen on devices"]], row[at["Measured on the wrong file"]])
 		}
 		if !strings.Contains(row[at["Next step for this package version"]], "check the executable and its version in Per-device installation status") {
-			t.Errorf("CSV 的 rev 1 沒有指出查核動作：%q", row[at["Next step for this package version"]])
+			t.Errorf("CSV 的修訂 1 沒有指出查核動作：%q", row[at["Next step for this package version"]])
 		}
 	}
 	if !found {
-		t.Errorf("CSV 裡沒有 rev 1 那一列：%v", rows)
+		t.Errorf("CSV 裡沒有修訂 1 那一列：%v", rows)
 	}
 }
 
@@ -303,7 +303,7 @@ func TestTheProfilePagePutsTheSoftEvidenceAheadOfTheUnassignedProfiles(t *testin
 	}
 	section := body[misattributed:unassigned]
 	for _, want := range []string{
-		"rev 1", "2026.5.20",
+		"修訂 1", "2026.5.20",
 		zhText(t, profilePackageStateText(operator.ProfilePackageAssignedAndSeen).Title),
 	} {
 		if !strings.Contains(section, want) {
@@ -355,13 +355,13 @@ func TestEachProfileRowSaysHowManyOfItsSeenMachinesMeasuredADeadFile(t *testing.
 	// ⚠ 逐版那幾節是新的在上面（rev 3、2、1），所以 rev 1 那一節到頁尾為止。
 	section := body[strings.Index(body, `id="profile-openclaw-standard-1"`):]
 	if !strings.Contains(section, "其中 1 台量的是沒在跑的那一份") {
-		t.Errorf("rev 1 那一節的看到台數沒有帶著這件事：%s", section)
+		t.Errorf("修訂 1 那一節的看到台數沒有帶著這件事：%s", section)
 	}
 	if !strings.Contains(section, "到每機安裝狀態核對執行檔與其版號") {
-		t.Errorf("rev 1 那一節沒有指出下一步：%s", section)
+		t.Errorf("修訂 1 那一節沒有指出下一步：%s", section)
 	}
 	clean := body[strings.Index(body, `id="profile-openclaw-standard-2"`):strings.Index(body, `id="profile-openclaw-standard-1"`)]
 	if strings.Contains(clean, "量的是沒在跑的那一份") {
-		t.Errorf("rev 2 量的就是跑的那一份，卻帶著那一句：%s", clean)
+		t.Errorf("修訂 2 量的就是跑的那一份，卻帶著那一句：%s", clean)
 	}
 }

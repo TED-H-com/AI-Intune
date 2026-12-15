@@ -540,29 +540,29 @@ func parseCatalogWebForm(w http.ResponseWriter, r *http.Request, allowed map[str
 	required []string,
 ) (url.Values, error) {
 	if r == nil || r.URL == nil || r.URL.ForceQuery || r.URL.RawQuery != "" {
-		return nil, errors.New("Store form 不接受 query parameters")
+		return nil, errors.New("Store 表單不接受 query parameters")
 	}
 	if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" || r.Body == nil {
-		return nil, errors.New("Store form 必須是 application/x-www-form-urlencoded")
+		return nil, errors.New("Store 表單必須是 application/x-www-form-urlencoded")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, artifactFetchWebFormMaxBytes)
 	if err := r.ParseForm(); err != nil {
-		return nil, errors.New("Store form 編碼不合法")
+		return nil, errors.New("Store 表單編碼不合法")
 	}
 	for key, values := range r.PostForm {
 		max := allowed[key]
 		if max == 0 || len(values) == 0 || len(values) > max {
-			return nil, fmt.Errorf("Store form 欄位 %q 不合法或重複", key)
+			return nil, fmt.Errorf("Store 表單欄位 %q 不合法或重複", key)
 		}
 	}
 	for _, key := range required {
 		values := r.PostForm[key]
 		if len(values) == 0 {
-			return nil, fmt.Errorf("Store form 缺少 %s", key)
+			return nil, fmt.Errorf("Store 表單缺少 %s", key)
 		}
 		for _, value := range values {
 			if value == "" {
-				return nil, fmt.Errorf("Store form 缺少 %s", key)
+				return nil, fmt.Errorf("Store 表單缺少 %s", key)
 			}
 		}
 	}
@@ -585,7 +585,7 @@ func encodeCatalogManifestToken(manifest appcatalog.Manifest) (string, error) {
 func decodeCatalogManifestToken(token string) (appcatalog.Manifest, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) > 16<<10 || base64.RawURLEncoding.EncodeToString(raw) != token {
-		return appcatalog.Manifest{}, errors.New("manifest token 不合法")
+		return appcatalog.Manifest{}, errors.New("清單 token 不合法")
 	}
 	manifest, err := appcatalog.ParseManifest(raw)
 	if err != nil {
@@ -593,7 +593,7 @@ func decodeCatalogManifestToken(token string) (appcatalog.Manifest, error) {
 	}
 	canonical, _ := encodeCatalogManifestToken(manifest)
 	if canonical != token {
-		return appcatalog.Manifest{}, errors.New("manifest token 不是 canonical")
+		return appcatalog.Manifest{}, errors.New("清單 token 不是 canonical")
 	}
 	return manifest, nil
 }
@@ -614,7 +614,7 @@ func encodeCatalogProfileToken(profile appcatalog.MachineProfile) (string, error
 func decodeCatalogProfileToken(token string) (appcatalog.MachineProfile, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) > 16<<10 || base64.RawURLEncoding.EncodeToString(raw) != token {
-		return appcatalog.MachineProfile{}, errors.New("profile token 不合法")
+		return appcatalog.MachineProfile{}, errors.New("設定檔 token 不合法")
 	}
 	profile, err := appcatalog.ParseProfile(raw)
 	if err != nil {
@@ -622,7 +622,7 @@ func decodeCatalogProfileToken(token string) (appcatalog.MachineProfile, error) 
 	}
 	canonical, _ := encodeCatalogProfileToken(profile)
 	if canonical != token {
-		return appcatalog.MachineProfile{}, errors.New("profile token 不是 canonical")
+		return appcatalog.MachineProfile{}, errors.New("設定檔 token 不是 canonical")
 	}
 	return profile, nil
 }

@@ -55,7 +55,7 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "deployment_create_review.html", page{
-		Title: "確認建立 deployment", TitleText: localized("deployment.create.page"), Nav: "deployments",
+		Title: "確認建立部署", TitleText: localized("deployment.create.page"), Nav: "deployments",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		DeploymentCreateReview: &deploymentCreateReview{
 			Preview: preview, Reason: reason, IdempotencyKey: key,

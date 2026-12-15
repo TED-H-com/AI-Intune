@@ -113,7 +113,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 
 	previewBody := publishConfigurationPolicy(t, s, "fast-fleet", 60, 300, reason)
 	for _, want := range []string{
-		"確認設定原則 fast-fleet", "revision 0 → 1", "60 秒", "300 秒", "0 台",
+		"確認設定原則 fast-fleet", "修訂 0 → 1", "60 秒", "300 秒", "0 台",
 	} {
 		if !strings.Contains(previewBody, want) {
 			t.Errorf("發佈預覽缺少 %q", want)
@@ -155,7 +155,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 	applied := getInLanguage(t, s, "/machines/configuration", "zh-Hant")
 	if !strings.Contains(applied, "已套用") ||
 		!strings.Contains(applied, `<span class="st green">`) {
-		t.Fatalf("回報 digest 之後盤面沒有說已套用：%s", tail(applied, 2000))
+		t.Fatalf("回報摘要之後盤面沒有說已套用：%s", tail(applied, 2000))
 	}
 
 	page, err := st.ListAuditReads(store.AuditReadFilter{
@@ -188,7 +188,7 @@ func TestConfigurationWebRefusesUnusableForms(t *testing.T) {
 			"policy_id": {"no-reason"}, "checkin_interval_seconds": {"60"},
 			"observation_interval_seconds": {"600"},
 		}, http.StatusBadRequest},
-		"指派不存在的 revision": {"/machines/configuration/assignment-preview", url.Values{
+		"指派不存在的修訂": {"/machines/configuration/assignment-preview", url.Values{
 			"scope": {"machine"}, "scope_id": {id}, "policy_id": {"slow-fleet"},
 			"policy_revision": {"9"}, "reason": {"試試看"},
 		}, http.StatusNotFound},

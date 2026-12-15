@@ -198,3 +198,53 @@ func templateMarkupText(t *testing.T, file string) []string {
 	}
 	return append(text, strings.Fields(markupTagRE.ReplaceAllString(markup, " "))...)
 }
+
+// chineseCatalogEnglishWords are the English words a Traditional Chinese
+// message may keep: product and channel names, Unix terms an operator types
+// or searches for, and the letters of a worked example.
+var chineseCatalogEnglishWords = map[string]bool{
+	"A": true, "B": true, "Z": true, "v": true, "ms": true, "KiB": true,
+	"AI-Intune": true, "Agent": true, "Antigravity": true, "Claude": true, "Code": true, "Codex": true,
+	"Grok": true, "Hermes": true, "Hub": true, "OpenClaw": true, "Server": true, "Store": true,
+	"bat-server": true, "clawctl": true, "clawctl-agent": true, "hub": true,
+	"Canary": true, "canary": true, "Stable": true, "stable": true,
+	"Cloudflare": true, "OAuth": true, "SQLite": true, "Tunnel": true, "Tailscale": true, "Tailnet": true, "tailnet": true, "Telegram": true,
+	"Linux": true, "macOS": true, "Windows": true, "Node": true, "node": true, "npm": true,
+	"Cron": true, "KillMode": true, "User-Agent": true, "active": true, "cgroup": true, "crash-loop": true,
+	"current": true, "drop-in": true, "linger": true, "machine-id": true, "memcg": true, "none": true,
+	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,
+	"sudoers": true, "systemd": true, "true": true, "user": true,
+	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
+	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,
+}
+
+var (
+	chineseCatalogWordRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]*(?:[-._/+][A-Za-z0-9]+)*`)
+	// chineseCatalogNameRE matches what a message quotes for the operator to
+	// type: a command-line flag or an address.
+	chineseCatalogNameRE = regexp.MustCompile(`--[A-Za-z0-9-]+|https?://[^\s，。）]*`)
+)
+
+// TestChineseMessagesSayThingsInChinese fails for an English word in a
+// Traditional Chinese message that is not a name or a term in
+// chineseCatalogEnglishWords. Acronyms, versions and identifiers (a word
+// with a digit, an underscore, a dot or a slash) are names already.
+func TestChineseMessagesSayThingsInChinese(t *testing.T) {
+	ids := make([]string, 0, len(messages))
+	for id := range messages {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		text := markupTagRE.ReplaceAllString(messageVerbRE.ReplaceAllString(messages[id].zhHant, ""), "")
+		text = chineseCatalogNameRE.ReplaceAllString(text, "")
+		kept := map[string]bool{}
+		for _, word := range chineseCatalogWordRE.FindAllString(text, -1) {
+			if chineseCatalogEnglishWords[word] || strings.ContainsAny(word, "0123456789_./") || word == strings.ToUpper(word) || kept[word] {
+				continue
+			}
+			kept[word] = true
+			t.Errorf("Traditional Chinese message %q keeps the English word %q: %q", id, word, messages[id].zhHant)
+		}
+	}
+}

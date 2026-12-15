@@ -109,7 +109,7 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	nodePreview := postFormInLanguage(t, s, "/apps/store/packages/preview", url.Values{
 		"artifact_sha256": {node.SHA256}, "node_runtime_version": {""}, "reason": {"publish runtime"},
 	}, "zh-Hant")
-	if nodePreview.Code != http.StatusOK || !strings.Contains(nodePreview.Body.String(), "確認 Store package") ||
+	if nodePreview.Code != http.StatusOK || !strings.Contains(nodePreview.Body.String(), "確認 Store 套件") ||
 		!strings.Contains(nodePreview.Body.String(), "node-runtime@24.21.0") {
 		t.Fatalf("node preview status=%d body=%s", nodePreview.Code, nodePreview.Body.String())
 	}
@@ -231,14 +231,14 @@ func TestCatalogWebStandardStoreProfileAndAssignment(t *testing.T) {
 	}
 	worn := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=assignments", names, "zh-Hant"))
 	for _, want := range []string{
-		"catalog-web-target", "openclaw-standard@1", "1 / 1 台身上有一份 profile",
+		"catalog-web-target", "openclaw-standard@1", "1 / 1 台身上有一份設定檔",
 	} {
 		if !strings.Contains(worn, want) {
 			t.Errorf("指派之後 Assignments 那一頁少了 %q", want)
 		}
 	}
-	if strings.Contains(worn, "還沒有被指派過任何 profile") {
-		t.Errorf("已經指派了卻還說這台身上沒有 profile")
+	if strings.Contains(worn, "還沒有被指派過任何設定檔") {
+		t.Errorf("已經指派了卻還說這台身上沒有設定檔")
 	}
 
 	// ⚠⚠ 退役之後那一版要換成「只有已退役的機器身上還是這一版」，而且那幾台的台數要
@@ -267,21 +267,21 @@ func TestEmptyCatalogTaskPagesLinkToPrerequisitesAndReport(t *testing.T) {
 
 	checks := map[string][]string{
 		"/apps?view=store": {
-			`href="/apps?view=fetch"`, "取得支援的 artifact", "發布 package",
+			`href="/apps?view=fetch"`, "取得支援的產出物", "發布套件",
 		},
 		"/apps?view=profiles": {
 			`href="/apps?view=store"`, `href="/apps?view=assignments"`,
-			`href="/reports/profile"`, "發布 Profile", "核對發佈、指派與觀測",
+			`href="/reports/profile"`, "發布設定檔", "核對發佈、指派與觀測",
 		},
 		"/apps?view=assignments": {
 			`href="/machines"`, `href="/apps?view=profiles"`,
-			`href="/reports/profile"`, "發布 Profile", "回來指派",
+			`href="/reports/profile"`, "發布設定檔", "回來指派",
 		},
 		"/apps?view=artifacts": {
-			`href="/apps?view=fetch"`, "取得支援的 artifact",
+			`href="/apps?view=fetch"`, "取得支援的產出物",
 		},
 		"/apps?view=operations": {
-			`href="/apps?view=fetch"`, "預覽 artifact 下載",
+			`href="/apps?view=fetch"`, "預覽產出物下載",
 		},
 	}
 	for path, wants := range checks {
@@ -315,7 +315,7 @@ func TestTheAssignmentsPageSaysWhichMachinesWearNothing(t *testing.T) {
 	}
 	page := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=assignments", names, "zh-Hant"))
 	for _, want := range []string{
-		"bare-target", "還沒有被指派過任何 profile", "0 / 1 台身上有一份 profile",
+		"bare-target", "還沒有被指派過任何設定檔", "0 / 1 台身上有一份設定檔",
 		"要讓其餘 1 台照一份固定的軟體集合走", mustText(t, navigationLocaleTraditionalChinese, "apps.profile_report.caveat"),
 	} {
 		if !strings.Contains(page, want) {
@@ -324,11 +324,11 @@ func TestTheAssignmentsPageSaysWhichMachinesWearNothing(t *testing.T) {
 	}
 	// ⚠ 一版都沒發佈的時候，指派表單不可以畫出來：一個選不到任何 Profile 的下拉，
 	// 按下去只會得到一個錯誤，而畫面在按之前就知道那件事。
-	if !strings.Contains(page, "需要至少一台 active 機器與一個 Profile。") {
+	if !strings.Contains(page, "需要至少一台使用中機器與一個設定檔。") {
 		t.Errorf("一版都沒發佈，指派表單卻還畫出來：%s", page)
 	}
 	profiles := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/apps?view=profiles", names, "zh-Hant"))
-	if !strings.Contains(profiles, "還沒有 Profile。") {
+	if !strings.Contains(profiles, "還沒有設定檔。") {
 		t.Errorf("一版都沒發佈，那一頁沒有說出來：%s", profiles)
 	}
 }
@@ -369,7 +369,7 @@ func TestTheAppsPagesAndTheProfileReportAgreeOnTheDenominator(t *testing.T) {
 		}
 	}
 	if wearing != report.Wearing {
-		t.Errorf("表上 %d 台身上有 profile，報告說 %d 台", wearing, report.Wearing)
+		t.Errorf("表上 %d 台身上有設定檔，報告說 %d 台", wearing, report.Wearing)
 	}
 	if len(assignments.Machines)-wearing != report.Bare {
 		t.Errorf("表上 %d 台身上沒有，報告說 %d 台",

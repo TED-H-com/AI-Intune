@@ -109,7 +109,7 @@ func TestReportPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 		markup[page.name] = page.response.Body.String()
 		bodies[page.name] = html.UnescapeString(visibleText(markup[page.name]))
 	}
-	const profileSummary = `<p>唯讀報告：核對 Profile 發佈、機器指派與實際觀測。要變更設定，請<a href="/apps?view=profiles">發布 Profile</a> 或<a href="/apps?view=assignments">指派到機器</a>。</p>`
+	const profileSummary = `<p>唯讀報告：核對設定檔發佈、機器指派與實際觀測。要變更設定，請<a href="/apps?view=profiles">發布設定檔</a> 或<a href="/apps?view=assignments">指派到機器</a>。</p>`
 	if !strings.Contains(markup["profile-empty"], profileSummary) {
 		t.Errorf("Traditional Chinese profile report lost its summary %s", profileSummary)
 	}
@@ -120,8 +120,8 @@ func TestReportPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 		"install-empty":    {"這份報告比的是 Hub 指派過什麼與 Hub 看到什麼；機器上的東西可以從指派以外的路徑裝上去。", "名冊上沒有機器，沒有東西可以對。"},
 		"install":          {"「A → B」讀作「指派的是 A、看到的是 B」，不是「從 A 升到 B」。其中 2 格看到的版號量的是沒在跑的那一份。"},
 		"software-empty":   {"「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版。", "名冊上沒有機器，沒有東西可以清查。"},
-		"software":         {"「沒回報過」跟「這台上沒有」是兩件事：前者要去看那台的 agent，後者要去裝東西。"},
-		"profile-empty":    {"還沒有發佈任何 profile。"},
+		"software":         {"「沒回報過」跟「這台上沒有」是兩件事：前者要去看那台的 Agent，後者要去裝東西。"},
+		"profile-empty":    {"還沒有發佈任何設定檔。"},
 		"profile":          {"這份報告比的是 Hub 發佈過什麼、指派過什麼與看到什麼；它沒有上游版本來源，也看不到指派以外的安裝路徑。", "「指派過沒有」跟「看到過沒有」是兩個分開的問題：一個講工作單那一側，一個講指派以外的安裝路徑。"},
 	} {
 		for _, want := range wants {

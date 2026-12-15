@@ -77,7 +77,7 @@ func TestJobDetailKeepsTheJobsSidebarEntryDiscoverable(t *testing.T) {
 	if strings.Contains(body, `href="/machines#machines" class="nav-item on"`) {
 		t.Fatal("job detail selected Machines instead of its discoverable Jobs sidebar entry")
 	}
-	if !strings.Contains(body, "還沒有 verifier 被指派來看這張工作單。") {
+	if !strings.Contains(body, "還沒有驗證者被指派來看這張工作單。") {
 		t.Error("job detail without assignments did not explain the empty assignment table")
 	}
 }
@@ -212,7 +212,7 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 
 	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
-		"跨故障域證據", "absent", "沒有第二個 producer 為這張工作單寫過證據",
+		"跨故障域證據", "absent", "沒有第二個產生者為這張工作單寫過證據",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("job page without independent evidence missing %q", want)
@@ -233,9 +233,9 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 	}
 	body = getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
-		"passed", "第二個 producer 回報的規則全部通過",
-		"Verifier 回報：", "Hub 收到：",
-		"failure domain " + peerID, "state active", "與工作單相同",
+		"passed", "第二個產生者回報的規則全部通過",
+		"驗證者回報：", "Hub 收到：",
+		"故障域 " + peerID, "狀態 active", "與工作單相同",
 		"peer-verifier",
 	} {
 		if !strings.Contains(body, want) {
@@ -248,13 +248,13 @@ func TestJobPageStatesTheCrossDomainVerdictAsATypedState(t *testing.T) {
 	}
 	body = getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
-		"producer_revoked", "寫過這些證據的 producer 都已撤銷", "state revoked",
+		"producer_revoked", "寫過這些證據的產生者都已撤銷", "狀態 revoked",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("job page after revocation missing %q", want)
 		}
 	}
-	if strings.Contains(body, "可用 producer 1") {
+	if strings.Contains(body, "可用產生者 1") {
 		t.Error("job page still counts a revoked producer as available")
 	}
 }
@@ -286,7 +286,7 @@ func TestJobPageShowsADigestClashAsItsOwnVerdict(t *testing.T) {
 	}
 	body := getInLanguage(t, s, "/jobs/"+jobID, "zh-Hant")
 	for _, want := range []string{
-		"digest_mismatch", "看到的 artifact digest 與這張工作單的不同", "與工作單不同", otherDigest,
+		"digest_mismatch", "看到的產出物摘要與這張工作單的不同", "與工作單不同", otherDigest,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("digest clash page missing %q", want)
@@ -337,8 +337,8 @@ func TestTheAssignmentStateColumnSaysTheseExactWords(t *testing.T) {
 			wantLabel: "已送出獨立證據", wantClass: "st green",
 		},
 		{
-			name: "verifier 撤銷了不會再有人回報", state: operator.JobAssignmentProducerRevoked,
-			wantLabel: "指派的 verifier 已撤銷，不會再回報", wantClass: "st amber",
+			name: "驗證者撤銷了不會再有人回報", state: operator.JobAssignmentProducerRevoked,
+			wantLabel: "指派的驗證者已撤銷，不會再回報", wantClass: "st amber",
 		},
 		{
 			name: "工作單還沒結束所以還沒發出", state: operator.JobAssignmentWaitingForJob,

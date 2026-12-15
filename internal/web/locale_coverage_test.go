@@ -116,7 +116,7 @@ func TestEnglishNavigationPatterns(t *testing.T) {
 		{"確認 host-1 的註冊票證", "Confirm the enrollment ticket for host-1"},
 		{"確認 host-1 的生命週期變更", "Confirm the lifecycle change for host-1"},
 		{"確認 host-1 的診斷", "Confirm diagnostics for host-1"},
-		{"確認 fetch tool@1.2.3", "Confirm fetch tool@1.2.3"},
+		{"確認取得 tool@1.2.3", "Confirm fetch tool@1.2.3"},
 		{"確認 retry deployment", "Confirm retry deployment"},
 		{"部署 0b02cd0a", "Deployment 0b02cd0a"},
 		{"host-1 的資料", "host-1 data"},

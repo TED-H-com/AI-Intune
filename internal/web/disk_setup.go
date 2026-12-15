@@ -90,11 +90,11 @@ func (s *Server) diskSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !humanWebAdmin(r) {
-		http.Error(w, "Disk setup access denied", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.disk_setup.refusal.access"))
 		return
 	}
 	if r.Method == "POST" && p.AuthMethod == operatorauth.AuthMethodLocalAccountSession && !p.ActionMFAAuthorized && !operatorauth.MFAWithin(p.MFAVerifiedAt, time.Now(), operatorauth.DangerousMFAWindow) {
-		http.Error(w, "Fresh MFA is required to approve disk setup", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.disk_setup.refusal.mfa"))
 		return
 	}
 	id := r.PathValue("id")
@@ -109,7 +109,7 @@ func (s *Server) diskSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !operatorWebForm(w, r, nil, "device", "mount_point", "fstype", "label", "owner", "job_id", "confirm", "preview_digest", "idempotency_key") {
-		http.Error(w, "Invalid disk setup form", 400)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("flows.disk_setup.refusal.form"))
 		return
 	}
 	back := "/machines/" + url.PathEscape(id) + "#disks"

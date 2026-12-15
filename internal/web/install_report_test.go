@@ -217,7 +217,7 @@ func TestTheInstallCSVExportsOneRowPerMachinePerResourceOverHTTP(t *testing.T) {
 			continue
 		}
 		if row[at["Version source"]] != operator.ToolRuntimeTitle(operator.ToolRuntimeOtherFile) {
-			t.Errorf("samplehub1 那一列的 runtime 欄是 %q", row[at["Version source"]])
+			t.Errorf("samplehub1 那一列的執行環境欄是 %q", row[at["Version source"]])
 		}
 		if row[at["File the version was measured on"]] != installPageLoginCopy ||
 			row[at["Running file"]] != installPageReleaseCopy {

@@ -253,7 +253,7 @@ func TestAgentBundleDownloadRejectsChangedRelease(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/downloads/agent/amd64", nil)
 	req.Header.Set("Accept-Language", "zh-Hant")
 	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "Agent bootstrap 下載失敗") {
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "Agent 啟動程式下載失敗") {
 		t.Fatalf("changed release status=%d body=%q", rec.Code, rec.Body.String())
 	}
 }

@@ -72,7 +72,7 @@ func TestTerminalPageNotFoundDoesNotDescribeTheMiss(t *testing.T) {
 	if _, err := st.CloseAgentSession(store.CloseAgentSessionRequest{
 		SessionID: "session-closed", MachineID: owned,
 		OperatorTailnetUserID: "42", OperatorTailnetUserLogin: "operator@example.com",
-		Reason: "operator 離開終端", IdempotencyKey: "close-session-closed",
+		Reason: "操作人員離開終端", IdempotencyKey: "close-session-closed",
 		RequestDigest: "sha256:close-session-closed",
 		Audit:         store.AuditEntry{SourceAddr: "local-test", AuthMethod: "test"},
 	}); err != nil {
