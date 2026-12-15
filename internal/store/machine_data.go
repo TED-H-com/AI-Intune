@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -146,7 +147,15 @@ func (s *Store) machineDataHolding(table MachineDataTable, machineID string) (Ma
 	holding := MachineDataHolding{Table: table.Table}
 	if table.Table == "fleet_host_profile" {
 		// Shared desired settings apply to every Linux machine, not a per-host copy.
-		err := s.rdb.QueryRow(`SELECT count(*) FROM fleet_host_profile WHERE singleton=1 AND EXISTS(SELECT 1 FROM machine_registry WHERE machine_id=? AND os='linux')`, machineID).Scan(&holding.Rows)
+		var osName string
+		err := s.rdb.QueryRow(`SELECT COALESCE(os,'') FROM machine_registry WHERE machine_id=?`, machineID).Scan(&osName)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !linuxOS(osName)) {
+			return holding, nil
+		}
+		if err != nil {
+			return holding, err
+		}
+		err = s.rdb.QueryRow(`SELECT count(*) FROM fleet_host_profile WHERE singleton=1`).Scan(&holding.Rows)
 		return holding, err
 	}
 
