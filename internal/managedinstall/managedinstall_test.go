@@ -26,6 +26,10 @@ func installFixture(t *testing.T, home, packageID string) string {
 	if err := os.Chmod(bin, 0o555); err != nil {
 		t.Fatal(err)
 	}
+	// The test directory is removed after the test; a sealed directory left by
+	// a test that does not remove it would stop that removal for a user who is
+	// not root. The directory may already be gone.
+	t.Cleanup(func() { _ = os.Chmod(bin, 0o755) })
 	if err := os.Symlink(release, filepath.Join(root, "current")); err != nil {
 		t.Fatal(err)
 	}
