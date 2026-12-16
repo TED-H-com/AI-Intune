@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,7 +73,6 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 		"wrong version":     removalJob(`{"kind":"package-removal","schema_version":2,"package_id":"codex","target_os":"linux"}`, "codex", "codex"),
 		"resource mismatch": removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux"}`, "grok", "grok"),
 		"other system":      removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"darwin"}`, "codex", "codex"),
-		"not removable":     removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"hermes-agent","target_os":"linux"}`, "hermes-agent", "hermes-agent"),
 		"unknown package":   removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"vim","target_os":"linux"}`, "vim", "vim"),
 		"trailing document": removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux"}{}`, "codex", "codex"),
 	} {
@@ -81,6 +81,14 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 		if !errors.As(err, &reject) || reject.Code != deploy.PreconditionFailed {
 			t.Errorf("%s: err = %v; want a precondition rejection", name, err)
 		}
+	}
+	// Every package is removable on Linux; none is anywhere else yet.
+	darwin := packageRemovalExecutor{home: t.TempDir(), targetOS: "darwin"}
+	_, err := darwin.Run(context.Background(), removalJob(
+		`{"kind":"package-removal","schema_version":1,"package_id":"hermes-agent","target_os":"darwin"}`, "hermes-agent", "hermes-agent"))
+	var reject *rejectError
+	if !errors.As(err, &reject) || reject.Code != deploy.PreconditionFailed || !strings.Contains(reject.Detail, "not supported on darwin") {
+		t.Errorf("not removable: err = %v; want a precondition rejection", err)
 	}
 }
 

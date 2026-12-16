@@ -577,3 +577,105 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 		t.Fatal("OpenClaw's removal effect is not named")
 	}
 }
+
+// TestHermesRemovalNeedsItsCapabilityAndKeepsData covers the one removable
+// package whose data stays: what AI-Intune keeps for Hermes Agent is its
+// settings file, so that file is what the Agent measures and what the job's
+// evidence names, never the Hermes folder that holds the user's data.
+func TestHermesRemovalNeedsItsCapabilityAndKeepsData(t *testing.T) {
+	s, clock := removalFixture(t)
+	const env = "/home/example-user/.config/clawctl/hermes.env"
+	const data = "/home/example-user/.local/share/clawctl/hermes"
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "hermes-agent", Root: env,
+		Present: true, Current: "2026.5.16"}, nil)
+	preview, err := s.PreviewPackageRemoval("hermes-agent", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedAgentTooOld {
+		t.Fatalf("Agent with only package_removal_v1: %+v", d)
+	}
+
+	*clock = clock.Add(time.Minute)
+	uptime := int64(60)
+	if err := s.RecordCheckin("dev-1", model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalHermesV1: true,
+	}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "hermes-agent", Root: env,
+		Present: true, Current: "2026.5.16"}, nil)
+	preview, err = s.PreviewPackageRemoval("hermes-agent", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Outcome != PackageRemovalRemove || d.Detail != HermesRemovalSentence ||
+		d.Release != "2026.5.16" || preview.PackageTitle != "Hermes Agent" {
+		t.Fatalf("Hermes Agent: %+v", d)
+	}
+	if PackageRemovalEffect("hermes-agent") != PackageRemovalEffectHermes || !PackageRemovalStopsService("hermes-agent") {
+		t.Fatal("Hermes Agent's removal effect is not named")
+	}
+
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-hermes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobID := result.Devices[0].JobID
+	var kind, id, spec string
+	if err := s.DB().QueryRow(`SELECT d.resource_kind, d.resource_id, d.spec FROM jobs j
+	  JOIN desired_state d ON d.desired_id=j.desired_id WHERE j.job_id=?`, jobID).Scan(&kind, &id, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "hermes-agent" || id != "hermes-agent" ||
+		spec != `{"kind":"package-removal","schema_version":1,"package_id":"hermes-agent","target_os":"linux"}` {
+		t.Fatalf("job resource %s/%s spec %s", kind, id, spec)
+	}
+
+	token, err := s.ClaimJob(jobID, "dev-1", *clock, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []deploy.Event{deploy.Start, deploy.FinishWork} {
+		if _, err := s.AdvanceJobByAgent(jobID, "dev-1", token, event, *clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The Hermes folder holds the user's data and stays, so evidence that it
+	// is gone is evidence about the wrong path.
+	for _, wrong := range []string{data, data + "/data", "/home/example-user/.local/share/clawctl/hermes-agent"} {
+		if packageRemovalEvidenceMatches(model.PackageRemovalVerificationCommand(wrong),
+			model.PackageRemovalVerificationStdout, "hermes-agent") {
+			t.Fatalf("evidence about %s counts for Hermes Agent", wrong)
+		}
+	}
+	if err := s.RecordVerification(jobID, "dev-1", token, model.PackageRemovalVerificationRuleID,
+		model.PackageRemovalVerificationCommand(env), 0, model.PackageRemovalVerificationStdout, "", true, *clock); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := s.MarkSucceededIfVerified(jobID, clock.Add(time.Second)); err != nil || state != deploy.Succeeded {
+		t.Fatalf("state=%q err=%v", state, err)
+	}
+
+	*clock = clock.Add(time.Minute)
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "hermes-agent", Root: env}, nil)
+	after, err := s.PreviewPackageRemoval("hermes-agent", "machine", "dev-1")
+	if err != nil || after.Devices[0].Outcome != PackageRemovalAlreadyAbsent {
+		t.Fatalf("preview after removal = %+v err=%v", after, err)
+	}
+
+	// A measurement that names the Hermes folder instead of the settings
+	// file is not one the Agent makes, so it cannot say Hermes is gone.
+	*clock = clock.Add(time.Minute)
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "hermes-agent", Root: data}, nil)
+	fleet, err := s.MachineManagedPackages("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range fleet {
+		if m.PackageID == "hermes-agent" && m.Error == "" {
+			t.Fatalf("Hermes measured at its data folder: %+v", m)
+		}
+	}
+}

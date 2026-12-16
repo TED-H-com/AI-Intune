@@ -25,9 +25,12 @@ import (
 // runs on it (see userServiceOnManagedNode); otherwise nothing changes.
 // OpenClaw is removed only where it runs on the installer's unit, which is
 // stopped and disabled and loses AI-Intune's drop-in first (see
-// prepareOpenClawRemoval); ~/.openclaw stays.
+// prepareOpenClawRemoval); ~/.openclaw stays. Hermes Agent has no managed
+// root: what AI-Intune keeps for it is ~/.config/clawctl/hermes.env, which is
+// deleted only after its unit is stopped and disabled and its image deleted
+// (see prepareHermesRemoval); the user's Hermes data stays.
 //
-// Its evidence is only that the managed root is gone. The Hub counts the
+// Its evidence is only that the managed root (for Hermes, hermes.env) is gone. The Hub counts the
 // device as removed when a later observation measures the same root absent.
 type packageRemovalExecutor struct {
 	home     string
@@ -38,6 +41,9 @@ type packageRemovalExecutor struct {
 	// Node runtime, to ask whether the installer's OpenClaw unit is stopped.
 	// Nil runs the real one.
 	systemctl execSystemctlFunc
+	// run starts programs for Hermes Agent, whose image is asked about and
+	// deleted through `systemd-run --user ... podman`. Nil runs the real one.
+	run execRunFunc
 }
 
 func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
@@ -92,6 +98,24 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 			systemctl = realSystemctl
 		}
 		if err := prepareOpenClawRemoval(ctx, e.home, spec.TargetOS, systemctl); err != nil {
+			var rejected *rejectError
+			if errors.As(err, &rejected) {
+				return nil, err
+			}
+			evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
+			evidence.VerifiedAt = now().UTC()
+			return []model.JobVerificationRequest{evidence}, nil
+		}
+	}
+	if spec.PackageID == agentadapter.ExecutorKindHermes {
+		systemctl, run := e.systemctl, e.run
+		if systemctl == nil {
+			systemctl = realSystemctl
+		}
+		if run == nil {
+			run = runExecutorCommand
+		}
+		if err := prepareHermesRemoval(ctx, e.home, job.JobID, systemctl, run); err != nil {
 			var rejected *rejectError
 			if errors.As(err, &rejected) {
 				return nil, err

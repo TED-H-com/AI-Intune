@@ -385,3 +385,53 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 		t.Fatalf("zh-Hant review of a unit of the user's own:\n%s", removalMain(zhHeld))
 	}
 }
+
+// TestHermesRemovalSaysItsDataStays checks Hermes Agent's sentences: the
+// device page and the review say, in both languages, that its image and
+// settings go and the user's Hermes data stays, and an Agent that cannot
+// remove Hermes is too old.
+func TestHermesRemovalSaysItsDataStays(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-hermes")
+	now := time.Now().UTC().Add(time.Second)
+	env := strings.TrimSuffix(webRemovalRoot, ".local/share/clawctl/claude-code") + ".config/clawctl/hermes.env"
+	if err := st.RecordObservation(id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		ManagedPackages: []model.ManagedPackage{{PackageID: "hermes-agent", Root: env,
+			Present: true, Current: "2026.5.16"}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	english := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "en"))
+	for _, want := range []string{"Hermes Agent", `action="/apps/packages/hermes-agent/removal-preview"`,
+		"Removing Hermes Agent stops it, takes it out of systemd and deletes AI-Intune&#39;s image and settings for it. Your Hermes data in ~/.local/share/clawctl/hermes/data stays."} {
+		if !strings.Contains(english, want) {
+			t.Fatalf("English panel lacks %q:\n%s", want, english)
+		}
+	}
+	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
+	if !strings.Contains(chinese, "移除 Hermes Agent 會停止它、把它從 systemd 移除") ||
+		!strings.Contains(chinese, "你在 ~/.local/share/clawctl/hermes/data 的 Hermes 資料會留著") {
+		t.Fatalf("zh-Hant panel lacks the Hermes sentence:\n%s", chinese)
+	}
+
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	old := postFormInLanguage(t, s, "/apps/packages/hermes-agent/removal-preview", form, "en").Body.String()
+	if !strings.Contains(old, "This device&#39;s Agent is too old to remove Hermes Agent. Update the Agent first.") {
+		t.Fatalf("Agent without the Hermes capability:\n%s", removalMain(old))
+	}
+	c := checkin(now.Add(time.Second))
+	c.PackageRemovalV1, c.PackageRemovalHermesV1 = true, true
+	if err := st.RecordCheckin(id, c, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ready := postFormInLanguage(t, s, "/apps/packages/hermes-agent/removal-preview", form, "en").Body.String()
+	if !strings.Contains(ready, "AI-Intune stops Hermes Agent, takes it out of systemd and deletes its image and settings. Your Hermes data in ~/.local/share/clawctl/hermes/data stays, and Hermes Agent does not run again until it is installed again.") ||
+		!strings.Contains(ready, `action="/apps/packages/hermes-agent/removals"`) || hasHan(stripTags(removalMain(ready))) {
+		t.Fatalf("English review:\n%s", removalMain(ready))
+	}
+	zh := postFormInLanguage(t, s, "/apps/packages/hermes-agent/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zh, "AI-Intune 會停止 Hermes Agent、把它從 systemd 移除，並刪掉它的映像檔與設定") {
+		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
+	}
+}

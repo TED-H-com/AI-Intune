@@ -6,6 +6,12 @@
 // that confirms the removal. Nothing outside the managed root is read or
 // touched: a package's sign-in state, OAuth tokens, API keys and settings
 // live elsewhere (~/.claude, ~/.codex, ...) and stay.
+//
+// Hermes Agent is the exception. Its folder, ~/.local/share/clawctl/hermes,
+// holds the user's Hermes data, which stays when Hermes is removed. What
+// AI-Intune installed for Hermes is named by ~/.config/clawctl/hermes.env:
+// the image reference clawctl-hermes.service starts, which cannot start
+// without it. That file is Hermes's managed root here (see Root).
 package managedinstall
 
 import (
@@ -33,8 +39,25 @@ var managedParents = []string{".local", "share", "clawctl"}
 // ErrNotRemovable means the package has no removal support on this system.
 var ErrNotRemovable = errors.New("managedinstall: package removal is not supported")
 
-// Root is packageID's managed root under home.
+// hermesParents are the directories between home and Hermes's environment
+// file, and hermesEnvName is that file. The Hermes job writes it; the
+// installer's clawctl-hermes.service reads it as its EnvironmentFile.
+var hermesParents = []string{".config", "clawctl"}
+
+const hermesEnvName = "hermes.env"
+
+// maxHermesEnvBytes bounds the read of hermes.env; the job writes two short
+// lines.
+const maxHermesEnvBytes = 1024
+
+// Root is packageID's managed root under home. For Hermes Agent it is the
+// environment file ~/.config/clawctl/hermes.env, whose absence means
+// AI-Intune's Hermes is gone while the user's Hermes data stays.
 func Root(home, packageID string) string {
+	if packageID == agentadapter.ExecutorKindHermes {
+		parts := append([]string{home}, hermesParents...)
+		return filepath.Join(append(parts, hermesEnvName)...)
+	}
 	parts := append([]string{home}, managedParents...)
 	return filepath.Join(append(parts, packageID)...)
 }
@@ -42,6 +65,9 @@ func Root(home, packageID string) string {
 // RootSuffix is the part of a managed root after the home directory, with
 // a leading slash. The Hub checks evidence paths against it.
 func RootSuffix(packageID string) string {
+	if packageID == agentadapter.ExecutorKindHermes {
+		return "/" + strings.Join(append(append([]string(nil), hermesParents...), hermesEnvName), "/")
+	}
 	return "/" + strings.Join(append(append([]string(nil), managedParents...), packageID), "/")
 }
 
@@ -54,6 +80,15 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 	m := model.ManagedPackage{PackageID: packageID, Root: Root(home, packageID)}
 	if err := checkInputs(home, packageID, goos); err != nil {
 		m.Error = err.Error()
+		return m
+	}
+	if packageID == agentadapter.ExecutorKindHermes {
+		release, present, err := readHermesEnv(home)
+		if err != nil {
+			m.Error = err.Error()
+			return m
+		}
+		m.Present, m.Current = present, release
 		return m
 	}
 	present, err := rootPresent(home, packageID)
@@ -105,6 +140,9 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 func Remove(home, packageID, goos string) (bool, error) {
 	if err := checkInputs(home, packageID, goos); err != nil {
 		return false, err
+	}
+	if packageID == agentadapter.ExecutorKindHermes {
+		return removeHermesEnv(home)
 	}
 	present, err := rootPresent(home, packageID)
 	if err != nil || !present {
@@ -172,21 +210,7 @@ func checkInputs(home, packageID, goos string) error {
 // directory on the way to it, and the root itself, is a symbolic link or
 // something other than a directory.
 func rootPresent(home, packageID string) (bool, error) {
-	path := home
-	for _, part := range append(append([]string(nil), managedParents...), packageID) {
-		path = filepath.Join(path, part)
-		info, err := os.Lstat(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
-		if err != nil {
-			return false, fmt.Errorf("could not read %s: %w", path, err)
-		}
-		if info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
-			return false, fmt.Errorf("%s is not a plain directory", path)
-		}
-	}
-	return true, nil
+	return plainDirs(home, append(append([]string(nil), managedParents...), packageID))
 }
 
 // rootEmpty says whether the managed root, already known to be a plain
@@ -205,4 +229,72 @@ func rootEmpty(root string) (bool, error) {
 		return false, fmt.Errorf("could not read %s: %w", root, err)
 	}
 	return len(names) == 0, nil
+}
+
+// readHermesEnv reads Hermes's environment file. It reports the release the
+// file names and whether the file is there. A file that is not a plain file
+// owned by this user, or that does not read as the Hermes job writes it, is
+// an error: AI-Intune did not write it.
+func readHermesEnv(home string) (string, bool, error) {
+	path := Root(home, agentadapter.ExecutorKindHermes)
+	present, err := plainDirs(home, hermesParents)
+	if err != nil || !present {
+		return "", false, err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("could not read %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() || !ownedByCurrentUser(info) {
+		return "", false, fmt.Errorf("%s is not a plain file owned by this user, so AI-Intune did not write it", path)
+	}
+	if info.Size() > maxHermesEnvBytes {
+		return "", false, fmt.Errorf("%s is larger than the Hermes job writes, so AI-Intune did not write it", path)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return "", false, fmt.Errorf("could not read %s: %w", path, err)
+	}
+	_, release, err := model.ParseHermesEnvironment(string(body))
+	if err != nil {
+		return "", false, fmt.Errorf("%s is not the file the Hermes job writes (%v), so AI-Intune did not write it", path, err)
+	}
+	return release, true, nil
+}
+
+// removeHermesEnv deletes Hermes's environment file after reading it as
+// Inspect does, so it deletes only a file AI-Intune wrote.
+func removeHermesEnv(home string) (bool, error) {
+	_, present, err := readHermesEnv(home)
+	if err != nil || !present {
+		return false, err
+	}
+	path := Root(home, agentadapter.ExecutorKindHermes)
+	if err := os.Remove(path); err != nil {
+		return false, fmt.Errorf("could not remove %s: %w", path, err)
+	}
+	return true, nil
+}
+
+// plainDirs says whether every directory in parts exists under home, after
+// checking that none is a symbolic link or something other than a directory.
+func plainDirs(home string, parts []string) (bool, error) {
+	path := home
+	for _, part := range parts {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("could not read %s: %w", path, err)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
+			return false, fmt.Errorf("%s is not a plain directory", path)
+		}
+	}
+	return true, nil
 }
