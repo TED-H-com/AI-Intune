@@ -19,8 +19,9 @@ import (
 
 // managedAppRow is one app AI-Intune installed on the device, as measured.
 type managedAppRow struct {
-	PackageID, Title, Release, Error string
-	Present                          bool
+	PackageID, Release, Error string
+	Title                     displayText
+	Present                   bool
 	// Effect names what removing it does beyond deleting AI-Intune's copy
 	// (store.PackageRemovalEffect): BAT Server's service, token and data go
 	// with it; the Node runtime leaves a Node of the user's own alone; Hermes
@@ -47,7 +48,7 @@ func managedAppsViewFrom(machineID string, measured []store.FleetManagedPackage,
 			at = m.MeasuredAt
 		}
 		view.Rows = append(view.Rows, managedAppRow{
-			PackageID: m.PackageID, Title: store.PackageTitle(m.PackageID), Release: m.Current,
+			PackageID: m.PackageID, Title: packageTitleText(m.PackageID), Release: m.Current,
 			Error: m.Error, Present: m.Present && m.Error == "", MeasuredAt: at,
 			Effect: store.PackageRemovalEffect(m.PackageID),
 		})
@@ -65,7 +66,9 @@ type packageRemovalDeviceRow struct {
 
 // packageRemovalReview is the review page before a removal.
 type packageRemovalReview struct {
-	Preview        operator.PackageRemovalPreview
+	Preview operator.PackageRemovalPreview
+	// Title is the app's name in the page's language.
+	Title          displayText
 	Devices        []packageRemovalDeviceRow
 	ScopeText      localizedText
 	Back           string
@@ -82,10 +85,36 @@ var packageRemovalOutcomeIDs = map[store.PackageRemovalOutcome]struct{ label, to
 	store.PackageRemovalRefused:       {"packages.removal.outcome.refused", "red"},
 }
 
+// packageTitleTextIDs names the packages whose name is not a product name, so
+// the console says it in the page's language. The store's Title stays the
+// English name the API and the CLI show.
+var packageTitleTextIDs = map[string]string{
+	"node-runtime": "packages.title.node_runtime",
+}
+
+// packageTitleText is the name people know a package by, in the page's
+// language. A product name stays as it is.
+func packageTitleText(packageID string) displayText {
+	if id, ok := packageTitleTextIDs[packageID]; ok {
+		return nameText{localized(id)}
+	}
+	return verbatimText(store.PackageTitle(packageID))
+}
+
+// packageTitleIn is packageTitleText rendered in the request's language, for
+// a refusal page whose subject is plain text.
+func packageTitleIn(r *http.Request, packageID string) string {
+	title, err := packageTitleText(packageID).render(navigationLocaleFromRequest(r))
+	if err != nil {
+		return store.PackageTitle(packageID)
+	}
+	return title
+}
+
 // packageRemovalSentence says in the page's language what the store decided
 // for one device. Each sentence names the same facts as the store's English
 // Detail, which the API and the CLI show.
-func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDevice) localizedText {
+func packageRemovalSentence(packageID string, title displayText, d operator.PackageRemovalDevice) localizedText {
 	switch d.Outcome {
 	case store.PackageRemovalRemove:
 		switch store.PackageRemovalEffect(packageID) {
@@ -108,10 +137,13 @@ func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDe
 	case store.PackageRemovalRefusedMonitorOnly:
 		return localized("packages.removal.refusal.monitor_only")
 	case store.PackageRemovalRefusedNeededBy:
-		return localized("packages.removal.refusal.needed_by", store.PackageTitle(d.NeededBy), title, title)
+		return localized("packages.removal.refusal.needed_by", packageTitleText(d.NeededBy), title, title)
 	case store.PackageRemovalRefusedUnsupportedPackage:
-		return localized("packages.removal.refusal.unsupported_package", title,
-			strings.Join(store.RemovablePackageTitles(), ", "))
+		var removable localizedList
+		for _, id := range store.RemovablePackages() {
+			removable = append(removable, packageTitleText(id))
+		}
+		return localized("packages.removal.refusal.unsupported_package", title, removable)
 	case store.PackageRemovalRefusedUnsupportedOS:
 		supported := strings.Join(store.RemovalOS(packageID), ", ")
 		if d.OS == "" {
@@ -151,12 +183,12 @@ func measurementError(detail string) string {
 }
 
 func packageRemovalReviewFrom(preview operator.PackageRemovalPreview, scope localizedText, back, reason, key string) *packageRemovalReview {
-	review := &packageRemovalReview{Preview: preview, ScopeText: scope, Back: back, Reason: reason, IdempotencyKey: key}
+	review := &packageRemovalReview{Preview: preview, Title: packageTitleText(preview.PackageID), ScopeText: scope, Back: back, Reason: reason, IdempotencyKey: key}
 	for _, d := range preview.Devices {
 		ids := packageRemovalOutcomeIDs[d.Outcome]
 		review.Devices = append(review.Devices, packageRemovalDeviceRow{
 			MachineID: d.MachineID, DisplayName: d.DisplayName, OutcomeText: localized(ids.label),
-			Sentence: packageRemovalSentence(preview.PackageID, preview.PackageTitle, d),
+			Sentence: packageRemovalSentence(preview.PackageID, review.Title, d),
 			Tone:     ids.tone, MeasuredAt: d.MeasuredAt,
 		})
 	}
@@ -193,7 +225,7 @@ func (s *Server) previewPackageRemoval(w http.ResponseWriter, r *http.Request) {
 	scopeType, scopeID := r.FormValue("scope_type"), r.FormValue("scope_id")
 	back := packageRemovalBack(scopeType, scopeID)
 	failed := localized("packages.removal.preview_failed")
-	subject := store.PackageTitle(packageID)
+	subject := packageTitleIn(r, packageID)
 	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, subject, back, failed, localized("action.refusal.reason"))
@@ -223,7 +255,7 @@ func (s *Server) previewPackageRemoval(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "package_removal_review.html", page{
-		Title: "Remove " + preview.PackageTitle, TitleText: localized("packages.removal.page", preview.PackageTitle),
+		Title: "Remove " + preview.PackageTitle, TitleText: localized("packages.removal.page", packageTitleText(packageID)),
 		Nav: "machines-detail", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		PackageRemovalReview: packageRemovalReviewFrom(preview, scope, back, reason, key),
 	})
@@ -240,7 +272,7 @@ func (s *Server) applyPackageRemoval(w http.ResponseWriter, r *http.Request) {
 		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
 	}
 	if _, err := s.operator.RemovePackage(req); err != nil {
-		s.renderOperatorRefusal(w, r, err, "app removal", store.PackageTitle(packageID), back,
+		s.renderOperatorRefusal(w, r, err, "app removal", packageTitleIn(r, packageID), back,
 			localized("packages.removal.failed"))
 		return
 	}

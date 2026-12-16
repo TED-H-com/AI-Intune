@@ -1,6 +1,11 @@
 package web
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // message is one interface string in every supported locale. Arguments use
 // fmt verbs, and both locales take the same verbs in the same order.
@@ -47,7 +52,54 @@ func (locale navigationLocale) text(id string, args ...any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf(value, rendered...), nil
+	closeGaps := false
+	if locale == navigationLocaleTraditionalChinese {
+		for i, arg := range args {
+			if _, ok := arg.(nameText); !ok {
+				continue
+			}
+			if value, ok := rendered[i].(string); ok && endsInHan(value) {
+				rendered[i], closeGaps = value+string(nameEnd), true
+			}
+		}
+	}
+	out := fmt.Sprintf(value, rendered...)
+	if closeGaps {
+		out = closeNameGaps(out)
+	}
+	return out, nil
+}
+
+// nameText is a name from the catalog, such as an app's, that a zh-Hant
+// template sets off with spaces as it would a Latin name. When the zh-Hant
+// name ends in a Han character, the space after it drops before the next Han
+// character: "所以 Node 執行環境會留著", not "所以 Node 執行環境 會留著".
+// Operator text never takes this type, so its spacing stays as typed.
+type nameText struct{ localizedText }
+
+// nameEnd marks where a nameText argument ends inside one formatted message.
+// It is a private-use rune, and closeNameGaps removes every one before the
+// message leaves text.
+const nameEnd = '\uE000'
+
+func endsInHan(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return unicode.Is(unicode.Han, r)
+}
+
+func closeNameGaps(s string) string {
+	runes := []rune(s)
+	var b strings.Builder
+	for i := 0; i < len(runes); i++ {
+		if runes[i] != nameEnd {
+			b.WriteRune(runes[i])
+			continue
+		}
+		if i+2 < len(runes) && runes[i+1] == ' ' && unicode.Is(unicode.Han, runes[i+2]) {
+			i++
+		}
+	}
+	return b.String()
 }
 
 func (locale navigationLocale) renderArgs(args []any) ([]any, error) {
@@ -4065,6 +4117,7 @@ var messages = map[string]message{
 	"packages.removal.outcome.refused":                             {"Not changed", "不變更"},
 	"packages.removal.sentence.remove":                             {"AI-Intune removes its copy of %s. Sign-in state, tokens and settings stay.", "AI-Intune 會移除它裝的 %s。登入狀態、權杖和設定都會留著。"},
 	"packages.removal.sentence.remove_bat_server":                  {"AI-Intune stops BAT Server, takes its service out of systemd and deletes its folder, including the access token and data AI-Intune made there. A bat-server.service of your own stays.", "AI-Intune 會停止 BAT Server、把它的服務從 systemd 移除，並刪掉它的資料夾，包括 AI-Intune 在那裡建立的存取權杖和資料。你自己的 bat-server.service 不會被動到。"},
+	"packages.title.node_runtime":                                  {"Node runtime", "Node 執行環境"},
 	"packages.removal.sentence.remove_node_runtime":                {"AI-Intune deletes its copy of Node runtime. A Node of your own, and the apps that run on it, stay.", "AI-Intune 會刪掉它裝的 Node 執行環境。你自己的 Node 和在上面執行的程式都會留著。"},
 	"packages.removal.sentence.remove_hermes":                      {"AI-Intune stops Hermes Agent, takes it out of systemd and deletes its image and settings. Your Hermes data in ~/.local/share/clawctl/hermes/data stays, and Hermes Agent does not run again until it is installed again.", "AI-Intune 會停止 Hermes Agent、把它從 systemd 移除，並刪掉它的映像檔與設定。你在 ~/.local/share/clawctl/hermes/data 的 Hermes 資料會留著，Hermes Agent 要等重新安裝後才會再執行。"},
 	"packages.removal.sentence.remove_openclaw":                    {"AI-Intune stops OpenClaw, takes it out of systemd and deletes its copy, including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and OpenClaw does not run again until it is installed again.", "AI-Intune 會停止 OpenClaw、把它從 systemd 移除，並刪掉它裝的那一份，包括回復用的備份。你在 ~/.openclaw 的 OpenClaw 資料會留著，OpenClaw 要等重新安裝後才會再執行。"},

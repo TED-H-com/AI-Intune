@@ -1,15 +1,15 @@
 {{define "package_removal_review.html"}}{{template "head" .}}
 {{$v := .PackageRemovalReview}}{{$p := $v.Preview}}
 <div class="page-heading"><div>
-  <h1>{{$.Locale.T "packages.removal.heading" $p.PackageTitle}}</h1>
+  <h1>{{$.Locale.T "packages.removal.heading" $v.Title}}</h1>
   <p>{{$.Locale.Text $v.ScopeText}}</p>
-  <p>{{$.Locale.T "packages.removal.summary" $p.PackageTitle}}</p>
+  <p>{{$.Locale.T "packages.removal.summary" $v.Title}}</p>
 </div></div>
 
 <div class="panel">
 <table>
   <tbody>
-    <tr><th>{{$.Locale.T "packages.removal.review.app"}}</th><td>{{$p.PackageTitle}} <span class="mono dim">{{$p.PackageID}}</span></td></tr>
+    <tr><th>{{$.Locale.T "packages.removal.review.app"}}</th><td>{{$.Locale.Text $v.Title}} <span class="mono dim">{{$p.PackageID}}</span></td></tr>
     <tr><th>{{$.Locale.T "packages.removal.review.counts"}}</th><td>{{$.Locale.T "packages.removal.counts" $p.Removing $p.AlreadyAbsent $p.Refused}}</td></tr>
     <tr><th>{{$.Locale.T "flows.field.impact"}}</th><td>{{$.Locale.T "packages.removal.impact"}}</td></tr>
     <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{$v.Reason}}</td></tr>
@@ -43,7 +43,7 @@
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
   <input type="hidden" name="reason" value="{{$v.Reason}}">
   <input type="hidden" name="idempotency_key" value="{{$v.IdempotencyKey}}">
-  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "packages.removal.submit" $p.PackageTitle}}</button><a class="button secondary" href="{{$v.Back}}">{{$.Locale.T "flows.cancel"}}</a></div>
+  <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "packages.removal.submit" $v.Title}}</button><a class="button secondary" href="{{$v.Back}}">{{$.Locale.T "flows.cancel"}}</a></div>
 </form>
 {{else}}
 <p>{{$.Locale.T "packages.removal.nothing"}}</p>
