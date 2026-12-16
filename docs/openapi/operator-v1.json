@@ -3338,6 +3338,200 @@
         ],
         "type": "object"
       },
+      "FleetAgentRun": {
+        "properties": {
+          "checkins": {
+            "type": "integer"
+          },
+          "first": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "started_at",
+          "first",
+          "last",
+          "checkins"
+        ],
+        "type": "object"
+      },
+      "FleetDeadSignal": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "table",
+          "column",
+          "rows",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "FleetDeadSignalSection": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FleetDeadSignal"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "min_rows": {
+            "type": "integer"
+          },
+          "window_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "window_seconds",
+          "min_rows",
+          "items"
+        ],
+        "type": "object"
+      },
+      "FleetDoubleAgent": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "ongoing": {
+            "type": "boolean"
+          },
+          "overlap_seconds": {
+            "type": "integer"
+          },
+          "peak": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgentRun"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "peak",
+          "from",
+          "until",
+          "overlap_seconds",
+          "ongoing",
+          "reason",
+          "runs"
+        ],
+        "type": "object"
+      },
+      "FleetDoubleAgentSection": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FleetDoubleAgent"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "min_overlap_seconds": {
+            "type": "integer"
+          },
+          "window_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "window_seconds",
+          "min_overlap_seconds",
+          "items"
+        ],
+        "type": "object"
+      },
+      "FleetHealthResult": {
+        "properties": {
+          "dead_signals": {
+            "$ref": "#/components/schemas/FleetDeadSignalSection"
+          },
+          "double_agents": {
+            "$ref": "#/components/schemas/FleetDoubleAgentSection"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hub_events": {
+            "$ref": "#/components/schemas/FleetHubEventSection"
+          },
+          "schema_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "evaluated_at",
+          "dead_signals",
+          "double_agents",
+          "hub_events"
+        ],
+        "type": "object"
+      },
       "FleetHostProfile": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -3366,6 +3560,65 @@
           "digest",
           "hosts",
           "revision"
+        ],
+        "type": "object"
+      },
+      "FleetHubEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "FleetHubEventSection": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FleetHubEvent"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "from",
+          "to",
+          "total",
+          "truncated",
+          "items"
         ],
         "type": "object"
       },
@@ -17548,6 +17801,42 @@
         "x-clawctl-permission": "admin",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "operator-admin-scope"
+      }
+    },
+    "/v1/operator/fleet-health": {
+      "get": {
+        "description": "Evidence that stopped arriving, machines where more than one Agent reports, and the newest 200 events of the Hub's own log for the last 24 hours. Each section has its own available flag; a section that could not be read has available false and no items. The first two sections list problems only, so an empty list means none was found, not that the evidence is healthy.",
+        "operationId": "getFleetHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetHealthResult"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Get fleet health",
+        "tags": [
+          "supervision"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
       }
     },
     "/v1/operator/host-profile": {

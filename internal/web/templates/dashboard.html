@@ -165,7 +165,10 @@
   {{if not .Tailnet.NotInstalled}}<p><a href="/machines/enrollment">{{.Locale.T "dashboard.tailnet.review"}} →</a></p>{{end}}
 </div>
 
-{{if .DoubleAgents}}
+{{if .DoubleAgentsUnavailable}}
+<h2>{{.Locale.T "dashboard.double_agents.heading"}}</h2>
+<div class="panel" id="double-agents"><p class="dim">{{.Locale.T "dashboard.health.unavailable"}}</p></div>
+{{else if .DoubleAgents}}
 <h2>{{.Locale.T "dashboard.double_agents.heading"}}</h2>
 <div class="panel" id="double-agents">
   <ul class="findings">
@@ -188,9 +191,12 @@
 </div>
 {{end}}
 
-{{if .DeadSignals}}
+{{if .DeadSignalsUnavailable}}
 <h2>{{.Locale.T "dashboard.dead_signals.heading"}}</h2>
-<div class="panel">
+<div class="panel" id="dead-signals"><p class="dim">{{.Locale.T "dashboard.health.unavailable"}}</p></div>
+{{else if .DeadSignals}}
+<h2>{{.Locale.T "dashboard.dead_signals.heading"}}</h2>
+<div class="panel" id="dead-signals">
   <ul class="findings">
   {{range .DeadSignals}}
     <li>
@@ -297,9 +303,12 @@
 <details class="panel small hub-events">
   <summary>{{.Locale.T "dashboard.hub_events.summary"}}</summary>
   <p><a href="/audit">{{.Locale.T "dashboard.hub_events.audit"}} →</a></p>
-  {{if .HubEvents}}
+  {{if not .HubEvents.Available}}
+  <span class="dim">{{.Locale.T "dashboard.hub_events.unavailable"}}</span>
+  {{else if .HubEvents.Items}}
+  {{if .HubEvents.Truncated}}<p class="dim">{{.Locale.T "dashboard.hub_events.truncated" (len .HubEvents.Items) .HubEvents.Total}}</p>{{end}}
   <ul>
-    {{range .HubEvents}}<li><span class="mono dim">{{.At.Local.Format "01-02 15:04:05"}}</span> <span class="dim">{{with hubEventLabelID .Kind}}{{$.Locale.T .}}{{else}}<code>{{.Kind}}</code>{{end}}</span> {{if hasHan .Detail}}<span lang="zh-Hant">{{.Detail}}</span>{{else}}<code>{{.Detail}}</code>{{end}}</li>{{end}}
+    {{range .HubEvents.Items}}<li><span class="mono dim">{{.At.Local.Format "01-02 15:04:05"}}</span> <span class="dim">{{with hubEventLabelID .Kind}}{{$.Locale.T .}}{{else}}<code>{{.Kind}}</code>{{end}}</span> {{if hasHan .Detail}}<span lang="zh-Hant">{{.Detail}}</span>{{else}}<code>{{.Detail}}</code>{{end}}</li>{{end}}
   </ul>
   {{else}}
   <span class="dim">{{.Locale.T "dashboard.hub_events.none"}}</span>
