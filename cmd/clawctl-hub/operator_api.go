@@ -377,6 +377,8 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc("POST /v1/operator/machine-profiles/defaults", h.handleApplyOperatorDefaultProfiles)
 	patterns = append(patterns, h.agentCredentialOperatorRoutes(mux)...)
 	patterns = append(patterns, h.packageRemovalOperatorRoutes(mux)...)
+	patterns = append(patterns, "GET /v1/operator/fleet-health")
+	mux.HandleFunc("GET /v1/operator/fleet-health", h.handleGetOperatorFleetHealth)
 	patterns = append(patterns, operatorOpenAPIPattern)
 	mux.HandleFunc(operatorOpenAPIPattern, h.handleOperatorOpenAPI)
 	return append(patterns, h.certificateRoutes(mux)...)

@@ -3782,6 +3782,10 @@ var messages = map[string]message{
 	"dashboard.hub_event.finished":          {"Deployment finished", "部署已完成"},
 	"dashboard.hub_event.error_issue":       {"Error report issue updated", "錯誤回報議題已更新"},
 
+	"dashboard.hub_events.unavailable": {"The Hub's own log could not be read. The Hub's process log names the reason.", "讀不到 Hub 對自己的紀錄。Hub 的程序日誌寫了原因。"},
+	"dashboard.hub_events.truncated":   {"Showing the newest %d of %d events.", "只列出最新的 %d 筆，共 %d 筆。"},
+	"dashboard.health.unavailable":     {"This check could not be read, so it is unknown whether anything is wrong. The Hub's process log names the reason.", "這項檢查讀不到，所以不知道有沒有問題。Hub 的程序日誌寫了原因。"},
+
 	"dashboard.registry.heading":          {"Registry", "名冊"},
 	"dashboard.registry.filter":           {"Current filter: %s (%d devices)", "目前篩選：%s（%d 台）"},
 	"dashboard.registry.clear_filter":     {"Clear filter", "清除篩選"},

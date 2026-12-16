@@ -477,43 +477,6 @@ func projectedMachineDisplayName(names map[string]string, machineID string) stri
 	return "(unnamed machine)"
 }
 
-func projectDeadSignalDisplayNames(rows []store.DeadSignal, names map[string]string) []store.DeadSignal {
-	result := append([]store.DeadSignal(nil), rows...)
-	for i := range result {
-		result[i].DisplayName = projectedMachineDisplayName(names, result[i].MachineID)
-		result[i].Reason = safeWebDerivedText(result[i].Reason, nil)
-	}
-	return result
-}
-
-func projectDoubleAgentDisplayNames(rows []store.DoubleAgent, names map[string]string) []store.DoubleAgent {
-	result := append([]store.DoubleAgent(nil), rows...)
-	for i := range result {
-		rawName := result[i].DisplayName
-		safeName := projectedMachineDisplayName(names, result[i].MachineID)
-		// Store's explanatory sentence starts with, and therefore embeds, the
-		// registry display name. Replacing the field alone would leave a second
-		// copy of unsafe control/format characters in Reason.
-		if rawName != safeName {
-			switch {
-			case strings.TrimSpace(rawName) == "" && strings.HasPrefix(result[i].Reason, rawName):
-				suffix := strings.TrimLeftFunc(strings.TrimPrefix(result[i].Reason, rawName), unicode.IsSpace)
-				result[i].Reason = safeName
-				if suffix != "" {
-					result[i].Reason += " " + suffix
-				}
-			case strings.HasPrefix(result[i].Reason, rawName):
-				result[i].Reason = safeName + strings.TrimPrefix(result[i].Reason, rawName)
-			case strings.TrimSpace(rawName) != "":
-				result[i].Reason = strings.ReplaceAll(result[i].Reason, rawName, safeName)
-			}
-		}
-		result[i].Reason = safeWebDerivedText(result[i].Reason, nil)
-		result[i].DisplayName = safeName
-	}
-	return result
-}
-
 type webDisplayReplacement struct {
 	raw  string
 	safe string
@@ -556,14 +519,6 @@ func projectDeploymentDisplayNames(views []store.DeploymentView, names map[strin
 			pause.Reason = safeWebDerivedText(pause.Reason, replacements)
 			result[i].BoundaryPause = &pause
 		}
-	}
-	return result
-}
-
-func projectHubEventPresentation(rows []store.HubEvent) []store.HubEvent {
-	result := append([]store.HubEvent(nil), rows...)
-	for i := range result {
-		result[i].Detail = safeWebDerivedText(result[i].Detail, nil)
 	}
 	return result
 }
