@@ -406,29 +406,48 @@ func TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt(t *testing.T) {
 	}, *clock); err != nil {
 		t.Fatal(err)
 	}
-	recordOpenClaw := func(nodePath string) {
+	recordOpenClaw := func(nodePath string, mainPID int, folderThere bool) {
 		t.Helper()
 		*clock = clock.Add(time.Minute)
 		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
 			ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
 				Present: true, Current: "22.22.3", Releases: 1}},
 			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
-				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789"}}}
+				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789",
+				MainPID: mainPID, RunningDirExists: folderThere}}}
 		if err := s.RecordObservation("dev-1", batch, *clock); err != nil {
 			t.Fatal(err)
 		}
 	}
-	recordOpenClaw(nodeRoot + "/current/bin/node")
+	for _, c := range []struct {
+		name        string
+		mainPID     int
+		folderThere bool
+	}{{"running", 4242, true}, {"stopped with OpenClaw installed", 0, true}, {"running from a folder since deleted", 4242, false}} {
+		recordOpenClaw(nodeRoot+"/current/bin/node", c.mainPID, c.folderThere)
+		preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedNeededBy || d.NeededBy != "openclaw" ||
+			d.Detail != "OpenClaw on this device needs Node runtime, so Node runtime stays." {
+			t.Fatalf("OpenClaw on AI-Intune's Node, %s: %+v", c.name, d)
+		}
+	}
+
+	// The Agent installer's own unit names AI-Intune's Node on every Linux
+	// machine. With no gateway running and no OpenClaw folder for it to
+	// start, it does not need the Node.
+	recordOpenClaw(nodeRoot+"/current/bin/node", 0, false)
 	preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedNeededBy || d.NeededBy != "openclaw" ||
-		d.Detail != "OpenClaw on this device needs Node runtime, so Node runtime stays." {
-		t.Fatalf("OpenClaw on AI-Intune's Node: %+v", d)
+	if d := preview.Devices[0]; d.Outcome != PackageRemovalRemove {
+		t.Fatalf("the installer's unit with no OpenClaw installed: %+v", d)
 	}
 
-	recordOpenClaw("/usr/bin/node")
+	recordOpenClaw("/usr/bin/node", 4242, true)
 	preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
 	if err != nil {
 		t.Fatal(err)

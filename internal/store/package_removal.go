@@ -524,11 +524,16 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 }
 
 // openClawRunsOnManagedNode returns "openclaw" when the latest OpenClaw
-// measurement on the device found its gateway running on AI-Intune's Node
-// runtime, and "" otherwise. OpenClaw is not removable yet, so it can stay
-// on a device after its assignment is gone and still need that Node; the
-// assignment check alone would miss it. The Agent checks its user services
-// again before it deletes anything.
+// measurement on the device found its gateway set up on AI-Intune's Node
+// runtime with OpenClaw there to run, and "" otherwise. OpenClaw can stay on
+// a device after its assignment is gone and still need that Node; the
+// assignment check alone would miss it.
+//
+// The Agent installer writes an openclaw-gateway.service on AI-Intune's Node
+// on every Linux machine, whether or not OpenClaw was ever installed. That
+// unit alone does not need the Node: it counts only while its gateway runs
+// (a main PID) or the OpenClaw folder it starts exists. The Agent checks its
+// user services again before it deletes anything.
 func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (string, error) {
 	var payload string
 	err := q.QueryRow(`SELECT payload FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`,
@@ -544,7 +549,8 @@ func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (strin
 		return "", nil
 	}
 	root := managedRootSuffix(agentadapter.ExecutorKindNodeRuntime) + "/"
-	if strings.Contains(oc.Install.NodePath, root) || strings.Contains(oc.Install.ExecStart, root) {
+	onManagedNode := strings.Contains(oc.Install.NodePath, root) || strings.Contains(oc.Install.ExecStart, root)
+	if onManagedNode && (oc.Install.MainPID != 0 || oc.Install.RunningDirExists) {
 		return agentadapter.ExecutorKindOpenClaw, nil
 	}
 	return "", nil
