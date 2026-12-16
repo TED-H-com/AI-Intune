@@ -1,0 +1,71 @@
+{{define "network_requirements.html"}}{{template "head" .}}
+{{$v := .NetworkRequirements}}
+{{$t := .Locale}}
+
+<div class="page-heading">
+  <div>
+    <h1>{{$t.T "network.page"}}</h1>
+    <p>{{$t.T "network.summary"}}</p>
+  </div>
+</div>
+
+<section class="panel">
+  <h2>{{$t.T "network.devices"}}</h2>
+  <dl class="facts">
+    <dt>{{$t.T "network.fact.hub"}}</dt>
+    <dd>{{with $v.HubAddress}}<span class="mono">{{.}}</span><div class="sub small">{{$t.T "network.hub.note" $v.HubURL}}</div>{{else}}{{$t.T "network.hub.unset"}}{{end}}{{if $v.HubLoopback}}<div class="warning-text small">{{$t.T "network.hub.loopback"}}</div>{{end}}</dd>
+    <dt>{{$t.T "network.fact.packages"}}</dt>
+    <dd>{{$t.T "network.packages"}}</dd>
+    <dt>{{$t.T "network.fact.openclaw"}}</dt>
+    <dd>{{$t.T "network.openclaw"}}</dd>
+    <dt>{{$t.T "network.fact.secrets"}}</dt>
+    <dd>{{$t.T "network.secrets"}}</dd>
+    <dt>{{$t.T "network.fact.proxy"}}</dt>
+    <dd>{{$t.T "network.proxy"}}</dd>
+  </dl>
+</section>
+
+<h2>{{$t.T "network.fetches"}}</h2>
+<p>{{$t.T "network.fetches.summary"}}</p>
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "network.fetches"}}" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">{{$t.T "network.column.package"}}</th><th scope="col">{{$t.T "network.column.host"}}</th><th scope="col">{{$t.T "network.column.reads"}}</th></tr></thead>
+      <tbody>
+      {{range $v.Fetches}}<tr>
+        <td class="mono">{{.PackageID}}</td>
+        <td class="mono">{{.Host}}</td>
+        <td>{{$t.T .Reads}}</td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p>{{$t.T "network.fetches.allowlist"}}</p>
+<pre class="copy" aria-label="{{$t.T "network.fetches.allowlist.label"}}">{{range $v.FetchHosts}}{{.}}
+{{end}}</pre>
+<p class="dim small">{{$t.T "network.fetches.proxy"}}</p>
+
+<h2>{{$t.T "network.optional"}}</h2>
+<p>{{$t.T "network.optional.summary"}}</p>
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "network.optional"}}" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">{{$t.T "network.column.host"}}</th><th scope="col">{{$t.T "network.column.feature"}}</th><th scope="col">{{$t.T "network.column.setting"}}</th></tr></thead>
+      <tbody>
+      {{range $v.Optional}}<tr>
+        <td>{{with .Host}}<span class="mono">{{.}}</span>{{else}}{{$t.T .HostText}}{{end}}</td>
+        <td>{{$t.T .Feature}}</td>
+        <td class="small">{{$t.T .Setting}}</td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<section class="panel">
+  <h2>{{$t.T "network.outside"}}</h2>
+  <p>{{$t.T "network.outside.text"}}</p>
+  <p><a href="{{$v.DocURL}}">{{$t.T "network.doc"}}</a></p>
+</section>
+{{template "foot" .}}{{end}}

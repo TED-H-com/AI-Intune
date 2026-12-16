@@ -87,6 +87,7 @@ var consolePlaces = map[string]consolePlace{
 	"GET /tenant/verifiers/{id}":                  {workloadTenant, "nav.verifiers"},
 	"GET /tenant/data":                            {workloadTenant, "nav.data_disclosure"},
 	"GET /tenant/api":                             {workloadTenant, "nav.api_reference"},
+	"GET /tenant/network":                         {workloadTenant, "nav.network_requirements"},
 
 	"GET /machines/diagnostics": {workloadSupport, "nav.device_diagnostics"},
 	"GET /attention/loops":      {workloadSupport, "nav.attention"},

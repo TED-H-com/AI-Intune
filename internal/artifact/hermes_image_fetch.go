@@ -902,7 +902,7 @@ func (f *HermesImageFetcher) writeRegistryBlob(ctx context.Context, writer *tar.
 func (f *HermesImageFetcher) followDockerBlobRedirect(ctx context.Context, location string) (*http.Response, error) {
 	u, err := url.Parse(location)
 	if err != nil || u == nil || !u.IsAbs() || u.Scheme != "https" || u.Opaque != "" || u.User != nil ||
-		u.Hostname() != "production.cloudfront.docker.com" || u.Path == "" || u.Fragment != "" || u.RawFragment != "" {
+		u.Hostname() != HermesBlobRedirectHost || u.Path == "" || u.Fragment != "" || u.RawFragment != "" {
 		return nil, fmt.Errorf("%w: OCI blob redirect is outside policy", ErrRegistryPolicy)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)

@@ -31,6 +31,7 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 - [Local maintenance timers](MAINTENANCE-TIMERS.md)
 - [Monitoring: Prometheus, Alertmanager and Grafana](MONITORING.md)
 - [Move agents to a new Hub](MOVE-AGENTS.md)
+- [Network requirements](NETWORK-REQUIREMENTS.md)
 - [Operator API: OpenAPI 3.1 description](openapi/operator-v1.json)
 - [Operator MCP and CLI](OPERATOR-AGENT.md)
 - [Operator guide: console workflows and CLI commands](OPERATOR-GUIDE.md)
