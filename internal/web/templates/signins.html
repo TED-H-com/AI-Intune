@@ -24,6 +24,7 @@
 {{if .Signins.Manage}}
 <section class="panel"><h2>{{$l.T "signins.notifications"}}</h2>
   <form method="post" action="/signins/notifications" class="action-form">
+    <input type="hidden" name="idempotency_key" value="{{.Signins.NotificationKey}}"><input type="hidden" name="expected_revision" value="{{.Signins.NotificationRevision}}">
     <label><span class="field-label">{{$l.T "signins.notify"}}</span><select name="channel"><option value="">{{$l.T "signins.notify.off"}}</option>{{range .Signins.Channels}}<option value="{{.}}" {{if eq . $.Signins.NotificationChannel}}selected{{end}}>{{.}}</option>{{end}}</select></label>
     <button>{{$l.T "signins.notify.save"}}</button>
   </form>

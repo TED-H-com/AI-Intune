@@ -51,7 +51,7 @@ func TestLoopHundredCallsProgressAndDecisions(t *testing.T) {
 	if episodes[0].Calls != 100 {
 		t.Fatal("replay added calls")
 	}
-	if err = s.LoopDecision(e.ID, false, now.Add(103*time.Second)); err != nil {
+	if _, err = s.LoopWrite(LoopWriteRequest{Operation: LoopWriteAcknowledge, EpisodeID: e.ID, ExpectedRevision: e.Revision, IdempotencyKey: "ack-1"}); err != nil {
 		t.Fatal(err)
 	}
 	episodes, _ = s.LoopEpisodes(m)
@@ -71,7 +71,7 @@ func TestLoopHundredCallsProgressAndDecisions(t *testing.T) {
 	if len(episodes) != 2 || episodes[0].LastProgress == nil {
 		t.Fatal("new loop missing")
 	}
-	if err = s.LoopDecision(episodes[0].ID, true, now.Add(106*time.Second)); err != nil {
+	if _, err = s.LoopWrite(LoopWriteRequest{Operation: LoopWriteResolve, EpisodeID: episodes[0].ID, ExpectedRevision: episodes[0].Revision, IdempotencyKey: "resolve-1"}); err != nil {
 		t.Fatal(err)
 	}
 	a.TotalCalls = 203
@@ -120,14 +120,14 @@ func TestLoopNormalHeartbeatsAndSlidingWindow(t *testing.T) {
 func TestLoopPolicyAndValidation(t *testing.T) {
 	s := newTestStore(t)
 	p, err := s.LoopPolicy()
-	if err != nil || p.Threshold != 50 || p.WindowSeconds != 600 {
+	if err != nil || p.Threshold != 50 || p.WindowSeconds != 600 || p.Revision != 1 {
 		t.Fatal(p, err)
 	}
-	if s.SetLoopPolicy(LoopPolicy{Threshold: 1, WindowSeconds: 600}) == nil {
+	if _, err := s.LoopWrite(LoopWriteRequest{Operation: LoopWritePolicy, Policy: LoopPolicy{Threshold: 1, WindowSeconds: 600}, ExpectedRevision: 1, IdempotencyKey: "policy-bad"}); err == nil {
 		t.Fatal("invalid threshold")
 	}
-	if s.SetLoopPolicy(LoopPolicy{Threshold: 20, WindowSeconds: 60}) != nil {
-		t.Fatal("valid policy")
+	if _, err := s.LoopWrite(LoopWriteRequest{Operation: LoopWritePolicy, Policy: LoopPolicy{Threshold: 20, WindowSeconds: 60}, ExpectedRevision: 1, IdempotencyKey: "policy-good"}); err != nil {
+		t.Fatal("valid policy", err)
 	}
 	a := model.CallActivity{ProcessSignature: strings.Repeat("a", 64), CallSignature: strings.Repeat("b", 64)}
 	if ValidateLoopActivity([]model.CallActivity{a, a}) == nil {

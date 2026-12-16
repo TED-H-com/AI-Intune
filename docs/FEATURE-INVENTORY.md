@@ -421,7 +421,7 @@ domain service is in `internal/operator/`.
 | 316 | `POST /secrets/test` | HTML form | Write | `admin`; configured ref test fetch; audited and same-origin; status only |
 | 317 | `POST /account/service-tokens/routes` | HTML form | Human admin + fresh MFA | Exact manifest route edits; per-route old-to-new audit diff |
 | 318 | `GET /attention/loops` | HTML | Read | `view`; loop episode list, policy, coverage and actionable empty state |
-| 319 | `POST /attention/loops` | HTML form | Write | `admin`; policy update and acknowledge/resolve actions |
+| 319 | `POST /attention/loops` | HTML form | Write | `admin`; policy update and acknowledge/resolve actions; key, revision and audit row on each |
 | 320 | `GET /v1/operator/loops` | JSON | Read | `view`; bounded agent-reported loop evidence; optional machine filter |
 | 321 | `GET /tenant/certificates` | HTML | Yes | View; TLS evidence, empty state and next actions |
 | 322 | `POST /tenant/certificates` | HTML form | Yes | Human Admin; audited add/edit/remove/queued probe |
@@ -450,7 +450,7 @@ domain service is in `internal/operator/`.
 | 345 | `POST /signins/start` | HTML form | Yes | Admin + fresh MFA + CSRF; start one or several logins |
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
-| 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification |
+| 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification; key and revision |
 | 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results |
 | 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; five disabled schedules |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |

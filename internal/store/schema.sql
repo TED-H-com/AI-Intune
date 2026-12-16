@@ -1932,12 +1932,12 @@ CREATE TABLE IF NOT EXISTS chat_approvals (
 );
 
 -- Loop evidence contains opaque hashes and numeric counters, never tool arguments.
-CREATE TABLE IF NOT EXISTS loop_policy(id INTEGER PRIMARY KEY CHECK(id=1),threshold INTEGER NOT NULL,window_seconds INTEGER NOT NULL);
-INSERT OR IGNORE INTO loop_policy VALUES(1,50,600);
+CREATE TABLE IF NOT EXISTS loop_policy(id INTEGER PRIMARY KEY CHECK(id=1),threshold INTEGER NOT NULL,window_seconds INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1);
+INSERT OR IGNORE INTO loop_policy(id,threshold,window_seconds) VALUES(1,50,600);
 CREATE TABLE IF NOT EXISTS loop_streams(machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,process TEXT NOT NULL,signature TEXT NOT NULL,total INTEGER NOT NULL,progress INTEGER NOT NULL,last_seen_at TEXT NOT NULL,last_progress TEXT,PRIMARY KEY(machine_id,process,signature));
 CREATE TABLE IF NOT EXISTS loop_samples(machine_id TEXT NOT NULL,process TEXT NOT NULL,signature TEXT NOT NULL,received_at TEXT NOT NULL,calls INTEGER NOT NULL,PRIMARY KEY(machine_id,process,signature,received_at));
 CREATE INDEX IF NOT EXISTS loop_samples_time ON loop_samples(received_at);
-CREATE TABLE IF NOT EXISTS loop_episodes(id INTEGER PRIMARY KEY AUTOINCREMENT,machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,process TEXT NOT NULL,signature TEXT NOT NULL,started_at TEXT NOT NULL,last_seen_at TEXT NOT NULL,last_progress TEXT,calls INTEGER NOT NULL,rate REAL NOT NULL,acknowledged_at TEXT,resolved_at TEXT);
+CREATE TABLE IF NOT EXISTS loop_episodes(id INTEGER PRIMARY KEY AUTOINCREMENT,machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,process TEXT NOT NULL,signature TEXT NOT NULL,started_at TEXT NOT NULL,last_seen_at TEXT NOT NULL,last_progress TEXT,calls INTEGER NOT NULL,rate REAL NOT NULL,acknowledged_at TEXT,resolved_at TEXT,revision INTEGER NOT NULL DEFAULT 1);
 CREATE UNIQUE INDEX IF NOT EXISTS loop_episode_open ON loop_episodes(machine_id,process,signature) WHERE resolved_at IS NULL;
 
 -- TLS inventory is opt-in; configuration revisions fence in-flight probes.
@@ -2007,8 +2007,9 @@ CREATE TABLE IF NOT EXISTS signin_sessions (
 CREATE UNIQUE INDEX IF NOT EXISTS signin_one_active ON signin_sessions(machine_id,cli,slot)
  WHERE state IN ('pending','started','waiting_for_code','submitted');
 CREATE TABLE IF NOT EXISTS signin_notification_setting (
- id INTEGER PRIMARY KEY CHECK(id=1), channel_id TEXT NOT NULL DEFAULT ''
+ id INTEGER PRIMARY KEY CHECK(id=1), channel_id TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 1
 );
+INSERT OR IGNORE INTO signin_notification_setting(id,channel_id) VALUES(1,'');
 CREATE TABLE IF NOT EXISTS signin_notification_state (
  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id), cli TEXT NOT NULL,
  slot INTEGER NOT NULL, status TEXT NOT NULL, account TEXT NOT NULL DEFAULT '',
