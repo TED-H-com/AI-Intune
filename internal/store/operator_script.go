@@ -160,20 +160,23 @@ func (s *Store) ScriptRun(req ScriptRunRequest, apply bool, key string, audit Au
 	}
 	defer tx.Rollback()
 	audit.At = s.now().UTC()
-	reject := func(detail string) (ScriptRunResult, error) {
+	rejectWith := func(rejection error, evidence string) (ScriptRunResult, error) {
 		audit.OK = false
-		audit.Detail = "script request rejected: " + detail
+		audit.Detail = evidence
 		if ae := s.recordAuditTx(tx, audit); ae != nil {
 			return out, ae
 		}
 		if ae := tx.Commit(); ae != nil {
 			return out, ae
 		}
-		return out, scriptBad(detail)
+		return out, rejection
+	}
+	reject := func(detail string) (ScriptRunResult, error) {
+		return rejectWith(scriptBad(detail), "script request rejected: "+detail)
 	}
 	if apply {
 		if key == "" || len(key) > 200 {
-			return reject("idempotency key required")
+			return rejectWith(idempotencyKeyRequired(), "script request rejected: "+idempotencyKeyRequiredDetail)
 		}
 		var operation, cachedDigest, response string
 		ce := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, key).Scan(&operation, &cachedDigest, &response)
@@ -186,7 +189,7 @@ func (s *Store) ScriptRun(req ScriptRunRequest, apply bool, key string, audit Au
 					cachedDigest == "sha256:"+scriptcatalog.Digest(mustScriptJSON(req))
 			}
 			if operation != "script_v1" || !matches {
-				return reject("idempotency conflict")
+				return rejectWith(idempotencyConflict(), idempotencyConflictAudit)
 			}
 			if json.Unmarshal([]byte(response), &out) != nil {
 				return out, errors.New("invalid script receipt")

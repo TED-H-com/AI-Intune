@@ -154,7 +154,7 @@ func (s *Store) ScheduleManage(req ScheduleRequest, operation string, apply bool
 	defer func() {
 		if err != nil {
 			a.OK = false
-			a.Detail = "schedule request rejected"
+			a.Detail = rejectedWriteAudit(err, "schedule request rejected")
 			_ = s.RecordAudit(a)
 		}
 	}()
@@ -172,13 +172,13 @@ func (s *Store) ScheduleManage(req ScheduleRequest, operation string, apply bool
 	a.At = s.now().UTC()
 	if apply {
 		if key == "" || len(key) > 200 {
-			return out, scriptBad("idempotency key required")
+			return out, idempotencyKeyRequired()
 		}
 		var op, digest, response string
 		e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, key).Scan(&op, &digest, &response)
 		if e == nil {
 			if op != action || digest != requestDigest {
-				return out, scriptBad("idempotency conflict")
+				return out, idempotencyConflict()
 			}
 			if err = json.Unmarshal([]byte(response), &out); err != nil {
 				return
@@ -430,7 +430,7 @@ func (s *Store) ScheduleRunNow(id, key string, req ScheduleRunNowRequest, a Audi
 		a.Action = AuditScheduleRunNow
 		a.Subject = id
 		a.OK = false
-		a.Detail = "schedule run rejected"
+		a.Detail = rejectedWriteAudit(err, "schedule run rejected")
 		_ = s.RecordAudit(a)
 	}
 	return
@@ -475,13 +475,13 @@ func (s *Store) runSchedule(id string, now time.Time, manual bool, a AuditEntry,
 	}
 	if manual {
 		if a.IdempotencyKey == "" || len(a.IdempotencyKey) > 200 {
-			return nil, scriptBad("idempotency key required")
+			return nil, idempotencyKeyRequired()
 		}
 		var op, digest, raw string
 		e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, a.IdempotencyKey).Scan(&op, &digest, &raw)
 		if e == nil {
 			if op != "schedule-run-now" || digest != requestDigest {
-				return nil, scriptBad("idempotency conflict")
+				return nil, idempotencyConflict()
 			}
 			if e = json.Unmarshal([]byte(raw), receipt); e != nil {
 				return nil, e
@@ -898,16 +898,12 @@ func (s *Store) ScheduleJobCancel(jobID, key string, req ScheduleJobCancelReques
 	defer func() {
 		if err != nil {
 			a.OK = false
-			a.Detail = "schedule job cancel rejected"
-			var rejection *OperatorRequestError
-			if errors.As(err, &rejection) && rejection.Code == OperatorCodeIdempotencyConflict {
-				a.Detail = idempotencyConflictAudit
-			}
+			a.Detail = rejectedWriteAudit(err, "schedule job cancel rejected")
 			_ = s.RecordAudit(a)
 		}
 	}()
 	if key == "" || len(key) > 200 {
-		return out, scriptBad("idempotency key required")
+		return out, idempotencyKeyRequired()
 	}
 	reason, reasonErr := boundedtext.Reason(req.Reason)
 	if reasonErr != nil {
@@ -926,7 +922,7 @@ func (s *Store) ScheduleJobCancel(jobID, key string, req ScheduleJobCancelReques
 	e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, key).Scan(&op, &digest, &raw)
 	if e == nil {
 		if op != string(AuditScheduleJobCancel) || digest != requestDigest {
-			return out, operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
+			return out, idempotencyConflict()
 		}
 		if err = json.Unmarshal([]byte(raw), &out); err != nil {
 			return

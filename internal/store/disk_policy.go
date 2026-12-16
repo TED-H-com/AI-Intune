@@ -162,9 +162,9 @@ func (s *Store) DiskPolicyUpsert(req DiskPolicyRequest, apply bool, key string, 
 		return out, err
 	}
 	defer tx.Rollback()
-	reject := func(code, detail string) (DiskPolicyResult, error) {
+	rejectAs := func(code, detail, evidence string) (DiskPolicyResult, error) {
 		audit.OK = false
-		audit.Detail = detail
+		audit.Detail = evidence
 		if e := s.recordAuditTx(tx, audit); e != nil {
 			return out, e
 		}
@@ -173,15 +173,16 @@ func (s *Store) DiskPolicyUpsert(req DiskPolicyRequest, apply bool, key string, 
 		}
 		return out, operatorError(code, detail)
 	}
+	reject := func(code, detail string) (DiskPolicyResult, error) { return rejectAs(code, detail, detail) }
 	if apply {
 		if key == "" || len(key) > 200 {
-			return reject("BAD_REQUEST", "idempotency key required")
+			return reject(OperatorCodeIdempotencyKeyRequired, idempotencyKeyRequiredDetail)
 		}
 		var op, rd, response string
 		e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, key).Scan(&op, &rd, &response)
 		if e == nil {
 			if op != "disk-policy-v1" || rd != audit.RequestDigest {
-				return reject("REVISION_CONFLICT", "idempotency conflict")
+				return rejectAs(OperatorCodeIdempotencyConflict, idempotencyConflictDetail, idempotencyConflictAudit)
 			}
 			if e = json.Unmarshal([]byte(response), &out); e != nil {
 				return out, e

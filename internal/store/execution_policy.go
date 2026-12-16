@@ -139,7 +139,7 @@ func (s *Store) ManageExecutionPolicy(req ExecutionPolicyRequest, apply bool) (o
 	a.RequestDigest = "sha256:" + scriptcatalog.Digest(raw)
 	if apply {
 		if req.IdempotencyKey == "" || len(req.IdempotencyKey) > 200 {
-			return reject("BAD_REQUEST", "A request key is required.")
+			return reject(OperatorCodeIdempotencyKeyRequired, idempotencyKeyRequiredDetail)
 		}
 		var op, digest, saved string
 		e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, req.IdempotencyKey).Scan(&op, &digest, &saved)

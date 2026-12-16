@@ -310,13 +310,14 @@ func TestScheduleManualNamespaceReplayAndCronProgress(t *testing.T) {
 	if e = s.rdb.QueryRow(`SELECT COUNT(*) FROM schedule_jobs`).Scan(&n); e != nil || n != 1 {
 		t.Fatalf("duplicate manual jobs %d %v", n, e)
 	}
-	if _, e = s.ScheduleRunNow(v.ID, "", reviewedRevision(v.Revision), a); e == nil {
-		t.Fatal("missing key accepted")
-	}
+	_, e = s.ScheduleRunNow(v.ID, "", reviewedRevision(v.Revision), a)
+	wantOperatorCode(t, "missing key", e, OperatorCodeIdempotencyKeyRequired)
 	other := a
 	other.AuthSubject = "another-operator"
-	if _, e = s.ScheduleRunNow(v.ID, "manual-request", reviewedRevision(v.Revision), other); e == nil {
-		t.Fatal("other principal replayed receipt")
+	_, e = s.ScheduleRunNow(v.ID, "manual-request", reviewedRevision(v.Revision), other)
+	wantOperatorCode(t, "other principal reusing the key", e, OperatorCodeIdempotencyConflict)
+	if n := conflictAuditRows(t, s); n != 1 {
+		t.Fatalf("conflict audit rows = %d, want 1", n)
 	}
 	// A legacy/preexisting receipt must also advance the pointer on duplicates.
 	s.DB().Exec(`INSERT INTO schedule_slots VALUES (?,?,'enqueued')`, v.ID, fmtTime(got.NextRunAt))

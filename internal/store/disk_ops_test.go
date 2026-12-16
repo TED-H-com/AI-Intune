@@ -87,6 +87,13 @@ func TestDiskPolicyRevisionImmutabilityReplayAndOff(t *testing.T) {
 	}
 	req.PreviewDigest = preview.PreviewDigest
 	req.ExpiresAt = preview.ExpiresAt
+	_, err = s.DiskPolicyUpsert(req, true, "policy-create", diskAdmin())
+	wantOperatorCode(t, "reused policy key", err, OperatorCodeIdempotencyConflict)
+	if n := conflictAuditRows(t, s); n != 1 {
+		t.Fatalf("conflict audit rows = %d, want 1", n)
+	}
+	_, err = s.DiskPolicyUpsert(req, true, "", diskAdmin())
+	wantOperatorCode(t, "missing policy key", err, OperatorCodeIdempotencyKeyRequired)
 	s.ConfigureDiskOpsV2Writes(false)
 	if _, err = s.DiskPolicyUpsert(req, true, "policy-update", diskAdmin()); err == nil {
 		t.Fatal("writes enabled by default")
@@ -213,6 +220,15 @@ func TestOpsApprovalConsumeOnceAtomicReplay(t *testing.T) {
 	if _, err = s.consumeOpsApproval(a, "different-key", diskAdmin(), factory); err == nil {
 		t.Fatal("consumed twice")
 	}
+	changed := a
+	changed.ItemDigest = "sha256:" + strings.Repeat("c", 64)
+	_, err = s.consumeOpsApproval(changed, "consume", diskAdmin(), factory)
+	wantOperatorCode(t, "reused consume key", err, OperatorCodeIdempotencyConflict)
+	if n := conflictAuditRows(t, s); n != 1 {
+		t.Fatalf("conflict audit rows = %d, want 1", n)
+	}
+	_, err = s.consumeOpsApproval(a, "", diskAdmin(), factory)
+	wantOperatorCode(t, "missing consume key", err, OperatorCodeIdempotencyKeyRequired)
 	actor := diskAdmin()
 	actor.AuthMethod = operatorauth.AuthMethodServiceToken
 	if _, err = s.consumeOpsApproval(a, "consume", actor, factory); err == nil {

@@ -369,3 +369,25 @@ func TestScheduleFormOffersWriteScriptsOnlyToAdmins(t *testing.T) {
 func keepsLineBreaks(body string) bool {
 	return strings.Contains(body, "status-detail\">") && strings.Contains(body, ".status-detail{white-space:pre-line}")
 }
+
+func TestDiskOpsErrorGivesOneSentenceForAMissingOrReusedKey(t *testing.T) {
+	s, _ := newServer(t)
+	for _, tc := range []struct {
+		code, detail, lang, want string
+		status                   int
+	}{
+		{store.OperatorCodeIdempotencyConflict, "idempotency key was already used for a different operation or request body", "en", "This confirmation was already used for a different request.", 409},
+		{store.OperatorCodeIdempotencyConflict, "idempotency key was already used for a different operation or request body", "zh-Hant", "這個確認已用於另一個要求", 409},
+		{store.OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and must be at most 200 bytes.", "en", "This confirmation is incomplete.", 400},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/tenant/disk-policies/apply", nil)
+		r.Header.Set("Accept-Language", tc.lang)
+		r = operatorauth.WithPrincipal(r, scheduleWebPrincipal())
+		s.diskOpsError(w, r, &store.OperatorRequestError{Code: tc.code, Detail: tc.detail}, "/tenant/disk-policies")
+		body := w.Body.String()
+		if w.Code != tc.status || !strings.Contains(body, tc.want) || strings.Contains(body, tc.detail) {
+			t.Fatalf("%s %s: %d %s", tc.code, tc.lang, w.Code, body)
+		}
+	}
+}

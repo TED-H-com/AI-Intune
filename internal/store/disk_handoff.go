@@ -153,8 +153,11 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 	raw, _ := json.Marshal(req)
 	out.PreviewDigest = "sha256:" + scriptcatalog.Digest(raw)
 	out.ExpiresAt = req.ExpiresAt
-	if apply && (key == "" || supplied != out.PreviewDigest) {
-		return out, operatorError("PRECONDITION_FAILED", "fresh bound preview and idempotency key required")
+	if apply && (key == "" || len(key) > 200) {
+		return out, idempotencyKeyRequired()
+	}
+	if apply && supplied != out.PreviewDigest {
+		return out, operatorError("PRECONDITION_FAILED", "fresh bound preview required")
 	}
 	current, err := s.DiskOwnershipGet(req.MachineID, req.Scope)
 	if err != nil {
@@ -174,7 +177,7 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 		err = tx.QueryRow(`SELECT digest,body FROM disk_handoff_receipts WHERE actor=? AND idempotency_key=?`, a.AuthSubject, key).Scan(&digest, &body)
 		if err == nil {
 			if digest != out.PreviewDigest {
-				return out, operatorError("REVISION_CONFLICT", "idempotency key conflict")
+				return out, idempotencyConflict()
 			}
 			err = json.Unmarshal([]byte(body), &out)
 			out.Replayed = true

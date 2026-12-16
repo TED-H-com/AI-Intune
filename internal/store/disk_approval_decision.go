@@ -127,7 +127,7 @@ func (s *Store) opsApprovalDecision(req OpsApprovalDecisionRequest, apply bool, 
 	defer func() {
 		if err != nil {
 			audit.OK = false
-			audit.Detail = "approval decision request rejected"
+			audit.Detail = rejectedWriteAudit(err, "approval decision request rejected")
 			if ae := s.RecordAudit(audit); ae != nil {
 				err = ae
 			}
@@ -180,13 +180,13 @@ func (s *Store) opsApprovalDecision(req OpsApprovalDecisionRequest, apply bool, 
 	audit.RequestDigest = requestDigest
 	if apply {
 		if key == "" || len(key) > 200 {
-			return out, operatorError("BAD_REQUEST", "idempotency key required")
+			return out, idempotencyKeyRequired()
 		}
 		var op, digest, raw string
 		e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, key).Scan(&op, &digest, &raw)
 		if e == nil {
 			if op != "ops-approval-decision-v1" || digest != requestDigest {
-				return out, operatorError("REVISION_CONFLICT", "idempotency conflict")
+				return out, idempotencyConflict()
 			}
 			if err = json.Unmarshal([]byte(raw), &out); err != nil {
 				return out, err
