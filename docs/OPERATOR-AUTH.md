@@ -155,8 +155,8 @@ This Tailscale surface excludes the 6 public account operations that [API-SURFAC
 
 One more non-operator route is the opt-in signed chat webhook `POST /v1/channels/{id}/inbound`, which has its own provider authentication. See [CHANNELS.md](CHANNELS.md).
 
-The code route manifest has 408 operations: 34 non-operator routes and 374 operator routes. The operator manifest's exact capability tally is `view=143`, `operate=42`, and `admin=189`. Of the operator routes, 176 are `/v1/operator/*` JSON routes and 198 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
-The 408-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
+The code route manifest has 409 operations: 34 non-operator routes and 375 operator routes. The operator manifest's exact capability tally is `view=143`, `operate=42`, and `admin=190`. Of the operator routes, 176 are `/v1/operator/*` JSON routes and 199 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
+The 409-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
@@ -403,11 +403,14 @@ Account security for its own password, authenticator and recovery codes, so a ne
 viewer or operator can finish forced MFA enrollment. A step-up on an Operate
 route, such as a schedule change, asks the operator for their own current password
 and code; an Admin route still requires an admin account. Accounts created before
-roles existed keep the `admin` role. Accounts created on the Users page get the
-`admin` role; use `add-user --role` or `set-role` below for the other roles.
+roles existed keep the `admin` role. Account security shows each account its own
+role, and links to Service tokens and Users only for an admin.
 
 Open `/account/users` from
-Account security to create, enable, disable, rename users, or change/clear email.
+Account security to create a user with a role, change a role, enable, disable,
+rename users, or change/clear email. The page lists each user's role and says
+what each role can do; a new user needs a role chosen on the form. A role change
+applies to the user's next request.
 Email and username must be unique. Every mutation requires your current password
 and an unused current authenticator code (recovery codes are not accepted). When
 MFA enforcement is explicitly disabled and you have no enrolled factor, password

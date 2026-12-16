@@ -289,7 +289,8 @@ Emails must be plain ASCII addresses (no display name).
 Each account has a role: `admin` (everything), `operator` (read and day-to-day
 operations, no account or policy changes) or `viewer` (read only); see
 [account roles](OPERATOR-AUTH.md#multiple-admin-accounts). Open `/account/users` from
-Account security to create, enable, disable, rename users, or change/clear email.
+Account security to create a user with a role, change a role, enable, disable,
+rename users, or change/clear email.
 Email and username must be unique. Every mutation requires your current password
 and an unused current authenticator code (recovery codes are not accepted). When
 MFA enforcement is explicitly disabled and you have no enrolled factor, password
