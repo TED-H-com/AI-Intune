@@ -120,7 +120,7 @@ A package in the catalog is not installed on every machine. Node runtime, Claude
 | Enrollment | systemd installer redeems a ticket. Keyed installer and one-command join. | Keyed installer from the ticket page. CI downloads it from a Hub, runs `install-agent-macos.sh` with no flags, and the LaunchAgent checks in. | Credential ACL and Hub bootstrap bundles. One-command join. CI runs `install-agent-windows.ps1`, also over the logon task that earlier releases set up, and the Agent checks in. |
 | Service | systemd system unit with an explicit unprivileged `User=` | LaunchAgent for the installing user. No watchdog, CPU, or memory limits. | Installing user's scheduled task with S4U logon, started at boot and sign-in and restarted within a minute. Runs whether or not anyone is signed in; CI checks that Task Scheduler starts it outside any sign-in session and again after it stops. No LocalSystem service. |
 | Check-in | Check-in, heartbeat, and observation are live | OS identity from `SystemVersion.plist`, falling back to a bounded `sw_vers`. Uptime is measured. | NT version, native architecture, CPU, uptime, disk, and memory through the shared probe |
-| Evidence | systemd, journal, and `/proc` | Memory, load, `boot_id`, services, and logs are not measured natively yet | Native resource measurements, a MachineGuid identity candidate, the agent's task state, and a one-hour Task Scheduler log summary. Load and `boot_id` stay unknown. |
+| Evidence | systemd, journal, and `/proc` | Memory, the 1-minute load and `boot_id` from `sysctl`, checked against the Mac in every CI run. Services and logs are not measured natively yet. | Native resource measurements, a MachineGuid identity candidate, the agent's task state, and a one-hour Task Scheduler log summary. Load and `boot_id` stay unknown. |
 | Packages | All adapters | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. |
 | Bundles | The Hub publishes and serves Linux bundles for both architectures | The Hub can publish and serve Darwin bundles | The Hub can publish and serve Windows bundles |
 
@@ -141,11 +141,12 @@ Done:
 - The probe reads `SystemVersion.plist`. When the file is binary or unreadable, it runs `sw_vers` with a timeout and an output limit. On failure the OS version stays unknown.
 - The Node runtime executor supports Darwin `amd64` and `arm64`. Local tests cover preview, apply, pinned jobs, download authorization, success, failure, and retry. These are fixture tests, not proof that Node runs on a Mac.
 - Uptime uses the system's continuous clock.
+- Memory, the 1-minute load and `boot_id` come from `sysctl`: total memory from `hw.memsize`, available memory from the kernel's available share (`kern.memorystatus_level`, the figure `memory_pressure` prints), load from `vm.loadavg`, and `boot_id` from `kern.bootsessionuuid`, which changes at every boot. CI acceptance on a macOS runner checks the Hub's copy against `sysctl` on the same Mac. A value that cannot be read stays unknown.
 
 Known gaps:
 
 - The plist and the install script run in CI on a fresh runner only, not across a sign-out, restart, or upgrade.
-- Several probe sources are Linux-only: `/etc/machine-id`, `boot_id`, `/proc/meminfo`, `/proc/loadavg`, `systemctl --user`, and `journalctl --user`. On Darwin, the 1-minute load average is not measured.
+- Several probe sources are Linux-only: `/etc/machine-id`, `systemctl --user`, and `journalctl --user`.
 - launchd has no equivalent of `Type=notify`, `WatchdogSec`, `CPUQuota`, or `MemoryMax`.
 - OpenClaw and Hermes adapters are Linux-only.
 
