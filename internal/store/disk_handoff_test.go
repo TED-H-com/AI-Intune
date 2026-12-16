@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"testing"
 	"time"
 )
@@ -125,6 +126,15 @@ func TestDiskOwnershipObservationAndRollback(t *testing.T) {
 	if _, e = s.DiskOwnershipManage(r, true, "rollback-key", a); e == nil {
 		t.Fatal("token replay admitted")
 	}
+	_, e = s.DiskOwnershipManage(r, true, "", diskAdmin())
+	wantOperatorCode(t, "missing ownership key", e, OperatorCodeIdempotencyKeyRequired)
+	changed := r
+	changed.Reason = "a different rollback reason"
+	changed.PreviewDigest = ""
+	raw, _ := json.Marshal(changed)
+	changed.PreviewDigest = "sha256:" + scriptcatalog.Digest(raw)
+	_, e = s.DiskOwnershipManage(changed, true, "rollback-key", diskAdmin())
+	wantOperatorCode(t, "reused ownership key", e, OperatorCodeIdempotencyConflict)
 }
 func TestDiskAlertAckBoundReasonAndReplay(t *testing.T) {
 	s, req, now := safeDiskFixture(t)
@@ -152,6 +162,14 @@ func TestDiskAlertAckBoundReasonAndReplay(t *testing.T) {
 	if e != nil || !out.Replayed {
 		t.Fatal(out, e)
 	}
+	_, e = s.DiskAlertAcknowledge(r, true, "", diskAdmin())
+	wantOperatorCode(t, "missing ack key", e, OperatorCodeIdempotencyKeyRequired)
+	other, e := s.DiskAlertAcknowledge(DiskAlertAckRequest{ID: r.ID, Reason: "A different reason"}, false, "", diskAdmin())
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = s.DiskAlertAcknowledge(DiskAlertAckRequest{ID: r.ID, Reason: other.Reason, ExpiresAt: other.ExpiresAt, PreviewDigest: other.PreviewDigest}, true, "ack", diskAdmin())
+	wantOperatorCode(t, "reused ack key", e, OperatorCodeIdempotencyConflict)
 	items, _ = s.DiskAlertsList("")
 	if items[0].ClearedAt != nil || items[0].AcknowledgedAt == nil {
 		t.Fatal("ack cleared alert")

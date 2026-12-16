@@ -156,6 +156,7 @@ Every write follows preview, then apply:
 
 - A preview changes no state. It returns a digest bound to the policy and lists what the change affects.
 - An apply needs that digest and an `Idempotency-Key`. Without a preview it returns 428 `PREVIEW_REQUIRED`. With a stale preview it returns 412.
+- An apply without a key returns 400 `IDEMPOTENCY_KEY_REQUIRED`.
 - The same key with a different body returns 409 `IDEMPOTENCY_CONFLICT`.
 - A replay returns the original result with `Idempotency-Replayed: true`. A replay of a rejection keeps the original error.
 

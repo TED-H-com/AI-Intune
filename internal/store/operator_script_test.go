@@ -66,9 +66,13 @@ func TestScriptRunPreviewApplyReplayCompletionAudit(t *testing.T) {
 	}
 	changed := req
 	changed.Reason = "different reason"
-	if _, err := st.ScriptRun(changed, true, "script-key", a); err == nil {
-		t.Fatal("idempotency conflict accepted")
+	_, err = st.ScriptRun(changed, true, "script-key", a)
+	wantOperatorCode(t, "reused key", err, OperatorCodeIdempotencyConflict)
+	if n := conflictAuditRows(t, st); n != 1 {
+		t.Fatalf("conflict audit rows = %d, want 1", n)
 	}
+	_, err = st.ScriptRun(req, true, "", a)
+	wantOperatorCode(t, "missing key", err, OperatorCodeIdempotencyKeyRequired)
 	id := result.JobIDs[0]
 	machine := req.Targets[0]
 	token, err := st.ClaimJob(id, machine, now, time.Minute)

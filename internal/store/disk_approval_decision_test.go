@@ -160,6 +160,13 @@ func TestDiskApprovalDecisionReasonStoredSanitizedAndBound(t *testing.T) {
 	if _, err = s.OpsApprovalDecision(req, false, "", diskAdmin()); err == nil {
 		t.Fatal("empty sanitized reason")
 	}
+	_, err = s.OpsApprovalDecision(changed, true, "reason-decision", diskAdmin())
+	wantOperatorCode(t, "reused decision key", err, OperatorCodeIdempotencyConflict)
+	if n := conflictAuditRows(t, s); n != 1 {
+		t.Fatalf("conflict audit rows = %d, want 1", n)
+	}
+	_, err = s.OpsApprovalDecision(p.Request, true, "", diskAdmin())
+	wantOperatorCode(t, "missing decision key", err, OperatorCodeIdempotencyKeyRequired)
 }
 
 func TestDiskPolicyRevisionRejectsUsagePolicy(t *testing.T) {

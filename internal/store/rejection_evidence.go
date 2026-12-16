@@ -1,13 +1,41 @@
 package store
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // Sentences several operator families write the same way.
 const (
 	idempotencyConflictDetail = "idempotency key was already used for a different operation or request body"
 	idempotencyConflictAudit  = "idempotency conflict: " + idempotencyConflictDetail
 	replayedDecisionPrefix    = "original decision: "
+	// idempotencyKeyRequiredDetail is what a write that needs a key says when
+	// the key is missing or too long.
+	idempotencyKeyRequiredDetail = "Idempotency-Key is required and must be at most 200 bytes."
 )
+
+// idempotencyKeyRequired and idempotencyConflict are the two answers every
+// keyed write gives about its key, so a caller reads one code for each case
+// whichever write it called: 400 IDEMPOTENCY_KEY_REQUIRED and 409
+// IDEMPOTENCY_CONFLICT.
+func idempotencyKeyRequired() error {
+	return operatorError(OperatorCodeIdempotencyKeyRequired, idempotencyKeyRequiredDetail)
+}
+
+func idempotencyConflict() error {
+	return operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
+}
+
+// rejectedWriteAudit is the audit detail of a refused write: the shared
+// conflict sentence when the key was reused, otherwise the family's own words.
+func rejectedWriteAudit(err error, family string) string {
+	var rejection *OperatorRequestError
+	if errors.As(err, &rejection) && rejection.Code == OperatorCodeIdempotencyConflict {
+		return idempotencyConflictAudit
+	}
+	return family
+}
 
 // rejectionEvidence is how a family records a rejection in its audit row and,
 // in some families, its idempotency receipt: the family prefix, the code, then

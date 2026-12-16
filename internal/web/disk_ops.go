@@ -136,9 +136,13 @@ func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error,
 	detail := operatorRefusal(err)
 	// Disk operations give their reason in English under broad codes such as
 	// PRECONDITION_FAILED ("disk scope is not hub-owned"). English pages show
-	// that reason; Traditional Chinese pages keep the catalog text.
+	// that reason; Traditional Chinese pages keep the catalog text. A missing
+	// or reused key has one meaning whichever form sent it, so it keeps the
+	// catalog sentence in both languages.
 	var rejection *store.OperatorRequestError
 	if errors.As(err, &rejection) && rejection.Detail != "" &&
+		rejection.Code != store.OperatorCodeIdempotencyConflict &&
+		rejection.Code != store.OperatorCodeIdempotencyKeyRequired &&
 		strings.IndexFunc(rejection.Detail, func(r rune) bool { return unicode.Is(unicode.Han, r) }) < 0 {
 		detail[len(detail)-1] = englishSourceText{rejection.Detail, detail[len(detail)-1]}
 	}

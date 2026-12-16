@@ -286,7 +286,7 @@ func (s *Store) consumeOpsApproval(binding OpsApproval, key string, audit AuditE
 	defer func() {
 		if err != nil {
 			audit.OK = false
-			audit.Detail = "approval consumption rejected"
+			audit.Detail = rejectedWriteAudit(err, "approval consumption rejected")
 			if ae := s.RecordAudit(audit); ae != nil {
 				err = ae
 			}
@@ -297,7 +297,7 @@ func (s *Store) consumeOpsApproval(binding OpsApproval, key string, audit AuditE
 		return out, err
 	}
 	if key == "" || len(key) > 200 {
-		return out, operatorError("BAD_REQUEST", "idempotency key required")
+		return out, idempotencyKeyRequired()
 	}
 	digest := "sha256:" + scriptcatalog.Digest(mustScriptJSON(struct {
 		ID, Machine, Operation, Policy, Digest, Items, Actor string
@@ -317,7 +317,7 @@ func (s *Store) consumeOpsApproval(binding OpsApproval, key string, audit AuditE
 	audit.RequestDigest = digest
 	if e == nil {
 		if op != "ops-approval-consume-v1" || rd != digest {
-			return out, operatorError("REVISION_CONFLICT", "idempotency conflict")
+			return out, idempotencyConflict()
 		}
 		if err = json.Unmarshal([]byte(raw), &out); err != nil {
 			return out, err

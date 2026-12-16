@@ -38,6 +38,19 @@ func TestOperatorScriptAPI(t *testing.T) {
 	if applied.Code != 201 {
 		t.Fatalf("apply %d %s", applied.Code, applied.Body.String())
 	}
+	reused := body
+	reused.Reason = "a different reason"
+	reusedRaw, _ := json.Marshal(reused)
+	for _, tc := range []struct {
+		key, raw, code string
+		status         int
+	}{{"probe-api-key", string(reusedRaw), "IDEMPOTENCY_CONFLICT", http.StatusConflict}, {"", string(raw), "IDEMPOTENCY_KEY_REQUIRED", http.StatusBadRequest}} {
+		rec := diagnosticOperatorRequest(t, f.mux, "/v1/operator/script-runs", tc.key, tc.raw)
+		var refusal map[string]string
+		if rec.Code != tc.status || json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal["code"] != tc.code {
+			t.Fatalf("key %q: %d %s, want %d %s", tc.key, rec.Code, rec.Body.String(), tc.status, tc.code)
+		}
+	}
 	for _, change := range []func(*store.ScriptRunRequest){func(r *store.ScriptRunRequest) { r.ScriptID = "unknown" }, func(r *store.ScriptRunRequest) { r.ScriptSHA256 = strings.Repeat("b", 64) }, func(r *store.ScriptRunRequest) { r.Targets = make([]string, 51) }} {
 		r := body
 		change(&r)

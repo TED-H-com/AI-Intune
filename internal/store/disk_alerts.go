@@ -299,7 +299,10 @@ func (s *Store) DiskAlertAcknowledge(req DiskAlertAckRequest, apply bool, key st
 	req.PreviewDigest = ""
 	raw, _ := json.Marshal(req)
 	out = DiskAlertAckResult{ID: req.ID, Reason: req.Reason, ExpiresAt: req.ExpiresAt, PreviewDigest: "sha256:" + scriptcatalog.Digest(raw)}
-	if apply && (key == "" || supplied != out.PreviewDigest) {
+	if apply && (key == "" || len(key) > 200) {
+		return out, idempotencyKeyRequired()
+	}
+	if apply && supplied != out.PreviewDigest {
 		return out, operatorError("PRECONDITION_FAILED", "fresh preview binding required")
 	}
 	tx, err := s.beginWrite(context.Background(), "disk_alert_ack")
@@ -312,7 +315,7 @@ func (s *Store) DiskAlertAcknowledge(req DiskAlertAckRequest, apply bool, key st
 		err = tx.QueryRow(`SELECT digest,body FROM disk_handoff_receipts WHERE actor=? AND idempotency_key=?`, a.AuthSubject, key).Scan(&digest, &body)
 		if err == nil {
 			if digest != out.PreviewDigest {
-				return out, operatorError("REVISION_CONFLICT", "idempotency conflict")
+				return out, idempotencyConflict()
 			}
 			err = json.Unmarshal([]byte(body), &out)
 			out.Replayed = true

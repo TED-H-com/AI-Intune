@@ -183,8 +183,11 @@ func (s *Store) DiskScheduleRunNow(id, digest, key string, apply bool, a AuditEn
 	if !apply {
 		return out, s.RecordAudit(a)
 	}
-	if key == "" || digest == "" {
-		return out, operatorError("BAD_REQUEST", "preview and idempotency key required")
+	if key == "" || len(key) > 200 {
+		return out, idempotencyKeyRequired()
+	}
+	if digest == "" {
+		return out, operatorError("BAD_REQUEST", "preview required")
 	}
 	a.IdempotencyKey = key
 	var receipt ScheduleRunNowResponse
@@ -192,7 +195,7 @@ func (s *Store) DiskScheduleRunNow(id, digest, key string, apply bool, a AuditEn
 	out.Replayed = receipt.Replayed
 	if err != nil {
 		a.OK = false
-		a.Detail = "disk schedule run rejected"
+		a.Detail = rejectedWriteAudit(err, "disk schedule run rejected")
 		_ = s.RecordAudit(a)
 	}
 	return out, err

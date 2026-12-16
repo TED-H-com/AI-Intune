@@ -100,6 +100,9 @@ func TestExecutionPolicyPreviewApplyAuditReplayAndMigrationDefaults(t *testing.T
 	if _, err = st.ManageExecutionPolicy(req, true); err == nil {
 		t.Fatal("stale preview accepted")
 	}
+	req.IdempotencyKey = ""
+	_, err = st.ManageExecutionPolicy(req, true)
+	wantOperatorCode(t, "missing profile key", err, OperatorCodeIdempotencyKeyRequired)
 	req.Audit.AuthMethod = operatorauth.AuthMethodServiceToken
 	if _, err = st.ManageExecutionPolicy(req, false); err == nil {
 		t.Fatal("automation changed profile")

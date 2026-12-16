@@ -135,6 +135,8 @@ func TestApprovedExpiryScheduleAndRevokedPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, err = s.DiskScheduleRunNow(schedule, plan.PreviewDigest, "", true, diskAdmin())
+	wantOperatorCode(t, "missing disk schedule key", err, OperatorCodeIdempotencyKeyRequired)
 	result, err := s.DiskScheduleRunNow(schedule, plan.PreviewDigest, "expire-now", true, diskAdmin())
 	if err != nil || len(result.JobIDs) != 1 {
 		t.Fatal("expiry dispatch", result, err)
