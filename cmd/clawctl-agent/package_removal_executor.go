@@ -18,7 +18,10 @@ import (
 // packageRemovalExecutor removes the copy of a package that AI-Intune
 // installed under ~/.local/share/clawctl/<id>. It never touches anything
 // outside that managed root: sign-in state, OAuth tokens, API keys and
-// settings stay where the user put them.
+// settings stay where the user put them. BAT Server is the one package with
+// a service: its user unit is stopped and disabled first (see
+// stopBATServerService), and its token and data, which live in the managed
+// root, go with it.
 //
 // Its evidence is only that the managed root is gone. The Hub counts the
 // device as removed when a later observation measures the same root absent.
@@ -26,6 +29,9 @@ type packageRemovalExecutor struct {
 	home     string
 	targetOS string
 	now      func() time.Time
+	// systemctl runs `systemctl` for BAT Server, whose user service is
+	// stopped and disabled before its folder goes. Nil runs the real one.
+	systemctl execSystemctlFunc
 }
 
 func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
@@ -36,7 +42,7 @@ func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor 
 	return packageRemovalExecutor{home: home, targetOS: runtime.GOOS, now: now}
 }
 
-func (e packageRemovalExecutor) Run(_ context.Context, job model.JobResponse) ([]model.JobVerificationRequest, error) {
+func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) ([]model.JobVerificationRequest, error) {
 	spec, err := e.gate(job)
 	if err != nil {
 		return nil, err
@@ -49,6 +55,17 @@ func (e packageRemovalExecutor) Run(_ context.Context, job model.JobResponse) ([
 	evidence := model.JobVerificationRequest{
 		RuleID:  model.PackageRemovalVerificationRuleID,
 		Command: model.PackageRemovalVerificationCommand(root),
+	}
+	if spec.PackageID == agentadapter.ExecutorKindBATServer {
+		systemctl := e.systemctl
+		if systemctl == nil {
+			systemctl = realSystemctl
+		}
+		if err := stopBATServerService(ctx, e.home, systemctl); err != nil {
+			evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
+			evidence.VerifiedAt = now().UTC()
+			return []model.JobVerificationRequest{evidence}, nil
+		}
 	}
 	if _, err := managedinstall.Remove(e.home, spec.PackageID, spec.TargetOS); err != nil {
 		evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())

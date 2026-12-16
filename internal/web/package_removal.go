@@ -21,7 +21,10 @@ import (
 type managedAppRow struct {
 	PackageID, Title, Release, Error string
 	Present                          bool
-	MeasuredAt                       time.Time
+	// StopsService says removing it also stops and disables the service
+	// AI-Intune set up for it, and deletes the token and data in its folder.
+	StopsService bool
+	MeasuredAt   time.Time
 }
 
 // managedAppsView is the device page panel. Manage is true when this
@@ -44,6 +47,7 @@ func managedAppsViewFrom(machineID string, measured []store.FleetManagedPackage,
 		view.Rows = append(view.Rows, managedAppRow{
 			PackageID: m.PackageID, Title: store.PackageTitle(m.PackageID), Release: m.Current,
 			Error: m.Error, Present: m.Present && m.Error == "", MeasuredAt: at,
+			StopsService: store.PackageRemovalStopsService(m.PackageID),
 		})
 	}
 	return view
@@ -82,6 +86,9 @@ var packageRemovalOutcomeIDs = map[store.PackageRemovalOutcome]struct{ label, to
 func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDevice) localizedText {
 	switch d.Outcome {
 	case store.PackageRemovalRemove:
+		if store.PackageRemovalStopsService(packageID) {
+			return localized("packages.removal.sentence.remove_bat_server")
+		}
 		return localized("packages.removal.sentence.remove", title)
 	case store.PackageRemovalAlreadyAbsent:
 		return localized("packages.removal.sentence.already_absent", title)
@@ -107,7 +114,7 @@ func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDe
 	case store.PackageRemovalRefusedJobsDisabled:
 		return localized("packages.removal.refusal.jobs_disabled")
 	case store.PackageRemovalRefusedAgentTooOld:
-		return localized("packages.removal.refusal.agent_too_old")
+		return localized("packages.removal.refusal.agent_too_old", title)
 	case store.PackageRemovalRefusedJobPending:
 		return localized("packages.removal.refusal.job_pending", title)
 	case store.PackageRemovalRefusedNotMeasured:

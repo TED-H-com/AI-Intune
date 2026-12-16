@@ -223,7 +223,8 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 	case !f.JobsEnabled:
 		return refuse(PackageRemovalRefusedJobsDisabled, "This device's Agent does not run jobs.")
 	case !f.Capability:
-		return refuse(PackageRemovalRefusedAgentTooOld, "This device's Agent is too old to remove apps. Update the Agent first.")
+		return refuse(PackageRemovalRefusedAgentTooOld, fmt.Sprintf(
+			"This device's Agent is too old to remove %s. Update the Agent first.", title))
 	case f.PendingJob:
 		return refuse(PackageRemovalRefusedJobPending, fmt.Sprintf(
 			"Another change to %s on this device has not finished yet. Wait for it to finish.", title))
@@ -250,7 +251,22 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 	}
 	d.Outcome, d.Release = PackageRemovalRemove, f.Managed.Current
 	d.Detail = fmt.Sprintf("AI-Intune removes its copy of %s. Sign-in state, tokens and settings stay.", title)
+	if PackageRemovalStopsService(contract.PackageID) {
+		d.Detail = BATServerRemovalSentence
+	}
 	return d
+}
+
+// BATServerRemovalSentence says what removing BAT Server does. Unlike the
+// AI CLIs, everything BAT Server keeps (its access token and data) is in
+// AI-Intune's own folder, so it goes with the folder.
+const BATServerRemovalSentence = "AI-Intune stops BAT Server, takes its service out of systemd and deletes its folder, " +
+	"including the access token and data AI-Intune made there. A bat-server.service of your own stays."
+
+// PackageRemovalStopsService says whether removing the package also stops
+// and disables a service AI-Intune set up for it (BAT Server's user unit).
+func PackageRemovalStopsService(packageID string) bool {
+	return packageID == agentadapter.ExecutorKindBATServer
 }
 
 // installedElsewhere says whether the tool observation found a copy of the
@@ -403,13 +419,21 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 	}
 	f.MonitorOnly = policy.Mode != model.ExecutionManaged
 
-	var jobsEnabled, capability sql.NullInt64
-	err = q.QueryRow(`SELECT c.jobs_enabled, cap.supported
+	// A package with its own removal capability (BAT Server) needs that one
+	// too; otherwise the base capability is asked for twice.
+	packageCapability := contract.RemovalCapability
+	if packageCapability == "" {
+		packageCapability = model.PackageRemovalCapability
+	}
+	var jobsEnabled, capability, packageSupported sql.NullInt64
+	err = q.QueryRow(`SELECT c.jobs_enabled, cap.supported, pkg.supported
 	  FROM machine_checkins c
 	  LEFT JOIN machine_job_capabilities cap
 	    ON cap.machine_id=c.machine_id AND cap.sent_at=c.sent_at AND cap.capability=?
+	  LEFT JOIN machine_job_capabilities pkg
+	    ON pkg.machine_id=c.machine_id AND pkg.sent_at=c.sent_at AND pkg.capability=?
 	 WHERE c.machine_id=? ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`,
-		model.PackageRemovalCapability, machineID).Scan(&jobsEnabled, &capability)
+		model.PackageRemovalCapability, packageCapability, machineID).Scan(&jobsEnabled, &capability, &packageSupported)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -418,7 +442,8 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 		f.CheckedIn = true
 		// An Agent that predates the field reports nothing; it runs jobs.
 		f.JobsEnabled = !jobsEnabled.Valid || jobsEnabled.Int64 == 1
-		f.Capability = capability.Valid && capability.Int64 == 1
+		f.Capability = capability.Valid && capability.Int64 == 1 &&
+			packageSupported.Valid && packageSupported.Int64 == 1
 	}
 
 	var pending int

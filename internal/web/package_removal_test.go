@@ -201,3 +201,58 @@ func TestPackageRemovalReviewRefusesBadInput(t *testing.T) {
 		}
 	}
 }
+
+// TestBATServerRemovalSaysItStopsTheServiceAndDeletesItsData checks the
+// one package whose removal is more than deleting a copy: the device page
+// and the review say, in both languages, that its service stops and the
+// token and data in its folder go, and an Agent that cannot stop the
+// service is named too old.
+func TestBATServerRemovalSaysItStopsTheServiceAndDeletesItsData(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-bat")
+	now := time.Now().UTC().Add(time.Second)
+	batRoot := strings.TrimSuffix(webRemovalRoot, "claude-code") + "bat-server"
+	if err := st.RecordObservation(id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		ManagedPackages: []model.ManagedPackage{{PackageID: "bat-server", Root: batRoot,
+			Present: true, Current: "3.2.10", Releases: 1}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	english := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "en"))
+	for _, want := range []string{
+		"BAT Server", `action="/apps/packages/bat-server/removal-preview"`,
+		"Removing BAT Server stops its service and deletes AI-Intune&#39;s BAT Server folder, including the access token and data in it.",
+		"deletes only AI-Intune&#39;s copy",
+	} {
+		if !strings.Contains(english, want) {
+			t.Fatalf("English panel lacks %q:\n%s", want, english)
+		}
+	}
+	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
+	if !strings.Contains(chinese, "移除 BAT Server 會停止它的服務") {
+		t.Fatalf("zh-Hant panel lacks the BAT Server sentence:\n%s", chinese)
+	}
+
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	old := postFormInLanguage(t, s, "/apps/packages/bat-server/removal-preview", form, "en").Body.String()
+	if !strings.Contains(old, "This device&#39;s Agent is too old to remove BAT Server. Update the Agent first.") ||
+		!strings.Contains(old, "nothing to confirm") {
+		t.Fatalf("Agent without the BAT Server capability:\n%s", removalMain(old))
+	}
+
+	c := checkin(now.Add(time.Second))
+	c.PackageRemovalV1, c.PackageRemovalBATServerV1 = true, true
+	if err := st.RecordCheckin(id, c, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ready := postFormInLanguage(t, s, "/apps/packages/bat-server/removal-preview", form, "en").Body.String()
+	if !strings.Contains(ready, "AI-Intune stops BAT Server, takes its service out of systemd and deletes its folder") ||
+		!strings.Contains(ready, `action="/apps/packages/bat-server/removals"`) || hasHan(stripTags(removalMain(ready))) {
+		t.Fatalf("English review:\n%s", removalMain(ready))
+	}
+	zh := postFormInLanguage(t, s, "/apps/packages/bat-server/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zh, "AI-Intune 會停止 BAT Server、把它的服務從 systemd 移除") {
+		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
+	}
+}
