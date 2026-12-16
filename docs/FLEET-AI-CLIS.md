@@ -219,3 +219,27 @@ only, without login URLs or codes.
 Notifications default to Off. Choose an existing channel on Sign-ins to receive
 a message when a saved status changes from ok/expiring to logged out, at most
 once per machine/CLI/slot every 12 hours. Configure destinations in Channels.
+
+## New upstream releases
+
+[`ops/upstream/package.json`](../ops/upstream/package.json) pins the Claude
+Code, Codex and Grok releases that the probe and the Agent were last checked
+against. Dependabot looks once a week. When one of these CLIs publishes a new
+release on npm, it opens a pull request that moves that pin, one pull request
+per CLI.
+
+The **Upstream AI CLI releases** workflow then installs the pinned releases
+from npm and checks two things on each real binary:
+
+- The probe reads its version. If a release changes what `--version` prints,
+  the probe would mark every machine that upgrades as `unsupported`.
+- An install job would accept it. The Agent counts an install as done only
+  when the installed binary reports the exact pinned version.
+
+A green pull request means the probe and the install check both read the
+new release; merge it to record that. A red one means the probe or the install check needs to learn the new
+output first. Merging never upgrades a Hub or a machine: an admin still fetches
+an exact version under **Apps > Package fetches** and rolls it out through a
+deployment.
+
+BAT Server and Antigravity do not publish to npm and are not watched yet.

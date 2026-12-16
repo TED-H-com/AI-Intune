@@ -32,3 +32,16 @@ updates:
     groups:
       docker-compose-minor-patch:
         update-types: [minor, patch]
+  # The AI CLI releases the probe and the Agent were last checked against.
+  # Each new Claude Code, Codex or Grok release opens its own pull request,
+  # and .github/workflows/upstream.yml checks it. Merging only records the
+  # check; no Hub or machine is upgraded.
+  - package-ecosystem: npm
+    directory: /ops/upstream
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    allow:
+      - dependency-type: direct
+    commit-message:
+      prefix: "chore(upstream)"
