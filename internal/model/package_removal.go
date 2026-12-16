@@ -8,9 +8,14 @@ package model
 // package-removal; the Agent dispatches on that kind, not on the resource.
 
 const (
-	PackageRemovalJobKind           = "package-removal"
-	PackageRemovalCapability        = "package_removal_v1"
-	PackageRemovalSpecSchemaVersion = 1
+	PackageRemovalJobKind    = "package-removal"
+	PackageRemovalCapability = "package_removal_v1"
+	// PackageRemovalBATServerCapability says the Agent can also take BAT
+	// Server's user service out of systemd before it deletes the folder. An
+	// older Agent with only package_removal_v1 refuses a BAT Server removal,
+	// so the Hub sends it none and says the Agent is too old.
+	PackageRemovalBATServerCapability = "package_removal_bat_server_v1"
+	PackageRemovalSpecSchemaVersion   = 1
 
 	// PackageRemovalTimeoutSeconds is the execution timeout of a removal job.
 	// Removing a directory tree is local and quick; the bound only keeps a

@@ -133,6 +133,10 @@ type Checkin struct {
 	// (see package_removal.go). Omission means unsupported; the Hub sends no
 	// removal job to such an Agent and says the Agent is too old.
 	PackageRemovalV1 bool `json:"package_removal_v1,omitempty"`
+	// PackageRemovalBATServerV1 says this process can also remove BAT Server:
+	// stop and disable its user service, then delete its folder. Omission
+	// means unsupported, even when PackageRemovalV1 is set.
+	PackageRemovalBATServerV1 bool `json:"package_removal_bat_server_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.

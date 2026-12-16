@@ -747,6 +747,7 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 	checkin.ScriptV1 = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Geteuid() != 0
 	checkin.MaintenanceDiskCleanV1 = true
 	checkin.PackageRemovalV1 = packageRemovalAdvertised(runtime.GOOS)
+	checkin.PackageRemovalBATServerV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindBATServer, runtime.GOOS)
 }
 
 // packageRemovalAdvertised says whether this Agent can remove at least one

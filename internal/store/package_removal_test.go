@@ -318,3 +318,62 @@ func TestPackageRemovalEvidenceNamesTheManagedRoot(t *testing.T) {
 		}
 	}
 }
+
+// TestBATServerRemovalNeedsTheNewerAgentAndSaysWhatGoes covers the one
+// removable package with a service: an Agent that can remove the AI CLIs but
+// not stop BAT Server's unit is too old, and the sentence says the token and
+// data in AI-Intune's folder go with it.
+func TestBATServerRemovalNeedsTheNewerAgentAndSaysWhatGoes(t *testing.T) {
+	s, clock := removalFixture(t)
+	const batRoot = "/home/example-user/.local/share/clawctl/bat-server"
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "bat-server", Root: batRoot,
+		Present: true, Current: "3.2.10", Releases: 1}, nil)
+
+	preview, err := s.PreviewPackageRemoval("bat-server", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := preview.Devices[0]
+	if d.Refusal != PackageRemovalRefusedAgentTooOld ||
+		d.Detail != "This device's Agent is too old to remove BAT Server. Update the Agent first." {
+		t.Fatalf("Agent with only package_removal_v1: %+v", d)
+	}
+
+	*clock = clock.Add(time.Minute)
+	uptime := int64(60)
+	if err := s.RecordCheckin("dev-1", model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalBATServerV1: true,
+	}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = s.PreviewPackageRemoval("bat-server", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = preview.Devices[0]
+	if d.Outcome != PackageRemovalRemove || d.Detail != BATServerRemovalSentence || d.Release != "3.2.10" ||
+		preview.PackageTitle != "BAT Server" {
+		t.Fatalf("Agent with both capabilities: %+v", d)
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-bat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kind, id, spec string
+	if err := s.DB().QueryRow(`SELECT d.resource_kind, d.resource_id, d.spec FROM jobs j
+	  JOIN desired_state d ON d.desired_id=j.desired_id WHERE j.job_id=?`, result.Devices[0].JobID).Scan(&kind, &id, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "bat-server" || id != "bat-server" ||
+		spec != `{"kind":"package-removal","schema_version":1,"package_id":"bat-server","target_os":"linux"}` {
+		t.Fatalf("job resource %s/%s spec %s", kind, id, spec)
+	}
+
+	// The claude-code removal of the same Agent needs only package_removal_v1.
+	claude, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+	if err != nil || claude.Devices[0].Outcome != PackageRemovalRemove ||
+		claude.Devices[0].Detail != "AI-Intune removes its copy of Claude Code. Sign-in state, tokens and settings stay." {
+		t.Fatalf("claude-code preview = %+v err=%v", claude, err)
+	}
+}
