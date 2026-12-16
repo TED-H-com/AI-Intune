@@ -215,7 +215,7 @@ These are part of the design, and none of them is in the code yet:
 - **Pinokio library:** optional discovery of community apps, pinned when assigned and upgraded only after a check and an approval ([App catalog](APP-CATALOG.md#default-library-and-pinokio-intake)).
 - **Policies:** central environment variables and API keys, checked continuously.
 - **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
-- **More removal:** removing an app on Windows.
+- **More removal:** removing the Node runtime on macOS and Windows. The AI CLIs can be removed on every system they install on.
 - **OpenClaw, Hermes, and BAT Server on macOS and Windows:** today they install on Linux only.
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
 - **Update rings:** rings as their own objects, with expedite and pause. Today a channel (Canary or Stable) points to one version.

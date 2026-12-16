@@ -2,6 +2,7 @@ package managedinstall
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -58,6 +59,44 @@ func TestInspectMeasuresManagedRoot(t *testing.T) {
 	}
 	if got := Inspect(home, "hermes-agent", "darwin"); got.Present || got.Error == "" {
 		t.Fatalf("hermes-agent on darwin = %+v; want an error, removal is not supported", got)
+	}
+}
+
+// On Windows the Agent makes no links: current is a small file holding
+// releases\<version>. Inspect reads the release it names and nothing else,
+// and Remove takes it with the folder.
+func TestInspectReadsTheWindowsCurrentPointer(t *testing.T) {
+	for body, want := range map[string]string{
+		"releases\\1.2.3\r\n":   "1.2.3",
+		"releases/1.2.3\n":      "1.2.3",
+		"releases\\..\\x\n":     "",
+		"releases\\\n":          "",
+		"C:\\Windows\\System32": "",
+		"1.2.3":                 "",
+	} {
+		home := t.TempDir()
+		root := installFixture(t, home, "grok")
+		current := filepath.Join(root, "current")
+		if err := os.Remove(current); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, current, body)
+		got := Inspect(home, "grok", "windows")
+		if !got.Present || got.Current != want || got.Releases != 1 || got.Error != "" {
+			t.Fatalf("current %q = %+v; want present, current %q, one release", body, got, want)
+		}
+		if removed, err := Remove(home, "grok", "windows"); !removed || err != nil {
+			t.Fatalf("Remove = %v, %v; want the folder removed", removed, err)
+		}
+		if _, err := os.Lstat(root); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("managed root still there: %v", err)
+		}
+	}
+	// A link where Windows keeps a file names no release there.
+	home := t.TempDir()
+	installFixture(t, home, "grok")
+	if got := Inspect(home, "grok", "windows"); !got.Present || got.Current != "" {
+		t.Fatalf("link on windows = %+v; want present with no current", got)
 	}
 }
 
@@ -182,7 +221,7 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 	t.Run("unsupported package or system", func(t *testing.T) {
 		home := t.TempDir()
 		installFixture(t, home, "claude-code")
-		for _, c := range []struct{ id, goos string }{{"hermes-agent", "darwin"}, {"openclaw", "darwin"}, {"node-runtime", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "windows"}} {
+		for _, c := range []struct{ id, goos string }{{"hermes-agent", "darwin"}, {"openclaw", "darwin"}, {"node-runtime", "darwin"}, {"node-runtime", "windows"}, {"bat-server", "windows"}, {"claude-code", "plan9"}} {
 			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) || !errors.Is(err, ErrNothingDeleted) {
 				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable, deleting nothing", c.id, c.goos, err)
 			}

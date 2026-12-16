@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
@@ -36,21 +37,41 @@ func removalRuns(opts options) bool {
 }
 
 // seedManagedCLI lays the package out under home the way the Agent installs
-// it: one release with its artifact marker, a read-only bin directory and
-// the current link. It returns the managed root.
+// it: one release with its artifact marker, a read-only program in a
+// read-only bin directory, and current naming the release. current is a
+// link on Linux and macOS; on Windows, where the Agent makes no links, it is
+// a private file holding releases\<version>. It returns the managed root.
 func seedManagedCLI(home string) (string, error) {
 	root := managedinstall.Root(home, removalPackage)
 	release := filepath.Join(root, "releases", removalRelease)
-	if err := os.MkdirAll(filepath.Join(release, "bin"), 0o755); err != nil {
+	bin := filepath.Join(release, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(release, managedinstall.ArtifactMarker), []byte("acceptance\n"), 0o600); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(filepath.Join(release, "bin"), 0o555); err != nil {
+	// On Windows a file written without write permission carries the
+	// read-only attribute, which the removal has to clear.
+	program := removalPackage
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(bin, program), []byte("acceptance\n"), 0o555); err != nil {
 		return "", err
 	}
-	if err := os.Symlink(filepath.Join("releases", removalRelease), filepath.Join(root, "current")); err != nil {
+	if err := os.Chmod(bin, 0o555); err != nil {
+		return "", err
+	}
+	target := filepath.Join("releases", removalRelease)
+	current := filepath.Join(root, "current")
+	if runtime.GOOS == "windows" {
+		if err := writePrivateFile(current, []byte(target+"\n")); err != nil {
+			return "", err
+		}
+		return root, nil
+	}
+	if err := os.Symlink(target, current); err != nil {
 		return "", err
 	}
 	return root, nil
@@ -147,7 +168,7 @@ func (c *hubClient) removeManagedCLI(machineID, root string, agent *process) (st
 		return "", err
 	}
 	if state != "succeeded" {
-		return "", fmt.Errorf("removal job %s ended %s", jobID, state)
+		return "", fmt.Errorf("removal job %s ended %s%s", jobID, state, c.jobOutcome(jobID))
 	}
 	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("removal job %s succeeded but %s is still there (%v)", jobID, root, err)
@@ -195,4 +216,46 @@ func (c *hubClient) waitJob(jobID string, agent *process) (string, error) {
 		time.Sleep(2 * time.Second)
 	}
 	return "", fmt.Errorf("removal job %s did not finish within %s: last state %s", jobID, removalJobLimit, state)
+}
+
+// jobEvidence is the part of a job's evidence that says why it did not
+// succeed: the Agent's rejection, or the verifications it reported.
+type jobEvidence struct {
+	Rejection *struct {
+		Code   struct{ Text string } `json:"code"`
+		Detail struct{ Text string } `json:"detail"`
+	} `json:"rejection"`
+	Verifications struct {
+		Items []struct {
+			Passed        bool                  `json:"passed"`
+			StderrExcerpt struct{ Text string } `json:"stderr_excerpt"`
+		} `json:"items"`
+	} `json:"verifications"`
+}
+
+// jobOutcome reads a finished job's evidence and returns ": " and the reason
+// the Agent gave, or "" when the evidence holds none. CI keeps no readable
+// copy of the Hub, so the reason has to reach the job log.
+func (c *hubClient) jobOutcome(jobID string) string {
+	resp, data, err := c.do(http.MethodGet, "/v1/operator/jobs/"+url.PathEscape(jobID)+"/evidence", "", nil, nil)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var ev jobEvidence
+	if json.Unmarshal(data, &ev) != nil {
+		return ""
+	}
+	return outcomeReason(ev)
+}
+
+func outcomeReason(ev jobEvidence) string {
+	if r := ev.Rejection; r != nil && (r.Code.Text != "" || r.Detail.Text != "") {
+		return ": " + strings.TrimSpace(r.Code.Text+" "+r.Detail.Text)
+	}
+	for _, v := range ev.Verifications.Items {
+		if !v.Passed && v.StderrExcerpt.Text != "" {
+			return ": " + v.StderrExcerpt.Text
+		}
+	}
+	return ""
 }

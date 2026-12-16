@@ -139,7 +139,10 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 			}
 		}
 	}
-	if target, err := os.Readlink(filepath.Join(m.Root, "current")); err == nil {
+	current := filepath.Join(m.Root, "current")
+	if goos == "windows" {
+		m.Current = currentPointer(current)
+	} else if target, err := os.Readlink(current); err == nil {
 		if !filepath.IsAbs(target) {
 			target = filepath.Join(m.Root, target)
 		}
@@ -149,6 +152,33 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 		}
 	}
 	return m
+}
+
+// maxCurrentPointerBytes bounds the read of a Windows current pointer, which
+// holds one short relative path.
+const maxCurrentPointerBytes = 256
+
+// currentPointer reads the release a Windows current pointer names. The
+// Agent makes no links on Windows: current is a small file holding
+// releases\<version>. Anything else names no release.
+func currentPointer(path string) string {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxCurrentPointerBytes {
+		return ""
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	target := strings.TrimSpace(string(body))
+	release, found := strings.CutPrefix(target, "releases\\")
+	if !found {
+		release, found = strings.CutPrefix(target, "releases/")
+	}
+	if !found || release == "" || release == "." || release == ".." || strings.ContainsAny(release, "\\/:\r\n") {
+		return ""
+	}
+	return release
 }
 
 // Remove deletes packageID's managed root under home and reports whether
@@ -174,7 +204,7 @@ func Remove(home, packageID, goos string) (bool, error) {
 	if err != nil {
 		return false, untouched(err)
 	}
-	if !ownedByCurrentUser(info) {
+	if !ownedByCurrentUser(root, info) {
 		return false, untouched(fmt.Errorf("%s is not owned by this user, so AI-Intune did not create it", root))
 	}
 	if empty, err := rootEmpty(root); err != nil {
@@ -269,7 +299,7 @@ func readHermesEnv(home string) (string, bool, error) {
 	if err != nil {
 		return "", false, fmt.Errorf("could not read %s: %w", path, err)
 	}
-	if !info.Mode().IsRegular() || !ownedByCurrentUser(info) {
+	if !info.Mode().IsRegular() || !ownedByCurrentUser(path, info) {
 		return "", false, fmt.Errorf("%s is not a plain file owned by this user, so AI-Intune did not write it", path)
 	}
 	if info.Size() > maxHermesEnvBytes {

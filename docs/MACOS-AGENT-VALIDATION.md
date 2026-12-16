@@ -246,8 +246,8 @@ through the Hub and the Agent on a real Mac runner. Before the Agent starts, the
 `0.0.0-acceptance` in the Agent's home, under `~/.local/share/clawctl/grok`, the way an install job leaves it.
 Once the Agent is online, the driver asks the Hub for the removal review until it reads "remove" and names that release,
 applies the removal, waits for the `package-removal` job to succeed, checks that the folder is gone, and waits until the
-review reads "already absent" from the Agent's next report. The run prints a `removal:` line with the job ID. The Linux leg
-does the same; the keyed-installer run and the Windows leg do not, and the review refuses a Windows device.
+review reads "already absent" from the Agent's next report. The run prints a `removal:` line with the job ID. The Linux
+and Windows legs do the same; the keyed-installer run does not.
 Grok is used because a runner is unlikely to have it installed elsewhere: a CLI found on `PATH` or running outside
 AI-Intune's folder is refused as installed elsewhere, and nothing is deleted.
 
