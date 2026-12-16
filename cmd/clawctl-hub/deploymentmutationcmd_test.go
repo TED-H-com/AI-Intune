@@ -738,3 +738,92 @@ func TestDeploymentContinueOnFailedBatchNamesSkipCommand(t *testing.T) {
 		t.Fatalf("refused continue changed the deployment=%+v err=%v", d, err)
 	}
 }
+
+// A person pauses a running deployment from the CLI with a reason and no
+// typed confirmation; the canonical replay returns the same receipt, and show
+// says who paused it and how to resume.
+func TestDeploymentPauseCLIHTTPFreshReplayAndShow(t *testing.T) {
+	f, record := deploymentMutationFixture(t, 2)
+	material, err := artifact.ResolveOpenClawMaterialContext(context.Background(), f.artifactsDir, record.Version, record.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machines, err := f.store.MachinesInChannel("canary")
+	if err != nil || len(machines) != 2 {
+		t.Fatalf("channel machines=%+v err=%v", machines, err)
+	}
+	d, jobs, err := f.store.CreateDeployment(store.NewDeployment{
+		Channel: "canary", ResourceKind: "openclaw", ResourceID: "openclaw", Spec: material.Spec,
+		BatchSize: 1, CreatedBy: "test-only raw fixture",
+		Targets: []store.NewDeploymentTarget{{MachineID: machines[0].MachineID, BatchNo: 1}, {MachineID: machines[1].MachineID, BatchNo: 2}},
+		Job:     store.NewJob{ArtifactDigest: material.Digest, ExecutionTimeout: 600},
+	})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("seed deployment=%+v jobs=%+v err=%v", d, jobs, err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mux.ServeHTTP(w, verifiedOperatorRequest(r, operatorauth.Operate))
+	}))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	deps.discoverHubURL = func() (string, error) { return base, nil }
+
+	for _, args := range [][]string{
+		{"pause", d.DeploymentID},
+		{"pause", d.DeploymentID, "--reason", "x", "--confirm-channel", "canary"},
+		{"pause", d.DeploymentID, "--reason", "x", "--confirm", d.DeploymentID},
+	} {
+		var out, errOut bytes.Buffer
+		if err := runDeploymentMutationCommandWithDeps(t.Context(), args, &out, &errOut, deps); err == nil {
+			t.Fatalf("%v was accepted", args)
+		}
+	}
+
+	const reason = "waiting on the 2.4 fix"
+	var out, errOut bytes.Buffer
+	if err := runDeploymentMutationCommandWithDeps(t.Context(),
+		[]string{"pause", d.DeploymentID, "--reason", reason, "--json"}, &out, &errOut, deps); err != nil {
+		t.Fatalf("pause: %v; stderr=%s", err, errOut.String())
+	}
+	var envelope deploymentMutationCLIResult
+	if err := json.Unmarshal(out.Bytes(), &envelope); err != nil || envelope.ActionPreview == nil ||
+		envelope.ActionPreview.Action != "pause" || envelope.Result.Action != "pause" || envelope.Result.Replayed ||
+		envelope.Result.State != store.DeploymentPaused || envelope.Result.OpenedBatch != 1 || len(envelope.Result.Jobs) != 0 ||
+		envelope.ExpectedControlRevision == nil || *envelope.ExpectedControlRevision != 0 {
+		t.Fatalf("pause envelope=%+v err=%v stdout=%s stderr=%s", envelope, err, out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if err := runDeploymentMutationCommandWithDeps(t.Context(), []string{
+		"pause", d.DeploymentID, "--reason", reason, "--json",
+		"--idempotency-key", envelope.IdempotencyKey, "--preview-digest", envelope.PreviewDigest,
+		"--expected-control-revision", "0", "--expected-opened-batch", "1",
+	}, &out, &errOut, deps); err != nil {
+		t.Fatalf("pause replay: %v; stderr=%s", err, errOut.String())
+	}
+	var replayed deploymentMutationCLIResult
+	if err := json.Unmarshal(out.Bytes(), &replayed); err != nil || !replayed.Result.Replayed ||
+		replayed.Result.ControlRevision != envelope.Result.ControlRevision {
+		t.Fatalf("pause replay=%+v err=%v", replayed, err)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if err := runDeploymentReadCommandWithDeps(t.Context(), []string{"show", d.DeploymentID}, &out, &errOut, deps); err != nil {
+		t.Fatalf("show: %v; stderr=%s", err, errOut.String())
+	}
+	if !strings.Contains(out.String(), "Paused by a person after batch 1") || !strings.Contains(out.String(), "reason: "+terminalSafe(reason)) ||
+		!strings.Contains(out.String(), "Resume with: clawctl-hub deployment continue "+terminalSafe(d.DeploymentID)+" --confirm-channel "+terminalSafe("canary")) ||
+		!strings.Contains(out.String(), "actions: pause="+deploymentEligibilityLabel(operator.DeploymentActionEligibility{Eligible: false, Blockers: []string{"deployment_not_running"}})) {
+		t.Fatalf("show did not say who paused it: %q stderr=%q", out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	err = runDeploymentMutationCommandWithDeps(t.Context(),
+		[]string{"pause", d.DeploymentID, "--reason", reason}, &out, &errOut, deps)
+	if err == nil || !strings.Contains(err.Error(), "DEPLOYMENT_NOT_RUNNING") {
+		t.Fatalf("second pause err=%v stderr=%s", err, errOut.String())
+	}
+}

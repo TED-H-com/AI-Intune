@@ -45,6 +45,7 @@ var allAuditActions = [...]AuditAction{
 	AuditDeploymentRetry,
 	AuditDeploymentContinue,
 	AuditDeploymentSkipFailedBatch,
+	AuditDeploymentPause,
 	AuditDeploymentAbandon,
 	AuditArtifactFetch,
 	AuditCatalogManifest,

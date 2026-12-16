@@ -138,6 +138,7 @@ var (
 	ErrDeploymentFinishNotReady       = errors.New("store: deployment is not ready to finish")
 	ErrDeploymentContinueRefused      = errors.New("store: plain Continue refuses a failed batch")
 	ErrDeploymentAbandonActiveJobs    = errors.New("store: deployment has nonterminal jobs; cannot abandon")
+	ErrDeploymentNotRunning           = errors.New("store: deployment is not running")
 	ErrMachineActiveJob               = errors.New("store: machine has a nonterminal job; cannot change channel")
 	ErrStablePromoteGateRequired      = errors.New("store: stable deployment requires promote gate")
 	ErrPromoteLocked                  = errors.New("store: promote locked")
@@ -152,6 +153,10 @@ const (
 	DeploymentPauseInvalidPlan    = "invalid_batch_plan"
 	DeploymentPauseTargetChanged  = "target_changed"
 	DeploymentPauseMachineRetired = "machine_retired"
+	// DeploymentPauseOperator is a person's pause with a reason. The driver
+	// never writes it; only the operator pause action does. Continue clears it
+	// like every other boundary pause.
+	DeploymentPauseOperator = "operator_paused"
 )
 
 // DeploymentBoundaryPauseKind 只分類「重試同一個 batch 不會自己變好」的拒絕。
@@ -2060,6 +2065,61 @@ func (s *Store) PauseDeploymentAtBoundary(id string, expectedOpenedBatch int, ki
 		return false, fmt.Errorf("store: commit deployment boundary pause: %w", err)
 	}
 	return true, nil
+}
+
+// pauseDeploymentByOperatorTx stops a running deployment from opening
+// another batch. Jobs already handed out keep running; the driver skips a
+// paused deployment, so nothing new opens until Continue. The state change,
+// the boundary pause row with the person's reason and the Hub event commit in
+// the caller's transaction, guarded by the control revision the caller read.
+func (s *Store) pauseDeploymentByOperatorTx(tx dbTx, id, reason string, now time.Time) (Deployment, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return Deployment{}, fmt.Errorf("%w: pause requires a reason", ErrDeploymentBadTransition)
+	}
+	d, err := deploymentByID(tx, id)
+	if err != nil {
+		return Deployment{}, err
+	}
+	if d.State != DeploymentRunning {
+		return Deployment{}, fmt.Errorf("%w: deployment %s is %s", ErrDeploymentNotRunning, id, d.State)
+	}
+	if err := validateDeploymentControlRevisionIncrement(d); err != nil {
+		return Deployment{}, err
+	}
+	opened, err := deploymentOpenedBatchTx(tx, id)
+	if err != nil {
+		return Deployment{}, err
+	}
+	if opened < 1 {
+		return Deployment{}, fmt.Errorf("%w: running deployment %s has no opened batch", ErrDeploymentBatchNotReady, id)
+	}
+	pausedAt := s.now().UTC().Truncate(time.Second)
+	res, err := tx.Exec(`UPDATE deployments SET state=?,paused_at=?,control_revision=control_revision+1
+	 WHERE deployment_id=? AND state=? AND control_revision=?`,
+		DeploymentPaused, fmtTime(pausedAt), id, DeploymentRunning, d.ControlRevision)
+	if err != nil {
+		return Deployment{}, fmt.Errorf("store: pause deployment: %w", err)
+	}
+	if changed, _ := res.RowsAffected(); changed != 1 {
+		return Deployment{}, fmt.Errorf("%w: deployment %s changed while pausing", ErrDeploymentPreconditionFailed, id)
+	}
+	if _, err := tx.Exec(`INSERT INTO deployment_boundary_pauses
+	 (deployment_id,opened_batch,kind,reason,paused_at) VALUES(?,?,?,?,?)
+	 ON CONFLICT(deployment_id) DO UPDATE SET
+	 opened_batch=excluded.opened_batch,kind=excluded.kind,reason=excluded.reason,paused_at=excluded.paused_at`,
+		id, opened, DeploymentPauseOperator, reason, fmtTime(pausedAt)); err != nil {
+		return Deployment{}, fmt.Errorf("store: record operator deployment pause: %w", err)
+	}
+	detail := fmt.Sprintf("deployment=%s after_batch=%d kind=%s reason=%s", id, opened, DeploymentPauseOperator, reason)
+	if _, err := tx.Exec(`INSERT INTO hub_events (at,kind,detail) VALUES (?,?,?)`,
+		fmtTime(now.UTC()), HubDeploymentOperatorPaused, detail); err != nil {
+		return Deployment{}, fmt.Errorf("store: record operator deployment pause event: %w", err)
+	}
+	d.State = DeploymentPaused
+	d.PausedAt = &pausedAt
+	d.ControlRevision++
+	return d, nil
 }
 
 func deploymentBatchHasFailureTerminalTx(tx dbTx, id string, batch int) (bool, error) {

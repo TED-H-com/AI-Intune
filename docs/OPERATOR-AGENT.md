@@ -191,6 +191,19 @@ button, `POST /v1/operator/deployments/{id}/skip-failed-batches` and
 --reason <why>`. It has its own preview digest and records a reason. MCP tools do not send that skip.
 `deployment_continue` returns `failed_batch_skip_refused` and does not write.
 
+A person can stop a `running` deployment before its next batch:
+`POST /v1/operator/deployments/{id}/pause-preview`, then
+`POST /v1/operator/deployments/{id}/pauses`, or
+`clawctl-hub deployment pause <id> --reason <why>`. A reason is required; there
+is no typed confirmation, because a pause opens nothing. Jobs already sent keep
+running. The deployment reads `paused` with `boundary_pause.kind`
+`operator_paused` and the reason, and the driver opens no batch while it stays
+that way. Continue resumes it once the open batch has ended. A pause during
+the last batch holds the deployment open after that batch ends, and Continue
+then finishes it. A pause of a
+deployment that is not `running` returns `DEPLOYMENT_NOT_RUNNING` (409). MCP
+tools do not send a pause.
+
 New operator creates and retries set `pause_after_canary`. The first included
 machine is batch 1. An omitted `batch_size` means later batches are also 1.
 An explicit `batch_size` of 2–5 sizes only the later batches. Existing

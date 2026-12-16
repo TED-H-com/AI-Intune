@@ -34,6 +34,7 @@ const (
 	DeploymentTransportRejectionSkipFailedBatch DeploymentTransportRejectionAction = "skip_failed_batch"
 	DeploymentTransportRejectionRetry           DeploymentTransportRejectionAction = "retry"
 	DeploymentTransportRejectionAbandon         DeploymentTransportRejectionAction = "abandon"
+	DeploymentTransportRejectionPause           DeploymentTransportRejectionAction = "pause"
 )
 
 type DeploymentTransportRejectionRequest struct {
@@ -62,6 +63,23 @@ type DeploymentRetryPreviewRequest struct {
 
 type DeploymentAbandonPreviewRequest struct {
 	DeploymentID string `json:"deployment_id"`
+}
+
+type DeploymentPausePreviewRequest struct {
+	DeploymentID string `json:"deployment_id"`
+}
+
+// DeploymentPauseApplyRequest stops a running deployment before its next
+// batch. A reason is required; there is no typed confirmation because a pause
+// opens nothing and Continue undoes it.
+type DeploymentPauseApplyRequest struct {
+	DeploymentID            string `json:"deployment_id"`
+	PreviewDigest           string `json:"preview_digest"`
+	ExpectedControlRevision *int64 `json:"expected_control_revision"`
+	ExpectedOpenedBatch     *int   `json:"expected_opened_batch"`
+	Reason                  string `json:"reason"`
+	IdempotencyKey          string `json:"-"`
+	Actor                   Actor  `json:"-"`
 }
 
 type DeploymentContinueApplyRequest struct {
@@ -178,6 +196,8 @@ func (s *Service) RecordDeploymentTransportRejection(request DeploymentTransport
 		action = store.AuditDeploymentRetry
 	case DeploymentTransportRejectionAbandon:
 		action = store.AuditDeploymentAbandon
+	case DeploymentTransportRejectionPause:
+		action = store.AuditDeploymentPause
 	default:
 		return fmt.Errorf("operator: invalid deployment transport rejection action %q", request.Action)
 	}
@@ -201,6 +221,16 @@ func (s *Service) PreviewDeploymentSkipFailedBatchContext(ctx context.Context, r
 	evaluatedAt time.Time,
 ) (DeploymentActionPreviewResult, error) {
 	return s.previewDeploymentAction(ctx, "skip_failed_batch", request.DeploymentID, evaluatedAt)
+}
+
+func (s *Service) PreviewDeploymentPause(request DeploymentPausePreviewRequest, evaluatedAt time.Time) (DeploymentActionPreviewResult, error) {
+	return s.PreviewDeploymentPauseContext(context.Background(), request, evaluatedAt)
+}
+
+func (s *Service) PreviewDeploymentPauseContext(ctx context.Context, request DeploymentPausePreviewRequest,
+	evaluatedAt time.Time,
+) (DeploymentActionPreviewResult, error) {
+	return s.previewDeploymentAction(ctx, "pause", request.DeploymentID, evaluatedAt)
 }
 
 func (s *Service) PreviewDeploymentRetry(request DeploymentRetryPreviewRequest, evaluatedAt time.Time) (DeploymentActionPreviewResult, error) {
@@ -408,6 +438,58 @@ func (s *Service) ApplyDeploymentSkipFailedBatchContext(ctx context.Context, req
 	return projected, nil
 }
 
+func (s *Service) ApplyDeploymentPause(request DeploymentPauseApplyRequest) (DeploymentMutationResult, error) {
+	return s.ApplyDeploymentPauseContext(context.Background(), request)
+}
+
+func (s *Service) ApplyDeploymentPauseContext(ctx context.Context, request DeploymentPauseApplyRequest) (DeploymentMutationResult, error) {
+	if ctx == nil {
+		return DeploymentMutationResult{}, fmt.Errorf("%w: context is required", ErrInvalidDeploymentAction)
+	}
+	if err := ctx.Err(); err != nil {
+		return DeploymentMutationResult{}, err
+	}
+	if s == nil || s.store == nil {
+		return DeploymentMutationResult{}, fmt.Errorf("%w: store is required", ErrInvalidDeploymentAction)
+	}
+	digest := DeploymentPauseSemanticDigest(request)
+	audit := deploymentActionAudit(request.Actor, request.Reason, request.IdempotencyKey, digest)
+	result, err := s.store.ApplyOperatorDeploymentPause(store.OperatorDeploymentRequest{
+		DeploymentID: request.DeploymentID, PreviewDigest: request.PreviewDigest,
+		ExpectedControlRevision: request.ExpectedControlRevision, ExpectedOpenedBatch: request.ExpectedOpenedBatch,
+		IdempotencyKey: request.IdempotencyKey, RequestDigest: digest, Audit: audit,
+	}, func() (store.OperatorDeploymentPrepared, error) {
+		if err := validateDeploymentActionReason(request.Reason); err != nil {
+			return store.OperatorDeploymentPrepared{}, err
+		}
+		if strings.TrimSpace(request.Reason) == "" {
+			return store.OperatorDeploymentPrepared{}, fmt.Errorf("%w: pause requires a reason", ErrInvalidDeploymentAction)
+		}
+		snapshot, err := s.deploymentActionSnapshot(ctx, "pause", request.DeploymentID, time.Now().UTC())
+		if err != nil {
+			return store.OperatorDeploymentPrepared{}, deploymentControlPrepareError(err)
+		}
+		prepared := store.OperatorDeploymentPrepared{CurrentPreviewDigest: snapshot.Result.PreviewDigest}
+		if snapshot.Result.PreviewDigest != request.PreviewDigest {
+			return prepared, nil
+		}
+		if !snapshot.Result.Eligibility.Eligible {
+			return store.OperatorDeploymentPrepared{}, deploymentEligibilityRejection("pause", snapshot.Result.Eligibility.Blockers)
+		}
+		return prepared, nil
+	})
+	if err != nil {
+		s.recordDeploymentActionFallback(store.AuditDeploymentPause, request.DeploymentID, request.Reason,
+			request.IdempotencyKey, digest, request.Actor, result.Audited, err)
+		return DeploymentMutationResult{}, err
+	}
+	projected, projectErr := projectDeploymentMutation("pause", result)
+	if projectErr != nil {
+		return DeploymentMutationResult{}, projectErr
+	}
+	return projected, nil
+}
+
 func (s *Service) ApplyDeploymentRetry(request DeploymentRetryApplyRequest) (DeploymentMutationResult, error) {
 	return s.ApplyDeploymentRetryContext(context.Background(), request)
 }
@@ -567,7 +649,7 @@ func (s *Service) deploymentActionSnapshot(ctx context.Context, action, deployme
 		return deploymentActionSnapshot{}, fmt.Errorf("%w: deployment_id and evaluated_at are required", ErrInvalidDeploymentAction)
 	}
 	switch action {
-	case "continue", "skip_failed_batch", "retry", "abandon":
+	case "continue", "skip_failed_batch", "retry", "abandon", "pause":
 	default:
 		return deploymentActionSnapshot{}, fmt.Errorf("%w: action is invalid", ErrInvalidDeploymentAction)
 	}
@@ -596,6 +678,8 @@ func (s *Service) deploymentActionSnapshot(ctx context.Context, action, deployme
 		eligibility = actions.Retry
 	case "abandon":
 		eligibility = actions.Abandon
+	case "pause":
+		eligibility = actions.Pause
 	}
 	result := DeploymentActionPreviewResult{
 		SchemaVersion: DeploymentActionSchemaVersion, PolicyVersion: DeploymentActionPolicyVersion,
@@ -679,7 +763,7 @@ func (s *Service) deploymentActionSnapshot(ctx context.Context, action, deployme
 				}
 			}
 		}
-	case "abandon":
+	case "abandon", "pause":
 		for _, target := range view.Targets {
 			if target.ExcludedReason == "" && target.JobID == "" {
 				snapshot.Result.Targets = append(snapshot.Result.Targets, actionTargetFromStored(target))
@@ -781,7 +865,39 @@ func addDeploymentActionBlocker(eligibility *DeploymentActionEligibility, blocke
 	eligibility.Blockers = append(eligibility.Blockers, blocker)
 }
 
+// deploymentPausePreviewDigest binds a pause to what a pause changes: the
+// deployment's identity, state, control revision and batch position, and the
+// devices still waiting for a job. Jobs of the running batch keep moving
+// between preview and apply; binding their states or the stuck counts would
+// refuse almost every pause of a live deployment as stale. Store still checks
+// the control revision and opened batch the person saw.
+func deploymentPausePreviewDigest(result DeploymentActionPreviewResult) string {
+	body := struct {
+		Version         int                             `json:"version"`
+		PolicyVersion   string                          `json:"policy_version"`
+		Action          string                          `json:"action"`
+		DeploymentID    string                          `json:"deployment_id"`
+		Channel         string                          `json:"channel"`
+		State           string                          `json:"state"`
+		ControlRevision int64                           `json:"control_revision"`
+		OpenedBatch     int                             `json:"opened_batch"`
+		TotalBatches    int                             `json:"total_batches"`
+		Eligibility     DeploymentActionEligibility     `json:"eligibility"`
+		Targets         []DeploymentActionTargetPreview `json:"targets"`
+	}{
+		Version: DeploymentActionSchemaVersion, PolicyVersion: DeploymentActionPolicyVersion,
+		Action: result.Action, DeploymentID: result.Deployment.DeploymentID,
+		Channel: result.Deployment.Channel, State: result.Deployment.State,
+		ControlRevision: result.Deployment.ControlRevision, OpenedBatch: result.Deployment.OpenedBatch,
+		TotalBatches: result.Deployment.TotalBatches, Eligibility: result.Eligibility, Targets: result.Targets,
+	}
+	return sha256JSON(body)
+}
+
 func deploymentActionPreviewDigest(result DeploymentActionPreviewResult) string {
+	if result.Action == "pause" {
+		return deploymentPausePreviewDigest(result)
+	}
 	type artifactIdentity struct {
 		Name          string `json:"name"`
 		Version       string `json:"version"`
@@ -853,6 +969,20 @@ func DeploymentSkipFailedBatchSemanticDigest(request DeploymentContinueApplyRequ
 		Reason                  string `json:"reason"`
 	}{DeploymentActionSchemaVersion, "skip_failed_batch", request.DeploymentID, request.PreviewDigest,
 		request.ExpectedControlRevision, request.ExpectedOpenedBatch, request.ConfirmChannel, request.Reason}
+	return sha256JSON(body)
+}
+
+func DeploymentPauseSemanticDigest(request DeploymentPauseApplyRequest) string {
+	body := struct {
+		Version                 int    `json:"version"`
+		Action                  string `json:"action"`
+		DeploymentID            string `json:"deployment_id"`
+		PreviewDigest           string `json:"preview_digest"`
+		ExpectedControlRevision *int64 `json:"expected_control_revision"`
+		ExpectedOpenedBatch     *int   `json:"expected_opened_batch"`
+		Reason                  string `json:"reason"`
+	}{DeploymentActionSchemaVersion, "pause", request.DeploymentID, request.PreviewDigest,
+		request.ExpectedControlRevision, request.ExpectedOpenedBatch, request.Reason}
 	return sha256JSON(body)
 }
 
@@ -990,6 +1120,9 @@ func deploymentEligibilityRejection(action string, blockers []string) error {
 	}
 	if action == "retry" && containsActionBlocker(blockers, "no_terminal_failure_targets") {
 		return deploymentRejection(store.OperatorCodeDeploymentNoRetryTargets)
+	}
+	if containsActionBlocker(blockers, "deployment_not_running") {
+		return deploymentRejection(store.OperatorCodeDeploymentNotRunning)
 	}
 	if containsActionBlocker(blockers, "deployment_not_paused") ||
 		containsActionBlocker(blockers, "deployment_not_retryable") {

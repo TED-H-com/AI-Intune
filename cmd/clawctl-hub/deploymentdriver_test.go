@@ -341,3 +341,136 @@ func TestDeploymentDriverDoesNotPauseAnUntypedDatabaseFailure(t *testing.T) {
 		t.Fatalf("trigger did not produce an untyped storage failure: %v", err)
 	}
 }
+
+// A person's pause holds the next batch even after the open batch succeeds,
+// and Continue (shown as Resume) opens it through the usual guards and clears
+// the pause.
+func TestDeploymentDriverDoesNotOpenABatchWhileAPersonPausedIt(t *testing.T) {
+	f, d, jobs := newDriverDeployment(t, []string{"first"}, []string{"second"})
+	now := jobsTestNow
+	revision, opened := d.ControlRevision, 1
+	digest := "sha256:" + strings.Repeat("b", 64)
+	prepare := func() (store.OperatorDeploymentPrepared, error) {
+		return store.OperatorDeploymentPrepared{CurrentPreviewDigest: digest}, nil
+	}
+	paused, err := f.store.ApplyOperatorDeploymentPause(store.OperatorDeploymentRequest{
+		DeploymentID: d.DeploymentID, PreviewDigest: digest,
+		ExpectedControlRevision: &revision, ExpectedOpenedBatch: &opened,
+		IdempotencyKey: "pause-key", RequestDigest: "sha256:pause-body",
+		Audit: store.AuditEntry{SourceAddr: "test", Reason: "waiting on the 2.4 fix"},
+	}, prepare)
+	if err != nil || paused.Deployment.State != store.DeploymentPaused || paused.OpenedBatch != 1 || len(paused.Jobs) != 0 {
+		t.Fatalf("pause=%+v err=%v", paused, err)
+	}
+
+	succeedDriverJob(t, f.store, jobs[0], now)
+	h := &hub{store: f.store}
+	h.advanceDeployments(now)
+	h.advanceDeployments(now.Add(time.Minute))
+	if all, err := f.store.ListJobs("", 20); err != nil || len(all) != 1 {
+		t.Fatalf("a paused deployment opened its next batch: len=%d err=%v", len(all), err)
+	}
+	view, err := f.store.DeploymentView(d.DeploymentID, now)
+	if err != nil || view.State != store.DeploymentPaused || view.OpenedBatch != 1 {
+		t.Fatalf("view=%+v err=%v", view, err)
+	}
+	var kind, reason string
+	if err := f.store.DB().QueryRow(`SELECT kind,reason FROM deployment_boundary_pauses WHERE deployment_id=?`,
+		d.DeploymentID).Scan(&kind, &reason); err != nil || kind != store.DeploymentPauseOperator || reason != "waiting on the 2.4 fix" {
+		t.Fatalf("boundary kind=%q reason=%q err=%v", kind, reason, err)
+	}
+
+	revision, opened = paused.Deployment.ControlRevision, 1
+	resumed, err := f.store.ApplyOperatorDeploymentContinue(store.OperatorDeploymentRequest{
+		DeploymentID: d.DeploymentID, PreviewDigest: digest,
+		ExpectedControlRevision: &revision, ExpectedOpenedBatch: &opened, ConfirmChannel: "canary",
+		IdempotencyKey: "resume-key", RequestDigest: "sha256:resume-body",
+		Audit: store.AuditEntry{SourceAddr: "test", Reason: "fix shipped"},
+	}, prepare)
+	if err != nil || resumed.Deployment.State != store.DeploymentRunning || resumed.OpenedBatch != 2 || len(resumed.Jobs) != 1 {
+		t.Fatalf("resume=%+v err=%v", resumed, err)
+	}
+	var rows int
+	if err := f.store.DB().QueryRow(`SELECT COUNT(*) FROM deployment_boundary_pauses WHERE deployment_id=?`,
+		d.DeploymentID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("pause row left after resume: rows=%d err=%v", rows, err)
+	}
+
+	// Pausing again is refused once the deployment is no longer running.
+	succeedDriverJob(t, f.store, resumed.Jobs[0], now.Add(2*time.Minute))
+	h.advanceDeployments(now.Add(2 * time.Minute))
+	finished, err := f.store.Deployment(d.DeploymentID)
+	if err != nil || finished.State != store.DeploymentFinished {
+		t.Fatalf("finished=%+v err=%v", finished, err)
+	}
+	revision, opened = finished.ControlRevision, 2
+	_, err = f.store.ApplyOperatorDeploymentPause(store.OperatorDeploymentRequest{
+		DeploymentID: d.DeploymentID, PreviewDigest: digest,
+		ExpectedControlRevision: &revision, ExpectedOpenedBatch: &opened,
+		IdempotencyKey: "pause-finished-key", RequestDigest: "sha256:pause-finished-body",
+		Audit: store.AuditEntry{SourceAddr: "test", Reason: "too late"},
+	}, prepare)
+	var rejection *store.OperatorRequestError
+	if !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeDeploymentNotRunning {
+		t.Fatalf("pause of a finished deployment: rejection=%+v err=%v", rejection, err)
+	}
+}
+
+func TestDeploymentDriverHoldsALastBatchPauseUntilResumeFinishesIt(t *testing.T) {
+	f, d, jobs := newDriverDeployment(t, []string{"first"}, []string{"second"})
+	now := jobsTestNow
+	digest := "sha256:" + strings.Repeat("c", 64)
+	prepare := func() (store.OperatorDeploymentPrepared, error) {
+		return store.OperatorDeploymentPrepared{CurrentPreviewDigest: digest}, nil
+	}
+	request := func(key, reason string, revision int64, opened int) store.OperatorDeploymentRequest {
+		return store.OperatorDeploymentRequest{
+			DeploymentID: d.DeploymentID, PreviewDigest: digest,
+			ExpectedControlRevision: &revision, ExpectedOpenedBatch: &opened, ConfirmChannel: "canary",
+			IdempotencyKey: key, RequestDigest: "sha256:" + key,
+			Audit: store.AuditEntry{SourceAddr: "test", Reason: reason},
+		}
+	}
+	h := &hub{store: f.store}
+	succeedDriverJob(t, f.store, jobs[0], now)
+	h.advanceDeployments(now)
+	running, err := f.store.Deployment(d.DeploymentID)
+	if err != nil || running.State != store.DeploymentRunning {
+		t.Fatalf("after batch 1=%+v err=%v", running, err)
+	}
+	second, err := f.store.ListJobs("", 20)
+	if err != nil || len(second) != 2 {
+		t.Fatalf("batch 2 jobs=%d err=%v", len(second), err)
+	}
+	var lastJob store.Job
+	for _, job := range second {
+		if job.JobID != jobs[0].JobID {
+			lastJob = job
+		}
+	}
+
+	// A pause during the last batch has no batch to hold back. It still holds
+	// the deployment open after the last job ends, so the person who paused
+	// it is the one who closes it.
+	paused, err := f.store.ApplyOperatorDeploymentPause(request("pause-key", "checking the last machine by hand",
+		running.ControlRevision, 2), prepare)
+	if err != nil || paused.Deployment.State != store.DeploymentPaused || len(paused.Jobs) != 0 {
+		t.Fatalf("pause=%+v err=%v", paused, err)
+	}
+	succeedDriverJob(t, f.store, lastJob, now.Add(time.Minute))
+	h.advanceDeployments(now.Add(time.Minute))
+	h.advanceDeployments(now.Add(2 * time.Minute))
+	still, err := f.store.Deployment(d.DeploymentID)
+	if err != nil || still.State != store.DeploymentPaused {
+		t.Fatalf("the driver finished a deployment a person paused: %+v err=%v", still, err)
+	}
+
+	finished, err := f.store.ApplyOperatorDeploymentContinue(request("resume-key", "last machine checked",
+		still.ControlRevision, 2), prepare)
+	if err != nil || finished.Deployment.State != store.DeploymentFinished || len(finished.Jobs) != 0 {
+		t.Fatalf("resume=%+v err=%v", finished, err)
+	}
+	if all, err := f.store.ListJobs("", 20); err != nil || len(all) != 2 {
+		t.Fatalf("jobs=%d err=%v", len(all), err)
+	}
+}

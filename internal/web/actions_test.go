@@ -58,7 +58,8 @@ func postFormInLanguage(t *testing.T, s *Server, path string, form url.Values, a
 		strings.HasSuffix(path, "/skip-failed-batch-preview") || strings.HasSuffix(path, "/retry") ||
 		strings.HasSuffix(path, "/retry-preview") || strings.HasSuffix(path, "/diagnostic-noop-preview") ||
 		strings.HasSuffix(path, "/diagnostic-noop-jobs") || strings.HasSuffix(path, "/device-sync-preview") ||
-		strings.HasSuffix(path, "/device-sync-jobs") {
+		strings.HasSuffix(path, "/device-sync-jobs") || strings.HasSuffix(path, "/pause-preview") ||
+		strings.HasSuffix(path, "/pause") {
 		capability = "example.com/cap/clawctl-operate"
 	}
 	req = verifiedWebRequest(req, capability)
@@ -189,6 +190,8 @@ func TestWritePathsRefuseGET(t *testing.T) {
 		"/machines/" + id + "/display-name",
 		"/machines/" + id + "/notes-preview",
 		"/machines/" + id + "/notes",
+		"/deployments/deployment-id/pause-preview",
+		"/deployments/deployment-id/pause",
 		"/deployments/deployment-id/continue-preview",
 		"/deployments/deployment-id/continue",
 		"/deployments/deployment-id/skip-failed-batch-preview",

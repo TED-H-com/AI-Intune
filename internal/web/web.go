@@ -2088,6 +2088,7 @@ var hubEventLabelIDs = map[string]string{
 	store.HubDeploymentRetried:            "store.hub_event.retried",
 	store.HubDeploymentContinued:          "store.hub_event.continued",
 	store.HubDeploymentSkippedFailedBatch: "store.hub_event.skipped_failed_batch",
+	store.HubDeploymentOperatorPaused:     "store.hub_event.operator_paused",
 }
 
 func severityLabelID(n int) string {

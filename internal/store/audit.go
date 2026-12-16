@@ -93,6 +93,7 @@ const (
 	AuditDeploymentRetry           AuditAction = "deployment-retry"
 	AuditDeploymentContinue        AuditAction = "deployment-continue"
 	AuditDeploymentSkipFailedBatch AuditAction = "deployment-skip-failed-batch"
+	AuditDeploymentPause           AuditAction = "deployment-pause"
 	AuditDeploymentAbandon         AuditAction = "deployment-abandon"
 	AuditArtifactFetch             AuditAction = "artifact-fetch"
 	AuditCatalogManifest           AuditAction = "catalog-manifest"
@@ -223,7 +224,7 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
 		action == AuditEnrollmentLimit ||
 		action == AuditDeploymentCreate || action == AuditDeploymentRetry ||
-		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentAbandon ||
+		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentPause || action == AuditDeploymentAbandon ||
 		action == AuditArtifactFetch || action == AuditCatalogManifest || action == AuditMachineProfile ||
 		action == AuditScheduleUpsertPreview || action == AuditScheduleUpsertApply || action == AuditScheduleEnabledPreview || action == AuditScheduleEnabledApply || action == AuditScheduleRun || action == AuditScheduleRunNow || action == AuditScheduleJobCancel ||
 		action == AuditScriptPreview || action == AuditScriptApply || action == AuditScriptComplete || action == AuditMachineProfileAssign || action == AuditDiagnosticNoop || action == AuditDeviceSync || action == AuditCollectDiagnostics || action == AuditTailnetPeerIgnore ||

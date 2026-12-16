@@ -1169,3 +1169,105 @@ func TestAppsOpenClawSaysWhyAVersionIsMissing(t *testing.T) {
 		}
 	}
 }
+
+func TestDeploymentPauseIsPOSTReasonedAuditedAndResumedByContinue(t *testing.T) {
+	s, st := newServer(t)
+	d, jobs, _ := webDeployment(t, st, "canary", "pause-first", "pause-second")
+	base := "/deployments/" + d.DeploymentID
+
+	for _, path := range []string{base + "/pause", base + "/pause-preview"} {
+		if rec := doGet(t, s, path); rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("GET %s = %d, want 405", path, rec.Code)
+		}
+	}
+	running := getInLanguage(t, s, base, "")
+	if !showsEnglish(t, running, "deployment.pause.heading") ||
+		!showsEnglish(t, running, "deployment.impact.pause", 1) ||
+		!strings.Contains(running, `action="`+base+`/pause-preview"`) {
+		t.Fatalf("running deployment page did not offer pause: %s", running)
+	}
+
+	emptyReason := postFormInLanguage(t, s, base+"/pause-preview", url.Values{"reason": {"  "}}, "zh-Hant")
+	if emptyReason.Code != http.StatusBadRequest || !strings.Contains(emptyReason.Body.String(), "暫停部署必須留下理由") {
+		t.Fatalf("empty pause reason = %d %s", emptyReason.Code, emptyReason.Body.String())
+	}
+
+	const reason = "waiting on the 2.4 fix"
+	preview := postFormInLanguage(t, s, base+"/pause-preview", url.Values{"reason": {reason}}, "")
+	if preview.Code != http.StatusOK || preview.Header().Get("Cache-Control") != "no-store" ||
+		!showsEnglish(t, preview.Body.String(), "deployment.action.pause.title") ||
+		strings.Contains(preview.Body.String(), `name="confirm_channel"`) {
+		t.Fatalf("pause preview=%d cache=%q: %s", preview.Code, preview.Header().Get("Cache-Control"), preview.Body.String())
+	}
+	if got, _ := st.Deployment(d.DeploymentID); got.State != store.DeploymentRunning {
+		t.Fatalf("pause preview changed state to %s", got.State)
+	}
+	applyForm := url.Values{
+		"preview_digest":            {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
+		"expected_control_revision": {hiddenFormValue(t, preview.Body.String(), "expected_control_revision")},
+		"expected_opened_batch":     {hiddenFormValue(t, preview.Body.String(), "expected_opened_batch")},
+		"reason":                    {hiddenFormValue(t, preview.Body.String(), "reason")},
+		"idempotency_key":           {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
+	}
+	if applyForm.Get("reason") != reason {
+		t.Fatalf("review page carried reason %q, want %q", applyForm.Get("reason"), reason)
+	}
+	ok := postForm(t, s, base+"/pause", applyForm)
+	if ok.Code != http.StatusOK || ok.Header().Get("Cache-Control") != "no-store" ||
+		!showsEnglish(t, ok.Body.String(), "deployment.done.pause") {
+		t.Fatalf("pause = %d cache=%q body=%s", ok.Code, ok.Header().Get("Cache-Control"), ok.Body.String())
+	}
+	view, err := st.DeploymentView(d.DeploymentID, time.Now().UTC())
+	if err != nil || view.State != store.DeploymentPaused || view.OpenedBatch != 1 || view.BoundaryPause == nil ||
+		view.BoundaryPause.Kind != store.DeploymentPauseOperator || view.BoundaryPause.Reason != reason {
+		t.Fatalf("after pause view=%+v pause=%+v err=%v", view, view.BoundaryPause, err)
+	}
+
+	replayed := postForm(t, s, base+"/pause", applyForm)
+	if replayed.Code != http.StatusOK || !showsEnglish(t, replayed.Body.String(), "deployment.done.pause.replayed") {
+		t.Fatalf("pause replay=%d: %s", replayed.Code, replayed.Body.String())
+	}
+
+	paused := getInLanguage(t, s, base, "zh-Hant")
+	for _, want := range []string{"已有人員在第 1 批之後暫停這個部署", "理由：" + reason, "恢復部署", "部署不在執行中，沒有可暫停的批次"} {
+		if !strings.Contains(paused, want) {
+			t.Errorf("paused deployment page missing %q", want)
+		}
+	}
+	if strings.Contains(paused, `action="`+base+`/pause-preview"`) || strings.Contains(paused, `action="`+base+`/continue-preview"`) {
+		t.Fatal("paused deployment with an open job offered pause or resume")
+	}
+
+	again := postFormInLanguage(t, s, base+"/pause-preview", url.Values{"reason": {reason}}, "")
+	if again.Code != http.StatusOK || strings.Contains(again.Body.String(), `name="preview_digest"`) {
+		t.Fatalf("pause preview of a paused deployment offered an apply form: %d %s", again.Code, again.Body.String())
+	}
+
+	succeedDeploymentJob(t, st, jobs[0], time.Now().UTC())
+	resumable := getInLanguage(t, s, base, "")
+	if !showsEnglish(t, resumable, "deployment.resume.heading") || !showsEnglish(t, resumable, "deployment.resume.preview") ||
+		!strings.Contains(resumable, `action="`+base+`/continue-preview"`) {
+		t.Fatalf("paused deployment with its batch done did not offer Resume: %s", resumable)
+	}
+
+	entries, err := st.Audit("", 20)
+	foundAudit := false
+	for _, entry := range entries {
+		if entry.Action == store.AuditDeploymentPause && entry.OK && entry.Subject == d.DeploymentID {
+			foundAudit = true
+		}
+	}
+	if err != nil || !foundAudit {
+		t.Fatalf("pause audit missing: %+v err=%v", entries, err)
+	}
+	events, _ := st.HubEventsBetween(d.CreatedAt, time.Now().UTC().Add(time.Second))
+	foundEvent := false
+	for _, event := range events {
+		if event.Kind == store.HubDeploymentOperatorPaused && strings.Contains(event.Detail, reason) {
+			foundEvent = true
+		}
+	}
+	if !foundEvent {
+		t.Fatalf("no deployment pause Hub event with the reason: %+v", events)
+	}
+}

@@ -34,6 +34,7 @@ func TestHTTPErrorKeepsAdaptersOnOneDomainMapping(t *testing.T) {
 		{store.OperatorCodeDeploymentConfirmationMismatch, http.StatusBadRequest},
 		{store.OperatorCodeDeploymentNotFound, http.StatusNotFound},
 		{store.OperatorCodeDeploymentNotPaused, http.StatusConflict},
+		{store.OperatorCodeDeploymentNotRunning, http.StatusConflict},
 		{store.OperatorCodeDeploymentActiveJobs, http.StatusConflict},
 		{store.OperatorCodeDeploymentNoRetryTargets, http.StatusConflict},
 		{store.OperatorCodeDeploymentNoIncludedTargets, http.StatusConflict},

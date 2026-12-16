@@ -91,6 +91,7 @@ func TestDeploymentPagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("deployment.action.retry.title"), localized("deployment.action.effect"), localized("deployment.action.retry.scope"),
 			localized("deployment.action.retry.plan"), localized("deployment.action.retry.submit"),
 		}},
+		{"pause review", postPage(detail+"/pause-preview", reason), []localizedText{localized("deployment.action.pause.title"), localized("deployment.action.blocked"), localized("deployment.blocker.not_running")}},
 		{"abandon review", postPage(detail+"/abandon-preview", reason), []localizedText{localized("deployment.action.abandon.title"), localized("deployment.action.confirm_id"), localized("deployment.action.abandon.submit")}},
 	}
 	for _, test := range []struct{ acceptLanguage, tag string }{
@@ -149,7 +150,7 @@ func TestDeploymentBlockerAndImpactWordingMatchesTheOperator(t *testing.T) {
 		assertOperatorSentence(t, "blocker "+token, text, operator.DeploymentBlockerLabel(token))
 	}
 
-	for _, action := range []string{"continue", "skip_failed_batch", "retry", "abandon", "not_an_action"} {
+	for _, action := range []string{"continue", "skip_failed_batch", "retry", "abandon", "pause", "not_an_action"} {
 		for _, eligibility := range []operator.DeploymentActionEligibility{
 			{Eligible: true, Outcome: "open_next_batch", AffectedTargets: 3},
 			{Eligible: true, Outcome: "finish"},
