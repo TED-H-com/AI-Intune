@@ -444,7 +444,16 @@ func runRegenerateRecoveryCodes(args []string, out io.Writer) error {
 	return nil
 }
 
-func runUserCommand(command string, args []string) error {
+// unchangedUserCommandText is what the host CLI prints when a command finds
+// the account already in the asked state; the command still exits 0.
+var unchangedUserCommandText = map[string]string{
+	"disable-user": "No change: %s is already disabled.",
+	"enable-user":  "No change: %s is already enabled.",
+	"set-email":    "No change: %s already has this email.",
+	"rename-user":  "No change: the new username is the same as %s.",
+}
+
+func runUserCommand(command string, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "Usage: clawctl-hub %s --db PATH --username U [action flags] (Hub stopped)\n", command)
@@ -476,5 +485,10 @@ func runUserCommand(command string, args []string) error {
 	if command == "rename-user" {
 		value = *renamed
 	}
-	return st.MutateHubUser(action, *username, value, "", "")
+	change, err := st.ChangeHubUser(action, *username, value, "", "")
+	if err != nil || !change.Unchanged {
+		return err
+	}
+	_, err = fmt.Fprintf(out, unchangedUserCommandText[command]+"\n", strings.ToLower(strings.TrimSpace(*username)))
+	return err
 }

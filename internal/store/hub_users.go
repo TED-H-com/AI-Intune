@@ -59,9 +59,25 @@ func (s *Store) ListHubUsers() ([]HubAccount, error) {
 	return users, rows.Err()
 }
 
-// MutateHubUser is a trusted host/admin API. Authorization and reauthentication
-// belong to the caller; all state changes and their success audit are atomic.
+// HubUserChange says what ChangeHubUser did. Unchanged means the account was
+// already in the asked state, so only the audit row was written: a repeat
+// enable does not cancel a sign-in under way, and a repeat disable keeps the
+// first disabled time.
+type HubUserChange struct {
+	Unchanged bool
+}
+
+// MutateHubUser is ChangeHubUser for callers that only need to know whether
+// the request was refused. A request that changes nothing succeeds.
 func (s *Store) MutateHubUser(action, username, value, password, actorID string, metadata ...AuditEntry) error {
+	_, err := s.ChangeHubUser(action, username, value, password, actorID, metadata...)
+	return err
+}
+
+// ChangeHubUser is a trusted host/admin API. Authorization and reauthentication
+// belong to the caller; all state changes and their success audit are atomic.
+func (s *Store) ChangeHubUser(action, username, value, password, actorID string, metadata ...AuditEntry) (HubUserChange, error) {
+	var change HubUserChange
 	username = strings.ToLower(strings.TrimSpace(username))
 	entry := AuditEntry{Action: AuditAction("hub-user-" + action), Subject: username, AuthSubject: "local-user:" + actorID, AuthMethod: "local-account-session"}
 	if actorID == "" {
@@ -78,28 +94,28 @@ func (s *Store) MutateHubUser(action, username, value, password, actorID string,
 	if action == "created" || action == "email-changed" {
 		email, err = NormalizeEmail(value)
 		if err != nil {
-			return fail(err)
+			return change, fail(err)
 		}
 	}
 	var hash string
 	if action == "created" {
 		if !usernamePattern.MatchString(username) {
-			return fail(ErrUserUpdate)
+			return change, fail(ErrUserUpdate)
 		}
 		hash, err = passwordHash(password)
 		if err != nil {
-			return fail(err)
+			return change, fail(err)
 		}
 	}
 	if action == "renamed" {
 		value = strings.ToLower(strings.TrimSpace(value))
 		if !usernamePattern.MatchString(value) {
-			return fail(ErrUserUpdate)
+			return change, fail(ErrUserUpdate)
 		}
 	}
 	tx, err := s.beginWrite(context.Background(), "mutate_hub_user")
 	if err != nil {
-		return fail(err)
+		return change, fail(err)
 	}
 	defer tx.Rollback()
 	// Roll back before recording failures using the writer connection.
@@ -107,37 +123,47 @@ func (s *Store) MutateHubUser(action, username, value, password, actorID string,
 	if actorID != "" {
 		var active int
 		if err = tx.QueryRow(`SELECT count(*) FROM hub_accounts WHERE account_id=? AND disabled_at IS NULL AND role='admin'`, actorID).Scan(&active); err != nil {
-			return abort(err)
+			return change, abort(err)
 		}
 		if active != 1 {
-			return abort(ErrUserUpdate)
+			return change, abort(ErrUserUpdate)
 		}
 	}
-	var target string
+	var target, currentEmail string
+	var disabled bool
 	if action != "created" {
-		if err = tx.QueryRow(`SELECT account_id FROM hub_accounts WHERE username=?`, username).Scan(&target); err != nil {
-			return abort(fmt.Errorf("account not found: %w", err))
+		if err = tx.QueryRow(`SELECT account_id,disabled_at IS NOT NULL,COALESCE(email,'') FROM hub_accounts WHERE username=?`, username).Scan(&target, &disabled, &currentEmail); err != nil {
+			return change, abort(fmt.Errorf("account not found: %w", err))
 		}
+	}
+	if detail := unchangedHubUserDetail(action, disabled, email == currentEmail, value == username); detail != "" {
+		change.Unchanged = true
+		entry.OK = true
+		entry.Detail = detail
+		if err = s.recordAuditTx(tx, entry); err != nil {
+			return change, abort(err)
+		}
+		return change, tx.Commit()
 	}
 	var res sql.Result
 	switch action {
 	case "created":
 		token, e := newHubAccountID()
 		if e != nil {
-			return abort(e)
+			return change, abort(e)
 		}
 		target = token
 		res, err = tx.Exec(`INSERT INTO hub_accounts(account_id,username,email,password_hash,created_at) VALUES(?,?,?,?,?)`, target, username, nullableEmail(email), hash, fmtTime(s.nowFn()))
 	case "disabled":
 		if target == actorID {
-			return abort(ErrUserUpdate)
+			return change, abort(ErrUserUpdate)
 		}
 		var n int
 		if err = tx.QueryRow(`SELECT count(*) FROM hub_accounts WHERE disabled_at IS NULL AND role='admin' AND account_id<>?`, target).Scan(&n); err != nil {
-			return abort(err)
+			return change, abort(err)
 		}
 		if n == 0 {
-			return abort(ErrUserUpdate)
+			return change, abort(ErrUserUpdate)
 		}
 		res, err = tx.Exec(`UPDATE hub_accounts SET disabled_at=?,auth_generation=auth_generation+1 WHERE account_id=?`, fmtTime(s.nowFn()), target)
 		if err == nil {
@@ -151,21 +177,38 @@ func (s *Store) MutateHubUser(action, username, value, password, actorID string,
 		res, err = tx.Exec(`UPDATE hub_accounts SET username=? WHERE account_id=?`, value, target)
 		entry.Detail = "username: " + username + " -> " + value
 	default:
-		return abort(ErrUserUpdate)
+		return change, abort(ErrUserUpdate)
 	}
 	if err != nil {
-		return abort(ErrUserUpdate)
+		return change, abort(ErrUserUpdate)
 	}
 	n, err := res.RowsAffected()
 	if err != nil || n != 1 {
-		return abort(ErrUserUpdate)
+		return change, abort(ErrUserUpdate)
 	}
 	entry.OK = true
 	if err = s.recordAuditTx(tx, entry); err != nil {
-		return abort(err)
+		return change, abort(err)
 	}
-	return tx.Commit()
+	return change, tx.Commit()
 }
+
+// unchangedHubUserDetail names the audit detail for a request that would leave
+// the account as it is, or returns "" when the request changes something.
+func unchangedHubUserDetail(action string, disabled, sameEmail, sameName bool) string {
+	switch {
+	case action == "disabled" && disabled:
+		return "no change: already disabled"
+	case action == "enabled" && !disabled:
+		return "no change: already enabled"
+	case action == "email-changed" && sameEmail:
+		return "no change: email already set"
+	case action == "renamed" && sameName:
+		return "no change: same username"
+	}
+	return ""
+}
+
 func nullableEmail(email string) any {
 	if email == "" {
 		return nil
