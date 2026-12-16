@@ -265,6 +265,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 				queryInt("limit", "Largest number of items to return.", 1, 0),
 				queryCursor(),
 			}},
+		{Pattern: "GET /v1/operator/openclaw-installs", Summary: "List the OpenClaw install of each machine", Response: operator.OpenClawInstallsResult{}, Full: true,
+			Description: "The latest OpenClaw observation of every machine that is not retired, the same read as the console's Apps > OpenClaw page: the version, whether the gateway runs a release AI-Intune installed (release ai_intune, other or unknown), the Node version, the channel and the newest OpenClaw job that succeeded, plus how many machines run each version. state is reported, not_measured (the Agent sent an observation without the OpenClaw install) or no_report. Text the Agent reported that is empty, too long or holds control characters comes back as null."},
 		{Pattern: "GET /v1/operator/tailnet", Summary: "Get the tailnet overview", Response: operator.TailnetOverview{}},
 		{Pattern: "POST /v1/operator/tailnet/peer-ignore-preview", Summary: "Preview ignoring a tailnet peer", Body: tailnetPeerIgnorePreviewBody{}, Response: operator.TailnetPeerIgnorePreview{}, Success: successPreview},
 		{Pattern: "PUT /v1/operator/tailnet/peer-ignores/{id}", Summary: "Ignore a tailnet peer", Body: tailnetPeerIgnoreApplyBody{}, Response: operator.TailnetPeerIgnoreResult{}, Success: successApply200},

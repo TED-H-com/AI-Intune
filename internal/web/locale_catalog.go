@@ -1667,6 +1667,9 @@ var messages = map[string]message{
 	"apps.openclaw.summary":             {"The latest OpenClaw observation from each active device.", "使用中機器最近一次 OpenClaw 觀測。"},
 	"apps.openclaw.caption":             {"OpenClaw device observations", "OpenClaw 機器觀測"},
 	"apps.openclaw.empty":               {"The registry has no active devices.", "名冊上沒有未退場的機器。"},
+	"apps.openclaw.never_reported":      {"Never reported", "從未回報"},
+	"apps.openclaw.no_gateway":          {"No OpenClaw gateway found", "沒有找到 OpenClaw 閘道服務"},
+	"apps.openclaw.not_measured":        {"Agent does not measure OpenClaw", "這個 Agent 版本不量 OpenClaw"},
 	"apps.openclaw.detection":           {"Detection uses the version command, service start facts, running processes and health responses. The Hub pins the artifact digest when it creates the job.", "偵測規則：版本命令、服務啟動事實、執行中程序與健康檢查回應；產出物摘要由 Hub 開單時釘住。"},
 
 	"apps.store.heading":             {"Standard Store", "標準 Store"},

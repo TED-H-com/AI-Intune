@@ -26,7 +26,7 @@
 {{range $a.OpenClaw}}
 <tr>
   <th scope="row"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></th>
-  <td>{{with .Version}}{{.}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
+  <td>{{with .Version}}{{.}}{{else}}{{$t.T .VersionMissing}}{{end}}</td>
   <td>{{if .ReleaseKnown}}{{if .ManagedRelease}}{{$t.T "apps.yes"}}{{else}}{{$t.T "apps.no"}}{{end}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
   <td class="mono">{{with .NodeVersion}}{{.}}{{else}}{{$t.T "apps.unknown"}}{{end}}</td>
   <td>{{if .SucceededJobID}}<a href="/jobs/{{.SucceededJobID}}">{{.SucceededJobAt.Local.Format "2006-01-02 15:04"}} · {{short .SucceededJobID 8}}</a>{{else}}{{$t.T "apps.none"}}{{end}}</td>
