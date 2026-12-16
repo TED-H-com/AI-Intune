@@ -37,8 +37,15 @@ const (
 	// AI-Intune's Hermes image before it deletes hermes.env, and it keeps the
 	// user's Hermes data. An older Agent refuses a Hermes removal, so the Hub
 	// sends it none and says the Agent is too old.
-	PackageRemovalHermesCapability  = "package_removal_hermes_v1"
-	PackageRemovalSpecSchemaVersion = 1
+	PackageRemovalHermesCapability = "package_removal_hermes_v1"
+	// PackageRemovalOpenClawHandBackCapability says the Agent can also hand
+	// OpenClaw back to a user's own openclaw-gateway.service: it takes out
+	// AI-Intune's drop-in, restarts the unit on the user's own OpenClaw if it
+	// was running and puts the drop-in back if that does not answer, before
+	// it deletes the folder. An older Agent refuses such a removal, so the
+	// Hub sends it none and says the Agent is too old.
+	PackageRemovalOpenClawHandBackCapability = "package_removal_openclaw_handback_v1"
+	PackageRemovalSpecSchemaVersion          = 1
 
 	// PackageRemovalTimeoutSeconds is the execution timeout of a removal job.
 	// Removing a directory tree is local and quick; the bound only keeps a
@@ -100,6 +107,12 @@ func IsManagedOpenClawUnit(body []byte) bool {
 	}
 	return false
 }
+
+// OpenClawReleaseDropIn is the drop-in the OpenClaw job writes next to
+// openclaw-gateway.service, in ~/.config/systemd/user, to start AI-Intune's
+// release instead of the unit's own ExecStart. "zz-" sorts it after every
+// other drop-in, so it wins.
+const OpenClawReleaseDropIn = "zz-clawctl-release.conf"
 
 // HermesImagePrefix starts every image reference a Hermes job loads; the
 // release follows it.

@@ -31,7 +31,7 @@ const (
 	openClawUnit = "openclaw-gateway.service"
 	// ⚠ drop-in 不分目錄、一律按檔名字典序套用；機隊現有的 override.conf／proxy.conf
 	// 都排在 "90-" 後面，哪天有人在裡面加 ExecStart 我們就會安靜地輸。"zz-" 保證最後。
-	openClawDropIn           = "zz-clawctl-release.conf"
+	openClawDropIn           = model.OpenClawReleaseDropIn
 	maxExecOutput            = 4 << 10
 	maxOpenClawArtifactBytes = int64(1 << 30)
 )

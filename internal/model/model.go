@@ -151,6 +151,13 @@ type Checkin struct {
 	// image, then delete hermes.env, keeping the user's Hermes data. Omission
 	// means unsupported, even when PackageRemovalV1 is set.
 	PackageRemovalHermesV1 bool `json:"package_removal_hermes_v1,omitempty"`
+	// PackageRemovalOpenClawHandBackV1 says this process can also hand
+	// OpenClaw back to a user's own openclaw-gateway.service: take out
+	// AI-Intune's drop-in, restart the unit on the user's own OpenClaw and
+	// check it answers, put the drop-in back if it does not, then delete the
+	// folder. Omission means unsupported, even when PackageRemovalOpenClawV1
+	// is set.
+	PackageRemovalOpenClawHandBackV1 bool `json:"package_removal_openclaw_handback_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.
@@ -922,6 +929,17 @@ type OpenClawInstall struct {
 	NRestarts     *int       `json:"n_restarts,omitempty"`
 	ActiveEnterAt *time.Time `json:"active_enter_at,omitempty"`
 	MainPID       int        `json:"main_pid,omitempty"`
+
+	// How a unit of the user's own (UnitFound and not UnitManaged) starts
+	// OpenClaw without AI-Intune's release drop-in: the command its unit
+	// file and the user's own drop-ins give, the Node and the OpenClaw it
+	// names and that OpenClaw's version. OwnReason says why it could not be
+	// read. An Agent that predates these fields reports none of them.
+	OwnExecStart  string `json:"own_exec_start,omitempty"`
+	OwnNodePath   string `json:"own_node_path,omitempty"`
+	OwnRunningDir string `json:"own_running_dir,omitempty"`
+	OwnVersion    string `json:"own_version,omitempty"`
+	OwnReason     string `json:"own_reason,omitempty"`
 
 	// 從 ExecStart 拆出的 gateway 執行座標。
 	NodePath    string   `json:"node_path,omitempty"`

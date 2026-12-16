@@ -23,9 +23,10 @@ import (
 // stopBATServerService), and its token and data, which live in the managed
 // root, go with it. The Node runtime is removed only while no user service
 // runs on it (see userServiceOnManagedNode); otherwise nothing changes.
-// OpenClaw is removed only where it runs on the installer's unit, which is
-// stopped and disabled and loses AI-Intune's drop-in first (see
-// prepareOpenClawRemoval); ~/.openclaw stays. Hermes Agent has no managed
+// OpenClaw on the installer's unit is stopped and disabled and loses
+// AI-Intune's drop-in first; on the user's own unit it is handed back to the
+// user's own start command, restarted if it was running, and must answer on
+// its port (see prepareOpenClawRemoval); ~/.openclaw stays. Hermes Agent has no managed
 // root: what AI-Intune keeps for it is ~/.config/clawctl/hermes.env, which is
 // deleted only after its unit is stopped and disabled and its image deleted
 // (see prepareHermesRemoval); the user's Hermes data stays.
@@ -44,6 +45,9 @@ type packageRemovalExecutor struct {
 	// run starts programs for Hermes Agent, whose image is asked about and
 	// deleted through `systemd-run --user ... podman`. Nil runs the real one.
 	run execRunFunc
+	// handBack asks a restarted OpenClaw on the user's own unit whether it
+	// answers. A nil httpGet asks the real 127.0.0.1.
+	handBack openClawHandBack
 }
 
 func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
@@ -64,6 +68,9 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 		now = e.now
 	}
 	root := managedinstall.Root(e.home, spec.PackageID)
+	// prior holds evidence of steps taken before the folder is deleted (an
+	// OpenClaw hand-back); it goes ahead of the removal's own row.
+	var prior []model.JobVerificationRequest
 	evidence := model.JobVerificationRequest{
 		RuleID:  model.PackageRemovalVerificationRuleID,
 		Command: model.PackageRemovalVerificationCommand(root),
@@ -97,15 +104,21 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 		if systemctl == nil {
 			systemctl = realSystemctl
 		}
-		if err := prepareOpenClawRemoval(ctx, e.home, spec.TargetOS, systemctl); err != nil {
+		handBack := e.handBack
+		if handBack.httpGet == nil {
+			handBack = defaultOpenClawHandBack(now)
+		}
+		extra, err := prepareOpenClawRemoval(ctx, e.home, spec.TargetOS, systemctl, handBack)
+		if err != nil {
 			var rejected *rejectError
 			if errors.As(err, &rejected) {
 				return nil, err
 			}
 			evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
 			evidence.VerifiedAt = now().UTC()
-			return []model.JobVerificationRequest{evidence}, nil
+			return append(extra, evidence), nil
 		}
+		prior = extra
 	}
 	if spec.PackageID == agentadapter.ExecutorKindHermes {
 		systemctl, run := e.systemctl, e.run
@@ -128,7 +141,7 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 	if _, err := managedinstall.Remove(e.home, spec.PackageID, spec.TargetOS); err != nil {
 		evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
 		evidence.VerifiedAt = now().UTC()
-		return []model.JobVerificationRequest{evidence}, nil
+		return append(prior, evidence), nil
 	}
 	measured := managedinstall.Inspect(e.home, spec.PackageID, spec.TargetOS)
 	evidence.VerifiedAt = now().UTC()
@@ -140,7 +153,7 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 	default:
 		evidence.StdoutExcerpt, evidence.Passed = model.PackageRemovalVerificationStdout, true
 	}
-	return []model.JobVerificationRequest{evidence}, nil
+	return append(prior, evidence), nil
 }
 
 // gate accepts only the v1 spec for a package this Agent can remove here,

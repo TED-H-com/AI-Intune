@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,7 +85,8 @@ const (
 	PackageRemovalRefusedInstalledElsewhere PackageRemovalRefusal = "installed_elsewhere"
 	// PackageRemovalRefusedOwnService: AI-Intune's copy runs from a service
 	// of the user's own (OpenClaw on the user's own openclaw-gateway.service),
-	// and handing it back to that service is not built yet.
+	// and the Agent could not read how that service starts OpenClaw without
+	// AI-Intune's drop-in, so it cannot hand OpenClaw back to it.
 	PackageRemovalRefusedOwnService PackageRemovalRefusal = "own_service"
 )
 
@@ -120,6 +122,19 @@ type PackageRemovalDevice struct {
 	OS string `json:"os,omitempty"`
 	// Release is the release AI-Intune's copy runs, when there is one.
 	Release string `json:"release,omitempty"`
+	// HandBack is true when the removal hands the app back to the user's
+	// own service at Path (OpenClaw on the user's own
+	// openclaw-gateway.service). OwnVersion and OwnNode are the version of
+	// the user's own copy and the Node it runs on; HandBackCaveat is
+	// "own_version_older" or "version_order_unknown" when the user's own
+	// version is older than Release or cannot be compared with it.
+	HandBack       bool   `json:"hand_back,omitempty"`
+	OwnVersion     string `json:"own_version,omitempty"`
+	OwnNode        string `json:"own_node,omitempty"`
+	HandBackCaveat string `json:"hand_back_caveat,omitempty"`
+	// OwnReason is why the Agent could not read how the user's own service
+	// starts the app, for the own_service refusal.
+	OwnReason string `json:"own_reason,omitempty"`
 	// MeasuredAt is when the Hub received the managed-root measurement the
 	// decision used.
 	MeasuredAt *time.Time `json:"measured_at,omitempty"`
@@ -190,8 +205,11 @@ type packageRemovalFacts struct {
 	ManagedReceivedAt      time.Time
 	Tool                   *model.CLITool
 	// OwnService is the user's own unit file that AI-Intune's copy runs
-	// from (OpenClaw only), or "".
-	OwnService string
+	// from (OpenClaw only), or "". OwnVersion, OwnNode and OwnReason are what
+	// the Agent read of how that unit starts OpenClaw without AI-Intune's
+	// drop-in; HandBack is the Agent's capability to hand OpenClaw back.
+	OwnService, OwnVersion, OwnNode, OwnReason string
+	HandBack                                   bool
 }
 
 // evaluatePackageRemoval decides one device. It is a pure function of the
@@ -261,9 +279,27 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 	}
 	if f.OwnService != "" {
 		d.Path = f.OwnService
-		return refuse(PackageRemovalRefusedOwnService, fmt.Sprintf(
-			"%s on this device runs from a service of your own (%s), and AI-Intune cannot hand %s back to it yet, so %s stays.",
-			title, f.OwnService, title, title))
+		switch {
+		case !f.HandBack:
+			return refuse(PackageRemovalRefusedAgentTooOld, fmt.Sprintf(
+				"This device's Agent is too old to hand %s back to a service of your own (%s). Update the Agent first.",
+				title, f.OwnService))
+		case f.OwnReason != "":
+			d.OwnReason = f.OwnReason
+			return refuse(PackageRemovalRefusedOwnService, fmt.Sprintf(
+				"%s on this device runs from a service of your own (%s), and AI-Intune could not read how that service "+
+					"starts %s without AI-Intune's drop-in: %s. %s stays. To hand it back yourself, delete %s from the "+
+					"service's drop-in folder, run systemctl --user daemon-reload and restart the service.",
+				title, f.OwnService, title, f.OwnReason, title, model.OpenClawReleaseDropIn))
+		case f.OwnVersion == "" || f.OwnNode == "":
+			return refuse(PackageRemovalRefusedNotMeasured, fmt.Sprintf(
+				"The Agent has not yet reported how your own service starts %s. Wait for its next report.", title))
+		}
+		d.Outcome, d.Release, d.HandBack = PackageRemovalRemove, f.Managed.Current, true
+		d.OwnVersion, d.OwnNode = f.OwnVersion, f.OwnNode
+		d.HandBackCaveat = handBackCaveat(f.OwnVersion, f.Managed.Current)
+		d.Detail = OpenClawHandBackSentence(f.OwnVersion, f.OwnNode, f.Managed.Current, d.HandBackCaveat)
+		return d
 	}
 	d.Outcome, d.Release = PackageRemovalRemove, f.Managed.Current
 	d.Detail = fmt.Sprintf("AI-Intune removes its copy of %s. Sign-in state, tokens and settings stay.", title)
@@ -316,6 +352,76 @@ func PackageRemovalEffect(packageID string) string {
 // service stays, stopped and disabled, and the user's own data stays.
 const OpenClawRemovalSentence = "AI-Intune stops OpenClaw, takes it out of systemd and deletes its copy, " +
 	"including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and OpenClaw does not run again until it is installed again."
+
+// Caveats on handing OpenClaw back to the user's own install.
+const (
+	HandBackCaveatOwnVersionOlder     = "own_version_older"
+	HandBackCaveatVersionOrderUnknown = "version_order_unknown"
+)
+
+// OpenClawHandBackSentence says what removing OpenClaw does where it runs
+// from the user's own openclaw-gateway.service: the unit goes back to the
+// user's own OpenClaw, and AI-Intune's release and drop-in go.
+func OpenClawHandBackSentence(ownVersion, ownNode, release, caveat string) string {
+	what := "its own copy"
+	if release != "" {
+		what = "its release " + release
+	}
+	s := fmt.Sprintf("AI-Intune hands OpenClaw back to your own install (version %s on %s) and deletes %s and its drop-in. "+
+		"Your configuration and data in ~/.openclaw stay, including gateway.mode=local.", ownVersion, ownNode, what)
+	switch caveat {
+	case HandBackCaveatOwnVersionOlder:
+		s += " Your own version is older than AI-Intune's release, which may have changed this data."
+	case HandBackCaveatVersionOrderUnknown:
+		s += " AI-Intune cannot tell whether your own version is older than its release."
+	default:
+		return s
+	}
+	return s + " If OpenClaw is running and your own version does not start, AI-Intune puts its release back and deletes nothing."
+}
+
+// handBackCaveat compares the user's own OpenClaw version with AI-Intune's
+// release. Versions are dotted numbers (2026.6.10); anything else, or a
+// release the Agent did not name, cannot be compared.
+func handBackCaveat(own, release string) string {
+	a, aok := dottedVersion(own)
+	b, bok := dottedVersion(release)
+	if !aok || !bok {
+		return HandBackCaveatVersionOrderUnknown
+	}
+	for i := 0; i < len(a) || i < len(b); i++ {
+		var x, y int
+		if i < len(a) {
+			x = a[i]
+		}
+		if i < len(b) {
+			y = b[i]
+		}
+		if x != y {
+			if x < y {
+				return HandBackCaveatOwnVersionOlder
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+func dottedVersion(v string) ([]int, bool) {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if v == "" {
+		return nil, false
+	}
+	var parts []int
+	for _, segment := range strings.Split(v, ".") {
+		n, err := strconv.Atoi(segment)
+		if err != nil || n < 0 || strconv.Itoa(n) != segment {
+			return nil, false
+		}
+		parts = append(parts, n)
+	}
+	return parts, true
+}
 
 // HermesRemovalSentence says what removing Hermes Agent does. What AI-Intune
 // keeps for it is its settings file and its image; the data the user set up
@@ -577,8 +683,24 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 		f.Managed, f.ManagedReceivedAt = &m, parseTime(receivedAt)
 	}
 	if contract.PackageID == agentadapter.ExecutorKindOpenClaw {
-		if f.OwnService, err = openClawOwnService(q, machineID); err != nil {
+		own, err := openClawOwnService(q, machineID)
+		if err != nil {
 			return f, err
+		}
+		if own != nil {
+			f.OwnService, f.OwnVersion, f.OwnNode, f.OwnReason = own.UnitPath, own.OwnVersion, own.OwnNodePath, own.OwnReason
+		}
+		if f.OwnService != "" && f.CheckedIn {
+			var handBack sql.NullInt64
+			err := q.QueryRow(`SELECT cap.supported FROM machine_checkins c
+			  JOIN machine_job_capabilities cap
+			    ON cap.machine_id=c.machine_id AND cap.sent_at=c.sent_at AND cap.capability=?
+			 WHERE c.machine_id=? ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`,
+				model.PackageRemovalOpenClawHandBackCapability, machineID).Scan(&handBack)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return f, fmt.Errorf("store: read OpenClaw hand-back capability: %w", err)
+			}
+			f.HandBack = handBack.Valid && handBack.Int64 == 1
 		}
 	}
 	// An openclaw command on the PATH is a CLI the user installed; AI-Intune's
@@ -634,31 +756,31 @@ func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (strin
 	return "", nil
 }
 
-// openClawOwnService returns the unit file of the user's own
-// openclaw-gateway.service when the latest OpenClaw measurement found one,
-// and "" when the unit is the one the Agent installer wrote, is missing, or
-// was not measured. AI-Intune's OpenClaw on the user's own unit replaced that
-// unit's ExecStart with a drop-in; removing it means handing OpenClaw back,
-// which is a separate step. The Agent checks the unit again before it
+// openClawOwnService returns the latest OpenClaw measurement's install facts
+// when they found the user's own openclaw-gateway.service, and nil when the
+// unit is the one the Agent installer wrote, is missing, or was not measured.
+// AI-Intune's OpenClaw on the user's own unit replaced that unit's ExecStart
+// with a drop-in; removing it hands OpenClaw back to the unit's own command,
+// which the measurement read. The Agent reads the unit again before it
 // changes anything.
-func openClawOwnService(q packageRemovalQueryer, machineID string) (string, error) {
+func openClawOwnService(q packageRemovalQueryer, machineID string) (*model.OpenClawInstall, error) {
 	var payload string
 	err := q.QueryRow(`SELECT payload FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`,
 		machineID, KindOpenClaw, KindOpenClaw).Scan(&payload)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return "", nil
+		return nil, nil
 	case err != nil:
-		return "", fmt.Errorf("store: read OpenClaw measurement: %w", err)
+		return nil, fmt.Errorf("store: read OpenClaw measurement: %w", err)
 	}
 	var oc model.OpenClaw
 	if json.Unmarshal([]byte(payload), &oc) != nil || oc.Install == nil {
-		return "", nil
+		return nil, nil
 	}
 	if oc.Install.UnitFound && !oc.Install.UnitManaged && oc.Install.UnitPath != "" {
-		return oc.Install.UnitPath, nil
+		return oc.Install, nil
 	}
-	return "", nil
+	return nil, nil
 }
 
 // packageNeededBy returns the ID of a package assigned to the device whose

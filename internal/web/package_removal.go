@@ -123,6 +123,9 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 		case store.PackageRemovalEffectNodeRuntime:
 			return localized("packages.removal.sentence.remove_node_runtime")
 		case store.PackageRemovalEffectOpenClaw:
+			if d.HandBack {
+				return openClawHandBackSentence(d)
+			}
 			return localized("packages.removal.sentence.remove_openclaw")
 		case store.PackageRemovalEffectHermes:
 			return localized("packages.removal.sentence.remove_hermes")
@@ -158,10 +161,18 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 	case store.PackageRemovalRefusedJobsDisabled:
 		return localized("packages.removal.refusal.jobs_disabled")
 	case store.PackageRemovalRefusedAgentTooOld:
+		if d.Path != "" {
+			// The Agent can remove the app but not hand it back to the
+			// user's own service at Path.
+			return localized("packages.removal.refusal.agent_too_old_handback", title, d.Path)
+		}
 		return localized("packages.removal.refusal.agent_too_old", title)
 	case store.PackageRemovalRefusedJobPending:
 		return localized("packages.removal.refusal.job_pending", title)
 	case store.PackageRemovalRefusedNotMeasured:
+		if d.Path != "" {
+			return localized("packages.removal.refusal.own_not_measured", title)
+		}
 		return localized("packages.removal.refusal.not_measured")
 	case store.PackageRemovalRefusedMeasurementFailed:
 		// The Agent's own error text stays as the Agent wrote it.
@@ -172,7 +183,8 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 		}
 		return localized("packages.removal.refusal.installed_elsewhere", title, d.Path)
 	case store.PackageRemovalRefusedOwnService:
-		return localized("packages.removal.refusal.own_service", title, d.Path, title, title)
+		// The Agent's reason stays as the Agent wrote it.
+		return localized("packages.removal.refusal.own_service", title, d.Path, title, d.OwnReason, title)
 	}
 	return localized("packages.removal.refusal.other", d.Detail)
 }
@@ -189,6 +201,24 @@ func osFamilyText(family string) any {
 		return localized("apps.os.windows")
 	}
 	return family
+}
+
+// openClawHandBackSentence says what handing OpenClaw back to the user's own
+// service does, with both versions and, where it applies, that the user's own
+// version is older or cannot be compared.
+func openClawHandBackSentence(d operator.PackageRemovalDevice) localizedText {
+	sentence := localized("packages.removal.sentence.handback_openclaw_own_copy", d.OwnVersion, d.OwnNode)
+	if d.Release != "" {
+		sentence = localized("packages.removal.sentence.handback_openclaw", d.OwnVersion, d.OwnNode, d.Release)
+	}
+	switch d.HandBackCaveat {
+	case store.HandBackCaveatOwnVersionOlder:
+		return localized("packages.removal.sentence.with_caveat", sentence, localized("packages.removal.sentence.handback_older"))
+	case store.HandBackCaveatVersionOrderUnknown:
+		return localized("packages.removal.sentence.with_caveat", sentence,
+			localized("packages.removal.sentence.handback_order_unknown"))
+	}
+	return sentence
 }
 
 // measurementError is the Agent's own error inside the store's sentence.
