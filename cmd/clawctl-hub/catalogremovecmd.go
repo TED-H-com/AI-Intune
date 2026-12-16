@@ -26,6 +26,7 @@ func runCatalogRemove(ctx context.Context, argv []string, out, errOut io.Writer,
 		fmt.Fprintln(errOut, "  Removes only the copy AI-Intune installed. Sign-in state, tokens and settings stay.")
 		fmt.Fprintln(errOut, "  BAT Server: its service is stopped and disabled first, and the token and data in its folder go with it.")
 		fmt.Fprintln(errOut, "  Node runtime: kept while OpenClaw, or any user service, still runs on AI-Intune's Node.")
+		fmt.Fprintln(errOut, "  OpenClaw: only when it runs from the installer's unit; it is stopped first and ~/.openclaw stays. A unit of your own keeps it.")
 		fmt.Fprintln(errOut, "  The removal is done when the device's next measurement no longer finds the copy; `report install` shows it.")
 		fs.PrintDefaults()
 	}

@@ -201,7 +201,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"A": true, "B": true, "Z": true, "v": true, "ms": true, "KiB": true,
 	"AI-Intune": true, "Agent": true, "Antigravity": true, "Claude": true, "Code": true, "Codex": true,
 	"Grok": true, "Hermes": true, "Hub": true, "OpenClaw": true, "Server": true, "Store": true,
-	"bat-server": true, "clawctl": true, "clawctl-agent": true, "hub": true,
+	"bat-server": true, "clawctl": true, "clawctl-agent": true, "hub": true, "openclaw": true,
 	"Canary": true, "canary": true, "Stable": true, "stable": true,
 	"Cloudflare": true, "OAuth": true, "SQLite": true, "Tunnel": true, "Tailscale": true, "Tailnet": true, "tailnet": true, "Telegram": true,
 	"Linux": true, "macOS": true, "Windows": true, "Node": true, "node": true, "npm": true,

@@ -905,12 +905,12 @@ type OpenClaw struct {
 // 就另帶 Measured 或使用指標。把零值當答案會讓舊 agent 看起來像真的量到 0。
 type OpenClawInstall struct {
 	// unit：systemctl --user show openclaw-gateway.service。
-	UnitFound     bool       `json:"unit_found"`
-	UnitReason    string     `json:"unit_reason,omitempty"`
-	UnitPath      string     `json:"unit_path,omitempty"`
+	UnitFound  bool   `json:"unit_found"`
+	UnitReason string `json:"unit_reason,omitempty"`
+	UnitPath   string `json:"unit_path,omitempty"`
 	// UnitManaged: the unit file at UnitPath is the one the Agent installer
 	// wrote (IsManagedOpenClawUnit), not one the user wrote.
-	UnitManaged bool `json:"unit_managed,omitempty"`
+	UnitManaged   bool       `json:"unit_managed,omitempty"`
 	DropInPaths   []string   `json:"drop_in_paths,omitempty"`
 	ExecStart     string     `json:"exec_start,omitempty"`
 	KillMode      string     `json:"kill_mode,omitempty"`

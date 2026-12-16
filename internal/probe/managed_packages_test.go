@@ -21,7 +21,7 @@ func TestManagedPackagesMeasuresEveryRemovablePackage(t *testing.T) {
 		}
 		present[m.PackageID] = m.Present
 	}
-	want := map[string]bool{"claude-code": false, "codex": true, "grok": false, "antigravity": false, "bat-server": false, "node-runtime": false}
+	want := map[string]bool{"claude-code": false, "codex": true, "grok": false, "antigravity": false, "bat-server": false, "node-runtime": false, "openclaw": false}
 	if len(present) != len(want) {
 		t.Fatalf("measured %v; want %v", present, want)
 	}
