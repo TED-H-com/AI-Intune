@@ -24,7 +24,13 @@ const (
 	// remove it on this OS.
 	removalPackage = "grok"
 	removalRelease = "0.0.0-acceptance"
-	reviewLimit    = 2 * time.Minute
+	// nodeRemovalPackage is laid out too, with a program set up outside
+	// AI-Intune that starts from it, so the run proves the Agent keeps the
+	// Node runtime while something starts from it and removes it after.
+	nodeRemovalPackage = agentadapter.ExecutorKindNodeRuntime
+	// nodeStartupName is the name every form of that program carries.
+	nodeStartupName = "acceptance-node-bot"
+	reviewLimit     = 2 * time.Minute
 	// The Agent asks for jobs every 30 seconds.
 	removalJobLimit = 3 * time.Minute
 )
@@ -36,13 +42,19 @@ func removalRuns(opts options) bool {
 	return !opts.keyed && !opts.windowsInstaller && agentadapter.RemovalSupported(removalPackage, runtime.GOOS)
 }
 
-// seedManagedCLI lays the package out under home the way the Agent installs
-// it: one release with its artifact marker, a read-only program in a
-// read-only bin directory, and current naming the release. current is a
-// link on Linux and macOS; on Windows, where the Agent makes no links, it is
-// a private file holding releases\<version>. It returns the managed root.
+// seedManagedCLI lays the AI CLI out under home the way the Agent installs
+// it. It returns the managed root.
 func seedManagedCLI(home string) (string, error) {
-	root := managedinstall.Root(home, removalPackage)
+	return seedManaged(home, removalPackage, removalPackage)
+}
+
+// seedManaged lays packageID out under home the way the Agent installs it:
+// one release with its artifact marker, a read-only program in a read-only
+// bin directory, and current naming the release. current is a link on Linux
+// and macOS; on Windows, where the Agent makes no links, it is a private
+// file holding releases\<version>. It returns the managed root.
+func seedManaged(home, packageID, program string) (string, error) {
+	root := managedinstall.Root(home, packageID)
 	release := filepath.Join(root, "releases", removalRelease)
 	bin := filepath.Join(release, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
@@ -53,7 +65,6 @@ func seedManagedCLI(home string) (string, error) {
 	}
 	// On Windows a file written without write permission carries the
 	// read-only attribute, which the removal has to clear.
-	program := removalPackage
 	if runtime.GOOS == "windows" {
 		program += ".exe"
 	}
@@ -93,8 +104,8 @@ type removalPreview struct {
 // waitReview reads the removal review for the machine until its one device
 // has the wanted outcome. A refusal other than waiting for the Agent's next
 // report fails at once with the Hub's sentence.
-func (c *hubClient) waitReview(machineID, want string, agent *process) (removalPreview, error) {
-	path := "/v1/operator/packages/" + removalPackage + "/removal-preview"
+func (c *hubClient) waitReview(machineID, packageID, want string, agent *process) (removalPreview, error) {
+	path := "/v1/operator/packages/" + packageID + "/removal-preview"
 	request := map[string]string{"scope_type": "machine", "scope_id": machineID}
 	deadline := time.Now().Add(reviewLimit)
 	last := "no review"
@@ -129,18 +140,55 @@ func (c *hubClient) waitReview(machineID, want string, agent *process) (removalP
 // for the Agent's job, find the folder gone, and read the Agent's next report
 // as already absent. It returns what it proved.
 func (c *hubClient) removeManagedCLI(machineID, root string, agent *process) (string, error) {
-	review, err := c.waitReview(machineID, "remove", agent)
+	jobID, title, err := c.removeAndWait(machineID, removalPackage, root, agent)
 	if err != nil {
 		return "", err
 	}
+	return fmt.Sprintf("%s release %s removed by job %s; the Agent's next report reads it absent",
+		title, removalRelease, jobID), nil
+}
+
+// removeAndWait reviews and applies a removal of packageID, waits for the
+// job to succeed, checks root is gone and that the Agent's next report reads
+// it absent. It returns the job and the package's title.
+func (c *hubClient) removeAndWait(machineID, packageID, root string, agent *process) (string, string, error) {
+	jobID, title, err := c.applyRemoval(machineID, packageID, agent)
+	if err != nil {
+		return "", "", err
+	}
+	state, err := c.waitJob(jobID, agent)
+	if err != nil {
+		return "", "", err
+	}
+	if state != "succeeded" {
+		return "", "", fmt.Errorf("removal job %s ended %s%s", jobID, state, c.jobOutcome(jobID))
+	}
+	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+		return "", "", fmt.Errorf("removal job %s succeeded but %s is still there (%v)", jobID, root, err)
+	}
+	step("removal", "job succeeded; the managed folder is gone")
+
+	if _, err := c.waitReview(machineID, packageID, "already_absent", agent); err != nil {
+		return "", "", fmt.Errorf("after the removal: %w", err)
+	}
+	return jobID, title, nil
+}
+
+// applyRemoval waits for the review of packageID to offer the seeded
+// release, then applies it with the review's digest and returns the job.
+func (c *hubClient) applyRemoval(machineID, packageID string, agent *process) (string, string, error) {
+	review, err := c.waitReview(machineID, packageID, "remove", agent)
+	if err != nil {
+		return "", "", err
+	}
 	if got := review.Devices[0].Release; got != removalRelease {
-		return "", fmt.Errorf("removal review names release %q, want %q", got, removalRelease)
+		return "", "", fmt.Errorf("removal review names release %q, want %q", got, removalRelease)
 	}
 	step("review", review.PackageTitle+": "+review.Devices[0].Detail)
 
 	key := make([]byte, 16)
 	if _, err := rand.Read(key); err != nil {
-		return "", err
+		return "", "", err
 	}
 	var applied struct {
 		Devices []struct {
@@ -153,34 +201,100 @@ func (c *hubClient) removeManagedCLI(machineID, root string, agent *process) (st
 		"preview_digest": review.PreviewDigest, "reason": "CI acceptance removal",
 	}
 	header := map[string]string{"Idempotency-Key": "acceptance-removal-" + hex.EncodeToString(key)}
-	path := "/v1/operator/packages/" + removalPackage + "/removals"
+	path := "/v1/operator/packages/" + packageID + "/removals"
 	if err := c.postJSON(path, header, request, &applied, http.StatusCreated); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if len(applied.Devices) != 1 || applied.Devices[0].Outcome != "remove" || applied.Devices[0].JobID == "" {
-		return "", fmt.Errorf("removal apply created no job: %+v", applied.Devices)
+		return "", "", fmt.Errorf("removal apply created no job: %+v", applied.Devices)
 	}
 	jobID := applied.Devices[0].JobID
-	step("removal", "job "+jobID)
+	step("removal", review.PackageTitle+" job "+jobID)
+	return jobID, review.PackageTitle, nil
+}
 
-	state, err := c.waitJob(jobID, agent)
+// seedNodeRuntime lays the Node runtime out under home and sets up a
+// program that starts from it, the way a user might by hand: a user service
+// on Linux, a LaunchAgent on macOS, a script in the Startup folder on
+// Windows. It returns the managed root and the startup file.
+func seedNodeRuntime(home string) (root, startup string, err error) {
+	if root, err = seedManaged(home, nodeRemovalPackage, "node"); err != nil {
+		return "", "", err
+	}
+	node := filepath.Join(root, "releases", removalRelease, "bin", "node")
+	var body string
+	switch runtime.GOOS {
+	case "linux":
+		startup = filepath.Join(home, ".config", "systemd", "user", nodeStartupName+".service")
+		body = "[Unit]\nDescription=Acceptance bot on AI-Intune's Node\n\n[Service]\nExecStart=" + node + " /srv/bot.js\n"
+	case "darwin":
+		startup = filepath.Join(home, "Library", "LaunchAgents", "com.example."+nodeStartupName+".plist")
+		body = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.` + nodeStartupName + `</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>` + node + `</string>
+    <string>/srv/bot.js</string>
+  </array>
+</dict>
+</plist>
+`
+	case "windows":
+		startup = filepath.Join(home, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
+			nodeStartupName+".cmd")
+		body = "@\"" + node + ".exe\" C:\\bot\\index.js\r\n"
+	default:
+		return "", "", fmt.Errorf("no startup entry for %s", runtime.GOOS)
+	}
+	if err := os.MkdirAll(filepath.Dir(startup), 0o755); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(startup, []byte(body), 0o644); err != nil {
+		return "", "", err
+	}
+	return root, startup, nil
+}
+
+// removeNodeRuntime proves the Agent keeps the Node runtime while a program
+// set up outside AI-Intune starts from it: the first removal is turned down
+// with that program's name and the folder stays. With the program's startup
+// file deleted, the removal is sent again and the folder goes.
+func (c *hubClient) removeNodeRuntime(machineID, root, startup string, agent *process) (string, error) {
+	kept, title, err := c.applyRemoval(machineID, nodeRemovalPackage, agent)
 	if err != nil {
 		return "", err
 	}
-	if state != "succeeded" {
-		return "", fmt.Errorf("removal job %s ended %s%s", jobID, state, c.jobOutcome(jobID))
-	}
-	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("removal job %s succeeded but %s is still there (%v)", jobID, root, err)
-	}
-	step("removal", "job succeeded; the managed folder is gone")
-
-	after, err := c.waitReview(machineID, "already_absent", agent)
+	state, err := c.waitJob(kept, agent)
 	if err != nil {
-		return "", fmt.Errorf("after the removal: %w", err)
+		return "", err
 	}
-	return fmt.Sprintf("%s release %s removed by job %s; the Agent's next report reads it absent",
-		after.PackageTitle, removalRelease, jobID), nil
+	reason := c.jobOutcome(kept)
+	if state != "rejected" {
+		return "", fmt.Errorf("removal job %s ended %s%s, want it turned down while %s starts from %s",
+			kept, state, reason, filepath.Base(startup), title)
+	}
+	if !strings.Contains(reason, nodeStartupName) || !strings.Contains(reason, "Node runtime was not removed") {
+		return "", fmt.Errorf("removal job %s was turned down for another reason%s", kept, reason)
+	}
+	if _, err := os.Stat(filepath.Join(root, "releases", removalRelease, managedinstall.ArtifactMarker)); err != nil {
+		return "", fmt.Errorf("removal job %s was turned down but the Node runtime was touched: %v", kept, err)
+	}
+	step("removal", "job turned down, the folder stays"+reason)
+
+	if err := os.Remove(startup); err != nil {
+		return "", err
+	}
+	step("seed", "deleted "+startup)
+	removed, _, err := c.removeAndWait(machineID, nodeRemovalPackage, root, agent)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s kept by job %s while %s started from it, then removed by job %s; "+
+		"the Agent's next report reads it absent", title, kept, filepath.Base(startup), removed), nil
 }
 
 // waitJob reads the job until it reaches a terminal state.

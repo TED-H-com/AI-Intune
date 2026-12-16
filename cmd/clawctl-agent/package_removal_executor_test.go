@@ -144,7 +144,7 @@ func TestPackageRemovalAdvertisedOnlyWhereSupported(t *testing.T) {
 
 // A Mac removes the AI CLIs AI-Intune installed the same way Linux does:
 // the managed root goes and the sign-in state beside it stays. The services
-// (BAT Server, OpenClaw, Hermes) and the Node runtime stay Linux only.
+// (BAT Server, OpenClaw, Hermes) stay Linux only.
 func TestPackageRemovalExecutorRemovesAICLIsOnMacOS(t *testing.T) {
 	for _, id := range []string{"claude-code", "codex", "grok", "antigravity"} {
 		t.Run(id, func(t *testing.T) {
@@ -182,7 +182,9 @@ func TestPackageRemovalExecutorRemovesAICLIsOnMacOS(t *testing.T) {
 			}
 		})
 	}
-	for _, id := range []string{"node-runtime", "openclaw", "hermes-agent", "bat-server"} {
+	// The Node runtime is removable too (see node_runtime_startup_test.go);
+	// the services stay Linux only.
+	for _, id := range []string{"openclaw", "hermes-agent", "bat-server"} {
 		if agentadapter.RemovalSupported(id, "darwin") {
 			t.Errorf("%s is removable on macOS; its removal still needs systemd", id)
 		}
@@ -191,7 +193,7 @@ func TestPackageRemovalExecutorRemovesAICLIsOnMacOS(t *testing.T) {
 
 // Windows removes the AI CLIs as Linux and macOS do. Its current is the
 // pointer file the Agent writes there, not a link, and it goes with the
-// folder. The services and the Node runtime stay Linux only.
+// folder. The services stay Linux only.
 func TestPackageRemovalExecutorRemovesAICLIsOnWindows(t *testing.T) {
 	for _, id := range []string{"claude-code", "codex", "grok", "antigravity"} {
 		t.Run(id, func(t *testing.T) {
@@ -221,7 +223,9 @@ func TestPackageRemovalExecutorRemovesAICLIsOnWindows(t *testing.T) {
 			}
 		})
 	}
-	for _, id := range []string{"node-runtime", "openclaw", "hermes-agent", "bat-server"} {
+	// The Node runtime is removable too (see node_runtime_startup_test.go);
+	// the services stay Linux only.
+	for _, id := range []string{"openclaw", "hermes-agent", "bat-server"} {
 		if agentadapter.RemovalSupported(id, "windows") {
 			t.Errorf("%s is removable on Windows; its removal still needs systemd", id)
 		}

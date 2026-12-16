@@ -102,6 +102,8 @@ type evidence struct {
 	Scheduler []string
 	// Removal is what the package removal proved, where the run removes one.
 	Removal string
+	// NodeRemoval is what removing the Node runtime proved, where it runs.
+	NodeRemoval string
 	// Resources is the memory, load and boot id the Hub holds for the
 	// machine, checked against what this machine reports about itself.
 	Resources string
@@ -156,6 +158,9 @@ func main() {
 	if ev.Removal != "" {
 		lines = append(lines, "removal: "+ev.Removal)
 	}
+	if ev.NodeRemoval != "" {
+		lines = append(lines, "removal: "+ev.NodeRemoval)
+	}
 	for _, line := range lines {
 		fmt.Printf("acceptance %s: %s\n", platform, line)
 		annotate("notice", platform, line)
@@ -196,7 +201,7 @@ func run(opts options) (evidence, error) {
 	}
 	step("ticket", "machine "+machineID)
 
-	var verify, managedRoot string
+	var verify, managedRoot, nodeRoot, nodeStartup string
 	var daemon *process
 	if opts.keyed {
 		defer stopLaunchAgent(work)
@@ -210,6 +215,10 @@ func run(opts options) (evidence, error) {
 				return evidence{}, fmt.Errorf("lay out %s: %w", removalPackage, err)
 			}
 			step("seed", removalPackage+" release "+removalRelease+" as AI-Intune installs it")
+			if nodeRoot, nodeStartup, err = seedNodeRuntime(filepath.Join(work, "home")); err != nil {
+				return evidence{}, fmt.Errorf("lay out %s: %w", nodeRemovalPackage, err)
+			}
+			step("seed", nodeRemovalPackage+" release "+removalRelease+", and "+nodeStartup+" that starts from it")
 		}
 		verify, daemon, err = enrollAndStart(opts.agent, work, base, machineID, token)
 		if daemon != nil {
@@ -260,6 +269,14 @@ func run(opts options) (evidence, error) {
 				step("agent", line)
 			}
 			return ev, fmt.Errorf("removal: %w", err)
+		}
+	}
+	if nodeRoot != "" {
+		if ev.NodeRemoval, err = hc.removeNodeRuntime(machineID, nodeRoot, nodeStartup, daemon); err != nil {
+			for _, line := range logTail(filepath.Join(work, "agent.log"), 15) {
+				step("agent", line)
+			}
+			return ev, fmt.Errorf("Node runtime removal: %w", err)
 		}
 	}
 	return ev, nil

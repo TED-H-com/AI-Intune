@@ -87,6 +87,15 @@ removal, waits for the `package-removal` job to succeed, checks that the folder 
 reads "already absent" from the Agent's next report. The run prints a `removal:` line with the job ID. The
 `--windows-installer` run does not remove anything.
 
+The same run then removes the Node runtime. The driver lays out Node runtime release `0.0.0-acceptance` the same way,
+and a script in the Agent's Startup folder (`APPDATA` points into the Agent's home), `acceptance-node-bot.cmd`, that
+starts that release's `node.exe`. The first removal must be turned down with a reason that names `acceptance-node-bot`
+and says the Node runtime was not removed, and the folder must still be there. On the way the Agent also reads the
+runner's `Run` and `RunOnce` values and lists its scheduled tasks through Windows PowerShell, so the run proves those
+reads work on a real Windows machine. The driver then deletes the script, sends the removal again, and waits for the
+job to succeed, the folder to go and the review to read "already absent". The run prints a second `removal:` line with
+both job IDs.
+
 The Agent deletes the folder only when Windows names this user as its owner. The runner's agent runs elevated, so
 Windows makes the Administrators group the owner of the folders it creates; the Agent also accepts the owner its own
 token gives new files for that reason.

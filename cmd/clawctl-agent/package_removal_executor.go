@@ -23,7 +23,9 @@ import (
 // a service: its user unit is stopped and disabled first (see
 // stopBATServerService), and its token and data, which live in the managed
 // root, go with it. The Node runtime is removed only while no user service
-// runs on it (see userServiceOnManagedNode); otherwise nothing changes.
+// runs on it (see userServiceOnManagedNode) and, on macOS and Windows, while
+// no launchd job, Startup file, Run value or scheduled task starts from it
+// (see nodeRuntimeInUse); otherwise nothing changes.
 // OpenClaw on the installer's unit is stopped and disabled and loses
 // AI-Intune's drop-in first; on the user's own unit it is handed back to the
 // user's own start command, restarted if it was running, and must answer on
@@ -56,6 +58,13 @@ type packageRemovalExecutor struct {
 	// handBack asks a restarted OpenClaw on the user's own unit whether it
 	// answers. A nil httpGet asks the real 127.0.0.1.
 	handBack openClawHandBack
+	// startupDirs are the folders of launchd jobs (macOS) or Startup files
+	// (Windows) read before the Node runtime is removed. Nil reads the real
+	// ones (see defaultStartupDirs).
+	startupDirs []startupDir
+	// windowsStartup lists the registry Run values and scheduled tasks read
+	// before the Node runtime is removed on Windows. Nil reads the real ones.
+	windowsStartup func(context.Context) ([]startupEntry, error)
 }
 
 func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
@@ -84,16 +93,12 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 		Command: model.PackageRemovalVerificationCommand(root),
 	}
 	if spec.PackageID == agentadapter.ExecutorKindNodeRuntime {
-		systemctl := e.systemctl
-		if systemctl == nil {
-			systemctl = realSystemctl
-		}
-		file, err := userServiceOnManagedNode(ctx, e.home, systemctl)
+		detail, err := e.nodeRuntimeInUse(ctx, spec.TargetOS)
 		if err != nil {
 			return nil, rejectPrecondition(err.Error())
 		}
-		if file != "" {
-			return nil, rejectPrecondition(nodeRuntimeInUseDetail(file))
+		if detail != "" {
+			return nil, rejectPrecondition(detail)
 		}
 	}
 	if spec.PackageID == agentadapter.ExecutorKindBATServer {
