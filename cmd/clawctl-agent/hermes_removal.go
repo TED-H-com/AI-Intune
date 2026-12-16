@@ -50,10 +50,14 @@ func prepareHermesRemoval(ctx context.Context, home, jobID string, systemctl exe
 	}
 
 	if unit.loaded || unit.running() || unit.enabled() {
-		for _, verb := range []string{"stop", "disable"} {
-			if _, stderr, err := systemctl(ctx, "--user", verb, hermesUnit); err != nil {
-				return errors.New(verb + " " + hermesUnit + ": " + commandErr(stderr, err) + hermesKeptNote)
-			}
+		// A stop that fails changes nothing, so it is a rejection; a disable
+		// that fails leaves Hermes stopped, part way.
+		if _, stderr, err := systemctl(ctx, "--user", "stop", hermesUnit); err != nil {
+			return rejectPrecondition("stop " + hermesUnit + ": " + commandErr(stderr, err) +
+				". Hermes Agent was not removed, and nothing was deleted.")
+		}
+		if _, stderr, err := systemctl(ctx, "--user", "disable", hermesUnit); err != nil {
+			return errors.New("disable " + hermesUnit + ": " + commandErr(stderr, err) + hermesKeptNote)
 		}
 		after, err := hermesUnitState(ctx, systemctl)
 		if err != nil {

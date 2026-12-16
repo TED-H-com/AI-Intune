@@ -93,10 +93,27 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 	}
 }
 
-func TestPackageRemovalExecutorReportsFailureAsEvidence(t *testing.T) {
+// wantRemovalRejected checks that a removal stopped as a rejection, which the
+// Hub records as not applied, naming each of want.
+func wantRemovalRejected(t *testing.T, got []model.JobVerificationRequest, err error, want ...string) {
+	t.Helper()
+	var reject *rejectError
+	if len(got) != 0 || !errors.As(err, &reject) || reject.Code != deploy.PreconditionFailed {
+		t.Fatalf("Run = %+v, %v; want a precondition rejection and no evidence", got, err)
+	}
+	for _, part := range want {
+		if !strings.Contains(reject.Detail, part) {
+			t.Fatalf("rejection %q does not say %q", reject.Detail, part)
+		}
+	}
+}
+
+func TestPackageRemovalRejectsAFolderItDidNotMakeWithoutDeletingIt(t *testing.T) {
 	home := t.TempDir()
 	// A managed root without a releases directory was not made by AI-Intune.
-	// (An empty one counts as absent and is deleted.)
+	// (An empty one counts as absent and is deleted.) Nothing on the device
+	// changes, so the removal is a rejection, not failed evidence, which on
+	// a removal would read as needing manual intervention.
 	root := managedinstall.Root(home, "grok")
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -107,11 +124,10 @@ func TestPackageRemovalExecutorReportsFailureAsEvidence(t *testing.T) {
 	exec := packageRemovalExecutor{home: home, targetOS: "linux"}
 	got, err := exec.Run(context.Background(), removalJob(
 		`{"kind":"package-removal","schema_version":1,"package_id":"grok","target_os":"linux"}`, "grok", "grok"))
-	if err != nil || len(got) != 1 || got[0].Passed || got[0].ExitCode == 0 || got[0].StderrExcerpt == "" {
-		t.Fatalf("evidence = %+v, %v; want one failed verification", got, err)
-	}
-	if _, err := os.Stat(root); err != nil {
-		t.Fatalf("refused root was removed: %v", err)
+	wantRemovalRejected(t, got, err, root+" has no releases directory, so AI-Intune did not create it. "+
+		"Grok was not removed, and nothing was deleted.")
+	if _, err := os.Stat(filepath.Join(root, "notes.txt")); err != nil {
+		t.Fatalf("refused root was touched: %v", err)
 	}
 }
 

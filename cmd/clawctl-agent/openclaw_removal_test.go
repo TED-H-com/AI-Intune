@@ -139,16 +139,24 @@ func TestOpenClawRemovalOnTheInstallersUnitStopsDisablesAndDeletes(t *testing.T)
 }
 
 func TestOpenClawRemovalKeepsTheFolderWhenSystemdRefuses(t *testing.T) {
+	// A stop that fails changes nothing, so it is a rejection (not applied).
+	// After the stop, OpenClaw is part way and the failure is evidence.
 	for _, step := range []string{"stop", "disable", "daemon-reload"} {
 		t.Run(step, func(t *testing.T) {
 			l := openClawInstalled(t, installerOpenClawUnit(t), true, true)
 			systemd := &fakeOpenClawSystemd{fragment: l.unit, fail: step}
 			got, err := runOpenClawRemoval(t, l, systemd)
-			if err != nil || len(got) != 1 || got[0].Passed || got[0].ExitCode == 0 {
-				t.Fatalf("Run = %+v, %v; want failed evidence", got, err)
-			}
-			if !strings.Contains(got[0].StderrExcerpt, "Access denied") || !strings.Contains(got[0].StderrExcerpt, "folder was kept") {
-				t.Fatalf("evidence does not say why: %q", got[0].StderrExcerpt)
+			if step == "stop" {
+				wantRemovalRejected(t, got, err, "stop openclaw-gateway.service: ", "Access denied",
+					". OpenClaw was not removed, and nothing was deleted.")
+				assertExists(t, l.dropIn, "AI-Intune's drop-in")
+			} else {
+				if err != nil || len(got) != 1 || got[0].Passed || got[0].ExitCode == 0 {
+					t.Fatalf("Run = %+v, %v; want failed evidence", got, err)
+				}
+				if !strings.Contains(got[0].StderrExcerpt, "Access denied") || !strings.Contains(got[0].StderrExcerpt, "folder was kept") {
+					t.Fatalf("evidence does not say why: %q", got[0].StderrExcerpt)
+				}
 			}
 			assertExists(t, l.root, "AI-Intune's OpenClaw folder")
 			assertExists(t, l.config, "the user's ~/.openclaw configuration")

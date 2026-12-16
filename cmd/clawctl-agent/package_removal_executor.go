@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
@@ -33,6 +34,13 @@ import (
 //
 // Its evidence is only that the managed root (for Hermes, hermes.env) is gone. The Hub counts the
 // device as removed when a later observation measures the same root absent.
+//
+// A removal that stops before it deleted anything or left a service changed
+// (a folder AI-Intune did not make, a service that would not stop, an OpenClaw
+// hand-back it fully put back) is a rejection with the reason, not failed
+// evidence. The Hub records a rejected job as not applied, so the device keeps
+// its app and the removal can be sent again, where failed evidence on a
+// removal reads as needing manual intervention.
 type packageRemovalExecutor struct {
 	home     string
 	targetOS string
@@ -94,6 +102,10 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 			systemctl = realSystemctl
 		}
 		if err := stopBATServerService(ctx, e.home, systemctl); err != nil {
+			var rejected *rejectError
+			if errors.As(err, &rejected) {
+				return nil, err
+			}
 			evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
 			evidence.VerifiedAt = now().UTC()
 			return []model.JobVerificationRequest{evidence}, nil
@@ -139,6 +151,11 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 		}
 	}
 	if _, err := managedinstall.Remove(e.home, spec.PackageID, spec.TargetOS); err != nil {
+		if errors.Is(err, managedinstall.ErrNothingDeleted) && !removalHasServiceStep(spec.PackageID) {
+			// Nothing on the device changed: report a rejection, which the Hub
+			// reads as not applied, so the removal can be offered again.
+			return nil, rejectPrecondition(nothingDeletedDetail(spec.PackageID, err))
+		}
 		evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
 		evidence.VerifiedAt = now().UTC()
 		return append(prior, evidence), nil
@@ -183,6 +200,26 @@ func (e packageRemovalExecutor) gate(job model.JobResponse) (model.PackageRemova
 		return spec, rejectPrecondition("removing " + spec.PackageID + " is not supported on " + spec.TargetOS)
 	}
 	return spec, nil
+}
+
+// removalHasServiceStep says whether the removal of packageID stops or hands
+// back a service before its folder goes. When it does, a folder that could not
+// be deleted leaves the device part way, which a rejection would not say.
+func removalHasServiceStep(packageID string) bool {
+	switch packageID {
+	case agentadapter.ExecutorKindBATServer, agentadapter.ExecutorKindOpenClaw, agentadapter.ExecutorKindHermes:
+		return true
+	}
+	return false
+}
+
+func nothingDeletedDetail(packageID string, err error) string {
+	title := packageID
+	if contract, ok := agentadapter.ContractForPackage(packageID); ok {
+		title = contract.Title
+	}
+	return strings.TrimSuffix(truncateRemovalDetail(err.Error()), ".") + ". " + title +
+		" was not removed, and nothing was deleted."
 }
 
 func truncateRemovalDetail(detail string) string {
