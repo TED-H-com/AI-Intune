@@ -353,6 +353,63 @@ func TestUsersMutationLifecycle(t *testing.T) {
 	}
 }
 
+// A repeat enable or disable answers "no change": the admin keeps a sign-in
+// under way and their first disabled time, and the page says so.
+func TestUsersRepeatEnableAndDisableAnswerNoChange(t *testing.T) {
+	t.Setenv("CLAWCTL_REQUIRE_MFA", "0")
+	h, st := localAccountHandler(t)
+	if _, err := st.CreateFirstAdmin("alice", usersPassword); err != nil {
+		t.Fatal(err)
+	}
+	cookie := adminSession(t, st)
+	fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "password": {usersPassword}}
+	post := func(action, wantLocation, wantNotice string) {
+		t.Helper()
+		w := userRequest(h, action, fields, cookie)
+		if w.Code != 303 || w.Header().Get("Location") != wantLocation {
+			t.Fatal(action, w.Code, w.Header().Get("Location"), w.Body.String())
+		}
+		page := accountRequest(h, "GET", wantLocation, "", cookie)
+		if page.Code != 200 || !strings.Contains(page.Body.String(), `<p role="status">`+wantNotice+`</p>`) {
+			t.Fatal(action, page.Code, page.Body.String())
+		}
+	}
+	disabledAt := func() (at string) {
+		t.Helper()
+		if err := st.DB().QueryRow(`SELECT COALESCE(disabled_at,'') FROM hub_accounts WHERE username='bob'`).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	post("create", "/account/users?updated=create", "Admin created.")
+	bob, err := st.VerifyPassword("bob", usersPassword, "192.0.2.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post("enable", "/account/users?unchanged=enable", "No change: that admin was already enabled.")
+	if _, err = st.CreateSession(bob, "192.0.2.3", ""); err != nil {
+		t.Fatal("repeat enable cancelled bob's sign-in under way:", err)
+	}
+	post("disable", "/account/users?updated=disable", "Admin disabled and signed out.")
+	first := disabledAt()
+	if first == "" {
+		t.Fatal("disable left bob enabled")
+	}
+	post("disable", "/account/users?unchanged=disable", "No change: that admin was already disabled.")
+	if at := disabledAt(); at != first {
+		t.Fatalf("repeat disable moved the disabled time %q -> %q", first, at)
+	}
+	post("enable", "/account/users?updated=enable", "Admin enabled.")
+	if disabledAt() != "" {
+		t.Fatal("enable left bob disabled")
+	}
+	// The query names a fixed key; anything else shows no notice at all.
+	page := accountRequest(h, "GET", "/account/users?unchanged=%3Cb%3Ehi%3C%2Fb%3E&updated=nope", "", cookie)
+	if page.Code != 200 || strings.Contains(page.Body.String(), `role="status"`) || strings.Contains(page.Body.String(), "hi</b>") {
+		t.Fatal(page.Code, page.Body.String())
+	}
+}
+
 func TestPendingMFALoginSecurityChanges(t *testing.T) {
 	for _, change := range []string{"disable-enable", "password-reset"} {
 		t.Run(change, func(t *testing.T) {

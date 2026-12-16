@@ -394,6 +394,10 @@ and an unused current authenticator code (recovery codes are not accepted). When
 MFA enforcement is explicitly disabled and you have no enrolled factor, password
 alone is accepted. You cannot disable yourself or the last active admin.
 Disabling a user revokes all their sessions. Renaming preserves sessions.
+A request that would leave the account as it is (enabling an enabled user,
+disabling a disabled one, the same email or the same name) changes nothing,
+says "No change" and is audited as such: a repeat enable keeps a sign-in the
+user has under way, and a repeat disable keeps the first disabled time.
 New users have no MFA and, with enforcement enabled (default), their first login
 opens `/account/security` for forced enrollment; other routes stay blocked until
 confirmation. Recovery codes appear once after confirmation.
@@ -414,6 +418,8 @@ clawctl-hub reset-admin-password --db PATH --username alice < password-file
 works with existing accounts. `reset-admin-password` selects the normalized
 username; optional `--disable-mfa` forces enrollment again. Host disable also
 protects the last active admin. User mutations are audit logged without passwords.
+A host command that finds the account already as asked exits 0 and prints
+`No change: bob is already disabled.` (or enabled, same email, same name).
 
 ## Scoped service-token boundary
 

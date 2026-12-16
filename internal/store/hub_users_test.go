@@ -321,3 +321,107 @@ func TestUnknownLoginUsesGuessingAuditWithoutAccounts(t *testing.T) {
 		t.Fatal("unknown login created an account", n, err)
 	}
 }
+
+// A repeat enable must not cancel a sign-in the admin has under way, and a
+// repeat disable must keep the first disabled time; both still leave an audit
+// row that says so.
+func TestRepeatHubUserRequestsChangeNothing(t *testing.T) {
+	fastAccountHashes(t)
+	s := newTestStore(t)
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	s.nowFn = func() time.Time { return now }
+	alice, err := s.CreateFirstAdmin("alice", testAdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.MutateHubUser("created", "bob", "bob@example.com", testAdminPassword, alice.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	state := func() (generation int, disabledAt string) {
+		t.Helper()
+		if err := s.DB().QueryRow(`SELECT auth_generation,COALESCE(disabled_at,'') FROM hub_accounts WHERE username='bob'`).Scan(&generation, &disabledAt); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	change := func(action, value string, wantUnchanged bool) {
+		t.Helper()
+		got, err := s.ChangeHubUser(action, " BOB ", value, "", alice.AccountID)
+		if err != nil || got.Unchanged != wantUnchanged {
+			t.Fatalf("%s: unchanged=%t err=%v, want unchanged=%t", action, got.Unchanged, err, wantUnchanged)
+		}
+	}
+	noChangeRows := func(detail string) (n int) {
+		t.Helper()
+		if err := s.DB().QueryRow(`SELECT count(*) FROM audit_log WHERE subject='bob' AND outcome='ok' AND detail=?`, detail).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	bob, err := s.VerifyPassword("bob", testAdminPassword, "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.CreateSession(bob, "192.0.2.1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// bob's next sign-in has passed the password step but has no session yet.
+	signingIn, err := s.VerifyPassword("bob", testAdminPassword, "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	generation, _ := state()
+
+	change("enabled", "", true)
+	if g, at := state(); g != generation || at != "" {
+		t.Fatalf("repeat enable moved generation %d -> %d or disabled %q", generation, g, at)
+	}
+	if _, err = s.LookupSession(token); err != nil {
+		t.Fatal("repeat enable revoked bob's session:", err)
+	}
+	if _, err = s.CreateSession(signingIn, "192.0.2.1", ""); err != nil {
+		t.Fatal("repeat enable cancelled bob's sign-in under way:", err)
+	}
+	if noChangeRows("no change: already enabled") != 1 {
+		t.Fatal("repeat enable left no audit row")
+	}
+
+	change("disabled", "", false)
+	firstGeneration, firstDisabled := state()
+	if firstGeneration != generation+1 || firstDisabled == "" {
+		t.Fatal(firstGeneration, firstDisabled)
+	}
+	if _, err = s.LookupSession(token); err == nil {
+		t.Fatal("disable left bob's session")
+	}
+	now = now.Add(time.Hour)
+	change("disabled", "", true)
+	if g, at := state(); g != firstGeneration || at != firstDisabled {
+		t.Fatalf("repeat disable moved generation %d -> %d or disabled time %q -> %q", firstGeneration, g, firstDisabled, at)
+	}
+	if noChangeRows("no change: already disabled") != 1 {
+		t.Fatal("repeat disable left no audit row")
+	}
+
+	change("enabled", "", false)
+	if g, at := state(); g != firstGeneration+1 || at != "" {
+		t.Fatal(g, at)
+	}
+	change("email-changed", " BOB@Example.com ", true)
+	change("renamed", "bob", true)
+	if noChangeRows("no change: email already set") != 1 || noChangeRows("no change: same username") != 1 {
+		t.Fatal("repeat email or rename left no audit row")
+	}
+	change("email-changed", "", false)
+	change("email-changed", "", true)
+
+	// A refusal stays a refusal: alice cannot disable herself, and an unknown
+	// account is still not found.
+	if _, err = s.ChangeHubUser("disabled", "alice", "", "", alice.AccountID); !errors.Is(err, ErrUserUpdate) {
+		t.Fatal("self disable", err)
+	}
+	if _, err = s.ChangeHubUser("enabled", "nobody", "", "", alice.AccountID); err == nil || !strings.Contains(err.Error(), "account not found") {
+		t.Fatal("unknown account", err)
+	}
+}
