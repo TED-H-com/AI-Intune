@@ -196,7 +196,8 @@ func templateMarkupText(t *testing.T, file string) []string {
 
 // chineseCatalogEnglishWords are the English words a Traditional Chinese
 // message may keep: product and channel names, Unix terms an operator types
-// or searches for, and the letters of a worked example.
+// or searches for, setting values such as OpenClaw's gateway.mode=local, and
+// the letters of a worked example.
 var chineseCatalogEnglishWords = map[string]bool{
 	"A": true, "B": true, "Z": true, "v": true, "ms": true, "KiB": true,
 	"AI-Intune": true, "Agent": true, "Antigravity": true, "Claude": true, "Code": true, "Codex": true,
@@ -208,7 +209,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"Cron": true, "KillMode": true, "User-Agent": true, "active": true, "cgroup": true, "crash-loop": true,
 	"current": true, "drop-in": true, "linger": true, "machine-id": true, "memcg": true, "none": true,
 	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,
-	"sudoers": true, "systemd": true, "true": true, "user": true,
+	"sudoers": true, "systemd": true, "systemctl": true, "daemon-reload": true, "true": true, "user": true, "local": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
 	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
 	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
