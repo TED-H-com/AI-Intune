@@ -181,8 +181,12 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 // people write it; a family the console does not know stays as reported.
 func osFamilyText(family string) any {
 	switch family {
-	case "linux", "darwin", "windows":
-		return localized("apps.os." + family)
+	case "linux":
+		return localized("apps.os.linux")
+	case "darwin":
+		return localized("apps.os.darwin")
+	case "windows":
+		return localized("apps.os.windows")
 	}
 	return family
 }
