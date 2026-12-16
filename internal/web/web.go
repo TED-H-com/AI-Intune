@@ -1839,7 +1839,7 @@ var funcs = template.FuncMap{
 	"signinEligibleCount": func(g store.SigninGroup) int {
 		n := 0
 		for _, h := range g.Hosts {
-			if !h.MonitorOnly && store.SigninSupported(h.CLI, h.Slot) && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
+			if !h.MonitorOnly && !h.VersionUnread && store.SigninSupported(h.CLI, h.Slot) && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
 				n++
 			}
 		}

@@ -201,6 +201,14 @@ token is discarded, and the existing private automation-token setup is still
 required. Hermes openai-codex status is unknown because this tree has no stable
 read-only auth-store contract; Hub sign-in is unsupported.
 
+A sign-in writes the CLI's own credential files, so the Hub starts none for a
+CLI whose version the probe could not read on that machine: the probe found the
+command, but its `--version` output had no version it understands. The row
+says **Version not read**, has no **Sign in** button, and is left out of
+**Sign in all**; a start sent anyway is refused with nothing written. Reads and
+status reports go on. Update or reinstall the CLI on that machine, and the next
+check-in clears the mark. gh is not probed, so this check does not apply to it.
+
 The agent starts login PTYs through `systemd-run --user` services, outside the
 agent unit's ProtectHome/NoNewPrivileges sandbox, as the same OS user. The user
 manager must be available. PATH includes the real user's `.local/bin` and
