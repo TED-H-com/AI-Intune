@@ -1242,6 +1242,7 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeDeploymentConfirmationMismatch: localized("action.refusal.confirmation_mismatch"),
 	store.OperatorCodeRingPaused:                     localized("deployment.refusal.ring_paused"),
 	store.OperatorCodeUpdateRingAlreadyPaused:        localized("update_ring.blocker.ring_already_paused"),
+	store.OperatorCodeUpdateRingSoakUnchanged:        localized("update_ring.blocker.soak_unchanged"),
 	store.OperatorCodeUpdateRingNotPaused:            localized("update_ring.blocker.ring_not_paused"),
 	store.OperatorCodeUpdateRingPreviewStale:         localized("action.refusal.preview_stale"),
 	store.OperatorCodeVerifierInvalid:                localized("verifiers.refusal.invalid"),

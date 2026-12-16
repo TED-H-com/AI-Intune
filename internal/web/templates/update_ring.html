@@ -30,6 +30,17 @@
   </form>
   {{end}}
   {{else}}<p class="small dim">{{$t.T "update_ring.pause.operators_only"}}</p>{{end}}
+  {{if eq $r.Ring "stable"}}
+  <h3 id="ring-soak">{{$t.T "update_ring.soak.heading"}}</h3>
+  <p class="small">{{$t.T "update_ring.soak.summary"}}</p>
+  {{if $.Access.CanAdmin}}
+  <form class="action-form" method="post" action="/updates/rings/{{$r.Ring}}/soak-preview">
+    <label><span class="field-label">{{$t.T "update_ring.soak.days"}}</span><input type="number" name="business_days" min="1" max="10" step="1" value="{{$r.WaitDays}}" required></label>
+    <label><span class="field-label">{{$t.T "update_ring.pause.reason"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">{{$t.T "update_ring.soak.preview"}}</button>
+  </form>
+  {{else}}<p class="small dim">{{$t.T "update_ring.soak.admins_only"}}</p>{{end}}
+  {{end}}
 </div>
 
 <h2 id="ring-members" class="section-anchor" tabindex="-1">{{$t.T "update_ring.members"}}</h2>

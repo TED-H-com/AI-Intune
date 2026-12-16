@@ -18,6 +18,8 @@ var promoteSentenceIDs = map[phrase.Code]string{
 	rollout.SayCanaryStuck:            "promote.canary_stuck",
 	rollout.SayWaitAfterCanary:        "promote.wait_after_canary",
 	rollout.SayWaitAfterReapply:       "promote.wait_after_reapply",
+	rollout.SayWaitDaysAfterCanary:    "promote.wait_days_after_canary",
+	rollout.SayWaitDaysAfterReapply:   "promote.wait_days_after_reapply",
 	rollout.SaySilentFailure:          "promote.silent_failure",
 	rollout.SaySilentFailureSpan:      "promote.silent_failure_span",
 	rollout.SaySilentFailureMore:      "promote.silent_failure_more",

@@ -73,6 +73,8 @@ func (s *Server) updateRingRoutes(mux *http.ServeMux) []string {
 		{"POST " + updateRingsBack + "/{ring}/pause", s.applyUpdateRingPause},
 		{"POST " + updateRingsBack + "/{ring}/resume-preview", s.previewUpdateRingResume},
 		{"POST " + updateRingsBack + "/{ring}/resume", s.applyUpdateRingResume},
+		{"POST " + updateRingsBack + "/{ring}/soak-preview", s.previewUpdateRingSoak},
+		{"POST " + updateRingsBack + "/{ring}/soak", s.applyUpdateRingSoak},
 	}
 	patterns := make([]string, 0, len(routes))
 	for _, route := range routes {

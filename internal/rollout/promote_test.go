@@ -1,6 +1,7 @@
 package rollout
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -321,5 +322,64 @@ func TestPromoteGateWithoutCanary(t *testing.T) {
 	d := PromoteGate(PromoteFacts{Version: "2026.9.2", Digest: "1234567890abcdef"}, time.Now(), time.UTC)
 	if d.Allowed || len(d.Reasons) != 1 || d.Reasons[0] != "No canary has deployed 2026.9.2 (digest 1234567890ab)" {
 		t.Fatalf("decision=%+v", d)
+	}
+}
+
+// The Stable ring's setting moves the wait to the end of the Nth full
+// business day after the canary, skipping weekends; one day reads as before.
+func TestPromoteGateWaitsTheStableRingsBusinessDays(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name     string
+		days     int
+		finished time.Time
+		earliest time.Time
+	}{
+		{"unset reads as one day", 0, time.Date(2026, 9, 7, 10, 0, 0, 0, loc), time.Date(2026, 9, 9, 0, 0, 0, 0, loc)},
+		{"one day", 1, time.Date(2026, 9, 4, 15, 0, 0, 0, loc), time.Date(2026, 9, 8, 0, 0, 0, 0, loc)},
+		{"two days over a weekend", 2, time.Date(2026, 9, 4, 15, 0, 0, 0, loc), time.Date(2026, 9, 9, 0, 0, 0, 0, loc)},
+		{"three days from Wednesday", 3, time.Date(2026, 9, 9, 9, 0, 0, 0, loc), time.Date(2026, 9, 15, 0, 0, 0, 0, loc)},
+		{"ten days", 10, time.Date(2026, 9, 7, 0, 0, 0, 0, loc), time.Date(2026, 9, 19, 0, 0, 0, 0, loc)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := EarliestAfterBusinessDays(tc.finished, tc.days, loc); !got.Equal(tc.earliest) {
+				t.Fatalf("EarliestAfterBusinessDays(%v, %d) = %v, want %v", tc.finished, tc.days, got, tc.earliest)
+			}
+			facts := PromoteFacts{Version: "2026.9.2", Digest: strings.Repeat("a", 64), SoakBusinessDays: tc.days, Canary: &CanaryRun{
+				DeploymentID: "1234567890", FinishedAt: tc.finished,
+				Targets: []CanaryTarget{{
+					MachineID: "cnode", DisplayName: "samplehub1", JobID: "job-cnode", Ran: true, Succeeded: true, Judged: true,
+					LastObservation: tc.earliest, WorkloadObserved: true, OpenClawPresent: true, WorkloadReady: true,
+					RunningVersion: "2026.9.2", AppliedDigest: strings.Repeat("a", 64), IndependentGate: IndependentGatePassed,
+				}},
+			}}
+			before := PromoteGate(facts, tc.earliest.Add(-time.Nanosecond), loc)
+			if before.Allowed || !before.EarliestAt.Equal(tc.earliest) || len(before.Reasons) != 1 {
+				t.Fatalf("before the boundary decision=%+v, want earliest=%v", before, tc.earliest)
+			}
+			wantWait := "one full business day ends at"
+			wantSummary := "a full business day has passed with no silent failure"
+			if tc.days > 1 {
+				wantWait = fmt.Sprintf("%d full business days end at", tc.days)
+				wantSummary = fmt.Sprintf("%d full business days have passed with no silent failure", tc.days)
+			}
+			if !strings.Contains(before.Reasons[0], wantWait) {
+				t.Fatalf("wait reason=%q, want %q", before.Reasons[0], wantWait)
+			}
+			if parts, ok := ParseSentence(before.Reasons[0]); !ok || len(parts) != 1 {
+				t.Fatalf("wait reason %q does not read back: %#v %v", before.Reasons[0], parts, ok)
+			}
+			at := PromoteGate(facts, tc.earliest, loc)
+			if !at.Allowed || !at.EarliestAt.IsZero() || len(at.Reasons) != 0 {
+				t.Fatalf("still locked at the boundary: %+v", at)
+			}
+			if got := at.Summary(); !strings.Contains(got, wantSummary) {
+				t.Fatalf("summary=%q, want %q", got, wantSummary)
+			}
+		})
 	}
 }

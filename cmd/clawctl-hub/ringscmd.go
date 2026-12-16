@@ -32,11 +32,14 @@ func ringsUsage(errOut io.Writer) {
 	fmt.Fprintln(errOut, "       clawctl-hub rings show canary|stable [--json] [--hub-url URL]")
 	fmt.Fprintln(errOut, "       clawctl-hub rings pause canary|stable --reason TEXT [--preview] [--json] [--hub-url URL]")
 	fmt.Fprintln(errOut, "       clawctl-hub rings resume canary|stable [--preview] [--json] [--hub-url URL]")
+	fmt.Fprintln(errOut, "       clawctl-hub rings soak stable --business-days N --reason TEXT [--preview] [--json] [--hub-url URL]")
 	fmt.Fprintln(errOut, "  Shows the update rings in the order a version reaches them: each ring's machines, whether it is paused,")
 	fmt.Fprintln(errOut, "  how long Stable waits after Canary, and what is rolling out to it. list also names the machines in no ring.")
 	fmt.Fprintln(errOut, "  pause stops every deployment in the ring before its next batch and refuses new deployments there; jobs")
 	fmt.Fprintln(errOut, "  already sent finish. resume lets new deployments start again; deployments the pause stopped stay paused")
-	fmt.Fprintln(errOut, "  until you continue each one. Both preview first, then apply what the preview showed.")
+	fmt.Fprintln(errOut, "  until you continue each one. soak sets how many full business days (1 to 10) Stable waits after Canary")
+	fmt.Fprintln(errOut, "  finishes before a promotion; its preview names the version the change would hold back or let through.")
+	fmt.Fprintln(errOut, "  Each previews first, then applies what the preview showed.")
 	fmt.Fprintln(errOut, "  To retry an apply whose answer was lost, pass --idempotency-key, --preview-digest and --expected-revision together.")
 }
 
@@ -57,9 +60,11 @@ func runRingsCommandWithDeps(ctx context.Context, argv []string, out, errOut io.
 		return runRingsRead(ctx, "show", argv[1:], out, errOut, deps)
 	case store.UpdateRingActionPause, store.UpdateRingActionResume:
 		return runRingsPause(ctx, argv[0], argv[1:], out, errOut, deps)
+	case "soak":
+		return runRingsSoak(ctx, argv[1:], out, errOut, deps)
 	default:
 		ringsUsage(errOut)
-		return fmt.Errorf("rings: unknown subcommand %q; choose list, show, pause or resume", argv[0])
+		return fmt.Errorf("rings: unknown subcommand %q; choose list, show, pause, resume or soak", argv[0])
 	}
 }
 

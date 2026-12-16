@@ -205,6 +205,8 @@ func updateRingBlockerID(blocker string) string {
 		return "update_ring.blocker.ring_already_paused"
 	case "ring_not_paused":
 		return "update_ring.blocker.ring_not_paused"
+	case "soak_unchanged":
+		return "update_ring.blocker.soak_unchanged"
 	default:
 		return "update_ring.blocker.other"
 	}

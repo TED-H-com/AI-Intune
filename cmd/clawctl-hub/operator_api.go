@@ -394,6 +394,10 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc("POST /v1/operator/update-rings/{ring}/pause", h.handleOperatorUpdateRingPause)
 	mux.HandleFunc("POST /v1/operator/update-rings/{ring}/resume-preview", h.handlePreviewOperatorUpdateRingResume)
 	mux.HandleFunc("POST /v1/operator/update-rings/{ring}/resume", h.handleOperatorUpdateRingResume)
+	patterns = append(patterns,
+		"POST /v1/operator/update-rings/{ring}/soak-preview", "POST /v1/operator/update-rings/{ring}/soak")
+	mux.HandleFunc("POST /v1/operator/update-rings/{ring}/soak-preview", h.handlePreviewOperatorUpdateRingSoak)
+	mux.HandleFunc("POST /v1/operator/update-rings/{ring}/soak", h.handleOperatorUpdateRingSoak)
 	patterns = append(patterns, operatorOpenAPIPattern)
 	mux.HandleFunc(operatorOpenAPIPattern, h.handleOperatorOpenAPI)
 	return append(patterns, h.certificateRoutes(mux)...)

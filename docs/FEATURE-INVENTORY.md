@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 429 production operations
+## Baseline of 433 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 395 operator
-operations. Of the operator operations, 186 are operator JSON and 209 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=151`, `operate=54` and `admin=190`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 429-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 34 non-operator operations and 399 operator
+operations. Of the operator operations, 188 are operator JSON and 211 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=151`, `operate=54` and `admin=194`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 433-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (395)
+### Operator HTML/BFF and JSON (399)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -531,6 +531,10 @@ domain service is in `internal/operator/`.
 | 427 | `POST /v1/operator/update-rings/{ring}/pause` | JSON | Yes | `operate`; reason, `Idempotency-Key`, `preview_digest` and `expected_revision` required; 409 `UPDATE_RING_ALREADY_PAUSED`, 412 `UPDATE_RING_PREVIEW_STALE`. `clawctl-hub rings pause` |
 | 428 | `POST /v1/operator/update-rings/{ring}/resume-preview` | JSON | Yes, preview | `operate`; names the deployments the pause stopped; `ring_not_paused` when it is not paused |
 | 429 | `POST /v1/operator/update-rings/{ring}/resume` | JSON | Yes | `operate`; the same rules as pause; 409 `UPDATE_RING_NOT_PAUSED`. Deployments the pause stopped stay paused. `clawctl-hub rings resume` |
+| 430 | `POST /updates/rings/{ring}/soak-preview` | HTML form | Yes, preview | `admin` with fresh MFA; Stable only. The Stable ring page takes 1 to 10 full business days and a reason; the review names the latest Canary release, both earliest promotion times and whether the new wait holds it back or lets it through |
+| 431 | `POST /updates/rings/{ring}/soak` | HTML form | Yes | `admin` with fresh MFA; digest, ring revision and key. The receipt shows the new and the old wait and the reason; the same wait again is refused as no change |
+| 432 | `POST /v1/operator/update-rings/{ring}/soak-preview` | JSON | Yes, preview | `admin` with fresh MFA; the same review as the HTML route; `soak_unchanged` when Stable already waits that long, and Canary is a 400 `BAD_UPDATE_RING_SOAK` |
+| 433 | `POST /v1/operator/update-rings/{ring}/soak` | JSON | Yes | `admin` with fresh MFA; reason, `Idempotency-Key`, `preview_digest` and `expected_revision` required; 409 `UPDATE_RING_SOAK_UNCHANGED`, 412 `UPDATE_RING_PREVIEW_STALE`. `clawctl-hub rings soak stable` |
 
 ## Workload / submenu parity matrix
 
@@ -621,7 +625,7 @@ The features and screens are always split into three:
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Channel read/change | `ApplyOperatorMachineChannel`; `internal/store/operator.go` | ✅ machine detail | ✅ GET/PUT | ✅ HTTP | Yes | The vertical slice is complete; next add a list filter/bulk preview, without opening a separate direct-Store path |
-| Update rings | `operator.Service.UpdateRings` / `UpdateRing` over `update_rings`; `internal/operator/update_rings.go` | ✅ Updates > Update rings and the ring page | ✅ `GET /v1/operator/update-rings`, `/{ring}` | ✅ `rings list`, `rings show` | Read | Canary and Stable as ordered rings with their machines, Stable wait, pause and deployments, and the machines in no ring; pause, resume, the wait setting and expedite come next (MR-56b to d) |
+| Update rings | `operator.Service.UpdateRings` / `UpdateRing` over `update_rings`; `internal/operator/update_rings.go` | ✅ Updates > Update rings and the ring page | ✅ `GET /v1/operator/update-rings`, `/{ring}` | ✅ `rings list`, `rings show` | Read | Canary and Stable as ordered rings with their machines, Stable wait, pause and deployments, and the machines in no ring. Pause and resume shipped (MR-56c) and so did the Stable wait setting (`rings soak stable`, MR-56d-1); expedite comes next (MR-56d-2) |
 | Deployment pause | `ApplyOperatorDeploymentPause`; preview + `POST /v1/operator/deployments/{id}/pauses` | ✅ Pause on the deployment page, preview then apply | ✅ | ✅ `deployment pause --reason` | Yes | Reuses `deployment_boundary_pauses` with kind `operator_paused`; Resume is the existing Continue, which re-runs every guard before the next batch. Ring pause comes next (MR-56c) |
 
 ### Devices > Remote assistance

@@ -1,0 +1,53 @@
+{{define "update_ring_soak_review.html"}}{{template "head" .}}{{$t := .Locale}}
+{{with .UpdateRingSoak}}{{$p := .Preview}}
+<div class="page-heading"><div>
+  <h1>{{$t.T "update_ring.soak.title"}}</h1>
+  <p>{{$t.T "update_ring.review.summary"}}</p>
+</div></div>
+
+<div class="panel">
+  <h2>{{$t.T "update_ring.soak.review.change"}}</h2>
+  <dl class="facts">
+    <dt>{{$t.T "update_rings.column.ring"}}</dt><dd><a href="/updates/rings/{{.Ring}}">{{$t.T .LabelID}}</a></dd>
+    <dt>{{$t.T "update_ring.soak.review.current"}}</dt><dd>{{$t.Text (updateRingWaitText $p.BusinessDays)}}</dd>
+    <dt>{{$t.T "update_ring.soak.review.new"}}</dt><dd>{{$t.Text (updateRingWaitText $p.NewBusinessDays)}}</dd>
+    <dt>{{$t.T "update_ring.review.new_reason"}}</dt><dd>{{$p.Reason}}</dd>
+    <dt>{{$t.T "update_ring.review.revision"}}</dt><dd>{{$p.Revision}}</dd>
+  </dl>
+  <p>{{$t.T "update_ring.soak.review.rule"}}</p>
+  {{range $p.Blockers}}<p class="caveat"><b>{{$t.T "update_ring.review.blocked"}}</b>{{$t.T (updateRingBlockerID .)}}</p>{{end}}
+</div>
+
+<div class="panel">
+  <h2>{{$t.T "update_ring.soak.review.release"}}</h2>
+  {{with $p.Candidate}}
+  <p>{{$t.T "update_ring.soak.review.release_line" .Version (.CanaryFinishedAt.Local.Format "2006-01-02 15:04")}} <a href="/deployments/{{.DeploymentID}}" class="mono small">{{short .DeploymentID 8}}</a></p>
+  <dl class="facts">
+    <dt>{{$t.T "update_ring.soak.review.earliest_now"}}</dt><dd>{{.EarliestNow.Local.Format "2006-01-02 15:04"}}</dd>
+    <dt>{{$t.T "update_ring.soak.review.earliest_new"}}</dt><dd>{{.EarliestNew.Local.Format "2006-01-02 15:04"}}</dd>
+  </dl>
+  {{if and .AllowedNow (not .AllowedNew)}}<p class="caveat">{{$t.T "update_ring.soak.review.holds_back"}}</p>
+  {{else if and (not .AllowedNow) .AllowedNew}}<p>{{$t.T "update_ring.soak.review.lets_through"}}</p>
+  {{else if .AllowedNew}}<p>{{$t.T "update_ring.soak.review.both_allowed"}}</p>
+  {{else}}<p>{{$t.T "update_ring.soak.review.both_blocked"}}</p>{{end}}
+  {{if .ReasonsNew}}<p>{{$t.T "update_ring.soak.review.reasons_after"}}</p>
+  <ul>{{range .ReasonsNew}}<li>{{$t.Text (updateRingSoakReasonText .)}}</li>{{end}}</ul>{{end}}
+  {{else}}<p class="empty">{{$t.T "update_ring.soak.review.none"}}</p>{{end}}
+</div>
+
+<div class="panel">
+  {{if $p.Allowed}}
+  <p>{{$t.T "update_ring.review.confirm"}}</p>
+  <form method="post" action="/updates/rings/{{.Ring}}/soak">
+    <input type="hidden" name="business_days" value="{{$p.NewBusinessDays}}">
+    <input type="hidden" name="reason" value="{{$p.Reason}}">
+    <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+    <input type="hidden" name="expected_revision" value="{{$p.Revision}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <div class="action-form"><button type="submit">{{$t.T "update_ring.soak.submit"}}</button></div>
+  </form>
+  {{else}}<p class="small dim">{{$t.T "update_ring.review.not_allowed"}}</p>{{end}}
+  <p><a href="/updates/rings/{{.Ring}}">{{$t.T "update_ring.review.cancel"}}</a></p>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

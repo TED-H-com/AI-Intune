@@ -489,8 +489,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-429 operations (34 non-operator + 395 operator; 186 operator JSON + 209 HTML/BFF/CSV/download), and the exact auth tally is
-`view=151`/`operate=54`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+433 operations (34 non-operator + 399 operator; 188 operator JSON + 211 HTML/BFF/CSV/download), and the exact auth tally is
+`view=151`/`operate=54`/`admin=194`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -876,7 +876,16 @@ The update rings are served by `GET /v1/operator/update-rings`, `GET /v1/operato
 which share `operator.Service.UpdateRings` and `UpdateRing` with the console's Updates > Update rings pages. Canary and Stable are the only
 rings, each a row in `update_rings` that an upgraded Hub seeds with a Stable wait of one business day and no pause, which is what the
 promotion gate already does. A machine's deployment channel is its ring, so a machine is in at most one ring; the list read also names
-every active machine in no ring, because no deployment reaches it. These reads change nothing; the wait setting is read-only until its own action ships.
+every active machine in no ring, because no deployment reaches it. These reads change nothing.
+
+How long Stable waits after Canary is changed by `POST /v1/operator/update-rings/{ring}/soak-preview` and `/soak`,
+`clawctl-hub rings soak stable` and the Stable ring page, which share `operator.Service.PreviewUpdateRingSoak` and `ApplyUpdateRingSoak`.
+Only Stable has a wait, from 1 to 10 full business days. Each apply needs `admin` with fresh MFA, the preview digest, the ring revision,
+an idempotency key and a reason of at most 500 characters, and is audited as `ring-soak`. The stable promotion gate reads the wait from
+the ring on every check, so a change applies to the next promotion check with no restart. The preview names the latest Canary release
+that finished, its earliest promotion time under the current and the new wait, and whether the new wait holds it back or lets it
+through, because the wait is only one of the gate's reasons. Setting the wait Stable already has is refused with 409
+`UPDATE_RING_SOAK_UNCHANGED`, so the audit log never records a change that did nothing.
 
 A ring is paused and resumed by `POST /v1/operator/update-rings/{ring}/pause-preview`, `/pause`, `/resume-preview` and `/resume`,
 `clawctl-hub rings pause|resume` and the ring page, which share `operator.Service.PreviewUpdateRingPause` and `ApplyUpdateRingPause`.

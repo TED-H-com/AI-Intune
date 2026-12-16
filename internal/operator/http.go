@@ -56,7 +56,7 @@ func HTTPError(err error) (status int, code, detail string) {
 	// A paused ring and a ring already in the asked state are facts about the
 	// rings now: the same body works once someone resumes or pauses it.
 	case store.OperatorCodeRingPaused, store.OperatorCodeUpdateRingAlreadyPaused,
-		store.OperatorCodeUpdateRingNotPaused:
+		store.OperatorCodeUpdateRingNotPaused, store.OperatorCodeUpdateRingSoakUnchanged:
 		status = http.StatusConflict
 	case store.OperatorCodeUpdateRingPreviewStale:
 		status = http.StatusPreconditionFailed

@@ -265,6 +265,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"POST /v1/operator/update-rings/{ring}/resume": {console: []string{"POST /updates/rings/{ring}/resume"},
 		cli: []string{"rings", "resume", "stable",
 			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-revision", "1"}},
+	"POST /v1/operator/update-rings/{ring}/soak-preview": {console: []string{"POST /updates/rings/{ring}/soak-preview"},
+		cli: []string{"rings", "soak", "stable", "--business-days", "2", "--reason", "parity", "--preview"}},
+	"POST /v1/operator/update-rings/{ring}/soak": {console: []string{"POST /updates/rings/{ring}/soak"},
+		cli: []string{"rings", "soak", "stable", "--business-days", "2", "--reason", "parity",
+			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-revision", "1"}},
 
 	// Tailnet
 	"GET /v1/operator/tailnet": {console: []string{"GET /settings/tailnet"}, cli: []string{"tailnet"}},

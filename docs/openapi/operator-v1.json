@@ -12206,6 +12206,106 @@
         ],
         "type": "object"
       },
+      "UpdateRingSoakPreview": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "business_days": {
+            "type": "integer"
+          },
+          "candidate": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "new_business_days": {
+            "type": "integer"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "previewed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ring": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ring",
+          "business_days",
+          "new_business_days",
+          "reason",
+          "revision",
+          "allowed",
+          "blockers",
+          "previewed_at",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "UpdateRingSoakResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "business_days": {
+            "type": "integer"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "previous_business_days": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ring": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ring",
+          "previous_business_days",
+          "business_days",
+          "reason",
+          "revision",
+          "applied_at",
+          "preview_digest",
+          "replayed"
+        ],
+        "type": "object"
+      },
       "UpdateRingSummary": {
         "properties": {
           "active_deployments": {
@@ -24554,6 +24654,156 @@
           "update-rings"
         ],
         "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}/soak": {
+      "post": {
+        "description": "Sets the stable ring's soak as previewed. The promotion gate reads it the next time a Stable deployment is previewed or created. The request carries business_days, the reason, the expected_revision and the preview_digest of the preview, and an Idempotency-Key; a ring that changed since the preview answers 412 UPDATE_RING_PREVIEW_STALE, and a wait equal to today's 409 UPDATE_RING_SOAK_UNCHANGED. Admin only, with fresh MFA.",
+        "operationId": "changeHowLongStableWaitsAfterCanary",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "business_days": {
+                    "type": "integer"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingSoakResult"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Change how long Stable waits after Canary",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}/soak-preview": {
+      "post": {
+        "description": "What changing the stable ring's soak would do, read now: the full business days Stable waits after Canary finishes today and after the change, and, when a Canary release has finished, that version with the earliest promotion time under each wait and the gate's reasons after the change. Raising the wait can hold a version back that is ready now; lowering it can let one through. Only stable has a soak; business_days is 1 to 10 and reason is required. A wait equal to today's previews with allowed false and the blocker soak_unchanged. Admin only, with fresh MFA.",
+        "operationId": "previewChangingHowLongStableWaitsAfterCanary",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "business_days": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingSoakPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview changing how long Stable waits after Canary",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "admin",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "not-allowed"
       }
