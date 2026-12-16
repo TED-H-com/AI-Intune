@@ -224,6 +224,18 @@ catalog original and replay audit records. The CLI checks the evidence content, 
 and confirms that the terminal state clears the lease. This test verifies the Hub protocol and does not run real Node or OpenClaw.
 The full convergence scope and check records are in a private working note, not in this public repository.
 
+## Removing an AI CLI in CI acceptance
+
+The plain macOS acceptance run in CI (`go run ./ops/acceptance --agent build/clawctl-agent ...`) also removes an AI CLI
+through the Hub and the Agent on a real Mac runner. Before the Agent starts, the driver lays out Grok release
+`0.0.0-acceptance` in the Agent's home, under `~/.local/share/clawctl/grok`, the way an install job leaves it.
+Once the Agent is online, the driver asks the Hub for the removal review until it reads "remove" and names that release,
+applies the removal, waits for the `package-removal` job to succeed, checks that the folder is gone, and waits until the
+review reads "already absent" from the Agent's next report. The run prints a `removal:` line with the job ID. The Linux leg
+does the same; the keyed-installer run and the Windows leg do not, and the review refuses a Windows device.
+Grok is used because a runner is unlikely to have it installed elsewhere: a CLI found on `PATH` or running outside
+AI-Intune's folder is refused as installed elsewhere, and nothing is deleted.
+
 ## Real-machine profile acceptance
 
 On this checked-in Mac, preview a profile that contains only an exact Node runtime version,
