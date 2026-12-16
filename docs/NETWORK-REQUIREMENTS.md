@@ -4,6 +4,11 @@ What a firewall has to allow for AI-Intune. Every connection below is opened
 from the side named, so neither the Hub nor a device needs an inbound port
 other than the Hub's own listener.
 
+The console shows the same lists under **Tenant administration → Network
+requirements** (`/tenant/network`), with the host and port your devices reach
+from this Hub's public address and the package fetch hosts one per line, ready
+to paste into an allowlist.
+
 ## Devices
 
 A device's Agent connects only to the Hub it enrolled with: the console URL in

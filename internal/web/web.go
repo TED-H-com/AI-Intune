@@ -293,7 +293,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
-	patterns = append(patterns, "GET "+apiReferencePath)
+	mux.HandleFunc("GET "+networkRequirementsPath, s.networkRequirements)
+	patterns = append(patterns, "GET "+apiReferencePath, "GET "+networkRequirementsPath)
 	mux.HandleFunc("GET "+dailyReportPath, s.dailyReportPage)
 	patterns = append(patterns, "GET "+dailyReportPath)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
@@ -538,6 +539,8 @@ type page struct {
 	// APIReference is the operator API page, built from the embedded
 	// OpenAPI document; see api_reference.go.
 	APIReference *apiReferenceView
+	// NetworkRequirements is the firewall page; see network_requirements.go.
+	NetworkRequirements *networkRequirementsView
 
 	// 單機頁
 	// MachineDetail owns the typed monitor, identity, resource, history and
