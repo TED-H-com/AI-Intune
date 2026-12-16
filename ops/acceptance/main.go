@@ -247,6 +247,11 @@ func run(opts options) (evidence, error) {
 	ev.Scheduler = scheduler
 	if managedRoot != "" {
 		if ev.Removal, err = hc.removeManagedCLI(machineID, managedRoot, daemon); err != nil {
+			// The job log on the Hub says only that the job never moved; the
+			// Agent's own lines say why, and CI keeps no readable copy of them.
+			for _, line := range logTail(filepath.Join(work, "agent.log"), 15) {
+				step("agent", line)
+			}
 			return ev, fmt.Errorf("removal: %w", err)
 		}
 	}
@@ -460,6 +465,23 @@ func start(name string, argv, env []string, logPath string) (*process, error) {
 		close(p.done)
 	}()
 	return p, nil
+}
+
+// logTail returns up to the last n lines of a log file, or nothing when the
+// file cannot be read.
+func logTail(path string, n int) []string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\r\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, "\r")
+	}
+	return lines
 }
 
 func (p *process) exited() error {

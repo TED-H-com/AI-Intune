@@ -29,6 +29,23 @@ func TestWindowsJobTypeGate(t *testing.T) {
 			t.Errorf("portable job rejected: %s", raw)
 		}
 	}
+	// A removal goes to a Windows machine only for a package whose removal
+	// is supported there.
+	for _, packageID := range agentadapter.RemovablePackages() {
+		for _, osName := range []string{"windows", "linux", "darwin", ""} {
+			raw := `{"kind":"` + model.PackageRemovalJobKind + `","schema_version":1,"package_id":"` + packageID + `","target_os":"` + osName + `"}`
+			want := osName == "windows" && agentadapter.RemovalSupported(packageID, "windows")
+			if got := windowsJobAllowed(raw); got != want {
+				t.Errorf("removal of %s on %s: %t want %t", packageID, osName, got, want)
+			}
+		}
+	}
+	if !windowsJobAllowed(`{"kind":"` + model.PackageRemovalJobKind + `","schema_version":1,"package_id":"grok","target_os":"windows"}`) {
+		t.Error("Grok removal not dispatched to Windows")
+	}
+	if windowsJobAllowed(`{"kind":"` + model.PackageRemovalJobKind + `","schema_version":1,"package_id":"hermes-agent","target_os":"windows"}`) {
+		t.Error("Hermes removal dispatched to Windows")
+	}
 	for _, raw := range []string{`{`, `{}`, `{"kind":"script_v1","script_id":"fleet-probe-v1"}`} {
 		if windowsJobAllowed(raw) {
 			t.Errorf("invalid/Linux script accepted: %s", raw)

@@ -855,3 +855,33 @@ func TestPackageRemovalSpecNamesTheDevicesOS(t *testing.T) {
 		})
 	}
 }
+
+// TestWindowsRemovalJobReachesTheAgent applies a removal on a Windows device
+// and checks the Agent's next poll gets the job and can claim it. The Windows
+// job gate is fail-closed, so a removal kind it does not know never leaves
+// the queue.
+func TestWindowsRemovalJobReachesTheAgent(t *testing.T) {
+	s, clock := removalFixture(t)
+	const winRoot = `C:\Users\ana\.local\share\clawctl\grok`
+	if _, err := s.DB().Exec(`UPDATE machine_registry SET os='Windows 11 Pro' WHERE machine_id='dev-1'`); err != nil {
+		t.Fatal(err)
+	}
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "grok", Root: winRoot,
+		Present: true, Current: "0.0.0-acceptance", Releases: 1}, nil)
+	preview, err := s.PreviewPackageRemoval("grok", "machine", "dev-1")
+	if err != nil || preview.Removing != 1 {
+		t.Fatalf("preview = %+v err=%v", preview, err)
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-windows-dispatch"))
+	if err != nil || len(result.Devices) != 1 || result.Devices[0].JobID == "" {
+		t.Fatalf("result = %+v err=%v", result, err)
+	}
+	jobID := result.Devices[0].JobID
+	job, ok, err := s.NextJobForMachine("dev-1")
+	if err != nil || !ok || job.JobID != jobID {
+		t.Fatalf("next job = %+v ok=%t err=%v, want %s", job, ok, err, jobID)
+	}
+	if _, err := s.ClaimJob(jobID, "dev-1", *clock, time.Minute); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+}
