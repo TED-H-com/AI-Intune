@@ -52,7 +52,7 @@ func TestDiskActionScreenshotFixtures(t *testing.T) {
 		if w.Code != 200 || !bytes.Contains(body, []byte("</html>")) || bytes.Contains(body, []byte("ZgotmplZ")) {
 			t.Fatalf("%s: %s", f.name, body)
 		}
-		wants := map[string][]string{"disk-report-viewer": {"Approve", "Reject", `class="danger" name="action" value="delete"`, "item_ids", "machine-fixture · 1 ranked item", "UID 1000"}, "disk-action-confirm": {"2.0 GiB", "seven days", "Confirm quarantine"}, "disk-quarantine-list": {"Preview restore", "6 days left", "2.0 GiB", "needs recovery", "Manual or inode-based recovery required"}, "disk-restore-preview": {"never overwrites", "Confirm restore"}}
+		wants := map[string][]string{"disk-report-viewer": {"Approve", "Reject", `class="danger" name="action" value="delete"`, "item_ids", "machine-fixture · 1 ranked item", "UID 1000"}, "disk-action-confirm": {"2.0 GiB", "seven days", "Confirm quarantine"}, "disk-quarantine-list": {"Preview restore", "6 days left", "2.0 GiB", "Needs recovery", "Manual or inode-based recovery required"}, "disk-restore-preview": {"never overwrites", "Confirm restore"}}
 		for _, want := range wants[f.name] {
 			if !bytes.Contains(body, []byte(want)) {
 				t.Fatalf("%s missing %s", f.name, want)
@@ -150,7 +150,7 @@ func TestReportHumanRejectConfirmationAndReplay(t *testing.T) {
 		t.Fatal(a, err)
 	}
 	w = diskWebRequest(t, s, "GET", "/disk-reports/report-actions", nil, principal, false)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "reject: rejected") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `<span title="reject: rejected">Rejected</span>`) {
 		t.Fatal("decision absent from report", w.Code, w.Body.String())
 	}
 }
@@ -162,7 +162,7 @@ func TestDiskExpiryHumanDurations(t *testing.T) {
 	}{
 		{518400, "6 days left"}, {86400, "1 day left"}, {10800, "in 3 h"}, {9000, "in 3 h"}, {120, "in 2 min"}, {1, "Less than a minute left"}, {0, "Expiry due"}, {-1, "Expiry due"},
 	} {
-		if got := fmtDiskExpiry(tc.seconds); got != tc.want {
+		if got := mustTextOf(t, diskExpiryText(tc.seconds), navigationLocaleEnglish); got != tc.want {
 			t.Errorf("%d: %q, want %q", tc.seconds, got, tc.want)
 		}
 	}

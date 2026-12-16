@@ -19,7 +19,7 @@ type diskAlertsPage struct {
 
 func (s *Server) diskAlerts(w http.ResponseWriter, r *http.Request) {
 	if len(r.URL.Query()) > 1 || (len(r.URL.Query()) == 1 && !r.URL.Query().Has("after")) || len(r.URL.Query()["after"]) > 1 {
-		http.Error(w, "Invalid pagination", http.StatusBadRequest)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("disk.alerts.page.refusal"))
 		return
 	}
 	data, err := loadDiskAlertsPage(s.operator, r.URL.Query().Get("after"))
@@ -27,7 +27,7 @@ func (s *Server) diskAlerts(w http.ResponseWriter, r *http.Request) {
 		s.diskOpsError(w, r, err, "/")
 		return
 	}
-	s.render(w, r, "disk_alerts.html", page{Title: "Disk alerts", Nav: "tenant-disk-alerts", DiskAlerts: data})
+	s.render(w, r, "disk_alerts.html", page{Title: "Disk alerts", TitleText: localized("disk.alerts.page.heading"), Nav: "tenant-disk-alerts", DiskAlerts: data})
 }
 
 type diskAlertsPageSource interface {
@@ -142,5 +142,5 @@ func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "key", e)
 		return
 	}
-	s.render(w, r, "disk_alerts.html", page{Title: "Review acknowledgement", Nav: "tenant-disk-alerts", DiskAlerts: &diskAlertsPage{Ack: &out, Request: string(raw), Key: key}})
+	s.render(w, r, "disk_alerts.html", page{Title: "Review acknowledgement", TitleText: localized("disk.alerts.page.ack_heading", out.ID), Nav: "tenant-disk-alerts", DiskAlerts: &diskAlertsPage{Ack: &out, Request: string(raw), Key: key}})
 }

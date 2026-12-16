@@ -1,6 +1,6 @@
-{{define "disk_alerts.html"}}{{template "head" .}}
-<h1>Disk alerts</h1><p>Growth alerts require sustained GB/hour across the configured window; <a href="/tenant/disk-policies">configure disk policies</a>. Warnings at 85%, critical at 93% by default. Missing readings are unknown. Critical alerts repeat every six hours until cleared; acknowledgement does not clear pressure.</p>
-{{with .DiskAlerts.Ack}}<div class="panel"><h2>Acknowledge {{.ID}}</h2><p>{{.Reason}}</p><form method="post" action="/tenant/disk-alerts/ack"><input type="hidden" name="request" value="{{$.DiskAlerts.Request}}"><input type="hidden" name="digest" value="{{.PreviewDigest}}"><input type="hidden" name="key" value="{{$.DiskAlerts.Key}}">{{template "disk_reauthentication" $}}<button>Confirm acknowledgement</button></form></div>{{end}}
+{{define "disk_alerts.html"}}{{template "head" .}}{{$L := .Locale.Content}}
+<h1>{{$L.T "disk.alerts.page.heading"}}</h1><p>{{$L.T "disk.alerts.page.intro_lead"}}<a href="/tenant/disk-policies">{{$L.T "disk.alerts.page.intro_link"}}</a>{{$L.T "disk.alerts.page.intro_tail"}}</p>
+{{with .DiskAlerts.Ack}}<div class="panel"><h2>{{$L.T "disk.alerts.page.ack_heading" .ID}}</h2><p>{{.Reason}}</p><form method="post" action="/tenant/disk-alerts/ack"><input type="hidden" name="request" value="{{$.DiskAlerts.Request}}"><input type="hidden" name="digest" value="{{.PreviewDigest}}"><input type="hidden" name="key" value="{{$.DiskAlerts.Key}}">{{template "disk_reauthentication" $}}<button>{{$L.T "disk.alerts.page.ack_confirm"}}</button></form></div>{{end}}
 <div class="panel">{{template "disk_alert_table" (diskAlertTable .Locale.Content .DiskAlerts.Items .Access.CanAdmin .DiskAlerts.Labels)}}</div>
-<nav aria-label="Disk alerts pagination"><a href="/tenant/disk-alerts">First page</a>{{with .DiskAlerts.Next}} · <a href="/tenant/disk-alerts?after={{.}}">Next page</a>{{end}}</nav>
+<nav aria-label="{{$L.T "disk.alerts.page.pages"}}"><a href="/tenant/disk-alerts">{{$L.T "disk.alerts.page.first"}}</a>{{with .DiskAlerts.Next}} · <a href="/tenant/disk-alerts?after={{.}}">{{$L.T "disk.alerts.page.next"}}</a>{{end}}</nav>
 {{template "foot" .}}{{end}}

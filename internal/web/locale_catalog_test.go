@@ -215,6 +215,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,
 	"sudoers": true, "systemd": true, "true": true, "user": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
+	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true,
 	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,
 }
