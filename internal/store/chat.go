@@ -34,23 +34,21 @@ func (s *Store) ChatUsers() ([]ChatUser, error) {
 	return out, rows.Err()
 }
 func (s *Store) MutateChatUser(ctx context.Context, u ChatUser, remove bool, a AuditEntry) error {
-	if !channelIDPattern.MatchString(u.ChannelID) || len(u.UserID) == 0 || len(u.UserID) > 64 {
-		return errors.New("invalid chat identity")
+	if e := validateChatUser(u); e != nil {
+		return e
 	}
 	tx, e := s.beginWrite(ctx, "chat_allowlist")
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
-	if remove {
-		_, e = tx.Exec("DELETE FROM chat_allowlist WHERE channel_id=? AND user_id=?", u.ChannelID, u.UserID)
-	} else {
-		_, e = tx.Exec("INSERT INTO chat_allowlist VALUES(?,?,?) ON CONFLICT(channel_id,user_id) DO UPDATE SET account_id=excluded.account_id", u.ChannelID, u.UserID, u.AccountID)
-	}
-	if e != nil {
+	if e = applyChatUserChange(tx, u, remove); e != nil {
 		return e
 	}
-	a.Action = "chat-allowlist"
+	if e = bumpChannelSettingsRevision(tx); e != nil {
+		return e
+	}
+	a.Action = AuditChatAllowlist
 	a.Subject = u.ChannelID
 	a.Detail = "identity mapping updated"
 	a.OK = true
@@ -58,6 +56,23 @@ func (s *Store) MutateChatUser(ctx context.Context, u ChatUser, remove bool, a A
 		return e
 	}
 	return tx.Commit()
+}
+
+func validateChatUser(u ChatUser) error {
+	if !channelIDPattern.MatchString(u.ChannelID) || len(u.UserID) == 0 || len(u.UserID) > 64 {
+		return errors.New("invalid chat identity")
+	}
+	return nil
+}
+
+func applyChatUserChange(tx dbTx, u ChatUser, remove bool) error {
+	var e error
+	if remove {
+		_, e = tx.Exec("DELETE FROM chat_allowlist WHERE channel_id=? AND user_id=?", u.ChannelID, u.UserID)
+	} else {
+		_, e = tx.Exec("INSERT INTO chat_allowlist VALUES(?,?,?) ON CONFLICT(channel_id,user_id) DO UPDATE SET account_id=excluded.account_id", u.ChannelID, u.UserID, u.AccountID)
+	}
+	return e
 }
 
 // ClaimChatEvent fails closed at capacity rather than evicting live replay keys.

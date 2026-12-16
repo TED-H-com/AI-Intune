@@ -486,8 +486,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-396 operations (34 non-operator + 362 operator; 171 operator JSON + 191 HTML/BFF/CSV/download), and the exact auth tally is
-`view=134`/`operate=34`/`admin=194`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+397 operations (34 non-operator + 363 operator; 171 operator JSON + 192 HTML/BFF/CSV/download), and the exact auth tally is
+`view=134`/`operate=34`/`admin=195`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,

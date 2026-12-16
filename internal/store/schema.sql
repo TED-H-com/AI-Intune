@@ -1902,6 +1902,13 @@ CREATE TABLE IF NOT EXISTS channel_bindings (
 CREATE TABLE IF NOT EXISTS channel_initialization (
  id INTEGER PRIMARY KEY CHECK(id = 1)
 );
+-- One revision covers every channel setting (destinations, bindings, bots and
+-- the chat allowlist), so a channels page read before any of them changed is
+-- refused. No row reads as revision 1.
+CREATE TABLE IF NOT EXISTS channel_settings (
+ id INTEGER PRIMARY KEY CHECK(id = 1),
+ revision INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_channel_bindings_machine ON channel_bindings(machine_id);
 
 -- Bot inventory is independent of outbound destinations and routing.

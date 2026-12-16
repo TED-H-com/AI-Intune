@@ -12509,7 +12509,7 @@
     },
     "/v1/operator/channels": {
       "get": {
-        "description": "allowlist is present only for admins.",
+        "description": "allowlist is present only for admins. revision is the channel settings revision that console changes send back as expected_revision.",
         "operationId": "listNotificationChannels",
         "responses": {
           "200": {
@@ -12572,6 +12572,9 @@
                         "array",
                         "null"
                       ]
+                    },
+                    "revision": {
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -12579,7 +12582,8 @@
                     "approvals",
                     "bots",
                     "channels",
-                    "bindings"
+                    "bindings",
+                    "revision"
                   ],
                   "type": "object"
                 }

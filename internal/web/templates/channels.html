@@ -12,7 +12,7 @@
       <td>{{.ID}}</td><td>{{$L.Text (channelKind .Kind)}}</td><td>{{$L.Text (channelStatus .Status)}}</td>
       {{if $.Access.CanAdmin}}<td><div class="row-actions">
         <form method="post" action="/channels/test"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary" type="submit">{{$L.T "channels.test"}}</button></form>
-        <form method="post" action="/channels/remove"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary" type="submit">{{$L.T "channels.remove"}}</button></form>
+        <form method="post" action="/channels/remove"><input type="hidden" name="id" value="{{.ID}}">{{template "channel_write" ($.Channels.Form (print "remove/" .ID))}}<button class="secondary" type="submit">{{$L.T "channels.remove"}}</button></form>
       </div></td>{{end}}
     </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}4{{else}}3{{end}}" class="empty">{{$L.T "channels.empty"}}</td></tr>{{end}}
     </tbody></table>
@@ -22,7 +22,7 @@
 <section class="panel" id="channel-form" tabindex="-1">
   <h2>{{$L.T "channels.form.heading"}}</h2>
   <p>{{$L.T "channels.form.intro_lead"}} <code>{{$L.T "channels.form.token_example"}}</code>{{$L.T "channels.form.intro_tail"}}</p>
-  <form class="disk-form" method="post" action="/channels/save">
+  <form class="disk-form" method="post" action="/channels/save">{{template "channel_write" (.Channels.Form "save")}}
     <label><span class="field-label">{{$L.T "channels.col.name"}}</span><input name="id" required pattern="[a-zA-Z0-9_\-]{1,64}" maxlength="64"></label>
     <label><span class="field-label">{{$L.T "channels.col.kind"}}</span><select name="kind">{{range channelKinds}}<option value="{{.}}">{{$L.Text (channelKind .)}}</option>{{end}}</select></label>
     <p class="dim small">{{$L.T "channels.form.discord_note"}}</p>
@@ -39,12 +39,12 @@
   <div class="table-scroll" role="region" aria-label="{{$L.T "channels.bindings_label"}}" tabindex="0">
     <table><thead><tr><th scope="col">{{$L.T "channels.col.channel"}}</th><th scope="col">{{$L.T "channels.col.machine"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$L.T "channels.col.action"}}</th>{{end}}</tr></thead><tbody>
     {{range .Channels.Bindings}}<tr><td>{{.ChannelID}}</td><td class="mono">{{.MachineID}}</td>
-      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/unbind"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="machine_id" value="{{.MachineID}}"><button class="secondary" type="submit">{{$L.T "channels.remove_binding"}}</button></form></td>{{end}}
+      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/unbind"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="machine_id" value="{{.MachineID}}">{{template "channel_write" ($.Channels.Form (print "unbind/" .ChannelID "/" .MachineID))}}<button class="secondary" type="submit">{{$L.T "channels.remove_binding"}}</button></form></td>{{end}}
     </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}3{{else}}2{{end}}" class="empty">{{$L.T "channels.bindings_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{if and .Access.CanAdmin .Channels.Rows}}
-  <form class="action-form" method="post" action="/channels/bind">
+  <form class="action-form" method="post" action="/channels/bind">{{template "channel_write" (.Channels.Form "bind")}}
     <label><span class="field-label">{{$L.T "channels.col.channel"}}</span><select name="id" required>{{range .Channels.Rows}}<option>{{.ID}}</option>{{end}}</select></label>
     <label><span class="field-label">{{$L.T "channels.col.machine"}}</span><input name="machine_id" required></label>
     <button type="submit">{{$L.T "channels.add_binding"}}</button>
@@ -56,13 +56,13 @@
   <div class="table-scroll" role="region" aria-label="{{$L.T "channels.bots"}}" tabindex="0">
     <table><thead><tr><th scope="col">{{$L.T "channels.col.name"}}</th><th scope="col">{{$L.T "channels.col.kind"}}</th><th scope="col">{{$L.T "channels.col.host"}}</th><th scope="col">{{$L.T "channels.col.agent"}}</th><th scope="col">{{$L.T "channels.col.token_ref"}}</th><th scope="col">{{$L.T "channels.col.status"}}</th><th scope="col">{{$L.T "channels.col.notes"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$L.T "channels.col.action"}}</th>{{end}}</tr></thead><tbody>
     {{range .Channels.Bots}}<tr><td>{{.Name}}</td><td>{{$L.Text (channelKind .Kind)}}</td><td class="mono">{{.MachineID}}</td><td>{{$L.Text (channelAgent .AgentType)}}</td><td class="mono">{{.TokenRef}}</td><td>{{$L.Text (channelBotStatus .Status)}}</td><td>{{.Notes}}</td>
-      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/bot-remove"><input type="hidden" name="name" value="{{.Name}}"><button class="secondary" type="submit">{{$L.T "channels.remove_bot"}}</button></form></td>{{end}}
+      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/bot-remove"><input type="hidden" name="name" value="{{.Name}}">{{template "channel_write" ($.Channels.Form (print "bot-remove/" .Name))}}<button class="secondary" type="submit">{{$L.T "channels.remove_bot"}}</button></form></td>{{end}}
     </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}8{{else}}7{{end}}" class="empty">{{$L.T "channels.bots_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{if .Access.CanAdmin}}
   <h3>{{$L.T "channels.bot_form.heading"}}</h3><p>{{$L.T "channels.bot_form.intro"}}</p>
-  <form class="disk-form" method="post" action="/channels/bot-save">
+  <form class="disk-form" method="post" action="/channels/bot-save">{{template "channel_write" (.Channels.Form "bot-save")}}
     <label><span class="field-label">{{$L.T "channels.col.name"}}</span><input name="name" required maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}"></label>
     <label><span class="field-label">{{$L.T "channels.col.kind"}}</span><select name="kind">{{range channelBotKinds}}<option value="{{.}}">{{$L.Text (channelKind .)}}</option>{{end}}</select></label>
     <label><span class="field-label">{{$L.T "channels.bot_form.host"}}</span><input name="machine_id" required></label>
@@ -91,10 +91,10 @@
   <h3>{{$L.T "channels.allowlist"}}</h3><p>{{$L.T "channels.allowlist_intro"}}</p>
   <div class="table-scroll" role="region" aria-label="{{$L.T "channels.allowlist"}}" tabindex="0">
     <table><thead><tr><th scope="col">{{$L.T "channels.col.channel"}}</th><th scope="col">{{$L.T "channels.col.chat_user"}}</th><th scope="col">{{$L.T "channels.col.account"}}</th><th scope="col">{{$L.T "channels.col.action"}}</th></tr></thead><tbody>
-    {{range .Channels.Allowlist}}<tr><td>{{.ChannelID}}</td><td>{{.UserID}}</td><td>{{.AccountID}}</td><td><form method="post" action="/channels/allow-remove"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="user_id" value="{{.UserID}}"><button class="secondary">{{$L.T "channels.allowlist_remove"}}</button></form></td></tr>{{else}}<tr><td colspan="4" class="empty">{{$L.T "channels.allowlist_empty"}}</td></tr>{{end}}
+    {{range .Channels.Allowlist}}<tr><td>{{.ChannelID}}</td><td>{{.UserID}}</td><td>{{.AccountID}}</td><td><form method="post" action="/channels/allow-remove"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="user_id" value="{{.UserID}}">{{template "channel_write" ($.Channels.Form (print "allow-remove/" .ChannelID "/" .UserID))}}<button class="secondary">{{$L.T "channels.allowlist_remove"}}</button></form></td></tr>{{else}}<tr><td colspan="4" class="empty">{{$L.T "channels.allowlist_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
-  <form class="action-form" method="post" action="/channels/allow-save">
+  <form class="action-form" method="post" action="/channels/allow-save">{{template "channel_write" (.Channels.Form "allow-save")}}
     <label><span class="field-label">{{$L.T "channels.allow_form.channel"}}</span><input name="id" required></label>
     <label><span class="field-label">{{$L.T "channels.allow_form.user"}}</span><input name="user_id" required></label>
     <label><span class="field-label">{{$L.T "channels.allow_form.account"}}</span><input name="account_id" required></label>
@@ -104,3 +104,4 @@
 </section>
 </div>
 {{template "foot" .}}{{end}}
+{{define "channel_write"}}<input type="hidden" name="idempotency_key" value="{{.Key}}"><input type="hidden" name="expected_revision" value="{{.Revision}}">{{end}}

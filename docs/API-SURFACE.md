@@ -6,7 +6,7 @@ A Traditional Chinese original from 2026-12-12 is kept in [API-SURFACE.zh-TW.md]
 > operation is still CLI-only, it stays in the "gap" column. High risk does not mean hiding the
 > entry point. It means adding RBAC, preview, confirmation, idempotency, and audit. The shared
 > success semantics are in [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md).
-> The complete list that maps all 402 HTTP operations (40 non-operator + 362 operator; 171 operator JSON)
+> The complete list that maps all 403 HTTP operations (40 non-operator + 363 operator; 171 operator JSON)
 > one by one to the native Store, the UI and CLI, and the Intune-style submenus
 > is in [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md).
 

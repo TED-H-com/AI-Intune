@@ -129,9 +129,6 @@ func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 		{"channel change by a viewer", "/channels/save", url.Values{"id": {"x"}}, false, true, http.StatusForbidden, "channels.refusal.access"},
 		{"channel change without origin evidence", "/channels/save", url.Values{"id": {"x"}}, true, false, http.StatusForbidden, "channels.refusal.origin"},
 		{"test of a channel that is gone", "/channels/test", url.Values{"id": {"missing"}}, true, true, http.StatusNotFound, "channels.refusal.not_found"},
-		{"channel with a bad name", "/channels/save", url.Values{"id": {"bad name!"}, "kind": {"webhook"}}, true, true, http.StatusBadRequest, "channels.refusal.update"},
-		{"bot with no token reference", "/channels/bot-save", url.Values{"name": {"bot"}, "kind": {"telegram"}}, true, true, http.StatusBadRequest, "channels.refusal.bot"},
-		{"user mapping for no account", "/channels/allow-save", url.Values{"id": {"missing"}, "user_id": {"1"}, "account_id": {"missing"}}, true, true, http.StatusBadRequest, "channels.refusal.allowlist"},
 	}
 	for _, test := range []struct{ acceptLanguage, tag string }{{"en-US,en;q=0.9", "en"}, {"zh-TW,zh;q=0.9", "zh-Hant"}} {
 		for _, c := range cases {
@@ -146,12 +143,26 @@ func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 		}
 		// A refusal page says what failed in its headline, in the page
 		// language, with no English subject line above it.
+		// A channel change carries its key and the settings revision, so
+		// what it checks is the change itself: the page says what failed and
+		// what to look at.
+		channelForm := func(values url.Values, name string) url.Values {
+			values.Set("idempotency_key", "web-channels-"+name+"-"+test.tag)
+			values.Set("expected_revision", "1")
+			return values
+		}
 		for _, page := range []struct {
-			name, path, headline string
-			form                 url.Values
+			name, path, headline, detail string
+			form                         url.Values
 		}{
-			{"probe of a certificate monitor that is gone", "/tenant/certificates", "flows.certificates.save_failed", url.Values{"operation": {"probe"}, "id": {"missing"}, "revision": {"1"}, "idempotency_key": {"web-certificate-missing-" + test.tag}}},
-			{"new deployment preview with no form", "/deployments/preview", "deployment.refusal.create_preview", url.Values{}},
+			{"probe of a certificate monitor that is gone", "/tenant/certificates", "flows.certificates.save_failed", "", url.Values{"operation": {"probe"}, "id": {"missing"}, "revision": {"1"}, "idempotency_key": {"web-certificate-missing-" + test.tag}}},
+			{"new deployment preview with no form", "/deployments/preview", "deployment.refusal.create_preview", "", url.Values{}},
+			{"channel with a bad name", "/channels/save", "channels.failed.channel", "channels.refusal.update", channelForm(url.Values{"id": {"bad name!"}, "kind": {"webhook"}}, "bad-name")},
+			{"binding to a channel that is not set up", "/channels/bind", "channels.failed.channel", "channels.refusal.not_found", channelForm(url.Values{"id": {"missing"}, "machine_id": {"machine-example"}}, "bind")},
+			{"bot with no token reference", "/channels/bot-save", "channels.failed.bot", "channels.refusal.bot", channelForm(url.Values{"name": {"bot"}, "kind": {"telegram"}}, "bot")},
+			{"user mapping for no account", "/channels/allow-save", "channels.failed.allowlist", "channels.refusal.allowlist", channelForm(url.Values{"id": {"missing"}, "user_id": {"1"}, "account_id": {"missing"}}, "allow")},
+			{"channel form with no key", "/channels/save", "channels.failed.channel", "settings_write.refusal.incomplete", url.Values{"id": {"example"}, "kind": {"webhook"}}},
+			{"channel form read before a change", "/channels/remove", "channels.failed.channel", "settings_write.refusal.changed", url.Values{"id": {"example"}, "idempotency_key": {"web-channels-stale-" + test.tag}, "expected_revision": {"5"}}},
 		} {
 			rec := post(page.path, page.form, test.acceptLanguage, true, true)
 			body := rec.Body.String()
@@ -159,6 +170,14 @@ func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 			if rec.Code < http.StatusBadRequest || !strings.Contains(html.UnescapeString(body), want) || strings.Contains(body, "<p><b>") {
 				t.Errorf("%s, %s = %d, want a refusal headed %q with no subject line\n%s", test.tag, page.name, rec.Code, want, tail(body, 600))
 				continue
+			}
+			if page.detail != "" {
+				if detail := mustTextOf(t, localized(page.detail), navigationLocale(test.tag)); !strings.Contains(html.UnescapeString(body), detail) {
+					t.Errorf("%s, %s does not say %q\n%s", test.tag, page.name, detail, tail(body, 900))
+				}
+				if back := mustTextOf(t, localized("channels.back"), navigationLocale(test.tag)); !strings.Contains(html.UnescapeString(body), back) {
+					t.Errorf("%s, %s has no link back to the channels page", test.tag, page.name)
+				}
 			}
 			assertOneLanguage(t, test.tag+" "+page.name, body, test.tag)
 		}

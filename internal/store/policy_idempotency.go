@@ -110,6 +110,13 @@ func (s *Store) policyReject(tx dbTx, key, operation, requestDigest string,
 
 func (s *Store) policyCommit(tx dbTx, key, operation, requestDigest string,
 	audit *AuditEntry, result any) error {
+	return s.policyCommitDetail(tx, key, operation, requestDigest, audit, result, "")
+}
+
+// policyCommitDetail is policyCommit with a detail kept on the success audit
+// row, for a write whose audit action covers several kinds of change.
+func (s *Store) policyCommitDetail(tx dbTx, key, operation, requestDigest string,
+	audit *AuditEntry, result any, detail string) error {
 	raw, err := json.Marshal(result)
 	if err != nil {
 		return fmt.Errorf("store: encode policy response: %w", err)
@@ -120,7 +127,7 @@ func (s *Store) policyCommit(tx dbTx, key, operation, requestDigest string,
 		fmtTime(s.now())); err != nil {
 		return fmt.Errorf("store: persist policy result: %w", err)
 	}
-	audit.OK, audit.Detail = true, ""
+	audit.OK, audit.Detail = true, detail
 	if err := s.recordAuditTx(tx, *audit); err != nil {
 		return fmt.Errorf("store: record policy success audit: %w", err)
 	}

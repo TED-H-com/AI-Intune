@@ -50,19 +50,47 @@ func (s *Store) ChannelBindings() ([]ChannelBinding, error) {
 
 // MutateChannel commits metadata and its audit evidence atomically.
 func (s *Store) MutateChannel(ctx context.Context, op string, c channels.Config, machine string, a AuditEntry) error {
-	if !channelIDPattern.MatchString(c.ID) {
-		return errors.New("invalid channel ID")
-	}
-	if op == "save" {
-		if e := channels.ValidateConfig(c); e != nil {
-			return e
-		}
+	if e := validateChannelChange(op, c); e != nil {
+		return e
 	}
 	tx, e := s.beginWrite(ctx, "channel_metadata")
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
+	if e = applyChannelChange(tx, op, c, machine); e != nil {
+		return errors.New("channel metadata update failed")
+	}
+	if e = bumpChannelSettingsRevision(tx); e != nil {
+		return e
+	}
+	a.Action = AuditChannelManage
+	a.Subject = c.ID
+	a.Detail = op
+	a.OK = true
+	if e = s.recordAuditTx(tx, a); e != nil {
+		return e
+	}
+	return tx.Commit()
+}
+
+var channelOperations = map[string]bool{"save": true, "remove": true, "bind": true, "unbind": true}
+
+func validateChannelChange(op string, c channels.Config) error {
+	if !channelIDPattern.MatchString(c.ID) {
+		return errors.New("invalid channel ID")
+	}
+	if !channelOperations[op] {
+		return errors.New("invalid channel operation")
+	}
+	if op == "save" {
+		return channels.ValidateConfig(c)
+	}
+	return nil
+}
+
+func applyChannelChange(tx dbTx, op string, c channels.Config, machine string) error {
+	var e error
 	switch op {
 	case "save":
 		_, e = tx.Exec("INSERT INTO outbound_channels(id,kind,token_ref,chat_ref,url_ref,secret_ref) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,token_ref=excluded.token_ref,chat_ref=excluded.chat_ref,url_ref=excluded.url_ref,secret_ref=excluded.secret_ref", c.ID, c.Kind, c.TokenRef, c.ChatRef, c.URLRef, c.SecretRef)
@@ -76,19 +104,9 @@ func (s *Store) MutateChannel(ctx context.Context, op string, c channels.Config,
 	case "unbind":
 		_, e = tx.Exec("DELETE FROM channel_bindings WHERE channel_id=? AND machine_id=?", c.ID, machine)
 	default:
-		return errors.New("invalid channel operation")
+		e = errors.New("invalid channel operation")
 	}
-	if e != nil {
-		return errors.New("channel metadata update failed")
-	}
-	a.Action = AuditChannelManage
-	a.Subject = c.ID
-	a.Detail = op
-	a.OK = true
-	if e = s.recordAuditTx(tx, a); e != nil {
-		return e
-	}
-	return tx.Commit()
+	return e
 }
 
 // InitializeChannels imports legacy reference configuration once. Deleting a
@@ -121,6 +139,9 @@ func (s *Store) InitializeChannels(ctx context.Context, configs []channels.Confi
 		if e != nil {
 			return e
 		}
+	}
+	if e = bumpChannelSettingsRevision(tx); e != nil {
+		return e
 	}
 	return tx.Commit()
 }

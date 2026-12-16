@@ -1177,6 +1177,8 @@ func actionBackText(back string) localizedText {
 		return localized("schedules.back")
 	case back == offlineAlertsBack:
 		return localized("schedules.offline.back")
+	case back == "/channels":
+		return localized("channels.back")
 	case back == verifiersBack:
 		return localized("verifiers.back.list")
 	case strings.HasPrefix(back, verifiersBack+"/"):
