@@ -138,6 +138,9 @@ type PackageRemovalDevice struct {
 	// MeasuredAt is when the Hub received the managed-root measurement the
 	// decision used.
 	MeasuredAt *time.Time `json:"measured_at,omitempty"`
+	// targetOS is the device's operating system family, which the job spec
+	// names: the Agent rejects a spec for another system.
+	targetOS string
 }
 
 // OperatorPackageRemovalPreview is what the operator confirms.
@@ -215,7 +218,8 @@ type packageRemovalFacts struct {
 // evaluatePackageRemoval decides one device. It is a pure function of the
 // facts, so every surface and the apply decide the same way.
 func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFacts) PackageRemovalDevice {
-	d := PackageRemovalDevice{MachineID: f.MachineID, DisplayName: f.DisplayName, Outcome: PackageRemovalRefused}
+	d := PackageRemovalDevice{MachineID: f.MachineID, DisplayName: f.DisplayName, Outcome: PackageRemovalRefused,
+		targetOS: f.OSFamily}
 	title := contract.Title
 	refuse := func(r PackageRemovalRefusal, detail string) PackageRemovalDevice {
 		d.Refusal, d.Detail = r, detail
@@ -1018,8 +1022,11 @@ func (s *Store) ApplyPackageRemoval(req OperatorPackageRemovalRequest) (Operator
 			result.Refused++
 			continue
 		}
+		if !agentadapter.RemovalSupported(contract.PackageID, d.targetOS) {
+			return OperatorPackageRemovalResult{}, fmt.Errorf("store: removal planned for %s on unsupported system %q", d.MachineID, d.targetOS)
+		}
 		spec, err := json.Marshal(model.PackageRemovalSpec{Kind: model.PackageRemovalJobKind,
-			SchemaVersion: model.PackageRemovalSpecSchemaVersion, PackageID: contract.PackageID, TargetOS: "linux"})
+			SchemaVersion: model.PackageRemovalSpecSchemaVersion, PackageID: contract.PackageID, TargetOS: d.targetOS})
 		if err != nil {
 			return OperatorPackageRemovalResult{}, fmt.Errorf("store: encode removal spec: %w", err)
 		}

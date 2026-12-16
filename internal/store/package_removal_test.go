@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -785,5 +786,39 @@ func TestHermesRemovalNeedsItsCapabilityAndKeepsData(t *testing.T) {
 		if m.PackageID == "hermes-agent" && m.Error == "" {
 			t.Fatalf("Hermes measured at its data folder: %+v", m)
 		}
+	}
+}
+
+// TestPackageRemovalSpecNamesTheDevicesOS checks that the job spec carries
+// the device's own operating system family, because the Agent rejects a spec
+// whose target is not the system it runs on. A Mac must get "darwin".
+func TestPackageRemovalSpecNamesTheDevicesOS(t *testing.T) {
+	for _, tc := range []struct{ os, want string }{
+		{"Ubuntu 24.04.1 LTS", "linux"},
+		{"macOS 15.2", "darwin"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			s, _ := removalFixture(t)
+			if _, err := s.DB().Exec(`UPDATE machine_registry SET os=? WHERE machine_id='dev-1'`, tc.os); err != nil {
+				t.Fatal(err)
+			}
+			preview, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+			if err != nil || preview.Removing != 1 {
+				t.Fatalf("preview = %+v err=%v", preview, err)
+			}
+			result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-os-"+tc.want))
+			if err != nil || len(result.Devices) != 1 || result.Devices[0].JobID == "" {
+				t.Fatalf("result = %+v err=%v", result, err)
+			}
+			var raw string
+			if err := s.DB().QueryRow(`SELECT spec FROM desired_state WHERE desired_id=?`,
+				result.Devices[0].DesiredID).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			var spec model.PackageRemovalSpec
+			if err := json.Unmarshal([]byte(raw), &spec); err != nil || spec.TargetOS != tc.want {
+				t.Fatalf("spec = %s err=%v, want target_os %s", raw, err, tc.want)
+			}
+		})
 	}
 }
