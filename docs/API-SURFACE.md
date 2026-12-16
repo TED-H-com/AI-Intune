@@ -465,9 +465,7 @@ The form has exactly one `locale` (`en` / `zh-Hant`) and one `return_to`, and th
 POST is refused with `403 CROSS_ORIGIN_REQUEST` before the handler, and a denial audit is left. On success it
 saves the console navigation preference in an HttpOnly, SameSite=Lax, Path=/ browser cookie, then returns with `303` to a same-site,
 length-limited `return_to`. It writes nothing to the Store, audit, or any fleet state. English applies to the product bar,
-workload/resource navigation, breadcrumb, document title, and the main region of pages whose every visible string comes from the message catalog (`localizedTemplates` in `internal/web/locale.go`). Pages written only in English (`englishTemplates`) declare `lang="en"` in either locale.
-Every other page is written in Traditional Chinese and keeps an explicit `lang="zh-Hant"`
-boundary, so untranslated operating judgments are never marked as English.
+workload/resource navigation, breadcrumb, document title, and the main region of every console page: each page takes every visible string from the message catalog and is registered in `localizedTemplates` in `internal/web/locale.go`, so its main region declares the request language.
 The two route manifests, machine/public and operator, are cross-checked in both directions at startup and must not overlap.
 The machine `/v1/` plane discriminator must be a literal, so a wildcard cannot cover
 `/v1/operator/*` in the root mux.

@@ -120,12 +120,7 @@ var localizedTemplates = map[string]bool{
 	"machine_bot.html":  true,
 	"readiness.html":    true,
 	"secrets.html":      true,
-}
 
-// englishTemplates are the page templates written only in English. Their main
-// region declares lang="en" in either locale. Every page in neither registry
-// is written in Traditional Chinese and declares lang="zh-Hant".
-var englishTemplates = map[string]bool{
 	"certificates.html": true,
 	"channels.html":     true,
 }
@@ -305,11 +300,8 @@ func navigationLocaleFor(r *http.Request, name, title string, titleText localize
 		view.pageTitle = englishNavigationText(title)
 		view.ToggleLocale, view.ToggleLabel = string(navigationLocaleTraditionalChinese), "繁體中文"
 	}
-	switch {
-	case localizedTemplates[name]:
+	if localizedTemplates[name] {
 		view.ContentTag = view.Tag
-	case englishTemplates[name]:
-		view.ContentTag = string(navigationLocaleEnglish)
 	}
 	return view
 }

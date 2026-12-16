@@ -496,11 +496,10 @@ This `view` route opens no Store, leaves no audit, and creates no third language
 unsafe `view` route that the startup check allows, and a cross-site POST is still refused before the handler. Without a cookie, the language comes from `Accept-Language`.
 `en` selects English, `zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` select Traditional Chinese, and `zh-CN` and other languages are skipped.
 When none of them match, the language is English. Responses carry `Content-Language` and `Vary: Cookie, Accept-Language`. Both languages cover the
-product bar, workload/resource navigation, breadcrumbs, and the document title. Pages whose main content also follows the request language
-are registered in `localizedTemplates` in `internal/web/locale.go`. Every word on these pages comes from the message catalog in
-`internal/web/locale_catalog.go`, every key has both languages, and tests block text written directly into these
-templates. On other pages, evidence and action copy is still marked explicitly with `lang="zh-Hant"` (pages written only in English and registered in
-`englishTemplates` are marked `lang="en"`), until that page finishes its sentence-by-sentence contract translation and is registered in `localizedTemplates`.
+product bar, workload/resource navigation, breadcrumbs, and the document title. Every console page is registered in
+`localizedTemplates` in `internal/web/locale.go`, so its main content follows the request language as well. Every word on these pages comes
+from the message catalog in `internal/web/locale_catalog.go`, every key has both languages, and tests block text written directly into these
+templates and fail when a page template is left out of `localizedTemplates`.
 
 Retention maintenance shares one operator service across the web console, operator JSON, the strict client, and the HTTP-first CLI.
 Status lists the active policy, the revision, and the latest cleanup. The preview fixes the Hub
