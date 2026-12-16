@@ -13,19 +13,29 @@ import (
 )
 
 func (s *Store) HostReadinessConfig(id string) (model.ReadinessConfig, error) {
-	c := model.ReadinessConfig{}
-	var raw string
-	err := s.rdb.QueryRow(`SELECT config FROM host_readiness_config WHERE machine_id=?`, id).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return c, nil
-	}
-	if err != nil {
-		return c, err
-	}
-	err = json.Unmarshal([]byte(raw), &c)
+	c, _, err := s.HostReadinessSetting(id)
 	return c, err
 }
-func (s *Store) SaveHostReadinessConfig(id string, c model.ReadinessConfig, audits ...AuditEntry) error {
+
+// HostReadinessSetting is one host's readiness targets with the revision a
+// change to them must name. Targets never saved read as revision 1.
+func (s *Store) HostReadinessSetting(id string) (model.ReadinessConfig, int64, error) {
+	c := model.ReadinessConfig{}
+	var raw string
+	var revision int64
+	err := s.rdb.QueryRow(`SELECT config,revision FROM host_readiness_config WHERE machine_id=?`, id).Scan(&raw, &revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, 1, nil
+	}
+	if err != nil {
+		return c, 0, err
+	}
+	err = json.Unmarshal([]byte(raw), &c)
+	return c, revision, err
+}
+
+// validHostReadinessConfig refuses targets the Agent could not use.
+func validHostReadinessConfig(c model.ReadinessConfig) error {
 	if c.Path != "" && c.Path != "tailscale" && c.Path != "cloudflare" && c.Path != "jump_host" && c.Path != "direct" {
 		return fmt.Errorf("invalid access path")
 	}
@@ -39,7 +49,57 @@ func (s *Store) SaveHostReadinessConfig(id string, c model.ReadinessConfig, audi
 	if c.ExpectedUserUnits != "" {
 		units = strings.Split(c.ExpectedUserUnits, ",")
 	}
-	if err := (model.FleetReadinessProfile{ExpectedUserUnits: units}).Validate(); err != nil {
+	return (model.FleetReadinessProfile{ExpectedUserUnits: units}).Validate()
+}
+
+// HostReadinessWrite replaces one host's readiness targets.
+type HostReadinessWrite struct {
+	MachineID        string
+	Config           model.ReadinessConfig
+	ExpectedRevision int64
+	IdempotencyKey   string
+	Audit            AuditEntry
+}
+
+func (s *Store) WriteHostReadinessConfig(ctx context.Context, req HostReadinessWrite) (RevisionedWriteResult, error) {
+	raw, err := json.Marshal(req.Config)
+	if err != nil {
+		return RevisionedWriteResult{}, err
+	}
+	audit := req.Audit
+	audit.MachineID = req.MachineID
+	return s.revisionedWrite(ctx, revisionedWrite{
+		Name: AuditHostReadinessConfig, Subject: req.MachineID,
+		IdempotencyKey: req.IdempotencyKey, ExpectedRevision: req.ExpectedRevision,
+		Material: json.RawMessage(raw), Audit: audit,
+		Current: func(tx dbTx, _ *AuditEntry) (int64, error) {
+			var known int
+			if err := tx.QueryRow(`SELECT count(*) FROM machine_registry WHERE machine_id=?`, req.MachineID).Scan(&known); err != nil {
+				return 0, err
+			}
+			if known != 1 {
+				return 0, sql.ErrNoRows
+			}
+			return singletonRevision(tx, `SELECT revision FROM host_readiness_config WHERE machine_id=?`, req.MachineID)
+		},
+		Check: func(dbTx, int64) (string, string, error) {
+			if err := validHostReadinessConfig(req.Config); err != nil {
+				return OperatorCodeReadinessInvalid, err.Error(), nil
+			}
+			return "", "", nil
+		},
+		Apply: func(tx dbTx, current int64) error {
+			return changedOneRow(tx.Exec(`INSERT INTO host_readiness_config(machine_id,config,revision) VALUES(?,?,?)
+			 ON CONFLICT(machine_id) DO UPDATE SET config=excluded.config,revision=excluded.revision WHERE host_readiness_config.revision=?`,
+				req.MachineID, string(raw), current+1, current))
+		},
+		NotFoundCode: OperatorCodeMachineNotFound, NotFoundDetail: "That machine is not enrolled on this Hub.",
+		ConflictDetail: "This host's readiness targets changed after they were read. Read them again and send their current revision.",
+	})
+}
+
+func (s *Store) SaveHostReadinessConfig(id string, c model.ReadinessConfig, audits ...AuditEntry) error {
+	if err := validHostReadinessConfig(c); err != nil {
 		return err
 	}
 	raw, _ := json.Marshal(c)
@@ -48,12 +108,12 @@ func (s *Store) SaveHostReadinessConfig(id string, c model.ReadinessConfig, audi
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT INTO host_readiness_config(machine_id,config) VALUES (?,?) ON CONFLICT(machine_id) DO UPDATE SET config=excluded.config`, id, string(raw))
+	_, err = tx.Exec(`INSERT INTO host_readiness_config(machine_id,config,revision) VALUES (?,?,2) ON CONFLICT(machine_id) DO UPDATE SET config=excluded.config,revision=host_readiness_config.revision+1`, id, string(raw))
 	if err != nil {
 		return err
 	}
 	for _, a := range audits {
-		a.Action = AuditAction("host_readiness_config")
+		a.Action = AuditHostReadinessConfig
 		a.MachineID = id
 		a.Subject = id
 		a.OK = true
@@ -85,6 +145,8 @@ type HostChecklist struct {
 	ReceivedAt      *time.Time            `json:"received_at"`
 	Facts           *model.ReadinessFacts `json:"facts"`
 	Items           []ReadinessItem       `json:"items"`
+	// ConfigRevision is the revision a change to Config must name.
+	ConfigRevision int64 `json:"config_revision"`
 }
 
 // readinessCLIByPackage maps each Store package that installs an AI CLI to
@@ -134,7 +196,7 @@ func (s *Store) HostChecklist(id string, now time.Time) (HostChecklist, error) {
 	if err = s.rdb.QueryRow(`SELECT MAX(received_at) FROM machine_checkins WHERE machine_id=?`, id).Scan(&lastCheckin); err != nil {
 		return v, err
 	}
-	v.Config, err = s.HostReadinessConfig(id)
+	v.Config, v.ConfigRevision, err = s.HostReadinessSetting(id)
 	if err != nil {
 		return v, err
 	}

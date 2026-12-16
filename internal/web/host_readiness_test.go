@@ -34,6 +34,9 @@ func TestReadinessHumanAndAPI(t *testing.T) {
 	if w = req("POST", "/readiness", v, false); w.Code != 403 {
 		t.Fatal(w.Code)
 	}
+	form := req("GET", "/readiness?machine=example", nil, true).Body.String()
+	v.Set("idempotency_key", hiddenValueAfter(t, form, `name="machine" value="example"`, "idempotency_key"))
+	v.Set("expected_revision", hiddenValueAfter(t, form, `name="machine" value="example"`, "expected_revision"))
 	if w = req("POST", "/readiness", v, true); w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -73,6 +76,12 @@ func TestFleetReadinessFormAndGroups(t *testing.T) {
 	if w := request("POST", v, false); w.Code != 403 {
 		t.Fatal(w.Code)
 	}
+	fleetForm := func() {
+		page := request("GET", nil, true).Body.String()
+		v.Set("idempotency_key", hiddenValueAfter(t, page, `name="scope" value="fleet"`, "idempotency_key"))
+		v.Set("expected_revision", hiddenValueAfter(t, page, `name="scope" value="fleet"`, "expected_revision"))
+	}
+	fleetForm()
 	if w := request("POST", v, true); w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -97,6 +106,7 @@ func TestFleetReadinessFormAndGroups(t *testing.T) {
 		t.Fatal("viewer labels or controls")
 	}
 	v.Del("auto_remediate")
+	fleetForm()
 	if w := request("POST", v, true); w.Code != 303 {
 		t.Fatal(w.Code)
 	}
@@ -109,7 +119,8 @@ func TestFleetReadinessFormAndGroups(t *testing.T) {
 		t.Fatal("saved off checkbox checked")
 	}
 	v.Set("expected_user_units", "../bad.service")
-	if w := request("POST", v, true); w.Code != 400 {
-		t.Fatal(w.Code)
+	fleetForm()
+	if w := request("POST", v, true); w.Code != 400 || !strings.Contains(w.Body.String(), "Fleet defaults not saved") {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

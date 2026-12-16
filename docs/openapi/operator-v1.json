@@ -3205,12 +3205,16 @@
           },
           "profile": {
             "type": "object"
+          },
+          "revision": {
+            "type": "integer"
           }
         },
         "required": [
           "profile",
           "digest",
-          "hosts"
+          "hosts",
+          "revision"
         ],
         "type": "object"
       },
@@ -3223,6 +3227,9 @@
           },
           "config": {
             "type": "object"
+          },
+          "config_revision": {
+            "type": "integer"
           },
           "display_name": {
             "type": "string"
@@ -3276,7 +3283,8 @@
           "config",
           "received_at",
           "facts",
-          "items"
+          "items",
+          "config_revision"
         ],
         "type": "object"
       },

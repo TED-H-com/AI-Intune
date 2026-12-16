@@ -1157,6 +1157,8 @@ func actionBackText(back string) localizedText {
 		return localized("flows.back.configuration")
 	case back == "/machines/join":
 		return localized("flows.back.join")
+	case back == "/machines/host-profile":
+		return localized("host_profile.back_to_form")
 	case strings.HasPrefix(back, "/machines/"):
 		return localized("action.back.device")
 	case back == "/apps" || strings.HasPrefix(back, "/apps?"):

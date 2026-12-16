@@ -20,6 +20,10 @@ type hostProfilePage struct {
 	Fields []hostProfileField
 	Manage bool
 	Saved  bool
+	// Key is the form's Idempotency-Key; the form also sends
+	// Fleet.Revision, so a second administrator's change is refused
+	// instead of overwritten.
+	Key string
 }
 
 func hostProfileFields(p model.HostProfile) []hostProfileField {
@@ -140,6 +144,7 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 		for _, f := range fields {
 			allowed = append(allowed, f.Name)
 		}
+		allowed = append(allowed, "idempotency_key", "expected_revision")
 		if !operatorWebForm(w, r, nil, allowed...) {
 			localizedHTTPError(w, r, http.StatusBadRequest, localized("host_profile.refusal.form"))
 			return
@@ -181,9 +186,13 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		audit := store.AuditEntry{At: time.Now().UTC()}
 		operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
-		if err = s.store.SaveHostProfile(profile, audit); err != nil {
-			s.fail(w, r, "Unable to save host setup", err)
+		out, err := s.store.WriteHostProfile(r.Context(), store.HostProfileWrite{Profile: profile, ExpectedRevision: formRevision(r), IdempotencyKey: r.PostForm.Get("idempotency_key"), Audit: audit})
+		if err != nil {
+			s.renderSettingsWriteRefusal(w, r, err, "/machines/host-profile", localized("host_profile.save_failed"), nil)
 			return
+		}
+		if out.Replayed {
+			w.Header().Set("Idempotency-Replayed", "true")
 		}
 		http.Redirect(w, r, "/machines/host-profile?saved=1", http.StatusSeeOther)
 		return
@@ -198,5 +207,10 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(fleet)
 		return
 	}
-	s.render(w, r, "host_profile.html", page{Title: "Host setup profile", TitleText: localized("host_profile.heading"), Nav: "machines-configuration", HostProfile: &hostProfilePage{Fleet: fleet, Fields: hostProfileFields(fleet.Profile), Manage: p.Has(operatorauth.Admin), Saved: r.URL.Query().Get("saved") == "1"}})
+	key, err := newFormKey(p.Has(operatorauth.Admin), "web-host-profile")
+	if err != nil {
+		s.fail(w, r, "Unable to load host setup", err)
+		return
+	}
+	s.render(w, r, "host_profile.html", page{Title: "Host setup profile", TitleText: localized("host_profile.heading"), Nav: "machines-configuration", HostProfile: &hostProfilePage{Fleet: fleet, Fields: hostProfileFields(fleet.Profile), Manage: p.Has(operatorauth.Admin), Saved: r.URL.Query().Get("saved") == "1", Key: key}})
 }

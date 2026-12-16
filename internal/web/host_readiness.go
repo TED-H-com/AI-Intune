@@ -7,6 +7,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -21,7 +22,40 @@ type readinessPage struct {
 	// Locale is the page's language; render sets it so the readiness panel
 	// speaks the language of the page that includes it.
 	Locale navigationLocaleView
+	// FleetKey and Keys are the Idempotency-Keys of the fleet defaults form
+	// and of each host's targets form. Each form also sends the revision it
+	// was drawn at, so a second administrator's change is refused instead of
+	// overwritten.
+	FleetKey      string
+	FleetRevision int64
+	Keys          map[string]string
 }
+
+// readinessView draws a key for each host's targets form. Only an
+// administrator sees those forms.
+func readinessView(admin bool, items []store.HostChecklist) (*readinessPage, error) {
+	v := &readinessPage{Items: items, Manage: admin, Keys: map[string]string{}}
+	for _, item := range items {
+		key, err := newFormKey(admin, "web-readiness-host")
+		if err != nil {
+			return nil, err
+		}
+		v.Keys[item.MachineID] = key
+	}
+	return v, nil
+}
+
+// readinessFleetRefusalTexts and readinessHostRefusalTexts name the refusals
+// each readiness form adds to the shared settings ones.
+var (
+	readinessFleetRefusalTexts = map[string]localizedText{
+		store.OperatorCodeReadinessInvalid: localized("readiness.refusal.fleet"),
+	}
+	readinessHostRefusalTexts = map[string]localizedText{
+		store.OperatorCodeReadinessInvalid: localized("readiness.refusal.targets"),
+		store.OperatorCodeMachineNotFound:  localized("readiness.refusal.machine"),
+	}
+)
 
 func (s *Server) readinessRoutes(mux *http.ServeMux) []string {
 	routes := []string{"GET /readiness", "POST /readiness", "GET /v1/operator/machines/{id}/readiness"}
@@ -42,44 +76,47 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 		id = r.URL.Query().Get("machine")
 	}
 	if r.Method == "POST" {
-		if !operatorWebForm(w, r, map[string]bool{"expected_clis": true}, "scope", "machine", "path", "sudoers_path", "backup_unit", "expected_clis", "expected_user_units", "auto_remediate") {
+		if !operatorWebForm(w, r, map[string]bool{"expected_clis": true}, "scope", "machine", "path", "sudoers_path", "backup_unit", "expected_clis", "expected_user_units", "auto_remediate", "idempotency_key", "expected_revision") {
 			localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.form"))
-			return
-		}
-		if r.PostForm.Get("scope") == "fleet" {
-			audit := store.AuditEntry{At: time.Now().UTC()}
-			operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
-			profile := model.FleetReadinessProfile{Path: r.PostForm.Get("path"), SudoersPath: r.PostForm.Get("sudoers_path"), BackupUnit: r.PostForm.Get("backup_unit"), ExpectedCLIs: r.PostForm["expected_clis"], ExpectedUserUnits: strings.Fields(r.PostForm.Get("expected_user_units")), AutoRemediateUserUnits: r.PostForm.Get("auto_remediate") == "on"}
-			if err := s.store.SaveFleetReadinessProfile(profile, audit); err != nil {
-				localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.fleet"))
-				return
-			}
-			http.Redirect(w, r, "/readiness", http.StatusSeeOther)
-			return
-		}
-		id = r.PostForm.Get("machine")
-		if _, err := s.store.HostChecklist(id, time.Now().UTC()); err != nil {
-			http.NotFound(w, r)
 			return
 		}
 		audit := store.AuditEntry{At: time.Now().UTC()}
 		operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
-		err := s.store.SaveHostReadinessConfig(id, model.ReadinessConfig{Path: r.PostForm.Get("path"), SudoersPath: r.PostForm.Get("sudoers_path"), BackupUnit: r.PostForm.Get("backup_unit")}, audit)
-		if err != nil {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.targets"))
-			return
+		key, revision := r.PostForm.Get("idempotency_key"), formRevision(r)
+		var out store.RevisionedWriteResult
+		var err error
+		next := "/readiness"
+		if r.PostForm.Get("scope") == "fleet" {
+			profile := model.FleetReadinessProfile{Path: r.PostForm.Get("path"), SudoersPath: r.PostForm.Get("sudoers_path"), BackupUnit: r.PostForm.Get("backup_unit"), ExpectedCLIs: r.PostForm["expected_clis"], ExpectedUserUnits: strings.Fields(r.PostForm.Get("expected_user_units")), AutoRemediateUserUnits: r.PostForm.Get("auto_remediate") == "on"}
+			out, err = s.store.WriteFleetReadinessProfile(r.Context(), store.FleetReadinessWrite{Profile: profile, ExpectedRevision: revision, IdempotencyKey: key, Audit: audit})
+			if err != nil {
+				s.renderSettingsWriteRefusal(w, r, err, next, localized("readiness.save.fleet_failed"), readinessFleetRefusalTexts)
+				return
+			}
+		} else {
+			id = r.PostForm.Get("machine")
+			next = "/readiness?machine=" + url.QueryEscape(id)
+			config := model.ReadinessConfig{Path: r.PostForm.Get("path"), SudoersPath: r.PostForm.Get("sudoers_path"), BackupUnit: r.PostForm.Get("backup_unit")}
+			out, err = s.store.WriteHostReadinessConfig(r.Context(), store.HostReadinessWrite{MachineID: id, Config: config, ExpectedRevision: revision, IdempotencyKey: key, Audit: audit})
+			if err != nil {
+				s.renderSettingsWriteRefusal(w, r, err, next, localized("readiness.save.targets_failed"), readinessHostRefusalTexts)
+				return
+			}
 		}
-		http.Redirect(w, r, "/readiness?machine="+id, http.StatusSeeOther)
+		if out.Replayed {
+			w.Header().Set("Idempotency-Replayed", "true")
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	view := &readinessPage{Manage: p.Has(operatorauth.Admin)}
+	var items []store.HostChecklist
 	if id != "" {
 		item, err := s.store.HostChecklist(id, time.Now().UTC())
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		view.Items = append(view.Items, item)
+		items = append(items, item)
 	} else {
 		ids, err := s.store.ReadinessMachineIDs()
 		if err != nil {
@@ -92,17 +129,27 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, "Unable to load readiness", err)
 				return
 			}
-			view.Items = append(view.Items, item)
+			items = append(items, item)
 		}
 	}
 	if r.PathValue("id") != "" {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(view.Items[0])
+		_ = json.NewEncoder(w).Encode(items[0])
 		return
 	}
-	var err error
-	view.Fleet, err = s.store.FleetReadinessProfile()
+	admin := p.Has(operatorauth.Admin)
+	view, err := readinessView(admin, items)
 	if err != nil {
+		s.fail(w, r, "Unable to load readiness", err)
+		return
+	}
+	fleet, err := s.store.FleetReadinessSetting()
+	if err != nil {
+		s.fail(w, r, "Unable to load fleet defaults", err)
+		return
+	}
+	view.Fleet, view.FleetRevision = fleet.Profile, fleet.Revision
+	if view.FleetKey, err = newFormKey(admin, "web-readiness-fleet"); err != nil {
 		s.fail(w, r, "Unable to load fleet defaults", err)
 		return
 	}

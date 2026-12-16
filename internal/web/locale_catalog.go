@@ -1094,6 +1094,12 @@ var messages = map[string]message{
 	"history.audit.action.loop_acknowledge": {"Acknowledge loop episode", "確認迴圈事件"},
 	"history.audit.action.loop_resolve":     {"Resolve loop episode", "解決迴圈事件"},
 
+	// Fleet readiness defaults, host readiness targets and the host setup
+	// profile, written from the readiness and host setup pages.
+	"history.audit.action.fleet_readiness_profile": {"Change fleet readiness defaults", "變更機隊就緒預設值"},
+	"history.audit.action.host_readiness_config":   {"Change host readiness targets", "變更主機就緒目標"},
+	"history.audit.action.fleet_host_profile":      {"Change host setup profile", "變更主機設定檔"},
+
 	"history.changes.heading":                         {"Changes", "變更"},
 	"history.changes.summary":                         {"Review changes to devices, the registry and agent observations within a time window.", "檢視裝置、名冊與代理程式觀測在指定時間範圍內的變更。"},
 	"history.changes.filtered":                        {"Exact filters are applied, or this is a later page. ", "目前套用了精確篩選或正在續頁。"},
@@ -2055,10 +2061,17 @@ var messages = map[string]message{
 	"readiness.refusal.fleet":            {"These fleet defaults are not valid. Check the access path, the scoped sudoers drop-in, the CLI names and the user unit names (at most 16).", "機隊預設值不合法。請檢查連線路徑、限定範圍的 sudoers drop-in、CLI 名稱與使用者單元名稱（最多 16 個）。"},
 	"readiness.refusal.targets":          {"These readiness targets are not valid. Choose an access path, a drop-in under /etc/sudoers.d/ and a backup .service unit.", "就緒目標不合法。請選擇連線路徑、/etc/sudoers.d/ 底下的 drop-in，以及備份用的 .service 單元。"},
 
+	// Refused readiness saves: the heading names the form, the detail says
+	// why.
+	"readiness.save.fleet_failed":   {"Fleet defaults not saved", "未儲存機隊預設值"},
+	"readiness.save.targets_failed": {"Readiness targets not saved", "未儲存就緒目標"},
+	"readiness.refusal.machine":     {"That machine is not enrolled on this Hub. Return to Host readiness and choose another machine.", "此 Hub 沒有這台機器的註冊紀錄。請回到主機就緒狀態頁，選擇其他機器。"},
+
 	// Host setup profile page.
 	"host_profile.heading":                     {"Host setup profile", "主機設定檔"},
 	"host_profile.intro":                       {"Choose how your Linux machines are set up. Changes apply automatically after check-in and are checked again every 30 minutes. Leave a setting unmanaged to keep local choices.", "選擇 Linux 機器的設定方式。變更會在報到後自動套用，並每 30 分鐘重新檢查一次。設定選「不管理」，就會保留機器上原本的選擇。"},
 	"host_profile.back":                        {"Back to Configuration", "回到裝置組態"},
+	"host_profile.back_to_form":                {"Back to the host setup profile", "回主機設定檔"},
 	"host_profile.docs":                        {"What these settings do", "這些設定的作用"},
 	"host_profile.saved":                       {"Host setup profile saved. Machines will apply your choices after their next check-in.", "主機設定檔已儲存。機器會在下一次報到後套用你的選擇。"},
 	"host_profile.settings_heading":            {"Linux host settings", "Linux 主機設定"},
@@ -2122,6 +2135,9 @@ var messages = map[string]message{
 	"host_profile.refusal.choice":              {"Choose On, Off or Do not manage for each host setting.", "每個主機設定請選擇「開啟」、「關閉」或「不管理」。"},
 	"host_profile.refusal.journal":             {"Enter a journal size from 100 to 4096 MB.", "請輸入 100 到 4096 MB 之間的日誌大小。"},
 	"host_profile.refusal.power":               {"Choose Performance, Balanced or Power saver.", "請選擇「效能」、「平衡」或「省電」。"},
+
+	// Refused host setup profile save.
+	"host_profile.save_failed": {"Host setup profile not saved", "未儲存主機設定檔"},
 
 	// Secrets page.
 	"secrets.heading":                     {"Secrets", "機密"},

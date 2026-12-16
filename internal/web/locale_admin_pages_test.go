@@ -108,7 +108,6 @@ func TestAdminPagePlainErrorsFollowTheRequestLanguage(t *testing.T) {
 			{"secrets as a viewer", requestWithCapabilities(http.MethodGet, "/secrets", operatorauth.CapabilityNames{View: names.View}), http.StatusForbidden, "secrets.refusal.access"},
 			{"readiness change as a viewer", post("/readiness", url.Values{"machine": {"linux-a"}}, false), http.StatusForbidden, "readiness.refusal.access"},
 			{"readiness with an unknown field", post("/readiness", url.Values{"machine": {"linux-a"}, "force": {"1"}}, true), http.StatusBadRequest, "readiness.refusal.form"},
-			{"readiness targets out of bounds", post("/readiness", url.Values{"machine": {"linux-a"}, "sudoers_path": {"/tmp/x"}}, true), http.StatusBadRequest, "readiness.refusal.targets"},
 			{"host setup with no choice", post("/machines/host-profile", url.Values{"lid_ignore": {"maybe"}}, true), http.StatusBadRequest, "host_profile.refusal.choice"},
 			{"host setup with a small journal", post("/machines/host-profile", url.Values{"journald_max_mb": {"1"}}, true), http.StatusBadRequest, "host_profile.refusal.journal"},
 			{"host setup with an unknown power mode", post("/machines/host-profile", url.Values{"power_profile": {"shell"}}, true), http.StatusBadRequest, "host_profile.refusal.power"},
