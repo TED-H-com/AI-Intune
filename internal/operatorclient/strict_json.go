@@ -10,6 +10,15 @@ import (
 	"strings"
 )
 
+// errUnknownResponseField marks a Hub answer that carries a field this client's
+// response type does not declare. The client and the Hub ship in the same
+// release, so it nearly always means the client is older than the Hub.
+var errUnknownResponseField = errors.New("unknown field")
+
+// olderClientHint is added to a strict decode error caused by an unknown field,
+// so an operator who upgraded the Hub but not the CLI knows what to do.
+const olderClientHint = "; the Hub sent a field this client does not know, so this client is probably older than the Hub. Use the clawctl-hub or clawctl-operator from the Hub's release: `clawctl-hub version` or `clawctl-operator version` prints the client's version, and the Hub shows its own at /version and in the console footer"
+
 // decodeStrictJSONDocument is used by read APIs whose response is a nested,
 // versioned DTO. encoding/json deliberately accepts case-insensitive field
 // aliases and duplicate object names; either behaviour could make the CLI see
@@ -23,7 +32,11 @@ func decodeStrictJSONDocument(raw []byte, label string, dst any) error {
 		return fmt.Errorf("operator client: invalid %s response: %w", label, err)
 	}
 	if err := validateExactJSONShape(raw, reflect.TypeOf(dst)); err != nil {
-		return fmt.Errorf("operator client: invalid %s response: %w", label, err)
+		hint := ""
+		if errors.Is(err, errUnknownResponseField) {
+			hint = olderClientHint
+		}
+		return fmt.Errorf("operator client: invalid %s response: %w%s", label, err, hint)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -75,7 +88,7 @@ func validateExactJSONShape(raw []byte, typ reflect.Type) error {
 		for name, value := range object {
 			fieldType, ok := allowed[name]
 			if !ok {
-				return fmt.Errorf("unknown field %q", name)
+				return fmt.Errorf("%w %q", errUnknownResponseField, name)
 			}
 			if err := validateExactJSONShape(value, fieldType); err != nil {
 				return fmt.Errorf("field %q: %w", name, err)
