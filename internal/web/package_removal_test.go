@@ -256,3 +256,62 @@ func TestBATServerRemovalSaysItStopsTheServiceAndDeletesItsData(t *testing.T) {
 		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
 	}
 }
+
+// TestNodeRuntimeRemovalNamesAUsersOwnNode checks the runtime's sentences:
+// the device page and the review say, in both languages, that only
+// AI-Intune's copy goes and a Node of the user's own stays; the review keeps
+// the runtime while OpenClaw runs on it.
+func TestNodeRuntimeRemovalNamesAUsersOwnNode(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-node")
+	now := time.Now().UTC().Add(time.Second)
+	nodeRoot := strings.TrimSuffix(webRemovalRoot, "claude-code") + "node-runtime"
+	record := func(at time.Time, nodePath string) {
+		t.Helper()
+		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
+				Present: true, Current: "22.22.3", Releases: 1}}}
+		if nodePath != "" {
+			batch.OpenClaw = model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
+				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789"}}
+		}
+		if err := st.RecordObservation(id, batch, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(now, nodeRoot+"/current/bin/node")
+	english := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "en"))
+	for _, want := range []string{"Node runtime", `action="/apps/packages/node-runtime/removal-preview"`,
+		"Removing Node runtime deletes only AI-Intune&#39;s copy. A Node of your own stays."} {
+		if !strings.Contains(english, want) {
+			t.Fatalf("English panel lacks %q:\n%s", want, english)
+		}
+	}
+	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
+	if !strings.Contains(chinese, "移除 Node runtime 只會刪掉 AI-Intune 裝的那一份，你自己的 Node 會留著。") {
+		t.Fatalf("zh-Hant panel lacks the Node runtime sentence:\n%s", chinese)
+	}
+
+	c := checkin(now.Add(time.Second))
+	c.PackageRemovalV1, c.PackageRemovalNodeRuntimeV1 = true, true
+	if err := st.RecordCheckin(id, c, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	held := postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "en").Body.String()
+	if !strings.Contains(held, "OpenClaw on this device needs Node runtime, so Node runtime stays.") ||
+		!strings.Contains(held, "nothing to confirm") {
+		t.Fatalf("OpenClaw on AI-Intune's Node:\n%s", removalMain(held))
+	}
+
+	record(now.Add(2*time.Second), "/usr/bin/node")
+	ready := postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "en").Body.String()
+	if !strings.Contains(ready, "AI-Intune deletes its copy of Node runtime. A Node of your own, and the apps that run on it, stay.") ||
+		!strings.Contains(ready, `action="/apps/packages/node-runtime/removals"`) || hasHan(stripTags(removalMain(ready))) {
+		t.Fatalf("English review:\n%s", removalMain(ready))
+	}
+	zh := postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zh, "AI-Intune 會刪掉它裝的 Node runtime。你自己的 Node 和在上面執行的程式都會留著。") {
+		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
+	}
+}

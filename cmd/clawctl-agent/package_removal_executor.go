@@ -21,7 +21,8 @@ import (
 // settings stay where the user put them. BAT Server is the one package with
 // a service: its user unit is stopped and disabled first (see
 // stopBATServerService), and its token and data, which live in the managed
-// root, go with it.
+// root, go with it. The Node runtime is removed only while no user service
+// runs on it (see userServiceOnManagedNode); otherwise nothing changes.
 //
 // Its evidence is only that the managed root is gone. The Hub counts the
 // device as removed when a later observation measures the same root absent.
@@ -55,6 +56,15 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 	evidence := model.JobVerificationRequest{
 		RuleID:  model.PackageRemovalVerificationRuleID,
 		Command: model.PackageRemovalVerificationCommand(root),
+	}
+	if spec.PackageID == agentadapter.ExecutorKindNodeRuntime {
+		file, err := userServiceOnManagedNode(e.home)
+		if err != nil {
+			return nil, rejectPrecondition(err.Error())
+		}
+		if file != "" {
+			return nil, rejectPrecondition(nodeRuntimeInUseDetail(file))
+		}
 	}
 	if spec.PackageID == agentadapter.ExecutorKindBATServer {
 		systemctl := e.systemctl

@@ -21,10 +21,11 @@ import (
 type managedAppRow struct {
 	PackageID, Title, Release, Error string
 	Present                          bool
-	// StopsService says removing it also stops and disables the service
-	// AI-Intune set up for it, and deletes the token and data in its folder.
-	StopsService bool
-	MeasuredAt   time.Time
+	// Effect names what removing it does beyond deleting AI-Intune's copy
+	// (store.PackageRemovalEffect): BAT Server's service, token and data go
+	// with it; the Node runtime leaves a Node of the user's own alone.
+	Effect     string
+	MeasuredAt time.Time
 }
 
 // managedAppsView is the device page panel. Manage is true when this
@@ -47,7 +48,7 @@ func managedAppsViewFrom(machineID string, measured []store.FleetManagedPackage,
 		view.Rows = append(view.Rows, managedAppRow{
 			PackageID: m.PackageID, Title: store.PackageTitle(m.PackageID), Release: m.Current,
 			Error: m.Error, Present: m.Present && m.Error == "", MeasuredAt: at,
-			StopsService: store.PackageRemovalStopsService(m.PackageID),
+			Effect: store.PackageRemovalEffect(m.PackageID),
 		})
 	}
 	return view
@@ -86,8 +87,11 @@ var packageRemovalOutcomeIDs = map[store.PackageRemovalOutcome]struct{ label, to
 func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDevice) localizedText {
 	switch d.Outcome {
 	case store.PackageRemovalRemove:
-		if store.PackageRemovalStopsService(packageID) {
+		switch store.PackageRemovalEffect(packageID) {
+		case store.PackageRemovalEffectBATServer:
 			return localized("packages.removal.sentence.remove_bat_server")
+		case store.PackageRemovalEffectNodeRuntime:
+			return localized("packages.removal.sentence.remove_node_runtime")
 		}
 		return localized("packages.removal.sentence.remove", title)
 	case store.PackageRemovalAlreadyAbsent:

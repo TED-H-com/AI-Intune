@@ -72,7 +72,7 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 		"wrong version":     removalJob(`{"kind":"package-removal","schema_version":2,"package_id":"codex","target_os":"linux"}`, "codex", "codex"),
 		"resource mismatch": removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux"}`, "grok", "grok"),
 		"other system":      removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"darwin"}`, "codex", "codex"),
-		"not removable":     removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"node-runtime","target_os":"linux"}`, "node-runtime", "node-runtime"),
+		"not removable":     removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"hermes-agent","target_os":"linux"}`, "hermes-agent", "hermes-agent"),
 		"unknown package":   removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"vim","target_os":"linux"}`, "vim", "vim"),
 		"trailing document": removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux"}{}`, "codex", "codex"),
 	} {

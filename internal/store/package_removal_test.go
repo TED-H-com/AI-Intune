@@ -377,3 +377,82 @@ func TestBATServerRemovalNeedsTheNewerAgentAndSaysWhatGoes(t *testing.T) {
 		t.Fatalf("claude-code preview = %+v err=%v", claude, err)
 	}
 }
+
+// TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt covers the runtime: an
+// Agent without the Node runtime capability is too old; while the last
+// OpenClaw measurement found the gateway on AI-Intune's Node, OpenClaw needs
+// it even with no assignment left; once the gateway runs on another Node the
+// removal goes ahead with the runtime's own sentence.
+func TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt(t *testing.T) {
+	s, clock := removalFixture(t)
+	const nodeRoot = "/home/example-user/.local/share/clawctl/node-runtime"
+	recordManaged(t, s, "dev-1", *clock, model.ManagedPackage{PackageID: "node-runtime", Root: nodeRoot,
+		Present: true, Current: "22.22.3", Releases: 1}, nil)
+
+	preview, err := s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedAgentTooOld ||
+		d.Detail != "This device's Agent is too old to remove Node runtime. Update the Agent first." {
+		t.Fatalf("Agent with only package_removal_v1: %+v", d)
+	}
+
+	*clock = clock.Add(time.Minute)
+	uptime := int64(60)
+	if err := s.RecordCheckin("dev-1", model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalNodeRuntimeV1: true,
+	}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	recordOpenClaw := func(nodePath string) {
+		t.Helper()
+		*clock = clock.Add(time.Minute)
+		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
+				Present: true, Current: "22.22.3", Releases: 1}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
+				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789"}}}
+		if err := s.RecordObservation("dev-1", batch, *clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recordOpenClaw(nodeRoot + "/current/bin/node")
+	preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedNeededBy || d.NeededBy != "openclaw" ||
+		d.Detail != "OpenClaw on this device needs Node runtime, so Node runtime stays." {
+		t.Fatalf("OpenClaw on AI-Intune's Node: %+v", d)
+	}
+
+	recordOpenClaw("/usr/bin/node")
+	preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := preview.Devices[0]
+	if d.Outcome != PackageRemovalRemove || d.Detail != NodeRuntimeRemovalSentence || d.Release != "22.22.3" ||
+		preview.PackageTitle != "Node runtime" {
+		t.Fatalf("OpenClaw on another Node: %+v", d)
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-node"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kind, id, spec string
+	if err := s.DB().QueryRow(`SELECT d.resource_kind, d.resource_id, d.spec FROM jobs j
+	  JOIN desired_state d ON d.desired_id=j.desired_id WHERE j.job_id=?`, result.Devices[0].JobID).Scan(&kind, &id, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "node-runtime" || id != "node-runtime" ||
+		spec != `{"kind":"package-removal","schema_version":1,"package_id":"node-runtime","target_os":"linux"}` {
+		t.Fatalf("job resource %s/%s spec %s", kind, id, spec)
+	}
+	if PackageRemovalEffect("node-runtime") != PackageRemovalEffectNodeRuntime ||
+		PackageRemovalEffect("bat-server") != PackageRemovalEffectBATServer || PackageRemovalEffect("codex") != "" {
+		t.Fatal("PackageRemovalEffect does not name each package's effect")
+	}
+}

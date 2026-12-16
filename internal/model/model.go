@@ -137,6 +137,10 @@ type Checkin struct {
 	// stop and disable its user service, then delete its folder. Omission
 	// means unsupported, even when PackageRemovalV1 is set.
 	PackageRemovalBATServerV1 bool `json:"package_removal_bat_server_v1,omitempty"`
+	// PackageRemovalNodeRuntimeV1 says this process can also remove
+	// AI-Intune's Node runtime once no user service runs on it. Omission
+	// means unsupported, even when PackageRemovalV1 is set.
+	PackageRemovalNodeRuntimeV1 bool `json:"package_removal_node_runtime_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.

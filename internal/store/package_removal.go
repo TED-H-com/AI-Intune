@@ -251,10 +251,38 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 	}
 	d.Outcome, d.Release = PackageRemovalRemove, f.Managed.Current
 	d.Detail = fmt.Sprintf("AI-Intune removes its copy of %s. Sign-in state, tokens and settings stay.", title)
-	if PackageRemovalStopsService(contract.PackageID) {
+	switch PackageRemovalEffect(contract.PackageID) {
+	case PackageRemovalEffectBATServer:
 		d.Detail = BATServerRemovalSentence
+	case PackageRemovalEffectNodeRuntime:
+		d.Detail = NodeRuntimeRemovalSentence
 	}
 	return d
+}
+
+// NodeRuntimeRemovalSentence says what removing the Node runtime does. It is
+// a runtime, not a tool someone signs in to, so the sentence names the Node a
+// user installed some other way instead of sign-in state.
+const NodeRuntimeRemovalSentence = "AI-Intune deletes its copy of Node runtime. A Node of your own, and the apps that run on it, stay."
+
+// Removal effects that need their own sentence. The default effect deletes
+// AI-Intune's copy and keeps sign-in state, tokens and settings.
+const (
+	PackageRemovalEffectBATServer   = "bat_server"
+	PackageRemovalEffectNodeRuntime = "node_runtime"
+)
+
+// PackageRemovalEffect names what removing the package does beyond deleting
+// AI-Intune's copy, or "" when it does nothing more. The console picks the
+// sentence it shows from it.
+func PackageRemovalEffect(packageID string) string {
+	switch packageID {
+	case agentadapter.ExecutorKindBATServer:
+		return PackageRemovalEffectBATServer
+	case agentadapter.ExecutorKindNodeRuntime:
+		return PackageRemovalEffectNodeRuntime
+	}
+	return ""
 }
 
 // BATServerRemovalSentence says what removing BAT Server does. Unlike the
@@ -458,6 +486,11 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 	if f.NeededBy, err = packageNeededBy(q, machineID, channel.String, contract.PackageID); err != nil {
 		return f, err
 	}
+	if f.NeededBy == "" && contract.PackageID == agentadapter.ExecutorKindNodeRuntime {
+		if f.NeededBy, err = openClawRunsOnManagedNode(q, machineID); err != nil {
+			return f, err
+		}
+	}
 
 	var payload, receivedAt string
 	err = q.QueryRow(`SELECT payload, received_at FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`,
@@ -488,6 +521,33 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 		}
 	}
 	return f, nil
+}
+
+// openClawRunsOnManagedNode returns "openclaw" when the latest OpenClaw
+// measurement on the device found its gateway running on AI-Intune's Node
+// runtime, and "" otherwise. OpenClaw is not removable yet, so it can stay
+// on a device after its assignment is gone and still need that Node; the
+// assignment check alone would miss it. The Agent checks its user services
+// again before it deletes anything.
+func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (string, error) {
+	var payload string
+	err := q.QueryRow(`SELECT payload FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`,
+		machineID, KindOpenClaw, KindOpenClaw).Scan(&payload)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("store: read OpenClaw measurement: %w", err)
+	}
+	var oc model.OpenClaw
+	if json.Unmarshal([]byte(payload), &oc) != nil || oc.Install == nil {
+		return "", nil
+	}
+	root := managedRootSuffix(agentadapter.ExecutorKindNodeRuntime) + "/"
+	if strings.Contains(oc.Install.NodePath, root) || strings.Contains(oc.Install.ExecStart, root) {
+		return agentadapter.ExecutorKindOpenClaw, nil
+	}
+	return "", nil
 }
 
 // packageNeededBy returns the ID of a package assigned to the device whose

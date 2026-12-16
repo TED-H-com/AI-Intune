@@ -15,7 +15,12 @@ const (
 	// older Agent with only package_removal_v1 refuses a BAT Server removal,
 	// so the Hub sends it none and says the Agent is too old.
 	PackageRemovalBATServerCapability = "package_removal_bat_server_v1"
-	PackageRemovalSpecSchemaVersion   = 1
+	// PackageRemovalNodeRuntimeCapability says the Agent can also remove
+	// AI-Intune's Node runtime, and first checks that no user service on the
+	// device still runs on it. An older Agent refuses a Node runtime removal,
+	// so the Hub sends it none and says the Agent is too old.
+	PackageRemovalNodeRuntimeCapability = "package_removal_node_runtime_v1"
+	PackageRemovalSpecSchemaVersion     = 1
 
 	// PackageRemovalTimeoutSeconds is the execution timeout of a removal job.
 	// Removing a directory tree is local and quick; the bound only keeps a
