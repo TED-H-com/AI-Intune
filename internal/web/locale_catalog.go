@@ -4277,6 +4277,16 @@ var messages = map[string]message{
 	"machine.jobs.digest":   {"Digest", "摘要"},
 	"machine.jobs.none":     {"No jobs for this device yet", "這台還沒有任何工作單"},
 
+	"machine.independent.heading":    {"Independent verification", "獨立驗證"},
+	"machine.independent.note":       {"After a job ends, a verifier in another failure domain can report what it saw on this device. These are the jobs listed above that have such a report or a verifier assigned. A job's page shows every row and can assign a verifier.", "工作單結束後，另一個故障域的驗證者可以回報它在這台看到的狀態。這裡列出上面工作單中有回報或已指派驗證者的那幾張。工作單頁面會列出每一筆，也能指派驗證者。"},
+	"machine.independent.verdict":    {"What the verifier reported", "驗證者回報的結果"},
+	"machine.independent.evidence":   {"Evidence", "證據"},
+	"machine.independent.asked":      {"Verifiers assigned", "指派的驗證者"},
+	"machine.independent.rows":       {"%d rows; live producers: %d", "%d 筆；可用產生者 %d"},
+	"machine.independent.none_asked": {"None assigned", "沒有指派"},
+	"machine.independent.empty":      {"No verifier has reported on, or been assigned to, the jobs listed above.", "上面列出的工作單都還沒有驗證者回報，也沒有指派驗證者。"},
+	"machine.independent.unreadable": {"The Hub could not read this job's evidence. The Hub log names the reason.", "Hub 讀不到這張工作單的證據，原因記在 Hub 的紀錄裡。"},
+
 	"machine.history.heading":            {"State history", "狀態歷史"},
 	"machine.history.state":              {"State", "狀態"},
 	"machine.history.entered":            {"Entered", "進入時間"},
