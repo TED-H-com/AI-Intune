@@ -246,3 +246,31 @@ func TestChineseMessagesSayThingsInChinese(t *testing.T) {
 		}
 	}
 }
+
+// TestANameEndingInHanSitsAgainstTheNextHanCharacter checks nameText: in
+// zh-Hant the space a template puts after a name drops when the name ends in
+// a Han character and a Han character follows. A name ending in a Latin
+// letter, English, and operator text keep their spaces.
+func TestANameEndingInHanSitsAgainstTheNextHanCharacter(t *testing.T) {
+	node := nameText{localized("packages.title.node_runtime")}
+	for _, test := range []struct {
+		locale navigationLocale
+		args   []any
+		want   string
+	}{
+		{navigationLocaleTraditionalChinese, []any{verbatimText("OpenClaw"), node, node},
+			"這台的 OpenClaw 需要 Node 執行環境，所以 Node 執行環境會留著。"},
+		{navigationLocaleTraditionalChinese, []any{node, verbatimText("工作 站"), verbatimText("工作 站")},
+			"這台的 Node 執行環境需要 工作 站，所以 工作 站 會留著。"},
+		{navigationLocaleEnglish, []any{verbatimText("OpenClaw"), node, node},
+			"OpenClaw on this device needs Node runtime, so Node runtime stays."},
+	} {
+		got, err := test.locale.text("packages.removal.refusal.needed_by", test.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != test.want || strings.ContainsRune(got, nameEnd) {
+			t.Errorf("%s: got %q, want %q", test.locale, got, test.want)
+		}
+	}
+}

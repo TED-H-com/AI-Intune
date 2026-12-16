@@ -384,6 +384,10 @@ func packageTitle(packageID string) string {
 	return packageID
 }
 
+// RemovablePackages lists the IDs of every app AI-Intune can remove, in
+// order.
+func RemovablePackages() []string { return agentadapter.RemovablePackages() }
+
 // RemovablePackageTitles names every app AI-Intune can remove, in order.
 func RemovablePackageTitles() []string {
 	var titles []string
