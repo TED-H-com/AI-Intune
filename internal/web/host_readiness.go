@@ -34,7 +34,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !p.Has(operatorauth.Admin) {
-		http.Error(w, "Readiness access denied", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("readiness.refusal.access"))
 		return
 	}
 	id := r.PathValue("id")
@@ -43,7 +43,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" {
 		if !operatorWebForm(w, r, map[string]bool{"expected_clis": true}, "scope", "machine", "path", "sudoers_path", "backup_unit", "expected_clis", "expected_user_units", "auto_remediate") {
-			http.Error(w, "Invalid form", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.form"))
 			return
 		}
 		if r.PostForm.Get("scope") == "fleet" {
@@ -51,7 +51,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 			operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
 			profile := model.FleetReadinessProfile{Path: r.PostForm.Get("path"), SudoersPath: r.PostForm.Get("sudoers_path"), BackupUnit: r.PostForm.Get("backup_unit"), ExpectedCLIs: r.PostForm["expected_clis"], ExpectedUserUnits: strings.Fields(r.PostForm.Get("expected_user_units")), AutoRemediateUserUnits: r.PostForm.Get("auto_remediate") == "on"}
 			if err := s.store.SaveFleetReadinessProfile(profile, audit); err != nil {
-				http.Error(w, "Invalid fleet defaults: check access path, scoped drop-in, CLI names and user unit names (maximum 16).", 400)
+				localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.fleet"))
 				return
 			}
 			http.Redirect(w, r, "/readiness", http.StatusSeeOther)
@@ -66,7 +66,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 		operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
 		err := s.store.SaveHostReadinessConfig(id, model.ReadinessConfig{Path: r.PostForm.Get("path"), SudoersPath: r.PostForm.Get("sudoers_path"), BackupUnit: r.PostForm.Get("backup_unit")}, audit)
 		if err != nil {
-			http.Error(w, "Invalid readiness targets: choose an access path, /etc/sudoers.d/name, and a backup .service unit", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.targets"))
 			return
 		}
 		http.Redirect(w, r, "/readiness?machine="+id, http.StatusSeeOther)
@@ -107,13 +107,33 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view.group()
-	s.render(w, r, "readiness.html", page{Title: "Host readiness", Nav: "readiness", Readiness: view})
+	s.render(w, r, "readiness.html", page{Title: "Host readiness", TitleText: localized("readiness.page.heading"), Nav: "readiness", Readiness: view})
 }
 
 type readinessHost struct{ ID, Name string }
 type readinessGroup struct {
 	Key, Name, Action, Bucket string
 	Hosts                     []readinessHost
+	// Item is the first host's checklist item, which names the group and its
+	// next step in the page language.
+	Item store.ReadinessItem
+}
+
+// readinessGroupView is one summary group with the page language.
+type readinessGroupView struct {
+	readinessGroup
+	Locale navigationLocaleView
+}
+
+// Groups lists the summary groups in one bucket, in summary order.
+func (v *readinessPage) Groups(bucket string) []readinessGroupView {
+	var out []readinessGroupView
+	for _, g := range v.Summary {
+		if g.Bucket == bucket {
+			out = append(out, readinessGroupView{g, v.Locale})
+		}
+	}
+	return out
 }
 
 func (v *readinessPage) group() {
@@ -126,7 +146,7 @@ func (v *readinessPage) group() {
 			key := item.Bucket + ":" + item.Key
 			g := groups[key]
 			if g == nil {
-				g = &readinessGroup{Key: item.Key, Name: item.Name, Action: item.NextAction, Bucket: item.Bucket}
+				g = &readinessGroup{Key: item.Key, Name: item.Name, Action: item.NextAction, Bucket: item.Bucket, Item: item}
 				groups[key] = g
 			}
 			g.Hosts = append(g.Hosts, readinessHost{host.MachineID, host.DisplayName})

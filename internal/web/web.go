@@ -614,7 +614,7 @@ type page struct {
 
 	// 動作紀錄
 	Channels *channelsView
-	BWSState string
+	BWSState localizedText
 	Secrets  []secretStatus
 	Audit    *auditPageView
 	// Action 只在「按了但沒做成」的那一頁有值。
@@ -1246,7 +1246,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Unable to render bot view", err)
 			return
 		}
-		s.render(w, r, "machine_bot.html", page{Title: "Bot view", Nav: "machines-detail", Machine: machinePageMachine{MachineID: r.PathValue("id")}, BotJSON: string(raw)})
+		s.render(w, r, "machine_bot.html", page{Title: "Bot view", TitleText: localized("bot.heading"), Nav: "machines-detail", Machine: machinePageMachine{MachineID: r.PathValue("id")}, BotJSON: string(raw)})
 		return
 	}
 
@@ -1843,15 +1843,7 @@ var funcs = template.FuncMap{
 	"diskSize":         func(n int64) string { return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30)) },
 	"diskSetupStateID": diskSetupStateID,
 	"joinMountpoints":  func(m []string) string { return strings.Join(m, " ") },
-	"hostProfileLabel": func(name string) string {
-		for _, f := range hostProfileFields(model.HostProfile{}) {
-			if f.Name == name {
-				return f.Label
-			}
-		}
-		return "Profile validation"
-	},
-	"readinessPaths": func() []string { return []string{"tailscale", "cloudflare", "jump_host", "direct"} },
+	"readinessPaths":   func() []string { return []string{"tailscale", "cloudflare", "jump_host", "direct"} },
 	// readinessPathLabelID names the label of an access path. The path is the
 	// stored value the form posts; the label is what the select shows.
 	"readinessPathLabelID": func(path string) string {

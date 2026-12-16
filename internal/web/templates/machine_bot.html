@@ -1,6 +1,6 @@
-{{define "machine_bot.html"}}{{template "head" .}}
-<div class="page-heading"><h1>Bot view</h1><p>Scrubbed machine detail and evidence, exactly as returned by the opt-in operator safe API. Redactions are heuristic; review before sharing.</p></div>
-<p><a href="?">Back to human detail</a> · <a href="/account/service-tokens">Configure token routes</a></p>
-<p>If evidence is empty, return to human detail to review enrollment and wait for a fresh agent check-in.</p>
+{{define "machine_bot.html"}}{{template "head" .}}{{$L := .Locale}}
+<div class="page-heading"><h1>{{$L.T "bot.heading"}}</h1><p>{{$L.T "bot.intro"}}</p></div>
+<p><a href="?">{{$L.T "bot.back"}}</a> · <a href="/account/service-tokens">{{$L.T "bot.token_routes"}}</a></p>
+<p>{{$L.T "bot.empty_evidence"}}</p>
 <pre>{{.BotJSON}}</pre>
 {{template "foot" .}}{{end}}
