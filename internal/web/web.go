@@ -581,6 +581,9 @@ type page struct {
 	MachineMonitorClockSkew *time.Duration
 	LatestMachineCheckin    *operator.MachineCheckin
 	Jobs                    []operator.JobSummary
+	// MachineIndependent is the recent jobs a verifier in another failure
+	// domain reported on or was asked to check.
+	MachineIndependent []machineIndependentRow
 	// ChannelIdempotencyKey is minted per machine-page render. Resubmitting the
 	// same rendered form replays; reloading gets a fresh operator attempt.
 	ChannelIdempotencyKey string
@@ -1312,6 +1315,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "讀取機器工作單失敗", err)
 		return
 	}
+	independent := s.machineIndependentRows(jobList.Items, now)
 	access := accessFromRequest(r)
 	assignedUser, err := s.operator.MachineAssignedUser(machine.Item.MachineID)
 	if err != nil {
@@ -1471,6 +1475,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		MachineMonitorClockSkew: monitorClockSkew,
 		LatestMachineCheckin:    latestMachineCheckin,
 		Jobs:                    jobList.Items,
+		MachineIndependent:      independent,
 		ChannelIdempotencyKey:   channelKey,
 		AssignedUser:            assignedUser,
 		AssignedUserDirectory:   directory,
