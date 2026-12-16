@@ -5,6 +5,10 @@
   <p>{{$.Locale.T "deployment.create.summary"}}</p>
 </div></div>
 
+{{with $p.RingPause}}<div class="panel">
+  <p class="caveat"><b>{{$.Locale.T "deployment.create.ring_paused.label"}}</b>{{$.Locale.T "deployment.create.ring_paused" ($.Locale.T (updateRingLabelID $p.Channel)) .PausedBy (.PausedAt.Local.Format "2006-01-02 15:04") .Reason}} <a href="/updates/rings/{{$p.Channel}}">{{$.Locale.T "deployment.pause.open_ring" ($.Locale.T (updateRingLabelID $p.Channel))}}</a></p>
+</div>{{end}}
+
 <div class="panel">
   <h2>{{$.Locale.T "deployment.create.material.heading"}}</h2>
   <dl class="facts">

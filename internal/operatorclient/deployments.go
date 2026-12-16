@@ -554,7 +554,9 @@ func validateDeploymentSummary(item operator.DeploymentSummary) error {
 			return err
 		}
 		reason := item.BoundaryPause.Reason
-		if (reason != nil) != (item.BoundaryPause.Kind == store.DeploymentPauseOperator) ||
+		personReason := item.BoundaryPause.Kind == store.DeploymentPauseOperator ||
+			item.BoundaryPause.Kind == store.DeploymentPauseRing
+		if (reason != nil) != personReason ||
 			(reason != nil && (strings.TrimSpace(*reason) == "" ||
 				validateDeploymentClientText("deployment boundary reason", *reason, 4096, false) != nil)) {
 			return errors.New("operator client: deployment boundary pause reason is incoherent")
@@ -669,7 +671,17 @@ func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePrevi
 			return err
 		}
 	}
-	expectedBlockers := make([]string, 0, 3)
+	expectedBlockers := make([]string, 0, 4)
+	if result.RingPause != nil {
+		pause := result.RingPause
+		if pause.PausedAt.IsZero() || requireUTCJobTime(pause.PausedAt, "deployment preview ring paused_at") != nil ||
+			validateDeploymentClientText("deployment preview ring paused_by", pause.PausedBy, 256, false) != nil ||
+			strings.TrimSpace(pause.Reason) == "" ||
+			validateDeploymentClientText("deployment preview ring pause reason", pause.Reason, 500*4, false) != nil {
+			return errors.New("operator client: deployment preview ring pause is incoherent")
+		}
+		expectedBlockers = append(expectedBlockers, "ring_paused")
+	}
 	if result.Impact == 0 {
 		expectedBlockers = append(expectedBlockers, "no_included_targets")
 	}
@@ -885,6 +897,7 @@ func deploymentClientPreviewDigest(result operator.DeploymentCreatePreviewResult
 		Unreachable             int                                    `json:"unreachable"`
 		TotalBatches            int                                    `json:"total_batches"`
 		Promotion               *operator.DeploymentPromotionPreview   `json:"promotion"`
+		RingPause               *operator.UpdateRingPause              `json:"ring_pause,omitempty"`
 		CreateAllowed           bool                                   `json:"create_allowed"`
 		Blockers                []string                               `json:"blockers"`
 		ActiveDeploymentID      *string                                `json:"active_deployment_id"`
@@ -900,7 +913,7 @@ func deploymentClientPreviewDigest(result operator.DeploymentCreatePreviewResult
 		Impact: result.Impact, Conflicts: result.Conflicts, MissingPackages: result.MissingPackages,
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
-		Promotion: result.Promotion, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		Promotion: result.Promotion, RingPause: result.RingPause, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
 		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)
@@ -912,20 +925,20 @@ var deploymentContinueBlockers = map[string]int{
 	"deployment_not_paused": 0, "nonterminal_jobs": 1, "no_opened_batch": 2,
 	"next_batch_empty": 3, "invalid_material": 4, "stable_promotion_locked": 5,
 	"active_resource_deployment": 6, "control_revision_exhausted": 7,
-	"failed_batch_requires_explicit_skip": 8,
+	"failed_batch_requires_explicit_skip": 8, "ring_paused": 9,
 }
 
 var deploymentSkipFailedBatchBlockers = map[string]int{
 	"deployment_not_paused": 0, "nonterminal_jobs": 1, "no_opened_batch": 2,
 	"next_batch_empty": 3, "opened_batch_not_failed": 4, "invalid_material": 5,
 	"stable_promotion_locked": 6, "active_resource_deployment": 7,
-	"control_revision_exhausted": 8,
+	"control_revision_exhausted": 8, "ring_paused": 9,
 }
 
 var deploymentRetryBlockers = map[string]int{
 	"deployment_not_retryable": 0, "nonterminal_jobs": 1, "no_terminal_failure_targets": 2,
 	"no_opened_batch": 3, "invalid_material": 4, "stable_promotion_locked": 5,
-	"active_resource_deployment": 6, "control_revision_exhausted": 7,
+	"active_resource_deployment": 6, "control_revision_exhausted": 7, "ring_paused": 8,
 }
 
 var deploymentAbandonBlockers = map[string]int{
@@ -1022,6 +1035,12 @@ func validateDeploymentVisibleActionBlockers(item operator.DeploymentSummary,
 	if stableSkip != stableContinue {
 		return errors.New("operator client: skip stable promotion blocker is incoherent")
 	}
+	ringRetry := deploymentHasBlocker(actions.Retry, "ring_paused")
+	ringContinue := deploymentHasBlocker(actions.Continue, "ring_paused")
+	ringSkip := deploymentHasBlocker(actions.SkipFailedBatch, "ring_paused")
+	if ringContinue != (ringRetry && item.OpenedBatch < item.TotalBatches) || ringSkip != ringContinue {
+		return errors.New("operator client: paused ring blockers are incoherent")
+	}
 	return nil
 }
 
@@ -1074,7 +1093,7 @@ func validDeploymentPauseKind(value string) bool {
 		store.DeploymentPauseStaleRevision, store.DeploymentPauseBatchNotReady,
 		store.DeploymentPauseMaterial, store.DeploymentPauseInvalidPlan,
 		store.DeploymentPauseTargetChanged, store.DeploymentPauseMachineRetired,
-		store.DeploymentPauseOperator:
+		store.DeploymentPauseOperator, store.DeploymentPauseRing:
 		return true
 	default:
 		return false

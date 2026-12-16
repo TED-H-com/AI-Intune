@@ -135,12 +135,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 387 || len(operatorRoutePolicies) != 387 {
-		t.Fatalf("operator registered=%d policies=%d, want 387/387",
+	if len(operatorRegistered) != 395 || len(operatorRoutePolicies) != 395 {
+		t.Fatalf("operator registered=%d policies=%d, want 395/395",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 427 {
-		t.Fatalf("all registered routes=%d, want 427", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 435 {
+		t.Fatalf("all registered routes=%d, want 435", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 151 || counts[operatorauth.Operate] != 46 || counts[operatorauth.Admin] != 190 {
-		t.Fatalf("permission counts=%v, want view=151 operate=46 admin=190", counts)
+	if counts[operatorauth.View] != 151 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 190 {
+		t.Fatalf("permission counts=%v, want view=151 operate=54 admin=190", counts)
 	}
-	if representations[operatorJSON] != 182 || representations[operatorHTML] != 204 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=182 HTML=204 plain=1", representations)
+	if representations[operatorJSON] != 186 || representations[operatorHTML] != 208 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=186 HTML=208 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 386 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=386 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 394 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=394 terminal=1", profiles)
 	}
 }
 
@@ -339,6 +339,10 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"GET /updates", "/updates", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /updates/rings", "/updates/rings", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /updates/rings/{ring}", "/updates/rings/canary", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /updates/rings/{ring}/pause-preview", "/updates/rings/stable/pause-preview", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /updates/rings/{ring}/pause", "/updates/rings/stable/pause", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /updates/rings/{ring}/resume-preview", "/updates/rings/stable/resume-preview", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /updates/rings/{ring}/resume", "/updates/rings/stable/resume", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/tickets", "/reports/tickets", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/tickets.csv", "/reports/tickets.csv", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/changes", "/reports/changes", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -413,6 +417,10 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"GET /v1/operator/openclaw-installs", "/v1/operator/openclaw-installs", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/update-rings", "/v1/operator/update-rings", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/update-rings/{ring}", "/v1/operator/update-rings/stable", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
+		{"POST /v1/operator/update-rings/{ring}/pause-preview", "/v1/operator/update-rings/stable/pause-preview", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/update-rings/{ring}/pause", "/v1/operator/update-rings/stable/pause", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/update-rings/{ring}/resume-preview", "/v1/operator/update-rings/stable/resume-preview", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/update-rings/{ring}/resume", "/v1/operator/update-rings/stable/resume", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/machines/{id}/timeline", "/v1/operator/machines/machine-1/timeline", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/machines/{id}/lifecycle", "/v1/operator/machines/machine-1/lifecycle", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"POST /v1/operator/machines/{id}/lifecycle-preview", "/v1/operator/machines/machine-1/lifecycle-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},

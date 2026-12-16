@@ -89,9 +89,12 @@
   {{with $d.OperatorPause}}
   <p>{{$.Locale.T "deployment.pause.by_person" .AfterBatch .PausedAt}}</p>
   <p class="small">{{$.Locale.T "deployment.pause.reason"}}{{.Reason}}</p>
+  {{else}}{{with $d.RingPause}}
+  <p>{{$.Locale.T "deployment.pause.by_ring" ($.Locale.T .LabelID) .AfterBatch .PausedAt}} <a href="/updates/rings/{{.Ring}}">{{$.Locale.T "deployment.pause.open_ring" ($.Locale.T .LabelID)}}</a></p>
+  <p class="small">{{$.Locale.T "deployment.pause.ring_reason"}}{{.Reason}}</p>
   {{else}}{{if $v.BoundaryPause}}
   <p class="small">{{.Locale.T "deployment.boundary_kind"}}<span class="mono">{{$v.BoundaryPause.Kind}}</span></p>
-  {{end}}{{end}}
+  {{end}}{{end}}{{end}}
 
   <h3 id="deployment-pause">{{.Locale.T "deployment.pause.heading"}}</h3>
   <p class="small {{if not $d.Pause.Eligible}}dim{{end}}">{{.Locale.Text $d.Pause.Reason}}</p>

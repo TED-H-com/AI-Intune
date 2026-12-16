@@ -163,6 +163,8 @@ const (
 // SQLite busy／I/O／query 等暫時錯誤刻意不在這裡；driver 對它們只 log 並重試。
 func DeploymentBoundaryPauseKind(err error) (string, bool) {
 	switch {
+	case errors.Is(err, ErrRingPaused):
+		return DeploymentPauseRing, true
 	case errors.Is(err, ErrPromoteLocked):
 		return DeploymentPausePromoteLocked, true
 	case errors.Is(err, ErrDeploymentConflict), errors.Is(err, ErrDeploymentActiveResource):
@@ -658,6 +660,11 @@ func (s *Store) previewStableOpenClawPromotionAt(version, digest string, now tim
 func createDeploymentTx(tx dbTx, n NewDeployment, now time.Time) (Deployment, []Job, error) {
 	lineage, err := validateDeploymentRetryLineage(tx, n)
 	if err != nil {
+		return Deployment{}, nil, err
+	}
+	// A new deployment opens its first batch at once, so a paused ring
+	// refuses it, retries included.
+	if err := ringOpenAllowedTx(tx, n.Channel); err != nil {
 		return Deployment{}, nil, err
 	}
 	if err := validateDeploymentMaterial(n.ResourceKind, n.ResourceID, n.Spec, n.Job.ArtifactDigest); err != nil {
@@ -1787,6 +1794,11 @@ func (s *Store) OpenDeploymentBatch(id string, batchNo int, now time.Time) ([]Jo
 			return nil, fmt.Errorf("%w: %s:%s has nonterminal jobs owned by another deployment",
 				ErrDeploymentActiveResource, d.ResourceKind, d.ResourceID)
 		}
+		// A paused ring opens no batch. Checked in this writer transaction,
+		// so a pause committed before this open always stops it.
+		if err := ringOpenAllowedTx(tx, d.Channel); err != nil {
+			return nil, err
+		}
 		if err := s.gateStableBatchTx(d, n); err != nil {
 			return nil, err
 		}
@@ -1995,7 +2007,7 @@ func (s *Store) PauseDeploymentAtBoundary(id string, expectedOpenedBatch int, ki
 	for _, candidate := range []string{
 		DeploymentPausePromoteLocked, DeploymentPauseConflict, DeploymentPauseStaleRevision,
 		DeploymentPauseBatchNotReady, DeploymentPauseMaterial, DeploymentPauseInvalidPlan,
-		DeploymentPauseTargetChanged, DeploymentPauseMachineRetired,
+		DeploymentPauseTargetChanged, DeploymentPauseMachineRetired, DeploymentPauseRing,
 	} {
 		if kind == candidate {
 			allowedKind = true
@@ -2020,6 +2032,20 @@ func (s *Store) PauseDeploymentAtBoundary(id string, expectedOpenedBatch int, ki
 	}
 	if err := validateDeploymentControlRevisionIncrement(d); err != nil {
 		return false, err
+	}
+	if kind == DeploymentPauseRing {
+		// The ring may have been resumed between the refused open and this
+		// write. Then there is nothing to stop for, and the next driver pass
+		// opens the batch. Otherwise the deployment carries the ring's own
+		// reason, so its page says why without reading the ring.
+		ring, err := updateRingTx(tx, d.Channel)
+		if err != nil {
+			return false, err
+		}
+		if !ring.Paused {
+			return false, nil
+		}
+		reason = ring.PauseReason
 	}
 
 	opened, err := deploymentOpenedBatchTx(tx, id)
@@ -2281,6 +2307,11 @@ func (s *Store) continueDeploymentTx(tx dbTx, id string, now time.Time, policy d
 		if status.targets == 0 || status.opened != 0 {
 			return Deployment{}, nil, fmt.Errorf("%w: paused deployment %s next batch %d is not in an unopened state",
 				ErrDeploymentBatchNotReady, id, nextBatch)
+		}
+		// Continue never opens a batch in a paused ring. Finishing a
+		// deployment whose last batch is done stays allowed above.
+		if err := ringOpenAllowedTx(tx, d.Channel); err != nil {
+			return Deployment{}, nil, err
 		}
 		var n NewJob
 		n, err = deploymentJobTemplateTx(tx, id)

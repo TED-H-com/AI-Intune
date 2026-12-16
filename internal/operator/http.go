@@ -53,6 +53,13 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusConflict
 	case store.OperatorCodeRestoreDrillActive:
 		status = http.StatusConflict
+	// A paused ring and a ring already in the asked state are facts about the
+	// rings now: the same body works once someone resumes or pauses it.
+	case store.OperatorCodeRingPaused, store.OperatorCodeUpdateRingAlreadyPaused,
+		store.OperatorCodeUpdateRingNotPaused:
+		status = http.StatusConflict
+	case store.OperatorCodeUpdateRingPreviewStale:
+		status = http.StatusPreconditionFailed
 	case store.OperatorCodeVerifierAlreadyRevoked, store.OperatorCodeVerifierNameTaken:
 		status = http.StatusConflict
 	// The separation rule is a fact about the fleet, not a malformed request:

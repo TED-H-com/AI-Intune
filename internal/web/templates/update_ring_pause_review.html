@@ -1,0 +1,42 @@
+{{define "update_ring_pause_review.html"}}{{template "head" .}}{{$t := .Locale}}
+{{with .UpdateRingPause}}{{$p := .Preview}}
+<div class="page-heading"><div>
+  <h1>{{if eq .Action "pause"}}{{$t.T "update_ring.pause.title" ($t.T .LabelID)}}{{else}}{{$t.T "update_ring.resume.title" ($t.T .LabelID)}}{{end}}</h1>
+  <p>{{$t.T "update_ring.review.summary"}}</p>
+</div></div>
+
+<div class="panel">
+  <h2>{{$t.T "update_ring.review.now"}}</h2>
+  <dl class="facts">
+    <dt>{{$t.T "update_rings.column.ring"}}</dt><dd><a href="/updates/rings/{{.Ring}}">{{$t.T .LabelID}}</a></dd>
+    <dt>{{$t.T "update_rings.column.state"}}</dt><dd>{{if $p.Paused}}<span class="st amber">{{$t.T "update_rings.state.paused"}}</span>{{with $p.PausedAt}} · {{$t.T "update_ring.paused_detail" $p.PausedBy (.Local.Format "2006-01-02 15:04") $p.PauseReason}}{{end}}{{else}}<span class="st green">{{$t.T "update_rings.state.open"}}</span>{{end}}</dd>
+    <dt>{{$t.T "update_ring.review.revision"}}</dt><dd>{{$p.Revision}}</dd>
+    {{if eq .Action "pause"}}<dt>{{$t.T "update_ring.review.new_reason"}}</dt><dd>{{$p.Reason}}</dd>{{end}}
+  </dl>
+  {{if eq .Action "pause"}}<p>{{$t.T "update_ring.review.pause_rule"}}</p>{{else}}<p>{{$t.T "update_ring.review.resume_rule"}}</p>{{end}}
+  {{range $p.Blockers}}<p class="caveat"><b>{{$t.T "update_ring.review.blocked"}}</b>{{$t.T (updateRingBlockerID .)}}</p>{{end}}
+</div>
+
+<div class="panel">
+  <h2>{{$t.T "update_ring.review.deployments"}}</h2>
+  {{if $p.Deployments}}
+  <p>{{if eq .Action "pause"}}{{$t.T "update_ring.review.pause_effect"}}{{else}}{{$t.T "update_ring.review.resume_effect"}}{{end}}</p>
+  {{template "update_ring_pause_deployments" (updateRingPauseDeployments $t $p.Deployments)}}
+  {{else}}<p class="empty">{{if eq .Action "pause"}}{{$t.T "update_ring.review.pause_none"}}{{else}}{{$t.T "update_ring.review.resume_none"}}{{end}}</p>{{end}}
+</div>
+
+<div class="panel">
+  {{if $p.Allowed}}
+  <p>{{$t.T "update_ring.review.confirm"}}</p>
+  <form method="post" action="/updates/rings/{{.Ring}}/{{.Action}}">
+    <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+    <input type="hidden" name="expected_revision" value="{{$p.Revision}}">
+    {{if eq .Action "pause"}}<input type="hidden" name="reason" value="{{$p.Reason}}">{{end}}
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <div class="action-form"><button type="submit">{{if eq .Action "pause"}}{{$t.T "update_ring.pause.submit"}}{{else}}{{$t.T "update_ring.resume.submit"}}{{end}}</button></div>
+  </form>
+  {{else}}<p class="small dim">{{$t.T "update_ring.review.not_allowed"}}</p>{{end}}
+  <p><a href="/updates/rings/{{.Ring}}">{{$t.T "update_ring.review.cancel"}}</a></p>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

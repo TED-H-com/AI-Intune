@@ -554,8 +554,8 @@ var deploymentActionContinueBlockers = map[string]int{
 	"deployment_not_paused": 0, "nonterminal_jobs": 1, "no_opened_batch": 2,
 	"next_batch_empty": 3, "invalid_material": 4, "stable_promotion_locked": 5,
 	"active_resource_deployment": 6, "control_revision_exhausted": 7,
-	"failed_batch_requires_explicit_skip": 8,
-	"material_unavailable":                9, "material_identity_changed": 9,
+	"failed_batch_requires_explicit_skip": 8, "ring_paused": 9,
+	"material_unavailable": 10, "material_identity_changed": 10,
 }
 
 // Skip shares Continue's checks in the Hub's order, with
@@ -564,16 +564,16 @@ var deploymentActionSkipFailedBatchBlockers = map[string]int{
 	"deployment_not_paused": 0, "nonterminal_jobs": 1, "no_opened_batch": 2,
 	"next_batch_empty": 3, "opened_batch_not_failed": 4, "invalid_material": 5,
 	"stable_promotion_locked": 6, "active_resource_deployment": 7,
-	"control_revision_exhausted": 8,
-	"material_unavailable":       9, "material_identity_changed": 9,
+	"control_revision_exhausted": 8, "ring_paused": 9,
+	"material_unavailable": 10, "material_identity_changed": 10,
 }
 
 var deploymentActionRetryBlockers = map[string]int{
 	"deployment_not_retryable": 0, "nonterminal_jobs": 1, "no_terminal_failure_targets": 2,
 	"no_opened_batch": 3, "invalid_material": 4, "stable_promotion_locked": 5,
-	"active_resource_deployment": 6, "control_revision_exhausted": 7,
-	"material_unavailable": 8, "material_identity_changed": 8,
-	"target_snapshot_changed": 9, "no_included_targets": 10,
+	"active_resource_deployment": 6, "control_revision_exhausted": 7, "ring_paused": 8,
+	"material_unavailable": 9, "material_identity_changed": 9,
+	"target_snapshot_changed": 10, "no_included_targets": 11,
 }
 
 var deploymentActionAbandonBlockers = map[string]int{

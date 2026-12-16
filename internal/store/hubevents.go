@@ -29,6 +29,8 @@ const (
 	HubDeploymentFinished           = "deployment_finished"          // 已規劃的批次全部開完且最後一批全部 succeeded，或人 continue 之後沒有下一批
 	HubDeploymentContinued          = "deployment_continued"         // 人按了 Continue next batch；stuck 的機器不重開
 	HubDeploymentAbandoned          = "deployment_abandoned"         // 人明確放棄 paused deployment；未開批次永遠不再開，釋放資源 owner
+	HubUpdateRingPaused             = "update_ring_paused"           // A person paused a ring: no new batch opens in it; the reason is in detail
+	HubUpdateRingResumed            = "update_ring_resumed"          // A person resumed a ring; deployments it stopped stay paused until continued
 )
 
 type HubEvent struct {

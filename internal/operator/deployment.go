@@ -236,6 +236,8 @@ func DeploymentBlockerLabel(blocker string) string {
 		return "Plain Continue refuses a failed batch. Use the separately labelled skip failed batch instead, and leave a reason."
 	case "opened_batch_not_failed":
 		return "The opened batch did not end in failure, so skip failed batch cannot run"
+	case "ring_paused":
+		return "The deployment's update ring is paused, so no new batch opens until someone resumes the ring"
 	default:
 		return "The current safety conditions do not allow this action (" + blocker + ")"
 	}
@@ -397,10 +399,13 @@ type DeploymentCreatePreviewResult struct {
 	Unreachable             int                           `json:"unreachable"`
 	TotalBatches            int                           `json:"total_batches"`
 	Promotion               *DeploymentPromotionPreview   `json:"promotion"`
-	CreateAllowed           bool                          `json:"create_allowed"`
-	Blockers                []string                      `json:"blockers"`
-	ActiveDeploymentID      *string                       `json:"active_deployment_id"`
-	PreviewDigest           string                        `json:"preview_digest"`
+	// RingPause is set only while the channel's ring is paused: who paused
+	// it, since when and why. A paused ring refuses the create.
+	RingPause          *UpdateRingPause `json:"ring_pause,omitempty"`
+	CreateAllowed      bool             `json:"create_allowed"`
+	Blockers           []string         `json:"blockers"`
+	ActiveDeploymentID *string          `json:"active_deployment_id"`
+	PreviewDigest      string           `json:"preview_digest"`
 }
 
 func (s *Service) ListDeployments(request DeploymentListRequest, evaluatedAt time.Time) (DeploymentListResult, error) {
@@ -670,6 +675,18 @@ func (s *Service) PreviewDeploymentCreateContext(ctx context.Context, request De
 		Unreachable: plan.Unreachable, TotalBatches: plan.TotalBatches,
 		CreateAllowed: plan.Impact > 0, Blockers: []string{},
 	}
+	ring, err := s.store.UpdateRingByID(normalized.Channel)
+	if err != nil {
+		return DeploymentCreatePreviewResult{}, err
+	}
+	if ring.Paused {
+		if ring.PausedAt == nil {
+			return DeploymentCreatePreviewResult{}, fmt.Errorf("%w: paused ring has no pause time", ErrInvalidDeploymentPreview)
+		}
+		result.RingPause = &UpdateRingPause{PausedAt: ring.PausedAt.UTC(), PausedBy: ring.PausedBy, Reason: ring.PauseReason}
+		result.CreateAllowed = false
+		result.Blockers = append(result.Blockers, "ring_paused")
+	}
 	if plan.Impact == 0 {
 		result.Blockers = append(result.Blockers, "no_included_targets")
 	}
@@ -827,7 +844,9 @@ func projectDeploymentSummary(view store.DeploymentView) (DeploymentSummary, err
 		result.BoundaryPause = &DeploymentBoundarySummary{
 			OpenedBatch: pause.OpenedBatch, Kind: pause.Kind, PausedAt: pause.PausedAt.UTC(),
 		}
-		if pause.Kind == store.DeploymentPauseOperator {
+		// A person's words are shown back: the operator's own pause reason,
+		// or the reason the ring was paused with.
+		if pause.Kind == store.DeploymentPauseOperator || pause.Kind == store.DeploymentPauseRing {
 			reason := pause.Reason
 			result.BoundaryPause.Reason = &reason
 		}
@@ -1082,6 +1101,19 @@ func (s *Service) deploymentActionEligibility(view store.DeploymentView, materia
 	if openedFailed {
 		set.Continue.Blockers = append(set.Continue.Blockers, "failed_batch_requires_explicit_skip")
 	}
+	// A paused ring opens no batch: not the next one, and not a retry's
+	// first. Finishing a deployment whose last batch is done stays allowed.
+	ring, err := s.store.UpdateRingByID(view.Channel)
+	if err != nil {
+		return DeploymentActionEligibilitySet{}, err
+	}
+	if ring.Paused {
+		if view.OpenedBatch < view.TotalBatches {
+			set.Continue.Blockers = append(set.Continue.Blockers, "ring_paused")
+			set.SkipFailedBatch.Blockers = append(set.SkipFailedBatch.Blockers, "ring_paused")
+		}
+		set.Retry.Blockers = append(set.Retry.Blockers, "ring_paused")
+	}
 	set.Continue.Eligible = len(set.Continue.Blockers) == 0
 	set.SkipFailedBatch.Eligible = len(set.SkipFailedBatch.Blockers) == 0
 	set.Pause.Eligible = len(set.Pause.Blockers) == 0
@@ -1275,6 +1307,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		Unreachable             int                           `json:"unreachable"`
 		TotalBatches            int                           `json:"total_batches"`
 		Promotion               *DeploymentPromotionPreview   `json:"promotion"`
+		RingPause               *UpdateRingPause              `json:"ring_pause,omitempty"`
 		CreateAllowed           bool                          `json:"create_allowed"`
 		Blockers                []string                      `json:"blockers"`
 		ActiveDeploymentID      *string                       `json:"active_deployment_id"`
@@ -1290,7 +1323,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		Impact: result.Impact, Conflicts: result.Conflicts, MissingPackages: result.MissingPackages,
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
-		Promotion: result.Promotion, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		Promotion: result.Promotion, RingPause: result.RingPause, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
 		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)
@@ -1396,7 +1429,7 @@ func isDeploymentPauseKind(value string) bool {
 		store.DeploymentPauseStaleRevision, store.DeploymentPauseBatchNotReady,
 		store.DeploymentPauseMaterial, store.DeploymentPauseInvalidPlan,
 		store.DeploymentPauseTargetChanged, store.DeploymentPauseMachineRetired,
-		store.DeploymentPauseOperator:
+		store.DeploymentPauseOperator, store.DeploymentPauseRing:
 		return true
 	default:
 		return false

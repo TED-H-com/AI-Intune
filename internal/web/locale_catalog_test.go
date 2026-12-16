@@ -117,7 +117,7 @@ func TestMessageCatalog(t *testing.T) {
 
 // localizedPartials are templates that a localized page includes. They are
 // not pages of their own, so they are not in localizedTemplates.
-var localizedPartials = []string{"machines_index.html", "disk_setup.html"}
+var localizedPartials = []string{"machines_index.html", "disk_setup.html", "update_ring_pause_deployments.html"}
 
 // TestLocalizedTemplatesTakeEveryWordFromTheCatalog fails for a word typed
 // into the markup of the shell or of a localized page. Such a word renders in

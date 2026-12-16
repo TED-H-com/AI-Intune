@@ -1614,6 +1614,12 @@
               "null"
             ]
           },
+          "ring_pause": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "schema_version": {
             "type": "integer"
           },
@@ -12014,6 +12020,141 @@
           "paused_at",
           "paused_by",
           "reason"
+        ],
+        "type": "object"
+      },
+      "UpdateRingPausePreview": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "deployments": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pause_reason": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "paused_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused_by": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "previewed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ring": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ring",
+          "action",
+          "paused",
+          "revision",
+          "deployments",
+          "allowed",
+          "blockers",
+          "previewed_at",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "UpdateRingPauseResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "applied_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deployments": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "paused_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused_by": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ring": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ring",
+          "action",
+          "paused",
+          "revision",
+          "applied_at",
+          "deployments",
+          "preview_digest",
+          "replayed"
         ],
         "type": "object"
       },
@@ -24134,6 +24275,287 @@
         "x-clawctl-permission": "view",
         "x-clawctl-response-schema": "full",
         "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}/pause": {
+      "post": {
+        "description": "Pauses the ring as previewed. While a ring is paused no deployment in it opens a new batch, and creating a deployment to it is refused with 409 RING_PAUSED. Moving machines in or out of the ring stays allowed. The request carries the reason, the expected_revision and the preview_digest of the preview, and an Idempotency-Key; a ring that changed since the preview answers 412 UPDATE_RING_PREVIEW_STALE, and one already paused 409 UPDATE_RING_ALREADY_PAUSED.",
+        "operationId": "pauseUpdateRing",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingPauseResult"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Pause an update ring",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}/pause-preview": {
+      "post": {
+        "description": "What pausing the ring would do, read now: the ring's current pause, the reason the pause would record, the ring's running deployments (each stops before its next batch; jobs already sent finish) and the revision and preview_digest the pause must send back. reason is required, at most 500 characters, with no leading or trailing spaces. A ring that is already paused previews with allowed false and the blocker ring_already_paused.",
+        "operationId": "previewPausingUpdateRing",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingPausePreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview pausing an update ring",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}/resume": {
+      "post": {
+        "description": "Clears the ring's pause as previewed, so new deployments to the ring can start again. Deployments the pause stopped are listed in the receipt and stay paused until each is continued, because their facts may have changed while paused. The request carries the expected_revision and preview_digest of the preview and an Idempotency-Key; a ring that is not paused answers 409 UPDATE_RING_NOT_PAUSED.",
+        "operationId": "resumeUpdateRing",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingPauseResult"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Resume an update ring",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}/resume-preview": {
+      "post": {
+        "description": "What resuming the ring would do, read now: the pause it would clear and the deployments that pause stopped. Those deployments stay paused after the resume until someone continues each one. A ring that is not paused previews with allowed false and the blocker ring_not_paused.",
+        "operationId": "previewResumingUpdateRing",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingPausePreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview resuming an update ring",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
       }
     },
     "/v1/operator/updates": {

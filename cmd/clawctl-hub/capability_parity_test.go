@@ -255,6 +255,16 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	// Update rings
 	"GET /v1/operator/update-rings":        {console: []string{"GET /updates/rings"}, cli: []string{"rings", "list"}},
 	"GET /v1/operator/update-rings/{ring}": {console: []string{"GET /updates/rings/{ring}"}, cli: []string{"rings", "show", "canary"}},
+	"POST /v1/operator/update-rings/{ring}/pause-preview": {console: []string{"POST /updates/rings/{ring}/pause-preview"},
+		cli: []string{"rings", "pause", "stable", "--reason", "parity", "--preview"}},
+	"POST /v1/operator/update-rings/{ring}/pause": {console: []string{"POST /updates/rings/{ring}/pause"},
+		cli: []string{"rings", "pause", "stable", "--reason", "parity",
+			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-revision", "1"}},
+	"POST /v1/operator/update-rings/{ring}/resume-preview": {console: []string{"POST /updates/rings/{ring}/resume-preview"},
+		cli: []string{"rings", "resume", "stable", "--preview"}},
+	"POST /v1/operator/update-rings/{ring}/resume": {console: []string{"POST /updates/rings/{ring}/resume"},
+		cli: []string{"rings", "resume", "stable",
+			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-revision", "1"}},
 
 	// Tailnet
 	"GET /v1/operator/tailnet": {console: []string{"GET /settings/tailnet"}, cli: []string{"tailnet"}},

@@ -1,0 +1,14 @@
+{{define "update_ring_pause_deployments"}}{{$t := .Locale}}
+<div class="table-scroll" role="region" aria-label="{{$t.T "update_ring.review.deployments"}}" tabindex="0">
+<table>
+  <thead><tr><th>{{$t.T "update_ring.column.deployment"}}</th><th>{{$t.T "update_ring.column.state"}}</th><th>{{$t.T "update_ring.column.batches"}}</th><th>{{$t.T "update_ring.column.jobs_running"}}</th></tr></thead>
+  <tbody>{{range .Deployments}}
+  <tr>
+    <td><a class="mono" href="/deployments/{{.DeploymentID}}">{{short .DeploymentID 8}}</a></td>
+    <td>{{$t.Text (deploymentStateText .State)}}</td>
+    <td>{{.OpenedBatch}} / {{.TotalBatches}}</td>
+    <td>{{.JobsRunning}}</td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}

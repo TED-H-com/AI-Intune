@@ -1201,6 +1201,10 @@ func actionBackText(back string) localizedText {
 		return localized("verifiers.back.list")
 	case strings.HasPrefix(back, verifiersBack+"/"):
 		return localized("verifiers.back.detail")
+	case back == updateRingsBack:
+		return localized("update_ring.back")
+	case strings.HasPrefix(back, updateRingsBack+"/"):
+		return localized("update_ring.back_to_ring")
 	default:
 		return localized("action.back.previous")
 	}
@@ -1236,6 +1240,10 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeDeploymentNoIncludedTargets:    localized("deployment.refusal.no_targets"),
 	store.OperatorCodeDeploymentPromotionBlocked:     localized("deployment.refusal.promotion_blocked"),
 	store.OperatorCodeDeploymentConfirmationMismatch: localized("action.refusal.confirmation_mismatch"),
+	store.OperatorCodeRingPaused:                     localized("deployment.refusal.ring_paused"),
+	store.OperatorCodeUpdateRingAlreadyPaused:        localized("update_ring.blocker.ring_already_paused"),
+	store.OperatorCodeUpdateRingNotPaused:            localized("update_ring.blocker.ring_not_paused"),
+	store.OperatorCodeUpdateRingPreviewStale:         localized("action.refusal.preview_stale"),
 	store.OperatorCodeVerifierInvalid:                localized("verifiers.refusal.invalid"),
 	store.OperatorCodeVerifierDomainInvalid:          localized("verifiers.refusal.domain"),
 	store.OperatorCodeVerifierNameTaken:              localized("verifiers.refusal.name_taken"),

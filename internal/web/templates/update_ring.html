@@ -14,6 +14,22 @@
     <dt>{{$t.T "update_rings.column.state"}}</dt><dd>{{if $r.Paused}}<span class="st amber">{{$t.T "update_rings.state.paused"}}</span>{{with $r.Pause}} · {{$t.T "update_ring.paused_detail" .PausedBy (.PausedAt.Local.Format "2006-01-02 15:04") .Reason}}{{end}}{{else}}<span class="st green">{{$t.T "update_rings.state.open"}}</span>{{end}}</dd>
   </dl>
   <p class="small dim">{{$t.T "update_ring.settings_note"}}</p>
+  {{if $.Access.CanOperate}}
+  {{if $r.Paused}}
+  <h3 id="ring-resume">{{$t.T "update_ring.resume.heading"}}</h3>
+  <p class="small">{{$t.T "update_ring.resume.summary"}}</p>
+  <form class="action-form" method="post" action="/updates/rings/{{$r.Ring}}/resume-preview">
+    <button type="submit">{{$t.T "update_ring.resume.preview"}}</button>
+  </form>
+  {{else}}
+  <h3 id="ring-pause">{{$t.T "update_ring.pause.heading"}}</h3>
+  <p class="small">{{$t.T "update_ring.pause.summary"}}</p>
+  <form class="action-form" method="post" action="/updates/rings/{{$r.Ring}}/pause-preview">
+    <label><span class="field-label">{{$t.T "update_ring.pause.reason"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">{{$t.T "update_ring.pause.preview"}}</button>
+  </form>
+  {{end}}
+  {{else}}<p class="small dim">{{$t.T "update_ring.pause.operators_only"}}</p>{{end}}
 </div>
 
 <h2 id="ring-members" class="section-anchor" tabindex="-1">{{$t.T "update_ring.members"}}</h2>
