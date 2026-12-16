@@ -103,22 +103,22 @@ These items are out of scope on purpose.
 
 ## 5.5 Platform coverage
 
-Linux, macOS, and Windows are all first-class managed platforms. RDP comes later. The table below is what the code in this repository does today. It is not a hardware acceptance result.
+Linux, macOS, and Windows are all first-class managed platforms. RDP comes later. The table below is what the code in this repository does today. Linux runs in production. On every pull request, CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub, including the installer each platform's operators use. That proves enrollment and check-in, not package jobs or months of use on someone's own machine.
 
 ### Two software libraries
 
-1. **Default, always pinned.** Four CLIs: Claude Code, Codex, Grok, and Antigravity, plus BAT (Connect BAT is the default connection). Each has an intake from its official source, a standard catalog manifest, and an adapter. BAT Server is Linux-only. A complete default profile that installs all five in one step is not delivered yet.
+1. **Default, always pinned.** Four CLIs: Claude Code, Codex, Grok, and Antigravity, plus BAT (Connect BAT is the default connection). Each has an intake from its official source, a standard catalog manifest, and an adapter. BAT Server is Linux-only. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step: all five on Linux, the four CLIs on macOS and Windows ([App catalog](APP-CATALOG.md#default-ai-clis-profile)).
 2. **Pinokio, optional.** The upstream store can float, but an assignment pins the version, and upgrades need a check and an approval. This repository has no Pinokio intake or assignment flow yet.
 
-A package in the catalog is not installed on every machine. Node runtime, Claude Code, Codex, Grok, and Antigravity have package paths for Linux, macOS, and Windows. OpenClaw, Hermes Agent, and BAT Server support Linux only. These paths do not mean that macOS or Windows passed acceptance on real hardware. Tokens stay on each machine.
+A package in the catalog is not installed on every machine. Node runtime, Claude Code, Codex, Grok, and Antigravity have package paths for Linux, macOS, and Windows. OpenClaw, Hermes Agent, and BAT Server support Linux only. On macOS and Windows these package paths are checked with fixture tests only; no package job has run on those platforms in CI yet. Tokens stay on each machine.
 
 ### By operating system
 
 | Layer | Linux | macOS | Windows |
 |---|---|---|---|
-| Agent | Shipped for `amd64` and `arm64` | Cross-compiles for `amd64` and `arm64`. Not run on a real Mac. | Cross-compiles for `amd64` and `arm64`, with native probes. Not run on real hardware. |
-| Enrollment | systemd installer redeems a ticket. Keyed installer and one-command join. | Installer, LaunchAgent, and Hub readiness checked with Linux fixtures | Credential ACL, user scheduled task installer, Hub bootstrap bundles, and fixture check-in. One-command join. No real enrollment yet. |
-| Service | systemd system unit with an explicit unprivileged `User=` | LaunchAgent. No watchdog, CPU, or memory limits. | Installing user's scheduled task with S4U logon, started at boot and sign-in and restarted within a minute. Runs whether or not anyone is signed in. No LocalSystem service. |
+| Agent | Shipped for `amd64` and `arm64` | Built for `amd64` and `arm64`. Enrolls and checks in on GitHub's macOS runners in every CI run. | Built for `amd64` and `arm64`, with native probes. Enrolls and checks in on GitHub's Windows runners in every CI run. |
+| Enrollment | systemd installer redeems a ticket. Keyed installer and one-command join. | Keyed installer from the ticket page. CI downloads it from a Hub, runs `install-agent-macos.sh` with no flags, and the LaunchAgent checks in. | Credential ACL and Hub bootstrap bundles. One-command join. CI runs `install-agent-windows.ps1`, also over the logon task that earlier releases set up, and the Agent checks in. |
+| Service | systemd system unit with an explicit unprivileged `User=` | LaunchAgent for the installing user. No watchdog, CPU, or memory limits. | Installing user's scheduled task with S4U logon, started at boot and sign-in and restarted within a minute. Runs whether or not anyone is signed in; CI checks that Task Scheduler starts it outside any sign-in session and again after it stops. No LocalSystem service. |
 | Check-in | Check-in, heartbeat, and observation are live | OS identity from `SystemVersion.plist`, falling back to a bounded `sw_vers`. Uptime is measured. | NT version, native architecture, CPU, uptime, disk, and memory through the shared probe |
 | Evidence | systemd, journal, and `/proc` | Memory, load, `boot_id`, services, and logs are not measured natively yet | Native resource measurements, a MachineGuid identity candidate, the agent's task state, and a one-hour Task Scheduler log summary. Load and `boot_id` stay unknown. |
 | Packages | All adapters | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. |
@@ -132,7 +132,7 @@ Shipped. Enrollment, check-in, observation, jobs, and verifiers are live. The fi
 
 ### macOS
 
-The agent cross-compiles, and the installer, LaunchAgent, Darwin identity, and Node runtime are wired up and tested locally. **It has not run on a real Mac.**
+The agent builds for both Mac architectures. On every pull request, CI enrolls it on a GitHub macOS runner twice: once from the build, and once from the keyed installer the ticket page offers, which installs the LaunchAgent for the current user and checks in. **It has not been run for longer than a CI job on someone's own Mac, and no package job has run on macOS yet.**
 
 Done:
 
@@ -144,7 +144,7 @@ Done:
 
 Known gaps:
 
-- The plist and the install script were tested only against mocks on Linux.
+- The plist and the install script run in CI on a fresh runner only, not across a sign-out, restart, or upgrade.
 - Several probe sources are Linux-only: `/etc/machine-id`, `boot_id`, `/proc/meminfo`, `/proc/loadavg`, `systemctl --user`, and `journalctl --user`. On Darwin, the 1-minute load average is not measured.
 - launchd has no equivalent of `Type=notify`, `WatchdogSec`, `CPUQuota`, or `MemoryMax`.
 - OpenClaw and Hermes adapters are Linux-only.
@@ -155,7 +155,7 @@ The [macOS validation guide](MACOS-AGENT-VALIDATION.md) lists the steps for a re
 
 The agent cross-compiles for `amd64` and `arm64`. Native probes measure the NT version, native architecture, uptime, disk, and memory. MachineGuid is only an identity candidate. When a value cannot be measured, it stays unknown. The probe does not guess Windows 10 or 11 from the build number, and it does not report an emulated process architecture as the hardware architecture.
 
-The agent creates and checks its credential file with a protected DACL for the current user and no inherited entries. The Hub can publish Windows bootstrap bundles with the executable, the scheduled task, and a PowerShell installer. Observation reports the state of the `\clawctl\clawctl-agent` task and a one-hour summary of the Task Scheduler Operational log. The Node runtime executor supports Windows. All of this is fixture evidence, not proof on real Windows. There is no LocalSystem service, and there are no OpenClaw or Hermes adapters. The [Windows validation guide](WINDOWS-AGENT-VALIDATION.md) lists the steps for a real machine.
+The agent creates and checks its credential file with a protected DACL for the current user and no inherited entries. The Hub can publish Windows bootstrap bundles with the executable, the scheduled task, and a PowerShell installer. Observation reports the state of the `\clawctl\clawctl-agent` task and a one-hour summary of the Task Scheduler Operational log. On every pull request, CI enrolls the Agent on a GitHub Windows runner, installs it with `install-agent-windows.ps1` over the logon task of earlier releases, and checks that Task Scheduler runs one Agent outside any sign-in session and starts it again after it stops. The Node runtime executor supports Windows, checked by fixture tests only; no package job has run on Windows yet. There is no LocalSystem service, and there are no OpenClaw or Hermes adapters. The [Windows validation guide](WINDOWS-AGENT-VALIDATION.md) lists the steps for a real machine.
 
 ## 6. Why build it instead of installing an existing product
 
@@ -199,13 +199,27 @@ The navigation rail today has eight workloads: Dashboard, Devices, Apps, Endpoin
 |---|---|---|
 | Dashboard | Status slices and the change since yesterday. No logs. | Shipped |
 | Devices | The registry, which is the denominator, plus check-ins, detail pages, enrollment, configuration, and compliance. Connect BAT sits at the bottom of the detail page. | Shipped |
-| Apps | The default library and the optional Pinokio library. The Store has Node, OpenClaw, Hermes, Claude Code, Codex, Grok, Antigravity, and Linux BAT Server. Every version needs a detection rule and an artifact digest. | Shipped, except the complete default profile and Pinokio |
+| Apps | The default library and the optional Pinokio library. The Store has Node, OpenClaw, Hermes, Claude Code, Codex, Grok, Antigravity, and Linux BAT Server. Every version needs a detection rule and an artifact digest. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step. | Shipped, except Pinokio. Removing an app works on Linux only. |
 | Policies | Central assignment of environment variables and API keys, checked continuously | Not built. Settings policies exist for the check-in and observation intervals only. |
 | Scripts | One-time actions from a versioned catalog. A run records only whether it succeeded. | Shipped |
 | Deployments | How a rollout went: affected machines, successes, failures, and where it stopped | Shipped |
 | Updates | Available versions and the version each canary and stable channel points to | Shipped |
 | Reports | The same accumulated results seen from another angle, not a second data set | Shipped |
-| Settings | Enrollment, package sources, Tailscale, and permissions | Partly shipped |
+| Settings | Enrollment, package sources, Tailscale, and permissions | Partly shipped. Each local account has one of three fixed roles: admin, operator, or viewer. There are no custom roles or scope tags. |
+
+### Planned, not built yet
+
+These are part of the design, and none of them is in the code yet:
+
+- **Pinokio library:** optional discovery of community apps, pinned when assigned and upgraded only after a check and an approval ([App catalog](APP-CATALOG.md#default-library-and-pinokio-intake)).
+- **Policies:** central environment variables and API keys, checked continuously.
+- **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
+- **More removal:** removing an app on macOS or Windows; on Linux, handing OpenClaw back when it runs on the user's own systemd unit, and removing Hermes while keeping its data.
+- **OpenClaw, Hermes, and BAT Server on macOS and Windows:** today they install on Linux only.
+- **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
+- **Update rings:** rings as their own objects, with expedite and pause. Today a channel (Canary or Stable) points to one version.
+- **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are nine fixed reports.
+- **Network requirements page:** a page that lists the endpoints an Agent must reach.
 
 **Apps and scripts are separate.** An app has a state, such as installed, not installed, or a specific version, and you can ask for its state at any time. A script is a one-time action. The two are checked in completely different ways.
 
