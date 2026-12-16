@@ -1138,6 +1138,7 @@ var actionNavs = map[string]string{
 	"/reports/install":       "install-report",
 	"/reports/profile":       "profile-report",
 	"/audit":                 "audit",
+	dailyReportPath:          "daily-report",
 	maintenanceBack:          "tenant-maintenance",
 	offlineAlertsBack:        "tenant-offline-alerts",
 	"/channels":              "channels",
