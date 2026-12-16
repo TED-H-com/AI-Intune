@@ -207,7 +207,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, detailBase+"/timeline", "裝置詳細資料子選單", "事件時間軸", detailNav)
 	assertSubNavigation(t, s, detailBase+"/data", "裝置詳細資料子選單", "資料", detailNav)
 	assertSubNavigation(t, s, detailBase+"/disk", "裝置詳細資料子選單", "磁碟", detailNav)
-	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/disk-clean": "磁碟清理", "/tenant/verifiers": "驗證者", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/data": "資料揭露", "/tenant/api": "API 參考", "/channels": "通知管道", "/secrets": "密鑰管理"}
+	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/disk-clean": "磁碟清理", "/tenant/verifiers": "驗證者", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/data": "資料揭露", "/tenant/api": "API 參考", "/tenant/network": "網路需求", "/channels": "通知管道", "/secrets": "密鑰管理"}
 	assertSubNavigation(t, s, "/tenant/offline-alerts", "租用戶子選單", "離線通知", tenantNav)
 	assertSubNavigation(t, s, "/tenant/maintenance", "租用戶子選單", "維護", tenantNav)
 	assertSubNavigation(t, s, "/tenant/data", "租用戶子選單", "資料揭露", tenantNav)

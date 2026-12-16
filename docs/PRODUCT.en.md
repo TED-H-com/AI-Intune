@@ -219,7 +219,6 @@ These are part of the design, and none of them is in the code yet:
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
 - **Update rings:** rings as their own objects, with expedite and pause. Today a channel (Canary or Stable) points to one version.
 - **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are nine fixed reports.
-- **Network requirements page:** a page that lists the endpoints an Agent must reach.
 
 **Apps and scripts are separate.** An app has a state, such as installed, not installed, or a specific version, and you can ask for its state at any time. A script is a one-time action. The two are checked in completely different ways.
 
