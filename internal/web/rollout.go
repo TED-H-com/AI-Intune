@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
-	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -968,12 +966,4 @@ func pointerString(value *string) string {
 		return ""
 	}
 	return *value
-}
-
-func isClawctlRelease(install model.OpenClawInstall) bool {
-	if install.RunningDir == "" || install.ReleasesDir == "" {
-		return false
-	}
-	rel, err := filepath.Rel(filepath.Clean(install.ReleasesDir), filepath.Clean(install.RunningDir))
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

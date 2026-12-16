@@ -1137,3 +1137,35 @@ func TestEveryExclusionReasonHasWordsOnTheDeploymentPage(t *testing.T) {
 		t.Errorf("停發工作單那句沒說清楚後果：%q", words)
 	}
 }
+
+// A machine without a version says why: it never reported, its Agent does not
+// measure OpenClaw, or the Agent found no gateway, so none of them reads as an
+// unknown version.
+func TestAppsOpenClawSaysWhyAVersionIsMissing(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	enroll(t, st, "never-reported", now.Add(-time.Hour))
+	old := enroll(t, st, "old-agent", now.Add(-time.Hour))
+	noGateway := enroll(t, st, "no-gateway", now.Add(-time.Hour))
+	oldBatch := batch(now)
+	oldBatch.OpenClaw.Install = nil
+	if err := st.RecordObservation(old, oldBatch, now); err != nil {
+		t.Fatal(err)
+	}
+	gatewayBatch := batch(now)
+	gatewayBatch.OpenClaw.Install = &model.OpenClawInstall{UnitFound: false, ReleasesDir: "/home/example-user/.local/share/clawctl/openclaw/releases"}
+	if err := st.RecordObservation(noGateway, gatewayBatch, now); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string][]string{
+		"en":      {"Never reported", "Agent does not measure OpenClaw", "No OpenClaw gateway found"},
+		"zh-Hant": {"從未回報", "這個 Agent 版本不量 OpenClaw", "沒有找到 OpenClaw 閘道服務"},
+	} {
+		body := getInLanguage(t, s, "/apps?view=openclaw", lang)
+		for _, text := range want {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s: Apps > OpenClaw lacks %q", lang, text)
+			}
+		}
+	}
+}
