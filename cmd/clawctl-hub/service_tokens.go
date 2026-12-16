@@ -30,6 +30,7 @@ type serviceFormRoute struct {
 type serviceFormData struct {
 	Tokens                                                []store.ServiceToken
 	TokenRoutes                                           map[string][]serviceFormRoute
+	TokenRevisions                                        map[string]string
 	Message, ErrorField, Secret, CreatedID, CreatedExpiry string
 	Name, Scope, Expiry, CIDRs, MaxLifetime               string
 	Routes                                                []serviceFormRoute
@@ -49,7 +50,7 @@ var serviceTokenForm = web.NewAccountTemplate("service-tokens", `{{$title := "Se
 {{if eq .ErrorField "password"}}<p class="error" id="password-error">{{.Message}}</p>{{end}}<label for="password">Current password</label><input id="password" {{if eq .ErrorField "password"}}aria-invalid="true" aria-errormessage="password-error"{{end}} type="password" name="password" required autocomplete="current-password">
 {{if or (eq .ErrorField "code") (eq .ErrorField "password")}}<p class="error" id="code-error">{{.Message}}</p>{{end}}<label for="code">Authenticator code</label><input id="code" {{if or (eq .ErrorField "code") (eq .ErrorField "password")}}aria-invalid="true" aria-errormessage="code-error"{{end}} name="code" required inputmode="numeric" autocomplete="one-time-code">
 <button>Create selected routes</button><button name="preset" value="hermes-default">Create Hermes token (operate)</button><small>Hermes default: supervision summaries, job list/details, read-script evidence and script-runs preview/apply. Hermes always uses operate scope; selected routes use the scope above.</small></form>
-<h2>Existing tokens</h2><div class="table-scroll"><table><tr><th>ID / name</th><th>Scope</th><th>Status</th><th>Allowed routes / CIDRs</th><th>Expires</th><th>Revoke chain</th></tr>{{range .Tokens}}<tr><td>{{.ID}}<br>{{.Name}}</td><td>{{.Scope}}</td><td>{{.Status}}</td><td>{{range .Allowlist}}{{.}}<br>{{end}}{{range .SourceCIDRs}}{{.}}<br>{{end}}</td><td>{{.ExpiresAt}}</td><td>{{if eq .Status "active"}}<details><summary>Edit allowed routes</summary><p>Changes take effect immediately for this credential. Scope and expiry stay fixed. Other credentials in the rotation chain are unchanged.</p><form method="post" action="/account/service-tokens/routes"><input type="hidden" name="id" value="{{.ID}}"><fieldset><legend>Allowed routes for {{.Name}}</legend>{{range index $.TokenRoutes .ID}}<label><input type="checkbox" name="routes" value="{{.Pattern}}" {{if .Selected}}checked{{end}}> {{.Label}} — {{.Description}} <code>{{.Pattern}}</code></label>{{end}}</fieldset><label>Current password <input type="password" name="password" required autocomplete="current-password"></label><label>Fresh authenticator code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label><button>Save allowed routes</button></form></details>{{end}}<form method="post" action="/account/service-tokens/revoke"><input type="hidden" name="id" value="{{.ID}}"><label>Password <input type="password" name="password" required autocomplete="current-password"></label><label>Authenticator code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label><button>Revoke entire chain</button></form></td></tr>{{end}}</table></div>{{template "account-foot" .}}`)
+<h2>Existing tokens</h2><div class="table-scroll"><table><tr><th>ID / name</th><th>Scope</th><th>Status</th><th>Allowed routes / CIDRs</th><th>Expires</th><th>Revoke chain</th></tr>{{range .Tokens}}<tr><td>{{.ID}}<br>{{.Name}}</td><td>{{.Scope}}</td><td>{{.Status}}</td><td>{{range .Allowlist}}{{.}}<br>{{end}}{{range .SourceCIDRs}}{{.}}<br>{{end}}</td><td>{{.ExpiresAt}}</td><td>{{if eq .Status "active"}}<details><summary>Edit allowed routes</summary><p>Changes take effect immediately for this credential. Scope and expiry stay fixed. Other credentials in the rotation chain are unchanged.</p><form method="post" action="/account/service-tokens/routes"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="revision" value="{{index $.TokenRevisions .ID}}"><fieldset><legend>Allowed routes for {{.Name}}</legend>{{range index $.TokenRoutes .ID}}<label><input type="checkbox" name="routes" value="{{.Pattern}}" {{if .Selected}}checked{{end}}> {{.Label}} — {{.Description}} <code>{{.Pattern}}</code></label>{{end}}</fieldset><label>Current password <input type="password" name="password" required autocomplete="current-password"></label><label>Fresh authenticator code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label><button>Save allowed routes</button></form></details>{{end}}<form method="post" action="/account/service-tokens/revoke"><input type="hidden" name="id" value="{{.ID}}"><label>Password <input type="password" name="password" required autocomplete="current-password"></label><label>Authenticator code <input name="code" required inputmode="numeric" autocomplete="one-time-code"></label><button>Revoke entire chain</button></form></td></tr>{{end}}</table></div>{{template "account-foot" .}}`)
 
 // Creation renders directly, without forms or the list, so the one-time secret is unmistakable.
 var serviceTokenSuccess = web.NewAccountTemplate("service-token-created", `{{template "account-head" "Copy your token now"}}<h1>Copy your token now</h1><p>Name: {{.Name}}</p><p>Token ID: {{.CreatedID}}</p><p>Scope: {{.Scope}}</p><p>Expires: {{.CreatedExpiry}}</p><strong>This is the only time it will be shown. Store it now (e.g. in the Hermes host file ~/.config/hermes/service-token, mode 0600).</strong><p><label for="issued-token">Service token (select and copy)</label><input id="issued-token" readonly value="{{.Secret}}" autocomplete="off" spellcheck="false"></p><button id="copy-token" type="button">Copy token</button><script>`+serviceTokenCopyScript+`</script><p><a href="/account/service-tokens">I have saved it — back to service tokens</a></p>{{template "account-foot" .}}`)
@@ -65,6 +66,8 @@ func serviceTokenErrorField(message string) string {
 		return "expiry_days"
 	case strings.HasPrefix(message, "Maximum lifetime"):
 		return "max_lifetime"
+	case strings.HasPrefix(message, "Allowed routes changed"):
+		return "general"
 	case strings.Contains(message, "CIDR"):
 		return "source_cidrs"
 	case strings.Contains(message, "route"), strings.HasPrefix(message, "Route"):
@@ -235,11 +238,14 @@ func registerServiceTokenRoutesWithLimiter(mux *http.ServeMux, st *store.Store, 
 				} else if strings.HasSuffix(r.URL.Path, "/routes") {
 					routes := r.PostForm["routes"]
 					if validServiceTokenEditRoutes(routes) {
-						err = st.UpdateServiceTokenRoutes(r.PostForm.Get("id"), routes, actor)
+						err = st.UpdateServiceTokenRoutes(r.PostForm.Get("id"), routes, r.PostForm.Get("revision"), actor)
 					} else {
 						err = store.ErrServiceToken
 					}
-					if err != nil {
+					if errors.Is(err, store.ErrServiceTokenRoutesChanged) {
+						status = http.StatusConflict
+						message = "Allowed routes changed after this page was opened, so nothing was saved. Reload the page, review the routes and use a new code."
+					} else if err != nil {
 						message = "Route edit rejected: check selected routes, scope and token status."
 					} else {
 						message = "Allowed routes updated immediately."
@@ -314,7 +320,9 @@ func registerServiceTokenRoutesWithLimiter(mux *http.ServeMux, st *store.Store, 
 		}
 		sort.Slice(data.Routes, func(i, j int) bool { return data.Routes[i].Pattern < data.Routes[j].Pattern })
 		data.TokenRoutes = map[string][]serviceFormRoute{}
+		data.TokenRevisions = map[string]string{}
 		for _, token := range tokens {
+			data.TokenRevisions[token.ID] = store.ServiceTokenRoutesRevision(token.Allowlist)
 			for _, route := range data.Routes {
 				policy := operatorRoutePolicies[route.Pattern]
 				if policy.ServiceTokenEligible == serviceEligibleOperatorAdmin && token.Scope != operatorauth.ServiceScopeOperatorAdmin {

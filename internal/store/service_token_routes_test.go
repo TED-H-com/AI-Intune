@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -18,16 +19,30 @@ func TestUpdateServiceTokenRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reviewed := ServiceTokenRoutesRevision([]string{oldRoute})
 	for _, routes := range [][]string{nil, {nextRoute, nextRoute}, {"bad"}, {"POST /v1/operator/script-runs"}, {"POST /v1/operator/enrollment-tokens"}} {
-		if err := s.UpdateServiceTokenRoutes(token.ID, routes, admin.AccountID); err == nil {
+		if err := s.UpdateServiceTokenRoutes(token.ID, routes, reviewed, admin.AccountID); err == nil {
 			t.Fatalf("accepted invalid routes %v", routes)
 		}
 	}
-	if err := s.UpdateServiceTokenRoutes(token.ID, []string{nextRoute}, "missing"); err == nil {
+	if err := s.UpdateServiceTokenRoutes(token.ID, []string{nextRoute}, reviewed, "missing"); err == nil {
 		t.Fatal("nonadmin accepted")
 	}
-	if err := s.UpdateServiceTokenRoutes(token.ID, []string{nextRoute}, admin.AccountID); err != nil {
+	// An edit from a page that showed other routes, or carried none, changes nothing.
+	for _, revision := range []string{"", "sha256:", ServiceTokenRoutesRevision([]string{nextRoute})} {
+		if err := s.UpdateServiceTokenRoutes(token.ID, []string{nextRoute}, revision, admin.AccountID); !errors.Is(err, ErrServiceTokenRoutesChanged) {
+			t.Fatalf("revision %q: got %v, want ErrServiceTokenRoutesChanged", revision, err)
+		}
+	}
+	if _, err := s.AuthenticateServiceToken(secret, oldRoute, "192.0.2.1", "view"); err != nil {
+		t.Fatal("stale edit changed the routes", err)
+	}
+	if err := s.UpdateServiceTokenRoutes(token.ID, []string{nextRoute}, reviewed, admin.AccountID); err != nil {
 		t.Fatal(err)
+	}
+	// The same page submitted again now holds a stale revision.
+	if err := s.UpdateServiceTokenRoutes(token.ID, []string{oldRoute, nextRoute}, reviewed, admin.AccountID); !errors.Is(err, ErrServiceTokenRoutesChanged) {
+		t.Fatal("second edit from the same page accepted", err)
 	}
 	if _, err := s.AuthenticateServiceToken(secret, oldRoute, "192.0.2.1", "view"); err == nil {
 		t.Fatal("removed route accepted")
@@ -55,7 +70,7 @@ func TestUpdateServiceTokenRoutes(t *testing.T) {
 	if err := s.RevokeServiceToken(token.ID, admin.AccountID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpdateServiceTokenRoutes(token.ID, []string{oldRoute}, admin.AccountID); err == nil {
+	if err := s.UpdateServiceTokenRoutes(token.ID, []string{oldRoute}, ServiceTokenRoutesRevision([]string{nextRoute}), admin.AccountID); err == nil {
 		t.Fatal("revoked token editable")
 	}
 }
