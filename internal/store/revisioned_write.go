@@ -47,6 +47,9 @@ type revisionedWrite struct {
 	NotFoundCode, NotFoundDetail string
 	// ConflictDetail is the refusal for a row that changed after it was read.
 	ConflictDetail string
+	// Detail is kept on the audit row of a change that went ahead, for an
+	// audit action that covers several kinds of change. It may be empty.
+	Detail string
 }
 
 func (s *Store) revisionedWrite(ctx context.Context, w revisionedWrite) (RevisionedWriteResult, error) {
@@ -125,7 +128,7 @@ func (s *Store) revisionedWrite(ctx context.Context, w revisionedWrite) (Revisio
 		return RevisionedWriteResult{}, fmt.Errorf("store: %s: %w", w.Name, err)
 	}
 	result := RevisionedWriteResult{Subject: w.Subject, Revision: current + 1}
-	if err := s.policyCommit(tx, w.IdempotencyKey, operation, requestDigest, &audit, result); err != nil {
+	if err := s.policyCommitDetail(tx, w.IdempotencyKey, operation, requestDigest, &audit, result, w.Detail); err != nil {
 		return RevisionedWriteResult{}, err
 	}
 	return result, nil

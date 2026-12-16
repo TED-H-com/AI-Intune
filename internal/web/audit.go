@@ -61,6 +61,7 @@ var auditActionIDs = map[string]string{
 	"fleet_host_profile":               "history.audit.action.fleet_host_profile",
 	"channel-manage":                   "history.audit.action.channel_manage",
 	"channel-test":                     "history.audit.action.channel_test",
+	"chat-allowlist":                   "history.audit.action.chat_allowlist",
 	"secret-test":                      "history.audit.action.secret_test",
 	"usage-policy-apply":               "history.audit.action.usage_policy_apply",
 	"disk-policy-preview":              "history.audit.action.disk_policy_preview",

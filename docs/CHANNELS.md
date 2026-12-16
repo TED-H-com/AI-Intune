@@ -66,7 +66,12 @@ there is no separate synchronizer token requirement. Channels mutations addition
 require an Origin header or Sec-Fetch-Site: same-origin; requests missing both
 are rejected, including non-browser clients. CrossOriginProtection validates the
 origin evidence before the form handler runs. Channel/binding changes and
-audit evidence commit atomically. Test sends persist intent before contacting
+audit evidence commit atomically. Every change form (channels, bindings, bots
+and the chat allowlist) also carries an Idempotency-Key and the channel settings
+revision the page was read at: a resent form replays its first result, and a
+form read before any other channel setting changed is refused with
+`REVISION_CONFLICT` instead of undoing that change. Test sends have their own
+route, `POST /channels/test`, and change no Hub setting. Test sends persist intent before contacting
 the remote endpoint, fail closed if that audit write fails, and record a fixed-text
 outcome. An intent without a completion after a crash means delivery is uncertain;
 it is not automatically retried.

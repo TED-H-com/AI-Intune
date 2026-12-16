@@ -43,6 +43,7 @@ const (
 	AuditFleetHostProfile              AuditAction = "fleet_host_profile"
 	AuditChannelManage                 AuditAction = "channel-manage"
 	AuditChannelTest                   AuditAction = "channel-test"
+	AuditChatAllowlist                 AuditAction = "chat-allowlist"
 	AuditSecretTest                    AuditAction = "secret-test"
 )
 

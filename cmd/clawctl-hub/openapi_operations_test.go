@@ -365,7 +365,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 			Bots      []store.ChannelBot     `json:"bots"`
 			Rows      []openAPIChannelRow    `json:"channels"`
 			Bindings  []store.ChannelBinding `json:"bindings"`
-		}{}, WebErrors: true, Description: "allowlist is present only for admins."},
+			Revision  int64                  `json:"revision"`
+		}{}, WebErrors: true, Description: "allowlist is present only for admins. revision is the channel settings revision that console changes send back as expected_revision."},
 		{Pattern: "GET /v1/operator/secrets", Summary: "List secret references", Response: []openAPISecretStatus{}, WebErrors: true},
 
 		// Service tokens.

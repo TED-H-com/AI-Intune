@@ -34,7 +34,7 @@ const (
 // every 派工 row in the live ledger carried `unknown_action` until it was
 // added. TestEveryDeclaredAuditActionIsReadable keeps the two in step.
 var allAuditActions = [...]AuditAction{
-	AuditConnect, AuditMachineExecutionPolicyPreview, AuditMachineExecutionPolicyApply, AuditSigninStart, AuditSigninCodeSubmitted, AuditSigninCancel, AuditSigninResult, AuditSigninNotifications, AuditLoopPolicy, AuditLoopAcknowledge, AuditLoopResolve, AuditFleetReadinessProfile, AuditHostReadinessConfig, AuditFleetHostProfile, AuditChannelManage, AuditChannelTest, AuditSecretTest,
+	AuditConnect, AuditMachineExecutionPolicyPreview, AuditMachineExecutionPolicyApply, AuditSigninStart, AuditSigninCodeSubmitted, AuditSigninCancel, AuditSigninResult, AuditSigninNotifications, AuditLoopPolicy, AuditLoopAcknowledge, AuditLoopResolve, AuditFleetReadinessProfile, AuditHostReadinessConfig, AuditFleetHostProfile, AuditChannelManage, AuditChannelTest, AuditChatAllowlist, AuditSecretTest,
 	AuditRetire,
 	AuditUnretire,
 	AuditEnrollToken,
