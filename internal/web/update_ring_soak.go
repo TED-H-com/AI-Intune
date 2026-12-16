@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -106,8 +107,10 @@ func (s *Server) applyUpdateRingSoak(w http.ResponseWriter, r *http.Request) {
 // updateRingSoakFormFields reads the wait and the reason from the form, or
 // the refusal for a wait outside 1 to 10 days or a missing or long reason.
 func updateRingSoakFormFields(rawDays, rawReason string) (int, string, error) {
-	days, err := parseCanonicalInt64(rawDays, store.UpdateRingSoakMinDays, store.UpdateRingSoakMaxDays)
-	if err != nil {
+	// Atoi reads an int, so the wait never narrows from a wider integer.
+	days, err := strconv.Atoi(rawDays)
+	if err != nil || days < store.UpdateRingSoakMinDays || days > store.UpdateRingSoakMaxDays ||
+		strconv.Itoa(days) != rawDays {
 		return 0, "", refuseDeploymentForm("update_ring.soak.refusal.days",
 			store.UpdateRingSoakMinDays, store.UpdateRingSoakMaxDays)
 	}
@@ -118,7 +121,7 @@ func updateRingSoakFormFields(rawDays, rawReason string) (int, string, error) {
 	if len([]rune(reason)) > 500 {
 		return 0, "", refuseDeploymentForm("deployment.refusal.reason_long")
 	}
-	return int(days), reason, nil
+	return days, reason, nil
 }
 
 // rejectUpdateRingSoakForm refuses a confirm form the Hub could not read, and
