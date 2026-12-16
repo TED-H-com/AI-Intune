@@ -24,14 +24,14 @@ func canReadSecrets(r *http.Request) bool { return accessFromRequest(r).CanAdmin
 func (s *Server) secretsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !canReadSecrets(r) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("secrets.refusal.access"))
 		return
 	}
 	rows := []secretStatus{}
 	if s.secretProvider != nil {
 		refs, err := s.secretProvider.List(r.Context(), "")
 		if err != nil {
-			http.Error(w, "secret status unavailable", http.StatusInternalServerError)
+			localizedHTTPError(w, r, http.StatusInternalServerError, localized("secrets.refusal.unavailable"))
 			return
 		}
 		for _, ref := range refs {
@@ -55,64 +55,79 @@ func (s *Server) secretsPage(w http.ResponseWriter, r *http.Request) {
 	if p, ok := s.secretProvider.(interface{ BWSStatus() secrets.BackendStatus }); ok {
 		status = p.BWSStatus()
 	}
-	s.render(w, r, "secrets.html", page{Title: "Secrets", Nav: "secrets", Secrets: rows, BWSState: bwsStateLabel(status)})
+	s.render(w, r, "secrets.html", page{Title: "Secrets", TitleText: localized("secrets.heading"), Nav: "secrets", Secrets: rows, BWSState: bwsStateLabel(status)})
 }
 
 // bwsErrorLabels names each closed-vocabulary error class that the Bitwarden
 // Secrets Manager backend reports.
 var bwsErrorLabels = map[string]string{
-	"token_unavailable": "access token unavailable",
-	"timeout":           "request timed out",
-	"command_failed":    "bws command failed",
-	"invalid_json":      "unreadable response",
-	"ambiguous_key":     "duplicate secret key",
-	"ambiguous_project": "duplicate project name",
-	"cache_io":          "local cache write failed",
+	"token_unavailable": "secrets.bws.error.token_unavailable",
+	"timeout":           "secrets.bws.error.timeout",
+	"command_failed":    "secrets.bws.error.command_failed",
+	"invalid_json":      "secrets.bws.error.invalid_json",
+	"ambiguous_key":     "secrets.bws.error.ambiguous_key",
+	"ambiguous_project": "secrets.bws.error.ambiguous_project",
+	"cache_io":          "secrets.bws.error.cache_io",
 }
 
-// bwsStateLabel states the Bitwarden Secrets Manager backend on the secrets page.
-func bwsStateLabel(status secrets.BackendStatus) string {
-	issue, known := bwsErrorLabels[status.LastErrorClass]
-	if !known && status.LastErrorClass != "" {
-		issue = "unrecognized error"
+// bwsStateLabel states the Bitwarden Secrets Manager backend on the secrets
+// page. An error class the console does not know reads as unrecognized, so
+// the page never shows a raw class.
+func bwsStateLabel(status secrets.BackendStatus) localizedText {
+	var issue localizedText
+	if id, known := bwsErrorLabels[status.LastErrorClass]; known {
+		issue = localized(id)
+	} else if status.LastErrorClass != "" {
+		issue = localized("secrets.bws.error.unrecognized")
 	}
 	switch {
 	case !status.Configured:
-		return "Not configured"
-	case status.Reachable && issue == "":
-		return "Connected"
+		return localized("secrets.bws.not_configured")
+	case status.Reachable && issue.ID == "":
+		return localized("secrets.bws.connected")
 	case status.Reachable:
-		return "Connected · " + issue
-	case issue != "":
-		return "Unreachable · " + issue
+		return localized("secrets.bws.connected_issue", issue)
+	case issue.ID != "":
+		return localized("secrets.bws.unreachable_issue", issue)
 	default:
-		return "Not checked yet · use Test fetch on a bws:// reference"
+		return localized("secrets.bws.not_checked")
 	}
 }
+
+// secretStatusIDs names each status a secret reference can report.
+var secretStatusIDs = map[string]string{
+	"present": "secrets.status.present",
+	"missing": "secrets.status.missing",
+	"error":   "secrets.status.error",
+}
+
+func secretStatusText(status string) displayText { return codeText(secretStatusIDs, status) }
+
+func init() { funcs["secretStatusText"] = secretStatusText }
 
 // secretTest accepts only references already present in the configured inventory.
 func (s *Server) secretTest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !canReadSecrets(r) {
-		http.Error(w, "forbidden", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("secrets.refusal.access"))
 		return
 	}
 	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" {
-		http.Error(w, "origin required", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("secrets.refusal.origin"))
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if r.ParseForm() != nil {
-		http.Error(w, "invalid form", 400)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("secrets.refusal.form"))
 		return
 	}
 	if s.secretProvider == nil {
-		http.Error(w, "secret not found", 404)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("secrets.refusal.not_found"))
 		return
 	}
 	refs, e := s.secretProvider.List(r.Context(), "")
 	if e != nil {
-		http.Error(w, "secret status unavailable", 500)
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("secrets.refusal.unavailable"))
 		return
 	}
 	for _, ref := range refs {
@@ -121,12 +136,12 @@ func (s *Server) secretTest(w http.ResponseWriter, r *http.Request) {
 		}
 		status, err := s.operator.TestSecret(r.Context(), ref, s.secretProvider, operator.ActorFromRequest(r, operator.SourceKindWeb))
 		if err != nil {
-			http.Error(w, "secret test unavailable", 500)
+			localizedHTTPError(w, r, http.StatusInternalServerError, localized("secrets.refusal.test_unavailable"))
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(secretStatus{ref.Name, ref.Ref, status})
 		return
 	}
-	http.Error(w, "secret not found", 404)
+	localizedHTTPError(w, r, http.StatusNotFound, localized("secrets.refusal.not_found"))
 }
