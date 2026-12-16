@@ -281,6 +281,9 @@ func main() {
 		case "openclaw-installs":
 			cmdOpenClawInstalls(os.Args[2:])
 			return
+		case "rings":
+			cmdRings(os.Args[2:])
+			return
 		case "schedules":
 			cmdSchedules(os.Args[2:])
 			return
@@ -447,6 +450,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"catalog", "manage packages, profiles, and assignments; remove an app"},
 	{"artifact", "fetch, list, or show package artifacts"},
 	{"updates", "show each channel's machines and what deploying each artifact would reach"},
+	{"rings", "list the update rings or show one ring's machines and deployments"},
 	{"fleet-health", "show evidence that stopped arriving, machines with more than one Agent, and the Hub's own log"},
 	{"openclaw-installs", "show the OpenClaw version, release and Node of each active machine"},
 	{"deployment", "preview, create, and follow deployments"},

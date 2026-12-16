@@ -252,6 +252,10 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	// OpenClaw installs
 	"GET /v1/operator/openclaw-installs": {console: []string{"GET /apps"}, cli: []string{"openclaw-installs"}},
 
+	// Update rings
+	"GET /v1/operator/update-rings":        {console: []string{"GET /updates/rings"}, cli: []string{"rings", "list"}},
+	"GET /v1/operator/update-rings/{ring}": {console: []string{"GET /updates/rings/{ring}"}, cli: []string{"rings", "show", "canary"}},
+
 	// Tailnet
 	"GET /v1/operator/tailnet": {console: []string{"GET /settings/tailnet"}, cli: []string{"tailnet"}},
 	"POST /v1/operator/tailnet/peer-ignore-preview": {console: []string{"POST /settings/tailnet/peer-ignore-preview"},
@@ -433,6 +437,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runFleetHealthCommand, argv[1:], nil
 	case "openclaw-installs":
 		return runOpenClawInstallsCommand, argv[1:], nil
+	case "rings":
+		return runRingsCommand, argv[1:], nil
 	case "schedules":
 		return runSchedulesCommand, argv[1:], nil
 	case "offline-alerts":

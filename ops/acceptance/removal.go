@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
 
 const (
@@ -33,6 +35,12 @@ const (
 	reviewLimit     = 2 * time.Minute
 	// The Agent asks for jobs every 30 seconds.
 	removalJobLimit = 3 * time.Minute
+	// holdArg makes the driver wait instead of running. On Windows the seeded
+	// CLI is a copy of the driver started with it, so a real program runs
+	// from AI-Intune's folder while the first removal is sent.
+	holdArg = "--hold-for-removal-check"
+	// holdLimit ends a held copy that nothing stopped.
+	holdLimit = 15 * time.Minute
 )
 
 // removalRuns says whether a run proves package removal: only the plain run,
@@ -45,7 +53,36 @@ func removalRuns(opts options) bool {
 // seedManagedCLI lays the AI CLI out under home the way the Agent installs
 // it. It returns the managed root.
 func seedManagedCLI(home string) (string, error) {
-	return seedManaged(home, removalPackage, removalPackage)
+	root, err := seedManaged(home, removalPackage, removalPackage)
+	if err != nil || runtime.GOOS != "windows" {
+		return root, err
+	}
+	// On Windows the program is a copy of this driver, so it can be started.
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	body, err := os.ReadFile(self)
+	if err != nil {
+		return "", err
+	}
+	program := managedCLIProgram(root)
+	if err := os.Chmod(program, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(program, body, 0o755); err != nil {
+		return "", err
+	}
+	return root, os.Chmod(program, 0o555)
+}
+
+// managedCLIProgram is the seeded CLI's program file.
+func managedCLIProgram(root string) string {
+	program := removalPackage
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	return filepath.Join(root, "releases", removalRelease, "bin", program)
 }
 
 // seedManaged lays packageID out under home the way the Agent installs it:
@@ -140,12 +177,67 @@ func (c *hubClient) waitReview(machineID, packageID, want string, agent *process
 // for the Agent's job, find the folder gone, and read the Agent's next report
 // as already absent. It returns what it proved.
 func (c *hubClient) removeManagedCLI(machineID, root string, agent *process) (string, error) {
+	kept := ""
+	if runtime.GOOS == "windows" {
+		var err error
+		if kept, err = c.refuseWhileRunning(machineID, root, agent); err != nil {
+			return "", err
+		}
+	}
 	jobID, title, err := c.removeAndWait(machineID, removalPackage, root, agent)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s release %s removed by job %s; the Agent's next report reads it absent",
-		title, removalRelease, jobID), nil
+	if kept != "" {
+		kept = "kept by job " + kept + " while it ran, then "
+	}
+	return fmt.Sprintf("%s release %s %sremoved by job %s; the Agent's next report reads it absent",
+		title, removalRelease, kept, jobID), nil
+}
+
+// refuseWhileRunning starts the seeded CLI on Windows and proves the Agent
+// turns the removal down while it runs, naming it and its process id, with
+// the folder untouched. It stops the program before it returns.
+func (c *hubClient) refuseWhileRunning(machineID, root string, agent *process) (string, error) {
+	program := managedCLIProgram(root)
+	cmd := processenv.CommandContext(context.Background(), program, holdArg)
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("start %s: %w", program, err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	pid := cmd.Process.Pid
+	step("seed", fmt.Sprintf("started %s (process %d)", program, pid))
+
+	jobID, title, err := c.applyRemoval(machineID, removalPackage, agent)
+	if err != nil {
+		return "", err
+	}
+	state, err := c.waitJob(jobID, agent)
+	if err != nil {
+		return "", err
+	}
+	reason := c.jobOutcome(jobID)
+	if state != "rejected" {
+		return "", fmt.Errorf("removal job %s ended %s%s, want it turned down while %s runs from %s's folder",
+			jobID, state, reason, filepath.Base(program), title)
+	}
+	named := fmt.Sprintf("%s (process %d) is running from", filepath.Base(program), pid)
+	if !strings.Contains(reason, named) || !strings.Contains(reason, "nothing was deleted") {
+		return "", fmt.Errorf("removal job %s was turned down for another reason%s", jobID, reason)
+	}
+	if _, err := os.Stat(filepath.Join(root, "releases", removalRelease, managedinstall.ArtifactMarker)); err != nil {
+		return "", fmt.Errorf("removal job %s was turned down but %s was touched: %v", jobID, title, err)
+	}
+	step("removal", "job turned down, the folder stays"+reason)
+	if err := cmd.Process.Kill(); err != nil {
+		return "", fmt.Errorf("stop %s: %w", program, err)
+	}
+	_ = cmd.Wait()
+	step("seed", fmt.Sprintf("stopped process %d", pid))
+	return jobID, nil
 }
 
 // removeAndWait reviews and applies a removal of packageID, waits for the
