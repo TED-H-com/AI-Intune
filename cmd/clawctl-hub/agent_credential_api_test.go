@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"testing"
@@ -114,5 +117,90 @@ func TestAgentCredentialExchangeOverTheMachinePlane(t *testing.T) {
 		if code != http.StatusUnauthorized || !strings.Contains(body, model.ErrUnauthorized) {
 			t.Fatalf("revoked check-in status=%d", code)
 		}
+	}
+}
+
+// An older Agent that cannot write agent.json exchanges its current
+// credential at every check-in. The Hub logs the first issue, stays quiet
+// for an hour, then says how many it left out.
+func TestAgentCredentialIssueLogsOneLinePerMachinePerHour(t *testing.T) {
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	f := newJobsFixture(t, "credential-log")
+	clock := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	hubNow = func() time.Time { return clock }
+	operatorRequestsRotation(t, f.store, f.machine.id, "hub-rotate-log")
+	exchange := func() {
+		t.Helper()
+		rec := requestJobAPI(t, f.mux, http.MethodPost, "/v1/agent/credential", f.machine.token,
+			model.AgentCredentialRequest{SchemaVersion: model.SchemaVersion})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("exchange status=%d body=%s", rec.Code, rec.Body.String())
+		}
+	}
+	prefix := "issued a new agent credential machine=" + f.machine.id + ";"
+	lines := func() []string {
+		var out []string
+		for _, line := range strings.Split(logs.String(), "\n") {
+			if strings.Contains(line, prefix) {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+
+	exchange()
+	for i := 1; i <= 3; i++ { // the Agent's next check-ins, a minute apart
+		clock = clock.Add(time.Minute)
+		exchange()
+	}
+	if got := lines(); len(got) != 1 || strings.Contains(got[0], "not logged") {
+		t.Fatalf("four exchanges in an hour logged %d lines, want one plain line: %q", len(got), got)
+	}
+
+	clock = time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	exchange()
+	got := lines()
+	if len(got) != 2 {
+		t.Fatalf("an exchange an hour later logged %d lines in all, want 2: %q", len(got), got)
+	}
+	for _, want := range []string{"3 more issued since 2026-12-16T09:00:00Z were not logged",
+		"usually cannot write agent.json"} {
+		if !strings.Contains(got[1], want) {
+			t.Fatalf("second line %q lacks %q", got[1], want)
+		}
+	}
+	if strings.Contains(logs.String(), f.machine.token) {
+		t.Fatal("the log carries the machine credential")
+	}
+}
+
+func TestAgentCredentialIssueLogKeepsMachinesApart(t *testing.T) {
+	var l agentCredentialIssueLog
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	if l.line("m-a", at) == "" || l.line("m-b", at) == "" {
+		t.Fatal("each machine's first issue gets a line")
+	}
+	if l.line("m-a", at.Add(59*time.Minute)) != "" {
+		t.Fatal("a second issue within the hour got a line")
+	}
+	if line := l.line("m-b", at.Add(time.Hour)); line == "" || strings.Contains(line, "not logged") {
+		t.Fatalf("m-b an hour later with nothing skipped = %q", line)
+	}
+	if line := l.line("m-a", at.Add(2*time.Hour)); !strings.Contains(line, "machine=m-a;") ||
+		!strings.Contains(line, "1 more issued since 2026-12-16T09:00:00Z") {
+		t.Fatalf("m-a two hours later = %q", line)
+	}
+
+	// The map forgets machines with nothing to report once it is large.
+	for i := 0; i < 300; i++ {
+		l.line(fmt.Sprintf("old-%d", i), at)
+	}
+	l.line("new", at.Add(3*time.Hour))
+	if n := len(l.entries); n > 4 {
+		t.Fatalf("after pruning the map still holds %d machines", n)
 	}
 }

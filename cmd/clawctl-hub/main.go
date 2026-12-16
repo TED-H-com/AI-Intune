@@ -58,6 +58,9 @@ type hub struct {
 	store               *store.Store
 	tailnet             *tailnet.Cache
 	agentLinks          *agentlink.Registry
+	// agentCredentialLog keeps credential issue lines to one per machine
+	// per hour (agent_credential_api.go).
+	agentCredentialLog agentCredentialIssueLog
 
 	// operatorService is the one artifact-aware control-plane service owned by
 	// this Hub process. The startup recovery worker and runtime queue worker must
