@@ -189,6 +189,12 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc("GET /v1/operator/hub-status", h.handleOperatorHubStatus)
 	patterns = append(patterns, "GET /v1/operator/machines/{id}/safe")
 	mux.HandleFunc("GET /v1/operator/machines/{id}/safe", h.handleGetOperatorMachineSafe)
+	patterns = append(patterns,
+		"POST /v1/operator/machines/{id}/device-sync-preview",
+		"POST /v1/operator/machines/{id}/device-sync-jobs",
+	)
+	mux.HandleFunc("POST /v1/operator/machines/{id}/device-sync-preview", h.handlePreviewOperatorDeviceSync)
+	mux.HandleFunc("POST /v1/operator/machines/{id}/device-sync-jobs", h.handleCreateOperatorDeviceSync)
 	mux.HandleFunc(patterns[0], h.handleListOperatorMachines)
 	mux.HandleFunc(patterns[1], h.handleGetOperatorMachine)
 	mux.HandleFunc(patterns[2], h.handleGetOperatorMachineChannel)

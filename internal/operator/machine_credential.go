@@ -40,8 +40,8 @@ const (
 )
 
 func init() {
-	machineActionOrder[MachineActionRotateCredential] = 9
-	machineActionOrder[MachineActionRevokeCredential] = 10
+	machineActionOrder[MachineActionRotateCredential] = 10
+	machineActionOrder[MachineActionRevokeCredential] = 11
 	machineActionShapes[MachineActionRotateCredential] = machineActionShape{
 		label:       "Rotate Agent credential",
 		effect:      "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The device keeps reporting.",

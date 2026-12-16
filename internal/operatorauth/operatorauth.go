@@ -471,6 +471,10 @@ func remoteHost(remoteAddr string) (netip.Addr, bool) {
 	return addr.Unmap(), err == nil
 }
 
+// SourceHost is the peer address without its port. A port changes with every
+// connection, so audit rows and replay checks use the host alone.
+func SourceHost(remoteAddr string) string { return sourceHost(remoteAddr) }
+
 func sourceHost(remoteAddr string) string {
 	if host, ok := remoteHost(remoteAddr); ok {
 		return host.String()

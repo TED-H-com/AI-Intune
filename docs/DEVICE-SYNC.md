@@ -4,13 +4,14 @@ A Traditional Chinese original from 2026-12-12 is kept in [DEVICE-SYNC.zh-TW.md]
 
 ## Decision
 
-We chose "sync device data" as the ninth named Devices remote action. It is not the existing diagnostic noop renamed.
+We chose "sync device data" as a named Devices remote action; it is now the twelfth entry in the catalog. It is not the existing diagnostic noop renamed.
 The agent accepts one fixed `device-sync` job, and only after the Hub confirms that the job reached a terminal state does the agent queue the existing full
 observation loop to run once right away. This action runs no shell, reads no path or URL that an operator supplies,
 restarts no service and changes no device settings.
 
 The first minimal slice delivers the executor and the capability handshake. The second, local slice builds a Store-owned canonical
-preview/apply, but does not yet build an HTTP, CLI or Web transport or show an action entry:
+preview/apply. The third slice turns it on: the Web console, the JSON API, the CLI and the Devices catalog entry all call that
+one Store authority (see [Operator transports](#operator-transports)). The first two slices work like this:
 
 - the agent accepts only resource `device/sync`, `irreversible=false`, a timeout of 1 to 300 seconds, and a fixed v1 spec with only
   `kind` / `schema_version`;
@@ -96,13 +97,27 @@ preview/apply, but does not yet build an HTTP, CLI or Web transport or show an a
 - a cached success receipt accepts only the exact byte-canonical single JSON object that the writer produced with `json.Marshal`.
   Whitespace, reordered fields, equivalent escapes, a duplicate / unknown top-level field or a trailing document all make the cache
   invalid; a rewritten document cannot replay through the decoder's semantic normalization or last-key-wins behavior;
-- the Devices catalog still has eleven actions. There is no public Web / JSON / CLI create path, and no live sync job has been created.
+- the Store authority binds the fixed spec, machine lifecycle, latest capability,
+  `jobs_enabled`, nonterminal-job occupancy, resource revision, typed confirmation, reason,
+  idempotency receipt and audit in the same transaction.
 
-The operator transport can go public only after an agent has proven this capability through a Hub-owned readiness receipt.
-The Store authority already binds the fixed spec, machine lifecycle, latest capability,
-`jobs_enabled`, nonterminal-job occupancy, resource revision, typed confirmation, reason,
-idempotency receipt and audit in the same transaction. The three operation planes and the Devices catalog entry appear only when the full enablement slice
-is completed together.
+## Operator transports
+
+The three operation planes and the Devices catalog entry arrived together, and none of them writes a desired state or a job of its own.
+Each one previews first and then applies with the preview's digest, the device's display name and a reason:
+
+| Plane | Preview | Apply |
+| --- | --- | --- |
+| JSON API (`operate`) | `POST /v1/operator/machines/{id}/device-sync-preview` | `POST /v1/operator/machines/{id}/device-sync-jobs` with `Idempotency-Key`; `201` with `ETag` and `Location`, and a replay returns `200` with the same job |
+| Web console (`operate`) | the "Sync device data" form on `/machines/{id}` posts to `/machines/{id}/device-sync-preview` | the confirm page posts to `/machines/{id}/device-sync-jobs` and redirects to `/jobs/{job-id}` |
+| CLI | `clawctl-hub job create --kind device-sync --machine <name|id> --preview` | the same with `--reason REASON --confirm-name NAME`; a retry passes the original `--idempotency-key` and `--preview-digest` |
+
+- The JSON API takes no implied timeout: a body without `execution_timeout_seconds` is refused with `400 BAD_DEVICE_SYNC_TIMEOUT`. The console and CLI fill in 60 seconds.
+- A device whose latest check-in does not say `device_sync_v1=true` previews with the `device_sync_capability_unconfirmed` blocker and no create button,
+  and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED`. A changed check-in, revision or timeout after the preview returns `412 DEVICE_SYNC_PREVIEW_STALE`.
+- The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=7`) lists "Sync device data" as its twelfth named action. It reads the same
+  preview, so it is blocked with `device_sync_unsupported` and the next step "Update the agent on that device, then wait for its next check-in" whenever create would refuse.
+- A replay must come from the same principal and source as the original request, because the cached receipt binds the original audit provenance.
 
 ## Fixed protocol
 
@@ -126,10 +141,10 @@ has moved forward".
 
 | Risk | Enforced boundary |
 | --- | --- |
-| An old agent claims a job it does not recognize | The latest check-in must state `device_sync_v1=true`; missing or false cannot create a job. This slice has no create path |
+| An old agent claims a job it does not recognize | The latest check-in must state `device_sync_v1=true`; missing or false cannot create a job. The preview shows the blocker, and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED` |
 | Sync turned into arbitrary remote execution | The spec has no command, path, URL or free text; the executor strictly decodes the fixed kind/schema and refuses a wrong scope, the irreversible flag and an out-of-range timeout |
-| Replayed or rolled-back revision | Uses an independent `device:sync` watermark scope; a future apply must allocate a monotonic revision, an immutable receipt and an idempotency key |
-| Observation storm / resource exhaustion | A future preview/apply must require that the device has no nonterminal job; one terminal nudge has only one buffered signal slot, and repeated signals merge |
+| Replayed or rolled-back revision | Uses an independent `device:sync` watermark scope; apply allocates a monotonic revision, an immutable receipt and an idempotency key |
+| Observation storm / resource exhaustion | Preview and apply require that the device has no nonterminal job; one terminal nudge has only one buffered signal slot, and repeated signals merge |
 | Machine bearer privilege escalation | The agent still pulls only jobs for its own machine ID; a capability report is not operator authority and cannot create a job |
 | Self-attestation posing as completion | Verification writes only "request accepted"; whether the new state arrived is judged only from the observation row the Hub received, not from logs or stdout |
 | Hub and agent versions out of step | The capability is a nullable per-check-in fact, not guessed from a version string. An old Hub ignores the new JSON field, and an old agent's latest check-in produces no capability row |
@@ -154,12 +169,12 @@ outbound-only transport, per-machine bearer, lease fencing and the existing obse
 - Data retention: a capability row is bound to the exact check-in by a composite foreign key. When the check-in expires, it is cascade-deleted in the same transaction,
   and the newest row keeps its existing protection. The data disclosure lists it under the "check-ins" category, and a dependent row without its own Hub time does not pass as permanent data.
 
-## Still required before enablement
+## Enablement status
 
-1. Deploy the agent device by device, so that a Hub readiness receipt proves the exact process has reported `device_sync_v1=true`. Not done this time.
-2. The Store-owned canonical preview/apply and the atomic writer are complete. A public adapter must call only this authority,
-   and must not write a desired state or job of its own.
-3. Only when the same slice completes the Web, JSON, CLI, Devices catalog, audit, recovery receipt and mutation tests can operators see it.
-4. With explicit authorization, pick one device other than agent-01 for a live drill, and verify "job terminal state" and "the Hub received a newer observation" separately.
+1. Done: the Store-owned canonical preview/apply and the atomic writer. The public adapters call only this authority.
+2. Done: the Web, JSON, CLI and Devices catalog entry, with audit, replay and refusal tests on each plane.
+3. Not done: deploying the agent device by device, so that a Hub readiness receipt proves each exact process has reported `device_sync_v1=true`.
+   Until a device's agent is updated, its catalog row stays blocked.
+4. Not done: with explicit authorization, pick one device other than agent-01 for a live drill, and verify "job terminal state" and "the Hub received a newer observation" separately.
 
 agent-01 takes no part in deployments, drills or denominator adjustments.

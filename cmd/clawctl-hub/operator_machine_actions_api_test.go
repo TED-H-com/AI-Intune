@@ -63,7 +63,7 @@ func TestOperatorMachineActionsListsEveryActionWithItsPathAndBlocker(t *testing.
 	if catalogue.SchemaVersion != operator.MachineActionsSchemaVersion ||
 		catalogue.MachineID != f.machine.id || catalogue.DisplayName != "cnode-operator" ||
 		catalogue.State != operator.MachineLifecycleStateActive ||
-		catalogue.EvaluatedAt.IsZero() || len(catalogue.Actions) != 9 ||
+		catalogue.EvaluatedAt.IsZero() || len(catalogue.Actions) != 10 ||
 		catalogue.Available+catalogue.Blocked != len(catalogue.Actions) {
 		t.Fatalf("catalogue=%+v", catalogue)
 	}
@@ -86,6 +86,16 @@ func TestOperatorMachineActionsListsEveryActionWithItsPathAndBlocker(t *testing.
 	}
 	if _, present := seen[operator.MachineActionRestore]; present {
 		t.Fatalf("服役中的機器不該列出恢復管理：%+v", catalogue.Actions)
+	}
+	// This check-in comes from an Agent that never said it can sync on request,
+	// so the catalogue says so and names the fix.
+	sync, ok := seen[operator.MachineActionDeviceSync]
+	if !ok || sync.Available || sync.Blocker != operator.MachineActionBlockerDeviceSyncUnsupported ||
+		sync.Confirm != operator.MachineActionConfirmDisplayName ||
+		sync.Path != "/v1/operator/machines/{id}/device-sync-jobs" ||
+		sync.PreviewPath != "/v1/operator/machines/{id}/device-sync-preview" ||
+		sync.NextStep != operator.MachineActionBlockerNextStep(operator.MachineActionBlockerDeviceSyncUnsupported) {
+		t.Fatalf("device sync=%+v", sync)
 	}
 	rename := seen[operator.MachineActionRename]
 	if !rename.Available || rename.Path != "/v1/operator/machines/{id}/display-name" ||
@@ -209,7 +219,7 @@ func TestOperatorMachineActionsShowsAViewOnlyOperatorNothingToPress(t *testing.T
 			t.Fatalf("operate-only 看到 %+v", action)
 		}
 	}
-	if len(operateOnly.Actions) != 2 {
+	if len(operateOnly.Actions) != 3 {
 		t.Fatalf("operate-only actions=%+v", operateOnly.Actions)
 	}
 }

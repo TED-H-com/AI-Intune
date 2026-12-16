@@ -45,7 +45,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeDeploymentActiveJobs, store.OperatorCodeDeploymentNoRetryTargets,
 		store.OperatorCodeDeploymentNoIncludedTargets, store.OperatorCodeDeploymentPromotionBlocked,
 		store.OperatorCodeDeploymentContinueRefused,
-		store.OperatorCodeArtifactFetchActive:
+		store.OperatorCodeArtifactFetchActive, store.OperatorCodeDeviceSyncCapabilityUnconfirmed:
 		status = http.StatusConflict
 	case store.OperatorCodeMachineRenameUnchanged, store.OperatorCodeMachineRenameNameTaken,
 		store.OperatorCodeMachineNotesUnchanged:
@@ -102,7 +102,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusPreconditionRequired
 	case store.OperatorCodePreconditionFailed, store.OperatorCodeDeploymentPreconditionFailed,
 		store.OperatorCodeArtifactFetchPreviewStale, store.OperatorCodeDiagnosticPreviewStale,
-		store.OperatorCodeProfileAssignmentPreviewStale:
+		store.OperatorCodeDeviceSyncPreviewStale, store.OperatorCodeProfileAssignmentPreviewStale:
 		status = http.StatusPreconditionFailed
 	case store.OperatorCodeCatalogPreviewStale:
 		status = http.StatusPreconditionFailed

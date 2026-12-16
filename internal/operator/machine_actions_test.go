@@ -95,11 +95,11 @@ func absentIn(t *testing.T, catalogue MachineActionCatalogue, kind MachineAction
 }
 
 func TestMachineActionsSchemaVersionIncludesSurface(t *testing.T) {
-	if MachineActionsSchemaVersion != 6 {
-		t.Fatalf("machine actions schema=%d want=6", MachineActionsSchemaVersion)
+	if MachineActionsSchemaVersion != 7 {
+		t.Fatalf("machine actions schema=%d want=7", MachineActionsSchemaVersion)
 	}
-	if kinds := MachineActionKinds(); len(kinds) != 11 || kinds[1] != MachineActionOpenTerminal ||
-		kinds[3] != MachineActionRename || kinds[4] != MachineActionNotes {
+	if kinds := MachineActionKinds(); len(kinds) != 12 || kinds[1] != MachineActionOpenTerminal ||
+		kinds[3] != MachineActionDeviceSync || kinds[4] != MachineActionRename || kinds[5] != MachineActionNotes {
 		t.Fatalf("machine action kinds=%v", kinds)
 	}
 }
@@ -189,7 +189,7 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 		MachineActionBlockerExecutionUnknown, MachineActionBlockerExecutionDisabled,
 		MachineActionBlockerActiveJobs, MachineActionBlockerNoPendingToken,
 		MachineActionBlockerNoConnectAddress, MachineActionBlockerTerminalNotLinked,
-		MachineActionBlockerTerminalLimitReached,
+		MachineActionBlockerTerminalLimitReached, MachineActionBlockerDeviceSyncUnsupported,
 		MachineActionBlockerCredentialUnavailable, MachineActionBlockerCredentialRotationPending,
 		MachineActionBlockerCredentialRotationNeedsAgent, MachineActionBlockerMonitorOnly,
 	}
@@ -209,7 +209,7 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 func TestTheCatalogueOnlyListsWhatThisOperatorMayRun(t *testing.T) {
 	service, _, machineID, now := machineActionsFixture(t, "grants", enabledCheckin())
 	full := catalogueOf(t, service, machineID, now, allGrants())
-	if len(full.Actions) != 9 || full.Available+full.Blocked != len(full.Actions) {
+	if len(full.Actions) != 10 || full.Available+full.Blocked != len(full.Actions) {
 		t.Fatalf("full=%+v", full)
 	}
 	operateOnly := catalogueOf(t, service, machineID, now, MachineActionGrant{Operate: true})
@@ -220,7 +220,7 @@ func TestTheCatalogueOnlyListsWhatThisOperatorMayRun(t *testing.T) {
 	}
 	absentIn(t, operateOnly, MachineActionRetire)
 	absentIn(t, operateOnly, MachineActionChannel)
-	if len(operateOnly.Actions) != 2 {
+	if len(operateOnly.Actions) != 3 {
 		t.Fatalf("operate-only 目錄=%+v", operateOnly.Actions)
 	}
 	none := catalogueOf(t, service, machineID, now, MachineActionGrant{})
@@ -427,6 +427,7 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		{MachineActionConnect, "Connect to this device's BAT", "Gets this device's bat-server address and records the action. The device does not change."},
 		{MachineActionOpenTerminal, "Open terminal", "Opens a terminal on this device for you to type in. Closing or refreshing the terminal page, or losing the connection, ends whatever runs in it."},
 		{MachineActionDiagnosticNoop, "Open a diagnostic job", "Opens a job that changes no settings and runs the whole dispatch and report path."},
+		{MachineActionDeviceSync, "Sync device data", "Asks the agent to send a full, fresh report of this device now. The device's settings do not change."},
 		{MachineActionRename, "Rename", "Changes the Hub registry name and name-based expectations. The device ID, the agent, and the device's hostname stay the same."},
 		{MachineActionNotes, "Edit registry notes", "Updates the notes in the Hub registry. The device settings and the agent do not change."},
 		{MachineActionChannel, "Assign deployment channel", "Changes which deployments this device receives. Jobs already running are not affected."},
@@ -469,6 +470,7 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		{MachineActionBlockerNoConnectAddress, "Wait for the agent to report the bat-server listening address."},
 		{MachineActionBlockerTerminalNotLinked, "Check that the agent and bat-server are running on this device."},
 		{MachineActionBlockerTerminalLimitReached, "Close one of the terminal tabs first."},
+		{MachineActionBlockerDeviceSyncUnsupported, "Update the agent on that device, then wait for its next check-in."},
 		{MachineActionBlockerCredentialUnavailable, "Enroll the device with a new enrollment ticket."},
 		{MachineActionBlockerCredentialRotationPending, "Wait for the Agent's next check-in."},
 		{MachineActionBlockerCredentialRotationNeedsAgent, "Update the Agent on this device."},
@@ -485,5 +487,48 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 	// 沒東西可撤銷不是待辦事項。
 	if got := MachineActionBlockerNextStep(MachineActionBlockerNoPendingToken); got != "" {
 		t.Errorf("沒有待Revoke enrollment ticket時，下一步實際是 %q，期望是 %q", got, "")
+	}
+}
+
+// Sync device data follows the Store's device sync preview: an agent that has
+// not confirmed device-sync v1 is blocked with its own reason, a device that
+// never checked in says so, and a capable agent with jobs on may run it.
+func TestSyncDeviceDataFollowsTheAgentsSyncCapability(t *testing.T) {
+	service, st, machineID, now := machineActionsFixture(t, "sync-old-agent", enabledCheckin())
+	sync := actionIn(t, catalogueOf(t, service, machineID, now, allGrants()), MachineActionDeviceSync)
+	if sync.Available || sync.Blocker != MachineActionBlockerDeviceSyncUnsupported ||
+		sync.Situation != "This device's agent has not said it can sync on request." ||
+		sync.NextStep != "Update the agent on that device, then wait for its next check-in." ||
+		sync.Path != "/v1/operator/machines/{id}/device-sync-jobs" ||
+		sync.PreviewPath != "/v1/operator/machines/{id}/device-sync-preview" ||
+		sync.Confirm != MachineActionConfirmDisplayName || sync.Capability != MachineActionCapabilityOperate {
+		t.Fatalf("old agent sync=%+v", sync)
+	}
+
+	if err := st.RecordCheckin(machineID, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: now.Add(-10 * time.Second),
+		AgentVersion: "v-test", AgentStartedAt: now.Add(-time.Hour), AgentSeq: 2,
+		JobsEnabled: enabledCheckin(), DeviceSyncV1: true,
+	}, now.Add(-10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sync = actionIn(t, catalogueOf(t, service, machineID, now, allGrants()), MachineActionDeviceSync)
+	if !sync.Available || sync.Blocker != "" || sync.Situation != "" || sync.NextStep != "" {
+		t.Fatalf("capable agent sync=%+v", sync)
+	}
+
+	fresh, err := store.Open(filepath.Join(t.TempDir(), "never.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fresh.Close() })
+	neverID, _, err := fresh.CreateEnrollTokenFor("sync-never-reported", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	never := actionIn(t, catalogueOf(t, New(fresh), neverID, now, allGrants()), MachineActionDeviceSync)
+	if never.Available || never.Blocker != MachineActionBlockerNeverReported ||
+		never.Situation != "This device has never checked in." {
+		t.Fatalf("never reported sync=%+v", never)
 	}
 }

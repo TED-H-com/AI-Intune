@@ -57,7 +57,8 @@ func postFormInLanguage(t *testing.T, s *Server, path string, form url.Values, a
 		strings.HasSuffix(path, "/continue-preview") || strings.HasSuffix(path, "/skip-failed-batch") ||
 		strings.HasSuffix(path, "/skip-failed-batch-preview") || strings.HasSuffix(path, "/retry") ||
 		strings.HasSuffix(path, "/retry-preview") || strings.HasSuffix(path, "/diagnostic-noop-preview") ||
-		strings.HasSuffix(path, "/diagnostic-noop-jobs") {
+		strings.HasSuffix(path, "/diagnostic-noop-jobs") || strings.HasSuffix(path, "/device-sync-preview") ||
+		strings.HasSuffix(path, "/device-sync-jobs") {
 		capability = "example.com/cap/clawctl-operate"
 	}
 	req = verifiedWebRequest(req, capability)
