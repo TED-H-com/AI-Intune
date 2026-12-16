@@ -37,7 +37,7 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Cache-Control", "no-store")
 	request, reason, err := parseDeploymentCreateForm(w, r, false)
 	if err != nil {
-		s.renderRefusal(w, r, http.StatusBadRequest, "deployment create", "/deployments?view=new",
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/deployments?view=new",
 			localized("deployment.refusal.create_preview"), deploymentFormRefusalText(err))
 		return
 	}
@@ -50,7 +50,7 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 	key, err := operator.NewIdempotencyKey("web-deployment-create")
 	if err != nil {
 		log.Printf("deployment create preview failed to generate idempotency key: %v", err)
-		s.renderRefusal(w, r, http.StatusInternalServerError, "deployment create", "/deployments?view=new",
+		s.renderRefusal(w, r, http.StatusInternalServerError, "", "/deployments?view=new",
 			localized("deployment.refusal.create_preview"), localized("flows.refusal.request_key"))
 		return
 	}
@@ -419,7 +419,7 @@ func (s *Server) rejectDeploymentWebForm(w http.ResponseWriter, r *http.Request,
 	}); err != nil {
 		log.Printf("failed to write deployment web transport rejection audit action=%s: %v", action, err)
 	}
-	s.renderRefusal(w, r, http.StatusBadRequest, subject, deploymentBack(subject),
+	s.renderRefusal(w, r, http.StatusBadRequest, deploymentRefusalSubject(subject), deploymentBack(subject),
 		localized("deployment.refusal.action"), deploymentFormRefusalText(cause))
 }
 
@@ -436,7 +436,18 @@ func (s *Server) renderDeploymentWebError(w http.ResponseWriter, r *http.Request
 	if status == http.StatusInternalServerError {
 		log.Printf("deployment web %s failed: %v", action, err)
 	}
-	s.renderRefusal(w, r, status, subject, back, headline, detail...)
+	s.renderRefusal(w, r, status, deploymentRefusalSubject(subject), back, headline, detail...)
+}
+
+// deploymentRefusalSubject is the subject a deployment refusal page shows:
+// the deployment ID, or nothing for a new deployment, whose audit subject is
+// an English phrase and whose headline already says what failed in the page
+// language.
+func deploymentRefusalSubject(subject string) string {
+	if subject == "deployment create" {
+		return ""
+	}
+	return subject
 }
 
 // deploymentReplayed is detail, said to be the first answer when err is a

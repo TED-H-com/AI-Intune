@@ -137,9 +137,11 @@ func TestLocalizedTemplatesTakeEveryWordFromTheCatalog(t *testing.T) {
 	}
 }
 
-// TestEveryPageDeclaresTheLanguageItIsWrittenIn keeps the page registries in
-// step with the templates: an English page left out of englishTemplates would
-// tell screen readers and translators that its English text is Chinese.
+// TestEveryPageDeclaresTheLanguageItIsWrittenIn keeps the page registry in
+// step with the templates: every console page takes its words from the
+// catalog, so its main region follows the console language. A page left out
+// of localizedTemplates would tell screen readers and translators that it is
+// written in Chinese.
 func TestEveryPageDeclaresTheLanguageItIsWrittenIn(t *testing.T) {
 	pages := map[string]bool{}
 	files, err := fs.Glob(templateFS, "templates/*.html")
@@ -156,29 +158,22 @@ func TestEveryPageDeclaresTheLanguageItIsWrittenIn(t *testing.T) {
 		}
 		file := strings.TrimPrefix(path, "templates/")
 		pages[file] = true
-		if localizedTemplates[file] {
-			continue
-		}
-		chinese := strings.IndexFunc(strings.Join(templateMarkupText(t, file), " "), func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
-		switch {
-		case englishTemplates[file] && chinese:
-			t.Errorf("%s is listed as English but holds Chinese text", file)
-		case !englishTemplates[file] && !chinese:
-			t.Errorf("%s holds no Chinese text; list it in englishTemplates or localizedTemplates", file)
+		if !localizedTemplates[file] {
+			t.Errorf("%s is not in localizedTemplates; take its words from the catalog and list it there", file)
 		}
 	}
-	for _, registry := range []map[string]bool{localizedTemplates, englishTemplates} {
-		for file := range registry {
-			if !pages[file] {
-				t.Errorf("%s is registered but is not a page template", file)
-			}
+	for file := range localizedTemplates {
+		if !pages[file] {
+			t.Errorf("%s is registered but is not a page template", file)
 		}
 	}
 
 	s, previews := interfacePreviewServer(t)
 	for name, path := range previews {
-		if submatch(mainLangRE, getInLanguage(t, s, path, "zh-Hant")) == "en" {
-			assertOneLanguage(t, name, getInLanguage(t, s, path, "en"), "en")
+		for _, lang := range []string{"en", "zh-Hant"} {
+			if got := submatch(mainLangRE, getInLanguage(t, s, path, lang)); got != lang {
+				t.Errorf("%s in %s: main lang = %q", name, lang, got)
+			}
 		}
 	}
 }
@@ -215,7 +210,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,
 	"sudoers": true, "systemd": true, "true": true, "user": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
-	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true,
+	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
 	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,
 }

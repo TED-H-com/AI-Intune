@@ -1,104 +1,104 @@
-{{define "channels.html"}}{{template "head" .}}
+{{define "channels.html"}}{{template "head" .}}{{$L := .Locale.Content}}
 <div class="page-heading">
-  <div><h1>Channels</h1><p>Manage notification channels and recorded machine bindings.</p></div>
-  {{if .Access.CanAdmin}}<div class="command-bar"><a class="button" href="#channel-form">Add channel</a></div>{{end}}
+  <div><h1>{{$L.T "channels.heading"}}</h1><p>{{$L.T "channels.intro"}}</p></div>
+  {{if .Access.CanAdmin}}<div class="command-bar"><a class="button" href="#channel-form">{{$L.T "channels.add"}}</a></div>{{end}}
 </div>
 <div class="panel-stack">
 <section class="panel">
-  <h2>Configured channels</h2>
-  <div class="table-scroll" role="region" aria-label="Configured channels" tabindex="0">
-    <table><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Status</th>{{if .Access.CanAdmin}}<th scope="col">Actions</th>{{end}}</tr></thead><tbody>
+  <h2>{{$L.T "channels.configured"}}</h2>
+  <div class="table-scroll" role="region" aria-label="{{$L.T "channels.configured"}}" tabindex="0">
+    <table><thead><tr><th scope="col">{{$L.T "channels.col.name"}}</th><th scope="col">{{$L.T "channels.col.kind"}}</th><th scope="col">{{$L.T "channels.col.status"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$L.T "channels.col.actions"}}</th>{{end}}</tr></thead><tbody>
     {{range .Channels.Rows}}<tr>
-      <td>{{.ID}}</td><td>{{.Kind}}</td><td>{{.Status}}</td>
+      <td>{{.ID}}</td><td>{{$L.Text (channelKind .Kind)}}</td><td>{{$L.Text (channelStatus .Status)}}</td>
       {{if $.Access.CanAdmin}}<td><div class="row-actions">
-        <form method="post" action="/channels/test"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary" type="submit">Send test message</button></form>
-        <form method="post" action="/channels/remove"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary" type="submit">Remove channel</button></form>
+        <form method="post" action="/channels/test"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary" type="submit">{{$L.T "channels.test"}}</button></form>
+        <form method="post" action="/channels/remove"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary" type="submit">{{$L.T "channels.remove"}}</button></form>
       </div></td>{{end}}
-    </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}4{{else}}3{{end}}" class="empty">No channels configured.</td></tr>{{end}}
+    </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}4{{else}}3{{end}}" class="empty">{{$L.T "channels.empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
 </section>
 {{if .Access.CanAdmin}}
 <section class="panel" id="channel-form" tabindex="-1">
-  <h2>Add or update channel</h2>
-  <p>Use an existing name to replace its configuration. Enter credential references such as <code>env://TELEGRAM_BOT_TOKEN</code>.</p>
+  <h2>{{$L.T "channels.form.heading"}}</h2>
+  <p>{{$L.T "channels.form.intro_lead"}} <code>{{$L.T "channels.form.token_example"}}</code>{{$L.T "channels.form.intro_tail"}}</p>
   <form class="disk-form" method="post" action="/channels/save">
-    <label><span class="field-label">Name</span><input name="id" required pattern="[a-zA-Z0-9_\-]{1,64}" maxlength="64"></label>
-    <label><span class="field-label">Kind</span><select name="kind"><option value="discord">Discord</option><option value="telegram">Telegram</option><option value="webhook">Webhook</option></select></label>
-    <p class="dim small">Discord bot: token and channel references. Discord webhook: URL reference.</p>
-    <label><span class="field-label">Bot token reference</span><input name="token_ref" placeholder="env://TELEGRAM_BOT_TOKEN"></label>
-    <label><span class="field-label">Telegram chat / Discord channel reference</span><input name="chat_ref" placeholder="env://TELEGRAM_CHAT_ID"></label>
-    <label><span class="field-label">Webhook URL reference</span><input name="url_ref" placeholder="env://CLAWCTL_NOTIFY_WEBHOOK_URL"></label>
-    <label><span class="field-label">Webhook signing secret reference (optional)</span><input name="secret_ref" placeholder="env://CLAWCTL_NOTIFY_WEBHOOK_SECRET"></label>
-    <button type="submit">Save channel</button>
+    <label><span class="field-label">{{$L.T "channels.col.name"}}</span><input name="id" required pattern="[a-zA-Z0-9_\-]{1,64}" maxlength="64"></label>
+    <label><span class="field-label">{{$L.T "channels.col.kind"}}</span><select name="kind">{{range channelKinds}}<option value="{{.}}">{{$L.Text (channelKind .)}}</option>{{end}}</select></label>
+    <p class="dim small">{{$L.T "channels.form.discord_note"}}</p>
+    <label><span class="field-label">{{$L.T "channels.form.token_ref"}}</span><input name="token_ref" placeholder="{{$L.T "channels.form.token_example"}}"></label>
+    <label><span class="field-label">{{$L.T "channels.form.chat_ref"}}</span><input name="chat_ref" placeholder="{{$L.T "channels.form.chat_example"}}"></label>
+    <label><span class="field-label">{{$L.T "channels.form.url_ref"}}</span><input name="url_ref" placeholder="{{$L.T "channels.form.url_example"}}"></label>
+    <label><span class="field-label">{{$L.T "channels.form.secret_ref"}}</span><input name="secret_ref" placeholder="{{$L.T "channels.form.secret_example"}}"></label>
+    <button type="submit">{{$L.T "channels.form.save"}}</button>
   </form>
 </section>
 {{end}}
 <section class="panel">
-  <h2>Machine / agent bindings</h2>
-  <div class="table-scroll" role="region" aria-label="Machine bindings" tabindex="0">
-    <table><thead><tr><th scope="col">Channel</th><th scope="col">Machine / agent ID</th>{{if .Access.CanAdmin}}<th scope="col">Action</th>{{end}}</tr></thead><tbody>
+  <h2>{{$L.T "channels.bindings"}}</h2>
+  <div class="table-scroll" role="region" aria-label="{{$L.T "channels.bindings_label"}}" tabindex="0">
+    <table><thead><tr><th scope="col">{{$L.T "channels.col.channel"}}</th><th scope="col">{{$L.T "channels.col.machine"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$L.T "channels.col.action"}}</th>{{end}}</tr></thead><tbody>
     {{range .Channels.Bindings}}<tr><td>{{.ChannelID}}</td><td class="mono">{{.MachineID}}</td>
-      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/unbind"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="machine_id" value="{{.MachineID}}"><button class="secondary" type="submit">Remove binding</button></form></td>{{end}}
-    </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}3{{else}}2{{end}}" class="empty">No bindings configured.</td></tr>{{end}}
+      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/unbind"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="machine_id" value="{{.MachineID}}"><button class="secondary" type="submit">{{$L.T "channels.remove_binding"}}</button></form></td>{{end}}
+    </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}3{{else}}2{{end}}" class="empty">{{$L.T "channels.bindings_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{if and .Access.CanAdmin .Channels.Rows}}
   <form class="action-form" method="post" action="/channels/bind">
-    <label><span class="field-label">Channel</span><select name="id" required>{{range .Channels.Rows}}<option>{{.ID}}</option>{{end}}</select></label>
-    <label><span class="field-label">Machine / agent ID</span><input name="machine_id" required></label>
-    <button type="submit">Add binding</button>
+    <label><span class="field-label">{{$L.T "channels.col.channel"}}</span><select name="id" required>{{range .Channels.Rows}}<option>{{.ID}}</option>{{end}}</select></label>
+    <label><span class="field-label">{{$L.T "channels.col.machine"}}</span><input name="machine_id" required></label>
+    <button type="submit">{{$L.T "channels.add_binding"}}</button>
   </form>
   {{end}}
 </section>
 <section class="panel">
-  <h2>Bot registry</h2>
-  <div class="table-scroll" role="region" aria-label="Bot registry" tabindex="0">
-    <table><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Host machine</th><th scope="col">Agent</th><th scope="col">Token reference</th><th scope="col">Status</th><th scope="col">Notes</th>{{if .Access.CanAdmin}}<th scope="col">Action</th>{{end}}</tr></thead><tbody>
-    {{range .Channels.Bots}}<tr><td>{{.Name}}</td><td>{{.Kind}}</td><td class="mono">{{.MachineID}}</td><td>{{.AgentType}}</td><td class="mono">{{.TokenRef}}</td><td>{{.Status}}</td><td>{{.Notes}}</td>
-      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/bot-remove"><input type="hidden" name="name" value="{{.Name}}"><button class="secondary" type="submit">Remove bot</button></form></td>{{end}}
-    </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}8{{else}}7{{end}}" class="empty">No bots registered.</td></tr>{{end}}
+  <h2>{{$L.T "channels.bots"}}</h2>
+  <div class="table-scroll" role="region" aria-label="{{$L.T "channels.bots"}}" tabindex="0">
+    <table><thead><tr><th scope="col">{{$L.T "channels.col.name"}}</th><th scope="col">{{$L.T "channels.col.kind"}}</th><th scope="col">{{$L.T "channels.col.host"}}</th><th scope="col">{{$L.T "channels.col.agent"}}</th><th scope="col">{{$L.T "channels.col.token_ref"}}</th><th scope="col">{{$L.T "channels.col.status"}}</th><th scope="col">{{$L.T "channels.col.notes"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$L.T "channels.col.action"}}</th>{{end}}</tr></thead><tbody>
+    {{range .Channels.Bots}}<tr><td>{{.Name}}</td><td>{{$L.Text (channelKind .Kind)}}</td><td class="mono">{{.MachineID}}</td><td>{{$L.Text (channelAgent .AgentType)}}</td><td class="mono">{{.TokenRef}}</td><td>{{$L.Text (channelBotStatus .Status)}}</td><td>{{.Notes}}</td>
+      {{if $.Access.CanAdmin}}<td><form method="post" action="/channels/bot-remove"><input type="hidden" name="name" value="{{.Name}}"><button class="secondary" type="submit">{{$L.T "channels.remove_bot"}}</button></form></td>{{end}}
+    </tr>{{else}}<tr><td colspan="{{if .Access.CanAdmin}}8{{else}}7{{end}}" class="empty">{{$L.T "channels.bots_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{if .Access.CanAdmin}}
-  <h3>Add or update bot</h3><p>Use an existing name to update its record.</p>
+  <h3>{{$L.T "channels.bot_form.heading"}}</h3><p>{{$L.T "channels.bot_form.intro"}}</p>
   <form class="disk-form" method="post" action="/channels/bot-save">
-    <label><span class="field-label">Name</span><input name="name" required maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}"></label>
-    <label><span class="field-label">Kind</span><select name="kind"><option>discord</option><option>telegram</option></select></label>
-    <label><span class="field-label">Host machine ID</span><input name="machine_id" required></label>
-    <label><span class="field-label">Agent type</span><select name="agent_type"><option>hermes</option><option>openclaw</option><option>other</option></select></label>
-    <label><span class="field-label">Token reference</span><input name="token_ref" required placeholder="env://BOT_TOKEN"></label>
-    <label><span class="field-label">Status</span><select name="status"><option>unknown</option><option>active</option><option>disabled</option></select></label>
-    <label><span class="field-label">Notes</span><textarea name="notes" maxlength="4096"></textarea></label>
-    <button type="submit">Save bot</button>
+    <label><span class="field-label">{{$L.T "channels.col.name"}}</span><input name="name" required maxlength="64" pattern="[a-zA-Z0-9_\-]{1,64}"></label>
+    <label><span class="field-label">{{$L.T "channels.col.kind"}}</span><select name="kind">{{range channelBotKinds}}<option value="{{.}}">{{$L.Text (channelKind .)}}</option>{{end}}</select></label>
+    <label><span class="field-label">{{$L.T "channels.bot_form.host"}}</span><input name="machine_id" required></label>
+    <label><span class="field-label">{{$L.T "channels.bot_form.agent_type"}}</span><select name="agent_type">{{range channelAgents}}<option value="{{.}}">{{$L.Text (channelAgent .)}}</option>{{end}}</select></label>
+    <label><span class="field-label">{{$L.T "channels.col.token_ref"}}</span><input name="token_ref" required placeholder="{{$L.T "channels.bot_form.token_example"}}"></label>
+    <label><span class="field-label">{{$L.T "channels.col.status"}}</span><select name="status">{{range channelBotStatuses}}<option value="{{.}}">{{$L.Text (channelBotStatus .)}}</option>{{end}}</select></label>
+    <label><span class="field-label">{{$L.T "channels.col.notes"}}</span><textarea name="notes" maxlength="4096"></textarea></label>
+    <button type="submit">{{$L.T "channels.bot_form.save"}}</button>
   </form>
   {{end}}
 </section>
 <section class="panel">
-  <h2>Inbound commands</h2>
-  <div class="table-scroll" role="region" aria-label="Inbound channels" tabindex="0">
-    <table><thead><tr><th scope="col">Channel</th><th scope="col">Provider</th><th scope="col">Status</th></tr></thead><tbody>
-    {{range .Channels.Inbound}}<tr><td>{{.ID}}</td><td>{{.Kind}}</td><td>{{if .Enabled}}Enabled{{else}}Off{{end}}</td></tr>{{else}}<tr><td colspan="3" class="empty">Inbound commands are off.</td></tr>{{end}}
+  <h2>{{$L.T "channels.inbound"}}</h2>
+  <div class="table-scroll" role="region" aria-label="{{$L.T "channels.inbound_label"}}" tabindex="0">
+    <table><thead><tr><th scope="col">{{$L.T "channels.col.channel"}}</th><th scope="col">{{$L.T "channels.col.provider"}}</th><th scope="col">{{$L.T "channels.col.status"}}</th></tr></thead><tbody>
+    {{range .Channels.Inbound}}<tr><td>{{.ID}}</td><td>{{$L.Text (channelKind .Kind)}}</td><td>{{if .Enabled}}{{$L.T "channels.enabled"}}{{else}}{{$L.T "channels.off"}}{{end}}</td></tr>{{else}}<tr><td colspan="3" class="empty">{{$L.T "channels.inbound_off"}}</td></tr>{{end}}
     </tbody></table>
   </div>
-  <h3>Pending approvals</h3>
-  <div class="table-scroll" role="region" aria-label="Pending approvals" tabindex="0">
-    <table><thead><tr><th scope="col">Channel</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Expiry (Unix)</th></tr></thead><tbody>
-    {{range .Channels.Approvals}}<tr><td>{{.ChannelID}}</td><td>Acknowledge alert</td><td>{{.Target}}</td><td>{{.Expires}}</td></tr>{{else}}<tr><td colspan="4" class="empty">No pending approvals.</td></tr>{{end}}
+  <h3>{{$L.T "channels.approvals"}}</h3>
+  <div class="table-scroll" role="region" aria-label="{{$L.T "channels.approvals"}}" tabindex="0">
+    <table><thead><tr><th scope="col">{{$L.T "channels.col.channel"}}</th><th scope="col">{{$L.T "channels.col.action"}}</th><th scope="col">{{$L.T "channels.col.target"}}</th><th scope="col">{{$L.T "channels.col.expires"}}</th></tr></thead><tbody>
+    {{range .Channels.Approvals}}<tr><td>{{.ChannelID}}</td><td>{{$L.T "channels.approval.ack"}}</td><td>{{.Target}}</td><td><time datetime="{{diskTime (unixTime .Expires)}}">{{$L.T "certificates.time" (certificateTime (unixTime .Expires))}}</time></td></tr>{{else}}<tr><td colspan="4" class="empty">{{$L.T "channels.approvals_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{if .Access.CanAdmin}}
-  <h3>Human allowlist</h3><p>Map provider user IDs to current Hub account IDs. Account disablement and removal revoke chat access.</p>
-  <div class="table-scroll" role="region" aria-label="Human allowlist" tabindex="0">
-    <table><thead><tr><th scope="col">Channel</th><th scope="col">Chat user</th><th scope="col">Hub account</th><th scope="col">Action</th></tr></thead><tbody>
-    {{range .Channels.Allowlist}}<tr><td>{{.ChannelID}}</td><td>{{.UserID}}</td><td>{{.AccountID}}</td><td><form method="post" action="/channels/allow-remove"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="user_id" value="{{.UserID}}"><button class="secondary">Remove</button></form></td></tr>{{else}}<tr><td colspan="4" class="empty">No user mappings configured.</td></tr>{{end}}
+  <h3>{{$L.T "channels.allowlist"}}</h3><p>{{$L.T "channels.allowlist_intro"}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$L.T "channels.allowlist"}}" tabindex="0">
+    <table><thead><tr><th scope="col">{{$L.T "channels.col.channel"}}</th><th scope="col">{{$L.T "channels.col.chat_user"}}</th><th scope="col">{{$L.T "channels.col.account"}}</th><th scope="col">{{$L.T "channels.col.action"}}</th></tr></thead><tbody>
+    {{range .Channels.Allowlist}}<tr><td>{{.ChannelID}}</td><td>{{.UserID}}</td><td>{{.AccountID}}</td><td><form method="post" action="/channels/allow-remove"><input type="hidden" name="id" value="{{.ChannelID}}"><input type="hidden" name="user_id" value="{{.UserID}}"><button class="secondary">{{$L.T "channels.allowlist_remove"}}</button></form></td></tr>{{else}}<tr><td colspan="4" class="empty">{{$L.T "channels.allowlist_empty"}}</td></tr>{{end}}
     </tbody></table>
   </div>
   <form class="action-form" method="post" action="/channels/allow-save">
-    <label><span class="field-label">Channel ID</span><input name="id" required></label>
-    <label><span class="field-label">Chat user ID</span><input name="user_id" required></label>
-    <label><span class="field-label">Hub account ID</span><input name="account_id" required></label>
-    <button>Save mapping</button>
+    <label><span class="field-label">{{$L.T "channels.allow_form.channel"}}</span><input name="id" required></label>
+    <label><span class="field-label">{{$L.T "channels.allow_form.user"}}</span><input name="user_id" required></label>
+    <label><span class="field-label">{{$L.T "channels.allow_form.account"}}</span><input name="account_id" required></label>
+    <button>{{$L.T "channels.allow_form.save"}}</button>
   </form>
   {{end}}
 </section>
