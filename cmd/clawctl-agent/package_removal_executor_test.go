@@ -132,13 +132,13 @@ func TestPackageRemovalRejectsAFolderItDidNotMakeWithoutDeletingIt(t *testing.T)
 }
 
 func TestPackageRemovalAdvertisedOnlyWhereSupported(t *testing.T) {
-	for _, goos := range []string{"linux", "darwin"} {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
 		if !packageRemovalAdvertised(goos) {
 			t.Fatalf("%s Agent does not advertise package removal", goos)
 		}
 	}
-	if packageRemovalAdvertised("windows") {
-		t.Fatal("Windows Agent advertises package removal it cannot do")
+	if packageRemovalAdvertised("plan9") {
+		t.Fatal("an Agent on another system advertises package removal it cannot do")
 	}
 }
 
@@ -185,6 +185,45 @@ func TestPackageRemovalExecutorRemovesAICLIsOnMacOS(t *testing.T) {
 	for _, id := range []string{"node-runtime", "openclaw", "hermes-agent", "bat-server"} {
 		if agentadapter.RemovalSupported(id, "darwin") {
 			t.Errorf("%s is removable on macOS; its removal still needs systemd", id)
+		}
+	}
+}
+
+// Windows removes the AI CLIs as Linux and macOS do. Its current is the
+// pointer file the Agent writes there, not a link, and it goes with the
+// folder. The services and the Node runtime stay Linux only.
+func TestPackageRemovalExecutorRemovesAICLIsOnWindows(t *testing.T) {
+	for _, id := range []string{"claude-code", "codex", "grok", "antigravity"} {
+		t.Run(id, func(t *testing.T) {
+			home := t.TempDir()
+			root := managedinstall.Root(home, id)
+			release := filepath.Join(root, "releases", "1.2.3")
+			if err := os.MkdirAll(filepath.Join(release, "bin"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(release, managedinstall.ArtifactMarker), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "current"), []byte("releases\\1.2.3\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := managedinstall.Inspect(home, id, "windows"); !got.Present || got.Current != "1.2.3" {
+				t.Fatalf("measured %+v; want present at 1.2.3", got)
+			}
+			exec := packageRemovalExecutor{home: home, targetOS: "windows"}
+			got, err := exec.Run(context.Background(), removalJob(
+				`{"kind":"package-removal","schema_version":1,"package_id":"`+id+`","target_os":"windows"}`, id, id))
+			if err != nil || len(got) != 1 || !got[0].Passed {
+				t.Fatalf("evidence = %+v, %v; want one passed verification", got, err)
+			}
+			if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("managed root still there: %v", err)
+			}
+		})
+	}
+	for _, id := range []string{"node-runtime", "openclaw", "hermes-agent", "bat-server"} {
+		if agentadapter.RemovalSupported(id, "windows") {
+			t.Errorf("%s is removable on Windows; its removal still needs systemd", id)
 		}
 	}
 }

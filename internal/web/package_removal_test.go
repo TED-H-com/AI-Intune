@@ -543,9 +543,10 @@ func TestHermesRemovalSaysItsDataStays(t *testing.T) {
 	}
 }
 
-// A Mac removes the AI CLIs the same way Linux does; a Windows PC is refused
-// with the systems named as people write them, in both languages.
-func TestAICLIRemovalOnAMacAndRefusedOnWindows(t *testing.T) {
+// A Mac and a Windows PC remove the AI CLIs the same way Linux does. The
+// services stay Linux only, and a Windows PC is refused them with the systems
+// named as people write them, in both languages.
+func TestAICLIRemovalOnAMacAndWindows(t *testing.T) {
 	s, st := newServer(t)
 	mac := removableMachine(t, st, "removal-mac")
 	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='macOS 15.2' WHERE machine_id=?`, mac); err != nil {
@@ -562,18 +563,36 @@ func TestAICLIRemovalOnAMacAndRefusedOnWindows(t *testing.T) {
 		t.Fatalf("Mac review:\n%s", body)
 	}
 
+	// A Windows Agent reports its managed root and the CLI's path as
+	// Windows writes them.
 	windows := removableMachine(t, st, "removal-windows")
 	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='Microsoft Windows 11 Pro' WHERE machine_id=?`, windows); err != nil {
 		t.Fatal(err)
 	}
+	const winRoot = `C:\Users\ana\.local\share\clawctl\claude-code`
+	now := time.Now().UTC().Add(time.Second)
+	if err := st.RecordObservation(windows, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		ManagedPackages: []model.ManagedPackage{{PackageID: "claude-code", Root: winRoot,
+			Present: true, Current: "2.1.278", Releases: 1}},
+		CLITools: []model.CLITool{{Name: "claude", Present: true, OnPath: true,
+			Path: winRoot + `\current\bin\claude.exe`, RealPath: winRoot + `\releases\2.1.278\bin\claude.exe`}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
 	form = url.Values{"scope_type": {"machine"}, "scope_id": {windows}, "reason": {"tidy up"}}
+	body = postFormInLanguage(t, s, "/apps/packages/claude-code/removal-preview", form, "en").Body.String()
+	if !strings.Contains(body, "1 to remove, 0 already gone, 0 not changed") ||
+		!strings.Contains(body, `action="/apps/packages/claude-code/removals"`) {
+		t.Fatalf("Windows review:\n%s", body)
+	}
 	for lang, want := range map[string]string{
-		"en":      "Removing Claude Code works on Linux, macOS only; this device runs Windows.",
-		"zh-Hant": "移除 Claude Code 只在 Linux、macOS 上可行；這台跑的是 Windows。",
+		"en":      "Removing BAT Server works on Linux only; this device runs Windows.",
+		"zh-Hant": "移除 BAT Server 只在 Linux 上可行；這台跑的是 Windows。",
 	} {
-		body := postFormInLanguage(t, s, "/apps/packages/claude-code/removal-preview", form, lang).Body.String()
-		if !strings.Contains(body, want) || strings.Contains(body, `action="/apps/packages/claude-code/removals"`) {
-			t.Fatalf("[%s] Windows review lacks %q:\n%s", lang, want, body)
+		body := postFormInLanguage(t, s, "/apps/packages/bat-server/removal-preview", form, lang).Body.String()
+		if !strings.Contains(body, want) || strings.Contains(body, `action="/apps/packages/bat-server/removals"`) {
+			t.Fatalf("[%s] Windows review of BAT Server lacks %q:\n%s", lang, want, body)
 		}
 	}
 }

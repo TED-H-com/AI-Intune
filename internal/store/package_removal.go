@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -475,12 +475,25 @@ func firstNonEmptyPath(paths ...string) string {
 	return ""
 }
 
-func underManagedRoot(path, root string) bool {
-	if path == "" || root == "" || !filepath.IsAbs(path) || !filepath.IsAbs(root) {
+func underManagedRoot(p, root string) bool {
+	if p == "" || root == "" {
 		return false
 	}
-	path, root = filepath.Clean(path), filepath.Clean(root)
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	// A Windows Agent's paths: drive paths, compared without case as
+	// Windows compares them.
+	if windowsPath(root) {
+		p = strings.ReplaceAll(p, "/", `\`)
+		if !windowsPath(p) {
+			return false
+		}
+		p, root = strings.ToLower(p), strings.ToLower(root)
+		return p == root || strings.HasPrefix(p, root+`\`)
+	}
+	if !strings.HasPrefix(p, "/") || !strings.HasPrefix(root, "/") {
+		return false
+	}
+	p, root = path.Clean(p), path.Clean(root)
+	return p == root || strings.HasPrefix(p, root+"/")
 }
 
 // PackageTitle is the name people know the package by, or its ID when the
@@ -1196,10 +1209,39 @@ func managedPackageObservations(in []model.ManagedPackage) []model.ManagedPackag
 	return out
 }
 
+// validManagedRoot says whether root has the shape of packageID's managed
+// root: an absolute path ending in its tail, with no step that walks out of
+// it. A Windows Agent reports a drive path with backslashes
+// (C:\Users\ana\.local\share\clawctl\grok); the Hub reads it as text, since
+// the Hub itself runs on Linux.
 func validManagedRoot(root, packageID string) bool {
 	suffix := managedRootSuffix(packageID)
-	return strings.HasPrefix(root, "/") && strings.HasSuffix(root, suffix) && len(root) > len(suffix) &&
-		filepath.Clean(root) == root
+	if windowsPath(root) {
+		// The home must be more than a bare drive, as on Linux it must be
+		// more than /.
+		suffix = strings.ReplaceAll(suffix, "/", `\`)
+		return strings.HasSuffix(root, suffix) && len(root) > len(suffix)+len("C:")
+	}
+	return strings.HasPrefix(root, "/") && path.Clean(root) == root &&
+		strings.HasSuffix(root, suffix) && len(root) > len(suffix)
+}
+
+// windowsPath says whether p is a clean absolute Windows path on a drive:
+// a letter, a colon, then backslash-separated names, none empty, . or ..,
+// and no forward slash.
+func windowsPath(p string) bool {
+	if len(p) < 4 || p[1] != ':' || p[2] != '\\' || strings.ContainsRune(p, '/') {
+		return false
+	}
+	if c := p[0] | 0x20; c < 'a' || c > 'z' {
+		return false
+	}
+	for _, name := range strings.Split(p[3:], `\`) {
+		if name == "" || name == "." || name == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // FleetManagedPackage is the latest measurement of AI-Intune's own copy of

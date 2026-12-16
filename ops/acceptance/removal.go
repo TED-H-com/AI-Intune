@@ -36,21 +36,41 @@ func removalRuns(opts options) bool {
 }
 
 // seedManagedCLI lays the package out under home the way the Agent installs
-// it: one release with its artifact marker, a read-only bin directory and
-// the current link. It returns the managed root.
+// it: one release with its artifact marker, a read-only program in a
+// read-only bin directory, and current naming the release. current is a
+// link on Linux and macOS; on Windows, where the Agent makes no links, it is
+// a private file holding releases\<version>. It returns the managed root.
 func seedManagedCLI(home string) (string, error) {
 	root := managedinstall.Root(home, removalPackage)
 	release := filepath.Join(root, "releases", removalRelease)
-	if err := os.MkdirAll(filepath.Join(release, "bin"), 0o755); err != nil {
+	bin := filepath.Join(release, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(release, managedinstall.ArtifactMarker), []byte("acceptance\n"), 0o600); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(filepath.Join(release, "bin"), 0o555); err != nil {
+	// On Windows a file written without write permission carries the
+	// read-only attribute, which the removal has to clear.
+	program := removalPackage
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(bin, program), []byte("acceptance\n"), 0o555); err != nil {
 		return "", err
 	}
-	if err := os.Symlink(filepath.Join("releases", removalRelease), filepath.Join(root, "current")); err != nil {
+	if err := os.Chmod(bin, 0o555); err != nil {
+		return "", err
+	}
+	target := filepath.Join("releases", removalRelease)
+	current := filepath.Join(root, "current")
+	if runtime.GOOS == "windows" {
+		if err := writePrivateFile(current, []byte(target+"\n")); err != nil {
+			return "", err
+		}
+		return root, nil
+	}
+	if err := os.Symlink(target, current); err != nil {
 		return "", err
 	}
 	return root, nil

@@ -236,7 +236,7 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 		PackageRemovalRefusedUnsupportedPackage: func(_ *packageRemovalFacts, c *agentadapter.Contract) {
 			c.RemovalOS = nil
 		},
-		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "windows" },
+		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "freebsd" },
 		PackageRemovalRefusedNoCheckin:     func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.CheckedIn = false },
 		PackageRemovalRefusedJobsDisabled:  func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.JobsEnabled = false },
 		PackageRemovalRefusedAgentTooOld:   func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.Capability = false },
@@ -275,14 +275,35 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 	if d := evaluatePackageRemoval(contract, mac); d.Outcome != PackageRemovalRemove {
 		t.Fatalf("Mac device: %+v", d)
 	}
+	// Windows removes the AI CLIs too, and judges paths as Windows writes
+	// them: a drive path, compared without case.
+	const winRoot = `C:\Users\ana\.local\share\clawctl\claude-code`
 	windows := ready
 	windows.OSFamily = "windows"
-	if d := evaluatePackageRemoval(contract, windows); d.Detail != "Removing Claude Code works on Linux and macOS only; this device runs Windows." {
-		t.Fatalf("Windows device: %q", d.Detail)
+	windows.Managed = &model.ManagedPackage{PackageID: "claude-code", Root: winRoot, Present: true}
+	if d := evaluatePackageRemoval(contract, windows); d.Outcome != PackageRemovalRemove {
+		t.Fatalf("Windows device: %+v", d)
+	}
+	for exe, elsewhere := range map[string]bool{
+		`c:\users\ana\.local\share\clawctl\claude-code\releases\2.1.278\bin\claude.exe`: false,
+		`C:/Users/ana/.local/share/clawctl/claude-code/releases/2.1.278/bin/claude.exe`: false,
+		`C:\Users\ana\.local\share\clawctl\claude-code-old\bin\claude.exe`:              true,
+		`C:\Program Files\nodejs\claude.exe`:                                            true,
+		`C:\Users\ana\.local\share\clawctl\claude-code\..\..\bin\claude.exe`:            true,
+	} {
+		f := windows
+		f.Tool = &model.CLITool{Name: "claude", Present: true, RunningExe: exe}
+		d := evaluatePackageRemoval(contract, f)
+		if got := d.Refusal == PackageRemovalRefusedInstalledElsewhere; got != elsewhere {
+			t.Fatalf("Windows copy running from %s: %+v; want installed elsewhere %v", exe, d, elsewhere)
+		}
 	}
 	bat, _ := agentadapter.ContractForPackage("bat-server")
 	if d := evaluatePackageRemoval(bat, mac); d.Detail != "Removing BAT Server works on Linux only; this device runs macOS." {
 		t.Fatalf("BAT Server on a Mac: %q", d.Detail)
+	}
+	if d := evaluatePackageRemoval(bat, windows); d.Detail != "Removing BAT Server works on Linux only; this device runs Windows." {
+		t.Fatalf("BAT Server on Windows: %q", d.Detail)
 	}
 	absent := ready
 	absent.Managed = &model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot}
@@ -304,8 +325,9 @@ func TestManagedPackageObservationsKeepOnlyMeasuredRemovablePackages(t *testing.
 		{PackageID: "claude-code", Root: "/elsewhere", Present: true},
 		{PackageID: "codex", Root: "/etc/passwd", Present: true, Current: "x"},
 		{PackageID: "grok", Root: "/home/u/.local/share/clawctl/grok", Present: true, Error: "denied\x1b[31m"},
+		{PackageID: "antigravity", Root: `D:\Users\u\.local\share\clawctl\antigravity`, Present: true, Current: "1.0.0"},
 	})
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Fatalf("rows = %+v", got)
 	}
 	if got[0].PackageID != "openclaw" || !got[0].Present {
@@ -320,6 +342,9 @@ func TestManagedPackageObservationsKeepOnlyMeasuredRemovablePackages(t *testing.
 	}
 	if got[2].PackageID != "grok" || got[2].Present || strings.ContainsRune(got[2].Error, '\x1b') {
 		t.Fatalf("grok with an error = %+v", got[2])
+	}
+	if got[3].PackageID != "antigravity" || !got[3].Present || got[3].Error != "" || got[3].Current != "1.0.0" {
+		t.Fatalf("antigravity on Windows = %+v", got[3])
 	}
 }
 
@@ -338,6 +363,14 @@ func TestPackageRemovalEvidenceNamesTheManagedRoot(t *testing.T) {
 		{"test ! -e /.local/share/clawctl/claude-code", absent, false},
 		{"test ! -e home/x/.local/share/clawctl/claude-code", absent, false},
 		{"rm -rf /home/x/.local/share/clawctl/claude-code", absent, false},
+		// A Windows Agent names its root as Windows writes it.
+		{`test ! -e C:\Users\Ana Lee\.local\share\clawctl\claude-code`, absent, true},
+		{`test ! -e C:\.local\share\clawctl\claude-code`, absent, false},
+		{`test ! -e C:\Users\..\.local\share\clawctl\claude-code`, absent, false},
+		{`test ! -e C:\Users\\ana\.local\share\clawctl\claude-code`, absent, false},
+		{`test ! -e C:/Users/ana/.local/share/clawctl/claude-code`, absent, false},
+		{`test ! -e \\server\share\.local\share\clawctl\claude-code`, absent, false},
+		{`test ! -e C:\Users\ana\.local\share\clawctl\codex`, absent, false},
 	} {
 		if got := packageRemovalEvidenceMatches(c.command, c.stdout, "claude-code"); got != c.want {
 			t.Errorf("%q / %q: got %v, want %v", c.command, c.stdout, got, c.want)

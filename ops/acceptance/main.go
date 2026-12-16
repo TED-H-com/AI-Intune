@@ -37,8 +37,8 @@
 // a disposable machine such as a CI runner: it installs the agent in the
 // current user's profile.
 //
-// A plain --agent run on an OS where the Agent removes AI CLIs (Linux and
-// macOS) also proves package removal: before the agent starts, the driver
+// A plain --agent run on an OS where the Agent removes AI CLIs (Linux,
+// macOS and Windows) also proves package removal: before the agent starts, the driver
 // lays out the Grok CLI in the agent's home as AI-Intune installs it, then
 // reads the removal review through the operator API, applies it, waits for
 // the agent's job, requires the folder gone and the agent's next report to
@@ -410,8 +410,10 @@ func hubEnv(port int, setupCode string) []string {
 // stay in the work directory on every OS.
 func agentEnv(work string) []string {
 	home := filepath.Join(work, "home")
+	// Windows reads the home directory from USERPROFILE, not HOME.
 	overrides := map[string]string{
 		"HOME":            home,
+		"USERPROFILE":     home,
 		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
 		"XDG_CACHE_HOME":  filepath.Join(home, ".cache"),
 		"XDG_STATE_HOME":  filepath.Join(home, ".local", "state"),
