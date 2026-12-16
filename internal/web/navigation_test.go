@@ -199,7 +199,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 		"/reports": "報告總覽", "/reports/changes": "變更", "/checks": "檢查",
 		"/reports/tickets": "票證使用量", "/reports/enrollment": "註冊",
 		"/reports/software": "軟體清查", "/reports/install": "安裝狀態",
-		"/reports/profile": "發佈與指派", "/audit": "稽核記錄",
+		"/reports/profile": "發佈與指派", "/audit": "稽核記錄", "/reports/daily": "每日報告",
 	}
 	assertSubNavigation(t, s, "/reports", "報告子選單", "報告總覽", reportsNav)
 	assertSubNavigation(t, s, "/checks", "報告子選單", "檢查", reportsNav)
@@ -227,6 +227,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/reports/install", "報告子選單", "安裝狀態", reportsNav)
 	assertSubNavigation(t, s, "/reports/profile", "報告子選單", "發佈與指派", reportsNav)
 	assertSubNavigation(t, s, "/audit", "報告子選單", "稽核記錄", reportsNav)
+	assertSubNavigation(t, s, "/reports/daily", "報告子選單", "每日報告", reportsNav)
 }
 
 func tableCounts(t *testing.T, st *store.Store, tables ...string) map[string]int {

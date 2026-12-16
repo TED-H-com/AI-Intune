@@ -184,6 +184,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
 - **Reports → Install state** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. An assignment older than what is running is not called a failure, because software can arrive by a path the Hub cannot see. "Never assigned" is its own state.
 - **Reports → Ticket usage** reads a fixed 7, 14, or 30 day window of Hub-received data, filters by an opaque provider reference, and exports the same bounded projection the console shows.
 - A machine's **Event timeline** lists registry changes, health verdicts, jobs, and operator actions for that machine, newest first. Each source states how many rows it read and whether it reached the start of the window.
+- **Reports → Daily report** shows the text the Hub sends to its notification channels each morning, built now from the same data for the last 1, 3, 7, or 30 days. It sends nothing. The morning report itself covers the time since the last report that went out, at the time set by `--report-at`. `clawctl-hub report` prints the same text in a terminal.
 
 ```bash
 clawctl-hub job list
