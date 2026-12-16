@@ -102,6 +102,9 @@ type evidence struct {
 	Scheduler []string
 	// Removal is what the package removal proved, where the run removes one.
 	Removal string
+	// Resources is the memory, load and boot id the Hub holds for the
+	// machine, checked against what this machine reports about itself.
+	Resources string
 }
 
 type options struct {
@@ -149,6 +152,7 @@ func main() {
 	fmt.Printf("acceptance %s: PASS: %s\n", platform, summary)
 	annotate("notice", platform, summary)
 	lines := append([]string{"verify: " + ev.Verify}, ev.Scheduler...)
+	lines = append(lines, "resources: "+ev.Resources)
 	if ev.Removal != "" {
 		lines = append(lines, "removal: "+ev.Removal)
 	}
@@ -245,6 +249,9 @@ func run(opts options) (evidence, error) {
 	}
 	ev.Verify = verify
 	ev.Scheduler = scheduler
+	if ev.Resources, err = hc.checkResources(machineID, daemon); err != nil {
+		return ev, fmt.Errorf("resources: %w", err)
+	}
 	if managedRoot != "" {
 		if ev.Removal, err = hc.removeManagedCLI(machineID, managedRoot, daemon); err != nil {
 			// The job log on the Hub says only that the job never moved; the
