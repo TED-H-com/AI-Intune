@@ -999,6 +999,9 @@ func addMissingColumns(db *sql.DB) error {
 	want["loop_policy"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["loop_episodes"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["signin_notification_setting"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	want["fleet_readiness_profile"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	want["host_readiness_config"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	want["fleet_host_profile"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["service_tokens"] = map[string]string{
 		"rotation_chain_id":      "TEXT NOT NULL DEFAULT ''",
 		"rotated_from":           "TEXT NOT NULL DEFAULT ''",

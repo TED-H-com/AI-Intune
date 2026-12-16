@@ -11,7 +11,7 @@
 {{if eq .NeedsYou 0}}<p>{{$L.T "readiness.nothing_needs_you"}}</p>{{end}}
 {{if .Facts.BackupLastSuccess}}<p>{{$L.T "readiness.backup_last_ok" (timeOrDash .Facts.BackupLastSuccess)}}</p>{{end}}
 {{if $.Manage}}<form method="post" action="/readiness" class="disk-form">
-<input type="hidden" name="machine" value="{{.MachineID}}">
+<input type="hidden" name="machine" value="{{.MachineID}}"><input type="hidden" name="idempotency_key" value="{{index $.Keys .MachineID}}"><input type="hidden" name="expected_revision" value="{{.ConfigRevision}}">
 <label>{{$L.T "readiness.form.path"}}<select name="path"><option value="">{{$L.T "readiness.form.fleet_default"}}</option>{{ $path := .Config.Path }}{{range readinessPaths}}<option value="{{.}}" {{if eq . $path}}selected{{end}}>{{$L.T (readinessPathLabelID .)}}</option>{{end}}</select></label>
 <label>{{$L.T "readiness.form.sudoers"}}<input name="sudoers_path" value="{{.Config.SudoersPath}}" placeholder="{{$L.T "readiness.form.fleet_default"}}"></label>
 <label>{{$L.T "readiness.form.backup_unit"}}<input name="backup_unit" value="{{.Config.BackupUnit}}" placeholder="{{$L.T "readiness.form.fleet_default"}}"></label>
@@ -28,7 +28,7 @@
 <details><summary>{{$L.T "readiness.bucket.done" $v.Done}}</summary>{{range $v.Groups "done"}}{{template "readiness-group" .}}{{end}}</details></section>
 <section class="panel"><h2>{{$L.T "readiness.page.fleet_heading"}}</h2>
 {{if $v.Manage}}<form method="post" action="/readiness" class="disk-form">
-<input type="hidden" name="scope" value="fleet">
+<input type="hidden" name="scope" value="fleet"><input type="hidden" name="idempotency_key" value="{{$v.FleetKey}}"><input type="hidden" name="expected_revision" value="{{$v.FleetRevision}}">
 <label>{{$L.T "readiness.form.path"}}<select name="path"><option value="">{{$L.T "readiness.page.choose_path"}}</option>{{range readinessPaths}}<option value="{{.}}" {{if eq . $v.Fleet.Path}}selected{{end}}>{{$L.T (readinessPathLabelID .)}}</option>{{end}}</select></label>
 <label>{{$L.T "readiness.form.sudoers"}}<input name="sudoers_path" value="{{$v.Fleet.SudoersPath}}" placeholder="{{$L.T "readiness.page.sudoers_placeholder"}}"></label>
 <label>{{$L.T "readiness.form.backup_unit"}}<input name="backup_unit" value="{{$v.Fleet.BackupUnit}}" placeholder="{{$L.T "readiness.page.backup_placeholder"}}"></label>

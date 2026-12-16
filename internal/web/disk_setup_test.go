@@ -121,7 +121,8 @@ func TestDiskSetupFormsAndReadAPI(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	jobs, _ := st.MachineDisks("example-disk")
-	cancel := url.Values{"job_id": {jobs.Jobs[0].Job.ID}, "preview_digest": {hiddenValue(t, page, "preview_digest")}, "idempotency_key": {hiddenValue(t, page, "idempotency_key")}}
+	cancelForm := `/disks/cancel">`
+	cancel := url.Values{"job_id": {jobs.Jobs[0].Job.ID}, "preview_digest": {hiddenValueAfter(t, page, cancelForm, "preview_digest")}, "idempotency_key": {hiddenValueAfter(t, page, cancelForm, "idempotency_key")}}
 	if cancel.Get("preview_digest") != jobs.Jobs[0].Digest || !strings.HasPrefix(cancel.Get("idempotency_key"), "web-disk-setup-cancel") {
 		t.Fatal("cancel form", cancel)
 	}
@@ -148,6 +149,18 @@ func hiddenValue(t *testing.T, page, name string) string {
 		t.Fatalf("no hidden %s in page", name)
 	}
 	return html.UnescapeString(m[1])
+}
+
+// hiddenValueAfter reads the first hidden field named name that follows
+// marker, so a page with several forms does not hand a test another form's
+// value.
+func hiddenValueAfter(t *testing.T, page, marker, name string) string {
+	t.Helper()
+	i := strings.Index(page, marker)
+	if i < 0 {
+		t.Fatalf("no %q in page", marker)
+	}
+	return hiddenValue(t, page[i:], name)
 }
 
 // TestDiskSetupSpeaksThePageLanguage covers the disk panel on the machine

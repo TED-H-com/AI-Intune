@@ -46,6 +46,9 @@ func TestHostProfileHumanAndReadAPI(t *testing.T) {
 	if w = req("POST", "/machines/host-profile", v, false); w.Code != 403 {
 		t.Fatal(w.Code)
 	}
+	form := req("GET", "/machines/host-profile", nil, true).Body.String()
+	v.Set("idempotency_key", hiddenValue(t, form, "idempotency_key"))
+	v.Set("expected_revision", hiddenValue(t, form, "expected_revision"))
 	if w = req("POST", "/machines/host-profile", v, true); w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
 	}

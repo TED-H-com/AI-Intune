@@ -1950,19 +1950,22 @@ CREATE TABLE IF NOT EXISTS certificate_monitors (
 
 CREATE TABLE IF NOT EXISTS host_readiness_config (
  machine_id TEXT PRIMARY KEY REFERENCES machine_registry(machine_id),
- config TEXT NOT NULL
+ config TEXT NOT NULL,
+ revision INTEGER NOT NULL DEFAULT 1
 );
 
 -- Fleet-wide readiness defaults; retained until explicitly changed.
 CREATE TABLE IF NOT EXISTS fleet_readiness_profile (
   id INTEGER PRIMARY KEY CHECK (id=1),
-  config TEXT NOT NULL
+  config TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1
 );
 
 -- Fleet-wide, optional Linux host setup; no managed defaults.
 CREATE TABLE IF NOT EXISTS fleet_host_profile (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
- profile TEXT NOT NULL
+ profile TEXT NOT NULL,
+ revision INTEGER NOT NULL DEFAULT 1
 );
 
 -- Join requests contain only public metadata and the SHA-256 of a device secret.

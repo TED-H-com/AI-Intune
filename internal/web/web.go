@@ -1428,11 +1428,16 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	readiness, err := readinessView(principal.Has(operatorauth.Admin), []store.HostChecklist{checklist})
+	if err != nil {
+		s.fail(w, r, "Read host readiness", err)
+		return
+	}
 	s.render(w, r, "machine.html", page{
 		MachineChecks:   checks,
 		ExecutionPolicy: &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
 		DiskSetup:       diskSetup,
-		Readiness:       &readinessPage{Items: []store.HostChecklist{checklist}, Manage: principal.Has(operatorauth.Admin)},
+		Readiness:       readiness,
 		DiskGrowth:      growth,
 		Loops:           loops,
 		OOMKills:        oomKills.Items,

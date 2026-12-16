@@ -1366,7 +1366,8 @@ client validates the bounded typed response before returning it to the tool.
 `GET /v1/operator/machines/{id}/readiness` (View, authenticated human operator;
 no service-token grants) returns `machine_id`, `config`, Hub `received_at`, typed
 `facts`, and `items` with `name`, `status` (`pass`, `fail`, `unknown`, `not_assigned`), `next_action`,
-and `doc`. An AI CLI sign-in reads `not_assigned` when the fleet names no expected CLIs,
+and `doc`, plus `config_revision`, the revision of the host's saved targets (1
+before the first save). An AI CLI sign-in reads `not_assigned` when the fleet names no expected CLIs,
 the machine's current profile does not install that CLI, and the CLI is not signed in.
 Unknown machine returns 404. It uses the same projection as `/readiness`
 and the machine detail panel. Admin-only `POST /readiness` configures measurement
@@ -1382,7 +1383,15 @@ Readiness adds `display_name`, `effective_config`, counts `needs_you`, `auto`,
 Existing status and host-only `config` semantics remain unchanged. Effective
 targets inherit empty host fields from the single-row `fleet_readiness_profile`.
 Admin `POST /readiness` with `scope=fleet` saves validated defaults and an atomic
-`fleet_readiness_profile` audit entry; route policy is unchanged.
+`fleet_readiness_profile` audit entry; route policy is unchanged. Both readiness
+forms (fleet defaults, and each host's targets on `/readiness` and on the machine
+page) carry an `idempotency_key` and the `expected_revision` they were drawn at: a
+repeated submit replays the first answer, a form drawn before another
+administrator's change is refused (`REVISION_CONFLICT`, 409) instead of
+overwriting it, targets out of bounds are refused (`READINESS_INVALID`, 400) and
+an unknown machine is refused (`MACHINE_NOT_FOUND`, 404). Every save and every
+refusal writes one audit row (`fleet_readiness_profile`, `host_readiness_config`)
+in the same transaction as the change.
 The profile selects expected CLIs (empty retains all four), up to 16 user units,
 and automatic remediation (on when no fleet profile row exists; saved
 `auto_remediate_user_units: false` remains off). Only listed expected user units
@@ -1406,9 +1415,13 @@ editing is performed. The profile change, rather than each local attempt, is aud
 ### Host setup profile
 
 Human UI: `GET /machines/host-profile` (View), linked from Configuration;
-`POST /machines/host-profile` (human Admin, existing MFA/CSRF form boundary).
+`POST /machines/host-profile` (human Admin, existing MFA/CSRF form boundary). The
+form carries an `idempotency_key` and the profile's `expected_revision`: a repeated
+submit replays the first answer, a form drawn before another change is refused
+(`REVISION_CONFLICT`, 409), and every save and refusal writes one
+`fleet_host_profile` audit row in the same transaction.
 `GET /v1/operator/host-profile` (View, human operator, service-token ineligible)
-returns `{profile,digest,hosts}`: the optional typed fleet settings and Linux
+returns `{profile,digest,hosts,revision}`: the optional typed fleet settings and Linux
 host reports with display names, receipt times, item status and restart flag.
 The strictly decoded operator client and read-only MCP `host_profile_get` expose
 the same read. Linux check-in responses add `host_profile` and

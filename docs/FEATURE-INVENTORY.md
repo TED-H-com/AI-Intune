@@ -433,14 +433,14 @@ domain service is in `internal/operator/`.
 | 328 | `POST /v1/operator/certificates/{id}/probe` | JSON | Yes | Human Admin; revision-checked queued probe |
 | 329 | `GET /v1/operator/machines/{id}/oom-kills` | JSON | Read | `view`; recent typed OOM attribution; machine detail UI and MCP |
 | 330 | `GET /readiness` | HTML | Read | View; grouped Needs you / Fixing itself / Done, fleet defaults and next actions |
-| 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults |
+| 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults; key, revision and audit row on each |
 | 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
 | 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
 | 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all |
 | 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
-| 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile |
+| 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile; key and revision |
 | 339 | `GET /v1/operator/host-profile` | JSON | Read | View; same profile and host reports; MCP `host_profile_get` |
 | 340 | `POST /machines/{id}/disks/approve` | HTML form | Yes | Human Admin + fresh MFA; single-use new disk setup, atomic audit |
 | 341 | `POST /machines/{id}/disks/cancel` | HTML form | Yes | Human Admin + fresh MFA; pending jobs only, atomic audit |
