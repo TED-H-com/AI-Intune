@@ -144,5 +144,23 @@ func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 				t.Errorf("%s, %s declares Content-Language %q", test.tag, c.name, got)
 			}
 		}
+		// A refusal page says what failed in its headline, in the page
+		// language, with no English subject line above it.
+		for _, page := range []struct {
+			name, path, headline string
+			form                 url.Values
+		}{
+			{"probe of a certificate monitor that is gone", "/tenant/certificates", "flows.certificates.save_failed", url.Values{"operation": {"probe"}, "id": {"missing"}, "revision": {"1"}, "idempotency_key": {"web-certificate-missing-" + test.tag}}},
+			{"new deployment preview with no form", "/deployments/preview", "deployment.refusal.create_preview", url.Values{}},
+		} {
+			rec := post(page.path, page.form, test.acceptLanguage, true, true)
+			body := rec.Body.String()
+			want := mustTextOf(t, localized(page.headline), navigationLocale(test.tag))
+			if rec.Code < http.StatusBadRequest || !strings.Contains(html.UnescapeString(body), want) || strings.Contains(body, "<p><b>") {
+				t.Errorf("%s, %s = %d, want a refusal headed %q with no subject line\n%s", test.tag, page.name, rec.Code, want, tail(body, 600))
+				continue
+			}
+			assertOneLanguage(t, test.tag+" "+page.name, body, test.tag)
+		}
 	}
 }

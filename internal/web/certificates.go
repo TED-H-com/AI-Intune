@@ -90,7 +90,7 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 			} else if status < http.StatusInternalServerError {
 				detail[len(detail)-1] = localized("flows.certificates.save_failed.detail")
 			}
-			s.renderRefusal(w, r, status, "Certificates", "/tenant/certificates", localized("flows.certificates.save_failed"), detail...)
+			s.renderRefusal(w, r, status, "", "/tenant/certificates", localized("flows.certificates.save_failed"), detail...)
 			return
 		}
 		if out.Replayed {
