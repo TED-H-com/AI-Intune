@@ -199,7 +199,7 @@ The navigation rail today has eight workloads: Dashboard, Devices, Apps, Endpoin
 |---|---|---|
 | Dashboard | Status slices and the change since yesterday. No logs. | Shipped |
 | Devices | The registry, which is the denominator, plus check-ins, detail pages, enrollment, configuration, and compliance. Connect BAT sits at the bottom of the detail page. | Shipped |
-| Apps | The default library and the optional Pinokio library. The Store has Node, OpenClaw, Hermes, Claude Code, Codex, Grok, Antigravity, and Linux BAT Server. Every version needs a detection rule and an artifact digest. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step. | Shipped, except Pinokio. Removing an app works on Linux only. |
+| Apps | The default library and the optional Pinokio library. The Store has Node, OpenClaw, Hermes, Claude Code, Codex, Grok, Antigravity, and Linux BAT Server. Every version needs a detection rule and an artifact digest. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step. | Shipped, except Pinokio. Removing an app works on Linux, and on macOS for Claude Code, Codex, Grok, and Antigravity. |
 | Policies | Central assignment of environment variables and API keys, checked continuously | Not built. Settings policies exist for the check-in and observation intervals only. |
 | Scripts | One-time actions from a versioned catalog. A run records only whether it succeeded. | Shipped |
 | Deployments | How a rollout went: affected machines, successes, failures, and where it stopped | Shipped |
@@ -214,7 +214,7 @@ These are part of the design, and none of them is in the code yet:
 - **Pinokio library:** optional discovery of community apps, pinned when assigned and upgraded only after a check and an approval ([App catalog](APP-CATALOG.md#default-library-and-pinokio-intake)).
 - **Policies:** central environment variables and API keys, checked continuously.
 - **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
-- **More removal:** removing an app on macOS or Windows.
+- **More removal:** removing an app on Windows.
 - **OpenClaw, Hermes, and BAT Server on macOS and Windows:** today they install on Linux only.
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
 - **Update rings:** rings as their own objects, with expedite and pause. Today a channel (Canary or Stable) points to one version.

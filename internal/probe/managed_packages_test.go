@@ -30,7 +30,20 @@ func TestManagedPackagesMeasuresEveryRemovablePackage(t *testing.T) {
 			t.Fatalf("%s present = %v; want %v", id, present[id], p)
 		}
 	}
-	if got := ManagedPackages(home, "darwin"); len(got) != 0 {
-		t.Fatalf("darwin measured %v; removal is Linux only", got)
+	// On a Mac only the AI CLIs are measured: they are the packages the
+	// Agent removes there.
+	mac := map[string]bool{}
+	for _, m := range ManagedPackages(home, "darwin") {
+		if m.Error != "" {
+			t.Fatalf("darwin %s: unexpected error %q", m.PackageID, m.Error)
+		}
+		mac[m.PackageID] = m.Present
+	}
+	if want := map[string]bool{"claude-code": false, "codex": true, "grok": false, "antigravity": false}; len(mac) != len(want) ||
+		mac["codex"] != true || mac["claude-code"] || mac["grok"] || mac["antigravity"] {
+		t.Fatalf("darwin measured %v; want %v", mac, want)
+	}
+	if got := ManagedPackages(home, "windows"); len(got) != 0 {
+		t.Fatalf("windows measured %v; removal is not built there", got)
 	}
 }

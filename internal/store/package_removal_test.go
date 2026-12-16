@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -235,7 +236,7 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 		PackageRemovalRefusedUnsupportedPackage: func(_ *packageRemovalFacts, c *agentadapter.Contract) {
 			c.RemovalOS = nil
 		},
-		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "darwin" },
+		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "windows" },
 		PackageRemovalRefusedNoCheckin:     func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.CheckedIn = false },
 		PackageRemovalRefusedJobsDisabled:  func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.JobsEnabled = false },
 		PackageRemovalRefusedAgentTooOld:   func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.Capability = false },
@@ -266,6 +267,22 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 	}
 	if d := evaluatePackageRemoval(contract, ready); d.Outcome != PackageRemovalRemove {
 		t.Fatalf("ready device: %+v", d)
+	}
+	// A Mac removes the AI CLIs; the refusal for another system names the
+	// systems as people write them.
+	mac := ready
+	mac.OSFamily = "darwin"
+	if d := evaluatePackageRemoval(contract, mac); d.Outcome != PackageRemovalRemove {
+		t.Fatalf("Mac device: %+v", d)
+	}
+	windows := ready
+	windows.OSFamily = "windows"
+	if d := evaluatePackageRemoval(contract, windows); d.Detail != "Removing Claude Code works on Linux and macOS only; this device runs Windows." {
+		t.Fatalf("Windows device: %q", d.Detail)
+	}
+	bat, _ := agentadapter.ContractForPackage("bat-server")
+	if d := evaluatePackageRemoval(bat, mac); d.Detail != "Removing BAT Server works on Linux only; this device runs macOS." {
+		t.Fatalf("BAT Server on a Mac: %q", d.Detail)
 	}
 	absent := ready
 	absent.Managed = &model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot}
@@ -769,5 +786,39 @@ func TestHermesRemovalNeedsItsCapabilityAndKeepsData(t *testing.T) {
 		if m.PackageID == "hermes-agent" && m.Error == "" {
 			t.Fatalf("Hermes measured at its data folder: %+v", m)
 		}
+	}
+}
+
+// TestPackageRemovalSpecNamesTheDevicesOS checks that the job spec carries
+// the device's own operating system family, because the Agent rejects a spec
+// whose target is not the system it runs on. A Mac must get "darwin".
+func TestPackageRemovalSpecNamesTheDevicesOS(t *testing.T) {
+	for _, tc := range []struct{ os, want string }{
+		{"Ubuntu 24.04.1 LTS", "linux"},
+		{"macOS 15.2", "darwin"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			s, _ := removalFixture(t)
+			if _, err := s.DB().Exec(`UPDATE machine_registry SET os=? WHERE machine_id='dev-1'`, tc.os); err != nil {
+				t.Fatal(err)
+			}
+			preview, err := s.PreviewPackageRemoval("claude-code", "machine", "dev-1")
+			if err != nil || preview.Removing != 1 {
+				t.Fatalf("preview = %+v err=%v", preview, err)
+			}
+			result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-os-"+tc.want))
+			if err != nil || len(result.Devices) != 1 || result.Devices[0].JobID == "" {
+				t.Fatalf("result = %+v err=%v", result, err)
+			}
+			var raw string
+			if err := s.DB().QueryRow(`SELECT spec FROM desired_state WHERE desired_id=?`,
+				result.Devices[0].DesiredID).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			var spec model.PackageRemovalSpec
+			if err := json.Unmarshal([]byte(raw), &spec); err != nil || spec.TargetOS != tc.want {
+				t.Fatalf("spec = %s err=%v, want target_os %s", raw, err, tc.want)
+			}
+		})
 	}
 }

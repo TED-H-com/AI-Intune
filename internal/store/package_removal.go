@@ -138,6 +138,9 @@ type PackageRemovalDevice struct {
 	// MeasuredAt is when the Hub received the managed-root measurement the
 	// decision used.
 	MeasuredAt *time.Time `json:"measured_at,omitempty"`
+	// targetOS is the device's operating system family, which the job spec
+	// names: the Agent rejects a spec for another system.
+	targetOS string
 }
 
 // OperatorPackageRemovalPreview is what the operator confirms.
@@ -215,7 +218,8 @@ type packageRemovalFacts struct {
 // evaluatePackageRemoval decides one device. It is a pure function of the
 // facts, so every surface and the apply decide the same way.
 func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFacts) PackageRemovalDevice {
-	d := PackageRemovalDevice{MachineID: f.MachineID, DisplayName: f.DisplayName, Outcome: PackageRemovalRefused}
+	d := PackageRemovalDevice{MachineID: f.MachineID, DisplayName: f.DisplayName, Outcome: PackageRemovalRefused,
+		targetOS: f.OSFamily}
 	title := contract.Title
 	refuse := func(r PackageRemovalRefusal, detail string) PackageRemovalDevice {
 		d.Refusal, d.Detail = r, detail
@@ -242,10 +246,10 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		if f.OSFamily == "" {
 			return refuse(PackageRemovalRefusedUnsupportedOS, fmt.Sprintf(
 				"The Hub does not know this device's operating system yet, and removing %s works on %s only.",
-				title, strings.Join(contract.RemovalOS, ", ")))
+				title, osTitleList(contract.RemovalOS)))
 		}
 		return refuse(PackageRemovalRefusedUnsupportedOS, fmt.Sprintf("Removing %s works on %s only; this device runs %s.",
-			title, strings.Join(contract.RemovalOS, ", "), f.OSFamily))
+			title, osTitleList(contract.RemovalOS), osTitle(f.OSFamily)))
 	case !f.CheckedIn:
 		return refuse(PackageRemovalRefusedNoCheckin, "This device has not checked in yet.")
 	case !f.JobsEnabled:
@@ -507,6 +511,32 @@ func RemovablePackageTitles() []string {
 func RemovalOS(packageID string) []string {
 	contract, _ := agentadapter.ContractForPackage(packageID)
 	return append([]string(nil), contract.RemovalOS...)
+}
+
+// osTitle is an operating system family as people write it.
+func osTitle(family string) string {
+	switch family {
+	case "linux":
+		return "Linux"
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	}
+	return family
+}
+
+// osTitleList names operating system families as a sentence does: "Linux",
+// "Linux and macOS", "Linux, macOS and Windows".
+func osTitleList(families []string) string {
+	titles := make([]string, len(families))
+	for i, family := range families {
+		titles[i] = osTitle(family)
+	}
+	if len(titles) < 2 {
+		return strings.Join(titles, "")
+	}
+	return strings.Join(titles[:len(titles)-1], ", ") + " and " + titles[len(titles)-1]
 }
 
 func removablePackageList() string {
@@ -992,8 +1022,11 @@ func (s *Store) ApplyPackageRemoval(req OperatorPackageRemovalRequest) (Operator
 			result.Refused++
 			continue
 		}
+		if !agentadapter.RemovalSupported(contract.PackageID, d.targetOS) {
+			return OperatorPackageRemovalResult{}, fmt.Errorf("store: removal planned for %s on unsupported system %q", d.MachineID, d.targetOS)
+		}
 		spec, err := json.Marshal(model.PackageRemovalSpec{Kind: model.PackageRemovalJobKind,
-			SchemaVersion: model.PackageRemovalSpecSchemaVersion, PackageID: contract.PackageID, TargetOS: "linux"})
+			SchemaVersion: model.PackageRemovalSpecSchemaVersion, PackageID: contract.PackageID, TargetOS: d.targetOS})
 		if err != nil {
 			return OperatorPackageRemovalResult{}, fmt.Errorf("store: encode removal spec: %w", err)
 		}

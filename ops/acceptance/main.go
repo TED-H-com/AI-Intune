@@ -37,6 +37,13 @@
 // a disposable machine such as a CI runner: it installs the agent in the
 // current user's profile.
 //
+// A plain --agent run on an OS where the Agent removes AI CLIs (Linux and
+// macOS) also proves package removal: before the agent starts, the driver
+// lays out the Grok CLI in the agent's home as AI-Intune installs it, then
+// reads the removal review through the operator API, applies it, waits for
+// the agent's job, requires the folder gone and the agent's next report to
+// read the package as already absent.
+//
 // Each run needs a new state directory and an empty work directory.
 package main
 
@@ -93,6 +100,8 @@ type evidence struct {
 	Verify      string
 	// Scheduler is what Task Scheduler showed with --windows-installer.
 	Scheduler []string
+	// Removal is what the package removal proved, where the run removes one.
+	Removal string
 }
 
 type options struct {
@@ -139,7 +148,11 @@ func main() {
 		ev.MachineID, ev.State, ev.OS, ev.Arch, ev.Platform, ev.LastCheckin)
 	fmt.Printf("acceptance %s: PASS: %s\n", platform, summary)
 	annotate("notice", platform, summary)
-	for _, line := range append([]string{"verify: " + ev.Verify}, ev.Scheduler...) {
+	lines := append([]string{"verify: " + ev.Verify}, ev.Scheduler...)
+	if ev.Removal != "" {
+		lines = append(lines, "removal: "+ev.Removal)
+	}
+	for _, line := range lines {
 		fmt.Printf("acceptance %s: %s\n", platform, line)
 		annotate("notice", platform, line)
 	}
@@ -179,7 +192,7 @@ func run(opts options) (evidence, error) {
 	}
 	step("ticket", "machine "+machineID)
 
-	var verify string
+	var verify, managedRoot string
 	var daemon *process
 	if opts.keyed {
 		defer stopLaunchAgent(work)
@@ -188,6 +201,12 @@ func run(opts options) (evidence, error) {
 		defer stopWindowsTask(work)
 		verify, err = installWindows(opts.agent, work, machineID, base, token)
 	} else {
+		if removalRuns(opts) {
+			if managedRoot, err = seedManagedCLI(filepath.Join(work, "home")); err != nil {
+				return evidence{}, fmt.Errorf("lay out %s: %w", removalPackage, err)
+			}
+			step("seed", removalPackage+" release "+removalRelease+" as AI-Intune installs it")
+		}
 		verify, daemon, err = enrollAndStart(opts.agent, work, base, machineID, token)
 		if daemon != nil {
 			defer daemon.stop()
@@ -226,6 +245,11 @@ func run(opts options) (evidence, error) {
 	}
 	ev.Verify = verify
 	ev.Scheduler = scheduler
+	if managedRoot != "" {
+		if ev.Removal, err = hc.removeManagedCLI(machineID, managedRoot, daemon); err != nil {
+			return ev, fmt.Errorf("removal: %w", err)
+		}
+	}
 	return ev, nil
 }
 
