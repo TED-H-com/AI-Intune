@@ -484,7 +484,10 @@ func writeNodeRuntimeMarker(path string, body []byte) error {
 	return atomicWriteFile(path, body, 0o600)
 }
 
-func nodeRuntimeCurrentUsesSymlink() bool {
+// nodeRuntimeCurrentUsesSymlink reports whether current is a symlink (Linux
+// and macOS) or a private file naming the release (Windows). Tests replace it
+// to run the Windows layout on Linux.
+var nodeRuntimeCurrentUsesSymlink = func() bool {
 	return runtime.GOOS != "windows"
 }
 
@@ -527,7 +530,9 @@ func readNodeRuntimeCurrent(d execDeps, root, releases string) (nodeRuntimeActiv
 	if target != filepath.Join("releases", filepath.Base(logicalTarget)) {
 		return nodeRuntimeActivation{}, "", errors.New("current target is not canonical relative release")
 	}
-	if targetInfo, err := os.Stat(d.fsPath(current)); err != nil || !targetInfo.IsDir() {
+	// Stat the release that current names, not current itself: on Windows
+	// current is a file, and Stat of a symlink reaches the same folder.
+	if targetInfo, err := os.Stat(d.fsPath(logicalTarget)); err != nil || !targetInfo.IsDir() {
 		if err == nil {
 			err = errors.New("current target is not a directory")
 		}
