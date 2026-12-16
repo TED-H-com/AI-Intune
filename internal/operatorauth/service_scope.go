@@ -43,6 +43,9 @@ func DangerousAction(route string) string {
 		return "creating, rotating, or revoking service tokens"
 	case strings.HasPrefix(path, "/account/security/") || strings.HasPrefix(path, "/v1/operator/settings/auth") || strings.HasPrefix(path, "/v1/operator/settings/mfa"):
 		return "changing authentication or MFA settings"
+	case (strings.HasPrefix(path, "/updates/rings/") || strings.HasPrefix(path, "/v1/operator/update-rings/")) &&
+		(strings.HasSuffix(path, "/soak") || strings.HasSuffix(path, "/soak-preview")):
+		return "changing how long Stable waits after Canary"
 	}
 	return ""
 }

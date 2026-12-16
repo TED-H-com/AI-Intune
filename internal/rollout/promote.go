@@ -85,6 +85,10 @@ type PromoteFacts struct {
 	Canary      *CanaryRun
 	CanaryBlock string
 	Silent      []SilentFailure
+	// SoakBusinessDays is how many full business days Stable waits after
+	// the canary (the Stable ring's setting, 1 to 10). Zero reads as 1, the
+	// wait before the setting existed.
+	SoakBusinessDays int
 }
 
 type PromoteDecision struct {
@@ -125,12 +129,21 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 	if waitFrom.IsZero() {
 		waitFrom = run.FinishedAt
 	}
-	earliest := earliestCompleteBusinessDay(waitFrom, loc)
+	days := soakDays(f.SoakBusinessDays)
+	earliest := EarliestAfterBusinessDays(waitFrom, days, loc)
 	if now.Before(earliest) {
 		d.EarliestAt = earliest
-		wait := phrase.P(SayWaitAfterCanary, run.FinishedAt.In(loc).Format(promoteTimeFormat), earliest.Format(promoteTimeFormat))
+		finished, at := run.FinishedAt.In(loc).Format(promoteTimeFormat), earliest.Format(promoteTimeFormat)
+		wait := phrase.P(SayWaitAfterCanary, finished, at)
+		if days > 1 {
+			wait = phrase.P(SayWaitDaysAfterCanary, finished, days, at)
+		}
 		if waitFrom.After(run.FinishedAt) {
-			wait = phrase.P(SayWaitAfterReapply, waitFrom.In(loc).Format(promoteTimeFormat), earliest.Format(promoteTimeFormat))
+			again := waitFrom.In(loc).Format(promoteTimeFormat)
+			wait = phrase.P(SayWaitAfterReapply, again, at)
+			if days > 1 {
+				wait = phrase.P(SayWaitDaysAfterReapply, again, days, at)
+			}
 		}
 		d.Reasons = append(d.Reasons, Say(wait))
 	}
@@ -253,14 +266,39 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 	return d
 }
 
+func soakDays(days int) int {
+	if days < 1 {
+		return 1
+	}
+	return days
+}
+
 func earliestCompleteBusinessDay(finished time.Time, loc *time.Location) time.Time {
+	return EarliestAfterBusinessDays(finished, 1, loc)
+}
+
+// EarliestAfterBusinessDays is the end of the days-th full business day
+// (Monday to Friday, in loc) that starts after finished. A day that has
+// already begun when finished happens does not count.
+func EarliestAfterBusinessDays(finished time.Time, days int, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = time.Local
+	}
+	days = soakDays(days)
 	local := finished.In(loc)
 	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
 	if local.After(day) {
 		day = day.AddDate(0, 0, 1)
 	}
-	for day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
+	weekend := func(t time.Time) bool { return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday }
+	for weekend(day) {
 		day = day.AddDate(0, 0, 1)
+	}
+	for counted := 1; counted < days; counted++ {
+		day = day.AddDate(0, 0, 1)
+		for weekend(day) {
+			day = day.AddDate(0, 0, 1)
+		}
 	}
 	return day.AddDate(0, 0, 1)
 }
@@ -274,8 +312,12 @@ func (d PromoteDecision) Summary() string {
 		loc = time.Local
 	}
 	run := d.facts.Canary
-	return fmt.Sprintf("Promotion is allowed: canary %s finished at %s, a full business day has passed with no silent failure, and the cross-failure-domain verifier passed",
-		shortPromote(run.DeploymentID, 8), run.FinishedAt.In(loc).Format(promoteTimeFormat))
+	wait := "a full business day has passed"
+	if days := soakDays(d.facts.SoakBusinessDays); days > 1 {
+		wait = fmt.Sprintf("%d full business days have passed", days)
+	}
+	return fmt.Sprintf("Promotion is allowed: canary %s finished at %s, %s with no silent failure, and the cross-failure-domain verifier passed",
+		shortPromote(run.DeploymentID, 8), run.FinishedAt.In(loc).Format(promoteTimeFormat), wait)
 }
 
 func independentGateReason(name, jobID string, state IndependentGateState) string {

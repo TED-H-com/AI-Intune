@@ -49,6 +49,7 @@ var allAuditActions = [...]AuditAction{
 	AuditDeploymentAbandon,
 	AuditRingPause,
 	AuditRingResume,
+	AuditRingSoak,
 	AuditArtifactFetch,
 	AuditCatalogManifest,
 	AuditMachineProfile,

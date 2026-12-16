@@ -248,40 +248,14 @@ func (s *Store) CanarySilentFailuresSince(machineIDs []string, since, now time.T
 // 一張較新的 paused／不同版本 deployment。retry 則沿 retry_of 聚合，保留前一輪已成功的證人。
 func (s *Store) PromoteFacts(version, digest string, now time.Time) (rollout.PromoteFacts, error) {
 	facts := rollout.PromoteFacts{Version: version, Digest: strings.TrimPrefix(digest, "sha256:")}
-	rows, err := s.rdb.Query(`SELECT p.deployment_id,p.channel,p.desired_id,p.resource_kind,p.resource_id,
-		 p.revision,p.control_revision,p.batch_size,p.pause_after_canary,p.state,p.created_at,p.created_by,p.paused_at,p.finished_at,p.retry_of,d.spec
-	 FROM deployments p JOIN desired_state d ON d.desired_id=p.desired_id
-	 WHERE p.channel='canary' ORDER BY p.rowid DESC`)
+	stable, err := updateRingTx(s.rdb, "stable")
 	if err != nil {
-		return facts, fmt.Errorf("store: scan latest canary deployment: %w", err)
+		return facts, fmt.Errorf("store: read how long Stable waits after Canary: %w", err)
 	}
-	var latest Deployment
-	var found bool
-	for rows.Next() {
-		candidate, err := scanDeployment(rows)
-		if err != nil {
-			rows.Close()
-			return facts, fmt.Errorf("store: scan latest canary deployment: %w", err)
-		}
-		kind, _, parseErr := model.ParseJobSpec([]byte(candidate.Spec))
-		canonicalResource := candidate.ResourceKind == "openclaw" && candidate.ResourceID == "openclaw"
-		// 舊版 CreateDeployment 沒有驗 resource/spec material，ledger 可能留下
-		// canonical OpenClaw resource 搭配 malformed／noop spec。這仍是一張較新的
-		// OpenClaw attempt，必須遮住舊綠燈；不能因為 spec 正好解不開就把它當雜訊。
-		// 反向錯標（spec 明確是 OpenClaw、resource key 卻不是）也同樣是 boundary。
-		// 只有 resource 與可解析 spec 都明確不是 OpenClaw 的 deployment 才能略過。
-		if !canonicalResource && (parseErr != nil || kind != "openclaw") {
-			continue
-		}
-		latest, found = candidate, true
-		break
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return facts, fmt.Errorf("store: scan latest canary deployment: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return facts, fmt.Errorf("store: close latest canary deployment rows: %w", err)
+	facts.SoakBusinessDays = stable.SoakBusinessDays
+	latest, found, err := latestCanaryOpenClawDeployment(s.rdb)
+	if err != nil {
+		return facts, err
 	}
 	if !found {
 		return facts, nil
@@ -1049,4 +1023,45 @@ func hasCanarySilentFinding(findings []state.Finding) bool {
 		}
 	}
 	return false
+}
+
+// latestCanaryOpenClawDeployment is the newest Canary deployment that is an
+// OpenClaw attempt, finished or not. The promote gate judges only this one.
+func latestCanaryOpenClawDeployment(q deploymentQueryRower) (Deployment, bool, error) {
+	rows, err := q.Query(`SELECT p.deployment_id,p.channel,p.desired_id,p.resource_kind,p.resource_id,
+		 p.revision,p.control_revision,p.batch_size,p.pause_after_canary,p.state,p.created_at,p.created_by,p.paused_at,p.finished_at,p.retry_of,d.spec
+	 FROM deployments p JOIN desired_state d ON d.desired_id=p.desired_id
+	 WHERE p.channel='canary' ORDER BY p.rowid DESC`)
+	if err != nil {
+		return Deployment{}, false, fmt.Errorf("store: scan latest canary deployment: %w", err)
+	}
+	var latest Deployment
+	var found bool
+	for rows.Next() {
+		candidate, err := scanDeployment(rows)
+		if err != nil {
+			rows.Close()
+			return Deployment{}, false, fmt.Errorf("store: scan latest canary deployment: %w", err)
+		}
+		kind, _, parseErr := model.ParseJobSpec([]byte(candidate.Spec))
+		canonicalResource := candidate.ResourceKind == "openclaw" && candidate.ResourceID == "openclaw"
+		// 舊版 CreateDeployment 沒有驗 resource/spec material，ledger 可能留下
+		// canonical OpenClaw resource 搭配 malformed／noop spec。這仍是一張較新的
+		// OpenClaw attempt，必須遮住舊綠燈；不能因為 spec 正好解不開就把它當雜訊。
+		// 反向錯標（spec 明確是 OpenClaw、resource key 卻不是）也同樣是 boundary。
+		// 只有 resource 與可解析 spec 都明確不是 OpenClaw 的 deployment 才能略過。
+		if !canonicalResource && (parseErr != nil || kind != "openclaw") {
+			continue
+		}
+		latest, found = candidate, true
+		break
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Deployment{}, false, fmt.Errorf("store: scan latest canary deployment: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return Deployment{}, false, fmt.Errorf("store: close latest canary deployment rows: %w", err)
+	}
+	return latest, found, nil
 }

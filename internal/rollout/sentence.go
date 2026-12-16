@@ -15,11 +15,15 @@ import (
 // ⚠ A code's wording may change, but the console keeps one catalog entry per
 // code: change both together. internal/web tests compare them.
 const (
-	SayCanaryNeverDeployed   phrase.Code = "canary_never_deployed"
-	SayCanaryNoWitness       phrase.Code = "canary_no_witness"
-	SayCanaryStuck           phrase.Code = "canary_stuck"
-	SayWaitAfterCanary       phrase.Code = "wait_after_canary"
-	SayWaitAfterReapply      phrase.Code = "wait_after_reapply"
+	SayCanaryNeverDeployed phrase.Code = "canary_never_deployed"
+	SayCanaryNoWitness     phrase.Code = "canary_no_witness"
+	SayCanaryStuck         phrase.Code = "canary_stuck"
+	SayWaitAfterCanary     phrase.Code = "wait_after_canary"
+	SayWaitAfterReapply    phrase.Code = "wait_after_reapply"
+	// The two below are the same waits when Stable waits more than one
+	// business day after Canary.
+	SayWaitDaysAfterCanary   phrase.Code = "wait_days_after_canary"
+	SayWaitDaysAfterReapply  phrase.Code = "wait_days_after_reapply"
 	SaySilentFailure         phrase.Code = "silent_failure"
 	SaySilentFailureSpan     phrase.Code = "silent_failure_span"
 	SaySilentFailureMore     phrase.Code = "silent_failure_more"
@@ -118,6 +122,8 @@ var sentenceTemplates = map[phrase.Code]string{
 	SayCanaryStuck:           "Canary deployment %s has stuck devices: %d",
 	SayWaitAfterCanary:       "The canary finished at %s, and one full business day ends at %s at the earliest",
 	SayWaitAfterReapply:      "The same artifact was applied again at %s, and one full business day ends at %s at the earliest",
+	SayWaitDaysAfterCanary:   "The canary finished at %s, and %d full business days end at %s at the earliest",
+	SayWaitDaysAfterReapply:  "The same artifact was applied again at %s, and %d full business days end at %s at the earliest",
 	SaySilentFailure:         "Silent failure during the canary: %s at %s (%s)",
 	SaySilentFailureSpan:     "Silent failure during the canary: %s from %s to %s (%s)",
 	SaySilentFailureMore:     "Silent failures not listed: %d",

@@ -1,0 +1,21 @@
+{{define "update_ring_soak_done.html"}}{{template "head" .}}{{$t := .Locale}}
+{{with .UpdateRingSoak}}{{$res := .Result}}
+<div class="page-heading"><div>
+  <h1>{{if $res.Replayed}}{{$t.T "update_ring.soak.done.replayed"}}{{else}}{{$t.T "update_ring.soak.done"}}{{end}}</h1>
+  <p>{{$t.T "update_ring.soak.done_summary"}}</p>
+</div></div>
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$t.T "update_rings.column.ring"}}</dt><dd>{{$t.T .LabelID}}</dd>
+    <dt>{{$t.T "update_ring.soak.done.now"}}</dt><dd>{{$t.Text (updateRingWaitText $res.BusinessDays)}}</dd>
+    <dt>{{$t.T "update_ring.soak.done.before"}}</dt><dd>{{$t.Text (updateRingWaitText $res.PreviousBusinessDays)}}</dd>
+    <dt>{{$t.T "update_ring.review.new_reason"}}</dt><dd>{{$res.Reason}}</dd>
+    <dt>{{$t.T "update_ring.review.revision"}}</dt><dd>{{$res.Revision}}</dd>
+    <dt>{{$t.T "update_ring.done.applied_at"}}</dt><dd>{{$res.AppliedAt.Local.Format "2006-01-02 15:04:05"}}</dd>
+  </dl>
+</div>
+
+<p><a href="/updates/rings/{{.Ring}}">← {{$t.T "update_ring.done.back"}}</a></p>
+{{end}}
+{{template "foot" .}}{{end}}

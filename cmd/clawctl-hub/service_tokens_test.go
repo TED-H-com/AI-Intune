@@ -383,6 +383,14 @@ func TestServiceTokenCannotSelfApproveExistingRoutes(t *testing.T) {
 		b.serviceAttempts = newIPLimiter(10, 5)
 		rec := httptest.NewRecorder()
 		b.ServeHTTP(rec, req)
+		// A route that always needs a person names why: the token is valid,
+		// but no token may take this action.
+		if operatorauth.DangerousAction(route) != "" {
+			if rec.Code != 403 || !strings.Contains(rec.Body.String(), "SERVICE_TOKEN_ACTION_FORBIDDEN") {
+				t.Errorf("%s: %d %s", route, rec.Code, rec.Body.String())
+			}
+			continue
+		}
 		if rec.Code != 401 {
 			t.Errorf("%s: %d", route, rec.Code)
 		}

@@ -624,6 +624,7 @@ type page struct {
 	UpdateRings             *updateRingsPage
 	UpdateRing              *updateRingPage
 	UpdateRingPause         *updateRingPauseView
+	UpdateRingSoak          *updateRingSoakView
 	Apps                    *appsSurfacePage
 	ArtifactDetail          *artifactDetailPage
 	ArtifactFetchReview     *artifactFetchReviewPage
@@ -2094,6 +2095,7 @@ var hubEventLabelIDs = map[string]string{
 	store.HubDeploymentSkippedFailedBatch: "store.hub_event.skipped_failed_batch",
 	store.HubDeploymentOperatorPaused:     "store.hub_event.operator_paused",
 	store.HubUpdateRingPaused:             "store.hub_event.update_ring_paused",
+	store.HubUpdateRingSoakChanged:        "store.hub_event.update_ring_soak_changed",
 	store.HubUpdateRingResumed:            "store.hub_event.update_ring_resumed",
 }
 
