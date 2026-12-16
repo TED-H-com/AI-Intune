@@ -201,6 +201,24 @@ Each `report` and `timeline` command also prints a table when you leave out `--c
 
 A report is offered as an export only when the file holds the whole report for its range. Cursor-paged reports are not exported, because the file would hold one page and look like the whole report. Every export has a byte order mark, UTC RFC 3339 timestamps, an empty cell for an absent value, and spreadsheet-formula protection on every cell.
 
+## Run catalog scripts on a schedule
+
+**Schedules** runs a catalog script on chosen machines by cron. Saving, enabling or disabling a schedule shows a preview first, with the next runs in the schedule's time zone, and applies only when you type the schedule's name. Read scripts need operate; write scripts need admin. Run now starts one run straight away without touching the cron times.
+
+```bash
+clawctl-hub schedules
+clawctl-hub schedules save --name nightly-probe --script fleet-probe-v1 \
+	--target MACHINE_ID --cron '0 2 * * *' --tz Asia/Taipei \
+	--reason 'nightly fleet probe' --preview
+clawctl-hub schedules save --name nightly-probe --script fleet-probe-v1 \
+	--target MACHINE_ID --cron '0 2 * * *' --tz Asia/Taipei \
+	--reason 'nightly fleet probe' --confirm-name nightly-probe
+clawctl-hub schedules disable nightly-probe --reason 'pause for maintenance' --confirm-name nightly-probe
+clawctl-hub schedules run-now nightly-probe --confirm-name nightly-probe
+```
+
+If an apply or a run fails partway, the command prints the idempotency key, revision and digest to send again, so a retry can't run the script twice.
+
 ## See what the Hub keeps about a machine
 
 Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. The catalogue covers every table that stores a machine identifier. Each entry states what it holds, whether the machine reported it or the Hub decided it, whether it contains free text, how long it stays under the current retention policy, and what survives retirement. A machine's **Data** page shows the same catalogue with that machine's row counts, oldest and newest rows, and the current retention cutoff.

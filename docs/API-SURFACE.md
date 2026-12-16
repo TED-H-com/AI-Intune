@@ -675,6 +675,14 @@ and `GET /tenant/schedules/{id}` require view. `GET /tenant/schedules/new`,
 operate. Mutations share the catalog script permission checks above, including
 admin for write catalog scripts, and the preview/apply and run-now contracts.
 
+`clawctl-hub schedules` covers the same five operations over HTTP: list, show,
+save (upsert), enable/disable (set-enabled) and run-now. Every mutation needs a
+reason, previews first, and applies only with `--confirm-name` equal to the
+schedule's name. A failed apply or run prints the idempotency key, expected
+revision and preview digest for an exact retry, which the Hub replays instead
+of applying twice. The script hash comes from the local catalog, as in the
+console.
+
 The catalog also exposes `bat-sweep-report-v1`: bounded connector-host arrays,
 required connector tree digest, optional excerpts (default false), admin approval
 (write-equivalent catalog mode), fixed mapping file, agent user, Python 3, 600-second

@@ -61,7 +61,6 @@ const (
 	gapDiskOps     = "disk operations have no clawctl-hub command yet; automation uses clawctl-operator"
 	gapDiskClean   = "disk cleanup has no clawctl-hub command yet; automation uses clawctl-operator"
 	gapCertificate = "certificate monitors have no clawctl-hub command yet; automation uses the operator API"
-	gapSchedule    = "schedules have no clawctl-hub command yet; automation uses clawctl-operator"
 	gapScript      = "ad hoc catalog scripts run through the operator API and clawctl-operator; the console runs the same scripts on a schedule under Schedules"
 	gapSupervision = "a supervision summary for the operator agent; people read the same state on the console pages it summarizes"
 )
@@ -70,6 +69,8 @@ var (
 	parityPublishNode    = []string{"catalog", "package", "add", "--artifact", "{node}", "--confirm", "node-runtime@24.21.0", "--reason", "parity"}
 	parityPublishProfile = []string{"catalog", "profile", "publish", "--profile", "parity@1", "--package", "node-runtime@24.21.0",
 		"--confirm", "parity@1", "--reason", "parity"}
+	paritySaveSchedule = []string{"schedules", "save", "--name", "parity", "--script", "fleet-probe-v1", "--target", "{machine}",
+		"--cron", "*/5 * * * *", "--reason", "parity", "--confirm-name", "parity"}
 )
 
 var operatorOperationPlanes = map[string]operationPlanes{
@@ -322,13 +323,16 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		gap: "no clawctl-hub command lists secret references yet; automation uses the operator API"},
 
 	// Catalog scripts and schedules
-	"GET /v1/operator/script-catalog":                 {gap: gapScript},
-	"POST /v1/operator/script-runs/preview":           {gap: gapScript},
-	"POST /v1/operator/script-runs":                   {gap: gapScript},
-	"GET /v1/operator/schedules":                      {console: []string{"GET /tenant/schedules"}, gap: gapSchedule},
-	"GET /v1/operator/schedules/{id}":                 {console: []string{"GET /tenant/schedules/{id}"}, gap: gapSchedule},
-	"POST /v1/operator/schedules/{operation}/{phase}": {console: []string{"POST /tenant/schedules/preview", "POST /tenant/schedules/apply"}, gap: gapSchedule},
-	"POST /v1/operator/schedules/{id}/run-now":        {console: []string{"POST /tenant/schedules/{id}/run-now"}, gap: gapSchedule},
+	"GET /v1/operator/script-catalog":       {gap: gapScript},
+	"POST /v1/operator/script-runs/preview": {gap: gapScript},
+	"POST /v1/operator/script-runs":         {gap: gapScript},
+	"GET /v1/operator/schedules":            {console: []string{"GET /tenant/schedules"}, cli: []string{"schedules"}},
+	"GET /v1/operator/schedules/{id}": {console: []string{"GET /tenant/schedules/{id}"}, setup: [][]string{paritySaveSchedule},
+		cli: []string{"schedules", "show", "parity"}},
+	"POST /v1/operator/schedules/{operation}/{phase}": {console: []string{"POST /tenant/schedules/preview", "POST /tenant/schedules/apply"},
+		cli: paritySaveSchedule},
+	"POST /v1/operator/schedules/{id}/run-now": {console: []string{"POST /tenant/schedules/{id}/run-now"}, setup: [][]string{paritySaveSchedule},
+		cli: []string{"schedules", "run-now", "parity", "--confirm-name", "parity"}},
 	"POST /v1/operator/schedule-jobs/{id}/cancel": {
 		gap: "cancelling one scheduled job before an Agent claims it is API only; the scheduler also cancels it at the claim deadline"},
 
@@ -415,6 +419,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runComplianceCommand, argv[1:], nil
 	case "updates":
 		return runUpdatesCommand, argv[1:], nil
+	case "schedules":
+		return runSchedulesCommand, argv[1:], nil
 	case "offline-alerts":
 		return func(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return runOfflineAlertsCommand(ctx, args, out, errOut, productionMachineCommandDeps())
@@ -470,13 +476,13 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 	t.Helper()
 	f := observedOperatorFixture(t)
 	// The machine has checked in with jobs on, an Agent that can sync on
-	// request, and its platform reported, as an enrolled Linux machine would, so
-	// previews judge the request itself.
+	// request and run catalog scripts, and its platform reported, as an
+	// enrolled Linux machine would, so previews judge the request itself.
 	enabled := true
 	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
 		SchemaVersion: model.SchemaVersion, SentAt: jobsTestNow, AgentVersion: "test",
 		BootID: "boot-parity", AgentSeq: 1, AgentStartedAt: jobsTestNow.Add(-time.Hour), JobsEnabled: &enabled,
-		DeviceSyncV1: true, CollectDiagnosticsV1: true,
+		DeviceSyncV1: true, CollectDiagnosticsV1: true, ScriptV1: true,
 	}, jobsTestNow); err != nil {
 		t.Fatal(err)
 	}
