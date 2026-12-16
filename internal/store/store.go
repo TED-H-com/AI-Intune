@@ -635,6 +635,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate: %w", err)
 	}
+	if err := migrateHubAccountRoles(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: migrate account roles: %w", err)
+	}
 	if err := installExecutionPolicyGuards(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: execution guards: %w", err)
@@ -903,7 +907,7 @@ func addMissingColumns(db *sql.DB) error {
 		"disk_alerts":      {"cleared_reason": "TEXT NOT NULL DEFAULT ''", "last_seen_at": "TEXT NOT NULL DEFAULT ''"},
 		"disk_canary_days": {"received_at": "TEXT NOT NULL DEFAULT ''"},
 		"schedules":        {"tz": "TEXT NOT NULL DEFAULT 'UTC'", "execution_mode": "TEXT NOT NULL DEFAULT '' CHECK(execution_mode IN ('','read','write'))"},
-		"hub_accounts":     {"auth_generation": "INTEGER NOT NULL DEFAULT 0", "email": "TEXT", "role": "TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin'))"},
+		"hub_accounts":     {"auth_generation": "INTEGER NOT NULL DEFAULT 0", "email": "TEXT", "role": hubAccountRoleColumn},
 		// ⚠ agent_started_at 是 2026-09-03 事故後補的。舊 DB 沒有這欄，
 		// 而那些機器正是最需要被抓出來的那批。
 		"machine_checkins": {

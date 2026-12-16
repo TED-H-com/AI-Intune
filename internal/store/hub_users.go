@@ -14,6 +14,69 @@ import (
 
 var ErrUserUpdate = errors.New("unable to update user")
 
+// Local account roles. An admin manages users, service tokens and Hub
+// settings; an operator reads everything and runs the day-to-day actions; a
+// viewer only reads. The session authorizer reads the role on every request,
+// so a change applies to open sessions on their next request.
+const (
+	RoleAdmin    = "admin"
+	RoleOperator = "operator"
+	RoleViewer   = "viewer"
+)
+
+// HubRoles lists the roles from the one that can do least to the one that can
+// do most.
+var HubRoles = []string{RoleViewer, RoleOperator, RoleAdmin}
+
+var (
+	ErrUserRole  = errors.New("role must be admin, operator or viewer")
+	ErrLastAdmin = errors.New("the last active admin keeps the admin role; give another account the admin role first")
+)
+
+// hubAccountRoleColumn is the role column as schema.sql declares it; the
+// additive migration uses it for databases from before roles existed.
+const hubAccountRoleColumn = "TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','operator','viewer'))"
+
+// migrateHubAccountRoles widens a role column whose CHECK still allows only
+// admin. It replaces the column in place (add, copy, drop, rename) rather than
+// rebuilding hub_accounts, which sessions, MFA and chat links reference.
+func migrateHubAccountRoles(db *sql.DB) error {
+	var schema string
+	if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='hub_accounts'`).Scan(&schema); err != nil {
+		return err
+	}
+	if !strings.Contains(schema, "role IN ('admin'))") {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stmt := range []string{
+		`ALTER TABLE hub_accounts ADD COLUMN role_v2 TEXT NOT NULL DEFAULT 'admin' CHECK (role_v2 IN ('admin','operator','viewer'))`,
+		`UPDATE hub_accounts SET role_v2=role`,
+		`ALTER TABLE hub_accounts DROP COLUMN role`,
+		`ALTER TABLE hub_accounts RENAME COLUMN role_v2 TO role`,
+	} {
+		if _, err = tx.Exec(stmt); err != nil {
+			return fmt.Errorf("%s: %w", stmt, err)
+		}
+	}
+	return tx.Commit()
+}
+
+// NormalizeHubRole returns the role in its stored form, or ErrUserRole.
+func NormalizeHubRole(role string) (string, error) {
+	role = strings.ToLower(strings.TrimSpace(role))
+	for _, known := range HubRoles {
+		if role == known {
+			return role, nil
+		}
+	}
+	return "", ErrUserRole
+}
+
 func NormalizeEmail(email string) (string, error) {
 	email = strings.TrimSpace(email)
 	for i := range email {
@@ -76,7 +139,21 @@ func (s *Store) MutateHubUser(action, username, value, password, actorID string,
 
 // ChangeHubUser is a trusted host/admin API. Authorization and reauthentication
 // belong to the caller; all state changes and their success audit are atomic.
+//
+// Action role-changed takes the new role as value. It refuses a change to the
+// actor's own role, and a change that would leave no active admin.
 func (s *Store) ChangeHubUser(action, username, value, password, actorID string, metadata ...AuditEntry) (HubUserChange, error) {
+	return s.changeHubUser(action, username, value, password, RoleAdmin, actorID, metadata...)
+}
+
+// CreateHubUser creates an account with the given role. Like ChangeHubUser,
+// authorization and reauthentication belong to the caller.
+func (s *Store) CreateHubUser(username, email, password, role, actorID string, metadata ...AuditEntry) error {
+	_, err := s.changeHubUser("created", username, email, password, role, actorID, metadata...)
+	return err
+}
+
+func (s *Store) changeHubUser(action, username, value, password, role, actorID string, metadata ...AuditEntry) (HubUserChange, error) {
 	var change HubUserChange
 	username = strings.ToLower(strings.TrimSpace(username))
 	entry := AuditEntry{Action: AuditAction("hub-user-" + action), Subject: username, AuthSubject: "local-user:" + actorID, AuthMethod: "local-account-session"}
@@ -94,6 +171,16 @@ func (s *Store) ChangeHubUser(action, username, value, password, actorID string,
 	if action == "created" || action == "email-changed" {
 		email, err = NormalizeEmail(value)
 		if err != nil {
+			return change, fail(err)
+		}
+	}
+	if action == "created" {
+		if role, err = NormalizeHubRole(role); err != nil {
+			return change, fail(err)
+		}
+	}
+	if action == "role-changed" {
+		if value, err = NormalizeHubRole(value); err != nil {
 			return change, fail(err)
 		}
 	}
@@ -129,12 +216,21 @@ func (s *Store) ChangeHubUser(action, username, value, password, actorID string,
 			return change, abort(ErrUserUpdate)
 		}
 	}
-	var target, currentEmail string
+	var target, currentEmail, currentRole string
 	var disabled bool
 	if action != "created" {
-		if err = tx.QueryRow(`SELECT account_id,disabled_at IS NOT NULL,COALESCE(email,'') FROM hub_accounts WHERE username=?`, username).Scan(&target, &disabled, &currentEmail); err != nil {
+		if err = tx.QueryRow(`SELECT account_id,disabled_at IS NOT NULL,COALESCE(email,''),role FROM hub_accounts WHERE username=?`, username).Scan(&target, &disabled, &currentEmail, &currentRole); err != nil {
 			return change, abort(fmt.Errorf("account not found: %w", err))
 		}
+	}
+	if action == "role-changed" && value == currentRole {
+		change.Unchanged = true
+		entry.OK = true
+		entry.Detail = "no change: role already " + value
+		if err = s.recordAuditTx(tx, entry); err != nil {
+			return change, abort(err)
+		}
+		return change, tx.Commit()
 	}
 	if detail := unchangedHubUserDetail(action, disabled, email == currentEmail, value == username); detail != "" {
 		change.Unchanged = true
@@ -153,7 +249,10 @@ func (s *Store) ChangeHubUser(action, username, value, password, actorID string,
 			return change, abort(e)
 		}
 		target = token
-		res, err = tx.Exec(`INSERT INTO hub_accounts(account_id,username,email,password_hash,created_at) VALUES(?,?,?,?,?)`, target, username, nullableEmail(email), hash, fmtTime(s.nowFn()))
+		res, err = tx.Exec(`INSERT INTO hub_accounts(account_id,username,email,password_hash,created_at,role) VALUES(?,?,?,?,?,?)`, target, username, nullableEmail(email), hash, fmtTime(s.nowFn()), role)
+		if role != RoleAdmin {
+			entry.Detail = "role: " + role
+		}
 	case "disabled":
 		if target == actorID {
 			return change, abort(ErrUserUpdate)
@@ -176,6 +275,21 @@ func (s *Store) ChangeHubUser(action, username, value, password, actorID string,
 	case "renamed":
 		res, err = tx.Exec(`UPDATE hub_accounts SET username=? WHERE account_id=?`, value, target)
 		entry.Detail = "username: " + username + " -> " + value
+	case "role-changed":
+		entry.Detail = "role: " + currentRole + " -> " + value
+		if target == actorID {
+			return change, abort(ErrUserUpdate)
+		}
+		if currentRole == RoleAdmin && !disabled {
+			var others int
+			if err = tx.QueryRow(`SELECT count(*) FROM hub_accounts WHERE disabled_at IS NULL AND role='admin' AND account_id<>?`, target).Scan(&others); err != nil {
+				return change, abort(err)
+			}
+			if others == 0 {
+				return change, abort(ErrLastAdmin)
+			}
+		}
+		res, err = tx.Exec(`UPDATE hub_accounts SET role=? WHERE account_id=?`, value, target)
 	default:
 		return change, abort(ErrUserUpdate)
 	}

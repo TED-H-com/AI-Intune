@@ -84,6 +84,7 @@ var auditActionIDs = map[string]string{
 	"hub-user-enabled":                 "history.audit.action.hub_user_enabled",
 	"hub-user-renamed":                 "history.audit.action.hub_user_renamed",
 	"hub-user-email-changed":           "history.audit.action.hub_user_email_changed",
+	"hub-user-role-changed":            "history.audit.action.hub_user_role_changed",
 	"hub-login-ok":                     "history.audit.action.hub_login_ok",
 	"hub-login-failed":                 "history.audit.action.hub_login_failed",
 	"hub-lockout":                      "history.audit.action.hub_lockout",

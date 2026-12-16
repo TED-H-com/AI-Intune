@@ -27,8 +27,11 @@ func actionMFAWindow(pattern string, permission operatorauth.Permission, routine
 	if routine <= 0 {
 		routine = operatorauth.DefaultAdminMFAWindow
 	}
-	if permission == operatorauth.Admin || strings.Contains(pattern, "/schedules/") {
+	if permission == operatorauth.Admin {
 		return routine, "Your admin MFA window has expired. Confirm your identity to continue this action."
+	}
+	if strings.Contains(pattern, "/schedules/") {
+		return routine, "Your MFA window has expired. Confirm your identity to continue this action."
 	}
 	return 0, ""
 }
@@ -64,7 +67,14 @@ func (b *operatorBoundary) authorizeActionMFA(w http.ResponseWriter, r *http.Req
 	if r.PostForm.Get("password") != "" || r.PostForm.Get("code") != "" {
 		id := strings.TrimPrefix(p.StableSubject(), "local-user:")
 		metadata := store.AuditEntry{AuthDecision: string(operatorauth.Authorized), AuthMethod: p.AuthMethod, AuthSubject: p.StableSubject(), AuthCapability: p.GrantedCapabilities.Admin, SourceAddr: b.clientIP.Resolve(r), UserAgent: r.UserAgent()}
-		err := b.store.ReauthenticateDiskAdmin(metadata, r.PostForm.Get("password"), r.PostForm.Get("code"), true)
+		reauthenticate := b.store.ReauthenticateDiskAdmin
+		if policy.Permission != operatorauth.Admin {
+			// The boundary checked the route's permission; an operator's
+			// step-up confirms only the person, not an admin role.
+			metadata.AuthCapability = p.AuthorizedCapability
+			reauthenticate = b.store.ReauthenticateAccount
+		}
+		err := reauthenticate(metadata, r.PostForm.Get("password"), r.PostForm.Get("code"), true)
 		if err == nil {
 			c, e := r.Cookie(localauth.CookieName(b.cloud.public.Scheme() == "https"))
 			if e == nil {

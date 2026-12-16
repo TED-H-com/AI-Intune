@@ -1039,6 +1039,7 @@ var messages = map[string]message{
 	"history.audit.action.hub_user_enabled":                 {"Enable Hub user", "啟用 Hub 使用者"},
 	"history.audit.action.hub_user_renamed":                 {"Rename Hub user", "重新命名 Hub 使用者"},
 	"history.audit.action.hub_user_email_changed":           {"Change Hub user email", "變更 Hub 使用者電子郵件"},
+	"history.audit.action.hub_user_role_changed":            {"Change Hub user role", "變更 Hub 使用者角色"},
 	"history.audit.action.hub_login_ok":                     {"Sign in to console", "登入主控台"},
 	"history.audit.action.hub_login_failed":                 {"Console sign-in refused", "主控台登入失敗"},
 	"history.audit.action.hub_lockout":                      {"Account lockout", "帳號鎖定"},

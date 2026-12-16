@@ -216,12 +216,12 @@ var operatorRoutePolicies = map[string]operatorRoutePolicy{
 	"POST /account/users/enable":                       {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
 	"POST /account/users/email":                        {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
 	"POST /account/users/rename":                       {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
-	"GET /account/security":                            {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
-	"POST /account/security/totp/begin":                {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
-	"POST /account/security/totp/confirm":              {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
-	"POST /account/security/totp/disable":              {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
-	"POST /account/security/password":                  {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
-	"POST /account/security/recovery-codes/regenerate": {operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
+	"GET /account/security":                            {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
+	"POST /account/security/totp/begin":                {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
+	"POST /account/security/totp/confirm":              {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
+	"POST /account/security/totp/disable":              {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
+	"POST /account/security/password":                  {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
+	"POST /account/security/recovery-codes/regenerate": {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
 
 	"GET /metrics":             {operatorauth.View, operatorPlain, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
 	"GET /{$}":                 {operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible},
@@ -776,7 +776,7 @@ func validateOperatorRoutePolicies(registered []string, policies map[string]oper
 		if !valid || !validRouteMethod(method) || path == "" {
 			return fmt.Errorf("operator route %q is not a supported method/path pattern", pattern)
 		}
-		if !isSafeMethod(method) && policy.Permission == operatorauth.View && pattern != navigationLanguagePattern && !(pattern == "POST /v1/operator/service-tokens/rotate" && policy.ServiceTokenEligible == serviceEligibleSelf) {
+		if !isSafeMethod(method) && policy.Permission == operatorauth.View && pattern != navigationLanguagePattern && !(pattern == "POST /v1/operator/service-tokens/rotate" && policy.ServiceTokenEligible == serviceEligibleSelf) && !ownAccountSecurityPolicy(pattern, policy) {
 			return fmt.Errorf("unsafe operator route %q must not be classified as view", pattern)
 		}
 		if policy.Permission < operatorauth.View || policy.Permission > operatorauth.Admin ||
@@ -1454,6 +1454,24 @@ func (b *operatorBoundary) authMode() authMode {
 		return b.cloud.mode
 	}
 	return authModeTailscale
+}
+
+// ownAccountSecurityPolicy reports whether an unsafe route may stay at View
+// because it only changes the signed-in local account's own password,
+// authenticator or recovery codes. Every role needs these, so a new viewer can
+// finish forced MFA enrollment; the handler acts on the session's own account
+// and answers 404 to anything but a local account session.
+func ownAccountSecurityPolicy(pattern string, policy operatorRoutePolicy) bool {
+	if policy.Representation != operatorHTML || policy.SourceKind != operator.SourceKindWeb || policy.ServiceTokenEligible != serviceIneligible {
+		return false
+	}
+	switch pattern {
+	case "POST /account/security/totp/begin", "POST /account/security/totp/confirm", "POST /account/security/totp/disable",
+		"POST /account/security/password", "POST /account/security/recovery-codes/regenerate":
+		return true
+	default:
+		return false
+	}
 }
 
 func isSecurityEnrollmentRoute(pattern string) bool {
