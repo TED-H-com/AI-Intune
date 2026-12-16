@@ -630,7 +630,7 @@ func newJobsRunner(opts jobsOptions) (*jobsRunner, error) {
 	if opts.Executor == nil {
 		openclaw, nodeRuntime, hermes, claude, codex, grok, batServer, antigravity := executorsForGOOS(runtime.GOOS, opts.HubURL, opts.Token, opts.Now)
 		opts.Executor = newKindExecutor(noopExecutor{now: opts.Now}, deviceSyncExecutor{now: opts.Now},
-			openclaw, nodeRuntime, hermes).withKind(agentadapter.ExecutorKindClaudeCode, claude).withKind(agentadapter.ExecutorKindCodex, codex).withKind(agentadapter.ExecutorKindGrok, grok).withKind(agentadapter.ExecutorKindBATServer, batServer).withKind(agentadapter.ExecutorKindAntigravity, antigravity).withKind(maintenance.JobKind, maintenanceExecutor{}).withKind(scriptcatalog.Kind, scriptExecutor{hubURL: opts.HubURL, token: opts.Token}).withKind(model.PackageRemovalJobKind, defaultPackageRemovalExecutor(opts.Now))
+			openclaw, nodeRuntime, hermes).withKind(agentadapter.ExecutorKindClaudeCode, claude).withKind(agentadapter.ExecutorKindCodex, codex).withKind(agentadapter.ExecutorKindGrok, grok).withKind(agentadapter.ExecutorKindBATServer, batServer).withKind(agentadapter.ExecutorKindAntigravity, antigravity).withKind(maintenance.JobKind, maintenanceExecutor{}).withKind(scriptcatalog.Kind, scriptExecutor{hubURL: opts.HubURL, token: opts.Token}).withKind(model.PackageRemovalJobKind, defaultPackageRemovalExecutor(opts.Now)).withKind(model.CollectDiagnosticsJobKind, diagnosticsExecutor{now: opts.Now, journalPath: opts.JournalPath})
 	}
 	if opts.Guard != nil {
 		opts.Executor = policyExecutor{inner: opts.Executor, guard: opts.Guard}
@@ -873,10 +873,11 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 		return
 	}
 
-	execCtx := jobCtx
+	report := &jobReport{}
+	execCtx := withJobReport(jobCtx, report)
 	cancelExec := func() {}
 	if job.ExecutionTimeout > 0 {
-		execCtx, cancelExec = context.WithTimeout(jobCtx, time.Duration(job.ExecutionTimeout)*time.Second)
+		execCtx, cancelExec = context.WithTimeout(execCtx, time.Duration(job.ExecutionTimeout)*time.Second)
 	}
 	verifications, runErr := r.executor.Run(execCtx, job)
 	cancelExec()
@@ -900,6 +901,21 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 			Passed:        false,
 			VerifiedAt:    r.now().UTC(),
 		})
+	} else if phase, payload, ok := report.event(); ok {
+		// The executor's own result (for example a diagnostics bundle) goes
+		// before its verification, so the Hub holds the result first.
+		seq++
+		result := model.JobEventRequest{
+			LeaseToken: lease.LeaseToken,
+			Seq:        seq,
+			Phase:      phase,
+			Payload:    payload,
+			OccurredAt: r.now().UTC(),
+		}
+		if err := r.post(jobCtx, r.jobURL(job.JobID, "/events"), result, &model.JobEventResponse{}, http.StatusAccepted); err != nil {
+			log.Printf("job %s %s event failed to send, abandoning job: %v", job.JobID, phase, err)
+			return
+		}
 	}
 
 	for i := range verifications {

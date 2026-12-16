@@ -106,6 +106,7 @@ const (
 	AuditMachineNotes              AuditAction = "machine-notes"
 	AuditDiagnosticNoop            AuditAction = "diagnostic-noop"
 	AuditDeviceSync                AuditAction = "device-sync"
+	AuditCollectDiagnostics        AuditAction = "collect-diagnostics"
 	AuditTailnetPeerIgnore         AuditAction = "tailnet-peer-ignore"
 	AuditRetentionPrune            AuditAction = "retention-prune"
 	AuditRestoreDrill              AuditAction = "restore-drill"
@@ -224,7 +225,7 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentAbandon ||
 		action == AuditArtifactFetch || action == AuditCatalogManifest || action == AuditMachineProfile ||
 		action == AuditScheduleUpsertPreview || action == AuditScheduleUpsertApply || action == AuditScheduleEnabledPreview || action == AuditScheduleEnabledApply || action == AuditScheduleRun || action == AuditScheduleRunNow || action == AuditScheduleJobCancel ||
-		action == AuditScriptPreview || action == AuditScriptApply || action == AuditScriptComplete || action == AuditMachineProfileAssign || action == AuditDiagnosticNoop || action == AuditDeviceSync || action == AuditTailnetPeerIgnore ||
+		action == AuditScriptPreview || action == AuditScriptApply || action == AuditScriptComplete || action == AuditMachineProfileAssign || action == AuditDiagnosticNoop || action == AuditDeviceSync || action == AuditCollectDiagnostics || action == AuditTailnetPeerIgnore ||
 		action == AuditRetentionPrune || action == AuditRestoreDrill ||
 		action == AuditVerifierRegister || action == AuditVerifierRevoke ||
 		action == AuditVerificationAssign ||

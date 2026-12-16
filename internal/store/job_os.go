@@ -35,7 +35,7 @@ func windowsJobAllowed(raw string) bool {
 		return false
 	}
 	switch spec.Kind {
-	case "noop", model.DeviceSyncJobKind:
+	case "noop", model.DeviceSyncJobKind, model.CollectDiagnosticsJobKind:
 		return true
 	case scriptcatalog.Kind:
 		script, err := scriptcatalog.Decode([]byte(raw))

@@ -1834,6 +1834,16 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 			return fmt.Errorf("store: record package removal capability: %w", err)
 		}
 	}
+	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
+		machineID, fmtTime(c.SentAt), model.CollectDiagnosticsCapability); err != nil {
+		return fmt.Errorf("store: replace collect diagnostics capability: %w", err)
+	}
+	if c.CollectDiagnosticsV1 {
+		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
+			machineID, fmtTime(c.SentAt), model.CollectDiagnosticsCapability); err != nil {
+			return fmt.Errorf("store: record collect diagnostics capability: %w", err)
+		}
+	}
 	if c.MaintenanceDiskCleanV1 {
 		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities
 		 (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,

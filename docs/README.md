@@ -43,6 +43,7 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 - [API, UI, and CLI capability inventory](API-SURFACE.md)
 - [Control-plane contract: API, CLI, and two-sided observation](CONTROL-PLANE-CONTRACT.md)
 - [Devices "sync device data" action](DEVICE-SYNC.md)
+- [Devices "collect diagnostics" bundle](DIAGNOSTICS-BUNDLE.md)
 - [Feature inventory: Intune-style workload and submenu parity](FEATURE-INVENTORY.md)
 - [Intune coverage matrix](INTUNE-COVERAGE-MATRIX.md)
 - [macOS agent install and check-in validation](MACOS-AGENT-VALIDATION.md)

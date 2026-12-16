@@ -159,6 +159,15 @@ func (h *hub) handleJobEvent(w http.ResponseWriter, r *http.Request, machineID s
 	if len(payload) == 0 {
 		payload = json.RawMessage(`{}`)
 	}
+	// The diagnostics phase carries a collect-diagnostics bundle and nothing
+	// else, so the Hub refuses a payload the bundle reader would not trust.
+	if req.Phase == model.CollectDiagnosticsEventPhase {
+		if _, err := model.DecodeDiagnosticsBundle(payload); err != nil {
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST",
+				"a diagnostics event must carry one valid diagnostics bundle: "+err.Error())
+			return
+		}
+	}
 	jobID, now := r.PathValue("id"), jobNow()
 	// ⚠ received_at 只能來自 Hub。occurred_at 是 Agent 的時鐘，兩者不可混用。
 	replayed, err := h.store.AppendJobEventWithReplay(jobID, machineID, req.LeaseToken,

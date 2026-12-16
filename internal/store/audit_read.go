@@ -63,6 +63,7 @@ var allAuditActions = [...]AuditAction{
 	AuditScriptComplete,
 	AuditDiagnosticNoop,
 	AuditDeviceSync,
+	AuditCollectDiagnostics,
 	AuditTailnetPeerIgnore,
 	AuditRetentionPrune,
 	AuditRestoreDrill,
