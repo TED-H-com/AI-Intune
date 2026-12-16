@@ -1115,6 +1115,9 @@ func deploymentEligibilityRejection(action string, blockers []string) error {
 	if containsActionBlocker(blockers, "stable_promotion_locked") {
 		return deploymentRejection(store.OperatorCodeDeploymentPromotionBlocked)
 	}
+	if containsActionBlocker(blockers, "ring_paused") {
+		return deploymentRejection(store.OperatorCodeRingPaused)
+	}
 	if containsActionBlocker(blockers, "nonterminal_jobs") {
 		return deploymentRejection(store.OperatorCodeDeploymentActiveJobs)
 	}

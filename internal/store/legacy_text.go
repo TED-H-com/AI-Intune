@@ -125,6 +125,7 @@ var legacyText = map[string]string{
 	deploymentContinueRefusedDetail: deploymentContinueRefusedDetail,
 	// Written in English from the start; it has no earlier form.
 	deploymentNotRunningDetail: deploymentNotRunningDetail,
+	ringPausedDeploymentDetail: ringPausedDeploymentDetail,
 
 	// Machine profile assignment.
 	"The machine, profile or execution plan is invalid.":                                                          "machine、profile 或 execution plan 不合法",

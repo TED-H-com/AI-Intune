@@ -53,6 +53,8 @@ var localizedTemplates = map[string]bool{
 	"verifiers.html":                 true,
 	"update_rings.html":              true,
 	"update_ring.html":               true,
+	"update_ring_pause_review.html":  true,
+	"update_ring_pause_done.html":    true,
 	"verifier.html":                  true,
 	"verifier_register_review.html":  true,
 	"verifier_revoke_review.html":    true,

@@ -69,15 +69,29 @@ type deploymentPage struct {
 	// OperatorPause is set when a person paused the deployment; Continue then
 	// reads as Resume and the page shows their reason.
 	OperatorPause *deploymentOperatorPause
-	Retry         deploymentActionEligibility
-	Abandon       deploymentActionEligibility
-	Rollout       rollout.CanaryAssessment
-	CanaryReason  localizedText
+	// RingPause is set when the deployment stopped because a person paused
+	// its update ring; the page names the ring and the ring's reason.
+	RingPause    *deploymentRingPause
+	Retry        deploymentActionEligibility
+	Abandon      deploymentActionEligibility
+	Rollout      rollout.CanaryAssessment
+	CanaryReason localizedText
 }
 
 // deploymentOperatorPause is a person's pause of a deployment: the batch it
 // stopped after, when, and the reason they gave.
 type deploymentOperatorPause struct {
+	AfterBatch int
+	PausedAt   string
+	Reason     string
+}
+
+// deploymentRingPause is a stop at a batch boundary because the deployment's
+// update ring was paused: which ring, the batch it stopped after, when, and
+// the reason the ring was paused with.
+type deploymentRingPause struct {
+	Ring       string
+	LabelID    string
 	AfterBatch int
 	PausedAt   string
 	Reason     string
@@ -343,6 +357,13 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 			PausedAt: pause.PausedAt.Local().Format("2006-01-02 15:04"),
 		}
 	}
+	if pause := detail.Item.BoundaryPause; pause != nil && pause.Kind == store.DeploymentPauseRing && pause.Reason != nil {
+		dp.RingPause = &deploymentRingPause{
+			Ring: detail.Item.Channel, LabelID: updateRingLabelID(detail.Item.Channel),
+			AfterBatch: pause.OpenedBatch, Reason: *pause.Reason,
+			PausedAt: pause.PausedAt.Local().Format("2006-01-02 15:04"),
+		}
+	}
 	dp.Retry = deploymentActionView("retry", detail.Actions.Retry)
 	dp.Abandon = deploymentActionView("abandon", detail.Actions.Abandon)
 	s.render(w, r, "deployment.html", page{
@@ -495,6 +516,7 @@ var deploymentBlockerIDs = map[string]string{
 	"failed_batch_requires_explicit_skip": "deployment.blocker.failed_batch_requires_explicit_skip",
 	"opened_batch_not_failed":             "deployment.blocker.opened_batch_not_failed",
 	"artifact_not_available":              "maintenance.updates.blocker.artifact_not_available",
+	"ring_paused":                         "deployment.blocker.ring_paused",
 }
 
 // deploymentBlocker is a blocker token's label. A token the catalog does not
@@ -677,8 +699,15 @@ func (s *Server) deploymentCanarySilentFailures(detail operator.DeploymentDetail
 func deploymentStatus(item operator.DeploymentSummary) localizedText {
 	switch item.State {
 	case store.DeploymentPaused:
-		if item.BoundaryPause != nil {
-			return localized("deployment.status.boundary", item.BoundaryPause.OpenedBatch, item.BoundaryPause.Kind)
+		if pause := item.BoundaryPause; pause != nil {
+			// A person's pause is not the safety gate's: say who stopped it.
+			switch pause.Kind {
+			case store.DeploymentPauseOperator:
+				return localized("deployment.status.operator_paused", pause.OpenedBatch)
+			case store.DeploymentPauseRing:
+				return localized("deployment.status.ring_paused", pause.OpenedBatch, localized(updateRingLabelID(item.Channel)))
+			}
+			return localized("deployment.status.boundary", pause.OpenedBatch, pause.Kind)
 		}
 		return localized("deployment.status.failed_batch", item.OpenedBatch)
 	case store.DeploymentFinished:
@@ -820,6 +849,10 @@ type channelUpdate struct {
 	Members  []operator.UpdateMachineSummary
 	Latest   *operator.DeploymentSummary
 	Previews []channelPreview
+	// RingPaused is set when the previews say the channel's ring is paused;
+	// the page then says so before any preview.
+	RingPaused bool
+	RingLabel  string
 }
 
 type updateArtifactRow struct {
@@ -894,7 +927,13 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, channel := range result.Channels {
 		block := channelUpdate{Name: channel.Name, Members: channel.Members, Latest: channel.LatestDeployment}
+		block.RingLabel = updateRingLabelID(channel.Name)
 		for _, item := range channel.Previews {
+			for _, blocker := range item.Blockers {
+				if blocker == "ring_paused" {
+					block.RingPaused = true
+				}
+			}
 			block.Previews = append(block.Previews, channelPreview{
 				Artifact: artifactRows[item.Artifact.ArtifactID], Summary: updatePlanText(item), Promotion: item.Promotion,
 			})

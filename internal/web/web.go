@@ -623,6 +623,7 @@ type page struct {
 	Updates                 *updatesPage
 	UpdateRings             *updateRingsPage
 	UpdateRing              *updateRingPage
+	UpdateRingPause         *updateRingPauseView
 	Apps                    *appsSurfacePage
 	ArtifactDetail          *artifactDetailPage
 	ArtifactFetchReview     *artifactFetchReviewPage
@@ -2092,6 +2093,8 @@ var hubEventLabelIDs = map[string]string{
 	store.HubDeploymentContinued:          "store.hub_event.continued",
 	store.HubDeploymentSkippedFailedBatch: "store.hub_event.skipped_failed_batch",
 	store.HubDeploymentOperatorPaused:     "store.hub_event.operator_paused",
+	store.HubUpdateRingPaused:             "store.hub_event.update_ring_paused",
+	store.HubUpdateRingResumed:            "store.hub_event.update_ring_resumed",
 }
 
 func severityLabelID(n int) string {

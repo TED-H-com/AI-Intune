@@ -489,8 +489,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-421 operations (34 non-operator + 387 operator; 182 operator JSON + 205 HTML/BFF/CSV/download), and the exact auth tally is
-`view=151`/`operate=46`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+429 operations (34 non-operator + 395 operator; 186 operator JSON + 209 HTML/BFF/CSV/download), and the exact auth tally is
+`view=151`/`operate=54`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -876,8 +876,16 @@ The update rings are served by `GET /v1/operator/update-rings`, `GET /v1/operato
 which share `operator.Service.UpdateRings` and `UpdateRing` with the console's Updates > Update rings pages. Canary and Stable are the only
 rings, each a row in `update_rings` that an upgraded Hub seeds with a Stable wait of one business day and no pause, which is what the
 promotion gate already does. A machine's deployment channel is its ring, so a machine is in at most one ring; the list read also names
-every active machine in no ring, because no deployment reaches it. These reads change nothing; the pause and wait settings are read-only
-until their own actions ship.
+every active machine in no ring, because no deployment reaches it. These reads change nothing; the wait setting is read-only until its own action ships.
+
+A ring is paused and resumed by `POST /v1/operator/update-rings/{ring}/pause-preview`, `/pause`, `/resume-preview` and `/resume`,
+`clawctl-hub rings pause|resume` and the ring page, which share `operator.Service.PreviewUpdateRingPause` and `ApplyUpdateRingPause`.
+Each apply needs `operate`, the preview digest, the ring revision and an idempotency key, and is audited as `ring-pause` or `ring-resume`.
+A pause needs a reason of at most 500 characters. While a ring is paused no deployment is created in it and no deployment in it opens
+another batch: the driver stops each at its next batch boundary with the kind `ring_paused` and the ring's reason, and jobs already
+sent finish. Machines can still be moved in and out of the ring. Resume clears the pause only; the deployments it stopped stay paused
+until each is continued, so nothing restarts without someone choosing it. Creating, continuing, skipping or retrying in a paused ring
+is refused with 409 `RING_PAUSED`.
 
 ### 5.1 UI coverage rules
 

@@ -148,8 +148,17 @@ func (s *Service) updateChannel(channel string, artifacts []ArtifactSummary, eva
 	if err != nil {
 		return UpdateChannelSummary{}, err
 	}
+	// A paused ring refuses every new deployment, so its pause is the first
+	// blocker each preview names, ahead of the artifact and promotion checks.
+	ring, err := s.store.UpdateRingByID(channel)
+	if err != nil {
+		return UpdateChannelSummary{}, err
+	}
 	for _, item := range artifacts {
 		preview := UpdateArtifactPreview{Artifact: item, Blockers: []string{}}
+		if ring.Paused {
+			preview.Blockers = append(preview.Blockers, "ring_paused")
+		}
 		if item.Status != ArtifactAvailableUnverified || item.Name == nil || *item.Name != "openclaw" ||
 			item.Version == nil || item.SHA256 == nil || item.EnginesNode == nil {
 			preview.Blockers = append(preview.Blockers, "artifact_not_available")

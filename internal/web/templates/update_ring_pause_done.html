@@ -1,0 +1,27 @@
+{{define "update_ring_pause_done.html"}}{{template "head" .}}{{$t := .Locale}}
+{{with .UpdateRingPause}}{{$res := .Result}}
+<div class="page-heading"><div>
+  <h1>{{if eq .Action "pause"}}{{if $res.Replayed}}{{$t.T "update_ring.done.pause.replayed"}}{{else}}{{$t.T "update_ring.done.pause"}}{{end}}{{else}}{{if $res.Replayed}}{{$t.T "update_ring.done.resume.replayed"}}{{else}}{{$t.T "update_ring.done.resume"}}{{end}}{{end}}</h1>
+  <p>{{if eq .Action "pause"}}{{$t.T "update_ring.done.pause_summary" ($t.T .LabelID)}}{{else}}{{$t.T "update_ring.done.resume_summary" ($t.T .LabelID)}}{{end}}</p>
+</div></div>
+
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$t.T "update_rings.column.ring"}}</dt><dd>{{$t.T .LabelID}}</dd>
+    <dt>{{$t.T "update_rings.column.state"}}</dt><dd>{{if $res.Paused}}<span class="st amber">{{$t.T "update_rings.state.paused"}}</span>{{with $res.PausedAt}} · {{$t.T "update_ring.paused_detail" $res.PausedBy (.Local.Format "2006-01-02 15:04") $res.Reason}}{{end}}{{else}}<span class="st green">{{$t.T "update_rings.state.open"}}</span>{{end}}</dd>
+    <dt>{{$t.T "update_ring.review.revision"}}</dt><dd>{{$res.Revision}}</dd>
+    <dt>{{$t.T "update_ring.done.applied_at"}}</dt><dd>{{$res.AppliedAt.Local.Format "2006-01-02 15:04:05"}}</dd>
+  </dl>
+</div>
+
+<div class="panel">
+  <h2>{{$t.T "update_ring.review.deployments"}}</h2>
+  {{if $res.Deployments}}
+  <p>{{if eq .Action "pause"}}{{$t.T "update_ring.done.pause_effect"}}{{else}}{{$t.T "update_ring.done.resume_effect"}}{{end}}</p>
+  {{template "update_ring_pause_deployments" (updateRingPauseDeployments $t $res.Deployments)}}
+  {{else}}<p class="empty">{{if eq .Action "pause"}}{{$t.T "update_ring.review.pause_none"}}{{else}}{{$t.T "update_ring.review.resume_none"}}{{end}}</p>{{end}}
+</div>
+
+<p><a href="/updates/rings/{{.Ring}}">← {{$t.T "update_ring.done.back"}}</a></p>
+{{end}}
+{{template "foot" .}}{{end}}

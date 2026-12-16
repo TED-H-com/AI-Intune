@@ -836,10 +836,17 @@ func canonicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 		return "The typed confirmation does not match the deployment the action targets.", true
 	case OperatorCodeBadChannel:
 		return "deployment channel must be canary or stable.", true
+	case OperatorCodeRingPaused:
+		return ringPausedDeploymentDetail, true
 	default:
 		return "", false
 	}
 }
+
+// ringPausedDeploymentDetail refuses a step that would open a batch in a
+// paused ring. The ring page says who paused it and why. Like
+// deploymentNotRunningDetail it has no Chinese earlier form.
+const ringPausedDeploymentDetail = "The update ring is paused, so no new batch opens in it. Resume the ring, then preview again."
 
 // deploymentNotRunningDetail refuses a pause. It has no Chinese earlier form
 // because pausing a running deployment arrived after the English rewrite.
@@ -859,6 +866,8 @@ func isCanonicalOperatorDeploymentRejection(code string) bool {
 
 func operatorDeploymentCodeForError(err error) (string, bool) {
 	switch {
+	case errors.Is(err, ErrRingPaused):
+		return OperatorCodeRingPaused, true
 	case errors.Is(err, ErrDeploymentNotFound), errors.Is(err, ErrDeploymentRetryParentNotFound):
 		return OperatorCodeDeploymentNotFound, true
 	case errors.Is(err, ErrDeploymentNotPaused), errors.Is(err, ErrDeploymentRetryParentRunning):
