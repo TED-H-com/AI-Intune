@@ -272,6 +272,9 @@ func main() {
 		case "updates":
 			cmdUpdates(os.Args[2:])
 			return
+		case "schedules":
+			cmdSchedules(os.Args[2:])
+			return
 		case "enrollment-limit":
 			cmdEnrollmentLimit(os.Args[2:])
 			return
@@ -437,6 +440,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"updates", "show each channel's machines and what deploying each artifact would reach"},
 	{"deployment", "preview, create, and follow deployments"},
 	{"job", "create, list, or show jobs"},
+	{"schedules", "list, save, enable, disable, or run script schedules"},
 	{"verifier", "register, assign, or revoke verifiers"},
 	{"settings", "publish and assign check-in settings"},
 	{"compliance", "publish and assign compliance policies"},
