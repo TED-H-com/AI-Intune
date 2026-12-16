@@ -730,6 +730,8 @@ func (f *BATServerFetcher) validateAssetURL(raw string) error {
 // GitHub release-asset storage it redirects to. The release digest is the
 // integrity check; this pin keeps whoever publishes a release from pointing
 // the Hub at an arbitrary (including private or link-local) host.
+const batServerReleaseDownloadHost = "github.com"
+
 var batServerProductionAssetHosts = map[string]bool{
 	"objects.githubusercontent.com":        true,
 	"release-assets.githubusercontent.com": true,
@@ -740,7 +742,7 @@ func batServerProductionAssetURL(u *url.URL) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	if host == "github.com" {
+	if host == batServerReleaseDownloadHost {
 		return strings.HasPrefix(u.Path, "/"+batServerRepository+"/releases/download/")
 	}
 	return batServerProductionAssetHosts[host]
