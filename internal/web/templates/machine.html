@@ -612,6 +612,34 @@
 {{end}}
 </div>
 
+<h2 id="independent" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.independent.heading"}}</h2>
+<p class="small dim">{{$.Locale.T "machine.independent.note"}}</p>
+<div class="panel table-panel">
+{{if .MachineIndependent}}
+<table>
+<thead><tr><th>{{$.Locale.T "machine.jobs.job"}}</th><th>{{$.Locale.T "machine.independent.verdict"}}</th><th>{{$.Locale.T "machine.independent.evidence"}}</th><th>{{$.Locale.T "machine.independent.asked"}}</th></tr></thead>
+<tbody>
+{{range .MachineIndependent}}
+  <tr>
+    <td class="mono"><a href="/jobs/{{.JobID}}#job-independent">{{short .JobID 8}}</a></td>
+    {{if .Unreadable}}
+    <td colspan="3"><span class="st amber">{{$.Locale.T "machine.independent.unreadable"}}</span></td>
+    {{else}}
+    <td><span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.Text (independentVerdictText .Verdict)}}</td>
+    <td class="small">{{$.Locale.T "machine.independent.rows" .Total .LiveProducers}}</td>
+    <td>{{range .Assignments}}<div><span class="{{assignmentStateClass .State}}">{{$.Locale.Text (assignmentStateText .State)}}</span> <span class="small dim">{{.DisplayName.Text}}</span></div>{{else}}<span class="dim">{{$.Locale.T "machine.independent.none_asked"}}</span>{{end}}</td>
+    {{end}}
+  </tr>
+{{end}}
+</tbody>
+</table>
+{{else if .Jobs}}
+<p class="empty">{{$.Locale.T "machine.independent.empty"}}</p>
+{{else}}
+<p class="empty">{{$.Locale.T "machine.jobs.none"}}</p>
+{{end}}
+</div>
+
 <h2>{{$.Locale.T "machine.systemd.heading"}}</h2>
 <div class="panel table-panel">
 <table>

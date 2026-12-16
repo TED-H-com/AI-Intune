@@ -261,8 +261,11 @@ the judgement, but its input may contain machine evidence that was not independe
 judgement keeps its diagnosis with `affects_fleet_state=false`. The judgement reason, up to 100 finding messages, and the state-history
 reason are bounded display text only. They are not parsed and not scanned for paths or secrets, so the text may keep embedded paths. Known dedicated secret fields
 are excluded by the DTO structure. The pending ticket HTML reads the existing typed operator contract. The BAT HTML reads the coordinate-bearing `MachineConnect` v1 BFF projection. The machine detail HTML no longer has a raw Store bridge.
-Machine detail does not yet wire the verifier's target-side actual-state evidence into a section of its own, so detail
-as a whole is still marked `△`. Jobs and stable promotion already use the independent verifier.
+Machine detail HTML has an independent verification section for the jobs it lists. For each job a verifier reported on or was
+assigned to, it shows the verdict, the row count, live producers and each assignment's state, read from the same job evidence
+contract as `GET /v1/operator/jobs/{id}/evidence`, and it links to that job's own section. The machine detail and machine evidence
+APIs still do not carry this, so a script reads it per job, and detail as a whole stays marked `△`. Jobs and stable promotion
+already use the independent verifier.
 
 Machine evidence v6 is shared by the HTML detail, `GET /v1/operator/machines/{id}/evidence`, and
 `machines evidence` through `operator.Service.MachineEvidence`. ⚠ Since v5, systemd units have
