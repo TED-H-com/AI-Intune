@@ -373,9 +373,12 @@ func runAdminPasswordCommand(command string, args []string, in io.Reader) error 
 	}
 	db := fs.String("db", "", "path to existing Hub database")
 	username := fs.String("username", "", "admin username")
-	var email string
-	if command == "add-admin" {
+	var email, role string
+	if command == "add-admin" || command == "add-user" {
 		fs.StringVar(&email, "email", "", "optional email")
+	}
+	if command == "add-user" {
+		fs.StringVar(&role, "role", "", "admin, operator (view and run actions) or viewer (view only)")
 	}
 	var disableMFA bool
 	if command == "reset-admin-password" {
@@ -386,6 +389,15 @@ func runAdminPasswordCommand(command string, args []string, in io.Reader) error 
 	}
 	if *db == "" || *username == "" || fs.NArg() != 0 {
 		return fmt.Errorf("%s requires --db PATH --username U", command)
+	}
+	if command == "add-user" {
+		if role == "" {
+			return fmt.Errorf("add-user requires --role admin, operator or viewer")
+		}
+		var err error
+		if role, err = store.NormalizeHubRole(role); err != nil {
+			return err
+		}
 	}
 	data, err := io.ReadAll(io.LimitReader(in, 259))
 	if err != nil {
@@ -402,6 +414,9 @@ func runAdminPasswordCommand(command string, args []string, in io.Reader) error 
 	defer st.Close()
 	if command == "add-admin" {
 		return st.MutateHubUser("created", *username, email, password, "")
+	}
+	if command == "add-user" {
+		return st.CreateHubUser(*username, email, password, role, "")
 	}
 	if command == "bootstrap-admin" {
 		_, err := st.CreateFirstAdmin(*username, password)
@@ -451,6 +466,7 @@ var unchangedUserCommandText = map[string]string{
 	"enable-user":  "No change: %s is already enabled.",
 	"set-email":    "No change: %s already has this email.",
 	"rename-user":  "No change: the new username is the same as %s.",
+	"set-role":     "No change: %s already has this role.",
 }
 
 func runUserCommand(command string, args []string, out io.Writer) error {
@@ -463,6 +479,7 @@ func runUserCommand(command string, args []string, out io.Writer) error {
 	username := fs.String("username", "", "username")
 	email := fs.String("email", "", "email; empty clears")
 	renamed := fs.String("new-username", "", "new username")
+	role := fs.String("role", "", "admin, operator (view and run actions) or viewer (view only)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -472,7 +489,7 @@ func runUserCommand(command string, args []string, out io.Writer) error {
 			hasEmail = true
 		}
 	})
-	if *db == "" || *username == "" || fs.NArg() != 0 || (command == "set-email" && !hasEmail) || (command == "rename-user" && *renamed == "") {
+	if *db == "" || *username == "" || fs.NArg() != 0 || (command == "set-email" && !hasEmail) || (command == "rename-user" && *renamed == "") || (command == "set-role" && *role == "") {
 		return fmt.Errorf("%s requires --db PATH --username U and action flags", command)
 	}
 	st, err := openExisting(*db)
@@ -480,10 +497,13 @@ func runUserCommand(command string, args []string, out io.Writer) error {
 		return err
 	}
 	defer st.Close()
-	action := map[string]string{"set-email": "email-changed", "rename-user": "renamed", "disable-user": "disabled", "enable-user": "enabled"}[command]
+	action := map[string]string{"set-email": "email-changed", "rename-user": "renamed", "disable-user": "disabled", "enable-user": "enabled", "set-role": "role-changed"}[command]
 	value := *email
 	if command == "rename-user" {
 		value = *renamed
+	}
+	if command == "set-role" {
+		value = *role
 	}
 	change, err := st.ChangeHubUser(action, *username, value, "", "")
 	if err != nil || !change.Unchanged {

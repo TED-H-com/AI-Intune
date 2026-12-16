@@ -49,7 +49,10 @@ func (a *Authorizer) Authorize(r *http.Request, required operatorauth.Permission
 	// operator look like a new source.
 	p.SourceAddr = operatorauth.SourceHost(r.RemoteAddr)
 	if !p.Has(required) {
-		return nil, deny
+		// The session is real; its role does not cover this route. Answer
+		// 403 so the page says so instead of sending the user back to sign in.
+		return nil, operatorauth.Decision{HTTPStatus: 403, Code: operatorauth.CapabilityRequired,
+			Detail: "Your role (" + roleLabel(account.Role) + ") does not include " + required.String() + " permission. Ask an admin to change your role.", Principal: p}
 	}
 	switch required {
 	case operatorauth.View:
@@ -66,10 +69,27 @@ func (a *Authorizer) Authorize(r *http.Request, required operatorauth.Permission
 
 // AccountPrincipal is shared by session and allowlisted chat adapters. Roles are
 // resolved from the current account record, never supplied by a chat caller.
+// A viewer holds View; an operator holds View and Operate; an admin holds all
+// three. A disabled account or an unknown role holds none.
 func AccountPrincipal(account store.HubAccount, names operatorauth.CapabilityNames) operatorauth.Principal {
 	p := operatorauth.Principal{MFAVerifiedAt: account.SessionMFAVerifiedAt, NodeStableID: "local-session", DeviceName: "browser", TailnetUserID: "local:" + account.AccountID, TailnetUserLogin: account.Username, TailnetDisplayName: account.Username, AuthMethod: operatorauth.AuthMethodLocalAccountSession}
-	if !account.Disabled && account.Role == "admin" {
+	if account.Disabled {
+		return p
+	}
+	switch account.Role {
+	case store.RoleAdmin:
 		p.GrantedCapabilities = names
+	case store.RoleOperator:
+		p.GrantedCapabilities = operatorauth.CapabilityNames{View: names.View, Operate: names.Operate}
+	case store.RoleViewer:
+		p.GrantedCapabilities = operatorauth.CapabilityNames{View: names.View}
 	}
 	return p
+}
+
+func roleLabel(role string) string {
+	if role == "" {
+		return "none"
+	}
+	return role
 }

@@ -117,7 +117,7 @@ func TestActionMFARoundTrip(t *testing.T) {
 	}
 	code, _ = totp.Code(secret, time.Now().Unix()/30)
 	w = accountRequest(h, "POST", "/tenant/schedules/preview", body+"&password=a+long+test+password&code="+code, session)
-	if strings.Contains(w.Body.String(), "Reauthentication failed") || strings.Contains(w.Body.String(), "Your admin MFA window has expired") {
+	if strings.Contains(w.Body.String(), "Reauthentication failed") || strings.Contains(w.Body.String(), "MFA window has expired") {
 		t.Fatalf("step-up did not complete: %d", w.Code)
 	}
 	got, err := st.LookupSession(session.Value)

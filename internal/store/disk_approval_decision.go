@@ -59,6 +59,22 @@ func (s *Store) ReauthenticateDiskAdmin(a AuditEntry, password, code string, req
 	if err := humanDiskAdmin(a); err != nil {
 		return err
 	}
+	return s.reauthenticate(a, password, code, requireMFA, true)
+}
+
+// ReauthenticateAccount confirms that the person behind a session is still
+// there before an action that asks for fresh MFA, whatever the account's
+// role. The HTTP boundary has already checked that the role covers the route,
+// so this checks only the current password and authenticator code. A tailnet
+// identity has no Hub-local password, as in ReauthenticateDiskAdmin.
+func (s *Store) ReauthenticateAccount(a AuditEntry, password, code string, requireMFA bool) error {
+	if a.AuthSubject == "" || a.AuthDecision != string(operatorauth.Authorized) || (a.AuthMethod != operatorauth.AuthMethodLocalAccountSession && a.AuthMethod != operatorauth.AuthMethodLocalAPI) {
+		return operatorError("FORBIDDEN", "Reauthentication needs a signed-in person.")
+	}
+	return s.reauthenticate(a, password, code, requireMFA, false)
+}
+
+func (s *Store) reauthenticate(a AuditEntry, password, code string, requireMFA, adminOnly bool) error {
 	reject := func() error {
 		return operatorError("FORBIDDEN", "Reauthentication failed; check your current password and authenticator code.")
 	}
@@ -77,7 +93,7 @@ func (s *Store) ReauthenticateDiskAdmin(a AuditEntry, password, code string, req
 		return reject()
 	}
 	account, err := s.VerifyPassword(login, password, a.SourceAddr, a)
-	if err != nil || account.AccountID != id || account.Role != "admin" {
+	if err != nil || account.AccountID != id || (adminOnly && account.Role != RoleAdmin) {
 		return reject()
 	}
 	enabled, err := s.MFAEnabled(id)

@@ -286,12 +286,15 @@ For observation and check-in only, pass `--no-container-runtime` to skip podman 
 
 Sign in using a username or optional email; both are trimmed and case-insensitive.
 Emails must be plain ASCII addresses (no display name).
-All local accounts currently have the admin role. Open `/account/users` from
+Each account has a role: `admin` (everything), `operator` (read and day-to-day
+operations, no account or policy changes) or `viewer` (read only); see
+[account roles](OPERATOR-AUTH.md#multiple-admin-accounts). Open `/account/users` from
 Account security to create, enable, disable, rename users, or change/clear email.
 Email and username must be unique. Every mutation requires your current password
 and an unused current authenticator code (recovery codes are not accepted). When
 MFA enforcement is explicitly disabled and you have no enrolled factor, password
-alone is accepted. You cannot disable yourself or the last active admin.
+alone is accepted. You cannot disable yourself or the last active admin, change
+your own role, or take the admin role from the last active admin.
 Disabling a user revokes all their sessions. Renaming preserves sessions.
 New users have no MFA and, with enforcement enabled (default), their first login
 opens `/account/security` for forced enrollment; other routes stay blocked until
@@ -301,6 +304,8 @@ With the Hub stopped, host maintenance commands require an existing database:
 
 ```sh
 clawctl-hub add-admin --db PATH --username alice --email alice@example.com < password-file
+clawctl-hub add-user --db PATH --username dana --role viewer < password-file
+clawctl-hub set-role --db PATH --username dana --role operator
 clawctl-hub set-email --db PATH --username alice --email alice@example.com
 clawctl-hub set-email --db PATH --username alice --email ""
 clawctl-hub rename-user --db PATH --username alice --new-username carol
@@ -310,7 +315,8 @@ clawctl-hub reset-admin-password --db PATH --username alice < password-file
 ```
 
 `add-admin` reads a 12–256 byte password from stdin, like `bootstrap-admin`, and
-works with existing accounts. `reset-admin-password` selects the normalized
+works with existing accounts. `add-user` does the same for a new account with the
+required `--role`. `reset-admin-password` selects the normalized
 username; optional `--disable-mfa` forces enrollment again. Host disable also
 protects the last active admin. User mutations are audit logged without passwords.
 A host command that finds the account already as asked exits 0 and prints

@@ -129,12 +129,20 @@ func TestPermissionParity(t *testing.T) {
 			t.Fatal("web/chat permission mismatch")
 		}
 	}
-	for _, a := range []store.HubAccount{{AccountID: "sample", Role: "admin"}, {AccountID: "sample", Role: "viewer"}, {AccountID: "sample", Role: "admin", Disabled: true}} {
-		shared := localauth.AccountPrincipal(a, names)
-		for _, permission := range []operatorauth.Permission{operatorauth.View, operatorauth.Operate, operatorauth.Admin} {
-			if shared.Has(permission) != (a.Role == "admin" && !a.Disabled) {
-				t.Fatal("capability parity")
-			}
+	// Each role grants its own set: admin everything, operator view and operate, viewer view only, disabled nothing.
+	for _, c := range []struct {
+		account               store.HubAccount
+		view, operate, admins bool
+	}{
+		{store.HubAccount{AccountID: "sample", Role: "admin"}, true, true, true},
+		{store.HubAccount{AccountID: "sample", Role: "operator"}, true, true, false},
+		{store.HubAccount{AccountID: "sample", Role: "viewer"}, true, false, false},
+		{store.HubAccount{AccountID: "sample", Role: "admin", Disabled: true}, false, false, false},
+		{store.HubAccount{AccountID: "sample", Role: "operator", Disabled: true}, false, false, false},
+	} {
+		shared := localauth.AccountPrincipal(c.account, names)
+		if shared.Has(operatorauth.View) != c.view || shared.Has(operatorauth.Operate) != c.operate || shared.Has(operatorauth.Admin) != c.admins {
+			t.Fatalf("capability parity for %s (disabled %v)", c.account.Role, c.account.Disabled)
 		}
 	}
 }

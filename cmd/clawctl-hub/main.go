@@ -215,10 +215,10 @@ func main() {
 			log.Fatal(err)
 		}
 		switch command {
-		case "add-admin":
-			exitUnlessHelp(runAdminPasswordCommand("add-admin", os.Args[2:], os.Stdin))
+		case "add-admin", "add-user":
+			exitUnlessHelp(runAdminPasswordCommand(command, os.Args[2:], os.Stdin))
 			return
-		case "set-email", "rename-user", "disable-user", "enable-user":
+		case "set-email", "rename-user", "disable-user", "enable-user", "set-role":
 			exitUnlessHelp(runUserCommand(command, os.Args[2:], os.Stdout))
 			return
 		case "bootstrap-admin":
@@ -418,10 +418,12 @@ func runOperatorAuthCheckWithFactory(argv []string, out io.Writer,
 var hubCommands = []struct{ name, summary string }{
 	{"bootstrap-admin", "create the first admin account (Hub stopped)"},
 	{"add-admin", "add an admin account (Hub stopped)"},
+	{"add-user", "add an account with a role: admin, operator or viewer (Hub stopped)"},
 	{"set-email", "set or clear an account email (Hub stopped)"},
 	{"rename-user", "rename an account (Hub stopped)"},
 	{"disable-user", "disable an account (Hub stopped)"},
 	{"enable-user", "enable a disabled account (Hub stopped)"},
+	{"set-role", "change an account's role: admin, operator or viewer (Hub stopped)"},
 	{"reset-admin-password", "set a new admin password (Hub stopped)"},
 	{"regenerate-recovery-codes", "print new MFA recovery codes (Hub stopped)"},
 	{"enroll-token", "create or revoke a machine enrollment token"},

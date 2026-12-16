@@ -487,7 +487,7 @@ creates a private canonical recovery receipt before the mutation, and it replays
 
 The current production surface is fixed at
 408 operations (34 non-operator + 374 operator; 176 operator JSON + 198 HTML/BFF/CSV/download), and the exact auth tally is
-`view=137`/`operate=42`/`admin=195`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+`view=143`/`operate=42`/`admin=189`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,

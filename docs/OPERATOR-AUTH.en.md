@@ -82,7 +82,7 @@ example.com/cap/clawctl-operate
 example.com/cap/clawctl-admin
 ```
 
-The keys do not imply each other. `admin` does not include `operate` or `view`. A full administrator needs all three keys in the Tailscale grant. Tailscale policy stays the authority, and the Hub does not invent a role hierarchy. A local account with the admin role holds all three capabilities. All local accounts have the admin role today.
+The keys do not imply each other. `admin` does not include `operate` or `view`. A full administrator needs all three keys in the Tailscale grant. Tailscale policy stays the authority, and the Hub does not invent a role hierarchy. Local accounts are different: each has one role, and the role includes the ones below it. `admin` holds all three capabilities, `operator` holds `view` and `operate`, and `viewer` holds `view`.
 
 - `view` covers reads: every registered HTML and CSV `GET` except the terminal page, the terminal connection and the schedule forms (`operate`) and the account security, user, service-token, secrets and disk policy pages (`admin`), Prometheus `GET /metrics`, the operator read APIs, and evidence. One unsafe route that a person can call is `view`: the same-origin form that sets the caller's own navigation language. The legacy `POST /v1/operator/service-tokens/rotate` is also classified `view`, but a person gets 401 and a service token gets 403.
 - `operate` covers Connect BAT, opening and using a terminal, deployment Continue and Retry, skipping a failed batch, diagnostic jobs, and assigning a verifier to a job.
@@ -100,7 +100,7 @@ The [Autopilot security model](AUTOPILOT.md#security-model-and-current-limits) i
 - Sessions expire after 12 hours idle or 7 days absolute. Cookies are HttpOnly and SameSite=Lax, with a Secure `__Host-` cookie under HTTPS.
 - Login and setup share a token bucket of 10 requests per minute per client key.
 
-To manage several admins, see [Multiple admin accounts](OPERATOR-AUTH.md#multiple-admin-accounts).
+To manage several accounts and their roles, see [Multiple admin accounts](OPERATOR-AUTH.md#multiple-admin-accounts).
 
 ## Fresh MFA for admin actions
 
@@ -224,7 +224,7 @@ Section 6 of [OPERATOR-AUTH.md](OPERATOR-AUTH.md#6-rollout-order-and-measured-re
 ## Known limits
 
 - Tailscale mode asserts who owns the node, not that the person just passed MFA.
-- All local accounts have the admin role. There is no viewer or operator role for local accounts.
+- The Users page creates admin accounts. Give an account the operator or viewer role with `clawctl-hub add-user --role` or `clawctl-hub set-role` while the Hub is stopped.
 - Read access to both the database and its TOTP key file is an MFA bypass. The Hub cannot rotate the TOTP key.
 - Retirement blocks a machine bearer and reactivation restores it. Revocation is the action that removes it.
 - A new enrollment ticket after a revocation creates a new registry row; it does not reattach to the old one.

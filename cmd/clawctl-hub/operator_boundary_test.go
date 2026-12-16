@@ -150,8 +150,8 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 137 || counts[operatorauth.Operate] != 42 || counts[operatorauth.Admin] != 195 {
-		t.Fatalf("permission counts=%v, want view=137 operate=42 admin=195", counts)
+	if counts[operatorauth.View] != 143 || counts[operatorauth.Operate] != 42 || counts[operatorauth.Admin] != 189 {
+		t.Fatalf("permission counts=%v, want view=143 operate=42 admin=189", counts)
 	}
 	if representations[operatorJSON] != 176 || representations[operatorHTML] != 197 || representations[operatorPlain] != 1 {
 		t.Fatalf("representation counts=%v, want JSON=176 HTML=197 plain=1", representations)
@@ -612,12 +612,12 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/disk-clean/continuations", "/v1/operator/disk-clean/continuations", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/disk-clean/abandonment-preview", "/v1/operator/disk-clean/abandonment-preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/disk-clean/abandonments", "/v1/operator/disk-clean/abandonments", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
-		{"GET /account/security", "/account/security", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
-		{"POST /account/security/totp/begin", "/account/security/totp/begin", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
-		{"POST /account/security/totp/confirm", "/account/security/totp/confirm", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
-		{"POST /account/security/totp/disable", "/account/security/totp/disable", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
-		{"POST /account/security/password", "/account/security/password", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
-		{"POST /account/security/recovery-codes/regenerate", "/account/security/recovery-codes/regenerate", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"GET /account/security", "/account/security", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /account/security/totp/begin", "/account/security/totp/begin", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /account/security/totp/confirm", "/account/security/totp/confirm", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /account/security/totp/disable", "/account/security/totp/disable", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /account/security/password", "/account/security/password", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /account/security/recovery-codes/regenerate", "/account/security/recovery-codes/regenerate", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /account/users", "/account/users", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /account/service-tokens", "/account/service-tokens", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /account/service-tokens/create", "/account/service-tokens/create", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -2587,7 +2587,7 @@ func TestDeploymentWritesCostTheirExactCapabilityOnEveryPlane(t *testing.T) {
 	}
 }
 
-func TestUnsafeViewRoutesAreNavigationLanguageAndServiceTokenRotation(t *testing.T) {
+func TestUnsafeViewRoutesAreNavigationLanguageServiceTokenRotationAndOwnAccountSecurity(t *testing.T) {
 	registered := make([]string, 0, len(operatorRoutePolicies))
 	for pattern := range operatorRoutePolicies {
 		registered = append(registered, pattern)
@@ -2607,10 +2607,29 @@ func TestUnsafeViewRoutesAreNavigationLanguageAndServiceTokenRotation(t *testing
 		err := validateOperatorRoutePolicies(registered, policies)
 		return err != nil && strings.Contains(err.Error(), "must not be classified as view")
 	}
-	unsafeRoutes := 0
+	unsafeRoutes, ownAccountSecurity := 0, 0
 	for _, pattern := range registered {
 		method, _, _ := strings.Cut(pattern, " ")
 		if isSafeMethod(method) || pattern == navigationLanguagePattern || (pattern == "POST /v1/operator/service-tokens/rotate" && operatorRoutePolicies[pattern].ServiceTokenEligible == serviceEligibleSelf) {
+			continue
+		}
+		if ownAccountSecurityPolicy(pattern, operatorRoutePolicies[pattern]) {
+			ownAccountSecurity++
+			// Every role may change its own factors, but only as a locked,
+			// human-only console form: the same route opened to service tokens
+			// or JSON is refused at View.
+			for _, change := range []func(*operatorRoutePolicy){
+				func(p *operatorRoutePolicy) { p.ServiceTokenEligible = serviceEligibleOperatorAdmin },
+				func(p *operatorRoutePolicy) { p.Representation = operatorJSON },
+			} {
+				policies := maps.Clone(operatorRoutePolicies)
+				policy := policies[pattern]
+				change(&policy)
+				policies[pattern] = policy
+				if validateOperatorRoutePolicies(registered, policies) == nil {
+					t.Errorf("own account security route %q with policy %+v was accepted", pattern, policy)
+				}
+			}
 			continue
 		}
 		unsafeRoutes++
@@ -2624,6 +2643,9 @@ func TestUnsafeViewRoutesAreNavigationLanguageAndServiceTokenRotation(t *testing
 	}
 	if unsafeRoutes == 0 {
 		t.Fatal("the real table has no unsafe routes to reclassify")
+	}
+	if ownAccountSecurity != 5 {
+		t.Fatalf("own account security routes at view=%d, want 5", ownAccountSecurity)
 	}
 	for _, pattern := range []string{
 		"POST /preferences/other",
