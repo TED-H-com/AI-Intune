@@ -44,6 +44,7 @@ func TestAuditMarkerActionsAreCanonical(t *testing.T) {
 	foundRetentionPrune := false
 	foundCatalogManifest := false
 	foundDeviceSync := false
+	foundCollectDiagnostics := false
 	for _, site := range sites {
 		for action := range site.actions {
 			if site.file == "../operator/enrollment_limit.go" && action == AuditEnrollmentLimit {
@@ -57,6 +58,9 @@ func TestAuditMarkerActionsAreCanonical(t *testing.T) {
 			}
 			if site.file == "../store/operator_device_sync.go" && action == AuditDeviceSync {
 				foundDeviceSync = true
+			}
+			if site.file == "../store/operator_collect_diagnostics.go" && action == AuditCollectDiagnostics {
+				foundCollectDiagnostics = true
 			}
 			if !IsCanonicalOperatorAction(action) {
 				t.Errorf("%s:%d 會寫回放／transport rejection marker，但 %s 不在 allowlist；稽核頁會把這一列講成『做了』", site.file, site.line, action)
@@ -74,6 +78,9 @@ func TestAuditMarkerActionsAreCanonical(t *testing.T) {
 	}
 	if !foundDeviceSync {
 		t.Error("../store/operator_device_sync.go 的 device-sync marker site 歸因結果 got=false, expected=true；識別字引數 AST 歸因規則可能已失效，先寫入變數的 action 會逃過 allowlist 檢查")
+	}
+	if !foundCollectDiagnostics {
+		t.Error("../store/operator_collect_diagnostics.go: the collect-diagnostics marker site was not attributed; the action-argument rule may be broken, so the shared fixed-action core could write an action outside the allowlist")
 	}
 }
 

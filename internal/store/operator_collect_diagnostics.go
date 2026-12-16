@@ -97,7 +97,6 @@ var collectDiagnosticsAction = &fixedDeviceAction{
 	operationPrefix: operatorCollectDiagnosticsOperationPrefix,
 	cacheInvalid:    operatorCollectDiagnosticsCacheInvalid,
 	rejectPrefix:    operatorCollectDiagnosticsRejectPrefix,
-	auditAction:     AuditCollectDiagnostics,
 
 	jobKind:      model.CollectDiagnosticsJobKind,
 	resourceKind: model.CollectDiagnosticsResourceKind,
@@ -218,7 +217,7 @@ func (s *Store) PreviewOperatorCollectDiagnostics(machineID string, timeoutSecon
 // job, immutable idempotency receipt and audit evidence. Callers must first
 // obtain a preview from the same Store authority.
 func (s *Store) ApplyOperatorCollectDiagnostics(req OperatorCollectDiagnosticsRequest) (OperatorCollectDiagnosticsResult, error) {
-	result, err := s.applyFixedAction(collectDiagnosticsAction, req)
+	result, err := s.applyFixedAction(collectDiagnosticsAction, AuditCollectDiagnostics, req)
 	if err != nil {
 		return OperatorCollectDiagnosticsResult{}, err
 	}
@@ -235,7 +234,7 @@ func (s *Store) ApplyOperatorCollectDiagnostics(req OperatorCollectDiagnosticsRe
 func canonicalOperatorCollectDiagnosticsRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadCollectDiagnosticsTimeout:
-		return fmt.Sprintf("execution_timeout_seconds must be between %d and %d.",
+		return fmt.Sprintf("execution_timeout_seconds for collect diagnostics must be between %d and %d.",
 			model.CollectDiagnosticsMinTimeoutSeconds, model.CollectDiagnosticsMaxTimeoutSeconds), true
 	case OperatorCodeMachineNotFound:
 		return "Machine not found.", true

@@ -28,6 +28,7 @@ func TestOperatorRejectionCopyKeepsItsShape(t *testing.T) {
 	registered := map[string]func(string) (string, bool){
 		"canonicalOperatorArtifactFetchRejectionDetail":          canonicalOperatorArtifactFetchRejectionDetail,
 		"canonicalOperatorCatalogManifestRejectionDetail":        canonicalOperatorCatalogManifestRejectionDetail,
+		"canonicalOperatorCollectDiagnosticsRejectionDetail":     canonicalOperatorCollectDiagnosticsRejectionDetail,
 		"canonicalOperatorDeploymentRejectionDetail":             canonicalOperatorDeploymentRejectionDetail,
 		"canonicalOperatorDeviceSyncRejectionDetail":             canonicalOperatorDeviceSyncRejectionDetail,
 		"canonicalOperatorDiagnosticNoopRejectionDetail":         canonicalOperatorDiagnosticNoopRejectionDetail,
@@ -124,8 +125,8 @@ func TestOperatorRejectionCopyKeepsItsShape(t *testing.T) {
 		t.Errorf("missing=%q extra=%q: expected AST tables and registered tables to match exactly; an unregistered rejection family leaves every sentence in that family completely unguarded and freely changeable while tests remain green",
 			missing, extra)
 	}
-	if len(registered) != 16 {
-		t.Errorf("expected exactly 16 registered tables, got %d; losing the fixed table count can silently remove an entire operator-facing copy contract",
+	if len(registered) != 17 {
+		t.Errorf("expected exactly 17 registered tables, got %d; losing the fixed table count can silently remove an entire operator-facing copy contract",
 			len(registered))
 	}
 

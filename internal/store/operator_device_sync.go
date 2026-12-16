@@ -108,7 +108,6 @@ var deviceSyncAction = &fixedDeviceAction{
 	operationPrefix: operatorDeviceSyncOperationPrefix,
 	cacheInvalid:    operatorDeviceSyncCacheInvalid,
 	rejectPrefix:    operatorDeviceSyncRejectPrefix,
-	auditAction:     AuditDeviceSync,
 
 	jobKind:      model.DeviceSyncJobKind,
 	resourceKind: model.DeviceSyncResourceKind,
@@ -284,7 +283,7 @@ func historicalOperatorDeviceSyncRejectionDetail(code string) (string, bool) {
 // immutable idempotency receipt and audit evidence. Callers must first obtain
 // a preview from the same Store authority.
 func (s *Store) ApplyOperatorDeviceSync(req OperatorDeviceSyncRequest) (OperatorDeviceSyncResult, error) {
-	result, err := s.applyFixedAction(deviceSyncAction, req)
+	result, err := s.applyFixedAction(deviceSyncAction, AuditDeviceSync, req)
 	if err != nil {
 		return OperatorDeviceSyncResult{}, err
 	}

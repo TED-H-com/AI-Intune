@@ -33,7 +33,6 @@ type fixedDeviceAction struct {
 	operationPrefix string
 	cacheInvalid    string
 	rejectPrefix    string
-	auditAction     AuditAction
 
 	jobKind      string
 	resourceKind string
@@ -346,7 +345,11 @@ func (a *fixedDeviceAction) preview(snapshot fixedActionSnapshot, timeoutSeconds
 // applyFixedAction atomically creates the fixed desired state, job, immutable
 // idempotency receipt and audit evidence. Callers must first obtain a preview
 // from the same Store authority.
-func (s *Store) applyFixedAction(a *fixedDeviceAction, req OperatorFixedActionRequest) (fixedActionResult, error) {
+// applyFixedAction takes the audit action as its own argument, not from the
+// descriptor, so the audit marker guard can see which constant each caller
+// writes (audit_marker_registry_test.go).
+func (s *Store) applyFixedAction(a *fixedDeviceAction, action AuditAction, req OperatorFixedActionRequest) (fixedActionResult, error) {
+	req.Audit.Action = action
 	if strings.TrimSpace(req.Reason) != "" {
 		var reasonErr error
 		req.Reason, reasonErr = boundedtext.Reason(req.Reason)
@@ -361,7 +364,7 @@ func (s *Store) applyFixedAction(a *fixedDeviceAction, req OperatorFixedActionRe
 		return fixedActionResult{}, operatorError(OperatorCodeRequestDigestRequired, "The request body digest must be a canonical sha256 digest.")
 	}
 	audit := req.Audit
-	audit.Action, audit.MachineID, audit.Subject = a.auditAction, req.MachineID, req.MachineID
+	audit.MachineID, audit.Subject = req.MachineID, req.MachineID
 	audit.Reason, audit.IdempotencyKey, audit.RequestDigest = req.Reason, req.IdempotencyKey, req.RequestDigest
 	tx, err := s.beginWrite(context.Background(), "apply_"+a.trace)
 	if err != nil {
@@ -912,7 +915,7 @@ func validateFixedActionAudit(tx dbTx, a *fixedDeviceAction, req OperatorFixedAc
 	   AND COALESCE(auth_capability,'')=? AND COALESCE(auth_method,'')=?
 	   AND COALESCE(auth_decision,'')=? AND COALESCE(boundary_decision,'')=?
 	   AND COALESCE(source_kind,'')=?`,
-		string(a.auditAction), req.MachineID, truncReason(req.Reason), req.IdempotencyKey,
+		string(req.Audit.Action), req.MachineID, truncReason(req.Reason), req.IdempotencyKey,
 		req.RequestDigest, createdAt, subject, truncAudit(subject, auditMaxReason), outcomeOf(ok),
 		truncAudit(detail, auditMaxReason), sourceAddr, legacySourceAddr, req.Audit.WhoNode, req.Audit.WhoUser,
 		req.Audit.WhoUnavailable, truncAudit(req.Audit.UserAgent, 200), legacyTruncAudit(req.Audit.UserAgent, 200),
