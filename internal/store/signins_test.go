@@ -195,7 +195,7 @@ func TestSigninNotificationDedupe(t *testing.T) {
 	if e != nil || len(v) != 0 {
 		t.Fatal("default enabled", e, v)
 	}
-	if e = s.SetSigninNotificationChannel(context.Background(), "example", AuditEntry{}); e != nil {
+	if _, e = s.SetSigninNotificationChannel(context.Background(), SigninNotificationWrite{ChannelID: "example", ExpectedRevision: 1, IdempotencyKey: "notify-1"}); e != nil {
 		t.Fatal(e)
 	}
 	update("ok")

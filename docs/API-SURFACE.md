@@ -1208,16 +1208,21 @@ Human entry: **Troubleshooting + support → Attention / Loops** (`GET /attentio
 machine detail with an inline episode panel. Human administrators can save a
 threshold/window and acknowledge or resolve an episode with `POST /attention/loops`.
 The operator boundary enforces admin scope and same-origin protection for writes;
-service tokens cannot use these human actions.
+service tokens cannot use these human actions. Each form carries an
+`idempotency_key` and the `expected_revision` it was drawn at: a repeated submit
+replays the first answer, and a form drawn before another administrator's change
+is refused (`REVISION_CONFLICT`) instead of overwriting it. Every save,
+acknowledgement and resolution, and every refusal, writes one audit row
+(`loop-policy`, `loop-acknowledge`, `loop-resolve`).
 
 `GET /v1/operator/loops?machine_id=<optional-id>` requires `view` and supports
 explicit service-token route grants. MCP tool: `loops_list` with optional
 `machine_id`; official client: `Client.Loops`. Returns `schema_version: 1`,
-`policy` (`threshold`, `window_seconds`), `items`, `limit: 200`, and
+`policy` (`threshold`, `window_seconds`, `revision`), `items`, `limit: 200`, and
 `coverage: "agent_reported_call_activity_only"`. Episodes are sorted open first,
 then newest first, with opaque process/call signatures, machine ID, start/last
 report/last progress timestamps, window call count, calls/minute, acknowledgement
-and resolution timestamps. Unknown progress is null. This is bounded evidence,
+and resolution timestamps, and a `revision` that moves only on a human decision. Unknown progress is null. This is bounded evidence,
 not an all-clear or a task-success assertion. Responses are `Cache-Control: no-store`.
 Unknown/duplicate query parameters are rejected. No raw tool names or arguments
 are stored or returned by this feature.
@@ -1515,7 +1520,9 @@ metadata-only JSON summary. Read-only MCP tool: `signins_list`. Neither JSON nor
 MCP exposes login URLs, device codes, pasted codes, or credentials.
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
-fresh local MFA and same-origin form checks. `POST /v1/agent/signins` accepts
+fresh local MFA and same-origin form checks. The notification form also carries
+an `idempotency_key` and the setting's `expected_revision`, so a repeated submit
+replays and a form drawn before another change is refused (`REVISION_CONFLICT`). `POST /v1/agent/signins` accepts
 machine-bearer sanitized results bound to that machine. All Sign-ins responses
 are no-store. Start, code submission, cancel, result, and preference changes
 are audited atomically with their durable state.

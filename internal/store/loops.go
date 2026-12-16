@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -14,6 +15,9 @@ var ErrLoopActivity = errors.New("invalid loop activity")
 type LoopPolicy struct {
 	Threshold     int `json:"threshold"`
 	WindowSeconds int `json:"window_seconds"`
+	// Revision moves on with every saved change, so a form saved from an
+	// older read is refused instead of undoing someone else's change.
+	Revision int64 `json:"revision"`
 }
 type LoopEpisode struct {
 	ID               int64   `json:"id"`
@@ -27,18 +31,107 @@ type LoopEpisode struct {
 	Rate             float64 `json:"calls_per_minute"`
 	AcknowledgedAt   *string `json:"acknowledged_at"`
 	ResolvedAt       *string `json:"resolved_at"`
+	// Revision moves on only when a person acknowledges or resolves the
+	// episode; Agent reports do not change it.
+	Revision int64 `json:"revision"`
 }
 
 func (s *Store) LoopPolicy() (p LoopPolicy, err error) {
-	err = s.rdb.QueryRow(`SELECT threshold,window_seconds FROM loop_policy WHERE id=1`).Scan(&p.Threshold, &p.WindowSeconds)
+	err = s.rdb.QueryRow(`SELECT threshold,window_seconds,revision FROM loop_policy WHERE id=1`).Scan(&p.Threshold, &p.WindowSeconds, &p.Revision)
 	return
 }
-func (s *Store) SetLoopPolicy(p LoopPolicy) error {
-	if p.Threshold < 2 || p.Threshold > 100000 || p.WindowSeconds < 60 || p.WindowSeconds > 3600 {
-		return ErrLoopActivity
+
+// Loop write operations.
+const (
+	LoopWritePolicy      = "policy"
+	LoopWriteAcknowledge = "acknowledge"
+	LoopWriteResolve     = "resolve"
+
+	OperatorCodeLoopInvalid  = "LOOP_INVALID"
+	OperatorCodeLoopNotFound = "LOOP_NOT_FOUND"
+)
+
+// LoopWriteRequest is one human change on the Loops page: a new alert
+// threshold and window, or a decision on one episode. ExpectedRevision is
+// the revision of the policy or episode the person read.
+type LoopWriteRequest struct {
+	Operation        string
+	EpisodeID        int64
+	Policy           LoopPolicy
+	ExpectedRevision int64
+	IdempotencyKey   string
+	Audit            AuditEntry
+}
+
+// LoopWrite saves the loop policy or acknowledges or resolves an episode.
+func (s *Store) LoopWrite(req LoopWriteRequest) (RevisionedWriteResult, error) {
+	w := revisionedWrite{
+		IdempotencyKey: req.IdempotencyKey, ExpectedRevision: req.ExpectedRevision, Audit: req.Audit,
 	}
-	_, err := s.execWrite(context.Background(), "set_loop_policy", `UPDATE loop_policy SET threshold=?,window_seconds=? WHERE id=1`, p.Threshold, p.WindowSeconds)
-	return err
+	switch req.Operation {
+	case LoopWritePolicy:
+		p := LoopPolicy{Threshold: req.Policy.Threshold, WindowSeconds: req.Policy.WindowSeconds}
+		w.Name, w.Subject, w.Material = AuditLoopPolicy, "loop-policy", p
+		w.Current = func(tx dbTx, _ *AuditEntry) (current int64, err error) {
+			err = tx.QueryRow(`SELECT revision FROM loop_policy WHERE id=1`).Scan(&current)
+			return
+		}
+		w.Check = func(dbTx, int64) (string, string, error) {
+			if p.Threshold < 2 || p.Threshold > 100000 || p.WindowSeconds < 60 || p.WindowSeconds > 3600 {
+				return OperatorCodeLoopInvalid, "The threshold must be 2 to 100000 calls and the window 60 to 3600 seconds.", nil
+			}
+			return "", "", nil
+		}
+		w.Apply = func(tx dbTx, current int64) error {
+			return changedOneRow(tx.Exec(`UPDATE loop_policy SET threshold=?,window_seconds=?,revision=revision+1 WHERE id=1 AND revision=?`, p.Threshold, p.WindowSeconds, current))
+		}
+		w.NotFoundCode, w.NotFoundDetail = OperatorCodeLoopNotFound, "The loop policy is missing."
+		w.ConflictDetail = "The loop policy changed after it was read. Read it again and send its current revision."
+	case LoopWriteAcknowledge, LoopWriteResolve:
+		if req.EpisodeID < 1 {
+			return RevisionedWriteResult{}, operatorError(OperatorCodeLoopInvalid, "Choose a loop episode.")
+		}
+		resolve := req.Operation == LoopWriteResolve
+		w.Name, w.Subject = AuditLoopAcknowledge, fmt.Sprintf("loop-episode-%d", req.EpisodeID)
+		if resolve {
+			w.Name = AuditLoopResolve
+		}
+		w.Current = func(tx dbTx, audit *AuditEntry) (current int64, err error) {
+			err = tx.QueryRow(`SELECT revision,machine_id FROM loop_episodes WHERE id=?`, req.EpisodeID).Scan(&current, &audit.MachineID)
+			return
+		}
+		w.Check = func(tx dbTx, _ int64) (string, string, error) {
+			var resolved sql.NullString
+			if err := tx.QueryRow(`SELECT resolved_at FROM loop_episodes WHERE id=?`, req.EpisodeID).Scan(&resolved); err != nil {
+				return "", "", err
+			}
+			if resolved.Valid {
+				return OperatorCodeLoopNotFound, "This loop episode is already resolved.", nil
+			}
+			return "", "", nil
+		}
+		w.Apply = func(tx dbTx, current int64) error {
+			column := "acknowledged_at"
+			if resolve {
+				column = "resolved_at"
+			}
+			if err := changedOneRow(tx.Exec(`UPDATE loop_episodes SET `+column+`=?,revision=revision+1 WHERE id=? AND revision=? AND resolved_at IS NULL`, fmtTime(s.now().UTC()), req.EpisodeID, current)); err != nil {
+				return err
+			}
+			// Human resolution starts a fresh counting window; continuing loops can reopen.
+			if resolve {
+				if _, err := tx.Exec(`DELETE FROM loop_samples WHERE (machine_id,process,signature) IN (SELECT machine_id,process,signature FROM loop_episodes WHERE id=?)`, req.EpisodeID); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		w.NotFoundCode, w.NotFoundDetail = OperatorCodeLoopNotFound, "This loop episode no longer exists."
+		w.ConflictDetail = "This loop episode changed after it was read. Read it again and send its current revision."
+	default:
+		return RevisionedWriteResult{}, operatorError(OperatorCodeLoopInvalid, "The loop operation must be policy, acknowledge or resolve.")
+	}
+	return s.revisionedWrite(context.Background(), w)
 }
 func ValidateLoopActivity(items []model.CallActivity) error {
 	if len(items) > 64 {
@@ -137,7 +230,7 @@ func (s *Store) recordLoopActivityTx(tx dbTx, machine string, items []model.Call
 	return nil
 }
 func (s *Store) LoopEpisodes(machine string) ([]LoopEpisode, error) {
-	rows, err := s.rdb.Query(`SELECT id,machine_id,process,signature,started_at,last_seen_at,last_progress,calls,rate,acknowledged_at,resolved_at FROM loop_episodes WHERE (?='' OR machine_id=?) ORDER BY (resolved_at IS NULL) DESC,id DESC LIMIT 200`, machine, machine)
+	rows, err := s.rdb.Query(`SELECT id,machine_id,process,signature,started_at,last_seen_at,last_progress,calls,rate,acknowledged_at,resolved_at,revision FROM loop_episodes WHERE (?='' OR machine_id=?) ORDER BY (resolved_at IS NULL) DESC,id DESC LIMIT 200`, machine, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -145,41 +238,12 @@ func (s *Store) LoopEpisodes(machine string) ([]LoopEpisode, error) {
 	out := []LoopEpisode{}
 	for rows.Next() {
 		var a LoopEpisode
-		if err = rows.Scan(&a.ID, &a.MachineID, &a.ProcessSignature, &a.CallSignature, &a.StartedAt, &a.LastSeenAt, &a.LastProgress, &a.Calls, &a.Rate, &a.AcknowledgedAt, &a.ResolvedAt); err != nil {
+		if err = rows.Scan(&a.ID, &a.MachineID, &a.ProcessSignature, &a.CallSignature, &a.StartedAt, &a.LastSeenAt, &a.LastProgress, &a.Calls, &a.Rate, &a.AcknowledgedAt, &a.ResolvedAt, &a.Revision); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
 	}
 	return out, rows.Err()
-}
-func (s *Store) LoopDecision(id int64, resolve bool, now time.Time) error {
-	tx, err := s.beginWrite(context.Background(), "loop_decision")
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	column := "acknowledged_at"
-	if resolve {
-		column = "resolved_at"
-	}
-	result, err := tx.Exec(`UPDATE loop_episodes SET `+column+`=? WHERE id=? AND resolved_at IS NULL`, fmtTime(now), id)
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	// Human resolution starts a fresh counting window; continuing loops can reopen.
-	if resolve {
-		if _, err = tx.Exec(`DELETE FROM loop_samples WHERE (machine_id,process,signature) IN (SELECT machine_id,process,signature FROM loop_episodes WHERE id=?)`, id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
 }
 
 type LoopsRead struct {

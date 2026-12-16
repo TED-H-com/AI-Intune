@@ -296,6 +296,9 @@ var messages = map[string]message{
 	"signins.refusal.target_missing":  {"This sign-in target is gone. Refresh the page.", "找不到這個登入目標，請重新整理頁面。"},
 	"signins.refusal.ended":           {"This sign-in has ended, or its code was already sent.", "這個登入已結束，或代碼已經送出。"},
 
+	// The notification form carries a key and the revision it was drawn at.
+	"signins.notify.failed": {"Notification setting not saved", "未儲存通知設定"},
+
 	// Store refusals the console shows in both languages.
 	"store.refusal.bad_lifecycle":     {"A device can only be set to Active or Retired. Choose one of them and preview again.", "機器只能設為使用中或已退役；請擇一後重新預覽。"},
 	"store.refusal.bad_channel":       {"This action does not accept that channel. Choose one of the listed channels and preview again.", "這個操作不接受該通道；請選擇列出的通道後重新預覽。"},
@@ -585,7 +588,6 @@ var messages = map[string]message{
 	"flows.certificates.refusal.reload":                {"This form is out of date. Reload the page and try again.", "這個表單已過期。請重新載入頁面再試一次。"},
 	"flows.certificates.refusal.form_used":             {"This form was already used for a different change. Reload the page and try again.", "這個表單已用於另一項變更。請重新載入頁面再試一次。"},
 	"flows.loops.update_failed":                        {"Loop evidence not updated", "未更新循環證據"},
-	"flows.loops.update_failed.detail":                 {"Check the policy bounds, or reload the episode.", "請檢查政策範圍，或重新載入這個事件。"},
 	"flows.refusal.reason_bounded":                     {"Enter a reason of up to 500 characters, without spaces at the start or end.", "理由不可省略、前後不可有空白，且最多 500 字。"},
 	"flows.refusal.preview_invalid":                    {"The Hub could not check this preview. Preview again.", "Hub 無法核對這次預覽，請重新預覽。"},
 	"flows.back.compliance":                            {"Back to device compliance", "回裝置合規性"},
@@ -1087,6 +1089,11 @@ var messages = map[string]message{
 	"history.audit.action.operator_denied":                  {"Request denied", "請求遭拒"},
 	"history.audit.action.offline_alert_settings":           {"Change offline alerts", "變更離線通知"},
 
+	// Loop policy and episode decisions take the safe-write pattern.
+	"history.audit.action.loop_policy":      {"Change loop detection policy", "變更迴圈偵測規則"},
+	"history.audit.action.loop_acknowledge": {"Acknowledge loop episode", "確認迴圈事件"},
+	"history.audit.action.loop_resolve":     {"Resolve loop episode", "解決迴圈事件"},
+
 	"history.changes.heading":                         {"Changes", "變更"},
 	"history.changes.summary":                         {"Review changes to devices, the registry and agent observations within a time window.", "檢視裝置、名冊與代理程式觀測在指定時間範圍內的變更。"},
 	"history.changes.filtered":                        {"Exact filters are applied, or this is a later page. ", "目前套用了精確篩選或正在續頁。"},
@@ -1540,6 +1547,12 @@ var messages = map[string]message{
 	"action.refusal.no_pending_ticket":    {"This device has no pending enrollment ticket.", "這台機器沒有尚未兌換的註冊票證。"},
 	"action.refusal.other":                {"The Hub refused this request (%s).", "Hub 拒絕了這個要求（%s）。"},
 	"action.refusal.replayed":             {"You already submitted this confirmation. The Hub repeated its first answer:", "這個確認先前已送出，以下是當時的結果："},
+
+	// Settings forms carry a key and the revision they were drawn at, so the
+	// next step after a refusal is to reload the page.
+	"settings_write.refusal.changed":    {"Someone changed this setting after you opened the page. Reload the page to see the current value, then try again.", "你開啟頁面之後，這個設定已被其他人變更。請重新載入頁面查看目前的值，再試一次。"},
+	"settings_write.refusal.incomplete": {"This form is missing its confirmation. Reload the page and try again.", "這個表單缺少確認資訊，請重新載入頁面再試一次。"},
+	"settings_write.refusal.key_reused": {"This form was already submitted with different values. Reload the page and try again.", "這個表單先前已用不同的內容送出，請重新載入頁面再試一次。"},
 
 	// Apps: apps.html, catalog_review.html, artifact_detail.html,
 	// artifact_fetch_review.html, artifact_fetch_operation.html.
@@ -5414,4 +5427,9 @@ var messages = map[string]message{
 	"loops.resolve":              {"Resolve", "解決"},
 	"loops.none":                 {"No loop episodes reported. To cover a machine, enable call activity reporting in its workload integration.", "沒有回報任何迴圈事件。要涵蓋一台機器，請在它的工作負載整合中開啟呼叫活動回報。"},
 	"loops.none_link":            {"Review machines", "檢視機器"},
+
+	// Loop forms carry a key and the revision they were drawn at.
+	"loops.refusal.bounds":    {"Enter a call threshold from 2 to 100000 and a window from 60 to 3600 seconds.", "呼叫次數門檻請填 2 到 100000，時間窗請填 60 到 3600 秒。"},
+	"loops.refusal.not_found": {"This loop episode is resolved or no longer exists. Reload the page.", "這個迴圈事件已解決或已不存在，請重新載入頁面。"},
+	"loops.refusal.form":      {"This loops form is incomplete. Open Loops again.", "迴圈表單不完整，請重新開啟迴圈頁面。"},
 }

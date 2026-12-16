@@ -24,11 +24,15 @@ type signinSessionView struct {
 type signinsPage struct {
 	Channels            []string
 	NotificationChannel string
-	Groups, Healthy     []store.SigninGroup
-	Sessions            []signinSessionView
-	Manage, Active      bool
-	MonitorOnly         bool
-	Needs               int
+	// NotificationKey and NotificationRevision let the notification form
+	// replay safely and refuse a change made after the page was drawn.
+	NotificationKey      string
+	NotificationRevision int64
+	Groups, Healthy      []store.SigninGroup
+	Sessions             []signinSessionView
+	Manage, Active       bool
+	MonitorOnly          bool
+	Needs                int
 }
 
 func (s *Server) signinRoutes(mux *http.ServeMux) []string {
@@ -66,7 +70,16 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	for _, c := range configs {
 		view.Channels = append(view.Channels, c.ID)
 	}
-	view.NotificationChannel, _ = s.store.SigninNotificationChannel()
+	setting, err := s.store.SigninNotificationSetting()
+	if err != nil {
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
+		return
+	}
+	view.NotificationChannel, view.NotificationRevision = setting.ChannelID, setting.Revision
+	if view.NotificationKey, err = newFormKey(view.Manage, "web-signin-notifications"); err != nil {
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
+		return
+	}
 	for _, g := range groups {
 		healthy := true
 		for _, h := range g.Hosts {
@@ -102,6 +115,13 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "signins.html", page{Title: "Sign-ins", TitleText: localized("signins.title"), Nav: "signins", Signins: view})
 }
+
+// signinNotificationRefusalTexts names the refusals only the notification
+// form can get.
+var signinNotificationRefusalTexts = map[string]localizedText{
+	store.OperatorCodeChannelNotFound: localized("signins.refusal.channel"),
+}
+
 func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !humanWebAdmin(r) {
@@ -117,16 +137,23 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.same_origin"))
 		return
 	}
-	if !operatorWebForm(w, r, map[string]bool{"target": true}, "target", "session", "signin_code", "channel") {
+	if !operatorWebForm(w, r, map[string]bool{"target": true}, "target", "session", "signin_code", "channel", "idempotency_key", "expected_revision") {
 		localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.form"))
 		return
 	}
 	a := store.AuditEntry{}
 	operator.ApplyActor(&a, operator.ActorFromRequest(r, operator.SourceKindWeb))
 	if r.URL.Path == "/signins/notifications" {
-		if e := s.store.SetSigninNotificationChannel(r.Context(), r.PostForm.Get("channel"), a); e != nil {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.channel"))
+		out, e := s.store.SetSigninNotificationChannel(r.Context(), store.SigninNotificationWrite{
+			ChannelID: r.PostForm.Get("channel"), ExpectedRevision: formRevision(r),
+			IdempotencyKey: r.PostForm.Get("idempotency_key"), Audit: a,
+		})
+		if e != nil {
+			s.renderSettingsWriteRefusal(w, r, e, "/signins", localized("signins.notify.failed"), signinNotificationRefusalTexts)
 			return
+		}
+		if out.Replayed {
+			w.Header().Set("Idempotency-Replayed", "true")
 		}
 	} else if r.URL.Path == "/signins/start" {
 		// Targets are opaque row references resolved against the canonical summary,

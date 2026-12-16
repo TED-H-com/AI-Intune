@@ -994,6 +994,11 @@ func addMissingColumns(db *sql.DB) error {
 		},
 	}
 	want["hub_sessions"] = map[string]string{"mfa_verified_at": "TEXT NOT NULL DEFAULT ''"}
+	// Revisions for the safe-write pattern: a change saved from an older read
+	// is refused. Existing rows start at revision 1.
+	want["loop_policy"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	want["loop_episodes"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	want["signin_notification_setting"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["service_tokens"] = map[string]string{
 		"rotation_chain_id":      "TEXT NOT NULL DEFAULT ''",
 		"rotated_from":           "TEXT NOT NULL DEFAULT ''",

@@ -2,47 +2,67 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"time"
 )
 
 func (s *Store) SigninNotificationChannel() (string, error) {
-	var id string
-	e := s.rdb.QueryRow(`SELECT channel_id FROM signin_notification_setting WHERE id=1`).Scan(&id)
-	if errors.Is(e, sql.ErrNoRows) {
-		return "", nil
-	}
-	return id, e
+	setting, err := s.SigninNotificationSetting()
+	return setting.ChannelID, err
 }
-func (s *Store) SetSigninNotificationChannel(ctx context.Context, id string, a AuditEntry) error {
-	tx, e := s.beginWrite(ctx, "signin_notification_setting")
-	if e != nil {
-		return e
-	}
-	defer tx.Rollback()
-	if id != "" {
-		var n int
-		if e = tx.QueryRow(`SELECT count(*) FROM outbound_channels WHERE id=?`, id).Scan(&n); e != nil {
-			return e
-		}
-		if n != 1 {
-			return ErrNotFound
-		}
-	}
-	if _, e = tx.Exec(`INSERT INTO signin_notification_setting(id,channel_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id`, id); e != nil {
-		return e
-	}
-	a.At = s.now()
-	a.Action = AuditSigninNotifications
-	a.Subject = "Sign-ins"
-	a.Detail = "notification preference changed"
-	a.OK = true
-	if e = s.recordAuditTx(tx, a); e != nil {
-		return e
-	}
-	return tx.Commit()
+
+// SigninNotificationSetting is the channel the Hub messages when a fleet
+// sign-in signs out, with the revision a change to it must name.
+type SigninNotificationSetting struct {
+	ChannelID string
+	Revision  int64
+}
+
+func (s *Store) SigninNotificationSetting() (SigninNotificationSetting, error) {
+	var out SigninNotificationSetting
+	e := s.rdb.QueryRow(`SELECT channel_id,revision FROM signin_notification_setting WHERE id=1`).Scan(&out.ChannelID, &out.Revision)
+	return out, e
+}
+
+const OperatorCodeChannelNotFound = "CHANNEL_NOT_FOUND"
+
+// SigninNotificationWrite changes the sign-in notification channel. An empty
+// ChannelID turns the messages off.
+type SigninNotificationWrite struct {
+	ChannelID        string
+	ExpectedRevision int64
+	IdempotencyKey   string
+	Audit            AuditEntry
+}
+
+func (s *Store) SetSigninNotificationChannel(ctx context.Context, req SigninNotificationWrite) (RevisionedWriteResult, error) {
+	return s.revisionedWrite(ctx, revisionedWrite{
+		Name: AuditSigninNotifications, Subject: "signin-notifications",
+		IdempotencyKey: req.IdempotencyKey, ExpectedRevision: req.ExpectedRevision,
+		Material: struct{ ChannelID string }{req.ChannelID}, Audit: req.Audit,
+		Current: func(tx dbTx, _ *AuditEntry) (current int64, err error) {
+			err = tx.QueryRow(`SELECT revision FROM signin_notification_setting WHERE id=1`).Scan(&current)
+			return
+		},
+		Check: func(tx dbTx, _ int64) (string, string, error) {
+			if req.ChannelID == "" {
+				return "", "", nil
+			}
+			var n int
+			if err := tx.QueryRow(`SELECT count(*) FROM outbound_channels WHERE id=?`, req.ChannelID).Scan(&n); err != nil {
+				return "", "", err
+			}
+			if n != 1 {
+				return OperatorCodeChannelNotFound, "That notification channel no longer exists.", nil
+			}
+			return "", "", nil
+		},
+		Apply: func(tx dbTx, current int64) error {
+			return changedOneRow(tx.Exec(`UPDATE signin_notification_setting SET channel_id=?,revision=revision+1 WHERE id=1 AND revision=?`, req.ChannelID, current))
+		},
+		NotFoundCode: OperatorCodeChannelNotFound, NotFoundDetail: "The sign-in notification setting is missing.",
+		ConflictDetail: "The sign-in notification setting changed after it was read. Read it again and send its current revision.",
+	})
 }
 func (s *Store) signinNotificationFacts(tx dbTx, machine string, health []model.AuthHealth, now time.Time) error {
 	var channel string

@@ -577,13 +577,11 @@ var safeWritePending = map[string]string{
 	"POST /account/users/email":                   "account administration; fresh-MFA form without key or preview",
 	"POST /account/users/enable":                  "account administration; fresh-MFA form without key or preview",
 	"POST /account/users/rename":                  "account administration; fresh-MFA form without key or preview",
-	"POST /attention/loops":                       "loop alert threshold; no key, no revision and no audit row",
 	"POST /channels/{operation}":                  "chat allowlist; audited, but no key and no revision",
 	"POST /machines/host-profile":                 "host profile; audited, but no key and no revision",
 	"POST /machines/join/decide":                  "fleet membership; no key and no reviewed digest",
 	"POST /machines/{id}/terminals":               "opens a terminal session; keyed and audited, but no revision bound",
 	"POST /readiness":                             "fleet readiness profile; audited, but no key and no revision",
-	"POST /signins/notifications":                 "sign-in notification channel setting; no key and no revision",
 	"POST /v1/operator/schedule-jobs/{id}/cancel": "keyed and audited, but no job revision bound",
 }
 

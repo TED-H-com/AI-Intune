@@ -18,7 +18,7 @@ func TestLoopsWebPolicyAndEpisode(t *testing.T) {
 	if empty.Code != 200 || !strings.Contains(empty.Body.String(), "No loop episodes reported") || !strings.Contains(empty.Body.String(), "Save detection policy") {
 		t.Fatal("missing usable empty state", empty.Code)
 	}
-	form := url.Values{"action": {"policy"}, "threshold": {"10"}, "window_seconds": {"120"}}
+	form := url.Values{"action": {"policy"}, "threshold": {"10"}, "window_seconds": {"120"}, "idempotency_key": {"web-test-policy"}, "expected_revision": {"1"}}
 	denied := diskWebRequest(t, s, "POST", "/attention/loops", form, diskWebPrincipal(false, false, ""), false)
 	if denied.Code != 403 {
 		t.Fatal("non-admin mutation", denied.Code)
@@ -52,7 +52,9 @@ func TestLoopsWebPolicyAndEpisode(t *testing.T) {
 	}
 	episodes, _ := st.LoopEpisodes(m)
 	for _, action := range []string{"acknowledge", "resolve"} {
-		f := url.Values{"action": {action}, "id": {strconv.FormatInt(episodes[0].ID, 10)}}
+		episodes, _ = st.LoopEpisodes(m)
+		f := url.Values{"action": {action}, "id": {strconv.FormatInt(episodes[0].ID, 10)},
+			"idempotency_key": {"web-test-" + action}, "expected_revision": {strconv.FormatInt(episodes[0].Revision, 10)}}
 		got := diskWebRequest(t, s, "POST", "/attention/loops", f, admin, false)
 		if got.Code != 303 {
 			t.Fatal(action, got.Code)

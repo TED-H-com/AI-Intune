@@ -1365,6 +1365,11 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Unable to load loop episodes", err)
 		return
 	}
+	loops, err := loopsView(r, store.LoopPolicy{}, loopItems, machine.Item.MachineID, false)
+	if err != nil {
+		s.fail(w, r, "Unable to load loop episodes", err)
+		return
+	}
 	oomKills, err := s.operator.MachineOOMKills(machine.Item.MachineID, now)
 	if err != nil {
 		s.fail(w, r, "Read OOM evidence", err)
@@ -1429,7 +1434,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		DiskSetup:       diskSetup,
 		Readiness:       &readinessPage{Items: []store.HostChecklist{checklist}, Manage: principal.Has(operatorauth.Admin)},
 		DiskGrowth:      growth,
-		Loops:           &loopsPage{Items: loopItems, Machine: machine.Item.MachineID},
+		Loops:           loops,
 		OOMKills:        oomKills.Items,
 		Title:           machine.Item.DisplayName,
 		Nav:             "machines-detail",
