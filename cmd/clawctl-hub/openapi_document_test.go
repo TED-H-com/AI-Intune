@@ -468,6 +468,7 @@ var openAPIPathParamDescriptions = map[string]map[string]any{
 	"scope":      {"description": "Ownership scope on the machine.", "schema": map[string]any{"type": "string", "minLength": 1}},
 	"operation":  {"description": "Schedule operation.", "schema": map[string]any{"type": "string", "enum": []any{"upsert", "set-enabled"}}},
 	"phase":      {"description": "preview changes nothing; apply needs the preview digest and an Idempotency-Key.", "schema": map[string]any{"type": "string", "enum": []any{"preview", "apply"}}},
+	"ring":       {"description": "Update ring.", "schema": map[string]any{"type": "string", "enum": []any{"canary", "stable"}}},
 }
 
 func openAPIPathParameter(name string) map[string]any {

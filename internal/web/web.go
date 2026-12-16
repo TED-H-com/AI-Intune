@@ -292,6 +292,7 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	// Mutation routes are POST-only and delegate to the canonical operator service.
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
 	patterns = append(patterns, s.verifierRoutes(mux)...)
+	patterns = append(patterns, s.updateRingRoutes(mux)...)
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
 	mux.HandleFunc("GET "+networkRequirementsPath, s.networkRequirements)
 	patterns = append(patterns, "GET "+apiReferencePath, "GET "+networkRequirementsPath)
@@ -620,6 +621,8 @@ type page struct {
 	DeploymentCreateReview  *deploymentCreateReview
 	DeploymentActionReview  *deploymentActionReview
 	Updates                 *updatesPage
+	UpdateRings             *updateRingsPage
+	UpdateRing              *updateRingPage
 	Apps                    *appsSurfacePage
 	ArtifactDetail          *artifactDetailPage
 	ArtifactFetchReview     *artifactFetchReviewPage
