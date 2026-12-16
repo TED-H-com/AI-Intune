@@ -552,7 +552,7 @@ func decodeMachineChannelResponse(raw []byte) (MachineChannelResponse, error) {
 		case "replayed":
 			target = &result.Replayed
 		default:
-			return MachineChannelResponse{}, fmt.Errorf("operator client: unknown success response field %q", name)
+			return MachineChannelResponse{}, fmt.Errorf("operator client: unknown success response field %q%s", name, olderClientHint)
 		}
 		var field json.RawMessage
 		if err := dec.Decode(&field); err != nil {
@@ -773,7 +773,7 @@ func decodeExactJSONObject(raw []byte, label string, fields map[string]any) (map
 		}
 		target, ok := fields[name]
 		if !ok {
-			return nil, fmt.Errorf("operator client: unknown %s response field %q", label, name)
+			return nil, fmt.Errorf("operator client: unknown %s response field %q%s", label, name, olderClientHint)
 		}
 		seen[name] = true
 		var field json.RawMessage

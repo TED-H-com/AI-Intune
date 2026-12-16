@@ -163,3 +163,9 @@ docker compose -f ops/docker/docker-compose.yml -f ops/docker/docker-compose.ghc
 To run exactly the bytes you verified, pin by digest (`image@sha256:…`) in a local override.
 
 The Fly image (`hub-fly` target) is not part of this workflow.
+
+## Upgrading the command-line clients with the Hub
+
+`clawctl-hub` and `clawctl-operator` read most of the Hub's answers strictly: an answer with a field the client does not know is refused, so a client never acts on an answer it cannot fully read. A newer Hub can add fields, so a client older than the Hub can refuse its answers. When that happens the error names the field and says the client is probably older than the Hub.
+
+When you upgrade the Hub, install the `clawctl-hub` and `clawctl-operator` of the same release on every machine that runs them, from the same release assets. To compare versions, run `clawctl-hub version` or `clawctl-operator version` for the client, and read the Hub's from `GET /version` or the console footer.

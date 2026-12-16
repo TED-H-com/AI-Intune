@@ -44,3 +44,45 @@ func TestDecodeStrictJSONDocumentRejectsAmbiguousNestedResponses(t *testing.T) {
 		t.Fatalf("decoded response=%+v", got)
 	}
 }
+
+// A Hub newer than the client may add a field to an answer. The strict
+// decoder still refuses it, and the error tells the operator that the client
+// is probably older than the Hub and how to check both versions. Other
+// refusals carry no such hint, because a version mismatch does not explain them.
+func TestDecodeStrictJSONDocumentSaysAnUnknownFieldMeansAnOlderClient(t *testing.T) {
+	type job struct {
+		ID string `json:"id"`
+	}
+	type response struct {
+		Jobs []job `json:"jobs"`
+	}
+
+	var got response
+	err := decodeStrictJSONDocument([]byte(`{"jobs":[{"id":"j1","digest":"sha256:abc"}]}`), "disk job list", &got)
+	if err == nil {
+		t.Fatal("a field the client does not know was accepted")
+	}
+	for _, want := range []string{
+		`invalid disk job list response: field "jobs": item 0: unknown field "digest"`,
+		"this client is probably older than the Hub",
+		"`clawctl-hub version`",
+		"/version",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error=%v, want substring %q", err, want)
+		}
+	}
+
+	_, err = decodeMachineChannelResponse([]byte(`{"machine_id":"m","display_name":"m","previous_channel":"stable","channel":"canary","revision":2,"replayed":false,"batch":1}`))
+	if err == nil || !strings.Contains(err.Error(), `unknown success response field "batch"`) ||
+		!strings.Contains(err.Error(), "this client is probably older than the Hub") {
+		t.Fatalf("machine channel answer with a new field: error=%v", err)
+	}
+
+	for _, raw := range []string{`{}`, `{"jobs":[{"id":"a","id":"b"}]}`, `{"jobs":[{"id":null}]}`} {
+		err := decodeStrictJSONDocument([]byte(raw), "disk job list", &got)
+		if err == nil || strings.Contains(err.Error(), "older than the Hub") {
+			t.Fatalf("raw=%s error=%v, want a refusal without the older-client hint", raw, err)
+		}
+	}
+}
