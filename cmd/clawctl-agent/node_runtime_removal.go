@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -17,6 +18,10 @@ import (
 // files and drop-ins are a few hundred bytes; a larger file is skipped.
 const maxUnitFileBytes = 64 << 10
 
+// managedOpenClawUnitHeader is the line ops/install-agent.sh looks for to
+// tell its own openclaw-gateway.service from one the user wrote.
+const managedOpenClawUnitHeader = "# AI-Intune managed OpenClaw unit v1"
+
 // userServiceOnManagedNode returns the first user service file (a unit or a
 // drop-in under ~/.config/systemd/user) that starts something from
 // AI-Intune's Node runtime, or "" when none does.
@@ -27,7 +32,14 @@ const maxUnitFileBytes = 64 << 10
 // service would stop it at its next start, so the Agent looks again, right
 // before it deletes anything. The path can be written out in full or with
 // systemd's %h for the home directory.
-func userServiceOnManagedNode(home string) (string, error) {
+//
+// One file is passed over: the openclaw-gateway.service that the Agent
+// installer writes, disabled, on every Linux machine. It always names
+// AI-Intune's Node, but while systemd says the unit is neither running nor
+// enabled nothing starts from it. AI-Intune's drop-in for that unit is not
+// passed over: it is there only after OpenClaw was installed, and OpenClaw
+// goes first.
+func userServiceOnManagedNode(ctx context.Context, home string, systemctl execSystemctlFunc) (string, error) {
 	unitDir := filepath.Join(home, ".config", "systemd", "user")
 	root := managedinstall.Root(home, agentadapter.ExecutorKindNodeRuntime)
 	needles := []string{
@@ -73,12 +85,46 @@ func userServiceOnManagedNode(home string) (string, error) {
 			return "", fmt.Errorf("could not read %s to check for services on AI-Intune's Node runtime: %w", file, err)
 		}
 		for _, needle := range needles {
-			if strings.Contains(string(body), needle) {
-				return file, nil
+			if !strings.Contains(string(body), needle) {
+				continue
 			}
+			if file == filepath.Join(unitDir, openClawUnit) && isManagedOpenClawUnit(body) &&
+				userUnitIsStopped(ctx, systemctl, openClawUnit) {
+				break
+			}
+			return file, nil
 		}
 	}
 	return "", nil
+}
+
+// isManagedOpenClawUnit reports whether a unit file is the one the Agent
+// installer wrote, by the same header line the installer checks.
+func isManagedOpenClawUnit(body []byte) bool {
+	for _, line := range strings.Split(string(body), "\n") {
+		if strings.TrimRight(line, "\r") == managedOpenClawUnitHeader {
+			return true
+		}
+	}
+	return false
+}
+
+// userUnitIsStopped reports whether systemd says a user unit is neither
+// running nor enabled. Anything else, an error included, counts as in use.
+func userUnitIsStopped(ctx context.Context, systemctl execSystemctlFunc, unit string) bool {
+	if systemctl == nil {
+		return false
+	}
+	// Both commands exit non-zero for the answers wanted here, so the answer
+	// is read from what they print.
+	active, _, _ := systemctl(ctx, "--user", "is-active", unit)
+	switch strings.TrimSpace(active) {
+	case "inactive", "failed":
+	default:
+		return false
+	}
+	enabled, _, _ := systemctl(ctx, "--user", "is-enabled", unit)
+	return strings.TrimSpace(enabled) == "disabled"
 }
 
 // nodeRuntimeInUseDetail is the refusal the Agent reports when a user service

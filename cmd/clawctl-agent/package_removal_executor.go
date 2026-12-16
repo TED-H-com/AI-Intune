@@ -31,7 +31,9 @@ type packageRemovalExecutor struct {
 	targetOS string
 	now      func() time.Time
 	// systemctl runs `systemctl` for BAT Server, whose user service is
-	// stopped and disabled before its folder goes. Nil runs the real one.
+	// stopped and disabled before its folder goes, and for the Node runtime,
+	// to ask whether the installer's OpenClaw unit is stopped. Nil runs the
+	// real one.
 	systemctl execSystemctlFunc
 }
 
@@ -58,7 +60,11 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 		Command: model.PackageRemovalVerificationCommand(root),
 	}
 	if spec.PackageID == agentadapter.ExecutorKindNodeRuntime {
-		file, err := userServiceOnManagedNode(e.home)
+		systemctl := e.systemctl
+		if systemctl == nil {
+			systemctl = realSystemctl
+		}
+		file, err := userServiceOnManagedNode(ctx, e.home, systemctl)
 		if err != nil {
 			return nil, rejectPrecondition(err.Error())
 		}

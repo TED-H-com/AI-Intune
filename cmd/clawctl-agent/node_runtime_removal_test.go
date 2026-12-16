@@ -136,7 +136,7 @@ func TestNodeRuntimeRemovalFollowsALinkedUnit(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(units, "linked.service")); err != nil {
 		t.Fatal(err)
 	}
-	file, err := userServiceOnManagedNode(home)
+	file, err := userServiceOnManagedNode(context.Background(), home, nil)
 	if err != nil || file != filepath.Join(units, "linked.service") {
 		t.Fatalf("userServiceOnManagedNode = %q, %v; want the linked unit", file, err)
 	}
@@ -144,7 +144,119 @@ func TestNodeRuntimeRemovalFollowsALinkedUnit(t *testing.T) {
 
 func TestNodeRuntimeRemovalWithoutUnitDirectory(t *testing.T) {
 	home, _ := nodeRuntimeInstalled(t)
-	if file, err := userServiceOnManagedNode(home); err != nil || file != "" {
+	if file, err := userServiceOnManagedNode(context.Background(), home, nil); err != nil || file != "" {
 		t.Fatalf("userServiceOnManagedNode = %q, %v; want nothing", file, err)
+	}
+}
+
+// installerOpenClawUnit is ops/openclaw-gateway.service, which the Agent
+// installer writes, disabled, on every Linux machine.
+func installerOpenClawUnit(t *testing.T) string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join("..", "..", "ops", "openclaw-gateway.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "%h/.local/share/clawctl/node-runtime/current/bin/node") ||
+		!isManagedOpenClawUnit(body) {
+		t.Fatalf("ops/openclaw-gateway.service no longer looks like the installer's unit:\n%s", body)
+	}
+	return string(body)
+}
+
+// unitStateSystemctl answers `systemctl --user is-active` and `is-enabled`
+// with fixed words, and exits non-zero for anything but active and enabled,
+// as the real one does.
+func unitStateSystemctl(active, enabled string, calls *[]string) execSystemctlFunc {
+	return func(_ context.Context, args ...string) (string, string, error) {
+		*calls = append(*calls, strings.Join(args, " "))
+		if len(args) != 3 || args[0] != "--user" || args[2] != openClawUnit {
+			return "", "unexpected call", errors.New("exit status 1")
+		}
+		answer := ""
+		switch args[1] {
+		case "is-active":
+			answer = active
+		case "is-enabled":
+			answer = enabled
+		}
+		if answer == "" {
+			return "", "Failed to connect to bus", errors.New("exit status 1")
+		}
+		if answer == "active" || answer == "enabled" {
+			return answer + "\n", "", nil
+		}
+		return answer + "\n", "", errors.New("exit status 3")
+	}
+}
+
+func TestNodeRuntimeRemovalPassesOverTheInstallersStoppedOpenClawUnit(t *testing.T) {
+	home, root := nodeRuntimeInstalled(t)
+	unit := filepath.Join(home, ".config", "systemd", "user", openClawUnit)
+	writeUnitFile(t, unit, installerOpenClawUnit(t))
+	var calls []string
+	exec := packageRemovalExecutor{home: home, targetOS: "linux",
+		systemctl: unitStateSystemctl("inactive", "disabled", &calls)}
+	got, err := exec.Run(context.Background(), removalJob(nodeRuntimeRemovalSpec, "node-runtime", "node-runtime"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(got) != 1 || !got[0].Passed {
+		t.Fatalf("evidence = %+v", got)
+	}
+	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Node runtime folder still exists: %v", err)
+	}
+	if _, err := os.Stat(unit); err != nil {
+		t.Fatalf("the installer's unit was touched: %v", err)
+	}
+	want := []string{"--user is-active " + openClawUnit, "--user is-enabled " + openClawUnit}
+	if strings.Join(calls, "|") != strings.Join(want, "|") {
+		t.Fatalf("systemctl calls = %q, want %q", calls, want)
+	}
+}
+
+func TestNodeRuntimeRemovalKeepsTheRuntimeForTheOpenClawUnitInUse(t *testing.T) {
+	for name, tc := range map[string]struct {
+		active, enabled, body string
+		dropIn                bool
+	}{
+		"installer's unit running":          {active: "active", enabled: "enabled"},
+		"installer's unit enabled, stopped": {active: "inactive", enabled: "enabled"},
+		"installer's unit starting":         {active: "activating", enabled: "disabled"},
+		"systemd cannot be asked":           {},
+		"installer's unit stopped, drop-in": {active: "inactive", enabled: "disabled", dropIn: true},
+		"user's own unit on AI-Intune's Node": {active: "inactive", enabled: "disabled",
+			body: "[Service]\nExecStart=%h/.local/share/clawctl/node-runtime/current/bin/node /srv/gw.js\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, root := nodeRuntimeInstalled(t)
+			units := filepath.Join(home, ".config", "systemd", "user")
+			body := tc.body
+			if body == "" {
+				body = installerOpenClawUnit(t)
+			}
+			file := filepath.Join(units, openClawUnit)
+			writeUnitFile(t, file, body)
+			if tc.dropIn {
+				file = filepath.Join(units, openClawUnit+".d", openClawDropIn)
+				writeUnitFile(t, file, "[Service]\nExecStart=\nExecStart="+root+
+					"/current/bin/node /x/index.js gateway --port 18789\n")
+			}
+			var calls []string
+			exec := packageRemovalExecutor{home: home, targetOS: "linux",
+				systemctl: unitStateSystemctl(tc.active, tc.enabled, &calls)}
+			got, err := exec.Run(context.Background(), removalJob(nodeRuntimeRemovalSpec, "node-runtime", "node-runtime"))
+			var reject *rejectError
+			if !errors.As(err, &reject) || reject.Code != deploy.PreconditionFailed || got != nil {
+				t.Fatalf("Run = %+v, %v; want a precondition refusal", got, err)
+			}
+			if !strings.Contains(reject.Detail, openClawUnit+" still runs on AI-Intune's Node runtime ("+file+")") {
+				t.Fatalf("detail %q does not name %s", reject.Detail, file)
+			}
+			if _, err := os.Stat(filepath.Join(root, "current", "bin", "node")); err != nil {
+				t.Fatalf("Node runtime was touched: %v", err)
+			}
+		})
 	}
 }
