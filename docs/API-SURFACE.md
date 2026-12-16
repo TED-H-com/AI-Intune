@@ -639,7 +639,8 @@ cancels one scheduled job only while it is `not_started` and has never been
 claimed (no lease); the job becomes `rejected` with an audit row
 (`schedule-job-cancel`). It returns `{"job_id","schedule_id","machine_id","state","replayed"}`;
 an unknown job is `404 SCHEDULE_JOB_NOT_FOUND`, a claimed or finished job is
-`412 PRECONDITION_FAILED`. Every scheduled job also has a claim deadline: one
+`412 PRECONDITION_FAILED`, and the same key with another reason is
+`409 IDEMPOTENCY_CONFLICT`. Every scheduled job also has a claim deadline: one
 cron interval of its schedule plus a two-minute grace after creation. The
 scheduler rejects an unclaimed `not_started` job past that deadline on its next
 tick, with a `schedule-job-cancel` audit row whose reason is

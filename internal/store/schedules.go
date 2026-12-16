@@ -899,6 +899,10 @@ func (s *Store) ScheduleJobCancel(jobID, key string, req ScheduleJobCancelReques
 		if err != nil {
 			a.OK = false
 			a.Detail = "schedule job cancel rejected"
+			var rejection *OperatorRequestError
+			if errors.As(err, &rejection) && rejection.Code == OperatorCodeIdempotencyConflict {
+				a.Detail = idempotencyConflictAudit
+			}
 			_ = s.RecordAudit(a)
 		}
 	}()
@@ -922,7 +926,7 @@ func (s *Store) ScheduleJobCancel(jobID, key string, req ScheduleJobCancelReques
 	e := tx.QueryRow(`SELECT operation,request_digest,COALESCE(response_json,'') FROM operator_idempotency WHERE idempotency_key=?`, key).Scan(&op, &digest, &raw)
 	if e == nil {
 		if op != string(AuditScheduleJobCancel) || digest != requestDigest {
-			return out, scriptBad("idempotency conflict")
+			return out, operatorError(OperatorCodeIdempotencyConflict, idempotencyConflictDetail)
 		}
 		if err = json.Unmarshal([]byte(raw), &out); err != nil {
 			return
@@ -949,7 +953,7 @@ func (s *Store) ScheduleJobCancel(jobID, key string, req ScheduleJobCancelReques
 		return out, e
 	}
 	if state != string(deploy.NotStarted) || (lease.Valid && lease.String != "") {
-		return out, operatorError("PRECONDITION_FAILED", "only an unclaimed not_started scheduled job can be cancelled; state is "+state)
+		return out, operatorError(OperatorCodePreconditionFailed, "only an unclaimed not_started scheduled job can be cancelled; state is "+state)
 	}
 	res, e := tx.Exec(`UPDATE jobs SET state=?,terminal_at=?,lease_token=NULL,lease_expires_at=NULL WHERE job_id=? AND state=? AND lease_token IS NULL`, deploy.Rejected, fmtTime(now), jobID, deploy.NotStarted)
 	if e != nil {
@@ -958,7 +962,7 @@ func (s *Store) ScheduleJobCancel(jobID, key string, req ScheduleJobCancelReques
 	if n, e := res.RowsAffected(); e != nil {
 		return out, e
 	} else if n != 1 {
-		return out, operatorError("REVISION_CONFLICT", "scheduled job changed during cancel")
+		return out, operatorError(OperatorCodeRevisionConflict, "scheduled job changed during cancel")
 	}
 	out = ScheduleJobCancelResponse{JobID: jobID, ScheduleID: scheduleID, MachineID: machineID, State: string(deploy.Rejected)}
 	if _, err = tx.Exec(`INSERT INTO operator_idempotency (idempotency_key,operation,request_digest,outcome,response_json,created_at) VALUES (?,?,?,'ok',?,?)`, key, string(AuditScheduleJobCancel), requestDigest, string(mustScriptJSON(out)), fmtTime(now)); err != nil {
