@@ -542,3 +542,38 @@ func TestHermesRemovalSaysItsDataStays(t *testing.T) {
 		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
 	}
 }
+
+// A Mac removes the AI CLIs the same way Linux does; a Windows PC is refused
+// with the systems named as people write them, in both languages.
+func TestAICLIRemovalOnAMacAndRefusedOnWindows(t *testing.T) {
+	s, st := newServer(t)
+	mac := removableMachine(t, st, "removal-mac")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='macOS 15.2' WHERE machine_id=?`, mac); err != nil {
+		t.Fatal(err)
+	}
+	panel := managedAppsPanel(getInLanguage(t, s, "/machines/"+mac, "en"))
+	if !strings.Contains(panel, `action="/apps/packages/claude-code/removal-preview"`) {
+		t.Fatalf("Mac panel offers no removal:\n%s", panel)
+	}
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {mac}, "reason": {"tidy up"}}
+	body := postFormInLanguage(t, s, "/apps/packages/claude-code/removal-preview", form, "en").Body.String()
+	if !strings.Contains(body, "1 to remove, 0 already gone, 0 not changed") ||
+		!strings.Contains(body, `action="/apps/packages/claude-code/removals"`) {
+		t.Fatalf("Mac review:\n%s", body)
+	}
+
+	windows := removableMachine(t, st, "removal-windows")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='Microsoft Windows 11 Pro' WHERE machine_id=?`, windows); err != nil {
+		t.Fatal(err)
+	}
+	form = url.Values{"scope_type": {"machine"}, "scope_id": {windows}, "reason": {"tidy up"}}
+	for lang, want := range map[string]string{
+		"en":      "Removing Claude Code works on Linux, macOS only; this device runs Windows.",
+		"zh-Hant": "移除 Claude Code 只在 Linux、macOS 上可行；這台跑的是 Windows。",
+	} {
+		body := postFormInLanguage(t, s, "/apps/packages/claude-code/removal-preview", form, lang).Body.String()
+		if !strings.Contains(body, want) || strings.Contains(body, `action="/apps/packages/claude-code/removals"`) {
+			t.Fatalf("[%s] Windows review lacks %q:\n%s", lang, want, body)
+		}
+	}
+}

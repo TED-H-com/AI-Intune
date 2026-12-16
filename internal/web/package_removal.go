@@ -148,11 +148,14 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 		}
 		return localized("packages.removal.refusal.unsupported_package", title, removable)
 	case store.PackageRemovalRefusedUnsupportedOS:
-		supported := strings.Join(store.RemovalOS(packageID), ", ")
+		var supported localizedList
+		for _, family := range store.RemovalOS(packageID) {
+			supported = append(supported, osFamilyText(family))
+		}
 		if d.OS == "" {
 			return localized("packages.removal.refusal.unknown_os", title, supported)
 		}
-		return localized("packages.removal.refusal.unsupported_os", title, supported, d.OS)
+		return localized("packages.removal.refusal.unsupported_os", title, supported, osFamilyText(d.OS))
 	case store.PackageRemovalRefusedNoCheckin:
 		return localized("packages.removal.refusal.no_checkin")
 	case store.PackageRemovalRefusedJobsDisabled:
@@ -184,6 +187,20 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 		return localized("packages.removal.refusal.own_service", title, d.Path, title, d.OwnReason, title)
 	}
 	return localized("packages.removal.refusal.other", d.Detail)
+}
+
+// osFamilyText names an operating system family (linux, darwin, windows) as
+// people write it; a family the console does not know stays as reported.
+func osFamilyText(family string) any {
+	switch family {
+	case "linux":
+		return localized("apps.os.linux")
+	case "darwin":
+		return localized("apps.os.darwin")
+	case "windows":
+		return localized("apps.os.windows")
+	}
+	return family
 }
 
 // openClawHandBackSentence says what handing OpenClaw back to the user's own

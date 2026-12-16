@@ -182,7 +182,7 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 	t.Run("unsupported package or system", func(t *testing.T) {
 		home := t.TempDir()
 		installFixture(t, home, "claude-code")
-		for _, c := range []struct{ id, goos string }{{"hermes-agent", "darwin"}, {"openclaw", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
+		for _, c := range []struct{ id, goos string }{{"hermes-agent", "darwin"}, {"openclaw", "darwin"}, {"node-runtime", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "windows"}} {
 			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) || !errors.Is(err, ErrNothingDeleted) {
 				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable, deleting nothing", c.id, c.goos, err)
 			}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -72,7 +73,7 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 		"unknown field":     removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux","path":"/"}`, "codex", "codex"),
 		"wrong version":     removalJob(`{"kind":"package-removal","schema_version":2,"package_id":"codex","target_os":"linux"}`, "codex", "codex"),
 		"resource mismatch": removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux"}`, "grok", "grok"),
-		"other system":      removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"darwin"}`, "codex", "codex"),
+		"other system":      removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"windows"}`, "codex", "codex"),
 		"unknown package":   removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"vim","target_os":"linux"}`, "vim", "vim"),
 		"trailing document": removalJob(`{"kind":"package-removal","schema_version":1,"package_id":"codex","target_os":"linux"}{}`, "codex", "codex"),
 	} {
@@ -82,7 +83,7 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 			t.Errorf("%s: err = %v; want a precondition rejection", name, err)
 		}
 	}
-	// Every package is removable on Linux; none is anywhere else yet.
+	// Every package is removable on Linux; on macOS only the AI CLIs are.
 	darwin := packageRemovalExecutor{home: t.TempDir(), targetOS: "darwin"}
 	_, err := darwin.Run(context.Background(), removalJob(
 		`{"kind":"package-removal","schema_version":1,"package_id":"hermes-agent","target_os":"darwin"}`, "hermes-agent", "hermes-agent"))
@@ -131,12 +132,59 @@ func TestPackageRemovalRejectsAFolderItDidNotMakeWithoutDeletingIt(t *testing.T)
 }
 
 func TestPackageRemovalAdvertisedOnlyWhereSupported(t *testing.T) {
-	if !packageRemovalAdvertised("linux") {
-		t.Fatal("Linux Agent does not advertise package removal")
+	for _, goos := range []string{"linux", "darwin"} {
+		if !packageRemovalAdvertised(goos) {
+			t.Fatalf("%s Agent does not advertise package removal", goos)
+		}
 	}
-	for _, goos := range []string{"darwin", "windows"} {
-		if packageRemovalAdvertised(goos) {
-			t.Fatalf("%s Agent advertises package removal it cannot do", goos)
+	if packageRemovalAdvertised("windows") {
+		t.Fatal("Windows Agent advertises package removal it cannot do")
+	}
+}
+
+// A Mac removes the AI CLIs AI-Intune installed the same way Linux does:
+// the managed root goes and the sign-in state beside it stays. The services
+// (BAT Server, OpenClaw, Hermes) and the Node runtime stay Linux only.
+func TestPackageRemovalExecutorRemovesAICLIsOnMacOS(t *testing.T) {
+	for _, id := range []string{"claude-code", "codex", "grok", "antigravity"} {
+		t.Run(id, func(t *testing.T) {
+			home := t.TempDir()
+			root := managedinstall.Root(home, id)
+			release := filepath.Join(root, "releases", "1.2.3")
+			if err := os.MkdirAll(filepath.Join(release, "bin"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(release, managedinstall.ArtifactMarker), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Antigravity seals its bin directory read-only.
+			if err := os.Chmod(filepath.Join(release, "bin"), 0o555); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(release, filepath.Join(root, "current")); err != nil {
+				t.Fatal(err)
+			}
+			signIn := filepath.Join(home, ".config", id)
+			if err := os.MkdirAll(signIn, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			exec := packageRemovalExecutor{home: home, targetOS: "darwin"}
+			got, err := exec.Run(context.Background(), removalJob(
+				`{"kind":"package-removal","schema_version":1,"package_id":"`+id+`","target_os":"darwin"}`, id, id))
+			if err != nil || len(got) != 1 || !got[0].Passed {
+				t.Fatalf("evidence = %+v, %v; want one passed verification", got, err)
+			}
+			if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("managed root still there: %v", err)
+			}
+			if _, err := os.Stat(signIn); err != nil {
+				t.Fatalf("sign-in state beside the managed root went too: %v", err)
+			}
+		})
+	}
+	for _, id := range []string{"node-runtime", "openclaw", "hermes-agent", "bat-server"} {
+		if agentadapter.RemovalSupported(id, "darwin") {
+			t.Errorf("%s is removable on macOS; its removal still needs systemd", id)
 		}
 	}
 }
