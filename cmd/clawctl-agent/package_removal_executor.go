@@ -65,6 +65,9 @@ type packageRemovalExecutor struct {
 	// windowsStartup lists the registry Run values and scheduled tasks read
 	// before the Node runtime is removed on Windows. Nil reads the real ones.
 	windowsStartup func(context.Context) ([]startupEntry, error)
+	// runningPrograms lists running processes and their program files,
+	// read before anything is deleted on Windows. Nil reads the real ones.
+	runningPrograms func() ([]runningProgram, error)
 }
 
 func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
@@ -99,6 +102,19 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 		}
 		if detail != "" {
 			return nil, rejectPrecondition(detail)
+		}
+	}
+	if spec.TargetOS == "windows" {
+		list := e.runningPrograms
+		if list == nil {
+			list = listRunningPrograms
+		}
+		programs, err := list()
+		if err != nil {
+			return nil, rejectPrecondition(nothingDeletedDetail(spec.PackageID, err))
+		}
+		if found := runningFromFolder(programs, longPath(root)); len(found) > 0 {
+			return nil, rejectPrecondition(runningProgramsDetail(removalTitle(spec.PackageID), found))
 		}
 	}
 	if spec.PackageID == agentadapter.ExecutorKindBATServer {
@@ -219,12 +235,16 @@ func removalHasServiceStep(packageID string) bool {
 }
 
 func nothingDeletedDetail(packageID string, err error) string {
-	title := packageID
-	if contract, ok := agentadapter.ContractForPackage(packageID); ok {
-		title = contract.Title
-	}
-	return strings.TrimSuffix(truncateRemovalDetail(err.Error()), ".") + ". " + title +
+	return strings.TrimSuffix(truncateRemovalDetail(err.Error()), ".") + ". " + removalTitle(packageID) +
 		" was not removed, and nothing was deleted."
+}
+
+// removalTitle is the package's name as the console shows it.
+func removalTitle(packageID string) string {
+	if contract, ok := agentadapter.ContractForPackage(packageID); ok {
+		return contract.Title
+	}
+	return packageID
 }
 
 func truncateRemovalDetail(detail string) string {
