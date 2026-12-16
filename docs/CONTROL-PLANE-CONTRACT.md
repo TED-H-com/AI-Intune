@@ -489,8 +489,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-411 operations (34 non-operator + 377 operator; 177 operator JSON + 200 HTML/BFF/CSV/download), and the exact auth tally is
-`view=145`/`operate=42`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+412 operations (34 non-operator + 378 operator; 178 operator JSON + 200 HTML/BFF/CSV/download), and the exact auth tally is
+`view=146`/`operate=42`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -864,6 +864,13 @@ on its own and carries `available`. A failed read marks that section unavailable
 200, so one broken query does not hide the other two. The dashboard shows the same "could not be read" panel instead of leaving the section
 out, and the CLI prints it and exits non-zero. ⚠ The first two sections report problems only. An empty list means none was found in the
 window; it is not proof that the evidence is healthy, and no surface words it as "all clear".
+
+The installed OpenClaw versions are served by `GET /v1/operator/openclaw-installs` and `clawctl-hub openclaw-installs`, which share
+`operator.Service.OpenClawInstalls` with the console's Apps > OpenClaw page. Each active machine gets one item: `reported` with whether the
+`openclaw-gateway` user unit was found, the version, the Node version and whether OpenClaw runs from the release folder AI-Intune manages; `not_measured` when the Agent sends
+OpenClaw evidence without the install facts; or `no_report` when it never sent any. Version and Node strings that fail the deployment
+identifier rule, and paths that are relative or carry control characters, come back as null or `unknown`, so Agent text is never shown
+as a fact. The read also names each machine's last OpenClaw job that succeeded, so a version is never the only proof of an install.
 
 ### 5.1 UI coverage rules
 

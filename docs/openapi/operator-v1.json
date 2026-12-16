@@ -7606,6 +7606,166 @@
         ],
         "type": "object"
       },
+      "OpenClawInstallRecord": {
+        "properties": {
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "gateway_unit_found": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "last_succeeded_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenClawSucceededJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "measured_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "node_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "channel",
+          "state",
+          "gateway_unit_found",
+          "version",
+          "release",
+          "node_version",
+          "measured_at",
+          "received_at",
+          "last_succeeded_job"
+        ],
+        "type": "object"
+      },
+      "OpenClawInstallsResult": {
+        "properties": {
+          "active_machines": {
+            "type": "integer"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenClawInstallRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "managed_releases": {
+            "type": "integer"
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "version_known": {
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/OpenClawVersionCount"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "evaluated_at",
+          "active_machines",
+          "version_known",
+          "managed_releases",
+          "versions",
+          "items"
+        ],
+        "type": "object"
+      },
+      "OpenClawSucceededJob": {
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "finished_at"
+        ],
+        "type": "object"
+      },
+      "OpenClawVersionCount": {
+        "properties": {
+          "machines": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "machines"
+        ],
+        "type": "object"
+      },
       "OperatorAgentCredentialPreview": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -21806,6 +21966,42 @@
         "x-clawctl-service-token": "allowed"
       }
     },
+    "/v1/operator/openclaw-installs": {
+      "get": {
+        "description": "The latest OpenClaw observation of every machine that is not retired, the same read as the console's Apps > OpenClaw page: the version, whether the gateway runs a release AI-Intune installed (release ai_intune, other or unknown), the Node version, the channel and the newest OpenClaw job that succeeded, plus how many machines run each version. state is reported, not_measured (the Agent sent an observation without the OpenClaw install) or no_report. Text the Agent reported that is empty, too long or holds control characters comes back as null.",
+        "operationId": "listOpenclawInstallOfEachMachine",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenClawInstallsResult"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List the OpenClaw install of each machine",
+        "tags": [
+          "openclaw-installs"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
     "/v1/operator/packages/{id}/removal-preview": {
       "post": {
         "description": "scope_type is machine or channel. Each device shows remove, already_absent or refused, with the reason. Only the copy under AI-Intune's own install root is ever removed.",
@@ -24162,6 +24358,9 @@
     },
     {
       "name": "openapi"
+    },
+    {
+      "name": "openclaw-installs"
     },
     {
       "name": "packages"
