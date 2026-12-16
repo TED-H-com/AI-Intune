@@ -272,8 +272,11 @@ func TestNodeRuntimeRemovalNamesAUsersOwnNode(t *testing.T) {
 			ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
 				Present: true, Current: "22.22.3", Releases: 1}}}
 		if nodePath != "" {
+			// The gateway runs: the installer's stopped unit alone does not
+			// keep the runtime.
 			batch.OpenClaw = model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
-				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789"}}
+				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789",
+				MainPID: 4242, RunningDir: "/x", RunningDirExists: true}}
 		}
 		if err := st.RecordObservation(id, batch, at); err != nil {
 			t.Fatal(err)
