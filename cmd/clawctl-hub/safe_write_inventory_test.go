@@ -543,6 +543,7 @@ var safeWriteExempt = map[string]string{
 	"POST /account/service-tokens/routes":              "fresh password and single-use code per submit; the routes revision the page showed refuses a stale edit",
 	"POST /account/service-tokens/revoke":              "fresh password and single-use code per submit; revoke is one-way, a repeat leaves the chain revoked",
 	"POST /account/users/create":                       "fresh password, plus code when MFA is on, per submit; typed username, a taken name is refused",
+	"POST /account/users/role":                         "fresh password, plus code when MFA is on, per submit; typed username and role, a repeat answers no change",
 	"POST /account/users/disable":                      "fresh password, plus code when MFA is on, per submit; typed username, last-admin rule re-checked; a repeat is no change",
 	"POST /account/users/enable":                       "fresh password, plus code when MFA is on, per submit; typed username, a repeat answers no change",
 	"POST /account/users/email":                        "fresh password, plus code when MFA is on, per submit; typed username and whole new value, no page state",

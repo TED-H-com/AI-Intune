@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 408 production operations
+## Baseline of 409 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 374 operator
-operations. Of the operator operations, 176 are operator JSON and 198 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=143`, `operate=42` and `admin=189`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 408-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 34 non-operator operations and 375 operator
+operations. Of the operator operations, 176 are operator JSON and 199 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=143`, `operate=42` and `admin=190`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 409-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (374)
+### Operator HTML/BFF and JSON (375)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -510,6 +510,7 @@ domain service is in `internal/operator/`.
 | 406 | `POST /v1/operator/machines/{id}/collect-diagnostics-jobs` | JSON | Yes | `operate`; fresh `201` / replay `200`; atomic desired state, job, idempotency receipt and audit, returns Location/ETag |
 | 407 | `GET /v1/operator/jobs/{id}/diagnostics` | JSON | Read | `view`, not open to service tokens; the job, device and state, `received`, the Hub `received_at` and the redacted bundle, or `received=false` and a null bundle until it arrives; any other kind of job is `404 JOB_NOT_FOUND` |
 | 408 | `GET /tenant/api` | HTML | Read | `view`; the operator API reference built from the embedded OpenAPI document the Hub serves at `GET /v1/operator/openapi.json`: base address, sign-in and service tokens, the preview and apply rule, errors, and every operation by tag with its method, path, summary, permission and service-token rule; a query string is a 400 |
+| 409 | `POST /account/users/role` | HTML | Mutation | `admin`; active local session only; password and current TOTP for mutations; you cannot change your own role, and the last active admin keeps the admin role |
 
 ## Workload / submenu parity matrix
 
