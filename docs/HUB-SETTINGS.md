@@ -118,3 +118,5 @@ the hosts in `NO_PROXY` directly. Package sources are all HTTPS, so
 `HTTP_PROXY` does not apply to them. The Hub reads these variables at startup,
 and no request can choose a proxy. The fetch keeps its host, TLS, size and
 digest checks through the proxy ([APP-CATALOG.md](APP-CATALOG.md#outbound-proxy)).
+[NETWORK-REQUIREMENTS.md](NETWORK-REQUIREMENTS.md) lists every host the Hub and
+the Agent connect to.
