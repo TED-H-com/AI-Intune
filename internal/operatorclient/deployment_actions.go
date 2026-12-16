@@ -60,6 +60,12 @@ func (c *Client) PreviewDeploymentContinue(ctx context.Context, deploymentID str
 	return c.previewDeploymentAction(ctx, deploymentID, "continue", "continuation-preview")
 }
 
+// PreviewDeploymentSkipFailedBatch previews opening the next batch past a
+// batch whose jobs failed. Plain Continue refuses that case on purpose.
+func (c *Client) PreviewDeploymentSkipFailedBatch(ctx context.Context, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
+	return c.previewDeploymentAction(ctx, deploymentID, "skip_failed_batch", "skip-failed-batch-preview")
+}
+
 func (c *Client) PreviewDeploymentRetry(ctx context.Context, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 	return c.previewDeploymentAction(ctx, deploymentID, "retry", "retry-preview")
 }
@@ -83,6 +89,18 @@ func (c *Client) ContinueDeployment(ctx context.Context, deploymentID, idempoten
 		return operator.DeploymentMutationResult{}, err
 	}
 	return c.applyDeploymentAction(ctx, deploymentID, "continue", path, idempotencyKey, body, http.StatusOK)
+}
+
+// SkipFailedBatchDeployment applies a skip preview. It takes the continue
+// request body; the Hub also requires a non-empty reason.
+func (c *Client) SkipFailedBatchDeployment(ctx context.Context, deploymentID, idempotencyKey string,
+	body DeploymentContinueRequest,
+) (operator.DeploymentMutationResult, error) {
+	path, err := deploymentActionPath(deploymentID, "skip-failed-batches")
+	if err != nil {
+		return operator.DeploymentMutationResult{}, err
+	}
+	return c.applyDeploymentAction(ctx, deploymentID, "skip_failed_batch", path, idempotencyKey, body, http.StatusOK)
 }
 
 func (c *Client) RetryDeployment(ctx context.Context, deploymentID, idempotencyKey string,
@@ -216,12 +234,15 @@ func validateDeploymentActionApplyRequest(deploymentID, action string, body any)
 		}
 		return validateDeploymentActionCommonApply(request.PreviewDigest, request.Reason)
 	case DeploymentContinueRequest:
-		if action != "continue" {
+		if action != "continue" && action != "skip_failed_batch" {
 			return errors.New("operator client: deployment continue request routed to the wrong action")
 		}
 		if err := validateDeploymentExistingActionRequest(deploymentID, request.PreviewDigest,
 			request.ExpectedControlRevision, request.ExpectedOpenedBatch, request.Reason); err != nil {
 			return err
+		}
+		if action == "skip_failed_batch" && request.Reason == "" {
+			return errors.New("operator client: skipping a failed batch requires a reason")
 		}
 		return validateDeploymentActionChannel(request.ConfirmChannel)
 	case DeploymentRetryRequest:
@@ -314,7 +335,7 @@ func validateDeploymentActionHeaders(header http.Header, replayAllowed bool) err
 func validateDeploymentActionPreviewResult(result operator.DeploymentActionPreviewResult,
 	deploymentID, action string,
 ) error {
-	if action != "continue" && action != "retry" && action != "abandon" {
+	if action != "continue" && action != "skip_failed_batch" && action != "retry" && action != "abandon" {
 		return errors.New("operator client: invalid deployment action preview selector")
 	}
 	if result.SchemaVersion != operator.DeploymentActionSchemaVersion ||
@@ -348,7 +369,8 @@ func validateDeploymentActionPreviewResult(result operator.DeploymentActionPrevi
 		return errors.New("operator client: deployment action summary undercounts terminal failures")
 	}
 	wantOutcome := map[string]string{
-		"retry": "create_retry_attempt", "abandon": "finish_without_unopened_batches",
+		"skip_failed_batch": "open_next_batch",
+		"retry":             "create_retry_attempt", "abandon": "finish_without_unopened_batches",
 	}[action]
 	if action == "continue" {
 		wantOutcome = "open_next_batch"
@@ -357,7 +379,9 @@ func validateDeploymentActionPreviewResult(result operator.DeploymentActionPrevi
 		}
 	}
 	allowedBlockers := deploymentActionContinueBlockers
-	if action == "retry" {
+	if action == "skip_failed_batch" {
+		allowedBlockers = deploymentActionSkipFailedBatchBlockers
+	} else if action == "retry" {
 		allowedBlockers = deploymentActionRetryBlockers
 	} else if action == "abandon" {
 		allowedBlockers = deploymentActionAbandonBlockers
@@ -413,7 +437,7 @@ func validateDeploymentActionPreviewResult(result operator.DeploymentActionPrevi
 			return errors.New("operator client: terminal failure state evidence contradicts deployment summary")
 		}
 	}
-	if action == "continue" {
+	if action == "continue" || action == "skip_failed_batch" {
 		for _, target := range result.Targets {
 			if target.BatchNo != result.Deployment.OpenedBatch+1 || target.JobID != nil || target.JobState != nil ||
 				target.ExcludedReason != nil || seenFailures[target.MachineID] {
@@ -491,6 +515,16 @@ var deploymentActionContinueBlockers = map[string]int{
 	"material_unavailable":                9, "material_identity_changed": 9,
 }
 
+// Skip shares Continue's checks in the Hub's order, with
+// opened_batch_not_failed in place of failed_batch_requires_explicit_skip.
+var deploymentActionSkipFailedBatchBlockers = map[string]int{
+	"deployment_not_paused": 0, "nonterminal_jobs": 1, "no_opened_batch": 2,
+	"next_batch_empty": 3, "opened_batch_not_failed": 4, "invalid_material": 5,
+	"stable_promotion_locked": 6, "active_resource_deployment": 7,
+	"control_revision_exhausted": 8,
+	"material_unavailable":       9, "material_identity_changed": 9,
+}
+
 var deploymentActionRetryBlockers = map[string]int{
 	"deployment_not_retryable": 0, "nonterminal_jobs": 1, "no_terminal_failure_targets": 2,
 	"no_opened_batch": 3, "invalid_material": 4, "stable_promotion_locked": 5,
@@ -535,6 +569,25 @@ func validateDeploymentActionPreviewVisibleBlockers(result operator.DeploymentAc
 				expected bool
 			}{"invalid_material", item.OpenedBatch < item.TotalBatches && item.Material.Status != operator.DeploymentMaterialRecorded},
 		)
+	case "skip_failed_batch":
+		checks = append(checks,
+			struct {
+				blocker  string
+				expected bool
+			}{"deployment_not_paused", item.State != store.DeploymentPaused},
+			struct {
+				blocker  string
+				expected bool
+			}{"no_opened_batch", item.OpenedBatch == 0},
+			struct {
+				blocker  string
+				expected bool
+			}{"next_batch_empty", item.OpenedBatch >= item.TotalBatches || eligibility.AffectedTargets == 0},
+			struct {
+				blocker  string
+				expected bool
+			}{"invalid_material", item.OpenedBatch < item.TotalBatches && item.Material.Status != operator.DeploymentMaterialRecorded},
+		)
 	case "retry":
 		checks = append(checks,
 			struct {
@@ -569,8 +622,9 @@ func validateDeploymentActionPreviewVisibleBlockers(result operator.DeploymentAc
 }
 
 func validateDeploymentActionPreviewMaterial(result operator.DeploymentActionPreviewResult) error {
+	opensBatch := result.Action == "continue" || result.Action == "skip_failed_batch"
 	requiresMaterial := result.Action == "retry" ||
-		(result.Action == "continue" && result.Deployment.OpenedBatch < result.Deployment.TotalBatches)
+		(opensBatch && result.Deployment.OpenedBatch < result.Deployment.TotalBatches)
 	invalid := deploymentHasBlocker(result.Eligibility, "invalid_material")
 	unavailable := deploymentHasBlocker(result.Eligibility, "material_unavailable")
 	identityChanged := deploymentHasBlocker(result.Eligibility, "material_identity_changed")
@@ -591,7 +645,7 @@ func validateDeploymentActionPreviewMaterial(result operator.DeploymentActionPre
 		// that the stored first-job template names different bytes. That is a
 		// canonical fail-closed preview: keep the verified artifact evidence for
 		// the operator, but carry material_identity_changed and refuse Apply.
-		if invalid || unavailable || (identityChanged && result.Action != "continue") {
+		if invalid || unavailable || (identityChanged && !opensBatch) {
 			return errors.New("operator client: resolved deployment material still carries a material blocker")
 		}
 		if err := validateDeploymentActionArtifact(*result.Artifact, result.Deployment.Material); err != nil {
@@ -685,7 +739,7 @@ func deploymentActionClientPreviewDigest(result operator.DeploymentActionPreview
 func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 	requestDeploymentID, action string, body any,
 ) error {
-	if action != "create" && action != "continue" && action != "retry" && action != "abandon" {
+	if action != "create" && action != "continue" && action != "skip_failed_batch" && action != "retry" && action != "abandon" {
 		return errors.New("operator client: invalid deployment mutation selector")
 	}
 	if result.SchemaVersion != operator.DeploymentActionSchemaVersion || result.Action != action ||
@@ -734,7 +788,7 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 		wantDigest = typed.PreviewDigest
 		confirmChannel = typed.Channel
 	case DeploymentContinueRequest:
-		if action != "continue" {
+		if action != "continue" && action != "skip_failed_batch" {
 			return errors.New("operator client: deployment mutation body/action mismatch")
 		}
 		wantDigest = typed.PreviewDigest
@@ -762,7 +816,7 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 	if confirmChannel != "" && result.Channel != confirmChannel {
 		return errors.New("operator client: deployment mutation channel differs from confirmation")
 	}
-	if (action == "continue" || action == "abandon") && result.DeploymentID != requestDeploymentID {
+	if (action == "continue" || action == "skip_failed_batch" || action == "abandon") && result.DeploymentID != requestDeploymentID {
 		return errors.New("operator client: deployment mutation target mismatch")
 	}
 
@@ -795,6 +849,14 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 			}
 		default:
 			return errors.New("operator client: continue mutation opened_batch is incoherent")
+		}
+	case "skip_failed_batch":
+		// Skip only ever opens the next batch; the Hub refuses it when there is none.
+		if expectedControlRevision == nil || expectedOpenedBatch == nil ||
+			result.ControlRevision != *expectedControlRevision+1 || result.PausedAt != nil ||
+			result.OpenedBatch != *expectedOpenedBatch+1 || result.State != store.DeploymentRunning ||
+			result.FinishedAt != nil || len(result.Jobs) == 0 {
+			return errors.New("operator client: skip failed batch mutation is incoherent")
 		}
 	case "abandon":
 		if expectedControlRevision == nil || expectedOpenedBatch == nil ||

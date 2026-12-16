@@ -78,7 +78,7 @@ func deploymentActionTestPreview(action string) operator.DeploymentActionPreview
 	}
 	artifact := deploymentClientTestPreview().Artifact
 	switch action {
-	case "continue":
+	case "continue", "skip_failed_batch":
 		result.Eligibility = operator.DeploymentActionEligibility{
 			Eligible: true, Outcome: "open_next_batch", AffectedTargets: 1, Blockers: []string{},
 		}
@@ -150,9 +150,10 @@ func deploymentActionTestMutation(action string, body any) operator.DeploymentMu
 
 func TestDeploymentActionClientAcceptsCanonicalPreviews(t *testing.T) {
 	previews := map[string]operator.DeploymentActionPreviewResult{
-		"/v1/operator/deployments/deployment-1/continuation-preview": deploymentActionTestPreview("continue"),
-		"/v1/operator/deployments/deployment-1/retry-preview":        deploymentActionTestPreview("retry"),
-		"/v1/operator/deployments/deployment-1/abandonment-preview":  deploymentActionTestPreview("abandon"),
+		"/v1/operator/deployments/deployment-1/continuation-preview":      deploymentActionTestPreview("continue"),
+		"/v1/operator/deployments/deployment-1/skip-failed-batch-preview": deploymentActionTestPreview("skip_failed_batch"),
+		"/v1/operator/deployments/deployment-1/retry-preview":             deploymentActionTestPreview("retry"),
+		"/v1/operator/deployments/deployment-1/abandonment-preview":       deploymentActionTestPreview("abandon"),
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		preview, ok := previews[r.URL.Path]
@@ -174,6 +175,11 @@ func TestDeploymentActionClientAcceptsCanonicalPreviews(t *testing.T) {
 	if err != nil || continuePreview.Action != "continue" || continuePreview.Artifact == nil {
 		t.Fatalf("continue preview=%+v err=%v", continuePreview, err)
 	}
+	skipPreview, err := client.PreviewDeploymentSkipFailedBatch(t.Context(), "deployment-1")
+	if err != nil || skipPreview.Action != "skip_failed_batch" || skipPreview.Artifact == nil ||
+		len(skipPreview.Targets) != 1 || skipPreview.Targets[0].BatchNo != 2 {
+		t.Fatalf("skip preview=%+v err=%v", skipPreview, err)
+	}
 	retryPreview, err := client.PreviewDeploymentRetry(t.Context(), "deployment-1")
 	if err != nil || retryPreview.Action != "retry" || len(retryPreview.TerminalFailureTargets) != 1 {
 		t.Fatalf("retry preview=%+v err=%v", retryPreview, err)
@@ -185,7 +191,7 @@ func TestDeploymentActionClientAcceptsCanonicalPreviews(t *testing.T) {
 }
 
 func TestDeploymentActionClientRequiresExhaustedRevisionBlocker(t *testing.T) {
-	for _, action := range []string{"continue", "retry", "abandon"} {
+	for _, action := range []string{"continue", "skip_failed_batch", "retry", "abandon"} {
 		t.Run(action, func(t *testing.T) {
 			result := deploymentActionTestPreview(action)
 			result.Deployment.ControlRevision = store.MaxDeploymentControlRevision
@@ -224,6 +230,10 @@ func TestDeploymentActionClientFreshAndReplayApplyContracts(t *testing.T) {
 			body:        deploymentClientTestJSON(t, deploymentActionTestMutation("continue", continueRequest)),
 			freshStatus: http.StatusOK, key: "deployment-continue-key",
 		},
+		"/v1/operator/deployments/deployment-1/skip-failed-batches": {
+			body:        deploymentClientTestJSON(t, deploymentActionTestMutation("skip_failed_batch", continueRequest)),
+			freshStatus: http.StatusOK, key: "deployment-skip-key",
+		},
 		"/v1/operator/deployments/deployment-1/retries": {
 			body:        deploymentClientTestJSON(t, deploymentActionTestMutation("retry", retryRequest)),
 			freshStatus: http.StatusCreated, key: "deployment-retry-key",
@@ -234,10 +244,11 @@ func TestDeploymentActionClientFreshAndReplayApplyContracts(t *testing.T) {
 		},
 	}
 	wantBodies := map[string]string{
-		"/v1/operator/deployments":                            deploymentClientTestJSON(t, createRequest),
-		"/v1/operator/deployments/deployment-1/continuations": deploymentClientTestJSON(t, continueRequest),
-		"/v1/operator/deployments/deployment-1/retries":       deploymentClientTestJSON(t, retryRequest),
-		"/v1/operator/deployments/deployment-1/abandonments":  deploymentClientTestJSON(t, abandonRequest),
+		"/v1/operator/deployments":                                  deploymentClientTestJSON(t, createRequest),
+		"/v1/operator/deployments/deployment-1/continuations":       deploymentClientTestJSON(t, continueRequest),
+		"/v1/operator/deployments/deployment-1/skip-failed-batches": deploymentClientTestJSON(t, continueRequest),
+		"/v1/operator/deployments/deployment-1/retries":             deploymentClientTestJSON(t, retryRequest),
+		"/v1/operator/deployments/deployment-1/abandonments":        deploymentClientTestJSON(t, abandonRequest),
 	}
 	calls := make(map[string]int)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -279,6 +290,9 @@ func TestDeploymentActionClientFreshAndReplayApplyContracts(t *testing.T) {
 		}},
 		{"continue", func() (operator.DeploymentMutationResult, error) {
 			return client.ContinueDeployment(t.Context(), "deployment-1", "deployment-continue-key", continueRequest)
+		}},
+		{"skip_failed_batch", func() (operator.DeploymentMutationResult, error) {
+			return client.SkipFailedBatchDeployment(t.Context(), "deployment-1", "deployment-skip-key", continueRequest)
 		}},
 		{"retry", func() (operator.DeploymentMutationResult, error) {
 			return client.RetryDeployment(t.Context(), "deployment-1", "deployment-retry-key", retryRequest)
@@ -347,6 +361,8 @@ func TestDeploymentActionClientRejectsInvalidRequestsBeforeNetwork(t *testing.T)
 	negativeRevision.ExpectedControlRevision = deploymentClientTestPtr(int64(-1))
 	badContinueChannel := continueRequest
 	badContinueChannel.ConfirmChannel = "ring-0"
+	skipNoReason := continueRequest
+	skipNoReason.Reason = ""
 	retryRequest := deploymentActionTestRetryRequest()
 	badRetryVersion := retryRequest
 	badRetryVersion.ConfirmVersion = "."
@@ -391,6 +407,18 @@ func TestDeploymentActionClientRejectsInvalidRequestsBeforeNetwork(t *testing.T)
 		}},
 		{"continue channel", func() error {
 			_, err := client.ContinueDeployment(t.Context(), "deployment-1", "key", badContinueChannel)
+			return err
+		}},
+		{"skip without reason", func() error {
+			_, err := client.SkipFailedBatchDeployment(t.Context(), "deployment-1", "key", skipNoReason)
+			return err
+		}},
+		{"skip opened batch", func() error {
+			_, err := client.SkipFailedBatchDeployment(t.Context(), "deployment-1", "key", missingBatch)
+			return err
+		}},
+		{"skip preview route identity", func() error {
+			_, err := client.PreviewDeploymentSkipFailedBatch(t.Context(), "../escape")
 			return err
 		}},
 		{"retry version", func() error {
@@ -501,6 +529,19 @@ func TestDeploymentActionClientRejectsPoisonedPreviews(t *testing.T) {
 			result.Deployment.OpenedBatch = 0
 			result.PreviewDigest = deploymentActionClientPreviewDigest(*result)
 		}},
+		{"skip outcome", "skip_failed_batch", func(result *operator.DeploymentActionPreviewResult) {
+			result.Eligibility.Outcome = "create_retry_attempt"
+			result.PreviewDigest = deploymentActionClientPreviewDigest(*result)
+		}},
+		{"skip target outside next batch", "skip_failed_batch", func(result *operator.DeploymentActionPreviewResult) {
+			result.Targets[0].BatchNo = 1
+			result.PreviewDigest = deploymentActionClientPreviewDigest(*result)
+		}},
+		{"skip continue-only blocker", "skip_failed_batch", func(result *operator.DeploymentActionPreviewResult) {
+			result.Eligibility.Eligible = false
+			result.Eligibility.Blockers = []string{"failed_batch_requires_explicit_skip"}
+			result.PreviewDigest = deploymentActionClientPreviewDigest(*result)
+		}},
 		{"non UTC artifact", "continue", func(result *operator.DeploymentActionPreviewResult) {
 			result.Artifact.FetchedAt = result.Artifact.FetchedAt.In(time.FixedZone("offset", 3600))
 			result.PreviewDigest = deploymentActionClientPreviewDigest(*result)
@@ -539,6 +580,7 @@ func TestDeploymentActionClientRejectsPoisonedMutationResults(t *testing.T) {
 			result.PreviewDigest = "sha256:" + strings.Repeat("c", 64)
 		}},
 		{"noncanonical job state", "retry", "deployment-1", retryRequest, deploymentActionTestMutation("retry", retryRequest), func(result *operator.DeploymentMutationResult) { result.Jobs[0].State = deploy.Running }},
+		{"skip opened leap", "skip_failed_batch", "deployment-1", continueRequest, deploymentActionTestMutation("skip_failed_batch", continueRequest), func(result *operator.DeploymentMutationResult) { result.OpenedBatch++ }},
 		{"duplicate job machine", "continue", "deployment-1", continueRequest, deploymentActionTestMutation("continue", continueRequest), func(result *operator.DeploymentMutationResult) {
 			result.BatchSize = 2
 			second := result.Jobs[0]

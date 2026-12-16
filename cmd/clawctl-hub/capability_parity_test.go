@@ -63,7 +63,6 @@ const (
 	gapCertificate = "certificate monitors have no clawctl-hub command yet; automation uses the operator API"
 	gapSchedule    = "schedules have no clawctl-hub command yet; automation uses clawctl-operator"
 	gapScript      = "ad hoc catalog scripts run through the operator API and clawctl-operator; the console runs the same scripts on a schedule under Schedules"
-	gapSkipBatch   = "clawctl-hub deployment has no skip-failed-batch subcommand yet; the console and the API do"
 	gapSupervision = "a supervision summary for the operator agent; people read the same state on the console pages it summarizes"
 )
 
@@ -202,8 +201,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"POST /v1/operator/deployments/{id}/continuations": {console: []string{"POST /deployments/{id}/continue"},
 		cli: []string{"deployment", "continue", "dep-parity", "--confirm-channel", "canary", "--reason", "parity",
 			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-control-revision", "1", "--expected-opened-batch", "1"}},
-	"POST /v1/operator/deployments/{id}/skip-failed-batch-preview": {console: []string{"POST /deployments/{id}/skip-failed-batch-preview"}, gap: gapSkipBatch},
-	"POST /v1/operator/deployments/{id}/skip-failed-batches":       {console: []string{"POST /deployments/{id}/skip-failed-batch"}, gap: gapSkipBatch},
+	"POST /v1/operator/deployments/{id}/skip-failed-batch-preview": {console: []string{"POST /deployments/{id}/skip-failed-batch-preview"},
+		cli: []string{"deployment", "skip-failed-batch", "dep-parity", "--confirm-channel", "canary", "--reason", "parity"}},
+	"POST /v1/operator/deployments/{id}/skip-failed-batches": {console: []string{"POST /deployments/{id}/skip-failed-batch"},
+		cli: []string{"deployment", "skip-failed-batch", "dep-parity", "--confirm-channel", "canary", "--reason", "parity",
+			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-control-revision", "1", "--expected-opened-batch", "1"}},
 	"POST /v1/operator/deployments/{id}/retry-preview": {console: []string{"POST /deployments/{id}/retry-preview"},
 		cli: []string{"deployment", "retry", "dep-parity", "--confirm-channel", "canary", "--confirm-version", "1.0.0", "--reason", "parity"}},
 	"POST /v1/operator/deployments/{id}/retries": {console: []string{"POST /deployments/{id}/retry"},
@@ -444,7 +446,7 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		switch second {
 		case "preview", "list", "show":
 			return runDeploymentReadCommand, argv[1:], nil
-		case "create", "continue", "retry", "abandon":
+		case "create", "continue", "skip-failed-batch", "retry", "abandon":
 			return runDeploymentMutationCommand, argv[1:], nil
 		}
 	case "artifact":

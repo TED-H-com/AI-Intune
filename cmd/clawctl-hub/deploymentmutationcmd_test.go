@@ -115,16 +115,18 @@ func TestDeploymentCreateCLIHTTPFreshAndCanonicalReplay(t *testing.T) {
 }
 
 func TestDeploymentControlCLIHTTPFreshAndReplay(t *testing.T) {
-	for _, action := range []string{"continue", "retry", "abandon"} {
+	for _, action := range []string{"continue", "skip-failed-batch", "retry", "abandon"} {
 		t.Run(action, func(t *testing.T) {
 			machineCount := 2
 			if action == "retry" {
 				machineCount = 1
 			}
+			apiAction := strings.ReplaceAll(action, "-", "_")
 			f, record := deploymentMutationFixture(t, machineCount)
 			// Plain Continue refuses a failed batch. The continue case is the
-			// legitimate expand after a succeeded opened batch; retry still needs
-			// a failed terminal, and abandon stops a failed deployment.
+			// legitimate expand after a succeeded opened batch; skip-failed-batch
+			// opens the next batch past a failed one, retry still needs a failed
+			// terminal, and abandon stops a failed deployment.
 			jobState := deploy.Failed
 			if action == "continue" {
 				jobState = deploy.Succeeded
@@ -148,7 +150,7 @@ func TestDeploymentControlCLIHTTPFreshAndReplay(t *testing.T) {
 			const privateReason = "CLI_ACTION_PRIVATE_REASON"
 			args := []string{action, parent.DeploymentID, "--reason", privateReason, "--json"}
 			switch action {
-			case "continue":
+			case "continue", "skip-failed-batch":
 				args = append(args, "--confirm-channel", "canary")
 			case "retry":
 				args = append(args, "--confirm-channel", "canary", "--confirm-version", record.Version)
@@ -162,7 +164,7 @@ func TestDeploymentControlCLIHTTPFreshAndReplay(t *testing.T) {
 			}
 			var envelope deploymentMutationCLIResult
 			if err := json.Unmarshal(out.Bytes(), &envelope); err != nil || envelope.ActionPreview == nil ||
-				envelope.ActionPreview.Action != action || envelope.Result.Action != action || envelope.Result.Replayed ||
+				envelope.ActionPreview.Action != apiAction || envelope.Result.Action != apiAction || envelope.Result.Replayed ||
 				envelope.IdempotencyKey == "" || envelope.ExpectedControlRevision == nil ||
 				envelope.ExpectedOpenedBatch == nil || *envelope.ExpectedControlRevision != 1 ||
 				*envelope.ExpectedOpenedBatch != 1 {
@@ -180,7 +182,7 @@ func TestDeploymentControlCLIHTTPFreshAndReplay(t *testing.T) {
 				"--expected-control-revision", "1", "--expected-opened-batch", "1",
 			}
 			switch action {
-			case "continue":
+			case "continue", "skip-failed-batch":
 				replayArgs = append(replayArgs, "--confirm-channel", "canary")
 			case "retry":
 				replayArgs = append(replayArgs, "--confirm-channel", "canary", "--confirm-version", record.Version)
@@ -206,18 +208,21 @@ func TestDeploymentControlCLIHTTPFreshAndReplay(t *testing.T) {
 			gotCalls := append([]string(nil), calls...)
 			mu.Unlock()
 			previewLeaf := map[string]string{
-				"continue": "continuation-preview", "retry": "retry-preview", "abandon": "abandonment-preview",
+				"continue": "continuation-preview", "skip-failed-batch": "skip-failed-batch-preview",
+				"retry": "retry-preview", "abandon": "abandonment-preview",
 			}[action]
 			applyLeaf := map[string]string{
-				"continue": "continuations", "retry": "retries", "abandon": "abandonments",
+				"continue": "continuations", "skip-failed-batch": "skip-failed-batches",
+				"retry": "retries", "abandon": "abandonments",
 			}[action]
 			basePath := "/v1/operator/deployments/" + parent.DeploymentID + "/"
 			wantCalls := []string{"POST " + basePath + previewLeaf, "POST " + basePath + applyLeaf, "POST " + basePath + applyLeaf}
 			if fmt.Sprint(gotCalls) != fmt.Sprint(wantCalls) {
 				t.Fatalf("%s calls=%v want=%v", action, gotCalls, wantCalls)
 			}
-			if action == "continue" && (envelope.Result.ControlRevision != 2 || envelope.Result.OpenedBatch != 2 || len(envelope.Result.Jobs) != 1) {
-				t.Fatalf("continue result=%+v", envelope.Result)
+			if (action == "continue" || action == "skip-failed-batch") &&
+				(envelope.Result.ControlRevision != 2 || envelope.Result.OpenedBatch != 2 || len(envelope.Result.Jobs) != 1) {
+				t.Fatalf("%s result=%+v", action, envelope.Result)
 			}
 			if action == "retry" && (envelope.Result.RetryOf == nil || *envelope.Result.RetryOf != parent.DeploymentID ||
 				envelope.Result.DeploymentID == parent.DeploymentID || len(envelope.Result.Jobs) != 1) {
@@ -329,8 +334,9 @@ func TestDeploymentCreateCLIExplicitDBUsesFencedServiceAndReplays(t *testing.T) 
 }
 
 func TestDeploymentControlCLIExplicitDBFreshAndReplay(t *testing.T) {
-	for _, action := range []string{"continue", "retry", "abandon"} {
+	for _, action := range []string{"continue", "skip-failed-batch", "retry", "abandon"} {
 		t.Run(action, func(t *testing.T) {
+			apiAction := strings.ReplaceAll(action, "-", "_")
 			dbPath, deploymentID, record := directDeploymentControlFixture(t, action)
 			deps := productionMachineCommandDeps()
 			deps.discoverHubURL = func() (string, error) {
@@ -352,7 +358,7 @@ func TestDeploymentControlCLIExplicitDBFreshAndReplay(t *testing.T) {
 			const directReason = "DIRECT_CONTROL_APPROVAL"
 			args := []string{action, deploymentID, "--db", dbPath, "--reason", directReason, "--json"}
 			switch action {
-			case "continue":
+			case "continue", "skip-failed-batch":
 				args = append(args, "--confirm-channel", "canary")
 			case "retry":
 				args = append(args, "--confirm-channel", "canary", "--confirm-version", record.Version)
@@ -365,7 +371,7 @@ func TestDeploymentControlCLIExplicitDBFreshAndReplay(t *testing.T) {
 			}
 			var fresh deploymentMutationCLIResult
 			if err := json.Unmarshal(out.Bytes(), &fresh); err != nil || fresh.Result.Replayed ||
-				fresh.Result.Action != action || fresh.ActionPreview == nil ||
+				fresh.Result.Action != apiAction || fresh.ActionPreview == nil || fresh.ActionPreview.Action != apiAction ||
 				fresh.ExpectedControlRevision == nil || fresh.ExpectedOpenedBatch == nil {
 				t.Fatalf("direct %s fresh=%+v err=%v body=%s", action, fresh, err, out.String())
 			}
@@ -400,9 +406,10 @@ func TestDeploymentControlCLIExplicitDBFreshAndReplay(t *testing.T) {
 			}
 			defer st.Close()
 			actionKind := map[string]store.AuditAction{
-				"continue": store.AuditDeploymentContinue,
-				"retry":    store.AuditDeploymentRetry,
-				"abandon":  store.AuditDeploymentAbandon,
+				"continue":          store.AuditDeploymentContinue,
+				"skip-failed-batch": store.AuditDeploymentSkipFailedBatch,
+				"retry":             store.AuditDeploymentRetry,
+				"abandon":           store.AuditDeploymentAbandon,
 			}[action]
 			assertDirectDeploymentMutationAudits(t, st, actionKind, directReason, fresh.IdempotencyKey)
 		})
@@ -457,6 +464,7 @@ func TestDeploymentMutationCLINeverFallsBackToDB(t *testing.T) {
 	for _, args := range [][]string{
 		{"create", "--channel", "canary", "--version", "2026.9.8", "--confirm-channel", "canary", "--confirm-version", "2026.9.8"},
 		{"continue", "deployment-id", "--confirm-channel", "canary"},
+		{"skip-failed-batch", "deployment-id", "--confirm-channel", "canary", "--reason", "canary host broke"},
 		{"retry", "deployment-id", "--confirm-channel", "canary", "--confirm-version", "2026.9.8"},
 		{"abandon", "deployment-id", "--confirm", "deployment-id"},
 	} {
@@ -517,6 +525,11 @@ func TestDeploymentMutationCLIRejectsInvalidArgumentsBeforeNetwork(t *testing.T)
 		{name: "control bad ID", args: []string{"continue", "one/two", "--hub-url", base, "--confirm-channel", "canary"}},
 		{name: "continue missing confirm", args: []string{"continue", "one", "--hub-url", base}},
 		{name: "continue version confirm", args: []string{"continue", "one", "--hub-url", base, "--confirm-channel", "canary", "--confirm-version", "2026.9.8"}},
+		{name: "skip missing reason", args: []string{"skip-failed-batch", "one", "--hub-url", base, "--confirm-channel", "canary"}},
+		{name: "skip empty reason", args: []string{"skip-failed-batch", "one", "--hub-url", base, "--confirm-channel", "canary", "--reason", ""}},
+		{name: "skip missing confirm", args: []string{"skip-failed-batch", "one", "--hub-url", base, "--reason", "host broke"}},
+		{name: "skip version confirm", args: []string{"skip-failed-batch", "one", "--hub-url", base, "--confirm-channel", "canary", "--confirm-version", "2026.9.8", "--reason", "host broke"}},
+		{name: "skip planning flag", args: []string{"skip-failed-batch", "one", "--hub-url", base, "--confirm-channel", "canary", "--reason", "host broke", "--batch", "1"}},
 		{name: "retry missing version confirm", args: []string{"retry", "one", "--hub-url", base, "--confirm-channel", "canary"}},
 		{name: "retry planning flag", args: []string{"retry", "one", "--hub-url", base, "--confirm-channel", "canary", "--confirm-version", "2026.9.8", "--batch", "1"}},
 		{name: "abandon short confirm", args: []string{"abandon", "deployment-full-id", "--hub-url", base, "--confirm", "deployment"}},
@@ -698,4 +711,30 @@ func directDeploymentControlFixture(t *testing.T, action string) (string, string
 		t.Fatal(err)
 	}
 	return dbPath, parent.DeploymentID, record
+}
+
+func TestDeploymentContinueOnFailedBatchNamesSkipCommand(t *testing.T) {
+	f, record := deploymentMutationFixture(t, 2)
+	parent, _ := seedPausedDeploymentMutation(t, f, record, 2, deploy.Failed)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mux.ServeHTTP(w, verifiedOperatorRequest(r, operatorauth.Operate))
+	}))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	deps.discoverHubURL = func() (string, error) { return base, nil }
+	var out, errOut bytes.Buffer
+	err := runDeploymentMutationCommandWithDeps(t.Context(),
+		[]string{"continue", parent.DeploymentID, "--confirm-channel", "canary"}, &out, &errOut, deps)
+	if err == nil || !strings.Contains(err.Error(), "DEPLOYMENT_CONTINUE_REFUSED") {
+		t.Fatalf("continue on a failed batch err=%v stdout=%s", err, out.String())
+	}
+	hint := "To open the next batch anyway: clawctl-hub deployment skip-failed-batch " + terminalSafe(parent.DeploymentID) +
+		" --confirm-channel " + terminalSafe("canary") + " --reason <why>"
+	if !strings.Contains(errOut.String(), hint) {
+		t.Fatalf("refused continue did not name the skip command: stderr=%s", errOut.String())
+	}
+	d, err := f.store.Deployment(parent.DeploymentID)
+	if err != nil || d.ControlRevision != 1 || d.PausedAt == nil {
+		t.Fatalf("refused continue changed the deployment=%+v err=%v", d, err)
+	}
 }

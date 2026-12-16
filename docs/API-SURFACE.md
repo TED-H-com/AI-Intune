@@ -137,8 +137,8 @@ not two special cases. The literal value `hub` is accepted only when the Hub hos
 | `POST` | `/v1/operator/deployments` | typed channel/version confirm | `deployment create`: preview, then apply | `admin`; fresh `201`, successful replay `200`; a refused replay keeps its original error status; artifact/policy staleness and idempotency conflict stay explicitly apart |
 | `POST` | `/v1/operator/deployments/{id}/continuation-preview` | detail, then Continue review | automatic preview before continue | `operate`; `schema_version=4`; the exact next batch or finish outcome, with the control/opened-batch precondition. When it includes stable promotion, it uses the same typed independent-evidence gate as the create preview |
 | `POST` | `/v1/operator/deployments/{id}/continuations` | typed channel confirm | `deployment continue`: preview, then apply | `operate`; only opens the next batch or finishes. A failed batch returns `DEPLOYMENT_CONTINUE_REFUSED`; failed targets are not treated as a retry |
-| `POST` | `/v1/operator/deployments/{id}/skip-failed-batch-preview` | detail, then skip failed batch review | a separate preview for the failed batch | `operate`; the digest differs from the Continue digest; the opened batch must have a failed terminal state, and a next batch must remain |
-| `POST` | `/v1/operator/deployments/{id}/skip-failed-batches` | typed channel confirm plus a reason | deployment page `skip failed batch` | `operate`; the reason goes into the audit and the Hub event. MCP has no tool for this. It does not finish the deployment |
+| `POST` | `/v1/operator/deployments/{id}/skip-failed-batch-preview` | detail, then skip failed batch review | automatic preview before `deployment skip-failed-batch` | `operate`; the digest differs from the Continue digest; the opened batch must have a failed terminal state, and a next batch must remain |
+| `POST` | `/v1/operator/deployments/{id}/skip-failed-batches` | typed channel confirm plus a reason | `deployment skip-failed-batch --confirm-channel <ch> --reason <why>`: preview, then apply | `operate`; the reason goes into the audit and the Hub event. MCP has no tool for this. It does not finish the deployment |
 | `POST` | `/v1/operator/deployments/{id}/retry-preview` | detail, then Retry review | automatic preview before retry | `operate`; lists only exact terminal-failure identities and excludes silent/nonterminal targets |
 | `POST` | `/v1/operator/deployments/{id}/retries` | typed channel/version confirm | `deployment retry`: preview, then apply | `operate`; creates a new attempt with `retry_of` lineage; fresh `201` |
 | `POST` | `/v1/operator/deployments/{id}/abandonment-preview` | detail, then Abandon review | automatic preview before abandon | `admin`; lists the targets that will get no more jobs and requires every opened job to be terminal |
@@ -390,7 +390,7 @@ state, a wrong next step, a duplicate machine, a duplicate non-empty job, a nil 
 `release_mismatch` asks you to fix the problem and run the canary again; `release_unreported` asks you to upgrade the old verifier first, then assign again.
 The gate applies only to stable promotion: job completion still uses only executor evidence.
 
-In HTTP mode, `clawctl-hub deployment create|continue|retry|abandon` atomically creates a
+In HTTP mode, `clawctl-hub deployment create|continue|skip-failed-batch|retry|abandon` atomically creates a
 private canonical recovery receipt before apply. The default location is
 `${XDG_STATE_HOME:-$HOME/.local/state}/clawctl/deployment-recovery/`; the directory is tightened to `0700` and the file
 to `0600`. The receipt binds the full request, the idempotency key, the private reason, the explicit omission of the artifact,
@@ -505,6 +505,7 @@ The machine `/v1/` plane discriminator must be a literal, so a wildcard cannot c
 | deployment preview | ✅ | ✅ | ✅ HTTP | Shares the verified artifact, target snapshot, promotion policy, and digest |
 | deployment create | ✅ | ✅ | ✅ HTTP | UI/API/CLI review and typed confirm. For each canary target, stable promotion requires the assigned active fleet peer to pass all three rules, and the structured release version to equal the exact canary version. The promote lock cannot be bypassed |
 | deployment continue | ✅ | ✅ | ✅ HTTP | Control revision + opened-batch CAS, idempotency, and atomic audit. Stable promotion uses the same independent evidence gate |
+| deployment skip failed batch | ✅ | ✅ | ✅ HTTP | Separate preview digest, required reason, typed channel confirm; opens the next batch without reopening the failed jobs. A plain `deployment continue` refused for a failed batch prints the skip command to run |
 | deployment retry | ✅ | ✅ | ✅ HTTP | Preselects only exact terminal-failure targets; the new attempt has lineage |
 | deployment abandon | ✅ | ✅ | ✅ HTTP | Full-ID confirmation + terminal-job gate + unopened impact |
 | deployment list / detail | ✅ | ✅ | ✅ HTTP | Safe DTO shared by CLI and UI. Detail is `schema_version=4`. Each target with an open job carries one of eight independent verdicts, plus a rollup derived from the targets and `previous_release`. It does not expose the raw spec or created_by |
