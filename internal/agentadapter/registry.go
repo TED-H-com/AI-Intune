@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const (
@@ -35,6 +36,10 @@ type Contract struct {
 	// copy of this package that AI-Intune installed. Empty means removal is
 	// not supported for this package.
 	RemovalOS []string
+	// RemovalCapability is the check-in capability an Agent must also report,
+	// beyond package_removal_v1, before the Hub sends it a removal of this
+	// package. Empty means package_removal_v1 is enough.
+	RemovalCapability string
 }
 
 var registered = []Contract{
@@ -119,6 +124,8 @@ var registered = []Contract{
 		Adapter:   appcatalog.Adapter{Name: "bat-server", Version: 1},
 		PackageID: "bat-server", Title: "BAT Server", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindBATServer, RequiresMeasuredEvidence: true,
+		RemovalOS:         []string{"linux"},
+		RemovalCapability: model.PackageRemovalBATServerCapability,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
