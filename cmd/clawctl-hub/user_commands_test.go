@@ -90,9 +90,62 @@ func TestUserCommands(t *testing.T) {
 	if _, err = st.VerifyPassword("carol", "a replacement password", "192.0.2.1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"add-admin", "set-email", "rename-user", "disable-user", "enable-user"} {
+	for _, command := range []string{"add-admin", "add-user", "set-email", "rename-user", "disable-user", "enable-user", "set-role"} {
 		if got, err := classifyTopLevel([]string{command}); err != nil || got != command {
 			t.Fatal(got, err)
 		}
+	}
+}
+
+func TestUserRoleCommands(t *testing.T) {
+	st := boundaryStore(t)
+	var seq int
+	var name, path string
+	if err := st.DB().QueryRow(`PRAGMA database_list`).Scan(&seq, &name, &path); err != nil {
+		t.Fatal(err)
+	}
+	args := func(user string, more ...string) []string {
+		return append([]string{"--db", path, "--username", user}, more...)
+	}
+	if err := runAdminPasswordCommand("add-admin", args("alice"), strings.NewReader(usersPassword)); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAdminPasswordCommand("add-user", args("bob"), strings.NewReader(usersPassword)); err == nil || !strings.Contains(err.Error(), "--role") {
+		t.Fatal("add-user without --role", err)
+	}
+	if err := runAdminPasswordCommand("add-user", args("bob", "--role", "owner"), strings.NewReader(usersPassword)); err == nil || !strings.Contains(err.Error(), "admin, operator or viewer") {
+		t.Fatal("unknown role", err)
+	}
+	if err := runAdminPasswordCommand("add-user", args("bob", "--role", " Viewer ", "--email", "bob@example.com"), strings.NewReader(usersPassword)); err != nil {
+		t.Fatal(err)
+	}
+	role := func(user string) string {
+		var r string
+		if err := st.DB().QueryRow(`SELECT role FROM hub_accounts WHERE username=?`, user).Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if got := role("bob"); got != "viewer" {
+		t.Fatal(got)
+	}
+	var out strings.Builder
+	if err := runUserCommand("set-role", args("bob"), &out); err == nil {
+		t.Fatal("set-role without --role")
+	}
+	if err := runUserCommand("set-role", args("bob", "--role", "operator"), &out); err != nil || out.String() != "" || role("bob") != "operator" {
+		t.Fatalf("set-role: %q %v %s", out.String(), err, role("bob"))
+	}
+	if err := runUserCommand("set-role", args("BOB", "--role", "operator"), &out); err != nil || out.String() != "No change: bob already has this role.\n" {
+		t.Fatalf("repeat set-role: %q %v", out.String(), err)
+	}
+	if err := runUserCommand("set-role", args("alice", "--role", "viewer"), io.Discard); err == nil || !strings.Contains(err.Error(), "last active admin") || role("alice") != "admin" {
+		t.Fatal("last admin demoted", err)
+	}
+	if err := runUserCommand("set-role", args("bob", "--role", "admin"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := runUserCommand("set-role", args("alice", "--role", "viewer"), io.Discard); err != nil || role("alice") != "viewer" {
+		t.Fatal(err, role("alice"))
 	}
 }

@@ -155,7 +155,7 @@ This Tailscale surface excludes the 6 public account operations that [API-SURFAC
 
 One more non-operator route is the opt-in signed chat webhook `POST /v1/channels/{id}/inbound`, which has its own provider authentication. See [CHANNELS.md](CHANNELS.md).
 
-The code route manifest has 408 operations: 34 non-operator routes and 374 operator routes. The operator manifest's exact capability tally is `view=137`, `operate=42`, and `admin=195`. Of the operator routes, 176 are `/v1/operator/*` JSON routes and 198 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
+The code route manifest has 408 operations: 34 non-operator routes and 374 operator routes. The operator manifest's exact capability tally is `view=143`, `operate=42`, and `admin=189`. Of the operator routes, 176 are `/v1/operator/*` JSON routes and 198 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
 The 408-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
@@ -387,12 +387,32 @@ Revoking the ticket returned 303, and redeeming the original token afterwards re
 
 Sign in using a username or optional email; both are trimmed and case-insensitive.
 Emails must be plain ASCII addresses (no display name); use the punycode A-label form for IDN domains.
-All local accounts currently have the admin role. Open `/account/users` from
+Each local account has one role:
+
+| Role | Gets | Typical use |
+|---|---|---|
+| `admin` | View, Operate and Admin | manage accounts, enrollment, policy and every write |
+| `operator` | View and Operate | run day-to-day operations such as schedules, without account or policy changes |
+| `viewer` | View | read the console and evidence |
+
+Unlike Tailscale grants, a local role includes the roles below it, so an
+`operator` can also read and an `admin` can do everything. A signed-in account
+whose role lacks the permission a page or action needs gets a 403 page that names
+the role and the permission it lacks, not a sign-in redirect. Every role can open
+Account security for its own password, authenticator and recovery codes, so a new
+viewer or operator can finish forced MFA enrollment. A step-up on an Operate
+route, such as a schedule change, asks the operator for their own current password
+and code; an Admin route still requires an admin account. Accounts created before
+roles existed keep the `admin` role. Accounts created on the Users page get the
+`admin` role; use `add-user --role` or `set-role` below for the other roles.
+
+Open `/account/users` from
 Account security to create, enable, disable, rename users, or change/clear email.
 Email and username must be unique. Every mutation requires your current password
 and an unused current authenticator code (recovery codes are not accepted). When
 MFA enforcement is explicitly disabled and you have no enrolled factor, password
-alone is accepted. You cannot disable yourself or the last active admin.
+alone is accepted. You cannot disable yourself or the last active admin, change
+your own role, or take the admin role from the last active admin.
 Disabling a user revokes all their sessions. Renaming preserves sessions.
 A request that would leave the account as it is (enabling an enabled user,
 disabling a disabled one, the same email or the same name) changes nothing,
@@ -406,6 +426,8 @@ With the Hub stopped, host maintenance commands require an existing database:
 
 ```sh
 clawctl-hub add-admin --db PATH --username alice --email alice@example.com < password-file
+clawctl-hub add-user --db PATH --username dana --role viewer --email dana@example.com < password-file
+clawctl-hub set-role --db PATH --username dana --role operator
 clawctl-hub set-email --db PATH --username alice --email alice@example.com
 clawctl-hub set-email --db PATH --username alice --email ""
 clawctl-hub rename-user --db PATH --username alice --new-username carol
@@ -415,11 +437,16 @@ clawctl-hub reset-admin-password --db PATH --username alice < password-file
 ```
 
 `add-admin` reads a 12–256 byte password from stdin, like `bootstrap-admin`, and
-works with existing accounts. `reset-admin-password` selects the normalized
+works with existing accounts. `add-user` does the same for a new account with the
+role named by the required `--role` (`admin`, `operator` or `viewer`). `set-role`
+changes an account's role and refuses to take the admin role from the last active
+admin. `reset-admin-password` selects the normalized
 username; optional `--disable-mfa` forces enrollment again. Host disable also
 protects the last active admin. User mutations are audit logged without passwords.
 A host command that finds the account already as asked exits 0 and prints
-`No change: bob is already disabled.` (or enabled, same email, same name).
+`No change: bob is already disabled.` (or enabled, same email, same name), and
+`set-role` with the role the account already has prints
+`No change: bob already has this role.`
 
 ## Scoped service-token boundary
 

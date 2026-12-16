@@ -83,7 +83,7 @@ var allAuditActions = [...]AuditAction{
 	AuditPackageRemoval,
 	AuditOperatorDenied,
 	AuditUsagePolicyApply, AuditDiskPolicyPreview, AuditDiskPolicyApply, AuditOpsApproval,
-	AuditHubUserCreated, AuditHubUserDisabled, AuditHubUserEnabled, AuditHubUserRenamed, AuditHubUserEmailChanged,
+	AuditHubUserCreated, AuditHubUserDisabled, AuditHubUserEnabled, AuditHubUserRenamed, AuditHubUserEmailChanged, AuditHubUserRoleChanged,
 	AuditHubGuessing, AuditHubSetup, AuditHubLoginOK, AuditHubLoginFailed, AuditHubLockout, AuditHubLogout,
 	AuditMFAEnabled, AuditMFADisabled, AuditMFAFailed, AuditRecoveryCodeUsed, AuditRecoveryCodesRegenerated,
 	AuditOfflineAlertSettings,

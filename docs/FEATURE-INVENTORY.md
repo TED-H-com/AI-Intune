@@ -53,7 +53,7 @@ The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_reg
 
 This count is by HTTP method and route: 34 non-operator operations and 374 operator
 operations. Of the operator operations, 176 are operator JSON and 198 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=137`, `operate=42` and `admin=195`. Route, API, service, Web and CLI
+capability, the operator operations split into `view=143`, `operate=42` and `admin=189`. Route, API, service, Web and CLI
 contract tests pin these numbers. The 408-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
@@ -316,12 +316,12 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 236 | `POST /v1/operator/disk-clean/abandonments` | JSON | Yes | `admin`; refused while a job in progress has not finished. The assignment stays |
 | 237 | `POST /machines/{id}/keyed-installer` | download | Read / download | `admin`; verified Linux or macOS bootstrap plus Hub URL and one-time enrollment token; no redemption; no-store |
 
-| 238 | `GET /account/security` | HTML | Read | `admin`; local sessions only; Tailscale principals receive 404 |
-| 239 | `POST /account/security/totp/begin` | HTML | Mutation | `admin`; local sessions only; Tailscale principals receive 404 |
-| 240 | `POST /account/security/totp/confirm` | HTML | Mutation | `admin`; local sessions only; Tailscale principals receive 404 |
-| 241 | `POST /account/security/totp/disable` | HTML | Mutation | `admin`; local sessions only; Tailscale principals receive 404 |
-| 242 | `POST /account/security/password` | HTML | Mutation | `admin`; local sessions only; Tailscale principals receive 404 |
-| 243 | `POST /account/security/recovery-codes/regenerate` | HTML | Mutation | `admin`; local sessions only; password plus authenticator required; replaces ten codes, shown once; shared lockout and audit without codes; host alternative `regenerate-recovery-codes` |
+| 238 | `GET /account/security` | HTML | Read | `view`; every role, own account only; local sessions only; Tailscale principals receive 404 |
+| 239 | `POST /account/security/totp/begin` | HTML | Mutation | `view`; every role, own account only; local sessions only; Tailscale principals receive 404 |
+| 240 | `POST /account/security/totp/confirm` | HTML | Mutation | `view`; every role, own account only; local sessions only; Tailscale principals receive 404 |
+| 241 | `POST /account/security/totp/disable` | HTML | Mutation | `view`; every role, own account only; local sessions only; Tailscale principals receive 404 |
+| 242 | `POST /account/security/password` | HTML | Mutation | `view`; every role, own account only; local sessions only; Tailscale principals receive 404 |
+| 243 | `POST /account/security/recovery-codes/regenerate` | HTML | Mutation | `view`; every role, own account only; local sessions only; password plus authenticator required; replaces ten codes, shown once; shared lockout and audit without codes; host alternative `regenerate-recovery-codes` |
 | 244 | `GET /account/users` | HTML | Read | `admin`; active local session only; password and current TOTP for mutations |
 | 245 | `POST /account/users/create` | HTML | Mutation | `admin`; active local session only; password and current TOTP for mutations |
 | 246 | `POST /account/users/disable` | HTML | Mutation | `admin`; active local session only; password and current TOTP for mutations |
@@ -806,7 +806,7 @@ the `artifact fetch list/show` operation status),
 `cmd/clawctl-hub/artifactreadcmd.go`, `cmd/clawctl-hub/artifactfetchcmd.go` and
 `cmd/clawctl-hub/auditcmd.go`, `cmd/clawctl-hub/reportchangescmd.go`, `cmd/clawctl-hub/tailnetcmd.go`,
 `cmd/clawctl-hub/prunecmd.go`, `cmd/clawctl-hub/restoredrillcmd.go`. Only the local-account break-glass commands
-(`add-admin`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`)
+(`add-admin`, `add-user`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`, `set-role`)
 open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_accounts.go`. The status of each command:
 
 | CLI | Current capability | Submenu/API it should converge on |

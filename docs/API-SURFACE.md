@@ -570,9 +570,9 @@ returns a non-cacheable bootstrap archive containing the Hub URL and a one-time
 enrollment token beside the platform's installer, without redeeming it. Invalid, used, expired,
 revoked, or mismatched tickets return the same generic 404 response.
 
-### Local account security (operator Admin)
+### Local account security (operator View, every role)
 
-All six routes require a local session principal; Tailscale principals receive 404. POSTs use the operator cross-origin protection and an IP limiter. Responses are no-store.
+All six routes require a local session principal; Tailscale principals receive 404. They need only View, so every role (admin, operator, viewer) can change its own password, authenticator and recovery codes and finish forced enrollment; each acts on the signed-in account alone. POSTs use the operator cross-origin protection and an IP limiter. Responses are no-store.
 
 | Method | Route | Behavior |
 |---|---|---|

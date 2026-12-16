@@ -70,6 +70,7 @@ const (
 	AuditHubUserEnabled            AuditAction = "hub-user-enabled"
 	AuditHubUserRenamed            AuditAction = "hub-user-renamed"
 	AuditHubUserEmailChanged       AuditAction = "hub-user-email-changed"
+	AuditHubUserRoleChanged        AuditAction = "hub-user-role-changed"
 	AuditHubLoginOK                AuditAction = "hub-login-ok"
 	AuditHubLoginFailed            AuditAction = "hub-login-failed"
 	AuditHubLockout                AuditAction = "hub-lockout"
