@@ -81,6 +81,7 @@ var navPlaces = map[string]navPlace{
 	"tenant-verifiers":      {workloadTenant, "nav.verifiers"},
 	"tenant-data":           {workloadTenant, "nav.data_disclosure"},
 	"tenant-api":            {workloadTenant, "nav.api_reference"},
+	"tenant-network":        {workloadTenant, "nav.network_requirements"},
 
 	"machines-diagnostics": {workloadSupport, "nav.device_diagnostics"},
 	"loops":                {workloadSupport, "nav.attention"},
@@ -182,6 +183,7 @@ var workloadRails = map[workload]workloadRail{
 		{Label: "nav.verifiers", Href: verifiersBack},
 		{Label: "nav.data_disclosure", Href: "/tenant/data"},
 		{Label: "nav.api_reference", Href: apiReferencePath},
+		{Label: "nav.network_requirements", Href: networkRequirementsPath},
 	}},
 	workloadSupport: {"nav.rail.support", "shell.nav.support", []subNavigationItem{
 		{Label: "nav.device_diagnostics", Href: "/machines/diagnostics"},

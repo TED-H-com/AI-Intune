@@ -377,6 +377,9 @@ A proxy that decrypts TLS works only when the Hub trusts the proxy's CA, for
 example through `SSL_CERT_FILE`. Trusting that CA lets the proxy answer for
 every source, so add it only for a proxy you control.
 
+[Network requirements](NETWORK-REQUIREMENTS.md#hub-package-fetches) lists the
+host each package fetch connects to.
+
 ## Antigravity
 
 Antigravity is a Standard Store app. Fetch reads the six latest-pointer manifests at
@@ -445,6 +448,8 @@ Fetch the five packages first, each at an exact `major.minor.patch` version, und
 links to the upstream page that lists each package's versions. The Hub
 downloads from the upstream hosts below. It needs outbound HTTPS to them,
 directly or through the proxy that [Outbound proxy](#outbound-proxy) describes.
+[Network requirements](NETWORK-REQUIREMENTS.md#hub-package-fetches) lists every
+host.
 
 | Package | The version must exist at |
 | --- | --- |

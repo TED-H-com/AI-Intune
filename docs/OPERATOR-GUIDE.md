@@ -249,6 +249,10 @@ The list of tables comes from the schema, and the list of pruned tables comes fr
 
 Open **Tenant administration → API reference** to see every request the operator API accepts, grouped as the [OpenAPI document](openapi/operator-v1.json) groups them. Each row gives the method, the path, what the request does, the permission it needs, and whether a service token may call it. The page also gives the Hub's base address and links the same document the Hub serves at `GET /v1/operator/openapi.json`, so an HTTP client or code generator can read it directly. An admin creates service tokens on the **Service tokens** page under Account.
 
+## Open the firewall for the Hub and its devices
+
+Open **Tenant administration → Network requirements** to see what a firewall has to allow. The page gives the host and port devices reach, taken from this Hub's public address, and warns when that address is on the Hub's own computer. It lists every host a package fetch contacts by package, from the same table the Hub's fetches use, with all of them one per line for an allowlist, and the optional connections the Hub opens only when you turn their feature on. [NETWORK-REQUIREMENTS.md](NETWORK-REQUIREMENTS.md) has the details.
+
 ## Move machines to another Hub
 
 To move enrolled machines to a new Hub or change their Hub URL, follow [MOVE-AGENTS.md](MOVE-AGENTS.md).
