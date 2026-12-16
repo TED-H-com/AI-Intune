@@ -47,7 +47,7 @@ var registered = []Contract{
 		Adapter:   appcatalog.Adapter{Name: "node-runtime", Version: 1},
 		PackageID: "node-runtime", Title: "Node runtime", PackageKind: appcatalog.KindRuntime,
 		ExecutorKind: ExecutorKindNodeRuntime, RequiresMeasuredEvidence: true,
-		RemovalOS:         []string{"linux"},
+		RemovalOS:         []string{"linux", "darwin", "windows"},
 		RemovalCapability: model.PackageRemovalNodeRuntimeCapability,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},

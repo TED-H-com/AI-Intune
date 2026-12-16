@@ -236,6 +236,14 @@ and Windows legs do the same; the keyed-installer run does not.
 Grok is used because a runner is unlikely to have it installed elsewhere: a CLI found on `PATH` or running outside
 AI-Intune's folder is refused as installed elsewhere, and nothing is deleted.
 
+The same run then removes the Node runtime. The driver lays out Node runtime release `0.0.0-acceptance` the same way,
+and a LaunchAgent, `~/Library/LaunchAgents/com.example.acceptance-node-bot.plist`, whose program is that release's
+`node`. The first removal must be turned down with a reason that names `acceptance-node-bot` and says the Node runtime
+was not removed, and the folder must still be there. The driver then deletes the LaunchAgent, sends the removal again,
+and waits for the job to succeed, the folder to go and the review to read "already absent". The run prints a second
+`removal:` line with both job IDs. The Agent also reads the runner's own `/Library/LaunchAgents` and
+`/Library/LaunchDaemons` on the way. The Linux leg does the same with a user service in `~/.config/systemd/user`.
+
 ## Real-machine profile acceptance
 
 On this checked-in Mac, preview a profile that contains only an exact Node runtime version,

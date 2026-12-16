@@ -29,6 +29,7 @@ var environmentNotSetByOperators = map[string]string{
 	"MAINPID":      "systemd",
 	"WATCHDOG_PID": "systemd",
 	"SHELL":        "the login of the account the probe reads",
+	"SystemRoot":   "Windows",
 }
 
 // environmentReadByExpression lists the reads whose variable name is not a
