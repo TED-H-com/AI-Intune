@@ -379,6 +379,8 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 	patterns = append(patterns, h.packageRemovalOperatorRoutes(mux)...)
 	patterns = append(patterns, "GET /v1/operator/fleet-health")
 	mux.HandleFunc("GET /v1/operator/fleet-health", h.handleGetOperatorFleetHealth)
+	patterns = append(patterns, "GET /v1/operator/openclaw-installs")
+	mux.HandleFunc("GET /v1/operator/openclaw-installs", h.handleGetOperatorOpenClawInstalls)
 	patterns = append(patterns, operatorOpenAPIPattern)
 	mux.HandleFunc(operatorOpenAPIPattern, h.handleOperatorOpenAPI)
 	return append(patterns, h.certificateRoutes(mux)...)

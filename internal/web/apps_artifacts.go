@@ -68,10 +68,14 @@ type appsOverview struct {
 // template data graph. Version and NodeVersion are "" when the device has
 // reported no usable value.
 type appSurfaceMachine struct {
-	MachineID      string
-	DisplayName    string
-	Channel        string
-	Version        string
+	MachineID   string
+	DisplayName string
+	Channel     string
+	Version     string
+	// VersionMissing is the catalog key shown when Version is empty, so a
+	// machine that never reported or has no gateway does not read as an
+	// unknown version.
+	VersionMissing string
 	NodeVersion    string
 	ReleaseKnown   bool
 	ManagedRelease bool
@@ -292,53 +296,35 @@ func appsSurfaceNavItem(view string) string {
 	}
 }
 
+// openClawSurfaceRows reads the same operator service as
+// GET /v1/operator/openclaw-installs, so the page and the API agree.
 func (s *Server) openClawSurfaceRows() ([]appSurfaceMachine, error) {
-	machines, err := s.store.ListMachines()
+	result, err := s.operator.OpenClawInstalls(time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}
-	active := make([]store.Machine, 0, len(machines))
-	ids := make([]string, 0, len(machines))
-	for _, machine := range machines {
-		if machine.RetiredAt != nil {
-			continue
-		}
-		active = append(active, machine)
-		ids = append(ids, machine.MachineID)
-	}
-	installs, err := s.store.LatestOpenClawInstalls(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows := make([]appSurfaceMachine, 0, len(active))
-	for _, machine := range active {
+	rows := make([]appSurfaceMachine, 0, len(result.Items))
+	for _, item := range result.Items {
 		row := appSurfaceMachine{
-			MachineID: machine.MachineID, DisplayName: machine.DisplayName,
-			Channel: machine.Channel,
+			MachineID: item.MachineID, DisplayName: item.DisplayName,
+			Version: pointerString(item.Version), NodeVersion: pointerString(item.NodeVersion),
+			Channel:        pointerString(item.Channel),
+			ReleaseKnown:   item.Release != operator.OpenClawReleaseUnknown,
+			ManagedRelease: item.Release == operator.OpenClawReleaseAIIntune,
 		}
-		if install := installs[machine.MachineID]; install != nil {
-			// Observation fields are agent-controlled. Keep the HTML projection on
-			// the same bounded-text contract as the Updates JSON model rather than
-			// reflecting oversized or directional/control content into the browser.
-			if validWebBoundedText(install.RunningDirVersion, 128) {
-				row.Version = install.RunningDirVersion
-			}
-			if validWebBoundedText(install.RunningDir, 4096) &&
-				validWebBoundedText(install.ReleasesDir, 4096) {
-				row.ReleaseKnown = true
-				row.ManagedRelease = isClawctlRelease(*install)
-			}
-			if validWebBoundedText(install.NodeVersion, 128) {
-				row.NodeVersion = install.NodeVersion
-			}
+		switch {
+		case item.State == operator.OpenClawInstallNoReport:
+			row.VersionMissing = "apps.openclaw.never_reported"
+		case item.State == operator.OpenClawInstallNotMeasured:
+			row.VersionMissing = "apps.openclaw.not_measured"
+		case item.GatewayUnitFound != nil && !*item.GatewayUnitFound:
+			row.VersionMissing = "apps.openclaw.no_gateway"
+		default:
+			row.VersionMissing = "apps.unknown"
 		}
-		job, ok, err := s.store.LatestSucceededJobForResource(machine.MachineID, "openclaw", "openclaw")
-		if err != nil {
-			return nil, err
-		}
-		if ok {
+		if job := item.LastSucceededJob; job != nil {
 			row.SucceededJobID = job.JobID
-			row.SucceededJobAt = job.TerminalAt
+			row.SucceededJobAt = job.FinishedAt
 		}
 		rows = append(rows, row)
 	}
