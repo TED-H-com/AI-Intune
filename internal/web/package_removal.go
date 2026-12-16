@@ -92,6 +92,8 @@ func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDe
 			return localized("packages.removal.sentence.remove_bat_server")
 		case store.PackageRemovalEffectNodeRuntime:
 			return localized("packages.removal.sentence.remove_node_runtime")
+		case store.PackageRemovalEffectOpenClaw:
+			return localized("packages.removal.sentence.remove_openclaw")
 		}
 		return localized("packages.removal.sentence.remove", title)
 	case store.PackageRemovalAlreadyAbsent:
@@ -131,6 +133,8 @@ func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDe
 			return localized("packages.removal.refusal.installed_elsewhere_unknown", title)
 		}
 		return localized("packages.removal.refusal.installed_elsewhere", title, d.Path)
+	case store.PackageRemovalRefusedOwnService:
+		return localized("packages.removal.refusal.own_service", title, d.Path, title, title)
 	}
 	return localized("packages.removal.refusal.other", d.Detail)
 }

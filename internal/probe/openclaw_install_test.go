@@ -330,3 +330,36 @@ func (f *installFixture) write(logical, contents string, mode os.FileMode) {
 		f.t.Fatalf("write %s：%v", logical, err)
 	}
 }
+
+func TestDiscoverInstallReadsWhetherTheUnitIsTheInstallers(t *testing.T) {
+	const unit = "/home/test/.config/systemd/user/openclaw-gateway.service"
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"installer's unit", "# AI-Intune managed OpenClaw unit v1\n[Unit]\nDescription=OpenClaw gateway\n", true},
+		{"user's own unit", "[Unit]\nDescription=my OpenClaw\n[Service]\nExecStart=/usr/bin/node /srv/openclaw/dist/index.js gateway\n", false},
+		{"header only in a comment further down", "[Unit]\n# copied from # AI-Intune managed OpenClaw unit v1\n", false},
+		{"oversized file", "# AI-Intune managed OpenClaw unit v1\n" + strings.Repeat("#\n", 40<<10), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newInstallFixture(t, 0, "/srv/openclaw/dist/index.js")
+			fx.write(unit, tc.body, 0o644)
+			got := discoverInstall(context.Background(), fx.deps())
+			if !got.UnitFound || got.UnitPath != unit {
+				t.Fatalf("unit not found: %+v", got)
+			}
+			if got.UnitManaged != tc.want {
+				t.Fatalf("UnitManaged = %v, want %v", got.UnitManaged, tc.want)
+			}
+		})
+	}
+	t.Run("unit file missing", func(t *testing.T) {
+		fx := newInstallFixture(t, 0, "/srv/openclaw/dist/index.js")
+		if got := discoverInstall(context.Background(), fx.deps()); got.UnitManaged {
+			t.Fatalf("a unit file that cannot be read counts as managed: %+v", got)
+		}
+	})
+}

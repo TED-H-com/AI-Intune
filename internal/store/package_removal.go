@@ -81,6 +81,10 @@ const (
 	PackageRemovalRefusedNotMeasured        PackageRemovalRefusal = "not_measured"
 	PackageRemovalRefusedMeasurementFailed  PackageRemovalRefusal = "measurement_failed"
 	PackageRemovalRefusedInstalledElsewhere PackageRemovalRefusal = "installed_elsewhere"
+	// PackageRemovalRefusedOwnService: AI-Intune's copy runs from a service
+	// of the user's own (OpenClaw on the user's own openclaw-gateway.service),
+	// and handing it back to that service is not built yet.
+	PackageRemovalRefusedOwnService PackageRemovalRefusal = "own_service"
 )
 
 // PackageRemovalRefusals lists every refusal in the order it is checked.
@@ -91,6 +95,7 @@ func PackageRemovalRefusals() []PackageRemovalRefusal {
 		PackageRemovalRefusedNoCheckin, PackageRemovalRefusedJobsDisabled, PackageRemovalRefusedAgentTooOld,
 		PackageRemovalRefusedJobPending, PackageRemovalRefusedNotMeasured,
 		PackageRemovalRefusedMeasurementFailed, PackageRemovalRefusedInstalledElsewhere,
+		PackageRemovalRefusedOwnService,
 	}
 }
 
@@ -107,7 +112,8 @@ type PackageRemovalDevice struct {
 	Detail      string                `json:"detail"`
 	// NeededBy is the package ID of an assigned package that needs this one.
 	NeededBy string `json:"needed_by,omitempty"`
-	// Path is where a copy that AI-Intune did not install was found.
+	// Path is where a copy that AI-Intune did not install was found, or the
+	// user's own service file that AI-Intune's copy runs from.
 	Path string `json:"path,omitempty"`
 	// OS is the device's operating system family when it is unsupported.
 	OS string `json:"os,omitempty"`
@@ -182,6 +188,9 @@ type packageRemovalFacts struct {
 	Managed                *model.ManagedPackage
 	ManagedReceivedAt      time.Time
 	Tool                   *model.CLITool
+	// OwnService is the user's own unit file that AI-Intune's copy runs
+	// from (OpenClaw only), or "".
+	OwnService string
 }
 
 // evaluatePackageRemoval decides one device. It is a pure function of the
@@ -249,6 +258,12 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		d.Detail = fmt.Sprintf("AI-Intune's copy of %s is not on this device. Nothing is removed; the removal is recorded.", title)
 		return d
 	}
+	if f.OwnService != "" {
+		d.Path = f.OwnService
+		return refuse(PackageRemovalRefusedOwnService, fmt.Sprintf(
+			"%s on this device runs from a service of your own (%s), and AI-Intune cannot hand %s back to it yet, so %s stays.",
+			title, f.OwnService, title, title))
+	}
 	d.Outcome, d.Release = PackageRemovalRemove, f.Managed.Current
 	d.Detail = fmt.Sprintf("AI-Intune removes its copy of %s. Sign-in state, tokens and settings stay.", title)
 	switch PackageRemovalEffect(contract.PackageID) {
@@ -256,6 +271,8 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		d.Detail = BATServerRemovalSentence
 	case PackageRemovalEffectNodeRuntime:
 		d.Detail = NodeRuntimeRemovalSentence
+	case PackageRemovalEffectOpenClaw:
+		d.Detail = OpenClawRemovalSentence
 	}
 	return d
 }
@@ -270,6 +287,7 @@ const NodeRuntimeRemovalSentence = "AI-Intune deletes its copy of Node runtime. 
 const (
 	PackageRemovalEffectBATServer   = "bat_server"
 	PackageRemovalEffectNodeRuntime = "node_runtime"
+	PackageRemovalEffectOpenClaw    = "openclaw"
 )
 
 // PackageRemovalEffect names what removing the package does beyond deleting
@@ -281,9 +299,17 @@ func PackageRemovalEffect(packageID string) string {
 		return PackageRemovalEffectBATServer
 	case agentadapter.ExecutorKindNodeRuntime:
 		return PackageRemovalEffectNodeRuntime
+	case agentadapter.ExecutorKindOpenClaw:
+		return PackageRemovalEffectOpenClaw
 	}
 	return ""
 }
+
+// OpenClawRemovalSentence says what removing OpenClaw does. AI-Intune removes
+// it only where it runs on the service the Agent installer wrote; the
+// service stays, stopped and disabled, and the user's own data stays.
+const OpenClawRemovalSentence = "AI-Intune stops OpenClaw, takes it out of systemd and deletes its copy, " +
+	"including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and OpenClaw does not run again until it is installed again."
 
 // BATServerRemovalSentence says what removing BAT Server does. Unlike the
 // AI CLIs, everything BAT Server keeps (its access token and data) is in
@@ -292,9 +318,10 @@ const BATServerRemovalSentence = "AI-Intune stops BAT Server, takes its service 
 	"including the access token and data AI-Intune made there. A bat-server.service of your own stays."
 
 // PackageRemovalStopsService says whether removing the package also stops
-// and disables a service AI-Intune set up for it (BAT Server's user unit).
+// and disables a service AI-Intune set up for it (BAT Server's user unit,
+// and the installer's openclaw-gateway.service).
 func PackageRemovalStopsService(packageID string) bool {
-	return packageID == agentadapter.ExecutorKindBATServer
+	return packageID == agentadapter.ExecutorKindBATServer || packageID == agentadapter.ExecutorKindOpenClaw
 }
 
 // installedElsewhere says whether the tool observation found a copy of the
@@ -506,7 +533,15 @@ func readPackageRemovalFacts(q packageRemovalQueryer, contract agentadapter.Cont
 		}
 		f.Managed, f.ManagedReceivedAt = &m, parseTime(receivedAt)
 	}
-	if contract.ProbeTool != "" {
+	if contract.PackageID == agentadapter.ExecutorKindOpenClaw {
+		if f.OwnService, err = openClawOwnService(q, machineID); err != nil {
+			return f, err
+		}
+	}
+	// An openclaw command on the PATH is a CLI the user installed; AI-Intune's
+	// OpenClaw is the gateway's release folder, which the managed-root
+	// measurement covers, so the CLI does not hold its removal back.
+	if contract.ProbeTool != "" && contract.PackageID != agentadapter.ExecutorKindOpenClaw {
 		err = q.QueryRow(`SELECT payload FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`,
 			machineID, KindCLITool, contract.ProbeTool).Scan(&payload)
 		switch {
@@ -552,6 +587,33 @@ func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (strin
 	onManagedNode := strings.Contains(oc.Install.NodePath, root) || strings.Contains(oc.Install.ExecStart, root)
 	if onManagedNode && (oc.Install.MainPID != 0 || oc.Install.RunningDirExists) {
 		return agentadapter.ExecutorKindOpenClaw, nil
+	}
+	return "", nil
+}
+
+// openClawOwnService returns the unit file of the user's own
+// openclaw-gateway.service when the latest OpenClaw measurement found one,
+// and "" when the unit is the one the Agent installer wrote, is missing, or
+// was not measured. AI-Intune's OpenClaw on the user's own unit replaced that
+// unit's ExecStart with a drop-in; removing it means handing OpenClaw back,
+// which is a separate step. The Agent checks the unit again before it
+// changes anything.
+func openClawOwnService(q packageRemovalQueryer, machineID string) (string, error) {
+	var payload string
+	err := q.QueryRow(`SELECT payload FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`,
+		machineID, KindOpenClaw, KindOpenClaw).Scan(&payload)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("store: read OpenClaw measurement: %w", err)
+	}
+	var oc model.OpenClaw
+	if json.Unmarshal([]byte(payload), &oc) != nil || oc.Install == nil {
+		return "", nil
+	}
+	if oc.Install.UnitFound && !oc.Install.UnitManaged && oc.Install.UnitPath != "" {
+		return oc.Install.UnitPath, nil
 	}
 	return "", nil
 }

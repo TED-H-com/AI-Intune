@@ -318,3 +318,70 @@ func TestNodeRuntimeRemovalNamesAUsersOwnNode(t *testing.T) {
 		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
 	}
 }
+
+// TestOpenClawRemovalOnlyOnTheInstallersUnit checks OpenClaw's sentences:
+// the device page and the review say, in both languages, that AI-Intune
+// stops OpenClaw and keeps ~/.openclaw; a unit of the user's own keeps
+// OpenClaw and the review names that unit.
+func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-openclaw")
+	now := time.Now().UTC().Add(time.Second)
+	root := strings.TrimSuffix(webRemovalRoot, "claude-code") + "openclaw"
+	const ownUnit = "/home/example-user/.config/systemd/user/openclaw-gateway.service"
+	record := func(at time.Time, managed bool) {
+		t.Helper()
+		if err := st.RecordObservation(id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "openclaw", Root: root,
+				Present: true, Current: "2026.6.4", Releases: 1}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
+				UnitPath: ownUnit, UnitManaged: managed}},
+		}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(now, true)
+	english := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "en"))
+	for _, want := range []string{"OpenClaw", `action="/apps/packages/openclaw/removal-preview"`,
+		"Removing OpenClaw stops it, takes it out of systemd and deletes AI-Intune&#39;s copy, including its rollback copies. Your OpenClaw data in ~/.openclaw stays."} {
+		if !strings.Contains(english, want) {
+			t.Fatalf("English panel lacks %q:\n%s", want, english)
+		}
+	}
+	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
+	if !strings.Contains(chinese, "移除 OpenClaw 會停止它、把它從 systemd 移除") ||
+		!strings.Contains(chinese, "你在 ~/.openclaw 的 OpenClaw 資料會留著") {
+		t.Fatalf("zh-Hant panel lacks the OpenClaw sentence:\n%s", chinese)
+	}
+
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	old := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "en").Body.String()
+	if !strings.Contains(old, "This device&#39;s Agent is too old to remove OpenClaw. Update the Agent first.") {
+		t.Fatalf("Agent without the OpenClaw capability:\n%s", removalMain(old))
+	}
+	c := checkin(now.Add(time.Second))
+	c.PackageRemovalV1, c.PackageRemovalOpenClawV1 = true, true
+	if err := st.RecordCheckin(id, c, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ready := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "en").Body.String()
+	if !strings.Contains(ready, "AI-Intune stops OpenClaw, takes it out of systemd and deletes its copy, including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and OpenClaw does not run again until it is installed again.") ||
+		!strings.Contains(ready, `action="/apps/packages/openclaw/removals"`) || hasHan(stripTags(removalMain(ready))) {
+		t.Fatalf("English review:\n%s", removalMain(ready))
+	}
+	zh := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zh, "AI-Intune 會停止 OpenClaw、把它從 systemd 移除，並刪掉它裝的那一份") {
+		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
+	}
+
+	record(now.Add(2*time.Second), false)
+	held := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "en").Body.String()
+	if !strings.Contains(held, "OpenClaw on this device runs from a service of your own ("+ownUnit+"), and AI-Intune cannot hand OpenClaw back to it yet, so OpenClaw stays.") ||
+		!strings.Contains(held, "nothing to confirm") || hasHan(stripTags(removalMain(held))) {
+		t.Fatalf("a unit of the user's own:\n%s", removalMain(held))
+	}
+	zhHeld := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zhHeld, "這台上的 OpenClaw 是由你自己的服務（"+ownUnit+"）執行，AI-Intune 還沒辦法把 OpenClaw 交還給這個服務，所以 OpenClaw 會留著。") {
+		t.Fatalf("zh-Hant review of a unit of the user's own:\n%s", removalMain(zhHeld))
+	}
+}

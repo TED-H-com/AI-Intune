@@ -23,6 +23,9 @@ import (
 // stopBATServerService), and its token and data, which live in the managed
 // root, go with it. The Node runtime is removed only while no user service
 // runs on it (see userServiceOnManagedNode); otherwise nothing changes.
+// OpenClaw is removed only where it runs on the installer's unit, which is
+// stopped and disabled and loses AI-Intune's drop-in first (see
+// prepareOpenClawRemoval); ~/.openclaw stays.
 //
 // Its evidence is only that the managed root is gone. The Hub counts the
 // device as removed when a later observation measures the same root absent.
@@ -30,10 +33,10 @@ type packageRemovalExecutor struct {
 	home     string
 	targetOS string
 	now      func() time.Time
-	// systemctl runs `systemctl` for BAT Server, whose user service is
-	// stopped and disabled before its folder goes, and for the Node runtime,
-	// to ask whether the installer's OpenClaw unit is stopped. Nil runs the
-	// real one.
+	// systemctl runs `systemctl` for BAT Server and OpenClaw, whose user
+	// services are stopped and disabled before their folders go, and for the
+	// Node runtime, to ask whether the installer's OpenClaw unit is stopped.
+	// Nil runs the real one.
 	systemctl execSystemctlFunc
 }
 
@@ -78,6 +81,21 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 			systemctl = realSystemctl
 		}
 		if err := stopBATServerService(ctx, e.home, systemctl); err != nil {
+			evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
+			evidence.VerifiedAt = now().UTC()
+			return []model.JobVerificationRequest{evidence}, nil
+		}
+	}
+	if spec.PackageID == agentadapter.ExecutorKindOpenClaw {
+		systemctl := e.systemctl
+		if systemctl == nil {
+			systemctl = realSystemctl
+		}
+		if err := prepareOpenClawRemoval(ctx, e.home, spec.TargetOS, systemctl); err != nil {
+			var rejected *rejectError
+			if errors.As(err, &rejected) {
+				return nil, err
+			}
 			evidence.ExitCode, evidence.StderrExcerpt = 1, truncateRemovalDetail(err.Error())
 			evidence.VerifiedAt = now().UTC()
 			return []model.JobVerificationRequest{evidence}, nil

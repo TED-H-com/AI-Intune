@@ -158,7 +158,7 @@ func installerOpenClawUnit(t *testing.T) string {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(body), "%h/.local/share/clawctl/node-runtime/current/bin/node") ||
-		!isManagedOpenClawUnit(body) {
+		!model.IsManagedOpenClawUnit(body) {
 		t.Fatalf("ops/openclaw-gateway.service no longer looks like the installer's unit:\n%s", body)
 	}
 	return string(body)

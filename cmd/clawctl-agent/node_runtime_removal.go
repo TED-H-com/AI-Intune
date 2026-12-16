@@ -12,15 +12,12 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // maxUnitFileBytes bounds how much of one unit file the check reads. Unit
 // files and drop-ins are a few hundred bytes; a larger file is skipped.
 const maxUnitFileBytes = 64 << 10
-
-// managedOpenClawUnitHeader is the line ops/install-agent.sh looks for to
-// tell its own openclaw-gateway.service from one the user wrote.
-const managedOpenClawUnitHeader = "# AI-Intune managed OpenClaw unit v1"
 
 // userServiceOnManagedNode returns the first user service file (a unit or a
 // drop-in under ~/.config/systemd/user) that starts something from
@@ -88,7 +85,7 @@ func userServiceOnManagedNode(ctx context.Context, home string, systemctl execSy
 			if !strings.Contains(string(body), needle) {
 				continue
 			}
-			if file == filepath.Join(unitDir, openClawUnit) && isManagedOpenClawUnit(body) &&
+			if file == filepath.Join(unitDir, openClawUnit) && model.IsManagedOpenClawUnit(body) &&
 				userUnitIsStopped(ctx, systemctl, openClawUnit) {
 				break
 			}
@@ -96,17 +93,6 @@ func userServiceOnManagedNode(ctx context.Context, home string, systemctl execSy
 		}
 	}
 	return "", nil
-}
-
-// isManagedOpenClawUnit reports whether a unit file is the one the Agent
-// installer wrote, by the same header line the installer checks.
-func isManagedOpenClawUnit(body []byte) bool {
-	for _, line := range strings.Split(string(body), "\n") {
-		if strings.TrimRight(line, "\r") == managedOpenClawUnitHeader {
-			return true
-		}
-	}
-	return false
 }
 
 // userUnitIsStopped reports whether systemd says a user unit is neither

@@ -11,6 +11,7 @@ package managedinstall
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -45,7 +46,10 @@ func RootSuffix(packageID string) string {
 }
 
 // Inspect measures packageID's managed root under home. It never follows a
-// symbolic link out of the managed root.
+// symbolic link out of the managed root. An empty root counts as absent: the
+// Agent installer makes an empty OpenClaw folder on every Linux machine so
+// that the OpenClaw unit can start once something is installed there, and
+// an empty folder holds nothing AI-Intune installed.
 func Inspect(home, packageID, goos string) model.ManagedPackage {
 	m := model.ManagedPackage{PackageID: packageID, Root: Root(home, packageID)}
 	if err := checkInputs(home, packageID, goos); err != nil {
@@ -58,6 +62,14 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 		return m
 	}
 	if !present {
+		return m
+	}
+	empty, err := rootEmpty(m.Root)
+	if err != nil {
+		m.Error = err.Error()
+		return m
+	}
+	if empty {
 		return m
 	}
 	m.Present = true
@@ -86,9 +98,10 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 
 // Remove deletes packageID's managed root under home and reports whether
 // there was anything to delete. A missing root is not an error: the package
-// is already absent. It refuses a root that is not a plain directory owned
-// by this user, or that has no releases directory, because then AI-Intune
-// did not make it.
+// is already absent. An empty root is deleted, which loses nothing. It
+// refuses a root that is not a plain directory owned by this user, or that
+// holds something but no releases directory, because then AI-Intune did not
+// make it.
 func Remove(home, packageID, goos string) (bool, error) {
 	if err := checkInputs(home, packageID, goos); err != nil {
 		return false, err
@@ -104,6 +117,14 @@ func Remove(home, packageID, goos string) (bool, error) {
 	}
 	if !ownedByCurrentUser(info) {
 		return false, fmt.Errorf("%s is not owned by this user, so AI-Intune did not create it", root)
+	}
+	if empty, err := rootEmpty(root); err != nil {
+		return false, err
+	} else if empty {
+		if err := os.Remove(root); err != nil {
+			return false, fmt.Errorf("could not remove %s: %w", root, err)
+		}
+		return false, nil
 	}
 	releases, err := os.Lstat(filepath.Join(root, "releases"))
 	if err != nil || !releases.IsDir() || releases.Mode()&fs.ModeSymlink != 0 {
@@ -166,4 +187,22 @@ func rootPresent(home, packageID string) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// rootEmpty says whether the managed root, already known to be a plain
+// directory, holds nothing at all.
+func rootEmpty(root string) (bool, error) {
+	f, err := os.Open(root)
+	if err != nil {
+		return false, fmt.Errorf("could not read %s: %w", root, err)
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(1)
+	if errors.Is(err, io.EOF) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("could not read %s: %w", root, err)
+	}
+	return len(names) == 0, nil
 }

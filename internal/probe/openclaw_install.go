@@ -17,6 +17,10 @@ import (
 
 const maxPackageJSON = 1 << 20
 
+// maxUnitFile bounds the read of openclaw-gateway.service; a unit file is a
+// few hundred bytes.
+const maxUnitFile = 64 << 10
+
 type installRunFunc func(context.Context, time.Duration, string, ...string) (string, string, error)
 type installSystemctlFunc func(context.Context, time.Duration, ...string) (string, string, error)
 
@@ -148,6 +152,7 @@ func discoverInstall(ctx context.Context, deps installDeps) *model.OpenClawInsta
 
 	i.UnitFound = true
 	i.UnitPath = props["FragmentPath"]
+	i.UnitManaged = managedUnitFile(deps.fsPath(i.UnitPath))
 	if v := strings.TrimSpace(props["DropInPaths"]); v != "" && v != "(none)" {
 		i.DropInPaths = strings.Fields(v)
 	}
@@ -204,6 +209,23 @@ func discoverRunningDir(i *model.OpenClawInstall, deps installDeps) {
 		return
 	}
 	i.RunningDirVersion = version
+}
+
+// managedUnitFile says whether the unit file is the one the Agent installer
+// wrote: its header line names it. An unreadable or oversized file counts as
+// not managed, so the Hub treats the unit as the user's own and does not
+// offer to remove it.
+func managedUnitFile(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxUnitFile+1))
+	if err != nil || len(b) > maxUnitFile {
+		return false
+	}
+	return model.IsManagedOpenClawUnit(b)
 }
 
 func readPackageVersion(path string) (string, error) {

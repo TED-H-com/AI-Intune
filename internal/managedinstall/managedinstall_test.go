@@ -56,8 +56,43 @@ func TestInspectMeasuresManagedRoot(t *testing.T) {
 	if !got.Present || got.Current != "1.2.3" || got.Releases != 1 || got.Error != "" {
 		t.Fatalf("installed = %+v; want present, current 1.2.3, one release", got)
 	}
-	if got := Inspect(home, "openclaw", "linux"); got.Present || got.Error == "" {
-		t.Fatalf("openclaw = %+v; want an error, removal is not supported", got)
+	if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error == "" {
+		t.Fatalf("hermes-agent = %+v; want an error, removal is not supported", got)
+	}
+}
+
+// TestEmptyManagedRootCountsAsAbsent covers the empty OpenClaw folder the
+// Agent installer makes on every Linux machine: Inspect calls it absent and
+// Remove deletes it. An OpenClaw release carries no artifact marker, so a
+// real install is present with no counted release.
+func TestEmptyManagedRootCountsAsAbsent(t *testing.T) {
+	home := t.TempDir()
+	root := Root(home, "openclaw")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := Inspect(home, "openclaw", "linux"); got.Present || got.Error != "" {
+		t.Fatalf("empty root = %+v; want absent with no error", got)
+	}
+	if removed, err := Remove(home, "openclaw", "linux"); err != nil || removed {
+		t.Fatalf("Remove of an empty root = %v, %v; want false, nil", removed, err)
+	}
+	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty root still exists: %v", err)
+	}
+
+	writeFile(t, filepath.Join(root, "releases", "2026.6.4", "lib", "node_modules", "openclaw", "package.json"), "{}")
+	if err := os.Symlink(filepath.Join("releases", "2026.6.4"), filepath.Join(root, "current")); err != nil {
+		t.Fatal(err)
+	}
+	if got := Inspect(home, "openclaw", "linux"); !got.Present || got.Current != "2026.6.4" || got.Releases != 0 {
+		t.Fatalf("OpenClaw release = %+v; want present, current 2026.6.4, no marked release", got)
+	}
+	if removed, err := Remove(home, "openclaw", "linux"); err != nil || !removed {
+		t.Fatalf("Remove = %v, %v; want true, nil", removed, err)
+	}
+	if got := Inspect(home, "openclaw", "linux"); got.Present || got.Error != "" {
+		t.Fatalf("after removal = %+v; want absent", got)
 	}
 }
 
@@ -144,7 +179,7 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 	t.Run("unsupported package or system", func(t *testing.T) {
 		home := t.TempDir()
 		installFixture(t, home, "claude-code")
-		for _, c := range []struct{ id, goos string }{{"hermes-agent", "linux"}, {"openclaw", "linux"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
+		for _, c := range []struct{ id, goos string }{{"hermes-agent", "linux"}, {"openclaw", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
 			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) {
 				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable", c.id, c.goos, err)
 			}
