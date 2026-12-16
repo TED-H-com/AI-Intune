@@ -973,6 +973,23 @@ CREATE TABLE IF NOT EXISTS deployment_boundary_pauses (
   paused_at     TEXT NOT NULL
 );
 
+-- An expedite lets one Stable deployment skip the business-day wait after
+-- its canary. It skips that wait and nothing else: the canary, the verifier,
+-- silent failures and healthy evidence after the canary still decide. The
+-- row names the canary it was approved against, so a newer canary brings the
+-- full wait back. A retry of an expedited deployment gets its own copy with
+-- inherited_from set to the deployment it retries.
+CREATE TABLE IF NOT EXISTS deployment_expedites (
+  deployment_id         TEXT PRIMARY KEY REFERENCES deployments(deployment_id),
+  canary_deployment_id  TEXT NOT NULL REFERENCES deployments(deployment_id),
+  reason                TEXT NOT NULL CHECK (length(trim(reason)) > 0),
+  approved_by_subject   TEXT NOT NULL CHECK (length(approved_by_subject) > 0),
+  approved_at           TEXT NOT NULL,
+  skipped_business_days INTEGER NOT NULL CHECK (skipped_business_days BETWEEN 1 AND 10),
+  skipped_until         TEXT NOT NULL,
+  inherited_from        TEXT REFERENCES deployments(deployment_id)
+);
+
 CREATE INDEX IF NOT EXISTS ix_deployments_state_created
   ON deployments(state, created_at);
 

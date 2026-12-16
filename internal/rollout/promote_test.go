@@ -383,3 +383,82 @@ func TestPromoteGateWaitsTheStableRingsBusinessDays(t *testing.T) {
 		})
 	}
 }
+
+// An expedite skips the business-day wait and nothing else: the same facts
+// that the plain gate locks only for the wait pass, and every other reason
+// still locks, the healthy evidence after the canary included.
+func TestExpediteGateSkipsOnlyTheWait(t *testing.T) {
+	loc := time.UTC
+	finished := time.Date(2026, 9, 7, 10, 0, 0, 0, loc)
+	now := finished.Add(2 * time.Hour)
+	healthy := func() PromoteFacts {
+		return PromoteFacts{Version: "2026.9.2", Digest: strings.Repeat("a", 64), SoakBusinessDays: 3, Canary: &CanaryRun{
+			DeploymentID: "1234567890", FinishedAt: finished,
+			Targets: []CanaryTarget{{
+				MachineID: "cnode", DisplayName: "samplehub1", JobID: "job-cnode", Ran: true, Succeeded: true, Judged: true,
+				LastObservation: now.Add(-time.Minute), WorkloadObserved: true, OpenClawPresent: true, WorkloadReady: true,
+				RunningVersion: "2026.9.2", AppliedDigest: strings.Repeat("a", 64), IndependentGate: IndependentGatePassed,
+			}},
+		}}
+	}
+	plain := PromoteGate(healthy(), now, loc)
+	if plain.Allowed || plain.EarliestAt.IsZero() || plain.SoakSkipped {
+		t.Fatalf("plain gate before the wait ends: %+v", plain)
+	}
+	fast := ExpediteGate(healthy(), now, loc)
+	want := EarliestAfterBusinessDays(finished, 3, loc)
+	if !fast.Allowed || len(fast.Reasons) != 0 || !fast.SoakSkipped || !fast.SkippedUntil.Equal(want) ||
+		!fast.EarliestAt.IsZero() || fast.SoakBusinessDays() != 3 || fast.CanaryDeploymentID() != "1234567890" {
+		t.Fatalf("expedite gate = %+v, want allowed with the wait to %v skipped", fast, want)
+	}
+	if got := fast.Summary(); !strings.Contains(got, "allowed by an expedite") ||
+		!strings.Contains(got, "the 3 business days wait that ends 2026-09-11 00:00 UTC was skipped") {
+		t.Fatalf("summary=%q", got)
+	}
+
+	// After the wait the expedite has nothing to skip.
+	after := healthy()
+	after.Canary.Targets[0].LastObservation = want
+	late := ExpediteGate(after, want, loc)
+	if !late.Allowed || late.SoakSkipped || !late.SkippedUntil.IsZero() {
+		t.Fatalf("expedite after the wait = %+v", late)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(*PromoteFacts)
+		reason string
+	}{
+		{"no healthy evidence after the canary", func(f *PromoteFacts) {
+			f.Canary.Targets[0].WorkloadReady = false
+			f.Canary.Targets[0].WorkloadReason = "no workload observation reached the Hub after the canary finished"
+		}, "no workload observation reached the Hub after the canary finished"},
+		{"a silent failure since the canary", func(f *PromoteFacts) {
+			f.Silent = []SilentFailure{{FirstSeenAt: finished.Add(time.Hour), LastSeenAt: finished.Add(time.Hour),
+				DisplayName: "samplehub1", Reason: "no qualifying completion event"}}
+		}, "Silent failure during the canary"},
+		{"the verifier has not passed", func(f *PromoteFacts) {
+			f.Canary.Targets[0].IndependentGate = IndependentGateAwaitingReport
+		}, "samplehub1"},
+		{"a canary target did not succeed", func(f *PromoteFacts) {
+			f.Canary.Targets[0].Succeeded = false
+		}, "samplehub1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			facts := healthy()
+			tc.mutate(&facts)
+			d := ExpediteGate(facts, now, loc)
+			if d.Allowed || !strings.Contains(d.Summary(), tc.reason) {
+				t.Fatalf("expedite passed or lost the reason %q: %+v", tc.reason, d)
+			}
+			for _, reason := range d.Reasons {
+				if strings.Contains(reason, "business day") {
+					t.Fatalf("expedite still lists the wait: %q", reason)
+				}
+			}
+		})
+	}
+	if d := ExpediteGate(PromoteFacts{Version: "2026.9.2", Digest: strings.Repeat("a", 64)}, now, loc); d.Allowed {
+		t.Fatalf("expedite without a canary passed: %+v", d)
+	}
+}

@@ -96,14 +96,34 @@ type PromoteDecision struct {
 	Reasons            []string
 	EarliestAt         time.Time
 	IndependentTargets []IndependentGateTarget
-	facts              PromoteFacts
-	loc                *time.Location
+	// SoakSkipped is set only by ExpediteGate, when the business-day wait
+	// after the canary was still running and the expedite let it pass.
+	// SkippedUntil is when that wait would have ended. EarliestAt stays
+	// unset: nothing is left to wait for.
+	SoakSkipped  bool
+	SkippedUntil time.Time
+	facts        PromoteFacts
+	loc          *time.Location
 }
 
 const promoteTimeFormat = "2006-01-02 15:04 MST"
 
 // PromoteGate 是 stable 開單前唯一的純判決；國定假日刻意不認，因為 Hub 沒有假日表。
 func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecision {
+	return promoteGate(f, now, loc, false)
+}
+
+// ExpediteGate is PromoteGate for one version an admin chose to send to
+// Stable before the business-day wait after Canary ends. It skips that wait
+// and nothing else: the canary must have finished with every target
+// succeeded, the verifier must have passed, no silent failure may have
+// appeared since, and each canary machine must have sent healthy evidence
+// received after the canary finished (WorkloadReady carries that floor).
+func ExpediteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecision {
+	return promoteGate(f, now, loc, true)
+}
+
+func promoteGate(f PromoteFacts, now time.Time, loc *time.Location, skipSoak bool) PromoteDecision {
 	if loc == nil {
 		loc = time.Local
 	}
@@ -131,7 +151,9 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 	}
 	days := soakDays(f.SoakBusinessDays)
 	earliest := EarliestAfterBusinessDays(waitFrom, days, loc)
-	if now.Before(earliest) {
+	if now.Before(earliest) && skipSoak {
+		d.SoakSkipped, d.SkippedUntil = true, earliest
+	} else if now.Before(earliest) {
 		d.EarliestAt = earliest
 		finished, at := run.FinishedAt.In(loc).Format(promoteTimeFormat), earliest.Format(promoteTimeFormat)
 		wait := phrase.P(SayWaitAfterCanary, finished, at)
@@ -266,6 +288,16 @@ func PromoteGate(f PromoteFacts, now time.Time, loc *time.Location) PromoteDecis
 	return d
 }
 
+// BusinessDaysPhrase names the wait in English: "1 business day" or
+// "3 business days".
+func BusinessDaysPhrase(days int) string {
+	days = soakDays(days)
+	if days == 1 {
+		return "1 business day"
+	}
+	return fmt.Sprintf("%d business days", days)
+}
+
 func soakDays(days int) int {
 	if days < 1 {
 		return 1
@@ -303,6 +335,20 @@ func EarliestAfterBusinessDays(finished time.Time, days int, loc *time.Location)
 	return day.AddDate(0, 0, 1)
 }
 
+// SoakBusinessDays is the Stable wait the gate applied, 1 to 10.
+func (d PromoteDecision) SoakBusinessDays() int {
+	return soakDays(d.facts.SoakBusinessDays)
+}
+
+// CanaryDeploymentID is the canary run the gate judged, or "" when there
+// was none.
+func (d PromoteDecision) CanaryDeploymentID() string {
+	if d.facts.Canary == nil {
+		return ""
+	}
+	return d.facts.Canary.DeploymentID
+}
+
 func (d PromoteDecision) Summary() string {
 	if !d.Allowed {
 		return LockedSummaryPrefix + JoinReasons(d.Reasons)
@@ -315,6 +361,11 @@ func (d PromoteDecision) Summary() string {
 	wait := "a full business day has passed"
 	if days := soakDays(d.facts.SoakBusinessDays); days > 1 {
 		wait = fmt.Sprintf("%d full business days have passed", days)
+	}
+	if d.SoakSkipped {
+		return fmt.Sprintf("Promotion is allowed by an expedite: canary %s finished at %s with no silent failure since, the cross-failure-domain verifier passed, and the %s wait that ends %s was skipped",
+			shortPromote(run.DeploymentID, 8), run.FinishedAt.In(loc).Format(promoteTimeFormat),
+			BusinessDaysPhrase(d.facts.SoakBusinessDays), d.SkippedUntil.In(loc).Format(promoteTimeFormat))
 	}
 	return fmt.Sprintf("Promotion is allowed: canary %s finished at %s, %s with no silent failure, and the cross-failure-domain verifier passed",
 		shortPromote(run.DeploymentID, 8), run.FinishedAt.In(loc).Format(promoteTimeFormat), wait)

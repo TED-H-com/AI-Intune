@@ -1122,6 +1122,7 @@ var messages = map[string]message{
 	"history.audit.action.deployment_continue":              {"Continue deployment", "繼續部署"},
 	"history.audit.action.deployment_skip_failed_batch":     {"Skip failed batch", "略過失敗批次"},
 	"history.audit.action.deployment_abandon":               {"Abandon deployment", "放棄部署"},
+	"history.audit.action.deployment_expedite":              {"Skip the Stable wait", "略過 Stable 等候"},
 	"history.audit.action.deployment_pause":                 {"Pause deployment", "暫停部署"},
 	"history.audit.action.ring_pause":                       {"Pause update ring", "暫停更新環"},
 	"history.audit.action.ring_resume":                      {"Resume update ring", "恢復更新環"},

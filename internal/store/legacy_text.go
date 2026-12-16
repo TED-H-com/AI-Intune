@@ -124,8 +124,10 @@ var legacyText = map[string]string{
 	// Already English then; only its separator was fullwidth.
 	deploymentContinueRefusedDetail: deploymentContinueRefusedDetail,
 	// Written in English from the start; it has no earlier form.
-	deploymentNotRunningDetail: deploymentNotRunningDetail,
-	ringPausedDeploymentDetail: ringPausedDeploymentDetail,
+	deploymentNotRunningDetail:        deploymentNotRunningDetail,
+	ringPausedDeploymentDetail:        ringPausedDeploymentDetail,
+	deploymentExpediteNotNeededDetail: deploymentExpediteNotNeededDetail,
+	deploymentExpediteReasonDetail:    deploymentExpediteReasonDetail,
 
 	// Machine profile assignment.
 	"The machine, profile or execution plan is invalid.":                                                          "machine、profile 或 execution plan 不合法",
