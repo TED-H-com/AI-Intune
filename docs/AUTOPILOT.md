@@ -313,6 +313,8 @@ clawctl-hub reset-admin-password --db PATH --username alice < password-file
 works with existing accounts. `reset-admin-password` selects the normalized
 username; optional `--disable-mfa` forces enrollment again. Host disable also
 protects the last active admin. User mutations are audit logged without passwords.
+A host command that finds the account already as asked exits 0 and prints
+`No change: bob is already disabled.` (or enabled, same email, same name).
 
 ## Linux agent proxy settings
 

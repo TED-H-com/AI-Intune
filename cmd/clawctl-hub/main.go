@@ -219,7 +219,7 @@ func main() {
 			exitUnlessHelp(runAdminPasswordCommand("add-admin", os.Args[2:], os.Stdin))
 			return
 		case "set-email", "rename-user", "disable-user", "enable-user":
-			exitUnlessHelp(runUserCommand(command, os.Args[2:]))
+			exitUnlessHelp(runUserCommand(command, os.Args[2:], os.Stdout))
 			return
 		case "bootstrap-admin":
 			exitUnlessHelp(runBootstrapAdmin(os.Args[2:], os.Stdin))

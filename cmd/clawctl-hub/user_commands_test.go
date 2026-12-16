@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"strings"
 	"testing"
 )
@@ -30,16 +31,16 @@ func TestUserCommands(t *testing.T) {
 	if err := add("carol", "alice@example.com", usersPassword); err == nil {
 		t.Fatal("duplicate email")
 	}
-	if err := runUserCommand("set-email", append(args("bob"), "--email", "alice@example.com")); err == nil {
+	if err := runUserCommand("set-email", append(args("bob"), "--email", "alice@example.com"), io.Discard); err == nil {
 		t.Fatal("duplicate email update")
 	}
-	if err := runUserCommand("set-email", append(args("bob"), "--email", "invalid")); err == nil {
+	if err := runUserCommand("set-email", append(args("bob"), "--email", "invalid"), io.Discard); err == nil {
 		t.Fatal("invalid email")
 	}
-	if err := runUserCommand("set-email", args("bob")); err == nil {
+	if err := runUserCommand("set-email", args("bob"), io.Discard); err == nil {
 		t.Fatal("missing email flag cleared")
 	}
-	if err := runUserCommand("set-email", append(args("bob"), "--email", "")); err != nil {
+	if err := runUserCommand("set-email", append(args("bob"), "--email", ""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	bob, err := st.VerifyPassword("bob", usersPassword, "192.0.2.1")
@@ -50,7 +51,7 @@ func TestUserCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = runUserCommand("rename-user", append(args("bob"), "--new-username", "carol")); err != nil {
+	if err = runUserCommand("rename-user", append(args("bob"), "--new-username", "carol"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := st.LookupSession(token); err != nil || a.Username != "carol" {
@@ -68,14 +69,23 @@ func TestUserCommands(t *testing.T) {
 	if err = runResetAdminPassword(args("missing"), strings.NewReader(usersPassword)); err == nil || !strings.Contains(err.Error(), "account not found") {
 		t.Fatal(err)
 	}
-	if err = runUserCommand("disable-user", args("carol")); err != nil {
+	if err = runUserCommand("disable-user", args("carol"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if err = runUserCommand("disable-user", args("alice")); err == nil {
+	// A repeat exits 0 and says nothing changed.
+	var out strings.Builder
+	if err = runUserCommand("disable-user", args("CAROL"), &out); err != nil || out.String() != "No change: carol is already disabled.\n" {
+		t.Fatalf("repeat disable: %q %v", out.String(), err)
+	}
+	if err = runUserCommand("disable-user", args("alice"), io.Discard); err == nil {
 		t.Fatal("last admin disabled")
 	}
-	if err = runUserCommand("enable-user", args("carol")); err != nil {
-		t.Fatal(err)
+	out.Reset()
+	if err = runUserCommand("enable-user", args("carol"), &out); err != nil || out.String() != "" {
+		t.Fatalf("enable: %q %v", out.String(), err)
+	}
+	if err = runUserCommand("enable-user", args("carol"), &out); err != nil || out.String() != "No change: carol is already enabled.\n" {
+		t.Fatalf("repeat enable: %q %v", out.String(), err)
 	}
 	if _, err = st.VerifyPassword("carol", "a replacement password", "192.0.2.1"); err != nil {
 		t.Fatal(err)
