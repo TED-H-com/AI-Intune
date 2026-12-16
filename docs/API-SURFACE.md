@@ -1457,6 +1457,16 @@ and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
 window. Approve all uses the displayed suggested names. Names capitalise the
 first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
+Each decision form carries a one-time `idempotency_key` and the
+`preview_digest` of the request the administrator reviewed, which
+`GET /v1/operator/joins` also returns. A repeated submit replays the decision
+without minting a second ticket. A decision on a request whose state changed
+since the page was drawn, such as one another administrator already approved or
+rejected, is refused with `REVISION_CONFLICT`; one that is no longer waiting is
+refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
+all is drawn only when two or more devices can still be approved; if it stops
+at a refused device, the devices before it stay approved and the page names
+them.
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
 never credentials. There is no MCP join write tool.
 

@@ -578,7 +578,6 @@ var safeWritePending = map[string]string{
 	"POST /account/users/email":                   "account administration; fresh-MFA form without key or preview",
 	"POST /account/users/enable":                  "account administration; fresh-MFA form without key or preview",
 	"POST /account/users/rename":                  "account administration; fresh-MFA form without key or preview",
-	"POST /machines/join/decide":                  "fleet membership; no key and no reviewed digest",
 	"POST /machines/{id}/terminals":               "opens a terminal session; keyed and audited, but no revision bound",
 	"POST /v1/operator/schedule-jobs/{id}/cancel": "keyed and audited, but no job revision bound",
 }

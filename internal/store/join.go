@@ -20,6 +20,9 @@ type JoinRequest struct {
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	State     string    `json:"state"`
+	// Digest is the JoinDigest of this request as read. A decision sends it
+	// back as preview_digest so it acts only on what the operator reviewed.
+	Digest string `json:"preview_digest"`
 }
 
 func (s *Store) StartJoin(j JoinRequest, hash []byte) error {
@@ -63,6 +66,7 @@ func (s *Store) ListJoins(now time.Time) ([]JoinRequest, error) {
 			return nil, err
 		}
 		j.CreatedAt, j.ExpiresAt = parseTime(created), parseTime(expires)
+		j.Digest = JoinDigest(j)
 		out = append(out, j)
 	}
 	return out, rows.Err()
