@@ -68,6 +68,12 @@ A Darwin pair that does not exist shows no download. The downloaded file name, d
 7. Check that uptime has a measured value that grows with later check-ins. It should not
    reset to zero when the agent process restarts. If you put the Mac to sleep and wake it, also check that uptime includes that time.
    A failed read must still show as unknown, never as 0 seconds after boot.
+8. Check the machine's resources and boot id against the Mac itself. Run
+   `/usr/sbin/sysctl -n hw.memsize kern.bootsessionuuid vm.loadavg` and `memory_pressure`.
+   The device page's total memory must equal `hw.memsize`, its boot id must equal
+   `kern.bootsessionuuid` in lower case, available memory must be about the
+   "System-wide memory free percentage" of the total, and the 1-minute load must be
+   close to the first `vm.loadavg` figure. After a restart the boot id must change.
 
 On failure, keep the installer's failed step and the relevant error messages from
 `~/Library/Logs/clawctl/agent.log`, with sensitive values removed.
@@ -223,6 +229,15 @@ The eight scenarios produce 36 executor fixture evidence rows, 4 scheduler rejec
 catalog original and replay audit records. The CLI checks the evidence content, measurement and Hub receipt times, and source,
 and confirms that the terminal state clears the lease. This test verifies the Hub protocol and does not run real Node or OpenClaw.
 The full convergence scope and check records are in a private working note, not in this public repository.
+
+## Memory, load and boot id in CI acceptance
+
+Every macOS acceptance run in CI waits until the Hub holds the Agent's resource report, then reads
+`hw.memsize` and `kern.bootsessionuuid` on the same runner. The run fails unless the Hub's total memory
+and boot id match them exactly, available memory is above zero and no more than the total, and the
+1-minute load was measured. It prints a `resources:` line with what it checked. The Linux leg checks the
+same against `/proc/meminfo` and `/proc/sys/kernel/random/boot_id`; the Windows leg checks memory only,
+because Windows has no load average or boot id for the Agent to report.
 
 ## Removing an AI CLI in CI acceptance
 
