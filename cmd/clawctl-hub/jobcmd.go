@@ -26,12 +26,12 @@ func cmdJob(argv []string) {
 		if err := runJobCreateCommand(context.Background(), argv[1:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Fatal(terminalSafe(err.Error()))
 		}
-	case "list", "show", "evidence":
+	case "list", "show", "evidence", "diagnostics":
 		if err := runJobReadCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Fatal(terminalSafe(err.Error()))
 		}
 	default:
-		fmt.Fprintf(os.Stderr, "unknown subcommand: job %s (available: create, list, show, evidence)\n", argv[0])
+		fmt.Fprintf(os.Stderr, "unknown subcommand: job %s (available: create, list, show, evidence, diagnostics)\n", argv[0])
 		os.Exit(2)
 	}
 }

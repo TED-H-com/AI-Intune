@@ -29,22 +29,23 @@ import (
 // OpenAgentSessionCount（寫入路徑拿來跟上限比的同一個函式）與
 // MachinePlatformIdentity；呼叫端是不是指派使用者、終端連線接沒接上，由呼叫端傳進來。
 
-const MachineActionsSchemaVersion = 7
+const MachineActionsSchemaVersion = 8
 
 // MachineActionKind is one named thing an operator can do to one machine.
 type MachineActionKind string
 
 const (
-	MachineActionConnect           MachineActionKind = "connect"
-	MachineActionOpenTerminal      MachineActionKind = "open_terminal"
-	MachineActionDiagnosticNoop    MachineActionKind = "diagnostic_noop"
-	MachineActionDeviceSync        MachineActionKind = "device_sync"
-	MachineActionRename            MachineActionKind = "rename"
-	MachineActionNotes             MachineActionKind = "notes"
-	MachineActionChannel           MachineActionKind = "channel"
-	MachineActionRevokeEnrollToken MachineActionKind = "revoke_enrollment_token"
-	MachineActionRetire            MachineActionKind = "retire"
-	MachineActionRestore           MachineActionKind = "restore"
+	MachineActionConnect            MachineActionKind = "connect"
+	MachineActionOpenTerminal       MachineActionKind = "open_terminal"
+	MachineActionDiagnosticNoop     MachineActionKind = "diagnostic_noop"
+	MachineActionDeviceSync         MachineActionKind = "device_sync"
+	MachineActionCollectDiagnostics MachineActionKind = "collect_diagnostics"
+	MachineActionRename             MachineActionKind = "rename"
+	MachineActionNotes              MachineActionKind = "notes"
+	MachineActionChannel            MachineActionKind = "channel"
+	MachineActionRevokeEnrollToken  MachineActionKind = "revoke_enrollment_token"
+	MachineActionRetire             MachineActionKind = "retire"
+	MachineActionRestore            MachineActionKind = "restore"
 )
 
 // MachineActionCapability is the permission an operator must hold to run one
@@ -77,29 +78,31 @@ const (
 type MachineActionBlocker string
 
 const (
-	MachineActionBlockerRetired               MachineActionBlocker = "machine_retired"
-	MachineActionBlockerNeverReported         MachineActionBlocker = "machine_never_reported"
-	MachineActionBlockerExecutionUnknown      MachineActionBlocker = "agent_execution_unknown"
-	MachineActionBlockerExecutionDisabled     MachineActionBlocker = "agent_execution_disabled"
-	MachineActionBlockerActiveJobs            MachineActionBlocker = "nonterminal_jobs"
-	MachineActionBlockerNoPendingToken        MachineActionBlocker = "enrollment_token_not_pending"
-	MachineActionBlockerNoConnectAddress      MachineActionBlocker = "connect_address_unavailable"
-	MachineActionBlockerTerminalNotLinked     MachineActionBlocker = "terminal_not_linked"
-	MachineActionBlockerTerminalLimitReached  MachineActionBlocker = "terminal_limit_reached"
-	MachineActionBlockerDeviceSyncUnsupported MachineActionBlocker = "device_sync_capability_unconfirmed"
+	MachineActionBlockerRetired                MachineActionBlocker = "machine_retired"
+	MachineActionBlockerNeverReported          MachineActionBlocker = "machine_never_reported"
+	MachineActionBlockerExecutionUnknown       MachineActionBlocker = "agent_execution_unknown"
+	MachineActionBlockerExecutionDisabled      MachineActionBlocker = "agent_execution_disabled"
+	MachineActionBlockerActiveJobs             MachineActionBlocker = "nonterminal_jobs"
+	MachineActionBlockerNoPendingToken         MachineActionBlocker = "enrollment_token_not_pending"
+	MachineActionBlockerNoConnectAddress       MachineActionBlocker = "connect_address_unavailable"
+	MachineActionBlockerTerminalNotLinked      MachineActionBlocker = "terminal_not_linked"
+	MachineActionBlockerTerminalLimitReached   MachineActionBlocker = "terminal_limit_reached"
+	MachineActionBlockerDeviceSyncUnsupported  MachineActionBlocker = "device_sync_capability_unconfirmed"
+	MachineActionBlockerDiagnosticsUnsupported MachineActionBlocker = "diagnostics_capability_unconfirmed"
 )
 
 var machineActionOrder = map[MachineActionKind]int{
-	MachineActionConnect:           0,
-	MachineActionOpenTerminal:      1,
-	MachineActionDiagnosticNoop:    2,
-	MachineActionDeviceSync:        3,
-	MachineActionRename:            4,
-	MachineActionNotes:             5,
-	MachineActionChannel:           6,
-	MachineActionRevokeEnrollToken: 7,
-	MachineActionRetire:            8,
-	MachineActionRestore:           9,
+	MachineActionConnect:            0,
+	MachineActionOpenTerminal:       1,
+	MachineActionDiagnosticNoop:     2,
+	MachineActionDeviceSync:         3,
+	MachineActionCollectDiagnostics: 4,
+	MachineActionRename:             5,
+	MachineActionNotes:              6,
+	MachineActionChannel:            7,
+	MachineActionRevokeEnrollToken:  8,
+	MachineActionRetire:             9,
+	MachineActionRestore:            10,
 }
 
 type machineActionShape struct {
@@ -146,6 +149,15 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "POST", path: "/v1/operator/machines/{id}/device-sync-jobs",
 		previewPath: "/v1/operator/machines/{id}/device-sync-preview",
+		confirm:     MachineActionConfirmDisplayName,
+	},
+	MachineActionCollectDiagnostics: {
+		label:      "Collect diagnostics",
+		effect:     "Asks the agent for a small, redacted bundle of its version, disk space, job progress and recent log lines. The device's settings do not change.",
+		capability: MachineActionCapabilityOperate,
+		surface:    MachineActionSurfaceOperatorAPI,
+		method:     "POST", path: "/v1/operator/machines/{id}/collect-diagnostics-jobs",
+		previewPath: "/v1/operator/machines/{id}/collect-diagnostics-preview",
 		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionRename: {
@@ -245,7 +257,7 @@ func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 		return "Check that the agent and bat-server are running on this device."
 	case MachineActionBlockerTerminalLimitReached:
 		return "Close one of the terminal tabs first."
-	case MachineActionBlockerDeviceSyncUnsupported:
+	case MachineActionBlockerDeviceSyncUnsupported, MachineActionBlockerDiagnosticsUnsupported:
 		return "Update the agent on that device, then wait for its next check-in."
 	default:
 		return credentialActionBlockerNextStep(blocker)
@@ -358,7 +370,7 @@ func (s *Service) MachineActions(req MachineActionsRequest) (MachineActionCatalo
 		return MachineActionCatalogue{}, err
 	}
 	for _, kind := range MachineActionKinds() {
-		if policy.Mode != "managed" && (kind == MachineActionConnect || kind == MachineActionOpenTerminal || kind == MachineActionDiagnosticNoop || kind == MachineActionDeviceSync || kind == MachineActionChannel) {
+		if policy.Mode != "managed" && (kind == MachineActionConnect || kind == MachineActionOpenTerminal || kind == MachineActionDiagnosticNoop || kind == MachineActionDeviceSync || kind == MachineActionCollectDiagnostics || kind == MachineActionChannel) {
 			continue
 		}
 		verdict, present := verdicts[kind]
@@ -452,6 +464,28 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 				return nil, err
 			}
 			out[MachineActionDeviceSync] = verdict
+			break
+		}
+	}
+
+	// Collect diagnostics follows the same rule as sync: the default
+	// timeout's answer holds for every valid timeout, and a preview that
+	// refuses the check-in history leaves the row out instead of the page.
+	diagnostics, err := s.store.PreviewOperatorCollectDiagnostics(machineID, model.CollectDiagnosticsDefaultTimeoutSeconds)
+	if err != nil {
+		var rejection *store.OperatorRequestError
+		if errors.As(err, &rejection) {
+			return nil, fmt.Errorf("operator: machine action collect diagnostics preview: %w", err)
+		}
+		log.Printf("operator: machine action collect diagnostics preview machine=%s: %v", machineID, err)
+	} else {
+		out[MachineActionCollectDiagnostics] = machineActionVerdict{}
+		for _, blocker := range diagnostics.Blockers {
+			verdict, err := collectDiagnosticsActionVerdict(blocker, diagnostics)
+			if err != nil {
+				return nil, err
+			}
+			out[MachineActionCollectDiagnostics] = verdict
 			break
 		}
 	}
@@ -637,4 +671,42 @@ func machineRetiredSituation(lifecycle MachineLifecycleReadResult) string {
 
 func activeJobsSituation(count int64) string {
 	return "This device has " + reportCount(int(count), "unfinished job") + "."
+}
+
+func collectDiagnosticsActionVerdict(blocker store.OperatorCollectDiagnosticsBlocker,
+	preview store.OperatorCollectDiagnosticsPreviewResult,
+) (machineActionVerdict, error) {
+	switch blocker {
+	case store.OperatorCollectDiagnosticsBlockerRetired:
+		return machineActionVerdict{
+			blocker: MachineActionBlockerRetired, situation: "This device is retired.",
+		}, nil
+	case store.OperatorCollectDiagnosticsBlockerCapabilityUnconfirmed:
+		if preview.LatestCheckinSentAt == nil {
+			return machineActionVerdict{
+				blocker: MachineActionBlockerNeverReported, situation: "This device has never checked in.",
+			}, nil
+		}
+		return machineActionVerdict{
+			blocker:   MachineActionBlockerDiagnosticsUnsupported,
+			situation: "This device's agent has not said it can collect diagnostics.",
+		}, nil
+	case store.OperatorCollectDiagnosticsBlockerExecutionUnknown:
+		return machineActionVerdict{
+			blocker:   MachineActionBlockerExecutionUnknown,
+			situation: "The Hub does not know yet whether this device's agent runs jobs.",
+		}, nil
+	case store.OperatorCollectDiagnosticsBlockerExecutionDisabled:
+		return machineActionVerdict{
+			blocker:   MachineActionBlockerExecutionDisabled,
+			situation: "Job execution is turned off in this device's agent.",
+		}, nil
+	case store.OperatorCollectDiagnosticsBlockerNonterminalJob:
+		return machineActionVerdict{
+			blocker: MachineActionBlockerActiveJobs, situation: activeJobsSituation(preview.ActiveJobCount),
+		}, nil
+	default:
+		return machineActionVerdict{},
+			fmt.Errorf("operator: unrecognized collect diagnostics blocker %q", string(blocker))
+	}
 }

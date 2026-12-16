@@ -115,8 +115,8 @@ Each one previews first and then applies with the preview's digest, the device's
 - The JSON API takes no implied timeout: a body without `execution_timeout_seconds` is refused with `400 BAD_DEVICE_SYNC_TIMEOUT`. The console and CLI fill in 60 seconds.
 - A device whose latest check-in does not say `device_sync_v1=true` previews with the `device_sync_capability_unconfirmed` blocker and no create button,
   and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED`. A changed check-in, revision or timeout after the preview returns `412 DEVICE_SYNC_PREVIEW_STALE`.
-- The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=7`) lists "Sync device data" as its twelfth named action. It reads the same
-  preview, so it is blocked with `device_sync_unsupported` and the next step "Update the agent on that device, then wait for its next check-in" whenever create would refuse.
+- The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=8`) lists "Sync device data" among its named actions. It reads the same
+  preview, so it is blocked with `device_sync_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever create would refuse.
 - A replay must come from the same principal and source as the original request, because the cached receipt binds the original audit provenance.
 
 ## Fixed protocol

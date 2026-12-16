@@ -512,14 +512,16 @@ type page struct {
 	// EnrollmentLimit 是裝置註冊那一頁最上面那一段：這個 Hub 還收不收得下一台。
 	EnrollmentLimit *operator.EnrollmentLimitResult
 	// EnrollmentLimitReview 只在確認頁上有值。
-	EnrollmentLimitReview *operator.EnrollmentLimitPreview
-	EnrollmentLimitReason string
-	Tickets               *ticketPageView
-	Changes               *changePageView
-	Lifecycle             *lifecyclePageView
-	Diagnostics           *diagnosticPageView
-	DiagnosticPreview     *diagnosticPreviewView
-	DeviceSyncPreview     *deviceSyncPreviewView
+	EnrollmentLimitReview     *operator.EnrollmentLimitPreview
+	EnrollmentLimitReason     string
+	Tickets                   *ticketPageView
+	Changes                   *changePageView
+	Lifecycle                 *lifecyclePageView
+	Diagnostics               *diagnosticPageView
+	DiagnosticPreview         *diagnosticPreviewView
+	DeviceSyncPreview         *deviceSyncPreviewView
+	CollectDiagnosticsPreview *collectDiagnosticsPreviewView
+	JobDiagnostics            *jobDiagnosticsView
 
 	// 單機頁
 	// MachineDetail owns the typed monitor, identity, resource, history and

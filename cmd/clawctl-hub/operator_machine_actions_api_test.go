@@ -63,7 +63,7 @@ func TestOperatorMachineActionsListsEveryActionWithItsPathAndBlocker(t *testing.
 	if catalogue.SchemaVersion != operator.MachineActionsSchemaVersion ||
 		catalogue.MachineID != f.machine.id || catalogue.DisplayName != "cnode-operator" ||
 		catalogue.State != operator.MachineLifecycleStateActive ||
-		catalogue.EvaluatedAt.IsZero() || len(catalogue.Actions) != 10 ||
+		catalogue.EvaluatedAt.IsZero() || len(catalogue.Actions) != 11 ||
 		catalogue.Available+catalogue.Blocked != len(catalogue.Actions) {
 		t.Fatalf("catalogue=%+v", catalogue)
 	}
@@ -96,6 +96,15 @@ func TestOperatorMachineActionsListsEveryActionWithItsPathAndBlocker(t *testing.
 		sync.PreviewPath != "/v1/operator/machines/{id}/device-sync-preview" ||
 		sync.NextStep != operator.MachineActionBlockerNextStep(operator.MachineActionBlockerDeviceSyncUnsupported) {
 		t.Fatalf("device sync=%+v", sync)
+	}
+	// The same Agent never said it can collect diagnostics either.
+	collect, ok := seen[operator.MachineActionCollectDiagnostics]
+	if !ok || collect.Available || collect.Blocker != operator.MachineActionBlockerDiagnosticsUnsupported ||
+		collect.Confirm != operator.MachineActionConfirmDisplayName ||
+		collect.Path != "/v1/operator/machines/{id}/collect-diagnostics-jobs" ||
+		collect.PreviewPath != "/v1/operator/machines/{id}/collect-diagnostics-preview" ||
+		collect.NextStep != operator.MachineActionBlockerNextStep(operator.MachineActionBlockerDiagnosticsUnsupported) {
+		t.Fatalf("collect diagnostics=%+v", collect)
 	}
 	rename := seen[operator.MachineActionRename]
 	if !rename.Available || rename.Path != "/v1/operator/machines/{id}/display-name" ||
@@ -219,7 +228,7 @@ func TestOperatorMachineActionsShowsAViewOnlyOperatorNothingToPress(t *testing.T
 			t.Fatalf("operate-only 看到 %+v", action)
 		}
 	}
-	if len(operateOnly.Actions) != 3 {
+	if len(operateOnly.Actions) != 4 {
 		t.Fatalf("operate-only actions=%+v", operateOnly.Actions)
 	}
 }

@@ -202,17 +202,28 @@ func subNavigationFor(data page) subNavigation {
 			subNavigationItem{Label: "nav.stable", Href: "/updates#channel-stable"},
 		)
 	case "jobs-detail":
-		if data.Job == nil {
+		var jobID string
+		current := "nav.overview"
+		switch {
+		case data.Job != nil:
+			jobID = data.Job.Summary.JobID
+		case data.JobDiagnostics != nil:
+			jobID, current = data.JobDiagnostics.JobID, "nav.diagnostics_bundle"
+		default:
 			return subNavigation{}
 		}
-		base := "/jobs/" + data.Job.Summary.JobID
-		nav = makeSubNavigation("nav.rail.job", "shell.nav.agents", "nav.overview",
-			subNavigationItem{Label: "nav.all_activity", Href: "/jobs"},
-			subNavigationItem{Label: "nav.overview", Href: base + "#job-overview"},
-			subNavigationItem{Label: "nav.desired_state", Href: base + "#desired-state"},
-			subNavigationItem{Label: "nav.events", Href: base + "#job-events"},
-			subNavigationItem{Label: "nav.verification_evidence", Href: base + "#job-verifications"},
-		)
+		base := "/jobs/" + jobID
+		items := []subNavigationItem{
+			{Label: "nav.all_activity", Href: "/jobs"},
+			{Label: "nav.overview", Href: base + "#job-overview"},
+			{Label: "nav.desired_state", Href: base + "#desired-state"},
+			{Label: "nav.events", Href: base + "#job-events"},
+			{Label: "nav.verification_evidence", Href: base + "#job-verifications"},
+		}
+		if data.JobDiagnostics != nil {
+			items = append(items, subNavigationItem{Label: "nav.diagnostics_bundle", Href: base + "/diagnostics"})
+		}
+		nav = makeSubNavigation("nav.rail.job", "shell.nav.agents", current, items...)
 	case "deployments":
 		current := "nav.all"
 		if data.DeploymentList != nil && data.DeploymentList.NavItem != "" {

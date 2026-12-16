@@ -3,7 +3,7 @@
 
 <div class="page-heading"><div>
   <h1>{{.Locale.T "jobs.detail.heading"}} <span class="mono">{{$v.Summary.JobID}}</span></h1>
-  <p><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> · {{.Locale.T "jobs.detail.revision" $v.Summary.Revision}} · <span class="{{jobStateClass $v.Summary.State}}">{{.Locale.Text (jobStateText $v.Summary.State)}}</span></p>
+  <p><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> · {{.Locale.T "jobs.detail.revision" $v.Summary.Revision}} · <span class="{{jobStateClass $v.Summary.State}}">{{.Locale.Text (jobStateText $v.Summary.State)}}</span>{{if jobIsCollectDiagnostics $v.Summary}} · <a href="/jobs/{{$v.Summary.JobID}}/diagnostics">{{.Locale.T "jobs.collect_diagnostics.view"}}</a>{{end}}</p>
 </div></div>
 
 <div id="job-overview" class="panel section-anchor" tabindex="-1">

@@ -1,7 +1,8 @@
 # Devices "collect diagnostics" bundle
 
 This document describes the diagnostics bundle an Agent sends when the Hub asks it to collect diagnostics.
-It covers the bundle's shape and limits, how it travels, what it never holds, and which Store authority creates the job and reads the bundle back.
+It covers the bundle's shape and limits, how it travels, what it never holds, which Store authority creates the job and reads the bundle back,
+and how an operator starts the job and reads the bundle from the console, the JSON API and the CLI.
 
 ## Decision
 
@@ -10,9 +11,8 @@ It covers the bundle's shape and limits, how it travels, what it never holds, an
 of facts it already knows. The job runs no shell, reads no path or URL that an operator supplies, uploads no file, restarts no service
 and changes no device settings.
 
-This first slice delivers the bundle shape, the Agent collector, the capability handshake, the Hub's ingest check and the Store
-authority that creates the job and reads the bundle. The Web console, the JSON API, the CLI and the Devices catalog entry come in a later
-change; until then the action has no operator transport (see [Enablement status](#enablement-status)).
+Operators start it from the device page, the JSON API or the CLI, and read the bundle on its own page, through the API or with
+`job diagnostics` (see [Operator transports](#operator-transports)).
 
 ## What the bundle holds
 
@@ -70,6 +70,23 @@ job without applying its revision, so a refused bundle never shows as a finished
   refuses a job with more than one bundle, and reports that no bundle has arrived until one does.
 - The existing job evidence read shows only the bundle's size, not its contents.
 
+## Operator transports
+
+All three transports call the one Store authority above and need the `operate` capability to start a job and `view` to read a bundle.
+Service tokens can do neither, because the bundle holds log lines.
+
+| Step | Web console | JSON API | CLI |
+| --- | --- | --- | --- |
+| Preview | Device page > Collect diagnostics, with a timeout (60 seconds by default) and a reason; the confirmation page shows the device, the latest check-in and whether its Agent said it can collect diagnostics | `POST /v1/operator/machines/{id}/collect-diagnostics-preview` with `execution_timeout_seconds` (no default) | `job create --kind collect-diagnostics --machine <id> --preview` |
+| Create | Type the device name to confirm; the console then opens the job's diagnostics page | `POST /v1/operator/machines/{id}/collect-diagnostics-jobs` with `Idempotency-Key`, the typed name, the preview digest and a reason; fresh `201`, replay `200` | `job create --kind collect-diagnostics --machine <id> --confirm-name <name> --reason <reason>` |
+| Read | `/jobs/{id}/diagnostics`, linked from the job page; it says when the bundle has not arrived yet | `GET /v1/operator/jobs/{id}/diagnostics`; `received=false` and a null bundle until it arrives | `job diagnostics <job-id>`, or `--json` for the API's answer |
+
+The create refuses an Agent that never said it can collect diagnostics with `409 COLLECT_DIAGNOSTICS_CAPABILITY_UNCONFIRMED`, and a
+preview that no longer matches the device with `412 COLLECT_DIAGNOSTICS_PREVIEW_STALE`. The Devices catalog
+(`GET /v1/operator/machines/{id}/actions`, `schema_version=8`) lists "Collect diagnostics" from the same preview, blocked with
+`diagnostics_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever
+create would refuse. The read answers `404 JOB_NOT_FOUND` for any job that is not a collect diagnostics job.
+
 ## Threat model
 
 | Risk | Enforced boundary |
@@ -88,5 +105,5 @@ not remove job events today.
 ## Enablement status
 
 1. Done: the bundle shape, the Agent collector, the capability handshake, the Hub ingest check, and the Store preview, apply and bundle reader.
-2. Not done: the Web console, the JSON API, the CLI and the Devices catalog entry, which will call this one Store authority, and a place to read the bundle.
+2. Done: the Web console, the JSON API, the CLI and the Devices catalog entry, and the bundle page, API read and `job diagnostics` command.
 3. Not done: deploying the Agent device by device, so that a Hub check-in proves each process reports `collect_diagnostics_v1=true`.

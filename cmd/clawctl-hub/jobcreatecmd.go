@@ -36,15 +36,15 @@ func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut
 	fs := flag.NewFlagSet("job create", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub job create --kind noop|device-sync --machine <name|id> [--timeout SECONDS] (--preview | --reason REASON --confirm-name NAME) [--json] [--hub-url URL | --db PATH]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub job create --kind noop|device-sync|collect-diagnostics --machine <name|id> [--timeout SECONDS] (--preview | --reason REASON --confirm-name NAME) [--json] [--hub-url URL | --db PATH]")
 		fs.PrintDefaults()
 	}
 	hubURL := fs.String("hub-url", "", "Hub URL")
 	dbPath := fs.String("db", "", "path to SQLite ledger for stopped Hub")
 	machine := fs.String("machine", "", "machine ID; --db accepts display name")
-	kind := fs.String("kind", "", "job type: noop (diagnostic job) or device-sync (asks the agent for a full report)")
+	kind := fs.String("kind", "", "job type: noop (diagnostic job), device-sync (asks the agent for a full report) or collect-diagnostics (asks the agent for a redacted logs bundle)")
 	timeout := fs.Int("timeout", store.OperatorDiagnosticNoopDefaultTimeout,
-		"execution timeout in seconds (default 600 for noop, 60 for device-sync)")
+		"execution timeout in seconds (default 600 for noop, 60 for device-sync and collect-diagnostics)")
 	confirmName := fs.String("confirm-name", "", "confirm machine display name")
 	reason := fs.String("reason", "", "operation reason")
 	previewOnly := fs.Bool("preview", false, "preview only")
@@ -83,8 +83,12 @@ func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut
 		if !seen["timeout"] {
 			*timeout = model.DeviceSyncDefaultTimeoutSeconds
 		}
+	case model.CollectDiagnosticsJobKind:
+		if !seen["timeout"] {
+			*timeout = model.CollectDiagnosticsDefaultTimeoutSeconds
+		}
 	default:
-		return errors.New("job create: --kind accepts noop or device-sync")
+		return errors.New("job create: --kind accepts noop, device-sync or collect-diagnostics")
 	}
 	privateCount := 0
 	for _, name := range []string{"idempotency-key", "preview-digest"} {
@@ -154,6 +158,9 @@ func runJobCreateHTTP(ctx context.Context, client *operatorclient.Client, inputs
 	if inputs.Kind == model.DeviceSyncJobKind {
 		return runDeviceSyncCreateHTTP(ctx, client, inputs, out, errOut)
 	}
+	if inputs.Kind == model.CollectDiagnosticsJobKind {
+		return runCollectDiagnosticsCreateHTTP(ctx, client, inputs, out, errOut)
+	}
 	digest := inputs.PreviewDigest
 	if digest == "" {
 		preview, err := client.PreviewDiagnosticNoop(ctx, inputs.Machine, operatorclient.DiagnosticNoopPreviewRequest{
@@ -203,6 +210,9 @@ func runJobCreateDirect(st *store.Store, inputs jobCreateInputs, out, errOut io.
 	service := operator.New(st)
 	if inputs.Kind == model.DeviceSyncJobKind {
 		return runDeviceSyncCreateDirect(service, machine.MachineID, inputs, out, errOut)
+	}
+	if inputs.Kind == model.CollectDiagnosticsJobKind {
+		return runCollectDiagnosticsCreateDirect(service, machine.MachineID, inputs, out, errOut)
 	}
 	digest := inputs.PreviewDigest
 	if digest == "" {

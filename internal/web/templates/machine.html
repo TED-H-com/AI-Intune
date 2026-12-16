@@ -877,6 +877,19 @@
   </form>{{end}}
 </div>
 
+<h2 id="action-collect-diagnostics" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.collect_diagnostics.heading"}}</h2>
+<div class="panel">
+  <p class="small dim">{{$.Locale.T "machine.action.collect_diagnostics.effect"}}</p>
+  {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/collect-diagnostics-preview">
+    <label><span class="field-label">{{$.Locale.T "machine.collect_diagnostics.timeout"}}</span>
+      <input type="number" name="timeout" min="1" max="300" value="60" required aria-required="true"></label>
+    <label><span class="field-label">{{$.Locale.T "machine.collect_diagnostics.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.collect_diagnostics.reason_placeholder"}}"
+             autocomplete="off" required aria-required="true"></label>
+    <button type="submit">{{$.Locale.T "machine.collect_diagnostics.preview"}}</button>
+  </form>{{end}}
+</div>
+
 {{if .PendingEnrollment}}
 <h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 <div class="panel">

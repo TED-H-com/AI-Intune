@@ -33,8 +33,8 @@ func runJobReadCommand(ctx context.Context, argv []string, out, errOut io.Writer
 func runJobReadCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer,
 	deps machineCommandDeps,
 ) error {
-	if len(argv) == 0 || (argv[0] != "list" && argv[0] != "show" && argv[0] != "evidence") {
-		return errors.New("job read: must specify list, show, or evidence")
+	if len(argv) == 0 || (argv[0] != "list" && argv[0] != "show" && argv[0] != "evidence" && argv[0] != "diagnostics") {
+		return errors.New("job read: must specify list, show, evidence, or diagnostics")
 	}
 	action := argv[0]
 	fs := flag.NewFlagSet("job "+action, flag.ContinueOnError)
@@ -43,6 +43,7 @@ func runJobReadCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 		fmt.Fprintln(errOut, "Usage: clawctl-hub job list [filters] [--json] [--hub-url URL | --db PATH]")
 		fmt.Fprintln(errOut, "       clawctl-hub job show [--json] [--hub-url URL | --db PATH] <job-id>")
 		fmt.Fprintln(errOut, "       clawctl-hub job evidence [--limit N] [--json] [--hub-url URL | --db PATH] <job-id>")
+		fmt.Fprintln(errOut, "       clawctl-hub job diagnostics [--json] [--hub-url URL | --db PATH] <job-id>")
 		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API; --db is only for fenced break-glass when Hub is completely stopped.")
 		fs.PrintDefaults()
 	}
@@ -65,7 +66,7 @@ func runJobReadCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	// The evidence command's documented shape puts job-id first. flag.FlagSet
 	// stops at the first positional argument, so normalize that one form while
 	// continuing to accept the established flags-before-id CLI style.
-	if action == "evidence" && len(parseArgs) > 0 && !strings.HasPrefix(parseArgs[0], "-") {
+	if (action == "evidence" || action == "diagnostics") && len(parseArgs) > 0 && !strings.HasPrefix(parseArgs[0], "-") {
 		parseArgs = append(append([]string(nil), parseArgs[1:]...), parseArgs[0])
 	}
 	if err := fs.Parse(parseArgs); err != nil {
@@ -81,6 +82,21 @@ func runJobReadCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	}
 	if seen["db"] && strings.TrimSpace(*dbPath) == "" {
 		return errors.New("job read: --db cannot be empty")
+	}
+	if action == "diagnostics" {
+		for _, name := range []string{"machine", "deployment", "resource-kind", "resource-id", "limit", "cursor", "state"} {
+			if seen[name] {
+				return fmt.Errorf("job diagnostics: --%s is not accepted", name)
+			}
+		}
+		if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
+			return errors.New("job diagnostics: must provide a job-id")
+		}
+		if err := validateJobReadCLIValue("job-id", fs.Arg(0), 256); err != nil ||
+			strings.Contains(fs.Arg(0), "/") || fs.Arg(0) == "." || fs.Arg(0) == ".." {
+			return errors.New("job diagnostics: job-id cannot contain leading or trailing whitespace, control characters, dot segments, or slashes, and must not exceed 256 bytes")
+		}
+		return runJobDiagnostics(ctx, fs.Arg(0), *hubURL, *dbPath, seen, *jsonOutput, out, deps)
 	}
 	if action == "show" {
 		for _, name := range []string{"machine", "deployment", "resource-kind", "resource-id", "limit", "cursor", "state"} {

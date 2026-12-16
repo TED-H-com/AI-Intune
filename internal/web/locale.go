@@ -111,11 +111,13 @@ var localizedTemplates = map[string]bool{
 	"tailnet_ignore_review.html":               true,
 	"verifier_assignment_review.html":          true,
 
-	"jobs.html":                    true,
-	"job.html":                     true,
-	"diagnostics.html":             true,
-	"diagnostic_noop_preview.html": true,
-	"device_sync_preview.html":     true,
+	"jobs.html":                        true,
+	"job.html":                         true,
+	"diagnostics.html":                 true,
+	"diagnostic_noop_preview.html":     true,
+	"device_sync_preview.html":         true,
+	"collect_diagnostics_preview.html": true,
+	"job_diagnostics.html":             true,
 
 	"host_profile.html": true,
 	"machine_bot.html":  true,
