@@ -819,6 +819,7 @@ func serve(argv []string) {
 	ui.SetBuildInfo(version, commit)
 	ui.SetDrillStampReader(func() (time.Time, bool) { return readDrillStamp(h.drillStamp) })
 	ui.SetTerminalLinks(h.agentLinks)
+	ui.SetDailyReport(h.dailyReportAt, h.reportAt)
 	installOperatorTerminalSessionCloser(h)
 	ui.SetArtifactsDir(h.artifactsDir)
 	ui.SetTailnetCache(tailnetCache)

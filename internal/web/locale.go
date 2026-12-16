@@ -84,6 +84,7 @@ var localizedTemplates = map[string]bool{
 	"offline_alerts.html":   true,
 
 	"reports.html":                             true,
+	"daily_report.html":                        true,
 	"enrollment_report.html":                   true,
 	"install_report.html":                      true,
 	"software_report.html":                     true,
