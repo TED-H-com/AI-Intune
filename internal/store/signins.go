@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -31,6 +32,44 @@ type SigninSession struct {
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Reason    string    `json:"reason"`
+}
+
+// ErrSigninVersionUnread refuses a Hub-started sign-in for a CLI whose
+// version the probe could not read on that machine (SPEC 6.2: an unknown
+// version keeps reads and turns writes off). A sign-in writes the CLI's own
+// credential files, so it waits until the probe reads the version again.
+var ErrSigninVersionUnread = errors.New("the probe could not read this CLI's version on this machine, so the Hub does not start a sign-in for it")
+
+// signinProbeTool names the command the probe reports for a sign-in CLI, or
+// "" when the probe does not watch it (gh).
+func signinProbeTool(cli string) string {
+	switch cli {
+	case "claude", "codex", "grok", "agy":
+		return cli
+	}
+	return ""
+}
+
+// signinVersionUnread reports whether the latest probe of cli on machine found
+// the command but could not read its version.
+func signinVersionUnread(q interface{ QueryRow(string, ...any) *sql.Row }, machine, cli string) (bool, error) {
+	tool := signinProbeTool(cli)
+	if tool == "" {
+		return false, nil
+	}
+	var payload string
+	err := q.QueryRow(`SELECT payload FROM observed_latest WHERE machine_id=? AND kind=? AND subject=?`, machine, KindCLITool, tool).Scan(&payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var observed model.CLITool
+	if json.Unmarshal([]byte(payload), &observed) != nil {
+		return false, nil
+	}
+	return observed.Support == model.SupportUnsupported, nil
 }
 
 func SigninSupported(cli string, slot int) bool {
@@ -83,6 +122,11 @@ func (s *Store) StartSignin(ctx context.Context, machine, cli string, slot int, 
 	}
 	if !linuxOS(osname) {
 		return v, errors.New("Hub sign-in requires a Linux agent")
+	}
+	if unread, e := signinVersionUnread(tx, machine, cli); e != nil {
+		return v, e
+	} else if unread {
+		return v, ErrSigninVersionUnread
 	}
 	// Expiry is audited in the same transaction, including when a new session replaces it.
 	if e = s.expireSigninsTx(tx, v.CreatedAt); e != nil {
@@ -365,6 +409,9 @@ type SigninHost struct {
 	MachineID   string `json:"machine_id"`
 	DisplayName string `json:"display_name"`
 	MonitorOnly bool   `json:"monitor_only,omitempty"`
+	// VersionUnread is true when the latest probe found this CLI on the
+	// machine but could not read its version; the Hub then starts no sign-in.
+	VersionUnread bool `json:"version_unread,omitempty"`
 	model.AuthHealth
 }
 type SigninGroup struct {
@@ -376,6 +423,24 @@ type SigninGroup struct {
 }
 
 func (s *Store) Signins() ([]SigninGroup, error) {
+	unread := map[string]bool{}
+	toolRows, e := s.rdb.Query(`SELECT machine_id,subject FROM observed_latest WHERE kind=? AND json_valid(payload) AND json_extract(payload,'$.support')=?`, KindCLITool, string(model.SupportUnsupported))
+	if e != nil {
+		return nil, e
+	}
+	for toolRows.Next() {
+		var machine, tool string
+		if e = toolRows.Scan(&machine, &tool); e != nil {
+			toolRows.Close()
+			return nil, e
+		}
+		unread[machine+"\x00"+tool] = true
+	}
+	e = toolRows.Err()
+	toolRows.Close()
+	if e != nil {
+		return nil, e
+	}
 	rows, e := s.rdb.Query(`SELECT o.machine_id,m.display_name,m.execution_policy<>'managed',o.payload FROM observed_latest o JOIN machine_registry m ON m.machine_id=o.machine_id WHERE o.kind='auth_health' AND m.retired_at IS NULL ORDER BY m.display_name`)
 	if e != nil {
 		return nil, e
@@ -390,6 +455,9 @@ func (s *Store) Signins() ([]SigninGroup, error) {
 		}
 		if json.Unmarshal([]byte(payload), &h.AuthHealth) != nil {
 			continue
+		}
+		if tool := signinProbeTool(h.CLI); tool != "" {
+			h.VersionUnread = unread[h.MachineID+"\x00"+tool]
 		}
 		key := h.CLI + "/" + strings.ToLower(h.Account)
 		if h.Account == "" {

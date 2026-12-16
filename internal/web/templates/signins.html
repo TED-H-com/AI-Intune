@@ -38,16 +38,16 @@
 {{define "signin-group"}}{{$l := .Locale}}
 <section class="panel">
   <div class="panel-title"><h2>{{.Group.CLI}} · {{if .Group.Account}}{{.Group.Account}}{{else}}{{$l.T "signins.account_slot" .Group.Slot}}{{end}}</h2>
-    {{if and .Manage (gt (signinEligibleCount .Group) 1) (signinBulk .Group.CLI)}}<form method="post" action="/signins/start">{{range .Group.Hosts}}{{if and (not .MonitorOnly) (signinNeeds .Status) (signinSupported .CLI .Slot)}}<input type="hidden" name="target" value="{{signinTarget .}}">{{end}}{{end}}<button>{{$l.T "signins.sign_in_all"}}</button></form>{{end}}
+    {{if and .Manage (gt (signinEligibleCount .Group) 1) (signinBulk .Group.CLI)}}<form method="post" action="/signins/start">{{range .Group.Hosts}}{{if and (not .MonitorOnly) (not .VersionUnread) (signinNeeds .Status) (signinSupported .CLI .Slot)}}<input type="hidden" name="target" value="{{signinTarget .}}">{{end}}{{end}}<button>{{$l.T "signins.sign_in_all"}}</button></form>{{end}}
   </div>
   <p class="dim small">{{$l.T "signins.needs" .Group.Needs}}</p>
   <div class="table-scroll" role="region" aria-label="{{$l.T "signins.account_status" .Group.CLI}}" tabindex="0">
     <table><thead><tr><th scope="col">{{$l.T "signins.column.machine"}}</th><th scope="col">{{$l.T "signins.column.status"}}</th><th scope="col">{{$l.T "signins.column.last_success"}}</th>{{if .Manage}}<th scope="col">{{$l.T "signins.column.action"}}</th>{{end}}</tr></thead>
     <tbody>{{range .Group.Hosts}}<tr>
       <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
-      <td><span class="st">{{$l.T (signinLabelID .Status)}}</span>{{with .Reason}}<p class="dim small"><span lang="en">{{.}}</span></p>{{end}}{{if .MonitorOnly}}<p class="st blue">{{$l.T "machine.profile.monitor_only"}}</p>{{end}}</td>
+      <td><span class="st">{{$l.T (signinLabelID .Status)}}</span>{{with .Reason}}<p class="dim small"><span lang="en">{{.}}</span></p>{{end}}{{if .MonitorOnly}}<p class="st blue">{{$l.T "machine.profile.monitor_only"}}</p>{{end}}{{if .VersionUnread}}<p class="dim small">{{$l.T "signins.version_unread_note"}}</p>{{end}}</td>
       <td>{{if .LastSuccessAt}}{{timeOrDash .LastSuccessAt}}{{else}}{{$l.T "signins.not_observed"}}{{end}}</td>
-      {{if $.Manage}}<td>{{if .MonitorOnly}}—{{else if signinSupported .CLI .Slot}}<form method="post" action="/signins/start"><input type="hidden" name="target" value="{{signinTarget .}}"><button class="secondary">{{$l.T "signins.sign_in"}}</button></form>{{else}}{{$l.T "signins.unavailable"}}{{end}}</td>{{end}}
+      {{if $.Manage}}<td>{{if .MonitorOnly}}—{{else if .VersionUnread}}{{$l.T "signins.version_unread"}}{{else if signinSupported .CLI .Slot}}<form method="post" action="/signins/start"><input type="hidden" name="target" value="{{signinTarget .}}"><button class="secondary">{{$l.T "signins.sign_in"}}</button></form>{{else}}{{$l.T "signins.unavailable"}}{{end}}</td>{{end}}
     </tr>{{end}}</tbody></table>
   </div>
 </section>
