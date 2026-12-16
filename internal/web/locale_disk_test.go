@@ -172,9 +172,9 @@ func TestDiskMachinePageRendersInTheRequestLanguage(t *testing.T) {
 }
 
 // TestDiskPartialsKeepTheirIncludingPagesLanguage renders the other pages that
-// include the disk page's partials. The fleet disk alerts page is English, so
-// its alert table stays English in either locale; the device page's growth
-// panel is called without a locale and stays English, as it was.
+// include the disk page's partials. The fleet disk alerts page follows the
+// request language, so its alert table does too; the device page's growth
+// panel keeps the device page's language.
 func TestDiskPartialsKeepTheirIncludingPagesLanguage(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "disk-partial-device")
@@ -186,12 +186,19 @@ func TestDiskPartialsKeepTheirIncludingPagesLanguage(t *testing.T) {
 		s.render(rec, operatorauth.WithPrincipal(req, diskWebPrincipal(true, false, "")), "disk_alerts.html",
 			page{Title: "Disk alerts", Nav: "tenant-disk-alerts", DiskAlerts: &diskAlertsPage{Items: alerts}})
 		body := rec.Body.String()
-		if submatch(mainLangRE, body) != "en" {
-			t.Errorf("disk alerts in %s declares <main lang=%q>", locale, submatch(mainLangRE, body))
+		if got := submatch(mainLangRE, body); got != string(locale) {
+			t.Errorf("disk alerts in %s declares <main lang=%q>", locale, got)
 		}
 		table := body[strings.Index(body, "<table>"):strings.Index(body, "</table>")]
-		assertOneLanguage(t, "disk alerts table", table, "en")
-		for _, want := range []string{"<th>Condition</th>", "/ disk usage critical", "Mount disk usage warning", "Dual ownership · root scope", "Mount missing · usage unknown", "Acknowledge · review"} {
+		assertOneLanguage(t, "disk alerts table", table, string(locale))
+		for _, want := range []string{
+			"<th>" + mustText(t, locale, "disk.alerts.condition") + "</th>",
+			mustTextOf(t, localized("disk.alert.mount_critical", "/"), locale),
+			mustTextOf(t, localized("disk.alert.mount_warning", localized("disk.alert.mount_unnamed")), locale),
+			mustTextOf(t, localized("disk.alert.dual_owner", localized("disk.scope.root")), locale),
+			mustText(t, locale, "disk.alerts.mount_missing"),
+			mustText(t, locale, "disk.alerts.ack_review"),
+		} {
 			if !strings.Contains(html.UnescapeString(body), want) {
 				t.Errorf("disk alerts in %s lacks %q", locale, want)
 			}

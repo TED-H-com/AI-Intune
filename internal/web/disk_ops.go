@@ -230,7 +230,7 @@ func (s *Server) diskPolicies(w http.ResponseWriter, r *http.Request) {
 		}
 		view.ProtectPaths = strings.Join(view.Edit.ProtectPaths, "\n")
 	}
-	s.render(w, r, "disk_policies.html", page{Title: "Disk policies", Nav: "tenant-disk-policies", DiskPolicies: view})
+	s.render(w, r, "disk_policies.html", page{Title: "Disk policies", TitleText: localized("disk.policies.heading"), Nav: "tenant-disk-policies", DiskPolicies: view})
 }
 
 var diskPolicyEditFields = []string{"id", "expected_revision", "user_tmp_min_days", "var_tmp_min_days", "docker_min_hours", "journald_max_mib", "cargo_min_days", "warn_percent", "critical_percent", "deep_report_above_percent", "max_items", "max_entries", "max_seconds", "protect_paths", "reason", "growth_gb_per_hour", "growth_window_minutes", "data_mounts", "canary_days"}
@@ -303,7 +303,7 @@ func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
-	s.render(w, r, "disk_policy_review.html", page{Title: "Review disk policy", Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	s.render(w, r, "disk_policy_review.html", page{Title: "Review disk policy", TitleText: localized("disk.policy_review.heading", preview.Policy.ID), Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request, back string) bool {
 	if p, ok := operatorauth.PrincipalFromContext(r.Context()); ok && p.ActionMFAAuthorized {
@@ -386,7 +386,7 @@ func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
-	s.render(w, r, "disk_approval_review.html", page{Title: "Review approval decision", Nav: "tenant-approvals", DiskApprovalReview: &diskApprovalReviewPage{Preview: out, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	s.render(w, r, "disk_approval_review.html", page{Title: "Review approval decision", TitleText: localized("disk.approval_review.heading"), Nav: "tenant-approvals", DiskApprovalReview: &diskApprovalReviewPage{Preview: out, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) applyDiskApproval(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "decision", "policy_revision", "policy_digest", "item_digest", "deadline", "reason", "preview_digest", "idempotency_key", "confirm_id", "password", "code") {
@@ -416,32 +416,3 @@ func (s *Server) applyDiskApproval(w http.ResponseWriter, r *http.Request) {
 
 // fmtDiskTime uses the same seconds-level binding as the canonical service.
 func fmtDiskTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
-
-// fmtDiskExpiry presents the remaining TTL alongside the separately rendered
-// absolute UTC deadline. It does not promise that safety-deferred expiry ran.
-func fmtDiskExpiry(seconds int64) string {
-	if seconds <= 0 {
-		return "Expiry due"
-	}
-	if days := seconds / 86400; days > 0 {
-		if days == 1 {
-			return "1 day left"
-		}
-		return strconv.FormatInt(days, 10) + " days left"
-	}
-	if seconds >= 3600 {
-		hours := seconds / 3600
-		if seconds%3600 != 0 {
-			hours++
-		}
-		return "in " + strconv.FormatInt(hours, 10) + " h"
-	}
-	if seconds >= 60 {
-		minutes := seconds / 60
-		if seconds%60 != 0 {
-			minutes++
-		}
-		return "in " + strconv.FormatInt(minutes, 10) + " min"
-	}
-	return "Less than a minute left"
-}

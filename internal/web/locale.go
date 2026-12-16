@@ -56,11 +56,18 @@ var localizedTemplates = map[string]bool{
 	"verifier_revoke_review.html":    true,
 	"verifier_credential.html":       true,
 
-	"disk_approvals.html":   true,
-	"disk_machine.html":     true,
-	"execution_policy.html": true,
-	"signins.html":          true,
-	"tickets.html":          true,
+	"disk_approvals.html":       true,
+	"disk_machine.html":         true,
+	"disk_action.html":          true,
+	"disk_alerts.html":          true,
+	"disk_approval_review.html": true,
+	"disk_policies.html":        true,
+	"disk_policy_review.html":   true,
+	"disk_quarantine.html":      true,
+	"disk_report.html":          true,
+	"execution_policy.html":     true,
+	"signins.html":              true,
+	"tickets.html":              true,
 
 	"compliance.html":                      true,
 	"compliance_policy_review.html":        true,
@@ -119,15 +126,8 @@ var localizedTemplates = map[string]bool{
 // region declares lang="en" in either locale. Every page in neither registry
 // is written in Traditional Chinese and declares lang="zh-Hant".
 var englishTemplates = map[string]bool{
-	"certificates.html":         true,
-	"channels.html":             true,
-	"disk_action.html":          true,
-	"disk_alerts.html":          true,
-	"disk_approval_review.html": true,
-	"disk_policies.html":        true,
-	"disk_policy_review.html":   true,
-	"disk_quarantine.html":      true,
-	"disk_report.html":          true,
+	"certificates.html": true,
+	"channels.html":     true,
 }
 
 // navigationLocaleView is the request's locale as templates see it. The zero
