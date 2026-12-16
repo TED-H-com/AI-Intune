@@ -460,9 +460,10 @@ units；Darwin：`install-agent-macos.sh` 與 LaunchAgent plist）、大小與 S
 route：form 恰好一個 `locale`（`en`／`zh-Hant`）與一個 `return_to`，URL 不帶 query；cross-site
 POST 在 handler 之前以 `403 CROSS_ORIGIN_REQUEST` 拒絕並留下 denial 稽核。成功時
 以 HttpOnly、SameSite=Lax、Path=/ 的 browser cookie 保存管理中心導覽偏好，再以 `303` 返回同站且
-長度受限的 `return_to`。它不寫 Store、audit 或任何 fleet state；英文目前只套用 product bar、
-workload/resource navigation、breadcrumb 與 document title，證據內容仍以明確的 `lang="zh-Hant"`
-邊界呈現，不能把尚未翻譯的操作判斷標成英文。
+長度受限的 `return_to`。它不寫 Store、audit 或任何 fleet state；英文套用到 product bar、
+workload/resource navigation、breadcrumb、document title，以及每個主控台頁面的主要區域：每頁的
+可見文字都來自訊息目錄，並登記在 `internal/web/locale.go` 的 `localizedTemplates`，所以主要區域宣告
+請求的語系。
 Machine/public 與 operator 的兩份 route manifest 在啟動時雙向核對且不得重疊；
 machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root mux 蓋過
 `/v1/operator/*`。

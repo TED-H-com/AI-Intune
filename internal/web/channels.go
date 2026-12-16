@@ -34,12 +34,12 @@ func (s *Server) channelRoutes(mux *http.ServeMux) []string {
 func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !accessFromRequest(r).CanView {
-		http.Error(w, "forbidden", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("channels.refusal.access"))
 		return
 	}
 	configs, e := s.store.Channels()
 	if e != nil {
-		http.Error(w, "channels unavailable", 500)
+		s.fail(w, r, "channels unavailable", e)
 		return
 	}
 	view := channelsView{Rows: []channelRow{}}
@@ -49,13 +49,13 @@ func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
 	if accessFromRequest(r).CanAdmin {
 		view.Allowlist, e = s.store.ChatUsers()
 		if e != nil {
-			http.Error(w, "allowlist unavailable", 500)
+			s.fail(w, r, "allowlist unavailable", e)
 			return
 		}
 	}
 	view.Approvals, e = s.store.PendingChatApprovals(time.Now())
 	if e != nil {
-		http.Error(w, "approvals unavailable", 500)
+		s.fail(w, r, "approvals unavailable", e)
 		return
 	}
 	for _, c := range configs {
@@ -64,12 +64,12 @@ func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Bindings, e = s.store.ChannelBindings()
 	if e != nil {
-		http.Error(w, "bindings unavailable", 500)
+		s.fail(w, r, "bindings unavailable", e)
 		return
 	}
 	view.Bots, e = s.store.ChannelBots()
 	if e != nil {
-		http.Error(w, "bots unavailable", 500)
+		s.fail(w, r, "bots unavailable", e)
 		return
 	}
 	if r.URL.Path == "/v1/operator/channels" {
@@ -77,23 +77,23 @@ func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(view)
 		return
 	}
-	s.render(w, r, "channels.html", page{Title: "Channels", Nav: "channels", Channels: &view})
+	s.render(w, r, "channels.html", page{Title: "Channels", TitleText: localized("channels.heading"), Nav: "channels", Channels: &view})
 }
 func (s *Server) channelMutation(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !accessFromRequest(r).CanAdmin {
-		http.Error(w, "forbidden", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("channels.refusal.access"))
 		return
 	}
 	// Require browser origin evidence as well as CrossOriginProtection.
 	// Requests without either header fail closed.
 	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" {
-		http.Error(w, "origin required", http.StatusForbidden)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("channels.refusal.origin"))
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if e := r.ParseForm(); e != nil {
-		http.Error(w, "invalid form", 400)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("channels.refusal.form"))
 		return
 	}
 	c := channels.Config{ID: r.FormValue("id"), Kind: r.FormValue("kind"), TokenRef: r.FormValue("token_ref"), ChatRef: r.FormValue("chat_ref"), URLRef: r.FormValue("url_ref"), SecretRef: r.FormValue("secret_ref")}
@@ -103,7 +103,7 @@ func (s *Server) channelMutation(w http.ResponseWriter, r *http.Request) {
 	if op == "allow-save" || op == "allow-remove" {
 		u := store.ChatUser{ChannelID: r.FormValue("id"), UserID: r.FormValue("user_id"), AccountID: r.FormValue("account_id")}
 		if e := s.store.MutateChatUser(r.Context(), u, op == "allow-remove", a); e != nil {
-			http.Error(w, "allowlist update failed", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("channels.refusal.allowlist"))
 			return
 		}
 		http.Redirect(w, r, "/channels", 303)
@@ -112,7 +112,7 @@ func (s *Server) channelMutation(w http.ResponseWriter, r *http.Request) {
 	if op == "bot-save" || op == "bot-remove" {
 		b := store.ChannelBot{Name: r.FormValue("name"), Kind: c.Kind, MachineID: r.FormValue("machine_id"), AgentType: r.FormValue("agent_type"), TokenRef: c.TokenRef, Status: r.FormValue("status"), Notes: r.FormValue("notes")}
 		if e := s.store.MutateChannelBot(r.Context(), op[4:], b, a); e != nil {
-			http.Error(w, "bot update failed; check metadata and references", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("channels.refusal.bot"))
 			return
 		}
 		http.Redirect(w, r, "/channels", 303)
@@ -121,13 +121,13 @@ func (s *Server) channelMutation(w http.ResponseWriter, r *http.Request) {
 	if op == "test" {
 		configs, e := s.store.Channels()
 		if e != nil {
-			http.Error(w, "channels unavailable", 500)
+			s.fail(w, r, "channels unavailable", e)
 			return
 		}
 		for _, config := range configs {
 			if config.ID == c.ID {
 				if e = s.operator.TestChannel(r.Context(), config, s.secretProvider, operator.ActorFromRequest(r, operator.SourceKindWeb)); e != nil {
-					http.Error(w, "test delivery failed", 502)
+					localizedHTTPError(w, r, http.StatusBadGateway, localized("channels.refusal.test"))
 					return
 				}
 
@@ -135,11 +135,11 @@ func (s *Server) channelMutation(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		http.Error(w, "channel not found", 404)
+		localizedHTTPError(w, r, http.StatusNotFound, localized("channels.refusal.not_found"))
 		return
 	}
 	if e := s.store.MutateChannel(r.Context(), op, c, r.FormValue("machine_id"), a); e != nil {
-		http.Error(w, "channel update failed; check identifiers and credential references", 400)
+		localizedHTTPError(w, r, http.StatusBadRequest, localized("channels.refusal.update"))
 		return
 	}
 	http.Redirect(w, r, "/channels", 303)

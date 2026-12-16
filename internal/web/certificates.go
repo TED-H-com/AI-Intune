@@ -46,12 +46,12 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	manage := ok && p.Has(operatorauth.Admin)
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !manage {
-		http.Error(w, "Certificate access denied", 403)
+		localizedHTTPError(w, r, http.StatusForbidden, localized("certificates.refusal.access"))
 		return
 	}
 	if r.Method == "POST" {
 		if !operatorWebForm(w, r, nil, "operation", "id", "revision", "endpoint", "expected", "owner", "notes", "days", "idempotency_key") {
-			http.Error(w, "Invalid certificate form", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("certificates.refusal.form"))
 			return
 		}
 		revision, _ := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
@@ -68,14 +68,14 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 			for _, v := range strings.Fields(strings.ReplaceAll(r.PostForm.Get("days"), ",", " ")) {
 				n, e := strconv.Atoi(v)
 				if e != nil {
-					http.Error(w, "Expiry days must be integers", 400)
+					localizedHTTPError(w, r, http.StatusBadRequest, localized("certificates.refusal.days"))
 					return
 				}
 				c.Days = append(c.Days, n)
 			}
 			write.Config = c
 		default:
-			http.Error(w, "Unknown certificate action", 400)
+			localizedHTTPError(w, r, http.StatusBadRequest, localized("certificates.refusal.action"))
 			return
 		}
 		out, err := s.operator.CertificateWrite(write, operator.ActorFromRequest(r, operator.SourceKindWeb))
@@ -125,5 +125,5 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	certificates.Sort(v.Items)
-	s.render(w, r, "certificates.html", page{Title: "Certificates", Nav: "tenant-certificates", Certificates: v})
+	s.render(w, r, "certificates.html", page{Title: "Certificates", TitleText: localized("certificates.heading"), Nav: "tenant-certificates", Certificates: v})
 }
