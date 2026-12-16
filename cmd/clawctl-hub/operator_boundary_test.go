@@ -135,12 +135,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 374 || len(operatorRoutePolicies) != 374 {
-		t.Fatalf("operator registered=%d policies=%d, want 374/374",
+	if len(operatorRegistered) != 375 || len(operatorRoutePolicies) != 375 {
+		t.Fatalf("operator registered=%d policies=%d, want 375/375",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 414 {
-		t.Fatalf("all registered routes=%d, want 414", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 415 {
+		t.Fatalf("all registered routes=%d, want 415", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 143 || counts[operatorauth.Operate] != 42 || counts[operatorauth.Admin] != 189 {
-		t.Fatalf("permission counts=%v, want view=143 operate=42 admin=189", counts)
+	if counts[operatorauth.View] != 143 || counts[operatorauth.Operate] != 42 || counts[operatorauth.Admin] != 190 {
+		t.Fatalf("permission counts=%v, want view=143 operate=42 admin=190", counts)
 	}
-	if representations[operatorJSON] != 176 || representations[operatorHTML] != 197 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=176 HTML=197 plain=1", representations)
+	if representations[operatorJSON] != 176 || representations[operatorHTML] != 198 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=176 HTML=198 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 373 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=373 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 374 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=374 terminal=1", profiles)
 	}
 }
 
@@ -624,6 +624,7 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /account/service-tokens/routes", "/account/service-tokens/routes", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /account/service-tokens/revoke", "/account/service-tokens/revoke", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /account/users/create", "/account/users/create", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /account/users/role", "/account/users/role", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /account/users/disable", "/account/users/disable", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /account/users/enable", "/account/users/enable", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /account/users/email", "/account/users/email", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
