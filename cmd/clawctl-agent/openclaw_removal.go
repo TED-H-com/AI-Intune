@@ -17,31 +17,34 @@ import (
 // prepareOpenClawRemoval takes OpenClaw out of systemd before AI-Intune's
 // folder for it is deleted.
 //
-// It removes OpenClaw only where it runs on the openclaw-gateway.service that
-// the Agent installer wrote (the unit file carries the installer's header):
-// the unit is stopped and disabled, and AI-Intune's drop-in, which points it
-// at AI-Intune's release, is deleted. The unit file stays; the installer owns
-// it and writes it again, disabled, on the next install. Once the folder is
-// gone the unit cannot start, because its ReadWritePaths names that folder.
+// Where OpenClaw runs on the openclaw-gateway.service that the Agent
+// installer wrote (the unit file carries the installer's header), the unit is
+// stopped and disabled, and AI-Intune's drop-in, which points it at
+// AI-Intune's release, is deleted. The unit file stays; the installer owns it
+// and writes it again, disabled, on the next install. Once the folder is gone
+// the unit cannot start, because its ReadWritePaths names that folder.
 //
 // Where openclaw-gateway.service is the user's own unit, AI-Intune's drop-in
-// replaced its ExecStart. Taking that away would start the user's own
-// OpenClaw on data a newer version may have migrated, so handing OpenClaw
-// back is a separate step that is not built yet: the job is turned down and
-// nothing changes. The user's ~/.openclaw and Hermes are never touched.
+// replaced its ExecStart, and removal hands OpenClaw back to it (see
+// handOpenClawBack): the drop-in is deleted, and a running OpenClaw is
+// restarted on the user's own start command and must answer on its port. If
+// it does not, the drop-in goes back and AI-Intune's release is started
+// again. The user's ~/.openclaw and Hermes are never touched.
 //
-// A *rejectError means nothing was changed. Any other error means a systemd
-// step failed partway; the folder is kept so a later removal can finish.
-func prepareOpenClawRemoval(ctx context.Context, home, targetOS string, systemctl execSystemctlFunc) error {
+// The rows it returns are evidence of the hand-back, to be sent with the
+// removal's own. A *rejectError means nothing was changed. Any other error
+// means a step failed; the folder is kept so a later removal can finish.
+func prepareOpenClawRemoval(ctx context.Context, home, targetOS string, systemctl execSystemctlFunc,
+	hb openClawHandBack) ([]model.JobVerificationRequest, error) {
 	unitDir := filepath.Join(home, ".config", "systemd", "user")
 	dropIn := filepath.Join(unitDir, openClawUnit+".d", openClawDropIn)
 	dropInThere, err := openClawDropInPresent(dropIn)
 	if err != nil {
-		return rejectPrecondition(err.Error())
+		return nil, rejectPrecondition(err.Error())
 	}
 	out, stderr, err := systemctl(ctx, "--user", "show", openClawUnit, "-p", "FragmentPath")
 	if err != nil {
-		return rejectPrecondition("could not ask systemd about " + openClawUnit + ", so OpenClaw was not removed: " +
+		return nil, rejectPrecondition("could not ask systemd about " + openClawUnit + ", so OpenClaw was not removed: " +
 			commandErr(stderr, err))
 	}
 	fragment := showProperty(out, "FragmentPath")
@@ -49,33 +52,37 @@ func prepareOpenClawRemoval(ctx context.Context, home, targetOS string, systemct
 		// systemd has no such unit. Only a drop-in left from an earlier
 		// install can remain; it starts nothing without its unit.
 		if !dropInThere {
-			return nil
+			return nil, nil
 		}
-		return removeOpenClawDropIn(ctx, dropIn, systemctl)
+		return nil, removeOpenClawDropIn(ctx, dropIn, systemctl)
 	}
 	managed, err := openClawUnitIsInstallers(fragment)
 	if err != nil {
-		return rejectPrecondition(err.Error())
+		return nil, rejectPrecondition(err.Error())
 	}
 	if !managed {
 		measured := managedinstall.Inspect(home, agentadapter.ExecutorKindOpenClaw, targetOS)
-		if dropInThere || measured.Present || measured.Error != "" {
-			return rejectPrecondition(openClawOwnUnitDetail(fragment))
+		if measured.Error != "" {
+			return nil, rejectPrecondition("could not measure OpenClaw's folder, so OpenClaw was not removed: " +
+				measured.Error)
 		}
-		return nil
+		if !dropInThere && !measured.Present {
+			return nil, nil
+		}
+		return handOpenClawBack(ctx, home, fragment, dropIn, dropInThere, systemctl, hb)
 	}
 	for _, step := range [][]string{
 		{"--user", "stop", openClawUnit},
 		{"--user", "disable", openClawUnit},
 	} {
 		if _, stderr, err := systemctl(ctx, step...); err != nil {
-			return errors.New(strings.Join(step[1:], " ") + ": " + commandErr(stderr, err) +
+			return nil, errors.New(strings.Join(step[1:], " ") + ": " + commandErr(stderr, err) +
 				"; OpenClaw's folder was kept")
 		}
 	}
 	// daemon-reload runs even without a drop-in: a removal that stopped
 	// after deleting it last time may have left systemd holding the old one.
-	return removeOpenClawDropIn(ctx, dropIn, systemctl)
+	return nil, removeOpenClawDropIn(ctx, dropIn, systemctl)
 }
 
 // openClawDropInPresent says whether AI-Intune's drop-in is there. The
@@ -119,13 +126,6 @@ func openClawUnitIsInstallers(path string) (bool, error) {
 		return false, nil
 	}
 	return model.IsManagedOpenClawUnit(body), nil
-}
-
-// openClawOwnUnitDetail is the refusal for an OpenClaw that AI-Intune took
-// over from the user's own unit. Nothing has been changed.
-func openClawOwnUnitDetail(unitFile string) string {
-	return fmt.Sprintf("%s is your own unit (%s), and AI-Intune cannot hand OpenClaw back to it yet, "+
-		"so OpenClaw was not removed. Nothing was changed.", openClawUnit, unitFile)
 }
 
 func showProperty(out, name string) string {

@@ -388,37 +388,39 @@ func TestTheChineseConsoleNamesTheNodeRuntimeInChinese(t *testing.T) {
 	}
 }
 
-// TestOpenClawRemovalOnlyOnTheInstallersUnit checks OpenClaw's sentences:
-// the device page and the review say, in both languages, that AI-Intune
-// stops OpenClaw and keeps ~/.openclaw; a unit of the user's own keeps
-// OpenClaw and the review names that unit.
-func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
+// TestOpenClawRemovalOnTheInstallersUnitAndHandBack checks OpenClaw's
+// sentences: the device page and the review say, in both languages, that
+// AI-Intune stops OpenClaw on the installer's unit and keeps ~/.openclaw; on
+// a unit of the user's own the review hands OpenClaw back with both versions,
+// or says why it cannot yet.
+func TestOpenClawRemovalOnTheInstallersUnitAndHandBack(t *testing.T) {
 	s, st := newServer(t)
 	id := removableMachine(t, st, "removal-openclaw")
 	now := time.Now().UTC().Add(time.Second)
 	root := strings.TrimSuffix(webRemovalRoot, "claude-code") + "openclaw"
 	const ownUnit = "/home/example-user/.config/systemd/user/openclaw-gateway.service"
-	record := func(at time.Time, managed bool) {
+	recordOwn := func(at time.Time, managed bool, own model.OpenClawInstall) {
 		t.Helper()
+		own.UnitFound, own.UnitPath, own.UnitManaged = true, ownUnit, managed
 		if err := st.RecordObservation(id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at,
 			ManagedPackages: []model.ManagedPackage{{PackageID: "openclaw", Root: root,
 				Present: true, Current: "2026.6.4", Releases: 1}},
-			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
-				UnitPath: ownUnit, UnitManaged: managed}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &own},
 		}, at); err != nil {
 			t.Fatal(err)
 		}
 	}
+	record := func(at time.Time, managed bool) { recordOwn(at, managed, model.OpenClawInstall{}) }
 	record(now, true)
 	english := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "en"))
 	for _, want := range []string{"OpenClaw", `action="/apps/packages/openclaw/removal-preview"`,
-		"Removing OpenClaw stops it, takes it out of systemd and deletes AI-Intune&#39;s copy, including its rollback copies. Your OpenClaw data in ~/.openclaw stays."} {
+		"Removing OpenClaw takes AI-Intune&#39;s copy out of systemd and deletes it, including its rollback copies. On the installer&#39;s service OpenClaw stops; on a service of your own it goes back to your own install. Your OpenClaw data in ~/.openclaw stays."} {
 		if !strings.Contains(english, want) {
 			t.Fatalf("English panel lacks %q:\n%s", want, english)
 		}
 	}
 	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
-	if !strings.Contains(chinese, "移除 OpenClaw 會停止它、把它從 systemd 移除") ||
+	if !strings.Contains(chinese, "在你自己的服務上，OpenClaw 會交還給你自己的安裝") ||
 		!strings.Contains(chinese, "你在 ~/.openclaw 的 OpenClaw 資料會留著") {
 		t.Fatalf("zh-Hant panel lacks the OpenClaw sentence:\n%s", chinese)
 	}
@@ -443,15 +445,51 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
 	}
 
+	// A unit of the user's own, with an Agent that cannot hand OpenClaw back.
 	record(now.Add(2*time.Second), false)
 	held := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "en").Body.String()
-	if !strings.Contains(held, "OpenClaw on this device runs from a service of your own ("+ownUnit+"), and AI-Intune cannot hand OpenClaw back to it yet, so OpenClaw stays.") ||
+	if !strings.Contains(held, "This device&#39;s Agent is too old to hand OpenClaw back to a service of your own ("+ownUnit+"). Update the Agent first.") ||
 		!strings.Contains(held, "nothing to confirm") || hasHan(stripTags(removalMain(held))) {
-		t.Fatalf("a unit of the user's own:\n%s", removalMain(held))
+		t.Fatalf("an Agent that cannot hand OpenClaw back:\n%s", removalMain(held))
 	}
 	zhHeld := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "zh-Hant").Body.String()
-	if !strings.Contains(zhHeld, "這台上的 OpenClaw 是由你自己的服務（"+ownUnit+"）執行，AI-Intune 還沒辦法把 OpenClaw 交還給這個服務，所以 OpenClaw 會留著。") {
-		t.Fatalf("zh-Hant review of a unit of the user's own:\n%s", removalMain(zhHeld))
+	if !strings.Contains(zhHeld, "這台的 Agent 版本太舊，無法把 OpenClaw 交還給你自己的服務（"+ownUnit+"）。請先更新 Agent。") {
+		t.Fatalf("zh-Hant review with an Agent that cannot hand OpenClaw back:\n%s", removalMain(zhHeld))
+	}
+
+	c = checkin(now.Add(3 * time.Second))
+	c.PackageRemovalV1, c.PackageRemovalOpenClawV1, c.PackageRemovalOpenClawHandBackV1 = true, true, true
+	if err := st.RecordCheckin(id, c, now.Add(3*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	waiting := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(waiting, "Agent 還沒回報你自己的服務怎麼啟動 OpenClaw。請等它下一次回報。") {
+		t.Fatalf("zh-Hant review before the Agent reports the user's own start:\n%s", removalMain(waiting))
+	}
+
+	const reason = `cannot read its ExecStart "node $ENTRY": it uses a $ variable`
+	recordOwn(now.Add(4*time.Second), false, model.OpenClawInstall{OwnReason: reason})
+	unread := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "en").Body.String()
+	if !strings.Contains(unread, "OpenClaw on this device runs from a service of your own ("+ownUnit+"), and AI-Intune could not read how that service starts OpenClaw without AI-Intune&#39;s drop-in: cannot read its ExecStart &#34;node $ENTRY&#34;: it uses a $ variable. OpenClaw stays. To hand it back yourself, delete zz-clawctl-release.conf") ||
+		!strings.Contains(unread, "nothing to confirm") {
+		t.Fatalf("a start command the Agent cannot read:\n%s", removalMain(unread))
+	}
+	zhUnread := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zhUnread, "這台上的 OpenClaw 是由你自己的服務（"+ownUnit+"）執行，而 AI-Intune 讀不出那個服務在沒有 AI-Intune 的 drop-in 設定檔時怎麼啟動 OpenClaw：") ||
+		!strings.Contains(zhUnread, "OpenClaw 會留著。要自己交還，請刪掉服務 drop-in 資料夾裡的 zz-clawctl-release.conf") {
+		t.Fatalf("zh-Hant review of a start command the Agent cannot read:\n%s", removalMain(zhUnread))
+	}
+
+	recordOwn(now.Add(5*time.Second), false, model.OpenClawInstall{OwnExecStart: "/opt/node24/bin/node /srv/openclaw/dist/index.js gateway --port 18789",
+		OwnNodePath: "/opt/node24/bin/node", OwnRunningDir: "/srv/openclaw", OwnVersion: "2026.5.20"})
+	handBack := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "en").Body.String()
+	if !strings.Contains(handBack, "AI-Intune hands OpenClaw back to your own install (version 2026.5.20 on /opt/node24/bin/node) and deletes its release 2026.6.4 and its drop-in. Your configuration and data in ~/.openclaw stay, including gateway.mode=local. Your own version is older than AI-Intune&#39;s release, which may have changed this data. If OpenClaw is running and your own version does not start, AI-Intune puts its release back and deletes nothing.") ||
+		!strings.Contains(handBack, `action="/apps/packages/openclaw/removals"`) || hasHan(stripTags(removalMain(handBack))) {
+		t.Fatalf("English hand-back review:\n%s", removalMain(handBack))
+	}
+	zhHandBack := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, "zh-Hant").Body.String()
+	if !strings.Contains(zhHandBack, "AI-Intune 會把 OpenClaw 交還給你自己的安裝（2026.5.20 版，用 /opt/node24/bin/node 執行），並刪掉它的版本 2026.6.4 和它的 drop-in 設定檔。你在 ~/.openclaw 裡的設定和資料會留著，包括 gateway.mode=local。你自己的版本比 AI-Intune 的版本舊") {
+		t.Fatalf("zh-Hant hand-back review:\n%s", removalMain(zhHandBack))
 	}
 }
 

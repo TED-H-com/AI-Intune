@@ -10,15 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const openClawRemovalSpec = `{"kind":"package-removal","schema_version":1,"package_id":"openclaw","target_os":"linux"}`
-
-const ownOpenClawUnit = "[Unit]\nDescription=my OpenClaw\n[Service]\n" +
-	"ExecStart=/usr/bin/node /srv/openclaw/dist/index.js gateway --port 18789\n"
 
 // openClawLayout is what an OpenClaw install leaves on a Linux machine.
 type openClawLayout struct {
@@ -140,37 +136,6 @@ func TestOpenClawRemovalOnTheInstallersUnitStopsDisablesAndDeletes(t *testing.T)
 	assertExists(t, l.unit, "the installer's unit file")
 	assertExists(t, l.config, "the user's ~/.openclaw configuration")
 	assertExists(t, l.hermesUnit, "the Hermes unit")
-}
-
-func TestOpenClawRemovalTurnsDownTheUsersOwnUnitAndChangesNothing(t *testing.T) {
-	for name, layout := range map[string]struct{ dropIn, release bool }{
-		"drop-in and release": {true, true},
-		"release only":        {false, true},
-		"drop-in only":        {true, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			l := openClawInstalled(t, ownOpenClawUnit, layout.dropIn, layout.release)
-			systemd := &fakeOpenClawSystemd{fragment: l.unit}
-			got, err := runOpenClawRemoval(t, l, systemd)
-			var reject *rejectError
-			if !errors.As(err, &reject) || reject.Code != deploy.PreconditionFailed || got != nil {
-				t.Fatalf("Run = %+v, %v; want a precondition rejection", got, err)
-			}
-			if !strings.Contains(reject.Detail, l.unit) || !strings.Contains(reject.Detail, "Nothing was changed") {
-				t.Fatalf("rejection does not name the unit: %q", reject.Detail)
-			}
-			if want := []string{"--user show openclaw-gateway.service -p FragmentPath"}; !reflect.DeepEqual(systemd.calls, want) {
-				t.Fatalf("systemctl calls = %q; want only the question", systemd.calls)
-			}
-			assertExists(t, l.root, "AI-Intune's OpenClaw folder")
-			if layout.dropIn {
-				assertExists(t, l.dropIn, "AI-Intune's drop-in")
-			}
-			if body, err := os.ReadFile(l.unit); err != nil || string(body) != ownOpenClawUnit {
-				t.Fatalf("the user's unit was touched: %q, %v", body, err)
-			}
-		})
-	}
 }
 
 func TestOpenClawRemovalKeepsTheFolderWhenSystemdRefuses(t *testing.T) {

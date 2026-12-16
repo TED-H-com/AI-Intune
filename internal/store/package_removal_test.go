@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -248,6 +249,7 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 		},
 		PackageRemovalRefusedOwnService: func(f *packageRemovalFacts, _ *agentadapter.Contract) {
 			f.OwnService = "/home/u/.config/systemd/user/openclaw-gateway.service"
+			f.HandBack, f.OwnReason = true, "the unit has no ExecStart of its own"
 		},
 	}
 	for _, refusal := range PackageRemovalRefusals() {
@@ -486,8 +488,9 @@ func TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt(t *testing.T) {
 // TestOpenClawRemovalOnlyOnTheInstallersUnit covers OpenClaw: an Agent
 // without the OpenClaw capability is too old; on the installer's unit the
 // removal goes ahead with OpenClaw's own sentence, even with an openclaw CLI
-// of the user's on the PATH; on the user's own unit it is refused and names
-// that unit; the installer's empty folder is already absent.
+// of the user's on the PATH; on the user's own unit an Agent that cannot hand
+// OpenClaw back is too old, and the sentence names that unit; the
+// installer's empty folder is already absent.
 func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 	s, clock := removalFixture(t)
 	const root = "/home/example-user/.local/share/clawctl/openclaw"
@@ -540,9 +543,9 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedOwnService || d.Path != unit ||
-		d.Detail != "OpenClaw on this device runs from a service of your own ("+unit+
-			"), and AI-Intune cannot hand OpenClaw back to it yet, so OpenClaw stays." {
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedAgentTooOld || d.Path != unit ||
+		d.Detail != "This device's Agent is too old to hand OpenClaw back to a service of your own ("+unit+
+			"). Update the Agent first." {
 		t.Fatalf("OpenClaw on the user's own unit: %+v", d)
 	}
 
@@ -575,6 +578,95 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 	}
 	if PackageRemovalEffect("openclaw") != PackageRemovalEffectOpenClaw || !PackageRemovalStopsService("openclaw") {
 		t.Fatal("OpenClaw's removal effect is not named")
+	}
+}
+
+// TestOpenClawHandBackToTheUsersOwnUnit covers OpenClaw on the user's own
+// openclaw-gateway.service with an Agent that can hand it back: the removal
+// goes ahead and names the user's own version and Node, with a caveat when
+// that version is older than AI-Intune's release or cannot be compared with
+// it; it is refused when the Agent could not read the unit's own command,
+// and waits when the Agent has not reported it yet.
+func TestOpenClawHandBackToTheUsersOwnUnit(t *testing.T) {
+	s, clock := removalFixture(t)
+	const root = "/home/example-user/.local/share/clawctl/openclaw"
+	const unit = "/home/example-user/.config/systemd/user/openclaw-gateway.service"
+	*clock = clock.Add(time.Minute)
+	uptime := int64(60)
+	if err := s.RecordCheckin("dev-1", model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalOpenClawV1: true,
+		PackageRemovalOpenClawHandBackV1: true,
+	}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	record := func(install model.OpenClawInstall) PackageRemovalDevice {
+		t.Helper()
+		*clock = clock.Add(time.Minute)
+		install.UnitFound, install.UnitPath, install.MainPID = true, unit, 4242
+		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "openclaw", Root: root, Present: true, Current: "2026.6.4"}},
+			OpenClaw:        model.OpenClaw{Present: true, Install: &install}}
+		if err := s.RecordObservation("dev-1", batch, *clock); err != nil {
+			t.Fatal(err)
+		}
+		preview, err := s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return preview.Devices[0]
+	}
+	const head = "AI-Intune hands OpenClaw back to your own install (version %s on /opt/node24/bin/node) and deletes " +
+		"its release 2026.6.4 and its drop-in. Your configuration and data in ~/.openclaw stay, including gateway.mode=local."
+	const putBack = " If OpenClaw is running and your own version does not start, AI-Intune puts its release back and deletes nothing."
+	cases := []struct {
+		own, caveat, detail string
+	}{
+		{"2026.5.20", HandBackCaveatOwnVersionOlder, fmt.Sprintf(head, "2026.5.20") +
+			" Your own version is older than AI-Intune's release, which may have changed this data." + putBack},
+		{"2026.6.4", "", fmt.Sprintf(head, "2026.6.4")},
+		{"2026.6.10", "", fmt.Sprintf(head, "2026.6.10")},
+		{"2026.6.4-beta.1", HandBackCaveatVersionOrderUnknown, fmt.Sprintf(head, "2026.6.4-beta.1") +
+			" AI-Intune cannot tell whether your own version is older than its release." + putBack},
+	}
+	for _, tc := range cases {
+		d := record(model.OpenClawInstall{OwnVersion: tc.own, OwnNodePath: "/opt/node24/bin/node",
+			OwnExecStart: "/opt/node24/bin/node /srv/openclaw/dist/index.js gateway", OwnRunningDir: "/srv/openclaw"})
+		if d.Outcome != PackageRemovalRemove || !d.HandBack || d.Path != unit || d.Release != "2026.6.4" ||
+			d.OwnVersion != tc.own || d.OwnNode != "/opt/node24/bin/node" || d.HandBackCaveat != tc.caveat || d.Detail != tc.detail {
+			t.Fatalf("own version %s: %+v", tc.own, d)
+		}
+	}
+
+	d := record(model.OpenClawInstall{OwnReason: "the unit has no ExecStart of its own"})
+	if d.Refusal != PackageRemovalRefusedOwnService || d.Path != unit || d.HandBack ||
+		d.OwnReason != "the unit has no ExecStart of its own" ||
+		d.Detail != "OpenClaw on this device runs from a service of your own ("+unit+"), and AI-Intune could not read "+
+			"how that service starts OpenClaw without AI-Intune's drop-in: the unit has no ExecStart of its own. "+
+			"OpenClaw stays. To hand it back yourself, delete zz-clawctl-release.conf from the service's drop-in folder, "+
+			"run systemctl --user daemon-reload and restart the service." {
+		t.Fatalf("own command not readable: %+v", d)
+	}
+
+	d = record(model.OpenClawInstall{})
+	if d.Refusal != PackageRemovalRefusedNotMeasured || d.Path != unit ||
+		d.Detail != "The Agent has not yet reported how your own service starts OpenClaw. Wait for its next report." {
+		t.Fatalf("own command not reported: %+v", d)
+	}
+
+	// The removal job is the same as on the installer's unit; the Agent reads
+	// the unit again and hands OpenClaw back.
+	record(model.OpenClawInstall{OwnVersion: "2026.6.10", OwnNodePath: "/opt/node24/bin/node"})
+	preview, err := s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-handback"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Devices) != 1 || result.Devices[0].JobID == "" || result.Devices[0].Outcome != PackageRemovalRemove {
+		t.Fatalf("hand-back apply: %+v", result)
 	}
 }
 
