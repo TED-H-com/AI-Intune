@@ -252,6 +252,9 @@ func run(opts options) (evidence, error) {
 			for _, line := range logTail(filepath.Join(work, "agent.log"), 15) {
 				step("agent", line)
 			}
+			for _, line := range ownerReport(managedRoot) {
+				step("owner", line)
+			}
 			return ev, fmt.Errorf("removal: %w", err)
 		}
 	}
