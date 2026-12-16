@@ -15,6 +15,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 )
@@ -273,6 +274,8 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		d.Detail = NodeRuntimeRemovalSentence
 	case PackageRemovalEffectOpenClaw:
 		d.Detail = OpenClawRemovalSentence
+	case PackageRemovalEffectHermes:
+		d.Detail = HermesRemovalSentence
 	}
 	return d
 }
@@ -288,6 +291,7 @@ const (
 	PackageRemovalEffectBATServer   = "bat_server"
 	PackageRemovalEffectNodeRuntime = "node_runtime"
 	PackageRemovalEffectOpenClaw    = "openclaw"
+	PackageRemovalEffectHermes      = "hermes"
 )
 
 // PackageRemovalEffect names what removing the package does beyond deleting
@@ -301,6 +305,8 @@ func PackageRemovalEffect(packageID string) string {
 		return PackageRemovalEffectNodeRuntime
 	case agentadapter.ExecutorKindOpenClaw:
 		return PackageRemovalEffectOpenClaw
+	case agentadapter.ExecutorKindHermes:
+		return PackageRemovalEffectHermes
 	}
 	return ""
 }
@@ -311,6 +317,12 @@ func PackageRemovalEffect(packageID string) string {
 const OpenClawRemovalSentence = "AI-Intune stops OpenClaw, takes it out of systemd and deletes its copy, " +
 	"including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and OpenClaw does not run again until it is installed again."
 
+// HermesRemovalSentence says what removing Hermes Agent does. What AI-Intune
+// keeps for it is its settings file and its image; the data the user set up
+// in Hermes is in its own folder and stays.
+const HermesRemovalSentence = "AI-Intune stops Hermes Agent, takes it out of systemd and deletes its image and settings. " +
+	"Your Hermes data in ~/.local/share/clawctl/hermes/data stays, and Hermes Agent does not run again until it is installed again."
+
 // BATServerRemovalSentence says what removing BAT Server does. Unlike the
 // AI CLIs, everything BAT Server keeps (its access token and data) is in
 // AI-Intune's own folder, so it goes with the folder.
@@ -319,9 +331,10 @@ const BATServerRemovalSentence = "AI-Intune stops BAT Server, takes its service 
 
 // PackageRemovalStopsService says whether removing the package also stops
 // and disables a service AI-Intune set up for it (BAT Server's user unit,
-// and the installer's openclaw-gateway.service).
+// the installer's openclaw-gateway.service and clawctl-hermes.service).
 func PackageRemovalStopsService(packageID string) bool {
-	return packageID == agentadapter.ExecutorKindBATServer || packageID == agentadapter.ExecutorKindOpenClaw
+	return packageID == agentadapter.ExecutorKindBATServer || packageID == agentadapter.ExecutorKindOpenClaw ||
+		packageID == agentadapter.ExecutorKindHermes
 }
 
 // installedElsewhere says whether the tool observation found a copy of the
@@ -976,10 +989,12 @@ func packageRemovalEvidenceMatches(command, stdout, packageID string) bool {
 		strings.TrimSpace(stdout) == model.PackageRemovalVerificationStdout
 }
 
-// managedRootSuffix is the tail every managed root has on a supported OS.
-// The Agent derives the root itself; the Hub only checks its shape.
+// managedRootSuffix is the tail every managed root has on a supported OS:
+// ~/.local/share/clawctl/<id>, or for Hermes Agent, whose data stays, its
+// settings file ~/.config/clawctl/hermes.env. The Agent derives the root
+// itself; the Hub only checks its shape.
 func managedRootSuffix(packageID string) string {
-	return "/.local/share/clawctl/" + packageID
+	return managedinstall.RootSuffix(packageID)
 }
 
 const (

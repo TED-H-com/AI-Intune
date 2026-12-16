@@ -1114,24 +1114,12 @@ func (d execDeps) rollback(ctx context.Context, job model.JobResponse, install *
 	return health
 }
 
+// hermesImageFromEnvironment reads the image reference from hermes.env. It
+// uses the same parser as the Hermes removal, so both accept only the file the
+// Hermes job writes.
 func hermesImageFromEnvironment(environment string) (string, error) {
-	lines := strings.Split(environment, "\n")
-	if len(lines) != 3 || lines[2] != "" {
-		return "", errors.New("invalid Hermes environment layout")
-	}
-	image, ok := strings.CutPrefix(lines[0], "HERMES_IMAGE=")
-	if !ok || image == "" {
-		return "", errors.New("missing HERMES_IMAGE")
-	}
-	version, ok := strings.CutPrefix(image, "docker.io/nousresearch/hermes-agent:v")
-	if !ok || !validHermesExactVersion(version) {
-		return "", errors.New("invalid HERMES_IMAGE")
-	}
-	index, ok := strings.CutPrefix(lines[1], "HERMES_IMAGE_INDEX=")
-	if !ok || !validHermesDigest(index) {
-		return "", errors.New("invalid HERMES_IMAGE_INDEX")
-	}
-	return image, nil
+	image, _, err := model.ParseHermesEnvironment(environment)
+	return image, err
 }
 
 func (d execDeps) verification(rule, command, stdout, stderr string, code int, passed bool) model.JobVerificationRequest {

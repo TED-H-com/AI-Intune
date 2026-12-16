@@ -74,6 +74,8 @@ var registered = []Contract{
 		Adapter:   appcatalog.Adapter{Name: "hermes-agent", Version: 1},
 		PackageID: "hermes-agent", Title: "Hermes Agent", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindHermes, RequiresMeasuredEvidence: false,
+		RemovalOS:         []string{"linux"},
+		RemovalCapability: model.PackageRemovalHermesCapability,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},

@@ -23,7 +23,8 @@ type managedAppRow struct {
 	Present                          bool
 	// Effect names what removing it does beyond deleting AI-Intune's copy
 	// (store.PackageRemovalEffect): BAT Server's service, token and data go
-	// with it; the Node runtime leaves a Node of the user's own alone.
+	// with it; the Node runtime leaves a Node of the user's own alone; Hermes
+	// Agent's data stays.
 	Effect     string
 	MeasuredAt time.Time
 }
@@ -94,6 +95,8 @@ func packageRemovalSentence(packageID, title string, d operator.PackageRemovalDe
 			return localized("packages.removal.sentence.remove_node_runtime")
 		case store.PackageRemovalEffectOpenClaw:
 			return localized("packages.removal.sentence.remove_openclaw")
+		case store.PackageRemovalEffectHermes:
+			return localized("packages.removal.sentence.remove_hermes")
 		}
 		return localized("packages.removal.sentence.remove", title)
 	case store.PackageRemovalAlreadyAbsent:

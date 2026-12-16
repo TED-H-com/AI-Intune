@@ -750,6 +750,7 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 	checkin.PackageRemovalBATServerV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindBATServer, runtime.GOOS)
 	checkin.PackageRemovalNodeRuntimeV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindNodeRuntime, runtime.GOOS)
 	checkin.PackageRemovalOpenClawV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindOpenClaw, runtime.GOOS)
+	checkin.PackageRemovalHermesV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindHermes, runtime.GOOS)
 }
 
 // packageRemovalAdvertised says whether this Agent can remove at least one

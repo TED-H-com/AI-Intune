@@ -56,8 +56,8 @@ func TestInspectMeasuresManagedRoot(t *testing.T) {
 	if !got.Present || got.Current != "1.2.3" || got.Releases != 1 || got.Error != "" {
 		t.Fatalf("installed = %+v; want present, current 1.2.3, one release", got)
 	}
-	if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error == "" {
-		t.Fatalf("hermes-agent = %+v; want an error, removal is not supported", got)
+	if got := Inspect(home, "hermes-agent", "darwin"); got.Present || got.Error == "" {
+		t.Fatalf("hermes-agent on darwin = %+v; want an error, removal is not supported", got)
 	}
 }
 
@@ -179,13 +179,112 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 	t.Run("unsupported package or system", func(t *testing.T) {
 		home := t.TempDir()
 		installFixture(t, home, "claude-code")
-		for _, c := range []struct{ id, goos string }{{"hermes-agent", "linux"}, {"openclaw", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
+		for _, c := range []struct{ id, goos string }{{"hermes-agent", "darwin"}, {"openclaw", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
 			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) {
 				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable", c.id, c.goos, err)
 			}
 		}
 		if _, err := Remove("relative/home", "claude-code", "linux"); err == nil {
 			t.Fatal("Remove accepted a relative home")
+		}
+	})
+}
+
+const hermesEnvBody = "HERMES_IMAGE=docker.io/nousresearch/hermes-agent:v2026.5.16\n" +
+	"HERMES_IMAGE_INDEX=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
+
+// TestHermesIsMeasuredByItsEnvironmentFile covers Hermes, whose data folder
+// stays after a removal: what AI-Intune installed is the environment file
+// that names its image, and the unit cannot start without it.
+func TestHermesIsMeasuredByItsEnvironmentFile(t *testing.T) {
+	home := t.TempDir()
+	env := filepath.Join(home, ".config", "clawctl", "hermes.env")
+	if Root(home, "hermes-agent") != env || RootSuffix("hermes-agent") != "/.config/clawctl/hermes.env" {
+		t.Fatalf("Root = %q, RootSuffix = %q; want the environment file", Root(home, "hermes-agent"), RootSuffix("hermes-agent"))
+	}
+	data := filepath.Join(home, ".local", "share", "clawctl", "hermes", "data", "config.yaml")
+	writeFile(t, data, "model: x\n")
+	if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error != "" || got.Root != env {
+		t.Fatalf("data folder only = %+v; want absent with no error", got)
+	}
+	writeFile(t, env, hermesEnvBody)
+	got := Inspect(home, "hermes-agent", "linux")
+	if !got.Present || got.Current != "2026.5.16" || got.Releases != 0 || got.Error != "" || got.Root != env {
+		t.Fatalf("installed = %+v; want present, current 2026.5.16", got)
+	}
+
+	removed, err := Remove(home, "hermes-agent", "linux")
+	if err != nil || !removed {
+		t.Fatalf("Remove = %v, %v; want true, nil", removed, err)
+	}
+	if _, err := os.Lstat(env); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("hermes.env still exists: %v", err)
+	}
+	if _, err := os.Stat(data); err != nil {
+		t.Fatalf("Hermes data was touched: %v", err)
+	}
+	if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error != "" {
+		t.Fatalf("after removal = %+v; want absent", got)
+	}
+	if removed, err := Remove(home, "hermes-agent", "linux"); err != nil || removed {
+		t.Fatalf("second Remove = %v, %v; want false, nil", removed, err)
+	}
+}
+
+func TestHermesEnvironmentFileAIIntuneDidNotWriteIsNotRemoved(t *testing.T) {
+	t.Run("other contents", func(t *testing.T) {
+		home := t.TempDir()
+		env := Root(home, "hermes-agent")
+		writeFile(t, env, "HERMES_IMAGE=docker.io/library/busybox:latest\n")
+		if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error == "" {
+			t.Fatalf("Inspect = %+v; want an error", got)
+		}
+		if _, err := Remove(home, "hermes-agent", "linux"); err == nil {
+			t.Fatal("Remove deleted an environment file AI-Intune did not write")
+		}
+		if _, err := os.Stat(env); err != nil {
+			t.Fatalf("hermes.env was touched: %v", err)
+		}
+	})
+	t.Run("link", func(t *testing.T) {
+		home := t.TempDir()
+		target := filepath.Join(home, "elsewhere.env")
+		writeFile(t, target, hermesEnvBody)
+		env := Root(home, "hermes-agent")
+		if err := os.MkdirAll(filepath.Dir(env), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, env); err != nil {
+			t.Fatal(err)
+		}
+		if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error == "" {
+			t.Fatalf("Inspect = %+v; want an error for a link", got)
+		}
+		if _, err := Remove(home, "hermes-agent", "linux"); err == nil {
+			t.Fatal("Remove deleted a linked environment file")
+		}
+		if _, err := os.Stat(target); err != nil {
+			t.Fatalf("link target was touched: %v", err)
+		}
+	})
+	t.Run("linked parent", func(t *testing.T) {
+		home := t.TempDir()
+		real := filepath.Join(home, "other")
+		writeFile(t, filepath.Join(real, "hermes.env"), hermesEnvBody)
+		if err := os.MkdirAll(filepath.Join(home, ".config"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(home, ".config", "clawctl")); err != nil {
+			t.Fatal(err)
+		}
+		if got := Inspect(home, "hermes-agent", "linux"); got.Present || got.Error == "" {
+			t.Fatalf("Inspect = %+v; want an error for the linked parent", got)
+		}
+		if _, err := Remove(home, "hermes-agent", "linux"); err == nil {
+			t.Fatal("Remove followed a linked parent directory")
+		}
+		if _, err := os.Stat(filepath.Join(real, "hermes.env")); err != nil {
+			t.Fatalf("link target was touched: %v", err)
 		}
 	})
 }

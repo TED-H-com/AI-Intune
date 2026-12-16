@@ -146,6 +146,11 @@ type Checkin struct {
 	// and disable that unit, take out AI-Intune's drop-in, then delete the
 	// folder. Omission means unsupported, even when PackageRemovalV1 is set.
 	PackageRemovalOpenClawV1 bool `json:"package_removal_openclaw_v1,omitempty"`
+	// PackageRemovalHermesV1 says this process can also remove Hermes Agent:
+	// stop and disable clawctl-hermes.service, delete AI-Intune's Hermes
+	// image, then delete hermes.env, keeping the user's Hermes data. Omission
+	// means unsupported, even when PackageRemovalV1 is set.
+	PackageRemovalHermesV1 bool `json:"package_removal_hermes_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.

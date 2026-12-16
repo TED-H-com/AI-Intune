@@ -1869,6 +1869,16 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
+		machineID, fmtTime(c.SentAt), model.PackageRemovalHermesCapability); err != nil {
+		return fmt.Errorf("store: replace Hermes removal capability: %w", err)
+	}
+	if c.PackageRemovalHermesV1 {
+		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
+			machineID, fmtTime(c.SentAt), model.PackageRemovalHermesCapability); err != nil {
+			return fmt.Errorf("store: record Hermes removal capability: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
 		machineID, fmtTime(c.SentAt), model.CollectDiagnosticsCapability); err != nil {
 		return fmt.Errorf("store: replace collect diagnostics capability: %w", err)
 	}

@@ -1,6 +1,10 @@
 package model
 
-import "strings"
+import (
+	"encoding/hex"
+	"errors"
+	"strings"
+)
 
 // Removing a package that AI-Intune installed.
 //
@@ -28,7 +32,13 @@ const (
 	// the folder. An older Agent refuses an OpenClaw removal, so the Hub
 	// sends it none and says the Agent is too old.
 	PackageRemovalOpenClawCapability = "package_removal_openclaw_v1"
-	PackageRemovalSpecSchemaVersion  = 1
+	// PackageRemovalHermesCapability says the Agent can also remove Hermes
+	// Agent: it stops and disables clawctl-hermes.service and deletes
+	// AI-Intune's Hermes image before it deletes hermes.env, and it keeps the
+	// user's Hermes data. An older Agent refuses a Hermes removal, so the Hub
+	// sends it none and says the Agent is too old.
+	PackageRemovalHermesCapability  = "package_removal_hermes_v1"
+	PackageRemovalSpecSchemaVersion = 1
 
 	// PackageRemovalTimeoutSeconds is the execution timeout of a removal job.
 	// Removing a directory tree is local and quick; the bound only keeps a
@@ -89,4 +99,63 @@ func IsManagedOpenClawUnit(body []byte) bool {
 		}
 	}
 	return false
+}
+
+// HermesImagePrefix starts every image reference a Hermes job loads; the
+// release follows it.
+const HermesImagePrefix = "docker.io/nousresearch/hermes-agent:v"
+
+// ParseHermesEnvironment reads the body of ~/.config/clawctl/hermes.env as
+// the Hermes job writes it, exactly these two lines:
+//
+//	HERMES_IMAGE=docker.io/nousresearch/hermes-agent:v<X.Y.Z>
+//	HERMES_IMAGE_INDEX=sha256:<64 lowercase hex digits>
+//
+// and returns the image reference and its release. Anything else is an
+// error: AI-Intune did not write it, so nothing removes an image it names.
+func ParseHermesEnvironment(body string) (image, release string, err error) {
+	lines := strings.Split(body, "\n")
+	if len(lines) != 3 || lines[2] != "" {
+		return "", "", errors.New("invalid Hermes environment layout")
+	}
+	image, ok := strings.CutPrefix(lines[0], "HERMES_IMAGE=")
+	if !ok || image == "" {
+		return "", "", errors.New("missing HERMES_IMAGE")
+	}
+	release, ok = strings.CutPrefix(image, HermesImagePrefix)
+	if !ok || !exactRelease(release) {
+		return "", "", errors.New("invalid HERMES_IMAGE")
+	}
+	index, ok := strings.CutPrefix(lines[1], "HERMES_IMAGE_INDEX=sha256:")
+	if !ok || !lowerHexSHA256(index) {
+		return "", "", errors.New("invalid HERMES_IMAGE_INDEX")
+	}
+	return image, release, nil
+}
+
+// exactRelease accepts X.Y.Z with decimal parts and no leading zeros.
+func exactRelease(value string) bool {
+	parts := strings.Split(value, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" || (len(part) > 1 && part[0] == '0') {
+			return false
+		}
+		for _, char := range part {
+			if char < '0' || char > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func lowerHexSHA256(value string) bool {
+	if len(value) != 64 || strings.ToLower(value) != value {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
