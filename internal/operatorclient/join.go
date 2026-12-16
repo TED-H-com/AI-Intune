@@ -31,5 +31,10 @@ func (c *Client) JoinRequestsList(ctx context.Context) ([]store.JoinRequest, err
 	if len(out.Requests) > 20 {
 		return nil, fmt.Errorf("operator client: too many join requests")
 	}
+	for _, row := range out.Requests {
+		if !validSHA256Digest(row.Digest) {
+			return nil, fmt.Errorf("operator client: join request preview_digest is not canonical SHA-256")
+		}
+	}
 	return out.Requests, nil
 }
