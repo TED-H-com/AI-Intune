@@ -659,6 +659,9 @@ type machineDetail struct {
 		State                 *string    `json:"state"`
 		LastCheckinReceivedAt *time.Time `json:"last_checkin_received_at"`
 	} `json:"item"`
+	Judgement struct {
+		Reason struct{ Text string } `json:"reason"`
+	} `json:"judgement"`
 	Identity struct {
 		Value *struct {
 			OS   struct{ Text string } `json:"os"`
@@ -693,7 +696,7 @@ func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, erro
 			if d.Item.State != nil {
 				state = *d.Item.State
 			}
-			last = "state=" + state
+			last = machineState(state, d.Judgement.Reason.Text)
 			if state == "Online" && d.Identity.Value != nil && d.Item.LastCheckinReceivedAt != nil {
 				return checkPlatform(machineID, state, d)
 			}
@@ -701,6 +704,15 @@ func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, erro
 		time.Sleep(time.Second)
 	}
 	return evidence{}, fmt.Errorf("Hub did not report machine %s Online within %s: %s", machineID, onlineLimit, last)
+}
+
+// machineState says what the Hub last reported, with its reason when the
+// machine is not Online, so a run that times out says why.
+func machineState(state, reason string) string {
+	if reason = firstLine(reason); state == "Online" || reason == "" {
+		return "state=" + state
+	}
+	return "state=" + state + " (" + reason + ")"
 }
 
 func checkPlatform(machineID, state string, d machineDetail) (evidence, error) {
