@@ -37,8 +37,8 @@
 // a disposable machine such as a CI runner: it installs the agent in the
 // current user's profile.
 //
-// A plain --agent run on an OS where the Agent removes AI CLIs (Linux and
-// macOS) also proves package removal: before the agent starts, the driver
+// A plain --agent run on an OS where the Agent removes AI CLIs (Linux,
+// macOS and Windows) also proves package removal: before the agent starts, the driver
 // lays out the Grok CLI in the agent's home as AI-Intune installs it, then
 // reads the removal review through the operator API, applies it, waits for
 // the agent's job, requires the folder gone and the agent's next report to
@@ -254,6 +254,11 @@ func run(opts options) (evidence, error) {
 	}
 	if managedRoot != "" {
 		if ev.Removal, err = hc.removeManagedCLI(machineID, managedRoot, daemon); err != nil {
+			// The job log on the Hub says only that the job never moved; the
+			// Agent's own lines say why, and CI keeps no readable copy of them.
+			for _, line := range logTail(filepath.Join(work, "agent.log"), 15) {
+				step("agent", line)
+			}
 			return ev, fmt.Errorf("removal: %w", err)
 		}
 	}
@@ -417,8 +422,10 @@ func hubEnv(port int, setupCode string) []string {
 // stay in the work directory on every OS.
 func agentEnv(work string) []string {
 	home := filepath.Join(work, "home")
+	// Windows reads the home directory from USERPROFILE, not HOME.
 	overrides := map[string]string{
 		"HOME":            home,
+		"USERPROFILE":     home,
 		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
 		"XDG_CACHE_HOME":  filepath.Join(home, ".cache"),
 		"XDG_STATE_HOME":  filepath.Join(home, ".local", "state"),
@@ -465,6 +472,23 @@ func start(name string, argv, env []string, logPath string) (*process, error) {
 		close(p.done)
 	}()
 	return p, nil
+}
+
+// logTail returns up to the last n lines of a log file, or nothing when the
+// file cannot be read.
+func logTail(path string, n int) []string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\r\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, "\r")
+	}
+	return lines
 }
 
 func (p *process) exited() error {
