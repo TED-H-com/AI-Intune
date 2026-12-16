@@ -186,8 +186,9 @@ Stable promotion stays on the existing gate (`promotion_gate`).
 The deployment page shows the same phase, the same reason, and the same
 rollback lines. Continue, skip failed batch, and Abandon stay on that page.
 Plain Continue refuses a failed batch. skip failed batch is a separate
-button and `POST /v1/operator/deployments/{id}/skip-failed-batches`. It has
-its own preview digest and records a reason. MCP tools do not send that skip.
+button, `POST /v1/operator/deployments/{id}/skip-failed-batches` and
+`clawctl-hub deployment skip-failed-batch <id> --confirm-channel <ch>
+--reason <why>`. It has its own preview digest and records a reason. MCP tools do not send that skip.
 `deployment_continue` returns `failed_batch_skip_refused` and does not write.
 
 New operator creates and retries set `pause_after_canary`. The first included

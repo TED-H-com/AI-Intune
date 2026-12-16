@@ -309,6 +309,24 @@ func TestDeploymentRecoveryRejectsZeroOpenedBatch(t *testing.T) {
 	}
 }
 
+func TestDeploymentRecoveryRejectsSkipWithoutReason(t *testing.T) {
+	revision, opened := int64(2), 1
+	inputs := deploymentMutationInputs{
+		Action: "skip-failed-batch", DeploymentID: strings.Repeat("d", 32), ConfirmChannel: "canary",
+		IdempotencyKey: "skip-without-reason", PreviewDigest: recoveryTestPreviewDigest(),
+		ExpectedControlRevision: &revision, ExpectedOpenedBatch: &opened,
+		RecoveryTransport: deploymentRecoveryTransport{Mode: deploymentRecoveryHTTP, HubURL: "http://100.64.0.9:8787"},
+	}
+	if err := validateDeploymentRecoveryDocument(deploymentRecoveryFromInputs(inputs)); err == nil ||
+		!strings.Contains(err.Error(), "skip-failed-batch reason") {
+		t.Fatalf("recovery file without a skip reason: %v", err)
+	}
+	inputs.Reason = "canary host lost power"
+	if err := validateDeploymentRecoveryDocument(deploymentRecoveryFromInputs(inputs)); err != nil {
+		t.Fatalf("recovery file with a skip reason: %v", err)
+	}
+}
+
 func TestDeploymentRecoveryRoundTripsEveryMutationAction(t *testing.T) {
 	revision, opened := int64(7), 3
 	deploymentID := strings.Repeat("d", 32)
@@ -317,6 +335,13 @@ func TestDeploymentRecoveryRoundTripsEveryMutationAction(t *testing.T) {
 		{
 			Action: "continue", DeploymentID: deploymentID, ConfirmChannel: "canary",
 			Reason: "continue private reason", IdempotencyKey: "continue-recovery-key",
+			PreviewDigest: recoveryTestPreviewDigest(), ExpectedControlRevision: &revision,
+			ExpectedOpenedBatch: &opened,
+			RecoveryTransport:   deploymentRecoveryTransport{Mode: deploymentRecoveryHTTP, HubURL: "http://100.64.0.9:8787"},
+		},
+		{
+			Action: "skip-failed-batch", DeploymentID: deploymentID, ConfirmChannel: "canary",
+			Reason: "skip private reason", IdempotencyKey: "skip-recovery-key",
 			PreviewDigest: recoveryTestPreviewDigest(), ExpectedControlRevision: &revision,
 			ExpectedOpenedBatch: &opened,
 			RecoveryTransport:   deploymentRecoveryTransport{Mode: deploymentRecoveryHTTP, HubURL: "http://100.64.0.9:8787"},

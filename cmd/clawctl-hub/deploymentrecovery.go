@@ -110,7 +110,7 @@ func validateDeploymentRecoveryDocument(document deploymentMutationRecovery) err
 	if document.SchemaVersion != deploymentRecoverySchemaVersion {
 		return errors.New("deployment recovery file schema is not supported")
 	}
-	if document.Action != "create" && document.Action != "continue" &&
+	if document.Action != "create" && document.Action != "continue" && document.Action != "skip-failed-batch" &&
 		document.Action != "retry" && document.Action != "abandon" {
 		return errors.New("invalid deployment recovery file action")
 	}
@@ -136,7 +136,7 @@ func validateDeploymentRecoveryDocument(document deploymentMutationRecovery) err
 			document.ConfirmChannel != document.Planning.Channel || document.ConfirmVersion != document.Planning.Version {
 			return errors.New("invalid deployment recovery file create request")
 		}
-	case "continue", "retry", "abandon":
+	case "continue", "skip-failed-batch", "retry", "abandon":
 		if err := validateDeploymentIdentifierCLI(document.DeploymentID); err != nil ||
 			document.Planning != zeroPlanning || document.ExpectedControlRevision == nil ||
 			document.ExpectedOpenedBatch == nil || *document.ExpectedControlRevision < 0 ||
@@ -144,10 +144,13 @@ func validateDeploymentRecoveryDocument(document deploymentMutationRecovery) err
 			*document.ExpectedOpenedBatch == int(^uint(0)>>1) {
 			return errors.New("invalid deployment recovery file action request")
 		}
-		if document.Action == "continue" &&
+		if (document.Action == "continue" || document.Action == "skip-failed-batch") &&
 			((document.ConfirmChannel != "canary" && document.ConfirmChannel != "stable") ||
 				document.ConfirmVersion != "" || document.ConfirmDeploymentID != "") {
 			return errors.New("invalid deployment recovery file continue confirmation")
+		}
+		if document.Action == "skip-failed-batch" && document.Reason == "" {
+			return errors.New("invalid deployment recovery file skip-failed-batch reason")
 		}
 		if document.Action == "retry" &&
 			((document.ConfirmChannel != "canary" && document.ConfirmChannel != "stable") ||

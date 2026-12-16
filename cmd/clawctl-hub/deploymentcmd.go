@@ -24,7 +24,7 @@ import (
 
 func cmdDeployment(argv []string) {
 	if len(argv) == 0 || isHelpArg(argv[0]) {
-		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub deployment preview|create|list|show|continue|retry|abandon\n  Run clawctl-hub deployment SUBCOMMAND --help to see its options.")
+		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub deployment preview|create|list|show|continue|skip-failed-batch|retry|abandon\n  Run clawctl-hub deployment SUBCOMMAND --help to see its options.")
 		if len(argv) == 0 {
 			log.Fatal("deployment: must specify subcommand")
 		}
@@ -35,7 +35,7 @@ func cmdDeployment(argv []string) {
 		if err := runDeploymentReadCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Fatal(terminalSafe(err.Error()))
 		}
-	case "create", "continue", "retry", "abandon":
+	case "create", "continue", "skip-failed-batch", "retry", "abandon":
 		if err := runDeploymentMutationCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Fatal(terminalSafe(err.Error()))
 		}
@@ -621,6 +621,15 @@ func writeDeploymentPreview(out io.Writer, result operator.DeploymentCreatePrevi
 	return err
 }
 
+func deploymentPreviewHasBlocker(preview operator.DeploymentActionPreviewResult, blocker string) bool {
+	for _, value := range preview.Eligibility.Blockers {
+		if value == blocker {
+			return true
+		}
+	}
+	return false
+}
+
 func writeDeploymentJSON(out io.Writer, value any) error {
 	encoder := json.NewEncoder(out)
 	encoder.SetIndent("", "  ")
@@ -713,8 +722,9 @@ func runDeploymentMutationCommandWithDeps(ctx context.Context, argv []string, ou
 }
 
 func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deploymentMutationInputs, deploymentReadTransport, error) {
-	if len(argv) == 0 || (argv[0] != "create" && argv[0] != "continue" && argv[0] != "retry" && argv[0] != "abandon") {
-		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment mutation: must specify create, continue, retry, or abandon")
+	if len(argv) == 0 || (argv[0] != "create" && argv[0] != "continue" && argv[0] != "skip-failed-batch" &&
+		argv[0] != "retry" && argv[0] != "abandon") {
+		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment mutation: must specify create, continue, skip-failed-batch, retry, or abandon")
 	}
 	action, args := argv[0], argv[1:]
 	fs := flag.NewFlagSet("deployment "+action, flag.ContinueOnError)
@@ -728,6 +738,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 		fmt.Fprintln(errOut, "  Normal mode runs HTTP operator preview before apply; --db is only for fenced break-glass when Hub is completely stopped.")
 		fmt.Fprintln(errOut, "  A private recovery file is created before HTTP apply; replay safely with the same action and --recovery-file.")
 		fmt.Fprintln(errOut, "  Full canonical retry flags remain supported; omitting the entire group creates a new request.")
+		if action == "skip-failed-batch" {
+			fmt.Fprintln(errOut, "  Opens the next batch after a batch that failed; failed jobs are not reopened. Continue refuses a failed batch, so this is the explicit step past one. --confirm-channel and --reason are required.")
+		}
 		fs.PrintDefaults()
 	}
 	hubURL, dbPath, jsonOutput := addDeploymentReadTransportFlags(fs)
@@ -737,10 +750,10 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	batch := fs.Int("batch", operator.DefaultDeploymentBatchSize, "machine count per subsequent batch for create (1 to 5); first batch is always 1 machine; omitted or 1 means subsequent batches are also 1 machine")
 	timeout := fs.Int("timeout", operator.DefaultDeploymentTimeout, "execution timeout for create (seconds)")
 	irreversible := fs.Bool("irreversible", false, "create failure is irreversible")
-	confirmChannel := fs.String("confirm-channel", "", "verbatim confirmation of canary or stable channel")
+	confirmChannel := fs.String("confirm-channel", "", "verbatim confirmation of canary or stable channel (create, continue, skip-failed-batch, retry)")
 	confirmVersion := fs.String("confirm-version", "", "verbatim confirmation of OpenClaw version")
 	confirmDeploymentID := fs.String("confirm", "", "verbatim full deployment_id for abandon")
-	reason := fs.String("reason", "", "reason for change (optional, at most 500 bytes)")
+	reason := fs.String("reason", "", "reason for change (at most 500 bytes; required for skip-failed-batch)")
 	idempotencyKey := fs.String("idempotency-key", "", "original request key for ambiguous retry")
 	previewDigest := fs.String("preview-digest", "", "original preview digest for ambiguous retry")
 	expectedRevision := fs.Int64("expected-control-revision", 0, "original control revision for ambiguous retry")
@@ -799,6 +812,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	}
 	if err := rejectDeploymentMutationFlags(action, transport.explicit); err != nil {
 		return deploymentMutationInputs{}, deploymentReadTransport{}, err
+	}
+	if action == "skip-failed-batch" && !transport.explicit["reason"] {
+		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment skip-failed-batch: --reason is required; the Hub records why a failed batch was skipped")
 	}
 	if transport.explicit["reason"] {
 		if *reason == "" || *reason != strings.TrimSpace(*reason) || len(*reason) > 500 || containsDeploymentControl(*reason) {
@@ -896,7 +912,7 @@ func rejectDeploymentMutationFlags(action string, seen map[string]bool) error {
 		for _, name := range []string{"channel", "version", "artifact", "batch", "timeout", "irreversible", "confirm-channel", "confirm-version"} {
 			allowed[name] = true
 		}
-	case "continue":
+	case "continue", "skip-failed-batch":
 		allowed["confirm-channel"], allowed["expected-control-revision"], allowed["expected-opened-batch"] = true, true, true
 	case "retry":
 		allowed["confirm-channel"], allowed["confirm-version"] = true, true
@@ -950,6 +966,8 @@ func httpDeploymentMutationOperations(ctx context.Context, client *operatorclien
 			switch action {
 			case "continue":
 				return client.PreviewDeploymentContinue(ctx, deploymentID)
+			case "skip-failed-batch":
+				return client.PreviewDeploymentSkipFailedBatch(ctx, deploymentID)
 			case "retry":
 				return client.PreviewDeploymentRetry(ctx, deploymentID)
 			case "abandon":
@@ -970,6 +988,11 @@ func httpDeploymentMutationOperations(ctx context.Context, client *operatorclien
 				})
 			case "continue":
 				return client.ContinueDeployment(ctx, inputs.DeploymentID, inputs.IdempotencyKey, operatorclient.DeploymentContinueRequest{
+					PreviewDigest: inputs.PreviewDigest, ExpectedControlRevision: inputs.ExpectedControlRevision,
+					ExpectedOpenedBatch: inputs.ExpectedOpenedBatch, ConfirmChannel: inputs.ConfirmChannel, Reason: inputs.Reason,
+				})
+			case "skip-failed-batch":
+				return client.SkipFailedBatchDeployment(ctx, inputs.DeploymentID, inputs.IdempotencyKey, operatorclient.DeploymentContinueRequest{
 					PreviewDigest: inputs.PreviewDigest, ExpectedControlRevision: inputs.ExpectedControlRevision,
 					ExpectedOpenedBatch: inputs.ExpectedOpenedBatch, ConfirmChannel: inputs.ConfirmChannel, Reason: inputs.Reason,
 				})
@@ -1007,6 +1030,8 @@ func directDeploymentMutationOperations(ctx context.Context, service *operator.S
 			switch action {
 			case "continue":
 				return service.PreviewDeploymentContinueContext(ctx, operator.DeploymentContinuePreviewRequest{DeploymentID: deploymentID}, now)
+			case "skip-failed-batch":
+				return service.PreviewDeploymentSkipFailedBatchContext(ctx, operator.DeploymentContinuePreviewRequest{DeploymentID: deploymentID}, now)
 			case "retry":
 				return service.PreviewDeploymentRetryContext(ctx, operator.DeploymentRetryPreviewRequest{DeploymentID: deploymentID}, now)
 			case "abandon":
@@ -1025,6 +1050,13 @@ func directDeploymentMutationOperations(ctx context.Context, service *operator.S
 				})
 			case "continue":
 				return service.ApplyDeploymentContinueContext(ctx, operator.DeploymentContinueApplyRequest{
+					DeploymentID: inputs.DeploymentID, PreviewDigest: inputs.PreviewDigest,
+					ExpectedControlRevision: inputs.ExpectedControlRevision, ExpectedOpenedBatch: inputs.ExpectedOpenedBatch,
+					ConfirmChannel: inputs.ConfirmChannel, Reason: inputs.Reason,
+					IdempotencyKey: inputs.IdempotencyKey, Actor: actor,
+				})
+			case "skip-failed-batch":
+				return service.ApplyDeploymentSkipFailedBatchContext(ctx, operator.DeploymentContinueApplyRequest{
 					DeploymentID: inputs.DeploymentID, PreviewDigest: inputs.PreviewDigest,
 					ExpectedControlRevision: inputs.ExpectedControlRevision, ExpectedOpenedBatch: inputs.ExpectedOpenedBatch,
 					ConfirmChannel: inputs.ConfirmChannel, Reason: inputs.Reason,
@@ -1172,6 +1204,12 @@ func writeDeploymentActionPreview(w io.Writer, preview operator.DeploymentAction
 	} else if _, err := fmt.Fprintf(w, "Currently not executable: %s\n", impact); err != nil {
 		return err
 	}
+	if preview.Action == "continue" && deploymentPreviewHasBlocker(preview, "failed_batch_requires_explicit_skip") {
+		if _, err := fmt.Fprintf(w, "To open the next batch anyway: clawctl-hub deployment skip-failed-batch %s --confirm-channel %s --reason <why>\n",
+			terminalSafe(preview.Deployment.DeploymentID), terminalSafe(preview.Deployment.Channel)); err != nil {
+			return err
+		}
+	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	if _, err := fmt.Fprintln(tw, "MACHINE\tBATCH\tJOB\tSTATE\tPLAN"); err != nil {
 		return err
@@ -1292,7 +1330,7 @@ func deploymentConfirmationCoordinates(inputs deploymentMutationInputs) string {
 	switch inputs.Action {
 	case "create", "retry":
 		return fmt.Sprintf(" confirm-channel=%s confirm-version=%s", terminalSafe(inputs.ConfirmChannel), terminalSafe(inputs.ConfirmVersion))
-	case "continue":
+	case "continue", "skip-failed-batch":
 		return fmt.Sprintf(" confirm-channel=%s", terminalSafe(inputs.ConfirmChannel))
 	case "abandon":
 		return fmt.Sprintf(" confirm=%s", terminalSafe(inputs.ConfirmDeploymentID))

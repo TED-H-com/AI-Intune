@@ -28,7 +28,7 @@ On every operator request (web console or `/v1/operator/*` API), the Hub verifie
 - **LocalAPI WhoIs**: The Hub inspects the connection peer via Tailscale LocalAPI `WhoIsForIP` (`Request.RemoteAddr` against the listener IP). The caller must be a non-tagged node owned by an explicit Tailscale user profile with stable user and node IDs.
 - **Three capabilities**:
   - `<prefix>-view`: Read-only access to the web console, Prometheus `/metrics`, and viewing machines, jobs, deployments, artifacts, reports, and audit logs.
-  - `<prefix>-operate`: Operational actions, including opening terminal sessions, terminal connect BATs, verifier dispatch/assignment, and deployment continue/retry.
+  - `<prefix>-operate`: Operational actions, including opening terminal sessions, terminal connect BATs, verifier dispatch/assignment, and deployment continue, skip failed batch and retry.
   - `<prefix>-admin`: Administrative mutations, including enrollment token creation/revocation, registration limits, channel assignments, machine lifecycle, policy publication, and retention pruning.
 - **No implied inheritance**: Capabilities are strictly non-hierarchical (`admin` does NOT imply `operate` or `view`). To grant full administrative access, a Tailscale grant must explicitly include all three capability keys.
 - **Daemon requirement**: The Hub host requires `tailscaled >= 1.100.0`. Earlier daemons may ignore destination scoping on capability lookups; the Hub fails closed if `tailscaled` is older.
