@@ -288,7 +288,7 @@ func TestNodeRuntimeRemovalNamesAUsersOwnNode(t *testing.T) {
 		}
 	}
 	chinese := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
-	if !strings.Contains(chinese, "移除 Node runtime 只會刪掉 AI-Intune 裝的那一份，你自己的 Node 會留著。") {
+	if !strings.Contains(chinese, "移除 Node 執行環境只會刪掉 AI-Intune 裝的那一份，你自己的 Node 會留著。") {
 		t.Fatalf("zh-Hant panel lacks the Node runtime sentence:\n%s", chinese)
 	}
 
@@ -311,7 +311,7 @@ func TestNodeRuntimeRemovalNamesAUsersOwnNode(t *testing.T) {
 		t.Fatalf("English review:\n%s", removalMain(ready))
 	}
 	zh := postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "zh-Hant").Body.String()
-	if !strings.Contains(zh, "AI-Intune 會刪掉它裝的 Node runtime。你自己的 Node 和在上面執行的程式都會留著。") {
+	if !strings.Contains(zh, "AI-Intune 會刪掉它裝的 Node 執行環境。你自己的 Node 和在上面執行的程式都會留著。") {
 		t.Fatalf("zh-Hant review:\n%s", removalMain(zh))
 	}
 }
