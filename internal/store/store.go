@@ -1849,6 +1849,16 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
+		machineID, fmtTime(c.SentAt), model.PackageRemovalNodeRuntimeCapability); err != nil {
+		return fmt.Errorf("store: replace Node runtime removal capability: %w", err)
+	}
+	if c.PackageRemovalNodeRuntimeV1 {
+		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
+			machineID, fmtTime(c.SentAt), model.PackageRemovalNodeRuntimeCapability); err != nil {
+			return fmt.Errorf("store: record Node runtime removal capability: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
 		machineID, fmtTime(c.SentAt), model.CollectDiagnosticsCapability); err != nil {
 		return fmt.Errorf("store: replace collect diagnostics capability: %w", err)
 	}

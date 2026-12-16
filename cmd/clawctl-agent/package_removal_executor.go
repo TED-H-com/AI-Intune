@@ -21,7 +21,8 @@ import (
 // settings stay where the user put them. BAT Server is the one package with
 // a service: its user unit is stopped and disabled first (see
 // stopBATServerService), and its token and data, which live in the managed
-// root, go with it.
+// root, go with it. The Node runtime is removed only while no user service
+// runs on it (see userServiceOnManagedNode); otherwise nothing changes.
 //
 // Its evidence is only that the managed root is gone. The Hub counts the
 // device as removed when a later observation measures the same root absent.
@@ -30,7 +31,9 @@ type packageRemovalExecutor struct {
 	targetOS string
 	now      func() time.Time
 	// systemctl runs `systemctl` for BAT Server, whose user service is
-	// stopped and disabled before its folder goes. Nil runs the real one.
+	// stopped and disabled before its folder goes, and for the Node runtime,
+	// to ask whether the installer's OpenClaw unit is stopped. Nil runs the
+	// real one.
 	systemctl execSystemctlFunc
 }
 
@@ -55,6 +58,19 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 	evidence := model.JobVerificationRequest{
 		RuleID:  model.PackageRemovalVerificationRuleID,
 		Command: model.PackageRemovalVerificationCommand(root),
+	}
+	if spec.PackageID == agentadapter.ExecutorKindNodeRuntime {
+		systemctl := e.systemctl
+		if systemctl == nil {
+			systemctl = realSystemctl
+		}
+		file, err := userServiceOnManagedNode(ctx, e.home, systemctl)
+		if err != nil {
+			return nil, rejectPrecondition(err.Error())
+		}
+		if file != "" {
+			return nil, rejectPrecondition(nodeRuntimeInUseDetail(file))
+		}
 	}
 	if spec.PackageID == agentadapter.ExecutorKindBATServer {
 		systemctl := e.systemctl

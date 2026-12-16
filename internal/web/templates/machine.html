@@ -1002,7 +1002,7 @@
 {{else if .Manage}}{{$m := .MachineID}}{{range .Rows}}{{if .Present}}<form class="action-form" method="post" action="/apps/packages/{{.PackageID}}/removal-preview">
     <input type="hidden" name="scope_type" value="machine">
     <input type="hidden" name="scope_id" value="{{$m}}">
-    <p class="small dim">{{if .StopsService}}{{$.Locale.T "machine.managed_apps.remove_effect_bat_server"}}{{else}}{{$.Locale.T "machine.managed_apps.remove_effect" .Title}}{{end}}</p>
+    <p class="small dim">{{if eq .Effect "bat_server"}}{{$.Locale.T "machine.managed_apps.remove_effect_bat_server"}}{{else if eq .Effect "node_runtime"}}{{$.Locale.T "machine.managed_apps.remove_effect_node_runtime"}}{{else}}{{$.Locale.T "machine.managed_apps.remove_effect" .Title}}{{end}}</p>
     <label><span class="field-label">{{$.Locale.T "machine.managed_apps.reason" .Title}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>

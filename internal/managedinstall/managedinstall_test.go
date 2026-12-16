@@ -56,8 +56,8 @@ func TestInspectMeasuresManagedRoot(t *testing.T) {
 	if !got.Present || got.Current != "1.2.3" || got.Releases != 1 || got.Error != "" {
 		t.Fatalf("installed = %+v; want present, current 1.2.3, one release", got)
 	}
-	if got := Inspect(home, "node-runtime", "linux"); got.Present || got.Error == "" {
-		t.Fatalf("node-runtime = %+v; want an error, removal is not supported", got)
+	if got := Inspect(home, "openclaw", "linux"); got.Present || got.Error == "" {
+		t.Fatalf("openclaw = %+v; want an error, removal is not supported", got)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 	t.Run("unsupported package or system", func(t *testing.T) {
 		home := t.TempDir()
 		installFixture(t, home, "claude-code")
-		for _, c := range []struct{ id, goos string }{{"node-runtime", "linux"}, {"openclaw", "linux"}, {"claude-code", "darwin"}} {
+		for _, c := range []struct{ id, goos string }{{"hermes-agent", "linux"}, {"openclaw", "linux"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
 			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) {
 				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable", c.id, c.goos, err)
 			}
