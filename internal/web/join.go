@@ -190,11 +190,26 @@ type joinRow struct {
 	store.JoinRequest
 	DisplayName string
 	Minutes     int
+	// Key is the one-time key of this machine's own form. Only an
+	// administrator's page draws keys.
+	Key string
 }
 type joinView struct {
 	Rows    []joinRow
 	Command string
 	Tailnet bool
+	// Approvable counts the machines that can still be approved. Approve all
+	// is drawn only when there are two or more.
+	Approvable int
+	// AllKey is the one-time key of the Approve all form.
+	AllKey string
+}
+
+// joinRefusalTexts say what happened when a decision on a waiting machine
+// is refused.
+var joinRefusalTexts = map[string]localizedText{
+	store.OperatorCodeJoinNotWaiting:   localized("flows.join.refusal.not_waiting"),
+	store.OperatorCodeRevisionConflict: localized("flows.join.refusal.changed"),
 }
 
 func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
@@ -204,8 +219,21 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := &joinView{Command: "curl -fsSL " + s.hubBase + "/join.sh | sudo bash", Tailnet: s.operator.JoinKeysConfigured()}
+	admin := accessFromRequest(r).CanAdmin
 	for _, j := range rows {
-		view.Rows = append(view.Rows, joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1})
+		key, err := newFormKey(admin, "web-join")
+		if err != nil {
+			s.fail(w, r, "Waiting machines unavailable", err)
+			return
+		}
+		view.Rows = append(view.Rows, joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1, key})
+		if j.State != "approved" {
+			view.Approvable++
+		}
+	}
+	if view.AllKey, err = newFormKey(admin && view.Approvable > 1, "web-join"); err != nil {
+		s.fail(w, r, "Waiting machines unavailable", err)
+		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: view})
@@ -223,33 +251,77 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Admin access required", 403)
 		return
 	}
-	if !operatorWebForm(w, r, map[string]bool{"join_id": true, "display_name": true}, "join_id", "display_name", "decision", "monitor_only") {
+	if !operatorWebForm(w, r, map[string]bool{"join_id": true, "display_name": true, "preview_digest": true}, "join_id", "display_name", "preview_digest", "decision", "monitor_only", "idempotency_key") {
 		http.Error(w, "Invalid form", 400)
 		return
 	}
-	ids, names := r.PostForm["join_id"], r.PostForm["display_name"]
-	if len(ids) == 0 || len(ids) > 20 || len(ids) != len(names) || (r.PostForm.Get("decision") != "approve" && r.PostForm.Get("decision") != "reject") {
+	ids, names, digests := r.PostForm["join_id"], r.PostForm["display_name"], r.PostForm["preview_digest"]
+	decision := r.PostForm.Get("decision")
+	if len(ids) == 0 || len(ids) > 20 || len(ids) != len(names) || len(digests) > len(ids) || (decision != "approve" && decision != "reject") {
 		http.Error(w, "Choose waiting machines and names", 400)
 		return
 	}
-	rows, err := s.operator.ListJoins()
-	if err != nil {
-		http.Error(w, "Waiting machines unavailable", 503)
-		return
-	}
+	// One form carries one key; each machine in it gets its own key built
+	// from it, so a repeated submit replays every decision the form made.
+	formKey := r.PostForm.Get("idempotency_key")
+	var decided []string
 	for i, id := range ids {
 		var bundle operator.JoinBundle
-		for _, row := range rows {
-			if row.Code == id && s.agentBundles != nil {
-				key := row.OS + "-" + row.Arch
-				b := s.agentBundles.items[key]
-				bundle = operator.JoinBundle{URL: s.hubBase + "/v1/join/bundle/" + key, SHA256: b.SHA256}
+		if s.agentBundles != nil {
+			if rows, err := s.operator.ListJoins(); err == nil {
+				for _, row := range rows {
+					if row.Code == id {
+						key := row.OS + "-" + row.Arch
+						bundle = operator.JoinBundle{URL: s.hubBase + "/v1/join/bundle/" + key, SHA256: s.agentBundles.items[key].SHA256}
+					}
+				}
 			}
 		}
-		if err := s.operator.DecideJoin(r.Context(), id, names[i], r.PostForm.Get("decision") == "approve", s.hubBase, bundle, operator.ActorFromRequest(r, operator.SourceKindWeb), r.PostForm.Get("monitor_only") == "true"); err != nil {
-			s.renderRefusal(w, r, http.StatusConflict, names[i], "/machines/join", localized("flows.join.decide_failed"), localized("flows.join.decide_failed.detail"))
+		req := operator.JoinDecisionRequest{Code: id, DisplayName: names[i], Approve: decision == "approve", MonitorOnly: r.PostForm.Get("monitor_only") == "true",
+			Hub: s.hubBase, Bundle: bundle, Actor: operator.ActorFromRequest(r, operator.SourceKindWeb)}
+		if i < len(digests) {
+			req.PreviewDigest = digests[i]
+		}
+		if formKey != "" {
+			req.IdempotencyKey = formKey + "/" + id
+		}
+		if _, err := s.operator.DecideJoin(r.Context(), req); err != nil {
+			s.renderJoinRefusal(w, r, names[i], req.Approve, decided, err)
 			return
 		}
+		decided = append(decided, names[i])
 	}
 	http.Redirect(w, r, "/machines/join", http.StatusSeeOther)
+}
+
+// renderJoinRefusal names the machine and says why the decision on it was
+// refused, in the page language. A failure that is not a refusal, such as an
+// Agent download the Hub does not have, keeps the general sentence. When
+// Approve all stopped partway, it also names the machines it had already
+// approved, which stay approved.
+func (s *Server) renderJoinRefusal(w http.ResponseWriter, r *http.Request, name string, approve bool, decided []string, err error) {
+	heading := localized("flows.join.decide_failed")
+	if !approve {
+		heading = localized("flows.join.reject_failed")
+	}
+	status := http.StatusConflict
+	detail := []displayText{localized("flows.join.decide_failed.detail")}
+	var rejection *store.OperatorRequestError
+	if errors.As(err, &rejection) {
+		var code string
+		status, code, _ = operator.HTTPError(err)
+		detail = operatorRefusal(err)
+		if text, ok := joinRefusalTexts[code]; ok {
+			detail[len(detail)-1] = text
+		} else if text, ok := settingsWriteRefusalTexts[code]; ok {
+			detail[len(detail)-1] = text
+		}
+	}
+	if len(decided) > 0 {
+		detail = append(detail, localized("flows.join.refusal.earlier_approved", strings.Join(decided, ", ")))
+	}
+	// Those earlier approvals are saved, so the page does not say that
+	// nothing changed.
+	s.renderAction(w, r, status, actionResult{Subject: name, Back: "/machines/join", Changed: len(decided) > 0,
+		Status: &actionStatus{Headline: heading, Detail: detail}})
 }

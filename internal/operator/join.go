@@ -163,6 +163,13 @@ func (s *Service) ListJoins() ([]store.JoinRequest, error) {
 	defer j.mu.Unlock()
 	now := time.Now()
 	j.prune(now)
+	return s.listJoinsLocked(j, now)
+}
+
+// listJoinsLocked reads the waiting machines and marks an approval whose
+// ticket this Hub no longer holds, for example after a restart, as expired.
+// The caller holds j.mu.
+func (s *Service) listJoinsLocked(j *joinState, now time.Time) ([]store.JoinRequest, error) {
 	rows, err := s.store.ListJoins(now)
 	if err != nil {
 		return nil, err
@@ -174,81 +181,86 @@ func (s *Service) ListJoins() ([]store.JoinRequest, error) {
 					return nil, err
 				}
 				rows[i].State = "approval_expired"
+				rows[i].Digest = store.JoinDigest(rows[i])
 			}
 		}
 	}
 	return rows, nil
 }
-func (s *Service) DecideJoin(ctx context.Context, code, name string, approve bool, hub string, bundle JoinBundle, actor Actor, monitorOnly ...bool) error {
+
+// JoinDecisionRequest approves or rejects one waiting machine. PreviewDigest
+// is the preview_digest of the request as the operator read it, and
+// IdempotencyKey makes a repeated submit replay the first answer.
+type JoinDecisionRequest struct {
+	Code           string
+	DisplayName    string
+	Approve        bool
+	MonitorOnly    bool
+	PreviewDigest  string
+	IdempotencyKey string
+	Hub            string
+	Bundle         JoinBundle
+	Actor          Actor
+}
+
+func (s *Service) DecideJoin(ctx context.Context, req JoinDecisionRequest) (store.JoinDecisionResult, error) {
 	j := s.joins()
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
 	j.prune(now)
-	rows, err := s.store.ListJoins(now)
+	if _, err := s.listJoinsLocked(j, now); err != nil {
+		return store.JoinDecisionResult{}, err
+	}
+	decision := store.JoinDecision{Code: req.Code, DisplayName: req.DisplayName, Approve: req.Approve, MonitorOnly: req.MonitorOnly,
+		PreviewDigest: req.PreviewDigest, IdempotencyKey: req.IdempotencyKey, Audit: auditFromActor(req.Actor)}
+	request, replayed, err := s.store.CheckJoinDecision(ctx, decision, now)
 	if err != nil {
-		return err
+		return store.JoinDecisionResult{}, err
 	}
-	var request *store.JoinRequest
-	for i := range rows {
-		if rows[i].Code == code {
-			request = &rows[i]
+	if replayed != nil {
+		return *replayed, nil
+	}
+	if !req.Approve {
+		result, err := s.store.CommitJoinDecision(ctx, decision, request.State, "")
+		if err == nil {
+			delete(j.payloads, req.Code)
 		}
+		return result, err
 	}
-	if request == nil {
-		return store.ErrJoinState
-	}
-	if approve && request.State == "approved" {
-		if _, ok := j.payloads[code]; ok {
-			return store.ErrJoinState
-		}
-	}
-	from := request.State
-	audit := auditFromActor(actor)
-	audit.Subject = code
-	audit.OK = true
-	if !approve {
-		audit.Action = store.AuditJoinReject
-		if err := s.store.TransitionJoin(code, from, "rejected", &audit); err != nil {
-			return err
-		}
-		delete(j.payloads, code)
-		return nil
-	}
+	hub, bundle := req.Hub, req.Bundle
 	expectedBundle := hub + "/v1/join/bundle/" + request.OS + "-" + request.Arch
 	legacyLinuxBundle := request.OS == "linux" && bundle.URL == hub+"/v1/join/bundle/"+request.Arch
 	if bundle.SHA256 == "" || (bundle.URL != expectedBundle && !legacyLinuxBundle) {
-		return errors.New("agent download unavailable")
+		return store.JoinDecisionResult{}, errors.New("agent download unavailable")
 	}
-	monitor := len(monitorOnly) == 1 && monitorOnly[0]
-	preview, err := s.PreviewEnrollToken(EnrollTokenPreviewRequest{MonitorOnly: monitor, DisplayName: name, TTLSeconds: 600})
+	preview, err := s.PreviewEnrollToken(EnrollTokenPreviewRequest{MonitorOnly: req.MonitorOnly, DisplayName: req.DisplayName, TTLSeconds: 600})
 	if err != nil {
-		return err
+		return store.JoinDecisionResult{}, err
 	}
 	var ts *JoinTailnet
 	if request.OS == "linux" && j.keys.Configured() {
-		key, err := j.keys.Mint(ctx, code)
+		key, err := j.keys.Mint(ctx, req.Code)
 		if err != nil {
-			return err
+			return store.JoinDecisionResult{}, err
 		}
 		ts = &JoinTailnet{key, []string{j.keys.Tag}, strings.ToLower(request.Hostname)}
 	}
 	key, err := NewIdempotencyKey("join")
 	if err != nil {
-		return err
+		return store.JoinDecisionResult{}, err
 	}
-	ticket, err := s.CreateEnrollToken(EnrollTokenCreateRequest{MonitorOnly: monitor, DisplayName: name, TTLSeconds: 600, PreviewDigest: preview.PreviewDigest, Reason: "Approve waiting machine " + code, IdempotencyKey: key, Actor: actor})
+	ticket, err := s.CreateEnrollToken(EnrollTokenCreateRequest{MonitorOnly: req.MonitorOnly, DisplayName: req.DisplayName, TTLSeconds: 600, PreviewDigest: preview.PreviewDigest, Reason: "Approve waiting machine " + req.Code, IdempotencyKey: key, Actor: req.Actor})
 	if err != nil {
-		return err
+		return store.JoinDecisionResult{}, err
 	}
-	audit.Action = store.AuditJoinApprove
-	audit.MachineID = ticket.MachineID
-	if err = s.store.TransitionJoin(code, from, "approved", &audit); err != nil {
+	result, err := s.store.CommitJoinDecision(ctx, decision, request.State, ticket.MachineID)
+	if err != nil {
 		_, _ = s.store.RevokeEnrollToken(ticket.MachineID)
-		return err
+		return store.JoinDecisionResult{}, err
 	}
-	j.payloads[code] = joinDelivery{JoinPayload{monitor, "approved", ticket.DisplayName, ticket.EnrollmentToken, hub, ts, bundle}, now.Add(10 * time.Minute)}
-	return nil
+	j.payloads[req.Code] = joinDelivery{JoinPayload{req.MonitorOnly, "approved", ticket.DisplayName, ticket.EnrollmentToken, hub, ts, bundle}, now.Add(10 * time.Minute)}
+	return result, nil
 }
 func (s *Service) PollJoin(secret string) (JoinPayload, int, error) {
 	j := s.joins()

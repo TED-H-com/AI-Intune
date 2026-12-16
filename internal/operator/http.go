@@ -41,7 +41,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired,
 		store.OperatorCodeAgentExecutionUnknown, store.OperatorCodeAgentExecutionDisabled,
 		store.OperatorCodeLifecycleRevisionLimit,
-		store.OperatorCodeEnrollTokenNotPending, store.OperatorCodeDeploymentNotPaused,
+		store.OperatorCodeEnrollTokenNotPending, store.OperatorCodeJoinNotWaiting, store.OperatorCodeDeploymentNotPaused,
 		store.OperatorCodeDeploymentActiveJobs, store.OperatorCodeDeploymentNoRetryTargets,
 		store.OperatorCodeDeploymentNoIncludedTargets, store.OperatorCodeDeploymentPromotionBlocked,
 		store.OperatorCodeDeploymentContinueRefused,
