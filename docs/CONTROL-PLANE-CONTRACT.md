@@ -489,8 +489,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-410 operations (34 non-operator + 376 operator; 176 operator JSON + 200 HTML/BFF/CSV/download), and the exact auth tally is
-`view=144`/`operate=42`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+411 operations (34 non-operator + 377 operator; 177 operator JSON + 200 HTML/BFF/CSV/download), and the exact auth tally is
+`view=145`/`operate=42`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -856,6 +856,14 @@ The response also carries the Hub's whole-second `evaluated_at`, `since`, and `w
 and reject a body that is over 64 KiB, has no trailing newline, or contains terminal control or format characters. The compatibility path with an explicit `--db` works only when the Hub
 is fully stopped. It reuses the upgrade→writer locks, ledger identity, maintenance, and exact unit stopped proof,
 and requires the shell expectations to match the identity of the workload policy the Hub last published. It is not a normal transport.
+
+The dashboard's fleet-wide checks are served by `GET /v1/operator/fleet-health` and `clawctl-hub fleet-health`, which share
+`operator.Service.FleetHealth` with the dashboard itself. The read has three sections: evidence that stopped arriving, machines where more
+than one Agent reports, and the newest 200 events of the Hub's own log for the last 24 hours with `total` and `truncated`. Each section reads
+on its own and carries `available`. A failed read marks that section unavailable, logs the reason in the Hub's process log and still answers
+200, so one broken query does not hide the other two. The dashboard shows the same "could not be read" panel instead of leaving the section
+out, and the CLI prints it and exits non-zero. ⚠ The first two sections report problems only. An empty list means none was found in the
+window; it is not proof that the evidence is healthy, and no surface words it as "all clear".
 
 ### 5.1 UI coverage rules
 

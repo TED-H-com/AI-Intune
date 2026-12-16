@@ -291,7 +291,7 @@ func detailFindings(j operator.MachineJudgement) []state.Finding {
 
 // deadSignalText is an evidence check's finding: what the operator cannot see
 // while the column stays empty.
-func deadSignalText(d store.DeadSignal) localizedText {
+func deadSignalText(d operator.FleetDeadSignal) localizedText {
 	what, ok := deadSignalWhatIDs[d.Column]
 	if !ok {
 		what = "dashboard.dead_signal.other"
@@ -308,13 +308,13 @@ var deadSignalWhatIDs = map[string]string{
 
 // doubleAgentText is the finding that more than one agent reports for one
 // device, built from the overlap the store measured.
-func doubleAgentText(d store.DoubleAgent) localizedText {
+func doubleAgentText(d operator.FleetDoubleAgent) localizedText {
 	id := "dashboard.double_agent.ended"
 	if d.Ongoing {
 		id = "dashboard.double_agent.ongoing"
 	}
 	return localized(id, d.DisplayName, d.Peak,
-		d.From.Local().Format("15:04"), d.Until.Local().Format("15:04"), int(d.Overlap.Minutes()))
+		d.From.Local().Format("15:04"), d.Until.Local().Format("15:04"), int(d.OverlapSeconds/60))
 }
 
 func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvidenceResult) []localizedText {

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
-	"github.com/TED-H-com/AI-Intune/internal/store"
 	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
@@ -398,20 +397,6 @@ func TestEnrollmentRetiredTailnetRowsUseTheSafeDisplayNameProjection(t *testing.
 		if strings.Contains(body, forbidden) {
 			t.Errorf("enrollment page disclosed retired Tailnet display name %q", forbidden)
 		}
-	}
-}
-
-func TestDoubleAgentProjectionReplacesWhitespaceOnlyPrefixWithoutRewritingSentenceSpacing(t *testing.T) {
-	raw := []store.DoubleAgent{{
-		MachineID: "machine-a", DisplayName: "   ", Reason: "    同時有兩個 Agent 在回報",
-	}}
-	projected := projectDoubleAgentDisplayNames(raw, map[string]string{"machine-a": "(unnamed machine)"})
-	if len(projected) != 1 || projected[0].DisplayName != "(unnamed machine)" ||
-		projected[0].Reason != "(unnamed machine) 同時有兩個 Agent 在回報" {
-		t.Fatalf("whitespace-only double-agent projection=%+v", projected)
-	}
-	if raw[0].DisplayName != "   " || raw[0].Reason != "    同時有兩個 Agent 在回報" {
-		t.Fatal("double-agent projection mutated Store-owned input")
 	}
 }
 

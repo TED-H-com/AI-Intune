@@ -132,6 +132,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/approvals-summary", Summary: "Summarize approvals", Tag: "supervision", Response: operator.ApprovalsSummary{},
 			Query: []openAPIParam{window}},
 		{Pattern: "GET /v1/operator/hub-status", Summary: "Get Hub status", Tag: "supervision", Response: operator.HubStatus{}},
+		{Pattern: "GET /v1/operator/fleet-health", Summary: "Get fleet health", Tag: "supervision", Response: operator.FleetHealthResult{}, Full: true,
+			Description: "Evidence that stopped arriving, machines where more than one Agent reports, and the newest 200 events of the Hub's own log for the last 24 hours. Each section has its own available flag; a section that could not be read has available false and no items. The first two sections list problems only, so an empty list means none was found, not that the evidence is healthy."},
 		{Pattern: "GET /v1/operator/loops", Summary: "List agent loop episodes", Response: struct {
 			SchemaVersion int                 `json:"schema_version"`
 			Policy        store.LoopPolicy    `json:"policy"`

@@ -272,6 +272,9 @@ func main() {
 		case "updates":
 			cmdUpdates(os.Args[2:])
 			return
+		case "fleet-health":
+			cmdFleetHealth(os.Args[2:])
+			return
 		case "schedules":
 			cmdSchedules(os.Args[2:])
 			return
@@ -438,6 +441,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"catalog", "manage packages, profiles, and assignments; remove an app"},
 	{"artifact", "fetch, list, or show package artifacts"},
 	{"updates", "show each channel's machines and what deploying each artifact would reach"},
+	{"fleet-health", "show evidence that stopped arriving, machines with more than one Agent, and the Hub's own log"},
 	{"deployment", "preview, create, and follow deployments"},
 	{"job", "create, list, or show jobs"},
 	{"schedules", "list, save, enable, disable, or run script schedules"},
