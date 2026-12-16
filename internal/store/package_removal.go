@@ -224,10 +224,10 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		if f.OSFamily == "" {
 			return refuse(PackageRemovalRefusedUnsupportedOS, fmt.Sprintf(
 				"The Hub does not know this device's operating system yet, and removing %s works on %s only.",
-				title, strings.Join(contract.RemovalOS, ", ")))
+				title, osTitleList(contract.RemovalOS)))
 		}
 		return refuse(PackageRemovalRefusedUnsupportedOS, fmt.Sprintf("Removing %s works on %s only; this device runs %s.",
-			title, strings.Join(contract.RemovalOS, ", "), f.OSFamily))
+			title, osTitleList(contract.RemovalOS), osTitle(f.OSFamily)))
 	case !f.CheckedIn:
 		return refuse(PackageRemovalRefusedNoCheckin, "This device has not checked in yet.")
 	case !f.JobsEnabled:
@@ -401,6 +401,32 @@ func RemovablePackageTitles() []string {
 func RemovalOS(packageID string) []string {
 	contract, _ := agentadapter.ContractForPackage(packageID)
 	return append([]string(nil), contract.RemovalOS...)
+}
+
+// osTitle is an operating system family as people write it.
+func osTitle(family string) string {
+	switch family {
+	case "linux":
+		return "Linux"
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	}
+	return family
+}
+
+// osTitleList names operating system families as a sentence does: "Linux",
+// "Linux and macOS", "Linux, macOS and Windows".
+func osTitleList(families []string) string {
+	titles := make([]string, len(families))
+	for i, family := range families {
+		titles[i] = osTitle(family)
+	}
+	if len(titles) < 2 {
+		return strings.Join(titles, "")
+	}
+	return strings.Join(titles[:len(titles)-1], ", ") + " and " + titles[len(titles)-1]
 }
 
 func removablePackageList() string {

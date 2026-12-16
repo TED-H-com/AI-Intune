@@ -234,7 +234,7 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 		PackageRemovalRefusedUnsupportedPackage: func(_ *packageRemovalFacts, c *agentadapter.Contract) {
 			c.RemovalOS = nil
 		},
-		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "darwin" },
+		PackageRemovalRefusedUnsupportedOS: func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.OSFamily = "windows" },
 		PackageRemovalRefusedNoCheckin:     func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.CheckedIn = false },
 		PackageRemovalRefusedJobsDisabled:  func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.JobsEnabled = false },
 		PackageRemovalRefusedAgentTooOld:   func(f *packageRemovalFacts, _ *agentadapter.Contract) { f.Capability = false },
@@ -264,6 +264,22 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 	}
 	if d := evaluatePackageRemoval(contract, ready); d.Outcome != PackageRemovalRemove {
 		t.Fatalf("ready device: %+v", d)
+	}
+	// A Mac removes the AI CLIs; the refusal for another system names the
+	// systems as people write them.
+	mac := ready
+	mac.OSFamily = "darwin"
+	if d := evaluatePackageRemoval(contract, mac); d.Outcome != PackageRemovalRemove {
+		t.Fatalf("Mac device: %+v", d)
+	}
+	windows := ready
+	windows.OSFamily = "windows"
+	if d := evaluatePackageRemoval(contract, windows); d.Detail != "Removing Claude Code works on Linux and macOS only; this device runs Windows." {
+		t.Fatalf("Windows device: %q", d.Detail)
+	}
+	bat, _ := agentadapter.ContractForPackage("bat-server")
+	if d := evaluatePackageRemoval(bat, mac); d.Detail != "Removing BAT Server works on Linux only; this device runs macOS." {
+		t.Fatalf("BAT Server on a Mac: %q", d.Detail)
 	}
 	absent := ready
 	absent.Managed = &model.ManagedPackage{PackageID: "claude-code", Root: removalTestRoot}

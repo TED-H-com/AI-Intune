@@ -86,7 +86,7 @@ var registered = []Contract{
 		PackageID: "claude-code", Title: "Claude Code", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindClaudeCode, RequiresMeasuredEvidence: true,
 		ProbeTool: "claude",
-		RemovalOS: []string{"linux"},
+		RemovalOS: []string{"linux", "darwin"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -101,7 +101,7 @@ var registered = []Contract{
 		PackageID: "codex", Title: "Codex", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindCodex, RequiresMeasuredEvidence: true,
 		ProbeTool: "codex",
-		RemovalOS: []string{"linux"},
+		RemovalOS: []string{"linux", "darwin"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -116,7 +116,7 @@ var registered = []Contract{
 		PackageID: "grok", Title: "Grok", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindGrok, RequiresMeasuredEvidence: true,
 		ProbeTool: "grok",
-		RemovalOS: []string{"linux"},
+		RemovalOS: []string{"linux", "darwin"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
@@ -142,7 +142,7 @@ var registered = []Contract{
 		PackageID: "antigravity", Title: "Antigravity", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindAntigravity, RequiresMeasuredEvidence: true,
 		ProbeTool: "agy",
-		RemovalOS: []string{"linux"},
+		RemovalOS: []string{"linux", "darwin"},
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
