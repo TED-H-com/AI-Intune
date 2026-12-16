@@ -34,7 +34,7 @@ func TestOperatorAdminScopeCentralAuthorization(t *testing.T) {
 		"DELETE /v1/operator/machines/{id}", "DELETE /v1/operator/tenants/{id}",
 		"POST /account/security/totp/begin", "POST /account/security/totp/confirm", "POST /account/security/totp/disable", "POST /account/security/password", "POST /account/security/recovery-codes/regenerate",
 		"POST /account/service-tokens/create", "POST /v1/operator/service-tokens/rotate",
-		"POST /account/users/create", "POST /account/users/disable", "POST /account/users/enable", "POST /account/users/email", "POST /account/users/rename",
+		"POST /account/users/create", "POST /account/users/role", "POST /account/users/disable", "POST /account/users/enable", "POST /account/users/email", "POST /account/users/rename",
 	}
 	for _, scope := range []string{"view", "operate", "operator-admin"} {
 		routes := []string{"GET /v1/operator/jobs"}

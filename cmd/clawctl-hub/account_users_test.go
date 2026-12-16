@@ -47,7 +47,7 @@ func TestUsersUIAndEmailLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := adminSession(t, st)
-	fields := url.Values{"username": {"bob"}, "email": {"BOB@Example.com"}, "initial_password": {usersPassword}, "password": {usersPassword}}
+	fields := url.Values{"username": {"bob"}, "email": {"BOB@Example.com"}, "initial_password": {usersPassword}, "password": {usersPassword}, "role": {"admin"}}
 	if w := userRequest(h, "create", fields, cookie); w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -130,7 +130,7 @@ func TestUsersReauthentication(t *testing.T) {
 				}
 			}
 			cookie := adminSession(t, st)
-			fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "email": {"bob@example.com"}}
+			fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "email": {"bob@example.com"}, "role": {"admin"}}
 			for _, password := range []string{"", "wrong password"} {
 				fields.Set("password", password)
 				w := userRequest(h, "create", fields, cookie)
@@ -191,7 +191,7 @@ func TestNewAdminForcedEnrollment(t *testing.T) {
 				}
 				cookie := adminSession(t, st)
 				code, _ = totp.Code(secret, time.Now().Unix()/30+1)
-				fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "email": {"bob@example.com"}, "password": {usersPassword}, "code": {code}}
+				fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "email": {"bob@example.com"}, "password": {usersPassword}, "code": {code}, "role": {"admin"}}
 				if w := userRequest(h, "create", fields, cookie); w.Code != 303 {
 					t.Fatal(w.Code, w.Body.String())
 				}
@@ -234,7 +234,7 @@ func TestNewAdminForcedEnrollment(t *testing.T) {
 }
 
 func TestEveryUserMutationRequiresReauthentication(t *testing.T) {
-	for _, action := range []string{"create", "disable", "enable", "email", "rename"} {
+	for _, action := range []string{"create", "role", "disable", "enable", "email", "rename"} {
 		t.Run(action, func(t *testing.T) {
 			t.Setenv("CLAWCTL_REQUIRE_MFA", "0")
 			h, st := localAccountHandler(t)
@@ -264,7 +264,7 @@ func TestEveryUserMutationRequiresReauthentication(t *testing.T) {
 			if action == "create" {
 				username = "carol"
 			}
-			fields := url.Values{"username": {username}, "initial_password": {usersPassword}, "email": {"carol@example.com"}, "new_username": {"carol"}}
+			fields := url.Values{"username": {username}, "initial_password": {usersPassword}, "email": {"carol@example.com"}, "new_username": {"carol"}, "role": {"viewer"}}
 			before, err := st.ListHubUsers()
 			if err != nil {
 				t.Fatal(err)
@@ -314,7 +314,7 @@ func TestUsersMutationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := adminSession(t, st)
-	fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "password": {usersPassword}}
+	fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "password": {usersPassword}, "role": {"admin"}}
 	post := func(action string) {
 		t.Helper()
 		w := userRequest(h, action, fields, cookie)
@@ -362,7 +362,7 @@ func TestUsersRepeatEnableAndDisableAnswerNoChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := adminSession(t, st)
-	fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "password": {usersPassword}}
+	fields := url.Values{"username": {"bob"}, "initial_password": {usersPassword}, "password": {usersPassword}, "role": {"admin"}}
 	post := func(action, wantLocation, wantNotice string) {
 		t.Helper()
 		w := userRequest(h, action, fields, cookie)
@@ -381,25 +381,25 @@ func TestUsersRepeatEnableAndDisableAnswerNoChange(t *testing.T) {
 		}
 		return
 	}
-	post("create", "/account/users?updated=create", "Admin created.")
+	post("create", "/account/users?updated=create", "User created.")
 	bob, err := st.VerifyPassword("bob", usersPassword, "192.0.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
-	post("enable", "/account/users?unchanged=enable", "No change: that admin was already enabled.")
+	post("enable", "/account/users?unchanged=enable", "No change: that user was already enabled.")
 	if _, err = st.CreateSession(bob, "192.0.2.3", ""); err != nil {
 		t.Fatal("repeat enable cancelled bob's sign-in under way:", err)
 	}
-	post("disable", "/account/users?updated=disable", "Admin disabled and signed out.")
+	post("disable", "/account/users?updated=disable", "User disabled and signed out.")
 	first := disabledAt()
 	if first == "" {
 		t.Fatal("disable left bob enabled")
 	}
-	post("disable", "/account/users?unchanged=disable", "No change: that admin was already disabled.")
+	post("disable", "/account/users?unchanged=disable", "No change: that user was already disabled.")
 	if at := disabledAt(); at != first {
 		t.Fatalf("repeat disable moved the disabled time %q -> %q", first, at)
 	}
-	post("enable", "/account/users?updated=enable", "Admin enabled.")
+	post("enable", "/account/users?updated=enable", "User enabled.")
 	if disabledAt() != "" {
 		t.Fatal("enable left bob disabled")
 	}

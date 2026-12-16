@@ -6,7 +6,7 @@ A Traditional Chinese original from 2026-12-12 is kept in [API-SURFACE.zh-TW.md]
 > operation is still CLI-only, it stays in the "gap" column. High risk does not mean hiding the
 > entry point. It means adding RBAC, preview, confirmation, idempotency, and audit. The shared
 > success semantics are in [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md).
-> The complete list that maps all 414 HTTP operations (40 non-operator + 374 operator; 176 operator JSON)
+> The complete list that maps all 415 HTTP operations (40 non-operator + 375 operator; 176 operator JSON)
 > one by one to the native Store, the UI and CLI, and the Intune-style submenus
 > is in [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md).
 
@@ -588,9 +588,11 @@ MFA enforcement defaults on in `local` / `both`; local sessions without MFA redi
 ## Admin users
 
 `GET /account/users` lists username, email, role, disabled state, MFA enrollment
-and creation time. `POST /account/users/create`, `/disable`, `/enable`, `/email`,
+and creation time. `POST /account/users/create` (with a required `role` of
+`admin`, `operator` or `viewer`), `/role`, `/disable`, `/enable`, `/email`,
 and `/rename` require active local admin sessions and password/TOTP re-auth.
-These six operator HTML routes use CSRF protection, bounded bodies, IP limiting,
+`/role` refuses your own account and keeps the admin role on the last active
+admin. These seven operator HTML routes use CSRF protection, bounded bodies, IP limiting,
 no-store responses and the standard forced MFA boundary. Tailscale principals
 receive 404. See [operator authentication](OPERATOR-AUTH.md#multiple-admin-accounts).
 
