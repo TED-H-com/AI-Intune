@@ -271,7 +271,8 @@ Intune 裡每個 app、每個 policy 都必須填一條**偵測規則（detectio
 - Agent 只做 outbound 連線，機器上不開任何 inbound 控制 port
 - OAuth token 不離開節點
 - **不自動發版**：管理員先 fetch 明確的上游版本，再建立 deployment，經 canary／stable 通道推出
-- 尚未實作：偵測上游新版並自動開 PR，以及「未知版本的 CLI 寫入預設停用」。不要依賴這兩條
+- **上游新版只偵測、只開 PR**：Claude Code、Codex、Grok 有新版時由 Dependabot 開 PR，CI 檢查 probe 與 Agent 讀得懂新版號（見 [Fleet AI CLIs](FLEET-AI-CLIS.md#new-upstream-releases)）。BAT Server 與 Antigravity 尚未納入
+- 尚未實作：「未知版本的 CLI 寫入預設停用」。不要依賴這一條
 - catalog 收錄不表示每台都安裝；default 四 CLI＋BAT 必須釘版才算交付
 
 要放寬的人，自己承擔。

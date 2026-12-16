@@ -1,0 +1,69 @@
+name: Upstream AI CLI releases
+
+# Dependabot watches ops/upstream/package.json and opens a pull request when
+# Claude Code, Codex or Grok publishes a new release on npm. This job installs
+# the pinned releases and checks that the probe reads each version and that
+# the Agent would accept it on install. Merging that pull request only records
+# that the release was checked. No Hub or machine is upgraded: an admin still
+# fetches an exact version into the Hub and rolls it out through a deployment.
+
+on:
+  pull_request:
+    paths:
+      - ops/upstream/**
+      - internal/upstream/**
+      - internal/probe/**
+      - cmd/clawctl-agent/*_executor.go
+      - cmd/clawctl-agent/upstream_release_test.go
+      - .github/workflows/upstream.yml
+  push:
+    branches: [main]
+    paths:
+      - ops/upstream/**
+      - internal/upstream/**
+      - internal/probe/**
+      - cmd/clawctl-agent/*_executor.go
+      - cmd/clawctl-agent/upstream_release_test.go
+      - .github/workflows/upstream.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  releases:
+    name: Probe and Agent read the pinned AI CLI releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # npm ci installs exactly what package-lock.json names, with its sha512
+      # digests, from the public registry. The CLIs' own install scripts run,
+      # as they do when a person installs them, so each binary is the real one.
+      - name: Install the pinned releases
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          dir="$RUNNER_TEMP/upstream"
+          mkdir -p "$dir"
+          cp ops/upstream/package.json ops/upstream/package-lock.json "$dir/"
+          npm ci --prefix "$dir" --no-audit --no-fund
+          echo "AI_INTUNE_UPSTREAM_BIN=$dir/node_modules/.bin" >> "$GITHUB_ENV"
+
+      - name: The probe reads each release's version
+        run: go test -count=1 -v -run '^TestProbeReadsWatchedUpstreamReleases$' ./internal/probe
+
+      - name: An install of each release would pass its version check
+        run: go test -count=1 -v -run '^TestAgentAcceptsWatchedUpstreamReleases$' ./cmd/clawctl-agent

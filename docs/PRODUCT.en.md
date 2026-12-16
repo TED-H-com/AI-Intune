@@ -230,6 +230,6 @@ Someone will clone this repository, follow the README, and add their own ten acc
 - No machine upgrades unless an admin creates a deployment. An admin fetches an exact upstream version first, and the deployment moves through the canary and stable channels.
 - A package in the catalog is not installed on every machine. The default four CLIs plus BAT count as delivered only when they are pinned.
 
-Two defaults in the original design are not implemented: a watcher that detects new upstream versions and opens a pull request, and a rule that disables writes for a CLI at an unknown version. Do not rely on either.
+A new upstream release of Claude Code, Codex or Grok is only detected and only opens a pull request: Dependabot opens it, and CI checks that the probe and the Agent read the new version ([Fleet AI CLIs](FLEET-AI-CLIS.md#new-upstream-releases)). BAT Server and Antigravity are not watched yet. One default in the original design is not implemented: a rule that disables writes for a CLI at an unknown version. Do not rely on it.
 
 If you loosen these defaults, you own the risk.
