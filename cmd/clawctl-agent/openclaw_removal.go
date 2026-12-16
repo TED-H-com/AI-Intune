@@ -71,14 +71,15 @@ func prepareOpenClawRemoval(ctx context.Context, home, targetOS string, systemct
 		}
 		return handOpenClawBack(ctx, home, fragment, dropIn, dropInThere, systemctl, hb)
 	}
-	for _, step := range [][]string{
-		{"--user", "stop", openClawUnit},
-		{"--user", "disable", openClawUnit},
-	} {
-		if _, stderr, err := systemctl(ctx, step...); err != nil {
-			return nil, errors.New(strings.Join(step[1:], " ") + ": " + commandErr(stderr, err) +
-				"; OpenClaw's folder was kept")
-		}
+	// A stop that fails changes nothing, so it is a rejection; a disable that
+	// fails leaves OpenClaw stopped, part way.
+	if _, stderr, err := systemctl(ctx, "--user", "stop", openClawUnit); err != nil {
+		return nil, rejectPrecondition("stop " + openClawUnit + ": " + commandErr(stderr, err) +
+			". OpenClaw was not removed, and nothing was deleted.")
+	}
+	if _, stderr, err := systemctl(ctx, "--user", "disable", openClawUnit); err != nil {
+		return nil, errors.New("disable " + openClawUnit + ": " + commandErr(stderr, err) +
+			"; OpenClaw's folder was kept")
 	}
 	// daemon-reload runs even without a drop-in: a removal that stopped
 	// after deleting it last time may have left systemd holding the old one.

@@ -242,6 +242,9 @@ func TestOpenClawRemovalLeavesAStoppedOpenClawStopped(t *testing.T) {
 }
 
 func TestOpenClawRemovalPutsItsReleaseBackWhenTheUsersOwnDoesNotStart(t *testing.T) {
+	// When AI-Intune's release answers again, OpenClaw is as it was before:
+	// the removal is a rejection (not applied) with the reason. When it does
+	// not, the device is part way and the failure is evidence.
 	for name, tc := range map[string]struct {
 		releaseStarts bool
 		stale         bool
@@ -266,16 +269,21 @@ func TestOpenClawRemovalPutsItsReleaseBackWhenTheUsersOwnDoesNotStart(t *testing
 			systemd := newFakeOwnOpenClawSystemd(o, "active")
 			systemd.stale, systemd.failRestarts = tc.stale, tc.failRestarts
 			got, err := runOwnOpenClawRemoval(t, o, systemd, healthOf(systemd, false, tc.releaseStarts), "")
-			if err != nil || len(got) == 0 {
-				t.Fatalf("Run = %+v, %v; want failed evidence", got, err)
-			}
-			last := got[len(got)-1]
-			if last.RuleID != model.PackageRemovalVerificationRuleID || last.Passed || last.ExitCode == 0 {
-				t.Fatalf("removal evidence = %+v; want it failed", last)
-			}
-			for _, part := range []string{tc.problem, tc.back, "OpenClaw's folder was kept"} {
-				if !strings.Contains(last.StderrExcerpt, part) {
-					t.Fatalf("evidence %q does not say %q", last.StderrExcerpt, part)
+			if tc.releaseStarts {
+				wantRemovalRejected(t, got, err, tc.problem, tc.back,
+					". OpenClaw was not removed, and its folder was kept.")
+			} else {
+				if err != nil || len(got) == 0 {
+					t.Fatalf("Run = %+v, %v; want failed evidence", got, err)
+				}
+				last := got[len(got)-1]
+				if last.RuleID != model.PackageRemovalVerificationRuleID || last.Passed || last.ExitCode == 0 {
+					t.Fatalf("removal evidence = %+v; want it failed", last)
+				}
+				for _, part := range []string{tc.problem, tc.back, "OpenClaw's folder was kept"} {
+					if !strings.Contains(last.StderrExcerpt, part) {
+						t.Fatalf("evidence %q does not say %q", last.StderrExcerpt, part)
+					}
 				}
 			}
 			if body, err := os.ReadFile(o.dropIn); err != nil || string(body) != o.dropInBody {
@@ -291,6 +299,25 @@ func TestOpenClawRemovalPutsItsReleaseBackWhenTheUsersOwnDoesNotStart(t *testing
 			assertOwnUnitUntouched(t, o)
 		})
 	}
+}
+
+func TestOpenClawRemovalOfAStoppedOpenClawPutsTheDropInBackAsItWas(t *testing.T) {
+	// A stopped OpenClaw is not restarted, so putting the drop-in back and
+	// reloading systemd is all it takes for OpenClaw to be as it was.
+	o := ownOpenClawInstalled(t, ownPortStart, true, true)
+	systemd := newFakeOwnOpenClawSystemd(o, "inactive")
+	systemd.stale = true
+	got, err := runOwnOpenClawRemoval(t, o, systemd, healthOf(systemd, false, true), "")
+	wantRemovalRejected(t, got, err, "without AI-Intune's drop-in, systemd does not start your own OpenClaw",
+		"; AI-Intune put its drop-in back. OpenClaw was not removed, and its folder was kept.")
+	if systemd.restarts != 0 {
+		t.Fatalf("restarts = %d; a stopped OpenClaw must stay stopped", systemd.restarts)
+	}
+	if body, err := os.ReadFile(o.dropIn); err != nil || string(body) != o.dropInBody {
+		t.Fatalf("AI-Intune's drop-in was not put back as it was: %q, %v", body, err)
+	}
+	assertExists(t, o.root, "AI-Intune's OpenClaw folder")
+	assertOwnUnitUntouched(t, o)
 }
 
 func TestOpenClawRemovalTurnsDownAHandBackItCannotCheck(t *testing.T) {

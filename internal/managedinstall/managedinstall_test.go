@@ -142,8 +142,8 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 		if err := os.Symlink(target, Root(home, "grok")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Remove(home, "grok", "linux"); err == nil {
-			t.Fatal("Remove followed a linked managed root")
+		if _, err := Remove(home, "grok", "linux"); !errors.Is(err, ErrNothingDeleted) {
+			t.Fatalf("Remove of a linked managed root = %v; want an error that deleted nothing", err)
 		}
 		if _, err := os.Stat(filepath.Join(target, "releases", "x")); err != nil {
 			t.Fatalf("link target was touched: %v", err)
@@ -159,8 +159,8 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 		if err := os.Symlink(real, filepath.Join(home, ".local", "share", "clawctl")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Remove(home, "grok", "linux"); err == nil {
-			t.Fatal("Remove followed a linked parent directory")
+		if _, err := Remove(home, "grok", "linux"); !errors.Is(err, ErrNothingDeleted) {
+			t.Fatalf("Remove under a linked parent directory = %v; want an error that deleted nothing", err)
 		}
 		if got := Inspect(home, "grok", "linux"); got.Error == "" {
 			t.Fatalf("Inspect = %+v; want an error for the linked parent", got)
@@ -172,16 +172,19 @@ func TestRemoveRefusesWhatAIIntuneDidNotMake(t *testing.T) {
 	t.Run("no releases directory", func(t *testing.T) {
 		home := t.TempDir()
 		writeFile(t, filepath.Join(Root(home, "codex"), "notes.txt"), "keep")
-		if _, err := Remove(home, "codex", "linux"); err == nil {
-			t.Fatal("Remove deleted a directory without a releases directory")
+		if _, err := Remove(home, "codex", "linux"); !errors.Is(err, ErrNothingDeleted) {
+			t.Fatalf("Remove without a releases directory = %v; want an error that deleted nothing", err)
+		}
+		if _, err := os.Stat(filepath.Join(Root(home, "codex"), "notes.txt")); err != nil {
+			t.Fatalf("the folder was touched: %v", err)
 		}
 	})
 	t.Run("unsupported package or system", func(t *testing.T) {
 		home := t.TempDir()
 		installFixture(t, home, "claude-code")
 		for _, c := range []struct{ id, goos string }{{"hermes-agent", "darwin"}, {"openclaw", "darwin"}, {"node-runtime", "windows"}, {"claude-code", "darwin"}} {
-			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) {
-				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable", c.id, c.goos, err)
+			if _, err := Remove(home, c.id, c.goos); !errors.Is(err, ErrNotRemovable) || !errors.Is(err, ErrNothingDeleted) {
+				t.Fatalf("Remove(%s, %s) = %v; want ErrNotRemovable, deleting nothing", c.id, c.goos, err)
 			}
 		}
 		if _, err := Remove("relative/home", "claude-code", "linux"); err == nil {

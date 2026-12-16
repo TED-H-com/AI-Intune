@@ -39,6 +39,26 @@ var managedParents = []string{".local", "share", "clawctl"}
 // ErrNotRemovable means the package has no removal support on this system.
 var ErrNotRemovable = errors.New("managedinstall: package removal is not supported")
 
+// ErrNothingDeleted marks an error from Remove that came before it deleted
+// anything: the managed root (for Hermes, hermes.env) is still all there. The
+// error's own text is unchanged; test for it with errors.Is.
+var ErrNothingDeleted = errors.New("managedinstall: nothing was deleted")
+
+// nothingDeleted is an error from Remove that came before it deleted
+// anything. It reads as the error it wraps.
+type nothingDeleted struct{ err error }
+
+func (e nothingDeleted) Error() string        { return e.err.Error() }
+func (e nothingDeleted) Unwrap() error        { return e.err }
+func (e nothingDeleted) Is(target error) bool { return target == ErrNothingDeleted }
+
+func untouched(err error) error {
+	if err == nil {
+		return nil
+	}
+	return nothingDeleted{err}
+}
+
 // hermesParents are the directories between home and Hermes's environment
 // file, and hermesEnvName is that file. The Hermes job writes it; the
 // installer's clawctl-hermes.service reads it as its EnvironmentFile.
@@ -136,37 +156,38 @@ func Inspect(home, packageID, goos string) model.ManagedPackage {
 // is already absent. An empty root is deleted, which loses nothing. It
 // refuses a root that is not a plain directory owned by this user, or that
 // holds something but no releases directory, because then AI-Intune did not
-// make it.
+// make it. An error from before anything was deleted matches
+// ErrNothingDeleted; one from a removal that stopped part way does not.
 func Remove(home, packageID, goos string) (bool, error) {
 	if err := checkInputs(home, packageID, goos); err != nil {
-		return false, err
+		return false, untouched(err)
 	}
 	if packageID == agentadapter.ExecutorKindHermes {
 		return removeHermesEnv(home)
 	}
 	present, err := rootPresent(home, packageID)
 	if err != nil || !present {
-		return false, err
+		return false, untouched(err)
 	}
 	root := Root(home, packageID)
 	info, err := os.Lstat(root)
 	if err != nil {
-		return false, err
+		return false, untouched(err)
 	}
 	if !ownedByCurrentUser(info) {
-		return false, fmt.Errorf("%s is not owned by this user, so AI-Intune did not create it", root)
+		return false, untouched(fmt.Errorf("%s is not owned by this user, so AI-Intune did not create it", root))
 	}
 	if empty, err := rootEmpty(root); err != nil {
-		return false, err
+		return false, untouched(err)
 	} else if empty {
 		if err := os.Remove(root); err != nil {
-			return false, fmt.Errorf("could not remove %s: %w", root, err)
+			return false, untouched(fmt.Errorf("could not remove %s: %w", root, err))
 		}
 		return false, nil
 	}
 	releases, err := os.Lstat(filepath.Join(root, "releases"))
 	if err != nil || !releases.IsDir() || releases.Mode()&fs.ModeSymlink != 0 {
-		return false, fmt.Errorf("%s has no releases directory, so AI-Intune did not create it", root)
+		return false, untouched(fmt.Errorf("%s has no releases directory, so AI-Intune did not create it", root))
 	}
 	// Some installers seal their directories read-only (Antigravity seals its
 	// bin directory). Unlinking needs write permission on the parent, so open
@@ -270,11 +291,11 @@ func readHermesEnv(home string) (string, bool, error) {
 func removeHermesEnv(home string) (bool, error) {
 	_, present, err := readHermesEnv(home)
 	if err != nil || !present {
-		return false, err
+		return false, untouched(err)
 	}
 	path := Root(home, agentadapter.ExecutorKindHermes)
 	if err := os.Remove(path); err != nil {
-		return false, fmt.Errorf("could not remove %s: %w", path, err)
+		return false, untouched(fmt.Errorf("could not remove %s: %w", path, err))
 	}
 	return true, nil
 }

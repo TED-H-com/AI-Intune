@@ -20,11 +20,16 @@ import (
 // touched. The install never writes under ~/.config/systemd/user itself, and
 // neither does this: `systemctl --user disable` removes the link that
 // `systemctl --user link` made, along with the enable link.
+//
+// A problem found before it changed anything (a link AI-Intune did not make,
+// a stop that failed) is a rejection: BAT Server is as it was, and removing
+// it again can finish once that is fixed. A problem after the service was
+// stopped is an error, because the device is then part way.
 func stopBATServerService(ctx context.Context, home string, systemctl execSystemctlFunc) error {
 	link := filepath.Join(home, ".config", "systemd", "user", model.BATServerUnit)
 	linked, err := batServerLinked(home, link)
 	if err != nil {
-		return err
+		return rejectPrecondition(err.Error() + ". Nothing was deleted.")
 	}
 	if !linked {
 		// Without the link systemd cannot load the unit from AI-Intune's
@@ -35,12 +40,14 @@ func stopBATServerService(ctx context.Context, home string, systemctl execSystem
 			return nil
 		}
 		if _, stderr, err := systemctl(ctx, "--user", "stop", model.BATServerUnit); err != nil {
-			return errors.New("stop " + model.BATServerUnit + ": " + commandErr(stderr, err))
+			return rejectPrecondition(batServerNotStopped(stderr, err))
 		}
 		return nil
 	}
+	if _, stderr, err := systemctl(ctx, "--user", "stop", model.BATServerUnit); err != nil {
+		return rejectPrecondition(batServerNotStopped(stderr, err))
+	}
 	for _, step := range [][]string{
-		{"--user", "stop", model.BATServerUnit},
 		{"--user", "disable", model.BATServerUnit},
 		{"--user", "daemon-reload"},
 	} {
@@ -52,6 +59,11 @@ func stopBATServerService(ctx context.Context, home string, systemctl execSystem
 		return fmt.Errorf("%s is still there after systemctl --user disable, so BAT Server's folder was kept", link)
 	}
 	return nil
+}
+
+func batServerNotStopped(stderr string, err error) string {
+	return "stop " + model.BATServerUnit + ": " + commandErr(stderr, err) +
+		". BAT Server was not removed, and nothing was deleted."
 }
 
 // batServerLinked says whether systemd's link to AI-Intune's unit file is in

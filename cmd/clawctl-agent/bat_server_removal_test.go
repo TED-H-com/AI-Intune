@@ -159,22 +159,38 @@ func TestBATServerRemovalWithoutLinkStopsOnlyARunningUnit(t *testing.T) {
 }
 
 func TestBATServerRemovalKeepsTheFolderWhenTheServiceDoesNotStop(t *testing.T) {
+	// A stop that fails changes nothing: the removal is a rejection, so the
+	// job reads as not applied. Once the service is stopped, a later failure
+	// leaves the device part way and stays failed evidence.
 	cases := map[string]struct {
-		systemd *fakeUserSystemd
-		detail  string
+		systemd  *fakeUserSystemd
+		detail   string
+		rejected bool
+		unlinked bool
 	}{
-		"stop refused":    {&fakeUserSystemd{active: "active", fail: "stop"}, "stop clawctl-bat-server.service: exit status 1: Failed to stop unit: Access denied"},
-		"disable refused": {&fakeUserSystemd{active: "active", fail: "disable"}, "disable clawctl-bat-server.service: exit status 1: Failed to disable unit: Access denied"},
-		"reload refused":  {&fakeUserSystemd{active: "active", fail: "daemon-reload"}, "daemon-reload: exit status 1: Failed to daemon-reload unit: Access denied"},
-		"link left":       {&fakeUserSystemd{active: "active", keep: true}, "is still there after systemctl --user disable"},
+		"stop refused": {&fakeUserSystemd{active: "active", fail: "stop"},
+			"stop clawctl-bat-server.service: exit status 1: Failed to stop unit: Access denied. " +
+				"BAT Server was not removed, and nothing was deleted.", true, false},
+		"stop refused without the link": {&fakeUserSystemd{active: "active", fail: "stop"},
+			"stop clawctl-bat-server.service: exit status 1: Failed to stop unit: Access denied. " +
+				"BAT Server was not removed, and nothing was deleted.", true, true},
+		"disable refused": {&fakeUserSystemd{active: "active", fail: "disable"}, "disable clawctl-bat-server.service: exit status 1: Failed to disable unit: Access denied", false, false},
+		"reload refused":  {&fakeUserSystemd{active: "active", fail: "daemon-reload"}, "daemon-reload: exit status 1: Failed to daemon-reload unit: Access denied", false, false},
+		"link left":       {&fakeUserSystemd{active: "active", keep: true}, "is still there after systemctl --user disable", false, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			home, root, link, _ := batServerInstalled(t, true)
+			home, root, link, _ := batServerInstalled(t, !tc.unlinked)
 			tc.systemd.link = link
-			got := runBATServerRemoval(t, home, tc.systemd)
-			if got.Passed || got.ExitCode != 1 || !strings.Contains(got.StderrExcerpt, tc.detail) {
-				t.Fatalf("evidence = %+v; want a failure naming %q", got, tc.detail)
+			if tc.rejected {
+				exec := packageRemovalExecutor{home: home, targetOS: "linux", systemctl: tc.systemd.run}
+				got, err := exec.Run(context.Background(), removalJob(batServerRemovalSpec, "bat-server", "bat-server"))
+				wantRemovalRejected(t, got, err, tc.detail)
+			} else {
+				got := runBATServerRemoval(t, home, tc.systemd)
+				if got.Passed || got.ExitCode != 1 || !strings.Contains(got.StderrExcerpt, tc.detail) {
+					t.Fatalf("evidence = %+v; want a failure naming %q", got, tc.detail)
+				}
 			}
 			if _, err := os.Stat(model.BATServerTokenFile(home)); err != nil {
 				t.Fatalf("folder was deleted although the service did not stop: %v", err)
@@ -197,10 +213,10 @@ func TestBATServerRemovalLeavesAForeignUnitAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			systemd := &fakeUserSystemd{link: link, active: "active"}
-			got := runBATServerRemoval(t, home, systemd)
-			if got.Passed || !strings.Contains(got.StderrExcerpt, "is not a link created by AI-Intune") {
-				t.Fatalf("evidence = %+v; want a refusal naming the foreign unit", got)
-			}
+			exec := packageRemovalExecutor{home: home, targetOS: "linux", systemctl: systemd.run}
+			got, err := exec.Run(context.Background(), removalJob(batServerRemovalSpec, "bat-server", "bat-server"))
+			wantRemovalRejected(t, got, err, link+" is not a link created by AI-Intune, so BAT Server was not removed. "+
+				"Remove that file, then remove BAT Server again. Nothing was deleted.")
 			if len(systemd.calls) != 0 {
 				t.Fatalf("systemctl ran %q on a unit AI-Intune did not make", systemd.calls)
 			}

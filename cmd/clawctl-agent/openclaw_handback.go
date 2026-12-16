@@ -133,12 +133,20 @@ func handOpenClawBack(ctx context.Context, home, fragment, dropIn string, dropIn
 		return nil, rejectPrecondition("could not read " + dropIn + ", so OpenClaw was not removed: " + err.Error())
 	}
 	if err := os.Remove(dropIn); err != nil {
-		return nil, fmt.Errorf("delete %s: %v; OpenClaw's folder was kept", dropIn, err)
+		return nil, rejectPrecondition(fmt.Sprintf("delete %s: %v. OpenClaw was not removed, and nothing was deleted.",
+			dropIn, err))
 	}
 	var rows []model.JobVerificationRequest
+	// fail puts the drop-in back. When that works, OpenClaw is as it was
+	// before, so the removal is a rejection with the reason; otherwise the
+	// device is part way, and the rows say how far it got.
 	fail := func(problem string) ([]model.JobVerificationRequest, error) {
-		return rows, fmt.Errorf("%s; %s. OpenClaw's folder was kept",
-			problem, putOpenClawDropInBack(ctx, dropIn, saved, active, port, systemctl, hb))
+		back, restored := putOpenClawDropInBack(ctx, dropIn, saved, active, port, systemctl, hb)
+		if restored {
+			return nil, rejectPrecondition(fmt.Sprintf("%s; %s. OpenClaw was not removed, and its folder was kept.",
+				problem, back))
+		}
+		return rows, fmt.Errorf("%s; %s. OpenClaw's folder was kept", problem, back)
 	}
 	if _, stderr, err := systemctl(ctx, "--user", "daemon-reload"); err != nil {
 		return fail("daemon-reload: " + commandErr(stderr, err))
@@ -169,26 +177,28 @@ func handOpenClawBack(ctx context.Context, home, fragment, dropIn string, dropIn
 	return rows, nil
 }
 
-// putOpenClawDropInBack undoes a hand-back that failed and says how far it got.
+// putOpenClawDropInBack undoes a hand-back that failed, says how far it got,
+// and whether OpenClaw is back as it was (its drop-in in place and, if it
+// was running, answering on its port again).
 func putOpenClawDropInBack(ctx context.Context, dropIn string, saved []byte, active bool, port int,
-	systemctl execSystemctlFunc, hb openClawHandBack) string {
+	systemctl execSystemctlFunc, hb openClawHandBack) (string, bool) {
 	if err := atomicWriteFile(dropIn, saved, 0o644); err != nil {
-		return "AI-Intune could not put its drop-in back: " + err.Error()
+		return "AI-Intune could not put its drop-in back: " + err.Error(), false
 	}
 	if _, stderr, err := systemctl(ctx, "--user", "daemon-reload"); err != nil {
-		return "AI-Intune put its drop-in back, but daemon-reload failed: " + commandErr(stderr, err)
+		return "AI-Intune put its drop-in back, but daemon-reload failed: " + commandErr(stderr, err), false
 	}
 	if !active {
-		return "AI-Intune put its drop-in back"
+		return "AI-Intune put its drop-in back", true
 	}
 	if _, stderr, err := systemctl(ctx, "--user", "restart", openClawUnit); err != nil {
-		return "AI-Intune put its drop-in back, but restarting " + openClawUnit + " failed: " + commandErr(stderr, err)
+		return "AI-Intune put its drop-in back, but restarting " + openClawUnit + " failed: " + commandErr(stderr, err), false
 	}
 	if health := hb.health(ctx, port); !health.Passed {
 		return fmt.Sprintf("AI-Intune put its drop-in back and restarted %s, but its release did not answer "+
-			"on port %d either", openClawUnit, port)
+			"on port %d either", openClawUnit, port), false
 	}
-	return fmt.Sprintf("AI-Intune put its drop-in back, and its release answers on port %d again", port)
+	return fmt.Sprintf("AI-Intune put its drop-in back, and its release answers on port %d again", port), true
 }
 
 // openClawNotRunningFrom says why a running OpenClaw may still be AI-Intune's

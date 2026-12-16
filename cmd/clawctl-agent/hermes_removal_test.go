@@ -246,18 +246,25 @@ func TestHermesRemovalWithNothingLeftPassesWithoutPodman(t *testing.T) {
 }
 
 func TestHermesRemovalKeepsSettingsAndImageWhenSystemdFails(t *testing.T) {
+	// A stop that fails changes nothing, so it is a rejection (not applied);
+	// a disable that fails leaves Hermes stopped, which is failed evidence.
 	for _, verb := range []string{"stop", "disable"} {
 		t.Run(verb, func(t *testing.T) {
 			l := hermesInstalled(t, hermesTestEnv)
 			systemd := &fakeHermesSystemd{loaded: true, active: true, enabled: true, fail: verb}
 			podman := &fakeHermesPodman{images: map[string]bool{hermesTestImage: true}}
 			checks, err := runHermesRemoval(t, l, systemd, podman)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(checks) != 1 || checks[0].Passed || !strings.Contains(checks[0].StderrExcerpt, verb) ||
-				!strings.Contains(checks[0].StderrExcerpt, "settings were kept") {
-				t.Fatalf("evidence=%+v", checks)
+			if verb == "stop" {
+				wantRemovalRejected(t, checks, err, "stop clawctl-hermes.service: ",
+					". Hermes Agent was not removed, and nothing was deleted.")
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(checks) != 1 || checks[0].Passed || !strings.Contains(checks[0].StderrExcerpt, verb) ||
+					!strings.Contains(checks[0].StderrExcerpt, "settings were kept") {
+					t.Fatalf("evidence=%+v", checks)
+				}
 			}
 			if !podman.images[hermesTestImage] {
 				t.Fatal("image deleted although Hermes could not be stopped")
