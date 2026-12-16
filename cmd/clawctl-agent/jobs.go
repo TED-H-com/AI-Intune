@@ -491,16 +491,11 @@ func saveWatermarkJournal(path string, journal watermarkJournal) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := replaceFileDurably(tmp, path); err != nil {
 		return err
 	}
 	keep = true
-	directory, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	return directory.Sync()
+	return syncDirectory(dir)
 }
 
 // loadJournal 與 saveJournal 保留舊測試與保留期執行器的單資源介面。
