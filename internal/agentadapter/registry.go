@@ -62,7 +62,9 @@ var registered = []Contract{
 		Adapter:   appcatalog.Adapter{Name: "openclaw", Version: 1},
 		PackageID: "openclaw", Title: "OpenClaw", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindOpenClaw, RequiresMeasuredEvidence: false,
-		ProbeTool: "openclaw",
+		ProbeTool:         "openclaw",
+		RemovalOS:         []string{"linux"},
+		RemovalCapability: model.PackageRemovalOpenClawCapability,
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},

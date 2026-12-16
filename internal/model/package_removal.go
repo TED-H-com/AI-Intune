@@ -1,5 +1,7 @@
 package model
 
+import "strings"
+
 // Removing a package that AI-Intune installed.
 //
 // A removal is a desired state on the package's own resource (the same
@@ -20,7 +22,13 @@ const (
 	// device still runs on it. An older Agent refuses a Node runtime removal,
 	// so the Hub sends it none and says the Agent is too old.
 	PackageRemovalNodeRuntimeCapability = "package_removal_node_runtime_v1"
-	PackageRemovalSpecSchemaVersion     = 1
+	// PackageRemovalOpenClawCapability says the Agent can also remove
+	// OpenClaw where it runs on the Agent installer's unit: it stops and
+	// disables that unit and takes out AI-Intune's drop-in before it deletes
+	// the folder. An older Agent refuses an OpenClaw removal, so the Hub
+	// sends it none and says the Agent is too old.
+	PackageRemovalOpenClawCapability = "package_removal_openclaw_v1"
+	PackageRemovalSpecSchemaVersion  = 1
 
 	// PackageRemovalTimeoutSeconds is the execution timeout of a removal job.
 	// Removing a directory tree is local and quick; the bound only keeps a
@@ -64,4 +72,21 @@ type ManagedPackage struct {
 	Current   string `json:"current,omitempty"`
 	Releases  int    `json:"releases"`
 	Error     string `json:"error,omitempty"`
+}
+
+// OpenClawManagedUnitHeader is the first line of the openclaw-gateway.service
+// that ops/install-agent.sh writes on every Linux machine. The installer
+// replaces only a unit with this line, so it is what tells that unit from one
+// the user wrote.
+const OpenClawManagedUnitHeader = "# AI-Intune managed OpenClaw unit v1"
+
+// IsManagedOpenClawUnit says whether a unit file's body is the one the Agent
+// installer wrote: some line, without its line ending, is the header.
+func IsManagedOpenClawUnit(body []byte) bool {
+	for _, line := range strings.Split(string(body), "\n") {
+		if strings.TrimRight(line, "\r") == OpenClawManagedUnitHeader {
+			return true
+		}
+	}
+	return false
 }

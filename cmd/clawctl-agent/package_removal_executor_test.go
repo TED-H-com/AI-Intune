@@ -87,8 +87,12 @@ func TestPackageRemovalExecutorRefusesOtherShapes(t *testing.T) {
 func TestPackageRemovalExecutorReportsFailureAsEvidence(t *testing.T) {
 	home := t.TempDir()
 	// A managed root without a releases directory was not made by AI-Intune.
+	// (An empty one counts as absent and is deleted.)
 	root := managedinstall.Root(home, "grok")
 	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "notes.txt"), []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	exec := packageRemovalExecutor{home: home, targetOS: "linux"}

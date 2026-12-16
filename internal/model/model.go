@@ -141,6 +141,11 @@ type Checkin struct {
 	// AI-Intune's Node runtime once no user service runs on it. Omission
 	// means unsupported, even when PackageRemovalV1 is set.
 	PackageRemovalNodeRuntimeV1 bool `json:"package_removal_node_runtime_v1,omitempty"`
+	// PackageRemovalOpenClawV1 says this process can also remove OpenClaw
+	// where it runs on the Agent installer's openclaw-gateway.service: stop
+	// and disable that unit, take out AI-Intune's drop-in, then delete the
+	// folder. Omission means unsupported, even when PackageRemovalV1 is set.
+	PackageRemovalOpenClawV1 bool `json:"package_removal_openclaw_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.
@@ -903,6 +908,9 @@ type OpenClawInstall struct {
 	UnitFound     bool       `json:"unit_found"`
 	UnitReason    string     `json:"unit_reason,omitempty"`
 	UnitPath      string     `json:"unit_path,omitempty"`
+	// UnitManaged: the unit file at UnitPath is the one the Agent installer
+	// wrote (IsManagedOpenClawUnit), not one the user wrote.
+	UnitManaged bool `json:"unit_managed,omitempty"`
 	DropInPaths   []string   `json:"drop_in_paths,omitempty"`
 	ExecStart     string     `json:"exec_start,omitempty"`
 	KillMode      string     `json:"kill_mode,omitempty"`

@@ -246,6 +246,9 @@ func TestPackageRemovalDecisionCoversEveryRefusal(t *testing.T) {
 		PackageRemovalRefusedInstalledElsewhere: func(f *packageRemovalFacts, _ *agentadapter.Contract) {
 			f.Tool = &model.CLITool{Name: "claude", Present: true, RunningExe: "/opt/claude/bin/claude"}
 		},
+		PackageRemovalRefusedOwnService: func(f *packageRemovalFacts, _ *agentadapter.Contract) {
+			f.OwnService = "/home/u/.config/systemd/user/openclaw-gateway.service"
+		},
 	}
 	for _, refusal := range PackageRemovalRefusals() {
 		mutate, ok := cases[refusal]
@@ -283,9 +286,13 @@ func TestManagedPackageObservationsKeepOnlyMeasuredRemovablePackages(t *testing.
 		{PackageID: "codex", Root: "/etc/passwd", Present: true, Current: "x"},
 		{PackageID: "grok", Root: "/home/u/.local/share/clawctl/grok", Present: true, Error: "denied\x1b[31m"},
 	})
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("rows = %+v", got)
 	}
+	if got[0].PackageID != "openclaw" || !got[0].Present {
+		t.Fatalf("openclaw = %+v", got[0])
+	}
+	got = got[1:]
 	if got[0].PackageID != "claude-code" || !got[0].Present || got[0].Releases != 0 || got[0].Current != "2.1.278" {
 		t.Fatalf("claude-code = %+v", got[0])
 	}
@@ -473,5 +480,100 @@ func TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt(t *testing.T) {
 	if PackageRemovalEffect("node-runtime") != PackageRemovalEffectNodeRuntime ||
 		PackageRemovalEffect("bat-server") != PackageRemovalEffectBATServer || PackageRemovalEffect("codex") != "" {
 		t.Fatal("PackageRemovalEffect does not name each package's effect")
+	}
+}
+
+// TestOpenClawRemovalOnlyOnTheInstallersUnit covers OpenClaw: an Agent
+// without the OpenClaw capability is too old; on the installer's unit the
+// removal goes ahead with OpenClaw's own sentence, even with an openclaw CLI
+// of the user's on the PATH; on the user's own unit it is refused and names
+// that unit; the installer's empty folder is already absent.
+func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
+	s, clock := removalFixture(t)
+	const root = "/home/example-user/.local/share/clawctl/openclaw"
+	const unit = "/home/example-user/.config/systemd/user/openclaw-gateway.service"
+	record := func(present, managed bool) {
+		t.Helper()
+		*clock = clock.Add(time.Minute)
+		m := model.ManagedPackage{PackageID: "openclaw", Root: root}
+		if present {
+			m.Present, m.Current = true, "2026.6.4"
+		}
+		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+			ManagedPackages: []model.ManagedPackage{m},
+			CLITools:        []model.CLITool{{Name: "openclaw", Present: true, OnPath: true, Path: "/usr/local/bin/openclaw"}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
+				UnitPath: unit, UnitManaged: managed, MainPID: 4242}}}
+		if err := s.RecordObservation("dev-1", batch, *clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(true, true)
+	preview, err := s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedAgentTooOld {
+		t.Fatalf("Agent with only package_removal_v1: %+v", d)
+	}
+
+	*clock = clock.Add(time.Minute)
+	uptime := int64(60)
+	if err := s.RecordCheckin("dev-1", model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalOpenClawV1: true,
+	}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	record(true, true)
+	preview, err = s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Outcome != PackageRemovalRemove || d.Detail != OpenClawRemovalSentence ||
+		d.Release != "2026.6.4" || preview.PackageTitle != "OpenClaw" {
+		t.Fatalf("OpenClaw on the installer's unit: %+v", d)
+	}
+
+	record(true, false)
+	preview, err = s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedOwnService || d.Path != unit ||
+		d.Detail != "OpenClaw on this device runs from a service of your own ("+unit+
+			"), and AI-Intune cannot hand OpenClaw back to it yet, so OpenClaw stays." {
+		t.Fatalf("OpenClaw on the user's own unit: %+v", d)
+	}
+
+	record(false, false)
+	preview, err = s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Outcome != PackageRemovalAlreadyAbsent {
+		t.Fatalf("no AI-Intune copy next to the user's own unit: %+v", d)
+	}
+
+	record(true, true)
+	preview, err = s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-openclaw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kind, id, spec string
+	if err := s.DB().QueryRow(`SELECT d.resource_kind, d.resource_id, d.spec FROM jobs j
+	  JOIN desired_state d ON d.desired_id=j.desired_id WHERE j.job_id=?`, result.Devices[0].JobID).Scan(&kind, &id, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "openclaw" || id != "openclaw" ||
+		spec != `{"kind":"package-removal","schema_version":1,"package_id":"openclaw","target_os":"linux"}` {
+		t.Fatalf("job resource %s/%s spec %s", kind, id, spec)
+	}
+	if PackageRemovalEffect("openclaw") != PackageRemovalEffectOpenClaw || !PackageRemovalStopsService("openclaw") {
+		t.Fatal("OpenClaw's removal effect is not named")
 	}
 }
