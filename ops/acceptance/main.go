@@ -115,6 +115,10 @@ type options struct {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == holdArg {
+		time.Sleep(holdLimit)
+		return
+	}
 	var opts options
 	flag.StringVar(&opts.agent, "agent", "", "clawctl-agent binary under test")
 	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")

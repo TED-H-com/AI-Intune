@@ -81,11 +81,14 @@ The plain Windows acceptance run in CI (`go run ./ops/acceptance --agent build/c
 AI CLI through the Hub and the Agent on a real Windows runner. Before the Agent starts, the driver lays out Grok release
 `0.0.0-acceptance` in the Agent's home (`USERPROFILE` points there), under `.local\share\clawctl\grok`, the way an install
 job leaves it on Windows: a release with its artifact marker, a read-only `bin\grok.exe` in a read-only `bin` folder,
-and a `current` file holding `releases\0.0.0-acceptance`, because the Agent makes no links on Windows. Once the Agent
-is online, the driver asks the Hub for the removal review until it reads "remove" and names that release, applies the
-removal, waits for the `package-removal` job to succeed, checks that the folder is gone, and waits until the review
-reads "already absent" from the Agent's next report. The run prints a `removal:` line with the job ID. The
-`--windows-installer` run does not remove anything.
+and a `current` file holding `releases\0.0.0-acceptance`, because the Agent makes no links on Windows. That
+`grok.exe` is a copy of the driver, so it can be started. Once the Agent is online, the driver asks the Hub for the
+removal review until it reads "remove" and names that release. It then starts `grok.exe`, which only waits, and applies
+the removal; the job must be turned down with a reason that names `grok.exe` and its process ID and says nothing was
+deleted, and the folder must still be there. This proves the Agent lists the running programs on a real Windows
+machine. The driver stops `grok.exe`, applies the removal again, waits for the `package-removal` job to succeed, checks
+that the folder is gone, and waits until the review reads "already absent" from the Agent's next report. The run
+prints a `removal:` line with both job IDs. The `--windows-installer` run does not remove anything.
 
 The same run then removes the Node runtime. The driver lays out Node runtime release `0.0.0-acceptance` the same way,
 and a script in the Agent's Startup folder (`APPDATA` points into the Agent's home), `acceptance-node-bot.cmd`, that
