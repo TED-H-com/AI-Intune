@@ -1,0 +1,34 @@
+{{define "daily_report.html"}}{{template "head" .}}
+{{$p := .DailyReport}}{{$t := .Locale}}
+
+<div class="page-heading">
+  <div>
+    <h1>{{$t.T "daily_report.heading"}}</h1>
+    <p>{{$t.T "daily_report.summary"}}</p>
+    {{if $p.SendAt}}<p class="small">{{$t.T "daily_report.send_at" $p.SendAt}}</p>{{end}}
+  </div>
+</div>
+
+<div class="panel report-filters">
+  <form method="get" action="/reports/daily" class="action-form" aria-label="{{$t.T "daily_report.period"}}">
+    <label><span class="field-label">{{$t.T "daily_report.period"}}</span>
+      <select name="days">
+        {{range $p.Options}}<option value="{{.Days}}" {{if .Selected}}selected{{end}}>{{if eq .Days 1}}{{$t.T "daily_report.period.day"}}{{else}}{{$t.T "daily_report.period.days" .Days}}{{end}}</option>{{end}}
+      </select>
+    </label>
+    <button type="submit">{{$t.T "daily_report.period.apply"}}</button>
+  </form>
+</div>
+
+<h2 id="daily-report-text" class="section-anchor" tabindex="-1">{{$t.T "daily_report.text.heading"}}</h2>
+<div class="panel">
+{{if $p.Available}}
+  <p class="small">{{$t.T "daily_report.covers" ($p.Result.Since.Local.Format "2006-01-02 15:04") ($p.Result.EvaluatedAt.Local.Format "2006-01-02 15:04")}}</p>
+  <pre class="copy wrap">{{$p.Result.Body}}</pre>
+  <p class="small dim">{{$t.T "daily_report.as_written"}}</p>
+{{else}}
+  <p>{{$t.T "daily_report.unavailable"}}</p>
+{{end}}
+</div>
+
+{{template "foot" .}}{{end}}

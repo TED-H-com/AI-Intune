@@ -1,0 +1,145 @@
+package web
+
+import (
+	"errors"
+	"html"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+)
+
+// fakeDailyReport answers with body for whatever window it is asked about,
+// and remembers the window, so a test can see which period the page asked for.
+func fakeDailyReport(body string, asked *time.Duration) DailyReportReader {
+	return func(now time.Time, window time.Duration) (operator.DailyReportResult, error) {
+		*asked = window
+		now = now.UTC().Truncate(time.Second)
+		return operator.DailyReportResult{
+			SchemaVersion: operator.DailyReportSchemaVersion, EvaluatedAt: now,
+			Since: now.Add(-window), WindowSeconds: int64(window / time.Second), Body: body,
+		}, nil
+	}
+}
+
+// The page shows the text the channels receive, as written, for the period it
+// asked the Hub about; a later period is a link that asks for that period.
+func TestTheDailyReportPageShowsTheTextTheChannelsReceive(t *testing.T) {
+	s, _ := newServer(t)
+	var asked time.Duration
+	report := "Fleet: 3 of 3 reporting\n<script>alert(1)</script> & more\n→ http://100.64.0.1:8787/\n"
+	s.SetDailyReport(fakeDailyReport(report, &asked), "08:00")
+
+	for _, locale := range []string{"en", "zh-Hant"} {
+		body := getInLanguage(t, s, "/reports/daily", locale)
+		if asked != operator.DefaultDailyReportWindow {
+			t.Fatalf("%s: the page asked for %s, want the API default %s", locale, asked, operator.DefaultDailyReportWindow)
+		}
+		if !strings.Contains(body, html.EscapeString(report)) {
+			t.Errorf("%s: the report text is not on the page as written", locale)
+		}
+		if strings.Contains(body, "<script>alert(1)</script>") {
+			t.Errorf("%s: the report text reached the page unescaped", locale)
+		}
+		for _, id := range []string{"daily_report.heading", "daily_report.summary", "daily_report.as_written", "daily_report.text.heading"} {
+			if want := html.EscapeString(catalogText(t, locale, id)); !strings.Contains(body, want) {
+				t.Errorf("%s: %s missing: %q", locale, id, want)
+			}
+		}
+		if want := html.EscapeString(catalogText(t, locale, "daily_report.send_at", "08:00")); !strings.Contains(body, want) {
+			t.Errorf("%s: the send time is missing: %q", locale, want)
+		}
+	}
+
+	body := get(t, s, "/reports/daily?days=7")
+	if asked != 7*24*time.Hour {
+		t.Fatalf("?days=7 asked for %s", asked)
+	}
+	if !strings.Contains(body, `<option value="7" selected>`) {
+		t.Error("the period form does not show seven days as chosen")
+	}
+	for _, days := range dailyReportDays {
+		if !strings.Contains(body, `<option value="`+itoa(days)+`"`) {
+			t.Errorf("the period form does not offer %d days", days)
+		}
+	}
+}
+
+// The periods on offer are the API's default and limit with two between; the
+// page refuses any other query rather than show a period nobody asked for.
+func TestTheDailyReportPageRefusesAPeriodItDoesNotOffer(t *testing.T) {
+	if first, last := dailyReportDays[0], dailyReportDays[len(dailyReportDays)-1]; time.Duration(first)*24*time.Hour != operator.DefaultDailyReportWindow ||
+		time.Duration(last)*24*time.Hour != operator.MaxDailyReportWindow {
+		t.Fatalf("offered periods %v do not run from the API default to its limit", dailyReportDays)
+	}
+	s, _ := newServer(t)
+	var asked time.Duration
+	s.SetDailyReport(fakeDailyReport("alive; 0 changes\n", &asked), "08:00")
+	for _, query := range []string{"?", "?days=2", "?days=31", "?days=07", "?days=", "?days=1&days=7", "?since_seconds=60", "?days=1;x"} {
+		asked = 0
+		rec := webRequest(t, s, "/reports/daily"+query)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", query, rec.Code)
+		}
+		if asked != 0 {
+			t.Errorf("%s: the page built a report for a refused query", query)
+		}
+	}
+}
+
+// A failure to build the report is an error page, not an empty preview that
+// reads as "nothing happened"; the cause stays in the Hub log.
+func TestTheDailyReportPageSaysSoWhenTheReportCannotBeBuilt(t *testing.T) {
+	s, _ := newServer(t)
+	s.SetDailyReport(func(time.Time, time.Duration) (operator.DailyReportResult, error) {
+		return operator.DailyReportResult{}, errors.New("store is closed: secret detail")
+	}, "08:00")
+	rec := webRequest(t, s, "/reports/daily")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, want 500", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "secret detail") {
+		t.Error("the error page shows the internal cause")
+	}
+}
+
+// A console built without the Hub's report builder says it cannot preview,
+// instead of showing an empty report.
+func TestTheDailyReportPageWithoutABuilderSaysItCannotPreview(t *testing.T) {
+	s, _ := newServer(t)
+	body := get(t, s, "/reports/daily")
+	if want := html.EscapeString(catalogText(t, "en", "daily_report.unavailable")); !strings.Contains(body, want) {
+		t.Errorf("missing %q", want)
+	}
+	if strings.Contains(body, `<pre class="copy wrap">`) {
+		t.Error("an unavailable preview still shows a report text block")
+	}
+}
+
+// The reports landing page leads to the preview in both languages.
+func TestTheReportsPageLeadsToTheDailyReport(t *testing.T) {
+	s, _ := newServer(t)
+	for _, locale := range []string{"en", "zh-Hant"} {
+		body := getInLanguage(t, s, "/reports", locale)
+		want := `<a href="/reports/daily">` + html.EscapeString(catalogText(t, locale, "reports.daily.link")) + `</a>`
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: the reports page has no link %q", locale, want)
+		}
+	}
+}
+
+// catalogText is what a page in locale ("en" or "zh-Hant") shows for a
+// catalog id.
+func catalogText(t *testing.T, locale, id string, args ...any) string {
+	t.Helper()
+	target := navigationLocaleEnglish
+	if locale == "zh-Hant" {
+		target = navigationLocaleTraditionalChinese
+	}
+	return mustTextOf(t, localized(id, args...), target)
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

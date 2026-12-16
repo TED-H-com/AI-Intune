@@ -61,6 +61,9 @@ type Server struct {
 	diskAlertBanner   diskAlertBannerCache
 	// drill 讀還原演練的章；nil = 不看。用 SetDrillStampReader 塞。
 	drill DrillStampReader
+	// dailyReport builds the daily report preview; nil = not available.
+	dailyReport       DailyReportReader
+	dailyReportSendAt string
 	// terminalLinks 是機器有沒有連上 agent。nil = 沒有任何一台連著。
 	terminalLinks TerminalLinks
 	store         *store.Store
@@ -291,6 +294,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
 	patterns = append(patterns, "GET "+apiReferencePath)
+	mux.HandleFunc("GET "+dailyReportPath, s.dailyReportPage)
+	patterns = append(patterns, "GET "+dailyReportPath)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
 }
 
@@ -504,6 +509,7 @@ type page struct {
 
 	// 報告
 	Reports          *reportIndexView
+	DailyReport      *dailyReportView
 	MachineTimeline  *machineTimelineView
 	DataDisclosure   *dataDisclosureView
 	MachineData      *machineDataView

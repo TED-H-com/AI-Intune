@@ -185,6 +185,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
 - **Reports → Ticket usage** reads a fixed 7, 14, or 30 day window of Hub-received data, filters by an opaque provider reference, and exports the same bounded projection the console shows.
 - A machine's page has an **Independent verification** section after its jobs. It lists each of those jobs that a verifier in another failure domain reported on or was assigned to, with what the verifier reported and each assignment's state. `clawctl-hub job evidence JOB_ID` prints the same for one job.
 - A machine's **Event timeline** lists registry changes, health verdicts, jobs, and operator actions for that machine, newest first. Each source states how many rows it read and whether it reached the start of the window.
+- **Reports → Daily report** shows the text the Hub sends to its notification channels each morning, built now from the same data for the last 1, 3, 7, or 30 days. It sends nothing. The morning report itself covers the time since the last report that went out, at the time set by `--report-at`. `clawctl-hub report` prints the same text in a terminal.
 
 ```bash
 clawctl-hub job list

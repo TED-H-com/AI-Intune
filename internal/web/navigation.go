@@ -66,6 +66,7 @@ var navPlaces = map[string]navPlace{
 	"install-report":    {workloadReports, "nav.installation_status"},
 	"profile-report":    {workloadReports, "nav.published_assigned"},
 	"audit":             {workloadReports, "nav.audit_log"},
+	"daily-report":      {workloadReports, "nav.daily_report"},
 
 	"tenant-maintenance":    {workloadTenant, "nav.maintenance"},
 	"tenant-offline-alerts": {workloadTenant, "nav.offline_alerts"},
@@ -163,6 +164,7 @@ var workloadRails = map[workload]workloadRail{
 		{Label: "nav.installation_status", Href: "/reports/install"},
 		{Label: "nav.published_assigned", Href: "/reports/profile"},
 		{Label: "nav.audit_log", Href: "/audit"},
+		{Label: "nav.daily_report", Href: dailyReportPath},
 	}},
 	// Retention is set on Maintenance and disclosed on Data disclosure; the
 	// two pages are halves of one setting, so both stay in this rail.
