@@ -26,6 +26,9 @@ func TestActionMFAWindowBoundary(t *testing.T) {
 		{"stable wait stale", "POST /updates/rings/{ring}/soak", 6 * time.Minute, 24 * time.Hour, false},
 		{"stable wait preview stale", "POST /updates/rings/{ring}/soak-preview", 6 * time.Minute, 24 * time.Hour, false},
 		{"stable wait fresh", "POST /updates/rings/{ring}/soak", time.Minute, 24 * time.Hour, true},
+		{"skip stable wait stale", "POST /v1/operator/deployments/expedites", 6 * time.Minute, 24 * time.Hour, false},
+		{"skip stable wait preview stale", "POST /v1/operator/deployments/expedite-preview", 6 * time.Minute, 24 * time.Hour, false},
+		{"skip stable wait fresh", "POST /v1/operator/deployments/expedites", time.Minute, 24 * time.Hour, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &operatorBoundary{cloud: &cloudBoundaryConfig{requireMFA: true, adminMFAWindow: tc.window}}

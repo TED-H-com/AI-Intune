@@ -245,6 +245,118 @@ func TestDeploymentClientValidatesIndependentPromotionEvidence(t *testing.T) {
 	}
 }
 
+// An expedite preview carries its block only on the expedite route. The
+// wait is either still running after a named canary, so it ends after the
+// preview, or already over, so nothing is skipped and the create is blocked.
+func TestDeploymentClientValidatesTheExpeditePreview(t *testing.T) {
+	request := deploymentClientTestPreviewRequest()
+	request.Channel = "stable"
+	canary := "deployment-canary"
+	until := deploymentClientTestTime(13, 0).Add(24 * time.Hour)
+	running := deploymentClientTestPreview()
+	running.Channel = "stable"
+	promotion := deploymentClientTestPromotion("passed", operator.PromotionNextStepNone, true)
+	running.Promotion = &promotion
+	running.Expedite = &operator.DeploymentExpeditePreview{CanaryDeploymentID: &canary, SoakBusinessDays: 2, SkippedUntil: &until}
+	running.PreviewDigest = deploymentClientPreviewDigest(running)
+	if err := validateDeploymentPreviewResult(running, request, true); err != nil {
+		t.Fatalf("canonical expedite preview rejected: %v", err)
+	}
+	if err := validateDeploymentCreatePreviewResult(running, request); err == nil {
+		t.Fatal("a plain create preview carried an expedite block")
+	}
+	plain := running
+	plain.Expedite = nil
+	plain.PreviewDigest = deploymentClientPreviewDigest(plain)
+	if err := validateDeploymentPreviewResult(plain, request, true); err == nil {
+		t.Fatal("an expedite preview had no expedite block")
+	}
+	over := running
+	over.Expedite = &operator.DeploymentExpeditePreview{CanaryDeploymentID: &canary, SoakBusinessDays: 1, WaitAlreadyOver: true}
+	over.CreateAllowed, over.Blockers = false, []string{"stable_wait_over"}
+	over.PreviewDigest = deploymentClientPreviewDigest(over)
+	if err := validateDeploymentPreviewResult(over, request, true); err != nil {
+		t.Fatalf("canonical wait-over preview rejected: %v", err)
+	}
+
+	earlier := deploymentClientTestTime(12, 0)
+	earliest := until
+	for _, test := range []struct {
+		name   string
+		base   operator.DeploymentCreatePreviewResult
+		mutate func(*operator.DeploymentCreatePreviewResult)
+	}{
+		{"zero business days", running, func(r *operator.DeploymentCreatePreviewResult) { r.Expedite.SoakBusinessDays = 0 }},
+		{"eleven business days", running, func(r *operator.DeploymentCreatePreviewResult) { r.Expedite.SoakBusinessDays = 11 }},
+		{"wait ends before the preview", running, func(r *operator.DeploymentCreatePreviewResult) { r.Expedite.SkippedUntil = &earlier }},
+		{"skipped wait with no canary", running, func(r *operator.DeploymentCreatePreviewResult) { r.Expedite.CanaryDeploymentID = nil }},
+		{"skipped wait still has an earliest time", running, func(r *operator.DeploymentCreatePreviewResult) {
+			p := *r.Promotion
+			p.EarliestAt = &earliest
+			r.Promotion = &p
+		}},
+		{"wait over but still skipped", over, func(r *operator.DeploymentCreatePreviewResult) { r.Expedite.SkippedUntil = &until }},
+		{"wait over without its blocker", over, func(r *operator.DeploymentCreatePreviewResult) {
+			r.Blockers = []string{"stable_promotion_locked"}
+		}},
+		{"wait over yet allowed", over, func(r *operator.DeploymentCreatePreviewResult) { r.CreateAllowed, r.Blockers = true, []string{} }},
+		{"canary channel", running, func(r *operator.DeploymentCreatePreviewResult) { r.Channel = "canary" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := test.base
+			expedite := *test.base.Expedite
+			result.Expedite = &expedite
+			test.mutate(&result)
+			result.PreviewDigest = deploymentClientPreviewDigest(result)
+			if err := validateDeploymentPreviewResult(result, request, true); err == nil {
+				t.Fatalf("poisoned expedite preview accepted: %+v %+v", result, *result.Expedite)
+			}
+		})
+	}
+}
+
+// The record that a deployment skipped the wait belongs to a Stable
+// deployment, names another deployment as its canary and, when carried over
+// by a retry, the deployment this one retries.
+func TestDeploymentClientValidatesTheExpediteRecord(t *testing.T) {
+	parent := "deployment-parent"
+	item := operator.DeploymentSummary{DeploymentID: "deployment-stable", Channel: "stable", RetryOf: &parent}
+	record := operator.DeploymentExpediteRecord{
+		CanaryDeploymentID: "deployment-canary", Reason: "vendor fix", ApprovedBy: "user:admin@example.com",
+		ApprovedAt: deploymentClientTestTime(12, 0), SkippedBusinessDays: 1,
+		SkippedUntil: deploymentClientTestTime(12, 0).Add(24 * time.Hour), InheritedFrom: &parent,
+	}
+	if err := validateDeploymentExpediteRecord(record, item); err != nil {
+		t.Fatalf("canonical expedite record rejected: %v", err)
+	}
+	other := "deployment-other"
+	for _, test := range []struct {
+		name   string
+		mutate func(*operator.DeploymentExpediteRecord, *operator.DeploymentSummary)
+	}{
+		{"canary channel", func(_ *operator.DeploymentExpediteRecord, i *operator.DeploymentSummary) { i.Channel = "canary" }},
+		{"own canary", func(r *operator.DeploymentExpediteRecord, _ *operator.DeploymentSummary) {
+			r.CanaryDeploymentID = "deployment-stable"
+		}},
+		{"empty reason", func(r *operator.DeploymentExpediteRecord, _ *operator.DeploymentSummary) { r.Reason = " " }},
+		{"no approver", func(r *operator.DeploymentExpediteRecord, _ *operator.DeploymentSummary) { r.ApprovedBy = "" }},
+		{"zero days", func(r *operator.DeploymentExpediteRecord, _ *operator.DeploymentSummary) { r.SkippedBusinessDays = 0 }},
+		{"no approval time", func(r *operator.DeploymentExpediteRecord, _ *operator.DeploymentSummary) { r.ApprovedAt = time.Time{} }},
+		{"inherited from another deployment", func(r *operator.DeploymentExpediteRecord, _ *operator.DeploymentSummary) {
+			r.InheritedFrom = &other
+		}},
+		{"inherited without a retry", func(_ *operator.DeploymentExpediteRecord, i *operator.DeploymentSummary) { i.RetryOf = nil }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r, i := record, item
+			test.mutate(&r, &i)
+			if err := validateDeploymentExpediteRecord(r, i); err == nil {
+				t.Fatalf("poisoned expedite record accepted: %+v item=%+v", r, i)
+			}
+		})
+	}
+}
+
 func deploymentClientCanaryNotSucceededTarget(machineID, jobID, next string) operator.DeploymentPromotionIndependentTargetPreview {
 	return operator.DeploymentPromotionIndependentTargetPreview{
 		MachineID: machineID, DisplayName: machineID, JobID: jobID,

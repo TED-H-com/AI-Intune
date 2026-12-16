@@ -96,6 +96,16 @@ func (c *Client) CreateDeployment(ctx context.Context, idempotencyKey string,
 		idempotencyKey, body, http.StatusCreated)
 }
 
+// ExpediteDeployment applies an expedite preview: a Stable deployment that
+// skips the business-day wait after its canary. It takes the create body;
+// the Hub also requires a non-empty reason.
+func (c *Client) ExpediteDeployment(ctx context.Context, idempotencyKey string,
+	body DeploymentCreateRequest,
+) (operator.DeploymentMutationResult, error) {
+	return c.applyDeploymentAction(ctx, "", "expedite", "/v1/operator/deployments/expedites",
+		idempotencyKey, body, http.StatusCreated)
+}
+
 func (c *Client) ContinueDeployment(ctx context.Context, deploymentID, idempotencyKey string,
 	body DeploymentContinueRequest,
 ) (operator.DeploymentMutationResult, error) {
@@ -243,8 +253,14 @@ func validateDeploymentActionIdempotencyKey(value string) error {
 func validateDeploymentActionApplyRequest(deploymentID, action string, body any) error {
 	switch request := body.(type) {
 	case DeploymentCreateRequest:
-		if action != "create" || deploymentID != "" {
+		if (action != "create" && action != "expedite") || deploymentID != "" {
 			return errors.New("operator client: deployment create request routed to the wrong action")
+		}
+		if action == "expedite" && request.Channel != "stable" {
+			return errors.New("operator client: only a stable deployment can skip the wait")
+		}
+		if action == "expedite" && request.Reason == "" {
+			return errors.New("operator client: skipping the Stable wait requires a reason")
 		}
 		if err := validateDeploymentCreatePreviewRequest(operator.DeploymentCreatePreviewRequest{
 			Channel: request.Channel, Version: request.Version, ArtifactSHA256: request.ArtifactSHA256,
@@ -822,8 +838,8 @@ func deploymentActionClientPreviewDigest(result operator.DeploymentActionPreview
 func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 	requestDeploymentID, action string, body any,
 ) error {
-	if action != "create" && action != "continue" && action != "skip_failed_batch" && action != "retry" &&
-		action != "abandon" && action != "pause" {
+	if action != "create" && action != "expedite" && action != "continue" && action != "skip_failed_batch" &&
+		action != "retry" && action != "abandon" && action != "pause" {
 		return errors.New("operator client: invalid deployment mutation selector")
 	}
 	if result.SchemaVersion != operator.DeploymentActionSchemaVersion || result.Action != action ||
@@ -866,7 +882,7 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 	var expectedOpenedBatch *int
 	switch typed := body.(type) {
 	case DeploymentCreateRequest:
-		if action != "create" {
+		if action != "create" && action != "expedite" {
 			return errors.New("operator client: deployment mutation body/action mismatch")
 		}
 		wantDigest = typed.PreviewDigest
@@ -911,8 +927,11 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 		return errors.New("operator client: deployment mutation target mismatch")
 	}
 
+	if action == "expedite" && result.Channel != "stable" {
+		return errors.New("operator client: expedite mutation is not on the stable channel")
+	}
 	switch action {
-	case "create":
+	case "create", "expedite":
 		if result.RetryOf != nil || result.ControlRevision != 0 || result.OpenedBatch != 1 ||
 			result.State != store.DeploymentRunning || result.PausedAt != nil || result.FinishedAt != nil || len(result.Jobs) == 0 {
 			return errors.New("operator client: create mutation lifecycle is incoherent")

@@ -432,9 +432,28 @@ func TestDeploymentContextVariantsRejectCanceledRequest(t *testing.T) {
 }
 
 func TestStableDeploymentCreatePreviewAcceptsExactMatchingCanaryArtifact(t *testing.T) {
-	st := newDeploymentOperatorStore(t)
 	finishedAt := time.Date(2026, 9, 4, 0, 0, 0, 0, time.UTC)
 	now := time.Date(2026, 9, 9, 12, 0, 0, 0, time.UTC)
+	st, artifactDir, record, _ := stableReadyFixture(t, finishedAt, now)
+	preview, err := NewWithArtifacts(st, artifactDir).PreviewDeploymentCreate(DeploymentCreatePreviewRequest{
+		Channel: "stable", Version: deploymentTestVersion, ArtifactSHA256: record.SHA256, BatchSize: 1,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Promotion == nil || !preview.Promotion.Allowed || len(preview.Promotion.Blockers) != 0 || !preview.CreateAllowed {
+		t.Fatalf("matching canary did not unlock stable preview: %+v", preview)
+	}
+}
+
+// stableReadyFixture is a canary of deploymentTestVersion that finished at
+// finishedAt, passed its independent verifier and reported healthy every ten
+// minutes until now, plus one Stable machine to deploy to. Every Stable
+// check but the business-day wait is met; the two times decide the wait.
+// It returns the canary's deployment ID last.
+func stableReadyFixture(t *testing.T, finishedAt, now time.Time) (*store.Store, string, artifact.Sidecar, string) {
+	t.Helper()
+	st := newDeploymentOperatorStore(t)
 	if err := prepareDeploymentObservationPolicy(st, finishedAt.Add(-24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -535,16 +554,7 @@ func TestStableDeploymentCreatePreviewAcceptsExactMatchingCanaryArtifact(t *test
 	}
 	observeDeploymentMachine(t, st, "canary-machine", "canary witness", "canary", "24.15.0", deploymentTestVersion, now)
 	observeDeploymentMachine(t, st, "stable-machine", "stable target", "stable", "24.15.0", deploymentTestVersion, now)
-
-	preview, err := NewWithArtifacts(st, artifactDir).PreviewDeploymentCreate(DeploymentCreatePreviewRequest{
-		Channel: "stable", Version: deploymentTestVersion, ArtifactSHA256: record.SHA256, BatchSize: 1,
-	}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if preview.Promotion == nil || !preview.Promotion.Allowed || len(preview.Promotion.Blockers) != 0 || !preview.CreateAllowed {
-		t.Fatalf("matching canary did not unlock stable preview: %+v", preview)
-	}
+	return st, artifactDir, record, canary.DeploymentID
 }
 
 func coherentFailedDeploymentView() store.DeploymentView {

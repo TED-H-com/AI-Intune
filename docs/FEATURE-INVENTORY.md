@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 433 production operations
+## Baseline of 435 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 399 operator
-operations. Of the operator operations, 188 are operator JSON and 211 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=151`, `operate=54` and `admin=194`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 433-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 34 non-operator operations and 401 operator
+operations. Of the operator operations, 190 are operator JSON and 211 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=151`, `operate=54` and `admin=196`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 435-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (399)
+### Operator HTML/BFF and JSON (401)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -535,6 +535,8 @@ domain service is in `internal/operator/`.
 | 431 | `POST /updates/rings/{ring}/soak` | HTML form | Yes | `admin` with fresh MFA; digest, ring revision and key. The receipt shows the new and the old wait and the reason; the same wait again is refused as no change |
 | 432 | `POST /v1/operator/update-rings/{ring}/soak-preview` | JSON | Yes, preview | `admin` with fresh MFA; the same review as the HTML route; `soak_unchanged` when Stable already waits that long, and Canary is a 400 `BAD_UPDATE_RING_SOAK` |
 | 433 | `POST /v1/operator/update-rings/{ring}/soak` | JSON | Yes | `admin` with fresh MFA; reason, `Idempotency-Key`, `preview_digest` and `expected_revision` required; 409 `UPDATE_RING_SOAK_UNCHANGED`, 412 `UPDATE_RING_PREVIEW_STALE`. `clawctl-hub rings soak stable` |
+| 434 | `POST /v1/operator/deployments/expedite-preview` | JSON | Yes, preview | `admin` with fresh MFA; Stable only. The create preview with the Stable gate's business-day wait skipped and every other check kept; names the Canary deployment, the business days skipped and when the wait would end; `stable_wait_over` when the wait is already over. `clawctl-hub deployment preview --expedite` |
+| 435 | `POST /v1/operator/deployments/expedites` | JSON | Yes | `admin` with fresh MFA; the create body with a required reason, `Idempotency-Key` and `preview_digest`; records who skipped the wait and why, and a retry carries it over; 409 `DEPLOYMENT_EXPEDITE_NOT_NEEDED` when the wait is already over. `clawctl-hub deployment create --expedite` |
 
 ## Workload / submenu parity matrix
 

@@ -489,8 +489,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-433 operations (34 non-operator + 399 operator; 188 operator JSON + 211 HTML/BFF/CSV/download), and the exact auth tally is
-`view=151`/`operate=54`/`admin=194`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+435 operations (34 non-operator + 401 operator; 190 operator JSON + 211 HTML/BFF/CSV/download), and the exact auth tally is
+`view=151`/`operate=54`/`admin=196`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -886,6 +886,17 @@ the ring on every check, so a change applies to the next promotion check with no
 that finished, its earliest promotion time under the current and the new wait, and whether the new wait holds it back or lets it
 through, because the wait is only one of the gate's reasons. Setting the wait Stable already has is refused with 409
 `UPDATE_RING_SOAK_UNCHANGED`, so the audit log never records a change that did nothing.
+
+One version can skip that wait. `POST /v1/operator/deployments/expedite-preview` and `/v1/operator/deployments/expedites`, and
+`clawctl-hub deployment preview|create --channel stable --expedite`, share `operator.Service.PreviewDeploymentExpediteContext` and
+`ApplyDeploymentExpediteContext`. The expedite gate is the Stable gate with only the business-day wait skipped: Canary must still have
+finished with every canary machine reporting a healthy observation after its job ended, and every other reason still holds. It is its own
+action, not a flag on create, so it always needs `admin` with fresh MFA and a reason, is never open to service tokens, and is audited
+as `deployment-expedite`; a create preview digest does not apply to it. The apply records who approved it, the reason, the Canary
+deployment, the business days skipped and when the wait would have ended in `deployment_expedites`, in the same transaction as the
+deployment; the deployment read returns it as `expedite`, and a retry of that deployment inherits it with `inherited_from`. When the
+plain gate already lets the version through, the expedite is refused with 409 `DEPLOYMENT_EXPEDITE_NOT_NEEDED`, so no record says a
+wait was skipped that was already over.
 
 A ring is paused and resumed by `POST /v1/operator/update-rings/{ring}/pause-preview`, `/pause`, `/resume-preview` and `/resume`,
 `clawctl-hub rings pause|resume` and the ring page, which share `operator.Service.PreviewUpdateRingPause` and `ApplyUpdateRingPause`.

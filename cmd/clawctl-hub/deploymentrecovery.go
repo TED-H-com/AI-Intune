@@ -39,7 +39,9 @@ type deploymentRecoveryTransport struct {
 // (the empty string) and the audit reason, without copying either to terminal
 // output. RequestDigest binds the whole replay receipt (including its key and
 // exact transport) against accidental edits before any network or Store
-// access; the Hub remains the final idempotency authority.
+// access; the Hub remains the final idempotency authority. Expedite is
+// omitted when false, so recovery files written before it existed keep their
+// request digest.
 type deploymentMutationRecovery struct {
 	SchemaVersion           int                                     `json:"schema_version"`
 	Action                  string                                  `json:"action"`
@@ -49,6 +51,7 @@ type deploymentMutationRecovery struct {
 	ConfirmVersion          string                                  `json:"confirm_version"`
 	ConfirmDeploymentID     string                                  `json:"confirm_deployment_id"`
 	Reason                  string                                  `json:"reason"`
+	Expedite                bool                                    `json:"expedite,omitempty"`
 	IdempotencyKey          string                                  `json:"idempotency_key"`
 	PreviewDigest           string                                  `json:"preview_digest"`
 	ExpectedControlRevision *int64                                  `json:"expected_control_revision"`
@@ -62,7 +65,7 @@ func deploymentRecoveryFromInputs(inputs deploymentMutationInputs) deploymentMut
 		SchemaVersion: deploymentRecoverySchemaVersion,
 		Action:        inputs.Action, DeploymentID: inputs.DeploymentID, Planning: inputs.Planning,
 		ConfirmChannel: inputs.ConfirmChannel, ConfirmVersion: inputs.ConfirmVersion,
-		ConfirmDeploymentID: inputs.ConfirmDeploymentID, Reason: inputs.Reason,
+		ConfirmDeploymentID: inputs.ConfirmDeploymentID, Reason: inputs.Reason, Expedite: inputs.Expedite,
 		IdempotencyKey: inputs.IdempotencyKey, PreviewDigest: inputs.PreviewDigest,
 		ExpectedControlRevision: inputs.ExpectedControlRevision, ExpectedOpenedBatch: inputs.ExpectedOpenedBatch,
 		Transport: inputs.RecoveryTransport,
@@ -90,7 +93,7 @@ func deploymentInputsFromRecovery(document deploymentMutationRecovery, path stri
 	inputs := deploymentMutationInputs{
 		Action: document.Action, DeploymentID: document.DeploymentID, Planning: document.Planning,
 		ConfirmChannel: document.ConfirmChannel, ConfirmVersion: document.ConfirmVersion,
-		ConfirmDeploymentID: document.ConfirmDeploymentID, Reason: document.Reason,
+		ConfirmDeploymentID: document.ConfirmDeploymentID, Reason: document.Reason, Expedite: document.Expedite,
 		IdempotencyKey: document.IdempotencyKey, PreviewDigest: document.PreviewDigest,
 		ExpectedControlRevision: document.ExpectedControlRevision, ExpectedOpenedBatch: document.ExpectedOpenedBatch,
 		JSON: jsonOutput, RecoveryFile: path, RecoveryLoaded: true, RecoveryTransport: document.Transport,
@@ -136,7 +139,13 @@ func validateDeploymentRecoveryDocument(document deploymentMutationRecovery) err
 			document.ConfirmChannel != document.Planning.Channel || document.ConfirmVersion != document.Planning.Version {
 			return errors.New("invalid deployment recovery file create request")
 		}
+		if document.Expedite && (document.Planning.Channel != "stable" || document.Reason == "") {
+			return errors.New("invalid deployment recovery file expedite request")
+		}
 	case "pause", "continue", "skip-failed-batch", "retry", "abandon":
+		if document.Expedite {
+			return errors.New("invalid deployment recovery file action request")
+		}
 		if err := validateDeploymentIdentifierCLI(document.DeploymentID); err != nil ||
 			document.Planning != zeroPlanning || document.ExpectedControlRevision == nil ||
 			document.ExpectedOpenedBatch == nil || *document.ExpectedControlRevision < 0 ||

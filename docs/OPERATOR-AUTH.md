@@ -155,8 +155,8 @@ This Tailscale surface excludes the 6 public account operations that [API-SURFAC
 
 One more non-operator route is the opt-in signed chat webhook `POST /v1/channels/{id}/inbound`, which has its own provider authentication. See [CHANNELS.md](CHANNELS.md).
 
-The code route manifest has 433 operations: 34 non-operator routes and 399 operator routes. The operator manifest's exact capability tally is `view=151`, `operate=54`, and `admin=194`. Of the operator routes, 188 are `/v1/operator/*` JSON routes and 211 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
-The 433-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the network requirements page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
+The code route manifest has 435 operations: 34 non-operator routes and 401 operator routes. The operator manifest's exact capability tally is `view=151`, `operate=54`, and `admin=196`. Of the operator routes, 190 are `/v1/operator/*` JSON routes and 211 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
+The 435-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the network requirements page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
@@ -574,6 +574,7 @@ The central dangerous-action classification in
 - Minting, rotating or revoking service tokens.
 - Creating or editing users (including enable/disable).
 - Changing how long Stable waits after Canary (the ring's soak preview and apply), because a shorter wait lets a release reach the whole fleet sooner.
+- Skipping the Stable wait for one version (the deployment expedite preview and apply), for the same reason.
 
 Dangerous actions use a five-minute window. Account security, token management
 and user handlers retain their stronger per-action password/authenticator checks;

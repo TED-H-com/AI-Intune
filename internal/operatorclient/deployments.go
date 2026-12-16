@@ -90,14 +90,36 @@ func (c *Client) Deployment(ctx context.Context, deploymentID string) (operator.
 func (c *Client) PreviewDeploymentCreate(ctx context.Context,
 	body operator.DeploymentCreatePreviewRequest,
 ) (operator.DeploymentCreatePreviewResult, error) {
+	return c.previewDeploymentCreate(ctx, body, false)
+}
+
+// PreviewDeploymentExpedite previews a Stable deployment that skips the
+// business-day wait after its canary. Its digest is what ExpediteDeployment
+// applies.
+func (c *Client) PreviewDeploymentExpedite(ctx context.Context,
+	body operator.DeploymentCreatePreviewRequest,
+) (operator.DeploymentCreatePreviewResult, error) {
+	if body.Channel != "stable" {
+		return operator.DeploymentCreatePreviewResult{}, errors.New("operator client: only a stable deployment can skip the wait")
+	}
+	return c.previewDeploymentCreate(ctx, body, true)
+}
+
+func (c *Client) previewDeploymentCreate(ctx context.Context,
+	body operator.DeploymentCreatePreviewRequest, expedite bool,
+) (operator.DeploymentCreatePreviewResult, error) {
 	if err := validateDeploymentCreatePreviewRequest(body); err != nil {
 		return operator.DeploymentCreatePreviewResult{}, err
+	}
+	path := "/v1/operator/deployments/preview"
+	if expedite {
+		path = "/v1/operator/deployments/expedite-preview"
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return operator.DeploymentCreatePreviewResult{}, fmt.Errorf("operator client: encode deployment preview: %w", err)
 	}
-	req, err := c.newOperatorRequest(ctx, http.MethodPost, "/v1/operator/deployments/preview", bytes.NewReader(raw))
+	req, err := c.newOperatorRequest(ctx, http.MethodPost, path, bytes.NewReader(raw))
 	if err != nil {
 		return operator.DeploymentCreatePreviewResult{}, err
 	}
@@ -116,7 +138,7 @@ func (c *Client) PreviewDeploymentCreate(ctx context.Context,
 	if err := decodeStrictJSONDocument(response.body, "deployment preview", &result); err != nil {
 		return operator.DeploymentCreatePreviewResult{}, err
 	}
-	if err := validateDeploymentCreatePreviewResult(result, body); err != nil {
+	if err := validateDeploymentPreviewResult(result, body, expedite); err != nil {
 		return operator.DeploymentCreatePreviewResult{}, err
 	}
 	return result, nil
@@ -257,6 +279,11 @@ func validateDeploymentDetailResult(result operator.DeploymentDetailResult, depl
 	}
 	if result.Item.DeploymentID != deploymentID {
 		return errors.New("operator client: deployment detail target mismatch")
+	}
+	if result.Expedite != nil {
+		if err := validateDeploymentExpediteRecord(*result.Expedite, result.Item); err != nil {
+			return err
+		}
 	}
 	counts := make(map[deploy.JobState]int)
 	batchTargets := make(map[int]int)
@@ -568,6 +595,20 @@ func validateDeploymentSummary(item operator.DeploymentSummary) error {
 func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePreviewResult,
 	request operator.DeploymentCreatePreviewRequest,
 ) error {
+	return validateDeploymentPreviewResult(result, request, false)
+}
+
+func validateDeploymentPreviewResult(result operator.DeploymentCreatePreviewResult,
+	request operator.DeploymentCreatePreviewRequest, expedite bool,
+) error {
+	if (result.Expedite != nil) != expedite {
+		return errors.New("operator client: deployment preview expedite block does not match the route")
+	}
+	if expedite {
+		if err := validateDeploymentExpeditePreview(result); err != nil {
+			return err
+		}
+	}
 	if result.SchemaVersion != operator.DeploymentPreviewSchemaVersion || result.PreviewedAt.IsZero() ||
 		result.Targets == nil || result.Blockers == nil || !validSHA256Digest(result.PreviewDigest) {
 		return errors.New("operator client: invalid deployment preview shape")
@@ -685,7 +726,12 @@ func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePrevi
 	if result.Impact == 0 {
 		expectedBlockers = append(expectedBlockers, "no_included_targets")
 	}
-	if result.Promotion != nil && !result.Promotion.Allowed {
+	switch {
+	case result.Expedite != nil && result.Expedite.WaitAlreadyOver:
+		expectedBlockers = append(expectedBlockers, "stable_wait_over")
+	case result.Expedite != nil && (!result.Promotion.Allowed || result.Expedite.SkippedUntil == nil):
+		expectedBlockers = append(expectedBlockers, "stable_promotion_locked")
+	case result.Promotion != nil && !result.Promotion.Allowed:
 		expectedBlockers = append(expectedBlockers, "stable_promotion_locked")
 	}
 	if result.ActiveDeploymentID != nil {
@@ -700,6 +746,58 @@ func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePrevi
 	}
 	if deploymentClientPreviewDigest(result) != result.PreviewDigest {
 		return errors.New("operator client: deployment preview digest does not match canonical content")
+	}
+	return nil
+}
+
+// validateDeploymentExpediteRecord checks the record that a Stable
+// deployment skipped the wait after its canary.
+func validateDeploymentExpediteRecord(record operator.DeploymentExpediteRecord, item operator.DeploymentSummary) error {
+	if item.Channel != "stable" || record.SkippedBusinessDays < 1 || record.SkippedBusinessDays > 10 ||
+		record.ApprovedAt.IsZero() || record.SkippedUntil.IsZero() ||
+		validateDeploymentClientIdentifier("expedite canary_deployment_id", record.CanaryDeploymentID, 256) != nil ||
+		record.CanaryDeploymentID == item.DeploymentID ||
+		validateDeploymentClientText("expedite approved_by", record.ApprovedBy, 256, false) != nil ||
+		strings.TrimSpace(record.Reason) == "" ||
+		validateDeploymentClientText("expedite reason", record.Reason, 500*4, false) != nil {
+		return errors.New("operator client: deployment expedite record is incoherent")
+	}
+	if record.InheritedFrom != nil {
+		if validateDeploymentClientIdentifier("expedite inherited_from", *record.InheritedFrom, 256) != nil ||
+			item.RetryOf == nil || *item.RetryOf != *record.InheritedFrom {
+			return errors.New("operator client: deployment expedite lineage is incoherent")
+		}
+	}
+	if err := requireUTCJobTime(record.ApprovedAt, "deployment expedite approved_at"); err != nil {
+		return err
+	}
+	return requireUTCJobTime(record.SkippedUntil, "deployment expedite skipped_until")
+}
+
+// validateDeploymentExpeditePreview checks what an expedite preview says it
+// would skip. The wait is either already over, so nothing is skipped, or
+// still running after a named canary, so it ends at skipped_until.
+func validateDeploymentExpeditePreview(result operator.DeploymentCreatePreviewResult) error {
+	expedite := result.Expedite
+	if result.Channel != "stable" || result.Promotion == nil ||
+		expedite.SoakBusinessDays < 1 || expedite.SoakBusinessDays > 10 {
+		return errors.New("operator client: deployment expedite preview is incoherent")
+	}
+	if expedite.CanaryDeploymentID != nil &&
+		validateDeploymentClientIdentifier("expedite canary_deployment_id", *expedite.CanaryDeploymentID, 256) != nil {
+		return errors.New("operator client: invalid deployment expedite canary")
+	}
+	if expedite.WaitAlreadyOver && (expedite.SkippedUntil != nil || !result.Promotion.Allowed) {
+		return errors.New("operator client: deployment expedite says the wait is over but still skips it")
+	}
+	if expedite.SkippedUntil != nil {
+		if expedite.CanaryDeploymentID == nil || !expedite.SkippedUntil.After(result.PreviewedAt) ||
+			result.Promotion.EarliestAt != nil {
+			return errors.New("operator client: deployment expedite skipped_until is incoherent")
+		}
+		if err := requireUTCJobTime(*expedite.SkippedUntil, "deployment expedite skipped_until"); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -898,6 +996,7 @@ func deploymentClientPreviewDigest(result operator.DeploymentCreatePreviewResult
 		TotalBatches            int                                    `json:"total_batches"`
 		Promotion               *operator.DeploymentPromotionPreview   `json:"promotion"`
 		RingPause               *operator.UpdateRingPause              `json:"ring_pause,omitempty"`
+		Expedite                *operator.DeploymentExpeditePreview    `json:"expedite,omitempty"`
 		CreateAllowed           bool                                   `json:"create_allowed"`
 		Blockers                []string                               `json:"blockers"`
 		ActiveDeploymentID      *string                                `json:"active_deployment_id"`
@@ -913,7 +1012,8 @@ func deploymentClientPreviewDigest(result operator.DeploymentCreatePreviewResult
 		Impact: result.Impact, Conflicts: result.Conflicts, MissingPackages: result.MissingPackages,
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
-		Promotion: result.Promotion, RingPause: result.RingPause, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		Promotion: result.Promotion, RingPause: result.RingPause, Expedite: result.Expedite,
+		CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
 		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)

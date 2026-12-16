@@ -392,6 +392,7 @@ func TestDeploymentReadCLIRejectsAmbiguousArgumentsBeforeIO(t *testing.T) {
 		{name: "preview short artifact", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--artifact", digest[:63]}},
 		{name: "preview uppercase artifact", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--artifact", upperDigest}},
 		{name: "preview zero batch", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--batch", "0"}},
+		{name: "preview expedite on canary", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--expedite"}},
 		{name: "preview large batch", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--batch", "6"}},
 		{name: "preview zero timeout", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--timeout", "0"}},
 		{name: "preview large timeout", args: []string{"preview", "--hub-url", base, "--channel", "canary", "--version", "2026.9.8", "--timeout", "86401"}},
@@ -611,6 +612,55 @@ func TestDeploymentDetailTextGivesThePreviousReleaseNextStep(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDeploymentExpeditePreviewTextSaysWhatTheSkipSkips(t *testing.T) {
+	canary := "deployment-canary"
+	until := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		name     string
+		expedite operator.DeploymentExpeditePreview
+		want     string
+	}{
+		{"wait running", operator.DeploymentExpeditePreview{CanaryDeploymentID: &canary, SoakBusinessDays: 3, SkippedUntil: &until},
+			"expedite: skips the 3 business days Stable wait after Canary \"deployment-canary\" that would end 2026-09-08T00:00:00Z\n"},
+		{"wait over", operator.DeploymentExpeditePreview{CanaryDeploymentID: &canary, SoakBusinessDays: 1, WaitAlreadyOver: true},
+			"expedite: the 1 business day Stable wait after Canary is already over, so there is nothing to skip; create without --expedite\n"},
+		{"no canary", operator.DeploymentExpeditePreview{SoakBusinessDays: 1},
+			"expedite: no Canary release of this version has finished, so there is no wait to skip yet\n"},
+		{"locked for another reason", operator.DeploymentExpeditePreview{CanaryDeploymentID: &canary, SoakBusinessDays: 1},
+			"expedite: the Stable wait after Canary \"deployment-canary\" is over; the stable promotion line says what still holds this version back\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := writeDeploymentExpeditePreview(&out, test.expedite); err != nil || out.String() != test.want {
+				t.Fatalf("got %q err=%v, want %q", out.String(), err, test.want)
+			}
+		})
+	}
+}
+
+func TestDeploymentDetailTextNamesWhoSkippedTheWait(t *testing.T) {
+	parent := "deployment-parent"
+	record := operator.DeploymentExpediteRecord{
+		CanaryDeploymentID: "deployment-canary", Reason: "vendor \x1b[31mfix", ApprovedBy: "user:admin@example.com",
+		ApprovedAt:          time.Date(2026, 9, 7, 16, 0, 0, 0, time.UTC),
+		SkippedBusinessDays: 2, SkippedUntil: time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC),
+	}
+	var out bytes.Buffer
+	if err := writeDeploymentExpediteRecord(&out, record); err != nil {
+		t.Fatal(err)
+	}
+	want := `Expedited: skipped the 2 business days wait after Canary "deployment-canary" (it would have ended 2026-09-09T00:00:00Z), approved by "user:admin@example.com" at 2026-09-07T16:00:00Z: "vendor \x1b[31mfix"`
+	if out.String() != want+"\n" {
+		t.Fatalf("record line=%q", out.String())
+	}
+	record.InheritedFrom = &parent
+	out.Reset()
+	if err := writeDeploymentExpediteRecord(&out, record); err != nil ||
+		!strings.HasSuffix(out.String(), ` (carried over from deployment "deployment-parent", which this one retries)`+"\n") {
+		t.Fatalf("inherited line=%q err=%v", out.String(), err)
 	}
 }
 

@@ -3,7 +3,7 @@ package operatorauth
 import "testing"
 
 func TestOperatorAdminDoesNotGrantHumanActions(t *testing.T) {
-	for _, route := range []string{"DELETE /v1/operator/machines/{id}", "DELETE /v1/operator/tenants/{id}", "POST /account/users/create", "POST /account/users/role", "POST /account/users/rename", "POST /account/security/totp/disable", "POST /account/service-tokens/create", "POST /v1/operator/service-tokens/rotate", "POST /updates/rings/{ring}/soak", "POST /v1/operator/update-rings/{ring}/soak-preview", "POST /v1/operator/update-rings/{ring}/soak"} {
+	for _, route := range []string{"DELETE /v1/operator/machines/{id}", "DELETE /v1/operator/tenants/{id}", "POST /account/users/create", "POST /account/users/role", "POST /account/users/rename", "POST /account/security/totp/disable", "POST /account/service-tokens/create", "POST /v1/operator/service-tokens/rotate", "POST /updates/rings/{ring}/soak", "POST /v1/operator/update-rings/{ring}/soak-preview", "POST /v1/operator/update-rings/{ring}/soak", "POST /v1/operator/deployments/expedite-preview", "POST /v1/operator/deployments/expedites"} {
 		for _, scope := range []string{"view", "operate", ServiceScopeOperatorAdmin} {
 			if DangerousAction(route) == "" || ServiceScopeAllows(scope, "admin", route) {
 				t.Fatalf("dangerous action delegated: %s", route)

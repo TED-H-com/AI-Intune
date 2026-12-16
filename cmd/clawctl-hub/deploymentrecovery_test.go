@@ -352,8 +352,12 @@ func TestDeploymentRecoveryPauseNeedsReasonAndNoConfirmation(t *testing.T) {
 func TestDeploymentRecoveryRoundTripsEveryMutationAction(t *testing.T) {
 	revision, opened := int64(7), 3
 	deploymentID := strings.Repeat("d", 32)
+	expedite := deploymentRecoveryTestInputs()
+	expedite.Planning.Channel, expedite.ConfirmChannel, expedite.Expedite = "stable", "stable", true
+	expedite.IdempotencyKey = "cli-deployment-expedite-recovery-test"
 	cases := []deploymentMutationInputs{
 		deploymentRecoveryTestInputs(),
+		expedite,
 		{
 			Action: "continue", DeploymentID: deploymentID, ConfirmChannel: "canary",
 			Reason: "continue private reason", IdempotencyKey: "continue-recovery-key",
@@ -391,7 +395,11 @@ func TestDeploymentRecoveryRoundTripsEveryMutationAction(t *testing.T) {
 		},
 	}
 	for _, original := range cases {
-		t.Run(original.Action, func(t *testing.T) {
+		name := original.Action
+		if original.Expedite {
+			name += "-expedite"
+		}
+		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.Chmod(dir, 0o700); err != nil {
 				t.Fatal(err)
@@ -424,6 +432,40 @@ func TestDeploymentRecoveryRoundTripsEveryMutationAction(t *testing.T) {
 				t.Fatalf("direct transport changed: %+v", transport)
 			}
 		})
+	}
+}
+
+// An expedite recovery file is a Stable create with a reason. The flag is
+// left out of every other file, so their digests are what they always were.
+func TestDeploymentRecoveryExpediteIsOnlyAStableCreateWithAReason(t *testing.T) {
+	plain := deploymentRecoveryFromInputs(deploymentRecoveryTestInputs())
+	raw, err := json.Marshal(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "expedite") {
+		t.Fatalf("plain create recovery names expedite: %s", raw)
+	}
+	valid := deploymentRecoveryTestInputs()
+	valid.Planning.Channel, valid.ConfirmChannel, valid.Expedite = "stable", "stable", true
+	if err := validateDeploymentRecoveryDocument(deploymentRecoveryFromInputs(valid)); err != nil {
+		t.Fatalf("stable expedite with a reason: %v", err)
+	}
+	onCanary := deploymentRecoveryTestInputs()
+	onCanary.Expedite = true
+	noReason := valid
+	noReason.Reason = ""
+	revision, opened := int64(7), 3
+	onPause := deploymentMutationInputs{
+		Action: "pause", DeploymentID: strings.Repeat("d", 32), Reason: "pause reason", Expedite: true,
+		IdempotencyKey: "pause-expedite-key", PreviewDigest: recoveryTestPreviewDigest(),
+		ExpectedControlRevision: &revision, ExpectedOpenedBatch: &opened,
+		RecoveryTransport: deploymentRecoveryTransport{Mode: deploymentRecoveryHTTP, HubURL: "http://100.64.0.9:8787"},
+	}
+	for name, inputs := range map[string]deploymentMutationInputs{"canary": onCanary, "no reason": noReason, "pause": onPause} {
+		if err := validateDeploymentRecoveryDocument(deploymentRecoveryFromInputs(inputs)); err == nil {
+			t.Fatalf("%s expedite recovery accepted", name)
+		}
 	}
 }
 

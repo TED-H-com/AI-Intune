@@ -46,6 +46,9 @@ func DangerousAction(route string) string {
 	case (strings.HasPrefix(path, "/updates/rings/") || strings.HasPrefix(path, "/v1/operator/update-rings/")) &&
 		(strings.HasSuffix(path, "/soak") || strings.HasSuffix(path, "/soak-preview")):
 		return "changing how long Stable waits after Canary"
+	case path == "/deployments/expedite-preview" || path == "/deployments/expedite" ||
+		path == "/v1/operator/deployments/expedite-preview" || path == "/v1/operator/deployments/expedites":
+		return "skipping the Stable wait after Canary"
 	}
 	return ""
 }

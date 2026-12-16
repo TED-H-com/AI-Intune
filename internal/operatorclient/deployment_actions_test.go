@@ -376,6 +376,19 @@ func TestDeploymentActionClientRejectsInvalidRequestsBeforeNetwork(t *testing.T)
 		call func() error
 	}{
 		{"preview route identity", func() error { _, err := client.PreviewDeploymentRetry(t.Context(), "../escape"); return err }},
+		{"expedite on canary", func() error { _, err := client.ExpediteDeployment(t.Context(), "key", create); return err }},
+		{"expedite without reason", func() error {
+			stable := create
+			stable.Channel, stable.ConfirmChannel, stable.Reason = "stable", "stable", ""
+			_, err := client.ExpediteDeployment(t.Context(), "key", stable)
+			return err
+		}},
+		{"expedite preview on canary", func() error {
+			_, err := client.PreviewDeploymentExpedite(t.Context(), operator.DeploymentCreatePreviewRequest{
+				Channel: "canary", Version: "2026.9.2", BatchSize: 1, ExecutionTimeoutSeconds: 600,
+			})
+			return err
+		}},
 		{"empty idempotency key", func() error { _, err := client.CreateDeployment(t.Context(), " ", create); return err }},
 		{"unsafe idempotency key", func() error { _, err := client.CreateDeployment(t.Context(), " bad-key", create); return err }},
 		{"create channel", func() error { _, err := client.CreateDeployment(t.Context(), "key", badCreateChannel); return err }},
