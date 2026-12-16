@@ -236,8 +236,8 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/data-disclosure":   {console: []string{"GET /tenant/data"}, cli: []string{"data"}},
 	"GET /v1/operator/daily-report": {cli: []string{"report"},
 		gap: "the daily report reaches people through the notify channels; the console has no page that previews it yet"},
-	"GET /v1/operator/openapi.json": {
-		gap: "the API description for HTTP clients and code generators; no clawctl-hub command prints it yet"},
+	"GET /v1/operator/openapi.json": {console: []string{"GET /tenant/api"},
+		gap: "the console page lists the document and links its download; no clawctl-hub command prints it yet"},
 
 	// Tailnet
 	"GET /v1/operator/tailnet": {console: []string{"GET /settings/tailnet"}, cli: []string{"tailnet"}},

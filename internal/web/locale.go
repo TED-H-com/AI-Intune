@@ -93,6 +93,7 @@ var localizedTemplates = map[string]bool{
 	"machine_timeline.html":                    true,
 	"machine_data.html":                        true,
 	"data_disclosure.html":                     true,
+	"api_reference.html":                       true,
 	"maintenance.html":                         true,
 	"maintenance_prune_review.html":            true,
 	"maintenance_restore_drill_review.html":    true,
