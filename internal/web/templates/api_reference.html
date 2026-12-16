@@ -1,0 +1,70 @@
+{{define "api_reference.html"}}{{template "head" .}}
+{{$v := .APIReference}}
+{{$t := .Locale}}
+
+<div class="page-heading">
+  <div>
+    <h1>{{$t.T "api_reference.page"}}</h1>
+    <p>{{$t.T "api_reference.summary"}}</p>
+  </div>
+</div>
+
+<section class="metric-grid" aria-label="{{$t.T "api_reference.metrics"}}">
+  <article class="metric-card">
+    <div class="metric-label">{{$t.T "api_reference.metric.operations"}}</div>
+    <div class="metric-value">{{$v.Operations}}</div>
+    <div class="metric-note">{{$t.T "api_reference.metric.operations.note" (len $v.Groups) $v.Version}}</div>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">{{$t.T "api_reference.metric.token_open"}}</div>
+    <div class="metric-value">{{$v.TokenOpen}}</div>
+    <div class="metric-note">{{$t.T "api_reference.metric.token_open.note"}}</div>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">{{$t.T "api_reference.metric.writes"}}</div>
+    <div class="metric-value">{{$v.Writes}}</div>
+    <div class="metric-note">{{$t.T "api_reference.metric.writes.note"}}</div>
+  </article>
+</section>
+
+<section class="panel">
+  <h2>{{$t.T "api_reference.how"}}</h2>
+  <dl class="facts">
+    <dt>{{$t.T "api_reference.fact.base"}}</dt>
+    <dd>{{with $v.BaseURL}}<span class="mono">{{.}}</span>{{else}}{{$t.T "api_reference.base.unset"}}{{end}}</dd>
+    <dt>{{$t.T "api_reference.fact.document"}}</dt>
+    <dd><a class="mono" href="{{$v.DocumentPath}}" download="operator-v1.json">{{$v.DocumentPath}}</a><div class="sub small">{{$t.T "api_reference.document.note" $v.Version}}</div></dd>
+    <dt>{{$t.T "api_reference.fact.signin"}}</dt>
+    <dd>{{$t.T "api_reference.signin"}}{{if .Access.CanAdmin}} <a href="/account/service-tokens">{{$t.T "api_reference.signin.tokens"}}</a>{{end}}</dd>
+    <dt>{{$t.T "api_reference.fact.writes"}}</dt>
+    <dd>{{$t.T "api_reference.writes"}}</dd>
+    <dt>{{$t.T "api_reference.fact.errors"}}</dt>
+    <dd>{{$t.T "api_reference.errors"}}</dd>
+  </dl>
+</section>
+
+<nav class="command-bar" aria-label="{{$t.T "api_reference.index"}}">
+  {{range $v.Groups}}<a class="mono small" href="#{{.Anchor}}">{{.Tag}} ({{len .Operations}})</a>{{end}}
+</nav>
+<p class="dim small">{{$t.T "api_reference.summary_language"}}</p>
+
+{{range $v.Groups}}
+<h2 id="{{.Anchor}}" class="section-anchor mono" tabindex="-1">{{.Tag}}</h2>
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{.Tag}}" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">{{$t.T "api_reference.column.method"}}</th><th scope="col">{{$t.T "api_reference.column.path"}}</th><th scope="col">{{$t.T "api_reference.column.summary"}}</th><th scope="col">{{$t.T "api_reference.column.permission"}}</th><th scope="col">{{$t.T "api_reference.column.token"}}</th></tr></thead>
+      <tbody>
+      {{range .Operations}}<tr>
+        <td class="mono">{{.Method}}</td>
+        <td class="mono">{{.Path}}</td>
+        <td class="small" lang="en">{{.Summary}}</td>
+        <td>{{$t.T .Permission}}</td>
+        <td class="small">{{$t.T .ServiceToken}}</td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

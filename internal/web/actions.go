@@ -1150,6 +1150,7 @@ var actionNavs = map[string]string{
 	"/secrets":               "secrets",
 	verifiersBack:            "tenant-verifiers",
 	"/tenant/data":           "tenant-data",
+	apiReferencePath:         "tenant-api",
 	diagnosticsBack:          "machines-diagnostics",
 	"/attention/loops":       "loops",
 }

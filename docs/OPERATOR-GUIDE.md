@@ -213,6 +213,10 @@ clawctl-hub machine data --machine MACHINE_ID --csv
 
 The list of tables comes from the schema, and the list of pruned tables comes from the code that deletes them.
 
+## Call the Hub from a script
+
+Open **Tenant administration → API reference** to see every request the operator API accepts, grouped as the [OpenAPI document](openapi/operator-v1.json) groups them. Each row gives the method, the path, what the request does, the permission it needs, and whether a service token may call it. The page also gives the Hub's base address and links the same document the Hub serves at `GET /v1/operator/openapi.json`, so an HTTP client or code generator can read it directly. An admin creates service tokens on the **Service tokens** page under Account.
+
 ## Move machines to another Hub
 
 To move enrolled machines to a new Hub or change their Hub URL, follow [MOVE-AGENTS.md](MOVE-AGENTS.md).

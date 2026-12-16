@@ -289,6 +289,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	// Mutation routes are POST-only and delegate to the canonical operator service.
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
 	patterns = append(patterns, s.verifierRoutes(mux)...)
+	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
+	patterns = append(patterns, "GET "+apiReferencePath)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
 }
 
@@ -522,6 +524,9 @@ type page struct {
 	DeviceSyncPreview         *deviceSyncPreviewView
 	CollectDiagnosticsPreview *collectDiagnosticsPreviewView
 	JobDiagnostics            *jobDiagnosticsView
+	// APIReference is the operator API page, built from the embedded
+	// OpenAPI document; see api_reference.go.
+	APIReference *apiReferenceView
 
 	// 單機頁
 	// MachineDetail owns the typed monitor, identity, resource, history and

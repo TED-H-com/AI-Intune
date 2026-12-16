@@ -213,6 +213,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
 	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,
+	"OpenAPI": true, "Authorization": true, "Bearer": true, "Idempotency-Key": true, "operator-admin": true,
 }
 
 var (
