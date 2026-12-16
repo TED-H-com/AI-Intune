@@ -145,3 +145,73 @@ func TestSigninsBulkOnlyTargetsAccountsNeedingSignIn(t *testing.T) {
 		t.Fatal("bulk form targets the wrong accounts", bulk)
 	}
 }
+
+// A machine whose codex the probe found but could not read the version of
+// shows why it cannot sign in from the Hub, has no Sign in button, is left
+// out of Sign in all, and a hand-made start for it is refused.
+func TestSigninsLeaveOutACLIWhoseVersionWasNotRead(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	for _, id := range []string{"good-one", "good-two", "unread"} {
+		if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: "Example " + id, OS: "linux", CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.RecordSigninHealth(id, []model.AuthHealth{{CLI: "codex", Slot: 1, Account: "person@example.com", Status: "logged_out"}}, now); err != nil {
+			t.Fatal(err)
+		}
+		tool := model.CLITool{Name: "codex", Present: true, OnPath: true, Path: "/usr/local/bin/codex", PresentEvidence: "path",
+			Support: model.SupportOK, VersionRaw: "codex-cli 0.178.0", VersionReported: "0.178.0"}
+		if id == "unread" {
+			tool.Support, tool.VersionRaw, tool.VersionReported = model.SupportUnsupported, "codex (build 7f3c)", ""
+		}
+		if err := st.RecordObservation(id, model.ObservationBatch{MeasuredAt: now, CLITools: []model.CLITool{tool}}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	s.signinRoutes(mux)
+	admin := diskWebPrincipal(true, true, "fixture")
+	admin.MFAVerifiedAt = time.Now()
+	request := func(method, path string, form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", "http://example.com")
+		r = operatorauth.WithPrincipal(r, admin)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+
+	body := request("GET", "/signins", nil).Body.String()
+	start := strings.Index(body, `<form method="post" action="/signins/start">`)
+	end := strings.Index(body[start:], "</form>")
+	if start < 0 || end < 0 {
+		t.Fatal("bulk form missing", body)
+	}
+	bulk := body[start : start+end]
+	if !strings.Contains(bulk, "Sign in all") || !strings.Contains(bulk, "good-one:codex:1") || !strings.Contains(bulk, "good-two:codex:1") || strings.Contains(bulk, "unread:codex:1") {
+		t.Fatal("Sign in all targets the wrong machines", bulk)
+	}
+	if strings.Count(body, `value="unread:codex:1"`) != 0 {
+		t.Fatal("a Sign in button is offered for the machine whose version was not read")
+	}
+	if !showsEnglish(t, body, "signins.version_unread") || !showsEnglish(t, body, "signins.version_unread_note") {
+		t.Fatal("the row does not say why the machine cannot sign in from the Hub")
+	}
+
+	w := request("POST", "/signins/start", url.Values{"target": {"unread:codex:1"}})
+	if w.Code != http.StatusConflict || !showsEnglish(t, w.Body.String(), "signins.refusal.version_unread") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if sessions, err := st.SigninSessions(); err != nil || len(sessions) != 0 {
+		t.Fatal("refused start left a session", sessions, err)
+	}
+	if w := request("POST", "/signins/start", url.Values{"target": {"good-one:codex:1"}}); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
+	api := request("GET", "/v1/operator/signins", nil).Body.String()
+	if !strings.Contains(api, `"machine_id":"unread"`) || strings.Count(api, `"version_unread":true`) != 1 {
+		t.Fatal("API does not mark the one machine whose version was not read", api)
+	}
+}

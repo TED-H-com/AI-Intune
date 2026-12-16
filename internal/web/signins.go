@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"net/http"
 	"time"
@@ -174,6 +175,10 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 				for _, h := range g.Hosts {
 					if target == signinTarget(h) {
 						v, e := s.store.StartSignin(r.Context(), h.MachineID, h.CLI, h.Slot, a)
+						if errors.Is(e, store.ErrSigninVersionUnread) {
+							localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.version_unread"))
+							return
+						}
 						if e != nil {
 							localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.active"))
 							return
