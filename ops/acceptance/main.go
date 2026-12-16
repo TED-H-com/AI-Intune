@@ -104,6 +104,9 @@ type evidence struct {
 	Removal string
 	// NodeRemoval is what removing the Node runtime proved, where it runs.
 	NodeRemoval string
+	// Resources is the memory, load and boot id the Hub holds for the
+	// machine, checked against what this machine reports about itself.
+	Resources string
 }
 
 type options struct {
@@ -155,6 +158,7 @@ func main() {
 	fmt.Printf("acceptance %s: PASS: %s\n", platform, summary)
 	annotate("notice", platform, summary)
 	lines := append([]string{"verify: " + ev.Verify}, ev.Scheduler...)
+	lines = append(lines, "resources: "+ev.Resources)
 	if ev.Removal != "" {
 		lines = append(lines, "removal: "+ev.Removal)
 	}
@@ -258,6 +262,9 @@ func run(opts options) (evidence, error) {
 	}
 	ev.Verify = verify
 	ev.Scheduler = scheduler
+	if ev.Resources, err = hc.checkResources(machineID, daemon); err != nil {
+		return ev, fmt.Errorf("resources: %w", err)
+	}
 	if managedRoot != "" {
 		if ev.Removal, err = hc.removeManagedCLI(machineID, managedRoot, daemon); err != nil {
 			// The job log on the Hub says only that the job never moved; the
@@ -704,6 +711,9 @@ type machineDetail struct {
 		State                 *string    `json:"state"`
 		LastCheckinReceivedAt *time.Time `json:"last_checkin_received_at"`
 	} `json:"item"`
+	Judgement struct {
+		Reason struct{ Text string } `json:"reason"`
+	} `json:"judgement"`
 	Identity struct {
 		Value *struct {
 			OS   struct{ Text string } `json:"os"`
@@ -738,7 +748,7 @@ func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, erro
 			if d.Item.State != nil {
 				state = *d.Item.State
 			}
-			last = "state=" + state
+			last = machineState(state, d.Judgement.Reason.Text)
 			if state == "Online" && d.Identity.Value != nil && d.Item.LastCheckinReceivedAt != nil {
 				return checkPlatform(machineID, state, d)
 			}
@@ -746,6 +756,15 @@ func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, erro
 		time.Sleep(time.Second)
 	}
 	return evidence{}, fmt.Errorf("Hub did not report machine %s Online within %s: %s", machineID, onlineLimit, last)
+}
+
+// machineState says what the Hub last reported, with its reason when the
+// machine is not Online, so a run that times out says why.
+func machineState(state, reason string) string {
+	if reason = firstLine(reason); state == "Online" || reason == "" {
+		return "state=" + state
+	}
+	return "state=" + state + " (" + reason + ")"
 }
 
 func checkPlatform(machineID, state string, d machineDetail) (evidence, error) {
