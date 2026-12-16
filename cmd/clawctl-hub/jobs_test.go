@@ -401,6 +401,47 @@ func TestJobEventReplayIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestJobEventRefusesADiagnosticsPhaseWithoutAValidBundle(t *testing.T) {
+	f := newJobsFixture(t, "machine-a")
+	jobID := f.newJob(t, "sha256:a")
+	lease := claimJobViaHTTP(t, f, jobID)
+	at := jobsTestNow.Add(-time.Minute).UTC().Truncate(time.Second)
+	valid, err := json.Marshal(model.DiagnosticsBundle{
+		SchemaVersion: model.DiagnosticsBundleSchemaVersion, CollectedAt: at,
+		Agent: model.DiagnosticsAgent{Version: "v0.1.0", OS: "linux", Arch: "amd64", GoVersion: "go1.27.5", StartedAt: at},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, payload := range map[string]string{
+		"empty object":  `{}`,
+		"unknown field": strings.Replace(string(valid), `"schema_version":1`, `"schema_version":1,"command":"id"`, 1),
+		"credential":    strings.Replace(string(valid), `"v0.1.0"`, `"token=abcdef0123456789"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := requestJobAPI(t, f.mux, http.MethodPost, "/v1/jobs/"+jobID+"/events", f.machine.token, model.JobEventRequest{
+				LeaseToken: lease.LeaseToken, Seq: 2, Phase: model.CollectDiagnosticsEventPhase,
+				Payload: json.RawMessage(payload), OccurredAt: at,
+			})
+			assertAPIError(t, rec, http.StatusBadRequest, "BAD_REQUEST")
+			if strings.Contains(rec.Body.String(), "abcdef0123456789") {
+				t.Fatalf("refusal echoed the credential: %s", rec.Body.String())
+			}
+		})
+	}
+	var count int
+	if err := f.store.DB().QueryRow(`SELECT COUNT(*) FROM job_events WHERE job_id=?`, jobID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("refused bundles were stored: count=%d err=%v", count, err)
+	}
+	rec := requestJobAPI(t, f.mux, http.MethodPost, "/v1/jobs/"+jobID+"/events", f.machine.token, model.JobEventRequest{
+		LeaseToken: lease.LeaseToken, Seq: 2, Phase: model.CollectDiagnosticsEventPhase,
+		Payload: valid, OccurredAt: at,
+	})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("valid bundle status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 // ⚠⚠ seq 是事件的 idempotency key，不是「丟掉所有同 seq 內容」的開關。
 func TestJobEventReplayWithDifferentBodyReturnsConflict(t *testing.T) {
 	f := newJobsFixture(t, "machine-a")
