@@ -72,6 +72,8 @@ func TestOperatorOpenAPIFullSchemasMatchHubResponses(t *testing.T) {
 		{"GET /v1/operator/compliance", "/v1/operator/compliance"},
 		{"GET /v1/operator/software-report", "/v1/operator/software-report"},
 		{"GET /v1/operator/openclaw-installs", "/v1/operator/openclaw-installs"},
+		{"GET /v1/operator/update-rings", "/v1/operator/update-rings"},
+		{"GET /v1/operator/update-rings/{ring}", "/v1/operator/update-rings/canary"},
 	}
 	validator := openAPIValidator{root: doc}
 	for _, tc := range cases {

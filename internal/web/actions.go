@@ -1105,6 +1105,8 @@ func actionNav(back string) string {
 		return "tenant-schedules"
 	case strings.HasPrefix(path, verifiersBack+"/"):
 		return "tenant-verifiers"
+	case strings.HasPrefix(path, updateRingsBack+"/"):
+		return "updates-ring"
 	default:
 		return ""
 	}
@@ -1124,6 +1126,7 @@ var actionNavs = map[string]string{
 	"/readiness":             "readiness",
 	"/machines/lifecycle":    "machines-lifecycle",
 	"/updates":               "updates",
+	updateRingsBack:          "updates-rings",
 	"/apps":                  "apps",
 	"/signins":               "signins",
 	"/deployments":           "deployments",

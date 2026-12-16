@@ -11932,6 +11932,243 @@
         ],
         "type": "object"
       },
+      "UpdateRingMember": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "enrolled_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_checkin_received_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "openclaw_reported_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openclaw_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reporting": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "state",
+          "enrolled_at",
+          "reporting",
+          "last_checkin_received_at",
+          "openclaw_version",
+          "openclaw_reported_at"
+        ],
+        "type": "object"
+      },
+      "UpdateRingPause": {
+        "properties": {
+          "paused_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paused_by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paused_at",
+          "paused_by",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "UpdateRingResult": {
+        "properties": {
+          "consistency": {
+            "type": "string"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/UpdateRingMember"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "no_ring_count": {
+            "type": "integer"
+          },
+          "recent_deployments": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ring": {
+            "$ref": "#/components/schemas/UpdateRingSummary"
+          },
+          "schema_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "consistency",
+          "evaluated_at",
+          "ring",
+          "members",
+          "recent_deployments",
+          "no_ring_count"
+        ],
+        "type": "object"
+      },
+      "UpdateRingSummary": {
+        "properties": {
+          "active_deployments": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "latest_deployment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "member_count": {
+            "type": "integer"
+          },
+          "ordinal": {
+            "type": "integer"
+          },
+          "pause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateRingPause"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "reporting_count": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ring": {
+            "type": "string"
+          },
+          "soak_business_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ring",
+          "ordinal",
+          "soak_business_days",
+          "paused",
+          "pause",
+          "revision",
+          "updated_at",
+          "member_count",
+          "reporting_count",
+          "active_deployments",
+          "latest_deployment"
+        ],
+        "type": "object"
+      },
+      "UpdateRingsResult": {
+        "properties": {
+          "consistency": {
+            "type": "string"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "no_ring": {
+            "items": {
+              "$ref": "#/components/schemas/UpdateRingMember"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "rings": {
+            "items": {
+              "$ref": "#/components/schemas/UpdateRingSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "consistency",
+          "evaluated_at",
+          "rings",
+          "no_ring"
+        ],
+        "type": "object"
+      },
       "VerifierDetailResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -23666,6 +23903,93 @@
         "x-clawctl-service-token": "not-allowed"
       }
     },
+    "/v1/operator/update-rings": {
+      "get": {
+        "description": "Both update rings in the order a version reaches them, the same read as the console's Updates > Rings page: each ring's settings (soak_business_days is set on Stable only, the business days Stable waits after the Canary deployment of the same version finished), whether it is paused and by whom, how many active machines it holds and how many report, its running and paused deployments and its latest deployment. no_ring lists the active machines whose channel is not a ring; no deployment reaches them.",
+        "operationId": "listUpdateRings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingsResult"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List the update rings",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/update-rings/{ring}": {
+      "get": {
+        "description": "One update ring with its active machines (state, last check-in and the OpenClaw version each last reported), its running and paused deployments and its ten newest deployments. A ring other than canary or stable answers 404 UPDATE_RING_NOT_FOUND.",
+        "operationId": "getUpdateRing",
+        "parameters": [
+          {
+            "description": "Update ring.",
+            "in": "path",
+            "name": "ring",
+            "required": true,
+            "schema": {
+              "enum": [
+                "canary",
+                "stable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRingResult"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Get an update ring",
+        "tags": [
+          "update-rings"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
     "/v1/operator/updates": {
       "get": {
         "operationId": "listAgentUpdates",
@@ -24409,6 +24733,9 @@
     },
     {
       "name": "tickets"
+    },
+    {
+      "name": "update-rings"
     },
     {
       "name": "updates"

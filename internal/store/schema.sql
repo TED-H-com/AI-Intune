@@ -1066,6 +1066,33 @@ CREATE TABLE IF NOT EXISTS deployment_soak_boundaries (
   evidence_id   INTEGER NOT NULL CHECK (evidence_id >= 0)
 );
 
+-- update_rings: the two update rings, one row each. A machine's ring is still
+-- its machine_registry.channel, so a machine is in at most one ring and
+-- SPEC §4.6 holds: rings are ordered and disjoint, never overlapping tags.
+-- The row carries the ring's own settings. soak_business_days is read on the
+-- Stable row only: how many business days Stable waits after the Canary
+-- deployment for the same version finished. The pause columns and the
+-- revision are written by the ring pause and soak actions (MR-56c, MR-56d);
+-- until then every Hub reads soak 1 and not paused, which is what the
+-- promotion gate already does. Rows are seeded here, never deleted, so the
+-- revision only grows.
+CREATE TABLE IF NOT EXISTS update_rings (
+  ring_id            TEXT PRIMARY KEY CHECK (ring_id IN ('canary','stable')),
+  ordinal            INTEGER NOT NULL UNIQUE CHECK (ordinal >= 0),
+  soak_business_days INTEGER NOT NULL DEFAULT 1 CHECK (soak_business_days BETWEEN 1 AND 10),
+  paused             INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1)),
+  paused_at          TEXT,
+  paused_by          TEXT,
+  pause_reason       TEXT,
+  revision           INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+  updated_at         TEXT NOT NULL,
+  CHECK ((paused = 1 AND paused_at IS NOT NULL AND paused_by IS NOT NULL AND pause_reason IS NOT NULL)
+      OR (paused = 0 AND paused_at IS NULL AND paused_by IS NULL AND pause_reason IS NULL))
+);
+INSERT OR IGNORE INTO update_rings (ring_id, ordinal, updated_at)
+  VALUES ('canary', 0, strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+         ('stable', 1, strftime('%Y-%m-%dT%H:%M:%SZ','now'));
+
 -- ---------------------------------------------------------------- 人做的事
 --
 -- audit_log：這個 console 上，**人**按過的每一下。

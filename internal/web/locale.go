@@ -51,6 +51,8 @@ var localizedTemplates = map[string]bool{
 	"revoke_token_preview.html":      true,
 	"token.html":                     true,
 	"verifiers.html":                 true,
+	"update_rings.html":              true,
+	"update_ring.html":               true,
 	"verifier.html":                  true,
 	"verifier_register_review.html":  true,
 	"verifier_revoke_review.html":    true,

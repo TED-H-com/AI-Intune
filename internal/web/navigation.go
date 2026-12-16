@@ -46,6 +46,8 @@ var navPlaces = map[string]navPlace{
 	"machines-lifecycle":     {workloadDevices, "nav.registry_cleanup"},
 	"machines-detail":        {workloadDevices, ""},
 	"updates":                {workloadDevices, ""},
+	"updates-rings":          {workloadDevices, ""},
+	"updates-ring":           {workloadDevices, ""},
 
 	"apps":               {workloadApps, "nav.overview"},
 	"signins":            {workloadApps, "nav.signins"},
@@ -200,9 +202,14 @@ func subNavigationFor(data page) subNavigation {
 	switch data.Nav {
 	case "machines-detail":
 		nav = deviceRail(data)
-	case "updates":
-		nav = makeSubNavigation("nav.rail.updates", "shell.nav.devices", "nav.update_overview",
+	case "updates", "updates-rings", "updates-ring":
+		current := "nav.update_overview"
+		if data.Nav != "updates" {
+			current = "nav.update_rings"
+		}
+		nav = makeSubNavigation("nav.rail.updates", "shell.nav.devices", current,
 			subNavigationItem{Label: "nav.update_overview", Href: "/updates"},
+			subNavigationItem{Label: "nav.update_rings", Href: "/updates/rings"},
 			subNavigationItem{Label: "nav.installation_packages", Href: "/updates#artifacts"},
 			subNavigationItem{Label: "nav.canary", Href: "/updates#channel-canary"},
 			subNavigationItem{Label: "nav.stable", Href: "/updates#channel-stable"},

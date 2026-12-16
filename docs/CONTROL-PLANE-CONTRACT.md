@@ -489,8 +489,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-413 operations (34 non-operator + 379 operator; 178 operator JSON + 201 HTML/BFF/CSV/download), and the exact auth tally is
-`view=147`/`operate=42`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+417 operations (34 non-operator + 383 operator; 180 operator JSON + 203 HTML/BFF/CSV/download), and the exact auth tally is
+`view=151`/`operate=42`/`admin=190`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -871,6 +871,13 @@ The installed OpenClaw versions are served by `GET /v1/operator/openclaw-install
 OpenClaw evidence without the install facts; or `no_report` when it never sent any. Version and Node strings that fail the deployment
 identifier rule, and paths that are relative or carry control characters, come back as null or `unknown`, so Agent text is never shown
 as a fact. The read also names each machine's last OpenClaw job that succeeded, so a version is never the only proof of an install.
+
+The update rings are served by `GET /v1/operator/update-rings`, `GET /v1/operator/update-rings/{ring}` and `clawctl-hub rings list|show`,
+which share `operator.Service.UpdateRings` and `UpdateRing` with the console's Updates > Update rings pages. Canary and Stable are the only
+rings, each a row in `update_rings` that an upgraded Hub seeds with a Stable wait of one business day and no pause, which is what the
+promotion gate already does. A machine's deployment channel is its ring, so a machine is in at most one ring; the list read also names
+every active machine in no ring, because no deployment reaches it. These reads change nothing; the pause and wait settings are read-only
+until their own actions ship.
 
 ### 5.1 UI coverage rules
 

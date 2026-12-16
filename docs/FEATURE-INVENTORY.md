@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 413 production operations
+## Baseline of 417 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 379 operator
-operations. Of the operator operations, 178 are operator JSON and 201 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=147`, `operate=42` and `admin=190`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 413-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 34 non-operator operations and 383 operator
+operations. Of the operator operations, 180 are operator JSON and 203 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=151`, `operate=42` and `admin=190`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 417-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (379)
+### Operator HTML/BFF and JSON (383)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -515,6 +515,10 @@ domain service is in `internal/operator/`.
 | 411 | `GET /v1/operator/fleet-health` | JSON | Read | `view`, open to service tokens; the dashboard's fleet-wide checks from one shared operator read: evidence that stopped arriving (last 6 hours, machines with at least 10 records), machines where more than one Agent reports (last 24 hours, at least 5 minutes of overlap) and the newest 200 events of the Hub's own log for the last 24 hours with `total` and `truncated`. Each section has its own `available` flag, so a section that could not be read says so instead of failing the read or looking clean; the first two list problems only, so an empty list is not proof of health. `no-store`; a query string is a 400; `clawctl-hub fleet-health` prints it and exits non-zero when a check could not be read |
 | 412 | `GET /v1/operator/openclaw-installs` | JSON | Read | `view`, open to service tokens; the same read as the console's Apps > OpenClaw page: every active machine with the OpenClaw version it last reported, whether that copy runs from the release folder AI-Intune manages, its Node version, its channel and its last OpenClaw job that succeeded, plus how many machines run each version. A machine whose Agent does not measure OpenClaw is `not_measured`, a machine with no OpenClaw report is `no_report`, and Agent text that is not safe to show comes back as null. `no-store`; a query string is a 400; `clawctl-hub openclaw-installs` prints it as a table or, with `--json`, as the same document |
 | 413 | `GET /tenant/network` | HTML | Read | `view`; what a firewall has to allow: the host and port devices reach from the Hub's public address (with a warning when it is a loopback address), the hosts a package fetch contacts by package from the same table the fetchers use, an allowlist of those hosts one per line, and the Hub's optional connections with the setting that turns each on; a query string is a 400 |
+| 414 | `GET /updates/rings` | HTML | Read | `view`; Updates > Update rings: Canary then Stable with their machines, the Stable wait in business days, whether each is paused, what is rolling out and the latest deployment, and the active machines in no ring with a link to them in the machine list; any query is a 400 |
+| 415 | `GET /updates/rings/{ring}` | HTML | Read | `view`; one ring's settings, its active machines with state, last check-in and OpenClaw version, its deployments rolling out and its 10 most recent; a ring other than `canary` or `stable` is a 404 and any query is a 400 |
+| 416 | `GET /v1/operator/update-rings` | JSON | Read | `view`, open to service tokens; the same read as `GET /updates/rings` (`schema_version=1`, `consistency=live`, `no-store`); a query string is a 400 |
+| 417 | `GET /v1/operator/update-rings/{ring}` | JSON | Read | `view`, open to service tokens; the same read as the ring page; 404 `UPDATE_RING_NOT_FOUND` for a ring other than `canary` or `stable`; a query string is a 400 |
 
 ## Workload / submenu parity matrix
 
@@ -605,6 +609,7 @@ The features and screens are always split into three:
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Channel read/change | `ApplyOperatorMachineChannel`; `internal/store/operator.go` | ✅ machine detail | ✅ GET/PUT | ✅ HTTP | Yes | The vertical slice is complete; next add a list filter/bulk preview, without opening a separate direct-Store path |
+| Update rings | `operator.Service.UpdateRings` / `UpdateRing` over `update_rings`; `internal/operator/update_rings.go` | ✅ Updates > Update rings and the ring page | ✅ `GET /v1/operator/update-rings`, `/{ring}` | ✅ `rings list`, `rings show` | Read | Canary and Stable as ordered rings with their machines, Stable wait, pause and deployments, and the machines in no ring; pause, resume, the wait setting and expedite come next (MR-56b to d) |
 
 ### Devices > Remote assistance
 

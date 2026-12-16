@@ -1,0 +1,57 @@
+{{define "update_ring.html"}}{{template "head" .}}{{$t := .Locale}}
+{{with .UpdateRing}}{{$r := .Ring}}
+<div class="page-heading"><div>
+  <h1>{{$t.T "update_ring.heading" ($t.T $r.LabelID)}}</h1>
+  <p>{{if eq $r.Ring "canary"}}{{$t.T "update_ring.summary.canary"}}{{else}}{{$t.T "update_ring.summary.stable"}}{{end}}</p>
+</div></div>
+
+<div class="panel" id="ring-settings">
+  <h2>{{$t.T "update_ring.settings"}}</h2>
+  <dl class="facts">
+    <dt>{{$t.T "update_rings.column.step"}}</dt><dd>{{$t.T "update_ring.step_of" $r.Step}}</dd>
+    <dt>{{$t.T "update_rings.column.devices"}}</dt><dd>{{$t.T "update_rings.devices" $r.MemberCount $r.ReportingCount}}</dd>
+    <dt>{{$t.T "update_rings.column.wait"}}</dt><dd>{{with $r.WaitDays}}{{if eq . 1}}{{$t.T "update_rings.wait.one_day"}}{{else}}{{$t.T "update_rings.wait.days" .}}{{end}}{{else}}{{$t.T "update_rings.wait.first"}}{{end}}</dd>
+    <dt>{{$t.T "update_rings.column.state"}}</dt><dd>{{if $r.Paused}}<span class="st amber">{{$t.T "update_rings.state.paused"}}</span>{{with $r.Pause}} · {{$t.T "update_ring.paused_detail" .PausedBy (.PausedAt.Local.Format "2006-01-02 15:04") .Reason}}{{end}}{{else}}<span class="st green">{{$t.T "update_rings.state.open"}}</span>{{end}}</dd>
+  </dl>
+  <p class="small dim">{{$t.T "update_ring.settings_note"}}</p>
+</div>
+
+<h2 id="ring-members" class="section-anchor" tabindex="-1">{{$t.T "update_ring.members"}}</h2>
+{{if .Members}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "update_ring.members"}}" tabindex="0">
+  {{template "update_ring_members" (updateRingMembers $t .Members)}}
+  </div>
+</div>
+{{else}}<p class="empty">{{$t.T "update_ring.no_members"}}<a href="/machines">{{$t.T "update_ring.no_members.choose"}}</a>{{$t.T "update_ring.no_members.after"}}</p>{{end}}
+{{if .NoRingCount}}<p class="small dim">{{if eq .NoRingCount 1}}{{$t.T "update_ring.no_ring_count.one"}}{{else}}{{$t.T "update_ring.no_ring_count" .NoRingCount}}{{end}}<a href="/updates/rings#no-ring">{{$t.T "update_ring.no_ring_link"}}</a>{{$t.T "update_ring.no_ring_after"}}</p>{{end}}
+
+<h2 id="ring-rolling-out" class="section-anchor" tabindex="-1">{{$t.T "update_ring.rolling_out"}}</h2>
+{{if $r.ActiveDeployments}}
+<div class="panel table-panel">{{template "update_ring_deployments" (updateRingDeployments $t $r.ActiveDeployments)}}</div>
+{{else}}<p class="empty">{{$t.T "update_ring.nothing_rolling_out"}}</p>{{end}}
+
+<h2 id="ring-recent" class="section-anchor" tabindex="-1">{{$t.T "update_ring.recent"}}</h2>
+{{if .RecentDeployments}}
+<div class="panel table-panel">{{template "update_ring_deployments" (updateRingDeployments $t .RecentDeployments)}}</div>
+<p class="small dim"><a href="/deployments">{{$t.T "update_ring.all_deployments"}}</a></p>
+{{else}}<p class="empty">{{$t.T "update_ring.no_deployments"}}<a href="/deployments?view=new">{{$t.T "maintenance.updates.preview_deployment"}}</a>{{$t.T "maintenance.updates.sentence_end"}}</p>{{end}}
+
+<p><a href="/updates/rings">← {{$t.T "update_ring.back"}}</a></p>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "update_ring_deployments"}}{{$t := .Locale}}
+<div class="table-scroll" role="region" aria-label="{{$t.T "update_ring.deployments"}}" tabindex="0">
+<table>
+  <thead><tr><th>{{$t.T "update_ring.column.version"}}</th><th>{{$t.T "update_ring.column.state"}}</th><th>{{$t.T "update_ring.column.batches"}}</th><th>{{$t.T "update_ring.column.created"}}</th></tr></thead>
+  <tbody>{{range .Deployments}}
+  <tr>
+    <td><a href="/deployments/{{.DeploymentID}}">{{with .Material.Version}}{{.}}{{else}}{{$t.T "maintenance.updates.version_unknown"}}{{end}}</a> <span class="mono small dim">{{short .DeploymentID 8}}</span></td>
+    <td>{{$t.Text (deploymentStateText .State)}}</td>
+    <td>{{.OpenedBatch}} / {{.TotalBatches}}</td>
+    <td class="small dim">{{.CreatedAt.Local.Format "2006-01-02 15:04"}}</td>
+  </tr>{{end}}</tbody>
+</table>
+</div>
+{{end}}
