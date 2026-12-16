@@ -39,7 +39,7 @@ func TestFleetHealthCLIReadsTheSameChecksAsTheDashboard(t *testing.T) {
 		"HTTP operator API; Hub evaluation time ",
 		"Evidence that stopped arriving (last 6 hours, machines with at least 10 records): none found. This check lists problems only, so this does not mean the evidence is healthy.",
 		"More than one Agent on a machine (last 24 hours, overlapping at least 5 minutes): none found.",
-		": 1 events.", "AT", "KIND", "DETAIL", `"previous run was alive 3m ago"`,
+		": 1 event.", "AT", "KIND", "DETAIL", `"previous run was alive 3m ago"`,
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("text output missing %q:\n%s", want, out.String())
@@ -103,7 +103,7 @@ func TestFleetHealthCLIWritesFindingsAndACutHubLog(t *testing.T) {
 	}
 	for _, want := range []string{
 		"machines with at least 10 records): 1 found.", "observations.observation_age_seconds", "24",
-		"overlapping at least 5 minutes): 1 found.", "AT_ONCE", "STILL_HAPPENING", "1 hours", "true",
+		"overlapping at least 5 minutes): 1 found.", "AT_ONCE", "STILL_HAPPENING", "1 hour", "true",
 		"205 events, showing the newest 200.",
 	} {
 		if !strings.Contains(out.String(), want) {

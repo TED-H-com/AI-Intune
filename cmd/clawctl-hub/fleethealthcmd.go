@@ -166,7 +166,7 @@ func writeFleetHubEvents(out io.Writer, section operator.FleetHubEventSection) e
 			return err
 		}
 	default:
-		if _, err := fmt.Fprintf(out, "%d events.\n", section.Total); err != nil {
+		if _, err := fmt.Fprintf(out, "%s.\n", fleetHealthCount(int64(section.Total), "event")); err != nil {
 			return err
 		}
 	}
@@ -185,13 +185,21 @@ func writeFleetHubEvents(out io.Writer, section operator.FleetHubEventSection) e
 
 // fleetHealthSpan writes a whole number of hours or minutes in words and any
 // other length as Go writes a duration.
+// fleetHealthCount writes "1 event" or "2 events".
+func fleetHealthCount(n int64, noun string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", noun)
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
 func fleetHealthSpan(seconds int64) string {
 	d := time.Duration(seconds) * time.Second
 	switch {
 	case d >= time.Hour && d%time.Hour == 0:
-		return fmt.Sprintf("%d hours", d/time.Hour)
+		return fleetHealthCount(int64(d/time.Hour), "hour")
 	case d >= time.Minute && d%time.Minute == 0:
-		return fmt.Sprintf("%d minutes", d/time.Minute)
+		return fleetHealthCount(int64(d/time.Minute), "minute")
 	default:
 		return d.String()
 	}
