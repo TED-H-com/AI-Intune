@@ -31,6 +31,22 @@ func (p *scriptProcess) Wait() error                 { return p.cmd.Wait() }
 func (p *scriptProcess) Kill() {
 	p.once.Do(func() { _ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL); p.Close() })
 }
+
+// writeExecutable writes a script the test then runs by name. A child shell
+// writes it, so this process never holds the file open for writing: a fork
+// from another goroutine, such as a session an earlier test left starting,
+// would carry that descriptor into its child until the child execs, and
+// running the script meanwhile fails with "text file busy".
+func writeExecutable(t *testing.T, path, body string) {
+	t.Helper()
+	cmd := exec.Command("/bin/sh", "-c", `cat > "$1" && chmod 700 "$1"`, "sh", path)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd.Stdin = strings.NewReader(body)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("write %s: %v: %s", path, err, out)
+	}
+}
+
 func scriptLauncher(t *testing.T, script string) Launcher {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-cli")
@@ -62,14 +78,16 @@ func awaitUpdate(t *testing.T, ch <-chan model.SigninUpdate, state string) model
 	// too short for a loaded CI runner starting a shell under a PTY.
 	deadline := time.NewTimer(15 * time.Second)
 	defer deadline.Stop()
+	var seen []string
 	for {
 		select {
 		case u := <-ch:
 			if u.State == state {
 				return u
 			}
+			seen = append(seen, u.State+"/"+u.Reason)
 		case <-deadline.C:
-			t.Fatal("no update", state)
+			t.Fatalf("no update %s; saw %v", state, seen)
 			return model.SigninUpdate{}
 		}
 	}
@@ -166,13 +184,7 @@ read code
 [ "$code" = fixture-code ]
 `
 	for name, body := range map[string]string{"systemd-run": script, "systemctl": "#!/bin/sh\nexit 0\n"} {
-		path := filepath.Join(bin, name)
-		if err := os.WriteFile(path, []byte(body), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(path, 0700); err != nil {
-			t.Fatal(err)
-		}
+		writeExecutable(t, filepath.Join(bin, name), body)
 	}
 	ch := make(chan model.SigninUpdate, 10)
 	r := NewRunner(t.TempDir(), nil, func(u model.SigninUpdate) { ch <- u }, nil)
