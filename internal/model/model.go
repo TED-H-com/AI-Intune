@@ -133,6 +133,10 @@ type Checkin struct {
 	// (see package_removal.go). Omission means unsupported; the Hub sends no
 	// removal job to such an Agent and says the Agent is too old.
 	PackageRemovalV1 bool `json:"package_removal_v1,omitempty"`
+	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
+	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
+	// the Hub sends no such job to an older Agent.
+	CollectDiagnosticsV1 bool `json:"collect_diagnostics_v1,omitempty"`
 
 	// 本機狀態檔的年齡。心跳成功但這個一直變大 = Agent 在線但沒在觀測。
 	ObservationAgeSeconds *int64 `json:"observation_age_seconds,omitempty"`

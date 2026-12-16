@@ -512,6 +512,8 @@ func runAgent() {
 
 	closeErrorLog := setupAgentErrorLog(cfg)
 	defer closeErrorLog()
+	// Keep this process's newest log lines for a collect-diagnostics job.
+	log.SetOutput(io.MultiWriter(log.Writer(), agentRecentLog))
 
 	if err := configureHTTPClient(httpClient, cfg.ProxyURL); err != nil {
 		log.Fatal(err)
@@ -741,6 +743,7 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 		checkin.DiskTimers = observeDiskTimers(time.Now().UTC())
 	}
 	checkin.DeviceSyncV1 = true
+	checkin.CollectDiagnosticsV1 = true
 	checkin.ScriptV1 = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Geteuid() != 0
 	checkin.MaintenanceDiskCleanV1 = true
 	checkin.PackageRemovalV1 = packageRemovalAdvertised(runtime.GOOS)

@@ -125,6 +125,7 @@ var auditActionIDs = map[string]string{
 	"package-removal":                  "history.audit.action.package_removal",
 	"diagnostic-noop":                  "history.audit.action.diagnostic_noop",
 	"device-sync":                      "history.audit.action.device_sync",
+	"collect-diagnostics":              "history.audit.action.collect_diagnostics",
 	"tailnet-peer-ignore":              "history.audit.action.tailnet_peer_ignore",
 	"retention-prune":                  "history.audit.action.retention_prune",
 	"restore-drill":                    "history.audit.action.restore_drill",

@@ -24,7 +24,7 @@ func TestWindowsJobTypeGate(t *testing.T) {
 			}
 		}
 	}
-	for _, raw := range []string{`{"kind":"noop"}`, model.DeviceSyncSpecJSON} {
+	for _, raw := range []string{`{"kind":"noop"}`, model.DeviceSyncSpecJSON, model.CollectDiagnosticsSpecJSON} {
 		if !windowsJobAllowed(raw) {
 			t.Errorf("portable job rejected: %s", raw)
 		}

@@ -106,6 +106,7 @@ const (
 	AuditMachineNotes              AuditAction = "machine-notes"
 	AuditDiagnosticNoop            AuditAction = "diagnostic-noop"
 	AuditDeviceSync                AuditAction = "device-sync"
+	AuditCollectDiagnostics        AuditAction = "collect-diagnostics"
 	AuditTailnetPeerIgnore         AuditAction = "tailnet-peer-ignore"
 	AuditRetentionPrune            AuditAction = "retention-prune"
 	AuditRestoreDrill              AuditAction = "restore-drill"

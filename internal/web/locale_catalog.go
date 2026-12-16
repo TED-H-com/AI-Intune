@@ -1076,6 +1076,7 @@ var messages = map[string]message{
 	"history.audit.action.package_removal":                  {"Remove an app from a device", "從裝置移除應用程式"},
 	"history.audit.action.diagnostic_noop":                  {"Run diagnostic job", "執行診斷工作"},
 	"history.audit.action.device_sync":                      {"Sync device", "同步裝置"},
+	"history.audit.action.collect_diagnostics":              {"Collect diagnostics", "收集診斷資料"},
 	"history.audit.action.tailnet_peer_ignore":              {"Ignore or restore Tailnet peer", "忽略或取消忽略 Tailnet 節點"},
 	"history.audit.action.retention_prune":                  {"Prune retained data", "清除過期資料"},
 	"history.audit.action.restore_drill":                    {"Record restore drill", "記錄還原演練"},
