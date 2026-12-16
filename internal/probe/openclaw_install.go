@@ -156,6 +156,14 @@ func discoverInstall(ctx context.Context, deps installDeps) *model.OpenClawInsta
 	if v := strings.TrimSpace(props["DropInPaths"]); v != "" && v != "(none)" {
 		i.DropInPaths = strings.Fields(v)
 	}
+	if !i.UnitManaged {
+		if own, err := readOpenClawOwnStart(deps, i.UnitPath, i.DropInPaths); err != nil {
+			i.OwnReason = err.Error()
+		} else {
+			i.OwnExecStart, i.OwnNodePath, i.OwnRunningDir, i.OwnVersion =
+				own.ExecStart, own.NodePath, own.RunningDir, own.Version
+		}
+	}
 	i.KillMode = props["KillMode"]
 	if n, err := strconv.Atoi(props["NRestarts"]); err == nil && props["NRestarts"] != "" {
 		i.NRestarts = &n
