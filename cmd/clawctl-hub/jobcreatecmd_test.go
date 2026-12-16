@@ -284,12 +284,115 @@ func TestJobCreateCLIDeviceSyncNamesTheBlockerForAnOldAgent(t *testing.T) {
 	}
 }
 
+func TestJobCreateCLICollectsDiagnosticsOverHTTPWithTheDefaultTimeout(t *testing.T) {
+	f := observedOperatorFixture(t)
+	recordCollectDiagnosticsCheckin(t, f, true)
+	var mu sync.Mutex
+	var calls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		// A collect diagnostics replay binds the original request's audit provenance,
+		// which in production is the operator's host without a port. Each CLI
+		// run opens a new connection, so pin the host a real operator keeps.
+		r.RemoteAddr = "100.64.0.7:41234"
+		f.mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	base, deps := machineHTTPTestDeps(t, server)
+	deps.validateDirectPath = func(string) error {
+		t.Fatal("HTTP job create inspected direct DB")
+		return nil
+	}
+
+	var previewOut, errOut bytes.Buffer
+	if err := runJobCreateCommandWithDeps(t.Context(), []string{
+		"--hub-url", base, "--kind", "collect-diagnostics", "--machine", f.machine.id, "--preview",
+	}, &previewOut, &errOut, deps); err != nil {
+		t.Fatalf("preview: %v stderr=%s", err, errOut.String())
+	}
+	for _, want := range []string{"kind=collect-diagnostics", "timeout=60s", "collect_diagnostics_v1=true", "blockers=[]", "preview_digest="} {
+		if !strings.Contains(previewOut.String(), want) {
+			t.Fatalf("preview missing %q: %s", want, previewOut.String())
+		}
+	}
+	if countJobCreateRows(t, f, "jobs") != 0 {
+		t.Fatal("preview created a job")
+	}
+
+	_, digest, ok := strings.Cut(previewOut.String(), "preview_digest=")
+	if !ok {
+		t.Fatalf("no digest in %q", previewOut.String())
+	}
+	digest = strings.TrimSpace(digest)
+	args := []string{
+		"--hub-url", base, "--kind", "collect-diagnostics", "--machine", f.machine.id,
+		"--reason", "agent stopped reporting", "--confirm-name", "cnode-operator",
+		"--idempotency-key", "collect-cli-key", "--preview-digest", digest, "--json",
+	}
+	var createOut bytes.Buffer
+	if err := runJobCreateCommandWithDeps(t.Context(), args, &createOut, &errOut, deps); err != nil {
+		t.Fatalf("create: %v stderr=%s", err, errOut.String())
+	}
+	var created operatorclient.CollectDiagnosticsResponse
+	if err := json.Unmarshal(createOut.Bytes(), &created); err != nil || created.Replayed || created.JobID == "" ||
+		created.Kind != model.CollectDiagnosticsJobKind || created.ExecutionTimeoutSeconds != model.CollectDiagnosticsDefaultTimeoutSeconds {
+		t.Fatalf("created=%+v err=%v body=%s", created, err, createOut.String())
+	}
+	var replayOut bytes.Buffer
+	if err := runJobCreateCommandWithDeps(t.Context(), args, &replayOut, &errOut, deps); err != nil {
+		t.Fatalf("replay: %v stderr=%s", err, errOut.String())
+	}
+	var replayed operatorclient.CollectDiagnosticsResponse
+	if err := json.Unmarshal(replayOut.Bytes(), &replayed); err != nil || !replayed.Replayed || replayed.JobID != created.JobID {
+		t.Fatalf("replayed=%+v err=%v body=%s", replayed, err, replayOut.String())
+	}
+	if countJobCreateRows(t, f, "jobs") != 1 {
+		t.Fatal("replay duplicated the job")
+	}
+	mu.Lock()
+	gotCalls := append([]string(nil), calls...)
+	mu.Unlock()
+	basePath := "/v1/operator/machines/" + f.machine.id
+	want := []string{
+		http.MethodPost + " " + basePath + "/collect-diagnostics-preview",
+		http.MethodPost + " " + basePath + "/collect-diagnostics-jobs",
+		http.MethodPost + " " + basePath + "/collect-diagnostics-jobs",
+	}
+	if strings.Join(gotCalls, "|") != strings.Join(want, "|") {
+		t.Fatalf("calls=%v want=%v", gotCalls, want)
+	}
+}
+
+func TestJobCreateCLICollectDiagnosticsNamesTheBlockerForAnOldAgent(t *testing.T) {
+	f := observedOperatorFixture(t)
+	recordCollectDiagnosticsCheckin(t, f, false)
+	server := httptest.NewServer(f.mux)
+	t.Cleanup(server.Close)
+	base, deps := machineHTTPTestDeps(t, server)
+	var out, errOut bytes.Buffer
+	err := runJobCreateCommandWithDeps(t.Context(), []string{
+		"--hub-url", base, "--kind", "collect-diagnostics", "--machine", f.machine.id,
+		"--reason", "agent stopped reporting", "--confirm-name", "cnode-operator",
+	}, &out, &errOut, deps)
+	if err == nil {
+		t.Fatalf("an Agent that cannot collect diagnostics got a job: %s", out.String())
+	}
+	if !strings.Contains(errOut.String(), "blockers=[diagnostics_capability_unconfirmed]") {
+		t.Fatalf("preview did not name the blocker: err=%v stderr=%s", err, errOut.String())
+	}
+	if countJobCreateRows(t, f, "jobs") != 0 {
+		t.Fatal("a refused diagnostics request created a job")
+	}
+}
+
 func TestJobCreateCLIRefusesAnUnknownKind(t *testing.T) {
 	var out, errOut bytes.Buffer
 	err := runJobCreateCommandWithDeps(t.Context(), []string{
 		"--hub-url", "http://127.0.0.1:1", "--kind", "reboot", "--machine", "m", "--preview",
 	}, &out, &errOut, productionMachineCommandDeps())
-	if err == nil || !strings.Contains(err.Error(), "--kind accepts noop or device-sync") {
+	if err == nil || !strings.Contains(err.Error(), "--kind accepts noop, device-sync or collect-diagnostics") {
 		t.Fatalf("err=%v", err)
 	}
 }

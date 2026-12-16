@@ -56,6 +56,7 @@ var consolePlaces = map[string]consolePlace{
 	"GET /settings/tailnet":           {workloadEndpointSecurity, ""},
 	"GET /jobs":                       {workloadAgents, "nav.overview"},
 	"GET /jobs/{id}":                  {workloadAgents, "nav.overview"},
+	"GET /jobs/{id}/diagnostics":      {workloadAgents, "nav.diagnostics_bundle"},
 	"GET /reports":                    {workloadReports, "nav.reports_overview"},
 	"GET /checks":                     {workloadReports, "nav.checks"},
 	"GET /reports/changes":            {workloadReports, "nav.changes"},
@@ -383,6 +384,11 @@ func navigationWalkServer(t *testing.T) (*Server, map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	diagnosticsMachine := diagnosticsCapableMachine(t, st, "walk-diagnostics")
+	diagnostics, _ := createWebCollectDiagnostics(t, s, diagnosticsMachine, "walk-diagnostics")
+	if diagnostics.StatusCode != http.StatusSeeOther {
+		t.Fatalf("collect diagnostics=%d", diagnostics.StatusCode)
+	}
 	return s, map[string]string{
 		"GET /machines/{id}":                          "/machines/" + machine,
 		"GET /machines/{id}/disk":                     "/machines/" + machine + "/disk",
@@ -391,6 +397,7 @@ func navigationWalkServer(t *testing.T) (*Server, map[string]string) {
 		"GET /machines/{id}/data":                     "/machines/" + machine + "/data",
 		"GET /disk-reports/{id}":                      "/disk-reports/walk-report",
 		"GET /jobs/{id}":                              "/jobs/" + job,
+		"GET /jobs/{id}/diagnostics":                  diagnostics.Header.Get("Location"),
 		"GET /deployments/{id}":                       "/deployments/" + deployments[0].DeploymentID,
 		"GET /apps/artifacts/{id}":                    "/apps/artifacts/" + digest,
 		"GET /apps/artifact-fetches/{id}":             "/apps/artifact-fetches/" + fetch.Operation.OperationID,

@@ -2209,6 +2209,157 @@
         ],
         "type": "object"
       },
+      "DiagnosticsAgent": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "go_version": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "runs_as_root": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "os",
+          "arch",
+          "go_version",
+          "started_at",
+          "runs_as_root"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsBundle": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/DiagnosticsAgent"
+          },
+          "collected_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "$ref": "#/components/schemas/DiagnosticsHost"
+          },
+          "journal": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsJournalEntry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "journal_omitted": {
+            "type": "integer"
+          },
+          "recent_log": {
+            "$ref": "#/components/schemas/DiagnosticsRecentLog"
+          },
+          "schema_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "collected_at",
+          "agent",
+          "host",
+          "journal",
+          "journal_omitted",
+          "recent_log"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsHost": {
+        "properties": {
+          "last_observation_age_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "root_disk_free_bytes": {
+            "type": "integer"
+          },
+          "root_disk_total_bytes": {
+            "type": "integer"
+          },
+          "uptime_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "uptime_seconds",
+          "root_disk_free_bytes",
+          "root_disk_total_bytes",
+          "last_observation_age_seconds"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsJournalEntry": {
+        "properties": {
+          "max_applied": {
+            "type": "integer"
+          },
+          "max_seen": {
+            "type": "integer"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "resource_kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_kind",
+          "resource_id",
+          "max_seen",
+          "max_applied"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsRecentLog": {
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "omitted_lines": {
+            "type": "integer"
+          },
+          "redacted_lines": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines",
+          "omitted_lines",
+          "redacted_lines"
+        ],
+        "type": "object"
+      },
       "DiskActionPreview": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -3527,6 +3678,52 @@
           "desired",
           "events",
           "verifications"
+        ],
+        "type": "object"
+      },
+      "JobDiagnosticsResult": {
+        "properties": {
+          "bundle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticsBundle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "received": {
+            "type": "boolean"
+          },
+          "received_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "machine_id",
+          "display_name",
+          "state",
+          "received",
+          "received_at",
+          "bundle"
         ],
         "type": "object"
       },
@@ -7229,6 +7426,262 @@
         },
         "required": [
           "operation",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "OperatorCollectDiagnosticsPreviewResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "active_job_count": {
+            "type": "integer"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "changes_machine_configuration": {
+            "type": "boolean"
+          },
+          "collect_diagnostics_v1": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "creates_desired_state": {
+            "type": "boolean"
+          },
+          "creates_job": {
+            "type": "boolean"
+          },
+          "current_resource_revision": {
+            "type": "integer"
+          },
+          "delivery_requires_jobs_enabled": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "execution_timeout_seconds": {
+            "type": "integer"
+          },
+          "jobs_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latest_checkin_received_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_checkin_sent_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifecycle_revision": {
+            "type": "integer"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "planned_revision": {
+            "type": "integer"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "previewed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "resource_kind": {
+            "type": "string"
+          },
+          "spec_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "lifecycle_revision",
+          "previewed_at",
+          "kind",
+          "resource_kind",
+          "resource_id",
+          "spec_digest",
+          "execution_timeout_seconds",
+          "changes_machine_configuration",
+          "creates_desired_state",
+          "creates_job",
+          "delivery_requires_jobs_enabled",
+          "jobs_enabled",
+          "collect_diagnostics_v1",
+          "latest_checkin_sent_at",
+          "latest_checkin_received_at",
+          "active_job_count",
+          "current_resource_revision",
+          "planned_revision",
+          "blockers",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "OperatorCollectDiagnosticsResult": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "active_job_count": {
+            "type": "integer"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "changes_machine_configuration": {
+            "type": "boolean"
+          },
+          "collect_diagnostics_v1": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "creates_desired_state": {
+            "type": "boolean"
+          },
+          "creates_job": {
+            "type": "boolean"
+          },
+          "current_resource_revision": {
+            "type": "integer"
+          },
+          "delivery_requires_jobs_enabled": {
+            "type": "boolean"
+          },
+          "desired_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "execution_timeout_seconds": {
+            "type": "integer"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "jobs_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latest_checkin_received_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_checkin_sent_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifecycle_revision": {
+            "type": "integer"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "planned_revision": {
+            "type": "integer"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "resource_kind": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "spec_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "created_by",
+          "desired_id",
+          "job_id",
+          "revision",
+          "created_at",
+          "lifecycle_revision",
+          "kind",
+          "resource_kind",
+          "resource_id",
+          "spec_digest",
+          "execution_timeout_seconds",
+          "changes_machine_configuration",
+          "creates_desired_state",
+          "creates_job",
+          "delivery_requires_jobs_enabled",
+          "jobs_enabled",
+          "collect_diagnostics_v1",
+          "latest_checkin_sent_at",
+          "latest_checkin_received_at",
+          "active_job_count",
+          "current_resource_revision",
+          "planned_revision",
+          "blockers",
+          "preview_digest",
           "replayed"
         ],
         "type": "object"
@@ -17448,6 +17901,50 @@
         "x-clawctl-service-token": "allowed"
       }
     },
+    "/v1/operator/jobs/{id}/diagnostics": {
+      "get": {
+        "operationId": "getDiagnosticsBundleJobCollected",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDiagnosticsResult"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Get the diagnostics bundle a job collected",
+        "tags": [
+          "jobs"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
     "/v1/operator/jobs/{id}/evidence": {
       "get": {
         "operationId": "getJobEvidence",
@@ -18474,6 +18971,166 @@
           "machines"
         ],
         "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/collect-diagnostics-jobs": {
+      "post": {
+        "operationId": "askDeviceForRedactedDiagnosticsBundle",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm_display_name": {
+                    "type": "string"
+                  },
+                  "execution_timeout_seconds": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorCollectDiagnosticsResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorCollectDiagnosticsResult"
+                }
+              }
+            },
+            "description": "Applied.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Ask a device for a redacted diagnostics bundle",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/machines/{id}/collect-diagnostics-preview": {
+      "post": {
+        "operationId": "previewCollectDiagnosticsJob",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "execution_timeout_seconds": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorCollectDiagnosticsPreviewResult"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview a collect diagnostics job",
+        "tags": [
+          "machines"
+        ],
+        "x-clawctl-permission": "operate",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "not-allowed"
       }

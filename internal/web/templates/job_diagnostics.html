@@ -1,0 +1,45 @@
+{{define "job_diagnostics.html"}}{{template "head" .}}
+{{$v := .JobDiagnostics}}
+<div class="page-heading"><div>
+  <h1>{{.Locale.T "jobs.collect_diagnostics.heading" $v.DisplayName}}</h1>
+  <p><a href="/machines/{{$v.MachineID}}">{{$v.DisplayName}}</a> · <a href="/jobs/{{$v.JobID}}" class="mono">{{$v.JobID}}</a> · <span class="{{jobStateClass $v.State}}">{{.Locale.Text (jobStateText $v.State)}}</span></p>
+</div></div>
+
+{{if not $v.Received}}
+<div class="caveat"><p>{{.Locale.T "jobs.collect_diagnostics.waiting"}}</p></div>
+{{else}}
+<p class="small dim">{{.Locale.T "jobs.collect_diagnostics.redacted"}}</p>
+<div class="panel">
+<table><tbody>
+  <tr><th class="col-220">{{.Locale.T "jobs.collect_diagnostics.received_at"}}</th><td>{{$v.ReceivedAt}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.collected_at"}}</th><td>{{$v.CollectedAt}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.agent_version"}}</th><td class="mono">{{$v.Agent.Version}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.platform"}}</th><td class="mono">{{$v.Agent.OS}}/{{$v.Agent.Arch}} · {{$v.Agent.GoVersion}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.agent_started"}}</th><td>{{$v.AgentStartedAt}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.runs_as_root"}}</th><td>{{if $v.Agent.RunsAsRoot}}{{.Locale.T "jobs.yes"}}{{else}}{{.Locale.T "jobs.no"}}{{end}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.uptime"}}</th><td>{{.Locale.Text $v.Uptime}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.disk"}}</th><td>{{.Locale.T "jobs.collect_diagnostics.disk_value" $v.DiskFree $v.DiskTotal}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.collect_diagnostics.observation_age"}}</th><td>{{.Locale.Text $v.LastObservationAge}}</td></tr>
+</tbody></table>
+</div>
+
+<h2>{{.Locale.T "jobs.collect_diagnostics.journal"}}</h2>
+<div class="panel">
+{{if $v.Journal}}
+<table><thead><tr><th>{{.Locale.T "jobs.detail.resource"}}</th><th>{{.Locale.T "jobs.collect_diagnostics.journal.seen"}}</th><th>{{.Locale.T "jobs.collect_diagnostics.journal.applied"}}</th></tr></thead><tbody>
+{{range $v.Journal}}<tr><td class="mono">{{.ResourceKind}}/{{.ResourceID}}</td><td>{{.MaxSeen}}</td><td>{{.MaxApplied}}</td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="dim">{{.Locale.T "jobs.collect_diagnostics.journal.empty"}}</p>{{end}}
+{{if $v.JournalOmitted}}<p class="small dim">{{.Locale.T "jobs.collect_diagnostics.journal.omitted" $v.JournalOmitted}}</p>{{end}}
+</div>
+
+<h2>{{.Locale.T "jobs.collect_diagnostics.log"}}</h2>
+<div class="panel">
+<p class="small dim">{{.Locale.T "jobs.collect_diagnostics.log.counts" (len $v.Lines) $v.OmittedLines $v.RedactedLines}}</p>
+{{if $v.Lines}}<pre class="mono">{{range $v.Lines}}{{.}}
+{{end}}</pre>{{else}}<p class="dim">{{.Locale.T "jobs.collect_diagnostics.log.empty"}}</p>{{end}}
+</div>
+{{end}}
+
+<p><a href="/jobs/{{$v.JobID}}">{{.Locale.T "jobs.collect_diagnostics.back"}}</a></p>
+{{template "foot" .}}{{end}}

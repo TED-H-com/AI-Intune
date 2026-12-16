@@ -31,6 +31,7 @@ func init() {
 	funcs["assignmentStateText"] = assignmentStateText
 	funcs["independentVerdictText"] = independentVerdictText
 	funcs["jobIsDiagnosticNoop"] = jobIsDiagnosticNoop
+	funcs["jobIsCollectDiagnostics"] = jobIsCollectDiagnostics
 }
 
 // diagnosticNoopDigest is the digest a diagnostic job pins. Its spec names no
@@ -43,6 +44,14 @@ func jobIsDiagnosticNoop(job operator.JobSummary) bool {
 	return job.ResourceKind == store.OperatorDiagnosticNoopResourceKind &&
 		job.ResourceID == store.OperatorDiagnosticNoopResourceID &&
 		job.ArtifactDigest != nil && *job.ArtifactDigest == diagnosticNoopDigest
+}
+
+// jobIsCollectDiagnostics reports a collect diagnostics job, whose page
+// links to the bundle it sent. Only that fixed action files work under this
+// resource; the bundle page itself checks the spec and digest again.
+func jobIsCollectDiagnostics(job operator.JobSummary) bool {
+	return job.ResourceKind == model.CollectDiagnosticsResourceKind &&
+		job.ResourceID == model.CollectDiagnosticsResourceID
 }
 
 // jobStateLabelIDs names the catalog label of every job state. The state

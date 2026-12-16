@@ -42,7 +42,9 @@ func TestMachineActionsCLIPrintsWhatIsAvailableAndWhatIsBlocked(t *testing.T) {
 		"Revoke enrollment ticket: This device has no unused enrollment ticket.",
 		"Sync device data: This device's agent has not said it can sync on request.  Next step: " +
 			operator.MachineActionBlockerNextStep(operator.MachineActionBlockerDeviceSyncUnsupported),
-		"7 available, 3 blocked.",
+		"Collect diagnostics: This device's agent has not said it can collect diagnostics.  Next step: " +
+			operator.MachineActionBlockerNextStep(operator.MachineActionBlockerDiagnosticsUnsupported),
+		"7 available, 4 blocked.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("輸出少了 %q：\n%s", want, text)
@@ -122,7 +124,7 @@ func TestMachineActionsCLIJSONIsTheOperatorCatalogue(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &catalogue); err != nil {
 		t.Fatalf("decode: %v body=%s", err, out.String())
 	}
-	if catalogue.MachineID != f.machine.id || len(catalogue.Actions) != 10 ||
+	if catalogue.MachineID != f.machine.id || len(catalogue.Actions) != 11 ||
 		catalogue.SchemaVersion != operator.MachineActionsSchemaVersion {
 		t.Fatalf("catalogue=%+v", catalogue)
 	}

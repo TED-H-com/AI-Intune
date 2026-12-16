@@ -160,6 +160,11 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	patterns = append(patterns, "POST /machines/{id}/device-sync-preview", "POST /machines/{id}/device-sync-jobs")
 	mux.HandleFunc("POST /machines/{id}/device-sync-preview", s.previewDeviceSync)
 	mux.HandleFunc("POST /machines/{id}/device-sync-jobs", s.applyDeviceSync)
+	patterns = append(patterns, "POST /machines/{id}/collect-diagnostics-preview",
+		"POST /machines/{id}/collect-diagnostics-jobs", "GET /jobs/{id}/diagnostics")
+	mux.HandleFunc("POST /machines/{id}/collect-diagnostics-preview", s.previewCollectDiagnostics)
+	mux.HandleFunc("POST /machines/{id}/collect-diagnostics-jobs", s.applyCollectDiagnostics)
+	mux.HandleFunc("GET /jobs/{id}/diagnostics", s.jobDiagnostics)
 	patterns = append(patterns, s.agentCredentialRoutes(mux)...)
 	return append(patterns, s.packageRemovalRoutes(mux)...)
 }
@@ -1236,8 +1241,12 @@ var operatorRefusalTexts = map[string]localizedText{
 		model.DeviceSyncMinTimeoutSeconds, model.DeviceSyncMaxTimeoutSeconds),
 	store.OperatorCodeDeviceSyncPreviewStale:          localized("action.refusal.preview_stale"),
 	store.OperatorCodeDeviceSyncCapabilityUnconfirmed: localized("machine.device_sync.blocker.capability"),
-	store.OperatorCodeAgentExecutionUnknown:           localized("jobs.diagnostics.blocker.execution_unknown"),
-	store.OperatorCodeAgentExecutionDisabled:          localized("jobs.diagnostics.blocker.execution_disabled"),
+	store.OperatorCodeBadCollectDiagnosticsTimeout: localized("jobs.diagnostics.refusal.timeout_range",
+		model.CollectDiagnosticsMinTimeoutSeconds, model.CollectDiagnosticsMaxTimeoutSeconds),
+	store.OperatorCodeCollectDiagnosticsPreviewStale:          localized("action.refusal.preview_stale"),
+	store.OperatorCodeCollectDiagnosticsCapabilityUnconfirmed: localized("machine.collect_diagnostics.blocker.capability"),
+	store.OperatorCodeAgentExecutionUnknown:                   localized("jobs.diagnostics.blocker.execution_unknown"),
+	store.OperatorCodeAgentExecutionDisabled:                  localized("jobs.diagnostics.blocker.execution_disabled"),
 
 	"MACHINE_MONITOR_ONLY":                                 localized("flows.refusal.monitor_only"),
 	store.OperatorCodeMachineRetired:                       localized("flows.refusal.machine_retired"),

@@ -112,6 +112,10 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		cli: []string{"job", "create", "--kind", "device-sync", "--machine", "{machine}", "--preview"}},
 	"POST /v1/operator/machines/{id}/device-sync-jobs": {console: []string{"POST /machines/{id}/device-sync-jobs"},
 		cli: []string{"job", "create", "--kind", "device-sync", "--machine", "{machine}", "--reason", "parity", "--confirm-name", "{name}"}},
+	"POST /v1/operator/machines/{id}/collect-diagnostics-preview": {console: []string{"POST /machines/{id}/collect-diagnostics-preview"},
+		cli: []string{"job", "create", "--kind", "collect-diagnostics", "--machine", "{machine}", "--preview"}},
+	"POST /v1/operator/machines/{id}/collect-diagnostics-jobs": {console: []string{"POST /machines/{id}/collect-diagnostics-jobs"},
+		cli: []string{"job", "create", "--kind", "collect-diagnostics", "--machine", "{machine}", "--reason", "parity", "--confirm-name", "{name}"}},
 	"GET /v1/operator/machines/{id}/enrollment-token": {console: []string{"GET /machines/{id}"},
 		gap: "clawctl-hub enroll-token revoke --preview reads the fuller revocation preview instead"},
 	"POST /v1/operator/machines/{id}/enrollment-token/revocation-preview": {console: []string{"POST /machines/{id}/revoke-token/preview"},
@@ -141,12 +145,13 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		gap: "no clawctl-hub command lists join requests yet; automation uses clawctl-operator"},
 
 	// Jobs and supervision
-	"GET /v1/operator/jobs":               {console: []string{"GET /jobs"}, cli: []string{"job", "list"}},
-	"GET /v1/operator/jobs/{id}":          {console: []string{"GET /jobs/{id}"}, cli: []string{"job", "show", "{job}"}},
-	"GET /v1/operator/jobs/{id}/evidence": {console: []string{"GET /jobs/{id}"}, cli: []string{"job", "evidence", "{job}"}},
-	"GET /v1/operator/jobs-summary":       {gap: gapSupervision},
-	"GET /v1/operator/approvals-summary":  {gap: gapSupervision},
-	"GET /v1/operator/hub-status":         {gap: gapSupervision},
+	"GET /v1/operator/jobs":                  {console: []string{"GET /jobs"}, cli: []string{"job", "list"}},
+	"GET /v1/operator/jobs/{id}":             {console: []string{"GET /jobs/{id}"}, cli: []string{"job", "show", "{job}"}},
+	"GET /v1/operator/jobs/{id}/evidence":    {console: []string{"GET /jobs/{id}"}, cli: []string{"job", "evidence", "{job}"}},
+	"GET /v1/operator/jobs/{id}/diagnostics": {console: []string{"GET /jobs/{id}/diagnostics"}, cli: []string{"job", "diagnostics", "{job}"}},
+	"GET /v1/operator/jobs-summary":          {gap: gapSupervision},
+	"GET /v1/operator/approvals-summary":     {gap: gapSupervision},
+	"GET /v1/operator/hub-status":            {gap: gapSupervision},
 	"GET /v1/operator/loops": {console: []string{"GET /attention/loops"},
 		gap: "no clawctl-hub command lists loop episodes yet; automation uses clawctl-operator"},
 
@@ -432,7 +437,7 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		switch second {
 		case "create":
 			return runJobCreateCommand, argv[2:], nil
-		case "list", "show", "evidence":
+		case "list", "show", "evidence", "diagnostics":
 			return runJobReadCommand, argv[1:], nil
 		}
 	case "deployment":
@@ -469,7 +474,7 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
 		SchemaVersion: model.SchemaVersion, SentAt: jobsTestNow, AgentVersion: "test",
 		BootID: "boot-parity", AgentSeq: 1, AgentStartedAt: jobsTestNow.Add(-time.Hour), JobsEnabled: &enabled,
-		DeviceSyncV1: true,
+		DeviceSyncV1: true, CollectDiagnosticsV1: true,
 	}, jobsTestNow); err != nil {
 		t.Fatal(err)
 	}
