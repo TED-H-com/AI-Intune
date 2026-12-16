@@ -123,6 +123,8 @@ var legacyText = map[string]string{
 	"deployment channel must be canary or stable.":                                             "deployment channel 只接受 canary 或 stable",
 	// Already English then; only its separator was fullwidth.
 	deploymentContinueRefusedDetail: deploymentContinueRefusedDetail,
+	// Written in English from the start; it has no earlier form.
+	deploymentNotRunningDetail: deploymentNotRunningDetail,
 
 	// Machine profile assignment.
 	"The machine, profile or execution plan is invalid.":                                                          "machine、profile 或 execution plan 不合法",

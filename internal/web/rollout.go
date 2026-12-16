@@ -65,10 +65,22 @@ type deploymentPage struct {
 	Independent      deploymentIndependentSummary
 	Continue         deploymentActionEligibility
 	SkipFailedBatch  deploymentActionEligibility
-	Retry            deploymentActionEligibility
-	Abandon          deploymentActionEligibility
-	Rollout          rollout.CanaryAssessment
-	CanaryReason     localizedText
+	Pause            deploymentActionEligibility
+	// OperatorPause is set when a person paused the deployment; Continue then
+	// reads as Resume and the page shows their reason.
+	OperatorPause *deploymentOperatorPause
+	Retry         deploymentActionEligibility
+	Abandon       deploymentActionEligibility
+	Rollout       rollout.CanaryAssessment
+	CanaryReason  localizedText
+}
+
+// deploymentOperatorPause is a person's pause of a deployment: the batch it
+// stopped after, when, and the reason they gave.
+type deploymentOperatorPause struct {
+	AfterBatch int
+	PausedAt   string
+	Reason     string
 }
 
 // deploymentSilentFailure is one canary silent failure row. Reason is the
@@ -324,6 +336,13 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 	dp.CanaryReason = canaryReasonText(dp.Rollout, detail.Item.PauseAfterCanary)
 	dp.Continue = deploymentActionView("continue", detail.Actions.Continue)
 	dp.SkipFailedBatch = deploymentActionView("skip_failed_batch", detail.Actions.SkipFailedBatch)
+	dp.Pause = deploymentActionView("pause", detail.Actions.Pause)
+	if pause := detail.Item.BoundaryPause; pause != nil && pause.Kind == store.DeploymentPauseOperator && pause.Reason != nil {
+		dp.OperatorPause = &deploymentOperatorPause{
+			AfterBatch: pause.OpenedBatch, Reason: *pause.Reason,
+			PausedAt: pause.PausedAt.Local().Format("2006-01-02 15:04"),
+		}
+	}
 	dp.Retry = deploymentActionView("retry", detail.Actions.Retry)
 	dp.Abandon = deploymentActionView("abandon", detail.Actions.Abandon)
 	s.render(w, r, "deployment.html", page{
@@ -430,7 +449,7 @@ type deploymentActionReason struct {
 func (r deploymentActionReason) render(locale navigationLocale) (string, error) {
 	e := r.eligibility
 	switch r.action {
-	case "continue", "retry", "abandon", "skip_failed_batch":
+	case "continue", "retry", "abandon", "skip_failed_batch", "pause":
 	default:
 		return "", nil
 	}
@@ -447,6 +466,8 @@ func (r deploymentActionReason) render(locale navigationLocale) (string, error) 
 			return locale.text("deployment.impact.retry", e.AffectedTargets)
 		case "abandon":
 			return locale.text("deployment.impact.abandon", e.AffectedTargets)
+		case "pause":
+			return locale.text("deployment.impact.pause", e.AffectedTargets)
 		}
 	}
 	return deploymentBlockerList(e.Blockers).render(locale)
@@ -457,6 +478,7 @@ func (r deploymentActionReason) render(locale navigationLocale) (string, error) 
 // share a label here.
 var deploymentBlockerIDs = map[string]string{
 	"deployment_not_paused":               "deployment.blocker.state",
+	"deployment_not_running":              "deployment.blocker.not_running",
 	"deployment_not_retryable":            "deployment.blocker.state",
 	"nonterminal_jobs":                    "deployment.blocker.nonterminal_jobs",
 	"no_terminal_failure_targets":         "deployment.blocker.no_terminal_failure_targets",

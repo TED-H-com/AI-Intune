@@ -1434,6 +1434,9 @@
           "continue": {
             "$ref": "#/components/schemas/DeploymentActionEligibility"
           },
+          "pause": {
+            "$ref": "#/components/schemas/DeploymentActionEligibility"
+          },
           "retry": {
             "$ref": "#/components/schemas/DeploymentActionEligibility"
           },
@@ -1444,6 +1447,7 @@
         "required": [
           "continue",
           "skip_failed_batch",
+          "pause",
           "retry",
           "abandon"
         ],
@@ -1532,12 +1536,19 @@
           "paused_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "opened_batch",
           "kind",
-          "paused_at"
+          "paused_at",
+          "reason"
         ],
         "type": "object"
       },
@@ -15013,6 +15024,141 @@
         "x-clawctl-permission": "operate",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "operator-admin-scope"
+      }
+    },
+    "/v1/operator/deployments/{id}/pause-preview": {
+      "post": {
+        "operationId": "previewPausingRunningDeployment",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentActionPreviewResult"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview pausing a running deployment",
+        "tags": [
+          "deployments"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/deployments/{id}/pauses": {
+      "post": {
+        "operationId": "pauseRunningDeploymentBeforeItsNextBatch",
+        "parameters": [
+          {
+            "description": "Identifier of the resource named by the path.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_control_revision": {
+                    "type": "integer"
+                  },
+                  "expected_opened_batch": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentMutationResult"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Pause a running deployment before its next batch",
+        "tags": [
+          "deployments"
+        ],
+        "x-clawctl-permission": "operate",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "not-allowed"
       }
     },
     "/v1/operator/deployments/{id}/retries": {

@@ -103,6 +103,10 @@ func (s *Server) previewDeploymentSkipFailedBatch(w http.ResponseWriter, r *http
 	s.previewDeploymentControl(w, r, "skip_failed_batch")
 }
 
+func (s *Server) previewDeploymentPause(w http.ResponseWriter, r *http.Request) {
+	s.previewDeploymentControl(w, r, "pause")
+}
+
 func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request, action string) {
 	w.Header().Set("Cache-Control", "no-store")
 	values, err := parseDeploymentWebForm(w, r, map[string]bool{"reason": true}, nil)
@@ -115,6 +119,11 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 	if action == "skip_failed_batch" && reason == "" {
 		s.renderRefusal(w, r, http.StatusBadRequest, r.PathValue("id"), "/deployments/"+r.PathValue("id"),
 			localized("deployment.refusal.skip_preview"), localized("deployment.refusal.skip_reason"))
+		return
+	}
+	if action == "pause" && reason == "" {
+		s.renderRefusal(w, r, http.StatusBadRequest, r.PathValue("id"), "/deployments/"+r.PathValue("id"),
+			localized("deployment.refusal.pause_preview"), localized("deployment.refusal.pause_reason"))
 		return
 	}
 	if len([]rune(reason)) > 500 {
@@ -133,6 +142,8 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 		preview, err = s.operator.PreviewDeploymentAbandonContext(r.Context(), operator.DeploymentAbandonPreviewRequest{DeploymentID: id}, now)
 	case "skip_failed_batch":
 		preview, err = s.operator.PreviewDeploymentSkipFailedBatchContext(r.Context(), operator.DeploymentContinuePreviewRequest{DeploymentID: id}, now)
+	case "pause":
+		preview, err = s.operator.PreviewDeploymentPauseContext(r.Context(), operator.DeploymentPausePreviewRequest{DeploymentID: id}, now)
 	default:
 		err = errors.New("invalid deployment action")
 	}
@@ -169,6 +180,9 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 		pageTitle = localized("deployment.action.skip.page")
 		review.ApplyPath = "/deployments/" + id + "/skip-failed-batch"
 		review.Title, review.Button = localized("deployment.skip.heading"), localized("deployment.skip.heading")
+	case "pause":
+		pageTitle = localized("deployment.action.pause.page")
+		review.Title, review.Button = localized("deployment.action.pause.title"), localized("deployment.action.pause.submit")
 	}
 	s.render(w, r, "deployment_action_review.html", page{
 		Title: "確認 " + action + " deployment", TitleText: pageTitle, Nav: "deployments-detail",
@@ -192,6 +206,10 @@ func (s *Server) applyDeploymentSkipFailedBatch(w http.ResponseWriter, r *http.R
 	s.applyDeploymentControl(w, r, "skip_failed_batch")
 }
 
+func (s *Server) applyDeploymentPause(w http.ResponseWriter, r *http.Request) {
+	s.applyDeploymentControl(w, r, "pause")
+}
+
 func (s *Server) applyDeploymentControl(w http.ResponseWriter, r *http.Request, action string) {
 	w.Header().Set("Cache-Control", "no-store")
 	allowed := map[string]bool{
@@ -211,6 +229,9 @@ func (s *Server) applyDeploymentControl(w http.ResponseWriter, r *http.Request, 
 		required = append(required, "confirm_channel")
 	} else if action == "retry" {
 		required = append(required, "confirm_channel", "confirm_version")
+	} else if action == "pause" {
+		// A pause has no typed confirmation: Continue undoes it.
+		required = append(required, "reason")
 	} else {
 		required = append(required, "confirm_deployment_id")
 	}
@@ -235,6 +256,11 @@ func (s *Server) applyDeploymentControl(w http.ResponseWriter, r *http.Request, 
 	if action == "skip_failed_batch" && reason == "" {
 		s.rejectDeploymentWebForm(w, r, operator.DeploymentTransportRejectionSkipFailedBatch, r.PathValue("id"),
 			refuseDeploymentForm("deployment.refusal.skip_reason"))
+		return
+	}
+	if action == "pause" && reason == "" {
+		s.rejectDeploymentWebForm(w, r, operator.DeploymentTransportRejectionPause, r.PathValue("id"),
+			refuseDeploymentForm("deployment.refusal.pause_reason"))
 		return
 	}
 	if len([]rune(reason)) > 500 {
@@ -274,6 +300,12 @@ func (s *Server) applyDeploymentControl(w http.ResponseWriter, r *http.Request, 
 			ConfirmChannel: values.Get("confirm_channel"), Reason: reason,
 			IdempotencyKey: values.Get("idempotency_key"), Actor: actor,
 		})
+	case "pause":
+		result, err = s.operator.ApplyDeploymentPauseContext(r.Context(), operator.DeploymentPauseApplyRequest{
+			DeploymentID: id, PreviewDigest: values.Get("preview_digest"),
+			ExpectedControlRevision: &expectedRevision, ExpectedOpenedBatch: &expectedOpened,
+			Reason: reason, IdempotencyKey: values.Get("idempotency_key"), Actor: actor,
+		})
 	default:
 		err = errors.New("invalid deployment action")
 	}
@@ -292,6 +324,7 @@ var deploymentActionTexts = map[string]struct{ failed, done, replayed localizedT
 	"retry":             {localized("deployment.refusal.retry"), localized("deployment.done.retry"), localized("deployment.done.retry.replayed")},
 	"abandon":           {localized("deployment.refusal.abandon"), localized("deployment.done.abandon"), localized("deployment.done.abandon.replayed")},
 	"skip_failed_batch": {localized("deployment.refusal.skip"), localized("deployment.done.skip"), localized("deployment.done.skip.replayed")},
+	"pause":             {localized("deployment.refusal.pause"), localized("deployment.done.pause"), localized("deployment.done.pause.replayed")},
 }
 
 // deploymentFormRefusal is a deployment form the Hub refused before reading
@@ -405,6 +438,8 @@ func deploymentTransportRejectionAction(action string) operator.DeploymentTransp
 		return operator.DeploymentTransportRejectionRetry
 	case "abandon":
 		return operator.DeploymentTransportRejectionAbandon
+	case "pause":
+		return operator.DeploymentTransportRejectionPause
 	default:
 		return operator.DeploymentTransportRejectionAction(action)
 	}

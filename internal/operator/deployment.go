@@ -138,6 +138,9 @@ type DeploymentBoundarySummary struct {
 	OpenedBatch int       `json:"opened_batch"`
 	Kind        string    `json:"kind"`
 	PausedAt    time.Time `json:"paused_at"`
+	// Reason is the person's reason for an operator pause. It is null for the
+	// Hub's own safety pauses, whose stored text is an internal error.
+	Reason *string `json:"reason"`
 }
 
 type DeploymentTargetSummary struct {
@@ -209,6 +212,8 @@ func DeploymentBlockerLabel(blocker string) string {
 	switch blocker {
 	case "deployment_not_paused", "deployment_not_retryable":
 		return "The deployment's current state does not allow this action"
+	case "deployment_not_running":
+		return "The deployment is not running, so there is nothing to pause"
 	case "nonterminal_jobs":
 		return "Some jobs have not ended"
 	case "no_terminal_failure_targets":
@@ -238,7 +243,7 @@ func DeploymentBlockerLabel(blocker string) string {
 
 // DeploymentActionImpact 說明 deployment 動作確認後的影響，或目前不可執行的原因。
 func DeploymentActionImpact(action string, eligibility DeploymentActionEligibility) string {
-	if action != "continue" && action != "retry" && action != "abandon" && action != "skip_failed_batch" {
+	if action != "continue" && action != "retry" && action != "abandon" && action != "skip_failed_batch" && action != "pause" {
 		return ""
 	}
 	if eligibility.Eligible {
@@ -255,6 +260,8 @@ func DeploymentActionImpact(action string, eligibility DeploymentActionEligibili
 			return fmt.Sprintf("Creates a new deployment that opens new jobs for the devices that ended without success: %d. It does not reuse the original job's progress or guess where a device stopped.", eligibility.AffectedTargets)
 		case "abandon":
 			return fmt.Sprintf("Closes the deployment as finished. Devices without a job that will not get one: %d.", eligibility.AffectedTargets)
+		case "pause":
+			return fmt.Sprintf("Stops the deployment before its next batch. Jobs already sent keep running. Devices still waiting for a job: %d. Continue resumes it once the running jobs end. The reason is written to the audit log and the Hub events.", eligibility.AffectedTargets)
 		}
 	}
 	labels := make([]string, 0, len(eligibility.Blockers))
@@ -267,6 +274,7 @@ func DeploymentActionImpact(action string, eligibility DeploymentActionEligibili
 type DeploymentActionEligibilitySet struct {
 	Continue        DeploymentActionEligibility `json:"continue"`
 	SkipFailedBatch DeploymentActionEligibility `json:"skip_failed_batch"`
+	Pause           DeploymentActionEligibility `json:"pause"`
 	Retry           DeploymentActionEligibility `json:"retry"`
 	Abandon         DeploymentActionEligibility `json:"abandon"`
 }
@@ -819,6 +827,10 @@ func projectDeploymentSummary(view store.DeploymentView) (DeploymentSummary, err
 		result.BoundaryPause = &DeploymentBoundarySummary{
 			OpenedBatch: pause.OpenedBatch, Kind: pause.Kind, PausedAt: pause.PausedAt.UTC(),
 		}
+		if pause.Kind == store.DeploymentPauseOperator {
+			reason := pause.Reason
+			result.BoundaryPause.Reason = &reason
+		}
 	}
 	return result, nil
 }
@@ -964,6 +976,7 @@ func (s *Service) deploymentActionEligibility(view store.DeploymentView, materia
 	set := DeploymentActionEligibilitySet{
 		Continue:        DeploymentActionEligibility{Outcome: "open_next_batch", Blockers: []string{}},
 		SkipFailedBatch: DeploymentActionEligibility{Outcome: "open_next_batch", Blockers: []string{}},
+		Pause:           DeploymentActionEligibility{Outcome: "pause_before_next_batch", Blockers: []string{}},
 		Retry:           DeploymentActionEligibility{Outcome: "create_retry_attempt", Blockers: []string{}},
 		Abandon:         DeploymentActionEligibility{Outcome: "finish_without_unopened_batches", Blockers: []string{}},
 	}
@@ -992,6 +1005,10 @@ func (s *Service) deploymentActionEligibility(view store.DeploymentView, materia
 	set.SkipFailedBatch.AffectedTargets = set.Continue.AffectedTargets
 	set.Retry.AffectedTargets = retryTargets
 	set.Abandon.AffectedTargets = unopened
+	set.Pause.AffectedTargets = unopened
+	if view.State != store.DeploymentRunning {
+		set.Pause.Blockers = append(set.Pause.Blockers, "deployment_not_running")
+	}
 	openedFailed := deploymentOpenedBatchFailed(view)
 	if view.State != store.DeploymentPaused {
 		set.Continue.Blockers = append(set.Continue.Blockers, "deployment_not_paused")
@@ -1060,12 +1077,14 @@ func (s *Service) deploymentActionEligibility(view store.DeploymentView, materia
 		set.SkipFailedBatch.Blockers = append(set.SkipFailedBatch.Blockers, "control_revision_exhausted")
 		set.Retry.Blockers = append(set.Retry.Blockers, "control_revision_exhausted")
 		set.Abandon.Blockers = append(set.Abandon.Blockers, "control_revision_exhausted")
+		set.Pause.Blockers = append(set.Pause.Blockers, "control_revision_exhausted")
 	}
 	if openedFailed {
 		set.Continue.Blockers = append(set.Continue.Blockers, "failed_batch_requires_explicit_skip")
 	}
 	set.Continue.Eligible = len(set.Continue.Blockers) == 0
 	set.SkipFailedBatch.Eligible = len(set.SkipFailedBatch.Blockers) == 0
+	set.Pause.Eligible = len(set.Pause.Blockers) == 0
 	set.Retry.Eligible = len(set.Retry.Blockers) == 0
 	set.Abandon.Eligible = len(set.Abandon.Blockers) == 0
 	return set, nil
@@ -1376,7 +1395,8 @@ func isDeploymentPauseKind(value string) bool {
 	case store.DeploymentPausePromoteLocked, store.DeploymentPauseConflict,
 		store.DeploymentPauseStaleRevision, store.DeploymentPauseBatchNotReady,
 		store.DeploymentPauseMaterial, store.DeploymentPauseInvalidPlan,
-		store.DeploymentPauseTargetChanged, store.DeploymentPauseMachineRetired:
+		store.DeploymentPauseTargetChanged, store.DeploymentPauseMachineRetired,
+		store.DeploymentPauseOperator:
 		return true
 	default:
 		return false

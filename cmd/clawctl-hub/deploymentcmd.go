@@ -24,7 +24,7 @@ import (
 
 func cmdDeployment(argv []string) {
 	if len(argv) == 0 || isHelpArg(argv[0]) {
-		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub deployment preview|create|list|show|continue|skip-failed-batch|retry|abandon\n  Run clawctl-hub deployment SUBCOMMAND --help to see its options.")
+		fmt.Fprintln(os.Stderr, "Usage: clawctl-hub deployment preview|create|list|show|pause|continue|skip-failed-batch|retry|abandon\n  Run clawctl-hub deployment SUBCOMMAND --help to see its options.")
 		if len(argv) == 0 {
 			log.Fatal("deployment: must specify subcommand")
 		}
@@ -35,7 +35,7 @@ func cmdDeployment(argv []string) {
 		if err := runDeploymentReadCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Fatal(terminalSafe(err.Error()))
 		}
-	case "create", "continue", "skip-failed-batch", "retry", "abandon":
+	case "create", "pause", "continue", "skip-failed-batch", "retry", "abandon":
 		if err := runDeploymentMutationCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Fatal(terminalSafe(err.Error()))
 		}
@@ -469,7 +469,13 @@ func writeDeploymentDetail(out io.Writer, result operator.DeploymentDetailResult
 		item.DesiredRevision, item.ControlRevision, terminalSafe(item.State), item.Attempt); err != nil {
 		return err
 	}
-	if item.BoundaryPause != nil {
+	if item.BoundaryPause != nil && item.BoundaryPause.Kind == store.DeploymentPauseOperator && item.BoundaryPause.Reason != nil {
+		if _, err := fmt.Fprintf(out, "Paused by a person after batch %d (%s); reason: %s\nResume with: clawctl-hub deployment continue %s --confirm-channel %s\n",
+			item.BoundaryPause.OpenedBatch, item.BoundaryPause.PausedAt.Format(time.RFC3339Nano),
+			terminalSafe(*item.BoundaryPause.Reason), terminalSafe(item.DeploymentID), terminalSafe(item.Channel)); err != nil {
+			return err
+		}
+	} else if item.BoundaryPause != nil {
 		if _, err := fmt.Fprintf(out, "Safety gate held after batch %d (%s; %s)\n",
 			item.BoundaryPause.OpenedBatch, terminalSafe(item.BoundaryPause.Kind),
 			item.BoundaryPause.PausedAt.Format(time.RFC3339Nano)); err != nil {
@@ -528,7 +534,8 @@ func writeDeploymentDetail(out io.Writer, result operator.DeploymentDetailResult
 		}
 	}
 	if _, err := fmt.Fprintf(out,
-		"actions: continue=%s (%d) retry=%s (%d) abandon=%s (%d)\n",
+		"actions: pause=%s (%d) continue=%s (%d) retry=%s (%d) abandon=%s (%d)\n",
+		deploymentEligibilityLabel(result.Actions.Pause), result.Actions.Pause.AffectedTargets,
 		deploymentEligibilityLabel(result.Actions.Continue), result.Actions.Continue.AffectedTargets,
 		deploymentEligibilityLabel(result.Actions.Retry), result.Actions.Retry.AffectedTargets,
 		deploymentEligibilityLabel(result.Actions.Abandon), result.Actions.Abandon.AffectedTargets); err != nil {
@@ -722,9 +729,9 @@ func runDeploymentMutationCommandWithDeps(ctx context.Context, argv []string, ou
 }
 
 func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deploymentMutationInputs, deploymentReadTransport, error) {
-	if len(argv) == 0 || (argv[0] != "create" && argv[0] != "continue" && argv[0] != "skip-failed-batch" &&
+	if len(argv) == 0 || (argv[0] != "create" && argv[0] != "pause" && argv[0] != "continue" && argv[0] != "skip-failed-batch" &&
 		argv[0] != "retry" && argv[0] != "abandon") {
-		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment mutation: must specify create, continue, skip-failed-batch, retry, or abandon")
+		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment mutation: must specify create, pause, continue, skip-failed-batch, retry, or abandon")
 	}
 	action, args := argv[0], argv[1:]
 	fs := flag.NewFlagSet("deployment "+action, flag.ContinueOnError)
@@ -738,6 +745,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 		fmt.Fprintln(errOut, "  Normal mode runs HTTP operator preview before apply; --db is only for fenced break-glass when Hub is completely stopped.")
 		fmt.Fprintln(errOut, "  A private recovery file is created before HTTP apply; replay safely with the same action and --recovery-file.")
 		fmt.Fprintln(errOut, "  Full canonical retry flags remain supported; omitting the entire group creates a new request.")
+		if action == "pause" {
+			fmt.Fprintln(errOut, "  Stops a running deployment before its next batch; jobs already open finish as they are. --reason is required. Resume with clawctl-hub deployment continue.")
+		}
 		if action == "skip-failed-batch" {
 			fmt.Fprintln(errOut, "  Opens the next batch after a batch that failed; failed jobs are not reopened. Continue refuses a failed batch, so this is the explicit step past one. --confirm-channel and --reason are required.")
 		}
@@ -753,7 +763,7 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	confirmChannel := fs.String("confirm-channel", "", "verbatim confirmation of canary or stable channel (create, continue, skip-failed-batch, retry)")
 	confirmVersion := fs.String("confirm-version", "", "verbatim confirmation of OpenClaw version")
 	confirmDeploymentID := fs.String("confirm", "", "verbatim full deployment_id for abandon")
-	reason := fs.String("reason", "", "reason for change (at most 500 bytes; required for skip-failed-batch)")
+	reason := fs.String("reason", "", "reason for change (at most 500 bytes; required for pause and skip-failed-batch)")
 	idempotencyKey := fs.String("idempotency-key", "", "original request key for ambiguous retry")
 	previewDigest := fs.String("preview-digest", "", "original preview digest for ambiguous retry")
 	expectedRevision := fs.Int64("expected-control-revision", 0, "original control revision for ambiguous retry")
@@ -816,6 +826,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	if action == "skip-failed-batch" && !transport.explicit["reason"] {
 		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment skip-failed-batch: --reason is required; the Hub records why a failed batch was skipped")
 	}
+	if action == "pause" && !transport.explicit["reason"] {
+		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment pause: --reason is required; the deployment page shows who paused it and why")
+	}
 	if transport.explicit["reason"] {
 		if *reason == "" || *reason != strings.TrimSpace(*reason) || len(*reason) > 500 || containsDeploymentControl(*reason) {
 			return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment mutation: --reason cannot be empty, exceed 500 bytes, or contain leading/trailing whitespace or control characters")
@@ -853,6 +866,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 			Channel: *channel, Version: *version, ArtifactSHA256: *artifactSHA,
 			BatchSize: *batch, ExecutionTimeoutSeconds: *timeout, Irreversible: *irreversible,
 		}
+	} else if action == "pause" {
+		// A pause opens nothing and Continue undoes it, so it takes a reason
+		// rather than a typed confirmation.
 	} else if action == "abandon" {
 		if !transport.explicit["confirm"] || *confirmDeploymentID != deploymentID {
 			return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment abandon: --confirm must verbatim match full deployment-id")
@@ -912,6 +928,8 @@ func rejectDeploymentMutationFlags(action string, seen map[string]bool) error {
 		for _, name := range []string{"channel", "version", "artifact", "batch", "timeout", "irreversible", "confirm-channel", "confirm-version"} {
 			allowed[name] = true
 		}
+	case "pause":
+		allowed["expected-control-revision"], allowed["expected-opened-batch"] = true, true
 	case "continue", "skip-failed-batch":
 		allowed["confirm-channel"], allowed["expected-control-revision"], allowed["expected-opened-batch"] = true, true, true
 	case "retry":
@@ -964,6 +982,8 @@ func httpDeploymentMutationOperations(ctx context.Context, client *operatorclien
 		},
 		previewAction: func(action, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 			switch action {
+			case "pause":
+				return client.PreviewDeploymentPause(ctx, deploymentID)
 			case "continue":
 				return client.PreviewDeploymentContinue(ctx, deploymentID)
 			case "skip-failed-batch":
@@ -985,6 +1005,11 @@ func httpDeploymentMutationOperations(ctx context.Context, client *operatorclien
 					ExecutionTimeoutSeconds: inputs.Planning.ExecutionTimeoutSeconds,
 					Irreversible:            inputs.Planning.Irreversible, PreviewDigest: inputs.PreviewDigest,
 					ConfirmChannel: inputs.ConfirmChannel, ConfirmVersion: inputs.ConfirmVersion, Reason: inputs.Reason,
+				})
+			case "pause":
+				return client.PauseDeployment(ctx, inputs.DeploymentID, inputs.IdempotencyKey, operatorclient.DeploymentPauseRequest{
+					PreviewDigest: inputs.PreviewDigest, ExpectedControlRevision: inputs.ExpectedControlRevision,
+					ExpectedOpenedBatch: inputs.ExpectedOpenedBatch, Reason: inputs.Reason,
 				})
 			case "continue":
 				return client.ContinueDeployment(ctx, inputs.DeploymentID, inputs.IdempotencyKey, operatorclient.DeploymentContinueRequest{
@@ -1028,6 +1053,8 @@ func directDeploymentMutationOperations(ctx context.Context, service *operator.S
 		previewAction: func(action, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 			now := time.Now().UTC()
 			switch action {
+			case "pause":
+				return service.PreviewDeploymentPauseContext(ctx, operator.DeploymentPausePreviewRequest{DeploymentID: deploymentID}, now)
 			case "continue":
 				return service.PreviewDeploymentContinueContext(ctx, operator.DeploymentContinuePreviewRequest{DeploymentID: deploymentID}, now)
 			case "skip-failed-batch":
@@ -1046,6 +1073,12 @@ func directDeploymentMutationOperations(ctx context.Context, service *operator.S
 				return service.ApplyDeploymentCreateContext(ctx, operator.DeploymentCreateApplyRequest{
 					DeploymentCreatePreviewRequest: inputs.Planning, PreviewDigest: inputs.PreviewDigest,
 					ConfirmChannel: inputs.ConfirmChannel, ConfirmVersion: inputs.ConfirmVersion,
+					Reason: inputs.Reason, IdempotencyKey: inputs.IdempotencyKey, Actor: actor,
+				})
+			case "pause":
+				return service.ApplyDeploymentPauseContext(ctx, operator.DeploymentPauseApplyRequest{
+					DeploymentID: inputs.DeploymentID, PreviewDigest: inputs.PreviewDigest,
+					ExpectedControlRevision: inputs.ExpectedControlRevision, ExpectedOpenedBatch: inputs.ExpectedOpenedBatch,
 					Reason: inputs.Reason, IdempotencyKey: inputs.IdempotencyKey, Actor: actor,
 				})
 			case "continue":

@@ -64,6 +64,15 @@ type deploymentRetryOperatorRequest struct {
 	Reason                  string `json:"reason"`
 }
 
+// deploymentPauseOperatorRequest carries no typed confirmation: a pause only
+// holds the next batch back, and Continue undoes it. The reason is required.
+type deploymentPauseOperatorRequest struct {
+	PreviewDigest           string `json:"preview_digest"`
+	ExpectedControlRevision *int64 `json:"expected_control_revision"`
+	ExpectedOpenedBatch     *int   `json:"expected_opened_batch"`
+	Reason                  string `json:"reason"`
+}
+
 type deploymentAbandonOperatorRequest struct {
 	PreviewDigest           string `json:"preview_digest"`
 	ExpectedControlRevision *int64 `json:"expected_control_revision"`
@@ -231,6 +240,10 @@ func (h *hub) handlePreviewOperatorDeploymentSkipFailedBatch(w http.ResponseWrit
 	h.previewOperatorDeploymentAction(w, r, "skip_failed_batch")
 }
 
+func (h *hub) handlePreviewOperatorDeploymentPause(w http.ResponseWriter, r *http.Request) {
+	h.previewOperatorDeploymentAction(w, r, "pause")
+}
+
 func (h *hub) previewOperatorDeploymentAction(w http.ResponseWriter, r *http.Request, action string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
@@ -259,6 +272,8 @@ func (h *hub) previewOperatorDeploymentAction(w http.ResponseWriter, r *http.Req
 		result, err = service.PreviewDeploymentAbandonContext(r.Context(), operator.DeploymentAbandonPreviewRequest{DeploymentID: r.PathValue("id")}, now)
 	case "skip_failed_batch":
 		result, err = service.PreviewDeploymentSkipFailedBatchContext(r.Context(), operator.DeploymentContinuePreviewRequest{DeploymentID: r.PathValue("id")}, now)
+	case "pause":
+		result, err = service.PreviewDeploymentPauseContext(r.Context(), operator.DeploymentPausePreviewRequest{DeploymentID: r.PathValue("id")}, now)
 	default:
 		err = errors.New("unknown deployment action")
 	}
@@ -311,6 +326,27 @@ func (h *hub) handleSkipFailedBatchOperatorDeployment(w http.ResponseWriter, r *
 			IdempotencyKey: r.Header.Get("Idempotency-Key"), Actor: actor,
 		})
 	writeOperatorDeploymentMutation(w, result, err, http.StatusOK, "skip_failed_batch")
+}
+
+func (h *hub) handlePauseOperatorDeployment(w http.ResponseWriter, r *http.Request) {
+	actor := operatorActor(r)
+	w.Header().Set("Cache-Control", "no-store")
+	if !h.prepareOperatorDeploymentMutationTransport(w, r, actor, store.AuditDeploymentPause) {
+		return
+	}
+	var body deploymentPauseOperatorRequest
+	if rejection := decodeOperatorBody(w, r, &body); rejection != nil {
+		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentPause,
+			"deployment pause", rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyDeploymentPauseContext(r.Context(),
+		operator.DeploymentPauseApplyRequest{
+			DeploymentID: r.PathValue("id"), PreviewDigest: body.PreviewDigest,
+			ExpectedControlRevision: body.ExpectedControlRevision, ExpectedOpenedBatch: body.ExpectedOpenedBatch,
+			Reason: body.Reason, IdempotencyKey: r.Header.Get("Idempotency-Key"), Actor: actor,
+		})
+	writeOperatorDeploymentMutation(w, result, err, http.StatusOK, "pause")
 }
 
 func (h *hub) handleRetryOperatorDeployment(w http.ResponseWriter, r *http.Request) {

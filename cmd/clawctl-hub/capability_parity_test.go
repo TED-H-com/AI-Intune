@@ -207,6 +207,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"POST /v1/operator/deployments/{id}/skip-failed-batches": {console: []string{"POST /deployments/{id}/skip-failed-batch"},
 		cli: []string{"deployment", "skip-failed-batch", "dep-parity", "--confirm-channel", "canary", "--reason", "parity",
 			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-control-revision", "1", "--expected-opened-batch", "1"}},
+	"POST /v1/operator/deployments/{id}/pause-preview": {console: []string{"POST /deployments/{id}/pause-preview"},
+		cli: []string{"deployment", "pause", "dep-parity", "--reason", "parity"}},
+	"POST /v1/operator/deployments/{id}/pauses": {console: []string{"POST /deployments/{id}/pause"},
+		cli: []string{"deployment", "pause", "dep-parity", "--reason", "parity",
+			"--idempotency-key", parityKey, "--preview-digest", parityDigest, "--expected-control-revision", "1", "--expected-opened-batch", "1"}},
 	"POST /v1/operator/deployments/{id}/retry-preview": {console: []string{"POST /deployments/{id}/retry-preview"},
 		cli: []string{"deployment", "retry", "dep-parity", "--confirm-channel", "canary", "--confirm-version", "1.0.0", "--reason", "parity"}},
 	"POST /v1/operator/deployments/{id}/retries": {console: []string{"POST /deployments/{id}/retry"},
@@ -467,7 +472,7 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		switch second {
 		case "preview", "list", "show":
 			return runDeploymentReadCommand, argv[1:], nil
-		case "create", "continue", "skip-failed-batch", "retry", "abandon":
+		case "create", "continue", "skip-failed-batch", "pause", "retry", "abandon":
 			return runDeploymentMutationCommand, argv[1:], nil
 		}
 	case "artifact":

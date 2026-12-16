@@ -160,6 +160,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "POST /v1/operator/deployments/{id}/retries", Summary: "Retry a deployment", Body: deploymentRetryOperatorRequest{}, Response: operator.DeploymentMutationResult{}, Success: successApply201},
 		{Pattern: "POST /v1/operator/deployments/{id}/skip-failed-batch-preview", Summary: "Preview skipping a failed deployment batch", Body: deploymentActionPreviewOperatorRequest{}, Response: operator.DeploymentActionPreviewResult{}, Success: successPreview},
 		{Pattern: "POST /v1/operator/deployments/{id}/skip-failed-batches", Summary: "Skip a failed deployment batch", Body: deploymentContinueOperatorRequest{}, Response: operator.DeploymentMutationResult{}, Success: successApply200},
+		{Pattern: "POST /v1/operator/deployments/{id}/pause-preview", Summary: "Preview pausing a running deployment", Body: deploymentActionPreviewOperatorRequest{}, Response: operator.DeploymentActionPreviewResult{}, Success: successPreview},
+		{Pattern: "POST /v1/operator/deployments/{id}/pauses", Summary: "Pause a running deployment before its next batch", Body: deploymentPauseOperatorRequest{}, Response: operator.DeploymentMutationResult{}, Success: successApply200},
 		{Pattern: "POST /v1/operator/deployments/{id}/abandonment-preview", Summary: "Preview abandoning a deployment", Body: deploymentActionPreviewOperatorRequest{}, Response: operator.DeploymentActionPreviewResult{}, Success: successPreview},
 		{Pattern: "POST /v1/operator/deployments/{id}/abandonments", Summary: "Abandon a deployment", Body: deploymentAbandonOperatorRequest{}, Response: operator.DeploymentMutationResult{}, Success: successApply200},
 

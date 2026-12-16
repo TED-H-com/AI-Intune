@@ -22,6 +22,7 @@ const (
 	OperatorCodeDeploymentContinueRefused      = "DEPLOYMENT_CONTINUE_REFUSED"
 	OperatorCodeDeploymentNotFound             = "DEPLOYMENT_NOT_FOUND"
 	OperatorCodeDeploymentNotPaused            = "DEPLOYMENT_NOT_PAUSED"
+	OperatorCodeDeploymentNotRunning           = "DEPLOYMENT_NOT_RUNNING"
 	OperatorCodeDeploymentActiveJobs           = "DEPLOYMENT_ACTIVE_JOBS"
 	OperatorCodeDeploymentNoRetryTargets       = "DEPLOYMENT_NO_RETRY_TARGETS"
 	OperatorCodeDeploymentNoIncludedTargets    = "DEPLOYMENT_NO_INCLUDED_TARGETS"
@@ -51,6 +52,7 @@ const (
 	operatorDeploymentCreate          operatorDeploymentAction = "create"
 	operatorDeploymentContinue        operatorDeploymentAction = "continue"
 	operatorDeploymentSkipFailedBatch operatorDeploymentAction = "skip_failed_batch"
+	operatorDeploymentPause           operatorDeploymentAction = "pause"
 	operatorDeploymentRetry           operatorDeploymentAction = "retry"
 	operatorDeploymentAbandon         operatorDeploymentAction = "abandon"
 )
@@ -114,6 +116,12 @@ func (s *Store) ApplyOperatorDeploymentContinue(req OperatorDeploymentRequest, p
 
 func (s *Store) ApplyOperatorDeploymentSkipFailedBatch(req OperatorDeploymentRequest, prepare OperatorDeploymentPrepare) (OperatorDeploymentResult, error) {
 	return s.applyOperatorDeployment(operatorDeploymentSkipFailedBatch, req, prepare)
+}
+
+// ApplyOperatorDeploymentPause stops a running deployment from opening its
+// next batch. Audit.Reason is the person's reason and is required.
+func (s *Store) ApplyOperatorDeploymentPause(req OperatorDeploymentRequest, prepare OperatorDeploymentPrepare) (OperatorDeploymentResult, error) {
+	return s.applyOperatorDeployment(operatorDeploymentPause, req, prepare)
 }
 
 func (s *Store) ApplyOperatorDeploymentRetry(req OperatorDeploymentRequest, prepare OperatorDeploymentPrepare) (OperatorDeploymentResult, error) {
@@ -278,6 +286,8 @@ func operatorDeploymentAudit(action operatorDeploymentAction, req OperatorDeploy
 		audit.Action = AuditDeploymentSkipFailedBatch
 	case operatorDeploymentRetry:
 		audit.Action = AuditDeploymentRetry
+	case operatorDeploymentPause:
+		audit.Action = AuditDeploymentPause
 	case operatorDeploymentAbandon:
 		audit.Action = AuditDeploymentAbandon
 	}
@@ -536,6 +546,11 @@ func validOperatorDeploymentReceipt(receipt operatorDeploymentReceipt, action op
 		return receipt.OpenedBatch == *req.ExpectedOpenedBatch+1 &&
 			d.State == DeploymentRunning && d.FinishedAt == nil && len(receipt.Jobs) > 0 &&
 			len(receipt.Jobs) <= d.BatchSize
+	case operatorDeploymentPause:
+		return d.DeploymentID == req.DeploymentID && req.ExpectedControlRevision != nil &&
+			req.ExpectedOpenedBatch != nil && d.ControlRevision == *req.ExpectedControlRevision+1 &&
+			receipt.OpenedBatch == *req.ExpectedOpenedBatch && d.State == DeploymentPaused &&
+			d.PausedAt != nil && d.FinishedAt == nil && len(receipt.Jobs) == 0
 	case operatorDeploymentAbandon:
 		return d.DeploymentID == req.DeploymentID && req.ExpectedControlRevision != nil &&
 			req.ExpectedOpenedBatch != nil && d.ControlRevision == *req.ExpectedControlRevision+1 &&
@@ -807,6 +822,8 @@ func canonicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 		return "Deployment not found.", true
 	case OperatorCodeDeploymentNotPaused:
 		return "The deployment is not paused, so it cannot be continued, retried or abandoned.", true
+	case OperatorCodeDeploymentNotRunning:
+		return deploymentNotRunningDetail, true
 	case OperatorCodeDeploymentActiveJobs:
 		return "The deployment still has jobs that have not finished, so this control action cannot run.", true
 	case OperatorCodeDeploymentNoRetryTargets:
@@ -823,6 +840,10 @@ func canonicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 		return "", false
 	}
 }
+
+// deploymentNotRunningDetail refuses a pause. It has no Chinese earlier form
+// because pausing a running deployment arrived after the English rewrite.
+const deploymentNotRunningDetail = "The deployment is not running, so it cannot be paused."
 
 func historicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 	if _, ok := canonicalOperatorDeploymentRejectionDetail(code); !ok {
@@ -842,6 +863,8 @@ func operatorDeploymentCodeForError(err error) (string, bool) {
 		return OperatorCodeDeploymentNotFound, true
 	case errors.Is(err, ErrDeploymentNotPaused), errors.Is(err, ErrDeploymentRetryParentRunning):
 		return OperatorCodeDeploymentNotPaused, true
+	case errors.Is(err, ErrDeploymentNotRunning):
+		return OperatorCodeDeploymentNotRunning, true
 	case errors.Is(err, ErrDeploymentActiveJobs), errors.Is(err, ErrDeploymentRetryParentActive),
 		errors.Is(err, ErrDeploymentAbandonActiveJobs):
 		return OperatorCodeDeploymentActiveJobs, true
@@ -906,6 +929,9 @@ func (s *Store) mutateOperatorDeploymentTx(tx dbTx, action operatorDeploymentAct
 		return s.continueDeploymentTx(tx, req.DeploymentID, now, deploymentContinuePolicy{
 			SkipFailedBatch: true, SkipReason: req.Audit.Reason,
 		})
+	case operatorDeploymentPause:
+		d, err := s.pauseDeploymentByOperatorTx(tx, req.DeploymentID, req.Audit.Reason, now)
+		return d, nil, err
 	case operatorDeploymentAbandon:
 		d, err := s.abandonDeploymentTx(tx, req.DeploymentID, now)
 		return d, nil, err

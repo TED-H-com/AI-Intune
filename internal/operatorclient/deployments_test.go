@@ -127,6 +127,9 @@ func deploymentClientTestDetail() operator.DeploymentDetailResult {
 			Retry: operator.DeploymentActionEligibility{
 				Eligible: true, Outcome: "create_retry_attempt", AffectedTargets: 1, Blockers: []string{},
 			},
+			Pause: operator.DeploymentActionEligibility{
+				Outcome: "pause_before_next_batch", AffectedTargets: 1, Blockers: []string{"deployment_not_running"},
+			},
 			Abandon: operator.DeploymentActionEligibility{
 				Eligible: true, Outcome: "finish_without_unopened_batches", AffectedTargets: 1, Blockers: []string{},
 			},
@@ -700,6 +703,7 @@ func deploymentClientMarkExhausted(result *operator.DeploymentDetailResult) {
 	result.Item.ControlRevision = store.MaxDeploymentControlRevision
 	actions := []*operator.DeploymentActionEligibility{
 		&result.Actions.Continue, &result.Actions.SkipFailedBatch, &result.Actions.Retry, &result.Actions.Abandon,
+		&result.Actions.Pause,
 	}
 	for _, action := range actions {
 		action.Eligible = false
@@ -744,6 +748,9 @@ func deploymentClientMakeRunning(result *operator.DeploymentDetailResult, lastAc
 	result.Actions.Abandon = operator.DeploymentActionEligibility{
 		Outcome: "finish_without_unopened_batches", AffectedTargets: 1,
 		Blockers: []string{"deployment_not_paused", "nonterminal_jobs"},
+	}
+	result.Actions.Pause = operator.DeploymentActionEligibility{
+		Eligible: true, Outcome: "pause_before_next_batch", AffectedTargets: 1, Blockers: []string{},
 	}
 	if includeStuck {
 		kind := "no_event"
@@ -836,7 +843,7 @@ func TestDeploymentClientStrictlyRejectsLegacySensitiveAndNullFields(t *testing.
 		name, body, want string
 		call             func(*Client) error
 	}{
-		{"legacy boundary reason", listWithReason, "unknown field", func(client *Client) error {
+		{"store reason on a safety pause", listWithReason, "boundary pause reason is incoherent", func(client *Client) error {
 			_, err := client.Deployments(t.Context(), operator.DeploymentListRequest{})
 			return err
 		}},

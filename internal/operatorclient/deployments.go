@@ -425,6 +425,10 @@ func validateDeploymentDetailResult(result operator.DeploymentDetailResult, depl
 		unopened, deploymentAbandonBlockers); err != nil {
 		return err
 	}
+	if err := validateDeploymentDetailActionEligibility("pause", result.Actions.Pause, "pause_before_next_batch",
+		unopened, deploymentPauseBlockers); err != nil {
+		return err
+	}
 	if err := validateDeploymentVisibleActionBlockers(result.Item, result.Actions, nonterminal,
 		retryTargets, continueAffected, openedFailed); err != nil {
 		return err
@@ -548,6 +552,12 @@ func validateDeploymentSummary(item operator.DeploymentSummary) error {
 		}
 		if err := requireUTCJobTime(item.BoundaryPause.PausedAt, "deployment boundary paused_at"); err != nil {
 			return err
+		}
+		reason := item.BoundaryPause.Reason
+		if (reason != nil) != (item.BoundaryPause.Kind == store.DeploymentPauseOperator) ||
+			(reason != nil && (strings.TrimSpace(*reason) == "" ||
+				validateDeploymentClientText("deployment boundary reason", *reason, 4096, false) != nil)) {
+			return errors.New("operator client: deployment boundary pause reason is incoherent")
 		}
 	}
 	return nil
@@ -923,6 +933,10 @@ var deploymentAbandonBlockers = map[string]int{
 	"control_revision_exhausted": 3,
 }
 
+var deploymentPauseBlockers = map[string]int{
+	"deployment_not_running": 0, "control_revision_exhausted": 1,
+}
+
 func validateDeploymentDetailActionEligibility(name string, action operator.DeploymentActionEligibility, outcome string,
 	affected int, allowed map[string]int,
 ) error {
@@ -976,6 +990,8 @@ func validateDeploymentVisibleActionBlockers(item operator.DeploymentSummary,
 		{"skip_failed_batch", actions.SkipFailedBatch, "control_revision_exhausted", item.ControlRevision == store.MaxDeploymentControlRevision},
 		{"retry", actions.Retry, "control_revision_exhausted", item.ControlRevision == store.MaxDeploymentControlRevision},
 		{"abandon", actions.Abandon, "control_revision_exhausted", item.ControlRevision == store.MaxDeploymentControlRevision},
+		{"pause", actions.Pause, "deployment_not_running", item.State != store.DeploymentRunning},
+		{"pause", actions.Pause, "control_revision_exhausted", item.ControlRevision == store.MaxDeploymentControlRevision},
 		{"continue", actions.Continue, "failed_batch_requires_explicit_skip", openedBatchFailed},
 		{"skip_failed_batch", actions.SkipFailedBatch, "deployment_not_paused", item.State != store.DeploymentPaused},
 		{"skip_failed_batch", actions.SkipFailedBatch, "nonterminal_jobs", nonterminal > 0},
@@ -1057,7 +1073,8 @@ func validDeploymentPauseKind(value string) bool {
 	case store.DeploymentPausePromoteLocked, store.DeploymentPauseConflict,
 		store.DeploymentPauseStaleRevision, store.DeploymentPauseBatchNotReady,
 		store.DeploymentPauseMaterial, store.DeploymentPauseInvalidPlan,
-		store.DeploymentPauseTargetChanged, store.DeploymentPauseMachineRetired:
+		store.DeploymentPauseTargetChanged, store.DeploymentPauseMachineRetired,
+		store.DeploymentPauseOperator:
 		return true
 	default:
 		return false

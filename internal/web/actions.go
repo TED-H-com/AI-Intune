@@ -154,6 +154,9 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[52], s.openTerminal)
 	mux.HandleFunc(patterns[53], s.previewDeploymentSkipFailedBatch)
 	mux.HandleFunc(patterns[54], s.applyDeploymentSkipFailedBatch)
+	patterns = append(patterns, "POST /deployments/{id}/pause-preview", "POST /deployments/{id}/pause")
+	mux.HandleFunc("POST /deployments/{id}/pause-preview", s.previewDeploymentPause)
+	mux.HandleFunc("POST /deployments/{id}/pause", s.applyDeploymentPause)
 	patterns = append(patterns, "POST /apps/profiles/default-preview", "POST /apps/profiles/default")
 	mux.HandleFunc("POST /apps/profiles/default-preview", s.previewDefaultProfiles)
 	mux.HandleFunc("POST /apps/profiles/default", s.applyDefaultProfiles)
@@ -1227,6 +1230,7 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeDeploymentContinueRefused:      localized("deployment.blocker.failed_batch_requires_explicit_skip"),
 	store.OperatorCodeDeploymentNotFound:             localized("deployment.refusal.not_found"),
 	store.OperatorCodeDeploymentNotPaused:            localized("deployment.refusal.not_paused"),
+	store.OperatorCodeDeploymentNotRunning:           localized("deployment.refusal.not_running"),
 	store.OperatorCodeDeploymentActiveJobs:           localized("deployment.refusal.active_jobs"),
 	store.OperatorCodeDeploymentNoRetryTargets:       localized("deployment.blocker.no_terminal_failure_targets"),
 	store.OperatorCodeDeploymentNoIncludedTargets:    localized("deployment.refusal.no_targets"),

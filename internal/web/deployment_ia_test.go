@@ -235,6 +235,28 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 		}
 	})
 
+	t.Run("running deployment offers pause to operators only", func(t *testing.T) {
+		s, st := newServer(t)
+		d, _, _ := webDeployment(t, st, "canary", "running-first", "running-second")
+		body := renderDeploymentInChinese(t, s, "/deployments/"+d.DeploymentID, names)
+		for _, want := range []string{
+			"在下一批前暫停", "仍在等待工作單的機器：1 台",
+			`action="/deployments/` + d.DeploymentID + `/pause-preview"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("running deployment detail missing %q", want)
+			}
+		}
+		if strings.Contains(body, "已有人員在第") {
+			t.Fatal("running deployment claimed a person paused it")
+		}
+		viewOnly := renderWithCapabilities(t, s, "/deployments/"+d.DeploymentID,
+			operatorauth.CapabilityNames{View: names.View})
+		if strings.Contains(viewOnly, `action="/deployments/`+d.DeploymentID+`/pause-preview"`) {
+			t.Fatal("view-only operator saw the pause form")
+		}
+	})
+
 	t.Run("exhausted control revision is visible and blocks every action", func(t *testing.T) {
 		s, st := newServer(t)
 		d, jobs, _ := webDeployment(t, st, "canary", "exhausted-target")
@@ -248,7 +270,7 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := renderDeploymentInChinese(t, s, "/deployments/"+d.DeploymentID, names)
-		for _, action := range []string{"continue", "skip-failed-batch", "retry", "abandon"} {
+		for _, action := range []string{"continue", "skip-failed-batch", "retry", "abandon", "pause"} {
 			if strings.Contains(body, `action="/deployments/`+d.DeploymentID+`/`+action+`-preview"`) {
 				t.Errorf("exhausted deployment exposed %s form", action)
 			}

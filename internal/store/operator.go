@@ -236,6 +236,8 @@ func (e *OperatorRequestError) Unwrap() error {
 		return ErrDeploymentNotFound
 	case OperatorCodeDeploymentNotPaused:
 		return ErrDeploymentNotPaused
+	case OperatorCodeDeploymentNotRunning:
+		return ErrDeploymentNotRunning
 	case OperatorCodeDeploymentActiveJobs:
 		return ErrDeploymentActiveJobs
 	case OperatorCodeDeploymentNoRetryTargets:

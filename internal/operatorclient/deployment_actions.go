@@ -56,6 +56,15 @@ type DeploymentAbandonRequest struct {
 	Reason                  string `json:"reason"`
 }
 
+// DeploymentPauseRequest stops a running deployment before its next batch.
+// The Hub requires a reason; jobs already sent keep running.
+type DeploymentPauseRequest struct {
+	PreviewDigest           string `json:"preview_digest"`
+	ExpectedControlRevision *int64 `json:"expected_control_revision"`
+	ExpectedOpenedBatch     *int   `json:"expected_opened_batch"`
+	Reason                  string `json:"reason"`
+}
+
 func (c *Client) PreviewDeploymentContinue(ctx context.Context, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 	return c.previewDeploymentAction(ctx, deploymentID, "continue", "continuation-preview")
 }
@@ -64,6 +73,12 @@ func (c *Client) PreviewDeploymentContinue(ctx context.Context, deploymentID str
 // batch whose jobs failed. Plain Continue refuses that case on purpose.
 func (c *Client) PreviewDeploymentSkipFailedBatch(ctx context.Context, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 	return c.previewDeploymentAction(ctx, deploymentID, "skip_failed_batch", "skip-failed-batch-preview")
+}
+
+// PreviewDeploymentPause previews stopping a running deployment before its
+// next batch.
+func (c *Client) PreviewDeploymentPause(ctx context.Context, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
+	return c.previewDeploymentAction(ctx, deploymentID, "pause", "pause-preview")
 }
 
 func (c *Client) PreviewDeploymentRetry(ctx context.Context, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
@@ -101,6 +116,18 @@ func (c *Client) SkipFailedBatchDeployment(ctx context.Context, deploymentID, id
 		return operator.DeploymentMutationResult{}, err
 	}
 	return c.applyDeploymentAction(ctx, deploymentID, "skip_failed_batch", path, idempotencyKey, body, http.StatusOK)
+}
+
+// PauseDeployment applies a pause preview. Continue resumes the deployment
+// once the jobs it already sent have ended.
+func (c *Client) PauseDeployment(ctx context.Context, deploymentID, idempotencyKey string,
+	body DeploymentPauseRequest,
+) (operator.DeploymentMutationResult, error) {
+	path, err := deploymentActionPath(deploymentID, "pauses")
+	if err != nil {
+		return operator.DeploymentMutationResult{}, err
+	}
+	return c.applyDeploymentAction(ctx, deploymentID, "pause", path, idempotencyKey, body, http.StatusOK)
 }
 
 func (c *Client) RetryDeployment(ctx context.Context, deploymentID, idempotencyKey string,
@@ -245,6 +272,18 @@ func validateDeploymentActionApplyRequest(deploymentID, action string, body any)
 			return errors.New("operator client: skipping a failed batch requires a reason")
 		}
 		return validateDeploymentActionChannel(request.ConfirmChannel)
+	case DeploymentPauseRequest:
+		if action != "pause" {
+			return errors.New("operator client: deployment pause request routed to the wrong action")
+		}
+		if err := validateDeploymentExistingActionRequest(deploymentID, request.PreviewDigest,
+			request.ExpectedControlRevision, request.ExpectedOpenedBatch, request.Reason); err != nil {
+			return err
+		}
+		if request.Reason == "" {
+			return errors.New("operator client: pausing a deployment requires a reason")
+		}
+		return nil
 	case DeploymentRetryRequest:
 		if action != "retry" {
 			return errors.New("operator client: deployment retry request routed to the wrong action")
@@ -335,7 +374,8 @@ func validateDeploymentActionHeaders(header http.Header, replayAllowed bool) err
 func validateDeploymentActionPreviewResult(result operator.DeploymentActionPreviewResult,
 	deploymentID, action string,
 ) error {
-	if action != "continue" && action != "skip_failed_batch" && action != "retry" && action != "abandon" {
+	if action != "continue" && action != "skip_failed_batch" && action != "retry" && action != "abandon" &&
+		action != "pause" {
 		return errors.New("operator client: invalid deployment action preview selector")
 	}
 	if result.SchemaVersion != operator.DeploymentActionSchemaVersion ||
@@ -371,6 +411,7 @@ func validateDeploymentActionPreviewResult(result operator.DeploymentActionPrevi
 	wantOutcome := map[string]string{
 		"skip_failed_batch": "open_next_batch",
 		"retry":             "create_retry_attempt", "abandon": "finish_without_unopened_batches",
+		"pause": "pause_before_next_batch",
 	}[action]
 	if action == "continue" {
 		wantOutcome = "open_next_batch"
@@ -385,6 +426,8 @@ func validateDeploymentActionPreviewResult(result operator.DeploymentActionPrevi
 		allowedBlockers = deploymentActionRetryBlockers
 	} else if action == "abandon" {
 		allowedBlockers = deploymentActionAbandonBlockers
+	} else if action == "pause" {
+		allowedBlockers = deploymentActionPauseBlockers
 	}
 	if err := validateDeploymentActionEligibility(result.Eligibility, wantOutcome, allowedBlockers); err != nil {
 		return err
@@ -481,14 +524,14 @@ func validateDeploymentActionPreviewResult(result operator.DeploymentActionPrevi
 			(result.Artifact != nil && len(result.TerminalFailureTargets) > 0 && included == 0) {
 			return errors.New("operator client: retry included-target blocker is incoherent")
 		}
-	} else if action == "abandon" {
+	} else if action == "abandon" || action == "pause" {
 		if result.Artifact != nil || result.Promotion != nil {
-			return errors.New("operator client: abandon preview unexpectedly contains material or promotion")
+			return errors.New("operator client: abandon or pause preview unexpectedly contains material or promotion")
 		}
 		for _, target := range result.Targets {
 			if target.JobID != nil || target.JobState != nil || target.ExcludedReason != nil ||
 				target.BatchNo <= result.Deployment.OpenedBatch || seenFailures[target.MachineID] {
-				return errors.New("operator client: abandon target is not an unopened included target")
+				return errors.New("operator client: abandon or pause target is not an unopened included target")
 			}
 		}
 	}
@@ -538,6 +581,11 @@ var deploymentActionAbandonBlockers = map[string]int{
 	"control_revision_exhausted": 3,
 }
 
+// Pause stops a running deployment, so jobs still in flight never block it.
+var deploymentActionPauseBlockers = map[string]int{
+	"deployment_not_running": 0, "control_revision_exhausted": 1,
+}
+
 func validateDeploymentActionPreviewVisibleBlockers(result operator.DeploymentActionPreviewResult,
 	nonterminalJobs int,
 ) error {
@@ -546,7 +594,7 @@ func validateDeploymentActionPreviewVisibleBlockers(result operator.DeploymentAc
 		blocker  string
 		expected bool
 	}{
-		{"nonterminal_jobs", nonterminalJobs > 0},
+		{"nonterminal_jobs", nonterminalJobs > 0 && result.Action != "pause"},
 		{"control_revision_exhausted", item.ControlRevision == store.MaxDeploymentControlRevision},
 	}
 	switch result.Action {
@@ -612,6 +660,11 @@ func validateDeploymentActionPreviewVisibleBlockers(result operator.DeploymentAc
 			blocker  string
 			expected bool
 		}{"deployment_not_paused", item.State != store.DeploymentPaused})
+	case "pause":
+		checks = append(checks, struct {
+			blocker  string
+			expected bool
+		}{"deployment_not_running", item.State != store.DeploymentRunning})
 	}
 	for _, check := range checks {
 		if deploymentHasBlocker(eligibility, check.blocker) != check.expected {
@@ -695,7 +748,37 @@ func validateDeploymentActionPromotion(value operator.DeploymentPromotionPreview
 	return validateDeploymentPromotionPreview(value, previewedAt)
 }
 
+// deploymentPauseClientPreviewDigest mirrors the Hub's pause digest, which
+// leaves out job states so a pause of a moving deployment is not stale.
+func deploymentPauseClientPreviewDigest(result operator.DeploymentActionPreviewResult) string {
+	body := struct {
+		Version         int                                      `json:"version"`
+		PolicyVersion   string                                   `json:"policy_version"`
+		Action          string                                   `json:"action"`
+		DeploymentID    string                                   `json:"deployment_id"`
+		Channel         string                                   `json:"channel"`
+		State           string                                   `json:"state"`
+		ControlRevision int64                                    `json:"control_revision"`
+		OpenedBatch     int                                      `json:"opened_batch"`
+		TotalBatches    int                                      `json:"total_batches"`
+		Eligibility     operator.DeploymentActionEligibility     `json:"eligibility"`
+		Targets         []operator.DeploymentActionTargetPreview `json:"targets"`
+	}{
+		Version: operator.DeploymentActionSchemaVersion, PolicyVersion: operator.DeploymentActionPolicyVersion,
+		Action: result.Action, DeploymentID: result.Deployment.DeploymentID,
+		Channel: result.Deployment.Channel, State: result.Deployment.State,
+		ControlRevision: result.Deployment.ControlRevision, OpenedBatch: result.Deployment.OpenedBatch,
+		TotalBatches: result.Deployment.TotalBatches, Eligibility: result.Eligibility, Targets: result.Targets,
+	}
+	raw, _ := json.Marshal(body)
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 func deploymentActionClientPreviewDigest(result operator.DeploymentActionPreviewResult) string {
+	if result.Action == "pause" {
+		return deploymentPauseClientPreviewDigest(result)
+	}
 	type artifactIdentity struct {
 		Name          string `json:"name"`
 		Version       string `json:"version"`
@@ -739,7 +822,8 @@ func deploymentActionClientPreviewDigest(result operator.DeploymentActionPreview
 func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 	requestDeploymentID, action string, body any,
 ) error {
-	if action != "create" && action != "continue" && action != "skip_failed_batch" && action != "retry" && action != "abandon" {
+	if action != "create" && action != "continue" && action != "skip_failed_batch" && action != "retry" &&
+		action != "abandon" && action != "pause" {
 		return errors.New("operator client: invalid deployment mutation selector")
 	}
 	if result.SchemaVersion != operator.DeploymentActionSchemaVersion || result.Action != action ||
@@ -807,6 +891,12 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 		}
 		wantDigest = typed.PreviewDigest
 		expectedControlRevision, expectedOpenedBatch = typed.ExpectedControlRevision, typed.ExpectedOpenedBatch
+	case DeploymentPauseRequest:
+		if action != "pause" {
+			return errors.New("operator client: deployment mutation body/action mismatch")
+		}
+		wantDigest = typed.PreviewDigest
+		expectedControlRevision, expectedOpenedBatch = typed.ExpectedControlRevision, typed.ExpectedOpenedBatch
 	default:
 		return errors.New("operator client: unknown deployment mutation request body")
 	}
@@ -816,7 +906,8 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 	if confirmChannel != "" && result.Channel != confirmChannel {
 		return errors.New("operator client: deployment mutation channel differs from confirmation")
 	}
-	if (action == "continue" || action == "skip_failed_batch" || action == "abandon") && result.DeploymentID != requestDeploymentID {
+	if (action == "continue" || action == "skip_failed_batch" || action == "abandon" || action == "pause") &&
+		result.DeploymentID != requestDeploymentID {
 		return errors.New("operator client: deployment mutation target mismatch")
 	}
 
@@ -863,6 +954,12 @@ func validateDeploymentMutationResult(result operator.DeploymentMutationResult,
 			result.ControlRevision != *expectedControlRevision+1 || result.OpenedBatch != *expectedOpenedBatch ||
 			result.State != store.DeploymentFinished || result.PausedAt == nil || result.FinishedAt == nil || len(result.Jobs) != 0 {
 			return errors.New("operator client: abandon mutation lifecycle is incoherent")
+		}
+	case "pause":
+		if expectedControlRevision == nil || expectedOpenedBatch == nil ||
+			result.ControlRevision != *expectedControlRevision+1 || result.OpenedBatch != *expectedOpenedBatch ||
+			result.State != store.DeploymentPaused || result.PausedAt == nil || result.FinishedAt != nil || len(result.Jobs) != 0 {
+			return errors.New("operator client: pause mutation lifecycle is incoherent")
 		}
 	}
 	if len(result.Jobs) > result.BatchSize {

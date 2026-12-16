@@ -107,6 +107,7 @@ var auditActionIDs = map[string]string{
 	"deployment-retry":                 "history.audit.action.deployment_retry",
 	"deployment-continue":              "history.audit.action.deployment_continue",
 	"deployment-skip-failed-batch":     "history.audit.action.deployment_skip_failed_batch",
+	"deployment-pause":                 "history.audit.action.deployment_pause",
 	"deployment-abandon":               "history.audit.action.deployment_abandon",
 	"artifact-fetch":                   "history.audit.action.artifact_fetch",
 	"catalog-manifest":                 "history.audit.action.catalog_manifest",

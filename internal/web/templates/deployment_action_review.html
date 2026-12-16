@@ -57,6 +57,7 @@
       <label><span class="field-label">{{$.Locale.T "deployment.confirm_channel"}}{{$d.Channel}}</span><input name="confirm_channel" autocomplete="off" required></label>
     {{else if eq $p.Action "skip_failed_batch"}}
       <label><span class="field-label">{{$.Locale.T "deployment.confirm_channel"}}{{$d.Channel}}</span><input name="confirm_channel" autocomplete="off" required></label>
+    {{else if eq $p.Action "pause"}}
     {{else if eq $p.Action "retry"}}
       <label><span class="field-label">{{$.Locale.T "deployment.confirm_channel"}}{{$d.Channel}}</span><input name="confirm_channel" autocomplete="off" required></label>
       <label><span class="field-label">{{$.Locale.T "deployment.confirm_version"}}{{with $d.Material.Version}}{{.}}{{end}}</span><input name="confirm_version" autocomplete="off" required></label>

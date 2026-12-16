@@ -25,6 +25,7 @@ const (
 	HubDeploymentCanaryHeld         = "deployment_canary_held"       // 新 deployment 的 canary 批次已是 Hub succeeded；停下等明確 Continue
 	HubDeploymentSkippedFailedBatch = "deployment_skip_failed_batch" // 人用單獨的 skip failed batch 越過失敗批次；理由在 detail
 	HubDeploymentBoundaryPaused     = "deployment_boundary_paused"   // 下一批被 deterministic safety guard 擋住，原因在 detail 與 boundary ledger
+	HubDeploymentOperatorPaused     = "deployment_operator_paused"   // A person paused a running deployment; the reason is in detail and the boundary ledger
 	HubDeploymentFinished           = "deployment_finished"          // 已規劃的批次全部開完且最後一批全部 succeeded，或人 continue 之後沒有下一批
 	HubDeploymentContinued          = "deployment_continued"         // 人按了 Continue next batch；stuck 的機器不重開
 	HubDeploymentAbandoned          = "deployment_abandoned"         // 人明確放棄 paused deployment；未開批次永遠不再開，釋放資源 owner

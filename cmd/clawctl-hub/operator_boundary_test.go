@@ -135,12 +135,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 383 || len(operatorRoutePolicies) != 383 {
-		t.Fatalf("operator registered=%d policies=%d, want 383/383",
+	if len(operatorRegistered) != 387 || len(operatorRoutePolicies) != 387 {
+		t.Fatalf("operator registered=%d policies=%d, want 387/387",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 423 {
-		t.Fatalf("all registered routes=%d, want 423", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 427 {
+		t.Fatalf("all registered routes=%d, want 427", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 151 || counts[operatorauth.Operate] != 42 || counts[operatorauth.Admin] != 190 {
-		t.Fatalf("permission counts=%v, want view=151 operate=42 admin=190", counts)
+	if counts[operatorauth.View] != 151 || counts[operatorauth.Operate] != 46 || counts[operatorauth.Admin] != 190 {
+		t.Fatalf("permission counts=%v, want view=151 operate=46 admin=190", counts)
 	}
-	if representations[operatorJSON] != 180 || representations[operatorHTML] != 202 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=180 HTML=202 plain=1", representations)
+	if representations[operatorJSON] != 182 || representations[operatorHTML] != 204 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=182 HTML=204 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 382 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=382 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 386 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=386 terminal=1", profiles)
 	}
 }
 
@@ -559,6 +559,10 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /deployments/{id}/skip-failed-batch", "/deployments/deploy-1/skip-failed-batch", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/deployments/{id}/skip-failed-batch-preview", "/v1/operator/deployments/deployment-1/skip-failed-batch-preview", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/deployments/{id}/skip-failed-batches", "/v1/operator/deployments/deployment-1/skip-failed-batches", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /deployments/{id}/pause-preview", "/deployments/deploy-1/pause-preview", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /deployments/{id}/pause", "/deployments/deploy-1/pause", operatorRoutePolicy{operatorauth.Operate, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/deployments/{id}/pause-preview", "/v1/operator/deployments/deployment-1/pause-preview", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/deployments/{id}/pauses", "/v1/operator/deployments/deployment-1/pauses", operatorRoutePolicy{operatorauth.Operate, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/disk-ops/status/{machine_id}", "/v1/operator/disk-ops/status/fixture", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /machines/{id}/disk", "/machines/fixture/disk", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"POST /machines/{id}/disk/actions", "/machines/fixture/disk/actions", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
@@ -2578,7 +2582,10 @@ func TestDeploymentWritesCostTheirExactCapabilityOnEveryPlane(t *testing.T) {
 			continue
 		}
 		want := operatorauth.Admin
-		if strings.Contains(path, "/continu") || strings.Contains(path, "/retr") || strings.Contains(path, "/skip-failed-batch") {
+		// Pausing only holds the next batch back and Continue undoes it, so
+		// whoever may continue a deployment may also pause it.
+		if strings.Contains(path, "/continu") || strings.Contains(path, "/retr") || strings.Contains(path, "/skip-failed-batch") ||
+			strings.Contains(path, "/pause") {
 			want = operatorauth.Operate
 			operateWrites++
 		} else {
@@ -2588,8 +2595,8 @@ func TestDeploymentWritesCostTheirExactCapabilityOnEveryPlane(t *testing.T) {
 			t.Errorf("%s 實際需要 %s，預期 %s；降成 operate 會讓只有 operate 的憑證拿到高風險寫入，誤升成 admin 會讓值班無法在同一個主控台續跑已核准計畫", pattern, policy.Permission, want)
 		}
 	}
-	if operateWrites != 12 {
-		t.Fatalf("實際掃到 %d 條 deployment operate 寫入路徑，預期 12 條（continue/retry 8 加上 skip failed batch 4）；少一條表示有路徑改名沒被涵蓋，多一條表示有新的 deployment 寫入路徑進來", operateWrites)
+	if operateWrites != 16 {
+		t.Fatalf("實際掃到 %d 條 deployment operate 寫入路徑，預期 16 條（continue/retry 8、skip failed batch 4、pause 4）；少一條表示有路徑改名沒被涵蓋，多一條表示有新的 deployment 寫入路徑進來", operateWrites)
 	}
 	if adminWrites != 8 {
 		t.Fatalf("實際掃到 %d 條 deployment admin 寫入路徑，預期 8 條；少一條表示有路徑改名沒被涵蓋，多一條表示有新的 deployment 寫入路徑進來", adminWrites)
