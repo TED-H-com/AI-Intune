@@ -168,6 +168,11 @@ func TestOperatorAdminScheduleAPI(t *testing.T) {
 	if again.Code != 200 || again.Header().Get("Idempotency-Replayed") != "true" {
 		t.Fatalf("cancel replay %d %s", again.Code, again.Body.String())
 	}
+	// The same key with another reason is a different request, refused with
+	// the shared conflict code rather than a bad-request sentence.
+	if rec := call("/v1/operator/schedule-jobs/"+ran.JobIDs[0]+"/cancel", store.ScheduleJobCancelRequest{Reason: "wrong machine"}, "cancel"); rec.Code != 409 || !strings.Contains(rec.Body.String(), "IDEMPOTENCY_CONFLICT") {
+		t.Fatalf("cancel key reuse with another reason %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := call("/v1/operator/schedule-jobs/"+ran.JobIDs[0]+"/cancel", store.ScheduleJobCancelRequest{Reason: "machine offline"}, "cancel-twice"); rec.Code != 412 || !strings.Contains(rec.Body.String(), "PRECONDITION_FAILED") {
 		t.Fatalf("cancel of a finished job %d %s", rec.Code, rec.Body.String())
 	}

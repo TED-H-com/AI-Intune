@@ -543,6 +543,8 @@ var safeWriteExempt = map[string]string{
 	"POST /v1/operator/service-tokens/rotate":          "returns the caller's new token secret once; a stored replay would keep it",
 	"POST /preferences/navigation-language":            "sets the caller's language cookie; no Hub state changes",
 	"POST /machines/{id}/connect":                      "audits who opened a remote connection, then redirects; no Hub state changes",
+	"POST /machines/{id}/terminals":                    "keyed create under the page's unused session_id; assignment, retirement and cap are checked in the insert's transaction",
+	"POST /v1/operator/schedule-jobs/{id}/cancel":      "keyed; only not_started to rejected, by a conditional update that refuses a claimed or finished job",
 	"POST /machines/{id}/keyed-installer":              "audits an installer download; no Hub state changes",
 	"POST /channels/test":                              "sends a test message through a channel and audits the attempt; no Hub state changes",
 	"POST /secrets/test":                               "checks that a secret resolves and audits the check; no Hub state changes",
@@ -571,15 +573,13 @@ var safeWriteExempt = map[string]string{
 // the pattern and do not yet. The test fails when a route here gains the
 // whole pattern, so a migration has to remove its line.
 var safeWritePending = map[string]string{
-	"POST /account/service-tokens/revoke":         "account administration; fresh-MFA form without key or preview",
-	"POST /account/service-tokens/routes":         "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/create":                  "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/disable":                 "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/email":                   "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/enable":                  "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/rename":                  "account administration; fresh-MFA form without key or preview",
-	"POST /machines/{id}/terminals":               "opens a terminal session; keyed and audited, but no revision bound",
-	"POST /v1/operator/schedule-jobs/{id}/cancel": "keyed and audited, but no job revision bound",
+	"POST /account/service-tokens/revoke": "account administration; fresh-MFA form without key or preview",
+	"POST /account/service-tokens/routes": "account administration; fresh-MFA form without key or preview",
+	"POST /account/users/create":          "account administration; fresh-MFA form without key or preview",
+	"POST /account/users/disable":         "account administration; fresh-MFA form without key or preview",
+	"POST /account/users/email":           "account administration; fresh-MFA form without key or preview",
+	"POST /account/users/enable":          "account administration; fresh-MFA form without key or preview",
+	"POST /account/users/rename":          "account administration; fresh-MFA form without key or preview",
 }
 
 // safeWritePreviewWrites names the preview routes whose handler reaches a

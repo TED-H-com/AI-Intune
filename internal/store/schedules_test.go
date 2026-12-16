@@ -953,8 +953,13 @@ func TestScheduleJobCancel(t *testing.T) {
 	if e != nil || !again.Replayed || again.JobID != job {
 		t.Fatalf("replay %+v %v", again, e)
 	}
-	if _, e := s.ScheduleJobCancel(job, "k2", ScheduleJobCancelRequest{Reason: "different"}, a); e == nil {
-		t.Fatal("idempotency conflict accepted")
+	if _, e := s.ScheduleJobCancel(job, "k2", ScheduleJobCancelRequest{Reason: "different"}, a); operatorCode(e) != OperatorCodeIdempotencyConflict {
+		t.Fatalf("idempotency conflict: want %s, got %v", OperatorCodeIdempotencyConflict, e)
+	}
+	var conflicts int
+	s.rdb.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action=? AND outcome='failed' AND idempotency_key='k2' AND detail=?`, string(AuditScheduleJobCancel), idempotencyConflictAudit).Scan(&conflicts)
+	if conflicts != 1 {
+		t.Fatalf("idempotency conflict audit rows = %d, want 1", conflicts)
 	}
 	if _, e := s.ScheduleJobCancel(job, "k3", ScheduleJobCancelRequest{Reason: "machine offline"}, a); e == nil {
 		t.Fatal("cancelled a terminal job twice")
