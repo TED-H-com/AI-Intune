@@ -531,3 +531,25 @@ func putTarChecksum(hdr []byte) {
 	hdr[154] = 0
 	hdr[155] = ' '
 }
+
+func TestGrokExecutorReusesItsReleaseWithACurrentFile(t *testing.T) {
+	useCurrentFile(t)
+	const version = "1.0.40"
+	bundle := grokExecutorBundle(t, map[string][]byte{
+		"linux/amd64": brotliPayload(t, grokVersionScript(version)),
+	})
+	executor, job, downloads := grokTestRun(t, "linux", "amd64", bundle, bundle, int64(len(bundle)))
+	rows, err := executor.Run(t.Context(), job)
+	if err != nil || len(rows) != 2 || !allPassed(rows) || !strings.HasPrefix(rows[0].RuleID, "grok-activate") {
+		t.Fatalf("activate rows=%+v err=%v", rows, err)
+	}
+	current := executor.deps.fsPath(filepath.Join(executor.deps.home, ".local", "share", "clawctl", "grok", "current"))
+	body, err := os.ReadFile(current)
+	if err != nil || string(body) != filepath.Join("releases", version)+"\n" {
+		t.Fatalf("current body=%q err=%v", body, err)
+	}
+	again, err := executor.Run(t.Context(), job)
+	if err != nil || len(again) != 2 || !allPassed(again) || !strings.HasPrefix(again[0].RuleID, "grok-current") || *downloads != 1 {
+		t.Fatalf("reuse rows=%+v downloads=%d err=%v", again, *downloads, err)
+	}
+}

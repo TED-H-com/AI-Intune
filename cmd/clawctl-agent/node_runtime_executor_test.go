@@ -384,3 +384,110 @@ func TestNodeRuntimeRetentionKeepsCurrentAndOnePreviousRelease(t *testing.T) {
 		}
 	}
 }
+
+// useCurrentFile runs the Windows layout, where current is a private file
+// naming the release instead of a symlink, on any OS.
+func useCurrentFile(t *testing.T) {
+	t.Helper()
+	previous := nodeRuntimeCurrentUsesSymlink
+	nodeRuntimeCurrentUsesSymlink = func() bool { return false }
+	t.Cleanup(func() { nodeRuntimeCurrentUsesSymlink = previous })
+}
+
+func readCurrentFile(t *testing.T, e nodeRuntimeExecutor) string {
+	t.Helper()
+	current := e.deps.fsPath(filepath.Join(e.deps.home, ".local", "share", "clawctl", "node-runtime", "current"))
+	info, err := os.Lstat(current)
+	if err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("current info=%v err=%v", info, err)
+	}
+	body, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+func TestNodeRuntimeExecutorUpgradesReusesAndRetainsWithACurrentFile(t *testing.T) {
+	useCurrentFile(t)
+	bundle := nodeRuntimeBundle(t, "24.13.0")
+	downloads := 0
+	executor := nodeRuntimeFixture(t, &bundle, &downloads)
+	var currentJob model.JobResponse
+	for index, version := range []string{"24.13.0", "24.14.0", "24.15.0", "24.15.0"} {
+		bundle = nodeRuntimeBundle(t, version)
+		currentJob = nodeRuntimeJob(t, "node-file-"+version, version, bundle)
+		currentJob.Revision = int64(index + 1)
+		verifications, err := executor.Run(t.Context(), currentJob)
+		if err != nil || !allPassed(verifications) {
+			t.Fatalf("run %d version=%s verifications=%+v err=%v", index+1, version, verifications, err)
+		}
+		if got, want := readCurrentFile(t, executor), filepath.Join("releases", version)+"\n"; got != want {
+			t.Fatalf("run %d current=%q want %q", index+1, got, want)
+		}
+	}
+	if reports := executor.AfterSucceeded(t.Context(), currentJob); len(reports) != 0 {
+		t.Fatalf("retention reports=%v", reports)
+	}
+	if _, err := os.Stat(nodeRuntimeReleasePath(executor, "24.13.0")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("oldest release still exists: %v", err)
+	}
+
+	bundle = nodeRuntimeBundle(t, "24.16.0")
+	broken := nodeRuntimeJob(t, "node-file-broken", "24.16.0", bundle)
+	executor.deps.run = func(_ context.Context, name string, args ...string) (string, string, error) {
+		if len(args) == 1 && args[0] == "--version" {
+			if strings.Contains(name, filepath.Join("releases", "24.16.0")) {
+				return "v0.0.0\n", "", nil
+			}
+			return "v24.16.0\n", "", nil
+		}
+		return "11.7.0\n", "", nil
+	}
+	verifications, err := executor.Run(t.Context(), broken)
+	if err != nil || len(verifications) != 3 || verifications[2].RuleID != "node-runtime-rollback" || !verifications[2].Passed {
+		t.Fatalf("broken upgrade verifications=%+v err=%v", verifications, err)
+	}
+	if got, want := readCurrentFile(t, executor), filepath.Join("releases", "24.15.0")+"\n"; got != want {
+		t.Fatalf("after rollback current=%q want %q", got, want)
+	}
+}
+
+func TestReadNodeRuntimeCurrentFileNeedsAReleaseFolder(t *testing.T) {
+	useCurrentFile(t)
+	d := execDeps{home: "/home/node-test", fsRoot: t.TempDir()}
+	root := filepath.Join(d.home, ".local", "share", "clawctl", "node-runtime")
+	releases := filepath.Join(root, "releases")
+	if err := os.MkdirAll(d.fsPath(releases), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d.fsPath(filepath.Join(releases, "24.0.0")), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(d.fsPath(filepath.Join(releases, "24.1.0")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		release, want string
+	}{
+		{release: "24.1.0"},
+		{release: "24.0.0", want: "current target is not a directory"},
+		{release: "24.9.9", want: "no such file or directory"},
+	} {
+		body := []byte(filepath.Join("releases", tc.release) + "\n")
+		if err := writePrivateFile(d.fsPath(filepath.Join(root, "current")), body); err != nil {
+			t.Fatal(err)
+		}
+		previous, current, err := readNodeRuntimeCurrent(d, root, releases)
+		if tc.want != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s: err=%v want %q", tc.release, err, tc.want)
+			}
+			continue
+		}
+		if err != nil || !previous.existed || previous.target != filepath.Join("releases", tc.release) ||
+			current != filepath.Join(releases, tc.release) {
+			t.Fatalf("%s: previous=%+v current=%q err=%v", tc.release, previous, current, err)
+		}
+	}
+}
