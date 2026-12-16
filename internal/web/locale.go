@@ -115,6 +115,7 @@ var localizedTemplates = map[string]bool{
 	"job.html":                     true,
 	"diagnostics.html":             true,
 	"diagnostic_noop_preview.html": true,
+	"device_sync_preview.html":     true,
 
 	"host_profile.html": true,
 	"machine_bot.html":  true,
@@ -163,6 +164,15 @@ func (v navigationLocaleView) Join(items []localizedText) (string, error) {
 // in English, and nothing in Chinese, where the full-width parenthesis
 // already carries its own space.
 func (v navigationLocaleView) NoteGap() string {
+	if v.locale == navigationLocaleTraditionalChinese {
+		return ""
+	}
+	return " "
+}
+
+// SentenceGap goes between two whole sentences on one line: a space in
+// English, and nothing in Chinese, whose full stop already ends the sentence.
+func (v navigationLocaleView) SentenceGap() string {
 	if v.locale == navigationLocaleTraditionalChinese {
 		return ""
 	}

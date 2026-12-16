@@ -44,7 +44,10 @@ func (a *Authorizer) Authorize(r *http.Request, required operatorauth.Permission
 		return nil, deny
 	}
 	p := AccountPrincipal(account, a.Names)
-	p.SourceAddr = r.RemoteAddr
+	// The peer host, as Tailscale sign-ins record it. A browser or script
+	// opens a new connection for a retry, so the port must not make the same
+	// operator look like a new source.
+	p.SourceAddr = operatorauth.SourceHost(r.RemoteAddr)
 	if !p.Has(required) {
 		return nil, deny
 	}

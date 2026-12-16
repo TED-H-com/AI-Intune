@@ -84,6 +84,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "POST /v1/operator/machines/{id}/profile-assignments", Summary: "Assign a machine profile", Body: machineProfileAssignmentOperatorRequest{}, Response: operator.MachineProfileAssignmentResult{}, Success: successApply201},
 		{Pattern: "POST /v1/operator/machines/{id}/diagnostic-noop-preview", Summary: "Preview a diagnostic no-op job", Body: diagnosticNoopPreviewOperatorRequest{}, Response: operator.DiagnosticNoopPreviewResult{}, Success: successPreview},
 		{Pattern: "POST /v1/operator/machines/{id}/diagnostic-noop-jobs", Summary: "Create a diagnostic no-op job", Body: diagnosticNoopOperatorRequest{}, Response: operator.DiagnosticNoopResult{}, Success: successApply201, ETag: true, Location: true},
+		{Pattern: "POST /v1/operator/machines/{id}/device-sync-preview", Summary: "Preview a device sync job", Body: deviceSyncPreviewOperatorRequest{}, Response: operator.DeviceSyncPreviewResult{}, Success: successPreview},
+		{Pattern: "POST /v1/operator/machines/{id}/device-sync-jobs", Summary: "Ask a device to send a full report now", Body: deviceSyncOperatorRequest{}, Response: operator.DeviceSyncResult{}, Success: successApply201, ETag: true, Location: true},
 		{Pattern: "GET /v1/operator/machines/{id}/oom-kills", Summary: "List out-of-memory kills on a machine", Response: operator.OOMKillResult{}},
 		{Pattern: "GET /v1/operator/machines/{id}/safe", Summary: "Get the safe-mode state of a machine", Response: operator.MachineSafeResult{}},
 		{Pattern: "GET /v1/operator/machines/{id}/timeline", Summary: "Get the timeline of a machine", Response: operator.MachineTimelineResult{},

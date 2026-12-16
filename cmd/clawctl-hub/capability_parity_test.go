@@ -108,6 +108,10 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		cli: []string{"job", "create", "--kind", "noop", "--machine", "{machine}", "--preview"}},
 	"POST /v1/operator/machines/{id}/diagnostic-noop-jobs": {console: []string{"POST /machines/{id}/diagnostic-noop-jobs"},
 		cli: []string{"job", "create", "--kind", "noop", "--machine", "{machine}", "--reason", "parity", "--confirm-name", "{name}"}},
+	"POST /v1/operator/machines/{id}/device-sync-preview": {console: []string{"POST /machines/{id}/device-sync-preview"},
+		cli: []string{"job", "create", "--kind", "device-sync", "--machine", "{machine}", "--preview"}},
+	"POST /v1/operator/machines/{id}/device-sync-jobs": {console: []string{"POST /machines/{id}/device-sync-jobs"},
+		cli: []string{"job", "create", "--kind", "device-sync", "--machine", "{machine}", "--reason", "parity", "--confirm-name", "{name}"}},
 	"GET /v1/operator/machines/{id}/enrollment-token": {console: []string{"GET /machines/{id}"},
 		gap: "clawctl-hub enroll-token revoke --preview reads the fuller revocation preview instead"},
 	"POST /v1/operator/machines/{id}/enrollment-token/revocation-preview": {console: []string{"POST /machines/{id}/revoke-token/preview"},
@@ -458,12 +462,14 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]string, string) {
 	t.Helper()
 	f := observedOperatorFixture(t)
-	// The machine has checked in with jobs on and reported its platform, as an
-	// enrolled Linux machine would, so previews judge the request itself.
+	// The machine has checked in with jobs on, an Agent that can sync on
+	// request, and its platform reported, as an enrolled Linux machine would, so
+	// previews judge the request itself.
 	enabled := true
 	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
 		SchemaVersion: model.SchemaVersion, SentAt: jobsTestNow, AgentVersion: "test",
 		BootID: "boot-parity", AgentSeq: 1, AgentStartedAt: jobsTestNow.Add(-time.Hour), JobsEnabled: &enabled,
+		DeviceSyncV1: true,
 	}, jobsTestNow); err != nil {
 		t.Fatal(err)
 	}

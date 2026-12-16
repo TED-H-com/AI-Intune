@@ -519,6 +519,7 @@ type page struct {
 	Lifecycle             *lifecyclePageView
 	Diagnostics           *diagnosticPageView
 	DiagnosticPreview     *diagnosticPreviewView
+	DeviceSyncPreview     *deviceSyncPreviewView
 
 	// 單機頁
 	// MachineDetail owns the typed monitor, identity, resource, history and

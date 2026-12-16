@@ -1,0 +1,37 @@
+{{define "device_sync_preview.html"}}{{template "head" .}}
+{{$p := .DeviceSyncPreview}}
+<div class="page-heading"><div>
+  <h1>{{.Locale.T "machine.device_sync.confirm.heading" $p.DisplayName}}</h1>
+  <p>{{.Locale.T "machine.device_sync.confirm.summary"}}</p>
+</div></div>
+
+<div class="panel">
+<table><tbody>
+  <tr><th class="col-220">{{.Locale.T "jobs.column.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
+  <tr><th>{{.Locale.T "jobs.diagnostics.timeout"}}</th><td>{{.Locale.T "time.seconds" $p.Timeout}}</td></tr>
+  <tr><th>{{.Locale.T "machine.device_sync.latest_checkin"}}</th><td>{{if $p.LatestCheckin}}{{$p.LatestCheckin}}{{else}}{{.Locale.T "machine.device_sync.latest_checkin.none"}}{{end}}</td></tr>
+  <tr><th>{{.Locale.T "machine.device_sync.capability"}}</th><td>{{.Locale.Text $p.Capability}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.diagnostics.execution"}}</th><td>{{.Locale.Text $p.JobsEnabled}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.diagnostics.active_jobs"}}</th><td>{{$p.ActiveJobCount}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$p.CurrentRevision}} → {{$p.PlannedRevision}}</td></tr>
+  <tr><th>{{.Locale.T "jobs.reason"}}</th><td>{{$p.Reason}}</td></tr>
+</tbody></table>
+</div>
+
+{{if $p.Blockers}}
+<div class="caveat"><ul>{{range $p.Blockers}}<li>{{$.Locale.Text .}}</li>{{end}}</ul></div>
+{{else}}
+<div class="panel">
+  <form class="action-form" method="post" action="/machines/{{$p.MachineID}}/device-sync-jobs">
+    <input type="hidden" name="timeout" value="{{$p.Timeout}}">
+    <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+    <input type="hidden" name="idempotency_key" value="{{$p.IdempotencyKey}}">
+    <input type="hidden" name="reason" value="{{$p.Reason}}">
+    <label><span class="field-label">{{.Locale.T "jobs.diagnostics.confirm_name"}}</span><input type="text" name="confirm" autocomplete="off" required aria-required="true"></label>
+    <button type="submit">{{.Locale.T "machine.device_sync.create"}}</button>
+  </form>
+</div>
+{{end}}
+
+<p><a href="/machines/{{$p.MachineID}}">{{.Locale.T "action.back.device"}}</a></p>
+{{template "foot" .}}{{end}}

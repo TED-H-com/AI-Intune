@@ -88,7 +88,7 @@ func TestTheActionCatalogueNamesEveryActionItsStateAndItsEffect(t *testing.T) {
 		!strings.Contains(panel, `<span class="st amber">被擋</span>`) {
 		t.Fatalf("目錄沒有分出可用與被擋：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 8 項，被擋 1 項。") {
+	if !strings.Contains(panel, "現在可用 8 項，被擋 2 項。") {
 		t.Fatalf("目錄沒有講出可用與被擋的張數：\n%s", panel)
 	}
 }
@@ -103,18 +103,18 @@ func TestABlockedActionSaysWhatIsTrueNowAndWhatToDoNext(t *testing.T) {
 		t.Fatalf("被擋的撤票沒有說明現況：\n%s", panel)
 	}
 	next := mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerNoConnectAddress].nextStep), navigationLocaleTraditionalChinese)
-	if !strings.Contains(panel, "這台還沒給出可以連過去的 bat-server 位址。 "+next) {
+	if !strings.Contains(panel, "這台還沒給出可以連過去的 bat-server 位址。"+next) {
 		t.Fatalf("被擋的連線沒有把下一步接在現況後面：\n%s", panel)
 	}
 	drill := mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerNeverReported].nextStep), navigationLocaleTraditionalChinese)
-	if !strings.Contains(panel, "這台從來沒有報到過。 "+drill) {
+	if !strings.Contains(panel, "這台從來沒有報到過。"+drill) {
 		t.Fatalf("被擋的診斷沒有把下一步接在現況後面：\n%s", panel)
 	}
 	if strings.Contains(panel, `href="#action-connect"`) ||
 		strings.Contains(panel, `href="#action-diagnostic"`) {
 		t.Fatalf("被擋的動作不該是可按的連結：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 6 項，被擋 3 項。") {
+	if !strings.Contains(panel, "現在可用 6 項，被擋 4 項。") {
 		t.Fatalf("張數不對：\n%s", panel)
 	}
 }

@@ -3,11 +3,13 @@ package operator
 import (
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -27,7 +29,7 @@ import (
 // OpenAgentSessionCount（寫入路徑拿來跟上限比的同一個函式）與
 // MachinePlatformIdentity；呼叫端是不是指派使用者、終端連線接沒接上，由呼叫端傳進來。
 
-const MachineActionsSchemaVersion = 6
+const MachineActionsSchemaVersion = 7
 
 // MachineActionKind is one named thing an operator can do to one machine.
 type MachineActionKind string
@@ -36,6 +38,7 @@ const (
 	MachineActionConnect           MachineActionKind = "connect"
 	MachineActionOpenTerminal      MachineActionKind = "open_terminal"
 	MachineActionDiagnosticNoop    MachineActionKind = "diagnostic_noop"
+	MachineActionDeviceSync        MachineActionKind = "device_sync"
 	MachineActionRename            MachineActionKind = "rename"
 	MachineActionNotes             MachineActionKind = "notes"
 	MachineActionChannel           MachineActionKind = "channel"
@@ -74,27 +77,29 @@ const (
 type MachineActionBlocker string
 
 const (
-	MachineActionBlockerRetired              MachineActionBlocker = "machine_retired"
-	MachineActionBlockerNeverReported        MachineActionBlocker = "machine_never_reported"
-	MachineActionBlockerExecutionUnknown     MachineActionBlocker = "agent_execution_unknown"
-	MachineActionBlockerExecutionDisabled    MachineActionBlocker = "agent_execution_disabled"
-	MachineActionBlockerActiveJobs           MachineActionBlocker = "nonterminal_jobs"
-	MachineActionBlockerNoPendingToken       MachineActionBlocker = "enrollment_token_not_pending"
-	MachineActionBlockerNoConnectAddress     MachineActionBlocker = "connect_address_unavailable"
-	MachineActionBlockerTerminalNotLinked    MachineActionBlocker = "terminal_not_linked"
-	MachineActionBlockerTerminalLimitReached MachineActionBlocker = "terminal_limit_reached"
+	MachineActionBlockerRetired               MachineActionBlocker = "machine_retired"
+	MachineActionBlockerNeverReported         MachineActionBlocker = "machine_never_reported"
+	MachineActionBlockerExecutionUnknown      MachineActionBlocker = "agent_execution_unknown"
+	MachineActionBlockerExecutionDisabled     MachineActionBlocker = "agent_execution_disabled"
+	MachineActionBlockerActiveJobs            MachineActionBlocker = "nonterminal_jobs"
+	MachineActionBlockerNoPendingToken        MachineActionBlocker = "enrollment_token_not_pending"
+	MachineActionBlockerNoConnectAddress      MachineActionBlocker = "connect_address_unavailable"
+	MachineActionBlockerTerminalNotLinked     MachineActionBlocker = "terminal_not_linked"
+	MachineActionBlockerTerminalLimitReached  MachineActionBlocker = "terminal_limit_reached"
+	MachineActionBlockerDeviceSyncUnsupported MachineActionBlocker = "device_sync_capability_unconfirmed"
 )
 
 var machineActionOrder = map[MachineActionKind]int{
 	MachineActionConnect:           0,
 	MachineActionOpenTerminal:      1,
 	MachineActionDiagnosticNoop:    2,
-	MachineActionRename:            3,
-	MachineActionNotes:             4,
-	MachineActionChannel:           5,
-	MachineActionRevokeEnrollToken: 6,
-	MachineActionRetire:            7,
-	MachineActionRestore:           8,
+	MachineActionDeviceSync:        3,
+	MachineActionRename:            4,
+	MachineActionNotes:             5,
+	MachineActionChannel:           6,
+	MachineActionRevokeEnrollToken: 7,
+	MachineActionRetire:            8,
+	MachineActionRestore:           9,
 }
 
 type machineActionShape struct {
@@ -132,6 +137,15 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "POST", path: "/v1/operator/machines/{id}/diagnostic-noop-jobs",
 		previewPath: "/v1/operator/machines/{id}/diagnostic-noop-preview",
+		confirm:     MachineActionConfirmDisplayName,
+	},
+	MachineActionDeviceSync: {
+		label:      "Sync device data",
+		effect:     "Asks the agent to send a full, fresh report of this device now. The device's settings do not change.",
+		capability: MachineActionCapabilityOperate,
+		surface:    MachineActionSurfaceOperatorAPI,
+		method:     "POST", path: "/v1/operator/machines/{id}/device-sync-jobs",
+		previewPath: "/v1/operator/machines/{id}/device-sync-preview",
 		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionRename: {
@@ -231,6 +245,8 @@ func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 		return "Check that the agent and bat-server are running on this device."
 	case MachineActionBlockerTerminalLimitReached:
 		return "Close one of the terminal tabs first."
+	case MachineActionBlockerDeviceSyncUnsupported:
+		return "Update the agent on that device, then wait for its next check-in."
 	default:
 		return credentialActionBlockerNextStep(blocker)
 	}
@@ -342,7 +358,7 @@ func (s *Service) MachineActions(req MachineActionsRequest) (MachineActionCatalo
 		return MachineActionCatalogue{}, err
 	}
 	for _, kind := range MachineActionKinds() {
-		if policy.Mode != "managed" && (kind == MachineActionConnect || kind == MachineActionOpenTerminal || kind == MachineActionDiagnosticNoop || kind == MachineActionChannel) {
+		if policy.Mode != "managed" && (kind == MachineActionConnect || kind == MachineActionOpenTerminal || kind == MachineActionDiagnosticNoop || kind == MachineActionDeviceSync || kind == MachineActionChannel) {
 			continue
 		}
 		verdict, present := verdicts[kind]
@@ -413,6 +429,31 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 		}
 		out[MachineActionDiagnosticNoop] = verdict
 		break
+	}
+
+	// Sync device data: like the diagnostic job, its blockers depend only on the
+	// machine, so the default timeout's answer holds for every valid timeout.
+	// The sync preview refuses a check-in history it cannot read exactly (a
+	// zero or non-canonical time). That refusal guards the write; it must not
+	// take the whole device page down, so the row is left out and the refusal
+	// is logged. The sync form's own preview shows the same refusal.
+	sync, err := s.store.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
+	if err != nil {
+		var rejection *store.OperatorRequestError
+		if errors.As(err, &rejection) {
+			return nil, fmt.Errorf("operator: machine action device sync preview: %w", err)
+		}
+		log.Printf("operator: machine action device sync preview machine=%s: %v", machineID, err)
+	} else {
+		out[MachineActionDeviceSync] = machineActionVerdict{}
+		for _, blocker := range sync.Blockers {
+			verdict, err := deviceSyncActionVerdict(blocker, sync)
+			if err != nil {
+				return nil, err
+			}
+			out[MachineActionDeviceSync] = verdict
+			break
+		}
 	}
 
 	// 重新命名不依 lifecycle 或 agent 狀態：它只改名冊標籤。新名稱本身的格式、
@@ -548,6 +589,42 @@ func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, ac
 	default:
 		return machineActionVerdict{},
 			fmt.Errorf("operator: unrecognized diagnostic noop blocker %q", string(blocker))
+	}
+}
+
+func deviceSyncActionVerdict(blocker store.OperatorDeviceSyncBlocker, preview store.OperatorDeviceSyncPreviewResult) (machineActionVerdict, error) {
+	switch blocker {
+	case store.OperatorDeviceSyncBlockerRetired:
+		return machineActionVerdict{
+			blocker: MachineActionBlockerRetired, situation: "This device is retired.",
+		}, nil
+	case store.OperatorDeviceSyncBlockerCapabilityUnconfirmed:
+		if preview.LatestCheckinSentAt == nil {
+			return machineActionVerdict{
+				blocker: MachineActionBlockerNeverReported, situation: "This device has never checked in.",
+			}, nil
+		}
+		return machineActionVerdict{
+			blocker:   MachineActionBlockerDeviceSyncUnsupported,
+			situation: "This device's agent has not said it can sync on request.",
+		}, nil
+	case store.OperatorDeviceSyncBlockerExecutionUnknown:
+		return machineActionVerdict{
+			blocker:   MachineActionBlockerExecutionUnknown,
+			situation: "The Hub does not know yet whether this device's agent runs jobs.",
+		}, nil
+	case store.OperatorDeviceSyncBlockerExecutionDisabled:
+		return machineActionVerdict{
+			blocker:   MachineActionBlockerExecutionDisabled,
+			situation: "Job execution is turned off in this device's agent.",
+		}, nil
+	case store.OperatorDeviceSyncBlockerNonterminalJob:
+		return machineActionVerdict{
+			blocker: MachineActionBlockerActiveJobs, situation: activeJobsSituation(preview.ActiveJobCount),
+		}, nil
+	default:
+		return machineActionVerdict{},
+			fmt.Errorf("operator: unrecognized device sync blocker %q", string(blocker))
 	}
 }
 

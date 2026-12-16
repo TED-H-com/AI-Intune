@@ -715,7 +715,7 @@
 <tr>
   <td>{{if .Available}}<a href="#{{.Anchor}}">{{$.Locale.Text .LabelText}}</a>{{else}}{{$.Locale.Text .LabelText}}{{end}}</td>
   <td>{{if .Available}}<span class="st green">{{$.Locale.T "machine.actions.available"}}</span>{{else}}<span class="st amber">{{$.Locale.T "machine.actions.blocked"}}</span>{{end}}</td>
-  <td class="small">{{$.Locale.Text .EffectText}}{{if not .Available}}<div class="sub">{{$.Locale.Text .SituationText}}{{with .NextStepText}} {{$.Locale.Text .}}{{end}}</div>{{end}}</td>
+  <td class="small">{{$.Locale.Text .EffectText}}{{if not .Available}}<div class="sub">{{$.Locale.Text .SituationText}}{{with .NextStepText}}{{$.Locale.SentenceGap}}{{$.Locale.Text .}}{{end}}</div>{{end}}</td>
 </tr>
 {{end}}
 </tbody>
@@ -864,6 +864,19 @@
   </form>{{end}}
 </div>
 
+<h2 id="action-device-sync" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.device_sync.heading"}}</h2>
+<div class="panel">
+  <p class="small dim">{{$.Locale.T "machine.action.device_sync.effect"}}</p>
+  {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/device-sync-preview">
+    <label><span class="field-label">{{$.Locale.T "machine.device_sync.timeout"}}</span>
+      <input type="number" name="timeout" min="1" max="300" value="60" required aria-required="true"></label>
+    <label><span class="field-label">{{$.Locale.T "machine.device_sync.reason"}}</span>
+      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.device_sync.reason_placeholder"}}"
+             autocomplete="off" required aria-required="true"></label>
+    <button type="submit">{{$.Locale.T "machine.device_sync.preview"}}</button>
+  </form>{{end}}
+</div>
+
 {{if .PendingEnrollment}}
 <h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 <div class="panel">
@@ -972,7 +985,7 @@
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.agent_credential.rotate.preview"}}</button>
-  </form>{{else}}<p class="small"><b>{{$.Locale.Text .LabelText}}</b>{{$.Locale.T "machine.separator"}} {{$.Locale.Text .SituationText}}{{with .NextStepText}} {{$.Locale.Text .}}{{end}}</p>{{end}}{{end}}
+  </form>{{else}}<p class="small"><b>{{$.Locale.Text .LabelText}}</b>{{$.Locale.T "machine.separator"}} {{$.Locale.Text .SituationText}}{{with .NextStepText}}{{$.Locale.SentenceGap}}{{$.Locale.Text .}}{{end}}</p>{{end}}{{end}}
   {{with .Revoke}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-revocation-preview">
     <p class="small dim">{{$.Locale.Text .EffectText}}</p>
     <label><span class="field-label">{{$.Locale.T "machine.agent_credential.revoke.reason"}}</span>

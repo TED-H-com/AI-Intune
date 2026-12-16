@@ -108,7 +108,7 @@ func assertOpenTerminalBlockedWithoutAForm(t *testing.T, s *Server, id string) {
 	if !strings.Contains(panel, "<td>開啟終端</td>") || strings.Contains(panel, `href="#action-terminal"`) {
 		t.Fatalf("被擋的開啟終端不該是連結：\n%s", panel)
 	}
-	if !strings.Contains(panel, "這台的終端連線目前沒有接上 Hub。 "+
+	if !strings.Contains(panel, "這台的終端連線目前沒有接上 Hub。"+
 		mustTextOf(t, localized(machineActionBlockerTextIDs[operator.MachineActionBlockerTerminalNotLinked].nextStep), navigationLocaleTraditionalChinese)) {
 		t.Fatalf("被擋的開啟終端沒有講出現況與下一步：\n%s", panel)
 	}
@@ -130,8 +130,8 @@ func TestAnotherUserSeesNoOpenTerminalRow(t *testing.T) {
 	if actionsTable(body) != actionsTable(plainBody) {
 		t.Fatalf("其餘動作表變了：\n%s", actionsTable(body))
 	}
-	if !strings.Contains(actionsPanel(body), "現在可用 8 項，被擋 1 項。") ||
-		!strings.Contains(actionsPanel(plainBody), "現在可用 8 項，被擋 1 項。") {
+	if !strings.Contains(actionsPanel(body), "現在可用 8 項，被擋 2 項。") ||
+		!strings.Contains(actionsPanel(plainBody), "現在可用 8 項，被擋 2 項。") {
 		t.Fatalf("動作張數變了：\n%s", actionsPanel(body))
 	}
 }
