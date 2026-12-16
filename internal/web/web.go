@@ -484,18 +484,23 @@ type page struct {
 
 	Headline   []localizedText
 	HubInFleet string
-	// HubEvents：Hub 這 24 小時對自己的日誌（重啟、迴圈卡住、時鐘跳動）。
-	// ⚠ 空的意思是「沒記到」，不是「沒事」。網路斷線它自己看不到。
-	HubEvents []store.HubEvent
+	// HubEvents is the Hub's own log for the last 24 hours (restarts, stalled
+	// loops, clock jumps). Empty means nothing was recorded, not that nothing
+	// happened: the Hub cannot see its own network outage.
+	HubEvents operator.FleetHubEventSection
 	// RestoreDrill：上一次還原演練。Known=false 是 Hub 沒在看章。
 	RestoreDrill restoreDrillNote
 	// DeadSignals：已經死掉的證據管線。⚠ 空的不代表證據健康，
 	// 只代表那幾條沒抓到問題。畫面上的字必須跟著這樣寫。
-	DeadSignals []store.DeadSignal
+	DeadSignals []operator.FleetDeadSignal
 	// DoubleAgents：一台機器上不只一個 agent 在回報。
 	// ⚠ 跟 DeadSignals 一樣，空的不代表「每台都只有一個」——
 	// 舊版 agent 不送 agent_started_at，那些機器上有幾個我們看不出來。
-	DoubleAgents []store.DoubleAgent
+	DoubleAgents []operator.FleetDoubleAgent
+	// DeadSignalsUnavailable and DoubleAgentsUnavailable say a check could
+	// not be read, so the page says so instead of showing nothing.
+	DeadSignalsUnavailable  bool
+	DoubleAgentsUnavailable bool
 	// DeploymentHeadlines 是 SPEC §8.2 的第四句；卡住的部署先講。
 	DeploymentHeadlines []deploymentHeadlineRow
 	// Tailnet：名冊 vs tailnet 的對照。⚠ Available=false 的時候，
@@ -1008,30 +1013,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	displayNames := machineDisplayNameProjection(ov)
-	// ⚠ 證據體檢壞掉不該讓整個總覽打不開。看不到機隊比看不到體檢嚴重。
-	dead, err := s.store.DeadSignals(now)
+	// The evidence checks and the Hub's own log come from the same fleet
+	// health read as the operator API and CLI. A section that cannot be read
+	// is logged by the service and shows as unavailable, so the dashboard
+	// still opens: not seeing the fleet is worse than not seeing a check.
+	health, err := s.operator.FleetHealth(now)
 	if err != nil {
-		log.Printf("evidence health check failed (overview displays normally): %v", err)
-		dead = nil
-	} else {
-		dead = projectDeadSignalDisplayNames(dead, displayNames)
-	}
-	// ⚠ 同理：重複 agent 的偵測壞掉不該讓總覽打不開。
-	dup, err := s.store.DoubleAgents(now)
-	if err != nil {
-		log.Printf("duplicate agent detection failed (overview displays normally): %v", err)
-		dup = nil
-	} else {
-		dup = projectDoubleAgentDisplayNames(dup, displayNames)
-	}
-
-	// ⚠ 讀不到 Hub 的日誌不該讓總覽打不開。
-	hubEvents, err := s.store.HubEventsBetween(now.Add(-24*time.Hour), now)
-	if err != nil {
-		log.Printf("failed to read Hub's own logs (overview displays normally): %v", err)
-		hubEvents = nil
-	} else {
-		hubEvents = projectHubEventPresentation(hubEvents)
+		log.Printf("fleet health read failed (overview displays normally): %v", err)
 	}
 	deploymentViews, err := s.store.ListDeployments(now)
 	var deploymentLines []deploymentHeadlineRow
@@ -1053,25 +1041,27 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		machineIndex = true
 	}
 	s.render(w, r, "dashboard.html", page{
-		TitleText:           title,
-		Nav:                 nav,
-		Now:                 now.Local().Format("2006-01-02 15:04"),
-		Overview:            ov,
-		Dashboard:           buildDashboardStats(ov, deploymentViews, deploymentsKnown),
-		MachineTable:        buildDashboardMachineTable(ov, r.URL.Query().Get("machines")),
-		MachineIndex:        machineIndex,
-		MachineList:         buildMachineIndexPage(machineRequest, machines),
-		RevokedCredentials:  revoked,
-		Headline:            headline(ov),
-		HubInFleet:          hubInFleet(ov, s.hubHost),
-		HubEvents:           hubEvents,
-		RestoreDrill:        s.restoreDrill(now),
-		DeadSignals:         dead,
-		DoubleAgents:        dup,
-		DeploymentHeadlines: deploymentLines,
-		Tailnet:             s.tailnetResult(r.Context(), ov),
-		Retention:           s.retentionNote(""),
-		Tools:               s.softwareMatrix(now),
+		TitleText:               title,
+		Nav:                     nav,
+		Now:                     now.Local().Format("2006-01-02 15:04"),
+		Overview:                ov,
+		Dashboard:               buildDashboardStats(ov, deploymentViews, deploymentsKnown),
+		MachineTable:            buildDashboardMachineTable(ov, r.URL.Query().Get("machines")),
+		MachineIndex:            machineIndex,
+		MachineList:             buildMachineIndexPage(machineRequest, machines),
+		RevokedCredentials:      revoked,
+		Headline:                headline(ov),
+		HubInFleet:              hubInFleet(ov, s.hubHost),
+		HubEvents:               health.HubEvents,
+		RestoreDrill:            s.restoreDrill(now),
+		DeadSignals:             health.DeadSignals.Items,
+		DoubleAgents:            health.DoubleAgents.Items,
+		DeadSignalsUnavailable:  !health.DeadSignals.Available,
+		DoubleAgentsUnavailable: !health.DoubleAgents.Available,
+		DeploymentHeadlines:     deploymentLines,
+		Tailnet:                 s.tailnetResult(r.Context(), ov),
+		Retention:               s.retentionNote(""),
+		Tools:                   s.softwareMatrix(now),
 	})
 }
 

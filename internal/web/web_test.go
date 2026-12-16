@@ -4705,3 +4705,33 @@ func TestDevicePageOpensOnItsHeadingAndNamesFieldsInWords(t *testing.T) {
 		}
 	}
 }
+
+// The Hub's own log on the dashboard comes from the fleet health read, which
+// keeps the newest events; the panel says how many it left out.
+func TestTheDashboardSaysWhenTheHubLogWasCut(t *testing.T) {
+	s, st := newServer(t)
+	s.SetTailnetStatus(tailnet.Status{})
+	now := time.Now().UTC().Truncate(time.Second)
+	total := operator.FleetHealthHubEventLimit + 3
+	for i := 0; i < total; i++ {
+		if err := st.RecordHubEvent(store.HubReconcileSlow, fmt.Sprintf("round %d", i),
+			now.Add(-time.Duration(total-i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for language, want := range map[string]string{
+		"en":      fmt.Sprintf("Showing the newest %d of %d events.", operator.FleetHealthHubEventLimit, total),
+		"zh-Hant": fmt.Sprintf("只列出最新的 %d 筆，共 %d 筆。", operator.FleetHealthHubEventLimit, total),
+	} {
+		sec := sectionOf(t, getInLanguage(t, s, "/", language), `class="panel small hub-events"`, "</details>")
+		if !strings.Contains(sec, want) {
+			t.Errorf("%s Hub log panel should say %q:\n%s", language, want, tail(sec, 600))
+		}
+		if n := strings.Count(sec, "<li>"); n != operator.FleetHealthHubEventLimit {
+			t.Errorf("%s Hub log panel lists %d events, want %d", language, n, operator.FleetHealthHubEventLimit)
+		}
+		if strings.Contains(sec, "round 2<") || !strings.Contains(sec, fmt.Sprintf("round %d<", total-1)) {
+			t.Errorf("%s Hub log panel should keep the newest events", language)
+		}
+	}
+}

@@ -241,6 +241,9 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/openapi.json": {console: []string{"GET /tenant/api"},
 		gap: "the console page lists the document and links its download; no clawctl-hub command prints it yet"},
 
+	// Fleet health
+	"GET /v1/operator/fleet-health": {console: []string{"GET /{$}"}, cli: []string{"fleet-health"}},
+
 	// Tailnet
 	"GET /v1/operator/tailnet": {console: []string{"GET /settings/tailnet"}, cli: []string{"tailnet"}},
 	"POST /v1/operator/tailnet/peer-ignore-preview": {console: []string{"POST /settings/tailnet/peer-ignore-preview"},
@@ -418,6 +421,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runComplianceCommand, argv[1:], nil
 	case "updates":
 		return runUpdatesCommand, argv[1:], nil
+	case "fleet-health":
+		return runFleetHealthCommand, argv[1:], nil
 	case "schedules":
 		return runSchedulesCommand, argv[1:], nil
 	case "offline-alerts":
