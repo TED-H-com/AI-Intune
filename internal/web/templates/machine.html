@@ -988,7 +988,7 @@
 <tbody>
 {{range .Rows}}
   <tr>
-    <td>{{.Title}}</td>
+    <td>{{$.Locale.Text .Title}}</td>
     <td>{{if .Error}}<span class="st amber">{{$.Locale.T "machine.managed_apps.error"}}</span> <span class="mono">{{.Error}}</span>{{else if .Present}}{{with .Release}}{{$.Locale.T "machine.managed_apps.present_release" .}}{{else}}{{$.Locale.T "machine.managed_apps.present"}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.managed_apps.absent"}}</span>{{end}}</td>
     <td class="small dim">{{.MeasuredAt.Local.Format "2006-01-02 15:04"}}</td>
   </tr>

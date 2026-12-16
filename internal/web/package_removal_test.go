@@ -319,6 +319,75 @@ func TestNodeRuntimeRemovalNamesAUsersOwnNode(t *testing.T) {
 	}
 }
 
+// TestTheChineseConsoleNamesTheNodeRuntimeInChinese checks that a
+// zh-Hant reader sees "Node 執行環境" wherever the console names the Node
+// runtime: the device's app row and form, the review page, and the sentence
+// that keeps it for OpenClaw. English keeps "Node runtime".
+func TestTheChineseConsoleNamesTheNodeRuntimeInChinese(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-node-zh")
+	now := time.Now().UTC().Add(time.Second)
+	nodeRoot := strings.TrimSuffix(webRemovalRoot, "claude-code") + "node-runtime"
+	record := func(at time.Time, nodePath string) {
+		t.Helper()
+		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
+				Present: true, Current: "22.22.3", Releases: 1}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{UnitFound: true,
+				NodePath: nodePath, ExecStart: nodePath + " /x/index.js gateway --port 18789",
+				MainPID: 4242, RunningDir: "/x", RunningDirExists: true}}}
+		if err := st.RecordObservation(id, batch, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(now, nodeRoot+"/current/bin/node")
+	c := checkin(now.Add(time.Second))
+	c.PackageRemovalV1, c.PackageRemovalNodeRuntimeV1 = true, true
+	if err := st.RecordCheckin(id, c, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	panel := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
+	for _, want := range []string{"<td>Node 執行環境</td>", "為什麼要移除 Node 執行環境？", "檢視移除 Node 執行環境"} {
+		if !strings.Contains(panel, want) {
+			t.Fatalf("zh-Hant panel lacks %q:\n%s", want, panel)
+		}
+	}
+	if strings.Contains(panel, "Node runtime") {
+		t.Fatalf("zh-Hant panel names the Node runtime in English:\n%s", panel)
+	}
+	if english := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, "en")); !strings.Contains(english, "<td>Node runtime</td>") ||
+		strings.Contains(english, "執行環境") {
+		t.Fatalf("English panel:\n%s", english)
+	}
+
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	held := removalMain(postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "zh-Hant").Body.String())
+	for _, want := range []string{"移除 Node 執行環境", "這台的 OpenClaw 需要 Node 執行環境，所以 Node 執行環境會留著。"} {
+		if !strings.Contains(held, want) {
+			t.Fatalf("zh-Hant review while OpenClaw needs it lacks %q:\n%s", want, held)
+		}
+	}
+	if strings.Contains(held, "Node runtime") {
+		t.Fatalf("zh-Hant review names the Node runtime in English:\n%s", held)
+	}
+
+	record(now.Add(2*time.Second), "/usr/bin/node")
+	ready := removalMain(postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "zh-Hant").Body.String())
+	for _, want := range []string{"下面每台裝置都列出移除 Node 執行環境會對它做什麼。", `action="/apps/packages/node-runtime/removals"`} {
+		if !strings.Contains(ready, want) {
+			t.Fatalf("zh-Hant review lacks %q:\n%s", want, ready)
+		}
+	}
+	if strings.Contains(ready, "Node runtime") {
+		t.Fatalf("zh-Hant review names the Node runtime in English:\n%s", ready)
+	}
+	english := removalMain(postFormInLanguage(t, s, "/apps/packages/node-runtime/removal-preview", form, "en").Body.String())
+	if !strings.Contains(english, "Remove Node runtime") || hasHan(stripTags(english)) {
+		t.Fatalf("English review:\n%s", english)
+	}
+}
+
 // TestOpenClawRemovalOnlyOnTheInstallersUnit checks OpenClaw's sentences:
 // the device page and the review say, in both languages, that AI-Intune
 // stops OpenClaw and keeps ~/.openclaw; a unit of the user's own keeps
