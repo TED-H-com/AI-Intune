@@ -540,6 +540,13 @@ var safeWriteExempt = map[string]string{
 	"POST /account/security/totp/confirm":              "own sign-in factor; the one-time code is the precondition",
 	"POST /account/security/totp/disable":              "own sign-in factor; fresh MFA every time and no stored result",
 	"POST /account/service-tokens/create":              "shows a new token secret once; a stored replay would keep it",
+	"POST /account/service-tokens/routes":              "fresh password and single-use code per submit; the routes revision the page showed refuses a stale edit",
+	"POST /account/service-tokens/revoke":              "fresh password and single-use code per submit; revoke is one-way, a repeat leaves the chain revoked",
+	"POST /account/users/create":                       "fresh password, plus code when MFA is on, per submit; typed username, a taken name is refused",
+	"POST /account/users/disable":                      "fresh password, plus code when MFA is on, per submit; typed username, last-admin rule re-checked in the write",
+	"POST /account/users/enable":                       "fresh password, plus code when MFA is on, per submit; typed username, a repeat leaves it enabled",
+	"POST /account/users/email":                        "fresh password, plus code when MFA is on, per submit; typed username and whole new value, no page state",
+	"POST /account/users/rename":                       "fresh password, plus code when MFA is on, per submit; typed old and new name, a repeat finds no old name",
 	"POST /v1/operator/service-tokens/rotate":          "returns the caller's new token secret once; a stored replay would keep it",
 	"POST /preferences/navigation-language":            "sets the caller's language cookie; no Hub state changes",
 	"POST /machines/{id}/connect":                      "audits who opened a remote connection, then redirects; no Hub state changes",
@@ -572,15 +579,7 @@ var safeWriteExempt = map[string]string{
 // safeWritePending is the shrinking list: operator writes that should take
 // the pattern and do not yet. The test fails when a route here gains the
 // whole pattern, so a migration has to remove its line.
-var safeWritePending = map[string]string{
-	"POST /account/service-tokens/revoke": "account administration; fresh-MFA form without key or preview",
-	"POST /account/service-tokens/routes": "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/create":          "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/disable":         "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/email":           "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/enable":          "account administration; fresh-MFA form without key or preview",
-	"POST /account/users/rename":          "account administration; fresh-MFA form without key or preview",
-}
+var safeWritePending = map[string]string{}
 
 // safeWritePreviewWrites names the preview routes whose handler reaches a
 // write, and why that write is not the change being previewed.

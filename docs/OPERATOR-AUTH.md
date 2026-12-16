@@ -582,7 +582,10 @@ Human admins can expand **Edit allowed routes** for a live token at
 current password and a fresh, unused authenticator code. The same cross-origin
 protection used by create/revoke applies. Bearer tokens cannot edit grants.
 Only eligible routes from the existing route manifest are offered and accepted;
-scope cannot be raised. Empty or duplicate grants are rejected.
+scope cannot be raised. Empty or duplicate grants are rejected. The form
+carries the revision of the routes it showed; if another admin changed that
+token's routes since the page was opened, the save answers `409`, changes
+nothing, and asks you to reload and review the routes again.
 
 Changes take effect immediately for that credential; its secret, CIDRs, scope,
 and expiry stay unchanged. Rotated, revoked and expired credentials cannot be

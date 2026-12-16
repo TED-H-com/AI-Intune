@@ -1172,8 +1172,10 @@ passes all three. The web footer also shows version and commit.
 ### Human service-token route editing
 
 `POST /account/service-tokens/routes` is an admin-only web form action, not a
-bearer API. Fields: token `id`, repeated manifest `routes`, current `password`,
-and fresh TOTP `code`. It uses the same CSRF/origin protection as other sensitive
+bearer API. Fields: token `id`, `revision` (the revision of the allowed routes
+the page showed), repeated manifest `routes`, current `password`, and fresh TOTP
+`code`. When the token's routes changed after the page was opened it answers
+`409` and saves nothing. It uses the same CSRF/origin protection as other sensitive
 account actions. See [Operator authentication](OPERATOR-AUTH.md#editing-service-token-routes)
 for immediate grant semantics, rotation boundaries and audit diffs.
 

@@ -3,16 +3,30 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
+// ErrServiceTokenRoutesChanged means the allowed routes the page showed are
+// no longer the token's routes, so the edit would undo someone else's change.
+var ErrServiceTokenRoutesChanged = errors.New("service token routes changed since the page was read")
+
+// ServiceTokenRoutesRevision names one allowed-routes list as a page showed
+// it. The route edit form carries it back so a stale edit is refused.
+func ServiceTokenRoutesRevision(allowlist []string) string {
+	data, _ := json.Marshal(allowlist)
+	return digestOf(string(data))
+}
+
 // UpdateServiceTokenRoutes changes only the current, live credential's grants.
 // Callers must restrict routes to the Hub's service-token route manifest.
 // Rotation and editing share a write transaction, so a concurrent rotation
 // cannot silently inherit grants different from those reviewed by the admin.
-func (s *Store) UpdateServiceTokenRoutes(id string, routes []string, actor string) error {
+// revision is ServiceTokenRoutesRevision of the routes the editor reviewed;
+// any other value refuses the edit with ErrServiceTokenRoutesChanged.
+func (s *Store) UpdateServiceTokenRoutes(id string, routes []string, revision, actor string) error {
 	if len(routes) == 0 || len(routes) > 128 {
 		return ErrServiceToken
 	}
@@ -28,6 +42,9 @@ func (s *Store) UpdateServiceTokenRoutes(id string, routes []string, actor strin
 	t, err := scanServiceToken(tx.QueryRow("SELECT "+serviceTokenColumns+" FROM service_tokens WHERE id=?", id))
 	if err != nil || t.RevokedAt != nil || t.RotatedAt != nil || !t.ExpiresAt.After(s.now()) {
 		return ErrServiceToken
+	}
+	if ServiceTokenRoutesRevision(t.Allowlist) != revision {
+		return ErrServiceTokenRoutesChanged
 	}
 	old, next := map[string]bool{}, map[string]bool{}
 	for _, route := range t.Allowlist {
