@@ -292,4 +292,27 @@ func TestWindowsLiveOpenClawTaskExecutor(t *testing.T) {
 	if !serving("2026.6.11") || !healthy() || pointer() != "2026.6.11" {
 		t.Fatalf("after the rollback: %s, current=%q", state(), pointer())
 	}
+
+	// 4. The gateway exits on its own: gateway.cmd runs it again after a
+	// pause, as systemd and launchd do on Linux and macOS, and the task keeps
+	// running throughout.
+	before := probe.DiscoverOpenClawInstall(context.Background(), home)
+	if before == nil || before.MainPID == 0 {
+		t.Fatalf("before the gateway exits: %s", state())
+	}
+	if ended, err := probe.TerminateNodeProcess(before.MainPID, func(argv []string) bool { return gatewayArgv(argv, root) }); err != nil || !ended {
+		t.Fatalf("end the gateway %d: ended=%v err=%v", before.MainPID, ended, err)
+	}
+	deadline := time.Now().Add(time.Duration(model.OpenClawWindowsGatewayRestartSeconds+25) * time.Second)
+	for {
+		after := probe.DiscoverOpenClawInstall(context.Background(), home)
+		if after != nil && after.MainPID != 0 && after.MainPID != before.MainPID && serving("2026.6.11") && healthy() {
+			t.Logf("the gateway came back as %d after %d ended", after.MainPID, before.MainPID)
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the gateway did not come back after it exited: %s", state())
+		}
+		time.Sleep(time.Second)
+	}
 }

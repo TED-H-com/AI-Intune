@@ -506,6 +506,32 @@ func TestTaskAlreadyOnTargetOnlyVerifies(t *testing.T) {
 	}
 }
 
+// A gateway.cmd an Agent before launcher v2 wrote ran the gateway once, so
+// a job on the release it already runs still rewrites it to run the gateway
+// again when it exits.
+func TestTaskOlderLauncherOnTargetIsRewrittenToRestartTheGateway(t *testing.T) {
+	f := newTaskFixture(t)
+	f.manageOld(testVersion, f.node(), "18789")
+	argv := f.launcherArgv()
+	quoted := make([]string, len(argv))
+	for i, arg := range argv {
+		quoted[i] = `"` + arg + `"`
+	}
+	v1 := "@echo off\r\nrem AI-Intune managed OpenClaw launcher v1\r\n" +
+		`set "PATH=` + filepath.Dir(argv[0]) + `;%PATH%"` + "\r\n" + strings.Join(quoted, " ") + "\r\n"
+	f.write(f.launcher(), []byte(v1), 0o644)
+	vs, err := f.executor().Run(context.Background(), f.job())
+	if err != nil || !allPassed(vs) {
+		t.Fatalf("verifications=%v err=%v\n%+v", ruleIDs(vs), err, vs)
+	}
+	if body := f.read(f.launcher()); !strings.Contains(body, "launcher v2") || !strings.Contains(body, "goto gateway") {
+		t.Fatalf("gateway.cmd =\n%s\nwant the v2 launcher that runs the gateway again", body)
+	}
+	if f.npmCalls != 0 || !strings.Contains(vs[0].StdoutExcerpt, "reused existing release") {
+		t.Fatalf("npm calls=%d task evidence=%+v", f.npmCalls, vs[0])
+	}
+}
+
 func TestTaskProcessOnAnotherNodeFails(t *testing.T) {
 	f := newTaskFixture(t)
 	f.manageOld(testVersion, f.node(), "18789")
