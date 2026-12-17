@@ -371,12 +371,15 @@ func stopWindowsTask(work string) {
 }
 
 // powershell runs a Windows PowerShell script, keeps its output in
-// <work>/<name>.log and returns its standard output.
+// <work>/<name>.log and returns its standard output. The script starts from
+// the machine's module path: the driver runs under PowerShell 7 in CI, whose
+// own Microsoft.PowerShell.Security module (Get-Acl, ConvertTo-SecureString)
+// Windows PowerShell cannot load.
 func powershell(work, name, script string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentCmdLimit)
 	defer cancel()
 	cmd := processenv.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"$ProgressPreference = 'SilentlyContinue'\n"+script)
+		"$ProgressPreference = 'SilentlyContinue'\n$machineModules = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')\nif ($machineModules) { $env:PSModulePath = $machineModules }\n"+script)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
