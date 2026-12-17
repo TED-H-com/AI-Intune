@@ -788,6 +788,7 @@ func (f *demoFleet) pages() []demoPage {
 		{"reports", "/reports", true},
 		{"software", "/reports/software", true},
 		{"install", "/reports/install", true},
+		{"update-report", "/reports/updates", true},
 		{"changes", "/reports/changes", true},
 		{"audit", "/audit", true},
 	}

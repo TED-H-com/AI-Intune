@@ -331,3 +331,46 @@ func TestOperatorInstallReportAPIAnswersAndRefusesAQueryItDoesNotRead(t *testing
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestOperatorUpdateReportAPIAnswersItsFiltersAndRefusesOthers(t *testing.T) {
+	f, _ := reportFixture(t)
+	rec := reportGet(t, f, "/v1/operator/update-report")
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status=%d headers=%v body=%s", rec.Code, rec.Header(), rec.Body.String())
+	}
+	var report operator.UpdateReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.SchemaVersion != operator.UpdateReportSchemaVersion || report.Caveat != operator.UpdateReportCaveat ||
+		report.Machines != len(report.Rows) || report.Machines == 0 || !strings.Contains(rec.Body.String(), `"holds":[`) {
+		t.Fatalf("report=%s", rec.Body.String())
+	}
+	// The fixture's one device is in no ring: the none filter and the held
+	// filter both return it, the Canary filter returns nothing.
+	for path, rows := range map[string]int{
+		"/v1/operator/update-report?ring=none":        report.Machines,
+		"/v1/operator/update-report?held=1":           report.Held,
+		"/v1/operator/update-report?ring=canary":      0,
+		"/v1/operator/update-report?held=1&ring=none": report.Held,
+	} {
+		rec := reportGet(t, f, path)
+		var filtered operator.UpdateReport
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &filtered) != nil ||
+			len(filtered.Rows) != rows || filtered.Machines != report.Machines {
+			t.Fatalf("%s: status=%d rows want %d body=%s", path, rec.Code, rows, rec.Body.String())
+		}
+	}
+	for _, path := range []string{
+		"/v1/operator/update-report?ring=beta",
+		"/v1/operator/update-report?ring=",
+		"/v1/operator/update-report?held=0",
+		"/v1/operator/update-report?ring=canary&ring=stable",
+		"/v1/operator/update-report?sort=name",
+		"/v1/operator/update-report?",
+	} {
+		if rec := reportGet(t, f, path); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+	}
+}

@@ -86,7 +86,7 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 		"readiness": "/readiness", "signins": "/signins", "channels": "/channels",
 		"schedules": "/tenant/schedules", "audit": "/audit", "configuration": "/machines/configuration",
 		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
-		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install",
+		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install", "update-report": "/reports/updates",
 		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
 		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "disk-clean": "/tenant/disk-clean", "approvals": "/tenant/approvals",
 		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",

@@ -66,6 +66,7 @@ var consolePlaces = map[string]consolePlace{
 	"GET /reports/enrollment":         {workloadReports, "nav.enrollment"},
 	"GET /reports/software":           {workloadReports, "nav.software_inventory"},
 	"GET /reports/install":            {workloadReports, "nav.installation_status"},
+	"GET /reports/updates":            {workloadReports, "nav.update_status"},
 	"GET /reports/profile":            {workloadReports, "nav.published_assigned"},
 	"GET /audit":                      {workloadReports, "nav.audit_log"},
 	"GET /reports/daily":              {workloadReports, "nav.daily_report"},

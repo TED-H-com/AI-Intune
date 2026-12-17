@@ -124,6 +124,7 @@ var reportKindTextIDs = map[operator.ReportKind]struct{ title, question, evidenc
 	operator.ReportEnrollment:      {"reports.kind.enrollment", "reports.kind.enrollment.question", "reports.kind.enrollment.evidence"},
 	operator.ReportSoftware:        {"reports.kind.software", "reports.kind.software.question", "reports.kind.software.evidence"},
 	operator.ReportInstall:         {"reports.kind.install", "reports.kind.install.question", "reports.kind.install.evidence"},
+	operator.ReportUpdates:         {"reports.kind.updates", "reports.kind.updates.question", "reports.kind.updates.evidence"},
 	operator.ReportProfile:         {"reports.kind.profile", "reports.kind.profile.question", "reports.kind.profile.evidence"},
 	operator.ReportAudit:           {"reports.kind.audit", "reports.kind.audit.question", "reports.kind.audit.evidence"},
 	operator.ReportMachineTimeline: {"reports.kind.machine_timeline", "reports.kind.machine_timeline.question", "reports.kind.machine_timeline.evidence"},

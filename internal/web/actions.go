@@ -1145,6 +1145,7 @@ var actionNavs = map[string]string{
 	"/reports/enrollment":    "enrollment-report",
 	"/reports/software":      "software-report",
 	"/reports/install":       "install-report",
+	"/reports/updates":       "update-report",
 	"/reports/profile":       "profile-report",
 	"/audit":                 "audit",
 	dailyReportPath:          "daily-report",

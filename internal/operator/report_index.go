@@ -19,7 +19,7 @@ import (
 // 上限，把它們全部跑一遍只為了在落地頁印一個數字，會讓這一頁比它要導向的每一份
 // 報告都慢，而且會因為別人正在讀而失敗。範圍與保留期則是直接讀那些報告自己的
 // 上限與現行保留期，所以改了哪一個常數，這一頁就跟著改。
-const ReportIndexSchemaVersion = 4
+const ReportIndexSchemaVersion = 5
 
 var ErrInvalidReportIndex = errors.New("operator: invalid report index request")
 
@@ -32,6 +32,7 @@ const (
 	ReportEnrollment      ReportKind = "enrollment"
 	ReportSoftware        ReportKind = "software"
 	ReportInstall         ReportKind = "install"
+	ReportUpdates         ReportKind = "updates"
 	ReportProfile         ReportKind = "profile"
 	ReportMachineTimeline ReportKind = "machine_timeline"
 	ReportMachineData     ReportKind = "machine_data"
@@ -39,7 +40,7 @@ const (
 
 var reportOrder = []ReportKind{
 	ReportChanges, ReportTickets, ReportEnrollment, ReportSoftware, ReportInstall,
-	ReportProfile, ReportAudit, ReportMachineTimeline, ReportMachineData,
+	ReportUpdates, ReportProfile, ReportAudit, ReportMachineTimeline, ReportMachineData,
 }
 
 // ReportKinds returns every report in canonical order.
@@ -275,6 +276,18 @@ var reportShapes = map[ReportKind]reportShape{
 		// 兩半之中受限的是觀測，所以這份報告的極限跟軟體清查同一句。
 		newestKept: true,
 		exportPath: "/reports/install.csv",
+	},
+	ReportUpdates: {
+		title:    "Update status",
+		question: "Which OpenClaw version each device's ring asks for, which one it runs, where its last deployment stands and what holds it back.",
+		evidence: "Each device's ring, its last OpenClaw install intent, its newest running-version report and its place in the newest OpenClaw deployment.",
+		scope:    ReportScopeFleet,
+		path:     "/reports/updates",
+		// Not a period: where each device stands now.
+		rangeValue: ReportRange{Instant: true},
+		// The running version is the newest observation, which retention keeps.
+		newestKept: true,
+		exportPath: "/reports/updates.csv",
 	},
 	ReportProfile: {
 		title:    "Published and assigned",

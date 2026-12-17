@@ -257,6 +257,8 @@ func main() {
 				cmdReportSoftware(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "install":
 				cmdReportInstall(os.Args[3:])
+			case len(os.Args) > 2 && os.Args[2] == "updates":
+				cmdReportUpdates(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "profile":
 				cmdReportProfile(os.Args[3:])
 			default:

@@ -244,6 +244,7 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/enrollment-report": {console: []string{"GET /reports/enrollment"}, cli: []string{"report", "enrollment"}},
 	"GET /v1/operator/software-report":   {console: []string{"GET /reports/software"}, cli: []string{"report", "software"}},
 	"GET /v1/operator/install-report":    {console: []string{"GET /reports/install"}, cli: []string{"report", "install"}},
+	"GET /v1/operator/update-report":     {console: []string{"GET /reports/updates"}, cli: []string{"report", "updates"}},
 	"GET /v1/operator/profile-report":    {console: []string{"GET /reports/profile"}, cli: []string{"report", "profile"}},
 	"GET /v1/operator/tickets":           {console: []string{"GET /reports/tickets"}, cli: []string{"tickets"}},
 	"GET /v1/operator/data-disclosure":   {console: []string{"GET /tenant/data"}, cli: []string{"data"}},
@@ -477,6 +478,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 			return runSoftwareReportCommand, argv[2:], nil
 		case "install":
 			return runInstallReportCommand, argv[2:], nil
+		case "updates":
+			return runUpdateReportCommand, argv[2:], nil
 		case "profile":
 			return runProfileReportCommand, argv[2:], nil
 		}

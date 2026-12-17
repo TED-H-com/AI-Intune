@@ -293,6 +293,7 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	patterns = append(patterns, s.updateRingRoutes(mux)...)
+	patterns = append(patterns, s.updateReportRoutes(mux)...)
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
 	mux.HandleFunc("GET "+networkRequirementsPath, s.networkRequirements)
 	patterns = append(patterns, "GET "+apiReferencePath, "GET "+networkRequirementsPath)
@@ -523,6 +524,7 @@ type page struct {
 	EnrollmentReport *enrollmentReportView
 	SoftwareReport   *softwareReportView
 	InstallReport    *installReportView
+	UpdateReport     *updateReportView
 	ProfileReport    *profileReportView
 	// EnrollmentLimit 是裝置註冊那一頁最上面那一段：這個 Hub 還收不收得下一台。
 	EnrollmentLimit *operator.EnrollmentLimitResult

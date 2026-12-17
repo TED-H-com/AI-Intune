@@ -18,7 +18,7 @@ func TestPrimaryNavigationTracksNestedPages(t *testing.T) {
 	for _, tc := range []struct{ path, href string }{
 		{"/machines/compliance", "/machines#machines"},
 		{"/reports/software", "/reports"}, {"/reports/enrollment", "/reports"},
-		{"/reports/install", "/reports"}, {"/reports/profile", "/reports"},
+		{"/reports/install", "/reports"}, {"/reports/profile", "/reports"}, {"/reports/updates", "/reports"},
 		{"/tenant/schedules", "/tenant/maintenance"}, {"/tenant/certificates", "/tenant/maintenance"},
 		{"/tenant/disk-alerts", "/tenant/maintenance"}, {"/tenant/offline-alerts", "/tenant/maintenance"},
 		{"/tenant/verifiers", "/tenant/maintenance"},
