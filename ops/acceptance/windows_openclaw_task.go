@@ -37,9 +37,7 @@ const (
 	// performanceLogUsers holds "Log on as a batch job" by default, which an
 	// S4U task needs, and no administrator rights.
 	performanceLogUsers = "S-1-5-32-559"
-	// builtinUsers is the Users group every real account is in. Task
-	// Scheduler refuses an S4U task for an account outside it, even to the
-	// local system account.
+	// builtinUsers is the Users group every real account is in.
 	builtinUsers = "S-1-5-32-545"
 )
 
@@ -245,6 +243,11 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 	defer removeProbeAccount(work)
 	lines = append(lines, fmt.Sprintf("probe account %s (%s), a standard user in Users and Performance Log Users; UAC EnableLUA=%s",
 		gatewayProbeUser, account.SID, account.LUA))
+	takes, err := probeAccountTakesS4U(work, string(script), account.SID)
+	if err != nil {
+		return nil, "", err
+	}
+	lines = append(lines, "Task Scheduler takes an S4U task for the probe account "+takes)
 
 	defer func() {
 		_, _ = powershell(work, "openclaw-task-copies-cleanup", `foreach ($n in `+psQuote(gatewayGrantedName)+`, `+psQuote(gatewayControlName)+`) {
@@ -260,8 +263,7 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 			return nil, "", err
 		}
 		if err := registerGatewayCopy(work, copy.name, xml); err != nil {
-			return nil, "", fmt.Errorf("%w; what Task Scheduler takes for the probe account: %s",
-				err, gatewayRegistrationDiagnostics(work, string(script), account.SID))
+			return nil, "", err
 		}
 	}
 	granted, err := readGatewayTask(work, gatewayGrantedName)
@@ -513,6 +515,55 @@ func registerGatewayCopy(work, name, xml string) error {
 	_, err := powershell(work, "openclaw-task-"+name, `$ErrorActionPreference = 'Stop'
 Register-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(name)+` -Xml ([IO.File]::ReadAllText(`+psQuote(file)+`)) | Out-Null`)
 	return err
+}
+
+// probeAccountTakesS4U makes sure Task Scheduler takes an S4U task for the
+// probe account and says what that took. GitHub's Windows runner refuses one
+// for a fresh standard account, to an administrator and to the local system
+// account alike, though the account is in Users and its group holds the
+// batch logon right. So when it refuses, the account gets that right in its
+// own name and, if that is not enough, a place in Administrators, which is
+// where the Agent's real user is: its task at least privilege runs with the
+// filtered token, which the probe checks. When nothing works, the error says
+// what Task Scheduler takes for the account.
+func probeAccountTakesS4U(work, installer, sid string) (string, error) {
+	try := func(label string) error {
+		_, err := powershell(work, "openclaw-task-s4u-"+label, `$ErrorActionPreference = 'Stop'
+$p = New-ScheduledTaskPrincipal -UserId `+psQuote(sid)+` -LogonType S4U -RunLevel Limited
+$a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/d /c exit 0'
+Register-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName 'probe-s4u' -Action $a -Principal $p -Force | Out-Null
+Unregister-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName 'probe-s4u' -Confirm:$false`)
+		return err
+	}
+	first := try("as-created")
+	if first == nil {
+		return "as created", nil
+	}
+	refusals := []string{"as created: " + first.Error()}
+	if _, err := powershell(work, "openclaw-task-batch-right", `$ErrorActionPreference = 'Stop'
+$in = Join-Path $env:TEMP 'clawctl-rights.inf'
+$db = Join-Path $env:TEMP 'clawctl-rights.sdb'
+secedit /export /areas USER_RIGHTS /cfg $in | Out-Null
+$rights = Get-Content -LiteralPath $in | ForEach-Object { if ($_ -like 'SeBatchLogonRight*') { $_ + ',*' + `+psQuote(sid)+` } else { $_ } }
+Set-Content -LiteralPath $in -Value $rights -Encoding Unicode
+secedit /configure /db $db /cfg $in /areas USER_RIGHTS | Out-Null
+if ($LASTEXITCODE -ne 0) { throw ('secedit /configure exited ' + $LASTEXITCODE) }`); err != nil {
+		refusals = append(refusals, "granting the batch logon right: "+err.Error())
+	} else if err := try("batch-right"); err == nil {
+		return fmt.Sprintf("once the account holds the batch logon right in its own name (%s)", strings.Join(refusals, "; ")), nil
+	} else {
+		refusals = append(refusals, "with the batch logon right in its own name: "+err.Error())
+	}
+	if _, err := powershell(work, "openclaw-task-administrators", `$ErrorActionPreference = 'Stop'
+Add-LocalGroupMember -SID 'S-1-5-32-544' -Member (Get-LocalUser -SID `+psQuote(sid)+`)`); err != nil {
+		refusals = append(refusals, "adding the account to Administrators: "+err.Error())
+	} else if err := try("administrator"); err == nil {
+		return fmt.Sprintf("once the account is in Administrators, as the Agent's real user is (%s)", strings.Join(refusals, "; ")), nil
+	} else {
+		refusals = append(refusals, "in Administrators: "+err.Error())
+	}
+	return "", fmt.Errorf("Task Scheduler takes no S4U task for the probe account: %s; what it takes: %s",
+		strings.Join(refusals, "; "), gatewayRegistrationDiagnostics(work, installer, sid))
 }
 
 // gatewayRegistrationDiagnostics tries, one change at a time, the tasks Task
