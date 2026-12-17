@@ -1374,6 +1374,6 @@ projections and once-delivered pasted codes are volatile, never SQL or audit
 payloads. Agent delivery uses the existing link or the check-in response. Linux
 login PTYs run as user-manager services outside the agent home sandbox; each
 service has a hard runtime limit and control-group cleanup. The read-only
-`GET /v1/operator/signins` and MCP `signins_list` expose status without URLs or
-codes. No MCP write tools are added. Notification settings default off and reuse
+`GET /v1/operator/signins`, MCP `signins_list` and `clawctl-hub signins` expose
+status without URLs or codes. No MCP write tools are added. Notification settings default off and reuse
 Channels with a 12-hour per-item deduplication window.

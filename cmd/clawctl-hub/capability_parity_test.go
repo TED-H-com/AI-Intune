@@ -352,8 +352,7 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"POST /v1/operator/certificates/{id}/probe": {console: []string{"POST /tenant/certificates"}, gap: gapCertificate},
 	"GET /v1/operator/channels": {console: []string{"GET /channels"},
 		gap: "no clawctl-hub command lists notify channels yet; clawctl-hub notify-check tests them on the Hub host"},
-	"GET /v1/operator/signins": {console: []string{"GET /signins"},
-		gap: "no clawctl-hub command lists fleet sign-ins yet; automation uses clawctl-operator"},
+	"GET /v1/operator/signins": {console: []string{"GET /signins"}, cli: []string{"signins"}},
 	"GET /v1/operator/secrets": {console: []string{"GET /secrets"},
 		gap: "no clawctl-hub command lists secret references yet; automation uses the operator API"},
 
@@ -458,6 +457,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runFleetHealthCommand, argv[1:], nil
 	case "openclaw-installs":
 		return runOpenClawInstallsCommand, argv[1:], nil
+	case "signins":
+		return runSigninsCommand, argv[1:], nil
 	case "rings":
 		return runRingsCommand, argv[1:], nil
 	case "schedules":
