@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -162,6 +163,8 @@ func TestUpdateHoldTextCoversEveryHold(t *testing.T) {
 			codes = []string{"conflict", "missing_package", "unknown_node", "noncompliant", "something_new"}
 		case operator.UpdateHoldDeploymentPaused:
 			codes = []string{store.DeploymentPauseOperator, store.DeploymentPauseRing, operator.UpdateDeploymentPauseFailedBatch, operator.UpdateDeploymentPauseCanaryHold, "something_new"}
+		case operator.UpdateHoldJobFailed:
+			codes = []string{string(deploy.Failed), string(deploy.Rejected), string(deploy.LeaseExpired), string(deploy.ManualIntervention), "something_new"}
 		}
 		for _, code := range codes {
 			if code != "" {
@@ -173,6 +176,69 @@ func TestUpdateHoldTextCoversEveryHold(t *testing.T) {
 					t.Fatalf("%s/%s in %s = %q, %v", kind, code, locale, text, err)
 				}
 			}
+		}
+	}
+}
+
+// A Stable deployment that skipped the wait shows the same Expedited badge on
+// the report as on its own page, and a device whose own job failed reads as
+// held, with its job's state, so Held back only finds it.
+func TestUpdateReportPageShowsTheExpeditedBadgeAndAFailedJob(t *testing.T) {
+	s, st := newServer(t)
+	// The Stable fixture moves its machine out of canary, so it goes first.
+	stable, stableJobs, _ := webDeployment(t, st, "stable", "report-stable-target")
+	now := time.Now().UTC()
+	if _, err := st.DB().Exec(`UPDATE jobs SET state=?, terminal_at=? WHERE job_id=?`,
+		deploy.Succeeded, now.Format(time.RFC3339), stableJobs[0].JobID); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := st.SetDeploymentState(stable.DeploymentID, store.DeploymentRunning, store.DeploymentFinished, now); err != nil || !changed {
+		t.Fatalf("finish stable changed=%t err=%v", changed, err)
+	}
+	canary, canaryJobs, ids := webDeployment(t, st, "canary", "report-canary-target")
+	failedID := ids["report-canary-target"]
+	if _, err := st.DB().Exec(`UPDATE jobs SET state=?, terminal_at=? WHERE job_id=?`,
+		deploy.Failed, now.Format(time.RFC3339), canaryJobs[0].JobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`INSERT INTO deployment_expedites
+ (deployment_id,canary_deployment_id,reason,approved_by_subject,approved_at,skipped_business_days,skipped_until)
+ VALUES (?,?,?,?,?,?,?)`, stable.DeploymentID, canary.DeploymentID, "vendor security fix", "tailscale-user:42",
+		now.Format(time.RFC3339Nano), 2, now.Add(48*time.Hour).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	// The device whose job failed still runs the release before the one it
+	// was asked for.
+	matched := true
+	if err := st.RecordObservation(failedID, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{
+			UnitFound: true, MainPID: 42, ProcessMatchesUnit: &matched, RunningDirVersion: "2026.9.1",
+		}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for language, wants := range map[string][]string{
+		"en":      {"This device's job in deployment " + canary.DeploymentID + " did not succeed (Failed)."},
+		"zh-Hant": {"這台在部署 " + canary.DeploymentID + " 的工作單沒有成功（失敗）。"},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/reports/updates?held=1", language))
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s held-only page lacks %q:\n%s", language, want, tail(body, 4000))
+			}
+		}
+		if !strings.Contains(body, "/machines/"+failedID) {
+			t.Errorf("%s held-only page hides the device whose job failed", language)
+		}
+	}
+	for language, label := range map[string]string{"en": ">Expedited<", "zh-Hant": ">已略過等候<"} {
+		all := html.UnescapeString(getInLanguage(t, s, "/reports/updates", language))
+		badge := strings.Index(all, `class="expedited-badge"`)
+		if badge < 0 || strings.Count(all, `class="expedited-badge"`) != 1 || !strings.Contains(all[badge:], label) ||
+			!strings.Contains(all[max(0, badge-200):badge], `href="/deployments/`+stable.DeploymentID+`"`) {
+			t.Fatalf("%s: the badge should sit once, beside the expedited Stable deployment:\n%s", language, tail(all, 4000))
 		}
 	}
 }

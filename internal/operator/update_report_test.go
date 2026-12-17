@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -198,6 +199,20 @@ func TestUpdateReportHoldsNameEachDeploymentPauseAndExclusion(t *testing.T) {
 			PauseKind: store.DeploymentPausePromoteLocked, PauseReason: "internal: promote lock held"},
 			UpdateHoldDeploymentPaused, store.DeploymentPausePromoteLocked, "",
 			"Deployment dep-4 paused before this device's batch (promote_locked)."},
+		// The device's own job ended without the update. No deployment
+		// retries it, so it is held until a person acts.
+		{store.MachineLastDeployment{DeploymentID: "dep-8", State: store.DeploymentPaused, BatchNo: 1, JobID: "job-8", JobState: deploy.Failed},
+			UpdateHoldJobFailed, "failed", "",
+			"This device's job in deployment dep-8 did not succeed: it failed."},
+		{store.MachineLastDeployment{DeploymentID: "dep-9", State: store.DeploymentFinished, BatchNo: 2, JobID: "job-9", JobState: deploy.Rejected},
+			UpdateHoldJobFailed, "rejected", "",
+			"This device's job in deployment dep-9 did not succeed: the device rejected it."},
+		{store.MachineLastDeployment{DeploymentID: "dep-10", State: store.DeploymentPaused, BatchNo: 1, JobID: "job-10", JobState: deploy.LeaseExpired},
+			UpdateHoldJobFailed, "lease_expired", "",
+			"This device's job in deployment dep-10 did not succeed: its lease expired before the device reported back."},
+		{store.MachineLastDeployment{DeploymentID: "dep-11", State: store.DeploymentPaused, BatchNo: 1, JobID: "job-11", JobState: deploy.ManualIntervention},
+			UpdateHoldJobFailed, "manual_intervention", "",
+			"This device's job in deployment dep-11 did not succeed: it needs manual intervention."},
 	}
 	for _, tc := range cases {
 		holds := updateReportHolds(row, "canary", store.UpdateRing{RingID: "canary"}, tc.last, false, false)
@@ -219,6 +234,18 @@ func TestUpdateReportHoldsNameEachDeploymentPauseAndExclusion(t *testing.T) {
 	opened := store.MachineLastDeployment{DeploymentID: "dep-5", State: store.DeploymentRunning, BatchNo: 1, JobID: "job-1", JobState: "queued"}
 	if holds := updateReportHolds(row, "canary", store.UpdateRing{RingID: "canary"}, opened, false, false); len(holds) != 0 {
 		t.Fatalf("opened batch holds = %+v", holds)
+	}
+	// A job that succeeded holds nothing even before the device reports the
+	// new version, and a failed job holds nothing once the device runs the
+	// version it was asked for anyway.
+	succeeded := store.MachineLastDeployment{DeploymentID: "dep-12", State: store.DeploymentRunning, BatchNo: 1, JobID: "job-12", JobState: deploy.Succeeded}
+	if holds := updateReportHolds(row, "canary", store.UpdateRing{RingID: "canary"}, succeeded, false, false); len(holds) != 0 {
+		t.Fatalf("succeeded job holds = %+v", holds)
+	}
+	current := UpdateReportRow{DesiredVersion: &newer, RunningVersion: &newer}
+	failed := store.MachineLastDeployment{DeploymentID: "dep-13", State: store.DeploymentPaused, BatchNo: 1, JobID: "job-13", JobState: deploy.Failed}
+	if holds := updateReportHolds(current, "canary", store.UpdateRing{RingID: "canary"}, failed, false, false); len(holds) != 0 {
+		t.Fatalf("failed job on a current device holds = %+v", holds)
 	}
 	// A noncompliant device in no ring lists both, in the fixed order.
 	holds := updateReportHolds(row, "", store.UpdateRing{}, store.MachineLastDeployment{}, false, true)
@@ -243,12 +270,12 @@ func TestUpdateReportCSVExportsTheFilteredRows(t *testing.T) {
 		t.Fatalf("CSV lines = %d:\n%s", len(lines), body)
 	}
 	wantHeader := "Device,machine_id,Ring,Desired OpenClaw version,Asked through,Running version,Running version reported," +
-		"Last deployment,Last deployment state,This device's job,Held,What holds it,Last check-in,Limits of this report"
+		"Last deployment,Last deployment state,Skipped the Stable wait,This device's job,Held,What holds it,Last check-in,Limits of this report"
 	if lines[0] != wantHeader {
 		t.Fatalf("header = %s", lines[0])
 	}
 	if !strings.HasPrefix(lines[1], "node-b,machine-b,Canary,2026.9.8,ring,2026.9.5,") ||
-		!strings.Contains(lines[1], created.DeploymentID+",paused,,Yes,Deployment "+created.DeploymentID+" was paused by a person") {
+		!strings.Contains(lines[1], created.DeploymentID+",paused,No,,Yes,Deployment "+created.DeploymentID+" was paused by a person") {
 		t.Fatalf("held row = %s", lines[1])
 	}
 	if !strings.HasPrefix(lines[3], "node-a,machine-a,Canary,2026.9.8,ring,2026.9.8,") || !strings.Contains(lines[3], ",No,,") {
@@ -259,6 +286,33 @@ func TestUpdateReportCSVExportsTheFilteredRows(t *testing.T) {
 	}
 	if got := UpdateReportExportPath(UpdateReportRequest{}); got != "/reports/updates.csv" {
 		t.Fatalf("export path = %s", got)
+	}
+}
+
+// A Stable deployment that skipped the wait after Canary says so on every
+// device it planned, in the read and in the export, as the deployment page
+// does.
+func TestUpdateReportCarriesTheExpeditedMark(t *testing.T) {
+	last := store.MachineLastDeployment{DeploymentID: "dep-stable", Channel: "stable", State: store.DeploymentRunning,
+		BatchNo: 1, JobID: "job-1", JobState: deploy.Running, Expedited: true}
+	deployment := updateReportDeployment(last)
+	if !deployment.Expedited {
+		t.Fatalf("deployment = %+v, want it marked expedited", deployment)
+	}
+	raw, err := json.Marshal(deployment)
+	if err != nil || !bytes.Contains(raw, []byte(`"expedited":true`)) {
+		t.Fatalf("deployment JSON = %s, %v", raw, err)
+	}
+	ring := "stable"
+	report := UpdateReport{Machines: 1, Rows: []UpdateReportRow{{
+		MachineID: "machine-1", DisplayName: "stable-1", Ring: &ring, Holds: []UpdateHold{}, LastDeployment: deployment,
+	}}}
+	body, err := ReportCSV(UpdateReportCSV(report))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, ",dep-stable,running,Yes,running,No,") {
+		t.Fatalf("CSV does not mark the expedited deployment:\n%s", body)
 	}
 }
 

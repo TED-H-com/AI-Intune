@@ -69,3 +69,34 @@ func TestLatestMachineDeploymentsSeparatesCanaryHoldFromFailedBatch(t *testing.T
 		})
 	}
 }
+
+// A Stable deployment that skipped the Canary wait reads as expedited on
+// every device it planned, and the canary it skipped from does not. Without
+// it the update report could not show the badge the deployment page shows.
+func TestLatestMachineDeploymentsMarksAnExpeditedDeployment(t *testing.T) {
+	s := rolloutStore(t)
+	n, now := expediteFixture(t, s, true)
+	canary, err := s.LatestMachineDeployments("openclaw", "openclaw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := canary["cnode"]; got.DeploymentID == "" || got.Channel != "canary" || got.Expedited {
+		t.Fatalf("before the expedite cnode reads %+v; want its canary deployment, not expedited, "+
+			"or the report badges a deployment that waited", got)
+	}
+	req := expediteRequest("update-report-expedite", "Security fix the vendor asked us to ship today")
+	result, err := s.ApplyOperatorDeploymentExpedite(req, preparedExpedite(n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.nowFn = func() time.Time { return now }
+
+	rows, err := s.LatestMachineDeployments("openclaw", "openclaw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rows["cnode"]; got.DeploymentID != result.Deployment.DeploymentID || got.Channel != "stable" || !got.Expedited {
+		t.Errorf("after the expedite cnode reads %+v; want Stable deployment %s marked expedited, "+
+			"or the report hides that the wait was skipped", got, result.Deployment.DeploymentID)
+	}
+}

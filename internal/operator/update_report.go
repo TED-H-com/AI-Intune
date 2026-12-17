@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -21,7 +22,7 @@ import (
 
 // UpdateReportSchemaVersion changes whenever a field is added: the operator
 // client refuses fields it does not know.
-const UpdateReportSchemaVersion = 1
+const UpdateReportSchemaVersion = 2
 
 // MaxUpdateReportMachines is how many devices one read covers. Beyond it the
 // read is refused rather than cut short: a shorter report looks complete.
@@ -55,6 +56,10 @@ const (
 	// UpdateHoldExcluded: the newest deployment left this device out of its
 	// plan.
 	UpdateHoldExcluded UpdateHoldKind = "excluded"
+	// UpdateHoldJobFailed: this device's own job in the newest deployment
+	// ended failed, rejected, lease expired or needing manual intervention.
+	// No deployment retries it by itself.
+	UpdateHoldJobFailed UpdateHoldKind = "job_failed"
 )
 
 // UpdateHoldKinds lists every hold in the order a row lists them.
@@ -62,6 +67,7 @@ func UpdateHoldKinds() []UpdateHoldKind {
 	return []UpdateHoldKind{
 		UpdateHoldNoRing, UpdateHoldMonitorOnly, UpdateHoldNoncompliant,
 		UpdateHoldRingPaused, UpdateHoldDeploymentPaused, UpdateHoldExcluded,
+		UpdateHoldJobFailed,
 	}
 }
 
@@ -78,7 +84,8 @@ const UpdateDeploymentPauseCanaryHold = "canary_hold"
 // UpdateHold is one hold with what it names. Reason is a person's own words,
 // shown back and never parsed: the ring's pause reason, or the reason a person
 // paused the deployment or its ring. Code is the boundary pause kind for a
-// paused deployment and the exclusion reason for an excluded device.
+// paused deployment, the exclusion reason for an excluded device and the job
+// state for a device whose own job failed.
 type UpdateHold struct {
 	Kind         UpdateHoldKind `json:"kind"`
 	DeploymentID *string        `json:"deployment_id"`
@@ -101,6 +108,9 @@ type UpdateReportDeployment struct {
 	// JobState is null until the device's batch opens, and for an excluded
 	// device.
 	JobState *string `json:"job_state"`
+	// Expedited is true when a person let this Stable deployment skip the
+	// business-day wait after Canary.
+	Expedited bool `json:"expedited"`
 }
 
 // UpdateReportRow is one active device. It is an allowlist: no host, address,
@@ -270,7 +280,7 @@ func (s *Service) UpdateReport(req UpdateReportRequest, evaluatedAt time.Time) (
 func updateReportDeployment(last store.MachineLastDeployment) *UpdateReportDeployment {
 	out := &UpdateReportDeployment{
 		DeploymentID: last.DeploymentID, Ring: last.Channel, State: last.State,
-		CreatedAt: last.CreatedAt.UTC(), BatchNo: last.BatchNo,
+		CreatedAt: last.CreatedAt.UTC(), BatchNo: last.BatchNo, Expedited: last.Expedited,
 	}
 	if last.JobID != "" && last.JobState != "" {
 		value := string(last.JobState)
@@ -347,8 +357,36 @@ func updateReportHolds(row UpdateReportRow, ringID string, ring store.UpdateRing
 			hold.Sentence = fmt.Sprintf("Deployment %s paused before this device's batch (%s).", id, code)
 		}
 		holds = append(holds, hold)
+	case last.JobID != "" && updateReportJobStuck(last.JobState):
+		code := string(last.JobState)
+		holds = append(holds, UpdateHold{Kind: UpdateHoldJobFailed, DeploymentID: &id, Code: &code,
+			Sentence: fmt.Sprintf("This device's job in deployment %s did not succeed: %s.", id, updateReportJobText(last.JobState))})
 	}
 	return holds
+}
+
+// updateReportJobStuck is true for the job states that end a device's part
+// in a deployment without the update.
+func updateReportJobStuck(state deploy.JobState) bool {
+	switch state {
+	case deploy.Failed, deploy.Rejected, deploy.LeaseExpired, deploy.ManualIntervention:
+		return true
+	}
+	return false
+}
+
+func updateReportJobText(state deploy.JobState) string {
+	switch state {
+	case deploy.Failed:
+		return "it failed"
+	case deploy.Rejected:
+		return "the device rejected it"
+	case deploy.LeaseExpired:
+		return "its lease expired before the device reported back"
+	case deploy.ManualIntervention:
+		return "it needs manual intervention"
+	}
+	return string(state)
 }
 
 func updateReportRingTitle(ring string) string {
@@ -476,6 +514,7 @@ func UpdateReportCSV(report UpdateReport) ReportCSVDocument {
 			{Key: "running_reported_at", Header: "Running version reported"},
 			{Key: "last_deployment", Header: "Last deployment"},
 			{Key: "last_deployment_state", Header: "Last deployment state"},
+			{Key: "expedited", Header: "Skipped the Stable wait"},
 			{Key: "job_state", Header: "This device's job"},
 			{Key: "held", Header: "Held"},
 			{Key: "holds", Header: "What holds it"},
@@ -499,9 +538,9 @@ func UpdateReportCSV(report UpdateReport) ReportCSVDocument {
 		if row.RunningVersion != nil {
 			running = *row.RunningVersion
 		}
-		deployment, deploymentState, jobState := "", "", ""
+		deployment, deploymentState, jobState, expedited := "", "", "", ""
 		if last := row.LastDeployment; last != nil {
-			deployment, deploymentState = last.DeploymentID, last.State
+			deployment, deploymentState, expedited = last.DeploymentID, last.State, reportCSVBool(last.Expedited)
 			if last.JobState != nil {
 				jobState = *last.JobState
 			}
@@ -512,7 +551,7 @@ func UpdateReportCSV(report UpdateReport) ReportCSVDocument {
 		}
 		document.Rows = append(document.Rows, []string{
 			row.DisplayName, row.MachineID, ring, desired, scope, running,
-			ReportCSVOptionalTime(row.RunningReportedAt), deployment, deploymentState, jobState,
+			ReportCSVOptionalTime(row.RunningReportedAt), deployment, deploymentState, expedited, jobState,
 			reportCSVBool(row.Held), strings.Join(sentences, " "), ReportCSVOptionalTime(row.LastCheckinReceivedAt),
 		})
 	}
