@@ -179,7 +179,9 @@ jobs:
   # Linux Hub and its Linux and macOS agent bundles are built once here.
   # Windows runs that Hub in WSL, whose localhost is forwarded to Windows;
   # macOS builds a Hub for itself, since GitHub's macOS runners cannot run
-  # Linux binaries. macOS then installs again with the keyed installer that
+  # Linux binaries. macOS's plain run ends with the Hub installing, upgrading
+  # and failing to upgrade a stand-in OpenClaw as AI-Intune's LaunchAgent.
+  # macOS then installs again with the keyed installer that
   # Hub serves, as an operator does from the ticket page. Windows installs
   # again with install-agent-windows.ps1, over the logon task of earlier
   # releases, and checks the scheduled task with Task Scheduler's own state.
@@ -259,7 +261,7 @@ jobs:
           set -euo pipefail
           tar -xf acceptance-hub/acceptance-hub.tar -C "$RUNNER_TEMP" state
           make hub agent VERSION=acceptance
-          go run ./ops/acceptance --agent build/clawctl-agent --work "$RUNNER_TEMP/work" \
+          go run ./ops/acceptance --agent build/clawctl-agent --openclaw-launchd --work "$RUNNER_TEMP/work" \
             -- build/clawctl-hub --db "$RUNNER_TEMP/state/clawctl.sqlite"
 
       - name: Install with the keyed installer and run acceptance (macOS)

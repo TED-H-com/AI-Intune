@@ -34,7 +34,7 @@ const (
 	nodeStartupName = "acceptance-node-bot"
 	reviewLimit     = 2 * time.Minute
 	// The Agent asks for jobs every 30 seconds.
-	removalJobLimit = 3 * time.Minute
+	jobLimit = 3 * time.Minute
 	// holdArg makes the driver wait instead of running. On Windows the seeded
 	// CLI is a copy of the driver started with it, so a real program runs
 	// from AI-Intune's folder while the first removal is sent.
@@ -391,7 +391,7 @@ func (c *hubClient) removeNodeRuntime(machineID, root, startup string, agent *pr
 
 // waitJob reads the job until it reaches a terminal state.
 func (c *hubClient) waitJob(jobID string, agent *process) (string, error) {
-	deadline := time.Now().Add(removalJobLimit)
+	deadline := time.Now().Add(jobLimit)
 	state := "unknown"
 	for time.Now().Before(deadline) {
 		if agent != nil {
@@ -421,7 +421,7 @@ func (c *hubClient) waitJob(jobID string, agent *process) (string, error) {
 		}
 		time.Sleep(2 * time.Second)
 	}
-	return "", fmt.Errorf("removal job %s did not finish within %s: last state %s", jobID, removalJobLimit, state)
+	return "", fmt.Errorf("job %s did not finish within %s: last state %s", jobID, jobLimit, state)
 }
 
 // jobEvidence is the part of a job's evidence that says why it did not
