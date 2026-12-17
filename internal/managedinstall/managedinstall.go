@@ -349,3 +349,7 @@ func plainDirs(home string, parts []string) (bool, error) {
 	}
 	return true, nil
 }
+
+// CurrentPointer reads the release a Windows current pointer at path names,
+// or "" when the file is missing or names no release.
+func CurrentPointer(path string) string { return currentPointer(path) }
