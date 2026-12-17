@@ -514,6 +514,47 @@ func TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt(t *testing.T) {
 		t.Fatalf("AI-Intune's OpenClaw LaunchAgent not loaded: %+v", d)
 	}
 
+	// Windows: the installer registers \clawctl\openclaw-gateway on every
+	// device. With OpenClaw's folder there, its launcher starts OpenClaw on
+	// AI-Intune's Node even while the task is not running; with no gateway
+	// running and no folder, the task alone does not need the Node.
+	recordTask := func(mainPID int, folderThere bool) {
+		t.Helper()
+		*clock = clock.Add(time.Minute)
+		if err := s.RecordObservation("dev-1", model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
+				Present: true, Current: "22.22.3", Releases: 1}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{Service: model.OpenClawServiceScheduledTask,
+				UnitFound: true, UnitManaged: true, UnitPath: model.OpenClawWindowsTask,
+				NodePath: `C:\Users\example-user\.local\share\clawctl\node-runtime\releases\22.22.3\bin\node.exe`,
+				MainPID:  mainPID, RunningDirExists: folderThere}}},
+			*clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name        string
+		mainPID     int
+		folderThere bool
+	}{{"running", 4242, true}, {"stopped with OpenClaw installed", 0, true}} {
+		recordTask(c.mainPID, c.folderThere)
+		preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedNeededBy || d.NeededBy != "openclaw" {
+			t.Fatalf("OpenClaw in the Windows gateway task, %s: %+v", c.name, d)
+		}
+	}
+	recordTask(0, false)
+	preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Outcome != PackageRemovalRemove {
+		t.Fatalf("the installer's Windows task with no OpenClaw installed: %+v", d)
+	}
+
 	// The Agent installer's own unit names AI-Intune's Node on every Linux
 	// machine. With no gateway running and no OpenClaw folder for it to
 	// start, it does not need the Node.

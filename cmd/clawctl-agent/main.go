@@ -757,6 +757,11 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 		agentadapter.RemovalSupported(agentadapter.ExecutorKindOpenClaw, runtime.GOOS)
 	// The macOS OpenClaw executor runs as the user, in their gui domain.
 	checkin.OpenClawLaunchdV1 = runtime.GOOS == "darwin" && os.Geteuid() != 0
+	// The Windows OpenClaw executor runs in the task the installer registers
+	// for the Agent's account; the Hub also waits until the OpenClaw
+	// measurement finds that task before it sends the job.
+	checkin.OpenClawScheduledTaskV1 = runtime.GOOS == "windows" &&
+		agentadapter.ExecutorAvailableOnGOOS(agentadapter.ExecutorKindOpenClaw, runtime.GOOS)
 }
 
 // packageRemovalAdvertised says whether this Agent can remove at least one

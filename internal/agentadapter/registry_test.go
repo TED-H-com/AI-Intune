@@ -15,8 +15,11 @@ func TestRegistryReturnsDefensiveDeterministicCopies(t *testing.T) {
 		contracts[0].ExecutorKind != ExecutorKindNodeRuntime || !contracts[0].RequiresMeasuredEvidence ||
 		len(contracts[0].Platforms) != 6 ||
 		contracts[1].ExecutorKind != ExecutorKindOpenClaw || contracts[1].RequiresMeasuredEvidence ||
-		len(contracts[1].Platforms) != 4 || contracts[1].Platforms[2] != (appcatalog.Platform{OS: "darwin", Arch: "amd64"}) ||
+		len(contracts[1].Platforms) != 6 || contracts[1].Platforms[2] != (appcatalog.Platform{OS: "darwin", Arch: "amd64"}) ||
 		contracts[1].Platforms[3] != (appcatalog.Platform{OS: "darwin", Arch: "arm64"}) ||
+		contracts[1].Platforms[4] != (appcatalog.Platform{OS: "windows", Arch: "amd64"}) ||
+		contracts[1].Platforms[5] != (appcatalog.Platform{OS: "windows", Arch: "arm64"}) ||
+		!reflect.DeepEqual(contracts[1].RemovalOS, []string{"linux", "darwin"}) ||
 		contracts[2].ExecutorKind != ExecutorKindHermes || contracts[2].RequiresMeasuredEvidence ||
 		contracts[3].ExecutorKind != ExecutorKindClaudeCode || !contracts[3].RequiresMeasuredEvidence ||
 		len(contracts[3].Platforms) != 6 ||
@@ -54,18 +57,19 @@ func TestSupportsManifestRequiresExactContract(t *testing.T) {
 	if !SupportsManifest(manifest) {
 		t.Fatal("exact OpenClaw contract is unsupported")
 	}
-	withMacs := manifest
-	withMacs.Platforms = append(append([]appcatalog.Platform{}, manifest.Platforms...),
-		appcatalog.Platform{OS: "darwin", Arch: "amd64"}, appcatalog.Platform{OS: "darwin", Arch: "arm64"})
-	if !SupportsManifest(withMacs) || !ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "darwin") ||
-		ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "windows") {
-		t.Fatal("OpenClaw on macOS is unsupported, or OpenClaw on Windows is supported")
+	withMacsAndWindows := manifest
+	withMacsAndWindows.Platforms = append(append([]appcatalog.Platform{}, manifest.Platforms...),
+		appcatalog.Platform{OS: "darwin", Arch: "amd64"}, appcatalog.Platform{OS: "darwin", Arch: "arm64"},
+		appcatalog.Platform{OS: "windows", Arch: "amd64"}, appcatalog.Platform{OS: "windows", Arch: "arm64"})
+	if !SupportsManifest(withMacsAndWindows) || !ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "darwin") ||
+		!ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "windows") || RemovalSupported("openclaw", "windows") {
+		t.Fatal("OpenClaw on macOS or Windows is unsupported, or its removal on Windows is supported")
 	}
 	for _, mutate := range []func(*appcatalog.Manifest){
 		func(m *appcatalog.Manifest) { m.ID = "another" },
 		func(m *appcatalog.Manifest) { m.Kind = appcatalog.KindRuntime },
 		func(m *appcatalog.Manifest) { m.Adapter.Version = 2 },
-		func(m *appcatalog.Manifest) { m.Platforms = []appcatalog.Platform{{OS: "windows", Arch: "arm64"}} },
+		func(m *appcatalog.Manifest) { m.Platforms = []appcatalog.Platform{{OS: "freebsd", Arch: "arm64"}} },
 	} {
 		candidate := manifest
 		mutate(&candidate)

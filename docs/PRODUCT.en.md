@@ -110,7 +110,7 @@ Linux, macOS, and Windows are all first-class managed platforms. RDP comes later
 1. **Default, always pinned.** Four CLIs: Claude Code, Codex, Grok, and Antigravity, plus BAT (Connect BAT is the default connection). Each has an intake from its official source, a standard catalog manifest, and an adapter. BAT Server is Linux-only. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step: all five on Linux, the four CLIs on macOS and Windows ([App catalog](APP-CATALOG.md#default-ai-clis-profile)).
 2. **Pinokio, optional.** The upstream store can float, but an assignment pins the version, and upgrades need a check and an approval. This repository has no Pinokio intake or assignment flow yet.
 
-A package in the catalog is not installed on every machine. Node runtime, Claude Code, Codex, Grok, and Antigravity have package paths for Linux, macOS, and Windows. OpenClaw installs on Linux and, as a LaunchAgent, on macOS; Hermes Agent and BAT Server support Linux only. On macOS and Windows these package paths are checked with fixture tests only; no package job has run on those platforms in CI yet. Tokens stay on each machine.
+A package in the catalog is not installed on every machine. Node runtime, Claude Code, Codex, Grok, and Antigravity have package paths for Linux, macOS, and Windows. OpenClaw installs on Linux, on macOS as a LaunchAgent, and on Windows in the scheduled task that the Agent installer registers; Hermes Agent and BAT Server support Linux only. On macOS and Windows these package paths are checked with fixture tests only; no package job has run on those platforms in CI yet. Tokens stay on each machine.
 
 ### By operating system
 
@@ -215,7 +215,7 @@ These are part of the design, and none of them is in the code yet:
 - **Pinokio library:** optional discovery of community apps, pinned when assigned and upgraded only after a check and an approval ([App catalog](APP-CATALOG.md#default-library-and-pinokio-intake)).
 - **Policies:** central environment variables and API keys, checked continuously.
 - **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
-- **OpenClaw on Windows, and Hermes and BAT Server on macOS and Windows:** today OpenClaw installs on Linux and macOS, and the other two on Linux only.
+- **Hermes and BAT Server on macOS and Windows:** today both install on Linux only.
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
 - **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are ten fixed reports.
 

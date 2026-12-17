@@ -1332,6 +1332,7 @@ var operatorRefusalTexts = map[string]localizedText{
 	store.OperatorCodeMachinePlatformUnknown:             localized("refusal.platform_unknown"),
 	store.OperatorCodeMachinePlatformUnsupported:         localized("refusal.platform_unsupported"),
 	store.OperatorCodeOpenClawLaunchdUnconfirmed:         localized("refusal.openclaw_launchd_unconfirmed"),
+	store.OperatorCodeOpenClawScheduledTaskUnconfirmed:   localized("refusal.openclaw_scheduled_task_unconfirmed"),
 }
 
 // operatorRefusal is an operator service error as catalog text. For a

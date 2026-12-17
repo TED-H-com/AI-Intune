@@ -31,6 +31,15 @@ func executorsForGOOS(goos, hubURL, token string, now func() time.Time) (opencla
 			e.deps.now = now
 			return e
 		}
+		if goos == "windows" {
+			// Windows runs OpenClaw in the task \clawctl\openclaw-gateway
+			// that the Agent installer registers. The Agent says so with
+			// openclaw_scheduled_task_v1, and the Hub sends the job only
+			// when the device's OpenClaw measurement also finds that task.
+			e := defaultOpenClawTaskExecutor(hubURL, token)
+			e.deps.now = now
+			return e
+		}
 		e := defaultOpenClawExecutor(hubURL, token)
 		e.deps.now = now
 		return e

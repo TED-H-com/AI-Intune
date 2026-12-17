@@ -20,7 +20,7 @@ Packages reach a device from the Hub, not from their upstream hosts. The Agent
 downloads the bytes the Hub stored and checks their SHA-256 before it installs
 them. Two cases reach further:
 
-- **OpenClaw on Linux and macOS:** the Agent runs `npm install` on the package file it
+- **OpenClaw on Linux, macOS and Windows:** the Agent runs `npm install` on the package file it
   got from the Hub. npm fetches any dependencies that package declares from
   the registry npm on the device is set to use, `registry.npmjs.org` unless
   you changed it.

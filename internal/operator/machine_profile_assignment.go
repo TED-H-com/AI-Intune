@@ -111,16 +111,16 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 	if err := s.verifyMachineProfilePlan(ctx, plan, store.ProfileAssignmentRejection); err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
 	}
-	if target.OS == "darwin" && planInstallsOpenClaw(plan.Packages) {
-		// The Store holds a Mac's OpenClaw job until its Agent says it runs
-		// OpenClaw as a LaunchAgent; say so now rather than create a job
-		// that waits without a reason.
-		ready, err := s.store.OpenClawLaunchdReady(machineID)
+	if code := store.OpenClawUnconfirmedCode(target.OS); code != "" && planInstallsOpenClaw(plan.Packages) {
+		// The Store holds a Mac's or Windows device's OpenClaw job until its
+		// Agent can run it; say so now rather than create a job that waits
+		// without a reason.
+		ready, err := s.store.OpenClawReady(machineID, target.OS)
 		if err != nil {
 			return store.OperatorMachineProfileAssignmentPrepared{}, err
 		}
 		if !ready {
-			return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeOpenClawLaunchdUnconfirmed)
+			return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(code)
 		}
 	}
 	records, err := s.store.CatalogManifests()

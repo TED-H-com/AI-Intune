@@ -286,3 +286,98 @@ func TestMacOpenClawAssignmentWaitsForTheLaunchdAgent(t *testing.T) {
 		t.Fatalf("Mac Agent with openclaw_launchd_v1: preview err=%v", err)
 	}
 }
+
+// A Windows device runs OpenClaw in the task the Agent installer registers.
+// Until its latest check-in says openclaw_scheduled_task_v1 and its latest
+// OpenClaw measurement found that task with the installer's action, a profile
+// with OpenClaw is refused with its own code, through preview and apply, and
+// writes no job. Once both hold, the same preview passes.
+func TestWindowsOpenClawAssignmentWaitsForTheGatewayTask(t *testing.T) {
+	service, st, _, record := catalogManifestService(t)
+	manifest := catalogManifestRequest(record, "windows-openclaw-manifest")
+	manifest.Manifest.Platforms = []appcatalog.Platform{{OS: "linux", Arch: "amd64"}, {OS: "windows", Arch: "amd64"}}
+	if _, err := service.PublishCatalogManifest(t.Context(), manifest); err != nil {
+		t.Fatal(err)
+	}
+	profile := machineProfileRequest(manifest.Manifest, "windows-openclaw-profile")
+	if _, err := service.PublishMachineProfile(t.Context(), profile); err != nil {
+		t.Fatal(err)
+	}
+	machineID, token, err := st.CreateEnrollTokenFor("windows-openclaw", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, _, err := st.RedeemEnrollToken(token, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, Hostname: "windows-openclaw",
+		UnixUser: "profile-test", OS: "Windows 11 Pro", Arch: "amd64", AgentVersion: "test",
+	}, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	at := now.Add(-50 * time.Second)
+	checkin := func(capable bool) {
+		t.Helper()
+		at = at.Add(time.Second)
+		if err := st.RecordCheckin(machineID, model.Checkin{
+			SchemaVersion: model.SchemaVersion, SentAt: at, AgentVersion: "test",
+			AgentStartedAt: now.Add(-time.Hour), JobsEnabled: enabledCheckin(), OpenClawScheduledTaskV1: capable,
+		}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	measure := func(found, managed bool) {
+		t.Helper()
+		at = at.Add(time.Second)
+		if err := st.RecordObservation(machineID, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+			Identity: model.Identity{Hostname: "windows-openclaw", OS: "Windows 11 Pro", Arch: "amd64"},
+			OpenClaw: model.OpenClaw{Install: &model.OpenClawInstall{Service: model.OpenClawServiceScheduledTask,
+				UnitFound: found, UnitManaged: managed}},
+		}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preview := MachineProfileAssignmentPreviewRequest{
+		MachineID: machineID, ProfileID: profile.Profile.ID, ProfileRevision: profile.Profile.Revision,
+	}
+	refused := func(name string) {
+		t.Helper()
+		_, err := service.PreviewMachineProfileAssignment(t.Context(), preview)
+		var rejection *store.OperatorRequestError
+		if !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeOpenClawScheduledTaskUnconfirmed ||
+			!errors.Is(err, store.ErrOpenClawScheduledTaskUnconfirmed) {
+			t.Fatalf("%s: preview rejection=%+v err=%v", name, rejection, err)
+		}
+		if status, code, detail := HTTPError(err); status != http.StatusConflict ||
+			code != store.OperatorCodeOpenClawScheduledTaskUnconfirmed || !strings.Contains(detail, "install-agent-windows.ps1") {
+			t.Fatalf("%s: HTTP error=(%d,%q,%q)", name, status, code, detail)
+		}
+	}
+
+	checkin(false)
+	measure(true, true)
+	refused("older Windows Agent with the task")
+	_, err = service.AssignMachineProfile(t.Context(), MachineProfileAssignmentRequest{
+		MachineID: machineID, ProfileID: profile.Profile.ID, ProfileRevision: profile.Profile.Revision,
+		Reason: "install OpenClaw on Windows", IdempotencyKey: "windows-openclaw-assignment", Actor: verifiedDeploymentActor(),
+	})
+	var rejection *store.OperatorRequestError
+	if !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeOpenClawScheduledTaskUnconfirmed || !rejection.Audited {
+		t.Fatalf("older Windows Agent apply rejection=%+v err=%v", rejection, err)
+	}
+	for _, table := range []string{"machine_profile_assignments", "desired_state", "jobs"} {
+		if count := countOperatorRows(t, st, table); count != 0 {
+			t.Errorf("refused Windows assignment wrote %d rows to %s", count, table)
+		}
+	}
+
+	checkin(true)
+	measure(false, false)
+	refused("current Agent, no task registered")
+	measure(true, false)
+	refused("current Agent, task with another action")
+	measure(true, true)
+	if _, err := service.PreviewMachineProfileAssignment(t.Context(), preview); err != nil {
+		t.Fatalf("Windows Agent with openclaw_scheduled_task_v1 and the installer's task: preview err=%v", err)
+	}
+}

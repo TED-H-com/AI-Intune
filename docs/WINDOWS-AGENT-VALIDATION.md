@@ -178,8 +178,9 @@ reinstall kept it enabled with its action and grant. It deletes the account and 
 
 ### Installing and upgrading OpenClaw in the task
 
-The Windows Agent has an executor that installs, upgrades and rolls back OpenClaw in this task; the Hub does not
-send a Windows PC an OpenClaw job yet. Before it writes anything it refuses a task that is missing, whose action is
+The Windows Agent has an executor that installs, upgrades and rolls back OpenClaw in this task. Each check-in says
+so (`openclaw_scheduled_task_v1`), and the Hub sends the device an OpenClaw job only once that check-in and its
+latest measurement of this task agree. Before it writes anything it refuses a task that is missing, whose action is
 not the installer's, or whose state it cannot read; a `gateway.cmd` it did not write; a `node.exe` that runs another
 OpenClaw release than the launcher names; a port another program holds; and a machine without AI-Intune's Node
 runtime (`node-runtime\current` naming a release with `bin\node.exe` and npm) or whose Node the release's engines
