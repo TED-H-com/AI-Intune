@@ -64,7 +64,7 @@ func TestJournalStartReportsGapSinceLastAlive(t *testing.T) {
 	if err != nil || len(evs) != 1 || evs[0].Kind != store.HubStarted {
 		t.Fatalf("第一次起來沒記到 started：%v %+v", err, evs)
 	}
-	if !strings.Contains(evs[0].Detail, "previous_alive none") {
+	if !strings.Contains(evs[0].Detail, "first start, no earlier run on record") {
 		t.Errorf("第一次啟動缺少 previous_alive 狀態：%q", evs[0].Detail)
 	}
 
@@ -73,7 +73,7 @@ func TestJournalStartReportsGapSinceLastAlive(t *testing.T) {
 	}
 	h.journalStart(now.Add(time.Second))
 	evs, _ = st.HubEventsBetween(now.Add(-time.Minute), now.Add(time.Minute))
-	if len(evs) != 2 || !strings.Contains(evs[1].Detail, "gap=2m") {
+	if len(evs) != 2 || !strings.Contains(evs[1].Detail, "down for 2m") {
 		t.Errorf("第二次啟動缺少 gap：%+v", evs)
 	}
 }

@@ -238,7 +238,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			w.WriteHeader(401)
 			message := "Invalid username or password"
 			if setup {
-				message = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of 12–256 bytes."
+				message = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
 			}
 			ui.RenderAccountForm(w, setup, next, message)
 			return
@@ -404,7 +404,7 @@ func runAdminPasswordCommand(command string, args []string, in io.Reader) error 
 		return err
 	}
 	if len(data) > 258 {
-		return fmt.Errorf("password must be 12–256 bytes")
+		return fmt.Errorf("password must be at least 12 characters and at most 256 bytes")
 	}
 	password := strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r")
 	st, err := openExisting(*db)

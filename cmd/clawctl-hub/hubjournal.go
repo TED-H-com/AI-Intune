@@ -73,11 +73,11 @@ func (h *hub) journalStart(now time.Time) {
 	last, ok, err := h.store.LastHubAlive()
 	switch {
 	case err != nil:
-		detail += "previous_alive unavailable: " + err.Error()
+		detail += "could not read when the Hub last ran: " + err.Error()
 	case !ok:
-		detail += "previous_alive none"
+		detail += "first start, no earlier run on record"
 	default:
-		detail += fmt.Sprintf("gap=%s; previous_alive=%s",
+		detail += fmt.Sprintf("down for %s; last running %s",
 			state.HumanDur(now.Sub(last)), last.Local().Format("01-02 15:04:05"))
 	}
 	h.journal(store.HubStarted, detail, now)
