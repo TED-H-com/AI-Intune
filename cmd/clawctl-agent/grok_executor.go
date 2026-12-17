@@ -147,7 +147,7 @@ func (e grokExecutor) ensureRelease(ctx context.Context, d execDeps, job model.J
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nodeRuntimeFailure(d, "stage", "check Grok broken evidence", err), nil
 		}
-		if err := os.Rename(d.fsPath(release), d.fsPath(broken)); err != nil {
+		if err := renameReleaseFolder(ctx, d.fsPath(release), d.fsPath(broken)); err != nil {
 			return nodeRuntimeFailure(d, "stage", "preserve existing Grok release", err), nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -195,7 +195,7 @@ func (e grokExecutor) ensureRelease(ctx context.Context, d execDeps, job model.J
 		}
 		return &failure, nil
 	}
-	if err := os.Rename(d.fsPath(payload), d.fsPath(release)); err != nil {
+	if err := renameReleaseFolder(ctx, d.fsPath(payload), d.fsPath(release)); err != nil {
 		return nodeRuntimeFailure(d, "stage", "publish Grok release", err), nil
 	}
 	if err := syncNodeRuntimeDirectory(d.fsPath(filepath.Dir(release))); err != nil {

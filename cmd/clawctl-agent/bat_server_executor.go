@@ -243,7 +243,7 @@ func (e batServerExecutor) ensureRelease(ctx context.Context, d execDeps, job mo
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nodeRuntimeFailure(d, "stage", "check BAT Server broken evidence", err), nil
 		}
-		if err := os.Rename(d.fsPath(release), d.fsPath(broken)); err != nil {
+		if err := renameReleaseFolder(ctx, d.fsPath(release), d.fsPath(broken)); err != nil {
 			return nodeRuntimeFailure(d, "stage", "preserve existing BAT Server release", err), nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -295,7 +295,7 @@ func (e batServerExecutor) ensureRelease(ctx context.Context, d execDeps, job mo
 		}
 		return &failure, nil
 	}
-	if err := os.Rename(d.fsPath(payload), d.fsPath(release)); err != nil {
+	if err := renameReleaseFolder(ctx, d.fsPath(payload), d.fsPath(release)); err != nil {
 		return nodeRuntimeFailure(d, "stage", "publish BAT Server release", err), nil
 	}
 	if err := syncNodeRuntimeDirectory(d.fsPath(filepath.Dir(release))); err != nil {
