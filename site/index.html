@@ -161,20 +161,20 @@
           <article class="panel">
             <h3 class="lang-en">Enrollment</h3>
             <h3 class="lang-zh">註冊</h3>
-            <p class="lang-en">Register a machine and download a keyed installer for it. The ticket works once and expires after two hours. On first use the machine gets its own credential.</p>
-            <p class="lang-zh">登記一台機器，下載專屬於它的安裝包。票證只能用一次，兩小時後失效。第一次使用時，機器會取得自己的憑證。</p>
+            <p class="lang-en">Register a Linux or macOS machine and download a keyed installer for it. The ticket works once and expires after two hours. A Windows PC joins with one PowerShell command and a code an admin approves. On first use the machine gets its own credential.</p>
+            <p class="lang-zh">登記一台 Linux 或 macOS 機器，下載專屬於它的安裝包。票證只能用一次，兩小時後失效。Windows 電腦用一行 PowerShell 指令加入，再由管理者核准它的代碼。第一次使用時，機器會取得自己的憑證。</p>
           </article>
           <article class="panel">
             <h3 class="lang-en">App catalog and profiles</h3>
             <h3 class="lang-zh">應用程式目錄與 Profile</h3>
-            <p class="lang-en">Pin exact versions of Node, Claude Code, Codex, Grok and Antigravity, plus OpenClaw, Hermes and BAT Server on Linux. Each artifact is checked by SHA-256 and size. The Hub resolves dependencies and conflicts.</p>
-            <p class="lang-zh">釘選 Node、Claude Code、Codex、Grok 與 Antigravity 的精確版本，Linux 上另有 OpenClaw、Hermes 與 BAT Server。每個 artifact 都以 SHA-256 與大小檢查。Hub 負責解析依賴與衝突。</p>
+            <p class="lang-en">Pin exact versions of Node, Claude Code, Codex, Grok, Antigravity and OpenClaw on Linux, macOS and Windows, plus Hermes and BAT Server on Linux. Each artifact is checked by SHA-256 and size. The Hub resolves dependencies and conflicts. Removing an app shows first what goes and what stays, such as OpenClaw's own data.</p>
+            <p class="lang-zh">在 Linux、macOS 與 Windows 上釘選 Node、Claude Code、Codex、Grok、Antigravity 與 OpenClaw 的精確版本，Linux 上另有 Hermes 與 BAT Server。每個 artifact 都以 SHA-256 與大小檢查。Hub 負責解析依賴與衝突。移除應用程式前，會先列出哪些會移除、哪些會留下，例如 OpenClaw 自己的資料。</p>
           </article>
           <article class="panel">
             <h3 class="lang-en">Deployments</h3>
             <h3 class="lang-zh">部署</h3>
-            <p class="lang-en">Roll out a profile in order through canary and stable channels. The agent checks files, version and health, and restores the previous runtime when the check fails.</p>
-            <p class="lang-zh">依序把 profile 推到 canary 與 stable 通道。Agent 會檢查檔案、版本與健康狀態，檢查沒過就還原上一個 runtime。</p>
+            <p class="lang-en">Roll out an update in batches through the Canary and Stable rings. Pause a deployment or a whole ring, set how long Stable waits after Canary, and see where every machine stands in the update report. The agent checks files, version and health, and restores the previous runtime when the check fails.</p>
+            <p class="lang-zh">分批把更新推過 Canary 與 Stable 兩個更新環。可以暫停單一部署或整個更新環、設定 Stable 在 Canary 之後要等多久，並在更新報告看到每台機器的進度。Agent 會檢查檔案、版本與健康狀態，檢查沒過就還原上一個 runtime。</p>
           </article>
           <article class="panel">
             <h3 class="lang-en">Configuration and compliance</h3>
@@ -214,14 +214,14 @@
               <tr>
                 <th scope="row">Agent <code>clawctl-agent</code></th>
                 <td><span class="lang-en">amd64, arm64 · keyed installer · deployed</span><span class="lang-zh">amd64、arm64 · 專屬安裝包 · 已上線使用</span></td>
-                <td><span class="lang-en">amd64, arm64 · agent bundle · repository-tested</span><span class="lang-zh">amd64、arm64 · agent bundle · 已有 repository 測試</span></td>
-                <td><span class="lang-en">amd64, arm64 · agent bundle · repository-tested</span><span class="lang-zh">amd64、arm64 · agent bundle · 已有 repository 測試</span></td>
+                <td><span class="lang-en">amd64, arm64 · keyed installer · tested in CI</span><span class="lang-zh">amd64、arm64 · 專屬安裝包 · 已在 CI 測試</span></td>
+                <td><span class="lang-en">amd64, arm64 · one-command join · tested in CI</span><span class="lang-zh">amd64、arm64 · 一行指令加入 · 已在 CI 測試</span></td>
               </tr>
               <tr>
                 <th scope="row"><span class="lang-en">AI agents</span><span class="lang-zh">AI agent</span></th>
                 <td>OpenClaw, Hermes</td>
-                <td>—</td>
-                <td>—</td>
+                <td>OpenClaw</td>
+                <td>OpenClaw</td>
               </tr>
               <tr>
                 <th scope="row"><span class="lang-en">AI coding tools</span><span class="lang-zh">AI coding 工具</span></th>
