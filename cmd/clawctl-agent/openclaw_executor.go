@@ -67,6 +67,9 @@ type execDeps struct {
 	// healthWait bounds one wait for the gateway to answer on /health;
 	// zero means openClawHealthWait.
 	healthWait time.Duration
+	// checksAfterFailedHealth bounds the checks that follow a failed health
+	// check; zero means openClawChecksAfterFailedHealth.
+	checksAfterFailedHealth time.Duration
 	// plainNPM runs npm as the Agent's own child instead of in a systemd
 	// scope. macOS has no systemd-run, and the Agent's LaunchAgent sets no
 	// memory limit for npm to inherit (ops/clawctl-agent.plist).
@@ -1011,6 +1014,8 @@ func (d execDeps) verify(ctx context.Context, nodePath, indexJS, version string,
 
 	// 順序是規格：health 先、process_cmdline 後。理由見 processEvidence。
 	health := d.health(ctx, port, "health")
+	ctx, cancel := d.afterHealth(ctx, health)
+	defer cancel()
 	process := d.processEvidence(ctx, indexJS)
 	stdout, stderr, versionErr := d.run(ctx, nodePath, indexJS, "--version")
 	versionCheck := d.verification("version", nodePath+" "+indexJS+" --version", excerpt(stdout, maxExecOutput),
@@ -1068,6 +1073,25 @@ func systemdForkPlaceholder(cmdline string) bool {
 // rolled back, rather than leaving the gateway down for the job's whole time
 // limit; a gateway that exits at once never answers.
 const openClawHealthWait = 3 * time.Minute
+
+// openClawChecksAfterFailedHealth bounds the checks that follow a failed
+// health check. The release is rolled back either way, so they only record
+// what they find; a gateway that keeps exiting could otherwise hold them, and
+// the rollback with them, until the job's time limit.
+const openClawChecksAfterFailedHealth = 15 * time.Second
+
+// afterHealth is the context for the checks that follow health: the job's
+// own when the gateway answered, a short one when it did not.
+func (d execDeps) afterHealth(ctx context.Context, health model.JobVerificationRequest) (context.Context, context.CancelFunc) {
+	if health.Passed {
+		return ctx, func() {}
+	}
+	wait := d.checksAfterFailedHealth
+	if wait <= 0 {
+		wait = openClawChecksAfterFailedHealth
+	}
+	return context.WithTimeout(ctx, wait)
+}
 
 func (d execDeps) health(ctx context.Context, port int, rule string) model.JobVerificationRequest {
 	wait := d.healthWait
