@@ -20,6 +20,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/probe"
 )
 
 type nodeBundleEntry struct {
@@ -392,6 +393,96 @@ func useCurrentFile(t *testing.T) {
 	previous := nodeRuntimeCurrentUsesSymlink
 	nodeRuntimeCurrentUsesSymlink = func() bool { return false }
 	t.Cleanup(func() { nodeRuntimeCurrentUsesSymlink = previous })
+}
+
+// On Windows gateway.cmd names the Node release folder the OpenClaw gateway
+// runs on, not current, so cleaning up older releases must keep that one.
+func TestNodeRuntimeRetentionKeepsTheReleaseTheOpenClawLauncherNames(t *testing.T) {
+	useCurrentFile(t)
+	bundle := nodeRuntimeBundle(t, "24.13.0")
+	downloads := 0
+	executor := nodeRuntimeFixture(t, &bundle, &downloads)
+	home := executor.deps.home
+	releases := filepath.Join(home, ".local", "share", "clawctl", "node-runtime", "releases")
+	launcher := executor.deps.fsPath(probe.OpenClawWindowsLauncherPath(home))
+	writeLauncher := func(node string) {
+		t.Helper()
+		body, err := model.OpenClawWindowsLauncher([]string{node,
+			filepath.Join(home, ".local", "share", "clawctl", "openclaw", "releases", "2026.6.4", "lib", "node_modules", "openclaw", "dist", "index.js"),
+			"gateway", "--port", "18789"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(launcher), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(launcher, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(version string) model.JobResponse {
+		t.Helper()
+		bundle = nodeRuntimeBundle(t, version)
+		job := nodeRuntimeJob(t, "node-keep-"+version, version, bundle)
+		if verifications, err := executor.Run(t.Context(), job); err != nil || !allPassed(verifications) {
+			t.Fatalf("version=%s verifications=%+v err=%v", version, verifications, err)
+		}
+		return job
+	}
+	exists := func(version string) bool {
+		_, err := os.Stat(nodeRuntimeReleasePath(executor, version))
+		return err == nil
+	}
+
+	run("24.13.0")
+	// Windows compares paths without case, so the launcher may spell the
+	// folder in another case than the Agent does.
+	writeLauncher(strings.ToUpper(filepath.Join(releases, "24.13.0", "node.exe")))
+	run("24.14.0")
+	job := run("24.15.0")
+	if reports := executor.AfterSucceeded(t.Context(), job); len(reports) != 0 {
+		t.Fatalf("retention reports=%v", reports)
+	}
+	for _, version := range []string{"24.13.0", "24.14.0", "24.15.0"} {
+		if !exists(version) {
+			t.Fatalf("release %s was deleted; current, the newest older one and the gateway's stay", version)
+		}
+	}
+	job = run("24.16.0")
+	if reports := executor.AfterSucceeded(t.Context(), job); len(reports) != 0 {
+		t.Fatalf("retention reports=%v", reports)
+	}
+	if !exists("24.13.0") || exists("24.14.0") || !exists("24.15.0") || !exists("24.16.0") {
+		t.Fatalf("after 24.16.0: 24.13.0=%v 24.14.0=%v 24.15.0=%v 24.16.0=%v; want the gateway's, the newest older one and current",
+			exists("24.13.0"), exists("24.14.0"), exists("24.15.0"), exists("24.16.0"))
+	}
+
+	// A launcher the Agent cannot read might name any release: delete none.
+	if err := os.WriteFile(launcher, []byte("@echo off\r\nnode something\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	job = run("24.17.0")
+	reports := executor.AfterSucceeded(t.Context(), job)
+	if len(reports) != 1 || !strings.Contains(reports[0], "is not a launcher AI-Intune writes") {
+		t.Fatalf("retention reports=%v; want one saying the launcher could not be read", reports)
+	}
+	for _, version := range []string{"24.13.0", "24.15.0", "24.16.0", "24.17.0"} {
+		if !exists(version) {
+			t.Fatalf("release %s was deleted although the launcher could not be read", version)
+		}
+	}
+
+	// Once OpenClaw is gone, so is gateway.cmd, and the old release goes.
+	if err := os.Remove(launcher); err != nil {
+		t.Fatal(err)
+	}
+	if reports := executor.AfterSucceeded(t.Context(), job); len(reports) != 0 {
+		t.Fatalf("retention reports=%v", reports)
+	}
+	if exists("24.13.0") || exists("24.15.0") || !exists("24.16.0") || !exists("24.17.0") {
+		t.Fatalf("without a launcher: 24.13.0=%v 24.15.0=%v 24.16.0=%v 24.17.0=%v; want only current and the newest older one",
+			exists("24.13.0"), exists("24.15.0"), exists("24.16.0"), exists("24.17.0"))
+	}
 }
 
 func readCurrentFile(t *testing.T, e nodeRuntimeExecutor) string {
