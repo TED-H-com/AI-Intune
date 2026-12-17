@@ -166,6 +166,14 @@ jobs:
           CLAWCTL_LAUNCHD_LIVE_TEST: "1"
         run: go test -count=1 -v -run 'Darwin|Launchd|ScanProcessesClassifiesProcVisibility|ProcArgs2' ./internal/probe
 
+      # The Agent installs, upgrades and rolls back a stand-in OpenClaw as
+      # its own LaunchAgent with real npm, launchctl and plutil.
+      - name: macOS OpenClaw LaunchAgent install, upgrade and rollback
+        env:
+          CGO_ENABLED: "0"
+          CLAWCTL_LAUNCHD_LIVE_TEST: "1"
+        run: go test -count=1 -v -run 'TestDarwinOpenClawLaunchdExecutorOnARealMac|Launchd' ./cmd/clawctl-agent
+
   # Real-OS acceptance: each leg starts a Hub on loopback, enrolls the agent
   # built from this commit and reads its check-in back (ops/acceptance). The
   # Linux Hub and its Linux and macOS agent bundles are built once here.

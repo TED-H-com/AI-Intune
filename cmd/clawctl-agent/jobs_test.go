@@ -1269,7 +1269,7 @@ func checkDarwinProductionExecutorsKeepNodeAndRejectLinuxOnlyKinds(t *testing.T)
 	if _, ok := grok.(grokExecutor); !ok {
 		t.Fatalf("darwin grok=%T", grok)
 	}
-	if _, ok := openclaw.(unsupportedPlatformExecutor); !ok {
+	if _, ok := openclaw.(openclawLaunchdExecutor); !ok {
 		t.Fatalf("darwin openclaw=%T", openclaw)
 	}
 	if _, ok := hermes.(unsupportedPlatformExecutor); !ok {

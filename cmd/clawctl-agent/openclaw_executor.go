@@ -64,6 +64,10 @@ type execDeps struct {
 	token              string
 	now                func() time.Time
 	sleep              func(context.Context, time.Duration) error
+	// plainNPM runs npm as the Agent's own child instead of in a systemd
+	// scope. macOS has no systemd-run, and the Agent's LaunchAgent sets no
+	// memory limit for npm to inherit (ops/clawctl-agent.plist).
+	plainNPM bool
 }
 
 type openclawExecutor struct {
@@ -81,6 +85,11 @@ type previousRelease struct {
 	RunningDir    string `json:"running_dir"`
 	DropInExisted bool   `json:"drop_in_existed"`
 	DropIn        []byte `json:"drop_in,omitempty"`
+	// macOS only: the LaunchAgent plist before the switch and whether
+	// launchd had it loaded. Linux leaves them out of previous.json.
+	PlistExisted bool   `json:"plist_existed,omitempty"`
+	Plist        []byte `json:"plist,omitempty"`
+	Loaded       bool   `json:"loaded,omitempty"`
 }
 
 type switchSnapshot struct {
@@ -399,50 +408,61 @@ func (e openclawExecutor) withDefaults() execDeps {
 	return d
 }
 
-func (d execDeps) gate(ctx context.Context, job model.JobResponse) (openClawRunSpec, *model.OpenClawInstall, int, error) {
+// validateOpenClawJob checks an OpenClaw job's identity and spec before
+// anything on the machine is read. The Linux and macOS executors share it, so
+// both refuse the same malformed or foreign job in the same words.
+func validateOpenClawJob(job model.JobResponse) (openClawRunSpec, error) {
 	kind, artifact, err := model.ParseJobSpec(job.Spec)
 	if err != nil {
-		return openClawRunSpec{}, nil, 0, rejectPrecondition("job spec is not valid JSON: " + err.Error())
+		return openClawRunSpec{}, rejectPrecondition("job spec is not valid JSON: " + err.Error())
 	}
 	var spec openClawRunSpec
 	if err := json.Unmarshal(job.Spec, &spec); err != nil {
-		return spec, nil, 0, rejectPrecondition("job spec is not valid JSON: " + err.Error())
+		return spec, rejectPrecondition("job spec is not valid JSON: " + err.Error())
 	}
 	if kind != agentadapter.ExecutorKindOpenClaw || spec.Kind != agentadapter.ExecutorKindOpenClaw {
-		return spec, nil, 0, rejectPrecondition(fmt.Sprintf("kind must be openclaw, got %q", kind))
+		return spec, rejectPrecondition(fmt.Sprintf("kind must be openclaw, got %q", kind))
 	}
 	if job.ResourceKind != agentadapter.ExecutorKindOpenClaw || job.ResourceID != agentadapter.ExecutorKindOpenClaw {
-		return spec, nil, 0, rejectPrecondition("invalid OpenClaw job identity")
+		return spec, rejectPrecondition("invalid OpenClaw job identity")
 	}
 	if artifact == nil || spec.Artifact == nil {
-		return spec, nil, 0, rejectPrecondition("missing artifact")
+		return spec, rejectPrecondition("missing artifact")
 	}
 	if strings.TrimSpace(spec.Version) == "" {
-		return spec, nil, 0, rejectPrecondition("version is empty")
+		return spec, rejectPrecondition("version is empty")
 	}
 	if !safePathComponent(spec.Version) {
-		return spec, nil, 0, rejectPrecondition("version is not a safe directory name: " + spec.Version)
+		return spec, rejectPrecondition("version is not a safe directory name: " + spec.Version)
 	}
 	if len(spec.Artifact.SHA256) != sha256.Size*2 {
-		return spec, nil, 0, rejectPrecondition("artifact.sha256 is not 64 hex digits")
+		return spec, rejectPrecondition("artifact.sha256 is not 64 hex digits")
 	}
 	if _, err := hex.DecodeString(spec.Artifact.SHA256); err != nil {
-		return spec, nil, 0, rejectPrecondition("artifact.sha256 is not hex: " + err.Error())
+		return spec, rejectPrecondition("artifact.sha256 is not hex: " + err.Error())
 	}
 	if spec.Artifact.URL == "" {
-		return spec, nil, 0, rejectPrecondition("artifact.url is empty")
+		return spec, rejectPrecondition("artifact.url is empty")
 	}
 	if !strings.HasPrefix(spec.Artifact.URL, "/") || strings.HasPrefix(spec.Artifact.URL, "//") {
 		// ⚠ agent 只從自己的 Hub 抓：絕對 URL 會讓 agent 連去別的地方下載，
 		// digest 擋得住位元組，擋不住那一次連線。
-		return spec, nil, 0, rejectPrecondition("artifact.url must be relative to Hub (starting with /): " + spec.Artifact.URL)
+		return spec, rejectPrecondition("artifact.url must be relative to Hub (starting with /): " + spec.Artifact.URL)
 	}
 	if spec.Artifact.Size <= 0 || spec.Artifact.Size > maxOpenClawArtifactBytes {
-		return spec, nil, 0, rejectPrecondition("artifact.size exceeds OpenClaw artifact limit")
+		return spec, rejectPrecondition("artifact.size exceeds OpenClaw artifact limit")
 	}
 	if job.ArtifactDigest != "sha256:"+spec.Artifact.SHA256 {
-		return spec, nil, 0, &rejectError{Code: deploy.ArtifactHashMismatch,
+		return spec, &rejectError{Code: deploy.ArtifactHashMismatch,
 			Detail: "job artifact digest does not match OpenClaw spec"}
+	}
+	return spec, nil
+}
+
+func (d execDeps) gate(ctx context.Context, job model.JobResponse) (openClawRunSpec, *model.OpenClawInstall, int, error) {
+	spec, err := validateOpenClawJob(job)
+	if err != nil {
+		return spec, nil, 0, err
 	}
 
 	install := d.discover(ctx)
@@ -738,6 +758,13 @@ func readPackageVersion(path string) (string, error) {
 // memory.max=max、heap 4 GB），時間仍由 execution_timeout 管。systemd-run --scope 是 exec 進去的，
 // PID 不變，ctx 到期 kill 的就是 npm 本人；--collect 讓失敗的 scope 不留在 list-units。
 func (d execDeps) runInOwnScope(ctx context.Context, unit, name string, args ...string) (string, string, error) {
+	if d.plainNPM {
+		// A LaunchAgent's PATH is /usr/bin:/bin:/usr/sbin:/sbin; put this
+		// Node's folder first so an install script that calls node runs the
+		// same Node as npm.
+		env := append([]string{"PATH=" + filepath.Dir(name) + string(os.PathListSeparator) + os.Getenv("PATH"), name}, args...)
+		return d.run(ctx, "/usr/bin/env", env...)
+	}
 	wrapped := append([]string{"--user", "--scope", "--quiet", "--collect", "--unit=" + unit, "--", name}, args...)
 	return d.run(ctx, "systemd-run", wrapped...)
 }
@@ -821,26 +848,8 @@ func (d execDeps) switchRelease(ctx context.Context, job model.JobResponse, inst
 		}
 	}
 
-	// ⚠ 一定先 stop 才抄 DB；gateway 開著時直接複製 SQLite、WAL 與 SHM，
-	// 三個檔可能來自不同瞬間，還原時就是一份半截資料庫。
-	config := d.openClawConfigPath()
-	snapshot.configSource = config
-	if fi, err := os.Stat(d.fsPath(config)); err == nil && !fi.IsDir() {
-		configCopy := filepath.Join(snapshot.dir, "openclaw.json")
-		if err := copyFile(d.fsPath(config), d.fsPath(configCopy), 0o600); err != nil {
-			return snapshot, fmt.Errorf("failed to snapshot openclaw.json: %w", err)
-		}
-		snapshot.configCopy = configCopy
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return snapshot, fmt.Errorf("failed to read openclaw.json: %w", err)
-	}
-	if dbDir, _, ok := d.dbDir(); ok {
-		dbSnapshot := filepath.Join(snapshot.dir, filepath.Base(dbDir))
-		if err := copyTree(d.fsPath(dbDir), d.fsPath(dbSnapshot)); err != nil {
-			return snapshot, fmt.Errorf("failed to snapshot OpenClaw DB directory: %w", err)
-		}
-		snapshot.dbDir = dbDir
-		snapshot.dbSnapshot = dbSnapshot
+	if err := d.snapshotOpenClawState(&snapshot); err != nil {
+		return snapshot, err
 	}
 	if err := d.configureLocalGateway(ctx, install.NodePath, indexJS); err != nil {
 		return snapshot, err
@@ -857,6 +866,91 @@ func (d execDeps) switchRelease(ctx context.Context, job model.JobResponse, inst
 		return snapshot, fmt.Errorf("systemctl start failed: %v: %s", err, excerpt(stderr, maxExecOutput))
 	}
 	return snapshot, nil
+}
+
+// snapshotOpenClawState copies openclaw.json and the database folder into
+// this job's snapshot, so a rollback can put them back. The gateway must be
+// stopped first, on either system.
+func (d execDeps) snapshotOpenClawState(snapshot *switchSnapshot) error {
+	// ⚠ 一定先 stop 才抄 DB；gateway 開著時直接複製 SQLite、WAL 與 SHM，
+	// 三個檔可能來自不同瞬間，還原時就是一份半截資料庫。
+	config := d.openClawConfigPath()
+	snapshot.configSource = config
+	if fi, err := os.Stat(d.fsPath(config)); err == nil && !fi.IsDir() {
+		configCopy := filepath.Join(snapshot.dir, "openclaw.json")
+		if err := copyFile(d.fsPath(config), d.fsPath(configCopy), 0o600); err != nil {
+			return fmt.Errorf("failed to snapshot openclaw.json: %w", err)
+		}
+		snapshot.configCopy = configCopy
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to read openclaw.json: %w", err)
+	}
+	if dbDir, _, ok := d.dbDir(); ok {
+		dbSnapshot := filepath.Join(snapshot.dir, filepath.Base(dbDir))
+		if err := copyTree(d.fsPath(dbDir), d.fsPath(dbSnapshot)); err != nil {
+			return fmt.Errorf("failed to snapshot OpenClaw DB directory: %w", err)
+		}
+		snapshot.dbDir = dbDir
+		snapshot.dbSnapshot = dbSnapshot
+	}
+	return nil
+}
+
+// restoreOpenClawState keeps the failed openclaw.json and database next to
+// the originals under a .failed-<job> name and copies the snapshot back. It
+// returns one line for each step that did not work.
+func (d execDeps) restoreOpenClawState(job model.JobResponse, snapshot switchSnapshot) []string {
+	var problems []string
+	failedSuffix := ".failed-" + safeJobID(job.JobID)
+	currentDB := snapshot.dbDir
+	if dir, _, ok := d.dbDir(); ok {
+		currentDB = dir
+	}
+	if currentDB != "" {
+		if _, err := os.Lstat(d.fsPath(currentDB)); err == nil {
+			if err := renameWithoutOverwrite(d.fsPath(currentDB), d.fsPath(currentDB+failedSuffix)); err != nil {
+				problems = append(problems, "preserve failed DB: "+err.Error())
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			problems = append(problems, "read failed DB: "+err.Error())
+		}
+	}
+	if snapshot.dbSnapshot != "" {
+		if err := copyTree(d.fsPath(snapshot.dbSnapshot), d.fsPath(snapshot.dbDir)); err != nil {
+			problems = append(problems, "restore DB: "+err.Error())
+		}
+	}
+	if snapshot.configSource != "" {
+		if _, err := os.Lstat(d.fsPath(snapshot.configSource)); err == nil {
+			if err := renameWithoutOverwrite(d.fsPath(snapshot.configSource), d.fsPath(snapshot.configSource+failedSuffix)); err != nil {
+				problems = append(problems, "preserve failed openclaw.json: "+err.Error())
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			problems = append(problems, "read failed openclaw.json: "+err.Error())
+		}
+		if snapshot.configCopy != "" {
+			if err := copyFile(d.fsPath(snapshot.configCopy), d.fsPath(snapshot.configSource), 0o600); err != nil {
+				problems = append(problems, "restore openclaw.json: "+err.Error())
+			}
+		}
+	}
+	return problems
+}
+
+// restoreCurrent points current back at the release the previous gateway ran
+// from, or removes it when that release was not one of AI-Intune's. It
+// returns what went wrong, or "".
+func (d execDeps) restoreCurrent(previousRunningDir string) string {
+	if underDir(previousRunningDir, d.releasesDir()) {
+		if err := d.setCurrent(releaseRootOf(previousRunningDir, d.releasesDir())); err != nil {
+			return "restore current symlink: " + err.Error()
+		}
+		return ""
+	}
+	if err := os.Remove(d.fsPath(filepath.Join(d.openClawRoot(), "current"))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "remove current symlink: " + err.Error()
+	}
+	return ""
 }
 
 func (d execDeps) configureLocalGateway(ctx context.Context, nodePath, indexJS string) error {
@@ -1016,48 +1110,12 @@ func (d execDeps) rollback(ctx context.Context, job model.JobResponse, install *
 		problems = append(problems, "stop: "+commandErr(stderr, err))
 	}
 
-	failedSuffix := ".failed-" + safeJobID(job.JobID)
-	currentDB := snapshot.dbDir
-	if dir, _, ok := d.dbDir(); ok {
-		currentDB = dir
-	}
-	if currentDB != "" {
-		if _, err := os.Lstat(d.fsPath(currentDB)); err == nil {
-			if err := renameWithoutOverwrite(d.fsPath(currentDB), d.fsPath(currentDB+failedSuffix)); err != nil {
-				problems = append(problems, "preserve failed DB: "+err.Error())
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			problems = append(problems, "read failed DB: "+err.Error())
-		}
-	}
-	if snapshot.dbSnapshot != "" {
-		if err := copyTree(d.fsPath(snapshot.dbSnapshot), d.fsPath(snapshot.dbDir)); err != nil {
-			problems = append(problems, "restore DB: "+err.Error())
-		}
-	}
-	if snapshot.configSource != "" {
-		if _, err := os.Lstat(d.fsPath(snapshot.configSource)); err == nil {
-			if err := renameWithoutOverwrite(d.fsPath(snapshot.configSource), d.fsPath(snapshot.configSource+failedSuffix)); err != nil {
-				problems = append(problems, "preserve failed openclaw.json: "+err.Error())
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			problems = append(problems, "read failed openclaw.json: "+err.Error())
-		}
-		if snapshot.configCopy != "" {
-			if err := copyFile(d.fsPath(snapshot.configCopy), d.fsPath(snapshot.configSource), 0o600); err != nil {
-				problems = append(problems, "restore openclaw.json: "+err.Error())
-			}
-		}
-	}
+	problems = append(problems, d.restoreOpenClawState(job, snapshot)...)
 	// ⚠ 擋的是退回之後 current 還指著失敗的 release：2026-09-06 f0537321 退回後
 	// current -> releases/2026.6.6，gateway 跑的卻是 ~/.local/node_modules 那份；
 	// 靠 current 回答「現在是哪一版」的人會被騙。previous 不在 releases 底下就沒有 current 可指。
-	if underDir(snapshot.previous.RunningDir, d.releasesDir()) {
-		if err := d.setCurrent(releaseRootOf(snapshot.previous.RunningDir, d.releasesDir())); err != nil {
-			problems = append(problems, "restore current symlink: "+err.Error())
-		}
-	} else if err := os.Remove(d.fsPath(filepath.Join(d.openClawRoot(), "current"))); err != nil && !errors.Is(err, os.ErrNotExist) {
-		problems = append(problems, "remove current symlink: "+err.Error())
+	if problem := d.restoreCurrent(snapshot.previous.RunningDir); problem != "" {
+		problems = append(problems, problem)
 	}
 	if !snapshot.openClawEnabled {
 		if _, stderr, err := d.systemctl(ctx, "--user", "disable", openClawUnit); err != nil {

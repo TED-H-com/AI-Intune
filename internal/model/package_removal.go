@@ -128,6 +128,11 @@ const (
 // unit (Linux, and every Agent that predates the field).
 const OpenClawServiceLaunchd = "launchd"
 
+// OpenClawLaunchdCapability says a Mac's Agent can install, upgrade and roll
+// back OpenClaw as AI-Intune's own LaunchAgent. An older Mac Agent has no
+// OpenClaw executor at all, so the Hub must not send it the job.
+const OpenClawLaunchdCapability = "openclaw_launchd_v1"
+
 // OpenClawReleaseDropIn is the drop-in the OpenClaw job writes next to
 // openclaw-gateway.service, in ~/.config/systemd/user, to start AI-Intune's
 // release instead of the unit's own ExecStart. "zz-" sorts it after every
