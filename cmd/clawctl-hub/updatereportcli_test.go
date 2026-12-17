@@ -119,6 +119,23 @@ func TestUpdateCLIRefusesWhatItCannotAsk(t *testing.T) {
 	}
 }
 
+// A Stable deployment that skipped the wait says so in the table, as the
+// console's badge does.
+func TestUpdateReportDeploymentCellMarksAnExpeditedDeployment(t *testing.T) {
+	job := "running"
+	plain := &operator.UpdateReportDeployment{DeploymentID: "dep-1", State: "running", JobState: &job}
+	if got := updateReportDeploymentCell(plain); got != "dep-1 running, job running" {
+		t.Fatalf("plain cell = %q", got)
+	}
+	plain.Expedited = true
+	if got := updateReportDeploymentCell(plain); got != "dep-1 running (expedited), job running" {
+		t.Fatalf("expedited cell = %q", got)
+	}
+	if got := updateReportDeploymentCell(nil); got != "none" {
+		t.Fatalf("no deployment cell = %q", got)
+	}
+}
+
 func TestUpdateReportTextQuotesOnlyWhatATerminalWouldAct(t *testing.T) {
 	for in, want := range map[string]string{
 		"canary-box":      "canary-box",

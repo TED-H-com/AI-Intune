@@ -58,7 +58,7 @@
     <td>{{$t.Text .Ring}}</td>
     <td>{{if .DesiredVersion}}<span class="mono">{{.DesiredVersion}}</span>{{else}}{{$t.Text .DesiredNote}}{{end}}{{with .DesiredScope}}<span class="sub">{{$t.Text .}}</span>{{end}}</td>
     <td>{{if .RunningVersion}}<span class="mono">{{.RunningVersion}}</span>{{else}}{{$t.Text .RunningNote}}{{end}}</td>
-    <td>{{with .Deployment}}<a class="mono" href="/deployments/{{.ID}}">{{.ID}}</a><span class="sub">{{$t.Text .State}} · {{$t.Text .Place}}</span>{{else}}{{$t.T "update_rings.no_deployment"}}{{end}}</td>
+    <td>{{with .Deployment}}<a class="mono" href="/deployments/{{.ID}}">{{.ID}}</a>{{if .Expedited}} <span class="expedited-badge">{{$t.T "deployment.expedited.badge"}}</span>{{end}}<span class="sub">{{$t.Text .State}} · {{$t.Text .Place}}</span>{{else}}{{$t.T "update_rings.no_deployment"}}{{end}}</td>
     <td class="small">{{with .Row.LastCheckinReceivedAt}}{{$t.Text (relativeTime (deref .))}}{{else}}{{$t.T "time.never"}}{{end}}</td>
     <td>{{if .Holds}}{{range .Holds}}<div class="small"><span class="st amber">{{$t.Text .Text}}</span>{{with .Reason}}<span class="sub">{{$t.T "reports.updates.hold.reason"}}{{.}}</span>{{end}}</div>{{end}}{{else}}<span class="st green">{{$t.T "reports.updates.not_held"}}</span>{{end}}</td>
   </tr>{{end}}</tbody>

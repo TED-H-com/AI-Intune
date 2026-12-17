@@ -36,6 +36,9 @@ type MachineLastDeployment struct {
 	// driver pause.
 	StuckJobs        int
 	PauseAfterCanary bool
+	// Expedited is true when a person let this Stable deployment skip the
+	// Canary wait.
+	Expedited bool
 }
 
 // LatestMachineDeployments returns, for every machine any deployment of the
@@ -54,11 +57,12 @@ stuck AS (
    WHERE j.state IN (?,?,?,?)
    GROUP BY t.deployment_id)
 SELECT machine_id, deployment_id, channel, state, created_at, batch_no, job_id, excluded_reason, job_state, pause_kind, pause_reason,
-       opened_batch, stuck_jobs, pause_after_canary
+       opened_batch, stuck_jobs, pause_after_canary, expedited
   FROM (
    SELECT t.machine_id, d.deployment_id, d.channel, d.state, d.created_at, t.batch_no, t.job_id, t.excluded_reason,
           j.state AS job_state, bp.kind AS pause_kind, bp.reason AS pause_reason,
           COALESCE(o.batch_no, 0) AS opened_batch, COALESCE(sj.jobs, 0) AS stuck_jobs, d.pause_after_canary,
+          EXISTS (SELECT 1 FROM deployment_expedites e WHERE e.deployment_id = d.deployment_id) AS expedited,
           ROW_NUMBER() OVER (PARTITION BY t.machine_id ORDER BY d.created_at DESC, d.deployment_id DESC) AS newest
      FROM deployment_targets t
      JOIN deployments d ON d.deployment_id = t.deployment_id
@@ -77,15 +81,17 @@ SELECT machine_id, deployment_id, channel, state, created_at, batch_no, job_id, 
 		var row MachineLastDeployment
 		var created string
 		var jobID, excluded, jobState, pauseKind, pauseReason sql.NullString
-		var pauseAfterCanary int
+		var pauseAfterCanary, expedited int
 		if err := rows.Scan(&row.MachineID, &row.DeploymentID, &row.Channel, &row.State, &created, &row.BatchNo,
-			&jobID, &excluded, &jobState, &pauseKind, &pauseReason, &row.OpenedBatch, &row.StuckJobs, &pauseAfterCanary); err != nil {
+			&jobID, &excluded, &jobState, &pauseKind, &pauseReason, &row.OpenedBatch, &row.StuckJobs, &pauseAfterCanary,
+			&expedited); err != nil {
 			return nil, fmt.Errorf("store: scan latest machine deployment: %w", err)
 		}
 		row.CreatedAt = parseTime(created)
 		row.JobID, row.ExcludedReason, row.JobState = jobID.String, excluded.String, deploy.JobState(jobState.String)
 		row.PauseKind, row.PauseReason = pauseKind.String, pauseReason.String
 		row.PauseAfterCanary = pauseAfterCanary != 0
+		row.Expedited = expedited != 0
 		out[row.MachineID] = row
 	}
 	if err := rows.Err(); err != nil {

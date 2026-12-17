@@ -215,6 +215,9 @@ func updateReportDeploymentCell(deployment *operator.UpdateReportDeployment) str
 		return "none"
 	}
 	cell := updateReportText(deployment.DeploymentID) + " " + updateReportText(deployment.State)
+	if deployment.Expedited {
+		cell += " (expedited)"
+	}
 	if deployment.JobState != nil {
 		cell += ", job " + updateReportText(*deployment.JobState)
 	}

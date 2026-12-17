@@ -2603,6 +2603,7 @@ var messages = map[string]message{
 	"reports.updates.hold.paused.ring":                  {"Deployment %s stopped before this device's batch because its ring was paused.", "部署 %s 因為環被暫停，在輪到這台那一批之前停住。"},
 	"reports.updates.hold.paused.failed_batch":          {"Deployment %s paused after a job in an earlier batch failed, before this device's batch.", "部署 %s 因為前面一批有工作單失敗而暫停，還沒輪到這台那一批。"},
 	"reports.updates.hold.paused.canary_hold":           {"Deployment %s paused after its canary batch succeeded and waits for Continue before this device's batch.", "部署 %s 的 Canary 批次已成功，正等人按下繼續，還沒輪到這台那一批。"},
+	"reports.updates.hold.job_failed":                   {"This device's job in deployment %s did not succeed (%s).", "這台在部署 %s 的工作單沒有成功（%s）。"},
 	"reports.updates.hold.paused.other":                 {"Deployment %s paused before this device's batch (%s).", "部署 %s 在輪到這台那一批之前暫停（%s）。"},
 	"reports.updates.hold.reason":                       {"Reason given: ", "留下的理由："},
 	"reports.updates.empty":                             {"No active devices yet.", "還沒有使用中的機器。"},
