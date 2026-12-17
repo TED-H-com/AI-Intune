@@ -45,10 +45,9 @@ const (
 	// gateway.
 	openClawGatewayPort = 18789
 	// openClawReportLimit bounds the wait for the Agent's next report after
-	// a job. The Agent measures again as soon as a job ends, but a
-	// measurement already under way when it ends is sent first, and the
-	// Agent gives one measurement up to two minutes.
-	openClawReportLimit = 4 * time.Minute
+	// a job. The Agent measures again as soon as the Hub confirms a job's
+	// end, after any measurement already under way.
+	openClawReportLimit = 2 * time.Minute
 	// acceptanceTarballHost marks the artifacts this run writes as its own;
 	// .invalid never resolves, so nothing can mistake them for a download.
 	acceptanceTarballHost = "https://acceptance.invalid/"
@@ -632,7 +631,10 @@ func instant(t *time.Time) string {
 
 // waitOpenClaw reads the Hub's OpenClaw list until the machine's row says
 // the gateway runs version from AI-Intune's release folder, on node, that
-// job is the last one that succeeded, and the report arrived after since.
+// job is the last one that succeeded, and the report was measured no earlier
+// than since. The Hub keeps whole seconds, and the Agent's report right after
+// a job is often measured in the same second as the job's end, so the same
+// second counts.
 func (c *hubClient) waitOpenClaw(machineID, version, node, job string, since time.Time, agent *process) (openClawInstall, error) {
 	deadline := time.Now().Add(openClawReportLimit)
 	var last openClawInstall
@@ -661,7 +663,7 @@ func (c *hubClient) waitOpenClaw(machineID, version, node, job string, since tim
 		if last.State == "reported" && last.Version != nil && *last.Version == version &&
 			last.Release == "ai_intune" && last.NodeVersion != nil && strings.TrimPrefix(*last.NodeVersion, "v") == node &&
 			last.LastSucceededJob != nil && last.LastSucceededJob.JobID == job &&
-			last.ReceivedAt != nil && last.ReceivedAt.After(since) {
+			last.MeasuredAt != nil && !last.MeasuredAt.Before(since) && last.ReceivedAt != nil {
 			return last, nil
 		}
 		time.Sleep(2 * time.Second)
@@ -670,9 +672,9 @@ func (c *hubClient) waitOpenClaw(machineID, version, node, job string, since tim
 		version, node, job, instant(&since), openClawReportLimit, last)
 }
 
-// jobTerminalAt reads when the Hub recorded a job's end. The Agent reports
-// again as soon as the Hub confirms the end, so a report received after this
-// time was measured after the job.
+// jobTerminalAt reads when the Hub recorded a job's end. The Agent measures
+// again only once the Hub has confirmed the end, so a report measured at this
+// time or later shows the device after the job.
 func (c *hubClient) jobTerminalAt(jobID string) (time.Time, error) {
 	resp, data, err := c.do(http.MethodGet, "/v1/operator/jobs/"+url.PathEscape(jobID), "", nil, nil)
 	if err != nil {
