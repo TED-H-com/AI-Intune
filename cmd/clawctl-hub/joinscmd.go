@@ -1,0 +1,133 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+)
+
+const joinsUsage = `Usage: clawctl-hub joins [--json] [--hub-url URL]
+  Lists the devices waiting to join this Hub, the same way as the console's
+  Waiting to join page: each device's join code, host name, the name it will
+  get, its system, user and address, where its request stands and when it
+  expires. Match the code shown on the new device before you approve it.
+  Approving or rejecting a device needs an admin on that page.
+`
+
+func cmdJoins(argv []string) {
+	if err := runJoinsCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+		log.Fatal(err)
+	}
+}
+
+func runJoinsCommand(ctx context.Context, argv []string, out, errOut io.Writer) error {
+	return runJoinsCommandWithDeps(ctx, argv, out, errOut, productionMachineCommandDeps(), time.Now)
+}
+
+// runJoinsCommandWithDeps reads the same join requests as the console's
+// Waiting to join page through the HTTP operator API.
+func runJoinsCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps, now func() time.Time) error {
+	fs := flag.NewFlagSet("joins", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	fs.Usage = func() {
+		fmt.Fprint(errOut, joinsUsage)
+		fs.PrintDefaults()
+	}
+	var hubURL auditStringFlag
+	fs.Var(&hubURL, "hub-url", "HTTP operator API base URL (discovered automatically when omitted)")
+	jsonOutput := fs.Bool("json", false, "output the operator JSON document")
+	if err := fs.Parse(argv); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("joins: positional arguments are not accepted: %q", strings.Join(fs.Args(), " "))
+	}
+	client, err := reportHTTPClient("joins", hubURL.value, hubURL.set, deps)
+	if err != nil {
+		return err
+	}
+	rows, err := client.JoinRequestsList(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to read devices waiting to join (HTTP operator API): %w", err)
+	}
+	if *jsonOutput {
+		if rows == nil {
+			rows = []store.JoinRequest{}
+		}
+		return writeOperatorJSON(out, operator.JoinRequestsResult{Requests: rows})
+	}
+	return writeJoins(out, rows, now())
+}
+
+func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
+	if len(rows) == 0 {
+		_, err := fmt.Fprintln(out, "HTTP operator API. No devices are waiting to join.")
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "HTTP operator API. %s.\n", joinsCountText(len(rows))); err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "CODE\tHOST\tNAME IF APPROVED\tSYSTEM\tUSER\tSOURCE\tSTATE\tEXPIRES")
+	for _, j := range rows {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			terminalSafe(j.Code),
+			terminalSafe(j.Hostname),
+			terminalSafe(operator.JoinDisplayName(j.Hostname)),
+			terminalSafe(j.OS+"/"+j.Arch),
+			terminalSafe(j.User),
+			terminalSafe(j.ClientIP),
+			joinStateText(j.State),
+			joinExpiresText(j.ExpiresAt, now),
+		)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(out, "\nMatch the code shown on each new device before you approve it. An admin approves or rejects devices on the console's Waiting to join page, and can change the name there first.")
+	return err
+}
+
+func joinsCountText(n int) string {
+	if n == 1 {
+		return "1 device is waiting to join"
+	}
+	return fmt.Sprintf("%d devices are waiting to join", n)
+}
+
+// joinStateText says where a request stands, in the console's words.
+func joinStateText(state string) string {
+	switch state {
+	case "pending":
+		return "Waiting for approval"
+	case "approved":
+		return "Approved; waiting for the device to download its installer"
+	case "approval_expired":
+		return "Approval expired; approve it again"
+	default:
+		return terminalSafe(state)
+	}
+}
+
+// joinExpiresText counts minutes the way the console does, rounding up so a
+// request with seconds left still reads "in 1 min".
+func joinExpiresText(expires, now time.Time) string {
+	if expires.IsZero() {
+		return "-"
+	}
+	left := expires.Sub(now)
+	if left <= 0 {
+		return "expired"
+	}
+	return fmt.Sprintf("in %d min", int(left.Minutes())+1)
+}
