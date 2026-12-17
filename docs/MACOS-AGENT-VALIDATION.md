@@ -281,6 +281,38 @@ marker, the process, the Node version and the folder's `package.json` version, t
 process as the `openclaw` tool, and that a token placed in the job's environment is nowhere in what it reads. The test
 removes the job when it ends, and it leaves a Mac alone that already has an `ai.openclaw.gateway` job.
 
+## Installing OpenClaw as AI-Intune's LaunchAgent
+
+The macOS Agent can install, upgrade and roll back OpenClaw as AI-Intune's own LaunchAgent `ai.openclaw.gateway`. The Hub
+does not send a Mac this job yet; the Agent reports that it can (`openclaw_launchd_v1`) and the Hub records it.
+
+- **Gate.** The Agent writes the first LaunchAgent only when launchd has no such job and there is no plist. Otherwise it
+  runs only a plist that carries AI-Intune's marker; a LaunchAgent with that label that the user or upstream's installer
+  wrote is turned down, and AI-Intune only watches it. A port another program holds, a Mac without AI-Intune's Node
+  runtime (`~/.local/share/clawctl/node-runtime/current`), a Node that does not meet the package's `engines.node`, or a
+  `launchctl` it cannot read also turn the job down, before anything is written.
+- **Stage.** The tarball is downloaded from the Hub and installed with AI-Intune's own `npm`, run by AI-Intune's Node,
+  into `~/.local/share/clawctl/openclaw/releases/<version>`, and the release must print its version.
+- **Switch.** The Agent boots AI-Intune's running gateway out and waits until its process has ended, snapshots
+  `~/.openclaw/openclaw.json` and the database, sets `gateway.mode local`, points `current` at the release, writes the
+  plist and bootstraps it. The plist runs AI-Intune's Node with the release's `dist/index.js` and the earlier gateway's
+  arguments (`gateway --port 18789` on a first install), restarts the gateway if it exits, and logs to
+  `~/Library/Logs/clawctl/openclaw-gateway.log`. Entries a person added to its `EnvironmentVariables`, such as a gateway
+  token, are carried over and never logged; `CLAWCTL_MANAGED` and `PATH` are always AI-Intune's.
+- **Verify.** The gateway must answer `/health` on its port, `launchctl print` must show the job running from the
+  release, the process launchd names must be AI-Intune's Node running that `dist/index.js` (read through
+  `kern.procargs2`), and the release must print the target version.
+- **Rollback.** If any check fails, the Agent boots the new gateway out, keeps its `openclaw.json` and database as
+  evidence, puts the snapshot, `current` and the earlier plist back byte for byte, and loads the earlier gateway again
+  and checks its health. A first install that fails leaves no LaunchAgent behind.
+
+CI's macOS job runs `go test ./cmd/clawctl-agent` with `CLAWCTL_LAUNCHD_LIVE_TEST=1`. The test points AI-Intune's Node
+runtime at the runner's `node`, serves stand-in OpenClaw tarballs from a test Hub, and runs the production executor with
+real `npm`, `launchctl`, `plutil` and the real probe: a first install, an upgrade that keeps an entry added to the plist's
+environment, and a release whose gateway never starts, which must be rolled back to the earlier one with the same plist
+bytes and a healthy gateway. It removes the job when it ends and leaves a Mac alone that already has an
+`ai.openclaw.gateway` job.
+
 ## Real-machine profile acceptance
 
 On this checked-in Mac, preview a profile that contains only an exact Node runtime version,

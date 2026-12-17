@@ -476,7 +476,7 @@ func (e openclawLaunchdExecutor) verify(ctx context.Context, nodePath, indexJS, 
 	d := e.deps
 	health := d.health(ctx, port, "health")
 	jobCheck, pid := e.jobEvidence(ctx, indexJS, note)
-	process := e.processEvidence(ctx, indexJS, pid)
+	process := e.processEvidence(ctx, nodePath, indexJS, pid)
 	stdout, stderr, versionErr := d.run(ctx, nodePath, indexJS, "--version")
 	versionCheck := d.verification("version", nodePath+" "+indexJS+" --version", excerpt(stdout, maxExecOutput),
 		commandErr(stderr, versionErr), exitCode(versionErr), versionErr == nil && strings.Contains(stdout, version))
@@ -511,10 +511,11 @@ func (e openclawLaunchdExecutor) jobEvidence(ctx context.Context, indexJS, note 
 }
 
 // processEvidence reads the arguments of the process launchd runs and checks
-// it is the new release's index.js. A process that is gone (KeepAlive
-// restarted it) is read again under its new pid; a process running anything
-// else fails at once, since waiting will not change it.
-func (e openclawLaunchdExecutor) processEvidence(ctx context.Context, indexJS string, pid int) model.JobVerificationRequest {
+// that it is AI-Intune's Node running the new release's index.js. A process
+// that is gone (KeepAlive restarted it) is read again under its new pid; a
+// process running anything else fails at once, since waiting will not change
+// it.
+func (e openclawLaunchdExecutor) processEvidence(ctx context.Context, nodePath, indexJS string, pid int) model.JobVerificationRequest {
 	const rule = "process_cmdline"
 	for {
 		command := "kern.procargs2 pid " + strconv.Itoa(pid)
@@ -522,10 +523,11 @@ func (e openclawLaunchdExecutor) processEvidence(ctx context.Context, indexJS st
 			argv, err := e.procArgv(pid)
 			text := strings.Join(argv, " ")
 			switch {
-			case err == nil && containsArg(argv, indexJS):
+			case err == nil && len(argv) > 0 && samePath(argv[0], nodePath) && containsArg(argv, indexJS):
 				return e.deps.verification(rule, command, "pid="+strconv.Itoa(pid)+"\n"+text, "", 0, true)
 			case err == nil && len(argv) > 0:
-				return e.deps.verification(rule, command, text, "pid "+strconv.Itoa(pid)+" is not running "+indexJS, 1, false)
+				return e.deps.verification(rule, command, text,
+					"pid "+strconv.Itoa(pid)+" is not "+nodePath+" running "+indexJS, 1, false)
 			}
 		}
 		if err := e.deps.sleep(ctx, time.Second); err != nil {

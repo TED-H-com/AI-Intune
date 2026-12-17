@@ -490,8 +490,22 @@ func TestLaunchdProcessRunningSomethingElseFailsAtOnce(t *testing.T) {
 	if got := ruleIDs(vs); !reflect.DeepEqual(got, want) {
 		t.Fatalf("verifications=%v want %v", got, want)
 	}
-	if !strings.Contains(vs[2].StderrExcerpt, "is not running "+f.index(testVersion)) {
+	if !strings.Contains(vs[2].StderrExcerpt, "is not "+f.node()+" running "+f.index(testVersion)) {
 		t.Fatalf("process evidence=%+v", vs[2])
+	}
+}
+
+func TestLaunchdProcessOnAnotherNodeFails(t *testing.T) {
+	f := newLaunchdFixture(t)
+	f.argvOf = func(pid int, args []string) []string {
+		return append([]string{"/opt/homebrew/bin/node"}, args[1:]...)
+	}
+	vs, err := f.executor().Run(context.Background(), f.job())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ruleIDs(vs); len(got) != 5 || got[2] != "process_cmdline=false" || got[4] != "rollback=true" {
+		t.Fatalf("verifications=%v", got)
 	}
 }
 
