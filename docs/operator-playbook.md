@@ -372,7 +372,8 @@ assignment work.
 
 A host can check in while its access path, service-user login, scoped privilege
 policy, notifications, or backup is incomplete. Open **Readiness** (`/readiness`)
-or the machine detail Readiness panel. Administrators configure fleet defaults or each machine's
+or the machine detail Readiness panel, or run
+`clawctl-hub machine readiness --machine <id>` for one machine's checklist. Administrators configure fleet defaults or each machine's
 access path (`tailscale`, `cloudflare`, `jump_host`, `direct`), expected
 `/etc/sudoers.d/` drop-in, and user backup `.service` unit (the service triggered
 by its timer). Empty host fields inherit Fleet defaults.
