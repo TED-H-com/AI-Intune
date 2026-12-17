@@ -63,9 +63,9 @@ var registered = []Contract{
 		PackageID: "openclaw", Title: "OpenClaw", PackageKind: appcatalog.KindApp,
 		ExecutorKind: ExecutorKindOpenClaw, RequiresMeasuredEvidence: false,
 		ProbeTool: "openclaw",
-		// A Mac Agent from before macOS removal reports no
+		// A Mac or Windows Agent from before removal there reports no
 		// package_removal_openclaw_v1, so the Hub sends it none.
-		RemovalOS:         []string{"linux", "darwin"},
+		RemovalOS:         []string{"linux", "darwin", "windows"},
 		RemovalCapability: model.PackageRemovalOpenClawCapability,
 		// A Mac runs OpenClaw as AI-Intune's own LaunchAgent, and only an
 		// Agent that reports model.OpenClawLaunchdCapability can. Windows

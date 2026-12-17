@@ -316,8 +316,11 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		d.Detail = NodeRuntimeRemovalSentence
 	case PackageRemovalEffectOpenClaw:
 		d.Detail = OpenClawRemovalSentence
-		if f.OSFamily == "darwin" {
+		switch f.OSFamily {
+		case "darwin":
 			d.OS, d.Detail = f.OSFamily, OpenClawLaunchdRemovalSentence
+		case "windows":
+			d.OS, d.Detail = f.OSFamily, OpenClawTaskRemovalSentence
 		}
 	case PackageRemovalEffectHermes:
 		d.Detail = HermesRemovalSentence
@@ -367,6 +370,14 @@ const OpenClawRemovalSentence = "AI-Intune stops OpenClaw, takes it out of syste
 const OpenClawLaunchdRemovalSentence = "AI-Intune stops OpenClaw, takes its LaunchAgent out of launchd, deletes that " +
 	"LaunchAgent and deletes its copy, including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and " +
 	"OpenClaw does not run again until it is installed again."
+
+// OpenClawTaskRemovalSentence says what removing OpenClaw does on Windows,
+// where it runs in the Agent installer's task \clawctl\openclaw-gateway. The
+// Agent cannot unregister that task, so it stays, disabled, as the installer
+// left it.
+const OpenClawTaskRemovalSentence = "AI-Intune stops OpenClaw, ends its gateway, disables the task " +
+	model.OpenClawWindowsTask + " and deletes its copy, including its rollback copies. Your OpenClaw data in " +
+	`%USERPROFILE%\.openclaw stays, and OpenClaw does not run again until it is installed again.`
 
 // Caveats on handing OpenClaw back to the user's own install.
 const (
