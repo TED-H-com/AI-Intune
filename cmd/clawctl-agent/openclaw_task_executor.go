@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -168,6 +169,7 @@ type taskPlan struct {
 	install        *model.OpenClawInstall
 	task           probe.OpenClawTask
 	launcherExists bool
+	launcherBody   []byte
 	launcherNode   string
 	launcherIndex  string
 	node           string
@@ -186,7 +188,12 @@ func (e openclawTaskExecutor) Run(ctx context.Context, job model.JobResponse) ([
 
 	release := filepath.Join(d.releasesDir(), plan.spec.Version)
 	indexJS := filepath.Join(d.openClawPackageDir(release), "dist", "index.js")
-	if plan.task.State == model.OpenClawTaskRunning && plan.launcherExists &&
+	// A gateway.cmd an older Agent wrote runs the gateway once and does not
+	// run it again when it exits, so it is rewritten even on the target
+	// release.
+	launcher, launcherErr := model.OpenClawWindowsLauncher(append([]string{plan.node, indexJS}, plan.args...))
+	if plan.task.State == model.OpenClawTaskRunning && plan.launcherExists && launcherErr == nil &&
+		bytes.Equal(plan.launcherBody, launcher) &&
 		strings.EqualFold(plan.launcherIndex, indexJS) && strings.EqualFold(plan.launcherNode, plan.node) &&
 		plan.install.MainPID > 0 && plan.install.ProcessMatchesUnit != nil && *plan.install.ProcessMatchesUnit {
 		return e.verify(ctx, plan.node, indexJS, plan.spec.Version, plan.port, "already on target release"), nil
@@ -252,11 +259,11 @@ func (e openclawTaskExecutor) gate(ctx context.Context, job model.JobResponse) (
 			model.OpenClawWindowsTask, plan.task.RawState))
 	}
 
-	_, argv, exists, err := e.readLauncher()
+	body, argv, exists, err := e.readLauncher()
 	if err != nil {
 		return plan, rejectPrecondition("cannot use " + e.launcherPath() + ": " + err.Error())
 	}
-	plan.launcherExists = exists
+	plan.launcherExists, plan.launcherBody = exists, body
 	if exists {
 		node, indexJS, args, ok := launcherGateway(argv)
 		if !ok {
