@@ -376,10 +376,17 @@ func stopWindowsTask(work string) {
 // own Microsoft.PowerShell.Security module (Get-Acl, ConvertTo-SecureString)
 // Windows PowerShell cannot load.
 func powershell(work, name, script string) (string, error) {
+	return powershellWith(work, name, nil, script)
+}
+
+// powershellWith is powershell with more environment variables, for a value
+// that must stay off the command line and out of the log.
+func powershellWith(work, name string, env []string, script string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentCmdLimit)
 	defer cancel()
 	cmd := processenv.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 		"$ProgressPreference = 'SilentlyContinue'\n$machineModules = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')\nif ($machineModules) { $env:PSModulePath = $machineModules }\n"+script)
+	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
