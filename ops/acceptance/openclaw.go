@@ -45,8 +45,10 @@ const (
 	// gateway.
 	openClawGatewayPort = 18789
 	// openClawReportLimit bounds the wait for the Agent's next report after
-	// a job: the Agent sends one as soon as a job ends.
-	openClawReportLimit = 2 * time.Minute
+	// a job. The Agent measures again as soon as a job ends, but a
+	// measurement already under way when it ends is sent first, and the
+	// Agent gives one measurement up to two minutes.
+	openClawReportLimit = 4 * time.Minute
 	// acceptanceTarballHost marks the artifacts this run writes as its own;
 	// .invalid never resolves, so nothing can mistake them for a download.
 	acceptanceTarballHost = "https://acceptance.invalid/"
@@ -594,6 +596,7 @@ type openClawInstall struct {
 	Version          *string    `json:"version"`
 	Release          string     `json:"release"`
 	NodeVersion      *string    `json:"node_version"`
+	MeasuredAt       *time.Time `json:"measured_at"`
 	ReceivedAt       *time.Time `json:"received_at"`
 	LastSucceededJob *struct {
 		JobID string `json:"job_id"`
@@ -615,8 +618,16 @@ func (r openClawInstall) String() string {
 	if r.LastSucceededJob != nil {
 		job = r.LastSucceededJob.JobID
 	}
-	return fmt.Sprintf("state=%s gateway_job_found=%s version=%s release=%s node=%s last_succeeded_job=%s",
-		r.State, found, text(r.Version), r.Release, text(r.NodeVersion), job)
+	return fmt.Sprintf("state=%s gateway_job_found=%s version=%s release=%s node=%s last_succeeded_job=%s measured_at=%s received_at=%s",
+		r.State, found, text(r.Version), r.Release, text(r.NodeVersion), job, instant(r.MeasuredAt), instant(r.ReceivedAt))
+}
+
+// instant writes a time the Hub returned, or none.
+func instant(t *time.Time) string {
+	if t == nil {
+		return "none"
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }
 
 // waitOpenClaw reads the Hub's OpenClaw list until the machine's row says
@@ -655,8 +666,8 @@ func (c *hubClient) waitOpenClaw(machineID, version, node, job string, since tim
 		}
 		time.Sleep(2 * time.Second)
 	}
-	return last, fmt.Errorf("the Hub did not read OpenClaw %s from AI-Intune's release on Node %s after job %s within %s; last read: %s",
-		version, node, job, openClawReportLimit, last)
+	return last, fmt.Errorf("the Hub did not read OpenClaw %s from AI-Intune's release on Node %s after job %s, which ended at %s, within %s; last read: %s",
+		version, node, job, instant(&since), openClawReportLimit, last)
 }
 
 // jobTerminalAt reads when the Hub recorded a job's end. The Agent reports
