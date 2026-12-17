@@ -1,7 +1,10 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -11,7 +14,8 @@ import (
 // Recheck at both dispatch and claim: persisted jobs can predate an OS change.
 // Windows is fail-closed; new executors must advertise Windows support in the
 // shared adapter registry (RemovalOS for a package removal), or in the script
-// catalog's allowed_os list.
+// catalog's allowed_os list. A Mac's OpenClaw job waits for an Agent that
+// says it can run it.
 func jobDispatchAllowedTx(tx dbTx, jobID, machineID string) (bool, error) {
 	var osName, raw string
 	err := tx.QueryRow(`SELECT COALESCE(m.os,''),d.spec FROM jobs j
@@ -21,10 +25,46 @@ func jobDispatchAllowedTx(tx dbTx, jobID, machineID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if scriptcatalog.OSFamily(osName) != "windows" {
-		return true, nil
+	switch scriptcatalog.OSFamily(osName) {
+	case "windows":
+		return windowsJobAllowed(raw), nil
+	case "darwin":
+		if !openClawJobSpec(raw) {
+			return true, nil
+		}
+		return openClawLaunchdReadyTx(tx, machineID)
 	}
-	return windowsJobAllowed(raw), nil
+	return true, nil
+}
+
+func openClawJobSpec(raw string) bool {
+	var spec struct {
+		Kind string `json:"kind"`
+	}
+	return json.Unmarshal([]byte(raw), &spec) == nil && spec.Kind == agentadapter.ExecutorKindOpenClaw
+}
+
+// openClawLaunchdReadyTx says whether the machine's latest check-in reports
+// model.OpenClawLaunchdCapability. A Mac Agent without it has no OpenClaw
+// executor and could only refuse the job, so the Hub keeps the job, plans
+// the Mac as one whose Node it does not know, and refuses to assign it a
+// profile with OpenClaw.
+func openClawLaunchdReadyTx(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, machineID string) (bool, error) {
+	var supported sql.NullInt64
+	err := q.QueryRow(`SELECT cap.supported FROM machine_checkins c
+  LEFT JOIN machine_job_capabilities cap
+    ON cap.machine_id=c.machine_id AND cap.sent_at=c.sent_at AND cap.capability=?
+ WHERE c.machine_id=? ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`,
+		model.OpenClawLaunchdCapability, machineID).Scan(&supported)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return supported.Valid && supported.Int64 == 1, nil
 }
 
 func windowsJobAllowed(raw string) bool {
@@ -53,4 +93,31 @@ func windowsJobAllowed(raw string) bool {
 	default:
 		return spec.TargetOS == "windows" && agentadapter.ExecutorAvailableOnGOOS(spec.Kind, "windows")
 	}
+}
+
+// OpenClawLaunchdReady says whether the machine's latest check-in reports
+// openclaw_launchd_v1.
+func (s *Store) OpenClawLaunchdReady(machineID string) (bool, error) {
+	ok, err := openClawLaunchdReadyTx(s.rdb, machineID)
+	if err != nil {
+		return false, fmt.Errorf("store: read OpenClaw LaunchAgent capability: %w", err)
+	}
+	return ok, nil
+}
+
+// openClawLaunchdMacs reads openclaw_launchd_v1 from the latest check-in of
+// each Mac among members; other systems need no capability for OpenClaw.
+func (s *Store) openClawLaunchdMacs(members []Machine) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, m := range members {
+		if scriptcatalog.OSFamily(m.OS) != "darwin" {
+			continue
+		}
+		ok, err := openClawLaunchdReadyTx(s.rdb, m.MachineID)
+		if err != nil {
+			return nil, fmt.Errorf("store: read OpenClaw LaunchAgent capability: %w", err)
+		}
+		out[m.MachineID] = ok
+	}
+	return out, nil
 }

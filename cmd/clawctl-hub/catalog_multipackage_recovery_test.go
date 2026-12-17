@@ -31,7 +31,8 @@ func TestCatalogCLIMultiPackageRecoveryPreservesDependencyJobs(t *testing.T) {
 			{name: "json-failure", json: true, failed: true}, {name: "text-failure", failed: true},
 		} {
 			t.Run(arch+"/"+scenario.name, func(t *testing.T) {
-				// The current standard OpenClaw manifest supports Linux only.
+				// Linux, since a Mac also needs its Agent to report
+				// openclaw_launchd_v1, which this fixture does not.
 				f, node, deps, traffic := catalogAssignmentRecoveryPlatformFixture(t, "linux", arch, 1)
 				readDeps := deps
 				app := writeJobTestArtifact(t, f.artifactsDir, "2026.9.2", "multipackage-recovery")

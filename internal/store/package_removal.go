@@ -765,6 +765,13 @@ func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (strin
 	if json.Unmarshal([]byte(payload), &oc) != nil || oc.Install == nil {
 		return "", nil
 	}
+	// On a Mac, AI-Intune writes its OpenClaw LaunchAgent only when it
+	// installs OpenClaw, and always on its own Node runtime. The measurement
+	// names that Node only while launchd has the job loaded, so AI-Intune's
+	// property list alone counts.
+	if oc.Install.Service == model.OpenClawServiceLaunchd && oc.Install.UnitFound && oc.Install.UnitManaged {
+		return agentadapter.ExecutorKindOpenClaw, nil
+	}
 	root := managedRootSuffix(agentadapter.ExecutorKindNodeRuntime) + "/"
 	onManagedNode := strings.Contains(oc.Install.NodePath, root) || strings.Contains(oc.Install.ExecStart, root)
 	if onManagedNode && (oc.Install.MainPID != 0 || oc.Install.RunningDirExists) {

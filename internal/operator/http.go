@@ -38,6 +38,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusNotFound
 	case "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
 		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
+		store.OperatorCodeOpenClawLaunchdUnconfirmed,
 		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired,
 		store.OperatorCodeAgentExecutionUnknown, store.OperatorCodeAgentExecutionDisabled,
 		store.OperatorCodeLifecycleRevisionLimit,

@@ -326,10 +326,14 @@ func (s *Store) DeploymentFacts(members []Machine, now time.Time) ([]rollout.Mac
 	if err != nil {
 		return nil, err
 	}
+	launchd, err := s.openClawLaunchdMacs(members)
+	if err != nil {
+		return nil, err
+	}
 	facts := make([]rollout.MachineFacts, 0, len(members))
 	for _, m := range members {
 		node, current := "", ""
-		if observation, ok := installs[m.MachineID]; ok && observation.Install != nil && openClawJobRunsOn(m.OS) {
+		if observation, ok := installs[m.MachineID]; ok && observation.Install != nil && openClawJobRunsOn(m.OS, launchd[m.MachineID]) {
 			// NodeVersion is machine-supplied. A malformed one is an unknown Node, so
 			// rollout.Plan excludes that machine and still plans the rest of the channel.
 			if validSingleLineText(observation.Install.NodeVersion, 128, false) {
@@ -355,13 +359,18 @@ func (s *Store) DeploymentFacts(members []Machine, now time.Time) ([]rollout.Mac
 }
 
 // openClawJobRunsOn says whether an Agent on this system runs the OpenClaw
-// job. A Mac reports its LaunchAgent gateway, Node included, but no macOS
-// Agent installs OpenClaw yet; planning it from that report would put it in a
-// batch whose job its Agent can only refuse. Such a machine is planned as it
-// was before it reported an installation, with an unknown Node. A machine
-// whose system was never reported keeps today's plan.
-func openClawJobRunsOn(osName string) bool {
+// job. A Mac's Agent runs it only when its latest check-in reports
+// openclaw_launchd_v1; an older Mac Agent, or one running as root, reports
+// its LaunchAgent gateway, Node included, but can only refuse the job.
+// Planning that Mac from its report would put it in a batch whose job never
+// leaves the Hub, so it is planned as it was before it reported an
+// installation, with an unknown Node. A machine whose system was never
+// reported keeps today's plan.
+func openClawJobRunsOn(osName string, launchd bool) bool {
 	family := scriptcatalog.OSFamily(osName)
+	if family == "darwin" && !launchd {
+		return false
+	}
 	return family == "" || agentadapter.ExecutorAvailableOnGOOS(agentadapter.ExecutorKindOpenClaw, family)
 }
 

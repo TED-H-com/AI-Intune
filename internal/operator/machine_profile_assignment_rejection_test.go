@@ -218,3 +218,71 @@ func checkProfileAssignmentUsesStoredWindowsIdentityInsteadOfLinuxPackages(t *te
 		}
 	}
 }
+
+// A Mac whose latest check-in does not say openclaw_launchd_v1 has an Agent
+// that cannot install OpenClaw, so a profile with OpenClaw is refused with
+// its own code through preview and apply and writes no job. Once the Mac's
+// latest check-in says it, the same preview passes.
+func TestMacOpenClawAssignmentWaitsForTheLaunchdAgent(t *testing.T) {
+	service, st, _, record := catalogManifestService(t)
+	manifest := catalogManifestRequest(record, "mac-openclaw-manifest")
+	manifest.Manifest.Platforms = []appcatalog.Platform{{OS: "linux", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"}}
+	if _, err := service.PublishCatalogManifest(t.Context(), manifest); err != nil {
+		t.Fatal(err)
+	}
+	profile := machineProfileRequest(manifest.Manifest, "mac-openclaw-profile")
+	if _, err := service.PublishMachineProfile(t.Context(), profile); err != nil {
+		t.Fatal(err)
+	}
+	machineID, token, err := st.CreateEnrollTokenFor("mac-openclaw", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, _, err := st.RedeemEnrollToken(token, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, Hostname: "mac-openclaw",
+		UnixUser: "profile-test", OS: "macOS 15.2", Arch: "arm64", AgentVersion: "test",
+	}, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	checkin := func(sent time.Time, launchd bool) {
+		t.Helper()
+		if err := st.RecordCheckin(machineID, model.Checkin{
+			SchemaVersion: model.SchemaVersion, SentAt: sent, AgentVersion: "test",
+			AgentStartedAt: now.Add(-time.Hour), JobsEnabled: enabledCheckin(), OpenClawLaunchdV1: launchd,
+		}, sent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkin(now.Add(-30*time.Second), false)
+	preview := MachineProfileAssignmentPreviewRequest{
+		MachineID: machineID, ProfileID: profile.Profile.ID, ProfileRevision: profile.Profile.Revision,
+	}
+	_, err = service.PreviewMachineProfileAssignment(t.Context(), preview)
+	var rejection *store.OperatorRequestError
+	if !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeOpenClawLaunchdUnconfirmed ||
+		!errors.Is(err, store.ErrOpenClawLaunchdUnconfirmed) {
+		t.Fatalf("older Mac Agent preview rejection=%+v err=%v", rejection, err)
+	}
+	if status, code, detail := HTTPError(err); status != http.StatusConflict || code != store.OperatorCodeOpenClawLaunchdUnconfirmed ||
+		!strings.Contains(detail, "Update the Agent") {
+		t.Fatalf("HTTP error=(%d,%q,%q)", status, code, detail)
+	}
+	_, err = service.AssignMachineProfile(t.Context(), MachineProfileAssignmentRequest{
+		MachineID: machineID, ProfileID: profile.Profile.ID, ProfileRevision: profile.Profile.Revision,
+		Reason: "install OpenClaw on a Mac", IdempotencyKey: "mac-openclaw-assignment", Actor: verifiedDeploymentActor(),
+	})
+	if !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeOpenClawLaunchdUnconfirmed || !rejection.Audited {
+		t.Fatalf("older Mac Agent apply rejection=%+v err=%v", rejection, err)
+	}
+	for _, table := range []string{"machine_profile_assignments", "desired_state", "jobs"} {
+		if count := countOperatorRows(t, st, table); count != 0 {
+			t.Errorf("refused Mac assignment wrote %d rows to %s", count, table)
+		}
+	}
+
+	checkin(now.Add(-10*time.Second), true)
+	if _, err := service.PreviewMachineProfileAssignment(t.Context(), preview); err != nil {
+		t.Fatalf("Mac Agent with openclaw_launchd_v1: preview err=%v", err)
+	}
+}

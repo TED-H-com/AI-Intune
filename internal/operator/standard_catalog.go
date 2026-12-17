@@ -95,7 +95,14 @@ func (s *Service) PreviewStandardCatalogManifest(ctx context.Context,
 	}
 	if existing, existingErr := s.store.CatalogManifest(manifest.ID, manifest.Version); existingErr == nil {
 		if existing.Digest != digest {
-			return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogManifestConflict)
+			legacy, ok := linuxOnlyOpenClawManifest(manifest)
+			if !ok || existing.Digest != standardManifestDigest(legacy) {
+				return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogManifestConflict)
+			}
+			// Published before a Mac could run OpenClaw: that version keeps
+			// its Linux-only manifest.
+			manifest = existing.Manifest
+			result.Manifest, result.ManifestDigest = existing.Manifest, existing.Digest
 		}
 		result.AlreadyPublished = true
 	} else if !errors.Is(existingErr, store.ErrNotFound) {
@@ -125,10 +132,43 @@ func (s *Service) PublishStandardCatalogManifest(ctx context.Context,
 			return err
 		}
 		if standardManifestDigest(expected) != standardManifestDigest(request.Manifest) {
-			return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
+			// A version published before a Mac could run OpenClaw previews
+			// with its stored Linux-only manifest; publishing that same
+			// manifest again is a replay, never a new Linux-only version.
+			legacy, ok := linuxOnlyOpenClawManifest(expected)
+			if !ok || standardManifestDigest(legacy) != standardManifestDigest(request.Manifest) {
+				return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
+			}
+			existing, err := s.store.CatalogManifest(expected.ID, expected.Version)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
+			}
+			if err != nil {
+				return err
+			}
+			if existing.Digest != standardManifestDigest(request.Manifest) {
+				return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
+			}
 		}
 		return nil
 	})
+}
+
+// linuxOnlyOpenClawManifest is an OpenClaw manifest as the Hub wrote it
+// before a Mac could run OpenClaw: the same manifest without its darwin
+// platforms. ok is false for any other package.
+func linuxOnlyOpenClawManifest(manifest appcatalog.Manifest) (appcatalog.Manifest, bool) {
+	if manifest.ID != "openclaw" {
+		return manifest, false
+	}
+	legacy := manifest
+	legacy.Platforms = make([]appcatalog.Platform, 0, len(manifest.Platforms))
+	for _, platform := range manifest.Platforms {
+		if platform.OS != "darwin" {
+			legacy.Platforms = append(legacy.Platforms, platform)
+		}
+	}
+	return legacy, len(legacy.Platforms) != len(manifest.Platforms)
 }
 
 func (s *Service) standardManifestFromRecord(record artifact.Sidecar,
@@ -257,6 +297,12 @@ func (s *Service) standardManifestFromRecord(record artifact.Sidecar,
 		if !understood || !matched {
 			return appcatalog.Manifest{}, store.CatalogManifestRejection(store.OperatorCodeCatalogDependencyInvalid)
 		}
+		// A Mac runs OpenClaw as AI-Intune's own LaunchAgent; the npm
+		// tarball is the same on every system.
+		manifest.Platforms = append(manifest.Platforms,
+			appcatalog.Platform{OS: "darwin", Arch: "amd64"},
+			appcatalog.Platform{OS: "darwin", Arch: "arm64"},
+		)
 		manifest.Kind, manifest.Title = appcatalog.KindApp, "OpenClaw"
 		manifest.Source = appcatalog.Source{
 			Catalog: "npmjs.com", UpstreamURL: "https://www.npmjs.com/package/openclaw/v/" + record.Version,

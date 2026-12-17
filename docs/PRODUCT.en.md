@@ -110,7 +110,7 @@ Linux, macOS, and Windows are all first-class managed platforms. RDP comes later
 1. **Default, always pinned.** Four CLIs: Claude Code, Codex, Grok, and Antigravity, plus BAT (Connect BAT is the default connection). Each has an intake from its official source, a standard catalog manifest, and an adapter. BAT Server is Linux-only. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step: all five on Linux, the four CLIs on macOS and Windows ([App catalog](APP-CATALOG.md#default-ai-clis-profile)).
 2. **Pinokio, optional.** The upstream store can float, but an assignment pins the version, and upgrades need a check and an approval. This repository has no Pinokio intake or assignment flow yet.
 
-A package in the catalog is not installed on every machine. Node runtime, Claude Code, Codex, Grok, and Antigravity have package paths for Linux, macOS, and Windows. OpenClaw, Hermes Agent, and BAT Server support Linux only. On macOS and Windows these package paths are checked with fixture tests only; no package job has run on those platforms in CI yet. Tokens stay on each machine.
+A package in the catalog is not installed on every machine. Node runtime, Claude Code, Codex, Grok, and Antigravity have package paths for Linux, macOS, and Windows. OpenClaw installs on Linux and, as a LaunchAgent, on macOS; Hermes Agent and BAT Server support Linux only. On macOS and Windows these package paths are checked with fixture tests only; no package job has run on those platforms in CI yet. Tokens stay on each machine.
 
 ### By operating system
 
@@ -121,7 +121,7 @@ A package in the catalog is not installed on every machine. Node runtime, Claude
 | Service | systemd system unit with an explicit unprivileged `User=` | LaunchAgent for the installing user. No watchdog, CPU, or memory limits. | Installing user's scheduled task with S4U logon, started at boot and sign-in and restarted within a minute. Runs whether or not anyone is signed in; CI checks that Task Scheduler starts it outside any sign-in session and again after it stops. No LocalSystem service. |
 | Check-in | Check-in, heartbeat, and observation are live | OS identity from `SystemVersion.plist`, falling back to a bounded `sw_vers`. Uptime is measured. | NT version, native architecture, CPU, uptime, disk, and memory through the shared probe |
 | Evidence | systemd, journal, and `/proc` | Memory, the 1-minute load and `boot_id` from `sysctl`, checked against the Mac in every CI run. Services and logs are not measured natively yet. | Native resource measurements, a MachineGuid identity candidate, the agent's task state, and a one-hour Task Scheduler log summary. Load and `boot_id` stay unknown. |
-| Packages | All adapters | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. |
+| Packages | All adapters | Node runtime, the four CLIs, and OpenClaw as a LaunchAgent. Hermes is Linux-only. | Node runtime and the four CLIs. OpenClaw and Hermes are Linux-only. |
 | Bundles | The Hub publishes and serves Linux bundles for both architectures | The Hub can publish and serve Darwin bundles | The Hub can publish and serve Windows bundles |
 
 The Hub registry and catalog schema do not restrict the platform: `machine_registry.os` and `arch` are free text, and `catalog.Platform` has no enum. When no executor fits a platform, the Hub does not create a job.
@@ -148,7 +148,7 @@ Known gaps:
 - The plist and the install script run in CI on a fresh runner only, not across a sign-out, restart, or upgrade.
 - Several probe sources are Linux-only: `/etc/machine-id`, `systemctl --user`, and `journalctl --user`.
 - launchd has no equivalent of `Type=notify`, `WatchdogSec`, `CPUQuota`, or `MemoryMax`.
-- OpenClaw and Hermes adapters are Linux-only.
+- OpenClaw installs as a LaunchAgent and cannot be removed from a Mac yet; the Hermes adapter is Linux-only.
 
 The [macOS validation guide](MACOS-AGENT-VALIDATION.md) lists the steps for a real machine.
 
@@ -215,7 +215,7 @@ These are part of the design, and none of them is in the code yet:
 - **Pinokio library:** optional discovery of community apps, pinned when assigned and upgraded only after a check and an approval ([App catalog](APP-CATALOG.md#default-library-and-pinokio-intake)).
 - **Policies:** central environment variables and API keys, checked continuously.
 - **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
-- **OpenClaw, Hermes, and BAT Server on macOS and Windows:** today they install on Linux only.
+- **OpenClaw on Windows, and Hermes and BAT Server on macOS and Windows:** today OpenClaw installs on Linux and macOS, and the other two on Linux only.
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
 - **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are ten fixed reports.
 
