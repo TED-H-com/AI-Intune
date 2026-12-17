@@ -4795,3 +4795,21 @@ func TestTheDashboardSaysWhenTheHubLogWasCut(t *testing.T) {
 		}
 	}
 }
+
+// A new Hub has no managed devices, so the dashboard must not say that every
+// managed device is reporting.
+func TestEmptyDashboardSaysThereAreNoManagedDevicesYet(t *testing.T) {
+	s, _ := newServer(t)
+	for _, test := range []struct{ tag, want, notWant string }{
+		{"en", "No managed devices yet", "Every managed device is reporting"},
+		{"zh-Hant", "還沒有受管理裝置", "所有受管理裝置皆有回報"},
+	} {
+		body := getInLanguage(t, s, "/", test.tag)
+		if !strings.Contains(body, test.want) {
+			t.Errorf("%s dashboard does not say %q", test.tag, test.want)
+		}
+		if strings.Contains(body, test.notWant) {
+			t.Errorf("%s dashboard says %q with no managed devices", test.tag, test.notWant)
+		}
+	}
+}

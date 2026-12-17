@@ -127,6 +127,11 @@ func TestAccountSecurityEnableDisablePassword(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	body = w.Body.String()
+	// The first codes replace nothing, and the page asks only that they be
+	// saved: the account forms come back once the admin continues.
+	if strings.Contains(body, "Previous recovery codes no longer work") || strings.Contains(body, "recovery-codes/regenerate") || strings.Contains(body, "/account/security/password") {
+		t.Fatal("first recovery codes page says earlier codes stopped working or shows the account forms", body)
+	}
 	at = strings.Index(body, "<pre>")
 	recovery := body[at+5 : at+5+14]
 	w = accountRequest(h, "GET", "/account/security", "", session)

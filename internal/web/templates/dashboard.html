@@ -29,7 +29,7 @@
       <div class="metric-value">{{.Dashboard.Reporting}} / {{.Dashboard.Expected}}</div>
       <div class="metric-note">
         <span class="metric-state"><span class="dot {{if eq .Dashboard.Reporting .Dashboard.Expected}}green{{else}}amber{{end}}" aria-hidden="true"></span>
-        {{if eq .Dashboard.Reporting .Dashboard.Expected}}{{.Locale.T "dashboard.kpi.reporting_all"}}{{else}}{{.Locale.T "dashboard.kpi.reporting_missing"}}{{end}}</span>
+        {{if eq .Dashboard.Expected 0}}{{.Locale.T "dashboard.kpi.reporting_none"}}{{else if eq .Dashboard.Reporting .Dashboard.Expected}}{{.Locale.T "dashboard.kpi.reporting_all"}}{{else}}{{.Locale.T "dashboard.kpi.reporting_missing"}}{{end}}</span>
       </div>
     </a>
     <a class="metric-card" id="kpi-attention" href="/machines?lifecycle=active&amp;state=Degraded&amp;state=Unreachable&amp;state=NeverReported&amp;state=IdentityConflict#machines">

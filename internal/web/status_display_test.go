@@ -23,13 +23,16 @@ func TestAttentionStatusTemplate(t *testing.T) {
 	if err := s.tmpl.ExecuteTemplate(&out, "machines-index.html", page{MachineList: view}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Needs attention", "grok login expired, OpenClaw advisory", `href="/machines/test#attention-next-action"`, `value="Degraded"`} {
+	for _, want := range []string{"Needs attention", "grok login expired", `href="/machines/test#attention-next-action"`, `value="Degraded"`} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q", want)
 		}
 	}
 	if strings.Contains(out.String(), "secret-token") {
 		t.Fatal("credential or diagnostic text leaked")
+	}
+	if strings.Contains(out.String(), "OpenClaw advisory") {
+		t.Fatal("an advisory finding is named beside a reason that affects the status")
 	}
 }
 
@@ -92,8 +95,15 @@ func TestDeviceTableAttentionFollowsTheRequestLanguage(t *testing.T) {
 func TestAttentionReasonsBoundAndDeduplicate(t *testing.T) {
 	findings := []state.Finding{{Kind: "workload", Advisory: true}, {Kind: "workload", Advisory: true}, {Kind: "disk", Severity: 2}, {Kind: "agent", Severity: 3}}
 	credentials := []state.CredFact{{Provider: "grok", Status: "expired"}}
-	if got := englishReasons(t, attentionReasons(state.Degraded, credentials, findings)); got != "grok login expired, OpenClaw advisory, Disk space low, +1 more" {
+	findings = append(findings, state.Finding{Kind: "memory", Severity: 2})
+	if got := englishReasons(t, attentionReasons(state.Degraded, credentials, findings)); got != "grok login expired, Disk space low, Agent needs attention, +1 more" {
 		t.Fatalf("reasons = %q", got)
+	}
+	// An advisory finding does not affect the status, so it is named only when
+	// nothing that does explains why the machine needs attention.
+	advisory := []state.Finding{{Kind: "workload", Advisory: true}, {Kind: "workload", Advisory: true}}
+	if got := englishReasons(t, attentionReasons(state.Degraded, nil, advisory)); got != "OpenClaw advisory" {
+		t.Fatalf("advisory-only reasons = %q", got)
 	}
 	if got := attentionReasons(state.Online, credentials, findings); got != nil {
 		t.Fatalf("online reasons = %+v", got)
@@ -111,7 +121,7 @@ func TestDashboardAttentionStatusTemplate(t *testing.T) {
 	if err := s.tmpl.ExecuteTemplate(&out, "dashboard.html", page{Locale: english, Overview: ov, MachineTable: buildDashboardMachineTable(ov, ""), Dashboard: buildDashboardStats(ov, nil, true)}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Review findings and next steps") || !strings.Contains(out.String(), "Needs attention") || !strings.Contains(out.String(), "grok login expired, OpenClaw advisory") {
+	if !strings.Contains(out.String(), "Review findings and next steps") || !strings.Contains(out.String(), "Needs attention") || !strings.Contains(out.String(), "grok login expired") || strings.Contains(out.String(), "OpenClaw advisory") {
 		t.Fatal("missing inline attention status and reasons")
 	}
 }
@@ -122,7 +132,7 @@ func TestAttentionJudgeReasonsStayShortAndSafe(t *testing.T) {
 	}
 	j := operator.MachineJudgement{State: state.Degraded, Findings: operator.MachineFindingPage{Items: []operator.MachineFinding{{Kind: "workload", Advisory: true}}}}
 	e := &operator.MachineEvidenceResult{Credentials: operator.MachineCredentialPage{Items: []operator.MachineCredential{{Provider: operator.EvidenceText{Text: "grok"}, Status: "expired"}}}}
-	if got := englishReasons(t, detailAttentionReasons(j, e)); got != "grok login expired, OpenClaw advisory" {
+	if got := englishReasons(t, detailAttentionReasons(j, e)); got != "grok login expired" {
 		t.Fatalf("detail summary = %q", got)
 	}
 }

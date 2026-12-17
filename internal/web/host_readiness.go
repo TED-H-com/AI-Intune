@@ -190,10 +190,15 @@ func (v *readinessPage) group() {
 		v.Auto += host.Auto
 		v.Done += host.Done
 		for _, item := range host.Items {
-			key := item.Bucket + ":" + item.Key
+			// A passing check needs no fix, so it is grouped apart from one
+			// that still names what to do.
+			key, action := item.Bucket+":"+item.Key, item.NextAction
+			if item.Status == "pass" {
+				key, action = key+":pass", ""
+			}
 			g := groups[key]
 			if g == nil {
-				g = &readinessGroup{Key: item.Key, Name: item.Name, Action: item.NextAction, Bucket: item.Bucket, Item: item}
+				g = &readinessGroup{Key: item.Key, Name: item.Name, Action: action, Bucket: item.Bucket, Item: item}
 				groups[key] = g
 			}
 			g.Hosts = append(g.Hosts, readinessHost{host.MachineID, host.DisplayName})

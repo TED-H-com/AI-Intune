@@ -55,13 +55,22 @@ func attentionReasons(s state.State, credentials []state.CredFact, findings []st
 	}
 	credentialReasonCount := len(reasons)
 	for _, f := range findings {
-		if f.Severity < 2 && !f.Advisory {
+		if f.Severity < 2 || f.Advisory {
 			continue
 		}
 		if f.Kind == "credential" && credentialReasonCount > 0 {
 			continue
 		}
 		add(localized(findingSummaryID(f)))
+	}
+	// An advisory finding does not affect the status, so it is named only when
+	// nothing that does explains why the machine needs attention.
+	if len(reasons) == 0 {
+		for _, f := range findings {
+			if f.Advisory {
+				add(localized(findingSummaryID(f)))
+			}
+		}
 	}
 	if len(reasons) == 0 {
 		id := "attention.judge"

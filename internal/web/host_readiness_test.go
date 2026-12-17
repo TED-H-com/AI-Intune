@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
@@ -46,6 +47,14 @@ func TestReadinessHumanAndAPI(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "<strong>claude signed in</strong> — Not assigned.") {
 		t.Fatalf("a CLI no profile installs should read Not assigned:\n%s", w.Body.String())
+	}
+	// A passing check says so and nothing more: its fix is for a failing one.
+	if err := st.RecordCheckin("example", model.Checkin{SentAt: time.Now().UTC()}, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	w = req("GET", "/readiness?machine=example", nil, true)
+	if body := w.Body.String(); !strings.Contains(body, "<strong>Agent check-in</strong> — Pass <a") || strings.Contains(body, "Check the agent service and reconnect") {
+		t.Fatalf("a passing check-in should read Pass with no fix:\n%s", body)
 	}
 	w = req("GET", "/v1/operator/machines/example/readiness", nil, false)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"path":"tailscale"`) {

@@ -30,10 +30,13 @@ type signinsPage struct {
 	NotificationKey      string
 	NotificationRevision int64
 	Groups, Healthy      []store.SigninGroup
-	Sessions             []signinSessionView
-	Manage, Active       bool
-	MonitorOnly          bool
-	Needs                int
+	// NotInstalled holds the accounts whose CLI the latest probe did not find
+	// on the machine. They need no sign-in, so they are listed apart.
+	NotInstalled   []store.SigninGroup
+	Sessions       []signinSessionView
+	Manage, Active bool
+	MonitorOnly    bool
+	Needs          int
 }
 
 func (s *Server) signinRoutes(mux *http.ServeMux) []string {
@@ -82,17 +85,24 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, g := range groups {
+		view.Needs += g.Needs
+		installed, absent := splitSigninGroup(g)
+		if len(absent.Hosts) > 0 {
+			view.NotInstalled = append(view.NotInstalled, absent)
+		}
+		if len(installed.Hosts) == 0 {
+			continue
+		}
 		healthy := true
-		for _, h := range g.Hosts {
+		for _, h := range installed.Hosts {
 			if h.Status != "ok" {
 				healthy = false
 			}
 		}
-		view.Needs += g.Needs
 		if healthy {
-			view.Healthy = append(view.Healthy, g)
+			view.Healthy = append(view.Healthy, installed)
 		} else {
-			view.Groups = append(view.Groups, g)
+			view.Groups = append(view.Groups, installed)
 		}
 	}
 	sessions, e := s.store.SigninSessions()
@@ -259,6 +269,22 @@ func signinReasonText(reason string) displayText {
 		return text
 	}
 	return englishSourceText{reason, localized("signins.reason.other")}
+}
+
+// splitSigninGroup parts an account's machines into those that have the CLI
+// and those whose latest probe did not find it.
+func splitSigninGroup(g store.SigninGroup) (installed, absent store.SigninGroup) {
+	installed, absent = g, g
+	installed.Hosts, absent.Hosts = nil, nil
+	absent.Needs = 0
+	for _, h := range g.Hosts {
+		if h.NotInstalled {
+			absent.Hosts = append(absent.Hosts, h)
+		} else {
+			installed.Hosts = append(installed.Hosts, h)
+		}
+	}
+	return installed, absent
 }
 
 func signinNeeds(status string) bool {
