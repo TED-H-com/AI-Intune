@@ -600,13 +600,13 @@ func rollbackNodeRuntimeCurrent(d execDeps, root string, previous nodeRuntimeAct
 	return d.verification("node-runtime-rollback", "restore Node runtime current", "", errorText("", err), exitCode(err), err == nil)
 }
 
+// syncNodeRuntimeDirectory flushes a releases or staging folder after a
+// rename, through syncDirectory, which does nothing on Windows: a directory
+// that os.Open returns there is read-only, and FlushFileBuffers refuses it
+// with "Access is denied", which failed every Node runtime and AI CLI install
+// on Windows after its files were written.
 func syncNodeRuntimeDirectory(directory string) error {
-	fd, err := os.Open(directory)
-	if err != nil {
-		return err
-	}
-	defer fd.Close()
-	return fd.Sync()
+	return syncDirectory(directory)
 }
 
 func (e nodeRuntimeExecutor) AfterSucceeded(_ context.Context, job model.JobResponse) []string {
