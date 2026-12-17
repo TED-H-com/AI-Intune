@@ -23,17 +23,18 @@ func executorsForGOOS(goos, hubURL, token string, now func() time.Time) (opencla
 		now = time.Now
 	}
 	openclaw = posixExecutorOrUnsupported(agentadapter.ExecutorKindOpenClaw, goos, func() executor {
+		if goos == "darwin" {
+			// A Mac runs OpenClaw as AI-Intune's own LaunchAgent. The Agent
+			// says so with openclaw_launchd_v1 in its check-in, and the Hub
+			// sends a Mac the job only when it does.
+			e := defaultOpenClawLaunchdExecutor(hubURL, token)
+			e.deps.now = now
+			return e
+		}
 		e := defaultOpenClawExecutor(hubURL, token)
 		e.deps.now = now
 		return e
 	})
-	if goos == "darwin" {
-		// The Agent says it has this executor with openclaw_launchd_v1 in its
-		// check-in; whether to send a Mac the job is the Hub's decision.
-		e := defaultOpenClawLaunchdExecutor(hubURL, token)
-		e.deps.now = now
-		openclaw = e
-	}
 	nodeRuntime = posixExecutorOrUnsupported(agentadapter.ExecutorKindNodeRuntime, goos, func() executor {
 		e := defaultNodeRuntimeExecutor(hubURL, token)
 		e.deps.now = now

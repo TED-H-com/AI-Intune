@@ -2313,6 +2313,7 @@ var messages = map[string]message{
 	"refusal.assignment_invalid":           {"The device, profile or execution plan is invalid. Preview again.", "機器、設定檔或執行計畫不合法。請重新預覽。"},
 	"refusal.platform_unknown":             {"The device's operating system or architecture is not recognized. Check what the agent reports.", "無法辨識機器的作業系統或架構。請確認 Agent 回報的內容。"},
 	"refusal.platform_unsupported":         {"The agent cannot run any package for this device's platform, so no profile job can be created.", "Agent 無法在這台機器的平台執行任何套件，因此無法建立設定檔工作。"},
+	"refusal.openclaw_launchd_unconfirmed": {"This Mac's Agent has not said it can install OpenClaw. Update the Agent, run it as the signed-in user rather than root, and wait for its next check-in.", "這台 macOS 裝置的 Agent 還沒回報能安裝 OpenClaw。請先更新 Agent，以登入的使用者（而非 root）執行，並等它下一次回報。"},
 
 	// Reports: reports.html, enrollment_report.html, install_report.html,
 	// software_report.html and profile_report.html. Keys named after an operator
@@ -5324,7 +5325,7 @@ var messages = map[string]message{
 	"network.hub.loopback":                  {"This address is on the Hub's own computer, so only an Agent on that computer can reach it.", "這個位址在 Hub 本機上，只有同一台電腦上的 Agent 連得到。"},
 	"network.fact.packages":                 {"Packages", "套件"},
 	"network.packages":                      {"Devices get packages from this Hub, not from their upstream hosts, and check each file's SHA-256 before they install it.", "裝置從這個 Hub 取得套件，不會直接連上游主機；安裝前會先核對每個檔案的 SHA-256。"},
-	"network.fact.openclaw":                 {"OpenClaw on Linux", "Linux 上的 OpenClaw"},
+	"network.fact.openclaw":                 {"OpenClaw on Linux and macOS", "Linux 與 macOS 上的 OpenClaw"},
 	"network.openclaw":                      {"npm on the device fetches the dependencies the OpenClaw package declares, from registry.npmjs.org unless you set another registry.", "裝置上的 npm 會下載 OpenClaw 套件宣告的相依套件，來源是 registry.npmjs.org，除非你改了 npm 的套件來源。"},
 	"network.fact.secrets":                  {"Secrets pull", "拉取密鑰"},
 	"network.secrets":                       {"clawctl-agent secrets pull with a Bitwarden provider connects to that provider's server.", "Agent 用 Bitwarden 提供者拉取密鑰時，會連到該提供者的伺服器。"},

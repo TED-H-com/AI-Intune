@@ -587,6 +587,18 @@ func validateOperatorProfileAssignmentPrepared(q operatorProfileAssignmentQuerye
 	if len(plan.Packages) == 0 || len(plan.Packages) != len(prepared.Packages) {
 		return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
 	}
+	// A Mac's OpenClaw job is held until its Agent says it runs OpenClaw as
+	// a LaunchAgent (jobDispatchAllowedTx); refuse the assignment instead of
+	// creating a job that would wait without saying why.
+	if snapshotTarget.OS == "darwin" && planInstallsOpenClaw(plan.Packages) {
+		ready, err := openClawLaunchdReadyTx(q, snapshot.MachineID)
+		if err != nil {
+			return nil, "", fmt.Errorf("store: read OpenClaw LaunchAgent capability: %w", err)
+		}
+		if !ready {
+			return nil, "", ProfileAssignmentRejection(OperatorCodeOpenClawLaunchdUnconfirmed)
+		}
+	}
 	resources := make(map[string]struct{}, len(plan.Packages))
 	impacts := make([]OperatorMachineProfileAssignmentPackageImpact, 0, len(plan.Packages))
 	for position, planned := range plan.Packages {
@@ -816,6 +828,10 @@ func ProfileAssignmentRejection(code string) *OperatorRequestError {
 	return operatorError(code, detail)
 }
 
+// openClawLaunchdUnconfirmedDetail refuses OpenClaw for a Mac whose Agent has
+// not said it can install OpenClaw as a LaunchAgent.
+const openClawLaunchdUnconfirmedDetail = "This Mac's Agent has not said it can install OpenClaw as its LaunchAgent. Update the Agent, run it as the signed-in user, and wait for its next check-in."
+
 func canonicalOperatorProfileAssignmentRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeProfileAssignmentInvalid:
@@ -830,6 +846,8 @@ func canonicalOperatorProfileAssignmentRejectionDetail(code string) (string, boo
 		return "The machine's operating system or architecture is not recognized. Check what the agent reports.", true
 	case OperatorCodeMachinePlatformUnsupported:
 		return "The agent has no adapter or runnable package for this machine's platform, so no profile job can be created.", true
+	case OperatorCodeOpenClawLaunchdUnconfirmed:
+		return openClawLaunchdUnconfirmedDetail, true
 	case OperatorCodeMachineProfileNotFound:
 		return "Profile version not found. Choose the profile again.", true
 	case OperatorCodeCatalogAdapterUnsupported:
@@ -1497,4 +1515,13 @@ func operatorProfileAssignmentResult(receipt operatorProfileAssignmentReceipt) O
 		Target: receipt.Target, AssignedAt: receipt.AssignedAt, Packages: packages,
 		AlreadyAssigned: receipt.AlreadyAssigned, PreviewDigest: receipt.PreviewDigest,
 	}
+}
+
+func planInstallsOpenClaw(packages []appcatalog.PlannedPackage) bool {
+	for _, planned := range packages {
+		if contract, ok := agentadapter.Lookup(planned.Manifest.Adapter); ok && contract.ExecutorKind == agentadapter.ExecutorKindOpenClaw {
+			return true
+		}
+	}
+	return false
 }

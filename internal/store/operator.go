@@ -42,6 +42,7 @@ var (
 	ErrMachineProfileUnresolvable              = errors.New("store: machine profile cannot be resolved")
 	ErrMachinePlatformUnknown                  = errors.New("store: machine platform identity is unknown")
 	ErrMachinePlatformUnsupported              = errors.New("store: machine platform is unsupported")
+	ErrOpenClawLaunchdUnconfirmed              = errors.New("store: the Mac's Agent has not said it runs OpenClaw as a LaunchAgent")
 	ErrMachineProfileNotFound                  = errors.New("store: machine profile revision was not found")
 	ErrMachineProfilePreviewStale              = errors.New("store: machine profile preview is stale")
 	ErrTailnetPeerInvalid                      = errors.New("store: tailnet peer request is invalid")
@@ -97,6 +98,7 @@ const (
 	OperatorCodeMachineProfileUnresolvable              = "MACHINE_PROFILE_UNRESOLVABLE"
 	OperatorCodeMachinePlatformUnknown                  = "MACHINE_PLATFORM_UNKNOWN"
 	OperatorCodeMachinePlatformUnsupported              = "MACHINE_PLATFORM_UNSUPPORTED"
+	OperatorCodeOpenClawLaunchdUnconfirmed              = "OPENCLAW_LAUNCHD_CAPABILITY_UNCONFIRMED"
 	OperatorCodeMachineProfileNotFound                  = "MACHINE_PROFILE_NOT_FOUND"
 	OperatorCodeMachineProfileConflict                  = "MACHINE_PROFILE_CONFLICT"
 	OperatorCodeMachineProfileCapacity                  = "MACHINE_PROFILE_CAPACITY"
@@ -282,6 +284,8 @@ func (e *OperatorRequestError) Unwrap() error {
 		return ErrMachinePlatformUnknown
 	case OperatorCodeMachinePlatformUnsupported:
 		return ErrMachinePlatformUnsupported
+	case OperatorCodeOpenClawLaunchdUnconfirmed:
+		return ErrOpenClawLaunchdUnconfirmed
 	case OperatorCodeMachineProfileNotFound:
 		return ErrMachineProfileNotFound
 	case OperatorCodeMachineProfileConflict:

@@ -2609,20 +2609,28 @@ func TestCreateDeploymentRejectsMutableRetryParentWithoutWriting(t *testing.T) {
 	}
 }
 
-// A Mac now reports its LaunchAgent gateway with a Node version, but no macOS
-// Agent runs the OpenClaw job yet. It stays out of a channel deployment, as it
-// was before it reported an installation, while a Linux machine with the same
-// report and one whose system was never reported are planned as before.
+// A Mac reports its LaunchAgent gateway with a Node version, but only a Mac
+// Agent whose latest check-in says openclaw_launchd_v1 runs the OpenClaw job.
+// A Mac without it, or one whose newer check-in dropped it, stays out of a
+// channel deployment, as it was before it reported an installation. A Mac
+// with it, a Linux machine with the same report and one whose system was
+// never reported are planned.
 func TestPlanChannelDeploymentLeavesOutAMacThatReportsItsGateway(t *testing.T) {
 	s := rolloutStore(t)
 	now := time.Date(2026, 12, 17, 3, 0, 0, 0, time.UTC)
-	systems := map[string]string{"mac": "macOS 15.2", "darwin": "darwin", "linux": "Ubuntu 24.04", "unreported": ""}
+	systems := map[string]string{"mac": "macOS 15.2", "darwin": "darwin", "mac-ready": "macOS 15.2", "mac-dropped": "darwin", "linux": "Ubuntu 24.04", "unreported": ""}
 	for name, osName := range systems {
 		id := "machine-" + name
 		if err := s.UpsertMachine(Machine{MachineID: id, DisplayName: name, Expected: true, OS: osName}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.RecordCheckin(id, model.Checkin{SentAt: now, AgentStartedAt: now}, now); err != nil {
+		earlier := now.Add(-time.Minute)
+		if name == "mac-dropped" {
+			if err := s.RecordCheckin(id, model.Checkin{SentAt: earlier, AgentStartedAt: earlier, OpenClawLaunchdV1: true}, earlier); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.RecordCheckin(id, model.Checkin{SentAt: now, AgentStartedAt: now, OpenClawLaunchdV1: name == "mac-ready"}, now); err != nil {
 			t.Fatal(err)
 		}
 		install := &model.OpenClawInstall{NodeVersion: "v24.15.0", RunningDirVersion: "2026.6.10"}
@@ -2644,17 +2652,17 @@ func TestPlanChannelDeploymentLeavesOutAMacThatReportsItsGateway(t *testing.T) {
 	for _, target := range plan.Targets {
 		got[target.DisplayName] = target
 	}
-	for _, name := range []string{"mac", "darwin"} {
+	for _, name := range []string{"mac", "darwin", "mac-dropped"} {
 		if target := got[name]; target.ExcludedReason != rollout.ExcludedUnknownNode || target.BatchNo != 0 || target.CurrentVersion != "" {
 			t.Fatalf("%s is planned from its LaunchAgent report: %+v", name, target)
 		}
 	}
-	for _, name := range []string{"linux", "unreported"} {
+	for _, name := range []string{"mac-ready", "linux", "unreported"} {
 		if target := got[name]; target.ExcludedReason != "" || target.BatchNo == 0 || target.CurrentVersion != "2026.6.10" {
 			t.Fatalf("%s is no longer planned: %+v", name, target)
 		}
 	}
-	if plan.Impact != 2 || plan.UnknownNodes != 2 {
+	if plan.Impact != 3 || plan.UnknownNodes != 3 {
 		t.Fatalf("impact=%d unknown=%d targets=%+v", plan.Impact, plan.UnknownNodes, plan.Targets)
 	}
 }

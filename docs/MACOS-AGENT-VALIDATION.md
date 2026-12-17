@@ -194,9 +194,9 @@ Node and npm use local shell fixtures. These tests are not acceptance on a real 
 go test ./cmd/clawctl-hub -run '^TestCatalogCLIMultiPackageRecoveryPreservesDependencyJobs$' -count=1
 ```
 
-The standard OpenClaw manifest currently declares only Linux, so this test uses Linux
-arm64 and amd64 identities to check the shared catalog, recovery, and job read chain.
-It does not mean that OpenClaw supports Mac, and it is not a new prerequisite for a Mac release or real-machine acceptance.
+This test uses Linux arm64 and amd64 identities to check the shared catalog, recovery, and job read chain, since a
+Mac would also need its Agent to report `openclaw_launchd_v1`. It is not acceptance on a Mac, and it is not a new
+prerequisite for a Mac release or real-machine acceptance.
 
 Each architecture is tested in JSON and text modes, each with direct success and with reassignment after failure, for eight scenarios.
 Each scenario goes through a lost assignment response, an interrupted first recovery output, and a successful second recovery.
@@ -283,8 +283,11 @@ removes the job when it ends, and it leaves a Mac alone that already has an `ai.
 
 ## Installing OpenClaw as AI-Intune's LaunchAgent
 
-The macOS Agent can install, upgrade and roll back OpenClaw as AI-Intune's own LaunchAgent `ai.openclaw.gateway`. The Hub
-does not send a Mac this job yet; the Agent reports that it can (`openclaw_launchd_v1`) and the Hub records it.
+The macOS Agent can install, upgrade and roll back OpenClaw as AI-Intune's own LaunchAgent `ai.openclaw.gateway`. It
+says so in every check-in (`openclaw_launchd_v1`) when it runs as a signed-in user, not as root. The Hub sends a Mac an
+OpenClaw job, from a profile assignment or a channel deployment, only while the Mac's latest check-in says so; until then
+the assignment preview refuses with `OPENCLAW_LAUNCHD_CAPABILITY_UNCONFIRMED`, a deployment leaves the Mac out of its
+plan, and a queued job waits. An OpenClaw version published before Macs were supported stays Linux only.
 
 - **Gate.** The Agent writes the first LaunchAgent only when launchd has no such job and there is no plist. Otherwise it
   runs only a plist that carries AI-Intune's marker; a LaunchAgent with that label that the user or upstream's installer

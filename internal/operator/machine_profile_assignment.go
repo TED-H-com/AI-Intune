@@ -111,6 +111,18 @@ func (s *Service) prepareMachineProfileAssignment(ctx context.Context, machineID
 	if err := s.verifyMachineProfilePlan(ctx, plan, store.ProfileAssignmentRejection); err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
 	}
+	if target.OS == "darwin" && planInstallsOpenClaw(plan.Packages) {
+		// The Store holds a Mac's OpenClaw job until its Agent says it runs
+		// OpenClaw as a LaunchAgent; say so now rather than create a job
+		// that waits without a reason.
+		ready, err := s.store.OpenClawLaunchdReady(machineID)
+		if err != nil {
+			return store.OperatorMachineProfileAssignmentPrepared{}, err
+		}
+		if !ready {
+			return store.OperatorMachineProfileAssignmentPrepared{}, store.ProfileAssignmentRejection(store.OperatorCodeOpenClawLaunchdUnconfirmed)
+		}
+	}
 	records, err := s.store.CatalogManifests()
 	if err != nil {
 		return store.OperatorMachineProfileAssignmentPrepared{}, err
@@ -286,4 +298,13 @@ func (s *Service) recordMachineProfileAssignmentFallback(request MachineProfileA
 	if auditErr := s.store.RecordAudit(entry); auditErr != nil {
 		log.Printf("operator machine profile assignment audit write failed subject=%s: %v", entry.Subject, auditErr)
 	}
+}
+
+func planInstallsOpenClaw(packages []appcatalog.PlannedPackage) bool {
+	for _, planned := range packages {
+		if contract, ok := agentadapter.Lookup(planned.Manifest.Adapter); ok && contract.ExecutorKind == agentadapter.ExecutorKindOpenClaw {
+			return true
+		}
+	}
+	return false
 }

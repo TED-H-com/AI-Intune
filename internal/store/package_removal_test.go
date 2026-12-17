@@ -494,6 +494,26 @@ func TestNodeRuntimeRemovalStaysWhileOpenClawRunsOnIt(t *testing.T) {
 		}
 	}
 
+	// A Mac whose user is signed out has AI-Intune's OpenClaw LaunchAgent on
+	// disk but not loaded, so the measurement names no Node; the LaunchAgent
+	// still starts OpenClaw on AI-Intune's Node at the next sign-in.
+	*clock = clock.Add(time.Minute)
+	if err := s.RecordObservation("dev-1", model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+		ManagedPackages: []model.ManagedPackage{{PackageID: "node-runtime", Root: nodeRoot,
+			Present: true, Current: "22.22.3", Releases: 1}},
+		OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{Service: model.OpenClawServiceLaunchd,
+			UnitFound: true, UnitManaged: true, UnitPath: "/Users/example-user/Library/LaunchAgents/ai.openclaw.gateway.plist"}}},
+		*clock); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = s.PreviewPackageRemoval("node-runtime", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedNeededBy || d.NeededBy != "openclaw" {
+		t.Fatalf("AI-Intune's OpenClaw LaunchAgent not loaded: %+v", d)
+	}
+
 	// The Agent installer's own unit names AI-Intune's Node on every Linux
 	// machine. With no gateway running and no OpenClaw folder for it to
 	// start, it does not need the Node.

@@ -273,6 +273,61 @@ func TestStandardCatalogPublishesNodeThenCompatibleOpenClaw(t *testing.T) {
 	}
 }
 
+// OpenClaw lists Macs beside Linux. A version published before that keeps
+// its Linux-only manifest: preview shows the stored manifest as already
+// published and publishing it again replays, while a request for a new
+// Linux-only OpenClaw version stays stale.
+func TestStandardCatalogOpenClawListsMacsAndKeepsLinuxOnlyVersions(t *testing.T) {
+	service, st, dir, openClawRecord := catalogManifestService(t)
+	nodeRecord := writeNodeRuntimeArtifact(t, dir, "24.21.0")
+	nodePreview, err := service.PreviewStandardCatalogManifest(t.Context(), StandardCatalogManifestPreviewRequest{
+		ArtifactSHA256: nodeRecord.SHA256,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PublishStandardCatalogManifest(t.Context(), standardCatalogPublishRequest(nodePreview, "standard-node")); err != nil {
+		t.Fatal(err)
+	}
+	request := StandardCatalogManifestPreviewRequest{ArtifactSHA256: openClawRecord.SHA256, NodeRuntimeVersion: nodeRecord.Version}
+	preview, err := service.PreviewStandardCatalogManifest(t.Context(), request)
+	if err != nil || preview.AlreadyPublished || !slices.Equal(preview.Manifest.Platforms, []appcatalog.Platform{
+		{OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"},
+		{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"},
+	}) {
+		t.Fatalf("openclaw preview=%+v err=%v", preview, err)
+	}
+
+	// The same version as an older Hub published it.
+	legacy, ok := linuxOnlyOpenClawManifest(preview.Manifest)
+	if !ok || len(legacy.Platforms) != 2 {
+		t.Fatalf("legacy manifest=%+v ok=%t", legacy, ok)
+	}
+	stale := standardCatalogPublishRequest(preview, "standard-openclaw-legacy-before")
+	stale.Manifest, stale.PreviewDigest = legacy, standardCatalogPreviewDigest(legacy)
+	var rejection *store.OperatorRequestError
+	if _, err := service.PublishStandardCatalogManifest(t.Context(), stale); !errors.As(err, &rejection) ||
+		rejection.Code != store.OperatorCodeCatalogPreviewStale {
+		t.Fatalf("new Linux-only OpenClaw version publish err=%v; want %s", err, store.OperatorCodeCatalogPreviewStale)
+	}
+	if _, err := st.PublishCatalogManifest(legacy, "operator:test"); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := service.PreviewStandardCatalogManifest(t.Context(), request)
+	if err != nil || !again.AlreadyPublished || len(again.Manifest.Platforms) != 2 ||
+		again.ManifestDigest != standardManifestDigest(legacy) {
+		t.Fatalf("legacy OpenClaw re-preview=%+v err=%v", again, err)
+	}
+	if _, err := service.PublishStandardCatalogManifest(t.Context(), standardCatalogPublishRequest(again, "standard-openclaw-legacy")); err != nil {
+		t.Fatalf("legacy OpenClaw re-publish err=%v", err)
+	}
+	withMacs := standardCatalogPublishRequest(preview, "standard-openclaw-macs")
+	if _, err := service.PublishStandardCatalogManifest(t.Context(), withMacs); err == nil {
+		t.Fatal("a second manifest for a published OpenClaw version was accepted")
+	}
+}
+
 func TestStandardCatalogRejectsLegacyNodeBundleWithoutDarwinTargets(t *testing.T) {
 	service, _, dir, _ := catalogManifestService(t)
 	legacy := writeNodeRuntimeArtifactTargets(t, dir, "24.20.0", "linux-amd64", "linux-arm64")

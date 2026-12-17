@@ -65,9 +65,14 @@ var registered = []Contract{
 		ProbeTool:         "openclaw",
 		RemovalOS:         []string{"linux"},
 		RemovalCapability: model.PackageRemovalOpenClawCapability,
+		// A Mac runs OpenClaw as AI-Intune's own LaunchAgent, and only an
+		// Agent that reports model.OpenClawLaunchdCapability can; the Store
+		// checks that before it plans, assigns or hands out a Mac's job.
 		Platforms: []appcatalog.Platform{
 			{OS: "linux", Arch: "amd64"},
 			{OS: "linux", Arch: "arm64"},
+			{OS: "darwin", Arch: "amd64"},
+			{OS: "darwin", Arch: "arm64"},
 		},
 	},
 	{
