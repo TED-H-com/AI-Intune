@@ -228,7 +228,13 @@ Move-Item -LiteralPath ($Out + '.tmp') -Destination $Out -Force`
 // 0. The steps must work on the granted copy; the default copy's result is
 // evidence. It returns the evidence lines and the marker it
 // left on the installer's task, so the reinstall can show it keeps the task.
-func probeGatewayTask(work, installer string) ([]string, string, error) {
+func probeGatewayTask(work, installer string) (_ []string, _ string, err error) {
+	var lines []string
+	defer func() {
+		if err != nil && len(lines) > 0 {
+			err = fmt.Errorf("%w; evidence so far: %s", err, strings.Join(lines, " | "))
+		}
+	}()
 	registered, err := readGatewayTask(work, gatewayTaskName)
 	if err != nil {
 		return nil, "", err
@@ -240,7 +246,7 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("installer's OpenClaw gateway task: %w", err)
 	}
-	lines := []string{fmt.Sprintf(`installer registered %s%s: state=%s logon=%s runlevel=%s user=%s triggers=%s grant=%s`,
+	lines = []string{fmt.Sprintf(`installer registered %s%s: state=%s logon=%s runlevel=%s user=%s triggers=%s grant=%s`,
 		windowsTaskPath, gatewayTaskName, registered.State, registered.Logon, registered.RunLevel, registered.User,
 		strings.Join(registered.Triggers, ","), grant)}
 
@@ -283,6 +289,15 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 		return nil, "", err
 	}
 	lines = append(lines, "the probe account registered both copies for itself, elevated, as the installer does for the agent's user: "+registrar)
+	// A runner without UAC gives no account a filtered token, so the account
+	// leaves Administrators before the probe signs in: an administrator's
+	// filtered token only counts the group for deny entries, so for Task
+	// Scheduler's allow entries the two are the same.
+	if _, err := powershell(work, "openclaw-task-account-standard", `$ErrorActionPreference = 'Stop'
+Remove-LocalGroupMember -SID `+psQuote(builtinAdministrators)+` -Member (Get-LocalUser -SID `+psQuote(account.SID)+`)`); err != nil {
+		return nil, "", err
+	}
+	lines = append(lines, "then the account left Administrators, so the probe signs in with no administrator rights")
 	granted, err := readGatewayTask(work, gatewayGrantedName)
 	if err != nil {
 		return nil, "", err
