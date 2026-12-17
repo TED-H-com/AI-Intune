@@ -70,3 +70,38 @@ func TestSigninsLeaveOutCLIsTheProbeDidNotFind(t *testing.T) {
 		}
 	}
 }
+
+// gh and Hermes have no CLI read in the probe, so the Agent itself says when
+// gh is not on the machine. That row is filed under Not installed and asks
+// for no sign-in, even with no CLI read for it.
+func TestSigninsTakeNotInstalledFromTheAgent(t *testing.T) {
+	s, m := signinFixture(t)
+	if err := s.RecordSigninHealth(m, []model.AuthHealth{
+		{CLI: "gh", Slot: 1, Status: "unknown", Reason: "GitHub CLI (gh) is not installed", NotInstalled: true},
+		{CLI: "claude", Slot: 1, Status: "logged_out"},
+	}, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := s.Signins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, g := range groups {
+		switch g.CLI {
+		case "gh":
+			seen++
+			if g.Needs != 0 || len(g.Hosts) != 1 || !g.Hosts[0].NotInstalled {
+				t.Errorf("gh: needs=%d hosts=%#v, want 0 and one Not installed row", g.Needs, g.Hosts)
+			}
+		case "claude":
+			seen++
+			if g.Needs != 1 || g.Hosts[0].NotInstalled {
+				t.Errorf("claude: needs=%d not_installed=%v, want 1 and false", g.Needs, g.Hosts[0].NotInstalled)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("groups %#v, want gh and claude", groups)
+	}
+}

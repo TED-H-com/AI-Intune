@@ -182,7 +182,10 @@ soon-expiring sign-ins, and is hidden when none need you. Healthy
 accounts are under **Signed in**. A CLI that a machine's latest check did not
 find, and that is not signed in there, is listed under **Not installed**: it
 offers no **Sign in** and is left out of the count, and once a profile installs
-it, its sign-in shows with the others. Local credential files are evidence of saved
+it, its sign-in shows with the others. gh has no CLI check, so the Agent itself
+reports when gh is not on the machine's search path, and gh is then listed the
+same way; on Windows the Agent does not look for gh, and its row stays
+**Unknown**. Local credential files are evidence of saved
 configuration, not proof that the provider accepts a request. A login process
 that reports an authentication failure marks that account as failing even if a
 local credential file remains.

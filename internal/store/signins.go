@@ -412,10 +412,9 @@ type SigninHost struct {
 	// VersionUnread is true when the latest probe found this CLI on the
 	// machine but could not read its version; the Hub then starts no sign-in.
 	VersionUnread bool `json:"version_unread,omitempty"`
-	// NotInstalled is true when the latest probe did not find this CLI on the
-	// machine and its account is not signed in. A sign-in needs the CLI, so
-	// the row asks for none and is not counted in the group's Needs.
-	NotInstalled bool `json:"not_installed,omitempty"`
+	// AuthHealth.NotInstalled is also set when the latest probe did not find
+	// this CLI on the machine and its account is not signed in. A sign-in
+	// needs the CLI, so the row asks for none and is not counted in Needs.
 	model.AuthHealth
 }
 type SigninGroup struct {
@@ -467,8 +466,9 @@ func (s *Store) Signins() ([]SigninGroup, error) {
 		}
 		if tool := signinProbeTool(h.CLI); tool != "" {
 			h.VersionUnread = unread[h.MachineID+"\x00"+tool]
-			h.NotInstalled = h.Status != "ok" && absent[h.MachineID+"\x00"+tool]
+			h.NotInstalled = h.NotInstalled || h.Status != "ok" && absent[h.MachineID+"\x00"+tool]
 		}
+		h.NotInstalled = h.NotInstalled && h.Status != "ok"
 		key := h.CLI + "/" + strings.ToLower(h.Account)
 		if h.Account == "" {
 			key += "/" + strconv.Itoa(h.Slot)
