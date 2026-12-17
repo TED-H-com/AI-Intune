@@ -68,23 +68,7 @@ func TestHostNodeLayoutReadsWindowsAndUnixFolders(t *testing.T) {
 // nodejs.org's Windows Node keeps node.exe and node_modules\npm in one
 // folder; the bundle puts them where the Agent's Node runtime reads them.
 func TestWindowsHostNodePacksInTheRuntimeLayout(t *testing.T) {
-	prefix := t.TempDir()
-	npm := filepath.Join(prefix, "node_modules", "npm")
-	if err := os.MkdirAll(filepath.Join(npm, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{
-		filepath.Join(prefix, "node.exe"):       "MZ node",
-		filepath.Join(npm, "bin", "npm-cli.js"): "require('../lib/cli.js')\n",
-		filepath.Join(npm, "package.json"):      `{"name":"npm","version":"10.9.0"}`,
-	}
-	for name, body := range files {
-		if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	node := hostNode{prefix: prefix, node: filepath.Join(prefix, "node.exe"), npm: npm, binary: "bin/node.exe",
-		version: "22.1.0", major: "22"}
+	node := fakeWindowsHostNode(t)
 	var buf bytes.Buffer
 	if err := packNodeRuntime(node)(&buf); err != nil {
 		t.Fatal(err)
@@ -128,4 +112,28 @@ func TestWindowsHostNodePacksInTheRuntimeLayout(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("host platform entries = %q\nwant %q", got, want)
 	}
+}
+
+// fakeWindowsHostNode lays out nodejs.org's Windows Node: node.exe and
+// node_modules\npm in one folder. node.exe is written 0644, as Windows reports
+// every file, with no execute bits.
+func fakeWindowsHostNode(t *testing.T) hostNode {
+	t.Helper()
+	prefix := t.TempDir()
+	npm := filepath.Join(prefix, "node_modules", "npm")
+	if err := os.MkdirAll(filepath.Join(npm, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		filepath.Join(prefix, "node.exe"):       "MZ node",
+		filepath.Join(npm, "bin", "npm-cli.js"): "require('../lib/cli.js')\n",
+		filepath.Join(npm, "package.json"):      `{"name":"npm","version":"10.9.0"}`,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return hostNode{prefix: prefix, node: filepath.Join(prefix, "node.exe"), npm: npm, binary: "bin/node.exe",
+		version: "22.1.0", major: "22"}
 }

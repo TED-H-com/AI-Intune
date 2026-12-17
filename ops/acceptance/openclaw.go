@@ -283,12 +283,18 @@ func (t tarWriter) text(name, body string, executable bool) error {
 }
 
 func (t tarWriter) file(name, source string, info fs.FileInfo) error {
+	return t.fileAs(name, source, info, info.Mode().Perm()&0o111 != 0)
+}
+
+// fileAs packs source with the executable bit set as asked. Windows reports
+// no execute bits at all, so a program packed there says it is one itself.
+func (t tarWriter) fileAs(name, source string, info fs.FileInfo, executable bool) error {
 	f, err := os.Open(source)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if err := t.header(name, tar.TypeReg, info.Size(), "", info.Mode().Perm()&0o111 != 0); err != nil {
+	if err := t.header(name, tar.TypeReg, info.Size(), "", executable); err != nil {
 		return err
 	}
 	written, err := io.Copy(t.tw, f)
@@ -363,7 +369,9 @@ func packHostNode(t tarWriter, root string, node hostNode) error {
 	if err != nil {
 		return err
 	}
-	if err := t.file(root+node.binary, node.node, info); err != nil {
+	// The Hub turns down a runtime whose node is not executable, and on
+	// Windows the file mode never says it is.
+	if err := t.fileAs(root+node.binary, node.node, info, true); err != nil {
 		return err
 	}
 	if err := packNodeLibraries(t, root, node.prefix); err != nil {
