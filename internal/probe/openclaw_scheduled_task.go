@@ -156,9 +156,7 @@ func discoverScheduledTaskGateway(ctx context.Context, i *model.OpenClawInstall,
 		i.ActiveEnterAt = &at
 	}
 	launcher := OpenClawWindowsLauncherPath(deps.home)
-	i.UnitManaged = report.actions == 1 &&
-		openClawTaskCommand(report.execute, deps.systemRoot) &&
-		strings.EqualFold(report.arguments, model.OpenClawWindowsTaskArguments(launcher))
+	i.UnitManaged = openClawTaskManaged(report, deps.home, deps.systemRoot)
 
 	indexJS := ""
 	if !i.UnitManaged {
@@ -183,6 +181,92 @@ func discoverScheduledTaskGateway(ctx context.Context, i *model.OpenClawInstall,
 	discoverNode(ctx, i, deps)
 	discoverWindowsNPM(ctx, i, deps)
 }
+
+// openClawTaskManaged says whether the task has the one action the installer
+// registers: cmd.exe running the launcher under home.
+func openClawTaskManaged(report openClawTaskReport, home, systemRoot string) bool {
+	return report.actions == 1 &&
+		openClawTaskCommand(report.execute, systemRoot) &&
+		strings.EqualFold(report.arguments, model.OpenClawWindowsTaskArguments(OpenClawWindowsLauncherPath(home)))
+}
+
+// OpenClawTask is what Task Scheduler says about \clawctl\openclaw-gateway, as
+// the Agent's executor needs it between its steps.
+type OpenClawTask struct {
+	// Found is false when the task does not exist.
+	Found bool
+	// State is one of the model.OpenClawTask states, or "" when Task
+	// Scheduler reports a state it does not document; RawState keeps the
+	// number it reported.
+	State    string
+	RawState int
+	// Managed says the task has the one action the installer registers:
+	// cmd.exe running the launcher under home.
+	Managed bool
+}
+
+// OpenClawTaskQueryScript is the Windows PowerShell command the probe runs
+// to read the gateway task, so the Agent's executor reads the same facts the
+// Hub shows. ParseOpenClawTask reads what it prints.
+const OpenClawTaskQueryScript = openClawTaskQueryScript
+
+// ParseOpenClawTask reads what OpenClawTaskQueryScript printed; home and
+// systemRoot say what the installer's action looks like on this machine.
+func ParseOpenClawTask(stdout, home, systemRoot string) (OpenClawTask, error) {
+	report, err := parseOpenClawTaskReport(stdout)
+	if err != nil {
+		return OpenClawTask{}, err
+	}
+	task := OpenClawTask{Found: report.found, RawState: report.state}
+	if report.found {
+		task.State, _ = openClawTaskState(report.state)
+		task.Managed = openClawTaskManaged(report, home, systemRoot)
+	}
+	return task, nil
+}
+
+// NodeProcess is one running node.exe and the arguments its command line
+// splits into.
+type NodeProcess struct {
+	PID  int
+	Argv []string
+}
+
+// NodeCommandLines lists the node.exe processes this user can read the
+// command line of. Only Windows has this list; elsewhere it is an error.
+func NodeCommandLines() ([]NodeProcess, error) {
+	if platformNodeCommandLines == nil {
+		return nil, errors.New("this Agent cannot read process command lines on this system")
+	}
+	procs, err := platformNodeCommandLines()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]NodeProcess, 0, len(procs))
+	for _, p := range procs {
+		out = append(out, NodeProcess{PID: p.pid, Argv: append([]string(nil), p.argv...)})
+	}
+	return out, nil
+}
+
+// TerminateNodeProcess ends the node.exe with this pid only if its command
+// line, read again through the handle that ends it, still satisfies match,
+// so a pid Windows has since given to another program is left alone. It
+// reports whether it ended the process. Only Windows has it.
+func TerminateNodeProcess(pid int, match func(argv []string) bool) (bool, error) {
+	if platformTerminateNodeProcess == nil {
+		return false, errors.New("this Agent cannot end processes by command line on this system")
+	}
+	return platformTerminateNodeProcess(pid, match)
+}
+
+// OpenClawGatewayIndexJS reports whether arg is an OpenClaw dist/index.js
+// path, with either kind of separator, and returns the package folder.
+func OpenClawGatewayIndexJS(arg string) (string, bool) { return gatewayIndexJS(arg) }
+
+// PathUnderFold says whether path lies inside root, ignoring case as Windows
+// does.
+func PathUnderFold(path, root string) bool { return pathUnderFold(path, root) }
 
 // openClawTaskCommand says whether execute is cmd.exe as the installer
 // registers it, or as Task Scheduler may show it with %SystemRoot% expanded.

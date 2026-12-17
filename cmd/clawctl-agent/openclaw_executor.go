@@ -21,6 +21,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/probe"
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
@@ -74,6 +75,14 @@ type execDeps struct {
 	// scope. macOS has no systemd-run, and the Agent's LaunchAgent sets no
 	// memory limit for npm to inherit (ops/clawctl-agent.plist).
 	plainNPM bool
+	// windows lays the release out as npm and the Agent do on Windows: npm's
+	// global prefix keeps packages in node_modules with no lib folder, npm is
+	// a script node.exe runs, and current is a private file naming the
+	// release, since the Agent makes no links there. Tests set it on Linux.
+	windows bool
+	// runEnv runs a program with extra environment entries; nil means
+	// runExecutorCommandEnv.
+	runEnv func(ctx context.Context, env []string, name string, args ...string) (string, string, error)
 }
 
 type openclawExecutor struct {
@@ -96,6 +105,10 @@ type previousRelease struct {
 	PlistExisted bool   `json:"plist_existed,omitempty"`
 	Plist        []byte `json:"plist,omitempty"`
 	Loaded       bool   `json:"loaded,omitempty"`
+	// Windows only: gateway.cmd before the switch and the task's state.
+	LauncherExisted bool   `json:"launcher_existed,omitempty"`
+	Launcher        []byte `json:"launcher,omitempty"`
+	TaskState       string `json:"task_state,omitempty"`
 }
 
 type switchSnapshot struct {
@@ -141,7 +154,17 @@ func defaultOpenClawExecutor(hubURL, token string) openclawExecutor {
 }
 
 func runExecutorCommand(ctx context.Context, name string, args ...string) (string, string, error) {
+	return runExecutorCommandEnv(ctx, nil, name, args...)
+}
+
+// runExecutorCommandEnv runs name with env added to the Agent's own
+// environment; a later entry wins over an earlier one with the same name
+// (ignoring case on Windows), so env replaces what the Agent has.
+func runExecutorCommandEnv(ctx context.Context, env []string, name string, args ...string) (string, string, error) {
 	cmd := processenv.CommandContext(ctx, name, args...)
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Env, env...)
+	}
 	stdout := limitBuffer{remaining: maxExecOutput}
 	stderr := limitBuffer{remaining: maxExecOutput}
 	cmd.Stdout = &stdout
@@ -334,9 +357,19 @@ func (d execDeps) retainReleases(job model.JobResponse) []string {
 
 func (d execDeps) readCurrentRelease() (string, error) {
 	current := filepath.Join(d.openClawRoot(), "current")
-	target, err := os.Readlink(d.fsPath(current))
-	if err != nil {
-		return "", err
+	var target string
+	if d.windows {
+		release := managedinstall.CurrentPointer(d.fsPath(current))
+		if release == "" {
+			return "", errors.New("current is not a pointer file naming a release")
+		}
+		target = filepath.Join("releases", release)
+	} else {
+		var err error
+		target, err = os.Readlink(d.fsPath(current))
+		if err != nil {
+			return "", err
+		}
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(current), target)
@@ -396,6 +429,9 @@ func (e openclawExecutor) withDefaults() execDeps {
 	}
 	if d.dbDir == nil {
 		d.dbDir = func() (string, string, bool) { return probe.OpenClawDBDir(d.home) }
+	}
+	if d.runEnv == nil {
+		d.runEnv = runExecutorCommandEnv
 	}
 	if d.httpGet == nil {
 		d.httpGet = func(ctx context.Context, rawURL string) (*http.Response, error) {
@@ -641,7 +677,7 @@ func (d execDeps) stage(ctx context.Context, job model.JobResponse, spec openCla
 		}
 		return "", d.stageFailed("invalid npm prefix layout: " + err.Error()), nil
 	}
-	stagedPackage := filepath.Join(prefix, "lib", "node_modules", "openclaw")
+	stagedPackage := d.openClawPackageDir(prefix)
 	stdout, stderr, err = d.validateRelease(ctx, prefix, spec.Version, install.NodePath)
 	if err != nil {
 		v := d.stageFailed(err.Error())
@@ -710,8 +746,17 @@ func (d execDeps) downloadArtifactAtMost(ctx context.Context, rawURL, logicalDes
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
+// openClawPackageDir is where npm puts OpenClaw under a global prefix: in
+// lib/node_modules on Linux and macOS, in node_modules on Windows.
+func (d execDeps) openClawPackageDir(prefix string) string {
+	if d.windows {
+		return filepath.Join(prefix, "node_modules", "openclaw")
+	}
+	return filepath.Join(prefix, "lib", "node_modules", "openclaw")
+}
+
 func (d execDeps) validateRelease(ctx context.Context, prefix, version, nodePath string) (string, string, error) {
-	pkgDir := filepath.Join(prefix, "lib", "node_modules", "openclaw")
+	pkgDir := d.openClawPackageDir(prefix)
 	got, err := readPackageVersion(d.fsPath(filepath.Join(pkgDir, "package.json")))
 	if err != nil {
 		return "", "", fmt.Errorf("failed to read staged package.json: %w", err)
@@ -764,6 +809,12 @@ func readPackageVersion(path string) (string, error) {
 // memory.max=max、heap 4 GB），時間仍由 execution_timeout 管。systemd-run --scope 是 exec 進去的，
 // PID 不變，ctx 到期 kill 的就是 npm 本人；--collect 讓失敗的 scope 不留在 list-units。
 func (d execDeps) runInOwnScope(ctx context.Context, unit, name string, args ...string) (string, string, error) {
+	if d.windows {
+		// Windows has no /usr/bin/env: node.exe runs npm-cli.js with its
+		// own folder first on PATH, for the same reason as on macOS.
+		path := "PATH=" + filepath.Dir(name) + string(os.PathListSeparator) + os.Getenv("PATH")
+		return d.runEnv(ctx, []string{path}, name, args...)
+	}
 	if d.plainNPM {
 		// A LaunchAgent's PATH is /usr/bin:/bin:/usr/sbin:/sbin; put this
 		// Node's folder first so an install script that calls node runs the
@@ -978,6 +1029,11 @@ func dropInContent(nodePath, indexJS string, args []string) string {
 
 func (d execDeps) setCurrent(release string) error {
 	current := filepath.Join(d.openClawRoot(), "current")
+	if d.windows {
+		// The Agent makes no links on Windows: current is a private file
+		// holding releases\<version>, as for the Node runtime.
+		return writePrivateFile(d.fsPath(current), []byte(filepath.Join("releases", filepath.Base(release))+"\n"))
+	}
 	tmp := current + ".tmp"
 	_ = os.Remove(d.fsPath(tmp))
 	if err := os.Symlink(filepath.Join("releases", filepath.Base(release)), d.fsPath(tmp)); err != nil {

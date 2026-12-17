@@ -294,6 +294,17 @@ jobs:
           CLAWCTL_WINDOWS_LIVE_TEST: "1"
         run: go test -count=1 -v -run 'WindowsLive' ./internal/probe
 
+      # Registers \clawctl\openclaw-gateway like the installer, installs,
+      # upgrades and rolls back a stand-in OpenClaw in it with the Agent's
+      # executor, and unregisters it again before acceptance installs the
+      # Agent.
+      - name: Windows OpenClaw gateway task executor
+        if: matrix.os == 'windows'
+        shell: pwsh
+        env:
+          CLAWCTL_WINDOWS_LIVE_TEST: "1"
+        run: go test -count=1 -v -run 'TestWindowsLiveOpenClawTaskExecutor' ./cmd/clawctl-agent
+
       - name: Build the agent and run acceptance (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
