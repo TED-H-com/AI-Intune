@@ -2,6 +2,7 @@ package model
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -16,15 +17,33 @@ func TestOpenClawWindowsLauncherRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "@echo off\r\n" + OpenClawWindowsLauncherHeader + "\r\n" +
+	// The launcher runs the gateway again five seconds after it exits, as
+	// systemd and launchd do on Linux and macOS.
+	want := "@echo off\r\n" + "rem AI-Intune managed OpenClaw launcher v2\r\n" +
 		`set "PATH=C:\Users\Ann Lee\.local\share\clawctl\node-runtime\releases\24.11.1\bin;%PATH%"` + "\r\n" +
-		`"` + argv[0] + `" "` + argv[1] + `" "gateway" "--port" "18789"` + "\r\n"
+		":gateway\r\n" +
+		`"` + argv[0] + `" "` + argv[1] + `" "gateway" "--port" "18789"` + "\r\n" +
+		`"%SystemRoot%\System32\PING.EXE" -n 6 127.0.0.1 >nul` + "\r\n" +
+		"goto gateway\r\n"
 	if string(body) != want {
 		t.Fatalf("launcher =\n%q\nwant\n%q", body, want)
+	}
+	if !strings.Contains(openClawWindowsLauncherPause, " -n "+strconv.Itoa(OpenClawWindowsGatewayRestartSeconds+1)+" ") {
+		t.Fatalf("the pause %q does not wait %d seconds", openClawWindowsLauncherPause, OpenClawWindowsGatewayRestartSeconds)
 	}
 	got, err := ParseOpenClawWindowsLauncher(body)
 	if err != nil || !reflect.DeepEqual(got, argv) {
 		t.Fatalf("parse = %q, %v; want %q", got, err, argv)
+	}
+
+	// A launcher an older Agent wrote ran the gateway once; it is still
+	// read, so the probe and the next job see what it runs.
+	v1 := "@echo off\r\n" + "rem AI-Intune managed OpenClaw launcher v1\r\n" +
+		`set "PATH=C:\Users\Ann Lee\.local\share\clawctl\node-runtime\releases\24.11.1\bin;%PATH%"` + "\r\n" +
+		`"` + argv[0] + `" "` + argv[1] + `" "gateway" "--port" "18789"` + "\r\n"
+	got, err = ParseOpenClawWindowsLauncher([]byte(v1))
+	if err != nil || !reflect.DeepEqual(got, argv) {
+		t.Fatalf("parse v1 = %q, %v; want %q", got, err, argv)
 	}
 }
 
@@ -57,6 +76,10 @@ func TestParseOpenClawWindowsLauncherAcceptsOnlyItsOwnForm(t *testing.T) {
 		"an unquoted argument": strings.Replace(string(good), `"gateway"`, `gateway`, 1),
 		"two spaces":           strings.Replace(string(good), `" "gateway"`, `"  "gateway"`, 1),
 		"an extra line":        string(good) + "start calc.exe\r\n",
+		"another pause":        strings.Replace(string(good), "-n 6", "-n 600", 1),
+		"no jump back":         strings.Replace(string(good), "goto gateway\r\n", "rem\r\n", 1),
+		"another label":        strings.Replace(string(good), ":gateway\r\n", ":other\r\n", 1),
+		"v1 header on v2 body": strings.Replace(string(good), "launcher v2", "launcher v1", 1),
 		"no final line break":  strings.TrimSuffix(string(good), "\r\n"),
 		"empty":                "",
 	} {
