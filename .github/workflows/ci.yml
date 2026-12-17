@@ -287,6 +287,13 @@ jobs:
             tar --no-same-owner -xf acceptance-hub/acceptance-hub.tar -C "$dir"
           done
 
+      - name: Windows probe tests
+        if: matrix.os == 'windows'
+        shell: pwsh
+        env:
+          CLAWCTL_WINDOWS_LIVE_TEST: "1"
+        run: go test -count=1 -v -run 'WindowsLive' ./internal/probe
+
       - name: Build the agent and run acceptance (Windows)
         if: matrix.os == 'windows'
         shell: pwsh

@@ -925,8 +925,16 @@ type OpenClawInstall struct {
 	// is macOS's LaunchAgent ai.openclaw.gateway, read with launchctl print:
 	// UnitPath is then its plist, UnitManaged says the plist carries
 	// AI-Intune's marker, ExecStart is its program arguments and MainPID the
-	// pid launchd reports. Empty is a systemd user unit, read as below.
+	// pid launchd reports. OpenClawServiceScheduledTask ("scheduled_task")
+	// is Windows's \clawctl\openclaw-gateway task: UnitPath is the task's
+	// path, UnitManaged says its one action is the fixed launcher the
+	// installer registers, TaskState is the task's state, ExecStart is the
+	// command its gateway.cmd runs and MainPID the gateway's node.exe.
+	// Empty is a systemd user unit, read as below.
 	Service string `json:"service,omitempty"`
+	// TaskState is the Windows task's state (OpenClawTaskDisabled and the
+	// others); only a scheduled_task gateway reports it.
+	TaskState string `json:"task_state,omitempty"`
 
 	// unit：systemctl --user show openclaw-gateway.service。
 	UnitFound  bool   `json:"unit_found"`

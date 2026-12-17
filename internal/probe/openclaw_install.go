@@ -36,12 +36,19 @@ type installDeps struct {
 	agentPath string
 
 	// goos picks how the gateway is read: "darwin" reads the launchd job
-	// (openclaw_launchd.go), every other system reads the systemd unit.
+	// (openclaw_launchd.go), "windows" the scheduled task
+	// (openclaw_scheduled_task.go), every other system the systemd unit.
 	// uid is the gui domain launchctl looks in, and procargs reads a pid's
 	// kern.procargs2 on macOS.
 	goos     string
 	uid      int
 	procargs func(int) ([]byte, error)
+
+	// commandLines lists node.exe processes with their arguments on
+	// Windows, and systemRoot is %SystemRoot%, for reading the gateway's
+	// scheduled task (openclaw_scheduled_task.go).
+	commandLines func() ([]processCommandLine, error)
+	systemRoot   string
 }
 
 func defaultInstallDeps(home string) installDeps {
@@ -56,6 +63,9 @@ func defaultInstallDeps(home string) installDeps {
 		goos:      runtime.GOOS,
 		uid:       os.Getuid(),
 		procargs:  platformProcArgs,
+
+		commandLines: platformNodeCommandLines,
+		systemRoot:   os.Getenv("SystemRoot"),
 	}
 }
 
@@ -143,6 +153,11 @@ func discoverInstall(ctx context.Context, deps installDeps) *model.OpenClawInsta
 		discoverLaunchdGateway(ctx, i, deps)
 		return i
 	}
+	if deps.goos == "windows" {
+		discoverWindowsCurrent(i, deps)
+		discoverScheduledTaskGateway(ctx, i, deps)
+		return i
+	}
 	if deps.systemctl == nil {
 		i.UnitReason = "no systemctl runner is configured"
 		return i
@@ -217,7 +232,9 @@ func discoverRunningDir(i *model.OpenClawInstall, deps installDeps) {
 	i.RunningDirExists = true
 	if owner, ok := unixFileOwner(fi); ok {
 		i.RunningDirOwner = owner
-	} else {
+	} else if deps.goos != "windows" {
+		// Windows files have no Unix owner, so only another system's
+		// missing uid needs a reason.
 		i.RunningDirReason = appendReason(i.RunningDirReason, "stat returned no Unix uid")
 	}
 

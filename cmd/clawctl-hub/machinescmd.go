@@ -599,14 +599,14 @@ func writeMachineEvidence(out io.Writer, result operator.MachineEvidenceResult, 
 	}
 	if install := oc.Install; install != nil {
 		if _, err := fmt.Fprintf(out,
-			"INSTALL: service=%s unit_found=%t drop_ins=%d kill_mode=%s n_restarts=%s node_version=%s "+
+			"INSTALL: service=%s task_state=%s unit_found=%t drop_ins=%d kill_mode=%s n_restarts=%s node_version=%s "+
 				"npm_observed=%t npm_version=%s running_directory_observed=%t running_directory_exists=%t "+
 				"running_directory_writable=%s running_version=%s process_observed=%t process_matches_unit=%s "+
 				"release_layout_observed=%t releases_present=%t current_release_linked=%t "+
 				"disk_free_measured=%t disk_free_bytes=%d\n"+
 				"ACTIVE_ENTER_AT: %s\nUNIT_REASON: %s\nNODE_VERSION_REASON: %s\nNPM_REASON: %s\n"+
 				"RUNNING_DIRECTORY_REASON: %s\nPROCESS_REASON: %s\nDISK_FREE_REASON: %s\n",
-			machineOpenClawService(install.Service), install.UnitFound, install.DropInCount,
+			machineOpenClawService(install.Service), machineOpenClawTaskState(install.TaskState), install.UnitFound, install.DropInCount,
 			machineEvidenceOptionalText(install.KillMode),
 			machineEvidenceOptionalInt(install.NRestarts), machineEvidenceOptionalText(install.NodeVersion),
 			install.NpmObserved, machineEvidenceOptionalText(install.NpmVersion),
@@ -864,6 +864,16 @@ func machineEvidenceOptionalText(value *operator.EvidenceText) string {
 		return "unknown"
 	}
 	return terminalSafe(value.Text) + jobEvidenceTextSuffix(*value)
+}
+
+// machineOpenClawTaskState prints the Windows gateway task's state, or "-"
+// for a gateway that is not a Windows task or a state the Hub did not
+// accept.
+func machineOpenClawTaskState(value *string) string {
+	if value == nil {
+		return "-"
+	}
+	return *value
 }
 
 func machineEvidenceOptionalInt(value *int) string {

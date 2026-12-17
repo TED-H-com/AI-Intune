@@ -3121,6 +3121,38 @@ func TestMachinePageShowsOpenClawInstallFacts(t *testing.T) {
 			notWant: []string{"單元與處理程序指向不同安裝", "/old/openclaw"},
 		},
 		{
+			// Windows: the gateway runs as the scheduled task
+			// \clawctl\openclaw-gateway, so the page names the task and its
+			// state, reads the current pointer file, and leaves out systemd rows.
+			name: "Windows 排程工作",
+			mutate: func(b *model.ObservationBatch) {
+				b.OpenClaw.Install = baseInstall()
+				b.OpenClaw.Install.Service = model.OpenClawServiceScheduledTask
+				b.OpenClaw.Install.TaskState = model.OpenClawTaskRunning
+				b.OpenClaw.Install.UnitPath = model.OpenClawWindowsTask
+				b.OpenClaw.Install.CurrentLink = `releases\2026.6.6`
+				b.OpenClaw.Install.DropInPaths, b.OpenClaw.Install.KillMode, b.OpenClaw.Install.NRestarts = nil, "", nil
+				b.OpenClaw.GatewayVersion = "2026.6.6"
+				b.OpenClaw.CLIVersion = "2026.6.6"
+			},
+			want:    []string{"排程工作", "已找到；執行中", "已從排程工作的啟動檔解析", "與排程工作指向同一份", "current 指標：有"},
+			notWant: []string{"單元檔", "KillMode", "重啟計數", "已從單元解析", "與單元指向同一份", "LaunchAgent", "current 連結"},
+		},
+		{
+			name: "Windows 排程工作剛裝好、停用中，與處理程序不一致",
+			mutate: func(b *model.ObservationBatch) {
+				b.OpenClaw.Install = baseInstall()
+				b.OpenClaw.Install.Service = model.OpenClawServiceScheduledTask
+				b.OpenClaw.Install.TaskState = model.OpenClawTaskDisabled
+				b.OpenClaw.Install.CurrentLink = ""
+				b.OpenClaw.Install.DropInPaths, b.OpenClaw.Install.KillMode, b.OpenClaw.Install.NRestarts = nil, "", nil
+				b.OpenClaw.Install.ProcessIndexJS = `C:\old\openclaw\dist\index.js`
+				b.OpenClaw.Install.ProcessMatchesUnit = boolp(false)
+			},
+			want:    []string{"已找到；已停用", "與排程工作指向不同份", "排程工作與處理程序指向不同安裝", "current 指標：沒有"},
+			notWant: []string{"單元與處理程序指向不同安裝", `C:\old`},
+		},
+		{
 			name:    "沒有 Install",
 			mutate:  func(*model.ObservationBatch) {},
 			want:    []string{"尚無安裝資訊"},

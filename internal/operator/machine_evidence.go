@@ -227,16 +227,22 @@ type MachineOpenClawEvidence struct {
 
 // MachineOpenClawInstall service values: how the gateway is kept running.
 const (
-	MachineOpenClawServiceSystemd = "systemd"
-	MachineOpenClawServiceLaunchd = "launchd"
+	MachineOpenClawServiceSystemd       = "systemd"
+	MachineOpenClawServiceLaunchd       = "launchd"
+	MachineOpenClawServiceScheduledTask = "scheduled_task"
 )
 
 type MachineOpenClawInstall struct {
-	// Service is "systemd" (a systemd user unit on Linux) or "launchd" (the
-	// LaunchAgent ai.openclaw.gateway on macOS). With launchd, unit_found and
-	// unit_reason describe the LaunchAgent, and kill_mode, n_restarts and
-	// drop_in_count are never measured.
+	// Service is "systemd" (a systemd user unit on Linux), "launchd" (the
+	// LaunchAgent ai.openclaw.gateway on macOS) or "scheduled_task" (the
+	// Windows task \clawctl\openclaw-gateway). With launchd and
+	// scheduled_task, unit_found and unit_reason describe that job, and
+	// kill_mode, n_restarts and drop_in_count are never measured. TaskState
+	// is the Windows task's state (disabled, queued, ready or running), and
+	// null for the other services or a state Task Scheduler does not
+	// document.
 	Service                  string        `json:"service"`
+	TaskState                *string       `json:"task_state"`
 	UnitFound                bool          `json:"unit_found"`
 	UnitReason               *EvidenceText `json:"unit_reason"`
 	DropInCount              int           `json:"drop_in_count"`
@@ -804,11 +810,19 @@ func projectMachineOpenClawEvidence(dst *MachineOpenClawEvidence, src store.Mach
 	if src.Install != nil {
 		i := src.Install
 		service := MachineOpenClawServiceSystemd
-		if i.Service == model.OpenClawServiceLaunchd {
+		switch i.Service {
+		case model.OpenClawServiceLaunchd:
 			service = MachineOpenClawServiceLaunchd
+		case model.OpenClawServiceScheduledTask:
+			service = MachineOpenClawServiceScheduledTask
+		}
+		var taskState *string
+		if i.TaskState != "" {
+			state := i.TaskState
+			taskState = &state
 		}
 		dst.Install = &MachineOpenClawInstall{
-			Service:   service,
+			Service: service, TaskState: taskState,
 			UnitFound: i.UnitFound, DropInCount: i.DropInCount,
 			NRestarts: i.NRestarts, ActiveEnterAt: machineEvidenceUTCTimePtr(i.ActiveEnterAt),
 			NpmObserved: i.NpmObserved, RunningDirectoryObserved: i.RunningDirectoryObserved,
