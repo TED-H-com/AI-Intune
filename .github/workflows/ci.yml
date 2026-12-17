@@ -184,7 +184,9 @@ jobs:
   # macOS then installs again with the keyed installer that
   # Hub serves, as an operator does from the ticket page. Windows installs
   # again with install-agent-windows.ps1, over the logon task of earlier
-  # releases, and checks the scheduled task with Task Scheduler's own state.
+  # releases, and checks the scheduled task with Task Scheduler's own state;
+  # the Hub then installs, upgrades and fails to upgrade a stand-in OpenClaw
+  # in the gateway task that installer registered.
   acceptance-hub:
     name: acceptance Hub
     runs-on: ubuntu-latest
@@ -219,7 +221,8 @@ jobs:
     name: acceptance (${{ matrix.os }})
     needs: acceptance-hub
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    # Windows took about 10 minutes before the Hub's OpenClaw jobs joined it.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -297,13 +300,14 @@ jobs:
       # Registers \clawctl\openclaw-gateway like the installer, installs,
       # upgrades and rolls back a stand-in OpenClaw in it with the Agent's
       # executor, and unregisters it again before acceptance installs the
-      # Agent.
+      # Agent. It also stages a Node runtime release the way the Node runtime
+      # and AI CLI jobs do, which flushes its folders.
       - name: Windows OpenClaw gateway task executor
         if: matrix.os == 'windows'
         shell: pwsh
         env:
           CLAWCTL_WINDOWS_LIVE_TEST: "1"
-        run: go test -count=1 -v -run 'TestWindowsLiveOpenClawTaskExecutor' ./cmd/clawctl-agent
+        run: go test -count=1 -v -run 'TestWindowsLiveOpenClawTaskExecutor|TestWindowsLiveNodeRuntimeStage' ./cmd/clawctl-agent
 
       - name: Build the agent and run acceptance (Windows)
         if: matrix.os == 'windows'
@@ -314,11 +318,11 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\work" `
             wsl.exe -d Debian-13 --exec /root/acceptance/clawctl-hub --db /root/acceptance/state/clawctl.sqlite
 
-      - name: Install with install-agent-windows.ps1 and check the scheduled task (Windows)
+      - name: Install with install-agent-windows.ps1, check the scheduled task and install OpenClaw through the Hub (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          go run ./ops/acceptance --windows-installer --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\installer" `
+          go run ./ops/acceptance --windows-installer --openclaw-task --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\installer" `
             wsl.exe -d Debian-13 --exec /root/acceptance-installer/clawctl-hub --db /root/acceptance-installer/state/clawctl.sqlite
 
       - name: Upload Hub and agent logs

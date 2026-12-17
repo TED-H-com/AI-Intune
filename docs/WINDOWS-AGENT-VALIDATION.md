@@ -201,6 +201,19 @@ runner's account (without triggers), lays out a Node runtime from the runner's N
 stand-in OpenClaw, upgrade it, and refuse a release whose gateway never starts, after which the earlier release must
 serve again with its `gateway.cmd` unchanged. It removes the task before acceptance installs the Agent.
 
+The `--windows-installer` acceptance run then does the same through the Hub, as an operator would, with
+`--openclaw-task`. Once the Hub reads the installer's gateway task as the scheduled Agent sees it, the driver packs
+the runner's `node.exe` and `node_modules\npm` as a Node runtime release (`bin\node.exe` and
+`lib\node_modules\npm`) and three stand-in OpenClaw releases, copies them into the Hub's artifact store beside
+`--db` in WSL with the same `wsl.exe` and distribution, publishes their standard manifests from the operator API's
+preview, and assigns a profile three times. The first assignment must install the Node runtime and OpenClaw in
+`\clawctl\openclaw-gateway`, the second must upgrade OpenClaw, and the third names a release whose gateway never
+starts: that job must fail and leave the second release answering `/health`. After each job the Hub's OpenClaw read
+must name the release that serves, from AI-Intune's folder, on the packed Node. The Agent does not remove OpenClaw
+on Windows yet, so the run stops there. It refuses a runner where the gateway's port is taken, and once it has
+unregistered the tasks it ends the `node.exe` the gateway task started from AI-Intune's OpenClaw folder. The run
+prints an `openclaw:` line with the job IDs.
+
 ## Recovery when join enrolled the device but the scheduled task install failed
 
 First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed

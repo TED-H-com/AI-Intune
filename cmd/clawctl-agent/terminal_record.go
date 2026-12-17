@@ -189,12 +189,7 @@ func writeTerminalRecord(path string, ptys []terminalRecordEntry) error {
 	if err := os.Rename(tempPath, path); err != nil {
 		return err
 	}
-	directory, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = directory.Close() }()
-	return directory.Sync()
+	return syncDirectory(dir)
 }
 
 // terminalRecordStore opens the record once per process, under a lock that
