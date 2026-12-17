@@ -20,7 +20,8 @@ Requests last 15 minutes. Rejection or expiry exits without installing the
 agent; run the command again for a new code. If the Hub restarts after approval,
 ask the administrator to approve again while the request is valid. Temporary
 credential files are private and shredded on exit. The optional bundled
-`fleet-apply/install.sh` runs when present. Check `/readiness` after joining.
+`fleet-apply/install.sh` runs when present. Check `/readiness` after joining, or
+run `clawctl-hub machine readiness --machine <id>`.
 
 The longer manual bootstrap path follows.
 

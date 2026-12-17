@@ -434,7 +434,7 @@ domain service is in `internal/operator/`.
 | 329 | `GET /v1/operator/machines/{id}/oom-kills` | JSON | Read | `view`; recent typed OOM attribution; machine detail UI and MCP |
 | 330 | `GET /readiness` | HTML | Read | View; grouped Needs you / Fixing itself / Done, fleet defaults and next actions |
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults; key, revision and audit row on each |
-| 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP |
+| 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
 | 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
 | 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all; Idempotency-Key, reviewed preview digest and audit row on each |
@@ -1017,7 +1017,8 @@ is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-u
   profile installs reads Not assigned instead of Fail. Administrators configure
   access path, scoped sudoers drop-in, and user backup service. Linux agents report
   typed facts; older agents/other OSes remain unknown. Hub derives heartbeat age and
-  channel bindings. Read API: `GET /v1/operator/machines/{id}/readiness`.
+  channel bindings. Read API: `GET /v1/operator/machines/{id}/readiness`; CLI:
+  `clawctl-hub machine readiness --machine <id>`.
 
 ## Updates and profile task guidance
 

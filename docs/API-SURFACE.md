@@ -1417,6 +1417,8 @@ not authorization to perform privileged operations; see operator-playbook's Host
 readiness checklist for freshness and measurement limits.
 The operator client and MCP `machine_readiness` tool expose the same read (human
 network identity; no configuration writes). Unknown/missing CLI evidence is null.
+`clawctl-hub machine readiness --machine <id>` prints the same checklist in the
+page's sections (needs you, fixing itself, done), or with `--json` the same JSON.
 
 Readiness adds `display_name`, `effective_config`, counts `needs_you`, `auto`,
 `done`, and item `key`, `owner` (hub/you), `bucket` (done/auto/needs_you).
