@@ -423,6 +423,51 @@ func TestLaunchdUpgradeRollsBackWhenTheNewGatewayIsUnhealthy(t *testing.T) {
 	}
 }
 
+// A gateway that never answers and whose process never stays up: once health
+// has failed, the checks after it give up after their own short wait, so the
+// rollback is not held until the job's time limit.
+func TestLaunchdChecksAfterAFailedHealthDoNotHoldTheRollback(t *testing.T) {
+	f := newLaunchdFixture(t)
+	f.manageOld("18790")
+	f.healthy = func(args []string) bool { return len(args) > 1 && args[1] == f.index(macOldVer) }
+	f.argvOf = func(pid int, args []string) []string {
+		if len(args) > 1 && args[1] == f.index(testVersion) {
+			return nil // gone before it could be read, every time
+		}
+		return args
+	}
+	e := f.executor()
+	e.deps.sleep = sleepWithContext
+	e.deps.healthWait = 50 * time.Millisecond
+	e.deps.checksAfterFailedHealth = 50 * time.Millisecond
+	type result struct {
+		vs  []model.JobVerificationRequest
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		vs, err := e.Run(context.Background(), f.job())
+		done <- result{vs, err}
+	}()
+	var r result
+	select {
+	case r = <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the job was still running 20s after a 50ms health wait")
+	}
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	want := []string{"launchd_job=true", "health=false", "process_cmdline=false", "version=true", "rollback=true"}
+	if got := ruleIDs(r.vs); !reflect.DeepEqual(got, want) {
+		t.Fatalf("verifications=%v want %v\n%+v", got, want, r.vs)
+	}
+	if !strings.Contains(r.vs[1].StderrExcerpt, "did not answer within 50ms") ||
+		!strings.Contains(r.vs[2].StderrExcerpt, "timed out waiting for the gateway process") {
+		t.Fatalf("health=%+v process=%+v", r.vs[1], r.vs[2])
+	}
+}
+
 func TestLaunchdFailedFirstInstallLeavesNoLaunchAgent(t *testing.T) {
 	f := newLaunchdFixture(t)
 	f.healthy = func([]string) bool { return false }

@@ -45,6 +45,19 @@
 // the agent's job, requires the folder gone and the agent's next report to
 // read the package as already absent.
 //
+// With --openclaw-launchd (macOS, with --agent) the run then has the Hub put
+// OpenClaw on this Mac the way an operator would. The driver packs this
+// machine's Node and npm as a Node runtime release and three stand-in
+// OpenClaw releases into the Hub's artifact store beside --db, publishes
+// their standard catalog manifests from the operator API's preview, and
+// assigns a profile three times. The first assignment must install the Node
+// runtime and OpenClaw as AI-Intune's ai.openclaw.gateway LaunchAgent, the
+// second must upgrade OpenClaw, and the third names a release whose gateway
+// never starts: that job must fail and leave the second release answering
+// /health. After each job the Hub's OpenClaw read must name the release that
+// serves. The driver refuses a machine where the gateway job is loaded or
+// its port is taken, and unloads the job it installed when it finishes.
+//
 // Each run needs a new state directory and an empty work directory.
 package main
 
@@ -110,12 +123,16 @@ type evidence struct {
 	// Resources is the memory, load and boot id the Hub holds for the
 	// machine, checked against what this machine reports about itself.
 	Resources string
+	// OpenClaw is what installing OpenClaw through the Hub proved, with
+	// --openclaw-launchd.
+	OpenClaw string
 }
 
 type options struct {
 	agent            string
 	keyed            bool
 	windowsInstaller bool
+	openClaw         bool
 	work             string
 	hub              []string
 }
@@ -129,9 +146,10 @@ func main() {
 	flag.StringVar(&opts.agent, "agent", "", "clawctl-agent binary under test")
 	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")
 	flag.BoolVar(&opts.windowsInstaller, "windows-installer", false, "install --agent with install-agent-windows.ps1 and check the scheduled task (Windows)")
+	flag.BoolVar(&opts.openClaw, "openclaw-launchd", false, "after the other checks, have the Hub install, upgrade and fail to upgrade a stand-in OpenClaw as AI-Intune's LaunchAgent (macOS, with --agent)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer] | --keyed-installer) --work DIR -- HUB-COMMAND...")
+		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer | --openclaw-launchd] | --keyed-installer) --work DIR -- HUB-COMMAND...")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -148,6 +166,12 @@ func main() {
 	if opts.windowsInstaller && runtime.GOOS != "windows" {
 		fmt.Fprintln(os.Stderr, "--windows-installer runs install-agent-windows.ps1; run it on Windows")
 		os.Exit(2)
+	}
+	if opts.openClaw {
+		if err := openClawRunsHere(opts); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
 	}
 	platform := runtime.GOOS + "/" + runtime.GOARCH
 	ev, err := run(opts)
@@ -168,6 +192,9 @@ func main() {
 	if ev.NodeRemoval != "" {
 		lines = append(lines, "removal: "+ev.NodeRemoval)
 	}
+	if ev.OpenClaw != "" {
+		lines = append(lines, "openclaw: "+ev.OpenClaw)
+	}
 	for _, line := range lines {
 		fmt.Printf("acceptance %s: %s\n", platform, line)
 		annotate("notice", platform, line)
@@ -178,6 +205,20 @@ func run(opts options) (evidence, error) {
 	work, err := prepareWork(opts.work)
 	if err != nil {
 		return evidence{}, err
+	}
+	var artifacts string
+	if opts.openClaw {
+		db, err := hubDatabase(opts.hub)
+		if err != nil {
+			return evidence{}, err
+		}
+		artifacts = filepath.Join(filepath.Dir(db), "artifacts")
+		unload, err := claimOpenClawGateway()
+		if err != nil {
+			return evidence{}, err
+		}
+		// Unloaded after the Agent stops, so nothing loads it again.
+		defer unload()
 	}
 	port, err := freeLoopbackPort()
 	if err != nil {
@@ -284,6 +325,14 @@ func run(opts options) (evidence, error) {
 				step("agent", line)
 			}
 			return ev, fmt.Errorf("Node runtime removal: %w", err)
+		}
+	}
+	if opts.openClaw {
+		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, daemon); err != nil {
+			for _, line := range logTail(filepath.Join(work, "agent.log"), 25) {
+				step("agent", line)
+			}
+			return ev, fmt.Errorf("OpenClaw: %w", err)
 		}
 	}
 	return ev, nil

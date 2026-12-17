@@ -302,7 +302,7 @@ plan, and a queued job waits. An OpenClaw version published before Macs were sup
   arguments (`gateway --port 18789` on a first install), restarts the gateway if it exits, and logs to
   `~/Library/Logs/clawctl/openclaw-gateway.log`. Entries a person added to its `EnvironmentVariables`, such as a gateway
   token, are carried over and never logged; `CLAWCTL_MANAGED` and `PATH` are always AI-Intune's.
-- **Verify.** The gateway must answer `/health` on its port, `launchctl print` must show the job running from the
+- **Verify.** The gateway must answer `/health` on its port within three minutes, `launchctl print` must show the job running from the
   release, the process launchd names must be AI-Intune's Node running that `dist/index.js` (read through
   `kern.procargs2`), and the release must print the target version.
 - **Rollback.** If any check fails, the Agent boots the new gateway out, keeps its `openclaw.json` and database as
@@ -316,12 +316,31 @@ environment, and a release whose gateway never starts, which must be rolled back
 bytes and a healthy gateway. It removes the job when it ends and leaves a Mac alone that already has an
 `ai.openclaw.gateway` job.
 
+CI's plain macOS acceptance run (`go run ./ops/acceptance --agent build/clawctl-agent --openclaw-launchd ...`) then
+proves the whole path through the Hub, as an operator would drive it. After the removal checks, the driver packs the
+runner's own `node` and `npm` as a Node runtime release in the layout the Hub fetches from nodejs.org (the other five
+platforms carry placeholders the Agent never unpacks; a Node built as a shared library, as Homebrew's is, also carries the
+`lib/libnode*.dylib` it loads), and three stand-in OpenClaw releases, into the Hub's artifact
+store beside `--db`, with a `tarball_url` on `acceptance.invalid` so the record says where they came from. It publishes
+their standard manifests through the operator API's preview, then assigns a profile three times:
+
+1. OpenClaw `2026.12.1`: the Node runtime job and then the OpenClaw job must succeed, the Hub's OpenClaw read
+   (`GET /v1/operator/openclaw-installs`) must show that version running from AI-Intune's release on the runner's Node,
+   from a report received after the job ended, and the gateway must answer `/health` on port 18789.
+2. OpenClaw `2026.12.2`: the OpenClaw job must succeed and the same checks must name the new version.
+3. OpenClaw `2026.12.3`, whose gateway exits at once: the job must fail, the gateway must still answer `/health`,
+   and the Hub's next read must still name `2026.12.2`.
+
+The run prints an `openclaw:` line with the job IDs. It refuses a Mac where `ai.openclaw.gateway` is already loaded or
+port 18789 is taken, and unloads the job it installed when it finishes. The Linux and Windows legs do not run it.
+
 ## Real-machine profile acceptance
 
 On this checked-in Mac, preview a profile that contains only an exact Node runtime version,
 and check that the target is darwin and that the package version and artifact digest are pinned. After assignment, check the
-Node and npm run verification that the job reports. This still needs results from a real Mac. Packaging and cross-compiling on Linux
-are not real-machine acceptance.
+Node and npm run verification that the job reports. CI's macOS acceptance run above does this on a runner with the
+runner's own Node; a Mac with a Node release fetched from nodejs.org still needs a result from a real Mac. Packaging and
+cross-compiling on Linux are not real-machine acceptance.
 
 The full default library still follows the direction the operator locked: 4 CLIs plus BAT, with pinned versions. Pinokio is
 optional and is pinned only when a user chooses to assign it. This Node runtime acceptance does not mean the full

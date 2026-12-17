@@ -475,6 +475,8 @@ func launchdPlistContent(argv []string, env map[string]string, logPath string) [
 func (e openclawLaunchdExecutor) verify(ctx context.Context, nodePath, indexJS, version string, port int, note string) []model.JobVerificationRequest {
 	d := e.deps
 	health := d.health(ctx, port, "health")
+	ctx, cancel := d.afterHealth(ctx, health)
+	defer cancel()
 	jobCheck, pid := e.jobEvidence(ctx, indexJS, note)
 	process := e.processEvidence(ctx, nodePath, indexJS, pid)
 	stdout, stderr, versionErr := d.run(ctx, nodePath, indexJS, "--version")
