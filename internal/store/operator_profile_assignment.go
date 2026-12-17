@@ -587,16 +587,16 @@ func validateOperatorProfileAssignmentPrepared(q operatorProfileAssignmentQuerye
 	if len(plan.Packages) == 0 || len(plan.Packages) != len(prepared.Packages) {
 		return nil, "", ProfileAssignmentRejection(OperatorCodeProfileAssignmentPreviewStale)
 	}
-	// A Mac's OpenClaw job is held until its Agent says it runs OpenClaw as
-	// a LaunchAgent (jobDispatchAllowedTx); refuse the assignment instead of
+	// A Mac's or Windows device's OpenClaw job is held until its Agent can
+	// run it (jobDispatchAllowedTx); refuse the assignment instead of
 	// creating a job that would wait without saying why.
-	if snapshotTarget.OS == "darwin" && planInstallsOpenClaw(plan.Packages) {
-		ready, err := openClawLaunchdReadyTx(q, snapshot.MachineID)
+	if code := OpenClawUnconfirmedCode(snapshotTarget.OS); code != "" && planInstallsOpenClaw(plan.Packages) {
+		ready, err := openClawReadyTx(q, snapshot.MachineID, snapshotTarget.OS)
 		if err != nil {
-			return nil, "", fmt.Errorf("store: read OpenClaw LaunchAgent capability: %w", err)
+			return nil, "", fmt.Errorf("store: read whether the Agent can run OpenClaw: %w", err)
 		}
 		if !ready {
-			return nil, "", ProfileAssignmentRejection(OperatorCodeOpenClawLaunchdUnconfirmed)
+			return nil, "", ProfileAssignmentRejection(code)
 		}
 	}
 	resources := make(map[string]struct{}, len(plan.Packages))
@@ -832,6 +832,24 @@ func ProfileAssignmentRejection(code string) *OperatorRequestError {
 // not said it can install OpenClaw as a LaunchAgent.
 const openClawLaunchdUnconfirmedDetail = "This Mac's Agent has not said it can install OpenClaw as its LaunchAgent. Update the Agent, run it as the signed-in user, and wait for its next check-in."
 
+// openClawScheduledTaskUnconfirmedDetail refuses OpenClaw for a Windows device
+// whose Agent has not said it can install OpenClaw, or whose OpenClaw
+// measurement has not found the gateway task the Agent installer registers.
+const openClawScheduledTaskUnconfirmedDetail = "This Windows device's Agent has not said it can install OpenClaw, or the OpenClaw gateway task that the Agent installer registers was not found. Run install-agent-windows.ps1 again on the device and wait for its next check-in."
+
+// OpenClawUnconfirmedCode is the refusal for OpenClaw on a machine of this
+// system family whose Agent cannot run the OpenClaw job yet, and "" for a
+// system that needs nothing more than the job itself.
+func OpenClawUnconfirmedCode(family string) string {
+	switch family {
+	case "darwin":
+		return OperatorCodeOpenClawLaunchdUnconfirmed
+	case "windows":
+		return OperatorCodeOpenClawScheduledTaskUnconfirmed
+	}
+	return ""
+}
+
 func canonicalOperatorProfileAssignmentRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeProfileAssignmentInvalid:
@@ -848,6 +866,8 @@ func canonicalOperatorProfileAssignmentRejectionDetail(code string) (string, boo
 		return "The agent has no adapter or runnable package for this machine's platform, so no profile job can be created.", true
 	case OperatorCodeOpenClawLaunchdUnconfirmed:
 		return openClawLaunchdUnconfirmedDetail, true
+	case OperatorCodeOpenClawScheduledTaskUnconfirmed:
+		return openClawScheduledTaskUnconfirmedDetail, true
 	case OperatorCodeMachineProfileNotFound:
 		return "Profile version not found. Choose the profile again.", true
 	case OperatorCodeCatalogAdapterUnsupported:

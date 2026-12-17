@@ -84,6 +84,7 @@ evidence is a separate state.
 | `MACHINE_PLATFORM_UNSUPPORTED` | 409 | The catalog has no packages for this machine platform; select another machine. |
 | `MACHINE_PROFILE_NOT_FOUND` | 404 | The requested exact profile revision does not exist; select a published revision. |
 | `MACHINE_PROFILE_UNRESOLVABLE` | 400 | The published profile cannot resolve for the machine target. |
+| `OPENCLAW_SCHEDULED_TASK_UNCONFIRMED` | 409 | The profile installs OpenClaw on a Windows device whose latest check-in does not report `openclaw_scheduled_task_v1`, or whose latest measurement did not find the gateway task `\clawctl\openclaw-gateway` with the launcher the installer registered; run `install-agent-windows.ps1` again on the device and wait for its next check-in. |
 | `OPENCLAW_LAUNCHD_CAPABILITY_UNCONFIRMED` | 409 | The profile installs OpenClaw on a Mac whose latest check-in does not report `openclaw_launchd_v1`; update the Agent, run it as the signed-in user rather than root, and wait for its next check-in. |
 
 Rejected applies persist their specific code with the audit and idempotency
@@ -154,12 +155,12 @@ ledger write it hashes the complete content-addressed artifact and requires the
 sidecar name, exact version, SHA-256 and size to match the manifest. The typed
 adapter registry then requires an executable package, adapter version and
 platform contract. `hermes-agent/v1` admits its exact package for Linux amd64
-and arm64, `openclaw/v1` for Linux and macOS amd64 and arm64, and
-`node-runtime/v1` for Linux, macOS and Windows amd64 and arm64. Metadata-only
-runtime entries do not pass this execution gate. The standard OpenClaw manifest
-for a version published before macOS was added lists Linux only; preview and
-publish of that version keep the stored Linux-only manifest instead of reporting
-a conflict, so only versions published since then can be assigned to a Mac.
+and arm64, `openclaw/v1` and `node-runtime/v1` for Linux, macOS and Windows
+amd64 and arm64. Metadata-only runtime entries do not pass this execution gate.
+The standard OpenClaw manifest for a version published before macOS or Windows
+was added lists Linux only, or Linux and macOS; preview and publish of that
+version keep the stored manifest instead of reporting a conflict, so only
+versions published since then can be assigned to a Mac or a Windows PC.
 
 The manifest, global idempotency receipt and audit event commit in one SQLite
 transaction. A retry returns the original receipt without hashing the artifact

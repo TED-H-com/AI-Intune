@@ -1196,13 +1196,16 @@ func checkWindowsProductionExecutorsKeepNodeAndRejectLinuxOnlyKinds(t *testing.T
 	if _, ok := antigravity.(antigravityExecutor); !ok {
 		t.Fatalf("windows antigravity=%T", antigravity)
 	}
+	// OpenClaw runs on Windows in the gateway task the Agent installer
+	// registers.
+	if task, ok := openclaw.(openclawTaskExecutor); !ok || task.deps.now == nil {
+		t.Fatalf("windows openclaw=%T", openclaw)
+	}
 	jobs := map[string]model.JobResponse{
-		agentadapter.ExecutorKindOpenClaw: testJob("win-openclaw", 1, agentadapter.ExecutorKindOpenClaw, "sha256:abc"),
-		agentadapter.ExecutorKindHermes:   testJob("win-hermes", 1, agentadapter.ExecutorKindHermes, "sha256:abc"),
+		agentadapter.ExecutorKindHermes: testJob("win-hermes", 1, agentadapter.ExecutorKindHermes, "sha256:abc"),
 	}
 	executors := map[string]executor{
-		agentadapter.ExecutorKindOpenClaw: openclaw,
-		agentadapter.ExecutorKindHermes:   hermes,
+		agentadapter.ExecutorKindHermes: hermes,
 	}
 	wired := newKindExecutor(noopExecutor{}, deviceSyncExecutor{}, openclaw, nodeRuntime, hermes)
 	for kind, exec := range executors {

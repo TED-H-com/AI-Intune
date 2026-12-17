@@ -18,6 +18,11 @@ import (
 // Task Scheduler runs as \clawctl\openclaw-gateway (Windows).
 const OpenClawServiceScheduledTask = "scheduled_task"
 
+// OpenClawScheduledTaskCapability says a Windows device's Agent can install,
+// upgrade and roll back OpenClaw in the installer's task. An older Windows
+// Agent has no OpenClaw executor at all, so the Hub must not send it the job.
+const OpenClawScheduledTaskCapability = "openclaw_scheduled_task_v1"
+
 const (
 	// OpenClawWindowsTaskFolder and OpenClawWindowsTaskName name the task
 	// the installer registers, \clawctl\openclaw-gateway.

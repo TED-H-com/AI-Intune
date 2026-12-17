@@ -2666,3 +2666,59 @@ func TestPlanChannelDeploymentLeavesOutAMacThatReportsItsGateway(t *testing.T) {
 		t.Fatalf("impact=%d unknown=%d targets=%+v", plan.Impact, plan.UnknownNodes, plan.Targets)
 	}
 }
+
+// A Windows device reports its gateway task with a Node version, but it is
+// planned only when its Agent's latest check-in says
+// openclaw_scheduled_task_v1 and its latest measurement found the task the
+// Agent installer registers. An older Agent, an Agent whose installer
+// registered no task, and a task with another action stay out, as they were
+// before they reported an installation.
+func TestPlanChannelDeploymentWaitsForTheWindowsGatewayTask(t *testing.T) {
+	s := rolloutStore(t)
+	now := time.Date(2026, 12, 17, 3, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name           string
+		capable        bool
+		found, managed bool
+	}{
+		{"win-old", false, true, true},
+		{"win-no-task", true, false, false},
+		{"win-other-action", true, true, false},
+		{"win-ready", true, true, true},
+	} {
+		id := "machine-" + tc.name
+		if err := s.UpsertMachine(Machine{MachineID: id, DisplayName: tc.name, Expected: true, OS: "Windows 11 Pro"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RecordCheckin(id, model.Checkin{SentAt: now, AgentStartedAt: now, OpenClawScheduledTaskV1: tc.capable}, now); err != nil {
+			t.Fatal(err)
+		}
+		install := &model.OpenClawInstall{NodeVersion: "v24.15.0", RunningDirVersion: "2026.6.10",
+			Service: model.OpenClawServiceScheduledTask, UnitFound: tc.found, UnitManaged: tc.managed}
+		if err := s.RecordObservation(id, model.ObservationBatch{MeasuredAt: now, OpenClaw: model.OpenClaw{Install: install}}, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetMachineChannel(id, "canary"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan, _, err := s.PlanChannelDeployment("canary", ">=24.15.0 <25", 1, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]rollout.Target{}
+	for _, target := range plan.Targets {
+		got[target.DisplayName] = target
+	}
+	for _, name := range []string{"win-old", "win-no-task", "win-other-action"} {
+		if target := got[name]; target.ExcludedReason != rollout.ExcludedUnknownNode || target.BatchNo != 0 || target.CurrentVersion != "" {
+			t.Fatalf("%s is planned from its gateway task report: %+v", name, target)
+		}
+	}
+	if target := got["win-ready"]; target.ExcludedReason != "" || target.BatchNo == 0 || target.CurrentVersion != "2026.6.10" {
+		t.Fatalf("win-ready is not planned: %+v", target)
+	}
+	if plan.Impact != 1 || plan.UnknownNodes != 3 {
+		t.Fatalf("impact=%d unknown=%d targets=%+v", plan.Impact, plan.UnknownNodes, plan.Targets)
+	}
+}

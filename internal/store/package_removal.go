@@ -783,6 +783,16 @@ func openClawRunsOnManagedNode(q packageRemovalQueryer, machineID string) (strin
 	if oc.Install.Service == model.OpenClawServiceLaunchd && oc.Install.UnitFound && oc.Install.UnitManaged {
 		return agentadapter.ExecutorKindOpenClaw, nil
 	}
+	// On Windows the Agent installer registers \clawctl\openclaw-gateway on
+	// every device, and the launcher it runs only ever names AI-Intune's
+	// Node. As on Linux, that task alone does not need the Node: it counts
+	// while its gateway runs or the OpenClaw folder it starts exists.
+	if oc.Install.Service == model.OpenClawServiceScheduledTask {
+		if oc.Install.UnitFound && oc.Install.UnitManaged && (oc.Install.MainPID != 0 || oc.Install.RunningDirExists) {
+			return agentadapter.ExecutorKindOpenClaw, nil
+		}
+		return "", nil
+	}
 	root := managedRootSuffix(agentadapter.ExecutorKindNodeRuntime) + "/"
 	onManagedNode := strings.Contains(oc.Install.NodePath, root) || strings.Contains(oc.Install.ExecStart, root)
 	if onManagedNode && (oc.Install.MainPID != 0 || oc.Install.RunningDirExists) {

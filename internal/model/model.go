@@ -163,6 +163,12 @@ type Checkin struct {
 	// Omission means unsupported, so the Hub sends no OpenClaw job to a Mac
 	// whose Agent is older.
 	OpenClawLaunchdV1 bool `json:"openclaw_launchd_v1,omitempty"`
+	// OpenClawScheduledTaskV1 says this Windows process can install, upgrade
+	// and roll back OpenClaw in the task \clawctl\openclaw-gateway that the
+	// Agent installer registers. Omission means unsupported, so the Hub sends
+	// no OpenClaw job to a Windows device whose Agent is older; the Hub also
+	// waits until the device's OpenClaw measurement finds that task.
+	OpenClawScheduledTaskV1 bool `json:"openclaw_scheduled_task_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.

@@ -10,7 +10,10 @@ import (
 )
 
 func TestWindowsJobTypeGate(t *testing.T) {
-	for _, kind := range []string{"systemd", "apt", "disk-cleanup", "maintenance", "maintenance-disk-clean", "bat-server", "hermes-agent", "openclaw", "tailscale", "future-unknown-job"} {
+	// OpenClaw runs on Windows in the Agent installer's gateway task; the
+	// registry loop below covers it, and jobDispatchAllowedTx adds the
+	// readiness check (TestWindowsOpenClawJobWaitsForTheGatewayTask).
+	for _, kind := range []string{"systemd", "apt", "disk-cleanup", "maintenance", "maintenance-disk-clean", "bat-server", "hermes-agent", "tailscale", "future-unknown-job"} {
 		if windowsJobAllowed(`{"kind":"` + kind + `","target_os":"windows"}`) {
 			t.Errorf("Linux/unknown job accepted: %s", kind)
 		}
@@ -182,5 +185,86 @@ func TestMacOpenClawJobWaitsForTheLaunchdAgent(t *testing.T) {
 	}
 	if _, err := s.ClaimJob(linuxJob, "linux-1", deployTestNow, time.Minute); err != nil {
 		t.Fatalf("Linux OpenClaw job held: %v", err)
+	}
+}
+
+// TestWindowsOpenClawJobWaitsForTheGatewayTask holds a Windows device's
+// OpenClaw job at dispatch and claim until its latest check-in reports
+// openclaw_scheduled_task_v1 and its latest OpenClaw measurement found the
+// installer's gateway task, and holds it again when either goes. Before
+// either, the job does not dispatch at all: OpenClaw's spec names no
+// target_os, so it is not one Windows takes by default.
+func TestWindowsOpenClawJobWaitsForTheGatewayTask(t *testing.T) {
+	s := newDeployTestStore(t)
+	registerDeployMachine(t, s, "win-1")
+	if _, err := s.DB().Exec(`UPDATE machine_registry SET os='Windows 11 Pro' WHERE machine_id='win-1'`); err != nil {
+		t.Fatal(err)
+	}
+	desired, rev, err := s.CreateDesiredState("machine", "win-1", "app", "openclaw", `{}`, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.CreateJob("win-1", desired, rev, NewJob{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE desired_state SET spec='{"kind":"openclaw"}' WHERE desired_id=?`, desired); err != nil {
+		t.Fatal(err)
+	}
+	uptime := int64(60)
+	at := deployTestNow
+	checkin := func(capable bool) {
+		t.Helper()
+		at = at.Add(time.Minute)
+		if err := s.RecordCheckin("win-1", model.Checkin{
+			SchemaVersion: model.SchemaVersion, SentAt: at, AgentVersion: "test", BootID: "boot",
+			UptimeSeconds: &uptime, OpenClawScheduledTaskV1: capable,
+		}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	measure := func(install *model.OpenClawInstall) {
+		t.Helper()
+		at = at.Add(time.Minute)
+		if err := s.RecordObservation("win-1", model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+			OpenClaw: model.OpenClaw{Install: install}}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := func(name string) {
+		t.Helper()
+		if next, ok, err := s.NextJobForMachine("win-1"); err != nil || ok {
+			t.Fatalf("%s: next job %v %t %v, want none", name, next.JobID, ok, err)
+		}
+		if _, err := s.ClaimJob(job, "win-1", deployTestNow, time.Minute); !errors.Is(err, ErrJobNotFound) {
+			t.Fatalf("%s: claimed OpenClaw: %v", name, err)
+		}
+	}
+	task := func(found, managed bool) *model.OpenClawInstall {
+		return &model.OpenClawInstall{Service: model.OpenClawServiceScheduledTask, UnitFound: found, UnitManaged: managed}
+	}
+
+	held("no check-in")
+	checkin(false)
+	measure(task(true, true))
+	held("older Windows Agent")
+	checkin(true)
+	measure(nil)
+	held("no OpenClaw measurement")
+	measure(task(false, false))
+	held("no gateway task")
+	measure(task(true, false))
+	held("gateway task with another action")
+	measure(&model.OpenClawInstall{UnitFound: true, UnitManaged: true})
+	held("a systemd unit, not the Windows task")
+	measure(task(true, true))
+	if next, ok, err := s.NextJobForMachine("win-1"); err != nil || !ok || next.JobID != job {
+		t.Fatalf("ready Windows device: next job %v %t %v, want OpenClaw", next.JobID, ok, err)
+	}
+	checkin(false)
+	held("a later check-in without the capability")
+	checkin(true)
+	if _, err := s.ClaimJob(job, "win-1", deployTestNow, time.Minute); err != nil {
+		t.Fatalf("ready Windows device could not claim OpenClaw: %v", err)
 	}
 }

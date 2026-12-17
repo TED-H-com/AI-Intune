@@ -104,7 +104,7 @@ func TestPublishCatalogManifestRejectsUnsupportedTypedContractsBeforeArtifactRea
 		{name: "adapter version", mutate: func(m *appcatalog.Manifest) { m.Adapter.Version = 2 }},
 		{name: "package", mutate: func(m *appcatalog.Manifest) { m.ID = "another-app" }},
 		{name: "kind", mutate: func(m *appcatalog.Manifest) { m.Kind = appcatalog.KindRuntime }},
-		{name: "platform", mutate: func(m *appcatalog.Manifest) { m.Platforms = []appcatalog.Platform{{OS: "windows", Arch: "arm64"}} }},
+		{name: "platform", mutate: func(m *appcatalog.Manifest) { m.Platforms = []appcatalog.Platform{{OS: "freebsd", Arch: "arm64"}} }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			st := newDeploymentOperatorStore(t)

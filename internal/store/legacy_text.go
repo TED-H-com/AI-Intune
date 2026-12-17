@@ -146,7 +146,8 @@ var legacyText = map[string]string{
 	"The agent does not run jobs.":                     "agent 工作單執行未啟用",
 	profileReplacementRequiredDetail:                   "目前已有不同 profile；請使用 replacement workflow",
 	// Written in English from the start; it has no earlier form.
-	openClawLaunchdUnconfirmedDetail: openClawLaunchdUnconfirmedDetail,
+	openClawLaunchdUnconfirmedDetail:       openClawLaunchdUnconfirmedDetail,
+	openClawScheduledTaskUnconfirmedDetail: openClawScheduledTaskUnconfirmedDetail,
 
 	// Catalog manifest publication.
 	"The manifest, publisher or reason is invalid.":                                                    "manifest、publisher 或 reason 不合法",
