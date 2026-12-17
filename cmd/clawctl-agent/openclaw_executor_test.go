@@ -786,6 +786,37 @@ func TestReuseAndAlreadyRunningSkipNPMAndStopButStillVerify(t *testing.T) {
 	}
 }
 
+// A gateway that exits at once never answers; the check gives up after its
+// own wait instead of holding the gateway down for the job's whole budget.
+func TestHealthGivesUpAfterItsOwnWait(t *testing.T) {
+	d := execDeps{
+		httpGet: func(context.Context, string) (*http.Response, error) {
+			return nil, errors.New("connection refused")
+		},
+		sleep:      sleepWithContext,
+		now:        time.Now,
+		healthWait: 150 * time.Millisecond,
+	}
+	start := time.Now()
+	got := d.health(context.Background(), 18789, "health")
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("health waited %s, want about 150ms", elapsed)
+	}
+	if got.Passed || !strings.Contains(got.StderrExcerpt, "the gateway did not answer within 150ms") ||
+		!strings.Contains(got.StdoutExcerpt, "connection refused") {
+		t.Fatalf("health = %+v, want a failure that names the wait and the last error", got)
+	}
+
+	// A job budget that runs out first keeps its own reason.
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	d.healthWait = time.Minute
+	got = d.health(ctx, 18789, "health")
+	if got.Passed || !strings.Contains(got.StderrExcerpt, context.DeadlineExceeded.Error()) {
+		t.Fatalf("health under a shorter job budget = %+v, want the budget's own reason", got)
+	}
+}
+
 func TestExecutorContextCancellationReachesNPMAndHealth(t *testing.T) {
 	f := newExecFixture(t)
 	deps := f.deps()

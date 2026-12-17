@@ -391,7 +391,12 @@ func (c *hubClient) removeNodeRuntime(machineID, root, startup string, agent *pr
 
 // waitJob reads the job until it reaches a terminal state.
 func (c *hubClient) waitJob(jobID string, agent *process) (string, error) {
-	deadline := time.Now().Add(jobLimit)
+	return c.waitJobWithin(jobID, agent, jobLimit)
+}
+
+// waitJobWithin is waitJob with its own time limit.
+func (c *hubClient) waitJobWithin(jobID string, agent *process, limit time.Duration) (string, error) {
+	deadline := time.Now().Add(limit)
 	state := "unknown"
 	for time.Now().Before(deadline) {
 		if agent != nil {
@@ -421,7 +426,7 @@ func (c *hubClient) waitJob(jobID string, agent *process) (string, error) {
 		}
 		time.Sleep(2 * time.Second)
 	}
-	return "", fmt.Errorf("job %s did not finish within %s: last state %s", jobID, jobLimit, state)
+	return "", fmt.Errorf("job %s did not finish within %s: last state %s", jobID, limit, state)
 }
 
 // jobEvidence is the part of a job's evidence that says why it did not

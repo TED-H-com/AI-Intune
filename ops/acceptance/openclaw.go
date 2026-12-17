@@ -48,6 +48,10 @@ const (
 	// a job. The Agent measures again as soon as the Hub confirms a job's
 	// end, after any measurement already under way.
 	openClawReportLimit = 2 * time.Minute
+	// openClawJobLimit bounds an OpenClaw job. A release whose gateway never
+	// answers is rolled back after the Agent's three-minute health wait, so
+	// the job needs that wait, the rollback and a poll on top.
+	openClawJobLimit = 6 * time.Minute
 	// acceptanceTarballHost marks the artifacts this run writes as its own;
 	// .invalid never resolves, so nothing can mistake them for a download.
 	acceptanceTarballHost = "https://acceptance.invalid/"
@@ -572,7 +576,11 @@ func (c *hubClient) runAssignment(machineID string, revision int64, agent *proce
 		}
 		jobs[p.PackageID] = p.JobID
 		step("job", fmt.Sprintf("%s %s: job %s", p.PackageID, p.PackageVersion, p.JobID))
-		state, err := c.waitJob(p.JobID, agent)
+		limit := jobLimit
+		if p.PackageID == "openclaw" {
+			limit = openClawJobLimit
+		}
+		state, err := c.waitJobWithin(p.JobID, agent, limit)
 		if err != nil {
 			return jobs, "", "", err
 		}

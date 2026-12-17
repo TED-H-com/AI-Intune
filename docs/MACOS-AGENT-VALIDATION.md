@@ -302,7 +302,7 @@ plan, and a queued job waits. An OpenClaw version published before Macs were sup
   arguments (`gateway --port 18789` on a first install), restarts the gateway if it exits, and logs to
   `~/Library/Logs/clawctl/openclaw-gateway.log`. Entries a person added to its `EnvironmentVariables`, such as a gateway
   token, are carried over and never logged; `CLAWCTL_MANAGED` and `PATH` are always AI-Intune's.
-- **Verify.** The gateway must answer `/health` on its port, `launchctl print` must show the job running from the
+- **Verify.** The gateway must answer `/health` on its port within three minutes, `launchctl print` must show the job running from the
   release, the process launchd names must be AI-Intune's Node running that `dist/index.js` (read through
   `kern.procargs2`), and the release must print the target version.
 - **Rollback.** If any check fails, the Agent boots the new gateway out, keeps its `openclaw.json` and database as

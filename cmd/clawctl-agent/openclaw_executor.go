@@ -64,6 +64,9 @@ type execDeps struct {
 	token              string
 	now                func() time.Time
 	sleep              func(context.Context, time.Duration) error
+	// healthWait bounds one wait for the gateway to answer on /health;
+	// zero means openClawHealthWait.
+	healthWait time.Duration
 	// plainNPM runs npm as the Agent's own child instead of in a systemd
 	// scope. macOS has no systemd-run, and the Agent's LaunchAgent sets no
 	// memory limit for npm to inherit (ops/clawctl-agent.plist).
@@ -1060,7 +1063,20 @@ func systemdForkPlaceholder(cmdline string) bool {
 	return s == "" || (strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")"))
 }
 
+// openClawHealthWait bounds how long a check waits for the gateway to answer
+// on /health. A release that has not answered by then is taken as broken and
+// rolled back, rather than leaving the gateway down for the job's whole time
+// limit; a gateway that exits at once never answers.
+const openClawHealthWait = 3 * time.Minute
+
 func (d execDeps) health(ctx context.Context, port int, rule string) model.JobVerificationRequest {
+	wait := d.healthWait
+	if wait <= 0 {
+		wait = openClawHealthWait
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
 	rawURL := fmt.Sprintf("http://127.0.0.1:%d/health", port)
 	last := "no response received yet"
 	for {
@@ -1083,11 +1099,17 @@ func (d execDeps) health(ctx context.Context, port int, rule string) model.JobVe
 			} else {
 				last = fmt.Sprintf("HTTP %d; body=%s", resp.StatusCode, last)
 			}
-		} else {
+		} else if ctx.Err() == nil {
+			// A request cut short by the wait itself says nothing about the
+			// gateway; keep the answer before it.
 			last = err.Error()
 		}
 		if err := d.sleep(ctx, 2*time.Second); err != nil {
-			return d.verification(rule, "GET "+rawURL, excerpt(last, maxExecOutput), err.Error(), 1, false)
+			reason := err.Error()
+			if parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				reason = fmt.Sprintf("the gateway did not answer within %s", wait)
+			}
+			return d.verification(rule, "GET "+rawURL, excerpt(last, maxExecOutput), reason, 1, false)
 		}
 	}
 }
