@@ -6897,6 +6897,9 @@
               }
             ]
           },
+          "service": {
+            "type": "string"
+          },
           "unit_found": {
             "type": "boolean"
           },
@@ -6912,6 +6915,7 @@
           }
         },
         "required": [
+          "service",
           "unit_found",
           "unit_reason",
           "drop_in_count",

@@ -3089,8 +3089,36 @@ func TestMachinePageShowsOpenClawInstallFacts(t *testing.T) {
 				b.OpenClaw.GatewayVersion = "2026.6.6"
 				b.OpenClaw.CLIVersion = "2026.6.6"
 			},
-			want:    []string{"安裝與執行", "v24.15.0", "11.12.1", "current 連結：有", "8.0 GiB"},
-			notWant: []string{"/usr/bin/node", "/usr/bin/npm", "releases/2026.6.6", "4242", "Agent 版本太舊", "Agent 不能寫 gateway 目前使用的目錄", "單元與跑著的處理程序指向不同份", "PATH 上的 openclaw 是"},
+			want:    []string{"安裝與執行", "單元檔", "KillMode", "重啟計數", "已從單元解析", "與單元指向同一份", "v24.15.0", "11.12.1", "current 連結：有", "8.0 GiB"},
+			notWant: []string{"/usr/bin/node", "/usr/bin/npm", "releases/2026.6.6", "4242", "Agent 版本太舊", "Agent 不能寫 gateway 目前使用的目錄", "單元與跑著的處理程序指向不同份", "PATH 上的 openclaw 是", "LaunchAgent"},
+		},
+		{
+			// A Mac: the gateway runs as the LaunchAgent ai.openclaw.gateway, so
+			// the page names the LaunchAgent and leaves out systemd-only rows.
+			name: "macOS LaunchAgent",
+			mutate: func(b *model.ObservationBatch) {
+				b.OpenClaw.Install = baseInstall()
+				b.OpenClaw.Install.Service = model.OpenClawServiceLaunchd
+				b.OpenClaw.Install.UnitPath = "/Users/example-user/Library/LaunchAgents/ai.openclaw.gateway.plist"
+				b.OpenClaw.Install.DropInPaths, b.OpenClaw.Install.KillMode, b.OpenClaw.Install.NRestarts = nil, "", nil
+				b.OpenClaw.GatewayVersion = "2026.6.6"
+				b.OpenClaw.CLIVersion = "2026.6.6"
+			},
+			want:    []string{"LaunchAgent（launchd 工作）", "已從 LaunchAgent 解析", "與 LaunchAgent 指向同一份", "v24.15.0"},
+			notWant: []string{"單元檔", "KillMode", "重啟計數", "已從單元解析", "與單元指向同一份", "/Users/example-user"},
+		},
+		{
+			name: "macOS LaunchAgent 與處理程序不一致",
+			mutate: func(b *model.ObservationBatch) {
+				b.OpenClaw.Install = baseInstall()
+				b.OpenClaw.Install.Service = model.OpenClawServiceLaunchd
+				b.OpenClaw.Install.DropInPaths, b.OpenClaw.Install.KillMode, b.OpenClaw.Install.NRestarts = nil, "", nil
+				b.OpenClaw.Install.ProcessIndexJS = "/old/openclaw/dist/index.js"
+				b.OpenClaw.Install.ProcessMatchesUnit = boolp(false)
+				b.OpenClaw.GatewayVersion = "2026.6.6"
+			},
+			want:    []string{"與 LaunchAgent 指向不同份", "LaunchAgent 與處理程序指向不同安裝"},
+			notWant: []string{"單元與處理程序指向不同安裝", "/old/openclaw"},
 		},
 		{
 			name:    "沒有 Install",

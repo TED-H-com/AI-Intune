@@ -108,6 +108,26 @@ func IsManagedOpenClawUnit(body []byte) bool {
 	return false
 }
 
+// OpenClawLaunchdLabel is the launchd label of the OpenClaw gateway on macOS.
+// It is upstream's own label, so a Mac runs one gateway per user whether
+// upstream's installer or AI-Intune wrote the job, as Linux shares the unit
+// name openclaw-gateway.service.
+const OpenClawLaunchdLabel = "ai.openclaw.gateway"
+
+// OpenClawLaunchdMarkerKey and OpenClawLaunchdMarker mark the LaunchAgent
+// plist AI-Intune writes: EnvironmentVariables.CLAWCTL_MANAGED = openclaw-v1.
+// launchd plists have no comment the Agent can read reliably, so the marker
+// is an environment entry, the macOS counterpart of OpenClawManagedUnitHeader.
+const (
+	OpenClawLaunchdMarkerKey = "CLAWCTL_MANAGED"
+	OpenClawLaunchdMarker    = "openclaw-v1"
+)
+
+// OpenClawServiceLaunchd is OpenClawInstall.Service for a gateway that
+// launchd runs as a LaunchAgent (macOS). An empty Service is a systemd user
+// unit (Linux, and every Agent that predates the field).
+const OpenClawServiceLaunchd = "launchd"
+
 // OpenClawReleaseDropIn is the drop-in the OpenClaw job writes next to
 // openclaw-gateway.service, in ~/.config/systemd/user, to start AI-Intune's
 // release instead of the unit's own ExecStart. "zz-" sorts it after every
