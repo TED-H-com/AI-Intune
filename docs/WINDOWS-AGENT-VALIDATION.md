@@ -109,6 +109,31 @@ for that disk warning and nothing else, while the driver's own reading of the sa
 then prints an `acceptance: disk` line with the Hub's warning and the driver's reading. A low or critical disk, or any
 other finding that degrades the machine, still fails the run.
 
+## OpenClaw gateway task
+
+The installer also registers a second scheduled task, `\clawctl\openclaw-gateway`, for the same account. It is
+disabled and its action only runs `cmd.exe /d /c exit 1`, so it starts nothing until the Agent installs OpenClaw on
+this machine. It signs in with S4U at least privilege, like the Agent's task, and has a boot trigger and a sign-in
+trigger for that account. Its security descriptor gives SYSTEM and Administrators full control and gives the account
+read, write and run rights, so the Agent, which runs with the account's filtered token, can change its action, enable
+it, run it, end it and disable it. A reinstall or upgrade leaves an existing gateway task as it is, because the Agent
+may have set it up to run OpenClaw.
+
+To check it on a machine:
+`(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName openclaw-gateway).Principal.LogonType` is `S4U` and its State
+is `Disabled` until OpenClaw is installed.
+
+The `--windows-installer` acceptance run in CI proves those rights on a real Windows runner. After the first install,
+the driver reads the gateway task and checks it is disabled, runs the placeholder action, belongs to the Agent's
+account and grants the account read, write and run. It then starts a probe as a scheduled task of the Agent's
+account in session 0 with S4U at least privilege, the way the Agent runs. The probe reads the gateway task, points
+its action at a stand-in that only waits, enables it, starts it, waits for the stand-in to run in session 0 as the
+account, ends it, waits for the stand-in to exit and disables it again. Each step tries the ScheduledTasks cmdlets
+first and the Task Scheduler COM interface second, and the run prints one `oc-task:` line for each, with the method
+that worked. The same probe is run against a control task registered from the same template but without the
+installer's security descriptor; its result is printed for comparison only. The driver then reads the gateway task
+again and checks the probe's change stuck, and after the upgrade checks the reinstall kept it.
+
 ## Recovery when join enrolled the device but the scheduled task install failed
 
 First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed

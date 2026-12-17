@@ -224,6 +224,67 @@ $ConfigDir = Join-Path $env:APPDATA 'clawctl'
 $ConfigFile = Join-Path $ConfigDir 'agent.json'
 $TaskName = 'clawctl-agent'
 $TaskPath = '\clawctl\'
+$GatewayTaskName = 'openclaw-gateway'
+
+# AI-Intune installs OpenClaw later, through a Hub job the agent runs without
+# elevation, where it cannot register a task of its own. So the installer
+# registers the gateway's task now, disabled, for the same user, and grants
+# that user read, write and run on it in the task's own security descriptor.
+# The agent later sets its action, enables, runs and ends it. Until then the
+# action only exits with an error. Task Scheduler takes this .NET string as
+# UTF-16.
+$GatewayTaskTemplate = @'
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>OpenClaw gateway managed by AI-Intune. Disabled until AI-Intune installs OpenClaw on this machine.</Description>
+    <URI>\clawctl\openclaw-gateway</URI>
+    <SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFWFX;;;@@CLAWCTL_AGENT_USER_SID@@)</SecurityDescriptor>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+      <Delay>PT30S</Delay>
+    </BootTrigger>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <Delay>PT30S</Delay>
+      <UserId>@@CLAWCTL_AGENT_USER_SID@@</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>@@CLAWCTL_AGENT_USER_SID@@</UserId>
+      <LogonType>S4U</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>false</Enabled>
+    <Hidden>true</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\cmd.exe</Command>
+      <Arguments>/d /c exit 1</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+'@
 
 function New-ManagedDirectory([string]$Path) {
   if (Test-Path -LiteralPath $Path) {
@@ -327,6 +388,21 @@ try {
 } catch {
   Fail "Scheduled task registration failed: $($_.Exception.Message)"
 }
+
+$Step = 'OpenClaw gateway task'
+# An existing gateway task is the agent's: it may run OpenClaw, so a
+# reinstall leaves it as it is.
+if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {
+  $GatewayTaskXml = $GatewayTaskTemplate.Replace('@@CLAWCTL_AGENT_USER_SID@@', (XmlEscape $identity.User.Value))
+  if ($GatewayTaskXml.Contains('@@')) { Fail "OpenClaw gateway task XML contains an unresolved placeholder" }
+  try {
+    Register-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -Xml $GatewayTaskXml -ErrorAction Stop | Out-Null
+  } catch {
+    Fail "OpenClaw gateway task registration failed: $($_.Exception.Message)"
+  }
+}
+
+$Step = 'scheduled task start'
 $ServiceStartedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
 Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath
 

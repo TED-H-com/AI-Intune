@@ -262,3 +262,77 @@ func TestWindowsInstallerReplacesLegacyTaskAndPersistsProxy(t *testing.T) {
 		}
 	}
 }
+
+// The agent runs without elevation and cannot register the OpenClaw gateway's
+// task itself, so the installer registers it disabled for the same user and
+// grants that user read, write and run on it, and no more. A reinstall keeps
+// the task the agent may have changed.
+func TestWindowsInstallerRegistersTheOpenClawGatewayTaskForTheAgent(t *testing.T) {
+	installer := readOpsFile(t, "install-agent-windows.ps1")
+	m := regexp.MustCompile(`(?s)\$GatewayTaskTemplate = @'\n(.*?)\n'@`).FindStringSubmatch(installer)
+	if m == nil {
+		t.Fatal("installer has no $GatewayTaskTemplate here-string")
+	}
+	template := m[1]
+	if !strings.HasPrefix(template, `<?xml version="1.0" encoding="UTF-16"?>`) {
+		t.Error("the gateway task string goes to Task Scheduler as UTF-16 and must say so")
+	}
+	if tokens := regexpSet(regexp.MustCompile(`@@[A-Z0-9_]+@@`), template, 0); len(tokens) != 1 || !tokens["@@CLAWCTL_AGENT_USER_SID@@"] {
+		t.Errorf("gateway task placeholders = %v, want only the user SID", tokens)
+	}
+	var task struct {
+		URI      string `xml:"RegistrationInfo>URI"`
+		SD       string `xml:"RegistrationInfo>SecurityDescriptor"`
+		Triggers struct {
+			Boot  []struct{ Enabled bool } `xml:"BootTrigger"`
+			Logon []struct {
+				Enabled bool
+				UserID  string `xml:"UserId"`
+			} `xml:"LogonTrigger"`
+			Time []struct{} `xml:"TimeTrigger"`
+		}
+		Principal struct {
+			UserID    string `xml:"UserId"`
+			LogonType string
+			RunLevel  string
+		} `xml:"Principals>Principal"`
+		Settings struct {
+			Enabled                 bool
+			MultipleInstancesPolicy string
+			ExecutionTimeLimit      string
+		}
+	}
+	decoder := xml.NewDecoder(strings.NewReader(template))
+	decoder.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
+	if err := decoder.Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	const user = "@@CLAWCTL_AGENT_USER_SID@@"
+	name := regexp.MustCompile(`(?m)^\$GatewayTaskName = '([^']+)'`).FindStringSubmatch(installer)
+	if name == nil || task.URI != `\clawctl\`+name[1] {
+		t.Errorf("task URI %q does not match $GatewayTaskName %v under $TaskPath", task.URI, name)
+	}
+	if task.Principal.UserID != user || task.Principal.LogonType != "S4U" || task.Principal.RunLevel != "LeastPrivilege" {
+		t.Errorf("principal = %+v, want the installing user with S4U and least privilege, as the agent runs", task.Principal)
+	}
+	if task.Settings.Enabled || task.Settings.MultipleInstancesPolicy != "IgnoreNew" || task.Settings.ExecutionTimeLimit != "PT0S" {
+		t.Errorf("settings = %+v, want disabled, one instance, no time limit", task.Settings)
+	}
+	if len(task.Triggers.Boot) != 1 || !task.Triggers.Boot[0].Enabled || len(task.Triggers.Logon) != 1 ||
+		!task.Triggers.Logon[0].Enabled || task.Triggers.Logon[0].UserID != user || len(task.Triggers.Time) != 0 {
+		t.Errorf("triggers = %+v, want boot and the user's logon", task.Triggers)
+	}
+	if task.SD != "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFWFX;;;"+user+")" {
+		t.Errorf("security descriptor = %q, want full control for SYSTEM and Administrators and read, write and run for the user", task.SD)
+	}
+
+	guard := strings.Index(installer, "if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {")
+	register := strings.Index(installer, "Register-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -Xml $GatewayTaskXml -ErrorAction Stop")
+	agent := strings.Index(installer, "\n  Register-ScheduledTask -TaskName $TaskName")
+	if guard < 0 || register <= guard || agent < 0 || guard <= agent {
+		t.Error("installer must register the gateway task, after the agent's, only when it is absent")
+	}
+	if strings.Contains(installer, "-Xml $GatewayTaskXml -Force") {
+		t.Error("gateway task registration must not replace a task the agent may have changed")
+	}
+}
