@@ -141,8 +141,7 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		gap: "no clawctl-hub command reads host readiness yet; automation uses the operator API"},
 	"GET /v1/operator/host-profile": {console: []string{"GET /machines/host-profile"},
 		gap: "no clawctl-hub command reads the host setup profile yet; automation uses the operator API"},
-	"GET /v1/operator/joins": {console: []string{"GET /machines/join"},
-		gap: "no clawctl-hub command lists join requests yet; automation uses clawctl-operator"},
+	"GET /v1/operator/joins": {console: []string{"GET /machines/join"}, cli: []string{"joins"}},
 
 	// Jobs and supervision
 	"GET /v1/operator/jobs":                  {console: []string{"GET /jobs"}, cli: []string{"job", "list"}},
@@ -440,6 +439,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runTicketsCommand, argv[1:], nil
 	case "tailnet":
 		return runTailnetCommand, argv[1:], nil
+	case "joins":
+		return runJoinsCommand, argv[1:], nil
 	case "prune":
 		return runPruneCommand, argv[1:], nil
 	case "restore-drill":

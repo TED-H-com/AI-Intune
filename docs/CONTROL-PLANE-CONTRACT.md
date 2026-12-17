@@ -1308,7 +1308,8 @@ all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` prints the same list in the page's
+columns, or with `--json` the same document. There is no MCP join write tool.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five

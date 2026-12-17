@@ -1,0 +1,161 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
+)
+
+// joinsCLIServer serves the Hub's whole HTTP handler, operator API and
+// console together, so the command reads the Waiting to join page's own
+// route as a View operator.
+func joinsCLIServer(t *testing.T, f jobsFixture, paths *[]string) (string, machineCommandDeps) {
+	t.Helper()
+	ui, err := web.New(f.store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newHubHTTPHandler(&hub{store: f.store, artifactsDir: f.artifactsDir}, ui, &boundaryAuthorizer{allow: true}, testOperatorAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*paths = append(*paths, r.Method+" "+r.URL.RequestURI())
+		r.Host = testOperatorAuthority
+		r.RemoteAddr = boundaryPrincipal(operatorauth.View).SourceAddr + ":1234"
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return machineHTTPTestDeps(t, server)
+}
+
+func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
+	f := observedOperatorFixture(t)
+	now := time.Now().UTC()
+	for i, j := range []store.JoinRequest{
+		{Code: "AB12-CD34", Hostname: "lab-gpu-01", OS: "linux", Arch: "amd64", User: "ops", ClientIP: "100.64.0.21"},
+		{Code: "EF56-GH78", Hostname: "studio-mac", OS: "darwin", Arch: "arm64", User: "ana", ClientIP: "100.64.0.22"},
+	} {
+		j.CreatedAt = now.Add(time.Duration(i) * time.Second)
+		j.ExpiresAt = now.Add(10 * time.Minute)
+		if err := f.store.StartJoin(j, []byte(strings.Repeat(string(rune('a'+i)), 32))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An approval whose installer ticket this Hub no longer holds reads as
+	// expired, on the console and here alike.
+	if err := f.store.TransitionJoin("EF56-GH78", "pending", "approved", nil); err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	base, deps := joinsCLIServer(t, f, &paths)
+
+	var out, errOut bytes.Buffer
+	if err := runJoinsCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps, func() time.Time { return now.Add(time.Second) }); err != nil {
+		t.Fatalf("joins: %v; stderr=%s", err, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"HTTP operator API. 2 devices are waiting to join.",
+		"CODE", "NAME IF APPROVED",
+		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`, "Waiting for approval",
+		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired; approve it again",
+		"in 10 min",
+		"Match the code shown on each new device before you approve it.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Index(text, `"AB12-CD34"`) > strings.Index(text, `"EF56-GH78"`) {
+		t.Errorf("devices are not in the order they asked to join:\n%s", text)
+	}
+	if len(paths) != 1 || paths[0] != "GET /v1/operator/joins" {
+		t.Fatalf("requests=%v, want one GET /v1/operator/joins", paths)
+	}
+
+	out.Reset()
+	if err := runJoinsCommandWithDeps(t.Context(), []string{"--hub-url", base, "--json"}, &out, &errOut, deps, time.Now); err != nil {
+		t.Fatalf("joins --json: %v; stderr=%s", err, errOut.String())
+	}
+	var doc operator.JoinRequestsResult
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatalf("JSON output %q: %v", out.String(), err)
+	}
+	if len(doc.Requests) != 2 || doc.Requests[0].Code != "AB12-CD34" || doc.Requests[1].State != "approval_expired" || doc.Requests[0].Digest == "" {
+		t.Fatalf("JSON requests=%+v", doc.Requests)
+	}
+}
+
+func TestJoinsCLISaysWhenNoDeviceIsWaiting(t *testing.T) {
+	f := observedOperatorFixture(t)
+	var paths []string
+	base, deps := joinsCLIServer(t, f, &paths)
+	var out, errOut bytes.Buffer
+	if err := runJoinsCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps, time.Now); err != nil {
+		t.Fatalf("joins: %v; stderr=%s", err, errOut.String())
+	}
+	if got, want := out.String(), "HTTP operator API. No devices are waiting to join.\n"; got != want {
+		t.Fatalf("output=%q, want %q", got, want)
+	}
+	out.Reset()
+	if err := runJoinsCommandWithDeps(t.Context(), []string{"--hub-url", base, "--json"}, &out, &errOut, deps, time.Now); err != nil {
+		t.Fatalf("joins --json: %v; stderr=%s", err, errOut.String())
+	}
+	if got := strings.TrimSpace(out.String()); got != `{"requests":[]}` && !strings.Contains(got, `"requests": []`) {
+		t.Fatalf("JSON output=%q, want an empty requests list", got)
+	}
+}
+
+func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	var out bytes.Buffer
+	err := writeJoins(&out, []store.JoinRequest{
+		{Code: "ZZ99-YY88", Hostname: "evil\x1b]8;;x\x07host", OS: "linux", Arch: "arm64", User: "u", ClientIP: "10.0.0.9", State: "approval_expired", ExpiresAt: now.Add(30 * time.Second)},
+		{Code: "QQ11-RR22", Hostname: "old", OS: "linux", Arch: "amd64", State: "pending", ExpiresAt: now.Add(-time.Second)},
+		{Code: "PP33-SS44", Hostname: "new", OS: "windows", Arch: "amd64", State: "approved", ExpiresAt: now.Add(5 * time.Minute)},
+		{Code: "TT55-UU66", Hostname: "odd", OS: "linux", Arch: "amd64", State: "rejected\x1b[2J"},
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if strings.ContainsAny(text, "\x1b\x07") {
+		t.Fatalf("terminal escape reached the output: %q", text)
+	}
+	for _, want := range []string{
+		"Approval expired; approve it again",
+		"Approved; waiting for the device to download its installer",
+		"in 1 min",
+		"in 6 min",
+		"expired",
+		`\x1b`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q:\n%s", want, text)
+		}
+	}
+	if !strings.HasPrefix(text, "HTTP operator API. 4 devices are waiting to join.\n") {
+		t.Errorf("count line: %q", text)
+	}
+	if got := joinsCountText(1); got != "1 device is waiting to join" {
+		t.Errorf("one device reads %q", got)
+	}
+}
+
+func TestJoinsCLIRejectsArguments(t *testing.T) {
+	var out, errOut bytes.Buffer
+	err := runJoinsCommandWithDeps(t.Context(), []string{"approve"}, &out, &errOut, machineCommandDeps{}, time.Now)
+	if err == nil || !strings.Contains(err.Error(), "positional arguments are not accepted") {
+		t.Fatalf("err=%v", err)
+	}
+}
