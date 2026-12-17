@@ -3,13 +3,21 @@
 
 <div class="page-heading section-anchor" id="deployment-overview" tabindex="-1">
   <div>
-    <h1>{{.Locale.T "deployment.heading"}} <span class="mono">{{$v.DeploymentID}}</span></h1>
+    <h1>{{.Locale.T "deployment.heading"}} <span class="mono">{{$v.DeploymentID}}</span>{{if $d.Expedite}} <span class="expedited-badge">{{.Locale.T "deployment.expedited.badge"}}</span>{{end}}</h1>
     <p>{{$v.Channel}} · {{with $d.Version}}{{.}}{{else}}{{$.Locale.T "deployment.unknown"}}{{end}} · {{.Locale.T "deployment.revisions" $v.DesiredRevision $v.ControlRevision $v.Attempt}}</p>
   </div>
   <div class="command-bar" aria-label="{{.Locale.T "deployment.evidence"}}">
     <a class="button secondary" href="{{$d.JobsURL}}">{{.Locale.T "deployment.all_jobs"}}</a>
   </div>
 </div>
+
+{{with $d.Expedite}}<div class="panel" id="stable-wait-skipped">
+  <h2>{{$.Locale.T "deployment.expedited.heading"}}</h2>
+  <p>{{$.Locale.T "deployment.expedited.by" .ApprovedBy .SkippedDays .ApprovedAt}} <a class="mono" href="/deployments/{{.CanaryDeploymentID}}">{{.CanaryDeploymentID}}</a></p>
+  <p>{{$.Locale.T "deployment.expedited.until" .SkippedUntil}}</p>
+  <p class="small">{{$.Locale.T "deployment.expedited.reason"}}{{.Reason}}</p>
+  {{with .InheritedFrom}}<p class="small">{{$.Locale.T "deployment.expedited.inherited"}} <a class="mono" href="/deployments/{{.}}">{{.}}</a></p>{{end}}
+</div>{{end}}
 
 {{/* ⚠ SPEC §9：Stuck 是第一個下鑽，不埋在逐台流水帳後面。 */}}
 <h2 id="stuck" class="section-anchor" tabindex="-1">{{.Locale.T "deployment.stuck.heading" $v.Stuck}}</h2>

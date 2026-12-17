@@ -1,9 +1,21 @@
 {{define "deployment_create_review.html"}}{{template "head" .}}
 {{with .DeploymentCreateReview}}{{$p := .Preview}}
 <div class="page-heading"><div>
+  {{if .Expedite}}<h1>{{$.Locale.T "deployment.expedite.heading" $p.Artifact.Version}}</h1>
+  <p>{{$.Locale.T "deployment.expedite.summary"}}</p>{{else}}
   <h1>{{$.Locale.T "deployment.create.heading" $p.Channel}}</h1>
-  <p>{{$.Locale.T "deployment.create.summary"}}</p>
+  <p>{{$.Locale.T "deployment.create.summary"}}</p>{{end}}
 </div></div>
+{{with $p.Expedite}}
+<div class="panel">
+  <h2>{{$.Locale.T "deployment.expedite.skipped.heading"}}</h2>
+  <dl class="facts">
+    <dt>{{$.Locale.T "deployment.expedite.canary"}}</dt><dd>{{with .CanaryDeploymentID}}<a class="mono" href="/deployments/{{.}}">{{.}}</a>{{else}}{{$.Locale.T "deployment.expedite.no_canary"}}{{end}}</dd>
+    <dt>{{$.Locale.T "deployment.expedite.wait"}}</dt><dd>{{if eq .SoakBusinessDays 1}}{{$.Locale.T "deployment.expedite.one_business_day"}}{{else}}{{$.Locale.T "deployment.expedite.business_days" .SoakBusinessDays}}{{end}}</dd>
+    <dt>{{$.Locale.T "deployment.expedite.would_end"}}</dt><dd>{{with .SkippedUntil}}{{.Local.Format "2006-01-02 15:04"}}{{else}}{{if $p.Expedite.WaitAlreadyOver}}{{$.Locale.T "deployment.expedite.already_over"}}{{else}}{{$.Locale.T "deployment.expedite.no_wait"}}{{end}}{{end}}</dd>
+  </dl>
+  <p class="small dim">{{$.Locale.T "deployment.expedite.only_wait"}}</p>
+</div>{{end}}
 
 {{with $p.RingPause}}<div class="panel">
   <p class="caveat"><b>{{$.Locale.T "deployment.create.ring_paused.label"}}</b>{{$.Locale.T "deployment.create.ring_paused" ($.Locale.T (updateRingLabelID $p.Channel)) .PausedBy (.PausedAt.Local.Format "2006-01-02 15:04") .Reason}} <a href="/updates/rings/{{$p.Channel}}">{{$.Locale.T "deployment.pause.open_ring" ($.Locale.T (updateRingLabelID $p.Channel))}}</a></p>
@@ -37,10 +49,25 @@
   {{if $p.Blockers}}<p class="caveat"><b>{{$.Locale.T "deployment.create.blocked"}}</b>{{$.Locale.Text (deploymentBlockers $p.Blockers)}}{{with $p.ActiveDeploymentID}}{{$.Locale.T "deployment.create.active"}}<a class="mono" href="/deployments/{{.}}">{{.}}</a>{{$.Locale.T "deployment.create.active_after"}}{{end}}</p>{{end}}
 </div>
 
+{{if .CanSkipWait}}<div class="panel">
+  <h2>{{$.Locale.T "deployment.expedite.offer.heading"}}</h2>
+  <p>{{$.Locale.T "deployment.expedite.offer" (.WaitEndsAt.Local.Format "2006-01-02 15:04")}}</p>
+  <form class="action-form" method="post" action="/deployments/expedite-preview">
+    <input type="hidden" name="channel" value="{{$p.Channel}}">
+    <input type="hidden" name="version" value="{{$p.Artifact.Version}}">
+    <input type="hidden" name="artifact_sha256" value="{{$p.Artifact.SHA256}}">
+    <input type="hidden" name="batch_size" value="{{$p.BatchSize}}">
+    <input type="hidden" name="execution_timeout_seconds" value="{{$p.ExecutionTimeoutSeconds}}">
+    <input type="hidden" name="irreversible" value="{{$p.Irreversible}}">
+    <label><span class="field-label">{{$.Locale.T "deployment.expedite.reason"}}</span><input type="text" name="reason" value="{{.Reason}}" maxlength="500" autocomplete="off" required></label>
+    <button type="submit">{{$.Locale.T "deployment.expedite.offer.submit"}}</button>
+  </form>
+</div>{{end}}
+
 <div class="panel">
   {{if and $p.CreateAllowed .CapabilityAllowed}}
-  <p>{{$.Locale.T "deployment.create.confirm"}}</p>
-  <form method="post" action="/deployments">
+  <p>{{if .Expedite}}{{$.Locale.T "deployment.expedite.confirm"}}{{else}}{{$.Locale.T "deployment.create.confirm"}}{{end}}</p>
+  <form method="post" action="{{if .Expedite}}/deployments/expedite{{else}}/deployments{{end}}">
     <input type="hidden" name="channel" value="{{$p.Channel}}">
     <input type="hidden" name="version" value="{{$p.Artifact.Version}}">
     <input type="hidden" name="artifact_sha256" value="{{$p.Artifact.SHA256}}">
@@ -53,7 +80,7 @@
     <div class="action-form">
       <label><span class="field-label">{{$.Locale.T "deployment.confirm_channel"}}{{$p.Channel}}</span><input name="confirm_channel" autocomplete="off" required></label>
       <label><span class="field-label">{{$.Locale.T "deployment.confirm_version"}}{{$p.Artifact.Version}}</span><input name="confirm_version" autocomplete="off" required></label>
-      <button type="submit">{{$.Locale.T "deployment.create.submit"}}</button>
+      <button type="submit">{{if .Expedite}}{{$.Locale.T "deployment.expedite.submit"}}{{else}}{{$.Locale.T "deployment.create.submit"}}{{end}}</button>
     </div>
   </form>
   {{else if not .CapabilityAllowed}}

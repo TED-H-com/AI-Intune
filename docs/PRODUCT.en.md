@@ -204,7 +204,7 @@ The navigation rail today has eight workloads: Dashboard, Devices, Apps, Endpoin
 | Policies | Central assignment of environment variables and API keys, checked continuously | Not built. Settings policies exist for the check-in and observation intervals only. |
 | Scripts | One-time actions from a versioned catalog. A run records only whether it succeeded. | Shipped |
 | Deployments | How a rollout went: affected machines, successes, failures, and where it stopped | Shipped |
-| Updates | Available versions, the version each canary and stable channel points to, and the update rings, which a person can pause with a reason and where an admin sets how long Stable waits after Canary | Shipped |
+| Updates | Available versions, the version each canary and stable channel points to, and the update rings, which a person can pause with a reason and where an admin sets how long Stable waits after Canary and can skip that wait for one urgent release | Shipped |
 | Reports | The same accumulated results seen from another angle, not a second data set | Shipped |
 | Settings | Enrollment, package sources, Tailscale, and permissions | Partly shipped. Each local account has one of three fixed roles: admin, operator, or viewer. There are no custom roles or scope tags. |
 
@@ -217,7 +217,6 @@ These are part of the design, and none of them is in the code yet:
 - **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
 - **OpenClaw, Hermes, and BAT Server on macOS and Windows:** today they install on Linux only.
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
-- **Update ring expedite:** Canary and Stable are rings with their own pages, a person can pause a ring with a reason, and an admin can change how long Stable waits after Canary, but nobody can yet send one urgent version past that wait.
 - **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are nine fixed reports.
 
 **Apps and scripts are separate.** An app has a state, such as installed, not installed, or a specific version, and you can ask for its state at any time. A script is a one-time action. The two are checked in completely different ways.

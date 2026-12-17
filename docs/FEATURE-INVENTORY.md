@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 435 production operations
+## Baseline of 437 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 401 operator
-operations. Of the operator operations, 190 are operator JSON and 211 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=151`, `operate=54` and `admin=196`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 435-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 34 non-operator operations and 403 operator
+operations. Of the operator operations, 190 are operator JSON and 213 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=151`, `operate=54` and `admin=198`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 437-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (401)
+### Operator HTML/BFF and JSON (403)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -537,6 +537,8 @@ domain service is in `internal/operator/`.
 | 433 | `POST /v1/operator/update-rings/{ring}/soak` | JSON | Yes | `admin` with fresh MFA; reason, `Idempotency-Key`, `preview_digest` and `expected_revision` required; 409 `UPDATE_RING_SOAK_UNCHANGED`, 412 `UPDATE_RING_PREVIEW_STALE`. `clawctl-hub rings soak stable` |
 | 434 | `POST /v1/operator/deployments/expedite-preview` | JSON | Yes, preview | `admin` with fresh MFA; Stable only. The create preview with the Stable gate's business-day wait skipped and every other check kept; names the Canary deployment, the business days skipped and when the wait would end; `stable_wait_over` when the wait is already over. `clawctl-hub deployment preview --expedite` |
 | 435 | `POST /v1/operator/deployments/expedites` | JSON | Yes | `admin` with fresh MFA; the create body with a required reason, `Idempotency-Key` and `preview_digest`; records who skipped the wait and why, and a retry carries it over; 409 `DEPLOYMENT_EXPEDITE_NOT_NEEDED` when the wait is already over. `clawctl-hub deployment create --expedite` |
+| 436 | `POST /deployments/expedite-preview` | HTML form | Yes, preview | `admin` with fresh MFA; Stable only. The plain Stable create review offers Skip the wait while the wait after Canary is still running and asks for a reason; this review names the Canary release, the business days skipped and when the wait would end, and keeps every other check |
+| 437 | `POST /deployments/expedite` | HTML form | Yes | `admin` with fresh MFA; digest, reason, typed channel and version and key. The deployment page shows an Expedited badge with who skipped the wait, why, after which Canary and when it would have ended |
 
 ## Workload / submenu parity matrix
 
@@ -627,8 +629,8 @@ The features and screens are always split into three:
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Channel read/change | `ApplyOperatorMachineChannel`; `internal/store/operator.go` | ✅ machine detail | ✅ GET/PUT | ✅ HTTP | Yes | The vertical slice is complete; next add a list filter/bulk preview, without opening a separate direct-Store path |
-| Update rings | `operator.Service.UpdateRings` / `UpdateRing` over `update_rings`; `internal/operator/update_rings.go` | ✅ Updates > Update rings and the ring page | ✅ `GET /v1/operator/update-rings`, `/{ring}` | ✅ `rings list`, `rings show` | Read | Canary and Stable as ordered rings with their machines, Stable wait, pause and deployments, and the machines in no ring. Pause and resume shipped (MR-56c) and so did the Stable wait setting (`rings soak stable`, MR-56d-1); expedite comes next (MR-56d-2) |
-| Deployment pause | `ApplyOperatorDeploymentPause`; preview + `POST /v1/operator/deployments/{id}/pauses` | ✅ Pause on the deployment page, preview then apply | ✅ | ✅ `deployment pause --reason` | Yes | Reuses `deployment_boundary_pauses` with kind `operator_paused`; Resume is the existing Continue, which re-runs every guard before the next batch. Ring pause comes next (MR-56c) |
+| Update rings | `operator.Service.UpdateRings` / `UpdateRing` over `update_rings`; `internal/operator/update_rings.go` | ✅ Updates > Update rings and the ring page | ✅ `GET /v1/operator/update-rings`, `/{ring}` | ✅ `rings list`, `rings show` | Read | Canary and Stable as ordered rings with their machines, Stable wait, pause and deployments, and the machines in no ring. Pause and resume shipped (MR-56c), so did the Stable wait setting (`rings soak stable`, MR-56d-1) and skipping that wait for one release (expedite, MR-56d-2: the Stable create review, `deployment create --expedite` and the operator API) |
+| Deployment pause | `ApplyOperatorDeploymentPause`; preview + `POST /v1/operator/deployments/{id}/pauses` | ✅ Pause on the deployment page, preview then apply | ✅ | ✅ `deployment pause --reason` | Yes | Reuses `deployment_boundary_pauses` with kind `operator_paused`; Resume is the existing Continue, which re-runs every guard before the next batch. Pausing a whole ring shipped in MR-56c |
 
 ### Devices > Remote assistance
 

@@ -71,11 +71,27 @@ type deploymentPage struct {
 	OperatorPause *deploymentOperatorPause
 	// RingPause is set when the deployment stopped because a person paused
 	// its update ring; the page names the ring and the ring's reason.
-	RingPause    *deploymentRingPause
+	RingPause *deploymentRingPause
+	// Expedite is set when this Stable deployment skipped the wait after its
+	// canary: who allowed it, why, and what was skipped.
+	Expedite     *deploymentExpedite
 	Retry        deploymentActionEligibility
 	Abandon      deploymentActionEligibility
 	Rollout      rollout.CanaryAssessment
 	CanaryReason localizedText
+}
+
+// deploymentExpedite is a Stable deployment's skip of the business-day wait
+// after its canary, with its times already in the Hub's local time.
+// InheritedFrom names the earlier attempt a retry carried the skip over from.
+type deploymentExpedite struct {
+	CanaryDeploymentID string
+	Reason             string
+	ApprovedBy         string
+	ApprovedAt         string
+	SkippedDays        int
+	SkippedUntil       string
+	InheritedFrom      string
 }
 
 // deploymentOperatorPause is a person's pause of a deployment: the batch it
@@ -362,6 +378,16 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 			Ring: detail.Item.Channel, LabelID: updateRingLabelID(detail.Item.Channel),
 			AfterBatch: pause.OpenedBatch, Reason: *pause.Reason,
 			PausedAt: pause.PausedAt.Local().Format("2006-01-02 15:04"),
+		}
+	}
+	if expedite := detail.Expedite; expedite != nil {
+		dp.Expedite = &deploymentExpedite{
+			CanaryDeploymentID: expedite.CanaryDeploymentID, Reason: expedite.Reason,
+			ApprovedBy: expedite.ApprovedBy, ApprovedAt: expedite.ApprovedAt.Local().Format("2006-01-02 15:04"),
+			SkippedDays: expedite.SkippedBusinessDays, SkippedUntil: expedite.SkippedUntil.Local().Format("2006-01-02 15:04"),
+		}
+		if expedite.InheritedFrom != nil {
+			dp.Expedite.InheritedFrom = *expedite.InheritedFrom
 		}
 	}
 	dp.Retry = deploymentActionView("retry", detail.Actions.Retry)

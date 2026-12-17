@@ -351,6 +351,7 @@ var englishNavigationTexts = map[string]string{
 	"還原演練":          "Restore drill",
 	"資料揭露":          "Data disclosure",
 	"確認建立部署":        "Confirm deployment creation",
+	"略過 Stable 等候":  "Skip the Stable wait",
 	"確認繼續":          "Confirm continuation",
 	"確認部署動作":        "Confirm deployment action",
 	"確認永久清理":        "Confirm permanent cleanup",

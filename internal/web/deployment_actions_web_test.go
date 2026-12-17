@@ -593,6 +593,7 @@ func TestDeploymentMalformedFormsKeepTheirTypedActionIdentity(t *testing.T) {
 		action                store.AuditAction
 	}{
 		{"create", "/deployments", "deployment create", store.AuditDeploymentCreate},
+		{"expedite", "/deployments/expedite", "deployment expedite", store.AuditDeploymentExpedite},
 		{"continue", "/deployments/deployment-continue/continue", "deployment-continue", store.AuditDeploymentContinue},
 		{"retry", "/deployments/deployment-retry/retry", "deployment-retry", store.AuditDeploymentRetry},
 		{"abandon", "/deployments/deployment-abandon/abandon", "deployment-abandon", store.AuditDeploymentAbandon},
