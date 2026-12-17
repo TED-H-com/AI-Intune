@@ -37,6 +37,10 @@ const (
 	// performanceLogUsers holds "Log on as a batch job" by default, which an
 	// S4U task needs, and no administrator rights.
 	performanceLogUsers = "S-1-5-32-559"
+	// builtinUsers is the Users group every real account is in. Task
+	// Scheduler refuses an S4U task for an account outside it, even to the
+	// local system account.
+	builtinUsers = "S-1-5-32-545"
 )
 
 var gatewayTemplatePattern = regexp.MustCompile(`(?s)\$GatewayTaskTemplate = @'\r?\n(.*?)\r?\n'@`)
@@ -239,7 +243,7 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 		return nil, "", err
 	}
 	defer removeProbeAccount(work)
-	lines = append(lines, fmt.Sprintf("probe account %s (%s), a standard user in Performance Log Users; UAC EnableLUA=%s",
+	lines = append(lines, fmt.Sprintf("probe account %s (%s), a standard user in Users and Performance Log Users; UAC EnableLUA=%s",
 		gatewayProbeUser, account.SID, account.LUA))
 
 	defer func() {
@@ -462,7 +466,8 @@ type probeAccount struct {
 
 // createProbeAccount creates the probe's standard account with a random
 // password nobody keeps: an S4U task needs no password, only the account and
-// its "Log on as a batch job" right, which Performance Log Users holds.
+// its "Log on as a batch job" right, which Performance Log Users holds, and
+// membership of Users, as every real account has.
 func createProbeAccount(work string) (probeAccount, error) {
 	var a probeAccount
 	out, err := powershell(work, "openclaw-task-account", `$ErrorActionPreference = 'Stop'
@@ -473,7 +478,7 @@ $bytes = New-Object byte[] 24
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $secret = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + 'aA1!') -AsPlainText -Force
 $u = New-LocalUser -Name $name -Password $secret -Description 'AI-Intune acceptance: OpenClaw task probe' -PasswordNeverExpires -AccountNeverExpires -UserMayNotChangePassword
-Add-LocalGroupMember -SID `+psQuote(performanceLogUsers)+` -Member $u
+foreach ($group in `+psQuote(builtinUsers)+`, `+psQuote(performanceLogUsers)+`) { Add-LocalGroupMember -SID $group -Member $u }
 $lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
 [pscustomobject]@{ sid = $u.SID.Value; lua = [string]$lua } | ConvertTo-Json -Compress`)
 	if err != nil {

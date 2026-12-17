@@ -128,8 +128,8 @@ the driver reads the gateway task and checks it is disabled, runs the placeholde
 account and grants it read, write and run. The runner's account is the machine's built-in Administrator, which
 Windows does not give a filtered token, so a task of its own always runs elevated and cannot show what the Agent's
 least-privilege token may do. The driver therefore creates a standard account, `clawctl-oc-probe`, with a random
-password nobody keeps, and adds it to Performance Log Users, which holds "Log on as a batch job" and no
-administrator rights. It registers the installer's template twice for that account, once with the installer's
+password nobody keeps, and adds it to Users, as every real account is, and to Performance Log Users, which
+holds "Log on as a batch job" and no administrator rights. It registers the installer's template twice for that account, once with the installer's
 security descriptor and once with Task Scheduler's defaults, and starts a probe as a scheduled task of that
 account in session 0 with S4U at least privilege, the way the Agent runs. The probe reads each copy, points its
 action at a stand-in that only waits, enables it, starts it, waits for the stand-in to run in session 0 as the
