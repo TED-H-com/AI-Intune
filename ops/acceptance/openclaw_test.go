@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -169,5 +170,58 @@ func TestHostNodeLinksMayNotLeaveTheRuntime(t *testing.T) {
 	}
 	if err := packNodeRuntime(node)(io.Discard); err == nil || !strings.Contains(err.Error(), "links outside") {
 		t.Fatalf("packing a link out of the runtime: %v, want a refusal", err)
+	}
+}
+
+// A Node built as a shared library, as Homebrew builds it, starts only with
+// the libnode beside it, so the bundle carries that library and its link.
+func TestHostNodeCarriesItsSharedLibrary(t *testing.T) {
+	node := fakeNode(t)
+	lib := filepath.Join(node.prefix, "lib")
+	if err := os.WriteFile(filepath.Join(lib, "libnode.137.dylib"), []byte("library"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("libnode.137.dylib", filepath.Join(lib, "libnode.dylib")); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := packNodeRuntime(node)(&buf); err != nil {
+		t.Fatal(err)
+	}
+	gz, err := gzip.NewReader(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := "node-runtime/" + runtime.GOOS + "-" + runtime.GOARCH + "/lib/"
+	tr := tar.NewReader(gz)
+	var file, link bool
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch h.Name {
+		case root + "libnode.137.dylib":
+			body, err := io.ReadAll(tr)
+			file = err == nil && h.Typeflag == tar.TypeReg && string(body) == "library"
+		case root + "libnode.dylib":
+			link = h.Typeflag == tar.TypeSymlink && h.Linkname == "libnode.137.dylib"
+		}
+	}
+	if !file || !link {
+		t.Fatalf("bundle carries libnode.137.dylib=%v and its link=%v, want both", file, link)
+	}
+
+	if err := os.Remove(filepath.Join(lib, "libnode.dylib")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../elsewhere/libnode.dylib", filepath.Join(lib, "libnode.dylib")); err != nil {
+		t.Fatal(err)
+	}
+	if err := packNodeRuntime(node)(io.Discard); err == nil || !strings.Contains(err.Error(), "outside its lib folder") {
+		t.Fatalf("packing a libnode link out of lib: %v, want a refusal", err)
 	}
 }

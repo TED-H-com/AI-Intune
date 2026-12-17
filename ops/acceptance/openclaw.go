@@ -111,7 +111,7 @@ func openClawGatewayTarget() string {
 // install. It returns the cleanup that unloads the job the run installs.
 func claimOpenClawGateway() (func(), error) {
 	target := openClawGatewayTarget()
-	if err := exec.Command(probe.LaunchctlPath, "print", target).Run(); err == nil {
+	if err := processenv.CommandContext(context.Background(), probe.LaunchctlPath, "print", target).Run(); err == nil {
 		return nil, fmt.Errorf("%s is already loaded for this user; run --openclaw-launchd where no OpenClaw gateway runs", target)
 	}
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", openClawGatewayPort))
@@ -119,7 +119,9 @@ func claimOpenClawGateway() (func(), error) {
 		return nil, fmt.Errorf("port %d is taken (%v); run --openclaw-launchd where no OpenClaw gateway runs", openClawGatewayPort, err)
 	}
 	_ = l.Close()
-	return func() { _ = exec.Command(probe.LaunchctlPath, "bootout", target).Run() }, nil
+	return func() {
+		_ = processenv.CommandContext(context.Background(), probe.LaunchctlPath, "bootout", target).Run()
+	}, nil
 }
 
 // hostNode is the Node on this machine's PATH, laid out as AI-Intune's Node
@@ -336,6 +338,9 @@ func packHostNode(t tarWriter, root, prefix string) error {
 	if err := t.file(root+"bin/node", nodePath, info); err != nil {
 		return err
 	}
+	if err := packNodeLibraries(t, root, prefix); err != nil {
+		return err
+	}
 	npmRoot := filepath.Join(prefix, "lib", "node_modules", "npm")
 	return filepath.WalkDir(npmRoot, func(source string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -371,6 +376,46 @@ func packHostNode(t tarWriter, root, prefix string) error {
 			return fmt.Errorf("npm's %s is neither a file, a folder nor a link", relative)
 		}
 	})
+}
+
+// packNodeLibraries carries the libnode beside a Node built as a shared
+// library. Homebrew's node is a small program that loads
+// @rpath/libnode.N.dylib from the lib folder next to its bin folder, so
+// without it the copy the Agent installs cannot start. nodejs.org's Node
+// has no such file, and this packs nothing for it.
+func packNodeLibraries(t tarWriter, root, prefix string) error {
+	libraries, err := filepath.Glob(filepath.Join(prefix, "lib", "libnode*"))
+	if err != nil {
+		return err
+	}
+	for _, source := range libraries {
+		info, err := os.Lstat(source)
+		if err != nil {
+			return err
+		}
+		base := filepath.Base(source)
+		name := root + "lib/" + base
+		switch {
+		case info.Mode().IsRegular():
+			if err := t.file(name, source, info); err != nil {
+				return err
+			}
+		case info.Mode()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(source)
+			if err != nil {
+				return err
+			}
+			if link == "" || strings.ContainsAny(link, `/\`) {
+				return fmt.Errorf("Node's lib/%s links outside its lib folder (%s)", base, link)
+			}
+			if err := t.header(name, tar.TypeSymlink, 0, link, false); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("Node's lib/%s is neither a file nor a link", base)
+		}
+	}
+	return nil
 }
 
 func packPlaceholderNode(t tarWriter, root, platform, host string) error {

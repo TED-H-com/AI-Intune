@@ -319,7 +319,8 @@ bytes and a healthy gateway. It removes the job when it ends and leaves a Mac al
 CI's plain macOS acceptance run (`go run ./ops/acceptance --agent build/clawctl-agent --openclaw-launchd ...`) then
 proves the whole path through the Hub, as an operator would drive it. After the removal checks, the driver packs the
 runner's own `node` and `npm` as a Node runtime release in the layout the Hub fetches from nodejs.org (the other five
-platforms carry placeholders the Agent never unpacks), and three stand-in OpenClaw releases, into the Hub's artifact
+platforms carry placeholders the Agent never unpacks; a Node built as a shared library, as Homebrew's is, also carries the
+`lib/libnode*.dylib` it loads), and three stand-in OpenClaw releases, into the Hub's artifact
 store beside `--db`, with a `tarball_url` on `acceptance.invalid` so the record says where they came from. It publishes
 their standard manifests through the operator API's preview, then assigns a profile three times:
 
