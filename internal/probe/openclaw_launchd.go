@@ -240,3 +240,53 @@ func discoverLaunchdProcess(i *model.OpenClawInstall, deps installDeps, jobIndex
 		i.ProcessMatchesUnit = &v
 	}
 }
+
+// LaunchdJob is what the Agent's macOS OpenClaw executor reads back from
+// `launchctl print` after it loads or unloads its own job.
+type LaunchdJob struct {
+	Path      string
+	State     string
+	Arguments []string
+	PID       int
+}
+
+// ParseLaunchctlPrint reads `launchctl print gui/<uid>/<label>` the way the
+// probe does, so the executor and the probe agree on what a job is running.
+// It reports false when the output has no service block.
+func ParseLaunchctlPrint(out string) (LaunchdJob, bool) {
+	job, ok := parseLaunchctlPrint(out)
+	args := job.arguments
+	if len(args) == 0 && job.program != "" {
+		args = []string{job.program}
+	}
+	return LaunchdJob{Path: job.path, State: job.state, Arguments: args, PID: job.pid}, ok
+}
+
+// LaunchctlNotFound says whether launchctl failed because the domain has no
+// such job, as opposed to failing for another reason.
+func LaunchctlNotFound(stdout, stderr string) bool { return launchctlNotFound(stdout, stderr) }
+
+// OpenClawLaunchdPlist is the per-user plist path for the gateway's
+// LaunchAgent under home.
+func OpenClawLaunchdPlist(home string) string { return openClawLaunchdPlist(home) }
+
+// LaunchctlPath and PlutilPath are where macOS keeps these tools; a
+// LaunchAgent's PATH does not reach anywhere else.
+const (
+	LaunchctlPath = launchctlPath
+	PlutilPath    = plutilPath
+)
+
+// ProcessArgv reads a running process's arguments from kern.procargs2. Only
+// macOS has that sysctl; elsewhere it says so.
+func ProcessArgv(pid int) ([]string, error) {
+	if platformProcArgs == nil {
+		return nil, errors.New("this system has no kern.procargs2")
+	}
+	raw, err := platformProcArgs(pid)
+	if err != nil {
+		return nil, err
+	}
+	_, argv := parseProcArgs2(raw)
+	return argv, nil
+}

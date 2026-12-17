@@ -27,6 +27,13 @@ func executorsForGOOS(goos, hubURL, token string, now func() time.Time) (opencla
 		e.deps.now = now
 		return e
 	})
+	if goos == "darwin" {
+		// The Agent says it has this executor with openclaw_launchd_v1 in its
+		// check-in; whether to send a Mac the job is the Hub's decision.
+		e := defaultOpenClawLaunchdExecutor(hubURL, token)
+		e.deps.now = now
+		openclaw = e
+	}
 	nodeRuntime = posixExecutorOrUnsupported(agentadapter.ExecutorKindNodeRuntime, goos, func() executor {
 		e := defaultNodeRuntimeExecutor(hubURL, token)
 		e.deps.now = now

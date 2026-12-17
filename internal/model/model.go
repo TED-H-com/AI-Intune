@@ -158,6 +158,11 @@ type Checkin struct {
 	// folder. Omission means unsupported, even when PackageRemovalOpenClawV1
 	// is set.
 	PackageRemovalOpenClawHandBackV1 bool `json:"package_removal_openclaw_handback_v1,omitempty"`
+	// OpenClawLaunchdV1 says this macOS process can install, upgrade and roll
+	// back OpenClaw as AI-Intune's own LaunchAgent ai.openclaw.gateway.
+	// Omission means unsupported, so the Hub sends no OpenClaw job to a Mac
+	// whose Agent is older.
+	OpenClawLaunchdV1 bool `json:"openclaw_launchd_v1,omitempty"`
 	// CollectDiagnosticsV1 says this process has the fixed collect-diagnostics
 	// v1 executor (docs/DIAGNOSTICS-BUNDLE.md). Omission means unsupported, so
 	// the Hub sends no such job to an older Agent.

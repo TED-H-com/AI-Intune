@@ -85,6 +85,11 @@ type previousRelease struct {
 	RunningDir    string `json:"running_dir"`
 	DropInExisted bool   `json:"drop_in_existed"`
 	DropIn        []byte `json:"drop_in,omitempty"`
+	// macOS only: the LaunchAgent plist before the switch and whether
+	// launchd had it loaded. Linux leaves them out of previous.json.
+	PlistExisted bool   `json:"plist_existed,omitempty"`
+	Plist        []byte `json:"plist,omitempty"`
+	Loaded       bool   `json:"loaded,omitempty"`
 }
 
 type switchSnapshot struct {
@@ -754,7 +759,11 @@ func readPackageVersion(path string) (string, error) {
 // PID 不變，ctx 到期 kill 的就是 npm 本人；--collect 讓失敗的 scope 不留在 list-units。
 func (d execDeps) runInOwnScope(ctx context.Context, unit, name string, args ...string) (string, string, error) {
 	if d.plainNPM {
-		return d.run(ctx, name, args...)
+		// A LaunchAgent's PATH is /usr/bin:/bin:/usr/sbin:/sbin; put this
+		// Node's folder first so an install script that calls node runs the
+		// same Node as npm.
+		env := append([]string{"PATH=" + filepath.Dir(name) + string(os.PathListSeparator) + os.Getenv("PATH"), name}, args...)
+		return d.run(ctx, "/usr/bin/env", env...)
 	}
 	wrapped := append([]string{"--user", "--scope", "--quiet", "--collect", "--unit=" + unit, "--", name}, args...)
 	return d.run(ctx, "systemd-run", wrapped...)
