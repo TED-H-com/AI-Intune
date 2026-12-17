@@ -15,12 +15,18 @@ import (
 )
 
 // The OpenClaw gateway's task, which install-agent-windows.ps1 registers
-// disabled for the agent's user, and a copy registered without the
-// installer's security descriptor, to show what Task Scheduler allows the
-// agent on a task it was granted nothing on.
+// disabled for the agent's user, and two copies of it that the probe works on
+// as a separate standard account. GitHub's runner account is the machine's
+// built-in Administrator, which Windows by default gives no filtered token,
+// so a task of its own runs elevated and cannot show what the agent's
+// least-privilege token may do. The probe account has no administrator rights
+// at all, which is what the agent's filtered token comes to for Task
+// Scheduler: the Administrators group in it only counts for deny entries.
 const (
 	gatewayTaskName       = "openclaw-gateway"
+	gatewayGrantedName    = "openclaw-probe-granted"
 	gatewayControlName    = "openclaw-probe-default"
+	gatewayProbeUser      = "clawctl-oc-probe"
 	gatewayProbeTaskPath  = `\clawctl-acceptance\`
 	gatewayProbeTaskName  = "openclaw-task-probe"
 	gatewayProbeLimit     = 4 * time.Minute
@@ -28,6 +34,9 @@ const (
 	// FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE: what the
 	// installer grants the agent's user on the gateway task.
 	gatewayGrantMask = 0x1201bf
+	// performanceLogUsers holds "Log on as a batch job" by default, which an
+	// S4U task needs, and no administrator rights.
+	performanceLogUsers = "S-1-5-32-559"
 )
 
 var gatewayTemplatePattern = regexp.MustCompile(`(?s)\$GatewayTaskTemplate = @'\r?\n(.*?)\r?\n'@`)
@@ -195,108 +204,158 @@ $json = [pscustomobject]@{ user = $user; elevated = $elevated; session = $sessio
 [IO.File]::WriteAllText($Out + '.tmp', $json, (New-Object Text.UTF8Encoding($false)))
 Move-Item -LiteralPath ($Out + '.tmp') -Destination $Out -Force`
 
-// probeGatewayTask proves that the agent, running as its S4U least-privilege
-// task, can do to the gateway task what installing and removing OpenClaw
-// needs: set its action, enable, run, end and disable it. It runs the steps
-// from a task with the agent's principal, against the task the installer
-// registered and against a control copy without the installer's grant, and
-// returns the evidence lines. The gateway task is left disabled, with the
-// stand-in action, so a reinstall can show it keeps the task.
-func probeGatewayTask(work, installer string) ([]string, error) {
+// probeGatewayTask proves that the agent's account, with no administrator
+// rights in its token, can do to the gateway task what installing and
+// removing OpenClaw needs: set its action, enable, run, end and disable it.
+// It checks the task the installer registered, then registers the installer's
+// template twice for a standard probe account, once with the installer's
+// grant and once with Task Scheduler's defaults, and runs every step from a
+// task of that account that runs the way the agent's does: S4U, least
+// privilege, session 0. The steps must work on the granted copy; the default
+// copy's result is evidence. It returns the evidence lines and the marker it
+// left on the installer's task, so the reinstall can show it keeps the task.
+func probeGatewayTask(work, installer string) ([]string, string, error) {
 	registered, err := readGatewayTask(work, gatewayTaskName)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if err := registered.installedDisabled(); err != nil {
-		return nil, fmt.Errorf("installer's OpenClaw gateway task: %w", err)
+	if err := registered.installedDisabled(registered.Me); err != nil {
+		return nil, "", fmt.Errorf("installer's OpenClaw gateway task: %w", err)
 	}
 	grant, err := sddlGrant(registered.SDDL, registered.Me)
 	if err != nil {
-		return nil, fmt.Errorf("installer's OpenClaw gateway task: %w", err)
+		return nil, "", fmt.Errorf("installer's OpenClaw gateway task: %w", err)
 	}
 	lines := []string{fmt.Sprintf(`installer registered %s%s: state=%s logon=%s runlevel=%s user=%s triggers=%s grant=%s`,
 		windowsTaskPath, gatewayTaskName, registered.State, registered.Logon, registered.RunLevel, registered.User,
 		strings.Join(registered.Triggers, ","), grant)}
 
-	if err := registerGatewayControl(work, installer); err != nil {
-		return nil, err
+	script, err := os.ReadFile(installer)
+	if err != nil {
+		return nil, "", err
 	}
+	account, err := createProbeAccount(work)
+	if err != nil {
+		return nil, "", err
+	}
+	defer removeProbeAccount(work)
+	lines = append(lines, fmt.Sprintf("probe account %s (%s), a standard user in Performance Log Users; UAC EnableLUA=%s",
+		gatewayProbeUser, account.SID, account.LUA))
+
 	defer func() {
-		_, _ = powershell(work, "openclaw-task-control-cleanup", `Get-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(gatewayControlName)+` -ErrorAction SilentlyContinue | ForEach-Object {
-  Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }`)
+		_, _ = powershell(work, "openclaw-task-copies-cleanup", `foreach ($n in `+psQuote(gatewayGrantedName)+`, `+psQuote(gatewayControlName)+`) {
+  Get-ScheduledTask -TaskPath '\clawctl\' -TaskName $n -ErrorAction SilentlyContinue | ForEach-Object {
+    Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue; Unregister-ScheduledTask -InputObject $_ -Confirm:$false } }`)
 	}()
+	for _, copy := range []struct {
+		name  string
+		grant bool
+	}{{gatewayGrantedName, true}, {gatewayControlName, false}} {
+		xml, err := gatewayCopyXML(string(script), copy.name, account.SID, copy.grant)
+		if err != nil {
+			return nil, "", err
+		}
+		if err := registerGatewayCopy(work, copy.name, xml); err != nil {
+			return nil, "", err
+		}
+	}
+	granted, err := readGatewayTask(work, gatewayGrantedName)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := granted.installedDisabled(account.SID); err != nil {
+		return nil, "", fmt.Errorf("%s%s: %w", windowsTaskPath, gatewayGrantedName, err)
+	}
 	control, err := readGatewayTask(work, gatewayControlName)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	marker, err := randomMarker()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	probe, err := runGatewayProbe(work, marker)
+	probe, err := runGatewayProbe(work, marker, account.SID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	switch {
 	case probe.Error != "":
-		return nil, fmt.Errorf("OpenClaw task probe stopped: %s", probe.Error)
+		return nil, "", fmt.Errorf("OpenClaw task probe stopped: %s", probe.Error)
 	case probe.Elevated:
-		return nil, errors.New("OpenClaw task probe ran elevated; the agent's task runs with least privilege")
+		return nil, "", errors.New("OpenClaw task probe ran as an administrator; the agent's task runs with least privilege")
 	case probe.Session != 0:
-		return nil, fmt.Errorf("OpenClaw task probe ran in session %d; the agent's task runs in session 0", probe.Session)
-	case probe.User != registered.Me:
-		return nil, fmt.Errorf("OpenClaw task probe ran as %s, want the installing user %s", probe.User, registered.Me)
+		return nil, "", fmt.Errorf("OpenClaw task probe ran in session %d; the agent's task runs in session 0", probe.Session)
+	case probe.User != account.SID:
+		return nil, "", fmt.Errorf("OpenClaw task probe ran as %s, want the probe account %s", probe.User, account.SID)
 	}
-	lines = append(lines, fmt.Sprintf("probe task runs as the agent does: user=%s session=%d elevated=%t", probe.User, probe.Session, probe.Elevated))
+	lines = append(lines, fmt.Sprintf("probe task runs as the agent's does: user=%s session=%d administrator=%t", probe.User, probe.Session, probe.Elevated))
 
-	var installed, unguarded gatewayProbeTask
+	var withGrant, withDefaults gatewayProbeTask
 	for _, t := range probe.Tasks {
 		switch t.Name {
-		case gatewayTaskName:
-			installed = t
+		case gatewayGrantedName:
+			withGrant = t
 		case gatewayControlName:
-			unguarded = t
+			withDefaults = t
 		}
 	}
-	// The control shows why the installer grants the user its rights. It
-	// passes or fails on what Task Scheduler does by default, so it is
+	// The default copy shows why the installer grants the user its rights.
+	// It passes or fails on what Task Scheduler does by default, so it is
 	// evidence, not a requirement.
-	lines = append(lines, fmt.Sprintf("without the installer's grant (Task Scheduler's default %s): %s", control.SDDL, unguarded.summary()))
-	if err := installed.allowed(probe.User); err != nil {
-		return nil, fmt.Errorf("agent's user on %s%s: %w; the run: %s", windowsTaskPath, gatewayTaskName, err, installed.summary())
+	lines = append(lines, fmt.Sprintf("with Task Scheduler's default security (%s): %s", control.SDDL, withDefaults.summary()))
+	if err := withGrant.allowed(probe.User); err != nil {
+		return nil, "", fmt.Errorf("probe account on the installer's template (%s): %w; the run: %s", granted.SDDL, err, withGrant.summary())
 	}
-	lines = append(lines, "agent's user on the installer's task: "+installed.summary())
+	lines = append(lines, fmt.Sprintf("with the installer's grant (%s): %s", granted.SDDL, withGrant.summary()))
 
-	after, err := readGatewayTask(work, gatewayTaskName)
+	after, err := readGatewayTask(work, gatewayGrantedName)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if err := after.changedByProbe(marker); err != nil {
-		return nil, fmt.Errorf("after the probe, %s%s: %w", windowsTaskPath, gatewayTaskName, err)
+	if err := after.changedByProbe(marker, account.SID); err != nil {
+		return nil, "", fmt.Errorf("after the probe, %s%s: %w", windowsTaskPath, gatewayGrantedName, err)
 	}
-	if _, err := sddlGrant(after.SDDL, after.Me); err != nil {
-		return nil, fmt.Errorf("after the probe, %s%s: %w", windowsTaskPath, gatewayTaskName, err)
+	if _, err := sddlGrant(after.SDDL, account.SID); err != nil {
+		return nil, "", fmt.Errorf("after the probe, %s%s: %w", windowsTaskPath, gatewayGrantedName, err)
 	}
-	lines = append(lines, fmt.Sprintf("after the probe: state=%s logon=%s runlevel=%s user=%s action=%s, grant kept",
-		after.State, after.Logon, after.RunLevel, after.User, windowsBase(after.Execute)))
-	return lines, nil
+	lines = append(lines, fmt.Sprintf("after the probe: state=%s logon=%s runlevel=%s action=%s, grant kept",
+		after.State, after.Logon, after.RunLevel, windowsBase(after.Execute)))
+
+	if err := markGatewayTask(work, marker); err != nil {
+		return nil, "", err
+	}
+	return lines, marker, nil
 }
 
-// checkGatewayTaskKept proves that a reinstall left the gateway task the
-// agent had changed as it was.
-func checkGatewayTaskKept(work string) (string, error) {
+// checkGatewayTaskKept proves that a reinstall left the gateway task as it
+// was after the probe changed its action.
+func checkGatewayTaskKept(work, marker string) (string, error) {
 	t, err := readGatewayTask(work, gatewayTaskName)
 	if err != nil {
 		return "", err
 	}
-	if err := t.changedByProbe(""); err != nil {
+	if err := t.changedByProbe(marker, t.Me); err != nil {
 		return "", fmt.Errorf("after the reinstall, %s%s: %w", windowsTaskPath, gatewayTaskName, err)
 	}
-	return fmt.Sprintf("reinstall kept %s%s as the agent left it: state=%s action=%s", windowsTaskPath, gatewayTaskName, t.State, windowsBase(t.Execute)), nil
+	return fmt.Sprintf("reinstall kept %s%s as it was left: state=%s action=%s", windowsTaskPath, gatewayTaskName, t.State, windowsBase(t.Execute)), nil
 }
 
-func (t gatewayTask) principalIsTheAgents() error {
+// markGatewayTask points the installer's task at the stand-in, as an
+// administrator, so the reinstall can show it leaves the task alone.
+func markGatewayTask(work, marker string) error {
+	_, err := powershell(work, "openclaw-task-mark", `$ErrorActionPreference = 'Stop'
+$standin = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$action = New-ScheduledTaskAction -Execute $standin -Argument `+psQuote(gatewayStandInArgs(marker))+`
+Set-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(gatewayTaskName)+` -Action $action | Out-Null`)
+	return err
+}
+
+func gatewayStandInArgs(marker string) string {
+	return "-NoProfile -NonInteractive -Command Start-Sleep -Seconds 300 # clawctl-standin-" + marker
+}
+
+func (t gatewayTask) principalIs(user string) error {
 	switch {
 	case !t.Found:
 		return errors.New("task not registered")
@@ -304,14 +363,14 @@ func (t gatewayTask) principalIsTheAgents() error {
 		return fmt.Errorf("logon type is %q, want S4U", t.Logon)
 	case t.RunLevel != "Limited":
 		return fmt.Errorf("run level is %q, want least privilege", t.RunLevel)
-	case t.User != t.Me:
-		return fmt.Errorf("runs as %s, want the installing user %s", t.User, t.Me)
+	case t.User != user:
+		return fmt.Errorf("runs as %s, want %s", t.User, user)
 	}
 	return nil
 }
 
-func (t gatewayTask) installedDisabled() error {
-	if err := t.principalIsTheAgents(); err != nil {
+func (t gatewayTask) installedDisabled(user string) error {
+	if err := t.principalIs(user); err != nil {
 		return err
 	}
 	switch {
@@ -325,25 +384,23 @@ func (t gatewayTask) installedDisabled() error {
 	return nil
 }
 
-// changedByProbe reports whether the task carries the probe's stand-in
-// action, disabled, with the agent's principal. An empty marker accepts any
-// probe's.
-func (t gatewayTask) changedByProbe(marker string) error {
-	if err := t.principalIsTheAgents(); err != nil {
+// changedByProbe reports whether the task carries the stand-in action with
+// the marker, disabled, and still runs as user with S4U at least privilege.
+func (t gatewayTask) changedByProbe(marker, user string) error {
+	if err := t.principalIs(user); err != nil {
 		return err
 	}
-	tag := "clawctl-standin-" + marker
 	switch {
 	case t.Enabled || t.State != "Disabled":
 		return fmt.Errorf("state is %s (enabled=%t), want Disabled", t.State, t.Enabled)
-	case !strings.HasSuffix(strings.ToLower(t.Execute), strings.ToLower(gatewayStandInCommand)) || !strings.Contains(t.Arguments, tag):
+	case !strings.HasSuffix(strings.ToLower(t.Execute), strings.ToLower(gatewayStandInCommand)) || t.Arguments != gatewayStandInArgs(marker):
 		return fmt.Errorf("action is %s %s, want the probe's stand-in", t.Execute, t.Arguments)
 	}
 	return nil
 }
 
 // allowed requires every step to have worked, and the stand-in to have run as
-// the agent's user in session 0.
+// the probe's user in session 0.
 func (t gatewayProbeTask) allowed(user string) error {
 	if len(t.Steps) != len(gatewayProbeSteps) {
 		return fmt.Errorf("probe reported %d steps, want %d", len(t.Steps), len(gatewayProbeSteps))
@@ -396,64 +453,117 @@ func readGatewayTask(work, name string) (gatewayTask, error) {
 	return t, nil
 }
 
-// registerGatewayControl registers the installer's gateway task under another
-// name, without its security descriptor, as an administrator does with
-// Task Scheduler's defaults.
-func registerGatewayControl(work, installer string) error {
-	script, err := os.ReadFile(installer)
+// probeAccount is the standard account the probe runs as.
+type probeAccount struct {
+	SID string `json:"sid"`
+	LUA string `json:"lua"`
+}
+
+// createProbeAccount creates the probe's standard account with a random
+// password nobody keeps: an S4U task needs no password, only the account and
+// its "Log on as a batch job" right, which Performance Log Users holds.
+func createProbeAccount(work string) (probeAccount, error) {
+	var a probeAccount
+	out, err := powershell(work, "openclaw-task-account", `$ErrorActionPreference = 'Stop'
+$name = `+psQuote(gatewayProbeUser)+`
+$old = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
+if ($null -ne $old) { Remove-LocalUser -InputObject $old }
+$bytes = New-Object byte[] 24
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$secret = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + 'aA1!') -AsPlainText -Force
+$u = New-LocalUser -Name $name -Password $secret -Description 'AI-Intune acceptance: OpenClaw task probe' -PasswordNeverExpires -AccountNeverExpires -UserMayNotChangePassword
+Add-LocalGroupMember -SID `+psQuote(performanceLogUsers)+` -Member $u
+$lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
+[pscustomobject]@{ sid = $u.SID.Value; lua = [string]$lua } | ConvertTo-Json -Compress`)
 	if err != nil {
-		return err
+		return a, err
 	}
-	xml, err := gatewayControlXML(string(script))
-	if err != nil {
-		return err
+	if err := json.Unmarshal([]byte(out), &a); err != nil {
+		return a, fmt.Errorf("decode probe account: %w: %s", err, firstLine(out))
 	}
-	file := filepath.Join(work, gatewayControlName+".xml")
+	if !strings.HasPrefix(a.SID, "S-1-5-21-") {
+		return a, fmt.Errorf("probe account has SID %q", a.SID)
+	}
+	return a, nil
+}
+
+// removeProbeAccount deletes the probe account and the profile its tasks'
+// logons created.
+func removeProbeAccount(work string) {
+	_, _ = powershell(work, "openclaw-task-account-cleanup", `$u = Get-LocalUser -Name `+psQuote(gatewayProbeUser)+` -ErrorAction SilentlyContinue
+if ($null -ne $u) {
+  Get-CimInstance Win32_UserProfile -Filter ("SID='" + $u.SID.Value + "'") -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
+  Remove-LocalUser -InputObject $u
+}`)
+}
+
+// registerGatewayCopy registers one copy of the installer's gateway task, as
+// an administrator does.
+func registerGatewayCopy(work, name, xml string) error {
+	file := filepath.Join(work, name+".xml")
 	if err := os.WriteFile(file, []byte(xml), 0o600); err != nil {
 		return err
 	}
-	_, err = powershell(work, "openclaw-task-control", `$ErrorActionPreference = 'Stop'
-$xml = [IO.File]::ReadAllText(`+psQuote(file)+`).Replace('@@CLAWCTL_AGENT_USER_SID@@', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
-Register-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(gatewayControlName)+` -Xml $xml | Out-Null`)
+	_, err := powershell(work, "openclaw-task-"+name, `$ErrorActionPreference = 'Stop'
+Register-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(name)+` -Xml ([IO.File]::ReadAllText(`+psQuote(file)+`)) | Out-Null`)
 	return err
 }
 
-// gatewayControlXML is the installer's gateway task template, renamed and
-// without its security descriptor.
-func gatewayControlXML(installer string) (string, error) {
+// gatewayCopyXML is the installer's gateway task template under another name
+// for the user with the given SID, with the installer's security descriptor
+// or without it.
+func gatewayCopyXML(installer, name, sid string, grant bool) (string, error) {
 	m := gatewayTemplatePattern.FindStringSubmatch(installer)
 	if m == nil {
 		return "", errors.New("install-agent-windows.ps1 has no $GatewayTaskTemplate here-string")
 	}
 	template := strings.ReplaceAll(m[1], "\r\n", "\n")
 	sd := regexp.MustCompile(`\n\s*<SecurityDescriptor>[^<]*</SecurityDescriptor>`)
-	if !sd.MatchString(template) || !strings.Contains(template, `\clawctl\`+gatewayTaskName) {
+	if !sd.MatchString(template) || !strings.Contains(template, `\clawctl\`+gatewayTaskName+"<") {
 		return "", errors.New("gateway task template has no security descriptor or URI to replace")
 	}
-	template = sd.ReplaceAllString(template, "")
-	return strings.ReplaceAll(template, `\clawctl\`+gatewayTaskName, `\clawctl\`+gatewayControlName), nil
+	if !grant {
+		template = sd.ReplaceAllString(template, "")
+	}
+	template = strings.ReplaceAll(template, `\clawctl\`+gatewayTaskName+"<", `\clawctl\`+name+"<")
+	template = strings.ReplaceAll(template, "@@CLAWCTL_AGENT_USER_SID@@", sid)
+	if strings.Contains(template, "@@") {
+		return "", errors.New("gateway task template has a placeholder besides the user's SID")
+	}
+	return template, nil
 }
 
-// runGatewayProbe runs the probe script from a task registered with the
-// agent's principal and returns its report.
-func runGatewayProbe(work, marker string) (gatewayProbe, error) {
+// runGatewayProbe runs the probe script from an S4U least-privilege task of
+// the account with the given SID and returns its report.
+func runGatewayProbe(work, marker, sid string) (gatewayProbe, error) {
 	var probe gatewayProbe
-	script := filepath.Join(work, "openclaw-task-probe.ps1")
-	out := filepath.Join(work, "openclaw-task-probe.json")
+	dir := filepath.Join(work, "openclaw-task-probe")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return probe, err
+	}
+	// The probe account writes its report here.
+	if _, err := powershell(work, "openclaw-task-probe-folder", `$ErrorActionPreference = 'Stop'
+$acl = Get-Acl -LiteralPath `+psQuote(dir)+`
+$rule = New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier(`+psQuote(sid)+`)), 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+$acl.AddAccessRule($rule)
+Set-Acl -LiteralPath `+psQuote(dir)+` -AclObject $acl`); err != nil {
+		return probe, err
+	}
+	script := filepath.Join(dir, "probe.ps1")
+	out := filepath.Join(dir, "probe.json")
 	if err := os.WriteFile(script, []byte(gatewayProbeScript), 0o600); err != nil {
 		return probe, err
 	}
 	args := fmt.Sprintf(`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%s" -Out "%s" -Marker %s -Tasks %s,%s`,
-		script, out, marker, gatewayTaskName, gatewayControlName)
+		script, out, marker, gatewayGrantedName, gatewayControlName)
 	defer func() {
 		_, _ = powershell(work, "openclaw-task-probe-cleanup", `Get-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -ErrorAction SilentlyContinue | ForEach-Object {
   Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }`)
 	}()
 	if _, err := powershell(work, "openclaw-task-probe-start", `$ErrorActionPreference = 'Stop'
-$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $action = New-ScheduledTaskAction -Execute $ps -Argument `+psQuote(args)+`
-$principal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U -RunLevel Limited
+$principal = New-ScheduledTaskPrincipal -UserId `+psQuote(sid)+` -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(gatewayProbeTaskName)+` -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(gatewayProbeTaskName)); err != nil {
@@ -478,7 +588,7 @@ Start-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQu
 	}
 	state, _ := powershell(work, "openclaw-task-probe-state", `$t = Get-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(gatewayProbeTaskName)+`
 $i = $t | Get-ScheduledTaskInfo
-'state=' + $t.State + ' last_result=' + $i.LastTaskResult + ' last_run=' + $i.LastRunTime`)
+'state=' + $t.State + ' last_result=0x' + ('{0:x8}' -f $i.LastTaskResult) + ' last_run=' + $i.LastRunTime`)
 	return probe, fmt.Errorf("OpenClaw task probe wrote no report within %s: %s", gatewayProbeLimit, state)
 }
 
@@ -495,33 +605,42 @@ func randomMarker() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// sddlGrant returns the rights the DACL allows the SID, and an error unless
-// they cover read, write and run.
+// sddlGrant returns the rights the DACL's allow entries give the SID, and an
+// error unless together they cover read, write and run.
 func sddlGrant(sddl, sid string) (string, error) {
-	ace := sddlUserACE(sddl, sid)
-	if ace == "" {
-		return "", fmt.Errorf("security descriptor %q grants %s nothing", sddl, sid)
-	}
-	rights := strings.Split(strings.Trim(ace, "()"), ";")[2]
-	mask, err := sddlRights(rights)
-	if err != nil {
-		return "", err
-	}
-	if mask&gatewayGrantMask != gatewayGrantMask {
-		return "", fmt.Errorf("security descriptor grants %s %s (0x%x), want read, write and run (0x%x)", sid, rights, mask, gatewayGrantMask)
-	}
-	return rights, nil
-}
-
-// sddlUserACE returns the first allow ACE for the SID in an SDDL DACL, or "".
-func sddlUserACE(sddl, sid string) string {
+	var mask uint32
+	var rights []string
 	for _, ace := range regexp.MustCompile(`\([^()]*\)`).FindAllString(sddl, -1) {
 		fields := strings.Split(strings.Trim(ace, "()"), ";")
-		if len(fields) == 6 && fields[0] == "A" && strings.EqualFold(fields[5], sid) {
-			return ace
+		if len(fields) != 6 || fields[0] != "A" || strings.Contains(fields[1], "IO") || !sddlTrustee(fields[5], sid) {
+			continue
 		}
+		bits, err := sddlRights(fields[2])
+		if err != nil {
+			return "", err
+		}
+		mask |= bits
+		rights = append(rights, fields[2])
 	}
-	return ""
+	if len(rights) == 0 {
+		return "", fmt.Errorf("security descriptor %q grants %s nothing", sddl, sid)
+	}
+	if mask&gatewayGrantMask != gatewayGrantMask {
+		return "", fmt.Errorf("security descriptor grants %s %s (0x%x), want read, write and run (0x%x)", sid, strings.Join(rights, "+"), mask, gatewayGrantMask)
+	}
+	return strings.Join(rights, "+"), nil
+}
+
+// sddlTrustee reports whether an SDDL trustee names the SID. Windows writes
+// some accounts as two-letter aliases; LA and LG are the machine's built-in
+// Administrator (RID 500) and Guest (RID 501), and GitHub's runner account is
+// that Administrator.
+func sddlTrustee(field, sid string) bool {
+	if strings.EqualFold(field, sid) {
+		return true
+	}
+	rid := map[string]string{"LA": "-500", "LG": "-501"}[strings.ToUpper(field)]
+	return rid != "" && strings.HasPrefix(strings.ToUpper(sid), "S-1-5-21-") && strings.HasSuffix(sid, rid)
 }
 
 var sddlRightCodes = map[string]uint32{

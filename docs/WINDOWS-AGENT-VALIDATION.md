@@ -124,15 +124,20 @@ To check it on a machine:
 is `Disabled` until OpenClaw is installed.
 
 The `--windows-installer` acceptance run in CI proves those rights on a real Windows runner. After the first install,
-the driver reads the gateway task and checks it is disabled, runs the placeholder action, belongs to the Agent's
-account and grants the account read, write and run. It then starts a probe as a scheduled task of the Agent's
-account in session 0 with S4U at least privilege, the way the Agent runs. The probe reads the gateway task, points
-its action at a stand-in that only waits, enables it, starts it, waits for the stand-in to run in session 0 as the
+the driver reads the gateway task and checks it is disabled, runs the placeholder action, belongs to the installing
+account and grants it read, write and run. The runner's account is the machine's built-in Administrator, which
+Windows does not give a filtered token, so a task of its own always runs elevated and cannot show what the Agent's
+least-privilege token may do. The driver therefore creates a standard account, `clawctl-oc-probe`, with a random
+password nobody keeps, and adds it to Performance Log Users, which holds "Log on as a batch job" and no
+administrator rights. It registers the installer's template twice for that account, once with the installer's
+security descriptor and once with Task Scheduler's defaults, and starts a probe as a scheduled task of that
+account in session 0 with S4U at least privilege, the way the Agent runs. The probe reads each copy, points its
+action at a stand-in that only waits, enables it, starts it, waits for the stand-in to run in session 0 as the
 account, ends it, waits for the stand-in to exit and disables it again. Each step tries the ScheduledTasks cmdlets
-first and the Task Scheduler COM interface second, and the run prints one `oc-task:` line for each, with the method
-that worked. The same probe is run against a control task registered from the same template but without the
-installer's security descriptor; its result is printed for comparison only. The driver then reads the gateway task
-again and checks the probe's change stuck, and after the upgrade checks the reinstall kept it.
+first and the Task Scheduler COM interface second, and the run prints an `oc-task:` line for each copy with the
+method that worked or why the step was refused. The steps must all work on the copy with the installer's grant;
+the other copy's result is printed for comparison only. The driver then points the installer's own task at the
+stand-in and, after the upgrade, checks the reinstall kept it. It deletes the account and its profile at the end.
 
 ## Recovery when join enrolled the device but the scheduled task install failed
 
