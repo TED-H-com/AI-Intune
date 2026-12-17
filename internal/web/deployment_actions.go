@@ -13,11 +13,19 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
+// deploymentCreateReview is the review page for a new deployment. Expedite
+// marks the review for skipping the Stable wait, whose confirm form posts to
+// /deployments/expedite and asks for a reason. CanSkipWait marks a plain
+// Stable review that is held only by the wait after its canary and offers an
+// admin the way to skip it; WaitEndsAt is when that wait ends.
 type deploymentCreateReview struct {
 	Preview           operator.DeploymentCreatePreviewResult
 	Reason            string
 	IdempotencyKey    string
 	CapabilityAllowed bool
+	Expedite          bool
+	CanSkipWait       bool
+	WaitEndsAt        time.Time
 }
 
 type deploymentActionReview struct {
@@ -54,14 +62,89 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 			localized("deployment.refusal.create_preview"), localized("flows.refusal.request_key"))
 		return
 	}
+	review := &deploymentCreateReview{
+		Preview: preview, Reason: reason, IdempotencyKey: key,
+		CapabilityAllowed: accessFromRequest(r).CanAdmin,
+	}
+	if until, ok := stableWaitRunning(preview); ok && review.CapabilityAllowed {
+		review.CanSkipWait, review.WaitEndsAt = true, until
+	}
 	s.render(w, r, "deployment_create_review.html", page{
 		Title: "確認建立部署", TitleText: localized("deployment.create.page"), Nav: "deployments",
+		Now:                    time.Now().Local().Format("2006-01-02 15:04"),
+		DeploymentCreateReview: review,
+	})
+}
+
+// stableWaitRunning reports whether a plain Stable create preview is still
+// inside the business-day wait after its canary, and when that wait ends.
+// Only then is there a wait for an admin to skip.
+func stableWaitRunning(preview operator.DeploymentCreatePreviewResult) (time.Time, bool) {
+	if preview.Channel != "stable" || preview.Expedite != nil || preview.Promotion == nil ||
+		preview.Promotion.EarliestAt == nil || !preview.Promotion.EarliestAt.After(preview.PreviewedAt) {
+		return time.Time{}, false
+	}
+	return *preview.Promotion.EarliestAt, true
+}
+
+// previewDeploymentExpedite reviews a Stable deployment that skips the wait
+// after its canary. The plan is the create preview's; the page adds what the
+// skip skips and asks for the reason the confirm records.
+func (s *Server) previewDeploymentExpedite(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	request, reason, err := parseDeploymentCreateForm(w, r, false)
+	if err == nil && reason == "" {
+		err = refuseDeploymentForm("deployment.expedite.reason_required")
+	}
+	if err != nil {
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/deployments?view=new",
+			localized("deployment.refusal.expedite_preview"), deploymentFormRefusalText(err))
+		return
+	}
+	preview, err := s.operator.PreviewDeploymentExpediteContext(r.Context(), request, time.Now().UTC())
+	if err != nil {
+		s.renderDeploymentWebError(w, r, "expedite preview", "deployment expedite",
+			localized("deployment.refusal.expedite_preview"), "/deployments?view=new", err)
+		return
+	}
+	key, err := operator.NewIdempotencyKey("web-deployment-expedite")
+	if err != nil {
+		log.Printf("deployment expedite preview failed to generate idempotency key: %v", err)
+		s.renderRefusal(w, r, http.StatusInternalServerError, "", "/deployments?view=new",
+			localized("deployment.refusal.expedite_preview"), localized("flows.refusal.request_key"))
+		return
+	}
+	s.render(w, r, "deployment_create_review.html", page{
+		Title: "略過 Stable 等候", TitleText: localized("deployment.expedite.page"), Nav: "deployments",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		DeploymentCreateReview: &deploymentCreateReview{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
-			CapabilityAllowed: accessFromRequest(r).CanAdmin,
+			CapabilityAllowed: accessFromRequest(r).CanAdmin, Expedite: true,
 		},
 	})
+}
+
+func (s *Server) applyDeploymentExpedite(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	planning, reason, err := parseDeploymentCreateForm(w, r, true)
+	if err != nil {
+		s.rejectDeploymentWebForm(w, r, operator.DeploymentTransportRejectionExpedite, "deployment expedite", err)
+		return
+	}
+	values := r.PostForm
+	result, err := s.operator.ApplyDeploymentExpediteContext(r.Context(), operator.DeploymentCreateApplyRequest{
+		DeploymentCreatePreviewRequest: planning,
+		PreviewDigest:                  values.Get("preview_digest"), ConfirmChannel: values.Get("confirm_channel"),
+		ConfirmVersion: values.Get("confirm_version"), Reason: reason,
+		IdempotencyKey: values.Get("idempotency_key"),
+		Actor:          operator.ActorFromRequest(r, operator.SourceKindWeb),
+	})
+	if err != nil {
+		s.renderDeploymentWebError(w, r, "expedite", "deployment expedite", localized("deployment.refusal.expedite"),
+			"/deployments?view=new", err)
+		return
+	}
+	s.renderDeploymentMutation(w, r, result, "expedite")
 }
 
 func (s *Server) applyDeploymentCreate(w http.ResponseWriter, r *http.Request) {
@@ -325,6 +408,7 @@ var deploymentActionTexts = map[string]struct{ failed, done, replayed localizedT
 	"abandon":           {localized("deployment.refusal.abandon"), localized("deployment.done.abandon"), localized("deployment.done.abandon.replayed")},
 	"skip_failed_batch": {localized("deployment.refusal.skip"), localized("deployment.done.skip"), localized("deployment.done.skip.replayed")},
 	"pause":             {localized("deployment.refusal.pause"), localized("deployment.done.pause"), localized("deployment.done.pause.replayed")},
+	"expedite":          {localized("deployment.refusal.expedite"), localized("deployment.done.expedite"), localized("deployment.done.expedite.replayed")},
 }
 
 // deploymentFormRefusal is a deployment form the Hub refused before reading
@@ -479,7 +563,7 @@ func (s *Server) renderDeploymentWebError(w http.ResponseWriter, r *http.Request
 // an English phrase and whose headline already says what failed in the page
 // language.
 func deploymentRefusalSubject(subject string) string {
-	if subject == "deployment create" {
+	if subject == "deployment create" || subject == "deployment expedite" {
 		return ""
 	}
 	return subject
