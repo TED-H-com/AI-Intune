@@ -8,6 +8,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -25,7 +26,7 @@ type managedAppRow struct {
 	// Effect names what removing it does beyond deleting AI-Intune's copy
 	// (store.PackageRemovalEffect): BAT Server's service, token and data go
 	// with it; the Node runtime leaves a Node of the user's own alone; Hermes
-	// Agent's data stays.
+	// Agent's data stays. On a Mac, OpenClaw's reads openclaw_launchd.
 	Effect     string
 	MeasuredAt time.Time
 }
@@ -39,7 +40,9 @@ type managedAppsView struct {
 	MonitorOnly, Retired bool
 }
 
-func managedAppsViewFrom(machineID string, measured []store.FleetManagedPackage, manage, monitorOnly, retired bool) *managedAppsView {
+// osFamily is the device's OS family (scriptcatalog.OSFamily), which picks
+// the OpenClaw sentence: a Mac's copy runs from a LaunchAgent, not systemd.
+func managedAppsViewFrom(machineID, osFamily string, measured []store.FleetManagedPackage, manage, monitorOnly, retired bool) *managedAppsView {
 	view := &managedAppsView{MachineID: machineID, Manage: manage && !monitorOnly && !retired,
 		MonitorOnly: monitorOnly, Retired: retired}
 	for _, m := range measured {
@@ -47,10 +50,14 @@ func managedAppsViewFrom(machineID string, measured []store.FleetManagedPackage,
 		if at.IsZero() {
 			at = m.MeasuredAt
 		}
+		effect := store.PackageRemovalEffect(m.PackageID)
+		if effect == "openclaw" && osFamily == "darwin" {
+			effect = "openclaw_launchd"
+		}
 		view.Rows = append(view.Rows, managedAppRow{
 			PackageID: m.PackageID, Title: packageTitleText(m.PackageID), Release: m.Current,
 			Error: m.Error, Present: m.Present && m.Error == "", MeasuredAt: at,
-			Effect: store.PackageRemovalEffect(m.PackageID),
+			Effect: effect,
 		})
 	}
 	return view
@@ -125,6 +132,9 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 		case store.PackageRemovalEffectOpenClaw:
 			if d.HandBack {
 				return openClawHandBackSentence(d)
+			}
+			if d.OS == "darwin" {
+				return localized("packages.removal.sentence.remove_openclaw_launchd")
 			}
 			return localized("packages.removal.sentence.remove_openclaw")
 		case store.PackageRemovalEffectHermes:
@@ -329,4 +339,13 @@ func (s *Server) applyPackageRemoval(w http.ResponseWriter, r *http.Request) {
 func init() {
 	operatorRefusalTexts[store.OperatorCodePackageNotFound] = localized("packages.removal.refusal.package_not_found")
 	operatorRefusalTexts[store.OperatorCodePackageRemovalNoDevice] = localized("packages.removal.refusal.no_device")
+}
+
+// machineOSFamily is the device's OS family from the OS it last reported,
+// or "" when it has reported none.
+func machineOSFamily(detail operator.MachineDetailResult) string {
+	if detail.Identity.Value == nil {
+		return ""
+	}
+	return scriptcatalog.OSFamily(detail.Identity.Value.OS.Text)
 }
