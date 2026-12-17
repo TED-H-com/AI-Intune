@@ -109,6 +109,58 @@ for that disk warning and nothing else, while the driver's own reading of the sa
 then prints an `acceptance: disk` line with the Hub's warning and the driver's reading. A low or critical disk, or any
 other finding that degrades the machine, still fails the run.
 
+## OpenClaw gateway task
+
+The installer also registers a second scheduled task, `\clawctl\openclaw-gateway`, for the same account. It is
+disabled, so it starts nothing until the Agent installs OpenClaw on this machine. It signs in with S4U at least
+privilege, like the Agent's task, and has a boot trigger and a sign-in trigger for that account. Its action is fixed:
+`cmd.exe /d /s /c ""%USERPROFILE%\.local\share\clawctl\openclaw\gateway.cmd""`, with the account's real home
+written in at install time. That launcher lives in the folder where the Agent keeps OpenClaw, and the Agent writes it
+when it installs or upgrades OpenClaw, so the task runs whatever release the launcher names. Until then the file does
+not exist. The installer refuses a home path with a quote or a percent sign, which cmd would misread.
+
+Its security descriptor gives SYSTEM and Administrators full control and gives the account read, write and run
+rights. With those rights the Agent, which runs with the account's filtered token, can enable the task, run it, end
+it and disable it. It cannot give the task a new action: Task Scheduler refuses that to the account's token even with
+those rights, which is why the action is fixed and the Agent changes the launcher instead. A reinstall or upgrade
+leaves an existing gateway task as it is, because the Agent may have enabled it to run OpenClaw. Ending the task ends
+only the cmd that runs the launcher; the program the launcher started keeps running, so to stop the gateway the Agent
+ends the task and then ends what is left of it, which it may do because those processes are its own account's.
+
+To check it on a machine:
+`(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName openclaw-gateway).Principal.LogonType` is `S4U`, its State is
+`Disabled` until OpenClaw is installed, and its action's arguments name `gateway.cmd` in the account's home.
+
+The `--windows-installer` acceptance run in CI proves those rights on a real Windows runner. After the first install,
+the driver reads the gateway task and checks it is disabled, runs cmd with the launcher in the installing account's
+home, belongs to that account and grants it read, write and run. The runner's account is the machine's built-in
+Administrator, which Windows does not give a filtered token, so a task of its own always runs elevated and cannot show
+what the Agent's least-privilege token may do. The driver therefore creates a second account, `clawctl-oc-probe`,
+with a random password that stays in the driver, and puts it in Users and Administrators, as the Agent's account is,
+and in Performance Log Users, which holds "Log on as a batch job" without administrator rights.
+
+Task Scheduler on the runner refuses an S4U task for any account other than the one registering it. An
+administrator and the local system account are both refused, even with "Log on as a batch job" granted to the
+account by name, while an account's own S4U task is taken. That matches how the installer works: it runs elevated
+as the Agent's account and registers both tasks for that account. So the probe account registers the installer's
+template for itself twice, from an elevated task, once with the installer's security descriptor and once with Task
+Scheduler's defaults, each running a launcher in the probe's folder. The runner gave that account an elevated token
+even at least privilege with UAC on, so once the copies exist the account leaves Administrators. Under UAC the
+Agent's filtered token only counts the Administrators group for deny entries, so for Task Scheduler's allow entries
+the two are the same. The driver then starts a probe as a task of that account in session 0 at least privilege, the
+way the Agent runs; the probe's own tasks sign in with the account's password, since S4U is refused for them.
+
+The probe reads each copy, tries to register the copy's own action again, writes the copy's launcher so that it starts
+a stand-in that only waits, enables the copy, starts it, waits for the stand-in to run in session 0 as the account
+with the launcher's cmd as its parent, ends the task, waits for the stand-in to exit and disables the copy again. If
+ending the task leaves the stand-in running, the probe ends it itself, as the Agent can for its own processes, and
+says so; on GitHub's runner it does. Each task step tries the ScheduledTasks cmdlets first and the Task Scheduler COM interface second, and the
+run prints an `oc-task:` line for each copy with the method that worked or why the step was refused. Every step but
+registering the action again must work on the copy with the installer's grant, and that copy must still be disabled
+with the installer's action afterwards. Registering the action again, and the other copy's result, are printed as
+evidence only. The driver then enables the installer's own task, as the Agent will, and after the upgrade checks the
+reinstall kept it enabled with its action and grant. It deletes the account and its profile at the end.
+
 ## Recovery when join enrolled the device but the scheduled task install failed
 
 First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed

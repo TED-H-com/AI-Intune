@@ -77,9 +77,11 @@ $processes = @(Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" 
 } | ConvertTo-Json -Depth 4 -Compress`
 
 // installWindows runs install-agent-windows.ps1 from a bundle staged like
-// make agent-bundles-windows, puts the logon task of earlier releases in its
-// place with the agent running, and installs again over it. It returns the
-// second install's Hub ready line.
+// make agent-bundles-windows, checks the OpenClaw gateway task it registered
+// and proves a least-privilege account can run, end and switch a task made
+// from it, puts the logon task of earlier releases in its place with the
+// agent running, and installs again over it, which must keep the gateway task
+// as the agent left it. It returns the second install's Hub ready line.
 func installWindows(agent, work, machineID, base, token string) (string, error) {
 	bundle, err := stageWindowsBundle(agent, work)
 	if err != nil {
@@ -96,6 +98,14 @@ func installWindows(agent, work, machineID, base, token string) (string, error) 
 	}
 	step("install", first)
 
+	gateway, err := probeGatewayTask(work, filepath.Join(bundle, "install-agent-windows.ps1"))
+	if err != nil {
+		return "", err
+	}
+	for _, line := range gateway {
+		step("oc-task", line)
+	}
+
 	legacy, err := startLegacyTask(work)
 	if err != nil {
 		return "", err
@@ -107,6 +117,11 @@ func installWindows(agent, work, machineID, base, token string) (string, error) 
 		return "", err
 	}
 	step("upgrade", again)
+	kept, err := checkGatewayTaskKept(work)
+	if err != nil {
+		return "", err
+	}
+	step("oc-task", kept)
 	return again, nil
 }
 
@@ -344,10 +359,10 @@ func readWindowsScheduler(work string) (windowsScheduler, error) {
 	return s, nil
 }
 
-// stopWindowsTask removes the agent task and keeps the agent's log with the
-// run's other logs.
+// stopWindowsTask removes the agent and OpenClaw gateway tasks and keeps the
+// agent's log with the run's other logs.
 func stopWindowsTask(work string) {
-	_, _ = powershell(work, "cleanup", `Get-ScheduledTask -TaskPath '\clawctl\' -TaskName 'clawctl-agent' -ErrorAction SilentlyContinue | ForEach-Object {
+	_, _ = powershell(work, "cleanup", `Get-ScheduledTask -TaskPath '\clawctl\' -ErrorAction SilentlyContinue | ForEach-Object {
   Stop-ScheduledTask -InputObject $_; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }`)
 	if log, err := os.ReadFile(filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "logs", "agent.log")); err == nil {
 		_ = os.WriteFile(filepath.Join(work, "agent.log"), log, 0o600)
@@ -355,12 +370,22 @@ func stopWindowsTask(work string) {
 }
 
 // powershell runs a Windows PowerShell script, keeps its output in
-// <work>/<name>.log and returns its standard output.
+// <work>/<name>.log and returns its standard output. The script starts from
+// the machine's module path: the driver runs under PowerShell 7 in CI, whose
+// own Microsoft.PowerShell.Security module (Get-Acl, ConvertTo-SecureString)
+// Windows PowerShell cannot load.
 func powershell(work, name, script string) (string, error) {
+	return powershellWith(work, name, nil, script)
+}
+
+// powershellWith is powershell with more environment variables, for a value
+// that must stay off the command line and out of the log.
+func powershellWith(work, name string, env []string, script string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentCmdLimit)
 	defer cancel()
 	cmd := processenv.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"$ProgressPreference = 'SilentlyContinue'\n"+script)
+		"$ProgressPreference = 'SilentlyContinue'\n$machineModules = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')\nif ($machineModules) { $env:PSModulePath = $machineModules }\n"+script)
+	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
