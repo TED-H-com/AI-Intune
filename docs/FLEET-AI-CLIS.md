@@ -185,7 +185,10 @@ offers no **Sign in** and is left out of the count, and once a profile installs
 it, its sign-in shows with the others. gh has no CLI check, so the Agent itself
 reports when gh is not on the machine's search path, and gh is then listed the
 same way; on Windows the Agent does not look for gh, and its row stays
-**Unknown**. Local credential files are evidence of saved
+**Unknown**. Hermes is listed the same way on a Linux machine or Mac where the
+Agent finds no `~/.hermes`, no `hermes` command and, on Linux, neither
+`clawctl-hermes.service` nor `hermes-gateway.service`; if systemd does not
+answer, or on Windows, its row stays **Unknown**. Local credential files are evidence of saved
 configuration, not proof that the provider accepts a request. A login process
 that reports an authentication failure marks that account as failing even if a
 local credential file remains.

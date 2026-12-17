@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,10 +19,11 @@ import (
 
 // AuthHealth reuses credential parsing; no token values are added to observations.
 func AuthHealth(ctx context.Context, home string, now time.Time) []model.AuthHealth {
-	return authHealth(ctx, home, now, ghAuthStatus)
+	return authHealth(ctx, home, now, ghAuthStatus, hermesPresence)
 }
 
-func authHealth(ctx context.Context, home string, now time.Time, gh func(context.Context, string) (string, error)) []model.AuthHealth {
+func authHealth(ctx context.Context, home string, now time.Time, gh func(context.Context, string) (string, error),
+	hermes func(context.Context, string) presence) []model.AuthHealth {
 	out := []model.AuthHealth{}
 	for _, p := range []struct {
 		name string
@@ -59,8 +61,79 @@ func authHealth(ctx context.Context, home string, now time.Time, gh func(context
 	}
 	out = append(out, status)
 	// No documented, stable Hermes auth-store schema is present in this tree.
-	out = append(out, model.AuthHealth{CLI: "hermes-openai-codex", Slot: 1, Status: "unknown", Reason: "Hermes provider status is unavailable; sign-in is not supported from the Hub"})
+	hermesRow := model.AuthHealth{CLI: "hermes-openai-codex", Slot: 1, Status: "unknown", Reason: "Hermes provider status is unavailable; sign-in is not supported from the Hub"}
+	if hermes(ctx, home) == presenceAbsent {
+		hermesRow.Reason = "Hermes Agent is not installed"
+		hermesRow.NotInstalled = true
+	}
+	out = append(out, hermesRow)
 	return out
+}
+
+// presence is whether a program is on the machine, as far as the Agent can
+// tell. Unknown is never reported as absent.
+type presence int
+
+const (
+	presenceUnknown presence = iota
+	presenceFound
+	presenceAbsent
+)
+
+// hermesUnits are the systemd user units Hermes Agent runs under: AI-Intune's
+// managed image and the gateway Hermes installs for itself.
+var hermesUnits = []string{"clawctl-hermes.service", "hermes-gateway.service"}
+
+// hermesPresence looks for any trace of Hermes Agent: its home folder
+// ~/.hermes, a hermes command where a person's login shell or the Agent
+// would find one, or (on Linux) either of its systemd units.
+func hermesPresence(ctx context.Context, home string) presence {
+	if runtime.GOOS == "windows" || home == "" {
+		// lookPathIn reads Unix permission bits, so it cannot rule out a
+		// hermes.exe, and Windows has no systemd units to read.
+		return presenceUnknown
+	}
+	_, homeErr := os.Lstat(filepath.Join(home, ".hermes"))
+	dirs := append([]string{filepath.Join(home, ".local", "bin")}, cachedLoginSearchPath(ctx).Dirs...)
+	dirs = append(dirs, filepath.SplitList(os.Getenv("PATH"))...)
+	_, onPath := lookPathIn(dirs, "hermes")
+	var units []model.Unit
+	if runtime.GOOS == "linux" && homeErr != nil && !onPath {
+		units = collectUnits(ctx, hermesUnits)
+	}
+	return hermesPresenceFrom(runtime.GOOS, homeErr, onPath, units)
+}
+
+// hermesPresenceFrom decides from what hermesPresence read. Hermes is absent
+// only when nothing of it was found and every place was actually read: a
+// home folder that could not be checked, or a unit systemctl did not answer
+// for, leaves it unknown.
+func hermesPresenceFrom(goos string, homeErr error, onPath bool, units []model.Unit) presence {
+	if homeErr == nil || onPath {
+		return presenceFound
+	}
+	if !errors.Is(homeErr, fs.ErrNotExist) {
+		return presenceUnknown
+	}
+	switch goos {
+	case "darwin":
+		// No systemd; Hermes on a Mac runs from its own command and home.
+		return presenceAbsent
+	case "linux":
+		if len(units) != len(hermesUnits) {
+			return presenceUnknown
+		}
+		for _, u := range units {
+			if u.Present {
+				return presenceFound
+			}
+			if !u.Measured {
+				return presenceUnknown
+			}
+		}
+		return presenceAbsent
+	}
+	return presenceUnknown
 }
 
 var errGHUnchecked = errors.New("gh was not looked for on this system")

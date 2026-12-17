@@ -72,12 +72,13 @@ func TestSigninsLeaveOutCLIsTheProbeDidNotFind(t *testing.T) {
 }
 
 // gh and Hermes have no CLI read in the probe, so the Agent itself says when
-// gh is not on the machine. That row is filed under Not installed and asks
-// for no sign-in, even with no CLI read for it.
+// gh or Hermes Agent is not on the machine. That row is filed under Not
+// installed and asks for no sign-in, even with no CLI read for it.
 func TestSigninsTakeNotInstalledFromTheAgent(t *testing.T) {
 	s, m := signinFixture(t)
 	if err := s.RecordSigninHealth(m, []model.AuthHealth{
 		{CLI: "gh", Slot: 1, Status: "unknown", Reason: "GitHub CLI (gh) is not installed", NotInstalled: true},
+		{CLI: "hermes-openai-codex", Slot: 1, Status: "unknown", Reason: "Hermes Agent is not installed", NotInstalled: true},
 		{CLI: "claude", Slot: 1, Status: "logged_out"},
 	}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
@@ -89,10 +90,10 @@ func TestSigninsTakeNotInstalledFromTheAgent(t *testing.T) {
 	seen := 0
 	for _, g := range groups {
 		switch g.CLI {
-		case "gh":
+		case "gh", "hermes-openai-codex":
 			seen++
 			if g.Needs != 0 || len(g.Hosts) != 1 || !g.Hosts[0].NotInstalled {
-				t.Errorf("gh: needs=%d hosts=%#v, want 0 and one Not installed row", g.Needs, g.Hosts)
+				t.Errorf("%s: needs=%d hosts=%#v, want 0 and one Not installed row", g.CLI, g.Needs, g.Hosts)
 			}
 		case "claude":
 			seen++
@@ -101,7 +102,7 @@ func TestSigninsTakeNotInstalledFromTheAgent(t *testing.T) {
 			}
 		}
 	}
-	if seen != 2 {
-		t.Fatalf("groups %#v, want gh and claude", groups)
+	if seen != 3 {
+		t.Fatalf("groups %#v, want gh, Hermes and claude", groups)
 	}
 }
