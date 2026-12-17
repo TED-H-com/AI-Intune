@@ -44,7 +44,7 @@ type HubAccount struct {
 
 func passwordHash(password string) (string, error) {
 	if len(password) < 12 || len(password) > 256 {
-		return "", errors.New("password must be 12–256 bytes")
+		return "", errors.New("password must be at least 12 characters and at most 256 bytes")
 	}
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {

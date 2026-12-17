@@ -2,4 +2,4 @@
 <h1>Create your Hub admin</h1>{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}<form method="post" action="/setup">
 <input type="hidden" name="next" value="{{.Next}}"><label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="64"></label>
 <label>Setup code<input name="setup_code" autocomplete="off" required aria-describedby="setup-help"></label><p id="setup-help">Find the setup code in the Hub log: the terminal that runs the Hub, <code>docker logs clawctl-hub</code>, <code>fly logs</code>, or <code>journalctl --user -u clawctl-hub</code>.</p>
-<label>Password<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"></label><p>Use 12–256 bytes for your password.</p><button type="submit">Create admin</button></form>{{template "account-foot" .}}
+<label>Password<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"></label><p>Use at least 12 characters. A password can be up to 256 bytes, which is 256 English letters and fewer in other scripts.</p><button type="submit">Create admin</button></form>{{template "account-foot" .}}

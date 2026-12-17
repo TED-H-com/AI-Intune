@@ -602,3 +602,17 @@ func TestRegenerateRecoveryCodesCommand(t *testing.T) {
 		t.Fatal("maintenance allowed")
 	}
 }
+
+// The setup page states the password rule in characters a person counts, and
+// a refused setup repeats it the same way.
+func TestSetupStatesThePasswordRuleInCharacters(t *testing.T) {
+	h, _ := localAccountHandler(t)
+	w := accountRequest(h, "GET", "/setup", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Use at least 12 characters.") || strings.Contains(w.Body.String(), "12–256 bytes") {
+		t.Fatalf("setup page: %d %s", w.Code, w.Body.String())
+	}
+	w = accountRequest(h, "POST", "/setup", "username=admin&password=short&setup_code=abcdefghijklmnop", nil)
+	if !strings.Contains(w.Body.String(), "a password of at least 12 characters and at most 256 bytes") {
+		t.Fatalf("short password: %d %s", w.Code, w.Body.String())
+	}
+}

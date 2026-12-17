@@ -127,7 +127,7 @@ fly scale count 1 -a <your-app-name> --yes
 fly logs -a <your-app-name>
 ```
 
-Read the generated first-run setup code from the Hub log; protect log access. Press Ctrl-C to stop following logs. If you supplied `CLAWCTL_SETUP_CODE`, use that value instead: it is not printed. Open **`https://<your-app-name>.fly.dev/setup`**, enter the code, and create your admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: 12–256 bytes). Add the displayed TOTP secret to your authenticator, confirm a six-digit code, and save the one-time recovery codes. MFA is required by default. Setup closes after the first admin exists; subsequent sign-ins use `/login`.
+Read the generated first-run setup code from the Hub log; protect log access. Press Ctrl-C to stop following logs. If you supplied `CLAWCTL_SETUP_CODE`, use that value instead: it is not printed. Open **`https://<your-app-name>.fly.dev/setup`**, enter the code, and create your admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: at least 12 characters, at most 256 bytes). Add the displayed TOTP secret to your authenticator, confirm a six-digit code, and save the one-time recovery codes. MFA is required by default. Setup closes after the first admin exists; subsequent sign-ins use `/login`.
 
 Then keep a copy of the TOTP key outside the R2 replica. Hub seals the authenticator secrets with `/var/lib/clawctl/clawctl.sqlite.totp.key`, and Litestream replicates only the database. Store the file's contents as the Fly secret `CLAWCTL_TOTP_KEY`:
 
