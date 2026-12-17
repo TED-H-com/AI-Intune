@@ -31,14 +31,14 @@ func TestManagedPackagesMeasuresEveryRemovablePackage(t *testing.T) {
 			t.Fatalf("%s present = %v; want %v", id, present[id], p)
 		}
 	}
-	// On a Mac and on Windows the AI CLIs and the Node runtime are measured,
-	// and OpenClaw on a Mac: they are the packages the Agent removes there.
+	// On a Mac and on Windows the AI CLIs, the Node runtime and OpenClaw are
+	// measured: they are the packages the Agent removes there.
 	for _, c := range []struct {
 		goos string
 		want map[string]bool
 	}{
 		{"darwin", map[string]bool{"claude-code": false, "codex": true, "grok": false, "antigravity": false, "node-runtime": false, "openclaw": false}},
-		{"windows", map[string]bool{"claude-code": false, "codex": true, "grok": false, "antigravity": false, "node-runtime": false}},
+		{"windows", map[string]bool{"claude-code": false, "codex": true, "grok": false, "antigravity": false, "node-runtime": false, "openclaw": false}},
 	} {
 		measured := map[string]bool{}
 		for _, m := range ManagedPackages(home, c.goos) {

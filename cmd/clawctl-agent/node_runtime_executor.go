@@ -609,6 +609,19 @@ func syncNodeRuntimeDirectory(directory string) error {
 	return syncDirectory(directory)
 }
 
+// openClawLauncherNode is the node.exe the OpenClaw gateway's gateway.cmd
+// runs, or "" when there is no gateway.cmd. On Windows the launcher names the
+// Node runtime's release folder itself, since current there is a file and not
+// a link a path can go through, so that release stays while the launcher
+// names it. A gateway.cmd the Agent cannot read might name any release.
+func openClawLauncherNode(d execDeps) (string, error) {
+	_, argv, exists, err := (openclawTaskExecutor{deps: d}).readLauncher()
+	if err != nil || !exists {
+		return "", err
+	}
+	return argv[0], nil
+}
+
 func (e nodeRuntimeExecutor) AfterSucceeded(_ context.Context, job model.JobResponse) []string {
 	d := (openclawExecutor{deps: e.deps}).withDefaults()
 	var spec model.NodeRuntimeSpec
@@ -622,6 +635,10 @@ func (e nodeRuntimeExecutor) AfterSucceeded(_ context.Context, job model.JobResp
 	if err != nil || current == "" {
 		return []string{"Node runtime release retention failed: " + errorText("missing current", err)}
 	}
+	gatewayNode, err := openClawLauncherNode(d)
+	if err != nil {
+		return []string{"Node runtime release retention skipped: " + err.Error()}
+	}
 	entries, err := os.ReadDir(d.fsPath(releases))
 	if err != nil {
 		return []string{"Node runtime release retention failed: " + err.Error()}
@@ -633,7 +650,8 @@ func (e nodeRuntimeExecutor) AfterSucceeded(_ context.Context, job model.JobResp
 	var older []candidate
 	for _, entry := range entries {
 		logical := filepath.Join(releases, entry.Name())
-		if samePath(logical, current) || !validNodeRuntimeExactVersion(entry.Name()) || !entry.IsDir() {
+		if samePath(logical, current) || !validNodeRuntimeExactVersion(entry.Name()) || !entry.IsDir() ||
+			(gatewayNode != "" && underDir(strings.ToLower(gatewayNode), strings.ToLower(logical))) {
 			continue
 		}
 		info, err := entry.Info()

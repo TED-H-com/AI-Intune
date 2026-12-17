@@ -10,7 +10,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/probe"
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
 )
@@ -136,4 +139,63 @@ Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
   Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`)
 	}, nil
+}
+
+// removeOpenClawTask proves the Hub can take OpenClaw off this Windows PC
+// again: the review names the gateway task, the job succeeds, nothing
+// answers on the gateway's port, AI-Intune's copy and its gateway.cmd are
+// gone, the installer's task is still registered as the installer left it
+// (disabled, with its own action, user and triggers), the data in .openclaw
+// stays, and the Agent's next report reads OpenClaw as already absent.
+func (c *hubClient) removeOpenClawTask(machineID, work string) (string, error) {
+	home := os.Getenv("USERPROFILE")
+	if home == "" {
+		return "", errors.New("USERPROFILE is not set")
+	}
+	data := filepath.Join(home, ".openclaw")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return "", err
+	}
+	note := filepath.Join(data, openClawDataNote)
+	if err := os.WriteFile(note, []byte("acceptance\n"), 0o600); err != nil {
+		return "", err
+	}
+	// The note stands in for the user's own data only during the run.
+	defer os.Remove(note)
+	review, err := c.waitReview(machineID, openClawPackage, "remove", nil)
+	if err != nil {
+		return "", err
+	}
+	if detail := review.Devices[0].Detail; !strings.Contains(detail, model.OpenClawWindowsTask) {
+		return "", fmt.Errorf("removal review does not name %s: %q", model.OpenClawWindowsTask, detail)
+	}
+	root := managedinstall.Root(home, openClawPackage)
+	jobID, _, err := c.removeAndWait(machineID, openClawPackage, openClawSecond, root, nil)
+	if err != nil {
+		return "", err
+	}
+	if err := waitPortFree(openClawGatewayPort, 30*time.Second); err != nil {
+		return "", fmt.Errorf("removal job %s succeeded but %w", jobID, err)
+	}
+	launcher := probe.OpenClawWindowsLauncherPath(home)
+	if _, err := os.Lstat(launcher); !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("removal job %s succeeded but %s is still there (%v)", jobID, launcher, err)
+	}
+	task, err := readGatewayTask(work, gatewayTaskName)
+	if err != nil {
+		return "", err
+	}
+	if !task.Found {
+		return "", fmt.Errorf("removal job %s unregistered %s; the installer's task must stay", jobID, model.OpenClawWindowsTask)
+	}
+	if err := task.installedDisabled(task.Me, task.installerLauncher()); err != nil {
+		return "", fmt.Errorf("after removal job %s, %s: %w", jobID, model.OpenClawWindowsTask, err)
+	}
+	if body, err := os.ReadFile(note); err != nil || string(body) != "acceptance\n" {
+		return "", fmt.Errorf("removal job %s did not keep %s (%v)", jobID, note, err)
+	}
+	step("openclaw", "removed: the gateway ended, "+model.OpenClawWindowsTask+" disabled as the installer left it, "+
+		"AI-Intune's copy and gateway.cmd gone, .openclaw kept")
+	return fmt.Sprintf("removed %s by job %s: port %d is free, %s is disabled with the installer's action, .openclaw stays; "+
+		"the Agent's next report reads it absent", openClawSecond, jobID, openClawGatewayPort, model.OpenClawWindowsTask), nil
 }
