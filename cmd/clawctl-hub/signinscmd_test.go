@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
+)
+
+// The command reads the Sign-ins page's own operator route through the Hub's
+// whole HTTP handler, so it sees what the console shows.
+func TestSigninsCLIReadsTheSameAccountsAsTheConsole(t *testing.T) {
+	f := observedOperatorFixture(t)
+	last := time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)
+	if err := f.store.RecordSigninHealth(f.machine.id, []model.AuthHealth{
+		{CLI: "claude", Slot: 1, Status: "logged_out"},
+		{CLI: "codex", Slot: 1, Status: "ok", LastSuccessAt: &last},
+		{CLI: "gh", Slot: 1, Status: "unknown", Reason: "GitHub CLI (gh) is not installed", NotInstalled: true},
+	}, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	ui, err := web.New(f.store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newHubHTTPHandler(&hub{store: f.store, artifactsDir: f.artifactsDir}, ui, &boundaryAuthorizer{allow: true}, testOperatorAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.RequestURI())
+		r.Host = testOperatorAuthority
+		r.RemoteAddr = boundaryPrincipal(operatorauth.View).SourceAddr + ":1234"
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	base, deps := machineHTTPTestDeps(t, server)
+
+	var out, errOut bytes.Buffer
+	if err := runSigninsCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("signins: %v; stderr=%s", err, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"HTTP operator API. 1 machine needs a sign-in.",
+		"Accounts that need a sign-in or attention:",
+		`"claude"  slot 1`, "Signed out", "not yet observed",
+		"Not installed (1): the latest check did not find these CLIs",
+		`"gh"`,
+		"Signed in (1):",
+		`"codex"`, "2026-12-16T09:30:00Z",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text output missing %q:\n%s", want, text)
+		}
+	}
+	// Each account is listed once, in its own section.
+	attention := text[strings.Index(text, "Accounts that need"):strings.Index(text, "Not installed")]
+	if strings.Contains(attention, `"gh"`) || strings.Contains(attention, `"codex"`) {
+		t.Errorf("only claude needs attention:\n%s", attention)
+	}
+	if len(paths) != 1 || paths[0] != "GET /v1/operator/signins" {
+		t.Fatalf("requests=%v, want one GET /v1/operator/signins", paths)
+	}
+
+	out.Reset()
+	if err := runSigninsCommandWithDeps(t.Context(), []string{"--hub-url", base, "--json"}, &out, &errOut, deps); err != nil {
+		t.Fatalf("signins --json: %v; stderr=%s", err, errOut.String())
+	}
+	var groups []store.SigninGroup
+	if err := json.Unmarshal(out.Bytes(), &groups); err != nil {
+		t.Fatalf("JSON output %q: %v", out.String(), err)
+	}
+	needs := 0
+	for _, g := range groups {
+		needs += g.Needs
+	}
+	if len(groups) != 3 || needs != 1 {
+		t.Fatalf("groups=%+v, want claude, codex and gh with one sign-in needed", groups)
+	}
+}
+
+func TestSigninsCLISaysWhyAnAccountGetsNoSignInAndHidesTerminalEscapes(t *testing.T) {
+	groups := []store.SigninGroup{{
+		CLI: "grok", Slot: 1, Needs: 0,
+		Hosts: []store.SigninHost{
+			{MachineID: "m-1", DisplayName: "lab\x1b[2Jbox", MonitorOnly: true,
+				AuthHealth: model.AuthHealth{CLI: "grok", Slot: 1, Status: "expiring", Reason: "token \x1b]8;;evil\x07ends"}},
+			{MachineID: "m-2", DisplayName: "desk", VersionUnread: true,
+				AuthHealth: model.AuthHealth{CLI: "grok", Slot: 1, Status: "logged_out"}},
+		},
+	}}
+	var out bytes.Buffer
+	if err := writeSignins(&out, groups); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"HTTP operator API. 0 machines need a sign-in.",
+		"Expires soon", "monitor only, so the Hub starts no sign-in",
+		"Signed out", "version not read, so the Hub starts no sign-in",
+		`"lab\x1b[2Jbox"`,
+		"Signed in (0):", "No signed-in accounts reported.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.ContainsRune(text, '\x1b') || strings.ContainsRune(text, '\x07') {
+		t.Fatalf("output carries a raw terminal escape:\n%q", text)
+	}
+
+	out.Reset()
+	if err := writeSignins(&out, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "HTTP operator API. 0 machines need a sign-in.\nNo machine has reported an AI CLI account yet.\n" {
+		t.Fatalf("empty fleet:\n%s", got)
+	}
+}
+
+func TestSigninsCLIRejectsArguments(t *testing.T) {
+	var out, errOut bytes.Buffer
+	err := runSigninsCommandWithDeps(t.Context(), []string{"list"}, &out, &errOut, productionMachineCommandDeps())
+	if err == nil || !strings.Contains(err.Error(), "positional arguments are not accepted") {
+		t.Fatalf("err=%v", err)
+	}
+}

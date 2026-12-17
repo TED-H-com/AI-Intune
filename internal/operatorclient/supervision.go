@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
@@ -23,6 +24,9 @@ func (c *Client) supervisionRead(ctx context.Context, path string, result any) e
 	}
 	if err := validateJobReadHeaders(response.header); err != nil {
 		return err
+	}
+	if reflect.TypeOf(result).Elem().Kind() == reflect.Slice {
+		return decodeStrictJSONArray(response.body, "supervision", result)
 	}
 	return decodeStrictJSONDocument(response.body, "supervision", result)
 }
