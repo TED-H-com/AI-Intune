@@ -106,7 +106,7 @@ clawctl-hub updates --json
 
 ## Publish and assign Agent settings
 
-Open **Devices → Configuration** to see the settings each Agent should run beside the settings it reported running. Publish a policy and assign it to a machine or a channel. The Hub hands the resolved values to the Agent on its next check-in. Machine assignments win over channel assignments, and channel assignments win over the Hub defaults.
+Open **Devices → Configuration** to see the settings each Agent should run beside the settings it reported running. Publish a policy and assign it to a machine or a channel. The Hub hands the resolved values to the Agent on its next check-in. Machine assignments win over channel assignments, and channel assignments win over the Hub defaults. A channel assignment reaches every machine in that channel at its next check-in. It is not held back for Canary or split into batches the way a deployment is, so assign a new policy to `canary` first and to `stable` once the canary machines show it applied.
 
 A machine counts as applied only when it reports the exact digest the Hub resolved for it. Every other state, such as never reported, unknown, waiting for the next check-in, or running other settings, is shown as its own state and never as applied.
 
@@ -124,7 +124,7 @@ Publishing the same values again keeps the current revision. Check-in intervals 
 
 ## Judge the fleet against a compliance policy
 
-Open **Devices → Compliance** to see each machine's verdict beside the rule results it follows from. Publish a rule set and assign it to a machine or a channel. The Hub judges every machine against it on every read. Machine assignments win over channel assignments. A machine with no assignment reads as unevaluated, not compliant.
+Open **Devices → Compliance** to see each machine's verdict beside the rule results it follows from. Publish a rule set and assign it to a machine or a channel. The Hub judges every machine against it on every read. Machine assignments win over channel assignments. A machine with no assignment reads as unevaluated, not compliant. A channel assignment counts for every machine in that channel from the next read, with no Canary wait or batches, so try a rule set that uses `--block-jobs-after` on `canary` first.
 
 Rules use only facts the Hub measures: when it received the last check-in, the version and free disk the Agent reported, whether the Agent takes jobs, and the applied verdict of the settings policy. No rule reads a machine's own claim to be compliant. Each rule reports pass, fail, or no evidence. One rule without evidence keeps a machine out of the compliant count.
 
