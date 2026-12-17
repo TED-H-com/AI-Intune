@@ -46,6 +46,9 @@ const (
 	// The Users and Administrators groups the agent's user is in.
 	builtinUsers          = "S-1-5-32-545"
 	builtinAdministrators = "S-1-5-32-544"
+	// performanceLogUsers holds "Log on as a batch job" by default, which
+	// the probe account's tasks need once it has left Administrators.
+	performanceLogUsers = "S-1-5-32-559"
 	// probeSecretVariable carries the probe account's password to the
 	// PowerShell that creates the account and registers its tasks, so it is
 	// on no command line and in no log.
@@ -501,7 +504,8 @@ type probeAccount struct {
 }
 
 // createProbeAccount creates the probe's account with a random password in
-// Users and Administrators, as the agent's user is.
+// Users and Administrators, as the agent's user is, and in Performance Log
+// Users, which keeps its batch logon right once it leaves Administrators.
 func createProbeAccount(work string) (probeAccount, error) {
 	var a probeAccount
 	raw := make([]byte, 24)
@@ -515,7 +519,7 @@ $old = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
 if ($null -ne $old) { Remove-LocalUser -InputObject $old }
 $secret = ConvertTo-SecureString $env:`+probeSecretVariable+` -AsPlainText -Force
 $u = New-LocalUser -Name $name -Password $secret -Description 'AI-Intune acceptance: OpenClaw task probe' -PasswordNeverExpires -AccountNeverExpires -UserMayNotChangePassword
-foreach ($group in `+psQuote(builtinUsers)+`, `+psQuote(builtinAdministrators)+`) { Add-LocalGroupMember -SID $group -Member $u }
+foreach ($group in `+psQuote(builtinUsers)+`, `+psQuote(builtinAdministrators)+`, `+psQuote(performanceLogUsers)+`) { Add-LocalGroupMember -SID $group -Member $u }
 $lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
 [pscustomobject]@{ sid = $u.SID.Value; lua = [string]$lua } | ConvertTo-Json -Compress`)
 	if err != nil {

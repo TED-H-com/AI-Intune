@@ -128,14 +128,15 @@ the driver reads the gateway task and checks it is disabled, runs the placeholde
 account and grants it read, write and run. The runner's account is the machine's built-in Administrator, which
 Windows does not give a filtered token, so a task of its own always runs elevated and cannot show what the Agent's
 least-privilege token may do. The driver therefore creates a second account, `clawctl-oc-probe`, with a random
-password that stays in the driver, and puts it in Users and Administrators, as the Agent's account is.
+password that stays in the driver, and puts it in Users and Administrators, as the Agent's account is, and in
+Performance Log Users, which holds "Log on as a batch job" without administrator rights.
 
 Task Scheduler on the runner refuses an S4U task for any account other than the one registering it. An
 administrator and the local system account are both refused, even with "Log on as a batch job" granted to the
 account by name, while an account's own S4U task is taken. That matches how the installer works: it runs elevated
 as the Agent's account and registers both tasks for that account. So the probe account registers the installer's
 template for itself twice, from an elevated task, once with the installer's security descriptor and once with Task
-Scheduler's defaults. The runner gave that account an elevated token even at least privilege, so once the copies
+Scheduler's defaults. The runner gave that account an elevated token even at least privilege with UAC on, so once the copies
 exist the account leaves Administrators. Under UAC the Agent's filtered token only counts the Administrators group
 for deny entries, so for Task Scheduler's allow entries the two are the same. The driver then starts a probe as a
 task of that account in session 0 at least privilege, the way the Agent runs; the probe's own tasks sign in with
