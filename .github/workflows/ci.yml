@@ -185,8 +185,8 @@ jobs:
   # Hub serves, as an operator does from the ticket page. Windows installs
   # again with install-agent-windows.ps1, over the logon task of earlier
   # releases, and checks the scheduled task with Task Scheduler's own state;
-  # the Hub then installs, upgrades and fails to upgrade a stand-in OpenClaw
-  # in the gateway task that installer registered.
+  # the Hub then installs, upgrades, fails to upgrade and removes a stand-in
+  # OpenClaw in the gateway task that installer registered.
   acceptance-hub:
     name: acceptance Hub
     runs-on: ubuntu-latest
@@ -317,7 +317,7 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\work" `
             wsl.exe -d Debian-13 --exec /root/acceptance/clawctl-hub --db /root/acceptance/state/clawctl.sqlite
 
-      - name: Install with install-agent-windows.ps1, check the scheduled task and install OpenClaw through the Hub (Windows)
+      - name: Install with install-agent-windows.ps1, check the scheduled task, and install and remove OpenClaw through the Hub (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
         run: |

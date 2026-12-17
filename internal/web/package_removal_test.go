@@ -656,3 +656,62 @@ func TestOpenClawRemovalOnAMacNamesItsLaunchAgent(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenClawRemovalOnWindowsNamesTheGatewayTask checks that a Windows
+// device page and review say the installer's task is disabled and stays, in
+// both languages, and never speak of systemd or launchd.
+func TestOpenClawRemovalOnWindowsNamesTheGatewayTask(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-openclaw-windows")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='Windows 11 Pro' WHERE machine_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	b := batch(now)
+	b.Identity.OS, b.Identity.LingerEnabled, b.Identity.LingerMeasured = "Windows 11 Pro", false, false
+	b.Systemd = nil
+	b.ManagedPackages = []model.ManagedPackage{{PackageID: "openclaw",
+		Root: `C:\Users\example-user\.local\share\clawctl\openclaw`, Present: true, Current: "2026.12.2", Releases: 2}}
+	b.OpenClaw = model.OpenClaw{Present: true, Install: &model.OpenClawInstall{Service: model.OpenClawServiceScheduledTask,
+		UnitFound: true, UnitManaged: true, UnitPath: model.OpenClawWindowsTask, TaskState: model.OpenClawTaskRunning,
+		MainPID: 4242, RunningDirExists: true}}
+	if err := st.RecordObservation(id, b, now); err != nil {
+		t.Fatal(err)
+	}
+	c := checkin(now)
+	c.PackageRemovalV1, c.PackageRemovalOpenClawV1 = true, true
+	if err := st.RecordCheckin(id, c, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for lang, want := range map[string]string{
+		"en":      `disables the task \clawctl\openclaw-gateway and deletes the copy, including its rollback copies. The task stays, disabled, until OpenClaw is installed again.`,
+		"zh-Hant": `停用工作排程器裡的 \clawctl\openclaw-gateway 工作`,
+	} {
+		panel := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, lang))
+		start := strings.Index(panel, `action="/apps/packages/openclaw/removal-preview"`)
+		if start < 0 {
+			t.Fatalf("[%s] Windows panel offers no OpenClaw removal:\n%s", lang, panel)
+		}
+		form := panel[start:]
+		if end := strings.Index(form, "</form>"); end > 0 {
+			form = form[:end]
+		}
+		if !strings.Contains(form, want) || strings.Contains(form, "systemd") || strings.Contains(form, "launchd") {
+			t.Fatalf("[%s] Windows panel's OpenClaw form lacks %q or speaks of systemd or launchd:\n%s", lang, want, form)
+		}
+	}
+
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	for lang, want := range map[string]string{
+		"en":      `AI-Intune stops OpenClaw, ends its gateway, disables the task \clawctl\openclaw-gateway and deletes its copy, including its rollback copies.`,
+		"zh-Hant": `AI-Intune 會停止 OpenClaw、結束它的閘道、停用工作排程器裡的 \clawctl\openclaw-gateway 工作`,
+	} {
+		body := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, lang).Body.String()
+		main := removalMain(body)
+		if !strings.Contains(main, want) || strings.Contains(main, "systemd") || strings.Contains(main, "launchd") ||
+			!strings.Contains(body, `action="/apps/packages/openclaw/removals"`) {
+			t.Fatalf("[%s] Windows review lacks %q or speaks of systemd or launchd:\n%s", lang, want, main)
+		}
+	}
+}

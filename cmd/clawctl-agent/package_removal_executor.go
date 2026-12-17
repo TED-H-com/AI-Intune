@@ -29,6 +29,9 @@ import (
 // OpenClaw on a Mac runs from AI-Intune's own LaunchAgent, which is booted out
 // of launchd and deleted first; a LaunchAgent of the user's own stays (see
 // openClawLaunchdRemoval.prepare).
+// OpenClaw on Windows runs in the Agent installer's task
+// \clawctl\openclaw-gateway, which is ended and disabled and whose gateway
+// node.exe is ended first (see openClawTaskRemoval.prepare).
 // OpenClaw on the installer's unit is stopped and disabled and loses
 // AI-Intune's drop-in first; on the user's own unit it is handed back to the
 // user's own start command, restarted if it was running, and must answer on
@@ -74,6 +77,9 @@ type packageRemovalExecutor struct {
 	// launchd takes AI-Intune's OpenClaw LaunchAgent out of launchd on a
 	// Mac. The zero value asks the real launchctl and plutil.
 	launchd openClawLaunchdRemoval
+	// task takes OpenClaw out of the Agent installer's gateway task on
+	// Windows. The zero value asks the real Task Scheduler.
+	task openClawTaskRemoval
 }
 
 func defaultPackageRemovalExecutor(now func() time.Time) packageRemovalExecutor {
@@ -141,8 +147,12 @@ func (e packageRemovalExecutor) Run(ctx context.Context, job model.JobResponse) 
 	// serviceChanged says whether a step before the delete changed a
 	// service; a folder that was already gone then is not "nothing changed".
 	serviceChanged := removalHasServiceStep(spec.PackageID)
-	if spec.PackageID == agentadapter.ExecutorKindOpenClaw && spec.TargetOS == "darwin" {
-		changed, err := e.launchd.prepare(ctx, e.home)
+	if spec.PackageID == agentadapter.ExecutorKindOpenClaw && (spec.TargetOS == "darwin" || spec.TargetOS == "windows") {
+		prepare := e.launchd.prepare
+		if spec.TargetOS == "windows" {
+			prepare = e.task.prepare
+		}
+		changed, err := prepare(ctx, e.home)
 		if err != nil {
 			var rejected *rejectError
 			if errors.As(err, &rejected) {

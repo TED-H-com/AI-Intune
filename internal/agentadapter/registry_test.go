@@ -19,7 +19,7 @@ func TestRegistryReturnsDefensiveDeterministicCopies(t *testing.T) {
 		contracts[1].Platforms[3] != (appcatalog.Platform{OS: "darwin", Arch: "arm64"}) ||
 		contracts[1].Platforms[4] != (appcatalog.Platform{OS: "windows", Arch: "amd64"}) ||
 		contracts[1].Platforms[5] != (appcatalog.Platform{OS: "windows", Arch: "arm64"}) ||
-		!reflect.DeepEqual(contracts[1].RemovalOS, []string{"linux", "darwin"}) ||
+		!reflect.DeepEqual(contracts[1].RemovalOS, []string{"linux", "darwin", "windows"}) ||
 		contracts[2].ExecutorKind != ExecutorKindHermes || contracts[2].RequiresMeasuredEvidence ||
 		contracts[3].ExecutorKind != ExecutorKindClaudeCode || !contracts[3].RequiresMeasuredEvidence ||
 		len(contracts[3].Platforms) != 6 ||
@@ -62,8 +62,8 @@ func TestSupportsManifestRequiresExactContract(t *testing.T) {
 		appcatalog.Platform{OS: "darwin", Arch: "amd64"}, appcatalog.Platform{OS: "darwin", Arch: "arm64"},
 		appcatalog.Platform{OS: "windows", Arch: "amd64"}, appcatalog.Platform{OS: "windows", Arch: "arm64"})
 	if !SupportsManifest(withMacsAndWindows) || !ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "darwin") ||
-		!ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "windows") || RemovalSupported("openclaw", "windows") {
-		t.Fatal("OpenClaw on macOS or Windows is unsupported, or its removal on Windows is supported")
+		!ExecutorAvailableOnGOOS(ExecutorKindOpenClaw, "windows") || !RemovalSupported("openclaw", "windows") {
+		t.Fatal("OpenClaw or its removal on macOS or Windows is unsupported")
 	}
 	for _, mutate := range []func(*appcatalog.Manifest){
 		func(m *appcatalog.Manifest) { m.ID = "another" },
