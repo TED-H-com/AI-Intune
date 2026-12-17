@@ -68,6 +68,9 @@ type updateReportDeploymentView struct {
 	// Place is where this device stands in it: its batch and job, or that the
 	// deployment left it out.
 	Place displayText
+	// Expedited shows the badge the deployment page shows for a Stable
+	// deployment that skipped the wait after Canary.
+	Expedited bool
 }
 
 func (s *Server) updateReportRoutes(mux *http.ServeMux) []string {
@@ -210,7 +213,7 @@ func buildUpdateReportRow(row operator.UpdateReportRow) updateReportRowView {
 		out.RunningNote = localized("update_rings.openclaw.not_reported")
 	}
 	if last := row.LastDeployment; last != nil {
-		deployment := &updateReportDeploymentView{ID: last.DeploymentID, State: deploymentStateText(last.State)}
+		deployment := &updateReportDeploymentView{ID: last.DeploymentID, State: deploymentStateText(last.State), Expedited: last.Expedited}
 		switch {
 		case last.BatchNo == 0:
 			deployment.Place = localized("reports.updates.deployment.left_out")
@@ -266,6 +269,8 @@ func updateHoldText(hold operator.UpdateHold) displayText {
 		default:
 			return localized("reports.updates.hold.paused.other", id, code)
 		}
+	case operator.UpdateHoldJobFailed:
+		return localized("reports.updates.hold.job_failed", id, jobStateText(deploy.JobState(code)))
 	}
 	return verbatimText(hold.Sentence)
 }
