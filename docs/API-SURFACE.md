@@ -594,7 +594,7 @@ All six routes require a local session principal; Tailscale principals receive 4
 | Method | Route | Behavior |
 |---|---|---|
 | GET | `/account/security` | MFA status and password-change form; starts required enrollment automatically. |
-| POST | `/account/security/totp/begin` | Pending secret and escaped otpauth URI; refuses replacement of enabled MFA. |
+| POST | `/account/security/totp/begin` | Pending secret, escaped otpauth URI and the URI as an inline SVG QR code; refuses replacement of enabled MFA. |
 | POST | `/account/security/totp/confirm` | Confirms code, enables MFA, shows ten recovery codes once. |
 | POST | `/account/security/totp/disable` | Refused with HTTP 400 while MFA enforcement is on; otherwise requires current password plus valid second factor. |
 | POST | `/account/security/password` | Requires current password; changes password and revokes other sessions. |
