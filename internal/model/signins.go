@@ -11,6 +11,10 @@ type AuthHealth struct {
 	Reason        string     `json:"reason"`
 	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
 	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	// NotInstalled is true when the CLI that signs in to this account is not
+	// on the machine, so a sign-in there is not possible. The Agent sets it
+	// for gh; the Hub also sets it from the probe's CLI reads.
+	NotInstalled bool `json:"not_installed,omitempty"`
 }
 
 type SigninCommand struct {

@@ -271,3 +271,31 @@ func TestSigninsListCLIsTheProbeDidNotFindApart(t *testing.T) {
 		t.Fatal("API does not mark the two CLIs that are not installed", api)
 	}
 }
+
+// gh has no CLI read in the probe, so the Agent says when it is not on the
+// machine. The page then files gh under Not installed with no Sign in button.
+func TestSigninsFileGHTheAgentDidNotFindUnderNotInstalled(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	if err := st.UpsertMachine(store.Machine{MachineID: "trial", DisplayName: "Example trial", OS: "linux", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordSigninHealth("trial", []model.AuthHealth{
+		{CLI: "gh", Slot: 1, Status: "unknown", Reason: "GitHub CLI (gh) is not installed", NotInstalled: true},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	s.signinRoutes(mux)
+	r := httptest.NewRequest("GET", "/signins", nil)
+	r = operatorauth.WithPrincipal(r, diskWebPrincipal(true, true, "fixture"))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	body := w.Body.String()
+	if strings.Contains(body, `value="trial:gh:1"`) {
+		t.Fatal("gh is offered a sign-in although it is not on the machine")
+	}
+	if !showsEnglish(t, body, "signins.not_installed", 1) || !strings.Contains(body, "<td>gh · ") {
+		t.Fatal("the page does not list gh under Not installed")
+	}
+}
