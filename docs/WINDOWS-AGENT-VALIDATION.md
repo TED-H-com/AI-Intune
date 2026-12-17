@@ -123,7 +123,9 @@ Its security descriptor gives SYSTEM and Administrators full control and gives t
 rights. With those rights the Agent, which runs with the account's filtered token, can enable the task, run it, end
 it and disable it. It cannot give the task a new action: Task Scheduler refuses that to the account's token even with
 those rights, which is why the action is fixed and the Agent changes the launcher instead. A reinstall or upgrade
-leaves an existing gateway task as it is, because the Agent may have enabled it to run OpenClaw.
+leaves an existing gateway task as it is, because the Agent may have enabled it to run OpenClaw. Ending the task ends
+only the cmd that runs the launcher; the program the launcher started keeps running, so to stop the gateway the Agent
+ends the task and then ends what is left of it, which it may do because those processes are its own account's.
 
 To check it on a machine:
 `(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName openclaw-gateway).Principal.LogonType` is `S4U`, its State is
@@ -152,7 +154,7 @@ The probe reads each copy, tries to register the copy's own action again, writes
 a stand-in that only waits, enables the copy, starts it, waits for the stand-in to run in session 0 as the account
 with the launcher's cmd as its parent, ends the task, waits for the stand-in to exit and disables the copy again. If
 ending the task leaves the stand-in running, the probe ends it itself, as the Agent can for its own processes, and
-says so. Each task step tries the ScheduledTasks cmdlets first and the Task Scheduler COM interface second, and the
+says so; on GitHub's runner it does. Each task step tries the ScheduledTasks cmdlets first and the Task Scheduler COM interface second, and the
 run prints an `oc-task:` line for each copy with the method that worked or why the step was refused. Every step but
 registering the action again must work on the copy with the installer's grant, and that copy must still be disabled
 with the installer's action afterwards. Registering the action again, and the other copy's result, are printed as

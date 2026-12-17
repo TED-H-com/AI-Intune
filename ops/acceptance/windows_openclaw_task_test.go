@@ -142,7 +142,7 @@ func TestGatewayProbeRequiresTheAgentsStepsAsTheAgentsUser(t *testing.T) {
 			s = append(s, gatewayProbeStep{Step: name, OK: true, Method: "cmdlet"})
 		}
 		s[5].Detail = "pid=42 session=0 parent=cmd.exe owner=" + testSID
-		s[7].Detail = "ending the task ended the launcher and the stand-in"
+		s[7].Detail = "no stand-in process left after ending the task"
 		return s
 	}
 	if gatewayProbeSteps[1] != gatewayEvidenceStep || gatewayProbeSteps[5] != "running" || gatewayProbeSteps[7] != "stopped" {
@@ -154,7 +154,8 @@ func TestGatewayProbeRequiresTheAgentsStepsAsTheAgentsUser(t *testing.T) {
 	}
 
 	// What GitHub's Windows runner answered: the agent's token may not
-	// register the task's action, which the agent never does.
+	// register the task's action, which the agent never does, and ending the
+	// task leaves the launcher's child running, so the agent ends it itself.
 	runner := gatewayProbeTask{Steps: steps()}
 	runner.Steps[1] = gatewayProbeStep{Step: gatewayEvidenceStep, Denied: "cmdlet: Access is denied.; com: Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))"}
 	runner.Steps[7].Detail = "ending the task left 1 stand-in process(es), which the account ended itself"

@@ -233,7 +233,7 @@ try {
     $steps += (Invoke-Step 'stopped' {
         try {
           Wait-StandIn $false | Out-Null
-          'ending the task ended the launcher and the stand-in'
+          'no stand-in process left after ending the task'
         } catch {
           $left = @(Find-StandIn)
           $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
