@@ -759,6 +759,69 @@ func TestOpenClawRemovalOnAMac(t *testing.T) {
 	}
 }
 
+// TestOpenClawRemovalOnWindows covers OpenClaw in the Agent installer's task
+// \clawctl\openclaw-gateway: an Agent that cannot remove it there is too old,
+// and one that can gets the removal, which says the task stays disabled.
+func TestOpenClawRemovalOnWindows(t *testing.T) {
+	s, clock := removalFixture(t)
+	if _, err := s.DB().Exec(`UPDATE machine_registry SET os='Windows 11 Pro' WHERE machine_id='dev-1'`); err != nil {
+		t.Fatal(err)
+	}
+	const root = `C:\Users\example-user\.local\share\clawctl\openclaw`
+	*clock = clock.Add(time.Minute)
+	if err := s.RecordObservation("dev-1", model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+		ManagedPackages: []model.ManagedPackage{{PackageID: "openclaw", Root: root, Present: true,
+			Current: "2026.12.2", Releases: 2}},
+		OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{Service: model.OpenClawServiceScheduledTask,
+			UnitFound: true, UnitManaged: true, UnitPath: model.OpenClawWindowsTask, MainPID: 4242,
+			TaskState: model.OpenClawTaskRunning, RunningDirExists: true}}}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	checkin := func(openClaw bool) {
+		t.Helper()
+		*clock = clock.Add(time.Minute)
+		uptime := int64(60)
+		if err := s.RecordCheckin("dev-1", model.Checkin{
+			SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+			UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalOpenClawV1: openClaw,
+		}, *clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkin(false)
+	preview, err := s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedAgentTooOld {
+		t.Fatalf("Windows Agent without package_removal_openclaw_v1: %+v", d)
+	}
+	checkin(true)
+	preview, err = s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Outcome != PackageRemovalRemove || d.Detail != OpenClawTaskRemovalSentence ||
+		d.OS != "windows" || d.HandBack || d.Path != "" || d.Release != "2026.12.2" {
+		t.Fatalf("OpenClaw in the Windows gateway task: %+v", d)
+	}
+	if !strings.Contains(OpenClawTaskRemovalSentence, `\clawctl\openclaw-gateway`) {
+		t.Fatalf("sentence does not name the task: %q", OpenClawTaskRemovalSentence)
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-openclaw-windows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec string
+	if err := s.DB().QueryRow(`SELECT d.spec FROM jobs j JOIN desired_state d ON d.desired_id=j.desired_id
+	  WHERE j.job_id=?`, result.Devices[0].JobID).Scan(&spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec != `{"kind":"package-removal","schema_version":1,"package_id":"openclaw","target_os":"windows"}` {
+		t.Fatalf("spec %s", spec)
+	}
+}
+
 // TestOpenClawHandBackToTheUsersOwnUnit covers OpenClaw on the user's own
 // openclaw-gateway.service with an Agent that can hand it back: the removal
 // goes ahead and names the user's own version and Node, with a caveat when

@@ -26,7 +26,8 @@ type managedAppRow struct {
 	// Effect names what removing it does beyond deleting AI-Intune's copy
 	// (store.PackageRemovalEffect): BAT Server's service, token and data go
 	// with it; the Node runtime leaves a Node of the user's own alone; Hermes
-	// Agent's data stays. On a Mac, OpenClaw's reads openclaw_launchd.
+	// Agent's data stays. On a Mac, OpenClaw's reads openclaw_launchd; on
+	// Windows, openclaw_task.
 	Effect     string
 	MeasuredAt time.Time
 }
@@ -41,7 +42,8 @@ type managedAppsView struct {
 }
 
 // osFamily is the device's OS family (scriptcatalog.OSFamily), which picks
-// the OpenClaw sentence: a Mac's copy runs from a LaunchAgent, not systemd.
+// the OpenClaw sentence: a Mac's copy runs from a LaunchAgent and a Windows
+// PC's from the installer's scheduled task, not systemd.
 func managedAppsViewFrom(machineID, osFamily string, measured []store.FleetManagedPackage, manage, monitorOnly, retired bool) *managedAppsView {
 	view := &managedAppsView{MachineID: machineID, Manage: manage && !monitorOnly && !retired,
 		MonitorOnly: monitorOnly, Retired: retired}
@@ -53,6 +55,9 @@ func managedAppsViewFrom(machineID, osFamily string, measured []store.FleetManag
 		effect := store.PackageRemovalEffect(m.PackageID)
 		if effect == "openclaw" && osFamily == "darwin" {
 			effect = "openclaw_launchd"
+		}
+		if effect == "openclaw" && osFamily == "windows" {
+			effect = "openclaw_task"
 		}
 		view.Rows = append(view.Rows, managedAppRow{
 			PackageID: m.PackageID, Title: packageTitleText(m.PackageID), Release: m.Current,
@@ -133,8 +138,11 @@ func packageRemovalSentence(packageID string, title displayText, d operator.Pack
 			if d.HandBack {
 				return openClawHandBackSentence(d)
 			}
-			if d.OS == "darwin" {
+			switch d.OS {
+			case "darwin":
 				return localized("packages.removal.sentence.remove_openclaw_launchd")
+			case "windows":
+				return localized("packages.removal.sentence.remove_openclaw_task")
 			}
 			return localized("packages.removal.sentence.remove_openclaw")
 		case store.PackageRemovalEffectHermes:

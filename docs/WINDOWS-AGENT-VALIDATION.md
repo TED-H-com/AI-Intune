@@ -209,8 +209,12 @@ the runner's `node.exe` and `node_modules\npm` as a Node runtime release (`bin\n
 preview, and assigns a profile three times. The first assignment must install the Node runtime and OpenClaw in
 `\clawctl\openclaw-gateway`, the second must upgrade OpenClaw, and the third names a release whose gateway never
 starts: that job must fail and leave the second release answering `/health`. After each job the Hub's OpenClaw read
-must name the release that serves, from AI-Intune's folder, on the packed Node. The Agent does not remove OpenClaw
-on Windows yet, so the run stops there. It refuses a runner where the gateway's port is taken, and once it has
+must name the release that serves, from AI-Intune's folder, on the packed Node. The run then removes OpenClaw
+through the Hub: it writes a file in `%USERPROFILE%\.openclaw`, waits for the removal review to read "remove" and name
+`\clawctl\openclaw-gateway`, applies the removal and waits for the `package-removal` job to succeed and the next
+review to read "already absent". The gateway's port must be free, `gateway.cmd` and AI-Intune's OpenClaw folder must
+be gone, the task must still be there, disabled, with the launcher the installer registered, and the file in
+`.openclaw` must still be there. It refuses a runner where the gateway's port is taken, and once it has
 unregistered the tasks it ends the `node.exe` the gateway task started from AI-Intune's OpenClaw folder. The run
 prints an `openclaw:` line with the job IDs.
 

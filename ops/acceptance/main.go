@@ -168,7 +168,7 @@ func main() {
 	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")
 	flag.BoolVar(&opts.windowsInstaller, "windows-installer", false, "install --agent with install-agent-windows.ps1 and check the scheduled task (Windows)")
 	flag.BoolVar(&opts.openClaw, "openclaw-launchd", false, "after the other checks, have the Hub install, upgrade, fail to upgrade and remove a stand-in OpenClaw as AI-Intune's LaunchAgent (macOS, with --agent)")
-	flag.BoolVar(&opts.openClawTask, "openclaw-task", false, "after the --windows-installer checks, have the Hub install, upgrade and fail to upgrade a stand-in OpenClaw in the gateway task the installer registered (Windows, with a Hub run through wsl.exe --exec)")
+	flag.BoolVar(&opts.openClawTask, "openclaw-task", false, "after the --windows-installer checks, have the Hub install, upgrade, fail to upgrade and remove a stand-in OpenClaw in the gateway task the installer registered (Windows, with a Hub run through wsl.exe --exec)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer | --openclaw-launchd] | --keyed-installer) --work DIR -- HUB-COMMAND...")
@@ -390,6 +390,14 @@ func run(opts options) (evidence, error) {
 			}
 			return ev, fmt.Errorf("OpenClaw: %w", err)
 		}
+		removed, err := hc.removeOpenClawTask(machineID, work)
+		if err != nil {
+			for _, line := range logTail(filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "logs", "agent.log"), 25) {
+				step("agent", line)
+			}
+			return ev, fmt.Errorf("OpenClaw removal: %w", err)
+		}
+		ev.OpenClaw += "; " + removed
 	}
 	if opts.openClaw {
 		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, daemon); err != nil {
