@@ -176,6 +176,30 @@ with the installer's action afterwards. Registering the action again, and the ot
 evidence only. The driver then enables the installer's own task, as the Agent will, and after the upgrade checks the
 reinstall kept it enabled with its action and grant. It deletes the account and its profile at the end.
 
+### Installing and upgrading OpenClaw in the task
+
+The Windows Agent has an executor that installs, upgrades and rolls back OpenClaw in this task; the Hub does not
+send a Windows PC an OpenClaw job yet. Before it writes anything it refuses a task that is missing, whose action is
+not the installer's, or whose state it cannot read; a `gateway.cmd` it did not write; a `node.exe` that runs another
+OpenClaw release than the launcher names; a port another program holds; and a machine without AI-Intune's Node
+runtime (`node-runtime\current` naming a release with `bin\node.exe` and npm) or whose Node the release's engines
+refuse. It installs the release with that Node and npm into `releases\<version>`, snapshots
+`%USERPROFILE%\.openclaw\openclaw.json` and the database, ends the task and then every `node.exe` that runs
+OpenClaw's gateway from AI-Intune's folder (it reads each one's command line again through the handle it ends it
+with, and never ends another program), and waits until none is left. It then writes `current` as a pointer file,
+writes `gateway.cmd` for the new release on AI-Intune's Node with the port the old gateway used, enables the task if
+it was disabled and starts it. It checks the gateway's health, that Task Scheduler runs the task with the installer's
+action and the launcher names the new release, that a `node.exe` runs AI-Intune's Node with that release, and the
+version. If any check fails it ends the new gateway, puts the earlier settings, database, `current` and `gateway.cmd`
+back and starts the task again if it was running; a first install that fails deletes `gateway.cmd` and disables the
+task again. The task has no restart setting, so a gateway that exits stays down until the next boot or sign-in or the
+next OpenClaw job.
+
+CI's Windows job proves this with real npm and the real Task Scheduler: it registers the installer's task for the
+runner's account (without triggers), lays out a Node runtime from the runner's Node, and has the executor install a
+stand-in OpenClaw, upgrade it, and refuse a release whose gateway never starts, after which the earlier release must
+serve again with its `gateway.cmd` unchanged. It removes the task before acceptance installs the Agent.
+
 ## Recovery when join enrolled the device but the scheduled task install failed
 
 First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed

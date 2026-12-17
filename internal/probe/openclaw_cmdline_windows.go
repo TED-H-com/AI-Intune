@@ -5,6 +5,7 @@ package probe
 import (
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 	"unsafe"
@@ -57,6 +58,11 @@ func processCommandLineOf(pid uint32) (string, bool) {
 		return "", false
 	}
 	defer windows.CloseHandle(process)
+	return commandLineOfHandle(process)
+}
+
+// commandLineOfHandle reads the command line of an open process.
+func commandLineOfHandle(process windows.Handle) (string, bool) {
 	size := uint32(4096)
 	for size <= maxCommandLineBytes {
 		buf := make([]byte, size)
@@ -81,4 +87,34 @@ func processCommandLineOf(pid uint32) (string, bool) {
 		size = need
 	}
 	return "", false
+}
+
+// platformTerminateNodeProcess opens the process once, for both reading its
+// command line and ending it, so the check and the end are about the same
+// process even if its pid is reused in between.
+var platformTerminateNodeProcess = func(pid int, match func(argv []string) bool) (bool, error) {
+	if pid <= 0 || uint64(pid) > math.MaxUint32 {
+		return false, fmt.Errorf("invalid pid %d", pid)
+	}
+	process, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		// No process has this pid any more.
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot open process %d: %w", pid, err)
+	}
+	defer windows.CloseHandle(process)
+	line, ok := commandLineOfHandle(process)
+	if !ok {
+		return false, nil
+	}
+	argv, err := windows.DecomposeCommandLine(line)
+	if err != nil || !match(argv) {
+		return false, nil
+	}
+	if err := windows.TerminateProcess(process, 1); err != nil {
+		return false, fmt.Errorf("cannot end process %d: %w", pid, err)
+	}
+	return true, nil
 }
