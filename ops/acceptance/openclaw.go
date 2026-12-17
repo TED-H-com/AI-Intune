@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/managedinstall"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/probe"
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
@@ -41,6 +42,9 @@ const (
 	openClawBroken = "2026.12.3"
 	// openClawProfile is the machine profile the run assigns.
 	openClawProfile = "acceptance-openclaw"
+	// openClawPackage is OpenClaw's package id in the catalog and the
+	// removal routes.
+	openClawPackage = "openclaw"
 	// openClawGatewayPort is the port AI-Intune's LaunchAgent gives the
 	// gateway.
 	openClawGatewayPort = 18789
@@ -824,4 +828,69 @@ func (c *hubClient) installOpenClaw(machineID, artifacts string, agent *process)
 	step("openclaw", read.String()+"; /health is live")
 	proof = append(proof, fmt.Sprintf("job %s for %s failed and %s still serves /health", failed, openClawBroken, openClawSecond))
 	return strings.Join(proof, "; "), nil
+}
+
+// openClawDataNote is a file the run leaves in ~/.openclaw before it removes
+// OpenClaw, standing in for the user's own OpenClaw data, which the removal
+// must keep.
+const openClawDataNote = "acceptance-keep.txt"
+
+// removeOpenClaw proves the Hub can take OpenClaw off this Mac again: the
+// review names the LaunchAgent, the job succeeds, launchd no longer has the
+// gateway, its port is free, the LaunchAgent and AI-Intune's copy are gone,
+// the data in ~/.openclaw stays, and the Agent's next report reads OpenClaw
+// as already absent.
+func (c *hubClient) removeOpenClaw(machineID, home string, agent *process) (string, error) {
+	data := filepath.Join(home, ".openclaw")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return "", err
+	}
+	note := filepath.Join(data, openClawDataNote)
+	if err := os.WriteFile(note, []byte("acceptance\n"), 0o600); err != nil {
+		return "", err
+	}
+	review, err := c.waitReview(machineID, openClawPackage, "remove", agent)
+	if err != nil {
+		return "", err
+	}
+	if detail := review.Devices[0].Detail; !strings.Contains(detail, "LaunchAgent") {
+		return "", fmt.Errorf("removal review does not name the LaunchAgent: %q", detail)
+	}
+	root := managedinstall.Root(home, openClawPackage)
+	jobID, _, err := c.removeAndWait(machineID, openClawPackage, openClawSecond, root, agent)
+	if err != nil {
+		return "", err
+	}
+	plist := filepath.Join(home, "Library", "LaunchAgents", model.OpenClawLaunchdLabel+".plist")
+	if _, err := os.Lstat(plist); !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("removal job %s succeeded but %s is still there (%v)", jobID, plist, err)
+	}
+	target := openClawGatewayTarget()
+	if err := processenv.CommandContext(context.Background(), probe.LaunchctlPath, "print", target).Run(); err == nil {
+		return "", fmt.Errorf("removal job %s succeeded but launchd still has %s", jobID, target)
+	}
+	if err := waitPortFree(openClawGatewayPort, 10*time.Second); err != nil {
+		return "", fmt.Errorf("removal job %s succeeded but %w", jobID, err)
+	}
+	if body, err := os.ReadFile(note); err != nil || string(body) != "acceptance\n" {
+		return "", fmt.Errorf("removal job %s did not keep %s (%v)", jobID, note, err)
+	}
+	step("openclaw", "removed: "+target+" unloaded, its LaunchAgent and AI-Intune's copy gone, ~/.openclaw kept")
+	return fmt.Sprintf("removed %s by job %s: launchd no longer has %s, port %d is free, ~/.openclaw stays; "+
+		"the Agent's next report reads it absent", openClawSecond, jobID, model.OpenClawLaunchdLabel, openClawGatewayPort), nil
+}
+
+// waitPortFree waits until nothing listens on the loopback port.
+func waitPortFree(port int, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+	for {
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err == nil {
+			return l.Close()
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("port %d is still taken after %s: %v", port, limit, err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }

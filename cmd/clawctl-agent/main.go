@@ -751,7 +751,10 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 	checkin.PackageRemovalNodeRuntimeV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindNodeRuntime, runtime.GOOS)
 	checkin.PackageRemovalOpenClawV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindOpenClaw, runtime.GOOS)
 	checkin.PackageRemovalHermesV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindHermes, runtime.GOOS)
-	checkin.PackageRemovalOpenClawHandBackV1 = agentadapter.RemovalSupported(agentadapter.ExecutorKindOpenClaw, runtime.GOOS)
+	// Hand-back reads a systemd user unit; a Mac never takes over the user's
+	// own LaunchAgent, so it has nothing to hand back.
+	checkin.PackageRemovalOpenClawHandBackV1 = runtime.GOOS == "linux" &&
+		agentadapter.RemovalSupported(agentadapter.ExecutorKindOpenClaw, runtime.GOOS)
 	// The macOS OpenClaw executor runs as the user, in their gui domain.
 	checkin.OpenClawLaunchdV1 = runtime.GOOS == "darwin" && os.Geteuid() != 0
 }

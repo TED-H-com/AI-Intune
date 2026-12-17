@@ -1467,7 +1467,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		MachineConnect:  &connect,
 		MachineActions:  actions,
 		AgentCredential: machineCredentialViewFrom(credential, catalogue),
-		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, managed,
+		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,

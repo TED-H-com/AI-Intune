@@ -308,6 +308,12 @@ plan, and a queued job waits. An OpenClaw version published before Macs were sup
 - **Rollback.** If any check fails, the Agent boots the new gateway out, keeps its `openclaw.json` and database as
   evidence, puts the snapshot, `current` and the earlier plist back byte for byte, and loads the earlier gateway again
   and checks its health. A first install that fails leaves no LaunchAgent behind.
+- **Remove.** Removing OpenClaw (device page, `clawctl-hub catalog remove openclaw`, or the operator API) boots
+  AI-Intune's job out of `gui/<uid>`, waits up to a minute for the gateway to exit, deletes the plist and then
+  `~/.local/share/clawctl/openclaw` with its rollback releases. `~/.openclaw` and the gateway's log stay. A LaunchAgent of
+  the user's own with the same label is left loaded and in place; the removal is turned down only when it starts
+  something in AI-Intune's folder. The Mac Agent says it can remove OpenClaw in every check-in
+  (`package_removal_openclaw_v1`).
 
 CI's macOS job runs `go test ./cmd/clawctl-agent` with `CLAWCTL_LAUNCHD_LIVE_TEST=1`. The test points AI-Intune's Node
 runtime at the runner's `node`, serves stand-in OpenClaw tarballs from a test Hub, and runs the production executor with
@@ -331,8 +337,13 @@ their standard manifests through the operator API's preview, then assigns a prof
 3. OpenClaw `2026.12.3`, whose gateway exits at once: the job must fail, the gateway must still answer `/health`,
    and the Hub's next read must still name `2026.12.2`.
 
+It then removes OpenClaw through the operator API: the review must say the LaunchAgent goes and name `2026.12.2`, the
+removal job must succeed, the Agent's next report must find AI-Intune's OpenClaw folder gone, the plist must be gone,
+`launchctl print` must no longer find the job, port 18789 must be free, and a file the driver wrote in `~/.openclaw`
+must still be there.
+
 The run prints an `openclaw:` line with the job IDs. It refuses a Mac where `ai.openclaw.gateway` is already loaded or
-port 18789 is taken, and unloads the job it installed when it finishes. The Linux and Windows legs do not run it.
+port 18789 is taken, and unloads the job it installed if the run ends before the removal. The Linux and Windows legs do not run it.
 
 ## Real-machine profile acceptance
 

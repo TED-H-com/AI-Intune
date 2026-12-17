@@ -118,7 +118,9 @@ type PackageRemovalDevice struct {
 	// Path is where a copy that AI-Intune did not install was found, or the
 	// user's own service file that AI-Intune's copy runs from.
 	Path string `json:"path,omitempty"`
-	// OS is the device's operating system family when it is unsupported.
+	// OS is the device's operating system family when it is unsupported, or
+	// when what the removal does depends on it (OpenClaw on macOS runs from
+	// a LaunchAgent, not a systemd unit).
 	OS string `json:"os,omitempty"`
 	// Release is the release AI-Intune's copy runs, when there is one.
 	Release string `json:"release,omitempty"`
@@ -314,6 +316,9 @@ func evaluatePackageRemoval(contract agentadapter.Contract, f packageRemovalFact
 		d.Detail = NodeRuntimeRemovalSentence
 	case PackageRemovalEffectOpenClaw:
 		d.Detail = OpenClawRemovalSentence
+		if f.OSFamily == "darwin" {
+			d.OS, d.Detail = f.OSFamily, OpenClawLaunchdRemovalSentence
+		}
 	case PackageRemovalEffectHermes:
 		d.Detail = HermesRemovalSentence
 	}
@@ -356,6 +361,12 @@ func PackageRemovalEffect(packageID string) string {
 // service stays, stopped and disabled, and the user's own data stays.
 const OpenClawRemovalSentence = "AI-Intune stops OpenClaw, takes it out of systemd and deletes its copy, " +
 	"including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and OpenClaw does not run again until it is installed again."
+
+// OpenClawLaunchdRemovalSentence says what removing OpenClaw does on a Mac,
+// where it runs from AI-Intune's own LaunchAgent ai.openclaw.gateway.
+const OpenClawLaunchdRemovalSentence = "AI-Intune stops OpenClaw, takes its LaunchAgent out of launchd, deletes that " +
+	"LaunchAgent and deletes its copy, including its rollback copies. Your OpenClaw data in ~/.openclaw stays, and " +
+	"OpenClaw does not run again until it is installed again."
 
 // Caveats on handing OpenClaw back to the user's own install.
 const (

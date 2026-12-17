@@ -596,3 +596,63 @@ func TestAICLIRemovalOnAMacAndWindows(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenClawRemovalOnAMacNamesItsLaunchAgent checks that a Mac's device
+// page and review say AI-Intune's LaunchAgent goes, in both languages, and
+// never speak of systemd.
+func TestOpenClawRemovalOnAMacNamesItsLaunchAgent(t *testing.T) {
+	s, st := newServer(t)
+	id := removableMachine(t, st, "removal-openclaw-mac")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='macOS 15.2' WHERE machine_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	// Received now, not later: the device page reads what had arrived by
+	// the time it is asked for.
+	now := time.Now().UTC()
+	b := batch(now)
+	b.Identity.OS, b.Identity.LingerEnabled, b.Identity.LingerMeasured = "macOS 15.2", false, false
+	b.Systemd = nil
+	b.ManagedPackages = []model.ManagedPackage{{PackageID: "openclaw",
+		Root: "/Users/example-user/.local/share/clawctl/openclaw", Present: true, Current: "2026.12.2", Releases: 2}}
+	b.OpenClaw = model.OpenClaw{Present: true, Install: &model.OpenClawInstall{Service: model.OpenClawServiceLaunchd,
+		UnitFound: true, UnitManaged: true, UnitPath: "/Users/example-user/Library/LaunchAgents/ai.openclaw.gateway.plist"}}
+	if err := st.RecordObservation(id, b, now); err != nil {
+		t.Fatal(err)
+	}
+	c := checkin(now)
+	c.PackageRemovalV1, c.PackageRemovalOpenClawV1, c.OpenClawLaunchdV1 = true, true, true
+	if err := st.RecordCheckin(id, c, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for lang, want := range map[string]string{
+		"en":      "Removing OpenClaw stops AI-Intune&#39;s copy, takes its LaunchAgent out of launchd and deletes both, including its rollback copies. A LaunchAgent of your own stays.",
+		"zh-Hant": "把它的 LaunchAgent 從 launchd 移除，再把兩者都刪掉",
+	} {
+		panel := managedAppsPanel(getInLanguage(t, s, "/machines/"+id, lang))
+		start := strings.Index(panel, `action="/apps/packages/openclaw/removal-preview"`)
+		if start < 0 {
+			t.Fatalf("[%s] Mac panel offers no OpenClaw removal:\n%s", lang, panel)
+		}
+		form := panel[start:]
+		if end := strings.Index(form, "</form>"); end > 0 {
+			form = form[:end]
+		}
+		if !strings.Contains(form, want) || strings.Contains(form, "systemd") {
+			t.Fatalf("[%s] Mac panel's OpenClaw form lacks %q or speaks of systemd:\n%s", lang, want, form)
+		}
+	}
+
+	form := url.Values{"scope_type": {"machine"}, "scope_id": {id}, "reason": {"no longer used"}}
+	for lang, want := range map[string]string{
+		"en":      "AI-Intune stops OpenClaw, takes its LaunchAgent out of launchd, deletes that LaunchAgent and deletes its copy, including its rollback copies.",
+		"zh-Hant": "AI-Intune 會停止 OpenClaw、把它的 LaunchAgent 從 launchd 移除並刪掉這個 LaunchAgent",
+	} {
+		body := postFormInLanguage(t, s, "/apps/packages/openclaw/removal-preview", form, lang).Body.String()
+		main := removalMain(body)
+		if !strings.Contains(main, want) || strings.Contains(main, "systemd") ||
+			!strings.Contains(body, `action="/apps/packages/openclaw/removals"`) {
+			t.Fatalf("[%s] Mac review lacks %q or speaks of systemd:\n%s", lang, want, main)
+		}
+	}
+}

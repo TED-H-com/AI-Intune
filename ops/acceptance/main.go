@@ -55,8 +55,12 @@
 // second must upgrade OpenClaw, and the third names a release whose gateway
 // never starts: that job must fail and leave the second release answering
 // /health. After each job the Hub's OpenClaw read must name the release that
-// serves. The driver refuses a machine where the gateway job is loaded or
-// its port is taken, and unloads the job it installed when it finishes.
+// serves. Last, the run removes OpenClaw through the operator API: the job
+// must unload the gateway, free its port, delete the LaunchAgent and
+// AI-Intune's copy, keep ~/.openclaw, and the Agent's next report must read
+// OpenClaw as already absent. The driver refuses a machine where the gateway
+// job is loaded or its port is taken, and unloads the job it installed if the
+// run ends before the removal.
 //
 // Each run needs a new state directory and an empty work directory.
 package main
@@ -123,8 +127,8 @@ type evidence struct {
 	// Resources is the memory, load and boot id the Hub holds for the
 	// machine, checked against what this machine reports about itself.
 	Resources string
-	// OpenClaw is what installing OpenClaw through the Hub proved, with
-	// --openclaw-launchd.
+	// OpenClaw is what installing and removing OpenClaw through the Hub
+	// proved, with --openclaw-launchd.
 	OpenClaw string
 }
 
@@ -146,7 +150,7 @@ func main() {
 	flag.StringVar(&opts.agent, "agent", "", "clawctl-agent binary under test")
 	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")
 	flag.BoolVar(&opts.windowsInstaller, "windows-installer", false, "install --agent with install-agent-windows.ps1 and check the scheduled task (Windows)")
-	flag.BoolVar(&opts.openClaw, "openclaw-launchd", false, "after the other checks, have the Hub install, upgrade and fail to upgrade a stand-in OpenClaw as AI-Intune's LaunchAgent (macOS, with --agent)")
+	flag.BoolVar(&opts.openClaw, "openclaw-launchd", false, "after the other checks, have the Hub install, upgrade, fail to upgrade and remove a stand-in OpenClaw as AI-Intune's LaunchAgent (macOS, with --agent)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer | --openclaw-launchd] | --keyed-installer) --work DIR -- HUB-COMMAND...")
@@ -334,6 +338,14 @@ func run(opts options) (evidence, error) {
 			}
 			return ev, fmt.Errorf("OpenClaw: %w", err)
 		}
+		removed, err := hc.removeOpenClaw(machineID, filepath.Join(work, "home"), daemon)
+		if err != nil {
+			for _, line := range logTail(filepath.Join(work, "agent.log"), 25) {
+				step("agent", line)
+			}
+			return ev, fmt.Errorf("OpenClaw removal: %w", err)
+		}
+		ev.OpenClaw += "; " + removed
 	}
 	return ev, nil
 }

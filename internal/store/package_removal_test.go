@@ -651,6 +651,73 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 	}
 }
 
+// TestOpenClawRemovalOnAMac covers OpenClaw on a Mac: an Agent from before
+// macOS removal reports no package_removal_openclaw_v1 and is too old; a
+// newer one removes AI-Intune's LaunchAgent with the Mac's own sentence. A
+// LaunchAgent of the user's own is never handed back (AI-Intune never took
+// it over), so the review offers the same removal and the Agent leaves that
+// LaunchAgent alone.
+func TestOpenClawRemovalOnAMac(t *testing.T) {
+	s, clock := removalFixture(t)
+	if _, err := s.DB().Exec(`UPDATE machine_registry SET os='macOS 15.2' WHERE machine_id='dev-1'`); err != nil {
+		t.Fatal(err)
+	}
+	const root = "/Users/example-user/.local/share/clawctl/openclaw"
+	const plist = "/Users/example-user/Library/LaunchAgents/ai.openclaw.gateway.plist"
+	record := func(managed bool) {
+		t.Helper()
+		*clock = clock.Add(time.Minute)
+		batch := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: *clock,
+			ManagedPackages: []model.ManagedPackage{{PackageID: "openclaw", Root: root, Present: true,
+				Current: "2026.12.2", Releases: 2}},
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{Service: model.OpenClawServiceLaunchd,
+				UnitFound: true, UnitPath: plist, UnitManaged: managed, MainPID: 4242}}}
+		if err := s.RecordObservation("dev-1", batch, *clock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(true)
+	preview, err := s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := preview.Devices[0]; d.Refusal != PackageRemovalRefusedAgentTooOld {
+		t.Fatalf("Mac Agent without package_removal_openclaw_v1: %+v", d)
+	}
+
+	*clock = clock.Add(time.Minute)
+	uptime := int64(60)
+	if err := s.RecordCheckin("dev-1", model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: *clock, AgentVersion: "test", BootID: "boot",
+		UptimeSeconds: &uptime, PackageRemovalV1: true, PackageRemovalOpenClawV1: true, OpenClawLaunchdV1: true,
+	}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	for _, managed := range []bool{false, true} {
+		record(managed)
+		preview, err = s.PreviewPackageRemoval("openclaw", "machine", "dev-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := preview.Devices[0]; d.Outcome != PackageRemovalRemove || d.Detail != OpenClawLaunchdRemovalSentence ||
+			d.OS != "darwin" || d.HandBack || d.Path != "" || d.Release != "2026.12.2" {
+			t.Fatalf("OpenClaw on a Mac (AI-Intune's LaunchAgent %v): %+v", managed, d)
+		}
+	}
+	result, err := s.ApplyPackageRemoval(removalRequest(preview, "key-openclaw-mac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec string
+	if err := s.DB().QueryRow(`SELECT d.spec FROM jobs j JOIN desired_state d ON d.desired_id=j.desired_id
+	  WHERE j.job_id=?`, result.Devices[0].JobID).Scan(&spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec != `{"kind":"package-removal","schema_version":1,"package_id":"openclaw","target_os":"darwin"}` {
+		t.Fatalf("spec %s", spec)
+	}
+}
+
 // TestOpenClawHandBackToTheUsersOwnUnit covers OpenClaw on the user's own
 // openclaw-gateway.service with an Agent that can hand it back: the removal
 // goes ahead and names the user's own version and Node, with a caveat when
