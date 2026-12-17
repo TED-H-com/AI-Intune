@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"html"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/qr"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"github.com/TED-H-com/AI-Intune/internal/totp"
 )
@@ -359,6 +361,39 @@ func TestMFAEnrollmentPOSTsRejectCrossOrigin(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != 403 {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+// The authenticator setup page draws the otpauth URI it shows as a QR code,
+// so a phone can scan it instead of the user typing the secret.
+func TestAuthenticatorSetupShowsTheURIAsAQRCode(t *testing.T) {
+	unsetMFARequirement(t)
+	h, _ := localAccountHandlerForMode(t, authModeLocal)
+	w := accountRequest(h, "POST", "/setup", "username=admin&password=a+long+test+password&setup_code=abcdefghijklmnop", nil)
+	if w.Code != 303 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	session := w.Result().Cookies()[0]
+	w = accountRequest(h, "GET", "/account/security?enroll=1", "", session)
+	enrollmentSecret(t, w)
+	body := w.Body.String()
+	start := strings.Index(body, "<code>otpauth://")
+	if start < 0 {
+		t.Fatal(body)
+	}
+	uri := html.UnescapeString(strings.SplitN(body[start+len("<code>"):], "</code>", 2)[0])
+	code, err := qr.Encode(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Scan this code with your authenticator app.",
+		`<div class="totp-qr">` + code.SVG(4, "QR code for your authenticator app") + `</div>`,
+		"Or add this secret to your authenticator:",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("setup page lacks %.80q:\n%s", want, body)
 		}
 	}
 }
