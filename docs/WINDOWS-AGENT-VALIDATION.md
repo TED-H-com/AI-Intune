@@ -103,6 +103,12 @@ The Agent deletes the folder only when Windows names this user as its owner. The
 Windows makes the Administrators group the owner of the folders it creates; the Agent also accepts the owner its own
 token gives new files for that reason.
 
+GitHub's Windows runners start with the system drive close to 85% used, the line where the Agent reports a disk
+warning and the Hub reads the machine Degraded. Both runs therefore also pass when the Hub reads the machine Degraded
+for that disk warning and nothing else, while the driver's own reading of the same volume is 84% or more. The run
+then prints an `acceptance: disk` line with the Hub's warning and the driver's reading. A low or critical disk, or any
+other finding that degrades the machine, still fails the run.
+
 ## Recovery when join enrolled the device but the scheduled task install failed
 
 First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed
