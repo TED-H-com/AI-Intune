@@ -55,7 +55,16 @@ const (
 	operatorDeploymentPause           operatorDeploymentAction = "pause"
 	operatorDeploymentRetry           operatorDeploymentAction = "retry"
 	operatorDeploymentAbandon         operatorDeploymentAction = "abandon"
+	// operatorDeploymentExpedite creates a Stable deployment that skips the
+	// business-day wait after its canary (see deployment_expedite.go).
+	operatorDeploymentExpedite operatorDeploymentAction = "expedite"
 )
+
+// creates says whether the action makes a new deployment from nothing, so
+// it has no existing deployment to hold a precondition against.
+func (a operatorDeploymentAction) creates() bool {
+	return a == operatorDeploymentCreate || a == operatorDeploymentExpedite
+}
 
 // OperatorDeploymentRequest is the canonical Store-side control envelope.
 // ExpectedControlRevision and ExpectedOpenedBatch are required for operations
@@ -189,7 +198,7 @@ func (s *Store) applyOperatorDeployment(action operatorDeploymentAction, req Ope
 	if !validOperatorDeploymentPreviewDigest(req.PreviewDigest) {
 		return reject(OperatorCodePreviewRequired)
 	}
-	if action != operatorDeploymentCreate {
+	if !action.creates() {
 		if req.ExpectedControlRevision == nil || req.ExpectedOpenedBatch == nil {
 			return reject(OperatorCodePreconditionRequired)
 		}
@@ -200,6 +209,9 @@ func (s *Store) applyOperatorDeployment(action operatorDeploymentAction, req Ope
 	}
 	if action == operatorDeploymentAbandon && req.ConfirmDeploymentID != req.DeploymentID {
 		return reject(OperatorCodeDeploymentConfirmationMismatch)
+	}
+	if action == operatorDeploymentExpedite && !validExpediteReason(req.Audit.Reason) {
+		return reject(OperatorCodeReasonRequired)
 	}
 	if prepare == nil {
 		return OperatorDeploymentResult{}, errors.New("store: operator deployment prepare callback is nil")
@@ -272,6 +284,9 @@ func operatorDeploymentOperation(action operatorDeploymentAction, deploymentID s
 	if action == operatorDeploymentCreate {
 		return operatorDeploymentCreateOperation
 	}
+	if action == operatorDeploymentExpedite {
+		return operatorDeploymentExpediteOperation
+	}
 	return "deployment-" + string(action) + ":v1:" + deploymentID
 }
 
@@ -290,9 +305,13 @@ func operatorDeploymentAudit(action operatorDeploymentAction, req OperatorDeploy
 		audit.Action = AuditDeploymentPause
 	case operatorDeploymentAbandon:
 		audit.Action = AuditDeploymentAbandon
+	case operatorDeploymentExpedite:
+		audit.Action = AuditDeploymentExpedite
 	}
 	audit.Subject = req.DeploymentID
-	if audit.Subject == "" {
+	if audit.Subject == "" && action == operatorDeploymentExpedite {
+		audit.Subject = "deployment expedite"
+	} else if audit.Subject == "" {
 		audit.Subject = "deployment create"
 	}
 	audit.IdempotencyKey = req.IdempotencyKey
@@ -459,12 +478,15 @@ func decodeOperatorDeploymentReceipt(raw string) (operatorDeploymentReceipt, err
 func validOperatorDeploymentReceipt(receipt operatorDeploymentReceipt, action operatorDeploymentAction,
 	req OperatorDeploymentRequest, createdAt string,
 ) bool {
-	if action != operatorDeploymentCreate && (req.ExpectedControlRevision == nil ||
+	if !action.creates() && (req.ExpectedControlRevision == nil ||
 		req.ExpectedOpenedBatch == nil || *req.ExpectedControlRevision < 0 ||
 		*req.ExpectedControlRevision >= MaxDeploymentControlRevision || *req.ExpectedOpenedBatch < 1) {
 		return false
 	}
 	if action == operatorDeploymentAbandon && req.ConfirmDeploymentID != req.DeploymentID {
+		return false
+	}
+	if action == operatorDeploymentExpedite && !validExpediteReason(req.Audit.Reason) {
 		return false
 	}
 	d := receipt.Deployment
@@ -485,12 +507,12 @@ func validOperatorDeploymentReceipt(receipt operatorDeploymentReceipt, action op
 			(d.FinishedAt != nil && d.FinishedAt.Before(*d.PausedAt)))) {
 		return false
 	}
-	if action == operatorDeploymentCreate || action == operatorDeploymentContinue || action == operatorDeploymentSkipFailedBatch || action == operatorDeploymentRetry {
+	if action.creates() || action == operatorDeploymentContinue || action == operatorDeploymentSkipFailedBatch || action == operatorDeploymentRetry {
 		if req.ConfirmChannel != d.Channel {
 			return false
 		}
 	}
-	if action == operatorDeploymentCreate || action == operatorDeploymentRetry {
+	if action.creates() || action == operatorDeploymentRetry {
 		version, ok := operatorDeploymentOpenClawVersion(d)
 		if !ok || req.ConfirmVersion != version {
 			return false
@@ -516,7 +538,10 @@ func validOperatorDeploymentReceipt(receipt operatorDeploymentReceipt, action op
 		seenMachines[job.MachineID] = struct{}{}
 	}
 	switch action {
-	case operatorDeploymentCreate:
+	case operatorDeploymentCreate, operatorDeploymentExpedite:
+		if action == operatorDeploymentExpedite && d.Channel != "stable" {
+			return false
+		}
 		return d.RetryOf == "" && d.ControlRevision == 0 && receipt.OpenedBatch == 1 &&
 			d.State == DeploymentRunning && d.PausedAt == nil && d.FinishedAt == nil &&
 			d.CreatedAt.Equal(receipt.AppliedAt) && len(receipt.Jobs) > 0 && len(receipt.Jobs) <= d.BatchSize
@@ -607,6 +632,18 @@ func validateOperatorDeploymentSuccessEvidence(tx dbTx, receipt operatorDeployme
 	valid, err := validateOperatorDeploymentSuccessGraph(tx, stored, receipt.Action, req)
 	if err != nil || !valid {
 		return valid, err
+	}
+	if receipt.Action == operatorDeploymentExpedite {
+		// The expedite record is the rest of what the action wrote. It
+		// must be this request's own approval, never an inherited copy.
+		expedite, found, err := deploymentExpediteTx(tx, stored.DeploymentID)
+		if err != nil || !found {
+			return false, err
+		}
+		if expedite.InheritedFrom != "" || expedite.Reason != req.Audit.Reason ||
+			expedite.ApprovedBy != stored.CreatedBy || !expedite.ApprovedAt.Equal(receipt.AppliedAt) {
+			return false, nil
+		}
 	}
 	// finished is terminal: neither canonical Continue-finish nor Abandon has
 	// another legal lifecycle transition. Bind those receipt-only timestamps
@@ -838,10 +875,21 @@ func canonicalOperatorDeploymentRejectionDetail(code string) (string, bool) {
 		return "deployment channel must be canary or stable.", true
 	case OperatorCodeRingPaused:
 		return ringPausedDeploymentDetail, true
+	case OperatorCodeDeploymentExpediteNotNeeded:
+		return deploymentExpediteNotNeededDetail, true
+	case OperatorCodeReasonRequired:
+		return deploymentExpediteReasonDetail, true
 	default:
 		return "", false
 	}
 }
+
+// deploymentExpediteNotNeededDetail and deploymentExpediteReasonDetail
+// refuse an expedite. They arrived after the English rewrite.
+const (
+	deploymentExpediteNotNeededDetail = "The Stable wait for this version is already over, so there is nothing to skip. Create the deployment the usual way."
+	deploymentExpediteReasonDetail    = "A reason is required to skip the Stable wait, cannot start or end with spaces, and must be at most 500 characters."
+)
 
 // ringPausedDeploymentDetail refuses a step that would open a batch in a
 // paused ring. The ring page says who paused it and why. Like
@@ -883,6 +931,8 @@ func operatorDeploymentCodeForError(err error) (string, bool) {
 		return OperatorCodeDeploymentPromotionBlocked, true
 	case errors.Is(err, ErrBadChannel):
 		return OperatorCodeBadChannel, true
+	case errors.Is(err, ErrDeploymentExpediteNotNeeded):
+		return OperatorCodeDeploymentExpediteNotNeeded, true
 	case errors.Is(err, ErrDeploymentContinueRefused):
 		return OperatorCodeDeploymentContinueRefused, true
 	case errors.Is(err, ErrDeploymentPreconditionFailed), errors.Is(err, ErrDeploymentBatchNotReady),
@@ -904,7 +954,7 @@ func operatorDeploymentCodeForError(err error) (string, bool) {
 func (s *Store) mutateOperatorDeploymentTx(tx dbTx, action operatorDeploymentAction,
 	req OperatorDeploymentRequest, prepared OperatorDeploymentPrepared, now time.Time,
 ) (Deployment, []Job, error) {
-	if action != operatorDeploymentCreate {
+	if !action.creates() {
 		current, err := deploymentByID(tx, req.DeploymentID)
 		if err != nil {
 			return Deployment{}, nil, err
@@ -924,6 +974,8 @@ func (s *Store) mutateOperatorDeploymentTx(tx dbTx, action operatorDeploymentAct
 			return Deployment{}, nil, ErrDeploymentPreviewStale
 		}
 		return s.createOperatorDeploymentTx(tx, prepared.Deployment, now)
+	case operatorDeploymentExpedite:
+		return s.createOperatorExpediteTx(tx, prepared.Deployment, req.Audit.Reason, now)
 	case operatorDeploymentRetry:
 		if prepared.Deployment.RetryOf != req.DeploymentID {
 			return Deployment{}, nil, ErrDeploymentPreviewStale
@@ -953,20 +1005,27 @@ func (s *Store) createOperatorDeploymentTx(tx dbTx, n NewDeployment, now time.Ti
 	if err := validateNewDeployment(n); err != nil {
 		return Deployment{}, nil, err
 	}
-	if n.Channel == "stable" {
-		version, digest, err := stableOpenClawMaterial(n)
-		if err != nil {
-			return Deployment{}, nil, err
-		}
-		decision, err := s.PreviewStableOpenClawPromotion(version, digest, now)
-		if err != nil {
-			return Deployment{}, nil, err
-		}
-		if !decision.Allowed {
-			return Deployment{}, nil, fmt.Errorf("%w: %s", ErrPromoteLocked, decision.Summary())
-		}
+	if n.Channel != "stable" {
+		return createDeploymentTx(tx, n, now)
 	}
-	return createDeploymentTx(tx, n, now)
+	// A retry of an expedited deployment keeps its expedite while the canary
+	// it was approved against is still the newest; anything else waits.
+	decision, inherited, err := s.inheritDeploymentExpediteTx(tx, n, now)
+	if err != nil {
+		return Deployment{}, nil, err
+	}
+	if !decision.Allowed {
+		return Deployment{}, nil, fmt.Errorf("%w: %s", ErrPromoteLocked, decision.Summary())
+	}
+	d, jobs, err := createDeploymentTx(tx, n, now)
+	if err != nil || inherited == nil {
+		return d, jobs, err
+	}
+	inherited.DeploymentID = d.DeploymentID
+	if err := insertDeploymentExpediteTx(tx, *inherited); err != nil {
+		return Deployment{}, nil, err
+	}
+	return d, jobs, nil
 }
 
 func validateOperatorDeploymentRetryTargetsTx(tx dbTx, parentID string,

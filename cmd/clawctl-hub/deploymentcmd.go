@@ -232,7 +232,7 @@ func runDeploymentPreviewCommand(ctx context.Context, argv []string, out, errOut
 	fs := flag.NewFlagSet("deployment preview", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub deployment preview --channel canary|stable --version VERSION [--artifact SHA256] [--batch N] [--timeout SECONDS] [--irreversible] [--json] [--hub-url URL | --db PATH]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub deployment preview --channel canary|stable --version VERSION [--artifact SHA256] [--batch N] [--timeout SECONDS] [--irreversible] [--expedite] [--json] [--hub-url URL | --db PATH]")
 		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API; --db is only for fenced break-glass when Hub is completely stopped.")
 		fs.PrintDefaults()
 	}
@@ -243,6 +243,7 @@ func runDeploymentPreviewCommand(ctx context.Context, argv []string, out, errOut
 	batch := fs.Int("batch", operator.DefaultDeploymentBatchSize, "machine count per subsequent batch (1 to 5); first batch is always 1 machine; omitted or 1 means subsequent batches are also 1 machine")
 	timeout := fs.Int("timeout", operator.DefaultDeploymentTimeout, "execution timeout (seconds)")
 	irreversible := fs.Bool("irreversible", false, "failure is irreversible")
+	expedite := fs.Bool("expedite", false, "preview a Stable deployment that skips the business-day wait after Canary")
 	if err := fs.Parse(argv); err != nil {
 		return err
 	}
@@ -258,6 +259,9 @@ func runDeploymentPreviewCommand(ctx context.Context, argv []string, out, errOut
 	}
 	if !transport.explicit["version"] {
 		return errors.New("deployment preview: --version is required")
+	}
+	if *expedite && *channel != "stable" {
+		return errors.New("deployment preview: --expedite only applies to --channel stable")
 	}
 	if err := validateDeploymentReadCLIValue("version", *version, 128); err != nil {
 		return err
@@ -276,13 +280,17 @@ func runDeploymentPreviewCommand(ctx context.Context, argv []string, out, errOut
 		BatchSize: *batch, ExecutionTimeoutSeconds: *timeout, Irreversible: *irreversible,
 	}
 	if transport.explicit["db"] {
-		return runDeploymentPreviewDirect(ctx, request, transport, out, deps)
+		return runDeploymentPreviewDirect(ctx, request, *expedite, transport, out, deps)
 	}
 	client, err := deploymentHTTPClient(transport.hubURL, transport.explicit["hub-url"], deps)
 	if err != nil {
 		return err
 	}
-	result, err := client.PreviewDeploymentCreate(ctx, request)
+	preview := client.PreviewDeploymentCreate
+	if *expedite {
+		preview = client.PreviewDeploymentExpedite
+	}
+	result, err := preview(ctx, request)
 	if err != nil {
 		return fmt.Errorf("failed to create deployment preview (HTTP operator API): %w", err)
 	}
@@ -383,11 +391,15 @@ func runDeploymentShowDirect(ctx context.Context, deploymentID string, transport
 	})
 }
 
-func runDeploymentPreviewDirect(ctx context.Context, request operator.DeploymentCreatePreviewRequest,
+func runDeploymentPreviewDirect(ctx context.Context, request operator.DeploymentCreatePreviewRequest, expedite bool,
 	transport deploymentReadTransport, out io.Writer, deps machineCommandDeps,
 ) error {
 	return withDirectDeploymentService(ctx, "deployment preview", transport.dbPath, deps, func(service *operator.Service, now time.Time) error {
-		result, err := service.PreviewDeploymentCreateContext(ctx, request, now)
+		preview := service.PreviewDeploymentCreateContext
+		if expedite {
+			preview = service.PreviewDeploymentExpediteContext
+		}
+		result, err := preview(ctx, request, now)
 		if err != nil {
 			return fmt.Errorf("failed to create deployment preview (direct DB operator service): %w", err)
 		}
@@ -468,6 +480,11 @@ func writeDeploymentDetail(out io.Writer, result operator.DeploymentDetailResult
 		terminalSafe(item.DeploymentID), terminalSafe(item.Channel), terminalSafe(version),
 		item.DesiredRevision, item.ControlRevision, terminalSafe(item.State), item.Attempt); err != nil {
 		return err
+	}
+	if result.Expedite != nil {
+		if err := writeDeploymentExpediteRecord(out, *result.Expedite); err != nil {
+			return err
+		}
 	}
 	if item.BoundaryPause != nil && item.BoundaryPause.Kind == store.DeploymentPauseOperator && item.BoundaryPause.Reason != nil {
 		if _, err := fmt.Fprintf(out, "Paused by a person after batch %d (%s); reason: %s\nResume with: clawctl-hub deployment continue %s --confirm-channel %s\n",
@@ -613,6 +630,11 @@ func writeDeploymentPreview(out io.Writer, result operator.DeploymentCreatePrevi
 			return err
 		}
 	}
+	if result.Expedite != nil {
+		if err := writeDeploymentExpeditePreview(out, *result.Expedite); err != nil {
+			return err
+		}
+	}
 	if _, err := fmt.Fprintf(out, "create_allowed=%t blockers=%s\n",
 		result.CreateAllowed, terminalSafe(strings.Join(result.Blockers, ","))); err != nil {
 		return err
@@ -666,6 +688,9 @@ func deploymentReadTime(value *time.Time) string {
 	return value.UTC().Format(time.RFC3339Nano)
 }
 
+// deploymentMutationInputs is one deployment write as the CLI will send it.
+// Expedite makes a Stable create skip the business-day wait after Canary; it
+// is only set with Action "create".
 type deploymentMutationInputs struct {
 	Action                  string
 	DeploymentID            string
@@ -674,6 +699,7 @@ type deploymentMutationInputs struct {
 	ConfirmVersion          string
 	ConfirmDeploymentID     string
 	Reason                  string
+	Expedite                bool
 	IdempotencyKey          string
 	PreviewDigest           string
 	ExpectedControlRevision *int64
@@ -685,10 +711,11 @@ type deploymentMutationInputs struct {
 }
 
 type deploymentMutationOperations struct {
-	source        string
-	previewCreate func(operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error)
-	previewAction func(string, string) (operator.DeploymentActionPreviewResult, error)
-	apply         func(deploymentMutationInputs) (operator.DeploymentMutationResult, error)
+	source          string
+	previewCreate   func(operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error)
+	previewExpedite func(operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error)
+	previewAction   func(string, string) (operator.DeploymentActionPreviewResult, error)
+	apply           func(deploymentMutationInputs) (operator.DeploymentMutationResult, error)
 }
 
 type deploymentMutationCLIResult struct {
@@ -745,6 +772,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 		fmt.Fprintln(errOut, "  Normal mode runs HTTP operator preview before apply; --db is only for fenced break-glass when Hub is completely stopped.")
 		fmt.Fprintln(errOut, "  A private recovery file is created before HTTP apply; replay safely with the same action and --recovery-file.")
 		fmt.Fprintln(errOut, "  Full canonical retry flags remain supported; omitting the entire group creates a new request.")
+		if action == "create" {
+			fmt.Fprintln(errOut, "  --expedite starts a Stable deployment without waiting out the business days after Canary. It is admin only, needs a fresh second factor and --reason, and keeps every other check of the Stable gate.")
+		}
 		if action == "pause" {
 			fmt.Fprintln(errOut, "  Stops a running deployment before its next batch; jobs already open finish as they are. --reason is required. Resume with clawctl-hub deployment continue.")
 		}
@@ -760,6 +790,7 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	batch := fs.Int("batch", operator.DefaultDeploymentBatchSize, "machine count per subsequent batch for create (1 to 5); first batch is always 1 machine; omitted or 1 means subsequent batches are also 1 machine")
 	timeout := fs.Int("timeout", operator.DefaultDeploymentTimeout, "execution timeout for create (seconds)")
 	irreversible := fs.Bool("irreversible", false, "create failure is irreversible")
+	expedite := fs.Bool("expedite", false, "create a Stable deployment that skips the business-day wait after Canary (admin, fresh second factor, --reason required)")
 	confirmChannel := fs.String("confirm-channel", "", "verbatim confirmation of canary or stable channel (create, continue, skip-failed-batch, retry)")
 	confirmVersion := fs.String("confirm-version", "", "verbatim confirmation of OpenClaw version")
 	confirmDeploymentID := fs.String("confirm", "", "verbatim full deployment_id for abandon")
@@ -826,6 +857,9 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	if action == "skip-failed-batch" && !transport.explicit["reason"] {
 		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment skip-failed-batch: --reason is required; the Hub records why a failed batch was skipped")
 	}
+	if action == "create" && *expedite && (*channel != "stable" || !transport.explicit["reason"]) {
+		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment create: --expedite only applies to --channel stable and needs --reason; the Hub records why the wait was skipped")
+	}
 	if action == "pause" && !transport.explicit["reason"] {
 		return deploymentMutationInputs{}, deploymentReadTransport{}, errors.New("deployment pause: --reason is required; the deployment page shows who paused it and why")
 	}
@@ -837,7 +871,7 @@ func parseDeploymentMutationCommand(argv []string, errOut io.Writer) (deployment
 	inputs := deploymentMutationInputs{
 		Action: action, DeploymentID: deploymentID, ConfirmChannel: *confirmChannel,
 		ConfirmVersion: *confirmVersion, ConfirmDeploymentID: *confirmDeploymentID,
-		Reason: *reason, JSON: *jsonOutput, RecoveryFile: *recoveryFile,
+		Reason: *reason, Expedite: *expedite, JSON: *jsonOutput, RecoveryFile: *recoveryFile,
 	}
 	if action == "create" {
 		if !transport.explicit["channel"] || (*channel != "canary" && *channel != "stable") {
@@ -925,7 +959,7 @@ func rejectDeploymentMutationFlags(action string, seen map[string]bool) error {
 	}
 	switch action {
 	case "create":
-		for _, name := range []string{"channel", "version", "artifact", "batch", "timeout", "irreversible", "confirm-channel", "confirm-version"} {
+		for _, name := range []string{"channel", "version", "artifact", "batch", "timeout", "irreversible", "expedite", "confirm-channel", "confirm-version"} {
 			allowed[name] = true
 		}
 	case "pause":
@@ -980,6 +1014,9 @@ func httpDeploymentMutationOperations(ctx context.Context, client *operatorclien
 		previewCreate: func(request operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error) {
 			return client.PreviewDeploymentCreate(ctx, request)
 		},
+		previewExpedite: func(request operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error) {
+			return client.PreviewDeploymentExpedite(ctx, request)
+		},
 		previewAction: func(action, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 			switch action {
 			case "pause":
@@ -999,13 +1036,17 @@ func httpDeploymentMutationOperations(ctx context.Context, client *operatorclien
 		apply: func(inputs deploymentMutationInputs) (operator.DeploymentMutationResult, error) {
 			switch inputs.Action {
 			case "create":
-				return client.CreateDeployment(ctx, inputs.IdempotencyKey, operatorclient.DeploymentCreateRequest{
+				request := operatorclient.DeploymentCreateRequest{
 					Channel: inputs.Planning.Channel, Version: inputs.Planning.Version,
 					ArtifactSHA256: inputs.Planning.ArtifactSHA256, BatchSize: inputs.Planning.BatchSize,
 					ExecutionTimeoutSeconds: inputs.Planning.ExecutionTimeoutSeconds,
 					Irreversible:            inputs.Planning.Irreversible, PreviewDigest: inputs.PreviewDigest,
 					ConfirmChannel: inputs.ConfirmChannel, ConfirmVersion: inputs.ConfirmVersion, Reason: inputs.Reason,
-				})
+				}
+				if inputs.Expedite {
+					return client.ExpediteDeployment(ctx, inputs.IdempotencyKey, request)
+				}
+				return client.CreateDeployment(ctx, inputs.IdempotencyKey, request)
 			case "pause":
 				return client.PauseDeployment(ctx, inputs.DeploymentID, inputs.IdempotencyKey, operatorclient.DeploymentPauseRequest{
 					PreviewDigest: inputs.PreviewDigest, ExpectedControlRevision: inputs.ExpectedControlRevision,
@@ -1050,6 +1091,9 @@ func directDeploymentMutationOperations(ctx context.Context, service *operator.S
 		previewCreate: func(request operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error) {
 			return service.PreviewDeploymentCreateContext(ctx, request, time.Now().UTC())
 		},
+		previewExpedite: func(request operator.DeploymentCreatePreviewRequest) (operator.DeploymentCreatePreviewResult, error) {
+			return service.PreviewDeploymentExpediteContext(ctx, request, time.Now().UTC())
+		},
 		previewAction: func(action, deploymentID string) (operator.DeploymentActionPreviewResult, error) {
 			now := time.Now().UTC()
 			switch action {
@@ -1070,11 +1114,15 @@ func directDeploymentMutationOperations(ctx context.Context, service *operator.S
 		apply: func(inputs deploymentMutationInputs) (operator.DeploymentMutationResult, error) {
 			switch inputs.Action {
 			case "create":
-				return service.ApplyDeploymentCreateContext(ctx, operator.DeploymentCreateApplyRequest{
+				request := operator.DeploymentCreateApplyRequest{
 					DeploymentCreatePreviewRequest: inputs.Planning, PreviewDigest: inputs.PreviewDigest,
 					ConfirmChannel: inputs.ConfirmChannel, ConfirmVersion: inputs.ConfirmVersion,
 					Reason: inputs.Reason, IdempotencyKey: inputs.IdempotencyKey, Actor: actor,
-				})
+				}
+				if inputs.Expedite {
+					return service.ApplyDeploymentExpediteContext(ctx, request)
+				}
+				return service.ApplyDeploymentCreateContext(ctx, request)
 			case "pause":
 				return service.ApplyDeploymentPauseContext(ctx, operator.DeploymentPauseApplyRequest{
 					DeploymentID: inputs.DeploymentID, PreviewDigest: inputs.PreviewDigest,
@@ -1123,9 +1171,13 @@ func executeDeploymentMutation(inputs deploymentMutationInputs, operations deplo
 	var actionPreview *operator.DeploymentActionPreviewResult
 	if inputs.PreviewDigest == "" {
 		if inputs.Action == "create" {
-			preview, err := operations.previewCreate(inputs.Planning)
+			previewCreate, label := operations.previewCreate, "deployment create preview"
+			if inputs.Expedite {
+				previewCreate, label = operations.previewExpedite, "deployment create --expedite preview"
+			}
+			preview, err := previewCreate(inputs.Planning)
 			if err != nil {
-				return fmt.Errorf("deployment create preview (%s) failed: %w", operations.source, err)
+				return fmt.Errorf("%s (%s) failed: %w", label, operations.source, err)
 			}
 			createPreview = &preview
 			inputs.PreviewDigest = preview.PreviewDigest
@@ -1145,7 +1197,11 @@ func executeDeploymentMutation(inputs deploymentMutationInputs, operations deplo
 				return err
 			}
 		}
-		key, err := operator.NewIdempotencyKey("cli-deployment-" + inputs.Action)
+		keyPrefix := "cli-deployment-" + inputs.Action
+		if inputs.Expedite {
+			keyPrefix = "cli-deployment-expedite"
+		}
+		key, err := operator.NewIdempotencyKey(keyPrefix)
 		if err != nil {
 			return fmt.Errorf("deployment %s generating idempotency key: %w", inputs.Action, err)
 		}
@@ -1291,6 +1347,50 @@ func writeDeploymentActionPreview(w io.Writer, preview operator.DeploymentAction
 	return err
 }
 
+// writeDeploymentExpeditePreview says what skipping the Stable wait would
+// skip: the business days after which Canary, and when the wait would end.
+func writeDeploymentExpeditePreview(out io.Writer, expedite operator.DeploymentExpeditePreview) error {
+	var err error
+	switch {
+	case expedite.WaitAlreadyOver:
+		_, err = fmt.Fprintf(out,
+			"expedite: the %s Stable wait after Canary is already over, so there is nothing to skip; create without --expedite\n",
+			deploymentBusinessDays(expedite.SoakBusinessDays))
+	case expedite.CanaryDeploymentID == nil:
+		_, err = fmt.Fprintln(out, "expedite: no Canary release of this version has finished, so there is no wait to skip yet")
+	case expedite.SkippedUntil == nil:
+		_, err = fmt.Fprintf(out,
+			"expedite: the Stable wait after Canary %s is over; the stable promotion line says what still holds this version back\n",
+			terminalSafe(*expedite.CanaryDeploymentID))
+	default:
+		_, err = fmt.Fprintf(out, "expedite: skips the %s Stable wait after Canary %s that would end %s\n",
+			deploymentBusinessDays(expedite.SoakBusinessDays), terminalSafe(*expedite.CanaryDeploymentID),
+			expedite.SkippedUntil.UTC().Format(time.RFC3339Nano))
+	}
+	return err
+}
+
+// writeDeploymentExpediteRecord says that a deployment skipped the Stable
+// wait, who approved it and why.
+func writeDeploymentExpediteRecord(out io.Writer, expedite operator.DeploymentExpediteRecord) error {
+	line := fmt.Sprintf("Expedited: skipped the %s wait after Canary %s (it would have ended %s), approved by %s at %s: %s",
+		deploymentBusinessDays(expedite.SkippedBusinessDays), terminalSafe(expedite.CanaryDeploymentID),
+		expedite.SkippedUntil.UTC().Format(time.RFC3339Nano), terminalSafe(expedite.ApprovedBy),
+		expedite.ApprovedAt.UTC().Format(time.RFC3339Nano), terminalSafe(expedite.Reason))
+	if expedite.InheritedFrom != nil {
+		line += fmt.Sprintf(" (carried over from deployment %s, which this one retries)", terminalSafe(*expedite.InheritedFrom))
+	}
+	_, err := fmt.Fprintln(out, line)
+	return err
+}
+
+func deploymentBusinessDays(days int) string {
+	if days == 1 {
+		return "1 business day"
+	}
+	return fmt.Sprintf("%d business days", days)
+}
+
 func writeDeploymentPromotion(out io.Writer, promotion operator.DeploymentPromotionPreview) error {
 	if _, err := fmt.Fprintf(out,
 		"stable promotion: allowed=%t blockers=%s earliest_at=%s independent=%d/%d\n",
@@ -1362,7 +1462,11 @@ func deploymentCanonicalCoordinates(inputs deploymentMutationInputs) string {
 func deploymentConfirmationCoordinates(inputs deploymentMutationInputs) string {
 	switch inputs.Action {
 	case "create", "retry":
-		return fmt.Sprintf(" confirm-channel=%s confirm-version=%s", terminalSafe(inputs.ConfirmChannel), terminalSafe(inputs.ConfirmVersion))
+		value := fmt.Sprintf(" confirm-channel=%s confirm-version=%s", terminalSafe(inputs.ConfirmChannel), terminalSafe(inputs.ConfirmVersion))
+		if inputs.Expedite {
+			value += " expedite=true"
+		}
+		return value
 	case "continue", "skip-failed-batch":
 		return fmt.Sprintf(" confirm-channel=%s", terminalSafe(inputs.ConfirmChannel))
 	case "abandon":

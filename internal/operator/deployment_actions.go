@@ -35,6 +35,7 @@ const (
 	DeploymentTransportRejectionRetry           DeploymentTransportRejectionAction = "retry"
 	DeploymentTransportRejectionAbandon         DeploymentTransportRejectionAction = "abandon"
 	DeploymentTransportRejectionPause           DeploymentTransportRejectionAction = "pause"
+	DeploymentTransportRejectionExpedite        DeploymentTransportRejectionAction = "expedite"
 )
 
 type DeploymentTransportRejectionRequest struct {
@@ -188,6 +189,8 @@ func (s *Service) RecordDeploymentTransportRejection(request DeploymentTransport
 	switch request.Action {
 	case DeploymentTransportRejectionCreate:
 		action, subject = store.AuditDeploymentCreate, "deployment create"
+	case DeploymentTransportRejectionExpedite:
+		action, subject = store.AuditDeploymentExpedite, "deployment expedite"
 	case DeploymentTransportRejectionContinue:
 		action = store.AuditDeploymentContinue
 	case DeploymentTransportRejectionSkipFailedBatch:
@@ -201,7 +204,8 @@ func (s *Service) RecordDeploymentTransportRejection(request DeploymentTransport
 	default:
 		return fmt.Errorf("operator: invalid deployment transport rejection action %q", request.Action)
 	}
-	if request.Action != DeploymentTransportRejectionCreate && !validDeploymentIdentifier(subject, 256) {
+	if request.Action != DeploymentTransportRejectionCreate && request.Action != DeploymentTransportRejectionExpedite &&
+		!validDeploymentIdentifier(subject, 256) {
 		subject = "deployment action"
 	}
 	entry := auditFromActor(request.Actor)
@@ -258,6 +262,18 @@ func (s *Service) ApplyDeploymentCreate(request DeploymentCreateApplyRequest) (D
 }
 
 func (s *Service) ApplyDeploymentCreateContext(ctx context.Context, request DeploymentCreateApplyRequest) (DeploymentMutationResult, error) {
+	return s.applyDeploymentCreate(ctx, request, false)
+}
+
+// ApplyDeploymentExpediteContext creates a Stable deployment that skips the
+// business-day wait after its canary. It takes the same request as create;
+// the reason is required, and the preview digest must come from the
+// expedite preview.
+func (s *Service) ApplyDeploymentExpediteContext(ctx context.Context, request DeploymentCreateApplyRequest) (DeploymentMutationResult, error) {
+	return s.applyDeploymentCreate(ctx, request, true)
+}
+
+func (s *Service) applyDeploymentCreate(ctx context.Context, request DeploymentCreateApplyRequest, expedite bool) (DeploymentMutationResult, error) {
 	if ctx == nil {
 		return DeploymentMutationResult{}, fmt.Errorf("%w: context is required", ErrInvalidDeploymentAction)
 	}
@@ -267,9 +283,22 @@ func (s *Service) ApplyDeploymentCreateContext(ctx context.Context, request Depl
 	if s == nil || s.store == nil {
 		return DeploymentMutationResult{}, fmt.Errorf("%w: store is required", ErrInvalidDeploymentAction)
 	}
+	action, auditAction, subject := "create", store.AuditDeploymentCreate, "deployment create"
 	digest := DeploymentCreateApplySemanticDigest(request)
+	apply, previewCreate := s.store.ApplyOperatorDeploymentCreate, s.PreviewDeploymentCreateContext
+	if expedite {
+		action, auditAction, subject = "expedite", store.AuditDeploymentExpedite, "deployment expedite"
+		digest = DeploymentExpediteApplySemanticDigest(request)
+		apply, previewCreate = s.store.ApplyOperatorDeploymentExpedite, s.PreviewDeploymentExpediteContext
+	}
+	if expedite && request.Channel != "stable" {
+		err := fmt.Errorf("%w: only a stable deployment can skip the wait", ErrInvalidDeploymentAction)
+		s.recordDeploymentActionFallback(auditAction, subject, request.Reason,
+			request.IdempotencyKey, digest, request.Actor, false, err)
+		return DeploymentMutationResult{}, err
+	}
 	audit := deploymentActionAudit(request.Actor, request.Reason, request.IdempotencyKey, digest)
-	result, err := s.store.ApplyOperatorDeploymentCreate(store.OperatorDeploymentRequest{
+	result, err := apply(store.OperatorDeploymentRequest{
 		PreviewDigest: request.PreviewDigest, IdempotencyKey: request.IdempotencyKey,
 		ConfirmChannel: request.ConfirmChannel, ConfirmVersion: request.ConfirmVersion,
 		RequestDigest: digest, Audit: audit,
@@ -277,7 +306,7 @@ func (s *Service) ApplyDeploymentCreateContext(ctx context.Context, request Depl
 		if err := validateDeploymentActionReason(request.Reason); err != nil {
 			return store.OperatorDeploymentPrepared{}, err
 		}
-		preview, err := s.PreviewDeploymentCreateContext(ctx, request.DeploymentCreatePreviewRequest, time.Now().UTC())
+		preview, err := previewCreate(ctx, request.DeploymentCreatePreviewRequest, time.Now().UTC())
 		if err != nil {
 			return store.OperatorDeploymentPrepared{}, deploymentCreatePrepareError(request.Channel, err)
 		}
@@ -289,7 +318,7 @@ func (s *Service) ApplyDeploymentCreateContext(ctx context.Context, request Depl
 			return store.OperatorDeploymentPrepared{}, deploymentRejection(store.OperatorCodeDeploymentConfirmationMismatch)
 		}
 		if !preview.CreateAllowed {
-			return store.OperatorDeploymentPrepared{}, deploymentEligibilityRejection("create", preview.Blockers)
+			return store.OperatorDeploymentPrepared{}, deploymentEligibilityRejection(action, preview.Blockers)
 		}
 		createdBy, err := deploymentCreatedBy(request.Actor)
 		if err != nil {
@@ -318,11 +347,11 @@ func (s *Service) ApplyDeploymentCreateContext(ctx context.Context, request Depl
 		return prepared, nil
 	})
 	if err != nil {
-		s.recordDeploymentActionFallback(store.AuditDeploymentCreate, "deployment create", request.Reason,
+		s.recordDeploymentActionFallback(auditAction, subject, request.Reason,
 			request.IdempotencyKey, digest, request.Actor, result.Audited, err)
 		return DeploymentMutationResult{}, err
 	}
-	projected, projectErr := projectDeploymentMutation("create", result)
+	projected, projectErr := projectDeploymentMutation(action, result)
 	if projectErr != nil {
 		return DeploymentMutationResult{}, projectErr
 	}
@@ -957,6 +986,31 @@ func DeploymentCreateApplySemanticDigest(request DeploymentCreateApplyRequest) s
 	return sha256JSON(body)
 }
 
+// DeploymentExpediteApplySemanticDigest is the create digest with the
+// action named, so the same body can never stand for both a create and an
+// expedite.
+func DeploymentExpediteApplySemanticDigest(request DeploymentCreateApplyRequest) string {
+	body := struct {
+		Version                 int    `json:"version"`
+		Action                  string `json:"action"`
+		Channel                 string `json:"channel"`
+		ArtifactVersion         string `json:"artifact_version"`
+		ArtifactSHA256          string `json:"artifact_sha256"`
+		BatchSize               int    `json:"batch_size"`
+		ExecutionTimeoutSeconds int    `json:"execution_timeout_seconds"`
+		Irreversible            bool   `json:"irreversible"`
+		PreviewDigest           string `json:"preview_digest"`
+		ConfirmChannel          string `json:"confirm_channel"`
+		ConfirmVersion          string `json:"confirm_version"`
+		Reason                  string `json:"reason"`
+	}{
+		DeploymentActionSchemaVersion, "expedite", request.Channel, request.Version, request.ArtifactSHA256,
+		request.BatchSize, request.ExecutionTimeoutSeconds, request.Irreversible,
+		request.PreviewDigest, request.ConfirmChannel, request.ConfirmVersion, request.Reason,
+	}
+	return sha256JSON(body)
+}
+
 func DeploymentSkipFailedBatchSemanticDigest(request DeploymentContinueApplyRequest) string {
 	body := struct {
 		Version                 int    `json:"version"`
@@ -1111,6 +1165,9 @@ func deploymentControlPrepareError(err error) error {
 func deploymentEligibilityRejection(action string, blockers []string) error {
 	if containsActionBlocker(blockers, "failed_batch_requires_explicit_skip") {
 		return deploymentRejection(store.OperatorCodeDeploymentContinueRefused)
+	}
+	if containsActionBlocker(blockers, "stable_wait_over") {
+		return deploymentRejection(store.OperatorCodeDeploymentExpediteNotNeeded)
 	}
 	if containsActionBlocker(blockers, "stable_promotion_locked") {
 		return deploymentRejection(store.OperatorCodeDeploymentPromotionBlocked)

@@ -124,6 +124,17 @@ func (h *hub) handleGetOperatorDeployment(w http.ResponseWriter, r *http.Request
 }
 
 func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *http.Request) {
+	h.previewOperatorDeploymentCreate(w, r, false)
+}
+
+// handlePreviewOperatorDeploymentExpedite previews a Stable deployment that
+// skips the business-day wait after Canary. It shares the create preview's
+// body; the result adds the expedite block and its own blockers.
+func (h *hub) handlePreviewOperatorDeploymentExpedite(w http.ResponseWriter, r *http.Request) {
+	h.previewOperatorDeploymentCreate(w, r, true)
+}
+
+func (h *hub) previewOperatorDeploymentCreate(w http.ResponseWriter, r *http.Request, expedite bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "deployment preview takes no query parameters")
@@ -154,7 +165,12 @@ func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *ht
 			"deployment preview batch_size must not be 0; omit it to use batches of 1 machine. execution_timeout_seconds must be an explicit non-zero value")
 		return
 	}
-	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewDeploymentCreateContext(r.Context(),
+	service := operator.NewWithArtifacts(h.store, h.artifactsDir)
+	preview := service.PreviewDeploymentCreateContext
+	if expedite {
+		preview = service.PreviewDeploymentExpediteContext
+	}
+	result, err := preview(r.Context(),
 		operator.DeploymentCreatePreviewRequest{
 			Channel: *body.Channel, Version: *body.Version, ArtifactSHA256: *body.ArtifactSHA256,
 			BatchSize: batchSize, ExecutionTimeoutSeconds: *body.ExecutionTimeoutSeconds,
@@ -174,30 +190,49 @@ func (h *hub) handlePreviewOperatorDeploymentCreate(w http.ResponseWriter, r *ht
 }
 
 func (h *hub) handleCreateOperatorDeployment(w http.ResponseWriter, r *http.Request) {
+	h.createOperatorDeployment(w, r, false)
+}
+
+// handleExpediteOperatorDeployment creates a Stable deployment that skips the
+// business-day wait after Canary. It is its own admin action with fresh MFA,
+// a required reason and its own audit row, so a skipped wait is never hidden
+// inside an ordinary create.
+func (h *hub) handleExpediteOperatorDeployment(w http.ResponseWriter, r *http.Request) {
+	h.createOperatorDeployment(w, r, true)
+}
+
+func (h *hub) createOperatorDeployment(w http.ResponseWriter, r *http.Request, expedite bool) {
 	actor := operatorActor(r)
+	service := operator.NewWithArtifacts(h.store, h.artifactsDir)
+	auditAction, subject, verb := store.AuditDeploymentCreate, "deployment create", "create"
+	apply := service.ApplyDeploymentCreateContext
+	if expedite {
+		auditAction, subject, verb = store.AuditDeploymentExpedite, "deployment expedite", "expedite"
+		apply = service.ApplyDeploymentExpediteContext
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.ForceQuery || r.URL.RawQuery != "" {
-		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
-			"deployment create", http.StatusBadRequest, "BAD_REQUEST", "deployment create takes no query parameters")
+		h.rejectOperatorDeploymentTransport(w, r, actor, auditAction,
+			subject, http.StatusBadRequest, "BAD_REQUEST", subject+" takes no query parameters")
 		return
 	}
 	if !operatorDeploymentJSONMediaType(w, r, func(status int, code, detail string) {
-		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
-			"deployment create", status, code, detail)
+		h.rejectOperatorDeploymentTransport(w, r, actor, auditAction,
+			subject, status, code, detail)
 	}) {
 		return
 	}
 	var body deploymentCreateOperatorRequest
 	if rejection := decodeOperatorBody(w, r, &body); rejection != nil {
-		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
-			"deployment create", rejection.Status, rejection.Code, rejection.Detail)
+		h.rejectOperatorDeploymentTransport(w, r, actor, auditAction,
+			subject, rejection.Status, rejection.Code, rejection.Detail)
 		return
 	}
 	if body.Channel == nil || body.Version == nil || body.ArtifactSHA256 == nil ||
 		body.ExecutionTimeoutSeconds == nil || body.Irreversible == nil {
-		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
-			"deployment create", http.StatusBadRequest, "BAD_REQUEST",
-			"deployment create must list channel, version, artifact and timeout")
+		h.rejectOperatorDeploymentTransport(w, r, actor, auditAction,
+			subject, http.StatusBadRequest, "BAD_REQUEST",
+			subject+" must list channel, version, artifact and timeout")
 		return
 	}
 	batchSize := 0
@@ -205,12 +240,12 @@ func (h *hub) handleCreateOperatorDeployment(w http.ResponseWriter, r *http.Requ
 		batchSize = *body.BatchSize
 	}
 	if batchSize == 0 && body.BatchSize != nil || *body.ExecutionTimeoutSeconds == 0 {
-		h.rejectOperatorDeploymentTransport(w, r, actor, store.AuditDeploymentCreate,
-			"deployment create", http.StatusBadRequest, "BAD_REQUEST",
-			"deployment create batch_size must not be 0; omit it to use batches of 1 machine. execution_timeout_seconds must be an explicit non-zero value")
+		h.rejectOperatorDeploymentTransport(w, r, actor, auditAction,
+			subject, http.StatusBadRequest, "BAD_REQUEST",
+			subject+" batch_size must not be 0; omit it to use batches of 1 machine. execution_timeout_seconds must be an explicit non-zero value")
 		return
 	}
-	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyDeploymentCreateContext(r.Context(),
+	result, err := apply(r.Context(),
 		operator.DeploymentCreateApplyRequest{
 			DeploymentCreatePreviewRequest: operator.DeploymentCreatePreviewRequest{
 				Channel: *body.Channel, Version: *body.Version, ArtifactSHA256: *body.ArtifactSHA256,
@@ -221,7 +256,7 @@ func (h *hub) handleCreateOperatorDeployment(w http.ResponseWriter, r *http.Requ
 			ConfirmVersion: body.ConfirmVersion, Reason: body.Reason,
 			IdempotencyKey: r.Header.Get("Idempotency-Key"), Actor: actor,
 		})
-	writeOperatorDeploymentMutation(w, result, err, http.StatusCreated, "create")
+	writeOperatorDeploymentMutation(w, result, err, http.StatusCreated, verb)
 }
 
 func (h *hub) handlePreviewOperatorDeploymentContinue(w http.ResponseWriter, r *http.Request) {

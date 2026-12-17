@@ -95,6 +95,7 @@ const (
 	AuditDeploymentSkipFailedBatch AuditAction = "deployment-skip-failed-batch"
 	AuditDeploymentPause           AuditAction = "deployment-pause"
 	AuditDeploymentAbandon         AuditAction = "deployment-abandon"
+	AuditDeploymentExpedite        AuditAction = "deployment-expedite"
 	AuditRingPause                 AuditAction = "ring-pause"
 	AuditRingResume                AuditAction = "ring-resume"
 	AuditRingSoak                  AuditAction = "ring-soak"
@@ -228,6 +229,7 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 		action == AuditEnrollmentLimit ||
 		action == AuditDeploymentCreate || action == AuditDeploymentRetry ||
 		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentPause || action == AuditDeploymentAbandon ||
+		action == AuditDeploymentExpedite ||
 		action == AuditRingPause || action == AuditRingResume || action == AuditRingSoak ||
 		action == AuditArtifactFetch || action == AuditCatalogManifest || action == AuditMachineProfile ||
 		action == AuditScheduleUpsertPreview || action == AuditScheduleUpsertApply || action == AuditScheduleEnabledPreview || action == AuditScheduleEnabledApply || action == AuditScheduleRun || action == AuditScheduleRunNow || action == AuditScheduleJobCancel ||

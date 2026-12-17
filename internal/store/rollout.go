@@ -13,7 +13,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
-	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
@@ -642,9 +641,7 @@ func (s *Store) previewStableOpenClawPromotion(version, digest string, now time.
 ) (rollout.PromoteDecision, error) {
 	loc, err := loadLocation()
 	if err != nil {
-		return rollout.PromoteDecision{Reasons: []string{
-			rollout.Say(phrase.P(rollout.SayHubTimeZone, err.Error())),
-		}}, nil
+		return hubTimeZoneLocked(err), nil
 	}
 	return s.previewStableOpenClawPromotionAt(version, digest, now, loc)
 }
@@ -1694,7 +1691,7 @@ func deploymentBatchAllTerminalTx(tx dbTx, deploymentID string, batchNo int) (bo
 	return targets > 0 && terminal == targets, nil
 }
 
-func (s *Store) gateStableBatchTx(d Deployment, n NewJob) error {
+func (s *Store) gateStableBatchTx(tx dbTx, d Deployment, n NewJob) error {
 	if d.Channel != "stable" {
 		return nil
 	}
@@ -1704,7 +1701,9 @@ func (s *Store) gateStableBatchTx(d Deployment, n NewJob) error {
 	}
 	// 必須在 BEGIN IMMEDIATE 已取得 writer reservation 之後才讀時鐘與 facts；
 	// caller 傳入的 now 可能是在等鎖之前取得，不能拿來判完整工作天。
-	decision, err := s.PreviewStableOpenClawPromotion(version, digest, s.now().UTC())
+	// An expedited deployment keeps skipping the wait only while the canary
+	// it was approved against is still the newest.
+	decision, err := s.stableDeploymentDecisionTx(tx, d.DeploymentID, version, digest, s.now().UTC())
 	if err != nil {
 		return err
 	}
@@ -1799,7 +1798,7 @@ func (s *Store) OpenDeploymentBatch(id string, batchNo int, now time.Time) ([]Jo
 		if err := ringOpenAllowedTx(tx, d.Channel); err != nil {
 			return nil, err
 		}
-		if err := s.gateStableBatchTx(d, n); err != nil {
+		if err := s.gateStableBatchTx(tx, d, n); err != nil {
 			return nil, err
 		}
 	}
@@ -2316,7 +2315,7 @@ func (s *Store) continueDeploymentTx(tx dbTx, id string, now time.Time, policy d
 		var n NewJob
 		n, err = deploymentJobTemplateTx(tx, id)
 		if err == nil {
-			err = s.gateStableBatchTx(d, n)
+			err = s.gateStableBatchTx(tx, d, n)
 		}
 		if err != nil {
 			return Deployment{}, nil, err

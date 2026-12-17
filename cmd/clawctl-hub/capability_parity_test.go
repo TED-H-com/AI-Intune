@@ -197,6 +197,13 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"POST /v1/operator/deployments": {console: []string{"POST /deployments"},
 		cli: []string{"deployment", "create", "--channel", "canary", "--version", "1.0.0", "--confirm-channel", "canary", "--confirm-version", "1.0.0", "--reason", "parity",
 			"--idempotency-key", parityKey, "--preview-digest", parityDigest}},
+	"POST /v1/operator/deployments/expedite-preview": {
+		cli: []string{"deployment", "preview", "--channel", "stable", "--version", "1.0.0", "--expedite"},
+		gap: "the console's Skip the wait review on the Stable create page arrives with MR-56d-2c"},
+	"POST /v1/operator/deployments/expedites": {
+		cli: []string{"deployment", "create", "--channel", "stable", "--version", "1.0.0", "--confirm-channel", "stable", "--confirm-version", "1.0.0",
+			"--expedite", "--reason", "parity", "--idempotency-key", parityKey, "--preview-digest", parityDigest},
+		gap: "the console's Skip the wait review on the Stable create page arrives with MR-56d-2c"},
 	"POST /v1/operator/deployments/{id}/continuation-preview": {console: []string{"POST /deployments/{id}/continue-preview"},
 		cli: []string{"deployment", "continue", "dep-parity", "--confirm-channel", "canary", "--reason", "parity"}},
 	"POST /v1/operator/deployments/{id}/continuations": {console: []string{"POST /deployments/{id}/continue"},

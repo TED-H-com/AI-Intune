@@ -238,6 +238,8 @@ func DeploymentBlockerLabel(blocker string) string {
 		return "The opened batch did not end in failure, so skip failed batch cannot run"
 	case "ring_paused":
 		return "The deployment's update ring is paused, so no new batch opens until someone resumes the ring"
+	case "stable_wait_over":
+		return "The Stable wait for this version is already over, so there is nothing to skip; create the deployment the usual way"
 	default:
 		return "The current safety conditions do not allow this action (" + blocker + ")"
 	}
@@ -307,6 +309,23 @@ type DeploymentDetailResult struct {
 	// PreviousRelease is the release this deployment replaced on its channel.
 	// Nil means the channel has no earlier succeeded release of another version.
 	PreviousRelease *DeploymentPreviousRelease `json:"previous_release"`
+	// Expedite is set when this Stable deployment skipped the business-day
+	// wait after its canary. Nil means it waited the usual way.
+	Expedite *DeploymentExpediteRecord `json:"expedite"`
+}
+
+// DeploymentExpediteRecord says who let a Stable deployment skip the wait
+// after its canary, why, and what was skipped. A retry that carried the
+// expedite over names the deployment it came from and keeps the original
+// approval.
+type DeploymentExpediteRecord struct {
+	CanaryDeploymentID  string    `json:"canary_deployment_id"`
+	Reason              string    `json:"reason"`
+	ApprovedBy          string    `json:"approved_by"`
+	ApprovedAt          time.Time `json:"approved_at"`
+	SkippedBusinessDays int       `json:"skipped_business_days"`
+	SkippedUntil        time.Time `json:"skipped_until"`
+	InheritedFrom       *string   `json:"inherited_from"`
 }
 
 // DeploymentPreviousRelease names the latest earlier deployment on the same
@@ -401,11 +420,25 @@ type DeploymentCreatePreviewResult struct {
 	Promotion               *DeploymentPromotionPreview   `json:"promotion"`
 	// RingPause is set only while the channel's ring is paused: who paused
 	// it, since when and why. A paused ring refuses the create.
-	RingPause          *UpdateRingPause `json:"ring_pause,omitempty"`
-	CreateAllowed      bool             `json:"create_allowed"`
-	Blockers           []string         `json:"blockers"`
-	ActiveDeploymentID *string          `json:"active_deployment_id"`
-	PreviewDigest      string           `json:"preview_digest"`
+	RingPause *UpdateRingPause `json:"ring_pause,omitempty"`
+	// Expedite is set only on the preview for skipping the Stable wait:
+	// which canary the wait follows, how long it is and when it would end.
+	// Promotion then reads the gate with that wait skipped.
+	Expedite           *DeploymentExpeditePreview `json:"expedite,omitempty"`
+	CreateAllowed      bool                       `json:"create_allowed"`
+	Blockers           []string                   `json:"blockers"`
+	ActiveDeploymentID *string                    `json:"active_deployment_id"`
+	PreviewDigest      string                     `json:"preview_digest"`
+}
+
+// DeploymentExpeditePreview is what skipping the Stable wait would skip.
+// CanaryDeploymentID is null when no canary run of this version has
+// finished; SkippedUntil is null when no wait is running to be skipped.
+type DeploymentExpeditePreview struct {
+	CanaryDeploymentID *string    `json:"canary_deployment_id"`
+	SoakBusinessDays   int        `json:"soak_business_days"`
+	SkippedUntil       *time.Time `json:"skipped_until"`
+	WaitAlreadyOver    bool       `json:"wait_already_over"`
 }
 
 func (s *Service) ListDeployments(request DeploymentListRequest, evaluatedAt time.Time) (DeploymentListResult, error) {
@@ -521,10 +554,32 @@ func (s *Service) DeploymentDetail(deploymentID string, evaluatedAt time.Time) (
 			return DeploymentDetailResult{}, err
 		}
 	}
+	expedite, err := s.deploymentExpediteRecord(deploymentID)
+	if err != nil {
+		return DeploymentDetailResult{}, err
+	}
 	return DeploymentDetailResult{
 		SchemaVersion: DeploymentReadSchemaVersion, Consistency: DeploymentReadConsistencyLive, EvaluatedAt: evaluatedAt,
 		Item: summary, Targets: targets, Independent: independent, Actions: actions, PreviousRelease: previous,
+		Expedite: expedite,
 	}, nil
+}
+
+func (s *Service) deploymentExpediteRecord(deploymentID string) (*DeploymentExpediteRecord, error) {
+	record, found, err := s.store.DeploymentExpediteByID(deploymentID)
+	if err != nil || !found {
+		return nil, err
+	}
+	result := &DeploymentExpediteRecord{
+		CanaryDeploymentID: record.CanaryDeploymentID, Reason: record.Reason, ApprovedBy: record.ApprovedBy,
+		ApprovedAt: record.ApprovedAt.UTC(), SkippedBusinessDays: record.SkippedBusinessDays,
+		SkippedUntil: record.SkippedUntil.UTC(),
+	}
+	if record.InheritedFrom != "" {
+		inherited := record.InheritedFrom
+		result.InheritedFrom = &inherited
+	}
+	return result, nil
 }
 
 // activeOpenClawDeployment names the running or paused deployment that holds
@@ -629,6 +684,26 @@ func (s *Service) PreviewDeploymentCreate(request DeploymentCreatePreviewRequest
 func (s *Service) PreviewDeploymentCreateContext(ctx context.Context, request DeploymentCreatePreviewRequest,
 	evaluatedAt time.Time,
 ) (DeploymentCreatePreviewResult, error) {
+	return s.previewDeploymentCreate(ctx, request, evaluatedAt, false)
+}
+
+// PreviewDeploymentExpediteContext previews a Stable deployment that skips
+// the business-day wait after its canary. Everything else in the preview is
+// the create preview's: the same plan, artifact and blockers. It is blocked
+// with stable_wait_over when the wait has already ended, because then a
+// plain create does the same thing without recording a skip.
+func (s *Service) PreviewDeploymentExpediteContext(ctx context.Context, request DeploymentCreatePreviewRequest,
+	evaluatedAt time.Time,
+) (DeploymentCreatePreviewResult, error) {
+	if request.Channel != "stable" {
+		return DeploymentCreatePreviewResult{}, fmt.Errorf("%w: only a stable deployment can skip the wait", ErrInvalidDeploymentPreview)
+	}
+	return s.previewDeploymentCreate(ctx, request, evaluatedAt, true)
+}
+
+func (s *Service) previewDeploymentCreate(ctx context.Context, request DeploymentCreatePreviewRequest,
+	evaluatedAt time.Time, expedite bool,
+) (DeploymentCreatePreviewResult, error) {
 	if ctx == nil {
 		return DeploymentCreatePreviewResult{}, fmt.Errorf("%w: context is required", ErrInvalidDeploymentPreview)
 	}
@@ -690,7 +765,23 @@ func (s *Service) PreviewDeploymentCreateContext(ctx context.Context, request De
 	if plan.Impact == 0 {
 		result.Blockers = append(result.Blockers, "no_included_targets")
 	}
-	if normalized.Channel == "stable" {
+	if normalized.Channel == "stable" && expedite {
+		decisions, err := s.store.PreviewStableOpenClawExpedite(material.Version, material.Artifact.SHA256, evaluatedAt.UTC())
+		if err != nil {
+			return DeploymentCreatePreviewResult{}, err
+		}
+		promotion := projectDeploymentPromotion(decisions.Expedite)
+		result.Promotion = &promotion
+		result.Expedite = projectDeploymentExpedite(decisions)
+		switch {
+		case decisions.Plain.Allowed:
+			result.CreateAllowed = false
+			result.Blockers = append(result.Blockers, "stable_wait_over")
+		case !decisions.Expedite.Allowed || !decisions.Expedite.SoakSkipped:
+			result.CreateAllowed = false
+			result.Blockers = append(result.Blockers, "stable_promotion_locked")
+		}
+	} else if normalized.Channel == "stable" {
 		decision, err := s.store.PreviewStableOpenClawPromotion(material.Version, material.Artifact.SHA256, evaluatedAt.UTC())
 		if err != nil {
 			return DeploymentCreatePreviewResult{}, err
@@ -1254,6 +1345,21 @@ func projectDeploymentPromotion(decision rollout.PromoteDecision) DeploymentProm
 	return result
 }
 
+func projectDeploymentExpedite(decisions store.StableExpediteDecisions) *DeploymentExpeditePreview {
+	result := &DeploymentExpeditePreview{
+		SoakBusinessDays: decisions.Expedite.SoakBusinessDays(),
+		WaitAlreadyOver:  decisions.Plain.Allowed,
+	}
+	if canary := decisions.Expedite.CanaryDeploymentID(); canary != "" {
+		result.CanaryDeploymentID = &canary
+	}
+	if decisions.Expedite.SoakSkipped {
+		until := decisions.Expedite.SkippedUntil.UTC()
+		result.SkippedUntil = &until
+	}
+	return result
+}
+
 func promotionIndependentNextStep(state rollout.IndependentGateState) string {
 	switch state {
 	case rollout.IndependentGatePassed:
@@ -1308,6 +1414,7 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		TotalBatches            int                           `json:"total_batches"`
 		Promotion               *DeploymentPromotionPreview   `json:"promotion"`
 		RingPause               *UpdateRingPause              `json:"ring_pause,omitempty"`
+		Expedite                *DeploymentExpeditePreview    `json:"expedite,omitempty"`
 		CreateAllowed           bool                          `json:"create_allowed"`
 		Blockers                []string                      `json:"blockers"`
 		ActiveDeploymentID      *string                       `json:"active_deployment_id"`
@@ -1323,7 +1430,8 @@ func deploymentCreatePreviewDigest(result DeploymentCreatePreviewResult) string 
 		Impact: result.Impact, Conflicts: result.Conflicts, MissingPackages: result.MissingPackages,
 		UnknownNodes: result.UnknownNodes, Noncompliant: result.Noncompliant,
 		Unreachable: result.Unreachable, TotalBatches: result.TotalBatches,
-		Promotion: result.Promotion, RingPause: result.RingPause, CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
+		Promotion: result.Promotion, RingPause: result.RingPause, Expedite: result.Expedite,
+		CreateAllowed: result.CreateAllowed, Blockers: result.Blockers,
 		ActiveDeploymentID: result.ActiveDeploymentID,
 	}
 	raw, _ := json.Marshal(body)

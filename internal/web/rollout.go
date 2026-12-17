@@ -517,6 +517,7 @@ var deploymentBlockerIDs = map[string]string{
 	"opened_batch_not_failed":             "deployment.blocker.opened_batch_not_failed",
 	"artifact_not_available":              "maintenance.updates.blocker.artifact_not_available",
 	"ring_paused":                         "deployment.blocker.ring_paused",
+	"stable_wait_over":                    "deployment.blocker.stable_wait_over",
 }
 
 // deploymentBlocker is a blocker token's label. A token the catalog does not
