@@ -412,6 +412,10 @@ type SigninHost struct {
 	// VersionUnread is true when the latest probe found this CLI on the
 	// machine but could not read its version; the Hub then starts no sign-in.
 	VersionUnread bool `json:"version_unread,omitempty"`
+	// NotInstalled is true when the latest probe did not find this CLI on the
+	// machine and its account is not signed in. A sign-in needs the CLI, so
+	// the row asks for none and is not counted in the group's Needs.
+	NotInstalled bool `json:"not_installed,omitempty"`
 	model.AuthHealth
 }
 type SigninGroup struct {
@@ -423,18 +427,23 @@ type SigninGroup struct {
 }
 
 func (s *Store) Signins() ([]SigninGroup, error) {
-	unread := map[string]bool{}
-	toolRows, e := s.rdb.Query(`SELECT machine_id,subject FROM observed_latest WHERE kind=? AND json_valid(payload) AND json_extract(payload,'$.support')=?`, KindCLITool, string(model.SupportUnsupported))
+	// The latest probe of each CLI says whether the machine has it and whether
+	// its version could be read.
+	unread, absent := map[string]bool{}, map[string]bool{}
+	toolRows, e := s.rdb.Query(`SELECT machine_id,subject,COALESCE(json_extract(payload,'$.support'),''),COALESCE(json_extract(payload,'$.present'),0) FROM observed_latest WHERE kind=? AND json_valid(payload)`, KindCLITool)
 	if e != nil {
 		return nil, e
 	}
 	for toolRows.Next() {
-		var machine, tool string
-		if e = toolRows.Scan(&machine, &tool); e != nil {
+		var machine, tool, support string
+		var present bool
+		if e = toolRows.Scan(&machine, &tool, &support, &present); e != nil {
 			toolRows.Close()
 			return nil, e
 		}
-		unread[machine+"\x00"+tool] = true
+		key := machine + "\x00" + tool
+		unread[key] = support == string(model.SupportUnsupported)
+		absent[key] = !present
 	}
 	e = toolRows.Err()
 	toolRows.Close()
@@ -458,6 +467,7 @@ func (s *Store) Signins() ([]SigninGroup, error) {
 		}
 		if tool := signinProbeTool(h.CLI); tool != "" {
 			h.VersionUnread = unread[h.MachineID+"\x00"+tool]
+			h.NotInstalled = h.Status != "ok" && absent[h.MachineID+"\x00"+tool]
 		}
 		key := h.CLI + "/" + strings.ToLower(h.Account)
 		if h.Account == "" {
@@ -469,7 +479,7 @@ func (s *Store) Signins() ([]SigninGroup, error) {
 			groups[key] = g
 		}
 		g.Hosts = append(g.Hosts, h)
-		if h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring" {
+		if !h.NotInstalled && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
 			g.Needs++
 		}
 	}

@@ -215,3 +215,59 @@ func TestSigninsLeaveOutACLIWhoseVersionWasNotRead(t *testing.T) {
 		t.Fatal("API does not mark the one machine whose version was not read", api)
 	}
 }
+
+// A fresh trial machine reports every AI CLI signed out, including the ones
+// that are not on it. The page asks only for the CLI that is there: the others
+// move to Not installed with no Sign in button, and the Apps badge counts
+// only the one that needs a sign-in.
+func TestSigninsListCLIsTheProbeDidNotFindApart(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	if err := st.UpsertMachine(store.Machine{MachineID: "trial", DisplayName: "Example trial", OS: "linux", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordSigninHealth("trial", []model.AuthHealth{
+		{CLI: "claude", Slot: 1, Status: "logged_out"},
+		{CLI: "codex", Slot: 1, Status: "logged_out"},
+		{CLI: "grok", Slot: 1, Status: "logged_out"},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	tools := []model.CLITool{
+		{Name: "claude", Present: true, OnPath: true, Path: "/usr/local/bin/claude", PresentEvidence: "path",
+			Support: model.SupportOK, VersionRaw: "2.1.348 (Claude Code)", VersionReported: "2.1.348"},
+		{Name: "codex"}, {Name: "grok"},
+	}
+	if err := st.RecordObservation("trial", model.ObservationBatch{MeasuredAt: now, CLITools: tools}, now); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	s.signinRoutes(mux)
+	r := httptest.NewRequest("GET", "/signins", nil)
+	r = operatorauth.WithPrincipal(r, diskWebPrincipal(true, true, "fixture"))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	body := w.Body.String()
+	if !strings.Contains(body, `value="trial:claude:1"`) {
+		t.Fatal("no Sign in button for the CLI that is on the machine")
+	}
+	for _, target := range []string{"trial:codex:1", "trial:grok:1"} {
+		if strings.Contains(body, target) {
+			t.Fatalf("%s is offered a sign-in although the probe did not find it", target)
+		}
+	}
+	if !showsEnglish(t, body, "signins.not_installed", 2) || !showsEnglish(t, body, "signins.not_installed.summary") {
+		t.Fatal("the page does not list the CLIs that are not installed")
+	}
+	if !showsEnglish(t, body, "nav.signins_needed", 1) || showsEnglish(t, body, "nav.signins_needed", 3) {
+		t.Fatal("the Apps badge does not count only the CLI that needs a sign-in")
+	}
+
+	r = httptest.NewRequest("GET", "/v1/operator/signins", nil)
+	r = operatorauth.WithPrincipal(r, diskWebPrincipal(true, true, "fixture"))
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if api := w.Body.String(); strings.Count(api, `"not_installed":true`) != 2 {
+		t.Fatal("API does not mark the two CLIs that are not installed", api)
+	}
+}
