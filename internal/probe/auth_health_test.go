@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,5 +84,36 @@ func TestHealthDistinguishesObservedProviderFailure(t *testing.T) {
 	h := healthFromCredential("agy", 1, model.Credential{Status: model.CredFailed, VerificationMethod: model.VerifyLiveRequest, LastError: "secret raw response"}, time.Now())
 	if h.Status != "failing" || strings.Contains(h.Reason, "secret") {
 		t.Fatal(h)
+	}
+}
+
+func TestAuthHealthSaysWhenGHIsNotInstalled(t *testing.T) {
+	now := time.Now().UTC()
+	gh := func(facts []model.AuthHealth) model.AuthHealth {
+		t.Helper()
+		for _, h := range facts {
+			if h.CLI == "gh" {
+				return h
+			}
+		}
+		t.Fatal("no gh row")
+		return model.AuthHealth{}
+	}
+	missing := gh(authHealth(context.Background(), t.TempDir(), now, func(context.Context, string) (string, error) {
+		return "", exec.ErrNotFound
+	}))
+	if !missing.NotInstalled || missing.Status != "unknown" || missing.Reason != "GitHub CLI (gh) is not installed" {
+		t.Fatalf("gh not on the machine: %#v", missing)
+	}
+	for name, run := range map[string]func(context.Context, string) (string, error){
+		"signed out": func(context.Context, string) (string, error) {
+			return "You are not logged into any GitHub hosts", errors.New("exit 1")
+		},
+		"unchecked": func(context.Context, string) (string, error) { return "", errGHUnchecked },
+		"timeout":   func(context.Context, string) (string, error) { return "", context.DeadlineExceeded },
+	} {
+		if h := gh(authHealth(context.Background(), t.TempDir(), now, run)); h.NotInstalled {
+			t.Fatalf("%s: gh reads as not installed: %#v", name, h)
+		}
 	}
 }

@@ -3,10 +3,12 @@ package probe
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -43,7 +45,12 @@ func authHealth(ctx context.Context, home string, now time.Time, gh func(context
 	if m := ghLogin.FindStringSubmatch(text); len(m) > 1 {
 		status.Account = m[1]
 	}
-	if err == nil && status.Account != "" {
+	if errors.Is(err, exec.ErrNotFound) {
+		// Not installed is still unknown to a Hub that predates NotInstalled,
+		// so an older Hub neither counts it nor offers a sign-in.
+		status.Reason = "GitHub CLI (gh) is not installed"
+		status.NotInstalled = true
+	} else if err == nil && status.Account != "" {
 		status.Status = "ok"
 		status.Reason = "GitHub reports signed in"
 	} else if strings.Contains(text, "not logged") || strings.Contains(text, "token") && strings.Contains(text, "invalid") {
@@ -56,14 +63,25 @@ func authHealth(ctx context.Context, home string, now time.Time, gh func(context
 	return out
 }
 
+var errGHUnchecked = errors.New("gh was not looked for on this system")
+
 var ghLogin = regexp.MustCompile(`Logged in to github\.com account ([A-Za-z0-9-]{1,39})`)
 
 func ghAuthStatus(ctx context.Context, home string) (string, error) {
+	// Look where a person's login shell looks too, as the CLI reads do, so a
+	// gh that only the login PATH reaches is not reported as not installed.
+	login := cachedLoginSearchPath(ctx).Dirs
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	dirs := append([]string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".grok", "bin")}, filepath.SplitList(os.Getenv("PATH"))...)
+	dirs := append([]string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".grok", "bin")}, login...)
+	dirs = append(dirs, filepath.SplitList(os.Getenv("PATH"))...)
 	binary, ok := lookPathIn(dirs, "gh")
 	if !ok {
+		if runtime.GOOS == "windows" {
+			// lookPathIn reads Unix permission bits and finds no gh.exe, so
+			// a miss on Windows says nothing about whether gh is installed.
+			return "", errGHUnchecked
+		}
 		return "", exec.ErrNotFound
 	}
 	cmd := processenv.CommandContext(ctx, binary, "auth", "status", "--hostname", "github.com")
