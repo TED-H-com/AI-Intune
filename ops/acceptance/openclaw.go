@@ -133,25 +133,43 @@ func claimOpenClawGateway() (func(), error) {
 	}, nil
 }
 
-// hostNode is the Node on this machine's PATH, laid out as AI-Intune's Node
-// runtime is: <prefix>/bin/node and npm at
-// <prefix>/lib/node_modules/npm/bin/npm-cli.js.
+// hostNode is the Node on this machine's PATH: the node binary, npm's
+// folder and the prefix they sit under. On macOS and Linux that is laid out
+// as AI-Intune's Node runtime is, <prefix>/bin/node and npm at
+// <prefix>/lib/node_modules/npm; nodejs.org's Windows Node keeps node.exe
+// and node_modules\npm in the prefix itself.
 type hostNode struct {
-	prefix, version, major string
+	prefix, node, npm, version, major string
+	// binary is where the runtime keeps node: bin/node, or bin/node.exe
+	// on Windows.
+	binary string
+}
+
+// hostNodeLayout is where a node binary's prefix and npm folder are on
+// goos, and where the Node runtime keeps the binary: nodejs.org's Windows
+// Node keeps node.exe and node_modules\npm in one folder, and the runtime
+// keeps bin/node.exe; Node elsewhere keeps bin/node beside
+// lib/node_modules/npm, as the runtime does.
+func hostNodeLayout(goos, node string) (prefix, npm, binary string) {
+	if goos == "windows" {
+		prefix = filepath.Dir(node)
+		return prefix, filepath.Join(prefix, "node_modules", "npm"), "bin/node.exe"
+	}
+	prefix = filepath.Dir(filepath.Dir(node))
+	return prefix, filepath.Join(prefix, "lib", "node_modules", "npm"), "bin/node"
 }
 
 func findHostNode() (hostNode, error) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		return hostNode{}, fmt.Errorf("--openclaw-launchd packs this machine's Node as the Node runtime: %w", err)
+		return hostNode{}, fmt.Errorf("the OpenClaw run packs this machine's Node as the Node runtime: %w", err)
 	}
 	if real, err := filepath.EvalSymlinks(node); err == nil {
 		node = real
 	}
-	prefix := filepath.Dir(filepath.Dir(node))
-	npm := filepath.Join(prefix, "lib", "node_modules", "npm", "bin", "npm-cli.js")
-	if _, err := os.Stat(npm); err != nil {
-		return hostNode{}, fmt.Errorf("node at %s has no npm where AI-Intune's Node runtime keeps it: %w", node, err)
+	prefix, npm, binary := hostNodeLayout(runtime.GOOS, node)
+	if _, err := os.Stat(filepath.Join(npm, "bin", "npm-cli.js")); err != nil {
+		return hostNode{}, fmt.Errorf("node at %s has no npm at %s: %w", node, npm, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -163,7 +181,7 @@ func findHostNode() (hostNode, error) {
 	if match == nil {
 		return hostNode{}, fmt.Errorf("%s --version printed %q, not vX.Y.Z", node, strings.TrimSpace(string(out)))
 	}
-	return hostNode{prefix: prefix, version: match[1], major: match[2]}, nil
+	return hostNode{prefix: prefix, node: node, npm: npm, binary: binary, version: match[1], major: match[2]}, nil
 }
 
 // storedArtifact is one artifact the run wrote into the Hub's store.
@@ -320,7 +338,7 @@ func packNodeRuntime(node hostNode) func(io.Writer) error {
 				}
 				var err error
 				if platform == host {
-					err = packHostNode(t, root, node.prefix)
+					err = packHostNode(t, root, node)
 				} else {
 					err = packPlaceholderNode(t, root, platform, host)
 				}
@@ -333,33 +351,33 @@ func packNodeRuntime(node hostNode) func(io.Writer) error {
 	}
 }
 
-func packHostNode(t tarWriter, root, prefix string) error {
+// packHostNode packs this machine's Node in the runtime's layout, its
+// binary and lib/node_modules/npm, wherever the host keeps them.
+func packHostNode(t tarWriter, root string, node hostNode) error {
 	for _, dir := range []string{"bin/", "lib/", "lib/node_modules/"} {
 		if err := t.dir(root + dir); err != nil {
 			return err
 		}
 	}
-	nodePath := filepath.Join(prefix, "bin", "node")
-	info, err := os.Stat(nodePath)
+	info, err := os.Stat(node.node)
 	if err != nil {
 		return err
 	}
-	if err := t.file(root+"bin/node", nodePath, info); err != nil {
+	if err := t.file(root+node.binary, node.node, info); err != nil {
 		return err
 	}
-	if err := packNodeLibraries(t, root, prefix); err != nil {
+	if err := packNodeLibraries(t, root, node.prefix); err != nil {
 		return err
 	}
-	npmRoot := filepath.Join(prefix, "lib", "node_modules", "npm")
-	return filepath.WalkDir(npmRoot, func(source string, entry fs.DirEntry, walkErr error) error {
+	return filepath.WalkDir(node.npm, func(source string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		rel, err := filepath.Rel(prefix, source)
+		rel, err := filepath.Rel(node.npm, source)
 		if err != nil {
 			return err
 		}
-		relative := filepath.ToSlash(rel)
+		relative := path.Clean("lib/node_modules/npm/" + filepath.ToSlash(rel))
 		name := root + relative
 		info, err := entry.Info()
 		if err != nil {
@@ -731,32 +749,47 @@ func gatewayHealth() error {
 	return nil
 }
 
-// installOpenClaw proves the Hub can put OpenClaw on this Mac and keep it
-// there. It stores a Node runtime packed from this machine's Node and three
-// stand-in OpenClaw releases in the Hub's artifact store, publishes them,
-// then assigns a profile three times: the first installs the Node runtime
-// and OpenClaw as AI-Intune's LaunchAgent, the second upgrades OpenClaw,
-// and the third asks for a release whose gateway never starts. That job
-// must fail and leave the second release serving.
-func (c *hubClient) installOpenClaw(machineID, artifacts string, agent *process) (string, error) {
+// hubArtifacts is where the run stores artifacts for the Hub. With no sync,
+// dir is the Hub's own artifact store. A Hub this machine cannot write to
+// directly, such as one in WSL, reads them only once sync has copied dir
+// into its store.
+type hubArtifacts struct {
+	dir  string
+	sync func() error
+}
+
+// installOpenClaw proves the Hub can put OpenClaw on this machine and keep
+// it there. It stores a Node runtime packed from this machine's Node and
+// three stand-in OpenClaw releases in the Hub's artifact store, publishes
+// them, then assigns a profile three times: the first installs the Node
+// runtime and OpenClaw under gateway, AI-Intune's LaunchAgent on a Mac or
+// the installer's gateway task on Windows, the second upgrades OpenClaw, and
+// the third asks for a release whose gateway never starts. That job must
+// fail and leave the second release serving.
+func (c *hubClient) installOpenClaw(machineID string, artifacts hubArtifacts, gateway string, agent *process) (string, error) {
 	node, err := findHostNode()
 	if err != nil {
 		return "", err
 	}
 	engines := ">=" + node.major
-	runtimeArtifact, err := storeArtifact(artifacts, "node-runtime", node.version, "", packNodeRuntime(node))
+	runtimeArtifact, err := storeArtifact(artifacts.dir, "node-runtime", node.version, "", packNodeRuntime(node))
 	if err != nil {
 		return "", err
 	}
 	step("artifact", fmt.Sprintf("Node runtime %s packed from %s", node.version, node.prefix))
 	releases := map[string]storedArtifact{}
 	for _, version := range []string{openClawFirst, openClawSecond, openClawBroken} {
-		a, err := storeArtifact(artifacts, "openclaw", version, engines,
+		a, err := storeArtifact(artifacts.dir, "openclaw", version, engines,
 			packOpenClaw(version, version == openClawBroken))
 		if err != nil {
 			return "", err
 		}
 		releases[version] = a
+	}
+	if artifacts.sync != nil {
+		if err := artifacts.sync(); err != nil {
+			return "", fmt.Errorf("copy the artifacts into the Hub's store: %w", err)
+		}
 	}
 	if err := c.publishStandard(runtimeArtifact, ""); err != nil {
 		return "", err
@@ -796,7 +829,7 @@ func (c *hubClient) installOpenClaw(machineID, artifacts string, agent *process)
 		serving = jobs["openclaw"]
 		if i == 0 {
 			proof = append(proof, fmt.Sprintf("Node runtime %s by job %s and OpenClaw %s by job %s installed as %s",
-				node.version, jobs["node-runtime"], version, jobs["openclaw"], model.OpenClawLaunchdLabel))
+				node.version, jobs["node-runtime"], version, jobs["openclaw"], gateway))
 		} else {
 			proof = append(proof, fmt.Sprintf("upgraded to %s by job %s", version, jobs["openclaw"]))
 		}

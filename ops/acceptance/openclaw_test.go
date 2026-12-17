@@ -80,7 +80,7 @@ func fakeNode(t *testing.T) hostNode {
 	if err := os.Symlink("../lib/cli.js", filepath.Join(npm, "bin", "cli-link.js")); err != nil {
 		t.Fatal(err)
 	}
-	return hostNode{prefix: prefix, version: "22.1.0", major: "22"}
+	return hostNode{prefix: prefix, node: filepath.Join(prefix, "bin", "node"), npm: npm, binary: "bin/node", version: "22.1.0", major: "22"}
 }
 
 func TestStoredArtifactsPassTheHubsCatalogChecks(t *testing.T) {

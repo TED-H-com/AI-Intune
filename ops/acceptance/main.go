@@ -62,6 +62,17 @@
 // job is loaded or its port is taken, and unloads the job it installed if the
 // run ends before the removal.
 //
+// With --openclaw-task (Windows, with --windows-installer and a Hub run
+// through wsl.exe --exec) the run does the same through the gateway task the
+// installer registered, \clawctl\openclaw-gateway: it packs this machine's
+// node.exe and npm in the Node runtime's layout, copies the artifacts into
+// the Hub's store in WSL, and requires the first assignment to install
+// OpenClaw in that task, the second to upgrade it and the third to fail and
+// leave the second answering /health. The Agent does not remove OpenClaw on
+// Windows yet, so the run stops there. The driver refuses a machine where
+// the gateway's port is taken, and ends the node.exe the task started from
+// AI-Intune's OpenClaw folder once it has unregistered the tasks.
+//
 // Each run needs a new state directory and an empty work directory.
 package main
 
@@ -81,6 +92,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -88,6 +100,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/probe"
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -131,7 +144,7 @@ type evidence struct {
 	// machine, checked against what this machine reports about itself.
 	Resources string
 	// OpenClaw is what installing and removing OpenClaw through the Hub
-	// proved, with --openclaw-launchd.
+	// proved, with --openclaw-launchd or --openclaw-task.
 	OpenClaw string
 }
 
@@ -140,6 +153,7 @@ type options struct {
 	keyed            bool
 	windowsInstaller bool
 	openClaw         bool
+	openClawTask     bool
 	work             string
 	hub              []string
 }
@@ -154,6 +168,7 @@ func main() {
 	flag.BoolVar(&opts.keyed, "keyed-installer", false, "install with this machine's keyed installer from the Hub (macOS)")
 	flag.BoolVar(&opts.windowsInstaller, "windows-installer", false, "install --agent with install-agent-windows.ps1 and check the scheduled task (Windows)")
 	flag.BoolVar(&opts.openClaw, "openclaw-launchd", false, "after the other checks, have the Hub install, upgrade, fail to upgrade and remove a stand-in OpenClaw as AI-Intune's LaunchAgent (macOS, with --agent)")
+	flag.BoolVar(&opts.openClawTask, "openclaw-task", false, "after the --windows-installer checks, have the Hub install, upgrade and fail to upgrade a stand-in OpenClaw in the gateway task the installer registered (Windows, with a Hub run through wsl.exe --exec)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer | --openclaw-launchd] | --keyed-installer) --work DIR -- HUB-COMMAND...")
@@ -176,6 +191,12 @@ func main() {
 	}
 	if opts.openClaw {
 		if err := openClawRunsHere(opts); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	}
+	if opts.openClawTask {
+		if err := openClawTaskRunsHere(opts); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
@@ -216,19 +237,36 @@ func run(opts options) (evidence, error) {
 	if err != nil {
 		return evidence{}, err
 	}
-	var artifacts string
+	var artifacts hubArtifacts
+	var gateway string
 	if opts.openClaw {
 		db, err := hubDatabase(opts.hub)
 		if err != nil {
 			return evidence{}, err
 		}
-		artifacts = filepath.Join(filepath.Dir(db), "artifacts")
+		artifacts = hubArtifacts{dir: filepath.Join(filepath.Dir(db), "artifacts")}
+		gateway = model.OpenClawLaunchdLabel
 		unload, err := claimOpenClawGateway()
 		if err != nil {
 			return evidence{}, err
 		}
 		// Unloaded after the Agent stops, so nothing loads it again.
 		defer unload()
+	}
+	if opts.openClawTask {
+		launcher, db, err := wslHub(opts.hub)
+		if err != nil {
+			return evidence{}, err
+		}
+		artifacts = wslArtifacts(launcher, filepath.Join(work, "artifacts"), path.Join(path.Dir(db), "artifacts"))
+		gateway = windowsTaskPath + gatewayTaskName
+		end, err := claimOpenClawTask(work)
+		if err != nil {
+			return evidence{}, err
+		}
+		// Run after the deferred cleanup below unregisters the tasks, so
+		// Task Scheduler cannot start the gateway again.
+		defer end()
 	}
 	port, err := freeLoopbackPort()
 	if err != nil {
@@ -343,8 +381,18 @@ func run(opts options) (evidence, error) {
 			return ev, fmt.Errorf("Node runtime removal: %w", err)
 		}
 	}
+	if opts.openClawTask {
+		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, nil); err != nil {
+			// Task Scheduler's Agent writes its own log; the run copies it
+			// into work only when it stops the task.
+			for _, line := range logTail(filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "logs", "agent.log"), 25) {
+				step("agent", line)
+			}
+			return ev, fmt.Errorf("OpenClaw: %w", err)
+		}
+	}
 	if opts.openClaw {
-		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, daemon); err != nil {
+		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, daemon); err != nil {
 			for _, line := range logTail(filepath.Join(work, "agent.log"), 25) {
 				step("agent", line)
 			}
@@ -588,7 +636,12 @@ func logTail(path string, n int) []string {
 	return lines
 }
 
+// exited reports a process that has ended. A nil process, the Agent that
+// Task Scheduler runs after --windows-installer, has nothing to report.
 func (p *process) exited() error {
+	if p == nil {
+		return nil
+	}
 	select {
 	case <-p.done:
 		return fmt.Errorf("%s exited: %v; see %s", p.name, p.err, p.log.Name())
