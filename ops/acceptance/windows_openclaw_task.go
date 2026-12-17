@@ -30,7 +30,6 @@ const (
 	gatewayProbeTaskPath  = `\clawctl-acceptance\`
 	gatewayProbeTaskName  = "openclaw-task-probe"
 	gatewayProbeLimit     = 4 * time.Minute
-	systemTaskLimit       = 2 * time.Minute
 	gatewayStandInCommand = `\System32\WindowsPowerShell\v1.0\powershell.exe`
 	// FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE: what the
 	// installer grants the agent's user on the gateway task.
@@ -66,8 +65,6 @@ type gatewayProbe struct {
 	Session  int                `json:"session"`
 	Error    string             `json:"error"`
 	Tasks    []gatewayProbeTask `json:"tasks"`
-	// Registered says how the probe's own task was registered.
-	Registered string `json:"-"`
 }
 
 type gatewayProbeTask struct {
@@ -258,11 +255,10 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		how, err := registerGatewayCopy(work, copy.name, xml)
-		if err != nil {
-			return nil, "", err
+		if err := registerGatewayCopy(work, copy.name, xml); err != nil {
+			return nil, "", fmt.Errorf("%w; what Task Scheduler takes for the probe account: %s",
+				err, gatewayRegistrationDiagnostics(work, string(script), account.SID))
 		}
-		lines = append(lines, fmt.Sprintf("registered %s%s %s", windowsTaskPath, copy.name, how))
 	}
 	granted, err := readGatewayTask(work, gatewayGrantedName)
 	if err != nil {
@@ -294,7 +290,7 @@ func probeGatewayTask(work, installer string) ([]string, string, error) {
 	case probe.User != account.SID:
 		return nil, "", fmt.Errorf("OpenClaw task probe ran as %s, want the probe account %s", probe.User, account.SID)
 	}
-	lines = append(lines, fmt.Sprintf("probe task (%s) runs as the agent's does: user=%s session=%d administrator=%t", probe.Registered, probe.User, probe.Session, probe.Elevated))
+	lines = append(lines, fmt.Sprintf("probe task runs as the agent's does: user=%s session=%d administrator=%t", probe.User, probe.Session, probe.Elevated))
 
 	var withGrant, withDefaults gatewayProbeTask
 	for _, t := range probe.Tasks {
@@ -502,109 +498,105 @@ if ($null -ne $u) {
 }`)
 }
 
-// registerGatewayCopy registers one copy of the installer's gateway task and
-// says how. An administrator registers it as the installer does; when Task
-// Scheduler refuses that, the administrator registers it without its security
-// descriptor and sets the descriptor after, and when that is refused too, the
-// local system account registers it. Each refusal is kept as evidence.
-func registerGatewayCopy(work, name, xml string) (string, error) {
+// registerGatewayCopy registers one copy of the installer's gateway task, as
+// an administrator does.
+func registerGatewayCopy(work, name, xml string) error {
 	file := filepath.Join(work, name+".xml")
 	if err := os.WriteFile(file, []byte(xml), 0o600); err != nil {
-		return "", err
+		return err
 	}
-	return adminOrSystem(work, "openclaw-task-"+name, `$xml = [IO.File]::ReadAllText(`+psQuote(file)+`)
-Get-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(name)+` -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
-try {
-  Register-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(name)+` -Xml $xml | Out-Null
-  'with its security descriptor'
-} catch {
-  $whole = $_.Exception.Message.Trim()
-  $sd = [regex]::Match($xml, '<SecurityDescriptor>([^<]*)</SecurityDescriptor>')
-  if (-not $sd.Success) { throw $whole }
-  try {
-    Register-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(name)+` -Xml ($xml.Remove($sd.Index, $sd.Length)) | Out-Null
-    $svc = New-Object -ComObject Schedule.Service
-    $svc.Connect()
-    $svc.GetFolder('\clawctl').GetTask(`+psQuote(name)+`).SetSecurityDescriptor($sd.Groups[1].Value, 0)
-  } catch {
-    throw ('with its security descriptor: ' + $whole + '; without it, then setting it: ' + $_.Exception.Message.Trim())
-  }
-  'without its security descriptor, then set it (with it: ' + $whole + ')'
-}`)
+	_, err := powershell(work, "openclaw-task-"+name, `$ErrorActionPreference = 'Stop'
+Register-ScheduledTask -TaskPath '\clawctl\' -TaskName `+psQuote(name)+` -Xml ([IO.File]::ReadAllText(`+psQuote(file)+`)) | Out-Null`)
+	return err
 }
 
-// adminOrSystem runs a script as the runner's administrator and, when that
-// fails, again from a task of the local system account. It returns the
-// script's output and which account ran it.
-func adminOrSystem(work, name, script string) (string, error) {
-	out, err := powershell(work, name, "$ErrorActionPreference = 'Stop'\n"+script)
-	if err == nil {
-		return out + ", as administrator", nil
+// gatewayRegistrationDiagnostics tries, one change at a time, the tasks Task
+// Scheduler might take for the probe account when it refuses a copy of the
+// installer's template, and says what each attempt came to. It also reads the
+// account, its groups, who holds the batch logon right, and tries again once
+// the account has a profile.
+func gatewayRegistrationDiagnostics(work, installer, sid string) string {
+	variants := []struct {
+		name  string
+		grant bool
+		drop  *regexp.Regexp
+	}{
+		{"openclaw-diag-default", false, nil},
+		{"openclaw-diag-no-triggers", false, regexp.MustCompile(`(?s)\n\s*<Triggers>.*?</Triggers>`)},
+		{"openclaw-diag-boot-only", false, regexp.MustCompile(`(?s)\n\s*<LogonTrigger>.*?</LogonTrigger>`)},
+		{"openclaw-diag-granted-no-triggers", true, regexp.MustCompile(`(?s)\n\s*<Triggers>.*?</Triggers>`)},
 	}
-	sysOut, sysErr := asSystem(work, name, script)
-	if sysErr != nil {
-		return "", fmt.Errorf("%v; as the local system account: %v", err, sysErr)
-	}
-	return fmt.Sprintf("%s, as the local system account (as administrator: %v)", sysOut, err), nil
-}
-
-// asSystem runs a PowerShell script from a task of the local system account
-// and returns its output.
-func asSystem(work, name, script string) (string, error) {
-	dir := filepath.Join(work, "system-"+name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	file := filepath.Join(dir, "run.ps1")
-	out := filepath.Join(dir, "out.txt")
-	body := `$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-try {
-  $result = 'ok ' + ((& {
-` + script + `
-  }) | Out-String).Trim()
-} catch {
-  $result = 'error ' + $_.Exception.Message.Trim()
-}
-[IO.File]::WriteAllText(` + psQuote(out+".tmp") + `, $result, (New-Object Text.UTF8Encoding($false)))
-Move-Item -LiteralPath ` + psQuote(out+".tmp") + ` -Destination ` + psQuote(out) + ` -Force`
-	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
-		return "", err
-	}
-	task := "system-" + name
-	defer func() {
-		_, _ = powershell(work, task+"-cleanup", `Get-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(task)+` -ErrorAction SilentlyContinue | ForEach-Object {
-  Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }`)
-	}()
-	if _, err := powershell(work, task, `$ErrorActionPreference = 'Stop'
-$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$action = New-ScheduledTaskAction -Execute $ps -Argument `+psQuote(`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "`+file+`"`)+`
-$principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 3)
-Register-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(task)+` -Action $action -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(task)); err != nil {
-		return "", err
-	}
-	deadline := time.Now().Add(systemTaskLimit)
-	for time.Now().Before(deadline) {
-		body, err := os.ReadFile(out)
-		if errors.Is(err, os.ErrNotExist) {
-			time.Sleep(time.Second)
-			continue
-		}
+	var files []string
+	for _, v := range variants {
+		xml, err := gatewayCopyXML(installer, v.name, sid, v.grant)
 		if err != nil {
-			return "", err
+			return err.Error()
 		}
-		result := strings.TrimPrefix(string(body), "\ufeff")
-		if rest, ok := strings.CutPrefix(result, "ok "); ok {
-			return strings.TrimSpace(rest), nil
+		if v.drop != nil {
+			xml = v.drop.ReplaceAllString(xml, "")
 		}
-		if result == "ok" {
-			return "", nil
+		file := filepath.Join(work, v.name+".xml")
+		if err := os.WriteFile(file, []byte(xml), 0o600); err != nil {
+			return err.Error()
 		}
-		return "", errors.New(strings.TrimSpace(strings.TrimPrefix(result, "error ")))
+		files = append(files, psQuote(v.name)+", "+psQuote(file))
 	}
-	return "", fmt.Errorf("the system account's task wrote no result within %s", systemTaskLimit)
+	out, err := powershell(work, "openclaw-task-diagnostics", `$ErrorActionPreference = 'Stop'
+$sid = `+psQuote(sid)+`
+$notes = New-Object System.Collections.Generic.List[string]
+function Note([string]$label, [scriptblock]$step) {
+  try {
+    $r = ((& $step) | Out-String).Trim()
+    if ($r) { $notes.Add($label + ': ' + $r) } else { $notes.Add($label + ': ok') }
+  } catch {
+    $notes.Add($label + ': ' + $_.Exception.Message.Trim() + (' (0x{0:x8})' -f $_.Exception.HResult))
+  }
+}
+function TryTasks {
+  foreach ($logon in 'S4U', 'Interactive') {
+    Note ('cmdlet task, ' + $logon) {
+      $p = New-ScheduledTaskPrincipal -UserId $sid -LogonType $logon -RunLevel Limited
+      $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/d /c exit 0'
+      Register-ScheduledTask -TaskPath '\clawctl-acceptance\' -TaskName ('diag-' + $logon) -Action $a -Principal $p -Force | Out-Null
+      Unregister-ScheduledTask -TaskPath '\clawctl-acceptance\' -TaskName ('diag-' + $logon) -Confirm:$false
+    }
+  }
+  foreach ($v in @(`+strings.Join(files, "), @(")+`)) {
+    Note $v[0] {
+      Register-ScheduledTask -TaskPath '\clawctl\' -TaskName $v[0] -Xml ([IO.File]::ReadAllText($v[1])) | Out-Null
+      Unregister-ScheduledTask -TaskPath '\clawctl\' -TaskName $v[0] -Confirm:$false
+    }
+  }
+}
+Note 'account' { $u = Get-LocalUser -SID $sid; 'enabled=' + $u.Enabled }
+Note 'groups' {
+  $in = @()
+  foreach ($g in Get-LocalGroup) {
+    foreach ($m in @(Get-LocalGroupMember -Group $g -ErrorAction SilentlyContinue)) {
+      if ($m.SID.Value -eq $sid) { $in += $g.Name }
+    }
+  }
+  $in -join ','
+}
+Note 'batch logon' {
+  $f = Join-Path $env:TEMP 'clawctl-rights.inf'
+  secedit /export /areas USER_RIGHTS /cfg $f | Out-Null
+  (Get-Content $f | Where-Object { $_ -like 'SeBatchLogonRight*' -or $_ -like 'SeDenyBatchLogonRight*' }) -join ' / '
+}
+TryTasks
+Note 'profile' {
+  Add-Type -Namespace ClawctlDiag -Name UserEnv -MemberDefinition '[DllImport("userenv.dll", CharSet = CharSet.Unicode)] public static extern int CreateProfile(string sid, string name, System.Text.StringBuilder path, uint size);'
+  $path = New-Object System.Text.StringBuilder 260
+  $hr = [ClawctlDiag.UserEnv]::CreateProfile($sid, `+psQuote(gatewayProbeUser)+`, $path, 260)
+  ('CreateProfile 0x{0:x8} {1}' -f $hr, $path)
+}
+$notes.Add('after the profile:')
+TryTasks
+$notes -join ' | '`)
+	if err != nil {
+		return err.Error()
+	}
+	return out
 }
 
 // gatewayCopyXML is the installer's gateway task template under another name
@@ -658,17 +650,12 @@ Set-Acl -LiteralPath `+psQuote(dir)+` -AclObject $acl`); err != nil {
 		_, _ = powershell(work, "openclaw-task-probe-cleanup", `Get-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -ErrorAction SilentlyContinue | ForEach-Object {
   Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }`)
 	}()
-	how, err := adminOrSystem(work, "openclaw-task-probe-register", `$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+	if _, err := powershell(work, "openclaw-task-probe-start", `$ErrorActionPreference = 'Stop'
+$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $action = New-ScheduledTaskAction -Execute $ps -Argument `+psQuote(args)+`
 $principal = New-ScheduledTaskPrincipal -UserId `+psQuote(sid)+` -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(gatewayProbeTaskName)+` -Action $action -Principal $principal -Settings $settings -Force | Out-Null
-'registered'`)
-	if err != nil {
-		return probe, err
-	}
-	probe.Registered = how
-	if _, err := powershell(work, "openclaw-task-probe-start", `$ErrorActionPreference = 'Stop'
 Start-ScheduledTask -TaskPath `+psQuote(gatewayProbeTaskPath)+` -TaskName `+psQuote(gatewayProbeTaskName)); err != nil {
 		return probe, err
 	}
