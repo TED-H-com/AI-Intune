@@ -599,14 +599,15 @@ func writeMachineEvidence(out io.Writer, result operator.MachineEvidenceResult, 
 	}
 	if install := oc.Install; install != nil {
 		if _, err := fmt.Fprintf(out,
-			"INSTALL: unit_found=%t drop_ins=%d kill_mode=%s n_restarts=%s node_version=%s "+
+			"INSTALL: service=%s unit_found=%t drop_ins=%d kill_mode=%s n_restarts=%s node_version=%s "+
 				"npm_observed=%t npm_version=%s running_directory_observed=%t running_directory_exists=%t "+
 				"running_directory_writable=%s running_version=%s process_observed=%t process_matches_unit=%s "+
 				"release_layout_observed=%t releases_present=%t current_release_linked=%t "+
 				"disk_free_measured=%t disk_free_bytes=%d\n"+
 				"ACTIVE_ENTER_AT: %s\nUNIT_REASON: %s\nNODE_VERSION_REASON: %s\nNPM_REASON: %s\n"+
 				"RUNNING_DIRECTORY_REASON: %s\nPROCESS_REASON: %s\nDISK_FREE_REASON: %s\n",
-			install.UnitFound, install.DropInCount, machineEvidenceOptionalText(install.KillMode),
+			machineOpenClawService(install.Service), install.UnitFound, install.DropInCount,
+			machineEvidenceOptionalText(install.KillMode),
 			machineEvidenceOptionalInt(install.NRestarts), machineEvidenceOptionalText(install.NodeVersion),
 			install.NpmObserved, machineEvidenceOptionalText(install.NpmVersion),
 			install.RunningDirectoryObserved, install.RunningDirectoryExists,
@@ -889,3 +890,12 @@ func machineReadTime(value *time.Time) string {
 // terminalSafe keeps operator-controlled registry strings readable without
 // letting control bytes rewrite a terminal, OSC title, or copied command.
 func terminalSafe(value string) string { return strconv.QuoteToGraphic(value) }
+
+// machineOpenClawService prints how the gateway is kept running, or "-" when
+// an older Hub does not say.
+func machineOpenClawService(service string) string {
+	if service == "" {
+		return "-"
+	}
+	return service
+}

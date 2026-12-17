@@ -259,6 +259,28 @@ and waits for the job to succeed, the folder to go and the review to read "alrea
 `removal:` line with both job IDs. The Agent also reads the runner's own `/Library/LaunchAgents` and
 `/Library/LaunchDaemons` on the way. The Linux leg does the same with a user service in `~/.config/systemd/user`.
 
+## Running programs and the OpenClaw LaunchAgent in CI
+
+A Mac has no `/proc`, so the Agent lists running programs with `sysctl` (`kern.proc.all`). For programs that run as
+the Agent's own user it also reads the command line (`kern.procargs2`); a program of another user is listed by name only,
+and no program's environment is ever read. With fewer than 20 programs visible, the scan reads as restricted, as it does on
+Linux.
+
+OpenClaw's gateway on a Mac is the LaunchAgent `ai.openclaw.gateway` in the user's `gui/<uid>` domain, with its plist at
+`~/Library/LaunchAgents/ai.openclaw.gateway.plist`. The Agent asks `launchctl print` for the job's plist path, program
+arguments, state and process, asks `plutil` whether the plist's `EnvironmentVariables.CLAWCTL_MANAGED` is `openclaw-v1`
+(AI-Intune's marker; any other value or none means the user's own job), and checks that the running process starts the
+same `dist/index.js` as the job. The `environment` block that `launchctl print` shows is skipped, so a gateway token in it
+never leaves the Mac. KillMode, the restart count and drop-ins are systemd facts and stay empty on a Mac; the device page
+names the LaunchAgent in place of the unit and leaves those rows out.
+
+The macOS CI job runs these tests on the runner (`go test ./internal/probe` with `CLAWCTL_LAUNCHD_LIVE_TEST=1`). One starts
+a child program and finds it by its command line. Another loads a stand-in gateway, a `dist/index.js` that only waits,
+started by the runner's `node`, as the LaunchAgent `ai.openclaw.gateway`, then checks that the Agent reads the plist, the
+marker, the process, the Node version and the folder's `package.json` version, that the process scan finds the same
+process as the `openclaw` tool, and that a token placed in the job's environment is nowhere in what it reads. The test
+removes the job when it ends, and it leaves a Mac alone that already has an `ai.openclaw.gateway` job.
+
 ## Real-machine profile acceptance
 
 On this checked-in Mac, preview a profile that contains only an exact Node runtime version,

@@ -916,6 +916,13 @@ type OpenClaw struct {
 // ⚠ 每個欄位都只在量到時填；布林或數字若需要區分「0」與「不知道」，
 // 就另帶 Measured 或使用指標。把零值當答案會讓舊 agent 看起來像真的量到 0。
 type OpenClawInstall struct {
+	// Service names what runs the gateway. OpenClawServiceLaunchd ("launchd")
+	// is macOS's LaunchAgent ai.openclaw.gateway, read with launchctl print:
+	// UnitPath is then its plist, UnitManaged says the plist carries
+	// AI-Intune's marker, ExecStart is its program arguments and MainPID the
+	// pid launchd reports. Empty is a systemd user unit, read as below.
+	Service string `json:"service,omitempty"`
+
 	// unit：systemctl --user show openclaw-gateway.service。
 	UnitFound  bool   `json:"unit_found"`
 	UnitReason string `json:"unit_reason,omitempty"`

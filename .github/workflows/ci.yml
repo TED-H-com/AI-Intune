@@ -154,6 +154,18 @@ jobs:
           /bin/bash ops/test-install-agent-macos.sh
           /bin/bash -n ops/install-agent-macos.sh
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # The macOS probe reads processes through sysctl and the OpenClaw
+      # gateway through launchctl; these tests run them on a real Mac.
+      - name: macOS probe tests
+        env:
+          CGO_ENABLED: "0"
+          CLAWCTL_LAUNCHD_LIVE_TEST: "1"
+        run: go test -count=1 -v -run 'Darwin|Launchd|ScanProcessesClassifiesProcVisibility|ProcArgs2' ./internal/probe
+
   # Real-OS acceptance: each leg starts a Hub on loopback, enrolls the agent
   # built from this commit and reads its check-in back (ops/acceptance). The
   # Linux Hub and its Linux and macOS agent bundles are built once here.

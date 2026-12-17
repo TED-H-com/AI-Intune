@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,14 @@ type installDeps struct {
 	procRoot  string
 	fsRoot    string
 	agentPath string
+
+	// goos picks how the gateway is read: "darwin" reads the launchd job
+	// (openclaw_launchd.go), every other system reads the systemd unit.
+	// uid is the gui domain launchctl looks in, and procargs reads a pid's
+	// kern.procargs2 on macOS.
+	goos     string
+	uid      int
+	procargs func(int) ([]byte, error)
 }
 
 func defaultInstallDeps(home string) installDeps {
@@ -44,6 +53,9 @@ func defaultInstallDeps(home string) installDeps {
 		home:      home,
 		procRoot:  "/proc",
 		agentPath: os.Getenv("PATH"),
+		goos:      runtime.GOOS,
+		uid:       os.Getuid(),
+		procargs:  platformProcArgs,
 	}
 }
 
@@ -127,6 +139,10 @@ func discoverInstall(ctx context.Context, deps installDeps) *model.OpenClawInsta
 	discoverReleaseLayout(i, deps)
 	discoverDiskFree(i, deps)
 
+	if deps.goos == "darwin" {
+		discoverLaunchdGateway(ctx, i, deps)
+		return i
+	}
 	if deps.systemctl == nil {
 		i.UnitReason = "no systemctl runner is configured"
 		return i

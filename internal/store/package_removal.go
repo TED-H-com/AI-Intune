@@ -794,7 +794,8 @@ func openClawOwnService(q packageRemovalQueryer, machineID string) (*model.OpenC
 	if json.Unmarshal([]byte(payload), &oc) != nil || oc.Install == nil {
 		return nil, nil
 	}
-	if oc.Install.UnitFound && !oc.Install.UnitManaged && oc.Install.UnitPath != "" {
+	// Hand-back reads a systemd user unit; a macOS LaunchAgent is not one.
+	if oc.Install.Service == "" && oc.Install.UnitFound && !oc.Install.UnitManaged && oc.Install.UnitPath != "" {
 		return oc.Install, nil
 	}
 	return nil, nil

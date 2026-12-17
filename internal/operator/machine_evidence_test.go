@@ -141,7 +141,7 @@ func TestMachineEvidenceWireKeysAreAnExactSet(t *testing.T) {
 		"run_summaries", "run_summary_producer", "run_summary_relay", "run_summary_secret_shapes_redacted_by_agent",
 		"running_directory_exists", "running_directory_observed", "running_directory_reason", "running_directory_writable",
 		"running_reason", "running_relationship", "running_relationship_derived_from_paths", "running_version", "runs",
-		"schema_version", "shapes", "source", "status", "status_is_outcome", "sub_state", "summary", "support",
+		"schema_version", "service", "shapes", "source", "status", "status_is_outcome", "sub_state", "summary", "support",
 		"systemd_main_pid_excluded", "systemd_producer", "systemd_state_is_work_outcome", "systemd_units",
 		"task_run_rows", "task_statuses", "terminal_outcome_populated", "terminal_outcome_recorded", "text", "top",
 		"top_truncated", "total", "truncated", "undecodable", "unit", "unit_found", "unit_reason",
@@ -377,6 +377,7 @@ func TestMachineEvidenceProjectionScrubsTruncatesAndLabels(t *testing.T) {
 		result.OpenClaw.Reason == nil || !strings.Contains(result.OpenClaw.Reason.Text, "/FREE_TEXT/PATH") ||
 		result.OpenClaw.CLIVersion == nil || result.OpenClaw.CLIVersion.Text != "2026.9.1" ||
 		result.OpenClaw.CLIVersionRaw == nil || result.OpenClaw.Install == nil || result.OpenClaw.DB == nil ||
+		result.OpenClaw.Install.Service != MachineOpenClawServiceSystemd ||
 		result.OpenClaw.Install.DropInCount != 1 || result.OpenClaw.Install.ProcessMatchesUnit == nil ||
 		*result.OpenClaw.Install.ProcessMatchesUnit || result.OpenClaw.DB.UnknownLocationCount != 1 ||
 		len(result.OpenClaw.DB.TaskStatuses.Items) != 2 {
@@ -637,6 +638,49 @@ func TestMachineEvidenceSeparatesInvalidOpenClawSubsections(t *testing.T) {
 		!result.OpenClaw.InstallInvalid || result.OpenClaw.Install != nil ||
 		!result.OpenClaw.DBInvalid || result.OpenClaw.DB != nil {
 		t.Fatalf("invalid OpenClaw subsections=%+v", result.OpenClaw)
+	}
+}
+
+// TestMachineEvidenceNamesTheOpenClawService keeps a Mac's LaunchAgent apart
+// from a Linux systemd unit, and treats a service the Hub does not know as an
+// invalid install section rather than guessing.
+func TestMachineEvidenceNamesTheOpenClawService(t *testing.T) {
+	st := newOperatorJobReadStore(t)
+	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		id, service string
+		want        string
+		invalid     bool
+	}{
+		{id: "mac-launchd", service: model.OpenClawServiceLaunchd, want: MachineOpenClawServiceLaunchd},
+		{id: "linux-systemd", service: "", want: MachineOpenClawServiceSystemd},
+		{id: "unknown-service", service: "runit", invalid: true},
+	} {
+		if err := st.UpsertMachine(store.Machine{MachineID: tc.id, DisplayName: tc.id, CreatedAt: now.Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.RecordObservation(tc.id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
+			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{
+				Service: tc.service, UnitFound: true, UnitPath: "/Users/example/Library/LaunchAgents/ai.openclaw.gateway.plist",
+			}},
+		}, now.Add(-30*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		result, err := New(st).MachineEvidence(MachineEvidenceRequest{MachineID: tc.id}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.invalid {
+			if !result.OpenClaw.InstallInvalid || result.OpenClaw.Install != nil {
+				t.Fatalf("%s: install=%+v invalid=%v", tc.id, result.OpenClaw.Install, result.OpenClaw.InstallInvalid)
+			}
+			continue
+		}
+		if result.OpenClaw.InstallInvalid || result.OpenClaw.Install == nil ||
+			result.OpenClaw.Install.Service != tc.want || !result.OpenClaw.Install.UnitFound {
+			t.Fatalf("%s: install=%+v invalid=%v", tc.id, result.OpenClaw.Install, result.OpenClaw.InstallInvalid)
+		}
 	}
 }
 

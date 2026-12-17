@@ -249,14 +249,16 @@
   {{with $e.OpenClaw.CLIVersionRaw}}<p class="small dim">{{$.Locale.T "machine.openclaw.cli_version_raw"}}</p><pre class="copy">{{.Text}}</pre>{{if .Truncated}}<p class="small dim">{{$.Locale.T "machine.truncated"}}</p>{{end}}{{end}}
 
   <h3>{{$.Locale.T "machine.openclaw.install.heading"}}</h3>
-  {{with $e.OpenClaw.Install}}
+  {{with $e.OpenClaw.Install}}{{$launchd := eq .Service "launchd"}}
   <table><tbody>
-    <tr><th class="col-190">{{$.Locale.T "machine.openclaw.unit_file"}}</th><td>
+    <tr><th class="col-190">{{if $launchd}}{{$.Locale.T "machine.openclaw.launch_agent"}}{{else}}{{$.Locale.T "machine.openclaw.unit_file"}}{{end}}</th><td>
       {{if .UnitFound}}{{$.Locale.T "machine.openclaw.found"}}{{if .DropInCount}}{{$.Locale.T "machine.openclaw.drop_ins" .DropInCount}}{{end}}
       {{else}}<span class="dim">{{with .UnitReason}}{{$.Locale.T "machine.openclaw.not_found_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.not_found"}}{{end}}</span>{{end}}
     </td></tr>
+    {{if not $launchd}}
     <tr><th>{{$.Locale.T "machine.openclaw.kill_mode"}}</th><td class="mono">{{with .KillMode}}{{.Text}}{{else}}—{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.restarts"}}</th><td>{{with .NRestarts}}{{deref .}}{{else}}{{$.Locale.T "machine.openclaw.not_measured"}}{{end}}</td></tr>
+    {{end}}
     <tr><th>{{$.Locale.T "machine.openclaw.node"}}</th><td>
       <span class="mono">{{with .NodeVersion}}{{.Text}}{{else}}{{$.Locale.T "machine.openclaw.node_version_unreadable"}}{{end}}</span>
       {{with .NodeVersionReason}}<div class="dim small">{{.Text}}</div>{{end}}
@@ -267,12 +269,12 @@
       {{with .NpmReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.running_dir"}}</th><td>
-      {{if .RunningDirectoryObserved}}{{$.Locale.T "machine.openclaw.running_dir_parsed"}}{{if .RunningDirectoryExists}}{{$version := $.Locale.T "machine.unknown"}}{{with .RunningVersion}}{{$version = .Text}}{{end}}{{if not .RunningDirectoryWritable}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_writable_unknown") $version}}{{else if deref .RunningDirectoryWritable}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_writable") $version}}{{else}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_read_only") $version}}{{end}}{{end}}
+      {{if .RunningDirectoryObserved}}{{if $launchd}}{{$.Locale.T "machine.openclaw.running_dir_from_job"}}{{else}}{{$.Locale.T "machine.openclaw.running_dir_parsed"}}{{end}}{{if .RunningDirectoryExists}}{{$version := $.Locale.T "machine.unknown"}}{{with .RunningVersion}}{{$version = .Text}}{{end}}{{if not .RunningDirectoryWritable}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_writable_unknown") $version}}{{else if deref .RunningDirectoryWritable}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_writable") $version}}{{else}}{{$.Locale.T "machine.openclaw.running_dir_exists" ($.Locale.T "machine.openclaw.dir_read_only") $version}}{{end}}{{end}}
       {{else}}<span class="dim">{{$.Locale.T "machine.openclaw.unreadable"}}</span>{{end}}
       {{with .RunningDirectoryReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.process"}}</th><td>
-      {{if .ProcessObserved}}{{$.Locale.T "machine.openclaw.process_observed"}}{{with .ProcessMatchesUnit}}{{if deref .}}{{$.Locale.T "machine.openclaw.process_same"}}{{else}}{{$.Locale.T "machine.openclaw.process_different"}}{{end}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.process_unknown"}}</span>{{end}}
+      {{if .ProcessObserved}}{{$.Locale.T "machine.openclaw.process_observed"}}{{with .ProcessMatchesUnit}}{{if deref .}}{{if $launchd}}{{$.Locale.T "machine.openclaw.process_same_job"}}{{else}}{{$.Locale.T "machine.openclaw.process_same"}}{{end}}{{else}}{{if $launchd}}{{$.Locale.T "machine.openclaw.process_different_job"}}{{else}}{{$.Locale.T "machine.openclaw.process_different"}}{{end}}{{end}}{{end}}{{else}}<span class="dim">{{$.Locale.T "machine.openclaw.process_unknown"}}</span>{{end}}
       {{with .ProcessReason}}<div class="dim small">{{.Text}}</div>{{end}}
     </td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.release_layout"}}</th><td>
@@ -287,7 +289,7 @@
   <p class="st amber">{{$.Locale.T "machine.openclaw.dir_not_writable"}}</p>
   {{end}}{{end}}
   {{if .ProcessMatchesUnit}}{{if not (deref .ProcessMatchesUnit)}}
-  <p class="st amber">{{$.Locale.T "machine.openclaw.unit_process_differ"}}</p>
+  <p class="st amber">{{if $launchd}}{{$.Locale.T "machine.openclaw.job_process_differ"}}{{else}}{{$.Locale.T "machine.openclaw.unit_process_differ"}}{{end}}</p>
   {{end}}{{end}}
   {{with .RunningVersion}}{{$runningVersion := .}}{{with $e.OpenClaw.CLIVersion}}{{if ne $runningVersion.Text .Text}}
   <p class="st amber">{{$.Locale.T "machine.openclaw.version_mismatch" .Text $runningVersion.Text}}</p>

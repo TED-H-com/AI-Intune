@@ -97,6 +97,11 @@ type MachineReadOpenClaw struct {
 }
 
 type MachineReadOpenClawInstall struct {
+	// Service is model.OpenClawServiceLaunchd when the gateway runs as a
+	// macOS LaunchAgent, and empty for a systemd user unit. On launchd,
+	// UnitFound and UnitReason describe the LaunchAgent, and KillMode,
+	// NRestarts and DropInCount are never measured.
+	Service                  string
 	UnitFound                bool
 	UnitReason               string
 	DropInCount              int
@@ -487,7 +492,8 @@ func machineReadOpenClawInstall(raw *model.OpenClawInstall) (*MachineReadOpenCla
 	processObserved := raw != nil && (raw.MainPID > 0 || raw.ProcessIndexJS != "")
 	npmObserved := raw != nil && raw.NpmPath != ""
 	releaseLayoutObserved := raw != nil && raw.ReleasesDir != ""
-	if raw == nil || (raw.NRestarts != nil && *raw.NRestarts < 0) ||
+	if raw == nil || (raw.Service != "" && raw.Service != model.OpenClawServiceLaunchd) ||
+		(raw.NRestarts != nil && *raw.NRestarts < 0) ||
 		raw.MainPID < 0 || (raw.ActiveEnterAt != nil && raw.ActiveEnterAt.IsZero()) || raw.DiskFreeBytes < 0 ||
 		(!raw.DiskFreeMeasured && raw.DiskFreeBytes != 0) ||
 		(!npmObserved && raw.NpmVersion != "") ||
@@ -498,6 +504,7 @@ func machineReadOpenClawInstall(raw *model.OpenClawInstall) (*MachineReadOpenCla
 		return nil, false
 	}
 	return &MachineReadOpenClawInstall{
+		Service:   raw.Service,
 		UnitFound: raw.UnitFound, UnitReason: raw.UnitReason, DropInCount: len(raw.DropInPaths),
 		KillMode: raw.KillMode, NRestarts: raw.NRestarts, ActiveEnterAt: raw.ActiveEnterAt,
 		NodeVersion: raw.NodeVersion, NodeVersionReason: raw.NodeVersionReason,

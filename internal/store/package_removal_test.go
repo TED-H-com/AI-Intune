@@ -688,6 +688,13 @@ func TestOpenClawHandBackToTheUsersOwnUnit(t *testing.T) {
 		}
 	}
 
+	// A macOS LaunchAgent is never read as the user's own systemd unit, so
+	// the decision names no own service and offers no hand-back.
+	if d := record(model.OpenClawInstall{Service: model.OpenClawServiceLaunchd, OwnVersion: "2026.6.4"}); d.Path != "" ||
+		d.HandBack || d.Refusal != "" || d.OwnVersion != "" {
+		t.Fatalf("launchd job read as an own systemd unit: %+v", d)
+	}
+
 	d := record(model.OpenClawInstall{OwnReason: "the unit has no ExecStart of its own"})
 	if d.Refusal != PackageRemovalRefusedOwnService || d.Path != unit || d.HandBack ||
 		d.OwnReason != "the unit has no ExecStart of its own" ||

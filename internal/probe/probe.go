@@ -1859,8 +1859,11 @@ type procInfo struct {
 //
 // ⚠ comm 也靠不住：node 會把主執行緒改名，實測 openclaw gateway 的 comm
 // 是 "MainThread"。cmdline 是這裡唯一能信的東西。
+//
+// On macOS there is no /proc; scanPlatformProcesses lists processes through
+// sysctl instead (procscan_darwin.go).
 func scanProcesses() ([]procInfo, string) {
-	return scanProcessesIn("/proc")
+	return scanPlatformProcesses()
 }
 
 func scanProcessesIn(root string) ([]procInfo, string) {

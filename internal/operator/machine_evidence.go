@@ -225,7 +225,18 @@ type MachineOpenClawEvidence struct {
 	DBInvalid       bool                    `json:"db_invalid"`
 }
 
+// MachineOpenClawInstall service values: how the gateway is kept running.
+const (
+	MachineOpenClawServiceSystemd = "systemd"
+	MachineOpenClawServiceLaunchd = "launchd"
+)
+
 type MachineOpenClawInstall struct {
+	// Service is "systemd" (a systemd user unit on Linux) or "launchd" (the
+	// LaunchAgent ai.openclaw.gateway on macOS). With launchd, unit_found and
+	// unit_reason describe the LaunchAgent, and kill_mode, n_restarts and
+	// drop_in_count are never measured.
+	Service                  string        `json:"service"`
 	UnitFound                bool          `json:"unit_found"`
 	UnitReason               *EvidenceText `json:"unit_reason"`
 	DropInCount              int           `json:"drop_in_count"`
@@ -792,7 +803,12 @@ func projectMachineOpenClawEvidence(dst *MachineOpenClawEvidence, src store.Mach
 	dst.UpstreamVersion = projectOptionalMachineEvidenceText(machineEvidenceOpenClawVersion, src.UpstreamVersion)
 	if src.Install != nil {
 		i := src.Install
+		service := MachineOpenClawServiceSystemd
+		if i.Service == model.OpenClawServiceLaunchd {
+			service = MachineOpenClawServiceLaunchd
+		}
 		dst.Install = &MachineOpenClawInstall{
+			Service:   service,
 			UnitFound: i.UnitFound, DropInCount: i.DropInCount,
 			NRestarts: i.NRestarts, ActiveEnterAt: machineEvidenceUTCTimePtr(i.ActiveEnterAt),
 			NpmObserved: i.NpmObserved, RunningDirectoryObserved: i.RunningDirectoryObserved,
