@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 437 production operations
+## Baseline of 440 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 403 operator
-operations. Of the operator operations, 190 are operator JSON and 213 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=151`, `operate=54` and `admin=198`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 437-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 34 non-operator operations and 406 operator
+operations. Of the operator operations, 191 are operator JSON and 215 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=154`, `operate=54` and `admin=198`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 440-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -107,7 +107,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (403)
+### Operator HTML/BFF and JSON (406)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -539,6 +539,9 @@ domain service is in `internal/operator/`.
 | 435 | `POST /v1/operator/deployments/expedites` | JSON | Yes | `admin` with fresh MFA; the create body with a required reason, `Idempotency-Key` and `preview_digest`; records who skipped the wait and why, and a retry carries it over; 409 `DEPLOYMENT_EXPEDITE_NOT_NEEDED` when the wait is already over. `clawctl-hub deployment create --expedite` |
 | 436 | `POST /deployments/expedite-preview` | HTML form | Yes, preview | `admin` with fresh MFA; Stable only. The plain Stable create review offers Skip the wait while the wait after Canary is still running and asks for a reason; this review names the Canary release, the business days skipped and when the wait would end, and keeps every other check |
 | 437 | `POST /deployments/expedite` | HTML form | Yes | `admin` with fresh MFA; digest, reason, typed channel and version and key. The deployment page shows an Expedited badge with who skipped the wait, why, after which Canary and when it would have ended |
+| 438 | `GET /v1/operator/update-report` | JSON | Read | `view`; `schema_version=1`; one row per active device with its ring, the OpenClaw version it was asked for and through which scope, the version it last reported running, its place in the newest OpenClaw deployment and its last check-in, and the typed holds that keep it from the next update (`no_ring`, `monitor_only`, `noncompliant`, `ring_paused`, `deployment_paused`, `excluded`); `ring=canary\|stable\|none` and `held=1` filter the rows, the counts cover every active device; over 2,000 active devices it refuses. `clawctl-hub report updates` |
+| 439 | `GET /reports/updates` | HTML | Read | `view`; Reports > Update status. Which OpenClaw version each device's ring asks for, which one it runs, where its last deployment stands and what holds it back, held devices first; filters by ring and held only, the held count over every active device, and each hold as a sentence with the reason a person gave shown as written |
+| 440 | `GET /reports/updates.csv` | CSV | Read / download | `view`; the same filter as the page; one row per device, with the holds joined in one column; the same CSV contract as the other reports (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection) |
 
 ## Workload / submenu parity matrix
 

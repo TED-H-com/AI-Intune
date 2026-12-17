@@ -135,12 +135,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 403 || len(operatorRoutePolicies) != 403 {
-		t.Fatalf("operator registered=%d policies=%d, want 403/403",
+	if len(operatorRegistered) != 406 || len(operatorRoutePolicies) != 406 {
+		t.Fatalf("operator registered=%d policies=%d, want 406/406",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 443 {
-		t.Fatalf("all registered routes=%d, want 443", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 446 {
+		t.Fatalf("all registered routes=%d, want 446", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 151 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 198 {
-		t.Fatalf("permission counts=%v, want view=151 operate=54 admin=198", counts)
+	if counts[operatorauth.View] != 154 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 198 {
+		t.Fatalf("permission counts=%v, want view=154 operate=54 admin=198", counts)
 	}
-	if representations[operatorJSON] != 190 || representations[operatorHTML] != 212 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=190 HTML=212 plain=1", representations)
+	if representations[operatorJSON] != 191 || representations[operatorHTML] != 214 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=191 HTML=214 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 402 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=402 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 405 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=405 terminal=1", profiles)
 	}
 }
 
@@ -369,11 +369,14 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"GET /reports/software.csv", "/reports/software.csv", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/install", "/reports/install", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/install.csv", "/reports/install.csv", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"GET /reports/updates", "/reports/updates", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"GET /reports/updates.csv", "/reports/updates.csv", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/profile", "/reports/profile", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /reports/profile.csv", "/reports/profile.csv", operatorRoutePolicy{operatorauth.View, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/enrollment-report", "/v1/operator/enrollment-report", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/software-report", "/v1/operator/software-report", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/install-report", "/v1/operator/install-report", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
+		{"GET /v1/operator/update-report", "/v1/operator/update-report", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/profile-report", "/v1/operator/profile-report", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/offline-alert-settings", "/v1/operator/offline-alert-settings", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/offline-alert-settings/preview", "/v1/operator/offline-alert-settings/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},

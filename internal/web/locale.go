@@ -93,6 +93,7 @@ var localizedTemplates = map[string]bool{
 	"daily_report.html":                        true,
 	"enrollment_report.html":                   true,
 	"install_report.html":                      true,
+	"update_report.html":                       true,
 	"software_report.html":                     true,
 	"profile_report.html":                      true,
 	"audit.html":                               true,

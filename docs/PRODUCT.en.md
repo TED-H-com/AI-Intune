@@ -217,7 +217,7 @@ These are part of the design, and none of them is in the code yet:
 - **AWX or Ansible Automation Platform adapter:** step 4 of the [implementation order](CONTROL-PLANE-CONTRACT.md#7-current-state-and-implementation-order).
 - **OpenClaw, Hermes, and BAT Server on macOS and Windows:** today they install on Linux only.
 - **Endpoint security baseline:** a named set of settings with a compliance state for each device ([coverage matrix](INTUNE-COVERAGE-MATRIX.md#42-mapped-not-built-yet)).
-- **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are nine fixed reports.
+- **Reports you shape:** chosen columns, saved views, and scheduled delivery. Today there are ten fixed reports.
 
 **Apps and scripts are separate.** An app has a state, such as installed, not installed, or a specific version, and you can ask for its state at any time. A script is a one-time action. The two are checked in completely different ways.
 

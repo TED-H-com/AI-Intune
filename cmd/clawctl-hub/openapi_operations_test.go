@@ -224,6 +224,11 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/reports", Summary: "List reports", Response: operator.ReportIndex{}},
 		{Pattern: "GET /v1/operator/software-report", Summary: "Get the software report", Response: operator.SoftwareReport{}, Full: true},
 		{Pattern: "GET /v1/operator/install-report", Summary: "Get the install report", Response: operator.InstallReport{}},
+		{Pattern: "GET /v1/operator/update-report", Summary: "Get the update report: each device's ring, desired and running OpenClaw version, last deployment and what holds it", Response: operator.UpdateReport{},
+			Query: []openAPIParam{
+				queryEnum("ring", "Only include devices in this ring; none means devices in no ring.", "canary", "stable", "none"),
+				queryEnum("held", "Only include devices that something holds back.", "1"),
+			}},
 		{Pattern: "GET /v1/operator/enrollment-report", Summary: "Get the enrollment report", Response: operator.EnrollmentReport{}},
 		{Pattern: "GET /v1/operator/profile-report", Summary: "Get the profile report", Response: operator.ProfileReport{}},
 		{Pattern: "GET /v1/operator/daily-report", Summary: "Get the daily report", Response: operator.DailyReportResult{},

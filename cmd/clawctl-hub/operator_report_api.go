@@ -206,6 +206,33 @@ func (h *hub) handleGetOperatorProfileReport(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, report)
 }
 
+// handleGetOperatorUpdateReport says, for every device, which OpenClaw version
+// its ring asks for, which one it runs, where its newest deployment stands and
+// what holds it back. It takes ring (canary, stable, none) and held=1.
+func (h *hub) handleGetOperatorUpdateReport(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.ForceQuery && r.URL.RawQuery == "" {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid update-report query")
+		return
+	}
+	request, err := operator.ParseUpdateReportQuery(r.URL.RawQuery)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid update-report query: ring takes canary, stable or none, and held takes 1")
+		return
+	}
+	report, err := h.operatorReportService().UpdateReport(request, time.Now().UTC())
+	if err != nil {
+		if errors.Is(err, operator.ErrInvalidUpdateReport) {
+			writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "the fleet in its current state cannot produce the update report")
+			return
+		}
+		log.Printf("failed to read operator update report: %v", err)
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read the update report")
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 // handleGetOperatorMachineTimeline merges what the Hub itself recorded about
 // one machine into one ordered story.
 func (h *hub) handleGetOperatorMachineTimeline(w http.ResponseWriter, r *http.Request) {

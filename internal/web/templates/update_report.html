@@ -1,0 +1,75 @@
+{{define "update_report.html"}}{{template "head" .}}
+{{$p := .UpdateReport}}{{$t := .Locale}}
+{{$r := $p.Report}}
+
+<div class="page-heading">
+  <div>
+    <h1>{{$t.T "reports.updates.heading"}}</h1>
+    <p>{{$t.T "reports.updates.summary"}}</p>
+  </div>
+  <div class="command-bar" aria-label="{{$t.T "reports.updates.commands"}}">
+    <a class="button secondary" href="{{$p.ExportHref}}">{{$t.T "reports.export_label"}}</a>
+  </div>
+</div>
+
+<section class="metric-grid" aria-label="{{$t.T "reports.updates.metrics"}}">
+  <article class="metric-card">
+    <div class="metric-label">{{$t.T "reports.metric.denominator"}}</div>
+    <div class="metric-value">{{$r.Machines}}</div>
+    <div class="metric-note">{{$t.T "reports.updates.metric.denominator.note"}}</div>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">{{$t.T "reports.updates.metric.held"}}</div>
+    <div class="metric-value">{{$r.Held}} / {{$r.Machines}}</div>
+    <div class="metric-note">
+      <span class="metric-state"><span class="dot {{if $r.Held}}amber{{else}}green{{end}}" aria-hidden="true"></span>
+      {{if $r.Held}}{{$t.T "reports.updates.metric.held.some"}}{{else}}{{$t.T "reports.updates.metric.held.none"}}{{end}}</span>
+    </div>
+  </article>
+</section>
+
+<p class="small dim">{{$t.T "reports.updates.caveat"}}</p>
+
+<nav class="panel filter-panel" aria-label="{{$t.T "reports.updates.filter.label"}}">
+  <div class="button-row">
+    <span class="small dim">{{$t.T "update_rings.column.ring"}}</span>
+    {{range $p.Rings}}{{if .Current}}<strong aria-current="page">{{$t.Text .Label}}</strong>{{else}}<a class="button secondary" href="{{.Href}}">{{$t.Text .Label}}</a>{{end}}{{end}}
+  </div>
+  <div class="button-row">
+    {{with $p.HeldOnly}}{{if .Current}}<strong aria-current="page">{{$t.Text .Label}}</strong> <a class="button secondary" href="{{.Href}}">{{$t.T "reports.updates.filter.every_device"}}</a>{{else}}<a class="button secondary" href="{{.Href}}">{{$t.Text .Label}}</a>{{end}}{{end}}
+  </div>
+</nav>
+
+<h2 id="devices" class="section-anchor" tabindex="-1">{{$t.T "reports.updates.devices.heading"}}</h2>
+{{if $p.Filtered}}<p class="small">{{$t.T "reports.updates.showing" (len $r.Rows) $r.Machines}}</p>{{end}}
+{{if $p.Rows}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.updates.devices.heading"}}" tabindex="0">
+  <table>
+  <thead><tr>
+    <th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "update_rings.column.ring"}}</th>
+    <th>{{$t.T "reports.updates.column.desired"}}</th><th>{{$t.T "reports.updates.column.running"}}</th>
+    <th>{{$t.T "reports.updates.column.deployment"}}</th><th>{{$t.T "update_rings.column.checkin"}}</th>
+    <th>{{$t.T "reports.updates.column.held_by"}}</th>
+  </tr></thead>
+  <tbody>{{range $p.Rows}}
+  <tr>
+    <td><a href="/machines/{{.Row.MachineID}}">{{.Row.DisplayName}}</a><span class="sub mono">{{.Row.MachineID}}</span></td>
+    <td>{{$t.Text .Ring}}</td>
+    <td>{{if .DesiredVersion}}<span class="mono">{{.DesiredVersion}}</span>{{else}}{{$t.Text .DesiredNote}}{{end}}{{with .DesiredScope}}<span class="sub">{{$t.Text .}}</span>{{end}}</td>
+    <td>{{if .RunningVersion}}<span class="mono">{{.RunningVersion}}</span>{{else}}{{$t.Text .RunningNote}}{{end}}</td>
+    <td>{{with .Deployment}}<a class="mono" href="/deployments/{{.ID}}">{{.ID}}</a><span class="sub">{{$t.Text .State}} · {{$t.Text .Place}}</span>{{else}}{{$t.T "update_rings.no_deployment"}}{{end}}</td>
+    <td class="small">{{with .Row.LastCheckinReceivedAt}}{{$t.Text (relativeTime (deref .))}}{{else}}{{$t.T "time.never"}}{{end}}</td>
+    <td>{{if .Holds}}{{range .Holds}}<div class="small"><span class="st amber">{{$t.Text .Text}}</span>{{with .Reason}}<span class="sub">{{$t.T "reports.updates.hold.reason"}}{{.}}</span>{{end}}</div>{{end}}{{else}}<span class="st green">{{$t.T "reports.updates.not_held"}}</span>{{end}}</td>
+  </tr>{{end}}</tbody>
+  </table>
+  </div>
+</div>
+{{else if $p.Filtered}}
+<p class="empty">{{$t.T "reports.updates.empty.filtered"}}</p>
+{{else}}
+<p class="empty">{{$t.T "reports.updates.empty"}}</p>
+{{end}}
+
+<p class="small dim">{{$t.T "reports.updates.note"}} <a href="/updates/rings">{{$t.T "update_rings.heading"}}</a></p>
+{{template "foot" .}}{{end}}

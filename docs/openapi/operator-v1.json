@@ -12006,6 +12006,50 @@
         ],
         "type": "object"
       },
+      "UpdateReport": {
+        "additionalProperties": true,
+        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
+        "properties": {
+          "caveat": {
+            "type": "string"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "filter": {
+            "type": "object"
+          },
+          "held": {
+            "type": "integer"
+          },
+          "machines": {
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "evaluated_at",
+          "filter",
+          "machines",
+          "held",
+          "rows",
+          "caveat"
+        ],
+        "type": "object"
+      },
       "UpdateRingMember": {
         "properties": {
           "display_name": {
@@ -24509,6 +24553,67 @@
         "x-clawctl-service-token": "not-allowed"
       }
     },
+    "/v1/operator/update-report": {
+      "get": {
+        "operationId": "getUpdateReportEachDeviceSRingDesiredAndRunningOpenclawVersionLastDeploymentAndWhatHoldsIt",
+        "parameters": [
+          {
+            "description": "Only include devices in this ring; none means devices in no ring.",
+            "in": "query",
+            "name": "ring",
+            "schema": {
+              "enum": [
+                "canary",
+                "stable",
+                "none"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only include devices that something holds back.",
+            "in": "query",
+            "name": "held",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateReport"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Get the update report: each device's ring, desired and running OpenClaw version, last deployment and what holds it",
+        "tags": [
+          "update-report"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
     "/v1/operator/update-rings": {
       "get": {
         "description": "Both update rings in the order a version reaches them, the same read as the console's Updates > Rings page: each ring's settings (soak_business_days is set on Stable only, the business days Stable waits after the Canary deployment of the same version finished), whether it is paused and by whom, how many active machines it holds and how many report, its running and paused deployments and its latest deployment. no_ring lists the active machines whose channel is not a ring; no deployment reaches them.",
@@ -25770,6 +25875,9 @@
     },
     {
       "name": "tickets"
+    },
+    {
+      "name": "update-report"
     },
     {
       "name": "update-rings"

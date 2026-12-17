@@ -44,6 +44,8 @@ func TestPlainErrorsOfReportsAppsAndDeploymentsFollowTheRequestLanguage(t *testi
 		{s, "/reports/enrollment?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/enrollment.csv?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/install?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
+		{s, "/reports/updates?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
+		{s, "/reports/updates.csv?ring=", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/profile?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/software?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{inconsistent, "/reports/enrollment", http.StatusBadRequest, "gaps.report_unavailable"},

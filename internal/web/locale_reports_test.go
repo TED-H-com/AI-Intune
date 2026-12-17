@@ -35,6 +35,7 @@ func reportPages(t *testing.T, acceptLanguage string) []languagePage {
 	}{
 		{"enrollment", "/reports/enrollment", func(t *testing.T, st *store.Store) { enrollmentPageFleet(t, st) }},
 		{"install", "/reports/install", func(t *testing.T, st *store.Store) { installPageFleet(t, st) }},
+		{"updates", "/reports/updates", func(t *testing.T, st *store.Store) { updatePageFleet(t, st) }},
 		{"software", "/reports/software", func(t *testing.T, st *store.Store) { softwarePageFleet(t, st) }},
 		{"software-running", "/reports/software", func(t *testing.T, st *store.Store) { softwarePageRunning(t, st) }},
 		{"profile", "/reports/profile", func(t *testing.T, st *store.Store) { profilePageFleet(t, st) }},

@@ -402,6 +402,8 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 		"POST /v1/operator/deployments/expedite-preview", "POST /v1/operator/deployments/expedites")
 	mux.HandleFunc("POST /v1/operator/deployments/expedite-preview", h.handlePreviewOperatorDeploymentExpedite)
 	mux.HandleFunc("POST /v1/operator/deployments/expedites", h.handleExpediteOperatorDeployment)
+	patterns = append(patterns, "GET /v1/operator/update-report")
+	mux.HandleFunc("GET /v1/operator/update-report", h.handleGetOperatorUpdateReport)
 	patterns = append(patterns, operatorOpenAPIPattern)
 	mux.HandleFunc(operatorOpenAPIPattern, h.handleOperatorOpenAPI)
 	return append(patterns, h.certificateRoutes(mux)...)
