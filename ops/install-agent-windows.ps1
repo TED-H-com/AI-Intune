@@ -225,14 +225,19 @@ $ConfigFile = Join-Path $ConfigDir 'agent.json'
 $TaskName = 'clawctl-agent'
 $TaskPath = '\clawctl\'
 $GatewayTaskName = 'openclaw-gateway'
+# The agent keeps OpenClaw under its user's home, as on Linux and macOS.
+$GatewayLauncher = Join-Path $env:USERPROFILE '.local\share\clawctl\openclaw\gateway.cmd'
 
 # AI-Intune installs OpenClaw later, through a Hub job the agent runs without
 # elevation, where it cannot register a task of its own. So the installer
 # registers the gateway's task now, disabled, for the same user, and grants
 # that user read, write and run on it in the task's own security descriptor.
-# The agent later sets its action, enables, runs and ends it. Until then the
-# action only exits with an error. Task Scheduler takes this .NET string as
-# UTF-16.
+# That grant lets the agent enable, run, end and disable the task, but Task
+# Scheduler still refuses it a new action, so the action is fixed here: cmd
+# runs a launcher file in the agent's OpenClaw folder, which the agent writes
+# when it installs or upgrades OpenClaw. Until then there is no launcher and
+# the task, which stays disabled, would only fail. Task Scheduler takes this
+# .NET string as UTF-16.
 $GatewayTaskTemplate = @'
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -280,7 +285,7 @@ $GatewayTaskTemplate = @'
   <Actions Context="Author">
     <Exec>
       <Command>%SystemRoot%\System32\cmd.exe</Command>
-      <Arguments>/d /c exit 1</Arguments>
+      <Arguments>/d /s /c ""@@CLAWCTL_OPENCLAW_LAUNCHER@@""</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -393,7 +398,13 @@ $Step = 'OpenClaw gateway task'
 # An existing gateway task is the agent's: it may run OpenClaw, so a
 # reinstall leaves it as it is.
 if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {
+  # cmd would read a quote as the end of the path and a percent sign as the
+  # start of a variable.
+  if ($GatewayLauncher.Contains('"') -or $GatewayLauncher.Contains('%')) {
+    Fail "OpenClaw gateway launcher path has a quote or percent sign cmd cannot run: $GatewayLauncher"
+  }
   $GatewayTaskXml = $GatewayTaskTemplate.Replace('@@CLAWCTL_AGENT_USER_SID@@', (XmlEscape $identity.User.Value))
+  $GatewayTaskXml = $GatewayTaskXml.Replace('@@CLAWCTL_OPENCLAW_LAUNCHER@@', (XmlEscape $GatewayLauncher))
   if ($GatewayTaskXml.Contains('@@')) { Fail "OpenClaw gateway task XML contains an unresolved placeholder" }
   try {
     Register-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -Xml $GatewayTaskXml -ErrorAction Stop | Out-Null

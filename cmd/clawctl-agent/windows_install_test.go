@@ -265,8 +265,10 @@ func TestWindowsInstallerReplacesLegacyTaskAndPersistsProxy(t *testing.T) {
 
 // The agent runs without elevation and cannot register the OpenClaw gateway's
 // task itself, so the installer registers it disabled for the same user and
-// grants that user read, write and run on it, and no more. A reinstall keeps
-// the task the agent may have changed.
+// grants that user read, write and run on it, and no more. Task Scheduler
+// refuses that user a new action even so, so the action is fixed: cmd runs a
+// launcher in the agent's OpenClaw folder, which the agent writes. A
+// reinstall keeps the task the agent may have enabled.
 func TestWindowsInstallerRegistersTheOpenClawGatewayTaskForTheAgent(t *testing.T) {
 	installer := readOpsFile(t, "install-agent-windows.ps1")
 	m := regexp.MustCompile(`(?s)\$GatewayTaskTemplate = @'\n(.*?)\n'@`).FindStringSubmatch(installer)
@@ -277,8 +279,9 @@ func TestWindowsInstallerRegistersTheOpenClawGatewayTaskForTheAgent(t *testing.T
 	if !strings.HasPrefix(template, `<?xml version="1.0" encoding="UTF-16"?>`) {
 		t.Error("the gateway task string goes to Task Scheduler as UTF-16 and must say so")
 	}
-	if tokens := regexpSet(regexp.MustCompile(`@@[A-Z0-9_]+@@`), template, 0); len(tokens) != 1 || !tokens["@@CLAWCTL_AGENT_USER_SID@@"] {
-		t.Errorf("gateway task placeholders = %v, want only the user SID", tokens)
+	if tokens := regexpSet(regexp.MustCompile(`@@[A-Z0-9_]+@@`), template, 0); len(tokens) != 2 ||
+		!tokens["@@CLAWCTL_AGENT_USER_SID@@"] || !tokens["@@CLAWCTL_OPENCLAW_LAUNCHER@@"] {
+		t.Errorf("gateway task placeholders = %v, want the user SID and the launcher", tokens)
 	}
 	var task struct {
 		URI      string `xml:"RegistrationInfo>URI"`
@@ -301,6 +304,10 @@ func TestWindowsInstallerRegistersTheOpenClawGatewayTaskForTheAgent(t *testing.T
 			MultipleInstancesPolicy string
 			ExecutionTimeLimit      string
 		}
+		Exec []struct {
+			Command   string
+			Arguments string
+		} `xml:"Actions>Exec"`
 	}
 	decoder := xml.NewDecoder(strings.NewReader(template))
 	decoder.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
@@ -324,6 +331,26 @@ func TestWindowsInstallerRegistersTheOpenClawGatewayTaskForTheAgent(t *testing.T
 	}
 	if task.SD != "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFWFX;;;"+user+")" {
 		t.Errorf("security descriptor = %q, want full control for SYSTEM and Administrators and read, write and run for the user", task.SD)
+	}
+	// cmd /s strips the outer quotes and keeps the inner pair, so a path
+	// with spaces stays one argument.
+	if len(task.Exec) != 1 || task.Exec[0].Command != `%SystemRoot%\System32\cmd.exe` ||
+		task.Exec[0].Arguments != `/d /s /c ""@@CLAWCTL_OPENCLAW_LAUNCHER@@""` {
+		t.Errorf("actions = %+v, want cmd running the launcher", task.Exec)
+	}
+	// The launcher sits in the folder the agent keeps OpenClaw in, under the
+	// agent's home (openClawRoot), and nowhere cmd would misread.
+	launcher := regexp.MustCompile(`(?m)^\$GatewayLauncher = Join-Path \$env:USERPROFILE '([^']+)'$`).FindStringSubmatch(installer)
+	if launcher == nil || launcher[1] != `.local\share\clawctl\openclaw\gateway.cmd` {
+		t.Errorf("installer launcher = %v, want gateway.cmd in the agent's OpenClaw folder", launcher)
+	}
+	for _, want := range []string{
+		`if ($GatewayLauncher.Contains('"') -or $GatewayLauncher.Contains('%')) {`,
+		`$GatewayTaskXml.Replace('@@CLAWCTL_OPENCLAW_LAUNCHER@@', (XmlEscape $GatewayLauncher))`,
+	} {
+		if !strings.Contains(installer, want) {
+			t.Errorf("installer lacks %q", want)
+		}
 	}
 
 	guard := strings.Index(installer, "if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {")
