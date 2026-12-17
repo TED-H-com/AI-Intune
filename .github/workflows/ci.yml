@@ -215,31 +215,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # GitHub's Windows runners start with the system drive close to 85%
-      # used. The Agent reports a disk warning at 85% (internal/state
-      # DiskWarnPct), and the Hub then reads the machine Degraded, not
-      # Online, so a few hundred MB of this job's own writes failed the leg.
-      # The Android SDK is the largest thing on that drive no step here
-      # uses; removing it leaves the warning for real disks only.
-      - name: Make room on the system drive (Windows)
-        if: matrix.os == 'windows'
-        shell: pwsh
-        run: |
-          function Report([string]$When) {
-            $d = Get-PSDrive -Name C
-            $total = $d.Used + $d.Free
-            "system drive {0}: {1:N1} GB free of {2:N1} GB, {3}% used" -f $When, ($d.Free / 1GB), ($total / 1GB), [math]::Floor(100 * $d.Used / $total)
-          }
-          Report "before"
-          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { 'C:\Android\android-sdk' }
-          if (Test-Path -LiteralPath $sdk) {
-            $took = Measure-Command { cmd /c rd /s /q "$sdk" }
-            "removed {0} in {1:N0}s" -f $sdk, $took.TotalSeconds
-          } else {
-            "no Android SDK at {0}" -f $sdk
-          }
-          Report "after"
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod

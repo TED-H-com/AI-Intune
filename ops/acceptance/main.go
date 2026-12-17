@@ -5,7 +5,8 @@
 // first-run setup with TOTP over HTTP, opens an enrollment ticket through the
 // operator API, runs `clawctl-agent enroll`, the agent itself and
 // `clawctl-agent verify`, then requires the Hub to report the machine Online
-// with this machine's OS and architecture.
+// with this machine's OS and architecture. Degraded for nothing but the disk
+// warning passes when this machine's own system volume is at that line.
 //
 // Everything after -- is the command that starts the Hub; the driver supplies
 // its CLAWCTL_* environment and, for wsl.exe, WSLENV. On Linux:
@@ -70,7 +71,9 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/probe"
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/totp"
 )
 
@@ -712,7 +715,8 @@ type machineDetail struct {
 		LastCheckinReceivedAt *time.Time `json:"last_checkin_received_at"`
 	} `json:"item"`
 	Judgement struct {
-		Reason struct{ Text string } `json:"reason"`
+		Reason   struct{ Text string } `json:"reason"`
+		Findings findingPage           `json:"findings"`
 	} `json:"judgement"`
 	Identity struct {
 		Value *struct {
@@ -722,8 +726,25 @@ type machineDetail struct {
 	} `json:"identity"`
 }
 
+// findingPage is the Hub's judgement findings for one machine.
+type findingPage struct {
+	Invalid   int  `json:"invalid"`
+	Truncated bool `json:"truncated"`
+	Items     []struct {
+		Kind     string `json:"kind"`
+		Severity int    `json:"severity"`
+		Advisory bool   `json:"advisory"`
+		Message  struct {
+			Text string `json:"text"`
+		} `json:"message"`
+	} `json:"items"`
+}
+
 // waitOnline reads the machine through the operator API until the Hub
-// reports it Online with identity evidence, then checks the platform.
+// reports it Online with identity evidence, then checks the platform. A
+// machine the Hub reads Degraded only for its disk warning passes too, when
+// this machine's own system volume is at that warning line: hosted CI
+// runners start close to it, and the Hub is right to say so.
 func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, error) {
 	deadline := time.Now().Add(onlineLimit)
 	last := "no answer"
@@ -749,8 +770,14 @@ func (c *hubClient) waitOnline(machineID string, agent *process) (evidence, erro
 				state = *d.Item.State
 			}
 			last = machineState(state, d.Judgement.Reason.Text)
-			if state == "Online" && d.Identity.Value != nil && d.Item.LastCheckinReceivedAt != nil {
-				return checkPlatform(machineID, state, d)
+			if d.Identity.Value != nil && d.Item.LastCheckinReceivedAt != nil {
+				if state == "Online" {
+					return checkPlatform(machineID, state, d)
+				}
+				if note, ok := hostDiskDegraded(state, d.Judgement.Findings, probe.OSVolumeUsage); ok {
+					step("disk", note)
+					return checkPlatform(machineID, state, d)
+				}
 			}
 		}
 		time.Sleep(time.Second)
@@ -765,6 +792,41 @@ func machineState(state, reason string) string {
 		return "state=" + state
 	}
 	return "state=" + state + " (" + reason + ")"
+}
+
+// hostDiskDegraded reports whether the Hub reads the machine Degraded for
+// nothing but its disk warning while this machine's own system volume, read
+// the way the Agent reads it, is at that warning line. One point under it
+// still counts, for what other programs wrote or freed between the Agent's
+// reading and this one. A disk that is low or critical, any other finding
+// that degrades the machine, or a page the Hub cut short does not pass.
+func hostDiskDegraded(reported string, findings findingPage, volume func() (free, total int64)) (string, bool) {
+	if reported != string(state.Degraded) || findings.Truncated || findings.Invalid != 0 {
+		return "", false
+	}
+	warning := ""
+	for _, f := range findings.Items {
+		if f.Severity < 2 {
+			continue
+		}
+		if f.Kind != "disk" || f.Severity != 2 || f.Advisory {
+			return "", false
+		}
+		warning = firstLine(f.Message.Text)
+	}
+	if warning == "" {
+		return "", false
+	}
+	free, total := volume()
+	if total <= 0 || free < 0 || free > total {
+		return "", false
+	}
+	used := 100 - int(free*100/total)
+	if used < state.DiskWarnPct-1 {
+		return "", false
+	}
+	return fmt.Sprintf("the Hub reads this machine Degraded only for its disk (%s); its system volume is %d%% used here, against the %d%% warning line, so the warning is right",
+		warning, used, state.DiskWarnPct), true
 }
 
 func checkPlatform(machineID, state string, d machineDetail) (evidence, error) {
