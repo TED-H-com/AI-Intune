@@ -8,11 +8,13 @@ import (
 	"compress/gzip"
 	"context"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 )
@@ -223,5 +225,24 @@ func TestHostNodeCarriesItsSharedLibrary(t *testing.T) {
 	}
 	if err := packNodeRuntime(node)(io.Discard); err == nil || !strings.Contains(err.Error(), "outside its lib folder") {
 		t.Fatalf("packing a libnode link out of lib: %v, want a refusal", err)
+	}
+}
+
+func TestWaitPortFreeWaitsForTheListenerToGo(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	if err := waitPortFree(port, 300*time.Millisecond); err == nil || !strings.Contains(err.Error(), "still taken") {
+		_ = l.Close()
+		t.Fatalf("waitPortFree with a listener = %v, want a still-taken error", err)
+	}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		_ = l.Close()
+	}()
+	if err := waitPortFree(port, 5*time.Second); err != nil {
+		t.Fatalf("waitPortFree after the listener closes = %v", err)
 	}
 }

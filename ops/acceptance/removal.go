@@ -184,7 +184,7 @@ func (c *hubClient) removeManagedCLI(machineID, root string, agent *process) (st
 			return "", err
 		}
 	}
-	jobID, title, err := c.removeAndWait(machineID, removalPackage, root, agent)
+	jobID, title, err := c.removeAndWait(machineID, removalPackage, removalRelease, root, agent)
 	if err != nil {
 		return "", err
 	}
@@ -211,7 +211,7 @@ func (c *hubClient) refuseWhileRunning(machineID, root string, agent *process) (
 	pid := cmd.Process.Pid
 	step("seed", fmt.Sprintf("started %s (process %d)", program, pid))
 
-	jobID, title, err := c.applyRemoval(machineID, removalPackage, agent)
+	jobID, title, err := c.applyRemoval(machineID, removalPackage, removalRelease, agent)
 	if err != nil {
 		return "", err
 	}
@@ -240,11 +240,11 @@ func (c *hubClient) refuseWhileRunning(machineID, root string, agent *process) (
 	return jobID, nil
 }
 
-// removeAndWait reviews and applies a removal of packageID, waits for the
-// job to succeed, checks root is gone and that the Agent's next report reads
-// it absent. It returns the job and the package's title.
-func (c *hubClient) removeAndWait(machineID, packageID, root string, agent *process) (string, string, error) {
-	jobID, title, err := c.applyRemoval(machineID, packageID, agent)
+// removeAndWait reviews and applies a removal of release of packageID, waits
+// for the job to succeed, checks root is gone and that the Agent's next
+// report reads it absent. It returns the job and the package's title.
+func (c *hubClient) removeAndWait(machineID, packageID, release, root string, agent *process) (string, string, error) {
+	jobID, title, err := c.applyRemoval(machineID, packageID, release, agent)
 	if err != nil {
 		return "", "", err
 	}
@@ -266,15 +266,15 @@ func (c *hubClient) removeAndWait(machineID, packageID, root string, agent *proc
 	return jobID, title, nil
 }
 
-// applyRemoval waits for the review of packageID to offer the seeded
-// release, then applies it with the review's digest and returns the job.
-func (c *hubClient) applyRemoval(machineID, packageID string, agent *process) (string, string, error) {
+// applyRemoval waits for the review of packageID to offer release, then
+// applies it with the review's digest and returns the job.
+func (c *hubClient) applyRemoval(machineID, packageID, release string, agent *process) (string, string, error) {
 	review, err := c.waitReview(machineID, packageID, "remove", agent)
 	if err != nil {
 		return "", "", err
 	}
-	if got := review.Devices[0].Release; got != removalRelease {
-		return "", "", fmt.Errorf("removal review names release %q, want %q", got, removalRelease)
+	if got := review.Devices[0].Release; got != release {
+		return "", "", fmt.Errorf("removal review names release %q, want %q", got, release)
 	}
 	step("review", review.PackageTitle+": "+review.Devices[0].Detail)
 
@@ -356,7 +356,7 @@ func seedNodeRuntime(home string) (root, startup string, err error) {
 // with that program's name and the folder stays. With the program's startup
 // file deleted, the removal is sent again and the folder goes.
 func (c *hubClient) removeNodeRuntime(machineID, root, startup string, agent *process) (string, error) {
-	kept, title, err := c.applyRemoval(machineID, nodeRemovalPackage, agent)
+	kept, title, err := c.applyRemoval(machineID, nodeRemovalPackage, removalRelease, agent)
 	if err != nil {
 		return "", err
 	}
@@ -381,7 +381,7 @@ func (c *hubClient) removeNodeRuntime(machineID, root, startup string, agent *pr
 		return "", err
 	}
 	step("seed", "deleted "+startup)
-	removed, _, err := c.removeAndWait(machineID, nodeRemovalPackage, root, agent)
+	removed, _, err := c.removeAndWait(machineID, nodeRemovalPackage, removalRelease, root, agent)
 	if err != nil {
 		return "", err
 	}
