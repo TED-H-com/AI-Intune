@@ -6900,6 +6900,12 @@
           "service": {
             "type": "string"
           },
+          "task_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "unit_found": {
             "type": "boolean"
           },
@@ -6916,6 +6922,7 @@
         },
         "required": [
           "service",
+          "task_state",
           "unit_found",
           "unit_reason",
           "drop_in_count",

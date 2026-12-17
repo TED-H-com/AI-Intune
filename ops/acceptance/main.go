@@ -120,6 +120,9 @@ type evidence struct {
 	Verify      string
 	// Scheduler is what Task Scheduler showed with --windows-installer.
 	Scheduler []string
+	// GatewayTask is what the Hub holds of the Agent's own reading of the
+	// OpenClaw gateway task, with --windows-installer.
+	GatewayTask string
 	// Removal is what the package removal proved, where the run removes one.
 	Removal string
 	// NodeRemoval is what removing the Node runtime proved, where it runs.
@@ -189,6 +192,9 @@ func main() {
 	fmt.Printf("acceptance %s: PASS: %s\n", platform, summary)
 	annotate("notice", platform, summary)
 	lines := append([]string{"verify: " + ev.Verify}, ev.Scheduler...)
+	if ev.GatewayTask != "" {
+		lines = append(lines, "oc-task: "+ev.GatewayTask)
+	}
 	lines = append(lines, "resources: "+ev.Resources)
 	if ev.Removal != "" {
 		lines = append(lines, "removal: "+ev.Removal)
@@ -310,6 +316,12 @@ func run(opts options) (evidence, error) {
 	}
 	ev.Verify = verify
 	ev.Scheduler = scheduler
+	if opts.windowsInstaller {
+		if ev.GatewayTask, err = hc.checkGatewayTaskOnHub(machineID); err != nil {
+			return ev, fmt.Errorf("OpenClaw gateway task: %w", err)
+		}
+		step("oc-task", ev.GatewayTask)
+	}
 	if ev.Resources, err = hc.checkResources(machineID, daemon); err != nil {
 		return ev, fmt.Errorf("resources: %w", err)
 	}

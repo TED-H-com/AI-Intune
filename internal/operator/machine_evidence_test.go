@@ -143,7 +143,7 @@ func TestMachineEvidenceWireKeysAreAnExactSet(t *testing.T) {
 		"running_reason", "running_relationship", "running_relationship_derived_from_paths", "running_version", "runs",
 		"schema_version", "service", "shapes", "source", "status", "status_is_outcome", "sub_state", "summary", "support",
 		"systemd_main_pid_excluded", "systemd_producer", "systemd_state_is_work_outcome", "systemd_units",
-		"task_run_rows", "task_statuses", "terminal_outcome_populated", "terminal_outcome_recorded", "text", "top",
+		"task_run_rows", "task_state", "task_statuses", "terminal_outcome_populated", "terminal_outcome_recorded", "text", "top",
 		"top_truncated", "total", "truncated", "undecodable", "unit", "unit_found", "unit_reason",
 		"units_without_journal", "units_without_journal_total", "units_without_journal_truncated",
 		"unknown_location_count", "upstream_version", "verification_method", "verified_at", "version_package_json",
@@ -648,13 +648,17 @@ func TestMachineEvidenceNamesTheOpenClawService(t *testing.T) {
 	st := newOperatorJobReadStore(t)
 	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		id, service string
-		want        string
-		invalid     bool
+		id, service, taskState string
+		want                   string
+		invalid                bool
 	}{
 		{id: "mac-launchd", service: model.OpenClawServiceLaunchd, want: MachineOpenClawServiceLaunchd},
 		{id: "linux-systemd", service: "", want: MachineOpenClawServiceSystemd},
+		{id: "windows-task", service: model.OpenClawServiceScheduledTask, taskState: model.OpenClawTaskDisabled, want: MachineOpenClawServiceScheduledTask},
+		{id: "windows-task-no-state", service: model.OpenClawServiceScheduledTask, want: MachineOpenClawServiceScheduledTask},
 		{id: "unknown-service", service: "runit", invalid: true},
+		{id: "unknown-task-state", service: model.OpenClawServiceScheduledTask, taskState: "paused", invalid: true},
+		{id: "task-state-on-launchd", service: model.OpenClawServiceLaunchd, taskState: model.OpenClawTaskRunning, invalid: true},
 	} {
 		if err := st.UpsertMachine(store.Machine{MachineID: tc.id, DisplayName: tc.id, CreatedAt: now.Add(-time.Hour)}); err != nil {
 			t.Fatal(err)
@@ -662,7 +666,7 @@ func TestMachineEvidenceNamesTheOpenClawService(t *testing.T) {
 		if err := st.RecordObservation(tc.id, model.ObservationBatch{
 			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
 			OpenClaw: model.OpenClaw{Present: true, Install: &model.OpenClawInstall{
-				Service: tc.service, UnitFound: true, UnitPath: "/Users/example/Library/LaunchAgents/ai.openclaw.gateway.plist",
+				Service: tc.service, TaskState: tc.taskState, UnitFound: true, UnitPath: "/Users/example/Library/LaunchAgents/ai.openclaw.gateway.plist",
 			}},
 		}, now.Add(-30*time.Second)); err != nil {
 			t.Fatal(err)
@@ -680,6 +684,9 @@ func TestMachineEvidenceNamesTheOpenClawService(t *testing.T) {
 		if result.OpenClaw.InstallInvalid || result.OpenClaw.Install == nil ||
 			result.OpenClaw.Install.Service != tc.want || !result.OpenClaw.Install.UnitFound {
 			t.Fatalf("%s: install=%+v invalid=%v", tc.id, result.OpenClaw.Install, result.OpenClaw.InstallInvalid)
+		}
+		if got := result.OpenClaw.Install.TaskState; (tc.taskState == "") != (got == nil) || (got != nil && *got != tc.taskState) {
+			t.Fatalf("%s: task_state=%v, want %q", tc.id, got, tc.taskState)
 		}
 	}
 }

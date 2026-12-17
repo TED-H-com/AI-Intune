@@ -98,10 +98,14 @@ type MachineReadOpenClaw struct {
 
 type MachineReadOpenClawInstall struct {
 	// Service is model.OpenClawServiceLaunchd when the gateway runs as a
-	// macOS LaunchAgent, and empty for a systemd user unit. On launchd,
-	// UnitFound and UnitReason describe the LaunchAgent, and KillMode,
-	// NRestarts and DropInCount are never measured.
+	// macOS LaunchAgent, model.OpenClawServiceScheduledTask when it runs as
+	// the Windows task \clawctl\openclaw-gateway, and empty for a systemd
+	// user unit. On launchd and the Windows task, UnitFound and UnitReason
+	// describe that job, and KillMode, NRestarts and DropInCount are never
+	// measured. TaskState is the Windows task's state, and only that
+	// service reports one.
 	Service                  string
+	TaskState                string
 	UnitFound                bool
 	UnitReason               string
 	DropInCount              int
@@ -492,7 +496,7 @@ func machineReadOpenClawInstall(raw *model.OpenClawInstall) (*MachineReadOpenCla
 	processObserved := raw != nil && (raw.MainPID > 0 || raw.ProcessIndexJS != "")
 	npmObserved := raw != nil && raw.NpmPath != ""
 	releaseLayoutObserved := raw != nil && raw.ReleasesDir != ""
-	if raw == nil || (raw.Service != "" && raw.Service != model.OpenClawServiceLaunchd) ||
+	if raw == nil || !validMachineReadOpenClawService(raw.Service, raw.TaskState) ||
 		(raw.NRestarts != nil && *raw.NRestarts < 0) ||
 		raw.MainPID < 0 || (raw.ActiveEnterAt != nil && raw.ActiveEnterAt.IsZero()) || raw.DiskFreeBytes < 0 ||
 		(!raw.DiskFreeMeasured && raw.DiskFreeBytes != 0) ||
@@ -504,7 +508,7 @@ func machineReadOpenClawInstall(raw *model.OpenClawInstall) (*MachineReadOpenCla
 		return nil, false
 	}
 	return &MachineReadOpenClawInstall{
-		Service:   raw.Service,
+		Service: raw.Service, TaskState: raw.TaskState,
 		UnitFound: raw.UnitFound, UnitReason: raw.UnitReason, DropInCount: len(raw.DropInPaths),
 		KillMode: raw.KillMode, NRestarts: raw.NRestarts, ActiveEnterAt: raw.ActiveEnterAt,
 		NodeVersion: raw.NodeVersion, NodeVersionReason: raw.NodeVersionReason,
@@ -518,6 +522,19 @@ func machineReadOpenClawInstall(raw *model.OpenClawInstall) (*MachineReadOpenCla
 		CurrentReleaseLinked: raw.CurrentLink != "", DiskFreeBytes: raw.DiskFreeBytes,
 		DiskFreeMeasured: raw.DiskFreeMeasured, DiskFreeReason: raw.DiskFreeReason,
 	}, true
+}
+
+// validMachineReadOpenClawService accepts the services an Agent reports a
+// gateway under, and a task state only from the Windows task, which may
+// leave it empty when Task Scheduler reports a state it does not document.
+func validMachineReadOpenClawService(service, taskState string) bool {
+	switch service {
+	case "", model.OpenClawServiceLaunchd:
+		return taskState == ""
+	case model.OpenClawServiceScheduledTask:
+		return taskState == "" || model.ValidOpenClawTaskState(taskState)
+	}
+	return false
 }
 
 func machineReadOpenClawDB(raw *model.OpenClawDB, limit int) (*MachineReadOpenClawDB, bool) {

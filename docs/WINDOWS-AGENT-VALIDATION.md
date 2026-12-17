@@ -131,6 +131,21 @@ To check it on a machine:
 `(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName openclaw-gateway).Principal.LogonType` is `S4U`, its State is
 `Disabled` until OpenClaw is installed, and its action's arguments name `gateway.cmd` in the account's home.
 
+The Agent reads the task on every check-in, with the same rights. It asks Task Scheduler for the task's state and
+its one action, and counts the task as AI-Intune's only when that action is cmd running the launcher in its own home,
+exactly as the installer wrote it. It then reads `gateway.cmd`, but only a file in the exact form the Agent writes,
+and takes from it the Node and the OpenClaw release the task would start. Last, it looks for a `node.exe` whose
+command line runs OpenClaw from AI-Intune's folder, so it can say whether that process runs the release the launcher
+names, and whether one is left running after the task ended. Each fact it cannot read leaves its own reason. The
+device page shows a **Scheduled task** row with the task's state (disabled, queued, enabled and not running, or
+running) where a Linux machine shows its systemd unit, and leaves out KillMode and the restart count; until the
+Agent writes the launcher, the running directory says that AI-Intune has not written `gateway.cmd` yet.
+`clawctl-hub machines evidence` prints `service=scheduled_task task_state=<state>`, and
+`GET /v1/operator/machines/{id}/evidence` returns `"service": "scheduled_task"` with `"task_state"`. The
+`--windows-installer` acceptance run reads the Hub's copy after the reinstall and fails unless the Hub shows the task
+found, enabled and not running, with no launcher yet and no `node.exe` running OpenClaw, as the scheduled Agent read
+it with its own token.
+
 The `--windows-installer` acceptance run in CI proves those rights on a real Windows runner. After the first install,
 the driver reads the gateway task and checks it is disabled, runs cmd with the launcher in the installing account's
 home, belongs to that account and grants it read, write and run. The runner's account is the machine's built-in

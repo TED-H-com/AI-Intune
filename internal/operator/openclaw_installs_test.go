@@ -140,3 +140,27 @@ func pointerValue(value *string) string {
 	}
 	return *value
 }
+
+// TestOpenClawRunsFromReleasesDirReadsWindowsPaths: a Windows Agent reports
+// Windows paths, and a Linux Hub still tells a release AI-Intune installed
+// from the user's own copy.
+func TestOpenClawRunsFromReleasesDirReadsWindowsPaths(t *testing.T) {
+	releases := `C:\Users\Ann Lee\.local\share\clawctl\openclaw\releases`
+	for _, tc := range []struct {
+		name, service, running string
+		want                   bool
+	}{
+		{"a release", model.OpenClawServiceScheduledTask, releases + `\2026.9.8`, true},
+		{"other letter case and slashes", model.OpenClawServiceScheduledTask, `c:/users/ann lee/.LOCAL/share/clawctl/openclaw/RELEASES/2026.9.8`, true},
+		{"the releases folder itself", model.OpenClawServiceScheduledTask, releases, false},
+		{"a folder beside releases", model.OpenClawServiceScheduledTask, releases + `-old\2026.9.8`, false},
+		{"climbing out", model.OpenClawServiceScheduledTask, releases + `\..\..\openclaw-own`, false},
+		{"the user's own copy", model.OpenClawServiceScheduledTask, `C:\Users\Ann Lee\AppData\Roaming\npm\node_modules\openclaw`, false},
+		{"Windows paths read as Linux paths when the service is not the task", "", releases + `\2026.9.8`, false},
+	} {
+		got := OpenClawRunsFromReleasesDir(model.OpenClawInstall{Service: tc.service, ReleasesDir: releases, RunningDir: tc.running})
+		if got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

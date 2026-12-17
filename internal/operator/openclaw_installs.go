@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -173,10 +174,19 @@ func (s *Service) OpenClawInstalls(evaluatedAt time.Time) (OpenClawInstallsResul
 }
 
 // OpenClawRunsFromReleasesDir says whether the gateway's running folder is a
-// release inside the releases folder AI-Intune installs into.
+// release inside the releases folder AI-Intune installs into. A Windows
+// Agent reports Windows paths, which the Hub compares as Windows does:
+// either slash, any letter case.
 func OpenClawRunsFromReleasesDir(install model.OpenClawInstall) bool {
 	if install.RunningDir == "" || install.ReleasesDir == "" {
 		return false
+	}
+	if install.Service == model.OpenClawServiceScheduledTask {
+		windows := func(value string) string {
+			return path.Clean(strings.ToLower(strings.ReplaceAll(value, `\`, "/")))
+		}
+		releases, running := windows(install.ReleasesDir), windows(install.RunningDir)
+		return releases != "." && releases != "/" && strings.HasPrefix(running, strings.TrimSuffix(releases, "/")+"/")
 	}
 	rel, err := filepath.Rel(filepath.Clean(install.ReleasesDir), filepath.Clean(install.RunningDir))
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
