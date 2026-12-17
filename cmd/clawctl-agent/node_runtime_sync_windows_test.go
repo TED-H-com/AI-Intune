@@ -4,10 +4,14 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // TestWindowsLiveNodeRuntimeStageFlushesItsFolders extracts a Node runtime
@@ -67,5 +71,54 @@ func TestWindowsLiveNodeRuntimeStageFlushesItsFolders(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(release, "bin", "node.exe"))
 	if err != nil || !bytes.Equal(got, body) {
 		t.Fatalf("published node.exe = %q, %v", got, err)
+	}
+}
+
+// TestWindowsLiveNodeRuntimeStageWaitsForAFileStillOpen holds a file in a
+// staged release open the way an antivirus scanner does after a job's check
+// runs node.exe, so Windows refuses to move the folder. The Agent waits for
+// the file to close and then publishes the release, where a plain rename
+// failed the job with "Access is denied".
+func TestWindowsLiveNodeRuntimeStageWaitsForAFileStillOpen(t *testing.T) {
+	releases := filepath.Join(t.TempDir(), "node-runtime", "releases")
+	payload := filepath.Join(releases, ".staging-live", "payload")
+	if err := os.MkdirAll(filepath.Join(payload, "bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	node := filepath.Join(payload, "bin", "node.exe")
+	if err := os.WriteFile(node, []byte("stand-in node.exe\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name, err := windows.UTF16PtrFromString(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil,
+		windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := filepath.Join(releases, "22.24.0")
+	if err := os.Rename(payload, release); err == nil || !releaseRenameTransient(err) {
+		windows.CloseHandle(held)
+		t.Fatalf("plain rename while node.exe is open: err=%v, want Access is denied or a sharing violation", err)
+	}
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		time.Sleep(700 * time.Millisecond)
+		windows.CloseHandle(held)
+	}()
+	start := time.Now()
+	err = renameReleaseFolder(context.Background(), payload, release)
+	<-closed
+	if err != nil {
+		t.Fatalf("publish the release after node.exe closed: %v", err)
+	}
+	if waited := time.Since(start); waited < 500*time.Millisecond {
+		t.Fatalf("published after %v, before node.exe closed", waited)
+	}
+	if _, err := os.Stat(filepath.Join(release, "bin", "node.exe")); err != nil {
+		t.Fatalf("published node.exe: %v", err)
 	}
 }

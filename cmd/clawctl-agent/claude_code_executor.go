@@ -142,7 +142,7 @@ func (e claudeCodeExecutor) ensureRelease(ctx context.Context, d execDeps, job m
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nodeRuntimeFailure(d, "stage", "check Claude Code broken evidence", err), nil
 		}
-		if err := os.Rename(d.fsPath(release), d.fsPath(broken)); err != nil {
+		if err := renameReleaseFolder(ctx, d.fsPath(release), d.fsPath(broken)); err != nil {
 			return nodeRuntimeFailure(d, "stage", "preserve existing Claude Code release", err), nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -190,7 +190,7 @@ func (e claudeCodeExecutor) ensureRelease(ctx context.Context, d execDeps, job m
 		}
 		return &failure, nil
 	}
-	if err := os.Rename(d.fsPath(payload), d.fsPath(release)); err != nil {
+	if err := renameReleaseFolder(ctx, d.fsPath(payload), d.fsPath(release)); err != nil {
 		return nodeRuntimeFailure(d, "stage", "publish Claude Code release", err), nil
 	}
 	if err := syncNodeRuntimeDirectory(d.fsPath(filepath.Dir(release))); err != nil {

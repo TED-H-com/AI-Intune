@@ -626,7 +626,7 @@ func (d execDeps) stage(ctx context.Context, job model.JobResponse, spec openCla
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return "", d.stageFailed("cannot read broken evidence path: " + err.Error()), nil
 		}
-		if err := os.Rename(d.fsPath(release), d.fsPath(broken)); err != nil {
+		if err := renameReleaseFolder(ctx, d.fsPath(release), d.fsPath(broken)); err != nil {
 			return "", d.stageFailed("existing release verification failed and cannot be moved: " + err.Error()), nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -686,7 +686,7 @@ func (d execDeps) stage(ctx context.Context, job model.JobResponse, spec openCla
 		v.StderrExcerpt = excerpt(strings.TrimSpace(err.Error()+"\n"+stderr), maxExecOutput)
 		return "", v, nil
 	}
-	if err := os.Rename(d.fsPath(prefix), d.fsPath(release)); err != nil {
+	if err := renameReleaseFolder(ctx, d.fsPath(prefix), d.fsPath(release)); err != nil {
 		return "", d.stageFailed("failed to publish staging release: " + err.Error()), nil
 	}
 	return "installed and verified new release", nil, nil
