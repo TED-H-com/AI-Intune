@@ -148,7 +148,7 @@ Known gaps:
 - The plist and the install script run in CI on a fresh runner only, not across a sign-out, restart, or upgrade.
 - Several probe sources are Linux-only: `/etc/machine-id`, `systemctl --user`, and `journalctl --user`.
 - launchd has no equivalent of `Type=notify`, `WatchdogSec`, `CPUQuota`, or `MemoryMax`.
-- OpenClaw installs as a LaunchAgent and cannot be removed from a Mac yet; the Hermes adapter is Linux-only.
+- The Hermes adapter is Linux-only.
 
 The [macOS validation guide](MACOS-AGENT-VALIDATION.md) lists the steps for a real machine.
 
@@ -200,7 +200,7 @@ The navigation rail today has eight workloads: Dashboard, Devices, Apps, Endpoin
 |---|---|---|
 | Dashboard | Status slices and the change since yesterday. No logs. | Shipped |
 | Devices | The registry, which is the denominator, plus check-ins, detail pages, enrollment, configuration, and compliance. Connect BAT sits at the bottom of the detail page. | Shipped |
-| Apps | The default library and the optional Pinokio library. The Store has Node, OpenClaw, Hermes, Claude Code, Codex, Grok, Antigravity, and Linux BAT Server. Every version needs a detection rule and an artifact digest. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step. | Shipped, except Pinokio. Removing an app works on Linux, and on macOS and Windows for Claude Code, Codex, Grok, Antigravity, and the Node runtime. |
+| Apps | The default library and the optional Pinokio library. The Store has Node, OpenClaw, Hermes, Claude Code, Codex, Grok, Antigravity, and Linux BAT Server. Every version needs a detection rule and an artifact digest. **Apps > Profiles > Default AI CLIs** publishes one pinned profile per OS in one step. | Shipped, except Pinokio. Removing an app works on Linux, on macOS for Claude Code, Codex, Grok, Antigravity, the Node runtime, and OpenClaw, and on Windows for Claude Code, Codex, Grok, Antigravity, and the Node runtime. |
 | Policies | Central assignment of environment variables and API keys, checked continuously | Not built. Settings policies exist for the check-in and observation intervals only. |
 | Scripts | One-time actions from a versioned catalog. A run records only whether it succeeded. | Shipped |
 | Deployments | How a rollout went: affected machines, successes, failures, and where it stopped | Shipped |
