@@ -133,7 +133,7 @@ EOF
 # ---- volume init (one-shot; not the default build target) ----
 # busybox supplies sh, chown, and chmod. The Hub image is distroless and
 # cannot fix a root-owned volume itself.
-FROM busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS hub-init
+FROM busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS hub-init
 ARG CLAWCTL_VERSION=dev
 ARG CLAWCTL_COMMIT=unknown
 ARG CLAWCTL_BUILD_TIME=unknown
