@@ -704,7 +704,10 @@ requires a separately installed reviewed helper and is unavailable in this adapt
 critical defaults remain 85% and 93%. Each threshold has its own episode. Clearing
 requires two strictly-below-threshold-minus-two readings at least five minutes
 apart; equality and unknown readings do not clear. Critical notifications are throttled across episodes on stable machine/condition
-keys to one initial delivery and then at most every six hours. Warnings send once
+keys to one initial delivery and then at most every six hours. An open critical
+alert is sent again every six hours until it is acknowledged or cleared. Once
+acknowledged it is sent at most once, as a warning is, and its recovery is still
+sent. Warnings send once
 per episode and at most once per 24 hours per stable key. Episode history is
 retained. Failed sends keep the existing backoff. Delivery attempts also have
 persisted budgets of 20 per machine and 200 globally per rolling hour; critical
@@ -729,7 +732,8 @@ Cleared alert episodes expire after ninety days using an indexed cutoff; unresol
 alerts remain available. Delivery-health clearing continues independently of the
 notification queue after a successful send or recovery.
 
-The authenticated Disk alert banner reads only indexed open critical/warning counts,
+The authenticated Disk alert banner reads only indexed counts of open critical and
+warning alerts that nobody has acknowledged,
 with one in-process cache entry refreshed every 30 seconds. Detailed supervision
 remains an explicit read. Canary history retains 90 calendar days (the maximum
 supported policy window); the existing disk scheduler reconciliation prunes up to

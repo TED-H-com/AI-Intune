@@ -404,7 +404,8 @@ apart below threshold minus two percentage points. Missing is unknown. Require f
 post-clean evidence to claim recovery. Today's local daily-check uses 95% critical:
 migrate it to 93% explicitly and disclose interim disagreement. Warn at summary age
 >48h, two consecutive lock skips, truncated scans or approvals pending >24h.
-Critical pressure alerts immediately and repeats unresolved at 6h. Track
+Critical pressure alerts immediately and repeats at 6h while unresolved and
+unacknowledged. Track
 freed/quarantined bytes, skips, holders, runtime, protection denials, TTL backlog
 and restore success. An optional agent (for example Hermes) reviews evidence; a
 human operator (or a Grok Bot acting for one) investigates exceptional

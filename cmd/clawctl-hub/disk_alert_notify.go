@@ -35,7 +35,7 @@ func (h *hub) sendDiskAlerts(now time.Time) {
 				interval := time.Duration(0)
 				if a.ClearedAt != nil {
 					kind += ":recovery"
-				} else if a.Severity == "critical" {
+				} else if a.Severity == "critical" && a.AcknowledgedAt == nil {
 					interval = 6 * time.Hour
 				}
 				stats, e := h.store.NotifyKindStats(kind)
@@ -83,7 +83,11 @@ func (h *hub) sendDiskAlerts(now time.Time) {
 						}
 					}
 				}
-				delivered := h.deliver(kind, fmt.Sprintf("Disk %s %s · machine %s · episode %s · %s\nAuthenticated details: /machines/%s/disk", a.Severity, state, a.MachineID, a.ID, a.ConditionKey+growthDetail, a.MachineID), now)
+				body := fmt.Sprintf("Disk %s %s · machine %s · episode %s · %s\nAuthenticated details: /machines/%s/disk", a.Severity, state, a.MachineID, a.ID, a.ConditionKey+growthDetail, a.MachineID)
+				if interval > 0 {
+					body += "\nSent again every six hours until acknowledged or cleared."
+				}
+				delivered := h.deliver(kind, body, now)
 				if reservation != 0 {
 					_ = h.store.FinishDiskAlertDelivery(reservation, delivered)
 				}
