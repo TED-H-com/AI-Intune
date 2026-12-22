@@ -22,6 +22,10 @@ func fleetHealthStore(t *testing.T) *store.Store {
 	return st
 }
 
+// fleetHealthEnroll enrolls one machine that redeemed its ticket at at. The
+// registry row's created_at is not at: the Store stamps it with its own wall
+// clock during this call and refuses any later lifecycle time before it. A
+// test that retires or restores the machine reads its clock after enrolling.
 func fleetHealthEnroll(t *testing.T, st *store.Store, name string, at time.Time) string {
 	t.Helper()
 	token, err := st.CreateEnrollToken(name, time.Hour)

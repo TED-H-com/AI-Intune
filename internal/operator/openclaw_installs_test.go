@@ -11,16 +11,19 @@ import (
 
 func TestOpenClawInstallsReadsEachActiveMachine(t *testing.T) {
 	st := fleetHealthStore(t)
-	// The store refuses lifecycle times before a row's real created_at, so the
-	// test clock follows the wall clock.
+	enrolled := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	managed := fleetHealthEnroll(t, st, "managed-box", enrolled)
+	own := fleetHealthEnroll(t, st, "own-box", enrolled)
+	same := fleetHealthEnroll(t, st, "same-version", enrolled)
+	odd := fleetHealthEnroll(t, st, "odd-text", enrolled)
+	old := fleetHealthEnroll(t, st, "old-agent", enrolled)
+	silent := fleetHealthEnroll(t, st, "never-reported", enrolled)
+	retired := fleetHealthEnroll(t, st, "retired-box", enrolled)
+	// The Store stamps created_at with its own wall clock while it enrolls, and
+	// refuses a retirement before that time. The test clock is read after the
+	// last enrollment: read before them, a second ending in between left it
+	// one second behind the newest created_at, and RetireMachine refused it.
 	now := time.Now().UTC().Truncate(time.Second)
-	managed := fleetHealthEnroll(t, st, "managed-box", now.Add(-2*time.Hour))
-	own := fleetHealthEnroll(t, st, "own-box", now.Add(-2*time.Hour))
-	same := fleetHealthEnroll(t, st, "same-version", now.Add(-2*time.Hour))
-	odd := fleetHealthEnroll(t, st, "odd-text", now.Add(-2*time.Hour))
-	old := fleetHealthEnroll(t, st, "old-agent", now.Add(-2*time.Hour))
-	silent := fleetHealthEnroll(t, st, "never-reported", now.Add(-2*time.Hour))
-	retired := fleetHealthEnroll(t, st, "retired-box", now.Add(-2*time.Hour))
 
 	observe := func(id string, oc model.OpenClaw, at time.Time) {
 		t.Helper()
