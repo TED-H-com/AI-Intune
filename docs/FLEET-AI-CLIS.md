@@ -230,8 +230,9 @@ Only allowlisted HTTPS login URLs and device codes leave the PTY. Raw output
 and credential tokens are discarded. Pasted authorization codes live only in
 Hub memory until one delivery; they never enter the database or audit. A lost
 delivery or Hub restart requires a new flow. Pages are no-store. The View API
-`GET /v1/operator/signins` and read-only MCP `signins_list` return account status
-only, without login URLs or codes.
+`GET /v1/operator/signins`, read-only MCP `signins_list` and `clawctl-hub signins`
+return account status only, without login URLs or codes. Start a sign-in on the
+Sign-ins page.
 
 Notifications default to Off. Choose an existing channel on Sign-ins to receive
 a message when a saved status changes from ok/expiring to logged out, at most

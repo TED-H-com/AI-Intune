@@ -446,7 +446,7 @@ domain service is in `internal/operator/`.
 | 341 | `POST /machines/{id}/disks/cancel` | HTML form | Yes | Human Admin + fresh MFA; pending jobs only, atomic audit |
 | 342 | `GET /v1/operator/machines/{id}/disks` | JSON | Read | View; machine disk facts and setup results; read-only MCP `machine_disks` |
 | 343 | `GET /signins` | HTML | Yes | View; fleet sign-in status and login panels |
-| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes |
+| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes; `clawctl-hub signins` prints it in the page's sections or, with `--json`, as the same document |
 | 345 | `POST /signins/start` | HTML form | Yes | Admin + fresh MFA + CSRF; start one or several logins |
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |

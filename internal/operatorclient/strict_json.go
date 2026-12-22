@@ -28,6 +28,20 @@ func decodeStrictJSONDocument(raw []byte, label string, dst any) error {
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return fmt.Errorf("operator client: %s response must be a JSON object", label)
 	}
+	return decodeStrictJSON(raw, label, dst)
+}
+
+// decodeStrictJSONArray applies the same rules to the few read APIs whose
+// response is a JSON array, such as the Sign-ins list.
+func decodeStrictJSONArray(raw []byte, label string, dst any) error {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return fmt.Errorf("operator client: %s response must be a JSON array", label)
+	}
+	return decodeStrictJSON(raw, label, dst)
+}
+
+func decodeStrictJSON(raw []byte, label string, dst any) error {
 	if err := rejectDuplicateJSONFields(raw); err != nil {
 		return fmt.Errorf("operator client: invalid %s response: %w", label, err)
 	}

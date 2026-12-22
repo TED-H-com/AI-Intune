@@ -1578,8 +1578,10 @@ receipt. No wipe, force, overwrite or reuse fields are accepted. See
 ## Fleet Sign-ins
 
 `GET /signins` provides the View page; `GET /v1/operator/signins` provides the
-metadata-only JSON summary. Read-only MCP tool: `signins_list`. Neither JSON nor
-MCP exposes login URLs, device codes, pasted codes, or credentials.
+metadata-only JSON summary. Read-only MCP tool: `signins_list`. `clawctl-hub
+signins` prints the same summary as the page's three sections (needs a sign-in
+or attention, not installed, signed in), or with `--json` the same JSON. None
+of them exposes login URLs, device codes, pasted codes, or credentials.
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
 fresh local MFA and same-origin form checks. The notification form also carries
