@@ -295,6 +295,9 @@ func main() {
 		case "enrollment-limit":
 			cmdEnrollmentLimit(os.Args[2:])
 			return
+		case "joins":
+			cmdJoins(os.Args[2:])
+			return
 		case "tailnet":
 			cmdTailnet(os.Args[2:])
 			return
@@ -448,6 +451,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"regenerate-recovery-codes", "print new MFA recovery codes (Hub stopped)"},
 	{"enroll-token", "create or revoke a machine enrollment token"},
 	{"enrollment-limit", "show or set the enrollment limit"},
+	{"joins", "list the devices waiting to join this Hub"},
 	{"machines", "list machines or show one machine"},
 	{"machine", "change one machine: lifecycle, channel, name, notes, assigned user"},
 	{"retire", "retire a machine"},

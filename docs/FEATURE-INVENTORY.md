@@ -438,7 +438,7 @@ domain service is in `internal/operator/`.
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
 | 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
 | 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all; Idempotency-Key, reviewed preview digest and audit row on each |
-| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list |
+| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list; `clawctl-hub joins` prints it as the page's table or, with `--json`, as the same document |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
 | 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile; key and revision |
 | 339 | `GET /v1/operator/host-profile` | JSON | Read | View; same profile and host reports; MCP `host_profile_get` |
@@ -1080,7 +1080,8 @@ all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` prints the same list in the page's
+columns, or with `--json` the same document. There is no MCP join write tool.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
