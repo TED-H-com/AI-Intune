@@ -4,13 +4,13 @@ go 1.27.5
 
 require (
 	github.com/andybalholm/brotli v1.3.0
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/google/uuid v1.6.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
-	tailscale.com v1.106.5
+	tailscale.com v1.106.7
 )
 
 require (
