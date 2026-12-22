@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@anthropic-ai/claude-code": "2.1.353",
-    "@openai/codex": "0.178.0",
+    "@openai/codex": "0.179.0",
     "@xai-official/grok": "1.0.116"
   }
 }
