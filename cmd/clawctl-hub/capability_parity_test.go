@@ -138,7 +138,7 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/machines/{id}/oom-kills": {console: []string{"GET /machines/{id}"},
 		gap: "no clawctl-hub command reads OOM kills yet; automation uses clawctl-operator"},
 	"GET /v1/operator/machines/{id}/readiness": {console: []string{"GET /readiness"},
-		gap: "no clawctl-hub command reads host readiness yet; automation uses the operator API"},
+		cli: []string{"machine", "readiness", "--machine", "{machine}"}},
 	"GET /v1/operator/host-profile": {console: []string{"GET /machines/host-profile"},
 		gap: "no clawctl-hub command reads the host setup profile yet; automation uses the operator API"},
 	"GET /v1/operator/joins": {console: []string{"GET /machines/join"}, cli: []string{"joins"}},
