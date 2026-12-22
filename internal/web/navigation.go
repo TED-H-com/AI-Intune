@@ -25,7 +25,8 @@ const (
 // navPlace is where a page sits: the workload the primary rail selects and,
 // for a page that a workload rail lists, the catalog id of that rail item.
 // A page with no item builds a rail of its own resource (a device, a job, a
-// deployment, the deployment ledger or updates) or is its workload's only page.
+// deployment, the deployment ledger or updates) or is its workload's only
+// page, which has no second rail.
 type navPlace struct {
 	Workload workload
 	Item     string
@@ -37,7 +38,7 @@ type navPlace struct {
 var navPlaces = map[string]navPlace{
 	"dashboard": {workloadDashboard, ""},
 
-	"machines":               {workloadDevices, "nav.overview"},
+	"machines":               {workloadDevices, "nav.all_devices"},
 	"machines-enrollment":    {workloadDevices, "nav.enroll_devices"},
 	"machines-join":          {workloadDevices, "nav.waiting_to_join"},
 	"machines-configuration": {workloadDevices, "nav.configuration"},
@@ -56,7 +57,7 @@ var navPlaces = map[string]navPlace{
 
 	"tailnet": {workloadEndpointSecurity, ""},
 
-	"jobs":        {workloadAgents, "nav.overview"},
+	"jobs":        {workloadAgents, ""},
 	"jobs-detail": {workloadAgents, ""},
 
 	"reports":           {workloadReports, "nav.reports_overview"},
@@ -120,9 +121,11 @@ type subNavigationItem struct {
 	Count int
 }
 
-// workloadRail is the second rail of a workload with more than one page.
-// Every item leads to a page of the same workload, so following one keeps the
-// primary rail where it is.
+// workloadRail is the second rail of a workload with more than one page. It
+// lists each page once: an item is never a section of a page another item
+// opens, which TestWorkloadRailsListEachPageOnce holds. Every item leads to a
+// page of the same workload, so following one keeps the primary rail where it
+// is.
 type workloadRail struct {
 	Label, Title string
 	Items        []subNavigationItem
@@ -130,9 +133,7 @@ type workloadRail struct {
 
 var workloadRails = map[workload]workloadRail{
 	workloadDevices: {"nav.rail.devices", "shell.nav.devices", []subNavigationItem{
-		{Label: "nav.overview", Href: "/machines#fleet-kpis"},
-		{Label: "nav.all_devices", Href: "/machines#machines"},
-		{Label: "nav.monitor", Href: "/machines#findings"},
+		{Label: "nav.all_devices", Href: "/machines"},
 		{Label: "nav.enroll_devices", Href: "/machines/enrollment"},
 		{Label: "nav.waiting_to_join", Href: "/machines/join"},
 		{Label: "nav.configuration", Href: "/machines/configuration"},
@@ -140,7 +141,7 @@ var workloadRails = map[workload]workloadRail{
 		{Label: "nav.readiness", Href: "/readiness"},
 		{Label: "nav.registry_cleanup", Href: "/machines/lifecycle"},
 		{Label: "nav.updates", Href: "/updates"},
-		{Label: "nav.retired", Href: "/machines?lifecycle=retired#machines"},
+		{Label: "nav.retired", Href: "/machines?lifecycle=retired"},
 	}},
 	workloadApps: {"nav.rail.apps", "shell.nav.apps", []subNavigationItem{
 		{Label: "nav.overview", Href: "/apps?view=overview"},
@@ -153,10 +154,6 @@ var workloadRails = map[workload]workloadRail{
 		{Label: "nav.operations", Href: "/apps?view=operations"},
 		{Label: "nav.signins", Href: "/signins"},
 		{Label: "nav.deployments", Href: "/deployments"},
-	}},
-	workloadAgents: {"nav.rail.agents", "shell.nav.agents", []subNavigationItem{
-		{Label: "nav.overview", Href: "/jobs#agent-overview"},
-		{Label: "nav.activity", Href: "/jobs#job-ledger"},
 	}},
 	workloadReports: {"nav.rail.reports", "shell.nav.reports", []subNavigationItem{
 		{Label: "nav.reports_overview", Href: "/reports"},
@@ -196,8 +193,9 @@ var workloadRails = map[workload]workloadRail{
 }
 
 // subNavigationFor builds the second rail of a page from its place. A list
-// page that is one item of its rail (the device list, an Apps view, a ledger
-// view of deployments) names that item's catalog id in its NavItem.
+// page that shows another item of its rail than its place names (the retired
+// devices, an Apps view, a ledger view of deployments) names that item's
+// catalog id in its NavItem.
 func subNavigationFor(data page) subNavigation {
 	place := navPlaces[data.Nav]
 	var nav subNavigation
@@ -212,7 +210,7 @@ func subNavigationFor(data page) subNavigation {
 		nav = makeSubNavigation("nav.rail.updates", "shell.nav.devices", current,
 			subNavigationItem{Label: "nav.update_overview", Href: "/updates"},
 			subNavigationItem{Label: "nav.update_rings", Href: "/updates/rings"},
-			subNavigationItem{Label: "nav.installation_packages", Href: "/updates#artifacts"},
+			// A channel item narrows what the page reads to that channel.
 			subNavigationItem{Label: "nav.canary", Href: "/updates#channel-canary"},
 			subNavigationItem{Label: "nav.stable", Href: "/updates#channel-stable"},
 		)
@@ -260,7 +258,7 @@ func subNavigationFor(data page) subNavigation {
 		}
 		current := place.Item
 		switch {
-		case data.Nav == "machines" && data.MachineList != nil && data.MachineList.HasFilters && data.MachineList.NavItem != "":
+		case data.Nav == "machines" && data.MachineList != nil && data.MachineList.NavItem != "":
 			current = data.MachineList.NavItem
 		case data.Nav == "apps" && data.Apps != nil && data.Apps.NavItem != "":
 			current = data.Apps.NavItem

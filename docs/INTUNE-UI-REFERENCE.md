@@ -48,7 +48,10 @@ The primary rail shows these eight workloads and nothing else. Every console
 page belongs to exactly one of them and keeps it selected; `navPlaces` in
 `internal/web/navigation.go` is that table, and a test walks every registered
 console route against it. A workload's second rail lists only its own pages,
-so following a rail link never moves the primary selection. Host readiness sits
+so following a rail link never moves the primary selection. It lists each page
+once: a section of a page is not a rail item. 儀表板, 端點安全性 and 代理程式
+each have one page of their own, so they have no workload rail; a page about
+one job shows the resource rail of that job. Host readiness sits
 under 裝置, Sign-ins under 應用程式, Channels and Secrets under 租用戶管理, and
 Attention / Loops under 疑難排解 + 支援.
 

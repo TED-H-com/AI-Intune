@@ -32,7 +32,7 @@ type consolePlace struct {
 var consolePlaces = map[string]consolePlace{
 	"GET /{$}": {workloadDashboard, ""},
 
-	"GET /machines":                   {workloadDevices, "nav.overview"},
+	"GET /machines":                   {workloadDevices, "nav.all_devices"},
 	"GET /machines/enrollment":        {workloadDevices, "nav.enroll_devices"},
 	"GET /machines/join":              {workloadDevices, "nav.waiting_to_join"},
 	"GET /machines/configuration":     {workloadDevices, "nav.configuration"},
@@ -56,7 +56,7 @@ var consolePlaces = map[string]consolePlace{
 	"GET /deployments":                {workloadApps, "nav.all"},
 	"GET /deployments/{id}":           {workloadApps, "nav.overview"},
 	"GET /settings/tailnet":           {workloadEndpointSecurity, ""},
-	"GET /jobs":                       {workloadAgents, "nav.overview"},
+	"GET /jobs":                       {workloadAgents, ""},
 	"GET /jobs/{id}":                  {workloadAgents, "nav.overview"},
 	"GET /jobs/{id}/diagnostics":      {workloadAgents, "nav.diagnostics_bundle"},
 	"GET /reports":                    {workloadReports, "nav.reports_overview"},
@@ -108,15 +108,17 @@ var consoleQueries = []struct {
 	place          consolePlace
 }{
 	{"GET /machines", "?lifecycle=retired", consolePlace{workloadDevices, "nav.retired"}},
-	{"GET /machines", "?section=findings", consolePlace{workloadDevices, "nav.monitor"}},
+	{"GET /machines", "?state=Degraded", consolePlace{workloadDevices, "nav.all_devices"}},
+	{"GET /machines", "?section=findings", consolePlace{workloadDevices, "nav.all_devices"}},
 	{"GET /machines/{id}", "?view=bot", consolePlace{workloadDevices, "nav.overview"}},
 	{"GET /machines/{id}", "?section=properties", consolePlace{workloadDevices, "nav.properties"}},
 	{"GET /apps", "?view=store", consolePlace{workloadApps, "nav.app_catalog"}},
 	{"GET /apps", "?view=fetch", consolePlace{workloadApps, "nav.package_fetches"}},
 	{"GET /deployments", "?view=stuck", consolePlace{workloadApps, "nav.paused_stuck"}},
-	{"GET /jobs", "?section=job-ledger", consolePlace{workloadAgents, "nav.activity"}},
+	{"GET /jobs", "?section=job-ledger", consolePlace{workloadAgents, ""}},
 	{"GET /jobs/{id}", "?section=job-events", consolePlace{workloadAgents, "nav.events"}},
 	{"GET /updates", "?section=channel-stable", consolePlace{workloadDevices, "nav.stable"}},
+	{"GET /updates", "?section=artifacts", consolePlace{workloadDevices, "nav.update_overview"}},
 }
 
 var workloadLabels = map[workload]string{
