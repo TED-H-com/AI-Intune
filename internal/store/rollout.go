@@ -793,6 +793,10 @@ func createDeploymentBatchTx(tx dbTx, d Deployment, batchNo int, n NewJob, now t
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
+	// A read that stops part-way ends the loop like the last row does.
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	// Initial create 檢查的是整張 snapshot；延後批次還要在真正開 job 的
 	// writer transaction 裡重查。active job 會造成同資源並行，而任何較高
 	// revision（即使已終態）都表示 agent 之後必定以 STALE_REVISION 拒絕舊批次。

@@ -585,6 +585,10 @@ func (s *Store) FenceRunningRestoreDrillOperations() (int, error) {
 	if err := rows.Close(); err != nil {
 		return 0, err
 	}
+	// A read that stops part-way ends the loop like the last row does.
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	for _, item := range authorities {
 		if !validArtifactFetchIdentifier(item.id, 128) || !validArtifactFetchIdentifier(item.token, 200) {
 			return 0, ErrRestoreDrillCorrupt

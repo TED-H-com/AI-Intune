@@ -14,22 +14,8 @@ import (
 // use synthetic data or redact values before logging. Duration includes row
 // iteration and Close, rather than just preparing the statement.
 func (s *Store) TraceSQL(observe func(string, []any, time.Duration)) error {
-	var seq int
-	var name, path string
-	rows, err := s.rdb.Query("PRAGMA database_list")
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		if err = rows.Scan(&seq, &name, &path); err != nil {
-			break
-		}
-		if name == "main" {
-			break
-		}
-	}
-	rows.Close()
-	if err != nil {
+	var path string
+	if err := s.rdb.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path); err != nil {
 		return err
 	}
 	pools := []**sql.DB{&s.db, &s.rdb}
