@@ -133,7 +133,7 @@ EOF
 # ---- volume init (one-shot; not the default build target) ----
 # busybox supplies sh, chown, and chmod. The Hub image is distroless and
 # cannot fix a root-owned volume itself.
-FROM busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS hub-init
+FROM busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS hub-init
 ARG CLAWCTL_VERSION=dev
 ARG CLAWCTL_COMMIT=unknown
 ARG CLAWCTL_BUILD_TIME=unknown
@@ -179,8 +179,8 @@ CMD ["--db", "/var/lib/clawctl/clawctl.sqlite", "--report-stamp", "/var/lib/claw
 # The tailscale image publishes tailscaled and tailscale at /usr/local/bin.
 # The litestream image publishes litestream at /usr/local/bin. Both stay in
 # their own stages so this image does not run their entrypoints.
-FROM tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387 AS tailscale-bins
-FROM litestream/litestream:0.5.20@sha256:476fc859510fdf28362ba41919ac43e74d3a60ece4adba7db188d0e1f534587e AS litestream-bins
+FROM tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45 AS tailscale-bins
+FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1 AS litestream-bins
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS hub-fly
 ARG CLAWCTL_VERSION=dev
