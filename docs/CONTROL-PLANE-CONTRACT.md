@@ -1308,7 +1308,8 @@ all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` prints the same list in the page's
+columns, or with `--json` the same document. There is no MCP join write tool.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -1374,6 +1375,6 @@ projections and once-delivered pasted codes are volatile, never SQL or audit
 payloads. Agent delivery uses the existing link or the check-in response. Linux
 login PTYs run as user-manager services outside the agent home sandbox; each
 service has a hard runtime limit and control-group cleanup. The read-only
-`GET /v1/operator/signins` and MCP `signins_list` expose status without URLs or
-codes. No MCP write tools are added. Notification settings default off and reuse
+`GET /v1/operator/signins`, MCP `signins_list` and `clawctl-hub signins` expose
+status without URLs or codes. No MCP write tools are added. Notification settings default off and reuse
 Channels with a 12-hour per-item deduplication window.

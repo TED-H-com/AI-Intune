@@ -283,6 +283,9 @@ func main() {
 		case "openclaw-installs":
 			cmdOpenClawInstalls(os.Args[2:])
 			return
+		case "signins":
+			cmdSignins(os.Args[2:])
+			return
 		case "rings":
 			cmdRings(os.Args[2:])
 			return
@@ -291,6 +294,9 @@ func main() {
 			return
 		case "enrollment-limit":
 			cmdEnrollmentLimit(os.Args[2:])
+			return
+		case "joins":
+			cmdJoins(os.Args[2:])
 			return
 		case "tailnet":
 			cmdTailnet(os.Args[2:])
@@ -445,6 +451,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"regenerate-recovery-codes", "print new MFA recovery codes (Hub stopped)"},
 	{"enroll-token", "create or revoke a machine enrollment token"},
 	{"enrollment-limit", "show or set the enrollment limit"},
+	{"joins", "list the devices waiting to join this Hub"},
 	{"machines", "list machines or show one machine"},
 	{"machine", "read or change one machine: readiness, timeline, lifecycle, channel, name, notes"},
 	{"retire", "retire a machine"},
@@ -455,6 +462,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"rings", "list the update rings or show one ring's machines and deployments"},
 	{"fleet-health", "show evidence that stopped arriving, machines with more than one Agent, and the Hub's own log"},
 	{"openclaw-installs", "show the OpenClaw version, release and Node of each active machine"},
+	{"signins", "show which AI CLI accounts need a sign-in on each machine"},
 	{"deployment", "preview, create, and follow deployments"},
 	{"job", "create, list, or show jobs"},
 	{"schedules", "list, save, enable, disable, or run script schedules"},

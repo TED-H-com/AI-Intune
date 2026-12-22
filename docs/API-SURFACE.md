@@ -1510,7 +1510,8 @@ all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` prints the same list in the page's
+columns, or with `--json` the same document. There is no MCP join write tool.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -1579,8 +1580,10 @@ receipt. No wipe, force, overwrite or reuse fields are accepted. See
 ## Fleet Sign-ins
 
 `GET /signins` provides the View page; `GET /v1/operator/signins` provides the
-metadata-only JSON summary. Read-only MCP tool: `signins_list`. Neither JSON nor
-MCP exposes login URLs, device codes, pasted codes, or credentials.
+metadata-only JSON summary. Read-only MCP tool: `signins_list`. `clawctl-hub
+signins` prints the same summary as the page's three sections (needs a sign-in
+or attention, not installed, signed in), or with `--json` the same JSON. None
+of them exposes login URLs, device codes, pasted codes, or credentials.
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
 fresh local MFA and same-origin form checks. The notification form also carries

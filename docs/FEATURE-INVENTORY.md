@@ -438,7 +438,7 @@ domain service is in `internal/operator/`.
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
 | 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
 | 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all; Idempotency-Key, reviewed preview digest and audit row on each |
-| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list |
+| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list; `clawctl-hub joins` prints it as the page's table or, with `--json`, as the same document |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
 | 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile; key and revision |
 | 339 | `GET /v1/operator/host-profile` | JSON | Read | View; same profile and host reports; MCP `host_profile_get` |
@@ -446,7 +446,7 @@ domain service is in `internal/operator/`.
 | 341 | `POST /machines/{id}/disks/cancel` | HTML form | Yes | Human Admin + fresh MFA; pending jobs only, atomic audit |
 | 342 | `GET /v1/operator/machines/{id}/disks` | JSON | Read | View; machine disk facts and setup results; read-only MCP `machine_disks` |
 | 343 | `GET /signins` | HTML | Yes | View; fleet sign-in status and login panels |
-| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes |
+| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes; `clawctl-hub signins` prints it in the page's sections or, with `--json`, as the same document |
 | 345 | `POST /signins/start` | HTML form | Yes | Admin + fresh MFA + CSRF; start one or several logins |
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
@@ -1081,7 +1081,8 @@ all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` prints the same list in the page's
+columns, or with `--json` the same document. There is no MCP join write tool.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
