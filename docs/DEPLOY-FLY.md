@@ -353,7 +353,7 @@ You can tune replication parameters by setting these Fly secrets (using the `sec
 | `LITESTREAM_RETENTION` | `168h` | How long snapshots and WAL files are kept. | Higher = longer recovery window, but uses more R2 storage. Must be >= snapshot interval. |
 | `LITESTREAM_L0_RETENTION_CHECK_INTERVAL` | `5m` | How often Litestream checks for expired, already-compacted L0 files. | Longer intervals reduce R2 LIST requests but leave eligible L0 files in local and remote storage longer. |
 
-Litestream 0.5.17's L0 cleanup scans the retained L1 file history on every pass.
+Measured on Litestream 0.5.17, the L0 cleanup scans the retained L1 file history on every pass.
 Its upstream `15s` default repeats that scan 5,760 times per day, with more LIST
 pages as history grows. This image uses `5m` (288 passes per day). This changes
 cleanup scheduling only: the `60s` sync interval, compaction intervals, `24h`

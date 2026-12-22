@@ -127,7 +127,7 @@ unchanged.
 
 ## Litestream to R2 and budgets
 
-The image already includes Litestream 0.5.17 and
+The image already includes Litestream and
 [the shared configuration](../ops/fly/litestream.yml). R2 replication is required
 by default. Use bucket-scoped read/write keys. The default replica prefix is
 `clawctl/litestream/clawctl.sqlite`, with 10-second sync, daily snapshots, and

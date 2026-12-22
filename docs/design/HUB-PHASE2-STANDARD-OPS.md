@@ -487,7 +487,7 @@ logging/history disabled and no surviving interactive shell after completion.
 
 | Provider | Fixed invocation or adapter |
 | --- | --- |
-| Grok | `grok --device-auth`; parse verification URL and user code only |
+| Grok | `grok login --oauth`; parse verification URL only |
 | Codex | `codex login --device-auth`; parse verification URL and user code only |
 | agy | Pinned-version agy login adapter, capability-tested supported flow |
 | Claude automation | Guided `claude setup-token`, private local completion below |

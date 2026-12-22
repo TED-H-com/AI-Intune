@@ -49,8 +49,11 @@ jobs:
           go-version-file: go.mod
 
       # npm ci installs exactly what package-lock.json names, with its sha512
-      # digests, from the public registry. The CLIs' own install scripts run,
-      # as they do when a person installs them, so each binary is the real one.
+      # digests, from the public registry. The install scripts that
+      # allowScripts in package.json names run, as they do when a person
+      # installs these CLIs, so each binary is the real one: Claude Code puts
+      # its binary in place in that script. --strict-allow-scripts stops the
+      # install when a release brings a script that is not named there.
       - name: Install the pinned releases
         run: |
           set -euo pipefail
@@ -59,7 +62,7 @@ jobs:
           dir="$RUNNER_TEMP/upstream"
           mkdir -p "$dir"
           cp ops/upstream/package.json ops/upstream/package-lock.json "$dir/"
-          npm ci --prefix "$dir" --no-audit --no-fund
+          npm ci --prefix "$dir" --no-audit --no-fund --strict-allow-scripts
           echo "AI_INTUNE_UPSTREAM_BIN=$dir/node_modules/.bin" >> "$GITHUB_ENV"
 
       - name: The probe reads each release's version

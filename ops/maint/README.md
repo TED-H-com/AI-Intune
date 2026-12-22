@@ -35,6 +35,14 @@ disabled. Each invocation appends its timestamp, caller, shell-quoted arguments,
 and exit status to `/var/log/sudo-clawctl.log` (created root:root 0640), and sends
 the same receipt to syslog when logger is available.
 
+With lifecycle scripts disabled, an install or update of Claude Code
+(`@anthropic-ai/claude-code`) leaves it without its binary. That package puts
+the binary in place in its install script, and `claude` then exits with
+`claude native binary not installed`. This is the same on Linux and macOS. To
+run that one script, use `npm rebuild -g @anthropic-ai/claude-code` as the user
+that owns the global npm prefix: root on a host that
+`ops/fleet/ai-cli/install-ai-clis.sh` set up.
+
 Run checks as a non-root user:
 
 ```sh

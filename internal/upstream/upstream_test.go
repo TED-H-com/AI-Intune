@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -78,11 +79,96 @@ func TestRepositoryLockfileMatchesThePins(t *testing.T) {
 	}
 }
 
+// npm runs a dependency's install script only when package.json allows that
+// package by name: npm 12 skips the others, and npm ci --strict-allow-scripts
+// refuses to install at all. Claude Code puts its binary in place in its
+// install script, so a release installed without it has nothing to check. The
+// allowances must match the lockfile both ways: a script nobody allowed stops
+// the install, and an allowance for a script that is gone would let a later one
+// run without anyone having looked.
+func TestRepositoryPinsAllowExactlyTheInstallScriptsInTheLockfile(t *testing.T) {
+	pins, err := ReadPins(repoPinsPath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoPinsPath(t)), "package-lock.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lock struct {
+		Packages map[string]struct {
+			HasInstallScript bool `json:"hasInstallScript"`
+		} `json:"packages"`
+	}
+	if err := json.Unmarshal(raw, &lock); err != nil {
+		t.Fatal(err)
+	}
+	var inLockfile, allowed []string
+	for path, entry := range lock.Packages {
+		if entry.HasInstallScript {
+			inLockfile = append(inLockfile, path)
+		}
+	}
+	for _, pin := range pins {
+		if pin.InstallScript {
+			allowed = append(allowed, "node_modules/"+pin.NPMPackage)
+		}
+	}
+	sort.Strings(inLockfile)
+	sort.Strings(allowed)
+	if strings.Join(inLockfile, " ") != strings.Join(allowed, " ") {
+		t.Fatalf("install scripts in package-lock.json: %v\nallowed by allowScripts in package.json: %v\nthe two lists must be the same",
+			inLockfile, allowed)
+	}
+}
+
+// The workflow is where the allowances are enforced on the npm the runner has
+// today. Without --strict-allow-scripts that npm runs every install script and
+// only warns; --ignore-scripts would install Claude Code without its binary.
+// The other two flags replace the allowances with the command line's own.
+func TestUpstreamWorkflowInstallsUnderTheInstallScriptPolicy(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "upstream.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var installs []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		for _, flag := range []string{"--ignore-scripts", "--dangerously-allow-all-scripts", "--allow-scripts"} {
+			if strings.Contains(line, flag+" ") || strings.Contains(line, flag+"=") || strings.HasSuffix(line, flag) {
+				t.Fatalf("upstream.yml runs %q; %s would replace the allowances in %s", line, flag, PinsFile)
+			}
+		}
+		if strings.HasPrefix(line, "npm ") && !strings.HasPrefix(line, "npm --version") {
+			installs = append(installs, line)
+		}
+	}
+	if len(installs) != 1 || !strings.HasPrefix(installs[0], "npm ci ") {
+		t.Fatalf("upstream.yml runs npm as %q, want one npm ci", installs)
+	}
+	if !strings.Contains(installs[0]+" ", " --strict-allow-scripts ") {
+		t.Fatalf("upstream.yml runs %q, want it to pass --strict-allow-scripts", installs[0])
+	}
+}
+
 func TestParsePinsRefusesWhatWouldWeakenTheCheck(t *testing.T) {
 	const good = `{"private": true, "dependencies": {
 		"@anthropic-ai/claude-code": "2.1.348", "@openai/codex": "0.178.0", "@xai-official/grok": "1.0.112"}}`
 	if _, err := ParsePins([]byte(good)); err != nil {
 		t.Fatalf("good pins refused: %v", err)
+	}
+	withScript := strings.Replace(good, `"private": true`, `"private": true, "allowScripts": {"@anthropic-ai/claude-code": true}`, 1)
+	pins, err := ParsePins([]byte(withScript))
+	if err != nil {
+		t.Fatalf("pins that allow one install script refused: %v", err)
+	}
+	for _, pin := range pins {
+		if want := pin.PackageID == "claude-code"; pin.InstallScript != want {
+			t.Fatalf("%s: InstallScript = %v, want %v", pin.NPMPackage, pin.InstallScript, want)
+		}
 	}
 	cases := map[string]struct{ doc, want string }{
 		"range": {strings.Replace(good, `"0.178.0"`, `"^0.178.0"`, 1),
@@ -97,6 +183,12 @@ func TestParsePinsRefusesWhatWouldWeakenTheCheck(t *testing.T) {
 		"scripts": {strings.Replace(good, `"private": true`, `"private": true, "scripts": {"postinstall": "x"}`, 1), `must not have scripts`},
 		"dev": {strings.Replace(good, `"private": true`, `"private": true, "devDependencies": {"left-pad": "1.3.0"}`, 1),
 			`dependencies only`},
+		"script of an unwatched package": {strings.Replace(good, `"private": true`, `"private": true, "allowScripts": {"left-pad": true}`, 1),
+			`allows install scripts for left-pad;`},
+		"script of one version": {strings.Replace(good, `"private": true`, `"private": true, "allowScripts": {"@openai/codex@0.178.0": true}`, 1),
+			`allows install scripts for @openai/codex@0.178.0;`},
+		"script denied": {strings.Replace(good, `"private": true`, `"private": true, "allowScripts": {"@anthropic-ai/claude-code": false}`, 1),
+			`denies the install script of @anthropic-ai/claude-code`},
 		"not json": {`{`, `not valid JSON`},
 	}
 	for name, tc := range cases {

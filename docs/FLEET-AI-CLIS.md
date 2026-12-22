@@ -260,4 +260,14 @@ output first. Merging never upgrades a Hub or a machine: an admin still fetches
 an exact version under **Apps > Package fetches** and rolls it out through a
 deployment.
 
+The install runs only the install scripts that `allowScripts` in the pin file
+names: those of Claude Code and Grok. Claude Code puts its binary in place in
+that script, so a release installed without it has no binary to check. When a
+release brings an install script from a package that is not named there, the
+install stops and the pull request is red. Read the script, then add the
+package to `allowScripts`. `ParsePins` in `internal/upstream` accepts only the
+three pinned packages there, and a test compares the list with the lockfile, so
+a script from any other package needs that rule changed in the same pull
+request.
+
 BAT Server and Antigravity do not publish to npm and are not watched yet.
