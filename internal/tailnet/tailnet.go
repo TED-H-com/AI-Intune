@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/processenv"
@@ -255,6 +256,12 @@ func Users(s Status) UserDirectory {
 }
 
 func runTailscale(ctx context.Context) ([]byte, error) {
+	if testing.Testing() {
+		// A test binary gets the answer of a host without tailscale, the same on
+		// every machine. Tests that need a tailnet pin one with Cache.SetStatus
+		// or feed queryWith.
+		return nil, exec.ErrNotFound
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return processenv.CommandContext(ctx, "tailscale", "status", "--json").Output()
