@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -632,7 +631,7 @@ func (e openclawTaskExecutor) rollback(ctx context.Context, job model.JobRespons
 	}
 	if !result.Passed {
 		result.StderrExcerpt = excerpt("health still failing after rollback; "+result.StderrExcerpt, maxExecOutput)
-		log.Printf("ERROR: job %s health still failing after rollback: %s", job.JobID, result.StderrExcerpt)
+		reportFailure(failureJob, "ERROR: job %s health still failing after rollback: %s", job.JobID, result.StderrExcerpt)
 	}
 	return result
 }

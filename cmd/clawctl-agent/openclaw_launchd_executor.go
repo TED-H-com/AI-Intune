@@ -7,7 +7,6 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -618,7 +617,7 @@ func (e openclawLaunchdExecutor) rollback(ctx context.Context, job model.JobResp
 		// As on Linux: a bootstrap that succeeded is not a gateway that came
 		// back; KeepAlive may be restarting one that exits at once.
 		result.StderrExcerpt = excerpt("health still failing after rollback; "+result.StderrExcerpt, maxExecOutput)
-		log.Printf("ERROR: job %s health still failing after rollback: %s", job.JobID, result.StderrExcerpt)
+		reportFailure(failureJob, "ERROR: job %s health still failing after rollback: %s", job.JobID, result.StderrExcerpt)
 	}
 	return result
 }

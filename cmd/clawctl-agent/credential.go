@@ -112,7 +112,7 @@ func (b *credentialRotationBackoff) rotateWhenDue(ctx context.Context, cfg confi
 	}
 	*b = credentialRotationBackoff{}
 	if err != nil {
-		log.Printf("credential rotation did not complete (will retry at the next check-in): %v", err)
+		reportHubCallFailure(err, "credential rotation did not complete (will retry at the next check-in): %v", err)
 	}
 }
 

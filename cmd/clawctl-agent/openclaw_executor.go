@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -1268,7 +1267,7 @@ func (d execDeps) rollback(ctx context.Context, job model.JobResponse, install *
 		// ⚠ 擋的是「rollback 指令跑過」被誤報成「舊 gateway 已回來」；
 		// Restart=always 下 systemctl start 成功仍可能立即 crash-loop。
 		health.StderrExcerpt = excerpt("health still failing after rollback; "+health.StderrExcerpt, maxExecOutput)
-		log.Printf("ERROR: job %s health still failing after rollback: %s", job.JobID, health.StderrExcerpt)
+		reportFailure(failureJob, "ERROR: job %s health still failing after rollback: %s", job.JobID, health.StderrExcerpt)
 	}
 	_ = install // 保留呼叫形狀：rollback 的座標來自 previous.json，而非重新猜測。
 	return health

@@ -151,13 +151,17 @@ var normalizations = []struct {
 	{regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`), "<uuid>"},
 	{regexp.MustCompile(`(?i)\b0x[0-9a-f]+\b|\b[0-9a-f]{8,}\b`), "<hex>"},
 	{regexp.MustCompile(`(?:[A-Za-z]:\\|\\\\|/|\./|\.\./|~/)[^\s"'<>),;\]}]+`), "<path>"},
+	// A wait as Go prints it ("1.67s", "812ms", "1m30s"). The number rule
+	// stops at the unit and would leave "<num>.67s", different for every wait.
+	{regexp.MustCompile(`\b(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+\b`), "<duration>"},
 	{regexp.MustCompile(`:\d+\b`), ":<port>"},
 	{regexp.MustCompile(`\b\d+(?:\.\d+)*\b`), "<num>"},
 }
 
 // Normalize replaces variable UUIDs, hex values (0x-prefixed or at least eight
-// hex digits), paths, ports and numbers, then collapses whitespace. Case and
-// other wording are preserved so distinct failures remain distinguishable.
+// hex digits), paths, durations, ports and numbers, then collapses whitespace.
+// Case and other wording are preserved so distinct failures remain
+// distinguishable.
 func Normalize(msg string) string {
 	for _, rule := range normalizations {
 		msg = rule.pattern.ReplaceAllString(msg, rule.replacement)

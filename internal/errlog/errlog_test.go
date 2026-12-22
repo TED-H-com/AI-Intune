@@ -79,6 +79,10 @@ func TestNormalize(t *testing.T) {
 		{"connect localhost:8080 failed", "connect localhost:<port> failed"},
 		{"connect [::1]:443 failed", "connect [::<port>]:<port> failed"},
 		{"stable failure message", "stable failure message"},
+		{"hub retry attempt=2 reason=timeout delay=1.67s", "hub retry attempt=<num> reason=timeout delay=<duration>"},
+		{"waits of 812ms, 4.2s, 1m30s and 2h0m0s", "waits of <duration>, <duration>, <duration> and <duration>"},
+		{"took 1.5µs, 250us and 40ns", "took <duration>, <duration> and <duration>"},
+		{"3 machines, 5mb, h2 and v2 are not durations", "<num> machines, 5mb, h2 and v2 are not durations"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.input, func(t *testing.T) {
@@ -103,6 +107,10 @@ func TestFingerprint(t *testing.T) {
 	}
 	if got != Fingerprint("intune-agent", "agent.open.failed", b) {
 		t.Fatal("variable fields change fingerprint")
+	}
+	if Fingerprint("bat-connector", "connector.reconnect.failed", "reconnect in 1.67s") !=
+		Fingerprint("bat-connector", "connector.reconnect.failed", "reconnect in 812ms") {
+		t.Fatal("the length of a wait changes the fingerprint")
 	}
 	for _, other := range []string{
 		Fingerprint("bat-server", "agent.open.failed", a),

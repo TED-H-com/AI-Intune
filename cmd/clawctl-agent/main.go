@@ -512,6 +512,7 @@ func runAgent() {
 
 	closeErrorLog := setupAgentErrorLog(cfg)
 	defer closeErrorLog()
+	hubLink.Store(newHubReach(time.Now))
 	// Keep this process's newest log lines for a collect-diagnostics job.
 	log.SetOutput(io.MultiWriter(log.Writer(), agentRecentLog))
 
@@ -581,7 +582,7 @@ func runAgent() {
 			lastTurn.Store(time.Now().UnixNano())
 			hb, err := probe.Heartbeat(ctx, seq.Add(1))
 			if err != nil {
-				log.Printf("heartbeat measurement failed: %v", err)
+				reportFailure(failureObservation, "heartbeat measurement failed: %v", err)
 			}
 			if t := lastObs.Load(); t != nil {
 				age := int64(time.Since(*t).Seconds())
@@ -617,7 +618,7 @@ func runAgent() {
 			if postErr == nil {
 				policyErr := adoptExecutionPolicy(cfg, resp.ExecutionPolicy)
 				if policyErr != nil {
-					log.Print("Execution remains blocked: policy could not be accepted")
+					reportFailure(failureRuntime, "Execution remains blocked: policy could not be accepted")
 				}
 				// The first check-in starts blocked. Confirm an accepted policy
 				// and its effective jobs state before the normal check-in delay,
@@ -626,7 +627,7 @@ func runAgent() {
 					currentExecutionPolicy != cfg.execution.Snapshot()
 				if cfg.executionAllowed() {
 					if err := adoptHostProfile(resp); err != nil {
-						log.Print("Host setup profile could not be saved")
+						reportFailure(failureRuntime, "Host setup profile could not be saved")
 					}
 					for _, c := range resp.SigninCommands {
 						handleSigninCommand(ctx, c)
@@ -669,7 +670,7 @@ func runAgent() {
 					logHubBusy(wait)
 				} else {
 					// ⚠ Hub 掛掉不是這台機器的錯，也不該讓 agent 停。只記錄，繼續。
-					log.Printf("cannot send check-in (will retry): %v", postErr)
+					reportHubCallFailure(postErr, "cannot send check-in (will retry): %v", postErr)
 				}
 			}
 			saveState(agentState{AgentSeq: seq.Load(), SettingsDigest: now.digest})
@@ -694,7 +695,7 @@ func runAgent() {
 			// ⚠ 部分失敗仍然要送。一台「claude 讀得到、openclaw 讀不到」的機器，
 			// 它的 claude 狀態依然是有價值的事實。全有全無會讓最壞的機器
 			// 剛好變成資料最少的機器。
-			log.Printf("observation partially failed: %v", err)
+			reportFailure(failureObservation, "observation partially failed: %v", err)
 		}
 		obs.SchemaVersion = model.SchemaVersion
 		obs.MeasuredAt = time.Now().UTC()
@@ -719,7 +720,7 @@ func runAgent() {
 				floor = serverFloor
 				logHubBusy(wait)
 			} else {
-				log.Printf("cannot send observation (will retry): %v", postErr)
+				reportHubCallFailure(postErr, "cannot send observation (will retry): %v", postErr)
 			}
 		}
 
@@ -846,7 +847,7 @@ func adoptSettings(current *appliedSettings, resp model.CheckinResponse,
 	holder *atomic.Pointer[appliedSettings], cfg config, seq *atomic.Int64) *appliedSettings {
 	wantDigest, err := assignedSettingsDigest(resp.CheckinIntervalSeconds, resp.ObservationIntervalSeconds)
 	if err != nil || resp.SettingsDigest != wantDigest {
-		log.Printf("rejected Hub settings response not bound to intervals")
+		reportFailure(failureHubCall, "rejected Hub settings response not bound to intervals")
 		return current
 	}
 	next := &appliedSettings{
@@ -863,7 +864,7 @@ func adoptSettings(current *appliedSettings, resp model.CheckinResponse,
 	cfg.ObservationIntervalSeconds = resp.ObservationIntervalSeconds
 	cfg.EnrollmentSettingsDigest = resp.SettingsDigest
 	if err := saveConfig(cfg); err != nil {
-		log.Printf("new settings applied, but failed to write back to agent.json (will revert to old intervals on restart): %v", err)
+		reportFailure(failureRuntime, "new settings applied, but failed to write back to agent.json (will revert to old intervals on restart): %v", err)
 	}
 	saveState(agentState{AgentSeq: seq.Load(), SettingsDigest: next.digest})
 	log.Printf("applied new settings: check-in %s, observation %s", next.checkin, next.observation)

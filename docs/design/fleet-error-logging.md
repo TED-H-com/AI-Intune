@@ -24,7 +24,7 @@ In the last 10 days ~85 AI-Intune commits (11 fixes) and ~100 bat-agent-connecto
  "version":"x.y.z","level":"error|warn","code":"stable.dotted.code","msg":"redacted text",
  "fingerprint":"sha256(component|code|normalized_msg)[:16]","count":1,"context":{}}
 ```
-`code` is a stable identifier (e.g. `agent.hub_call.timeout`, `tunnel.respawn_failed`, `session.resume.too_large`). `fingerprint` normalizes numbers, paths, UUIDs, ports and hex out of `msg`.
+`code` is a stable identifier (e.g. `agent.hub_call.failed`, `tunnel.respawn_failed`, `session.resume.too_large`). `fingerprint` normalizes numbers, durations, paths, UUIDs, ports and hex out of `msg`.
 
 ## Local storage
 - Linux/macOS: `/var/log/ai-intune/errors.jsonl` (agent) and `~/.bat/logs/errors.jsonl` (BAT).

@@ -41,7 +41,9 @@ var hubRetries = hubRetryPolicy{time.Now, hubRetrySleep, func(attempt int) time.
 }}
 
 func doJSONStatusMode(ctx context.Context, method, endpoint, token string, body, out any, strict bool) (int, error) {
-	return hubRetries.do(ctx, method, endpoint, token, body, out, strict)
+	status, err := hubRetries.do(ctx, method, endpoint, token, body, out, strict)
+	hubLink.Load().observe(method, endpoint, err)
+	return status, err
 }
 
 func (p hubRetryPolicy) do(ctx context.Context, method, endpoint, token string, body, out any, strict bool) (int, error) {
@@ -81,7 +83,10 @@ func (p hubRetryPolicy) do(ctx context.Context, method, endpoint, token string, 
 		if p.now().Sub(started)+delay >= budget {
 			return status, err
 		}
-		log.Printf("hub retry method=%s path=%s attempt=%d reason=%s delay=%s", method, u.Path, attempt+1, reason, delay)
+		// Progress, not a failure: the call may still get through.
+		if !hubLink.Load().down() {
+			log.Printf("hub retry method=%s path=%s attempt=%d reason=%s delay=%s", method, u.Path, attempt+1, reason, delay)
+		}
 		if err := p.sleep(ctx, delay); err != nil {
 			return status, err
 		}
