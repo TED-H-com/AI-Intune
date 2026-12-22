@@ -9,7 +9,7 @@ package operator
 // 是它能誠實說出的極限，而那句限制要寫在畫面上，不是只寫在這裡。
 //
 // ⚠ 它也不判斷任何一件事實。哪些機器算數，讀的是註冊報告在用的同一份名冊投影
-// （machineSummariesFrom）；每一台每一個工具的最新一筆，讀的是 Store 那一份
+// （Roster）；每一台每一個工具的最新一筆，讀的是 Store 那一份
 // FleetTools。兩邊各自算一次的話，漂掉的樣子是同一台機器在兩頁上有兩個答案。
 
 import (
@@ -249,13 +249,13 @@ func (s *Service) SoftwareReport(evaluatedAt time.Time) (SoftwareReport, error) 
 		return SoftwareReport{}, fmt.Errorf("%w: evaluated_at is required", ErrInvalidSoftwareReport)
 	}
 	evaluatedAt = evaluatedAt.UTC()
-	overview, err := s.store.Overview(evaluatedAt)
+	roster, err := s.Roster()
 	if err != nil {
 		return SoftwareReport{}, err
 	}
 	// ⚠ 機器來自名冊，不是來自觀測。讓觀測決定有哪些機器，等於讓「有回報的」變成
 	// 分母——而一台從來沒回報過的機器正是最該被看到的那一台。
-	machines := softwareMachinesFrom(machineSummariesFrom(overview, evaluatedAt))
+	machines := softwareMachinesFrom(roster)
 	if len(machines) > MaxSoftwareReportMachines {
 		return SoftwareReport{}, fmt.Errorf(
 			"%w: denominator has %d machines, exceeding the %d machines this report can read at once",

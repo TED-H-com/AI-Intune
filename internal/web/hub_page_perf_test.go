@@ -44,7 +44,7 @@ func TestHubPagePerf(t *testing.T) {
 		t.Fatal(err)
 	} // checkpoint WAL before copying
 	t.Log("PERF synthetic machines=60 observations=430200 days=30; cold=fresh file copy and reopened Store; OS page cache is NOT dropped, and Open/migrations can warm it")
-	for i, path := range []string{"/", "/machines", "/checks", "/machines/perf-00", "/reports/software", "/jobs", "/audit"} {
+	for i, path := range []string{"/", "/machines", "/checks", "/machines/perf-00", "/reports/software", "/reports/install", "/reports/profile", "/tenant/schedules", "/jobs", "/audit"} {
 		copyPath := filepath.Join(dir, fmt.Sprintf("page-%d.db", i))
 		pagePerfCopy(t, original, copyPath)
 		s, err := store.Open(copyPath)
