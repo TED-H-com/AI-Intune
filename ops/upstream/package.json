@@ -4,7 +4,7 @@
   "description": "The AI CLI releases the probe and the Agent were last checked against. Dependabot opens a pull request for each new release; .github/workflows/upstream.yml checks it. Nothing here is installed on a Hub or a machine.",
   "license": "Apache-2.0",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.348",
+    "@anthropic-ai/claude-code": "2.1.353",
     "@openai/codex": "0.178.0",
     "@xai-official/grok": "1.0.116"
   }
