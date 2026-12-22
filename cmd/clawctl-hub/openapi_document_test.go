@@ -987,20 +987,3 @@ func withoutOpenAPINull(schema map[string]any) map[string]any {
 	}
 	return schema
 }
-
-// openAPIObject builds a hand-written object schema for bodies no Go type
-// describes. Each property is "name": schema; required lists names.
-func openAPIObject(description string, props map[string]any, required ...string) map[string]any {
-	schema := map[string]any{"type": "object", "properties": props}
-	if description != "" {
-		schema["description"] = description
-	}
-	if len(required) > 0 {
-		list := make([]any, 0, len(required))
-		for _, r := range required {
-			list = append(list, r)
-		}
-		schema["required"] = list
-	}
-	return schema
-}
