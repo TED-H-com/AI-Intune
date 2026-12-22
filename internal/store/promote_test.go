@@ -1469,3 +1469,16 @@ func TestPromotionIsLockedByASilenceThatOnlyTheCurrentJudgementSees(t *testing.T
 			decision.Summary(), wantSummary)
 	}
 }
+
+// latestSucceededOpenClawDigests 只留下每台 witness 的 digest，給只檢查 digest 邊界的測試用。
+func (s *Store) latestSucceededOpenClawDigests(machineIDs []string) (map[string]string, error) {
+	witnesses, err := s.latestSucceededOpenClawWitnesses(machineIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(witnesses))
+	for machineID, witness := range witnesses {
+		out[machineID] = witness.digest
+	}
+	return out, nil
+}

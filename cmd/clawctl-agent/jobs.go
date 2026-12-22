@@ -498,21 +498,6 @@ func saveWatermarkJournal(path string, journal watermarkJournal) error {
 	return syncDirectory(dir)
 }
 
-// loadJournal 與 saveJournal 保留舊測試與保留期執行器的單資源介面。
-func loadJournal(path string) (deploy.Watermarks, error) {
-	journal, err := loadWatermarkJournal(path)
-	if err != nil {
-		return deploy.Watermarks{}, err
-	}
-	return journal.get(legacyOpenClawScope), nil
-}
-
-func saveJournal(path string, watermarks deploy.Watermarks) error {
-	journal := newWatermarkJournal()
-	journal.set(legacyOpenClawScope, watermarks)
-	return saveWatermarkJournal(path, journal)
-}
-
 type jobsOptions struct {
 	Guard        *executionGuard
 	HubURL       string

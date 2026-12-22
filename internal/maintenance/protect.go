@@ -47,12 +47,6 @@ var BuiltinProtect = []string{
 	"hsperfdata_*",
 }
 
-// BuiltinProtectLine is the space-separated form rendered into PROTECT_NAMES
-// and stored in the script's BUILTIN_PROTECT assignment.
-func BuiltinProtectLine() string {
-	return strings.Join(BuiltinProtect, " ")
-}
-
 // GlobTargetsProtected reports whether a TMP_GLOB_RULE glob would match
 // protected data. glob is a full path; only the basename is a pattern.
 // Matching is case-insensitive. A rule is refused when its basename glob

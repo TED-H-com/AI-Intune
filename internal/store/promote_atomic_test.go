@@ -948,3 +948,28 @@ func TestReconcileBatchesDoNotInvalidateOtherMachines(t *testing.T) {
 		t.Fatalf("write batches=%d, want 3", count)
 	}
 }
+
+// createStableOpenClawDeployment 讓測試指定時區來驗證工作天邊界；正式路徑走
+// CreateStableOpenClawDeployment，時區固定是 Hub 的 local timezone。
+func (s *Store) createStableOpenClawDeployment(n NewDeployment, loc *time.Location) (Deployment, []Job, rollout.PromoteDecision, error) {
+	return s.createStableOpenClawDeploymentWithPreview(n,
+		func(version, digest string, now time.Time) (rollout.PromoteDecision, error) {
+			return s.previewStableOpenClawPromotionAt(version, digest, now, loc)
+		})
+}
+
+// openStateSpan 取目前還沒結束的那一段狀態（left_at IS NULL），不看評估時間。
+func (s *Store) openStateSpan(machineID string) (StateSpan, bool, error) {
+	var st, reason, entered string
+	err := s.rdb.QueryRow(`
+SELECT state, reason, entered_at FROM machine_state_history
+ WHERE machine_id = ? AND left_at IS NULL
+ ORDER BY entered_at DESC LIMIT 1`, machineID).Scan(&st, &reason, &entered)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StateSpan{}, false, nil
+	}
+	if err != nil {
+		return StateSpan{}, false, fmt.Errorf("store: open state span: %w", err)
+	}
+	return StateSpan{State: state.State(st), Reason: reason, EnteredAt: parseTime(entered)}, true, nil
+}

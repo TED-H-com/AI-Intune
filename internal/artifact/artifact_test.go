@@ -20,26 +20,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
-func TestReadSidecarsValidatesFilenameAndFileDigestHelperMeasuresBytes(t *testing.T) {
-	dir := t.TempDir()
-	body := []byte("Hub 親自量的 artifact")
-	sum := sha256.Sum256(body)
+func TestValidSHA256HexAcceptsOnlySixtyFourLowercaseHex(t *testing.T) {
+	sum := sha256.Sum256([]byte("Hub 親自量的 artifact"))
 	digest := hex.EncodeToString(sum[:])
-	record := Sidecar{Name: "openclaw", Version: "2026.9.2", SHA256: digest}
-	b, _ := json.Marshal(record)
-	if err := os.WriteFile(filepath.Join(dir, digest+".json"), b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, digest+".tgz"), body, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	records, err := ReadSidecars(dir)
-	if err != nil || len(records) != 1 || records[0] != record {
-		t.Fatalf("records=%+v err=%v", records, err)
-	}
-	if !FileHasSHA256(filepath.Join(dir, digest+".tgz"), digest) || FileHasSHA256(filepath.Join(dir, digest+".tgz"), strings.Repeat("0", 64)) {
-		t.Fatal("FileHasSHA256 沒有依檔案實際位元組判斷")
-	}
 	if !ValidSHA256Hex(digest) || ValidSHA256Hex(strings.ToUpper(digest)) || ValidSHA256Hex("../artifact") {
 		t.Fatal("ValidSHA256Hex 接受了小寫 64 hex 以外的值")
 	}

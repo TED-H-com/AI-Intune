@@ -1347,7 +1347,7 @@ func truncateMachineUTF8(value string, maxBytes int) string {
 }
 
 func currentStateSince(history []store.StateSpan, current state.State) *time.Time {
-	// Detail history is newest-first. Match Overview/openStateSpan and retain
+	// Detail history is newest-first. Match Overview/openStateSpanAt and retain
 	// that order even if a corrupted legacy ledger contains multiple open rows.
 	for _, span := range history {
 		if span.LeftAt != nil {

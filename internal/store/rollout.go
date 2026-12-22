@@ -560,15 +560,6 @@ func (s *Store) CreateStableOpenClawDeployment(n NewDeployment) (Deployment, []J
 	return s.createStableOpenClawDeploymentWithPreview(n, s.PreviewStableOpenClawPromotion)
 }
 
-// createStableOpenClawDeployment 保留 loc injection，僅供同 package 的 deterministic
-// tests 驗證工作天邊界；production caller 必須走固定 Hub local timezone 的 exported API。
-func (s *Store) createStableOpenClawDeployment(n NewDeployment, loc *time.Location) (Deployment, []Job, rollout.PromoteDecision, error) {
-	return s.createStableOpenClawDeploymentWithPreview(n,
-		func(version, digest string, now time.Time) (rollout.PromoteDecision, error) {
-			return s.previewStableOpenClawPromotionAt(version, digest, now, loc)
-		})
-}
-
 type stablePromotionPreviewer func(version, digest string, now time.Time) (rollout.PromoteDecision, error)
 
 func (s *Store) createStableOpenClawDeploymentWithPreview(n NewDeployment, preview stablePromotionPreviewer) (Deployment, []Job, rollout.PromoteDecision, error) {

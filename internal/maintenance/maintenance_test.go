@@ -475,3 +475,9 @@ func TestObservationPredatesSummary(t *testing.T) {
 		t.Fatal("a later observation is a post-clean reading")
 	}
 }
+
+// BuiltinProtectLine is the space-separated form rendered into PROTECT_NAMES
+// and stored in the script's BUILTIN_PROTECT assignment.
+func BuiltinProtectLine() string {
+	return strings.Join(BuiltinProtect, " ")
+}

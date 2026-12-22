@@ -74,19 +74,6 @@ type OperatorDeviceSyncResult struct {
 	Audited       bool   `json:"-"`
 }
 
-type operatorDeviceSyncSnapshot struct {
-	MachineID               string
-	DisplayName             string
-	LifecycleRevision       int64
-	Retired                 bool
-	JobsEnabled             *bool
-	DeviceSyncV1            *bool
-	LatestCheckinSentAt     *time.Time
-	LatestCheckinReceivedAt *time.Time
-	ActiveJobCount          int64
-	CurrentResourceRevision deploy.Revision
-}
-
 type operatorDeviceSyncReceipt struct {
 	SchemaVersion     string          `json:"schema_version"`
 	MachineID         string          `json:"machine_id"`
@@ -141,20 +128,6 @@ var deviceSyncAction = &fixedDeviceAction{
 		receipt, err := decodeOperatorDeviceSyncReceipt(raw)
 		return receipt.fixed(), err
 	},
-}
-
-func operatorDeviceSyncSpecDigest() string {
-	return deviceSyncAction.specDigest()
-}
-
-func (snapshot operatorDeviceSyncSnapshot) fixed() fixedActionSnapshot {
-	return fixedActionSnapshot{
-		MachineID: snapshot.MachineID, DisplayName: snapshot.DisplayName,
-		LifecycleRevision: snapshot.LifecycleRevision, Retired: snapshot.Retired,
-		JobsEnabled: snapshot.JobsEnabled, Capability: snapshot.DeviceSyncV1,
-		LatestCheckinSentAt: snapshot.LatestCheckinSentAt, LatestCheckinReceivedAt: snapshot.LatestCheckinReceivedAt,
-		ActiveJobCount: snapshot.ActiveJobCount, CurrentResourceRevision: snapshot.CurrentResourceRevision,
-	}
 }
 
 func (impact OperatorDeviceSyncImpact) fixed() fixedActionImpact {
@@ -215,10 +188,6 @@ func (s *Store) PreviewOperatorDeviceSync(machineID string, timeoutSeconds int) 
 		LifecycleRevision: preview.LifecycleRevision, PreviewedAt: preview.PreviewedAt,
 		OperatorDeviceSyncImpact: operatorDeviceSyncPublicImpact(preview.Impact), PreviewDigest: preview.PreviewDigest,
 	}, nil
-}
-
-func operatorDeviceSyncPreviewDigest(snapshot operatorDeviceSyncSnapshot, impact OperatorDeviceSyncImpact) string {
-	return fixedActionPreviewDigest(operatorDeviceSyncVersion, snapshot.fixed(), impact)
 }
 
 func canonicalOperatorDeviceSyncRejectionDetail(code string) (string, bool) {
@@ -290,10 +259,6 @@ func (s *Store) ApplyOperatorDeviceSync(req OperatorDeviceSyncRequest) (Operator
 	out := operatorDeviceSyncResult(operatorDeviceSyncPublicReceipt(result.Receipt))
 	out.Replayed, out.Audited = result.Replayed, result.Audited
 	return out, nil
-}
-
-func operatorDeviceSyncSuccessAuditDetail(receipt operatorDeviceSyncReceipt) string {
-	return deviceSyncAction.successAuditDetail(receipt.fixed())
 }
 
 func operatorDeviceSyncResult(receipt operatorDeviceSyncReceipt) OperatorDeviceSyncResult {
