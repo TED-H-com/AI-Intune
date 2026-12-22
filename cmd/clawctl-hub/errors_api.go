@@ -15,8 +15,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-const errorBatchBytes = 256 * 1024
-
 // The file credential grants only errors:read and is never an operator principal.
 func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 	enabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
@@ -82,7 +80,7 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 		writeErr(w, 403, "FORBIDDEN", "Machine credential does not match target")
 		return
 	}
-	body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, errorBatchBytes))
+	body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, errlog.MaxBatchBytes))
 	if e != nil {
 		writeErr(w, 413, "BATCH_TOO_LARGE", "Batch exceeds 256 KB")
 		return
@@ -92,7 +90,7 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 		writeErr(w, 400, "INVALID_BATCH", "JSON record array required")
 		return
 	}
-	if len(records) > 200 {
+	if len(records) > errlog.MaxBatchRecords {
 		writeErr(w, 413, "BATCH_TOO_LARGE", "Batch exceeds 200 records")
 		return
 	}
@@ -103,24 +101,18 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 			writeErr(w, 403, "FORBIDDEN", "Record machine does not match credential")
 			return
 		}
-		if record.TS.IsZero() || record.Component == "" || record.Code == "" || record.Fingerprint == "" || record.Count < 1 || record.Count > 1000000 || (record.Level != "warn" && record.Level != "error") {
+		if !record.Valid() {
 			writeErr(w, 400, "INVALID_RECORD", "Record requires timestamp, component, code, fingerprint, level and count from 1 to 1000000")
 			return
 		}
-		// Sanitize the entire serialized record, including context keys and metadata.
-		raw, _ := json.Marshal(record)
-		var value any
-		json.Unmarshal(raw, &value)
-		raw, _ = json.Marshal(redactErrorValue(value))
-		redacted := string(raw)
-		var safe errlog.Record
-		if errlog.ContainsSecret(redacted) || json.Unmarshal([]byte(redacted), &safe) != nil {
-			dropped++
-			continue
+		// The Hub does not trust the sender's redaction: it stores its own.
+		safe, ok := record.Sanitized()
+		if ok {
+			safe.MachineID = machine
+			raw, _ := json.Marshal(safe)
+			ok = !errlog.ContainsSecret(string(raw))
 		}
-		safe.MachineID = machine
-		raw, _ = json.Marshal(safe)
-		if errlog.ContainsSecret(string(raw)) {
+		if !ok {
 			dropped++
 			continue
 		}
@@ -133,29 +125,4 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"inserted": inserted, "dropped": dropped})
-}
-
-func redactErrorValue(v any) any {
-	switch x := v.(type) {
-	case string:
-		return errlog.Redact(x)
-	case []any:
-		for i := range x {
-			x[i] = redactErrorValue(x[i])
-		}
-		return x
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, value := range x {
-			// Detect labeled credentials as well as secrets within string values.
-			if errlog.ContainsSecret(k + "=credential") {
-				out["[REDACTED]"] = "[REDACTED]"
-			} else {
-				out[errlog.Redact(k)] = redactErrorValue(value)
-			}
-		}
-		return out
-	default:
-		return v
-	}
 }

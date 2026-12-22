@@ -1,10 +1,12 @@
-// Package errlog defines the shared fleet error record and its text sanitizers.
-// Callers must redact messages and string values in context before persistence.
+// Package errlog defines the fleet error record, the redaction every copy of
+// it goes through before it is written, uploaded or stored, and the limits of
+// one upload.
 package errlog
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -23,6 +25,87 @@ type Record struct {
 	Fingerprint string         `json:"fingerprint"`
 	Count       int            `json:"count"`
 	Context     map[string]any `json:"context"`
+}
+
+// Limits of one upload. The Agent fills a batch up to them and the Hub refuses
+// a batch beyond them.
+const (
+	MaxBatchRecords = 200
+	MaxBatchBytes   = 256 << 10
+	// MaxCount is the most occurrences one record may stand for.
+	MaxCount = 1_000_000
+)
+
+// Valid reports whether r has what the Hub requires of a record before it
+// stores it: a timestamp, a component, a code, a fingerprint, a warn or error
+// level, and a count from 1 to MaxCount.
+func (r Record) Valid() bool {
+	return !r.TS.IsZero() && r.Component != "" && r.Code != "" && r.Fingerprint != "" &&
+		(r.Level == "warn" || r.Level == "error") &&
+		r.Count >= 1 && r.Count <= MaxCount
+}
+
+// Sanitized returns the copy of r that the Agent may upload and the Hub may
+// store. Every string the record serializes to is redacted, nested context
+// included. A context entry whose key names a credential, or is one, loses
+// both key and value. ok is false when the redacted record still shows a
+// secret shape anywhere in its JSON; the caller drops such a record.
+func (r Record) Sanitized() (safe Record, ok bool) {
+	safe, text, err := r.redactedCopy(true)
+	return safe, err == nil && !ContainsSecret(text)
+}
+
+// redactedCopy redacts r through its JSON form, so that redaction reaches
+// exactly the strings that would be written, and returns the decoded copy
+// with the JSON it was decoded from. The copy shares no map with r.
+func (r Record) redactedCopy(hideKeys bool) (Record, string, error) {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return Record{}, "", err
+	}
+	var fields any
+	if err = json.Unmarshal(b, &fields); err != nil {
+		return Record{}, "", err
+	}
+	if b, err = json.Marshal(redactValue(fields, hideKeys)); err != nil {
+		return Record{}, "", err
+	}
+	var copied Record
+	if err = json.Unmarshal(b, &copied); err != nil {
+		return Record{}, "", err
+	}
+	return copied, string(b), nil
+}
+
+// redactValue redacts every string in a decoded JSON value. An object key that
+// names a credential ("password", "api_key") or contains a secret has its
+// value replaced whatever the value looks like: an unlabelled credential has no
+// shape to detect. hideKeys also replaces the key: that is the form that is
+// uploaded and stored. The local file keeps a credential label, so its reader
+// can see which setting was involved.
+func redactValue(v any, hideKeys bool) any {
+	switch x := v.(type) {
+	case string:
+		return Redact(x)
+	case []any:
+		for i := range x {
+			x[i] = redactValue(x[i], hideKeys)
+		}
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			switch {
+			case !ContainsSecret(k + "=value"):
+				out[Redact(k)] = redactValue(val, hideKeys)
+			case hideKeys:
+				out[redacted] = redacted
+			default:
+				out[Redact(k)] = redacted
+			}
+		}
+		return out
+	}
+	return v
 }
 
 const redacted = "[REDACTED]"

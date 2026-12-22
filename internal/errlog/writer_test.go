@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -190,5 +191,48 @@ func TestWriterRestartAfterPartialRecord(t *testing.T) {
 	}
 	if record.Count != 2 || record.Code != "agent.job.failed" {
 		t.Fatalf("restarted writer record: %+v", record)
+	}
+}
+
+// A context key can itself be a secret: an email address, or a credential
+// pasted in as the key. The file carries neither that key nor the value it
+// labelled.
+func TestWriterRedactsContextKeysAndLeavesTheCallersRecordAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "errors.jsonl")
+	w, err := NewWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := map[string]any{
+		"person@example.com": "owner of the failed job",
+		"password":           "bare-secret",
+		"attempt":            float64(3),
+	}
+	if err := w.Write(Record{Component: "intune-agent", Level: "error", Code: "agent.job.failed", Msg: "failed", Context: context}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"person@example.com", "bare-secret"} {
+		if strings.Contains(string(data), secret) {
+			t.Errorf("the file holds %q: %s", secret, data)
+		}
+	}
+	records := readRecords(t, path)
+	if len(records) != 1 {
+		t.Fatalf("records: %+v", records)
+	}
+	want := map[string]any{"[REDACTED]": "[REDACTED]", "password": "[REDACTED]", "attempt": float64(3)}
+	if !reflect.DeepEqual(records[0].Context, want) {
+		t.Errorf("context in the file = %v, want %v", records[0].Context, want)
+	}
+	// Write takes a copy: the caller's map still holds what the caller put there.
+	if context["password"] != "bare-secret" || len(context) != 3 {
+		t.Errorf("Write changed the caller's context: %v", context)
 	}
 }

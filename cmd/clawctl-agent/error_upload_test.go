@@ -62,7 +62,7 @@ func TestErrorUploadBatchingAndRedaction(t *testing.T) {
 					t.Error("incorrect request authentication or path")
 				}
 				b, _ := io.ReadAll(r.Body)
-				if len(b) > errorUploadBytes || errlog.ContainsSecret(string(b)) || bytes.Contains(b, []byte("opaque")) || bytes.Contains(b, []byte("hidden-value")) {
+				if len(b) > errlog.MaxBatchBytes || errlog.ContainsSecret(string(b)) || bytes.Contains(b, []byte("opaque")) || bytes.Contains(b, []byte("hidden-value")) {
 					t.Error("batch size or redaction")
 				}
 				var records []errlog.Record
@@ -130,6 +130,37 @@ func TestErrorUploadSanitizedRecordOnTheWire(t *testing.T) {
 		`"context":{"[REDACTED]":"[REDACTED]","attempt":3,"nested":[{"[REDACTED]":"[REDACTED]","msg":"[REDACTED]"},"plain"],"url":"https://hub.example/v1?[REDACTED]"}}]`
 	if string(body) != want {
 		t.Fatalf("uploaded batch\n got %s\nwant %s", body, want)
+	}
+}
+
+// The Agent applies the Hub's whole-record check before it uploads, so a
+// record the Hub would drop on arrival stays on the machine. The fingerprint
+// in the file takes no part: it is replaced before the record leaves.
+func TestErrorUploadWithholdsWhatTheHubWouldDrop(t *testing.T) {
+	var uploaded []errlog.Record
+	u, path := uploadFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var records []errlog.Record
+		_ = json.NewDecoder(r.Body).Decode(&records)
+		uploaded = append(uploaded, records...)
+		w.WriteHeader(204)
+	})
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	// Reads as a URL with credentials once the record's keys are written in order.
+	spansFields, _ := json.Marshal(errlog.Record{TS: at, Component: "bat-session", Code: "session.failed", Level: "error", Count: 1, Msg: "see https://example.invalid", Version: "a@b"})
+	// Reads as one only in the order the record is sent in, where code is followed by msg.
+	spansSentOrder, _ := json.Marshal(errlog.Record{TS: at, Component: "bat session", Code: "x://y", Level: "error", Count: 1, Msg: "a@b"})
+	// Reads as a labelled credential only together with the field that follows it.
+	oddFingerprint, _ := json.Marshal(errlog.Record{TS: at, Component: "bat-session", Code: "session.failed", Level: "error", Count: 1, Msg: "kept", Fingerprint: "Token:"})
+	writeUpload(t, path, bytes.Join([][]byte{spansFields, spansSentOrder, oddFingerprint, nil}, []byte("\n")))
+	mustUpload(t, u)
+	if len(uploaded) != 1 || uploaded[0].Msg != "kept" || uploaded[0].Fingerprint != errlog.Fingerprint("bat-session", "session.failed", "kept") {
+		t.Fatalf("uploaded %+v, want only the last record, with its own fingerprint", uploaded)
+	}
+	// Every line is behind the cursor: a withheld record is not offered again.
+	uploaded = nil
+	mustUpload(t, u)
+	if len(uploaded) != 0 {
+		t.Fatalf("second pass uploaded %+v", uploaded)
 	}
 }
 
@@ -235,7 +266,7 @@ func TestErrorUploadOversizeAndInvalidLines(t *testing.T) {
 		total += len(records)
 		w.WriteHeader(204)
 	})
-	source := append([]byte(strings.Repeat("x", errorUploadBytes*2)+"\ninvalid\n{}\n"), uploadRecord(0, "valid")...)
+	source := append([]byte(strings.Repeat("x", errlog.MaxBatchBytes*2)+"\ninvalid\n{}\n"), uploadRecord(0, "valid")...)
 	writeUpload(t, path, source)
 	mustUpload(t, u)
 	mustUpload(t, u)

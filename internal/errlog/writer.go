@@ -69,19 +69,8 @@ func NewWriter(path string) (*Writer, error) {
 // Write copies and redacts the entire JSON representation, including nested
 // context and metadata, before retaining it. Fingerprints are always recomputed.
 func (w *Writer) Write(r Record) error {
-	b, err := json.Marshal(r)
+	r, _, err := r.redactedCopy(false)
 	if err != nil {
-		return err
-	}
-	var fields any
-	if err = json.Unmarshal(b, &fields); err != nil {
-		return err
-	}
-	b, err = json.Marshal(redactValue(fields))
-	if err != nil {
-		return err
-	}
-	if err = json.Unmarshal(b, &r); err != nil {
 		return err
 	}
 	r.Fingerprint = Fingerprint(r.Component, r.Code, r.Msg)
@@ -111,29 +100,6 @@ func (w *Writer) Write(r Record) error {
 		}
 	})
 	return nil
-}
-
-func redactValue(v any) any {
-	switch x := v.(type) {
-	case string:
-		return Redact(x)
-	case []any:
-		for i := range x {
-			x[i] = redactValue(x[i])
-		}
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, val := range x {
-			// Sensitive context keys must also cover unlabelled credential values.
-			if ContainsSecret(k + "=value") {
-				out[Redact(k)] = redacted
-			} else {
-				out[Redact(k)] = redactValue(val)
-			}
-		}
-		return out
-	}
-	return v
 }
 
 func (w *Writer) flush(key string) error {
