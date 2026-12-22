@@ -105,6 +105,34 @@ func TestErrorUploadBatchingAndRedaction(t *testing.T) {
 	}
 }
 
+// One record with a labeled credential, a secret inside a string, a secret in a
+// query string and nested values, as the Hub receives it from the uploader.
+func TestErrorUploadSanitizedRecordOnTheWire(t *testing.T) {
+	var body []byte
+	u, path := uploadFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.WriteHeader(204)
+	})
+	record, _ := json.Marshal(errlog.Record{
+		TS: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Component: "bat-session", Code: "session.failed", Level: "error", Count: 2,
+		Msg: "upload failed token=abc123secret for /home/example-user/x",
+		Context: map[string]any{
+			"password": "opaque",
+			"attempt":  3,
+			"url":      "https://hub.example/v1?token=zzz999",
+			"nested":   []any{map[string]any{"msg": "Bearer hidden-value", "api_key": "k"}, "plain"},
+		},
+	})
+	writeUpload(t, path, append(record, '\n'))
+	mustUpload(t, u)
+	want := `[{"ts":"2026-12-01T00:00:00Z","machine_id":"machine","component":"bat-session","version":"","level":"error","code":"session.failed",` +
+		`"msg":"upload failed [REDACTED] for /home/example-user/x","fingerprint":"72583dd6b3d0c4dc","count":2,` +
+		`"context":{"[REDACTED]":"[REDACTED]","attempt":3,"nested":[{"[REDACTED]":"[REDACTED]","msg":"[REDACTED]"},"plain"],"url":"https://hub.example/v1?[REDACTED]"}}]`
+	if string(body) != want {
+		t.Fatalf("uploaded batch\n got %s\nwant %s", body, want)
+	}
+}
+
 func TestErrorUploadRotationTruncationAndPartialLine(t *testing.T) {
 	var messages []string
 	u, path := uploadFixture(t, func(w http.ResponseWriter, r *http.Request) {

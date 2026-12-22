@@ -92,6 +92,47 @@ func TestErrorAPI(t *testing.T) {
 	}
 }
 
+// The same record the Agent's uploader test sends, read back from the Hub: the
+// two ends agree on what a sanitized record is.
+func TestErrorIngestStoresTheSanitizedRecord(t *testing.T) {
+	t.Setenv("ERROR_INGEST_ENABLED", "true")
+	file := filepath.Join(t.TempDir(), "read-token")
+	if err := os.WriteFile(file, []byte("read-credential\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ERROR_READ_TOKEN_FILE", file)
+	mux, st := emptyMetricsFixture(t)
+	defer st.Close()
+	m := enrollViaHTTP(t, mux, st, "error-machine")
+	call := func(method, path, token string, body []byte) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	raw, _ := json.Marshal([]errlog.Record{{
+		TS: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Component: "bat-session", Code: "session.failed", Level: "error", Count: 2,
+		Msg: "upload failed token=abc123secret for /home/example-user/x", Fingerprint: "0123456789abcdef",
+		Context: map[string]any{
+			"password": "opaque",
+			"attempt":  3,
+			"url":      "https://hub.example/v1?token=zzz999",
+			"nested":   []any{map[string]any{"msg": "Bearer hidden-value", "api_key": "k"}, "plain"},
+		},
+	}})
+	if w := call("POST", "/api/v1/machines/"+m.id+"/errors", m.token, raw); w.Code != 200 || !strings.Contains(w.Body.String(), `"inserted":1`) {
+		t.Fatalf("ingest: %d %s", w.Code, w.Body)
+	}
+	w := call("GET", "/api/v1/errors", "read-credential", nil)
+	want := `[{"ts":"2026-12-01T00:00:00Z","machine_id":"` + m.id + `","component":"bat-session","version":"","level":"error","code":"session.failed",` +
+		`"msg":"upload failed [REDACTED] for /home/example-user/x","fingerprint":"0123456789abcdef","count":2,` +
+		`"context":{"[REDACTED]":"[REDACTED]","attempt":3,"nested":[{"[REDACTED]":"[REDACTED]","msg":"[REDACTED]"},"plain"],"url":"https://hub.example/v1?[REDACTED]"}}]`
+	if got := strings.TrimSpace(w.Body.String()); w.Code != 200 || got != want {
+		t.Fatalf("stored record: %d\n got %s\nwant %s", w.Code, got, want)
+	}
+}
+
 func TestErrorFlagOff(t *testing.T) {
 	t.Setenv("ERROR_INGEST_ENABLED", "")
 	mux, st := emptyMetricsFixture(t)
