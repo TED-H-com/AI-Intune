@@ -29,7 +29,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 	if !s.scheduleAllowed(w, r, false) {
 		return
 	}
-	list, err := s.scheduleMachines()
+	roster, err := s.operator.Roster()
 	if err != nil {
 		s.scheduleError(w, r, err)
 		return
@@ -43,7 +43,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 		s.scheduleError(w, r, err)
 		return
 	}
-	for _, m := range list.Items {
+	for _, m := range roster {
 		if m.RetiredAt == nil && s.store.MachineExecutionAllowed(m.MachineID) == nil {
 			v.Targets = append(v.Targets, scheduleMachine{ID: m.MachineID, Name: m.DisplayName, Selected: r.URL.Query().Get("target") == m.MachineID})
 		}

@@ -182,9 +182,9 @@ func (s *Server) scheduleRow(v store.Schedule, names map[string]string) (schedul
 	return row, nil
 }
 func (s *Server) scheduleNames() (map[string]string, error) {
-	list, err := s.scheduleMachines()
+	roster, err := s.operator.Roster()
 	names := map[string]string{}
-	for _, m := range list.Items {
+	for _, m := range roster {
 		names[m.MachineID] = m.DisplayName
 	}
 	return names, err
@@ -216,11 +216,11 @@ func (s *Server) schedules(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) scheduleEditView(req store.ScheduleRequest) (*schedulePage, error) {
 	v := &schedulePage{Edit: req}
-	list, err := s.scheduleMachines()
+	roster, err := s.operator.Roster()
 	if err != nil {
 		return nil, err
 	}
-	for _, m := range list.Items {
+	for _, m := range roster {
 		if m.RetiredAt != nil || s.store.MachineExecutionAllowed(m.MachineID) != nil {
 			continue
 		}
@@ -543,23 +543,6 @@ func (s *Server) scheduleRunNow(w http.ResponseWriter, r *http.Request) {
 // SetScheduleAdmission installs the same principal rate limiter used by JSON.
 func (s *Server) SetScheduleAdmission(admit func(http.ResponseWriter, *http.Request) bool) {
 	s.scheduleAdmission = admit
-}
-
-func (s *Server) scheduleMachines() (operator.MachineListResult, error) {
-	request := operator.MachineListRequest{Limit: operator.MaxMachineReadLimit}
-	all := operator.MachineListResult{}
-	now := time.Now().UTC()
-	for {
-		result, err := s.operator.ListMachinesPage(request, now)
-		if err != nil {
-			return all, err
-		}
-		all.Items = append(all.Items, result.Items...)
-		if result.NextCursor == nil {
-			return all, nil
-		}
-		request.Cursor = *result.NextCursor
-	}
 }
 
 func (s *Server) scheduleReauthenticate(w http.ResponseWriter, r *http.Request) bool {
