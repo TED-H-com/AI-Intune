@@ -1481,7 +1481,8 @@ SELECT verification_results.rule_id,verification_results.command,
 				suffix := "/.local/share/clawctl/node-runtime/releases/" + spec.Version + nodeRel + " --version"
 				if nodeRuntimeEvidenceLocationOK(spec.TargetOS, command, "/") &&
 					strings.HasSuffix(command, suffix) &&
-					!strings.ContainsAny(command, "\r\n") && strings.TrimSpace(stdout) == "v"+spec.Version {
+					!strings.ContainsAny(command, "\r\n") &&
+					agentadapter.VersionOutputReports(agentadapter.ExecutorKindNodeRuntime, stdout, spec.Version) {
 					pair.nodePath = strings.TrimSuffix(command, " --version")
 					pair.node = true
 				}
@@ -1621,10 +1622,9 @@ SELECT verification_results.rule_id,verification_results.command,
 				}
 			case prefix + "-version":
 				suffix := "/.local/share/clawctl/claude-code/releases/" + spec.Version + binary + " --version"
-				fields := strings.Fields(strings.TrimSpace(stdout))
 				if nodeRuntimeEvidenceLocationOK(spec.TargetOS, command, "/") &&
 					strings.HasSuffix(command, suffix) && !strings.ContainsAny(command, "\r\n") &&
-					len(fields) > 0 && fields[0] == spec.Version {
+					agentadapter.VersionOutputReports(agentadapter.ExecutorKindClaudeCode, stdout, spec.Version) {
 					pair.binaryPath = strings.TrimSuffix(command, " --version")
 					pair.version = true
 				}
@@ -1729,7 +1729,7 @@ SELECT verification_results.rule_id,verification_results.command,
 				suffix := "/.local/share/clawctl/codex/releases/" + spec.Version + binary + " --version"
 				if nodeRuntimeEvidenceLocationOK(spec.TargetOS, command, "/") &&
 					strings.HasSuffix(command, suffix) && !strings.ContainsAny(command, "\r\n") &&
-					codexMeasuredVersionMatches(stdout, spec.Version) {
+					agentadapter.VersionOutputReports(agentadapter.ExecutorKindCodex, stdout, spec.Version) {
 					pair.binaryPath = strings.TrimSuffix(command, " --version")
 					pair.version = true
 				}
@@ -1746,18 +1746,6 @@ SELECT verification_results.rule_id,verification_results.command,
 		}
 	}
 	return true, false, nil
-}
-
-func codexMeasuredVersionMatches(stdout, version string) bool {
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		return len(fields) > 0 && fields[len(fields)-1] == version
-	}
-	return false
 }
 
 func (s *Store) grokMeasuredEvidenceReady(jobID string) (required, ready bool, err error) {
@@ -1846,7 +1834,7 @@ SELECT verification_results.rule_id,verification_results.command,
 				suffix := "/.local/share/clawctl/grok/releases/" + spec.Version + binary + " --version"
 				if nodeRuntimeEvidenceLocationOK(spec.TargetOS, command, "/") &&
 					strings.HasSuffix(command, suffix) && !strings.ContainsAny(command, "\r\n") &&
-					grokMeasuredVersionMatches(stdout, spec.Version) {
+					agentadapter.VersionOutputReports(agentadapter.ExecutorKindGrok, stdout, spec.Version) {
 					pair.binaryPath = strings.TrimSuffix(command, " --version")
 					pair.version = true
 				}
@@ -1863,17 +1851,6 @@ SELECT verification_results.rule_id,verification_results.command,
 		}
 	}
 	return true, false, nil
-}
-
-func antigravityMeasuredVersionMatches(stdout, version string) bool {
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		return line == version
-	}
-	return false
 }
 
 func (s *Store) antigravityMeasuredEvidenceReady(jobID string) (required, ready bool, err error) {
@@ -1962,7 +1939,7 @@ SELECT verification_results.rule_id,verification_results.command,
 				suffix := "/.local/share/clawctl/antigravity/releases/" + spec.Version + binary + " --version"
 				if nodeRuntimeEvidenceLocationOK(spec.TargetOS, command, "/") &&
 					strings.HasSuffix(command, suffix) && !strings.ContainsAny(command, "\r\n") &&
-					antigravityMeasuredVersionMatches(stdout, spec.Version) {
+					agentadapter.VersionOutputReports(agentadapter.ExecutorKindAntigravity, stdout, spec.Version) {
 					pair.binaryPath = strings.TrimSuffix(command, " --version")
 					pair.version = true
 				}
@@ -2091,18 +2068,6 @@ func batServerEvidenceRelease(path, version string) bool {
 	return strings.HasPrefix(path, "/") && strings.HasSuffix(path, suffix) &&
 		!strings.Contains(path, "..") && !strings.ContainsAny(path, "\r\n") &&
 		strings.Count(path, suffix) == 1
-}
-
-func grokMeasuredVersionMatches(stdout, version string) bool {
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		return len(fields) >= 2 && fields[0] == "grok" && fields[1] == version
-	}
-	return false
 }
 
 func validMeasuredNodeRuntimeVersion(value string) bool {

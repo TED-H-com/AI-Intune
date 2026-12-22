@@ -1535,22 +1535,6 @@ func recordBATServerEvidence(t *testing.T, s *Store, jobID, machine, token, vers
 	}
 }
 
-func TestGrokMeasuredVersionUsesCommandThenExactVersion(t *testing.T) {
-	const version = "1.0.40"
-	if !grokMeasuredVersionMatches("\n\ngrok 1.0.40 (eb1a2256660d) [stable]\n", version) {
-		t.Fatal("official version line was not accepted")
-	}
-	if grokMeasuredVersionMatches("1.0.40 grok\n", version) {
-		t.Fatal("accepted a line that does not start with grok")
-	}
-	if grokMeasuredVersionMatches("grokx 1.0.40\n", version) {
-		t.Fatal("accepted a command that is not grok")
-	}
-	if grokMeasuredVersionMatches("grok 1.0.41 (eb1a2256660d) [stable]\n", version) {
-		t.Fatal("accepted a different version")
-	}
-}
-
 func TestMeasuredEvidenceCheckersClaimEveryDeclaredKind(t *testing.T) {
 	s := newDeployTestStore(t)
 	registerDeployMachine(t, s, "measured-registry")

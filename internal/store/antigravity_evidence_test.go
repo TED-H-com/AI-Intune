@@ -31,11 +31,18 @@ func TestAntigravityMeasuredEvidenceRequiresBothRulesFromOneRelease(t *testing.T
 		t.Fatalf("measured state=%q err=%v", state, err)
 	}
 
-	t.Run("wrong version text", func(t *testing.T) {
-		assertAntigravityEvidenceNotReady(t, "agy-version", spec, func(release, binary string) (string, string) {
-			return "sha256:" + hash + "\n", "agy " + version + "\n"
+	// Antigravity prints the version and nothing else. A line that another
+	// tool's rule would accept is not evidence of this install.
+	for name, line := range map[string]string{
+		"a word before the version": "agy " + version,
+		"a word after the version":  version + " beta",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertAntigravityEvidenceNotReady(t, "agy-version", spec, func(release, binary string) (string, string) {
+				return "sha256:" + hash + "\n", line + "\n"
+			})
 		})
-	})
+	}
 	t.Run("wrong marker", func(t *testing.T) {
 		assertAntigravityEvidenceNotReady(t, "agy-marker", spec, func(release, binary string) (string, string) {
 			return "sha256:" + strings.Repeat("f", 64) + "\n", version + "\n"

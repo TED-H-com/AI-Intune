@@ -400,7 +400,7 @@ func verifyNodeRuntimeRelease(ctx context.Context, d execDeps, release, version,
 		return append(results, *nodeRuntimeFailure(d, rulePrefix+"-npm", nodeLogical+" "+npmLogical+" --version", err))
 	}
 	stdout, stderr, err := d.run(ctx, nodePath, "--version")
-	nodePassed := err == nil && strings.TrimSpace(stdout) == "v"+version
+	nodePassed := err == nil && agentadapter.VersionOutputReports(agentadapter.ExecutorKindNodeRuntime, stdout, version)
 	if err == nil && !nodePassed {
 		err = fmt.Errorf("Node version=%q; want %q", strings.TrimSpace(stdout), "v"+version)
 	}

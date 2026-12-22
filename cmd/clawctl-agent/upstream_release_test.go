@@ -29,18 +29,9 @@ func TestAgentAcceptsWatchedUpstreamReleases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accepts := map[string]func(stdout, version string) bool{
-		agentadapter.ExecutorKindClaudeCode: claudeCodeVersionMatches,
-		agentadapter.ExecutorKindCodex:      codexVersionMatches,
-		agentadapter.ExecutorKindGrok:       grokVersionMatches,
-	}
 	path := bin + string(os.PathListSeparator) + os.Getenv("PATH")
 	for _, pin := range pins {
 		t.Run(pin.Tool, func(t *testing.T) {
-			accept, ok := accepts[pin.PackageID]
-			if !ok {
-				t.Fatalf("no install version check for package %s", pin.PackageID)
-			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, filepath.Join(bin, pin.Tool), "--version")
@@ -52,9 +43,9 @@ func TestAgentAcceptsWatchedUpstreamReleases(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s --version: %v", pin.Tool, err)
 			}
-			if !accept(string(out), pin.Version) {
-				t.Fatalf("an install of %s %s would fail: the Agent does not read %q as that version",
-					pin.NPMPackage, pin.Version, strings.TrimSpace(string(out)))
+			if !agentadapter.VersionOutputReports(pin.PackageID, string(out), pin.Version) {
+				t.Fatalf("an install of %s %s would fail: the %s rule does not read %q as that version",
+					pin.NPMPackage, pin.Version, pin.PackageID, strings.TrimSpace(string(out)))
 			}
 		})
 	}

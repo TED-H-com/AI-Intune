@@ -254,22 +254,6 @@ func TestGrokExecutorLayoutMatchesArtifactContract(t *testing.T) {
 	}
 }
 
-func TestGrokVersionUsesCommandThenExactVersion(t *testing.T) {
-	const version = "1.0.40"
-	if !grokVersionMatches("\n\ngrok 1.0.40 (eb1a2256660d) [stable]\n", version) {
-		t.Fatal("official version line was not accepted")
-	}
-	if grokVersionMatches("1.0.40 grok\n", version) {
-		t.Fatal("accepted a line that does not start with grok")
-	}
-	if grokVersionMatches("grokx 1.0.40\n", version) {
-		t.Fatal("accepted a command that is not grok")
-	}
-	if grokVersionMatches("grok 1.0.41 (eb1a2256660d) [stable]\n", version) {
-		t.Fatal("accepted a different version")
-	}
-}
-
 func grokTestRun(t *testing.T, targetOS, targetArch string, identity, served []byte, declaredSize int64) (grokExecutor, model.JobResponse, *int) {
 	t.Helper()
 	downloads := 0
