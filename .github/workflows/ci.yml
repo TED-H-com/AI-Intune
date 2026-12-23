@@ -155,6 +155,14 @@ jobs:
           bash ops/docker/test-agent-bootstrap-image.sh "$RUNNER_TEMP/bootstrap-share/$version"
           bash ops/docker/test-agent-bootstrap-image.sh "$RUNNER_TEMP/bootstrap-seed/$version"
           docker image inspect -f '{{.Size}}' clawctl-hub:ci
+      - name: Litestream in the Hub Fly image lets Hub write while it copies the database
+        run: |
+          set -euo pipefail
+          shellcheck ops/docker/test-litestream-write-lock.sh
+          container=$(docker create clawctl-hub:ci)
+          trap 'docker rm -v "$container"' EXIT
+          docker cp "$container:/usr/local/bin/litestream" "$RUNNER_TEMP/litestream"
+          bash ops/docker/test-litestream-write-lock.sh "$RUNNER_TEMP/litestream"
 
   macos-installer:
     runs-on: macos-latest

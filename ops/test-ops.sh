@@ -3180,6 +3180,44 @@ run bash "$ROOT/ops/docker/test-image-pins.sh" "$TMP/pins"
 expect 'test-image-pins.sh names a tag without a digest and a pinned :latest' 1 \
 	has_both 'ops/docker/Dockerfile:3: busybox:1.38.0 is not pinned' 'compose.yml:3: cloudflare/cloudflared:latest@sha256:'
 
+# A stand-in for Litestream: its first copy of the database is a .tmp file that
+# becomes the first L0 file after LSLOCK_COPY seconds. LSLOCK_HOLD=1 holds the
+# write lock for that time, as Litestream 0.5.20 and 0.5.21 do.
+mkdir -p "$TMP/lslock"
+cat >"$TMP/lslock/litestream" <<'EOF'
+#!/usr/bin/env python3
+import os, pathlib, re, sqlite3, sys, time
+if sys.argv[1:] == ["version"]:
+    print("v0.0.0-stand-in")
+    sys.exit(0)
+config = pathlib.Path(sys.argv[sys.argv.index("-config") + 1]).read_text()
+db = pathlib.Path(re.search(r"path: (\S+)", config).group(1))
+time.sleep(0.3)
+con = sqlite3.connect(db, timeout=5, isolation_level=None)
+if os.environ.get("LSLOCK_HOLD") == "1":
+    con.execute("BEGIN IMMEDIATE")
+ltx = db.parent / (".%s-litestream" % db.name) / "ltx" / "0"
+ltx.mkdir(parents=True)
+first = ltx / "0000000000000001-0000000000000001.ltx"
+partial = ltx / (first.name + ".tmp")
+partial.write_bytes(b"copy")
+time.sleep(float(os.environ.get("LSLOCK_COPY", "1.5")))
+partial.rename(first)
+if con.in_transaction:
+    con.execute("ROLLBACK")
+time.sleep(600)
+EOF
+chmod 0755 "$TMP/lslock/litestream"
+run env TMPDIR="$TMP" bash "$ROOT/ops/docker/test-litestream-write-lock.sh" "$TMP/lslock/litestream" 8
+expect 'test-litestream-write-lock.sh passes a Litestream that lets the writer commit during the copy' 0 \
+	has 'ok - Litestream let the writer commit while it copied the database'
+run env TMPDIR="$TMP" LSLOCK_HOLD=1 bash "$ROOT/ops/docker/test-litestream-write-lock.sh" "$TMP/lslock/litestream" 8
+expect 'test-litestream-write-lock.sh fails a Litestream that holds the write lock for the copy' 1 \
+	has 'FAIL: the writer could not commit for'
+run env TMPDIR="$TMP" LSLOCK_HOLD=1 LSLOCK_COPY=0.2 bash "$ROOT/ops/docker/test-litestream-write-lock.sh" "$TMP/lslock/litestream" 8
+expect 'test-litestream-write-lock.sh fails a copy too short to tell a held lock' 1 \
+	has 'give more MiB so a held lock can be seen'
+
 if bash "$ROOT/ops/test-fly.sh"; then
 	passed=$((passed + 1))
 else

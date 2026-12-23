@@ -24,6 +24,11 @@ updates:
     groups:
       docker-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # 0.5.20 and 0.5.21 hold SQLite's write lock while they copy the whole
+      # database (ops/docker/test-litestream-write-lock.sh fails on them).
+      - dependency-name: litestream/litestream
+        versions: [">= 0.5.20"]
   - package-ecosystem: docker-compose
     directory: /ops/docker
     schedule:
