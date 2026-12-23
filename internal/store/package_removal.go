@@ -461,14 +461,6 @@ const HermesRemovalSentence = "AI-Intune stops Hermes Agent, takes it out of sys
 const BATServerRemovalSentence = "AI-Intune stops BAT Server, takes its service out of systemd and deletes its folder, " +
 	"including the access token and data AI-Intune made there. A bat-server.service of your own stays."
 
-// PackageRemovalStopsService says whether removing the package also stops
-// and disables a service AI-Intune set up for it (BAT Server's user unit,
-// the installer's openclaw-gateway.service and clawctl-hermes.service).
-func PackageRemovalStopsService(packageID string) bool {
-	return packageID == agentadapter.ExecutorKindBATServer || packageID == agentadapter.ExecutorKindOpenClaw ||
-		packageID == agentadapter.ExecutorKindHermes
-}
-
 // installedElsewhere says whether the tool observation found a copy of the
 // package that is not AI-Intune's, and where. A copy reached by name is
 // judged by where its name resolves; a copy seen only as a running process

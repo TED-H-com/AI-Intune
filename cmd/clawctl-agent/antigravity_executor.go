@@ -568,7 +568,7 @@ func verifyAntigravityRelease(ctx context.Context, d execDeps, release, version,
 		run = runAntigravityVersion
 	}
 	stdout, stderr, err := run(ctx, binaryPath)
-	passed := err == nil && antigravityVersionMatches(stdout, version)
+	passed := err == nil && agentadapter.VersionOutputReports(agentadapter.ExecutorKindAntigravity, stdout, version)
 	if err == nil && !passed {
 		err = fmt.Errorf("Antigravity version=%q; want %q", strings.TrimSpace(stdout), version)
 	}
@@ -605,17 +605,6 @@ func antigravityCommandRelative(targetOS string) (string, bool) {
 	default:
 		return "", false
 	}
-}
-
-func antigravityVersionMatches(stdout, version string) bool {
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		return line == version
-	}
-	return false
 }
 
 func validAntigravitySHA512Hex(value string) bool {

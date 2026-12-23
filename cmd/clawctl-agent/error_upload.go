@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	errorUploadBytes         = 256 << 10
 	errorUploadSourceBytes   = 4 << 20
 	errorUploadSourceBatches = 10
 )
@@ -233,7 +232,7 @@ func (u *errorUploader) uploadFile(ctx context.Context, f *os.File, key string, 
 	input := &io.LimitedReader{R: f, N: *remaining}
 	defer func() { *remaining = input.N }()
 	reader := bufio.NewReaderSize(input, 32<<10)
-	batch := make([]json.RawMessage, 0, 200)
+	batch := make([]json.RawMessage, 0, errlog.MaxBatchRecords)
 	size := 2
 	offset := cursor.Offset
 	flush := func() error {
@@ -274,7 +273,7 @@ func (u *errorUploader) uploadFile(ctx context.Context, f *os.File, key string, 
 		fragment, err := reader.ReadSlice('\n')
 		consumed += int64(len(fragment))
 		if !oversized {
-			if len(line)+len(fragment) > errorUploadBytes {
+			if len(line)+len(fragment) > errlog.MaxBatchBytes {
 				oversized = true
 				line = nil
 			} else {
@@ -304,17 +303,14 @@ func (u *errorUploader) uploadFile(ctx context.Context, f *os.File, key string, 
 				record.Count = 1
 			}
 			record.MachineID = u.cfg.MachineID
-			b, _ := json.Marshal(record)
-			var value any
-			_ = json.Unmarshal(b, &value)
-			raw, _ = json.Marshal(redactUploadValue(value))
-			record = errlog.Record{}
-			if json.Unmarshal(raw, &record) != nil || record.TS.IsZero() || record.Component == "" || record.Code == "" || record.Count < 1 || record.Count > 1000000 || (record.Level != "warn" && record.Level != "error") {
-				raw = nil
-			} else {
-				record.Fingerprint = errlog.Fingerprint(record.Component, record.Code, record.Msg)
-				raw, _ = json.Marshal(record)
-				if errlog.ContainsSecret(string(raw)) || len(raw)+2 > errorUploadBytes {
+			// The file's fingerprint is not uploaded, so it takes no part in the
+			// check. What leaves is the fingerprint of the redacted text.
+			record.Fingerprint = ""
+			safe, ok := record.Sanitized()
+			safe.Fingerprint = errlog.Fingerprint(safe.Component, safe.Code, safe.Msg)
+			if ok && safe.Valid() {
+				raw, _ = json.Marshal(safe)
+				if errlog.ContainsSecret(string(raw)) || len(raw)+2 > errlog.MaxBatchBytes {
 					raw = nil
 				}
 			}
@@ -323,7 +319,7 @@ func (u *errorUploader) uploadFile(ctx context.Context, f *os.File, key string, 
 		if len(batch) > 0 {
 			extra++
 		}
-		if len(raw) > 0 && (len(batch) == 200 || size+extra > errorUploadBytes) {
+		if len(raw) > 0 && (len(batch) == errlog.MaxBatchRecords || size+extra > errlog.MaxBatchBytes) {
 			if err := flush(); err != nil {
 				return err
 			}
@@ -344,26 +340,4 @@ func (u *errorUploader) uploadFile(ctx context.Context, f *os.File, key string, 
 		line = nil
 		oversized = false
 	}
-}
-
-func redactUploadValue(value any) any {
-	switch v := value.(type) {
-	case string:
-		return errlog.Redact(v)
-	case []any:
-		for i := range v {
-			v[i] = redactUploadValue(v[i])
-		}
-	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, x := range v {
-			if errlog.ContainsSecret(k + "=credential") {
-				out["[REDACTED]"] = "[REDACTED]"
-			} else {
-				out[errlog.Redact(k)] = redactUploadValue(x)
-			}
-		}
-		return out
-	}
-	return value
 }

@@ -354,7 +354,6 @@ func buildMachineIndexPage(request operator.MachineListRequest, result operator.
 		HeadingID: machineLifecycleHeadingIDs[lifecycle], Groups: machineIndexGroups(result.Items),
 		Lifecycle: string(lifecycle),
 		Reporting: string(request.Reporting), Channel: string(request.Channel), Limit: request.Limit,
-		NavItem: "nav.all_devices",
 	}
 	view.AssignedUsers = map[string]assignedUserCell{}
 	view.AttentionReasons = map[string][]localizedText{}

@@ -173,6 +173,7 @@ expect 'plan changes nothing' test "$before" = "$after"
 rm "$TMP/first/claude" "$TMP/bin/claude" "$TMP/bin/codex" "$TMP/bin/node"
 mkdir -p "$HOME/.grok/bin"
 cp "$TMP/bin/cli" "$HOME/.grok/bin/grok"
+# shellcheck disable=SC2317 # The installer calls this exported function.
 command() {
     # These tools are deliberately absent in this fixture, regardless of host CLIs.
     if [ "${1:-}" = -v ]; then
@@ -181,11 +182,18 @@ command() {
     builtin command "$@"
 }
 export -f command
+# shellcheck disable=SC2016 # The hint must preserve the command substitution.
+claude_step='set -euo pipefail; export NEEDRESTART_MODE=l; npm install -g --ignore-scripts=true -- @anthropic-ai/claude-code; npm rebuild -g --ignore-scripts=false --allow-scripts=@anthropic-ai/claude-code "$(npm root -g)/@anthropic-ai/claude-code"'
+codex_step='set -euo pipefail; export NEEDRESTART_MODE=l; npm install -g @openai/codex'
+run "$AREA/install-ai-clis.sh" --plan
+expect 'plan missing CLIs' status 0
+expect 'plan disables install scripts and rebuilds the Claude Code directory' grep -Fxq "plan root: $claude_step" <<< "$output"
+expect 'plan keeps Codex install separate' grep -Fxq "plan root: $codex_step" <<< "$output"
 run "$AREA/install-ai-clis.sh" --apply
 unset -f command
 expect 'nonroot install apply' status 0
 printf '%s\n' "$output" > "$TMP/install.out"
-run python3 - "$TMP/install.out" <<'PY'
+run python3 - "$TMP/install.out" "$claude_step" "$codex_step" <<'PY'
 import sys,shlex
 lines=open(sys.argv[1]).read().splitlines()
 hints=[x for x in lines if x.startswith('sudo')]
@@ -194,10 +202,13 @@ for x in hints:
  assert x.startswith("sudo bash -c '") and x.endswith("'")
  assert len(shlex.split(x))==4
 assert all('apt upgrade' not in x for x in hints)
+assert [shlex.split(x)[3] for x in hints if 'npm install' in x]==sys.argv[2:]
+assert [x for x in hints if 'npm rebuild' in x]==["sudo bash -c '"+sys.argv[2]+"'"]
 PY
 expect 'all root hints single-line quoted commands' status 0
 expect 'wrapper installed executable' test -x "$HOME/.local/bin/claude-automation"
 expect 'grok symlink installed' test -L "$HOME/.local/bin/grok"
+# shellcheck disable=SC2016 # The child shell expands HOME.
 expect 'bashrc backed up' bash -c 'compgen -G "$HOME/.bashrc.bak-*" >/dev/null'
 run "$AREA/install-ai-clis.sh" --apply --only claude
 expect 'second apply' status 0
@@ -210,6 +221,7 @@ set -euo pipefail
 bash -c "$6"
 STUB
 chmod +x "$TMP/bin/ssh-stub"
+# shellcheck disable=SC2016 # The remote script prints its first argument.
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$1"\n' > "$TMP/remote.sh"
 run "$ROOT/ops/fleet/fleet-run.sh" --host host-a --out "$TMP/reports" --ssh "$TMP/bin/ssh-stub" -- "$TMP/remote.sh" 'space and quote '\'' literal'
 expect 'fleet run stub and quoted arguments' status 0
@@ -220,6 +232,7 @@ expect 'fleet hosts file comments' status 0
 cp "$TMP/check.json" "$TMP/reports/host-a.out"
 run "$ROOT/ops/fleet/fleet-report.sh" "$TMP/reports"
 expect 'fleet report exit' status 0
+# shellcheck disable=SC2016 # The child shell receives the report as $1.
 expect 'fleet report table' bash -c '[[ $1 == *"| host-a |"* && $1 == *"| host-b | unknown"* ]]' _ "$output"
 printf '#!/usr/bin/env bash\nexit 7\n' > "$TMP/failure.sh"
 run "$ROOT/ops/fleet/fleet-run.sh" --hosts "$TMP/hosts" --out "$TMP/failures" --ssh "$TMP/bin/ssh-stub" -- "$TMP/failure.sh"

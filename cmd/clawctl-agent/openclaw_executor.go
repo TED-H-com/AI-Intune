@@ -10,13 +10,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
@@ -65,6 +65,12 @@ type execDeps struct {
 	token              string
 	now                func() time.Time
 	sleep              func(context.Context, time.Duration) error
+	// httpDownload sends an artifact request without a whole-request limit.
+	// A nil value uses the injected httpGet.
+	httpDownload execHTTPGetFunc
+	// downloadStall bounds one wait for response headers or the next body
+	// bytes. Zero means artifactDownloadStallTimeout.
+	downloadStall time.Duration
 	// healthWait bounds one wait for the gateway to answer on /health;
 	// zero means openClawHealthWait.
 	healthWait time.Duration
@@ -138,18 +144,14 @@ func defaultOpenClawExecutor(hubURL, token string) openclawExecutor {
 	}
 	d.dbDir = func() (string, string, bool) { return probe.OpenClawDBDir(home) }
 	d.httpGet = func(ctx context.Context, rawURL string) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		req, err := d.hubGetRequest(ctx, rawURL)
 		if err != nil {
 			return nil, err
-		}
-		// ⚠ token 只送回 Hub；把 agent bearer 帶到 localhost health 會把控制面
-		// 憑證交給被升級的程式，這跟單純探活是兩回事。
-		if d.token != "" && strings.HasPrefix(rawURL, d.hubURL+"/") {
-			req.Header.Set("Authorization", "Bearer "+agentBearer(d.token))
 		}
 		resp, err := httpClient.Do(req)
 		return resp, redactProxyError(err)
 	}
+	d.httpDownload = artifactHTTPGet(d)
 	return openclawExecutor{deps: d}
 }
 
@@ -433,20 +435,20 @@ func (e openclawExecutor) withDefaults() execDeps {
 	if d.runEnv == nil {
 		d.runEnv = runExecutorCommandEnv
 	}
+	d.hubURL = strings.TrimRight(d.hubURL, "/")
 	if d.httpGet == nil {
 		d.httpGet = func(ctx context.Context, rawURL string) (*http.Response, error) {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+			req, err := d.hubGetRequest(ctx, rawURL)
 			if err != nil {
 				return nil, err
-			}
-			if d.token != "" && strings.HasPrefix(rawURL, strings.TrimRight(d.hubURL, "/")+"/") {
-				req.Header.Set("Authorization", "Bearer "+agentBearer(d.token))
 			}
 			resp, err := httpClient.Do(req)
 			return resp, redactProxyError(err)
 		}
+		if d.httpDownload == nil {
+			d.httpDownload = artifactHTTPGet(d)
+		}
 	}
-	d.hubURL = strings.TrimRight(d.hubURL, "/")
 	return d
 }
 
@@ -701,13 +703,38 @@ func (e *artifactDownloadSizeError) Error() string {
 }
 
 func (d execDeps) downloadArtifactAtMost(ctx context.Context, rawURL, logicalDest string, maximum int64) (string, int64, error) {
-	resp, err := d.httpGet(ctx, rawURL)
+	get := d.httpDownload
+	if get == nil {
+		get = d.httpGet
+	}
+	stall := d.downloadStall
+	if stall <= 0 {
+		stall = artifactDownloadStallTimeout
+	}
+	dctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var stalled atomic.Bool
+	timer := time.AfterFunc(stall, func() {
+		stalled.Store(true)
+		cancel()
+	})
+	defer timer.Stop()
+	downloadError := func(err error) error {
+		if stalled.Load() && ctx.Err() == nil {
+			return fmt.Errorf("%w: no data for %s", errArtifactDownloadStalled, stall)
+		}
+		return err
+	}
+
+	resp, err := get(dctx, rawURL)
 	if err != nil {
-		return "", 0, err
+		return "", 0, downloadError(err)
 	}
 	defer resp.Body.Close()
+	timer.Reset(stall)
+	var reader io.Reader = &artifactDownloadReader{body: resp.Body, timer: timer, stall: stall}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxExecOutput))
+		body, _ := io.ReadAll(io.LimitReader(reader, maxExecOutput))
 		return "", 0, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if maximum >= 0 && resp.ContentLength > maximum {
@@ -725,13 +752,12 @@ func (d execDeps) downloadArtifactAtMost(ctx context.Context, rawURL, logicalDes
 		}
 	}()
 	h := sha256.New()
-	reader := io.Reader(resp.Body)
 	if maximum >= 0 {
-		reader = io.LimitReader(resp.Body, maximum+1)
+		reader = io.LimitReader(reader, maximum+1)
 	}
 	n, err := io.Copy(io.MultiWriter(f, h), reader)
 	if err != nil {
-		return "", n, err
+		return "", n, downloadError(err)
 	}
 	if maximum >= 0 && n > maximum {
 		return "", n, &artifactDownloadSizeError{Maximum: maximum}
@@ -1268,7 +1294,7 @@ func (d execDeps) rollback(ctx context.Context, job model.JobResponse, install *
 		// ⚠ 擋的是「rollback 指令跑過」被誤報成「舊 gateway 已回來」；
 		// Restart=always 下 systemctl start 成功仍可能立即 crash-loop。
 		health.StderrExcerpt = excerpt("health still failing after rollback; "+health.StderrExcerpt, maxExecOutput)
-		log.Printf("ERROR: job %s health still failing after rollback: %s", job.JobID, health.StderrExcerpt)
+		reportFailure(failureJob, "ERROR: job %s health still failing after rollback: %s", job.JobID, health.StderrExcerpt)
 	}
 	_ = install // 保留呼叫形狀：rollback 的座標來自 previous.json，而非重新猜測。
 	return health

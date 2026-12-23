@@ -185,7 +185,7 @@ func (s *Store) ReconcileDiskAlerts(now time.Time) error {
 		// immediately, but its warning still needs two fresh clearing readings.
 		for _, a := range status.Alerts {
 			if a.ClearedAt == nil && a.Severity == "critical" {
-				if e = s.DiskCriticalDeliveryWarning(id, a.ConditionKey, "disk-alert:"+a.ID, now); e != nil {
+				if e = s.DiskCriticalDeliveryWarning(id, a, now); e != nil {
 					return e
 				}
 			}
@@ -500,17 +500,28 @@ func (s *Store) diskEvidenceWarnings(machine string, now time.Time) error {
 	return nil
 }
 
-func (s *Store) DiskCriticalDeliveryWarning(machine, episode, kind string, now time.Time) error {
+// DiskCriticalDeliveryWarning feeds the delivery-failed warning of an open
+// critical alert: attempts that have failed for 15 minutes since the last
+// delivery, while a delivery is still owed. An acknowledged alert that was
+// delivered once is owed none, so a failed repeat it leaves behind is not a
+// delivery failure. The acknowledgement is read here with the attempts: a
+// caller holds a for as long as its sends take.
+func (s *Store) DiskCriticalDeliveryWarning(machine string, a DiskAlert, now time.Time) error {
+	kind := "disk-alert:" + a.ID
 	var first sql.NullString
-	err := s.rdb.QueryRow(`SELECT MIN(sent_at) FROM notifications WHERE kind=? AND delivered=0 AND rowid>COALESCE((SELECT MAX(rowid) FROM notifications WHERE kind=? AND delivered=1),0)`, kind, kind).Scan(&first)
+	var delivered, acknowledged bool
+	err := s.rdb.QueryRow(`SELECT (SELECT MIN(sent_at) FROM notifications WHERE kind=? AND delivered=0 AND rowid>COALESCE((SELECT MAX(rowid) FROM notifications WHERE kind=? AND delivered=1),0)),
+ EXISTS(SELECT 1 FROM notifications WHERE kind=? AND delivered=1),
+ EXISTS(SELECT 1 FROM disk_alerts WHERE id=? AND acknowledged_at IS NOT NULL)`, kind, kind, kind, a.ID).Scan(&first, &delivered, &acknowledged)
 	if err != nil {
 		return err
 	}
+	owed := !acknowledged || !delivered
 	value := 0
-	if first.Valid && now.Sub(parseTime(first.String)) >= 15*time.Minute {
+	if owed && first.Valid && now.Sub(parseTime(first.String)) >= 15*time.Minute {
 		value = 100
 	}
-	return s.DiskAlertReading(machine, "delivery-failed:"+episode, "warn", &value, 50, now)
+	return s.DiskAlertReading(machine, "delivery-failed:"+a.ConditionKey, "warn", &value, 50, now)
 }
 
 const diskAlertClearedRetention = 90 * 24 * time.Hour
@@ -559,15 +570,17 @@ func (s *Store) DiskAlertNotificationBatchSeverity(after, severity string, times
 		id = key
 	}
 	// Only unresolved due notifications or unsent recoveries reach the notifier.
+	// An open critical alert is due again six hours after its last delivery
+	// until someone acknowledges it; from then on it is due once, as a warning is.
 	// The ledger's (kind,delivered,sent_at) index supplies each correlated lookup;
 	// historical successes are not materialized or visited by the Go sweep.
-	rows, err := s.rdb.Query(`SELECT a.id,a.machine_id,a.condition_key,a.severity,a.opened_at,a.cleared_at,a.cleared_reason,
+	rows, err := s.rdb.Query(`SELECT a.id,a.machine_id,a.condition_key,a.severity,a.opened_at,a.cleared_at,a.cleared_reason,a.acknowledged_at,
  CASE WHEN a.cleared_at IS NULL AND a.severity='critical' THEN 0 WHEN a.cleared_at IS NULL THEN 1 WHEN a.severity='critical' THEN 2 ELSE 3 END AS priority
  FROM disk_alerts a WHERE (?='' OR a.severity=?)
  AND (CASE WHEN a.cleared_at IS NULL AND a.severity='critical' THEN 0 WHEN a.cleared_at IS NULL THEN 1 WHEN a.severity='critical' THEN 2 ELSE 3 END,a.id)>(?,?)
  AND ((a.cleared_at IS NULL AND
-  ((a.severity='critical' AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id AND n.delivered=1 AND julianday(n.sent_at)>julianday(?)))
-   OR (a.severity='warn' AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id AND n.delivered=1))))
+  ((a.severity='critical' AND a.acknowledged_at IS NULL AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id AND n.delivered=1 AND julianday(n.sent_at)>julianday(?)))
+   OR ((a.severity='warn' OR a.acknowledged_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id AND n.delivered=1))))
  OR (a.cleared_at IS NOT NULL AND a.cleared_at>=?
   AND EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id AND n.delivered=1)
   AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id||':recovery' AND n.delivered=1)
@@ -582,15 +595,19 @@ func (s *Store) DiskAlertNotificationBatchSeverity(after, severity string, times
 	for rows.Next() {
 		var a DiskAlert
 		var opened string
-		var cleared sql.NullString
+		var cleared, acknowledged sql.NullString
 		var p int
-		if err = rows.Scan(&a.ID, &a.MachineID, &a.ConditionKey, &a.Severity, &opened, &cleared, &a.ClearedReason, &p); err != nil {
+		if err = rows.Scan(&a.ID, &a.MachineID, &a.ConditionKey, &a.Severity, &opened, &cleared, &a.ClearedReason, &acknowledged, &p); err != nil {
 			return nil, err
 		}
 		a.OpenedAt = parseTime(opened)
 		if cleared.Valid {
 			t := parseTime(cleared.String)
 			a.ClearedAt = &t
+		}
+		if acknowledged.Valid {
+			t := parseTime(acknowledged.String)
+			a.AcknowledgedAt = &t
 		}
 		out = append(out, a)
 	}

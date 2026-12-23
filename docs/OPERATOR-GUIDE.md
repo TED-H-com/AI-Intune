@@ -279,9 +279,21 @@ The Agent writes redacted JSON Lines diagnostics to `/var/log/ai-intune/errors.j
 
 The log rotates at 10 MiB and keeps five files in total: the active file and `.1` through `.4`. Identical fingerprints are counted in fixed 60-second windows and written when the window ends or the writer closes. Records include the machine ID, Agent version, severity, and a stable dotted error code. On restart, an unterminated final line is separated from new records.
 
+The part of the Agent that meets a failure records it under one of five codes:
+
+| Code | Level | Recorded when |
+|---|---|---|
+| `agent.hub.unreachable` | warn | The Hub did not answer a call: no connection, no name resolution, a timeout, or a connection that closed before the answer. Every such call is counted under one fingerprint, whichever call it was. A record's context names the call it began with and the reason. |
+| `agent.hub_call.failed` | error | The Hub answered a call with an error, or with an answer the Agent refuses. |
+| `agent.job.failed` | error | A job, or the loop that runs jobs, could not go on. |
+| `agent.observation.failed` | warn | A measurement came back incomplete. The Agent sends the part it has. |
+| `agent.runtime.failed` | error | Anything else failed on this machine. |
+
+Lines in the Agent's own log that report progress, such as a retry or a wait the Hub asked for, are not records. While the Hub does not answer, that log says so three ways: once when it starts (`the Hub did not answer (POST /v1/checkins: …); the Agent keeps trying`), once an hour while it lasts (`the Hub has not answered for 1h0m0s; failed calls: 121 …`), and once when the Hub is back (`the Hub answers again after 1h1m0s; failed calls: 124`).
+
 ### Agent error upload
 
-The Agent uploads its error log and the numbered rotations every 60 seconds with its machine credential, to the ingest route in [ERROR_API.md](ERROR_API.md). Each request holds at most 200 records and 256 KiB of JSON. Records are redacted again before upload, and the source logs stay unchanged. Upload positions are stored in `error-upload-cursor.json` beside `agent-state.json` and resume after a restart, rotation, or truncation. A Hub 404 pauses uploads for one hour, also across Agent restarts. Each source gets at most 10 batches and 4 MiB of input scanning per pass, shared across its rotations. Progress through a discarded oversized line survives restarts.
+The Agent uploads its error log and the numbered rotations every 60 seconds with its machine credential, to the ingest route in [ERROR_API.md](ERROR_API.md). Each request holds at most 200 records and 256 KiB of JSON. Records are redacted again before upload, and the source logs stay unchanged. Upload positions are stored in `error-upload-cursor.json` beside `agent-state.json` and resume after a restart, rotation, or truncation. A Hub 404 pauses uploads for one hour, also across Agent restarts. Each source gets at most 10 batches and 4 MiB of input scanning per pass, shared across its rotations. Progress through a discarded oversized line survives restarts. The Hub stores at most 240 new records from one machine in a rolling hour and counts the records over that limit. Once the Hub has acknowledged an upload, the Agent does not send its records again, including the ones over the limit.
 
 BAT logs default to `~/.bat/logs/errors.jsonl` on Linux and macOS, and `%LOCALAPPDATA%\BAT\logs\errors.jsonl` on Windows. To read the BAT logs of other Linux or macOS users, set `bat_users` in `agent.json` to an array of usernames. To replace the BAT defaults on any platform, set `bat_error_logs` to an array of paths, or set `AI_INTUNE_BAT_ERROR_LOGS` to comma-separated paths, which takes precedence over the configuration. The Agent needs read access to these files.
 

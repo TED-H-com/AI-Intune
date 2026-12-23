@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -96,7 +95,7 @@ func (h *hub) handleGetArtifact(w http.ResponseWriter, r *http.Request, machineI
 	if r.Method == http.MethodHead {
 		return
 	}
-	if _, err := io.Copy(w, f); err != nil {
+	if _, err := streamArtifact(w, f); err != nil {
 		log.Printf("streaming artifact %s failed: %v", digest, err)
 	}
 }

@@ -420,7 +420,7 @@ func verifyCodexRelease(ctx context.Context, d execDeps, release, version, artif
 		return append(results, *nodeRuntimeFailure(d, rulePrefix+"-version", binaryLogical+" --version", err))
 	}
 	stdout, stderr, err := d.run(ctx, binaryPath, "--version")
-	passed := err == nil && codexVersionMatches(stdout, version)
+	passed := err == nil && agentadapter.VersionOutputReports(agentadapter.ExecutorKindCodex, stdout, version)
 	if err == nil && !passed {
 		err = fmt.Errorf("Codex version=%q; want %q", strings.TrimSpace(stdout), version)
 	}
@@ -532,16 +532,4 @@ func codexPackageDigest(body []byte, filename string) (string, error) {
 		return "", errors.New("Codex checksum manifest has no target package")
 	}
 	return digest, nil
-}
-
-func codexVersionMatches(stdout, version string) bool {
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		return len(fields) > 0 && fields[len(fields)-1] == version
-	}
-	return false
 }

@@ -144,7 +144,7 @@ func NewHermesImageFetcher(artifactsDir string) (*HermesImageFetcher, error) {
 		tokenOriginURL: ProductionHermesTokenOrigin, repository: HermesImageRepository,
 		manifestMax: hermesImageManifestMaxBytes, blobMax: DefaultHermesImageBlobMaxBytes,
 		bundleMax: DefaultHermesImageBundleMaxBytes, metadataTimeout: productionMetadataTimeout,
-		downloadTimeout: 2 * time.Hour, now: time.Now,
+		downloadTimeout: productionLargeBundleDownloadTimeout, now: time.Now,
 	})
 }
 
@@ -181,7 +181,7 @@ func newHermesImageFetcher(config hermesImageFetcherConfig) (*HermesImageFetcher
 		config.metadataTimeout = productionMetadataTimeout
 	}
 	if config.downloadTimeout <= 0 {
-		config.downloadTimeout = 2 * time.Hour
+		config.downloadTimeout = productionLargeBundleDownloadTimeout
 	}
 	if config.now == nil {
 		config.now = time.Now

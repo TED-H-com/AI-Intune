@@ -142,15 +142,18 @@ func runTerminalLinkWithDeps(ctx context.Context, cfg config, deps terminalLinkD
 		case !result.endpointAvailable:
 			resultState = terminalBATEndpointUnavailable
 			if batState != resultState {
-				log.Printf("terminal link: cannot read the BAT Server token or certificate; retrying")
+				reportFailure(failureRuntime, "terminal link: cannot read the BAT Server token or certificate; retrying")
 			}
 		case !result.batAvailable:
 			resultState = terminalBATUnreachable
 			if batState != resultState {
-				log.Printf("terminal link: BAT Server is installed but not answering; retrying")
+				reportFailure(failureRuntime, "terminal link: BAT Server is installed but not answering; retrying")
 			}
 		default:
-			if result.logMessage != "" {
+			switch {
+			case result.failure != "":
+				reportFailure(result.failure, "%s", result.logMessage)
+			case result.logMessage != "":
 				log.Print(result.logMessage)
 			}
 		}
@@ -185,6 +188,9 @@ type terminalAttemptResult struct {
 	linked            bool
 	survived          time.Duration
 	logMessage        string
+	// failure is the code logMessage is recorded under; empty when the line
+	// reports no failure.
+	failure string
 }
 
 // terminalLinkRecorder stamps each PTY a link creates with the InvocationID
@@ -269,7 +275,7 @@ func runTerminalLinkAttempt(ctx context.Context, cfg config, deps terminalLinkDe
 	}}
 	if err := configureHTTPClient(terminalClient, cfg.ProxyURL); err != nil {
 		closeBATWithoutMapper(profile, batSession)
-		result.logMessage = "Invalid proxy_url in agent config"
+		result.logMessage, result.failure = "Invalid proxy_url in agent config", failureRuntime
 		return result
 	}
 	dialCtx, cancelDial := context.WithTimeout(ctx, agentTerminalDialTimeout)
@@ -282,13 +288,13 @@ func runTerminalLinkAttempt(ctx context.Context, cfg config, deps terminalLinkDe
 	cancelDial()
 	if err != nil {
 		closeBATWithoutMapper(profile, batSession)
-		result.logMessage = terminalHubDialCategory(response)
+		result.logMessage, result.failure = terminalHubDialCategory(response), failureHubCall
 		return result
 	}
 	if conn.Subprotocol() != agentTerminalSubprotocol {
 		closeBATWithoutMapper(profile, batSession)
 		_ = conn.CloseNow()
-		result.logMessage = "Hub terminal link rejected the required subprotocol; retrying"
+		result.logMessage, result.failure = "Hub terminal link rejected the required subprotocol; retrying", failureHubCall
 		return result
 	}
 

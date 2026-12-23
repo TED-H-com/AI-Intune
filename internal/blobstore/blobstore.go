@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	// MaxBytes matches the artifact fetch ceiling (1 GiB).
-	MaxBytes int64 = 1 << 30
+	// MaxBytes matches the artifact fetch ceiling (3 GiB).
+	MaxBytes int64 = 3 << 30
 
 	KindArtifact = "artifact"
 	KindEvidence = "evidence"

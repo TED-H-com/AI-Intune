@@ -297,7 +297,7 @@ func verifyClaudeCodeRelease(ctx context.Context, d execDeps, release, version, 
 		return append(results, *nodeRuntimeFailure(d, rulePrefix+"-version", binaryLogical+" --version", err))
 	}
 	stdout, stderr, err := d.run(ctx, binaryPath, "--version")
-	passed := err == nil && claudeCodeVersionMatches(stdout, version)
+	passed := err == nil && agentadapter.VersionOutputReports(agentadapter.ExecutorKindClaudeCode, stdout, version)
 	if err == nil && !passed {
 		err = fmt.Errorf("Claude Code version=%q; want %q", strings.TrimSpace(stdout), version)
 	}
@@ -311,9 +311,4 @@ func claudeCodeBinaryRelative(targetOS string) string {
 		return filepath.Join("bin", "claude.exe")
 	}
 	return filepath.Join("bin", "claude")
-}
-
-func claudeCodeVersionMatches(stdout, version string) bool {
-	fields := strings.Fields(strings.TrimSpace(stdout))
-	return len(fields) > 0 && fields[0] == version
 }

@@ -305,10 +305,6 @@ func soakDays(days int) int {
 	return days
 }
 
-func earliestCompleteBusinessDay(finished time.Time, loc *time.Location) time.Time {
-	return EarliestAfterBusinessDays(finished, 1, loc)
-}
-
 // EarliestAfterBusinessDays is the end of the days-th full business day
 // (Monday to Friday, in loc) that starts after finished. A day that has
 // already begun when finished happens does not count.

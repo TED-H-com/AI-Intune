@@ -3098,3 +3098,40 @@ func TestOperatorDeviceSyncPreviewReportsTheRevisionItWillCreate(t *testing.T) {
 			"它必須就是確認畫面上答應的那一個", result.Revision)
 	}
 }
+
+// The tests below forge and recompute device-sync receipts through these: the
+// facts a preview digest binds, and the digests and audit detail of a receipt.
+type operatorDeviceSyncSnapshot struct {
+	MachineID               string
+	DisplayName             string
+	LifecycleRevision       int64
+	Retired                 bool
+	JobsEnabled             *bool
+	DeviceSyncV1            *bool
+	LatestCheckinSentAt     *time.Time
+	LatestCheckinReceivedAt *time.Time
+	ActiveJobCount          int64
+	CurrentResourceRevision deploy.Revision
+}
+
+func (snapshot operatorDeviceSyncSnapshot) fixed() fixedActionSnapshot {
+	return fixedActionSnapshot{
+		MachineID: snapshot.MachineID, DisplayName: snapshot.DisplayName,
+		LifecycleRevision: snapshot.LifecycleRevision, Retired: snapshot.Retired,
+		JobsEnabled: snapshot.JobsEnabled, Capability: snapshot.DeviceSyncV1,
+		LatestCheckinSentAt: snapshot.LatestCheckinSentAt, LatestCheckinReceivedAt: snapshot.LatestCheckinReceivedAt,
+		ActiveJobCount: snapshot.ActiveJobCount, CurrentResourceRevision: snapshot.CurrentResourceRevision,
+	}
+}
+
+func operatorDeviceSyncSpecDigest() string {
+	return deviceSyncAction.specDigest()
+}
+
+func operatorDeviceSyncPreviewDigest(snapshot operatorDeviceSyncSnapshot, impact OperatorDeviceSyncImpact) string {
+	return fixedActionPreviewDigest(operatorDeviceSyncVersion, snapshot.fixed(), impact)
+}
+
+func operatorDeviceSyncSuccessAuditDetail(receipt operatorDeviceSyncReceipt) string {
+	return deviceSyncAction.successAuditDetail(receipt.fixed())
+}

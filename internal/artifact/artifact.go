@@ -5,14 +5,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -317,59 +312,6 @@ func marshalCompactNoEscape(value any) ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimSuffix(out.Bytes(), []byte{'\n'}), nil
-}
-
-// ReadSidecars 讀出目錄裡全部合法 sidecar，依版本與 digest 排序。
-func ReadSidecars(dir string) ([]Sidecar, error) {
-	if dir == "" {
-		return nil, nil
-	}
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	records := make([]Sidecar, 0)
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			return nil, fmt.Errorf("read sidecar %s: %w", entry.Name(), err)
-		}
-		var record Sidecar
-		if err := json.Unmarshal(b, &record); err != nil {
-			return nil, fmt.Errorf("sidecar %s is not valid JSON: %w", entry.Name(), err)
-		}
-		if !ValidSHA256Hex(record.SHA256) || entry.Name() != record.SHA256+".json" {
-			return nil, fmt.Errorf("sidecar %s sha256 or filename is invalid", entry.Name())
-		}
-		records = append(records, record)
-	}
-	sort.Slice(records, func(i, j int) bool {
-		if records[i].Version != records[j].Version {
-			return records[i].Version < records[j].Version
-		}
-		return records[i].SHA256 < records[j].SHA256
-	})
-	return records, nil
-}
-
-// FileHasSHA256 重新量檔案內容，而不是相信檔名宣告的 digest。
-func FileHasSHA256(path, want string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return false
-	}
-	return hex.EncodeToString(h.Sum(nil)) == want
 }
 
 // ValidSHA256Hex 只接受恰好 64 個小寫 hex。

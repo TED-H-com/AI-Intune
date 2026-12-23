@@ -13,6 +13,7 @@ import (
 
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -97,6 +98,8 @@ func (h *hub) handlePreviewOperatorStandardCatalogManifest(w http.ResponseWriter
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "standard catalog preview must list artifact_sha256 and node_runtime_version")
 		return
 	}
+	// Preview hashes the artifact and checks the bundle targets.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewStandardCatalogManifest(r.Context(),
 		operator.StandardCatalogManifestPreviewRequest{
 			ArtifactSHA256: *body.ArtifactSHA256, NodeRuntimeVersion: *body.NodeRuntimeVersion,
@@ -144,6 +147,8 @@ func (h *hub) handlePublishOperatorCatalogManifest(w http.ResponseWriter, r *htt
 			"standard catalog publication must list every confirmation field")
 		return
 	}
+	// Both publication paths verify the stored artifact.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	service := operator.NewWithArtifacts(h.store, h.artifactsDir)
 	var result operator.CatalogManifestPublishResult
 	var err error
@@ -203,6 +208,8 @@ func (h *hub) handlePreviewOperatorMachineProfile(w http.ResponseWriter, r *http
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "machine profile preview must list profile")
 		return
 	}
+	// Preview verifies the artifacts in each platform plan.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewMachineProfile(r.Context(),
 		operator.MachineProfilePreviewRequest{Profile: *body.Profile})
 	if err != nil {
@@ -248,6 +255,8 @@ func (h *hub) handlePublishOperatorMachineProfile(w http.ResponseWriter, r *http
 			"reviewed machine profile publication must list every confirmation field")
 		return
 	}
+	// Both publication paths verify the profile's artifacts.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	service := operator.NewWithArtifacts(h.store, h.artifactsDir)
 	var result operator.MachineProfilePublishResult
 	var err error
@@ -283,6 +292,8 @@ func (h *hub) handlePreviewOperatorDefaultProfiles(w http.ResponseWriter, r *htt
 		writeErr(w, rejection.Status, rejection.Code, rejection.Detail)
 		return
 	}
+	// Preview verifies each selected default package.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewDefaultProfiles(r.Context())
 	if err != nil {
 		writeOperatorCatalogMutationError(w, err, "preview Default AI CLIs")
@@ -311,6 +322,8 @@ func (h *hub) handleApplyOperatorDefaultProfiles(w http.ResponseWriter, r *http.
 			"Default AI CLIs must list confirm_profile_set, preview_digest and reason")
 		return
 	}
+	// Publication verifies the default packages and their profiles.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).ApplyDefaultProfiles(r.Context(),
 		operator.DefaultProfileApplyRequest{
 			ConfirmProfileSet: *body.ConfirmProfileSet, PreviewDigest: *body.PreviewDigest, Reason: *body.Reason,
@@ -347,6 +360,8 @@ func (h *hub) handlePreviewOperatorMachineProfileAssignment(w http.ResponseWrite
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "profile assignment preview must list profile_id and profile_revision")
 		return
 	}
+	// Preview verifies the artifacts in the machine's package plan.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewMachineProfileAssignment(r.Context(),
 		operator.MachineProfileAssignmentPreviewRequest{
 			MachineID: r.PathValue("id"), ProfileID: *body.ProfileID, ProfileRevision: *body.ProfileRevision,
@@ -379,6 +394,8 @@ func (h *hub) handleCreateOperatorMachineProfileAssignment(w http.ResponseWriter
 			"profile assignment must list every field")
 		return
 	}
+	// Assignment verifies the machine's package artifacts again before applying the plan.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).AssignMachineProfile(r.Context(),
 		operator.MachineProfileAssignmentRequest{
 			MachineID: r.PathValue("id"), ProfileID: *body.ProfileID, ProfileRevision: *body.ProfileRevision,

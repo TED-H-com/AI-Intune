@@ -89,6 +89,19 @@ func TestKnownSigV4Vector(t *testing.T) {
 	}
 }
 
+func TestS3DefaultTimeout(t *testing.T) {
+	client, err := newS3(s3Config{
+		name: backendS3, endpoint: "https://storage.example", bucket: "artifacts", region: "auto",
+		accessKey: "test", secretKey: "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := client.client.Timeout; got != defaultS3Timeout || defaultS3Timeout != 2*time.Hour {
+		t.Fatalf("S3 timeout=%v default=%v want 2h", got, defaultS3Timeout)
+	}
+}
+
 func TestS3RoundTripUsesPathStyleAndRealPayloadHash(t *testing.T) {
 	body := []byte("evidence-bytes")
 	digest := digestOf(body)

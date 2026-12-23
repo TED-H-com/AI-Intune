@@ -49,17 +49,17 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 440 production operations
+## Baseline of 441 production operations
 
-This count is by HTTP method and route: 34 non-operator operations and 406 operator
+This count is by HTTP method and route: 35 non-operator operations and 406 operator
 operations. Of the operator operations, 191 are operator JSON and 215 are HTML/BFF/CSV/download. By exact
 capability, the operator operations split into `view=154`, `operate=54` and `admin=198`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 440-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+contract tests pin these numbers. The 441-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
 
-### Machine and verifier transport, telemetry (34)
+### Machine and verifier transport, telemetry (35)
 
 | # | Method / route | Native source | Manual action | Operator presentation |
 |---:|---|---|---|---|
@@ -105,6 +105,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
+| 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
 ### Operator HTML/BFF and JSON (406)

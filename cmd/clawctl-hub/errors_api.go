@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -14,8 +15,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
-
-const errorBatchBytes = 256 * 1024
 
 // The file credential grants only errors:read and is never an operator principal.
 func (h *hub) errorRoutes(mux *http.ServeMux) []string {
@@ -41,20 +40,25 @@ func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 			writeErr(w, 401, "UNAUTHORIZED", "errors:read token required")
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		since := time.Now().UTC().Add(-30 * 24 * time.Hour)
 		if v := r.URL.Query().Get("since"); v != "" {
 			var e error
 			since, e = time.Parse(time.RFC3339Nano, v)
-			if e != nil {
+			// Stored times are RFC3339 text in UTC; a bound past year 9999 there has no such form.
+			if e != nil || since.UTC().Year() > 9999 {
 				writeErr(w, 400, "INVALID_SINCE", "since must be RFC3339")
 				return
 			}
 		}
 		var result any
 		var e error
-		if r.URL.Path == "/api/v1/errors/top" {
+		switch r.URL.Path {
+		case "/api/v1/errors/top":
 			result, e = h.store.TopErrors(r.Context(), since)
-		} else {
+		case "/api/v1/errors/limits":
+			result, e = h.store.ErrorIngestLimits(r.Context(), since)
+		default:
 			limit := 200
 			if v := r.URL.Query().Get("limit"); v != "" {
 				limit, e = strconv.Atoi(v)
@@ -74,7 +78,8 @@ func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 	})
 	mux.HandleFunc("GET /api/v1/errors", read)
 	mux.HandleFunc("GET /api/v1/errors/top", read)
-	return []string{"POST /api/v1/machines/{id}/errors", "GET /api/v1/errors", "GET /api/v1/errors/top"}
+	mux.HandleFunc("GET /api/v1/errors/limits", read)
+	return []string{"POST /api/v1/machines/{id}/errors", "GET /api/v1/errors", "GET /api/v1/errors/top", "GET /api/v1/errors/limits"}
 }
 
 func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine string) {
@@ -82,7 +87,7 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 		writeErr(w, 403, "FORBIDDEN", "Machine credential does not match target")
 		return
 	}
-	body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, errorBatchBytes))
+	body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, errlog.MaxBatchBytes))
 	if e != nil {
 		writeErr(w, 413, "BATCH_TOO_LARGE", "Batch exceeds 256 KB")
 		return
@@ -92,7 +97,7 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 		writeErr(w, 400, "INVALID_BATCH", "JSON record array required")
 		return
 	}
-	if len(records) > 200 {
+	if len(records) > errlog.MaxBatchRecords {
 		writeErr(w, 413, "BATCH_TOO_LARGE", "Batch exceeds 200 records")
 		return
 	}
@@ -103,59 +108,31 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 			writeErr(w, 403, "FORBIDDEN", "Record machine does not match credential")
 			return
 		}
-		if record.TS.IsZero() || record.Component == "" || record.Code == "" || record.Fingerprint == "" || record.Count < 1 || record.Count > 1000000 || (record.Level != "warn" && record.Level != "error") {
+		if !record.Valid() {
 			writeErr(w, 400, "INVALID_RECORD", "Record requires timestamp, component, code, fingerprint, level and count from 1 to 1000000")
 			return
 		}
-		// Sanitize the entire serialized record, including context keys and metadata.
-		raw, _ := json.Marshal(record)
-		var value any
-		json.Unmarshal(raw, &value)
-		raw, _ = json.Marshal(redactErrorValue(value))
-		redacted := string(raw)
-		var safe errlog.Record
-		if errlog.ContainsSecret(redacted) || json.Unmarshal([]byte(redacted), &safe) != nil {
-			dropped++
-			continue
+		// The Hub does not trust the sender's redaction: it stores its own.
+		safe, ok := record.Sanitized()
+		if ok {
+			safe.MachineID = machine
+			raw, _ := json.Marshal(safe)
+			ok = !errlog.ContainsSecret(string(raw))
 		}
-		safe.MachineID = machine
-		raw, _ = json.Marshal(safe)
-		if errlog.ContainsSecret(string(raw)) {
+		if !ok {
 			dropped++
 			continue
 		}
 		clean = append(clean, safe)
 	}
-	inserted, e := h.store.InsertErrors(r.Context(), clean)
+	result, e := h.store.InsertErrors(r.Context(), clean)
 	if e != nil {
 		h.finishStoreError(w, "ingest errors", machine, "internal error", e)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"inserted": inserted, "dropped": dropped})
-}
-
-func redactErrorValue(v any) any {
-	switch x := v.(type) {
-	case string:
-		return errlog.Redact(x)
-	case []any:
-		for i := range x {
-			x[i] = redactErrorValue(x[i])
-		}
-		return x
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, value := range x {
-			// Detect labeled credentials as well as secrets within string values.
-			if errlog.ContainsSecret(k + "=credential") {
-				out["[REDACTED]"] = "[REDACTED]"
-			} else {
-				out[errlog.Redact(k)] = redactErrorValue(value)
-			}
-		}
-		return out
-	default:
-		return v
+	for _, id := range result.LimitOpened {
+		log.Printf("error ingest limit reached machine=%q hour=%s", id, result.LimitHour)
 	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"inserted": result.Inserted, "dropped": dropped, "limited": result.Limited})
 }

@@ -40,6 +40,9 @@ type Pin struct {
 	Tool string
 	// Version is an exact major.minor.patch release.
 	Version string
+	// InstallScript says the pin file allows this package's install script
+	// to run when npm installs it.
+	InstallScript bool
 }
 
 // watched joins each npm package to its catalog package. The probe's command
@@ -55,6 +58,11 @@ var exactVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-
 // ReadPins reads the pin file at path. It refuses a file that is not exactly
 // the watched packages at exact versions: a range such as ^2.1.0 would let the
 // check pass against a release nobody looked at.
+//
+// allowScripts in the file names the pinned packages whose install script npm
+// may run. It takes a pinned package's name and true, nothing else: under
+// npm ci --strict-allow-scripts a script of any other package stops the
+// install instead of running unseen.
 func ReadPins(path string) ([]Pin, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -72,6 +80,7 @@ func ParsePins(raw []byte) ([]Pin, error) {
 		OptionalDependencies map[string]string `json:"optionalDependencies"`
 		PeerDependencies     map[string]string `json:"peerDependencies"`
 		Scripts              map[string]string `json:"scripts"`
+		AllowScripts         map[string]bool   `json:"allowScripts"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	if err := decoder.Decode(&doc); err != nil {
@@ -101,7 +110,10 @@ func ParsePins(raw []byte) ([]Pin, error) {
 		if !ok || contract.ProbeTool == "" {
 			return nil, fmt.Errorf("package %s has no probe command in the adapter registry", w.packageID)
 		}
-		pins = append(pins, Pin{NPMPackage: w.npm, PackageID: w.packageID, Tool: contract.ProbeTool, Version: version})
+		pins = append(pins, Pin{
+			NPMPackage: w.npm, PackageID: w.packageID, Tool: contract.ProbeTool, Version: version,
+			InstallScript: doc.AllowScripts[w.npm],
+		})
 	}
 	var unknown []string
 	for name := range doc.Dependencies {
@@ -112,6 +124,25 @@ func ParsePins(raw []byte) ([]Pin, error) {
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
 		return nil, fmt.Errorf("%s pins packages that are not watched: %s", PinsFile, strings.Join(unknown, ", "))
+	}
+	var unpinned, denied []string
+	for name, allowed := range doc.AllowScripts {
+		switch {
+		case !known[name]:
+			unpinned = append(unpinned, name)
+		case !allowed:
+			denied = append(denied, name)
+		}
+	}
+	sort.Strings(unpinned)
+	sort.Strings(denied)
+	if len(unpinned) > 0 {
+		return nil, fmt.Errorf("%s allows install scripts for %s; allowScripts takes the names of pinned packages, without a version",
+			PinsFile, strings.Join(unpinned, ", "))
+	}
+	if len(denied) > 0 {
+		return nil, fmt.Errorf("%s denies the install script of %s; a package is under allowScripts only to allow its script",
+			PinsFile, strings.Join(denied, ", "))
 	}
 	return pins, nil
 }

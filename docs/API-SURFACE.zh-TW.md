@@ -1147,7 +1147,9 @@ Adds ten operator operations (six JSON, four HTML). The combined manifest totals
 
 MCP reads `disk_alerts_list` and `disk_ownership_get` use the same operator reads.
 Mutations are token-ineligible. Local-account JSON applies require current session MFA; use the UI to step up when it expires.
-Acknowledgement records a reason and never clears an alert. All browser mutations
+Acknowledgement records a reason and never clears an alert. An acknowledged
+critical alert is not sent again every six hours and is not counted in the banner;
+its recovery is still sent. All browser mutations
 retain the shared Host/CrossOriginProtection/locked CSP boundary.
 
 ## Secret reference status (Phase 1)

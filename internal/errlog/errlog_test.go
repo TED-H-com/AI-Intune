@@ -79,6 +79,10 @@ func TestNormalize(t *testing.T) {
 		{"connect localhost:8080 failed", "connect localhost:<port> failed"},
 		{"connect [::1]:443 failed", "connect [::<port>]:<port> failed"},
 		{"stable failure message", "stable failure message"},
+		{"hub retry attempt=2 reason=timeout delay=1.67s", "hub retry attempt=<num> reason=timeout delay=<duration>"},
+		{"waits of 812ms, 4.2s, 1m30s and 2h0m0s", "waits of <duration>, <duration>, <duration> and <duration>"},
+		{"took 1.5µs, 250us and 40ns", "took <duration>, <duration> and <duration>"},
+		{"3 machines, 5mb, h2 and v2 are not durations", "<num> machines, 5mb, h2 and v2 are not durations"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.input, func(t *testing.T) {
@@ -103,6 +107,10 @@ func TestFingerprint(t *testing.T) {
 	}
 	if got != Fingerprint("intune-agent", "agent.open.failed", b) {
 		t.Fatal("variable fields change fingerprint")
+	}
+	if Fingerprint("bat-connector", "connector.reconnect.failed", "reconnect in 1.67s") !=
+		Fingerprint("bat-connector", "connector.reconnect.failed", "reconnect in 812ms") {
+		t.Fatal("the length of a wait changes the fingerprint")
 	}
 	for _, other := range []string{
 		Fingerprint("bat-server", "agent.open.failed", a),
@@ -143,5 +151,121 @@ func TestRecordJSON(t *testing.T) {
 	}
 	if !reflect.DeepEqual(record, decoded) {
 		t.Fatal("record did not round trip")
+	}
+}
+
+// Agents and Hubs already deployed carry these numbers. An Agent that fills a
+// larger batch is refused by an older Hub; a Hub with a smaller limit refuses
+// what older Agents send.
+func TestUploadLimitsAreTheDeployedOnes(t *testing.T) {
+	if MaxBatchRecords != 200 || MaxBatchBytes != 256*1024 || MaxCount != 1000000 {
+		t.Fatalf("limits = %d records, %d bytes, count %d; deployed Agents and Hubs use 200, 262144, 1000000", MaxBatchRecords, MaxBatchBytes, MaxCount)
+	}
+}
+
+func validRecord() Record {
+	return Record{TS: time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC), Component: "intune-agent", Level: "error", Code: "agent.open.failed", Fingerprint: "0123456789abcdef", Count: 1}
+}
+
+func TestRecordValid(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(*Record)
+		want   bool
+	}{
+		{"every required field", func(*Record) {}, true},
+		{"a warning", func(r *Record) { r.Level = "warn" }, true},
+		{"the largest count", func(r *Record) { r.Count = MaxCount }, true},
+		{"no timestamp", func(r *Record) { r.TS = time.Time{} }, false},
+		{"no component", func(r *Record) { r.Component = "" }, false},
+		{"no code", func(r *Record) { r.Code = "" }, false},
+		{"no fingerprint", func(r *Record) { r.Fingerprint = "" }, false},
+		{"no level", func(r *Record) { r.Level = "" }, false},
+		{"an informational level", func(r *Record) { r.Level = "info" }, false},
+		{"a level in capitals", func(r *Record) { r.Level = "ERROR" }, false},
+		{"a count of zero", func(r *Record) { r.Count = 0 }, false},
+		{"a negative count", func(r *Record) { r.Count = -1 }, false},
+		{"one more than the largest count", func(r *Record) { r.Count = MaxCount + 1 }, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			record := validRecord()
+			tc.change(&record)
+			if got := record.Valid(); got != tc.want {
+				t.Errorf("Valid() = %v, want %v for %+v", got, tc.want, record)
+			}
+		})
+	}
+}
+
+func TestRecordSanitized(t *testing.T) {
+	record := validRecord()
+	record.MachineID = "machine-1"
+	record.Version = "1.2.3 built by person@example.com"
+	record.Msg = "request failed token=sample-value"
+	record.Context = map[string]any{
+		"operation": "open",
+		"password":  "no-shape-to-detect",
+		"api_key":   float64(12345),
+		"attempts":  float64(3),
+		"nested": map[string]any{
+			"headers": []any{"Bearer sample-value", map[string]any{"session_token": "opaque", "path": "/var/log/agent.log"}},
+		},
+	}
+	original, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	safe, ok := record.Sanitized()
+
+	if !ok {
+		t.Fatal("a record with nothing left to hide was refused")
+	}
+	want := validRecord()
+	want.MachineID = "machine-1"
+	want.Version = "1.2.3 built by [REDACTED]"
+	want.Msg = "request failed [REDACTED]"
+	want.Context = map[string]any{
+		"operation":  "open",
+		"[REDACTED]": "[REDACTED]",
+		"attempts":   float64(3),
+		"nested": map[string]any{
+			"headers": []any{"[REDACTED]", map[string]any{"[REDACTED]": "[REDACTED]", "path": "/var/log/agent.log"}},
+		},
+	}
+	if !reflect.DeepEqual(safe, want) {
+		t.Errorf("Sanitized() = %+v\nwant          %+v", safe, want)
+	}
+	// The copy is the caller's to change; the record it came from is not touched.
+	safe.Context["operation"] = "changed"
+	if after, _ := json.Marshal(record); string(after) != string(original) {
+		t.Errorf("Sanitized changed its receiver:\n got %s\nwant %s", after, original)
+	}
+}
+
+// Redaction works one string at a time. Once the fields are written next to
+// each other a secret shape can still appear across them; such a record does
+// not leave the machine and is not stored.
+func TestRecordSanitizedRefusesAShapeThatSpansFields(t *testing.T) {
+	record := validRecord()
+	record.Msg = "see https://example.invalid"
+	record.Version = "a@b"
+	for _, text := range []string{record.Msg, record.Version} {
+		if ContainsSecret(text) {
+			t.Fatalf("%q alone must not look like a secret for this test to mean anything", text)
+		}
+	}
+	if _, ok := record.Sanitized(); ok {
+		t.Fatal("a record whose JSON reads as a URL with credentials was accepted")
+	}
+}
+
+// A record that cannot be written as JSON has no redacted form.
+func TestRecordSanitizedRefusesWhatCannotBeSerialized(t *testing.T) {
+	record := validRecord()
+	record.Context = map[string]any{"callback": func() {}}
+	if _, ok := record.Sanitized(); ok {
+		t.Fatal("a record that does not serialize was accepted")
 	}
 }

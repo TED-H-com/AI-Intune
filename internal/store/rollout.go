@@ -560,15 +560,6 @@ func (s *Store) CreateStableOpenClawDeployment(n NewDeployment) (Deployment, []J
 	return s.createStableOpenClawDeploymentWithPreview(n, s.PreviewStableOpenClawPromotion)
 }
 
-// createStableOpenClawDeployment 保留 loc injection，僅供同 package 的 deterministic
-// tests 驗證工作天邊界；production caller 必須走固定 Hub local timezone 的 exported API。
-func (s *Store) createStableOpenClawDeployment(n NewDeployment, loc *time.Location) (Deployment, []Job, rollout.PromoteDecision, error) {
-	return s.createStableOpenClawDeploymentWithPreview(n,
-		func(version, digest string, now time.Time) (rollout.PromoteDecision, error) {
-			return s.previewStableOpenClawPromotionAt(version, digest, now, loc)
-		})
-}
-
 type stablePromotionPreviewer func(version, digest string, now time.Time) (rollout.PromoteDecision, error)
 
 func (s *Store) createStableOpenClawDeploymentWithPreview(n NewDeployment, preview stablePromotionPreviewer) (Deployment, []Job, rollout.PromoteDecision, error) {
@@ -791,6 +782,10 @@ func createDeploymentBatchTx(tx dbTx, d Deployment, batchNo int, n NewJob, now t
 		targets = append(targets, row{machineID, jobID.String})
 	}
 	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	// A read that stops part-way ends the loop like the last row does.
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	// Initial create 檢查的是整張 snapshot；延後批次還要在真正開 job 的

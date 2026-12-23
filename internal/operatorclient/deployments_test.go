@@ -1061,3 +1061,10 @@ func TestDeploymentClientReadsEveryExclusionTheHubStores(t *testing.T) {
 		})
 	}
 }
+
+// validateDeploymentCreatePreviewResult validates a preview that is not an expedite.
+func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePreviewResult,
+	request operator.DeploymentCreatePreviewRequest,
+) error {
+	return validateDeploymentPreviewResult(result, request, false)
+}

@@ -380,7 +380,7 @@ func verifyGrokRelease(ctx context.Context, d execDeps, release, version, artifa
 		return append(results, *nodeRuntimeFailure(d, rulePrefix+"-version", binaryLogical+" --version", err))
 	}
 	stdout, stderr, err := d.run(ctx, binaryPath, "--version")
-	passed := err == nil && grokVersionMatches(stdout, version)
+	passed := err == nil && agentadapter.VersionOutputReports(agentadapter.ExecutorKindGrok, stdout, version)
 	if err == nil && !passed {
 		err = fmt.Errorf("Grok version=%q; want %q", strings.TrimSpace(stdout), version)
 	}
@@ -409,16 +409,4 @@ func grokCommandRelative(targetOS string) (string, bool) {
 	default:
 		return "", false
 	}
-}
-
-func grokVersionMatches(stdout, version string) bool {
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		return len(fields) >= 2 && fields[0] == "grok" && fields[1] == version
-	}
-	return false
 }

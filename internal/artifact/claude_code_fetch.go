@@ -28,7 +28,7 @@ const (
 	ClaudeCodeFetchPolicyVersion    = "claude-code-official-bundle:v1"
 	ArtifactSourceClaudeCode        = "claude-code-bundle:v1"
 	DefaultClaudeCodeSourceMaxBytes = int64(512 << 20)
-	DefaultClaudeCodeBundleMaxBytes = int64(1 << 30)
+	DefaultClaudeCodeBundleMaxBytes = int64(3 << 30)
 	claudeCodeManifestMaxBytes      = int64(1 << 20)
 	claudeCodeSourceTempPrefix      = ".claude-code-source-"
 )
@@ -121,7 +121,7 @@ func newClaudeCodeFetcher(config claudeCodeFetcherConfig) (*ClaudeCodeFetcher, e
 		config.metadataTimeout = productionMetadataTimeout
 	}
 	if config.downloadTimeout <= 0 {
-		config.downloadTimeout = productionDownloadTimeout
+		config.downloadTimeout = productionLargeBundleDownloadTimeout
 	}
 	if config.now == nil {
 		config.now = time.Now
@@ -282,7 +282,8 @@ func (f *ClaudeCodeFetcher) validatePlan(plan ClaudeCodeFetchPlan) error {
 	if plan.PolicyVersion != ClaudeCodeFetchPolicyVersion || plan.Name != "claude-code" ||
 		!ValidClaudeCodeVersion(plan.Version) || plan.SourceOrigin != f.originString ||
 		plan.ChecksumURL != f.releaseURL(plan.Version, "manifest.json") ||
-		plan.SourceMaxBytes != f.sourceMax || plan.BundleMaxBytes != f.bundleMax ||
+		plan.SourceMaxBytes != f.sourceMax ||
+		!matchesBundleBudget(ArtifactSourceClaudeCode, plan.BundleMaxBytes, f.bundleMax) ||
 		plan.PreviewedAt.IsZero() || plan.PreviewedAt.Location() != time.UTC || len(plan.Sources) != 6 {
 		return fmt.Errorf("%w: Claude Code plan does not match active policy", ErrInvalidFetchRequest)
 	}
@@ -474,6 +475,10 @@ func (f *ClaudeCodeFetcher) downloadSource(ctx context.Context, version string, 
 	return pathName, nil
 }
 
+func (plan ClaudeCodeFetchPlan) bundleWriter(w io.Writer) *boundedHashWriter {
+	return &boundedHashWriter{w: w, hash: sha256.New(), maximum: plan.BundleMaxBytes}
+}
+
 func (f *ClaudeCodeFetcher) buildBundle(ctx context.Context, plan ClaudeCodeFetchPlan, sourcePaths map[string]string) (string, string, int64, error) {
 	temp, err := os.CreateTemp(f.artifactsDir, artifactFetchTempPrefix+"*.tmp")
 	if err != nil {
@@ -490,8 +495,7 @@ func (f *ClaudeCodeFetcher) buildBundle(ctx context.Context, plan ClaudeCodeFetc
 	if err := temp.Chmod(0o600); err != nil {
 		return "", "", 0, fmt.Errorf("%w: chmod Claude Code bundle temp: %v", ErrArtifactStorage, err)
 	}
-	digest := sha256.New()
-	output := &boundedHashWriter{w: temp, hash: digest, maximum: plan.BundleMaxBytes}
+	output := plan.bundleWriter(temp)
 	gz, err := gzip.NewWriterLevel(output, gzip.BestCompression)
 	if err != nil {
 		return "", "", 0, fmt.Errorf("%w: create Claude Code bundle gzip: %v", ErrArtifactStorage, err)
@@ -512,7 +516,7 @@ func (f *ClaudeCodeFetcher) buildBundle(ctx context.Context, plan ClaudeCodeFetc
 		}
 		seenDir[name] = struct{}{}
 		if err := tw.WriteHeader(nodeRuntimeBundleHeader(name, tar.TypeDir, 0, "", false)); err != nil {
-			return "", "", 0, fmt.Errorf("%w: write Claude Code bundle root: %v", ErrArtifactStorage, err)
+			return "", "", 0, bundleWriteError("write Claude Code bundle root", err)
 		}
 	}
 	for _, source := range plan.Sources {
@@ -528,20 +532,17 @@ func (f *ClaudeCodeFetcher) buildBundle(ctx context.Context, plan ClaudeCodeFetc
 		}
 		name := "claude-code/" + source.TargetOS + "-" + source.TargetArch + "/bin/" + source.Filename
 		if err := tw.WriteHeader(nodeRuntimeBundleHeader(name, tar.TypeReg, int64(len(body)), "", true)); err != nil {
-			return "", "", 0, fmt.Errorf("%w: write Claude Code bundle header: %v", ErrArtifactStorage, err)
+			return "", "", 0, bundleWriteError("write Claude Code bundle header", err)
 		}
 		if _, err := tw.Write(body); err != nil {
-			return "", "", 0, fmt.Errorf("%w: write Claude Code bundle file: %v", ErrArtifactStorage, err)
+			return "", "", 0, bundleWriteError("write Claude Code bundle file", err)
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return "", "", 0, fmt.Errorf("%w: close Claude Code bundle tar: %v", ErrArtifactStorage, err)
+		return "", "", 0, bundleWriteError("close Claude Code bundle tar", err)
 	}
 	if err := gz.Close(); err != nil {
-		if errors.Is(err, ErrArtifactTooLarge) {
-			return "", "", 0, ErrArtifactTooLarge
-		}
-		return "", "", 0, fmt.Errorf("%w: close Claude Code bundle gzip: %v", ErrArtifactStorage, err)
+		return "", "", 0, bundleWriteError("close Claude Code bundle gzip", err)
 	}
 	if output.written == 0 {
 		return "", "", 0, fmt.Errorf("%w: Claude Code bundle is empty", ErrMetadataInvalid)
@@ -553,5 +554,5 @@ func (f *ClaudeCodeFetcher) buildBundle(ctx context.Context, plan ClaudeCodeFetc
 		return "", "", 0, fmt.Errorf("%w: close Claude Code bundle: %v", ErrArtifactStorage, err)
 	}
 	keep = true
-	return pathName, hex.EncodeToString(digest.Sum(nil)), output.written, nil
+	return pathName, hex.EncodeToString(output.hash.Sum(nil)), output.written, nil
 }

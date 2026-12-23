@@ -910,7 +910,7 @@ func workloadWitnessReadiness(witness workloadObservationWitness, policy activeW
 	}
 }
 
-// latestSucceededOpenClawDigests 從每台全部 explicit OpenClaw attempt 判斷最近真正
+// latestSucceededOpenClawWitnesses 從每台全部 explicit OpenClaw attempt 判斷最近真正
 // succeeded 的 digest。失敗／進行中 attempt 會遮住舊成功；同版換 tarball 仍要擋，
 // 只比 RunningDirVersion 看不出這件事。
 type appliedOpenClawWitness struct {
@@ -998,20 +998,6 @@ func (s *Store) latestSucceededOpenClawWitnesses(machineIDs []string) (map[strin
 		if haveBoundary != "" || blockedReason != "" {
 			out[machineID] = candidate
 		}
-	}
-	return out, nil
-}
-
-// latestSucceededOpenClawDigests 保留給只需要檢查 digest boundary 的 caller；
-// promote 本身還會用 jobID 驗證最新 witness 必須屬於選中的 canary lineage。
-func (s *Store) latestSucceededOpenClawDigests(machineIDs []string) (map[string]string, error) {
-	witnesses, err := s.latestSucceededOpenClawWitnesses(machineIDs)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]string, len(witnesses))
-	for machineID, witness := range witnesses {
-		out[machineID] = witness.digest
 	}
 	return out, nil
 }

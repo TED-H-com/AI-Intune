@@ -5,8 +5,9 @@
 #
 # Output, replaced on every run:
 #   build/release/<version>/assets/    the release assets and SHA256SUMS over them
-#   build/release/<version>/notes.md   the CHANGELOG.md section "## [<version>] - ...",
-#                                      only when that section exists and is not empty
+#   build/release/<version>/notes.md   the CHANGELOG.md section "## [<version>] - ..."
+#                                      as ops/release-notes.sh prints it, only when
+#                                      that section exists and is not empty
 #
 # Every binary is built by the Makefile with CGO_ENABLED=0 and stamped with the
 # version, the commit, and the commit's UTC time as the build time. A rebuild
@@ -89,11 +90,8 @@ done <<<"$ASSETS"
 (cd "$OUT/assets" && LC_ALL=C sha256sum -- *.tar.gz >SHA256SUMS && sha256sum -c --strict --quiet SHA256SUMS)
 
 if [[ -f CHANGELOG.md ]]; then
-  awk -v head="## [$VERSION]" '
-    index($0, head) == 1 { on = 1; next }
-    on && (/^## / || /^\[[^]]+\]: /) { exit }
-    on && (seen || NF) { seen = 1; print }
-  ' CHANGELOG.md >"$OUT/notes.md"
+  # The workflow supplies the publishing repository. Local builds default to the module path.
+  ops/release-notes.sh "$VERSION" CHANGELOG.md "${RELEASE_REPOSITORY_URL:-https://$("$GO" list -m)}" >"$OUT/notes.md"
   grep -q '[^[:space:]]' "$OUT/notes.md" || rm -f "$OUT/notes.md"
 fi
 

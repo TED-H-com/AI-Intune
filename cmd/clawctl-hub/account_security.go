@@ -224,7 +224,7 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 					if e != nil {
 						err = e
 					} else {
-						err = st.ChangePassword(id, r.PostForm.Get("new_password"), c.Value)
+						err = st.ChangePassword(id, r.PostForm.Get("new_password"), c.Value, metadata)
 					}
 				}
 			}

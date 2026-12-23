@@ -353,11 +353,10 @@ func (s *Service) ProfileReport(evaluatedAt time.Time) (ProfileReport, error) {
 		return ProfileReport{}, fmt.Errorf("%w: evaluated_at is required", ErrInvalidProfileReport)
 	}
 	evaluatedAt = evaluatedAt.UTC()
-	overview, err := s.store.Overview(evaluatedAt)
+	summaries, err := s.Roster()
 	if err != nil {
 		return ProfileReport{}, err
 	}
-	summaries := machineSummariesFrom(overview, evaluatedAt)
 	if len(summaries) > MaxProfileReportMachines {
 		return ProfileReport{}, fmt.Errorf(
 			"%w: registry has %d machines, exceeding the %d machines this report can read at once",

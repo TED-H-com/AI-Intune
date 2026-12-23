@@ -6,7 +6,7 @@ A Traditional Chinese original from 2026-12-12 is kept in [API-SURFACE.zh-TW.md]
 > operation is still CLI-only, it stays in the "gap" column. High risk does not mean hiding the
 > entry point. It means adding RBAC, preview, confirmation, idempotency, and audit. The shared
 > success semantics are in [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md).
-> The complete list that maps all 446 HTTP operations (40 non-operator + 406 operator; 191 operator JSON)
+> The complete list that maps all 447 HTTP operations (41 non-operator + 406 operator; 191 operator JSON)
 > one by one to the native Store, the UI and CLI, and the Intune-style submenus
 > is in [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md).
 
@@ -25,7 +25,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 398-operation tally above (40 non-operator + 358 operator). The inventory/contract excludes these six public account operations and totals 392. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 447-operation tally above (41 non-operator + 406 operator). The inventory/contract excludes these six public account operations and totals 441. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -1188,7 +1188,9 @@ Adds ten operator operations (six JSON, four HTML). The combined manifest totals
 
 MCP reads `disk_alerts_list` and `disk_ownership_get` use the same operator reads.
 Mutations are token-ineligible. Local-account JSON applies require current session MFA; use the UI to step up when it expires.
-Acknowledgement records a reason and never clears an alert. All browser mutations
+Acknowledgement records a reason and never clears an alert. An acknowledged
+critical alert is not sent again every six hours and is not counted in the banner;
+its recovery is still sent. All browser mutations
 retain the shared Host/CrossOriginProtection/locked CSP boundary.
 
 ## Secret reference status (Phase 1)

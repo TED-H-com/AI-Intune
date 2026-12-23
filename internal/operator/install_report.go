@@ -13,7 +13,7 @@ package operator
 // 「落後」也不能叫「裝失敗」；而那句限制要印在畫面上，不是只寫在這裡。
 //
 // ⚠ 它不自己解析意圖。哪些機器算數讀的是註冊報告在用的同一份名冊投影
-// （machineSummariesFrom）；「這台最後被叫去裝什麼」讀的是 Store 那一份
+// （Roster）；「這台最後被叫去裝什麼」讀的是 Store 那一份
 // FleetInstallIntents，誰贏由 revision 決定——那是 agent MaxSeen 擋降版的同一條規則。
 // 「看到什麼」讀的是軟體清查在用的同一份 FleetTools。三邊各自算一次的話，漂掉的樣子
 // 是同一台機器在三頁上有三個答案。
@@ -390,14 +390,14 @@ func (s *Service) InstallReport(evaluatedAt time.Time) (InstallReport, error) {
 		return InstallReport{}, fmt.Errorf("%w: evaluated_at is required", ErrInvalidInstallReport)
 	}
 	evaluatedAt = evaluatedAt.UTC()
-	overview, err := s.store.Overview(evaluatedAt)
+	roster, err := s.Roster()
 	if err != nil {
 		return InstallReport{}, err
 	}
 	// ⚠ 機器來自名冊，不是來自意圖也不是來自觀測。讓它們決定有哪些機器，等於讓
 	// 「被指派過的」或「有回報的」變成分母——而一台從來沒有被指派過的機器，正是
 	// 這份報告最該讓人看見的那一台。
-	machines := installMachinesFrom(machineSummariesFrom(overview, evaluatedAt))
+	machines := installMachinesFrom(roster)
 	if len(machines) > MaxInstallReportMachines {
 		return InstallReport{}, fmt.Errorf(
 			"%w: denominator has %d machines, exceeding the %d machines this report can read at once",

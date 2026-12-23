@@ -15,6 +15,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 )
 
 type catalogArtifactOption struct {
@@ -235,6 +236,8 @@ func (s *Server) previewCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"), localized("flows.apps.refusal.package_form"))
 		return
 	}
+	// 預覽會驗證整份 artifact 和套件支援的平台。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	preview, err := s.catalogOperator.PreviewStandardCatalogManifest(r.Context(), operator.StandardCatalogManifestPreviewRequest{
 		ArtifactSHA256: artifactSHA, NodeRuntimeVersion: nodeVersion,
 	})
@@ -281,6 +284,8 @@ func (s *Server) publishCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, identity, "/apps?view=store", localized("flows.apps.package_failed"), localized("action.refusal.incomplete"))
 		return
 	}
+	// 發佈前要重新驗證儲存的 artifact。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := s.catalogOperator.PublishStandardCatalogManifest(r.Context(), operator.CatalogManifestPublishRequest{
 		Manifest: manifest, ConfirmPackageID: manifest.ID, ConfirmVersion: manifest.Version,
 		PreviewDigest: values.Get("preview_digest"), Reason: values.Get("reason"),
@@ -329,6 +334,8 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 	profile := appcatalog.MachineProfile{
 		SchemaVersion: appcatalog.SchemaVersion, ID: values.Get("profile_id"), Revision: revision, Packages: refs,
 	}
+	// 預覽會逐一驗證各平台安裝計畫中的 artifact。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	preview, err := s.catalogOperator.PreviewMachineProfile(r.Context(), operator.MachineProfilePreviewRequest{Profile: profile})
 	if err != nil {
 		s.renderCatalogError(w, r, err, profile.ID+"@"+values.Get("revision"), "/apps?view=profiles", localized("flows.apps.profile_preview_failed"))
@@ -373,6 +380,8 @@ func (s *Server) publishCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, identity, "/apps?view=profiles", localized("flows.apps.profile_failed"), localized("action.refusal.incomplete"))
 		return
 	}
+	// 發佈前要重新驗證 profile 內各套件的 artifact。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := s.catalogOperator.PublishReviewedMachineProfile(r.Context(), operator.MachineProfilePublishRequest{
 		Profile: profile, ConfirmProfileID: profile.ID, ConfirmRevision: profile.Revision,
 		PreviewDigest: values.Get("preview_digest"), Reason: values.Get("reason"),
@@ -402,6 +411,8 @@ func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) 
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
+	// 預覽會逐一驗證選中的預設套件。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	preview, err := s.catalogOperator.PreviewDefaultProfiles(r.Context())
 	if err != nil {
 		s.renderCatalogError(w, r, err, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"))
@@ -439,6 +450,8 @@ func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_failed"), localized("action.refusal.incomplete"))
 		return
 	}
+	// 發佈時要驗證預設套件和各份 profile。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := s.catalogOperator.ApplyDefaultProfiles(r.Context(), operator.DefaultProfileApplyRequest{
 		ConfirmProfileSet: values.Get("confirm_profile_set"), PreviewDigest: values.Get("preview_digest"),
 		Reason: values.Get("reason"), IdempotencyKey: values.Get("idempotency_key"),
@@ -478,6 +491,8 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.assignment.preview_failed"), localized("flows.apps.refusal.assignment_form"))
 		return
 	}
+	// 預覽會驗證這台機器安裝計畫中的 artifact。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	preview, err := s.catalogOperator.PreviewMachineProfileAssignment(r.Context(), operator.MachineProfileAssignmentPreviewRequest{
 		MachineID: values.Get("machine_id"), ProfileID: profileID, ProfileRevision: revision,
 	})
@@ -520,6 +535,8 @@ func (s *Server) applyCatalogAssignment(w http.ResponseWriter, r *http.Request) 
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.apps.assignment_failed"), localized("action.refusal.incomplete"))
 		return
 	}
+	// 指派前要重新驗證這台機器安裝計畫中的 artifact。
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := s.catalogOperator.AssignMachineProfile(r.Context(), operator.MachineProfileAssignmentRequest{
 		MachineID: values.Get("machine_id"), ProfileID: values.Get("profile_id"), ProfileRevision: revision,
 		ConfirmDisplayName: values.Get("confirm_name"), PreviewDigest: values.Get("preview_digest"),

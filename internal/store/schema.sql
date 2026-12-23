@@ -1208,7 +1208,7 @@ CREATE TABLE IF NOT EXISTS artifact_fetch_operations (
   engines_node     TEXT NOT NULL,
   identity_digest  TEXT NOT NULL,
   preview_digest   TEXT NOT NULL,
-  max_bytes        INTEGER NOT NULL CHECK (max_bytes > 0 AND max_bytes <= 1073741824),
+  max_bytes        INTEGER NOT NULL CHECK (max_bytes > 0 AND max_bytes <= 3221225472),
 
   state          TEXT NOT NULL CHECK (state IN ('queued','running','succeeded','failed')),
   phase          TEXT NOT NULL CHECK (phase IN ('queued','downloading','verifying','publishing','complete')),
@@ -1552,7 +1552,7 @@ CREATE TABLE IF NOT EXISTS object_blobs (
     length(digest) = 64 AND digest GLOB '????????????????????????????????????????????????????????????????'
       AND lower(digest) = digest
   ),
-  size_bytes  INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 1073741824),
+  size_bytes  INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 3221225472),
   object_key  TEXT NOT NULL CHECK (object_key = 'blobs/' || digest),
   backend     TEXT NOT NULL CHECK (backend IN ('r2','s3','dir','memory')),
   kind        TEXT NOT NULL CHECK (kind IN ('artifact','evidence')),

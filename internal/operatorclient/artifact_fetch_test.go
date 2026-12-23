@@ -227,6 +227,66 @@ func TestArtifactFetchClientAcceptsHermesImageSourceDTOs(t *testing.T) {
 	}
 }
 
+func TestArtifactFetchClientRecordedBundleBudgets(t *testing.T) {
+	operation := func(id, name, version, kind, origin string, budget int64, state store.ArtifactFetchState) store.ArtifactFetchOperation {
+		op := artifactFetchClientOperation(state)
+		op.OperationID, op.Name, op.Version = id, name, version
+		op.SourceKind, op.RegistryOrigin, op.EnginesNode = kind, origin, ""
+		op.MaxBytes = budget
+		return op
+	}
+	items := []store.ArtifactFetchOperation{
+		operation("06", "codex", "1.2.3", artifact.ArtifactSourceCodex, artifact.ProductionCodexOrigin, 3<<30, store.ArtifactFetchQueued),
+		operation("05", "claude-code", "1.2.3", artifact.ArtifactSourceClaudeCode, artifact.ProductionClaudeCodeOrigin, 3<<30, store.ArtifactFetchQueued),
+		operation("04", "codex", "1.2.2", artifact.ArtifactSourceCodex, artifact.ProductionCodexOrigin, 1<<30, store.ArtifactFetchSucceeded),
+		operation("03", "claude-code", "1.2.2", artifact.ArtifactSourceClaudeCode, artifact.ProductionClaudeCodeOrigin, 1<<30, store.ArtifactFetchQueued),
+		operation("02", "grok", "1.2.3", artifact.ArtifactSourceGrok, artifact.ProductionRegistryOrigin, 1<<30, store.ArtifactFetchQueued),
+		operation("01", "hermes-agent", "2026.9.7", artifact.ArtifactSourceHermesImage, artifact.ProductionHermesRegistryOrigin, 3<<30, store.ArtifactFetchQueued),
+	}
+	result := store.ArtifactFetchListResult{
+		SchemaVersion: store.ArtifactFetchReadSchemaVersion, Consistency: store.ArtifactFetchReadConsistency,
+		EvaluatedAt: artifactFetchClientTime().Add(time.Minute), Items: items, Total: len(items),
+	}
+	if err := validateArtifactFetchListResult(result, store.ArtifactFetchListRequest{}, len(items)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		index  int
+		budget int64
+	}{
+		{0, 2 << 30}, {1, 2 << 30}, {4, 3 << 30}, {5, 1 << 30},
+	} {
+		bad := result
+		bad.Items = append([]store.ArtifactFetchOperation(nil), items...)
+		bad.Items[tc.index].MaxBytes = tc.budget
+		if err := validateArtifactFetchListResult(bad, store.ArtifactFetchListRequest{}, len(items)); err == nil {
+			t.Errorf("list accepted %s budget %d", items[tc.index].Name, tc.budget)
+		}
+	}
+}
+
+func TestArtifactFetchClientPreviewRequiresActiveBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, origin, policy string
+	}{
+		{"codex", artifact.ArtifactSourceCodex, artifact.ProductionCodexOrigin, artifact.CodexFetchPolicyVersion},
+		{"claude-code", artifact.ArtifactSourceClaudeCode, artifact.ProductionClaudeCodeOrigin, artifact.ClaudeCodeFetchPolicyVersion},
+	} {
+		preview := artifactFetchClientPreview()
+		preview.Name, preview.Version, preview.EnginesNode = tc.name, "1.2.3", nil
+		preview.SourceKind, preview.RegistryOrigin, preview.PolicyVersion = tc.kind, tc.origin, tc.policy
+		request := operator.ArtifactFetchPreviewRequest{Name: tc.name, Version: preview.Version}
+		preview.MaxBytes = 3 << 30
+		if err := validateArtifactFetchPreviewResult(preview, request); err != nil {
+			t.Fatalf("%s preview: %v", tc.name, err)
+		}
+		preview.MaxBytes = 1 << 30
+		if err := validateArtifactFetchPreviewResult(preview, request); err == nil {
+			t.Errorf("accepted %s preview with a 1 GiB budget", tc.name)
+		}
+	}
+}
+
 func TestArtifactFetchClientAcceptsAntigravitySourceDTOs(t *testing.T) {
 	preview := artifactFetchClientPreview()
 	preview.Name = "antigravity"

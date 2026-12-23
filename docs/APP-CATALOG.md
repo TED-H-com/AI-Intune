@@ -360,6 +360,35 @@ Official source references:
 - <https://github.com/pinokiocomputer/sitefeed/blob/main/docs/featured.json>
 - <https://github.com/pinokiocomputer/home/blob/main/js/app.js>
 
+## Size and time limits
+
+| Package | Largest bundle the Hub fetches and keeps | Time for one fetch from the source |
+|---|---|---|
+| Codex, Claude Code, Hermes Agent | 3 GiB | 2 hours |
+| OpenClaw, Node runtime, Grok, BAT Server, Antigravity | 1 GiB | 30 minutes |
+
+The Hub stops a fetch that grows past its limit or its time and keeps nothing
+from it. A Codex or Claude Code fetch keeps the limit it was previewed with:
+one previewed at 1 GiB runs at 1 GiB. Preview the version again to fetch it
+with the 3 GiB limit.
+
+Requests that verify stored bundles have 10 minutes to answer: artifact
+detail, fetch preview, package and profile preview and publication, Default AI
+CLIs preview and apply, and profile assignment preview and apply. The console,
+the operator API, `clawctl-hub catalog` and `clawctl-operator` all wait that
+long. A proxy or tunnel in front of the Hub that ends requests sooner ends
+these too. Send the request to an address that reaches the Hub without that
+proxy (`--hub-url` or `CLAWCTL_HUB_URL`), or raise the proxy's response
+timeout to 600 seconds.
+
+An Agent's bundle download has no total time limit of its own. It ends when no
+data arrives for 60 seconds, and the Hub ends a download slower than 1 MiB per
+minute. Download and installation both count toward the job's execution time:
+600 seconds for each job of a profile assignment, and for a deployment the
+value set when it is created, 600 seconds by default and at most 86400. For a
+large bundle on a slow link, create the deployment with a longer execution
+time.
+
 ## Outbound proxy
 
 The Hub fetches packages through a proxy when its process starts with

@@ -188,19 +188,29 @@ func TestAntigravityExecutorReplacesBrokenRelease(t *testing.T) {
 	}
 }
 
+// Antigravity prints the version and nothing else, so a staged release that
+// prints anything beside it is not the release the job asked for.
 func TestAntigravityExecutorDiscardsStagedReleaseReportingWrongVersion(t *testing.T) {
 	const version = "1.2.14"
-	bundle := agyExecutorBundle(t, "linux", "amd64", "cli_linux_x64.tar.gz", "linux-x64", version,
-		agyInnerTar(t, []tarEntry{{name: "antigravity", body: agyVersionScript("0.0.0", false)}}))
-	executor, job := agyRun(t, "agy-stage-version", "linux", "amd64", version, bundle)
-	rows, err := executor.Run(t.Context(), job)
-	if err != nil || len(rows) != 1 || rows[0].Passed || !strings.HasPrefix(rows[0].RuleID, "antigravity-stage-version") {
-		t.Fatalf("rows=%+v err=%v", rows, err)
-	}
-	root := executor.deps.fsPath(filepath.Join(executor.deps.home, ".local", "share", "clawctl", "antigravity"))
-	entries, err := os.ReadDir(filepath.Join(root, "releases"))
-	if _, currentErr := os.Lstat(filepath.Join(root, "current")); err != nil || len(entries) != 0 || !errors.Is(currentErr, os.ErrNotExist) {
-		t.Fatalf("releases=%v err=%v current=%v", entries, err, currentErr)
+	for name, printed := range map[string]string{
+		"another version":           "0.0.0",
+		"a word before the version": "agy " + version,
+		"a word after the version":  version + " beta",
+	} {
+		t.Run(name, func(t *testing.T) {
+			bundle := agyExecutorBundle(t, "linux", "amd64", "cli_linux_x64.tar.gz", "linux-x64", version,
+				agyInnerTar(t, []tarEntry{{name: "antigravity", body: agyVersionScript(printed, false)}}))
+			executor, job := agyRun(t, "agy-stage-version", "linux", "amd64", version, bundle)
+			rows, err := executor.Run(t.Context(), job)
+			if err != nil || len(rows) != 1 || rows[0].Passed || !strings.HasPrefix(rows[0].RuleID, "antigravity-stage-version") {
+				t.Fatalf("rows=%+v err=%v", rows, err)
+			}
+			root := executor.deps.fsPath(filepath.Join(executor.deps.home, ".local", "share", "clawctl", "antigravity"))
+			entries, err := os.ReadDir(filepath.Join(root, "releases"))
+			if _, currentErr := os.Lstat(filepath.Join(root, "current")); err != nil || len(entries) != 0 || !errors.Is(currentErr, os.ErrNotExist) {
+				t.Fatalf("releases=%v err=%v current=%v", entries, err, currentErr)
+			}
+		})
 	}
 }
 

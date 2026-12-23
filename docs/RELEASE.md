@@ -18,7 +18,7 @@ The assets are on the [releases page](https://github.com/TED-H-com/AI-Intune/rel
 | `SHA256SUMS` | The SHA-256 of every `.tar.gz` asset |
 | `SHA256SUMS.sigstore.json` | The cosign keyless signature of `SHA256SUMS`, with its Fulcio certificate and Rekor entry |
 
-GitHub adds the source archives of the tag. The release notes are the `## [vX.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md`. When that section is missing or empty, the release uses GitHub's generated notes.
+GitHub adds the source archives of the tag. `ops/release-notes.sh` prints the `## [vX.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md` as the release notes. Relative and root-relative links point to files at the release tag. Images point to raw content at that tag. Links with a scheme stay unchanged. When the section is missing or empty, the release uses GitHub's generated notes. Running the workflow again for an existing release replaces its assets and keeps its notes.
 
 Every binary is built with `CGO_ENABLED=0`. `main.version` is the tag. The Hub also carries `main.commit`, the tagged commit, and `main.buildTime`, the commit's UTC committer time. The Hub images get the same three values, so a released Hub shows its commit in the page footer and on `/version`. The build time comes from the commit, so a rebuild of the tag with the same Go toolchain gives the same archives.
 
@@ -49,6 +49,8 @@ The images and `SHA256SUMS` have the same signer identity, so the same `cosign` 
    git push origin v1.2.3
    ```
 
+   The workflow signs the images and `SHA256SUMS` itself and does not read the tag's signature. On a machine with no signing key, `git tag -a` releases the same way; `v0.1.0` is such a tag.
+
 The workflow refuses tags that are not `vMAJOR.MINOR.PATCH[-pre]`, because the tag becomes `CLAWCTL_VERSION` and the agent bootstrap path. Three jobs run:
 
 | Job | Does | Permissions beyond `contents: read` |
@@ -65,7 +67,7 @@ The jobs run only in a public repository. A private copy of this repo under the 
 
 1. Check that the latest pull request run of the Release workflow passed: both `image` dry runs and the `release-assets` dry run.
 2. Add the `## [v0.1.0] - YYYY-MM-DD` section to `CHANGELOG.md` on `main`.
-3. Push the signed tag `v0.1.0`, and wait for all three jobs to finish.
+3. Push the tag `v0.1.0`, and wait for all three jobs to finish.
 4. Make both GHCR packages public. New GHCR packages start private, and the workflow cannot change that. For `clawctl-hub` and for `clawctl-hub-init`, open the package from the organization's **Packages** tab, select **Package settings**, then **Change visibility** under **Danger Zone**, and select **Public**. If **Public** is not offered, an organization owner must first allow public packages in the organization's **Packages** settings.
 5. On a machine that is not logged in to GHCR, check an anonymous pull and the image signatures:
 
@@ -81,7 +83,7 @@ The jobs run only in a public repository. A private copy of this repo under the 
 
 ## Dry run
 
-Every pull request that touches the workflow, `ops/docker/**`, `ops/build-release-assets.sh`, `ops/build-agent-bundles.sh`, `ops/agent-bundle-layout.txt`, `Makefile`, `go.mod` or `go.sum` runs the same jobs, and so does a manual run (`workflow_dispatch`). The `image` jobs:
+Every pull request that touches the workflow, `ops/docker/**`, `ops/build-release-assets.sh`, `ops/release-notes.sh`, `ops/build-agent-bundles.sh`, `ops/agent-bundle-layout.txt`, `Makefile`, `go.mod` or `go.sum` runs the same jobs, and so does a manual run (`workflow_dispatch`). The `image` jobs:
 
 - build both platforms and push them to a throwaway registry inside the job,
 - check that both platform manifests and the BuildKit attestations exist,
@@ -91,7 +93,7 @@ Every pull request that touches the workflow, `ops/docker/**`, `ops/build-releas
 
 The `release-assets` job builds every asset as version `v0.0.0-dryrun.<commit>`, writes and checks `SHA256SUMS`, signs and verifies it with an ephemeral key, and uploads the assets and `SHA256SUMS` as a workflow artifact (7 days). The ephemeral signature is not uploaded.
 
-The `github-release` job does not run. Nothing reaches GHCR or the releases page. The only difference from a release is where the signing identity comes from.
+The `github-release` job does not run. A pull-request run publishes nothing.
 
 ## Verifying downloads
 

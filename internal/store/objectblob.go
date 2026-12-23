@@ -83,7 +83,7 @@ func (s *Store) GetObjectBlob(digest string) (ObjectBlob, bool, error) {
 }
 
 func validateObjectBlob(row ObjectBlob) error {
-	if !objectDigest(row.Digest) || row.SizeBytes <= 0 || row.SizeBytes > 1<<30 {
+	if !objectDigest(row.Digest) || row.SizeBytes <= 0 || row.SizeBytes > MaxArtifactFetchBytes {
 		return errors.New("store: object blob is invalid")
 	}
 	if row.ObjectKey != "blobs/"+row.Digest {

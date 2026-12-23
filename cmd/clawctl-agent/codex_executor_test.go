@@ -88,15 +88,6 @@ func TestCodexExecutorLayoutMatchesArtifactContract(t *testing.T) {
 	}
 }
 
-func TestCodexVersionUsesTheLastToken(t *testing.T) {
-	if !codexVersionMatches("codex-cli 0.155.1\n", "0.155.1") {
-		t.Fatal("last token was not accepted")
-	}
-	if codexVersionMatches("0.155.1 trailing\n", "0.155.1") {
-		t.Fatal("accepted a version that is not the last token")
-	}
-}
-
 func codexExecutorFixtureBundle(t *testing.T, version string) []byte {
 	t.Helper()
 	script := []byte("#!/bin/sh\nif [ \"$1\" = --version ]; then echo codex-cli " + version + "; exit 0; fi\nexit 1\n")

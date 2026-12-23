@@ -115,7 +115,7 @@ func TestAdminCenterDefaultsToEnglishAndPersistsTheLanguageSwitch(t *testing.T) 
 		`<span>端點安全性</span>`, `<span>代理程式</span>`, `<span>報告</span>`,
 		`<span>租用戶管理</span>`, `<span>疑難排解 &#43; 支援</span>`,
 		`title="來源裝置 `,
-		`aria-label="裝置子選單"`, `>概觀</a>`, `>所有裝置</a>`,
+		`aria-label="裝置子選單"`, `aria-current="page">所有裝置</a>`, `>已退役</a>`,
 		`aria-label="將管理中心切換為英文"><span lang="en">English</span></button>`,
 		`<main class="main-content" id="main-content" tabindex="-1" lang="zh-Hant">`,
 	} {

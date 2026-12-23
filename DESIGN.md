@@ -76,6 +76,8 @@ unavailable actions, fabricated metrics and implementation language in product c
 Keep navigation localized; do not relabel untranslated evidence as English.
 `navPlaces` in `internal/web/navigation.go` places every page in one of the eight workloads and
 names its rail item; a rail lists only pages of its own workload, and labels come from the catalog.
+A workload rail lists each page once. Do not add an item for a section of a page, and give a
+workload with one page of its own no workload rail; `TestWorkloadRailsListEachPageOnce` fails on either.
 
 ## Review
 

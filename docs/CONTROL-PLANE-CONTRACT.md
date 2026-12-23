@@ -489,7 +489,7 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-440 operations (34 non-operator + 406 operator; 191 operator JSON + 215 HTML/BFF/CSV/download), and the exact auth tally is
+441 operations (35 non-operator + 406 operator; 191 operator JSON + 215 HTML/BFF/CSV/download), and the exact auth tally is
 `view=154`/`operate=54`/`admin=198`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,

@@ -25,9 +25,9 @@ import (
 )
 
 // CatalogStatus separates a cheap catalog scan from proof over the artifact
-// bytes. A list must never call matching path/type/size "ready": a 1 GiB
-// tarball is hashed only when an operator opens its detail or starts a
-// deployment preview/apply.
+// bytes. A list must never call matching path/type/size "ready": a tarball
+// can be gigabytes and is hashed only when an operator opens its detail or
+// starts a deployment preview/apply.
 type CatalogStatus string
 
 const (
@@ -59,8 +59,7 @@ const (
 )
 
 const (
-	maxCatalogSidecarBytes  int64 = 64 << 10
-	maxCatalogArtifactBytes int64 = 1 << 30
+	maxCatalogSidecarBytes int64 = 64 << 10
 	// Full hashing is deliberately serialized per catalog directory. A Hub may
 	// serve several independent catalogs in tests or future multi-tenant
 	// adapters, but one catalog must not let concurrent detail requests multiply
@@ -391,11 +390,24 @@ func decodeCatalogSidecar(raw []byte, filenameDigest string) (Sidecar, CatalogIs
 	return record, ""
 }
 
+func catalogArtifactMaxBytes(name string) int64 {
+	switch name {
+	case "codex":
+		return DefaultCodexBundleMaxBytes
+	case "claude-code":
+		return DefaultClaudeCodeBundleMaxBytes
+	case "hermes-agent":
+		return DefaultHermesImageBundleMaxBytes
+	default:
+		return DefaultArtifactMaxBytes
+	}
+}
+
 func validCatalogSidecar(record Sidecar, filenameDigest string) bool {
 	parsed, err := url.Parse(record.TarballURL)
 	return validCatalogText(record.Name, 128, false) && validCatalogText(record.Version, 128, false) &&
 		record.SHA256 == filenameDigest && ValidSHA256Hex(record.SHA256) &&
-		record.Size > 0 && record.Size <= maxCatalogArtifactBytes &&
+		record.Size > 0 && record.Size <= catalogArtifactMaxBytes(record.Name) &&
 		validCatalogText(record.EnginesNode, 512, true) && validCatalogText(record.FetchedBy, 256, true) &&
 		validCatalogText(record.TarballURL, MaxTarballURLBytes, false) && validCatalogText(record.SHA512Integrity, 1024, false) &&
 		!record.FetchedAt.IsZero() && record.FetchedAt.Location() == time.UTC &&

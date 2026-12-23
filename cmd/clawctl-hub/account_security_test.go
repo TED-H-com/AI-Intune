@@ -163,6 +163,10 @@ func TestAccountSecurityEnableDisablePassword(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	var changes int
+	if err = st.DB().QueryRow(`SELECT count(*) FROM audit_log WHERE action=? AND subject='admin' AND source_addr='192.0.2.1' AND outcome='ok'`, store.AuditHubPasswordChanged).Scan(&changes); err != nil || changes != 1 {
+		t.Fatal("password change audit records from this address:", changes, err)
+	}
 	if _, err = st.LookupSession(other); err == nil {
 		t.Fatal("other session survived")
 	}

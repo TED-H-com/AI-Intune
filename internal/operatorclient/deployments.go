@@ -592,12 +592,6 @@ func validateDeploymentSummary(item operator.DeploymentSummary) error {
 	return nil
 }
 
-func validateDeploymentCreatePreviewResult(result operator.DeploymentCreatePreviewResult,
-	request operator.DeploymentCreatePreviewRequest,
-) error {
-	return validateDeploymentPreviewResult(result, request, false)
-}
-
 func validateDeploymentPreviewResult(result operator.DeploymentCreatePreviewResult,
 	request operator.DeploymentCreatePreviewRequest, expedite bool,
 ) error {

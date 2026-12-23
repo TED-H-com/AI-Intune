@@ -613,6 +613,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate usage policy kind: %w", err)
 	}
+	if err := migrateArtifactSizeCeiling(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: migrate artifact size ceiling: %w", err)
+	}
 	if _, err := db.Exec(schemaSQL); err != nil {
 		if conflictErr := rejectDuplicateDesiredStateResourceRevisions(db); conflictErr != nil &&
 			errors.Is(conflictErr, ErrDesiredResourceRevisionConflict) {
@@ -3436,22 +3440,6 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 
 // ---------------------------------------------------------------- 狀態歷史
 
-// openStateSpan 取目前還沒結束的那一段狀態（left_at IS NULL）。
-func (s *Store) openStateSpan(machineID string) (StateSpan, bool, error) {
-	var st, reason, entered string
-	err := s.rdb.QueryRow(`
-SELECT state, reason, entered_at FROM machine_state_history
- WHERE machine_id = ? AND left_at IS NULL
- ORDER BY entered_at DESC LIMIT 1`, machineID).Scan(&st, &reason, &entered)
-	if errors.Is(err, sql.ErrNoRows) {
-		return StateSpan{}, false, nil
-	}
-	if err != nil {
-		return StateSpan{}, false, fmt.Errorf("store: open state span: %w", err)
-	}
-	return StateSpan{State: state.State(st), Reason: reason, EnteredAt: parseTime(entered)}, true, nil
-}
-
 // openStateSpanAt projects the state-history interval that was open at the
 // supplied evaluation instant. A transition recorded just after an operator
 // request began must not leak into a response labelled with the earlier time.
@@ -3526,10 +3514,6 @@ ON CONFLICT(machine_id, entered_at) DO UPDATE SET
 		return fmt.Errorf("store: open span: %w", err)
 	}
 	return nil
-}
-
-func (s *Store) stateHistory(machineID string, limit int) ([]StateSpan, error) {
-	return s.stateHistoryAt(machineID, limit, time.Now().UTC())
 }
 
 func (s *Store) stateHistoryAt(machineID string, limit int, evaluatedAt time.Time) ([]StateSpan, error) {

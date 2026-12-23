@@ -90,6 +90,49 @@ func sectionHref(base, section string) string {
 	return base + "?section=" + url.QueryEscape(section) + "#" + section
 }
 
+// TestWorkloadRailsListEachPageOnce holds every workload rail to what it is: a
+// list of the workload's pages. An item is never a section of a page, no two
+// items lead to the same place, and a workload with one page has no rail.
+func TestWorkloadRailsListEachPageOnce(t *testing.T) {
+	for workload, rail := range workloadRails {
+		if len(rail.Items) < 2 {
+			t.Errorf("%s rail has %d item(s); a workload with one page has no rail", workload, len(rail.Items))
+		}
+		hrefs, labels := map[string]bool{}, map[string]bool{}
+		for _, item := range rail.Items {
+			target, err := url.Parse(item.Href)
+			if err != nil {
+				t.Errorf("%s rail item %s: %v", workload, item.Label, err)
+				continue
+			}
+			if target.Fragment != "" || target.Query().Has("section") {
+				t.Errorf("%s rail item %s leads to a section of a page: %s", workload, item.Label, item.Href)
+			}
+			if hrefs[item.Href] {
+				t.Errorf("%s rail leads to %s more than once", workload, item.Href)
+			}
+			if labels[item.Label] {
+				t.Errorf("%s rail has more than one item named %s", workload, item.Label)
+			}
+			hrefs[item.Href], labels[item.Label] = true, true
+		}
+	}
+	// A page its rail lists is listed under the item navPlaces names, so the
+	// rail of every such page marks exactly that item.
+	for nav, place := range navPlaces {
+		if place.Item == "" {
+			continue
+		}
+		listed := false
+		for _, item := range workloadRails[place.Workload].Items {
+			listed = listed || item.Label == place.Item
+		}
+		if !listed {
+			t.Errorf("page %s names rail item %s, which the %s rail does not list", nav, place.Item, place.Workload)
+		}
+	}
+}
+
 func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "nav-machine")
@@ -105,16 +148,18 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	})
 
 	machineNav := map[string]string{
-		"/machines/join":                       "等待加入",
-		sectionHref("/machines", "fleet-kpis"): "概觀", sectionHref("/machines", "machines"): "所有裝置",
-		sectionHref("/machines", "findings"): "監視", "/machines/enrollment": "註冊裝置",
+		"/machines": "所有裝置", "/machines/enrollment": "註冊裝置", "/machines/join": "等待加入",
 		"/machines/configuration": "組態", "/machines/compliance": "合規性", "/readiness": "整備檢查",
 		"/machines/lifecycle": "名冊整理", "/updates": "更新",
-		"/machines?lifecycle=retired&section=machines#machines": "已退役",
+		"/machines?lifecycle=retired": "已退役",
 	}
-	assertSubNavigation(t, s, "/machines", "裝置子選單", "概觀", machineNav)
+	assertSubNavigation(t, s, "/machines", "裝置子選單", "所有裝置", machineNav)
+	assertSubNavigation(t, s, "/machines?state=Degraded", "裝置子選單", "所有裝置", machineNav)
+	assertSubNavigation(t, s, "/machines?lifecycle=retired", "裝置子選單", "已退役", machineNav)
+	// A link saved while the rail still listed sections of the device page
+	// opens the same page, and the rail marks the page it is.
 	assertSubNavigation(t, s, sectionHref("/machines", "machines"), "裝置子選單", "所有裝置", machineNav)
-	assertSubNavigation(t, s, sectionHref("/machines", "findings"), "裝置子選單", "監視", machineNav)
+	assertSubNavigation(t, s, sectionHref("/machines", "findings"), "裝置子選單", "所有裝置", machineNav)
 	assertSubNavigation(t, s, "/machines?lifecycle=retired&section=machines#machines", "裝置子選單", "已退役", machineNav)
 	assertSubNavigation(t, s, "/machines/enrollment", "裝置子選單", "註冊裝置", machineNav)
 	assertSubNavigation(t, s, "/machines/join", "裝置子選單", "等待加入", machineNav)
@@ -134,11 +179,13 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	}
 	assertSubNavigation(t, s, detailBase, "裝置詳細資料子選單", "概觀", detailNav)
 	assertSubNavigation(t, s, sectionHref(detailBase, "monitor"), "裝置詳細資料子選單", "監視", detailNav)
-	agentNav := map[string]string{
-		sectionHref("/jobs", "agent-overview"): "概觀", sectionHref("/jobs", "job-ledger"): "活動",
+	// Agents is one page, so it has no second rail; a link saved while it had
+	// one still opens the page.
+	for _, path := range []string{"/jobs", "/jobs?section=agent-overview", "/jobs?section=job-ledger"} {
+		if body := getInLanguage(t, s, path, "zh-Hant"); strings.Contains(body, `<nav class="subnav"`) {
+			t.Errorf("GET %s shows a second rail for a workload with one page", path)
+		}
 	}
-	assertSubNavigation(t, s, "/jobs", "代理程式子選單", "概觀", agentNav)
-	assertSubNavigation(t, s, sectionHref("/jobs", "job-ledger"), "代理程式子選單", "活動", agentNav)
 	jobBase := "/jobs/" + jobID
 	assertSubNavigation(t, s, jobBase, "代理程式活動詳細資料子選單", "概觀", map[string]string{
 		"/jobs":                                   "所有活動",
@@ -187,14 +234,16 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 		sectionHref("/deployments/"+deploymentID, "deployment-actions"):  "動作",
 		sectionHref("/deployments/"+deploymentID, "deployment-settings"): "設定",
 	})
-	assertSubNavigation(t, s, "/updates", "更新子選單", "更新概觀", map[string]string{
-		"/updates": "更新概觀", "/updates/rings": "更新環", sectionHref("/updates", "artifacts"): "安裝套件",
+	// The two channel items narrow what the page reads. The package table is
+	// part of every view of the page, so it is not an item.
+	updatesNav := map[string]string{
+		"/updates": "更新概觀", "/updates/rings": "更新環",
 		sectionHref("/updates", "channel-canary"): "Canary 通道", sectionHref("/updates", "channel-stable"): "Stable 通道",
-	})
-	assertSubNavigation(t, s, sectionHref("/updates", "channel-stable"), "更新子選單", "Stable 通道", map[string]string{
-		"/updates": "更新概觀", "/updates/rings": "更新環", sectionHref("/updates", "artifacts"): "安裝套件",
-		sectionHref("/updates", "channel-canary"): "Canary 通道", sectionHref("/updates", "channel-stable"): "Stable 通道",
-	})
+	}
+	assertSubNavigation(t, s, "/updates", "更新子選單", "更新概觀", updatesNav)
+	assertSubNavigation(t, s, sectionHref("/updates", "channel-stable"), "更新子選單", "Stable 通道", updatesNav)
+	assertSubNavigation(t, s, sectionHref("/updates", "artifacts"), "更新子選單", "更新概觀", updatesNav)
+	assertSubNavigation(t, s, "/updates/rings", "更新子選單", "更新環", updatesNav)
 	reportsNav := map[string]string{
 		"/reports": "報告總覽", "/reports/changes": "變更", "/checks": "檢查",
 		"/reports/tickets": "票證使用量", "/reports/enrollment": "註冊",

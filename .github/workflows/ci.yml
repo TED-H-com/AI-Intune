@@ -63,12 +63,25 @@ jobs:
           shellcheck ops/maint/clawctl-maint ops/maint/test-clawctl-maint.sh
           shellcheck ops/maint/clawctl-maint-macos ops/maint/test-clawctl-maint-macos.sh ops/maint/install-clawctl-maint-macos.sh
           maint_conf=$(mktemp)
-          trap 'sudo rm -f "$maint_conf"' EXIT
+          # The second config names an npm the tests write: a stand-in that
+          # records each call, so the wrapper's real run is checked too.
+          maint_npm_dir=$(mktemp -d)
+          maint_npm_conf=$(mktemp)
+          trap 'sudo rm -f "$maint_conf" "$maint_npm_conf"; rm -rf "$maint_npm_dir"' EXIT
           printf 'NPM_BIN=/usr/bin/true\n' > "$maint_conf"
-          sudo chown root:root "$maint_conf"
-          sudo chmod 0644 "$maint_conf"
-          bash ops/maint/test-clawctl-maint.sh "$maint_conf"
-          bash ops/maint/test-clawctl-maint-macos.sh "$maint_conf"
+          printf 'NPM_BIN=%s/npm\n' "$maint_npm_dir" > "$maint_npm_conf"
+          sudo chown root:root "$maint_conf" "$maint_npm_conf"
+          sudo chmod 0644 "$maint_conf" "$maint_npm_conf"
+          bash ops/maint/test-clawctl-maint.sh "$maint_conf" "$maint_npm_conf"
+          bash ops/maint/test-clawctl-maint-macos.sh "$maint_conf" "$maint_npm_conf"
+
+      - name: Release notes shellcheck and tests
+        run: |
+          shellcheck ops/release-notes.sh ops/test-release-notes.sh ops/build-release-assets.sh
+          if [ -z "$(git tag --list 'v*')" ]; then
+            git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*' || echo "release tags were not fetched"
+          fi
+          bash ops/test-release-notes.sh
 
       # The digest is pinned here rather than read from the release's
       # sha256sums.txt, which comes from the same place as the tarball.
@@ -153,6 +166,19 @@ jobs:
         run: |
           /bin/bash ops/test-install-agent-macos.sh
           /bin/bash -n ops/install-agent-macos.sh
+
+      - name: macOS maintenance wrapper tests
+        run: |
+          maint_conf=$(mktemp)
+          maint_npm_dir=$(mktemp -d)
+          maint_npm_conf=$(mktemp)
+          trap 'sudo rm -f "$maint_conf" "$maint_npm_conf"; rmdir "$maint_npm_dir"' EXIT
+          printf 'NPM_BIN=/usr/bin/true\n' > "$maint_conf"
+          printf 'NPM_BIN=%s/npm\n' "$maint_npm_dir" > "$maint_npm_conf"
+          sudo chown root:wheel "$maint_conf" "$maint_npm_conf"
+          sudo chmod 0644 "$maint_conf" "$maint_npm_conf"
+          /bin/bash ops/maint/test-clawctl-maint-macos.sh "$maint_conf" "$maint_npm_conf"
+          /bin/bash -n ops/maint/clawctl-maint-macos
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

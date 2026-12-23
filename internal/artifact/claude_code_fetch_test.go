@@ -60,6 +60,40 @@ func TestClaudeCodeFetcherPinsOfficialManifestAndBuildsBundle(t *testing.T) {
 	}
 }
 
+func TestClaudeCodeRecordedPlanDigest(t *testing.T) {
+	const raw = `{"policy_version":"claude-code-official-bundle:v1","name":"claude-code","version":"1.2.3","source_origin":"https://origin.example",` +
+		`"checksum_url":"https://origin.example/claude-code-releases/1.2.3/manifest.json",` +
+		`"sources":[` +
+		`{"target_os":"linux","target_arch":"amd64","platform":"linux-x64","filename":"claude","sha256":"2bbdbe60b159ec2835ab7bc835bab4b39a37da51c2f8a32d0d7c6c3da0949cc0","size":22},` +
+		`{"target_os":"linux","target_arch":"arm64","platform":"linux-arm64","filename":"claude","sha256":"db7aedc6a5ee6a2bf5c0435cc574db38cc8ef7e681c6a7d68d25b74ffd01312e","size":24},` +
+		`{"target_os":"darwin","target_arch":"amd64","platform":"darwin-x64","filename":"claude","sha256":"7ae6fc4454d13c802adbe0efc865ca3f805c156e156b32e3454d211ee109e0fe","size":23},` +
+		`{"target_os":"darwin","target_arch":"arm64","platform":"darwin-arm64","filename":"claude","sha256":"b53d517c19a1f9036fe4ce8d6d6da8a8f11e00c88d79b3f3c1807d21668db87e","size":25},` +
+		`{"target_os":"windows","target_arch":"amd64","platform":"win32-x64","filename":"claude.exe","sha256":"b7b7bf82ff875c5b0c95e7e2ebb6f196a1d0b94ffc0bb4286923a509fa441a44","size":22},` +
+		`{"target_os":"windows","target_arch":"arm64","platform":"win32-arm64","filename":"claude.exe","sha256":"9d3ba04c8c5250f31fa1f94d16127a592a06fa837a81899ba89d80a0a27ad234","size":24}],` +
+		`"source_identity":"sha512-xtGCIf0VjtECmzgZGsNhwq+1ZFHKbo6GPUkn/vmnvxYHNEIW6Gv+ILc+0mBUEys6OoTPUDjyjhEdDxqkfzYkPg==",` +
+		`"source_max_bytes":536870912,"bundle_max_bytes":1073741824,` +
+		`"previewed_at":"2026-09-21T16:00:00Z",` +
+		`"preview_digest":"sha256:9caf277e613c500ca4f67bef98793910c9faffd53238f1a03872d51370f63f6f"}`
+	plan, err := decodeClaudeCodeSourcePlan(raw)
+	if err != nil || plan.BundleMaxBytes != EarlierBundleMaxBytes {
+		t.Fatalf("recorded budget=%d err=%v", plan.BundleMaxBytes, err)
+	}
+	fetcher, err := newClaudeCodeFetcher(claudeCodeFetcherConfig{
+		artifactsDir: t.TempDir(), originURL: "https://origin.example", allowHTTP: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fetcher.validatePlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	assertRecordedBundleWriter(t, plan.bundleWriter(io.Discard))
+	plan.BundleMaxBytes = fetcher.bundleMax
+	if err := fetcher.validatePlan(plan); !errors.Is(err, ErrInvalidFetchRequest) || !strings.Contains(err.Error(), "plan digest does not match") {
+		t.Fatalf("changed budget with recorded digest err=%v", err)
+	}
+}
+
 func TestClaudeCodeFetcherRejectsIncompleteManifest(t *testing.T) {
 	const version = "2.1.278"
 	origin := newClaudeCodeTestOrigin(t, version)

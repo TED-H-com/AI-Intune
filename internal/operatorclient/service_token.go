@@ -74,5 +74,5 @@ func NewWithTokenFile(origin, path string) (*Client, error) {
 		return nil, err
 	}
 	u, _ := url.Parse(base)
-	return &Client{base: u, token: secret, http: &http.Client{Timeout: requestTimeout, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return newClient(u, secret, http.Client{Timeout: requestTimeout, Transport: transport}), nil
 }

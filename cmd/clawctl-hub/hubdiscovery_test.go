@@ -473,3 +473,8 @@ func TestVerifyManagedHubCgroupEmptyAtDistinguishesRemovedAndMalformedCgroups(t 
 		})
 	}
 }
+
+// verifyManagedHubStoppedWithQuery runs the stopped check with a cgroup check that passes.
+func verifyManagedHubStoppedWithQuery(ctx context.Context, dbPath string, query managedHubStatusQuery) error {
+	return verifyManagedHubStoppedWithChecks(ctx, dbPath, query, func(string) error { return nil })
+}

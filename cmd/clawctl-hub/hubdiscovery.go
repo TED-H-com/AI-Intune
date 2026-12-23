@@ -316,10 +316,6 @@ func queryManagedHubStatus(ctx context.Context) ([]byte, error) {
 	return raw, nil
 }
 
-func verifyManagedHubStoppedWithQuery(ctx context.Context, dbPath string, query managedHubStatusQuery) error {
-	return verifyManagedHubStoppedWithChecks(ctx, dbPath, query, func(string) error { return nil })
-}
-
 func verifyManagedHubStoppedWithChecks(ctx context.Context, dbPath string, query managedHubStatusQuery, checkCgroup managedHubCgroupCheck) error {
 	if ctx == nil {
 		return errors.New("unable to verify Hub status: context is nil")

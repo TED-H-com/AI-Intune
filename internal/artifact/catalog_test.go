@@ -69,7 +69,7 @@ func TestScanCatalogIsolatesMalformedMissingAndOrphanEntriesWithoutHashing(t *te
 	dir := t.TempDir()
 	available := catalogTestRecord(t, dir, "2026.9.1", []byte("expected bytes"), true)
 	// Same size, different content: metadata scan cannot truthfully call this
-	// ready and must not hash a potentially 1 GiB artifact on every list.
+	// ready and must not hash an artifact of gigabytes on every list.
 	if err := os.WriteFile(filepath.Join(dir, available.SHA256+".tgz"), []byte("tampered bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -312,16 +312,23 @@ func TestScanCatalogMissingDirectoryIsEmptyAndRejectsInvalidDirectory(t *testing
 func TestCatalogSidecarArtifactSizeBounds(t *testing.T) {
 	dir := t.TempDir()
 	record := catalogTestRecord(t, dir, "2026.9.8", []byte("size fixture"), false)
-	record.Size = maxCatalogArtifactBytes
-	if !validCatalogSidecar(record, record.SHA256) {
-		t.Fatal("exact 1 GiB sidecar size was rejected")
-	}
-	for _, size := range []int64{0, -1, maxCatalogArtifactBytes + 1} {
-		record.Size = size
-		if validCatalogSidecar(record, record.SHA256) {
-			t.Fatalf("out-of-policy artifact size %d was accepted", size)
+	check := func(name string, limit int64) {
+		t.Helper()
+		record.Name, record.Size = name, limit
+		if !validCatalogSidecar(record, record.SHA256) {
+			t.Errorf("%s sidecar at the size limit %d was rejected", name, limit)
+		}
+		for _, size := range []int64{0, -1, limit + 1} {
+			record.Size = size
+			if validCatalogSidecar(record, record.SHA256) {
+				t.Errorf("%s out-of-policy artifact size %d was accepted", name, size)
+			}
 		}
 	}
+	for _, tc := range artifactBudgetCases {
+		check(tc.name, tc.want)
+	}
+	check("other-package", 1<<30)
 }
 
 func TestCatalogTarballURLByteBoundMatchesFetcher(t *testing.T) {

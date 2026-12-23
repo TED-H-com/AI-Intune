@@ -13,6 +13,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -342,6 +343,8 @@ func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
+	// Artifact detail hashes the entire stored file.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := s.artifactOperator.ArtifactDetail(r.Context(), r.PathValue("id"), now)
 	if err != nil {
 		status, detail := http.StatusInternalServerError, localized("flows.apps.refusal.artifact_read")
@@ -423,6 +426,8 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.apps.refusal.fetch_form"))
 		return
 	}
+	// Preview verifies any matching artifact already in the store.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	preview, err := s.artifactOperator.PreviewArtifactFetch(r.Context(), operator.ArtifactFetchPreviewRequest{
 		Name: name, Version: version,
 	})

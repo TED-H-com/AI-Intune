@@ -236,6 +236,21 @@ func runScriptWithNudge(t *testing.T, steps []hubStep, journal string, exec exec
 	return hub.assertDone(t)
 }
 
+// loadJournal 與 saveJournal 讀寫水位日誌裡 OpenClaw 那一個 scope，供測試佈置與讀回。
+func loadJournal(path string) (deploy.Watermarks, error) {
+	journal, err := loadWatermarkJournal(path)
+	if err != nil {
+		return deploy.Watermarks{}, err
+	}
+	return journal.get(legacyOpenClawScope), nil
+}
+
+func saveJournal(path string, watermarks deploy.Watermarks) error {
+	journal := newWatermarkJournal()
+	journal.set(legacyOpenClawScope, watermarks)
+	return saveWatermarkJournal(path, journal)
+}
+
 func readWatermarks(t *testing.T, path string) deploy.Watermarks {
 	t.Helper()
 	w, err := loadJournal(path)

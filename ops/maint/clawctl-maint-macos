@@ -10,6 +10,7 @@ log=/var/log/sudo-clawctl.log
 conf=/etc/clawctl/maint.conf
 test_mode=0
 dry=0
+rebuild=0
 if [[ $EUID != 0 && ${CLAWCTL_MAINT_TEST:-} == 1 ]]; then
     test_mode=1
     log=${CLAWCTL_MAINT_LOG:-$log}
@@ -31,7 +32,7 @@ finish() {
         fi
     fi
     printf '%s\n' "$line" >> "$log" || exit "$((rc == 0 ? 1 : rc))"
-    if [[ -x /usr/bin/logger ]]; then
+    if (( ! test_mode )) && [[ -x /usr/bin/logger ]]; then
         /usr/bin/env -i PATH="$PATH" /usr/bin/logger -t clawctl-maint -- "$line" || true
     fi
     exit "$rc"
@@ -41,10 +42,15 @@ usage() {
     cat >&2 <<'USAGE'
 Usage: clawctl-maint reboot
        clawctl-maint svc kickstart|status <label>
-       clawctl-maint npm install|update -g --ignore-scripts [--dry-run] <pkgs...>
+       clawctl-maint npm install|update -g --ignore-scripts [--dry-run] [package...]
        clawctl-maint pmset -g [custom|live|batt|ps|cap|assertions]
        clawctl-maint pmset -a|-b|-c|-u <key> <value> [<key> <value>...]
-       npm update permits zero packages.
+       npm install requires a package. npm update accepts zero packages.
+       npm runs with -g --ignore-scripts=true --dry-run=false and -- before package names.
+       Scripts stay off for every package during install and update.
+       After a successful install or update, the wrapper rebuilds the installed Claude Code
+       directory to put its binary in place.
+       --dry-run sets --dry-run=true and skips the rebuild.
 USAGE
     exit 2
 }
@@ -98,8 +104,14 @@ npm)
     [[ $verb == install || $verb == update ]] || usage
     [[ $3 == -g && $4 == --ignore-scripts ]] || usage
     shift 4
-    npm_args=("$verb" -g --ignore-scripts)
-    if [[ ${1:-} == --dry-run ]]; then npm_args+=(--dry-run); shift; fi
+    npm_args=("$verb" -g --ignore-scripts=true)
+    if [[ ${1:-} == --dry-run ]]; then
+        npm_args+=(--dry-run=true)
+        shift
+    else
+        npm_args+=(--dry-run=false)
+        rebuild=1
+    fi
     [[ $verb == update || $# -gt 0 ]] || usage
     for pkg in "$@"; do
         [[ $pkg =~ ^(@[a-z0-9._-]+/)?[a-z0-9._-]+(@[A-Za-z0-9._^~-]+)?$ && $pkg != .* && $pkg != /* && $pkg != -* && $pkg != *.tgz && $pkg != *.tar && $pkg != *.tar.* && $pkg != *.tbz && $pkg != *.tbz2 && $pkg != *.txz ]] || usage
@@ -121,17 +133,40 @@ npm)
     exec 3<&-
     [[ $npm_bin == /* && -f $npm_bin && -x $npm_bin ]] || usage
     # npm is a "#!/usr/bin/env node" script: node must be on PATH (same dir as npm).
-    cmd=(/usr/bin/env -i PATH="${npm_bin%/*}:$PATH" HOME=/var/root LANG=en_US.UTF-8
-        npm_config_ignore_scripts=true "$npm_bin" "${npm_args[@]}" "$@")
+    npm_env=(/usr/bin/env -i PATH="${npm_bin%/*}:$PATH" HOME=/var/root LANG=en_US.UTF-8)
+    npm_cmd=("${npm_env[@]}" npm_config_ignore_scripts=true "$npm_bin")
+    if (( $# )); then npm_args+=(-- "$@"); fi
+    cmd=("${npm_cmd[@]}" "${npm_args[@]}")
     ;;
 *) usage ;;
 esac
+run() {
+    if (( dry )); then
+        printf '%q ' "$@"
+        printf '\n'
+    else
+        "$@"
+    fi
+}
 cd /
-if (( dry )); then
-    printf '%q ' "${cmd[@]}"
-    printf '\n'
-else
-    rc=0
-    "${cmd[@]}" || rc=$?
-    exit "$rc"
+run "${cmd[@]}"
+if (( rebuild )); then
+    pkg=@anthropic-ai/claude-code
+    rebuild_cmd=("${npm_env[@]}" "$npm_bin" rebuild -g --ignore-scripts=false --allow-scripts="$pkg")
+    if (( dry )); then
+        printf '%q ' "${rebuild_cmd[@]}"
+        printf '<npm root -g>/%s \n' "$pkg"
+    else
+        # Preserve extra newlines and map NUL to a control byte Bash can check.
+        npm_root=$("${npm_cmd[@]}" root -g | /usr/bin/tr '\000' '\001' && printf .)
+        npm_root=${npm_root%.}
+        npm_root=${npm_root%$'\n'}
+        if [[ $npm_root != /* || $npm_root == *[[:cntrl:]]* ]]; then
+            printf '%s\n' 'clawctl-maint: npm root -g did not print an absolute path; Claude Code was not rebuilt. Run it again after fixing the npm configuration.' >&2
+            exit 1
+        fi
+        if [[ -f $npm_root/$pkg/package.json ]]; then
+            "${rebuild_cmd[@]}" "$npm_root/$pkg"
+        fi
+    fi
 fi

@@ -248,6 +248,56 @@ func TestHubPerClientFailures(t *testing.T) {
 	}
 }
 
+// A password change and its audit record commit together: one record for each
+// change, with the address it came from, and none for a change that is refused.
+func TestHubPasswordChangeIsAudited(t *testing.T) {
+	fastAccountHashes(t)
+	s := newTestStore(t)
+	a, err := s.CreateFirstAdmin("admin", testAdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !IsKnownAuditAction(AuditHubPasswordChanged) {
+		t.Fatal("the audit reader does not know the password change action")
+	}
+	records := func() int {
+		t.Helper()
+		var n int
+		if err := s.rdb.QueryRow(`SELECT count(*) FROM audit_log WHERE action=?`, AuditHubPasswordChanged).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err = s.ChangePassword("no-such-account", "another long password", ""); !errors.Is(err, ErrAccountAuth) {
+		t.Fatalf("unknown account: %v", err)
+	}
+	if err = s.ChangePassword(a.AccountID, "short", ""); err == nil {
+		t.Fatal("a short password was accepted")
+	}
+	if n := records(); n != 0 {
+		t.Fatalf("refused changes left %d audit records", n)
+	}
+	if err = s.ChangePassword(a.AccountID, "another long password", "", AuditEntry{SourceAddr: "192.0.2.7", UserAgent: "browser/1"}); err != nil {
+		t.Fatal(err)
+	}
+	var subject, authSubject, authMethod, source, agent, outcome string
+	if err = s.rdb.QueryRow(`SELECT subject, auth_subject, auth_method, source_addr, user_agent, outcome FROM audit_log WHERE action=?`, AuditHubPasswordChanged).Scan(&subject, &authSubject, &authMethod, &source, &agent, &outcome); err != nil {
+		t.Fatal(err)
+	}
+	if subject != "admin" || authSubject != "local-user:"+a.AccountID || authMethod != "local-account-session" || source != "192.0.2.7" || agent != "browser/1" || outcome != string(AuditOutcomeOK) {
+		t.Fatalf("audit record: subject=%q auth_subject=%q auth_method=%q source=%q agent=%q outcome=%q", subject, authSubject, authMethod, source, agent, outcome)
+	}
+	if _, err = s.VerifyPassword("admin", "another long password", "192.0.2.7"); err != nil {
+		t.Fatalf("the new password does not sign in: %v", err)
+	}
+	if err = s.ResetAdminPassword("admin", "a third long password"); err != nil {
+		t.Fatal(err)
+	}
+	if n := records(); n != 2 {
+		t.Fatalf("two changes left %d audit records", n)
+	}
+}
+
 func TestIPv6LoginKeysConcurrent(t *testing.T) {
 	fastAccountHashes(t)
 	s := newTestStore(t)

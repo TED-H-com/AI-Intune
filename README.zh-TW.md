@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/TED-H-com/AI-Intune/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/TED-H-com/AI-Intune/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/TED-H-com/AI-Intune/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/TED-H-com/AI-Intune"></a>
   <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/TED-H-com/AI-Intune"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
@@ -28,22 +29,25 @@ AI agent 常常安靜地失敗。Process 還活著，但登入已經過期、run
 
 ## 核心能力
 
-- **機隊名冊。** 每台已註冊機器的具名名冊，含 check-in 歷史、作業系統資訊、版本、儲存空間、process 與 CLI 登入狀態。軟體清查報告列出哪些工具裝在哪裡、版本為何，以及哪些機器從未回報。內建 Prometheus 指標、每日摘要，以及 Telegram、Discord 或 webhook 通知。
+- **機隊名冊。** 每台已註冊機器的具名名冊，含 check-in 歷史、作業系統資訊、版本、儲存空間、process 與 CLI 登入狀態。軟體清查報告列出哪些工具裝在哪裡、版本為何，以及哪些機器從未回報。內建 Prometheus 指標、每日摘要，以及 Telegram、Discord 或 webhook 通知。重大磁碟警示每六小時會再送一次，直到管理員確認，或空間恢復為止。
 - **註冊。** 一次性 enrollment ticket、每台機器專屬的 Linux 或 macOS 安裝包、Windows join code、全機隊註冊上限，以及會撤銷機器憑證的退役。
 - **組態與合規性。** 可指派給機器或 channel 的版本化設定原則。只有 Agent 回報的設定 digest 與 Hub 算出的完全相同，才算已套用。合規規則只使用 Hub 自己量到的事實；機器持續不合規超過寬限期時，可以停止派發新工作。
-- **應用程式目錄與部署。** 以 SHA-256 與大小驗證的內容定址 artifact、不可變的套件 manifest 與 machine profile（含依賴解析），以及會 stage、啟用、驗證與 rollback 的租約式工作單。部署依 canary 與 stable channel 推進。一個 **Default AI CLIs** 動作會為每個作業系統發布釘版 profile：各平台都有 Claude Code、Codex、Grok 與 Antigravity，Linux 另含 BAT Server。
+- **應用程式目錄與部署。** 以 SHA-256 與大小驗證的內容定址 artifact、不可變的套件 manifest 與 machine profile（含依賴解析），以及會 stage、啟用、驗證與 rollback 的租約式工作單。部署依 Canary 與 Stable 兩個更新環分批推進：operator 可以暫停單一部署或整個更新環，管理員可以設定 Stable 要在 Canary 之後等多久，也可以附上理由讓某個版本略過這段等待，更新報告則列出每台機器目前的進度。一個 **Default AI CLIs** 動作會為每個作業系統發布釘版 profile：各平台都有 Claude Code、Codex、Grok 與 Antigravity，Linux 另含 BAT Server。
+- **移除應用程式。** 從單一機器或一個 channel 移除 AI-Intune 安裝的應用程式。檢閱頁面會列出哪些會移除、哪些會保留（例如 OpenClaw 自己放在 `~/.openclaw` 的設定與資料）；沒有改動任何東西的工作單顯示為已拒絕，而不是完成。
 - **獨立驗證。** Verifier 在另一台主機上以自己的憑證執行。Stable promotion 會等它的報告，工作單頁面把它的判決與執行者的結果分開顯示。
-- **稽核與復原。** 每一項變更都經過預覽、確認與套用，帶 idempotency key，並在同一個 transaction 寫入稽核紀錄。Console 內建資料保留維護、備份還原演練與 CSV 報告匯出。
-- **Operator 存取。** Web console、`clawctl-hub` CLI、連到每個 Agent 的瀏覽器終端，以及給 AI operator 用的 MCP server 與 CLI `clawctl-operator`。在公開 Hub 上，它以限定範圍的 service token 登入。
+- **稽核與復原。** 註冊、部署、移除應用程式、原則與 profile 指派、磁碟清理、退役這類機隊變更，都經過預覽、確認與套用，帶 idempotency key，變更與稽核紀錄在同一個 transaction 寫入。帳號、密碼、MFA 與 service token 的變更，也在同一個 transaction 寫入稽核紀錄。Console 內建資料保留維護、備份還原演練與 CSV 報告匯出。
+- **Operator 存取。** 本機帳號分為 admin、operator 與 viewer 三種角色。Web console、`clawctl-hub` CLI、連到每個 Agent 的瀏覽器終端，以及給 AI operator 用的 MCP server 與 CLI `clawctl-operator`。在公開 Hub 上，它以限定範圍的 service token 登入。
 
 目前有 typed 安裝與驗證 adapter 的套件：
 
 | 套件 | 平臺 |
 |---|---|
-| Claude Code、Codex、Grok、Antigravity、Node runtime | Linux、macOS、Windows（`amd64`、`arm64`） |
-| OpenClaw、Hermes Agent、BAT Server | Linux（`amd64`、`arm64`） |
+| Claude Code、Codex、Grok、Antigravity、Node runtime、OpenClaw | Linux、macOS、Windows（`amd64`、`arm64`） |
+| Hermes Agent、BAT Server | Linux（`amd64`、`arm64`） |
 
-Agent 支援這三種作業系統。Linux 是正式上線的路徑；每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回回報；安裝程式與背景服務仍待實機驗收。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
+一份釘版檔記錄探針最近一次核對過的 Claude Code、Codex 與 Grok 版本。Dependabot 每週檢查一次，有新版本就開一個 pull request；CI 在裡面安裝這個版本（只執行釘版檔指名的安裝腳本），並確認探針與安裝檢查都讀得到它的版本。見 [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases)（英文）。
+
+Agent 支援這三種作業系統。Linux 是正式上線的路徑。每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回它們的 check-in。在 macOS 上，CI 還會用專屬安裝包安裝，並確認它的 LaunchAgent 有 check-in。在 Windows 上，CI 還會用 `install-agent-windows.ps1` 安裝，並確認工作排程器在任何登入工作階段之外執行 Agent、Agent 停止後會再啟動它。接著 Hub 在這兩種 runner 上派發真正的套件工作單：Agent 移除一個 AI CLI 與 Node runtime，並在 Hub 裝好的 Node runtime 上，用 runner 真正的 npm 安裝、升級、回復與移除一個替身 OpenClaw；它的 gateway 在 Mac 上由 launchd 執行，在 Windows 上由工作排程器執行。這兩種 Agent 都還沒有在使用者自己的機器上執行超過一次 CI 工作的時間。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
 
 ## 快速開始
 
@@ -94,8 +98,8 @@ make agent-bundles   # Hub 提供下載的 Linux Agent bootstrap bundle
  每台 Linux、macOS 或 Windows 機器上的 clawctl-agent
 ```
 
-- **`clawctl-hub`** 是控制帳本、Web console 與 API。狀態存在一個 SQLite 資料庫；artifact 可選擇放在 R2 或 S3。
-- **`clawctl-agent`** 是每個端點上的靜態 Go binary。它負責 check-in、量測機器、透過 typed adapter 執行工作單並驗證結果。所有連線都由它主動建立，所以端點不開任何控制埠。
+- **`clawctl-hub`** 是控制帳本、Web console 與 API。帳本存在一個 SQLite 資料庫，Agent 上傳的錯誤紀錄存在旁邊的第二個；artifact 可選擇放在 R2 或 S3。
+- **`clawctl-agent`** 是每個端點上的靜態 Go binary。它負責 check-in、量測機器、透過 typed adapter 執行工作單並驗證結果。所有連線都由它主動建立，所以端點不開任何控制埠。每一次失敗，它在本機錯誤紀錄裡只記一筆，歸在五種代碼之一；Hub 沒有回應的那些呼叫合併算成同一個狀況。
 - **`clawctl-operator`** 是建立在 Hub operator API 上的 CLI 與 MCP server。
 
 每個平面各有自己的憑證。機器 bearer 不能授權 operator 請求，verifier 使用另一組 bearer。模型 API key 與 CLI 登入留在端點上，Hub 從不代理模型流量。私有部署可以改用 Tailscale 身分與 capability grant 取代本機帳號，見 [docs/OPERATOR-AUTH.md](docs/OPERATOR-AUTH.md)。

@@ -54,15 +54,92 @@ func TestStandardCatalogPublishesCodexWithoutNodeDependency(t *testing.T) {
 	})
 	if err != nil || preview.Manifest.ID != "codex" || preview.Manifest.Title != "Codex" ||
 		preview.Manifest.Kind != appcatalog.KindApp || preview.Manifest.Source.Catalog != "releases.openai.com" ||
-		preview.Manifest.Source.Revision != "rust-v0.155.1" ||
+		preview.Manifest.Source.Revision != "rust-v0.155.1" || preview.Manifest.Source.License != "Apache-2.0" ||
 		preview.Manifest.Source.UpstreamURL != "https://releases.openai.com/codex/releases/0.155.1/release.json" ||
 		len(preview.Manifest.Platforms) != 6 || len(preview.Manifest.Dependencies) != 0 ||
-		preview.EnginesNode != nil || !slices.Equal(preview.Manifest.Provides, []string{"cli.codex"}) {
+		preview.AlreadyPublished || preview.EnginesNode != nil || !slices.Equal(preview.Manifest.Provides, []string{"cli.codex"}) {
 		t.Fatalf("preview=%+v err=%v", preview, err)
 	}
 	result, err := service.PublishStandardCatalogManifest(t.Context(), standardCatalogPublishRequest(preview, "standard-codex"))
 	if err != nil || result.Record.Manifest.ID != "codex" || result.Record.Digest != preview.ManifestDigest {
 		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
+// Codex manifests name the license Apache-2.0. A version published while they
+// said "proprietary" keeps that manifest: preview shows it as already
+// published and publishing it again replays, while today's manifest for that
+// same version is a conflict.
+func TestStandardCatalogCodexKeepsPublishedManifest(t *testing.T) {
+	service, st, dir, _ := catalogManifestService(t)
+	record := standardfixture.Codex(t, dir, "0.155.1")
+	request := StandardCatalogManifestPreviewRequest{ArtifactSHA256: record.SHA256}
+	preview, err := service.PreviewStandardCatalogManifest(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := preview.Manifest
+	earlier.Source.License = "proprietary"
+	published, err := st.PublishCatalogManifest(earlier, "operator:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := service.PreviewStandardCatalogManifest(t.Context(), request)
+	if err != nil || !again.AlreadyPublished || again.Manifest.Source.License != "proprietary" ||
+		again.ManifestDigest != published.Digest || standardManifestDigest(again.Manifest) != published.Digest ||
+		again.PreviewDigest != standardCatalogPreviewDigest(earlier) {
+		t.Fatalf("Codex re-preview=%+v err=%v", again, err)
+	}
+	republish := standardCatalogPublishRequest(again, "standard-codex-published")
+	for attempt := 0; attempt < 2; attempt++ {
+		result, err := service.PublishStandardCatalogManifest(t.Context(), republish)
+		if err != nil || !result.AlreadyPublished || result.Replayed != (attempt == 1) ||
+			result.Record.Digest != published.Digest || result.Record.PublishedAt != published.PublishedAt {
+			t.Fatalf("Codex re-publish attempt=%d result=%+v err=%v", attempt, result, err)
+		}
+	}
+	var rejection *store.OperatorRequestError
+	withApache := standardCatalogPublishRequest(preview, "standard-codex-apache")
+	if _, err := service.PublishStandardCatalogManifest(t.Context(), withApache); !errors.As(err, &rejection) ||
+		rejection.Code != store.OperatorCodeCatalogManifestConflict {
+		t.Fatalf("second Codex manifest err=%v, want %s", err, store.OperatorCodeCatalogManifestConflict)
+	}
+}
+
+// The earlier form is not a second way to publish. A Codex version that was
+// never published with it is stale; once that version is published in
+// today's form, the earlier form is a conflict and the published manifest
+// stays.
+func TestStandardCatalogCodexRejectsUnpublishedProprietaryManifest(t *testing.T) {
+	service, st, dir, _ := catalogManifestService(t)
+	record := standardfixture.Codex(t, dir, "0.155.1")
+	preview, err := service.PreviewStandardCatalogManifest(t.Context(), StandardCatalogManifestPreviewRequest{
+		ArtifactSHA256: record.SHA256,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuse := func(key, want string) {
+		t.Helper()
+		earlier := standardCatalogPublishRequest(preview, key)
+		earlier.Manifest.Source.License = "proprietary"
+		earlier.PreviewDigest = standardCatalogPreviewDigest(earlier.Manifest)
+		var rejection *store.OperatorRequestError
+		if _, err := service.PublishStandardCatalogManifest(t.Context(), earlier); !errors.As(err, &rejection) ||
+			rejection.Code != want {
+			t.Fatalf("Codex manifest in the earlier form err=%v, want %s", err, want)
+		}
+	}
+	refuse("standard-codex-proprietary", store.OperatorCodeCatalogPreviewStale)
+	if _, err := service.PublishStandardCatalogManifest(t.Context(),
+		standardCatalogPublishRequest(preview, "standard-codex")); err != nil {
+		t.Fatal(err)
+	}
+	refuse("standard-codex-proprietary-again", store.OperatorCodeCatalogManifestConflict)
+	if stored, err := st.CatalogManifest("codex", "0.155.1"); err != nil || stored.Digest != preview.ManifestDigest ||
+		stored.Manifest.Source.License != "Apache-2.0" {
+		t.Fatalf("published Codex manifest=%+v err=%v", stored, err)
 	}
 }
 
@@ -316,7 +393,7 @@ func TestStandardCatalogOpenClawListsMacsAndWindowsAndKeepsEarlierVersions(t *te
 					legacy.Platforms = append(legacy.Platforms, platform)
 				}
 			}
-			if !earlierOpenClawManifestDigest(preview.Manifest, standardManifestDigest(legacy)) {
+			if !earlierStandardManifestDigest(preview.Manifest, standardManifestDigest(legacy)) {
 				t.Fatalf("%s manifest is not one an older Hub wrote: %+v", earlier.name, legacy.Platforms)
 			}
 			stale := standardCatalogPublishRequest(preview, "standard-openclaw-legacy-before")
@@ -344,9 +421,37 @@ func TestStandardCatalogOpenClawListsMacsAndWindowsAndKeepsEarlierVersions(t *te
 			}
 		})
 	}
-	// Only OpenClaw has earlier forms.
-	if earlierOpenClawManifestDigest(appcatalog.Manifest{ID: "codex", Platforms: []appcatalog.Platform{{OS: "linux", Arch: "amd64"}}}, "") {
-		t.Fatal("a package other than OpenClaw has an earlier manifest form")
+}
+
+// Each earlier form belongs to one package: Claude Code, whose license does
+// read "proprietary", has none, and Codex has no form with fewer systems.
+func TestStandardCatalogEarlierFormsArePackageSpecific(t *testing.T) {
+	service, _, dir, _ := catalogManifestService(t)
+	for _, record := range []artifact.Sidecar{
+		standardfixture.ClaudeCode(t, dir, "2.0.10"),
+		standardfixture.Codex(t, dir, "0.155.1"),
+	} {
+		manifest, err := service.standardManifestFromRecord(record, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if manifest.ID == "claude-code" && manifest.Source.License != "proprietary" {
+			t.Fatalf("Claude Code license=%q", manifest.Source.License)
+		}
+		proprietary := manifest
+		proprietary.Source.License = "proprietary"
+		if earlierStandardManifestDigest(manifest, standardManifestDigest(proprietary)) != (manifest.ID == "codex") {
+			t.Fatalf("unexpected proprietary manifest match for %s", manifest.ID)
+		}
+		linux := manifest
+		linux.Platforms = []appcatalog.Platform{{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"}}
+		if earlierStandardManifestDigest(manifest, standardManifestDigest(linux)) {
+			t.Fatalf("%s has a Linux-only manifest form", manifest.ID)
+		}
+		proprietary.Platforms = linux.Platforms
+		if manifest.ID == "codex" && earlierStandardManifestDigest(manifest, standardManifestDigest(proprietary)) {
+			t.Fatal("Codex has a proprietary Linux-only manifest form")
+		}
 	}
 }
 

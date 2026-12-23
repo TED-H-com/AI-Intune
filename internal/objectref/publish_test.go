@@ -27,6 +27,14 @@ func (l *recordingLedger) UpsertObjectBlob(row store.ObjectBlob) error {
 	return nil
 }
 
+// The blob store and the Hub's ledger admit the same sizes: a blob the store
+// took is one the ledger can record.
+func TestBlobStoreAndLedgerShareOneSizeCeiling(t *testing.T) {
+	if blobstore.MaxBytes != store.MaxArtifactFetchBytes {
+		t.Fatalf("blob store admits %d bytes, the ledger %d", blobstore.MaxBytes, store.MaxArtifactFetchBytes)
+	}
+}
+
 func TestPublishArtifactRehashesAndRefusesMismatch(t *testing.T) {
 	body := []byte("tarball-bytes")
 	sum := sha256.Sum256(body)

@@ -498,21 +498,6 @@ func saveWatermarkJournal(path string, journal watermarkJournal) error {
 	return syncDirectory(dir)
 }
 
-// loadJournal 與 saveJournal 保留舊測試與保留期執行器的單資源介面。
-func loadJournal(path string) (deploy.Watermarks, error) {
-	journal, err := loadWatermarkJournal(path)
-	if err != nil {
-		return deploy.Watermarks{}, err
-	}
-	return journal.get(legacyOpenClawScope), nil
-}
-
-func saveJournal(path string, watermarks deploy.Watermarks) error {
-	journal := newWatermarkJournal()
-	journal.set(legacyOpenClawScope, watermarks)
-	return saveWatermarkJournal(path, journal)
-}
-
 type jobsOptions struct {
 	Guard        *executionGuard
 	HubURL       string
@@ -595,7 +580,7 @@ func runJobs(ctx context.Context, opts jobsOptions) {
 	r, err := newJobsRunner(opts)
 	if err != nil {
 		// ⚠ 日誌讀壞時整條迴圈不准啟動；當成零水位會容許降版。
-		log.Printf("job runner loop not started: %v", err)
+		reportFailure(failureJob, "job runner loop not started: %v", err)
 		return
 	}
 	r.run(ctx)
@@ -672,7 +657,7 @@ func (r *jobsRunner) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		job, ok, err := r.next(ctx)
 		if err != nil {
-			log.Printf("failed to fetch next job: %v", err)
+			reportHubCallFailure(err, "failed to fetch next job: %v", err)
 			var sleepErr error
 			if jobPollShouldBackOff(err) {
 				r.pollFailures++
@@ -764,7 +749,7 @@ func (r *jobsRunner) claim(ctx context.Context, job model.JobResponse) (time.Dur
 			return 0, nil
 		}
 		if err := validateJobLeaseReceipt(response.JobLeaseResponse, "", r.now()); err != nil {
-			log.Printf("job %s claim response incomplete, abandoning round: %v", job.JobID, err)
+			reportFailure(failureJob, "job %s claim response incomplete, abandoning round: %v", job.JobID, err)
 			return 0, nil
 		}
 		lease := response.JobLeaseResponse
@@ -772,7 +757,7 @@ func (r *jobsRunner) claim(ctx context.Context, job model.JobResponse) (time.Dur
 	}
 	var httpErr *hubHTTPError
 	if !errors.As(err, &httpErr) {
-		log.Printf("failed to claim job %s: %v", job.JobID, err)
+		reportHubCallFailure(err, "failed to claim job %s: %v", job.JobID, err)
 		return 0, nil
 	}
 	if httpErr.StatusCode == http.StatusNotFound {
@@ -791,7 +776,7 @@ func (r *jobsRunner) claim(ctx context.Context, job model.JobResponse) (time.Dur
 			return wait, nil
 		}
 	}
-	log.Printf("failed to claim job %s: %v", job.JobID, err)
+	reportHubCallFailure(err, "failed to claim job %s: %v", job.JobID, err)
 	return 0, nil
 }
 
@@ -864,7 +849,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 		OccurredAt: r.now().UTC(),
 	}
 	if err := r.post(jobCtx, r.jobURL(job.JobID, "/events"), start, &model.JobEventResponse{}, http.StatusAccepted); err != nil {
-		log.Printf("job %s start event failed to send, abandoning job: %v", job.JobID, err)
+		reportFailure(failureJob, "job %s start event failed to send, abandoning job: %v", job.JobID, err)
 		return
 	}
 
@@ -877,7 +862,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 	verifications, runErr := r.executor.Run(execCtx, job)
 	cancelExec()
 	if jobCtx.Err() != nil {
-		log.Printf("job %s lease renewal failed or loop stopped, executor canceled", job.JobID)
+		reportFailure(failureJob, "job %s lease renewal failed or loop stopped, executor canceled", job.JobID)
 		return
 	}
 	if errors.Is(runErr, errUnsupported) {
@@ -908,7 +893,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 			OccurredAt: r.now().UTC(),
 		}
 		if err := r.post(jobCtx, r.jobURL(job.JobID, "/events"), result, &model.JobEventResponse{}, http.StatusAccepted); err != nil {
-			log.Printf("job %s %s event failed to send, abandoning job: %v", job.JobID, phase, err)
+			reportFailure(failureJob, "job %s %s event failed to send, abandoning job: %v", job.JobID, phase, err)
 			return
 		}
 	}
@@ -919,7 +904,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 			verifications[i].VerifiedAt = r.now().UTC()
 		}
 		if err := r.post(jobCtx, r.jobURL(job.JobID, "/verifications"), verifications[i], nil, http.StatusCreated); err != nil {
-			log.Printf("job %s verification %d failed to send, abandoning job: %v", job.JobID, i+1, err)
+			reportFailure(failureJob, "job %s verification %d failed to send, abandoning job: %v", job.JobID, i+1, err)
 			return
 		}
 	}
@@ -933,7 +918,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 		OccurredAt: r.now().UTC(),
 	}
 	if err := r.post(jobCtx, r.jobURL(job.JobID, "/events"), finish, &model.JobEventResponse{}, http.StatusAccepted); err != nil {
-		log.Printf("job %s finish event failed to send, abandoning job: %v", job.JobID, err)
+		reportFailure(failureJob, "job %s finish event failed to send, abandoning job: %v", job.JobID, err)
 		return
 	}
 
@@ -945,14 +930,14 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusConflict {
 			switch httpErr.APIError.Code {
 			case model.ErrLeaseInvalid:
-				log.Printf("job %s lease expired at complete; returning to poll", job.JobID)
+				reportFailure(failureJob, "job %s lease expired at complete; returning to poll", job.JobID)
 				return
 			case model.ErrNoVerification:
-				log.Printf("error: job %s complete returned NO_VERIFICATION despite agent submitting verifications", job.JobID)
+				reportFailure(failureJob, "error: job %s complete returned NO_VERIFICATION despite agent submitting verifications", job.JobID)
 				return
 			}
 		}
-		log.Printf("job %s complete failed: %v", job.JobID, err)
+		reportFailure(failureJob, "job %s complete failed: %v", job.JobID, err)
 		return
 	}
 	// Hub 已確認這張單到終態；現在就排一輪觀測，不讓切換前的舊安裝事實
@@ -964,7 +949,7 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 		r.watermarks.set(scope, deploy.Applied(r.watermarks.get(scope), revision))
 		if err := saveWatermarkJournal(r.journalPath, r.watermarks); err != nil {
 			// ⚠ Hub 已成功後不能倒打一耙；保留記憶體 MaxApplied，讓下一次成功寫日誌時帶上。
-			log.Printf("error: job %s succeeded, but MaxApplied watermark could not be written to journal: %v", job.JobID, err)
+			reportFailure(failureJob, "error: job %s succeeded, but MaxApplied watermark could not be written to journal: %v", job.JobID, err)
 		}
 		if retain, ok := r.executor.(retainer); ok {
 			for _, line := range retain.AfterSucceeded(jobCtx, job) {
@@ -972,12 +957,12 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 			}
 		}
 	case deploy.Failed, deploy.ManualIntervention:
-		log.Printf("job %s finished as %s; MaxApplied not advanced", job.JobID, state.State)
+		reportFailure(failureJob, "job %s finished as %s; MaxApplied not advanced", job.JobID, state.State)
 	default:
 		if state.Replayed {
 			log.Printf("job %s terminal state %s replayed by Hub", job.JobID, state.State)
 		} else {
-			log.Printf("job %s complete returned unexpected state %q", job.JobID, state.State)
+			reportFailure(failureJob, "job %s complete returned unexpected state %q", job.JobID, state.State)
 		}
 	}
 }
@@ -994,12 +979,12 @@ func (r *jobsRunner) renew(ctx context.Context, cancel context.CancelFunc, jobID
 			model.JobLeaseRequest{LeaseToken: lease.LeaseToken}, &response, http.StatusOK)
 		if err != nil {
 			// ⚠ 續租非 200 後 executor 必須停；舊 fencing token 可能已經屬於別人。
-			log.Printf("job %s renewal failed, canceling executor: %v", jobID, err)
+			reportFailure(failureJob, "job %s renewal failed, canceling executor: %v", jobID, err)
 			cancel()
 			return
 		}
 		if err := validateJobLeaseReceipt(response, lease.LeaseToken, r.now()); err != nil {
-			log.Printf("job %s renewal response incomplete, canceling executor: %v", jobID, err)
+			reportFailure(failureJob, "job %s renewal response incomplete, canceling executor: %v", jobID, err)
 			cancel()
 			return
 		}
@@ -1029,7 +1014,7 @@ func (r *jobsRunner) reject(ctx context.Context, jobID, leaseToken string, seq i
 	}
 	var state model.JobStateResponse
 	if err := r.post(ctx, r.jobURL(jobID, "/reject"), req, &state, http.StatusOK); err != nil {
-		log.Printf("job %s rejection report failed: %v", jobID, err)
+		reportFailure(failureJob, "job %s rejection report failed: %v", jobID, err)
 		return
 	}
 	r.nudgeObservation()

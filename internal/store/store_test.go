@@ -2464,3 +2464,8 @@ func TestFactsOldGeminiWithAgy(t *testing.T) {
 		t.Fatal("new agy expired credential was suppressed")
 	}
 }
+
+// stateHistory reads the history as of the wall clock.
+func (s *Store) stateHistory(machineID string, limit int) ([]StateSpan, error) {
+	return s.stateHistoryAt(machineID, limit, time.Now().UTC())
+}

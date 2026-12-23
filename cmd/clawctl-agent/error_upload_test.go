@@ -62,7 +62,7 @@ func TestErrorUploadBatchingAndRedaction(t *testing.T) {
 					t.Error("incorrect request authentication or path")
 				}
 				b, _ := io.ReadAll(r.Body)
-				if len(b) > errorUploadBytes || errlog.ContainsSecret(string(b)) || bytes.Contains(b, []byte("opaque")) || bytes.Contains(b, []byte("hidden-value")) {
+				if len(b) > errlog.MaxBatchBytes || errlog.ContainsSecret(string(b)) || bytes.Contains(b, []byte("opaque")) || bytes.Contains(b, []byte("hidden-value")) {
 					t.Error("batch size or redaction")
 				}
 				var records []errlog.Record
@@ -102,6 +102,65 @@ func TestErrorUploadBatchingAndRedaction(t *testing.T) {
 				t.Fatal("cursor replayed completed records")
 			}
 		})
+	}
+}
+
+// One record with a labeled credential, a secret inside a string, a secret in a
+// query string and nested values, as the Hub receives it from the uploader.
+func TestErrorUploadSanitizedRecordOnTheWire(t *testing.T) {
+	var body []byte
+	u, path := uploadFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.WriteHeader(204)
+	})
+	record, _ := json.Marshal(errlog.Record{
+		TS: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Component: "bat-session", Code: "session.failed", Level: "error", Count: 2,
+		Msg: "upload failed token=abc123secret for /home/example-user/x",
+		Context: map[string]any{
+			"password": "opaque",
+			"attempt":  3,
+			"url":      "https://hub.example/v1?token=zzz999",
+			"nested":   []any{map[string]any{"msg": "Bearer hidden-value", "api_key": "k"}, "plain"},
+		},
+	})
+	writeUpload(t, path, append(record, '\n'))
+	mustUpload(t, u)
+	want := `[{"ts":"2026-12-01T00:00:00Z","machine_id":"machine","component":"bat-session","version":"","level":"error","code":"session.failed",` +
+		`"msg":"upload failed [REDACTED] for /home/example-user/x","fingerprint":"72583dd6b3d0c4dc","count":2,` +
+		`"context":{"[REDACTED]":"[REDACTED]","attempt":3,"nested":[{"[REDACTED]":"[REDACTED]","msg":"[REDACTED]"},"plain"],"url":"https://hub.example/v1?[REDACTED]"}}]`
+	if string(body) != want {
+		t.Fatalf("uploaded batch\n got %s\nwant %s", body, want)
+	}
+}
+
+// The Agent applies the Hub's whole-record check before it uploads, so a
+// record the Hub would drop on arrival stays on the machine. The fingerprint
+// in the file takes no part: it is replaced before the record leaves.
+func TestErrorUploadWithholdsWhatTheHubWouldDrop(t *testing.T) {
+	var uploaded []errlog.Record
+	u, path := uploadFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var records []errlog.Record
+		_ = json.NewDecoder(r.Body).Decode(&records)
+		uploaded = append(uploaded, records...)
+		w.WriteHeader(204)
+	})
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	// Reads as a URL with credentials once the record's keys are written in order.
+	spansFields, _ := json.Marshal(errlog.Record{TS: at, Component: "bat-session", Code: "session.failed", Level: "error", Count: 1, Msg: "see https://example.invalid", Version: "a@b"})
+	// Reads as one only in the order the record is sent in, where code is followed by msg.
+	spansSentOrder, _ := json.Marshal(errlog.Record{TS: at, Component: "bat session", Code: "x://y", Level: "error", Count: 1, Msg: "a@b"})
+	// Reads as a labelled credential only together with the field that follows it.
+	oddFingerprint, _ := json.Marshal(errlog.Record{TS: at, Component: "bat-session", Code: "session.failed", Level: "error", Count: 1, Msg: "kept", Fingerprint: "Token:"})
+	writeUpload(t, path, bytes.Join([][]byte{spansFields, spansSentOrder, oddFingerprint, nil}, []byte("\n")))
+	mustUpload(t, u)
+	if len(uploaded) != 1 || uploaded[0].Msg != "kept" || uploaded[0].Fingerprint != errlog.Fingerprint("bat-session", "session.failed", "kept") {
+		t.Fatalf("uploaded %+v, want only the last record, with its own fingerprint", uploaded)
+	}
+	// Every line is behind the cursor: a withheld record is not offered again.
+	uploaded = nil
+	mustUpload(t, u)
+	if len(uploaded) != 0 {
+		t.Fatalf("second pass uploaded %+v", uploaded)
 	}
 }
 
@@ -207,7 +266,7 @@ func TestErrorUploadOversizeAndInvalidLines(t *testing.T) {
 		total += len(records)
 		w.WriteHeader(204)
 	})
-	source := append([]byte(strings.Repeat("x", errorUploadBytes*2)+"\ninvalid\n{}\n"), uploadRecord(0, "valid")...)
+	source := append([]byte(strings.Repeat("x", errlog.MaxBatchBytes*2)+"\ninvalid\n{}\n"), uploadRecord(0, "valid")...)
 	writeUpload(t, path, source)
 	mustUpload(t, u)
 	mustUpload(t, u)

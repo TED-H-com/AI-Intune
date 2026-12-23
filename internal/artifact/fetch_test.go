@@ -123,6 +123,130 @@ func TestNewFetcherFailsClosed(t *testing.T) {
 	}
 }
 
+func TestFetcherDownloadTimeouts(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "artifacts")
+	production, err := NewFetcher(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const explicit = 5 * time.Second
+	custom, err := newFetcher(fetcherConfig{
+		artifactsDir: dir, registryURL: ProductionRegistryOrigin, downloadTimeout: explicit,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(f *Fetcher, standard, large time.Duration) {
+		t.Helper()
+		for _, tc := range []struct {
+			name                 string
+			window, client, want time.Duration
+		}{
+			{"openclaw", f.downloadTimeout, f.client.Timeout, standard},
+			{"node-runtime", f.nodeRuntime.downloadTimeout, f.nodeRuntime.client.Timeout, standard},
+			{"grok", f.grok.downloadTimeout, f.grok.client.Timeout, standard},
+			{"bat-server", f.batServer.downloadTimeout, f.batServer.client.Timeout, standard},
+			{"antigravity", f.antigravity.downloadTimeout, f.antigravity.client.Timeout, standard},
+			{"codex", f.codex.downloadTimeout, f.codex.client.Timeout, large},
+			{"claude-code", f.claudeCode.downloadTimeout, f.claudeCode.client.Timeout, large},
+			{"hermes-agent", f.hermesImage.downloadTimeout, f.hermesImage.client.Timeout, 2 * time.Hour},
+		} {
+			if tc.window != tc.want || tc.client != tc.want {
+				t.Errorf("%s download timeout=%v HTTP timeout=%v want %v", tc.name, tc.window, tc.client, tc.want)
+			}
+		}
+	}
+	check(production, 30*time.Minute, 2*time.Hour)
+	check(custom, explicit, explicit)
+	// A Hermes fetcher built on its own has the same window when its caller sets none.
+	hermes, err := newHermesImageFetcher(hermesImageFetcherConfig{
+		artifactsDir: dir, registryURL: ProductionHermesRegistryOrigin,
+		tokenOriginURL: ProductionHermesTokenOrigin, repository: HermesImageRepository,
+		manifestMax: hermesImageManifestMaxBytes, blobMax: DefaultHermesImageBlobMaxBytes,
+		bundleMax: DefaultHermesImageBundleMaxBytes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hermes.downloadTimeout != 2*time.Hour || hermes.client.Timeout != 2*time.Hour {
+		t.Errorf("hermes-agent own download timeout=%v HTTP timeout=%v want 2h", hermes.downloadTimeout, hermes.client.Timeout)
+	}
+}
+
+func TestFetcherRecordedBundleBudgets(t *testing.T) {
+	const version = "1.2.3"
+	codex := newCodexTestOrigin(t, version)
+	claude := newClaudeCodeTestOrigin(t, version)
+	for _, name := range []string{"codex", "claude-code"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := fetcherConfig{
+				artifactsDir: filepath.Join(t.TempDir(), "artifacts"), registryURL: codex.server.URL,
+				codexOriginURL: codex.server.URL, claudeOriginURL: claude.server.URL, allowHTTP: true,
+			}
+			active, err := newFetcher(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			previewer, err := newFetcher(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			preview := func(budget int64) PreviewPlan {
+				t.Helper()
+				previewer.codex.bundleMax, previewer.claudeCode.bundleMax = budget, budget
+				plan, err := previewer.PreviewPlan(t.Context(), name, version)
+				if err != nil || plan.MaxBytes != budget {
+					t.Fatalf("preview budget=%d want %d err=%v", plan.MaxBytes, budget, err)
+				}
+				return plan
+			}
+			plan := preview(EarlierBundleMaxBytes)
+			record, cached, err := active.FetchExact(t.Context(), plan, "operator:test", nil)
+			if err != nil || cached || record.Name != name || record.Size <= 0 || record.Size > plan.MaxBytes {
+				t.Fatalf("record=%+v cached=%t err=%v", record, cached, err)
+			}
+			mismatch := plan
+			mismatch.MaxBytes = 3 << 30
+			if _, _, err := active.FetchExact(t.Context(), mismatch, "operator:test", nil); !errors.Is(err, ErrInvalidFetchRequest) ||
+				!strings.Contains(err.Error(), "source plan does not match preview") {
+				t.Fatalf("mismatched outer budget err=%v", err)
+			}
+			for _, budget := range []int64{2 << 30, 0, 3<<30 + 1} {
+				if _, _, err := active.FetchExact(t.Context(), preview(budget), "operator:test", nil); !errors.Is(err, ErrInvalidFetchRequest) ||
+					!strings.Contains(err.Error(), "plan does not match active policy") {
+					t.Errorf("budget=%d err=%v", budget, err)
+				}
+			}
+			// Refuse the cached bundle and exercise the writer at the gzip header and final byte.
+			for _, budget := range []int64{1, record.Size - 1} {
+				small := preview(budget)
+				if _, _, err := previewer.FetchExact(t.Context(), plan, "operator:test", nil); !errors.Is(err, ErrInvalidFetchRequest) ||
+					!strings.Contains(err.Error(), "plan does not match active policy") {
+					t.Errorf("fetcher budget=%d applying 1 GiB plan err=%v", budget, err)
+				}
+				if _, _, err := previewer.FetchExact(t.Context(), small, "operator:test", nil); !errors.Is(err, ErrArtifactTooLarge) {
+					t.Errorf("oversized bundle budget=%d err=%v", budget, err)
+				}
+			}
+			assertNoFetchTemps(t, cfg.artifactsDir)
+		})
+	}
+}
+
+func assertRecordedBundleWriter(t *testing.T, writer *boundedHashWriter) {
+	t.Helper()
+	if writer.maximum != EarlierBundleMaxBytes {
+		t.Fatalf("writer maximum=%d want %d", writer.maximum, EarlierBundleMaxBytes)
+	}
+	writer.written = EarlierBundleMaxBytes - 1
+	if n, err := writer.Write([]byte{1}); err != nil || n != 1 {
+		t.Fatalf("last byte n=%d err=%v", n, err)
+	}
+	if n, err := writer.Write([]byte{2}); !errors.Is(err, ErrArtifactTooLarge) || n != 0 {
+		t.Fatalf("over budget n=%d err=%v", n, err)
+	}
+}
+
 func TestFetcherTarballURLMatchesCatalogByteBound(t *testing.T) {
 	t.Parallel()
 

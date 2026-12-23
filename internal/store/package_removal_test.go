@@ -687,7 +687,7 @@ func TestOpenClawRemovalOnlyOnTheInstallersUnit(t *testing.T) {
 		spec != `{"kind":"package-removal","schema_version":1,"package_id":"openclaw","target_os":"linux"}` {
 		t.Fatalf("job resource %s/%s spec %s", kind, id, spec)
 	}
-	if PackageRemovalEffect("openclaw") != PackageRemovalEffectOpenClaw || !PackageRemovalStopsService("openclaw") {
+	if PackageRemovalEffect("openclaw") != PackageRemovalEffectOpenClaw {
 		t.Fatal("OpenClaw's removal effect is not named")
 	}
 }
@@ -954,7 +954,7 @@ func TestHermesRemovalNeedsItsCapabilityAndKeepsData(t *testing.T) {
 		d.Release != "2026.5.16" || preview.PackageTitle != "Hermes Agent" {
 		t.Fatalf("Hermes Agent: %+v", d)
 	}
-	if PackageRemovalEffect("hermes-agent") != PackageRemovalEffectHermes || !PackageRemovalStopsService("hermes-agent") {
+	if PackageRemovalEffect("hermes-agent") != PackageRemovalEffectHermes {
 		t.Fatal("Hermes Agent's removal effect is not named")
 	}
 

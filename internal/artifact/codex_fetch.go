@@ -30,7 +30,7 @@ const (
 	ArtifactSourceCodex          = "codex-bundle:v1"
 	DefaultCodexSourceMaxBytes   = int64(512 << 20)
 	DefaultCodexChecksumMaxBytes = int64(1 << 20)
-	DefaultCodexBundleMaxBytes   = int64(1 << 30)
+	DefaultCodexBundleMaxBytes   = int64(3 << 30)
 	codexReleaseMaxBytes         = int64(4 << 20)
 	codexSourceTempPrefix        = ".codex-source-"
 	codexChecksumAsset           = "codex-package_SHA256SUMS"
@@ -209,7 +209,7 @@ func newCodexFetcher(config codexFetcherConfig) (*CodexFetcher, error) {
 		config.metadataTimeout = productionMetadataTimeout
 	}
 	if config.downloadTimeout <= 0 {
-		config.downloadTimeout = productionDownloadTimeout
+		config.downloadTimeout = productionLargeBundleDownloadTimeout
 	}
 	if config.now == nil {
 		config.now = time.Now
@@ -459,8 +459,8 @@ func (f *CodexFetcher) validatePlan(plan CodexFetchPlan) error {
 		plan.ChecksumURL != f.releaseURL(plan.Version, "release.json") ||
 		!ValidSHA256Hex(plan.ChecksumSHA256) ||
 		plan.SourceMaxBytes != f.sourceMax || plan.ChecksumMaxBytes != f.checksumMax ||
-		plan.BundleMaxBytes != f.bundleMax || plan.PreviewedAt.IsZero() ||
-		plan.PreviewedAt.Location() != time.UTC || len(plan.Sources) != 6 {
+		!matchesBundleBudget(ArtifactSourceCodex, plan.BundleMaxBytes, f.bundleMax) ||
+		plan.PreviewedAt.IsZero() || plan.PreviewedAt.Location() != time.UTC || len(plan.Sources) != 6 {
 		return fmt.Errorf("%w: Codex plan does not match active policy", ErrInvalidFetchRequest)
 	}
 	want := codexWantedPlatforms()
@@ -667,6 +667,10 @@ func (f *CodexFetcher) downloadExact(ctx context.Context, rawURL, wantSHA string
 	return pathName, nil
 }
 
+func (plan CodexFetchPlan) bundleWriter(w io.Writer) *boundedHashWriter {
+	return &boundedHashWriter{w: w, hash: sha256.New(), maximum: plan.BundleMaxBytes}
+}
+
 func (f *CodexFetcher) buildBundle(ctx context.Context, plan CodexFetchPlan, checksumPath string, sourcePaths map[string]string) (string, string, int64, error) {
 	temp, err := os.CreateTemp(f.artifactsDir, artifactFetchTempPrefix+"*.tmp")
 	if err != nil {
@@ -683,8 +687,7 @@ func (f *CodexFetcher) buildBundle(ctx context.Context, plan CodexFetchPlan, che
 	if err := temp.Chmod(0o600); err != nil {
 		return "", "", 0, fmt.Errorf("%w: chmod Codex bundle temp: %v", ErrArtifactStorage, err)
 	}
-	digest := sha256.New()
-	output := &boundedHashWriter{w: temp, hash: digest, maximum: plan.BundleMaxBytes}
+	output := plan.bundleWriter(temp)
 	gz, err := gzip.NewWriterLevel(output, gzip.BestCompression)
 	if err != nil {
 		return "", "", 0, fmt.Errorf("%w: create Codex bundle gzip: %v", ErrArtifactStorage, err)
@@ -704,7 +707,7 @@ func (f *CodexFetcher) buildBundle(ctx context.Context, plan CodexFetchPlan, che
 		}
 		seenDir[name] = struct{}{}
 		if err := tw.WriteHeader(nodeRuntimeBundleHeader(name, tar.TypeDir, 0, "", false)); err != nil {
-			return "", "", 0, fmt.Errorf("%w: write Codex bundle directory: %v", ErrArtifactStorage, err)
+			return "", "", 0, bundleWriteError("write Codex bundle directory", err)
 		}
 	}
 	type bundleFile struct {
@@ -727,13 +730,10 @@ func (f *CodexFetcher) buildBundle(ctx context.Context, plan CodexFetchPlan, che
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return "", "", 0, fmt.Errorf("%w: close Codex bundle tar: %v", ErrArtifactStorage, err)
+		return "", "", 0, bundleWriteError("close Codex bundle tar", err)
 	}
 	if err := gz.Close(); err != nil {
-		if errors.Is(err, ErrArtifactTooLarge) {
-			return "", "", 0, ErrArtifactTooLarge
-		}
-		return "", "", 0, fmt.Errorf("%w: close Codex bundle gzip: %v", ErrArtifactStorage, err)
+		return "", "", 0, bundleWriteError("close Codex bundle gzip", err)
 	}
 	if output.written == 0 {
 		return "", "", 0, fmt.Errorf("%w: Codex bundle is empty", ErrMetadataInvalid)
@@ -745,7 +745,7 @@ func (f *CodexFetcher) buildBundle(ctx context.Context, plan CodexFetchPlan, che
 		return "", "", 0, fmt.Errorf("%w: close Codex bundle: %v", ErrArtifactStorage, err)
 	}
 	keep = true
-	return pathName, hex.EncodeToString(digest.Sum(nil)), output.written, nil
+	return pathName, hex.EncodeToString(output.hash.Sum(nil)), output.written, nil
 }
 
 func writeCodexBundleFile(tw *tar.Writer, name, path string) error {
@@ -762,10 +762,10 @@ func writeCodexBundleFile(tw *tar.Writer, name, path string) error {
 		return fmt.Errorf("%w: Codex staged archive is not a regular file", ErrIntegrityMismatch)
 	}
 	if err := tw.WriteHeader(nodeRuntimeBundleHeader(name, tar.TypeReg, info.Size(), "", false)); err != nil {
-		return fmt.Errorf("%w: write Codex bundle header: %v", ErrArtifactStorage, err)
+		return bundleWriteError("write Codex bundle header", err)
 	}
 	if _, err := io.Copy(tw, file); err != nil {
-		return fmt.Errorf("%w: write Codex bundle file: %v", ErrArtifactStorage, err)
+		return bundleWriteError("write Codex bundle file", err)
 	}
 	return nil
 }

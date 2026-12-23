@@ -1143,6 +1143,28 @@ func machineSummariesFrom(overview store.Overview, evaluatedAt time.Time) []Mach
 	return all
 }
 
+// Roster reads the registry and nothing else: every machine, retired ones
+// included, in the order of the machine list. Each summary is the projection
+// machineSummariesFrom gives the same registry row, without what was observed:
+// State, Reporting and the last-seen times are nil, as they are for a retired
+// machine. A reader that asks which machines there are and what they are
+// called uses this. The fleet overview answers how each machine is doing, at
+// a dozen statements a machine.
+func (s *Service) Roster() ([]MachineSummary, error) {
+	machines, err := s.store.ListMachines()
+	if err != nil {
+		return nil, err
+	}
+	roster := make([]MachineSummary, 0, len(machines))
+	for _, machine := range machines {
+		roster = append(roster, machineSummary(machine, nil, nil, nil, nil, nil))
+	}
+	sort.SliceStable(roster, func(i, j int) bool {
+		return compareMachineReadPosition(machineReadPosition(roster[i]), machineReadPosition(roster[j])) < 0
+	})
+	return roster, nil
+}
+
 func machineSummary(machine store.Machine, machineState *state.State,
 	stateSince *time.Time, reporting *bool, lastCheckin, lastObservation *time.Time,
 ) MachineSummary {
@@ -1325,7 +1347,7 @@ func truncateMachineUTF8(value string, maxBytes int) string {
 }
 
 func currentStateSince(history []store.StateSpan, current state.State) *time.Time {
-	// Detail history is newest-first. Match Overview/openStateSpan and retain
+	// Detail history is newest-first. Match Overview/openStateSpanAt and retain
 	// that order even if a corrupted legacy ledger contains multiple open rows.
 	for _, span := range history {
 		if span.LeftAt != nil {
