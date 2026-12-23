@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
+	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 )
 
 const (
@@ -29,9 +30,10 @@ const (
 )
 
 type Client struct {
-	token string
-	base  *url.URL
-	http  *http.Client
+	token        string
+	base         *url.URL
+	http         *http.Client
+	verification *http.Client
 }
 
 // New creates a client with a bounded timeout and refuses redirects. A control
@@ -67,10 +69,17 @@ func NewWithHTTPClient(baseURL string, httpClient *http.Client) (*Client, error)
 	if client.Timeout <= 0 || client.Timeout > requestTimeout {
 		client.Timeout = requestTimeout
 	}
+	return newClient(u, "", client), nil
+}
+
+func newClient(base *url.URL, token string, client http.Client) *Client {
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	return &Client{base: u, http: &client}, nil
+	// Share the transport and redirect policy across both request budgets.
+	verification := client
+	verification.Timeout = requestbudget.ArtifactVerification
+	return &Client{base: base, token: token, http: &client, verification: &verification}
 }
 
 // transportWithoutAmbientProxy severs the standard library's implicit
@@ -406,11 +415,19 @@ type operatorRawResponse struct {
 }
 
 func (c *Client) doRaw(req *http.Request) (operatorRawResponse, error) {
-	return c.doRawWithLimit(req, maxResponseBytes, "1 MiB")
+	return sendRaw(c.http, req)
 }
 
 func (c *Client) doRawWithLimit(req *http.Request, limit int64, limitLabel string) (operatorRawResponse, error) {
-	resp, err := c.http.Do(req)
+	return sendRawWithLimit(c.http, req, limit, limitLabel)
+}
+
+func sendRaw(client *http.Client, req *http.Request) (operatorRawResponse, error) {
+	return sendRawWithLimit(client, req, maxResponseBytes, "1 MiB")
+}
+
+func sendRawWithLimit(client *http.Client, req *http.Request, limit int64, limitLabel string) (operatorRawResponse, error) {
+	resp, err := client.Do(req)
 	if err != nil {
 		return operatorRawResponse{}, fmt.Errorf("operator client: %s %s: %w", req.Method, req.URL.Path, err)
 	}

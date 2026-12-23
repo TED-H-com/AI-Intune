@@ -65,6 +65,41 @@ func TestCodexFetcherPinsOfficialReleaseAndBuildsBundle(t *testing.T) {
 	}
 }
 
+func TestCodexRecordedPlanDigest(t *testing.T) {
+	const raw = `{"policy_version":"codex-official-bundle:v1","name":"codex","version":"1.2.3","source_origin":"https://origin.example",` +
+		`"checksum_url":"https://origin.example/codex/releases/1.2.3/release.json",` +
+		`"checksum_sha256":"2f94b819b25f6a3754ea8743a97356cb7e97117479a3ddd32426626bd6780819",` +
+		`"sources":[` +
+		`{"target_os":"linux","target_arch":"amd64","filename":"codex-package-x86_64-unknown-linux-musl.tar.gz","sha256":"f7a27c2cde856f8dd8b9bec0b83a60a41506a8197167e9e042cfac53280f6790"},` +
+		`{"target_os":"linux","target_arch":"arm64","filename":"codex-package-aarch64-unknown-linux-musl.tar.gz","sha256":"b4c6516e64005dbad6c580d731271b466312c883c2375e23cafbb428785c9996"},` +
+		`{"target_os":"darwin","target_arch":"amd64","filename":"codex-package-x86_64-apple-darwin.tar.gz","sha256":"545e31ca4f2c731e82478800da07057b6cd02d0068b2783df714a33c756e7878"},` +
+		`{"target_os":"darwin","target_arch":"arm64","filename":"codex-package-aarch64-apple-darwin.tar.gz","sha256":"9f5dce3461287a48e8b52a3525b50a725d7fc35576df83460a8939922b7add41"},` +
+		`{"target_os":"windows","target_arch":"amd64","filename":"codex-package-x86_64-pc-windows-msvc.tar.gz","sha256":"362ba58554f1e0371b0274939fa075bf2212e0589690942e38c270ca1f3eac44"},` +
+		`{"target_os":"windows","target_arch":"arm64","filename":"codex-package-aarch64-pc-windows-msvc.tar.gz","sha256":"1d27fc3954e2ee7c476718b8964cf42a36ec8a29b663fe6e8aa97b88c1832933"}],` +
+		`"source_identity":"sha512-/fLsLc0D9LyUrBnTXX+2iRGeovkWvaZQ2wO9Cn9BoygOSsHWY+5YudPBgL7SZ6Pe97OkvlmrDQXV5bVqPc61Mw==",` +
+		`"source_max_bytes":536870912,"checksum_max_bytes":1048576,"bundle_max_bytes":1073741824,` +
+		`"previewed_at":"2026-09-21T16:00:00Z",` +
+		`"preview_digest":"sha256:f64bcf2fd004e5f26dfdf654ff818a3382686c653f4dfa69e2f1d5dbc2b0f10a"}`
+	plan, err := decodeCodexSourcePlan(raw)
+	if err != nil || plan.BundleMaxBytes != EarlierBundleMaxBytes {
+		t.Fatalf("recorded budget=%d err=%v", plan.BundleMaxBytes, err)
+	}
+	fetcher, err := newCodexFetcher(codexFetcherConfig{
+		artifactsDir: t.TempDir(), originURL: "https://origin.example", allowHTTP: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fetcher.validatePlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	assertRecordedBundleWriter(t, plan.bundleWriter(io.Discard))
+	plan.BundleMaxBytes = fetcher.bundleMax
+	if err := fetcher.validatePlan(plan); !errors.Is(err, ErrInvalidFetchRequest) || !strings.Contains(err.Error(), "plan digest does not match") {
+		t.Fatalf("changed budget with recorded digest err=%v", err)
+	}
+}
+
 func TestCodexFetcherRejectsIncompleteRelease(t *testing.T) {
 	const version = "0.155.1"
 	origin := newCodexTestOrigin(t, version)

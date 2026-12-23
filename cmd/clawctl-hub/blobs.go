@@ -42,7 +42,7 @@ func (h *hub) serveRemoteArtifact(w http.ResponseWriter, r *http.Request, digest
 	if r.Method == http.MethodHead {
 		return true
 	}
-	if _, err := io.Copy(w, io.LimitReader(body, obj.Size)); err != nil {
+	if _, err := streamArtifact(w, io.LimitReader(body, obj.Size)); err != nil {
 		log.Printf("failed to stream remote artifact %s", digest)
 	}
 	return true

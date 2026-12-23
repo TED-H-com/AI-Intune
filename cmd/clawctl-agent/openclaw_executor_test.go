@@ -702,7 +702,9 @@ func TestHealthFailureRollsBackDataAndRemovesUnmanagedDropIn(t *testing.T) {
 		return context.DeadlineExceeded // Simulate rollback's exhausted health budget.
 	}
 	job := f.job()
-	job.ExecutionTimeout = 1
+	// The fake sleep ends both health waits itself, so the budget only has to
+	// outlast the rollback's own steps on a loaded runner.
+	job.ExecutionTimeout = 600
 	vs, err := (openclawExecutor{deps: deps}).Run(ctx, job)
 	if err != nil {
 		t.Fatal(err)

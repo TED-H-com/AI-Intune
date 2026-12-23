@@ -36,11 +36,11 @@ In the last 10 days ~85 AI-Intune commits (11 fixes) and ~100 bat-agent-connecto
 Remove: Authorization/Bearer values, `token=`/`password=`/`secret=` query and env pairs, URLs with userinfo, GitHub tokens (`gh[pousr]_…`, `github_pat_…`), private-key blocks, JWTs, Tailscale/Cloudflare keys, email-like strings in paths. Unit tests carry a corpus of known secret shapes; ingest rejects records still matching.
 
 ## Upload to Hub
-- Agent tails its spool and POSTs batches (≤200 records, ≤256 KB) to `POST /api/v1/machines/{id}/errors` with the existing machine credential; idempotent by `(machine_id, fingerprint, ts)`.
+- The Agent sends batches of up to 200 records and 256 KiB to `POST /api/v1/machines/{id}/errors` with the machine credential. The Hub ignores repeats of a stored `(machine_id, fingerprint, ts)` key.
 - BAT components write to their local file; the AI-Intune agent (already on each machine) ships BAT files too, so BAT needs no Hub credential.
 - Offline: spool keeps an upload cursor; resumes with fast retry (PR #131 helper).
-- Hub stores in a separate SQLite table (off the contended writer path, cf. #119), retention 30 days, aggregated per fingerprint.
-- Read API: `GET /api/v1/errors?since=&component=&machine=` and `GET /api/v1/errors/top` behind a read-only API token scoped `errors:read` (new; not the admin password).
+- The Hub stores up to 240 new records per machine in a rolling hour of receipt time and totals limited records and their occurrences by machine and UTC receipt hour. It retains both records and totals for 30 days in a separate SQLite database.
+- Use an `errors:read` bearer token for `GET /api/v1/errors?since=&component=&machine=`, `GET /api/v1/errors/top` and `GET /api/v1/errors/limits?since=`.
 
 ## Automatic GitHub Issues
 A Hub job (every 15 min) promotes aggregated fingerprints:

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -39,20 +40,25 @@ func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 			writeErr(w, 401, "UNAUTHORIZED", "errors:read token required")
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		since := time.Now().UTC().Add(-30 * 24 * time.Hour)
 		if v := r.URL.Query().Get("since"); v != "" {
 			var e error
 			since, e = time.Parse(time.RFC3339Nano, v)
-			if e != nil {
+			// Stored times are RFC3339 text in UTC; a bound past year 9999 there has no such form.
+			if e != nil || since.UTC().Year() > 9999 {
 				writeErr(w, 400, "INVALID_SINCE", "since must be RFC3339")
 				return
 			}
 		}
 		var result any
 		var e error
-		if r.URL.Path == "/api/v1/errors/top" {
+		switch r.URL.Path {
+		case "/api/v1/errors/top":
 			result, e = h.store.TopErrors(r.Context(), since)
-		} else {
+		case "/api/v1/errors/limits":
+			result, e = h.store.ErrorIngestLimits(r.Context(), since)
+		default:
 			limit := 200
 			if v := r.URL.Query().Get("limit"); v != "" {
 				limit, e = strconv.Atoi(v)
@@ -72,7 +78,8 @@ func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 	})
 	mux.HandleFunc("GET /api/v1/errors", read)
 	mux.HandleFunc("GET /api/v1/errors/top", read)
-	return []string{"POST /api/v1/machines/{id}/errors", "GET /api/v1/errors", "GET /api/v1/errors/top"}
+	mux.HandleFunc("GET /api/v1/errors/limits", read)
+	return []string{"POST /api/v1/machines/{id}/errors", "GET /api/v1/errors", "GET /api/v1/errors/top", "GET /api/v1/errors/limits"}
 }
 
 func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine string) {
@@ -118,11 +125,14 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 		}
 		clean = append(clean, safe)
 	}
-	inserted, e := h.store.InsertErrors(r.Context(), clean)
+	result, e := h.store.InsertErrors(r.Context(), clean)
 	if e != nil {
 		h.finishStoreError(w, "ingest errors", machine, "internal error", e)
 		return
 	}
+	for _, id := range result.LimitOpened {
+		log.Printf("error ingest limit reached machine=%q hour=%s", id, result.LimitHour)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"inserted": inserted, "dropped": dropped})
+	json.NewEncoder(w).Encode(map[string]any{"inserted": result.Inserted, "dropped": dropped, "limited": result.Limited})
 }

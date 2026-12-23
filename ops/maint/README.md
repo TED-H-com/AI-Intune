@@ -30,18 +30,31 @@ sudo /usr/local/sbin/clawctl-maint svc restart clawctl-agent
 sudo /usr/local/sbin/clawctl-maint npm update -g --ignore-scripts --dry-run
 ```
 
-Commands run with a clean environment. npm runs from `/` with lifecycle scripts
-disabled. Each invocation appends its timestamp, caller, shell-quoted arguments,
-and exit status to `/var/log/sudo-clawctl.log` (created root:root 0640), and sends
-the same receipt to syslog when logger is available.
+Commands run from `/` with a clean environment. Use
+`npm install|update -g --ignore-scripts [--dry-run] [package...]` with the
+wrapper. Install requires at least one package. Update accepts zero packages.
+Scripts stay off for every package during install and update.
 
-With lifecycle scripts disabled, an install or update of Claude Code
-(`@anthropic-ai/claude-code`) leaves it without its binary. That package puts
-the binary in place in its install script, and `claude` then exits with
-`claude native binary not installed`. This is the same on Linux and macOS. To
-run that one script, use `npm rebuild -g @anthropic-ai/claude-code` as the user
-that owns the global npm prefix: root on a host that
-`ops/fleet/ai-cli/install-ai-clis.sh` set up.
+The wrapper runs `npm <verb> -g --ignore-scripts=true --dry-run=false` and
+appends `--` followed by the package names when supplied. With `--dry-run`,
+it sets `--dry-run=true` and skips the rebuild.
+
+After a successful install or update, the wrapper runs `npm root -g` to locate
+the global package directory. If `@anthropic-ai/claude-code/package.json` is
+a regular file there, the wrapper rebuilds only the installed Claude Code
+directory to put the `claude` binary in place.
+
+```sh
+npm rebuild -g --ignore-scripts=false --allow-scripts=@anthropic-ai/claude-code "$(npm root -g)/@anthropic-ai/claude-code"
+```
+
+The wrapper returns the first failing npm command's exit status.
+If `npm root -g` does not print a single absolute path without control
+characters, the wrapper skips the rebuild and exits 1.
+
+Each invocation appends its timestamp, caller, shell-quoted arguments, and
+exit status to `/var/log/sudo-clawctl.log` (created root:root 0640) and sends
+the same receipt to syslog when logger is available.
 
 Run checks as a non-root user:
 
@@ -53,7 +66,12 @@ bash ops/maint/test-clawctl-maint.sh
 For the full npm execution checks, supply a root-owned config containing
 `NPM_BIN=/usr/bin/true` as the test script's first argument (CI creates this
 fixture). Without that fixture the suite checks command validation and rejects
-user-owned config. Tests never run real maintenance commands. Test overrides
+user-owned config. For the stand-in checks, pass a second root-owned config
+with `NPM_BIN` set to the absolute path of `npm` in an empty directory the
+test user can write. A nonempty directory fails the suite and leaves its
+contents intact. The suite checks the recorded npm commands, their order,
+and the exit status of each failure. Tests never run real maintenance
+commands. Receipts go to the test log only. Test overrides
 `CLAWCTL_MAINT_LOG`, `CLAWCTL_MAINT_CONF`, and `CLAWCTL_MAINT_DRYEXEC=1` require
 both `CLAWCTL_MAINT_TEST=1` and a non-root EUID. Root always uses production paths
 and executes commands.
@@ -118,8 +136,10 @@ values must be one to four decimal digits. Other pmset operations and
 `apt` are refused.
 
 The wrapper supports macOS `/bin/bash` 3.2. Commands run from `/` in a
-clean environment with `HOME=/var/root`; npm adds its directory to PATH,
-sets `LANG=en_US.UTF-8`, and disables lifecycle scripts. npm accepts
+clean environment with `HOME=/var/root`. npm adds its directory to PATH
+and sets `LANG=en_US.UTF-8`. Installs and updates keep scripts off for every
+package and rebuild the installed Claude Code directory as on Linux.
+`--dry-run` skips the rebuild. npm accepts
 package names and versions, including scoped packages, and rejects URLs,
 paths, git/file references, and tarballs. Each call, including refusals,
 appends a UTC ISO timestamp, caller, shell-quoted arguments, and exit status
@@ -134,6 +154,6 @@ bash ops/maint/test-clawctl-maint-macos.sh
 ```
 
 Pass a root-owned config containing `NPM_BIN=/usr/bin/true` as the optional
-first test argument to include npm execution checks. CI supplies it. The
-same non-root-only test overrides described above apply; tests print and
-compare commands without performing maintenance.
+first test argument to include npm execution checks, and the stand-in config
+described above as the second. CI supplies both. The same non-root-only test
+overrides described above apply; tests do not perform maintenance.

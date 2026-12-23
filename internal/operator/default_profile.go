@@ -254,20 +254,19 @@ func (s *Service) newestDefaultProfileArtifacts() (map[string]artifact.Sidecar, 
 func (s *Service) defaultProfilePackage(ctx context.Context, record artifact.Sidecar,
 	verify bool,
 ) (DefaultProfilePackage, error) {
+	var preview StandardCatalogManifestPreviewResult
+	var err error
 	if verify {
-		preview, err := s.PreviewStandardCatalogManifest(ctx, StandardCatalogManifestPreviewRequest{ArtifactSHA256: record.SHA256})
-		if err != nil {
-			return DefaultProfilePackage{}, err
-		}
-		return DefaultProfilePackage{
-			Manifest: preview.Manifest, ManifestDigest: preview.ManifestDigest, AlreadyPublished: preview.AlreadyPublished,
-		}, nil
+		preview, err = s.PreviewStandardCatalogManifest(ctx, StandardCatalogManifestPreviewRequest{ArtifactSHA256: record.SHA256})
+	} else {
+		preview, err = s.standardCatalogPreviewFromRecord(record, "")
 	}
-	manifest, err := s.standardManifestFromRecord(record, "")
 	if err != nil {
 		return DefaultProfilePackage{}, err
 	}
-	return DefaultProfilePackage{Manifest: manifest, ManifestDigest: standardManifestDigest(manifest)}, nil
+	return DefaultProfilePackage{
+		Manifest: preview.Manifest, ManifestDigest: preview.ManifestDigest, AlreadyPublished: preview.AlreadyPublished,
+	}, nil
 }
 
 func (s *Service) defaultProfilesFor(packages []DefaultProfilePackage) ([]DefaultProfile, error) {

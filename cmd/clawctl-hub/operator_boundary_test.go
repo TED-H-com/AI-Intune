@@ -131,16 +131,16 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		operatorRegistered, operatorRoutePolicies); err != nil {
 		t.Fatal(err)
 	}
-	if len(nonOperatorRegistered) != 40 || len(nonOperatorRoutePolicies) != 40 {
-		t.Fatalf("non-operator registered=%d policies=%d, want 40/40",
+	if len(nonOperatorRegistered) != 41 || len(nonOperatorRoutePolicies) != 41 {
+		t.Fatalf("non-operator registered=%d policies=%d, want 41/41",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
 	if len(operatorRegistered) != 406 || len(operatorRoutePolicies) != 406 {
 		t.Fatalf("operator registered=%d policies=%d, want 406/406",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 446 {
-		t.Fatalf("all registered routes=%d, want 446", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 447 {
+		t.Fatalf("all registered routes=%d, want 447", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -2816,6 +2816,7 @@ func TestErrorRoutesUseNonOperatorTokenPolicy(t *testing.T) {
 		"POST /api/v1/machines/{id}/errors",
 		"GET /api/v1/errors",
 		"GET /api/v1/errors/top",
+		"GET /api/v1/errors/limits",
 	} {
 		if policy, ok := nonOperatorRoutePolicies[route]; !ok || policy.Class != nonOperatorAgent {
 			t.Fatalf("error route %q lacks machine/token policy: %+v", route, policy)

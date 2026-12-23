@@ -61,7 +61,7 @@ func (c *Client) Artifact(ctx context.Context, artifactID string) (operator.Arti
 	if err != nil {
 		return operator.ArtifactDetailResult{}, err
 	}
-	response, err := c.doRaw(req)
+	response, err := sendRaw(c.verification, req)
 	if err != nil {
 		return operator.ArtifactDetailResult{}, err
 	}

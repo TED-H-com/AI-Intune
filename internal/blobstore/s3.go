@@ -16,6 +16,9 @@ import (
 
 const emptyPayloadHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
+// A single S3 object can be up to 3 GiB.
+const defaultS3Timeout = 2 * time.Hour
+
 // S3 is a path-style S3-compatible client. R2 uses the same signer with
 // region "auto". The process hashes every body before the request so
 // x-amz-content-sha256 is the real digest, never UNSIGNED-PAYLOAD.
@@ -56,7 +59,7 @@ func newS3(cfg s3Config) (*S3, error) {
 	client := cfg.client
 	if client == nil {
 		client = &http.Client{
-			Timeout: 30 * time.Minute,
+			Timeout: defaultS3Timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

@@ -13,6 +13,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -50,6 +51,8 @@ func (h *hub) handlePreviewOperatorArtifactFetch(w http.ResponseWriter, r *http.
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact fetch preview must list name and version")
 		return
 	}
+	// Preview verifies any matching artifact already in the store.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).PreviewArtifactFetch(r.Context(),
 		operator.ArtifactFetchPreviewRequest{Name: *body.Name, Version: *body.Version})
 	if err != nil {

@@ -363,8 +363,9 @@ func (s *Store) RevokeAllSessionsForAccount(accountID string) error {
 }
 
 // ChangePassword is a trusted caller API. keepToken may preserve the caller's
-// own session; an empty value (host recovery) revokes every session.
-func (s *Store) ChangePassword(accountID, password, keepToken string) error {
+// own session; an empty value (host recovery) revokes every session. The new
+// password and its audit record commit together.
+func (s *Store) ChangePassword(accountID, password, keepToken string, metadata ...AuditEntry) error {
 	hash, err := passwordHash(password)
 	if err != nil {
 		return err
@@ -381,6 +382,13 @@ func (s *Store) ChangePassword(accountID, password, keepToken string) error {
 	n, _ := res.RowsAffected()
 	if n != 1 {
 		return ErrAccountAuth
+	}
+	a := HubAccount{AccountID: accountID}
+	if err = tx.QueryRow(`SELECT username FROM hub_accounts WHERE account_id=?`, accountID).Scan(&a.Username); err != nil {
+		return err
+	}
+	if err = s.recordAuditTx(tx, accountAudit(AuditHubPasswordChanged, a, true, metadata...)); err != nil {
+		return err
 	}
 	if _, err = tx.Exec(`DELETE FROM hub_login_failures WHERE account_id=?`, accountID); err != nil {
 		return err

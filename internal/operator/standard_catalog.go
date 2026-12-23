@@ -81,26 +81,35 @@ func (s *Service) PreviewStandardCatalogManifest(ctx context.Context,
 			return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogArtifactMismatch)
 		}
 	}
-	manifest, err := s.standardManifestFromRecord(*entry.Record, request.NodeRuntimeVersion)
+	return s.standardCatalogPreviewFromRecord(*entry.Record, request.NodeRuntimeVersion)
+}
+
+// standardCatalogPreviewFromRecord is the preview of a record whose artifact
+// the caller has already checked, or leaves to the publish that follows. It
+// reads what is published, so a version published in an earlier form of its
+// manifest previews as that manifest wherever a preview is built.
+func (s *Service) standardCatalogPreviewFromRecord(record artifact.Sidecar,
+	nodeRuntimeVersion string,
+) (StandardCatalogManifestPreviewResult, error) {
+	manifest, err := s.standardManifestFromRecord(record, nodeRuntimeVersion)
 	if err != nil {
 		return StandardCatalogManifestPreviewResult{}, err
 	}
-	digest := standardManifestDigest(manifest)
 	result := StandardCatalogManifestPreviewResult{
-		SchemaVersion: StandardCatalogPreviewSchemaVersion, Manifest: manifest, ManifestDigest: digest,
-		PreviewedAt: time.Now().UTC().Truncate(time.Second),
+		SchemaVersion: StandardCatalogPreviewSchemaVersion, Manifest: manifest,
+		ManifestDigest: standardManifestDigest(manifest), PreviewedAt: time.Now().UTC().Truncate(time.Second),
 	}
-	if entry.Record.EnginesNode != "" {
-		engines := entry.Record.EnginesNode
+	if record.EnginesNode != "" {
+		engines := record.EnginesNode
 		result.EnginesNode = &engines
 	}
 	if existing, existingErr := s.store.CatalogManifest(manifest.ID, manifest.Version); existingErr == nil {
-		if existing.Digest != digest {
-			if !earlierOpenClawManifestDigest(manifest, existing.Digest) {
+		if existing.Digest != result.ManifestDigest {
+			if !earlierStandardManifestDigest(manifest, existing.Digest) {
 				return StandardCatalogManifestPreviewResult{}, store.CatalogManifestRejection(store.OperatorCodeCatalogManifestConflict)
 			}
-			// Published before a Mac or a Windows device could run
-			// OpenClaw: that version keeps the manifest it was published with.
+			// Published in an earlier form of this package's manifest: that
+			// version keeps the manifest it was published with.
 			manifest = existing.Manifest
 			result.Manifest, result.ManifestDigest = existing.Manifest, existing.Digest
 		}
@@ -131,12 +140,13 @@ func (s *Service) PublishStandardCatalogManifest(ctx context.Context,
 		if err != nil {
 			return err
 		}
-		if standardManifestDigest(expected) != standardManifestDigest(request.Manifest) {
-			// A version published before a Mac or a Windows device could run
-			// OpenClaw previews with the manifest it was published with;
-			// publishing that same manifest again is a replay, never a new
-			// version with fewer systems.
-			if !earlierOpenClawManifestDigest(expected, standardManifestDigest(request.Manifest)) {
+		digest := standardManifestDigest(request.Manifest)
+		if standardManifestDigest(expected) != digest {
+			// A version published in an earlier form of its manifest
+			// previews with the manifest it was published with; publishing
+			// that same manifest again is a replay, never a new version in
+			// the earlier form.
+			if !earlierStandardManifestDigest(expected, digest) {
 				return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
 			}
 			existing, err := s.store.CatalogManifest(expected.ID, expected.Version)
@@ -146,7 +156,7 @@ func (s *Service) PublishStandardCatalogManifest(ctx context.Context,
 			if err != nil {
 				return err
 			}
-			if existing.Digest != standardManifestDigest(request.Manifest) {
+			if existing.Digest != digest {
 				return store.CatalogManifestRejection(store.OperatorCodeCatalogPreviewStale)
 			}
 		}
@@ -154,25 +164,29 @@ func (s *Service) PublishStandardCatalogManifest(ctx context.Context,
 	})
 }
 
-// earlierOpenClawManifestDigest says whether digest is that of an OpenClaw
-// manifest as the Hub wrote it before today's systems: without its windows
-// platforms (before a Windows device could run OpenClaw), or without its
-// darwin and windows platforms (before a Mac could). It is false for any
-// other package.
-func earlierOpenClawManifestDigest(manifest appcatalog.Manifest, digest string) bool {
-	if manifest.ID != "openclaw" {
-		return false
-	}
-	for _, dropped := range [][]string{{"windows"}, {"darwin", "windows"}} {
-		earlier := manifest
-		earlier.Platforms = make([]appcatalog.Platform, 0, len(manifest.Platforms))
-		for _, platform := range manifest.Platforms {
-			if !slices.Contains(dropped, platform.OS) {
-				earlier.Platforms = append(earlier.Platforms, platform)
+// earlierStandardManifestDigest says whether digest is that of this package's
+// manifest as the Hub wrote it before today's form. OpenClaw: without its
+// windows platforms (before a Windows device could run OpenClaw), or without
+// its darwin and windows platforms (before a Mac could). Codex: with the
+// license "proprietary" (Codex is Apache-2.0). Every other field is today's,
+// and it is false for any other package.
+func earlierStandardManifestDigest(manifest appcatalog.Manifest, digest string) bool {
+	switch manifest.ID {
+	case "codex":
+		manifest.Source.License = "proprietary"
+		return standardManifestDigest(manifest) == digest
+	case "openclaw":
+		for _, dropped := range [][]string{{"windows"}, {"darwin", "windows"}} {
+			earlier := manifest
+			earlier.Platforms = make([]appcatalog.Platform, 0, len(manifest.Platforms))
+			for _, platform := range manifest.Platforms {
+				if !slices.Contains(dropped, platform.OS) {
+					earlier.Platforms = append(earlier.Platforms, platform)
+				}
 			}
-		}
-		if len(earlier.Platforms) != len(manifest.Platforms) && standardManifestDigest(earlier) == digest {
-			return true
+			if len(earlier.Platforms) != len(manifest.Platforms) && standardManifestDigest(earlier) == digest {
+				return true
+			}
 		}
 	}
 	return false
@@ -236,7 +250,7 @@ func (s *Service) standardManifestFromRecord(record artifact.Sidecar,
 		manifest.Source = appcatalog.Source{
 			Catalog:     "releases.openai.com",
 			UpstreamURL: "https://releases.openai.com/codex/releases/" + record.Version + "/release.json",
-			Revision:    "rust-v" + record.Version, License: "proprietary",
+			Revision:    "rust-v" + record.Version, License: "Apache-2.0",
 		}
 		manifest.Provides = []string{"cli.codex"}
 	case "grok":

@@ -58,7 +58,7 @@ func (c *Client) PreviewStandardCatalogManifest(ctx context.Context,
 		return operator.StandardCatalogManifestPreviewResult{}, errors.New("operator client: standard catalog preview request is invalid")
 	}
 	raw, _ := json.Marshal(request)
-	response, err := c.catalogRequest(ctx, http.MethodPost,
+	response, err := c.catalogVerification(ctx,
 		"/v1/operator/catalog-manifests/standard-preview", "", raw)
 	if err != nil {
 		return operator.StandardCatalogManifestPreviewResult{}, err
@@ -143,7 +143,7 @@ func (c *Client) PublishCatalogManifest(ctx context.Context, idempotencyKey stri
 func (c *Client) publishCatalogManifestRaw(ctx context.Context, idempotencyKey string,
 	request operator.CatalogManifestPublishRequest, raw []byte,
 ) (operator.CatalogManifestPublishResult, error) {
-	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/catalog-manifests", idempotencyKey, raw)
+	response, err := c.catalogVerification(ctx, "/v1/operator/catalog-manifests", idempotencyKey, raw)
 	if err != nil {
 		return operator.CatalogManifestPublishResult{}, err
 	}
@@ -206,7 +206,7 @@ func (c *Client) PreviewMachineProfile(ctx context.Context,
 		return operator.MachineProfilePreviewResult{}, errors.New("operator client: machine profile preview request is invalid")
 	}
 	raw, _ := json.Marshal(request)
-	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/machine-profiles/preview", "", raw)
+	response, err := c.catalogVerification(ctx, "/v1/operator/machine-profiles/preview", "", raw)
 	if err != nil {
 		return operator.MachineProfilePreviewResult{}, err
 	}
@@ -274,7 +274,7 @@ func (c *Client) PublishMachineProfile(ctx context.Context, idempotencyKey strin
 func (c *Client) publishMachineProfileRaw(ctx context.Context, idempotencyKey string,
 	request operator.MachineProfilePublishRequest, raw []byte,
 ) (operator.MachineProfilePublishResult, error) {
-	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/machine-profiles", idempotencyKey, raw)
+	response, err := c.catalogVerification(ctx, "/v1/operator/machine-profiles", idempotencyKey, raw)
 	if err != nil {
 		return operator.MachineProfilePublishResult{}, err
 	}
@@ -310,7 +310,7 @@ func (c *Client) PreviewMachineProfileAssignment(ctx context.Context,
 		ProfileRevision int64  `json:"profile_revision"`
 	}{request.ProfileID, request.ProfileRevision})
 	path := "/v1/operator/machines/" + url.PathEscape(request.MachineID) + "/profile-assignment-preview"
-	response, err := c.catalogRequest(ctx, http.MethodPost, path, "", raw)
+	response, err := c.catalogVerification(ctx, path, "", raw)
 	if err != nil {
 		return operator.MachineProfileAssignmentPreviewResult{}, err
 	}
@@ -349,7 +349,7 @@ func (c *Client) AssignMachineProfile(ctx context.Context, idempotencyKey string
 		Reason             string `json:"reason"`
 	}{request.ProfileID, request.ProfileRevision, request.ConfirmDisplayName, request.PreviewDigest, request.Reason})
 	path := "/v1/operator/machines/" + url.PathEscape(request.MachineID) + "/profile-assignments"
-	response, err := c.catalogRequest(ctx, http.MethodPost, path, idempotencyKey, raw)
+	response, err := c.catalogVerification(ctx, path, idempotencyKey, raw)
 	if err != nil {
 		return operator.MachineProfileAssignmentResult{}, err
 	}
@@ -373,6 +373,16 @@ func (c *Client) AssignMachineProfile(ctx context.Context, idempotencyKey string
 func (c *Client) catalogRequest(ctx context.Context, method, path, idempotencyKey string,
 	body []byte,
 ) (operatorRawResponse, error) {
+	return c.sendCatalogRequest(ctx, c.http, method, path, idempotencyKey, body)
+}
+
+func (c *Client) catalogVerification(ctx context.Context, path, idempotencyKey string, body []byte) (operatorRawResponse, error) {
+	return c.sendCatalogRequest(ctx, c.verification, http.MethodPost, path, idempotencyKey, body)
+}
+
+func (c *Client) sendCatalogRequest(ctx context.Context, client *http.Client, method, path, idempotencyKey string,
+	body []byte,
+) (operatorRawResponse, error) {
 	var reader *bytes.Reader
 	if body == nil {
 		reader = bytes.NewReader(nil)
@@ -389,7 +399,7 @@ func (c *Client) catalogRequest(ctx context.Context, method, path, idempotencyKe
 	if idempotencyKey != "" {
 		req.Header.Set("Idempotency-Key", idempotencyKey)
 	}
-	return c.doRaw(req)
+	return sendRaw(client, req)
 }
 
 func validateCatalogMutationAuthority(headerKey, bodyKey string, actor operator.Actor) error {
@@ -667,7 +677,7 @@ func validProfileAssignmentTarget(target appcatalog.Platform) bool {
 }
 
 func (c *Client) PreviewDefaultProfiles(ctx context.Context) (operator.DefaultProfilePreviewResult, error) {
-	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/machine-profiles/default-preview", "", []byte("{}"))
+	response, err := c.catalogVerification(ctx, "/v1/operator/machine-profiles/default-preview", "", []byte("{}"))
 	if err != nil {
 		return operator.DefaultProfilePreviewResult{}, err
 	}
@@ -705,7 +715,7 @@ func (c *Client) ApplyDefaultProfiles(ctx context.Context, idempotencyKey string
 	if err != nil {
 		return operator.DefaultProfileApplyResult{}, err
 	}
-	response, err := c.catalogRequest(ctx, http.MethodPost, "/v1/operator/machine-profiles/defaults", idempotencyKey, raw)
+	response, err := c.catalogVerification(ctx, "/v1/operator/machine-profiles/defaults", idempotencyKey, raw)
 	if err != nil {
 		return operator.DefaultProfileApplyResult{}, err
 	}

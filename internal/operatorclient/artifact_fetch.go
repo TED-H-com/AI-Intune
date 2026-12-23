@@ -39,7 +39,7 @@ func (c *Client) PreviewArtifactFetch(ctx context.Context,
 		return operator.ArtifactFetchPreviewResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	response, err := c.doRaw(req)
+	response, err := sendRaw(c.verification, req)
 	if err != nil {
 		return operator.ArtifactFetchPreviewResult{}, err
 	}
@@ -495,11 +495,11 @@ func validArtifactFetchOperationSource(operation store.ArtifactFetchOperation) b
 	case artifact.ArtifactSourceClaudeCode:
 		return operation.Name == "claude-code" && artifact.ValidClaudeCodeVersion(operation.Version) &&
 			operation.RegistryOrigin == artifact.ProductionClaudeCodeOrigin && operation.EnginesNode == "" &&
-			operation.MaxBytes == artifact.DefaultClaudeCodeBundleMaxBytes
+			artifact.RecordedBundleBudget(operation.SourceKind, operation.MaxBytes)
 	case artifact.ArtifactSourceCodex:
 		return operation.Name == "codex" && artifact.ValidCodexVersion(operation.Version) &&
 			operation.RegistryOrigin == artifact.ProductionCodexOrigin && operation.EnginesNode == "" &&
-			operation.MaxBytes == artifact.DefaultCodexBundleMaxBytes
+			artifact.RecordedBundleBudget(operation.SourceKind, operation.MaxBytes)
 	case artifact.ArtifactSourceGrok:
 		return operation.Name == "grok" && artifact.ValidGrokVersion(operation.Version) &&
 			operation.RegistryOrigin == artifact.ProductionRegistryOrigin && operation.EnginesNode == "" &&

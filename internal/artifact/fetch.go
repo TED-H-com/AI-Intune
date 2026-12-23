@@ -46,8 +46,9 @@ const (
 	// after it crosses a subsystem boundary.
 	MaxTarballURLBytes = 2048
 
-	productionMetadataTimeout = 30 * time.Second
-	productionDownloadTimeout = 30 * time.Minute
+	productionMetadataTimeout            = 30 * time.Second
+	productionDownloadTimeout            = 30 * time.Minute
+	productionLargeBundleDownloadTimeout = 2 * time.Hour // for the kinds whose bundle budget is 3 GiB
 	// Download callbacks ultimately become SQLite writer transactions. Keep
 	// byte-level visibility without turning each transport Read into a ledger
 	// write; phase boundaries below still persist the exact final byte count.
@@ -167,8 +168,8 @@ func NewFetcher(artifactsDir string) (*Fetcher, error) {
 	return newFetcher(fetcherConfig{
 		artifactsDir: artifactsDir, registryURL: ProductionRegistryOrigin,
 		metadataMax: DefaultMetadataMaxBytes, artifactMax: DefaultArtifactMaxBytes,
-		metadataTimeout: productionMetadataTimeout, downloadTimeout: productionDownloadTimeout,
-		now: time.Now,
+		metadataTimeout: productionMetadataTimeout,
+		now:             time.Now,
 	})
 }
 
@@ -199,6 +200,7 @@ func newFetcher(config fetcherConfig) (*Fetcher, error) {
 	if config.metadataTimeout <= 0 {
 		config.metadataTimeout = productionMetadataTimeout
 	}
+	largeBundleTimeout := config.downloadTimeout
 	if config.downloadTimeout <= 0 {
 		config.downloadTimeout = productionDownloadTimeout
 	}
@@ -250,7 +252,7 @@ func newFetcher(config fetcherConfig) (*Fetcher, error) {
 		repository: HermesImageRepository, client: config.client,
 		manifestMax: config.metadataMax, blobMax: DefaultHermesImageBlobMaxBytes,
 		bundleMax:       DefaultHermesImageBundleMaxBytes,
-		metadataTimeout: config.metadataTimeout, downloadTimeout: 2 * time.Hour,
+		metadataTimeout: config.metadataTimeout, downloadTimeout: productionLargeBundleDownloadTimeout,
 		allowHTTP: config.allowHTTP, now: config.now,
 	})
 	if err != nil {
@@ -268,7 +270,7 @@ func newFetcher(config fetcherConfig) (*Fetcher, error) {
 		artifactsDir: dir, originURL: claudeOriginURL, client: config.client,
 		metadataMax: config.metadataMax, sourceMax: DefaultClaudeCodeSourceMaxBytes,
 		bundleMax: DefaultClaudeCodeBundleMaxBytes, metadataTimeout: config.metadataTimeout,
-		downloadTimeout: config.downloadTimeout, allowHTTP: config.allowHTTP, now: config.now,
+		downloadTimeout: largeBundleTimeout, allowHTTP: config.allowHTTP, now: config.now,
 	})
 	if err != nil {
 		return nil, err
@@ -285,7 +287,7 @@ func newFetcher(config fetcherConfig) (*Fetcher, error) {
 		artifactsDir: dir, originURL: codexOriginURL, client: config.client,
 		metadataMax: config.metadataMax, sourceMax: DefaultCodexSourceMaxBytes,
 		checksumMax: DefaultCodexChecksumMaxBytes, bundleMax: DefaultCodexBundleMaxBytes,
-		metadataTimeout: config.metadataTimeout, downloadTimeout: config.downloadTimeout,
+		metadataTimeout: config.metadataTimeout, downloadTimeout: largeBundleTimeout,
 		allowHTTP: config.allowHTTP, now: config.now,
 	})
 	if err != nil {
@@ -782,6 +784,13 @@ func sourceStatusError(subject string, status int) error {
 		return fmt.Errorf("%w: %s returned HTTP %d", ErrVersionNotFound, subject, status)
 	}
 	return fmt.Errorf("%w: %s returned HTTP %d", ErrMetadataInvalid, subject, status)
+}
+
+func bundleWriteError(action string, err error) error {
+	if errors.Is(err, ErrArtifactTooLarge) {
+		return ErrArtifactTooLarge
+	}
+	return fmt.Errorf("%w: %s: %v", ErrArtifactStorage, action, err)
 }
 
 func readBoundedBody(reader io.Reader, declared, limit int64, limitErr error) ([]byte, error) {

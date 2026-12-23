@@ -13,6 +13,11 @@ on:
       - ops/upstream/**
       - internal/upstream/**
       - internal/probe/**
+      - internal/agentadapter/**
+      - internal/managedinstall/**
+      - internal/model/**
+      - internal/netidentity/**
+      - internal/processenv/**
       - cmd/clawctl-agent/*_executor.go
       - cmd/clawctl-agent/upstream_release_test.go
       - .github/workflows/upstream.yml
@@ -22,6 +27,11 @@ on:
       - ops/upstream/**
       - internal/upstream/**
       - internal/probe/**
+      - internal/agentadapter/**
+      - internal/managedinstall/**
+      - internal/model/**
+      - internal/netidentity/**
+      - internal/processenv/**
       - cmd/clawctl-agent/*_executor.go
       - cmd/clawctl-agent/upstream_release_test.go
       - .github/workflows/upstream.yml

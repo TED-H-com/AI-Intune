@@ -185,7 +185,7 @@ func (s *Store) ReconcileDiskAlerts(now time.Time) error {
 		// immediately, but its warning still needs two fresh clearing readings.
 		for _, a := range status.Alerts {
 			if a.ClearedAt == nil && a.Severity == "critical" {
-				if e = s.DiskCriticalDeliveryWarning(id, a.ConditionKey, "disk-alert:"+a.ID, now); e != nil {
+				if e = s.DiskCriticalDeliveryWarning(id, a, now); e != nil {
 					return e
 				}
 			}
@@ -500,17 +500,28 @@ func (s *Store) diskEvidenceWarnings(machine string, now time.Time) error {
 	return nil
 }
 
-func (s *Store) DiskCriticalDeliveryWarning(machine, episode, kind string, now time.Time) error {
+// DiskCriticalDeliveryWarning feeds the delivery-failed warning of an open
+// critical alert: attempts that have failed for 15 minutes since the last
+// delivery, while a delivery is still owed. An acknowledged alert that was
+// delivered once is owed none, so a failed repeat it leaves behind is not a
+// delivery failure. The acknowledgement is read here with the attempts: a
+// caller holds a for as long as its sends take.
+func (s *Store) DiskCriticalDeliveryWarning(machine string, a DiskAlert, now time.Time) error {
+	kind := "disk-alert:" + a.ID
 	var first sql.NullString
-	err := s.rdb.QueryRow(`SELECT MIN(sent_at) FROM notifications WHERE kind=? AND delivered=0 AND rowid>COALESCE((SELECT MAX(rowid) FROM notifications WHERE kind=? AND delivered=1),0)`, kind, kind).Scan(&first)
+	var delivered, acknowledged bool
+	err := s.rdb.QueryRow(`SELECT (SELECT MIN(sent_at) FROM notifications WHERE kind=? AND delivered=0 AND rowid>COALESCE((SELECT MAX(rowid) FROM notifications WHERE kind=? AND delivered=1),0)),
+ EXISTS(SELECT 1 FROM notifications WHERE kind=? AND delivered=1),
+ EXISTS(SELECT 1 FROM disk_alerts WHERE id=? AND acknowledged_at IS NOT NULL)`, kind, kind, kind, a.ID).Scan(&first, &delivered, &acknowledged)
 	if err != nil {
 		return err
 	}
+	owed := !acknowledged || !delivered
 	value := 0
-	if first.Valid && now.Sub(parseTime(first.String)) >= 15*time.Minute {
+	if owed && first.Valid && now.Sub(parseTime(first.String)) >= 15*time.Minute {
 		value = 100
 	}
-	return s.DiskAlertReading(machine, "delivery-failed:"+episode, "warn", &value, 50, now)
+	return s.DiskAlertReading(machine, "delivery-failed:"+a.ConditionKey, "warn", &value, 50, now)
 }
 
 const diskAlertClearedRetention = 90 * 24 * time.Hour

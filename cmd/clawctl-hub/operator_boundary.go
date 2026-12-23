@@ -131,6 +131,7 @@ var nonOperatorRoutePolicies = map[string]nonOperatorRoutePolicy{
 	"POST /api/v1/machines/{id}/errors": {nonOperatorAgent},
 	"GET /api/v1/errors":                {nonOperatorAgent},
 	"GET /api/v1/errors/top":            {nonOperatorAgent},
+	"GET /api/v1/errors/limits":         {nonOperatorAgent},
 	"GET /join.ps1":                     {nonOperatorAgent},
 	"GET /join.sh":                      {nonOperatorAgent},
 	"POST /v1/join/start":               {nonOperatorAgent},
@@ -723,7 +724,8 @@ func validateNonOperatorRoutePolicies(registered []string, policies map[string]n
 		switch policy.Class {
 		case nonOperatorAgent:
 			// Error transport uses machine or scoped read-token authentication.
-			if pattern == "POST /api/v1/machines/{id}/errors" || pattern == "GET /api/v1/errors" || pattern == "GET /api/v1/errors/top" {
+			if pattern == "POST /api/v1/machines/{id}/errors" || pattern == "GET /api/v1/errors" ||
+				pattern == "GET /api/v1/errors/top" || pattern == "GET /api/v1/errors/limits" {
 				break
 			}
 			if pattern == "GET /join.sh" || pattern == "GET /join.ps1" {

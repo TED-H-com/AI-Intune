@@ -283,3 +283,131 @@ func TestADiskAlertAcknowledgedBeforeItsFirstDeliveryIsSentOnce(t *testing.T) {
 		t.Fatalf("messages = %q, want one without the promise of a repeat", bodies)
 	}
 }
+
+// A delivery failure is an attempt that keeps failing while a delivery is
+// still owed. An acknowledged alert that was delivered once is owed none: the
+// failed repeat it leaves behind does not open the warning, and closes one
+// that opened before the acknowledgement. An alert that was never delivered is
+// still owed its one delivery after the acknowledgement.
+func TestAFailedRepeatOfAnAcknowledgedDiskAlertIsNotADeliveryFailure(t *testing.T) {
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	const key = "mount:fixture:critical"
+	open := func(t *testing.T, f jobsFixture) store.DiskAlert {
+		t.Helper()
+		items, err := f.store.DiskAlertsList("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range items {
+			if a.ClearedAt == nil && a.ConditionKey == key {
+				return a
+			}
+		}
+		t.Fatal("no open critical alert")
+		return store.DiskAlert{}
+	}
+	warningOpen := func(t *testing.T, f jobsFixture) bool {
+		t.Helper()
+		items, err := f.store.DiskAlertsList("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range items {
+			if a.ClearedAt == nil && a.ConditionKey == "delivery-failed:"+key {
+				return true
+			}
+		}
+		return false
+	}
+	// reconcile is what each disk report does for every open critical alert.
+	reconcile := func(t *testing.T, f jobsFixture, at time.Time) {
+		t.Helper()
+		if err := f.store.DiskCriticalDeliveryWarning(f.machine.id, open(t, f), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(t *testing.T) (jobsFixture, *hub) {
+		t.Helper()
+		f := newJobsFixture(t, "example-device")
+		critical := 93
+		if err := f.store.DiskAlertReading(f.machine.id, key, "critical", &critical, 93, now); err != nil {
+			t.Fatal(err)
+		}
+		return f, &hub{store: f.store, notifyCmd: "cat >/dev/null"}
+	}
+
+	t.Run("acknowledged after the repeat failed", func(t *testing.T) {
+		f, h := start(t)
+		h.sendDiskAlerts(now)
+		h.notifyCmd = "exit 1"
+		repeat := now.Add(6 * time.Hour)
+		h.sendDiskAlerts(repeat)
+		kind := "disk-alert:" + open(t, f).ID
+		if n := notificationRows(t, h, kind); n != 2 {
+			t.Fatalf("notification rows = %d, want the delivery and the failed repeat", n)
+		}
+		reconcile(t, f, repeat.Add(20*time.Minute))
+		if !warningOpen(t, f) {
+			t.Fatal("a repeat that is owed and has failed for 20 minutes opened no delivery warning")
+		}
+		acknowledgeDiskAlert(t, f.store, open(t, f).ID)
+		for _, minutes := range []time.Duration{30, 35, 40} {
+			reconcile(t, f, repeat.Add(minutes*time.Minute))
+		}
+		if warningOpen(t, f) {
+			t.Fatal("the delivery warning of an acknowledged, delivered alert stayed open")
+		}
+		h.sendDiskAlerts(repeat.Add(12 * time.Hour))
+		reconcile(t, f, repeat.Add(12*time.Hour))
+		if n := notificationRows(t, h, kind); n != 2 || warningOpen(t, f) {
+			t.Fatalf("after the acknowledgement: rows = %d, delivery warning open = %t", n, warningOpen(t, f))
+		}
+	})
+
+	t.Run("acknowledged before the warning could open", func(t *testing.T) {
+		f, h := start(t)
+		h.sendDiskAlerts(now)
+		h.notifyCmd = "exit 1"
+		repeat := now.Add(6 * time.Hour)
+		h.sendDiskAlerts(repeat)
+		acknowledgeDiskAlert(t, f.store, open(t, f).ID)
+		for _, minutes := range []time.Duration{20, 60, 600} {
+			reconcile(t, f, repeat.Add(minutes*time.Minute))
+			if warningOpen(t, f) {
+				t.Fatalf("delivery warning opened %d minutes after a failed repeat nobody is owed", minutes)
+			}
+		}
+	})
+
+	// A sender reads its batch, sends, and reconciles each alert afterwards
+	// with the copy it read. An acknowledgement that lands in between counts.
+	t.Run("acknowledged after the caller read the alert", func(t *testing.T) {
+		f, h := start(t)
+		h.sendDiskAlerts(now)
+		h.notifyCmd = "exit 1"
+		repeat := now.Add(6 * time.Hour)
+		h.sendDiskAlerts(repeat)
+		read := open(t, f)
+		acknowledgeDiskAlert(t, f.store, read.ID)
+		if read.AcknowledgedAt != nil {
+			t.Fatal("the copy read before the acknowledgement carries it")
+		}
+		if err := f.store.DiskCriticalDeliveryWarning(f.machine.id, read, repeat.Add(20*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if warningOpen(t, f) {
+			t.Fatal("delivery warning opened for an alert acknowledged after the caller read it")
+		}
+	})
+
+	t.Run("acknowledged and never delivered", func(t *testing.T) {
+		f, h := start(t)
+		h.notifyCmd = "exit 1"
+		h.sendDiskAlerts(now)
+		acknowledgeDiskAlert(t, f.store, open(t, f).ID)
+		reconcile(t, f, now.Add(20*time.Minute))
+		if !warningOpen(t, f) {
+			t.Fatal("an alert that was never delivered is owed its delivery: the warning must open")
+		}
+	})
+}

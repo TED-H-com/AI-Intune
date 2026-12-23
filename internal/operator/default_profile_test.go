@@ -115,6 +115,44 @@ func TestDefaultProfilesPinTheStandardPackagesThatRunOnEachOS(t *testing.T) {
 	}
 }
 
+// The default profiles preview and apply with the manifest a Codex version was
+// published with, so a Hub that published Codex before its license was
+// corrected can still apply them.
+func TestDefaultProfilesKeepPublishedCodexManifest(t *testing.T) {
+	service, st, dir, _ := catalogManifestService(t)
+	writeDefaultProfileArtifacts(t, dir, defaultProfileTestVersions)
+	fresh, err := service.PreviewDefaultProfiles(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(fresh.Packages, func(item DefaultProfilePackage) bool {
+		return item.Manifest.ID == "codex"
+	})
+	if index < 0 {
+		t.Fatal("missing Codex package")
+	}
+	earlier := fresh.Packages[index].Manifest
+	earlier.Source.License = "proprietary"
+	published, err := st.PublishCatalogManifest(earlier, "operator:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	preview, err := service.PreviewDefaultProfiles(t.Context())
+	if err != nil || preview.PreviewDigest == fresh.PreviewDigest || len(preview.Packages) <= index {
+		t.Fatalf("profile preview digest=%s fresh=%s err=%v", preview.PreviewDigest, fresh.PreviewDigest, err)
+	}
+	item := preview.Packages[index]
+	if !item.AlreadyPublished || item.ManifestDigest != published.Digest || item.Manifest.Source.License != "proprietary" {
+		t.Fatalf("Codex preview=%+v", item)
+	}
+	result, err := service.ApplyDefaultProfiles(t.Context(), defaultProfileRequest(preview, "default-profile-published-codex"))
+	if err != nil || len(result.Packages) <= index || !result.Packages[index].AlreadyPublished ||
+		result.Packages[index].Record.Digest != published.Digest {
+		t.Fatalf("profile apply=%+v err=%v", result, err)
+	}
+}
+
 func TestDefaultProfilesConvergeAndVersionANewerStandardThroughPreview(t *testing.T) {
 	service, st, dir, _ := catalogManifestService(t)
 	writeDefaultProfileArtifacts(t, dir, defaultProfileTestVersions)

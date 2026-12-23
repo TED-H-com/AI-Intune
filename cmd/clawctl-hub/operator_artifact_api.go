@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 )
 
 func (h *hub) handleListOperatorArtifacts(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +40,8 @@ func (h *hub) handleGetOperatorArtifact(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "artifact detail takes no query parameters")
 		return
 	}
+	// Artifact detail hashes the entire stored file.
+	requestbudget.Allow(w, requestbudget.ArtifactVerification)
 	result, err := operator.NewWithArtifacts(h.store, h.artifactsDir).
 		ArtifactDetail(r.Context(), r.PathValue("sha256"), time.Now().UTC())
 	if err != nil {

@@ -75,6 +75,7 @@ const (
 	AuditHubLoginFailed            AuditAction = "hub-login-failed"
 	AuditHubLockout                AuditAction = "hub-lockout"
 	AuditHubLogout                 AuditAction = "hub-logout"
+	AuditHubPasswordChanged        AuditAction = "hub-password-changed"
 	AuditMFAEnabled                AuditAction = "mfa-enabled"
 	AuditMFADisabled               AuditAction = "mfa-disabled"
 	AuditMFAFailed                 AuditAction = "mfa-failed"

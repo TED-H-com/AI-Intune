@@ -59,6 +59,24 @@ func TestPolicyVersionForSourceKind(t *testing.T) {
 	}
 }
 
+func TestRecordedBundleBudget(t *testing.T) {
+	for _, tc := range artifactBudgetCases {
+		for _, size := range []int64{tc.want, 1 << 30, 2 << 30, 3 << 30, 0, -1} {
+			want := size == tc.want || size == 1<<30 && (tc.name == "codex" || tc.name == "claude-code")
+			if got := RecordedBundleBudget(tc.kind, size); got != want {
+				t.Errorf("RecordedBundleBudget(%q, %d)=%t want %t", tc.kind, size, got, want)
+			}
+		}
+	}
+	for _, kind := range []string{"", "unknown-source"} {
+		for _, size := range []int64{1 << 30, 2 << 30, 3 << 30, 0, -1} {
+			if RecordedBundleBudget(kind, size) {
+				t.Errorf("accepted unknown kind %q with budget %d", kind, size)
+			}
+		}
+	}
+}
+
 func declaredArtifactSourceKinds(t *testing.T) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(".")

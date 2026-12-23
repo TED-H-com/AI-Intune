@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +15,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
 )
 
-func TestErrorAPI(t *testing.T) {
+func errorAPIFixture(t *testing.T) (enrolled, func(method, path, token string, body []byte) *httptest.ResponseRecorder) {
 	t.Setenv("ERROR_INGEST_ENABLED", "true")
 	file := filepath.Join(t.TempDir(), "read-token")
 	if e := os.WriteFile(file, []byte("read-credential\n"), 0600); e != nil {
@@ -22,7 +23,7 @@ func TestErrorAPI(t *testing.T) {
 	}
 	t.Setenv("ERROR_READ_TOKEN_FILE", file)
 	mux, st := emptyMetricsFixture(t)
-	defer st.Close()
+	t.Cleanup(func() { st.Close() })
 	m := enrollViaHTTP(t, mux, st, "error-machine")
 	call := func(method, path, token string, body []byte) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, bytes.NewReader(body))
@@ -33,6 +34,11 @@ func TestErrorAPI(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
+	return m, call
+}
+
+func TestErrorAPI(t *testing.T) {
+	m, call := errorAPIFixture(t)
 	path := "/api/v1/machines/" + m.id + "/errors"
 	record := errlog.Record{TS: time.Now().UTC(), MachineID: m.id, Component: "intune-agent", Code: "agent.failure", Level: "error", Msg: "failed ghp_testsecret", Fingerprint: "abc123", Count: 3, Context: map[string]any{"password": "hidden", "nested": []any{"Bearer secret-value"}}}
 	raw, _ := json.Marshal([]errlog.Record{record})
@@ -71,9 +77,12 @@ func TestErrorAPI(t *testing.T) {
 	if w.Code != 200 || strings.Contains(w.Body.String(), "testsecret") || strings.Contains(w.Body.String(), "hidden") || !strings.Contains(w.Body.String(), "REDACTED") {
 		t.Fatalf("read: %d %s", w.Code, w.Body)
 	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("read Cache-Control = %q, want no-store", got)
+	}
 	w = call("GET", "/api/v1/errors/top", "read-credential", nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"count":3`) {
-		t.Fatalf("top: %d %s", w.Code, w.Body)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"count":3`) || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("top: %d %s %v", w.Code, w.Body, w.Header())
 	}
 	for _, body := range [][]byte{bytes.Repeat([]byte(" "), errlog.MaxBatchBytes+1), []byte("[" + strings.Repeat(string(raw[1:len(raw)-1])+",", 200) + string(raw[1:len(raw)-1]) + "]")} {
 		if w := call("POST", path, m.token, body); w.Code != 413 {
@@ -85,9 +94,78 @@ func TestErrorAPI(t *testing.T) {
 	if w := call("POST", path, m.token, raw); w.Code != 403 {
 		t.Fatalf("record auth: %d", w.Code)
 	}
-	for _, query := range []string{"?limit=0", "?limit=1001", "?since=bad"} {
+	// The last query is RFC3339 with an offset that puts it in year 10000 UTC.
+	for _, query := range []string{"?limit=0", "?limit=1001", "?since=bad", "?since=9999-12-31T23:59:59-01:00"} {
 		if w := call("GET", "/api/v1/errors"+query, "read-credential", nil); w.Code != 400 {
-			t.Fatalf("query: %d", w.Code)
+			t.Fatalf("query %s: %d", query, w.Code)
+		}
+	}
+	for _, read := range []string{"/api/v1/errors", "/api/v1/errors/top"} {
+		w := call("GET", read+"?since=9999-12-31T23:59:59.5Z", "read-credential", nil)
+		if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+			t.Fatalf("%s at the end of year 9999: %d %s", read, w.Code, w.Body)
+		}
+	}
+}
+
+func TestErrorIngestLimitsAPI(t *testing.T) {
+	m, call := errorAPIFixture(t)
+	const path = "/api/v1/errors/limits"
+	for _, token := range []string{"", m.token, "wrong"} {
+		if w := call("GET", path, token, nil); w.Code != 401 {
+			t.Fatalf("limits auth: %d", w.Code)
+		}
+	}
+	if w := call("GET", path+"?since=bad", "read-credential", nil); w.Code != 400 || !strings.Contains(w.Body.String(), "INVALID_SINCE") {
+		t.Fatalf("limits since: %d %s", w.Code, w.Body)
+	}
+	if w := call("GET", path, "read-credential", nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("empty limits: %d %s", w.Code, w.Body)
+	}
+	post := func(batch []errlog.Record, inserted, limited int) {
+		t.Helper()
+		raw, err := json.Marshal(batch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := call("POST", "/api/v1/machines/"+m.id+"/errors", m.token, raw)
+		var got map[string]int
+		want := map[string]int{"inserted": inserted, "dropped": 0, "limited": limited}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || !maps.Equal(got, want) {
+			t.Fatalf("ingest: %d %s, want %v", w.Code, w.Body, want)
+		}
+	}
+	logs := captureLog(t)
+	records := make([]errlog.Record, errlog.MaxMachineRecordsPerHour+2)
+	for i := range records {
+		records[i] = errlog.Record{TS: time.Date(2026, 1, 1, 0, 0, i, 0, time.UTC), Component: "agent", Code: "agent.failure", Level: "error", Fingerprint: "abc123", Msg: "upload failed", Count: 3}
+	}
+	post(records[:errlog.MaxBatchRecords], errlog.MaxBatchRecords, 0)
+	post(records[errlog.MaxBatchRecords:], errlog.MaxMachineRecordsPerHour-errlog.MaxBatchRecords, 2)
+	post(records[:1], 0, 0)
+
+	w := call("GET", path, "read-credential", nil)
+	var rows []struct {
+		MachineID   string    `json:"machine_id"`
+		Hour        time.Time `json:"hour"`
+		Records     int       `json:"records"`
+		Occurrences int       `json:"occurrences"`
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 1 || rows[0].MachineID != m.id ||
+		rows[0].Records != 2 || rows[0].Occurrences != 6 || rows[0].Hour.IsZero() || rows[0].Hour != rows[0].Hour.UTC().Truncate(time.Hour) {
+		t.Fatalf("limits: %d %s", w.Code, w.Body)
+	}
+	hour := rows[0].Hour.Format(time.RFC3339)
+	wantLog := `error ingest limit reached machine="` + m.id + `" hour=` + hour
+	if strings.Count(logs.String(), "error ingest limit reached") != 1 || !strings.HasSuffix(strings.TrimSpace(logs.String()), wantLog) {
+		t.Fatalf("limit log: %q", logs)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("limits Cache-Control = %q, want no-store", w.Header().Get("Cache-Control"))
+	}
+	for _, since := range []string{rows[0].Hour.Add(time.Second).Format(time.RFC3339), "9999-12-31T23:59:59.5Z"} {
+		if w := call("GET", path+"?since="+since, "read-credential", nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+			t.Fatalf("limits since %s: %d %s", since, w.Code, w.Body)
 		}
 	}
 }
@@ -96,22 +174,7 @@ func TestErrorAPI(t *testing.T) {
 // post sends a batch as that machine; read returns what the Hub stored.
 func errorIngestFixture(t *testing.T) (machineID string, post func([]errlog.Record) *httptest.ResponseRecorder, read func() string) {
 	t.Helper()
-	t.Setenv("ERROR_INGEST_ENABLED", "true")
-	file := filepath.Join(t.TempDir(), "read-token")
-	if err := os.WriteFile(file, []byte("read-credential\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("ERROR_READ_TOKEN_FILE", file)
-	mux, st := emptyMetricsFixture(t)
-	t.Cleanup(func() { st.Close() })
-	m := enrollViaHTTP(t, mux, st, "error-machine")
-	call := func(method, path, token string, body []byte) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, path, bytes.NewReader(body))
-		r.Header.Set("Authorization", "Bearer "+token)
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
-		return w
-	}
+	m, call := errorAPIFixture(t)
 	post = func(records []errlog.Record) *httptest.ResponseRecorder {
 		t.Helper()
 		raw, err := json.Marshal(records)
@@ -204,7 +267,7 @@ func TestErrorFlagOff(t *testing.T) {
 	t.Setenv("ERROR_INGEST_ENABLED", "")
 	mux, st := emptyMetricsFixture(t)
 	defer st.Close()
-	for _, route := range []struct{ method, path string }{{"POST", "/api/v1/machines/x/errors"}, {"GET", "/api/v1/errors"}, {"GET", "/api/v1/errors/top"}} {
+	for _, route := range []struct{ method, path string }{{"POST", "/api/v1/machines/x/errors"}, {"GET", "/api/v1/errors"}, {"GET", "/api/v1/errors/top"}, {"GET", "/api/v1/errors/limits"}} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
 		if w.Code != http.StatusNotFound {
@@ -218,7 +281,7 @@ func TestErrorReadTokenMissing(t *testing.T) {
 	t.Setenv("ERROR_READ_TOKEN_FILE", filepath.Join(t.TempDir(), "missing"))
 	mux, st := emptyMetricsFixture(t)
 	defer st.Close()
-	for _, path := range []string{"/api/v1/errors", "/api/v1/errors/top"} {
+	for _, path := range []string{"/api/v1/errors", "/api/v1/errors/top", "/api/v1/errors/limits"} {
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Authorization", "Bearer anything")
 		w := httptest.NewRecorder()

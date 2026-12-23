@@ -33,9 +33,14 @@ for cli in "${selected[@]}"; do
     case "$cli" in
         claude|codex)
             if ! command -v "$cli" >/dev/null 2>&1; then
-                package=@anthropic-ai/claude-code
-                [ "$cli" != codex ] || package=@openai/codex
-                root_step "set -euo pipefail; export NEEDRESTART_MODE=l; npm install -g $package"
+                if [ "$cli" = claude ]; then
+                    # Scripts stay off for dependencies. The root shell rebuilds
+                    # the installed Claude Code directory to put its binary in place.
+                    # shellcheck disable=SC2016 # The root shell resolves npm root.
+                    root_step 'set -euo pipefail; export NEEDRESTART_MODE=l; npm install -g --ignore-scripts=true -- @anthropic-ai/claude-code; npm rebuild -g --ignore-scripts=false --allow-scripts=@anthropic-ai/claude-code "$(npm root -g)/@anthropic-ai/claude-code"'
+                else
+                    root_step 'set -euo pipefail; export NEEDRESTART_MODE=l; npm install -g @openai/codex'
+                fi
             fi ;;
         grok|agy)
             url=https://x.ai/cli/install.sh
@@ -77,6 +82,7 @@ if "$apply"; then
     if ! grep -q '^# fleet-ai-cli PATH begin$' "$HOME/.bashrc" 2>/dev/null; then
         backup "$HOME/.bashrc"
         tmp=$(mktemp)
+        # shellcheck disable=SC2016 # The login shell expands HOME and PATH.
         printf '%s\n' '# fleet-ai-cli PATH begin' 'export PATH="$HOME/.local/bin:$HOME/.grok/bin:$PATH"' '# fleet-ai-cli PATH end' > "$tmp"
         [ ! -f "$HOME/.bashrc" ] || cat "$HOME/.bashrc" >> "$tmp"
         cat "$tmp" > "$HOME/.bashrc"

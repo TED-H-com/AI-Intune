@@ -97,7 +97,9 @@ type credentialRotationBackoff struct {
 }
 
 // rotateWhenDue runs one rotation unless an earlier write failure asks it to
-// wait until later than now. It logs at most one line and never a credential.
+// wait until later than now. It logs at most one line and never a credential;
+// a failure to save the new credential is also a record in the error log,
+// without the credential.
 func (b *credentialRotationBackoff) rotateWhenDue(ctx context.Context, cfg config, now time.Time, deps credentialRotationDeps) {
 	if now.Before(b.notBefore) {
 		return
@@ -107,7 +109,7 @@ func (b *credentialRotationBackoff) rotateWhenDue(ctx context.Context, cfg confi
 		wait := min(credentialRotationRetryFirst<<min(b.failures, 8), credentialRotationRetryMax)
 		b.failures++
 		b.notBefore = now.Add(wait)
-		log.Printf("credential rotation is waiting %s: %v", wait, err)
+		reportFailure(failureRuntime, "credential rotation is waiting %s: %v", wait, err)
 		return
 	}
 	*b = credentialRotationBackoff{}

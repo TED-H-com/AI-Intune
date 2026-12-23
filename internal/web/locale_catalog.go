@@ -1108,6 +1108,7 @@ var messages = map[string]message{
 	"history.audit.action.hub_login_failed":                 {"Console sign-in refused", "主控台登入失敗"},
 	"history.audit.action.hub_lockout":                      {"Account lockout", "帳號鎖定"},
 	"history.audit.action.hub_logout":                       {"Sign out of console", "登出主控台"},
+	"history.audit.action.hub_password_changed":             {"Change password", "變更密碼"},
 	"history.audit.action.mfa_enabled":                      {"Turn on MFA", "啟用 MFA"},
 	"history.audit.action.mfa_disabled":                     {"Turn off MFA", "停用 MFA"},
 	"history.audit.action.mfa_failed":                       {"MFA code refused", "MFA 驗證失敗"},

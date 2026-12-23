@@ -32,6 +32,7 @@ on:
       - .github/workflows/release.yml
       - ops/docker/**
       - ops/build-release-assets.sh
+      - ops/release-notes.sh
       - ops/build-agent-bundles.sh
       - ops/agent-bundle-layout.txt
       - Makefile
@@ -330,6 +331,7 @@ jobs:
       - name: Build assets and SHA256SUMS
         env:
           VERSION: ${{ steps.ref.outputs.version }}
+          RELEASE_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: ops/build-release-assets.sh "$VERSION"
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

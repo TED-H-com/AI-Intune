@@ -1,6 +1,6 @@
 // Package errlog defines the fleet error record, the redaction every copy of
 // it goes through before it is written, uploaded or stored, and the limits of
-// one upload.
+// uploads and Hub storage.
 package errlog
 
 import (
@@ -27,13 +27,14 @@ type Record struct {
 	Context     map[string]any `json:"context"`
 }
 
-// Limits of one upload. The Agent fills a batch up to them and the Hub refuses
-// a batch beyond them.
+// Upload and storage limits.
 const (
 	MaxBatchRecords = 200
 	MaxBatchBytes   = 256 << 10
 	// MaxCount is the most occurrences one record may stand for.
 	MaxCount = 1_000_000
+	// MaxMachineRecordsPerHour bounds new records per machine in a rolling hour.
+	MaxMachineRecordsPerHour = 240
 )
 
 // Valid reports whether r has what the Hub requires of a record before it

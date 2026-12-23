@@ -465,6 +465,22 @@ func TestEachFailureIsRecordedUnderTheCodeOfWhatFailed(t *testing.T) {
 			backoff.rotateWhenDue(context.Background(), cfg, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC), deps)
 		}, "agent.hub_call.failed", "credential rotation did not complete (will retry at the next check-in): "},
 
+		{"a new credential the Agent cannot save", func(t *testing.T) {
+			resetProcessCredentials(t)
+			cfg := writeCredentialTestConfig(t, "http://hub.invalid")
+			deps, _ := rotationDepsFor(t, func() (model.AgentCredentialResponse, error) {
+				return model.AgentCredentialResponse{SchemaVersion: model.SchemaVersion, MachineID: "machine-1", AgentToken: testNewCredential}, nil
+			})
+			deps.save = func(c config) error {
+				if c.AgentToken == testNewCredential {
+					return errors.New("no space left on device")
+				}
+				return saveConfig(c)
+			}
+			var backoff credentialRotationBackoff
+			backoff.rotateWhenDue(context.Background(), cfg, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC), deps)
+		}, "agent.runtime.failed", "credential rotation is waiting "},
+
 		{"a terminal link the Hub refuses", func(t *testing.T) {
 			terminalAttempts(t, func(deps *terminalLinkDeps) {
 				deps.dialHub = func(context.Context, string, *websocket.DialOptions) (*websocket.Conn, *http.Response, error) {

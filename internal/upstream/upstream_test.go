@@ -2,9 +2,13 @@ package upstream
 
 import (
 	"encoding/json"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -152,6 +156,109 @@ func TestUpstreamWorkflowInstallsUnderTheInstallScriptPolicy(t *testing.T) {
 	if !strings.Contains(installs[0]+" ", " --strict-allow-scripts ") {
 		t.Fatalf("upstream.yml runs %q, want it to pass --strict-allow-scripts", installs[0])
 	}
+}
+
+// The watch tests are as current as the workflow's last run. Each package of
+// this module that a watch test imports holds a rule the test checks, so a
+// change there must start the workflow on the pull request and on main. The
+// probe reads a version through its own package and the packages that package
+// imports; the Agent accepts one in its executors.
+func TestUpstreamWorkflowRunsWhenAWatchedRuleChanges(t *testing.T) {
+	root := filepath.Join("..", "..")
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "upstream.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	triggers := workflowPathFilters(string(raw))
+	const module = "github.com/TED-H-com/AI-Intune/"
+	watchTests := []string{"cmd/clawctl-agent/upstream_release_test.go", "internal/probe/upstream_release_test.go"}
+	want := []string{".github/workflows/upstream.yml", "ops/upstream/**"}
+	for _, file := range watchTests {
+		parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(file)), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		imports := 0
+		for _, spec := range parsed.Imports {
+			path, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dir, ok := strings.CutPrefix(path, module); ok {
+				want = append(want, dir+"/**")
+				imports++
+			}
+		}
+		if imports == 0 {
+			t.Fatalf("%s imports no package of this module", file)
+		}
+	}
+	want = append(want, "internal/probe/**", "cmd/clawctl-agent/*_executor.go")
+	probeFiles, err := filepath.Glob(filepath.Join(root, "internal", "probe", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probeImports := 0
+	for _, file := range probeFiles {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, spec := range parsed.Imports {
+			path, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dir, ok := strings.CutPrefix(path, module); ok {
+				want = append(want, dir+"/**")
+				probeImports++
+			}
+		}
+	}
+	if probeImports == 0 {
+		t.Fatal("internal/probe imports no package of this module")
+	}
+	for _, event := range []string{"pull_request", "push"} {
+		paths := triggers[event]
+		if len(paths) == 0 {
+			t.Fatalf("upstream.yml has no paths filter for %s", event)
+		}
+		for _, path := range want {
+			if !slices.Contains(paths, path) {
+				t.Errorf("upstream.yml %s paths lack %s: a change there would not start the workflow\npaths: %v", event, path, paths)
+			}
+		}
+		for _, file := range watchTests {
+			if !slices.Contains(paths, file) && !slices.Contains(paths, filepath.ToSlash(filepath.Dir(file))+"/**") {
+				t.Errorf("upstream.yml %s paths lack the watch test %s", event, file)
+			}
+		}
+	}
+}
+
+// workflowPathFilters reads the `paths:` list of each event under `on:`.
+func workflowPathFilters(workflow string) map[string][]string {
+	filters := map[string][]string{}
+	event, inPaths := "", false
+	for _, line := range strings.Split(workflow, "\n") {
+		trimmed := strings.TrimSpace(line)
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		switch {
+		case trimmed == "" || strings.HasPrefix(trimmed, "#"):
+		case indent == 0:
+			event, inPaths = "", false
+		case indent == 2 && strings.HasSuffix(trimmed, ":"):
+			event, inPaths = strings.TrimSuffix(trimmed, ":"), false
+		case indent == 4:
+			inPaths = trimmed == "paths:"
+		case inPaths && strings.HasPrefix(trimmed, "- "):
+			filters[event] = append(filters[event], strings.TrimSpace(strings.TrimPrefix(trimmed, "- ")))
+		}
+	}
+	return filters
 }
 
 func TestParsePinsRefusesWhatWouldWeakenTheCheck(t *testing.T) {

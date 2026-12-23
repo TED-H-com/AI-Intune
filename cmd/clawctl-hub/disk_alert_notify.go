@@ -24,7 +24,7 @@ func (h *hub) sendDiskAlerts(now time.Time) {
 			for _, a := range items {
 				kind := "disk-alert:" + a.ID
 				if a.Severity == "critical" && a.ClearedAt == nil {
-					if e := h.store.DiskCriticalDeliveryWarning(a.MachineID, a.ConditionKey, kind, now); e != nil {
+					if e := h.store.DiskCriticalDeliveryWarning(a.MachineID, a, now); e != nil {
 						continue
 					}
 				}

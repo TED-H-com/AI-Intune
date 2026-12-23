@@ -12,6 +12,22 @@ import (
 	"testing"
 )
 
+var artifactBudgetCases = []struct {
+	kind         string
+	name         string
+	defaultBytes int64
+	want         int64
+}{
+	{ArtifactSourceNPM, "openclaw", DefaultArtifactMaxBytes, 1 << 30},
+	{ArtifactSourceNode, "node-runtime", DefaultNodeRuntimeBundleMaxBytes, 1 << 30},
+	{ArtifactSourceGrok, "grok", DefaultGrokBundleMaxBytes, 1 << 30},
+	{ArtifactSourceBATServer, "bat-server", DefaultBATServerBundleMaxBytes, 1 << 30},
+	{ArtifactSourceAntigravity, "antigravity", DefaultAntigravityBundleMaxBytes, 1 << 30},
+	{ArtifactSourceCodex, "codex", DefaultCodexBundleMaxBytes, 3 << 30},
+	{ArtifactSourceClaudeCode, "claude-code", DefaultClaudeCodeBundleMaxBytes, 3 << 30},
+	{ArtifactSourceHermesImage, "hermes-agent", DefaultHermesImageBundleMaxBytes, 3 << 30},
+}
+
 func TestPreviewBudgetsFitDurableArtifactFetchLedger(t *testing.T) {
 	t.Run("schema", func(t *testing.T) {
 		limit, err := artifactFetchOperationsMaxBytesLimit(readArtifactFetchSchema(t))
@@ -23,35 +39,47 @@ func TestPreviewBudgetsFitDurableArtifactFetchLedger(t *testing.T) {
 			t.Fatalf("budget table=%d declared kinds=%d (%v)", len(artifactSourcePreviewBudgets), len(declared), declared)
 		}
 		seen := make(map[string]string, len(declared))
-		fits, exceeds := 0, 0
+		largest := int64(0)
 		for name, kind := range declared {
 			if previous, ok := seen[kind]; ok {
 				t.Fatalf("constants %s and %s share source kind %q", previous, name, kind)
 			}
 			seen[kind] = name
-			maxBytes, ledger, err := previewBudgetForSourceKind(kind)
+			maxBytes, err := previewBudgetForSourceKind(kind)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			switch ledger {
-			case durableLedgerFits:
-				fits++
-				if maxBytes > limit {
-					t.Fatalf("%s preview max bytes %d exceeds artifact_fetch_operations max_bytes limit %d", name, maxBytes, limit)
-				}
-			case durableLedgerExceeds:
-				exceeds++
-				if maxBytes <= limit {
-					t.Fatalf("%s is marked outside the durable ledger but preview max bytes %d fits limit %d", name, maxBytes, limit)
-				}
-			default:
-				t.Fatalf("%s has no durable ledger disposition", name)
+			if maxBytes > limit {
+				t.Fatalf("%s preview max bytes %d exceeds artifact_fetch_operations max_bytes limit %d", name, maxBytes, limit)
 			}
+			largest = max(largest, maxBytes)
 		}
-		if fits == 0 || exceeds == 0 {
-			t.Fatalf("fits=%d exceeds=%d", fits, exceeds)
+		// The ledger is as wide as the widest budget and no wider, and the
+		// catalog reads back any bundle the ledger let in.
+		if largest != limit {
+			t.Fatalf("widest preview budget %d, artifact_fetch_operations max_bytes limit %d", largest, limit)
 		}
-		if _, _, err := previewBudgetForSourceKind(""); err == nil || !errors.Is(err, ErrInvalidFetchRequest) {
+		if len(artifactBudgetCases) != len(declared) {
+			t.Fatalf("budget cases=%d declared kinds=%d", len(artifactBudgetCases), len(declared))
+		}
+		var largestCatalog int64
+		for _, tc := range artifactBudgetCases {
+			if tc.defaultBytes != tc.want || tc.defaultBytes > limit {
+				t.Errorf("%s default=%d want=%d ledger=%d", tc.name, tc.defaultBytes, tc.want, limit)
+			}
+			if got := artifactSourcePreviewBudgets[tc.kind]; got != tc.defaultBytes {
+				t.Errorf("%s preview=%d default=%d", tc.kind, got, tc.defaultBytes)
+			}
+			ceiling := catalogArtifactMaxBytes(tc.name)
+			if ceiling != tc.defaultBytes {
+				t.Errorf("%s catalog=%d default=%d", tc.name, ceiling, tc.defaultBytes)
+			}
+			largestCatalog = max(largestCatalog, ceiling)
+		}
+		if largestCatalog != limit {
+			t.Fatalf("catalog reads artifacts up to %d bytes, the ledger admits %d", largestCatalog, limit)
+		}
+		if _, err := previewBudgetForSourceKind(""); err == nil || !errors.Is(err, ErrInvalidFetchRequest) {
 			t.Fatalf("empty kind err=%v", err)
 		}
 	})
