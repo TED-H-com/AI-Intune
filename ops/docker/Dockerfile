@@ -179,8 +179,13 @@ CMD ["--db", "/var/lib/clawctl/clawctl.sqlite", "--report-stamp", "/var/lib/claw
 # The tailscale image publishes tailscaled and tailscale at /usr/local/bin.
 # The litestream image publishes litestream at /usr/local/bin. Both stay in
 # their own stages so this image does not run their entrypoints.
+# Litestream stays at 0.5.17: 0.5.20 and 0.5.21 hold SQLite's write lock while
+# they copy the whole database (on a first start, after a restore, and on the
+# first start after 0.5.17), and on a large database that outlasts Hub's 10 s
+# busy timeout. CI runs ops/docker/test-litestream-write-lock.sh on the
+# binary of this image.
 FROM tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45 AS tailscale-bins
-FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1 AS litestream-bins
+FROM litestream/litestream:0.5.17@sha256:4b02b9859a6b6b4087d8b8944e15f7e984bd7957cba322bbeee38b0e27b9656a AS litestream-bins
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS hub-fly
 ARG CLAWCTL_VERSION=dev

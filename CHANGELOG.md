@@ -9,6 +9,14 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+## [v0.1.1] - 2026-12-23
+
+### Fixed
+
+- The Hub Fly image ships Litestream 0.5.17 again. Litestream 0.5.20 and 0.5.21, which v0.1.0 ships, hold SQLite's write lock while they copy the whole database. They copy it after a restore and on their first start after an older Litestream, so on a large database Hub stopped at start with `database is locked`. Measured with a 1 GiB database, a writer went at most 0.05 s without a commit while 0.5.17 copied it, and 1.77 s, the whole copy, while 0.5.21 did. CI runs the new `ops/docker/test-litestream-write-lock.sh` on the image's Litestream, and Dependabot no longer proposes Litestream 0.5.20 or later.
+- An upgrade from v0.1.0 keeps the replica: 0.5.17 continues a replica that 0.5.21 wrote, and a restore of it passes `integrity_check`.
+- [docs/DEPLOY-FLY.md](docs/DEPLOY-FLY.md) gives Hub's SQLite busy timeout as 10 seconds, the value Hub uses.
+
 ## [v0.1.0] - 2026-12-23
 
 The first release of AI-Intune: a self-hosted control plane for the machines that run AI coding agents. It answers "what proves this machine is correct?", not "did the command run?".
@@ -228,5 +236,6 @@ An Agent whose Hub does not answer writes less: in a test, 124 unanswered calls 
 - The **Upstream AI CLI releases** workflow now installs with `npm ci --strict-allow-scripts` and runs only the install scripts that `ops/upstream/package.json` names under `allowScripts`: Claude Code's, which puts its binary in place, and Grok's. A release that brings an install script from any other package stops the install and turns the pull request red. A test keeps that list equal to the install scripts the lockfile records. The Claude Code pin moves to 2.1.356. See [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases).
 - Console and account pages no longer use inline `style` attributes, so the Hub's Content-Security-Policy now allows only the console's own stylesheet, by its sha256 hash, instead of `style-src 'unsafe-inline'`; the terminal page keeps `'unsafe-inline'` because xterm.js styles itself at run time. Pages look the same, except that the language switch is now a full 36px touch target, the danger red is a shared token, and phone layouts follow the 760px breakpoint only.
 
-[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.1...HEAD
+[v0.1.1]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.1
 [v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0
