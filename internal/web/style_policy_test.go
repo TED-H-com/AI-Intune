@@ -200,6 +200,12 @@ func consoleStylesheetRules(t *testing.T) []cssRule {
 	if m == nil {
 		t.Fatal("styles.html has no <style> element")
 	}
+	return stylesheetRules(string(m[1]))
+}
+
+// stylesheetRules reads a stylesheet into its rules, each with the width
+// bounds of the @media it stands in.
+func stylesheetRules(stylesheet string) []cssRule {
 	var rules []cssRule
 	var parse func(css string, scope cssRule)
 	parse = func(css string, scope cssRule) {
@@ -251,7 +257,7 @@ func consoleStylesheetRules(t *testing.T) []cssRule {
 			css = css[end+1:]
 		}
 	}
-	parse(cssComment.ReplaceAllString(string(m[1]), ""), cssRule{widthOnly: true})
+	parse(cssComment.ReplaceAllString(stylesheet, ""), cssRule{widthOnly: true})
 	return rules
 }
 
@@ -320,5 +326,100 @@ func TestTablePanelStaysEdgeAlignedAtEveryWidth(t *testing.T) {
 		if got := cascadedPadding(t, rules, width, "div", "panel", "table-panel"); got != "0" {
 			t.Errorf("at %dpx a table panel has padding %q, want 0", width, got)
 		}
+	}
+}
+
+var (
+	hiddenTextSpan  = regexp.MustCompile(`<span class="sr-only">`)
+	anchorClassName = regexp.MustCompile(`^<a\b[^>]*\bclass="([a-z0-9-]+)`)
+	unshrinkable    = regexp.MustCompile(`(?:^|[\s,(])(?:auto|max-content|min-content|fit-content|[0-9.]+fr)(?:$|[\s,)])`)
+)
+
+// The count beside a navigation entry is drawn as a chip and read out from a
+// visually hidden span. That span is absolutely positioned. On a phone the
+// navigation scrolls sideways, and the span stays inside the scrolling box
+// only while its own entry is its containing block: left to an ancestor
+// outside the box, it widens the whole page by the width of the entries.
+func TestNavigationEntriesContainTheirHiddenText(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("templates", "base.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(raw)
+	entries := map[string]bool{}
+	for _, at := range hiddenTextSpan.FindAllStringIndex(page, -1) {
+		open := strings.LastIndex(page[:at[0]], "<a ")
+		if open < 0 || strings.Contains(page[open:at[0]], "</a>") {
+			t.Fatalf("hidden text at byte %d of base.html is not inside a link; this check reads only links", at[0])
+		}
+		class := anchorClassName.FindStringSubmatch(page[open:at[0]])
+		if class == nil {
+			t.Fatalf("the link at byte %d of base.html holds hidden text and has no class to position it by", open)
+		}
+		entries[class[1]] = true
+	}
+	if !entries["nav-item"] || !entries["subnav-item"] {
+		t.Fatalf("navigation entries with hidden text: %v; want the workload entry and the sub-navigation entry among them", entries)
+	}
+	rules := consoleStylesheetRules(t)
+	for class := range entries {
+		position := ""
+		for _, rule := range rules {
+			if rule.minWidth != 0 || rule.maxWidth != 0 || !rule.widthOnly {
+				continue
+			}
+			for _, sel := range rule.selectors {
+				if value, ok := rule.declarations["position"]; ok && sel == "."+class {
+					position = value
+				}
+			}
+		}
+		if position != "relative" {
+			t.Errorf(".%s has position %q at every width; its hidden text needs it to be relative", class, position)
+		}
+	}
+}
+
+// The install walkthrough on the public site shows command lines wider than a
+// phone. Each scrolls inside its own <pre>. The list of steps is a grid, and
+// a grid column is as wide as its widest item unless it is allowed to shrink
+// below it: the whole page then scrolls sideways and the steps are cut off.
+func TestSiteInstallStepsDoNotGrowToTheirCommandLines(t *testing.T) {
+	site := filepath.Join("..", "..", "site")
+	page, err := os.ReadFile(filepath.Join(site, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?s)<ol class="steps">(?:[^<]|<[^/]|</[^o])*?<pre\b`).Match(page) {
+		t.Fatal("the site has no list of steps with a command line; this check no longer reads what it was written for")
+	}
+	stylesheet, err := os.ReadFile(filepath.Join(site, "styles.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grid, named := false, 0
+	for _, rule := range stylesheetRules(string(stylesheet)) {
+		for _, sel := range rule.selectors {
+			if sel != ".steps" {
+				continue
+			}
+			if rule.declarations["display"] == "grid" {
+				grid = true
+			}
+			columns, ok := rule.declarations["grid-template-columns"]
+			if !ok {
+				continue
+			}
+			named++
+			if !strings.Contains(columns, "minmax(0,") || unshrinkable.MatchString(regexp.MustCompile(`minmax\(0,[^()]*\)`).ReplaceAllString(columns, "")) {
+				t.Errorf(".steps has columns %q; every column must be minmax(0, ...) so a command line cannot widen it", columns)
+			}
+		}
+	}
+	if !grid {
+		t.Fatal(".steps is no longer a grid; this check no longer reads what it was written for")
+	}
+	if named == 0 {
+		t.Error(".steps names no columns: its one column is as wide as the widest command line")
 	}
 }
