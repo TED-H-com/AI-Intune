@@ -155,8 +155,8 @@
           <article class="panel">
             <h3 class="lang-en">Device inventory</h3>
             <h3 class="lang-zh">裝置清單</h3>
-            <p class="lang-en">Every enrolled machine with its check-in history, operating system, tool versions, disk space and the sign-in state of each AI CLI. A machine that stops reporting is listed as needing attention.</p>
-            <p class="lang-zh">每台已註冊機器的 check-in 歷史、作業系統、工具版本、磁碟空間，以及每個 AI CLI 的登入狀態。停止回報的機器會列為需要處理。</p>
+            <p class="lang-en">Every enrolled machine with its check-in history, operating system, tool versions, disk space and the sign-in state of each AI CLI. A machine that stops reporting is listed as needing attention. A critical disk alert is sent again every six hours until an admin acknowledges it or the space is back.</p>
+            <p class="lang-zh">每台已註冊機器的 check-in 歷史、作業系統、工具版本、磁碟空間，以及每個 AI CLI 的登入狀態。停止回報的機器會列為需要處理。嚴重的磁碟警示在確認或解除之前，每六小時會再通知一次。</p>
           </article>
           <article class="panel">
             <h3 class="lang-en">Enrollment</h3>
@@ -252,8 +252,8 @@
             </article>
             <article class="panel">
               <h3>Agent <code>clawctl-agent</code></h3>
-              <p class="lang-en">One static binary per machine. It connects out to the Hub and opens no inbound port. It runs typed adapters instead of shell text and verifies each result on the machine.</p>
-              <p class="lang-zh">每台機器一支靜態執行檔。它主動連到 Hub，不開任何對內 port。它執行具型別的轉接器，而不是 shell 指令，並在機器上驗證每個結果。</p>
+              <p class="lang-en">One static binary per machine. It connects out to the Hub and opens no inbound port. It runs typed adapters instead of shell text and verifies each result on the machine. It records each failure once, under one of five codes, and treats a Hub that stops answering as one condition, not one error per call.</p>
+              <p class="lang-zh">每台機器一支靜態執行檔。它主動連到 Hub，不開任何對內 port。它執行具型別的轉接器，而不是 shell 指令，並在機器上驗證每個結果。每個失敗只記一筆，歸在五種代碼之一；Hub 沒有回應算一個狀況，不是每次呼叫各記一筆錯誤。</p>
             </article>
             <article class="panel">
               <h3>Operator CLI <code>clawctl-operator</code></h3>

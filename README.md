@@ -28,7 +28,7 @@ AI agents fail quietly. A process can stay alive after its sign-in expired, its 
 
 ## Core capabilities
 
-- **Fleet inventory.** A named register of every enrolled machine with check-in history, operating system facts, versions, storage, processes, and CLI sign-in state. A software report shows which tools are installed where, at which versions, and which machines never reported. Prometheus metrics, a daily summary, and Telegram, Discord, or webhook notifications are built in.
+- **Fleet inventory.** A named register of every enrolled machine with check-in history, operating system facts, versions, storage, processes, and CLI sign-in state. A software report shows which tools are installed where, at which versions, and which machines never reported. Prometheus metrics, a daily summary, and Telegram, Discord, or webhook notifications are built in. A critical disk alert is sent again every six hours until an admin acknowledges it or the space is back.
 - **Enrollment.** One-time enrollment tickets, a keyed Linux or macOS installer for each machine, Windows join codes, a fleet-wide enrollment limit, and retirement that revokes a machine's credential.
 - **Configuration and compliance.** Versioned settings policies assigned to machines or channels. A machine counts as applied only when its Agent reports the exact settings digest the Hub resolved. Compliance rules use only facts the Hub measures, and can stop new jobs for a machine that stays noncompliant past a grace period.
 - **App catalog and deployments.** Content-addressed artifacts checked by SHA-256 and size, immutable package manifests and machine profiles with dependency resolution, and leased jobs that stage, activate, verify, and roll back. Deployments move through Canary and Stable rings in batches: an operator can pause a deployment or a whole ring, an admin sets how long Stable waits after Canary and can let one version skip that wait with a reason, and the update report shows where every machine stands. One **Default AI CLIs** action publishes a pinned profile for each operating system: Claude Code, Codex, Grok, and Antigravity everywhere, plus BAT Server on Linux.
@@ -43,6 +43,8 @@ These packages have typed install and verification adapters today:
 |---|---|
 | Claude Code, Codex, Grok, Antigravity, Node runtime, OpenClaw | Linux, macOS, Windows (`amd64`, `arm64`) |
 | Hermes Agent, BAT Server | Linux (`amd64`, `arm64`) |
+
+A pin file records the Claude Code, Codex and Grok releases the probe was last checked against. Dependabot opens a pull request for each new release, and CI installs it there, running only the install scripts the pin file names, and checks that the probe and the install check read its version. See [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases).
 
 The Agent runs on all three operating systems. Linux is the production path. On every pull request, CI enrolls the macOS and Windows Agents on GitHub's macOS and Windows runners and reads their check-ins back through a Hub. On macOS, CI also installs from the keyed installer and its LaunchAgent checks in. On Windows, CI also installs with `install-agent-windows.ps1` and checks that Task Scheduler runs the Agent outside any sign-in session and starts it again after it stops. On both runners the Hub then sends real package jobs: the Agent removes an AI CLI and the Node runtime, and installs, upgrades, rolls back and removes a stand-in OpenClaw on the Node runtime the Hub installed, with the runner's real npm, under launchd on the Mac and Task Scheduler on Windows. Neither Agent has run for longer than a CI job on someone's own machine yet. The [App Catalog guide](docs/APP-CATALOG.md) describes the adapters, and the [feature inventory](docs/FEATURE-INVENTORY.md) tracks each workflow.
 
@@ -96,7 +98,7 @@ Each [GitHub release](https://github.com/TED-H-com/AI-Intune/releases) attaches 
 ```
 
 - **`clawctl-hub`** is the control ledger, web console, and API. It keeps state in one SQLite database, with optional R2 or S3 storage for artifacts.
-- **`clawctl-agent`** is a static Go binary on each endpoint. It checks in, measures the machine, runs jobs through typed adapters, and verifies the result. It opens every connection itself, so endpoints expose no control port.
+- **`clawctl-agent`** is a static Go binary on each endpoint. It checks in, measures the machine, runs jobs through typed adapters, and verifies the result. It opens every connection itself, so endpoints expose no control port. It records each failure once in a local error log, under one of five codes, and counts the calls a Hub does not answer as one condition.
 - **`clawctl-operator`** is a CLI and MCP server over the Hub's operator API.
 
 Each plane has its own credential. A machine bearer cannot authorize operator requests, and verifiers use a separate bearer. Model API keys and CLI sign-ins stay on the endpoint, and the Hub never proxies model traffic. A private deployment can replace local accounts with Tailscale identity and capability grants, as described in [docs/OPERATOR-AUTH.md](docs/OPERATOR-AUTH.md).
