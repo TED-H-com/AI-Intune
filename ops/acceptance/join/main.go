@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/processenv"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/totp"
 )
@@ -72,7 +73,7 @@ func run(target string) error {
 		}
 	}()
 	setup := rand.Text()
-	hub := exec.Command("./clawctl-hub", "--db", "/acceptance/state/clawctl.sqlite")
+	hub := processenv.CommandContext(context.Background(), "./clawctl-hub", "--db", "/acceptance/state/clawctl.sqlite")
 	hub.Env = append(os.Environ(), "CLAWCTL_AUTH_MODE=local", "CLAWCTL_LISTEN="+address, "CLAWCTL_PUBLIC_URL="+a.base, "CLAWCTL_SETUP_CODE="+setup)
 	if err := hub.Start(); err != nil {
 		return err
@@ -109,7 +110,7 @@ func run(target string) error {
 	if _, err := a.reporting(id); err != nil {
 		return err
 	}
-	if target == "debian" && exec.Command("dpkg-query", "-W", "sudo").Run() == nil {
+	if target == "debian" && processenv.CommandContext(context.Background(), "dpkg-query", "-W", "sudo").Run() == nil {
 		return errors.New("sudo installed during Debian join")
 	}
 	fmt.Println("Already joined, same machine and no new approval or enrollment")
@@ -178,9 +179,9 @@ func (a *acceptance) setup(code string) error {
 
 func (a *acceptance) command(ctx context.Context, target string) *exec.Cmd {
 	download := "curl -fsSL " + a.base + "/join.sh | "
-	cmd := exec.CommandContext(ctx, "bash", "-o", "pipefail", "-c", download+"bash -s -- --user sample-agent")
+	cmd := processenv.CommandContext(ctx, "bash", "-o", "pipefail", "-c", download+"bash -s -- --user sample-agent")
 	if target == "ubuntu" {
-		cmd = exec.CommandContext(ctx, "runuser", "-u", "sample-agent", "--", "bash", "-o", "pipefail", "-c", download+"sudo bash")
+		cmd = processenv.CommandContext(ctx, "runuser", "-u", "sample-agent", "--", "bash", "-o", "pipefail", "-c", download+"sudo bash")
 	}
 	cmd.Dir = "/"
 	return cmd
