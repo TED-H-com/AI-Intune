@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -358,5 +359,57 @@ func TestTerminalOpenRefusalFollowsTheRequestLanguage(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("English refusal is missing %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestJobReceiptAndVerifierScope(t *testing.T) {
+	names, err := operatorauth.NamesForPrefix("example.com/cap/clawctl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, kind, resource, spec string
+		verify                     bool
+	}{
+		{"sync", model.DeviceSyncResourceKind, model.DeviceSyncResourceID, model.DeviceSyncSpecJSON, false},
+		{"version", "sample", "version", `{"kind":"sample","version":"2026.6.10"}`, true},
+		{"artifact", "sample", "bundle", `{"kind":"sample","artifact":{"sha256":"` + strings.Repeat("b", 64) + `"}}`, true},
+		{"long", "sample", "bundle", `{"note":"` + strings.Repeat("x", operator.JobEvidenceMaxFieldBytes) + `","version":"1.2.3"}`, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, st := newServer(t)
+			id := onlineMachine(t, st, "sample-host-1")
+			peer := onlineMachine(t, st, "sample-host-2")
+			if _, _, err := st.RegisterVerifier(store.VerifierKindFleetPeerAgent, "sample-verifier", peer, ""); err != nil {
+				t.Fatal(err)
+			}
+			desired, revision, err := st.CreateDesiredState("machine", id, tt.kind, tt.resource, tt.spec, "sample job")
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := model.SpecDigest([]byte(tt.spec))
+			if tt.name == "artifact" {
+				digest = "sha256:" + strings.Repeat("b", 64)
+			}
+			job, err := st.CreateJob(id, desired, revision, store.NewJob{ArtifactDigest: digest, ExecutionTimeout: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, lang := range []string{"en", "zh-Hant"} {
+				label := func(id string) string { return mustTextOf(t, localized(id), navigationLocale(lang)) }
+				body := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/jobs/"+job, names, lang))
+				before, receipt, ok := strings.Cut(body, `id="desired-state"`)
+				receipt, _, end := strings.Cut(receipt, `id="job-events"`)
+				if !ok || !end || !strings.Contains(before, label("jobs.detail.pickup")) || strings.Count(body, digest) != 1 || !strings.Contains(receipt, digest) ||
+					tt.name != "long" && (strings.Count(body, tt.spec) != 1 || !strings.Contains(receipt, tt.spec)) {
+					t.Errorf("%s expected state then one receipt, digest count %d", lang, strings.Count(body, digest))
+				}
+				for _, want := range []string{label("jobs.independent.heading"), label("jobs.assignments.heading"), label("jobs.assignments.empty"), "verifier-assignment-preview", ">absent<"} {
+					if strings.Contains(body, want) != tt.verify {
+						t.Errorf("%s %q visibility should be %v", lang, want, tt.verify)
+					}
+				}
+			}
+		})
 	}
 }

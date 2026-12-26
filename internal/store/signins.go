@@ -413,8 +413,7 @@ type SigninHost struct {
 	// machine but could not read its version; the Hub then starts no sign-in.
 	VersionUnread bool `json:"version_unread,omitempty"`
 	// AuthHealth.NotInstalled is also set when the latest probe did not find
-	// this CLI on the machine and its account is not signed in. A sign-in
-	// needs the CLI, so the row asks for none and is not counted in Needs.
+	// this CLI on the machine and its account is not signed in.
 	model.AuthHealth
 }
 type SigninGroup struct {
@@ -423,63 +422,65 @@ type SigninGroup struct {
 	Slot    int          `json:"slot,omitempty"`
 	Hosts   []SigninHost `json:"hosts"`
 	Needs   int          `json:"needs"`
+
+	// SavedSigninIssue groups absent CLIs whose saved sign-in needs attention on the device.
+	SavedSigninIssue model.CredStatus `json:"saved_signin_issue,omitempty"`
 }
 
 func (s *Store) Signins() ([]SigninGroup, error) {
-	// The latest probe of each CLI says whether the machine has it and whether
-	// its version could be read.
-	unread, absent := map[string]bool{}, map[string]bool{}
-	toolRows, e := s.rdb.Query(`SELECT machine_id,subject,COALESCE(json_extract(payload,'$.support'),''),COALESCE(json_extract(payload,'$.present'),0) FROM observed_latest WHERE kind=? AND json_valid(payload)`, KindCLITool)
-	if e != nil {
-		return nil, e
-	}
-	for toolRows.Next() {
-		var machine, tool, support string
-		var present bool
-		if e = toolRows.Scan(&machine, &tool, &support, &present); e != nil {
-			toolRows.Close()
-			return nil, e
-		}
-		key := machine + "\x00" + tool
-		unread[key] = support == string(model.SupportUnsupported)
-		absent[key] = !present
-	}
-	e = toolRows.Err()
-	toolRows.Close()
-	if e != nil {
-		return nil, e
-	}
-	rows, e := s.rdb.Query(`SELECT o.machine_id,m.display_name,m.execution_policy<>'managed',o.payload FROM observed_latest o JOIN machine_registry m ON m.machine_id=o.machine_id WHERE o.kind='auth_health' AND m.retired_at IS NULL ORDER BY m.display_name`)
+	now := s.Now()
+	// The agy executable and its primary credential have different subjects.
+	rows, e := s.rdb.Query(`
+SELECT o.machine_id, m.display_name, m.execution_policy<>'managed', o.payload,
+       COALESCE(json_extract(t.payload,'$.support'),''), COALESCE(json_extract(t.payload,'$.present'),0),
+       t.subject IS NOT NULL, COALESCE(c.payload,'')
+  FROM observed_latest o JOIN machine_registry m ON m.machine_id=o.machine_id
+  LEFT JOIN observed_latest t ON t.machine_id=o.machine_id AND t.kind=?
+       AND t.subject=json_extract(o.payload,'$.cli') AND json_valid(t.payload)
+  LEFT JOIN observed_latest c ON c.machine_id=o.machine_id AND c.kind=?
+       AND c.subject=CASE WHEN t.subject='agy' THEN 'gemini' ELSE t.subject END
+       AND json_extract(o.payload,'$.slot')=1
+ WHERE o.kind='auth_health' AND m.retired_at IS NULL AND json_valid(o.payload)
+ ORDER BY m.display_name`, KindCLITool, KindCredential)
 	if e != nil {
 		return nil, e
 	}
 	defer rows.Close()
-	groups := map[string]*SigninGroup{}
+	type groupKey struct {
+		cli, account string
+		slot         int
+		issue        model.CredStatus
+	}
+	groups := map[groupKey]*SigninGroup{}
 	for rows.Next() {
 		var h SigninHost
-		var payload string
-		if e = rows.Scan(&h.MachineID, &h.DisplayName, &h.MonitorOnly, &payload); e != nil {
+		var payload, support, credential string
+		var present, observed bool
+		if e = rows.Scan(&h.MachineID, &h.DisplayName, &h.MonitorOnly, &payload, &support, &present, &observed, &credential); e != nil {
 			return nil, e
 		}
 		if json.Unmarshal([]byte(payload), &h.AuthHealth) != nil {
 			continue
 		}
-		if tool := signinProbeTool(h.CLI); tool != "" {
-			h.VersionUnread = unread[h.MachineID+"\x00"+tool]
-			h.NotInstalled = h.NotInstalled || h.Status != "ok" && absent[h.MachineID+"\x00"+tool]
-		}
-		h.NotInstalled = h.NotInstalled && h.Status != "ok"
-		key := h.CLI + "/" + strings.ToLower(h.Account)
+		key := groupKey{cli: h.CLI, account: strings.ToLower(h.Account)}
 		if h.Account == "" {
-			key += "/" + strconv.Itoa(h.Slot)
+			key.slot = h.Slot
 		}
+		if signinProbeTool(h.CLI) != "" && observed {
+			h.VersionUnread = support == string(model.SupportUnsupported)
+			if !present {
+				h.NotInstalled = true
+				key.issue = savedSigninIssue(credential, now)
+			}
+		}
+		h.NotInstalled = h.NotInstalled && (h.Status != "ok" || key.issue != "")
 		g := groups[key]
 		if g == nil {
-			g = &SigninGroup{CLI: h.CLI, Account: h.Account, Slot: h.Slot}
+			g = &SigninGroup{CLI: h.CLI, Account: h.Account, Slot: h.Slot, SavedSigninIssue: key.issue}
 			groups[key] = g
 		}
 		g.Hosts = append(g.Hosts, h)
-		if !h.NotInstalled && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
+		if key.issue != "" || !h.NotInstalled && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
 			g.Needs++
 		}
 	}
@@ -494,7 +495,10 @@ func (s *Store) Signins() ([]SigninGroup, error) {
 		if out[i].Account != out[j].Account {
 			return out[i].Account < out[j].Account
 		}
-		return out[i].Slot < out[j].Slot
+		if out[i].Slot != out[j].Slot {
+			return out[i].Slot < out[j].Slot
+		}
+		return out[i].SavedSigninIssue < out[j].SavedSigninIssue
 	})
 	return out, rows.Err()
 }

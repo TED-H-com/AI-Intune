@@ -135,3 +135,25 @@ func TestSigninsCLIRejectsArguments(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestSigninsCLIExpiredWithoutCLI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write([]byte(`[{"cli":"agy","slot":1,"needs":1,"saved_signin_issue":"expired","hosts":[{"machine_id":"sample-1","display_name":"sample-host-1","cli":"agy","slot":1,"status":"logged_out","reason":"","not_installed":true}]}]`))
+	}))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	var out, errOut bytes.Buffer
+	if err := runSigninsCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1 machine needs a sign-in", "sample-host-1", "The saved sign-in has expired. The CLI is not installed.", "Install the CLI on the device and sign in again, or remove the saved sign-in from the device."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(out.String(), "need no sign-in") || strings.Contains(out.String(), "No reported accounts") {
+		t.Error("incorrect empty state")
+	}
+}

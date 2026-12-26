@@ -17,7 +17,16 @@
   {{if and $.Signins.Manage .Active}}<form method="post" action="/signins/{{.ID}}/cancel"><button class="secondary">{{$l.T "signins.cancel"}}</button></form>{{end}}
 </section>
 {{end}}
-{{range .Signins.Groups}}{{template "signin-group" (signinGroupData . $.Signins.Manage $l)}}{{else}}
+{{range .Signins.Groups}}{{template "signin-group" (signinGroupData . $.Signins.Manage $l)}}{{end}}
+{{range .Signins.Saved}}
+<section class="panel">
+  <h2>{{.CLI}} · {{if .Account}}{{.Account}}{{else}}{{$l.T "signins.account_slot" .Slot}}{{end}}</h2>
+  <p>{{if eq .SavedSigninIssue "expired"}}{{$l.T "signins.saved.expired"}}{{else}}{{$l.T "signins.saved.failed"}}{{end}} {{$l.T "signins.saved.step"}}</p>
+  <p class="dim small">{{$l.T "signins.needs" .Needs}}</p>
+  <ul>{{range .Hosts}}<li><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></li>{{end}}</ul>
+</section>
+{{end}}
+{{if not (or .Signins.Groups .Signins.Saved)}}
 <section class="panel"><p class="empty">{{$l.T "signins.none_needed"}}</p></section>
 {{end}}
 {{with .Signins.NotInstalled}}<details class="disclosure-section"><summary>{{$l.T "signins.not_installed" (len .)}}</summary><div class="panel-stack"><p class="dim small">{{$l.T "signins.not_installed.summary"}}</p>

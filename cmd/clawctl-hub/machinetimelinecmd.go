@@ -25,7 +25,7 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 	fs := flag.NewFlagSet("machine timeline", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintf(errOut, "Usage: clawctl-hub machine timeline --machine <id> [--days 1..%d] [--json | --csv] [--hub-url URL]\n",
+		fmt.Fprintf(errOut, "Usage: clawctl-hub machine timeline --machine <name|id> [--days 1..%d] [--json | --csv] [--hub-url URL]\n",
 			operator.MaxMachineTimelineDays)
 		fmt.Fprintln(errOut, "  List roster, health verdicts, tickets, and operator actions from newest to oldest, reporting how much each source read.")
 		fmt.Fprintln(errOut, "  discovery: --hub-url, CLAWCTL_HUB_URL, operator.json.")
@@ -34,7 +34,7 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 	days := ticketDaysFlag{}
 	var machine, hubURL auditStringFlag
 	var jsonOutput, csvOutput auditBoolFlag
-	fs.Var(&machine, "machine", "machine_id")
+	fs.Var(&machine, "machine", machineTargetHelp)
 	fs.Var(&days, "days", fmt.Sprintf("last N days (1..%d; default %d)",
 		operator.MaxMachineTimelineDays, operator.DefaultMachineTimelineDays))
 	fs.Var(&hubURL, "hub-url", "HTTP operator API base URL (auto-discovered if omitted)")
@@ -71,7 +71,9 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 	if err != nil {
 		return err
 	}
-	result, err := client.MachineTimeline(ctx, machine.value, days.value)
+	_, result, err := readMachineTarget(ctx, client, machine.value, func(ctx context.Context, id string) (operator.MachineTimelineResult, error) {
+		return client.MachineTimeline(ctx, id, days.value)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to read machine event timeline (HTTP operator API): %w", err)
 	}

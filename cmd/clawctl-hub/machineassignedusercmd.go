@@ -17,10 +17,10 @@ func runMachineAssignedUserSubcommand(ctx context.Context, argv []string, out, e
 	fs := flag.NewFlagSet("machine assigned-user", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub machine assigned-user --machine MACHINE_ID --user USER_ID_OR_NONE --confirm-name MACHINE_NAME [--hub-url URL | --db PATH]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub machine assigned-user --machine <name|id> --user USER_ID_OR_NONE --confirm-name MACHINE_NAME [--hub-url URL | --db PATH]")
 		fs.PrintDefaults()
 	}
-	machine := fs.String("machine", "", "machine ID; name may also be used when specifying database")
+	machine := fs.String("machine", "", machineTargetHelp)
 	user := fs.String("user", "", "Tailnet user ID; none to unassign")
 	confirm := fs.String("confirm-name", "", "machine name to confirm assignment")
 	key := fs.String("idempotency-key", "", "original request key when retrying")
@@ -97,7 +97,7 @@ func runMachineAssignedUser(ctx context.Context, st *store.Store, source operato
 }
 
 func runMachineAssignedUserHTTP(ctx context.Context, client *operatorclient.Client, inputs machineAssignedUserInputs, out io.Writer) error {
-	current, err := client.GetMachineAssignedUser(ctx, inputs.Machine)
+	id, current, err := readMachineTarget(ctx, client, inputs.Machine, client.GetMachineAssignedUser)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func runMachineAssignedUserHTTP(ctx context.Context, client *operatorclient.Clie
 	if inputs.ExpectedRevision != nil {
 		expected = *inputs.ExpectedRevision
 	}
-	result, err := client.PutMachineAssignedUser(ctx, inputs.Machine, key, operatorclient.MachineAssignedUserRequest{UserID: inputs.UserID, ExpectedRevision: expected, ConfirmDisplayName: inputs.ConfirmName})
+	result, err := client.PutMachineAssignedUser(ctx, id, key, operatorclient.MachineAssignedUserRequest{UserID: inputs.UserID, ExpectedRevision: expected, ConfirmDisplayName: inputs.ConfirmName})
 	if err != nil {
 		return fmt.Errorf("assignment failed (request key=%q, expected revision=%d): %w", key, expected, assignedUserCLIError(err))
 	}

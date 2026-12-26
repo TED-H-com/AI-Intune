@@ -167,7 +167,7 @@ idempotency replay. Expired local sessions use the Hub UI step-up flow.
 At startup, the Hub compares the operator route manifest with the routes actually registered, in both directions. The 35 routes that bypass the operator boundary have their own complete manifest, and the two manifests cannot overlap. Those 35 are 30 machine transport routes, 2 verifier transport routes, `/healthz`, `/version`, and one signed chat webhook. Of these, `POST /v1/verifications` (write schema v2) and `GET /v1/verification-assignments` use the verifier bearer instead of the machine bearer. The manifest still classifies them as non-operator, because they also bypass the operator boundary.
 Machine plane routes must have a literal second segment after `/v1/`, and that segment cannot be `operator`. Patterns such as `/v1/{plane}/...` and `/v1/{rest...}`, which could shadow the operator API in the root mux, are therefore rejected. A new route without a classification, a policy for a route that does not exist, a duplicate route, or an invalid classification makes the Hub refuse to start. The runtime still keeps its fail-closed checks.
 
-`POST /api/v1/machines/{id}/errors` uses the machine bearer. `GET /api/v1/errors`, `GET /api/v1/errors/top` and `GET /api/v1/errors/limits` require a separate `errors:read` token. These four machine transport routes grant no operator authority.
+`POST /api/v1/machines/{id}/errors` uses the machine bearer. `GET /api/v1/errors`, `GET /api/v1/errors/top` and `GET /api/v1/errors/limits` require a separate `errors:read` token. These four machine transport routes grant no operator authority. With ingest off, only reads with a valid read token receive a JSON 404 with `ERROR_INGEST_DISABLED`. Other reads and all uploads receive a plain-text 404. Uploads bypass authentication while ingest is off.
 
 ## 3. Tailscale grant for the Hub host
 
@@ -231,7 +231,9 @@ After an ambiguous response, only the complete original set of canonical inputs 
 Before the apply, the four deployment HTTP mutations write the exact request, key, private reason, CAS pointers, and normalized Hub authority to a private canonical recovery receipt. By default the directory is `0700` and the file is `0600`, and the receipt is fsynced and revalidated before sending. The same action can replay it exactly with `--recovery-file`. The file gets an inode-checked cleanup only after the complete result is written, and the private reason never appears in the terminal.
 Only an explicit `--db <absolute-canonical-existing-ledger>` enters the stopped-service lifecycle, writer, and systemd fence. `job create --kind noop` uses the canonical diagnostic preview/apply operator service. In normal mode it uses deterministic discovery over HTTP, and only an explicit `--db` enters the same stopped-service fence.
 
-`clawctl-hub machine identity` uses discovery HTTP by default. Name lookup requires `view`.
+All `clawctl-hub machine` commands with `--machine` accept a device ID or an exact display name. Name lookup over HTTP requires only `view`. Using an enrolled ID directly requires only the permissions for the operation.
+
+`clawctl-hub machine identity` uses discovery HTTP by default.
 Web and JSON identity preview and acceptance require exact `admin` on locked routes ineligible for service tokens.
 The operator confirms the display name and supplies a reason. The decision records the authenticated actor.
 An explicit `--db` uses the stopped-service writer fence.

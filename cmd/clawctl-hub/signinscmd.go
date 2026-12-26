@@ -16,9 +16,8 @@ import (
 )
 
 const signinsUsage = `Usage: clawctl-hub signins [--json] [--hub-url URL]
-  Shows the AI CLI accounts on each machine the same way as the console's
-  Sign-ins page: accounts that need a sign-in or attention first, then CLIs the
-  latest check did not find on the machine, then accounts that are signed in.
+  Shows accounts that need attention, including saved sign-ins for missing
+  CLIs, followed by other missing CLIs and accounts that are signed in.
   It reads status only, never sign-in links or codes. Start a sign-in on the
   console's Sign-ins page; that needs an admin session in a browser.
 `
@@ -65,12 +64,14 @@ func runSigninsCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	return writeSignins(out, groups)
 }
 
-// signinSections splits the groups the way the Sign-ins page does: hosts
-// whose CLI the latest check did not find go to Not installed, and of the
-// rest, a group where every host is signed in goes to Signed in.
-func signinSections(groups []store.SigninGroup) (attention, notInstalled, signedIn []store.SigninGroup, needs int) {
+// signinSections keeps saved sign-ins that need attention apart from routine absences.
+func signinSections(groups []store.SigninGroup) (attention, saved, notInstalled, signedIn []store.SigninGroup, needs int) {
 	for _, g := range groups {
 		needs += g.Needs
+		if g.SavedSigninIssue != "" {
+			saved = append(saved, g)
+			continue
+		}
 		installed, absent := g, g
 		installed.Hosts, absent.Hosts = nil, nil
 		for _, h := range g.Hosts {
@@ -98,11 +99,11 @@ func signinSections(groups []store.SigninGroup) (attention, notInstalled, signed
 			attention = append(attention, installed)
 		}
 	}
-	return attention, notInstalled, signedIn, needs
+	return attention, saved, notInstalled, signedIn, needs
 }
 
 func writeSignins(out io.Writer, groups []store.SigninGroup) error {
-	attention, notInstalled, signedIn, needs := signinSections(groups)
+	attention, saved, notInstalled, signedIn, needs := signinSections(groups)
 	if _, err := fmt.Fprintf(out, "HTTP operator API. %s.\n", signinNeedsText(needs)); err != nil {
 		return err
 	}
@@ -113,30 +114,32 @@ func writeSignins(out io.Writer, groups []store.SigninGroup) error {
 	if _, err := fmt.Fprintln(out, "\nAccounts that need a sign-in or attention:"); err != nil {
 		return err
 	}
-	if len(attention) == 0 {
+	if len(attention) == 0 && len(saved) == 0 {
 		if _, err := fmt.Fprintln(out, "No reported accounts need sign-in."); err != nil {
 			return err
 		}
-	} else if err := writeSigninHosts(out, attention); err != nil {
-		return err
+	} else if len(attention) > 0 {
+		if err := writeSigninHosts(out, attention); err != nil {
+			return err
+		}
+	}
+	for _, g := range saved {
+		fact := "The saved sign-in needs attention."
+		if g.SavedSigninIssue == "expired" {
+			fact = "The saved sign-in has expired."
+		}
+		if _, err := fmt.Fprintln(out, fact, "The CLI is not installed. Install the CLI on the device and sign in again, or remove the saved sign-in from the device."); err != nil {
+			return err
+		}
+		if err := writeAbsentSigninHosts(out, []store.SigninGroup{g}); err != nil {
+			return err
+		}
 	}
 	if len(notInstalled) > 0 {
 		if _, err := fmt.Fprintf(out, "\nNot installed (%d): the latest check did not find these CLIs on the machines listed, so they need no sign-in.\n", len(notInstalled)); err != nil {
 			return err
 		}
-		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-		if _, err := fmt.Fprintln(tw, "CLI\tACCOUNT\tMACHINE\tNAME"); err != nil {
-			return err
-		}
-		for _, g := range notInstalled {
-			for _, h := range g.Hosts {
-				if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", terminalSafe(g.CLI), signinAccountText(g),
-					terminalSafe(h.MachineID), terminalSafe(h.DisplayName)); err != nil {
-					return err
-				}
-			}
-		}
-		if err := tw.Flush(); err != nil {
+		if err := writeAbsentSigninHosts(out, notInstalled); err != nil {
 			return err
 		}
 	}
@@ -148,6 +151,22 @@ func writeSignins(out io.Writer, groups []store.SigninGroup) error {
 		return err
 	}
 	return writeSigninHosts(out, signedIn)
+}
+
+func writeAbsentSigninHosts(out io.Writer, groups []store.SigninGroup) error {
+	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	if _, err := fmt.Fprintln(tw, "CLI\tACCOUNT\tMACHINE\tNAME"); err != nil {
+		return err
+	}
+	for _, g := range groups {
+		for _, h := range g.Hosts {
+			if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", terminalSafe(g.CLI), signinAccountText(g),
+				terminalSafe(h.MachineID), terminalSafe(h.DisplayName)); err != nil {
+				return err
+			}
+		}
+	}
+	return tw.Flush()
 }
 
 func writeSigninHosts(out io.Writer, groups []store.SigninGroup) error {

@@ -4,6 +4,8 @@ A Traditional Chinese original from 2026-12-12 is kept in [DEVICE-SYNC.zh-TW.md]
 
 ## Decision
 
+The job page shows the state and next step first. The receipt groups the desired document and its digest. A sync has no target version or artifact, so the page shows cross-failure-domain evidence and verifier assignments only if a report or assignment exists.
+
 We chose "sync device data" as a named Devices remote action; it is now the twelfth entry in the catalog. It is not the existing diagnostic noop renamed.
 The agent accepts one fixed `device-sync` job, and only after the Hub confirms that the job reached a terminal state does the agent queue the existing full
 observation loop to run once right away. This action runs no shell, reads no path or URL that an operator supplies,

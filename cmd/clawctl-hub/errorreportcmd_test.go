@@ -91,3 +91,13 @@ func TestErrorReportCLISinceBeforeTransport(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorReportLimitsCLINoneRefused(t *testing.T) {
+	var out bytes.Buffer
+	if err := writeErrorReport(&out, operator.ErrorLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "No records were refused in this window.\n" {
+		t.Errorf("empty limits = %q", got)
+	}
+}

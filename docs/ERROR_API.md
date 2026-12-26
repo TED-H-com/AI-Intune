@@ -1,6 +1,6 @@
 # Hub error API
 
-The Hub error API is disabled by default. All four routes return 404 until you set `ERROR_INGEST_ENABLED=true`.
+The Hub error API is disabled by default. All four routes return 404 until you set `ERROR_INGEST_ENABLED=true`. While ingest is off, a read with a valid `errors:read` credential returns HTTP 404 with `{"code":"ERROR_INGEST_DISABLED","message":"Error records are off on this Hub."}`. All other reads return plain-text `404 page not found`. Uploads return the same plain-text 404 for every caller before checking machine credentials.
 
 Set `ERROR_READ_TOKEN_FILE` to a file containing a dedicated opaque bearer token. Restrict file permissions to the Hub service account. The Hub trims surrounding whitespace and loads the token at startup. Restart the Hub after rotation. A missing, unreadable, or empty file denies all reads. The token grants only `errors:read`. Machine and administrator credentials do not grant read access.
 
@@ -23,6 +23,8 @@ Use the `errors:read` bearer token for all three reads. Set `since` to an inclus
 - `GET /api/v1/errors?since=&component=&machine=&limit=` returns stored records by record timestamp, newest first. Component and machine filters match exactly. The limit defaults to 200 and accepts 1–1000.
 - `GET /api/v1/errors/top?since=` returns up to 200 fingerprint groups ordered by total count, with `fingerprint`, `first_seen`, `last_seen`, `count`, and distinct `machines`. Counts sum stored record counts within the selected timestamp window.
 - `GET /api/v1/errors/limits?since=` returns one row per machine and UTC receipt hour with limited records. Rows start at or after `since`, newest hour first, then by machine ID. The response is `[]` when no rows match.
+
+Each read accepts only the parameters listed for it, once each. An empty value uses the default. Unknown or repeated keys and malformed query encoding return HTTP 400 with `INVALID_QUERY` and the accepted parameter names. Invalid timestamps return `INVALID_SINCE`. An invalid record limit returns `INVALID_LIMIT`. The Hub checks the read credential before validating the query.
 
 In this example, `GET /api/v1/errors/limits?since=2026-01-01T12:00:00Z` returns one row for two limited records whose `count` values total seven occurrences.
 
@@ -48,7 +50,7 @@ disabled by default and are enabled separately through their documented settings
 With `ERROR_INGEST_ENABLED=true`, operators with View can open **Reports → Error records** at
 `/reports/errors`. Select a fingerprint to open `/reports/errors/records`. The link carries
 the exact fingerprint as a URL-encoded query value. A device's 24-hour count links to that
-device's report. With ingest off, both pages return 404 and the operator API returns 404
+device's report. With ingest off, both pages return 200 with instructions to enable collection. The operator API returns 404
 with code `error_records_off`. To enable collection, set `ERROR_INGEST_ENABLED=1` in the Hub environment and restart the Hub. The separate `/api/v1/errors/*` reads still require the
 `errors:read` bearer.
 

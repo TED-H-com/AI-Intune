@@ -26274,6 +26274,9 @@
                       "needs": {
                         "type": "integer"
                       },
+                      "saved_signin_issue": {
+                        "type": "string"
+                      },
                       "slot": {
                         "type": "integer"
                       }

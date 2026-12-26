@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+)
+
+const machineTargetHelp = "Exact device name or machine_id"
+
+// A retired registration can share the name of its replacement. Require
+// an explicit ID when the operator could be targeting either registration.
+func selectMachine(target string, machines []store.Machine) (store.Machine, error) {
+	var match store.Machine
+	var ids []string
+	for _, m := range machines {
+		if m.MachineID == target {
+			return m, nil
+		}
+		if m.DisplayName == target {
+			match = m
+			ids = append(ids, terminalSafe(m.MachineID))
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return store.Machine{}, fmt.Errorf("Device %s not found. Run clawctl-hub machines list.", terminalSafe(target))
+	case 1:
+		return match, nil
+	}
+	sort.Strings(ids)
+	return store.Machine{}, fmt.Errorf("Multiple devices share the name %s. Set --machine to one of these IDs: %s.", terminalSafe(target), strings.Join(ids, ", "))
+}
+
+func enrolledMachineID(target string) bool {
+	if len(target) != 32 {
+		return false
+	}
+	_, err := hex.DecodeString(target)
+	return err == nil
+}
+
+// readMachineTarget uses the command's first read or preview to check an
+// enrolled ID without requiring View. A display name can itself look like an
+// ID. Only try it as a name after the Hub confirms the ID does not exist.
+func readMachineTarget[T any](ctx context.Context, client *operatorclient.Client, target string, read func(context.Context, string) (T, error)) (string, T, error) {
+	if enrolledMachineID(target) {
+		value, err := read(ctx, target)
+		var api *operatorclient.APIError
+		if !errors.As(err, &api) || api.Code != store.OperatorCodeMachineNotFound {
+			return target, value, err
+		}
+	}
+	id, err := lookupMachineTarget(ctx, client, target)
+	if err != nil {
+		var zero T
+		return "", zero, err
+	}
+	value, err := read(ctx, id)
+	return id, value, err
+}
+
+// Replays already bind the device ID in the preview digest. Never try the
+// same write against a second registration.
+func machineReplayID(ctx context.Context, client *operatorclient.Client, target string) (string, error) {
+	if enrolledMachineID(target) {
+		return target, nil
+	}
+	return lookupMachineTarget(ctx, client, target)
+}
+
+func lookupMachineTarget(ctx context.Context, client *operatorclient.Client, target string) (string, error) {
+	if strings.TrimSpace(target) == "" {
+		return "", errors.New("--machine is required")
+	}
+	// Imported IDs can fall outside the enrollment format. Give them the
+	// same precedence over a conflicting display name as the local registry.
+	if !enrolledMachineID(target) {
+		byID, err := client.ListMachines(ctx, operator.MachineListRequest{MachineID: target, Limit: 1})
+		if err != nil {
+			return "", err
+		}
+		if len(byID.Items) == 1 {
+			return byID.Items[0].MachineID, nil
+		}
+	}
+	request := operator.MachineListRequest{DisplayName: target, Limit: operator.MaxMachineReadLimit}
+	var candidates []store.Machine
+	for {
+		page, err := client.ListMachines(ctx, request)
+		if err != nil {
+			return "", err
+		}
+		for _, item := range page.Items {
+			candidates = append(candidates, store.Machine{MachineID: item.MachineID, DisplayName: item.DisplayName})
+		}
+		if page.NextCursor == nil {
+			break
+		}
+		request.Cursor = *page.NextCursor
+	}
+	machine, err := selectMachine(target, candidates)
+	return machine.MachineID, err
+}

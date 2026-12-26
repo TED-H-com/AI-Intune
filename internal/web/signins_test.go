@@ -299,3 +299,55 @@ func TestSigninsFileGHTheAgentDidNotFindUnderNotInstalled(t *testing.T) {
 		t.Fatal("the page does not list gh under Not installed")
 	}
 }
+
+func TestSigninsExpiredWithoutCLI(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	now := st.Now()
+	expired := now.Add(-48 * time.Hour)
+	if err := st.RecordObservation(id, model.ObservationBatch{MeasuredAt: now, CLITools: []model.CLITool{{Name: "agy"}},
+		Credentials: []model.Credential{{Provider: "gemini", Source: "agy", Status: model.CredExpired, ExpiresAt: &expired}},
+		AuthHealth:  []model.AuthHealth{{CLI: "agy", Slot: 1, Status: "logged_out", ExpiresAt: &expired}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	s.signinRoutes(mux)
+	get := func(path, lang string) string {
+		t.Helper()
+		req := operatorauth.WithPrincipal(httptest.NewRequest("GET", path, nil), diskWebPrincipal(true, true, "fixture"))
+		req.Header.Set("Accept-Language", lang)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("GET %s returned %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	api := get("/v1/operator/signins", "en")
+	for _, want := range []string{`"saved_signin_issue":"expired"`, `"needs":1`, `"not_installed":true`} {
+		if !strings.Contains(api, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for _, tc := range []struct{ lang, fact, step string }{
+		{"en", "The saved sign-in has expired. The CLI is not installed.", "Install the CLI on the device and sign in again, or remove the saved sign-in from the device."},
+		{"zh-Hant", "已儲存的登入資訊已過期，裝置未安裝此 CLI。", "請在裝置上安裝此 CLI 並重新登入，或從裝置移除已儲存的登入資訊。"},
+	} {
+		body := get("/signins", tc.lang)
+		assertRenderedInterfaceCopy(t, tc.lang+" saved sign-in", body)
+		label := func(id string, args ...any) string {
+			return mustTextOf(t, localized(id, args...), navigationLocale(tc.lang))
+		}
+		for _, want := range []string{"sample-host-1", "agy", tc.fact, tc.step, label("nav.signins_needed", 1), label("signins.needs", 1)} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", tc.lang, want)
+			}
+		}
+		for _, bad := range []string{label("signins.not_installed.summary"), label("signins.none_needed"), `action="/signins/start"`} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s unexpected %q", tc.lang, bad)
+			}
+		}
+	}
+}

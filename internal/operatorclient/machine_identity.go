@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func (c *Client) machineIdentityRequest(ctx context.Context, method, id, path, key string, input, out any) (bool, error) {
@@ -77,10 +79,30 @@ func (c *Client) PreviewMachineIdentity(ctx context.Context, id string, input op
 	return p, nil
 }
 
+// ValidateMachineIdentityConfirmation checks operator input before preview or acceptance.
+func ValidateMachineIdentityConfirmation(input operator.MachineIdentityInput) error {
+	if _, err := boundedtext.Reason(input.Reason); err != nil {
+		return fmt.Errorf("Set --reason to one line of up to %d characters without credentials or control characters.", boundedtext.MaxReasonRunes)
+	}
+	if validateMachineClientText("identity", input.KeptHint, 256) != nil {
+		return errors.New("Set --keep to a listed identity of up to 256 bytes.")
+	}
+	if validateRenameText(input.ConfirmDisplayName) != nil {
+		return fmt.Errorf("Set --confirm-name to the exact device name of up to %d bytes.", store.OperatorMachineDisplayNameMaxBytes)
+	}
+	return nil
+}
+
 func (c *Client) PutMachineIdentity(ctx context.Context, id, key string, input operator.MachineIdentityInput) (operator.MachineIdentityResult, error) {
 	var r operator.MachineIdentityResult
-	if _, err := boundedtext.Reason(input.Reason); err != nil || strings.TrimSpace(key) == "" || len(key) > 200 || validateMachineClientText("identity", input.KeptHint, 256) != nil || validateRenameText(input.ConfirmDisplayName) != nil || !validSHA256Digest(input.PreviewDigest) {
-		return r, errors.New("operator client: invalid identity confirmation")
+	if err := ValidateMachineIdentityConfirmation(input); err != nil {
+		return r, err
+	}
+	if strings.TrimSpace(key) == "" || len(key) > 200 {
+		return r, errors.New("Provide an idempotency key of up to 200 bytes.")
+	}
+	if !validSHA256Digest(input.PreviewDigest) {
+		return r, errors.New("Use the SHA-256 digest from the identity preview.")
 	}
 	replay, err := c.machineIdentityRequest(ctx, http.MethodPut, id, "/identity", key, input, &r)
 	if err != nil {

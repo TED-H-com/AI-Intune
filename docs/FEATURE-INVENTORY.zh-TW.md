@@ -103,8 +103,8 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 30 | `GET /join.ps1` | Embedded public script | No | Secret-free Windows join; monitor-only by default |
 
 | 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
-| 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
-| 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
+| 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`。只接受 `since`、`component`、`machine`、`limit` 各一次。[關閉收集時的回應](ERROR_API.md) |
+| 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`。錯誤統計只接受一次 `since`。 |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
 ### Operator HTML/BFF 與 JSON（358）
@@ -446,7 +446,7 @@ domain service 見 `internal/operator/`。
 | 341 | `POST /machines/{id}/disks/cancel` | HTML form | Yes | Human Admin + fresh MFA; pending jobs only, atomic audit |
 | 342 | `GET /v1/operator/machines/{id}/disks` | JSON | Read | View; machine disk facts and setup results; read-only MCP `machine_disks` |
 | 343 | `GET /signins` | HTML | Yes | View; fleet sign-in status and login panels |
-| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes |
+| 344 | `GET /v1/operator/signins` | JSON | Yes | View。只提供中繼資料，不含登入網址或代碼。未安裝 CLI 但已儲存的登入資訊需要處理時，`saved_signin_issue` 會標示原因，並計入 `needs`。 |
 | 345 | `POST /signins/start` | HTML form | Yes | Admin + fresh MFA + CSRF; start one or several logins |
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
@@ -792,6 +792,8 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 `cmd/clawctl-hub/prunecmd.go`、`cmd/clawctl-hub/restoredrillcmd.go`。只有本機帳號 break-glass 命令
 （`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
 以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
+
+所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。同名時請選用列出的 ID。查無裝置時請執行 `clawctl-hub machines list`。
 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|

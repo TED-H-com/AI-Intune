@@ -4,6 +4,8 @@
 
 ## 決定
 
+工作單頁面先顯示狀態與下一步，收據列出期望規格及其摘要。同步工作沒有目標版本或產出物，只有在已有驗證報告或派工時才會顯示跨故障域證據及驗證者派工。
+
 第九個具名 Devices 遠端動作選「同步裝置資料」。它不是把現有 diagnostic noop 改名：
 agent 接受一張固定 `device-sync` 工作單，Hub 確認工作單進入終態後，agent 才把既有的完整
 observation loop 排入一次立即執行。這個動作不執行 shell、不讀 operator 提供的 path／URL、

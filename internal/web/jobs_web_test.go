@@ -77,8 +77,8 @@ func TestJobDetailKeepsTheJobsSidebarEntryDiscoverable(t *testing.T) {
 	if strings.Contains(body, `href="/machines#machines" class="nav-item on"`) {
 		t.Fatal("job detail selected Machines instead of its discoverable Jobs sidebar entry")
 	}
-	if !strings.Contains(body, "還沒有驗證者被指派來看這張工作單。") {
-		t.Error("job detail without assignments did not explain the empty assignment table")
+	if strings.Contains(body, "還沒有驗證者被指派來看這張工作單。") {
+		t.Error("diagnostic noop showed an empty assignment table")
 	}
 }
 
@@ -409,5 +409,49 @@ func TestJobPickupStatus(t *testing.T) {
 		if strings.Contains(getInLanguage(t, s, "/jobs/"+job, lang), want) {
 			t.Errorf("%s claimed job still shows pickup status", lang)
 		}
+	}
+}
+
+func TestJobWithoutTargetKeepsExistingVerifierActivity(t *testing.T) {
+	for _, activity := range []string{"assignment", "report"} {
+		t.Run(activity, func(t *testing.T) {
+			s, st := newServer(t)
+			id := onlineMachine(t, st, "sample-host-1")
+			job := createJobForJobsPage(t, st, id)
+			peer := onlineMachine(t, st, "sample-host-2")
+			verifier, _, err := st.RegisterVerifier(store.VerifierKindFleetPeerAgent, "sample-verifier", peer, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := st.Now()
+			lease, err := st.ClaimJob(job, id, now, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			failWebJob(t, st, id, job, lease, now)
+			if activity == "assignment" {
+				p, err := st.PreviewOperatorVerificationAssignment(verifier.VerifierID, job)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = st.ApplyOperatorVerificationAssignment(store.OperatorVerificationAssignmentRequest{
+					VerifierID: verifier.VerifierID, JobID: job, ConfirmVerifierName: p.VerifierName, PreviewDigest: p.PreviewDigest,
+					Reason: "review job", AssignedBy: "sample-operator", IdempotencyKey: "sample-job", RequestDigest: "sha256:sample-job",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err := st.RecordIndependentVerification(store.IndependentVerificationRequest{
+				VerifierID: verifier.VerifierID, JobID: job, RuleID: "health", Command: "GET /health", Passed: true, VerifiedAt: now,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for _, lang := range []string{"en", "zh-Hant"} {
+				body := getInLanguage(t, s, "/jobs/"+job, lang)
+				if !strings.Contains(body, `id="job-independent"`) || !strings.Contains(body, "sample-verifier") {
+					t.Errorf("%s missing %s", lang, activity)
+				}
+			}
+		})
 	}
 }

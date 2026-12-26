@@ -78,7 +78,9 @@ clawctl-hub machine identity --machine sample-host-1 --preview
 clawctl-hub machine identity --machine sample-host-1 --keep bbbbbbbbbbbb --reason "Device rebuilt" --confirm-name sample-host-1
 ```
 
-Use the verified hint from the preview for `--keep`. Acceptance clears the conflict immediately and records the decision in audit history.
+Use the verified hint from the preview for `--keep`. Supply the exact display name for `--confirm-name` and a one-line `--reason` of up to 500 characters.
+The CLI identifies the accepted device and identity or the reason for refusal. If it prints retry parameters, reuse them with the original reason and confirmation.
+Acceptance clears the conflict immediately and records the decision in audit history.
 The other identities remain visible as set aside. A report from any other identity raises the conflict again.
 If the device has stopped checking in, it shows as Unreachable after acceptance and the offline alert follows on the next sweep.
 
@@ -400,7 +402,7 @@ assignment work.
 A host can check in while its access path, service-user login, scoped privilege
 policy, notifications, or backup is incomplete. Open **Readiness** (`/readiness`)
 or the machine detail Readiness panel, or run
-`clawctl-hub machine readiness --machine <id>` for one machine's checklist. Administrators configure fleet defaults or each machine's
+`clawctl-hub machine readiness --machine <name-or-id>` for one machine's checklist. Administrators configure fleet defaults or each machine's
 access path (`tailscale`, `cloudflare`, `jump_host`, `direct`), expected
 `/etc/sudoers.d/` drop-in, and user backup `.service` unit (the service triggered
 by its timer). Empty host fields inherit Fleet defaults.
@@ -452,6 +454,8 @@ The fleet profile change is recorded atomically in the Hub audit log; each
 attempt is reported in readiness, not as a separate Hub audit event.
 
 ## Restore a CLI sign-in
+
+If **Apps → Sign-ins** shows a saved sign-in for a missing CLI, install the CLI on the device and sign in again, or remove the saved sign-in on that device.
 
 Open **Apps → Sign-ins**, find the account and machine display name, then choose
 **Sign in**. Administrators using local accounts need fresh MFA. Complete the

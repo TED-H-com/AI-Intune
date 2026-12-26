@@ -8,6 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -258,5 +261,92 @@ func TestIdentityShellWords(t *testing.T) {
 		if words, ok := identityShellWords("sample-host-1", v); ok {
 			t.Fatalf("a command was built from %q: %q", v, words)
 		}
+	}
+}
+
+func TestMachineIdentityOutcomeFirst(t *testing.T) {
+	for _, tc := range []struct {
+		name, confirm, reason, first string
+		retry                        bool
+	}{
+		{"accepted", "sample-host-1", "Rebuilt", "Identity accepted", false},
+		{"wrong name", "sample-host-2", "Rebuilt", "Identity refused. Nothing changed.", false},
+		{"long reason", "sample-host-1", strings.Repeat("界", 501), "Identity refused. Nothing changed.", false},
+		{"busy", "sample-host-1", "Rebuilt", "Identity refused. Nothing changed.", true},
+		{"busy preview", "sample-host-1", "Rebuilt", "Identity refused. Nothing changed.", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := identityHub(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.name == "long reason" {
+					t.Error("invalid reason reached the Hub")
+				}
+				if tc.name == "busy" && r.Method == http.MethodPut || tc.name == "busy preview" && r.Method == http.MethodPost {
+					writeErr(w, http.StatusServiceUnavailable, model.ErrHubBusy, "Hub busy.")
+					return
+				}
+				f.mux.ServeHTTP(w, verifiedOperatorRequest(r, operatorauth.Admin))
+			}))
+			defer server.Close()
+			base, deps := machineHTTPTestDeps(t, server)
+			var result bytes.Buffer
+			err := runMachineCommandWithDeps(t.Context(), []string{"identity", "--machine", f.machine.id, "--hub-url", base, "--keep", "bbbbbbbbbbbb", "--reason", tc.reason, "--confirm-name", tc.confirm}, &result, &result, deps)
+			if (err == nil) != (tc.name == "accepted") {
+				t.Fatal("wrong exit status")
+			}
+			if err != nil {
+				fmt.Fprintln(&result, err)
+			}
+			first, rest, _ := strings.Cut(result.String(), "\n")
+			if !strings.HasPrefix(first, tc.first) {
+				t.Errorf("first line should start with %q", tc.first)
+			}
+			if strings.Contains(first, "Retry") || strings.Contains(rest, "Retry") != tc.retry {
+				t.Error("retry advice out of order or inapplicable")
+			}
+			switch tc.name {
+			case "accepted":
+				for _, want := range []string{"sample-host-1", f.machine.id, "bbbbbbbbbbbb"} {
+					if !strings.Contains(first, want) {
+						t.Errorf("missing %s on acceptance", want)
+					}
+				}
+			case "wrong name":
+				if !strings.Contains(first, "--confirm-name") || !strings.Contains(first, "exact") {
+					t.Error("missing exact-name rule")
+				}
+			case "long reason":
+				if !strings.Contains(first, "--reason") || !strings.Contains(first, "500") {
+					t.Error("missing reason limit")
+				}
+			case "busy preview":
+				if strings.Contains(rest, "--idempotency-key") || !strings.Contains(rest, "Retry this command") {
+					t.Error("preview retry should repeat the command")
+				}
+			case "busy":
+				if !strings.Contains(rest, "--idempotency-key") || !strings.Contains(rest, "--preview-digest") {
+					t.Error("missing retry parameters")
+				}
+			}
+		})
+	}
+}
+
+func TestMachineIdentityRefusalAtProcessBoundary(t *testing.T) {
+	args, err := json.Marshal([]string{"machine", "identity", "--machine", "sample-host-1", "--keep", "bbbbbbbbbbbb",
+		"--confirm-name", "sample-host-1", "--reason", strings.Repeat("界", 501)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestUnknownCommandProcessHelper$")
+	cmd.Env = dispatchHelperEnv(filepath.Join(t.TempDir(), "unused.sqlite"), string(args))
+	output, err := cmd.CombinedOutput()
+	if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
+		t.Fatalf("identity refusal exit: %v", err)
+	}
+	if !bytes.HasPrefix(output, []byte("Identity refused. Nothing changed.")) {
+		t.Error("the process printed text before the refusal")
 	}
 }

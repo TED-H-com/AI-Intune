@@ -125,7 +125,10 @@ func writeErrorReport(out io.Writer, report any) error {
 			fmt.Fprintf(table, "%s\t%s\t%d\t%d\t%s\n", errorDeviceLabel(r.Device), r.Component.Text, r.Records, r.Occurrences, r.LastReceipt)
 		}
 	case operator.ErrorLimits:
-		empty = len(v.Rows) == 0
+		if len(v.Rows) == 0 {
+			_, err := fmt.Fprintln(out, "No records were refused in this window.")
+			return err
+		}
 		fmt.Fprintln(table, "DEVICE\tNOT STORED\tOCCURRENCES\tLATEST HOUR (UTC)")
 		for _, r := range v.Rows {
 			fmt.Fprintf(table, "%s\t%d\t%d\t%s\n", errorDeviceLabel(r.Device), r.Records, r.Occurrences, r.LastHour)

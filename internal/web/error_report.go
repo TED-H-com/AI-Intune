@@ -50,7 +50,7 @@ func deviceErrorResult(id string, n int64, err error) *deviceErrorView {
 func (s *Server) errorReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !s.operator.ErrorIngestEnabled() {
-		s.renderStatus(w, r, http.StatusNotFound, "error_report.html", page{
+		s.render(w, r, "error_report.html", page{
 			TitleText: localized("reports.kind.errors"), Nav: "reports",
 			Now: time.Now().Local().Format("2006-01-02 15:04"),
 		})

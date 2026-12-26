@@ -10,19 +10,6 @@
 <p role="status">{{.Locale.T "jobs.detail.pickup"}}</p>
 {{end}}
 <div id="job-overview" class="panel section-anchor" tabindex="-1">
-  <table><tbody>
-    <tr><th class="col-190">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.desired"}}</th><td class="mono">{{$v.Summary.DesiredID}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.resource"}}</th>{{if jobIsDiagnosticNoop $v.Summary}}<td>{{.Locale.T "jobs.resource.diagnostic_noop_detail"}}</td>{{else}}<td class="mono">{{$v.Summary.ResourceKind}}/{{$v.Summary.ResourceID}}</td>{{end}}</tr>
-    <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$v.Summary.Revision}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.filter.state"}}</th><td><span class="{{jobStateClass $v.Summary.State}}">{{.Locale.Text (jobStateText $v.Summary.State)}}</span></td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.lease"}}</th><td>{{.Locale.Text (jobLeaseText $v.Summary.LeaseStatus $v.Summary.LeaseExpiresAt $v.Evidence.EvaluatedAt)}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.irreversible"}}</th><td>{{if $v.Summary.Irreversible}}{{.Locale.T "jobs.yes"}}{{else}}{{.Locale.T "jobs.no"}}{{end}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.timeout"}}</th><td>{{.Locale.T "time.seconds" $v.Summary.ExecutionTimeoutSeconds}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.created"}}</th><td>{{$v.Summary.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.ended"}}</th><td>{{timeOrDash $v.Summary.TerminalAt}}</td></tr>
-    <tr><th>{{.Locale.T "jobs.detail.digest"}}</th><td>{{with $v.Summary.ArtifactDigest}}<span class="mono">{{deref .}}</span>{{else}}<span class="dim">{{$.Locale.T "jobs.not_recorded"}}</span>{{end}}</td></tr>
-  </tbody></table>
   {{if eq $v.Summary.State "succeeded"}}
     <p class="st green">{{.Locale.T "jobs.outcome.succeeded"}}</p>
   {{else if eq $v.Summary.State "failed"}}
@@ -47,10 +34,24 @@
     {{else}}{{if $v.Evidence.Events.Truncated}}<p class="st grey">{{.Locale.T "jobs.rejection.truncated"}}</p>
     {{else}}<p class="st grey">{{.Locale.T "jobs.rejection.none"}}</p>{{end}}{{end}}
   {{end}}
+  <table><tbody>
+    <tr><th class="col-190">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.desired"}}</th><td class="mono">{{$v.Summary.DesiredID}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.resource"}}</th>{{if jobIsDiagnosticNoop $v.Summary}}<td>{{.Locale.T "jobs.resource.diagnostic_noop_detail"}}</td>{{else}}<td class="mono">{{$v.Summary.ResourceKind}}/{{$v.Summary.ResourceID}}</td>{{end}}</tr>
+    <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$v.Summary.Revision}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.filter.state"}}</th><td><span class="{{jobStateClass $v.Summary.State}}">{{.Locale.Text (jobStateText $v.Summary.State)}}</span></td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.lease"}}</th><td>{{.Locale.Text (jobLeaseText $v.Summary.LeaseStatus $v.Summary.LeaseExpiresAt $v.Evidence.EvaluatedAt)}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.irreversible"}}</th><td>{{if $v.Summary.Irreversible}}{{.Locale.T "jobs.yes"}}{{else}}{{.Locale.T "jobs.no"}}{{end}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.timeout"}}</th><td>{{.Locale.T "time.seconds" $v.Summary.ExecutionTimeoutSeconds}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.created"}}</th><td>{{$v.Summary.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td></tr>
+    <tr><th>{{.Locale.T "jobs.detail.ended"}}</th><td>{{timeOrDash $v.Summary.TerminalAt}}</td></tr>
+  </tbody></table>
 </div>
 
 <h2 id="desired-state" class="section-anchor" tabindex="-1">{{.Locale.T "jobs.spec.heading"}}{{if evidenceVerbatim $v.Evidence.Desired.Spec}}{{.Locale.T "jobs.verbatim"}}{{end}}</h2>
-<div class="panel"><pre class="copy">{{$v.Evidence.Desired.Spec.Text}}</pre>{{if $v.Evidence.Desired.Spec.Truncated}}<p class="small dim">{{.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel $v.Evidence.Desired.Spec.MaxBytes) $v.Evidence.Desired.Spec.Bytes}}</p>{{end}}{{if evidenceReplaced $v.Evidence.Desired.Spec.Issues}}<p class="small dim">{{.Locale.T "machine.replaced_controls"}}</p>{{end}}</div>
+<div class="panel">
+  <p>{{.Locale.T "jobs.detail.digest"}} {{with $v.Summary.ArtifactDigest}}<code>{{deref .}}</code>{{else}}<span class="dim">{{$.Locale.T "jobs.not_recorded"}}</span>{{end}}</p>
+  <pre class="copy">{{$v.Evidence.Desired.Spec.Text}}</pre>{{if $v.Evidence.Desired.Spec.Truncated}}<p class="small dim">{{.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel $v.Evidence.Desired.Spec.MaxBytes) $v.Evidence.Desired.Spec.Bytes}}</p>{{end}}{{if evidenceReplaced $v.Evidence.Desired.Spec.Issues}}<p class="small dim">{{.Locale.T "machine.replaced_controls"}}</p>{{end}}</div>
 
 <h2 id="job-events" class="section-anchor" tabindex="-1">{{.Locale.T "jobs.column.events"}}</h2>
 <div class="panel table-panel">
@@ -90,7 +91,7 @@
 <h2 id="job-independent" class="section-anchor" tabindex="-1">{{$.Locale.T "jobs.independent.heading"}}</h2>
 <div class="panel record-panel">
   <p><span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.Text (independentVerdictText .Verdict)}}</p>
-  <p class="small dim">{{$.Locale.T "jobs.independent.counts" .Total .LiveProducers}}{{if .ArtifactDigest}}<code>{{.ArtifactDigest}}</code>{{else}}{{$.Locale.T "jobs.not_recorded_inline"}}{{end}}{{$.Locale.T "jobs.independent.expected_version"}}{{if .ExpectedVersion}}<code>{{.ExpectedVersion}}</code>{{else}}{{$.Locale.T "jobs.not_applicable"}}{{end}}</p>
+  <p class="small dim">{{$.Locale.T "jobs.independent.counts" .Total .LiveProducers}}{{$.Locale.T "jobs.independent.expected_version"}}{{if .ExpectedVersion}}<code>{{.ExpectedVersion}}</code>{{else}}{{$.Locale.T "jobs.not_applicable"}}{{end}}</p>
 </div>
 <div class="panel record-panel">
   <p>{{$.Locale.T "jobs.assignments.heading"}}</p>

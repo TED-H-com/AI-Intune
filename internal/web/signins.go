@@ -27,9 +27,9 @@ type signinsPage struct {
 	NotificationChannel string
 	// NotificationKey and NotificationRevision let the notification form
 	// replay safely and refuse a change made after the page was drawn.
-	NotificationKey      string
-	NotificationRevision int64
-	Groups, Healthy      []store.SigninGroup
+	NotificationKey        string
+	NotificationRevision   int64
+	Groups, Healthy, Saved []store.SigninGroup
 	// NotInstalled holds the accounts whose CLI the latest probe did not find
 	// on the machine. They need no sign-in, so they are listed apart.
 	NotInstalled   []store.SigninGroup
@@ -86,6 +86,10 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, g := range groups {
 		view.Needs += g.Needs
+		if g.SavedSigninIssue != "" {
+			view.Saved = append(view.Saved, g)
+			continue
+		}
 		installed, absent := splitSigninGroup(g)
 		if len(absent.Hosts) > 0 {
 			view.NotInstalled = append(view.NotInstalled, absent)

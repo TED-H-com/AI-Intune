@@ -29,6 +29,10 @@ func TestSigninsReadsTheHubsArray(t *testing.T) {
 		groups[0].Hosts[0].MachineID != "m-1" || groups[0].Hosts[0].Status != "logged_out" {
 		t.Fatalf("groups=%+v", groups)
 	}
+	body = `[{"cli":"agy","slot":1,"hosts":[{"machine_id":"sample-1","display_name":"sample-host-1","cli":"agy","slot":1,"status":"logged_out","reason":"","not_installed":true}],"needs":1,"saved_signin_issue":"expired"}]`
+	if groups, err = c.Signins(t.Context()); err != nil || len(groups) != 1 || groups[0].SavedSigninIssue != "expired" || groups[0].Needs != 1 || len(groups[0].Hosts) != 1 || !groups[0].Hosts[0].NotInstalled {
+		t.Fatalf("missing saved sign-in issue: %v", err)
+	}
 	body = `[]`
 	if groups, err = c.Signins(t.Context()); err != nil || len(groups) != 0 {
 		t.Fatalf("empty list: groups=%+v err=%v", groups, err)

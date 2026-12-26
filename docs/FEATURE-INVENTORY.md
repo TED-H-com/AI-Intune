@@ -103,9 +103,9 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 30 | `GET /join.ps1` | Embedded public script | No | Secret-free Windows join; monitor-only by default |
 
 | 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
-| 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
-| 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
-| 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. |
+| 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`. Accepts `since`, `component`, `machine` and `limit` once each. [Responses with ingest off](ERROR_API.md) |
+| 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`. Error aggregates accept only `since`, once. |
+| 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. Accepts only `since`, once. |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
 ### Operator HTML/BFF and JSON (426)
@@ -435,7 +435,7 @@ domain service is in `internal/operator/`.
 | 329 | `GET /v1/operator/machines/{id}/oom-kills` | JSON | Read | `view`; recent typed OOM attribution; machine detail UI and MCP |
 | 330 | `GET /readiness` | HTML | Read | View; grouped Needs you / Fixing itself / Done, fleet defaults and next actions |
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults; key, revision and audit row on each |
-| 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document |
+| 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document. Groups with `saved_signin_issue` count toward `needs` even when the CLI is absent. |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
 | 334 | `GET /machines/join` | HTML | Read | View installer status, last contact and both Linux join commands |
 | 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA. Approve only waiting installers. Reject without a name. Each decision uses a key, reviewed digest and audit row |
@@ -547,8 +547,8 @@ domain service is in `internal/operator/`.
 | 443 | `PUT /v1/operator/machines/{id}/identity` | JSON | Yes | `admin` confirms the display name, kept hint, reason, digest and idempotency key |
 | 444 | `POST /machines/{id}/identity-preview` | HTML form | Read | `admin` reviews identities and the effect of acceptance |
 | 445 | `POST /machines/{id}/identity` | HTML form | Yes | `admin` accepts the reviewed identity and returns to device properties |
-| 446 | `GET /reports/errors` | HTML | Read | `view` with ingest enabled. Most frequent errors, totals by device and component, and counts of records not stored |
-| 447 | `GET /reports/errors/records` | HTML | Read | `view` with ingest enabled. Messages and context for one fingerprint, 50 records per page |
+| 446 | `GET /reports/errors` | HTML | Read | `view`. HTTP 200 with setup instructions when ingest is off. Most frequent errors, totals by device and component, and counts of records not stored |
+| 447 | `GET /reports/errors/records` | HTML | Read | `view`. HTTP 200 with setup instructions when ingest is off. Messages and context for one fingerprint, 50 records per page |
 | 448 | `GET /v1/operator/error-records/summary` | JSON | Read | `view` with ingest enabled. Top 200 fingerprints by occurrences. `clawctl-hub report errors top` |
 | 449 | `GET /v1/operator/error-records/devices` | JSON | Read | `view` with ingest enabled. Top 200 device and component pairs. `clawctl-hub report errors devices` |
 | 450 | `GET /v1/operator/error-records/limits` | JSON | Read | `view` with ingest enabled. Refusals by device and latest UTC hour. `clawctl-hub report errors limits` |
@@ -865,6 +865,8 @@ the `artifact fetch list/show` operation status),
 (`add-admin`, `add-user`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`, `set-role`)
 open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_accounts.go`. The status of each command:
 
+Every `clawctl-hub machine` subcommand with `--machine` accepts an ID or an exact display name. For a shared name, choose one of the listed IDs. For an unknown name, run `clawctl-hub machines list`.
+
 | CLI | Current capability | Submenu/API it should converge on |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices; `machines evidence` supports a per-section `--limit`; by default it uses deterministic discovery over HTTP, and only an explicit `--db` enters the stopped-service break-glass |
@@ -1041,7 +1043,7 @@ is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-u
   access path, scoped sudoers drop-in, and user backup service. Linux agents report
   typed facts; older agents/other OSes remain unknown. Hub derives heartbeat age and
   channel bindings. Read API: `GET /v1/operator/machines/{id}/readiness`; CLI:
-  `clawctl-hub machine readiness --machine <id>`.
+  `clawctl-hub machine readiness --machine <name-or-id>`.
 
 ## Updates and profile task guidance
 

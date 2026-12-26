@@ -251,6 +251,8 @@ The operator API lists items at `GET /v1/operator/findings`. Both the API and CL
 
 ## Act on one machine
 
+For every `clawctl-hub machine` command with `--machine`, supply a device ID or an exact display name, for example `clawctl-hub machine lifecycle --machine sample-host-1`. IDs take precedence. Looking up a name over HTTP requires `view`. If the name is shared, the command lists the matching IDs, including retired registrations. Repeat the command with the intended ID. If there is no match, run `clawctl-hub machines list`.
+
 The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/{id}/actions` all read the same catalogue.
 
 - The table shows each listed action’s effect and current availability. Refresh the page after a device check-in or a job finishes.
@@ -333,6 +335,10 @@ clawctl-hub tickets --days 14 --json
 clawctl-hub tickets --days 14 --csv
 clawctl-hub machine timeline --machine MACHINE_ID --days 7 --csv
 ```
+
+`clawctl-hub signins` lists saved sign-ins that need attention even when their CLI is missing. Install the CLI and sign in again on the device, or remove the saved sign-in there. `signins --json` identifies these groups by `saved_signin_issue` and includes them in `needs`.
+
+`report errors limits` counts only refusals. The Hub can store records in a window with no refusals.
 
 Each `report` and `timeline` command also prints a table when you leave out `--csv`. Ticket completion counts are kept apart from verification success.
 

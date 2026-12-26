@@ -179,8 +179,11 @@ Open **Apps → Sign-ins** to see accounts across the fleet, grouped by CLI and 
 account email where available. Unknown identities group by account slot. A
 count on **Apps** and on its **Sign-ins** item shows expired, failing, and
 soon-expiring sign-ins, and is hidden when none need you. Healthy
-accounts are under **Signed in**. A CLI that a machine's latest check did not
-find, and that is not signed in there, is listed under **Not installed**: it
+accounts are under **Signed in**. If the CLI is missing and its saved sign-in
+has expired beyond the renewal grace period, failed, or is unreadable for agy,
+the page and `clawctl-hub signins` list it separately and include it in the count.
+Install the CLI on the device and sign in again, or remove the saved sign-in
+from the device. Other missing CLIs are listed under **Not installed**. Each
 offers no **Sign in** and is left out of the count, and once a profile installs
 it, its sign-in shows with the others. gh has no CLI check, so the Agent itself
 reports when gh is not on the machine's search path, and gh is then listed the

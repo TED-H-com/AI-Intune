@@ -14,7 +14,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-const machineCredentialUsage = "clawctl-hub machine credential --machine <id> [--rotate | --revoke] [--preview | --reason REASON [--confirm-name NAME]] [--json] [--hub-url URL]"
+const machineCredentialUsage = "clawctl-hub machine credential --machine <name|id> [--rotate | --revoke] [--preview | --reason REASON [--confirm-name NAME]] [--json] [--hub-url URL]"
 
 // runMachineCredentialSubcommand reads, rotates or revokes one machine's
 // Agent credential through the operator API. It never prints a credential.
@@ -30,7 +30,7 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 		fmt.Fprintln(errOut, "  --revoke: the Agent is refused from now on; enrolling with a new ticket manages the device again. Needs --confirm-name.")
 		fs.PrintDefaults()
 	}
-	machine := fs.String("machine", "", "machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	rotate := fs.Bool("rotate", false, "Ask the Agent to rotate its credential")
 	revoke := fs.Bool("revoke", false, "Revoke the Agent credential now")
 	previewOnly := fs.Bool("preview", false, "Show the impact only, without applying")
@@ -89,9 +89,8 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 	if err != nil {
 		return fmt.Errorf("machine credential: %w", err)
 	}
-
 	if action == "" {
-		status, err := client.AgentCredential(ctx, *machine)
+		_, status, err := readMachineTarget(ctx, client, *machine, client.AgentCredential)
 		if err != nil {
 			return fmt.Errorf("failed to read the Agent credential: %w", err)
 		}
@@ -102,16 +101,19 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 		return nil
 	}
 
-	preview := operatorclient.AgentCredentialPreview{}
+	var id string
+	var preview operatorclient.AgentCredentialPreview
 	if *previewOnly || *previewDigest == "" {
+		read := client.PreviewAgentCredentialRotation
 		if action == operator.AgentCredentialActionRevoke {
-			preview, err = client.PreviewAgentCredentialRevocation(ctx, *machine)
-		} else {
-			preview, err = client.PreviewAgentCredentialRotation(ctx, *machine)
+			read = client.PreviewAgentCredentialRevocation
 		}
+		id, preview, err = readMachineTarget(ctx, client, *machine, read)
 		if err != nil {
 			return fmt.Errorf("failed to preview the credential %s: %w", action, err)
 		}
+	} else if id, err = machineReplayID(ctx, client, *machine); err != nil {
+		return err
 	}
 	if *previewOnly {
 		if *flags.json {
@@ -141,11 +143,11 @@ func runMachineCredentialSubcommand(ctx context.Context, argv []string, out, err
 	}
 	var result operatorclient.AgentCredentialResult
 	if action == operator.AgentCredentialActionRevoke {
-		result, err = client.RevokeAgentCredential(ctx, *machine, requestKey, operatorclient.AgentCredentialRevocationRequest{
+		result, err = client.RevokeAgentCredential(ctx, id, requestKey, operatorclient.AgentCredentialRevocationRequest{
 			ConfirmDisplayName: *confirm, PreviewDigest: digest, Reason: strings.TrimSpace(*reason),
 		})
 	} else {
-		result, err = client.RotateAgentCredential(ctx, *machine, requestKey, operatorclient.AgentCredentialRotationRequest{
+		result, err = client.RotateAgentCredential(ctx, id, requestKey, operatorclient.AgentCredentialRotationRequest{
 			PreviewDigest: digest, Reason: strings.TrimSpace(*reason),
 		})
 	}

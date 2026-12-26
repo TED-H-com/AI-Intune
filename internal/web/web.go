@@ -1583,7 +1583,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 			view.StageOnly = false
 		}
 	}
-	if accessFromRequest(r).CanOperate {
+	if independent := evidence.Independent; independent != nil && !evidence.Desired.ExpectsVersionOrArtifact &&
+		independent.Total == 0 && len(independent.Assignments) == 0 {
+		view.Evidence.Independent = nil
+	}
+	if view.Evidence.Independent != nil && accessFromRequest(r).CanOperate {
 		verifiers, err := s.operator.Verifiers()
 		if err != nil {
 			s.fail(w, r, "讀取驗證者名冊失敗", err)

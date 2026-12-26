@@ -39,7 +39,7 @@ func runMachineLifecycleSubcommand(ctx context.Context, argv []string, out, errO
 	}
 	dbPath := fs.String("db", "", "Existing SQLite file path for stopped-service direct DB break-glass")
 	hubURL := fs.String("hub-url", "", "HTTP operator API base URL (auto-discovered if omitted)")
-	machine := fs.String("machine", "", "direct DB: display_name or machine_id; HTTP: machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	set := fs.String("set", "", "Desired lifecycle: active or retired; omit for read-only")
 	confirmName := fs.String("confirm-name", "", "Exact display_name match required when applying")
 	reason := fs.String("reason", "", "Reason for lifecycle change (required when applying)")
@@ -126,30 +126,29 @@ func runMachineLifecycleSubcommand(ctx context.Context, argv []string, out, errO
 func runMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Client, inputs machineLifecycleInputs,
 	out, errOut io.Writer,
 ) error {
-	if strings.TrimSpace(inputs.Machine) == "" {
-		return errors.New("machine lifecycle HTTP: --machine must be machine_id")
-	}
-	if inputs.DesiredState == "" {
-		result, err := client.MachineLifecycle(ctx, inputs.Machine)
-		if err != nil {
-			return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
-		}
-		if inputs.JSON {
-			return writeLifecycleJSON(out, result)
-		}
-		return writeLifecycleRead(out, "HTTP operator API", result.MachineID, result.DisplayName,
-			result.State, result.LifecycleRevision, result.InDenominator,
-			result.AgentCredentialPresent, result.AgentAuthenticationAllowed,
-			result.PendingEnrollmentTokenCount, result.PendingEnrollmentTokenExpiredCount,
-			result.PendingEnrollmentRedemptionAllowed, result.ActiveJobCount, result.Meta.ETag)
-	}
 	if inputs.IdempotencyKey != "" {
+		id, err := machineReplayID(ctx, client, inputs.Machine)
+		if err != nil {
+			return err
+		}
+		inputs.Machine = id
 		return applyMachineLifecycleHTTP(ctx, client, inputs, *inputs.ExpectedRevision,
 			inputs.PreviewDigest, inputs.IdempotencyKey, out, errOut)
 	}
-	current, err := client.MachineLifecycle(ctx, inputs.Machine)
+	id, current, err := readMachineTarget(ctx, client, inputs.Machine, client.MachineLifecycle)
 	if err != nil {
 		return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
+	}
+	inputs.Machine = id
+	if inputs.DesiredState == "" {
+		if inputs.JSON {
+			return writeLifecycleJSON(out, current)
+		}
+		return writeLifecycleRead(out, "HTTP operator API", current.MachineID, current.DisplayName,
+			current.State, current.LifecycleRevision, current.InDenominator,
+			current.AgentCredentialPresent, current.AgentAuthenticationAllowed,
+			current.PendingEnrollmentTokenCount, current.PendingEnrollmentTokenExpiredCount,
+			current.PendingEnrollmentRedemptionAllowed, current.ActiveJobCount, current.Meta.ETag)
 	}
 	revision := current.LifecycleRevision
 	if inputs.ExpectedRevision != nil {

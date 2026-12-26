@@ -110,14 +110,14 @@ func runMachineDataSubcommand(ctx context.Context, argv []string, out, errOut io
 	fs := flag.NewFlagSet("machine data", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub machine data --machine <id> [--json | --csv] [--hub-url URL]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub machine data --machine <name|id> [--json | --csv] [--hub-url URL]")
 		fmt.Fprintln(errOut, "  lists row counts, oldest and newest timestamps, and current prune cutoffs for this machine across categories in the Hub")
 		fmt.Fprintln(errOut, "  discovery: --hub-url, CLAWCTL_HUB_URL, operator.json")
 		fs.PrintDefaults()
 	}
 	var machine, hubURL auditStringFlag
 	var jsonOutput, csvOutput auditBoolFlag
-	fs.Var(&machine, "machine", "machine_id")
+	fs.Var(&machine, "machine", machineTargetHelp)
 	fs.Var(&hubURL, "hub-url", "HTTP operator API base URL (auto-discovered if omitted)")
 	fs.Var(&jsonOutput, "json", "output stable operator JSON DTO")
 	fs.Var(&csvOutput, "csv", "output safe UTF-8 CSV")
@@ -149,7 +149,7 @@ func runMachineDataSubcommand(ctx context.Context, argv []string, out, errOut io
 	if err != nil {
 		return err
 	}
-	result, err := client.MachineData(ctx, machine.value)
+	_, result, err := readMachineTarget(ctx, client, machine.value, client.MachineData)
 	if err != nil {
 		return fmt.Errorf("failed to read machine data disclosure (HTTP operator API): %w", err)
 	}

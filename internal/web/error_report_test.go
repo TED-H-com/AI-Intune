@@ -29,7 +29,7 @@ func TestErrorReportPages(t *testing.T) {
 	}
 	for _, path := range []string{"/reports/errors", "/reports/errors/records?fingerprint=test"} {
 		w := getWithLanguage(t, s, path, nil, "en")
-		if w.Code != 404 || w.Header().Get("Cache-Control") != "no-store" {
+		if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("off %s %d cache %s", path, w.Code, w.Header().Get("Cache-Control"))
 		}
 	}
@@ -161,8 +161,8 @@ func TestErrorReportRefusals(t *testing.T) {
 		status int
 		en, zh string
 	}{
-		{"/reports/errors", 404, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
-		{"/reports/errors/records", 404, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
+		{"/reports/errors", 200, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
+		{"/reports/errors/records", 200, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
 		{"/reports/errors?since=1d", 400, "Choose a period of 24 hours, 7 days or 30 days.", "請選擇 24 小時、7 天或 30 天。"},
 		{"/reports/errors/records", 400, "Open a record list from Error records.", "請從「錯誤記錄」開啟記錄清單。"},
 		{"/reports/errors?other=x", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
@@ -171,13 +171,13 @@ func TestErrorReportRefusals(t *testing.T) {
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			s, _ := newServer(t)
-			s.operator.SetErrorIngestEnabled(tc.status != 404)
+			s.operator.SetErrorIngestEnabled(tc.status != http.StatusOK)
 			for lang, detail := range map[string]string{"en": tc.en, "zh-TW": tc.zh} {
 				w := getWithLanguage(t, s, tc.path, nil, lang)
 				body := html.UnescapeString(w.Body.String())
 				assertRenderedInterfaceCopy(t, lang+" error report refusal", body)
 				back := "/reports/errors"
-				if tc.status == 404 {
+				if tc.status == http.StatusOK {
 					back = "/reports"
 					title, step := "Error records", "Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub."
 					if lang == "zh-TW" {

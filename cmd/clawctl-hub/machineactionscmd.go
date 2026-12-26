@@ -23,12 +23,12 @@ func runMachineActionsSubcommand(ctx context.Context, argv []string, out, errOut
 	fs := flag.NewFlagSet("machine actions", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub machine actions --machine <id> [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub machine actions --machine <name|id> [--json] [--hub-url URL]")
 		fmt.Fprintln(errOut, "  List actions currently available for this machine, their consequences, blocking reasons, and next steps.")
 		fmt.Fprintln(errOut, "  discovery: --hub-url, CLAWCTL_HUB_URL, operator.json.")
 		fs.PrintDefaults()
 	}
-	machine := fs.String("machine", "", "machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	flags := addSettingsTransportFlags(fs)
 	if err := fs.Parse(argv); err != nil {
 		return err
@@ -49,7 +49,7 @@ func runMachineActionsSubcommand(ctx context.Context, argv []string, out, errOut
 	if err != nil {
 		return fmt.Errorf("machine actions: %w", err)
 	}
-	catalogue, err := client.MachineActions(ctx, *machine)
+	_, catalogue, err := readMachineTarget(ctx, client, *machine, client.MachineActions)
 	if err != nil {
 		return fmt.Errorf("failed to read device action catalogue (HTTP operator API): %w", err)
 	}

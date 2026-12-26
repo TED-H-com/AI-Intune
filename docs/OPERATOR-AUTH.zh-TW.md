@@ -196,7 +196,7 @@ Machine plane 的 `/v1/` 第二段必須是 literal 且不能是 `operator`，�
 會被拒絕。新增 route 卻忘記分類、policy 多出不存在的 route、重複 route 或不合法
 分類都會讓 Hub 拒絕啟動；runtime 仍保留 fail-closed 檢查。
 
-Error transport 的 `POST /api/v1/machines/{id}/errors` 使用 machine bearer；`GET /api/v1/errors` 與 `GET /api/v1/errors/top` 使用獨立 `errors:read` token。這三條 exact patterns 也歸在 machine transport，不授予 operator authority。
+Error transport 的 `POST /api/v1/machines/{id}/errors` 使用 machine bearer；`GET /api/v1/errors`、`GET /api/v1/errors/top` 與 `GET /api/v1/errors/limits` 使用獨立的 `errors:read` 權杖。這四條路由不授予操作員權限。關閉收集時，只有持有效讀取權杖的讀取請求會收到含 `ERROR_INGEST_DISABLED` 的 JSON 404。其他讀取與所有上傳都回傳純文字 404，上傳不驗證裝置身分。
 
 ## 3. Hub 主機的 Tailscale grant
 
@@ -321,6 +321,8 @@ pointers 與 normalized Hub authority 寫入 private canonical recovery receipt�
 只有 explicit `--db <absolute-canonical-existing-ledger>` 才進 stopped-service lifecycle/writer/
 systemd fence。`job create --kind noop` 已使用 canonical diagnostic preview/apply operator service；
 正常模式走 deterministic discovery HTTP，明示 `--db` 才進同一 stopped-service fence。
+
+`clawctl-hub machine` 的 `--machine` 接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查名稱只需要 `view` 權限。直接使用註冊時取得的 ID 則只需要該動作的權限。
 
 `clawctl-hub machine lifecycle` 正常模式同樣只走 deterministic discovery HTTP；read、
 `--set active|retired --preview` 與 apply 都使用同一個 strict client。Apply 不會自動把 GET

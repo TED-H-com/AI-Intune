@@ -2,15 +2,17 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"strings"
 	"unicode"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -25,7 +27,7 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 	var hubURL, dbPath auditStringFlag
 	fs.Var(&hubURL, "hub-url", "Hub URL")
 	fs.Var(&dbPath, "db", "Database of a stopped Hub")
-	machine := fs.String("machine", "", "Device name or ID")
+	machine := fs.String("machine", "", machineTargetHelp)
 	keep := fs.String("keep", "", "Identity to keep (a preview without it proposes the most recently seen)")
 	preview := fs.Bool("preview", false, "Review identities and impact")
 	reason := fs.String("reason", "", "Reason for accepting the identity")
@@ -38,33 +40,48 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 	}
 	seen := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
-	if fs.NArg() != 0 || strings.TrimSpace(*machine) == "" || seen["keep"] && strings.TrimSpace(*keep) == "" {
+	if fs.NArg() != 0 || strings.TrimSpace(*machine) == "" || *preview && seen["keep"] && strings.TrimSpace(*keep) == "" {
 		return errors.New("Usage: " + machineIdentityUsage)
 	}
 	if hubURL.set && dbPath.set || hubURL.set && strings.TrimSpace(hubURL.value) == "" || dbPath.set && strings.TrimSpace(dbPath.value) == "" {
 		return errors.New("Specify one Hub URL or database path.")
 	}
-	if *preview && (seen["reason"] || seen["confirm-name"] || seen["idempotency-key"] || seen["preview-digest"]) || !*preview && (strings.TrimSpace(*reason) == "" || strings.TrimSpace(*confirm) == "") {
+	if *preview && (seen["reason"] || seen["confirm-name"] || seen["idempotency-key"] || seen["preview-digest"]) {
 		return errors.New("Choose --preview or supply --reason and --confirm-name.")
 	}
 	// Accepting names the identity: the newest one can change between the
 	// review and the confirmation.
 	if !*preview && !seen["keep"] {
-		return errors.New("Name the identity to keep with --keep. Run --preview to list the identities.")
+		return errors.New("Identity refused. Nothing changed. Name the identity to keep with --keep. Run --preview to list the identities.")
 	}
-	if seen["idempotency-key"] && (strings.TrimSpace(*key) == "" || len(*key) > 200 || !seen["preview-digest"]) || seen["preview-digest"] && (!validLifecycleRetryDigest(*digest) || *keep == "") {
-		return errors.New("Use the original --keep and --preview-digest with a retry key.")
+	input := operator.MachineIdentityInput{KeptHint: *keep, ConfirmDisplayName: *confirm, Reason: *reason, PreviewDigest: *digest}
+	if !*preview {
+		if err := operatorclient.ValidateMachineIdentityConfirmation(input); err != nil {
+			return fmt.Errorf("Identity refused. Nothing changed. %w", err)
+		}
+	}
+	if seen["idempotency-key"] && (strings.TrimSpace(*key) == "" || len(*key) > 200) {
+		return errors.New("Identity refused. Nothing changed. Use the original --idempotency-key of up to 200 bytes.")
+	}
+	if (seen["idempotency-key"] || seen["preview-digest"]) && !validLifecycleRetryDigest(*digest) {
+		return errors.New("Identity refused. Nothing changed. Set --preview-digest to the SHA-256 digest from the identity preview.")
 	}
 
 	run := func(id string,
 		review func(string, operator.MachineIdentityPreviewInput) (operator.MachineIdentityPreviewResult, error),
 		apply func(string, string, operator.MachineIdentityInput) (operator.MachineIdentityResult, error),
 	) error {
-		input := operator.MachineIdentityInput{KeptHint: *keep, ConfirmDisplayName: *confirm, Reason: *reason, PreviewDigest: *digest}
 		if input.PreviewDigest == "" {
 			p, err := review(id, operator.MachineIdentityPreviewInput{KeptHint: *keep})
 			if err != nil {
-				return err
+				if *preview {
+					return err
+				}
+				failure := identityRefusal(err, false)
+				if retryIdentity(err) {
+					return fmt.Errorf("%w\nRetry this command.", failure)
+				}
+				return failure
 			}
 			if *preview {
 				if *asJSON {
@@ -72,7 +89,7 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 				}
 				return writeIdentityPreview(out, p)
 			}
-			input.PreviewDigest, input.KeptHint = p.PreviewDigest, p.KeptHint
+			id, input.PreviewDigest, input.KeptHint = p.MachineID, p.PreviewDigest, p.KeptHint
 		}
 		requestKey := *key
 		if requestKey == "" {
@@ -82,17 +99,24 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 				return err
 			}
 		}
-		if words, ok := identityShellWords(id, input.KeptHint, requestKey); ok {
-			fmt.Fprintf(errOut, "Retry with --machine %s --keep %s --idempotency-key %s --preview-digest %s and the same reason and confirmation.\n", words[0], words[1], words[2], input.PreviewDigest)
-		}
 		result, err := apply(id, requestKey, input)
 		if err != nil {
-			return err
+			failure := identityRefusal(err, true)
+			if retryIdentity(err) {
+				if words, ok := identityShellWords(id, input.KeptHint, requestKey); ok {
+					return fmt.Errorf("%w\nRetry with --machine %s --keep %s --idempotency-key %s --preview-digest %s and the same reason and confirmation.", failure, words[0], words[1], words[2], input.PreviewDigest)
+				}
+			}
+			return failure
 		}
 		if *asJSON {
 			return json.NewEncoder(out).Encode(result)
 		}
-		_, err = fmt.Fprintf(out, "Device %s (%s) accepted identity %s at %s. Replayed=%t\n", terminalSafe(result.DisplayName), terminalSafe(result.MachineID), terminalSafe(result.KeptHint), machineReadTime(&result.DecidedAt), result.Replayed)
+		replay := ""
+		if result.Replayed {
+			replay = " Previous decision returned."
+		}
+		_, err = fmt.Fprintf(out, "Identity accepted for %s (%s). Identity on record is %s as of %s.%s\n", terminalSafe(result.DisplayName), terminalSafe(result.MachineID), terminalSafe(result.KeptHint), machineReadTime(&result.DecidedAt), replay)
 		return err
 	}
 	if dbPath.set {
@@ -111,15 +135,64 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 	if err != nil {
 		return err
 	}
-	id, err := identityMachineID(ctx, client, *machine)
-	if err != nil {
-		return err
+	id := *machine
+	if input.PreviewDigest != "" {
+		id, err = machineReplayID(ctx, client, id)
+		if err != nil {
+			return err
+		}
 	}
-	return run(id, func(id string, input operator.MachineIdentityPreviewInput) (operator.MachineIdentityPreviewResult, error) {
-		return client.PreviewMachineIdentity(ctx, id, input)
+	return run(id, func(target string, input operator.MachineIdentityPreviewInput) (operator.MachineIdentityPreviewResult, error) {
+		_, preview, err := readMachineTarget(ctx, client, target, func(ctx context.Context, id string) (operator.MachineIdentityPreviewResult, error) {
+			return client.PreviewMachineIdentity(ctx, id, input)
+		})
+		return preview, err
 	}, func(id, key string, input operator.MachineIdentityInput) (operator.MachineIdentityResult, error) {
 		return client.PutMachineIdentity(ctx, id, key, input)
 	})
+}
+
+func identityRefusal(err error, submitted bool) error {
+	var api *operatorclient.APIError
+	var rejection *store.OperatorRequestError
+	var code string
+	switch {
+	case errors.As(err, &api):
+		code = api.Code
+	case errors.As(err, &rejection):
+		code = rejection.Code
+	case store.IsBusy(err):
+		code = model.ErrHubBusy
+	}
+	switch code {
+	case store.OperatorCodeConfirmationMismatch:
+		return fmt.Errorf("Identity refused. Nothing changed. Set --confirm-name to the exact device name of up to %d bytes.", store.OperatorMachineDisplayNameMaxBytes)
+	case store.OperatorCodeIdentityHintInvalid:
+		return errors.New("Identity refused. Nothing changed. Set --keep to an identity listed by --preview.")
+	case model.ErrHubBusy:
+		return errors.New("Identity refused. Nothing changed. The Hub is busy.")
+	}
+	if submitted && (api != nil && api.StatusCode >= 500 || api == nil && rejection == nil) {
+		return fmt.Errorf("Identity acceptance unconfirmed. %w", err)
+	}
+	return fmt.Errorf("Identity refused. Nothing changed. %w", err)
+}
+
+func retryIdentity(err error) bool {
+	var api *operatorclient.APIError
+	if errors.As(err, &api) {
+		if api.Replayed {
+			return false
+		}
+		switch api.StatusCode {
+		case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
+			http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+	var network net.Error
+	return store.IsBusy(err) || errors.As(err, &network) && network.Timeout() || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // identityShellWords quotes values for a command the operator may paste. A
@@ -134,27 +207,6 @@ func identityShellWords(values ...string) ([]string, bool) {
 		words[i] = findingShellArg(v)
 	}
 	return words, true
-}
-
-func identityMachineID(ctx context.Context, c *operatorclient.Client, target string) (string, error) {
-	// An enrolled machine's ID goes directly to the admin route. Only
-	// display-name resolution needs the separate fleet view permission.
-	if len(target) == 32 {
-		if _, err := hex.DecodeString(target); err == nil {
-			return target, nil
-		}
-	}
-	matches, err := c.ListMachines(ctx, operator.MachineListRequest{DisplayName: target, Limit: 2})
-	if err != nil {
-		return "", err
-	}
-	if matches.MatchedTotal > 1 {
-		return "", errors.New("Multiple devices share this name. Specify the device ID.")
-	}
-	if len(matches.Items) == 0 {
-		return target, nil
-	}
-	return matches.Items[0].MachineID, nil
 }
 
 func writeIdentityPreview(out io.Writer, p operator.MachineIdentityPreviewResult) error {
