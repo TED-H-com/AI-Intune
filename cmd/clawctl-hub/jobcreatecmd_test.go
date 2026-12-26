@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -394,5 +396,80 @@ func TestJobCreateCLIRefusesAnUnknownKind(t *testing.T) {
 	}, &out, &errOut, productionMachineCommandDeps())
 	if err == nil || !strings.Contains(err.Error(), "--kind accepts noop, device-sync or collect-diagnostics") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestJobCreateTimeoutBeforeTransport(t *testing.T) {
+	for _, kind := range []string{"noop", "device-sync", "collect-diagnostics"} {
+		maximum, tooLong := "300", "301"
+		if kind == "noop" {
+			maximum, tooLong = "3600", "3601"
+		}
+		for _, value := range []string{"", "0", "-1", tooLong, "text", "9999999999999999999999"} {
+			t.Run(kind+"/"+value, func(t *testing.T) {
+				deps := productionMachineCommandDeps()
+				deps.discoverHubURL = func() (string, error) {
+					t.Fatal("invalid timeout reached transport")
+					return "", nil
+				}
+				var out, errOut bytes.Buffer
+				args := []string{"--timeout", value, "--kind", kind, "--machine", "sample-host-1", "--preview"}
+				err := runJobCreateCommandWithDeps(t.Context(), args, &out, &errOut, deps)
+				want := "Set --timeout to 1 through " + maximum + " seconds."
+				if err == nil || err.Error() != want || out.Len() != 0 || errOut.Len() != 0 {
+					t.Fatalf("want one returned %q, got %v and %d output bytes", want, err, out.Len()+errOut.Len())
+				}
+			})
+		}
+	}
+}
+
+func TestJobCreateTimeoutInvalidBeforeRepeatedFlag(t *testing.T) {
+	deps := productionMachineCommandDeps()
+	deps.discoverHubURL = func() (string, error) {
+		t.Fatal("invalid timeout reached transport")
+		return "", nil
+	}
+	args := []string{"--kind", "device-sync", "--machine", "sample-host-1", "--preview", "--timeout", "invalid", "--timeout", "30"}
+	var out, errOut bytes.Buffer
+	err := runJobCreateCommandWithDeps(t.Context(), args, &out, &errOut, deps)
+	if err == nil || err.Error() != "Set --timeout to 1 through 300 seconds." || out.Len()+errOut.Len() != 0 {
+		t.Fatalf("want one timeout error, got %v and %d output bytes", err, out.Len()+errOut.Len())
+	}
+}
+
+func TestJobCreateTimeoutHelp(t *testing.T) {
+	var out, errOut bytes.Buffer
+	err := runJobCreateCommand(t.Context(), []string{"--help"}, &out, &errOut)
+	if !errors.Is(err, flag.ErrHelp) || strings.Count(errOut.String(), "600") != 1 || !strings.Contains(errOut.String(), "60 for device-sync") {
+		t.Fatal("help must show each timeout default once")
+	}
+}
+
+func TestJobTimeoutAndReportPeriodMessages(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"job", "create", "--machine", "sample-host-1", "--kind", "collect-diagnostics", "--preview", "--timeout", ""}, "Set --timeout to 1 through 300 seconds."},
+		{[]string{"job", "create", "--machine", "sample-host-1", "--kind", "noop", "--timeout"}, "Set --timeout to 1 through 3600 seconds."},
+		{[]string{"report", "errors", "top", "--since"}, "Set --since to 24h, 7d or 30d."},
+		{[]string{"report", "errors", "devices", "--since", "1d"}, "Set --since to 24h, 7d or 30d."},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			args, err := json.Marshal(tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestUnknownCommandProcessHelper$")
+			cmd.Env = dispatchHelperEnv(filepath.Join(t.TempDir(), "unused.sqlite"), string(args))
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 || string(output) != tc.want+"\n" {
+				t.Errorf("exit %v, output %q, want exactly %q", err, output, tc.want)
+			}
+		})
 	}
 }

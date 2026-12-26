@@ -3,21 +3,27 @@
 <div class="page-heading">
   <div>
     <h1>{{$t.T "reports.kind.errors"}}</h1>
-    {{with $p.Records}}
-    <p>{{$t.T "reports.errors.fingerprint"}} <span class="mono">{{.Fingerprint.Text}}</span></p>
+    {{if not $p}}
+    <p>{{$t.T "reports.errors.off"}}</p>
+    <p>{{$t.T "reports.errors.enable"}}</p>
+    <p><a href="/reports">{{$t.T "reports.heading"}}</a></p>
+    {{else if $p.Records}}
+    <p>{{$t.T "reports.errors.fingerprint"}} <span class="mono">{{$p.Records.Fingerprint.Text}}</span></p>
     <p><a href="{{$p.BackHref}}">{{$t.T "reports.errors.back"}}</a></p>
     {{else}}<p>{{$t.T "reports.kind.errors.question"}}</p>{{end}}
   </div>
 </div>
 
+{{if $p}}
 {{with $p.Records}}
+<p>{{$t.T "reports.errors.order"}}</p>
 <div class="panel-stack">
   {{range .Rows}}
   <article class="panel">
     <h2>{{if eq .Device.State "unknown"}}{{.Device.Name.Text}} · {{$t.T "reports.errors.unknown"}}{{else}}<a href="/machines/{{.Device.MachineID}}">{{.Device.Name.Text}}</a>{{if eq .Device.State "retired"}} · {{$t.T "machine.retired"}}{{end}}{{end}}</h2>
     <dl class="facts">
-      <dt>{{$t.T "reports.errors.receipt"}}</dt><dd>{{.ReceivedAt}}</dd>
-      <dt>{{$t.T "reports.errors.time"}}</dt><dd>{{.TS.Format "2006-01-02T15:04:05.999999999Z07:00"}}</dd>
+      <dt>{{$t.T "reports.errors.receipt"}}</dt><dd>{{errorReceiptTime .ReceivedAt}}</dd>
+      <dt>{{$t.T "reports.errors.time"}}</dt><dd>{{.TS.Local.Format "2006-01-02 15:04:05.000"}}</dd>
       <dt>{{$t.T "reports.errors.component"}}</dt><dd>{{.Component.Text}}</dd>
       <dt>{{$t.T "reports.errors.version"}}</dt><dd>{{.Version.Text}}</dd>
       <dt>{{$t.T "reports.errors.level"}}</dt><dd>{{.Level.Text}}</dd>
@@ -56,7 +62,7 @@
       <th class="col-min-170">{{$t.T "reports.errors.fingerprint"}}</th><th>{{$t.T "reports.errors.occurrences"}}</th>
       <th>{{$t.T "reports.errors.stored"}}</th><th>{{$t.T "reports.errors.affected"}}</th>
       <th class="col-min-230">{{$t.T "reports.errors.sample"}}</th>
-      <th class="col-min-170">{{$t.T "reports.errors.first"}}</th><th class="col-min-170">{{$t.T "reports.errors.last"}}</th>
+      <th class="col-130">{{$t.T "reports.errors.first"}}</th><th class="col-130">{{$t.T "reports.errors.last"}}</th>
     </tr></thead>
     <tbody>{{range $p.Summary.Rows}}
     <tr>
@@ -65,7 +71,7 @@
       <td>{{if not .FingerprintTooLong}}<span class="mono">{{.Code.Text}}</span>
         <div class="small dim">{{.Component.Text}} · {{.Level.Text}}</div>
         {{.Message.Text}}{{end}}</td>
-      <td class="small">{{.FirstReceipt}}</td><td class="small">{{.LastReceipt}}</td>
+      <td class="small">{{errorReceiptTime .FirstReceipt}}</td><td class="small">{{errorReceiptTime .LastReceipt}}</td>
     </tr>
     {{end}}</tbody>
   </table>
@@ -86,7 +92,7 @@
     <tbody>{{range $p.Devices.Rows}}
     <tr>
       <td class="name">{{if eq .Device.State "unknown"}}{{.Device.Name.Text}} · {{$t.T "reports.errors.unknown"}}{{else}}<a href="/machines/{{.Device.MachineID}}">{{.Device.Name.Text}}</a>{{if eq .Device.State "retired"}} · {{$t.T "machine.retired"}}{{end}}<span class="sub mono">{{.Device.MachineID}}</span>{{end}}</td>
-      <td>{{.Component.Text}}</td><td>{{.Records}}</td><td>{{.Occurrences}}</td><td class="small">{{.LastReceipt}}</td>
+      <td>{{.Component.Text}}</td><td>{{.Records}}</td><td>{{.Occurrences}}</td><td class="small">{{errorReceiptTime .LastReceipt}}</td>
     </tr>
     {{end}}</tbody>
   </table>
@@ -109,12 +115,13 @@
     <tbody>{{range $p.Limits.Rows}}
     <tr>
       <td class="name">{{if eq .Device.State "unknown"}}{{.Device.Name.Text}} · {{$t.T "reports.errors.unknown"}}{{else}}<a href="/machines/{{.Device.MachineID}}">{{.Device.Name.Text}}</a>{{if eq .Device.State "retired"}} · {{$t.T "machine.retired"}}{{end}}<span class="sub mono">{{.Device.MachineID}}</span>{{end}}</td>
-      <td>{{.Records}}</td><td>{{.Occurrences}}</td><td class="small">{{.LastHour}}</td>
+      <td>{{.Records}}</td><td>{{.Occurrences}}</td><td class="small">{{errorReceiptTime .LastHour}}</td>
     </tr>
     {{end}}</tbody>
   </table>
   </div>
 </div>
-{{else}}<p class="empty">{{$t.T "reports.errors.empty"}}</p>{{end}}
+{{else}}<p class="empty">{{$t.T "reports.errors.none_refused"}}</p>{{end}}
+{{end}}
 {{end}}
 {{template "foot" .}}{{end}}

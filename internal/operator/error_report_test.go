@@ -70,6 +70,7 @@ func TestErrorReportEvidence(t *testing.T) {
 	r := errlog.Record{MachineID: "sample-1", TS: now, Component: hostile, Code: hostile, Level: hostile, Version: hostile, Fingerprint: fp, Count: 2, Msg: "line\x1b\u202e\nsecond\t" + hostile, Context: map[string]any{"a\u202e": []any{"v\x1b", true, 2.0}, "b": deep, "c": hostile}}
 	other := r
 	other.MachineID = "sample-2"
+	other.TS = now.Add(-time.Second)
 	other.Component = "agent"
 	other.Count = 1
 	if _, err := st.InsertErrors(t.Context(), []errlog.Record{r, other}); err != nil {
@@ -181,12 +182,12 @@ func TestErrorReportKeysetPreservesDeviceClock(t *testing.T) {
 	rec := errlog.Record{MachineID: "sample-host-1", Fingerprint: "sample", Component: "agent", Count: 1}
 	var batch []errlog.Record
 	for i := range store.ErrorPageSize - 1 {
-		rec.TS = time.Date(100, 1, 1, 0, 0, i, 0, time.UTC)
+		rec.TS = time.Date(2000, 1, 1, 0, 0, i, 0, time.UTC)
 		batch = append(batch, rec)
 	}
 	rec.TS = deviceTime
 	batch = append(batch, rec)
-	rec.TS = st.Now()
+	rec.TS = time.Date(100, 1, 1, 0, 0, 0, 0, time.UTC)
 	batch = append(batch, rec)
 	if _, err := st.InsertErrors(t.Context(), batch); err != nil {
 		t.Fatal(err)

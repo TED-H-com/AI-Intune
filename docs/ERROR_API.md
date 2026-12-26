@@ -49,7 +49,7 @@ With `ERROR_INGEST_ENABLED=true`, operators with View can open **Reports → Err
 `/reports/errors`. Select a fingerprint to open `/reports/errors/records`. The link carries
 the exact fingerprint as a URL-encoded query value. A device's 24-hour count links to that
 device's report. With ingest off, both pages return 404 and the operator API returns 404
-with code `error_records_off`. The separate `/api/v1/errors/*` reads still require the
+with code `error_records_off`. To enable collection, set `ERROR_INGEST_ENABLED=1` in the Hub environment and restart the Hub. The separate `/api/v1/errors/*` reads still require the
 `errors:read` bearer.
 
 | Operator GET | `clawctl-hub report errors` command | Result |
@@ -57,10 +57,10 @@ with code `error_records_off`. The separate `/api/v1/errors/*` reads still requi
 | `/v1/operator/error-records/summary` | `top` | Fingerprints ordered by total occurrences, then fingerprint. Each row includes record and device counts, first and last receipt, and a preview of the latest matching record. Fingerprints over 128 bytes retain their counts and a shortened label with `fingerprint_too_long=true`. These rows omit the link and preview fields. |
 | `/v1/operator/error-records/devices` | `devices` | Stored records, occurrences and last receipt by device and component. |
 | `/v1/operator/error-records/limits` | `limits` | Records and occurrences refused per device and the latest affected UTC hour. |
-| `/v1/operator/error-records/records` | `show --fingerprint FINGERPRINT` | Up to 50 records, newest receipt first. Ties use device ID and record time in ascending order. |
+| `/v1/operator/error-records/records` | `show --fingerprint FINGERPRINT` | Up to 50 records, newest receipt first. Ties use newest device time first, then device ID in descending order. The first record supplies the summary preview. |
 
 Use `since=24h` (default), `7d` or `30d` and an optional `machine` ID.
-Stored records use Hub receipt time. The device's `ts` is shown separately. An exact
+Stored records use Hub receipt time. The device's `ts` is shown separately. The console displays both times and the start of each refusal hour in the Hub’s local time zone. An exact
 `component` filter applies to summary, devices and records. Refusal totals include all components in the UTC hours that overlap the window,
 including the entire first hour. Responses contain `rows`. Summary and devices return up to 200 rows
 and set `more` when additional groups exist. Records requires `fingerprint`. Pass

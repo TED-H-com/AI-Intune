@@ -7,6 +7,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -148,12 +149,16 @@ func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error,
 	}
 	s.renderRefusal(w, r, status, "", back, localized("flows.disk.failed"), detail...)
 }
-func (s *Server) diskFormError(w http.ResponseWriter, r *http.Request, back string) {
-	if err := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); err != nil {
+func (s *Server) diskFormError(w http.ResponseWriter, r *http.Request, back string, action store.AuditAction) {
+	if err := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, action); err != nil {
 		s.fail(w, r, "Unable to record request rejection", err)
 		return
 	}
 	s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("flows.disk.failed"), localized("action.refusal.incomplete"))
+}
+
+func (s *Server) invalidDiskLink(w http.ResponseWriter, r *http.Request, detail localizedText) {
+	s.renderRefusal(w, r, http.StatusBadRequest, "", r.URL.EscapedPath(), localized("link.invalid"), detail)
 }
 
 // The common operator boundary owns CrossOriginProtection. These forms also
@@ -196,9 +201,14 @@ func (s *Server) diskPolicies(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, http.StatusForbidden, "", diskPoliciesBack, localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
-	for k, v := range r.URL.Query() {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		s.invalidDiskLink(w, r, localized("disk.invalid_page"))
+		return
+	}
+	for k, v := range q {
 		if (k != "revision" && k != "section") || len(v) != 1 {
-			s.diskFormError(w, r, diskPoliciesBack)
+			s.invalidDiskLink(w, r, localized("disk.invalid_page"))
 			return
 		}
 	}
@@ -210,10 +220,10 @@ func (s *Server) diskPolicies(w http.ResponseWriter, r *http.Request) {
 	view := &diskPoliciesPage{Items: items, Edit: store.DefaultDiskPolicy(), ID: "disk-default", WritesEnabled: s.operator.DiskOpsWritesEnabled()}
 	if id := r.PathValue("id"); id != "" {
 		var p store.OpsPolicy
-		if revision := r.URL.Query().Get("revision"); revision != "" {
+		if revision := q.Get("revision"); revision != "" {
 			n, e := strconv.ParseInt(revision, 10, 64)
 			if e != nil || n < 1 {
-				s.diskFormError(w, r, diskPoliciesBack)
+				s.invalidDiskLink(w, r, localized("disk.invalid_page"))
 				return
 			}
 			p, err = s.operator.DiskPolicyRevision(id, n)
@@ -289,12 +299,12 @@ func diskPolicyFromForm(r *http.Request) (store.DiskPolicyRequest, error) {
 }
 func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, diskPolicyEditFields...) {
-		s.diskFormError(w, r, diskPoliciesBack)
+		s.diskFormError(w, r, diskPoliciesBack, store.AuditDiskPolicyPreview)
 		return
 	}
 	req, err := diskPolicyFromForm(r)
 	if err != nil {
-		s.diskFormError(w, r, diskPoliciesBack)
+		s.diskFormError(w, r, diskPoliciesBack, store.AuditDiskPolicyPreview)
 		return
 	}
 	preview, err := s.operator.DiskPolicyUpsert(req, false, "", operator.ActorFromRequest(r, operator.SourceKindWeb))
@@ -309,7 +319,7 @@ func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "disk_policy_review.html", page{Title: "Review disk policy", TitleText: localized("disk.policy_review.heading", preview.Policy.ID), Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
-func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request, back string) bool {
+func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request, back string, action store.AuditAction) bool {
 	if p, ok := operatorauth.PrincipalFromContext(r.Context()); ok && p.ActionMFAAuthorized {
 		return true
 	}
@@ -320,7 +330,7 @@ func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request,
 	r.Form.Del("password")
 	r.Form.Del("code")
 	if err != nil {
-		if ae := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, back == diskPoliciesBack); ae != nil {
+		if ae := s.operator.RecordDiskOpsTransportRejection(operator.ActorFromRequest(r, operator.SourceKindWeb), back, action); ae != nil {
 			s.fail(w, r, "Unable to record rejection", ae)
 		} else {
 			s.diskOpsError(w, r, err, back)
@@ -331,16 +341,16 @@ func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request,
 }
 func (s *Server) applyDiskPolicy(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "body", "expected_revision", "expires_at", "preview_digest", "reason", "idempotency_key", "confirm_id", "password", "code", "acknowledge_removed_paths") {
-		s.diskFormError(w, r, diskPoliciesBack)
+		s.diskFormError(w, r, diskPoliciesBack, store.AuditDiskPolicyApply)
 		return
 	}
 	rev, err := strconv.ParseInt(r.PostForm.Get("expected_revision"), 10, 64)
 	expires, e := time.Parse(time.RFC3339, r.PostForm.Get("expires_at"))
 	if err != nil || e != nil || r.PostForm.Get("confirm_id") != r.PostForm.Get("id") {
-		s.diskFormError(w, r, diskPoliciesBack)
+		s.diskFormError(w, r, diskPoliciesBack, store.AuditDiskPolicyApply)
 		return
 	}
-	if !s.reauthenticateDiskApply(w, r, diskPoliciesBack) {
+	if !s.reauthenticateDiskApply(w, r, diskPoliciesBack, store.AuditDiskPolicyApply) {
 		return
 	}
 	req := store.DiskPolicyRequest{ID: r.PostForm.Get("id"), Body: json.RawMessage(r.PostForm.Get("body")), ExpectedRevision: &rev, ExpiresAt: expires, PreviewDigest: r.PostForm.Get("preview_digest"), Reason: r.PostForm.Get("reason"), AcknowledgeRemovedPaths: r.PostForm["acknowledge_removed_paths"]}
@@ -356,15 +366,23 @@ func (s *Server) applyDiskPolicy(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) diskApprovals(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	for k, v := range r.URL.Query() {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		s.invalidDiskLink(w, r, localized("disk.invalid_list"))
+		return
+	}
+	for k, v := range q {
 		if (k != "state" && k != "machine_id" && k != "operation" && k != "section") || len(v) != 1 {
-			s.diskFormError(w, r, diskApprovalsBack)
+			s.invalidDiskLink(w, r, localized("disk.invalid_list"))
 			return
 		}
 	}
-	q := r.URL.Query()
 	items, err := s.operator.DiskOpsApprovalsFiltered(q.Get("state"), q.Get("machine_id"), q.Get("operation"), time.Now().UTC())
 	if err != nil {
+		if status, _, _ := operator.HTTPError(err); status == http.StatusBadRequest {
+			s.invalidDiskLink(w, r, localized("disk.invalid_list"))
+			return
+		}
 		s.diskOpsError(w, r, err, diskApprovalsBack)
 		return
 	}
@@ -376,7 +394,7 @@ func (s *Server) diskApprovals(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "decision", "reason") {
-		s.diskFormError(w, r, diskApprovalsBack)
+		s.diskFormError(w, r, diskApprovalsBack, store.AuditOpsApproval)
 		return
 	}
 	req := store.OpsApprovalDecisionRequest{ID: r.PostForm.Get("id"), Decision: r.PostForm.Get("decision"), Reason: r.PostForm.Get("reason")}
@@ -394,16 +412,16 @@ func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) applyDiskApproval(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "decision", "policy_revision", "policy_digest", "item_digest", "deadline", "reason", "preview_digest", "idempotency_key", "confirm_id", "password", "code") {
-		s.diskFormError(w, r, diskApprovalsBack)
+		s.diskFormError(w, r, diskApprovalsBack, store.AuditOpsApproval)
 		return
 	}
 	revision, err := strconv.ParseInt(r.PostForm.Get("policy_revision"), 10, 64)
 	deadline, e := time.Parse(time.RFC3339, r.PostForm.Get("deadline"))
 	if err != nil || e != nil || r.PostForm.Get("confirm_id") != r.PostForm.Get("id") {
-		s.diskFormError(w, r, diskApprovalsBack)
+		s.diskFormError(w, r, diskApprovalsBack, store.AuditOpsApproval)
 		return
 	}
-	if !s.reauthenticateDiskApply(w, r, diskApprovalsBack) {
+	if !s.reauthenticateDiskApply(w, r, diskApprovalsBack, store.AuditOpsApproval) {
 		return
 	}
 	req := store.OpsApprovalDecisionRequest{ID: r.PostForm.Get("id"), Decision: r.PostForm.Get("decision"), PolicyRevision: revision, PolicyDigest: r.PostForm.Get("policy_digest"), ItemDigest: r.PostForm.Get("item_digest"), Deadline: deadline, Reason: r.PostForm.Get("reason"), PreviewDigest: r.PostForm.Get("preview_digest")}

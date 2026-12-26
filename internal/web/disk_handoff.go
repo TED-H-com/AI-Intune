@@ -59,21 +59,21 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	back := "/machines/" + id + "/disk"
 	if !diskOpsForm(w, r, "action", "scope", "reason", "override", "revision", "request", "digest", "key", "password", "code", "confirm_id") {
-		s.diskFormError(w, r, back)
+		s.diskFormError(w, r, back, store.AuditOpsApproval)
 		return
 	}
 	actor := operator.ActorFromRequest(r, operator.SourceKindWeb)
 	if r.PostForm.Get("action") == "apply" {
 		if r.PostForm.Get("confirm_id") != id {
-			s.diskFormError(w, r, back)
+			s.diskFormError(w, r, back, store.AuditOpsApproval)
 			return
 		}
-		if !s.reauthenticateDiskApply(w, r, back) {
+		if !s.reauthenticateDiskApply(w, r, back, store.AuditOpsApproval) {
 			return
 		}
 		var req store.DiskOwnershipRequest
 		if json.Unmarshal([]byte(r.PostForm.Get("request")), &req) != nil || req.MachineID != id {
-			s.diskFormError(w, r, back)
+			s.diskFormError(w, r, back, store.AuditOpsApproval)
 			return
 		}
 		req.PreviewDigest = r.PostForm.Get("digest")
@@ -86,7 +86,7 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 	}
 	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	if err != nil {
-		s.diskFormError(w, r, back)
+		s.diskFormError(w, r, back, store.AuditOpsApproval)
 		return
 	}
 	req := store.DiskOwnershipRequest{MachineID: id, Scope: r.PostForm.Get("scope"), Action: r.PostForm.Get("action"), ExpectedRevision: revision, Reason: r.PostForm.Get("reason"), OverrideCanary: r.PostForm.Get("override") == "yes"}
@@ -108,17 +108,17 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
 	back := "/tenant/disk-alerts"
 	if !diskOpsForm(w, r, "id", "reason", "request", "digest", "key", "password", "code") {
-		s.diskFormError(w, r, back)
+		s.diskFormError(w, r, back, store.AuditOpsApproval)
 		return
 	}
 	actor := operator.ActorFromRequest(r, operator.SourceKindWeb)
 	if r.URL.Path == back+"/ack" {
-		if !s.reauthenticateDiskApply(w, r, back) {
+		if !s.reauthenticateDiskApply(w, r, back, store.AuditOpsApproval) {
 			return
 		}
 		var req store.DiskAlertAckRequest
 		if json.Unmarshal([]byte(r.PostForm.Get("request")), &req) != nil {
-			s.diskFormError(w, r, back)
+			s.diskFormError(w, r, back, store.AuditOpsApproval)
 			return
 		}
 		req.PreviewDigest = r.PostForm.Get("digest")

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,12 +91,22 @@ func (d *windowsDesktop) installWindows(agent, work, machineID, base, token stri
 	if err := writePrivateFile(tokenFile, []byte(token)); err != nil {
 		return "", fmt.Errorf("write token file: %w", err)
 	}
+	errorLog := windowsAgentErrorLog()
+	if err := os.Remove(errorLog); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("remove the error log an earlier run left at %s: %w", errorLog, err)
+	}
 	first, err := runWindowsInstaller(bundle, work, "install", machineID, "--hub", base, "--token-file", tokenFile)
 	_ = os.Remove(tokenFile)
 	if err != nil {
 		return "", err
 	}
 	step("install", first)
+	// Only the agent the task started opens the error log, and it does so
+	// before its first check-in, which the installer waited for.
+	if _, err := os.Stat(errorLog); err != nil {
+		return "", fmt.Errorf("the scheduled agent did not create its error log: %w", err)
+	}
+	step("error-log", errorLog+" created by the scheduled agent")
 
 	gateway, err := probeGatewayTask(work, filepath.Join(bundle, "install-agent-windows.ps1"))
 	if err != nil {
@@ -136,6 +147,12 @@ func (d *windowsDesktop) installWindows(agent, work, machineID, base, token stri
 	}
 	step("oc-task", kept)
 	return again, nil
+}
+
+// windowsAgentErrorLog is where an agent installed with the installer's
+// defaults keeps its error log.
+func windowsAgentErrorLog() string {
+	return filepath.Join(os.Getenv("ProgramData"), "AI-Intune", "logs", "errors.jsonl")
 }
 
 // stageWindowsBundle copies the windows rows of ops/agent-bundle-layout.txt

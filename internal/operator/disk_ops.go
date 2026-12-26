@@ -35,12 +35,9 @@ func (s *Service) DiskOpsApprovalDecision(req store.OpsApprovalDecisionRequest, 
 func (s *Service) ReauthenticateDiskAdmin(actor Actor, password, code string, requireMFA bool) error {
 	return s.store.ReauthenticateDiskAdmin(auditFromActor(actor), password, code, requireMFA)
 }
-func (s *Service) RecordDiskOpsTransportRejection(actor Actor, subject string, policy bool) error {
+func (s *Service) RecordDiskOpsTransportRejection(actor Actor, subject string, action store.AuditAction) error {
 	a := auditFromActor(actor)
-	a.Action = store.AuditOpsApproval
-	if policy {
-		a.Action = store.AuditDiskPolicyApply
-	}
+	a.Action = action
 	a.Subject = subject
 	a.OK = false
 	a.Detail = store.OperatorTransportRejectionPrefix + "disk operation form or reauthentication rejected"

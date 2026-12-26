@@ -16,6 +16,14 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
+type jobTimeoutError struct {
+	minimum, maximum int
+}
+
+func (e jobTimeoutError) Error() string {
+	return fmt.Sprintf("Set --timeout to %d through %d seconds.", e.minimum, e.maximum)
+}
+
 type jobCreateInputs struct {
 	Kind           string
 	Machine        string
@@ -34,17 +42,19 @@ func runJobCreateCommand(ctx context.Context, argv []string, out, errOut io.Writ
 
 func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
 	fs := flag.NewFlagSet("job create", flag.ContinueOnError)
-	fs.SetOutput(errOut)
-	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub job create --kind noop|device-sync|collect-diagnostics --machine <name|id> [--timeout SECONDS] (--preview | --reason REASON --confirm-name NAME) [--json] [--hub-url URL | --db PATH]")
-		fs.PrintDefaults()
-	}
+	const usage = "Usage: clawctl-hub job create --kind noop|device-sync|collect-diagnostics --machine <name|id> [--timeout SECONDS] (--preview | --reason REASON --confirm-name NAME) [--json] [--hub-url URL | --db PATH]"
 	hubURL := fs.String("hub-url", "", "Hub URL")
 	dbPath := fs.String("db", "", "path to SQLite ledger for stopped Hub")
 	machine := fs.String("machine", "", "machine ID; --db accepts display name")
 	kind := fs.String("kind", "", "job type: noop (diagnostic job), device-sync (asks the agent for a full report) or collect-diagnostics (asks the agent for a redacted logs bundle)")
-	timeout := fs.Int("timeout", store.OperatorDiagnosticNoopDefaultTimeout,
-		"execution timeout in seconds (default 600 for noop, 60 for device-sync and collect-diagnostics)")
+	// The kind may follow --timeout. Check each value once its bounds are known.
+	var timeouts []string
+	timeoutHelp := fmt.Sprintf("execution timeout in `seconds` (default %d for noop, %d for device-sync, %d for collect-diagnostics)",
+		store.OperatorDiagnosticNoopDefaultTimeout, model.DeviceSyncDefaultTimeoutSeconds, model.CollectDiagnosticsDefaultTimeoutSeconds)
+	fs.Func("timeout", timeoutHelp, func(value string) error {
+		timeouts = append(timeouts, value)
+		return nil
+	})
 	confirmName := fs.String("confirm-name", "", "confirm machine display name")
 	reason := fs.String("reason", "", "operation reason")
 	previewOnly := fs.Bool("preview", false, "preview only")
@@ -57,7 +67,7 @@ func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut
 		}
 		return fmt.Errorf("job create: --%s is not supported", name)
 	}
-	if err := fs.Parse(argv); err != nil {
+	if err := parseCommandFlags(fs, argv, errOut, usage, "timeout"); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
@@ -77,18 +87,26 @@ func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut
 	if *kind == "openclaw" {
 		return errors.New("job create: use deployment create for OpenClaw")
 	}
+	var timeout, minimum, maximum int
 	switch *kind {
 	case store.OperatorDiagnosticNoopKind:
+		timeout = store.OperatorDiagnosticNoopDefaultTimeout
+		minimum, maximum = store.OperatorDiagnosticNoopMinTimeoutSeconds, store.OperatorDiagnosticNoopMaxTimeoutSeconds
 	case model.DeviceSyncJobKind:
-		if !seen["timeout"] {
-			*timeout = model.DeviceSyncDefaultTimeoutSeconds
-		}
+		timeout = model.DeviceSyncDefaultTimeoutSeconds
+		minimum, maximum = model.DeviceSyncMinTimeoutSeconds, model.DeviceSyncMaxTimeoutSeconds
 	case model.CollectDiagnosticsJobKind:
-		if !seen["timeout"] {
-			*timeout = model.CollectDiagnosticsDefaultTimeoutSeconds
-		}
+		timeout = model.CollectDiagnosticsDefaultTimeoutSeconds
+		minimum, maximum = model.CollectDiagnosticsMinTimeoutSeconds, model.CollectDiagnosticsMaxTimeoutSeconds
 	default:
 		return errors.New("job create: --kind accepts noop, device-sync or collect-diagnostics")
+	}
+	for _, raw := range timeouts {
+		var err error
+		timeout, err = strconv.Atoi(raw)
+		if err != nil || timeout < minimum || timeout > maximum {
+			return jobTimeoutError{minimum, maximum}
+		}
 	}
 	privateCount := 0
 	for _, name := range []string{"idempotency-key", "preview-digest"} {
@@ -118,7 +136,7 @@ func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut
 		return errors.New("job create: retry key cannot be empty and must be at most 200 bytes; preview digest must be canonical sha256")
 	}
 	inputs := jobCreateInputs{
-		Kind: *kind, Machine: *machine, Timeout: *timeout, ConfirmName: *confirmName, Reason: *reason,
+		Kind: *kind, Machine: *machine, Timeout: timeout, ConfirmName: *confirmName, Reason: *reason,
 		Preview: *previewOnly, JSON: *jsonOutput, IdempotencyKey: strings.TrimSpace(*idempotencyKey),
 		PreviewDigest: strings.TrimSpace(*previewDigest),
 	}

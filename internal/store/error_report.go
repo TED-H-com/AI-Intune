@@ -195,7 +195,7 @@ func errorRecordsQuery(f ErrorReportFilter, fp string, after *ErrorRecordKey, sa
 	if sample {
 		columns, limit = "body", 1
 	}
-	q := errorQuery{sql: "SELECT " + columns + " FROM error_records INDEXED BY error_records_fingerprint_received"}
+	q := errorQuery{sql: "SELECT " + columns + " FROM error_records INDEXED BY error_records_fingerprint_latest"}
 	if after != nil {
 		// Seek directly to the last receipt, including ties within its second.
 		if receipt, err := time.Parse(time.RFC3339, after.ReceivedAt); err == nil && receipt.Before(f.Through) {
@@ -206,10 +206,10 @@ func errorRecordsQuery(f ErrorReportFilter, fp string, after *ErrorRecordKey, sa
 	q.sql += " AND fingerprint=?"
 	q.args = append(q.args, fp)
 	if after != nil {
-		q.sql += " AND (received_at<? OR (machine_id,ts)>(?,?))"
-		q.args = append(q.args, after.ReceivedAt, after.MachineID, after.TS)
+		q.sql += " AND (received_at,ts,machine_id)<(?,?,?)"
+		q.args = append(q.args, after.ReceivedAt, after.TS, after.MachineID)
 	}
-	q.sql += " ORDER BY received_at DESC,machine_id,ts LIMIT ?"
+	q.sql += " ORDER BY received_at DESC,ts DESC,machine_id DESC LIMIT ?"
 	q.args = append(q.args, limit)
 	return q
 }

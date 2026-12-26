@@ -49,7 +49,8 @@ func TestErrorReportAPI(t *testing.T) {
 			}
 			if !enabled {
 				var msg model.APIError
-				if rec.Code != 404 || json.Unmarshal(rec.Body.Bytes(), &msg) != nil || msg.Code != "error_records_off" {
+				if rec.Code != 404 || json.Unmarshal(rec.Body.Bytes(), &msg) != nil || msg.Code != "error_records_off" ||
+					msg.Message != "Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub." {
 					t.Errorf("%s off %d %q", path, rec.Code, msg.Code)
 				}
 				continue
@@ -74,7 +75,7 @@ func TestErrorReportAPI(t *testing.T) {
 				}
 				rec = reportGet(t, f, "/v1/operator/error-records/"+path+"&cursor="+page.NextCursor)
 				var next operator.ErrorRecords
-				if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &next) != nil || len(next.Rows) != 50 || !next.Rows[0].TS.After(page.Rows[49].TS) {
+				if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &next) != nil || len(next.Rows) != 50 || !next.Rows[0].TS.Before(page.Rows[49].TS) {
 					t.Error("bad continuation")
 				}
 			}
@@ -98,9 +99,17 @@ func TestErrorReportAuthorization(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"records", "records?fingerprint=x&cursor=invalid", "devices?since=90d", "limits?component=agent", "summary?machine=a&machine=b"} {
-		if rec := reportGet(t, f, "/v1/operator/error-records/"+path); rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("invalid %s got %d", path, rec.Code)
+	for path, want := range map[string]string{
+		"records":                              "Set fingerprint to list records.",
+		"records?fingerprint=x&cursor=invalid": "Invalid error report filters.",
+		"devices?since=90d":                    "Set since to 24h, 7d or 30d.",
+		"limits?component=agent":               "Invalid error report filters.",
+		"summary?machine=a&machine=b":          "Invalid error report filters.",
+	} {
+		var msg model.APIError
+		rec := reportGet(t, f, "/v1/operator/error-records/"+path)
+		if rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(rec.Body.Bytes(), &msg) != nil || msg.Code != "BAD_REQUEST" || msg.Message != want {
+			t.Errorf("invalid %s got %d %q", path, rec.Code, msg.Message)
 		}
 	}
 }

@@ -55,7 +55,7 @@ func TestErrorReportCLIOffOnlyForTypedCode(t *testing.T) {
 	base, deps := reportCLIServer(t, errorReportFixture(t, false))
 	var out, errOut bytes.Buffer
 	err := runErrorReportCommandWithDeps(t.Context(), []string{"top", "--hub-url", base}, &out, &errOut, deps)
-	if err == nil || err.Error() != "Error records are off on this Hub." {
+	if err == nil || err.Error() != "Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub." {
 		t.Fatalf("off %v", err)
 	}
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,5 +66,28 @@ func TestErrorReportCLIOffOnlyForTypedCode(t *testing.T) {
 	err = runErrorReportCommandWithDeps(t.Context(), []string{"top", "--hub-url", base}, &out, &errOut, deps)
 	if err == nil || strings.Contains(err.Error(), "Error records are off") || strings.Contains(out.String()+errOut.String(), "Error records are off") {
 		t.Error("unrelated 404 reported as off")
+	}
+}
+
+func TestErrorReportCLISinceBeforeTransport(t *testing.T) {
+	for _, command := range []string{"top", "devices", "show", "limits"} {
+		for _, value := range []string{"", "1d", "維護"} {
+			t.Run(command+"/"+value, func(t *testing.T) {
+				deps := productionMachineCommandDeps()
+				deps.discoverHubURL = func() (string, error) {
+					t.Fatal("invalid period reached transport")
+					return "", nil
+				}
+				var out, errOut bytes.Buffer
+				args := []string{command, "--since", value}
+				if command == "show" {
+					args = append(args, "--fingerprint", "sample")
+				}
+				err := runErrorReportCommandWithDeps(t.Context(), args, &out, &errOut, deps)
+				if err == nil || err.Error() != "Set --since to 24h, 7d or 30d." || out.Len() != 0 || errOut.Len() != 0 {
+					t.Fatalf("want one --since instruction, got %v and %d output bytes", err, out.Len()+errOut.Len())
+				}
+			})
+		}
 	}
 }

@@ -50,13 +50,16 @@ func deviceErrorResult(id string, n int64, err error) *deviceErrorView {
 func (s *Server) errorReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !s.operator.ErrorIngestEnabled() {
-		http.NotFound(w, r)
+		s.renderStatus(w, r, http.StatusNotFound, "error_report.html", page{
+			TitleText: localized("reports.kind.errors"), Nav: "reports",
+			Now: time.Now().Local().Format("2006-01-02 15:04"),
+		})
 		return
 	}
 	detail := r.URL.Path == errorRecordsPath
 	q, err := operator.ParseErrorReportQuery(r.URL.RawQuery, detail)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.invalidErrorReportLink(w, r, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), store.ErrorReadTimeout)
@@ -89,7 +92,7 @@ func (s *Server) errorReport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if errors.Is(err, operator.ErrInvalidErrorReport) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.invalidErrorReportLink(w, r, err)
 		return
 	}
 	if err != nil {
@@ -100,4 +103,23 @@ func (s *Server) errorReport(w http.ResponseWriter, r *http.Request) {
 		TitleText: localized("reports.kind.errors"), Nav: "error-report",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), ErrorReport: v,
 	})
+}
+
+func (s *Server) invalidErrorReportLink(w http.ResponseWriter, r *http.Request, err error) {
+	detail := localized("reports.errors.invalid_link")
+	switch {
+	case errors.Is(err, operator.ErrErrorReportPeriod):
+		detail = localized("reports.errors.invalid_period")
+	case errors.Is(err, operator.ErrErrorReportFingerprint):
+		detail = localized("reports.errors.missing_fingerprint")
+	}
+	s.renderRefusal(w, r, http.StatusBadRequest, "", "/reports/errors", localized("link.invalid"), detail)
+}
+
+func errorReceiptTime(raw string) string {
+	receipt, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return "—"
+	}
+	return receipt.Local().Format("2006-01-02 15:04")
 }

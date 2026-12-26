@@ -66,6 +66,31 @@ func TestErrorReportPages(t *testing.T) {
 			t.Fatal("incorrect records link")
 		}
 		detail := getInLanguage(t, s, match[1], lang)
+		order := "Newest received first. Records received together are ordered by device time."
+		empty := "No records were refused in this window."
+		if lang == "zh-TW" {
+			order = "依 Hub 收到的時間由新到舊；同時收到的記錄依裝置時間排序。"
+			empty = "這段期間沒有被拒收的記錄。"
+		}
+		if strings.Count(detail, order) != 1 || strings.Index(detail, order) > strings.Index(detail, "<article") {
+			t.Errorf("%s missing one ordering note above records", lang)
+		}
+		if !strings.Contains(getInLanguage(t, s, "/reports/errors?machine=absent", lang), empty) {
+			t.Errorf("%s missing refusal empty state", lang)
+		}
+		if regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:`).MatchString(body+detail) ||
+			!strings.Contains(detail, batch[errlog.MaxMachineRecordsPerHour-1].TS.Local().Format("2006-01-02 15:04:05.000")) {
+			t.Errorf("%s expected local times without RFC3339 timestamps", lang)
+		}
+		summary, _, err := st.ErrorSummary(t.Context(), store.ErrorReportFilter{From: now.Add(-time.Hour), Through: st.Now()})
+		if err != nil || len(summary) != 1 {
+			t.Fatal("receipt", err)
+		}
+		receipt, err := time.Parse(time.RFC3339, summary[0].LastReceipt)
+		if err != nil || strings.Count(body, receipt.Local().Format("2006-01-02 15:04")) < 3 || !strings.Contains(detail, "<dd>"+receipt.Local().Format("2006-01-02 15:04")+"</dd>") ||
+			!strings.Contains(body, receipt.Truncate(time.Hour).Local().Format("2006-01-02 15:04")) {
+			t.Errorf("%s expected local receipt times", lang)
+		}
 		assertRenderedInterfaceCopy(t, lang+" errors", body)
 		assertRenderedInterfaceCopy(t, lang+" error records", detail)
 		if !strings.Contains(detail, "second�") || !strings.Contains(detail, "sample context") || !strings.Contains(detail, "cursor=") || strings.ContainsAny(detail, "\x1b\u202e") {
@@ -127,5 +152,45 @@ func TestErrorReportBusyDevice(t *testing.T) {
 	v := deviceErrorResult("sample", 0, store.ErrErrorReadBusy)
 	if v == nil || !v.Unavailable || v.Href != "" {
 		t.Fatal("busy device state")
+	}
+}
+
+func TestErrorReportRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		path   string
+		status int
+		en, zh string
+	}{
+		{"/reports/errors", 404, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
+		{"/reports/errors/records", 404, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
+		{"/reports/errors?since=1d", 400, "Choose a period of 24 hours, 7 days or 30 days.", "請選擇 24 小時、7 天或 30 天。"},
+		{"/reports/errors/records", 400, "Open a record list from Error records.", "請從「錯誤記錄」開啟記錄清單。"},
+		{"/reports/errors?other=x", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
+		{"/reports/errors?fingerprint=x", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
+		{"/reports/errors/records?fingerprint=x&cursor=bad", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			s, _ := newServer(t)
+			s.operator.SetErrorIngestEnabled(tc.status != 404)
+			for lang, detail := range map[string]string{"en": tc.en, "zh-TW": tc.zh} {
+				w := getWithLanguage(t, s, tc.path, nil, lang)
+				body := html.UnescapeString(w.Body.String())
+				assertRenderedInterfaceCopy(t, lang+" error report refusal", body)
+				back := "/reports/errors"
+				if tc.status == 404 {
+					back = "/reports"
+					title, step := "Error records", "Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub."
+					if lang == "zh-TW" {
+						title, step = "錯誤記錄", "在 Hub 的環境變數設定 ERROR_INGEST_ENABLED=1，然後重新啟動 Hub。"
+					}
+					if !strings.Contains(body, "<h1>"+title+"</h1>") || !strings.Contains(body, step) {
+						t.Errorf("%s missing off heading or enablement step", lang)
+					}
+				}
+				if w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(body, detail) || !strings.Contains(body, `href="`+back+`"`) {
+					t.Errorf("%s got %d, want %d with %q and %s", lang, w.Code, tc.status, detail, back)
+				}
+			}
+		})
 	}
 }

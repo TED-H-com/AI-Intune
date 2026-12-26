@@ -6,22 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 )
-
-// DefaultPath returns the agent's system-wide error log location.
-func DefaultPath() string {
-	if runtime.GOOS == "windows" {
-		root := os.Getenv("ProgramData")
-		if root == "" {
-			root = `C:\ProgramData`
-		}
-		return filepath.Join(root, "AI-Intune", "logs", "errors.jsonl")
-	}
-	return "/var/log/ai-intune/errors.jsonl"
-}
 
 // Writer serializes redacted records and retains five files including the active
 // file. Records are buffered for a fixed 60-second window per fingerprint.
@@ -39,9 +26,6 @@ type Writer struct {
 }
 
 func NewWriter(path string) (*Writer, error) {
-	if path == "" {
-		path = DefaultPath()
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}

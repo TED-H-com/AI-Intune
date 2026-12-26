@@ -293,6 +293,13 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent --work "$RUNNER_TEMP/work" \
             -- "$RUNNER_TEMP/clawctl-hub" --db "$RUNNER_TEMP/state/clawctl.sqlite"
 
+      - name: An agent with default settings writes its error log and uploads from it (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          CLAWCTL_ACCEPTANCE_AGENT="$PWD/build/clawctl-agent" \
+            go test -tags=acceptance -count=1 -run '^TestAgentDefaultErrorUpload$' ./ops/acceptance
+
       - name: Build the Hub and agent and run acceptance (macOS)
         if: matrix.os == 'macos'
         run: |

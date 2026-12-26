@@ -5,6 +5,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"net/http"
+	"net/url"
 	"strconv"
 )
 
@@ -17,20 +18,23 @@ type diskReportView struct {
 
 func (s *Server) diskReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	q := r.URL.Query()
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		s.invalidDiskLink(w, r, localized("disk.invalid_list"))
+		return
+	}
 	for k, v := range q {
 		if len(v) != 1 || (k != "cursor" && k != "limit" && k != "category" && k != "confidence") {
-			s.diskFormError(w, r, "/")
+			s.invalidDiskLink(w, r, localized("disk.invalid_list"))
 			return
 		}
 	}
 	limit := 100
-	var err error
 	if q.Has("limit") {
 		limit, err = strconv.Atoi(q.Get("limit"))
 	}
 	if err != nil {
-		s.diskFormError(w, r, "/")
+		s.invalidDiskLink(w, r, localized("disk.invalid_list"))
 		return
 	}
 	actor := operator.ActorFromRequest(r, operator.SourceKindWeb)
@@ -39,6 +43,10 @@ func (s *Server) diskReport(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.operator.DiskReportHumanFiltered(r.PathValue("id"), q.Get("cursor"), limit, q.Get("category"), q.Get("confidence"), actor)
 	if err != nil {
+		if status, _, _ := operator.HTTPError(err); status == http.StatusBadRequest {
+			s.invalidDiskLink(w, r, localized("disk.invalid_list"))
+			return
+		}
 		s.diskOpsError(w, r, err, "/")
 		return
 	}

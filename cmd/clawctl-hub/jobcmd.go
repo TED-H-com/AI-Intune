@@ -24,6 +24,10 @@ func cmdJob(argv []string) {
 	switch argv[0] {
 	case "create":
 		if err := runJobCreateCommand(context.Background(), argv[1:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+			if _, ok := err.(jobTimeoutError); ok {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
 			log.Fatal(terminalSafe(err.Error()))
 		}
 	case "list", "show", "evidence", "diagnostics":

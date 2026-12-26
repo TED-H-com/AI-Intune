@@ -163,6 +163,10 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	if w.Code != 403 || strings.Contains(w.Body.String(), "incorrect fixture password") {
 		t.Fatal("reauth failed open")
 	}
+	rows, err := st.Audit("", 1)
+	if err != nil || len(rows) != 1 || rows[0].Action != store.AuditDiskPolicyApply || rows[0].OK || !rows[0].IsOperatorTransportRejection() {
+		t.Fatal("expected policy apply reauthentication rejection", err)
+	}
 	apply.Set("password", diskFixturePassword)
 	w = diskWebRequest(t, s, "POST", diskPoliciesBack+"/apply", apply, p, true)
 	if w.Code != 412 {
@@ -474,5 +478,88 @@ func TestDiskMachinePolishedSizesBadgesAndEmptyStates(t *testing.T) {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatal("missing empty state", want)
 		}
+	}
+}
+
+func TestDiskFormRejectionActions(t *testing.T) {
+	routes := (&Server{}).diskOpsRoutes(http.NewServeMux())
+	for _, route := range routes {
+		path, ok := strings.CutPrefix(route, "POST ")
+		if !ok {
+			continue
+		}
+		t.Run(path, func(t *testing.T) {
+			s, st := newServer(t)
+			want := store.AuditOpsApproval
+			switch path {
+			case diskPoliciesBack + "/preview":
+				want = store.AuditDiskPolicyPreview
+			case diskPoliciesBack + "/apply":
+				want = store.AuditDiskPolicyApply
+			}
+			if strings.Contains(path, "{id}") {
+				path = strings.ReplaceAll(path, "{id}", onlineMachine(t, st, "sample-host-1"))
+			}
+			before := auditWebRowCount(t, st)
+			w := diskWebRequest(t, s, "POST", path, url.Values{"unexpected": {"x"}}, diskWebPrincipal(true, false, ""), false)
+			if w.Code != http.StatusBadRequest || auditWebRowCount(t, st) != before+1 {
+				t.Fatalf("status %d, want 400 and one audit row", w.Code)
+			}
+			rows, err := st.Audit("", 1)
+			if err != nil || len(rows) != 1 || rows[0].OK || !rows[0].IsOperatorTransportRejection() {
+				t.Fatalf("expected a transport rejection, err %v", err)
+			}
+			if rows[0].Action != want {
+				t.Errorf("recorded %s, want %s", rows[0].Action, want)
+			}
+		})
+	}
+}
+
+func TestDiskInvalidListAndPageLinks(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		list bool
+	}{
+		{"/tenant/approvals?bad=x", true},
+		{"/tenant/approvals?state=bad", true},
+		{"/tenant/approvals?state=%zz", true},
+		{"/disk-reports/sample?limit=x", true},
+		{"/disk-reports/sample?category=bad", true},
+		{"/disk-reports/sample?extra=x", true},
+		{"/tenant/disk-policies?bad=x", false},
+		{"/tenant/disk-policies/sample?revision=x", false},
+		{"/machines/sample-host-1/quarantine?bad=x", false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			s, st := newServer(t)
+			mux := http.NewServeMux()
+			s.Routes(mux)
+			for _, lang := range []string{"en", "zh-TW"} {
+				title, detail, banned := "Link not valid", "This link is not valid. Open the page again.", "Disk operation not completed"
+				if tc.list {
+					detail = "This list link is not valid. Reset the filters."
+				}
+				if lang == "zh-TW" {
+					title, detail, banned = "連結無效", "這個連結無效，請重新開啟頁面。", "磁碟操作未完成"
+					if tc.list {
+						detail = "這個清單連結無效，請重設篩選條件。"
+					}
+				}
+				before := auditWebRowCount(t, st)
+				r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+				r.Header.Set("Accept-Language", lang)
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, operatorauth.WithPrincipal(r, diskWebPrincipal(true, false, "")))
+				if n := auditWebRowCount(t, st) - before; n != 0 {
+					t.Errorf("GET wrote %d audit rows", n)
+				}
+				body := w.Body.String()
+				if w.Code != 400 || !strings.Contains(body, "<h1>"+title+"</h1>") || !strings.Contains(body, detail) || strings.Contains(body, banned) || !strings.Contains(body, `href="`+r.URL.Path+`"`) {
+					t.Errorf("%s status %d, want link refusal and return to %s", lang, w.Code, r.URL.Path)
+				}
+				assertRenderedInterfaceCopy(t, lang+" invalid disk link", body)
+			}
+		})
 	}
 }

@@ -27,7 +27,9 @@ In the last 10 days ~85 AI-Intune commits (11 fixes) and ~100 bat-agent-connecto
 `code` is a stable identifier (e.g. `agent.hub_call.failed`, `tunnel.respawn_failed`, `session.resume.too_large`). `fingerprint` normalizes numbers, durations, paths, UUIDs, ports and hex out of `msg`.
 
 ## Local storage
-- Linux/macOS: `/var/log/ai-intune/errors.jsonl` (agent) and `~/.bat/logs/errors.jsonl` (BAT).
+- Linux: `~/.local/share/clawctl/logs/errors.jsonl` (Agent).
+- macOS: `~/Library/Logs/clawctl/errors.jsonl` (Agent).
+- Linux and macOS: `~/.bat/logs/errors.jsonl` (BAT).
 - Windows: `%ProgramData%\AI-Intune\logs\errors.jsonl`, `%LOCALAPPDATA%\BAT\logs\errors.jsonl`.
 - Rotation: 10 MB x 5 files; identical fingerprints within 60 s collapse into one record with `count`.
 - Local copy is authoritative; upload never deletes it.

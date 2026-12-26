@@ -6,6 +6,8 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -49,15 +51,44 @@ type failureLog struct {
 // either way.
 var failures atomic.Pointer[failureLog]
 
+func agentErrorLogPath(cfg config, goos string) (string, error) {
+	if path := os.Getenv("AI_INTUNE_ERROR_LOG"); path != "" {
+		return path, nil
+	}
+	if cfg.ErrorLog != "" {
+		return cfg.ErrorLog, nil
+	}
+	if goos == "windows" {
+		root := os.Getenv("ProgramData")
+		if root == "" {
+			root = `C:\ProgramData`
+		}
+		return filepath.Join(root, "AI-Intune", "logs", "errors.jsonl"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	if goos == "darwin" {
+		return filepath.Join(home, "Library", "Logs", "clawctl", "errors.jsonl"), nil
+	}
+	return filepath.Join(home, ".local", "share", "clawctl", "logs", "errors.jsonl"), nil
+}
+
 // setupAgentErrorLog opens the fleet error log of this process and returns the
 // function that closes it.
 func setupAgentErrorLog(cfg config) func() {
-	path := os.Getenv("AI_INTUNE_ERROR_LOG")
-	if path == "" {
-		path = cfg.ErrorLog
+	path, err := agentErrorLogPath(cfg, runtime.GOOS)
+	var w *errlog.Writer
+	if err == nil {
+		w, err = errlog.NewWriter(path)
 	}
-	w, err := errlog.NewWriter(path)
 	if err != nil {
+		setting := "error_log in agent.json"
+		if os.Getenv("AI_INTUNE_ERROR_LOG") != "" {
+			setting = "AI_INTUNE_ERROR_LOG"
+		}
+		log.Printf("Error log unavailable: %v. This Agent's errors are not uploaded. Set %s to a writable path.", err, setting)
 		return func() {}
 	}
 	failures.Store(&failureLog{writer: w, machineID: cfg.MachineID})

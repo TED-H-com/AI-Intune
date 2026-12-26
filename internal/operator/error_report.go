@@ -24,8 +24,10 @@ const (
 )
 
 var (
-	ErrErrorRecordsOff    = errors.New("Error records are off on this Hub.")
-	ErrInvalidErrorReport = errors.New("Invalid error report filters.")
+	ErrErrorRecordsOff        = errors.New("Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub.")
+	ErrErrorReportPeriod      = errors.New("Set since to 24h, 7d or 30d.")
+	ErrErrorReportFingerprint = errors.New("Set fingerprint to list records.")
+	ErrInvalidErrorReport     = errors.New("Invalid error report filters.")
 )
 
 func (s *Service) SetErrorIngestEnabled(enabled bool) { s.errorIngestEnabled = enabled }
@@ -105,9 +107,12 @@ func (q ErrorReportRequest) validate(records bool) (time.Duration, *errorCursor,
 	case "30d":
 		d = 30 * 24 * time.Hour
 	default:
-		return 0, nil, ErrInvalidErrorReport
+		return 0, nil, ErrErrorReportPeriod
 	}
-	if records != (q.Fingerprint != "") || len(q.Fingerprint) > errlog.MaxFingerprintBytes || len(q.Component) > errlog.MaxBatchBytes || len(q.Machine) > ErrorLabelBytes || len(q.Cursor) > ErrorCursorBytes {
+	if records && q.Fingerprint == "" {
+		return 0, nil, ErrErrorReportFingerprint
+	}
+	if !records && q.Fingerprint != "" || len(q.Fingerprint) > errlog.MaxFingerprintBytes || len(q.Component) > errlog.MaxBatchBytes || len(q.Machine) > ErrorLabelBytes || len(q.Cursor) > ErrorCursorBytes {
 		return 0, nil, ErrInvalidErrorReport
 	}
 	if q.Cursor == "" {

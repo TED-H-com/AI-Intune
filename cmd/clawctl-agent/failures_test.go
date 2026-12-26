@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -185,11 +186,124 @@ func TestErrorLogThatCannotBeOpenedLeavesLoggingAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("AI_INTUNE_ERROR_LOG", filepath.Join(blocker, "errors.jsonl"))
-	previous := log.Writer()
-	closeLog := setupAgentErrorLog(config{})
+	var logged bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
+	closeLog := setupAgentErrorLog(config{ErrorLog: filepath.Join(t.TempDir(), "other.jsonl")})
 	defer closeLog()
-	if log.Writer() != previous || failures.Load() != nil {
+	if log.Writer() != &logged || failures.Load() != nil {
 		t.Fatal("a failed open changed the logger or left an error log installed")
+	}
+	openErr := os.MkdirAll(blocker, 0700)
+	want := "Error log unavailable: " + openErr.Error() + ". This Agent's errors are not uploaded. Set AI_INTUNE_ERROR_LOG to a writable path."
+	if lines := logLines(&logged); len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
+		t.Fatalf("startup lines = %q", lines)
+	}
+}
+
+func TestAgentErrorLogStartupDiagnostics(t *testing.T) {
+	for _, source := range []string{"config", "home"} {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv("AI_INTUNE_ERROR_LOG", "")
+			var cfg config
+			var cause error
+			if source == "config" {
+				cfg.ErrorLog = t.TempDir()
+				_, cause = errlog.NewWriter(cfg.ErrorLog)
+			} else {
+				if runtime.GOOS == "windows" {
+					return // ProgramData does not depend on the home directory.
+				}
+				t.Setenv("HOME", "")
+				_, cause = os.UserHomeDir()
+				if paths := errorUploadPaths(config{BATErrorLogs: []string{"bat.jsonl"}}); len(paths) != 1 || paths[0] != "bat.jsonl" {
+					t.Errorf("unresolved home upload paths = %v", paths)
+				}
+			}
+			var logged bytes.Buffer
+			defer log.SetOutput(log.Writer())
+			log.SetOutput(&logged)
+			old := agentRecentLog
+			defer func() { agentRecentLog = old }()
+			agentRecentLog = newRecentLog(model.DiagnosticsMaxLogLines)
+			closeLog := setupAgentLogging(cfg)
+			defer closeLog()
+			want := "Error log unavailable: " + cause.Error() + ". This Agent's errors are not uploaded. Set error_log in agent.json to a writable path."
+			lines := logLines(&logged)
+			if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
+				t.Errorf("startup lines = %q", lines)
+			}
+			report := &jobReport{}
+			exec := diagnosticsTestExecutor(t, nil)
+			if _, err := exec.Run(withJobReport(t.Context(), report), diagnosticsTestJob()); err != nil {
+				t.Fatal(err)
+			}
+			_, payload, _ := report.event()
+			bundle, err := model.DecodeDiagnosticsBundle(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := bundle.RecentLog.Lines; len(got) != 1 || !strings.HasSuffix(got[0], want) {
+				t.Fatalf("diagnostics lines = %q", got)
+			}
+		})
+	}
+}
+
+func TestAgentErrorLogInstallPaths(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		t.Run(platform, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("AI_INTUNE_ERROR_LOG", "")
+			t.Setenv("AI_INTUNE_BAT_ERROR_LOGS", "")
+			t.Setenv("ProgramData", home)
+			path, err := agentErrorLogPath(config{}, platform)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch platform {
+			case "linux":
+				writable := false
+				for line := range strings.SplitSeq(string(unitDirectives(t, "../../ops/clawctl-agent.service")), "\n") {
+					if dirs, ok := strings.CutPrefix(line, "ReadWritePaths="); ok {
+						for _, dir := range strings.Fields(dirs) {
+							root := strings.ReplaceAll(dir, "@@CLAWCTL_AGENT_HOME@@", home)
+							if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+								writable = true
+							}
+						}
+					}
+				}
+				if !writable || path != filepath.Join(home, ".local/share/clawctl/logs/errors.jsonl") {
+					t.Fatalf("expected default under unit ReadWritePaths, got %s", path)
+				}
+			case "darwin":
+				raw, err := os.ReadFile("../../ops/install-agent-macos.sh")
+				if err != nil {
+					t.Fatal(err)
+				}
+				dir := strings.Replace(filepath.ToSlash(filepath.Dir(path)), filepath.ToSlash(home), "$HOME", 1)
+				if filepath.Base(path) != "errors.jsonl" || !strings.Contains(string(raw), `LOG_DIR="`+dir+`"`) || !strings.Contains(string(raw), `ensure_directory "$LOG_DIR" 0700`) {
+					t.Fatalf("macOS installer does not create the directory for %s", path)
+				}
+			case "windows":
+				if path != filepath.Join(home, "AI-Intune/logs/errors.jsonl") {
+					t.Fatalf("Windows default = %s", path)
+				}
+			}
+			if platform == runtime.GOOS {
+				if paths := errorUploadPaths(config{}); len(paths) != 1 || paths[0] != path {
+					t.Fatalf("upload paths = %v", paths)
+				}
+				closeLog := setupAgentErrorLog(config{})
+				defer closeLog()
+				if _, err := os.Stat(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

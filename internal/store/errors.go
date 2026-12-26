@@ -35,7 +35,7 @@ func openErrors(path string) (*sql.DB, error) {
  CREATE INDEX IF NOT EXISTS error_records_retention ON error_records(received_at);
  CREATE INDEX IF NOT EXISTS error_records_machine_received ON error_records(machine_id, received_at);
  CREATE INDEX IF NOT EXISTS error_records_window ON error_records(received_at, fingerprint, machine_id, component, count);
- CREATE INDEX IF NOT EXISTS error_records_fingerprint_received ON error_records(fingerprint, received_at DESC, machine_id, ts);
+ CREATE INDEX IF NOT EXISTS error_records_fingerprint_latest ON error_records(fingerprint, received_at DESC, ts DESC, machine_id DESC);
  CREATE TABLE IF NOT EXISTS error_ingest_limits (
  machine_id TEXT NOT NULL, hour TEXT NOT NULL, records INTEGER NOT NULL, occurrences INTEGER NOT NULL,
  PRIMARY KEY(machine_id, hour));

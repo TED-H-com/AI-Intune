@@ -1858,6 +1858,7 @@ func label(s state.State) string {
 }
 
 var funcs = template.FuncMap{
+	"errorReceiptTime": errorReceiptTime,
 	"readinessBuckets": func() []string { return []string{"needs_you", "auto", "done"} },
 	"readinessCLIs":    func() []string { return []string{"claude", "codex", "grok", "agy"} },
 	"readinessHasCLI": func(p model.FleetReadinessProfile, c string) bool {

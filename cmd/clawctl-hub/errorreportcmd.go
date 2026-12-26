@@ -32,8 +32,6 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 		return errors.New(usage)
 	}
 	fs := flag.NewFlagSet("report errors "+cmd, flag.ContinueOnError)
-	fs.SetOutput(errOut)
-	fs.Usage = func() { fmt.Fprintln(errOut, usage); fs.PrintDefaults() }
 	var hubURL, since, machine, component, fp, cursor auditStringFlag
 	var asJSON auditBoolFlag
 	fs.Var(&hubURL, "hub-url", "Hub operator API base URL")
@@ -47,20 +45,27 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 		fs.Var(&cursor, "cursor", "Next page cursor")
 	}
 	fs.Var(&asJSON, "json", "Print JSON")
-	if err := fs.Parse(argv[1:]); err != nil {
+	invalidSince := errors.New("Set --since to 24h, 7d or 30d.")
+	if err := parseCommandFlags(fs, argv[1:], errOut, usage, "since"); err != nil {
 		return err
+	}
+	if since.set && since.value == "" {
+		return invalidSince
 	}
 	if fs.NArg() != 0 {
 		return errors.New(usage)
-	}
-	if cmd == "show" && fp.value == "" {
-		return errors.New("Use --fingerprint to select error records.")
 	}
 	if hubURL.set && validateReportChangeCLIText("hub-url", hubURL.value, 2048) != nil {
 		return errors.New("Enter a valid Hub URL.")
 	}
 	q := operator.ErrorReportRequest{Since: since.value, Machine: machine.value, Component: component.value, Fingerprint: fp.value, Cursor: cursor.value}
 	if _, err := operator.ParseErrorReportQuery(q.Query(), cmd == "show"); err != nil {
+		switch {
+		case errors.Is(err, operator.ErrErrorReportPeriod):
+			return invalidSince
+		case errors.Is(err, operator.ErrErrorReportFingerprint):
+			return errors.New("Use --fingerprint to select error records.")
+		}
 		return err
 	}
 	client, err := reportHTTPClient("report errors", hubURL.value, hubURL.set, deps)

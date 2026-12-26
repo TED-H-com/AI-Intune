@@ -62,14 +62,11 @@ func newErrorUploader(cfg config, stateFile string) (*errorUploader, error) {
 }
 
 func errorUploadPaths(cfg config) []string {
-	agent := os.Getenv("AI_INTUNE_ERROR_LOG")
-	if agent == "" {
-		agent = cfg.ErrorLog
+	var paths []string
+	agent, err := agentErrorLogPath(cfg, runtime.GOOS)
+	if err == nil {
+		paths = append(paths, agent)
 	}
-	if agent == "" {
-		agent = errlog.DefaultPath()
-	}
-	paths := []string{agent}
 	bat := cfg.BATErrorLogs
 	if value, ok := os.LookupEnv("AI_INTUNE_BAT_ERROR_LOGS"); ok {
 		bat = strings.Split(value, ",")

@@ -15,7 +15,7 @@ import (
 
 func TestErrorReportIndexes(t *testing.T) {
 	s := newTestStore(t)
-	for _, name := range []string{"error_records_window", "error_records_fingerprint_received", "error_limits_hour"} {
+	for _, name := range []string{"error_records_window", "error_records_fingerprint_latest", "error_limits_hour"} {
 		var n int
 		if err := s.errorsDB.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='index' AND name=?", name).Scan(&n); err != nil || n != 1 {
 			t.Errorf("missing %s: %v", name, err)
@@ -141,13 +141,43 @@ func TestErrorReportKeyset(t *testing.T) {
 			t.Fatalf("page %d rows %d next %v err %v", page, len(rows), next, err)
 		}
 		for _, r := range rows {
-			seen++
-			if r.Record.Count != seen {
-				t.Fatalf("row %d count %d", seen, r.Record.Count)
+			wantCount := 74 - seen
+			if seen >= 74 {
+				wantCount = 103 - (seen - 74)
 			}
+			if r.Record.Count != wantCount {
+				t.Fatalf("row %d count %d, want %d", seen, r.Record.Count, wantCount)
+			}
+			seen++
 		}
 		cursor = next
 		seedErrorReport(t, s, now.Add(time.Second), errlog.Record{TS: now.Add(time.Duration(page+1) * time.Minute), MachineID: "new", Fingerprint: "fp", Count: 1})
+	}
+}
+
+func TestErrorReportLatestMessageAndTies(t *testing.T) {
+	s := newTestStore(t)
+	now := s.Now().UTC().Truncate(time.Second)
+	f := ErrorReportFilter{From: now.Add(-time.Hour), Through: now}
+	r := errlog.Record{TS: now, MachineID: "sample-host-1", Fingerprint: "fp", Component: "agent", Count: 1, Msg: "earliest"}
+	seedErrorReport(t, s, now, r)
+	r.TS = now.Add(time.Nanosecond)
+	r.Msg = "same device time"
+	seedErrorReport(t, s, now, r)
+	r.MachineID = "sample-host-2"
+	r.Msg = "latest"
+	seedErrorReport(t, s, now, r)
+	summary, _, err := s.ErrorSummary(t.Context(), f)
+	if err != nil || len(summary) != 1 || summary[0].Message != "latest" {
+		t.Errorf("latest summary = %+v, err %v", summary, err)
+	}
+	rows, _, err := s.ErrorRecords(t.Context(), f, "fp", nil)
+	if err != nil || len(rows) != 3 || rows[0].Record.Msg != "latest" {
+		t.Fatalf("first record is not the latest, err %v", err)
+	}
+	rest, _, err := s.ErrorRecords(t.Context(), f, "fp", &rows[0].ErrorRecordKey)
+	if err != nil || len(rest) != 2 || rest[0].Record.Msg != "same device time" || rest[1].Record.Msg != "earliest" {
+		t.Fatalf("continuation did not preserve device and time ties, err %v", err)
 	}
 }
 
@@ -225,37 +255,46 @@ func TestErrorReportPlans(t *testing.T) {
 		{"summary", errorSummaryQuery(f), "error_records_window", "error_records_time", "received_at", "COVERING INDEX error_records_window (received_at>? AND received_at<?)"},
 		{"devices", errorDevicesQuery(f), "error_records_window", "error_records_time", "received_at", "COVERING INDEX error_records_window (received_at>? AND received_at<?)"},
 		{"limits", errorLimitsQuery(f), "error_limits_hour", "sqlite_autoindex_error_ingest_limits_1", "hour", "COVERING INDEX error_limits_hour (hour>? AND hour<?)"},
-		{"records", errorRecordsQuery(f, "fp", nil, false), "error_records_fingerprint_received", "error_records_time", "received_at", "INDEX error_records_fingerprint_received (fingerprint=? AND received_at>? AND received_at<?)"},
-		{"continuation", errorRecordsQuery(f, "fp", &ErrorRecordKey{ReceivedAt: fmtTime(f.Through), MachineID: "a", TS: s.now().Format(errorTimeFormat)}, false), "error_records_fingerprint_received", "error_records_time", "received_at", "INDEX error_records_fingerprint_received (fingerprint=? AND received_at>? AND received_at<?)"},
-		{"representative", errorRecordsQuery(f, "fp", nil, true), "error_records_fingerprint_received", "error_records_time", "received_at", "INDEX error_records_fingerprint_received (fingerprint=? AND received_at>? AND received_at<?)"},
+		{"records", errorRecordsQuery(f, "fp", nil, false), "error_records_fingerprint_latest", "error_records_time", "received_at", "INDEX error_records_fingerprint_latest (fingerprint=? AND received_at>? AND received_at<?)"},
+		{"continuation", errorRecordsQuery(f, "fp", &ErrorRecordKey{ReceivedAt: fmtTime(f.Through), MachineID: "a", TS: s.now().Format(errorTimeFormat)}, false), "error_records_fingerprint_latest", "error_records_time", "received_at", "INDEX error_records_fingerprint_latest (fingerprint=? AND received_at>? AND received_at<?)"},
+		{"representative", errorRecordsQuery(f, "fp", nil, true), "error_records_fingerprint_latest", "error_records_time", "received_at", "INDEX error_records_fingerprint_latest (fingerprint=? AND received_at>? AND received_at<?)"},
 		{"count", errorCountQuery("a", s.now()), "error_records_machine_received", "error_records_time", "received_at", "COVERING INDEX error_records_machine_received (machine_id=? AND received_at>? AND received_at<?)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			check := func(query string) bool {
+			plan := func(query string) string {
 				rows, err := s.errorsReader.Query("EXPLAIN QUERY PLAN "+query, tc.q.args...)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer rows.Close()
-				ok := false
+				var details []string
 				for rows.Next() {
 					var a, b, c int
 					var detail string
 					if err := rows.Scan(&a, &b, &c, &detail); err != nil {
 						t.Fatal(err)
 					}
-					ok = ok || strings.Contains(detail, tc.access)
+					details = append(details, detail)
 				}
 				if err := rows.Err(); err != nil {
 					t.Fatal(err)
 				}
-				return ok
+				return strings.Join(details, "\n")
 			}
 			sql := tc.q.sql
 			noFilter := strings.Replace(sql, tc.condition+" BETWEEN ? AND ?", "(? IS NOT NULL AND ? IS NOT NULL)", 1)
 			wrongIndex := strings.Replace(sql, tc.index, tc.wrong, 1)
-			if !check(sql) || check(noFilter) || check(wrongIndex) {
-				t.Fatalf("plan failed to distinguish mutations for %s", sql)
+			actual := plan(sql)
+			if !strings.Contains(actual, tc.access) || strings.Contains(plan(noFilter), tc.access) || strings.Contains(plan(wrongIndex), tc.access) {
+				t.Errorf("plan failed to distinguish mutations for %s: %s", sql, actual)
+			}
+			if tc.index == "error_records_fingerprint_latest" {
+				if strings.Contains(actual, "USE TEMP B-TREE") {
+					t.Errorf("unexpected sort: %s", actual)
+				}
+				if !strings.Contains(plan(wrongIndex), "USE TEMP B-TREE FOR ORDER BY") {
+					t.Error("wrong index did not force a sort")
+				}
 			}
 		})
 	}

@@ -509,6 +509,17 @@ func startContainment(enter func() error) {
 	}
 }
 
+func setupAgentLogging(cfg config) func() {
+	previous := log.Writer()
+	// Keep this process's newest log lines for a collect-diagnostics job.
+	log.SetOutput(io.MultiWriter(previous, agentRecentLog))
+	closeLog := setupAgentErrorLog(cfg)
+	return func() {
+		closeLog()
+		log.SetOutput(previous)
+	}
+}
+
 func runAgent() {
 	applySoftMemoryLimit()
 	cfg, err := loadConfig()
@@ -516,12 +527,10 @@ func runAgent() {
 		log.Fatalf("cannot read config (has `clawctl-agent enroll` been run?): %v", err)
 	}
 
-	closeErrorLog := setupAgentErrorLog(cfg)
+	closeErrorLog := setupAgentLogging(cfg)
 	defer closeErrorLog()
 	startContainment(containAgent)
 	hubLink.Store(newHubReach(time.Now))
-	// Keep this process's newest log lines for a collect-diagnostics job.
-	log.SetOutput(io.MultiWriter(log.Writer(), agentRecentLog))
 
 	if err := configureHTTPClient(httpClient, cfg.ProxyURL); err != nil {
 		log.Fatal(err)
