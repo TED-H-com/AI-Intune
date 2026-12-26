@@ -178,6 +178,25 @@ func TestLongBrokenCollapsesToStillBroken(t *testing.T) {
 	}
 }
 
+// A state the Hub has not put on record yet has no start time. The summary
+// names the device and its cause, and gives it no age.
+func TestUnrecordedStartHasNoAge(t *testing.T) {
+	in := base()
+	in.Machines = []Machine{
+		{ID: "a", DisplayName: "sampleagent1", State: state.Degraded, Reason: "expected output is missing"},
+		{ID: "b", DisplayName: "sampleagent2", State: state.NeverReported},
+	}
+	got := Render(in)
+	if strings.Contains(got, "since") || strings.Contains(got, "Jan 1") {
+		t.Fatalf("a start that is not on record was given a date:\n%s", got)
+	}
+	for _, want := range []string{"sampleagent1 degraded", "sampleagent2 on the roster but never checked in"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q:\n%s", want, got)
+		}
+	}
+}
+
 // 恢復也要講。否則人不知道昨天那條到底處理完了沒有。
 func TestRecoveryIsReported(t *testing.T) {
 	in := base()

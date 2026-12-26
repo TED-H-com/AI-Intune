@@ -579,7 +579,8 @@ func collect(in Input) []line {
 			rest = append(rest, m)
 			continue
 		}
-		if in.Now.Sub(m.StateSince) > StaleAfter && !m.Changed {
+		// A state whose start is not on record yet is not an old one.
+		if !m.StateSince.IsZero() && in.Now.Sub(m.StateSince) > StaleAfter && !m.Changed {
 			deadOld = append(deadOld, m)
 		} else {
 			deadNew = append(deadNew, m)
@@ -606,7 +607,7 @@ func collect(in Input) []line {
 		age := in.Now.Sub(m.StateSince)
 
 		// --- 已經壞很久：一行帶過，降到最後，不重複刷細節。
-		if m.State != state.Online && !m.Changed && age > StaleAfter {
+		if m.State != state.Online && !m.Changed && !m.StateSince.IsZero() && age > StaleAfter {
 			out = append(out, line{
 				rank:     5,
 				tiebreak: m.DisplayName,
