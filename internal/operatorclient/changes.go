@@ -30,8 +30,7 @@ import (
 // Four MiB covers that declared surface while retaining a hard read bound.
 const maxChangeResponseBytes int64 = 4 << 20
 
-// Changes reads the bounded, safe operator projection. The legacy Store
-// ChangesSince sentences are deliberately not part of this client surface.
+// Changes reads the bounded, safe operator projection.
 func (c *Client) Changes(ctx context.Context, request operator.ChangeListRequest) (operator.ChangeListResult, error) {
 	query, normalized, err := encodeChangeListQuery(request)
 	if err != nil {

@@ -14,10 +14,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
-// Change reads deliberately do not expose store.Change. That legacy type is a
-// presentation sentence built from raw agent evidence. This boundary instead
-// preserves the source coordinates and raw observation payloads for an
-// operator-owned, explicitly safe projection.
+// Change reads preserve source coordinates and raw observation payloads for
+// the operator layer to project into safe fields.
 
 var (
 	ErrInvalidChangeRead       = errors.New("store: invalid change read request")
@@ -1216,13 +1214,9 @@ func changeReadTooBroad(dimension string, limit int) error {
 		ErrChangeReadTooBroad, dimension, limit)
 }
 
-// The change reader has its own comparison projection. The legacy
-// summarizeObservation function produces presentation sentences and
-// intentionally omits fields that the operator API can now display (for
-// example identity OS/arch and CLI reachability). Reusing it here would make
-// real native field changes disappear. Conversely, hashing the whole payload
-// would turn arbitrary notes, logs, OpenClaw run summaries and volatile PIDs
-// into noisy operator changes.
+// Compare operator evidence such as OS, architecture and CLI reachability.
+// Hashing the entire payload would turn notes, logs, OpenClaw run summaries
+// and volatile PIDs into operator changes.
 type changeReadIdentityFingerprint struct {
 	Hostname      string
 	OS            string

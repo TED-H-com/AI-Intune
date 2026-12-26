@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Performance
+
+- Hub builds the daily report faster by reading outage times directly from device state history.
+
 ## [v0.1.1] - 2026-12-23
 
 ### Fixed

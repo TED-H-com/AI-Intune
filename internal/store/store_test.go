@@ -1574,85 +1574,6 @@ func TestStateTransitionsAreRecordedAsIntervals(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------- 相對昨天
-
-func TestChangesSince(t *testing.T) {
-	s := newTestStore(t)
-	base := time.Date(2026, 9, 2, 18, 0, 0, 0, time.UTC)
-	yesterday := base.Add(-24 * time.Hour)
-	id := mustEnroll(t, s, "samplehub1", base.Add(-48*time.Hour))
-
-	old := healthyBatch(base.Add(-30 * time.Hour))
-	old.Credentials[0].Status = model.CredConfigured
-	old.CLITools[0].VersionReported = "2026.5.9"
-	if err := s.RecordObservation(id, old, base.Add(-30*time.Hour)); err != nil {
-		t.Fatalf("old observation: %v", err)
-	}
-	fresh := healthyBatch(base.Add(-time.Hour))
-	fresh.Credentials[0].Status = model.CredExpired
-	fresh.CLITools[0].VersionReported = "2026.6.1"
-	fresh.CLITools[0].VersionPackageJSON = "2026.6.3"
-	fresh.CLITools[0].SourcesDisagree = true
-	if err := s.RecordObservation(id, fresh, base.Add(-time.Hour)); err != nil {
-		t.Fatalf("fresh observation: %v", err)
-	}
-	if err := s.RecordStateTransition(id, state.Degraded, "claude 的登入已過期", base.Add(-time.Hour)); err != nil {
-		t.Fatalf("transition: %v", err)
-	}
-
-	changes, err := s.ChangesSince(yesterday, base)
-	if err != nil {
-		t.Fatalf("changes: %v", err)
-	}
-	byKey := map[string]Change{}
-	for _, c := range changes {
-		byKey[c.Kind+"/"+c.Subject] = c
-	}
-
-	cred, ok := byKey["credential/claude"]
-	if !ok {
-		t.Fatalf("credential change missing; got %+v", changes)
-	}
-	if cred.From != "configured" || cred.To != "expired" {
-		t.Fatalf("credential change %q → %q, want configured → expired", cred.From, cred.To)
-	}
-	tool, ok := byKey["cli_tool/openclaw"]
-	if !ok {
-		t.Fatalf("cli tool change missing; got %+v", changes)
-	}
-	if tool.From == tool.To || tool.To == "" {
-		t.Fatalf("cli tool change %q → %q", tool.From, tool.To)
-	}
-	// ⚠ 版本來源矛盾要如實出現在變化裡，不要挑一個當答案。
-	if !strings.Contains(tool.To, "version sources disagree") {
-		t.Fatalf("cli tool change hides the version disagreement: %q", tool.To)
-	}
-	st, ok := byKey["state/state"]
-	if !ok {
-		t.Fatalf("state change missing; got %+v", changes)
-	}
-	if st.To != string(state.Degraded) || st.Severity != state.Degraded.Severity() {
-		t.Fatalf("state change = %+v", st)
-	}
-	// 狀態轉移排在事實變化前面（它是唯一被判過的那一種）。
-	if changes[0].Kind != "state" {
-		t.Fatalf("first change is %q, want state", changes[0].Kind)
-	}
-	// resources 每一批都在動，⚠ 刻意不算變化，否則早報變噪音。
-	if _, ok := byKey["resources/resources"]; ok {
-		t.Fatal("resources leaked into the change list")
-	}
-
-	// 沒有任何事發生的區間 ⇒ 沒有變化（早報那時候要送 "alive; 0 changes"）。
-	quiet, err := s.ChangesSince(base.Add(-30*time.Minute), base)
-	if err != nil {
-		t.Fatalf("quiet changes: %v", err)
-	}
-	if len(quiet) != 0 {
-		t.Fatalf("%d changes in a quiet window: %+v", len(quiet), quiet)
-	}
-}
-
 // ---------------------------------------------------------------- 通知
 
 func TestNotifications(t *testing.T) {
@@ -1725,8 +1646,8 @@ VALUES ('junk', ?, 'nope', 'nope', ?, 'identity', '{not json', 'agent_measuremen
 	if _, err := s.Overview(base); err != nil {
 		t.Fatalf("Overview on malformed rows: %v", err)
 	}
-	if _, err := s.ChangesSince(base.Add(-24*time.Hour), base); err != nil {
-		t.Fatalf("ChangesSince on malformed rows: %v", err)
+	if _, err := s.ReadChanges(ChangeReadRequest{From: base.Add(-24 * time.Hour), To: base}); err != nil {
+		t.Fatalf("ReadChanges on malformed rows: %v", err)
 	}
 }
 

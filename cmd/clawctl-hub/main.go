@@ -1315,24 +1315,11 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		BaseURL:        h.publicURL,
 	}
 	in.Reporting = ov.ReportingCount()
-	// ⚠⚠ 真的失聯時刻，不是 StateSince。
-	//
-	// StateSince 講的是「現在這個狀態什麼時候開始的」——只有在失聯剛好是
-	// 這台機器最後發生的一件事時，它才等於失聯時刻。實機上 sampleagent4 的
-	// StateSince 指著 00:46 那次眨眼、sampleagent2 的指著 08:17 那次，而它們在
-	// 00:46 明明是同秒一起失聯的。差七個半小時，永遠併不起來。
-	// 見 report.Machine.UnreachableAt。
-	outages := map[string][]time.Time{}
-	if chs, err := h.store.ChangesSince(since, now); err != nil {
-		// ⚠ 讀不到就要出聲。靜靜地當作「沒有同時失聯」正是這一段在修的那個病：
-		// 一個空的、乾淨的答案跟一個沒問對地方的答案長得一模一樣。
+	// StateSince only describes the current span. Correlate every outage,
+	// including ones that ended before the latest state change.
+	outages, err := h.store.UnreachableBetween(since, now)
+	if err != nil {
 		log.Printf("failed to read state transitions; cannot evaluate concurrent outages in this report: %v", err)
-	} else {
-		for _, c := range chs {
-			if c.Kind == "state" && state.State(c.To) == state.Unreachable {
-				outages[c.MachineID] = append(outages[c.MachineID], c.At)
-			}
-		}
 	}
 	// 還原演練的章：從來沒蓋過、或太久沒蓋，早報都要催（PHASES D 表）。
 	if h.drillStamp != "" {

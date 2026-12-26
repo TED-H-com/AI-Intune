@@ -357,21 +357,6 @@ type Detail struct {
 	ExpectErr        string `json:"expect_err,omitempty"`
 }
 
-// Change 是「相對昨天變了什麼」的一列，早報用。
-type Change struct {
-	MachineID   string    `json:"machine_id"`
-	DisplayName string    `json:"display_name"`
-	Kind        string    `json:"kind"`    // state|registry|identity|credential|cli_tool|systemd|openclaw
-	Subject     string    `json:"subject"` // provider 名 / unit 名 / 工具名 ...
-	From        string    `json:"from"`    // 空字串 = 這次才第一次出現
-	To          string    `json:"to"`
-	At          time.Time `json:"at"`
-	// Severity 只有狀態轉移才有值（直接取 state.State.Severity()），因為那是
-	// internal/state 已經判過的。⚠ 其他變化一律 1 —— store 不判斷一個事實
-	// 有多嚴重，那是判決，不是持久化。早報的排序規則見 docs/OPEN-QUESTIONS Q8。
-	Severity int `json:"severity"`
-}
-
 // ---------------------------------------------------------------- Store
 
 type Store struct {
@@ -3516,6 +3501,33 @@ ON CONFLICT(machine_id, entered_at) DO UPDATE SET
 	return nil
 }
 
+// UnreachableBetween returns every entry into Unreachable in (since, now],
+// oldest first per machine. The report applies the current roster.
+func (s *Store) UnreachableBetween(since, now time.Time) (map[string][]time.Time, error) {
+	rows, err := s.rdb.Query(`
+SELECT machine_id, entered_at
+  FROM machine_state_history
+ WHERE entered_at > ? AND entered_at <= ? AND state = ?
+ ORDER BY entered_at`, fmtTime(since), fmtTime(now), state.Unreachable)
+	if err != nil {
+		return nil, fmt.Errorf("store: state changes: %w", err)
+	}
+	defer rows.Close()
+
+	outages := make(map[string][]time.Time)
+	for rows.Next() {
+		var id, entered string
+		if err := rows.Scan(&id, &entered); err != nil {
+			return nil, fmt.Errorf("store: scan state change: %w", err)
+		}
+		outages[id] = append(outages[id], parseTime(entered))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return outages, nil
+}
+
 func (s *Store) stateHistoryAt(machineID string, limit int, evaluatedAt time.Time) ([]StateSpan, error) {
 	rows, err := s.rdb.Query(`
 SELECT state, reason, entered_at,
@@ -3759,23 +3771,6 @@ SELECT sent_at, received_at, agent_version, boot_id, agent_seq, uptime_seconds,
 	return out, nil
 }
 
-// ---------------------------------------------------------------- 相對昨天的變化
-
-// changeKinds 是會拿去做「跟昨天比」的觀測種類。
-//
-// ⚠ 刻意不含 resources：磁碟每一批都在動，把它算成變化會讓早報變成噪音，
-// 然後第一週人就把通知關掉了。磁碟越過門檻是判決（internal/state 的事），
-// 不是「變化」。
-//
-// ⚠⚠ 同理刻意不含 journal 與 artifact，而且**不要加進來**：
-//   - journal 的行數每一批都在動，理由跟 resources 一模一樣。
-//   - artifact 的 mtime 在健康的時候每一輪都在動 —— 一個**正常運轉**的
-//     unit 會讓它每次都算成「變化」，於是早報天天報一件好事，
-//     而真正壞掉（mtime 不動了）的那天反而**沒有變化可報**。
-//     這是這個專案最愛犯的那種反向錯誤：把「它壞了」變成畫面上的空白。
-//     產出物過期是判決（internal/state 的 workload finding），不是「變化」。
-var changeKinds = []string{KindIdentity, KindCredential, KindCLITool, KindSystemd, KindOpenClaw}
-
 // artifactFacts 把「人宣告的期望」跟「這台的最新量測」對起來。
 //
 // ⚠⚠ 以**宣告**為主鍵去迴圈，不是以量測。
@@ -3909,248 +3904,6 @@ func (s *Store) DisplayName(machineID string) string {
 		return ""
 	}
 	return n
-}
-
-// ChangesSince 回答「相對昨天變了什麼」—— Dashboard 的預設畫面與早報的內容。
-//
-// ⚠ 這個查詢只有在 observed_state 是 append-only 的前提下才成立。
-// 任何把它改成「一台一列的快照」的最佳化都會讓這個函式永遠回傳空的，
-// 而那正是這個產品唯一的賣點。
-//
-// 比較方式：對每個 (machine, kind, subject)，取 measured_at ≤ since 的最新一列
-// 當「昨天」，取 measured_at ≤ now 的最新一列當「今天」，兩邊的摘要不一樣就是一筆變化。
-func (s *Store) ChangesSince(since, now time.Time) ([]Change, error) {
-	since, now = since.UTC(), now.UTC()
-
-	names := map[string]string{}
-	machines, err := s.ListMachines()
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range machines {
-		names[m.MachineID] = m.DisplayName
-	}
-	name := func(id string) string {
-		if n, ok := names[id]; ok && n != "" {
-			return n
-		}
-		return id
-	}
-
-	var out []Change
-
-	// --- 1. 狀態轉移。⚠ Severity 直接取 state 判過的嚴重度。
-	rows, err := s.rdb.Query(`
-SELECT h.machine_id, h.state, h.entered_at,
-       (SELECT p.state FROM machine_state_history p
-         WHERE p.machine_id = h.machine_id AND p.entered_at < h.entered_at
-         ORDER BY p.entered_at DESC LIMIT 1)
-  FROM machine_state_history h
- WHERE h.entered_at > ? AND h.entered_at <= ?
- ORDER BY h.entered_at`, fmtTime(since), fmtTime(now))
-	if err != nil {
-		return nil, fmt.Errorf("store: state changes: %w", err)
-	}
-	for rows.Next() {
-		var id, st, entered string
-		var prev sql.NullString
-		if err := rows.Scan(&id, &st, &entered, &prev); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("store: scan state change: %w", err)
-		}
-		out = append(out, Change{
-			MachineID: id, DisplayName: name(id), Kind: "state", Subject: "state",
-			From: prev.String, To: st, At: parseTime(entered),
-			Severity: state.State(st).Severity(),
-		})
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// --- 2. 名冊本身的變動：新納管 / 退場。分母變了是早報第一等的事。
-	for _, m := range machines {
-		if m.EnrolledAt != nil && m.EnrolledAt.After(since) && !m.EnrolledAt.After(now) {
-			out = append(out, Change{
-				MachineID: m.MachineID, DisplayName: m.DisplayName, Kind: "registry",
-				Subject: "enrollment", To: "enrolled", At: *m.EnrolledAt, Severity: 1,
-			})
-		}
-		if m.RetiredAt != nil && m.RetiredAt.After(since) && !m.RetiredAt.After(now) {
-			out = append(out, Change{
-				MachineID: m.MachineID, DisplayName: m.DisplayName, Kind: "registry",
-				Subject: "enrollment", From: "enrolled", To: "retired", At: *m.RetiredAt, Severity: 1,
-			})
-		}
-	}
-
-	// --- 3. 觀測到的事實變了。
-	before, err := s.snapshotAt(since)
-	if err != nil {
-		return nil, err
-	}
-	after, err := s.snapshotAt(now)
-	if err != nil {
-		return nil, err
-	}
-	for key, cur := range after {
-		old, existed := before[key]
-		if existed && old.summary == cur.summary {
-			continue
-		}
-		if !existed && cur.summary == "" {
-			continue
-		}
-		out = append(out, Change{
-			MachineID: key.machineID, DisplayName: name(key.machineID),
-			Kind: key.kind, Subject: key.subject,
-			From: old.summary, To: cur.summary, At: cur.at,
-			// ⚠ 一律 1。store 不判斷一個事實有多嚴重 —— 那是判決。
-			// 早報的排序規則是 docs/OPEN-QUESTIONS Q8，屬於報告層。
-			Severity: 1,
-		})
-	}
-
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if a.Severity != b.Severity {
-			return a.Severity > b.Severity
-		}
-		if !a.At.Equal(b.At) {
-			return a.At.After(b.At)
-		}
-		if a.DisplayName != b.DisplayName {
-			return a.DisplayName < b.DisplayName
-		}
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		return a.Subject < b.Subject
-	})
-	return out, nil
-}
-
-type subjectKey struct{ machineID, kind, subject string }
-
-type subjectSnapshot struct {
-	summary string
-	at      time.Time
-}
-
-// snapshotAt 取「截至 cutoff 為止」每個 (machine, kind, subject) 最新的一列，
-// 壓成一句可比較的摘要。
-func (s *Store) snapshotAt(cutoff time.Time) (map[subjectKey]subjectSnapshot, error) {
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(changeKinds)), ",")
-	args := []any{fmtTime(cutoff)}
-	for _, k := range changeKinds {
-		args = append(args, k)
-	}
-	args = append(args, fmtTime(cutoff))
-
-	rows, err := s.rdb.Query(`
-SELECT o.machine_id, o.kind, o.subject, o.payload, o.measured_at
-  FROM observed_state o
- WHERE o.measured_at <= ? AND o.kind IN (`+placeholders+`)
-   AND o.measured_at = (SELECT MAX(o2.measured_at) FROM observed_state o2
-                         WHERE o2.machine_id = o.machine_id AND o2.kind = o.kind
-                           AND o2.subject = o.subject AND o2.measured_at <= ?)
- ORDER BY o.machine_id, o.kind, o.subject, o.rowid DESC`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("store: snapshot: %w", err)
-	}
-	defer rows.Close()
-
-	out := map[subjectKey]subjectSnapshot{}
-	for rows.Next() {
-		var id, kind, subject, payload, measured string
-		if err := rows.Scan(&id, &kind, &subject, &payload, &measured); err != nil {
-			return nil, fmt.Errorf("store: scan snapshot: %w", err)
-		}
-		k := subjectKey{id, kind, subject}
-		if _, seen := out[k]; seen {
-			continue // 同 measured_at 平手，rowid 大的（先出現的）贏
-		}
-		out[k] = subjectSnapshot{summary: summarizeObservation(kind, payload), at: parseTime(measured)}
-	}
-	return out, rows.Err()
-}
-
-// summarizeObservation 把一筆觀測壓成一句人看得懂的話，只用來做前後比對。
-//
-// ⚠⚠ 這裡只讀事實欄位，絕對不碰 OpenClawDB.RecentSummaries。
-// 那些 summary 是給人讀的原文；在程式裡讀它們來推斷成敗是「掃 log 關鍵字」
-// 的變形，docs/PRODUCT.md 的地基二否決過。實測 status='ok' 的任務裡
-// 64% 的 summary 在描述失敗 —— 機器讀這些字只會得到錯的答案。
-//
-// 也不碰 TaskStatusCount / CronStatusCount：同樣的理由，'ok' 不代表成功。
-func summarizeObservation(kind, payload string) string {
-	switch kind {
-	case KindCredential:
-		c, ok := unmarshalInto[model.Credential](payload)
-		if !ok {
-			return ""
-		}
-		// ⚠ 五個詞原樣。不要在這裡把它們分成「好」跟「不好」兩堆。
-		out := string(c.Status)
-		if c.ExpiresAt != nil {
-			out += " expires=" + fmtTime(*c.ExpiresAt)
-		}
-		if c.ActiveAccountID != "" {
-			out += " account=" + c.ActiveAccountID
-		}
-		return out
-	case KindCLITool:
-		t, ok := unmarshalInto[model.CLITool](payload)
-		if !ok {
-			return ""
-		}
-		if !t.Present {
-			return "absent"
-		}
-		out := "version=" + t.VersionReported
-		if t.VersionPackageJSON != "" && t.VersionPackageJSON != t.VersionReported {
-			out += " package.json=" + t.VersionPackageJSON
-		}
-		if t.SourcesDisagree {
-			// ⚠ 如實回報矛盾，不要挑一個當答案。
-			out += " (version sources disagree)"
-		}
-		if t.RunningExe != "" && t.RealPath != "" && t.RunningExe != t.RealPath {
-			out += " running=" + t.RunningExe
-		}
-		return out
-	case KindSystemd:
-		u, ok := unmarshalInto[model.Unit](payload)
-		if !ok {
-			return ""
-		}
-		if !u.Present {
-			return "absent"
-		}
-		// NRestarts 進來是刻意的：ActiveState 幾乎沒有資訊量，
-		// 一個每 10 秒崩一次的服務也是 "active"，重啟次數才看得出來。
-		return fmt.Sprintf("%s/%s restarts=%d", u.ActiveState, u.SubState, u.NRestarts)
-	case KindOpenClaw:
-		oc, ok := unmarshalInto[model.OpenClaw](payload)
-		if !ok {
-			return ""
-		}
-		if !oc.Present {
-			return "absent: " + oc.Reason
-		}
-		// 三個版本座標分開講 —— CLI 舊了跟 gateway 舊了的修法不一樣。
-		return fmt.Sprintf("cli=%s gateway=%s upstream=%s",
-			oc.CLIVersion, oc.GatewayVersion, oc.UpstreamVersion)
-	case KindIdentity:
-		id, ok := unmarshalInto[model.Identity](payload)
-		if !ok {
-			return ""
-		}
-		return fmt.Sprintf("hostname=%s machine-id=%s linger=%t",
-			id.Hostname, id.MachineIDHint, id.LingerEnabled)
-	}
-	return ""
 }
 
 // ---------------------------------------------------------------- 通知
