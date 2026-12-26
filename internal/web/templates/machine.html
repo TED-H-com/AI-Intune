@@ -22,7 +22,7 @@
 <p><a href="?view=bot">{{$.Locale.T "machine.bot_link"}}</a></p>
 <p><a href="#oom-kills">{{$.Locale.T "machine.oom.heading"}}</a></p>
 
-{{if .CanAcceptIdentity}}
+{{if .MachineActions.Form "identity_accept"}}
 <div class="panel" id="attention-next-action"><h2>{{$.Locale.T "machine.next.heading"}}</h2>
 <p>{{$.Locale.T "machine.identity.next"}} <a href="?section=actions#action-identity">{{$.Locale.T "machine.action.identity"}}</a></p></div>
 {{end}}
@@ -744,7 +744,6 @@
 {{if $md.StateHistory.Invalid}}<p class="small dim">{{$.Locale.T "machine.history.invalid" $md.StateHistory.Invalid}}</p>{{end}}
 </div>
 
-{{if and .CanAcceptIdentity .ExecutionPolicy.MonitorOnly}}<h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>{{end}}
 {{with .MachineActions}}
 <h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>
 <div class="panel table-panel">
@@ -753,10 +752,12 @@
 <tbody>
 {{range .Rows}}
 <tr>
-  <td>{{if .Available}}<a href="#{{.Anchor}}">{{$.Locale.Text .LabelText}}</a>{{else}}{{$.Locale.Text .LabelText}}{{end}}</td>
+  <td>{{if .Available}}<a href="/machines/{{$m.MachineID}}?section=actions#{{.Anchor}}">{{$.Locale.Text .LabelText}}</a>{{else}}{{$.Locale.Text .LabelText}}{{end}}</td>
   <td>{{if .Available}}<span class="st green">{{$.Locale.T "machine.actions.available"}}</span>{{else}}<span class="st amber">{{$.Locale.T "machine.actions.blocked"}}</span>{{end}}</td>
   <td class="small">{{$.Locale.Text .EffectText}}{{if not .Available}}<div class="sub">{{$.Locale.Text .SituationText}}{{with .NextStepText}}{{$.Locale.SentenceGap}}{{$.Locale.Text .}}{{end}}</div>{{end}}</td>
 </tr>
+{{else}}
+<tr><td colspan="3" class="empty">{{$.Locale.T "machine.actions.empty"}}</td></tr>
 {{end}}
 </tbody>
 </table>
@@ -764,7 +765,7 @@
 <p class="small dim">{{$.Locale.T "machine.actions.summary" .Catalogue.Available .Catalogue.Blocked}}</p>
 {{end}}
 
-{{if .CanAcceptIdentity}}
+{{if .MachineActions.Form "identity_accept"}}
 <h2 id="action-identity" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.action.identity"}}</h2>
 <div class="panel">
   <p>{{$.Locale.T "machine.action.identity.effect"}}</p>
@@ -776,11 +777,11 @@
   </form>
 </div>
 {{end}}
-{{if not .ExecutionPolicy.MonitorOnly}}
+{{if .MachineActions.Form "rename"}}
 <h2 id="action-rename" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.rename.heading"}}</h2>
 <div class="panel">
   <p class="small dim">{{$.Locale.T "machine.action.rename.effect"}}</p>
-  {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/display-name-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/display-name-preview">
     <label><span class="field-label">{{$.Locale.T "machine.rename.name"}}</span>
       <input type="text" name="display_name" maxlength="256" autocomplete="off" required aria-required="true">
     </label>
@@ -788,13 +789,15 @@
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.rename.preview"}}</button>
-  </form>{{end}}
+  </form>
 </div>
+{{end}}
 
+{{if .MachineActions.Form "notes"}}
 <h2 id="action-notes" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.notes.heading"}}</h2>
 <div class="panel">
   <p class="small dim">{{$.Locale.T "machine.notes.summary"}}</p>
-  {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/notes-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/notes-preview">
     <label><span class="field-label">{{$.Locale.T "machine.notes.notes"}}</span>
       <input type="text" name="notes" maxlength="1000" autocomplete="off">
     </label>
@@ -802,9 +805,11 @@
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.notes.preview"}}</button>
-  </form>{{end}}
+  </form>
 </div>
+{{end}}
 
+{{if not .ExecutionPolicy.MonitorOnly}}
 <h2 id="action-assigned-user" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.assignee.heading"}}</h2>
 <div class="panel">
   <p>{{$.Locale.T "machine.assignee.current" (or .AssignedUser.UserLogin ($.Locale.T "devices.assigned_user.none"))}}</p>
@@ -823,14 +828,16 @@
   </form>
   {{end}}{{end}}
 </div>
+{{end}}
 
+{{if .MachineActions.Row "channel"}}
 <h2 id="action-channel" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.channel_form.heading"}}</h2>
 <div class="panel">
-{{if $m.RetiredAt}}
+{{if not (.MachineActions.Form "channel")}}
   <p><span class="st amber">{{$.Locale.T "machine.channel_form.read_only"}}</span> {{$.Locale.T "machine.channel_form.retired"}}</p>
 {{else}}
   <p class="small dim">{{$.Locale.T "machine.channel_form.summary"}}</p>
-  {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/channel">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/channel">
     <input type="hidden" name="expected_revision" value="{{$m.ChannelRevision}}">
     <input type="hidden" name="idempotency_key" value="{{.ChannelIdempotencyKey}}">
     <label><span class="field-label">{{$.Locale.T "machine.channel_form.heading"}}</span>
@@ -845,10 +852,12 @@
              autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.channel_form.submit"}}</button>
-  </form>{{end}}
+  </form>
 {{end}}
 </div>
+{{end}}
 
+{{if .MachineActions.Row "connect"}}
 <h2 id="action-connect" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.action.connect"}}</h2>
 <div class="panel">
 {{with $c}}
@@ -881,7 +890,7 @@
 {{end}}
 {{if .RegistryIPInvalid}}<p class="small dim">{{$.Locale.T "machine.connect.registry_ip_invalid"}}</p>{{end}}
 {{end}}
-{{if and $c.Available $.Access.CanOperate}}
+{{if .MachineActions.Form "connect"}}
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/connect">
     <label><span class="sr-only">{{$.Locale.T "machine.connect.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.connect.reason_placeholder"}}"
@@ -891,6 +900,7 @@
   </form>
 {{end}}
 </div>
+{{end}}
 
 {{with .TerminalOpen}}
 <h2 id="action-terminal" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.terminal.heading"}}</h2>
@@ -904,46 +914,52 @@
 </div>
 {{end}}
 
+{{if .MachineActions.Form "diagnostic_noop"}}
 <h2 id="action-diagnostic" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.diagnostic.heading"}}</h2>
 <div class="panel">
   <p class="small dim">{{$.Locale.T "machine.action.diagnostic_noop.effect"}}</p>
-  {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/diagnostic-noop-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/diagnostic-noop-preview">
     <label><span class="field-label">{{$.Locale.T "machine.diagnostic.timeout"}}</span>
       <input type="number" name="timeout" min="1" max="3600" value="600" required aria-required="true"></label>
     <label><span class="field-label">{{$.Locale.T "machine.diagnostic.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.diagnostic.reason_placeholder"}}"
              autocomplete="off" required aria-required="true"></label>
     <button type="submit">{{$.Locale.T "machine.diagnostic.preview"}}</button>
-  </form>{{end}}
+  </form>
 </div>
+{{end}}
 
+{{if .MachineActions.Form "device_sync"}}
 <h2 id="action-device-sync" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.device_sync.heading"}}</h2>
 <div class="panel">
   <p class="small dim">{{$.Locale.T "machine.action.device_sync.effect"}}</p>
-  {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/device-sync-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/device-sync-preview">
     <label><span class="field-label">{{$.Locale.T "machine.device_sync.timeout"}}</span>
       <input type="number" name="timeout" min="1" max="300" value="60" required aria-required="true"></label>
     <label><span class="field-label">{{$.Locale.T "machine.device_sync.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.device_sync.reason_placeholder"}}"
              autocomplete="off" required aria-required="true"></label>
     <button type="submit">{{$.Locale.T "machine.device_sync.preview"}}</button>
-  </form>{{end}}
+  </form>
 </div>
+{{end}}
 
+{{if .MachineActions.Form "collect_diagnostics"}}
 <h2 id="action-collect-diagnostics" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.collect_diagnostics.heading"}}</h2>
 <div class="panel">
   <p class="small dim">{{$.Locale.T "machine.action.collect_diagnostics.effect"}}</p>
-  {{if $.Access.CanOperate}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/collect-diagnostics-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/collect-diagnostics-preview">
     <label><span class="field-label">{{$.Locale.T "machine.collect_diagnostics.timeout"}}</span>
       <input type="number" name="timeout" min="1" max="300" value="60" required aria-required="true"></label>
     <label><span class="field-label">{{$.Locale.T "machine.collect_diagnostics.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.collect_diagnostics.reason_placeholder"}}"
              autocomplete="off" required aria-required="true"></label>
     <button type="submit">{{$.Locale.T "machine.collect_diagnostics.preview"}}</button>
-  </form>{{end}}
+  </form>
 </div>
+{{end}}
 
-{{if .PendingEnrollment}}
+{{if .MachineActions.Form "revoke_enrollment_token"}}
 <h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 <div class="panel">
   {{with .PendingEnrollment}}
@@ -956,24 +972,25 @@
      {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expires_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
   {{end}}
   {{end}}
-  {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/revoke-token/preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/revoke-token/preview">
     <label><span class="field-label">{{$.Locale.T "machine.enrollment.reason"}}</span>
       <input type="text" name="reason" placeholder="{{$.Locale.T "machine.enrollment.reason_placeholder"}}"
              autocomplete="off">
     </label>
     <button type="submit">{{$.Locale.T "token.revoke_preview.this"}}</button>
-  </form>{{end}}
+  </form>
   <p class="small dim">
     {{$.Locale.T "machine.enrollment.scope"}}
   </p>
 </div>
 {{end}}
+{{if or (.MachineActions.Form "restore") (.MachineActions.Form "retire")}}
 <h2 id="action-lifecycle" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.lifecycle.heading"}}</h2>
 <div class="panel">
-{{if $m.RetiredAt}}
+{{if .MachineActions.Form "restore"}}
   <p><b>{{$.Locale.T "machine.lifecycle.retired"}}</b>{{$.Locale.T "machine.lifecycle.retired_at" ($m.RetiredAt.Local.Format "2006-01-02 15:04")}}</p>
   <p class="small dim">{{$.Locale.T "machine.lifecycle.retired_kept"}}</p>
-  {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
     <input type="hidden" name="desired_state" value="active">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
     <label><span class="field-label">{{$.Locale.T "machine.lifecycle.restore_reason"}}</span>
@@ -981,11 +998,12 @@
              autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.lifecycle.restore_preview"}}</button>
-  </form>{{end}}
-{{else}}
+  </form>
+{{end}}
+{{if .MachineActions.Form "retire"}}
   <p class="small dim">{{$.Locale.T "machine.lifecycle.retire_impact"}}</p>
   <p class="small dim">{{$.Locale.T "machine.lifecycle.retire_confirm"}}</p>
-  {{if $.Access.CanAdmin}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/lifecycle-preview">
     <input type="hidden" name="desired_state" value="retired">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
     <label><span class="field-label">{{$.Locale.T "machine.lifecycle.retire_reason"}}</span>
@@ -993,13 +1011,12 @@
              autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.lifecycle.retire_preview"}}</button>
-  </form>{{end}}
+  </form>
 {{end}}
   <p class="small dim">
     <a href="/audit?machine_id={{$m.MachineID}}">{{$.Locale.T "machine.lifecycle.audit"}}</a>
   </p>
 </div>
-
 {{end}}
 {{template "agent-credential-panel" .}}
 {{template "foot" .}}{{end}}
@@ -1045,19 +1062,19 @@
     {{$.Locale.T "machine.separator"}} {{with .Status.RotatedAt}}{{$.Locale.T "machine.agent_credential.rotated" (.Local.Format "2006-01-02 15:04")}}{{else}}{{$.Locale.T "machine.agent_credential.never_rotated"}}{{end}}
     {{with .Status.RevokedAt}}{{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.agent_credential.revoked_at" (.Local.Format "2006-01-02 15:04")}}{{end}}</p>
   {{with .Status.PreviousValidUntil}}<p class="small dim">{{$.Locale.T "machine.agent_credential.previous_until" (.Local.Format "2006-01-02 15:04")}}</p>{{end}}
-  {{with .Rotate}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-rotation-preview">
+  {{with $.MachineActions.Row "rotate_credential"}}{{if $.MachineActions.Form .Kind}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-rotation-preview">
     <p class="small dim">{{$.Locale.Text .EffectText}}</p>
     <label><span class="field-label">{{$.Locale.T "machine.agent_credential.rotate.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.agent_credential.rotate.preview"}}</button>
   </form>{{else}}<p class="small"><b>{{$.Locale.Text .LabelText}}</b>{{$.Locale.T "machine.separator"}} {{$.Locale.Text .SituationText}}{{with .NextStepText}}{{$.Locale.SentenceGap}}{{$.Locale.Text .}}{{end}}</p>{{end}}{{end}}
-  {{with .Revoke}}{{if .Available}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-revocation-preview">
+  {{with $.MachineActions.Form "revoke_credential"}}<form class="action-form" method="post" action="/machines/{{$m.MachineID}}/credential-revocation-preview">
     <p class="small dim">{{$.Locale.Text .EffectText}}</p>
     <label><span class="field-label">{{$.Locale.T "machine.agent_credential.revoke.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.agent_credential.revoke.preview"}}</button>
-  </form>{{end}}{{end}}
+  </form>{{end}}
 </div>
 {{end}}{{end}}

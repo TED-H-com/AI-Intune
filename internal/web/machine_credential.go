@@ -23,11 +23,6 @@ type machineCredentialView struct {
 	StateText, StateDetail localizedText
 	Tone                   string
 	Revoked                bool
-	// Rotate and Revoke are the catalogue rows for this operator. A row is
-	// nil when the operator may not run that action. On a monitor-only device
-	// the catalogue blocks Rotate, which needs the Agent to act, and leaves
-	// Revoke, which is a Hub-side write.
-	Rotate, Revoke *machineActionRow
 }
 
 // agentCredentialReview is the review page before a rotation or revocation.
@@ -58,22 +53,12 @@ func agentCredentialStateText(state string) localizedText {
 	return localized(agentCredentialStateIDs[state].label)
 }
 
-func machineCredentialViewFrom(status operator.AgentCredentialStatus, catalogue operator.MachineActionCatalogue) *machineCredentialView {
+func machineCredentialViewFrom(status operator.AgentCredentialStatus) *machineCredentialView {
 	ids := agentCredentialStateIDs[status.State]
-	view := &machineCredentialView{
+	return &machineCredentialView{
 		Status: status, StateText: localized(ids.label), StateDetail: localized(ids.detail),
 		Tone: ids.tone, Revoked: status.State == store.AgentCredentialRevoked,
 	}
-	for _, action := range catalogue.Actions {
-		row := machineActionRowFrom(action)
-		switch action.Kind {
-		case operator.MachineActionRotateCredential:
-			view.Rotate = &row
-		case operator.MachineActionRevokeCredential:
-			view.Revoke = &row
-		}
-	}
-	return view
 }
 
 func init() {

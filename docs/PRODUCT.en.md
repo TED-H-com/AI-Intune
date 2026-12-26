@@ -223,7 +223,7 @@ These are part of the design, and none of them is in the code yet:
 
 **BAT is not in the main menu.** Each menu item acts on the whole fleet, and a terminal acts on one machine. Putting them side by side invites you to click into one machine after every red light, which is the firefighting that this product replaces.
 
-**Monitor-only machines.** At enrollment you can choose **Monitor only** for a device that should report health and observations only. Its page says so and lists the unavailable actions. The Hub and the agent both refuse jobs (read-only scripts included), the terminal, CLI sign-in, and host or disk changes. No host applier is installed. Changing the management mode needs an admin preview, a confirmation, and an audit reason. When a machine returns to managed mode, its schedules stay paused until a person checks and enables them.
+**Monitor-only machines.** At enrollment you can choose **Monitor only** for a device that should report health and observations only. Its **Actions** table links to each available form, including registry changes and retirement for administrators. Blocked actions such as credential rotation show their status and next step. Device jobs and terminal access are omitted. The Hub and the agent both refuse jobs (read-only scripts included), the terminal, CLI sign-in, and host or disk changes. No host applier is installed. Changing the management mode needs an admin preview, a confirmation, and an audit reason. When a machine returns to managed mode, its schedules stay paused until a person checks and enables them.
 
 ## 9. Delivery principles
 

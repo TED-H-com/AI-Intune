@@ -239,10 +239,11 @@ The operator API lists items at `GET /v1/operator/findings`. Both the API and CL
 
 ## Act on one machine
 
-Each machine has one action catalogue: connect, diagnostic drill, deployment channel, revoke enrollment ticket, retire, and restore. The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/{id}/actions` all read the same catalogue.
+The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/{id}/actions` all read the same catalogue.
 
-- Each action's availability comes from the preview that guards its write path, so the catalogue never offers an action the write path refuses.
-- A blocked action shows a typed blocker, what is true now, and the one change that makes it available.
+- The table shows each listed action’s effect and current availability. Refresh the page after a device check-in or a job finishes.
+- Select an available action in the table or follow a next step from **Attention** to open its form under **Actions**. This also works on monitor-only devices.
+- A blocked action has no form. Its row shows the current state and the next step, if one is available.
 - Retire and restore are two directions of one action. Only the direction that changes something is listed.
 - The catalogue lists only actions that the operator's capabilities cover. A view-only operator sees no action section.
 

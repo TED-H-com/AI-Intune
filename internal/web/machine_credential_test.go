@@ -194,9 +194,8 @@ func TestEveryDeviceListRowShowsARevokedCredential(t *testing.T) {
 	}
 }
 
-// A monitor-only device's page offers no device actions. Its credential
-// panel still offers revoke, a Hub-side write, and says why rotate, which
-// needs the Agent to act, is not offered.
+// The monitor-only credential panel offers revocation and explains why
+// rotation is blocked.
 func TestMonitorOnlyCredentialPanelOffersRevokeButNotRotate(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "credential-monitor")
@@ -237,6 +236,12 @@ func TestCredentialActionLinksAndScrolling(t *testing.T) {
 	id := onlineMachine(t, st, "sample-host-1")
 	base := "/machines/" + id
 	const target = "?section=actions#action-credential"
+	for _, path := range []string{"/credential-rotation-preview", "/credential-revocation-preview"} {
+		review := postFormInLanguage(t, s, base+path, url.Values{"reason": {"review credential"}}, "en")
+		if review.Code != http.StatusOK || !strings.Contains(review.Body.String(), `href="`+base+target+`">Cancel</a>`) {
+			t.Errorf("cancel from %s must return to the credential action", path)
+		}
+	}
 	refusal := postFormInLanguage(t, s, base+"/credential-rotation-preview", url.Values{}, "en")
 	if refusal.Code != http.StatusBadRequest || !strings.Contains(refusal.Body.String(), `href="`+base+target+`"`) {
 		t.Error("refusal must return to the credential action")

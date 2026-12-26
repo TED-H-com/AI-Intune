@@ -226,12 +226,7 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 					s.fail(w, r, "Read device actions", err)
 					return
 				}
-				policy, err := s.operator.MachineExecutionPolicy(last)
-				if err != nil {
-					s.fail(w, r, "Read machine profile", err)
-					return
-				}
-				forms, _ = machineActionForms(catalogue, policy.Mode != "managed")
+				forms = catalogue.Actions
 			}
 			for _, kind := range operator.FindingActions(item, forms) {
 				row.Links = append(row.Links, attentionLink{"/machines/" + item.MachineID + "?section=actions#" + machineActionAnchors[kind], machineActionTextIDs[kind].label})

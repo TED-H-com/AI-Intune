@@ -342,13 +342,7 @@ func deviceRail(data page) subNavigation {
 		{Label: "nav.apps_and_credentials", Href: base + "#apps-and-credentials"},
 		{Label: "nav.jobs", Href: base + "#jobs"},
 	}
-	// The actions section exists only when this operator has an action to
-	// take, so the rail leads there only then, or when the page is itself an
-	// action's review. The operator package answers that, so every page about
-	// one device gives the same rail.
-	if current == "nav.actions" || data.CanAcceptIdentity || (data.ExecutionPolicy == nil || !data.ExecutionPolicy.MonitorOnly) && operator.MachineActionsReachable(operator.MachineActionGrant{
-		Operate: data.Access.CanOperate, Admin: data.Access.CanAdmin,
-	}) {
+	if current == "nav.actions" || operator.MachineActionsReachable(data.Access.machineActionGrant()) {
 		items = append(items, subNavigationItem{Label: "nav.actions", Href: base + "#actions"})
 	}
 	items = append(items,

@@ -570,12 +570,10 @@ type page struct {
 	// coordinates. It is deliberately absent from MachineDetail JSON.
 	MachineConnect *operator.MachineConnectResult
 	// MachineActions is the device action catalogue: what this operator can do
-	// to this machine right now. It is nil when their capabilities cover none
-	// of them, so the page has no 動作 section at all rather than an empty one.
-	MachineActions    *machineActionsView
-	CanAcceptIdentity bool
-	IdentityPreview   *operator.MachineIdentityPreviewResult
-	IdentityReason    string
+	// to this machine right now. View-only operators have no Actions section.
+	MachineActions  *machineActionsView
+	IdentityPreview *operator.MachineIdentityPreviewResult
+	IdentityReason  string
 	// TerminalOpen is the 開啟終端 form. It is nil unless that action is
 	// available on this render; the session id and request key are minted here.
 	TerminalOpen *machineTerminalOpen
@@ -1356,9 +1354,10 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, _ := operatorauth.PrincipalFromContext(r.Context())
+	grant := access.machineActionGrant()
 	catalogue, err := s.operator.MachineActions(operator.MachineActionsRequest{
 		Detail: machine, Connect: connect, Lifecycle: lifecycle,
-		Granted:               operator.MachineActionGrant{Operate: access.CanOperate, Admin: access.CanAdmin},
+		Granted:               grant,
 		OperatorTailnetUserID: principal.TailnetUserID,
 		AssignedUserID:        assignedUser.UserID,
 		TerminalLinked:        s.terminalLinks != nil && s.terminalLinks.HasLink(machine.Item.MachineID),
@@ -1374,20 +1373,17 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "產生通道表單請求 key 失敗", err)
 		return
 	}
+	actions := machineActionsViewFrom(catalogue, grant)
 	var terminalOpen *machineTerminalOpen
-	for _, action := range catalogue.Actions {
-		if action.Kind != operator.MachineActionOpenTerminal || !action.Available {
-			continue
-		}
+	if action := actions.Form(operator.MachineActionOpenTerminal); action != nil {
 		terminalKey, keyErr := operator.NewIdempotencyKey("web-machine-terminal")
 		if keyErr != nil {
 			s.fail(w, r, "產生終端表單請求 key 失敗", keyErr)
 			return
 		}
 		terminalOpen = &machineTerminalOpen{
-			Effect: machineActionEffectText(action), SessionID: sessionid.New(), IdempotencyKey: terminalKey,
+			Effect: action.EffectText, SessionID: sessionid.New(), IdempotencyKey: terminalKey,
 		}
-		break
 	}
 	monitorInterval := time.Duration(machine.Monitor.CheckinIntervalSeconds) * time.Second
 	var monitorClockSkew *time.Duration
@@ -1456,20 +1452,6 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read apps AI-Intune installed", err)
 		return
 	}
-	forms, showCatalogue := machineActionForms(catalogue, monitorOnly)
-	canAcceptIdentity := false
-	for _, action := range forms {
-		if action.Kind == operator.MachineActionIdentityAccept && action.Available {
-			canAcceptIdentity = true
-			break
-		}
-	}
-	var actions *machineActionsView
-	if showCatalogue {
-		actions = machineActionsViewFrom(catalogue)
-	} else {
-		terminalOpen = nil
-	}
 	diskSetup := &diskSetupPage{Machine: machine.Item.MachineID, Inventory: disks, Manage: principal.Has(operatorauth.Admin) && !monitorOnly, Owner: owner, Keys: map[string]string{}}
 	if diskSetup.Manage {
 		for _, j := range disks.Jobs {
@@ -1509,10 +1491,9 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		Machine:         machineView,
 		MachineConnect:  &connect,
 		MachineActions:  actions,
-		AgentCredential: machineCredentialViewFrom(credential, catalogue),
+		AgentCredential: machineCredentialViewFrom(credential),
 		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
-		CanAcceptIdentity:       canAcceptIdentity,
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		MachineEvidence:         &evidence,

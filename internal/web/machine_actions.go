@@ -102,10 +102,6 @@ func loopbackOnly(addresses []operator.EvidenceText) bool {
 	return len(addresses) > 0
 }
 
-func machineActionEffectText(action operator.MachineAction) localizedText {
-	return localized(machineActionTextIDs[action.Kind].effect)
-}
-
 // machineActionAnchors 把每一個動作對到這一頁上放著它表單的那個段落。動作目錄
 // 一旦列出某件事可以做，操作員就必須在同一頁按得到它。
 var machineActionAnchors = map[operator.MachineActionKind]string{
@@ -132,21 +128,32 @@ type machineTerminalOpen struct {
 	IdempotencyKey string
 }
 
-// Monitor-only devices have a separate identity form and no action index.
-func machineActionForms(c operator.MachineActionCatalogue, monitorOnly bool) (forms []operator.MachineAction, showCatalogue bool) {
-	if !monitorOnly {
-		return c.Actions, true
-	}
-	for _, action := range c.Actions {
-		if action.Kind == operator.MachineActionIdentityAccept {
-			return []operator.MachineAction{action}, false
+// Row also returns blocked actions, for panels that show device evidence.
+func (v *machineActionsView) Row(kind operator.MachineActionKind) *machineActionRow {
+	if v != nil {
+		for i := range v.Rows {
+			if v.Rows[i].Kind == kind {
+				return &v.Rows[i]
+			}
 		}
 	}
-	return nil, false
+	return nil
 }
 
-func machineActionsViewFrom(catalogue operator.MachineActionCatalogue) *machineActionsView {
-	if len(catalogue.Actions) == 0 {
+// Form is the catalogue entry that permits rendering this kind's controls.
+func (v *machineActionsView) Form(kind operator.MachineActionKind) *machineActionRow {
+	if row := v.Row(kind); row != nil && row.Available {
+		return row
+	}
+	return nil
+}
+
+func (a accessView) machineActionGrant() operator.MachineActionGrant {
+	return operator.MachineActionGrant{Operate: a.CanOperate, Admin: a.CanAdmin}
+}
+
+func machineActionsViewFrom(catalogue operator.MachineActionCatalogue, grant operator.MachineActionGrant) *machineActionsView {
+	if !operator.MachineActionsReachable(grant) {
 		return nil
 	}
 	view := &machineActionsView{Catalogue: catalogue, Rows: make([]machineActionRow, 0, len(catalogue.Actions))}
@@ -160,7 +167,7 @@ func machineActionRowFrom(action operator.MachineAction) machineActionRow {
 	row := machineActionRow{
 		MachineAction: action, Anchor: machineActionAnchors[action.Kind],
 		LabelText:  localized(machineActionTextIDs[action.Kind].label),
-		EffectText: machineActionEffectText(action),
+		EffectText: localized(machineActionTextIDs[action.Kind].effect),
 	}
 	if !action.Available {
 		ids := machineActionBlockerTextIDs[action.Blocker]

@@ -4294,6 +4294,7 @@ var messages = map[string]message{
 	"machine.actions.effect":    {"What it does", "做了會怎樣"},
 	"machine.actions.available": {"Available", "可用"},
 	"machine.actions.blocked":   {"Blocked", "被擋"},
+	"machine.actions.empty":     {"No actions available.", "沒有可用的動作。"},
 	"machine.actions.summary":   {"Available now: %d. Blocked: %d. Availability follows the device; refresh the page for the latest.", "現在可用 %d 項，被擋 %d 項。狀態會隨機器改變，重新整理就是最新的。"},
 
 	// Action names and effects stand in for the operator catalogue's
