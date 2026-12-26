@@ -324,6 +324,11 @@ jobs:
             tar --no-same-owner -xf acceptance-hub/acceptance-hub.tar -C "$dir"
           done
 
+      - name: Windows process containment
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: go test -count=1 -v ./internal/processenv
+
       - name: Windows probe tests
         if: matrix.os == 'windows'
         shell: pwsh
