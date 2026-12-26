@@ -19,7 +19,7 @@ func pageContent(body string) string {
 	if i := strings.Index(body, `class="page-heading"`); i >= 0 {
 		body = body[i:]
 	}
-	return body
+	return withoutReasonScript(body)
 }
 
 // ringFleet enrolls one machine in each ring and one in none, pauses Stable,

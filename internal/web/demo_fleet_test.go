@@ -25,6 +25,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/report"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -143,7 +144,39 @@ func newDemoFleet(t *testing.T) *demoFleet {
 		f.enroll(device)
 	}
 	f.seed()
+	s.SetDailyReport(f.dailyReport, "08:00", true)
 	return f
+}
+
+func (f *demoFleet) dailyReport(now time.Time, window time.Duration) (operator.DailyReportResult, error) {
+	ov, err := f.st.Overview(now)
+	if err != nil {
+		return operator.DailyReportResult{}, err
+	}
+	quiet, err := f.st.QuietDevices(now, ov.Machines)
+	if err != nil {
+		return operator.DailyReportResult{}, err
+	}
+	input := report.Input{
+		Now: now, Since: now.Add(-window), FleetCounts: ov.DenominatorCounts(),
+		Expected: ov.Expected, ReportingKnown: true, Reporting: ov.ReportingCount(),
+	}
+	for _, row := range ov.Machines {
+		if !row.InDenominator() {
+			continue
+		}
+		_, folded := quiet[row.MachineID]
+		m := report.Machine{ID: row.MachineID, DisplayName: row.DisplayName, State: row.State,
+			Reason: row.Reason, Findings: row.Findings, Quiet: folded}
+		if row.StateSince != nil {
+			m.StateSince = *row.StateSince
+		}
+		input.Machines = append(input.Machines, m)
+	}
+	return operator.DailyReportResult{
+		SchemaVersion: operator.DailyReportSchemaVersion, EvaluatedAt: now,
+		Since: input.Since, WindowSeconds: int64(window / time.Second), Body: report.Render(input),
+	}, nil
 }
 
 // signInAdmins creates the first admin as Hub setup does, adds the second
@@ -858,6 +891,7 @@ func (f *demoFleet) pages() []demoPage {
 		{"install", "/reports/install", true},
 		{"update-report", "/reports/updates", true},
 		{"changes", "/reports/changes", true},
+		{"daily-report", dailyReportPath, false},
 		{"audit", "/audit", true},
 	}
 	summary, err := f.s.operator.ErrorSummary(f.t.Context(), operator.ErrorReportRequest{})
@@ -1015,6 +1049,19 @@ func TestDemoSiteAttention(t *testing.T) {
 	for suffix, title := range map[string]string{"": "Attention", ".zh-Hant": "待處理事項"} {
 		if !strings.Contains(panel, ">"+title+"</h3>") || !strings.Contains(links, `href="demo/attention`+suffix+`.html"`) {
 			t.Errorf("missing %s panel or demo link after inventory and dashboard", title)
+		}
+	}
+}
+
+func TestDemoDailyReportSchedule(t *testing.T) {
+	f := newDemoFleet(t)
+	if !slices.ContainsFunc(f.pages(), func(p demoPage) bool { return p.Route == dailyReportPath }) {
+		t.Error("demo does not export the daily report")
+	}
+	for _, lang := range demoLanguages {
+		body := f.page(dailyReportPath, lang.tag)
+		if !strings.Contains(body, catalogText(t, lang.tag, "daily_report.send_at", "08:00")) || !strings.Contains(body, `<pre class="copy wrap">`) {
+			t.Errorf("%s demo missing report or send time", lang.tag)
 		}
 	}
 }

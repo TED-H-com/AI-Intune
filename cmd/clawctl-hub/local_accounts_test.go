@@ -605,6 +605,51 @@ func TestRegenerateRecoveryCodesCommand(t *testing.T) {
 
 // The setup page states the password rule in characters a person counts, and
 // a refused setup repeats it the same way.
+func TestSetupFieldRules(t *testing.T) {
+	const usernameRule = "3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
+	const combined = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
+	const passwordPrompt = "Choose a password of at least 12 characters and at most 256 bytes."
+	t.Run("hints", func(t *testing.T) {
+		h, _ := localAccountHandler(t)
+		w := accountRequest(h, "GET", "/setup", "", nil)
+		for _, want := range []string{
+			`aria-describedby="username-help"></label><p id="username-help">Use ` + usernameRule,
+			`aria-describedby="password-help"></label><p id="password-help">Use at least 12 characters. A password can be up to 256 bytes`,
+		} {
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+				t.Errorf("setup missing %q", want)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name, username, password, want string
+	}{
+		{"username", "sample host", usersPassword, "Choose a username of " + usernameRule},
+		{"short password", "sample-admin", "short", passwordPrompt},
+		{"long password", "sample-admin", strings.Repeat("界", 86), passwordPrompt},
+		{"wrong setup code", "ab", "short", combined},
+		{"other failure", "sample-admin", usersPassword, combined},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, st := localAccountHandler(t)
+			code := os.Getenv("CLAWCTL_SETUP_CODE")
+			switch tc.name {
+			case "wrong setup code":
+				code = ""
+			case "other failure":
+				if _, err := st.DB().Exec("CREATE TRIGGER refuse_admin BEFORE INSERT ON hub_accounts BEGIN SELECT RAISE(ABORT, 'admin refused'); END"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fields := url.Values{"username": {tc.username}, "password": {tc.password}, "setup_code": {code}}
+			w := accountRequest(h, "POST", "/setup", fields.Encode(), nil)
+			if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `<p role="alert">`+tc.want+"</p>") {
+				t.Errorf("HTTP %d, expected setup alert %q", w.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestSetupStatesThePasswordRuleInCharacters(t *testing.T) {
 	h, _ := localAccountHandler(t)
 	w := accountRequest(h, "GET", "/setup", "", nil)

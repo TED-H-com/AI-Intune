@@ -132,7 +132,7 @@ func TestHistoryReasonKeepsEvidenceAndAttention(t *testing.T) {
 	for _, tt := range []struct{ stored, en, zh, summary string }{
 		{"sample 的產出物 out 已經 3 天沒更新（期望 1.5 小時 內）—— a：b —— c（d）、e",
 			"sample artifact out stopped being updated (expected within 1.5 hours) — a：b —— c（d）、e",
-			"sample 的產出物 out 停止更新（期望 1.5 小時 內更新）—— a：b —— c（d）、e", "attention.judge"},
+			"sample 的產出物 out 停止更新（期望 1.5 小時 內更新）—— a：b —— c（d）、e", "attention.artifact_stale"},
 		{"Agent 在線，但狀態資料已經 3 分鐘沒更新",
 			"The agent stayed online, but its state data stopped updating", "Agent 仍在線，但狀態資料停止更新", "attention.observation_stale"},
 		{"已經 1.5 小時沒有任何任務跑完（process 還在）",

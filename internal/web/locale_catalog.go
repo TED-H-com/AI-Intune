@@ -119,10 +119,18 @@ func (locale navigationLocale) renderArgs(args []any) ([]any, error) {
 	return rendered, nil
 }
 
+// Both translations are compiled into the same CSP-hashed reason script.
+const (
+	reasonLimitEnglish = "Shorten the reason to %d characters."
+	reasonLimitChinese = "請將理由縮短到 %d 個字元以內。"
+)
+
 // messages is the catalog templates read through navigationLocaleView.T.
 // Keys are stable IDs grouped by page; TestMessageCatalog keeps every key
 // complete in both locales and referenced.
 var messages = map[string]message{
+	reasonLimitID: {reasonLimitEnglish, reasonLimitChinese},
+
 	// Schedules and offline alerts: schedules.html, schedule_detail.html,
 	// schedule_form.html, schedule_preview.html, check_schedules.html,
 	// offline_alerts.html and their refusals.
@@ -1380,6 +1388,7 @@ var messages = map[string]message{
 	"jobs.query.resource_id":                      {"A resource ID filter needs a resource kind.", "工作單 resource_id 必須搭配 resource_kind。"},
 	"jobs.query.cursor":                           {"This agent activity link is not valid. Choose the filters again.", "代理程式活動查詢無效，請重新選擇篩選條件"},
 	"jobs.detail.title":                           {"Agent activity %s", "代理程式活動 %s"},
+	"jobs.detail.pickup":                          {"Not started. The device picks it up the next time it asks the Hub for work.", "尚未開始。裝置下次向 Hub 詢問工作時會領取。"},
 	"jobs.detail.heading":                         {"Job", "工作單"},
 	"jobs.detail.revision":                        {"Revision %d", "修訂 %d"},
 	"jobs.detail.desired":                         {"Desired state", "期望狀態"},
@@ -1601,8 +1610,10 @@ var messages = map[string]message{
 	"judge.events_undeclared":                {"%s undeclared events: %s", "%s 的未宣告事件：%s"},
 	"judge.events_undeclared_more":           {", plus %d more kinds not listed", "，另外還有 %d 種沒列出來"},
 	"judge.events_unreadable":                {"%s event stream %s cannot be read: %s", "%s 的事件流 %s 讀不到：%s"},
-	"judge.identity_conflict":                {"Identity conflict: more than one device uses the same device ID; both rows are kept", "身分衝突：同一個裝置 ID 被一台以上的機器使用，兩列都保留"},
-	"judge.identity_shared":                  {"More than one device uses the same identity", "多台機器使用同一個身分"},
+	"judge.identity_conflict":                {"Identity conflict: this device reports more than one machine identity", "身分衝突：這台裝置回報了一個以上的機器身分"},
+	"judge.history_identity_conflict":        {"Identity conflict: more than one device uses the same device ID; both rows are kept", "身分衝突：同一個裝置 ID 被一台以上的機器使用，兩列都保留"},
+	"judge.identity_shared":                  {"This device reports more than one machine identity", "這台裝置回報了一個以上的機器身分"},
+	"judge.history_identity_shared":          {"More than one device uses the same identity", "多台機器使用同一個身分"},
 	"judge.linger_off":                       {"linger is off: logging out stops the systemd --user unit", "未啟用 linger：使用者登出時 systemd --user 單元會被停掉"},
 	"judge.machine_reboots":                  {"This device rebooted %d times in an hour", "這台機器一小時內重開機 %d 次"},
 	"judge.never_checked_in":                 {"On the roster but has never checked in", "在名冊上但從來沒有成功報到過"},
@@ -2437,6 +2448,7 @@ var messages = map[string]message{
 	"reports.daily.link":                     {"Preview the daily report", "預覽每日報告"},
 	"daily_report.heading":                   {"Daily report", "每日報告"},
 	"daily_report.summary":                   {"The text the Hub sends to its notification channels each morning, built now from the same data. Previewing sends nothing.", "Hub 每天早上推到通知管道的那段文字，用同一份資料現在算一次。預覽不會送出任何東西。"},
+	"daily_report.no_notifier":               {"This Hub has no notification destination, so the daily report is not sent. Set CLAWCTL_NOTIFY_ENV or CLAWCTL_NOTIFY_CMD and restart the Hub.", "這個 Hub 沒有通知目的地，所以每日報告不會送出。請設定 CLAWCTL_NOTIFY_ENV 或 CLAWCTL_NOTIFY_CMD，再重新啟動 Hub。"},
 	"daily_report.send_at":                   {"The Hub sends it every day at %s, Hub time, and it covers the time since the last report that went out.", "Hub 每天在 Hub 當地時間 %s 送出，內容涵蓋上一份送出之後到那一刻。"},
 	"daily_report.period":                    {"Period", "報告期間"},
 	"daily_report.period.day":                {"Last day", "最近 1 天"},
@@ -2480,9 +2492,9 @@ var messages = map[string]message{
 	"reports.range.chosen":                   {"You choose the range.", "範圍由你指定。"},
 	"reports.range.days":                     {"%s by default, up to %s.", "預設 %s，最多 %s。"},
 	"reports.horizon.unbounded":              {"Complete since the Hub's first day.", "從 Hub 的第一天起都還在。"},
-	"reports.horizon.retention":              {"Covers %s; retention has removed older rows.", "看得到 %s，再往前的已經被保留期清掉了。"},
+	"reports.horizon.retention":              {"Covers up to the last %s.", "最多涵蓋最近 %s。"},
 	"reports.horizon.per_category":           {"Differs by data category; the report states each one.", "每一類資料各自不同，這份報告會逐類講。"},
-	"reports.horizon.newest_kept":            {"Reads each device's newest row, which retention always keeps; older versions have been removed.", "讀的是每一台最新的那一筆，保留期永遠留著那一筆；再往前的版號已經被清掉了。"},
+	"reports.horizon.newest_kept":            {"Reads each device's newest row. Retention always keeps that row.", "讀的是每一台最新的那一筆；保留期永遠留著那一筆。"},
 	"reports.export.range":                   {"Exports everything in the range.", "匯出的就是這個範圍裡的全部。"},
 	"reports.export.range_machine":           {"Exports everything in the range, for that device only.", "匯出的就是這個範圍裡的全部，只含那一台。"},
 	"reports.export.instant":                 {"Exports everything the Hub holds now.", "匯出的就是現在手上的全部。"},
@@ -2853,6 +2865,7 @@ var messages = map[string]message{
 	// Pending ticket revocation preview: revoke_token_preview.html.
 	"revoke.heading":                {"Confirm revoking the pending enrollment ticket for %s", "確認撤銷 %s 的待兌換註冊票證"},
 	"revoke.before_revoking":        {"Preview before revoking.", "撤銷前預覽。"},
+	"revoke.effect_expired":         {"This ticket has already expired. Revoking removes it; the device stays on the roster.", "這張票已經過期。撤銷會移除它；裝置仍留在名冊上。"},
 	"revoke.effect":                 {"The pending enrollment ticket stops working. The registry and agent credentials stay unchanged.", "待兌換的註冊票證將失效；名冊與代理程式憑證不變。"},
 	"revoke.impact":                 {"Impact to confirm", "待確認的精確影響"},
 	"revoke.device":                 {"Device", "機器"},
@@ -3187,6 +3200,19 @@ var messages = map[string]message{
 	"attention.provider_request_failed":     {"Provider request failed", "提供者請求失敗"},
 	"attention.memory":                      {"Ran out of memory recently", "近期記憶體不足"},
 	"attention.disk":                        {"Disk space low", "磁碟空間不足"},
+	"attention.artifact_missing":            {"Expected output is missing", "預期的產出物不存在"},
+	"attention.artifact_stale":              {"Expected output is out of date", "預期的產出物沒有更新"},
+	"attention.artifact_unreadable":         {"Expected output cannot be read", "無法讀取預期的產出物"},
+	"attention.artifact_no_time":            {"Expected output has no readable time", "讀不到預期產出物的時間"},
+	"attention.artifact_ahead":              {"Expected output is dated in the future", "預期產出物的時間在未來"},
+	"attention.artifact_unmeasured":         {"Expected output not measured so far", "預期的產出物還沒有量測"},
+	"attention.events_reported":             {"Workload reported a failure event", "工作負載回報了失敗事件"},
+	"attention.events_unreadable":           {"Event stream cannot be read", "事件流無法讀取"},
+	"attention.events_quiet":                {"No declared failure events reported", "沒有回報已宣告的失敗事件"},
+	"attention.events_undeclared":           {"Undeclared events reported", "回報了未宣告的事件"},
+	"attention.events_malformed":            {"Event stream has unreadable lines", "事件流有無法解析的行"},
+	"attention.declared_workload":           {"Workload needs attention", "工作負載需要注意"},
+	"attention.declared_workload_advisory":  {"Workload advisory", "工作負載有提醒"},
 	"attention.workload":                    {"OpenClaw needs attention", "OpenClaw 需要注意"},
 	"attention.workload_advisory":           {"OpenClaw advisory", "OpenClaw 有提醒"},
 	"attention.agent":                       {"Agent needs attention", "代理程式需要注意"},
@@ -3992,12 +4018,12 @@ var messages = map[string]message{
 	"dashboard.headline.unreachable":    {"%d unreachable", "%d 台失聯"},
 	"dashboard.headline.never_reported": {"%d never reported", "%d 台從未報到"},
 	"dashboard.headline.conflict_one": {
-		"%s has an identity conflict: more than one device uses its device ID, so you cannot tell which device sent its reports.",
-		"其中 %s 的身分對不上 —— 同一個裝置 ID 被一台以上的機器使用，所以你不知道那些回報來自哪一台。",
+		"%s has an identity conflict: its reports carry more than one machine identity, so you cannot tell which machine sent them.",
+		"其中 %s 有身分衝突 —— 它的回報帶著一個以上的機器身分，所以你不知道那些回報來自哪一台機器。",
 	},
 	"dashboard.headline.conflict_many": {
-		"Devices with an identity conflict: %d. More than one device uses each of their device IDs, so you cannot tell which device sent their reports.",
-		"其中 %d 台的身分對不上 —— 同一個裝置 ID 被一台以上的機器使用，所以你不知道那些回報來自哪一台。",
+		"Devices with an identity conflict: %d. The reports of each carry more than one machine identity, so you cannot tell which machine sent them.",
+		"其中 %d 台有身分衝突 —— 每一台的回報都帶著一個以上的機器身分，所以你不知道那些回報來自哪一台機器。",
 	},
 	"dashboard.headline.worst":           {"Check %s first: %s", "最該看的是 %s：%s"},
 	"dashboard.headline.degraded":        {"Devices that need attention: %d. Start with %s: %s", "%d 台降級，先看 %s：%s"},
@@ -4008,7 +4034,7 @@ var messages = map[string]message{
 	"dashboard.reason.online":            {"Last check-in %s", "最後回報：%s"},
 	"dashboard.reason.unreachable":       {"Unreachable; last check-in %s", "失聯；最後回報：%s"},
 	"dashboard.reason.never_reported":    {"Never checked in. It counts toward the device total.", "從未報到；已納入管理分母"},
-	"dashboard.reason.identity_conflict": {"More than one device uses this device ID.", "同一個裝置 ID 被一台以上的機器使用"},
+	"dashboard.reason.identity_conflict": {"This device reports more than one machine identity.", "這台裝置回報了一個以上的機器身分"},
 
 	"dashboard.deployments.label":    {"Deployment summary", "部署摘要"},
 	"dashboard.deployments.heading":  {"Deployments", "部署"},
@@ -4242,7 +4268,7 @@ var messages = map[string]message{
 	"machine.identity.invalid_choice":  {"Choose a listed identity for this device.", "請從這台裝置的身分清單中選擇一個身分。"},
 	"machine.identity.submit":          {"Accept %s", "接受 %s"},
 	"machine.identity.heading":         {"Identity", "身分"},
-	"machine.identity.shared":          {"%d machine IDs use this identity.", "這個身分由 %d 個 machine-id 使用。"},
+	"machine.identity.shared":          {"This device reports %d machine identities.", "這台裝置回報了 %d 個機器身分。"},
 	"machine.identity.machine_id":      {"machine-id", "machine-id"},
 	"machine.identity.first_seen":      {"First seen", "第一次看到"},
 	"machine.identity.last_seen":       {"Last seen", "最後看到"},
@@ -4965,7 +4991,7 @@ var messages = map[string]message{
 	"maintenance.restore.overdue":             {"Over 90 days ago", "已超過 90 天"},
 	"maintenance.restore.recent":              {"Completed within 90 days", "90 天內已完成"},
 	"maintenance.restore.last_completed":      {"Last completed %s, %d days ago.", "上次完成於 %s，距今 %d 天。"},
-	"maintenance.restore.method":              {"A drill pins the latest backup's file identity and SHA-256, opens the database from a private temporary copy and checks the device registry. The live database and the original backup are never changed.", "演練會固定最新備份的檔案身分與 SHA-256，在私有暫存副本上開啟資料庫並核對機器名冊；正式資料庫與備份原檔都不會被修改。"},
+	"maintenance.restore.method":              {"A drill restores the latest backup into a temporary copy and checks that the device registry opens. The live database and the backup file are not changed.", "演練會把最新備份還原到暫存副本，並確認機器名冊可以開啟；正式資料庫與備份檔都不會變更。"},
 	"maintenance.restore.active":              {"Running", "正在執行"},
 	"maintenance.restore.active.detail":       {"A restore drill is queued or verifying. See the current operation below.", "已有還原演練排隊或驗證中。請在下方查看目前作業。"},
 	"maintenance.restore.reason":              {"Drill reason", "演練理由"},
@@ -5081,7 +5107,7 @@ var messages = map[string]message{
 	"maintenance.drill.failure.verification":             {"The backup copy did not pass the restore check.", "備份副本未通過還原驗證"},
 	"maintenance.drill.failure.other":                    {"See the failure code below.", "請參考下方的失敗代碼。"},
 	"maintenance.drill.preview_failed":                   {"Restore drill preview not created", "未建立演練預覽"},
-	"maintenance.drill.no_readable_backup":               {"The Hub cannot read a backup to verify right now.", "目前無法讀取可驗證的備份。"},
+	"maintenance.drill.no_readable_backup":               {"No readable backup. The Hub reads the newest clawctl-*.sqlite file in the backups directory next to its database.", "沒有可讀取的備份。Hub 會讀取資料庫旁 backups 目錄裡最新的 clawctl-*.sqlite 檔。"},
 	"maintenance.drill.failed":                           {"Restore drill not created", "未建立還原演練"},
 	"maintenance.drill.unavailable":                      {"Restore drills are not available on this Hub right now.", "還原演練目前無法使用。"},
 	"maintenance.prune.preview_failed":                   {"Cleanup preview not created", "未建立清理預覽"},

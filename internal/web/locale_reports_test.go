@@ -386,3 +386,18 @@ func TestSoftwareAndProfileHeadlinesFollowTheOperatorClauseByClause(t *testing.T
 		assertOperatorSentence(t, "profile headline "+report.Headline, profileReportHeadline(report), report.Headline)
 	}
 }
+
+func TestNewHubReportHorizons(t *testing.T) {
+	s, _ := newServer(t)
+	for lang, wants := range map[string][]string{
+		"en":      {"Covers up to the last 30 days.", "Reads each device's newest row. Retention always keeps that row."},
+		"zh-Hant": {"最多涵蓋最近 30 天。", "讀的是每一台最新的那一筆；保留期永遠留著那一筆。"},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/reports", lang))
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s reports missing %q", lang, want)
+			}
+		}
+	}
+}

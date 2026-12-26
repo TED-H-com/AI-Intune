@@ -36,8 +36,9 @@ var legacyTemplates = map[phrase.Code]string{
 	sayEventsUndeclaredMore: "，另外還有 %d 種沒列出來",
 	sayEventsMalformed:      "%s 的事件流有 %d 行無法解析",
 
-	sayIdentityShared:    "多台機器使用同一個身分",
-	sayIdentityConflict:  "身分衝突：同一個 machine_id 被一台以上的機器使用，兩列都保留",
+	historyIdentityShared:   "多台機器使用同一個身分",
+	historyIdentityConflict: "身分衝突：同一個 machine_id 被一台以上的機器使用，兩列都保留",
+
 	sayNeverCheckedIn:    "在名冊上但從來沒有成功 check-in 過",
 	sayNeverReported:     "從未報到；已納入管理分母",
 	sayUnreachable:       "失聯 %v（最後一次回報 %s）",

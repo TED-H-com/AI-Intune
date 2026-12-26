@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 func TestIdentityAcceptanceWeb(t *testing.T) {
@@ -69,7 +71,7 @@ func TestIdentityAcceptanceWeb(t *testing.T) {
 	}
 	properties := base + "?section=properties"
 	page := getInLanguage(t, s, properties, "en")
-	if strings.Contains(page, "machine IDs use this identity") || !strings.Contains(page, "Set aside") || !strings.Contains(page, "Accepted") || strings.Contains(get(t, s, actions), "/identity-preview") {
+	if strings.Contains(page, "machine IDs use this identity") || strings.Contains(page, "machine identities.") || !strings.Contains(page, "Set aside") || !strings.Contains(page, "Accepted") || strings.Contains(get(t, s, actions), "/identity-preview") {
 		t.Fatal("resolved identity display incorrect")
 	}
 	for language, label := range map[string]string{"en": "Accept device identity", "zh-Hant": "接受裝置身分"} {
@@ -87,7 +89,60 @@ func TestIdentityAcceptanceWeb(t *testing.T) {
 	if err := st.RecordObservation(id, b, now); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(getInLanguage(t, s, properties, "en"), "2 machine IDs use this identity.") {
+	if !strings.Contains(getInLanguage(t, s, properties, "en"), "This device reports 2 machine identities.") {
 		t.Fatal("banner must count only active identities")
+	}
+}
+
+func TestIdentityConflictCopy(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	conflictObservation(t, st, id)
+	for _, tc := range []struct{ lang, reason, finding, count, fallback string }{
+		{"en", "Identity conflict: this device reports more than one machine identity", "This device reports more than one machine identity", "This device reports 2 machine identities.", "This device reports more than one machine identity."},
+		{"zh-Hant", "身分衝突：這台裝置回報了一個以上的機器身分", "這台裝置回報了一個以上的機器身分", "這台裝置回報了 2 個機器身分。", "這台裝置回報了一個以上的機器身分"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+id, tc.lang)
+		for _, want := range []string{tc.reason, tc.finding, tc.count} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s device missing %q", tc.lang, want)
+			}
+		}
+		if got := mustText(t, navigationLocale(tc.lang), "dashboard.reason.identity_conflict"); got != tc.fallback {
+			t.Errorf("%s conflict fallback = %q", tc.lang, got)
+		}
+	}
+}
+
+func TestIdentityHistory(t *testing.T) {
+	const (
+		oldReason    = "Identity conflict: more than one device uses the same device ID; both rows are kept"
+		oldReasonZH  = "身分衝突：同一個裝置 ID 被一台以上的機器使用，兩列都保留"
+		oldFinding   = "More than one device uses the same identity"
+		oldFindingZH = "多台機器使用同一個身分"
+	)
+	live := state.Derive(state.Facts{Conflict: true})
+	for _, tc := range []struct{ stored, en, zh string }{
+		{live.Reason, "Identity conflict: this device reports more than one machine identity", "身分衝突：這台裝置回報了一個以上的機器身分"},
+		{live.Findings[0].Message, "This device reports more than one machine identity", "這台裝置回報了一個以上的機器身分"},
+		{oldReason, oldReason, oldReasonZH},
+		{"身分衝突：同一個 machine_id 被一台以上的機器使用，兩列都保留", oldReason, oldReasonZH},
+		{oldFinding, oldFinding, oldFindingZH},
+		{oldFindingZH, oldFinding, oldFindingZH},
+	} {
+		t.Run(tc.stored, func(t *testing.T) {
+			s, st := newServer(t)
+			id := onlineMachine(t, st, "sample-host-1")
+			if err := st.RecordStateTransition(id, state.IdentityConflict, tc.stored, time.Now().UTC().Add(-time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
+				for _, suffix := range []string{"", "/timeline"} {
+					if !strings.Contains(getInLanguage(t, s, "/machines/"+id+suffix, lang), want) {
+						t.Errorf("%s device%s missing %q", lang, suffix, want)
+					}
+				}
+			}
+		})
 	}
 }

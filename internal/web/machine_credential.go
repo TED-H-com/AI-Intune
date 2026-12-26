@@ -100,7 +100,9 @@ func (s *Server) agentCredentialRoutes(mux *http.ServeMux) []string {
 	return patterns
 }
 
-func agentCredentialBack(id string) string { return "/machines/" + id + "#action-credential" }
+func agentCredentialBack(id string) string {
+	return "/machines/" + id + "?section=actions#action-credential"
+}
 
 func (s *Server) previewAgentCredential(revoke bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +172,6 @@ func (s *Server) applyAgentCredential(revoke bool) http.HandlerFunc {
 			s.renderOperatorRefusal(w, r, err, step, id, agentCredentialBack(id), failed)
 			return
 		}
-		http.Redirect(w, r, "/machines/"+id+"?section=actions#action-credential", http.StatusSeeOther)
+		http.Redirect(w, r, agentCredentialBack(id), http.StatusSeeOther)
 	}
 }

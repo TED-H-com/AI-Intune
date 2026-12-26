@@ -616,8 +616,10 @@ prefixes and long diverse key-like runs. Do not include any credential in reason
 Errors identify the failed rule, for example `reason is empty`,
 `reason is 612 characters; maximum is 500`, or
 `reason contains what looks like a credential (bearer token); remove it`.
-The UI displays the server error and a live `max 500 characters` counter;
-reason text survives retries and MFA step-up. Keep fleet-specific configuration and
+The live counter shows the character count and the field’s limit, such as
+`12/200` for an Attention decision or `12/500` for other audit reasons.
+Reason text survives retries and MFA step-up.
+Keep fleet-specific configuration and
 operational values out of this public repository.
 
 ### Editing service-token routes

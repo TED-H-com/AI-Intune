@@ -41,6 +41,10 @@ type RestoreDrillApplyRequest struct {
 	Actor          Actor
 }
 
+func (s *Service) HasRestoreDrillBackup() bool {
+	return s != nil && s.restoreDrill != nil && s.restoreDrill.HasBackup()
+}
+
 func (s *Service) PreviewRestoreDrill(ctx context.Context, now time.Time) (RestoreDrillPreview, error) {
 	if s == nil || s.restoreDrill == nil || ctx == nil {
 		return RestoreDrillPreview{}, ErrRestoreDrillUnavailable

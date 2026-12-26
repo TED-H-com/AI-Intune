@@ -40,6 +40,8 @@
   <p>{{$t.T "maintenance.restore.method"}}</p>
   {{if $m.RestoreActive}}
     <p><span class="st blue">{{$t.T "maintenance.restore.active"}}</span> — {{$t.T "maintenance.restore.active.detail"}}</p>
+  {{else if not $m.HasBackup}}
+    <p class="empty">{{$t.T "maintenance.drill.no_readable_backup"}}</p>
   {{else if .Access.CanAdmin}}
     <form method="post" action="/tenant/maintenance/restore-drill-preview" class="action-form">
       <label><span class="field-label">{{$t.T "maintenance.restore.reason"}}</span><input name="reason" required maxlength="500" autocomplete="off" placeholder="{{$t.T "maintenance.restore.reason_example"}}"></label>

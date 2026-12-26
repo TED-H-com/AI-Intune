@@ -173,11 +173,11 @@ func ReportHorizonSentence(value ReportHorizon) string {
 	case ReportHorizonUnbounded:
 		return "Complete since the Hub's first day."
 	case ReportHorizonRetention:
-		return fmt.Sprintf("Covers %s; retention has removed older rows.", reportCount(value.Days, "day"))
+		return fmt.Sprintf("Covers up to the last %s.", reportCount(value.Days, "day"))
 	case ReportHorizonPerCategory:
 		return "Differs by data category; the report states each one."
 	case ReportHorizonNewestKept:
-		return "Reads each device's newest row, which retention always keeps; older versions have been removed."
+		return "Reads each device's newest row. Retention always keeps that row."
 	default:
 		return ""
 	}

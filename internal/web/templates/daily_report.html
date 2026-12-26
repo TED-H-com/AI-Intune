@@ -4,8 +4,12 @@
 <div class="page-heading">
   <div>
     <h1>{{$t.T "daily_report.heading"}}</h1>
-    <p>{{$t.T "daily_report.summary"}}</p>
-    {{if $p.SendAt}}<p class="small">{{$t.T "daily_report.send_at" $p.SendAt}}</p>{{end}}
+    {{if $p.HasNotifier}}
+      <p>{{$t.T "daily_report.summary"}}</p>
+      {{if $p.SendAt}}<p class="small">{{$t.T "daily_report.send_at" $p.SendAt}}</p>{{end}}
+    {{else}}
+      <p class="small">{{$t.T "daily_report.no_notifier"}}</p>
+    {{end}}
   </div>
 </div>
 
@@ -25,7 +29,7 @@
 {{if $p.Available}}
   <p class="small">{{$t.T "daily_report.covers" ($p.Result.Since.Local.Format "2006-01-02 15:04") ($p.Result.EvaluatedAt.Local.Format "2006-01-02 15:04")}}</p>
   <pre class="copy wrap">{{$p.Result.Body}}</pre>
-  <p class="small dim">{{$t.T "daily_report.as_written"}}</p>
+  {{if $p.HasNotifier}}<p class="small dim">{{$t.T "daily_report.as_written"}}</p>{{end}}
 {{else}}
   <p>{{$t.T "daily_report.unavailable"}}</p>
 {{end}}

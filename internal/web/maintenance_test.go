@@ -197,6 +197,9 @@ func webDigest(value string) string {
 
 func TestMaintenanceShowsCurrentPolicyAndUsesExactAdminCapability(t *testing.T) {
 	s, _ := newServer(t)
+	dir := t.TempDir()
+	maintenanceRestoreDrillBackup(t, dir)
+	s.operator.ConfigureRestoreDrill(restoredrill.Runner{BackupsDir: dir})
 	names, err := operatorauth.NamesForPrefix("example.com/cap/clawctl")
 	if err != nil {
 		t.Fatal(err)
@@ -420,6 +423,42 @@ func TestMaintenanceMalformedApplyIsAuditedWithoutReceipt(t *testing.T) {
 				entry.RequestDigest != "" || entry.Reason != "" || entry.SourceKind != operator.SourceKindWeb ||
 				entry.AuthSubject != "tailscale-user:42" {
 				t.Fatalf("transport audit shape=%+v", entry)
+			}
+		})
+	}
+}
+
+func TestRestorePanelBackupAvailability(t *testing.T) {
+	for _, tc := range []struct{ lang, unavailable, method string }{
+		{"en", "No readable backup. The Hub reads the newest clawctl-*.sqlite file in the backups directory next to its database.", "A drill restores the latest backup into a temporary copy and checks that the device registry opens. The live database and the backup file are not changed."},
+		{"zh-Hant", "沒有可讀取的備份。Hub 會讀取資料庫旁 backups 目錄裡最新的 clawctl-*.sqlite 檔。", "演練會把最新備份還原到暫存副本，並確認機器名冊可以開啟；正式資料庫與備份檔都不會變更。"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			s, _ := newServer(t)
+			dir := filepath.Join(t.TempDir(), "backups")
+			s.operator.ConfigureRestoreDrill(restoredrill.Runner{BackupsDir: dir})
+			const page = "/tenant/maintenance"
+			const preview = page + "/restore-drill-preview"
+			body := getInLanguage(t, s, page, tc.lang)
+			_, panel, found := strings.Cut(body, "<h2>"+catalogText(t, tc.lang, "maintenance.restore.heading")+"</h2>")
+			panel, _, _ = strings.Cut(panel, catalogText(t, tc.lang, "maintenance.restore.recent_heading"))
+			if !found || !strings.Contains(panel, tc.unavailable) || strings.Contains(panel, preview) || strings.Contains(panel, `name="reason"`) {
+				t.Error("restore panel must show the backup location without a reason field or preview")
+			}
+			if !strings.Contains(panel, tc.method) {
+				t.Error("restore panel missing the verification and its effect on both files")
+			}
+			maintenanceRestoreDrillBackup(t, dir)
+			body = getInLanguage(t, s, page, tc.lang)
+			if !strings.Contains(body, preview) || strings.Contains(body, tc.unavailable) {
+				t.Error("restore preview unavailable with a backup")
+			}
+			if err := os.Rename(dir, dir+"-moved"); err != nil {
+				t.Fatal(err)
+			}
+			refusal := postFormInLanguage(t, s, preview, url.Values{"reason": {"Verify backup"}}, tc.lang)
+			if refusal.Code != http.StatusServiceUnavailable || !strings.Contains(refusal.Body.String(), tc.unavailable) {
+				t.Errorf("missing backup at preview: status %d or location incorrect", refusal.Code)
 			}
 		})
 	}

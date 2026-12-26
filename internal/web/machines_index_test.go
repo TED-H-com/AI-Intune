@@ -555,3 +555,40 @@ func TestNeverReportedDeviceSaysWhetherItEnrolled(t *testing.T) {
 		}
 	}
 }
+
+func TestMachineIndexEmptyStates(t *testing.T) {
+	for _, tc := range []struct {
+		name, query         string
+		retired, emptyFleet bool
+	}{
+		{"empty", "", false, true},
+		{"filtered", "?state=Online", false, false},
+		{"retired view", "?lifecycle=retired", false, false},
+		{"only retired", "", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, st := newServer(t)
+			if tc.retired {
+				id := onlineMachine(t, st, "sample-host-1")
+				if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, lang := range []string{"en", "zh-Hant"} {
+				body := getInLanguage(t, s, "/machines"+tc.query, lang)
+				rows := machineIndexRowsHTML(t, body)
+				want, other := "devices.empty", "dashboard.headline.empty"
+				if tc.emptyFleet {
+					want, other = other, want
+				}
+				text := catalogText(t, lang, want)
+				if strings.Count(body, text) != 1 || !strings.Contains(rows, text) || strings.Contains(body, catalogText(t, lang, other)) {
+					t.Errorf("%s expected only %q in the device list", lang, text)
+				}
+				if strings.Contains(rows, `href="/machines/enrollment"`) != tc.emptyFleet {
+					t.Errorf("%s enrollment link does not match the empty fleet state", lang)
+				}
+			}
+		})
+	}
+}

@@ -30,7 +30,7 @@ func TestTheMachinePageShowsTheAgentCredentialInBothLanguages(t *testing.T) {
 			t.Fatalf("English panel lacks %q:\n%s", want, english)
 		}
 	}
-	if hasHan(stripTags(english)) {
+	if hasHan(stripTags(withoutReasonScript(english))) {
 		t.Fatalf("English panel has Chinese text:\n%s", english)
 	}
 	chinese := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, "zh-Hant"))
@@ -229,5 +229,24 @@ func TestMonitorOnlyCredentialPanelOffersRevokeButNotRotate(t *testing.T) {
 	revoked := agentCredentialPanel(getInLanguage(t, s, "/machines/"+id, "en"))
 	if !strings.Contains(revoked, "Credential revoked") || strings.Contains(revoked, "<form") {
 		t.Fatalf("revoked monitor-only panel:\n%s", revoked)
+	}
+}
+
+func TestCredentialActionLinksAndScrolling(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	base := "/machines/" + id
+	const target = "?section=actions#action-credential"
+	refusal := postFormInLanguage(t, s, base+"/credential-rotation-preview", url.Values{}, "en")
+	if refusal.Code != http.StatusBadRequest || !strings.Contains(refusal.Body.String(), `href="`+base+target+`"`) {
+		t.Error("refusal must return to the credential action")
+	}
+	revokeAgentCredential(t, st, id)
+	body := get(t, s, base)
+	if !strings.Contains(body, `href="`+target+`"`) {
+		t.Error("revoked credential banner must select Actions")
+	}
+	if strings.Contains(body, "scroll-behavior:smooth") || strings.Contains(body, "html{scroll-behavior:auto}") {
+		t.Error("device anchor scrolling should use the browser default")
 	}
 }

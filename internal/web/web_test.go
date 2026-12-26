@@ -1395,7 +1395,7 @@ func TestHeadlineIncludesEveryActiveIdentityConflict(t *testing.T) {
 	}
 
 	got := strings.Join(traditionalTexts(t, headline(ov)), "\n")
-	if !strings.Contains(got, "其中 2 台的身分對不上") {
+	if !strings.Contains(got, "其中 2 台有身分衝突") {
 		t.Fatalf("active 身分 conflicts 沒有使用生命週期分母：%q", got)
 	}
 }
@@ -1534,7 +1534,7 @@ func TestConflictedMachineCountsAsReporting(t *testing.T) {
 	if !strings.Contains(body, "1 台正在回報") {
 		t.Errorf("第一句的台數不對，實際輸出：\n%s", firstLines(body, 6))
 	}
-	if !strings.Contains(body, "身分對不上") {
+	if !strings.Contains(body, "有身分衝突") {
 		t.Error("第一屏沒有講出身分衝突 —— 那是最嚴重的狀態，不能只出現在表格裡")
 	}
 	if !strings.Contains(body, "不知道那些回報來自哪一台") {

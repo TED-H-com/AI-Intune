@@ -90,6 +90,8 @@ const (
 	sayOnlineTaskAhead               phrase.Code = "online_task_ahead"
 	sayOnlineTaskAgo                 phrase.Code = "online_task_ago"
 
+	historyIdentityShared         phrase.Code = "history_identity_shared"
+	historyIdentityConflict       phrase.Code = "history_identity_conflict"
 	historyOnline                 phrase.Code = "history_online"
 	historyUnreachable            phrase.Code = "history_unreachable"
 	historyObservationStale       phrase.Code = "history_observation_stale"
@@ -130,8 +132,8 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayEventsUndeclaredMore: ", plus %d more kinds not listed",
 	sayEventsMalformed:      "%s event stream has %d lines that cannot be parsed",
 
-	sayIdentityShared:    "More than one device uses the same identity",
-	sayIdentityConflict:  "Identity conflict: more than one device uses the same device ID; both rows are kept",
+	sayIdentityShared:    "This device reports more than one machine identity",
+	sayIdentityConflict:  "Identity conflict: this device reports more than one machine identity",
 	sayNeverCheckedIn:    "On the roster but has never checked in",
 	sayNeverReported:     "Never checked in; counted in the managed total",
 	sayUnreachable:       "Unreachable for %v (last check-in %s)",
@@ -177,6 +179,8 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayOnlineTaskAhead:               "; the last finished task is dated %v ahead of now",
 	sayOnlineTaskAgo:                 "; the last task finished %v ago",
 
+	historyIdentityShared:         "More than one device uses the same identity",
+	historyIdentityConflict:       "Identity conflict: more than one device uses the same device ID; both rows are kept",
 	historyOnline:                 "Checking in on schedule",
 	historyUnreachable:            "Check-ins stopped",
 	historyObservationStale:       "The agent stayed online, but its state data stopped updating",

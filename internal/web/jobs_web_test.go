@@ -385,3 +385,29 @@ func TestGlobalJobsPageAcceptsBlankOptionalFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestJobPickupStatus(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	job := createJobForJobsPage(t, st, id)
+	messages := map[string]string{
+		"en":      "Not started. The device picks it up the next time it asks the Hub for work.",
+		"zh-Hant": "尚未開始。裝置下次向 Hub 詢問工作時會領取。",
+	}
+	for lang, want := range messages {
+		body := getInLanguage(t, s, "/jobs/"+job, lang)
+		_, after, heading := strings.Cut(body, "</h1>")
+		before, _, overview := strings.Cut(after, `id="job-overview"`)
+		if !heading || !overview || !strings.Contains(before, want) || strings.Count(body, want) != 1 {
+			t.Errorf("%s missing single pickup status before overview", lang)
+		}
+	}
+	if _, err := st.ClaimJob(job, id, time.Now().UTC(), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range messages {
+		if strings.Contains(getInLanguage(t, s, "/jobs/"+job, lang), want) {
+			t.Errorf("%s claimed job still shows pickup status", lang)
+		}
+	}
+}

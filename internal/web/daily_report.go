@@ -19,10 +19,10 @@ const dailyReportPath = "/reports/daily"
 // API answers from, so the page shows the text the channels receive.
 type DailyReportReader func(now time.Time, window time.Duration) (operator.DailyReportResult, error)
 
-// SetDailyReport installs the report builder and the local time of day, as
-// HH:MM, at which the Hub sends the report. A nil reader leaves the page saying
-// the preview is not available on this Hub.
-func (s *Server) SetDailyReport(reader DailyReportReader, sendAt string) {
+// SetDailyReport installs the preview builder, the local send time (HH:MM)
+// and whether the Hub has a notifier for delivery.
+func (s *Server) SetDailyReport(reader DailyReportReader, sendAt string, hasNotifier bool) {
+	s.dailyReportNotifier = hasNotifier
 	s.dailyReport = reader
 	s.dailyReportSendAt = sendAt
 }
@@ -36,11 +36,12 @@ var dailyReportDays = []int{
 
 type dailyReportView struct {
 	// Available is false when this Hub was started without a report builder.
-	Available bool
-	Result    operator.DailyReportResult
-	SendAt    string
-	Days      int
-	Options   []timelineWindowOption
+	Available   bool
+	Result      operator.DailyReportResult
+	HasNotifier bool
+	SendAt      string
+	Days        int
+	Options     []timelineWindowOption
 }
 
 // dailyReportPage previews the daily report for a chosen period. It sends
@@ -54,7 +55,7 @@ func (s *Server) dailyReportPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	view := &dailyReportView{SendAt: s.dailyReportSendAt, Days: days}
+	view := &dailyReportView{HasNotifier: s.dailyReportNotifier, SendAt: s.dailyReportSendAt, Days: days}
 	for _, option := range dailyReportDays {
 		view.Options = append(view.Options, timelineWindowOption{
 			Days: option, Href: dailyReportHref(option), Selected: option == days,

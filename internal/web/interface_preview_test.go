@@ -109,7 +109,11 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	id := onlineMachine(t, st, "engineering-workstation-with-a-long-display-name")
 	now := time.Now().UTC()
 	s.operator.SetErrorIngestEnabled(true)
-	fp := strings.Repeat("sample-", 40)
+	// The longest fingerprint the Hub stores.
+	fp := strings.Repeat("sample-", 18) + "id"
+	if len(fp) != errlog.MaxFingerprintBytes {
+		t.Fatalf("sample fingerprint is %d bytes", len(fp))
+	}
 	if _, err := st.InsertErrors(t.Context(), []errlog.Record{{
 		MachineID: id, TS: now, Component: "agent", Fingerprint: fp, Level: "warn", Version: "1.0", Code: "sample.failure",
 		Msg: "Connection interrupted.\n" + strings.Repeat("sample ", 100), Count: 7, Context: map[string]any{"attempt": 3},
@@ -118,7 +122,11 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	}
 	for _, lang := range []string{"en", "zh-Hant"} {
 		exportInterfaceFixture(t, dir, "errors-populated-"+lang, getWithLanguage(t, s, "/reports/errors", nil, lang))
-		exportInterfaceFixture(t, dir, "error-records-populated-"+lang, getWithLanguage(t, s, "/reports/errors/records?fingerprint="+fp, nil, lang))
+		records := getWithLanguage(t, s, "/reports/errors/records?fingerprint="+fp, nil, lang)
+		if records.Code != http.StatusOK {
+			t.Fatalf("%s record list: HTTP %d", lang, records.Code)
+		}
+		exportInterfaceFixture(t, dir, "error-records-populated-"+lang, records)
 	}
 	if err := st.RecordSigninHealth(id, []model.AuthHealth{
 		{CLI: "agy", Slot: 1, Account: "engineering-operations@example.com", Status: "logged_out"},

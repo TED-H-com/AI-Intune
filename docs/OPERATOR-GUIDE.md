@@ -258,6 +258,11 @@ Use the exact row count that the preceding preview printed. `42` is an example. 
 
 ## Run a backup restore drill
 
+The Hub selects the newest `clawctl-*.sqlite` file by modification time in the
+`backups` directory next to its database. `ops/upgrade-hub.sh` writes a backup
+there before an upgrade. If no backup is available, place a readable standalone
+backup there and reopen **Maintenance**.
+
 Open **Tenant administration → Maintenance** to preview the newest standalone backup. Review its pinned identity and SHA-256, type the displayed `VERIFY filename` confirmation, and follow the background operation to completion.
 
 ```bash

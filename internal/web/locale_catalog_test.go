@@ -238,6 +238,10 @@ func TestChineseMessagesSayThingsInChinese(t *testing.T) {
 	for _, id := range ids {
 		text := markupTagRE.ReplaceAllString(messageVerbRE.ReplaceAllString(messages[id].zhHant, ""), "")
 		text = chineseCatalogNameRE.ReplaceAllString(text, "")
+		if id == "maintenance.drill.no_readable_backup" {
+			// Literal directory and file names an operator needs to match.
+			text = strings.NewReplacer("backups 目錄", "目錄", "clawctl-*.sqlite 檔", "檔").Replace(text)
+		}
 		kept := map[string]bool{}
 		for _, word := range chineseCatalogWordRE.FindAllString(text, -1) {
 			if chineseCatalogEnglishWords[word] || strings.ContainsAny(word, "0123456789_./") || word == strings.ToUpper(word) || kept[word] {

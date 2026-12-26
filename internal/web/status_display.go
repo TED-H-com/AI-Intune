@@ -107,8 +107,16 @@ var attentionFindingIDs = map[string]string{
 // findingSummaryID is the catalog id of a finding's short, safe summary.
 func findingSummaryID(f state.Finding) string {
 	id := attentionFindingIDs[f.Kind]
-	if f.Kind == "workload" && f.Advisory {
-		id = "attention.workload_advisory"
+	if f.Kind == "workload" {
+		switch {
+		case strings.HasPrefix(f.Code, "workload.artifact"), strings.HasPrefix(f.Code, "workload.events"):
+			id = "attention.declared_workload"
+			if f.Advisory {
+				id = "attention.declared_workload_advisory"
+			}
+		case f.Advisory:
+			id = "attention.workload_advisory"
+		}
 	}
 	if id == "" {
 		id = "attention.finding"
@@ -291,7 +299,9 @@ func machineFindingText(f operator.MachineFinding) judgeText {
 }
 
 func machineFinding(f operator.MachineFinding) state.Finding {
-	return state.Finding{Kind: f.Kind, Severity: f.Severity, Advisory: f.Advisory, Message: f.Message.Text}
+	_, rest, _ := strings.Cut(f.FindingKey, "|")
+	code, _, _ := strings.Cut(rest, "|")
+	return state.Finding{Kind: f.Kind, Code: code, Severity: f.Severity, Advisory: f.Advisory, Message: f.Message.Text}
 }
 
 func detailFindings(j operator.MachineJudgement) []state.Finding {
@@ -355,6 +365,19 @@ func shortJudgeReason(message, fallback string) string {
 // judgeAttentionIDs names the short summary of a judge sentence part that has
 // a more specific one than its finding kind.
 var judgeAttentionIDs = map[phrase.Code]string{
+	"artifact_missing":    "attention.artifact_missing",
+	"artifact_stale":      "attention.artifact_stale",
+	"artifact_unreadable": "attention.artifact_unreadable",
+	"artifact_no_time":    "attention.artifact_no_time",
+	"artifact_ahead":      "attention.artifact_ahead",
+	"artifact_unmeasured": "attention.artifact_unmeasured",
+	"events_reported":     "attention.events_reported",
+	"events_unreadable":   "attention.events_unreadable",
+	"events_quiet":        "attention.events_quiet",
+	"events_undeclared":   "attention.events_undeclared",
+	"events_malformed":    "attention.events_malformed",
+
+	"history_artifact_stale":    "attention.artifact_stale",
 	"history_openclaw_stalled":  "attention.openclaw_stalled",
 	"history_observation_stale": "attention.observation_stale",
 
@@ -414,7 +437,9 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"events_undeclared_more":           "judge.events_undeclared_more",
 	"events_unreadable":                "judge.events_unreadable",
 	"identity_conflict":                "judge.identity_conflict",
+	"history_identity_conflict":        "judge.history_identity_conflict",
 	"identity_shared":                  "judge.identity_shared",
+	"history_identity_shared":          "judge.history_identity_shared",
 	"linger_off":                       "judge.linger_off",
 	"machine_reboots":                  "judge.machine_reboots",
 	"never_checked_in":                 "judge.never_checked_in",

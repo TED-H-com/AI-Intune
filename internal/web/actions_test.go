@@ -1588,3 +1588,25 @@ func TestEnrollCommandUsesConfiguredHubBaseNotCallerHost(t *testing.T) {
 		t.Errorf("caller Host 滲入一次性 enroll 指令：\n%s", body)
 	}
 }
+
+func TestExpiredTicketRevocationPreview(t *testing.T) {
+	s, st := newServer(t)
+	id, _, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Now().UTC().Add(-2 * time.Hour)
+	if _, err := st.DB().Exec("UPDATE enrollment_tokens SET created_at=?,expires_at=? WHERE used_by=?",
+		created.Format(time.RFC3339), created.Add(time.Hour).Format(time.RFC3339), id); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]string{
+		"en":      "This ticket has already expired. Revoking removes it; the device stays on the roster.",
+		"zh-Hant": "這張票已經過期。撤銷會移除它；裝置仍留在名冊上。",
+	} {
+		rec := postFormInLanguage(t, s, "/machines/"+id+"/revoke-token/preview", url.Values{"reason": {"Cancel enrollment"}}, lang)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) || strings.Contains(rec.Body.String(), catalogText(t, lang, "revoke.effect")) {
+			t.Errorf("%s expired ticket preview HTTP %d: incorrect impact", lang, rec.Code)
+		}
+	}
+}

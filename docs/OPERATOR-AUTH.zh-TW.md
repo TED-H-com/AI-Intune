@@ -810,8 +810,9 @@ prefixes and long diverse key-like runs. Do not include any credential in reason
 Errors identify the failed rule, for example `reason is empty`,
 `reason is 612 characters; maximum is 500`, or
 `reason contains what looks like a credential (bearer token); remove it`.
-The UI displays the server error and a live `max 500 characters` counter;
-reason text survives retries and MFA step-up. Keep fleet-specific configuration and
+即時計數器會顯示已輸入的字元數與欄位上限，例如在「待處理事項」中記錄決定時的 `12/200`，
+以及其他稽核理由的 `12/500`。重試或進行 MFA 驗證時，會保留已輸入的理由。
+Keep fleet-specific configuration and
 operational values out of this public repository.
 
 ### Editing service-token routes

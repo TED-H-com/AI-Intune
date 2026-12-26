@@ -4,7 +4,7 @@
 <div class="page-heading"><div>
   <h1>{{if $p.IsNew}}{{.Locale.T "deployments.new.heading"}}{{else}}{{.Locale.T "deployments.heading"}}{{end}}</h1>
   {{if $p.IsNew}}
-  <p>{{.Locale.T "deployments.new.summary"}}</p>
+  {{if $p.Artifacts}}<p>{{.Locale.T "deployments.new.summary"}}</p>{{end}}
   {{else}}
   <p>{{.Locale.T "deployments.summary"}}<a href="/tenant/disk-clean">{{.Locale.T "deployments.summary.disk_clean"}}</a>{{.Locale.T "deployments.summary.disk_clean_after"}}</p>
   {{end}}
@@ -14,7 +14,7 @@
 <section id="deployment-new" class="section-anchor" tabindex="-1" aria-labelledby="deployment-new-title">
   <h2 id="deployment-new-title">{{.Locale.T "deployment.settings_form.heading"}}</h2>
   <div class="panel">
-    {{if $.Access.CanAdmin}}
+    {{if and $p.Artifacts $.Access.CanAdmin}}
     <form method="post" action="/deployments/preview">
       <div class="action-form">
         <label><span class="field-label">{{.Locale.T "deployment.channel"}}</span>
@@ -38,8 +38,8 @@
     </form>
     {{end}}
     <h3>{{.Locale.T "deployments.artifacts.heading"}}</h3>
-    <p class="small dim">{{.Locale.T "deployments.artifacts.checked"}}</p>
     {{if $p.Artifacts}}
+    <p class="small dim">{{.Locale.T "deployments.artifacts.checked"}}</p>
     <table><thead><tr><th>{{.Locale.T "deployment.version"}}</th><th>{{.Locale.T "deployment.sha256"}}</th><th>{{.Locale.T "deployment.size"}}</th><th>{{.Locale.T "deployment.node_engines"}}</th></tr></thead><tbody>
     {{range $p.Artifacts}}<tr><td>{{.Version}}</td><td class="mono">{{.SHA256}}</td><td>{{bytes .SizeBytes}}</td><td class="mono">{{with .EnginesNode}}{{.}}{{else}}{{$.Locale.T "deployment.not_declared"}}{{end}}</td></tr>{{end}}
     </tbody></table>

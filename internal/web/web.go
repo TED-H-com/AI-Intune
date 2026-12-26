@@ -62,8 +62,9 @@ type Server struct {
 	// drill 讀還原演練的章；nil = 不看。用 SetDrillStampReader 塞。
 	drill DrillStampReader
 	// dailyReport builds the daily report preview; nil = not available.
-	dailyReport       DailyReportReader
-	dailyReportSendAt string
+	dailyReport         DailyReportReader
+	dailyReportSendAt   string
+	dailyReportNotifier bool
 	// terminalLinks 是機器有沒有連上 agent。nil = 沒有任何一台連著。
 	terminalLinks TerminalLinks
 	store         *store.Store
@@ -315,6 +316,7 @@ type maintenancePageView struct {
 	Restore           restoreDrillNote
 	RestoreOperations store.RestoreDrillListResult
 	RestoreActive     bool
+	HasBackup         bool
 	DiskClean         []store.DiskCleanSummaryView
 }
 
@@ -348,6 +350,7 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 			Status: status, Observations: durationText(s.retentionPolicy.Observations),
 			Checkins: durationText(s.retentionPolicy.Checkins), Occupancy: durationText(s.retentionPolicy.Occupancy),
 			Restore: s.restoreDrill(now), RestoreOperations: restoreOperations, RestoreActive: restoreActive,
+			HasBackup: !restoreActive && s.operator.HasRestoreDrillBackup(),
 			DiskClean: diskClean,
 		},
 	})

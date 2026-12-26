@@ -143,7 +143,7 @@ func TestAPIReferencePageInBothLanguages(t *testing.T) {
 		}
 	}
 	// The language switch names Traditional Chinese in Chinese on purpose.
-	if hasHan(strings.ReplaceAll(body, `<span lang="zh-Hant">繁體中文</span>`, "")) {
+	if hasHan(strings.ReplaceAll(withoutReasonScript(body), `<span lang="zh-Hant">繁體中文</span>`, "")) {
 		t.Errorf("English page shows Chinese text")
 	}
 	zh := html.UnescapeString(getWithLanguage(t, s, apiReferencePath, nil, "zh-Hant").Body.String())

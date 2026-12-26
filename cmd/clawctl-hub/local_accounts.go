@@ -189,6 +189,14 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			return
 		}
 		next = safeLoginNext(r.Form.Get("next"))
+		clearPending := func() {
+			http.SetCookie(w, &http.Cookie{Name: "hub_pending_mfa", Value: "", Path: "/login", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+		}
+		signInEnded := func() {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusUnauthorized)
+			ui.RenderAccountForm(w, false, next, "This sign-in has ended. Sign in again.")
+		}
 		var account store.HubAccount
 		var err error
 		username := strings.ToLower(strings.TrimSpace(r.PostForm.Get("username")))
@@ -209,17 +217,20 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			if err != nil {
 				if errors.Is(err, store.ErrSessionAuth) {
 					pending.consume(c.Value, ip)
+					clearPending()
+					signInEnded()
+					return
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(401)
-				renderMFAForm(w, "Invalid code")
+				renderMFAForm(w, "That code was not accepted. Wait for the next code, or use a recovery code.")
 				return
 			}
 			if !pending.consume(c.Value, ip) {
 				http.Error(w, "Pending login expired", 401)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: "hub_pending_mfa", Value: "", Path: "/login", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+			clearPending()
 		} else if setup {
 			if !boundary.cloud.setupCode.matches(r.PostForm.Get("setup_code")) {
 				err = store.ErrAccountAuth
@@ -238,7 +249,14 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			w.WriteHeader(401)
 			message := "Invalid username or password"
 			if setup {
-				message = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
+				switch {
+				case errors.Is(err, store.ErrAccountUsername):
+					message = "Choose a username of 3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
+				case errors.Is(err, store.ErrAccountPassword):
+					message = "Choose a password of at least 12 characters and at most 256 bytes."
+				default:
+					message = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
+				}
 			}
 			ui.RenderAccountForm(w, setup, next, message)
 			return
@@ -263,9 +281,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 		token, err := st.CreateSession(account, ip, r.UserAgent(), r.URL.Path == "/login/mfa")
 		if err != nil {
 			if r.URL.Path == "/login/mfa" {
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.WriteHeader(401)
-				renderMFAForm(w, "Invalid code")
+				signInEnded()
 				return
 			}
 			http.Error(w, "Session unavailable", 503)

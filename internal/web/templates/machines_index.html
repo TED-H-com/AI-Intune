@@ -1,8 +1,9 @@
 {{define "machines-index.html"}}
 {{$view := .MachineList}}
+{{$emptyFleet := and (not $view.HasFilters) (not .Overview.Machines) (not .Overview.Retired)}}
 <div class="section-title" lang="{{$.Locale.Tag}}">
   <h2 id="machines" class="section-anchor" tabindex="-1">{{$.Locale.T $view.HeadingID}}</h2>
-  <p class="dim small">{{$.Locale.T "devices.count" $view.Result.MatchedTotal $view.Result.Total}}</p>
+  {{if not $emptyFleet}}<p class="dim small">{{$.Locale.T "devices.count" $view.Result.MatchedTotal $view.Result.Total}}</p>{{end}}
 </div>
 
 <form method="get" action="/machines" class="panel filter-panel" aria-label="{{$.Locale.T "devices.filter.label"}}" lang="{{$.Locale.Tag}}">
@@ -64,7 +65,13 @@
   </td>
 </tr>
 {{else}}
-<tr><td colspan="7" class="empty">{{$.Locale.T "devices.empty"}}</td></tr>
+<tr><td colspan="7" class="empty">
+  {{if $emptyFleet}}
+    {{$.Locale.T "dashboard.headline.empty"}} <a href="/machines/enrollment">{{$.Locale.T "dashboard.enroll"}}</a>
+  {{else}}
+    {{$.Locale.T "devices.empty"}}
+  {{end}}
+</td></tr>
 {{end}}
 </tbody>
 </table>

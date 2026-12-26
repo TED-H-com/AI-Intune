@@ -10,7 +10,7 @@
   <p>{{$.Locale.T "machine.assigned_user" (or .AssignedUser.UserLogin ($.Locale.T "devices.assigned_user.none"))}} · {{$.Locale.Text (detailJudgeReasonText $md.Judgement $md.Monitor)}} · {{$.Locale.T "machine.channel" (or $m.Channel ($.Locale.T "devices.filter.channel.none"))}}</p>
   {{end}}
   {{with .DeviceErrors}}<p>{{if .Unavailable}}{{$.Locale.T "reports.errors.unavailable"}}{{else}}<a href="{{.Href}}">{{$.Locale.T "reports.errors.device_count" .Count}}</a>{{end}}</p>{{end}}
-  {{with .AgentCredential}}{{if .Revoked}}<p><span class="st red">{{$.Locale.Text .StateText}}</span> {{$.Locale.T "machine.agent_credential.banner"}} <a href="#action-credential">{{$.Locale.T "machine.agent_credential.heading"}}</a></p>{{end}}{{end}}
+  {{with .AgentCredential}}{{if .Revoked}}<p><span class="st red">{{$.Locale.Text .StateText}}</span> {{$.Locale.T "machine.agent_credential.banner"}} <a href="?section=actions#action-credential">{{$.Locale.T "machine.agent_credential.heading"}}</a></p>{{end}}{{end}}
   {{if $md.Checkins.Truncated}}<p class="small dim">{{$.Locale.T "machine.checkins_truncated" $.CheckinWindowText $md.Disclosure.CheckinLimit $md.Disclosure.CheckinLimit (len $.Strip)}}</p>{{end}}
   {{if $md.Checkins.Invalid}}<p class="small dim">{{$.Locale.T "machine.checkins_invalid" $md.Checkins.Invalid}}</p>{{end}}
 </div></div>

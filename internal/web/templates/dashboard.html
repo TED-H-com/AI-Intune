@@ -278,7 +278,9 @@
   <section class="panel" aria-labelledby="fleet-reading-title">
     <div class="panel-title"><h2 id="fleet-reading-title">{{.Locale.T "dashboard.status.heading"}}</h2><a href="#machines">{{.Locale.T "dashboard.status.registry"}} →</a></div>
     <div class="headline">
-      {{range .Headline}}<p>{{$.Locale.Text .}}</p>{{end}}
+      {{range .Headline}}
+        {{if or (not $.MachineIndex) (ne .ID "dashboard.headline.empty")}}<p>{{$.Locale.Text .}}</p>{{end}}
+      {{end}}
     </div>
   </section>
   <aside class="dashboard-stack" aria-label="{{.Locale.T "dashboard.deployments.label"}}">

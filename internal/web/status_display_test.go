@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -174,6 +178,85 @@ func TestDegradedDetailHasNextActionGuidance(t *testing.T) {
 		}
 		if strings.Contains(out.String(), "wait for a fresh observation") != (status == state.Degraded) {
 			t.Fatalf("guidance visibility for %s", status)
+		}
+	}
+}
+
+func TestMissingOutputHeadings(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	const name, unit, path = "sample-host-1", "sample.service", "/var/lib/sample/output"
+	id := enroll(t, st, name, now)
+	if err := st.RecordCheckin(id, checkin(now), now); err != nil {
+		t.Fatal(err)
+	}
+	st.SetExpectations(&expect.Set{Configured: true, Rules: []model.Expectation{{
+		Machine: name, Unit: unit, Artifact: path, MaxAgeSeconds: 900, Why: "Check output",
+	}}})
+	b := batch(now)
+	b.OpenClaw = model.OpenClaw{}
+	b.CLITools = nil
+	b.Systemd = []model.Unit{{Name: unit, Present: true, ActiveState: "active", SubState: "running"}}
+	b.Artifacts = []model.ArtifactCheck{{Unit: unit, Artifact: path}}
+	if err := st.RecordObservation(id, b, now); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]string{"en": "Expected output is missing", "zh-Hant": "預期的產出物不存在"} {
+		for _, route := range []string{"/machines/" + id, "/machines", "/"} {
+			body := getInLanguage(t, s, route, lang)
+			if !strings.Contains(body, `attention-reasons">— `+want+"</span>") {
+				t.Errorf("%s %s: missing heading %q", lang, route, want)
+			}
+		}
+	}
+}
+
+func TestWorkloadSummaries(t *testing.T) {
+	for _, tc := range []struct {
+		part     phrase.Part
+		advisory bool
+		en, zh   string
+	}{
+		{phrase.P("artifact_missing", "sample", "out", "check"), false, "Expected output is missing", "預期的產出物不存在"},
+		{phrase.P("artifact_stale", "sample", "out", time.Hour, time.Minute, "check"), false, "Expected output is out of date", "預期的產出物沒有更新"},
+		{phrase.P("artifact_unreadable", "sample", "out", "denied"), false, "Expected output cannot be read", "無法讀取預期的產出物"},
+		{phrase.P("artifact_no_time", "sample", "out"), false, "Expected output has no readable time", "讀不到預期產出物的時間"},
+		{phrase.P("artifact_ahead", "sample", "out", time.Minute), true, "Expected output is dated in the future", "預期產出物的時間在未來"},
+		{phrase.P("artifact_unmeasured", "sample", "out"), true, "Expected output not measured so far", "預期的產出物還沒有量測"},
+		{phrase.P("events_reported", "sample", time.Hour, "failed ×1", "check"), false, "Workload reported a failure event", "工作負載回報了失敗事件"},
+		{phrase.P("events_unreadable", "sample", "out", "denied"), false, "Event stream cannot be read", "事件流無法讀取"},
+		{phrase.P("events_quiet", "sample", time.Hour, "failed"), true, "No declared failure events reported", "沒有回報已宣告的失敗事件"},
+		{phrase.P("events_undeclared", "sample", "other ×1"), true, "Undeclared events reported", "回報了未宣告的事件"},
+		{phrase.P("events_malformed", "sample", 1), true, "Event stream has unreadable lines", "事件流有無法解析的行"},
+	} {
+		f := state.Finding{Kind: "workload", Advisory: tc.advisory, Message: state.Sentences().Format(tc.part)}
+		id := findingSummaryID(f)
+		if got := messages[id]; got != (message{tc.en, tc.zh}) {
+			t.Errorf("%s: got %v, want %s / %s", tc.part.Code, got, tc.en, tc.zh)
+		}
+	}
+}
+
+func TestWorkloadFallback(t *testing.T) {
+	for _, tc := range []struct {
+		code     string
+		advisory bool
+		en, zh   string
+	}{
+		{"workload.artifact", false, "Workload needs attention", "工作負載需要注意"},
+		{"workload.events", false, "Workload needs attention", "工作負載需要注意"},
+		{"workload.artifact-fresh", true, "Workload advisory", "工作負載有提醒"},
+		{"workload.events-other", true, "Workload advisory", "工作負載有提醒"},
+		{"workload.task-recent", true, "OpenClaw advisory", "OpenClaw 有提醒"},
+		{"workload.openclaw", false, "OpenClaw needs attention", "OpenClaw 需要注意"},
+		{"", false, "OpenClaw needs attention", "OpenClaw 需要注意"},
+	} {
+		f := state.Finding{Kind: "workload", Code: tc.code, Advisory: tc.advisory, Subject: "sample|out"}
+		detail := machineFinding(operator.MachineFinding{Kind: f.Kind, Advisory: f.Advisory, FindingKey: f.Key()})
+		for _, finding := range []state.Finding{f, detail} {
+			if got := messages[findingSummaryID(finding)]; got != (message{tc.en, tc.zh}) {
+				t.Errorf("code %q carried as %q: got %v, want %s / %s", tc.code, finding.Code, got, tc.en, tc.zh)
+			}
 		}
 	}
 }

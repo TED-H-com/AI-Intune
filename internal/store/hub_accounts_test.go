@@ -18,6 +18,30 @@ func fastAccountHashes(t *testing.T) {
 
 const testAdminPassword = "a long test password"
 
+func TestFirstAdminValidationErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, username, password string
+		want                     error
+	}{
+		{"short username", "ab", testAdminPassword, ErrAccountUsername},
+		{"long username", strings.Repeat("a", 65), testAdminPassword, ErrAccountUsername},
+		{"invalid username", "sample host", testAdminPassword, ErrAccountUsername},
+		{"short password", "sample-admin", strings.Repeat("x", 11), ErrAccountPassword},
+		{"long password", "sample-admin", strings.Repeat("界", 86), ErrAccountPassword},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestStore(t)
+			_, err := s.CreateFirstAdmin(tc.username, tc.password)
+			if !errors.Is(err, tc.want) {
+				t.Error("validation error did not identify the rejected field")
+			}
+			if n, err := s.CountAccounts(); err != nil || n != 0 {
+				t.Fatal("expected no account after refusal")
+			}
+		})
+	}
+}
+
 func TestFirstHubAdminConcurrent(t *testing.T) {
 	fastAccountHashes(t)
 	s := newTestStore(t)

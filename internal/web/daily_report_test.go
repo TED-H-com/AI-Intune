@@ -31,7 +31,7 @@ func TestTheDailyReportPageShowsTheTextTheChannelsReceive(t *testing.T) {
 	s, _ := newServer(t)
 	var asked time.Duration
 	report := "Fleet: 3 of 3 reporting\n<script>alert(1)</script> & more\n→ http://100.64.0.1:8787/\n"
-	s.SetDailyReport(fakeDailyReport(report, &asked), "08:00")
+	s.SetDailyReport(fakeDailyReport(report, &asked), "08:00", true)
 
 	for _, locale := range []string{"en", "zh-Hant"} {
 		body := getInLanguage(t, s, "/reports/daily", locale)
@@ -77,7 +77,7 @@ func TestTheDailyReportPageRefusesAPeriodItDoesNotOffer(t *testing.T) {
 	}
 	s, _ := newServer(t)
 	var asked time.Duration
-	s.SetDailyReport(fakeDailyReport("alive; 0 changes\n", &asked), "08:00")
+	s.SetDailyReport(fakeDailyReport("alive; 0 changes\n", &asked), "08:00", true)
 	for _, query := range []string{"?", "?days=2", "?days=31", "?days=07", "?days=", "?days=1&days=7", "?since_seconds=60", "?days=1;x"} {
 		asked = 0
 		rec := webRequest(t, s, "/reports/daily"+query)
@@ -96,7 +96,7 @@ func TestTheDailyReportPageSaysSoWhenTheReportCannotBeBuilt(t *testing.T) {
 	s, _ := newServer(t)
 	s.SetDailyReport(func(time.Time, time.Duration) (operator.DailyReportResult, error) {
 		return operator.DailyReportResult{}, errors.New("store is closed: secret detail")
-	}, "08:00")
+	}, "08:00", true)
 	rec := webRequest(t, s, "/reports/daily")
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status %d, want 500", rec.Code)
@@ -143,3 +143,23 @@ func catalogText(t *testing.T, locale, id string, args ...any) string {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+func TestDailyReportWithoutNotifier(t *testing.T) {
+	for lang, want := range map[string]string{
+		"en":      "This Hub has no notification destination, so the daily report is not sent. Set CLAWCTL_NOTIFY_ENV or CLAWCTL_NOTIFY_CMD and restart the Hub.",
+		"zh-Hant": "這個 Hub 沒有通知目的地，所以每日報告不會送出。請設定 CLAWCTL_NOTIFY_ENV 或 CLAWCTL_NOTIFY_CMD，再重新啟動 Hub。",
+	} {
+		s, _ := newServer(t)
+		var asked time.Duration
+		s.SetDailyReport(fakeDailyReport("Sample fleet", &asked), "08:00", false)
+		body := getInLanguage(t, s, dailyReportPath, lang)
+		if !strings.Contains(body, want) || !strings.Contains(body, "Sample fleet") {
+			t.Errorf("%s missing destination instructions or report preview", lang)
+		}
+		for _, claim := range []string{catalogText(t, lang, "daily_report.send_at", "08:00"), catalogText(t, lang, "daily_report.summary"), catalogText(t, lang, "daily_report.as_written")} {
+			if strings.Contains(body, html.EscapeString(claim)) {
+				t.Errorf("%s promises delivery without a notifier: %s", lang, claim)
+			}
+		}
+	}
+}

@@ -6,6 +6,9 @@
   <p><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> · {{.Locale.T "jobs.detail.revision" $v.Summary.Revision}} · <span class="{{jobStateClass $v.Summary.State}}">{{.Locale.Text (jobStateText $v.Summary.State)}}</span>{{if jobIsCollectDiagnostics $v.Summary}} · <a href="/jobs/{{$v.Summary.JobID}}/diagnostics">{{.Locale.T "jobs.collect_diagnostics.view"}}</a>{{end}}</p>
 </div></div>
 
+{{if eq $v.Summary.State "not_started"}}
+<p role="status">{{.Locale.T "jobs.detail.pickup"}}</p>
+{{end}}
 <div id="job-overview" class="panel section-anchor" tabindex="-1">
   <table><tbody>
     <tr><th class="col-190">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>

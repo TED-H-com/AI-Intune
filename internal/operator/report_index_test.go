@@ -288,9 +288,9 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 			want  string
 		}{
 			{name: "unbounded", value: ReportHorizon{Kind: ReportHorizonUnbounded}, want: "Complete since the Hub's first day."},
-			{name: "retention", value: ReportHorizon{Kind: ReportHorizonRetention, Days: 90}, want: "Covers 90 days; retention has removed older rows."},
+			{name: "retention", value: ReportHorizon{Kind: ReportHorizonRetention, Days: 90}, want: "Covers up to the last 90 days."},
 			{name: "per category", value: ReportHorizon{Kind: ReportHorizonPerCategory}, want: "Differs by data category; the report states each one."},
-			{name: "newest kept", value: ReportHorizon{Kind: ReportHorizonNewestKept}, want: "Reads each device's newest row, which retention always keeps; older versions have been removed."},
+			{name: "newest kept", value: ReportHorizon{Kind: ReportHorizonNewestKept}, want: "Reads each device's newest row. Retention always keeps that row."},
 			{name: "unknown", value: ReportHorizon{Kind: ReportHorizonKind("nope")}, want: ""},
 		}
 		for _, test := range tests {
@@ -346,7 +346,7 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 	horizonSentences := map[ReportHorizonKind]string{
 		ReportHorizonUnbounded:   "Complete since the Hub's first day.",
 		ReportHorizonPerCategory: "Differs by data category; the report states each one.",
-		ReportHorizonNewestKept:  "Reads each device's newest row, which retention always keeps; older versions have been removed.",
+		ReportHorizonNewestKept:  "Reads each device's newest row. Retention always keeps that row.",
 	}
 
 	for _, entry := range index.Entries {
@@ -360,7 +360,7 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 
 			var wantHorizon string
 			if entry.Horizon.Kind == ReportHorizonRetention {
-				wantHorizon = fmt.Sprintf("Covers %s; retention has removed older rows.", pinnedCount(entry.Horizon.Days, "day"))
+				wantHorizon = fmt.Sprintf("Covers up to the last %s.", pinnedCount(entry.Horizon.Days, "day"))
 			} else {
 				var known bool
 				wantHorizon, known = horizonSentences[entry.Horizon.Kind]
