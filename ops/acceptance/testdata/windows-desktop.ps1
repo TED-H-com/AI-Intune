@@ -54,7 +54,7 @@ while ([DateTime]::UtcNow -lt $deadline) {
   $samples++
   if (Test-Path -LiteralPath "$Work\sample-$index") {
     $legacy = $false
-    if ($index -eq 1) {
+    if ($index -in 1,2) {
       $report = (& $Diagnostic -Json) | ConvertFrom-Json
       foreach ($row in $report.Windows) {
         if (-not $baseline.ContainsKey("$($row.Handle)-$($row.ProcessId)") -and

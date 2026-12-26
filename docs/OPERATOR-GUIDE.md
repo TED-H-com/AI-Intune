@@ -40,6 +40,11 @@ For CLI sign-ins kept in Windows Credential Manager, add `--task-mode signed-in`
 or upgrade. Check-ins and jobs then stop at sign-out. Check the final line for the installed mode and
 version or the result of restoring the previous agent. See [Windows validation](WINDOWS-AGENT-VALIDATION.md#upgrade-and-recovery).
 
+In background mode the agent and everything it starts run outside the interactive desktop.
+None of them can show a window there. In signed-in mode they run on the signed-in user's desktop.
+The agent and the programs it starts get no console window. A program that opens its own window
+shows it on that desktop.
+
 To find what owns an open console or terminal, run the read-only diagnostic from the repository on
 the desktop showing the window.
 
@@ -48,10 +53,15 @@ the desktop showing the window.
 .\ops\windows-console-windows.ps1 -Json
 ```
 
-Match the title and session, then follow the owning process and parent chain. `ManagedAgent` marks a
-chain that includes the installed agent path. The diagnostic also lists process start time and command
-line, with sensitive arguments redacted. A terminal host can own the window for another process.
-Run the diagnostic in each affected session.
+The first list shows each managed agent's process ID, session, start time and descendant count
+(`Programs`). The second lists visible console and terminal windows by class, handle, owner ID,
+program name and executable path, start time, session and parent chain. `Arguments` counts arguments.
+`Files` lists existing file paths found in arguments or the title. Other argument and title text stays private.
+
+`ManagedAgent` is `yes` for a chain containing the installed agent and `unknown` for a terminal host
+sharing an agent session without that chain. Otherwise it is `no`. The diagnostic uses the agent task's
+action when readable and the caller's local installation path otherwise. JSON returns `Agents` and
+`Windows` arrays. Run it in each affected session.
 
 ## Limit enrollment
 

@@ -67,12 +67,39 @@ do {
 throw 'legacy agent did not start a command and grandchild'`, root))
 }
 
-func (d *windowsDesktop) upgrade(bundle, machineID, base, generation, template, binary string) (string, error) {
+func (d *windowsDesktop) upgrade(bundle, machineID, base, generation, template, binary, broken string) (string, error) {
 	legacy, err := startLegacyTask(d.work, template, binary)
 	if err != nil {
 		return "", err
 	}
-	step("legacy", fmt.Sprintf("%s pid=%d session=%d", generation, legacy.PID, legacy.Session))
+	if err := d.check(generation, legacy.Session, generation == "L1", false); err != nil {
+		return "", err
+	}
+	if broken != "" {
+		before, err := readWindowsScheduler(d.work)
+		if err != nil {
+			return "", err
+		}
+		if _, err := legacyTree(d.work, legacy.PID); err != nil {
+			return "", err
+		}
+		if err := expectInstallerFailure(bundle, d.work, "legacy-restore", "Install failed: Hub readiness. Previous agent restored: L1.", "--hub", base, "--binary", broken, "--readiness-timeout", "20"); err != nil {
+			return "", err
+		}
+		after, err := readWindowsScheduler(d.work)
+		if err != nil {
+			return "", err
+		}
+		if before.XML != after.XML || after.State != "Running" || len(after.Processes) != 1 ||
+			after.Processes[0].PID == legacy.PID || after.Processes[0].Session != legacy.Session ||
+			after.Processes[0].Owner != legacy.Owner || after.Processes[0].Path != legacy.Path {
+			return "", fmt.Errorf("legacy restore: task unchanged=%t state=%s agents=%d", before.XML == after.XML, after.State, len(after.Processes))
+		}
+		legacy = after.Processes[0]
+		if err := d.check("L1 restored", legacy.Session, true, false); err != nil {
+			return "", err
+		}
+	}
 	pids, err := legacyTree(d.work, legacy.PID)
 	if err != nil {
 		return "", err
@@ -87,9 +114,6 @@ func (d *windowsDesktop) upgrade(bundle, machineID, base, generation, template, 
 			return "", err
 		}
 		defer process.Release()
-	}
-	if err := d.check(generation, legacy.Session, generation == "L1", false); err != nil {
-		return "", err
 	}
 	ready, err := runWindowsInstaller(bundle, d.work, "upgrade-"+generation, machineID, "--hub", base)
 	if err != nil {

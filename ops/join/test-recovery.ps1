@@ -88,7 +88,7 @@ foreach ($case in 'first','agent binary','agent config','scheduled task','schedu
     $expected = 'Install failed: Hub readiness. Previous agent restored: sample.'
     switch ($case) {
       first { $expected='Install failed: agent stop. Previous agent kept: sample. Run this installer again.'; $order='start' }
-      running { $expected+=' Run this installer again.'; $order='restore,register,start,confirmed' }
+      running { $order='restore,register,start,confirmed' }
       noTask { $expected+=' The agent is not running. Run this installer again.'; $order='restore' }
       idle { $expected+=' Run this installer again.'; $order='restore,register' }
       default {
@@ -109,7 +109,7 @@ foreach ($case in 'first','agent binary','agent config','scheduled task','schedu
 }
 foreach ($case in 'same','different','invalid','missing') {
   & {
-    function Fail($message) { throw $message }
+    function Fail($message,[switch]$Exact) { throw $message }
     $Hub = ConvertTo-AgentHubUrl 'HTTPS://HUB.example'
     $path = Join-Path $Fixtures "$case.enrollment"
     $data = '{"machine_id":"sample","agent_token":"sample","hub_url":"https://Hub.EXAMPLE/"}'
@@ -132,11 +132,18 @@ foreach ($case in 'same','different','invalid','missing') {
   $marker = Join-Path $Fixtures 'state'
   $body = "function Enter-InstallLock {" + (Get-Command Enter-InstallLock).Definition + "}"
   [IO.File]::WriteAllText($scriptPath, $body + "`n" + '$guard = Enter-InstallLock $args[0]; [IO.File]::WriteAllText($args[1],"started")')
-  $holder = Enter-InstallLock $sid
+  $ready = Join-Path $Fixtures 'holder-ready'
+  Add-Content -LiteralPath $scriptPath -Value 'if ($args.Count -gt 2) { Wait-Event -SourceIdentifier held -Timeout 30 }'
+  $holder = Start-Process pwsh -ArgumentList "-NoProfile -File `"$scriptPath`" $sid `"$ready`" hold" -PassThru
   try {
+    $until=[DateTime]::UtcNow.AddSeconds(10)
+    while (!(Test-Path $ready)) {
+      if ($holder.HasExited -or [DateTime]::UtcNow -ge $until) { throw 'Lock holder did not start' }
+      Start-Sleep -Milliseconds 50
+    }
     $out = & pwsh -NoProfile -File $scriptPath $sid $marker 2>&1
     if ($LASTEXITCODE -ne 1 -or (Test-Path $marker) -or "$out" -cne 'Another installer is running on this device. Wait for it to finish and run this installer again.') { throw 'Concurrent installer accepted' }
-  } finally { $holder.Dispose() }
+  } finally { if (!$holder.HasExited) { $holder.Kill(); $holder.WaitForExit() }; $holder.Dispose() }
   & pwsh -NoProfile -File $scriptPath $sid $marker
   if ($LASTEXITCODE -or !(Test-Path $marker)) { throw 'Installer lock persisted' }
 }

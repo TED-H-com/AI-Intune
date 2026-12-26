@@ -26,10 +26,11 @@ function Clear-InstallFiles([switch]$KeepSnapshot) {
   }
 }
 
-function Fail([string]$Message) {
+function Fail([string]$Message, [switch]$Exact) {
   if ($Rollback -or $ReadingEnrollment) { throw $Message }
   Clear-InstallFiles
-  [Console]::Error.WriteLine("Error: $Message")
+  if (!$Exact) { $Message = "Error: $Message" }
+  [Console]::Error.WriteLine($Message)
   exit 1
 }
 
@@ -71,7 +72,7 @@ function Finish-Failure {
           $result += " Previous agent restored: $PreviousVersion."
           if ($WasRunning -and !$SavedTask) { $result += ' The agent is not running.' }
         } elseif ($Enrolled) { $result += ' This device is enrolled.' }
-        $result += ' Run this installer again.'
+        if (!$HadInstall -or !$WasRunning -or !$SavedTask) { $result += ' Run this installer again.' }
       } catch {
         $result += " Restore failed: $RestoreStep."
         if ($Snapshot) {
@@ -92,6 +93,7 @@ trap {
 }
 
 function Enter-InstallLock([string]$Sid) {
+  # Existence of the kernel object is the lock. Keep the handle in script scope.
   $created = $false
   $guard = [Threading.Mutex]::new($false, "Global\clawctl-install-$Sid", [ref]$created)
   if (!$created) {
@@ -616,7 +618,9 @@ function Get-Enrollment([string]$Path) {
   $ReadingEnrollment = $true
   try {
     $stored = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -ErrorAction Stop
-    if (!$stored.machine_id -or !$stored.agent_token -or $stored.hub_url -isnot [string]) { throw 'Invalid enrollment' }
+    if ($stored.machine_id -isnot [string] -or !$stored.machine_id.Trim() -or
+        $stored.agent_token -isnot [string] -or $stored.agent_token -cnotmatch '\A\S+\z' -or
+        $stored.hub_url -isnot [string]) { throw 'Invalid enrollment' }
     $address = ConvertTo-AgentHubUrl $stored.hub_url
   } catch {
     $ReadingEnrollment = $false
@@ -624,7 +628,7 @@ function Get-Enrollment([string]$Path) {
   }
   $ReadingEnrollment = $false
   if ($address -cne $Hub) {
-    Fail "This device is enrolled with $address. Run this installer again with --hub $address"
+    Fail "This device is enrolled with $address. Run this installer again with --hub $address" -Exact
   }
   return $stored
 }

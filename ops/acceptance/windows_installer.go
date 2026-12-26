@@ -120,10 +120,10 @@ func (d *windowsDesktop) installWindows(agent, work, machineID, base, token stri
 	if err := d.start(); err != nil {
 		return "", err
 	}
-	if _, err := d.upgrade(bundle, machineID, base, "L1", consoleTaskTemplate, console); err != nil {
+	if _, err := d.upgrade(bundle, machineID, base, "L1", consoleTaskTemplate, console, broken); err != nil {
 		return "", err
 	}
-	again, err := d.upgrade(bundle, machineID, base, "L2", legacyTaskTemplate, gui)
+	again, err := d.upgrade(bundle, machineID, base, "L2", legacyTaskTemplate, gui, "")
 	if err != nil {
 		return "", err
 	}

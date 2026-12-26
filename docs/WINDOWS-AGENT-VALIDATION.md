@@ -29,6 +29,11 @@ starts the agent at the user's sign-in and checks every minute whether it needs 
   Manager. Sign in as the installing account before running the installer. The agent runs only while
   that account is signed in. Sign-out stops check-ins and job execution until the next sign-in.
 
+In background mode the agent and everything it starts run outside the interactive desktop.
+None of them can show a window there. In signed-in mode they run on the signed-in user's desktop.
+The agent and the programs it starts get no console window. A program that opens its own window
+shows it on that desktop.
+
 S4U limits:
 
 - The agent runs as that account in session 0. It can read and write that account's profile and local files, and it can reach an HTTPS Hub.
@@ -96,6 +101,17 @@ If installation fails, the installer exits with an error. It restores the previo
 restarts the agent if it was running. Check the version on the final line. If restoration fails, correct
 the reported step and run the installer again. On first install, a failure removes the new task and
 binary. When enrollment succeeded, the private configuration stays in place. Retry without a token.
+
+Recovery keeps a rotated credential for the same device and Hub. Read the final line to decide
+what to do next.
+
+- `Previous agent kept: <version>. Run this installer again.` The first stop failed and the task remains registered.
+- `Previous agent restored: <version>.` The previous task restarted the agent.
+- `Previous agent restored: <version>. The agent is not running. Run this installer again.` There was no saved task to restart the agent.
+- `Previous agent restored: <version>. Run this installer again.` The previous agent was stopped before installation.
+- `Restore failed: <restore step>. Previous agent files: <snapshot directory>. Run this installer again.`
+  Keep these files private. Copy them to a protected location before retrying if you need them later.
+  A successful installation removes earlier installer backups from the same temporary directory.
 
 The Windows acceptance run measures visible classic console and Windows Terminal windows against the
 signed-in desktop's baseline. It must see the console-subsystem fixture before testing both upgrades.

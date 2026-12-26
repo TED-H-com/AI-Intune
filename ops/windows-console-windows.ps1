@@ -125,7 +125,7 @@ function Get-WindowReport {
       $row.Arguments = $values.Count
     }
     foreach ($value in ($values + @($window.Title) + [ConsoleDesktop]::Split($window.Title))) {
-      if ($value -match '^[A-Za-z]:[\\/]' -and [IO.File]::Exists($value) -and $value -notin $row.Files) {
+      if ([IO.Path]::IsPathRooted($value) -and [IO.File]::Exists($value) -and $value -notin $row.Files) {
         $row.Files += $value
       }
     }
