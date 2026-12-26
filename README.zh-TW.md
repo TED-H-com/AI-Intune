@@ -48,7 +48,7 @@ AI agent 常常安靜地失敗。Process 還活著，但登入已經過期、run
 
 一份釘版檔記錄探針最近一次核對過的 Claude Code、Codex 與 Grok 版本。Dependabot 每週檢查一次，有新版本就開一個 pull request；CI 在裡面安裝這個版本（只執行釘版檔指名的安裝腳本），並確認探針與安裝檢查都讀得到它的版本。見 [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases)（英文）。
 
-Agent 支援這三種作業系統。Linux 是正式上線的路徑。每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回它們的 check-in。在 macOS 上，CI 還會用專屬安裝包安裝，並確認它的 LaunchAgent 有 check-in。在 Windows 上，CI 還會用 `install-agent-windows.ps1` 安裝，並確認工作排程器在任何登入工作階段之外執行 Agent、Agent 停止後會再啟動它。接著 Hub 在這兩種 runner 上派發真正的套件工作單：Agent 移除一個 AI CLI 與 Node runtime，並在 Hub 裝好的 Node runtime 上，用 runner 真正的 npm 安裝、升級、回復與移除一個替身 OpenClaw；它的 gateway 在 Mac 上由 launchd 執行，在 Windows 上由工作排程器執行。這兩種 Agent 都還沒有在使用者自己的機器上執行超過一次 CI 工作的時間。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
+Agent 支援這三種作業系統。Linux 是正式上線的路徑。每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回它們的 check-in。在 macOS 上，CI 還會用專屬安裝包安裝，並確認它的 LaunchAgent 有 check-in。在 Windows 上，CI 還會用 `install-agent-windows.ps1` 安裝，確認工作排程器在任何登入工作階段之外執行 Agent、Agent 停止後會再啟動它，並在 Agent 執行期間觀察已登入的桌面：桌面上不會出現視窗，升級也會關掉舊版安裝留下的主控台視窗。接著 Hub 在這兩種 runner 上派發真正的套件工作單：Agent 移除一個 AI CLI 與 Node runtime，並在 Hub 裝好的 Node runtime 上，用 runner 真正的 npm 安裝、升級、回復與移除一個替身 OpenClaw；它的 gateway 在 Mac 上由 launchd 執行，在 Windows 上由工作排程器執行。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
 
 ## 快速開始
 
