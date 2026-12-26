@@ -2,19 +2,36 @@
 
 ## Fastest path: join command
 
-From the non-root account that will run the agent:
+Use Debian 13, Ubuntu 22.04, 24.04 or 26.04, or Oracle Linux 9 on amd64 or arm64.
+Start with systemd as PID 1, Bash, curl, CA certificates and access to the HTTPS
+Hub. The agent runs under an existing non-root account with a writable home.
+
+From that account with sudo access, run
 
 ```sh
 curl -fsSL https://hub.example.com/join.sh | sudo bash
 ```
 
-Open the displayed Hub link (`/machines/join`), match the code, choose a name,
-and click **Approve** with a fresh administrator MFA session. No credentials
-need to be copied. The command prepares OpenSSH, optionally connects Tailscale
-with a Hub-issued pre-authorised key, verifies the agent bundle, and runs the
-agent installer as root for your non-root account. Python 3 is installed if missing.
-The initial command needs sudo access. Use `--user NAME` when invoking from a root shell
-(download the script first, then run `bash join.sh --user NAME`).
+From a root shell, replace `sample-agent` with the account name. Root needs no sudo package.
+
+```sh
+curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent
+```
+
+Before requesting a code, join uses apt or dnf for missing tools, including
+Python 3, OpenSSH server, util-linux (`runuser`), systemd-logind, the user D-Bus
+session, Podman and the UID/GID mapping tools. It prepares account directories,
+allocates subordinate IDs, enables linger, checks rootless Podman and starts
+the host's SSH service. These changes persist after rejection or expiry.
+If a check fails, install the named package or correct the service and retry.
+See `/var/log/clawctl-join.log` for details.
+
+Open `/machines/join`, match the code, choose a name and click **Approve** with
+a fresh administrator MFA session. The command verifies the agent bundle,
+optionally connects Tailscale with a Hub-issued key and enrolls the agent.
+A repeat for the same account and Hub exits successfully with `Already joined`.
+It requests no code and creates no new registry entry. Use [Move agents](../MOVE-AGENTS.md)
+to change Hubs.
 
 Requests last 15 minutes. Rejection or expiry exits without installing the
 agent; run the command again for a new code. If the Hub restarts after approval,
@@ -23,7 +40,7 @@ credential files are private and shredded on exit. The optional bundled
 `fleet-apply/install.sh` runs when present. Check `/readiness` after joining, or
 run `clawctl-hub machine readiness --machine <id>`.
 
-The longer manual bootstrap path follows.
+## Manual bootstrap
 
 Use Ubuntu 22.04, 24.04, or 26.04, or Oracle Linux 9. Use amd64 or arm64.
 Create the VM with a non-root account named `ops`, an SSH key, and sudo access.

@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux join now works from a root shell without sudo on Debian 13. It selects the installed SSH service and checks the account, user manager and rootless Podman before requesting approval. Repeating the command for the same account and Hub keeps the existing enrollment. See [Join a Linux machine](docs/AUTOPILOT.md#join-a-linux-machine-over-https).
+
 ### Performance
 
 - Hub builds the daily report faster by reading outage times directly from device state history.

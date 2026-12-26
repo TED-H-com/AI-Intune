@@ -3,9 +3,7 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 TEST_DIR=$(mktemp -d)
 trap 'rm -rf -- "$TEST_DIR"' EXIT
-mkdir -p "$TEST_DIR/bin" "$TEST_DIR/root/run/systemd/system" "$TEST_DIR/root/etc" "$TEST_DIR/stage/fleet-apply" "$TEST_DIR/tmp"
-printf 'ID=ubuntu\nVERSION_ID=24.04\n' >"$TEST_DIR/root/etc/os-release"
-export JOIN_TEST_DIR="$TEST_DIR"
+mkdir -p "$TEST_DIR/bin" "$TEST_DIR/stage/fleet-apply"
 cat >"$TEST_DIR/stage/install-agent.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -36,10 +34,34 @@ printf '%s ' "${0##*/}" "$@" >>"$JOIN_TEST_DIR/argv"
 printf '\n' >>"$JOIN_TEST_DIR/argv"
 case "${0##*/}" in
   uname) if [[ $1 == -s ]]; then echo Linux; else echo x86_64; fi ;;
-  id) if [[ $# == 1 ]]; then echo 0; else echo 1001; fi ;;
-  hostname) echo host-b ;;
-  systemctl|sshd|chown|sleep) : ;;
-  sudo) shift 3; "$@" ;;
+  id) if [[ $# == 1 ]]; then echo 0; else /usr/bin/id -u; fi ;;
+  hostname) if [[ $JOIN_TEST_MODE == bad-hostname ]]; then echo 'bad host'; else echo host-b; fi ;;
+  env) if [[ $1 != TARGET_USER=* ]]; then exec /usr/bin/env "$@"; fi ;;
+  systemctl)
+    case $1 in
+      daemon-reload) [[ $JOIN_TEST_MODE != reload-failure ]] ;;
+      is-active) [[ $JOIN_TEST_MODE == active-agent ]] ;;
+      show) readlink -f "$JOIN_TEST_DIR/root/usr/lib/systemd/system/$2" ;;
+      enable) [[ $JOIN_TEST_MODE != ssh-failure ]] ;;
+      start) [[ $JOIN_TEST_MODE != manager-failure ]] ;;
+    esac ;;
+  getent) printf 'operator:x:%s:1001::%s/home:/bin/bash\n' "$(/usr/bin/id -u)" "$JOIN_TEST_DIR" ;;
+  loginctl)
+    [[ $JOIN_TEST_MODE != linger-failure ]] || exit 1
+    if [[ $1 == show-user ]]; then echo yes; fi ;;
+  systemd-run)
+    [[ $JOIN_TEST_MODE != podman-error ]] || exit 10
+    if [[ $JOIN_TEST_MODE == podman-failure ]]; then echo false; else echo true; fi ;;
+  runuser) [[ $1 == -u && $2 == operator && $3 == -- ]]; shift 3; exec "$@" ;;
+  apt-get|dnf)
+    [[ $JOIN_TEST_MODE != apt-failure ]] || exit 1
+    if [[ $1 == install && $JOIN_TEST_MODE != apt-incomplete ]]; then
+      case $* in
+        *openssh-server*) ln -s "$0" "$JOIN_TEST_DIR/bin/sshd" ;;
+        *procps-ng*) ln -s "$0" "$JOIN_TEST_DIR/bin/ps" ;;
+      esac
+    fi ;;
+  sshd|chown|sleep|flock|podman|ps|usermod|newuidmap|newgidmap) : ;;
   tailscale)
     [[ $2 == --auth-key=file:* ]]
     keyfile=${2#--auth-key=file:}
@@ -81,44 +103,175 @@ PY
 esac
 SH
 chmod +x "$TEST_DIR/bin/stub"
-for tool in uname id hostname systemctl sshd chown sleep sudo tailscale curl; do ln -s stub "$TEST_DIR/bin/$tool"; done
-export PATH="$TEST_DIR/bin:$PATH"
-runs=0
-for mode in approved monitor-only no-tailscale no-fleet rejected expired download-failure checksum-failure installer-failure; do
-  rm -f "$TEST_DIR/installed" "$TEST_DIR/applied"
+# Each trial gets an account, units, command search path and request log of its
+# own. No apt, dnf, sudo or systemctl from the test host is reachable.
+trial() (
+  local mode=$1 expected=$2 rc=0 tool
+  export JOIN_TEST_MODE=$mode JOIN_TEST_DIR="$TEST_DIR/$mode"
+  local dir=$JOIN_TEST_DIR
+  mkdir -p "$dir"/{bin,tmp,home,join,root/etc,root/run/systemd/system,root/usr/lib/systemd/system}
+  mkdir -p "$dir/root/usr/lib/systemd/user" "$dir/root/etc/pam.d" "$dir/root/var/log"
+  touch "$dir/root/usr/lib/systemd/user/dbus.socket" "$dir/root/etc/pam.d/systemd-user"
   if [[ $mode == no-fleet ]]; then
-    tar -czf "$TEST_DIR/bundle.tar.gz" -C "$TEST_DIR/stage" install-agent.sh
+    tar -czf "$dir/bundle.tar.gz" -C "$TEST_DIR/stage" install-agent.sh
   else
-    tar -czf "$TEST_DIR/bundle.tar.gz" -C "$TEST_DIR/stage" install-agent.sh fleet-apply
+    cp "$TEST_DIR/bundle.tar.gz" "$dir/"
   fi
-  runs=$((runs + 1))
-  if [[ -f $TEST_DIR/root/var/log/clawctl-join.log ]]; then
-    chmod 0644 "$TEST_DIR/root/var/log/clawctl-join.log"
+  cp "$ROOT/ops/join/join.sh" "$dir/join/"
+  # shellcheck disable=SC2016 # Match the root guard literally in this unprivileged fixture.
+  sed -e 's/\[\[ $EUID == 0 \&\&/[[ 0 == 0 \&\&/' -e "s#/usr/bin/podman#$dir/bin/podman#g" \
+    "$ROOT/ops/install-agent.sh" >"$dir/install-agent.sh"
+  printf 'ID=debian\nVERSION_ID=13\n' >"$dir/root/etc/os-release"
+  local units=$dir/root/usr/lib/systemd/system
+  touch "$units/ssh.service"
+  ln -s ssh.service "$units/sshd.service"
+  for tool in bash cat chmod cp cut dirname find grep head install ln mkdir mktemp mv readlink rm sed shred stat tail tee test tr wc xargs python3 awk; do
+    ln -s "$(type -P "$tool")" "$dir/bin/$tool"
+  done
+  for tool in env uname id hostname systemctl sshd chown sleep tailscale curl runuser getent loginctl systemd-run newuidmap newgidmap usermod flock podman ps; do
+    ln -s "$TEST_DIR/bin/stub" "$dir/bin/$tool"
+  done
+  case $mode in
+    dnf)
+      printf 'ID=ol\nVERSION_ID=9.9\n' >"$dir/root/etc/os-release"
+      rm "$units"/ssh*.service
+      touch "$units/sshd.service"
+      ln -s sshd.service "$units/ssh.service"
+      ln -s "$TEST_DIR/bin/stub" "$dir/bin/dnf"
+      rm "$dir/bin/ps" ;;
+    apt|apt-failure|apt-incomplete|reload-failure)
+      ln -s "$TEST_DIR/bin/stub" "$dir/bin/apt-get"
+      rm "$dir/bin/sshd" ;;
+    no-bus) rm "$dir/root/usr/lib/systemd/user/dbus.socket" ;;
+    no-pam) rm "$dir/root/etc/pam.d/systemd-user" ;;
+    no-unit) rm "$units/ssh.service" ;;
+    no-systemd) rmdir "$dir/root/run/systemd/system" ;;
+    bad-home) rmdir "$dir/home" ;;
+    bad-path) ln -s /dev/null "$dir/home/.config" ;;
+    legacy-link)
+      mkdir -p "$dir/home/.config/systemd/user"
+      ln -s /dev/null "$dir/home/.config/systemd/user/clawctl-agent.service" ;;
+    other-hub|already|invalid-config|unsafe-config)
+      mkdir -p "$dir/home/.config/clawctl"
+      local config="$dir/home/.config/clawctl/agent.json"
+      printf '{"hub_url":"https://hub.example.com","machine_id":"sample-host-1","agent_token":"fixture"}\n' >"$config"
+      if [[ $mode == other-hub ]]; then sed -i 's/hub.example/other.example/' "$config"; fi
+      if [[ $mode == invalid-config ]]; then : >"$config"; fi
+      chmod 600 "$config"
+      if [[ $mode == unsafe-config ]]; then chmod 644 "$config"; fi ;;
+    missing-*) rm "$dir/bin/${mode#missing-}" ;;
+  esac
+  if [[ $expected == flow ]]; then
+    printf 'ID=ubuntu\nVERSION_ID=24.04\n' >"$dir/root/etc/os-release"
+    printf '=== starting join ===\n' >"$dir/root/var/log/clawctl-join.log"
+    chmod 0644 "$dir/root/var/log/clawctl-join.log"
   fi
-  export JOIN_TEST_MODE=$mode
-  rc=0
-  TMPDIR="$TEST_DIR/tmp" SUDO_USER='' bash "$ROOT/ops/join/join.sh" --user operator --hub https://hub.example.com --root-prefix "$TEST_DIR/root" >"$TEST_DIR/output" 2>&1 || rc=$?
-  case "$mode" in
-    approved|no-tailscale) if [[ $rc != 0 ]]; then cat "$TEST_DIR/output"; fi; [[ $rc == 0 && -f $TEST_DIR/installed && -f $TEST_DIR/applied ]]; grep -q 'Joined as Host-B' "$TEST_DIR/output" ;;
-    monitor-only) [[ $rc == 0 && -f $TEST_DIR/installed && ! -f $TEST_DIR/applied ]] ;;
-    no-fleet) [[ $rc == 0 && -f $TEST_DIR/installed && ! -f $TEST_DIR/applied ]] ;;
-    rejected) [[ $rc == 3 ]];grep -q 'Join rejected' "$TEST_DIR/output" ;;
-    expired) [[ $rc == 4 ]];grep -q 'Join expired' "$TEST_DIR/output" ;;
-    download-failure|checksum-failure|installer-failure) [[ $rc != 0 && ! -f $TEST_DIR/installed && ! -f $TEST_DIR/applied ]] ;;
-  esac
-  if grep -Eq 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|fixture-enrollment-secret|fixture-tailscale-secret' "$TEST_DIR/output" "$TEST_DIR/argv" "$TEST_DIR/root/var/log/clawctl-join.log"; then echo "Credential leaked" >&2; exit 1; fi
-  [[ $(grep -c '^=== starting join ===$' "$TEST_DIR/root/var/log/clawctl-join.log") == "$runs" ]]
-  [[ $(stat -c '%a' "$TEST_DIR/root/var/log/clawctl-join.log") == 600 ]]
-  case "$mode" in
-    download-failure)
-      grep -q 'Joining failed during downloading agent bundle. Details: /var/log/clawctl-join.log' "$TEST_DIR/output"
-      grep -q 'Could not download the pending join bundle for linux/amd64' "$TEST_DIR/output" ;;
-    installer-failure)
-      grep -q 'Joining failed during installing agent' "$TEST_DIR/output"
-      grep -q 'installer diagnostic 25' "$TEST_DIR/output"
-      ! grep -q 'installer diagnostic 5$' "$TEST_DIR/output" ;;
-  esac
-  [[ -z $(find "$TEST_DIR/tmp" -mindepth 1 -print -quit) ]]
+  : >"$dir/argv"
+  local args=("$dir/join/join.sh") user=operator
+  if [[ $mode == bad-user ]]; then user=0invalid; fi
+  if [[ $mode == debian ]]; then
+    # Exercise the stdin invocation, including the embedded preflight copy.
+    sed -e "/^@@CLAWCTL_INSTALL_AGENT@@$/r $dir/install-agent.sh" -e '/^@@CLAWCTL_INSTALL_AGENT@@$/d' "$dir/join/join.sh" >"$dir/public.sh"
+    args=(-s --)
+  else
+    : >"$dir/public.sh"
+  fi
+  PATH="$dir/bin" TMPDIR="$dir/tmp" SUDO_USER='' bash "${args[@]}" --user "$user" \
+    --hub https://hub.example.com --root-prefix "$dir/root" <"$dir/public.sh" >"$dir/output" 2>&1 || rc=$?
+  if [[ $expected == flow ]]; then
+    case "$mode" in
+      approved|no-tailscale) [[ $rc == 0 && -f $dir/installed && -f $dir/applied ]]; grep -q 'Joined as Host-B' "$dir/output" ;;
+      monitor-only) [[ $rc == 0 && -f $dir/installed && ! -f $dir/applied ]] ;;
+      no-fleet) [[ $rc == 0 && -f $dir/installed && ! -f $dir/applied ]] ;;
+      rejected) [[ $rc == 3 ]];grep -q 'Join rejected' "$dir/output" ;;
+      expired) [[ $rc == 4 ]];grep -q 'Join expired' "$dir/output" ;;
+      download-failure|checksum-failure|installer-failure) [[ $rc != 0 && ! -f $dir/installed && ! -f $dir/applied ]] ;;
+    esac
+    if grep -Eq 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|fixture-enrollment-secret|fixture-tailscale-secret' "$dir/output" "$dir/argv" "$dir/root/var/log/clawctl-join.log"; then echo "Credential leaked" >&2; exit 1; fi
+    [[ $(grep -c '^=== starting join ===$' "$dir/root/var/log/clawctl-join.log") == 2 ]]
+    [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]]
+    case "$mode" in
+      download-failure)
+        grep -q 'Joining failed during downloading agent bundle. Details: /var/log/clawctl-join.log' "$dir/output"
+        grep -q 'Could not download the pending join bundle for linux/amd64' "$dir/output" ;;
+      installer-failure)
+        grep -q 'Joining failed during installing agent' "$dir/output"
+        grep -q 'installer diagnostic 25' "$dir/output"
+        ! grep -q 'installer diagnostic 5$' "$dir/output" ;;
+    esac
+  elif [[ $expected == success ]]; then
+    [[ $rc == 0 && -f "$dir/installed" ]] || return 1
+    local unit=ssh.service
+    if [[ $mode == dnf ]]; then unit=sshd.service; grep -q '^dnf .*procps-ng' "$dir/argv" || return 1; fi
+    if [[ $mode == apt ]]; then grep -q '^apt-get .*openssh-server' "$dir/argv" || return 1; fi
+    grep -Fq "systemctl enable --now $unit " "$dir/argv" || return 1
+    if grep -q 'has not been validated' "$dir/output"; then return 1; fi
+    if [[ $(grep -c '^systemctl enable --now ssh' "$dir/argv") != 1 ]]; then return 1; fi
+    grep -q '^runuser -u operator -- ' "$dir/argv" || return 1
+  else
+    if grep -q '^curl ' "$dir/argv"; then echo "$mode reached the Hub" >&2; return 1; fi
+    if [[ $mode == already ]]; then [[ $rc == 0 ]] || return 1; else [[ $rc != 0 ]] || return 1; fi
+    grep -Fiq "$expected" "$dir/output" || return 1
+    [[ $(wc -l <"$dir/output") == 1 ]] || return 1
+    [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]] || return 1
+  fi
+  [[ -z $(find "$dir/tmp" -mindepth 1 -print -quit) ]]
+)
+failed=0
+while read -r mode expected; do
+  if ! trial "$mode" "$expected"; then echo "FAIL join preflight $mode"; failed=1; fi
+done <<'CASES'
+debian success
+apt success
+dnf success
+apt-failure openssh-server
+apt-incomplete openssh-server
+reload-failure daemon-reload
+bad-user non-root agent account
+active-agent agent is running
+legacy-link legacy agent unit
+unsafe-config ownership
+no-systemd systemd
+missing-systemctl systemd
+missing-loginctl systemd
+missing-systemd-run systemd
+missing-runuser util-linux
+missing-getent libc-bin
+missing-shred coreutils
+missing-python3 python3
+missing-curl curl
+missing-sshd openssh-server
+missing-usermod passwd
+missing-flock util-linux
+missing-ps procps
+missing-xargs findutils
+missing-awk mawk
+missing-hostname hostname
+missing-find findutils
+missing-grep grep
+missing-sed sed
+no-bus dbus-user-session
+no-pam libpam-systemd
+missing-newuidmap uidmap
+missing-newgidmap uidmap
+missing-podman podman
+no-unit openssh-server
+ssh-failure openssh-server
+linger-failure systemd
+manager-failure systemd
+podman-failure podman
+podman-error podman
+bad-hostname hostname
+bad-home home
+bad-path home
+already Already joined
+other-hub different Hub
+invalid-config config
+CASES
+(( failed == 0 )) || exit 1
+printf 'join preflight: Debian without sudo, SSH units, packages, account, runtime and repeat join passed\n'
+for mode in approved monitor-only no-tailscale no-fleet rejected expired download-failure checksum-failure installer-failure; do
+  trial "$mode" flow
 done
 printf 'join script: approval, optional installer, private files, argv/output secrecy, rejection, expiry and failure cleanup passed\n'
 
@@ -201,6 +354,8 @@ fi
 
 # The Fly and Compose images share this initializer. Optional OS pairs must
 # survive image-to-volume seeding, including on a rerun of the same release.
+ln -s "$(type -P true)" "$TEST_DIR/bin/chown"
+export PATH="$TEST_DIR/bin:$PATH"
 seed="$TEST_DIR/seed/agent-bootstrap/windows-test"
 data="$TEST_DIR/hub-data"
 mkdir -p "$seed"

@@ -20,3 +20,9 @@ func TestEmbeddedScripts(t *testing.T) {
 		t.Errorf("Expected PowerShell script to contain 'param'")
 	}
 }
+
+func TestJoinEmbedsInstallerPreflight(t *testing.T) {
+	if !strings.Contains(Script, "as_root() {") || strings.Contains(Script, "@@CLAWCTL_INSTALL_AGENT@@") {
+		t.Fatal("public join script has no installer for local preflight")
+	}
+}

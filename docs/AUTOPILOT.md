@@ -67,7 +67,27 @@ In a third terminal, `"$HOME/clawctl-trial/agent/clawctl-agent" verify` prints `
 
 To see the Agent run a job and report what it verified, without installing software, open the machine page. Under **Diagnostics**, enter a reason, select **Preview diagnostic job**, and confirm with the machine name. The job page opens. Reload it after the Agent's next poll, usually within a minute, to see **Succeeded** and the Agent's verification evidence. To install the AI CLIs, follow [Default AI CLIs profile](APP-CATALOG.md#default-ai-clis-profile).
 
-To run the agent as a service instead, run `./install-agent.sh` from the same directory as the non-root account that runs the agent. It needs systemd and sudo, and skips Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
+To run the agent as a service instead, run `./install-agent.sh` from the same directory as the non-root account that runs the agent. This account needs sudo. From a root shell, use `./install-agent.sh --user NAME` for an existing non-root account. Both paths need systemd and skip Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
+
+## Join a Linux machine over HTTPS
+
+Use a Hub with a trusted HTTPS URL and published Linux bundles. The join command supports Debian 13, Ubuntu 22.04, 24.04 and 26.04, and Oracle Linux 9 on amd64 and arm64. Boot with systemd and have Bash, curl and CA certificates available. Choose an existing non-root account with a writable home.
+
+From the agent account with sudo access, run the command shown at `/machines/join`.
+
+```sh
+curl -fsSL https://hub.example.com/join.sh | sudo bash
+```
+
+From a root shell, replace `sample-agent` with the account name. Root uses `runuser` from util-linux and needs no sudo package.
+
+```sh
+curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent
+```
+
+Before requesting a code, the script uses apt or dnf to install missing packages, prepares the account directories and subordinate IDs, enables linger, verifies rootless Podman and starts OpenSSH. These changes remain if the request expires or is rejected. If a prerequisite fails, follow the package or service instruction and retry.
+
+As an administrator, match the displayed code at `/machines/join`, choose a name and approve. Confirm a fresh check-in at `/readiness`. Running the command again for the same account and Hub reports `Already joined` and exits successfully without a new request, enrollment or registry entry. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
 
 ## Quick start A: Docker + Caddy
 
@@ -101,7 +121,7 @@ Use a Linux server with Docker Engine and the Compose plugin, a domain you contr
    ./install-agent.sh
    ```
 
-   Use the `arm64` archive for ARM. The archive extracts files directly into the chosen directory. The installer reads adjacent `hub-url` and mode-0600 `enroll-token` files. HTTPS automatically skips Tailscale installation/join; `--no-tailscale` explicitly skips it too (and can be used with an already reachable HTTP tailnet URL). Explicit `--hub` and `--token-file` flags override embedded values. The endpoint needs systemd, systemd-logind, sudo, and outbound HTTPS; the installer may install additional prerequisites. After success, delete the downloaded archive and any transfer copies. Open the machine page and verify a new Hub-received check-in and reported identity; installer exit alone is not fleet evidence.
+   Use the `arm64` archive for ARM. The archive extracts files directly into the chosen directory. The installer reads adjacent `hub-url` and mode-0600 `enroll-token` files. HTTPS automatically skips Tailscale installation/join; `--no-tailscale` explicitly skips it too (and can be used with an already reachable HTTP tailnet URL). Explicit `--hub` and `--token-file` flags override embedded values. The endpoint needs systemd, systemd-logind and outbound HTTPS. From a root shell, run `./install-agent.sh --user NAME` with util-linux installed. Only a non-root installer needs sudo. After success, delete the downloaded archive and any transfer copies. Open the machine page and verify a new Hub-received check-in and reported identity; installer exit alone is not fleet evidence.
 6. On a Mac, transfer the `darwin` archive the same way. As the **user who will run the agent**, not root and without sudo:
 
    ```bash

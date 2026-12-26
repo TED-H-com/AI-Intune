@@ -832,7 +832,6 @@ agent_installer_complete_fixture() (
 
 	printf '%s\n' '#!/usr/bin/env bash' \
 		'printf "sudo %s\n" "$*" >>"$AGENT_TEST_LOG"' \
-		'if [[ "$1" == "-H" && "$2" == "-u" ]]; then shift 3; exec "$@"; fi' \
 		'if [[ "$1" == "-n" && "$2" == true ]]; then exit "${FAIL_SUDO_NONINTERACTIVE:-0}"; fi' \
 		'if [[ "$1" == "-v" ]]; then exit 0; fi' \
 		'if [[ "$1" == install ]]; then shift; args=(); while [[ $# -gt 0 ]]; do case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac; done; exec install "${args[@]}"; fi'  \
@@ -903,6 +902,12 @@ agent_installer_complete_fixture() (
 	chmod 0755 "$install_agent"
 	if [[ ${1:-} == root ]]; then
 		# Exercise root dispatch without requiring root or touching a host account.
+		printf '%s\n' '#!/usr/bin/env bash' 'exit 93' >"$mock/sudo"
+		printf '%s\n' '#!/usr/bin/env bash' \
+			'[[ $1 == -u && $2 == "$AGENT_TEST_USER" && $3 == -- ]] || exit 94' \
+			'printf "runuser %s\n" "$*" >>"$AGENT_TEST_LOG"' \
+			'shift 3; exec "$@"' >"$mock/runuser"
+		chmod 0755 "$mock/runuser"
 		sed -i 's/\[\[ $EUID == 0 \&\&/[[ 0 == 0 \&\&/' "$install_agent"
 		printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
 		printf '%s\n' '#!/usr/bin/env bash' 'args=(); while (($#)); do case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac; done; exec /usr/bin/install "${args[@]}"' >"$mock/install"
@@ -935,7 +940,7 @@ agent_installer_complete_fixture() (
 	grep -Fxq 'tailscale-up' "$log" || return 95
 
 	if [[ ${1:-} == root ]]; then
-		grep -Fq 'sudo -H -u' "$log" || return 96
+		grep -Fq "runuser -u $(id -un) -- " "$log" || return 96
 		local delivered_token
 		delivered_token=$(sed -n 's/^enroll .*--token-file //p' "$log" | head -1)
 		[[ -n "$delivered_token" && ! -e "$delivered_token" ]] || return 97
@@ -1680,22 +1685,22 @@ expect 'agent unit renders an explicit unprivileged service user' 0 is_silent
 run grep -Fq 'WantedBy=multi-user.target' "$AGENT_UNIT"
 expect 'agent unit is enabled by the system manager target' 0 is_silent
 
-run appears_before 'ensure_owned_directory "$RUNTIME_DIR" 0700' 'sudo systemctl restart clawctl-agent.service' "$INSTALL_AGENT"
+run appears_before 'ensure_owned_directory "$RUNTIME_DIR" 0700' 'as_root systemctl restart clawctl-agent.service' "$INSTALL_AGENT"
 expect 'agent install creates the private runtime root before service start' 0 is_silent
 
-run appears_in_order3 'STEP="Tailscale install"' '"$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"' 'sudo systemctl restart clawctl-agent.service' "$INSTALL_AGENT"
+run appears_in_order3 'STEP="Tailscale install"' '"$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"' 'as_root systemctl restart clawctl-agent.service' "$INSTALL_AGENT"
 expect 'agent install connects the dependency plane before enrollment and service start' 0 is_silent
 
-run appears_in_order3 'https://tailscale.com/install.sh' 'sudo systemctl enable --now tailscaled.service' 'sudo tailscale up --auth-key="file:$TAILSCALE_KEY_FILE"' "$INSTALL_AGENT"
+run appears_in_order3 'https://tailscale.com/install.sh' 'as_root systemctl enable --now tailscaled.service' 'as_root tailscale up --auth-key="file:$TAILSCALE_KEY_FILE"' "$INSTALL_AGENT"
 expect 'agent install provisions and starts Tailscale before joining the tailnet' 0 is_silent
 
-run grep -Fq 'sudo tailscale up --auth-key="file:$TAILSCALE_KEY_FILE"' "$INSTALL_AGENT"
+run grep -Fq 'as_root tailscale up --auth-key="file:$TAILSCALE_KEY_FILE"' "$INSTALL_AGENT"
 expect 'agent install keeps the Tailscale auth key out of argv' 0 is_silent
 
-run appears_before 'sudo loginctl enable-linger "$AGENT_USER"' 'sudo systemctl restart clawctl-agent.service' "$INSTALL_AGENT"
+run appears_before 'as_root loginctl enable-linger "$AGENT_USER"' 'as_root systemctl restart clawctl-agent.service' "$INSTALL_AGENT"
 expect 'agent install enables persistence before service start' 0 is_silent
 
-run appears_in_order3 'sudo systemctl reset-failed clawctl-agent.service' 'sudo systemctl restart clawctl-agent.service' '"$BIN_FILE" verify --hub "$HUB" --since "$SERVICE_STARTED_AT" --timeout 2m' "$INSTALL_AGENT"
+run appears_in_order3 'as_root systemctl reset-failed clawctl-agent.service' 'as_root systemctl restart clawctl-agent.service' '"$BIN_FILE" verify --hub "$HUB" --since "$SERVICE_STARTED_AT" --timeout 2m' "$INSTALL_AGENT"
 expect 'agent install resets the restart gate before start and requires a fresh Hub receipt' 0 is_silent
 
 run appears_before '"$BIN_FILE" verify --hub' 'echo "Installed:' "$INSTALL_AGENT"

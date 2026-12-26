@@ -6,6 +6,8 @@ umask 077
 hub='@@CLAWCTL_PUBLIC_URL@@'
 agent_user=${SUDO_USER:-}
 root_prefix=''
+log_file=''
+started=0
 while (($#)); do
   case "$1" in
     --hub) hub=${2:?Missing Hub URL}; shift 2 ;;
@@ -15,38 +17,101 @@ while (($#)); do
   esac
 done
 fail() {
-  if declare -F join_failed >/dev/null; then
-    printf '%s\n' "$1" >>"$log_file"
+  if [[ -n $log_file ]]; then printf '%s\n' "$1" >>"$log_file"; fi
+  if [[ $started == 1 ]]; then
     join_failed "${2:-1}"
   fi
   echo "$1" >&2
   exit "${2:-1}"
 }
 [[ $(id -u) == 0 ]] || fail 'Run with sudo or as root with --user NAME.'
+log_path=/var/log/clawctl-join.log
+log_target=$root_prefix$log_path
+mkdir -p -- "${log_target%/*}"
+[[ ! -L $log_target && ( ! -e $log_target || -f $log_target ) ]] || fail 'Use a regular file for the join log.'
+log_file=$log_target
+: >>"$log_file"
+chown 0:0 "$log_file"
+chmod 0600 "$log_file"
+printf '\n=== checking packages ===\n' >>"$log_file"
 [[ $(uname -s) == Linux ]] || fail 'Joining requires Linux.'
-[[ -n $agent_user && $agent_user != root && $agent_user =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*\$?$ ]] || fail 'Choose a non-root agent account with --user NAME.'
+[[ -n $agent_user && $agent_user != root && $agent_user =~ ^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}\$?$ ]] || fail 'Choose a non-root agent account with --user NAME.'
 agent_uid=$(id -u "$agent_user") || fail 'The agent account does not exist.'
 [[ $agent_uid =~ ^[1-9][0-9]*$ ]] || fail 'The agent account must not be root.'
-if ! command -v systemctl >/dev/null || [[ ! -d $root_prefix/run/systemd/system ]]; then fail 'Joining requires systemd.'; fi
-command -v curl >/dev/null || fail 'Install curl first.'
-command -v shred >/dev/null || fail 'Install coreutils first.'
+if [[ -z $root_prefix ]]; then PATH=$PATH:/usr/sbin:/sbin; fi
+[[ -d $root_prefix/run/systemd/system ]] || fail 'Install systemd and boot with systemd as PID 1.'
 case $(uname -m) in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Supported architectures are amd64 and arm64.' ;; esac
 ID=unknown VERSION_ID=unknown
 if [[ -f $root_prefix/etc/os-release ]]; then
   # shellcheck disable=SC1091
   . "$root_prefix/etc/os-release"
 fi
-case "$ID:$VERSION_ID" in ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|ol:9|ol:9.*) ;; *) echo 'Warning: this distribution has not been validated for joining.' >&2 ;; esac
-install_package() {
-  if command -v apt-get >/dev/null; then
-    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "$1"
-  elif command -v dnf >/dev/null; then
-    dnf install -y "$1"
-  else
-    fail 'Install the required package with apt or dnf first.'
+case "$ID:$VERSION_ID" in debian:13|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|ol:9|ol:9.*) ;; *) echo 'Warning: this distribution has not been validated for joining.' >&2 ;; esac
+
+# Resolve package names once, install in one transaction and check the tools
+# again. Package commands must never consume the rest of a piped join script.
+manager=''
+if command -v apt-get >/dev/null; then manager=apt-get
+elif command -v dnf >/dev/null; then manager=dnf
+fi
+declare -A missing=()
+need() {
+  local package=$2
+  if [[ $manager == dnf || $ID == ol ]]; then package=${3:-$2}; fi
+  if [[ $1 == /* ]]; then
+    [[ -e $root_prefix$1 ]] || missing[$package]=1
+  elif ! command -v "$1" >/dev/null; then
+    missing[$package]=1
   fi
 }
-if ! command -v python3 >/dev/null; then install_package python3; fi
+prerequisites() {
+  local cmd
+  missing=()
+  for cmd in systemctl loginctl systemd-run; do need "$cmd" systemd; done
+  need /usr/lib/systemd/user/dbus.socket dbus-user-session dbus-broker
+  if [[ ! -f $root_prefix/usr/lib/pam.d/systemd-user ]]; then
+    need /etc/pam.d/systemd-user libpam-systemd systemd-pam
+  fi
+  need curl curl
+  need python3 python3
+  need hostname hostname
+  need sshd openssh-server
+  for cmd in shred stat install readlink cut tr tee head; do need "$cmd" coreutils; done
+  need find findutils
+  need xargs findutils
+  need ps procps procps-ng
+  need awk mawk gawk
+  need grep grep
+  need sed sed
+  need getent libc-bin glibc-common
+  need runuser util-linux
+  need flock util-linux util-linux-core
+  need usermod passwd shadow-utils
+  need newuidmap uidmap shadow-utils
+  need newgidmap uidmap shadow-utils
+  need podman podman
+}
+install_missing() (
+  umask 022
+  case $manager in
+    apt-get)
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update && apt-get install -y "$@" ;;
+    dnf) dnf install -y "$@" ;;
+    *) exit 1 ;;
+  esac
+)
+prerequisites
+if (( ${#missing[@]} )); then
+  packages=("${!missing[@]}")
+  if [[ -v missing[podman] ]]; then packages+=(slirp4netns fuse-overlayfs); fi
+  install_missing "${packages[@]}" </dev/null >/dev/null 2>&1 || fail "Install ${packages[*]} and run the join command again."
+  prerequisites
+  if (( ${#missing[@]} )); then fail "Install ${!missing[*]} and run the join command again."; fi
+  systemctl daemon-reload >/dev/null 2>&1 || fail 'Check systemd and run systemctl daemon-reload.'
+fi
+device_host=$(hostname) || fail 'Install hostname and set a valid hostname.'
+[[ $device_host =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]] || fail 'Set a valid hostname before joining.'
 python3 - "$hub" <<'PY' || exit 2
 import sys, urllib.parse
 u=urllib.parse.urlsplit(sys.argv[1])
@@ -63,14 +128,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-log_path=/var/log/clawctl-join.log
-log_file=$root_prefix$log_path
-mkdir -p -- "${log_file%/*}"
-[[ ! -L $log_file ]] || fail 'Join log must not be a symlink.'
-: >>"$log_file"
-chown 0:0 "$log_file"
-chmod 0600 "$log_file"
-step='starting join'
+step='checking prerequisites'
 step_line=1
 begin_step() {
   step=$1
@@ -79,13 +137,13 @@ begin_step() {
   step_line=$((step_line + 1))
 }
 join_failed() {
-  local rc=${1:-$?}
+  local rc=$1
   trap - ERR
   printf 'Joining failed during %s. Details: %s\n' "$step" "$log_path" >&2
   tail -n +"$step_line" "$log_file" | tail -n 20 >&2
   exit "$rc"
 }
-trap join_failed ERR
+trap 'join_failed "$?"' ERR
 # Redact downstream output before it reaches the persistent log or terminal.
 # Credentials stay in private files and are never passed to the filter on argv.
 logged() {
@@ -108,9 +166,40 @@ for line in sys.stdin:
     sys.stdout.write(line)
 ' "$work" >>"$log_file"
 }
+begin_step 'checking agent prerequisites'
+# The Hub embeds the installer so preflight runs before any request. A checkout
+# uses the adjacent source. Only the approved, verified bundle may enroll.
+cat >"$work/install-agent.sh" <<'CLAWCTL_INSTALLER'
+@@CLAWCTL_INSTALL_AGENT@@
+CLAWCTL_INSTALLER
+if [[ $(head -n 1 "$work/install-agent.sh") == @@* ]]; then
+  cp -- "$(dirname -- "${BASH_SOURCE[0]}")/../install-agent.sh" "$work/install-agent.sh"
+fi
+if ! logged bash "$work/install-agent.sh" --prepare-join --user "$agent_user" --hub "$hub" </dev/null; then
+  tail -n 1 "$log_file" >&2
+  exit 1
+fi
+if [[ -f $work/already-joined ]]; then
+  printf 'Already joined to %s. Check %s/readiness\n' "$hub" "$hub"
+  exit 0
+fi
+begin_step 'configuring SSH'
+# systemd resolves aliases to the canonical fragment. Only enable its actual
+# filename, never a symlink such as Debian's sshd.service.
+ssh_service=''
+for unit in ssh.service sshd.service; do
+  fragment=$(systemctl show "$unit" --property=FragmentPath --value 2>/dev/null) || continue
+  if [[ ${fragment##*/} == "$unit" && -f $fragment && ! -L $fragment ]]; then
+    ssh_service=$unit
+    break
+  fi
+done
+[[ -n $ssh_service ]] || fail 'Install openssh-server and reload systemd.'
+logged systemctl enable --now "$ssh_service" || fail 'Check openssh-server and start the SSH service.'
+started=1
 begin_step 'starting join'
 # All credential-bearing requests use files, never argv or environment values.
-python3 - "$(hostname)" "$arch" "$agent_user" >"$work/start.json" <<'PY'
+python3 - "$device_host" "$arch" "$agent_user" >"$work/start.json" <<'PY'
 import json,sys
 json.dump(dict(hostname=sys.argv[1],os='linux',arch=sys.argv[2],user=sys.argv[3]),sys.stdout)
 PY
@@ -174,10 +263,6 @@ if d.get('tailscale'):
     assert isinstance(t['auth_key'],str) and 0<len(t['auth_key'])<=4096
     (p/'ts-key').write_text(t['auth_key']);(p/'ts-tags').write_text(','.join(t['tags']));(p/'ts-host').write_text(t['hostname'])
 PY
-begin_step 'configuring SSH'
-if ! command -v sshd >/dev/null && [[ ! -x $root_prefix/usr/sbin/sshd ]]; then logged install_package openssh-server; fi
-if [[ $ID == ubuntu ]]; then ssh_service=ssh; else ssh_service=sshd; fi
-logged systemctl enable --now "$ssh_service"
 begin_step 'configuring Tailscale'
 if [[ -f $work/ts-key ]]; then
   if ! command -v tailscale >/dev/null; then
