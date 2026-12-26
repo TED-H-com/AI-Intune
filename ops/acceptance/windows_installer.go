@@ -79,10 +79,9 @@ $processes = @(Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" 
 // installWindows runs install-agent-windows.ps1 from a bundle staged like
 // make agent-bundles-windows, checks the OpenClaw gateway task it registered
 // and proves a least-privilege account can run, end and switch a task made
-// from it, puts the logon task of earlier releases in its place with the
-// agent running, and installs again over it, which must keep the gateway task
-// as the agent left it. It returns the second install's Hub ready line.
-func installWindows(agent, work, machineID, base, token string) (string, error) {
+// from it, upgrades both logon tasks and verifies rollback after a failed start. Each reinstall must keep
+// the gateway task as the agent left it.
+func (d *windowsDesktop) installWindows(agent, work, machineID, base, token string) (string, error) {
 	bundle, err := stageWindowsBundle(agent, work)
 	if err != nil {
 		return "", err
@@ -106,17 +105,31 @@ func installWindows(agent, work, machineID, base, token string) (string, error) 
 		step("oc-task", line)
 	}
 
-	legacy, err := startLegacyTask(work)
+	console, err := windowsFixture(work, "L1")
 	if err != nil {
 		return "", err
 	}
-	step("legacy", fmt.Sprintf("logon task from an earlier release runs the agent: pid=%d session=%d", legacy.PID, legacy.Session))
-
-	again, err := runWindowsInstaller(bundle, work, "reinstall", machineID, "--hub", base)
+	gui, err := windowsFixture(work, "L2")
 	if err != nil {
 		return "", err
 	}
-	step("upgrade", again)
+	broken, err := windowsFixture(work, "exit")
+	if err != nil {
+		return "", err
+	}
+	if err := d.start(); err != nil {
+		return "", err
+	}
+	if _, err := d.upgrade(bundle, machineID, base, "L1", consoleTaskTemplate, console); err != nil {
+		return "", err
+	}
+	again, err := d.upgrade(bundle, machineID, base, "L2", legacyTaskTemplate, gui)
+	if err != nil {
+		return "", err
+	}
+	if err := checkWindowsRestore(bundle, work, machineID, base, console, broken); err != nil {
+		return "", err
+	}
 	kept, err := checkGatewayTaskKept(work)
 	if err != nil {
 		return "", err
@@ -171,10 +184,7 @@ func stageWindowsBundle(agent, work string) (string, error) {
 	return dir, nil
 }
 
-// runWindowsInstaller runs the staged installer under Windows PowerShell, as
-// an operator does, keeps its output in <work>/<name>.log and returns its
-// Hub ready line.
-func runWindowsInstaller(bundle, work, name, machineID string, args ...string) (string, error) {
+func invokeWindowsInstaller(bundle, work, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), installLimit)
 	defer cancel()
 	argv := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -184,8 +194,24 @@ func runWindowsInstaller(bundle, work, name, machineID string, args ...string) (
 	out, err := cmd.CombinedOutput()
 	_ = os.WriteFile(filepath.Join(work, name+".log"), out, 0o600)
 	text := strings.TrimSpace(string(out))
+	return text, err
+}
+
+// runWindowsInstaller checks both the final receipt and the Hub readiness line.
+func runWindowsInstaller(bundle, work, name, machineID string, args ...string) (string, error) {
+	text, err := invokeWindowsInstaller(bundle, work, name, args...)
 	if err != nil {
 		return "", fmt.Errorf("install-agent-windows.ps1 (%s): %v: %s", name, err, lastLine(text))
+	}
+	mode := "background"
+	for i, arg := range args {
+		if arg == "--task-mode" {
+			mode = args[i+1]
+		}
+	}
+	want := "Managed: agent=acceptance service=" + windowsTaskPath + windowsTaskName + " mode=" + mode + " config=" + filepath.Join(os.Getenv("APPDATA"), "clawctl", "agent.json")
+	if lastLine(text) != want {
+		return "", fmt.Errorf("%s final line %q, want %q", name, lastLine(text), want)
 	}
 	for _, line := range strings.Split(text, "\n") {
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "Hub ready: machine_id="+machineID+" ") {
@@ -198,8 +224,8 @@ func runWindowsInstaller(bundle, work, name, machineID string, args ...string) (
 // startLegacyTask replaces the agent task with the logon task earlier releases
 // installed, starts it and waits until its agent runs in the signed-in
 // user's session.
-func startLegacyTask(work string) (agentProcess, error) {
-	template, err := filepath.Abs(legacyTaskTemplate)
+func startLegacyTask(work, taskFile, binary string) (agentProcess, error) {
+	template, err := filepath.Abs(taskFile)
 	if err != nil {
 		return agentProcess{}, err
 	}
@@ -208,7 +234,14 @@ $task = Get-ScheduledTask -TaskPath '\clawctl\' -TaskName 'clawctl-agent'
 Stop-ScheduledTask -InputObject $task
 Unregister-ScheduledTask -InputObject $task -Confirm:$false
 $bin = Join-Path $env:LOCALAPPDATA 'clawctl\bin\clawctl-agent.exe'
-Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $bin } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $bin } | ForEach-Object {
+  $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+  if ($p) {
+    Stop-Process -InputObject $p -Force -ErrorAction SilentlyContinue
+    if (-not $p.WaitForExit(30000)) { throw 'agent did not exit' }
+  }
+}
+Copy-Item -LiteralPath ` + psQuote(binary) + ` -Destination $bin -Force
 $xml = [IO.File]::ReadAllText(` + psQuote(template) + `)
 $xml = $xml.Replace('@@CLAWCTL_AGENT_BIN@@', $bin).Replace('@@CLAWCTL_AGENT_USER_SID@@', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
 $xml = $xml -replace '^<\?xml[^?]*\?>', '<?xml version="1.0" encoding="UTF-16"?>'
@@ -363,7 +396,11 @@ func readWindowsScheduler(work string) (windowsScheduler, error) {
 // agent's log with the run's other logs.
 func stopWindowsTask(work string) {
 	_, _ = powershell(work, "cleanup", `Get-ScheduledTask -TaskPath '\clawctl\' -ErrorAction SilentlyContinue | ForEach-Object {
-  Stop-ScheduledTask -InputObject $_; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }`)
+  Stop-ScheduledTask -InputObject $_; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }
+Remove-Item -LiteralPath "$env:LOCALAPPDATA\clawctl\acceptance-child.json" -Force -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process | Where-Object {
+  $_.ProcessId -ne $PID -and (($_.CommandLine -like '*clawctl-legacy-acceptance*' -and $_.Name -in @('cmd.exe','powershell.exe')) -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '*clawctl-job-acceptance*'))
+} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`)
 	if log, err := os.ReadFile(filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "logs", "agent.log")); err == nil {
 		_ = os.WriteFile(filepath.Join(work, "agent.log"), log, 0o600)
 	}

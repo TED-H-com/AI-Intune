@@ -28,9 +28,8 @@
 //
 // With --windows-installer (Windows only) the driver stages the agent under
 // test with the windows rows of ops/agent-bundle-layout.txt and runs
-// install-agent-windows.ps1 under Windows PowerShell. It then puts the logon
-// task of earlier releases in place with the agent running, and installs
-// again over it. Task Scheduler's own state must then show one agent, started
+// install-agent-windows.ps1 under Windows PowerShell. It then upgrades the console and GUI logon tasks, checks the interactive
+// desktop and verifies rollback after an unsuccessful agent start. Task Scheduler's own state must then show one agent, started
 // by the Task Scheduler service from the installed binary, as this user in
 // session 0, under an S4U task with boot, logon and repeating triggers. The
 // driver stops that agent and requires Task Scheduler to start it again and
@@ -68,8 +67,7 @@
 // node.exe and npm in the Node runtime's layout, copies the artifacts into
 // the Hub's store in WSL, and requires the first assignment to install
 // OpenClaw in that task, the second to upgrade it and the third to fail and
-// leave the second answering /health. The Agent does not remove OpenClaw on
-// Windows yet, so the run stops there. The driver refuses a machine where
+// leave the second answering /health. The run then removes OpenClaw. The driver refuses a machine where
 // the gateway's port is taken, and ends the node.exe the task started from
 // AI-Intune's OpenClaw folder once it has unregistered the tasks.
 //
@@ -299,12 +297,13 @@ func run(opts options) (evidence, error) {
 
 	var verify, managedRoot, nodeRoot, nodeStartup string
 	var daemon *process
+	desktop := &windowsDesktop{work: work}
 	if opts.keyed {
 		defer stopLaunchAgent(work)
 		verify, err = hc.installKeyed(work, runtime.GOOS+"-"+runtime.GOARCH, machineID, token)
 	} else if opts.windowsInstaller {
 		defer stopWindowsTask(work)
-		verify, err = installWindows(opts.agent, work, machineID, base, token)
+		verify, err = desktop.installWindows(opts.agent, work, machineID, base, token)
 	} else {
 		if removalRuns(opts) {
 			if managedRoot, err = seedManagedCLI(filepath.Join(work, "home")); err != nil {
@@ -382,7 +381,10 @@ func run(opts options) (evidence, error) {
 		}
 	}
 	if opts.openClawTask {
-		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, nil); err != nil {
+		if err := desktop.installSignedIn(machineID, base); err != nil {
+			return ev, err
+		}
+		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, nil, func() error { return desktop.restartSignedIn(machineID, base) }); err != nil {
 			// Task Scheduler's Agent writes its own log; the run copies it
 			// into work only when it stops the task.
 			for _, line := range logTail(filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "logs", "agent.log"), 25) {
@@ -400,7 +402,7 @@ func run(opts options) (evidence, error) {
 		ev.OpenClaw += "; " + removed
 	}
 	if opts.openClaw {
-		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, daemon); err != nil {
+		if ev.OpenClaw, err = hc.installOpenClaw(machineID, artifacts, gateway, daemon, nil); err != nil {
 			for _, line := range logTail(filepath.Join(work, "agent.log"), 25) {
 				step("agent", line)
 			}

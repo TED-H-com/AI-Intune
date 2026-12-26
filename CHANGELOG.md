@@ -9,6 +9,11 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows agent upgrades close old console windows and stop leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
+- On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.
+
 ## [v0.1.1] - 2026-12-23
 
 ### Fixed

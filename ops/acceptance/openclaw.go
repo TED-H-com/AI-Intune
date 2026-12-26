@@ -67,7 +67,20 @@ const (
 // exits at once instead of serving.
 const standInOpenClaw = `const http = require('http');
 const args = process.argv.slice(2);
-if (args[0] === '--version') { console.log('OpenClaw __VERSION__ (stand-in)'); process.exit(0); }
+if (args[0] === '--version') {
+  if (process.platform === 'win32') {
+    // During the install job, leave one grandchild alive past the version
+    // command. The harness kills the agent while its gateway is serving.
+    const fs = require('fs');
+    const path = require('path').join(process.env.LOCALAPPDATA, 'clawctl', 'acceptance-child.json');
+    if (!fs.existsSync(path)) {
+      const child = require('child_process').spawn(process.execPath,
+        ['-e', 'setTimeout(()=>{}, 900000)', 'clawctl-job-acceptance'], {stdio:'ignore', windowsHide:true});
+      child.unref();
+      fs.writeFileSync(path, JSON.stringify({agent:process.ppid, node:process.pid, grandchild:child.pid}));
+    }
+  }
+  console.log('OpenClaw __VERSION__ (stand-in)'); process.exit(0); }
 if (args[0] === 'config') { process.exit(0); }
 if (args[0] === 'gateway') {
   if (__BROKEN__) { console.error('stand-in gateway refuses to start'); process.exit(1); }
@@ -774,7 +787,7 @@ type hubArtifacts struct {
 // the installer's gateway task on Windows, the second upgrades OpenClaw, and
 // the third asks for a release whose gateway never starts. That job must
 // fail and leave the second release serving.
-func (c *hubClient) installOpenClaw(machineID string, artifacts hubArtifacts, gateway string, agent *process) (string, error) {
+func (c *hubClient) installOpenClaw(machineID string, artifacts hubArtifacts, gateway string, agent *process, afterFirst func() error) (string, error) {
 	node, err := findHostNode()
 	if err != nil {
 		return "", err
@@ -836,6 +849,11 @@ func (c *hubClient) installOpenClaw(machineID string, artifacts hubArtifacts, ga
 		step("openclaw", read.String()+"; /health is live")
 		serving = jobs["openclaw"]
 		if i == 0 {
+			if afterFirst != nil {
+				if err := afterFirst(); err != nil {
+					return "", err
+				}
+			}
 			proof = append(proof, fmt.Sprintf("Node runtime %s by job %s and OpenClaw %s by job %s installed as %s",
 				node.version, jobs["node-runtime"], version, jobs["openclaw"], gateway))
 		} else {

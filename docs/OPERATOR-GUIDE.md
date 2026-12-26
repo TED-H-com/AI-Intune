@@ -26,6 +26,33 @@ read current state → preview exact impact → confirm typed target
 → apply with idempotency key → commit domain state + receipt + audit together
 ```
 
+## Upgrade a Windows agent and identify a console window
+
+Extract the current Windows bundle into a new folder. Sign in as the account that installed the agent.
+In that folder, open PowerShell as Administrator and run the following command with your Hub URL.
+
+```powershell
+.\install-agent-windows.ps1 --hub '<Hub-URL>'
+```
+
+An existing device keeps its enrollment. The default background task runs through sign-out and reboot.
+For CLI sign-ins kept in Windows Credential Manager, add `--task-mode signed-in` each time you install
+or upgrade. Check-ins and jobs then stop at sign-out. Check the final line for the installed mode and
+version or the result of restoring the previous agent. See [Windows validation](WINDOWS-AGENT-VALIDATION.md#upgrade-and-recovery).
+
+To find what owns an open console or terminal, run the read-only diagnostic from the repository on
+the desktop showing the window.
+
+```powershell
+.\ops\windows-console-windows.ps1
+.\ops\windows-console-windows.ps1 -Json
+```
+
+Match the title and session, then follow the owning process and parent chain. `ManagedAgent` marks a
+chain that includes the installed agent path. The diagnostic also lists process start time and command
+line, with sensitive arguments redacted. A terminal host can own the window for another process.
+Run the diagnostic in each affected session.
+
 ## Limit enrollment
 
 An enrollment limit caps how many machines this Hub takes. It counts the machines on the register that are not retired, which is the same denominator as **Reports → Enrollment**. Revoking a ticket or letting one expire does not make room. Retiring a machine does.

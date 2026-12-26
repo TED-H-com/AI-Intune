@@ -329,19 +329,6 @@ jobs:
         shell: pwsh
         run: go test -count=1 -v ./internal/processenv
 
-      - name: Check that removing Windows job assignment fails containment
-        if: matrix.os == 'windows'
-        shell: pwsh
-        run: |
-          $source = 'cmd/clawctl-agent/containment_windows.go'
-          $before = [IO.File]::ReadAllText($source)
-          try {
-            [IO.File]::WriteAllText($source, $before.Replace('err = windows.AssignProcessToJobObject(job, windows.CurrentProcess())', 'err = nil'))
-            go test -count=1 -v -run '^TestWindowsAgentContainment$/daemon' ./cmd/clawctl-agent
-            if ($LASTEXITCODE -ne 1) { throw 'job mutation did not fail' }
-          } finally { [IO.File]::WriteAllText($source, $before) }
-          exit 0
-
       - name: Windows probe tests
         if: matrix.os == 'windows'
         shell: pwsh

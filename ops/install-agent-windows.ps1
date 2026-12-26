@@ -39,7 +39,7 @@ function Set-PrivateFile([string]$Path) {
 trap {
   $result = "Install failed: $Step."
   if ($Rollback) {
-    $RestoreStep = 'agent stop'
+    $script:RestoreStep = 'agent stop'
     try {
       Restore-Agent
       if ($HadInstall) {
@@ -205,6 +205,11 @@ if ($env:CLAWCTL_INSTALL_AGENT_CHECK_HUB -eq '1') {
 if ($env:OS -ne 'Windows_NT') {
   Fail "This installer requires Windows. On Linux run ./install-agent.sh. On macOS run ./install-agent-macos.sh"
 }
+# Windows PowerShell can inherit incompatible PowerShell 7 modules.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+  $machineModules = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+  if ($machineModules) { $env:PSModulePath = $machineModules }
+}
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 if ($null -eq $identity -or $identity.User -eq $null) {
   Fail "Current user security identifier is unavailable"
@@ -339,6 +344,24 @@ function Set-AgentConfig([string]$Path, $JobsEnabled, [string]$Proxy) {
   $cfg = $null
 }
 
+function Assert-PrivateFile([string]$Path) {
+  $item = Get-Item -LiteralPath $Path
+  $acl = Get-Acl -LiteralPath $Path
+  $sid = [Security.Principal.SecurityIdentifier]
+  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+      $acl.GetOwner($sid) -ne $identity.User -or -not $acl.AreAccessRulesProtected) {
+    Fail 'Use a private file owned by the installing user'
+  }
+  $rules = $acl.GetAccessRules($true, $true, $sid)
+  if (-not $rules.Count) { Fail 'Grant the installing user access to the private file' }
+  foreach ($rule in $rules) {
+    if ($rule.IdentityReference -ne $identity.User -or $rule.AccessControlType -ne 'Allow' -or
+        $rule.InheritanceFlags -ne 'None' -or $rule.PropagationFlags -ne 'None') {
+      Fail 'Grant only the installing user access to the private file'
+    }
+  }
+}
+
 function Test-GuiImage([string]$Path) {
   $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
   try {
@@ -364,6 +387,7 @@ function Test-GuiImage([string]$Path) {
 
 function Test-InteractiveSession {
   # An elevated shell may run under a different account from the desktop.
+  if ('AgentSessions' -as [type]) { return [AgentSessions]::SignedIn($identity.User) }
   Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -391,7 +415,7 @@ public static class AgentSessions {
     try {
       for (int i = 0; i < count; ++i) {
         Session s = (Session)Marshal.PtrToStructure(IntPtr.Add(list, i * Marshal.SizeOf(typeof(Session))), typeof(Session));
-        if (s.Id == 0 || s.State != 0) continue; // WTSActive
+        if (s.Id == 0 || (s.State != 0 && s.State != 4)) continue; // Active or disconnected
         string user = Read(s.Id, 5), domain = Read(s.Id, 7);
         if (String.IsNullOrEmpty(user)) continue;
         try {
@@ -489,8 +513,14 @@ function Restore-Agent {
     $script:RestoreStep = 'scheduled task'
     Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $SavedTask -Force | Out-Null
     if ($WasRunning) {
+      if (-not $WasEnabled) { Enable-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath | Out-Null }
       $script:RestoreStep = 'scheduled task start'
       Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath
+      $until = [DateTime]::UtcNow.AddSeconds(30)
+      while (-not (Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $BinFile })) {
+        if ([DateTime]::UtcNow -ge $until) { throw 'Agent restart timed out' }
+        Start-Sleep -Milliseconds 100
+      }
     }
     if (-not $WasEnabled) {
       Disable-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath | Out-Null
@@ -521,6 +551,7 @@ foreach ($file in @($BinFile, $ConfigFile)) {
 $HadBinary = Test-Path -LiteralPath $BinFile
 $HadConfig = Test-Path -LiteralPath $ConfigFile
 if ($HadConfig) {
+  Assert-PrivateFile $ConfigFile
   $config = [IO.File]::ReadAllText($ConfigFile) | ConvertFrom-Json
   if ($config.hub_url.TrimEnd('/') -cne $Hub -or -not $config.machine_id -or -not $config.agent_token) {
     Fail 'Check the Hub URL and agent enrollment'
@@ -536,7 +567,8 @@ if ($HadConfig) {
       Fail "Token file must be a regular file"
     }
     $TokenFile = (Get-Item -LiteralPath $TokenFile).FullName
-    if ([string]::IsNullOrWhiteSpace([IO.File]::ReadAllText($TokenFile))) { Fail "Enrollment token is required" }
+    Assert-PrivateFile $TokenFile
+    if ([IO.File]::ReadAllText($TokenFile).Trim() -notmatch '^\S+$') { Fail "Use a file containing one enrollment token" }
   } else {
     if ([string]::IsNullOrEmpty($Token)) {
       $secure = Read-Host -Prompt 'Enrollment token' -AsSecureString
@@ -544,7 +576,7 @@ if ($HadConfig) {
       try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
       finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
     }
-    if ([string]::IsNullOrWhiteSpace($Token)) { Fail "Enrollment token is required" }
+    if ($Token -notmatch '^\S+$') { Fail "One enrollment token is required" }
   }
 }
 
@@ -575,6 +607,7 @@ if ($TaskMode -eq 'signed-in') {
   $null = $triggers.RemoveChild($triggers.BootTrigger)
   $TaskXml = $definition.OuterXml
 }
+$Step = 'task template'
 $scheduler = New-Object -ComObject Schedule.Service
 $scheduler.Connect()
 $validation = $scheduler.NewTask(0)
@@ -598,6 +631,7 @@ if ($null -ne $OldTask) {
   $SavedTask = Export-ScheduledTask -InputObject $OldTask
   $WasRunning = $OldTask.State -eq 'Running'
   $WasEnabled = $OldTask.Settings.Enabled
+  if (-not $SavedTask) { Fail "Export the scheduled task and run this installer again" }
 }
 if ($HadBinary -or $HadConfig) {
   $Snapshot = Join-Path ([IO.Path]::GetTempPath()) ("clawctl-backup-" + [guid]::NewGuid().ToString('N'))
