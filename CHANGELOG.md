@@ -11,22 +11,32 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Added
 
+- **Attention** tracks persistent health findings by device, in the console, `clawctl-hub findings` and the operator API. An open item shows its evidence: current, clearing with the earliest clearing time, device not reporting, or not evaluated while an identity conflict lasts. It also shows the device's last report, the latest device sync and the device actions available to the operator. Administrators can acknowledge a finding for up to 7 days or defer it for up to 30, replace a decision, or reopen it. Each decision is previewed with what it replaces and audited per item. It ends at its deadline, when the finding becomes more severe, or when the device is retired. The dashboard counts items needing action, and the daily summary names only causes without a decision. Health verdicts and fleet counts stay unchanged.
 - Administrators can accept a device identity after a rebuild or replacement from the device page, `clawctl-hub machine identity`, or the operator API. The Hub retains all identity history and flags a new conflict if another identity reports.
-- When error ingest is on, operators with View can review frequent errors, affected devices, individual records and counts of records not stored in **Reports → Error records**, the operator API and `clawctl-hub report errors`.
-- **Attention** groups persistent health findings by device. Operators can review evidence, sync a device and check again. Administrators can acknowledge, defer or reopen findings in the console, CLI and operator API. The dashboard counts items needing action. The daily report groups devices whose open findings are all acknowledged or deferred. Health verdicts stay unchanged.
+- When error ingest is on, operators with View can review frequent errors, affected devices, individual records and counts of records not stored in **Reports → Error records**, the operator API and `clawctl-hub report errors`. Records list the newest receipt first. With ingest off, all three say how to turn it on.
+- The join page, `clawctl-hub joins` and `GET /v1/operator/joins` show when each installer last asked for its approval and which requests can be approved. A new join request returns `expires_in` and `poll_seconds`.
 
 ### Changed
 
+- Approving a join is refused with `JOIN_INSTALLER_NOT_WAITING` (HTTP 409) when its installer has not asked in the last 30 seconds. Run the join command on the device again and approve the new request.
+- An identity conflict is described as one device reporting more than one machine identity. History keeps the sentences recorded at the time.
 - Error ingest refuses a record whose fingerprint is longer than 128 bytes, like any other invalid record. Agents send 16-character fingerprints. A fingerprint over the limit that is already stored stays in the report with its counts, without a link to its records.
 
 ### Fixed
 
+- The Windows agent and every program it starts run without console windows. Upgrading closes the console windows an earlier agent left open and stops leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
+- On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.
+- Agents with default settings record and upload their own errors. The error log is now `~/.local/share/clawctl/logs/errors.jsonl` on Linux and `~/Library/Logs/clawctl/errors.jsonl` on macOS, because the Linux service and an ordinary macOS account cannot write the earlier location under `/var/log`. Windows keeps `%ProgramData%\AI-Intune\logs\errors.jsonl`. See [Agent local error log](docs/OPERATOR-GUIDE.md#agent-local-error-log).
+- The Linux and Windows join commands keep waiting through a short Hub outage. They wait until the deadline the Hub gave with the code, ask again when the Hub does not answer or answers 429 or 5xx, and end a rejected request, an expired code and an unanswered wait each with one sentence and its own exit status.
 - Linux join now works from a root shell without sudo on Debian 13. It selects the installed SSH service and checks the account, user manager and rootless Podman before requesting approval. Repeating the command for the same account and Hub keeps the existing enrollment. See [Join a Linux machine](docs/AUTOPILOT.md#join-a-linux-machine-over-https).
+- Console pages state what they can do now and the next step: the daily report page without a notification destination, the restore drill without a readable backup, a new deployment before an artifact is fetched, a job its device has not collected, an empty fleet, and revoking a ticket that has already expired.
+- Reason fields count against their own limit, show their validation message in the console language and clear the draft once the decision is saved.
+- First-administrator setup names the field to correct once the setup code is accepted. A rejected second-factor code can be retried, and an ended sign-in returns to the sign-in form.
+- A refused disk policy form is audited as the action that was attempted. A malformed link to a disk page is no longer audited as a refused change.
+- `clawctl-hub job create --timeout` and `clawctl-hub report errors --since` refuse an invalid value before sending a request.
 - Hub upgrades now remove old agent installer bundles. Native upgrades keep the current and previous versions plus two others by default. Docker and Fly keep the image's version plus two others and restore missing bundles on rollback. Set [`CLAWCTL_KEEP_AGENT_BUNDLES`](docs/runbooks/UPGRADE-HUB.md) to change the number of extra versions.
 - `ops/upgrade-hub.sh` prints its errors again after it has checked the staged binary. Closing that check's file handle also discarded everything the script wrote to standard error for the rest of the upgrade.
 - Device history and the event timeline now describe what happened without showing elapsed times or countdowns frozen at the start of a state. The console shows recognized reasons in English or Traditional Chinese, including older entries. The Hub CLI shows them in English. JSON and CSV keep the stored text.
-- Windows agent upgrades close old console windows and stop leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
-- On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.
 
 ### Performance
 
