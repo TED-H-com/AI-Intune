@@ -313,7 +313,7 @@ is tracked separately with `observed`/`db_observed`, and every list returns a tr
 
 For an active registration in identity conflict, an administrator previews with
 `POST /v1/operator/machines/{id}/identity-preview` and applies with `PUT /v1/operator/machines/{id}/identity`.
-Device actions and `machine identity` use the same service. The default keeps the most recently seen hint.
+Device actions and `machine identity` use the same service. A review without a choice proposes the most recently seen hint. Accepting always names the hint to keep.
 The digest binds the device, display name, declaration, choice, all hints and the last report time and count
 of every other hint. Reports from the chosen identity leave the review valid.
 The exact display name, reason, digest and idempotency key authorize one decision, registry update,

@@ -150,10 +150,24 @@ func TestIdentityAcceptanceDirectCLI(t *testing.T) {
 		}
 		return out.String()
 	}
-	if page := run("--preview"); !strings.Contains(page, `Keep "bbbbbbbbbbbb"`) || !strings.Contains(page, "Unreachable") {
+	page := run("--preview")
+	if !strings.Contains(page, `Keep "bbbbbbbbbbbb"`) || !strings.Contains(page, "Unreachable") {
 		t.Fatal("missing offline impact or default identity")
 	}
-	run("--reason", "Rebuilt", "--confirm-name", "direct-machine")
+	// The review prints the command that accepts exactly what it showed.
+	_, command, found := strings.Cut(page, "To accept exactly this review, run:\n  clawctl-hub machine ")
+	command = strings.TrimSpace(command)
+	if !found || !strings.HasPrefix(command, "identity --machine '"+id+"' --keep 'bbbbbbbbbbbb' --preview-digest ") || !strings.HasSuffix(command, " --reason REASON --confirm-name 'direct-machine'") {
+		t.Fatalf("review does not print its confirm command: %q", command)
+	}
+	// Accepting without naming the identity is refused before anything is read.
+	var refused bytes.Buffer
+	err = runMachineCommandWithDeps(t.Context(), []string{"identity", "--db", path, "--machine", id, "--reason", "Rebuilt", "--confirm-name", "direct-machine"}, &refused, io.Discard, deps)
+	if err == nil || !strings.Contains(err.Error(), "--keep") || checks != 1 {
+		t.Fatalf("acceptance without --keep: err=%v, stopped-Hub checks=%d", err, checks)
+	}
+	digest := strings.Fields(strings.TrimPrefix(command, "identity --machine '"+id+"' --keep 'bbbbbbbbbbbb' --preview-digest "))[0]
+	run("--keep", "bbbbbbbbbbbb", "--preview-digest", digest, "--reason", "Rebuilt", "--confirm-name", "direct-machine")
 	if checks != 2 {
 		t.Fatal("missing stopped Hub check")
 	}
@@ -207,4 +221,16 @@ func TestIdentityAcceptanceHTTPRefusals(t *testing.T) {
 	reject(strings.Replace(body, "bbbbbbbbbbbb", "", 1), 400, "IDENTITY_HINT_INVALID")
 	identityReport(t, f, "aaaaaaaaaaaa")
 	reject(body, 412, "PREVIEW_STALE")
+}
+
+func TestIdentityShellWords(t *testing.T) {
+	words, ok := identityShellWords("sample-host-1", "it's $(id) `id`", "名稱")
+	if !ok || words[0] != "'sample-host-1'" || words[1] != `'it'\''s $(id) `+"`id`'" || words[2] != "'名稱'" {
+		t.Fatalf("words = %q, ok = %v", words, ok)
+	}
+	for _, v := range []string{"", "a\nb", "a\x1b[2Jb", "a‮b", "a​b"} {
+		if words, ok := identityShellWords("sample-host-1", v); ok {
+			t.Fatalf("a command was built from %q: %q", v, words)
+		}
+	}
 }
