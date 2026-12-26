@@ -26,6 +26,43 @@ read current state → preview exact impact → confirm typed target
 → apply with idempotency key → commit domain state + receipt + audit together
 ```
 
+## Upgrade a Windows agent and identify a console window
+
+Extract the current Windows bundle into a new folder. Sign in as the account that installed the agent.
+In that folder, open PowerShell as Administrator and run the following command with your Hub URL.
+
+```powershell
+.\install-agent-windows.ps1 --hub '<Hub-URL>'
+```
+
+An existing device keeps its enrollment. The default background task runs through sign-out and reboot.
+For CLI sign-ins kept in Windows Credential Manager, add `--task-mode signed-in` each time you install
+or upgrade. Check-ins and jobs then stop at sign-out. Check the final line for the installed mode and
+version or the result of restoring the previous agent. See [Windows validation](WINDOWS-AGENT-VALIDATION.md#upgrade-and-recovery).
+
+In background mode the agent and everything it starts run outside the interactive desktop.
+None of them can show a window there. In signed-in mode they run on the signed-in user's desktop.
+The agent and the programs it starts get no console window. A program that opens its own window
+shows it on that desktop.
+
+To find what owns an open console or terminal, run the read-only diagnostic from the repository on
+the desktop showing the window.
+
+```powershell
+.\ops\windows-console-windows.ps1
+.\ops\windows-console-windows.ps1 -Json
+```
+
+The first list shows each managed agent's process ID, session, start time and descendant count
+(`Programs`). The second lists visible console and terminal windows by class, handle, owner ID,
+program name and executable path, start time, session and parent chain. `Arguments` counts arguments.
+`Files` lists existing file paths found in arguments or the title. Other argument and title text stays private.
+
+`ManagedAgent` is `yes` for a chain containing the installed agent and `unknown` for a terminal host
+sharing an agent session without that chain. Otherwise it is `no`. The diagnostic uses the agent task's
+action when readable and the caller's local installation path otherwise. JSON returns `Agents` and
+`Windows` arrays. Run it in each affected session.
+
 ## Limit enrollment
 
 An enrollment limit caps how many machines this Hub takes. It counts the machines on the register that are not retired, which is the same denominator as **Reports → Enrollment**. Revoking a ticket or letting one expire does not make room. Retiring a machine does.

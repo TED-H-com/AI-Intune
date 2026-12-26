@@ -22,6 +22,10 @@ LaunchAgent。沒有 LocalSystem service。Task 以 S4U 登入：不論有沒有
 不保存密碼。開機與該帳號登入時各啟動一次；agent 結束後，每分鐘一次的觸發會再啟動它，
 執行中則略過。登出或重新開機到登入畫面後，該機仍持續報到。
 
+背景模式（`--task-mode background`）下，agent 和它啟動的所有程式都在互動式桌面之外執行，無法在桌面顯示視窗。
+登入模式（`--task-mode signed-in`）下，agent 和它啟動的程式都在已登入使用者的桌面執行，不會取得主控台視窗。
+若程式自行開啟視窗，該視窗會顯示在使用者的桌面上。
+
 S4U 的限制：
 
 - agent 在 session 0 以該帳號執行，可讀寫該帳號的 profile 與本機檔案，可連 HTTPS Hub。

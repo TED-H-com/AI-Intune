@@ -25,6 +25,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - Hub upgrades now remove old agent installer bundles. Native upgrades keep the current and previous versions plus two others by default. Docker and Fly keep the image's version plus two others and restore missing bundles on rollback. Set [`CLAWCTL_KEEP_AGENT_BUNDLES`](docs/runbooks/UPGRADE-HUB.md) to change the number of extra versions.
 - `ops/upgrade-hub.sh` prints its errors again after it has checked the staged binary. Closing that check's file handle also discarded everything the script wrote to standard error for the rest of the upgrade.
 - Device history and the event timeline now describe what happened without showing elapsed times or countdowns frozen at the start of a state. The console shows recognized reasons in English or Traditional Chinese, including older entries. The Hub CLI shows them in English. JSON and CSV keep the stored text.
+- Windows agent upgrades close old console windows and stop leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
+- On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.
 
 ### Performance
 
