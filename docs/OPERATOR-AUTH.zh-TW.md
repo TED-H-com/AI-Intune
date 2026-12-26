@@ -857,22 +857,39 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
-`GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
-and `--user` are explicit alternatives. Viewers can read waiting requests;
-`POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
-`GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+`/machines/join` 隨時顯示兩種 Linux 加入指令。以 agent 帳號執行
+`curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
+把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的
+HTTPS `CLAWCTL_PUBLIC_URL`，也可指定 `--hub` 與 `--user`。
 
-Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
-`GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
-requests per client IP per minute, and fails closed at 20 waiting/approved
-requests globally. IPs use the existing trusted-proxy resolver. Join codes and
-256-bit device secrets expire after 15 minutes; poll delivers approval once,
-atomically marking the request redeemed. All join responses use no-store.
+檢視者可以讀取 `GET /v1/operator/joins`、唯讀 MCP 工具 `join_requests_list`
+或執行 `clawctl-hub joins`（加上 `--json` 可取得相同的 API 文件）。清單不含憑證。
+`last_contact_at` 是安裝程式開始加入、下載套件或輪詢時最後一次聯絡 Hub 的時間。
+Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer_waiting` 表示最近
+30 秒內有聯絡。兩個欄位都不影響 `preview_digest` 或決定的請求摘要。
+
+請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
+`POST /machines/join/decide` 核准或拒絕。安裝程式正在等待且尚未核准的請求
+才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
+建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
+不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的
+`preview_digest`。Hub 會稽核決定，再次送出相同的表單會重播原結果。
+請求狀態改變時會傳回 `REVISION_CONFLICT`，不再等待決定時會傳回
+`JOIN_NOT_WAITING`。若安裝程式停止詢問，核准會傳回 HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`，不建立票券或名冊項目。請重新載入頁面，
+若仍未收到詢問，請重新執行加入指令並核准新代碼。批次核准中途停止時，
+先前核准的裝置仍維持核准，頁面會列出名稱。
+
+機器使用 `POST /v1/join/start`、`POST /v1/join/poll` 和
+`GET /v1/join/bundle/{arch}`。開始請求須符合 JSON 格式及大小限制，
+每個來源 IP 每分鐘最多五次，整個 Hub 最多同時保留 20 筆等待或已核准的請求。
+Hub 透過受信任的代理伺服器設定判斷來源 IP。代碼和 256 位元裝置密鑰有效期為
+15 分鐘。開始回應的 `expires_in` 是剩餘的整秒數（新請求為 900）。
+安裝程式從收到回應起計時，下載時間也算在內。輪詢無回應、收到 HTTP 429 或
+5xx 時，每五秒重試一次，直到到期。收到 410 `approval_expired` 時會繼續輪詢。
+核准內容只交付一次，Hub 同時將請求標為已領取。所有回應都使用 `no-store`。
+
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -892,9 +909,11 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+
+若 Hub 在交付前重啟，或核准已過期，請等安裝程式再次詢問，並在代碼到期前重新核准。
+每次核准都會建立新的票券和註冊。未使用的票券會到期，原註冊會留在名冊上，直到管理員將它退役。
+
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

@@ -26,18 +26,35 @@ the host's SSH service. These changes persist after rejection or expiry.
 If a check fails, install the named package or correct the service and retry.
 See `/var/log/clawctl-join.log` for details.
 
-Open `/machines/join`, match the code, choose a name and click **Approve** with
-a fresh administrator MFA session. The command verifies the agent bundle,
+Keep the command running. It prints each installation step and a join code.
+Open `/machines/join` with a fresh administrator MFA session. Both commands
+above stay visible while devices wait. Match the code, check that the installer
+is waiting, choose a name and click **Approve**. The command verifies the agent bundle,
 optionally connects Tailscale with a Hub-issued key and enrolls the agent.
 A repeat for the same account and Hub exits successfully with `Already joined`.
 It requests no code and creates no new registry entry. Use [Move agents](../MOVE-AGENTS.md)
 to change Hubs.
 
-Requests last 15 minutes. Rejection or expiry exits without installing the
-agent; run the command again for a new code. If the Hub restarts after approval,
-ask the administrator to approve again while the request is valid. Temporary
-credential files are private and shredded on exit. The optional bundled
-`fleet-apply/install.sh` runs when present. Check `/readiness` after joining, or
+Requests last 15 minutes, including the bundle download. While waiting for
+approval, the installer retries unanswered polls every five seconds until expiry.
+It announces the outage and recovery once each. Rejection exits with status 3, ordinary
+expiry with 4 and an unanswered or failed final check with 1. Run the command
+again for a new code after any of these outcomes.
+
+The Hub allows approval only within 30 seconds of installer contact. Check
+the page or `clawctl-hub joins` for the last contact and waiting status.
+After a Hub restart, reload the page in a few seconds. If the installer still
+has not asked, run the command again and approve the new code. **Reject**
+works without a display name. **Approve all** includes only waiting installers
+that still need approval.
+
+If an approval expires before collection, approve again while the installer
+is waiting and the code is valid. Each approval creates a new registration.
+The earlier registration stays on the roster until you retire it.
+
+Temporary credential files are private and shredded on exit. For managed joins,
+the installer runs the bundled `fleet-apply/install.sh` when present.
+Check `/readiness` after joining, or
 run `clawctl-hub machine readiness --machine <id>`.
 
 ## Manual bootstrap

@@ -294,7 +294,11 @@ To enroll a Windows `amd64` or `arm64` machine with a public HTTPS Hub, open **P
 irm https://hub.example.com/join.ps1 | iex
 ```
 
-Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join`, and approve it before the printed expiry. The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
+Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join` and approve before expiry while the installer is waiting. The Hub requires contact within 30 seconds. After a restart, reload the page in a few seconds. If contact has not resumed, rerun the command and approve the new code. If the approval expires first, approve again while the installer waits. Each approval creates a registration that remains on the roster until retired.
+
+PowerShell displays the Hub's expiry and counts the remaining seconds from receipt of the code, including the bundle download. It retries unanswered polls, HTTP 429 and 5xx every five seconds until expiry. A rejected or expired request ends the join and leaves the interactive session open. A failed `-File` run returns a nonzero status.
+
+The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
 
 A Windows join defaults to monitor-only (`jobs_enabled=false`). Observations and check-ins continue, and jobs stay off. To turn on supported Windows jobs, download the script and run it with options:
 

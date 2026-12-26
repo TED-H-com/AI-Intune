@@ -11,15 +11,17 @@ var ErrJoinFull = errors.New("too many waiting machines")
 var ErrJoinState = errors.New("join request is no longer waiting")
 
 type JoinRequest struct {
-	Code      string    `json:"join_code"`
-	Hostname  string    `json:"hostname"`
-	OS        string    `json:"os"`
-	Arch      string    `json:"arch"`
-	User      string    `json:"user"`
-	ClientIP  string    `json:"client_ip"`
-	CreatedAt time.Time `json:"created_at"`
-	ExpiresAt time.Time `json:"expires_at"`
-	State     string    `json:"state"`
+	Code             string     `json:"join_code"`
+	Hostname         string     `json:"hostname"`
+	OS               string     `json:"os"`
+	Arch             string     `json:"arch"`
+	User             string     `json:"user"`
+	ClientIP         string     `json:"client_ip"`
+	CreatedAt        time.Time  `json:"created_at"`
+	ExpiresAt        time.Time  `json:"expires_at"`
+	State            string     `json:"state"`
+	LastContactAt    *time.Time `json:"last_contact_at,omitempty"`
+	InstallerWaiting bool       `json:"installer_waiting"`
 	// Digest is the JoinDigest of this request as read. A decision sends it
 	// back as preview_digest so it acts only on what the operator reviewed.
 	Digest string `json:"preview_digest"`
@@ -102,6 +104,14 @@ func (s *Store) LookupJoin(hash []byte, now time.Time) (JoinRequest, error) {
 		return JoinRequest{}, ErrNotFound
 	}
 	return found, nil
+}
+
+// JoinState refreshes the mutable part of an authenticated poll after it
+// acquires the decision lock, without repeating the secret hash scan.
+func (s *Store) JoinState(code string) (string, error) {
+	var state string
+	err := s.rdb.QueryRow(`SELECT state FROM join_requests WHERE code=?`, code).Scan(&state)
+	return state, err
 }
 
 // TransitionJoin and the operator decision audit either both commit or neither.

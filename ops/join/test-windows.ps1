@@ -9,10 +9,89 @@ $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRo
 if ($parseErrors.Count -ne 0) { throw 'join.ps1 has PowerShell parse errors.' }
 $installerAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\install-agent-windows.ps1'), [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count -ne 0) { throw 'Windows installer has PowerShell parse errors.' }
-foreach ($name in @('Read-JoinBlock', 'Expand-JoinBundle', 'Protect-JoinInstallerOutput', 'Invoke-JoinInstaller')) {
+foreach ($name in @('Read-JoinBlock', 'Expand-JoinBundle', 'Protect-JoinInstallerOutput', 'Invoke-JoinInstaller', 'Write-JoinProgress', 'Wait-JoinApproval', 'Get-JoinLifetime')) {
   $function = $ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
+  if (-not $function) { throw "Missing function $name" }
   Invoke-Expression $function.Extent.Text
 }
+if ($ast.Find({param($node) $node -is [Management.Automation.Language.ExitStatementAst]}, $true)) { throw 'Join must leave the PowerShell session open.' }
+foreach ($invalid in @(0, 901, '5', 1.5, $true, $null)) {
+  $rejected = $false
+  try { Get-JoinLifetime $invalid | Out-Null } catch { $rejected = $true }
+  if (-not $rejected) { throw 'Invalid expires_in accepted.' }
+}
+
+function Test-JoinWait($Name, [object[]]$Polls, $Lifetime, $Elapsed, $Notices, $Outcome, $Failures) {
+  $Hub = 'https://hub.example.com'
+  $LogFile = Join-Path $Fixtures "wait-$Name.log"
+  $started = @{join_code='ABCD-2345'; device_secret='fixture'; poll_seconds=5; expires_in=(Get-JoinLifetime $Lifetime)}
+  $timer = @{Elapsed=@{TotalSeconds=$Elapsed}}
+  $events = [Collections.Generic.List[string]]::new()
+  $calls = [Collections.Generic.Queue[object]]::new($Polls)
+  $attempts = [Collections.Generic.List[double]]::new()
+  function Write-Host($Message) { $events.Add($Message) }
+  function Start-Sleep($Seconds) { $timer.Elapsed.TotalSeconds += $Seconds }
+  function Invoke-WebRequest {
+    $attempts.Add($timer.Elapsed.TotalSeconds)
+    if ($calls.Count -eq 0) { return @{StatusCode=404; Content='{}'} }
+    $next = $calls.Dequeue()
+    if ($next -eq 'offline') { throw 'No connection' }
+    if ($next -in @(200, 202)) { return @{StatusCode=$next; Content='{"state":"approved"}'} }
+    $state = if ($next -is [string]) { $next } else { 'error' }
+    $status = if ($next -is [string]) { 410 } else { $next }
+    $exception = [Exception]::new('HTTP error')
+    $exception | Add-Member NoteProperty Response @{StatusCode=$status}
+    $record = [Management.Automation.ErrorRecord]::new($exception, 'poll', 'InvalidResult', $null)
+    $record.ErrorDetails = [Management.Automation.ErrorDetails]::new('{"state":"' + $state + '"}')
+    throw $record
+  }
+  $approved = $null
+  $message = Wait-JoinApproval $started $timer @{} ([ref]$approved)
+  if ($attempts.Count -ne $Polls.Count) { throw "Unexpected poll count for $Name" }
+  for ($i = 0; $i -lt $attempts.Count; $i++) {
+    if ($attempts[$i] -ne $Elapsed + $i * $started.poll_seconds) { throw "Incorrect poll interval for $Name" }
+  }
+  if ($calls.Count -ne 0 -or $message -cne $Outcome -or ($events -join '|') -cne ($Notices -join '|')) { throw "Incorrect wait outcome or notices for $Name" }
+  if (-not $Outcome -and $approved.state -ne 'approved') { throw "Missing approval for $Name" }
+  if ($Outcome -and $null -ne $approved) { throw "Unexpected approval for $Name" }
+  if ($Failures) {
+    $log = Get-Content -LiteralPath $LogFile -Raw
+    if ($log.Contains('fixture') -or ([regex]::Matches($log, 'Poll failed')).Count -ne $Failures) { throw "Incorrect poll diagnostics for $Name" }
+  }
+}
+$retry = 'The Hub is not answering. Trying again for up to 15 more minutes.'
+$online = 'The Hub answered. Waiting for approval.'
+$expired = 'Join code ABCD-2345 expired. Run the join command again.'
+Test-JoinWait transport @('offline','offline','offline',202,200) 900 0 @($retry,$online) $null 3
+Test-JoinWait unavailable @(503,200) 900 0 @($retry,$online) $null 1
+Test-JoinWait limited @(429,200) 900 0 @($retry,$online) $null 1
+Test-JoinWait offline @('offline','offline') 8 0 @('The Hub is not answering. Trying again for up to 1 more minute.') 'The Hub did not answer before join code ABCD-2345 expired. Run the join command again.' 2
+Test-JoinWait missing @(404) 900 0 @() 'The Hub could not check this join. Run the join command again.' 1
+Test-JoinWait reapprove @('approval_expired','approval_expired',200) 900 0 @('Approval expired. Ask the administrator to approve this code again.') $null 0
+Test-JoinWait rejected @('rejected') 900 0 @() 'The Hub rejected this join request. To ask again, run the join command again.' 0
+Test-JoinWait expired @('expired') 900 0 @() $expired 0
+Test-JoinWait download @() 1 1 @() $expired 0
+Test-JoinWait repeated @(503,202,'offline',200) 900 0 @($retry,$online,$retry,$online) $null 2
+
+# Run the real outer catch in a child so a second console write and a zero
+# file exit status are both observable, without Windows preflight or enrollment.
+$outer = $ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] }
+$failure = Join-Path $Fixtures 'wait-failure.ps1'
+@'
+$step = 'waiting for approval'
+$work = $null
+$outcome = 'Join code ABCD-2345 expired. Run the join command again.'
+try { throw $outcome }
+'@ + $outer.CatchClauses[0].Extent.Text | Set-Content -LiteralPath $failure
+$reported = & {
+  $ErrorActionPreference = 'Continue'
+  $PSNativeCommandUseErrorActionPreference = $false
+  & pwsh -NoProfile -NonInteractive -File $failure 2>&1
+} | Out-String
+if ($LASTEXITCODE -eq 0 -or ([regex]::Matches($reported, 'ABCD-2345')).Count -ne 1 -or $reported.Contains('Windows join failed')) {
+  throw 'File invocation must fail with exactly one wait outcome.'
+}
+Write-Output 'Windows bootstrap: poll retries, expiry, rejection and approval recovery passed.'
 foreach ($name in @('Write-PrivateConfig', 'Restore-AgentConfig', 'Set-AgentConfig', 'Stop-Descendants', 'Restore-Agent', 'Test-GuiImage')) {
   $function = $installerAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
   Invoke-Expression $function.Extent.Text

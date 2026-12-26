@@ -26,6 +26,30 @@ read current state → preview exact impact → confirm typed target
 → apply with idempotency key → commit domain state + receipt + audit together
 ```
 
+## Approve a machine waiting to join
+
+Open **Devices → Waiting to join** (`/machines/join`). The page shows the Linux
+commands for both sudo and a root shell. For PowerShell, use the
+[Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
+Keep the installer running and match its code. An administrator with fresh
+MFA can approve a waiting installer or reject a request without entering a
+name. **Approve all** appears for two or more requests eligible for approval
+and uses their suggested names.
+
+Run `clawctl-hub joins` to see each request's state, last installer contact
+and waiting status. `clawctl-hub joins --json` returns the same fields as
+`GET /v1/operator/joins`. The Hub omits `last_contact_at` until the first
+contact after startup. Approval requires `installer_waiting` to be true,
+meaning the installer contacted the Hub within 30 seconds. A stale approval
+attempt returns HTTP 409 `JOIN_INSTALLER_NOT_WAITING`. Reload the page after
+a few seconds. If contact has not resumed, run the join command again and
+approve the new code.
+
+The installer retries unanswered polls until its 15-minute code expires.
+If the approval expires first, approve again while the installer waits.
+Each approval creates a new registration. Retire the earlier registration
+to remove it from the active roster.
+
 ## Upgrade a Windows agent and identify a console window
 
 Extract the current Windows bundle into a new folder. Sign in as the account that installed the agent.

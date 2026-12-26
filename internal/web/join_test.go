@@ -11,6 +11,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func joinHTTPRequest(mux *http.ServeMux, method, path, body string) *httptest.ResponseRecorder {
@@ -56,6 +57,13 @@ func TestJoinPublicFlowAndHumanApproval(t *testing.T) {
 	var started operator.JoinStarted
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &started) != nil {
 		t.Fatalf("start: %d", response.Code)
+	}
+	if started.ExpiresIn < 1 || started.ExpiresIn > 900 {
+		t.Error("start did not return a valid expires_in")
+	}
+	listed := diskWebRequest(t, s, "GET", "/v1/operator/joins", nil, diskWebPrincipal(false, false, ""), false)
+	if listed.Code != 200 || !strings.Contains(listed.Body.String(), `"installer_waiting":true`) || !strings.Contains(listed.Body.String(), `"last_contact_at":"`) {
+		t.Error("operator list missing installer contact")
 	}
 	pending := joinHTTPRequest(mux, "POST", "/v1/join/poll", `{"device_secret":"`+started.Secret+`"}`)
 	if pending.Code != 202 || pending.Header().Get("Cache-Control") != "no-store" {
@@ -107,6 +115,95 @@ func TestJoinPublicFlowAndHumanApproval(t *testing.T) {
 		t.Fatal("operator read leaked secret")
 	}
 }
+
+func startWebJoin(t *testing.T, s *Server) operator.JoinStarted {
+	t.Helper()
+	v, err := s.operator.StartJoin(operator.JoinStart{Hostname: "sample-host-1", OS: "linux", Arch: "amd64", User: "sample-agent"}, "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestJoinRejectWithoutName(t *testing.T) {
+	s, _, _ := configuredAgentBundleServer(t)
+	v := startWebJoin(t, s)
+	form := joinDecisionForm(t, s, v.Code, "", "reject")
+	w := diskWebRequest(t, s, "POST", "/machines/join/decide", form, diskWebPrincipal(true, false, ""), false)
+	if w.Code != 303 {
+		t.Fatalf("empty name rejection status %d", w.Code)
+	}
+	if p, status, err := s.operator.PollJoin(v.Secret); err != nil || status != 410 || p.State != "rejected" {
+		t.Fatalf("rejection: %d %s %v", status, p.State, err)
+	}
+}
+
+func TestJoinCommandsAndRejectButton(t *testing.T) {
+	for _, tc := range []struct{ lang, root string }{
+		{"en", "As root on a host without sudo, replace sample-agent with the account the agent runs as:"},
+		{"zh-Hant", "在沒有 sudo 的主機上以 root 執行時，請把 sample-agent 換成 agent 使用的帳號："},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			for _, populated := range []bool{false, true} {
+				s, _, _ := configuredAgentBundleServer(t)
+				s.SetHubBase("https://hub.example.com")
+				admin := diskWebPrincipal(true, false, "")
+				if populated {
+					startWebJoin(t, s)
+				}
+				w := settingsWriteRequest(t, s, "GET", "/machines/join", nil, admin, tc.lang)
+				body := w.Body.String()
+				for _, want := range []string{tc.root,
+					`<pre class="copy wrap"><code>curl -fsSL https://hub.example.com/join.sh | sudo bash</code></pre>`,
+					`<pre class="copy wrap"><code>curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent</code></pre>`} {
+					if w.Code != 200 || strings.Count(body, want) != 1 {
+						t.Errorf("populated=%v missing wrapped command or guidance %q", populated, want)
+					}
+				}
+				if populated && (!strings.Contains(body, `value="reject" formnovalidate`) || !strings.Contains(body, `maxlength="128" required`) || strings.Count(body, "formnovalidate") != 1) {
+					t.Error("only Reject should bypass name validation")
+				}
+			}
+		})
+	}
+}
+
+func TestJoinRestartRefusalAndApproveAll(t *testing.T) {
+	for _, tc := range []struct{ lang, detail string }{
+		{"en", "The installer on this machine has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the machine again and approve the new code."},
+		{"zh-Hant", "這台機器上的安裝程式已經 30 秒沒有詢問 Hub。清單會顯示它是否恢復詢問；如果沒有，請在那台機器上重新執行加入指令，再核准新的代碼。"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			s, _, _ := configuredAgentBundleServer(t)
+			s.SetHubBase("https://hub.example.com")
+			admin := diskWebPrincipal(true, false, "")
+			stopped := startWebJoin(t, s)
+			form := joinDecisionForm(t, s, stopped.Code, "Sample-Host-1", "approve")
+			s.operator = operator.New(s.store)
+			list := diskWebRequest(t, s, "GET", "/v1/operator/joins", nil, admin, false)
+			if list.Code != 200 || strings.Contains(list.Body.String(), "last_contact_at") || !strings.Contains(list.Body.String(), `"installer_waiting":false`) {
+				t.Error("restart list must omit last contact and report installer_waiting=false")
+			}
+			w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", form, admin, tc.lang)
+			if w.Code != 409 || !strings.Contains(w.Body.String(), tc.detail) {
+				t.Errorf("%s missing installer refusal, status %d", tc.lang, w.Code)
+			}
+			a := startWebJoin(t, s)
+			page := func() string {
+				return settingsWriteRequest(t, s, "GET", "/machines/join", nil, admin, tc.lang).Body.String()
+			}
+			if strings.Contains(page(), `<form class="panel" method="post" action="/machines/join/decide">`) {
+				t.Error("Approve all counted an absent installer")
+			}
+			b := startWebJoin(t, s)
+			_, all, ok := strings.Cut(page(), `<form class="panel" method="post" action="/machines/join/decide">`)
+			if !ok || strings.Contains(all, stopped.Code) || strings.Count(all, `name="join_id"`) != 2 || !strings.Contains(all, a.Code) || !strings.Contains(all, b.Code) {
+				t.Error("Approve all must include just the two waiting installers")
+			}
+		})
+	}
+}
+
 func TestJoinStrictJSONAndPublicURL(t *testing.T) {
 	s, _, _ := configuredAgentBundleServer(t)
 	s.SetHubBase("https://hub.example.com")
@@ -407,5 +504,57 @@ func TestJoinDecisionFormsTakeTheSafeWritePattern(t *testing.T) {
 	}
 	if n := tickets(); n != 4 {
 		t.Fatalf("approve all made %d tickets in all, want 4", n)
+	}
+}
+
+func TestJoinInstallerRows(t *testing.T) {
+	const unseen = "The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the machine again and approve the new code."
+	const unseenZH = "Hub 啟動後還沒有收到安裝程式的詢問。請過幾秒重新載入這一頁；如果仍然沒有，請在那台機器上重新執行加入指令，再核准新的代碼。"
+	const roster = " The registration this approval created stays on the roster until you retire it."
+	const rosterZH = "這次核准建立的註冊會留在名冊上，直到你把它退役。"
+	const first = " The registration the first approval created stays on the roster until you retire it."
+	const firstZH = "第一次核准建立的註冊會留在名冊上，直到你把它退役。"
+	for _, tc := range []struct {
+		state, contact string
+		approve        bool
+		en, zh         string
+	}{
+		{"pending", "waiting", true, "The installer is waiting.", "安裝程式正在等待。"},
+		{"pending", "stale", false, "The installer last asked at 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code.", "安裝程式最後一次詢問是 2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。"},
+		{"pending", "unseen", false, unseen, unseenZH},
+		{"approved", "waiting", false, "Approved. The installer is collecting the approval.", "已核准，安裝程式正在領取核准。"},
+		{"approved", "stale", false, "Approved, and the installer has not collected the approval. It last asked at 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + roster, "已核准，但安裝程式還沒有領取。它最後一次詢問是 2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + rosterZH},
+		{"approved", "unseen", false, unseen + roster, unseenZH + rosterZH},
+		{"approval_expired", "waiting", true, "The approval expired before the installer collected it. Approve again to continue." + first, "核准在安裝程式領取前已過期，重新核准即可繼續。" + firstZH},
+		{"approval_expired", "stale", false, "The approval expired, and the installer last asked at 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + first, "核准已過期，安裝程式最後一次詢問是 2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + firstZH},
+		{"approval_expired", "unseen", false, unseen + first, unseenZH + firstZH},
+	} {
+		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
+			t.Run(tc.state+"/"+tc.contact+"/"+lang, func(t *testing.T) {
+				s, _ := newServer(t)
+				r := httptest.NewRequest("GET", "/machines/join", nil)
+				r.Header.Set("Accept-Language", lang)
+				r = operatorauth.WithPrincipal(r, diskWebPrincipal(true, false, ""))
+				w := httptest.NewRecorder()
+				row := store.JoinRequest{Code: "ABCD-2345", State: tc.state, InstallerWaiting: tc.contact == "waiting"}
+				if tc.contact != "unseen" {
+					at := time.Date(2026, 1, 2, 15, 4, 5, 0, time.Local).In(time.FixedZone("sample", 7*3600))
+					row.LastContactAt = &at
+				}
+				s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: &joinView{Rows: []joinRow{{JoinRequest: row}}}})
+				body := w.Body.String()
+				if w.Code != 200 || strings.Count(body, want) != 1 {
+					t.Errorf("missing installer message %q", want)
+				}
+				for _, control := range []string{`name="decision" value="approve"`, `name="monitor_only"`} {
+					if strings.Contains(body, control) != tc.approve {
+						t.Errorf("wrong availability of %s", control)
+					}
+				}
+				if !strings.Contains(body, `value="reject" formnovalidate`) {
+					t.Error("missing Reject without validation")
+				}
+			})
+		}
 	}
 }

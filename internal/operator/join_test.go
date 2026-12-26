@@ -6,14 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 )
 
 func joinFixture(t *testing.T) (*Service, *store.Store) {
@@ -406,4 +410,199 @@ func TestJoinDecisionsTakeTheSafeWritePattern(t *testing.T) {
 			t.Errorf("audit %s = %d, want %d (all %v)", k, tally[k], v, tally)
 		}
 	}
+}
+
+func joinOnlyRow(t *testing.T, s *Service) store.JoinRequest {
+	t.Helper()
+	rows, err := s.ListJoins()
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("want one join, got %d: %v", len(rows), err)
+	}
+	return rows[0]
+}
+
+func TestJoinContactAndExpiry(t *testing.T) {
+	s, _ := joinFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	j := s.joins()
+	j.now = func() time.Time { return now }
+	v := startFixture(t, s, "192.0.2.1")
+	if v.ExpiresIn != 900 || v.ExpiresAt.Sub(now) != 15*time.Minute {
+		t.Errorf("new request expires_in=%d", v.ExpiresIn)
+	}
+	first := joinOnlyRow(t, s)
+	check := func(at time.Time, waiting bool) {
+		t.Helper()
+		row := joinOnlyRow(t, s)
+		if row.LastContactAt == nil || !row.LastContactAt.Equal(at) || row.InstallerWaiting != waiting || row.Digest != first.Digest || row.Digest != store.JoinDigest(row) {
+			t.Errorf("last contact %v, waiting %v, want %v, %v with unchanged digest", row.LastContactAt, row.InstallerWaiting, at, waiting)
+		}
+	}
+	check(now, true)
+	now = now.Add(31 * time.Second)
+	check(first.CreatedAt, false)
+	if !s.JoinBundleAuthorized(v.Secret, "linux", "amd64") {
+		t.Fatal("bundle refused")
+	}
+	check(now, true)
+	now = now.Add(time.Minute)
+	if _, status, err := s.PollJoin(v.Secret); status != 202 || err != nil {
+		t.Fatal(status, err)
+	}
+	polled := now
+	now = now.Add(5 * time.Second)
+	check(polled, true)
+	approveFixture(t, s, v.Code)
+	now = v.ExpiresAt
+	if _, status, err := s.PollJoin(v.Secret); status != 410 || err != nil {
+		t.Fatal(status, err)
+	}
+	if !j.contact(v.Code).at.IsZero() {
+		t.Fatal("expired contact retained")
+	}
+}
+
+func TestJoinLifetimeAtResponse(t *testing.T) {
+	s, _ := joinFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	s.joins().now = func() time.Time {
+		at := now
+		now = now.Add(2 * time.Second)
+		return at
+	}
+	if got := startFixture(t, s, "192.0.2.1").ExpiresIn; got != 898 {
+		t.Fatalf("expires_in=%d, want 898 after two seconds", got)
+	}
+}
+
+func TestJoinStaleInstallerRefusal(t *testing.T) {
+	s, st := joinFixture(t)
+	now := time.Now().UTC()
+	s.joins().now = func() time.Time { return now }
+	v := startFixture(t, s, "192.0.2.1")
+	now = now.Add(time.Minute)
+	if _, status, err := s.PollJoin(v.Secret); status != 202 || err != nil {
+		t.Fatal(status, err)
+	}
+	now = now.Add(31 * time.Second)
+	row := joinOnlyRow(t, s)
+	if row.InstallerWaiting {
+		t.Fatal("installer still waiting after 31 seconds")
+	}
+	const hub = "https://hub.example.com"
+	req := JoinDecisionRequest{Code: v.Code, DisplayName: "Sample", Approve: true, PreviewDigest: row.Digest, IdempotencyKey: "join-stale", Hub: hub, Bundle: JoinBundle{hub + "/v1/join/bundle/linux-amd64", strings.Repeat("a", 64)}}
+	const detail = "The installer on this machine has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the machine again and approve the new code."
+	refused := func() {
+		t.Helper()
+		_, err := s.DecideJoin(t.Context(), req)
+		if err == nil {
+			t.Error("approved a stale installer")
+			return
+		}
+		status, code, got := HTTPError(err)
+		if status != 409 || code != "JOIN_INSTALLER_NOT_WAITING" || got != detail {
+			t.Errorf("stale approval: HTTP %d %s, want HTTP 409 JOIN_INSTALLER_NOT_WAITING", status, code)
+		}
+	}
+	refused()
+	var machines, tickets int
+	if err := st.DB().QueryRow("SELECT (SELECT COUNT(*) FROM machine_registry), (SELECT COUNT(*) FROM enrollment_tokens)").Scan(&machines, &tickets); err != nil || machines != 0 || tickets != 0 {
+		t.Errorf("refusal created %d machines and %d tickets: %v", machines, tickets, err)
+	}
+	audit, err := st.Audit("", 10)
+	if err != nil || len(audit) != 1 || audit[0].Action != store.AuditJoinApprove || audit[0].OK || audit[0].Subject != v.Code || audit[0].Detail != detail || audit[0].IdempotencyKey != req.IdempotencyKey {
+		t.Fatalf("missing refusal audit: %v", err)
+	}
+	if _, status, err := s.PollJoin(v.Secret); status != 202 || err != nil {
+		t.Fatal(status, err)
+	}
+	refused() // Same key replays the refusal even after contact resumes.
+	now = now.Add(31 * time.Second)
+	result, err := decideJoinFixture(t, s, JoinDecisionRequest{Code: v.Code})
+	if err != nil || result.State != "rejected" {
+		t.Fatalf("reject stale request: %s %v", result.State, err)
+	}
+}
+
+func TestJoinContactAfterRestart(t *testing.T) {
+	s, st := joinFixture(t)
+	v := startFixture(t, s, "192.0.2.1")
+	s = New(st)
+	row := joinOnlyRow(t, s)
+	if row.LastContactAt != nil || row.InstallerWaiting {
+		t.Fatal("unexpected contact after restart")
+	}
+	if _, status, err := s.PollJoin(v.Secret); status != 202 || err != nil {
+		t.Fatal(status, err)
+	}
+	if row = joinOnlyRow(t, s); !row.InstallerWaiting || row.LastContactAt == nil {
+		t.Error("pending poll did not restore contact")
+	}
+	approveFixture(t, s, v.Code)
+	s = New(st)
+	if p, status, err := s.PollJoin(v.Secret); status != 410 || p.State != "approval_expired" || err != nil {
+		t.Fatal(status, err)
+	}
+	if row = joinOnlyRow(t, s); !row.InstallerWaiting || row.LastContactAt == nil {
+		t.Error("410 poll did not restore contact")
+	}
+}
+
+func TestJoinPollDuringApproval(t *testing.T) {
+	s, _ := joinFixture(t)
+	j := s.joins()
+	start := time.Now().UTC()
+	now := start
+	j.now = func() time.Time { return now }
+	b := startFixture(t, s, "192.0.2.1")
+	now = start.Add(time.Minute)
+	a := startFixture(t, s, "192.0.2.2")
+	entered, release := make(chan struct{}), make(chan struct{})
+	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/oauth/token" {
+			close(entered)
+			<-release
+			fmt.Fprint(w, `{"access_token":"fixture"}`)
+			return
+		}
+		fmt.Fprint(w, `{"key":"fixture"}`)
+	}))
+	defer keys.Close()
+	s.ConfigureJoinKeys(&tailnet.JoinKeys{ClientID: "sample", ClientSecret: "fixture", BaseURL: keys.URL})
+	rows, err := s.ListJoins()
+	if err != nil || len(rows) != 2 || rows[1].Code != a.Code {
+		t.Fatal("missing second request", err)
+	}
+	const hub = "https://hub.example.com"
+	approved := make(chan error, 1)
+	go func() {
+		_, err := s.DecideJoin(t.Context(), JoinDecisionRequest{Code: a.Code, DisplayName: "Sample", Approve: true, PreviewDigest: rows[1].Digest, IdempotencyKey: "join-busy", Hub: hub, Bundle: JoinBundle{hub + "/v1/join/bundle/linux-amd64", strings.Repeat("a", 64)}})
+		approved <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-approved:
+		t.Fatal("approval did not mint a key", err)
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("approval did not start")
+	}
+	polled := make(chan int, 1)
+	go func() { _, status, _ := s.PollJoin(b.Secret); polled <- status }()
+	deadline := time.Now().Add(2 * time.Second)
+	for !j.contact(b.Code).at.Equal(now) && time.Now().Before(deadline) {
+		runtime.Gosched()
+	}
+	if !j.contact(b.Code).at.Equal(now) {
+		t.Error("poll contact blocked behind another approval")
+	}
+	close(release)
+	if err := <-approved; err != nil {
+		t.Fatal(err)
+	}
+	if status := <-polled; status != 202 {
+		t.Fatal(status)
+	}
+	s.ConfigureJoinKeys(nil)
+	approveFixture(t, s, b.Code)
 }

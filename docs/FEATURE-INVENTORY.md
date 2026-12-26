@@ -96,7 +96,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 23 | `POST /v1/channels/{id}/inbound` | Signed provider webhook | Chat commands | Disabled by default; Telegram secret / Discord signature, allowlist, canonical permissions and one-time approvals; see CHANNELS.md |
 | 24 | `GET /version` | JSON | Public | Build version, commit and build time only |
 | 25 | `GET /join.sh` | Embedded public script | No | Secret-free Linux join command |
-| 26 | `POST /v1/join/start` | Join service | No | Rate limited device request; no operator authority |
+| 26 | `POST /v1/join/start` | Join service | No | Rate-limited device request with remaining seconds in `expires_in` |
 | 27 | `POST /v1/join/poll` | Join service | No | Device secret body; single-use approval delivery |
 | 28 | `GET /v1/join/bundle/{arch}` | Join service | No | Pending/approved device bearer; expires with request |
 | 29 | `POST /v1/agent/signins` | Agent transport | No | Machine bearer; sanitized sign-in updates only |
@@ -437,9 +437,9 @@ domain service is in `internal/operator/`.
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults; key, revision and audit row on each |
 | 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
-| 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
-| 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all; Idempotency-Key, reviewed preview digest and audit row on each |
-| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list; `clawctl-hub joins` prints it as the page's table or, with `--json`, as the same document |
+| 334 | `GET /machines/join` | HTML | Read | View installer status, last contact and both Linux join commands |
+| 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA. Approve only waiting installers. Reject without a name. Each decision uses a key, reviewed digest and audit row |
+| 336 | `GET /v1/operator/joins` | JSON | Read | View request metadata including `last_contact_at` and `installer_waiting` via MCP `join_requests_list` or `clawctl-hub joins --json` |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
 | 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile; key and revision |
 | 339 | `GET /v1/operator/host-profile` | JSON | Read | View; same profile and host reports; MCP `host_profile_get` |
@@ -1087,12 +1087,17 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
+non-root agent account, then match its code at `/machines/join`. The page always
+shows this command and the root form for a host without sudo. As root, use
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
+with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
+window. Approve and Approve all require a waiting installer and a request
+that still needs approval. Reject also works without a display name or a
+waiting installer. Approve all uses the suggested names, which capitalise the
+first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
 `GET /v1/operator/joins` also returns. A repeated submit replays the decision
@@ -1103,9 +1108,17 @@ refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
+
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` prints the same list in the page's
-columns, or with `--json` the same document. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` shows the last contact and whether the
+installer is waiting. Add `--json` for the API document. There is no MCP join
+write tool. Each row includes `installer_waiting`, true for 30 seconds after
+the installer starts the request, downloads the bundle or polls. The Hub omits
+`last_contact_at` until the first contact since startup. Neither field affects
+the preview or decision digest. If contact lapses, approval returns HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`. The Hub audits and saves the refusal for that key
+without creating a ticket or registration. Reload the page. If contact has
+not resumed, rerun the join command and approve the new code.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -1113,6 +1126,10 @@ requests per client IP per minute, and fails closed at 20 waiting/approved
 requests globally. IPs use the existing trusted-proxy resolver. Join codes and
 256-bit device secrets expire after 15 minutes; poll delivers approval once,
 atomically marking the request redeemed. All join responses use no-store.
+Start returns `expires_in`, the remaining whole seconds (900 for a new request).
+Both installers count from receipt of that response, including download time.
+They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
+A 410 with `approval_expired` keeps the installer polling for a new approval.
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -1132,9 +1149,10 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+After a restart or delivery expiry, approve again only while the code is valid
+and the installer is waiting. Each approval creates a new ticket and registration.
+An unused ticket expires, but its registration stays on the roster until retired.
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

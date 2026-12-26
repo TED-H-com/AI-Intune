@@ -1302,12 +1302,17 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
+non-root agent account, then match its code at `/machines/join`. The page always
+shows this command and the root form for a host without sudo. As root, use
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
+with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
+window. Approve and Approve all require a waiting installer and a request
+that still needs approval. Reject also works without a display name or a
+waiting installer. Approve all uses the suggested names, which capitalise the
+first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
 `GET /v1/operator/joins` also returns. A repeated submit replays the decision
@@ -1318,9 +1323,17 @@ refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them.
+
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` prints the same list in the page's
-columns, or with `--json` the same document. There is no MCP join write tool.
+never credentials. `clawctl-hub joins` shows the last contact and whether the
+installer is waiting. Add `--json` for the API document. There is no MCP join
+write tool. Each row includes `installer_waiting`, true for 30 seconds after
+the installer starts the request, downloads the bundle or polls. The Hub omits
+`last_contact_at` until the first contact since startup. Neither field affects
+the preview or decision digest. If contact lapses, approval returns HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`. The Hub audits and saves the refusal for that key
+without creating a ticket or registration. Reload the page. If contact has
+not resumed, rerun the join command and approve the new code.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -1328,6 +1341,10 @@ requests per client IP per minute, and fails closed at 20 waiting/approved
 requests globally. IPs use the existing trusted-proxy resolver. Join codes and
 256-bit device secrets expire after 15 minutes; poll delivers approval once,
 atomically marking the request redeemed. All join responses use no-store.
+Start returns `expires_in`, the remaining whole seconds (900 for a new request).
+Both installers count from receipt of that response, including download time.
+They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
+A 410 with `approval_expired` keeps the installer polling for a new approval.
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -1347,9 +1364,10 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+After a restart or delivery expiry, approve again only while the code is valid
+and the installer is waiting. Each approval creates a new ticket and registration.
+An unused ticket expires, but its registration stays on the roster until retired.
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

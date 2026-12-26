@@ -5065,13 +5065,71 @@
         ],
         "type": "object"
       },
+      "JoinRequest": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "client_ip": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "installer_waiting": {
+            "type": "boolean"
+          },
+          "join_code": {
+            "type": "string"
+          },
+          "last_contact_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "join_code",
+          "hostname",
+          "os",
+          "arch",
+          "user",
+          "client_ip",
+          "created_at",
+          "expires_at",
+          "state",
+          "installer_waiting",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
       "JoinRequestsResult": {
-        "additionalProperties": true,
-        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
         "properties": {
           "requests": {
             "items": {
-              "type": "object"
+              "$ref": "#/components/schemas/JoinRequest"
             },
             "type": [
               "array",
@@ -20801,6 +20859,7 @@
     },
     "/v1/operator/joins": {
       "get": {
+        "description": "installer_waiting indicates contact within 30 seconds. last_contact_at is omitted until the installer contacts this Hub after startup. Neither field changes preview_digest.",
         "operationId": "listMachinesWaitingToJoin",
         "responses": {
           "200": {
@@ -20830,7 +20889,7 @@
           "joins"
         ],
         "x-clawctl-permission": "view",
-        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-response-schema": "full",
         "x-clawctl-service-token": "allowed"
       }
     },

@@ -36,6 +36,7 @@ type JoinStarted struct {
 	Code        string    `json:"join_code"`
 	Secret      string    `json:"device_secret"`
 	ExpiresAt   time.Time `json:"expires_at"`
+	ExpiresIn   int       `json:"expires_in"`
 	PollSeconds int       `json:"poll_seconds"`
 }
 type JoinTailnet struct {
@@ -65,14 +66,44 @@ type joinRate struct {
 	n  int
 }
 type joinState struct {
-	mu       sync.Mutex
-	keys     *tailnet.JoinKeys
-	payloads map[string]joinDelivery
-	rates    map[string]joinRate
+	now       func() time.Time
+	contactMu sync.Mutex
+	contacts  map[string]joinContact
+	mu        sync.Mutex
+	keys      *tailnet.JoinKeys
+	payloads  map[string]joinDelivery
+	rates     map[string]joinRate
+}
+type joinContact struct {
+	at, expires time.Time
+}
+
+const joinInstallerWindow = 30 * time.Second
+
+func (c joinContact) waiting(now time.Time) bool {
+	return now.Before(c.expires) && now.Sub(c.at) <= joinInstallerWindow
+}
+
+// Polls and downloads record contact independently of approvals, which can
+// hold mu across a network call. Never acquire mu while holding contactMu.
+func (j *joinState) recordContact(code string, at, expires time.Time) {
+	j.contactMu.Lock()
+	defer j.contactMu.Unlock()
+	if at.Before(expires) && at.After(j.contacts[code].at) {
+		j.contacts[code] = joinContact{at.UTC(), expires}
+	}
+}
+
+func (j *joinState) contact(code string) joinContact {
+	j.contactMu.Lock()
+	defer j.contactMu.Unlock()
+	return j.contacts[code]
 }
 
 func (s *Service) joins() *joinState {
-	s.joinOnce.Do(func() { s.join = &joinState{payloads: map[string]joinDelivery{}, rates: map[string]joinRate{}} })
+	s.joinOnce.Do(func() {
+		s.join = &joinState{now: time.Now, contacts: map[string]joinContact{}, payloads: map[string]joinDelivery{}, rates: map[string]joinRate{}}
+	})
 	return s.join
 }
 func (s *Service) ConfigureJoinKeys(keys *tailnet.JoinKeys) {
@@ -88,6 +119,13 @@ func (s *Service) JoinKeysConfigured() bool {
 	return j.keys.Configured()
 }
 func (j *joinState) prune(now time.Time) {
+	j.contactMu.Lock()
+	for code, c := range j.contacts {
+		if !now.Before(c.expires) {
+			delete(j.contacts, code)
+		}
+	}
+	j.contactMu.Unlock()
 	for k, v := range j.payloads {
 		if !now.Before(v.expires) {
 			delete(j.payloads, k)
@@ -103,7 +141,7 @@ func (s *Service) StartJoin(req JoinStart, ip string) (JoinStarted, error) {
 	j := s.joins()
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	now := time.Now().UTC()
+	now := j.now().UTC()
 	j.prune(now)
 	rate := j.rates[ip]
 	if rate.n >= 5 || len(j.rates) >= 4096 && rate.n == 0 {
@@ -141,7 +179,8 @@ func (s *Service) StartJoin(req JoinStart, ip string) (JoinStarted, error) {
 	if err != nil {
 		return JoinStarted{}, err
 	}
-	return JoinStarted{code, raw, expires, 5}, nil
+	j.recordContact(code, now, expires)
+	return JoinStarted{Code: code, Secret: raw, ExpiresAt: expires, ExpiresIn: int(expires.Unix() - j.now().Unix()), PollSeconds: 5}, nil
 }
 
 // JoinDisplayName capitalises the first character of each dash-separated word,
@@ -161,7 +200,7 @@ func (s *Service) ListJoins() ([]store.JoinRequest, error) {
 	j := s.joins()
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	now := time.Now()
+	now := j.now()
 	j.prune(now)
 	return s.listJoinsLocked(j, now)
 }
@@ -175,6 +214,10 @@ func (s *Service) listJoinsLocked(j *joinState, now time.Time) ([]store.JoinRequ
 		return nil, err
 	}
 	for i := range rows {
+		if c := j.contact(rows[i].Code); !c.at.IsZero() {
+			rows[i].LastContactAt = &c.at
+			rows[i].InstallerWaiting = c.waiting(now)
+		}
 		if rows[i].State == "approved" {
 			if _, ok := j.payloads[rows[i].Code]; !ok {
 				if err := s.store.TransitionJoin(rows[i].Code, "approved", "approval_expired", nil); err != nil {
@@ -207,13 +250,14 @@ func (s *Service) DecideJoin(ctx context.Context, req JoinDecisionRequest) (stor
 	j := s.joins()
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	now := time.Now()
+	now := j.now()
 	j.prune(now)
 	if _, err := s.listJoinsLocked(j, now); err != nil {
 		return store.JoinDecisionResult{}, err
 	}
 	decision := store.JoinDecision{Code: req.Code, DisplayName: req.DisplayName, Approve: req.Approve, MonitorOnly: req.MonitorOnly,
-		PreviewDigest: req.PreviewDigest, IdempotencyKey: req.IdempotencyKey, Audit: auditFromActor(req.Actor)}
+		InstallerWaiting: j.contact(req.Code).waiting(now),
+		PreviewDigest:    req.PreviewDigest, IdempotencyKey: req.IdempotencyKey, Audit: auditFromActor(req.Actor)}
 	request, replayed, err := s.store.CheckJoinDecision(ctx, decision, now)
 	if err != nil {
 		return store.JoinDecisionResult{}, err
@@ -263,14 +307,11 @@ func (s *Service) DecideJoin(ctx context.Context, req JoinDecisionRequest) (stor
 	return result, nil
 }
 func (s *Service) PollJoin(secret string) (JoinPayload, int, error) {
-	j := s.joins()
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	now := time.Now()
-	j.prune(now)
 	if len(secret) != 43 {
 		return JoinPayload{}, 404, nil
 	}
+	j := s.joins()
+	now := j.now()
 	hash := sha256.Sum256([]byte(secret))
 	req, err := s.store.LookupJoin(hash[:], now)
 	if errors.Is(err, store.ErrNotFound) {
@@ -279,9 +320,19 @@ func (s *Service) PollJoin(secret string) (JoinPayload, int, error) {
 	if err != nil {
 		return JoinPayload{}, 500, err
 	}
+	j.recordContact(req.Code, now, req.ExpiresAt)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	now = j.now()
+	j.prune(now)
 	if !now.Before(req.ExpiresAt) {
 		delete(j.payloads, req.Code)
 		return JoinPayload{State: "expired"}, 410, nil
+	}
+	// A decision or another redemption may have completed while we waited.
+	req.State, err = s.store.JoinState(req.Code)
+	if err != nil {
+		return JoinPayload{}, 500, err
 	}
 	switch req.State {
 	case "pending":
@@ -312,7 +363,12 @@ func (s *Service) JoinBundleAuthorized(secret, os, arch string) bool {
 		return false
 	}
 	hash := sha256.Sum256([]byte(secret))
-	now := time.Now()
+	j := s.joins()
+	now := j.now()
 	r, err := s.store.LookupJoin(hash[:], now)
-	return err == nil && r.OS == os && r.Arch == arch && now.Before(r.ExpiresAt) && (r.State == "pending" || r.State == "approved")
+	if err != nil || r.OS != os || r.Arch != arch || !now.Before(r.ExpiresAt) || (r.State != "pending" && r.State != "approved") {
+		return false
+	}
+	j.recordContact(r.Code, now, r.ExpiresAt)
+	return true
 }

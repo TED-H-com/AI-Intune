@@ -134,7 +134,75 @@ function Expand-JoinBundle([string]$Archive, [string]$Destination) {
   } finally { $gzip.Dispose(); $inputStream.Dispose() }
 }
 
+function Get-JoinLifetime($Seconds) {
+  if (($Seconds -isnot [int] -and $Seconds -isnot [long]) -or $Seconds -lt 1 -or $Seconds -gt 900) {
+    throw 'Invalid join expiry.'
+  }
+  return [int]$Seconds
+}
+
+# Return only a terminal message on failure. Keep the approval off the output stream.
+function Wait-JoinApproval($Started, $Timer, $ProxyOptions, [ref]$Approval) {
+  $pollBody = @{device_secret = $Started.device_secret} | ConvertTo-Json -Compress
+  $expired = "Join code $($Started.join_code) expired. Run the join command again."
+  $offline = $false
+  $approvalNotice = $false
+  while ($Timer.Elapsed.TotalSeconds -lt $Started.expires_in) {
+    $left = $Started.expires_in - $Timer.Elapsed.TotalSeconds
+    $timeout = [Math]::Max(1, [Math]::Min(30, [int][Math]::Ceiling($left)))
+    try {
+      $response = Invoke-WebRequest @proxyOptions -UseBasicParsing -Uri "$Hub/v1/join/poll" -Method Post -ContentType 'application/json' -Body $pollBody -TimeoutSec $timeout -MaximumRedirection 0
+      $status = [int]$response.StatusCode
+      $content = $response.Content
+    } catch {
+      $status = 0
+      $diagnostic = $_.Exception.GetType().Name
+      if ($_.Exception.PSObject.Properties['Response'] -and $null -ne $_.Exception.Response) {
+        $status = [int]$_.Exception.Response.StatusCode
+        if ($status -eq 410) {
+          $content = if ($_.ErrorDetails) { $_.ErrorDetails.Message }
+          elseif ($_.Exception.Response.PSObject.Methods['GetResponseStream']) {
+            # Windows PowerShell can leave the error body on the response stream.
+            $reader = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream())
+            try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+          }
+        }
+      }
+    }
+    if ($status -in @(200, 202, 410)) {
+      if ($offline) { Write-JoinProgress 'The Hub answered. Waiting for approval.'; $offline = $false }
+      if ($status -eq 200) { $Approval.Value = $content | ConvertFrom-Json; return }
+      if ($status -eq 410) {
+        try { $state = ($content | ConvertFrom-Json).state } catch { return $expired }
+        if ($state -eq 'rejected') { return 'The Hub rejected this join request. To ask again, run the join command again.' }
+        if ($state -ne 'approval_expired') { return $expired }
+        if (-not $approvalNotice) {
+          Write-JoinProgress 'Approval expired. Ask the administrator to approve this code again.'
+          $approvalNotice = $true
+        }
+      }
+    } else {
+      if ($status) { $diagnostic = "HTTP $status" }
+      Add-Content -LiteralPath $LogFile -Value ("{0:u} Poll failed: {1}" -f [DateTime]::UtcNow, $diagnostic)
+      if ($status -ne 0 -and $status -ne 429 -and ($status -lt 500 -or $status -ge 600)) {
+        return 'The Hub could not check this join. Run the join command again.'
+      }
+      $minutes = [Math]::Ceiling(($Started.expires_in - $Timer.Elapsed.TotalSeconds) / 60)
+      if (-not $offline -and $minutes -gt 0) {
+        $unit = if ($minutes -eq 1) { 'minute' } else { 'minutes' }
+        Write-JoinProgress "The Hub is not answering. Trying again for up to $minutes more $unit."
+      }
+      $offline = $true
+    }
+    $left = $Started.expires_in - $Timer.Elapsed.TotalSeconds
+    if ($left -gt 0) { Start-Sleep -Seconds ([Math]::Min([double]$Started.poll_seconds, [Math]::Ceiling($left))) }
+  }
+  if ($offline) { return "The Hub did not answer before join code $($Started.join_code) expired. Run the join command again." }
+  return $expired
+}
+
 $work = $null
+$outcome = $null
 $started = $null
 $approved = $null
 $headers = $null
@@ -174,42 +242,35 @@ try {
   [void][IO.Directory]::CreateDirectory($logParent)
   if (-not (Test-Path -LiteralPath $LogFile)) { [IO.File]::WriteAllText($LogFile, '') }
   Set-JoinPrivate $LogFile $false
+  Write-JoinProgress 'Checking this machine.'
   $work = Join-Path ([IO.Path]::GetTempPath()) ('clawctl-join-' + [guid]::NewGuid().ToString('N'))
   Assert-NoReparsePoint $work
   [void][IO.Directory]::CreateDirectory($work)
   Set-JoinPrivate $work $true
   if (Test-Path -LiteralPath (Join-Path $env:APPDATA 'clawctl\agent.json')) { throw 'An agent is already enrolled for this user.' }
   $step = 'starting join'
-  Write-JoinProgress 'Starting Windows join.'
+  Write-JoinProgress 'Starting the join.'
   $body = @{hostname = [Environment]::MachineName; os = 'windows'; arch = $arch; user = [Environment]::UserName} | ConvertTo-Json -Compress
   $started = Invoke-RestMethod @proxyOptions -Uri "$Hub/v1/join/start" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 30 -MaximumRedirection 0
+  $timer = [Diagnostics.Stopwatch]::StartNew()
+  $started.expires_in = Get-JoinLifetime $started.expires_in
   if ($started.join_code -cnotmatch '^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$' -or $started.device_secret -cnotmatch '^[A-Za-z0-9_-]{43}$' -or $started.poll_seconds -lt 1 -or $started.poll_seconds -gt 60) { throw 'Invalid join response.' }
   $expires = [DateTimeOffset]::Parse($started.expires_at)
   Write-JoinProgress "Join code: $($started.join_code)"
   Write-JoinProgress "Open $Hub/machines/join and approve this code. Expires: $($expires.ToString('u'))"
   $step = 'downloading bundle'
+  Write-JoinProgress 'Downloading the agent.'
   # Download before poll redemption ends device-secret authority, exactly as join.sh.
   $archive = Join-Path $work 'bundle.tar.gz'
   $headers = @{Authorization = 'Bearer ' + $started.device_secret}
   Invoke-WebRequest @proxyOptions -UseBasicParsing -Uri "$Hub/v1/join/bundle/windows-$arch" -Headers $headers -OutFile $archive -TimeoutSec 120 -MaximumRedirection 0 | Out-Null
   if ((Get-Item -LiteralPath $archive).Length -gt 64MB) { throw 'Agent bundle is too large.' }
   $step = 'waiting for approval'
-  $pollBody = @{device_secret = $started.device_secret} | ConvertTo-Json -Compress
-  while ([DateTimeOffset]::UtcNow -lt $expires) {
-    Start-Sleep -Seconds $started.poll_seconds
-    try {
-      $response = Invoke-WebRequest @proxyOptions -UseBasicParsing -Uri "$Hub/v1/join/poll" -Method Post -ContentType 'application/json' -Body $pollBody -TimeoutSec 30 -MaximumRedirection 0
-    } catch {
-      if ($null -ne $_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 410) { throw 'Join rejected or expired; run the join command again.' }
-      throw 'The Hub could not check this join.'
-    }
-    if ([int]$response.StatusCode -eq 202) { continue }
-    if ([int]$response.StatusCode -ne 200) { throw 'Unexpected join state.' }
-    $approved = $response.Content | ConvertFrom-Json
-    break
-  }
-  if ($null -eq $approved) { throw 'Join expired; run the join command again.' }
+  Write-JoinProgress 'Waiting for approval.'
+  $outcome = Wait-JoinApproval $started $timer $proxyOptions ([ref]$approved)
+  if ($outcome) { throw $outcome }
   $step = 'verifying approved bundle'
+  Write-JoinProgress 'Checking the approved agent.'
   if ($approved.state -ne 'approved' -or $approved.hub_url -cne $Hub -or $approved.bundle.url -cne "$Hub/v1/join/bundle/windows-$arch" -or $approved.bundle.sha256 -cnotmatch '^[a-f0-9]{64}$' -or [string]::IsNullOrWhiteSpace($approved.enroll_token)) { throw 'Invalid approval response.' }
   if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $approved.bundle.sha256) { throw 'Agent bundle checksum does not match.' }
   $stage = Join-Path $work 'bundle'
@@ -219,7 +280,7 @@ try {
   [IO.File]::WriteAllText($tokenFile, $approved.enroll_token, (New-Object Text.UTF8Encoding($false)))
   Set-JoinPrivate $tokenFile $false
   $step = 'installing agent'
-  Write-JoinProgress 'Installing agent scheduled task.'
+  Write-JoinProgress 'Installing the agent.'
   $jobs = 'false'
   if ($JobsEnabled) { $jobs = 'true' }
   # One-time enrollment token from approval, never an operator token or argv secret.
@@ -229,11 +290,11 @@ try {
   # Never serialize exceptions/responses: they may contain device/enrollment secrets.
   $message = "Windows join failed during $step."
   if ($step -eq 'preflight') { $message += ' Run as Administrator with a public HTTPS Hub and writable local log path.' }
-  [Console]::Error.WriteLine($message)
+  if ($outcome) { $message = $outcome }
   if ($work) { Add-Content -LiteralPath $LogFile -Value $message -ErrorAction SilentlyContinue }
   throw $message
 } finally {
-  $headers = $null; $started = $null; $approved = $null; $pollBody = $null; $response = $null
+  $headers = $null; $started = $null; $approved = $null
   if ($work -and (Test-Path -LiteralPath $work)) {
     # Best-effort overwrite and deletion; private ACLs protect files on all paths.
     $secretPath = Join-Path $work 'token'

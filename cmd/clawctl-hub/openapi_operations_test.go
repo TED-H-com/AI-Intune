@@ -106,7 +106,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/stale-machines", Summary: "Review stale machines", Response: operator.StaleMachineReview{}, Full: true,
 			Query: []openAPIParam{queryCursor()}},
 		{Pattern: "GET /v1/operator/host-profile", Summary: "Get the fleet host setup profile", Response: store.FleetHostProfile{}, WebErrors: true},
-		{Pattern: "GET /v1/operator/joins", Summary: "List machines waiting to join", Response: operator.JoinRequestsResult{}, WebErrors: true},
+		{Pattern: "GET /v1/operator/joins", Summary: "List machines waiting to join", Response: operator.JoinRequestsResult{}, Full: true, WebErrors: true,
+			Description: "installer_waiting indicates contact within 30 seconds. last_contact_at is omitted until the installer contacts this Hub after startup. Neither field changes preview_digest."},
 		{Pattern: "GET /v1/operator/signins", Summary: "List AI CLI sign-in state by machine group", Response: []store.SigninGroup{}, WebErrors: true},
 
 		// Enrollment.

@@ -104,6 +104,11 @@ a per-host value still overrides.
 
 ### 3.2 Waiting to join (phase 2)
 
+At `/machines/join`, the command stays visible alongside the list. Match each
+code and check the installer status. Single and batch approval require contact
+within 30 seconds. Reject needs no display name. The read-only
+`clawctl-hub joins` list shows last contact and waiting status.
+
 ```
 Machines > Waiting to join (2)
   Code        Reported host     OS / arch           From            Expires
@@ -180,7 +185,10 @@ profile (fixed vocabulary, validated values, templates shipped in the signed
 bundle) and never free-form shell. The fleet overlay chooses values; it cannot
 add commands.
 
-**Failure modes.** An unapproved join expires silently. A leaked join code
+**Failure modes.** The installer retries unanswered polls until expiry and
+prints the next step. If an approval expires before collection, approving again
+creates another registration. The first remains on the roster until retired.
+A leaked join code
 cannot be redeemed without the device secret and an approval. A replayed poll
 after redemption gets 410. A Tailscale key that is never used expires in 10
 minutes and carries only the fleet tag. The sudoers template is checked with

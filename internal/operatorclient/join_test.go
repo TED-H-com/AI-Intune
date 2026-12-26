@@ -20,7 +20,7 @@ func TestJoinRequestsListSafeContract(t *testing.T) {
 	defer server.Close()
 	c := operatorClientForServer(t, server)
 	rows, err := c.JoinRequestsList(context.Background())
-	if err != nil || len(rows) != 1 || rows[0].Code != "ABCD-2345" || rows[0].Digest != joinClientDigest {
+	if err != nil || len(rows) != 1 || rows[0].Code != "ABCD-2345" || rows[0].Digest != joinClientDigest || !rows[0].InstallerWaiting || rows[0].LastContactAt == nil {
 		t.Fatal("join metadata read", err)
 	}
 }
@@ -45,5 +45,5 @@ func TestJoinRequestsListRefusesRowsWithoutCanonicalDigest(t *testing.T) {
 const joinClientDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func joinsBody(digest string) string {
-	return `{"requests":[{"join_code":"ABCD-2345","hostname":"host-b","os":"linux","arch":"amd64","user":"operator","client_ip":"192.0.2.10","created_at":"2026-10-18T00:00:00Z","expires_at":"2026-10-18T00:15:00Z","state":"pending","preview_digest":"` + digest + `"}]}`
+	return `{"requests":[{"join_code":"ABCD-2345","hostname":"host-b","os":"linux","arch":"amd64","user":"operator","client_ip":"192.0.2.10","created_at":"2026-10-18T00:00:00Z","expires_at":"2026-10-18T00:15:00Z","state":"pending","installer_waiting":true,"last_contact_at":"2026-10-18T00:00:05Z","preview_digest":"` + digest + `"}]}`
 }

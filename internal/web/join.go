@@ -194,10 +194,48 @@ type joinRow struct {
 	// administrator's page draws keys.
 	Key string
 }
+
+func (r joinRow) CanApprove() bool {
+	return r.InstallerWaiting && r.State != "approved"
+}
+
+func (r joinRow) InstallerStatus() localizedText {
+	if r.InstallerWaiting {
+		switch r.State {
+		case "approved":
+			return localized("flows.join.approved")
+		case "approval_expired":
+			return localized("flows.join.approval_expired")
+		default:
+			return localized("flows.join.waiting")
+		}
+	}
+	status := localized("flows.join.unseen")
+	if r.LastContactAt != nil {
+		at := r.LastContactAt.Local().Format(time.DateTime)
+		switch r.State {
+		case "approved":
+			status = localized("flows.join.approved_stale", at)
+		case "approval_expired":
+			status = localized("flows.join.expired_stale", at)
+		default:
+			status = localized("flows.join.pending_stale", at)
+		}
+	}
+	switch r.State {
+	case "approved":
+		return localized("flows.join.registration", status)
+	case "approval_expired":
+		return localized("flows.join.first_registration", status)
+	}
+	return status
+}
+
 type joinView struct {
-	Rows    []joinRow
-	Command string
-	Tailnet bool
+	Rows        []joinRow
+	Command     string
+	RootCommand string
+	Tailnet     bool
 	// Approvable counts the machines that can still be approved. Approve all
 	// is drawn only when there are two or more.
 	Approvable int
@@ -205,11 +243,18 @@ type joinView struct {
 	AllKey string
 }
 
+const joinExampleAccount = "sample-agent"
+
+func (joinView) RootInstruction() localizedText {
+	return localized("flows.join.root", joinExampleAccount, "agent")
+}
+
 // joinRefusalTexts say what happened when a decision on a waiting machine
 // is refused.
 var joinRefusalTexts = map[string]localizedText{
-	store.OperatorCodeJoinNotWaiting:   localized("flows.join.refusal.not_waiting"),
-	store.OperatorCodeRevisionConflict: localized("flows.join.refusal.changed"),
+	store.OperatorCodeJoinInstallerNotWaiting: localized("flows.join.refusal.installer_not_waiting"),
+	store.OperatorCodeJoinNotWaiting:          localized("flows.join.refusal.not_waiting"),
+	store.OperatorCodeRevisionConflict:        localized("flows.join.refusal.changed"),
 }
 
 func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +263,12 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Waiting machines unavailable", err)
 		return
 	}
-	view := &joinView{Command: "curl -fsSL " + s.hubBase + "/join.sh | sudo bash", Tailnet: s.operator.JoinKeysConfigured()}
+	download := "curl -fsSL " + s.hubBase + "/join.sh | "
+	view := &joinView{
+		Command:     download + "sudo bash",
+		RootCommand: download + "bash -s -- --user " + joinExampleAccount,
+		Tailnet:     s.operator.JoinKeysConfigured(),
+	}
 	admin := accessFromRequest(r).CanAdmin
 	for _, j := range rows {
 		key, err := newFormKey(admin, "web-join")
@@ -226,8 +276,9 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Waiting machines unavailable", err)
 			return
 		}
-		view.Rows = append(view.Rows, joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1, key})
-		if j.State != "approved" {
+		row := joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1, key}
+		view.Rows = append(view.Rows, row)
+		if row.CanApprove() {
 			view.Approvable++
 		}
 	}

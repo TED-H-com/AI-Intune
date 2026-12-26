@@ -14,6 +14,7 @@ import (
 // decision: it expired, was rejected, collected its ticket, or is already
 // approved.
 const OperatorCodeJoinNotWaiting = "JOIN_NOT_WAITING"
+const OperatorCodeJoinInstallerNotWaiting = "JOIN_INSTALLER_NOT_WAITING"
 
 // joinDecisionTicketTTL is how long the enrollment ticket an approval
 // creates stays valid.
@@ -32,13 +33,14 @@ func JoinDigest(j JoinRequest) string {
 // shared safe-write pattern. PreviewDigest is the JoinDigest of the request
 // the operator reviewed.
 type JoinDecision struct {
-	Code           string
-	DisplayName    string
-	Approve        bool
-	MonitorOnly    bool
-	PreviewDigest  string
-	IdempotencyKey string
-	Audit          AuditEntry
+	Code             string
+	DisplayName      string
+	Approve          bool
+	InstallerWaiting bool
+	MonitorOnly      bool
+	PreviewDigest    string
+	IdempotencyKey   string
+	Audit            AuditEntry
 }
 
 // JoinDecisionResult is the receipt kept for one key.
@@ -137,6 +139,9 @@ func (s *Store) CheckJoinDecision(ctx context.Context, d JoinDecision, now time.
 	if d.Approve {
 		if request.State == "approved" {
 			return reject(OperatorCodeJoinNotWaiting, "This machine is already approved and has not collected its ticket yet.")
+		}
+		if !d.InstallerWaiting {
+			return reject(OperatorCodeJoinInstallerNotWaiting, "The installer on this machine has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the machine again and approve the new code.")
 		}
 		if err := validateOperatorEnrollTokenIntent(d.DisplayName, joinDecisionTicketTTL); err != nil {
 			var rejection *OperatorRequestError

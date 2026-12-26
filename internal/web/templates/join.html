@@ -1,6 +1,11 @@
 {{define "join.html"}}{{template "head" .}}{{$l := .Locale}}
 <div class="page-heading"><div><h1>{{$l.T "flows.join.page"}}</h1><p>{{$l.T "flows.join.summary"}}</p></div><a class="button secondary" href="/machines/enrollment">{{$l.T "flows.join.enrollment"}}</a></div>
 {{if not .Join.Tailnet}}<div class="panel"><p>{{$l.T "flows.join.no_tailnet"}}</p></div>{{end}}
+<div class="panel">
+{{if not .Join.Rows}}<h2>{{$l.T "flows.join.empty"}}</h2>{{end}}
+<p>{{$l.T "flows.join.run"}}</p><pre class="copy wrap"><code>{{.Join.Command}}</code></pre>
+<p>{{$l.Text .Join.RootInstruction}}</p><pre class="copy wrap"><code>{{.Join.RootCommand}}</code></pre>
+</div>
 {{if .Join.Rows}}
 <p>{{$l.T "flows.join.naming"}}</p>
 {{range .Join.Rows}}
@@ -8,15 +13,15 @@
 <h2><code>{{.Code}}</code> · {{.Hostname}}</h2>
 <p>{{$l.T "flows.join.suggested" .DisplayName}}</p>
 <p>{{$l.T "flows.join.facts" .OS .Arch .User .ClientIP .Minutes}}</p>
-{{if eq .State "approval_expired"}}<p role="alert">{{$l.T "flows.join.approval_expired"}}</p>{{else if eq .State "approved"}}<p>{{$l.T "flows.join.approved"}}</p>{{end}}
+<p{{if eq .State "approval_expired"}} role="alert"{{end}}>{{$l.Text .InstallerStatus}}</p>
 {{if $.Access.CanAdmin}}
 <form method="post" action="/machines/join/decide">
 <input type="hidden" name="join_id" value="{{.Code}}">
 <input type="hidden" name="preview_digest" value="{{.Digest}}">
 <input type="hidden" name="idempotency_key" value="{{.Key}}">
 <label>{{$l.T "flows.join.display_name"}} <input name="display_name" value="{{.DisplayName}}" maxlength="128" required></label>
-{{if ne .State "approved"}}<label>{{$l.T "flows.join.profile"}} <select name="monitor_only"><option value="false">{{$l.T "flows.join.managed"}}</option><option value="true">{{$l.T "flows.join.monitor_only"}}</option></select></label><p>{{$l.T "flows.join.monitor_only_note"}}</p><button name="decision" value="approve">{{$l.T "flows.join.approve"}}</button>{{end}}
-<button class="secondary" name="decision" value="reject">{{$l.T "flows.join.reject"}}</button>
+{{if .CanApprove}}<label>{{$l.T "flows.join.profile"}} <select name="monitor_only"><option value="false">{{$l.T "flows.join.managed"}}</option><option value="true">{{$l.T "flows.join.monitor_only"}}</option></select></label><p>{{$l.T "flows.join.monitor_only_note"}}</p><button name="decision" value="approve">{{$l.T "flows.join.approve"}}</button>{{end}}
+<button class="secondary" name="decision" value="reject" formnovalidate>{{$l.T "flows.join.reject"}}</button>
 </form>
 {{end}}
 </div>
@@ -24,9 +29,9 @@
 {{if .Access.CanAdmin}}{{if gt .Join.Approvable 1}}
 <form class="panel" method="post" action="/machines/join/decide">
 <p>{{$l.T "flows.join.approve_all_intro"}}</p>
-{{range .Join.Rows}}{{if ne .State "approved"}}<p><code>{{.Code}}</code> — {{.DisplayName}}</p><input type="hidden" name="join_id" value="{{.Code}}"><input type="hidden" name="display_name" value="{{.DisplayName}}"><input type="hidden" name="preview_digest" value="{{.Digest}}">{{end}}{{end}}
+{{range .Join.Rows}}{{if .CanApprove}}<p><code>{{.Code}}</code> — {{.DisplayName}}</p><input type="hidden" name="join_id" value="{{.Code}}"><input type="hidden" name="display_name" value="{{.DisplayName}}"><input type="hidden" name="preview_digest" value="{{.Digest}}">{{end}}{{end}}
 <input type="hidden" name="idempotency_key" value="{{.Join.AllKey}}">
 <label>{{$l.T "flows.join.profile"}} <select name="monitor_only"><option value="false">{{$l.T "flows.join.managed"}}</option><option value="true">{{$l.T "flows.join.monitor_only"}}</option></select></label><p>{{$l.T "flows.join.monitor_only_note"}}</p><button name="decision" value="approve">{{$l.T "flows.join.approve_all"}}</button></form>
 {{end}}{{end}}
-{{else}}<div class="panel"><h2>{{$l.T "flows.join.empty"}}</h2><p>{{$l.T "flows.join.run"}}</p><pre><code>{{.Join.Command}}</code></pre></div>{{end}}
+{{end}}
 {{template "foot" .}}{{end}}

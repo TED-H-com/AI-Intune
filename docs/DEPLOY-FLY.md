@@ -162,7 +162,11 @@ Hub pins the operator Host to `CLAWCTL_PUBLIC_URL`. `/` and `/login` return 421 
 Fastest path: run `curl -fsSL https://hub.example.com/join.sh | sudo bash`
 from the Linux agent account with sudo access. From a root shell without sudo, run
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
-with the existing non-root account name. Match and approve the code at `/machines/join`.
+with the existing non-root account name. Match the code at `/machines/join`.
+Approve while the installer is waiting, within 30 seconds of its last contact.
+After a Hub restart, reload the page in a few seconds. If contact has not
+resumed, rerun the command and approve the new code. Each approval creates a
+registration that remains on the roster until retired.
 Set `CLAWCTL_PUBLIC_URL` to the public HTTPS origin and publish agent bundles.
 Optional Fly secret names for Hub-issued Tailscale keys:
 

@@ -108,7 +108,11 @@ To enroll a Windows `amd64` or `arm64` machine with a public HTTPS Hub, open **P
 irm https://hub.example.com/join.ps1 | iex
 ```
 
-Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join`, and approve it before the printed expiry. The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
+在 `https://hub.example.com/machines/join` 比對終端機顯示的 `Join code: XXXX-XXXX`，並在代碼到期前、安裝程式仍在等待時核准。Hub 只允許核准最近 30 秒內有聯絡的安裝程式。Hub 重啟後請過幾秒重新載入頁面。若仍未恢復聯絡，請重新執行加入指令並核准新代碼。若核准先到期，請在安裝程式仍在等待時重新核准。每次核准都會建立一筆註冊，直到退役才會從名冊移除。
+
+PowerShell 會顯示 Hub 的到期時間，從收到代碼時開始計算剩餘秒數，包含下載套件的時間。輪詢無回應、收到 HTTP 429 或 5xx 時，每五秒重試一次，直到到期。請求被拒絕或到期時，加入程序結束，互動式工作階段仍會保持開啟。使用 `-File` 執行失敗時會傳回非零狀態。
+
+安裝程式會驗證核准套件的檢查碼，並建立排程工作，在開機及登入時以該帳號執行 agent，無人登入時也能運作。Windows 透過公開的 HTTPS Hub 加入，不會設定 Tailscale。
 
 A Windows join defaults to monitor-only (`jobs_enabled=false`). Observations and check-ins continue, and jobs stay off. To turn on supported Windows jobs, download the script and run it with options:
 

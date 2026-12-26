@@ -66,9 +66,9 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 	text := out.String()
 	for _, want := range []string{
 		"HTTP operator API. 2 devices are waiting to join.",
-		"CODE", "NAME IF APPROVED",
+		"CODE", "NAME IF APPROVED", "LAST CONTACT", "INSTALLER WAITING", "no",
 		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`, "Waiting for approval",
-		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired; approve it again",
+		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired",
 		"in 10 min",
 		"Match the code shown on each new device before you approve it.",
 	} {
@@ -78,6 +78,9 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 	}
 	if strings.Index(text, `"AB12-CD34"`) > strings.Index(text, `"EF56-GH78"`) {
 		t.Errorf("devices are not in the order they asked to join:\n%s", text)
+	}
+	if strings.Contains(text, "approve it again") || strings.Count(text, "no\n") != 2 {
+		t.Error("both installers should be absent after restart, without a prompt to approve")
 	}
 	if len(paths) != 1 || paths[0] != "GET /v1/operator/joins" {
 		t.Fatalf("requests=%v, want one GET /v1/operator/joins", paths)
@@ -120,9 +123,9 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	var out bytes.Buffer
 	err := writeJoins(&out, []store.JoinRequest{
-		{Code: "ZZ99-YY88", Hostname: "evil\x1b]8;;x\x07host", OS: "linux", Arch: "arm64", User: "u", ClientIP: "10.0.0.9", State: "approval_expired", ExpiresAt: now.Add(30 * time.Second)},
+		{Code: "ZZ99-YY88", Hostname: "evil\x1b]8;;x\x07host", OS: "linux", Arch: "arm64", User: "u", ClientIP: "10.0.0.9", State: "approval_expired", LastContactAt: &now, InstallerWaiting: true, ExpiresAt: now.Add(30 * time.Second)},
 		{Code: "QQ11-RR22", Hostname: "old", OS: "linux", Arch: "amd64", State: "pending", ExpiresAt: now.Add(-time.Second)},
-		{Code: "PP33-SS44", Hostname: "new", OS: "windows", Arch: "amd64", State: "approved", ExpiresAt: now.Add(5 * time.Minute)},
+		{Code: "PP33-SS44", Hostname: "new", OS: "windows", Arch: "amd64", State: "approved", LastContactAt: &now, InstallerWaiting: true, ExpiresAt: now.Add(5 * time.Minute)},
 		{Code: "TT55-UU66", Hostname: "odd", OS: "linux", Arch: "amd64", State: "rejected\x1b[2J"},
 	}, now)
 	if err != nil {
@@ -134,8 +137,8 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Approval expired; approve it again",
-		"Approved; waiting for the device to download its installer",
-		"in 1 min",
+		"Approved; the installer is collecting the approval",
+		"in 1 min", "2026-12-17T12:00:00Z", "yes",
 		"in 6 min",
 		"expired",
 		`\x1b`,

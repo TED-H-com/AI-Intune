@@ -105,6 +105,7 @@ prerequisites
 if (( ${#missing[@]} )); then
   packages=("${!missing[@]}")
   if [[ -v missing[podman] ]]; then packages+=(slirp4netns fuse-overlayfs); fi
+  if [[ -n $manager ]]; then printf 'Installing packages: %s.\n' "${packages[*]}"; fi
   install_missing "${packages[@]}" </dev/null >/dev/null 2>&1 || fail "Install ${packages[*]} and run the join command again."
   prerequisites
   if (( ${#missing[@]} )); then fail "Install ${!missing[*]} and run the join command again."; fi
@@ -132,6 +133,7 @@ step='checking prerequisites'
 step_line=1
 begin_step() {
   step=$1
+  if [[ -n ${2:-} ]]; then printf '%s\n' "$2"; fi
   printf '\n=== %s ===\n' "$step" >>"$log_file"
   step_line=$(wc -l <"$log_file")
   step_line=$((step_line + 1))
@@ -166,7 +168,7 @@ for line in sys.stdin:
     sys.stdout.write(line)
 ' "$work" >>"$log_file"
 }
-begin_step 'checking agent prerequisites'
+begin_step 'checking agent prerequisites' 'Checking this machine.'
 # The Hub embeds the installer so preflight runs before any request. A checkout
 # uses the adjacent source. Only the approved, verified bundle may enroll.
 cat >"$work/install-agent.sh" <<'CLAWCTL_INSTALLER'
@@ -183,7 +185,7 @@ if [[ -f $work/already-joined ]]; then
   printf 'Already joined to %s. Check %s/readiness\n' "$hub" "$hub"
   exit 0
 fi
-begin_step 'configuring SSH'
+begin_step 'configuring SSH' 'Configuring SSH.'
 # systemd resolves aliases to the canonical fragment. Only enable its actual
 # filename, never a symlink such as Debian's sshd.service.
 ssh_service=''
@@ -197,18 +199,19 @@ done
 [[ -n $ssh_service ]] || fail 'Install openssh-server and reload systemd.'
 logged systemctl enable --now "$ssh_service" || fail 'Check openssh-server and start the SSH service.'
 started=1
-begin_step 'starting join'
+begin_step 'starting join' 'Starting the join.'
 # All credential-bearing requests use files, never argv or environment values.
 python3 - "$device_host" "$arch" "$agent_user" >"$work/start.json" <<'PY'
 import json,sys
 json.dump(dict(hostname=sys.argv[1],os='linux',arch=sys.argv[2],user=sys.argv[3]),sys.stdout)
 PY
 request() {
-  curl --silent --show-error --connect-timeout 10 --max-time 30 --proto '=https' \
+  curl --silent --show-error --connect-timeout 10 --max-time "${3:-30}" --proto '=https' \
     -H 'Content-Type: application/json' --data-binary "@$work/$1" \
     -o "$work/response.json" -w '%{http_code}' "$hub/v1/join/$2" 2>>"$log_file"
 }
-status=$(request start.json start)
+status=$(request start.json start) || join_failed "$?"
+received=$SECONDS
 [[ $status == 200 ]] || fail 'The Hub could not start this join. Try again shortly.'
 logged python3 - "$work" <<'PY'
 import json,pathlib,re,sys
@@ -216,12 +219,17 @@ p=pathlib.Path(sys.argv[1]); d=json.loads((p/'response.json').read_text())
 assert re.fullmatch('[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}', d['join_code'])
 assert re.fullmatch('[A-Za-z0-9_-]{43}',d['device_secret'])
 assert isinstance(d['poll_seconds'],int) and 1<=d['poll_seconds']<=60
+if type(d.get('expires_in')) is not int or not 1<=d['expires_in']<=900:
+    sys.exit('Invalid join expiry.')
+(p/'expires-in').write_text(str(d['expires_in']))
 (p/'poll.json').write_text(json.dumps(dict(device_secret=d['device_secret'])))
 (p/'headers').write_text('Authorization: Bearer '+d['device_secret']+'\n')
 (p/'code').write_text(d['join_code']); (p/'interval').write_text(str(d['poll_seconds']))
 PY
-printf 'Join code: %s\nOpen %s/machines/join and approve this code.\n' "$(<"$work/code")" "$hub"
-begin_step 'downloading agent bundle'
+deadline=$((received + $(<"$work/expires-in")))
+code=$(<"$work/code")
+printf 'Join code: %s\nOpen %s/machines/join and approve this code.\n' "$code" "$hub"
+begin_step 'downloading agent bundle' 'Downloading the agent.'
 # Fetch while pending: redemption ends the device secret's download authority.
 # The approved payload supplies the authoritative SHA-256 before extraction.
 logged curl --silent --show-error --fail --connect-timeout 10 --max-time 120 --proto '=https' \
@@ -229,23 +237,58 @@ logged curl --silent --show-error --fail --connect-timeout 10 --max-time 120 --p
   echo "Could not download the pending join bundle for linux/$arch. Check that the Hub publishes this architecture's bundle." >>"$log_file"
   false
 }
-begin_step 'waiting for approval'
+begin_step 'waiting for approval' 'Waiting for approval.'
 interval=$(<"$work/interval")
-deadline=$((SECONDS + 900))
 approval_notice=0
-while ((SECONDS < deadline)); do
-  status=$(request poll.json poll)
+offline=0
+status=''
+wait_outcome() {
+  printf '%s\n' "$1" >>"$log_file"
+  printf '%s\n' "$1" >&2
+  exit "$2"
+}
+expired="Join code $code expired. Run the join command again."
+while (( (remaining = deadline - SECONDS) > 0 )); do
+  # Test the assignment here so curl errors never enter the ERR trap.
+  status=$(request poll.json poll "$((remaining < 30 ? remaining : 30))") || status=000
+  case "$status" in
+    200|202|410)
+      if ((offline)); then echo 'The Hub answered. Waiting for approval.'; offline=0; fi ;;
+    *)
+      printf '%(%Y-%m-%d %H:%M:%S)T Poll failed: %s\n' -1 "$status" >>"$log_file"
+      case "$status" in
+        000|''|429|5??)
+          remaining=$((deadline - SECONDS))
+          if (( !offline && remaining > 0 )); then
+            minutes=$(((remaining + 59) / 60))
+            unit=minutes
+            if ((minutes == 1)); then unit=minute; fi
+            printf 'The Hub is not answering. Trying again for up to %d more %s.\n' "$minutes" "$unit"
+          fi
+          offline=1 ;;
+        *) wait_outcome 'The Hub could not check this join. Run the join command again.' 1 ;;
+      esac ;;
+  esac
   case "$status" in
     200) break ;;
-    202) sleep "$interval" ;;
     410)
-      state=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state","expired"))' "$work/response.json")
-      case "$state" in rejected) fail 'Join rejected in the Hub.' 3 ;; approval_expired) if [[ $approval_notice == 0 ]]; then echo 'Approval expired. Ask the administrator to approve this code again.' >&2; approval_notice=1; fi; sleep "$interval"; continue ;; *) fail 'Join expired. Run the join command again.' 4 ;; esac ;;
-    *) fail 'The Hub could not check this join. Run the join command again.' ;;
+      state=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state","expired"))' "$work/response.json" 2>>"$log_file") || state=expired
+      case "$state" in
+        rejected) wait_outcome 'The Hub rejected this join request. To ask again, run the join command again.' 3 ;;
+        approval_expired)
+          if (( !approval_notice )); then
+            echo 'Approval expired. Ask the administrator to approve this code again.' >&2
+            approval_notice=1
+          fi ;;
+        *) wait_outcome "$expired" 4 ;;
+      esac ;;
   esac
+  remaining=$((deadline - SECONDS))
+  if ((remaining > 0)); then sleep "$((remaining < interval ? remaining : interval))"; fi
 done
-[[ $status == 200 ]] || fail 'Join expired. Run the join command again.' 4
-begin_step 'verifying approved bundle'
+if ((offline)); then wait_outcome "The Hub did not answer before join code $code expired. Run the join command again." 1; fi
+[[ $status == 200 ]] || wait_outcome "$expired" 4
+begin_step 'verifying approved bundle' 'Checking the approved agent.'
 logged python3 - "$work" "$hub" <<'PY'
 import hashlib,json,pathlib,re,sys
 p=pathlib.Path(sys.argv[1]); d=json.loads((p/'response.json').read_text())
@@ -263,8 +306,8 @@ if d.get('tailscale'):
     assert isinstance(t['auth_key'],str) and 0<len(t['auth_key'])<=4096
     (p/'ts-key').write_text(t['auth_key']);(p/'ts-tags').write_text(','.join(t['tags']));(p/'ts-host').write_text(t['hostname'])
 PY
-begin_step 'configuring Tailscale'
 if [[ -f $work/ts-key ]]; then
+  begin_step 'configuring Tailscale' 'Configuring Tailscale.'
   if ! command -v tailscale >/dev/null; then
     logged curl -fsSL --proto '=https' https://tailscale.com/install.sh -o "$work/tailscale-install.sh"
     logged bash "$work/tailscale-install.sh"
@@ -288,11 +331,11 @@ with tarfile.open(sys.argv[1]) as t:
 PY
 # Keep the bootstrap and secrets root-owned; the installer drops privilege for
 # account files and enrollment while performing system setup as root.
-begin_step 'installing agent'
+begin_step 'installing agent' 'Installing the agent.'
 logged bash "$work/bundle/install-agent.sh" --user "$agent_user" --hub "$hub" \
   --token-file "$work/token" --no-tailscale
 if [[ $(<"$work/monitor-only") != true && -f $work/bundle/fleet-apply/install.sh ]]; then
-  begin_step 'installing fleet applier'
+  begin_step 'installing fleet applier' 'Installing the fleet applier.'
   logged bash "$work/bundle/fleet-apply/install.sh" --agent-user "$agent_user"
 fi
 printf 'Joined as %s. Progress is on %s/readiness\n' "$(<"$work/name")" "$hub"

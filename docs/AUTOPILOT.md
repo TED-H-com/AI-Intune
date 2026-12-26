@@ -87,7 +87,9 @@ curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent
 
 Before requesting a code, the script uses apt or dnf to install missing packages, prepares the account directories and subordinate IDs, enables linger, verifies rootless Podman and starts OpenSSH. These changes remain if the request expires or is rejected. If a prerequisite fails, follow the package or service instruction and retry.
 
-As an administrator, match the displayed code at `/machines/join`, choose a name and approve. Confirm a fresh check-in at `/readiness`. Running the command again for the same account and Hub reports `Already joined` and exits successfully without a new request, enrollment or registry entry. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
+Keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that stays on the roster until retired.
+
+Confirm a fresh check-in at `/readiness`. Running the command again for the same account and Hub reports `Already joined` and exits successfully without a new request, enrollment or registry entry. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
 
 ## Quick start A: Docker + Caddy
 

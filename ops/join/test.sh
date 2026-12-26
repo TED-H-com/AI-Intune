@@ -61,7 +61,8 @@ case "${0##*/}" in
         *procps-ng*) ln -s "$0" "$JOIN_TEST_DIR/bin/ps" ;;
       esac
     fi ;;
-  sshd|chown|sleep|flock|podman|ps|usermod|newuidmap|newgidmap) : ;;
+  sleep) echo "$(( $(<"$JOIN_TEST_DIR/elapsed") + $1 ))" >"$JOIN_TEST_DIR/elapsed" ;;
+  sshd|chown|flock|podman|ps|usermod|newuidmap|newgidmap) : ;;
   tailscale)
     [[ $2 == --auth-key=file:* ]]
     keyfile=${2#--auth-key=file:}
@@ -81,11 +82,33 @@ case "${0##*/}" in
       esac
     done
     case "$url" in
-      */start) printf '{"join_code":"ABCD-2345","device_secret":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","poll_seconds":1}' >"$output";printf 200 ;;
-      */bundle/*) [[ $JOIN_TEST_MODE != download-failure ]] || exit 22;cp "$JOIN_TEST_DIR/bundle.tar.gz" "$output" ;;
+      */start)
+        expires=900
+        case $JOIN_TEST_MODE in
+          offline|slow-download) expires=3 ;;
+          bad-duration) expires='"3"' ;;
+          zero-duration) expires=0 ;;
+          long-duration) expires=901 ;;
+        esac
+        printf '{"join_code":"ABCD-2345","device_secret":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","poll_seconds":1,"expires_in":%s}' "$expires" >"$output"
+        printf 200 ;;
+      */bundle/*)
+        [[ $JOIN_TEST_MODE != download-failure ]] || exit 22
+        if [[ $JOIN_TEST_MODE == slow-download ]]; then echo 3 >"$JOIN_TEST_DIR/elapsed"; fi
+        cp "$JOIN_TEST_DIR/bundle.tar.gz" "$output" ;;
       */poll)
+        n=$(( $(<"$JOIN_TEST_DIR/polls") + 1 ))
+        echo "$n" >"$JOIN_TEST_DIR/polls"
+        case "$JOIN_TEST_MODE:$n" in
+          transport:[123]|offline:*) echo 'Connection refused' >&2; exit 7 ;;
+          transport:4) printf 202; exit ;;
+          unavailable:1) printf 503; exit ;;
+          limited:1) printf 429; exit ;;
+          missing:*) printf 404; exit ;;
+          reapprove:[12]) printf '{"state":"approval_expired"}' >"$output"; printf 410; exit ;;
+        esac
         case "$JOIN_TEST_MODE" in
-          rejected|expired) printf '{"state":"%s"}' "$JOIN_TEST_MODE" >"$output";printf 410 ;;
+          rejected|expired) echo 'Poll diagnostic' >&2; printf '{"state":"%s"}' "$JOIN_TEST_MODE" >"$output";printf 410 ;;
           *) python3 - "$JOIN_TEST_DIR/bundle.tar.gz" >"$output" <<'PY'
 import hashlib,json,sys
 d=dict(state='approved',display_name='Host-B',hub_url='https://hub.example.com',enroll_token='fixture-enrollment-secret',bundle=dict(sha256=hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()),tailscale=dict(auth_key='fixture-tailscale-secret',tags=['tag:fleet'],hostname='host-b'))
@@ -118,6 +141,13 @@ trial() (
     cp "$TEST_DIR/bundle.tar.gz" "$dir/"
   fi
   cp "$ROOT/ops/join/join.sh" "$dir/join/"
+  echo 0 >"$dir/polls"
+  echo 0 >"$dir/elapsed"
+  # Advance the installer's clock only on fake sleeps and the slow download.
+  if [[ $mode == offline || $mode == slow-download ]]; then
+    # shellcheck disable=SC2016
+    sed -i -E 's@\$?SECONDS@$(<"$JOIN_TEST_DIR/elapsed")@g' "$dir/join/join.sh"
+  fi
   # shellcheck disable=SC2016 # Match the root guard literally in this unprivileged fixture.
   sed -e 's/\[\[ $EUID == 0 \&\&/[[ 0 == 0 \&\&/' -e "s#/usr/bin/podman#$dir/bin/podman#g" \
     "$ROOT/ops/install-agent.sh" >"$dir/install-agent.sh"
@@ -177,20 +207,71 @@ trial() (
     : >"$dir/public.sh"
   fi
   PATH="$dir/bin" TMPDIR="$dir/tmp" SUDO_USER='' bash "${args[@]}" --user "$user" \
-    --hub https://hub.example.com --root-prefix "$dir/root" <"$dir/public.sh" >"$dir/output" 2>&1 || rc=$?
+    --hub https://hub.example.com --root-prefix "$dir/root" <"$dir/public.sh" >"$dir/stdout" 2>"$dir/stderr" || rc=$?
+  cat "$dir/stdout" "$dir/stderr" >"$dir/output"
   if [[ $expected == flow ]]; then
+    local log=$dir/root/var/log/clawctl-join.log polls
+    polls=$(<"$dir/polls")
+    trap 'echo "FAIL join flow $mode (installer exit $rc, $polls polls, assertion line $LINENO)" >&2' ERR
+    cat >"$dir/want" <<'OUT'
+Checking this machine.
+Configuring SSH.
+Starting the join.
+Join code: ABCD-2345
+Open https://hub.example.com/machines/join and approve this code.
+Downloading the agent.
+Waiting for approval.
+OUT
+    case $mode in
+      transport|unavailable|limited)
+        echo 'The Hub is not answering. Trying again for up to 15 more minutes.' >>"$dir/want"
+        echo 'The Hub answered. Waiting for approval.' >>"$dir/want"
+        if [[ $mode == transport ]]; then
+          [[ $polls == 5 && $(grep -c 'Connection refused' "$log") == 3 ]]
+        else
+          [[ $polls == 2 ]]
+          if [[ $mode == unavailable ]]; then grep -q '503' "$log"; else grep -q '429' "$log"; fi
+        fi ;;
+      reapprove)
+        [[ $polls == 3 ]]
+        printf '%s\n' 'Approval expired. Ask the administrator to approve this code again.' | cmp - "$dir/stderr" ;;
+    esac
     case "$mode" in
-      approved|no-tailscale) [[ $rc == 0 && -f $dir/installed && -f $dir/applied ]]; grep -q 'Joined as Host-B' "$dir/output" ;;
+      approved|no-tailscale|transport|unavailable|limited|reapprove)
+        [[ $rc == 0 && -f $dir/installed && -f $dir/applied ]]
+        [[ $mode == reapprove || ! -s $dir/stderr ]]
+        echo 'Checking the approved agent.' >>"$dir/want"
+        if [[ $mode != no-tailscale ]]; then echo 'Configuring Tailscale.' >>"$dir/want"; fi
+        echo 'Installing the agent.' >>"$dir/want"
+        echo 'Installing the fleet applier.' >>"$dir/want"
+        echo 'Joined as Host-B. Progress is on https://hub.example.com/readiness' >>"$dir/want" ;;
       monitor-only) [[ $rc == 0 && -f $dir/installed && ! -f $dir/applied ]] ;;
       no-fleet) [[ $rc == 0 && -f $dir/installed && ! -f $dir/applied ]] ;;
-      rejected) [[ $rc == 3 ]];grep -q 'Join rejected' "$dir/output" ;;
-      expired) [[ $rc == 4 ]];grep -q 'Join expired' "$dir/output" ;;
+      rejected)
+        [[ $rc == 3 ]]
+        echo 'The Hub rejected this join request. To ask again, run the join command again.' >>"$dir/want" ;;
+      expired|slow-download)
+        [[ $rc == 4 ]]
+        if [[ $mode == slow-download ]]; then [[ $polls == 0 ]]; fi
+        echo 'Join code ABCD-2345 expired. Run the join command again.' >>"$dir/want" ;;
+      offline)
+        [[ $rc == 1 && $polls == 3 ]]
+        [[ $(wc -l <"$dir/stderr") == 1 ]]
+        echo 'The Hub is not answering. Trying again for up to 1 more minute.' >>"$dir/want"
+        echo 'The Hub did not answer before join code ABCD-2345 expired. Run the join command again.' >>"$dir/want" ;;
+      missing)
+        [[ $rc == 1 && $polls == 1 ]]
+        echo 'The Hub could not check this join. Run the join command again.' >>"$dir/want" ;;
+      *-duration) [[ $rc != 0 && $polls == 0 && ! -f $dir/installed ]] ;;
       download-failure|checksum-failure|installer-failure) [[ $rc != 0 && ! -f $dir/installed && ! -f $dir/applied ]] ;;
     esac
     if grep -Eq 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|fixture-enrollment-secret|fixture-tailscale-secret' "$dir/output" "$dir/argv" "$dir/root/var/log/clawctl-join.log"; then echo "Credential leaked" >&2; exit 1; fi
     [[ $(grep -c '^=== starting join ===$' "$dir/root/var/log/clawctl-join.log") == 2 ]]
     [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]]
     case "$mode" in
+      monitor-only|no-fleet) if grep -q 'Installing the fleet applier.' "$dir/output"; then return 1; fi ;;
+      checksum-failure|*-duration) ;;
+      reapprove) cmp -s "$dir/want" "$dir/stdout" ;;
       download-failure)
         grep -q 'Joining failed during downloading agent bundle. Details: /var/log/clawctl-join.log' "$dir/output"
         grep -q 'Could not download the pending join bundle for linux/amd64' "$dir/output" ;;
@@ -198,6 +279,7 @@ trial() (
         grep -q 'Joining failed during installing agent' "$dir/output"
         grep -q 'installer diagnostic 25' "$dir/output"
         ! grep -q 'installer diagnostic 5$' "$dir/output" ;;
+      *) cmp -s "$dir/want" "$dir/output" ;;
     esac
   elif [[ $expected == success ]]; then
     [[ $rc == 0 && -f "$dir/installed" ]] || return 1
@@ -211,8 +293,18 @@ trial() (
   else
     if grep -q '^curl ' "$dir/argv"; then echo "$mode reached the Hub" >&2; return 1; fi
     if [[ $mode == already ]]; then [[ $rc == 0 ]] || return 1; else [[ $rc != 0 ]] || return 1; fi
-    grep -Fiq "$expected" "$dir/output" || return 1
-    [[ $(wc -l <"$dir/output") == 1 ]] || return 1
+    local progress=()
+    case $mode in
+      apt-failure|apt-incomplete|reload-failure) progress=('Installing packages: openssh-server.') ;;
+      no-unit|ssh-failure) progress=('Checking this machine.' 'Configuring SSH.') ;;
+      active-agent|legacy-link|unsafe-config|linger-failure|manager-failure|podman-failure|podman-error|bad-home|bad-path|already|other-hub|invalid-config)
+        progress=('Checking this machine.') ;;
+    esac
+    [[ $(wc -l <"$dir/output") == $((${#progress[@]} + 1)) ]] || return 1
+    if (( ${#progress[@]} )); then
+      head -n "${#progress[@]}" "$dir/output" | cmp -s - <(printf '%s\n' "${progress[@]}") || return 1
+    fi
+    tail -n 1 "$dir/output" | grep -Fiq "$expected" || return 1
     [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]] || return 1
   fi
   [[ -z $(find "$dir/tmp" -mindepth 1 -print -quit) ]]
@@ -270,7 +362,7 @@ invalid-config config
 CASES
 (( failed == 0 )) || exit 1
 printf 'join preflight: Debian without sudo, SSH units, packages, account, runtime and repeat join passed\n'
-for mode in approved monitor-only no-tailscale no-fleet rejected expired download-failure checksum-failure installer-failure; do
+for mode in approved monitor-only no-tailscale no-fleet transport unavailable limited offline slow-download missing reapprove rejected expired bad-duration zero-duration long-duration download-failure checksum-failure installer-failure; do
   trial "$mode" flow
 done
 printf 'join script: approval, optional installer, private files, argv/output secrecy, rejection, expiry and failure cleanup passed\n'
@@ -282,7 +374,11 @@ s = (root/'ops/join/join.ps1').read_text()
 for text in ("[switch]$JobsEnabled", "$jobs = 'false'", "--jobs-enabled $Jobs", "--token-file $TokenFile", 'WindowsBuiltInRole]::Administrator', 'Join code:', '/machines/join', 'expires_at', 'poll_seconds', 'Get-FileHash', 'SHA256', 'Unsafe agent archive member.', 'Set-JoinPrivate $work $true', 'Remove-Item -LiteralPath $work'):
     assert text in s, text
 assert s.index('Get-FileHash') < s.index('Expand-JoinBundle $archive')
-assert s.index('bundle/windows-$arch') < s.index('$Hub/v1/join/poll')
+assert s.index('Invoke-RestMethod @proxyOptions') < s.index('[Diagnostics.Stopwatch]::StartNew()') < s.index('bundle/windows-$arch') < s.index('$outcome = Wait-JoinApproval')
+assert '$Hub/v1/join/poll' in s[s.index('function Wait-JoinApproval'):s.index('$work = $null')]
+for step in ('Checking this machine.', 'Starting the join.', 'Downloading the agent.', 'Waiting for approval.', 'Checking the approved agent.', 'Installing the agent.'):
+    assert s.count("Write-JoinProgress '" + step + "'") == 1, step
+assert '[Console]::Error.WriteLine($message)' not in s and 'throw $message' in s
 assert '*> $null' not in s, 'installer diagnostics must not be discarded'
 for text in ('function Protect-JoinInstallerOutput', 'function Invoke-JoinInstaller',
              '$Text.Replace($secret,', '(?:token|secret)', r'\bbearer',
