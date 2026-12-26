@@ -111,8 +111,8 @@ func TestWindowsInstallerNormalizesTaskStringEncodingBeforeRegistration(t *testi
 		t.Fatal("checked-in task template must retain its UTF-8 declaration")
 	}
 	if !strings.Contains(script, "-Xml $TaskXml -Force -ErrorAction Stop") ||
-		!strings.Contains(script, "} catch {\n  Fail \"Scheduled task registration failed: $($_.Exception.Message)\"") {
-		t.Fatal("registration failures must report the exception message")
+		!strings.Contains(script, "} catch {\n  Fail \"Scheduled task registration failed\"") {
+		t.Fatal("registration failures must omit exception details")
 	}
 }
 
@@ -417,7 +417,7 @@ func TestWindowsInstallerRollback(t *testing.T) {
 		"if ($Rollback) {", "Restore-Agent", "Set-PrivateFile $SavedConfig",
 		"Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $SavedTask",
 		"if ($WasRunning)", "if (-not $WasEnabled)", "Previous agent restored: $PreviousVersion.",
-		"Restore failed: $RestoreStep. Run this installer again.", "This device is enrolled.",
+		"Restore failed: $RestoreStep.", "This device is enrolled.",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("missing rollback %q", want)

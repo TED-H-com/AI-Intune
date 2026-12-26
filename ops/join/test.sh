@@ -173,7 +173,7 @@ for text in ('jobs_enabled', '--monitor-only', 'Register-ScheduledTask', 'enroll
     assert text in installer, text
 assert installer.index("$TaskXml = $TaskXml -replace") < installer.index('Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml')
 assert 'encoding="UTF-16"' in installer
-assert 'Fail "Scheduled task registration failed: $($_.Exception.Message)"' in installer
+assert 'Fail "Scheduled task registration failed"' in installer
 print('Windows bootstrap: static encoding, redacted diagnostics, monitor-only, approval, digest, private-file and cleanup checks passed.')
 PY
 if command -v pwsh >/dev/null 2>&1; then

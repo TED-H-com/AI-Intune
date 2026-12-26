@@ -2,6 +2,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $Step = 'initialization'
+$ReadingEnrollment = $false
+$InstallLock = $null
 $Rollback = $false
 $Snapshot = $null
 $StagedBinary = $null
@@ -13,17 +15,19 @@ $OriginalModules = $env:PSModulePath
 $OriginalHttpProxy = $env:HTTP_PROXY
 $OriginalHttpsProxy = $env:HTTPS_PROXY
 
-function Clear-InstallFiles {
+function Clear-InstallFiles([switch]$KeepSnapshot) {
   $env:PSModulePath = $OriginalModules
   $env:HTTP_PROXY = $OriginalHttpProxy
   $env:HTTPS_PROXY = $OriginalHttpsProxy
-  foreach ($file in @($StagedBinary, $CreatedTokenFile, $Snapshot)) {
+  $files = @($StagedBinary, $CreatedTokenFile)
+  if (!$KeepSnapshot) { $files += $Snapshot }
+  foreach ($file in $files) {
     if ($file) { Remove-Item -LiteralPath $file -Force -Recurse -ErrorAction SilentlyContinue }
   }
 }
 
 function Fail([string]$Message) {
-  if ($Rollback) { throw $Message }
+  if ($Rollback -or $ReadingEnrollment) { throw $Message }
   Clear-InstallFiles
   [Console]::Error.WriteLine("Error: $Message")
   exit 1
@@ -50,25 +54,60 @@ function Set-PrivateFile([string]$Path) {
   Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
-trap {
+function Finish-Failure {
   $result = "Install failed: $Step."
+  $keep = $false
   if ($Rollback) {
-    $script:RestoreStep = 'agent stop'
-    try {
-      Restore-Agent
-      if ($HadInstall) {
-        $result += " Previous agent restored: $PreviousVersion."
-      } else {
-        if ($Enrolled) { $result += ' This device is enrolled.' }
+    if ($Step -eq 'agent stop') {
+      if ($WasRunning -and $SavedTask) {
+        try { Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath | Out-Null } catch {}
+      }
+      $result += " Previous agent kept: $PreviousVersion. Run this installer again."
+    } else {
+      $script:RestoreStep = 'agent stop'
+      try {
+        Restore-Agent
+        if ($HadInstall) {
+          $result += " Previous agent restored: $PreviousVersion."
+          if ($WasRunning -and !$SavedTask) { $result += ' The agent is not running.' }
+        } elseif ($Enrolled) { $result += ' This device is enrolled.' }
+        $result += ' Run this installer again.'
+      } catch {
+        $result += " Restore failed: $RestoreStep."
+        if ($Snapshot) {
+          $keep = $true
+          $result += " Previous agent files: $Snapshot."
+        }
         $result += ' Run this installer again.'
       }
-    } catch {
-      $result += " Restore failed: $RestoreStep. Run this installer again."
     }
   }
-  Clear-InstallFiles
-  [Console]::Error.WriteLine($result)
+  Clear-InstallFiles -KeepSnapshot:$keep
+  return $result
+}
+
+trap {
+  [Console]::Error.WriteLine((Finish-Failure))
   exit 1
+}
+
+function Enter-InstallLock([string]$Sid) {
+  $created = $false
+  $guard = [Threading.Mutex]::new($false, "Global\clawctl-install-$Sid", [ref]$created)
+  if (!$created) {
+    $guard.Dispose()
+    [Console]::Error.WriteLine('Another installer is running on this device. Wait for it to finish and run this installer again.')
+    exit 1
+  }
+  return $guard
+}
+
+function Remove-OldSnapshots([string]$Directory) {
+  foreach ($dir in Get-ChildItem -LiteralPath $Directory -Directory -Force -ErrorAction SilentlyContinue) {
+    if ($dir.Name -cmatch '^clawctl-backup-[a-fA-F0-9]{32}\z' -and !($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
 }
 
 $Hub = ''
@@ -155,6 +194,7 @@ function Test-HubPort([string]$Port) {
 function ConvertTo-AgentHubUrl([string]$Raw) {
   if ($Raw -match '[@?#\s]') { Fail "--hub must not include userinfo, a query, or a fragment" }
   if ($Raw.EndsWith('/')) { $Raw = $Raw.Substring(0, $Raw.Length - 1) }
+  $Raw = $Raw -replace '^http://', 'http://' -replace '^https://', 'https://'
   if ($Raw.StartsWith('http://')) {
     $rest = $Raw.Substring('http://'.Length)
     if ($rest.Contains('/')) { Fail "--hub must not include a path" }
@@ -353,12 +393,17 @@ function Set-AgentConfig([string]$Path, $JobsEnabled, [string]$Proxy) {
   if ($Proxy) {
     $cfg | Add-Member -NotePropertyName proxy_url -NotePropertyValue $Proxy -Force
   }
+  Write-PrivateConfig $Path ([Text.Encoding]::UTF8.GetBytes(($cfg | ConvertTo-Json -Depth 100)))
+}
+
+function Write-PrivateConfig([string]$Path, [byte[]]$Bytes) {
   # Leave a newly enrolled device with a usable config even if the write fails.
   $staged = $Path + '.' + [guid]::NewGuid().ToString('N')
   try {
     [IO.File]::Create($staged).Dispose()
     Set-PrivateFile $staged
-    [IO.File]::WriteAllText($staged, ($cfg | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllBytes($staged, $Bytes)
+    if (![IO.File]::Exists($Path)) { [IO.File]::Move($staged, $Path); return }
     [IO.File]::Replace($staged, $Path, [NullString]::Value)
   } finally {
     if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force }
@@ -484,29 +529,50 @@ function Stop-Descendants($Parent) {
   }
 }
 
-function Stop-ManagedAgent {
-  $deadline = [DateTime]::UtcNow.AddSeconds(30)
+function Get-ManagedAgent {
+  Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $BinFile }
+}
+
+function Stop-ManagedAgent([int]$TimeoutSeconds = 30) {
+  $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
   $task = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue
-  # Save the tree before Stop-ScheduledTask can orphan the children. Sweep
-  # again after unregistering to cover an overlapping keep-alive trigger.
-  do {
+  if ($task) { $enabled = $task.Settings.Enabled }
+  try {
+    if ($task) { Disable-ScheduledTask -InputObject $task | Out-Null }
+    # Capture descendants before Task Scheduler can orphan them.
     $processes = @(Get-CimInstance Win32_Process)
-    $agents = @($processes | Where-Object { $_.ExecutablePath -eq $BinFile })
-    $visited = [Collections.Generic.HashSet[int]]::new()
-    foreach ($agentProcess in $agents) {
-      $null = $visited.Add([int]$agentProcess.ProcessId)
-      Stop-Descendants $agentProcess
+    if ($task) { Stop-ScheduledTask -InputObject $task }
+    do {
+      $visited = [Collections.Generic.HashSet[int]]::new()
+      foreach ($agentProcess in $processes | Where-Object { $_.ExecutablePath -eq $BinFile }) {
+        $null = $visited.Add([int]$agentProcess.ProcessId)
+        Stop-Descendants $agentProcess
+        Stop-Instance $agentProcess
+      }
+      if (@(Get-ManagedAgent).Count -eq 0) { break }
+      if ([DateTime]::UtcNow -ge $deadline) { throw 'Agent stop timed out' }
+      $processes = @(Get-CimInstance Win32_Process)
+    } while ($true)
+    if ($task) { Unregister-ScheduledTask -InputObject $task -Confirm:$false }
+  } catch {
+    if ($task -and $enabled) { Enable-ScheduledTask -InputObject $task | Out-Null }
+    throw
+  }
+}
+
+function Restore-AgentConfig {
+  $bytes = [IO.File]::ReadAllBytes($SavedConfig)
+  try {
+    $old = [IO.File]::ReadAllText($SavedConfig) | ConvertFrom-Json -ErrorAction Stop
+    $current = [IO.File]::ReadAllText($ConfigFile) | ConvertFrom-Json -ErrorAction Stop
+    if ($old.machine_id -and $old.hub_url -and $old.machine_id -ceq $current.machine_id -and
+        $old.hub_url -ceq $current.hub_url -and $current.agent_token -is [string] -and
+        $current.agent_token -cmatch '\A\S+\z' -and $current.agent_token -cne $old.agent_token) {
+      $old.agent_token = $current.agent_token
+      $bytes = [Text.Encoding]::UTF8.GetBytes(($old | ConvertTo-Json -Depth 100))
     }
-    if ($null -ne $task) {
-      Stop-ScheduledTask -InputObject $task
-      Unregister-ScheduledTask -InputObject $task -Confirm:$false
-      $task = $null
-    }
-    foreach ($agentProcess in $agents) { Stop-Instance $agentProcess }
-    $remaining = @(Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $BinFile })
-    if ($remaining.Count -eq 0) { return }
-  } while ([DateTime]::UtcNow -lt $deadline)
-  throw 'Agent stop timed out'
+  } catch {}
+  Write-PrivateConfig $ConfigFile $bytes
 }
 
 function Restore-Agent {
@@ -519,9 +585,7 @@ function Restore-Agent {
   }
   $script:RestoreStep = 'agent config'
   if ($HadConfig) {
-    if (-not (Test-Path -LiteralPath $ConfigFile)) { [IO.File]::Create($ConfigFile).Dispose() }
-    Set-PrivateFile $ConfigFile
-    [IO.File]::WriteAllBytes($ConfigFile, [IO.File]::ReadAllBytes($SavedConfig))
+    Restore-AgentConfig
   } elseif (-not $Enrolled -and (Test-Path -LiteralPath $ConfigFile)) {
     Remove-Item -LiteralPath $ConfigFile -Force
   }
@@ -533,7 +597,7 @@ function Restore-Agent {
       $script:RestoreStep = 'scheduled task start'
       Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath
       $until = [DateTime]::UtcNow.AddSeconds(30)
-      while (-not (Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $BinFile })) {
+      while (-not (Get-ManagedAgent)) {
         if ([DateTime]::UtcNow -ge $until) { throw 'Agent restart timed out' }
         Start-Sleep -Milliseconds 100
       }
@@ -548,6 +612,24 @@ function Restore-Agent {
   }
 }
 
+function Get-Enrollment([string]$Path) {
+  $ReadingEnrollment = $true
+  try {
+    $stored = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -ErrorAction Stop
+    if (!$stored.machine_id -or !$stored.agent_token -or $stored.hub_url -isnot [string]) { throw 'Invalid enrollment' }
+    $address = ConvertTo-AgentHubUrl $stored.hub_url
+  } catch {
+    $ReadingEnrollment = $false
+    Fail 'Check the Hub URL and agent enrollment'
+  }
+  $ReadingEnrollment = $false
+  if ($address -cne $Hub) {
+    Fail "This device is enrolled with $address. Run this installer again with --hub $address"
+  }
+  return $stored
+}
+
+$InstallLock = Enter-InstallLock $identity.User.Value
 foreach ($dir in @((Split-Path -Parent $BinDir), $BinDir, $ConfigDir)) {
   if (Test-Path -LiteralPath $dir) {
     $item = Get-Item -LiteralPath $dir
@@ -613,10 +695,7 @@ $Enrolled = $HadConfig
 $MonitorOnly = $JobsEnabled -eq $false
 if ($HadConfig) {
   Assert-PrivateFile $ConfigFile
-  $config = [IO.File]::ReadAllText($ConfigFile) | ConvertFrom-Json
-  if ($config.hub_url.TrimEnd('/') -cne $Hub -or -not $config.machine_id -or -not $config.agent_token) {
-    Fail 'Check the Hub URL and agent enrollment'
-  }
+  $config = Get-Enrollment $ConfigFile
   if ($null -eq $JobsEnabled -and $config.PSObject.Properties['jobs_enabled']) {
     $MonitorOnly = -not $config.jobs_enabled
   }
@@ -642,12 +721,12 @@ if ($HadConfig) {
 
 $Step = 'snapshot'
 $OldTask = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue
+$WasRunning = @(Get-ManagedAgent).Count -gt 0
 $SavedTask = $null
 $HadInstall = $HadBinary -or $null -ne $OldTask
 $PreviousVersion = 'unknown'
 if ($null -ne $OldTask) {
   $SavedTask = Export-ScheduledTask -InputObject $OldTask
-  $WasRunning = $OldTask.State -eq 'Running'
   $WasEnabled = $OldTask.Settings.Enabled
   if (-not $SavedTask) { Fail "Export the scheduled task and run this installer again" }
 }
@@ -684,7 +763,6 @@ $Step = 'agent install'
 $StagedBinary = $BinFile + '.' + [guid]::NewGuid().ToString('N')
 Copy-Item -LiteralPath $BinSrc -Destination $StagedBinary
 Move-Item -LiteralPath $StagedBinary -Destination $BinFile -Force
-Write-Output "Agent installed: $AgentVersion"
 
 $Step = 'agent enrollment'
 if ($Proxy) {
@@ -713,7 +791,7 @@ $Step = 'scheduled task'
 try {
   Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml -Force -ErrorAction Stop | Out-Null
 } catch {
-  Fail "Scheduled task registration failed: $($_.Exception.Message)"
+  Fail "Scheduled task registration failed"
 }
 
 $Step = 'OpenClaw gateway task'
@@ -733,4 +811,5 @@ if ($LASTEXITCODE -ne 0) { Fail "Hub readiness verification failed" }
 
 $Rollback = $false
 Clear-InstallFiles
+Remove-OldSnapshots ([IO.Path]::GetTempPath())
 Write-Output "Managed: agent=$AgentVersion service=$TaskPath$TaskName mode=$TaskMode config=$ConfigFile"

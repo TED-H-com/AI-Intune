@@ -14,24 +14,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  privacy:
+  recovery:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - shell: powershell
+      - shell: pwsh
         run: |
-          $Work = $env:RUNNER_TEMP
-          $Diagnostic = (Resolve-Path ops/windows-console-windows.ps1).Path
-          $source = [IO.File]::ReadAllText($Diagnostic)
-          $check = [IO.File]::ReadAllText((Resolve-Path ops/acceptance/testdata/windows-desktop.ps1).Path)
-          $check = $check.Substring($check.IndexOf('function Test-DesktopPrivacy')).Split([string[]]@('$session ='),[StringSplitOptions]::None)[0]
-          try {
-            [IO.File]::WriteAllText($Diagnostic,$source.Replace('$row.Process = $owner.Name','$row.Process = $owner.Name; $row | Add-Member -NotePropertyName CommandLine -NotePropertyValue $owner.CommandLine'))
-            try { Invoke-Expression $check } catch { Write-Output '::error::Test-DesktopPrivacy red with command line'; $failed=$true }
-          } finally { [IO.File]::WriteAllText($Diagnostic,$source) }
-          try { Invoke-Expression $check } catch { Write-Output ("::error::clean failed " + $_.InvocationInfo.ScriptLineNumber + " " + $_.Exception.GetType().Name); exit 1 }
-          Write-Output '::warning::clean passed'
-          exit 1
+          $path = (Resolve-Path ops/install-agent-windows.ps1).Path
+          $src = [IO.File]::ReadAllText($path)
+          foreach ($mode in 'rotation','stop','backup','clean') {
+            $dir=New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\test-$mode"
+            $code = $src
+            switch ($mode) {
+              rotation { $code=$src.Replace('Write-PrivateConfig $ConfigFile $bytes','Write-PrivateConfig $ConfigFile ([IO.File]::ReadAllBytes($SavedConfig))') }
+              stop {
+                $line='if ($task) { Unregister-ScheduledTask -InputObject $task -Confirm:$false }'
+                $code=$src.Replace($line,'').Replace('if (@(Get-ManagedAgent).Count -eq 0)', $line + "`n      if (@(Get-ManagedAgent).Count -eq 0)")
+              }
+              backup { $code=$src.Replace('$keep = $true','$keep = $false') }
+            }
+            try {
+              [IO.File]::WriteAllText($path,$code)
+              & ./ops/join/test-recovery.ps1 -Fixtures $dir.FullName
+              Write-Output "::warning::$mode green"
+            } catch {
+              Write-Output ("::error::" + $mode + " line " + $_.InvocationInfo.ScriptLineNumber + " " + $_.Exception.GetType().Name)
+              if ($_.Exception.Message -in 'Rotation restore failed','Unregister before confirmed exit','Failed stop lost task state','Failed restore deleted snapshot','Concurrent installer accepted','Installer lock persisted') { Write-Output ("::error::"+$_.Exception.Message) }
+            } finally { [IO.File]::WriteAllText($path,$src) }
+          }
   check:
     name: gofmt, vet, test, ops tests, cross-build
     runs-on: ubuntu-latest

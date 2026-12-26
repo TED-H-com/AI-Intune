@@ -13,7 +13,7 @@ foreach ($name in @('Read-JoinBlock', 'Expand-JoinBundle', 'Protect-JoinInstalle
   $function = $ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
   Invoke-Expression $function.Extent.Text
 }
-foreach ($name in @('Set-AgentConfig', 'Stop-Descendants', 'Restore-Agent', 'Test-GuiImage')) {
+foreach ($name in @('Write-PrivateConfig', 'Restore-AgentConfig', 'Set-AgentConfig', 'Stop-Descendants', 'Restore-Agent', 'Test-GuiImage')) {
   $function = $installerAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
   Invoke-Expression $function.Extent.Text
 }
@@ -175,3 +175,4 @@ foreach ($fail in @($false, $true)) {
   } elseif ($log -match 'Agent installer failed') { throw 'Successful installer reported failure.' }
 }
 Write-Output 'Windows bootstrap: PowerShell parsing, safe extraction, redaction and installer diagnostics passed.'
+& (Join-Path $PSScriptRoot "test-recovery.ps1") -Fixtures $Fixtures
