@@ -1610,6 +1610,18 @@ var messages = map[string]message{
 	"judge.unreachable":                      {"Unreachable for %v (last check-in %s)", "失聯 %v（最後一次回報 %s）"},
 	"judge.unreachable_linger":               {"; linger is off, so logging out stops the agent", "；linger 未啟用，登出會停止 Agent"},
 
+	"judge.history_artifact_fresh":              {"%s artifact %s was updated", "%s 的產出物 %s 已更新"},
+	"judge.history_artifact_stale":              {"%s artifact %s stopped being updated (expected within %v) — %s", "%s 的產出物 %s 停止更新（期望 %v 內更新）—— %s"},
+	"judge.history_credential_grace":            {"%s sign-in expired; this kind of ticket lives %v and renews on use", "%s 的登入已過期。這種票壽命 %v、用到才續"},
+	"judge.history_credential_grace_watched":    {" (it had renewed itself %d times)", "（曾自行續期 %d 次）"},
+	"judge.history_credential_never_renewed":    {", no renewal while watched", "，觀測期間未曾續期"},
+	"judge.history_credential_renewals_stopped": {". It renewed itself %d times before stopping", "，自行續期 %d 次後停止"},
+	"judge.history_observation_stale":           {"The agent stayed online, but its state data stopped updating", "Agent 仍在線，但狀態資料停止更新"},
+	"judge.history_online":                      {"Checking in on schedule", "按時報到"},
+	"judge.history_openclaw_stalled":            {"Tasks stopped finishing while the process kept running", "不再有任務跑完（處理程序還在）"},
+	"judge.history_task_ago":                    {"A task finished", "有任務跑完"},
+	"judge.history_unreachable":                 {"Check-ins stopped", "心跳中斷"},
+
 	// Shared list joining.
 	"list.separator": {", ", "、"},
 

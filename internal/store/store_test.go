@@ -2390,3 +2390,36 @@ func TestFactsOldGeminiWithAgy(t *testing.T) {
 func (s *Store) stateHistory(machineID string, limit int) ([]StateSpan, error) {
 	return s.stateHistoryAt(machineID, limit, time.Now().UTC())
 }
+
+func TestStateTransitionStoresHistoryReason(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Date(2026, 9, 2, 17, 0, 0, 0, time.UTC)
+	id := mustEnroll(t, s, "sample-host-1", now.Add(-time.Hour))
+	no := false
+	j := state.Derive(state.Facts{Now: now, EverCheckedIn: true, LastCheckinReceived: now.Add(-time.Hour), LingerEnabled: &no})
+	const live = "Unreachable for 1.0h (last check-in 16:00); linger is off, so logging out stops the agent"
+	if j.Reason != live || len(j.Findings) == 0 || j.Findings[len(j.Findings)-1].Message != live {
+		t.Fatal("expected a live reason and reachability finding")
+	}
+	if err := s.RecordStateTransition(id, j.State, j.Reason, now); err != nil {
+		t.Fatal(err)
+	}
+	var reason string
+	if err := s.DB().QueryRow("SELECT reason FROM machine_state_history WHERE machine_id = ? AND left_at IS NULL", id).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Check-ins stopped; linger is off, so logging out stops the agent"; reason != want {
+		t.Errorf("stored %q, want %q", reason, want)
+	}
+
+	// A verdict for an already open span must leave its entry evidence alone.
+	if _, err := s.DB().Exec("UPDATE machine_state_history SET reason = ? WHERE machine_id = ?", live, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordStateTransition(id, j.State, "a later verdict", now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB().QueryRow("SELECT reason FROM machine_state_history WHERE machine_id = ? AND left_at IS NULL", id).Scan(&reason); err != nil || reason != live {
+		t.Fatalf("existing span reason = %q, %v, want original entry", reason, err)
+	}
+}

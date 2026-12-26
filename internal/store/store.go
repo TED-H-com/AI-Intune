@@ -3495,7 +3495,7 @@ INSERT INTO machine_state_history (machine_id, state, reason, entered_at)
 VALUES (?,?,?,?)
 ON CONFLICT(machine_id, entered_at) DO UPDATE SET
   state = excluded.state, reason = excluded.reason, left_at = NULL`,
-		machineID, string(st), reason, fmtTime(now)); err != nil {
+		machineID, string(st), state.HistoryReason(reason), fmtTime(now)); err != nil {
 		return fmt.Errorf("store: open span: %w", err)
 	}
 	return nil

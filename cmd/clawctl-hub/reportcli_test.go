@@ -263,3 +263,68 @@ func TestMachineTimelineCLIRefusesWhatItCannotRun(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenSpanHistoryCLIAndExports(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		state        state.State
+		stored, want string
+	}{
+		{"live", state.Online, "Checked in 14s ago; the last task finished 3m ago", "Checking in on schedule"},
+		{"Chinese", state.Unreachable, "失聯 3 分鐘（最後一次回報 15:04）；linger 未啟用，登出會停止 agent", "Check-ins stopped; linger is off, so logging out stops the agent"},
+		{"unknown", state.Degraded, "未分類", "未分類"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f, _ := reportFixture(t)
+			if _, err := f.store.DB().Exec("UPDATE machine_state_history SET state=?, reason=? WHERE machine_id=? AND left_at IS NULL", tt.state, tt.stored, f.machine.id); err != nil {
+				t.Fatal(err)
+			}
+			base, deps := reportCLIServer(t, f)
+			show := func(flags ...string) string {
+				t.Helper()
+				var out, errs bytes.Buffer
+				args := append([]string{"show", "--hub-url", base}, flags...)
+				if err := runMachinesCommandWithDeps(t.Context(), append(args, f.machine.id), &out, &errs, deps); err != nil {
+					t.Fatal(err)
+				}
+				return out.String()
+			}
+			timeline := func(flags ...string) string {
+				t.Helper()
+				var out, errs bytes.Buffer
+				args := []string{"timeline", "--machine", f.machine.id, "--hub-url", base}
+				if err := runMachineCommandWithDeps(t.Context(), append(args, flags...), &out, &errs, deps); err != nil {
+					t.Fatal(err)
+				}
+				return out.String()
+			}
+			if got := show(); !strings.Contains(got, "reason="+terminalSafe(tt.want)) || (tt.stored != tt.want && strings.Contains(got, tt.stored)) {
+				t.Errorf("machines show: want history reason %q", tt.want)
+			}
+			if got := timeline(); !strings.Contains(got, "Detail: "+tt.want) || (tt.stored != tt.want && strings.Contains(got, tt.stored)) {
+				t.Errorf("machine timeline: want history reason %q", tt.want)
+			}
+			var detail operator.MachineDetailResult
+			if err := json.Unmarshal([]byte(show("--json")), &detail); err != nil {
+				t.Fatal(err)
+			}
+			if detail.Disclosure.StateReasonParsedByHub || len(detail.StateHistory.Items) == 0 ||
+				detail.StateHistory.Items[0].LeftAt != nil || detail.StateHistory.Items[0].Reason.Text != tt.stored {
+				t.Error("detail JSON changed the open span or its disclosure")
+			}
+			var result operator.MachineTimelineResult
+			if err := json.Unmarshal([]byte(timeline("--json")), &result); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, entry := range result.Entries {
+				if entry.Kind == operator.MachineTimelineStateEntered && entry.Detail == tt.stored {
+					found = true
+				}
+			}
+			if !found || !strings.Contains(timeline("--csv"), tt.stored) {
+				t.Error("timeline JSON or CSV lost the stored reason")
+			}
+		})
+	}
+}

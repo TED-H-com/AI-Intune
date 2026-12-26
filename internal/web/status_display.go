@@ -168,12 +168,7 @@ func findingText(f state.Finding) judgeText {
 	return judgeText{f.Message, localized(findingSummaryID(f))}
 }
 
-// judgeText is a reason or finding the judge in internal/state wrote. The
-// judge writes English from fixed templates; a sentence that reads back into
-// them renders through the catalog in the page's language, so a Traditional
-// Chinese page still reads in Chinese. A sentence stored in Chinese before the
-// judge wrote English shows as written on Chinese pages and as the stand-in on
-// others.
+// judgeText shows the full judge sentence in the reader's language.
 type judgeText struct {
 	sentence string
 	standIn  localizedText
@@ -184,6 +179,12 @@ func (t judgeText) render(locale navigationLocale) (string, error) {
 	if !ok {
 		return sourceText(t.sentence, t.standIn).render(locale)
 	}
+	return judgeParts(parts).render(locale)
+}
+
+type judgeParts []phrase.Part
+
+func (parts judgeParts) render(locale navigationLocale) (string, error) {
 	var out strings.Builder
 	for _, part := range parts {
 		id, ok := judgeSentenceIDs[part.Code]
@@ -247,8 +248,11 @@ func judgementReasonText(s state.State, reason string, lastCheckin time.Time, fi
 
 // stateSpanReasonText is the judge reason of a past state. Only its wording
 // is kept, so the stand-in comes from the state and that wording.
-func stateSpanReasonText(span operator.MachineStateSpan) judgeText {
-	id := shortJudgeReason(span.Reason.Text, "attention.judge")
+func stateSpanReasonText(span operator.MachineStateSpan) displayText {
+	if parts, ok := state.ParseSentence(span.Reason.Text); ok {
+		return judgeParts(state.HistoryParts(parts))
+	}
+	id := "attention.judge"
 	switch span.State {
 	case state.Online:
 		id = "machine.history.reason.online"
@@ -259,7 +263,7 @@ func stateSpanReasonText(span operator.MachineStateSpan) judgeText {
 	case state.IdentityConflict:
 		id = "dashboard.reason.identity_conflict"
 	}
-	return judgeText{span.Reason.Text, localized(id)}
+	return sourceText(span.Reason.Text, localized(id))
 }
 
 // findingKindIDs name the judge's finding kinds, which operator.MachineFinding
@@ -339,28 +343,10 @@ func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvid
 // shortJudgeReason recognizes Hub judge wording but only returns the catalog
 // id of a fixed, safe summary.
 func shortJudgeReason(message, fallback string) string {
-	if parts, ok := state.ParseSentence(message); ok {
-		for _, part := range parts {
-			if id, ok := judgeAttentionIDs[part.Code]; ok {
-				return id
-			}
-		}
-		return fallback
-	}
-	// The judge wrote Chinese before it wrote English, and the Hub keeps those
-	// sentences in state history and canary silent failures.
-	for _, rule := range []struct{ match, id string }{
-		{"OpenClaw process 不存在", "attention.openclaw_stopped"},
-		{"狀態資料庫讀不到內容", "attention.openclaw_database"},
-		{"找不到任何任務執行紀錄", "attention.openclaw_no_tasks"},
-		{"沒有任何任務跑完", "attention.openclaw_stalled"},
-		{"crash-loop", "attention.agent_restarting"},
-		{"還沒有送過完整觀測", "attention.observation_missing"},
-		{"狀態資料已經", "attention.observation_stale"},
-		{"未啟用 linger", "attention.linger"},
-	} {
-		if strings.Contains(message, rule.match) {
-			return rule.id
+	parts, _ := state.ParseSentence(message)
+	for _, part := range parts {
+		if id, ok := judgeAttentionIDs[part.Code]; ok {
+			return id
 		}
 	}
 	return fallback
@@ -369,6 +355,9 @@ func shortJudgeReason(message, fallback string) string {
 // judgeAttentionIDs names the short summary of a judge sentence part that has
 // a more specific one than its finding kind.
 var judgeAttentionIDs = map[phrase.Code]string{
+	"history_openclaw_stalled":  "attention.openclaw_stalled",
+	"history_observation_stale": "attention.observation_stale",
+
 	"openclaw_stopped":    "attention.openclaw_stopped",
 	"openclaw_database":   "attention.openclaw_database",
 	"openclaw_no_tasks":   "attention.openclaw_no_tasks",
@@ -448,4 +437,16 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"task_ahead":                       "judge.task_ahead",
 	"unreachable":                      "judge.unreachable",
 	"unreachable_linger":               "judge.unreachable_linger",
+
+	"history_artifact_fresh":              "judge.history_artifact_fresh",
+	"history_artifact_stale":              "judge.history_artifact_stale",
+	"history_credential_grace":            "judge.history_credential_grace",
+	"history_credential_grace_watched":    "judge.history_credential_grace_watched",
+	"history_credential_never_renewed":    "judge.history_credential_never_renewed",
+	"history_credential_renewals_stopped": "judge.history_credential_renewals_stopped",
+	"history_observation_stale":           "judge.history_observation_stale",
+	"history_online":                      "judge.history_online",
+	"history_openclaw_stalled":            "judge.history_openclaw_stalled",
+	"history_task_ago":                    "judge.history_task_ago",
+	"history_unreachable":                 "judge.history_unreachable",
 }

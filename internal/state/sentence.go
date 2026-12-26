@@ -89,6 +89,18 @@ const (
 	sayOnline                        phrase.Code = "online"
 	sayOnlineTaskAhead               phrase.Code = "online_task_ahead"
 	sayOnlineTaskAgo                 phrase.Code = "online_task_ago"
+
+	historyOnline                 phrase.Code = "history_online"
+	historyUnreachable            phrase.Code = "history_unreachable"
+	historyObservationStale       phrase.Code = "history_observation_stale"
+	historyOpenClawStalled        phrase.Code = "history_openclaw_stalled"
+	historyTaskAgo                phrase.Code = "history_task_ago"
+	historyArtifactFresh          phrase.Code = "history_artifact_fresh"
+	historyArtifactStale          phrase.Code = "history_artifact_stale"
+	historyCredentialGrace        phrase.Code = "history_credential_grace"
+	historyCredentialGraceWatched phrase.Code = "history_credential_grace_watched"
+	historyCredentialStopped      phrase.Code = "history_credential_renewals_stopped"
+	historyCredentialNeverRenewed phrase.Code = "history_credential_never_renewed"
 )
 
 var sentenceTemplates = map[phrase.Code]string{
@@ -164,22 +176,50 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayOnline:                        "Checked in %v ago",
 	sayOnlineTaskAhead:               "; the last finished task is dated %v ahead of now",
 	sayOnlineTaskAgo:                 "; the last task finished %v ago",
+
+	historyOnline:                 "Checking in on schedule",
+	historyUnreachable:            "Check-ins stopped",
+	historyObservationStale:       "The agent stayed online, but its state data stopped updating",
+	historyOpenClawStalled:        "Tasks stopped finishing while the process kept running",
+	historyTaskAgo:                "A task finished",
+	historyArtifactFresh:          "%s artifact %s was updated",
+	historyArtifactStale:          "%s artifact %s stopped being updated (expected within %v) — %s",
+	historyCredentialGrace:        "%s sign-in expired; this kind of ticket lives %v and renews on use",
+	historyCredentialGraceWatched: " (it had renewed itself %d times)",
+	historyCredentialStopped:      ". It renewed itself %d times before stopping",
+	historyCredentialNeverRenewed: ", no renewal while watched",
 }
 
-var sentenceShapes = []phrase.Shape{
-	{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
-	{{Codes: []phrase.Code{sayUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
-	{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: []phrase.Code{sayAgentSystemdRestart}}},
-	{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
-	{
-		{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeer}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeerAhead, sayCredentialPeerRecent}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeerOthers}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeerTail, sayCredentialSignInAgain}},
-	},
-	{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
+var sentenceShapes = judgeShapes(true)
+
+func judgeShapes(includeHistory bool) []phrase.Shape {
+	renewals := []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}
+	if includeHistory {
+		renewals = append(renewals, historyCredentialStopped, historyCredentialNeverRenewed)
+	}
+	shapes := []phrase.Shape{
+		{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
+		{{Codes: []phrase.Code{sayUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
+		{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: []phrase.Code{sayAgentSystemdRestart}}},
+		{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
+		{
+			{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},
+			{Optional: true, Codes: renewals},
+			{Optional: true, Codes: []phrase.Code{sayCredentialPeer}},
+			{Optional: true, Codes: []phrase.Code{sayCredentialPeerAhead, sayCredentialPeerRecent}},
+			{Optional: true, Codes: []phrase.Code{sayCredentialPeerOthers}},
+			{Optional: true, Codes: []phrase.Code{sayCredentialPeerTail, sayCredentialSignInAgain}},
+		},
+		{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
+	}
+	if includeHistory {
+		shapes = append(shapes,
+			phrase.Shape{{Codes: []phrase.Code{historyUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
+			phrase.Shape{{Codes: []phrase.Code{historyCredentialGrace}}, {Optional: true, Codes: []phrase.Code{historyCredentialGraceWatched}}},
+			phrase.Shape{{Codes: []phrase.Code{historyOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead}}},
+		)
+	}
+	return shapes
 }
 
 var sentences = phrase.NewBook(sentenceTemplates, sentenceShapes, phrase.Durations{
@@ -191,10 +231,18 @@ var sentences = phrase.NewBook(sentenceTemplates, sentenceShapes, phrase.Duratio
 // Sentences is the judge's template book: its codes and English wording.
 func Sentences() *phrase.Book { return sentences }
 
-// ParseSentence reads a judge reason or finding back into its parts. It
-// reports false for a sentence the judge did not write in this form, such as
-// one stored in Chinese before the judge wrote English.
-func ParseSentence(text string) ([]phrase.Part, bool) { return sentences.Parse(text) }
+// ParseSentence reads a stored judge reason or finding. A legacy match
+// must reproduce the original bytes, including numbers and quoted text.
+func ParseSentence(text string) ([]phrase.Part, bool) {
+	if parts, ok := sentences.Parse(text); ok {
+		return parts, true
+	}
+	parts, ok := legacySentences.Parse(text)
+	if !ok || legacySentences.Format(parts...) != text {
+		return nil, false
+	}
+	return parts, true
+}
 
 func say(parts ...phrase.Part) string { return sentences.Format(parts...) }
 
@@ -238,6 +286,10 @@ func parseHumanDur(text string) (time.Duration, bool) {
 	case 'm':
 		scale = time.Minute
 	case 'h':
+		// Only a value just below the two-day cutoff prints as 48.0h.
+		if text == "48.0h" {
+			return 48*time.Hour - time.Nanosecond, true
+		}
 		scale = time.Hour
 	case 'd':
 		scale = 24 * time.Hour

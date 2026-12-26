@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // runMachineTimelineSubcommand 印出一台機器的事件時間軸。
@@ -133,8 +134,12 @@ func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) 
 			entry.Summary); err != nil {
 			return err
 		}
+		detail := entry.Detail
+		if entry.Kind == operator.MachineTimelineStateEntered {
+			detail = state.HistoryReason(detail)
+		}
 		for _, line := range []struct{ label, value string }{
-			{"Detail", entry.Detail}, {"Evidence", entry.Href},
+			{"Detail", detail}, {"Evidence", entry.Href},
 		} {
 			if line.value == "" {
 				continue

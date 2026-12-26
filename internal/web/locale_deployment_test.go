@@ -259,7 +259,7 @@ func TestCanaryReasonAndRollbackWordingMatchesRollout(t *testing.T) {
 // own sentence in Traditional Chinese and a short label in English.
 func TestCanarySilentFailureReasonKeepsTheJudgeSentenceInChinese(t *testing.T) {
 	for reason, id := range map[string]string{
-		"OpenClaw process 不存在（pid=0）": "attention.openclaw_stopped",
+		"OpenClaw process 不存在（pid=0）": "attention.workload",
 		"第 10 小時沒有合格完成事件，之前曾有 3 次成功":  "attention.workload",
 	} {
 		text := chineseSourceText{reason, localized(silentFailureReasonID(reason))}

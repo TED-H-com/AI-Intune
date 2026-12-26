@@ -316,3 +316,37 @@ func TestTheTimelineRefusesARangeOrAMachineItCannotStandBehind(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenSpanHistoryOnDeviceAndTimeline(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		state          state.State
+		stored, en, zh string
+	}{
+		{"live", state.Unreachable, "Unreachable for 3m (last check-in 15:04); linger is off, so logging out stops the agent",
+			"Check-ins stopped; linger is off, so logging out stops the agent", "心跳中斷；linger 未啟用，登出會停止 Agent"},
+		{"Chinese", state.Degraded, "已經 21.0 小時沒有任何任務跑完（process 還在）",
+			"Tasks stopped finishing while the process kept running", "不再有任務跑完（處理程序還在）"},
+		{"history", state.Online, "Checking in on schedule", "Checking in on schedule", "按時報到"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, st := newServer(t)
+			id := onlineMachine(t, st, "sample-host-1")
+			at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+			if _, err := st.DB().Exec("INSERT INTO machine_state_history (machine_id, state, reason, entered_at) VALUES (?,?,?,?)", id, tt.state, tt.stored, at); err != nil {
+				t.Fatal(err)
+			}
+			for _, suffix := range []string{"", "/timeline"} {
+				for lang, want := range map[string]string{"en": tt.en, "zh-Hant": tt.zh} {
+					body := html.UnescapeString(getInLanguage(t, s, "/machines/"+id+suffix, lang))
+					if !strings.Contains(body, want) || (tt.stored != want && strings.Contains(body, tt.stored)) {
+						t.Errorf("device%s (%s): want history reason %q", suffix, lang, want)
+					}
+				}
+			}
+			if body := webRequest(t, s, "/machines/"+id+"/timeline.csv").Body.String(); !strings.Contains(body, tt.stored) {
+				t.Error("timeline CSV lost the stored reason")
+			}
+		})
+	}
+}

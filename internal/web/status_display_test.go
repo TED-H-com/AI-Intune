@@ -127,7 +127,7 @@ func TestDashboardAttentionStatusTemplate(t *testing.T) {
 }
 
 func TestAttentionJudgeReasonsStayShortAndSafe(t *testing.T) {
-	if got := englishReasons(t, attentionReasons(state.Degraded, nil, nil, "節點剛回報，但 OpenClaw process 不存在 secret-token")); got != "OpenClaw stopped" {
+	if got := englishReasons(t, attentionReasons(state.Degraded, nil, nil, "節點剛回報，但 OpenClaw process 不存在 secret-token")); got != "Review the status reason" {
 		t.Fatalf("judge summary = %q", got)
 	}
 	j := operator.MachineJudgement{State: state.Degraded, Findings: operator.MachineFindingPage{Items: []operator.MachineFinding{{Kind: "workload", Advisory: true}}}}

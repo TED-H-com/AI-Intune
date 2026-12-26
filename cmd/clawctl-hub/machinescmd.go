@@ -475,7 +475,7 @@ func writeMachineDetail(out io.Writer, result operator.MachineDetailResult, json
 	for _, span := range result.StateHistory.Items {
 		if _, err := fmt.Fprintf(out, "state_span: state=%s entered_at=%s left_at=%s reason=%s\n",
 			terminalSafe(string(span.State)), span.EnteredAt.UTC().Format(time.RFC3339Nano),
-			machineReadTime(span.LeftAt), terminalSafe(span.Reason.Text)); err != nil {
+			machineReadTime(span.LeftAt), terminalSafe(state.HistoryReason(span.Reason.Text))); err != nil {
 			return err
 		}
 	}
