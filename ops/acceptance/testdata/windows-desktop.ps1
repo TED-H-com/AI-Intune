@@ -2,6 +2,13 @@
 # numbers. Window titles and command lines must stay out of CI artifacts.
 param([string]$Work, [string]$Diagnostic)
 $ErrorActionPreference = 'Stop'
+trap {
+  # Report the failing operation without recording any window data.
+  $at = $_.InvocationInfo
+  $failure = '{0}:{1} {2} {3}' -f [IO.Path]::GetFileName($at.ScriptName), $at.ScriptLineNumber, $_.Exception.GetType().Name, $_.CategoryInfo.Reason
+  [IO.File]::WriteAllText("$Work\sampler-error", $failure)
+  exit 1
+}
 . $Diagnostic
 
 $session = (Get-Process -Id $PID).SessionId

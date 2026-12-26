@@ -72,9 +72,14 @@ func (d *windowsDesktop) read() (windowReport, error) {
 		if !os.IsNotExist(err) {
 			return r, err
 		}
+		if failure, err := os.ReadFile(filepath.Join(d.work, "sampler-error")); err == nil {
+			return r, fmt.Errorf("interactive desktop report %d failed: %s", index, failure)
+		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return r, fmt.Errorf("interactive desktop report %d timed out", index)
+	state, _ := powershell(d.work, "sampler-state", `$t = Get-ScheduledTask -TaskPath '\clawctl\' -TaskName 'acceptance-desktop'
+'state=' + $t.State + ' result=0x' + ('{0:x8}' -f ($t | Get-ScheduledTaskInfo).LastTaskResult)`)
+	return r, fmt.Errorf("interactive desktop report %d timed out: %s", index, state)
 }
 
 func (d *windowsDesktop) check(stage string, session int, visible, continuous bool) error {
