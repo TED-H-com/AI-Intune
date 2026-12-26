@@ -13,6 +13,22 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public static class ConsoleDesktop {
+  [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+  static extern IntPtr CommandLineToArgvW(string text, out int count);
+  [DllImport("kernel32.dll")]
+  static extern IntPtr LocalFree(IntPtr ptr);
+  public static string[] Split(string text) {
+    if (String.IsNullOrWhiteSpace(text)) return new string[0];
+    int count;
+    IntPtr ptr = CommandLineToArgvW(text, out count);
+    if (ptr == IntPtr.Zero) return new string[0];
+    try {
+      string[] values = new string[count];
+      for (int i=0; i<count; ++i)
+        values[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(ptr, i*IntPtr.Size));
+      return values;
+    } finally { LocalFree(ptr); }
+  }
   public class Window {
     public long Handle;
     public uint Owner;
@@ -51,54 +67,80 @@ public static class ConsoleDesktop {
 '@
 }
 
-function Protect-WindowText([string]$Text) {
-  # Do not print shell payloads, credential arguments or URL credentials.
-  if ($Text -match '(?i)token|passw|secret|api[_-]?key|credential|authorization|bearer|://[^/ ]+@|[?&][^ ]+=|(?:^|\s)[/-](?:c|k|command|enc\w*)\s') {
-    return '[redacted]'
-  }
-  return $Text
+function Get-Started($ProcessInfo) {
+  if ($ProcessInfo.CreationDate) { return $ProcessInfo.CreationDate.ToUniversalTime().ToString('o') }
 }
 
-function Get-ConsoleWindow {
+function Get-WindowReport {
   $managed = Join-Path $env:LOCALAPPDATA 'clawctl\bin\clawctl-agent.exe'
+  try {
+    $task = Get-ScheduledTask -TaskPath '\clawctl\' -TaskName 'clawctl-agent' -ErrorAction Stop
+    if ($task.Actions[0].Execute) { $managed = [Environment]::ExpandEnvironmentVariables($task.Actions[0].Execute) }
+  } catch {}
   $byID = @{}
-  foreach ($p in Get-CimInstance Win32_Process) { $byID[[uint32]$p.ProcessId] = $p }
-  foreach ($window in [ConsoleDesktop]::Read()) {
-    $owner = $byID[$window.Owner]
+  $agents = @{}
+  foreach ($p in Get-CimInstance Win32_Process) {
+    $byID[[uint32]$p.ProcessId] = $p
+    if ($p.ExecutablePath -eq $managed) {
+      $agents[$p.ProcessId] = [pscustomobject]@{
+        ProcessId=$p.ProcessId; Session=$p.SessionId; Started=Get-Started $p; Programs=0
+      }
+    }
+  }
+  $chains = @{}
+  foreach ($item in $byID.Values) {
     $chain = @()
-    $agent = $false
     $seen = @{}
-    for ($p = $owner; $null -ne $p -and -not $seen[$p.ProcessId]; $p = $parentProcess) {
+    $managedChain = 'no'
+    for ($p=$item; $null -ne $p -and -not $seen[$p.ProcessId]; $p=$parentProcess) {
       $seen[$p.ProcessId] = $true
-      if ($p.ExecutablePath -eq $managed) { $agent = $true }
+      if ($agents.ContainsKey($p.ProcessId)) {
+        $managedChain = 'yes'
+        if ($p.ProcessId -ne $item.ProcessId) { $agents[$p.ProcessId].Programs++ }
+      }
       $chain += "$($p.Name) ($($p.ProcessId))"
       $parentProcess = $byID[[uint32]$p.ParentProcessId]
-      if ($null -ne $parentProcess -and $parentProcess.CreationDate -gt $p.CreationDate) { break }
+      if ($parentProcess -and (!$parentProcess.CreationDate -or !$p.CreationDate -or $parentProcess.CreationDate -gt $p.CreationDate)) { break }
     }
+    $chains[$item.ProcessId] = @{Names=$chain -join ' <- '; Managed=$managedChain}
+  }
+  $rows = @(foreach ($window in [ConsoleDesktop]::Read()) {
+    $owner = $byID[$window.Owner]
     $row = [pscustomobject]@{
-      ManagedAgent = $agent
-      Class = $window.Class
-      Handle = $window.Handle
-      Title = Protect-WindowText $window.Title
-      ProcessId = $window.Owner
-      Process = $null
-      CommandLine = $null
-      Started = $null
-      Session = $null
-      ParentChain = $chain -join ' <- '
+      Class=$window.Class; Handle=$window.Handle; ProcessId=$window.Owner
+      Process=$null; Path=$null; Started=$null; Session=$null; ParentChain=$null
+      Arguments=0; Files=@(); ManagedAgent='no'
     }
+    $values = @()
     if ($owner) {
       $row.Process = $owner.Name
-      $row.CommandLine = Protect-WindowText $owner.CommandLine
-      $row.Started = $owner.CreationDate.ToUniversalTime().ToString('o')
+      $row.Path = $owner.ExecutablePath
+      $row.Started = Get-Started $owner
       $row.Session = $owner.SessionId
+      $row.ParentChain = $chains[$window.Owner].Names
+      $row.ManagedAgent = $chains[$window.Owner].Managed
+      if ($row.ManagedAgent -eq 'no' -and $window.Class -eq 'CASCADIA_HOSTING_WINDOW_CLASS' -and
+          ($agents.Values | Where-Object { $_.Session -eq $row.Session })) { $row.ManagedAgent = 'unknown' }
+      $values = @([ConsoleDesktop]::Split($owner.CommandLine) | Select-Object -Skip 1)
+      $row.Arguments = $values.Count
+    }
+    foreach ($value in ($values + @($window.Title) + [ConsoleDesktop]::Split($window.Title))) {
+      if ($value -match '^[A-Za-z]:[\\/]' -and [IO.File]::Exists($value) -and $value -notin $row.Files) {
+        $row.Files += $value
+      }
     }
     $row
-  }
+  })
+  [pscustomobject]@{Agents=@($agents.Values); Windows=$rows}
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-  $rows = @(Get-ConsoleWindow)
-  if ($Json) { ConvertTo-Json -InputObject $rows -Depth 4 -Compress }
-  else { $rows | Format-List }
+  $report = Get-WindowReport
+  if ($Json) { ConvertTo-Json -InputObject $report -Depth 5 -Compress }
+  else {
+    if ($report.Agents.Count) { $report.Agents | Format-List }
+    else { 'The agent is not running.' }
+    if ($report.Windows.Count) { $report.Windows | Format-List }
+    else { 'No console window is open on this desktop.' }
+  }
 }

@@ -433,3 +433,26 @@ func TestWindowsJobAssignmentFailureIsRecordedOnce(t *testing.T) {
 		t.Fatalf("expected one job assignment error, got %d records", len(got))
 	}
 }
+
+func TestWindowsRecoveryContracts(t *testing.T) {
+	s := readOpsFile(t, "install-agent-windows.ps1")
+	for _, check := range []string{"Restore-AgentConfig", "Previous agent files: $Snapshot", "Previous agent kept:", "Another installer is running on this device.", "$WasRunning = @(Get-ManagedAgent).Count -gt 0", "The agent is not running.", "This device is enrolled with $address"} {
+		if !strings.Contains(s, check) {
+			t.Errorf("missing %s", check)
+		}
+	}
+	for _, banned := range []string{"Agent installed:", "Scheduled task registration failed:"} {
+		if strings.Contains(s, banned) {
+			t.Errorf("unexpected %s", banned)
+		}
+	}
+	if !strings.Contains(readOpsFile(t, "windows-console-windows.ps1"), "No console window is open on this desktop.") {
+		t.Error("missing safe desktop inventory")
+	}
+	for _, name := range []string{"OPERATOR-GUIDE.md", "WINDOWS-AGENT-VALIDATION.md", "WINDOWS-AGENT-VALIDATION.zh-TW.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "docs", name))
+		if err != nil || !(strings.Contains(string(b), "opens its own window") || strings.Contains(string(b), "自行開啟視窗")) {
+			t.Errorf("%s missing signed-in desktop impact", name)
+		}
+	}
+}

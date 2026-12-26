@@ -10,6 +10,33 @@ trap {
   exit 1
 }
 . $Diagnostic
+function Test-DesktopPrivacy {
+  $scriptPath = Join-Path $Work 'desktop-fixture.ps1'
+  $program = Join-Path $PSHOME 'powershell.exe'
+  # Console hosts can own the HWND. Include both existing files in its title.
+  [IO.File]::WriteAllText($scriptPath, @'
+[Console]::Title = '"' + $PSCommandPath + '" "' + $PSHOME + '\powershell.exe" fixture-title'
+Wait-Event -SourceIdentifier sample -Timeout 60
+'@)
+  $child = Start-Process -FilePath $program -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '" -e c2FtcGxl -p fixture-value -u sample:fixture-pass fixture-bare') -PassThru
+  try {
+    $until = [DateTime]::UtcNow.AddSeconds(18)
+    do {
+      $raw = & $Diagnostic -Json
+      if ($raw -match 'c2FtcGxl|fixture-value|fixture-pass|fixture-bare|fixture-title|"CommandLine"|"Title"') { throw 'Desktop privacy failure' }
+      $report = $raw | ConvertFrom-Json
+      foreach ($w in $report.Windows) {
+        if ($w.Files -contains $scriptPath -and ($w.Files -contains $program -or $w.Path -eq $program)) { return }
+      }
+      Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $until)
+    throw 'Missing desktop fixture files'
+  } finally {
+    if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }
+    Remove-Item -LiteralPath $scriptPath -Force
+  }
+}
+Test-DesktopPrivacy
 
 $session = (Get-Process -Id $PID).SessionId
 $baseline = @{}
@@ -28,10 +55,10 @@ while ([DateTime]::UtcNow -lt $deadline) {
   if (Test-Path -LiteralPath "$Work\sample-$index") {
     $legacy = $false
     if ($index -eq 1) {
-      $rows = (& $Diagnostic -Json) | ConvertFrom-Json
-      foreach ($row in $rows) {
-        if ($row.Title -like '*clawctl-acceptance-L1*' -or $row.ManagedAgent -or
-            ($row.Class -eq 'CASCADIA_HOSTING_WINDOW_CLASS' -and -not $baseline.ContainsKey("$($row.Handle)-$($row.ProcessId)"))) {
+      $report = (& $Diagnostic -Json) | ConvertFrom-Json
+      foreach ($row in $report.Windows) {
+        if (-not $baseline.ContainsKey("$($row.Handle)-$($row.ProcessId)") -and
+            ($row.ManagedAgent -in @('yes','unknown') -or ($report.Agents | Where-Object { $_.Session -eq $session }))) {
           $legacy = $true
         }
       }

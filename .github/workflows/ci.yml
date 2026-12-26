@@ -14,6 +14,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  privacy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - shell: powershell
+        run: |
+          $Work = $env:RUNNER_TEMP
+          $Diagnostic = (Resolve-Path ops/windows-console-windows.ps1).Path
+          $source = [IO.File]::ReadAllText($Diagnostic)
+          $check = [IO.File]::ReadAllText((Resolve-Path ops/acceptance/testdata/windows-desktop.ps1).Path)
+          $check = $check.Substring($check.IndexOf('function Test-DesktopPrivacy')).Split([string[]]@('$session ='),[StringSplitOptions]::None)[0]
+          try {
+            [IO.File]::WriteAllText($Diagnostic,$source.Replace('$row.Process = $owner.Name','$row.Process = $owner.Name; $row | Add-Member -NotePropertyName CommandLine -NotePropertyValue $owner.CommandLine'))
+            try { Invoke-Expression $check } catch { Write-Output '::error::Test-DesktopPrivacy red with command line'; $failed=$true }
+          } finally { [IO.File]::WriteAllText($Diagnostic,$source) }
+          try { Invoke-Expression $check } catch { Write-Output ("::error::clean failed " + $_.InvocationInfo.ScriptLineNumber + " " + $_.Exception.GetType().Name); exit 1 }
+          Write-Output '::warning::clean passed'
+          exit 1
   check:
     name: gofmt, vet, test, ops tests, cross-build
     runs-on: ubuntu-latest
