@@ -13,6 +13,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 - Administrators can accept a device identity after a rebuild or replacement from the device page, `clawctl-hub machine identity`, or the operator API. The Hub retains all identity history and flags a new conflict if another identity reports.
 - When error ingest is on, operators with View can review frequent errors, affected devices, individual records and counts of records not stored in **Reports → Error records**, the operator API and `clawctl-hub report errors`.
+- **Attention** groups persistent health findings by device. Operators can review evidence, sync a device and check again. Administrators can acknowledge, defer or reopen findings in the console, CLI and operator API. The dashboard counts items needing action. The daily report groups devices whose open findings are all acknowledged or deferred. Health verdicts stay unchanged.
 
 ### Changed
 

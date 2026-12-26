@@ -35,6 +35,7 @@
 
 {{template "loop_episodes" .}}
 
+<p><a href="/attention?machine={{$m.MachineID}}">{{$.Locale.T "nav.attention"}}</a></p>
 {{if $md.Judgement.Findings.Total}}
 <h2>{{if $m.RetiredAt}}{{$.Locale.T "machine.findings.retained"}}{{else}}{{$.Locale.T "machine.findings.heading"}}{{end}}</h2>
 <div class="panel">
@@ -47,7 +48,7 @@
       <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "machine.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who" title="{{.Kind}}">{{$.Locale.Text (findingKindText .Kind)}}</span>
-      <span>{{$.Locale.Text (machineFindingText .)}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
+      <span>{{$.Locale.Text (machineFindingText .)}}{{if not .Advisory}}{{with index $.ItemDecisions .FindingKey}}{{if .Actor}} · {{$.Locale.Text (attentionDecision .)}}{{end}}{{end}}{{end}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.findings.advisory"}}</span>{{end}}</span>
     </li>
   {{end}}
   </ul>

@@ -80,6 +80,9 @@ func DataRetentionSentence(retention DataRetention) string {
 	var head string
 	switch retention.Kind {
 	case DataRetentionTimed:
+		if retention.Class == string(store.RetentionFindings) {
+			return fmt.Sprintf("Kept for %d days after resolution or the end of a decision.", retention.Days)
+		}
 		head = fmt.Sprintf("Kept %d days; the newest row of each group is always kept.", retention.Days)
 	case DataRetentionUsagePolicy:
 		return "Usage policy retention: daily contributions, accounts and receipts use DailyRetentionDays; windows use WindowRetentionDays; sessions, jobs, recommendations and usage approvals use SessionRetentionDays. Snoozed recommendations and their current approvals remain until SessionRetentionDays after reopen_at. File replay checkpoints remain; task labels are not stored."
@@ -126,6 +129,7 @@ const (
 	DataCategoryVerifications        DataCategoryKey = "verifications"
 	DataCategoryState                DataCategoryKey = "state"
 	DataCategoryWorkload             DataCategoryKey = "workload"
+	DataCategoryFindings             DataCategoryKey = "findings"
 	DataCategoryCanary               DataCategoryKey = "canary"
 	DataCategoryLoops                DataCategoryKey = "loops"
 	DataCategoryJobs                 DataCategoryKey = "jobs"
@@ -181,7 +185,7 @@ var dataCategoryOrder = []DataCategoryKey{
 	DataCategoryRegistry, DataCategoryIdentity,
 	DataCategoryCheckins, DataCategoryObservations, DataCategoryObservedLatest, DataCategoryTickets,
 	DataCategoryCredentials, DataCategoryVerifications,
-	DataCategoryState, DataCategoryWorkload, DataCategoryCanary,
+	DataCategoryState, DataCategoryWorkload, DataCategoryCanary, DataCategoryFindings,
 	DataCategoryLoops, DataCategoryJobs, DataCategoryDiskClean, DataCategoryAssignments,
 	DataCategoryUsageRecords, DataCategoryUsageRecommendations, DataCategoryAudit,
 }
@@ -281,6 +285,14 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		source: DataSourceHub,
 		tables: []string{"workload_observation_witness", "workload_observation_evidence"},
 		path:   "/machines",
+	},
+	DataCategoryFindings: {
+		title:    "Health history",
+		holds:    "Health conditions, severity, dates and operator decisions.",
+		source:   DataSourceHub,
+		tables:   []string{"finding_items", "finding_decisions"},
+		freeText: "Operator reasons.",
+		path:     "/machines",
 	},
 	DataCategoryCanary: {
 		title:    "Silent failures",

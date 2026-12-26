@@ -229,6 +229,10 @@ func TestChecksScheduledResults(t *testing.T) {
 				}
 			}
 			for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+				queue := getInLanguage(t, server, "/attention", string(locale))
+				if strings.Contains(queue, mustText(t, locale, "attention.checks")+" (1)") != (tc.badge == "checks.result.failed") {
+					t.Errorf("failed check count %s", locale)
+				}
 				body := getInLanguage(t, server, "/checks", string(locale))
 				name := mustText(t, locale, "checks.name.schedule", mustText(t, locale, "checks.name.fleet_health"), "fleet-daily-health")
 				for _, want := range []string{name, ">" + mustText(t, locale, tc.badge) + "</span>"} {

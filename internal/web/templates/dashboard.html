@@ -18,7 +18,11 @@
 
 <section id="fleet-kpis" class="section-anchor" tabindex="-1" aria-labelledby="fleet-kpis-title">
   <h2 class="sr-only" id="fleet-kpis-title">{{.Locale.T "dashboard.kpi.title"}}</h2>
-  <div class="metric-grid">
+  <div class="metric-grid"{{if not .MachineIndex}} data-fleet-metrics{{end}}>
+    {{if not .MachineIndex}}<a class="metric-card" id="kpi-needs-action" href="/attention" data-needs="{{.NeedsAction}}">
+      <div class="metric-label">{{.Locale.T "attention.needs"}}</div>
+      <div class="metric-value">{{.NeedsAction}}</div>
+    </a>{{end}}
     <a class="metric-card" id="kpi-managed" href="/machines?lifecycle=active#machines">
       <div class="metric-label">{{.Locale.T "dashboard.kpi.managed"}}</div>
       <div class="metric-value">{{.Dashboard.Expected}}</div>

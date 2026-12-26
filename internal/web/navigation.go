@@ -89,7 +89,8 @@ var navPlaces = map[string]navPlace{
 	"tenant-network":        {workloadTenant, "nav.network_requirements"},
 
 	"machines-diagnostics": {workloadSupport, "nav.device_diagnostics"},
-	"loops":                {workloadSupport, "nav.attention"},
+	"attention":            {workloadSupport, "nav.attention"},
+	"loops":                {workloadSupport, "nav.loops"},
 }
 
 // navigationGroup is the workload the primary rail selects for a page, so a
@@ -190,7 +191,8 @@ var workloadRails = map[workload]workloadRail{
 	}},
 	workloadSupport: {"nav.rail.support", "shell.nav.support", []subNavigationItem{
 		{Label: "nav.device_diagnostics", Href: "/machines/diagnostics"},
-		{Label: "nav.attention", Href: "/attention/loops"},
+		{Label: "nav.attention", Href: "/attention"},
+		{Label: "nav.loops", Href: "/attention/loops"},
 	}},
 }
 

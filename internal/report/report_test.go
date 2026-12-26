@@ -573,3 +573,20 @@ func TestAStaleEventFindingIsDemotedNotRepeated(t *testing.T) {
 		t.Errorf("降權不等於靜音，這台還是要出現，實際：\n%s", got)
 	}
 }
+
+func TestQuietFoldLimit(t *testing.T) {
+	in := base()
+	for i := 0; i < 7; i++ {
+		in.Machines = append(in.Machines, Machine{DisplayName: fmt.Sprintf("sample-host-%d", i), State: state.Degraded, StateSince: now, Quiet: true})
+	}
+	if v := Render(in); !strings.Contains(v, "Acknowledged or deferred: sample-host-0, sample-host-1, sample-host-2 and others (7 devices)") || strings.Contains(v, "alive;") {
+		t.Fatal(v)
+	}
+	for i := 0; i < MaxLines; i++ {
+		in.Machines = append(in.Machines, Machine{DisplayName: fmt.Sprintf("active-%d", i), State: state.Degraded, StateSince: now})
+	}
+	v := Render(in)
+	if strings.Count(v, "\n") != MaxLines+2 || !strings.Contains(v, "+1 more in hub") {
+		t.Fatal(v)
+	}
+}

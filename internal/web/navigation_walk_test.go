@@ -95,7 +95,8 @@ var consolePlaces = map[string]consolePlace{
 	"GET /tenant/network":                         {workloadTenant, "nav.network_requirements"},
 
 	"GET /machines/diagnostics": {workloadSupport, "nav.device_diagnostics"},
-	"GET /attention/loops":      {workloadSupport, "nav.attention"},
+	"GET /attention":            {workloadSupport, "nav.attention"},
+	"GET /attention/loops":      {workloadSupport, "nav.loops"},
 }
 
 // consoleRoutesWithoutShell are GET routes that answer with no console shell.

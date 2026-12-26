@@ -516,7 +516,11 @@ type Judgement struct {
 	Findings []Finding
 }
 
+func (f Finding) Key() string { return f.Kind + "|" + f.Code + "|" + f.Subject }
+
 type Finding struct {
+	Code     string
+	Subject  string
 	Kind     string // reachability | disk | workload | credential | agent | clock | config
 	Severity int    // 1=info 2=warn 3=crit 4=agent crash-loop
 	Message  string
@@ -538,100 +542,92 @@ func WorkloadFindings(f Facts) []Finding {
 
 func evaluateWorkload(f Facts) workloadEvaluation {
 	var out workloadEvaluation
-	add := func(kind string, sev int, advisory bool, message string) {
-		out.findings = append(out.findings, Finding{
-			Kind: kind, Severity: sev, Advisory: advisory, Message: message,
-		})
+	add := func(kind, code, subject string, sev int, advisory bool, message string) Finding {
+		finding := Finding{Kind: kind, Code: code, Subject: subject, Severity: sev, Advisory: advisory, Message: message}
+		out.findings = append(out.findings, finding)
+		return finding
 	}
-	promote := func(sev int, msg string) {
-		out.degradations = append(out.degradations, Finding{
-			Kind: "workload", Severity: sev, Message: msg,
-		})
+	promote := func(finding Finding) {
+		out.degradations = append(out.degradations, finding)
 	}
 
 	// L1 沉默失敗。
 	switch {
 	case !f.OpenClawObserved:
-		add("workload", 1, true, say(phrase.P(sayOpenClawUnobserved)))
+		add("workload", "workload.openclaw-unobserved", "", 1, true, say(phrase.P(sayOpenClawUnobserved)))
 	case !f.OpenClawPresent:
-		add("workload", 1, true, say(phrase.P(sayOpenClawAbsent)))
+		add("workload", "workload.openclaw-absent", "", 1, true, say(phrase.P(sayOpenClawAbsent)))
 	case !f.OpenClawRunning && (f.OpenClawProcessScan == "unavailable" || f.OpenClawProcessScan == "restricted"):
 		// agent 自己說這一輪的 process 掃描沒有跑到底。那是「我不知道」，不是「它不在」。
-		add("workload", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
+		add("workload", "workload.openclaw", "", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
 	case !f.OpenClawRunning && f.OpenClawProcessScan != "" && f.OpenClawProcessScan != "complete":
 		// 送來一個這裡讀不出來的掃描狀態。那是「我不知道」，不是「它不在」。
-		add("workload", 2, false, say(phrase.P(sayOpenClawScanUnknown)))
+		add("workload", "workload.openclaw", "", 2, false, say(phrase.P(sayOpenClawScanUnknown)))
 	case !f.OpenClawRunning && f.OpenClawProcessScan == "" && strings.Contains(f.OpenClawRunReason, "/proc"):
 		// ⚠ 只給還沒送 process_scan 的舊 agent payload。
 		// 掃關鍵字是這一刀要拆掉的東西；機隊升級完就刪掉這一格。
 		// 留著是因為刪掉會讓全機隊在升級完成之前失去唯一的 workload 警報。
-		add("workload", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
+		add("workload", "workload.openclaw", "", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
 	case !f.OpenClawRunning:
 		// 節點剛剛才回報過，機器活著；死掉的是它上面的 workload。
 		m := say(phrase.P(sayOpenClawStopped))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.openclaw", "", 3, false, m))
 	case !f.HasTaskSignal && f.OpenClawDBReason != "":
 		// agent 找得到狀態資料庫卻讀不到內容。那是「我不知道」，不是「它從來沒跑完過」。
 		// ⚠ 仍然 promote：不知道不可以變成沒問題，這台機器維持 Degraded。
 		m := say(phrase.P(sayOpenClawDatabase, f.OpenClawDBReason))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.task-signal", "", 3, false, m))
 	case !f.HasTaskSignal:
 		m := say(phrase.P(sayOpenClawNoTasks))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.task-signal", "", 3, false, m))
 	default:
 		idle := f.Now.Sub(f.LastTaskEnded)
 		if idle > SilentFailure {
 			m := say(phrase.P(sayOpenClawStalled, idle))
-			add("workload", 3, false, m)
-			promote(3, m)
+			promote(add("workload", "workload.task-signal", "", 3, false, m))
 		} else if idle < 0 {
 			// 這裡比較的是 agent 與 Hub 兩把鐘；humanDur 只負責時間長度，
 			// 方向必須由呼叫端決定。
-			add("workload", 1, true, say(phrase.P(sayTaskAhead, idle)))
+			add("workload", "workload.task-ahead", "", 1, true, say(phrase.P(sayTaskAhead, idle)))
 		} else {
-			add("workload", 1, true, say(phrase.P(sayTaskAgo, idle)))
+			add("workload", "workload.task-recent", "", 1, true, say(phrase.P(sayTaskAgo, idle)))
 		}
 	}
 
 	// 人宣告的產出物：獨立驗證器的新鮮度與結構化事件。
 	for _, a := range f.Artifacts {
+		subject := a.Unit + "\x1f" + a.Artifact
 		label := a.Unit
 		if label == "" {
 			label = a.Artifact
 		}
 		switch {
 		case !a.Checked:
-			add("workload", 1, true, say(phrase.P(sayArtifactUnmeasured, label, a.Artifact)))
+			add("workload", "workload.artifact-unmeasured", subject, 1, true, say(phrase.P(sayArtifactUnmeasured, label, a.Artifact)))
 		case a.Err != "":
 			m := say(phrase.P(sayArtifactUnreadable, label, a.Artifact, a.Err))
-			add("workload", 2, false, m)
-			promote(2, m)
+			promote(add("workload", "workload.artifact", subject, 2, false, m))
 		case !a.Exists:
 			m := say(phrase.P(sayArtifactMissing, label, a.Artifact, a.Why))
-			add("workload", 3, false, m)
-			promote(3, m)
+			promote(add("workload", "workload.artifact", subject, 3, false, m))
 		case a.ModTime == nil:
-			add("workload", 2, false, say(phrase.P(sayArtifactNoTime, label, a.Artifact)))
+			add("workload", "workload.artifact", subject, 2, false, say(phrase.P(sayArtifactNoTime, label, a.Artifact)))
 		default:
 			// 用 Hub 的時鐘算年齡，不用機器自己的。
 			age := f.Now.Sub(*a.ModTime)
 			if age > a.MaxAge {
 				m := say(phrase.P(sayArtifactStale, label, a.Artifact, age, a.MaxAge, a.Why))
-				add("workload", 3, false, m)
-				promote(3, m)
+				promote(add("workload", "workload.artifact", subject, 3, false, m))
 			} else if age < 0 {
 				// a.ModTime 是那台機器上的檔案 mtime，f.Now 是 Hub；
 				// humanDur 只講長度，方向必須在這裡決定。
-				add("workload", 1, true, say(phrase.P(sayArtifactAhead, label, a.Artifact, age)))
+				add("workload", "workload.artifact-ahead", subject, 1, true, say(phrase.P(sayArtifactAhead, label, a.Artifact, age)))
 			} else {
-				add("workload", 1, true, say(phrase.P(sayArtifactFresh, label, a.Artifact, age)))
+				add("workload", "workload.artifact-fresh", subject, 1, true, say(phrase.P(sayArtifactFresh, label, a.Artifact, age)))
 			}
 		}
 		if a.Events != nil {
-			judgeEvents(label, a, add, promote)
+			judgeEvents(label, subject, a, add, promote)
 		}
 	}
 	return out
@@ -644,15 +640,15 @@ func evaluateWorkload(f Facts) workloadEvaluation {
 // 是幾天前的舊資料，講它沒有意義。
 func Derive(f Facts) Judgement {
 	var found []Finding
-	add := func(kind string, sev int, advisory bool, message string) {
+	add := func(kind, code, subject string, sev int, advisory bool, message string) {
 		found = append(found, Finding{
-			Kind: kind, Severity: sev, Advisory: advisory, Message: message,
+			Kind: kind, Code: code, Subject: subject, Severity: sev, Advisory: advisory, Message: message,
 		})
 	}
 
 	// --- 0. 退場與衝突：這兩個蓋過一切
 	if f.Conflict {
-		add("agent", 3, false, say(phrase.P(sayIdentityShared)))
+		add("agent", "identity.conflict", "", 3, false, say(phrase.P(sayIdentityShared)))
 		return Judgement{State: IdentityConflict,
 			Reason:   say(phrase.P(sayIdentityConflict)),
 			Findings: found}
@@ -660,7 +656,7 @@ func Derive(f Facts) Judgement {
 
 	// --- 1. 從來沒報到過 = NeverReported。名冊是分母。
 	if !f.EverCheckedIn {
-		add("reachability", 3, false, say(phrase.P(sayNeverCheckedIn)))
+		add("reachability", "reachability.never-reported", "", 3, false, say(phrase.P(sayNeverCheckedIn)))
 		return Judgement{State: NeverReported,
 			Reason:   say(phrase.P(sayNeverReported)),
 			Findings: found}
@@ -675,10 +671,10 @@ func Derive(f Facts) Judgement {
 		// 否則人會跑去查一台其實好好的機器。
 		if f.LingerEnabled != nil && !*f.LingerEnabled {
 			parts = append(parts, phrase.P(sayUnreachableLinger))
-			add("config", 2, true, say(phrase.P(sayLingerOff)))
+			add("config", "config.linger-off", "", 2, true, say(phrase.P(sayLingerOff)))
 		}
 		reason := say(parts...)
-		add("reachability", 3, false, reason)
+		add("reachability", "reachability.unreachable", "", 3, false, reason)
 		return Judgement{State: Unreachable, Reason: reason, Findings: found}
 	}
 
@@ -703,14 +699,14 @@ func Derive(f Facts) Judgement {
 			// ⚠ 重啟很多次，但 systemd 一次都沒有「替它重新拉起來」——
 			// 那是有人在按 restart，不是它自己在死。
 			// 把部署講成 crash-loop，第二次部署之後就沒有人會再看這條告警了。
-			add("agent", 1, true, say(phrase.P(sayAgentRestartsManual, f.AgentRestarts1h)))
+			add("agent", "agent.restart-loop", "", 1, true, say(phrase.P(sayAgentRestartsManual, f.AgentRestarts1h)))
 		default:
 			parts := []phrase.Part{phrase.P(sayAgentCrashLoop, f.AgentRestarts1h)}
 			if f.AgentUnitSeen {
 				parts = append(parts, phrase.P(sayAgentSystemdRestart, f.AgentNRestarts))
 			}
 			m := say(parts...)
-			add("agent", 4, false, m)
+			add("agent", "agent.restart-loop", "", 4, false, m)
 			promote(4, m)
 		}
 	}
@@ -718,18 +714,18 @@ func Derive(f Facts) Judgement {
 	// 3a'. 機器本身一直在重開（跟上面那條是兩件事）。
 	if f.BootIDChanges1h >= CrashLoopBootIDs {
 		m := say(phrase.P(sayMachineReboots, f.BootIDChanges1h))
-		add("machine", 3, false, m)
+		add("machine", "machine.reboot-loop", "", 3, false, m)
 		promote(3, m)
 	}
 
 	// 3b. 觀測過期：心跳在但完整觀測沒進來
 	if isObservationStale(f) {
 		m := say(phrase.P(sayObservationStale, f.Now.Sub(f.LastObservation)))
-		add("agent", 2, false, m)
+		add("agent", "agent.observation-stale", "", 2, false, m)
 		promote(2, m)
 	} else if !f.HasObservation {
 		m := say(phrase.P(sayObservationMissing))
-		add("agent", 2, false, m)
+		add("agent", "agent.observation-stale", "", 2, false, m)
 		promote(2, m)
 	}
 
@@ -739,15 +735,15 @@ func Derive(f Facts) Judgement {
 		switch {
 		case f.DiskFreeBytes < DiskLowBytes:
 			m := say(phrase.P(sayDiskLow, humanBytes(f.DiskFreeBytes), usedPct))
-			add("disk", 3, false, m)
+			add("disk", "disk.space", "", 3, false, m)
 			promote(3, m)
 		case usedPct >= DiskCritPct:
 			m := say(phrase.P(sayDiskCritical, usedPct, humanBytes(f.DiskFreeBytes)))
-			add("disk", 3, false, m)
+			add("disk", "disk.space", "", 3, false, m)
 			promote(3, m)
 		case usedPct >= DiskWarnPct:
 			m := say(phrase.P(sayDiskWarning, usedPct))
-			add("disk", 2, false, m)
+			add("disk", "disk.space", "", 2, false, m)
 			promote(2, m)
 		}
 	}
@@ -776,7 +772,7 @@ func Derive(f Facts) Judgement {
 			if overdue < 0 {
 				// c.Status 是 agent 用自己的鐘判的，*c.ExpiresAt 來自憑證檔案，f.Now 是 Hub。
 				// humanDur 只講長度，方向必須在這裡決定。
-				add("credential", 2, true, say(phrase.P(sayCredentialExpiryAhead, c.Provider, overdue)))
+				add("credential", "credential.expiry-ahead", c.Provider, 2, true, say(phrase.P(sayCredentialExpiryAhead, c.Provider, overdue)))
 				continue
 			}
 			if inGrace {
@@ -787,7 +783,7 @@ func Derive(f Facts) Judgement {
 				if c.WatchedFor > 0 {
 					parts = append(parts, phrase.P(sayCredentialGraceWatched, c.WatchedFor, c.RefreshesSeen))
 				}
-				add("credential", 2, true, say(parts...))
+				add("credential", "credential.grace", c.Provider, 2, true, say(parts...))
 				continue
 			}
 			parts := []phrase.Part{phrase.P(sayCredentialExpired, c.Provider)}
@@ -820,21 +816,21 @@ func Derive(f Facts) Judgement {
 				parts = append(parts, phrase.P(sayCredentialSignInAgain))
 			}
 			m := say(parts...)
-			add("credential", 3, false, m)
+			add("credential", "credential.health", c.Provider, 3, false, m)
 			promote(3, m)
 		case "expires_soon":
 			m := say(phrase.P(sayCredentialExpiresSoon, c.Provider))
 			if c.ExpiresAt != nil {
 				m = say(phrase.P(sayCredentialExpiresIn, c.Provider, c.ExpiresAt.Sub(f.Now)))
 			}
-			add("credential", 2, false, m)
+			add("credential", "credential.health", c.Provider, 2, false, m)
 			promote(2, m)
 		case "failed":
 			m := say(phrase.P(sayCredentialFailed, c.Provider))
 			if c.Source == "agy" || c.Source == "claude-automation" {
 				m = say(phrase.P(sayCredentialInvalid, c.Provider, c.Note))
 			}
-			add("credential", 3, false, m)
+			add("credential", "credential.health", c.Provider, 3, false, m)
 			promote(3, m)
 		case "unknown":
 			// ⚠ unknown 不升級成 Degraded，但它一定要看得見。
@@ -845,12 +841,12 @@ func Derive(f Facts) Judgement {
 				if c.Note != "" {
 					m = say(phrase.P(sayCredentialUnparseable, c.Provider, c.Note))
 				}
-				add("credential", 3, false, m)
+				add("credential", "credential.health", c.Provider, 3, false, m)
 				promote(3, m)
 			case c.Note == "":
-				add("credential", 2, true, say(phrase.P(sayCredentialNoExpiry, c.Provider)))
+				add("credential", "credential.no-expiry", c.Provider, 2, true, say(phrase.P(sayCredentialNoExpiry, c.Provider)))
 			default:
-				add("credential", 2, true, say(phrase.P(sayCredentialUnknown, c.Provider, c.Note)))
+				add("credential", "credential.unknown", c.Provider, 2, true, say(phrase.P(sayCredentialUnknown, c.Provider, c.Note)))
 			}
 		case "absent", "configured":
 			// configured includes refreshable OAuth credentials whose access token
@@ -859,20 +855,20 @@ func Derive(f Facts) Judgement {
 			// ⚠ Advisory 分的是有沒有影響主狀態，不是是不是已知限制。
 			// 這兩格不 promote，所以必須是 advisory；它們跟 unknown 靠句子與下一步
 			// 分開（「把這台的 agent 升到跟 Hub 同版」vs「讀不到過期時間」），不靠這個 bit。
-			add("credential", 2, true, say(phrase.P(sayCredentialUnreported, c.Provider)))
+			add("credential", "credential.unreported", c.Provider, 2, true, say(phrase.P(sayCredentialUnreported, c.Provider)))
 		default:
-			add("credential", 2, true, say(phrase.P(sayCredentialUnrecognized, c.Provider, c.Status)))
+			add("credential", "credential.unrecognized", c.Provider, 2, true, say(phrase.P(sayCredentialUnrecognized, c.Provider, c.Status)))
 		}
 	}
 
 	// 3f. 時鐘
 	if f.ClockSkew > ClockSkewTolerance || f.ClockSkew < -ClockSkewTolerance {
-		add("clock", 2, true, say(phrase.P(sayClockSkew, abs(f.ClockSkew))))
+		add("clock", "clock.skew", "", 2, true, say(phrase.P(sayClockSkew, abs(f.ClockSkew))))
 	}
 
 	if f.RecentOOMKills > 0 {
 		m := say(phrase.P(sayOOMKills))
-		add("memory", 2, false, m)
+		add("memory", "memory.oom", "", 2, false, m)
 		promote(2, m)
 	}
 	if degraded {
@@ -925,7 +921,7 @@ func abs(d time.Duration) time.Duration {
 // 而 clawctl 整台引擎本來建立在**變化偵測**上，一個穩定地失敗的東西
 // 在變化偵測裡是靜止的（實測 sampleagent2 八天每小時 48/48/49/49/48/48/49，完全平的）。
 // 所以這一段刻意不看「比上次多了幾次」，只看「現在有沒有」。
-func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, string), promote func(int, string)) {
+func judgeEvents(label, subject string, a ArtifactFact, add func(string, string, string, int, bool, string) Finding, promote func(Finding)) {
 	e := a.Events
 	switch {
 	case !a.Checked || !e.Measured:
@@ -936,8 +932,7 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 		// 但它一定要改變狀態 —— 一條讀不到的規則等於沒有在監控，
 		// 而那絕不能長得跟「監控過了，沒事」一樣。
 		m := say(phrase.P(sayEventsUnreadable, label, a.Artifact, e.Err))
-		add("workload", 2, false, m)
-		promote(2, m)
+		promote(add("workload", "workload.events", subject, 2, false, m))
 		return
 	}
 
@@ -959,8 +954,7 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 			parts = append(parts, p)
 		}
 		m := say(phrase.P(sayEventsReported, label, e.Window, strings.Join(parts, ", "), a.Why))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.events", subject, 3, false, m))
 	} else {
 		// ⚠ 措辭：「沒有回報」不是「沒有問題」。我們知道的只是那支驗證程式
 		// 在這個窗口裡沒有寫出這幾個名字 —— 它有沒有真的檢查過，
@@ -969,7 +963,7 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 		for _, d := range e.Declared {
 			names = append(names, d.Type)
 		}
-		add("workload", 1, true, say(phrase.P(sayEventsQuiet, label, e.Window, strings.Join(names, ", "))))
+		add("workload", "workload.events-quiet", subject, 1, true, say(phrase.P(sayEventsQuiet, label, e.Window, strings.Join(names, ", "))))
 	}
 
 	// ⚠⚠ 沒宣告過的事件名一定要看得見。一種新長出來的失敗事件，
@@ -984,11 +978,11 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 		if e.UndeclaredTotal > len(e.Undeclared) {
 			message = append(message, phrase.P(sayEventsUndeclaredMore, e.UndeclaredTotal-len(e.Undeclared)))
 		}
-		add("workload", 1, true, say(message...))
+		add("workload", "workload.events-undeclared", subject, 1, true, say(message...))
 	}
 	if e.Malformed > 0 {
 		// ⚠ 安靜跳過壞掉的行，會讓一個格式壞掉的事件流長得像一個很安靜的事件流。
-		add("workload", 2, true, say(phrase.P(sayEventsMalformed, label, e.Malformed)))
+		add("workload", "workload.events-malformed", subject, 2, true, say(phrase.P(sayEventsMalformed, label, e.Malformed)))
 	}
 }
 

@@ -94,8 +94,8 @@ func TestWhatIsNeverPrunedSaysSo(t *testing.T) {
 			t.Errorf("%s 的文案給了一個天數：%q", key, category.RetentionSentence)
 		}
 	}
-	if disclosure.Timed != 4 {
-		t.Errorf("會被時間清的類別有 %d 類，pruneJobs 管的是報到、觀測、票證與沉默失敗四張表", disclosure.Timed)
+	if disclosure.Timed != 5 {
+		t.Errorf("got %d timed categories, want five including health history", disclosure.Timed)
 	}
 }
 
@@ -487,6 +487,9 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 			if !knownRetention || !knownRetirement {
 				t.Errorf("%s 這一類帶了一個沒有人逐字讀過的句子種類：保留種類的實際值=%q，期望值=測試表中已逐字讀過的種類", category.Key, category.Retention.Kind)
 			} else {
+				if category.Key == DataCategoryFindings {
+					retentionHead = "Kept for %d days after resolution or the end of a decision."
+				}
 				wantRetention := retentionHead
 				if category.Retention.Kind == DataRetentionTimed {
 					wantRetention = fmt.Sprintf(retentionHead, category.Retention.Days)

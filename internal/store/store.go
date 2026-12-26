@@ -358,6 +358,7 @@ type Detail struct {
 // ---------------------------------------------------------------- Store
 
 type Store struct {
+	findings           findingTracker
 	errorsDB           *sql.DB
 	errorsReader       *sql.DB
 	errorReadSlots     chan struct{}
@@ -539,6 +540,11 @@ func (s *Store) matchingActiveWorkloadPolicy(q workloadPolicyQueryRower) (active
 // schema.sql 全部是 CREATE TABLE IF NOT EXISTS，重複跑是安全的。
 // 5 台機器不跑 PostgreSQL —— 那是另一個要備份、升級、會單獨死的 process。
 func Open(path string) (*Store, error) {
+	return OpenWithClock(path, func() time.Time { return time.Now().UTC() })
+}
+
+// OpenWithClock uses the supplied Hub clock for receipts and decisions.
+func OpenWithClock(path string, clock func() time.Time) (*Store, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("store: create dir: %w", err)
@@ -695,7 +701,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	st := &Store{
-		db: db, rdb: rdb, nowFn: func() time.Time { return time.Now().UTC() },
+		db: db, rdb: rdb, nowFn: clock,
 		changeReadSlots: make(chan struct{}, maxConcurrentChangeReads),
 	}
 	st.errorsDB, err = openErrors(path)

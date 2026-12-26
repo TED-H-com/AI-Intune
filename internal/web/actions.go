@@ -1169,10 +1169,14 @@ var actionNavs = map[string]string{
 	apiReferencePath:         "tenant-api",
 	networkRequirementsPath:  "tenant-network",
 	diagnosticsBack:          "machines-diagnostics",
+	"/attention":             "attention",
 	"/attention/loops":       "loops",
 }
 
 func actionBackText(back string) localizedText {
+	if back == "/attention" {
+		return localized("nav.attention")
+	}
 	switch {
 	case back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?"):
 		return localized("enrollment.back")

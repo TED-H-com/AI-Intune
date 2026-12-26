@@ -1,0 +1,82 @@
+{{define "attention.html"}}{{template "head" .}}
+{{$v := .Attention}}
+<div class="page-heading"><h1>{{.Locale.T "nav.attention"}}</h1></div>
+{{with $v.Preview}}
+<section class="panel">
+  <h2>{{if $v.Request.Reopen}}{{$.Locale.T "attention.reopen"}}{{else if eq $v.Request.Decision "deferred"}}{{$.Locale.T "attention.defer"}}{{else}}{{$.Locale.T "attention.ack"}}{{end}}</h2>
+  <p>{{if .Until}}{{$.Locale.T "attention.effect" (.Until.Format "2006-01-02T15:04:05Z07:00")}}{{else}}{{$.Locale.T "attention.resume"}}{{end}}</p>
+  <p>{{$.Locale.T "attention.reason"}} · {{$v.Request.Reason}}</p>
+  <ul>{{range .Items}}<li>{{.DisplayName}} · {{$.Locale.Text (attentionTarget .)}}</li>{{end}}</ul>
+  <form class="action-form" method="post" action="{{if $v.Request.Reopen}}/attention/reopens{{else}}/attention/decisions{{end}}">
+    {{range .Items}}<input type="hidden" name="item_ids" value="{{.ItemID}}">{{end}}
+    <input type="hidden" name="reason" value="{{$v.Request.Reason}}">
+    {{if .Until}}<input type="hidden" name="until" value="{{.Until.Format "2006-01-02T15:04:05Z07:00"}}">
+    <input type="hidden" name="decision" value="{{$v.Request.Decision}}">{{end}}
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="idempotency_key" value="{{$v.Key}}">
+    <button>{{$.Locale.T "attention.confirm"}}</button><a href="/attention">{{$.Locale.T "attention.cancel"}}</a>
+  </form>
+</section>
+{{else}}
+<div class="row-actions">
+{{if $v.Disk}}<a href="/tenant/disk-alerts">{{.Locale.T "attention.disk_queue"}} ({{$v.Disk}})</a>{{end}}
+{{if $v.Loops}}<a href="/attention/loops">{{.Locale.T "nav.loops"}} ({{$v.Loops}})</a>{{end}}
+{{if $v.Checks}}<a href="/checks">{{.Locale.T "attention.checks"}} ({{$v.Checks}})</a>{{end}}
+{{if $v.Joins}}<a href="/machines/join">{{.Locale.T "attention.joins"}} ({{$v.Joins}})</a>{{end}}
+</div>
+<div class="panel-stack">
+<section class="panel"><h2 id="needs">{{.Locale.T "attention.needs"}}</h2>
+{{if $v.Needs}}
+<div class="table-scroll" role="region" tabindex="0" aria-labelledby="needs">
+<table><thead><tr>
+<th>{{.Locale.T "attention.severity"}}</th><th>{{.Locale.T "attention.what"}}</th>
+<th>{{.Locale.T "attention.first"}}</th><th>{{.Locale.T "attention.changed"}}</th><th>{{.Locale.T "attention.sync"}}</th><th>{{.Locale.T "attention.next"}}</th>
+</tr></thead><tbody>
+{{range $v.Needs}}
+{{if .Group}}<tr><th colspan="6"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></th></tr>{{end}}
+<tr data-item="{{.ItemID}}"><td>{{if $v.Write}}<input form="choose" type="checkbox" name="item_ids" value="{{.ItemID}}" aria-label="{{$.Locale.T "attention.select" .What}}">{{end}}
+{{$.Locale.T (severityLabelID .Severity)}}</td>
+<td>{{$.Locale.Text .What}}</td>
+<td>{{.FirstSeenAt.Format "2006-01-02 15:04 MST"}}</td><td>{{.ChangedAt.Format "2006-01-02 15:04 MST"}}</td>
+<td>{{if .SyncJob}}{{$.Locale.Text .Job}} · {{.SyncJob.CreatedAt.Format "2006-01-02 15:04 MST"}}{{end}}</td>
+<td><div class="row-actions">{{range .Links}}<a href="{{.Href}}">{{$.Locale.T .Label}}</a>{{end}}</div></td></tr>
+{{end}}</tbody></table></div>
+{{if $v.Write}}
+<form class="action-form" id="choose" method="post" action="/attention/decision-preview">
+<label>{{.Locale.T "attention.choice"}} <select name="choice" required>
+<option value="acknowledged:3600">{{.Locale.T "attention.ack"}} · {{.Locale.T "attention.hour"}}</option>
+<option value="acknowledged:28800">{{.Locale.T "attention.ack"}} · {{.Locale.T "attention.hours"}}</option>
+<option value="acknowledged:86400">{{.Locale.T "attention.ack"}} · {{.Locale.T "attention.day"}}</option>
+<option value="acknowledged:259200">{{.Locale.T "attention.ack"}} · {{.Locale.T "attention.days" 3}}</option>
+<option value="acknowledged:604800">{{.Locale.T "attention.ack"}} · {{.Locale.T "attention.days" 7}}</option>
+<option value="deferred:3600">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.hour"}}</option>
+<option value="deferred:28800">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.hours"}}</option>
+<option value="deferred:86400">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.day"}}</option>
+<option value="deferred:259200">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.days" 3}}</option>
+<option value="deferred:604800">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.days" 7}}</option>
+<option value="deferred:1209600">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.days" 14}}</option>
+<option value="deferred:2592000">{{.Locale.T "attention.defer"}} · {{.Locale.T "attention.days" 30}}</option>
+</select></label>
+<label>{{.Locale.T "attention.reason"}} <input name="reason" maxlength="200" required></label><button>{{.Locale.T "attention.review"}}</button></form>
+{{end}}
+{{else}}<p class="empty">{{.Locale.T "attention.empty"}}</p>{{end}}
+{{with $v.More.NeedsAction}}<p data-omitted="{{.}}">{{$.Locale.T "attention.omitted" .}}</p>{{end}}</section>
+<section class="panel"><h2 id="quiet">{{.Locale.T "attention.quiet"}}</h2>
+{{if $v.Quiet}}
+<div class="table-scroll" role="region" tabindex="0" aria-labelledby="quiet"><table>
+<thead><tr><th>{{.Locale.T "attention.device"}}</th><th>{{.Locale.T "attention.what"}}</th><th>{{.Locale.T "attention.decision"}}</th><th>{{.Locale.T "attention.reason"}}</th>{{if $v.Write}}<th>{{.Locale.T "attention.next"}}</th>{{end}}</tr></thead><tbody>
+{{range $v.Quiet}}<tr data-item="{{.ItemID}}"><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{$.Locale.Text .What}}</td>
+<td>{{$.Locale.Text (attentionDecision .Decision)}}</td><td>{{.Decision.Reason}}</td>
+{{if $v.Write}}<td><form class="action-form" method="post" action="/attention/reopen-preview">
+<input type="hidden" name="item_ids" value="{{.ItemID}}"><label>{{$.Locale.T "attention.reason"}} <input required maxlength="200" name="reason"></label><button>{{$.Locale.T "attention.reopen"}}</button></form></td>{{end}}</tr>
+{{end}}</tbody></table></div>
+{{else}}<p class="empty">{{.Locale.T "attention.empty_quiet"}}</p>{{end}}
+{{with $v.More.Quiet}}<p data-omitted="{{.}}">{{$.Locale.T "attention.omitted" .}}</p>{{end}}</section>
+<section class="panel"><h2 id="resolved">{{.Locale.T "attention.done"}}</h2>
+{{if $v.Resolved}}<div class="table-scroll" role="region" tabindex="0" aria-labelledby="resolved"><table>
+<thead><tr><th>{{.Locale.T "attention.what"}}</th><th>{{.Locale.T "attention.device"}}</th><th>{{.Locale.T "attention.first"}}</th><th>{{.Locale.T "attention.when"}}</th></tr></thead><tbody>
+{{range $v.Resolved}}<tr data-item="{{.ItemID}}"><td>{{$.Locale.Text .What}}</td><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{.FirstSeenAt.Format "2006-01-02 15:04 MST"}}</td><td>{{.ResolvedAt.Format "2006-01-02 15:04 MST"}} · {{if eq .Resolution "retired"}}{{$.Locale.T "attention.retired"}}{{else}}{{$.Locale.T "attention.cleared"}}{{end}}</td></tr>{{end}}
+</tbody></table></div>{{else}}<p class="empty">{{.Locale.T "attention.empty_done"}}</p>{{end}}
+{{with $v.More.Resolved}}<p data-omitted="{{.}}">{{$.Locale.T "attention.omitted" .}}</p>{{end}}</section>
+</div>
+{{end}}{{template "foot" .}}{{end}}

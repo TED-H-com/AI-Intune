@@ -1,0 +1,168 @@
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+)
+
+func findingsHub(t *testing.T) jobsFixture {
+	t.Helper()
+	f := newJobsFixture(t, "sample-host-1")
+	(&hub{store: f.store}).operatorRoutes(f.mux)
+	for _, name := range []string{"sample-host-2", "sample-host-3"} {
+		if _, _, err := f.store.CreateEnrollTokenFor(name, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := f.store.Now()
+	for _, at := range []time.Time{now.Add(-5 * time.Minute), now} {
+		if err := f.store.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+func TestFindingsAPI(t *testing.T) {
+	f := findingsHub(t)
+	const path = "/v1/operator/findings"
+	type response struct {
+		Items []struct {
+			store.FindingItem
+			ActionKinds []string `json:"action_kinds"`
+		} `json:"items"`
+		NextCursor string              `json:"next_cursor"`
+		Counts     store.FindingCounts `json:"counts"`
+	}
+	get := func(query string, operate bool) response {
+		t.Helper()
+		rec := machineActionsRequest(t, f, path+query, operate, false)
+		if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("list status %d, cache %q", rec.Code, rec.Header().Get("Cache-Control"))
+		}
+		var page response
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	query := "?limit=1&status=needs-action"
+	cursor := ""
+	for want := int64(3); want > 0; want-- {
+		p := get(query+cursor, false)
+		if p.Counts.NeedsAction != 3 || len(p.Items) != 1 || p.Items[0].ItemID != want || len(p.Items[0].ActionKinds) != 0 || (want == 1) != (p.NextCursor == "") {
+			t.Fatalf("page %+v", p)
+		}
+		cursor = "&cursor=" + url.QueryEscape(p.NextCursor)
+	}
+	p := get("?machine="+f.machine.id+"&code=reachability.never-reported", true)
+	if len(p.Items) != 1 || p.Counts.NeedsAction != 3 || len(p.Items[0].ActionKinds) != 0 || p.Items[0].Message == "" {
+		t.Fatalf("machine page: %+v", p)
+	}
+	if len(get("?code=disk.space", false).Items) != 0 {
+		t.Fatal("code filter ignored")
+	}
+	for _, q := range []string{"?status=bad", "?cursor=bad", "?limit=0", "?limit=101", "?code=a&code=b", "?other=a"} {
+		rec := operatorRequest(t, f.mux, "GET", path+q, "", "")
+		if rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("bad query %s: %d", q, rec.Code)
+		}
+	}
+	for _, suffix := range []string{"/decision-preview", "/decisions", "/reopen-preview", "/reopens"} {
+		policy := operatorRoutePolicies["POST "+path+suffix]
+		if policy.Permission != operatorauth.Admin || policy.ServiceTokenEligible != serviceIneligible || policy.SecurityProfile != operatorSecurityLocked {
+			t.Errorf("policy %s: %+v", suffix, policy)
+		}
+	}
+	post := func(route, key string, r store.FindingRequest, want int) store.FindingReceipt {
+		t.Helper()
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := operatorRequest(t, f.mux, "POST", path+route, key, string(raw))
+		if rec.Code != want || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s status %d want %d", route, rec.Code, want)
+		}
+		var receipt store.FindingReceipt
+		if want == 200 {
+			if err := json.Unmarshal(rec.Body.Bytes(), &receipt); err != nil {
+				t.Fatal(err)
+			}
+			if receipt.Replayed != (rec.Header().Get("Idempotency-Replayed") == "true") {
+				t.Fatal("replay header")
+			}
+		}
+		return receipt
+	}
+	until := f.store.Now().Add(3 * time.Hour)
+	req := store.FindingRequest{ItemIDs: []int64{1, 2}, Decision: "deferred", Reason: "review", Until: &until}
+	post("/decisions", "key", req, 428)
+	req.PreviewDigest = post("/decision-preview", "", req, 200).PreviewDigest
+	post("/decisions", "", req, 400)
+	post("/decisions", "key", req, 200)
+	if !post("/decisions", "key", req, 200).Replayed {
+		t.Fatal("no replay")
+	}
+	post("/decisions", "another", req, 412)
+	p = get("?status=quiet", false)
+	if p.Counts.Quiet != 2 || p.Counts.NeedsAction != 1 || len(p.Items) != 2 || p.Items[0].Decision == nil || p.Items[0].Decision.Actor != "tailscale-user:42" {
+		t.Fatalf("quiet: %+v", p)
+	}
+	reopen := store.FindingRequest{ItemIDs: req.ItemIDs, Reason: "verify"}
+	reopen.PreviewDigest = post("/reopen-preview", "", reopen, 200).PreviewDigest
+	post("/reopens", "again", reopen, 200)
+	if p := get("?status=needs-action", false); p.Counts.NeedsAction != 3 || p.Items[1].LastDecision == nil || p.Items[1].LastDecision.EndReason != "reopened" {
+		t.Fatalf("reopened items: %+v", p)
+	}
+	expired := f.store.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	if _, err := f.store.DB().Exec("UPDATE finding_decisions SET ended_at=NULL,end_reason=NULL,decided_at=?,until=? WHERE decision_id=1", expired.Add(-time.Minute).Format(time.RFC3339), expired.Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	checkExpiry := func() {
+		for _, item := range get("", false).Items {
+			if d := item.LastDecision; d != nil && d.DecisionID == 1 {
+				if d.EndReason != "expired" || d.EndedAt == nil || !d.EndedAt.Equal(expired) {
+					t.Error("expiry changed")
+				}
+				return
+			}
+		}
+		t.Fatal("missing expiry")
+	}
+	checkExpiry()
+	if err := f.store.ReconcileFleet(f.store.Now()); err != nil {
+		t.Fatal(err)
+	}
+	checkExpiry()
+}
+
+func TestFindingsRequestFields(t *testing.T) {
+	f := findingsHub(t)
+	until := f.store.Now().Add(2 * time.Hour)
+	r := store.FindingRequest{ItemIDs: []int64{1}, Decision: "acknowledged", Until: &until, Reason: "review"}
+	preview, err := f.store.PreviewFindings(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PreviewDigest = preview.PreviewDigest
+	if _, err := f.store.ApplyFindings(r, "review", store.AuditEntry{AuthSubject: "operator"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ route, body string }{
+		{"reopen-preview", `{"item_ids":[1],"reason":"verify","decision":""}`},
+		{"reopen-preview", `{"item_ids":[1],"reason":"verify","preview_digest":""}`},
+		{"decision-preview", `{"item_ids":[1],"reason":"review","decision":"deferred","until":"invalid-date-input"}`},
+	} {
+		rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+tc.route, "", tc.body)
+		if rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), "invalid-date-input") {
+			t.Errorf("%s got status %d, want a non-cacheable rejection without echoing input", tc.route, rec.Code)
+		}
+	}
+}

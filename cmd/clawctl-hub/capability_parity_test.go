@@ -66,6 +66,8 @@ const (
 )
 
 var (
+	parityFindingAck     = []string{"findings", "acknowledge", "--item", "1", "--until", "24h", "--reason", "review", "--confirm"}
+	parityFindingReopen  = []string{"findings", "reopen", "--item", "1", "--reason", "verify", "--confirm"}
 	parityPublishNode    = []string{"catalog", "package", "add", "--artifact", "{node}", "--confirm", "node-runtime@24.21.0", "--reason", "parity"}
 	parityPublishProfile = []string{"catalog", "profile", "publish", "--profile", "parity@1", "--package", "node-runtime@24.21.0",
 		"--confirm", "parity@1", "--reason", "parity"}
@@ -155,6 +157,13 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/jobs-summary":          {gap: gapSupervision},
 	"GET /v1/operator/approvals-summary":     {gap: gapSupervision},
 	"GET /v1/operator/hub-status":            {gap: gapSupervision},
+
+	"GET /v1/operator/findings":                   {console: []string{"GET /attention"}, cli: []string{"findings", "list"}},
+	"POST /v1/operator/findings/decision-preview": {console: []string{"POST /attention/decision-preview"}, cli: parityFindingAck},
+	"POST /v1/operator/findings/decisions":        {console: []string{"POST /attention/decisions"}, cli: parityFindingAck},
+	"POST /v1/operator/findings/reopen-preview":   {console: []string{"POST /attention/reopen-preview"}, setup: [][]string{parityFindingAck}, cli: parityFindingReopen},
+	"POST /v1/operator/findings/reopens":          {console: []string{"POST /attention/reopens"}, setup: [][]string{parityFindingAck}, cli: parityFindingReopen},
+
 	"GET /v1/operator/loops": {console: []string{"GET /attention/loops"},
 		gap: "no clawctl-hub command lists loop episodes yet; automation uses clawctl-operator"},
 
@@ -431,6 +440,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		second = argv[1]
 	}
 	switch argv[0] {
+	case "findings":
+		return runFindingsCommand, argv[1:], nil
 	case "machine":
 		return runMachineCommand, argv[1:], nil
 	case "machines":
@@ -547,6 +558,13 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 		Identity: model.Identity{Hostname: "cnode-operator", OS: "Ubuntu 24.04.5 LTS", Kernel: "linux", Arch: "amd64", UnixUser: "example-user"},
 	}, jobsTestNow); err != nil {
 		t.Fatal(err)
+	}
+	if len(row.cli) > 0 && row.cli[0] == "findings" {
+		for _, at := range []time.Time{jobsTestNow.Add(time.Hour), jobsTestNow.Add(65 * time.Minute)} {
+			if err := f.store.ReconcileFleet(at); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	lines := append(append([][]string(nil), row.setup...), row.cli)
 	all := strings.Join(slices.Concat(lines...), " ")

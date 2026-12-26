@@ -301,6 +301,7 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
 	mux.HandleFunc("GET "+networkRequirementsPath, s.networkRequirements)
 	patterns = append(patterns, "GET "+apiReferencePath, "GET "+networkRequirementsPath)
+	patterns = append(patterns, s.attentionRoutes(mux)...)
 	mux.HandleFunc("GET "+dailyReportPath, s.dailyReportPage)
 	patterns = append(patterns, "GET "+dailyReportPath)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
@@ -436,6 +437,9 @@ type page struct {
 	DiskReport            *diskReportView
 	DiskGrowth            []store.DiskGrowth
 	DiskBanner            *store.DiskAlertBannerCounts
+	Attention             *attentionPage
+	NeedsAction           int
+	ItemDecisions         map[string]store.FindingDecision
 	Loops                 *loopsPage
 	Certificates          *certificatesPage
 	DiskAlerts            *diskAlertsPage
@@ -1005,7 +1009,8 @@ func (s *Server) retentionNote(machineID string) retentionNote {
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().UTC()
+	w.Header().Set("Cache-Control", "no-store")
+	now := s.store.Now().UTC()
 	machineRequest := operator.MachineListRequest{}
 	var err error
 	if r.URL.Path == "/machines" {
@@ -1063,7 +1068,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		title = localized("dashboard.devices.heading")
 		machineIndex = true
 	}
+	needs := 0
+	if !machineIndex {
+		needs, _, err = s.store.OpenFindingSummary(now, "")
+		if err != nil {
+			s.fail(w, r, "Read finding count", err)
+			return
+		}
+	}
 	s.render(w, r, "dashboard.html", page{
+		NeedsAction:             needs,
 		TitleText:               title,
 		Nav:                     nav,
 		Now:                     now.Local().Format("2006-01-02 15:04"),
@@ -1277,7 +1291,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := time.Now().UTC()
+	now := s.store.Now().UTC()
 	machine, err := s.operator.MachineDetail(r.PathValue("id"), now)
 	if err != nil {
 		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
@@ -1468,7 +1482,13 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read host readiness", err)
 		return
 	}
+	_, decisions, err := s.store.OpenFindingSummary(now, machine.Item.MachineID)
+	if err != nil {
+		s.fail(w, r, "Read decisions", err)
+		return
+	}
 	s.render(w, r, "machine.html", page{
+		ItemDecisions:   decisions,
 		MachineChecks:   checks,
 		ExecutionPolicy: &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
 		DiskSetup:       diskSetup,

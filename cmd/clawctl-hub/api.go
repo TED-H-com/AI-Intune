@@ -209,7 +209,7 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	}
 	// ⚠ received_at 由 Hub 決定，不接受 Agent 給的時間。
 	// 生死判斷一律用這個 —— 機器時鐘快兩天不能讓它看起來永遠新鮮。
-	received := time.Now().UTC()
+	received := h.store.Now().UTC()
 
 	if err := h.store.RecordCheckin(machineID, c, received); err != nil {
 		h.writeStoreError(w, "record check-in", machineID, err)
@@ -332,7 +332,7 @@ func (h *hub) handleObservations(w http.ResponseWriter, r *http.Request, machine
 			"this Hub accepts only schema_version=1; upgrade the agent")
 		return
 	}
-	if err := h.store.RecordObservation(machineID, b, time.Now().UTC()); err != nil {
+	if err := h.store.RecordObservation(machineID, b, h.store.Now().UTC()); err != nil {
 		if errors.Is(err, model.ErrInvalidOOM) {
 			writeErr(w, 400, "BAD_REQUEST", "invalid OOM evidence")
 			return

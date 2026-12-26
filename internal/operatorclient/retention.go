@@ -238,7 +238,7 @@ func canonicalRetentionResponseTime(value time.Time) bool {
 func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 	policy store.OperatorRetentionPolicy, total, kept int64,
 ) error {
-	if counts == nil || len(counts) != 13 || total < 0 || kept < 0 {
+	if counts == nil || len(counts) != 15 || total < 0 || kept < 0 {
 		return errors.New("operator client: retention counts are incomplete")
 	}
 	want := []struct {
@@ -250,6 +250,8 @@ func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 		{"ticket_occupancy_observation", policy.OccupancySeconds},
 		{"canary_silent_failures", policy.ObservationsSeconds},
 		{"notifications", policy.ObservationsSeconds},
+		{"finding_items", 90 * 86400},
+		{"finding_decisions", 90 * 86400},
 	}
 	for _, name := range []string{"usage_daily", "usage_window", "usage_sessions", "usage_jobs", "usage_accounts", "usage_upload_receipts", "usage_recommendations", "ops_approvals"} {
 		want = append(want, struct {

@@ -239,6 +239,9 @@ func main() {
 		case "machines":
 			cmdMachines(os.Args[2:])
 			return
+		case "findings":
+			exitUnlessHelp(runFindingsCommand(context.Background(), os.Args[2:], os.Stdout, os.Stderr))
+			return
 		case "audit":
 			cmdAudit(os.Args[2:])
 			return
@@ -476,6 +479,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
 	{"report", "show the daily report and fleet reports"},
+	{"findings", "list, acknowledge, defer or reopen health findings"},
 	{"audit", "list audit records"},
 	{"tickets", "show AI provider runs for recent days"},
 	{"data", "list the data this Hub keeps for each machine"},
@@ -1313,6 +1317,10 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	quiet, err := h.store.QuietDevices(now, ov.Machines)
+	if err != nil {
+		return "", err
+	}
 	in := report.Input{
 		Now:            now,
 		Since:          since,
@@ -1346,7 +1354,9 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		if !m.InDenominator() {
 			continue
 		}
+		_, fold := quiet[m.MachineID]
 		rm := report.Machine{
+			Quiet:         fold,
 			ID:            m.MachineID,
 			DisplayName:   m.DisplayName,
 			UnreachableAt: outages[m.MachineID],

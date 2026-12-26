@@ -147,6 +147,7 @@ const (
 	RetentionObservations RetentionClass = "observations"
 	RetentionCheckins     RetentionClass = "checkins"
 	RetentionOccupancy    RetentionClass = "occupancy"
+	RetentionFindings     RetentionClass = "findings"
 )
 
 func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
@@ -155,6 +156,8 @@ func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 		return p.Observations
 	case RetentionCheckins:
 		return p.Checkins
+	case RetentionFindings:
+		return 90 * 24 * time.Hour
 	case RetentionOccupancy:
 		return p.Occupancy
 	default:
@@ -181,7 +184,7 @@ func RetentionClassOf(table string) (RetentionClass, bool) {
 // RetentionHorizon 是一個類別在這份政策下的保留長度。
 func RetentionHorizon(class RetentionClass, policy RetentionPolicy) (time.Duration, bool) {
 	switch class {
-	case RetentionObservations, RetentionCheckins, RetentionOccupancy:
+	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings:
 		return class.horizon(policy), true
 	default:
 		return 0, false
@@ -242,6 +245,10 @@ var pruneJobs = []pruneJob{{
     WHERE n2.kind = notifications.kind AND n2.delivered = 1
   )
 )`,
+}, {
+	table: "finding_items", cutCol: "resolved_at", protectExpr: "resolved_at IS NOT NULL", class: RetentionFindings,
+}, {
+	table: "finding_decisions", cutCol: "ended_at", protectExpr: "ended_at IS NOT NULL", class: RetentionFindings,
 }}
 
 // where 生出「該刪的」與「過界但留下來的」兩條 WHERE。

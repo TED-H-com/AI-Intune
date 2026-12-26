@@ -35,6 +35,7 @@ const (
 // added. TestEveryDeclaredAuditActionIsReadable keeps the two in step.
 var allAuditActions = [...]AuditAction{
 	AuditConnect, AuditMachineExecutionPolicyPreview, AuditMachineExecutionPolicyApply, AuditSigninStart, AuditSigninCodeSubmitted, AuditSigninCancel, AuditSigninResult, AuditSigninNotifications, AuditLoopPolicy, AuditLoopAcknowledge, AuditLoopResolve, AuditFleetReadinessProfile, AuditHostReadinessConfig, AuditFleetHostProfile, AuditChannelManage, AuditChannelTest, AuditChatAllowlist, AuditSecretTest,
+	AuditFindingAcknowledge, AuditFindingDefer, AuditFindingReopen,
 	AuditRetire,
 	AuditUnretire,
 	AuditEnrollToken,

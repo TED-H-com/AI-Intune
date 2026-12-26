@@ -444,6 +444,7 @@ func (s *Store) AppendDBMetrics(b *strings.Builder) {
 	fmt.Fprintf(b, "# HELP clawctl_db_busy_total SQLite busy, locked, and writer-queue timeout errors observed by the hub.\n")
 	fmt.Fprintf(b, "# TYPE clawctl_db_busy_total counter\n")
 	fmt.Fprintf(b, "clawctl_db_busy_total %d\n", s.gate.stats.busy.Load())
+	fmt.Fprintf(b, "# HELP clawctl_finding_tracker_failures_total Failed finding tracker runs.\n# TYPE clawctl_finding_tracker_failures_total counter\nclawctl_finding_tracker_failures_total %d\n", s.findings.failures.Load())
 
 	s.gate.stats.mu.Lock()
 	wait := copyHists(s.gate.stats.wait)

@@ -472,10 +472,11 @@ type MachineDetailResult struct {
 // path-redact, or secret-scan Message; known dedicated secret fields are kept
 // out of the DTO structurally.
 type MachineFinding struct {
-	Kind     string       `json:"kind"`
-	Severity int          `json:"severity"`
-	Advisory bool         `json:"advisory"`
-	Message  EvidenceText `json:"message"`
+	FindingKey string       `json:"-"`
+	Kind       string       `json:"kind"`
+	Severity   int          `json:"severity"`
+	Advisory   bool         `json:"advisory"`
+	Message    EvidenceText `json:"message"`
 }
 
 func (s *Service) ListMachines(asOf time.Time) (MachineListResult, error) {
@@ -698,7 +699,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 			continue
 		}
 		result.Judgement.Findings.Items = append(result.Judgement.Findings.Items, MachineFinding{
-			Kind: finding.Kind, Severity: finding.Severity, Advisory: finding.Advisory,
+			FindingKey: finding.Key(), Kind: finding.Kind, Severity: finding.Severity, Advisory: finding.Advisory,
 			Message: projectMachineDetailText(machineDetailFindingMessage, finding.Message),
 		})
 	}

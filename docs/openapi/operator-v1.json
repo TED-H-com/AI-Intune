@@ -3694,6 +3694,314 @@
         ],
         "type": "object"
       },
+      "FindingCounts": {
+        "properties": {
+          "needs-action": {
+            "type": "integer"
+          },
+          "quiet": {
+            "type": "integer"
+          },
+          "resolved": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "needs-action",
+          "quiet",
+          "resolved"
+        ],
+        "type": "object"
+      },
+      "FindingDecision": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "decision_id": {
+            "type": "integer"
+          },
+          "end_reason": {
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "severity_at_decision": {
+            "type": "integer"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "decision",
+          "reason",
+          "actor",
+          "decided_at",
+          "until",
+          "severity_at_decision"
+        ],
+        "type": "object"
+      },
+      "FindingItem": {
+        "properties": {
+          "action_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "changed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "device_state": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "evidence_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "item_id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "last_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "sync_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingSyncJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "machine_id",
+          "display_name",
+          "kind",
+          "code",
+          "subject",
+          "severity",
+          "status",
+          "device_state",
+          "first_seen_at",
+          "changed_at",
+          "action_kinds"
+        ],
+        "type": "object"
+      },
+      "FindingPage": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/FindingCounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FindingItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "FindingReceipt": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "applied_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FindingTarget"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "items",
+          "preview_digest",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "FindingSyncJob": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "FindingTarget": {
+        "properties": {
+          "active_until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "finding_key": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "integer"
+          },
+          "last_decision_id": {
+            "type": "integer"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "machine_id",
+          "display_name",
+          "finding_key",
+          "severity",
+          "changed_at"
+        ],
+        "type": "object"
+      },
       "FleetAgentRun": {
         "properties": {
           "checkins": {
@@ -19560,6 +19868,450 @@
         "x-clawctl-service-token": "allowed"
       }
     },
+    "/v1/operator/findings": {
+      "get": {
+        "description": "Returns open items and items resolved within 14 days, newest item first. Counts cover the whole fleet. A decision leaves the device verdict unchanged and ends at its deadline or when the finding worsens.",
+        "operationId": "listTrackedHealthFindings",
+        "parameters": [
+          {
+            "description": "Item status.",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "needs-action",
+                "quiet",
+                "resolved"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Device ID or display name.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Finding code.",
+            "in": "query",
+            "name": "code",
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Largest number of items to return.",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPage"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List tracked health findings",
+        "tags": [
+          "findings"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/findings/decision-preview": {
+      "post": {
+        "operationId": "previewAcknowledgingOrDeferringFindings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "if": {
+                  "properties": {
+                    "decision": {
+                      "const": "acknowledged"
+                    }
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "until"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "for_seconds"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "decision": {
+                    "enum": [
+                      "acknowledged",
+                      "deferred"
+                    ],
+                    "type": "string"
+                  },
+                  "for_seconds": {
+                    "description": "Whole seconds from Hub time. Maximum 604800 for acknowledgement or 2592000 for deferral.",
+                    "maximum": 2592000,
+                    "minimum": 3600,
+                    "type": "integer"
+                  },
+                  "item_ids": {
+                    "description": "IDs of open findings on active devices.",
+                    "items": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "Future Hub deadline within 7 days for acknowledgement or 30 days for deferral. Fractions are truncated to seconds. Apply with the deadline returned by preview.",
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_ids",
+                  "reason",
+                  "decision"
+                ],
+                "then": {
+                  "properties": {
+                    "for_seconds": {
+                      "maximum": 604800
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingReceipt"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview acknowledging or deferring findings",
+        "tags": [
+          "findings"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/findings/decisions": {
+      "post": {
+        "operationId": "acknowledgeOrDeferFindings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "decision": {
+                    "enum": [
+                      "acknowledged",
+                      "deferred"
+                    ],
+                    "type": "string"
+                  },
+                  "item_ids": {
+                    "description": "IDs of open findings on active devices.",
+                    "items": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "preview_digest": {
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "Future Hub deadline within 7 days for acknowledgement or 30 days for deferral. Fractions are truncated to seconds. Apply with the deadline returned by preview.",
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_ids",
+                  "reason",
+                  "decision",
+                  "preview_digest",
+                  "until"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingReceipt"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Acknowledge or defer findings",
+        "tags": [
+          "findings"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/findings/reopen-preview": {
+      "post": {
+        "operationId": "previewReopeningQuietFindings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item_ids": {
+                    "description": "IDs of open findings on active devices.",
+                    "items": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_ids",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingReceipt"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview reopening quiet findings",
+        "tags": [
+          "findings"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/findings/reopens": {
+      "post": {
+        "operationId": "reopenQuietFindings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item_ids": {
+                    "description": "IDs of open findings on active devices.",
+                    "items": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "preview_digest": {
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_ids",
+                  "reason",
+                  "preview_digest"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingReceipt"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Reopen quiet findings",
+        "tags": [
+          "findings"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
     "/v1/operator/fleet-health": {
       "get": {
         "description": "Evidence that stopped arriving, machines where more than one Agent reports, and the newest 200 events of the Hub's own log for the last 24 hours. Each section has its own available flag; a section that could not be read has available false and no items. The first two sections list problems only, so an empty list means none was found, not that the evidence is healthy.",
@@ -26640,6 +27392,9 @@
     },
     {
       "name": "enrollment-tokens"
+    },
+    {
+      "name": "findings"
     },
     {
       "name": "host-profile"

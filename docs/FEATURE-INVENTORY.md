@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 451 production operations
+## Baseline of 461 production operations
 
-This count is by HTTP method and route: 35 non-operator operations and 416 operator
-operations. Of the operator operations, 197 are operator JSON and 219 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=160`, `operate=54` and `admin=202`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 451-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 35 non-operator operations and 426 operator
+operations. Of the operator operations, 202 are operator JSON and 224 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=162`, `operate=54` and `admin=210`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 461-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -108,7 +108,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (416)
+### Operator HTML/BFF and JSON (426)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -553,6 +553,16 @@ domain service is in `internal/operator/`.
 | 449 | `GET /v1/operator/error-records/devices` | JSON | Read | `view` with ingest enabled. Top 200 device and component pairs. `clawctl-hub report errors devices` |
 | 450 | `GET /v1/operator/error-records/limits` | JSON | Read | `view` with ingest enabled. Refusals by device and latest UTC hour. `clawctl-hub report errors limits` |
 | 451 | `GET /v1/operator/error-records/records` | JSON | Read | `view` with ingest enabled. Records for one fingerprint by descending Hub receipt time. `clawctl-hub report errors show --fingerprint FINGERPRINT` |
+| 452 | `GET /v1/operator/findings` | JSON | Read | `view` · List open findings and items resolved in the last 14 days, with fleet counts and available action kinds. |
+| 453 | `POST /v1/operator/findings/decision-preview` | JSON | Yes, preview | `admin` · Preview acknowledgement for 1 hour to 7 days or deferral for 1 hour to 30 days on up to 50 open items. |
+| 454 | `POST /v1/operator/findings/decisions` | JSON | Yes | `admin` · Apply the previewed decisions with an idempotency key. Each item has its own audit entry. |
+| 455 | `POST /v1/operator/findings/reopen-preview` | JSON | Yes, preview | `admin` · Preview ending active decisions on up to 50 open items. |
+| 456 | `POST /v1/operator/findings/reopens` | JSON | Yes | `admin` · End the previewed decisions with an idempotency key. The items need action again. |
+| 457 | `GET /attention` | HTML | Read | `view` · Review findings by device and status. |
+| 458 | `POST /attention/decision-preview` | HTML form | Yes, preview | `admin` · Preview acknowledgement or deferral. |
+| 459 | `POST /attention/decisions` | HTML form | Yes | `admin` · Apply a decision with the preview digest and idempotency key. |
+| 460 | `POST /attention/reopen-preview` | HTML form | Yes, preview | `admin` · Preview reopening an item. |
+| 461 | `POST /attention/reopens` | HTML form | Yes | `admin` · Reopen with the preview digest and idempotency key. |
 
 ## Workload / submenu parity matrix
 

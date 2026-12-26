@@ -147,6 +147,20 @@ clawctl-hub compliance assign --scope channel --scope-id canary \
 
 The same rules in any order are the same rule set and keep the current revision. Check-in age accepts 60s to 168h in whole seconds. Free-disk floors accept 1 to 99 percent. A version rule compares the Agent's reported version with the exact string you published. `--block-jobs-after` accepts 0 to 24h in whole seconds, where 0 blocks as soon as the verdict is noncompliant. Changing it publishes a new revision.
 
+## Review Attention
+
+Open **Troubleshooting + support → Attention** or follow **Needs action** on the dashboard. The count is the number of open items without a current decision. Follow the device name for its evidence. The device page links back to Attention filtered to that device.
+
+A non-advisory health finding opens an item after five continuous minutes. The first-seen time includes those five minutes. A change in severity or disappearance also needs five minutes. While a device is unreachable, has never reported or has an identity conflict, only those three state conditions can open or clear. Other items wait for fresh evidence. Retirement closes the device’s items. The last section lists items cleared or retired in the past 14 days.
+
+1. Review the finding and take the appropriate action on the device. Request **Device sync** and return to Attention to check the latest sync job and the new evidence. A successful sync alone does not clear an item.
+2. For a known issue, select up to 50 items. Administrators can **Acknowledge** for up to seven days or **Defer** for up to 30 days. Choose a duration, enter a reason, preview the devices and deadline, then confirm.
+3. Both decisions pause reminders. Device health and fleet health counts stay unchanged. A device with decisions on all open items shares a line in the daily report. Reminders resume at the deadline or sooner if the item's severity increases. A decision survives the same finding clearing and returning before its deadline. Use **Reopen** to end it early.
+
+List items with `clawctl-hub findings list --status needs-action --json`. Add `--machine sample-host-1` to focus on one device. Preview a decision with `clawctl-hub findings acknowledge --item 1,2 --until 8h --reason "Scheduled inspection" --preview`. Use `defer` for a longer delay. Replace `--preview` with `--confirm` to apply. For early reminders use `clawctl-hub findings reopen --item 1 --reason "Check again" --preview`, then confirm.
+
+The operator API lists items at `GET /v1/operator/findings`. POST `item_ids`, `decision` (`acknowledged` or `deferred`), `reason` and either `for_seconds` or `until` to `/v1/operator/findings/decision-preview`. Durations start at the Hub clock and range from 3,600 seconds to 604,800 or 2,592,000 seconds respectively. A future RFC 3339 deadline can be closer than an hour. The Hub truncates fractions to seconds. POST the same targets, decision and reason with the returned `until` and `preview_digest` to `/v1/operator/findings/decisions`. Omit `for_seconds` on apply. For reopening, POST IDs and reason to `/v1/operator/findings/reopen-preview`, then add the digest for `/v1/operator/findings/reopens`. Use an `Idempotency-Key` on each apply and reuse it for retries of the same request.
+
 ## Act on one machine
 
 Each machine has one action catalogue: connect, diagnostic drill, deployment channel, revoke enrollment ticket, retire, and restore. The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/{id}/actions` all read the same catalogue.

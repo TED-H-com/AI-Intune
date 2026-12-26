@@ -2124,3 +2124,41 @@ BEGIN
  WHERE (excluded.received_at,excluded.measured_at,excluded.observation_sequence) >
  (observed_latest.received_at,observed_latest.measured_at,observed_latest.observation_sequence);
 END;
+
+CREATE TABLE IF NOT EXISTS finding_items (
+  item_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id    TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  finding_key   TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  code          TEXT NOT NULL,
+  subject       TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  severity      INTEGER NOT NULL,
+  changed_at    TEXT NOT NULL,
+  resolved_at   TEXT,
+  resolution    TEXT CHECK (resolution IN ('cleared','retired'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS finding_items_open
+  ON finding_items(machine_id, finding_key) WHERE resolved_at IS NULL;
+CREATE INDEX IF NOT EXISTS finding_items_resolved
+  ON finding_items(resolved_at) WHERE resolved_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS finding_decisions (
+  decision_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id   TEXT NOT NULL,
+  finding_key  TEXT NOT NULL,
+  decision     TEXT NOT NULL CHECK (decision IN ('acknowledged','deferred')),
+  reason       TEXT NOT NULL,
+  actor        TEXT NOT NULL,
+  decided_at   TEXT NOT NULL,
+  until        TEXT NOT NULL,
+  severity_at_decision INTEGER NOT NULL,
+  ended_at     TEXT,
+  end_reason   TEXT CHECK (end_reason IN ('expired','worsened','reopened','replaced','retired'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS finding_decisions_active
+  ON finding_decisions(machine_id, finding_key) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS finding_decisions_history
+  ON finding_decisions(machine_id, finding_key, decision_id DESC) WHERE ended_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS finding_decisions_ended
+  ON finding_decisions(ended_at) WHERE ended_at IS NOT NULL;

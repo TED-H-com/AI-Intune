@@ -58,6 +58,8 @@ var machineDataTables = []MachineDataTable{
 	{Table: "machine_state_transition_events", TimeCol: "entered_at"},
 	{Table: "workload_observation_witness", TimeCol: "received_at"},
 	{Table: "workload_observation_evidence", TimeCol: "received_at"},
+	{Table: "finding_items", TimeCol: "first_seen_at"},
+	{Table: "finding_decisions", TimeCol: "decided_at"},
 	{Table: "canary_silent_failures", TimeCol: "last_seen_at"},
 	{Table: "jobs", TimeCol: "created_at"},
 	{Table: "disk_reports", TimeCol: "created_at"},

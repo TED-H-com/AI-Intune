@@ -142,6 +142,23 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/hub-status", Summary: "Get Hub status", Tag: "supervision", Response: operator.HubStatus{}},
 		{Pattern: "GET /v1/operator/fleet-health", Summary: "Get fleet health", Tag: "supervision", Response: operator.FleetHealthResult{}, Full: true,
 			Description: "Evidence that stopped arriving, machines where more than one Agent reports, and the newest 200 events of the Hub's own log for the last 24 hours. Each section has its own available flag; a section that could not be read has available false and no items. The first two sections list problems only, so an empty list means none was found, not that the evidence is healthy."},
+		{Pattern: "GET /v1/operator/findings", Summary: "List tracked health findings", Full: true, Response: operator.FindingPage{},
+			Description: "Returns open items and items resolved within 14 days, newest item first. Counts cover the whole fleet. A decision leaves the device verdict unchanged and ends at its deadline or when the finding worsens.",
+			Query: []openAPIParam{
+				queryEnum("status", "Item status.", "needs-action", "quiet", "resolved"),
+				queryString("machine", "Device ID or display name.", 256),
+				queryString("code", "Finding code.", 128),
+				queryLimit(100), queryCursor(),
+			}},
+		{Pattern: "POST /v1/operator/findings/decision-preview", Summary: "Preview acknowledging or deferring findings",
+			BodySchema: findingBodySchema(false, false), Response: store.FindingReceipt{}, Full: true, Success: successPreview},
+		{Pattern: "POST /v1/operator/findings/decisions", Summary: "Acknowledge or defer findings",
+			BodySchema: findingBodySchema(false, true), Response: store.FindingReceipt{}, Full: true, Success: successApply200},
+		{Pattern: "POST /v1/operator/findings/reopen-preview", Summary: "Preview reopening quiet findings",
+			BodySchema: findingBodySchema(true, false), Response: store.FindingReceipt{}, Full: true, Success: successPreview},
+		{Pattern: "POST /v1/operator/findings/reopens", Summary: "Reopen quiet findings",
+			BodySchema: findingBodySchema(true, true), Response: store.FindingReceipt{}, Full: true, Success: successApply200},
+
 		{Pattern: "GET /v1/operator/loops", Summary: "List agent loop episodes", Response: struct {
 			SchemaVersion int                 `json:"schema_version"`
 			Policy        store.LoopPolicy    `json:"policy"`
@@ -456,4 +473,38 @@ type openAPISecretStatus struct {
 	Name   string `json:"name"`
 	Ref    string `json:"ref"`
 	Status string `json:"status"`
+}
+
+func findingBodySchema(reopen, apply bool) map[string]any {
+	required := []string{"item_ids", "reason"}
+	properties := map[string]any{
+		"item_ids": map[string]any{
+			"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true,
+			"items":       map[string]any{"type": "integer", "minimum": 1},
+			"description": "IDs of open findings on active devices.",
+		},
+		"reason": map[string]any{"type": "string", "minLength": 1, "maxLength": 200},
+	}
+	if !reopen {
+		required = append(required, "decision")
+		properties["decision"] = map[string]any{"type": "string", "enum": []string{"acknowledged", "deferred"}}
+		properties["until"] = map[string]any{"type": "string", "format": "date-time",
+			"description": "Future Hub deadline within 7 days for acknowledgement or 30 days for deferral. Fractions are truncated to seconds. Apply with the deadline returned by preview."}
+	}
+	if apply {
+		required = append(required, "preview_digest")
+		properties["preview_digest"] = map[string]any{"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+	}
+	schema := map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}
+	if !reopen {
+		if apply {
+			schema["required"] = append(required, "until")
+		} else {
+			properties["for_seconds"] = map[string]any{"type": "integer", "minimum": 3600, "maximum": 2592000, "description": "Whole seconds from Hub time. Maximum 604800 for acknowledgement or 2592000 for deferral."}
+			schema["oneOf"] = []any{map[string]any{"required": []string{"until"}}, map[string]any{"required": []string{"for_seconds"}}}
+			schema["if"] = map[string]any{"properties": map[string]any{"decision": map[string]any{"const": "acknowledged"}}}
+			schema["then"] = map[string]any{"properties": map[string]any{"for_seconds": map[string]any{"maximum": 604800}}}
+		}
+	}
+	return schema
 }

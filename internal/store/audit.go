@@ -35,6 +35,9 @@ const (
 	AuditSigninCancel                  AuditAction = "signin_cancel"
 	AuditSigninResult                  AuditAction = "signin_result"
 	AuditSigninNotifications           AuditAction = "signin_notifications"
+	AuditFindingAcknowledge            AuditAction = "finding-acknowledge"
+	AuditFindingDefer                  AuditAction = "finding-defer"
+	AuditFindingReopen                 AuditAction = "finding-reopen"
 	AuditLoopPolicy                    AuditAction = "loop-policy"
 	AuditLoopAcknowledge               AuditAction = "loop-acknowledge"
 	AuditLoopResolve                   AuditAction = "loop-resolve"
@@ -228,6 +231,7 @@ func (e AuditEntry) IsOperatorReplay() bool {
 // actions must not silently become canonical mutations. Do not copy this list.
 func IsCanonicalOperatorAction(action AuditAction) bool {
 	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditIdentityAccept || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
+		action == AuditFindingAcknowledge || action == AuditFindingDefer || action == AuditFindingReopen ||
 		action == AuditEnrollmentLimit ||
 		action == AuditDeploymentCreate || action == AuditDeploymentRetry ||
 		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentPause || action == AuditDeploymentAbandon ||
@@ -323,6 +327,13 @@ func (s *Store) recordAudit(exec auditExecer, e AuditEntry) error {
 		// 而後者在 HTTP 上不存在 —— 留空只可能是呼叫端漏傳。
 		e.SourceAddr = AuditMissingSourceAddr
 	}
+	subject := e.Subject
+	// Finding keys are structured identities. Truncation would merge distinct artifact paths.
+	switch e.Action {
+	case AuditFindingAcknowledge, AuditFindingDefer, AuditFindingReopen:
+	default:
+		subject = truncAudit(subject, auditMaxReason)
+	}
 	_, err := exec.Exec(`
 INSERT INTO audit_log
   (at, action, machine_id, subject, reason, idempotency_key, request_digest,
@@ -330,7 +341,7 @@ INSERT INTO audit_log
 	   auth_subject, auth_node_id, auth_capability, auth_method, auth_decision,
 	   boundary_decision, source_kind, outcome, detail)
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		fmtTime(e.At.UTC()), string(e.Action), nullStr(e.MachineID), truncAudit(e.Subject, auditMaxReason),
+		fmtTime(e.At.UTC()), string(e.Action), nullStr(e.MachineID), subject,
 		nullStr(truncReason(e.Reason)),
 		nullStr(auditIdempotencyKey(e.IdempotencyKey)), nullStr(e.RequestDigest),
 		e.SourceAddr, nullStr(e.WhoNode), nullStr(e.WhoUser), nullStr(e.WhoUnavailable),

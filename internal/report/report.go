@@ -90,6 +90,7 @@ type HubEvent struct {
 }
 
 type Machine struct {
+	Quiet       bool
 	ID          string
 	DisplayName string
 	State       state.State
@@ -541,8 +542,12 @@ func collect(in Input) []line {
 	}
 
 	rest := in.Machines[:0:0]
-	var deadNew, deadOld []Machine
+	var deadNew, deadOld, quiet []Machine
 	for _, m := range in.Machines {
+		if m.Quiet {
+			quiet = append(quiet, m)
+			continue
+		}
 		if m.State != state.NeverReported {
 			rest = append(rest, m)
 			continue
@@ -552,6 +557,9 @@ func collect(in Input) []line {
 		} else {
 			deadNew = append(deadNew, m)
 		}
+	}
+	if len(quiet) > 0 {
+		out = append(out, line{rank: 6, text: "Acknowledged or deferred: " + nameList(quiet)})
 	}
 	if len(deadNew) > 0 {
 		out = append(out, line{

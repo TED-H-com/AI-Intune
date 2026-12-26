@@ -167,9 +167,10 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/machines/configuration", "裝置子選單", "組態", machineNav)
 	assertSubNavigation(t, s, "/machines/compliance", "裝置子選單", "合規性", machineNav)
 	assertSubNavigation(t, s, "/readiness", "裝置子選單", "整備檢查", machineNav)
-	supportNav := map[string]string{"/machines/diagnostics": "裝置診斷", "/attention/loops": "待處理事項"}
+	supportNav := map[string]string{"/machines/diagnostics": "裝置診斷", "/attention": "待處理事項", "/attention/loops": "重啟迴圈"}
 	assertSubNavigation(t, s, "/machines/diagnostics", "疑難排解子選單", "裝置診斷", supportNav)
-	assertSubNavigation(t, s, "/attention/loops", "疑難排解子選單", "待處理事項", supportNav)
+	assertSubNavigation(t, s, "/attention", "疑難排解子選單", "待處理事項", supportNav)
+	assertSubNavigation(t, s, "/attention/loops", "疑難排解子選單", "重啟迴圈", supportNav)
 	detailBase := "/machines/" + id
 	detailNav := map[string]string{
 		sectionHref(detailBase, "machine-overview"): "概觀", sectionHref(detailBase, "monitor"): "監視",

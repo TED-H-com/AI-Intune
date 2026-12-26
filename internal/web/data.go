@@ -149,6 +149,7 @@ var dataCategoryIDs = map[operator.DataCategoryKey]struct{ title, holds, freeTex
 	operator.DataCategoryVerifications:        {"timeline.category.verifications", "timeline.category.verifications.holds", "timeline.category.verifications.free_text", ""},
 	operator.DataCategoryState:                {"timeline.category.state", "timeline.category.state.holds", "timeline.category.state.free_text", ""},
 	operator.DataCategoryWorkload:             {"timeline.category.workload", "timeline.category.workload.holds", "", ""},
+	operator.DataCategoryFindings:             {"timeline.category.findings", "timeline.category.findings.holds", "timeline.category.findings.free_text", ""},
 	operator.DataCategoryCanary:               {"timeline.category.canary", "timeline.category.canary.holds", "timeline.category.canary.free_text", ""},
 	operator.DataCategoryLoops:                {"timeline.category.loops", "timeline.category.loops.holds", "", ""},
 	operator.DataCategoryJobs:                 {"timeline.category.jobs", "timeline.category.jobs.holds", "", ""},
@@ -191,7 +192,11 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 	var retention localizedText
 	switch category.Retention.Kind {
 	case operator.DataRetentionTimed:
-		retention = localized("timeline.data.retention.timed", category.Retention.Days)
+		if category.Key == operator.DataCategoryFindings {
+			retention = localized("timeline.data.retention.findings", category.Retention.Days)
+		} else {
+			retention = localized("timeline.data.retention.timed", category.Retention.Days)
+		}
 	case operator.DataRetentionKept:
 		retention = localized("timeline.data.retention.kept")
 	case operator.DataRetentionUsagePolicy:

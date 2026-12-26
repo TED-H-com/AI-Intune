@@ -35,6 +35,12 @@ fresh agent observations. Do not infer version from a browser cache or a tag alo
 **Planned Hub feature:** A release comparison panel with desired/running build
 provenance and rollout verification timestamps.
 
+## Triage the dashboard and daily report
+
+Follow **Needs action** on the dashboard to **Attention**. Review the most severe finding on each device, open the device and check when the evidence arrived. After taking action, request **Device sync** and check the latest sync state and the next report. The [Attention workflow](OPERATOR-GUIDE.md#review-attention) covers the CLI and API.
+
+For a known problem, record a reason and a deadline. The daily report groups devices with decisions on every open item under “Acknowledged or deferred”. A new item, expired decision or increased severity restores individual reporting. Reopen an item to resume reminders immediately.
+
 ## Investigate Degraded machines
 
 **Symptom:** A machine is `Degraded` (displayed as “Needs attention”).
