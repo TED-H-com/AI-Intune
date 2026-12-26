@@ -75,18 +75,25 @@ function Get-ConsoleWindow {
       $parentProcess = $byID[[uint32]$p.ParentProcessId]
       if ($null -ne $parentProcess -and $parentProcess.CreationDate -gt $p.CreationDate) { break }
     }
-    [pscustomobject]@{
+    $row = [pscustomobject]@{
       ManagedAgent = $agent
       Class = $window.Class
       Handle = $window.Handle
       Title = Protect-WindowText $window.Title
       ProcessId = $window.Owner
-      Process = if ($owner) { $owner.Name }
-      CommandLine = if ($owner) { Protect-WindowText $owner.CommandLine }
-      Started = if ($owner) { $owner.CreationDate.ToUniversalTime().ToString('o') }
-      Session = if ($owner) { $owner.SessionId }
+      Process = $null
+      CommandLine = $null
+      Started = $null
+      Session = $null
       ParentChain = $chain -join ' <- '
     }
+    if ($owner) {
+      $row.Process = $owner.Name
+      $row.CommandLine = Protect-WindowText $owner.CommandLine
+      $row.Started = $owner.CreationDate.ToUniversalTime().ToString('o')
+      $row.Session = $owner.SessionId
+    }
+    $row
   }
 }
 
