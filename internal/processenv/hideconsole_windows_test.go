@@ -87,6 +87,17 @@ func TestWindowsCancelProcessTree(t *testing.T) {
 			}
 		}()
 	}
+	// A snapshot naming a newer process as the parent must leave this
+	// earlier child alone even when the numeric parent PID matches.
+	stopDescendants(uint32(cmd.Process.Pid), time.Now().Add(time.Minute).UnixNano())
+	grandchild, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(grandchild)
+	if result, err := windows.WaitForSingleObject(grandchild, 0); err != nil || result != uint32(windows.WAIT_TIMEOUT) {
+		t.Fatal("older child killed through a reused parent PID")
+	}
 	cancel()
 	select {
 	case err := <-done:

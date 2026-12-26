@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/xml"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -227,7 +228,9 @@ func TestWindowsTaskBindsInstallingUserAndDelaysLogon(t *testing.T) {
 	if !strings.Contains(installer, "(XmlEscape $identity.User.Value)") {
 		t.Fatal("installer must use its current user SID")
 	}
-	if strings.Index(installer, "Set-AgentConfig $ConfigFile $JobsEnabled $Proxy") > strings.Index(installer, "$Step = 'scheduled task start'") {
+	persist := strings.Index(installer, "Set-AgentConfig $ConfigFile $JobsEnabled $Proxy")
+	start := strings.Index(installer, "\nStart-ScheduledTask -TaskName $TaskName")
+	if persist < 0 || start <= persist {
 		t.Fatal("proxy config must be persisted before task startup")
 	}
 }
@@ -386,6 +389,7 @@ func TestWindowsInstallerPreflight(t *testing.T) {
 		"Signed-in mode needs $($identity.Name) signed in on this device. Sign in and run this installer again.",
 		"LogonType = 'InteractiveToken'", "RemoveChild($triggers.BootTrigger)",
 		"if ($TaskXml.Contains('@@'))", "Token file must be a regular file",
+		"Assert-PrivateFile $TokenFile", "Assert-PrivateFile $ConfigFile", "if ($HadConfig)", "$VerifyTimeout = \"$($ReadinessSeconds)s\"",
 	} {
 		if !strings.Contains(preflight, want) {
 			t.Errorf("missing preflight %q", want)
@@ -418,5 +422,14 @@ func TestWindowsInstallerRollback(t *testing.T) {
 		if !strings.Contains(script, want) {
 			t.Errorf("missing rollback %q", want)
 		}
+	}
+}
+
+func TestWindowsJobAssignmentFailureIsRecordedOnce(t *testing.T) {
+	_, records := captureFailures(t)
+	startContainment(func() error { return errors.New("access denied") })
+	got := records()
+	if len(got) != 1 || got[0].Code != "agent.job_object.failed" || got[0].Level != "error" || got[0].Count != 1 || !got[0].Valid() {
+		t.Fatalf("expected one job assignment error, got %d records", len(got))
 	}
 }

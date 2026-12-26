@@ -13,8 +13,81 @@ foreach ($name in @('Read-JoinBlock', 'Expand-JoinBundle', 'Protect-JoinInstalle
   $function = $ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
   Invoke-Expression $function.Extent.Text
 }
-$function = $installerAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Set-AgentConfig'}, $true)
-Invoke-Expression $function.Extent.Text
+foreach ($name in @('Set-AgentConfig', 'Stop-Descendants', 'Restore-Agent', 'Test-GuiImage')) {
+  $function = $installerAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
+  Invoke-Expression $function.Extent.Text
+}
+
+# Both PE layouts put the subsystem at the same offset. A DLL, a truncated
+# header or a console executable must fail before the installer runs it.
+foreach ($magic in @(0x10b, 0x20b)) {
+  $image = Join-Path $Fixtures "agent-$magic.exe"
+  $header = [byte[]]::new(512)
+  $header[0] = 0x4d; $header[1] = 0x5a; $header[60] = 128
+  $header[128] = 0x50; $header[129] = 0x45
+  $header[148] = 224; $header[150] = 2
+  [BitConverter]::GetBytes([uint16]$magic).CopyTo($header, 152)
+  $header[220] = 2
+  [IO.File]::WriteAllBytes($image, $header)
+  if (-not (Test-GuiImage $image)) { throw 'GUI header refused' }
+  $header[220] = 3
+  [IO.File]::WriteAllBytes($image, $header)
+  if (Test-GuiImage $image) { throw 'Console header accepted' }
+  $header[220] = 2; $header[151] = 0x20
+  [IO.File]::WriteAllBytes($image, $header)
+  if (Test-GuiImage $image) { throw 'DLL accepted' }
+  [IO.File]::WriteAllBytes($image, $header[0..130])
+  if (Test-GuiImage $image) { throw 'Truncated header accepted' }
+}
+
+& {
+  $stopped = [Collections.Generic.List[int]]::new()
+  function Stop-Instance($Instance) { $stopped.Add($Instance.ProcessId) }
+  $visited = [Collections.Generic.HashSet[int]]::new()
+  $processes = @(
+    @{ProcessId=2;ParentProcessId=1;CreationDate=20},
+    @{ProcessId=3;ParentProcessId=2;CreationDate=20},
+    @{ProcessId=4;ParentProcessId=2;CreationDate=19},
+    @{ProcessId=5;ParentProcessId=4;CreationDate=21}
+  )
+  Stop-Descendants @{ProcessId=1;CreationDate=10}
+  if (($stopped -join ',') -ne '3,2') { throw 'Process stop order or PID reuse check failed' }
+}
+
+# Exercise first-install cleanup and both stopped task states without using
+# the host scheduler. The live installer run covers a running previous task.
+foreach ($case in @('unenrolled','enrolled','disabled','ready')) {
+  & {
+    $calls = [Collections.Generic.List[string]]::new()
+    function Stop-ManagedAgent { $calls.Add('stop') }
+    function Register-ScheduledTask($TaskName, $TaskPath, $Xml, [switch]$Force) { $calls.Add($Xml) }
+    function Disable-ScheduledTask($TaskName, $TaskPath) { $calls.Add('disable') }
+    function Start-ScheduledTask { throw 'Stopped task started on restore' }
+    function Set-PrivateFile([string]$Path) { $calls.Add('private') }
+    $TaskName = 'sample-agent'
+    $TaskPath = '\sample\'
+    $GatewayCreated = $false
+    $Enrolled = $case -eq 'enrolled'
+    $WasEnabled = $case -eq 'ready'
+    $WasRunning = $false
+    $HadBinary = $HadConfig = $case -in @('disabled','ready')
+    $SavedTask = if ($HadBinary) { 'export' }
+    $BinFile = Join-Path $Fixtures "$case.exe"
+    $ConfigFile = Join-Path $Fixtures "$case.json"
+    $SavedBinary = Join-Path $Fixtures "$case.saved.exe"
+    $SavedConfig = Join-Path $Fixtures "$case.saved.json"
+    foreach ($file in @($BinFile, $ConfigFile)) { [IO.File]::WriteAllText($file, 'new') }
+    foreach ($file in @($SavedBinary, $SavedConfig)) { [IO.File]::WriteAllText($file, 'previous') }
+    Restore-Agent
+    if ($HadBinary) {
+      if ([IO.File]::ReadAllText($BinFile) -ne 'previous' -or [IO.File]::ReadAllText($ConfigFile) -ne 'previous') { throw 'Prior files missing' }
+      $want = if ($WasEnabled) { 'stop,private,export' } else { 'stop,private,export,disable' }
+      if (($calls -join ',') -ne $want) { throw 'Stopped task state changed' }
+    } elseif ((Test-Path -LiteralPath $BinFile) -or (Test-Path -LiteralPath $ConfigFile) -ne $Enrolled -or ($calls -join ',') -ne 'stop') {
+      throw 'Incorrect first-install cleanup'
+    }
+  }
+}
 # Stub Windows ACL/reparse operations while exercising config serialization.
 function Assert-NoReparsePoint([string]$Path) { }
 $script:privateCalls = 0

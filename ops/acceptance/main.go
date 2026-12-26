@@ -28,8 +28,9 @@
 //
 // With --windows-installer (Windows only) the driver stages the agent under
 // test with the windows rows of ops/agent-bundle-layout.txt and runs
-// install-agent-windows.ps1 under Windows PowerShell. It then upgrades the console and GUI logon tasks, checks the interactive
-// desktop and verifies rollback after an unsuccessful agent start. Task Scheduler's own state must then show one agent, started
+// install-agent-windows.ps1 under Windows PowerShell. It then upgrades the
+// console and GUI logon tasks, checks the interactive desktop and verifies
+// rollback after an unsuccessful agent start. Task Scheduler must show one agent, started
 // by the Task Scheduler service from the installed binary, as this user in
 // session 0, under an S4U task with boot, logon and repeating triggers. The
 // driver stops that agent and requires Task Scheduler to start it again and
@@ -67,7 +68,8 @@
 // node.exe and npm in the Node runtime's layout, copies the artifacts into
 // the Hub's store in WSL, and requires the first assignment to install
 // OpenClaw in that task, the second to upgrade it and the third to fail and
-// leave the second answering /health. The run then removes OpenClaw. The driver refuses a machine where
+// leave the second answering /health. The run then removes OpenClaw.
+// The driver refuses a machine where
 // the gateway's port is taken, and ends the node.exe the task started from
 // AI-Intune's OpenClaw folder once it has unregistered the tasks.
 //

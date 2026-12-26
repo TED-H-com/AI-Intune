@@ -9,8 +9,22 @@ $CreatedTokenFile = $null
 $GatewayCreated = $false
 $Enrolled = $false
 
+$OriginalModules = $env:PSModulePath
+$OriginalHttpProxy = $env:HTTP_PROXY
+$OriginalHttpsProxy = $env:HTTPS_PROXY
+
+function Clear-InstallFiles {
+  $env:PSModulePath = $OriginalModules
+  $env:HTTP_PROXY = $OriginalHttpProxy
+  $env:HTTPS_PROXY = $OriginalHttpsProxy
+  foreach ($file in @($StagedBinary, $CreatedTokenFile, $Snapshot)) {
+    if ($file) { Remove-Item -LiteralPath $file -Force -Recurse -ErrorAction SilentlyContinue }
+  }
+}
+
 function Fail([string]$Message) {
   if ($Rollback) { throw $Message }
+  Clear-InstallFiles
   [Console]::Error.WriteLine("Error: $Message")
   exit 1
 }
@@ -332,16 +346,23 @@ $GatewayTaskTemplate = @'
 
 function Set-AgentConfig([string]$Path, $JobsEnabled, [string]$Proxy) {
   if ($null -eq $JobsEnabled -and -not $Proxy) { return }
-  $cfg = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+  $cfg = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
   if ($null -ne $JobsEnabled) {
     $cfg | Add-Member -NotePropertyName jobs_enabled -NotePropertyValue ([bool]$JobsEnabled) -Force
   }
   if ($Proxy) {
     $cfg | Add-Member -NotePropertyName proxy_url -NotePropertyValue $Proxy -Force
   }
-  [IO.File]::WriteAllText($Path, ($cfg | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding($false)))
-  Set-PrivateFile $Path
-  $cfg = $null
+  # Leave a newly enrolled device with a usable config even if the write fails.
+  $staged = $Path + '.' + [guid]::NewGuid().ToString('N')
+  try {
+    [IO.File]::Create($staged).Dispose()
+    Set-PrivateFile $staged
+    [IO.File]::WriteAllText($staged, ($cfg | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::Replace($staged, $Path, [NullString]::Value)
+  } finally {
+    if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force }
+  }
 }
 
 function Assert-PrivateFile([string]$Path) {
@@ -430,12 +451,6 @@ public static class AgentSessions {
   return [AgentSessions]::SignedIn($identity.User)
 }
 
-function Clear-InstallFiles {
-  foreach ($file in @($StagedBinary, $CreatedTokenFile, $Snapshot)) {
-    if ($file) { Remove-Item -LiteralPath $file -Force -Recurse -ErrorAction SilentlyContinue }
-  }
-}
-
 function Stop-Instance($Instance) {
   # Pin the process handle and check the exact CIM creation time again before
   # killing it. The snapshot PID alone can already refer to another process.
@@ -458,8 +473,9 @@ function Stop-Instance($Instance) {
 }
 
 function Stop-Descendants($Parent) {
+  if ($null -eq $Parent.CreationDate) { throw 'Process creation time unavailable' }
   foreach ($child in $processes | Where-Object {
-    $_.ParentProcessId -eq $Parent.ProcessId -and $_.CreationDate -ge $Parent.CreationDate
+    $_.ParentProcessId -eq $Parent.ProcessId -and $null -ne $_.CreationDate -and $_.CreationDate -ge $Parent.CreationDate
   }) {
     if ($visited.Add([int]$child.ProcessId)) {
       Stop-Descendants $child
@@ -548,38 +564,6 @@ foreach ($file in @($BinFile, $ConfigFile)) {
     }
   }
 }
-$HadBinary = Test-Path -LiteralPath $BinFile
-$HadConfig = Test-Path -LiteralPath $ConfigFile
-if ($HadConfig) {
-  Assert-PrivateFile $ConfigFile
-  $config = [IO.File]::ReadAllText($ConfigFile) | ConvertFrom-Json
-  if ($config.hub_url.TrimEnd('/') -cne $Hub -or -not $config.machine_id -or -not $config.agent_token) {
-    Fail 'Check the Hub URL and agent enrollment'
-  }
-  if ($null -eq $JobsEnabled -and $config.PSObject.Properties['jobs_enabled']) {
-    $MonitorOnly = -not $config.jobs_enabled
-  } else { $MonitorOnly = $JobsEnabled -eq $false }
-  $config = $null
-} else {
-  $MonitorOnly = $JobsEnabled -eq $false
-  if ($TokenFile) {
-    if (-not (Test-Path -LiteralPath $TokenFile -PathType Leaf)) {
-      Fail "Token file must be a regular file"
-    }
-    $TokenFile = (Get-Item -LiteralPath $TokenFile).FullName
-    Assert-PrivateFile $TokenFile
-    if ([IO.File]::ReadAllText($TokenFile).Trim() -notmatch '^\S+$') { Fail "Use a file containing one enrollment token" }
-  } else {
-    if ([string]::IsNullOrEmpty($Token)) {
-      $secure = Read-Host -Prompt 'Enrollment token' -AsSecureString
-      $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-      try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
-      finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
-    }
-    if ($Token -notmatch '^\S+$') { Fail "One enrollment token is required" }
-  }
-}
-
 $BinSrc = (Get-Item -LiteralPath $BinSrc).FullName
 if (-not (Test-GuiImage $BinSrc)) { Fail "Use the Windows GUI agent from the Windows bundle" }
 $AgentVersion = (& $BinSrc version | Out-String).Trim()
@@ -622,6 +606,40 @@ if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath 
   $validation.XmlText = $GatewayTaskXml
 }
 
+$Step = 'enrollment preflight'
+$HadBinary = Test-Path -LiteralPath $BinFile
+$HadConfig = Test-Path -LiteralPath $ConfigFile
+$Enrolled = $HadConfig
+$MonitorOnly = $JobsEnabled -eq $false
+if ($HadConfig) {
+  Assert-PrivateFile $ConfigFile
+  $config = [IO.File]::ReadAllText($ConfigFile) | ConvertFrom-Json
+  if ($config.hub_url.TrimEnd('/') -cne $Hub -or -not $config.machine_id -or -not $config.agent_token) {
+    Fail 'Check the Hub URL and agent enrollment'
+  }
+  if ($null -eq $JobsEnabled -and $config.PSObject.Properties['jobs_enabled']) {
+    $MonitorOnly = -not $config.jobs_enabled
+  }
+  $config = $null
+} else {
+  if ($TokenFile) {
+    if (-not (Test-Path -LiteralPath $TokenFile -PathType Leaf)) {
+      Fail "Token file must be a regular file"
+    }
+    $TokenFile = (Get-Item -LiteralPath $TokenFile).FullName
+    Assert-PrivateFile $TokenFile
+    if ([IO.File]::ReadAllText($TokenFile).Trim() -notmatch '^\S+$') { Fail "Use a file containing one enrollment token" }
+  } else {
+    if ([string]::IsNullOrEmpty($Token)) {
+      $secure = Read-Host -Prompt 'Enrollment token' -AsSecureString
+      $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+      try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+      finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+    }
+    if ($Token -notmatch '^\S+$') { Fail "One enrollment token is required" }
+  }
+}
+
 $Step = 'snapshot'
 $OldTask = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue
 $SavedTask = $null
@@ -653,7 +671,12 @@ if ($HadBinary -or $HadConfig) {
 $Rollback = $true
 $Step = 'agent stop'
 Stop-ManagedAgent
-$ServiceStartedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+# The Hub stores start times to the second. Do not accept even a same-second
+# receipt from the generation just stopped.
+$ServiceStartedAt = [DateTime]::UtcNow.AddSeconds(1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+while ([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') -lt $ServiceStartedAt) {
+  Start-Sleep -Milliseconds 25
+}
 
 $Step = 'agent install'
 [IO.Directory]::CreateDirectory($BinDir) | Out-Null

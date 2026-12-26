@@ -147,7 +147,8 @@ assert "[string]$Proxy = ''" in s
 assert '--jobs-enabled $Jobs @proxyArgs' in s
 assert "@('--proxy', $Proxy)" in s
 installer = (root / 'ops/install-agent-windows.ps1').read_text()
-assert installer.index('Set-AgentConfig $ConfigFile $JobsEnabled $Proxy') < installer.index('Start-ScheduledTask')
+install = installer[installer.index("$Step = 'agent stop'"):]
+assert install.index('Set-AgentConfig $ConfigFile $JobsEnabled $Proxy') < install.index('Start-ScheduledTask -TaskName $TaskName')
 assert '-NotePropertyName proxy_url -NotePropertyValue $Proxy' in installer
 assert '$env:HTTP_PROXY = $Proxy' in s and '$env:HTTPS_PROXY = $Proxy' in s
 assert '$proxyOptions.Proxy = $Proxy' in s
@@ -163,12 +164,14 @@ for wrapper in ('cmd.exe', 'powershell.exe', '.bat', '.cmd'):
 assert s.count("$started.device_secret) $Proxy") == 1
 assert "'--proxy' {" in installer
 assert '$Proxy = [string]$args[$i + 1]' in installer
-assert installer.index('\n  Unregister-ScheduledTask -InputObject $OldTask') < installer.index('\n  Register-ScheduledTask -TaskName $TaskName')
+stop = installer[installer.index('function Stop-ManagedAgent'):installer.index('function Restore-Agent')]
+assert stop.index('Stop-ScheduledTask -InputObject $task') < stop.index('Unregister-ScheduledTask -InputObject $task')
+assert install.index('\nStop-ManagedAgent\n') < install.index('Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml')
 assert '-Xml $TaskXml -Force -ErrorAction Stop' in installer
 installer = (root/'ops/install-agent-windows.ps1').read_text()
 for text in ('jobs_enabled', '--monitor-only', 'Register-ScheduledTask', 'enroll --hub $Hub --token-file $TokenFile'):
     assert text in installer, text
-assert installer.index("$TaskXml = $TaskXml -replace") < installer.index('\n  Register-ScheduledTask ')
+assert installer.index("$TaskXml = $TaskXml -replace") < installer.index('Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml')
 assert 'encoding="UTF-16"' in installer
 assert 'Fail "Scheduled task registration failed: $($_.Exception.Message)"' in installer
 print('Windows bootstrap: static encoding, redacted diagnostics, monitor-only, approval, digest, private-file and cleanup checks passed.')

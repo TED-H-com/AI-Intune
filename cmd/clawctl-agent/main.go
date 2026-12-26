@@ -503,6 +503,12 @@ func readinessPending(receipt model.AgentReadinessResponse, machineID, agentVers
 
 // ---------------------------------------------------------------- run
 
+func startContainment(enter func() error) {
+	if err := enter(); err != nil {
+		reportFailure("agent.job_object.failed", "Windows process containment failed: %v", err)
+	}
+}
+
 func runAgent() {
 	applySoftMemoryLimit()
 	cfg, err := loadConfig()
@@ -512,9 +518,7 @@ func runAgent() {
 
 	closeErrorLog := setupAgentErrorLog(cfg)
 	defer closeErrorLog()
-	if err := containAgent(); err != nil {
-		reportFailure("agent.job_object.failed", "Windows process containment failed: %v", err)
-	}
+	startContainment(containAgent)
 	hubLink.Store(newHubReach(time.Now))
 	// Keep this process's newest log lines for a collect-diagnostics job.
 	log.SetOutput(io.MultiWriter(log.Writer(), agentRecentLog))
