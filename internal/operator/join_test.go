@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -545,6 +546,47 @@ func TestJoinContactAfterRestart(t *testing.T) {
 	}
 	if row = joinOnlyRow(t, s); !row.InstallerWaiting || row.LastContactAt == nil {
 		t.Error("410 poll did not restore contact")
+	}
+}
+
+type joinRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f joinRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A browser that submits twice abandons its first request. The approval it
+// carried is completed anyway, and the second submit replays it.
+func TestJoinApprovalOutlivesItsRequest(t *testing.T) {
+	s, st := joinFixture(t)
+	started := startFixture(t, s, "192.0.2.1")
+	ctx, gone := context.WithCancel(t.Context())
+	defer gone()
+	answer := func(body string) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+	s.ConfigureJoinKeys(&tailnet.JoinKeys{ClientID: "sample", ClientSecret: "fixture", HTTP: &http.Client{Transport: joinRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/api/v2/oauth/token" {
+			return answer(`{"access_token":"fixture"}`)
+		}
+		gone()
+		return answer(`{"key":"fixture"}`)
+	})}})
+	rows, err := s.ListJoins()
+	if err != nil || len(rows) != 1 {
+		t.Fatal("missing request", err)
+	}
+	const hub = "https://hub.example.com"
+	req := JoinDecisionRequest{Code: started.Code, DisplayName: "Sample", Approve: true, PreviewDigest: rows[0].Digest, IdempotencyKey: "join-twice", Hub: hub, Bundle: JoinBundle{hub + "/v1/join/bundle/linux-amd64", strings.Repeat("a", 64)}}
+	first, err := s.DecideJoin(ctx, req)
+	if err != nil || first.State != "approved" || first.MachineID == "" || ctx.Err() == nil {
+		t.Fatalf("abandoned approval = %+v, %v (request gone: %v)", first, err, ctx.Err())
+	}
+	second, err := s.DecideJoin(t.Context(), req)
+	if err != nil || !second.Replayed || second.MachineID != first.MachineID {
+		t.Fatalf("second submit = %+v, %v", second, err)
+	}
+	fleet, err := st.Overview(time.Now().UTC())
+	if err != nil || len(fleet.Machines) != 1 || fleet.Machines[0].MachineID != first.MachineID {
+		t.Fatalf("registrations after two submits = %+v, %v", fleet.Machines, err)
 	}
 }
 

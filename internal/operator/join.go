@@ -294,6 +294,9 @@ func (s *Service) DecideJoin(ctx context.Context, req JoinDecisionRequest) (stor
 	if err != nil {
 		return store.JoinDecisionResult{}, err
 	}
+	// The ticket and the decision are two writes. A browser that goes away
+	// between them must not leave a registration that no decision points at.
+	ctx = context.WithoutCancel(ctx)
 	ticket, err := s.CreateEnrollToken(EnrollTokenCreateRequest{MonitorOnly: req.MonitorOnly, DisplayName: req.DisplayName, TTLSeconds: 600, PreviewDigest: preview.PreviewDigest, Reason: "Approve waiting machine " + req.Code, IdempotencyKey: key, Actor: req.Actor})
 	if err != nil {
 		return store.JoinDecisionResult{}, err
