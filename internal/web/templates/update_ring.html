@@ -47,7 +47,7 @@
 {{if .Members}}
 <div class="panel table-panel">
   <div class="table-scroll" role="region" aria-label="{{$t.T "update_ring.members"}}" tabindex="0">
-  {{template "update_ring_members" (updateRingMembers $t .Members)}}
+  {{template "update_ring_members" (updateRingMembers $t .Members $.EnrollmentTickets)}}
   </div>
 </div>
 {{else}}<p class="empty">{{$t.T "update_ring.no_members"}}<a href="/machines">{{$t.T "update_ring.no_members.choose"}}</a>{{$t.T "update_ring.no_members.after"}}</p>{{end}}

@@ -61,7 +61,7 @@ func validateMachineActionCatalogue(result operator.MachineActionCatalogue, mach
 	if result.State != store.MachineLifecycleActive && result.State != store.MachineLifecycleRetired {
 		return fmt.Errorf("operator client: machine action catalogue state %q is not active or retired", result.State)
 	}
-	if err := validateMachineClientText("machine actions display_name", result.DisplayName, 256); err != nil {
+	if err := validateStoredMachineName(result.DisplayName); err != nil {
 		return err
 	}
 	if result.Available < 0 || result.Blocked < 0 || result.Available+result.Blocked != len(result.Actions) {

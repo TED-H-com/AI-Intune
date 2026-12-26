@@ -214,8 +214,8 @@ func operatorEnrollTokenPreviewDigestForIdentity(version, displayName string, tt
 }
 
 func validateOperatorEnrollTokenIntent(displayName string, ttlSeconds int64) error {
-	if strings.TrimSpace(displayName) == "" || displayName != strings.TrimSpace(displayName) {
-		return operatorEnrollTokenRejection(OperatorCodeBadDisplayName)
+	if err := ValidateMachineDisplayName(displayName); err != nil {
+		return err
 	}
 	if ttlSeconds < OperatorEnrollTokenMinTTLSeconds || ttlSeconds > OperatorEnrollTokenMaxTTLSeconds {
 		return operatorEnrollTokenRejection(OperatorCodeBadTTL)
@@ -234,7 +234,7 @@ func operatorEnrollTokenRejection(code string) *OperatorRequestError {
 func canonicalOperatorEnrollTokenRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDisplayName:
-		return "display_name is required and cannot start or end with spaces.", true
+		return OperatorMachineDisplayNameDetail, true
 	case OperatorCodeBadTTL:
 		return fmt.Sprintf("ttl_seconds must be between %d and %d.",
 			OperatorEnrollTokenMinTTLSeconds, OperatorEnrollTokenMaxTTLSeconds), true
@@ -256,7 +256,7 @@ func canonicalOperatorEnrollTokenRejectionDetail(code string) (string, bool) {
 func historicalOperatorEnrollTokenRejectionDetail(code string) (string, bool) {
 	switch code {
 	case OperatorCodeBadDisplayName:
-		return "The original request's display_name did not meet the enrollment policy of the time.", true
+		return "The original device name did not meet the name requirements when the ticket was requested.", true
 	case OperatorCodeBadTTL:
 		return "The original request's ttl_seconds did not meet the enrollment policy of the time.", true
 	case OperatorCodePreviewRequired:
@@ -474,6 +474,11 @@ func (s *Store) replayOperatorEnrollToken(tx dbTx, req OperatorEnrollTokenCreate
 		}
 		if !valid {
 			return s.rejectInvalidOperatorEnrollTokenCache(tx, audit)
+		}
+		// Only repeat the byte limit when it was part of the original refusal.
+		if cached.ErrorCode.String == OperatorCodeBadDisplayName &&
+			cached.ErrorDetail.String == operatorEnrollTokenStoredRejectionDetail(OperatorCodeBadDisplayName, OperatorMachineDisplayNameDetail) {
+			historicalDetail = OperatorMachineDisplayNameDetail
 		}
 		audit.OK = false
 		audit.Detail = OperatorIdempotencyReplayPrefix + replayedDecisionPrefix + historicalDetail

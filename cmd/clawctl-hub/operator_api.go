@@ -1131,6 +1131,13 @@ func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operat
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
 			Detail: "JSON fields must not repeat",
 		}
+	case operatorBodyInvalidDeviceName:
+		code := store.OperatorCodeBadDisplayName
+		switch dst.(type) {
+		case *machineRenamePreviewOperatorRequest, *machineRenameOperatorRequest:
+			code = store.OperatorCodeMachineRenameInvalid
+		}
+		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: code, Detail: store.OperatorMachineDisplayNameDetail}
 	case operatorBodyFieldNull:
 		return &operatorTransportRejection{
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
@@ -1180,6 +1187,7 @@ const (
 	operatorBodyFieldUnknown
 	operatorBodyFieldDuplicate
 	operatorBodyFieldNull
+	operatorBodyInvalidDeviceName
 )
 
 // exactOperatorBodyFieldIssue derives the only legal spellings from the
@@ -1220,6 +1228,14 @@ func exactOperatorBodyFieldIssue(raw []byte, dst any) operatorBodyFieldIssue {
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
 			return operatorBodyFieldsValid
+		}
+		// encoding/json replaces malformed UTF-8 in strings before the store sees it.
+		if name == "display_name" && !utf8.Valid(value) {
+			switch dst.(type) {
+			case *enrollTokenPreviewOperatorRequest, *enrollTokenCreateOperatorRequest,
+				*machineRenamePreviewOperatorRequest, *machineRenameOperatorRequest:
+				return operatorBodyInvalidDeviceName
+			}
 		}
 		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			return operatorBodyFieldNull

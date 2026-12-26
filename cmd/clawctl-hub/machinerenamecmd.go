@@ -75,7 +75,7 @@ func runMachineRenameSubcommand(ctx context.Context, argv []string, out, errOut 
 			return writeSettingsJSON(out, preview)
 		}
 		fmt.Fprintf(out, "%s → %s\nname-based expectations will use the new name; machine ID, agent, and hostname on the machine remain unchanged.\npreview digest %s\n",
-			preview.CurrentDisplayName, preview.DisplayName, preview.PreviewDigest)
+			terminalSafe(preview.CurrentDisplayName), terminalSafe(preview.DisplayName), preview.PreviewDigest)
 		if preview.PendingTokenLabelChanges {
 			fmt.Fprintln(out, "Unredeemed enrollment ticket labels will also be updated; token unchanged.")
 		}
@@ -98,7 +98,7 @@ func runMachineRenameSubcommand(ctx context.Context, argv []string, out, errOut 
 	if *flags.json {
 		return writeSettingsJSON(out, result)
 	}
-	fmt.Fprintf(out, "%s → %s (machine %s)\n", result.PreviousDisplayName, result.DisplayName, result.MachineID)
+	fmt.Fprintf(out, "%s → %s (machine %s)\n", terminalSafe(result.PreviousDisplayName), terminalSafe(result.DisplayName), result.MachineID)
 	if result.PendingTokenLabelChanged {
 		fmt.Fprintln(out, "Unredeemed enrollment ticket label has also been updated; token unchanged.")
 	}

@@ -1018,3 +1018,55 @@ func TestDecodeOperatorEnrollTokenReceiptRejectsAmbiguousShapes(t *testing.T) {
 		})
 	}
 }
+
+func TestDeviceNameRuleAtIssuanceAndRename(t *testing.T) {
+	for _, tc := range []struct {
+		label, name string
+		valid       bool
+	}{
+		{"ascii limit", strings.Repeat("W", 256), true},
+		{"utf8 limit", strings.Repeat("機", 85) + "1", true},
+		{"ascii over", strings.Repeat("W", 257), false},
+		{"utf8 over", strings.Repeat("機", 86), false},
+		{"control", "sample\nhost", false},
+		{"format", "sample\u200bhost", false},
+		{"invalid utf8", "sample\xff", false},
+		{"padded", " sample-host-1", false},
+		{"empty", "", false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			st := newOperatorEnrollTestStore(t)
+			id, _, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, renameErr := st.PreviewOperatorMachineRename(id, tc.name)
+			_, previewErr := st.PreviewOperatorEnrollToken(tc.name, 3600)
+			req := operatorEnrollTestRequest(operatorEnrollTokenPreview(tc.name, 3600, st.Now()))
+			_, createErr := st.ApplyOperatorEnrollToken(req)
+			_, replayErr := st.ApplyOperatorEnrollToken(req)
+			_, _, directErr := st.CreateEnrollTokenFor(tc.name, time.Hour)
+			for path, err := range map[string]error{"rename": renameErr, "preview": previewErr, "create": createErr, "replay": replayErr, "direct": directErr} {
+				if tc.valid {
+					if err != nil {
+						t.Errorf("%s: %v", path, err)
+					}
+					continue
+				}
+				want := ErrBadDisplayName
+				if path == "rename" {
+					want = ErrMachineRenameInvalid
+				}
+				if !errors.Is(err, want) {
+					t.Errorf("%s: got %v, want %v", path, err, want)
+				}
+			}
+			if !tc.valid {
+				var count int
+				if err := st.DB().QueryRow("SELECT count(*) FROM machine_registry").Scan(&count); err != nil || count != 1 {
+					t.Errorf("registry rows = %d, err = %v", count, err)
+				}
+			}
+		})
+	}
+}

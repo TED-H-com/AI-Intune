@@ -3,6 +3,7 @@
 {{if not .Join.Tailnet}}<div class="panel"><p>{{$l.T "flows.join.no_tailnet"}}</p></div>{{end}}
 <div class="panel">
 {{if not .Join.Rows}}<h2>{{$l.T "flows.join.empty"}}</h2>{{end}}
+<p class="small dim">{{$l.T "flows.join.select"}}</p>
 <p>{{$l.T "flows.join.run"}}</p><pre class="copy wrap"><code>{{.Join.Command}}</code></pre>
 <p>{{$l.Text .Join.RootInstruction}}</p><pre class="copy wrap"><code>{{.Join.RootCommand}}</code></pre>
 </div>
@@ -19,7 +20,7 @@
 <input type="hidden" name="join_id" value="{{.Code}}">
 <input type="hidden" name="preview_digest" value="{{.Digest}}">
 <input type="hidden" name="idempotency_key" value="{{.Key}}">
-<label>{{$l.T "flows.join.display_name"}} <input name="display_name" value="{{.DisplayName}}" maxlength="128" required></label>
+<label>{{$l.T "flows.join.display_name"}} <input name="display_name" value="{{.DisplayName}}" maxlength="256" required></label>
 {{if .CanApprove}}<label>{{$l.T "flows.join.profile"}} <select name="monitor_only"><option value="false">{{$l.T "flows.join.managed"}}</option><option value="true">{{$l.T "flows.join.monitor_only"}}</option></select></label><p>{{$l.T "flows.join.monitor_only_note"}}</p><button name="decision" value="approve">{{$l.T "flows.join.approve"}}</button>{{end}}
 <button class="secondary" name="decision" value="reject" formnovalidate>{{$l.T "flows.join.reject"}}</button>
 </form>

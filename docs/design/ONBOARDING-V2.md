@@ -105,9 +105,9 @@ a per-host value still overrides.
 ### 3.2 Waiting to join (phase 2)
 
 At `/machines/join`, the command stays visible alongside the list. Match each
-code and check the installer status. Single and batch approval require contact
+code and check the last installer contact. Single and batch approval require contact
 within 30 seconds. Reject needs no display name. The read-only
-`clawctl-hub joins` list shows last contact and waiting status.
+`clawctl-hub joins` list shows the last installer contact and approval state.
 
 ```
 Machines > Waiting to join (2)

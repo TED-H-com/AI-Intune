@@ -458,8 +458,12 @@ func TestAQuoteInAMachineNameCannotDiscardTheWholePage(t *testing.T) {
 	defer st.Close()
 
 	nasty := `he said "hi"` + "\n" + `and\then`
-	if _, err := st.CreateEnrollToken(nasty, time.Hour); err != nil {
-		t.Fatalf("開票: %v", err)
+	id, _, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec("UPDATE machine_registry SET display_name=? WHERE machine_id=?", nasty, id); err != nil {
+		t.Fatal(err)
 	}
 	// 一台正常的機器，用來證明「整頁還在」而不只是「壞的那一行不見了」。
 	if _, err := st.CreateEnrollToken("innocent-bystander", time.Hour); err != nil {

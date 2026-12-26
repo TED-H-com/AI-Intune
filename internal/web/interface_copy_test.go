@@ -19,6 +19,12 @@ import (
 )
 
 var forbiddenInterfaceCopy = []string{
+	"The installer is waiting.",
+	"The installer is collecting the approval.",
+	"安裝程式正在等待。",
+	"安裝程式正在領取核准。",
+	"to keep enrolling it",
+	"preview the device total and the one-time secret",
 	"retention has removed older rows",
 	"older versions have been removed",
 	"再往前的已經被保留期清掉了",

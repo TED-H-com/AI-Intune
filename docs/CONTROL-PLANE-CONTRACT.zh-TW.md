@@ -579,8 +579,11 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 與 `clawctl-hub report enrollment` 共用 `operator.Service.EnrollmentReport`。它回答一句話：說好要
 納管的機器，來了沒有。開一張票就是有人明確說出「我打算納管這台」，從那一刻起這一列就在分母裡。
 名冊上的每一列剛好落在一個階段——已納管、拿了憑證沒回來、等它來、票過期沒用、沒有票可以用、
-已退役——每一個階段各自附一句「這是什麼」與一句「下一步做什麼」，Web、JSON、terminal 與 CSV
-講的是同一組句子。
+已退役——每個階段的含義與下一步在主控台、JSON、終端機和 CSV 中都相同。
+
+儀表板、裝置清單和裝置頁首只在註冊票仍可用時顯示「待註冊」。若顯示「票過期沒用」或
+「沒有票可以用」，請將該筆註冊退役。開新票會新增一筆註冊。恢復管理後，裝置可以繼續使用
+仍有效的憑證或未過期的註冊票。
 
 ⚠ 這份報告不自己判斷任何一件事實。「報到過沒有」讀的是機隊清單那一份 `machineSummariesFrom`
 投影裡的最後一次報到；「票過期了沒有」讀的是單機頁在用的同一條 SQL 判準
@@ -1242,7 +1245,7 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-`/machines/join` 隨時顯示兩種 Linux 加入指令。以 agent 帳號執行
+`/machines/join` 隨時顯示兩種 Linux 加入指令。輕點指令即可選取整段指令。以 agent 帳號執行
 `curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
 把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的
@@ -1250,13 +1253,14 @@ HTTPS `CLAWCTL_PUBLIC_URL`，也可指定 `--hub` 與 `--user`。
 
 檢視者可以讀取 `GET /v1/operator/joins`、唯讀 MCP 工具 `join_requests_list`
 或執行 `clawctl-hub joins`（加上 `--json` 可取得相同的 API 文件）。清單不含憑證。
+主控台和 `clawctl-hub joins` 顯示安裝程式最後聯絡的時間與核准狀態，包括已核准但尚未領取的請求。
 `last_contact_at` 是安裝程式開始加入、下載套件或輪詢時最後一次聯絡 Hub 的時間。
 Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer_waiting` 表示最近
 30 秒內有聯絡。兩個欄位都不影響 `preview_digest` 或決定的請求摘要。
 
 請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
-`POST /machines/join/decide` 核准或拒絕。安裝程式正在等待且尚未核准的請求
-才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
+`POST /machines/join/decide` 核准或拒絕。只有尚待核准且安裝程式在最近 30 秒內
+曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
 建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
 不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的
 `preview_digest`。Hub 會稽核決定，再次送出相同的表單會重播原結果。

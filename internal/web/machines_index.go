@@ -79,17 +79,23 @@ func stateLabelID(s state.State) string {
 	return "devices.unknown"
 }
 
-// deviceStateLabelID names the current state of one device. A device that
-// never reported is waiting to enroll until its agent redeems the enrollment
-// ticket, and has not reported yet after that.
-func deviceStateLabelID(s state.State, enrolledAt *time.Time) string {
+// For an active device that never reported, show whether it can still enroll.
+func deviceStateLabelID(s state.State, enrolledAt *time.Time, ticket store.PendingEnrollmentTicket) (string, error) {
 	if s != state.NeverReported {
-		return stateLabelID(s)
+		return stateLabelID(s), nil
 	}
-	if enrolledAt == nil {
-		return "devices.state.waiting_to_enroll"
+	stage, err := operator.EnrollmentStageFor(operator.MachineSummary{EnrolledAt: enrolledAt}, ticket)
+	if err != nil {
+		return "", err
 	}
-	return "devices.state.not_reported_yet"
+	switch stage {
+	case operator.EnrollmentWaiting:
+		return "devices.state.waiting_to_enroll", nil
+	case operator.EnrollmentCredentialed:
+		return "devices.state.not_reported_yet", nil
+	default:
+		return enrollmentStageTextIDs[stage].title, nil
+	}
 }
 
 // channelLabelID is "" for a channel the catalog has no label for; the page

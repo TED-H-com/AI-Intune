@@ -598,6 +598,7 @@ type page struct {
 	// nil only when the registry machine has no unused enrollment ticket; token
 	// plaintext and hashes never enter this page model.
 	PendingEnrollment *operator.EnrollTokenStatusResult
+	EnrollmentTickets map[string]store.PendingEnrollmentTicket
 	// MachineEvidence is the bounded typed disclosure for credentials,
 	// occupancy, systemd observations and the two free-text sections that no
 	// longer travel through StoreDetail.
@@ -1037,6 +1038,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "讀取機隊狀態失敗", errors.New("operator machine overview bridge unavailable"))
 		return
 	}
+	tickets, err := s.store.PendingEnrollmentTickets(now)
+	if err != nil {
+		s.fail(w, r, "Read pending enrollment tickets", err)
+		return
+	}
 	revoked, err := s.store.RevokedAgentCredentials()
 	if err != nil {
 		s.fail(w, r, "Read revoked Agent credentials", err)
@@ -1081,6 +1087,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "dashboard.html", page{
 		NeedsAction:             findings.NeedsAction,
 		Confirming:              confirmingNotice(findings),
+		EnrollmentTickets:       tickets,
 		TitleText:               title,
 		Nav:                     nav,
 		Now:                     now.Local().Format("2006-01-02 15:04"),
@@ -1326,10 +1333,14 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var pendingEnrollment *operator.EnrollTokenStatusResult
+	var tickets map[string]store.PendingEnrollmentTicket
 	pending, err := s.operator.PendingEnrollToken(machine.Item.MachineID)
 	switch {
 	case err == nil:
 		pendingEnrollment = &pending
+		tickets = map[string]store.PendingEnrollmentTicket{
+			machine.Item.MachineID: {Pending: 1, NewestExpired: pending.TokenExpired},
+		}
 	case errors.Is(err, store.ErrEnrollTokenNotPending):
 		// No unused ticket is the normal state after enrollment or revocation.
 	default:
@@ -1498,6 +1509,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
+		EnrollmentTickets:       tickets,
 		MachineEvidence:         &evidence,
 		MachineJournals:         journals,
 		Strip:                   machineDetailStrip(machine.Checkins.Items, monitorInterval),

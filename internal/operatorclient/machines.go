@@ -163,6 +163,12 @@ func encodeMachineListQuery(request operator.MachineListRequest) (url.Values, op
 	return query, request, nil
 }
 
+// A stored name may predate the write limit. Keep the response size bound
+// and terminal safety checks without applying the new-name length limit.
+func validateStoredMachineName(value string) error {
+	return validateMachineClientText("display_name", value, maxResponseBytes)
+}
+
 func validateMachineClientText(name, value string, maxBytes int) error {
 	if value == "" || value != strings.TrimSpace(value) || len(value) > maxBytes || !utf8.ValidString(value) {
 		return fmt.Errorf("operator client: machine %s is empty, oversized, invalid UTF-8, or has surrounding whitespace", name)

@@ -595,8 +595,11 @@ The enrollment report is shared by `/reports/enrollment`, `/reports/enrollment.c
 and `clawctl-hub report enrollment` through `operator.Service.EnrollmentReport`. It answers one question: did the devices we agreed
 to manage show up? Opening a ticket means someone explicitly said "I plan to manage this device", and from that moment the row is in the denominator.
 Every row in the registry falls into exactly one stage: managed, took the credential and never came back, waiting for it to arrive, ticket expired unused, no usable ticket, or
-retired. Each stage carries one sentence for "what this is" and one for "what to do next", and the web console, JSON, terminal, and CSV
-say the same sentences.
+retired. The console, JSON, terminal and CSV give the same meaning and next steps for each stage.
+
+The dashboard, device list and device header show "Waiting to enroll" only for a usable ticket.
+For "Ticket expired unused" or "No usable ticket", retire the registration. A new ticket creates a new registration.
+Restoring management lets the device reuse a valid credential or unexpired ticket it still has.
 
 ⚠ This report decides no fact on its own. "Has it checked in" reads the last check-in in the `machineSummariesFrom`
 projection that the fleet list uses. "Has the ticket expired" reads the same SQL predicate that the device page uses,
@@ -1312,15 +1315,16 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
 non-root agent account, then match its code at `/machines/join`. The page always
-shows this command and the root form for a host without sudo. As root, use
+shows this command and the root form for a host without sudo. Tap a command
+to select all of it. As root, use
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
 with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve and Approve all require a waiting installer and a request
-that still needs approval. Reject also works without a display name or a
-waiting installer. Approve all uses the suggested names, which capitalise the
+window. Approve and Approve all require a request that still needs approval
+and installer contact within 30 seconds. Reject also works without a display
+name or recent contact. Approve all uses the suggested names, which capitalise the
 first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
@@ -1334,8 +1338,9 @@ at a refused device, the devices before it stay approved and the page names
 them.
 
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` shows the last contact and whether the
-installer is waiting. Add `--json` for the API document. There is no MCP join
+never credentials. The console and `clawctl-hub joins` show the last installer
+contact and approval state, including approvals awaiting collection.
+Add `--json` for the API document. There is no MCP join
 write tool. Each row includes `installer_waiting`, true for 30 seconds after
 the installer starts the request, downloads the bundle or polls. The Hub omits
 `last_contact_at` until the first contact since startup. Neither field affects
@@ -1374,7 +1379,8 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
 After a restart or delivery expiry, approve again only while the code is valid
-and the installer is waiting. Each approval creates a new ticket and registration.
+and the installer has contacted the Hub within the last 30 seconds.
+Each approval creates a new ticket and registration.
 An unused ticket expires, but its registration stays on the roster until retired.
 Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven

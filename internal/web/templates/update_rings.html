@@ -31,7 +31,7 @@
 <p>{{if eq (len .NoRing) 1}}{{$t.T "update_rings.no_ring.summary.one"}}{{else}}{{$t.T "update_rings.no_ring.summary" (len .NoRing)}}{{end}}<a href="/machines?channel=none">{{$t.T "update_rings.no_ring.list"}}</a>{{$t.T "update_rings.no_ring.after"}}</p>
 <div class="panel table-panel">
   <div class="table-scroll" role="region" aria-label="{{$t.T "update_rings.no_ring"}}" tabindex="0">
-  {{template "update_ring_members" (updateRingMembers $t .NoRing)}}
+  {{template "update_ring_members" (updateRingMembers $t .NoRing $.EnrollmentTickets)}}
   </div>
 </div>
 {{else}}<p class="empty">{{$t.T "update_rings.no_ring.none"}}</p>{{end}}
@@ -46,7 +46,7 @@
   <tbody>{{range .Members}}
   <tr>
     <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
-    <td class="st {{color .State}}">{{$t.T (deviceStateLabelID .State .EnrolledAt)}}</td>
+    <td class="st {{color .State}}">{{$t.T (deviceStateLabelID .State .EnrolledAt (index $.EnrollmentTickets .MachineID))}}</td>
     <td class="small">{{with .LastCheckinReceivedAt}}{{$t.Text (relativeTime (deref .))}}{{else}}{{$t.T "time.never"}}{{end}}</td>
     <td class="mono">{{with .OpenClawVersion}}{{.}}{{else}}{{if .OpenClawReportedAt}}{{$t.T "update_rings.openclaw.not_running"}}{{else}}{{$t.T "update_rings.openclaw.not_reported"}}{{end}}{{end}}</td>
   </tr>{{end}}</tbody>

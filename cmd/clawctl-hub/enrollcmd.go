@@ -82,16 +82,10 @@ func runEnrollTokenCommandWithDeps(ctx context.Context, argv []string, out, errO
 		return errors.New("enroll-token: --ttl must be in whole seconds")
 	}
 	inputs := enrollTokenInputs{
-		DisplayName: strings.TrimSpace(fs.Arg(0)), TTLSeconds: int64(*ttl / time.Second),
+		DisplayName: fs.Arg(0), TTLSeconds: int64(*ttl / time.Second),
 		Reason: *reason, IdempotencyKey: strings.TrimSpace(*idempotencyKey),
 		PreviewDigest: strings.TrimSpace(*previewDigest), PreviewOnly: *previewOnly, MonitorOnly: *monitorOnly,
 	}
-	// Do not silently canonicalize a name whose request identity would differ
-	// from what the operator typed. The domain service enforces the same rule.
-	if inputs.DisplayName != fs.Arg(0) {
-		return errors.New("enroll-token: display name cannot have leading or trailing whitespace")
-	}
-
 	if seen["db"] {
 		return withDirectOperatorStore(ctx, "enroll-token", *dbPath, deps, func(st *store.Store) error {
 			return runEnrollTokenDirect(st, inputs, out, errOut)

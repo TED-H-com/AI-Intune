@@ -240,7 +240,7 @@ func validateMachineTimeline(result operator.MachineTimelineResult, machineID st
 		result.EvaluatedAt.Location() != time.UTC {
 		return errors.New("operator client: machine timeline identity is inconsistent")
 	}
-	if err := validateMachineClientText("machine timeline display_name", result.DisplayName, 256); err != nil {
+	if err := validateStoredMachineName(result.DisplayName); err != nil {
 		return err
 	}
 	if err := validateMachineTimelineWindow(result, days); err != nil {

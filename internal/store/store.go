@@ -1295,8 +1295,8 @@ func (s *Store) CreateEnrollToken(displayName string, ttl time.Duration) (string
 // enrollment_tokens.used_by 在開票當下就填好，而 used_at 仍是 NULL ——
 // used_by 的意思是「這張票綁定的名冊列」，用掉與否一律看 used_at。
 func (s *Store) CreateEnrollTokenFor(displayName string, ttl time.Duration) (string, string, error) {
-	if strings.TrimSpace(displayName) == "" {
-		return "", "", errors.New("store: display name required")
+	if err := ValidateMachineDisplayName(displayName); err != nil {
+		return "", "", err
 	}
 	if ttl <= 0 {
 		ttl = time.Hour

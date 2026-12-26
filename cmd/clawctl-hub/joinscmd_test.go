@@ -66,7 +66,7 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 	text := out.String()
 	for _, want := range []string{
 		"HTTP operator API. 2 devices are waiting to join.",
-		"CODE", "NAME IF APPROVED", "LAST CONTACT", "INSTALLER WAITING", "no",
+		"CODE", "NAME IF APPROVED", "LAST CONTACT", "STATE", "The installer has not asked since the Hub started.",
 		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`, "Waiting for approval",
 		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired",
 		"in 10 min",
@@ -79,7 +79,7 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 	if strings.Index(text, `"AB12-CD34"`) > strings.Index(text, `"EF56-GH78"`) {
 		t.Errorf("devices are not in the order they asked to join:\n%s", text)
 	}
-	if strings.Contains(text, "approve it again") || strings.Count(text, "no\n") != 2 {
+	if strings.Contains(text, "Approve again") || strings.Count(text, "The installer has not asked since the Hub started.") != 2 || strings.Contains(text, "INSTALLER WAITING") {
 		t.Error("both installers should be absent after restart, without a prompt to approve")
 	}
 	if len(paths) != 1 || paths[0] != "GET /v1/operator/joins" {
@@ -136,9 +136,9 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 		t.Fatalf("terminal escape reached the output: %q", text)
 	}
 	for _, want := range []string{
-		"Approval expired; approve it again",
-		"Approved; the installer is collecting the approval",
-		"in 1 min", "2026-12-17T12:00:00Z", "yes",
+		"Approval expired. Approve again to create a new registration.",
+		"Approved. The installer has not collected the approval.",
+		"in 1 min", "2026-12-17T12:00:00Z",
 		"in 6 min",
 		"expired",
 		`\x1b`,
@@ -146,6 +146,9 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
 		}
+	}
+	if strings.Count(text, "2026-12-17T12:00:00Z") != 2 || strings.Contains(text, "INSTALLER WAITING") {
+		t.Error("expected both recorded contact times and no waiting claim")
 	}
 	if !strings.HasPrefix(text, "HTTP operator API. 4 devices are waiting to join.\n") {
 		t.Errorf("count line: %q", text)
@@ -160,5 +163,29 @@ func TestJoinsCLIRejectsArguments(t *testing.T) {
 	err := runJoinsCommandWithDeps(t.Context(), []string{"approve"}, &out, &errOut, machineCommandDeps{}, time.Now)
 	if err == nil || !strings.Contains(err.Error(), "positional arguments are not accepted") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestJoinsCLILastRequestAndDecision(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	for _, tc := range []struct{ state, want string }{
+		{"pending", "Waiting for approval."},
+		{"approved", "Approved. The installer has not collected the approval."},
+	} {
+		for _, recent := range []bool{true, false} {
+			at := now
+			if !recent {
+				at = now.Add(-time.Minute)
+			}
+			var out bytes.Buffer
+			row := store.JoinRequest{State: tc.state, InstallerWaiting: recent, LastContactAt: &at}
+			if err := writeJoins(&out, []store.JoinRequest{row}, now); err != nil {
+				t.Fatal(err)
+			}
+			text := out.String()
+			if strings.Contains(text, "INSTALLER WAITING") || !strings.Contains(text, tc.want) || !strings.Contains(text, at.Format(time.RFC3339)) || strings.Contains(text, "Run the join command on the machine again and approve the new code.") == recent {
+				t.Errorf("%s recent=%v: missing status, contact time or stale next step", tc.state, recent)
+			}
+		}
 	}
 }

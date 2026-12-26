@@ -166,7 +166,7 @@ func identityRefusal(err error, submitted bool) error {
 	}
 	switch code {
 	case store.OperatorCodeConfirmationMismatch:
-		return fmt.Errorf("Identity refused. Nothing changed. Set --confirm-name to the exact device name of up to %d bytes.", store.OperatorMachineDisplayNameMaxBytes)
+		return errors.New("Identity refused. Nothing changed. Set --confirm-name to the exact device name.")
 	case store.OperatorCodeIdentityHintInvalid:
 		return errors.New("Identity refused. Nothing changed. Set --keep to an identity listed by --preview.")
 	case model.ErrHubBusy:

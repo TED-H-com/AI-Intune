@@ -19,8 +19,8 @@ import (
 const joinsUsage = `Usage: clawctl-hub joins [--json] [--hub-url URL]
   Lists the devices waiting to join this Hub, the same way as the console's
   Waiting to join page: each device's join code, host name, the name it will
-  get, its system, user and address, the request state and expiry, the last
-  installer contact and whether the installer is waiting.
+  get, its system, user and address, the request expiry, the last
+  installer contact and the approval state.
   Match the code shown on the new device before you approve it.
   Approving or rejecting a device needs an admin on that page.
 `
@@ -79,25 +79,21 @@ func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "CODE\tHOST\tNAME IF APPROVED\tSYSTEM\tUSER\tSOURCE\tSTATE\tEXPIRES\tLAST CONTACT\tINSTALLER WAITING")
+	fmt.Fprintln(tw, "CODE\tHOST\tNAME IF APPROVED\tSYSTEM\tUSER\tSOURCE\tEXPIRES\tLAST CONTACT\tSTATE")
 	for _, j := range rows {
-		contact, waiting := "-", "no"
+		contact := "-"
 		if j.LastContactAt != nil {
 			contact = j.LastContactAt.UTC().Format(time.RFC3339)
 		}
-		if j.InstallerWaiting {
-			waiting = "yes"
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			terminalSafe(j.Code),
 			terminalSafe(j.Hostname),
 			terminalSafe(operator.JoinDisplayName(j.Hostname)),
 			terminalSafe(j.OS+"/"+j.Arch),
 			terminalSafe(j.User),
 			terminalSafe(j.ClientIP),
-			joinStateText(j.State, j.InstallerWaiting),
 			joinExpiresText(j.ExpiresAt, now),
-			contact, waiting,
+			contact, joinStateText(j),
 		)
 	}
 	if err := tw.Flush(); err != nil {
@@ -115,23 +111,28 @@ func joinsCountText(n int) string {
 }
 
 // joinStateText says where a request stands, in the console's words.
-func joinStateText(state string, waiting bool) string {
-	switch state {
+func joinStateText(j store.JoinRequest) string {
+	var state string
+	switch j.State {
 	case "pending":
-		return "Waiting for approval"
+		state = "Waiting for approval."
 	case "approved":
-		if !waiting {
-			return "Approved, not collected"
-		}
-		return "Approved; the installer is collecting the approval"
+		state = "Approved. The installer has not collected the approval."
 	case "approval_expired":
-		if !waiting {
-			return "Approval expired"
+		if j.InstallerWaiting && j.LastContactAt != nil {
+			return "Approval expired. Approve again to create a new registration."
 		}
-		return "Approval expired; approve it again"
+		state = "Approval expired."
 	default:
-		return terminalSafe(state)
+		return terminalSafe(j.State)
 	}
+	if j.LastContactAt == nil {
+		return state + " The installer has not asked since the Hub started."
+	}
+	if !j.InstallerWaiting {
+		return state + " Run the join command on the machine again and approve the new code."
+	}
+	return state
 }
 
 // joinExpiresText counts minutes the way the console does, rounding up so a

@@ -351,7 +351,7 @@ func validateLifecycleIdentity(machineID, displayName, wantedID string, revision
 	if err := validateMachineClientText("lifecycle machine_id", machineID, 256); err != nil {
 		return err
 	}
-	if err := validateMachineClientText("lifecycle display_name", displayName, 256); err != nil {
+	if err := validateStoredMachineName(displayName); err != nil {
 		return err
 	}
 	return nil

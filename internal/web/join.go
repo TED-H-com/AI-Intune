@@ -200,19 +200,19 @@ func (r joinRow) CanApprove() bool {
 }
 
 func (r joinRow) InstallerStatus() localizedText {
-	if r.InstallerWaiting {
-		switch r.State {
-		case "approved":
-			return localized("flows.join.approved")
-		case "approval_expired":
-			return localized("flows.join.approval_expired")
-		default:
-			return localized("flows.join.waiting")
-		}
-	}
 	status := localized("flows.join.unseen")
 	if r.LastContactAt != nil {
 		at := r.LastContactAt.Local().Format(time.DateTime)
+		if r.InstallerWaiting {
+			switch r.State {
+			case "approved":
+				return localized("flows.join.approved", at)
+			case "approval_expired":
+				return localized("flows.join.approval_expired", at)
+			default:
+				return localized("flows.join.waiting", at)
+			}
+		}
 		switch r.State {
 		case "approved":
 			status = localized("flows.join.approved_stale", at)

@@ -187,7 +187,7 @@ func TestMachineReadUsesExactEvaluationInstantAndOmitsFreeFormEvidence(t *testin
 	defer st.Close()
 
 	receivedAt := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
-	machineID, token, err := st.CreateEnrollTokenFor("escape-\x1b]2;owned\x07", time.Hour)
+	machineID, token, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +195,10 @@ func TestMachineReadUsesExactEvaluationInstantAndOmitsFreeFormEvidence(t *testin
 		SchemaVersion: model.SchemaVersion, EnrollToken: token,
 		Hostname: "private-host", UnixUser: "private-user", OS: "linux", Arch: "amd64",
 	}, receivedAt); err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the read projection on a name stored before the write limit.
+	if _, err := st.DB().Exec("UPDATE machine_registry SET display_name=? WHERE machine_id=?", "escape-\x1b]2;owned\x07", machineID); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.RecordCheckin(machineID, model.Checkin{

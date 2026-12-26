@@ -29,15 +29,16 @@ read current state → preview exact impact → confirm typed target
 ## Approve a machine waiting to join
 
 Open **Devices → Waiting to join** (`/machines/join`). The page shows the Linux
-commands for both sudo and a root shell. For PowerShell, use the
+commands for both sudo and a root shell. Tap a command to select all of it.
+For PowerShell, use the
 [Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 Keep the installer running and match its code. An administrator with fresh
-MFA can approve a waiting installer or reject a request without entering a
+MFA can approve a recent request or reject a request without entering a
 name. **Approve all** appears for two or more requests eligible for approval
 and uses their suggested names.
 
-Run `clawctl-hub joins` to see each request's state, last installer contact
-and waiting status. `clawctl-hub joins --json` returns the same fields as
+Run `clawctl-hub joins` to see the last installer contact and whether each
+request awaits approval or collection. `clawctl-hub joins --json` returns the same fields as
 `GET /v1/operator/joins`. The Hub omits `last_contact_at` until the first
 contact after startup. Approval requires `installer_waiting` to be true,
 meaning the installer contacted the Hub within 30 seconds. A stale approval
@@ -46,7 +47,7 @@ a few seconds. If contact has not resumed, run the join command again and
 approve the new code.
 
 The installer retries unanswered polls until its 15-minute code expires.
-If the approval expires first, approve again while the installer waits.
+If the approval expires first, check for recent contact before approving again.
 Each approval creates a new registration. Retire the earlier registration
 to remove it from the active roster.
 
@@ -86,6 +87,17 @@ program name and executable path, start time, session and parent chain. `Argumen
 sharing an agent session without that chain. Otherwise it is `no`. The diagnostic uses the agent task's
 action when readable and the caller's local installation path otherwise. JSON returns `Agents` and
 `Windows` arrays. Run it in each affected session.
+
+## Name a device and create a ticket
+
+Use 1–256 bytes of valid UTF-8 for a ticket, join approval or rename. Omit leading
+and trailing whitespace, control characters and Unicode format characters.
+Preview the impact first. Save the ticket token when you create the ticket.
+It appears only once, after creation.
+
+To rename a device or edit its notes, select it by ID in the console or use
+`clawctl-hub machine rename` or `clawctl-hub machine notes` with `--machine ID`.
+Confirm the full current name shown in the preview, even if it exceeds 256 bytes.
 
 ## Limit enrollment
 
@@ -310,6 +322,10 @@ The worker copies the pinned backup into a private temporary file, validates it 
 - **Agents** shows desired-state jobs, leases, event history, and verification evidence.
 - **Reports** lists every report this Hub produces before you open one: what it answers, how far back it can see under the current retention policy, and whether it can be exported whole.
 - **Reports → Enrollment** shows which machines on the register have turned up. Each row states when someone declared the machine, whether its ticket is waiting or expired unused, whether the machine ever reported, how long it has been waited for, and what to do next. Only retirement removes a row from the denominator.
+  The dashboard, device list and device header show **Waiting to enroll** while a ticket is usable.
+  For **Ticket expired unused** or **No usable ticket**, retire that registration. To enroll the device,
+  issue a new ticket, which creates a new registration. Restore management only to reuse an existing
+  valid credential or unexpired ticket.
 - **Reports → Software inventory** shows what is installed across the fleet, at which versions, and where it is missing. Every machine gets a cell for every tool. "Never reported" sends you to that machine's Agent, and "not on this machine" sends you to install the tool. "Newest" means the newest version seen in this fleet, because the Hub has no upstream version source.
 - **Reports → Install state** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. An assignment older than what is running is not called a failure, because software can arrive by a path the Hub cannot see. "Never assigned" is its own state.
 - **Reports → Update status** shows, for each device, the OpenClaw version its ring asks for, the one it last reported running, where the newest OpenClaw deployment stands for it, and what holds it back: no ring, monitor only, a compliance action, a paused ring, a deployment that paused before its batch, or a plan that left it out. Held devices come first, and **Held back only** and the ring links narrow the list. A device already running the version it was asked for is not held by the deployment.

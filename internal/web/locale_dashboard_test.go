@@ -156,3 +156,12 @@ func TestDashboardLinksToTheRetiredRoster(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardTicketTokenShownOnceAfterCreation(t *testing.T) {
+	for lang, want := range map[string]string{"en": "Preview the impact first. The ticket token appears only once, after you create the ticket. Save it then.", "zh-Hant": "請先預覽影響。註冊票建立後，權杖只會顯示一次，請當場儲存。"} {
+		s, _ := newServer(t)
+		if !strings.Contains(getInLanguage(t, s, "/", lang), want) {
+			t.Errorf("%s: empty roster must say when to save the token", lang)
+		}
+	}
+}

@@ -117,7 +117,7 @@ func validateEnrollmentRow(row operator.EnrollmentRow) error {
 	if err := validateMachineClientText("enrollment machine_id", row.MachineID, 256); err != nil {
 		return err
 	}
-	if err := validateMachineClientText("enrollment display_name", row.DisplayName, 256); err != nil {
+	if err := validateStoredMachineName(row.DisplayName); err != nil {
 		return err
 	}
 	if err := validateEnrollmentStageSentences(row.Stage, row.StageTitle,

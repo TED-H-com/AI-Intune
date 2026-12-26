@@ -42,14 +42,14 @@ expiry with 4 and an unanswered or failed final check with 1. Run the command
 again for a new code after any of these outcomes.
 
 The Hub allows approval only within 30 seconds of installer contact. Check
-the page or `clawctl-hub joins` for the last contact and waiting status.
+the page or `clawctl-hub joins` for the last installer contact and approval state.
 After a Hub restart, reload the page in a few seconds. If the installer still
 has not asked, run the command again and approve the new code. **Reject**
-works without a display name. **Approve all** includes only waiting installers
-that still need approval.
+works without a display name. **Approve all** includes only requests that
+still need approval and have recent contact.
 
-If an approval expires before collection, approve again while the installer
-is waiting and the code is valid. Each approval creates a new registration.
+If an approval expires before collection, approve again while the code is valid
+and the last installer contact is within 30 seconds. Each approval creates a new registration.
 The earlier registration stays on the roster until you retire it.
 
 Temporary credential files are private and shredded on exit. For managed joins,

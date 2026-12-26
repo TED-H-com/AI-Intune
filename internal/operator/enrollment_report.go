@@ -67,6 +67,8 @@ type enrollmentStageShape struct {
 	arrived bool
 }
 
+const unusableTicketNextStep = "This registration can no longer enroll. Retire it. To enroll the device, issue a new ticket, which adds a new registration."
+
 var enrollmentStageShapes = map[EnrollmentStage]enrollmentStageShape{
 	EnrollmentArrived: {
 		title:         "Managed",
@@ -90,19 +92,19 @@ var enrollmentStageShapes = map[EnrollmentStage]enrollmentStageShape{
 	EnrollmentExpired: {
 		title:         "Ticket expired unused",
 		meaning:       "The ticket expired without being used, and the device has never checked in.",
-		nextStep:      "Issue a new ticket to keep enrolling it, or retire it to remove it from the count.",
+		nextStep:      unusableTicketNextStep,
 		inDenominator: true,
 	},
 	EnrollmentNoTicket: {
 		title:         "No usable ticket",
 		meaning:       "The device is on the roster, but it has no unused ticket and has never checked in.",
-		nextStep:      "Issue a ticket to keep enrolling it, or retire it to remove it from the count.",
+		nextStep:      unusableTicketNextStep,
 		inDenominator: true,
 	},
 	EnrollmentRetired: {
 		title:    "Retired",
 		meaning:  "This device is retired and not counted; its roster row and history are kept.",
-		nextStep: "To manage it again, restore management first, then issue a ticket.",
+		nextStep: "Restore management to use an existing valid credential or unexpired ticket. If neither is available, issue a new ticket to enroll the device under a new registration.",
 	},
 }
 
@@ -244,6 +246,31 @@ func (s *Service) EnrollmentReport(evaluatedAt time.Time) (EnrollmentReport, err
 	return report, nil
 }
 
+// EnrollmentStageFor classifies a registration using its latest unused ticket.
+// A zero ticket means the registration has no unused ticket.
+func EnrollmentStageFor(summary MachineSummary, ticket store.PendingEnrollmentTicket) (EnrollmentStage, error) {
+	arrived := summary.LastCheckinReceivedAt != nil
+	switch {
+	case summary.RetiredAt != nil:
+		return EnrollmentRetired, nil
+	case summary.EnrolledAt != nil && arrived:
+		return EnrollmentArrived, nil
+	case summary.EnrolledAt != nil:
+		return EnrollmentCredentialed, nil
+	case arrived:
+		// 報到過卻沒有兌換時刻：這條路在協定上走不到——報到要有 agent 憑證，
+		// 而憑證是兌換那一刻才發的。與其挑一個階段把它蓋過去，不如停下來。
+		return "", fmt.Errorf(
+			"%w: %s reported but registry has no redeemed time", ErrInvalidEnrollmentReport, summary.MachineID)
+	case ticket.Pending > 0 && !ticket.NewestExpired:
+		return EnrollmentWaiting, nil
+	case ticket.Pending > 0:
+		return EnrollmentExpired, nil
+	default:
+		return EnrollmentNoTicket, nil
+	}
+}
+
 // enrollmentRowFor 把一列名冊放進剛好一個階段。
 //
 // ⚠ 「報到過沒有」用的是機隊清單那一份投影裡的最後一次報到，不是這裡自己再查一次
@@ -269,26 +296,11 @@ func enrollmentRowFor(summary MachineSummary, ticket store.PendingEnrollmentTick
 			row.TicketExpiresAt = &expires
 		}
 	}
-	arrived := summary.LastCheckinReceivedAt != nil
-	switch {
-	case summary.RetiredAt != nil:
-		row.Stage = EnrollmentRetired
-	case summary.EnrolledAt != nil && arrived:
-		row.Stage = EnrollmentArrived
-	case summary.EnrolledAt != nil:
-		row.Stage = EnrollmentCredentialed
-	case arrived:
-		// 報到過卻沒有兌換時刻：這條路在協定上走不到——報到要有 agent 憑證，
-		// 而憑證是兌換那一刻才發的。與其挑一個階段把它蓋過去，不如停下來。
-		return EnrollmentRow{}, fmt.Errorf(
-			"%w: %s reported but registry has no redeemed time", ErrInvalidEnrollmentReport, summary.MachineID)
-	case ticket.Pending > 0 && !ticket.NewestExpired:
-		row.Stage = EnrollmentWaiting
-	case ticket.Pending > 0:
-		row.Stage = EnrollmentExpired
-	default:
-		row.Stage = EnrollmentNoTicket
+	stage, err := EnrollmentStageFor(summary, ticket)
+	if err != nil {
+		return EnrollmentRow{}, err
 	}
+	row.Stage = stage
 	shape := enrollmentStageShapes[row.Stage]
 	row.StageTitle, row.Meaning, row.NextStep = shape.title, shape.meaning, shape.nextStep
 	row.InDenominator = shape.inDenominator

@@ -160,7 +160,7 @@ func TestJoinCommandsAndRejectButton(t *testing.T) {
 						t.Errorf("populated=%v missing wrapped command or guidance %q", populated, want)
 					}
 				}
-				if populated && (!strings.Contains(body, `value="reject" formnovalidate`) || !strings.Contains(body, `maxlength="128" required`) || strings.Count(body, "formnovalidate") != 1) {
+				if populated && (!strings.Contains(body, `value="reject" formnovalidate`) || !strings.Contains(body, `maxlength="256" required`) || strings.Count(body, "formnovalidate") != 1) {
 					t.Error("only Reject should bypass name validation")
 				}
 			}
@@ -519,14 +519,14 @@ func TestJoinInstallerRows(t *testing.T) {
 		approve        bool
 		en, zh         string
 	}{
-		{"pending", "waiting", true, "The installer is waiting.", "安裝程式正在等待。"},
-		{"pending", "stale", false, "The installer last asked at 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code.", "安裝程式最後一次詢問是 2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。"},
+		{"pending", "waiting", true, "Waiting for approval. Last request from the installer: 2026-01-02 15:04:05.", "等待核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
+		{"pending", "stale", false, "Waiting for approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code.", "等待核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。"},
 		{"pending", "unseen", false, unseen, unseenZH},
-		{"approved", "waiting", false, "Approved. The installer is collecting the approval.", "已核准，安裝程式正在領取核准。"},
-		{"approved", "stale", false, "Approved, and the installer has not collected the approval. It last asked at 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + roster, "已核准，但安裝程式還沒有領取。它最後一次詢問是 2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + rosterZH},
+		{"approved", "waiting", false, "Approved. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05.", "已核准。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
+		{"approved", "stale", false, "Approved. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + roster, "已核准。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + rosterZH},
 		{"approved", "unseen", false, unseen + roster, unseenZH + rosterZH},
-		{"approval_expired", "waiting", true, "The approval expired before the installer collected it. Approve again to continue." + first, "核准在安裝程式領取前已過期，重新核准即可繼續。" + firstZH},
-		{"approval_expired", "stale", false, "The approval expired, and the installer last asked at 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + first, "核准已過期，安裝程式最後一次詢問是 2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + firstZH},
+		{"approval_expired", "waiting", true, "The approval expired before the installer collected it. Last request from the installer: 2026-01-02 15:04:05. Approve again to create a new registration." + first, "核准在安裝程式領取前已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。重新核准會新增一筆註冊。" + firstZH},
+		{"approval_expired", "stale", false, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + firstZH},
 		{"approval_expired", "unseen", false, unseen + first, unseenZH + firstZH},
 	} {
 		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
@@ -555,6 +555,30 @@ func TestJoinInstallerRows(t *testing.T) {
 					t.Error("missing Reject without validation")
 				}
 			})
+		}
+	}
+}
+
+func TestJoinCommandsSelectOnTap(t *testing.T) {
+	for _, property := range []string{"user-select", "-webkit-user-select"} {
+		found := false
+		for _, rule := range consoleStylesheetRules(t) {
+			for _, selector := range rule.selectors {
+				if selector == "pre.copy code" && rule.declarations[property] == "all" && rule.minWidth == 0 && rule.maxWidth == 0 {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Errorf("pre.copy code needs %s: all", property)
+		}
+	}
+	for lang, hint := range map[string]string{"en": "Tap a command to select all of it.", "zh-Hant": "輕點指令即可選取整段指令。"} {
+		s, _, _ := configuredAgentBundleServer(t)
+		s.SetHubBase("https://hub.example.test")
+		body := getInLanguage(t, s, "/machines/join", lang)
+		if strings.Count(body, hint) != 1 || strings.Index(body, hint) > strings.Index(body, `<pre class="copy wrap">`) {
+			t.Errorf("%s: missing selection hint before commands", lang)
 		}
 	}
 }

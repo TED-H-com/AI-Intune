@@ -12,7 +12,6 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
-	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func (c *Client) machineIdentityRequest(ctx context.Context, method, id, path, key string, input, out any) (bool, error) {
@@ -50,7 +49,7 @@ func (c *Client) PreviewMachineIdentity(ctx context.Context, id string, input op
 	if err != nil {
 		return operator.MachineIdentityPreviewResult{}, err
 	}
-	if replay || p.MachineID != id || validateRenameText(p.DisplayName) != nil || !validSHA256Digest(p.PreviewDigest) || p.PreviewedAt.IsZero() || p.PreviewedAt.Location() != time.UTC || !p.ConflictEnds || !p.OtherReportRestoresConflict || input.KeptHint != "" && p.KeptHint != input.KeptHint {
+	if replay || p.MachineID != id || validateStoredMachineName(p.DisplayName) != nil || !validSHA256Digest(p.PreviewDigest) || p.PreviewedAt.IsZero() || p.PreviewedAt.Location() != time.UTC || !p.ConflictEnds || !p.OtherReportRestoresConflict || input.KeptHint != "" && p.KeptHint != input.KeptHint {
 		return operator.MachineIdentityPreviewResult{}, errors.New("operator client: invalid identity preview")
 	}
 	seen := make(map[string]bool)
@@ -87,8 +86,9 @@ func ValidateMachineIdentityConfirmation(input operator.MachineIdentityInput) er
 	if validateMachineClientText("identity", input.KeptHint, 256) != nil {
 		return errors.New("Set --keep to a listed identity of up to 256 bytes.")
 	}
-	if validateRenameText(input.ConfirmDisplayName) != nil {
-		return fmt.Errorf("Set --confirm-name to the exact device name of up to %d bytes.", store.OperatorMachineDisplayNameMaxBytes)
+	// A stored name may be longer than a new name can be.
+	if input.ConfirmDisplayName == "" {
+		return errors.New("Set --confirm-name to the exact device name.")
 	}
 	return nil
 }

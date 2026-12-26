@@ -16,9 +16,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
 	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 const (
@@ -266,6 +268,9 @@ func (c *Client) PutMachineChannel(ctx context.Context, machineID, idempotencyKe
 // that CreateEnrollToken requires. It is a POST because its input is a strict
 // JSON object, but it does not carry an idempotency key or create state.
 func (c *Client) PreviewEnrollToken(ctx context.Context, body EnrollmentTokenPreviewRequest) (EnrollmentTokenPreviewResponse, error) {
+	if err := store.ValidateMachineDisplayName(body.DisplayName); err != nil {
+		return EnrollmentTokenPreviewResponse{}, err
+	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return EnrollmentTokenPreviewResponse{}, fmt.Errorf("operator client: encode enrollment token preview request: %w", err)
@@ -307,6 +312,10 @@ func (c *Client) PreviewEnrollToken(ctx context.Context, body EnrollmentTokenPre
 // first response was lost. Treating those as interchangeable would turn a
 // network retry into a false claim that the original secret can be recovered.
 func (c *Client) CreateEnrollToken(ctx context.Context, idempotencyKey string, body EnrollmentTokenCreateRequest) (EnrollmentTokenResponse, error) {
+	// Keep the original name for replay. Only malformed UTF-8 would change in JSON.
+	if !utf8.ValidString(body.DisplayName) {
+		return EnrollmentTokenResponse{}, store.ValidateMachineDisplayName(body.DisplayName)
+	}
 	if strings.TrimSpace(idempotencyKey) == "" {
 		return EnrollmentTokenResponse{}, errors.New("operator client: Idempotency-Key is required")
 	}

@@ -54,7 +54,7 @@ func validateAgentCredentialStatus(status AgentCredentialStatus, machineID strin
 	if status.MachineID != machineID || strings.TrimSpace(status.DisplayName) == "" || !agentCredentialStates[status.State] {
 		return errors.New("operator client: agent credential status does not name this machine or a known state")
 	}
-	return validateMachineClientText("agent credential display_name", status.DisplayName, 256)
+	return validateStoredMachineName(status.DisplayName)
 }
 
 // AgentCredential reads one machine's credential status.

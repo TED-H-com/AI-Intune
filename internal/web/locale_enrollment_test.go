@@ -84,14 +84,14 @@ func TestEnrollmentPathRendersInTheRequestLanguage(t *testing.T) {
 				}
 			}
 
-			assertDeviceTable(t, devices, navigationLocale(test.tag))
+			assertDeviceTable(t, devices, navigationLocale(test.tag), "reports.enrollment.stage.no_ticket")
 		})
 	}
 }
 
 // assertDeviceTable checks that the device table on the device list, a region
 // of a page that is still Traditional Chinese, follows the request language.
-func assertDeviceTable(t *testing.T, body string, locale navigationLocale) {
+func assertDeviceTable(t *testing.T, body string, locale navigationLocale, enrollmentLabel string) {
 	t.Helper()
 	tag := string(locale)
 	text := ""
@@ -106,7 +106,7 @@ func assertDeviceTable(t *testing.T, body string, locale navigationLocale) {
 	for _, want := range []localizedText{
 		localized("devices.heading"), localized("devices.column.assigned_user"),
 		localized("devices.retired"), localized("devices.state.online"),
-		localized("devices.state.waiting_to_enroll"), localized("devices.yes"),
+		localized(enrollmentLabel), localized("devices.yes"),
 		localized("devices.assigned_user.none"), localized("devices.filter.channel.none"),
 	} {
 		if want := mustText(t, locale, want.ID, want.Args...); !strings.Contains(text, want) {
@@ -276,6 +276,7 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 	if ticketed == "" {
 		t.Fatalf("no enrollment ticket audit for %q: %+v", name, entries)
 	}
+	assertDeviceTable(t, get("/machines?lifecycle=any").Body.String(), locale, "devices.state.waiting_to_enroll")
 	revokePreview := post("/machines/"+ticketed+"/revoke-token/preview", url.Values{"reason": {name}})
 	revoke := url.Values{
 		"reason":          {name},

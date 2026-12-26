@@ -456,6 +456,12 @@ projection, revision+1, an append-only lifecycle event, an immutable idempotency
 audit in the same writer transaction. A no-op also leaves a receipt and audit, but does not increase the revision or
 create a transition event. The same key and body only replay the original verdict and do not reinterpret it against today's state.
 
+Ticket preview, ticket creation, join approval and rename require a device name of 1–256 UTF-8 bytes.
+Leading or trailing whitespace, control characters and Unicode format characters are invalid.
+The operator API returns HTTP 400 with `BAD_DISPLAY_NAME` for tickets or `MACHINE_RENAME_INVALID` for rename.
+For rename and notes, confirm the full stored name from the preview, even when it exceeds 256 bytes.
+Save the ticket token when you create the ticket. It appears only once, after creation.
+
 The enroll create preview digest binds the exact display name, the TTL in whole seconds, and the current policy. The Web always previews
 2 hours; the CLI previews 24 hours by default. The machine registry row, token hash, redacted idempotency receipt, and
 structured audit commit in the same transaction; the DB, audit, and response cache hold no plaintext token.
@@ -1536,15 +1542,16 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
 non-root agent account, then match its code at `/machines/join`. The page always
-shows this command and the root form for a host without sudo. As root, use
+shows this command and the root form for a host without sudo. Tap a command
+to select all of it. As root, use
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
 with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve and Approve all require a waiting installer and a request
-that still needs approval. Reject also works without a display name or a
-waiting installer. Approve all uses the suggested names, which capitalise the
+window. Approve and Approve all require a request that still needs approval
+and installer contact within 30 seconds. Reject also works without a display
+name or recent contact. Approve all uses the suggested names, which capitalise the
 first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
@@ -1558,8 +1565,9 @@ at a refused device, the devices before it stay approved and the page names
 them.
 
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` shows the last contact and whether the
-installer is waiting. Add `--json` for the API document. There is no MCP join
+never credentials. The console and `clawctl-hub joins` show the last installer
+contact and approval state, including approvals awaiting collection.
+Add `--json` for the API document. There is no MCP join
 write tool. Each row includes `installer_waiting`, true for 30 seconds after
 the installer starts the request, downloads the bundle or polls. The Hub omits
 `last_contact_at` until the first contact since startup. Neither field affects
@@ -1606,7 +1614,8 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
 After a restart or delivery expiry, approve again only while the code is valid
-and the installer is waiting. Each approval creates a new ticket and registration.
+and the installer has contacted the Hub within the last 30 seconds.
+Each approval creates a new ticket and registration.
 An unused ticket expires, but its registration stays on the roster until retired.
 Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
