@@ -42,19 +42,15 @@ func (c *Client) MachineActions(ctx context.Context, machineID string) (operator
 	return out, nil
 }
 
-var machineActionBlockers = map[operator.MachineActionBlocker]bool{
-	operator.MachineActionBlockerRetired:                true,
-	operator.MachineActionBlockerNeverReported:          true,
-	operator.MachineActionBlockerExecutionUnknown:       true,
-	operator.MachineActionBlockerExecutionDisabled:      true,
-	operator.MachineActionBlockerActiveJobs:             true,
-	operator.MachineActionBlockerNoPendingToken:         true,
-	operator.MachineActionBlockerNoConnectAddress:       true,
-	operator.MachineActionBlockerTerminalNotLinked:      true,
-	operator.MachineActionBlockerTerminalLimitReached:   true,
-	operator.MachineActionBlockerDeviceSyncUnsupported:  true,
-	operator.MachineActionBlockerDiagnosticsUnsupported: true,
-}
+// machineActionBlockers is the service's own list, so a reason the Hub can
+// give is never one this client refuses.
+var machineActionBlockers = func() map[operator.MachineActionBlocker]bool {
+	known := map[operator.MachineActionBlocker]bool{}
+	for _, blocker := range operator.MachineActionBlockers() {
+		known[blocker] = true
+	}
+	return known
+}()
 
 func validateMachineActionCatalogue(result operator.MachineActionCatalogue, machineID string) error {
 	if result.SchemaVersion != operator.MachineActionsSchemaVersion || result.MachineID != machineID ||

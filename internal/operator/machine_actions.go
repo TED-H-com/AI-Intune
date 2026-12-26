@@ -92,6 +92,28 @@ const (
 	MachineActionBlockerDiagnosticsUnsupported MachineActionBlocker = "diagnostics_capability_unconfirmed"
 )
 
+// MachineActionBlockers lists every reason the catalogue gives for a blocked
+// action. A client accepts exactly these.
+func MachineActionBlockers() []MachineActionBlocker {
+	return []MachineActionBlocker{
+		MachineActionBlockerRetired,
+		MachineActionBlockerNeverReported,
+		MachineActionBlockerExecutionUnknown,
+		MachineActionBlockerExecutionDisabled,
+		MachineActionBlockerActiveJobs,
+		MachineActionBlockerNoPendingToken,
+		MachineActionBlockerNoConnectAddress,
+		MachineActionBlockerTerminalNotLinked,
+		MachineActionBlockerTerminalLimitReached,
+		MachineActionBlockerDeviceSyncUnsupported,
+		MachineActionBlockerDiagnosticsUnsupported,
+		MachineActionBlockerCredentialUnavailable,
+		MachineActionBlockerCredentialRotationPending,
+		MachineActionBlockerCredentialRotationNeedsAgent,
+		MachineActionBlockerMonitorOnly,
+	}
+}
+
 var machineActionOrder = map[MachineActionKind]int{
 	MachineActionConnect:            0,
 	MachineActionOpenTerminal:       1,

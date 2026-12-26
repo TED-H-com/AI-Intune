@@ -160,6 +160,36 @@ func TestMachineActionsCLIShowsOpenTerminalBlockedUntilTheLinkIsUp(t *testing.T)
 	}
 }
 
+// A monitor-only device blocks credential rotation with its own reason. The
+// CLI lists the catalogue with that reason and its next step.
+func TestMachineActionsCLIReadsAMonitorOnlyDevice(t *testing.T) {
+	f := observedOperatorFixture(t)
+	recordDiagnosticCheckin(t, f)
+	if _, err := f.store.DB().Exec(`UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?`,
+		f.machine.id); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := machineActionsCLIServer(t, f, true, true)
+	for _, format := range [][]string{nil, {"--json"}} {
+		var out, errOut bytes.Buffer
+		args := append([]string{"actions", "--hub-url", base, "--machine", f.machine.id}, format...)
+		if err := runMachineCommandWithDeps(t.Context(), args, &out, &errOut, deps); err != nil {
+			t.Fatalf("%v: err=%v errOut=%s", format, err, errOut.String())
+		}
+		if format != nil {
+			if !strings.Contains(out.String(), `"blocker":"machine_monitor_only"`) {
+				t.Fatalf("JSON lacks the monitor-only reason:\n%s", out.String())
+			}
+			continue
+		}
+		want := operator.MachineActionLabel(operator.MachineActionRotateCredential) + ": This device is monitor only.  Next step: " +
+			operator.MachineActionBlockerNextStep(operator.MachineActionBlockerMonitorOnly)
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
 func TestMachineActionsCLINeedsAMachine(t *testing.T) {
 	var out, errOut bytes.Buffer
 	err := runMachineCommandWithDeps(t.Context(), []string{"actions"},
