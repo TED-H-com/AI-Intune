@@ -977,7 +977,7 @@ func serve(argv []string) {
 
 	<-ctx.Done()
 	log.Print("shutdown signal received, winding down")
-	h.journal(store.HubStopping, "received stop signal", time.Now())
+	h.journalStop(time.Now())
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	h.agentLinks.CloseAll(agentlink.ReasonAgentDisconnected)

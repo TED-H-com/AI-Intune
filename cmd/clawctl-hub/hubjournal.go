@@ -82,3 +82,13 @@ func (h *hub) journalStart(now time.Time) {
 	}
 	h.journal(store.HubStarted, detail, now)
 }
+
+// journalStop records a requested stop and stamps the Hub as running at that
+// moment, so the next start measures the stop and not the time since the last
+// reconcile round.
+func (h *hub) journalStop(now time.Time) {
+	h.journal(store.HubStopping, "received stop signal", now)
+	if err := h.store.TouchHubAlive(now); err != nil {
+		log.Printf("failed to touch hub alive timestamp: %v", err)
+	}
+}

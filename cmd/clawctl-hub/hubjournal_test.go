@@ -77,3 +77,27 @@ func TestJournalStartReportsGapSinceLastAlive(t *testing.T) {
 		t.Errorf("第二次啟動缺少 gap：%+v", evs)
 	}
 }
+
+// A requested stop is the last moment the Hub ran. The next start measures
+// from it, not from the reconcile round before it.
+func TestJournalStartMeasuresARequestedStop(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	h := &hub{store: st}
+	now := time.Date(2026, 9, 6, 3, 55, 48, 0, time.UTC)
+	if err := st.TouchHubAlive(now.Add(-28 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStop(now.Add(-6 * time.Second))
+	h.journalStart(now)
+	evs, err := st.HubEventsBetween(now.Add(-time.Minute), now.Add(time.Minute))
+	if err != nil || len(evs) != 2 || evs[0].Kind != store.HubStopping || evs[1].Kind != store.HubStarted {
+		t.Fatalf("events = %+v, %v", evs, err)
+	}
+	if !strings.Contains(evs[1].Detail, "down for 6s; last running ") {
+		t.Errorf("start after a requested stop = %q", evs[1].Detail)
+	}
+}
