@@ -575,9 +575,215 @@
         ],
         "type": "object"
       },
+      "AuditDenials": {
+        "properties": {
+          "included": {
+            "type": "integer"
+          },
+          "matched": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "omitted": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "matched",
+          "included",
+          "omitted"
+        ],
+        "type": "object"
+      },
+      "AuditEvent": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "altered_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "audit_id": {
+            "type": "integer"
+          },
+          "auth_capability": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auth_decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auth_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auth_node_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auth_subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "boundary_decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "machine_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machine_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "request_digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_addr": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "transport_rejection": {
+            "type": "boolean"
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "who_node": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "who_unavailable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "who_user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "audit_id",
+          "at",
+          "action",
+          "outcome",
+          "machine_id",
+          "machine_name",
+          "subject",
+          "reason",
+          "idempotency_key",
+          "request_digest",
+          "source_addr",
+          "who_node",
+          "who_user",
+          "who_unavailable",
+          "user_agent",
+          "auth_subject",
+          "auth_node_id",
+          "auth_capability",
+          "auth_method",
+          "auth_decision",
+          "boundary_decision",
+          "source_kind",
+          "detail",
+          "replayed",
+          "transport_rejection",
+          "issues",
+          "altered_fields"
+        ],
+        "type": "object"
+      },
       "AuditListResult": {
-        "additionalProperties": true,
-        "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
         "properties": {
           "consistency": {
             "type": "string"
@@ -594,7 +800,7 @@
           },
           "items": {
             "items": {
-              "type": "object"
+              "$ref": "#/components/schemas/AuditEvent"
             },
             "type": [
               "array",
@@ -617,7 +823,7 @@
             ]
           },
           "operator_denials": {
-            "type": "object"
+            "$ref": "#/components/schemas/AuditDenials"
           },
           "schema_version": {
             "type": "integer"
@@ -14025,13 +14231,162 @@
         "operationId": "listAuditEvents",
         "parameters": [
           {
+            "description": "Only include the entry with this audit ID.",
+            "in": "query",
+            "name": "audit_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
             "description": "Only include these canonical audit actions.",
             "explode": true,
             "in": "query",
             "name": "action",
             "schema": {
               "items": {
-                "minLength": 1,
+                "enum": [
+                  "connect",
+                  "machine-execution-policy-preview",
+                  "machine-execution-policy-apply",
+                  "signin_start",
+                  "signin_code_submitted",
+                  "signin_cancel",
+                  "signin_result",
+                  "signin_notifications",
+                  "loop-policy",
+                  "loop-acknowledge",
+                  "loop-resolve",
+                  "fleet_readiness_profile",
+                  "host_readiness_config",
+                  "fleet_host_profile",
+                  "channel-manage",
+                  "channel-test",
+                  "chat-allowlist",
+                  "secret-test",
+                  "finding-acknowledge",
+                  "finding-defer",
+                  "finding-reopen",
+                  "retire",
+                  "unretire",
+                  "enroll-token",
+                  "keyed-installer-download",
+                  "join_approve",
+                  "join_reject",
+                  "revoke-token",
+                  "enrollment-limit",
+                  "deployment-create",
+                  "deployment-retry",
+                  "deployment-continue",
+                  "deployment-skip-failed-batch",
+                  "deployment-pause",
+                  "deployment-abandon",
+                  "deployment-expedite",
+                  "ring-pause",
+                  "ring-resume",
+                  "ring-soak",
+                  "artifact-fetch",
+                  "catalog-manifest",
+                  "machine-profile",
+                  "machine-profile-assign",
+                  "machine-channel",
+                  "machine-assigned-user",
+                  "agent-session-open",
+                  "agent-session-close",
+                  "machine-lifecycle",
+                  "identity-accept",
+                  "machine-rename",
+                  "machine-notes",
+                  "schedule-upsert-preview",
+                  "schedule-upsert-apply",
+                  "schedule-set-enabled-preview",
+                  "schedule-set-enabled-apply",
+                  "schedule-run",
+                  "schedule-run-now",
+                  "schedule-job-cancel",
+                  "script-run-preview",
+                  "script-run-apply",
+                  "script-run-complete",
+                  "diagnostic-noop",
+                  "device-sync",
+                  "collect-diagnostics",
+                  "tailnet-peer-ignore",
+                  "retention-prune",
+                  "restore-drill",
+                  "verifier-register",
+                  "verifier-revoke",
+                  "verification-assign",
+                  "setting-policy",
+                  "setting-assign",
+                  "compliance-policy",
+                  "compliance-assign",
+                  "maintenance-profile",
+                  "maintenance-dry-run",
+                  "maintenance-canary",
+                  "maintenance-continue",
+                  "maintenance-abandon",
+                  "agent-credential-rotate",
+                  "agent-credential-revoke",
+                  "agent-credential-issue",
+                  "agent-credential-switch",
+                  "package-removal",
+                  "operator-denied",
+                  "usage-policy-apply",
+                  "disk-policy-preview",
+                  "disk-policy-apply",
+                  "ops-approval",
+                  "hub-user-created",
+                  "hub-user-disabled",
+                  "hub-user-enabled",
+                  "hub-user-renamed",
+                  "hub-user-email-changed",
+                  "hub-user-role-changed",
+                  "hub-login-guessing",
+                  "hub-setup",
+                  "hub-login-ok",
+                  "hub-login-failed",
+                  "hub-lockout",
+                  "hub-logout",
+                  "hub-password-changed",
+                  "mfa-enabled",
+                  "mfa-disabled",
+                  "mfa-failed",
+                  "recovery-code-used",
+                  "recovery-codes-regenerated",
+                  "certificate_create",
+                  "certificate_update",
+                  "certificate_delete",
+                  "certificate_probe",
+                  "disk_ownership",
+                  "disk_ownership_handoff",
+                  "disk_ownership_rollback",
+                  "disk_ownership_observed",
+                  "disk_ownership_rollback_complete",
+                  "disk_setup_approve",
+                  "disk_setup_cancel",
+                  "disk_setup_result",
+                  "disk_report_complete",
+                  "disk_pressure_trigger",
+                  "disk_alert_ack",
+                  "service-token-create",
+                  "service-token-create-denied",
+                  "service-token-revoke",
+                  "service-token-revoke-denied",
+                  "service-token-rotate",
+                  "service-token-reissue",
+                  "service-token-routes-edit",
+                  "service-token-routes-edit-denied",
+                  "service-token-list",
+                  "service-token-request",
+                  "service-token-hermes-preset-migrate",
+                  "chat-command",
+                  "chat-approval-request",
+                  "chat-approval-approve",
+                  "chat-approval-deny",
+                  "offline-alert-settings"
+                ],
                 "type": "string"
               },
               "minItems": 1,
@@ -14177,7 +14532,7 @@
           "audit"
         ],
         "x-clawctl-permission": "view",
-        "x-clawctl-response-schema": "top-level",
+        "x-clawctl-response-schema": "full",
         "x-clawctl-service-token": "not-allowed"
       }
     },

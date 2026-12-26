@@ -203,7 +203,7 @@ The audit record commits in the same transaction as the change.
 
 Denied requests are untrusted input, so their logging is bounded. Each minute, the first 12 denials go to the log, and unsafe-method denials have their own quota of 12 stored rows. The rest are counted in one summary row. The database keeps the newest 1,000 denial rows. Normal audit rows are not part of that limit. The audit page shows at most 50 denial rows by default, and `denials=all` shows every stored denial.
 
-`/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit` share one read. It can filter by machine, action, outcome, principal, capability, source, correlation, and time. The [data disclosure](OPERATOR-AUTH.md#5-audit) pages list which tables hold data about a machine and how long the Hub keeps each one. Verifier registration and revocation are audited without the credential.
+`/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit` share one read. It can filter by `audit_id` (CLI `--audit-id`), machine, action, outcome, principal, capability, source, correlation, and time. The [data disclosure](OPERATOR-AUTH.md#5-audit) pages list which tables hold data about a machine and how long the Hub keeps each one. Verifier registration and revocation are audited without the credential.
 
 Reasons that operators type are limited to 500 characters and rejected when they look like a credential. See [Audit reason rules](OPERATOR-AUTH.md#audit-reason-rules).
 

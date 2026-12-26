@@ -496,7 +496,7 @@ domain/control audit 不受這個 ring 影響。Audit UI 再把 denial noise 最
 保留正常動作的可見性；這是顯示採樣，不是刪除正常 audit。
 
 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit [list]` 共用同一個
-`operator.Service.ListAudit` safe read。它支援 machine、可重複 action、outcome、principal、
+`operator.Service.ListAudit` safe read。它支援 `audit_id`（CLI 為 `--audit-id`）、machine、可重複 action、outcome、principal、
 capability、source kind、correlation、秒精度 RFC3339 時間窗、denial mode、limit 與 opaque cursor；
 cursor 綁 exact filters、最後一筆 writer sequence 與第一頁 creation ceiling。`matched_total` 是
 denial 採樣前符合數，`total` 是採樣後整段 traversal 的可見總數；預設只納入全 traversal 最新 50 筆 denial，

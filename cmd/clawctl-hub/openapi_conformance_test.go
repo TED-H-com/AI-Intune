@@ -24,6 +24,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
@@ -72,7 +73,11 @@ func TestOperatorOpenAPIFullSchemasMatchHubResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := f.store.RecordAudit(store.AuditEntry{Action: store.AuditFindingReopen, MachineID: f.machine.id, Subject: "credential.health / sample-provider", OK: true}); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct{ pattern, path string }{
+		{"GET /v1/operator/audit-events", "/v1/operator/audit-events"},
 		{"GET /v1/operator/machines", "/v1/operator/machines"},
 		{"GET /v1/operator/machines/{id}", "/v1/operator/machines/" + f.machine.id},
 		{"GET /v1/operator/machines/{id}/evidence", "/v1/operator/machines/" + f.machine.id + "/evidence"},

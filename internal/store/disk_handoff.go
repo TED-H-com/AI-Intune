@@ -129,7 +129,12 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 	if err := humanDiskAdmin(a); err != nil {
 		return out, err
 	}
-	if req.Action != "handoff" && req.Action != "rollback" {
+	switch req.Action {
+	case "handoff":
+		a.Action = AuditDiskOwnershipHandoff
+	case "rollback":
+		a.Action = AuditDiskOwnershipRollback
+	default:
 		return out, operatorError("BAD_REQUEST", "invalid ownership action")
 	}
 	req.Reason = strings.TrimSpace(strings.Map(func(r rune) rune {
@@ -187,7 +192,6 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 			if err != nil {
 				return out, err
 			}
-			a.Action = AuditAction("disk_ownership_" + req.Action)
 			a.MachineID = req.MachineID
 			a.Subject = req.Scope
 			a.RequestDigest = out.PreviewDigest
@@ -274,7 +278,6 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 		}
 		nonce = hex.EncodeToString(random[:])
 	}
-	a.Action = AuditAction("disk_ownership_" + req.Action)
 	a.MachineID = req.MachineID
 	a.Subject = req.Scope
 	a.RequestDigest = out.PreviewDigest

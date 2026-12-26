@@ -37,7 +37,7 @@ func reportClientTimeline(now time.Time) operator.MachineTimelineResult {
 			{
 				At: to.Add(-time.Hour), Kind: operator.MachineTimelineOperatorAction,
 				Source: operator.MachineTimelineSourceAction, Summary: "diagnostic_noop",
-				Detail: "ok, operator@example.com", Href: "/audit?action=diagnostic_noop&machine_id=m1",
+				Detail: "ok, operator@example.com", Href: "/audit?audit_id=7&machine_id=m1",
 			},
 			{
 				At: to.Add(-2 * time.Hour), Kind: operator.MachineTimelineJobOpened,

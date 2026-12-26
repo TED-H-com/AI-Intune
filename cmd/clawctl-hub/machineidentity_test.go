@@ -16,6 +16,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 func identityReport(t *testing.T, f jobsFixture, hint string) {
@@ -109,6 +110,31 @@ func TestIdentityAcceptanceCLI(t *testing.T) {
 	var show bytes.Buffer
 	if err := runMachineCommandWithDeps(t.Context(), []string{"show", "--hub-url", base, f.machine.id}, &show, io.Discard, deps); err != nil || !strings.Contains(show.String(), "active=false") || !strings.Contains(show.String(), `kept="bbbbbbbbbbbb"`) {
 		t.Fatalf("machine show missing decision or status: %v", err)
+	}
+	ui, err := web.New(f.store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	ui.Routes(mux)
+	device := "/machines/" + f.machine.id
+	for lang, label := range map[string]string{"en": "Accept device identity", "zh-Hant": "接受裝置身分"} {
+		for _, path := range []string{device + "?section=properties", device + "/timeline", "/audit?machine_id=" + f.machine.id} {
+			req := verifiedOperatorRequest(httptest.NewRequest("GET", path, nil), operatorauth.Admin)
+			p, _ := operatorauth.PrincipalFromContext(req.Context())
+			req.Header.Set("Accept-Language", lang)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			want := []string{"bbbbbbbbbbbb", label, p.TailnetUserLogin, "Rebuilt"}
+			if strings.Contains(path, "section=properties") {
+				want = []string{"bbbbbbbbbbbb", p.StableSubject()}
+			}
+			for i, text := range want {
+				if rec.Code != 200 || !strings.Contains(rec.Body.String(), text) {
+					t.Errorf("%s %s HTTP %d missing identity field %d", lang, path, rec.Code, i)
+				}
+			}
+		}
 	}
 }
 

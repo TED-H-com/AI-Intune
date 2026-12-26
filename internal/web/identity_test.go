@@ -169,3 +169,42 @@ func TestStateHistoryOngoingIsTheCurrentState(t *testing.T) {
 		t.Error("the device's current state is not called ongoing")
 	}
 }
+
+func TestIdentityConsoleReceiptAndHistory(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	conflictObservation(t, st, id)
+	if _, err := st.DB().Exec("INSERT INTO hub_accounts(account_id,username,password_hash,created_at) VALUES('sample-id','sample-operator','',?)", time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	p := diskWebPrincipal(true, true, "sample-id")
+	p.TailnetUserLogin = "sample-operator"
+	base := "/machines/" + id
+	review := url.Values{"reason": {"Device rebuilt"}, "kept_hint": {"bbbbbbbbbbbb"}}
+	preview := settingsWriteRequest(t, s, "POST", base+"/identity-preview", review, p, "zh-Hant")
+	if preview.Code != http.StatusOK {
+		t.Fatalf("preview HTTP %d", preview.Code)
+	}
+	form := diskWebHidden(t, preview.Body.String(), "kept_hint", "reason", "idempotency_key", "preview_digest")
+	form.Set("confirm", "sample-host-1")
+	if applied := settingsWriteRequest(t, s, "POST", base+"/identity", form, p, "zh-Hant"); applied.Code != http.StatusSeeOther {
+		t.Fatalf("apply HTTP %d", applied.Code)
+	}
+	for lang, label := range map[string]string{"en": "Accept device identity", "zh-Hant": "接受裝置身分"} {
+		receipt := getInLanguage(t, s, base+"?section=properties", lang)
+		if !strings.Contains(receipt, p.TailnetUserLogin) || !strings.Contains(receipt, review.Get("kept_hint")) || strings.Contains(receipt, p.StableSubject()) {
+			t.Errorf("%s identity receipt missing account name or kept identity", lang)
+		}
+		for _, path := range []string{base + "/timeline", "/audit?machine_id=" + id} {
+			page := getInLanguage(t, s, path, lang)
+			for _, want := range []string{label, p.TailnetUserLogin, review.Get("kept_hint"), review.Get("reason")} {
+				if !strings.Contains(page, want) {
+					t.Errorf("%s %s missing %s", lang, path, want)
+				}
+			}
+			if strings.HasPrefix(path, "/audit") && !strings.Contains(page, p.StableSubject()) {
+				t.Errorf("%s missing stable audit principal", lang)
+			}
+		}
+	}
+}

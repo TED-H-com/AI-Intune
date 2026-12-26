@@ -188,7 +188,7 @@ func (s *Store) DiskReportComplete(machine, job string, req diskreport.Complete)
 	if err != nil {
 		return out, err
 	}
-	if err = s.recordAuditTx(tx, AuditEntry{At: s.now().UTC(), Action: "disk_report_complete", MachineID: machine, Subject: out.ID, OK: true, Detail: fmt.Sprintf("digest=%s items=%d", req.Digest, req.ItemCount)}); err != nil {
+	if err = s.recordAuditTx(tx, AuditEntry{At: s.now().UTC(), Action: AuditDiskReportComplete, MachineID: machine, Subject: out.ID, OK: true, Detail: fmt.Sprintf("digest=%s items=%d", req.Digest, req.ItemCount)}); err != nil {
 		return out, err
 	}
 	return out, tx.Commit()

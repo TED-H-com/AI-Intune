@@ -127,7 +127,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 46 | `GET /updates` | HTML | Read / preview | Artifacts, channel members, recent deployments and the rollout gate from the shared native Updates model |
 | 47 | `GET /reports/tickets` | HTML | Read | Ticket ledger |
 | 48 | `GET /reports/tickets.csv` | CSV | Read / download | Browser export, not a stable JSON API |
-| 49 | `GET /audit` | HTML | Read | Audit safe ledger; SSR shares the operator service, full filters and creation-ceiling paging |
+| 49 | `GET /audit` | HTML | Read | Audit safe ledger; SSR shares the operator service, filters including `audit_id` and creation-ceiling paging |
 | 50 | `POST /machines/{id}/connect` | BFF | Yes | Redirects to BAT; the Web does not proxy the remote session |
 | 51 | `POST /apps/artifact-fetches/preview` | HTML form | Yes, preview | Exact-version intake review against the fixed production registry |
 | 52 | `POST /apps/artifact-fetches` | HTML form | Yes | Typed package/version, idempotent durable enqueue and atomic audit |
@@ -174,7 +174,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 93 | `POST /v1/operator/deployments/{id}/retries` | JSON | Yes | New attempt, fresh `201`, lineage receipt |
 | 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | Yes, preview | Terminal-job gate and unopened impact |
 | 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | Yes | Paused → finished; full-ID confirmation |
-| 96 | `GET /v1/operator/audit-events` | JSON | Read | Safe allowlist audit read; full filters, creation-ceiling cursor and bounded denial sampling |
+| 96 | `GET /v1/operator/audit-events` | JSON | Read | Safe allowlist audit read; `audit_id` filter, `machine_name`, creation-ceiling cursor and bounded denial sampling |
 | 97 | `GET /reports/changes` | HTML | Read | Changes typed safe read; SSR shares the operator service, fixed window/ceilings, coverage and paging |
 | 98 | `GET /v1/operator/changes` | JSON | Read | Transition + endpoint-delta safe DTO; Hub clock, bounded filters/window/paging, retention/malformed disclosure |
 | 99 | `GET /machines/lifecycle` | HTML | Read | Devices > Registry cleanup; the same candidates and paging as `GET /v1/operator/stale-machines`; an admin previews and confirms retirement from the device page |
@@ -875,7 +875,7 @@ open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_a
 | `prune` | retention preview/apply; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Tenant administration > Maintenance |
 | `restore-drill` | restore preview/run/list/show; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Tenant administration > Maintenance; the durable async operation/status and writer-fenced break-glass have converged |
 | `job list`, `job show`, `job evidence` | filtered global list, safe detail, typed bounded evidence (`--limit` 1..100) | Devices > Jobs; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
-| `audit [list]` | filtered safe audit ledger | Reports > Audit; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
+| `audit [list]` | Audit events include current device names (`machine_name`). Use `--audit-id ID` to select one entry. | Reports > Audit; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
 | `job create` | noop protocol drill | Devices > Diagnostics; Web, operator JSON, HTTP CLI and stopped-service `--db` share the canonical service |
 | `deployment` | preview/create/list/show/continue/retry/abandon | Deployments; normal read/preview goes over HTTP, and the four mutations go preview → private recovery → apply; only an explicit `--db` enters the stopped-service canonical service |
 | `artifact` | list/show/fetch; fetch list/show is the operation status | Apps > Artifacts / Fetch / Operations; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass; the HTTP enqueue has a private recovery receipt |

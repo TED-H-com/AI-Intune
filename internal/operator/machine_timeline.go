@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
@@ -339,7 +341,7 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		add(MachineTimelineEntry{
 			At: at, Kind: MachineTimelineOperatorAction, Summary: machineTimelineActionSummary(event),
 			Detail: machineTimelineActionDetail(event),
-			Href:   machineTimelineActionHref(normalized.MachineID, event.Action), Action: &event,
+			Href:   machineTimelineActionHref(normalized.MachineID, event, window), Action: &event,
 		})
 	}
 	reads[MachineTimelineSourceAction].Truncated = audit.NextCursor != nil
@@ -423,20 +425,31 @@ func machineTimelineActionDetail(event AuditEvent) string {
 	if event.OutcomeKnown() {
 		outcome = string(*event.Outcome)
 	}
-	who := event.WhoLabel()
-	if who == "" {
-		return outcome
+	parts := []string{outcome}
+	if who := event.WhoLabel(); who != "" {
+		parts = append(parts, who)
 	}
-	return outcome + ", " + who
+	if event.Action == string(store.AuditIdentityAccept) {
+		if event.Subject != "" {
+			parts = append(parts, event.Subject)
+		}
+		if event.Reason != nil {
+			parts = append(parts, *event.Reason)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
-// machineTimelineActionHref 指向這一列自己的證據：稽核頁篩到這台機器的這個動作。
-// 認不得的動作沒有辦法當篩選條件，就只篩機器。
-func machineTimelineActionHref(machineID, action string) string {
+// Preserve the timeline window so the audit page can reopen the surrounding events.
+func machineTimelineActionHref(machineID string, event AuditEvent, window MachineTimelineWindow) string {
 	values := url.Values{}
+	values.Set("audit_id", strconv.FormatInt(event.AuditID, 10))
 	values.Set("machine_id", machineID)
-	if store.IsKnownAuditAction(store.AuditAction(action)) {
-		values.Set("action", action)
+	values.Set("from", window.From.UTC().Format(time.RFC3339))
+	values.Set("to", window.To.UTC().Format(time.RFC3339))
+	values.Set("denials", string(AuditDenialsAll))
+	if store.IsKnownAuditAction(store.AuditAction(event.Action)) {
+		values.Set("action", event.Action)
 	}
 	return "/audit?" + values.Encode()
 }

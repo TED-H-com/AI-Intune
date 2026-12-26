@@ -345,7 +345,7 @@ func (s *Store) ApprovalsSummaryContext(ctx context.Context, window string, now 
 			return r, err
 		}
 		e := AuditEntry{Action: AuditAction(action), Detail: detail}
-		if !IsCanonicalOperatorAction(e.Action) || e.Action == AuditMachineAssignedUser || e.Action == AuditAgentSessionOpen || e.Action == AuditAgentSessionClose || outcome != "ok" || key == "" || digest == "" || e.IsOperatorReplay() || e.IsOperatorTransportRejection() {
+		if !countsAsApproval(e.Action) || outcome != "ok" || key == "" || digest == "" || e.IsOperatorReplay() || e.IsOperatorTransportRejection() {
 			continue
 		}
 		t, err := time.Parse(time.RFC3339, at)
@@ -366,6 +366,21 @@ func (s *Store) ApprovalsSummaryContext(ctx context.Context, window string, now 
 		}
 	}
 	return r, nil
+}
+
+// countsAsApproval keeps the approvals summary on the preview-gated mutations
+// it counts. Session and assigned-user operations are not approvals. The disk
+// and certificate actions are canonical for their markers only: some of their
+// replay rows carry no marker, so counting them would count a replay as a
+// second approval.
+func countsAsApproval(action AuditAction) bool {
+	switch action {
+	case AuditMachineAssignedUser, AuditAgentSessionOpen, AuditAgentSessionClose,
+		AuditDiskOwnership, AuditDiskAlertAck, AuditDiskSetupApprove, AuditDiskSetupCancel,
+		AuditCertificateCreate, AuditCertificateUpdate, AuditCertificateDelete, AuditCertificateProbe:
+		return false
+	}
+	return IsCanonicalOperatorAction(action)
 }
 
 type HubMachineCounts struct {

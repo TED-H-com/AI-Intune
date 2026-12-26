@@ -271,9 +271,10 @@ func operatorOpenAPIOperations() []openAPIOperation {
 			}},
 
 		// Audit and changes.
-		{Pattern: "GET /v1/operator/audit-events", Summary: "List audit events", Tag: "audit", Response: operator.AuditListResult{},
+		{Pattern: "GET /v1/operator/audit-events", Summary: "List audit events", Tag: "audit", Response: operator.AuditListResult{}, Full: true,
 			Query: []openAPIParam{
-				repeated(queryString("action", "Only include these canonical audit actions.", 0)),
+				{Name: "audit_id", Description: "Only include the entry with this audit ID.", Schema: map[string]any{"type": "integer", "format": "int64", "minimum": 1}},
+				repeated(queryEnum("action", "Only include these canonical audit actions.", store.AuditActions()...)),
 				queryEnum("outcome", "Only include events with this outcome.", "ok", "failed"),
 				queryEnum("denials", "How to include boundary denials.", "sampled", "all"),
 				queryMachineID(),

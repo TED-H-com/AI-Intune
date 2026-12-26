@@ -136,6 +136,39 @@ const (
 	AuditOperatorDenied            AuditAction = "operator-denied"
 )
 
+const (
+	AuditCertificateCreate               AuditAction = "certificate_create"
+	AuditCertificateUpdate               AuditAction = "certificate_update"
+	AuditCertificateDelete               AuditAction = "certificate_delete"
+	AuditCertificateProbe                AuditAction = "certificate_probe"
+	AuditDiskOwnership                   AuditAction = "disk_ownership"
+	AuditDiskOwnershipHandoff            AuditAction = "disk_ownership_handoff"
+	AuditDiskOwnershipRollback           AuditAction = "disk_ownership_rollback"
+	AuditDiskOwnershipObserved           AuditAction = "disk_ownership_observed"
+	AuditDiskOwnershipRollbackComplete   AuditAction = "disk_ownership_rollback_complete"
+	AuditDiskSetupApprove                AuditAction = "disk_setup_approve"
+	AuditDiskSetupCancel                 AuditAction = "disk_setup_cancel"
+	AuditDiskSetupResult                 AuditAction = "disk_setup_result"
+	AuditDiskReportComplete              AuditAction = "disk_report_complete"
+	AuditDiskPressureTrigger             AuditAction = "disk_pressure_trigger"
+	AuditDiskAlertAck                    AuditAction = "disk_alert_ack"
+	AuditServiceTokenCreate              AuditAction = "service-token-create"
+	AuditServiceTokenCreateDenied        AuditAction = "service-token-create-denied"
+	AuditServiceTokenRevoke              AuditAction = "service-token-revoke"
+	AuditServiceTokenRevokeDenied        AuditAction = "service-token-revoke-denied"
+	AuditServiceTokenRotate              AuditAction = "service-token-rotate"
+	AuditServiceTokenReissue             AuditAction = "service-token-reissue"
+	AuditServiceTokenRoutesEdit          AuditAction = "service-token-routes-edit"
+	AuditServiceTokenRoutesEditDenied    AuditAction = "service-token-routes-edit-denied"
+	AuditServiceTokenList                AuditAction = "service-token-list"
+	AuditServiceTokenRequest             AuditAction = "service-token-request"
+	AuditServiceTokenHermesPresetMigrate AuditAction = "service-token-hermes-preset-migrate"
+	AuditChatCommand                     AuditAction = "chat-command"
+	AuditChatApprovalRequest             AuditAction = "chat-approval-request"
+	AuditChatApprovalApprove             AuditAction = "chat-approval-approve"
+	AuditChatApprovalDeny                AuditAction = "chat-approval-deny"
+)
+
 // These prefixes are persisted classification markers for the legacy audit
 // schema. They must stay at the beginning of Detail because Detail is bounded.
 // A future structured outcome column can replace them without changing the UI.
@@ -232,6 +265,8 @@ func (e AuditEntry) IsOperatorReplay() bool {
 func IsCanonicalOperatorAction(action AuditAction) bool {
 	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditIdentityAccept || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
 		action == AuditFindingAcknowledge || action == AuditFindingDefer || action == AuditFindingReopen ||
+		action == AuditDiskOwnership || action == AuditDiskAlertAck || action == AuditDiskSetupApprove || action == AuditDiskSetupCancel ||
+		action == AuditCertificateCreate || action == AuditCertificateUpdate || action == AuditCertificateDelete || action == AuditCertificateProbe ||
 		action == AuditEnrollmentLimit ||
 		action == AuditDeploymentCreate || action == AuditDeploymentRetry ||
 		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentPause || action == AuditDeploymentAbandon ||

@@ -316,6 +316,7 @@ type MachineIdentity struct {
 type MachineIdentityDecision struct {
 	KeptHint  EvidenceText `json:"kept_hint"`
 	Actor     EvidenceText `json:"actor"`
+	ActorName EvidenceText `json:"-"`
 	DecidedAt time.Time    `json:"decided_at"`
 }
 
@@ -800,6 +801,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 		result.IdentityHints.Decision = &MachineIdentityDecision{
 			KeptHint:  projectMachineDetailText(machineDetailMachineIDHint, d.KeptHint),
 			Actor:     projectMachineDetailText(machineDetailIdentityActor, d.Actor),
+			ActorName: projectMachineDetailText(machineDetailIdentityActor, d.ActorName),
 			DecidedAt: d.DecidedAt,
 		}
 	}

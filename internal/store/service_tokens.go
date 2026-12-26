@@ -100,7 +100,7 @@ func (s *Store) CreateServiceToken(t ServiceToken, actor string) (ServiceToken, 
 	if err != nil {
 		return ServiceToken{}, "", ErrServiceToken
 	}
-	err = s.recordAuditTx(tx, AuditEntry{Action: "service-token-create", AuthSubject: "local-user:" + actor, AuthMethod: "local-account-session", Subject: t.ID, OK: true})
+	err = s.recordAuditTx(tx, AuditEntry{Action: AuditServiceTokenCreate, AuthSubject: "local-user:" + actor, AuthMethod: "local-account-session", Subject: t.ID, OK: true})
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -198,7 +198,7 @@ func (s *Store) RevokeServiceToken(id, actor string) error {
 	if nrows < 1 {
 		return ErrServiceToken
 	}
-	err = s.recordAuditTx(tx, AuditEntry{Action: "service-token-revoke", AuthSubject: "local-user:" + actor, AuthMethod: "local-account-session", Subject: id, OK: true})
+	err = s.recordAuditTx(tx, AuditEntry{Action: AuditServiceTokenRevoke, AuthSubject: "local-user:" + actor, AuthMethod: "local-account-session", Subject: id, OK: true})
 	if err != nil {
 		return err
 	}
@@ -417,9 +417,9 @@ func (s *Store) RotateServiceToken(id, source string) (ServiceToken, string, err
 	if _, err = tx.Exec("DELETE FROM service_token_rotations WHERE julianday(created_at)<=julianday(?)", now.Add(-time.Hour).Format(time.RFC3339Nano)); err != nil {
 		return t, "", err
 	}
-	action := AuditAction("service-token-rotate")
+	action := AuditServiceTokenRotate
 	if reissue {
-		action = "service-token-reissue"
+		action = AuditServiceTokenReissue
 	}
 	err = s.recordAuditTx(tx, AuditEntry{Action: action, AuthSubject: "service:" + t.Name, AuthMethod: "service-token", Subject: id, SourceAddr: source, OK: true, Detail: "rotated to " + nextID})
 	if err != nil {

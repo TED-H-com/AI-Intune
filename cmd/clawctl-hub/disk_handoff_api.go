@@ -27,15 +27,15 @@ func (h *hub) handleDiskOwnership(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := operatorActor(r)
 	apply := !strings.HasSuffix(r.URL.Path, "/preview")
-	if !h.requireAuditedJSON(w, r, actor, store.AuditAction("disk_ownership")) {
+	if !h.requireAuditedJSON(w, r, actor, store.AuditDiskOwnership) {
 		return
 	}
-	if apply && !h.requireDiskJSONFreshHuman(w, r, store.AuditAction("disk_ownership")) {
+	if apply && !h.requireDiskJSONFreshHuman(w, r, store.AuditDiskOwnership) {
 		return
 	}
 	var req store.DiskOwnershipRequest
 	if rejection := decodeOperatorBody(w, r, &req); rejection != nil {
-		h.rejectOperatorPolicyTransport(w, r, actor, store.AuditAction("disk_ownership"), rejection.Status, rejection.Code, rejection.Detail)
+		h.rejectOperatorPolicyTransport(w, r, actor, store.AuditDiskOwnership, rejection.Status, rejection.Code, rejection.Detail)
 		return
 	}
 	out, e := h.retentionOperator().DiskOwnershipManage(req, apply, r.Header.Get("Idempotency-Key"), actor)
@@ -77,15 +77,15 @@ func (h *hub) handleDiskAlertAck(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := operatorActor(r)
 	apply := !strings.HasSuffix(r.URL.Path, "/preview")
-	if !h.requireAuditedJSON(w, r, actor, store.AuditAction("disk_alert_ack")) {
+	if !h.requireAuditedJSON(w, r, actor, store.AuditDiskAlertAck) {
 		return
 	}
-	if apply && !h.requireDiskJSONFreshHuman(w, r, store.AuditAction("disk_alert_ack")) {
+	if apply && !h.requireDiskJSONFreshHuman(w, r, store.AuditDiskAlertAck) {
 		return
 	}
 	var req store.DiskAlertAckRequest
 	if rejection := decodeOperatorBody(w, r, &req); rejection != nil {
-		h.rejectOperatorPolicyTransport(w, r, actor, store.AuditAction("disk_alert_ack"), rejection.Status, rejection.Code, rejection.Detail)
+		h.rejectOperatorPolicyTransport(w, r, actor, store.AuditDiskAlertAck, rejection.Status, rejection.Code, rejection.Detail)
 		return
 	}
 	out, e := h.retentionOperator().DiskAlertAcknowledge(req, apply, r.Header.Get("Idempotency-Key"), actor)

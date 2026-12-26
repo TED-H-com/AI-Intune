@@ -143,6 +143,15 @@ func TestApprovalsSummaryAuditDefinition(t *testing.T) {
 		{At: now, Action: AuditMachineAssignedUser, OK: true, IdempotencyKey: "user", RequestDigest: "digest"},
 		{At: now, Action: AuditConnect, OK: true},
 		{At: now, Action: AuditDiagnosticNoop, OK: true},
+		{At: now, Action: AuditDiskAlertAck, OK: true, IdempotencyKey: "ack", RequestDigest: "digest"},
+		{At: now, Action: AuditDiskAlertAck, OK: true, IdempotencyKey: "ack", RequestDigest: "digest", Detail: "idempotent replay"},
+		{At: now, Action: AuditDiskOwnership, OK: true, IdempotencyKey: "own", RequestDigest: "digest"},
+		{At: now, Action: AuditDiskSetupApprove, OK: true, IdempotencyKey: "setup", RequestDigest: "digest"},
+		{At: now, Action: AuditDiskSetupCancel, OK: true, IdempotencyKey: "cancel", RequestDigest: "digest"},
+		{At: now, Action: AuditCertificateCreate, OK: true, IdempotencyKey: "cert-a", RequestDigest: "digest"},
+		{At: now, Action: AuditCertificateUpdate, OK: true, IdempotencyKey: "cert-b", RequestDigest: "digest"},
+		{At: now, Action: AuditCertificateDelete, OK: true, IdempotencyKey: "cert-c", RequestDigest: "digest"},
+		{At: now, Action: AuditCertificateProbe, OK: true, IdempotencyKey: "cert-d", RequestDigest: "digest"},
 	} {
 		e.Subject = fmt.Sprintf("subject-%d", i)
 		if err := s.RecordAudit(e); err != nil {

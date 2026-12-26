@@ -156,7 +156,7 @@ func TestHistoryPagesRenderInTheRequestLanguage(t *testing.T) {
 					localized("history.audit.boundary_refused"), localized("history.audit.source_direct_db"),
 					localized("history.audit.auth_not_recorded"), localized("history.audit.user_agent", "clawctl-hub-operator/1"),
 					localized("history.audit.who.node_user", "operator-laptop", "owner@example.com"),
-					localized("history.audit.who.node_user", localized("history.audit.who.missing_source"), "cli@example.com"),
+					localized("history.audit.who.node_user", localized("history.audit.who.direct"), "cli@example.com"),
 					localized("history.audit.who.node_user", localized("history.audit.who.unknown_device"), "legacy@example.com"),
 					localized("history.audit.who.no_source"), localized("history.audit.result.denials", 2, 2, 0),
 				},
@@ -231,6 +231,142 @@ func TestAuditWhoReadsTheMissingSourceMarkerInEitherForm(t *testing.T) {
 			if err != nil || got != want {
 				t.Errorf("%s %q: got %q, want %q (err %v)", locale, addr, got, want, err)
 			}
+		}
+	}
+}
+
+func TestHistoryActionLabelsAndSubjects(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	for _, row := range []store.AuditEntry{
+		{Action: store.AuditJoinApprove, Subject: "join", WhoNode: "browser", WhoUser: "sample-operator", AuthMethod: "local-account-session"},
+		{Action: store.AuditFindingDefer, Subject: "workload.artifact / /sample/output / part", Detail: "Stored detail", SourceKind: "chat", WhoNode: "chat", WhoUser: "sample-reviewer"},
+		{Action: store.AuditFindingReopen, Subject: "identity.conflict / sample-id", WhoNode: "browser", WhoUser: "sample-owner", AuthMethod: "tailscale-localapi-app-cap"},
+		{Action: "disk_setup_result", Subject: "sample-job", AuthMethod: "machine_checkin"},
+	} {
+		row.MachineID, row.OK = id, true
+		if err := st.RecordAudit(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for lang, labels := range map[string][]string{
+		"en":      {"Approve join request", "Console (sample-operator)", "Chat (sample-reviewer)", "browser (sample-owner)", "Workload output problem · /sample/output / part", "Device identity conflict · sample-id", "Disk setup result", "Device check-in"},
+		"zh-Hant": {"核准加入申請", "主控台（sample-operator）", "聊天（sample-reviewer）", "browser（sample-owner）", "工作負載產出異常 · /sample/output / part", "裝置身分衝突 · sample-id", "磁碟設定結果", "裝置回報"},
+	} {
+		for _, path := range []string{"/audit?machine_id=" + id, "/machines/" + id + "/timeline"} {
+			body := getInLanguage(t, s, path, lang)
+			for _, label := range labels {
+				if !strings.Contains(body, label) {
+					t.Errorf("%s %s missing %q", lang, path, label)
+				}
+			}
+			if strings.HasPrefix(path, "/audit") && (!strings.Contains(body, "Stored detail") || !strings.Contains(body, "workload.artifact / /sample/output / part") || strings.Contains(body, "unknown_action")) {
+				t.Errorf("%s missing original evidence or unknown action", lang)
+			}
+		}
+	}
+}
+
+func TestTimelineUsesEveryAuditLabel(t *testing.T) {
+	for _, action := range store.AuditActions() {
+		row := timelineEntry(operator.MachineTimelineEntry{Action: &operator.AuditEvent{Action: string(action)}})
+		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+			got, err := row.Summary.render(locale)
+			if want := mustText(t, locale, auditActionIDs[string(action)]); err != nil || got != want {
+				t.Fatalf("%s action %q = %q, want %q (%v)", locale, action, got, want, err)
+			}
+		}
+	}
+}
+
+func TestFindingAuditDeviceNames(t *testing.T) {
+	s, st := newServer(t)
+	targets := map[string]string{}
+	for _, name := range []string{"sample-host-1", "sample-host-2"} {
+		id := onlineMachine(t, st, name)
+		targets[id] = name
+		if err := st.RecordAudit(store.AuditEntry{Action: store.AuditFindingAcknowledge, MachineID: id, Subject: "credential.health / sample-provider", OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for lang, title := range map[string]string{"en": "Credential needs review", "zh-Hant": "憑證需要檢查"} {
+		body := getInLanguage(t, s, "/audit?action=finding-acknowledge", lang)
+		for id, name := range targets {
+			_, row, ok := strings.Cut(body, `href="/machines/`+id+`">`+name+`</a>`)
+			row, _, _ = strings.Cut(row, "</tr>")
+			if !ok || !strings.Contains(row, title+" · sample-provider") || !strings.Contains(row, "credential.health / sample-provider") {
+				t.Errorf("%s missing linked target and evidence for %s", lang, name)
+			}
+		}
+	}
+}
+
+func TestTimelineSameSecondAuditLinks(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	at := time.Now().UTC().Truncate(time.Second)
+	for _, subject := range []string{"sample-a", "sample-b"} {
+		if err := st.RecordAudit(store.AuditEntry{At: at, MachineID: id, Action: store.AuditFindingReopen, Subject: "credential.health / " + subject, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, lang := range []string{"en", "zh-Hant"} {
+		body := getInLanguage(t, s, "/machines/"+id+"/timeline?days=3", lang)
+		seen := map[string]bool{}
+		for _, row := range strings.Split(body, "</tr>") {
+			_, href, ok := strings.Cut(row, `href="/audit?`)
+			if !ok {
+				continue
+			}
+			href, _, _ = strings.Cut(href, `"`)
+			path := "/audit?" + html.UnescapeString(href)
+			u, err := url.Parse(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			key := q.Get("audit_id")
+			from, err1 := time.Parse(time.RFC3339, q.Get("from"))
+			to, err2 := time.Parse(time.RFC3339, q.Get("to"))
+			if key == "" || seen[key] || q.Get("machine_id") != id || err1 != nil || err2 != nil || to.Sub(from) != 72*time.Hour {
+				t.Fatalf("%s: missing unique audit ID, device or period: %s", lang, path)
+			}
+			seen[key] = true
+			byID := getInLanguage(t, s, "/audit?audit_id="+key, lang)
+			wantScope := auditWebURL(operator.AuditListRequest{MachineID: id, Limit: auditWebPageLimit, Denials: operator.AuditDenialsSampled}, "")
+			if !strings.Contains(html.UnescapeString(byID), `href="`+wantScope+`"`) {
+				t.Errorf("%s: audit ID alone lost the surrounding device", lang)
+			}
+			single := getInLanguage(t, s, path, lang)
+			if !strings.Contains(single, `name="audit_id"`) || !strings.Contains(single, `value="`+key+`"`) {
+				t.Fatal("missing audit ID filter")
+			}
+			for _, name := range []string{"sample-a", "sample-b"} {
+				if strings.Contains(row, name) != strings.Contains(single, name) {
+					t.Errorf("%s: wrong entry for %s", lang, name)
+				}
+			}
+			surrounding := false
+			for _, part := range strings.Split(single, `href="/audit?`)[1:] {
+				link, _, _ := strings.Cut(part, `"`)
+				link = html.UnescapeString(link)
+				scope, err := url.ParseQuery(link)
+				if err != nil || scope.Get("machine_id") != id || scope.Get("from") != q.Get("from") || scope.Get("to") != q.Get("to") || scope.Has("audit_id") || scope.Has("action") {
+					continue
+				}
+				all := getInLanguage(t, s, "/audit?"+link, lang)
+				surrounding = strings.Contains(all, "sample-a") && strings.Contains(all, "sample-b")
+			}
+			if !surrounding {
+				t.Errorf("%s: missing surrounding audit rows", lang)
+			}
+		}
+		if len(seen) != 2 {
+			t.Fatalf("%s: %d links", lang, len(seen))
+		}
+		empty := getWithLanguage(t, s, "/audit?audit_id=9223372036854775807", nil, lang)
+		if empty.Code != 200 || !strings.Contains(empty.Body.String(), mustText(t, navigationLocale(lang), "history.audit.empty.filtered")) {
+			t.Errorf("%s: missing empty state for unknown ID", lang)
 		}
 	}
 }

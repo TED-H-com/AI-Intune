@@ -186,7 +186,7 @@ func chatActor(p operatorauth.Principal, permission operatorauth.Permission) ope
 	return operator.ActorFromRequest(r, "chat")
 }
 func (e *Engine) audit(channel, user, outcome string, p operatorauth.Principal) error {
-	a := store.AuditEntry{Action: "chat-command", Subject: channel, Detail: outcome, WhoUser: user, SourceKind: "chat", OK: outcome == "command received" || outcome == "alert acknowledged"}
+	a := store.AuditEntry{Action: store.AuditChatCommand, Subject: channel, Detail: outcome, WhoUser: user, SourceKind: "chat", OK: outcome == "command received" || outcome == "alert acknowledged"}
 	if p.StableSubject() != "" {
 		operator.ApplyActor(&a, chatActor(p, operatorauth.View))
 	}

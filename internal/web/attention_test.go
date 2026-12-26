@@ -399,9 +399,9 @@ func TestAttentionHistory(t *testing.T) {
 			labels = []string{"確認健康問題", "延後處理健康問題", "重新開啟健康問題"}
 		}
 		for i, action := range []string{"finding-acknowledge", "finding-defer", "finding-reopen"} {
-			_, row, ok := strings.Cut(body, `href="/audit?action=`+action+`&amp;machine_id=`+machine+`"`)
+			_, row, ok := strings.Cut(body, `href="/audit?action=`+action+`&amp;audit_id=`)
 			row, _, _ = strings.Cut(row, "</tr>")
-			if !ok || !strings.Contains(row, labels[i]) || !strings.Contains(row, fmt.Sprintf("review %d", i)) || !strings.Contains(row, "worker") || strings.Contains(row, old.Local().Format("2006-01-02 15:04:05")) || strings.Contains(row, deadline.Local().Format("2006-01-02 15:04:05")) != (i < 2) {
+			if !ok || !strings.Contains(row, "&amp;machine_id="+machine+"&amp;") || !strings.Contains(row, labels[i]) || !strings.Contains(row, fmt.Sprintf("review %d", i)) || !strings.Contains(row, "worker") || strings.Contains(row, old.Local().Format("2006-01-02 15:04:05")) || strings.Contains(row, deadline.Local().Format("2006-01-02 15:04:05")) != (i < 2) {
 				t.Errorf("incorrect %s timeline row for %s", lang, action)
 			}
 		}

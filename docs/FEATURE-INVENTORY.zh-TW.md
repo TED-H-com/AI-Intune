@@ -126,7 +126,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 46 | `GET /updates` | HTML | 讀取／preview | 共用 native Updates model 的 artifacts、channel 成員、最近部署與 rollout gate |
 | 47 | `GET /reports/tickets` | HTML | 讀取 | Ticket ledger |
 | 48 | `GET /reports/tickets.csv` | CSV | 讀取／下載 | Browser export，不是 stable JSON API |
-| 49 | `GET /audit` | HTML | 讀取 | Audit safe ledger；SSR 共用 operator service、完整 filters 與 creation-ceiling paging |
+| 49 | `GET /audit` | HTML | 讀取 | Audit safe ledger；SSR 共用 operator service、支援 `audit_id` 篩選與 creation-ceiling paging |
 | 50 | `POST /machines/{id}/connect` | BFF | 是 | Redirect 到 BAT；Web 不代理遠端工作階段 |
 | 51 | `POST /apps/artifact-fetches/preview` | HTML form | 是，preview | 固定 production registry 的 exact-version intake review |
 | 52 | `POST /apps/artifact-fetches` | HTML form | 是 | typed package/version、idempotent durable enqueue 與 atomic audit |
@@ -173,7 +173,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 93 | `POST /v1/operator/deployments/{id}/retries` | JSON | 是 | 新 attempt、fresh `201`、lineage receipt |
 | 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | 是，preview | terminal-job gate 與 unopened impact |
 | 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | 是 | paused → finished；full-ID confirmation |
-| 96 | `GET /v1/operator/audit-events` | JSON | 讀取 | Safe allowlist audit read；完整 filters、creation-ceiling cursor 與 bounded denial sampling |
+| 96 | `GET /v1/operator/audit-events` | JSON | 讀取 | Safe allowlist audit read；`audit_id` 篩選、`machine_name`、creation-ceiling cursor 與 bounded denial sampling |
 | 97 | `GET /reports/changes` | HTML | 讀取 | Changes typed safe read；SSR 共用 operator service、固定 window/ceilings、coverage 與 paging |
 | 98 | `GET /v1/operator/changes` | JSON | 讀取 | Transition + endpoint-delta safe DTO；Hub clock、bounded filters/window/paging、retention/malformed disclosure |
 | 99 | `GET /machines/lifecycle` | HTML | 讀取 | Devices > 名冊整理；與 `GET /v1/operator/stale-machines` 同一份候選與分頁；Admin 由單機頁預覽並確認退役 |
@@ -802,7 +802,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | `prune` | retention preview/apply；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance |
 | `restore-drill` | restore preview/run/list/show；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance；durable async operation/status 與 writer-fenced break-glass 已收斂 |
 | `job list`, `job show`, `job evidence` | filtered global list、safe detail、typed bounded evidence（`--limit` 1..100） | Devices > Jobs；預設 deterministic discovery HTTP，僅明示 `--db` 進 stopped-service fenced break-glass |
-| `audit [list]` | filtered safe audit ledger | Reports > Audit；預設 deterministic discovery HTTP，僅明示 `--db` 進 stopped-service fenced break-glass |
+| `audit [list]` | 稽核記錄含目前裝置名稱（`machine_name`）。使用 `--audit-id ID` 選取單筆記錄。 | Reports > Audit；預設 deterministic discovery HTTP，僅明示 `--db` 進 stopped-service fenced break-glass |
 | `job create` | noop protocol drill | Devices > Diagnostics；Web、operator JSON、HTTP CLI 與 stopped-service `--db` 共用 canonical service |
 | `deployment` | preview/create/list/show/continue/retry/abandon | Deployments；正常 read/preview 走 HTTP，四個 mutation 走 preview→private recovery→apply；只有明示 `--db` 才進 stopped-service canonical service |
 | `artifact` | list/show/fetch；fetch list/show 為 operation status | Apps > Artifacts／Fetch／Operations；預設 deterministic discovery HTTP，只有明示 `--db` 進 stopped-service fenced break-glass；HTTP enqueue 有 private recovery receipt |

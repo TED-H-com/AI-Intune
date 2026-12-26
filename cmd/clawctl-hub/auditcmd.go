@@ -95,13 +95,14 @@ func runAuditCommandWithDeps(ctx context.Context, argv []string, out, errOut io.
 		fs.PrintDefaults()
 	}
 	var hubURL, dbPath auditStringFlag
-	var machine, outcome, principal, capability, sourceKind, correlation auditStringFlag
+	var auditID, machine, outcome, principal, capability, sourceKind, correlation auditStringFlag
 	var from, to, denials, cursor auditStringFlag
 	limit := auditIntFlag{value: operator.DefaultAuditReadLimit}
 	var jsonOutput auditBoolFlag
 	var actionValues repeatedAuditActions
 	fs.Var(&hubURL, "hub-url", "HTTP operator API base URL (auto-discovered if omitted)")
 	fs.Var(&dbPath, "db", "existing SQLite file location for stopped-service direct DB break-glass")
+	fs.Var(&auditID, "audit-id", "only the entry with this audit ID")
 	fs.Var(&machine, "machine", "only this machine_id (direct DB also accepts display_name)")
 	fs.Var(&actionValues, "action", "only this canonical audit action; repeatable")
 	fs.Var(&outcome, "outcome", "only ok or failed")
@@ -148,6 +149,13 @@ func runAuditCommandWithDeps(ctx context.Context, argv []string, out, errOut io.
 		MachineID: machine.value, Principal: principal.value, Capability: capability.value,
 		SourceKind: sourceKind.value, Correlation: correlation.value, Limit: limit.value,
 		Cursor: cursor.value,
+	}
+	if auditID.set {
+		id, err := operator.ParseAuditID(auditID.value)
+		if err != nil {
+			return fmt.Errorf("audit list --audit-id: %w", err)
+		}
+		request.AuditID = id
 	}
 	seenActions := make(map[store.AuditAction]bool, len(actionValues))
 	for _, value := range actionValues {
@@ -274,7 +282,7 @@ func writeAuditList(out io.Writer, result operator.AuditListResult, jsonOutput b
 		return err
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "SEQ\tAT\tACTION\tOUTCOME\tSUBJECT\tPRINCIPAL / SOURCE\tCORRELATION"); err != nil {
+	if _, err := fmt.Fprintln(tw, "SEQ\tAT\tACTION\tOUTCOME\tDEVICE\tSUBJECT\tPRINCIPAL / SOURCE\tCORRELATION"); err != nil {
 		return err
 	}
 	for _, event := range result.Items {
@@ -292,8 +300,14 @@ func writeAuditList(out io.Writer, result operator.AuditListResult, jsonOutput b
 		if event.Subject != "" {
 			subject = terminalSafe(event.Subject)
 		}
-		if _, err := fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			event.AuditID, at, terminalSafe(event.Action), outcome, subject,
+		device := "-"
+		if event.MachineName != nil {
+			device = *event.MachineName
+		} else if event.MachineID != nil {
+			device = *event.MachineID
+		}
+		if _, err := fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			event.AuditID, at, terminalSafe(event.Action), outcome, terminalSafe(device), subject,
 			terminalSafe(auditEventPrincipal(event)), terminalSafe(auditEventCorrelation(event))); err != nil {
 			return err
 		}

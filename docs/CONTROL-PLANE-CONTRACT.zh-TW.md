@@ -308,6 +308,10 @@ provider/source 最多列六個 agent 並回 exact total/truncated。最新 Open
 `status_is_outcome=false`、`terminal_outcome_recorded=false`。OpenClaw observation 與 DB section 的
 存在性另以 `observed`／`db_observed` 分開，所有列表回 pre-limit truthful total/truncated。
 
+接受裝置身分後，裝置頁收據顯示目前的帳號名稱。找不到帳號時，顯示原先記錄的操作員識別碼。
+稽核與時間軸會顯示操作員、已接受的身分提示（讀取時清理並限制為 256 位元組）及原因。
+`identity-accept` 稽核記錄保留操作員的固定識別碼。
+
 Devices > Lifecycle 也已落在同一結構：`GET /v1/operator/machines/{id}/lifecycle`、
 `POST /v1/operator/machines/{id}/lifecycle-preview` 與
 `PUT /v1/operator/machines/{id}/lifecycle` 共用 `operator.Service` 與唯一 canonical Store
@@ -511,6 +515,10 @@ Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit
 代表 denial 採樣前的符合數。預設只納入 traversal 最新 50 筆 `operator-denied`，明示
 `denials=all` 才完整顯示。這是 live keyset，不是 snapshot；unsafe denial 又有最新 1000 筆
 bounded ring，因此 restore、VACUUM 或 ring deletion 後不能把舊 cursor 當 durable generation token。
+
+`audit_id`（CLI 為 `--audit-id`）是正十進位整數，與其他篩選條件一起套用。每筆記錄的 `machine_name` 是目前裝置名稱，查無裝置時為 `null`。時間軸連至單筆記錄，從該頁可查看同一裝置在相同期間的前後記錄。
+
+稽核記錄與裝置時間軸使用相同的動作與來源名稱。健康問題的決定會顯示「需要注意」頁面的標題與記錄的對象。展開「識別碼」可查看原始對象。已記錄的詳細資料保留原文。
 
 `action` 這個 filter 與列上的 `unknown_action` 標記都來自 `store` 的 canonical action 目錄。
 **加一個新的 audit action 時，寫入面與這份目錄要一起改**：漏掉讀取面不會 compile error，

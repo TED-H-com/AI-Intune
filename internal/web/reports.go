@@ -225,16 +225,14 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 		}
 		detail = localized("timeline.entry.job.resource", entry.Job.ResourceKind, entry.Job.ResourceID)
 	case entry.Action != nil:
-		view.Summary = verbatimText(entry.Action.Action)
+		view.Summary = auditActionText(entry.Action.Action)
 		if entry.Action.Action == "" {
 			view.Summary = localized("history.audit.action_unreadable")
 		}
 		view.Detail = localized("timeline.entry.action.detail",
 			timelineActionOutcome(entry.Action.Outcome), auditWho(*entry.Action))
-		switch store.AuditAction(entry.Action.Action) {
-		case store.AuditFindingAcknowledge, store.AuditFindingDefer, store.AuditFindingReopen:
-			view.Summary = auditActionText(entry.Action.Action)
-			view.Detail = findingTimelineDetail(*entry.Action, view.Detail)
+		if findingAction(entry.Action.Action) || entry.Action.Action == string(store.AuditIdentityAccept) {
+			view.Detail = decisionTimelineDetail(*entry.Action, view.Detail)
 		}
 		return view
 	default:
@@ -248,12 +246,17 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 	return view
 }
 
-func findingTimelineDetail(event operator.AuditEvent, outcome displayText) displayText {
+func decisionTimelineDetail(event operator.AuditEvent, outcome displayText) displayText {
 	parts := localizedList{outcome}
+	finding := findingAction(event.Action)
 	if event.Subject != "" {
-		parts = append(parts, verbatimText(event.Subject))
+		var subject displayText = verbatimText(event.Subject)
+		if finding {
+			subject = findingSubject(event.Subject)
+		}
+		parts = append(parts, subject)
 	}
-	if event.Detail != nil {
+	if finding && event.Detail != nil {
 		for _, field := range strings.Fields(*event.Detail) {
 			if raw, ok := strings.CutPrefix(field, "until="); ok {
 				if until, err := time.Parse(time.RFC3339, raw); err == nil {

@@ -1146,6 +1146,7 @@ func TestAuditPageRejectsAmbiguousFiltersWithoutReflection(t *testing.T) {
 	s.Routes(mux)
 	secret := "do-not-reflect-audit-secret"
 	for _, suffix := range []string{
+		"?audit_id=0", "?audit_id=-1", "?audit_id=01", "?audit_id=1&audit_id=2", "?audit_id=9223372036854775808",
 		"?unknown=value", "?machine=a&machine_id=b", "?outcome=maybe", "?action=connect&action=connect",
 		"?limit=0", "?limit=101", "?from=2026-09-08", "?cursor=" + secret,
 	} {

@@ -93,6 +93,16 @@ var allAuditActions = [...]AuditAction{
 	AuditHubUserCreated, AuditHubUserDisabled, AuditHubUserEnabled, AuditHubUserRenamed, AuditHubUserEmailChanged, AuditHubUserRoleChanged,
 	AuditHubGuessing, AuditHubSetup, AuditHubLoginOK, AuditHubLoginFailed, AuditHubLockout, AuditHubLogout, AuditHubPasswordChanged,
 	AuditMFAEnabled, AuditMFADisabled, AuditMFAFailed, AuditRecoveryCodeUsed, AuditRecoveryCodesRegenerated,
+	AuditCertificateCreate, AuditCertificateUpdate, AuditCertificateDelete,
+	AuditCertificateProbe, AuditDiskOwnership, AuditDiskOwnershipHandoff,
+	AuditDiskOwnershipRollback, AuditDiskOwnershipObserved, AuditDiskOwnershipRollbackComplete,
+	AuditDiskSetupApprove, AuditDiskSetupCancel, AuditDiskSetupResult,
+	AuditDiskReportComplete, AuditDiskPressureTrigger, AuditDiskAlertAck,
+	AuditServiceTokenCreate, AuditServiceTokenCreateDenied, AuditServiceTokenRevoke,
+	AuditServiceTokenRevokeDenied, AuditServiceTokenRotate, AuditServiceTokenReissue,
+	AuditServiceTokenRoutesEdit, AuditServiceTokenRoutesEditDenied, AuditServiceTokenList,
+	AuditServiceTokenRequest, AuditServiceTokenHermesPresetMigrate, AuditChatCommand,
+	AuditChatApprovalRequest, AuditChatApprovalApprove, AuditChatApprovalDeny,
 	AuditOfflineAlertSettings,
 }
 
@@ -125,6 +135,7 @@ type AuditReadPosition struct {
 // the authenticated stable subject or the legacy Tailscale owner field; the
 // returned row still keeps those two evidence sources separate.
 type AuditReadFilter struct {
+	AuditID         *int64
 	MachineID       string
 	Actions         []AuditAction
 	Outcome         AuditOutcome
@@ -155,6 +166,7 @@ type AuditReadRecord struct {
 	Outcome *AuditOutcome
 
 	MachineID      string
+	MachineName    string
 	Subject        string
 	Reason         string
 	IdempotencyKey string
@@ -257,14 +269,14 @@ SELECT
 	}
 
 	itemQuery := cte + `
-SELECT audit_id, at, action, COALESCE(machine_id,''), subject, COALESCE(reason,''),
+SELECT audit_id, at, action, COALESCE(machine_id,''), COALESCE(m.display_name,''), subject, COALESCE(reason,''),
        COALESCE(idempotency_key,''), COALESCE(request_digest,''),
        source_addr, COALESCE(who_node,''), COALESCE(who_user,''),
        COALESCE(who_unavailable,''), COALESCE(user_agent,''),
        COALESCE(auth_subject,''), COALESCE(auth_node_id,''), COALESCE(auth_capability,''),
        COALESCE(auth_method,''), COALESCE(auth_decision,''), COALESCE(boundary_decision,''),
        COALESCE(source_kind,''), outcome, COALESCE(detail,'')
-  FROM visible`
+  FROM visible LEFT JOIN machine_registry m USING (machine_id)`
 	itemArgs := append([]any{}, cteArgs...)
 	if filter.After != nil {
 		itemQuery += ` WHERE audit_id < ?`
@@ -303,6 +315,9 @@ SELECT audit_id, at, action, COALESCE(machine_id,''), subject, COALESCE(reason,'
 }
 
 func validateAuditReadFilter(filter AuditReadFilter) error {
+	if filter.AuditID != nil && *filter.AuditID <= 0 {
+		return fmt.Errorf("%w: audit_id must be positive", ErrInvalidAuditRead)
+	}
 	if filter.Limit < 1 || filter.Limit > MaxAuditReadPageSize {
 		return fmt.Errorf("%w: limit must be between 1 and %d", ErrInvalidAuditRead, MaxAuditReadPageSize)
 	}
@@ -368,6 +383,10 @@ func validAuditReadText(value string, maxBytes int) bool {
 func auditReadWhere(filter AuditReadFilter, ceiling int64) (string, []any) {
 	clauses := []string{"a.audit_id <= ?"}
 	args := []any{ceiling}
+	if filter.AuditID != nil {
+		clauses = append(clauses, "a.audit_id = ?")
+		args = append(args, *filter.AuditID)
+	}
 	if filter.MachineID != "" {
 		clauses = append(clauses, "a.machine_id = ?")
 		args = append(args, filter.MachineID)
@@ -440,7 +459,7 @@ func scanAuditReadRecord(row auditReadScanner) (AuditReadRecord, error) {
 	var record AuditReadRecord
 	var rawAt, outcome string
 	if err := row.Scan(
-		&record.AuditID, &rawAt, &record.Action, &record.MachineID, &record.Subject, &record.Reason,
+		&record.AuditID, &rawAt, &record.Action, &record.MachineID, &record.MachineName, &record.Subject, &record.Reason,
 		&record.IdempotencyKey, &record.RequestDigest,
 		&record.SourceAddr, &record.WhoNode, &record.WhoUser, &record.WhoUnavailable, &record.UserAgent,
 		&record.AuthSubject, &record.AuthNodeID, &record.AuthCapability, &record.AuthMethod,

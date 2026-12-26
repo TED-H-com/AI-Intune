@@ -2,6 +2,8 @@ package operator
 
 import (
 	"encoding/json"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -294,12 +296,16 @@ func TestAnOperatorActionLinksToExactlyTheRowsBehindIt(t *testing.T) {
 		t.Fatal("開了一張診斷工作單卻沒有留下操作員動作")
 	}
 	for _, entry := range actions {
+		link, err := url.Parse(entry.Href)
+		if err != nil || link.Query().Get("audit_id") != strconv.FormatInt(entry.Action.AuditID, 10) || link.Query().Get("machine_id") != machineID {
+			t.Errorf("wrong audit link %q", entry.Href)
+		}
 		if !strings.Contains(entry.Href, "action="+entry.Summary) {
 			t.Errorf("動作 %q 的連結沒有篩到那個動作：%q", entry.Summary, entry.Href)
 		}
 	}
-	unknown := machineTimelineActionHref(machineID, "not-an-action")
-	if strings.Contains(unknown, "action=") {
+	unknown := machineTimelineActionHref(machineID, AuditEvent{Action: "not-an-action", AuditID: 17}, result.Window)
+	if strings.Contains(unknown, "action=") || !strings.Contains(unknown, "audit_id=17&") {
 		t.Errorf("認不得的動作被拿去當篩選條件：%q", unknown)
 	}
 }
@@ -691,5 +697,43 @@ func TestTheTimelineActionDetailSaysTheseExactWords(t *testing.T) {
 				t.Errorf("操作員動作詳情實際是 %q，期望是 %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestSameSecondAuditLinksInTimelineExports(t *testing.T) {
+	service, st, id, now := machineActionsFixture(t, "sample-host-1", enabledCheckin())
+	for _, provider := range []string{"sample-a", "sample-b"} {
+		if err := st.RecordAudit(store.AuditEntry{MachineID: id, At: now, Action: store.AuditFindingReopen, Subject: "credential.health / " + provider, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := timelineOf(t, service, id, now.Add(time.Second), 3)
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exported MachineTimelineResult
+	if err := json.Unmarshal(data, &exported); err != nil {
+		t.Fatal(err)
+	}
+	csv := parseExport(t, mustReportCSV(t, MachineTimelineCSV(result)))
+	ids := map[string]bool{}
+	for i, entry := range result.Entries {
+		if entry.Action == nil || entry.Action.Action != string(store.AuditFindingReopen) {
+			continue
+		}
+		href := exported.Entries[i].Href
+		link, err := url.Parse(href)
+		if err != nil || csv[i+1][5] != href {
+			t.Fatal("timeline evidence links disagree")
+		}
+		key := link.Query().Get("audit_id")
+		if key != strconv.FormatInt(entry.Action.AuditID, 10) || ids[key] {
+			t.Errorf("wrong or repeated export audit ID %q", key)
+		}
+		ids[key] = true
+	}
+	if len(ids) != 2 {
+		t.Errorf("got %d distinct audit IDs, want 2", len(ids))
 	}
 }

@@ -138,6 +138,7 @@ type IdentityDecision struct {
 	KeptHint  string    `json:"kept_hint"`
 	DecidedAt time.Time `json:"decided_at"`
 	Actor     string    `json:"actor"`
+	ActorName string    `json:"-"`
 }
 
 type identityEvidence struct {
@@ -169,10 +170,11 @@ func identityHintsFromAt(q identityRowsQueryer, machineID, registryHint string, 
  ORDER BY decision_id DESC LIMIT 1
  )
  SELECT COALESCE(h.hint,''),COALESCE(h.first_seen_at,''),COALESCE(h.last_seen_at,''),
- COALESCE(h.observation_count,0),d.kept_hint,d.decided_at,d.actor,r.hint IS NOT NULL,
+ COALESCE(h.observation_count,0),d.kept_hint,d.decided_at,d.actor,COALESCE(a.username,d.actor),r.hint IS NOT NULL,
  ?2 IS NOT NULL AND EXISTS (SELECT 1 FROM machine_identity_decisions
    WHERE machine_id=?1 AND decision_id>COALESCE(d.decision_id,0))
  FROM (SELECT 1) LEFT JOIN latest d ON 1
+ `+findingActorJoin+`
  LEFT JOIN machine_identity_hints h ON h.machine_id=?1 AND (?2 IS NULL OR h.first_seen_at<=?2)
  LEFT JOIN machine_identity_reappearances r ON r.decision_id=d.decision_id
  AND r.hint=h.hint AND (?2 IS NULL OR r.seen_at<=?2)
@@ -186,9 +188,9 @@ func identityHintsFromAt(q identityRowsQueryer, machineID, registryHint string, 
 	for rows.Next() {
 		var row IdentityHint
 		var first, last string
-		var kept, decided, actor sql.NullString
+		var kept, decided, actor, actorName sql.NullString
 		var returned, laterDecision bool
-		if err := rows.Scan(&row.Hint, &first, &last, &row.Count, &kept, &decided, &actor, &returned, &laterDecision); err != nil {
+		if err := rows.Scan(&row.Hint, &first, &last, &row.Count, &kept, &decided, &actor, &actorName, &returned, &laterDecision); err != nil {
 			return identityEvidence{}, fmt.Errorf("store: scan identity hints: %w", err)
 		}
 		// A later acceptance rewrote the live declaration. At the cutoff use
@@ -197,7 +199,7 @@ func identityHintsFromAt(q identityRowsQueryer, machineID, registryHint string, 
 			registryHint = kept.String
 		}
 		if kept.Valid && out.decision == nil {
-			out.decision = &IdentityDecision{KeptHint: kept.String, DecidedAt: parseTime(decided.String), Actor: actor.String}
+			out.decision = &IdentityDecision{KeptHint: kept.String, DecidedAt: parseTime(decided.String), Actor: actor.String, ActorName: actorName.String}
 		}
 		if row.Hint == "" {
 			continue

@@ -5,11 +5,15 @@
   <p>{{$t.T "history.audit.summary"}}</p>
   {{if $a.MachineID}}<p class="small">{{$t.T "history.audit.device_scope.lead"}}<span class="mono">{{$a.MachineID}}</span>{{$t.T "history.audit.device_scope.tail"}}<a href="/audit">{{$t.T "history.clear_filters"}}</a></p>
   {{else if $a.HasFilters}}<p class="small">{{$t.T "history.audit.filtered"}}<a href="/audit">{{$t.T "history.clear_filters"}}</a></p>{{end}}
+  {{if $a.SurroundingHref}}<p><a href="{{$a.SurroundingHref}}">{{$t.T "history.audit.surrounding"}}</a></p>{{end}}
 </div></div>
 
 <div class="panel">
 <form method="get" action="/audit" aria-label="{{$t.T "history.audit.filters"}}">
   <div class="form-grid">
+    <label><span class="field-label">{{$t.T "history.audit.id"}}</span>
+      <input name="audit_id" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="19" value="{{$a.AuditID}}">
+    </label>
     <label><span class="field-label">{{$t.T "history.field.device_id"}}</span>
       <input name="machine_id" value="{{$a.MachineID}}" placeholder="{{$t.T "history.field.device_id_placeholder"}}">
     </label>
@@ -92,7 +96,13 @@
         {{if .Succeeded}}{{$t.T "history.audit.result.replay_ok"}}{{else if .Failed}}<b>{{$t.T "history.audit.result.replay_failed"}}</b>{{else}}<b>{{$t.T "history.audit.result.replay_unknown"}}</b>{{end}}
       {{else if .Succeeded}}{{$t.T "history.audit.result.ok"}}{{else if .Failed}}<b>{{$t.T "history.audit.result.failed"}}</b>{{else}}<b>{{$t.T "history.audit.result.unknown"}}</b>{{end}}
     </td>
-    <td class="mono small">{{if .Subject}}{{.Subject}}{{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}</td>
+    <td class="small">
+      {{if findingAction .Action}}
+        {{if .MachineName}}<a href="/machines/{{.MachineID}}">{{.MachineName}}</a><br>{{else if .MachineID}}<span class="mono">{{.MachineID}}</span><br>{{end}}
+        {{if .Subject}}{{$t.Text (findingSubject .Subject)}}{{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}
+        <details><summary>{{$t.T "history.audit.identifiers"}}</summary><code>{{.Subject}}</code>{{with .MachineID}}<br><code>{{.}}</code>{{end}}</details>
+      {{else if .Subject}}<span class="mono">{{.Subject}}</span>{{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}
+    </td>
     <td class="small">{{if .Reason}}{{.Reason}}{{else}}<span class="dim">{{$t.T "history.audit.no_reason"}}</span>{{end}}
       {{if .Detail}}<br><code class="dim small">{{.Detail}}</code>{{end}}
       {{if .Issues}}<br><b>{{$t.T "history.audit.ledger_issues"}}</b> {{range $i, $issue := .Issues}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$issue}}</code>{{end}}{{end}}

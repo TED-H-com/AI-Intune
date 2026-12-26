@@ -18,6 +18,9 @@ const auditWebPageLimit = 100
 type auditPageView struct {
 	Result operator.AuditListResult
 
+	AuditID         string
+	SurroundingHref string
+
 	MachineID   string
 	Actions     []auditActionFilter
 	Outcome     string
@@ -46,6 +49,37 @@ type auditActionFilter struct {
 // auditActionIDs names every audit action this Hub writes. Only the page shows
 // the name; filters, the CSV and the operator API keep the stored code.
 var auditActionIDs = map[string]string{
+	"chat-command":                        "history.audit.action.chat_command",
+	"chat-approval-request":               "history.audit.action.chat_approval_request",
+	"chat-approval-approve":               "history.audit.action.chat_approval_approve",
+	"chat-approval-deny":                  "history.audit.action.chat_approval_deny",
+	"certificate_create":                  "history.audit.action.certificate_create",
+	"certificate_update":                  "history.audit.action.certificate_update",
+	"certificate_delete":                  "history.audit.action.certificate_delete",
+	"certificate_probe":                   "history.audit.action.certificate_probe",
+	"disk_ownership":                      "history.audit.action.disk_ownership",
+	"disk_ownership_handoff":              "history.audit.action.disk_ownership_handoff",
+	"disk_ownership_rollback":             "history.audit.action.disk_ownership_rollback",
+	"disk_ownership_observed":             "history.audit.action.disk_ownership_observed",
+	"disk_ownership_rollback_complete":    "history.audit.action.disk_ownership_rollback_complete",
+	"disk_setup_approve":                  "history.audit.action.disk_setup_approve",
+	"disk_setup_cancel":                   "history.audit.action.disk_setup_cancel",
+	"disk_setup_result":                   "history.audit.action.disk_setup_result",
+	"disk_report_complete":                "history.audit.action.disk_report_complete",
+	"disk_pressure_trigger":               "history.audit.action.disk_pressure_trigger",
+	"disk_alert_ack":                      "history.audit.action.disk_alert_ack",
+	"service-token-create":                "history.audit.action.service_token_create",
+	"service-token-create-denied":         "history.audit.action.service_token_create_denied",
+	"service-token-revoke":                "history.audit.action.service_token_revoke",
+	"service-token-revoke-denied":         "history.audit.action.service_token_revoke_denied",
+	"service-token-rotate":                "history.audit.action.service_token_rotate",
+	"service-token-reissue":               "history.audit.action.service_token_reissue",
+	"service-token-routes-edit":           "history.audit.action.service_token_routes_edit",
+	"service-token-routes-edit-denied":    "history.audit.action.service_token_routes_edit_denied",
+	"service-token-list":                  "history.audit.action.service_token_list",
+	"service-token-request":               "history.audit.action.service_token_request",
+	"service-token-hermes-preset-migrate": "history.audit.action.service_token_hermes_preset_migrate",
+
 	"machine-execution-policy-preview": "history.audit.action.machine_execution_policy_preview",
 	"machine-execution-policy-apply":   "history.audit.action.machine_execution_policy_apply",
 	"signin_start":                     "history.audit.action.signin_start",
@@ -202,10 +236,21 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 		From: auditWebTime(request.From), To: auditWebTime(request.To),
 		Denials: string(result.Denials.Mode), Limit: request.Limit,
 		DenialSample: operator.DefaultAuditOperatorDenialSample,
-		HasFilters: request.MachineID != "" || len(request.Actions) > 0 || request.Outcome != "" ||
+		HasFilters: request.AuditID != nil || request.MachineID != "" || len(request.Actions) > 0 || request.Outcome != "" ||
 			request.Principal != "" || request.Capability != "" || request.SourceKind != "" ||
 			request.Correlation != "" || request.From != nil || request.To != nil ||
 			request.Denials == operator.AuditDenialsAll || request.Limit != auditWebPageLimit,
+	}
+	if request.AuditID != nil {
+		view.AuditID = strconv.FormatInt(*request.AuditID, 10)
+		surrounding := operator.AuditListRequest{
+			MachineID: request.MachineID, From: request.From, To: request.To,
+			Denials: request.Denials, Limit: request.Limit,
+		}
+		if surrounding.MachineID == "" && len(result.Items) == 1 {
+			surrounding.MachineID = pointerString(result.Items[0].MachineID)
+		}
+		view.SurroundingHref = auditWebURL(surrounding, "")
 	}
 	for _, action := range store.AuditActions() {
 		view.Actions = append(view.Actions, auditActionFilter{
@@ -235,7 +280,7 @@ func parseAuditPageRequest(r *http.Request) (operator.AuditListRequest, error) {
 		return operator.AuditListRequest{}, errors.New("invalid query encoding")
 	}
 	allowed := map[string]bool{
-		"machine": true, "machine_id": true, "action": true, "outcome": true,
+		"audit_id": true, "machine": true, "machine_id": true, "action": true, "outcome": true,
 		"principal": true, "capability": true, "source_kind": true, "correlation": true,
 		"from": true, "to": true, "denials": true, "limit": true, "cursor": true,
 	}
@@ -250,6 +295,14 @@ func parseAuditPageRequest(r *http.Request) (operator.AuditListRequest, error) {
 		}
 	}
 	request := operator.AuditListRequest{Limit: auditWebPageLimit}
+	if value, err := oneAuditWebValue(values, "audit_id"); err != nil {
+		return request, err
+	} else if value != "" {
+		request.AuditID, err = operator.ParseAuditID(value)
+		if err != nil {
+			return request, err
+		}
+	}
 	outcome := ""
 	fields := []struct {
 		name   string
@@ -346,6 +399,9 @@ func auditWebTime(value *time.Time) string {
 
 func auditWebURL(request operator.AuditListRequest, cursor string) string {
 	values := make(url.Values)
+	if request.AuditID != nil {
+		values.Set("audit_id", strconv.FormatInt(*request.AuditID, 10))
+	}
 	if request.MachineID != "" {
 		values.Set("machine_id", request.MachineID)
 	}

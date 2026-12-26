@@ -83,7 +83,7 @@ func (s *Store) reconcileDiskPressureMachine(id string, now time.Time) error {
 		if _, e := tx.Exec(`INSERT INTO disk_deep_trigger_slots(machine_id,slot,outcome,job_id) VALUES (?,?,?,NULLIF(?,''))`, id, slot, outcome, job); e != nil {
 			return e
 		}
-		if e := s.recordAuditTx(tx, AuditEntry{At: now, Action: "disk_pressure_trigger", MachineID: id, Subject: slot, AuthSubject: "scheduler:disk-pressure", OK: true, Detail: outcome}); e != nil {
+		if e := s.recordAuditTx(tx, AuditEntry{At: now, Action: AuditDiskPressureTrigger, MachineID: id, Subject: slot, AuthSubject: "scheduler:disk-pressure", OK: true, Detail: outcome}); e != nil {
 			return e
 		}
 		return tx.Commit()

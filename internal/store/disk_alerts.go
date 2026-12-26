@@ -322,7 +322,7 @@ func (s *Store) DiskAlertAcknowledge(req DiskAlertAckRequest, apply bool, key st
 			if err != nil {
 				return out, err
 			}
-			a.Action = "disk_alert_ack"
+			a.Action = AuditDiskAlertAck
 			a.Subject = req.ID
 			a.RequestDigest = out.PreviewDigest
 			a.IdempotencyKey = key
@@ -354,7 +354,7 @@ func (s *Store) DiskAlertAcknowledge(req DiskAlertAckRequest, apply bool, key st
 	if _, err = tx.Exec(`INSERT INTO disk_handoff_receipts(actor,idempotency_key,digest,body) VALUES (?,?,?,?)`, a.AuthSubject, key, out.PreviewDigest, string(body)); err != nil {
 		return out, err
 	}
-	a.Action = "disk_alert_ack"
+	a.Action = AuditDiskAlertAck
 	a.MachineID = machine
 	a.Subject = req.ID
 	a.RequestDigest = out.PreviewDigest

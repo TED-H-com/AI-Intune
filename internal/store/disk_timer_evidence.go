@@ -99,7 +99,7 @@ func (s *Store) recordDiskTimersTx(tx dbTx, machine string, c model.Checkin, rec
 			}
 			n, _ := result.RowsAffected()
 			if n > 0 {
-				if err = s.recordAuditTx(tx, AuditEntry{At: received, MachineID: machine, Action: "disk_ownership_observed", Subject: o.Scope, AuthSubject: "agent:" + machine, AuthCapability: "disk_ops_v2", AuthMethod: "machine_checkin", OK: true, Detail: "hub-owned: post-transition receipt echoed revision and nonce; local timer and service stopped"}); err != nil {
+				if err = s.recordAuditTx(tx, AuditEntry{At: received, MachineID: machine, Action: AuditDiskOwnershipObserved, Subject: o.Scope, AuthSubject: "agent:" + machine, AuthCapability: "disk_ops_v2", AuthMethod: "machine_checkin", OK: true, Detail: "hub-owned: post-transition receipt echoed revision and nonce; local timer and service stopped"}); err != nil {
 					return err
 				}
 			}
@@ -157,7 +157,7 @@ func (s *Store) finishDiskRollbackTx(tx dbTx, machine, scope string, now time.Ti
 	if n == 0 {
 		return nil
 	}
-	return s.recordAuditTx(tx, AuditEntry{At: now, MachineID: machine, Subject: scope, Action: "disk_ownership_rollback_complete", AuthSubject: "scheduler:disk-ownership", OK: true, Detail: "local-owned: all matching Hub cleanup jobs terminal"})
+	return s.recordAuditTx(tx, AuditEntry{At: now, MachineID: machine, Subject: scope, Action: AuditDiskOwnershipRollbackComplete, AuthSubject: "scheduler:disk-ownership", OK: true, Detail: "local-owned: all matching Hub cleanup jobs terminal"})
 }
 func (s *Store) ReconcileDiskOwnership(now time.Time) error {
 	tx, err := s.beginWrite(context.Background(), "disk_ownership_reconcile")

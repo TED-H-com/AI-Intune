@@ -406,3 +406,48 @@ func declaredAuditActionsIn(t *testing.T, parsed *ast.File) []AuditAction {
 	}
 	return actions
 }
+
+func TestAuditReadRecognizesDiskAndCertificateMarkers(t *testing.T) {
+	for _, action := range []AuditAction{AuditDiskOwnership, AuditDiskAlertAck} {
+		row := AuditReadRecord{Action: string(action), Detail: OperatorTransportRejectionPrefix + "invalid request"}
+		if !row.IsOperatorTransportRejection() {
+			t.Errorf("missing rejection for %s", action)
+		}
+	}
+	for _, action := range []AuditAction{AuditDiskSetupApprove, AuditDiskSetupCancel, AuditCertificateCreate, AuditCertificateUpdate, AuditCertificateDelete, AuditCertificateProbe} {
+		row := AuditReadRecord{Action: string(action), Detail: OperatorIdempotencyReplayPrefix + "receipt"}
+		if !row.IsOperatorReplay() {
+			t.Errorf("missing replay for %s", action)
+		}
+	}
+}
+
+func TestAuditIDExactRead(t *testing.T) {
+	st := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, subject := range []string{"sample-a", "sample-b"} {
+		if err := st.RecordAudit(AuditEntry{At: now, Action: AuditFindingDefer, MachineID: "sample-device", Subject: subject, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := st.ListAuditReads(AuditReadFilter{Limit: 2})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatal("missing rows")
+	}
+	id := page.Items[1].AuditID
+	for _, test := range []struct {
+		id      int64
+		machine string
+		want    int
+	}{{id, "sample-device", 1}, {id, "another-device", 0}, {id + 99, "", 0}} {
+		got, err := st.ListAuditReads(AuditReadFilter{Limit: 1, AuditID: &test.id, MachineID: test.machine})
+		if err != nil || got.MatchedTotal != test.want || got.Total != test.want || len(got.Items) != test.want || got.Next != nil || test.want == 1 && got.Items[0].Subject != "sample-a" {
+			t.Errorf("audit ID %d machine %q: got %d rows, want %d (%v)", test.id, test.machine, got.Total, test.want, err)
+		}
+	}
+	for _, bad := range []int64{0, -1} {
+		if _, err := st.ListAuditReads(AuditReadFilter{Limit: 1, AuditID: &bad}); !errors.Is(err, ErrInvalidAuditRead) {
+			t.Errorf("accepted ID %d", bad)
+		}
+	}
+}

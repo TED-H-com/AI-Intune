@@ -334,3 +334,34 @@ func TestIdentityAcceptanceLatestWithinSecond(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityReceiptAccountLookup(t *testing.T) {
+	s, id, now := identityFixture(t)
+	req := identityRequest(t, s, id, identityLatchB)
+	req.Audit.AuthSubject = "local-user:sample-id"
+	if _, err := s.DB().Exec("INSERT INTO hub_accounts(account_id,username,password_hash,created_at) VALUES('sample-id','sample-operator','',?)", fmtTime(now)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyOperatorMachineIdentity(req); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		d, err := s.Detail(id, now)
+		if err != nil || d.IdentityDecision == nil || d.IdentityDecision.ActorName != want || d.IdentityDecision.Actor != req.Audit.AuthSubject {
+			t.Errorf("identity receipt missing actor or display name %q: %v", want, err)
+		}
+	}
+	check("sample-operator")
+	if _, err := s.DB().Exec("UPDATE hub_accounts SET username='sample-renamed',disabled_at=? WHERE account_id='sample-id'", fmtTime(now)); err != nil {
+		t.Fatal(err)
+	}
+	check("sample-renamed")
+	if _, err := s.DB().Exec("DELETE FROM hub_accounts WHERE account_id='sample-id'"); err != nil {
+		t.Fatal(err)
+	}
+	check(req.Audit.AuthSubject)
+	if countRows(t, s, "SELECT COUNT(*) FROM audit_log WHERE machine_id=? AND action='identity-accept' AND auth_subject=?", id, req.Audit.AuthSubject) != 1 {
+		t.Fatal("missing stable audit principal")
+	}
+}

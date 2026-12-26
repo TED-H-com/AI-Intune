@@ -546,3 +546,18 @@ func TestAuditClientAcceptsMarkersWrittenInChinese(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditClientIDFilter(t *testing.T) {
+	id := int64(6)
+	request := operator.AuditListRequest{AuditID: &id}
+	page := auditClientTestResult()
+	if err := validateAuditListResult(page, request, 1, operator.AuditDenialsSampled); err == nil {
+		t.Error("accepted another entry")
+	}
+	if auditClientFilterDigest(request, operator.AuditDenialsSampled) == auditClientFilterDigest(operator.AuditListRequest{}, operator.AuditDenialsSampled) {
+		t.Error("audit ID missing from cursor digest")
+	}
+	if _, _, _, err := encodeAuditListQuery(operator.AuditListRequest{AuditID: new(int64)}); err == nil {
+		t.Error("accepted zero audit ID")
+	}
+}

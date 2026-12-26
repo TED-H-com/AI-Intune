@@ -318,6 +318,9 @@ The digest binds the device, display name, declaration, choice, all hints and th
 of every other hint. Reports from the chosen identity leave the review valid.
 The exact display name, reason, digest and idempotency key authorize one decision, registry update,
 `identity-accept` audit entry and receipt in one transaction. Hint history stays intact.
+The device receipt shows the current account username or, if absent, the stored principal.
+Audit and timeline show the operator, accepted hint (scrubbed to 256 bytes on read) and reason.
+The audit record retains the stable principal.
 The latest decision by write order keeps its chosen hint active alongside the registry declaration
 and any identities reported since that decision. A second active identity restores the conflict
 before workload recovery is evaluated, even when its receipt time predates the decision.
@@ -528,6 +531,10 @@ and the last writer sequence are bound into the opaque cursor, and the first pag
 is the number of matches before denial sampling. By default only the latest 50 `operator-denied` rows of the traversal are included, and only an explicit
 `denials=all` shows them all. This is a live keyset, not a snapshot. Unsafe denials also have a bounded ring of the latest 1000 rows,
 so after a restore, a VACUUM, or a ring deletion, an old cursor cannot be treated as a durable generation token.
+
+A positive decimal `audit_id` (CLI `--audit-id`) selects one entry within the other filters. Each entry carries the current `machine_name`, or `null` when unavailable. Timeline links select one entry and the audit page can reopen the same device and period.
+
+The console uses the same action and source labels in the audit log and device timeline. Finding decisions use the Attention title and the recorded subject. Expand **Identifiers** for the original target. Stored detail stays in its original language.
 
 The `action` filter and the `unknown_action` mark on a row both come from the canonical action directory in `store`.
 **When you add a new audit action, change the write side and this directory together.** Missing the read side causes no compile error,

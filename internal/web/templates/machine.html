@@ -146,7 +146,7 @@
     <b>{{$.Locale.T "machine.identity.shared" $md.IdentityHints.ActiveCount}}</b>
   </div>
   {{end}}
-  {{with $md.IdentityHints.Decision}}<p>{{$.Locale.T "machine.identity.accepted" .KeptHint.Text (.DecidedAt.Local.Format "2006-01-02 15:04:05 MST") .Actor.Text}}</p>{{end}}
+  {{with $md.IdentityHints.Decision}}<p>{{$.Locale.T "machine.identity.accepted" .KeptHint.Text (.DecidedAt.Local.Format "2006-01-02 15:04:05 MST") .ActorName.Text}}</p>{{end}}
   <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.identity.heading"}}" tabindex="0">
   <table>
   <thead><tr><th class="col-190">{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th></tr></thead>

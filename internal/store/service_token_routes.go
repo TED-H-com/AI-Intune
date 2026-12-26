@@ -61,7 +61,7 @@ func (s *Store) UpdateServiceTokenRoutes(id string, routes []string, revision, a
 		return err
 	}
 	audit := func(detail string) error {
-		return s.recordAuditTx(tx, AuditEntry{At: s.now().UTC(), Action: "service-token-routes-edit", AuthSubject: "local-user:" + actor, AuthMethod: "local-account-session", Subject: id, Detail: detail, OK: true})
+		return s.recordAuditTx(tx, AuditEntry{At: s.now().UTC(), Action: AuditServiceTokenRoutesEdit, AuthSubject: "local-user:" + actor, AuthMethod: "local-account-session", Subject: id, Detail: detail, OK: true})
 	}
 	// One bounded entry per changed route preserves the full diff without audit truncation.
 	for _, route := range t.Allowlist {
