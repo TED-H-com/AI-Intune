@@ -79,8 +79,8 @@ $processes = @(Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" 
 // installWindows runs install-agent-windows.ps1 from a bundle staged like
 // make agent-bundles-windows, checks the OpenClaw gateway task it registered
 // and proves a least-privilege account can run, end and switch a task made
-// from it, upgrades both logon tasks and verifies rollback after a failed start. Each reinstall must keep
-// the gateway task as the agent left it.
+// from it. It upgrades both logon tasks and verifies rollback after a failed
+// start. Each reinstall must keep the gateway task as the agent left it.
 func (d *windowsDesktop) installWindows(agent, work, machineID, base, token string) (string, error) {
 	bundle, err := stageWindowsBundle(agent, work)
 	if err != nil {

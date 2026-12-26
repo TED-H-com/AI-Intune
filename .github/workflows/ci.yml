@@ -14,44 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  desktop:
-    runs-on: windows-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Sample the interactive desktop
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $diagnostic = (Resolve-Path 'ops/windows-console-windows.ps1').Path
-          $observer = (Resolve-Path 'ops/acceptance/testdata/windows-desktop.ps1').Path
-          trap {
-            Write-Output ("::error::" + $_.Exception.GetType().Name + " at " + $_.InvocationInfo.ScriptLineNumber + " " + $_.FullyQualifiedErrorId)
-            exit 1
-          }
-          & $diagnostic -Json | Out-Null
-          $work = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\sampler"
-          $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-          $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
-          $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $observer + '" "' + $work + '" "' + $diagnostic + '"')
-          Register-ScheduledTask -TaskPath '\clawctl\' -TaskName 'acceptance-desktop' -Action $action -Principal $principal | Out-Null
-          try {
-            New-Item -ItemType File -Path "$work\sample-0" | Out-Null
-            Start-ScheduledTask -TaskPath '\clawctl\' -TaskName 'acceptance-desktop'
-            $until = [DateTime]::UtcNow.AddSeconds(20)
-            while ([DateTime]::UtcNow -lt $until) {
-              if (Test-Path "$work\report-0") { Get-Content "$work\report-0"; exit 0 }
-              if (Test-Path "$work\sampler-error") { Write-Output ("::error::" + (Get-Content "$work\sampler-error" -Raw)); exit 1 }
-              Start-Sleep -Milliseconds 100
-            }
-            $t = Get-ScheduledTask -TaskPath '\clawctl\' -TaskName 'acceptance-desktop'
-            throw ('state=' + $t.State + ' result=0x' + ('{0:x8}' -f ($t | Get-ScheduledTaskInfo).LastTaskResult))
-          } finally {
-            Stop-ScheduledTask -TaskPath '\clawctl\' -TaskName 'acceptance-desktop'
-            Unregister-ScheduledTask -TaskPath '\clawctl\' -TaskName 'acceptance-desktop' -Confirm:$false
-          }
   check:
     name: gofmt, vet, test, ops tests, cross-build
     runs-on: ubuntu-latest

@@ -30,8 +30,8 @@
 // test with the windows rows of ops/agent-bundle-layout.txt and runs
 // install-agent-windows.ps1 under Windows PowerShell. It then upgrades the
 // console and GUI logon tasks, checks the interactive desktop and verifies
-// rollback after an unsuccessful agent start. Task Scheduler must show one agent, started
-// by the Task Scheduler service from the installed binary, as this user in
+// rollback after an unsuccessful agent start. Task Scheduler must show one
+// agent started by its service from the installed binary, as this user in
 // session 0, under an S4U task with boot, logon and repeating triggers. The
 // driver stops that agent and requires Task Scheduler to start it again and
 // the Hub to receive a check-in after the stop. Run it as an administrator on
@@ -69,9 +69,9 @@
 // the Hub's store in WSL, and requires the first assignment to install
 // OpenClaw in that task, the second to upgrade it and the third to fail and
 // leave the second answering /health. The run then removes OpenClaw.
-// The driver refuses a machine where
-// the gateway's port is taken, and ends the node.exe the task started from
-// AI-Intune's OpenClaw folder once it has unregistered the tasks.
+// The driver refuses a machine where the gateway's port is taken, and ends
+// the node.exe the task started from AI-Intune's OpenClaw folder once it has
+// unregistered the tasks.
 //
 // Each run needs a new state directory and an empty work directory.
 package main
