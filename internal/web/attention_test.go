@@ -738,3 +738,37 @@ func TestAttentionReasonCounter(t *testing.T) {
 		t.Fatal("the browser must count only the trimmed reason toward the 200-character limit")
 	}
 }
+
+func TestAttentionConfirming(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC().Truncate(time.Second)
+	a := enroll(t, st, "sample-host-1", now.Add(-time.Hour))
+	enroll(t, st, "sample-host-2", now.Add(-time.Hour))
+	at := now.Add(5 * time.Minute).Format("15:04 MST")
+	if err := st.ReconcileFleet(now); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ lang, many, one, empty string }{
+		{"en", "2 findings are being confirmed. The first joins Needs action at " + at + " if it is still present.", "1 finding is being confirmed. It joins Needs action at " + at + " if it is still present.", "Nothing needs action."},
+		{"zh-TW", "正在確認 2 個問題。最早的一個若仍存在，將於 " + at + " 列入「需要處理」。", "正在確認 1 個問題。若問題仍存在，將於 " + at + " 列入「需要處理」。", "目前沒有待處理事項。"},
+	} {
+		for _, path := range []string{"/", "/attention", "/attention?machine=" + a, "/attention?machine=sample-host-2"} {
+			want := tc.many
+			if strings.Contains(path, "?") {
+				want = tc.one
+			}
+			body := getInLanguage(t, s, path, tc.lang)
+			if strings.Count(body, want) != 1 || strings.Contains(body, tc.empty) || path == "/" && !strings.Contains(body, `data-needs="0"`) {
+				t.Errorf("%s %s missing %q or unexpected empty state", tc.lang, path, want)
+			}
+		}
+	}
+	if err := st.ReconcileFleet(now.Add(5 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/", "/attention"} {
+		if strings.Contains(getInLanguage(t, s, path, "en"), "being confirmed") {
+			t.Errorf("%s still shows confirmation", path)
+		}
+	}
+}

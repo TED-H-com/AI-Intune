@@ -15,15 +15,18 @@ const findingDelay = 5 * time.Minute
 
 type findingIdentity struct{ machine, key string }
 type findingPending struct {
-	since    time.Time
-	severity int // zero means absent
+	since       time.Time
+	severity    int // zero means absent
+	code        string
+	unconfirmed bool // loaded from disk, awaiting the first observation in this process
 }
 type findingTracker struct {
 	mu       sync.Mutex
 	pending  map[findingIdentity]findingPending
 	failures atomic.Uint64
 	// Published only after a successful pass. Readers never wait for the writer.
-	absences atomic.Pointer[map[int64]time.Time]
+	absences   atomic.Pointer[map[int64]time.Time]
+	confirming atomic.Pointer[confirmingFindings]
 }
 
 type trackedFinding struct {
@@ -77,7 +80,14 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	ends, err := readDecisionEnds(tx, open, now)
+	previous := s.findings.pending
+	if previous == nil {
+		previous, err = readPendingFindings(tx)
+		if err != nil {
+			return err
+		}
+	}
+	ends, covered, err := readFindingDecisions(tx, open, now)
 	if err != nil {
 		return err
 	}
@@ -85,14 +95,27 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		return err
 	}
 
+	s.findings.pending = previous
 	states := map[string]state.State{}
 	for _, m := range machines {
 		states[m.MachineID] = m.State
 	}
+	// Use the ledger's timestamp precision before publishing either clock.
+	since := now.UTC().Truncate(time.Second)
 	next := make(map[findingIdentity]findingPending)
-	absences := make(map[int64]time.Time)
 	var changes []findingChange
 	live := currentFindings(machines)
+	// After a restart the first check-in may arrive after the first pass.
+	// Only carry timers that still await evidence from a registered device.
+	for k, p := range previous {
+		if _, present := live[k]; present || !p.unconfirmed || open[k].retired {
+			continue
+		}
+		switch absentEvidence(p.code, states[k.machine]) {
+		case "not-reporting", "not-evaluated":
+			next[k] = p
+		}
+	}
 	// Pending entries survive only another matching observation. Opening depends
 	// on continuous presence, even when the severity fluctuates.
 	for k, item := range open {
@@ -106,14 +129,12 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		case present && f.Severity == item.severity:
 			continue
 		default:
-			p, ok := s.findings.pending[k]
+			p, ok := previous[k]
 			if !ok || p.severity != f.Severity {
-				p = findingPending{now, f.Severity}
+				p = findingPending{since: since, severity: f.Severity, code: item.code}
 			}
 			if now.Sub(p.since) < findingDelay {
-				if !present {
-					absences[item.id] = p.since
-				}
+				p.unconfirmed = false
 				next[k] = p
 				continue
 			}
@@ -125,23 +146,39 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		}
 	}
 	for k, f := range live {
-		p, ok := s.findings.pending[k]
+		p, ok := previous[k]
 		if !ok || p.severity == 0 {
-			p = findingPending{now, f.Severity}
+			p = findingPending{since: since, severity: f.Severity, code: f.Code}
 		}
 		if now.Sub(p.since) < findingDelay {
+			p.unconfirmed = false
 			next[k] = p
 			continue
 		}
 		changes = append(changes, findingChange{findingIdentity: k, finding: f, first: p.since})
 	}
-	if len(changes) > 0 || len(ends) > 0 {
-		if err := s.writeFindingChanges(changes, ends, now); err != nil {
+	delta := pendingDifference(previous, next)
+	if len(changes) > 0 || len(ends) > 0 || len(delta.remove)+len(delta.upsert) > 0 {
+		if err := s.writeFindingChanges(changes, ends, delta, next, now); err != nil {
 			return err
+		}
+	}
+	absences := make(map[int64]time.Time)
+	confirming := make(confirmingFindings)
+	for k, p := range next {
+		if p.unconfirmed {
+			continue
+		}
+		if p.severity == 0 {
+			absences[open[k].id] = p.since
+		} else if f, present := live[k]; present && f.Severity > covered[k] {
+			// live now contains only findings without open items.
+			confirming[k] = confirmingFinding{code: p.code, since: p.since}
 		}
 	}
 	s.findings.pending = next
 	s.findings.absences.Store(&absences)
+	s.findings.confirming.Store(&confirming)
 	return nil
 }
 
@@ -208,14 +245,15 @@ func decisionEnd(now, until time.Time, severity, atDecision int, retired bool) s
 	}
 }
 
-func readDecisionEnds(tx *sql.Tx, open map[findingIdentity]trackedFinding, now time.Time) (map[int64]string, error) {
+func readFindingDecisions(tx *sql.Tx, open map[findingIdentity]trackedFinding, now time.Time) (map[int64]string, map[findingIdentity]int, error) {
 	rows, err := tx.Query(`SELECT d.machine_id,d.finding_key,d.decision_id,d.until,d.severity_at_decision,m.retired_at IS NOT NULL
  FROM finding_decisions d JOIN machine_registry m USING(machine_id) WHERE d.ended_at IS NULL`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	ends := make(map[int64]string)
+	covered := make(map[findingIdentity]int)
 	for rows.Next() {
 		var k findingIdentity
 		var id int64
@@ -223,16 +261,19 @@ func readDecisionEnds(tx *sql.Tx, open map[findingIdentity]trackedFinding, now t
 		var severity int
 		var retired bool
 		if err := rows.Scan(&k.machine, &k.key, &id, &until, &severity, &retired); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if reason := decisionEnd(now, parseTime(until), open[k].severity, severity, retired); reason != "" {
 			ends[id] = reason
+		} else if _, exists := open[k]; !exists {
+			// A decision may still cover a recurrence after clearance.
+			covered[k] = severity
 		}
 	}
-	return ends, rows.Err()
+	return ends, covered, rows.Err()
 }
 
-func (s *Store) writeFindingChanges(changes []findingChange, ends map[int64]string, now time.Time) error {
+func (s *Store) writeFindingChanges(changes []findingChange, ends map[int64]string, delta pendingDelta, next map[findingIdentity]findingPending, now time.Time) error {
 	tx, err := s.beginWrite(context.Background(), "track_findings")
 	if err != nil {
 		return err
@@ -251,7 +292,8 @@ func (s *Store) writeFindingChanges(changes []findingChange, ends map[int64]stri
 			_, err = tx.Exec(`UPDATE finding_items SET resolved_at=?,resolution=?,changed_at=? WHERE item_id=? AND resolved_at IS NULL`, fmtTime(c.first), c.resolution, stamp, c.id)
 		case c.id == 0:
 			_, err = tx.Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
-   VALUES(?,?,?,?,?,?,?,?)`, c.machine, c.key, f.Kind, f.Code, f.Subject, fmtTime(c.first), f.Severity, stamp)
+   SELECT machine_id,?,?,?,?,?,?,? FROM machine_registry WHERE machine_id=? AND retired_at IS NULL`,
+				c.key, f.Kind, f.Code, f.Subject, fmtTime(c.first), f.Severity, stamp, c.machine)
 		default:
 			_, err = tx.Exec(`UPDATE finding_items SET severity=?,changed_at=? WHERE item_id=? AND resolved_at IS NULL`, f.Severity, stamp, c.id)
 		}
@@ -265,6 +307,9 @@ func (s *Store) writeFindingChanges(changes []findingChange, ends map[int64]stri
 				return err
 			}
 		}
+	}
+	if err := delta.write(tx, next); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

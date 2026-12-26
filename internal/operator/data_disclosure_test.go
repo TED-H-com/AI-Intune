@@ -578,3 +578,19 @@ func TestUsageApprovalDisclosurePartitionsSharedLedger(t *testing.T) {
 		}
 	}
 }
+
+func TestFindingPendingDisclosure(t *testing.T) {
+	service, st, id, now := machineActionsFixture(t, "sample-host-1", enabledCheckin())
+	pass := now.Add(time.Hour).UTC().Truncate(time.Second)
+	if err := st.ReconcileFleet(pass); err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.MachineData(id, store.DefaultRetention(), pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := measuredCategory(t, result, DataCategoryFindings)
+	if c.Rows != 1 || c.Oldest == nil || !c.Oldest.Equal(pass) || c.Category.Retention.Class != string(store.RetentionFindings) || !strings.Contains(c.Category.Holds, "Pending") {
+		t.Fatalf("pending finding not disclosed with history: %+v", c)
+	}
+}

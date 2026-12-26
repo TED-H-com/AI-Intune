@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -147,10 +148,14 @@ func TestFindingRetireLifecycle(t *testing.T) {
 				return receipt.AppliedAt
 			}
 			retired := change(MachineLifecycleStateRetired)
+			want := store.FindingPageCounts{
+				FindingCounts: store.FindingCounts{Resolved: 3},
+				Fleet:         store.FindingCounts{NeedsAction: 2, Quiet: 1, Resolved: 3},
+			}
 			check := func() {
 				t.Helper()
 				items, c, _, err := st.ListFindings(retired, store.FindingFilter{Machine: id})
-				if err != nil || len(items) != 3 || c.FindingCounts != (store.FindingCounts{Resolved: 3}) || c.Fleet != (store.FindingCounts{NeedsAction: 2, Quiet: 1, Resolved: 3}) {
+				if err != nil || len(items) != 3 || !reflect.DeepEqual(c, want) {
 					t.Fatalf("retirement counts %+v items %d err %v", c, len(items), err)
 				}
 				n, _, err := st.OpenFindingSummary(retired, "")
@@ -174,12 +179,19 @@ func TestFindingRetireLifecycle(t *testing.T) {
 			if err := st.ReconcileFleet(retired); err != nil {
 				t.Fatal(err)
 			}
+			// The other registration has never reported.
+			otherDue := retired.UTC().Truncate(time.Second).Add(5 * time.Minute)
+			want.Fleet.Confirming, want.Fleet.ConfirmingAt = 1, &otherDue
 			check()
 			restored := change(MachineLifecycleStateActive)
 			check()
 			if err := st.ReconcileFleet(restored); err != nil {
 				t.Fatal(err)
 			}
+			// The restored device has a check-in but no observation.
+			restoredDue := restored.UTC().Truncate(time.Second).Add(5 * time.Minute)
+			want.Confirming, want.ConfirmingAt = 1, &restoredDue
+			want.Fleet.Confirming = 2
 			check()
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -251,4 +252,42 @@ func TestFindingsMachineFilter(t *testing.T) {
 			t.Errorf("filter %s: expected empty page, got %d", filter, rec.Code)
 		}
 	}
+}
+
+func TestFindingsConfirmingAPI(t *testing.T) {
+	f := newJobsFixture(t, "sample-host-1")
+	(&hub{store: f.store}).operatorRoutes(f.mux)
+	if _, _, err := f.store.CreateEnrollTokenFor("sample-host-2", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	start := f.store.Now().UTC().Truncate(time.Second)
+	check := func(q string, scoped, fleet int) {
+		t.Helper()
+		w := machineActionsRequest(t, f, "/v1/operator/findings"+q, false, false)
+		var page map[string]json.RawMessage
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 {
+			t.Fatal(w.Code, err)
+		}
+		for key, n := range map[string]int{"counts": scoped, "fleet_counts": fleet} {
+			var c map[string]json.RawMessage
+			if err := json.Unmarshal(page[key], &c); err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			if n > 0 {
+				want = start.Add(5 * time.Minute).Format(`"2006-01-02T15:04:05Z"`)
+			}
+			if string(c["confirming"]) != strconv.Itoa(n) || string(c["confirming_at"]) != want {
+				t.Errorf("%s %s got %s, want confirming %d at %s", q, key, page[key], n, want)
+			}
+		}
+	}
+	check("", 0, 0)
+	if err := f.store.ReconcileFleet(start); err != nil {
+		t.Fatal(err)
+	}
+	check("", 2, 2)
+	check("?machine="+f.machine.id, 1, 2)
+	check("?machine=sample-host-2&status=resolved", 1, 2)
+	check("?code=disk.space", 0, 2)
 }

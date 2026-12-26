@@ -59,6 +59,7 @@
 <div class="panel-stack">
 <section class="panel"><h2 id="needs">{{.Locale.T "attention.needs"}}</h2>
 {{with $v.Receipt false}}<p class="identifier" role="status" data-reason-saved>{{$.Locale.Text .}}</p>{{end}}
+{{with $v.Confirming}}<p>{{$.Locale.Text .}}</p>{{end}}
 {{if $v.Needs}}
 <div class="table-scroll" role="region" tabindex="0" aria-labelledby="needs">
 <table><thead><tr>
@@ -75,7 +76,7 @@
 <td>{{.FirstSeenAt.Format "2006-01-02 15:04 MST"}}</td><td>{{.ChangedAt.Format "2006-01-02 15:04 MST"}}</td>
 <td>{{if .SyncJob}}<a href="/jobs/{{.SyncJob.JobID}}">{{$.Locale.Text .Job}}</a> · {{with .SyncJob.FinishedAt}}{{.Format "2006-01-02 15:04 MST"}}{{else}}{{$.Locale.T "attention.requested" (.SyncJob.CreatedAt.Format "2006-01-02 15:04 MST")}}{{end}}{{else}}{{$.Locale.T "attention.none"}}{{end}}</td></tr>
 {{end}}</tbody></table></div>
-{{else}}<p class="empty">{{.Locale.T "attention.empty"}}</p>{{end}}
+{{else if not $v.Confirming}}<p class="empty">{{.Locale.T "attention.empty"}}</p>{{end}}
 {{if $v.Write}}{{template "attention-controls" ($v.Controls .Locale false)}}{{end}}
 {{with $v.More.NeedsAction}}<p data-omitted="{{.}}">{{$.Locale.T "attention.omitted" .}}</p>{{end}}</section>
 <section class="panel"><h2 id="quiet">{{.Locale.T "attention.quiet"}}</h2>

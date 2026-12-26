@@ -3,6 +3,7 @@ package operator
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -176,6 +177,7 @@ type dataCategoryShape struct {
 	title, holds, freeText, path string
 	source                       DataSource
 	tables                       []string
+	liveTables                   []string // Current state measured alongside history, outside its age policy.
 	ringRows                     int
 	ringSubject                  string
 }
@@ -287,12 +289,13 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		path:   "/machines",
 	},
 	DataCategoryFindings: {
-		title:    "Health history",
-		holds:    "Health conditions, severity, dates and operator decisions.",
-		source:   DataSourceHub,
-		tables:   []string{"finding_items", "finding_decisions"},
-		freeText: "Operator reasons.",
-		path:     "/machines",
+		title:      "Health history",
+		holds:      "Health conditions, severity, dates and operator decisions. Pending times are kept until confirmation or cancellation.",
+		source:     DataSourceHub,
+		tables:     []string{"finding_items", "finding_decisions"},
+		liveTables: []string{"finding_pending"},
+		freeText:   "Operator reasons.",
+		path:       "/machines",
 	},
 	DataCategoryCanary: {
 		title:    "Silent failures",
@@ -404,7 +407,7 @@ func dataCategoryFor(key DataCategoryKey, policy store.RetentionPolicy) (DataCat
 	}
 	category := DataCategory{
 		Key: key, Title: shape.title, Holds: shape.holds, Source: shape.source,
-		Tables: append([]string(nil), shape.tables...), FreeText: shape.freeText,
+		Tables: slices.Concat(shape.tables, shape.liveTables), FreeText: shape.freeText,
 		Capability: "view", Path: shape.path, Retention: retention,
 	}
 	if key == DataCategoryUsageRecords || key == DataCategoryUsageRecommendations {

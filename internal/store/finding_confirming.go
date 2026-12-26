@@ -1,0 +1,49 @@
+package store
+
+import (
+	"maps"
+	"time"
+)
+
+type confirmingFinding struct {
+	code  string
+	since time.Time
+}
+
+type confirmingFindings map[findingIdentity]confirmingFinding
+
+// Readers remove keys already open in their own query. The tracker may have
+// committed those items before publishing its next snapshot.
+func (s *Store) confirmingCandidates() confirmingFindings {
+	if snapshot := s.findings.confirming.Load(); snapshot != nil {
+		return maps.Clone(*snapshot)
+	}
+	return nil
+}
+
+func (c *FindingCounts) confirm(since time.Time) {
+	c.Confirming++
+	at := since.Add(findingDelay)
+	if c.ConfirmingAt == nil || at.Before(*c.ConfirmingAt) {
+		c.ConfirmingAt = &at
+	}
+}
+
+// DashboardFindingCounts uses the fleet already evaluated for the dashboard.
+func (s *Store) DashboardFindingCounts(now time.Time, machines []MachineRow) (FindingCounts, error) {
+	candidates := s.confirmingCandidates()
+	n, _, err := s.openFindingSummary(now, "", candidates)
+	if err != nil {
+		return FindingCounts{}, err
+	}
+	c := FindingCounts{NeedsAction: n}
+	if len(candidates) > 0 {
+		live := currentFindings(machines)
+		for k, p := range candidates {
+			if _, present := live[k]; present {
+				c.confirm(p.since)
+			}
+		}
+	}
+	return c, nil
+}

@@ -162,7 +162,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/reports` | `/reports` 落地頁共用同一 operator service | `report list`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的報告清單。每一份報告說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出。「看得到多遠」讀的是這台 Hub 現行的保留期，並取它與該報告單次讀取上限的較小者；不接受任何 query parameter |
 | `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日早報本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
 | `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選 |
-| `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。十四類資料涵蓋二十四張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的、含不含自由文字、留多久、退役之後還剩什麼、去哪一頁看。「哪些表存著機器的資料」由 SQLite 自己回答，「哪些表會被清、看哪一個保留期」由真的在刪東西的 prune 表與已驗證的 FK cascade 回答；不接受任何 query parameter |
+| `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。19 類資料涵蓋 68 張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的、含不含自由文字、留多久、退役之後還剩什麼、去哪一頁看。「哪些表存著機器的資料」由 SQLite 自己回答，「哪些表會被清、看哪一個保留期」由真的在刪東西的 prune 表與已驗證的 FK cascade 回答；不接受任何 query parameter |
 | `GET` | `/v1/operator/openapi.json` | — | Any HTTP client or code generator | `view`；service-token eligible；`Cache-Control: no-store`；不接受 query。Returns the [OpenAPI 3.1 description](openapi/operator-v1.json) embedded in the Hub binary, byte for byte the file in the repository |
 | `GET` | `/v1/operator/machines/{id}/data` | machine detail 的「資料」 | `machine data --machine <id>`（`--json`／`--csv`） | `view`；同一份目錄加上這台實際的列數、最舊與最新、現在的清除界線。時間一律用 Hub 自己的鐘；沒有 Hub 時刻的列照樣算進列數但不進最舊 / 最新；不接受任何 query parameter |
 | `GET` | `/v1/operator/enrollment-report` | `/reports/enrollment` 與 `/reports/enrollment.csv` | `report enrollment`（`--json`／`--csv`） | `view`；`schema_version=1` 的註冊報告。名冊就是分母，每一列剛好落在一個階段，各自附「這是什麼」與「下一步」。「報到過沒有」讀機隊清單那一份投影，「票過期了沒有」讀單機頁在用的同一條 SQL 判準；離開分母只有一條路：退役。名冊超過 2,000 列時拒絕回一份少算的分母；不接受任何 query parameter |
@@ -1205,6 +1205,8 @@ canonical policy digests and inherits Hub defaults.
 
 `GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
 
+兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。若問題仍存在，就會加入待處理清單。數量為零時省略此欄位。
+
 `machine` 依裝置 ID 或目前的顯示名稱完全比對，包含已退役的裝置和所有同名裝置。找不到符合的登錄時，回傳 HTTP 404 `MACHINE_NOT_FOUND`。裝置存在但沒有符合的項目時，回傳 HTTP 200 和空清單。
 
 未結案項目在狀態已知時提供 `device_state`。Hub 收到裝置報到後，`last_contact_at` 記錄最近一次收到報到的時間。已結案項目省略這兩個欄位，`display_name` 仍顯示目前的登錄名稱。`last_decision` 和 `sync_job` 是 `first_seen_at` 到 `changed_at`（含起訖時間）之間的最後一筆決定與最近一次裝置同步。決定保留結案時的內容；同步工作單顯示目前狀態，所以結案後才跑完的同步會顯示它的結果。
@@ -1218,7 +1220,7 @@ canonical policy digests and inherits Hub defaults.
 | `not-reporting` | 裝置失聯或從未回報。若曾報到，`last_contact_at` 是 Hub 最近一次收到報到的時間。 |
 | `not-evaluated` | 裝置有身分衝突，暫停評估。 |
 
-等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。在首次確認問題已不存在之前（包括 Hub 重新啟動後），省略這兩個欄位。`action_kinds` 只列出這台裝置上目前可用的相關操作，等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
+等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。`action_kinds` 只列出這台裝置上目前可用的相關操作，等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
 
 已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
 

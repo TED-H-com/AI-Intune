@@ -29,6 +29,7 @@ type attentionPage struct {
 	Write                      bool
 	Needs, Quiet, Resolved     []attentionRow
 	More                       store.FindingCounts
+	Confirming                 displayText
 	Disk, Loops, Checks, Joins int
 	Preview                    *store.FindingReceipt
 	Stale                      []attentionRow
@@ -350,6 +351,7 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 			v.Resolved = append(v.Resolved, row)
 		}
 	}
+	v.Confirming = confirmingNotice(totals)
 	v.More = store.FindingCounts{NeedsAction: totals.NeedsAction - len(v.Needs), Quiet: totals.Quiet - len(v.Quiet), Resolved: totals.Resolved - len(v.Resolved)}
 	v.Loops, v.Joins, err = s.store.AttentionQueueCounts(now)
 	if err != nil {

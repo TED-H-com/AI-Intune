@@ -569,7 +569,7 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-Eighteen categories of data cover 63 tables that store `machine_id`. Each category says what it keeps, who produced it (device-reported, Hub-judged, or
+19 categories of data cover 68 tables that store `machine_id`. Each category says what it keeps, who produced it (device-reported, Hub-judged, or
 operator-entered), whether it contains free text, how long it is kept, and what remains after the device is retired.
 
 ⚠ The catalog copies no mapping table of its own. SQLite's `machine_id` column answers which tables hold device data. `pruneJobs` and the verified FK cascade answer

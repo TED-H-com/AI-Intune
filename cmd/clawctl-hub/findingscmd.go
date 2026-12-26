@@ -267,7 +267,24 @@ func findingStep(kind operator.MachineActionKind, machine string) string {
 	return ""
 }
 
+// printFindings prints the rows and, for a list the confirming findings will
+// join, the notice about them. The notice also follows an empty list.
 func printFindings(out io.Writer, page operator.FindingPage, q operator.FindingQuery) error {
+	if err := printFindingRows(out, page, q); err != nil {
+		return err
+	}
+	if q.Status != "" && q.Status != "needs-action" {
+		return nil
+	}
+	notice, err := web.FindingConfirmationEnglish(page.Counts)
+	if err != nil || notice == "" {
+		return err
+	}
+	_, err = fmt.Fprintln(out, notice)
+	return err
+}
+
+func printFindingRows(out io.Writer, page operator.FindingPage, q operator.FindingQuery) error {
 	if len(page.Items) == 0 {
 		var filters []string
 		for _, f := range []struct{ name, value string }{{"status", q.Status}, {"machine", q.Machine}, {"code", q.Code}} {
@@ -333,8 +350,9 @@ func printFindings(out io.Writer, page operator.FindingPage, q operator.FindingQ
 		return err
 	}
 	if page.NextCursor != "" {
-		_, err := fmt.Fprintf(out, "Continue with the same filters and --cursor %s\n", page.NextCursor)
-		return err
+		if _, err := fmt.Fprintf(out, "Continue with the same filters and --cursor %s\n", page.NextCursor); err != nil {
+			return err
+		}
 	}
 	return nil
 }

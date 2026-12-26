@@ -552,7 +552,7 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-十四類資料涵蓋二十四張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的（機器自報／Hub 判定／
+19 類資料涵蓋 68 張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的（機器自報／Hub 判定／
 操作員輸入）、含不含自由文字、留多久、退役之後還剩什麼。
 
 ⚠ 目錄不自己抄任何對照表。哪些表存著機器的資料由 SQLite 的 `machine_id` 欄位回答；哪些表會被

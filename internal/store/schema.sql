@@ -2125,6 +2125,15 @@ BEGIN
  (observed_latest.received_at,observed_latest.measured_at,observed_latest.observation_sequence);
 END;
 
+CREATE TABLE IF NOT EXISTS finding_pending (
+  machine_id  TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  finding_key TEXT NOT NULL,
+  code        TEXT NOT NULL,
+  since       TEXT NOT NULL,
+  severity    INTEGER NOT NULL CHECK (severity >= 0),
+  PRIMARY KEY (machine_id, finding_key)
+);
+
 CREATE TABLE IF NOT EXISTS finding_items (
   item_id       INTEGER PRIMARY KEY AUTOINCREMENT,
   machine_id    TEXT NOT NULL REFERENCES machine_registry(machine_id),

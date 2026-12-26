@@ -165,7 +165,7 @@ Ordered by "real value to this product × how much else it blocks", not by page 
    formulas, and if the column count or a control character does not match, the file is refused instead of producing one that is roughly right.
    It added 3 HTML / CSV routes and 2 JSON routes (all `view`).
 6. ~~**Data and privacy disclosure**~~: Delivered. `/tenant/data` says what this Hub keeps for each device,
-   and the single-device page says how many rows it actually keeps now. Eighteen data categories cover the sixty-three tables that store `machine_id`.
+   and the single-device page says how many rows it actually keeps now. 19 data categories cover the 68 tables that store `machine_id`.
    Each says what it keeps, who produced it (device self-report / Hub verdict / operator input), whether it holds free text,
    how long it is kept, what remains after retirement, and which page to look at.
    ⚠ The catalog does not copy any mapping table by hand. SQLite's `machine_id` column answers which tables hold device data,

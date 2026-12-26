@@ -436,7 +436,7 @@ func TestFindingEvidenceClock(t *testing.T) {
 		} else if item.AbsentSince == nil || !item.AbsentSince.Equal(at(since)) || item.ClearsAfter == nil || !item.ClearsAfter.Equal(at(since+5)) {
 			t.Errorf("minute %d: absent %v clears %v, want %v and %v", min, item.AbsentSince, item.ClearsAfter, at(since), at(since+5))
 		}
-		if status == "resolved" && (item.ResolvedAt == nil || !item.ResolvedAt.Equal(at(9)) || !item.ChangedAt.Equal(at(15))) {
+		if status == "resolved" && (item.ResolvedAt == nil || !item.ResolvedAt.Equal(at(7)) || !item.ChangedAt.Equal(at(12))) {
 			t.Errorf("resolved %v changed %v", item.ResolvedAt, item.ChangedAt)
 		}
 	}
@@ -457,10 +457,10 @@ func TestFindingEvidenceClock(t *testing.T) {
 	read(8, "clearing", "quiet", 0)
 	observe(9, true)
 	findingTick(t, s, at(9))
-	read(10, "clearing", "quiet", 9)
-	observe(15, true)
-	findingTick(t, s, at(15))
-	read(15, "", "resolved", 0)
+	read(10, "clearing", "quiet", 7)
+	observe(12, true)
+	findingTick(t, s, at(12))
+	read(12, "", "resolved", 0)
 }
 
 func TestFindingEvidenceBlind(t *testing.T) {

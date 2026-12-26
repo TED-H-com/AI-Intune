@@ -54,9 +54,11 @@ func (s *Store) FindingScope(machine string) ([]FindingScopeMachine, error) {
 }
 
 type FindingCounts struct {
-	NeedsAction int `json:"needs-action"`
-	Quiet       int `json:"quiet"`
-	Resolved    int `json:"resolved"`
+	NeedsAction  int        `json:"needs-action"`
+	Quiet        int        `json:"quiet"`
+	Resolved     int        `json:"resolved"`
+	Confirming   int        `json:"confirming"`
+	ConfirmingAt *time.Time `json:"confirming_at,omitempty"`
 }
 
 type FindingPageCounts struct {
@@ -211,6 +213,7 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 		machines[m.MachineID] = m
 	}
 	live := currentFindings(ov.Machines)
+	confirming := s.confirmingCandidates()
 	tx, err := s.rdb.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, counts, false, err
@@ -263,6 +266,9 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 		default:
 			item.Status = "needs-action"
 		}
+		if !resolved.Valid {
+			delete(confirming, findingIdentity{item.MachineID, key})
+		}
 		counts.Fleet.count(item.Status)
 		if !filter.inScope(item) {
 			continue
@@ -299,6 +305,15 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 	}
 	if err := rows.Err(); err != nil {
 		return nil, counts, false, err
+	}
+	for k, p := range confirming {
+		if _, present := live[k]; !present {
+			continue
+		}
+		counts.Fleet.confirm(p.since)
+		if filter.inScope(FindingItem{MachineID: k.machine, DisplayName: machines[k.machine].DisplayName, Code: p.code}) {
+			counts.confirm(p.since)
+		}
 	}
 	if selectRows != nil {
 		items = selectRows(items)
@@ -365,13 +380,9 @@ func findingHistory(tx *sql.Tx, items []FindingItem) error {
 
 // AttentionItems orders each section before fetching history for the visible rows.
 func (s *Store) AttentionItems(now time.Time, machine string) ([]FindingItem, FindingCounts, error) {
-	var totals FindingCounts
-	items, _, _, err := s.listFindings(now, FindingFilter{}, func(rows []FindingItem) []FindingItem {
+	items, totals, _, err := s.listFindings(now, FindingFilter{Machine: machine}, func(rows []FindingItem) []FindingItem {
 		var active, quiet, done []FindingItem
 		for _, item := range rows {
-			if !(FindingFilter{Machine: machine}).inScope(item) {
-				continue
-			}
 			switch item.Status {
 			case "needs-action":
 				active = append(active, item)
@@ -381,7 +392,6 @@ func (s *Store) AttentionItems(now time.Time, machine string) ([]FindingItem, Fi
 				done = append(done, item)
 			}
 		}
-		totals = FindingCounts{len(active), len(quiet), len(done)}
 		sort.SliceStable(active, func(i, j int) bool {
 			a, b := active[i], active[j]
 			if a.Severity != b.Severity {
@@ -407,14 +417,18 @@ func (s *Store) AttentionItems(now time.Time, machine string) ([]FindingItem, Fi
 		result = append(result, quiet[:min(len(quiet), AttentionLimit)]...)
 		return append(result, done[:min(len(done), AttentionLimit)]...)
 	})
-	return items, totals, err
+	return items, totals.FindingCounts, err
 }
 
 const AttentionLimit = 200
 
 // OpenFindingSummary reads only the open keys needed for the dashboard or one device.
 func (s *Store) OpenFindingSummary(now time.Time, machine string) (int, map[string]FindingDecision, error) {
-	query := `SELECT i.finding_key,i.severity,d.decision,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision
+	return s.openFindingSummary(now, machine, nil)
+}
+
+func (s *Store) openFindingSummary(now time.Time, machine string, confirming confirmingFindings) (int, map[string]FindingDecision, error) {
+	query := `SELECT i.machine_id,i.finding_key,i.severity,d.decision,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision
  FROM finding_items i JOIN machine_registry m USING(machine_id)
  LEFT JOIN finding_decisions d ON d.machine_id=i.machine_id AND d.finding_key=i.finding_key AND d.ended_at IS NULL
  ` + findingActorJoin + ` WHERE i.resolved_at IS NULL AND m.retired_at IS NULL`
@@ -431,13 +445,14 @@ func (s *Store) OpenFindingSummary(now time.Time, machine string) (int, map[stri
 	n := 0
 	decisions := map[string]FindingDecision{}
 	for rows.Next() {
-		var key string
+		var id, key string
 		var severity int
 		var action, actor, actorName, decided, until sql.NullString
 		var at sql.NullInt64
-		if err := rows.Scan(&key, &severity, &action, &actor, &actorName, &decided, &until, &at); err != nil {
+		if err := rows.Scan(&id, &key, &severity, &action, &actor, &actorName, &decided, &until, &at); err != nil {
 			return 0, nil, err
 		}
+		delete(confirming, findingIdentity{id, key})
 		deadline := parseTimeNull(until)
 		if decisionEnd(now, deadline, severity, int(at.Int64), false) != "" {
 			n++

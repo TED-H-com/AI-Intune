@@ -332,3 +332,36 @@ func TestFindingsCLIItemLimit(t *testing.T) {
 		t.Error("missing 200-item limit in flag help")
 	}
 }
+
+func TestFindingsConfirmingFooter(t *testing.T) {
+	at := time.Date(2026, 1, 2, 12, 5, 0, 0, time.UTC)
+	one := "1 finding is being confirmed. It joins Needs action at 12:05 UTC if it is still present.\n"
+	row := operator.FindingItem{FindingItem: store.FindingItem{Status: "needs-action", Code: "workload.artifact", Subject: "out"}}
+	for _, tc := range []struct {
+		count  int
+		status string
+		rows   []operator.FindingItem
+		want   string
+	}{
+		{0, "", nil, "The findings queue is empty.\n"},
+		{1, "", nil, "The findings queue is empty.\n" + one},
+		{3, "", nil, "The findings queue is empty.\n3 findings are being confirmed. The first joins Needs action at 12:05 UTC if it is still present.\n"},
+		{1, "needs-action", nil, "No matching items. status=needs-action\n" + one},
+		{1, "quiet", nil, "No matching items. status=quiet\n"},
+		{1, "resolved", nil, "No matching items. status=resolved\n"},
+		{1, "", []operator.FindingItem{row}, "  Workload output problem · out\n" + one},
+		{0, "", []operator.FindingItem{row}, "  Workload output problem · out\n"},
+	} {
+		page := operator.FindingPage{Items: tc.rows, Counts: store.FindingCounts{Confirming: tc.count}}
+		if tc.count > 0 {
+			page.Counts.ConfirmingAt = &at
+		}
+		var out bytes.Buffer
+		if err := printFindings(&out, page, operator.FindingQuery{Status: tc.status}); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); tc.rows == nil && got != tc.want || !strings.HasSuffix(got, tc.want) {
+			t.Errorf("count %d status %q rows %d: got %q, want it to end with %q", tc.count, tc.status, len(tc.rows), got, tc.want)
+		}
+	}
+}

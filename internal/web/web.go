@@ -442,6 +442,7 @@ type page struct {
 	DiskBanner            *store.DiskAlertBannerCounts
 	Attention             *attentionPage
 	NeedsAction           int
+	Confirming            displayText
 	ItemDecisions         map[string]store.FindingDecision
 	Loops                 *loopsPage
 	Certificates          *certificatesPage
@@ -1069,16 +1070,17 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		title = localized("dashboard.devices.heading")
 		machineIndex = true
 	}
-	needs := 0
+	var findings store.FindingCounts
 	if !machineIndex {
-		needs, _, err = s.store.OpenFindingSummary(now, "")
+		findings, err = s.store.DashboardFindingCounts(now, ov.Machines)
 		if err != nil {
 			s.fail(w, r, "Read finding count", err)
 			return
 		}
 	}
 	s.render(w, r, "dashboard.html", page{
-		NeedsAction:             needs,
+		NeedsAction:             findings.NeedsAction,
+		Confirming:              confirmingNotice(findings),
 		TitleText:               title,
 		Nav:                     nav,
 		Now:                     now.Local().Format("2006-01-02 15:04"),
@@ -2126,6 +2128,25 @@ var hubEventLabelIDs = map[string]string{
 	store.HubUpdateRingPaused:             "store.hub_event.update_ring_paused",
 	store.HubUpdateRingSoakChanged:        "store.hub_event.update_ring_soak_changed",
 	store.HubUpdateRingResumed:            "store.hub_event.update_ring_resumed",
+}
+
+func confirmingNotice(c store.FindingCounts) displayText {
+	if c.Confirming == 0 || c.ConfirmingAt == nil {
+		return nil
+	}
+	at := c.ConfirmingAt.UTC().Format("15:04 MST")
+	if c.Confirming == 1 {
+		return localized("attention.confirming_one", at)
+	}
+	return localized("attention.confirming", c.Confirming, at)
+}
+
+// FindingConfirmationEnglish renders the console notice for the CLI footer.
+func FindingConfirmationEnglish(c store.FindingCounts) (string, error) {
+	if notice := confirmingNotice(c); notice != nil {
+		return notice.render(navigationLocaleEnglish)
+	}
+	return "", nil
 }
 
 // SeverityLabelEnglish uses the console's severity labels in English CLI output.
