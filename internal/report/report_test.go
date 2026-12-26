@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -588,5 +589,70 @@ func TestQuietFoldLimit(t *testing.T) {
 	v := Render(in)
 	if strings.Count(v, "\n") != MaxLines+2 || !strings.Contains(v, "+1 more in hub") {
 		t.Fatal(v)
+	}
+}
+
+func TestFindingDailyCauses(t *testing.T) {
+	decided := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "one", Severity: 4, Message: "first output"}
+	low := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "two", Severity: 2, Message: "second output"}
+	high := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "three", Severity: 3, Message: "third output"}
+	cred := state.Finding{Kind: "credential", Code: "credential.health", Subject: "sample", Severity: 3, Message: "sample sign-in expired"}
+	down := state.Finding{Kind: "reachability", Code: "reachability.unreachable", Severity: 3, Message: "missed report"}
+	const suffix = " (+1 acknowledged or deferred)"
+	check := func(m Machine, want ...string) {
+		t.Helper()
+		in := base()
+		in.Machines = []Machine{m}
+		got := collect(in)
+		var texts []string
+		for _, line := range got {
+			texts = append(texts, line.text)
+		}
+		if !slices.Equal(texts, want) {
+			t.Errorf("got %q want %q", texts, want)
+		}
+	}
+	m := Machine{ID: "1", DisplayName: "sample-host-1", State: state.Degraded, StateSince: now, Changed: true, PreviousState: state.Online, Findings: []state.Finding{decided, low, high}, Reason: decided.Message, Decided: map[string]bool{decided.Key(): true}}
+	check(m, "sample-host-1 online → degraded: third output"+suffix)
+	m.PreviousState = ""
+	check(m, "sample-host-1 first checked in degraded: third output"+suffix)
+	m.Changed = false
+	check(m, "sample-host-1 — second output"+suffix, "sample-host-1 — third output")
+	m.Decided = nil
+	check(m, "sample-host-1 — first output", "sample-host-1 — second output", "sample-host-1 — third output")
+	m.Findings = []state.Finding{cred, low}
+	m.Reason = cred.Message
+	m.CredExpiries = []CredExpiry{{Provider: "sample", Status: "expired"}}
+	m.Decided = map[string]bool{cred.Key(): true}
+	check(m, "sample-host-1 — second output"+suffix)
+	m.Decided = map[string]bool{low.Key(): true}
+	check(m, "sample-host-1 sample sign-in expired"+suffix)
+	m.Findings = []state.Finding{down}
+	m.State, m.Reason = state.Unreachable, down.Message
+	m.Decided = map[string]bool{down.Key(): true}
+	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
+	m.CredExpiries = nil
+	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
+	m.Changed = true
+	check(m, "sample-host-1 first checked in unreachable (1 acknowledged or deferred)")
+	m.PreviousState = state.Degraded
+	check(m, "sample-host-1 degraded → unreachable (1 acknowledged or deferred)")
+	m.Quiet = true
+	check(m, "Acknowledged or deferred: sample-host-1")
+	m.Quiet, m.Changed = false, false
+	m.StateSince = now.Add(-8 * 24 * time.Hour)
+	check(m, "sample-host-1 still broken since Aug 26 (unreachable)")
+	m.StateSince = now
+	m.State = state.Degraded
+	m.Findings = []state.Finding{cred, decided, {Kind: "disk", Code: "disk.space", Severity: 2, Message: "low disk"}, {Kind: "agent", Severity: 2, Message: "later tie"}, {Advisory: true, Severity: 4, Message: "note"}}
+	m.Decided = map[string]bool{cred.Key(): true, decided.Key(): true}
+	check(m, "sample-host-1 degraded: low disk (+2 acknowledged or deferred)")
+	m.Changed = true
+	m.PreviousState = state.Unreachable
+	m.UnreachableAt = []time.Time{now}
+	in := base()
+	in.Machines = []Machine{m, {ID: "2", DisplayName: "sample-host-2", State: state.Online, UnreachableAt: []time.Time{now}}}
+	if lines := collect(in); len(lines) != 2 || lines[1].text != "sample-host-1 degraded: low disk (+2 acknowledged or deferred)" {
+		t.Errorf("after hub outage: %+v", lines)
 	}
 }

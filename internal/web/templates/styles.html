@@ -166,6 +166,9 @@ details.panel > summary + *{margin-top:12px}
 .signal-list li:last-child{border-bottom:0}
 .signal-list .dot{margin-top:7px}
 
+/* The browser receives the destination fragment after a decision. */
+.panel-stack:has(#quiet:target) #needs + p[role=status],
+#quiet:not(:target) + p[role=status]{display:none}
 .table-scroll{position:relative;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 table{width:100%;border-collapse:collapse;background:var(--surface)}
 caption{text-align:left;font-weight:600;padding:0 0 10px}
@@ -397,7 +400,7 @@ details.hub-events{margin-top:14px}
 /* Fixed widths for evidence table columns. A column's width is part of
    its table's layout, so the class says the width. */
 .col-72{width:72px}.col-90{width:90px}.col-96{width:96px}.col-105{width:105px}.col-110{width:110px}.col-115{width:115px}.col-120{width:120px}.col-130{width:130px}.col-140{width:140px}.col-150{width:150px}.col-160{width:160px}.col-170{width:170px}.col-180{width:180px}.col-190{width:190px}.col-200{width:200px}.col-210{width:210px}.col-220{width:220px}.col-230{width:230px}.col-260{width:260px}.col-270{width:270px}.col-310{width:310px}
-.col-min-170{min-width:170px}.col-min-230{min-width:230px}.col-min-300{min-width:300px}.col-min-330{min-width:330px}
+.col-min-110{min-width:110px}.col-min-160{min-width:160px}.col-min-170{min-width:170px}.col-min-220{min-width:220px}.col-min-230{min-width:230px}.col-min-300{min-width:300px}.col-min-330{min-width:330px}
 @media (min-width:761px) and (max-width:1100px){
   .workspace-shell.with-workload-nav{grid-template-columns:minmax(0,1fr)}
   .workload-rail{position:static;height:auto;padding:var(--space-2) 0 0;border-right:0;border-bottom:1px solid var(--line);overflow:hidden}

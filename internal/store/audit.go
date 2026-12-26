@@ -328,7 +328,7 @@ func (s *Store) recordAudit(exec auditExecer, e AuditEntry) error {
 		e.SourceAddr = AuditMissingSourceAddr
 	}
 	subject := e.Subject
-	// Finding keys are structured identities. Truncation would merge distinct artifact paths.
+	// Keep the full finding subject so long artifact paths remain distinguishable.
 	switch e.Action {
 	case AuditFindingAcknowledge, AuditFindingDefer, AuditFindingReopen:
 	default:

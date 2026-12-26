@@ -2,9 +2,12 @@ package store
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
@@ -105,6 +108,8 @@ func TestFindingBlindAndRetired(t *testing.T) {
 	if err := s.RetireMachine(id, at.Add(17*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
+	findingCount(t, s, 2, "finding_items WHERE resolution='retired' AND resolved_at=? AND changed_at=resolved_at", fmtTime(at.Add(17*time.Minute)))
+	findingCount(t, s, 1, "finding_decisions WHERE end_reason='retired' AND ended_at=?", fmtTime(at.Add(17*time.Minute)))
 	findingTick(t, s, at.Add(18*time.Minute))
 	findingCount(t, s, 2, "finding_items WHERE resolution='retired' AND resolved_at IS NOT NULL")
 	findingCount(t, s, 1, "finding_decisions WHERE end_reason='retired' AND ended_at IS NOT NULL")
@@ -215,7 +220,7 @@ func TestFindingQuietLive(t *testing.T) {
 			decideFinding(t, s, r, "disk")
 			check := func(want bool, live ...state.Finding) {
 				t.Helper()
-				q, err := s.QuietDevices(s.Now(), []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
+				q, _, err := s.QuietDevices(s.Now(), []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
 				if err != nil || (want && !q[id].Equal(*r.Until)) || (!want && len(q) != 0) {
 					t.Fatalf("quiet=%v want %v err=%v", len(q), want, err)
 				}
@@ -251,6 +256,32 @@ func TestFindingQuietLive(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFindingLiveDecisions(t *testing.T) {
+	s, id, r := decisionFixture(t)
+	disk := state.Finding{Kind: "disk", Code: "disk.space", Severity: 2}
+	findingExec(t, s, "UPDATE finding_items SET kind=?,code=?,finding_key=?,severity=2", disk.Kind, disk.Code, disk.Key())
+	decideFinding(t, s, r, "disk")
+	check := func(at time.Time, fold, covered bool, live ...state.Finding) {
+		t.Helper()
+		quiet, decided, err := s.QuietDevices(at, []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
+		if err != nil || (len(quiet) == 1) != fold || decided[id][disk.Key()] != covered {
+			t.Errorf("quiet=%v decided=%v want fold %t covered %t: %v", quiet, decided, fold, covered, err)
+		}
+	}
+	check(s.Now(), true, true, disk)
+	check(s.Now(), true, false)
+	check(*r.Until, false, false, disk)
+	higher := disk
+	higher.Severity++
+	check(s.Now(), false, false, higher)
+	findingExec(t, s, "UPDATE finding_items SET resolved_at=?,resolution='cleared'", fmtTime(s.Now()))
+	// An active decision still covers a recurrence before a new item opens.
+	check(s.Now(), false, true, disk)
+	check(s.Now(), false, false, higher)
+	check(*r.Until, false, false, disk)
+	findingCount(t, s, 1, "finding_decisions WHERE ended_at IS NULL")
 }
 
 func TestFindingDisclosure(t *testing.T) {
@@ -318,5 +349,171 @@ func TestFindingResolvedHistory(t *testing.T) {
 			}
 			decideFinding(t, s, r, key)
 		}
+	}
+}
+
+func TestFindingRetiredLateInsert(t *testing.T) {
+	s, id, at := findingFixture(t)
+	if err := s.RetireMachine(id, at); err != nil {
+		t.Fatal(err)
+	}
+	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at) VALUES(?,'reachability|reachability.never-reported|','reachability','reachability.never-reported','',?,3,?)`, id, fmtTime(at), fmtTime(at))
+	items, c, _, err := s.ListFindings(at, FindingFilter{Machine: id})
+	if err != nil || len(items) != 0 || c != (FindingPageCounts{}) {
+		t.Fatalf("retired item visible: %d counts %+v err %v", len(items), c, err)
+	}
+	if rows, counts, err := s.AttentionItems(at, ""); err != nil || len(rows) > 0 || counts != (FindingCounts{}) {
+		t.Fatalf("attention: %+v %v", counts, err)
+	}
+	if n, _, err := s.OpenFindingSummary(at, ""); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	pass := at.Add(time.Minute)
+	findingTick(t, s, pass)
+	findingCount(t, s, 1, "finding_items WHERE resolution='retired' AND resolved_at=? AND changed_at=resolved_at", fmtTime(pass))
+	if err := s.UnretireMachine(id, pass); err != nil {
+		t.Fatal(err)
+	}
+	findingTick(t, s, pass)
+	findingCount(t, s, 0, "finding_items WHERE resolved_at IS NULL")
+	findingTick(t, s, pass.Add(findingDelay))
+	findingCount(t, s, 1, "finding_items WHERE resolved_at IS NULL AND item_id<>1 AND first_seen_at=?", fmtTime(pass))
+	findingCount(t, s, 1, "finding_items WHERE resolution='retired' AND item_id=1")
+}
+
+func TestFindingEvidenceClock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	start := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	at := func(min int) time.Time { return start.Add(time.Duration(min) * time.Minute) }
+	const name = "sample-host-1"
+	rule := model.Expectation{Machine: name, Unit: "sample.service", Artifact: "/var/lib/sample/out", MaxAgeSeconds: 3600, Why: "Check output"}
+	open := func() *Store {
+		st, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		st.SetExpectations(&expect.Set{Configured: true, Rules: []model.Expectation{rule}})
+		if err := st.PublishExpectationsPolicy(at(-60)); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	s := open()
+	id := mustEnroll(t, s, name, at(-30))
+	observe := func(min int, exists bool) {
+		t.Helper()
+		when := at(min)
+		checkinAt(t, s, id, when)
+		b := healthyBatch(when)
+		policy, err := s.CurrentWorkloadPolicyToken(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.WorkloadPolicyToken = policy
+		b.Artifacts = []model.ArtifactCheck{{Unit: rule.Unit, Artifact: rule.Artifact, Exists: exists, ModTime: &when}}
+		if err := s.RecordObservation(id, b, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const code = "workload.artifact"
+	read := func(min int, want, status string, since int) {
+		t.Helper()
+		items, c, _, err := s.ListFindings(at(min), FindingFilter{Code: code})
+		if err != nil || len(items) != 1 {
+			t.Fatalf("items %d, err %v", len(items), err)
+		}
+		item := items[0]
+		var counts FindingCounts
+		counts.count(status)
+		if item.Status != status || item.EvidenceState != want || c.FindingCounts != counts {
+			t.Errorf("minute %d: %q %s counts %+v, want %q %s", min, item.EvidenceState, item.Status, c, want, status)
+		}
+		if since == 0 {
+			if item.AbsentSince != nil || item.ClearsAfter != nil {
+				t.Error("unexpected absence clock", min)
+			}
+		} else if item.AbsentSince == nil || !item.AbsentSince.Equal(at(since)) || item.ClearsAfter == nil || !item.ClearsAfter.Equal(at(since+5)) {
+			t.Errorf("minute %d: absent %v clears %v, want %v and %v", min, item.AbsentSince, item.ClearsAfter, at(since), at(since+5))
+		}
+		if status == "resolved" && (item.ResolvedAt == nil || !item.ResolvedAt.Equal(at(9)) || !item.ChangedAt.Equal(at(15))) {
+			t.Errorf("resolved %v changed %v", item.ResolvedAt, item.ChangedAt)
+		}
+	}
+	for _, m := range []int{0, 5} {
+		observe(m, false)
+		findingTick(t, s, at(m))
+	}
+	read(5, "current", "needs-action", 0)
+	observe(6, true)
+	read(6, "clearing", "needs-action", 0)
+	seedFindingDecision(t, s, code, at(6))
+	findingTick(t, s, at(7))
+	read(8, "clearing", "quiet", 7)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	read(8, "clearing", "quiet", 0)
+	observe(9, true)
+	findingTick(t, s, at(9))
+	read(10, "clearing", "quiet", 9)
+	observe(15, true)
+	findingTick(t, s, at(15))
+	read(15, "", "resolved", 0)
+}
+
+func TestFindingEvidenceBlind(t *testing.T) {
+	s, id, at := findingFixture(t)
+	step := func(min int) time.Time { return at.Add(time.Duration(min) * time.Minute) }
+	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at) VALUES(?,'workload|workload.artifact|out','workload','workload.artifact','out',?,2,?)`, id, fmtTime(at), fmtTime(at))
+	check := func(min int, code, want string) {
+		t.Helper()
+		rows, _, _, err := s.ListFindings(step(min), FindingFilter{Code: code})
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%s: %d items, %v", code, len(rows), err)
+		}
+		if row := rows[0]; row.EvidenceState != want || want != "clearing" && (row.AbsentSince != nil || row.ClearsAfter != nil) {
+			t.Errorf("%s at %d: got %q want %q", code, min, row.EvidenceState, want)
+		}
+	}
+	const work = "workload.artifact"
+	check(0, work, "not-reporting")
+	checkinAt(t, s, id, at)
+	observeAt(t, s, id, at)
+	findingTick(t, s, at)
+	check(1, work, "clearing")
+	findingTick(t, s, step(5))
+	findingTick(t, s, step(10))
+	check(10, work, "not-reporting")
+	check(10, "reachability.unreachable", "current")
+	checkinAt(t, s, id, step(11))
+	check(11, "reachability.unreachable", "clearing")
+	recordIdentityLatchObservation(t, s, id, identityLatchB, step(11))
+	findingTick(t, s, step(11))
+	check(11, work, "not-evaluated")
+	checkinAt(t, s, id, step(16))
+	findingTick(t, s, step(16))
+	check(16, "identity.conflict", "current")
+	if _, err := s.ApplyOperatorMachineIdentity(identityRequest(t, s, id, identityLatchB)); err != nil {
+		t.Fatal(err)
+	}
+	check(16, "identity.conflict", "clearing")
+	check(16, work, "clearing")
+}
+
+func TestFindingReadWithoutTrackerLock(t *testing.T) {
+	s, _, _ := decisionFixture(t)
+	s.findings.mu.Lock()
+	defer s.findings.mu.Unlock()
+	done := make(chan error, 1)
+	go func() { _, _, err := s.AttentionItems(s.Now(), ""); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("attention waited for the tracker")
 	}
 }

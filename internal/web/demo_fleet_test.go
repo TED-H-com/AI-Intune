@@ -72,7 +72,7 @@ var demoDevices = []demoDevice{
 	{name: "research-mac-01", os: "darwin", arch: "arm64", enrolled: 33 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 301, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.10", "codex": "0.155.1", "grok": "1.0.40", "agy": "1.2.14"},
 		signins: map[string]string{"claude": "ok", "codex": "ok", "grok": "ok"}},
-	{name: "research-mac-02", os: "darwin", arch: "arm64", enrolled: 12 * 24 * time.Hour, lastSeen: 3 * time.Minute, diskFreeGiB: 244, channel: "stable",
+	{name: "research-mac-02", os: "darwin", arch: "arm64", enrolled: 12 * 24 * time.Hour, lastSeen: 3 * time.Minute, diskFreeGiB: 244, observationLag: 40 * time.Minute, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.10", "grok": "1.0.38", "agy": "1.2.14"},
 		signins: map[string]string{"claude": "logged_out", "grok": "ok"}},
 	{name: "design-mac-01", os: "darwin", arch: "amd64", enrolled: 27 * 24 * time.Hour, lastSeen: 2 * time.Minute, observationLag: 40 * time.Minute, diskFreeGiB: 140, channel: "stable",
@@ -87,7 +87,7 @@ var demoDevices = []demoDevice{
 	{name: "data-linux-01", os: "linux", arch: "amd64", enrolled: 38 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 46, channel: "stable",
 		tools: map[string]string{"claude": "2.0.10", "codex": "0.155.1"}, openclaw: "2026.8.20", hermes: true,
 		signins: map[string]string{"claude": "ok", "codex": "ok"}},
-	{name: "eval-linux-02", os: "linux", arch: "arm64", enrolled: 30 * 24 * time.Hour, lastSeen: 5 * time.Hour, diskFreeGiB: 164, channel: "stable",
+	{name: "eval-linux-02", os: "linux", arch: "arm64", enrolled: 30 * 24 * time.Hour, lastSeen: 5 * time.Hour, diskFreeGiB: 46, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.8", "codex": "0.155.1"},
 		signins: map[string]string{"claude": "ok"}},
 	{name: "lab-mac-03", os: "darwin", arch: "arm64", enrolled: 2 * 24 * time.Hour},
@@ -140,8 +140,19 @@ func newDemoFleet(t *testing.T) *demoFleet {
 		t.Fatal(err)
 	}
 	f.signInAdmins()
+	// Open the disk finding while this device still reports.
+	offline := f.device("eval-linux-02")
+	f.enroll(offline)
+	last := f.now.Add(-offline.lastSeen)
+	for _, at := range []time.Time{last.Add(-6 * time.Minute), last} {
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, device := range demoDevices {
-		f.enroll(device)
+		if device.name != offline.name {
+			f.enroll(device)
+		}
 	}
 	f.seed()
 	s.SetDailyReport(f.dailyReport, "08:00", true)
@@ -153,7 +164,7 @@ func (f *demoFleet) dailyReport(now time.Time, window time.Duration) (operator.D
 	if err != nil {
 		return operator.DailyReportResult{}, err
 	}
-	quiet, err := f.st.QuietDevices(now, ov.Machines)
+	quiet, decided, err := f.st.QuietDevices(now, ov.Machines)
 	if err != nil {
 		return operator.DailyReportResult{}, err
 	}
@@ -167,7 +178,7 @@ func (f *demoFleet) dailyReport(now time.Time, window time.Duration) (operator.D
 		}
 		_, folded := quiet[row.MachineID]
 		m := report.Machine{ID: row.MachineID, DisplayName: row.DisplayName, State: row.State,
-			Reason: row.Reason, Findings: row.Findings, Quiet: folded}
+			Reason: row.Reason, Findings: row.Findings, Quiet: folded, Decided: decided[row.MachineID]}
 		if row.StateSince != nil {
 			m.StateSince = *row.StateSince
 		}
@@ -269,6 +280,7 @@ func (f *demoFleet) checkin(d demoDevice, at time.Time) {
 	id := f.machines[d.name]
 	f.seq[d.name]++
 	c := checkin(at)
+	c.DeviceSyncV1 = true
 	c.BootID = "boot-" + d.name
 	c.AgentSeq = f.seq[d.name]
 	c.DiskFreeBytes, c.DiskTotalBytes = d.diskFreeGiB<<30, 512<<30
@@ -491,6 +503,25 @@ func (f *demoFleet) seedAttention() {
 			"item_ids": {fmt.Sprint(items[0].ItemID)}, "choice": {d.choice}, "reason": {d.reason},
 		})
 		f.expectRedirect(f.submit("alex", review, "/attention/decisions", nil))
+	}
+
+	// The sync supplies fresh evidence. The next pass starts the clearing delay.
+	d := f.device("research-mac-02")
+	base := "/machines/" + f.machines[d.name] + "/device-sync"
+	review := f.post("alex", base+"-preview", url.Values{"timeout": {"60"}, "reason": {"Refresh device data"}})
+	rec := f.submit("alex", review, base+"-jobs", url.Values{"confirm": {d.name}})
+	f.expectRedirect(rec)
+	syncJob := strings.TrimPrefix(rec.Header().Get("Location"), "/jobs/")
+	if result := f.agentJob(syncJob, true, model.JobVerificationRequest{
+		RuleID: model.DeviceSyncVerificationRuleID, Command: model.DeviceSyncVerificationCommand,
+		StdoutExcerpt: model.DeviceSyncVerificationStdout, Passed: true,
+	}); result != deploy.Succeeded {
+		f.t.Fatalf("device sync state %s", result)
+	}
+	now := f.st.Now().UTC().Truncate(time.Second)
+	f.observe(d, d.openclaw, now)
+	if err := f.st.ReconcileFleet(now); err != nil {
+		f.t.Fatal(err)
 	}
 }
 
@@ -976,8 +1007,8 @@ func TestDemoAttentionAndErrorRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts.NeedsAction < 2 || counts.Quiet != 2 {
-		t.Errorf("Attention counts = %+v, want at least two needing action and two with decisions", counts)
+	if counts.NeedsAction != 4 || counts.Quiet != 2 {
+		t.Errorf("Attention counts = %+v, want four needing action and two with decisions", counts)
 	}
 	var got []string
 	var deadlines []time.Time
@@ -993,21 +1024,35 @@ func TestDemoAttentionAndErrorRecords(t *testing.T) {
 				t.Errorf("%s has no reason or deadline", item.DisplayName)
 			}
 		}
-		got = append(got, item.DisplayName+" "+item.Code+" "+status)
+		if item.EvidenceState == "clearing" {
+			if item.AbsentSince == nil || item.ClearsAfter == nil || item.ClearsAfter.Sub(*item.AbsentSince) != 5*time.Minute {
+				t.Error("missing recovery times")
+			}
+			if j := item.SyncJob; j == nil || j.State != "succeeded" || j.FinishedAt == nil {
+				t.Error("missing completed sync")
+			}
+		}
+		got = append(got, item.DisplayName+" "+item.Code+" "+status+" "+item.EvidenceState)
 	}
 	want := []string{
-		"eval-linux-02 reachability.unreachable needs-action",
-		"data-linux-01 disk.space needs-action",
-		"design-mac-01 agent.observation-stale acknowledged",
-		"lab-mac-03 reachability.never-reported deferred",
+		"eval-linux-02 reachability.unreachable needs-action current",
+		"eval-linux-02 disk.space needs-action not-reporting",
+		"data-linux-01 disk.space needs-action current",
+		"research-mac-02 agent.observation-stale needs-action clearing",
+		"design-mac-01 agent.observation-stale acknowledged current",
+		"lab-mac-03 reachability.never-reported deferred current",
+	}
+	// Equal severity and first-seen time allow either order for these two devices.
+	if len(got) == len(want) {
+		slices.Sort(got[2:4])
 	}
 	if !slices.Equal(got, want) || len(deadlines) != 2 || !deadlines[0].Before(deadlines[1]) {
 		t.Errorf("Attention items = %v, want %v with the acknowledgement expiring first", got, want)
 	}
 	recordsLink := regexp.MustCompile(`href="(/reports/errors/records\?[^"]+)"`)
 	for _, lang := range demoLanguages {
-		if !strings.Contains(f.page("/", lang.tag), `data-needs="2"`) || strings.Count(f.page("/attention", lang.tag), `data-item="`) != 4 {
-			t.Errorf("%s: expected two dashboard reminders and four Attention rows", lang.tag)
+		if !strings.Contains(f.page("/", lang.tag), `data-needs="4"`) || strings.Count(f.page("/attention", lang.tag), `data-item="`) != 6 {
+			t.Errorf("%s: expected four dashboard reminders and six Attention rows", lang.tag)
 		}
 		if !strings.Contains(f.page("/reports", lang.tag), `href="/reports/errors"`) {
 			t.Errorf("%s: Reports has no Error records link", lang.tag)

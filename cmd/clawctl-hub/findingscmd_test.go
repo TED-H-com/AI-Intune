@@ -3,20 +3,32 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"flag"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestFindingsCLI(t *testing.T) {
 	base, deps := reportCLIServer(t, findingsHub(t))
 	run := func(args ...string) string {
 		t.Helper()
+		if !slices.Contains(args, "--hub-url") {
+			args = append(args, "--hub-url", base)
+		}
 		var out bytes.Buffer
-		if err := runFindingsCommandWithDeps(t.Context(), append(args, "--hub-url", base), &out, &out, deps); err != nil {
+		if err := runFindingsCommandWithDeps(t.Context(), args, &out, &out, deps); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()
@@ -25,7 +37,8 @@ func TestFindingsCLI(t *testing.T) {
 		t.Fatalf("list %q", out)
 	}
 	ack := []string{"acknowledge", "--item", "1,2", "--until", "24h", "--reason", "review"}
-	if out := run(append(ack, "--preview")...); !strings.Contains(out, "Preview") || !strings.Contains(out, "review") {
+	out := run(append(ack, "--preview")...)
+	if !strings.Contains(out, "Preview") || !strings.Contains(out, "review") {
 		t.Fatalf("preview %q", out)
 	}
 	check := func(n int) {
@@ -38,13 +51,13 @@ func TestFindingsCLI(t *testing.T) {
 		}
 	}
 	check(0)
-	run(append(ack, "--confirm")...)
+	run(findingConfirmArgs(t, out)...)
 	check(2)
-	run("reopen", "--item", "1,2", "--reason", "verify", "--preview")
+	reopen := run("reopen", "--item", "1,2", "--reason", "verify", "--preview")
 	check(2)
-	run("reopen", "--item", "1,2", "--reason", "verify", "--confirm")
+	run(findingConfirmArgs(t, reopen)...)
 	check(0)
-	run("defer", "--item", "3", "--until", "7d", "--reason", "review", "--confirm")
+	run(findingConfirmArgs(t, run("defer", "--item", "3", "--until", "7d", "--reason", "review", "--preview"))...)
 	check(1)
 	run("acknowledge", "--item", "1", "--until", time.Now().Add(24*time.Hour).UTC().Format(time.RFC3339), "--reason", "review", "--preview")
 	for _, args := range [][]string{{"list", "--db", "ignored"}, {"reopen", "--item", "1", "--reason", "review"}, {"defer", "--item", "1", "--until", "bad", "--confirm", "--reason", "review"}, {"reopen", "--item", "1", "--reason", "review", "--preview", "--confirm"}} {
@@ -57,17 +70,247 @@ func TestFindingsCLI(t *testing.T) {
 
 func TestFindingsCLIDuration(t *testing.T) {
 	f := findingsHub(t)
+	var previews, applies atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(data))
 		if strings.HasSuffix(r.URL.Path, "preview") && (!bytes.Contains(data, []byte(`"for_seconds":3600`)) || bytes.Contains(data, []byte(`"until"`))) {
 			t.Error("relative deadline sent as absolute")
 		}
+		switch r.URL.Path {
+		case "/v1/operator/findings/decision-preview":
+			previews.Add(1)
+		case "/v1/operator/findings/decisions":
+			applies.Add(1)
+		}
 		f.mux.ServeHTTP(w, grantedOperatorRequest(r, true, true))
 	}))
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)
-	if err := runFindingsCommandWithDeps(t.Context(), []string{"acknowledge", "--until", "1h", "--reason", "review", "--item", "1", "--confirm", "--hub-url", base}, io.Discard, io.Discard, deps); err != nil {
+	const reason = "sample team's inspection"
+	var out bytes.Buffer
+	if err := runFindingsCommandWithDeps(t.Context(), []string{"acknowledge", "--until", "1h", "--reason", reason, "--item", "1", "--preview", "--hub-url", base}, &out, io.Discard, deps); err != nil {
 		t.Fatal(err)
+	}
+	args := findingConfirmArgs(t, out.String())
+	if !strings.Contains(out.String(), `--reason 'sample team'\''s inspection'`) || !slices.Contains(args, reason) || !slices.Contains(args, base) || !slices.Contains(args, "--idempotency-key") {
+		t.Fatal("incomplete shell command")
+	}
+	deadline := strings.Fields(out.String())[3]
+	var first string
+	for i := range 2 {
+		out.Reset()
+		if err := runFindingsCommandWithDeps(t.Context(), args, &out, io.Discard, deps); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = out.String()
+		}
+		if first != out.String() || !strings.Contains(first, "Applied  acknowledge until "+deadline) {
+			t.Fatal("confirm changed the deadline or response")
+		}
+	}
+	var until, why string
+	var count int
+	if err := f.store.DB().QueryRow("SELECT count(*),until,reason FROM finding_decisions").Scan(&count, &until, &why); err != nil || count != 1 || until != deadline || why != reason || previews.Load() != 1 || applies.Load() != 2 {
+		t.Fatalf("rows=%d previews=%d applies=%d: %v", count, previews.Load(), applies.Load(), err)
+	}
+}
+
+func findingConfirmArgs(t *testing.T, preview string) []string {
+	t.Helper()
+	_, line, ok := strings.Cut(preview, "To apply exactly this decision, run:\n  clawctl-hub findings ")
+	if !ok || strings.Contains(strings.TrimSpace(line), "\n") {
+		t.Fatal("missing single confirm command")
+	}
+	// Parse only the test fixture's arguments, without invoking the Hub binary.
+	raw, err := exec.Command("sh", "-c", "set -- "+strings.TrimSpace(line)+`; printf '%s\0' "$@"`).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+}
+
+func TestFindingsCLIStale(t *testing.T) {
+	f := findingsHub(t)
+	base, deps := reportCLIServer(t, f)
+	run := func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := runFindingsCommandWithDeps(t.Context(), args, &out, io.Discard, deps); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	preview := func(verb, deadline, reason string) string {
+		t.Helper()
+		return run(verb, "--item", "1", "--until", deadline, "--reason", reason, "--preview", "--hub-url", base)
+	}
+	a := findingConfirmArgs(t, preview("acknowledge", "1h", "inspection"))
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = grantedOperatorRequest(r, true, true)
+		p, _ := operatorauth.PrincipalFromContext(r.Context())
+		p.TailnetUserID = "84"
+		f.mux.ServeHTTP(w, operatorauth.WithPrincipal(r, p))
+	}))
+	defer other.Close()
+	otherBase, otherDeps := machineHTTPTestDeps(t, other)
+	var out bytes.Buffer
+	b := []string{"defer", "--item", "1", "--until", "2d", "--reason", "waiting for service", "--preview", "--hub-url", otherBase}
+	if err := runFindingsCommandWithDeps(t.Context(), b, &out, io.Discard, otherDeps); err != nil {
+		t.Fatal(err)
+	}
+	if err := runFindingsCommandWithDeps(t.Context(), findingConfirmArgs(t, out.String()), io.Discard, io.Discard, otherDeps); err != nil {
+		t.Fatal(err)
+	}
+	decision := func() store.FindingDecision {
+		t.Helper()
+		var page operator.FindingPage
+		if err := json.Unmarshal([]byte(run("list", "--status", "quiet", "--json", "--hub-url", base)), &page); err != nil || len(page.Items) != 1 || page.Items[0].Decision == nil {
+			t.Fatal("missing decision", err)
+		}
+		return *page.Items[0].Decision
+	}
+	before := decision()
+	err := runFindingsCommandWithDeps(t.Context(), a, io.Discard, io.Discard, deps)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 412") || !strings.Contains(err.Error(), "The items or decision changed. Preview again.") {
+		t.Errorf("stale confirm: %v", err)
+	}
+	if after := decision(); before.Actor != "tailscale-user:84" || before.DecisionID <= 0 || before.Decision != "deferred" || before.Reason != "waiting for service" || before != after {
+		t.Fatal("intervening decision changed")
+	}
+	replacement := preview("acknowledge", time.Now().UTC().Add(10*time.Minute).Format(time.RFC3339), "new plan")
+	for _, output := range []string{replacement, run(findingConfirmArgs(t, replacement)...)} {
+		if !strings.Contains(output, "    replaces: deferred until "+before.Until.Format(time.RFC3339)+" by "+before.Actor+": "+before.Reason) {
+			t.Error("missing replacement details")
+		}
+	}
+}
+
+func TestFindingsCLIUsage(t *testing.T) {
+	for _, tc := range []struct {
+		name, verb, deadline string
+		confirm, digest      bool
+		want                 string
+	}{
+		{"duration confirm", "acknowledge", "1h", true, true, ""},
+		{"missing digest", "defer", time.Now().Add(2 * time.Hour).Format(time.RFC3339), true, false, ""},
+		{"missing deadline", "defer", "", true, true, ""},
+		{"missing reopen digest", "reopen", "", true, false, ""},
+		{"short", "acknowledge", "59m", false, false, "Choose a duration from 1 hour to 7 days."},
+		{"long", "acknowledge", "8d", false, false, "Choose a duration from 1 hour to 7 days."},
+		{"too long", "defer", "31d", false, false, "Choose a duration from 1 hour to 30 days."},
+		{"past", "defer", time.Now().Add(-time.Minute).Format(time.RFC3339), false, false, "Choose a future deadline within 30 days."},
+		{"late", "acknowledge", time.Now().Add(8 * 24 * time.Hour).Format(time.RFC3339), false, false, "Choose a future deadline within 7 days."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected request") }))
+			defer server.Close()
+			base, deps := machineHTTPTestDeps(t, server)
+			args := []string{tc.verb, "--item", "1", "--reason", "review", "--hub-url", base}
+			if tc.deadline != "" {
+				args = append(args, "--until", tc.deadline)
+			}
+			want := tc.want
+			if tc.confirm {
+				want = "Run the command with --preview first, then run the confirm line it prints."
+				args = append(args, "--confirm", "--idempotency-key", parityKey)
+			} else {
+				args = append(args, "--preview")
+			}
+			if tc.digest {
+				args = append(args, "--preview-digest", parityDigest)
+			}
+			if err := runFindingsCommandWithDeps(t.Context(), args, io.Discard, io.Discard, deps); err == nil || err.Error() != want {
+				t.Fatalf("usage: got %v, want %s", err, want)
+			}
+		})
+	}
+}
+
+func TestFindingsCLIListAndHelp(t *testing.T) {
+	var out bytes.Buffer
+	if err := runFindingsCommand(t.Context(), []string{"--help"}, io.Discard, &out); !errors.Is(err, flag.ErrHelp) {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"[--code CODE] [--limit 1-100] [--cursor TOKEN] [--json]", "--preview-digest", "--idempotency-key", "acknowledge: --until DURATION from 1h to 7d, or a future RFC 3339 deadline within 7 days", "defer: --until DURATION from 1h to 30d, or a future RFC 3339 deadline within 30 days"} {
+		if !strings.Contains(out.String(), part) {
+			t.Error("missing usage", part)
+		}
+	}
+	f := findingsHub(t)
+	base, deps := reportCLIServer(t, f)
+	stamp := f.store.Now().UTC().Truncate(time.Second)
+	if _, err := f.store.DB().Exec("INSERT INTO hub_accounts(account_id,username,password_hash,created_at) VALUES('sample-id','sample-operator','',?)", stamp.Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	for i, kind := range []string{"acknowledged", "deferred"} {
+		until := stamp.Add(time.Hour)
+		r := store.FindingRequest{Decision: kind, ItemIDs: []int64{int64(i + 1)}, Until: &until, Reason: "inspection"}
+		p, err := f.store.PreviewFindings(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.PreviewDigest = p.PreviewDigest
+		if _, err := f.store.ApplyFindings(r, kind, store.AuditEntry{AuthSubject: "local-user:sample-id"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Reset()
+	if err := runFindingsCommandWithDeps(t.Context(), []string{"list", "--hub-url", base}, &out, io.Discard, deps); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "ID DEVICE STATUS SEVERITY CODE UNTIL EVIDENCE FINDING") || strings.Contains(out.String(), "quiet") || !strings.Contains(out.String(), "needs-action") {
+		t.Error("list heading or status")
+	}
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.Contains(line, "sample-host-") && strings.Index(line, "reachability.never-reported") != strings.Index(out.String(), "CODE") {
+			t.Error("decision line shifted the CODE column")
+		}
+	}
+	for _, kind := range []string{"acknowledged", "deferred"} {
+		if !strings.Contains(out.String(), "    "+kind+" by sample-operator until "+stamp.Add(time.Hour).Format(time.RFC3339)+": inspection") {
+			t.Error("missing decision line", kind)
+		}
+	}
+	// Reconciliation assigns item IDs independently of enrollment order.
+	var machine string
+	if err := f.store.DB().QueryRow("SELECT machine_id FROM finding_items WHERE item_id=1").Scan(&machine); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := runFindingsCommandWithDeps(t.Context(), []string{"list", "--hub-url", base, "--machine", machine, "--json"}, &out, io.Discard, deps); err != nil {
+		t.Fatal(err)
+	}
+	var page struct {
+		Counts store.FindingCounts `json:"counts"`
+		Fleet  store.FindingCounts `json:"fleet_counts"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &page); err != nil || page.Fleet.Quiet != 2 || page.Counts.Quiet != 1 {
+		t.Error("missing filtered or fleet JSON counts")
+	}
+	evidence := stamp.In(time.FixedZone("offset", 3600))
+	out.Reset()
+	if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{{FindingItem: store.FindingItem{ItemID: 1, Status: "resolved", Severity: 3, EvidenceAt: &evidence, LastDecision: &store.FindingDecision{Reason: "previous"}}}}}); err != nil || !strings.Contains(out.String(), "Critical") || !strings.Contains(out.String(), stamp.Format(time.RFC3339)) || strings.Contains(out.String(), "previous") {
+		t.Error("resolved row severity, evidence or history")
+	}
+}
+
+func TestFindingsCLITracking(t *testing.T) {
+	for _, tc := range []struct{ message, subject, state, want string }{
+		{"Missing output", "worker", "current", "Missing output"},
+		{"", "worker\x1fout", "clearing", "worker / out (clearing)"},
+		{"", "", "not-reporting", "workload.artifact (device not reporting)"},
+		{"", "out", "not-evaluated", "out (not evaluated)"},
+		{"", "out", "", "out"},
+	} {
+		var out bytes.Buffer
+		row := operator.FindingItem{FindingItem: store.FindingItem{Status: "needs-action", Code: "workload.artifact", Message: tc.message, Subject: tc.subject, EvidenceState: tc.state}}
+		if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(out.String(), "  "+tc.want+"\n") {
+			t.Errorf("want %q in %q", tc.want, out.String())
+		}
 	}
 }

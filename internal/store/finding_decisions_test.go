@@ -89,7 +89,7 @@ func TestFindingDecisionLifecycle(t *testing.T) {
 	findingCount(t, s, 1, "operator_idempotency")
 	findingCount(t, s, 1, "audit_log")
 	findingCount(t, s, 1, "finding_decisions")
-	quiet, err := s.QuietDevices(s.Now(), nil)
+	quiet, _, err := s.QuietDevices(s.Now(), nil)
 	if err != nil || !quiet[id].Equal(*r.Until) {
 		t.Fatalf("quiet: %v %v", quiet, err)
 	}
@@ -104,10 +104,10 @@ func TestFindingDecisionLifecycle(t *testing.T) {
 	findingCount(t, s, 1, "finding_decisions WHERE end_reason='reopened'")
 	findingCount(t, s, 0, "finding_decisions WHERE ended_at IS NULL")
 	for _, action := range []string{"finding-acknowledge", "finding-defer", "finding-reopen"} {
-		findingCount(t, s, 1, `audit_log WHERE action=? AND machine_id=? AND subject='reachability|reachability.never-reported|' AND reason IS NOT NULL AND idempotency_key IS NOT NULL AND length(request_digest)=71 AND instr(detail,?)>0`, action, id, fmtTime(*r.Until))
+		findingCount(t, s, 1, `audit_log WHERE action=? AND machine_id=? AND subject='reachability.never-reported' AND reason IS NOT NULL AND idempotency_key IS NOT NULL AND length(request_digest)=71 AND instr(detail,?)>0`, action, id, fmtTime(*r.Until))
 	}
 	decideFinding(t, s, r, "later")
-	quiet, err = s.QuietDevices(*r.Until, nil)
+	quiet, _, err = s.QuietDevices(*r.Until, nil)
 	if err != nil || len(quiet) != 0 {
 		t.Fatalf("expired device: %v %v", quiet, err)
 	}
@@ -133,7 +133,7 @@ func TestFindingAtomicAndStale(t *testing.T) {
 	if _, err := s.ApplyFindings(r, "", audit); err == nil {
 		t.Fatal("no idempotency key")
 	}
-	findingExec(t, s, `CREATE TRIGGER reject_second BEFORE INSERT ON audit_log WHEN NEW.subject='disk|disk.space|' BEGIN SELECT RAISE(ABORT,'constraint'); END`)
+	findingExec(t, s, `CREATE TRIGGER reject_second BEFORE INSERT ON audit_log WHEN NEW.subject='disk.space' BEGIN SELECT RAISE(ABORT,'constraint'); END`)
 	if _, err := s.ApplyFindings(r, "both", audit); err == nil {
 		t.Fatal("partial write")
 	}
@@ -153,12 +153,12 @@ func TestFindingAtomicAndStale(t *testing.T) {
 	sooner := s.Now().Add(2 * time.Hour)
 	r.Until = &sooner
 	decideFinding(t, s, r, "sooner")
-	quiet, err := s.QuietDevices(s.Now(), nil)
+	quiet, _, err := s.QuietDevices(s.Now(), nil)
 	if err != nil || !quiet[id].Equal(sooner) {
 		t.Fatalf("earliest deadline: %v %v", quiet, err)
 	}
 	findingExec(t, s, "UPDATE finding_items SET severity=4 WHERE item_id=2")
-	if quiet, err = s.QuietDevices(s.Now(), nil); err != nil || len(quiet) > 0 {
+	if quiet, _, err = s.QuietDevices(s.Now(), nil); err != nil || len(quiet) > 0 {
 		t.Fatalf("one worsened: %v %v", quiet, err)
 	}
 	items, counts, _, err := s.ListFindings(s.Now(), FindingFilter{Limit: 10})
@@ -184,7 +184,7 @@ func TestFindingReturnAndEvidence(t *testing.T) {
 	decideFinding(t, s, FindingRequest{Decision: "deferred", Until: &until, ItemIDs: []int64{1}, Reason: "review"}, "disk")
 	tick(6, 50)
 	tick(11, 50)
-	if quiet, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
+	if quiet, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
 		t.Fatalf("no open items: %v %v", quiet, err)
 	}
 	for i, kind := range []string{"sync", "sync", "other"} {
@@ -199,10 +199,17 @@ func TestFindingReturnAndEvidence(t *testing.T) {
 	if err != nil || c.Resolved != 1 || c.Quiet != 1 || len(items) != 2 || items[0].Decision == nil || items[1].Message != "" || items[0].SyncJob == nil || items[0].SyncJob.JobID != "current" || items[0].Message == "" || items[0].EvidenceAt == nil || !items[0].EvidenceAt.Equal(s.Now()) {
 		t.Fatalf("returned: %+v %+v %v", items, c, err)
 	}
+	if items[0].SyncJob.FinishedAt != nil {
+		t.Error("queued sync has finish time")
+	}
+	findingExec(t, s, "UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id='current'", fmtTime(s.Now()))
 	tick(18, 50)
 	items, _, _, err = s.ListFindings(s.Now(), FindingFilter{Limit: 10})
 	if err != nil || len(items) == 0 || items[0].Message != "" {
 		t.Fatalf("absent live key: %+v %v", items, err)
+	}
+	if j := items[0].SyncJob; j == nil || j.FinishedAt == nil || !j.FinishedAt.Equal(at.Add(17*time.Minute)) {
+		t.Errorf("finished sync: %+v", j)
 	}
 	_, c, _, err = s.ListFindings(s.Now().AddDate(0, 0, 15), FindingFilter{Limit: 10})
 	if err != nil || c.Resolved != 0 {
@@ -231,8 +238,8 @@ func TestFindingBatchLimitAndAuditKey(t *testing.T) {
 	decideFinding(t, s, r, "batch")
 	findingCount(t, s, 50, "finding_decisions WHERE ended_at IS NULL")
 	findingCount(t, s, 50, "audit_log WHERE action='finding-acknowledge'")
-	findingCount(t, s, 1, "audit_log WHERE subject=?", key)
-	if quiet, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
+	findingCount(t, s, 1, "audit_log WHERE subject=?", "workload.artifact / "+strings.ReplaceAll(subject, "\x1f", " / "))
+	if quiet, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
 		t.Fatalf("partially quiet: %v %v", quiet, err)
 	}
 }
@@ -314,5 +321,164 @@ func TestFindingActorRequired(t *testing.T) {
 	r.PreviewDigest = p.PreviewDigest
 	if _, err := s.ApplyFindings(r, "anonymous", AuditEntry{}); err == nil {
 		t.Fatal("empty actor stored")
+	}
+}
+
+func TestFindingReplacementReceipt(t *testing.T) {
+	s, machine, r := decisionFixture(t)
+	const actor = "local-user:sample-id"
+	findingExec(t, s, "INSERT INTO hub_accounts(account_id,username,password_hash,created_at) VALUES('sample-id','sample-operator','',?)", fmtTime(s.Now()))
+	preview := func() FindingReceipt {
+		t.Helper()
+		p, err := s.PreviewFindings(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	apply := func(p FindingReceipt, key string) FindingReceipt {
+		t.Helper()
+		req := r
+		req.PreviewDigest = p.PreviewDigest
+		out, err := s.ApplyFindings(req, key, AuditEntry{AuthSubject: actor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	type decision struct {
+		FindingDecision
+		Name string `json:"actor_name"`
+	}
+	check := func(p FindingReceipt, name string) {
+		t.Helper()
+		var body struct {
+			Items []struct {
+				Current *decision `json:"current_decision"`
+			} `json:"items"`
+		}
+		raw, err := json.Marshal(p)
+		if err != nil || json.Unmarshal(raw, &body) != nil || len(body.Items) != 1 {
+			t.Fatal("invalid receipt")
+		}
+		if name == "" {
+			if strings.Contains(string(raw), "current_decision") {
+				t.Fatal("unexpected current decision")
+			}
+			return
+		}
+		d := body.Items[0].Current
+		if d == nil || d.Actor != actor || d.Name != name || d.Reason != r.Reason || d.Decision != r.Decision || !d.Until.Equal(*r.Until) || !d.DecidedAt.Equal(s.Now()) {
+			t.Error("missing or incorrect replacement decision for", name)
+		}
+	}
+	initial := preview()
+	check(initial, "")
+	check(apply(initial, "first"), "")
+	p := preview()
+	check(p, "sample-operator")
+	findingExec(t, s, "UPDATE hub_accounts SET username='sample-renamed', disabled_at=?", fmtTime(s.Now()))
+	renamed := preview()
+	check(renamed, "sample-renamed")
+	if renamed.PreviewDigest != p.PreviewDigest {
+		t.Fatal("renaming an account changed the digest")
+	}
+	// The digest must match the original receipt with display fields omitted.
+	var legacy struct {
+		Action AuditAction `json:"action"`
+		Items  []struct {
+			ItemID         int64      `json:"item_id"`
+			MachineID      string     `json:"machine_id"`
+			DisplayName    string     `json:"display_name"`
+			FindingKey     string     `json:"finding_key"`
+			Severity       int        `json:"severity"`
+			ChangedAt      time.Time  `json:"changed_at"`
+			LastDecisionID int64      `json:"last_decision_id,omitempty"`
+			ActiveUntil    *time.Time `json:"active_until,omitempty"`
+		} `json:"items"`
+		Until         *time.Time `json:"until,omitempty"`
+		PreviewDigest string     `json:"preview_digest"`
+		Replayed      bool       `json:"replayed"`
+	}
+	raw, err := json.Marshal(p)
+	if err != nil || json.Unmarshal(raw, &legacy) != nil {
+		t.Fatal("invalid preview")
+	}
+	legacy.PreviewDigest = ""
+	raw, err = json.Marshal(struct {
+		Receipt any
+		Reason  string
+	}{legacy, r.Reason})
+	if err != nil || digestOf(string(raw)) != p.PreviewDigest {
+		t.Fatal("digest inputs changed")
+	}
+	check(apply(p, "same"), "sample-renamed")
+	findingCount(t, s, 1, "finding_decisions WHERE end_reason='replaced'")
+	checkNames := func(name string) {
+		t.Helper()
+		items, _, _, err := s.ListFindings(s.Now(), FindingFilter{})
+		if err != nil || len(items) != 1 {
+			t.Fatal("list", err)
+		}
+		_, summary, err := s.OpenFindingSummary(s.Now(), machine)
+		if err != nil || len(summary) != 1 {
+			t.Fatal("summary", err)
+		}
+		for _, d := range []any{items[0].Decision, items[0].LastDecision, summary[p.Items[0].FindingKey]} {
+			var got decision
+			raw, err := json.Marshal(d)
+			if err != nil || json.Unmarshal(raw, &got) != nil || got.Name != name || got.Actor != actor {
+				t.Error("decision name or stable actor missing", name)
+			}
+		}
+	}
+	checkNames("sample-renamed")
+	findingExec(t, s, "DELETE FROM hub_accounts WHERE account_id='sample-id'")
+	checkNames(actor)
+	check(preview(), actor)
+}
+
+func TestFindingAuditHistory(t *testing.T) {
+	s, _, r := decisionFixture(t)
+	findingExec(t, s, "UPDATE finding_items SET code='workload.artifact',subject=?", "worker\x1fout\nput\x7f")
+	decideFinding(t, s, r, "first")
+	first := fmtTime(*r.Until)
+	next := r.Until.Add(time.Hour)
+	r.Decision, r.Until = "deferred", &next
+	decideFinding(t, s, r, "second")
+	decideFinding(t, s, FindingRequest{ItemIDs: r.ItemIDs, Reopen: true, Reason: "resume"}, "third")
+	for action, detail := range map[string]string{
+		"finding-acknowledge": "item=1 decision=acknowledged until=" + first,
+		"finding-defer":       "item=1 decision=deferred until=" + fmtTime(next) + " replaces=acknowledged replaced_until=" + first,
+		"finding-reopen":      "item=1 reopened=deferred ended_until=" + fmtTime(next),
+	} {
+		findingCount(t, s, 1, "audit_log WHERE action=? AND subject='workload.artifact / worker / output' AND detail=?", action, detail)
+	}
+}
+
+func TestFindingRangeMessages(t *testing.T) {
+	for _, tc := range []struct {
+		decision string
+		days     int
+	}{{"acknowledged", 7}, {"deferred", 30}} {
+		t.Run(tc.decision, func(t *testing.T) {
+			s, _, r := decisionFixture(t)
+			r.Decision = tc.decision
+			for _, duration := range []bool{true, false} {
+				code, msg := "FINDING_UNTIL_INVALID", fmt.Sprintf("Choose a future deadline within %d days.", tc.days)
+				if duration {
+					n := int64(3599)
+					r.Until, r.ForSeconds = nil, &n
+					code, msg = "FINDING_DURATION_INVALID", fmt.Sprintf("Choose a duration from 1 hour to %d days.", tc.days)
+				} else {
+					late := s.Now().AddDate(0, 0, tc.days+1)
+					r.Until, r.ForSeconds = &late, nil
+				}
+				_, err := s.PreviewFindings(r)
+				if e, ok := err.(*OperatorRequestError); !ok || e.Code != code || e.Detail != msg {
+					t.Errorf("want %s %q, got %v", code, msg, err)
+				}
+			}
+		})
 	}
 }

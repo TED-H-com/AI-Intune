@@ -915,6 +915,14 @@ to configuration or explain the next agent observation. Acknowledgement,
 notifications, retries, and recovery use existing disk alert flows. The operator
 status API and path-digested MCP disk status expose the same evidence.
 
+## 待處理事項
+
+待處理事項依裝置列出最近一次回報、同步結果與可用操作。等待清除的項目仍列入計數。裝置退役時立即結案。每日摘要只列出尚未決定如何處理的原因。
+
+`GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
+
+決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 50 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
+
 ## Agent no-progress loop episodes
 
 | Capability | Human UI | Operator API / MCP | Coverage |

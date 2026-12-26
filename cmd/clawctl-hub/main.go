@@ -1317,7 +1317,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	quiet, err := h.store.QuietDevices(now, ov.Machines)
+	quiet, decided, err := h.store.QuietDevices(now, ov.Machines)
 	if err != nil {
 		return "", err
 	}
@@ -1357,6 +1357,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		_, fold := quiet[m.MachineID]
 		rm := report.Machine{
 			Quiet:         fold,
+			Decided:       decided[m.MachineID],
 			ID:            m.MachineID,
 			DisplayName:   m.DisplayName,
 			UnreachableAt: outages[m.MachineID],

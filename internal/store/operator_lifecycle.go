@@ -515,6 +515,9 @@ func (s *Store) ApplyOperatorMachineLifecycle(req OperatorMachineLifecycleReques
 			return OperatorMachineLifecycleResult{}, errors.New("store: machine lifecycle changed during transaction")
 		}
 		if req.DesiredState == MachineLifecycleRetired {
+			if err := retireFindings(tx, req.MachineID, writerNow); err != nil {
+				return OperatorMachineLifecycleResult{}, fmt.Errorf("store: retire findings: %w", err)
+			}
 			closedSessionIDs, err = closeOpenAgentSessionsForMachine(tx, req.MachineID, writerNow, AgentSessionCloseReasonMachineRetired)
 			if err != nil {
 				return OperatorMachineLifecycleResult{}, fmt.Errorf("store: close sessions after operator machine retirement: %w", err)

@@ -132,6 +132,19 @@ type machineTerminalOpen struct {
 	IdempotencyKey string
 }
 
+// Monitor-only devices have a separate identity form and no action index.
+func machineActionForms(c operator.MachineActionCatalogue, monitorOnly bool) (forms []operator.MachineAction, showCatalogue bool) {
+	if !monitorOnly {
+		return c.Actions, true
+	}
+	for _, action := range c.Actions {
+		if action.Kind == operator.MachineActionIdentityAccept {
+			return []operator.MachineAction{action}, false
+		}
+	}
+	return nil, false
+}
+
 func machineActionsViewFrom(catalogue operator.MachineActionCatalogue) *machineActionsView {
 	if len(catalogue.Actions) == 0 {
 		return nil

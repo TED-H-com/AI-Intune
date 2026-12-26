@@ -22,13 +22,15 @@ type findingTracker struct {
 	mu       sync.Mutex
 	pending  map[findingIdentity]findingPending
 	failures atomic.Uint64
+	// Published only after a successful pass. Readers never wait for the writer.
+	absences atomic.Pointer[map[int64]time.Time]
 }
 
 type trackedFinding struct {
-	id         int64
-	severity   int
-	stateLevel bool
-	retired    bool
+	id       int64
+	severity int
+	code     string
+	retired  bool
 }
 
 type findingChange struct {
@@ -83,11 +85,12 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		return err
 	}
 
-	visible := map[string]bool{}
+	states := map[string]state.State{}
 	for _, m := range machines {
-		visible[m.MachineID] = m.State != state.IdentityConflict && m.State != state.NeverReported && m.State != state.Unreachable
+		states[m.MachineID] = m.State
 	}
 	next := make(map[findingIdentity]findingPending)
+	absences := make(map[int64]time.Time)
 	var changes []findingChange
 	live := currentFindings(machines)
 	// Pending entries survive only another matching observation. Opening depends
@@ -98,7 +101,7 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		switch {
 		case item.retired:
 			changes = append(changes, findingChange{findingIdentity: k, id: item.id, resolution: "retired", first: now})
-		case !present && !visible[k.machine] && !item.stateLevel:
+		case !present && absentEvidence(item.code, states[k.machine]) != "clearing":
 			continue
 		case present && f.Severity == item.severity:
 			continue
@@ -108,6 +111,9 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 				p = findingPending{now, f.Severity}
 			}
 			if now.Sub(p.since) < findingDelay {
+				if !present {
+					absences[item.id] = p.since
+				}
 				next[k] = p
 				continue
 			}
@@ -135,11 +141,43 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		}
 	}
 	s.findings.pending = next
+	s.findings.absences.Store(&absences)
 	return nil
 }
 
+// State findings can clear even while the device cannot supply other evidence.
+func absentEvidence(code string, device state.State) string {
+	switch code {
+	case "identity.conflict", "reachability.never-reported", "reachability.unreachable":
+		return "clearing"
+	}
+	switch device {
+	case state.Unreachable, state.NeverReported:
+		return "not-reporting"
+	case state.IdentityConflict:
+		return "not-evaluated"
+	case "":
+		return ""
+	default:
+		return "clearing"
+	}
+}
+
+// Retirement also ends decisions that survived an earlier clearance.
+func retireFindings(tx *writeTx, machineID string, now time.Time) error {
+	stamp := fmtTime(now)
+	if _, err := tx.Exec(`UPDATE finding_items SET resolved_at=?,resolution='retired',changed_at=?
+ WHERE machine_id=? AND resolved_at IS NULL`, stamp, stamp, machineID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE finding_decisions SET ended_at=MIN(until,?),
+ end_reason=CASE WHEN until<=? THEN 'expired' ELSE 'retired' END
+ WHERE machine_id=? AND ended_at IS NULL`, stamp, stamp, machineID)
+	return err
+}
+
 func readOpenFindings(tx *sql.Tx) (map[findingIdentity]trackedFinding, error) {
-	rows, err := tx.Query(`SELECT i.machine_id,i.finding_key,i.item_id,i.severity,i.code IN ('identity.conflict','reachability.never-reported','reachability.unreachable'),m.retired_at IS NOT NULL
+	rows, err := tx.Query(`SELECT i.machine_id,i.finding_key,i.item_id,i.severity,i.code,m.retired_at IS NOT NULL
  FROM finding_items i JOIN machine_registry m USING(machine_id) WHERE i.resolved_at IS NULL`)
 	if err != nil {
 		return nil, err
@@ -149,7 +187,7 @@ func readOpenFindings(tx *sql.Tx) (map[findingIdentity]trackedFinding, error) {
 	for rows.Next() {
 		var k findingIdentity
 		var item trackedFinding
-		if err := rows.Scan(&k.machine, &k.key, &item.id, &item.severity, &item.stateLevel, &item.retired); err != nil {
+		if err := rows.Scan(&k.machine, &k.key, &item.id, &item.severity, &item.code, &item.retired); err != nil {
 			return nil, err
 		}
 		out[k] = item
@@ -210,7 +248,7 @@ func (s *Store) writeFindingChanges(changes []findingChange, ends map[int64]stri
 		f := c.finding
 		switch {
 		case c.resolution != "":
-			_, err = tx.Exec(`UPDATE finding_items SET resolved_at=?,resolution=? WHERE item_id=? AND resolved_at IS NULL`, fmtTime(c.first), c.resolution, c.id)
+			_, err = tx.Exec(`UPDATE finding_items SET resolved_at=?,resolution=?,changed_at=? WHERE item_id=? AND resolved_at IS NULL`, fmtTime(c.first), c.resolution, stamp, c.id)
 		case c.id == 0:
 			_, err = tx.Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
    VALUES(?,?,?,?,?,?,?,?)`, c.machine, c.key, f.Kind, f.Code, f.Subject, fmtTime(c.first), f.Severity, stamp)

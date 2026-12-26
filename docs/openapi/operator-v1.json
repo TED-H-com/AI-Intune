@@ -3718,6 +3718,9 @@
           "actor": {
             "type": "string"
           },
+          "actor_name": {
+            "type": "string"
+          },
           "decided_at": {
             "format": "date-time",
             "type": "string"
@@ -3754,6 +3757,7 @@
           "decision",
           "reason",
           "actor",
+          "actor_name",
           "decided_at",
           "until",
           "severity_at_decision"
@@ -3762,6 +3766,13 @@
       },
       "FindingItem": {
         "properties": {
+          "absent_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "action_kinds": {
             "items": {
               "type": "string"
@@ -3774,6 +3785,13 @@
           "changed_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "clears_after": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "code": {
             "type": "string"
@@ -3800,6 +3818,9 @@
               "string",
               "null"
             ]
+          },
+          "evidence_state": {
+            "type": "string"
           },
           "first_seen_at": {
             "format": "date-time",
@@ -3878,6 +3899,9 @@
           "counts": {
             "$ref": "#/components/schemas/FindingCounts"
           },
+          "fleet_counts": {
+            "$ref": "#/components/schemas/FindingCounts"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/FindingItem"
@@ -3893,7 +3917,8 @@
         },
         "required": [
           "items",
-          "counts"
+          "counts",
+          "fleet_counts"
         ],
         "type": "object"
       },
@@ -3946,6 +3971,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "job_id": {
             "type": "string"
           },
@@ -3972,6 +4004,16 @@
           "changed_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "current_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "display_name": {
             "type": "string"
@@ -19928,7 +19970,7 @@
     },
     "/v1/operator/findings": {
       "get": {
-        "description": "Returns open items and items resolved within 14 days, newest item first. Counts cover the whole fleet. A decision leaves the device verdict unchanged and ends at its deadline or when the finding worsens.",
+        "description": "Returns open items and items resolved within 14 days, newest item first. The counts field covers the machine and code filters across statuses and pages. The fleet_counts field covers the whole fleet. Open items report current, clearing, not-reporting or not-evaluated evidence when known. Clearing items remain counted and can offer only device_sync. Resolved items have no actions. For cleared items resolved_at is the first observed absence and changed_at is the time the item left the queue. Retirement closes items immediately and sets both times. A decision leaves the device verdict unchanged and ends at its deadline, on retirement or when the finding worsens.",
         "operationId": "listTrackedHealthFindings",
         "parameters": [
           {

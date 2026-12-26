@@ -37,8 +37,9 @@ func TestFindingsAPI(t *testing.T) {
 			store.FindingItem
 			ActionKinds []string `json:"action_kinds"`
 		} `json:"items"`
-		NextCursor string              `json:"next_cursor"`
-		Counts     store.FindingCounts `json:"counts"`
+		NextCursor  string              `json:"next_cursor"`
+		Counts      store.FindingCounts `json:"counts"`
+		FleetCounts store.FindingCounts `json:"fleet_counts"`
 	}
 	get := func(query string, operate bool) response {
 		t.Helper()
@@ -56,16 +57,16 @@ func TestFindingsAPI(t *testing.T) {
 	cursor := ""
 	for want := int64(3); want > 0; want-- {
 		p := get(query+cursor, false)
-		if p.Counts.NeedsAction != 3 || len(p.Items) != 1 || p.Items[0].ItemID != want || len(p.Items[0].ActionKinds) != 0 || (want == 1) != (p.NextCursor == "") {
+		if p.Counts.NeedsAction != 3 || p.FleetCounts != p.Counts || len(p.Items) != 1 || p.Items[0].ItemID != want || len(p.Items[0].ActionKinds) != 0 || (want == 1) != (p.NextCursor == "") {
 			t.Fatalf("page %+v", p)
 		}
 		cursor = "&cursor=" + url.QueryEscape(p.NextCursor)
 	}
 	p := get("?machine="+f.machine.id+"&code=reachability.never-reported", true)
-	if len(p.Items) != 1 || p.Counts.NeedsAction != 3 || len(p.Items[0].ActionKinds) != 0 || p.Items[0].Message == "" {
+	if len(p.Items) != 1 || p.Counts.NeedsAction != 1 || p.FleetCounts.NeedsAction != 3 || len(p.Items[0].ActionKinds) != 0 || p.Items[0].Message == "" {
 		t.Fatalf("machine page: %+v", p)
 	}
-	if len(get("?code=disk.space", false).Items) != 0 {
+	if empty := get("?code=disk.space", false); len(empty.Items) != 0 || empty.Counts != (store.FindingCounts{}) || empty.FleetCounts != p.FleetCounts {
 		t.Fatal("code filter ignored")
 	}
 	for _, q := range []string{"?status=bad", "?cursor=bad", "?limit=0", "?limit=101", "?code=a&code=b", "?other=a"} {
@@ -114,6 +115,10 @@ func TestFindingsAPI(t *testing.T) {
 	p = get("?status=quiet", false)
 	if p.Counts.Quiet != 2 || p.Counts.NeedsAction != 1 || len(p.Items) != 2 || p.Items[0].Decision == nil || p.Items[0].Decision.Actor != "tailscale-user:42" {
 		t.Fatalf("quiet: %+v", p)
+	}
+	scoped := get("?machine="+p.Items[0].DisplayName+"&status=needs-action", false)
+	if len(scoped.Items) != 0 || scoped.Counts != (store.FindingCounts{Quiet: 1}) || scoped.FleetCounts != p.Counts {
+		t.Fatal("status changed scoped or fleet counts")
 	}
 	reopen := store.FindingRequest{ItemIDs: req.ItemIDs, Reason: "verify"}
 	reopen.PreviewDigest = post("/reopen-preview", "", reopen, 200).PreviewDigest

@@ -90,6 +90,7 @@ type HubEvent struct {
 }
 
 type Machine struct {
+	Decided     map[string]bool
 	Quiet       bool
 	ID          string
 	DisplayName string
@@ -451,6 +452,32 @@ func restoreDrillLine(in Input) (line, bool) {
 		state.HumanDur(age), rd.At.Local().Format("01-02"), state.HumanDur(RestoreDrillEvery))}, true
 }
 
+// cause returns the part after the state. Keep the judge's reason intact
+// when no live finding has been acknowledged or deferred.
+func (m Machine) cause() (text string, allDecided bool) {
+	if len(m.Decided) == 0 {
+		return ": " + m.Reason, false
+	}
+	var strongest *state.Finding
+	for i := range m.Findings {
+		f := &m.Findings[i]
+		if f.Advisory || m.Decided[f.Key()] {
+			continue
+		}
+		if strongest == nil || f.Severity > strongest.Severity {
+			strongest = f
+		}
+	}
+	if strongest == nil {
+		return fmt.Sprintf(" (%d acknowledged or deferred)", len(m.Decided)), true
+	}
+	return ": " + strongest.Message + m.decisionSuffix(), false
+}
+
+func (m Machine) decisionSuffix() string {
+	return fmt.Sprintf(" (+%d acknowledged or deferred)", len(m.Decided))
+}
+
 func collect(in Input) []line {
 	var out []line
 	if l, ok := restoreDrillLine(in); ok {
@@ -615,20 +642,18 @@ func collect(in Input) []line {
 		// 那個箭頭把 Hub 的失明講成了這台機器的病史。所以只拿掉箭頭，
 		// 理由留著。
 		fromBlink := blinked[m.ID] && m.PreviousState == state.Unreachable
+		cause, allDecided := m.cause()
 		if m.Changed && m.State != state.Online {
 			var txt string
 			switch {
 			case newcomer:
-				txt = fmt.Sprintf("%s first checked in %s: %s",
-					m.DisplayName, labelOf(m.State), m.Reason)
+				txt = fmt.Sprintf("%s first checked in %s", m.DisplayName, labelOf(m.State))
 			case fromBlink:
-				txt = fmt.Sprintf("%s %s: %s",
-					m.DisplayName, labelOf(m.State), m.Reason)
+				txt = fmt.Sprintf("%s %s", m.DisplayName, labelOf(m.State))
 			default:
-				txt = fmt.Sprintf("%s %s → %s: %s",
-					m.DisplayName, labelOf(m.PreviousState), labelOf(m.State), m.Reason)
+				txt = fmt.Sprintf("%s %s → %s", m.DisplayName, labelOf(m.PreviousState), labelOf(m.State))
 			}
-			out = append(out, line{rank: 1, tiebreak: m.DisplayName, text: txt})
+			out = append(out, line{rank: 1, tiebreak: m.DisplayName, text: txt + cause})
 			continue
 		}
 		// 修好了也要講 —— 否則人不知道昨天那條到底處理完了沒有。
@@ -648,7 +673,12 @@ func collect(in Input) []line {
 		}
 
 		// --- 憑證：有明確截止時間，值得單獨一行。
+		first := len(out)
 		for _, c := range m.CredExpiries {
+			credential := state.Finding{Kind: "credential", Code: "credential.health", Subject: c.Provider}
+			if allDecided || m.Decided[credential.Key()] {
+				continue
+			}
 			switch c.Status {
 			case "expired":
 				txt := fmt.Sprintf("%s %s sign-in expired", m.DisplayName, c.Provider)
@@ -671,12 +701,17 @@ func collect(in Input) []line {
 
 		// --- 沉默失敗：最容易被忽略的一類，因為它不會自己喊。
 		for _, f := range m.Findings {
-			if f.Kind == "workload" && !f.Advisory {
+			if f.Kind == "workload" && !f.Advisory && !m.Decided[f.Key()] {
 				out = append(out, line{
 					rank: 3, tiebreak: m.DisplayName,
 					text: fmt.Sprintf("%s — %s", m.DisplayName, f.Message),
 				})
 			}
+		}
+
+		if len(m.Decided) > 0 && len(out) > first {
+			out[first].text += m.decisionSuffix()
+			continue
 		}
 
 		// --- 其他還沒被上面收走的、任何不是 Online 的狀態。
@@ -697,7 +732,7 @@ func collect(in Input) []line {
 		// 標頭那一行是唯一的線索，而標頭正是人最先停止閱讀的部分。
 		//
 		// 現在的規則簡單得多：**只要不是 Online，就一定要有一行帶名字的話。**
-		if m.State != state.Online && !hasRank(out, m.DisplayName) {
+		if m.State != state.Online && (len(m.Decided) > 0 || !hasRank(out, m.DisplayName)) {
 			// 失聯與身分衝突排在一般降級之前：你已經失去這台機器的消息了，
 			// 那比「它還在講話但有東西過期」更該先看。
 			rank := 4
@@ -706,7 +741,7 @@ func collect(in Input) []line {
 			}
 			out = append(out, line{
 				rank: rank, tiebreak: m.DisplayName,
-				text: fmt.Sprintf("%s %s: %s", m.DisplayName, labelOf(m.State), m.Reason),
+				text: fmt.Sprintf("%s %s%s", m.DisplayName, labelOf(m.State), cause),
 			})
 		}
 	}

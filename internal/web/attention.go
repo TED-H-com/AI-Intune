@@ -2,6 +2,8 @@ package web
 
 import (
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -9,15 +11,16 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type attentionRow struct {
 	store.FindingItem
-	Group bool
-	What  displayText
-	Links []attentionLink
-	Job   displayText
+	Group, Checked bool
+	What           displayText
+	Links          []attentionLink
+	Job            displayText
 }
 type attentionLink struct{ Href, Label string }
 type attentionPage struct {
@@ -27,14 +30,142 @@ type attentionPage struct {
 	Disk, Loops, Checks, Joins int
 	Preview                    *store.FindingReceipt
 	Request                    store.FindingRequest
-	Key                        string
+	Key, Machine               string
+	Saved                      bool
+	Refusal                    *attentionControls
 }
+
+type attentionControls struct {
+	Locale                      navigationLocaleView
+	Machine, Choice, Reason     string
+	Visible, Quiet, FocusReason bool
+	Alert                       displayText
+}
+
+func (p *attentionPage) Controls(locale navigationLocaleView, quiet bool) attentionControls {
+	c := attentionControls{Quiet: quiet}
+	if p.Refusal != nil && p.Refusal.Quiet == quiet {
+		c = *p.Refusal
+	}
+	c.Machine, c.Locale = p.Machine, locale
+	c.Visible = c.Alert != nil || quiet && len(p.Quiet) > 0 || !quiet && len(p.Needs) > 0
+	return c
+}
+
+type attentionChoice struct {
+	Value, Decision, Label string
+	Seconds                int64
+	Duration               localizedText
+}
+
+var attentionChoices = func() []attentionChoice {
+	var options []attentionChoice
+	for _, decision := range []string{"acknowledged", "deferred"} {
+		label := "attention.ack"
+		if decision == "deferred" {
+			label = "attention.defer"
+		}
+		for _, hours := range []int64{1, 8, 24, 72, 168, 336, 720} {
+			if decision == "acknowledged" && hours > 168 {
+				break
+			}
+			duration := localized("attention.days", hours/24)
+			switch hours {
+			case 1:
+				duration = localized("attention.hour")
+			case 8:
+				duration = localized("attention.hours")
+			case 24:
+				duration = localized("attention.day")
+			}
+			seconds := hours * 3600
+			options = append(options, attentionChoice{decision + ":" + strconv.FormatInt(seconds, 10), decision, label, seconds, duration})
+		}
+	}
+	return options
+}()
+
+func (c attentionControls) Choices() []attentionChoice { return attentionChoices }
+
+func (c attentionControls) UnknownChoice() bool {
+	return c.Choice != "" && !slices.ContainsFunc(attentionChoices, func(choice attentionChoice) bool { return choice.Value == c.Choice })
+}
+
+func attentionURL(machine, section string) string {
+	u := url.URL{Path: "/attention", Fragment: section}
+	q := url.Values{}
+	if machine != "" {
+		q.Set("machine", machine)
+	}
+	if section != "" {
+		q.Set("saved", "1")
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+func (p *attentionPage) Back() string { return attentionURL(p.Machine, "") }
 
 func attentionTarget(what displayText, subject string) displayText {
 	if subject == "" {
 		return what
 	}
 	return localized("attention.target", what, strings.ReplaceAll(subject, "\x1f", " / "))
+}
+
+func attentionFinding(item store.FindingItem) displayText {
+	title := attentionTitle(item.Code)
+	if item.Message == "" {
+		return attentionTarget(title, item.Subject)
+	}
+	parts, ok := state.ParseSentence(item.Message)
+	if !ok {
+		return attentionTarget(sourceText(item.Message, title), item.Subject)
+	}
+	subject := strings.Split(item.Subject, "\x1f")
+	subject = slices.DeleteFunc(subject, func(s string) bool {
+		if s == "" {
+			return true
+		}
+		for _, part := range parts {
+			if slices.Contains(part.Args, any(s)) {
+				return true
+			}
+		}
+		return false
+	})
+	return attentionTarget(judgeParts(parts), strings.Join(subject, "\x1f"))
+}
+
+const attentionTime = "2006-01-02 15:04 MST"
+
+func (row attentionRow) Evidence() displayText {
+	switch row.EvidenceState {
+	case "clearing":
+		if row.AbsentSince != nil && row.ClearsAfter != nil {
+			return localized("attention.clearing_since", row.AbsentSince.Format(attentionTime), row.ClearsAfter.Format(attentionTime))
+		}
+		return localized("attention.clearing")
+	case "not-reporting":
+		if row.EvidenceAt != nil {
+			return localized("attention.not_reporting_since", row.EvidenceAt.Format(attentionTime))
+		}
+		return localized("attention.not_reporting")
+	case "not-evaluated":
+		return localized("attention.not_evaluated")
+	}
+	return nil
+}
+
+func (row attentionRow) Outcome() displayText {
+	at := row.ResolvedAt.Format(attentionTime)
+	if row.Resolution == "retired" {
+		return localized("attention.retired", at)
+	}
+	if row.ChangedAt.After(*row.ResolvedAt) {
+		return localized("attention.cleared_at", row.ChangedAt.Format(attentionTime), at)
+	}
+	return localized("attention.cleared", at)
 }
 
 func init() {
@@ -48,7 +179,7 @@ func init() {
 		if d.Decision == "deferred" {
 			id = "attention.defer_until"
 		}
-		return localized(id, d.Until.Format(time.RFC3339), verbatimText(d.Actor))
+		return localized(id, d.Until.UTC().Format("2006-01-02 15:04 MST"), verbatimText(d.ActorName), d.DecidedAt.UTC().Format("2006-01-02 15:04 MST"))
 	}
 }
 
@@ -63,28 +194,47 @@ func (s *Server) attentionRoutes(mux *http.ServeMux) []string {
 
 func (s *Server) attention(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	query := r.URL.Query()
+	s.renderAttention(w, r, http.StatusOK, &attentionPage{Machine: query.Get("machine"), Saved: slices.Equal(query["saved"], []string{"1"})})
+}
+
+func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status int, v *attentionPage) {
 	now := s.store.Now()
-	items, totals, err := s.store.AttentionItems(now, r.URL.Query().Get("machine"))
+	items, totals, err := s.store.AttentionItems(now, v.Machine)
 	if err != nil {
 		s.fail(w, r, "Read attention", err)
 		return
 	}
 	p, _ := operatorauth.PrincipalFromContext(r.Context())
 	grant := operator.MachineActionGrant{Operate: p.Has(operatorauth.Operate), Admin: p.Has(operatorauth.Admin)}
-	v := &attentionPage{Write: humanWebAdmin(r)}
+	ctx := operator.FindingActionContext{Now: now, Granted: grant, OperatorTailnetUserID: p.TailnetUserID, Links: s.terminalLinks}
+	v.Write = humanWebAdmin(r)
+	var forms []operator.MachineAction
 	last := ""
 	for _, item := range items {
-		row := attentionRow{FindingItem: item, What: attentionTitle(item.Code)}
-		if item.Message != "" {
-			row.What = judgeText{item.Message, attentionTitle(item.Code)}
+		row := attentionRow{FindingItem: item, What: attentionFinding(item)}
+		if v.Refusal != nil && (item.Status == "quiet") == v.Refusal.Quiet {
+			row.Checked = slices.Contains(v.Request.ItemIDs, item.ItemID)
 		}
-		row.What = attentionTarget(row.What, item.Subject)
 		switch item.Status {
 		case "needs-action":
 			row.Group = last != item.MachineID
-			last = item.MachineID
-			for _, kind := range operator.FindingActions(item.Code, grant) {
-				row.Links = append(row.Links, attentionLink{"/machines/" + item.MachineID + "#" + machineActionAnchors[kind], machineActionTextIDs[kind].label})
+			if row.Group {
+				last = item.MachineID
+				catalogue, err := s.operator.FindingCatalogue(last, ctx)
+				if err != nil {
+					s.fail(w, r, "Read device actions", err)
+					return
+				}
+				policy, err := s.operator.MachineExecutionPolicy(last)
+				if err != nil {
+					s.fail(w, r, "Read machine profile", err)
+					return
+				}
+				forms, _ = machineActionForms(catalogue, policy.Mode != "managed")
+			}
+			for _, kind := range operator.FindingActions(item, forms) {
+				row.Links = append(row.Links, attentionLink{"/machines/" + item.MachineID + "?section=actions#" + machineActionAnchors[kind], machineActionTextIDs[kind].label})
 			}
 			if item.SyncJob != nil {
 				row.Job = jobStateText(deploy.JobState(item.SyncJob.State))
@@ -120,7 +270,7 @@ func (s *Server) attention(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.render(w, r, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: v})
+	s.renderStatus(w, r, status, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: v})
 }
 
 func attentionForm(w http.ResponseWriter, r *http.Request, apply bool) (store.FindingRequest, bool) {
@@ -130,15 +280,16 @@ func attentionForm(w http.ResponseWriter, r *http.Request, apply bool) (store.Fi
 		return req, false
 	}
 	req.Reopen = r.URL.Path == "/attention/reopens" || r.URL.Path == "/attention/reopen-preview"
-	fields := []string{"item_ids", "reason"}
+	fields := []string{"item_ids", "reason", "machine"}
 	if apply {
 		fields = append(fields, "preview_digest", "idempotency_key")
-	}
-	if !req.Reopen {
-		if apply {
+		if !req.Reopen {
 			fields = append(fields, "decision", "until")
-		} else {
-			fields = append(fields, "choice")
+		}
+	} else {
+		fields = append(fields, "choice")
+		if !req.Reopen {
+			fields = append(fields, "table")
 		}
 	}
 	invalid := func() (store.FindingRequest, bool) {
@@ -167,26 +318,18 @@ func attentionForm(w http.ResponseWriter, r *http.Request, apply bool) (store.Fi
 			}
 			req.Until = &until
 		} else {
-			for _, decision := range []string{"acknowledged", "deferred"} {
-				for _, seconds := range []int64{3600, 28800, 86400, 259200, 604800, 1209600, 2592000} {
-					if decision == "acknowledged" && seconds > 604800 {
-						continue
-					}
-					if f.Get("choice") == decision+":"+strconv.FormatInt(seconds, 10) {
-						req.Decision = decision
-						req.ForSeconds = &seconds
-					}
+			for _, choice := range attentionChoices {
+				if f.Get("choice") == choice.Value {
+					req.Decision, req.ForSeconds = choice.Decision, &choice.Seconds
+					break
 				}
-			}
-			if req.ForSeconds == nil {
-				return invalid()
 			}
 		}
 	}
 	return req, true
 }
 
-func (s *Server) attentionError(w http.ResponseWriter, r *http.Request, err error) {
+func (s *Server) attentionError(w http.ResponseWriter, r *http.Request, err error, preview *store.FindingRequest) {
 	status, code, _ := operator.HTTPError(err)
 	if status >= 500 {
 		s.fail(w, r, "Finding decision", err)
@@ -199,7 +342,24 @@ func (s *Server) attentionError(w http.ResponseWriter, r *http.Request, err erro
 	case store.OperatorCodeReasonRequired:
 		msg = "attention.reason_error"
 	}
-	s.renderRefusal(w, r, status, "", "/attention", localized("nav.attention"), localized(msg))
+	f := r.PostForm
+	machine := f.Get("machine")
+	if preview == nil {
+		s.renderRefusal(w, r, status, "", attentionURL(machine, ""), localized("nav.attention"), localized(msg))
+		return
+	}
+	alert := localized(msg)
+	switch n := len(preview.ItemIDs); {
+	case n == 0:
+		alert = localized("attention.select_one")
+	case n > 50:
+		alert = localized("attention.too_many", n)
+	}
+	controls := &attentionControls{
+		Quiet: preview.Reopen || f.Get("table") == "quiet", Reason: preview.Reason, Choice: f.Get("choice"),
+		Alert: alert, FocusReason: alert.ID == "attention.reason_error",
+	}
+	s.renderAttention(w, r, status, &attentionPage{Machine: machine, Request: *preview, Refusal: controls})
 }
 
 func (s *Server) previewAttention(w http.ResponseWriter, r *http.Request) {
@@ -210,7 +370,7 @@ func (s *Server) previewAttention(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.operator.PreviewFindings(req)
 	if err != nil {
-		s.attentionError(w, r, err)
+		s.attentionError(w, r, err, &req)
 		return
 	}
 	key, err := newFormKey(true, "web-findings")
@@ -218,7 +378,7 @@ func (s *Server) previewAttention(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Prepare decision", err)
 		return
 	}
-	s.render(w, r, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: &attentionPage{Preview: &p, Key: key, Request: req}})
+	s.render(w, r, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: &attentionPage{Preview: &p, Key: key, Request: req, Machine: r.PostForm.Get("machine")}})
 }
 
 func (s *Server) applyAttention(w http.ResponseWriter, r *http.Request) {
@@ -229,13 +389,17 @@ func (s *Server) applyAttention(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.operator.ApplyFindings(req, r.PostForm.Get("idempotency_key"), operator.ActorFromRequest(r, operator.SourceKindWeb))
 	if err != nil {
-		s.attentionError(w, r, err)
+		s.attentionError(w, r, err, nil)
 		return
 	}
 	if result.Replayed {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
-	http.Redirect(w, r, "/attention", http.StatusSeeOther)
+	section := "quiet"
+	if req.Reopen {
+		section = "needs"
+	}
+	http.Redirect(w, r, attentionURL(r.PostForm.Get("machine"), section), http.StatusSeeOther)
 }
 
 func attentionTitle(code string) localizedText {

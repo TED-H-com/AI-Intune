@@ -1514,6 +1514,9 @@ func (s *Store) setMachineLifecycle(machineID string, retired bool, now time.Tim
 		return fmt.Errorf("store: %s lifecycle changed concurrently", operation)
 	}
 	if retired {
+		if err := retireFindings(tx, machineID, now); err != nil {
+			return fmt.Errorf("store: retire findings: %w", err)
+		}
 		if _, err := closeOpenAgentSessionsForMachine(tx, machineID, now, AgentSessionCloseReasonMachineRetired); err != nil {
 			return fmt.Errorf("store: close sessions after machine retirement: %w", err)
 		}

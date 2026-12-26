@@ -17,12 +17,12 @@ func TestFindingsService(t *testing.T) {
 		}
 	}
 	for _, grant := range []MachineActionGrant{{}, {Operate: true}, {Admin: true}, allGrants()} {
-		page, err := svc.Findings(FindingQuery{Machine: id}, grant, now)
+		page, err := svc.Findings(FindingQuery{Machine: id}, FindingActionContext{Granted: grant, Now: now})
 		if err != nil || len(page.Items) != 1 {
 			t.Fatalf("findings %+v %v", page, err)
 		}
 		item := page.Items[0]
-		if item.Code != "reachability.unreachable" || slices.Contains(item.ActionKinds, MachineActionDeviceSync) != grant.Operate || slices.Contains(item.ActionKinds, MachineActionRetire) != grant.Admin {
+		if item.Code != "reachability.unreachable" || slices.Contains(item.ActionKinds, MachineActionDeviceSync) || slices.Contains(item.ActionKinds, MachineActionRetire) != grant.Admin {
 			t.Fatalf("grant %+v returned %+v", grant, item)
 		}
 	}
@@ -36,8 +36,151 @@ func TestFindingsService(t *testing.T) {
 	if _, err := svc.ApplyFindings(req, "review", Actor{AuthSubject: "operator"}); err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.Findings(FindingQuery{Status: "quiet"}, allGrants(), now)
+	page, err := svc.Findings(FindingQuery{Status: "quiet"}, FindingActionContext{Granted: allGrants(), Now: now})
 	if err != nil || len(page.Items) != 1 || page.Items[0].Decision.Actor != "operator" || page.Items[0].DeviceState != "Unreachable" {
 		t.Fatalf("quiet %+v %v", page, err)
+	}
+}
+
+func TestFindingActionKinds(t *testing.T) {
+	for code, want := range map[string][]MachineActionKind{
+		"identity.conflict":           {"identity_accept", "connect", "retire"},
+		"reachability.never-reported": {"revoke_enrollment_token", "retire"},
+		"reachability.unreachable":    {"connect", "device_sync", "retire"},
+		"agent.restart-loop":          {"device_sync", "collect_diagnostics"},
+		"machine.reboot-loop":         {"device_sync", "collect_diagnostics"},
+		"agent.observation-stale":     {"device_sync", "collect_diagnostics"},
+		"memory.oom":                  {"device_sync", "collect_diagnostics"},
+		"disk.space":                  {"open_terminal", "device_sync", "collect_diagnostics"},
+		"workload.openclaw":           {"open_terminal", "device_sync", "collect_diagnostics"},
+		"workload.task-signal":        {"open_terminal", "device_sync"},
+		"workload.artifact":           {"open_terminal", "device_sync"},
+		"workload.events":             {"open_terminal", "device_sync"},
+		"credential.health":           {"open_terminal", "device_sync"},
+	} {
+		t.Run(code, func(t *testing.T) {
+			for _, grant := range []MachineActionGrant{{}, {Admin: true}, {Operate: true}, allGrants()} {
+				var actions []MachineAction
+				for _, kind := range MachineActionKinds() {
+					if grant.holds(machineActionShapes[kind].capability) {
+						actions = append(actions, MachineAction{Kind: kind, Available: true})
+					}
+				}
+				expected := slices.DeleteFunc(slices.Clone(want), func(kind MachineActionKind) bool {
+					switch kind {
+					case "identity_accept", "retire", "revoke_enrollment_token":
+						return !grant.Admin
+					default:
+						return !grant.Operate
+					}
+				})
+				item := store.FindingItem{Code: code, Status: "needs-action"}
+				if got := FindingActions(item, actions); !slices.Equal(got, expected) {
+					t.Errorf("grant %+v kinds %v want %v", grant, got, expected)
+				}
+				for i := range actions {
+					actions[i].Available = false
+				}
+				if got := FindingActions(item, actions); len(got) != 0 {
+					t.Errorf("blocked steps %v", got)
+				}
+			}
+		})
+	}
+}
+
+func TestFindingRetireLifecycle(t *testing.T) {
+	for _, via := range []string{"service", "store"} {
+		t.Run(via, func(t *testing.T) {
+			svc, st, id, now := machineActionsFixture(t, "sample-host-1", nil)
+			other, _, err := st.CreateEnrollTokenFor("sample-host-2", time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			past := now.Add(-time.Minute)
+			stamp := now.Add(-time.Hour).Format(time.RFC3339)
+			for _, machine := range []string{id, other} {
+				for _, key := range []string{"open", "active", "lapsed", "cleared"} {
+					if key != "cleared" {
+						if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at) VALUES(?,?,'workload','workload.artifact',?,?,2,?)`, machine, key, key, stamp, stamp); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if key == "open" {
+						continue
+					}
+					until := now.Add(time.Hour)
+					if key == "lapsed" {
+						until = past
+					}
+					if _, err := st.DB().Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision) VALUES(?,?,'deferred','review','sample-operator',?,?,2)`, machine, key, stamp, until.Format(time.RFC3339)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			change := func(desired MachineLifecycleState) time.Time {
+				t.Helper()
+				if via == "store" {
+					at := st.Now().UTC().Truncate(time.Second)
+					if desired == MachineLifecycleStateRetired {
+						err = st.RetireMachine(id, at)
+					} else {
+						err = st.UnretireMachine(id, at)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					return at
+				}
+				l, err := svc.MachineLifecycle(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p, err := svc.PreviewMachineLifecycle(MachineLifecyclePreviewRequest{MachineID: id, DesiredState: desired, ExpectedRevision: &l.LifecycleRevision})
+				if err != nil {
+					t.Fatal(err)
+				}
+				receipt, err := svc.ChangeMachineLifecycle(MachineLifecycleRequest{MachineID: id, DesiredState: desired, ExpectedRevision: &l.LifecycleRevision, ConfirmDisplayName: p.DisplayName, Reason: "Replace device", PreviewDigest: p.PreviewDigest, IdempotencyKey: string(desired), Actor: Actor{SourceKind: SourceKindOperatorAPI, SourceAddr: "local-test"}})
+				if err != nil || !receipt.Changed {
+					t.Fatalf("change: %v", err)
+				}
+				return receipt.AppliedAt
+			}
+			retired := change(MachineLifecycleStateRetired)
+			check := func() {
+				t.Helper()
+				items, c, _, err := st.ListFindings(retired, store.FindingFilter{Machine: id})
+				if err != nil || len(items) != 3 || c.FindingCounts != (store.FindingCounts{Resolved: 3}) || c.Fleet != (store.FindingCounts{NeedsAction: 2, Quiet: 1, Resolved: 3}) {
+					t.Fatalf("retirement counts %+v items %d err %v", c, len(items), err)
+				}
+				n, _, err := st.OpenFindingSummary(retired, "")
+				if err != nil || n != c.Fleet.NeedsAction {
+					t.Fatalf("dashboard %d, fleet %d: %v", n, c.Fleet.NeedsAction, err)
+				}
+				for _, item := range items {
+					if item.Status != "resolved" || item.Resolution != "retired" || item.ResolvedAt == nil || !item.ResolvedAt.Equal(retired) || !item.ChangedAt.Equal(retired) || item.Decision != nil {
+						t.Fatalf("item %d resolution %s at %v changed %v", item.ItemID, item.Resolution, item.ResolvedAt, item.ChangedAt)
+					}
+					if item.Subject != "open" && (item.LastDecision == nil || item.LastDecision.EndedAt == nil) {
+						t.Error("missing ended decision", item.Subject)
+					}
+				}
+				var ended int
+				if err := st.DB().QueryRow(`SELECT count(*) FROM finding_decisions WHERE machine_id=? AND ((finding_key='lapsed' AND end_reason='expired' AND ended_at=until AND until=?) OR (finding_key IN ('active','cleared') AND end_reason='retired' AND ended_at=?))`, id, past.Format(time.RFC3339), retired.Format(time.RFC3339)).Scan(&ended); err != nil || ended != 3 {
+					t.Fatalf("ended %d decisions: %v", ended, err)
+				}
+			}
+			check()
+			if err := st.ReconcileFleet(retired); err != nil {
+				t.Fatal(err)
+			}
+			check()
+			restored := change(MachineLifecycleStateActive)
+			check()
+			if err := st.ReconcileFleet(restored); err != nil {
+				t.Fatal(err)
+			}
+			check()
+		})
 	}
 }

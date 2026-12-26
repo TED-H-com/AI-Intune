@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -66,10 +67,12 @@ const (
 )
 
 var (
-	parityFindingAck     = []string{"findings", "acknowledge", "--item", "1", "--until", "24h", "--reason", "review", "--confirm"}
-	parityFindingReopen  = []string{"findings", "reopen", "--item", "1", "--reason", "verify", "--confirm"}
-	parityPublishNode    = []string{"catalog", "package", "add", "--artifact", "{node}", "--confirm", "node-runtime@24.21.0", "--reason", "parity"}
-	parityPublishProfile = []string{"catalog", "profile", "publish", "--profile", "parity@1", "--package", "node-runtime@24.21.0",
+	parityFindingAckPreview    = []string{"findings", "acknowledge", "--item", "1", "--until", "24h", "--reason", "review", "--preview", "--json"}
+	parityFindingAck           = []string{"findings", "acknowledge", "--item", "1", "--until", "{finding-until}", "--reason", "review", "--preview-digest", "{finding-digest}", "--idempotency-key", "{finding-key}", "--confirm"}
+	parityFindingReopenPreview = []string{"findings", "reopen", "--item", "1", "--reason", "verify", "--preview", "--json"}
+	parityFindingReopen        = []string{"findings", "reopen", "--item", "1", "--reason", "verify", "--preview-digest", "{finding-digest}", "--idempotency-key", "{finding-key}", "--confirm"}
+	parityPublishNode          = []string{"catalog", "package", "add", "--artifact", "{node}", "--confirm", "node-runtime@24.21.0", "--reason", "parity"}
+	parityPublishProfile       = []string{"catalog", "profile", "publish", "--profile", "parity@1", "--package", "node-runtime@24.21.0",
 		"--confirm", "parity@1", "--reason", "parity"}
 	paritySaveSchedule = []string{"schedules", "save", "--name", "parity", "--script", "fleet-probe-v1", "--target", "{machine}",
 		"--cron", "*/5 * * * *", "--reason", "parity", "--confirm-name", "parity"}
@@ -159,10 +162,10 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/hub-status":            {gap: gapSupervision},
 
 	"GET /v1/operator/findings":                   {console: []string{"GET /attention"}, cli: []string{"findings", "list"}},
-	"POST /v1/operator/findings/decision-preview": {console: []string{"POST /attention/decision-preview"}, cli: parityFindingAck},
-	"POST /v1/operator/findings/decisions":        {console: []string{"POST /attention/decisions"}, cli: parityFindingAck},
-	"POST /v1/operator/findings/reopen-preview":   {console: []string{"POST /attention/reopen-preview"}, setup: [][]string{parityFindingAck}, cli: parityFindingReopen},
-	"POST /v1/operator/findings/reopens":          {console: []string{"POST /attention/reopens"}, setup: [][]string{parityFindingAck}, cli: parityFindingReopen},
+	"POST /v1/operator/findings/decision-preview": {console: []string{"POST /attention/decision-preview"}, cli: parityFindingAckPreview},
+	"POST /v1/operator/findings/decisions":        {console: []string{"POST /attention/decisions"}, setup: [][]string{parityFindingAckPreview}, cli: parityFindingAck},
+	"POST /v1/operator/findings/reopen-preview":   {console: []string{"POST /attention/reopen-preview"}, setup: [][]string{parityFindingAckPreview, parityFindingAck}, cli: parityFindingReopenPreview},
+	"POST /v1/operator/findings/reopens":          {console: []string{"POST /attention/reopens"}, setup: [][]string{parityFindingAckPreview, parityFindingAck, parityFindingReopenPreview}, cli: parityFindingReopen},
 
 	"GET /v1/operator/loops": {console: []string{"GET /attention/loops"},
 		gap: "no clawctl-hub command lists loop episodes yet; automation uses clawctl-operator"},
@@ -624,11 +627,24 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 
 	replacer := strings.NewReplacer("{machine}", f.machine.id, "{name}", "cnode-operator", "{job}", job,
 		"{node}", node, "{fetch-receipt}", receipt)
+	var finding findingCLIPreview
 	var summary strings.Builder
 	for i, line := range lines {
 		args := make([]string, len(line))
 		for j, arg := range line {
-			args[j] = replacer.Replace(arg)
+			switch arg {
+			case "{finding-digest}":
+				args[j] = finding.PreviewDigest
+			case "{finding-key}":
+				args[j] = finding.IdempotencyKey
+			case "{finding-until}":
+				if finding.Until == nil {
+					return nil, "missing preview deadline"
+				}
+				args[j] = finding.Until.Format(time.RFC3339)
+			default:
+				args[j] = replacer.Replace(arg)
+			}
 		}
 		run, rest, err := parityCommand(args)
 		if err != nil {
@@ -639,6 +655,12 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 		if i < len(lines)-1 {
 			if runErr != nil {
 				return nil, fmt.Sprintf("setup %q failed: %v %s", strings.Join(line, " "), runErr, out.String())
+			}
+			if line[0] == "findings" && slices.Contains(line, "--preview") {
+				finding = findingCLIPreview{}
+				if err := json.Unmarshal([]byte(out.String()), &finding); err != nil || finding.IdempotencyKey == "" || finding.PreviewDigest == "" {
+					return nil, "missing findings preview receipt"
+				}
 			}
 			mu.Lock()
 			sent = nil

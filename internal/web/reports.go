@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
@@ -230,6 +231,11 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 		}
 		view.Detail = localized("timeline.entry.action.detail",
 			timelineActionOutcome(entry.Action.Outcome), auditWho(*entry.Action))
+		switch store.AuditAction(entry.Action.Action) {
+		case store.AuditFindingAcknowledge, store.AuditFindingDefer, store.AuditFindingReopen:
+			view.Summary = auditActionText(entry.Action.Action)
+			view.Detail = findingTimelineDetail(*entry.Action, view.Detail)
+		}
 		return view
 	default:
 		view.Summary = verbatimText(entry.Kind)
@@ -240,6 +246,27 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 		view.Detail = detail
 	}
 	return view
+}
+
+func findingTimelineDetail(event operator.AuditEvent, outcome displayText) displayText {
+	parts := localizedList{outcome}
+	if event.Subject != "" {
+		parts = append(parts, verbatimText(event.Subject))
+	}
+	if event.Detail != nil {
+		for _, field := range strings.Fields(*event.Detail) {
+			if raw, ok := strings.CutPrefix(field, "until="); ok {
+				if until, err := time.Parse(time.RFC3339, raw); err == nil {
+					parts = append(parts, localized("timeline.finding_until", until.Local().Format("2006-01-02 15:04:05")))
+				}
+				break
+			}
+		}
+	}
+	if event.Reason != nil {
+		parts = append(parts, verbatimText(*event.Reason))
+	}
+	return parts
 }
 
 // timelineActionOutcome is an audit row's outcome in the audit page's words.

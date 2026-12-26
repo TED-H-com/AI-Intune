@@ -553,12 +553,12 @@ domain service is in `internal/operator/`.
 | 449 | `GET /v1/operator/error-records/devices` | JSON | Read | `view` with ingest enabled. Top 200 device and component pairs. `clawctl-hub report errors devices` |
 | 450 | `GET /v1/operator/error-records/limits` | JSON | Read | `view` with ingest enabled. Refusals by device and latest UTC hour. `clawctl-hub report errors limits` |
 | 451 | `GET /v1/operator/error-records/records` | JSON | Read | `view` with ingest enabled. Records for one fingerprint by descending Hub receipt time. `clawctl-hub report errors show --fingerprint FINGERPRINT` |
-| 452 | `GET /v1/operator/findings` | JSON | Read | `view` · List open findings and items resolved in the last 14 days, with fleet counts and available action kinds. |
-| 453 | `POST /v1/operator/findings/decision-preview` | JSON | Yes, preview | `admin` · Preview acknowledgement for 1 hour to 7 days or deferral for 1 hour to 30 days on up to 50 open items. |
-| 454 | `POST /v1/operator/findings/decisions` | JSON | Yes | `admin` · Apply the previewed decisions with an idempotency key. Each item has its own audit entry. |
-| 455 | `POST /v1/operator/findings/reopen-preview` | JSON | Yes, preview | `admin` · Preview ending active decisions on up to 50 open items. |
+| 452 | `GET /v1/operator/findings` | JSON | Read | `view` · List open findings with current evidence, clearing times when known, the latest sync and available device actions. Items resolved in the last 14 days have no actions. `counts` covers the `machine` and `code` filters across all statuses and pages. `fleet_counts` covers the whole fleet. They match without either filter. Decisions include `actor` and `actor_name`. |
+| 453 | `POST /v1/operator/findings/decision-preview` | JSON | Yes, preview | `admin` · Preview up to 50 open items with a duration of at least 1 hour or a future deadline. Maximum 7 days for acknowledgement or 30 for deferral. |
+| 454 | `POST /v1/operator/findings/decisions` | JSON | Yes | `admin` · Apply the reviewed digest and deadline with an idempotency key. Each item has its own audit entry. Preview and apply receipts include `current_decision` for each active decision being replaced. |
+| 455 | `POST /v1/operator/findings/reopen-preview` | JSON | Yes, preview | `admin` · Preview ending active decisions on up to 50 open items. Preview and apply receipts show each item’s `current_decision`. |
 | 456 | `POST /v1/operator/findings/reopens` | JSON | Yes | `admin` · End the previewed decisions with an idempotency key. The items need action again. |
-| 457 | `GET /attention` | HTML | Read | `view` · Review findings by device and status. |
+| 457 | `GET /attention` | HTML | Read | `view` · Review findings, last reports, sync outcomes and available actions by device. Clearing items stay counted until confirmed. Retirement closes items immediately. Daily summaries name only undecided causes. |
 | 458 | `POST /attention/decision-preview` | HTML form | Yes, preview | `admin` · Preview acknowledgement or deferral. |
 | 459 | `POST /attention/decisions` | HTML form | Yes | `admin` · Apply a decision with the preview digest and idempotency key. |
 | 460 | `POST /attention/reopen-preview` | HTML form | Yes, preview | `admin` · Preview reopening an item. |

@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
@@ -24,15 +26,17 @@ type FindingRequest struct {
 }
 
 type FindingTarget struct {
-	ItemID         int64      `json:"item_id"`
-	MachineID      string     `json:"machine_id"`
-	DisplayName    string     `json:"display_name"`
-	FindingKey     string     `json:"finding_key"`
-	Severity       int        `json:"severity"`
-	ChangedAt      time.Time  `json:"changed_at"`
-	LastDecisionID int64      `json:"last_decision_id,omitempty"`
-	ActiveUntil    *time.Time `json:"active_until,omitempty"`
-	endReason      string
+	ItemID          int64            `json:"item_id"`
+	MachineID       string           `json:"machine_id"`
+	DisplayName     string           `json:"display_name"`
+	FindingKey      string           `json:"finding_key"`
+	Severity        int              `json:"severity"`
+	ChangedAt       time.Time        `json:"changed_at"`
+	LastDecisionID  int64            `json:"last_decision_id,omitempty"`
+	ActiveUntil     *time.Time       `json:"active_until,omitempty"`
+	CurrentDecision *FindingDecision `json:"current_decision,omitempty"`
+	auditSubject    string
+	endReason       string
 }
 
 type FindingReceipt struct {
@@ -64,18 +68,37 @@ func (r FindingRequest) validate(now time.Time) (AuditAction, error) {
 		}
 		return AuditFindingReopen, nil
 	}
-	action, maxDays := AuditFindingAcknowledge, 7
+	action := AuditFindingAcknowledge
 	switch r.Decision {
 	case "acknowledged":
 	case "deferred":
-		action, maxDays = AuditFindingDefer, 30
+		action = AuditFindingDefer
 	default:
 		return "", operatorError("FINDING_DECISION_INVALID", "Choose acknowledged or deferred.")
 	}
-	if r.Until == nil || !r.Until.After(now) || r.Until.After(now.AddDate(0, 0, maxDays)) {
-		return "", operatorError("FINDING_UNTIL_INVALID", "Choose a future deadline within 7 days for acknowledgement or 30 days for deferral.")
+	return action, r.CheckFindingDeadline(now)
+}
+
+func (r FindingRequest) maxDays() int {
+	if r.Decision == "deferred" {
+		return 30
 	}
-	return action, nil
+	return 7
+}
+
+// CheckFindingDeadline permits a reviewed deadline less than an hour away.
+func (r FindingRequest) CheckFindingDeadline(now time.Time) error {
+	if r.Until == nil || !r.Until.After(now) || r.Until.After(now.AddDate(0, 0, r.maxDays())) {
+		return operatorError("FINDING_UNTIL_INVALID", fmt.Sprintf("Choose a future deadline within %d days.", r.maxDays()))
+	}
+	return nil
+}
+
+func (r FindingRequest) CheckFindingDuration() error {
+	if r.Until != nil || r.Reopen || r.ForSeconds == nil || *r.ForSeconds < 3600 || *r.ForSeconds > int64(r.maxDays())*86400 {
+		return operatorError("FINDING_DURATION_INVALID", fmt.Sprintf("Choose a duration from 1 hour to %d days.", r.maxDays()))
+	}
+	return nil
 }
 
 func (s *Store) PreviewFindings(r FindingRequest) (FindingReceipt, error) {
@@ -89,12 +112,8 @@ func findingPreview(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, r FindingRequest, now time.Time) (FindingReceipt, error) {
 	if r.ForSeconds != nil {
-		maxSeconds := int64(604800)
-		if r.Decision == "deferred" {
-			maxSeconds = 2592000
-		}
-		if r.Until != nil || r.Reopen || *r.ForSeconds < 3600 || *r.ForSeconds > maxSeconds {
-			return FindingReceipt{}, operatorError("FINDING_DURATION_INVALID", "Choose either a deadline or a duration of 3600 to 604800 seconds for acknowledgement or 3600 to 2592000 seconds for deferral.")
+		if err := r.CheckFindingDuration(); err != nil {
+			return FindingReceipt{}, err
 		}
 		until := now.Add(time.Duration(*r.ForSeconds) * time.Second)
 		r.Until = &until
@@ -109,31 +128,37 @@ func findingPreview(q interface {
 	for i, id := range r.ItemIDs {
 		args[i] = id
 	}
-	rows, err := q.Query(`SELECT i.item_id,i.machine_id,m.display_name,i.finding_key,i.severity,i.changed_at,
- COALESCE(d.decision_id,0),d.until,d.severity_at_decision,d.ended_at
+	rows, err := q.Query(`SELECT i.item_id,i.machine_id,m.display_name,i.finding_key,i.severity,i.changed_at,i.code,i.subject,
+ COALESCE(d.decision_id,0),d.until,d.severity_at_decision,d.ended_at,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at
  FROM finding_items i JOIN machine_registry m USING(machine_id)
  LEFT JOIN finding_decisions d ON d.decision_id=COALESCE(
  (SELECT decision_id FROM finding_decisions WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND ended_at IS NULL),
  (SELECT MAX(decision_id) FROM finding_decisions WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND ended_at IS NOT NULL))
- WHERE i.resolved_at IS NULL AND m.retired_at IS NULL AND i.item_id IN (?`+strings.Repeat(",?", len(args)-1)+`) ORDER BY i.item_id`, args...)
+ `+findingActorJoin+` WHERE i.resolved_at IS NULL AND m.retired_at IS NULL AND i.item_id IN (?`+strings.Repeat(",?", len(args)-1)+`) ORDER BY i.item_id`, args...)
 	if err != nil {
 		return FindingReceipt{}, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var item FindingTarget
-		var changed string
-		var until, ended sql.NullString
+		var changed, code, subject string
+		var until, ended, decision, reason, actor, actorName, decided sql.NullString
 		var severity sql.NullInt64
-		if err := rows.Scan(&item.ItemID, &item.MachineID, &item.DisplayName, &item.FindingKey, &item.Severity, &changed,
-			&item.LastDecisionID, &until, &severity, &ended); err != nil {
+		if err := rows.Scan(&item.ItemID, &item.MachineID, &item.DisplayName, &item.FindingKey, &item.Severity, &changed, &code, &subject,
+			&item.LastDecisionID, &until, &severity, &ended, &decision, &reason, &actor, &actorName, &decided); err != nil {
 			return FindingReceipt{}, err
 		}
 		item.ChangedAt = parseTime(changed)
+		item.auditSubject = findingAuditSubject(code, subject)
 		if until.Valid && !ended.Valid {
 			item.endReason = decisionEnd(now, parseTime(until.String), item.Severity, int(severity.Int64), false)
 			if item.endReason == "" {
 				item.ActiveUntil = parseTimePtr(until)
+				item.CurrentDecision = &FindingDecision{
+					DecisionID: item.LastDecisionID, Decision: decision.String, Reason: reason.String,
+					Actor: actor.String, ActorName: actorName.String, DecidedAt: parseTimeNull(decided),
+					Until: *item.ActiveUntil, SeverityAtDecision: int(severity.Int64),
+				}
 			}
 		}
 		if r.Reopen && item.ActiveUntil == nil {
@@ -147,15 +172,34 @@ func findingPreview(q interface {
 	if len(out.Items) != len(args) {
 		return FindingReceipt{}, operatorError("FINDING_NOT_OPEN", "Select open items on active devices.")
 	}
+	// LastDecisionID and ActiveUntil bind the reviewed state. Display names
+	// on decisions can change independently of that state.
+	review := out
+	review.Items = slices.Clone(out.Items)
+	for i := range review.Items {
+		review.Items[i].CurrentDecision = nil
+	}
 	raw, err := json.Marshal(struct {
 		Receipt FindingReceipt
 		Reason  string
-	}{out, r.Reason})
+	}{review, r.Reason})
 	if err != nil {
 		return FindingReceipt{}, err
 	}
 	out.PreviewDigest = digestOf(string(raw))
 	return out, nil
+}
+
+func findingAuditSubject(code, subject string) string {
+	if subject != "" {
+		code += " / " + strings.ReplaceAll(subject, "\x1f", " / ")
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, code)
 }
 
 func (r *FindingRequest) normalizeDeadline() {
@@ -245,16 +289,20 @@ func (s *Store) ApplyFindings(r FindingRequest, key string, audit AuditEntry) (F
 				return empty, err
 			}
 		}
-		until := item.ActiveUntil
-		if !r.Reopen {
-			until = r.Until
+		audit.MachineID, audit.Subject = item.MachineID, item.auditSubject
+		current := item.CurrentDecision
+		if r.Reopen {
+			audit.Detail = fmt.Sprintf("item=%d reopened=%s ended_until=%s", item.ItemID, current.Decision, fmtTime(current.Until))
+		} else {
+			audit.Detail = fmt.Sprintf("item=%d decision=%s until=%s", item.ItemID, r.Decision, fmtTime(*r.Until))
+			if current != nil {
+				audit.Detail += fmt.Sprintf(" replaces=%s replaced_until=%s", current.Decision, fmtTime(current.Until))
+			}
 			if _, err := tx.Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
-    VALUES(?,?,?,?,?,?,?,?)`, item.MachineID, item.FindingKey, r.Decision, r.Reason, audit.AuthSubject, fmtTime(now), fmtTime(*until), item.Severity); err != nil {
+    VALUES(?,?,?,?,?,?,?,?)`, item.MachineID, item.FindingKey, r.Decision, r.Reason, audit.AuthSubject, fmtTime(now), fmtTime(*r.Until), item.Severity); err != nil {
 				return empty, err
 			}
 		}
-		audit.MachineID, audit.Subject = item.MachineID, item.FindingKey
-		audit.Detail = "until=" + fmtTime(*until)
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return empty, err
 		}

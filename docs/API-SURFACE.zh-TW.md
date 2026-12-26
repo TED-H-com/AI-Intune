@@ -1199,6 +1199,27 @@ preview/apply and reauthentication. `/tenant/disk-alerts`, machine detail, and
 The existing policy APIs accept the same optional object. Omission preserves old
 canonical policy digests and inherits Hub defaults.
 
+## 待處理事項
+
+`GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
+
+未結案項目的 `evidence_state` 表示裝置最新的狀態。已排除的項目或總覽中沒有該裝置時，省略此欄位。
+
+| 狀態 | 意義 |
+| --- | --- |
+| `current` | 最新證據仍顯示這個問題。 |
+| `clearing` | 問題已不存在。在 Hub 確認持續五分鐘不存在之前，仍留在原清單並列入計數。 |
+| `not-reporting` | 裝置失聯或從未回報。若有回報，`evidence_at` 是最近一次回報時間。 |
+| `not-evaluated` | 裝置有身分衝突，暫停評估。 |
+
+等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。在首次確認問題已不存在之前（包括 Hub 重新啟動後），省略這兩個欄位。`action_kinds` 只列出這台裝置上目前可用的相關操作，等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
+
+已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
+
+決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 50 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
+
+以 `POST /v1/operator/findings/decision-preview` 預覽期限。時長至少一小時，也可指定未來的 RFC 3339 時間。確認收到最長七天，延後處理最長 30 天。以 `POST /v1/operator/findings/decisions` 套用預覽傳回的 `until` 和 `preview_digest`。重新開啟時，以 `POST /v1/operator/findings/reopen-preview` 預覽，再以 `POST /v1/operator/findings/reopens` 套用，省略期限。重送同一筆套用請求時，請沿用原本的 `Idempotency-Key`。
+
 ## Loop episodes (UI first)
 
 Human entry: **Troubleshooting + support → Attention / Loops** (`GET /attention/loops`), also linked from

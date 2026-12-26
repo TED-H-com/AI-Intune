@@ -1456,16 +1456,18 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read apps AI-Intune installed", err)
 		return
 	}
+	forms, showCatalogue := machineActionForms(catalogue, monitorOnly)
 	canAcceptIdentity := false
-	for _, action := range catalogue.Actions {
+	for _, action := range forms {
 		if action.Kind == operator.MachineActionIdentityAccept && action.Available {
 			canAcceptIdentity = true
 			break
 		}
 	}
-	actions := machineActionsViewFrom(catalogue)
-	if monitorOnly {
-		actions = nil
+	var actions *machineActionsView
+	if showCatalogue {
+		actions = machineActionsViewFrom(catalogue)
+	} else {
 		terminalOpen = nil
 	}
 	diskSetup := &diskSetupPage{Machine: machine.Item.MachineID, Inventory: disks, Manage: principal.Has(operatorauth.Admin) && !monitorOnly, Owner: owner, Keys: map[string]string{}}
@@ -2143,6 +2145,11 @@ var hubEventLabelIDs = map[string]string{
 	store.HubUpdateRingPaused:             "store.hub_event.update_ring_paused",
 	store.HubUpdateRingSoakChanged:        "store.hub_event.update_ring_soak_changed",
 	store.HubUpdateRingResumed:            "store.hub_event.update_ring_resumed",
+}
+
+// SeverityLabelEnglish uses the console's severity labels in English CLI output.
+func SeverityLabelEnglish(n int) string {
+	return messages[severityLabelID(n)].en
 }
 
 func severityLabelID(n int) string {

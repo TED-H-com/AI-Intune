@@ -3,6 +3,7 @@ package operator
 import (
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -22,15 +23,16 @@ type FindingItem struct {
 }
 
 type FindingPage struct {
-	Items      []FindingItem       `json:"items"`
-	Counts     store.FindingCounts `json:"counts"`
-	NextCursor string              `json:"next_cursor,omitempty"`
+	Items       []FindingItem       `json:"items"`
+	Counts      store.FindingCounts `json:"counts"`
+	FleetCounts store.FindingCounts `json:"fleet_counts"`
+	NextCursor  string              `json:"next_cursor,omitempty"`
 }
 
 const DiskSpaceFinding = "disk.space"
 
 var findingActions = map[string][]MachineActionKind{
-	"identity.conflict":           {MachineActionConnect, MachineActionRetire},
+	"identity.conflict":           {MachineActionIdentityAccept, MachineActionConnect, MachineActionRetire},
 	"reachability.never-reported": {MachineActionRevokeEnrollToken, MachineActionRetire},
 	"reachability.unreachable":    {MachineActionConnect, MachineActionDeviceSync, MachineActionRetire},
 	"agent.restart-loop":          {MachineActionDeviceSync, MachineActionCollectDiagnostics},
@@ -85,18 +87,60 @@ func (q FindingQuery) filter() (store.FindingFilter, error) {
 	return f, nil
 }
 
-func (s *Service) Findings(q FindingQuery, grant MachineActionGrant, now time.Time) (FindingPage, error) {
+type FindingActionContext struct {
+	Now                   time.Time
+	Granted               MachineActionGrant
+	OperatorTailnetUserID string
+	Links                 interface{ HasLink(string) bool }
+}
+
+// FindingCatalogue reads one device for the page using the caller's clock and live link registry.
+func (s *Service) FindingCatalogue(machineID string, ctx FindingActionContext) (MachineActionCatalogue, error) {
+	detail, err := s.MachineDetail(machineID, ctx.Now)
+	if err != nil {
+		return MachineActionCatalogue{}, err
+	}
+	connect, err := s.MachineConnect(detail)
+	if err != nil {
+		return MachineActionCatalogue{}, err
+	}
+	lifecycle, err := s.MachineLifecycle(machineID)
+	if err != nil {
+		return MachineActionCatalogue{}, err
+	}
+	assigned, err := s.MachineAssignedUser(machineID)
+	if err != nil {
+		return MachineActionCatalogue{}, err
+	}
+	return s.MachineActions(MachineActionsRequest{
+		Detail: detail, Connect: connect, Lifecycle: lifecycle, Granted: ctx.Granted,
+		OperatorTailnetUserID: ctx.OperatorTailnetUserID, AssignedUserID: assigned.UserID,
+		TerminalLinked: ctx.Links != nil && ctx.Links.HasLink(machineID),
+	})
+}
+
+func (s *Service) Findings(q FindingQuery, ctx FindingActionContext) (FindingPage, error) {
 	filter, err := q.filter()
 	if err != nil {
 		return FindingPage{}, err
 	}
-	items, counts, more, err := s.store.ListFindings(now, filter)
+	items, counts, more, err := s.store.ListFindings(ctx.Now, filter)
 	if err != nil {
 		return FindingPage{}, err
 	}
-	page := FindingPage{Items: make([]FindingItem, 0, len(items)), Counts: counts}
+	page := FindingPage{Items: make([]FindingItem, 0, len(items)), Counts: counts.FindingCounts, FleetCounts: counts.Fleet}
+	catalogues := make(map[string][]MachineAction)
 	for _, item := range items {
-		row := FindingItem{FindingItem: item, ActionKinds: FindingActions(item.Code, grant)}
+		actions, ok := catalogues[item.MachineID]
+		if !ok && item.Status != "resolved" {
+			catalogue, err := s.FindingCatalogue(item.MachineID, ctx)
+			if err != nil {
+				return FindingPage{}, err
+			}
+			actions = catalogue.Actions
+			catalogues[item.MachineID] = actions
+		}
+		row := FindingItem{FindingItem: item, ActionKinds: FindingActions(item, actions)}
 		page.Items = append(page.Items, row)
 	}
 	if more {
@@ -113,10 +157,17 @@ func (s *Service) ApplyFindings(r store.FindingRequest, key string, actor Actor)
 	return s.store.ApplyFindings(r, key, auditFromActor(actor))
 }
 
-func FindingActions(code string, grant MachineActionGrant) []MachineActionKind {
+func FindingActions(item store.FindingItem, actions []MachineAction) []MachineActionKind {
 	kinds := []MachineActionKind{}
-	for _, kind := range findingActions[code] {
-		if grant.holds(machineActionShapes[kind].capability) {
+	if item.Status == "resolved" {
+		return kinds
+	}
+	relevant := findingActions[item.Code]
+	if item.EvidenceState == "clearing" {
+		relevant = []MachineActionKind{MachineActionDeviceSync}
+	}
+	for _, kind := range relevant {
+		if slices.ContainsFunc(actions, func(a MachineAction) bool { return a.Kind == kind && a.Available }) {
 			kinds = append(kinds, kind)
 		}
 	}

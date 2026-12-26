@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestAttentionWorkflow(t *testing.T) {
@@ -184,5 +185,227 @@ func TestAttentionAuditSource(t *testing.T) {
 	subject := "local-user:sample-operator"
 	if v, ok := auditWho(operator.AuditEvent{AuthSubject: &subject}).(localizedText); !ok || v.ID != "history.audit.who.no_source" {
 		t.Error("missing no_source")
+	}
+}
+
+func TestAttentionRefusedPreview(t *testing.T) {
+	long := strings.Repeat("查", 201)
+	for _, tc := range []struct {
+		name, route, choice, reason, lang, message string
+		n                                          int
+		quiet, focus                               bool
+	}{
+		{"empty", "decision", "deferred:86400", "review", "en", "Select at least one item.", 0, false, false},
+		{"selection first", "decision", "invalid", "", "zh-TW", "請至少選取一個項目。", 0, false, false},
+		{"many", "decision", "deferred:86400", long, "en", "51 items are selected. Select up to 50.", 51, false, false},
+		{"reason", "decision", "deferred:86400", long, "en", "Enter a reason of 1 to 200 characters, without credentials.", 2, false, true},
+		{"choice", "decision", "invalid", "review", "en", "Select 1 to 50 items and a valid decision.", 1, false, false},
+		{"stale", "decision", "deferred:86400", "review", "en", "The items or deadline changed. Preview again.", 2, false, false},
+		{"quiet reason", "reopen", "acknowledged:86400", long, "zh-TW", "請輸入 1 到 200 個字元的理由，不要包含憑證。", 1, true, true},
+		{"replace reason", "decision", "acknowledged:86400", " review", "en", "Enter a reason of 1 to 200 characters, without credentials.", 1, true, true},
+		{"empty replacement", "decision", "acknowledged:86400", "review", "en", "Select at least one item.", 0, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, st := newServer(t)
+			machine := onlineMachine(t, st, "sample-host-1")
+			stamp := st.Now().UTC().Format(time.RFC3339)
+			fields := url.Values{"machine": {machine}, "choice": {tc.choice}, "reason": {tc.reason}}
+			if tc.quiet && tc.route == "decision" {
+				fields.Set("table", "quiet")
+			}
+			for i := 1; i <= max(tc.n, 1)+1; i++ {
+				if i <= tc.n {
+					fields.Add("item_ids", fmt.Sprint(i))
+				}
+				if tc.name == "stale" && i == 2 {
+					continue
+				}
+				key := fmt.Sprint(i)
+				if _, err := st.DB().Exec("INSERT INTO finding_items(item_id,machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at) VALUES(?,?,?,'credential','credential.health','',?,2,?)", i, machine, key, stamp, stamp); err != nil {
+					t.Fatal(err)
+				}
+				if tc.quiet && i == 1 || !tc.quiet && i == max(tc.n, 1)+1 {
+					if _, err := st.DB().Exec("INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision) VALUES(?,?,'deferred','existing','sample-operator',?,?,2)", machine, key, stamp, st.Now().Add(time.Hour).UTC().Format(time.RFC3339)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			w := settingsWriteRequest(t, s, "POST", "/attention/"+tc.route+"-preview", fields, diskWebPrincipal(true, true, "sample-id"), tc.lang)
+			_, body, _ := strings.Cut(w.Body.String(), `id="needs"`)
+			if w.Code != 400 || w.Header().Get("Cache-Control") != "no-store" || strings.Count(body, `role="alert"`) != 1 || !strings.Contains(body, tc.message) {
+				t.Fatalf("status %d, expected one alert %q", w.Code, tc.message)
+			}
+			needs, quiet, _ := strings.Cut(body, `id="quiet"`)
+			section, other := needs, quiet
+			if tc.quiet {
+				section, other = other, section
+			}
+			checked := tc.n
+			if tc.name == "stale" {
+				checked--
+			}
+			if strings.Count(section, " checked") != checked || strings.Contains(other, " checked") {
+				t.Errorf("checked rows: want %d", checked)
+			}
+			for _, part := range []string{tc.message, `name="machine" value="` + machine + `"`, `value="` + tc.choice + `" selected`, `name="reason" value="` + tc.reason + `"`} {
+				if !strings.Contains(section, part) {
+					t.Errorf("missing kept field or alert %q", part)
+				}
+			}
+			if strings.Contains(section, " autofocus") != tc.focus || strings.Contains(other, " autofocus") || strings.Contains(other, " selected") {
+				t.Error("focus or choice on wrong form")
+			}
+		})
+	}
+}
+
+func TestAttentionScopedDecision(t *testing.T) {
+	for _, scoped := range []bool{false, true} {
+		t.Run(fmt.Sprint(scoped), func(t *testing.T) {
+			s, st := newServer(t)
+			machine := enroll(t, st, "sample-host-1", time.Now().Add(-time.Hour))
+			now := st.Now()
+			for _, at := range []time.Time{now.Add(-5 * time.Minute), now} {
+				if err := st.ReconcileFleet(at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := st.DB().Exec("INSERT INTO hub_accounts(account_id,username,password_hash,created_at,disabled_at) VALUES('sample-id','sample-operator','',?,?)", now.Format(time.RFC3339), now.Format(time.RFC3339)); err != nil {
+				t.Fatal(err)
+			}
+			principal := diskWebPrincipal(true, true, "sample-id")
+			back, saved := "/attention", "/attention?saved=1"
+			if scoped {
+				back += "?machine=" + machine
+				saved = back + "&saved=1"
+			}
+			for i, choice := range []string{"acknowledged:3600", "deferred:86400", "reopen"} {
+				route, fragment := "decision", "#quiet"
+				fields := url.Values{"choice": {choice}, "reason": {fmt.Sprintf("review %d", i)}, "item_ids": {"1"}}
+				if scoped {
+					fields.Set("machine", machine)
+				}
+				if i == 2 {
+					route, fragment = "reopen", "#needs"
+					fields.Set("choice", "ignored")
+				}
+				preview := func() url.Values {
+					t.Helper()
+					w := settingsWriteRequest(t, s, "POST", "/attention/"+route+"-preview", fields, principal, "en")
+					body := w.Body.String()
+					if w.Code != 200 {
+						t.Fatalf("preview %d", w.Code)
+					}
+					form := url.Values{}
+					for _, m := range regexp.MustCompile(`type="hidden" name="(reason|until|decision|item_ids|machine|idempotency_key|preview_digest)" value="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+						form.Add(m[1], html.UnescapeString(m[2]))
+					}
+					if form.Get("machine") != fields.Get("machine") || !strings.Contains(body, `href="`+back+`"`) {
+						t.Error("lost preview scope")
+					}
+					for _, part := range []string{"<th>Current decision</th>", "<th>New decision</th>"} {
+						if !strings.Contains(body, part) {
+							t.Error("missing comparison", part)
+						}
+					}
+					if i == 0 && !strings.Contains(body, "<td>None</td>") || i > 0 && (!strings.Contains(body, "sample-operator") || !strings.Contains(body, fmt.Sprintf("review %d", i-1))) || i == 2 && !strings.Contains(body, "<td>Reopen</td>") {
+						t.Error("incorrect comparison")
+					}
+					if i < 2 {
+						until, err := time.Parse(time.RFC3339, form.Get("until"))
+						if err != nil || strings.Count(body, form.Get("until")) != 1 || !strings.Contains(body, until.Format("2006-01-02 15:04 MST")) {
+							t.Error("machine and display deadlines")
+						}
+					}
+					return form
+				}
+				form := preview()
+				for n := range 2 {
+					w := settingsWriteRequest(t, s, "POST", "/attention/"+route+"s", form, principal, "en")
+					if w.Code != 303 || w.Header().Get("Location") != saved+fragment || (w.Header().Get("Idempotency-Replayed") == "true") != (n == 1) {
+						t.Fatalf("apply %d status=%d location=%q want %q", n, w.Code, w.Header().Get("Location"), saved+fragment)
+					}
+				}
+				var count int
+				if err := st.DB().QueryRow("SELECT count(*) FROM audit_log WHERE action LIKE 'finding-%'").Scan(&count); err != nil || count != i+1 {
+					t.Fatal("duplicate write", err)
+				}
+				if i == 0 {
+					for _, code := range []int{412, 409} {
+						refusal := url.Values{}
+						for field, values := range form {
+							refusal[field] = values
+						}
+						if code == 412 {
+							refusal.Set("idempotency_key", "sample-stale")
+						} else {
+							refusal.Set("reason", "changed")
+						}
+						w := settingsWriteRequest(t, s, "POST", "/attention/decisions", refusal, principal, "en")
+						if w.Code != code || !strings.Contains(w.Body.String(), `href="`+back+`"`) || !strings.Contains(w.Body.String(), "Preview again.") {
+							t.Error("lost refusal scope", code)
+						}
+					}
+					body := settingsWriteRequest(t, s, "GET", back, nil, principal, "en").Body.String()
+					for _, part := range []string{`name="table" value="quiet"`, `action="/attention/reopen-preview"`, `formaction="/attention/decision-preview"`, `type="checkbox"`, "Select up to 50 items.", "sample-operator"} {
+						if !strings.Contains(body, part) {
+							t.Error("missing quiet control", part)
+						}
+					}
+					if strings.Count(body, `<input name="reason"`) != 1 || strings.Contains(body, form.Get("until")) {
+						t.Error("quiet form or date")
+					}
+					if !strings.Contains(settingsWriteRequest(t, s, "GET", "/machines/"+machine, nil, principal, "en").Body.String(), "sample-operator") {
+						t.Error("missing device decision name")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestAttentionSaved(t *testing.T) {
+	for _, value := range []string{"", "0", "true", "1", "1&saved=0"} {
+		s, _ := newServer(t)
+		body := getInLanguage(t, s, "/attention?saved="+value, "zh-TW")
+		if strings.Contains(body, `<p role="status" data-reason-saved>已記錄決定。</p>`) != (value == "1") {
+			t.Errorf("saved=%s", value)
+		}
+	}
+}
+
+func TestAttentionHistory(t *testing.T) {
+	s, st := newServer(t)
+	machine := onlineMachine(t, st, "sample-host-1")
+	now := st.Now().UTC().Truncate(time.Second)
+	deadline := now.Add(4 * time.Hour)
+	old := now.Add(24 * time.Hour)
+	for i, action := range []store.AuditAction{store.AuditFindingAcknowledge, store.AuditFindingDefer, store.AuditFindingReopen} {
+		detail := []string{"until=" + deadline.Format(time.RFC3339), "item=2 decision=deferred until=" + deadline.Format(time.RFC3339) + " replaces=acknowledged replaced_until=" + old.Format(time.RFC3339), "item=2 reopened=deferred ended_until=" + old.Format(time.RFC3339)}[i]
+		subject := "workload.artifact / worker / output"
+		if i == 0 {
+			subject = "workload|workload.artifact|worker\x1flegacy"
+		}
+		if err := st.RecordAudit(store.AuditEntry{Action: action, Subject: subject, Detail: detail, Reason: fmt.Sprintf("review %d", i), At: now.Add(-time.Minute), MachineID: machine, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := getInLanguage(t, s, "/audit?machine_id="+machine+"&action=finding-defer", "en")
+	if !strings.Contains(body, "workload.artifact / worker / output") || strings.Contains(body, "Replaced or shortened for safe display") {
+		t.Error("audit subject altered")
+	}
+	for _, lang := range []string{"en", "zh-TW"} {
+		body := getInLanguage(t, s, "/machines/"+machine+"/timeline", lang)
+		labels := []string{"Acknowledge finding", "Defer finding", "Reopen finding"}
+		if lang == "zh-TW" {
+			labels = []string{"確認健康問題", "延後處理健康問題", "重新開啟健康問題"}
+		}
+		for i, action := range []string{"finding-acknowledge", "finding-defer", "finding-reopen"} {
+			_, row, ok := strings.Cut(body, `href="/audit?action=`+action+`&amp;machine_id=`+machine+`"`)
+			row, _, _ = strings.Cut(row, "</tr>")
+			if !ok || !strings.Contains(row, labels[i]) || !strings.Contains(row, fmt.Sprintf("review %d", i)) || !strings.Contains(row, "worker") || strings.Contains(row, old.Local().Format("2006-01-02 15:04:05")) || strings.Contains(row, deadline.Local().Format("2006-01-02 15:04:05")) != (i < 2) {
+				t.Errorf("incorrect %s timeline row for %s", lang, action)
+			}
+		}
 	}
 }
