@@ -1,17 +1,43 @@
 #!/usr/bin/env python3
+import contextlib, fnmatch, runpy, secrets, shutil
 from unittest import mock
 import subprocess, sys, errno
 import copy, hashlib, importlib.util, json, os, pathlib, tempfile, unittest
 spec = importlib.util.spec_from_file_location('deep', pathlib.Path(__file__).resolve().parents[2] / 'internal/scriptcatalog/disk-deep-report-v1.py')
 deep = importlib.util.module_from_spec(spec); spec.loader.exec_module(deep)
 POLICY = {'protect_paths': [], 'scan_budgets': {'max_items':500, 'max_entries':200000, 'max_seconds':600}}
+
+def setUpModule():
+    script = pathlib.Path(__file__).resolve().parents[2] / 'internal/scriptcatalog/disk-approved-quarantine-v1.py'
+    patterns = runpy.run_path(str(script))['BUILTIN']
+    base = pathlib.Path(tempfile.gettempdir())
+    for path in (base, base.resolve()):
+        if any(fnmatch.fnmatch(part.lower(), pattern.lower()) for part in path.parts for pattern in patterns):
+            raise SystemExit('TMPDIR is protected. Set TMPDIR to an unprotected directory.')
+
+@contextlib.contextmanager
+def fixture_directory(prefix='disk-fixture-'):
+    base = tempfile.gettempdir()
+    for _ in range(tempfile.TMP_MAX):
+        root = os.path.join(base, prefix + str(secrets.randbits(64)))
+        try:
+            os.mkdir(root, 0o700)
+        except FileExistsError:
+            continue
+        try:
+            yield root
+        finally:
+            shutil.rmtree(root)
+        return
+    raise FileExistsError('Could not create a unique fixture directory in TMPDIR.')
+
 class DeepTests(unittest.TestCase):
     def test_timestamp_canonical_exact_nanoseconds(self):
         self.assertEqual(deep.stamp(1000000000000000000), '2001-09-09T01:46:40Z')
         self.assertEqual(deep.stamp(1000000000120000000), '2001-09-09T01:46:40.12Z')
         self.assertEqual(deep.stamp(1000000000123456789), '2001-09-09T01:46:40.123456789Z')
     def test_categories_protection_identity_no_writes(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             files = ['app.bak', 'clawctl-agent-backup-old', '.cache/big', 'releases/old/binary', '.codex/sessions/old.json', 'model.gguf', 'first.tar.gz', 'second.tar.gz', 'secret.bak', 'rollback.old', 'repo/.git/config', 'repo/old.bak', '.codex/generated_images/private.old']
             for name in files:
                 p=pathlib.Path(root,name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture archive' * 100)
@@ -40,7 +66,7 @@ class DeepTests(unittest.TestCase):
             self.assertTrue(all(i['content_digest']=='sha256:'+hashlib.sha256(b'fixture archive'*100).hexdigest() for i in duplicates))
             self.assertEqual([i['allocated_bytes'] for i in report['items']],sorted([i['allocated_bytes'] for i in report['items']],reverse=True))
     def test_budgets_and_inaccessible(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             for n in range(10):pathlib.Path(root,str(n)+'.bak').write_bytes(b'x')
             report=deep.scan(POLICY,2,[root]);self.assertEqual(len(report['items']),2);self.assertTrue(report['truncated']);self.assertTrue(report['partial'])
             policy=copy.deepcopy(POLICY);policy['scan_budgets']['max_entries']=1
@@ -89,7 +115,7 @@ class DeepTests(unittest.TestCase):
             self.assertLess(processes[0].returncode,0)
             self.assertTrue(processes[0].stdout.closed)
     def test_root_noatime_eperm_skips_without_fallback(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             pathlib.Path(root,'old.bak').write_bytes(b'fixture')
             original=deep.os.open
             calls=[]
@@ -106,7 +132,7 @@ class DeepTests(unittest.TestCase):
             self.assertEqual(before,os.stat(root).st_atime_ns)
             self.assertEqual(sum(name=='.' for name,flags in calls),1)
     def test_protection_normalization_missing_and_alias_noatime(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             protected=pathlib.Path(root,'protected');protected.mkdir()
             (protected/'private.bak').write_bytes(b'fixture')
             (pathlib.Path(root)/'public.bak').write_bytes(b'fixture')
@@ -130,7 +156,7 @@ class DeepTests(unittest.TestCase):
             with mock.patch.object(deep.os,'statvfs',return_value=NoFlags()):deep.scan(policy,500,[root])
             self.assertEqual(alias_before,alias.lstat().st_atime_ns)
     def test_content_hash_noatime_failure_is_weak(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             path=pathlib.Path(root,'old.tar.gz');path.write_bytes(b'archive')
             original=deep.os.open
             def opened(name,flags,*args,**kwargs):
@@ -150,14 +176,14 @@ class DeepTests(unittest.TestCase):
         self.assertEqual(result['notices'].count('Process-holder inventory skipped: no O_NOATIME permission'),1)
         self.assertEqual(result['items'],[])
     def test_installer_leftovers_fixture(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             pathlib.Path(root,'clawctl-agent-bootstrap-old.tar.gz').write_bytes(b'fixture')
             report=deep.scan(POLICY,500,[root])
             self.assertEqual(report['items'][0]['category'],'installer-leftovers')
             self.assertEqual(report['items'][0]['suggested_action'],'investigate')
             self.assertIn('holder',report['items'][0]['exclusion_reason'])
     def test_orphan_process_fixture_start_owner_holder_count(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             boot=pathlib.Path(root,'sys/kernel/random/boot_id');boot.parent.mkdir(parents=True);boot.write_text('fixture-boot')
             proc=pathlib.Path(root,'100');(proc/'fd').mkdir(parents=True)
             fields=['S','999']+['0']*17+['123']
@@ -172,7 +198,7 @@ class DeepTests(unittest.TestCase):
             self.assertEqual(item['owner_uid'],os.geteuid())
             self.assertEqual(item['suggested_action'],'investigate')
     def test_time_budget_and_mount_boundary(self):
-        with tempfile.TemporaryDirectory() as root:
+        with fixture_directory() as root:
             pathlib.Path(root,'other-device.bak').write_bytes(b'fixture')
             original=deep.os.stat
             class OtherDevice:
@@ -186,4 +212,13 @@ class DeepTests(unittest.TestCase):
             policy=copy.deepcopy(POLICY);policy['scan_budgets']['max_seconds']=1
             with mock.patch.object(deep.time,'monotonic',side_effect=[0,2,2]):report=deep.scan(policy,500,[root])
             self.assertTrue(report['truncated']);self.assertTrue(report['partial'])
+
+class FixtureTests(unittest.TestCase):
+    def test_protected_random_name(self):
+        with mock.patch.object(tempfile, '_name_sequence', iter(['_agyw1lz'])):
+            with mock.patch.object(deep, 'scan', wraps=deep.scan) as scan:
+                DeepTests().test_installer_leftovers_fixture()
+        root, = scan.call_args.args[2]
+        self.assertRegex(pathlib.Path(root).name, r'^disk-fixture-[0-9]+$')
+
 if __name__=='__main__':unittest.main()

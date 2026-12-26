@@ -1,5 +1,6 @@
 """Closed adapter safety fixtures, using local stubs and no host cleanup."""
 import contextlib, importlib.util, io, json, os, pathlib, subprocess, tempfile, time, unittest
+import fnmatch, runpy, secrets, shutil
 from unittest.mock import patch
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -11,12 +12,36 @@ def module(name):
 
 POLICY = dict(schema_version=1, safe_tier=dict(user_tmp_min_days=10,var_tmp_min_days=14,cargo_min_days=30,docker_min_hours=168,npm_mode='verify-only',uv_mode='lock-aware-prune'), protect_paths=[], scan_budgets=dict(max_seconds=60,max_entries=200000,max_items=500))
 
+def setUpModule():
+    script = pathlib.Path(__file__).resolve().parents[2] / 'internal/scriptcatalog/disk-approved-quarantine-v1.py'
+    patterns = runpy.run_path(str(script))['BUILTIN']
+    base = pathlib.Path(tempfile.gettempdir())
+    for path in (base, base.resolve()):
+        if any(fnmatch.fnmatch(part.lower(), pattern.lower()) for part in path.parts for pattern in patterns):
+            raise SystemExit('TMPDIR is protected. Set TMPDIR to an unprotected directory.')
+
+@contextlib.contextmanager
+def fixture_directory(prefix='disk-fixture-'):
+    base = tempfile.gettempdir()
+    for _ in range(tempfile.TMP_MAX):
+        root = os.path.join(base, prefix + str(secrets.randbits(64)))
+        try:
+            os.mkdir(root, 0o700)
+        except FileExistsError:
+            continue
+        try:
+            yield root
+        finally:
+            shutil.rmtree(root)
+        return
+    raise FileExistsError('Could not create a unique fixture directory in TMPDIR.')
+
 class Safety(unittest.TestCase):
     def setUp(self):
         self.preview, self.clean = module('preview'), module('clean')
-        self.temp = tempfile.TemporaryDirectory(prefix='disk-fixture-')
-        self.addCleanup(self.temp.cleanup)
-        self.root = pathlib.Path(self.temp.name)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.root = pathlib.Path(stack.enter_context(fixture_directory()))
         # This sandbox has a repository marker at /tmp itself. The fixture
         # represents a standalone filesystem; retain repository checks inside it.
         lexists = os.path.lexists
@@ -416,5 +441,14 @@ class Safety(unittest.TestCase):
             self.assertTrue(all(x['note']=='root_helper_missing' for x in result['summary']['categories'].values()))
             self.assertEqual(result['operation']['ownership'],'local-timer')
             self.assertEqual(result['operation']['skip_code'],'root_helper_missing')
+
+class FixtureTests(unittest.TestCase):
+    def test_protected_random_name(self):
+        case = Safety()
+        self.addCleanup(case.doCleanups)
+        with patch.object(tempfile, '_name_sequence', iter(['_agyw1lz'])):
+            case.setUp()
+        case.test_preview_preserves_mtime_atime_and_contents()
+        self.assertRegex(case.root.name, r'^disk-fixture-[0-9]+$')
 
 if __name__=='__main__': unittest.main()
