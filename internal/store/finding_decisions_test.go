@@ -482,3 +482,72 @@ func TestFindingRangeMessages(t *testing.T) {
 		})
 	}
 }
+
+func TestFindingScope(t *testing.T) {
+	s, first, at := findingFixture(t)
+	second := mustEnroll(t, s, "sample-host-2", at.Add(-time.Hour))
+	twin := mustEnroll(t, s, "sample-host-2", at.Add(-time.Hour))
+	gone := mustEnroll(t, s, "sample-host-3", at.Add(-time.Hour))
+	findingTick(t, s, at)
+	findingTick(t, s, at.Add(5*time.Minute))
+	if err := s.RetireMachine(gone, at.Add(6*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	now := at.Add(7 * time.Minute)
+	s.nowFn = func() time.Time { return now }
+	shared := []string{second, twin}
+	if twin < second {
+		shared = []string{twin, second}
+	}
+	for _, c := range []struct {
+		value   string
+		want    []string
+		retired bool
+	}{
+		{first, []string{first}, false},
+		{"sample-host-1", []string{first}, false},
+		{"sample-host-2", shared, false},
+		{"sample-host-3", []string{gone}, true},
+		{gone, []string{gone}, true},
+		{"sample-host", nil, false},
+		{"", nil, false},
+	} {
+		got, err := s.FindingScope(c.value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, m := range got {
+			ids = append(ids, m.MachineID)
+			if m.Retired != c.retired || (m.DisplayName != c.value && m.MachineID != c.value) {
+				t.Errorf("scope %q: %+v", c.value, m)
+			}
+		}
+		if strings.Join(ids, ",") != strings.Join(c.want, ",") {
+			t.Errorf("scope %q: got %v, want %v", c.value, ids, c.want)
+		}
+		// The Attention read and the list filter select the same registrations.
+		items, totals, err := s.AttentionItems(now, c.value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, counts, _, err := s.ListFindings(now, FindingFilter{Machine: c.value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.value == "" {
+			if len(items) != 4 || len(listed) != 4 {
+				t.Errorf("unscoped: %d attention items, %d listed", len(items), len(listed))
+			}
+			continue
+		}
+		if len(items) != len(c.want) || len(listed) != len(c.want) || totals != counts.FindingCounts {
+			t.Errorf("scope %q: %d attention items %+v, %d listed %+v, want %d", c.value, len(items), totals, len(listed), counts.FindingCounts, len(c.want))
+		}
+		for _, item := range items {
+			if !strings.Contains(strings.Join(c.want, ","), item.MachineID) {
+				t.Errorf("scope %q returned %s", c.value, item.MachineID)
+			}
+		}
+	}
+}

@@ -21,6 +21,38 @@ func (f FindingFilter) inScope(i FindingItem) bool {
 		(f.Machine == "" || i.MachineID == f.Machine || i.DisplayName == f.Machine)
 }
 
+// FindingScopeMachine is one registration selected by a findings machine filter.
+type FindingScopeMachine struct {
+	MachineID   string `json:"machine_id"`
+	DisplayName string `json:"display_name"`
+	Retired     bool   `json:"retired"`
+}
+
+// FindingScope lists the registrations a findings machine filter selects: an
+// exact machine ID or an exact current display name, retired ones included. It
+// is the registry side of FindingFilter.inScope, so an empty result means the
+// value names no device, not that the device has no items.
+func (s *Store) FindingScope(machine string) ([]FindingScopeMachine, error) {
+	if machine == "" {
+		return nil, nil
+	}
+	rows, err := s.rdb.Query(`SELECT machine_id,display_name,retired_at IS NOT NULL FROM machine_registry
+ WHERE machine_id=? OR display_name=? ORDER BY machine_id`, machine, machine)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FindingScopeMachine
+	for rows.Next() {
+		var m FindingScopeMachine
+		if err := rows.Scan(&m.MachineID, &m.DisplayName, &m.Retired); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 type FindingCounts struct {
 	NeedsAction int `json:"needs-action"`
 	Quiet       int `json:"quiet"`
@@ -332,7 +364,7 @@ func (s *Store) AttentionItems(now time.Time, machine string) ([]FindingItem, Fi
 	items, _, _, err := s.listFindings(now, FindingFilter{}, func(rows []FindingItem) []FindingItem {
 		var active, quiet, done []FindingItem
 		for _, item := range rows {
-			if machine != "" && item.MachineID != machine {
+			if !(FindingFilter{Machine: machine}).inScope(item) {
 				continue
 			}
 			switch item.Status {
