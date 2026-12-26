@@ -164,7 +164,7 @@ func (f *demoFleet) dailyReport(now time.Time, window time.Duration) (operator.D
 	if err != nil {
 		return operator.DailyReportResult{}, err
 	}
-	quiet, decided, err := f.st.QuietDevices(now, ov.Machines)
+	quiet, decided, _, err := f.st.QuietDevices(now, ov.Machines)
 	if err != nil {
 		return operator.DailyReportResult{}, err
 	}

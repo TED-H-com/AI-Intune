@@ -675,3 +675,52 @@ func TestFindingDailyCauses(t *testing.T) {
 		t.Errorf("after hub outage: %+v", lines)
 	}
 }
+
+func TestQuietHeaderSurvivesFold(t *testing.T) {
+	in := base()
+	for i := range MaxLines {
+		in.Machines = append(in.Machines, Machine{DisplayName: fmt.Sprintf("sample-host-%d", i), State: state.Degraded, Reason: "low disk"})
+	}
+	if first, _, _ := strings.Cut(Render(in), "\n"); first != "5/5 reporting" {
+		t.Errorf("zero quiet devices: %s", first)
+	}
+	in.Expected++
+	in.Machines = append(in.Machines, Machine{DisplayName: "sample-quiet", State: state.Unreachable, Quiet: true})
+	got := Render(in)
+	if !strings.HasPrefix(got, "5/6 reporting · acknowledged or deferred 1\n") || !strings.HasSuffix(got, "+1 more in hub\n") || strings.Contains(got, "sample-quiet") {
+		t.Errorf("folded summary:\n%s", got)
+	}
+}
+
+func TestOpenFindingCauses(t *testing.T) {
+	for _, tc := range []struct{ evidence, words string }{
+		{"clearing", "absent now, clears after five minutes of absence"},
+		{"not-reporting", "open, the device is not reporting"},
+		{"not-evaluated", "open, not evaluated during the identity conflict"},
+	} {
+		t.Run(tc.evidence, func(t *testing.T) {
+			f := state.Finding{Kind: "disk", Code: "disk.space", Severity: 3, Message: "low disk"}
+			m := Machine{DisplayName: "sample-host-1", State: state.Degraded, PreviousState: state.Online, Changed: true, Findings: []state.Finding{f}, Decided: map[string]bool{f.Key(): true}}
+			check := func(want string) {
+				t.Helper()
+				in := base()
+				in.Machines = []Machine{m}
+				_, got, _ := strings.Cut(Render(in), "\n")
+				if got != want+"\n" {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			}
+			const prefix = "sample-host-1 online → degraded: "
+			const suffix = " (+1 acknowledged or deferred)"
+			const name = "Credential needs review · sample-cli"
+			m.OpenAbsent = []OpenFinding{{Name: name, Severity: 3, EvidenceState: tc.evidence}}
+			check(prefix + name + " — " + tc.words + suffix)
+			m.OpenAbsent = append([]OpenFinding{{Name: "Low disk space", Severity: 2, EvidenceState: "clearing"}}, m.OpenAbsent...)
+			check(prefix + name + " — " + tc.words + ", +1 more open" + suffix)
+			m.Findings = append(m.Findings, state.Finding{Code: "workload.artifact", Severity: 2, Message: "missing output"})
+			check(prefix + "missing output" + suffix)
+			m.Findings, m.Decided = nil, nil
+			check(prefix + name + " — " + tc.words + ", +1 more open")
+		})
+	}
+}

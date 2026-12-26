@@ -2162,3 +2162,45 @@ CREATE INDEX IF NOT EXISTS finding_decisions_history
   ON finding_decisions(machine_id, finding_key, decision_id DESC) WHERE ended_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS finding_decisions_ended
   ON finding_decisions(ended_at) WHERE ended_at IS NOT NULL;
+
+-- Later syncs, decision ends and operator renames must not change a closed
+-- item. Keep the sync job chosen at closure and the decision as it stood then
+-- for the lifetime of the item. The read shows the job's current state while
+-- the job row exists.
+CREATE TABLE IF NOT EXISTS finding_closures (
+  item_id INTEGER PRIMARY KEY REFERENCES finding_items(item_id) ON DELETE CASCADE,
+  job_id TEXT, job_state TEXT, created_at TEXT, finished_at TEXT,
+  decision_id INTEGER, decision TEXT, reason TEXT, actor TEXT, actor_name TEXT,
+  decided_at TEXT, until TEXT, severity_at_decision INTEGER, ended_at TEXT, end_reason TEXT
+);
+CREATE VIEW IF NOT EXISTS finding_closure_values AS
+ SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
+   d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,
+   CASE WHEN d.ended_at<=i.changed_at THEN d.ended_at
+        WHEN d.until<=i.changed_at THEN d.until
+        WHEN d.decision_id IS NOT NULL AND i.resolution='retired' THEN i.changed_at END,
+   CASE WHEN d.ended_at<=i.changed_at THEN d.end_reason
+        WHEN d.until<=i.changed_at THEN 'expired'
+        WHEN d.decision_id IS NOT NULL AND i.resolution='retired' THEN 'retired' END
+ FROM finding_items i
+ LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM jobs j2 JOIN desired_state ds ON ds.desired_id=j2.desired_id
+   WHERE j2.machine_id=i.machine_id AND ds.resource_kind='device' AND ds.resource_id='sync'
+   AND j2.created_at BETWEEN i.first_seen_at AND i.changed_at
+   ORDER BY j2.created_at DESC,j2.revision DESC,j2.job_id DESC LIMIT 1)
+ LEFT JOIN finding_decisions d ON d.decision_id=(SELECT decision_id FROM finding_decisions
+   WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND decided_at BETWEEN i.first_seen_at AND i.changed_at
+   ORDER BY decided_at DESC,decision_id DESC LIMIT 1)
+ LEFT JOIN hub_accounts a ON substr(d.actor,1,11)='local-user:' AND a.account_id=substr(d.actor,12)
+ WHERE i.resolved_at IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS finding_closure_update AFTER UPDATE OF resolved_at ON finding_items
+ WHEN OLD.resolved_at IS NULL AND NEW.resolved_at IS NOT NULL
+BEGIN
+ INSERT INTO finding_closures SELECT * FROM finding_closure_values WHERE item_id=NEW.item_id;
+END;
+CREATE TRIGGER IF NOT EXISTS finding_closure_insert AFTER INSERT ON finding_items
+ WHEN NEW.resolved_at IS NOT NULL
+BEGIN
+ INSERT INTO finding_closures SELECT * FROM finding_closure_values WHERE item_id=NEW.item_id;
+END;
+INSERT INTO finding_closures SELECT * FROM finding_closure_values
+ WHERE item_id NOT IN (SELECT item_id FROM finding_closures);

@@ -89,7 +89,13 @@ type HubEvent struct {
 	Detail string
 }
 
+type OpenFinding struct {
+	Name, EvidenceState string
+	Severity            int
+}
+
 type Machine struct {
+	OpenAbsent  []OpenFinding
 	Decided     map[string]bool
 	Quiet       bool
 	ID          string
@@ -213,6 +219,15 @@ func header(in Input) string {
 		if c[s] > 0 {
 			parts = append(parts, fmt.Sprintf("%s %d", labelOf(s), c[s]))
 		}
+	}
+	quiet := 0
+	for _, m := range in.Machines {
+		if m.Quiet {
+			quiet++
+		}
+	}
+	if quiet > 0 {
+		parts = append(parts, fmt.Sprintf("acknowledged or deferred %d", quiet))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -455,7 +470,7 @@ func restoreDrillLine(in Input) (line, bool) {
 // cause returns the part after the state. Keep the judge's reason intact
 // when no live finding has been acknowledged or deferred.
 func (m Machine) cause() (text string, allDecided bool) {
-	if len(m.Decided) == 0 {
+	if len(m.Decided) == 0 && len(m.OpenAbsent) == 0 {
 		return ": " + m.Reason, false
 	}
 	var strongest *state.Finding
@@ -468,10 +483,37 @@ func (m Machine) cause() (text string, allDecided bool) {
 			strongest = f
 		}
 	}
-	if strongest == nil {
+	if strongest != nil {
+		if len(m.Decided) == 0 {
+			return ": " + m.Reason, false
+		}
+		return ": " + strongest.Message + m.decisionSuffix(), false
+	}
+	if len(m.OpenAbsent) == 0 {
 		return fmt.Sprintf(" (%d acknowledged or deferred)", len(m.Decided)), true
 	}
-	return ": " + strongest.Message + m.decisionSuffix(), false
+	open := m.OpenAbsent[0]
+	for _, f := range m.OpenAbsent[1:] {
+		if f.Severity > open.Severity || f.Severity == open.Severity && f.Name < open.Name {
+			open = f
+		}
+	}
+	text = ": " + open.Name
+	switch open.EvidenceState {
+	case "clearing":
+		text += " — absent now, clears after five minutes of absence"
+	case "not-reporting":
+		text += " — open, the device is not reporting"
+	case "not-evaluated":
+		text += " — open, not evaluated during the identity conflict"
+	}
+	if n := len(m.OpenAbsent) - 1; n > 0 {
+		text += fmt.Sprintf(", +%d more open", n)
+	}
+	if len(m.Decided) > 0 {
+		text += m.decisionSuffix()
+	}
+	return text, true
 }
 
 func (m Machine) decisionSuffix() string {

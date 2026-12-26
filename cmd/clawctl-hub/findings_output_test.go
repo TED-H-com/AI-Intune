@@ -1,0 +1,176 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+)
+
+func findingsRunner(t *testing.T, f jobsFixture) func(...string) string {
+	t.Helper()
+	base, deps := reportCLIServer(t, f)
+	return func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if !slices.Contains(args, "--hub-url") {
+			args = append(args, "--hub-url", base)
+		}
+		if err := runFindingsCommandWithDeps(t.Context(), args, &out, io.Discard, deps); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+}
+
+func TestFindingsEmptyList(t *testing.T) {
+	f := findingsHub(t)
+	run := findingsRunner(t, f)
+	if got := run("list", "--machine", "sample-host-1", "--status", "quiet", "--code", "disk.space"); got != "No matching items. status=quiet machine=sample-host-1 code=disk.space\n" {
+		t.Errorf("filtered %q", got)
+	}
+	base, deps := reportCLIServer(t, f)
+	err := runFindingsCommandWithDeps(t.Context(), []string{"list", "--machine", "missing", "--hub-url", base}, io.Discard, io.Discard, deps)
+	if err == nil || err.Error() != "Device not found. Run clawctl-hub machines list." {
+		t.Errorf("unknown device: %v", err)
+	}
+	if _, err := f.store.DB().Exec("DELETE FROM finding_items"); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("list"); got != "The findings queue is empty.\n" {
+		t.Errorf("unfiltered %q", got)
+	}
+}
+
+func TestFindingsResolvedList(t *testing.T) {
+	f := findingsHub(t)
+	run := findingsRunner(t, f)
+	at := f.store.Now().Add(-time.Minute).UTC().Truncate(time.Second)
+	left := at.Add(30 * time.Second).Format(time.RFC3339)
+	start := at.Format(time.RFC3339)
+	for i, outcome := range []string{"cleared", "retired"} {
+		absent := start
+		if outcome == "retired" {
+			absent = left
+		}
+		if _, err := f.store.DB().Exec("UPDATE finding_items SET resolution=?,resolved_at=?,changed_at=? WHERE item_id=?", outcome, absent, left, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := run("list", "--status", "resolved")
+	var data struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(run("list", "--status", "resolved", "--json")), &data); err != nil || len(data.Items) != 2 {
+		t.Fatal("resolved JSON", err)
+	}
+	for _, item := range data.Items {
+		for _, k := range []string{"last_contact_at", "evidence_at", "device_state"} {
+			if _, ok := item[k]; ok {
+				t.Errorf("resolved JSON includes %s", k)
+			}
+		}
+	}
+	want := "ID  DEVICE         FINDING          OUTCOME  FIRST SEEN ABSENT     LEFT THE QUEUE\n" +
+		"2   " + data.Items[0]["display_name"].(string) + "  No check-in yet  retired  -                     " + left + "\n" +
+		"1   " + data.Items[1]["display_name"].(string) + "  No check-in yet  cleared  " + start + "  " + left + "\n"
+	if got != want {
+		t.Errorf("resolved rows %q, want %q", got, want)
+	}
+}
+
+func TestFindingsDecisionLines(t *testing.T) {
+	f := findingsHub(t)
+	run := findingsRunner(t, f)
+	if _, err := f.store.DB().Exec("UPDATE machine_registry SET display_name=? WHERE machine_id=(SELECT machine_id FROM finding_items WHERE item_id=1)", "sample-\u202ehost-1"); err != nil {
+		t.Fatal(err)
+	}
+	subject := "sample\u200b-cli"
+	if _, err := f.store.DB().Exec("UPDATE finding_items SET kind='credential',code='credential.health',subject=?,finding_key=? WHERE item_id=1", subject, "credential|credential.health|"+subject); err != nil {
+		t.Fatal(err)
+	}
+	preview := run("acknowledge", "--item", "1", "--until", "1h", "--reason", "inspection", "--preview")
+	line := "1  sample-host-1  Credential needs review · sample-cli\n"
+	if !strings.Contains(preview, "\n"+line+"To apply exactly this decision, run:\n") {
+		t.Error("preview missing English name and subject")
+	}
+	args := findingConfirmArgs(t, preview)
+	first := run(args...)
+	again := run(args...)
+	var receipt store.FindingReceipt
+	if err := json.Unmarshal([]byte(run(append(args, "--json")...)), &receipt); err != nil || receipt.AppliedAt == nil || !receipt.Replayed || receipt.Until == nil {
+		t.Fatal("replay receipt", err)
+	}
+	tail := "  acknowledge until " + receipt.Until.UTC().Format(time.RFC3339) + "  inspection\n" + line
+	if first != "Applied"+tail || again != "Decision already recorded at "+receipt.AppliedAt.UTC().Format(time.RFC3339)+tail {
+		t.Errorf("first %q, replay %q", first, again)
+	}
+}
+
+func TestFindingsListSteps(t *testing.T) {
+	at := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	for _, state := range []string{"not_started", "succeeded"} {
+		t.Run(state, func(t *testing.T) {
+			sync := &store.FindingSyncJob{State: state, CreatedAt: at, JobID: "sample-job"}
+			when := "Not started  2026-01-02T12:00:00Z"
+			if state == "succeeded" {
+				finish := at.Add(time.Minute)
+				sync.FinishedAt = &finish
+				when = "Succeeded  2026-01-02T12:01:00Z"
+			}
+			row := operator.FindingItem{FindingItem: store.FindingItem{ItemID: 1, MachineID: "sample-id", DisplayName: "sample-\u202ehost-1", Status: "needs-action", Severity: 2, Code: "workload.artifact", Subject: "worker\x1fout\u2066put\nfile", SyncJob: sync},
+				ActionKinds: []operator.MachineActionKind{operator.MachineActionDeviceSync, operator.MachineActionCollectDiagnostics, operator.MachineActionRetire, operator.MachineActionIdentityAccept, operator.MachineActionRevokeEnrollToken, operator.MachineActionConnect, operator.MachineActionOpenTerminal}}
+			var out bytes.Buffer
+			if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil {
+				t.Fatal(err)
+			}
+			want := "ID  DEVICE         STATUS        SEVERITY  CODE               UNTIL  LAST CONTACT  FINDING\n" +
+				"1   sample-host-1  needs-action  Warning   workload.artifact                       Workload output problem · worker / output file\n" +
+				"    Device sync: " + when + "  sample-job\n" +
+				"    Next: clawctl-hub job create --kind device-sync --machine sample-id --preview\n" +
+				"    Next: clawctl-hub job create --kind collect-diagnostics --machine sample-id --preview\n" +
+				"    Next: clawctl-hub machine lifecycle --machine sample-id --set retired --preview\n" +
+				"    Next: clawctl-hub machine identity --machine sample-id --preview\n" +
+				"    Next: clawctl-hub enroll-token revoke --preview sample-id\n" +
+				"    Next: /machines/sample-id?section=actions#action-connect\n" +
+				"    Next: /machines/sample-id?section=actions#action-terminal\n"
+			if out.String() != want {
+				t.Errorf("rows %q", out.String())
+			}
+			row.ActionKinds = nil
+			out.Reset()
+			if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil || out.String() != strings.Split(want, "    Next:")[0] {
+				t.Error("unexpected action or missing sync")
+			}
+		})
+	}
+}
+
+func TestFindingsContactJSON(t *testing.T) {
+	f := findingsHub(t)
+	at := f.store.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: at.Add(-time.Second)}, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at.Add(time.Second)}, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	run := findingsRunner(t, f)
+	var page struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(run("list", "--machine", f.machine.id, "--json")), &page); err != nil || len(page.Items) != 1 {
+		t.Fatal("open JSON", err)
+	}
+	item := page.Items[0]
+	if item["last_contact_at"] != at.Format(time.RFC3339) || item["device_state"] == nil || item["evidence_at"] != nil {
+		t.Error("missing check-in receipt or unexpected observation time")
+	}
+}

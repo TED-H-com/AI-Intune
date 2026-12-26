@@ -1205,13 +1205,17 @@ canonical policy digests and inherits Hub defaults.
 
 `GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
 
+`machine` 依裝置 ID 或目前的顯示名稱完全比對，包含已退役的裝置和所有同名裝置。找不到符合的登錄時，回傳 HTTP 404 `MACHINE_NOT_FOUND`。裝置存在但沒有符合的項目時，回傳 HTTP 200 和空清單。
+
+未結案項目在狀態已知時提供 `device_state`。Hub 收到裝置報到後，`last_contact_at` 記錄最近一次收到報到的時間。已結案項目省略這兩個欄位，`display_name` 仍顯示目前的登錄名稱。`last_decision` 和 `sync_job` 是 `first_seen_at` 到 `changed_at`（含起訖時間）之間的最後一筆決定與最近一次裝置同步。決定保留結案時的內容；同步工作單顯示目前狀態，所以結案後才跑完的同步會顯示它的結果。
+
 未結案項目的 `evidence_state` 表示裝置最新的狀態。已排除的項目或總覽中沒有該裝置時，省略此欄位。
 
 | 狀態 | 意義 |
 | --- | --- |
 | `current` | 最新證據仍顯示這個問題。 |
 | `clearing` | 問題已不存在。在 Hub 確認持續五分鐘不存在之前，仍留在原清單並列入計數。 |
-| `not-reporting` | 裝置失聯或從未回報。若有回報，`evidence_at` 是最近一次回報時間。 |
+| `not-reporting` | 裝置失聯或從未回報。若曾報到，`last_contact_at` 是 Hub 最近一次收到報到的時間。 |
 | `not-evaluated` | 裝置有身分衝突，暫停評估。 |
 
 等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。在首次確認問題已不存在之前（包括 Hub 重新啟動後），省略這兩個欄位。`action_kinds` 只列出這台裝置上目前可用的相關操作，等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。

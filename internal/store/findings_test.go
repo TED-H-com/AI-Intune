@@ -220,7 +220,7 @@ func TestFindingQuietLive(t *testing.T) {
 			decideFinding(t, s, r, "disk")
 			check := func(want bool, live ...state.Finding) {
 				t.Helper()
-				q, _, err := s.QuietDevices(s.Now(), []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
+				q, _, _, err := s.QuietDevices(s.Now(), []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
 				if err != nil || (want && !q[id].Equal(*r.Until)) || (!want && len(q) != 0) {
 					t.Fatalf("quiet=%v want %v err=%v", len(q), want, err)
 				}
@@ -265,7 +265,7 @@ func TestFindingLiveDecisions(t *testing.T) {
 	decideFinding(t, s, r, "disk")
 	check := func(at time.Time, fold, covered bool, live ...state.Finding) {
 		t.Helper()
-		quiet, decided, err := s.QuietDevices(at, []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
+		quiet, decided, _, err := s.QuietDevices(at, []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
 		if err != nil || (len(quiet) == 1) != fold || decided[id][disk.Key()] != covered {
 			t.Errorf("quiet=%v decided=%v want fold %t covered %t: %v", quiet, decided, fold, covered, err)
 		}
@@ -515,5 +515,38 @@ func TestFindingReadWithoutTrackerLock(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("attention waited for the tracker")
+	}
+}
+
+func TestFindingUndecidedAbsence(t *testing.T) {
+	for _, tc := range []struct {
+		device   state.State
+		evidence string
+	}{
+		{state.Degraded, "clearing"}, {state.Unreachable, "not-reporting"}, {state.IdentityConflict, "not-evaluated"}, {state.Online, ""},
+	} {
+		t.Run(string(tc.device), func(t *testing.T) {
+			s, id, r := decisionFixture(t)
+			present := state.Finding{Kind: "reachability", Code: "reachability.never-reported", Severity: 3}
+			decideFinding(t, s, r, "first")
+			if tc.evidence != "" {
+				findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?,'credential|credential.health|sample-cli','credential','credential.health','sample-cli',?,2,?)`, id, fmtTime(s.Now()), fmtTime(s.Now()))
+			}
+			quiet, decided, absent, err := s.QuietDevices(s.Now(), []MachineRow{{Machine: Machine{MachineID: id}, State: tc.device, Findings: []state.Finding{present}}})
+			if err != nil || !decided[id][present.Key()] || (len(quiet) == 1) != (tc.evidence == "") {
+				t.Errorf("quiet %v decided %v: %v", quiet, decided, err)
+			}
+			if tc.evidence == "" {
+				if len(absent) != 0 {
+					t.Errorf("unexpected open items %v", absent)
+				}
+				return
+			}
+			want := AbsentFinding{Code: "credential.health", Subject: "sample-cli", Severity: 2, EvidenceState: tc.evidence}
+			if len(absent[id]) != 1 || absent[id][0] != want {
+				t.Errorf("got %v, want %+v", absent[id], want)
+			}
+		})
 	}
 }

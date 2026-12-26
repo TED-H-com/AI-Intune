@@ -107,14 +107,14 @@ type FindingItem struct {
 	Subject       string           `json:"subject"`
 	Severity      int              `json:"severity"`
 	Status        string           `json:"status"`
-	DeviceState   state.State      `json:"device_state"`
+	DeviceState   state.State      `json:"device_state,omitempty"`
 	Message       string           `json:"message,omitempty"`
 	FirstSeenAt   time.Time        `json:"first_seen_at"`
 	ChangedAt     time.Time        `json:"changed_at"`
 	EvidenceState string           `json:"evidence_state,omitempty"`
 	AbsentSince   *time.Time       `json:"absent_since,omitempty"`
 	ClearsAfter   *time.Time       `json:"clears_after,omitempty"`
-	EvidenceAt    *time.Time       `json:"evidence_at,omitempty"`
+	LastContactAt *time.Time       `json:"last_contact_at,omitempty"`
 	Decision      *FindingDecision `json:"decision,omitempty"`
 	LastDecision  *FindingDecision `json:"last_decision,omitempty"`
 	ResolvedAt    *time.Time       `json:"resolved_at,omitempty"`
@@ -122,32 +122,42 @@ type FindingItem struct {
 	SyncJob       *FindingSyncJob  `json:"sync_job,omitempty"`
 }
 
-// QuietDevices returns the earliest deadline for fully quiet devices and the
-// live keys covered by active decisions, including partial coverage. A decision
-// can outlast its open item and cover a recurrence during the opening delay.
-func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]time.Time, map[string]map[string]bool, error) {
-	rows, err := s.rdb.Query(`SELECT i.machine_id,i.finding_key,i.severity,COALESCE(d.until,''),COALESCE(d.severity_at_decision,0)
+type AbsentFinding struct {
+	Code, Subject, EvidenceState string
+	Severity                     int
+}
+
+// QuietDevices returns fully quiet deadlines, live keys covered by decisions,
+// and undecided open items missing from the current findings. A decision can
+// cover a recurrence during the opening delay.
+func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]time.Time, map[string]map[string]bool, map[string][]AbsentFinding, error) {
+	rows, err := s.rdb.Query(`SELECT i.machine_id,i.finding_key,i.code,i.subject,i.severity,COALESCE(d.until,''),COALESCE(d.severity_at_decision,0)
  FROM finding_items i JOIN machine_registry m USING(machine_id)
  LEFT JOIN finding_decisions d ON d.machine_id=i.machine_id AND d.finding_key=i.finding_key AND d.ended_at IS NULL
  WHERE i.resolved_at IS NULL AND m.retired_at IS NULL
  UNION ALL
- SELECT d.machine_id,d.finding_key,NULL,d.until,d.severity_at_decision
+ SELECT d.machine_id,d.finding_key,'','',NULL,d.until,d.severity_at_decision
  FROM finding_decisions d JOIN machine_registry m USING(machine_id)
  WHERE d.ended_at IS NULL AND m.retired_at IS NULL AND NOT EXISTS (
  SELECT 1 FROM finding_items i WHERE i.machine_id=d.machine_id AND i.finding_key=d.finding_key AND i.resolved_at IS NULL)`)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer rows.Close()
+	states := make(map[string]state.State, len(machines))
+	for _, m := range machines {
+		states[m.MachineID] = m.State
+	}
 	live := currentFindings(machines)
+	absent := map[string][]AbsentFinding{}
 	quiet := map[string]time.Time{}
 	decided := map[string]map[string]bool{}
 	for rows.Next() {
-		var machine, key, raw string
+		var machine, key, code, subject, raw string
 		var severity sql.NullInt64
 		var atDecision int
-		if err := rows.Scan(&machine, &key, &severity, &raw, &atDecision); err != nil {
-			return nil, nil, err
+		if err := rows.Scan(&machine, &key, &code, &subject, &severity, &raw, &atDecision); err != nil {
+			return nil, nil, nil, err
 		}
 		k := findingIdentity{machine, key}
 		finding, present := live[k]
@@ -163,6 +173,11 @@ func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]t
 		if !severity.Valid {
 			continue
 		}
+		if !present && until.IsZero() {
+			absent[machine] = append(absent[machine], AbsentFinding{
+				Code: code, Subject: subject, Severity: int(severity.Int64), EvidenceState: absentEvidence(code, states[machine]),
+			})
+		}
 		delete(live, k)
 		if prior, ok := quiet[machine]; !ok || until.Before(prior) {
 			quiet[machine] = until
@@ -177,7 +192,7 @@ func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]t
 			delete(quiet, id)
 		}
 	}
-	return quiet, decided, rows.Err()
+	return quiet, decided, absent, rows.Err()
 }
 
 // ListFindings counts the fleet and the machine/code scope before filtering
@@ -262,11 +277,11 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 		}
 		item.FirstSeenAt, item.ChangedAt, item.ResolvedAt = parseTime(first), parseTime(changed), parseTimePtr(resolved)
 		m, known := machines[item.MachineID]
-		item.DeviceState = m.State
-		if retired {
-			item.DeviceState = "Retired"
-		}
 		if !resolved.Valid && known {
+			item.DeviceState = m.State
+			if at := m.Facts.LastCheckinReceived; !at.IsZero() {
+				item.LastContactAt = &at
+			}
 			if f, present := live[findingIdentity{item.MachineID, key}]; present {
 				item.Message = f.Message
 				item.EvidenceState = "current"
@@ -279,13 +294,6 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 					}
 				}
 			}
-		}
-		evidence := m.Facts.LastCheckinReceived
-		if m.Facts.LastObservation.After(evidence) {
-			evidence = m.Facts.LastObservation
-		}
-		if !evidence.IsZero() {
-			item.EvidenceAt = &evidence
 		}
 		items = append(items, item)
 	}
@@ -303,7 +311,9 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 	return items, counts, more, tx.Commit()
 }
 
-// Only look up job and decision history for the returned page.
+// Only look up job and decision history for the returned page. A resolved
+// item keeps the job and decision recorded at closure; the job's state is the
+// job's own, so a sync that ends after closure shows how it ended.
 func findingHistory(tx *sql.Tx, items []FindingItem) error {
 	args := make([]any, len(items))
 	byID := map[int64]*FindingItem{}
@@ -311,39 +321,34 @@ func findingHistory(tx *sql.Tx, items []FindingItem) error {
 		args[i] = items[i].ItemID
 		byID[items[i].ItemID] = &items[i]
 	}
-	rows, err := tx.Query(`SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
- d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,d.ended_at,d.end_reason,
- CASE WHEN m.retired_at IS NOT NULL THEN (SELECT MAX(received_at) FROM machine_checkins WHERE machine_id=i.machine_id) END,
- CASE WHEN m.retired_at IS NOT NULL THEN (SELECT MAX(received_at) FROM observed_state WHERE machine_id=i.machine_id) END
- FROM finding_items i JOIN machine_registry m USING(machine_id)
+	rows, err := tx.Query(`WITH page AS (SELECT item_id FROM finding_items WHERE item_id IN (?`+strings.Repeat(",?", len(items)-1)+`))
+ SELECT c.item_id,c.job_id,COALESCE(j.state,c.job_state),c.created_at,COALESCE(j.terminal_at,c.finished_at),
+ c.decision_id,c.decision,c.reason,c.actor,c.actor_name,c.decided_at,c.until,c.severity_at_decision,c.ended_at,c.end_reason
+ FROM finding_closures c LEFT JOIN jobs j ON j.job_id=c.job_id WHERE c.item_id IN page
+ UNION ALL
+ SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
+ d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,d.ended_at,d.end_reason
+ FROM finding_items i
  LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM jobs j2 JOIN desired_state ds ON ds.desired_id=j2.desired_id
  WHERE j2.machine_id=i.machine_id AND ds.resource_kind='device' AND ds.resource_id='sync'
  AND j2.created_at>=i.first_seen_at ORDER BY j2.created_at DESC,j2.revision DESC,j2.job_id DESC LIMIT 1)
  LEFT JOIN finding_decisions d ON d.decision_id=(SELECT decision_id FROM finding_decisions
- WHERE machine_id=i.machine_id AND finding_key=i.finding_key
- AND decided_at>=i.first_seen_at
- AND ((i.resolved_at IS NULL AND ended_at IS NOT NULL) OR decided_at<=i.resolved_at)
+ WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND decided_at>=i.first_seen_at AND ended_at IS NOT NULL
  ORDER BY decided_at DESC,decision_id DESC LIMIT 1)
- `+findingActorJoin+` WHERE i.item_id IN (?`+strings.Repeat(",?", len(items)-1)+")", args...)
+ `+findingActorJoin+` WHERE i.resolved_at IS NULL AND i.item_id IN page`, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var job, status, created, finished, decision, reason, actor, actorName, decided, until, ended, endReason, checkin, obs sql.NullString
+		var job, status, created, finished, decision, reason, actor, actorName, decided, until, ended, endReason sql.NullString
 		var decisionID, severity sql.NullInt64
 		if err := rows.Scan(&id, &job, &status, &created, &finished, &decisionID, &decision, &reason, &actor, &actorName,
-			&decided, &until, &severity, &ended, &endReason, &checkin, &obs); err != nil {
+			&decided, &until, &severity, &ended, &endReason); err != nil {
 			return err
 		}
 		item := byID[id]
-		if item.DeviceState == "Retired" {
-			item.EvidenceAt = parseTimePtr(checkin)
-			if item.EvidenceAt == nil || parseTimeNull(obs).After(*item.EvidenceAt) {
-				item.EvidenceAt = parseTimePtr(obs)
-			}
-		}
 		if job.Valid {
 			item.SyncJob = &FindingSyncJob{JobID: job.String, State: status.String, CreatedAt: parseTimeNull(created), FinishedAt: parseTimePtr(finished)}
 		}

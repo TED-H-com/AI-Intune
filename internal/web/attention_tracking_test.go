@@ -181,7 +181,7 @@ func TestAttentionTrackingText(t *testing.T) {
 		return attentionRow{FindingItem: store.FindingItem{ItemID: id, MachineID: fmt.Sprint(id), DisplayName: fmt.Sprintf("sample-host-%d", id), Severity: 2, FirstSeenAt: at, ChangedAt: at, EvidenceState: evidence}, Group: true, What: verbatimText("sample output")}
 	}
 	finished := row(1, "clearing")
-	finished.EvidenceAt = &at
+	finished.LastContactAt = &at
 	finished.AbsentSince, finished.ClearsAfter = &at, &after
 	finished.SyncJob = &store.FindingSyncJob{JobID: "sample-job-1", State: "succeeded", CreatedAt: at, FinishedAt: &after}
 	finished.Job = jobStateText("succeeded")
@@ -191,7 +191,7 @@ func TestAttentionTrackingText(t *testing.T) {
 	pending.Job = jobStateText("running")
 	absent := row(3, "clearing")
 	blind := row(4, "not-reporting")
-	blind.EvidenceAt = &at
+	blind.LastContactAt = &at
 	conflict := row(5, "not-evaluated")
 	for _, r := range []*attentionRow{&absent, &blind, &conflict} {
 		r.Decision = &store.FindingDecision{Decision: "deferred", DecidedAt: at, Until: after}
@@ -208,9 +208,9 @@ func TestAttentionTrackingText(t *testing.T) {
 		lang, done, running, none, report, noReport string
 		sentences                                   []string
 	}{
-		{"en", "Succeeded", "Running", "None", "Last report: " + first, "No report received", []string{
+		{"en", "Succeeded", "Running", "None", "(received by the Hub " + at.Local().Format("2006-01-02 15:04:05") + ")", "Last check-in received · never", []string{
 			"Absent since " + first + ". Clears after " + last + " if it stays absent.", "The device is not reporting.", "Absent now. Clears after five minutes of absence.", "The device is not reporting. Last report: " + first + ".", "Not evaluated while the device has an identity conflict.", "Cleared at " + last + ". Absent since " + first + ".", "Cleared. Absent since " + first + ".", "Device retired at " + first + "."}},
-		{"zh-TW", "成功", "執行中", "無", "最近一次回報：" + first, "沒有收到回報", []string{
+		{"zh-TW", "成功", "執行中", "無", "（Hub 收到於 " + at.Local().Format("2006-01-02 15:04:05") + "）", "最後一次收到 · 從未", []string{
 			"自 " + first + " 起已不存在。若持續不存在，會在 " + last + " 之後清除。", "裝置沒有回報。", "目前已不存在。持續五分鐘不存在就會清除。", "裝置沒有回報。最近一次回報：" + first + "。", "裝置有身分衝突，期間不評估這個問題。", "已於 " + last + " 清除。自 " + first + " 起不存在。", "已清除。自 " + first + " 起不存在。", "裝置已於 " + first + " 退役。"}},
 	} {
 		w := httptest.NewRecorder()
@@ -268,6 +268,62 @@ func TestAttentionSentenceSubjects(t *testing.T) {
 		got, err := attentionFinding(store.FindingItem{Message: tc.msg, Subject: tc.subject, Code: "workload.artifact"}).render(navigationLocaleEnglish)
 		if err != nil || got != tc.want {
 			t.Errorf("got %q want %q: %v", got, tc.want, err)
+		}
+	}
+}
+
+func TestAttentionCheckinMatchesDevice(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC().Truncate(time.Second)
+	at := now.Add(-10*time.Minute - 30*time.Second)
+	id := enroll(t, st, "sample-host-1", at.Add(-time.Hour))
+	if err := st.RecordCheckin(id, checkin(at.Add(-time.Second)), at); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordObservation(id, batch(now), now); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []time.Time{now.Add(-5 * time.Minute), now} {
+		if err := st.ReconcileFleet(when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	for _, lang := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		label := mustText(t, lang, "machine.checkin.last_received")
+		relative := mustTextOf(t, relativeTime(at), lang)
+		stamp := mustText(t, lang, "machine.checkin.received_at", at.Local().Format("2006-01-02 15:04:05"))
+		for _, path := range []string{"/machines/" + id, "/attention"} {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Accept-Language", string(lang))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, operatorauth.WithPrincipal(r, diskWebPrincipal(true, true, "sample-admin")))
+			_, after, ok := strings.Cut(w.Body.String(), label)
+			row, _, _ := strings.Cut(after, "</tr>")
+			if w.Code != 200 || !ok || !strings.Contains(row, relative) || !strings.Contains(row, stamp) {
+				t.Errorf("%s %s missing %s %s %s (status %d)", lang, path, label, relative, stamp, w.Code)
+			}
+		}
+	}
+}
+
+func TestFindingNameEnglish(t *testing.T) {
+	const message = "worker.service should produce /var/lib/output, but that file does not exist — Check output"
+	codes := []string{
+		"identity.conflict", "reachability.never-reported", "reachability.unreachable",
+		"agent.restart-loop", "machine.reboot-loop", "agent.observation-stale", operator.DiskSpaceFinding,
+		"workload.openclaw", "workload.task-signal", "workload.artifact", "workload.events", "credential.health", "memory.oom",
+	}
+	for _, code := range codes {
+		for _, subject := range []string{"", "worker.service\x1f/var/lib/output"} {
+			for _, msg := range []string{"", message} {
+				item := store.FindingItem{Code: code, Subject: subject, Message: msg}
+				want := mustTextOf(t, attentionFinding(item), navigationLocaleEnglish)
+				if got := FindingNameEnglish(item); got != want {
+					t.Errorf("%s: got %q, want %q", code, got, want)
+				}
+			}
 		}
 	}
 }

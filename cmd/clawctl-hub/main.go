@@ -1317,7 +1317,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	quiet, decided, err := h.store.QuietDevices(now, ov.Machines)
+	quiet, decided, absent, err := h.store.QuietDevices(now, ov.Machines)
 	if err != nil {
 		return "", err
 	}
@@ -1364,6 +1364,12 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 			State:         m.State,
 			Reason:        m.Reason,
 			Findings:      m.Findings,
+		}
+		for _, item := range absent[m.MachineID] {
+			name := web.FindingNameEnglish(store.FindingItem{Code: item.Code, Subject: item.Subject})
+			rm.OpenAbsent = append(rm.OpenAbsent, report.OpenFinding{
+				Name: findingText(name), Severity: item.Severity, EvidenceState: item.EvidenceState,
+			})
 		}
 		if m.StateSince != nil {
 			rm.StateSince = *m.StateSince

@@ -1261,11 +1261,15 @@ On `/attention?machine=…`, use an exact device ID or display name. A shared na
 
 `GET /v1/operator/findings` and `clawctl-hub findings list --json` return the same items. An open item’s `evidence_state` describes the latest device overview. The field is omitted for resolved items and when the overview lacks the device.
 
+The `machine` filter selects an exact ID or all registrations with the exact current display name, including retired devices. No matching registration returns HTTP 404 `MACHINE_NOT_FOUND`. A matching registration with no matching items returns HTTP 200 with an empty list.
+
+Open items include `device_state` when known. `last_contact_at` records when the Hub last received a check-in and is omitted until one arrives. Resolved items omit both fields. Their `display_name` follows the registration’s current name. Their `last_decision` and `sync_job` are the last decision made and the latest device sync requested from `first_seen_at` through `changed_at`, inclusive. The decision is shown as it stood at closure. The sync job shows its current state, so a sync that finished after the item closed shows how it ended.
+
 | State | Meaning |
 | --- | --- |
 | `current` | The latest evidence includes the finding. |
 | `clearing` | The finding is absent. It stays in its queue and counts until the Hub confirms five minutes of continuous absence. |
-| `not-reporting` | The device is unreachable or has never reported. `evidence_at` gives the last report time when known. |
+| `not-reporting` | The device is unreachable or has never reported. `last_contact_at` gives the last check-in receipt time when known. |
 | `not-evaluated` | An identity conflict pauses evaluation. |
 
 For a clearing item, `absent_since` records the first observed absence and `clears_after` is five minutes later. The Hub checks every 30 seconds. Both fields are omitted until the Hub observes absence, including after a restart. `action_kinds` lists relevant actions currently available to this operator on the device. Only `device_sync` can appear while clearing. Resolved items return `[]`. The latest `sync_job` since opening includes `created_at` and, once finished, `finished_at`.

@@ -106,8 +106,15 @@ func TestFindingsCLIDuration(t *testing.T) {
 		if i == 0 {
 			first = out.String()
 		}
-		if first != out.String() || !strings.Contains(first, "Applied  acknowledge until "+deadline) {
-			t.Fatal("confirm changed the deadline or response")
+		if !strings.Contains(first, "Applied  acknowledge until "+deadline) {
+			t.Fatal("confirm changed the deadline")
+		}
+		if i == 1 {
+			_, rest, ok := strings.Cut(out.String(), "Decision already recorded at ")
+			stamp, tail, _ := strings.Cut(rest, "  ")
+			if _, err := time.Parse(time.RFC3339, stamp); err != nil || !ok || first != "Applied  "+tail {
+				t.Fatal("replay changed the decision or omitted its original time")
+			}
 		}
 	}
 	var until, why string
@@ -260,7 +267,7 @@ func TestFindingsCLIListAndHelp(t *testing.T) {
 	if err := runFindingsCommandWithDeps(t.Context(), []string{"list", "--hub-url", base}, &out, io.Discard, deps); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "ID DEVICE STATUS SEVERITY CODE UNTIL EVIDENCE FINDING") || strings.Contains(out.String(), "quiet") || !strings.Contains(out.String(), "needs-action") {
+	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "ID DEVICE STATUS SEVERITY CODE UNTIL LAST CONTACT FINDING") || strings.Contains(out.String(), "quiet") || !strings.Contains(out.String(), "needs-action") {
 		t.Error("list heading or status")
 	}
 	for _, line := range strings.Split(out.String(), "\n") {
@@ -291,22 +298,26 @@ func TestFindingsCLIListAndHelp(t *testing.T) {
 	}
 	evidence := stamp.In(time.FixedZone("offset", 3600))
 	out.Reset()
-	if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{{FindingItem: store.FindingItem{ItemID: 1, Status: "resolved", Severity: 3, EvidenceAt: &evidence, LastDecision: &store.FindingDecision{Reason: "previous"}}}}}); err != nil || !strings.Contains(out.String(), "Critical") || !strings.Contains(out.String(), stamp.Format(time.RFC3339)) || strings.Contains(out.String(), "previous") {
-		t.Error("resolved row severity, evidence or history")
+	rows := []operator.FindingItem{
+		{FindingItem: store.FindingItem{ItemID: 2, Status: "quiet", LastContactAt: &evidence}},
+		{FindingItem: store.FindingItem{ItemID: 1, Status: "resolved", Severity: 3, LastDecision: &store.FindingDecision{Reason: "previous"}}},
+	}
+	if err := printFindings(&out, operator.FindingPage{Items: rows}, operator.FindingQuery{}); err != nil || !strings.Contains(out.String(), "Critical") || !strings.Contains(out.String(), stamp.Format(time.RFC3339)) || strings.Contains(out.String(), "previous") {
+		t.Error("resolved row severity, open contact or history")
 	}
 }
 
 func TestFindingsCLITracking(t *testing.T) {
 	for _, tc := range []struct{ message, subject, state, want string }{
-		{"Missing output", "worker", "current", "Missing output"},
-		{"", "worker\x1fout", "clearing", "worker / out (clearing)"},
-		{"", "", "not-reporting", "workload.artifact (device not reporting)"},
-		{"", "out", "not-evaluated", "out (not evaluated)"},
-		{"", "out", "", "out"},
+		{"Missing output", "worker", "current", "Missing output · worker"},
+		{"", "worker\x1fout", "clearing", "Workload output problem · worker / out (clearing)"},
+		{"", "", "not-reporting", "Workload output problem (device not reporting)"},
+		{"", "out", "not-evaluated", "Workload output problem · out (not evaluated)"},
+		{"", "out", "", "Workload output problem · out"},
 	} {
 		var out bytes.Buffer
 		row := operator.FindingItem{FindingItem: store.FindingItem{Status: "needs-action", Code: "workload.artifact", Message: tc.message, Subject: tc.subject, EvidenceState: tc.state}}
-		if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}); err != nil {
+		if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.HasSuffix(out.String(), "  "+tc.want+"\n") {

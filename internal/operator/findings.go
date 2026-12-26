@@ -124,6 +124,15 @@ func (s *Service) Findings(q FindingQuery, ctx FindingActionContext) (FindingPag
 	if err != nil {
 		return FindingPage{}, err
 	}
+	if filter.Machine != "" {
+		scope, err := s.store.FindingScope(filter.Machine)
+		if err != nil {
+			return FindingPage{}, err
+		}
+		if len(scope) == 0 {
+			return FindingPage{}, &store.OperatorRequestError{Code: store.OperatorCodeMachineNotFound, Detail: "Device not found."}
+		}
+	}
 	items, counts, more, err := s.store.ListFindings(ctx.Now, filter)
 	if err != nil {
 		return FindingPage{}, err

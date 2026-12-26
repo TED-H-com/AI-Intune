@@ -89,7 +89,7 @@ func TestFindingDecisionLifecycle(t *testing.T) {
 	findingCount(t, s, 1, "operator_idempotency")
 	findingCount(t, s, 1, "audit_log")
 	findingCount(t, s, 1, "finding_decisions")
-	quiet, _, err := s.QuietDevices(s.Now(), nil)
+	quiet, _, _, err := s.QuietDevices(s.Now(), nil)
 	if err != nil || !quiet[id].Equal(*r.Until) {
 		t.Fatalf("quiet: %v %v", quiet, err)
 	}
@@ -107,7 +107,7 @@ func TestFindingDecisionLifecycle(t *testing.T) {
 		findingCount(t, s, 1, `audit_log WHERE action=? AND machine_id=? AND subject='reachability.never-reported' AND reason IS NOT NULL AND idempotency_key IS NOT NULL AND length(request_digest)=71 AND instr(detail,?)>0`, action, id, fmtTime(*r.Until))
 	}
 	decideFinding(t, s, r, "later")
-	quiet, _, err = s.QuietDevices(*r.Until, nil)
+	quiet, _, _, err = s.QuietDevices(*r.Until, nil)
 	if err != nil || len(quiet) != 0 {
 		t.Fatalf("expired device: %v %v", quiet, err)
 	}
@@ -153,12 +153,12 @@ func TestFindingAtomicAndStale(t *testing.T) {
 	sooner := s.Now().Add(2 * time.Hour)
 	r.Until = &sooner
 	decideFinding(t, s, r, "sooner")
-	quiet, _, err := s.QuietDevices(s.Now(), nil)
+	quiet, _, _, err := s.QuietDevices(s.Now(), nil)
 	if err != nil || !quiet[id].Equal(sooner) {
 		t.Fatalf("earliest deadline: %v %v", quiet, err)
 	}
 	findingExec(t, s, "UPDATE finding_items SET severity=4 WHERE item_id=2")
-	if quiet, _, err = s.QuietDevices(s.Now(), nil); err != nil || len(quiet) > 0 {
+	if quiet, _, _, err = s.QuietDevices(s.Now(), nil); err != nil || len(quiet) > 0 {
 		t.Fatalf("one worsened: %v %v", quiet, err)
 	}
 	items, counts, _, err := s.ListFindings(s.Now(), FindingFilter{Limit: 10})
@@ -184,7 +184,7 @@ func TestFindingReturnAndEvidence(t *testing.T) {
 	decideFinding(t, s, FindingRequest{Decision: "deferred", Until: &until, ItemIDs: []int64{1}, Reason: "review"}, "disk")
 	tick(6, 50)
 	tick(11, 50)
-	if quiet, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
+	if quiet, _, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
 		t.Fatalf("no open items: %v %v", quiet, err)
 	}
 	for i, kind := range []string{"sync", "sync", "other"} {
@@ -196,7 +196,7 @@ func TestFindingReturnAndEvidence(t *testing.T) {
 	tick(12, 10)
 	tick(17, 10)
 	items, c, _, err := s.ListFindings(s.Now(), FindingFilter{Limit: 10})
-	if err != nil || c.Resolved != 1 || c.Quiet != 1 || len(items) != 2 || items[0].Decision == nil || items[1].Message != "" || items[0].SyncJob == nil || items[0].SyncJob.JobID != "current" || items[0].Message == "" || items[0].EvidenceAt == nil || !items[0].EvidenceAt.Equal(s.Now()) {
+	if err != nil || c.Resolved != 1 || c.Quiet != 1 || len(items) != 2 || items[0].Decision == nil || items[1].Message != "" || items[0].SyncJob == nil || items[0].SyncJob.JobID != "current" || items[0].Message == "" || items[0].LastContactAt == nil || !items[0].LastContactAt.Equal(s.Now()) {
 		t.Fatalf("returned: %+v %+v %v", items, c, err)
 	}
 	if items[0].SyncJob.FinishedAt != nil {
@@ -239,7 +239,7 @@ func TestFindingBatchLimitAndAuditKey(t *testing.T) {
 	findingCount(t, s, AttentionLimit, "finding_decisions WHERE ended_at IS NULL")
 	findingCount(t, s, AttentionLimit, "audit_log WHERE action='finding-acknowledge'")
 	findingCount(t, s, 1, "audit_log WHERE subject=?", "workload.artifact / "+strings.ReplaceAll(subject, "\x1f", " / "))
-	if quiet, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
+	if quiet, _, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
 		t.Fatalf("partially quiet: %v %v", quiet, err)
 	}
 }

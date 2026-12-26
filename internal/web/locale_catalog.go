@@ -5480,7 +5480,6 @@ var messages = map[string]message{
 	"attention.first":                             {"First seen", "首次發現"},
 	"attention.changed":                           {"Last change", "上次變更"},
 	"attention.sync":                              {"Latest device sync", "最近的裝置同步"},
-	"attention.no_report":                         {"No report received", "沒有收到回報"},
 	"attention.requested":                         {"Requested %s", "已於 %s 要求"},
 	"attention.clearing_since":                    {"Absent since %s. Clears after %s if it stays absent.", "自 %s 起已不存在。若持續不存在，會在 %s 之後清除。"},
 	"attention.clearing":                          {"Absent now. Clears after five minutes of absence.", "目前已不存在。持續五分鐘不存在就會清除。"},

@@ -144,6 +144,30 @@ func attentionFinding(item store.FindingItem) displayText {
 	return attentionTarget(judgeParts(parts), strings.Join(subject, "\x1f"))
 }
 
+// FindingNameEnglish renders a finding as it appears on Attention.
+func FindingNameEnglish(item store.FindingItem) string {
+	text, _ := attentionFinding(item).render(navigationLocaleEnglish)
+	return text
+}
+
+// FindingTargetItem provides the same code and subject for reviews and receipts.
+func FindingTargetItem(target store.FindingTarget) store.FindingItem {
+	_, rest, _ := strings.Cut(target.FindingKey, "|")
+	code, subject, _ := strings.Cut(rest, "|")
+	return store.FindingItem{Code: code, Subject: subject}
+}
+
+// FindingActionPath links to the device action shown on Attention.
+func FindingActionPath(id string, kind operator.MachineActionKind) string {
+	return "/machines/" + url.PathEscape(id) + "?section=actions#" + machineActionAnchors[kind]
+}
+
+// FindingSyncStateEnglish uses the job state label shown on Attention.
+func FindingSyncStateEnglish(state string) string {
+	text, _ := jobStateText(deploy.JobState(state)).render(navigationLocaleEnglish)
+	return text
+}
+
 const attentionTime = "2006-01-02 15:04 MST"
 
 func (row attentionRow) Evidence() displayText {
@@ -154,8 +178,8 @@ func (row attentionRow) Evidence() displayText {
 		}
 		return localized("attention.clearing")
 	case "not-reporting":
-		if row.EvidenceAt != nil {
-			return localized("attention.not_reporting_since", row.EvidenceAt.Format(attentionTime))
+		if row.LastContactAt != nil {
+			return localized("attention.not_reporting_since", row.LastContactAt.Format(attentionTime))
 		}
 		return localized("attention.not_reporting")
 	case "not-evaluated":
@@ -176,9 +200,7 @@ func (row attentionRow) Outcome() displayText {
 }
 
 func attentionReceiptTarget(target store.FindingTarget) displayText {
-	_, rest, _ := strings.Cut(target.FindingKey, "|")
-	code, subject, _ := strings.Cut(rest, "|")
-	return attentionTarget(attentionTitle(code), subject)
+	return attentionFinding(FindingTargetItem(target))
 }
 
 func (v *attentionPage) Receipt(quiet bool) displayText {
@@ -316,7 +338,7 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 				forms = catalogue.Actions
 			}
 			for _, kind := range operator.FindingActions(item, forms) {
-				row.Links = append(row.Links, attentionLink{"/machines/" + item.MachineID + "?section=actions#" + machineActionAnchors[kind], machineActionTextIDs[kind].label})
+				row.Links = append(row.Links, attentionLink{FindingActionPath(item.MachineID, kind), machineActionTextIDs[kind].label})
 			}
 			if item.SyncJob != nil {
 				row.Job = jobStateText(deploy.JobState(item.SyncJob.State))

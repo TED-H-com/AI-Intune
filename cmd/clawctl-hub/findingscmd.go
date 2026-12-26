@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"github.com/TED-H-com/AI-Intune/internal/web"
 )
@@ -131,12 +132,16 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 	if verb == "list" {
 		page, err := client.Findings(ctx, q)
 		if err != nil {
+			var api *operatorclient.APIError
+			if errors.As(err, &api) && api.Code == store.OperatorCodeMachineNotFound {
+				return errors.New("Device not found. Run clawctl-hub machines list.")
+			}
 			return err
 		}
 		if *asJSON {
 			return writeOperatorJSON(out, page)
 		}
-		return printFindings(out, page)
+		return printFindings(out, page, q)
 	}
 	if key == "" {
 		key, err = operator.NewIdempotencyKey("findings")
@@ -161,15 +166,18 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 		}
 		return writeOperatorJSON(out, receipt)
 	}
+	if receipt.Replayed {
+		label = "Decision already recorded at " + receipt.AppliedAt.UTC().Format(time.RFC3339)
+	}
 	effect := "Reopen"
 	if !r.Reopen {
 		effect = verb + " until " + receipt.Until.Format(time.RFC3339)
 	}
-	if _, err := fmt.Fprintf(out, "%s  %s  %s\n", label, effect, r.Reason); err != nil {
+	if _, err := fmt.Fprintf(out, "%s  %s  %s\n", label, effect, findingText(r.Reason)); err != nil {
 		return err
 	}
 	for _, item := range receipt.Items {
-		if _, err := fmt.Fprintf(out, "%d  %s  %s\n", item.ItemID, findingText(item.DisplayName), findingText(item.FindingKey)); err != nil {
+		if _, err := fmt.Fprintf(out, "%d  %s  %s\n", item.ItemID, findingText(item.DisplayName), findingText(web.FindingNameEnglish(web.FindingTargetItem(item)))); err != nil {
 			return err
 		}
 		if d := item.CurrentDecision; d != nil {
@@ -214,6 +222,9 @@ func findingDuration(raw string) int64 {
 
 func findingText(s string) string {
 	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
 		if unicode.IsControl(r) {
 			return ' '
 		}
@@ -222,13 +233,7 @@ func findingText(s string) string {
 }
 
 func findingCell(item operator.FindingItem) string {
-	text := item.Message
-	if text == "" {
-		text = strings.ReplaceAll(item.Subject, "\x1f", " / ")
-	}
-	if text == "" {
-		text = item.Code
-	}
+	text := web.FindingNameEnglish(item.FindingItem)
 	switch item.EvidenceState {
 	case "clearing":
 		text += " (clearing)"
@@ -240,23 +245,87 @@ func findingCell(item operator.FindingItem) string {
 	return findingText(text)
 }
 
-func printFindings(out io.Writer, page operator.FindingPage) error {
+func findingStep(kind operator.MachineActionKind, machine string) string {
+	id := findingText(machine)
+	if strings.IndexFunc(id, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-", r)
+	}) >= 0 {
+		id = findingShellArg(id)
+	}
+	switch kind {
+	case operator.MachineActionDeviceSync, operator.MachineActionCollectDiagnostics:
+		return "clawctl-hub job create --kind " + strings.ReplaceAll(string(kind), "_", "-") + " --machine " + id + " --preview"
+	case operator.MachineActionRetire:
+		return "clawctl-hub machine lifecycle --machine " + id + " --set retired --preview"
+	case operator.MachineActionIdentityAccept:
+		return "clawctl-hub machine identity --machine " + id + " --preview"
+	case operator.MachineActionRevokeEnrollToken:
+		return "clawctl-hub enroll-token revoke --preview " + id
+	case operator.MachineActionConnect, operator.MachineActionOpenTerminal:
+		return web.FindingActionPath(findingText(machine), kind)
+	}
+	return ""
+}
+
+func printFindings(out io.Writer, page operator.FindingPage, q operator.FindingQuery) error {
+	if len(page.Items) == 0 {
+		var filters []string
+		for _, f := range []struct{ name, value string }{{"status", q.Status}, {"machine", q.Machine}, {"code", q.Code}} {
+			if f.value != "" {
+				filters = append(filters, f.name+"="+findingText(f.value))
+			}
+		}
+		if len(filters) == 0 {
+			_, err := fmt.Fprintln(out, "The findings queue is empty.")
+			return err
+		}
+		_, err := fmt.Fprintln(out, "No matching items.", strings.Join(filters, " "))
+		return err
+	}
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', tabwriter.StripEscape)
-	fmt.Fprintln(w, "ID\tDEVICE\tSTATUS\tSEVERITY\tCODE\tUNTIL\tEVIDENCE\tFINDING")
+	resolved := q.Status == "resolved"
+	if resolved {
+		fmt.Fprintln(w, "ID\tDEVICE\tFINDING\tOUTCOME\tFIRST SEEN ABSENT\tLEFT THE QUEUE")
+	} else {
+		fmt.Fprintln(w, "ID\tDEVICE\tSTATUS\tSEVERITY\tCODE\tUNTIL\tLAST CONTACT\tFINDING")
+	}
 	for _, item := range page.Items {
-		status, until, evidence := item.Status, "", ""
-		if item.Decision != nil {
-			status = item.Decision.Decision
-			until = item.Decision.Until.UTC().Format(time.RFC3339)
+		// Keep continuation lines inside the last cell for alignment across the page.
+		fmt.Fprintf(w, "%d\t%s\t", item.ItemID, findingText(item.DisplayName))
+		if resolved {
+			absent, left := "-", "-"
+			if item.Resolution == "cleared" && item.ResolvedAt != nil {
+				absent = item.ResolvedAt.UTC().Format(time.RFC3339)
+			}
+			if item.Resolution == "retired" || item.ResolvedAt != nil && item.ChangedAt.After(*item.ResolvedAt) {
+				left = item.ChangedAt.UTC().Format(time.RFC3339)
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s", findingCell(item), item.Resolution, absent, left)
+		} else {
+			status, until, contact := item.Status, "", ""
+			if item.Decision != nil {
+				status = item.Decision.Decision
+				until = item.Decision.Until.UTC().Format(time.RFC3339)
+			}
+			if item.LastContactAt != nil {
+				contact = item.LastContactAt.UTC().Format(time.RFC3339)
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s", status, web.SeverityLabelEnglish(item.Severity), item.Code, until, contact, findingCell(item))
+			if d := item.Decision; d != nil {
+				fmt.Fprintf(w, "\xff\n    %s by %s until %s: %s\xff", d.Decision, findingText(d.ActorName), until, findingText(d.Reason))
+			}
 		}
-		if item.EvidenceAt != nil {
-			evidence = item.EvidenceAt.UTC().Format(time.RFC3339)
+		if j := item.SyncJob; j != nil {
+			at := j.CreatedAt
+			if j.FinishedAt != nil {
+				at = *j.FinishedAt
+			}
+			fmt.Fprintf(w, "\xff\n    Device sync: %s  %s  %s\xff", findingText(web.FindingSyncStateEnglish(j.State)), at.UTC().Format(time.RFC3339), findingText(j.JobID))
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s", item.ItemID, findingText(item.DisplayName), status, web.SeverityLabelEnglish(item.Severity), item.Code, until, evidence, findingCell(item))
-		if d := item.Decision; d != nil {
-			// Keep the indented line in the final cell so tabwriter aligns
-			// columns across the entire page.
-			fmt.Fprintf(w, "\xff\n    %s by %s until %s: %s\xff", d.Decision, findingText(d.ActorName), until, findingText(d.Reason))
+		for _, kind := range item.ActionKinds {
+			if step := findingStep(kind, item.MachineID); step != "" {
+				fmt.Fprintf(w, "\xff\n    Next: %s\xff", step)
+			}
 		}
 		fmt.Fprintln(w)
 	}

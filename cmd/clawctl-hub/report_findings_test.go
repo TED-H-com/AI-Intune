@@ -148,7 +148,8 @@ func TestBuildReportFindings(t *testing.T) {
 					t.Errorf("before %q steady %q", before, steady)
 				}
 			case "unreachable":
-				if !strings.Contains(steady, id+" unreachable (1 acknowledged or deferred)\n") || !strings.Contains(changed, id+" degraded → unreachable (1 acknowledged or deferred)\n") {
+				const cause = ": Workload output problem · one.service / /var/lib/sample/one — open, the device is not reporting, +2 more open" + suffix + "\n"
+				if !strings.Contains(steady, id+" unreachable"+cause) || !strings.Contains(changed, id+" degraded → unreachable"+cause) {
 					t.Errorf("changed %q steady %q", changed, steady)
 				}
 			}
@@ -170,5 +171,47 @@ func TestBuildReportFindings(t *testing.T) {
 				t.Errorf("missing fold %q", folded)
 			}
 		})
+	}
+}
+
+func TestBuildReportClearingCause(t *testing.T) {
+	h := newHub(t, "")
+	st := h.store
+	now := st.Now().UTC().Truncate(time.Second)
+	const id = "sample-host-1"
+	first := now.Add(-6 * time.Minute)
+	if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: id, CreatedAt: first.Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{first, now} {
+		c := model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: at, DiskFreeBytes: 10 << 30, DiskTotalBytes: 100 << 30}
+		if err := st.RecordCheckin(id, c, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, _, _, err := st.ListFindings(now, store.FindingFilter{Code: "disk.space"})
+	if err != nil || len(items) != 1 {
+		t.Fatal("disk item", err)
+	}
+	until := now.Add(time.Hour)
+	r := store.FindingRequest{ItemIDs: []int64{items[0].ItemID}, Decision: "acknowledged", Reason: "Check later", Until: &until}
+	p, err := st.PreviewFindings(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PreviewDigest = p.PreviewDigest
+	if _, err := st.ApplyFindings(r, "first", store.AuditEntry{AuthSubject: "sample-operator"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordObservation(id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: now}, now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.buildReport(now, first.Add(-time.Hour))
+	const want = "sample-host-1 first checked in degraded: Missing or stale observation — absent now, clears after five minutes of absence (+1 acknowledged or deferred)\n"
+	if err != nil || !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q: %v", got, want, err)
 	}
 }

@@ -216,19 +216,23 @@ Use an exact device ID or display name in `/attention?machine=…`. A shared nam
 
 A non-advisory health finding opens an item after five continuous minutes. The first-seen time includes those five minutes. A change in severity or disappearance also needs five minutes. While a device is unreachable, has never reported or has an identity conflict, only those three state conditions can open or clear. Other items wait for fresh evidence. Retirement closes the device’s open items and ends its decisions immediately. After restoration, a persistent finding opens a new item after the usual five minutes. The last section lists items cleared or retired in the past 14 days.
 
-An absent finding stays in its queue and count during the five-minute clearing period. Attention shows when the Hub first observed the absence and the earliest clearance time once both are known. The Hub checks every 30 seconds. If a device stops reporting, check the last report time. An identity conflict pauses evaluation of other findings until the conflict is resolved.
+An absent finding stays in its queue and count during the five-minute clearing period. Attention shows when the Hub first observed the absence and the earliest clearance time once both are known. The Hub checks every 30 seconds. If a device stops reporting, **Last check-in received** shows the same time as the device page. An identity conflict pauses evaluation of other findings until the conflict is resolved.
 
 For cleared items, `resolved_at` is the first observed absence and `changed_at` is when the item left the queue. When the clearance time is unknown, the console shows only the first absence. For retired items, both times record retirement.
 
 1. Follow an action under the finding to open the device’s **Actions** section. Only actions available to you on that device appear. While clearing, the only possible action is **Device sync**. Check **Latest device sync** for its request time or its outcome and finish time. Select the job state for details. A successful sync alone does not clear an item.
 2. For a known issue, select up to 200 items. Administrators can **Acknowledge** for up to seven days or **Defer** for up to 30 days. Choose a duration, enter a reason of 1 to 200 characters, and preview the devices and deadline. The console trims surrounding whitespace before preview and confirmation. To replace a decision, select items under **Acknowledged or deferred** and choose **Preview new decision**. Compare the current decision, operator and reason with the proposed decision before confirming.
-3. Both decisions pause reminders. Device health and fleet health counts stay unchanged. A device with decisions on all open items shares a line in the daily report. For mixed decisions, the report counts acknowledged or deferred findings and names only undecided causes. Reminders resume at the deadline or sooner if the item's severity increases. A decision survives the same finding clearing and returning before its deadline. Use **Reopen** to end it early.
+3. Both decisions pause reminders. Device health and fleet health counts stay unchanged. The daily report header counts devices with decisions on all open items, even when the names line falls outside the first five lines. For mixed decisions, the report counts acknowledged or deferred findings and names the strongest undecided cause. If none is currently present, it names the strongest remaining open item, explains its evidence state and counts any others. Reminders resume at the deadline or sooner if the item's severity increases. A decision survives the same finding clearing and returning before its deadline. Use **Reopen** to end it early.
 
 After confirmation, the receipt shows the decision, the device and finding or batch size, and when reminders resume. Only the operator who applied the decision can see its receipt.
 
 If confirmation fails because an item, decision, reason or deadline changed, check the current state of each selected item. Select **Preview again** to reuse the reason and duration for the items still eligible. Review the new deadline before confirming.
 
-List items with `clawctl-hub findings list --status needs-action`. The list shows the message, falling back to the subject or code, and labels items that are clearing, waiting for reports or not evaluated. Use `--status quiet` to read existing decisions. Add `--machine sample-host-1` or `--code disk.space` to narrow the list. For the next page, keep the same filters and supply the printed `--cursor`.
+List items with `clawctl-hub findings list --status needs-action`. The list uses the English finding name and subject from Attention and labels items that are clearing, waiting for reports or not evaluated. **Last contact** is the last check-in receipt. Each row includes the latest device sync when available and a command or console path for each available action. Use `--status quiet` to read existing decisions. Add `--machine sample-host-1` or `--code disk.space` to narrow the list. For the next page, keep the same filters and supply the printed `--cursor`.
+
+Use `--status resolved` to see the outcome, first observed absence for cleared items and when each item left the queue. In `--json`, `last_contact_at` is the Hub’s last check-in receipt when known. Resolved items omit `last_contact_at` and `device_state`, keep the decision as it stood at closure and the device sync requested before closure with its final state, and use the current device name.
+
+The machine filter matches an exact ID or every registration with that exact name, including retired devices. An unknown device returns HTTP 404 `MACHINE_NOT_FOUND` and the command exits with an error. Run `clawctl-hub machines list` to check the ID. A known device with no matching items returns an empty list.
 
 1. Preview the decision and check the items, any decisions being replaced, and the deadline.
 
@@ -237,7 +241,7 @@ List items with `clawctl-hub findings list --status needs-action`. The list show
    ```
 
    Use `defer` for a longer delay. Durations start at one hour. A future RFC 3339 deadline can be closer than an hour. To resume reminders early, run `clawctl-hub findings reopen --item 1 --reason 'Check again' --preview`.
-2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. If an item or decision changed, preview again and review the new details.
+2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. A replay shows when the decision was already recorded. If an item or decision changed, preview again and review the new details.
 
 For scripts, `--preview --json` prints a receipt with `preview_digest`, `idempotency_key` and, for acknowledge or defer, `until`. Pass those values to the corresponding flags with the same items, action and reason.
 

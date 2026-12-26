@@ -67,7 +67,7 @@
 </tr></thead><tbody>
 {{range $v.Needs}}
 {{if .Group}}<tr><th colspan="5"><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a>
-<div class="small dim">{{with .EvidenceAt}}{{$.Locale.T "readiness.last_report" (.Format "2006-01-02 15:04 MST")}}{{else}}{{$.Locale.T "attention.no_report"}}{{end}}</div></th></tr>{{end}}
+<div class="small dim">{{$.Locale.T "machine.checkin.last_received"}} · {{with .LastContactAt}}{{$.Locale.Text (relativeTime .)}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.checkin.received_at" (.Local.Format "2006-01-02 15:04:05")}}</span>{{else}}{{$.Locale.T "time.never"}}{{end}}</div></th></tr>{{end}}
 <tr data-item="{{.ItemID}}"><td>{{if $v.Write}}<input form="choose" type="checkbox" name="item_ids" value="{{.ItemID}}"{{if .Checked}} checked{{end}} aria-label="{{$.Locale.T "attention.select" .What}}">{{end}}
 {{$.Locale.T (severityLabelID .Severity)}}</td>
 <td>{{$.Locale.Text .What}}{{with .Evidence}}<div class="sub">{{$.Locale.Text .}}</div>{{end}}

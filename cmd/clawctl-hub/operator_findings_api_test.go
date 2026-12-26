@@ -229,3 +229,26 @@ func TestFindingsAPIReasonWhitespace(t *testing.T) {
 		t.Fatalf("reason with surrounding spaces: status %d code %q", rec.Code, refusal.Code)
 	}
 }
+
+func TestFindingsMachineFilter(t *testing.T) {
+	f := findingsHub(t)
+	const path = "/v1/operator/findings?machine="
+	assertAPIError(t, operatorRequest(t, f.mux, "GET", path+"missing", "", ""), 404, store.OperatorCodeMachineNotFound)
+	for i, id := range []string{"sample-id-1", "sample-id-2"} {
+		at := f.store.Now()
+		if err := f.store.UpsertMachine(store.Machine{MachineID: id, DisplayName: "sample-shared", CreatedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := f.store.RetireMachine(id, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, filter := range []string{"sample-id-1", "sample-id-2", "sample-shared", "sample-host-1&code=disk.space"} {
+		rec := operatorRequest(t, f.mux, "GET", path+filter, "", "")
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"items":[]`) {
+			t.Errorf("filter %s: expected empty page, got %d", filter, rec.Code)
+		}
+	}
+}
