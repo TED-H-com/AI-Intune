@@ -359,6 +359,8 @@ type Detail struct {
 
 type Store struct {
 	errorsDB           *sql.DB
+	errorsReader       *sql.DB
+	errorReadSlots     chan struct{}
 	unchangedInterval  atomic.Int64
 	signins            signinMemory
 	usageToolCallLimit atomic.Int64
@@ -701,6 +703,12 @@ func Open(path string) (*Store, error) {
 		st.Close()
 		return nil, err
 	}
+	st.errorsReader, err = openReader(path + ".errors.sqlite")
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	st.errorReadSlots = make(chan struct{}, maxConcurrentErrorReads)
 	st.gate.stats.init()
 	st.SetObservationUnchangedInterval(30 * time.Minute)
 	if err := st.backfillObservedLatest(); err != nil {
@@ -1120,8 +1128,11 @@ func columnSet(q columnQueryer, table string) (map[string]bool, error) {
 
 func (s *Store) Close() error {
 	var err error
+	if s.errorsReader != nil {
+		err = s.errorsReader.Close()
+	}
 	if s.errorsDB != nil {
-		err = s.errorsDB.Close()
+		err = errors.Join(err, s.errorsDB.Close())
 	}
 	if s.rdb != nil {
 		err = errors.Join(err, s.rdb.Close())

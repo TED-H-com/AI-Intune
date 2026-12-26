@@ -138,7 +138,10 @@ func (c *Client) MachineTimeline(ctx context.Context, machineID string, days int
 }
 
 func validateReportIndex(index operator.ReportIndex) error {
-	kinds := operator.ReportKinds()
+	kinds := operator.ReportKinds(false)
+	if len(index.Entries) > len(kinds) {
+		kinds = operator.ReportKinds(true)
+	}
 	if index.SchemaVersion != operator.ReportIndexSchemaVersion || index.EvaluatedAt.IsZero() ||
 		index.EvaluatedAt.Location() != time.UTC {
 		return errors.New("operator client: report index identity is inconsistent")

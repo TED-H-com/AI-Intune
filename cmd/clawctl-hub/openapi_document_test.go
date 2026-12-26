@@ -27,6 +27,7 @@ import (
 	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/localauth"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -105,6 +106,7 @@ type openAPIParam struct {
 	Description string
 	Schema      map[string]any
 	Repeat      bool
+	Required    bool
 }
 
 func queryString(name, description string, maxLength int) openAPIParam {
@@ -310,6 +312,9 @@ func buildOpenAPIOperation(schemas *openAPISchemas, op openAPIOperation, policy 
 			schema = map[string]any{"type": "array", "items": q.Schema, "minItems": 1}
 		}
 		param := map[string]any{"name": q.Name, "in": "query", "description": q.Description, "schema": schema}
+		if q.Required {
+			param["required"] = true
+		}
 		if q.Repeat {
 			param["style"] = "form"
 			param["explode"] = true
@@ -908,6 +913,9 @@ func (s *openAPISchemas) object(t reflect.Type, mode openAPISchemaMode) map[stri
 	var required []any
 	for _, f := range openAPIFields(t) {
 		props[f.name] = s.fieldSchema(f, mode)
+		if t == reflect.TypeFor[operator.ErrorLimitRow]() && (f.name == "records" || f.name == "occurrences") {
+			props[f.name].(map[string]any)["description"] = "Refused " + f.name + " in the UTC hours that overlap the window."
+		}
 		if mode == schemaFull && !f.optional {
 			required = append(required, f.name)
 		}

@@ -257,6 +257,11 @@ func main() {
 				cmdReportSoftware(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "install":
 				cmdReportInstall(os.Args[3:])
+			case len(os.Args) > 2 && os.Args[2] == "errors":
+				if err := runErrorReportCommand(context.Background(), os.Args[3:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
 			case len(os.Args) > 2 && os.Args[2] == "updates":
 				cmdReportUpdates(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "profile":
@@ -746,6 +751,8 @@ func serve(argv []string) {
 	artifactsDir := artifactsDirFor(*dbPath)
 	tailnetCache := tailnet.NewCache()
 	operatorService := operator.NewControlPlane(st, artifactsDir, tailnetCache)
+	errorIngestEnabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
+	operatorService.SetErrorIngestEnabled(errorIngestEnabled)
 	operatorService.ConfigureRestoreDrill(restoredrill.Runner{
 		BackupsDir: filepath.Join(filepath.Dir(*dbPath), "backups"),
 		StampPath:  drillStampPath(*dbPath),

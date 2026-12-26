@@ -29,8 +29,9 @@ type Record struct {
 
 // Upload and storage limits.
 const (
-	MaxBatchRecords = 200
-	MaxBatchBytes   = 256 << 10
+	MaxFingerprintBytes = 128
+	MaxBatchRecords     = 200
+	MaxBatchBytes       = 256 << 10
 	// MaxCount is the most occurrences one record may stand for.
 	MaxCount = 1_000_000
 	// MaxMachineRecordsPerHour bounds new records per machine in a rolling hour.
@@ -41,7 +42,7 @@ const (
 // stores it: a timestamp, a component, a code, a fingerprint, a warn or error
 // level, and a count from 1 to MaxCount.
 func (r Record) Valid() bool {
-	return !r.TS.IsZero() && r.Component != "" && r.Code != "" && r.Fingerprint != "" &&
+	return !r.TS.IsZero() && r.Component != "" && r.Code != "" && r.Fingerprint != "" && len(r.Fingerprint) <= MaxFingerprintBytes &&
 		(r.Level == "warn" || r.Level == "error") &&
 		r.Count >= 1 && r.Count <= MaxCount
 }

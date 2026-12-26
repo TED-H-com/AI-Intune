@@ -19,7 +19,7 @@ import (
 // 上限，把它們全部跑一遍只為了在落地頁印一個數字，會讓這一頁比它要導向的每一份
 // 報告都慢，而且會因為別人正在讀而失敗。範圍與保留期則是直接讀那些報告自己的
 // 上限與現行保留期，所以改了哪一個常數，這一頁就跟著改。
-const ReportIndexSchemaVersion = 5
+const ReportIndexSchemaVersion = 6
 
 var ErrInvalidReportIndex = errors.New("operator: invalid report index request")
 
@@ -32,6 +32,7 @@ const (
 	ReportEnrollment      ReportKind = "enrollment"
 	ReportSoftware        ReportKind = "software"
 	ReportInstall         ReportKind = "install"
+	ReportErrors          ReportKind = "errors"
 	ReportUpdates         ReportKind = "updates"
 	ReportProfile         ReportKind = "profile"
 	ReportMachineTimeline ReportKind = "machine_timeline"
@@ -40,11 +41,19 @@ const (
 
 var reportOrder = []ReportKind{
 	ReportChanges, ReportTickets, ReportEnrollment, ReportSoftware, ReportInstall,
-	ReportUpdates, ReportProfile, ReportAudit, ReportMachineTimeline, ReportMachineData,
+	ReportUpdates, ReportErrors, ReportProfile, ReportAudit, ReportMachineTimeline, ReportMachineData,
 }
 
-// ReportKinds returns every report in canonical order.
-func ReportKinds() []ReportKind { return append([]ReportKind(nil), reportOrder...) }
+// ReportKinds returns the available reports in canonical order.
+func ReportKinds(errorIngest bool) []ReportKind {
+	var kinds []ReportKind
+	for _, kind := range reportOrder {
+		if kind != ReportErrors || errorIngest {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
+}
 
 // ReportExportState 是「能不能把整份帶走」。
 //
@@ -277,6 +286,15 @@ var reportShapes = map[ReportKind]reportShape{
 		newestKept: true,
 		exportPath: "/reports/install.csv",
 	},
+	ReportErrors: {
+		title:      "Error records",
+		question:   "Which errors recur most often and which devices are affected?",
+		evidence:   "Stored records, occurrences and counts of records the Hub did not store.",
+		scope:      ReportScopeFleet,
+		path:       "/reports/errors",
+		rangeValue: ReportRange{DefaultDays: 1, MaxDays: 30},
+		retained:   func(store.RetentionPolicy) time.Duration { return 30 * 24 * time.Hour },
+	},
 	ReportUpdates: {
 		title:    "Update status",
 		question: "Which OpenClaw version each device's ring asks for, which one it runs, where its last deployment stands and what holds it back.",
@@ -331,19 +349,20 @@ var reportShapes = map[ReportKind]reportShape{
 }
 
 // ReportIndexFor describes every report this Hub can produce.
-func ReportIndexFor(policy store.RetentionPolicy, evaluatedAt time.Time) (ReportIndex, error) {
+func ReportIndexFor(policy store.RetentionPolicy, evaluatedAt time.Time, errorIngest bool) (ReportIndex, error) {
 	if evaluatedAt.IsZero() {
 		return ReportIndex{}, fmt.Errorf("%w: evaluated_at is required", ErrInvalidReportIndex)
 	}
 	if err := policy.Validate(); err != nil {
 		return ReportIndex{}, fmt.Errorf("%w: %v", ErrInvalidReportIndex, err)
 	}
+	kinds := ReportKinds(errorIngest)
 	index := ReportIndex{
 		SchemaVersion: ReportIndexSchemaVersion,
 		EvaluatedAt:   evaluatedAt.UTC(),
-		Total:         len(reportOrder),
+		Total:         len(kinds),
 	}
-	for _, kind := range reportOrder {
+	for _, kind := range kinds {
 		shape := reportShapes[kind]
 		entry := ReportEntry{
 			Kind: kind, Title: shape.title, Question: shape.question,
@@ -390,5 +409,5 @@ func reportHorizonDays(retained time.Duration, rangeValue ReportRange) int {
 // ReportIndexFor is also reachable through the service so every surface reaches
 // the report catalogue the same way it reaches everything else.
 func (s *Service) ReportIndex(policy store.RetentionPolicy, evaluatedAt time.Time) (ReportIndex, error) {
-	return ReportIndexFor(policy, evaluatedAt)
+	return ReportIndexFor(policy, evaluatedAt, s.errorIngestEnabled)
 }

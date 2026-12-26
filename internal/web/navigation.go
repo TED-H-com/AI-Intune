@@ -67,6 +67,7 @@ var navPlaces = map[string]navPlace{
 	"enrollment-report": {workloadReports, "nav.enrollment"},
 	"software-report":   {workloadReports, "nav.software_inventory"},
 	"install-report":    {workloadReports, "nav.installation_status"},
+	"error-report":      {workloadReports, "nav.errors"},
 	"update-report":     {workloadReports, "nav.update_status"},
 	"profile-report":    {workloadReports, "nav.published_assigned"},
 	"audit":             {workloadReports, "nav.audit_log"},
@@ -164,6 +165,7 @@ var workloadRails = map[workload]workloadRail{
 		{Label: "nav.software_inventory", Href: "/reports/software"},
 		{Label: "nav.installation_status", Href: "/reports/install"},
 		{Label: "nav.update_status", Href: "/reports/updates"},
+		{Label: "nav.errors", Href: "/reports/errors"},
 		{Label: "nav.published_assigned", Href: "/reports/profile"},
 		{Label: "nav.audit_log", Href: "/audit"},
 		{Label: "nav.daily_report", Href: dailyReportPath},
@@ -273,6 +275,9 @@ func subNavigationFor(data page) subNavigation {
 	}
 	items := nav.Items[:0]
 	for _, item := range nav.Items {
+		if item.Label == "nav.errors" && !data.ShowErrors {
+			continue
+		}
 		if item.AdminOnly && !data.Access.CanAdmin {
 			continue
 		}

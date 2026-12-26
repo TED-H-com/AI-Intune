@@ -269,3 +269,15 @@ func TestRecordSanitizedRefusesWhatCannotBeSerialized(t *testing.T) {
 		t.Fatal("a record that does not serialize was accepted")
 	}
 }
+
+func TestFingerprintLimit(t *testing.T) {
+	r := validRecord()
+	r.Fingerprint = strings.Repeat("é", 64)
+	if !r.Valid() {
+		t.Fatal("128 bytes rejected")
+	}
+	r.Fingerprint += "a"
+	if r.Valid() {
+		t.Fatal("129 bytes accepted")
+	}
+}

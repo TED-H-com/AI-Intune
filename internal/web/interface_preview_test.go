@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -35,7 +36,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "configuration", "deployments", "reports", "software", "install", "profile", "audit", "changes"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "configuration", "deployments", "reports", "software", "install", "profile", "errors", "error-records", "audit", "changes"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +80,9 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.operator.SetErrorIngestEnabled(true)
 	return s, map[string]string{
+		"errors": "/reports/errors", "error-records": "/reports/errors/records?fingerprint=sample",
 		"dashboard": "/", "devices": "/machines", "device": "/machines/" + id, "disk": "/machines/" + id + "/disk",
 		"apps": "/apps", "reports": "/reports", "enrollment": "/machines/enrollment",
 		"jobs": "/jobs", "deployments": "/deployments", "maintenance": "/tenant/maintenance",
@@ -105,6 +108,18 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	s.SetTailnetStatus(tailnet.Status{Available: true})
 	id := onlineMachine(t, st, "engineering-workstation-with-a-long-display-name")
 	now := time.Now().UTC()
+	s.operator.SetErrorIngestEnabled(true)
+	fp := strings.Repeat("sample-", 40)
+	if _, err := st.InsertErrors(t.Context(), []errlog.Record{{
+		MachineID: id, TS: now, Component: "agent", Fingerprint: fp, Level: "warn", Version: "1.0", Code: "sample.failure",
+		Msg: "Connection interrupted.\n" + strings.Repeat("sample ", 100), Count: 7, Context: map[string]any{"attempt": 3},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "zh-Hant"} {
+		exportInterfaceFixture(t, dir, "errors-populated-"+lang, getWithLanguage(t, s, "/reports/errors", nil, lang))
+		exportInterfaceFixture(t, dir, "error-records-populated-"+lang, getWithLanguage(t, s, "/reports/errors/records?fingerprint="+fp, nil, lang))
+	}
 	if err := st.RecordSigninHealth(id, []model.AuthHealth{
 		{CLI: "agy", Slot: 1, Account: "engineering-operations@example.com", Status: "logged_out"},
 		{CLI: "codex", Slot: 1, Account: "engineering-operations@example.com", Status: "ok"},

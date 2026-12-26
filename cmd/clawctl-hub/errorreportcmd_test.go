@@ -1,0 +1,70 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
+)
+
+func TestErrorReportCLI(t *testing.T) {
+	for _, tc := range []struct {
+		command, want string
+		rows          int
+	}{{"top", "sample.failure", 1}, {"devices", "sample-host-1", 1}, {"limits", "sample-host-1", 1}, {"show", "second��", 50}} {
+		t.Run(tc.command, func(t *testing.T) {
+			f := errorReportFixture(t, true)
+			base, deps := reportCLIServer(t, f)
+			deps.discoverHubURL = func() (string, error) { return base, nil }
+			args := []string{tc.command, "--since", "7d", "--machine", f.machine.id}
+			if tc.command != "limits" {
+				args = append(args, "--component", "agent")
+			}
+			if tc.command == "show" {
+				args = append(args, "--fingerprint", errorTestFP)
+			}
+			var out, errOut bytes.Buffer
+			if err := runErrorReportCommandWithDeps(t.Context(), args, &out, &errOut, deps); err != nil || !strings.Contains(out.String(), tc.want) || strings.ContainsAny(out.String(), "\u202e\x1b") {
+				t.Fatalf("text output err %v", err)
+			}
+			out.Reset()
+			if err := runErrorReportCommandWithDeps(t.Context(), append(args, "--hub-url", base, "--json"), &out, &errOut, deps); err != nil {
+				t.Fatal(err)
+			}
+			var result struct {
+				Rows []json.RawMessage `json:"rows"`
+				Next string            `json:"next_cursor"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result.Rows) != tc.rows || (tc.command == "show") != (result.Next != "") {
+				t.Fatal("JSON shape", err)
+			}
+			if tc.command == "top" {
+				var row operator.ErrorSummaryRow
+				if err := json.Unmarshal(result.Rows[0], &row); err != nil || row.Fingerprint.Text != errorTestFP || row.Records != 240 || row.Occurrences != 720 {
+					t.Fatal("summary totals")
+				}
+			}
+		})
+	}
+}
+func TestErrorReportCLIOffOnlyForTypedCode(t *testing.T) {
+	base, deps := reportCLIServer(t, errorReportFixture(t, false))
+	var out, errOut bytes.Buffer
+	err := runErrorReportCommandWithDeps(t.Context(), []string{"top", "--hub-url", base}, &out, &errOut, deps)
+	if err == nil || err.Error() != "Error records are off on this Hub." {
+		t.Fatalf("off %v", err)
+	}
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, 404, "NOT_FOUND", "Error records are off on this Hub.")
+	}))
+	defer other.Close()
+	base, deps = machineHTTPTestDeps(t, other)
+	err = runErrorReportCommandWithDeps(t.Context(), []string{"top", "--hub-url", base}, &out, &errOut, deps)
+	if err == nil || strings.Contains(err.Error(), "Error records are off") || strings.Contains(out.String()+errOut.String(), "Error records are off") {
+		t.Error("unrelated 404 reported as off")
+	}
+}

@@ -66,6 +66,8 @@ var consolePlaces = map[string]consolePlace{
 	"GET /reports/enrollment":         {workloadReports, "nav.enrollment"},
 	"GET /reports/software":           {workloadReports, "nav.software_inventory"},
 	"GET /reports/install":            {workloadReports, "nav.installation_status"},
+	"GET /reports/errors":             {workloadReports, "nav.errors"},
+	"GET /reports/errors/records":     {workloadReports, "nav.errors"},
 	"GET /reports/updates":            {workloadReports, "nav.update_status"},
 	"GET /reports/profile":            {workloadReports, "nav.published_assigned"},
 	"GET /audit":                      {workloadReports, "nav.audit_log"},
@@ -397,7 +399,9 @@ func navigationWalkServer(t *testing.T) (*Server, map[string]string) {
 	if diagnostics.StatusCode != http.StatusSeeOther {
 		t.Fatalf("collect diagnostics=%d", diagnostics.StatusCode)
 	}
+	s.operator.SetErrorIngestEnabled(true)
 	return s, map[string]string{
+		"GET /reports/errors/records":                 "/reports/errors/records?fingerprint=sample",
 		"GET /machines/{id}":                          "/machines/" + machine,
 		"GET /machines/{id}/disk":                     "/machines/" + machine + "/disk",
 		"GET /machines/{id}/quarantine":               "/machines/" + machine + "/quarantine",

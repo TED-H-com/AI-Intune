@@ -211,7 +211,7 @@ func TestReportStandInsCoverEveryOperatorState(t *testing.T) {
 		assertOperatorSentence(t, "profile package "+string(state)+" next step when misattributed",
 			profilePackageNextStep(misattributed), misattributed.NextStep)
 	}
-	for _, kind := range operator.ReportKinds() {
+	for _, kind := range operator.ReportKinds(true) {
 		if _, ok := reportKindTextIDs[kind]; !ok {
 			t.Errorf("report %s has no catalog title", kind)
 		}

@@ -27,7 +27,7 @@ func webRequest(t *testing.T, s *Server, path string) *httptest.ResponseRecorder
 
 func reportIndexNow(t *testing.T) operator.ReportIndex {
 	t.Helper()
-	index, err := operator.ReportIndexFor(store.DefaultRetention(), time.Now().UTC())
+	index, err := operator.ReportIndexFor(store.DefaultRetention(), time.Now().UTC(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

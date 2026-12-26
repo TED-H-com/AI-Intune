@@ -3361,6 +3361,73 @@
         ],
         "type": "object"
       },
+      "ErrorDevice": {
+        "properties": {
+          "machine_id": {
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ErrorDeviceRow": {
+        "properties": {
+          "component": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "device": {
+            "$ref": "#/components/schemas/ErrorDevice"
+          },
+          "last_receipt": {
+            "type": "string"
+          },
+          "occurrences": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device",
+          "component",
+          "records",
+          "occurrences",
+          "last_receipt"
+        ],
+        "type": "object"
+      },
+      "ErrorDevices": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorDeviceRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rows",
+          "more"
+        ],
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "description": "The one error shape of the operator API.",
         "properties": {
@@ -3376,6 +3443,221 @@
         "required": [
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "ErrorLimitRow": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/ErrorDevice"
+          },
+          "last_hour": {
+            "type": "string"
+          },
+          "occurrences": {
+            "description": "Refused occurrences in the UTC hours that overlap the window.",
+            "type": "integer"
+          },
+          "records": {
+            "description": "Refused records in the UTC hours that overlap the window.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device",
+          "records",
+          "occurrences",
+          "last_hour"
+        ],
+        "type": "object"
+      },
+      "ErrorLimits": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorLimitRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
+      "ErrorRecord": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "component": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "context": {},
+          "context_truncated": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "device": {
+            "$ref": "#/components/schemas/ErrorDevice"
+          },
+          "level": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "message": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "received_at": {
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/EvidenceText"
+          }
+        },
+        "required": [
+          "received_at",
+          "ts",
+          "device",
+          "component",
+          "version",
+          "level",
+          "code",
+          "message",
+          "count",
+          "context",
+          "context_truncated"
+        ],
+        "type": "object"
+      },
+      "ErrorRecords": {
+        "properties": {
+          "fingerprint": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fingerprint",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "ErrorSummary": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorSummaryRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rows",
+          "more"
+        ],
+        "type": "object"
+      },
+      "ErrorSummaryRow": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "component": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "devices": {
+            "type": "integer"
+          },
+          "fingerprint": {
+            "$ref": "#/components/schemas/EvidenceText"
+          },
+          "fingerprint_too_long": {
+            "type": "boolean"
+          },
+          "first_receipt": {
+            "type": "string"
+          },
+          "last_receipt": {
+            "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurrences": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "integer"
+          },
+          "records_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "fingerprint_too_long",
+          "occurrences",
+          "records",
+          "devices",
+          "first_receipt",
+          "last_receipt"
         ],
         "type": "object"
       },
@@ -18988,6 +19270,294 @@
         "x-clawctl-permission": "admin",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "operator-admin-scope"
+      }
+    },
+    "/v1/operator/error-records/devices": {
+      "get": {
+        "operationId": "countStoredErrorsByDeviceAndComponent",
+        "parameters": [
+          {
+            "description": "Hub receipt window. Defaults to 24h.",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact device ID.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact component.",
+            "in": "query",
+            "name": "component",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDevices"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Count stored errors by device and component",
+        "tags": [
+          "reports"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/error-records/limits": {
+      "get": {
+        "operationId": "countRecordsAndOccurrencesNotStoredByDevice",
+        "parameters": [
+          {
+            "description": "Hub receipt window. Defaults to 24h.",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact device ID.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorLimits"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Count records and occurrences not stored by device",
+        "tags": [
+          "reports"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/error-records/records": {
+      "get": {
+        "operationId": "readOnePageOfErrorRecordsForFingerprint",
+        "parameters": [
+          {
+            "description": "Exact stored fingerprint, up to 128 bytes.",
+            "in": "query",
+            "name": "fingerprint",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Hub receipt window. Defaults to 24h.",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact device ID.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact component.",
+            "in": "query",
+            "name": "component",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Continuation from the preceding page.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRecords"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read one page of error records for a fingerprint",
+        "tags": [
+          "reports"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/error-records/summary": {
+      "get": {
+        "operationId": "listMostFrequentErrorFingerprints",
+        "parameters": [
+          {
+            "description": "Hub receipt window. Defaults to 24h.",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact device ID.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact component.",
+            "in": "query",
+            "name": "component",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSummary"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List the most frequent error fingerprints",
+        "tags": [
+          "reports"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
       }
     },
     "/v1/operator/fleet-health": {

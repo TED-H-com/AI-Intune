@@ -15,6 +15,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -889,7 +890,9 @@ func emptyMetricsFixture(t *testing.T) (*http.ServeMux, *store.Store) {
 		t.Fatalf("publish workload policy: %v", err)
 	}
 	mux := http.NewServeMux()
-	h := &hub{store: st}
+	h := &hub{store: st, operatorService: operator.New(st)}
+	enabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
+	h.operatorService.SetErrorIngestEnabled(enabled)
 	h.machineAndPublicRoutes(mux)
 	mux.HandleFunc("GET /metrics", h.handleMetrics)
 	return mux, st

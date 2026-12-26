@@ -203,6 +203,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
 - **Reports → Software inventory** shows what is installed across the fleet, at which versions, and where it is missing. Every machine gets a cell for every tool. "Never reported" sends you to that machine's Agent, and "not on this machine" sends you to install the tool. "Newest" means the newest version seen in this fleet, because the Hub has no upstream version source.
 - **Reports → Install state** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. An assignment older than what is running is not called a failure, because software can arrive by a path the Hub cannot see. "Never assigned" is its own state.
 - **Reports → Update status** shows, for each device, the OpenClaw version its ring asks for, the one it last reported running, where the newest OpenClaw deployment stands for it, and what holds it back: no ring, monitor only, a compliance action, a paused ring, a deployment that paused before its batch, or a plan that left it out. Held devices come first, and **Held back only** and the ring links narrow the list. A device already running the version it was asked for is not held by the deployment.
+- **Reports → Error records** appears when error ingest is on. Choose 24 hours, 7 days or 30 days of Hub receipts. Filter by device ID or component, then open a fingerprint to read its messages and context. **Not stored** shows totals across all components and the latest affected UTC hour for each device. A device page links its 24-hour count to the filtered report. See [Error records](ERROR_API.md#operator-reads) for paging and JSON output.
 - **Reports → Ticket usage** reads a fixed 7, 14, or 30 day window of Hub-received data, filters by an opaque provider reference, and exports the same bounded projection the console shows.
 - A machine's page has an **Independent verification** section after its jobs. It lists each of those jobs that a verifier in another failure domain reported on or was assigned to, with what the verifier reported and each assignment's state. `clawctl-hub job evidence JOB_ID` prints the same for one job.
 - A machine's **Event timeline** lists registry changes, health verdicts, jobs, and operator actions for that machine, newest first. Each source states how many rows it read and whether it reached the start of the window.
@@ -216,6 +217,10 @@ clawctl-hub report enrollment --csv
 clawctl-hub report software --csv
 clawctl-hub report install --csv
 clawctl-hub report updates --held
+clawctl-hub report errors top --since 7d
+clawctl-hub report errors devices --component agent
+clawctl-hub report errors limits --machine MACHINE_ID
+clawctl-hub report errors show --fingerprint FINGERPRINT
 clawctl-hub tickets --days 14 --json
 clawctl-hub tickets --days 14 --csv
 clawctl-hub machine timeline --machine MACHINE_ID --days 7 --csv

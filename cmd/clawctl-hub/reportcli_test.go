@@ -50,7 +50,7 @@ func TestReportListCLIPrintsWhatEachReportAnswers(t *testing.T) {
 	if !strings.Contains(text, "report\t") && !strings.Contains(text, "report  ") {
 		t.Fatalf("沒有表頭：\n%s", text)
 	}
-	index, err := operator.ReportIndexFor(store.DefaultRetention(), hubNow())
+	index, err := operator.ReportIndexFor(store.DefaultRetention(), hubNow(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestReportListCLIEmitsTheSameDocumentAsTheAPI(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &index); err != nil {
 		t.Fatalf("--json 不是合法 JSON：%v\n%s", err, out.String())
 	}
-	if index.Total != len(operator.ReportKinds()) || len(index.Entries) != index.Total {
+	if index.Total != len(operator.ReportKinds(false)) || len(index.Entries) != index.Total {
 		t.Fatalf("index=%+v", index)
 	}
 }

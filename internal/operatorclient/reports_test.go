@@ -14,7 +14,7 @@ import (
 
 func reportClientIndex(t *testing.T, now time.Time) operator.ReportIndex {
 	t.Helper()
-	index, err := operator.ReportIndexFor(store.DefaultRetention(), now)
+	index, err := operator.ReportIndexFor(store.DefaultRetention(), now, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestTheReportsClientAcceptsACatalogueThatAgreesWithItself(t *testing.T) {
 	if err != nil {
 		t.Fatalf("一致的報告清單被拒絕：%v", err)
 	}
-	if index.Total != len(operator.ReportKinds()) || len(index.Entries) != index.Total {
+	if index.Total != len(operator.ReportKinds(false)) || len(index.Entries) != index.Total {
 		t.Fatalf("index=%+v", index)
 	}
 }

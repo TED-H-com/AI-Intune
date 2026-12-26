@@ -1,0 +1,120 @@
+{{define "error_report.html"}}{{template "head" .}}
+{{$t := .Locale}}{{$p := .ErrorReport}}
+<div class="page-heading">
+  <div>
+    <h1>{{$t.T "reports.kind.errors"}}</h1>
+    {{with $p.Records}}
+    <p>{{$t.T "reports.errors.fingerprint"}} <span class="mono">{{.Fingerprint.Text}}</span></p>
+    <p><a href="{{$p.BackHref}}">{{$t.T "reports.errors.back"}}</a></p>
+    {{else}}<p>{{$t.T "reports.kind.errors.question"}}</p>{{end}}
+  </div>
+</div>
+
+{{with $p.Records}}
+<div class="panel-stack">
+  {{range .Rows}}
+  <article class="panel">
+    <h2>{{if eq .Device.State "unknown"}}{{.Device.Name.Text}} · {{$t.T "reports.errors.unknown"}}{{else}}<a href="/machines/{{.Device.MachineID}}">{{.Device.Name.Text}}</a>{{if eq .Device.State "retired"}} · {{$t.T "machine.retired"}}{{end}}{{end}}</h2>
+    <dl class="facts">
+      <dt>{{$t.T "reports.errors.receipt"}}</dt><dd>{{.ReceivedAt}}</dd>
+      <dt>{{$t.T "reports.errors.time"}}</dt><dd>{{.TS.Format "2006-01-02T15:04:05.999999999Z07:00"}}</dd>
+      <dt>{{$t.T "reports.errors.component"}}</dt><dd>{{.Component.Text}}</dd>
+      <dt>{{$t.T "reports.errors.version"}}</dt><dd>{{.Version.Text}}</dd>
+      <dt>{{$t.T "reports.errors.level"}}</dt><dd>{{.Level.Text}}</dd>
+      <dt>{{$t.T "reports.errors.code"}}</dt><dd class="mono">{{.Code.Text}}</dd>
+      <dt>{{$t.T "reports.errors.occurrences"}}</dt><dd>{{.Count}}</dd>
+      <dt>{{$t.T "reports.errors.message"}}</dt><dd><pre class="copy wrap">{{.Message.Text}}</pre></dd>
+      <dt>{{$t.T "reports.errors.context"}}</dt><dd><pre class="copy wrap">{{printf "%s" .Context}}</pre>{{if .ContextTruncated}}<span class="small">{{$t.T "reports.errors.truncated"}}</span>{{end}}</dd>
+    </dl>
+  </article>
+  {{else}}<p class="empty">{{$t.T "reports.errors.empty"}}</p>{{end}}
+</div>
+{{if $p.NextHref}}<p class="pagination"><a href="{{$p.NextHref}}" rel="next">{{$t.T "devices.next_page"}}</a></p>{{end}}
+{{else}}
+<form class="panel filter-panel" method="get" action="/reports/errors" aria-label="{{$t.T "history.apply_filters"}}">
+  <div class="filter-row">
+    <label>{{$t.T "reports.errors.window"}}
+      <select name="since">
+        <option value="24h" {{if or (eq $p.Since "") (eq $p.Since "24h")}}selected{{end}}>{{$t.T "reports.errors.24h"}}</option>
+        <option value="7d" {{if eq $p.Since "7d"}}selected{{end}}>{{$t.T "reports.errors.7d"}}</option>
+        <option value="30d" {{if eq $p.Since "30d"}}selected{{end}}>{{$t.T "reports.errors.30d"}}</option>
+      </select>
+    </label>
+    <label>{{$t.T "reports.errors.machine"}}<input name="machine" value="{{$p.Machine}}"></label>
+    <label>{{$t.T "reports.errors.component"}}<input name="component" value="{{$p.Component}}"></label>
+    <button type="submit">{{$t.T "history.apply_filters"}}</button>
+    <a href="/reports/errors">{{$t.T "history.clear_filters"}}</a>
+  </div>
+</form>
+
+<h2>{{$t.T "reports.errors.top"}}</h2>
+{{if $p.Summary.Rows}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.errors.top"}}" tabindex="0">
+  <table>
+    <thead><tr>
+      <th class="col-min-170">{{$t.T "reports.errors.fingerprint"}}</th><th>{{$t.T "reports.errors.occurrences"}}</th>
+      <th>{{$t.T "reports.errors.stored"}}</th><th>{{$t.T "reports.errors.affected"}}</th>
+      <th class="col-min-230">{{$t.T "reports.errors.sample"}}</th>
+      <th class="col-min-170">{{$t.T "reports.errors.first"}}</th><th class="col-min-170">{{$t.T "reports.errors.last"}}</th>
+    </tr></thead>
+    <tbody>{{range $p.Summary.Rows}}
+    <tr>
+      <td class="mono">{{if .FingerprintTooLong}}{{.Fingerprint.Text}}{{else}}<a href="{{.RecordsURL}}">{{.Fingerprint.Text}}</a>{{end}}</td>
+      <td>{{.Occurrences}}</td><td>{{.Records}}</td><td>{{.Devices}}</td>
+      <td>{{if not .FingerprintTooLong}}<span class="mono">{{.Code.Text}}</span>
+        <div class="small dim">{{.Component.Text}} · {{.Level.Text}}</div>
+        {{.Message.Text}}{{end}}</td>
+      <td class="small">{{.FirstReceipt}}</td><td class="small">{{.LastReceipt}}</td>
+    </tr>
+    {{end}}</tbody>
+  </table>
+  </div>
+</div>
+{{if $p.Summary.More}}<p>{{$t.T "reports.errors.more"}}</p>{{end}}
+{{else}}<p class="empty">{{$t.T "reports.errors.empty"}}</p>{{end}}
+
+<h2>{{$t.T "reports.errors.devices"}}</h2>
+{{if $p.Devices.Rows}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.errors.devices"}}" tabindex="0">
+  <table>
+    <thead><tr>
+      <th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.errors.component"}}</th>
+      <th>{{$t.T "reports.errors.stored"}}</th><th>{{$t.T "reports.errors.occurrences"}}</th><th class="col-min-170">{{$t.T "reports.errors.last"}}</th>
+    </tr></thead>
+    <tbody>{{range $p.Devices.Rows}}
+    <tr>
+      <td class="name">{{if eq .Device.State "unknown"}}{{.Device.Name.Text}} · {{$t.T "reports.errors.unknown"}}{{else}}<a href="/machines/{{.Device.MachineID}}">{{.Device.Name.Text}}</a>{{if eq .Device.State "retired"}} · {{$t.T "machine.retired"}}{{end}}<span class="sub mono">{{.Device.MachineID}}</span>{{end}}</td>
+      <td>{{.Component.Text}}</td><td>{{.Records}}</td><td>{{.Occurrences}}</td><td class="small">{{.LastReceipt}}</td>
+    </tr>
+    {{end}}</tbody>
+  </table>
+  </div>
+</div>
+{{if $p.Devices.More}}<p>{{$t.T "reports.errors.more"}}</p>{{end}}
+{{else}}<p class="empty">{{$t.T "reports.errors.empty"}}</p>{{end}}
+
+<h2>{{$t.T "reports.errors.limits"}}</h2>
+<p class="small">{{$t.T "reports.errors.hours"}}</p>
+{{if $p.Component}}<p class="small">{{$t.T "reports.errors.all_components"}}</p>{{end}}
+{{if $p.Limits.Rows}}
+<div class="panel table-panel">
+  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.errors.limits"}}" tabindex="0">
+  <table>
+    <thead><tr>
+      <th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.errors.refused"}}</th>
+      <th>{{$t.T "reports.errors.occurrences"}}</th><th class="col-min-170">{{$t.T "reports.errors.hour"}}</th>
+    </tr></thead>
+    <tbody>{{range $p.Limits.Rows}}
+    <tr>
+      <td class="name">{{if eq .Device.State "unknown"}}{{.Device.Name.Text}} · {{$t.T "reports.errors.unknown"}}{{else}}<a href="/machines/{{.Device.MachineID}}">{{.Device.Name.Text}}</a>{{if eq .Device.State "retired"}} · {{$t.T "machine.retired"}}{{end}}<span class="sub mono">{{.Device.MachineID}}</span>{{end}}</td>
+      <td>{{.Records}}</td><td>{{.Occurrences}}</td><td class="small">{{.LastHour}}</td>
+    </tr>
+    {{end}}</tbody>
+  </table>
+  </div>
+</div>
+{{else}}<p class="empty">{{$t.T "reports.errors.empty"}}</p>{{end}}
+{{end}}
+{{template "foot" .}}{{end}}

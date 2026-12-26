@@ -18,7 +18,7 @@ import (
 
 // The file credential grants only errors:read and is never an operator principal.
 func (h *hub) errorRoutes(mux *http.ServeMux) []string {
-	enabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
+	enabled := h.operatorReportService().ErrorIngestEnabled()
 	token, err := os.ReadFile(os.Getenv("ERROR_READ_TOKEN_FILE"))
 	secret := strings.TrimSpace(string(token))
 	configured := err == nil && secret != ""

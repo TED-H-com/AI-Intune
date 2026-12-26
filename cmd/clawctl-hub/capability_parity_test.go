@@ -255,6 +255,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/openapi.json": {console: []string{"GET /tenant/api"},
 		gap: "the console page lists the document and links its download; no clawctl-hub command prints it yet"},
 
+	"GET /v1/operator/error-records/summary": {console: []string{"GET /reports/errors"}, cli: []string{"report", "errors", "top"}},
+	"GET /v1/operator/error-records/devices": {console: []string{"GET /reports/errors"}, cli: []string{"report", "errors", "devices"}},
+	"GET /v1/operator/error-records/limits":  {console: []string{"GET /reports/errors"}, cli: []string{"report", "errors", "limits"}},
+	"GET /v1/operator/error-records/records": {console: []string{"GET /reports/errors/records"}, cli: []string{"report", "errors", "show", "--fingerprint", "sample"}},
+
 	// Fleet health
 	"GET /v1/operator/fleet-health": {console: []string{"GET /{$}"}, cli: []string{"fleet-health"}},
 
@@ -486,6 +491,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 			return runInstallReportCommand, argv[2:], nil
 		case "updates":
 			return runUpdateReportCommand, argv[2:], nil
+		case "errors":
+			return runErrorReportCommand, argv[2:], nil
 		case "profile":
 			return runProfileReportCommand, argv[2:], nil
 		}

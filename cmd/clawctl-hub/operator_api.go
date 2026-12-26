@@ -405,6 +405,10 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 		"POST /v1/operator/deployments/expedite-preview", "POST /v1/operator/deployments/expedites")
 	mux.HandleFunc("POST /v1/operator/deployments/expedite-preview", h.handlePreviewOperatorDeploymentExpedite)
 	mux.HandleFunc("POST /v1/operator/deployments/expedites", h.handleExpediteOperatorDeployment)
+	for _, pattern := range []string{"GET /v1/operator/error-records/summary", "GET /v1/operator/error-records/devices", "GET /v1/operator/error-records/limits", "GET /v1/operator/error-records/records"} {
+		patterns = append(patterns, pattern)
+		mux.HandleFunc(pattern, h.handleOperatorErrorRecords)
+	}
 	patterns = append(patterns, "GET /v1/operator/update-report")
 	mux.HandleFunc("GET /v1/operator/update-report", h.handleGetOperatorUpdateReport)
 	patterns = append(patterns, operatorOpenAPIPattern)

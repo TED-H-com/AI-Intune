@@ -291,3 +291,14 @@ func TestErrorReadTokenMissing(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorFingerprintIngest(t *testing.T) {
+	_, post, read := errorIngestFixture(t)
+	w := post([]errlog.Record{{TS: time.Now(), Component: "agent", Code: "sample", Level: "error", Count: 1, Fingerprint: strings.Repeat("a", 129)}})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "INVALID_RECORD") {
+		t.Errorf("invalid fingerprint status %d", w.Code)
+	}
+	if read() != "[]" {
+		t.Fatal("stored invalid record")
+	}
+}

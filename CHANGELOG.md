@@ -12,6 +12,11 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Added
 
 - Administrators can accept a device identity after a rebuild or replacement from the device page, `clawctl-hub machine identity`, or the operator API. The Hub retains all identity history and flags a new conflict if another identity reports.
+- When error ingest is on, operators with View can review frequent errors, affected devices, individual records and counts of records not stored in **Reports → Error records**, the operator API and `clawctl-hub report errors`.
+
+### Changed
+
+- Error ingest refuses a record whose fingerprint is longer than 128 bytes, like any other invalid record. Agents send 16-character fingerprints. A fingerprint over the limit that is already stored stays in the report with its counts, without a link to its records.
 
 ### Fixed
 

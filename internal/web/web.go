@@ -294,6 +294,10 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	patterns = append(patterns, s.updateRingRoutes(mux)...)
 	patterns = append(patterns, s.updateReportRoutes(mux)...)
+	for _, pattern := range []string{"GET /reports/errors", "GET " + errorRecordsPath} {
+		mux.HandleFunc(pattern, s.errorReport)
+		patterns = append(patterns, pattern)
+	}
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
 	mux.HandleFunc("GET "+networkRequirementsPath, s.networkRequirements)
 	patterns = append(patterns, "GET "+apiReferencePath, "GET "+networkRequirementsPath)
@@ -524,6 +528,9 @@ type page struct {
 	EnrollmentReport *enrollmentReportView
 	SoftwareReport   *softwareReportView
 	InstallReport    *installReportView
+	ErrorReport      *errorReportView
+	ShowErrors       bool
+	DeviceErrors     *deviceErrorView
 	UpdateReport     *updateReportView
 	ProfileReport    *profileReportView
 	// EnrollmentLimit 是裝置註冊那一頁最上面那一段：這個 Hub 還收不收得下一台。
@@ -1254,8 +1261,8 @@ func hubInFleet(ov store.Overview, hubHost string) string {
 // ---------------------------------------------------------------- 單機頁
 
 func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Query().Get("view") == "bot" {
-		w.Header().Set("Cache-Control", "no-store")
 		result, err := s.operator.MachineSafe(r.PathValue("id"), time.Now().UTC())
 		if err != nil {
 			localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
@@ -1472,6 +1479,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		Title:           machine.Item.DisplayName,
 		Nav:             "machines-detail",
 		Now:             now.Local().Format("2006-01-02 15:04"),
+		DeviceErrors:    s.deviceErrors(r.Context(), machine.Item.MachineID),
 		MachineDetail:   &machine,
 		Machine:         machineView,
 		MachineConnect:  &connect,
@@ -1762,6 +1770,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 	data.Access = accessFromRequest(r)
 	if s.operator != nil {
+		data.ShowErrors = s.operator.ErrorIngestEnabled()
 		if summary, err := s.diskAlertBanner.get(time.Now(), s.operator.DiskAlertBannerCounts); err == nil && (summary.OpenCritical > 0 || summary.OpenWarn > 0) {
 			data.DiskBanner = &summary
 		}
