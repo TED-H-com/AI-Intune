@@ -3,7 +3,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $Step = 'initialization'
 $ReadingEnrollment = $false
-$InstallLock = $null
 $Rollback = $false
 $Snapshot = $null
 $StagedBinary = $null
@@ -24,6 +23,14 @@ function Clear-InstallFiles([switch]$KeepSnapshot) {
   foreach ($file in $files) {
     if ($file) { Remove-Item -LiteralPath $file -Force -Recurse -ErrorAction SilentlyContinue }
   }
+  # Release last: the cleanup above runs under the lock.
+  Exit-InstallLock
+}
+
+function Exit-InstallLock {
+  $held = Get-Variable -Name ClawctlInstallLock -Scope Global -ValueOnly -ErrorAction SilentlyContinue
+  if ($held) { $held.Dispose() }
+  $global:ClawctlInstallLock = $null
 }
 
 function Fail([string]$Message, [switch]$Exact) {
@@ -93,7 +100,10 @@ trap {
 }
 
 function Enter-InstallLock([string]$Sid) {
-  # Existence of the kernel object is the lock. Keep the handle in script scope.
+  # Existence of the kernel object is the lock. The session holds the handle,
+  # so every ending releases it and the next run here closes an interrupted one.
+  # A script variable would keep it until the garbage collector ran.
+  Exit-InstallLock
   $created = $false
   $guard = [Threading.Mutex]::new($false, "Global\clawctl-install-$Sid", [ref]$created)
   if (!$created) {
@@ -101,7 +111,7 @@ function Enter-InstallLock([string]$Sid) {
     [Console]::Error.WriteLine('Another installer is running on this device. Wait for it to finish and run this installer again.')
     exit 1
   }
-  return $guard
+  $global:ClawctlInstallLock = $guard
 }
 
 function Remove-OldSnapshots([string]$Directory) {
@@ -633,7 +643,7 @@ function Get-Enrollment([string]$Path) {
   return $stored
 }
 
-$InstallLock = Enter-InstallLock $identity.User.Value
+Enter-InstallLock $identity.User.Value
 foreach ($dir in @((Split-Path -Parent $BinDir), $BinDir, $ConfigDir)) {
   if (Test-Path -LiteralPath $dir) {
     $item = Get-Item -LiteralPath $dir
@@ -814,6 +824,6 @@ if ($MonitorOnly) { $VerifyOptions += '--monitor-only' }
 if ($LASTEXITCODE -ne 0) { Fail "Hub readiness verification failed" }
 
 $Rollback = $false
-Clear-InstallFiles
 Remove-OldSnapshots ([IO.Path]::GetTempPath())
+Clear-InstallFiles
 Write-Output "Managed: agent=$AgentVersion service=$TaskPath$TaskName mode=$TaskMode config=$ConfigFile"

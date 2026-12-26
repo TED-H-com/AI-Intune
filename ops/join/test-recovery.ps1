@@ -130,20 +130,44 @@ foreach ($case in 'same','different','invalid','missing') {
   $sid = [guid]::NewGuid().ToString('N')
   $scriptPath = Join-Path $Fixtures 'lock.ps1'
   $marker = Join-Path $Fixtures 'state'
-  $body = "function Enter-InstallLock {" + (Get-Command Enter-InstallLock).Definition + "}"
-  [IO.File]::WriteAllText($scriptPath, $body + "`n" + '$guard = Enter-InstallLock $args[0]; [IO.File]::WriteAllText($args[1],"started")' + [Environment]::NewLine)
   $ready = Join-Path $Fixtures 'holder-ready'
-  Add-Content -LiteralPath $scriptPath -Value 'if ($args.Count -gt 2) { Wait-Event -SourceIdentifier held -Timeout 30 }'
-  $holder = Start-Process pwsh -ArgumentList "-NoProfile -File `"$scriptPath`" $sid `"$ready`" hold" -PassThru
-  try {
-    $until=[DateTime]::UtcNow.AddSeconds(10)
-    while (!(Test-Path $ready)) {
-      if ($holder.HasExited -or [DateTime]::UtcNow -ge $until) { throw 'Lock holder did not start' }
-      Start-Sleep -Milliseconds 50
-    }
-    $out = & pwsh -NoProfile -File $scriptPath $sid $marker 2>&1
-    if ($LASTEXITCODE -ne 1 -or (Test-Path $marker) -or "$out" -cne 'Another installer is running on this device. Wait for it to finish and run this installer again.') { throw 'Concurrent installer accepted' }
-  } finally { if (!$holder.HasExited) { $holder.Kill(); $holder.WaitForExit() }; $holder.Dispose() }
+  $body = 'function Exit-InstallLock {' + (Get-Command Exit-InstallLock).Definition + "}`n" +
+    'function Enter-InstallLock {' + (Get-Command Enter-InstallLock).Definition + "}`n" +
+    'function Clear-InstallFiles {' + (Get-Command Clear-InstallFiles).Definition + "}`n" +
+    '$OriginalModules = $env:PSModulePath; $OriginalHttpProxy = $env:HTTP_PROXY; $OriginalHttpsProxy = $env:HTTPS_PROXY' + "`n" +
+    '$StagedBinary = $CreatedTokenFile = $Snapshot = $null' + "`n"
+  # args: lock name, marker file, then what this run does after it entered.
+  [IO.File]::WriteAllText($scriptPath, $body + @'
+Enter-InstallLock $args[0]
+switch ($args[2]) {
+  hold { [IO.File]::WriteAllText($args[1], 'started'); Wait-Event -SourceIdentifier held -Timeout 30 }
+  ended { Clear-InstallFiles; [IO.File]::WriteAllText($args[1], 'started'); Wait-Event -SourceIdentifier held -Timeout 30 }
+  interrupted { Enter-InstallLock $args[0]; [IO.File]::WriteAllText($args[1], 'started') }
+  default { [IO.File]::WriteAllText($args[1], 'started') }
+}
+'@)
+  $refusal = 'Another installer is running on this device. Wait for it to finish and run this installer again.'
+  # A session that stays open: while its run is in progress, and after that run ended.
+  foreach ($case in 'hold', 'ended') {
+    Remove-Item -LiteralPath $ready, $marker -Force -ErrorAction SilentlyContinue
+    $holder = Start-Process pwsh -ArgumentList "-NoProfile -File `"$scriptPath`" $sid `"$ready`" $case" -PassThru
+    try {
+      $until = [DateTime]::UtcNow.AddSeconds(10)
+      while (!(Test-Path $ready)) {
+        if ($holder.HasExited -or [DateTime]::UtcNow -ge $until) { throw "Lock holder did not start: $case" }
+        Start-Sleep -Milliseconds 50
+      }
+      $out = & pwsh -NoProfile -File $scriptPath $sid $marker 2>&1
+      if ($case -eq 'hold') {
+        if ($LASTEXITCODE -ne 1 -or (Test-Path $marker) -or "$out" -cne $refusal) { throw 'Concurrent installer accepted' }
+      } elseif ($LASTEXITCODE -or !(Test-Path $marker)) { throw 'Finished installer kept the lock' }
+    } finally { if (!$holder.HasExited) { $holder.Kill(); $holder.WaitForExit() }; $holder.Dispose() }
+  }
+  Remove-Item -LiteralPath $marker -Force
   & pwsh -NoProfile -File $scriptPath $sid $marker
   if ($LASTEXITCODE -or !(Test-Path $marker)) { throw 'Installer lock persisted' }
+  # One session: the run after an interrupted one enters.
+  Remove-Item -LiteralPath $marker -Force
+  & pwsh -NoProfile -File $scriptPath $sid $marker interrupted
+  if ($LASTEXITCODE -or !(Test-Path $marker)) { throw 'Interrupted installer kept the lock' }
 }
