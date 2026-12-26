@@ -49,8 +49,8 @@ type FindingReceipt struct {
 }
 
 func (r FindingRequest) validate(now time.Time) (AuditAction, error) {
-	if len(r.ItemIDs) < 1 || len(r.ItemIDs) > 50 {
-		return "", operatorError("FINDING_ITEMS_INVALID", "Select 1 to 50 open items.")
+	if len(r.ItemIDs) < 1 || len(r.ItemIDs) > AttentionLimit {
+		return "", operatorError("FINDING_ITEMS_INVALID", fmt.Sprintf("Select 1 to %d open items.", AttentionLimit))
 	}
 	seen := make(map[int64]bool)
 	for _, id := range r.ItemIDs {

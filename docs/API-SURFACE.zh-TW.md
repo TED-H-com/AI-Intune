@@ -1201,6 +1201,8 @@ canonical policy digests and inherits Hub defaults.
 
 ## 待處理事項
 
+`/attention?machine=…` 可指定完整的裝置識別碼或顯示名稱。同名裝置會包含所有符合的註冊記錄，包括已退役的裝置。篩選條件無效時回傳 400，找不到裝置時回傳 404。其他佇列的數量涵蓋所有裝置。
+
 `GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
 
 未結案項目的 `evidence_state` 表示裝置最新的狀態。已排除的項目或總覽中沒有該裝置時，省略此欄位。
@@ -1216,7 +1218,7 @@ canonical policy digests and inherits Hub defaults.
 
 已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
 
-決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 50 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
+決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
 
 以 `POST /v1/operator/findings/decision-preview` 預覽期限。時長至少一小時，也可指定未來的 RFC 3339 時間。確認收到最長七天，延後處理最長 30 天。以 `POST /v1/operator/findings/decisions` 套用預覽傳回的 `until` 和 `preview_digest`。重新開啟時，以 `POST /v1/operator/findings/reopen-preview` 預覽，再以 `POST /v1/operator/findings/reopens` 套用，省略期限。重送同一筆套用請求時，請沿用原本的 `Idempotency-Key`。
 

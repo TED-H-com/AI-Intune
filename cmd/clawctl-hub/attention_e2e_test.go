@@ -82,7 +82,7 @@ func TestAttentionAgentToReport(t *testing.T) {
 	}
 	body := page("/attention/decision-preview", url.Values{"item_ids": {"1"}, "choice": {"acknowledged:3600"}, "reason": {"review"}}, 200)
 	form := url.Values{}
-	for _, m := range regexp.MustCompile(`type="hidden" name="(reason|until|decision|item_ids|idempotency_key|preview_digest)" value="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`type="hidden" name="(reason|choice|until|decision|item_ids|idempotency_key|preview_digest)" value="([^"]*)"`).FindAllStringSubmatch(body, -1) {
 		form.Add(m[1], html.UnescapeString(m[2]))
 	}
 	page("/attention/decisions", form, 303)

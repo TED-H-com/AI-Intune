@@ -59,7 +59,7 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 		fs.StringVar(&q.Cursor, "cursor", "", "Continue from a previous page")
 		fs.IntVar(&q.Limit, "limit", 50, "Items per page (1 to 100)")
 	case "acknowledge", "defer", "reopen":
-		fs.StringVar(&ids, "item", "", "One to 50 comma-separated item IDs")
+		fs.StringVar(&ids, "item", "", fmt.Sprintf("One to %d comma-separated item IDs", store.AttentionLimit))
 		fs.StringVar(&r.Reason, "reason", "", "Reason for the decision (1 to 200 characters)")
 		fs.BoolVar(&preview, "preview", false, "Show the proposed decision")
 		fs.BoolVar(&confirm, "confirm", false, "Apply the reviewed decision")

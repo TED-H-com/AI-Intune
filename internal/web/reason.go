@@ -33,7 +33,7 @@ const ReasonScript = `(function(){
       if (!input.value) input.value = sessionStorage.getItem(key) || '';
     } catch(e) {}
     function update(){
-      var n = Array.from(input.value).length;
+      var n = Array.from(input.hasAttribute('data-trim-reason') ? input.value.trim() : input.value).length;
       counter.textContent = n + '/' + max;
       input.setCustomValidity(n > max ? message.replace('%d', max) : '');
       try {

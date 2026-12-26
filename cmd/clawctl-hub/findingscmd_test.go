@@ -314,3 +314,10 @@ func TestFindingsCLITracking(t *testing.T) {
 		}
 	}
 }
+
+func TestFindingsCLIItemLimit(t *testing.T) {
+	var out bytes.Buffer
+	if err := runFindingsCommand(t.Context(), []string{"defer", "--help"}, io.Discard, &out); !errors.Is(err, flag.ErrHelp) || !strings.Contains(out.String(), "One to 200 comma-separated item IDs") {
+		t.Error("missing 200-item limit in flag help")
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -169,5 +170,62 @@ func TestFindingsRequestFields(t *testing.T) {
 		if rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), "invalid-date-input") {
 			t.Errorf("%s got status %d, want a non-cacheable rejection without echoing input", tc.route, rec.Code)
 		}
+	}
+}
+
+func TestFindingsAPIBatchLimit(t *testing.T) {
+	for _, n := range []int{200, 201} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			f := findingsHub(t)
+			now := f.store.Now().UTC().Truncate(time.Second)
+			stamp := now.Format(time.RFC3339)
+			until := now.Add(8 * time.Hour)
+			req := store.FindingRequest{Decision: "deferred", Reason: "inspection", Until: &until}
+			for i := 1; i <= n; i++ {
+				if i > 3 {
+					subject := fmt.Sprintf("provider-%d", i)
+					if _, err := f.store.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?,?,'credential','credential.health',?,?,2,?)`, f.machine.id, "credential|credential.health|"+subject, subject, stamp, stamp); err != nil {
+						t.Fatal(err)
+					}
+				}
+				req.ItemIDs = append(req.ItemIDs, int64(i))
+			}
+			for _, route := range []string{"decision-preview", "decisions", "reopen-preview", "reopens"} {
+				if route == "reopen-preview" {
+					req = store.FindingRequest{ItemIDs: req.ItemIDs, Reason: "resume"}
+				}
+				raw, err := json.Marshal(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				start := time.Now()
+				rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+route, route, string(raw))
+				t.Logf("%s, %d items: %v", route, n, time.Since(start))
+				if n == 201 {
+					var refusal struct{ Code string }
+					if rec.Code != 400 || json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Code != "FINDING_ITEMS_INVALID" {
+						t.Fatalf("%s status %d code %q", route, rec.Code, refusal.Code)
+					}
+					req.PreviewDigest = "invalid"
+					continue
+				}
+				var receipt store.FindingReceipt
+				if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &receipt) != nil || len(receipt.Items) != n || receipt.PreviewDigest == "" {
+					t.Fatalf("%s status %d, %d items", route, rec.Code, len(receipt.Items))
+				}
+				req.PreviewDigest = receipt.PreviewDigest
+			}
+		})
+	}
+}
+
+func TestFindingsAPIReasonWhitespace(t *testing.T) {
+	f := findingsHub(t)
+	body := `{"item_ids":[1],"decision":"acknowledged","for_seconds":3600,"reason":" inspection "}`
+	rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/decision-preview", "", body)
+	var refusal struct{ Code string }
+	if rec.Code != 400 || json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Code != store.OperatorCodeReasonRequired {
+		t.Fatalf("reason with surrounding spaces: status %d code %q", rec.Code, refusal.Code)
 	}
 }

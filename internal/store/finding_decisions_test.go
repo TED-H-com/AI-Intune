@@ -52,7 +52,7 @@ func TestFindingDecisionBounds(t *testing.T) {
 		{"missing", "deferred", time.Hour, "a", []int64{1, 999}, false},
 		{"empty", "deferred", time.Hour, "a", nil, false},
 		{"duplicate", "deferred", time.Hour, "a", []int64{1, 1}, false},
-		{"many", "deferred", time.Hour, "a", make([]int64, 51), false},
+		{"many", "deferred", time.Hour, "a", make([]int64, AttentionLimit+1), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, r := decisionFixture(t)
@@ -223,21 +223,21 @@ func TestFindingBatchLimitAndAuditKey(t *testing.T) {
 	key := "workload|workload.artifact|" + subject
 	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
  VALUES(?,?,'workload','workload.artifact',?,?,2,?)`, id, key, subject, fmtTime(s.Now()), fmtTime(s.Now()))
-	for i := 3; i <= 51; i++ {
+	for i := 3; i <= AttentionLimit+1; i++ {
 		provider := strconv.Itoa(i)
 		findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
  VALUES(?,?,'credential','credential.health',?,?,2,?)`, id, "credential|credential.health|"+provider, provider, fmtTime(s.Now()), fmtTime(s.Now()))
 	}
-	for i := int64(2); i <= 51; i++ {
+	for i := int64(2); i <= AttentionLimit+1; i++ {
 		r.ItemIDs = append(r.ItemIDs, i)
 	}
 	if _, err := s.PreviewFindings(r); err == nil {
-		t.Fatal("accepted 51 unique items")
+		t.Fatal("accepted more than one section")
 	}
-	r.ItemIDs = r.ItemIDs[:50]
+	r.ItemIDs = r.ItemIDs[:AttentionLimit]
 	decideFinding(t, s, r, "batch")
-	findingCount(t, s, 50, "finding_decisions WHERE ended_at IS NULL")
-	findingCount(t, s, 50, "audit_log WHERE action='finding-acknowledge'")
+	findingCount(t, s, AttentionLimit, "finding_decisions WHERE ended_at IS NULL")
+	findingCount(t, s, AttentionLimit, "audit_log WHERE action='finding-acknowledge'")
 	findingCount(t, s, 1, "audit_log WHERE subject=?", "workload.artifact / "+strings.ReplaceAll(subject, "\x1f", " / "))
 	if quiet, _, err := s.QuietDevices(s.Now(), nil); err != nil || len(quiet) != 0 {
 		t.Fatalf("partially quiet: %v %v", quiet, err)

@@ -480,7 +480,7 @@ func findingBodySchema(reopen, apply bool) map[string]any {
 	required := []string{"item_ids", "reason"}
 	properties := map[string]any{
 		"item_ids": map[string]any{
-			"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true,
+			"type": "array", "minItems": 1, "maxItems": store.AttentionLimit, "uniqueItems": true,
 			"items":       map[string]any{"type": "integer", "minimum": 1},
 			"description": "IDs of open findings on active devices.",
 		},

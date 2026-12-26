@@ -65,10 +65,7 @@ func TestAttentionWorkflow(t *testing.T) {
 		if route == "decision" {
 			check(out, "No reminder until", "The device&#39;s health state does not change.")
 		}
-		result := url.Values{}
-		for _, m := range regexp.MustCompile(`type="hidden" name="(reason|until|decision|item_ids|idempotency_key|preview_digest)" value="([^"]*)"`).FindAllStringSubmatch(out, -1) {
-			result.Add(m[1], html.UnescapeString(m[2]))
-		}
+		result := attentionFields(out)
 		if result.Get("preview_digest") == "" || result.Get("idempotency_key") == "" {
 			t.Fatal("missing confirmation")
 		}
@@ -82,7 +79,7 @@ func TestAttentionWorkflow(t *testing.T) {
 	conflict := preview("decision", fields)
 	conflict.Set("idempotency_key", first.Get("idempotency_key"))
 	check(request("/attention/decisions", conflict, true, "en", 409), "Preview again.")
-	check(request("/attention/decisions", stale, true, "en", 412), "Preview again.", `href="/attention"`)
+	check(request("/attention/decisions", stale, true, "en", 412), ">Preview again</button>", `href="/attention"`)
 	check(request(path, nil, true, "en", 200), "Nothing needs action.", "local-user:sample-operator", "verify", "reopen-preview")
 	if strings.Contains(request(path, nil, false, "en", 200), "reopen-preview") {
 		t.Error("viewer may reopen")
@@ -197,12 +194,12 @@ func TestAttentionRefusedPreview(t *testing.T) {
 	}{
 		{"empty", "decision", "deferred:86400", "review", "en", "Select at least one item.", 0, false, false},
 		{"selection first", "decision", "invalid", "", "zh-TW", "請至少選取一個項目。", 0, false, false},
-		{"many", "decision", "deferred:86400", long, "en", "51 items are selected. Select up to 50.", 51, false, false},
+		{"many", "decision", "deferred:86400", long, "en", "201 items are selected. Select up to 200.", 201, false, false},
 		{"reason", "decision", "deferred:86400", long, "en", "Enter a reason of 1 to 200 characters, without credentials.", 2, false, true},
-		{"choice", "decision", "invalid", "review", "en", "Select 1 to 50 items and a valid decision.", 1, false, false},
+		{"choice", "decision", "invalid", "review", "en", "Select 1 to 200 items and a valid decision.", 1, false, false},
 		{"stale", "decision", "deferred:86400", "review", "en", "The items or deadline changed. Preview again.", 2, false, false},
 		{"quiet reason", "reopen", "acknowledged:86400", long, "zh-TW", "請輸入 1 到 200 個字元的理由，不要包含憑證。", 1, true, true},
-		{"replace reason", "decision", "acknowledged:86400", " review", "en", "Enter a reason of 1 to 200 characters, without credentials.", 1, true, true},
+		{"replace reason", "decision", "acknowledged:86400", "  ", "en", "Enter a reason of 1 to 200 characters, without credentials.", 1, true, true},
 		{"empty replacement", "decision", "acknowledged:86400", "review", "en", "Select at least one item.", 0, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -240,14 +237,14 @@ func TestAttentionRefusedPreview(t *testing.T) {
 			if tc.quiet {
 				section, other = other, section
 			}
-			checked := tc.n
+			checked := min(tc.n, store.AttentionLimit)
 			if tc.name == "stale" {
 				checked--
 			}
 			if strings.Count(section, " checked") != checked || strings.Contains(other, " checked") {
 				t.Errorf("checked rows: want %d", checked)
 			}
-			for _, part := range []string{tc.message, `name="machine" value="` + machine + `"`, `value="` + tc.choice + `" selected`, `name="reason" value="` + tc.reason + `"`} {
+			for _, part := range []string{tc.message, `name="machine" value="` + machine + `"`, `value="` + tc.choice + `" selected`, `name="reason" value="` + strings.TrimSpace(tc.reason) + `"`} {
 				if !strings.Contains(section, part) {
 					t.Errorf("missing kept field or alert %q", part)
 				}
@@ -274,10 +271,10 @@ func TestAttentionScopedDecision(t *testing.T) {
 				t.Fatal(err)
 			}
 			principal := diskWebPrincipal(true, true, "sample-id")
-			back, saved := "/attention", "/attention?saved=1"
+			back, saved := "/attention", "/attention?receipt="
 			if scoped {
 				back += "?machine=" + machine
-				saved = back + "&saved=1"
+				saved = back + "&receipt="
 			}
 			for i, choice := range []string{"acknowledged:3600", "deferred:86400", "reopen"} {
 				route, fragment := "decision", "#quiet"
@@ -296,10 +293,7 @@ func TestAttentionScopedDecision(t *testing.T) {
 					if w.Code != 200 {
 						t.Fatalf("preview %d", w.Code)
 					}
-					form := url.Values{}
-					for _, m := range regexp.MustCompile(`type="hidden" name="(reason|until|decision|item_ids|machine|idempotency_key|preview_digest)" value="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-						form.Add(m[1], html.UnescapeString(m[2]))
-					}
+					form := attentionFields(body)
 					if form.Get("machine") != fields.Get("machine") || !strings.Contains(body, `href="`+back+`"`) {
 						t.Error("lost preview scope")
 					}
@@ -322,8 +316,8 @@ func TestAttentionScopedDecision(t *testing.T) {
 				form := preview()
 				for n := range 2 {
 					w := settingsWriteRequest(t, s, "POST", "/attention/"+route+"s", form, principal, "en")
-					if w.Code != 303 || w.Header().Get("Location") != saved+fragment || (w.Header().Get("Idempotency-Replayed") == "true") != (n == 1) {
-						t.Fatalf("apply %d status=%d location=%q want %q", n, w.Code, w.Header().Get("Location"), saved+fragment)
+					if w.Code != 303 || w.Header().Get("Location") != saved+form.Get("idempotency_key")+fragment || (w.Header().Get("Idempotency-Replayed") == "true") != (n == 1) {
+						t.Fatalf("apply %d status=%d, wrong redirect or replay header", n, w.Code)
 					}
 				}
 				var count int
@@ -342,12 +336,16 @@ func TestAttentionScopedDecision(t *testing.T) {
 							refusal.Set("reason", "changed")
 						}
 						w := settingsWriteRequest(t, s, "POST", "/attention/decisions", refusal, principal, "en")
-						if w.Code != code || !strings.Contains(w.Body.String(), `href="`+back+`"`) || !strings.Contains(w.Body.String(), "Preview again.") {
+						retry := "Preview again."
+						if code == 412 {
+							retry = ">Preview again</button>"
+						}
+						if w.Code != code || !strings.Contains(w.Body.String(), `href="`+back+`"`) || !strings.Contains(w.Body.String(), retry) {
 							t.Error("lost refusal scope", code)
 						}
 					}
 					body := settingsWriteRequest(t, s, "GET", back, nil, principal, "en").Body.String()
-					for _, part := range []string{`name="table" value="quiet"`, `action="/attention/reopen-preview"`, `formaction="/attention/decision-preview"`, `type="checkbox"`, "Select up to 50 items.", "sample-operator"} {
+					for _, part := range []string{`name="table" value="quiet"`, `action="/attention/reopen-preview"`, `formaction="/attention/decision-preview"`, `type="checkbox"`, "Select up to 200 items.", "sample-operator"} {
 						if !strings.Contains(body, part) {
 							t.Error("missing quiet control", part)
 						}
@@ -368,7 +366,7 @@ func TestAttentionSaved(t *testing.T) {
 	for _, value := range []string{"", "0", "true", "1", "1&saved=0"} {
 		s, _ := newServer(t)
 		body := getInLanguage(t, s, "/attention?saved="+value, "zh-TW")
-		if strings.Contains(body, `<p role="status" data-reason-saved>已記錄決定。</p>`) != (value == "1") {
+		if strings.Contains(body, `data-reason-saved>`) || strings.Contains(body, "已記錄決定。") {
 			t.Errorf("saved=%s", value)
 		}
 	}
@@ -407,5 +405,336 @@ func TestAttentionHistory(t *testing.T) {
 				t.Errorf("incorrect %s timeline row for %s", lang, action)
 			}
 		}
+	}
+}
+
+func attentionFields(body string) url.Values {
+	form := url.Values{}
+	for _, m := range regexp.MustCompile(`type="hidden" name="(reason|choice|until|decision|item_ids|machine|idempotency_key|preview_digest)" value="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		form.Add(m[1], html.UnescapeString(m[2]))
+	}
+	return form
+}
+
+func attentionFixture(t *testing.T, names ...string) (*Server, *store.Store, []string) {
+	t.Helper()
+	s, st := newServer(t)
+	var machines []string
+	now := st.Now().UTC().Truncate(time.Second)
+	for i, name := range names {
+		id := enroll(t, st, name, now.Add(-time.Hour))
+		machines = append(machines, id)
+		subject := fmt.Sprintf("provider-%d", i+1)
+		stamp := now.Format(time.RFC3339)
+		if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?,?,'credential','credential.health',?,?,2,?)`, id, "credential|credential.health|"+subject, subject, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, st, machines
+}
+
+func TestAttentionTrimReason(t *testing.T) {
+	s, st, _ := attentionFixture(t, "sample-host-1")
+	p := diskWebPrincipal(true, true, "sample-operator")
+	for i, choice := range []string{"acknowledged:3600", "deferred:86400"} {
+		fields := url.Values{"item_ids": {"1"}, "choice": {choice}, "reason": {" \u3000review "}}
+		if i == 1 {
+			fields.Set("table", "quiet")
+		}
+		preview := settingsWriteRequest(t, s, "POST", "/attention/decision-preview", fields, p, "en")
+		form := attentionFields(preview.Body.String())
+		if preview.Code != 200 || form.Get("reason") != "review" {
+			t.Fatalf("preview status %d, expected trimmed reason", preview.Code)
+		}
+		form.Set("reason", " review\t")
+		if w := settingsWriteRequest(t, s, "POST", "/attention/decisions", form, p, "en"); w.Code != 303 {
+			t.Fatalf("confirm status %d", w.Code)
+		}
+	}
+	for _, table := range []string{"finding_decisions", "audit_log"} {
+		var n int
+		if err := st.DB().QueryRow("SELECT count(*) FROM " + table + " WHERE reason='review'").Scan(&n); err != nil || n != 2 {
+			t.Fatalf("%s trimmed reasons %d, error %v", table, n, err)
+		}
+	}
+}
+
+func TestAttentionScope(t *testing.T) {
+	for _, lang := range []string{"en", "zh-TW"} {
+		t.Run(lang, func(t *testing.T) {
+			s, st, ids := attentionFixture(t, "sample-host-1", "sample-host-2", "sample-host-2")
+			empty := enroll(t, st, "sample-host-3", st.Now())
+			if err := st.RetireMachine(ids[2], st.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.DB().Exec(`INSERT INTO disk_alerts(id,machine_id,condition_key,severity,opened_at,last_reading)
+ VALUES('sample',?,'space','warn',?,'{}')`, ids[1], st.Now().UTC().Format(time.RFC3339)); err != nil {
+				t.Fatal(err)
+			}
+			device, shared, fleet, queues := "Device · ", "2 registrations", "View whole fleet", "Fleet-wide queues"
+			invalid, unknown := "Invalid device filter.", "No device matches this ID or name."
+			if lang == "zh-TW" {
+				device, shared, fleet, queues = "裝置 · ", "2 筆註冊記錄", "查看所有裝置", "所有裝置的佇列"
+				invalid, unknown = "裝置篩選條件無效。", "找不到符合此識別碼或名稱的裝置。"
+			}
+			principal := diskWebPrincipal(true, true, "sample-operator")
+			get := func(filter string, want int, parts ...string) string {
+				t.Helper()
+				w := settingsWriteRequest(t, s, "GET", "/attention?machine="+filter, nil, principal, lang)
+				body := w.Body.String()
+				if w.Code != want || w.Header().Get("Cache-Control") != "no-store" {
+					t.Errorf("scope status %d, want %d with no-store", w.Code, want)
+				}
+				for _, part := range append(parts, `href="/attention"`, `class="sidebar"`) {
+					if !strings.Contains(body, part) {
+						t.Errorf("missing %q", part)
+					}
+				}
+				return body
+			}
+			for _, value := range []string{ids[0], "sample-host-1"} {
+				body := get(value, 200, device+"sample-host-1", fleet, queues, `href="/tenant/disk-alerts"`, "(1)", "provider-1",
+					`name="machine" value="`+value+`"`, `href="/attention?machine=`+value+`"`)
+				if strings.Count(body, `data-item="`) != 1 {
+					t.Error("wrong device selection")
+				}
+			}
+			get("sample-host-2", 200, device+"sample-host-2", shared, "provider-2", "provider-3")
+			if body := get(empty, 200, device+"sample-host-3", fleet, queues); strings.Contains(body, `data-item="`) {
+				t.Error("empty scope showed fleet items")
+			}
+			get("unknown", 404, unknown)
+			get(strings.Repeat("a", 256), 404, unknown)
+			for _, bad := range []string{"%20sample", "sample%20", "a%0Ab", "a%C2%85b", "%FF", "%ZZ", strings.Repeat("a", 257), "x&machine=y"} {
+				get(bad, 400, invalid)
+			}
+			fields := url.Values{"machine": {"sample-host-1"}, "choice": {"acknowledged:3600"}, "reason": {"review"}, "item_ids": {"1"}}
+			w := settingsWriteRequest(t, s, "POST", "/attention/decision-preview", fields, principal, lang)
+			if w.Code != 200 || !strings.Contains(w.Body.String(), device+"sample-host-1") || !strings.Contains(w.Body.String(), `name="return_to" value="/attention?machine=sample-host-1"`) {
+				t.Error("preview or language switch lost scope")
+			}
+			form := attentionFields(w.Body.String())
+			if form.Get("machine") != "sample-host-1" {
+				t.Error("confirmation lost scope")
+			}
+			applied := settingsWriteRequest(t, s, "POST", "/attention/decisions", form, principal, lang)
+			if applied.Code != 303 || !strings.Contains(applied.Header().Get("Location"), "machine=sample-host-1") {
+				t.Error("redirect lost scope")
+			}
+		})
+	}
+}
+
+func TestAttentionStaleConfirmation(t *testing.T) {
+	for _, lang := range []string{"en", "zh-TW"} {
+		for _, cause := range []string{"decision", "cleared", "retired", "reopened", "reason", "deadline", "none left"} {
+			t.Run(lang+"/"+cause, func(t *testing.T) {
+				const name = "sample-host-1"
+				s, st, ids := attentionFixture(t, name, name)
+				a := diskWebPrincipal(true, true, "sample-first")
+				b := diskWebPrincipal(true, true, "sample-second")
+				other := func(items ...string) url.Values {
+					t.Helper()
+					fields := url.Values{"item_ids": items, "reason": {"inspection"}, "choice": {"acknowledged:3600"}}
+					w := settingsWriteRequest(t, s, "POST", "/attention/decision-preview", fields, b, lang)
+					form := attentionFields(w.Body.String())
+					if w.Code != 200 || settingsWriteRequest(t, s, "POST", "/attention/decisions", form, b, lang).Code != 303 {
+						t.Fatal("second session could not acknowledge")
+					}
+					return form
+				}
+				route, choice := "decision", "deferred:86400"
+				if cause == "reopened" {
+					other("1", "2")
+					route, choice = "reopen", ""
+				}
+				fields := url.Values{"machine": {name}, "item_ids": {"1", "2"}, "reason": {"review"}, "choice": {choice}}
+				if cause == "none left" {
+					fields.Set("item_ids", "1")
+				}
+				previewPath := "/attention/" + route + "-preview"
+				preview := settingsWriteRequest(t, s, "POST", previewPath, fields, a, lang)
+				form := attentionFields(preview.Body.String())
+				if preview.Code != 200 || form.Get("choice") != choice {
+					t.Errorf("preview status %d or lost duration", preview.Code)
+				}
+				status, retryIDs, state, reason := 412, "1,2", "Needs action", "review"
+				message, button := "This submission made no changes.", "Preview again"
+				if lang == "zh-TW" {
+					message, button, state = "本次提交未變更任何項目。", "重新預覽", "需要處理"
+				}
+				switch cause {
+				case "decision":
+					applied := other("1")
+					until, err := time.Parse(time.RFC3339, applied.Get("until"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					state = "Acknowledged until " + until.Format(attentionTime) + " by local-user:sample-second"
+					if lang == "zh-TW" {
+						state = "已確認至 " + until.Format(attentionTime) + "，操作人員為 local-user:sample-second"
+					}
+				case "cleared", "none left":
+					if _, err := st.DB().Exec("UPDATE finding_items SET resolved_at=?,resolution='cleared' WHERE item_id=1", st.Now().Add(-15*24*time.Hour).UTC().Format(time.RFC3339)); err != nil {
+						t.Fatal(err)
+					}
+					status, retryIDs, state = 400, "2", "Cleared"
+					if lang == "zh-TW" {
+						state = "已清除"
+					}
+					if cause == "none left" {
+						retryIDs = ""
+					}
+				case "retired":
+					if err := st.RetireMachine(ids[0], st.Now()); err != nil {
+						t.Fatal(err)
+					}
+					status, retryIDs, state = 400, "2", "Device retired"
+					if lang == "zh-TW" {
+						state = "裝置已退役"
+					}
+				case "reopened":
+					w := settingsWriteRequest(t, s, "POST", previewPath, url.Values{"item_ids": {"1"}, "reason": {"resume"}}, b, lang)
+					if w.Code != 200 || settingsWriteRequest(t, s, "POST", "/attention/reopens", attentionFields(w.Body.String()), b, lang).Code != 303 {
+						t.Fatal("second session could not reopen")
+					}
+					status, retryIDs = 400, "2"
+				case "reason":
+					reason = "updated reason"
+					form.Set("reason", reason)
+				case "deadline":
+					form.Set("until", st.Now().Add(-time.Hour).UTC().Format(time.RFC3339))
+					status = 400
+				}
+				w := settingsWriteRequest(t, s, "POST", "/attention/"+route+"s", form, a, lang)
+				body := w.Body.String()
+				if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(body, message) {
+					t.Errorf("refusal status %d, want %d and %q", w.Code, status, message)
+				}
+				for _, part := range []string{state, "provider-1", `href="/attention?machine=` + name + `"`} {
+					if !strings.Contains(body, part) {
+						t.Errorf("missing %q", part)
+					}
+				}
+				if strings.Contains(body, "provider-2") != (cause != "none left") {
+					t.Error("refusal did not match the selected items")
+				}
+				var count int
+				if err := st.DB().QueryRow("SELECT count(*) FROM audit_log WHERE auth_subject=?", a.StableSubject()).Scan(&count); err != nil || count != 0 {
+					t.Fatalf("refused submission wrote %d audit rows, error %v", count, err)
+				}
+				retry := attentionFields(body)
+				if retryIDs == "" {
+					if strings.Contains(body, previewPath) || len(retry["item_ids"]) != 0 {
+						t.Error("offered an empty preview")
+					}
+					return
+				}
+				if strings.Count(body, `action="`+previewPath+`"`) != 1 || !strings.Contains(body, ">"+button+"</button>") ||
+					strings.Join(retry["item_ids"], ",") != retryIDs || retry.Get("choice") != choice || retry.Get("reason") != reason || retry.Get("machine") != name ||
+					retry.Has("until") || retry.Has("preview_digest") || retry.Has("idempotency_key") {
+					t.Fatal("missing or incorrect retry draft")
+				}
+				before := st.Now().UTC().Truncate(time.Second)
+				again := settingsWriteRequest(t, s, "POST", previewPath, retry, a, lang)
+				fresh := attentionFields(again.Body.String())
+				if again.Code != 200 || fresh.Get("idempotency_key") == form.Get("idempotency_key") || fresh.Get("preview_digest") == "" {
+					t.Fatalf("fresh preview status %d", again.Code)
+				}
+				if choice != "" {
+					until, err := time.Parse(time.RFC3339, fresh.Get("until"))
+					if err != nil || until.Before(before.Add(24*time.Hour)) || until.After(st.Now().Add(24*time.Hour)) {
+						t.Error("deadline was not recomputed")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestAttentionReceipt(t *testing.T) {
+	for _, lang := range []string{"en", "zh-TW"} {
+		t.Run(lang, func(t *testing.T) {
+			s, _, _ := attentionFixture(t, "sample-host-1", "sample-host-2")
+			p := diskWebPrincipal(true, true, "sample-first")
+			other := diskWebPrincipal(true, true, "sample-second")
+			summaries := []string{"Acknowledged", "Deferred", "Reopened"}
+			finding, count, resumed := "Credential needs review", "2 items", "Back under Needs action."
+			effect := "No reminder until %s. Reminders resume earlier if it gets worse."
+			if lang == "zh-TW" {
+				summaries = []string{"已確認", "已延後處理", "已重新開啟"}
+				finding, count, resumed = "憑證需要檢查", "2 個項目", "已回到「需要處理」。"
+				effect = "在 %s 前暫停提醒。若問題惡化，將提早恢復提醒。"
+			}
+			for i, choice := range []string{"acknowledged:3600", "deferred:86400", "reopen"} {
+				route := "decision"
+				if choice == "reopen" {
+					route = "reopen"
+				}
+				ids := []string{"1"}
+				if i == 1 {
+					ids = append(ids, "2")
+				}
+				fields := url.Values{"item_ids": ids, "reason": {"inspection"}, "choice": {choice}}
+				preview := settingsWriteRequest(t, s, "POST", "/attention/"+route+"-preview", fields, p, lang)
+				form := attentionFields(preview.Body.String())
+				w := settingsWriteRequest(t, s, "POST", "/attention/"+route+"s", form, p, lang)
+				if w.Code != 303 {
+					t.Fatalf("apply status %d", w.Code)
+				}
+				path := "/attention?receipt=" + url.QueryEscape(form.Get("idempotency_key"))
+				if strings.Split(w.Header().Get("Location"), "#")[0] != path {
+					t.Error("redirect must carry only the receipt key")
+				}
+				body := settingsWriteRequest(t, s, "GET", path, nil, p, lang).Body.String()
+				if strings.Count(body, "data-reason-saved>") != 1 {
+					t.Error("expected one saved receipt")
+					continue
+				}
+				_, receipt, _ := strings.Cut(body, "data-reason-saved>")
+				receipt, _, _ = strings.Cut(receipt, "</p>")
+				parts := []string{summaries[i]}
+				if len(ids) == 1 {
+					parts = append(parts, "sample-host-1", finding, "provider-1")
+				} else {
+					parts = append(parts, count)
+				}
+				if route == "reopen" {
+					parts = append(parts, resumed)
+				} else {
+					until, err := time.Parse(time.RFC3339, form.Get("until"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					parts = append(parts, fmt.Sprintf(effect, until.Format(attentionTime)))
+				}
+				for _, part := range parts {
+					if !strings.Contains(receipt, part) {
+						t.Errorf("receipt missing %q", part)
+					}
+				}
+				if strings.Contains(receipt, "inspection") || strings.Contains(receipt, "credential|") {
+					t.Error("unexpected receipt details")
+				}
+				for _, invalid := range []string{path + "&receipt=other", "/attention?receipt=unknown"} {
+					if strings.Contains(settingsWriteRequest(t, s, "GET", invalid, nil, p, lang).Body.String(), "data-reason-saved>") {
+						t.Error("invalid key rendered a receipt")
+					}
+				}
+				if strings.Contains(settingsWriteRequest(t, s, "GET", path, nil, other, lang).Body.String(), "data-reason-saved>") {
+					t.Error("another operator saw the receipt")
+				}
+			}
+		})
+	}
+}
+
+func TestAttentionReasonCounter(t *testing.T) {
+	s, _, _ := attentionFixture(t, "sample-host-1")
+	body := settingsWriteRequest(t, s, "GET", "/attention", nil, diskWebPrincipal(true, true, "sample-operator"), "en").Body.String()
+	if !strings.Contains(body, `maxlength="200" data-trim-reason`) ||
+		!strings.Contains(ReasonScript, "Array.from(input.hasAttribute('data-trim-reason') ? input.value.trim() : input.value).length") {
+		t.Fatal("the browser must count only the trimmed reason toward the 200-character limit")
 	}
 }
