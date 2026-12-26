@@ -196,7 +196,7 @@ func TestTimelineAndDataRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 		code int
 		id   string
 	}{
-		{"/machines/" + id + "/timeline?days=31", http.StatusBadRequest, "timeline.refusal.range"},
+		{"/machines/" + id + "/timeline?days=31", http.StatusBadRequest, "link.timeline.period"},
 		{"/machines/" + id + "/timeline.csv?days=week", http.StatusBadRequest, "timeline.refusal.range"},
 		{"/machines/" + missing + "/timeline", http.StatusNotFound, "action.refusal.machine_not_found"},
 		{"/machines/" + missing + "/timeline.csv", http.StatusNotFound, "action.refusal.machine_not_found"},
@@ -207,7 +207,7 @@ func TestTimelineAndDataRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 	} {
 		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
 			rec := getWithLanguage(t, s, test.path, nil, string(locale))
-			if want := mustText(t, locale, test.id); rec.Code != test.code || strings.TrimSpace(rec.Body.String()) != want {
+			if want := mustText(t, locale, test.id); rec.Code != test.code || !refusalMatches(rec, test.path, want) {
 				t.Errorf("%s in %s = %d %q, want %d %q", test.path, locale, rec.Code, rec.Body.String(), test.code, want)
 			}
 		}

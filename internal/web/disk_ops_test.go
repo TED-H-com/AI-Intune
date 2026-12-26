@@ -104,7 +104,7 @@ func TestDiskPolicyWebHumanPreviewDiffApplyAndHistory(t *testing.T) {
 	s, st := newServer(t)
 	p := diskWebPrincipal(true, false, "")
 	w := diskWebRequest(t, s, "GET", diskPoliciesBack, nil, p, false)
-	for _, want := range []string{"Disk policies", "Disk writes are disabled", "Preview changes", "7 days", "No disk policies yet"} {
+	for _, want := range []string{"Disk policies", "Disk changes are off", "Preview changes", "7 days", "No disk policies yet"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s", want)
 		}
@@ -147,7 +147,7 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	}
 	p := diskWebPrincipal(true, true, account.AccountID)
 	w := diskWebRequest(t, s, "POST", diskPoliciesBack+"/preview", diskWebEditForm(), p, true)
-	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Restart the Hub with --disk-ops-v2-writes") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Disk changes are off, so start the Hub with <code>--disk-ops-v2-writes</code>, then review again.") {
 		t.Fatal("apply offered while disk writes are disabled", w.Code, w.Body.String())
 	}
 	st.ConfigureDiskOpsV2Writes(true)
@@ -544,6 +544,18 @@ func TestDiskInvalidListAndPageLinks(t *testing.T) {
 					title, detail, banned = "連結無效", "這個連結無效，請重新開啟頁面。", "磁碟操作未完成"
 					if tc.list {
 						detail = "這個清單連結無效，請重設篩選條件。"
+					}
+				}
+				switch tc.path {
+				case "/tenant/approvals?state=bad":
+					detail = "pending, approved, rejected, expired, consumed"
+					if lang == "zh-TW" {
+						detail = "pending、approved、rejected、expired、consumed"
+					}
+				case "/disk-reports/sample?category=bad":
+					detail = "app-update-backups, installer-leftovers"
+					if lang == "zh-TW" {
+						detail = "app-update-backups、installer-leftovers"
 					}
 				}
 				before := auditWebRowCount(t, st)

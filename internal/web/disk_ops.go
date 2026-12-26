@@ -130,7 +130,11 @@ func (s *Server) diskOpsRoutes(mux *http.ServeMux) []string {
 	return out
 }
 func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error, back string) {
-	status, _, _ := operator.HTTPError(err)
+	status, code, _ := operator.HTTPError(err)
+	if code == store.OperatorCodeDiskWritesDisabled {
+		s.renderAction(w, r, status, actionResult{Back: back, Status: &actionStatus{Headline: localized("flows.disk.failed"), DiskWritesDisabled: true}})
+		return
+	}
 	if status == http.StatusInternalServerError {
 		log.Printf("operator disk operation failed back=%q: %v", back, err)
 	}
@@ -158,7 +162,7 @@ func (s *Server) diskFormError(w http.ResponseWriter, r *http.Request, back stri
 }
 
 func (s *Server) invalidDiskLink(w http.ResponseWriter, r *http.Request, detail localizedText) {
-	s.renderRefusal(w, r, http.StatusBadRequest, "", r.URL.EscapedPath(), localized("link.invalid"), detail)
+	s.renderQueryRefusal(w, r, http.StatusBadRequest, detail)
 }
 
 // The common operator boundary owns CrossOriginProtection. These forms also
@@ -302,6 +306,9 @@ func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 		s.diskFormError(w, r, diskPoliciesBack, store.AuditDiskPolicyPreview)
 		return
 	}
+	if _, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", diskPoliciesBack, localized("flows.disk.failed")); !ok {
+		return
+	}
 	req, err := diskPolicyFromForm(r)
 	if err != nil {
 		s.diskFormError(w, r, diskPoliciesBack, store.AuditDiskPolicyPreview)
@@ -380,7 +387,14 @@ func (s *Server) diskApprovals(w http.ResponseWriter, r *http.Request) {
 	items, err := s.operator.DiskOpsApprovalsFiltered(q.Get("state"), q.Get("machine_id"), q.Get("operation"), time.Now().UTC())
 	if err != nil {
 		if status, _, _ := operator.HTTPError(err); status == http.StatusBadRequest {
-			s.invalidDiskLink(w, r, localized("disk.invalid_list"))
+			// Only a link with one filter says which filter was refused.
+			detail := localized("disk.invalid_list")
+			if len(q) == 1 && q.Has("operation") {
+				detail = queryFilterText("link.operations")
+			} else if len(q) == 1 && q.Has("state") {
+				detail = queryFilterText("link.approvals")
+			}
+			s.invalidDiskLink(w, r, detail)
 			return
 		}
 		s.diskOpsError(w, r, err, diskApprovalsBack)
@@ -395,6 +409,9 @@ func (s *Server) diskApprovals(w http.ResponseWriter, r *http.Request) {
 func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "decision", "reason") {
 		s.diskFormError(w, r, diskApprovalsBack, store.AuditOpsApproval)
+		return
+	}
+	if _, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", diskApprovalsBack, localized("flows.disk.failed")); !ok {
 		return
 	}
 	req := store.OpsApprovalDecisionRequest{ID: r.PostForm.Get("id"), Decision: r.PostForm.Get("decision"), Reason: r.PostForm.Get("reason")}

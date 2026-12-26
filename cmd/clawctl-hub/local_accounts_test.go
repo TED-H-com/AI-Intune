@@ -303,7 +303,7 @@ func TestSetupCodeRequired(t *testing.T) {
 	for _, code := range []string{"", "wrong-code"} {
 		body := url.Values{"username": {"admin"}, "password": {"long admin password"}, "setup_code": {code}}.Encode()
 		w := accountRequest(h, "POST", "/setup", body, nil)
-		if w.Code != 401 || !strings.Contains(w.Body.String(), "Unable to create admin.") || len(w.Result().Cookies()) != 0 {
+		if w.Code != 401 || !strings.Contains(w.Body.String(), "The setup code is incorrect. Check the Hub log or the code set at startup.") || len(w.Result().Cookies()) != 0 {
 			t.Fatalf("setup: %d %s", w.Code, w.Body.String())
 		}
 	}
@@ -607,7 +607,7 @@ func TestRegenerateRecoveryCodesCommand(t *testing.T) {
 // a refused setup repeats it the same way.
 func TestSetupFieldRules(t *testing.T) {
 	const usernameRule = "3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
-	const combined = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
+	const wrongCode = "The setup code is incorrect. Check the Hub log or the code set at startup."
 	const passwordPrompt = "Choose a password of at least 12 characters and at most 256 bytes."
 	t.Run("hints", func(t *testing.T) {
 		h, _ := localAccountHandler(t)
@@ -627,8 +627,8 @@ func TestSetupFieldRules(t *testing.T) {
 		{"username", "sample host", usersPassword, "Choose a username of " + usernameRule},
 		{"short password", "sample-admin", "short", passwordPrompt},
 		{"long password", "sample-admin", strings.Repeat("界", 86), passwordPrompt},
-		{"wrong setup code", "ab", "short", combined},
-		{"other failure", "sample-admin", usersPassword, combined},
+		{"wrong setup code", "Ab", "short", wrongCode},
+		{"other failure", "sample-admin", usersPassword, "Admin creation failed. Try again."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, st := localAccountHandler(t)
@@ -643,6 +643,9 @@ func TestSetupFieldRules(t *testing.T) {
 			}
 			fields := url.Values{"username": {tc.username}, "password": {tc.password}, "setup_code": {code}}
 			w := accountRequest(h, "POST", "/setup", fields.Encode(), nil)
+			if !strings.Contains(w.Body.String(), `name="username" value="`+tc.username+`"`) || strings.Contains(w.Body.String(), `value="`+tc.password+`"`) || code != "" && strings.Contains(w.Body.String(), code) {
+				t.Error("refusal must keep only the username")
+			}
 			if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `<p role="alert">`+tc.want+"</p>") {
 				t.Errorf("HTTP %d, expected setup alert %q", w.Code, tc.want)
 			}
@@ -659,5 +662,25 @@ func TestSetupStatesThePasswordRuleInCharacters(t *testing.T) {
 	w = accountRequest(h, "POST", "/setup", "username=admin&password=short&setup_code=abcdefghijklmnop", nil)
 	if !strings.Contains(w.Body.String(), "a password of at least 12 characters and at most 256 bytes") {
 		t.Fatalf("short password: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestSetupUsernamePatternMatchesStore(t *testing.T) {
+	h, st := localAccountHandler(t)
+	page := accountRequest(h, "GET", "/setup", "", nil)
+	match := regexp.MustCompile(`name="username"[^>]* pattern="([^"]+)"`).FindStringSubmatch(page.Body.String())
+	if len(match) != 2 || !strings.Contains(match[1], `\-`) {
+		t.Fatal("missing browser-safe username pattern")
+	}
+	pattern := regexp.MustCompile("^(?:" + match[1] + ")$")
+	for _, name := range []string{"aB3", "sample-1", "a._", strings.Repeat("A", 64), "ab", strings.Repeat("a", 65), "a b", "a/b", "a@b", "名a1"} {
+		// An empty password stops the store immediately after its username check.
+		_, err := st.CreateFirstAdmin(name, "")
+		if !errors.Is(err, store.ErrAccountUsername) && !errors.Is(err, store.ErrAccountPassword) {
+			t.Fatal(err)
+		}
+		if pattern.MatchString(name) != errors.Is(err, store.ErrAccountPassword) {
+			t.Errorf("username rule differs for %q", name)
+		}
 	}
 }

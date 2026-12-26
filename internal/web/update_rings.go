@@ -86,7 +86,7 @@ func (s *Server) updateRingRoutes(mux *http.ServeMux) []string {
 
 func (s *Server) updateRings(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -108,7 +108,7 @@ func (s *Server) updateRings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateRing(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()

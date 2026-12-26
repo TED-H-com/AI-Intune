@@ -228,7 +228,7 @@ func TestJobErrorBodiesFollowTheRequestLanguage(t *testing.T) {
 		{"job ID with a leading space", "/jobs/%20job", http.StatusBadRequest, localized("jobs.detail.invalid_id")},
 		{"unknown filter", "/jobs?bogus=1", http.StatusBadRequest, localized("jobs.query.unsupported", "bogus")},
 		{"limit out of range", "/jobs?limit=0", http.StatusBadRequest, localized("jobs.query.limit_range", operator.MaxJobReadLimit)},
-		{"unknown state", "/jobs?state=asleep", http.StatusBadRequest, localized("jobs.query.state", "asleep")},
+		{"unknown state", "/jobs?state=asleep", http.StatusBadRequest, queryFilterText("jobs.query.state", "asleep")},
 		{"resource ID without a kind", "/jobs?resource_id=noop", http.StatusBadRequest, localized("jobs.query.resource_id")},
 		{"bad cursor", "/jobs?cursor=not-a-cursor", http.StatusBadRequest, localized("jobs.query.cursor")},
 		{"terminal on an unknown device", "/machines/missing/terminals/session-x", http.StatusNotFound, localized("action.refusal.machine_not_found")},
@@ -242,8 +242,8 @@ func TestJobErrorBodiesFollowTheRequestLanguage(t *testing.T) {
 				req := verifiedWebRequest(httptest.NewRequest(http.MethodGet, test.path, nil), "example.com/cap/clawctl-operate")
 				req.Header.Set("Accept-Language", lang)
 				mux.ServeHTTP(rec, req)
-				want := mustTextOf(t, test.id, navigationLocale(lang)) + "\n"
-				if rec.Code != test.status || rec.Body.String() != want {
+				want := mustTextOf(t, test.id, navigationLocale(lang))
+				if rec.Code != test.status || !refusalMatches(rec, test.path, want) {
 					t.Fatalf("status=%d body=%q, want %d %q", rec.Code, rec.Body.String(), test.status, want)
 				}
 				if got := rec.Result().Header.Get("Content-Language"); got != lang {

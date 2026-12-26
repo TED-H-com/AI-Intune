@@ -41,14 +41,14 @@ type jobStateOption struct {
 func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 	request, view, refusal := parseWebJobListRequest(r)
 	if refusal != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, *refusal)
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, *refusal)
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListJobs(request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidJobRead) || errors.Is(err, store.ErrInvalidJobRead) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.query.cursor"))
+			s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("jobs.query.cursor"))
 			return
 		}
 		s.fail(w, r, "讀取工作單帳本失敗", err)
@@ -67,7 +67,7 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 // as the catalog sentence that says why.
 func parseWebJobListRequest(r *http.Request) (operator.JobListRequest, jobsPage, *localizedText) {
 	refuse := func(id string, args ...any) (operator.JobListRequest, jobsPage, *localizedText) {
-		text := localized(id, args...)
+		text := queryFilterText(id, args...)
 		return operator.JobListRequest{}, jobsPage{}, &text
 	}
 	if r == nil || r.URL == nil {

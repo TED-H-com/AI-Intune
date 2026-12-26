@@ -201,35 +201,51 @@ func TestMachineIndexPagingPreservesFiltersAndCreationCeiling(t *testing.T) {
 
 func TestMachineIndexRejectsUnknownAmbiguousAndNonCanonicalQuery(t *testing.T) {
 	s, _ := newServer(t)
-	for _, path := range []string{
-		"/machines?",
-		"/machines?unknown=value",
-		"/machines?machine_id=one&machine_id=two",
-		"/machines?machine_id=&machine_id=",
-		"/machines?display_name=&display_name=",
-		"/machines?machine_id=%20",
-		"/machines?display_name=%E2%80%AE",
-		"/machines?cursor=",
-		"/machines?state=Online&state=Online",
-		"/machines?state=not-a-state",
-		"/machines?lifecycle=deleted",
-		"/machines?expected=true",
-		"/machines?reporting=yes",
-		"/machines?channel=beta",
-		"/machines?limit=0",
-		"/machines?limit=101",
-		"/machines?limit=01",
-		"/machines?limit=%2B1",
-		"/machines?limit=1.0",
-		"/machines?cursor=not-a-cursor",
-		"/machines?section=retired",
-		"/machines?machines=attention&state=Degraded",
+	general := localized("errors.devices_query")
+	key := func(name string) localizedText { return localized("link.key_refused", name) }
+	states, limit, filters := queryFilterText("link.machine_states"), queryFilterText("link.machine_limit"), queryFilterText("link.machine_filters")
+	// Each refusal names the filter that caused it, and only that one.
+	for _, c := range []struct {
+		path string
+		want localizedText
+	}{
+		{"/machines?", general},
+		{"/machines?unknown=value", key("unknown")},
+		{"/machines?machine_id=one&machine_id=two", key("machine_id")},
+		{"/machines?machine_id=&machine_id=", key("machine_id")},
+		{"/machines?display_name=&display_name=", key("display_name")},
+		{"/machines?machine_id=%20", key("machine_id")},
+		{"/machines?display_name=%E2%80%AE", key("display_name")},
+		{"/machines?cursor=", key("cursor")},
+		{"/machines?state=Online&state=Online", states},
+		{"/machines?state=not-a-state", states},
+		{"/machines?lifecycle=deleted", filters},
+		{"/machines?expected=true", key("expected")},
+		{"/machines?reporting=yes", queryFilterText("link.machine_reporting")},
+		{"/machines?channel=beta", filters},
+		{"/machines?limit=0", limit},
+		{"/machines?limit=101", limit},
+		{"/machines?limit=01", limit},
+		{"/machines?limit=%2B1", limit},
+		{"/machines?limit=1.0", limit},
+		{"/machines?cursor=not-a-cursor", key("cursor")},
+		{"/machines?section=retired", queryFilterText("link.machine_sections")},
+		{"/machines?machines=unknown", queryFilterText("link.machine_views")},
+		// Two filters that cannot be combined: neither one alone is at fault.
+		{"/machines?machines=attention&state=Degraded", general},
+		// A valid filter next to the refused one is not blamed.
+		{"/machines?state=Degraded&limit=0", limit},
+		{"/machines?limit=10&state=not-a-state", states},
+		{"/machines?state=not-a-state&limit=0", general},
+		// A key that is not a plain filter name is never printed.
+		{"/machines?%3Cscript%3E=1", general},
+		{"/machines?UPPER=1", general},
 	} {
-		t.Run(path, func(t *testing.T) {
-			response := getWithLanguage(t, s, path, nil, "zh-Hant")
-			if response.Code != http.StatusBadRequest ||
-				!strings.Contains(response.Body.String(), "裝置查詢無效，請重新選擇篩選條件") {
-				t.Fatalf("GET %s = %d: %s", path, response.Code, response.Body.String())
+		t.Run(c.path, func(t *testing.T) {
+			response := getWithLanguage(t, s, c.path, nil, "zh-Hant")
+			want := mustTextOf(t, c.want, navigationLocaleTraditionalChinese)
+			if response.Code != http.StatusBadRequest || !queryPageMatches(response, "/machines", want) {
+				t.Fatalf("GET %s = %d, want the console refusal %q", c.path, response.Code, want)
 			}
 		})
 	}

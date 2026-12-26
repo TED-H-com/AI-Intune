@@ -1,7 +1,6 @@
 package web
 
 import (
-	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
 	"strings"
@@ -31,9 +30,8 @@ func (s *Server) previewVerifierAssignment(w http.ResponseWriter, r *http.Reques
 		s.renderRefusal(w, r, http.StatusBadRequest, jobID, back, failed, localized("flows.verifier_assignment.refusal.choose"))
 		return
 	}
-	reason, reasonErr := boundedtext.Reason(reason)
-	if reasonErr != nil {
-		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
+	reason, ok := s.previewReason(w, r, reason, jobID, back, failed)
+	if !ok {
 		return
 	}
 	preview, err := s.operator.PreviewVerificationAssignment(operator.VerificationAssignmentPreviewRequest{

@@ -260,10 +260,18 @@ func (p page) AttentionHead() page {
 }
 
 func (s *Server) attentionScope(w http.ResponseWriter, r *http.Request, values url.Values) *attentionPage {
+	// A refused page link keeps the console; a refused form names its action.
+	refuse := func(status int, detail localizedText) {
+		if r.Method == http.MethodGet {
+			s.renderQueryRefusal(w, r, status, detail)
+			return
+		}
+		s.renderRefusal(w, r, status, "", "/attention", localized("nav.attention"), detail)
+	}
 	machine := values.Get("machine")
 	if values == nil || len(values["machine"]) > 1 || len(machine) > 256 || !utf8.ValidString(machine) ||
 		strings.TrimSpace(machine) != machine || strings.IndexFunc(machine, unicode.IsControl) >= 0 {
-		s.renderRefusal(w, r, http.StatusBadRequest, "", "/attention", localized("nav.attention"), localized("attention.invalid_scope"))
+		refuse(http.StatusBadRequest, localized("attention.invalid_scope"))
 		return nil
 	}
 	v := &attentionPage{Machine: machine}
@@ -277,7 +285,7 @@ func (s *Server) attentionScope(w http.ResponseWriter, r *http.Request, values u
 	}
 	switch len(selected) {
 	case 0:
-		s.renderRefusal(w, r, http.StatusNotFound, "", "/attention", localized("nav.attention"), localized("attention.unknown_scope"))
+		refuse(http.StatusNotFound, localized("attention.unknown_scope"))
 		return nil
 	case 1:
 		v.Scope = localized("attention.scope", selected[0].DisplayName)

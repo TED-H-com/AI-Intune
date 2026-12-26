@@ -31,7 +31,7 @@ var userNotices = map[string]string{
 }
 
 // The refusals a signed-in admin can act on are named; every other failure,
-// including reauthentication, keeps one sentence.
+// including reauthentication, keeps a common message for both credentials.
 const (
 	userFormRefused  = "Unable to update user; check credentials and user details"
 	userRoleRequired = "Choose a role for the user: Admin, Operator or Viewer."
@@ -66,6 +66,15 @@ func registerUserRoutes(mux *http.ServeMux, st *store.Store, resolver clientip.R
 			http.NotFound(w, r)
 			return
 		}
+		render := func(message, notice string) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_ = usersForm.Execute(w, struct {
+				Users   []store.HubAccount
+				Error   string
+				Notice  string
+				Actions []string
+			}{users, message, notice, []string{"create", "role", "disable", "enable", "email", "rename"}})
+		}
 		message, notice := "", ""
 		if r.Method == "POST" {
 			key := strings.TrimPrefix(r.URL.Path, "/account/users/")
@@ -78,7 +87,9 @@ func registerUserRoutes(mux *http.ServeMux, st *store.Store, resolver clientip.R
 			}
 			if !limiter.allow(ip) {
 				auditFailure("rate limited")
-				http.Error(w, "Too many attempts", 429)
+				message = limiter.retryMessage(w)
+				w.WriteHeader(http.StatusTooManyRequests)
+				render(message, "")
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -102,6 +113,7 @@ func registerUserRoutes(mux *http.ServeMux, st *store.Store, resolver clientip.R
 			}
 			if err != nil {
 				auditFailure("reauthentication or form rejected")
+				message = confirmationFailure(actor.MFAEnrolled)
 			} else {
 				value := r.PostForm.Get("email")
 				switch action {
@@ -157,13 +169,7 @@ func registerUserRoutes(mux *http.ServeMux, st *store.Store, resolver clientip.R
 				notice = userNotices["unchanged="+q.Get("unchanged")]
 			}
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = usersForm.Execute(w, struct {
-			Users   []store.HubAccount
-			Error   string
-			Notice  string
-			Actions []string
-		}{users, message, notice, []string{"create", "role", "disable", "enable", "email", "rename"}})
+		render(message, notice)
 	}
 	for _, pattern := range userPatterns {
 		mux.Handle(pattern, web.DeclareAccountLanguage(http.HandlerFunc(handler)))

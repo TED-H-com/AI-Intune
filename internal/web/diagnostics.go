@@ -5,9 +5,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -68,9 +68,9 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
-	reason := strings.TrimSpace(r.FormValue("reason"))
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	headline := localized("jobs.diagnostics.preview_failed")
-	if reason == "" {
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, id, diagnosticsBack, headline,
 			localized("action.refusal.reason"))
 		return

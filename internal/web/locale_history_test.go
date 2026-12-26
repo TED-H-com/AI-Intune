@@ -191,14 +191,17 @@ func TestHistoryPagesRenderInTheRequestLanguage(t *testing.T) {
 // to a bad audit or changes query in each locale.
 func TestHistoryRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
-	for _, test := range []struct{ path, id string }{
-		{"/audit?unknown=value", "history.audit.invalid_query"},
-		{"/reports/changes?unknown=value", "history.changes.invalid_query"},
+	for _, test := range []struct {
+		path string
+		text localizedText
+	}{
+		{"/audit?unknown=value", queryFilterText("history.audit.invalid_query")},
+		{"/reports/changes?unknown=value", localized("link.key_refused", "unknown")},
 	} {
 		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
 			rec := getWithLanguage(t, s, test.path, nil, string(locale))
-			if want := mustText(t, locale, test.id); rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != want {
-				t.Errorf("%s in %s = %d %q, want 400 %q", test.path, locale, rec.Code, rec.Body.String(), want)
+			if want := mustTextOf(t, test.text, locale); rec.Code != http.StatusBadRequest || !refusalMatches(rec, test.path, want) {
+				t.Errorf("%s in %s = %d, want 400 %q", test.path, locale, rec.Code, want)
 			}
 		}
 	}
@@ -213,7 +216,15 @@ func TestHistoryRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/reports/changes", nil)
 			req.Header.Set("Accept-Language", string(locale))
-			if !writeChangePageReadError(rec, req, err) || strings.TrimSpace(rec.Body.String()) != mustText(t, locale, id) {
+			if !s.writeChangePageReadError(rec, req, err) {
+				t.Fatalf("unhandled error %v", err)
+			}
+			want := mustText(t, locale, id)
+			matches := rec.Body.String() == want+"\n"
+			if rec.Code == 400 || rec.Code == 410 || rec.Code == 422 {
+				matches = queryPageMatches(rec, "/reports/changes", want)
+			}
+			if !matches {
 				t.Errorf("%v in %s answered %q, want %q", err, locale, rec.Body.String(), mustText(t, locale, id))
 			}
 		}

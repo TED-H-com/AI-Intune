@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -125,6 +126,30 @@ func safeLoginNext(next string) string {
 	return next
 }
 
+// The two rules are stated from the limits the store enforces. A password and
+// a code count toward the same pause for one account and address; codes also
+// count for the account across addresses.
+func passwordPauseRule() string {
+	return fmt.Sprintf("After %d failed attempts in a row from one address, sign-in for that account from that address pauses for %d minutes.", store.LoginFailureLimit, store.LoginLockDuration/time.Minute)
+}
+
+func factorPauseRule() string {
+	hours := int(store.MFAAccountLockDuration / time.Hour)
+	unit := "hours"
+	if hours == 1 {
+		unit = "hour"
+	}
+	return fmt.Sprintf("After %d failed codes in a row, authenticator codes for that account are locked for %d %s.", store.MFAAccountFailureLimit, hours, unit)
+}
+
+func confirmationFailure(factor bool) string {
+	message := "Check your current password. " + passwordPauseRule()
+	if factor {
+		message = "Check your current password and code. " + passwordPauseRule() + " " + factorPauseRule()
+	}
+	return message
+}
+
 func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, authority string, resolver clientip.Resolver, cloud ...cloudBoundaryConfig) []string {
 	boundary := newOperatorBoundary(http.NewServeMux(), nil, st, nil, authority, cloud...)
 	limiter := newIPLimiter(10, 5)
@@ -175,12 +200,22 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 		}
 		next := safeLoginNext(r.URL.Query().Get("next"))
 		if r.Method == http.MethodGet {
-			ui.RenderAccountForm(w, setup, next, "")
+			ui.RenderAccountForm(w, setup, next, "", "")
 			return
 		}
 		if !limiter.allow(ip) {
-			w.Header().Set("Retry-After", "6")
-			http.Error(w, "Too many attempts", 429)
+			message := limiter.retryMessage(w)
+			w.WriteHeader(http.StatusTooManyRequests)
+			if r.URL.Path == "/login/mfa" {
+				renderMFAForm(w, message)
+			} else {
+				username := ""
+				if setup {
+					r.Body = http.MaxBytesReader(w, r.Body, 4096)
+					username = r.PostFormValue("username")
+				}
+				ui.RenderAccountForm(w, setup, next, message, username)
+			}
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -195,7 +230,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 		signInEnded := func() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
-			ui.RenderAccountForm(w, false, next, "This sign-in has ended. Sign in again.")
+			ui.RenderAccountForm(w, false, next, "This sign-in has ended. Sign in again.", "")
 		}
 		var account store.HubAccount
 		var err error
@@ -223,7 +258,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(401)
-				renderMFAForm(w, "That code was not accepted. Wait for the next code, or use a recovery code.")
+				renderMFAForm(w, "That code was not accepted. Wait for the next code, or use a recovery code. "+passwordPauseRule()+" "+factorPauseRule())
 				return
 			}
 			if !pending.consume(c.Value, ip) {
@@ -247,18 +282,22 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(401)
-			message := "Invalid username or password"
+			message := "Invalid username or password. " + passwordPauseRule()
+			setupUsername := ""
 			if setup {
+				setupUsername = r.PostForm.Get("username")
 				switch {
+				case errors.Is(err, store.ErrAccountAuth):
+					message = "The setup code is incorrect. Check the Hub log or the code set at startup."
 				case errors.Is(err, store.ErrAccountUsername):
 					message = "Choose a username of 3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
 				case errors.Is(err, store.ErrAccountPassword):
 					message = "Choose a password of at least 12 characters and at most 256 bytes."
 				default:
-					message = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
+					message = "Admin creation failed. Try again."
 				}
 			}
-			ui.RenderAccountForm(w, setup, next, message)
+			ui.RenderAccountForm(w, setup, next, message, setupUsername)
 			return
 		}
 		if !setup && r.URL.Path != "/login/mfa" {
@@ -325,6 +364,15 @@ type ipLimiter struct {
 func newIPLimiter(perMinute, burst int) *ipLimiter {
 	return &ipLimiter{now: time.Now, buckets: make(map[string]ipBucket), perSecond: float64(perMinute) / 60, burst: float64(burst)}
 }
+
+// An empty bucket refills one attempt in at most this many whole seconds.
+func (l *ipLimiter) retryMessage(w http.ResponseWriter) string {
+	seconds := int(math.Ceil(1 / l.perSecond))
+	w.Header().Set("Retry-After", fmt.Sprint(seconds))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return fmt.Sprintf("Too many attempts. Try again in %d seconds.", seconds)
+}
+
 func (l *ipLimiter) allow(remote string) bool { return l.allowWithCost(remote, true) }
 
 func (l *ipLimiter) allowWithCost(remote string, consume bool) bool {

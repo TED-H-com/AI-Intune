@@ -1,7 +1,6 @@
 package web
 
 import (
-	"net/http"
 	"strings"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -29,12 +28,6 @@ func findingSubject(raw string) displayText {
 		return verbatimText(raw)
 	}
 	return attentionTarget(attentionTitle(code), subject)
-}
-
-// historyError answers a history page request with catalog message id in the
-// request's language.
-func historyError(w http.ResponseWriter, r *http.Request, code int, id string, args ...any) {
-	localizedHTTPError(w, r, code, localized(id, args...))
 }
 
 // Authentication identifies Hub sources. A tailnet node can itself be

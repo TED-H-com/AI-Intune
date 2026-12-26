@@ -73,7 +73,7 @@ func (s *Server) profileReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readProfileReport(w http.ResponseWriter, r *http.Request) (operator.ProfileReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.ProfileReport{}, false
 	}
 	report, err := s.operator.ProfileReport(time.Now().UTC())

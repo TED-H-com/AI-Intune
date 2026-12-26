@@ -41,7 +41,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 |---|---|---|---|
 | `--disk-growth-gb-per-hour` | `CLAWCTL_DISK_GROWTH_GB_PER_HOUR` | `10` | Threshold of the disk growth alert, 1–1000000 GB per hour. A machine policy or the `disk-default` policy overrides it. |
 | `--disk-growth-window-minutes` | `CLAWCTL_DISK_GROWTH_WINDOW_MINUTES` | `30` | Window of that threshold, 10–1440 minutes. |
-| `--disk-ops-v2-writes` | — | off | Allows disk policy apply and approval writes; preview works without it ([MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md)). |
+| `--disk-ops-v2-writes` | — | off | Enables disk handoff, policy apply, approval writes and cleanup jobs. Policy and approval previews and rollback remain available when off ([MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md)). |
 | `--disk-manifest-signing-key` | — | none | A 0600 RSA private key (PEM, 2048–4096 bits, exponent 65537) that signs disk action manifests. Without it, an approval that would dispatch a disk action fails. |
 
 ### Terminal, usage and diagnostics

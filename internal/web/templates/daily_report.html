@@ -8,7 +8,7 @@
       <p>{{$t.T "daily_report.summary"}}</p>
       {{if $p.SendAt}}<p class="small">{{$t.T "daily_report.send_at" $p.SendAt}}</p>{{end}}
     {{else}}
-      <p class="small">{{$t.T "daily_report.no_notifier"}}</p>
+      <p class="small">{{$t.T "daily_report.no_notifier"}} <code>{{$t.T "daily_report.notify_env"}}</code> {{$t.T "daily_report.or"}} <code>{{$t.T "daily_report.notify_cmd"}}</code>{{$t.T "daily_report.restart"}}</p>
     {{end}}
   </div>
 </div>

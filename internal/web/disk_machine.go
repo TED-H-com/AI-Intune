@@ -175,6 +175,10 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reason, ok := s.previewReason(w, r, r.PostForm.Get("reason"), id, back, localized("flows.disk.failed"))
+	if !ok {
+		return
+	}
 	policy, err := s.operator.DiskPolicy(r.PostForm.Get("policy_id"))
 	if err != nil && action != "toggle" {
 		s.diskOpsError(w, r, err, back)
@@ -202,7 +206,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 			view.ReadOnly = true
 		}
 		entry, _ := scriptcatalog.Lookup(script)
-		req := store.ScriptRunRequest{ScriptID: script, ScriptSHA256: entry.SHA256, Args: args, Targets: []string{id}, Reason: r.PostForm.Get("reason")}
+		req := store.ScriptRunRequest{ScriptID: script, ScriptSHA256: entry.SHA256, Args: args, Targets: []string{id}, Reason: reason}
 		out, e := s.operator.ScriptRun(req, false, "", actor)
 		if e != nil {
 			s.diskOpsError(w, r, e, back)
@@ -227,7 +231,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 			view.Review = localized("disk.op.deep")
 		}
 	} else if action == "schedule" || action == "toggle" {
-		req := store.ScheduleRequest{Reason: r.PostForm.Get("reason")}
+		req := store.ScheduleRequest{Reason: reason}
 		op := "upsert"
 		if action == "schedule" {
 			minute, e := strconv.Atoi(r.PostForm.Get("minute"))
@@ -240,7 +244,6 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 				s.renderRefusal(w, r, http.StatusPreconditionFailed, id, back, localized("flows.disk.root_helper"), localized("flows.disk.root_helper.detail"))
 				return
 			}
-			reason := req.Reason
 			if scope == "deep" {
 				req, err = store.DiskDeepScheduleTemplate(policy.ID, policy.Digest, id, hour, minute)
 				view.ReadOnly = true

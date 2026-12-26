@@ -62,7 +62,7 @@ func TestInterfacePreview(t *testing.T) {
 			name = "setup"
 		}
 		rec := httptest.NewRecorder()
-		s.RenderAccountForm(rec, setup, "/", "")
+		s.RenderAccountForm(rec, setup, "/", "", "")
 		if err := os.WriteFile(filepath.Join(dir, name+".html"), rec.Body.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}

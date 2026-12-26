@@ -15,7 +15,8 @@ import (
 )
 
 type reportIndexView struct {
-	Index operator.ReportIndex
+	Index       operator.ReportIndex
+	HasNotifier bool
 }
 
 type machineTimelineView struct {
@@ -55,7 +56,7 @@ type timelineWindowOption struct {
 func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -66,7 +67,7 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "reports.html", page{
 		TitleText: localized("reports.heading"), Nav: "reports", Now: now.Local().Format("2006-01-02 15:04"),
-		Reports: &reportIndexView{Index: index},
+		Reports: &reportIndexView{Index: index, HasNotifier: s.dailyReportNotifier},
 	})
 }
 
@@ -97,7 +98,7 @@ func (s *Server) machineTimelineCSV(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (operator.MachineTimelineResult, bool) {
 	days, err := parseTimelineDays(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 		return operator.MachineTimelineResult{}, false
 	}
 	result, err := s.operator.MachineTimeline(operator.MachineTimelineRequest{
@@ -105,7 +106,7 @@ func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (op
 	}, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidMachineTimeline) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
+			s.reportQueryError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 			return operator.MachineTimelineResult{}, false
 		}
 		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))

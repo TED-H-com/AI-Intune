@@ -47,7 +47,7 @@ type machineDataRow struct {
 func (s *Server) dataDisclosure(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.disclosure.refusal.query"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("timeline.disclosure.refusal.query"))
 		return
 	}
 	now := time.Now().UTC()
@@ -92,7 +92,7 @@ func (s *Server) machineDataCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readMachineData(w http.ResponseWriter, r *http.Request) (operator.MachineDataResult, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.data.refusal.query"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("timeline.data.refusal.query"))
 		return operator.MachineDataResult{}, false
 	}
 	result, err := s.operator.MachineData(r.PathValue("id"), s.retentionPolicy, time.Now().UTC())

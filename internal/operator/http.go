@@ -111,7 +111,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusPreconditionRequired
 	case store.OperatorCodeMachineProfileConfirmationMismatch:
 		status = http.StatusPreconditionRequired
-	case store.OperatorCodePreconditionFailed, store.OperatorCodeDeploymentPreconditionFailed,
+	case store.OperatorCodeDiskWritesDisabled, store.OperatorCodePreconditionFailed, store.OperatorCodeDeploymentPreconditionFailed,
 		store.OperatorCodeArtifactFetchPreviewStale, store.OperatorCodeDiagnosticPreviewStale,
 		store.OperatorCodeDeviceSyncPreviewStale, store.OperatorCodeCollectDiagnosticsPreviewStale,
 		store.OperatorCodeProfileAssignmentPreviewStale:

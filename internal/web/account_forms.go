@@ -19,14 +19,14 @@ func DeclareAccountLanguage(h http.Handler) http.Handler {
 }
 
 // RenderAccountForm deliberately does not require authenticated page data.
-func (s *Server) RenderAccountForm(w http.ResponseWriter, setup bool, next, message string) {
+func (s *Server) RenderAccountForm(w http.ResponseWriter, setup bool, next, message, setupUsername string) {
 	name := "login.html"
 	if setup {
 		name = "setup.html"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", AccountPageLanguage)
-	_ = s.tmpl.ExecuteTemplate(w, name, struct{ Next, Error string }{next, message})
+	_ = s.tmpl.ExecuteTemplate(w, name, struct{ Next, Error, Username string }{next, message, setupUsername})
 }
 
 // NewAccountTemplate gives account and identity checks the shared interface layout.

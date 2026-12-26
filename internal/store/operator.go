@@ -66,6 +66,7 @@ const (
 	OperatorCodeRequestDigestRequired                   = "REQUEST_DIGEST_REQUIRED"
 	OperatorCodeIdempotencyConflict                     = "IDEMPOTENCY_CONFLICT"
 	OperatorCodePreconditionRequired                    = "PRECONDITION_REQUIRED"
+	OperatorCodeDiskWritesDisabled                      = "DISK_WRITES_DISABLED"
 	OperatorCodePreconditionFailed                      = "PRECONDITION_FAILED"
 	OperatorCodeConfirmationMismatch                    = "CONFIRMATION_MISMATCH"
 	OperatorCodeBadChannel                              = "BAD_CHANNEL"

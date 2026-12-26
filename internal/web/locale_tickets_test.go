@@ -72,7 +72,7 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 	approvals, policy := approvalLanguageLedger(t)
 	return []machineFlowLanguagePage{
 		{"approvals", http.StatusOK, admin(approvals, http.MethodGet, "/tenant/approvals", nil), []localizedText{
-			localized("approvals.summary"), localized("approvals.writes_disabled"), localized("approvals.state.expired"),
+			localized("approvals.summary"), localized("disk.writes_disabled.restart"), localized("approvals.state.expired"),
 			localized("approvals.operation.usage_advice"), localized("approvals.item.policy_revision", policy.ID, policy.Revision),
 			localized("approvals.approve"), localized("approvals.monitor_only"),
 		}},
@@ -244,19 +244,19 @@ func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 		status int
 		id     string
 	}{
-		{s, "/reports/tickets?days=0", http.StatusBadRequest, "tickets.query_invalid"},
+		{s, "/reports/tickets?days=0", http.StatusBadRequest, "link.tickets.period"},
 		{s, "/reports/tickets.csv?unknown=1", http.StatusBadRequest, "tickets.query_invalid"},
-		{s, "/reports/tickets?days=31", http.StatusBadRequest, "tickets.query_invalid"},
+		{s, "/reports/tickets?days=31", http.StatusBadRequest, "link.tickets.period"},
 		{broken, "/reports/tickets", http.StatusInternalServerError, "errors.internal"},
-		{s, "/machines?limit=0", http.StatusBadRequest, "errors.devices_query"},
+		{s, "/machines?limit=0", http.StatusBadRequest, "link.machine_limit"},
 		{s, "/machines/missing-machine", http.StatusNotFound, "action.refusal.machine_not_found"},
 		{s, "/jobs/missing-job", http.StatusNotFound, "jobs.detail.not_found"},
 	} {
 		for _, tag := range []string{"en", "zh-Hant"} {
 			rec := getWithLanguage(t, test.server, test.path, nil, tag)
-			want := mustText(t, navigationLocale(tag), test.id)
+			want := mustTextOf(t, queryFilterText(test.id), navigationLocale(tag))
 			if rec.Code != test.status || rec.Header().Get("Content-Language") != tag ||
-				strings.TrimSpace(rec.Body.String()) != want {
+				!refusalMatches(rec, test.path, want) {
 				t.Errorf("%s %s: status=%d Content-Language=%q body=%q, want %d %q", tag, test.path, rec.Code,
 					rec.Header().Get("Content-Language"), rec.Body.String(), test.status, want)
 			}

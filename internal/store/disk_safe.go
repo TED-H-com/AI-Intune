@@ -68,7 +68,7 @@ func (s *Store) diskSafeGateTxAt(tx dbTx, req ScriptRunRequest, entry scriptcata
 		return nil
 	}
 	if entry.Mode == "write" && (len(admission) == 0 || admission[0]) && !s.DiskOpsWritesEnabled() {
-		return operatorError("PRECONDITION_FAILED", "disk_ops_v2_writes is disabled")
+		return diskWritesDisabled()
 	}
 	if _, err := diskSafePolicyTx(tx, req, entry); err != nil {
 		return err

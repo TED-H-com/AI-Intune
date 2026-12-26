@@ -70,16 +70,16 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseChangePageRequest(r)
 	if err != nil {
-		historyError(w, r, http.StatusBadRequest, "history.changes.invalid_query")
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, changePageRefusal(r))
 		return
 	}
 
 	now := time.Now().UTC()
 	result, err := s.operator.ListChangesContext(r.Context(), request, now)
 	if err != nil {
-		if !writeChangePageReadError(w, r, err) {
+		if !s.writeChangePageReadError(w, r, err) {
 			log.Printf("failed to read Changes page: %v", err)
-			historyError(w, r, http.StatusInternalServerError, "history.changes.read_failed")
+			localizedHTTPError(w, r, http.StatusInternalServerError, localized("history.changes.read_failed"))
 		}
 		return
 	}
@@ -91,20 +91,20 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func writeChangePageReadError(w http.ResponseWriter, r *http.Request, err error) bool {
+func (s *Server) writeChangePageReadError(w http.ResponseWriter, r *http.Request, err error) bool {
 	switch {
 	case errors.Is(err, operator.ErrInvalidChangeRead):
-		historyError(w, r, http.StatusBadRequest, "history.changes.invalid_query")
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("history.changes.invalid_query"))
 	case errors.Is(err, operator.ErrChangeReadTraversalGone):
-		historyError(w, r, http.StatusGone, "history.changes.gone")
+		s.renderQueryRefusal(w, r, http.StatusGone, localized("history.changes.gone"))
 	case errors.Is(err, operator.ErrChangeReadTooBroad):
-		historyError(w, r, http.StatusUnprocessableEntity, "history.changes.too_broad")
+		s.renderQueryRefusal(w, r, http.StatusUnprocessableEntity, localized("history.changes.too_broad"))
 	case errors.Is(err, operator.ErrChangeReadBusy):
 		w.Header().Set("Retry-After", "1")
-		historyError(w, r, http.StatusTooManyRequests, "history.changes.busy")
+		localizedHTTPError(w, r, http.StatusTooManyRequests, localized("history.changes.busy"))
 	case errors.Is(err, operator.ErrChangeReadTimedOut):
 		w.Header().Set("Retry-After", "1")
-		historyError(w, r, http.StatusServiceUnavailable, "history.changes.timed_out")
+		localizedHTTPError(w, r, http.StatusServiceUnavailable, localized("history.changes.timed_out"))
 	default:
 		return false
 	}

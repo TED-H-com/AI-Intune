@@ -152,8 +152,8 @@ func (s *Store) verifyLoginSecondFactor(id string, generation *int64, clientIP, 
 // codes from every key until the lock expires. Recovery codes still complete
 // login and clear it. Submissions refused by a lock count toward neither budget.
 const (
-	mfaAccountFailureLimit = 10
-	mfaAccountLockDuration = time.Hour
+	MFAAccountFailureLimit = 10
+	MFAAccountLockDuration = time.Hour
 )
 
 // Both factor operations share replay protection, failure counters, and audit handling.
@@ -233,8 +233,8 @@ func (s *Store) verifySecondFactorTx(tx *writeTx, id, clientIP, code string, all
 		}
 		failed++
 		var lock any
-		if failed >= 5 {
-			lock = fmtTime(now.Add(15 * time.Minute))
+		if failed >= LoginFailureLimit {
+			lock = fmtTime(now.Add(LoginLockDuration))
 			if err = s.recordAuditTx(tx, accountAudit(AuditHubLockout, a, false, metadata...)); err != nil {
 				return err
 			}
@@ -246,11 +246,11 @@ func (s *Store) verifySecondFactorTx(tx *writeTx, id, clientIP, code string, all
 			}
 			accountFailed++
 			var accountLock any
-			if accountFailed >= mfaAccountFailureLimit {
-				lockUntil := fmtTime(now.Add(mfaAccountLockDuration))
+			if accountFailed >= MFAAccountFailureLimit {
+				lockUntil := fmtTime(now.Add(MFAAccountLockDuration))
 				accountLock = lockUntil
 				entry := accountAudit(AuditHubLockout, a, false, metadata...)
-				entry.Detail = fmt.Sprintf("second factor: %d consecutive failures across client keys; authenticator codes locked until %s", mfaAccountFailureLimit, lockUntil)
+				entry.Detail = fmt.Sprintf("second factor: %d consecutive failures across client keys; authenticator codes locked until %s", MFAAccountFailureLimit, lockUntil)
 				if err = s.recordAuditTx(tx, entry); err != nil {
 					return err
 				}

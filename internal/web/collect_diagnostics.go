@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -36,9 +36,9 @@ func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	back := "/machines/" + id
-	reason := strings.TrimSpace(r.FormValue("reason"))
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	headline := localized("machine.collect_diagnostics.preview_failed")
-	if reason == "" {
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, id, back, headline, localized("action.refusal.reason"))
 		return
 	}

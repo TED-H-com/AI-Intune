@@ -224,7 +224,7 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 	}
 	if req.Action == "handoff" {
 		if !s.DiskOpsWritesEnabled() {
-			return out, operatorError("PRECONDITION_FAILED", "disk_ops_v2_writes is disabled")
+			return out, diskWritesDisabled()
 		}
 		if state != "local-owned" && state != "rolled-back" && state != "handoff-pending" {
 			return out, operatorError("PRECONDITION_FAILED", "scope already hub-owned")

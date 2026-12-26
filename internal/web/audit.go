@@ -210,18 +210,18 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseAuditPageRequest(r)
 	if err != nil {
-		historyError(w, r, http.StatusBadRequest, "history.audit.invalid_query")
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, queryFilterText("history.audit.invalid_query"))
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListAuditContext(r.Context(), request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidAuditRead) {
-			historyError(w, r, http.StatusBadRequest, "history.audit.invalid_query")
+			s.renderQueryRefusal(w, r, http.StatusBadRequest, queryFilterText("history.audit.invalid_query"))
 			return
 		}
 		log.Printf("failed to read audit page: %v", err)
-		historyError(w, r, http.StatusInternalServerError, "history.audit.read_failed")
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("history.audit.read_failed"))
 		return
 	}
 

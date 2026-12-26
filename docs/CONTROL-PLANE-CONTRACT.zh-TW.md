@@ -993,8 +993,9 @@ policy, preview digest, revision, 30-minute `expires_at`, and warnings.
 are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
-digests, never policy paths. `--disk-ops-v2-writes` (`disk_ops_v2_writes`) defaults
-off and gates policy apply and approval writes; preview remains available.
+digests, never policy paths. 磁碟變更預設關閉。交接、套用政策、寫入核准決定及提交清理工作會收到
+HTTP 412（`DISK_WRITES_DISABLED`）。請使用 `--disk-ops-v2-writes` 啟動 Hub，再重新檢閱。
+仍可預覽政策與核准決定，也可復原交接。
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,
 `disk_policy_upsert_apply`; they share the operator service and strict HTTP client.

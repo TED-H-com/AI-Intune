@@ -44,6 +44,9 @@ func (s *Server) diskReportAction(w http.ResponseWriter, r *http.Request) {
 		action = "reject"
 		ids = []string{strings.TrimPrefix(single, "reject:")}
 	}
+	if _, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", "/disk-reports/"+r.PathValue("id"), localized("flows.disk.failed")); !ok {
+		return
+	}
 	req := store.DiskActionRequest{ReportID: r.PathValue("id"), ReportDigest: r.PostForm.Get("report_digest"), ItemIDs: ids, Action: action, Reason: r.PostForm.Get("reason")}
 	preview, err := s.operator.DiskActionPreview(req, operator.ActorFromRequest(r, operator.SourceKindWeb))
 	if err != nil {
@@ -128,6 +131,9 @@ func (s *Server) diskRestoreAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.reauthenticateDiskApply(w, r, "/machines/"+r.PathValue("id")+"/quarantine", store.AuditOpsApproval) {
+		return
+	}
+	if _, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", "/machines/"+r.PathValue("id")+"/quarantine", localized("flows.disk.failed")); !ok {
 		return
 	}
 	preview, err := s.operator.DiskRestorePreview(store.DiskRestoreRequest{MachineID: r.PathValue("id"), QuarantineID: r.PostForm.Get("quarantine_id"), ItemIDs: r.PostForm["item_ids"], Reason: r.PostForm.Get("reason")}, operator.ActorFromRequest(r, operator.SourceKindWeb))

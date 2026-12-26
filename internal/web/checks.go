@@ -38,6 +38,10 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 	_, v.Manage, v.Admin = scheduleAccess(r)
 	// Bounded machine page; retain the existing roster's cursor contract.
 	req := operator.MachineListRequest{Limit: 25, Cursor: r.URL.Query().Get("cursor")}
+	if operator.ValidateMachineListRequest(req) != nil {
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("checks.query.cursor"))
+		return
+	}
 	machines, err := s.operator.ListMachinesPage(req, time.Now().UTC())
 	if err != nil {
 		s.scheduleError(w, r, err)

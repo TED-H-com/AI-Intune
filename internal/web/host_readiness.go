@@ -113,6 +113,10 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	if id != "" {
 		item, err := s.store.HostChecklist(id, time.Now().UTC())
 		if err != nil {
+			if r.PathValue("id") == "" {
+				s.renderQueryRefusal(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+				return
+			}
 			http.NotFound(w, r)
 			return
 		}

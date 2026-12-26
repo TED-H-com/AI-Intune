@@ -101,7 +101,7 @@ func (s *Server) installReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readInstallReport(w http.ResponseWriter, r *http.Request) (operator.InstallReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.InstallReport{}, false
 	}
 	report, err := s.operator.InstallReport(time.Now().UTC())

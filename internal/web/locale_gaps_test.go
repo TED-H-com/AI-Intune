@@ -31,20 +31,20 @@ func TestPlainErrorsOfReportsAppsAndDeploymentsFollowTheRequestLanguage(t *testi
 		status int
 		id     string
 	}{
-		{s, "/apps?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
-		{s, "/apps?view=bogus", http.StatusBadRequest, "gaps.link_invalid"},
+		{s, "/apps?unexpected=1", http.StatusBadRequest, "link.views.apps"},
+		{s, "/apps?view=bogus", http.StatusBadRequest, "link.views.apps"},
 		{s, "/apps/artifacts/missing?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/apps/artifact-fetches/missing?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
-		{s, "/deployments?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
-		{s, "/deployments?view=bogus", http.StatusBadRequest, "gaps.link_invalid"},
+		{s, "/deployments?unexpected=1", http.StatusBadRequest, "link.views.deployments"},
+		{s, "/deployments?view=bogus", http.StatusBadRequest, "link.views.deployments"},
 		{s, "/deployments/missing-deployment", http.StatusNotFound, "deployment.refusal.not_found"},
-		{s, "/updates?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
+		{s, "/updates?unexpected=1", http.StatusBadRequest, "link.sections.updates"},
 		{s, "/updates?cursor=not-a-cursor", http.StatusBadRequest, "gaps.updates_cursor"},
 		{s, "/reports?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/enrollment?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/enrollment.csv?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/install?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
-		{s, "/reports/updates?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
+		{s, "/reports/updates?unexpected=1", http.StatusBadRequest, "link.rings"},
 		{s, "/reports/updates.csv?ring=", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/profile?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
 		{s, "/reports/software?unexpected=1", http.StatusBadRequest, "gaps.link_invalid"},
@@ -52,9 +52,9 @@ func TestPlainErrorsOfReportsAppsAndDeploymentsFollowTheRequestLanguage(t *testi
 	} {
 		for _, tag := range []string{"en", "zh-Hant"} {
 			rec := getWithLanguage(t, test.server, test.path, nil, tag)
-			want := mustText(t, navigationLocale(tag), test.id)
+			want := mustTextOf(t, queryFilterText(test.id), navigationLocale(tag))
 			if rec.Code != test.status || rec.Header().Get("Content-Language") != tag ||
-				strings.TrimSpace(rec.Body.String()) != want {
+				!refusalMatches(rec, test.path, want) {
 				t.Errorf("%s %s: status=%d Content-Language=%q body=%q, want %d %q", tag, test.path, rec.Code,
 					rec.Header().Get("Content-Language"), rec.Body.String(), test.status, want)
 			}

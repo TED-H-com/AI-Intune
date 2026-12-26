@@ -4,9 +4,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -32,9 +32,9 @@ func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	back := "/machines/" + id
-	reason := strings.TrimSpace(r.FormValue("reason"))
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	headline := localized("machine.device_sync.preview_failed")
-	if reason == "" {
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, id, back, headline, localized("action.refusal.reason"))
 		return
 	}

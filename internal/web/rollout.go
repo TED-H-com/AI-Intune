@@ -163,7 +163,7 @@ type deploymentArtifactOption struct {
 func (s *Server) deployments(w http.ResponseWriter, r *http.Request) {
 	list, err := parseDeploymentsPageRequest(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, queryFilterText("link.views.deployments"))
 		return
 	}
 	now := time.Now().UTC()
@@ -905,7 +905,7 @@ type channelPreview struct {
 func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	pageRequest, err := parseUpdatesPageRequest(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, queryFilterText("link.sections.updates"))
 		return
 	}
 	now := time.Now().UTC()
@@ -918,7 +918,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.Updates(request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidUpdateRead) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.updates_cursor"))
+			s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.updates_cursor"))
 			return
 		}
 		s.fail(w, r, "讀取 updates 原生模型失敗", err)

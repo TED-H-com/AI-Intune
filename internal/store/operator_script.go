@@ -83,7 +83,10 @@ func scriptScope(e scriptcatalog.Entry, a AuditEntry) error {
 		}
 		return nil
 	}
-	if e.ID == "disk-safe-preview-v2" && (a.AuthCapability == "admin" || a.AuthCapability == "view") && a.AuthMethod != operatorauth.AuthMethodServiceToken {
+	// The device's disk page is an admin route, and sign-ins carry the
+	// capability under its full name.
+	admin := a.AuthCapability == "admin" || strings.HasSuffix(a.AuthCapability, "-admin")
+	if e.ID == "disk-safe-preview-v2" && (admin || a.AuthCapability == "view") && a.AuthMethod != operatorauth.AuthMethodServiceToken {
 		return nil
 	}
 	if scriptcatalog.IsDiskSafe(e.ID) && e.Mode == "write" {

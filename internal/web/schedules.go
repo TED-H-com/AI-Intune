@@ -345,6 +345,11 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request) {
 		s.scheduleBad(w, r)
 		return
 	}
+	reason, ok := s.previewReason(w, r, req.Reason, req.ID, schedulesBack, localized("schedules.refusal.failed"))
+	if !ok {
+		return
+	}
+	req.Reason = reason
 	req.ExpectedRevision = rev
 	op := r.PostForm.Get("operation")
 	if op == "" {

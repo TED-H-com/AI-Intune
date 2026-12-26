@@ -1,7 +1,7 @@
 {{define "disk_approvals.html"}}{{template "head" .}}{{$l := .Locale}}
 {{$p := .DiskApprovals}}
 <div class="page-heading"><div><h1>{{$l.T "approvals.title"}}</h1><p>{{$l.T "approvals.summary"}}</p></div></div>
-{{if not $p.WritesEnabled}}<div class="panel"><strong>{{$l.T "approvals.writes_disabled"}}</strong><p>{{$l.T "approvals.writes_disabled.detail"}}</p></div>{{end}}
+{{if not $p.WritesEnabled}}<div class="panel">{{template "disk_writes_disabled" $l}}</div>{{end}}
 <div class="panel"><form method="get" action="/tenant/approvals"><div class="form-grid disk-form-grid">
 <label><span class="field-label">{{$l.T "approvals.filter.state"}}</span><select name="state"><option value="">{{$l.T "approvals.filter.all_states"}}</option>{{range approvalStates}}<option value="{{.}}" {{if eq $p.State .}}selected{{end}}>{{$l.T (approvalStateLabelID .)}}</option>{{end}}</select></label>
 <label><span class="field-label">{{$l.T "approvals.filter.machine"}}</span><input name="machine_id" value="{{$p.Machine}}" maxlength="128"></label>

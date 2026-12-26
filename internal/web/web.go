@@ -1018,7 +1018,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/machines" {
 		machineRequest, err = parseMachineIndexRequest(r)
 		if err != nil {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.devices_query"))
+			s.renderQueryRefusal(w, r, http.StatusBadRequest, machineIndexRefusal(r))
 			return
 		}
 	}

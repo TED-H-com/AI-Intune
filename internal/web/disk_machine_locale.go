@@ -27,7 +27,6 @@ var diskOwnershipStateIDs = map[string]string{
 // HandoffBlockers. The operator API keeps the store's English sentence.
 var diskHandoffBlockerIDs = map[string]string{
 	"Prepare a disabled Hub apply schedule with the current policy and script.":  "disk.ownership.blocker.schedule",
-	"Enable disk writes in Hub configuration before handoff.":                    "disk.ownership.blocker.writes",
 	"Admin-installed reviewed root helper unavailable; scope stays local-owned.": "disk.ownership.blocker.root_helper",
 	"A fresh known local timer observation is required.":                         "disk.ownership.blocker.observation",
 	"Canary comparison incomplete; explicit override with reason is available.":  "disk.ownership.blocker.canary",
@@ -45,6 +44,10 @@ func diskOwnershipStateText(state string) displayText {
 	return codeText(diskOwnershipStateIDs, state)
 }
 func diskHandoffBlockerText(blocker string) displayText {
+	// The page shows the startup flag once for all scopes.
+	if blocker == "Enable disk writes in Hub configuration before handoff." {
+		return nil
+	}
 	return codeText(diskHandoffBlockerIDs, blocker)
 }
 func diskCategoryStatusText(status string) displayText {

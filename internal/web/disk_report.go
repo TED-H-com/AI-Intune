@@ -44,7 +44,14 @@ func (s *Server) diskReport(w http.ResponseWriter, r *http.Request) {
 	out, err := s.operator.DiskReportHumanFiltered(r.PathValue("id"), q.Get("cursor"), limit, q.Get("category"), q.Get("confidence"), actor)
 	if err != nil {
 		if status, _, _ := operator.HTTPError(err); status == http.StatusBadRequest {
-			s.invalidDiskLink(w, r, localized("disk.invalid_list"))
+			// Only a link with one filter says which filter was refused.
+			detail := localized("disk.invalid_list")
+			if len(q) == 1 && q.Has("category") {
+				detail = queryFilterText("link.categories")
+			} else if len(q) == 1 && q.Has("confidence") {
+				detail = queryFilterText("link.confidence")
+			}
+			s.invalidDiskLink(w, r, detail)
 			return
 		}
 		s.diskOpsError(w, r, err, "/")

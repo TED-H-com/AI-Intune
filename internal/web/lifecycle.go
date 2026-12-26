@@ -26,7 +26,7 @@ type lifecyclePageRow struct {
 func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request) {
 	cursor, err := operator.ParseStaleMachineReviewQuery(r.URL.RawQuery, r.URL.ForceQuery)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("flows.registry_cleanup.query_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("flows.registry_cleanup.query_invalid"))
 		return
 	}
 	now := time.Now().UTC()

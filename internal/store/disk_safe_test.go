@@ -35,7 +35,7 @@ func TestDiskSafeFlagCapabilityPolicyDispatchAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.PreviewDigest = preview.PreviewDigest
-	if _, err = s.ScriptRun(req, true, "safe", diskAdmin()); err == nil || !strings.Contains(err.Error(), "disabled") {
+	if _, err = s.ScriptRun(req, true, "safe", diskAdmin()); err == nil || !strings.Contains(err.Error(), "--disk-ops-v2-writes") {
 		t.Fatal("missing flag gate", err)
 	}
 	s.ConfigureDiskOpsV2Writes(true)

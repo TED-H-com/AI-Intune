@@ -43,7 +43,7 @@ func (s *Server) enrollmentReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (operator.EnrollmentReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.EnrollmentReport{}, false
 	}
 	report, err := s.operator.EnrollmentReport(time.Now().UTC())

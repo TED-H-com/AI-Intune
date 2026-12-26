@@ -101,6 +101,9 @@ func (s *Server) previewDeploymentExpedite(w http.ResponseWriter, r *http.Reques
 			localized("deployment.refusal.expedite_preview"), deploymentFormRefusalText(err))
 		return
 	}
+	if _, ok := s.previewReason(w, r, reason, "", "/deployments?view=new", localized("deployment.refusal.expedite_preview")); !ok {
+		return
+	}
 	preview, err := s.operator.PreviewDeploymentExpediteContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
 		s.renderDeploymentWebError(w, r, "expedite preview", "deployment expedite",
@@ -209,7 +212,7 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 			localized("deployment.refusal.pause_preview"), localized("deployment.refusal.pause_reason"))
 		return
 	}
-	if len([]rune(reason)) > 500 {
+	if reason != "" && !validWebBoundedText(reason, 500) {
 		s.renderRefusal(w, r, http.StatusBadRequest, r.PathValue("id"), "/deployments/"+r.PathValue("id"),
 			localized("deployment.refusal.action_preview"), localized("deployment.refusal.reason_long"))
 		return
@@ -459,7 +462,7 @@ func parseDeploymentCreateForm(w http.ResponseWriter, r *http.Request, apply boo
 		return operator.DeploymentCreatePreviewRequest{}, "", refuseDeploymentForm("deployment.form.irreversible")
 	}
 	reason := strings.TrimSpace(values.Get("reason"))
-	if len([]rune(reason)) > 500 {
+	if len([]rune(reason)) > 500 || (!apply && reason != "" && !validWebBoundedText(reason, 500)) {
 		return operator.DeploymentCreatePreviewRequest{}, "", refuseDeploymentForm("deployment.refusal.reason_long")
 	}
 	return operator.DeploymentCreatePreviewRequest{

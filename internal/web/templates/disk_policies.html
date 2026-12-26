@@ -1,7 +1,7 @@
 {{define "disk_policies.html"}}{{template "head" .}}{{$L := .Locale.Content}}
 {{$p := .DiskPolicies}}
 <div class="page-heading"><div><h1>{{$L.T "disk.policies.heading"}}</h1><p>{{$L.T "disk.policies.intro"}}</p></div></div>
-{{if not $p.WritesEnabled}}<div class="panel"><strong>{{$L.T "disk.writes_disabled.heading"}}</strong><p>{{$L.T "disk.policies.writes_detail"}}</p></div>{{end}}
+{{if not $p.WritesEnabled}}<div class="panel">{{template "disk_writes_disabled" $L}}</div>{{end}}
 <div class="panel"><h2>{{$L.T "disk.policies.revisions"}}</h2><p class="small">{{$L.T "disk.policies.revisions_note"}}</p>
 <table><thead><tr><th>{{$L.T "disk.field.policy"}}</th><th>{{$L.T "disk.policies.col.revision"}}</th><th>{{$L.T "disk.policies.col.status"}}</th><th>{{$L.T "disk.policies.col.created_by"}}</th><th>{{$L.T "disk.policies.col.created"}}</th></tr></thead><tbody>
 {{range $p.Items}}<tr><td><a href="/tenant/disk-policies/{{.ID}}?revision={{.Revision}}">{{.ID}}</a></td><td>{{.Revision}}</td><td>{{if .SupersededAt}}{{$L.T "disk.policies.superseded"}}{{else}}{{$L.T "disk.policies.current"}}{{end}}</td><td>{{.CreatedBy}}</td><td>{{.CreatedAt.Format "2006-01-02 15:04 UTC"}}</td></tr>{{else}}<tr><td colspan="5">{{$L.T "disk.policies.empty"}}</td></tr>{{end}}

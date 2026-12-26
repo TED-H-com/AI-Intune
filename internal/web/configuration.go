@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -165,8 +166,8 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.configuration.refusal.intervals"))
 		return
 	}
-	reason := r.FormValue("reason")
-	if !validWebBoundedText(reason, 500) {
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
@@ -232,8 +233,8 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("action.refusal.incomplete"))
 		return
 	}
-	reason := r.FormValue("reason")
-	if !validWebBoundedText(reason, 500) {
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}

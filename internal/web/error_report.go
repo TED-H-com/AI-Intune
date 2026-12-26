@@ -113,7 +113,7 @@ func (s *Server) invalidErrorReportLink(w http.ResponseWriter, r *http.Request, 
 	case errors.Is(err, operator.ErrErrorReportFingerprint):
 		detail = localized("reports.errors.missing_fingerprint")
 	}
-	s.renderRefusal(w, r, http.StatusBadRequest, "", "/reports/errors", localized("link.invalid"), detail)
+	s.renderQueryRefusal(w, r, http.StatusBadRequest, detail)
 }
 
 func errorReceiptTime(raw string) string {

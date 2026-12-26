@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"html"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,7 +87,7 @@ func TestDiskPagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("disk.alert.mount_critical", "/"), localized("disk.alerts.ack_review"),
 		}},
 		{"disk policies", render("disk_policies.html", page{Title: "Disk policies", TitleText: localized("disk.policies.heading"), DiskPolicies: &diskPoliciesPage{Items: []store.OpsPolicy{policy}, Selected: &policy, Canonical: string(policy.Body), Edit: edit, ID: policy.ID, ExpectedRevision: policy.Revision}}), []displayText{
-			localized("disk.policies.heading"), localized("disk.writes_disabled.heading"), localized("disk.policies.writes_detail"), localized("disk.policies.current"),
+			localized("disk.policies.heading"), localized("disk.writes_disabled.restart"), localized("disk.writes_disabled.review"), localized("disk.policies.current"),
 			localized("disk.policies.canonical", policy.ID, policy.Revision), localized("disk.policies.edit"), localized("disk.policies.docker"),
 			localized("disk.policies.growth_note"), localized("disk.policies.thresholds_note"), localized("disk.policies.preview"),
 		}},
@@ -116,7 +115,7 @@ func TestDiskAlertsPaginationRefusalFollowsTheRequestLanguage(t *testing.T) {
 		for _, query := range []string{"?page=2", "?after=a&after=b"} {
 			rec := adminGetInLanguage(t, s, "/tenant/disk-alerts"+query, test.acceptLanguage)
 			want := mustTextOf(t, localized("disk.alerts.page.refusal"), navigationLocale(test.tag))
-			if rec.Code != http.StatusBadRequest || strings.TrimSpace(html.UnescapeString(rec.Body.String())) != want {
+			if rec.Code != http.StatusBadRequest || !refusalMatches(rec, "/tenant/disk-alerts"+query, want) {
 				t.Errorf("%s %s = %d %q, want 400 %q", test.tag, query, rec.Code, rec.Body.String(), want)
 			}
 			if got := rec.Header().Get("Content-Language"); got != test.tag {

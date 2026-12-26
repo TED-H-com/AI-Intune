@@ -163,7 +163,7 @@ func buildAPIReference(document []byte) (apiReferenceView, error) {
 func (s *Server) apiReference(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("api_reference.refusal.query"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("api_reference.refusal.query"))
 		return
 	}
 	reference, err := loadAPIReference()

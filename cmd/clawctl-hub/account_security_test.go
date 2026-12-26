@@ -56,7 +56,7 @@ func TestMFALogin(t *testing.T) {
 func assertFactorRetry(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
 	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `action="/login/mfa"`) ||
-		!strings.Contains(w.Body.String(), `<p role="alert">That code was not accepted. Wait for the next code, or use a recovery code.</p>`) {
+		!strings.Contains(w.Body.String(), `<p role="alert">That code was not accepted. Wait for the next code, or use a recovery code. `+passwordPauseText+` `+factorPauseText+`</p>`) {
 		t.Errorf("expected the same retry prompt on the code form, got HTTP %d", w.Code)
 	}
 }

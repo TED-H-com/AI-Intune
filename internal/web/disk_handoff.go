@@ -19,11 +19,15 @@ type diskAlertsPage struct {
 
 func (s *Server) diskAlerts(w http.ResponseWriter, r *http.Request) {
 	if len(r.URL.Query()) > 1 || (len(r.URL.Query()) == 1 && !r.URL.Query().Has("after")) || len(r.URL.Query()["after"]) > 1 {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("disk.alerts.page.refusal"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("disk.alerts.page.refusal"))
 		return
 	}
 	data, err := loadDiskAlertsPage(s.operator, r.URL.Query().Get("after"))
 	if err != nil {
+		if status, _, _ := operator.HTTPError(err); status == http.StatusBadRequest {
+			s.renderQueryRefusal(w, r, status, localized("disk.alerts.page.refusal"))
+			return
+		}
 		s.diskOpsError(w, r, err, "/")
 		return
 	}
@@ -89,6 +93,9 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 		s.diskFormError(w, r, back, store.AuditOpsApproval)
 		return
 	}
+	if _, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", back, localized("flows.disk.failed")); !ok {
+		return
+	}
 	req := store.DiskOwnershipRequest{MachineID: id, Scope: r.PostForm.Get("scope"), Action: r.PostForm.Get("action"), ExpectedRevision: revision, Reason: r.PostForm.Get("reason"), OverrideCanary: r.PostForm.Get("override") == "yes"}
 	out, err := s.operator.DiskOwnershipManage(req, false, "", actor)
 	if err != nil {
@@ -102,7 +109,7 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "key", err)
 		return
 	}
-	s.render(w, r, "disk_machine.html", page{Title: "Confirm disk ownership", TitleText: localized("disk.title.ownership"), Nav: "machines-detail", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
+	s.render(w, r, "disk_machine.html", page{Title: "Confirm disk ownership", TitleText: localized("disk.title.ownership"), Nav: "machines-detail", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
 }
 
 func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +134,9 @@ func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Redirect(w, r, back, 303)
+		return
+	}
+	if _, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", back, localized("flows.disk.failed")); !ok {
 		return
 	}
 	req := store.DiskAlertAckRequest{ID: r.PostForm.Get("id"), Reason: r.PostForm.Get("reason")}

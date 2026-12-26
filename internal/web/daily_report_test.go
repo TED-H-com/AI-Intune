@@ -146,8 +146,8 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 func TestDailyReportWithoutNotifier(t *testing.T) {
 	for lang, want := range map[string]string{
-		"en":      "This Hub has no notification destination, so the daily report is not sent. Set CLAWCTL_NOTIFY_ENV or CLAWCTL_NOTIFY_CMD and restart the Hub.",
-		"zh-Hant": "這個 Hub 沒有通知目的地，所以每日報告不會送出。請設定 CLAWCTL_NOTIFY_ENV 或 CLAWCTL_NOTIFY_CMD，再重新啟動 Hub。",
+		"en":      "This Hub has no notification destination, so the daily report is not sent. Set <code>CLAWCTL_NOTIFY_ENV</code> or <code>CLAWCTL_NOTIFY_CMD</code> and restart the Hub.",
+		"zh-Hant": "這個 Hub 沒有通知目的地，所以每日報告不會送出。請設定 <code>CLAWCTL_NOTIFY_ENV</code> 或 <code>CLAWCTL_NOTIFY_CMD</code>，再重新啟動 Hub。",
 	} {
 		s, _ := newServer(t)
 		var asked time.Duration
@@ -159,6 +159,26 @@ func TestDailyReportWithoutNotifier(t *testing.T) {
 		for _, claim := range []string{catalogText(t, lang, "daily_report.send_at", "08:00"), catalogText(t, lang, "daily_report.summary"), catalogText(t, lang, "daily_report.as_written")} {
 			if strings.Contains(body, html.EscapeString(claim)) {
 				t.Errorf("%s promises delivery without a notifier: %s", lang, claim)
+			}
+		}
+	}
+}
+
+func TestReportCatalogueDelivery(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		for lang, off := range map[string]string{"en": "Daily report delivery is off. Preview the report text.", "zh-Hant": "每日報告傳送已關閉，可預覽報告文字。"} {
+			s, _ := newServer(t)
+			var asked time.Duration
+			s.SetDailyReport(fakeDailyReport("Sample fleet", &asked), "08:00", enabled)
+			body := getInLanguage(t, s, "/reports", lang)
+			if !strings.Contains(body, `href="/reports/daily"`) || strings.Contains(body, catalogText(t, lang, "reports.daily.note")) != enabled || strings.Contains(body, off) == enabled {
+				t.Errorf("%s catalogue does not match delivery=%t", lang, enabled)
+			}
+			daily := getInLanguage(t, s, dailyReportPath, lang)
+			for _, key := range []string{"CLAWCTL_NOTIFY_ENV", "CLAWCTL_NOTIFY_CMD"} {
+				if strings.Contains(daily, "<code>"+key+"</code>") == enabled {
+					t.Errorf("%s delivery=%t, wrong instruction for %s", lang, enabled, key)
+				}
 			}
 		}
 	}

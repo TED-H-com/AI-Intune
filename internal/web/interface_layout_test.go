@@ -45,7 +45,7 @@ func TestAccountLayoutPreservesEscapingAndFormState(t *testing.T) {
 	s, _ := newServer(t)
 	for _, setup := range []bool{false, true} {
 		rec := httptest.NewRecorder()
-		s.RenderAccountForm(rec, setup, `/machines?name=<script>`, `<script>alert("error")</script>`)
+		s.RenderAccountForm(rec, setup, `/machines?name=<script>`, `<script>alert("error")</script>`, "")
 		body := rec.Body.String()
 		for _, want := range []string{`name="viewport"`, `id="main-content"`, `class="account-content"`, `role="alert"`, `name="next" value="/machines?name=&lt;script&gt;"`, `&lt;script&gt;alert`, `</main></body></html>`} {
 			if !strings.Contains(body, want) {
@@ -147,10 +147,10 @@ func diskActionFixtures() []diskActionFixture {
 		preview := store.DiskPolicyResult{Policy: store.OpsPolicy{ID: "disk-default", Revision: 2}, ExpectedRevision: 1, ExpiresAt: deadline, PreviewDigest: "sha256:" + strings.Repeat("d", 64)}
 		return page{Title: "Review disk policy", Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Body: "{}", Reason: "retain older temporary files", IdempotencyKey: "fixture-key", WritesEnabled: writes}}
 	}
-	const writesNextStep = "Restart the Hub with --disk-ops-v2-writes to allow disk writes, then preview again."
+	const writesNextStep = "Disk changes are off, so start the Hub with <code>--disk-ops-v2-writes</code>, then review again."
 	return []diskActionFixture{
 		{"disk-no-policy", "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: writesOn}}, []string{"No disk policy yet."}, []string{`name="policy_id"`, "Create a disk policy first"}},
-		{"disk-writes-disabled", "disk_machine.html", machine(writesOff, policies), []string{"Disk writes are disabled.", `value="preview"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`}},
+		{"disk-writes-disabled", "disk_machine.html", machine(writesOff, policies), []string{writesNextStep, `value="preview"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`}},
 		{"disk-writes-enabled", "disk_machine.html", machine(writesOn, policies), []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, nil},
 		{"disk-review-writes-disabled", "disk_machine.html", review(writesOff, false), []string{writesNextStep}, []string{"Apply reviewed operation", "Disk writes are disabled."}},
 		{"disk-review-read-only", "disk_machine.html", review(writesOff, true), []string{"Apply reviewed operation"}, []string{writesNextStep}},

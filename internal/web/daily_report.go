@@ -51,7 +51,7 @@ func (s *Server) dailyReportPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	days, err := parseDailyReportDays(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("daily_report.refusal.period"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("daily_report.refusal.period"))
 		return
 	}
 	now := time.Now().UTC()

@@ -16,6 +16,8 @@ Local accounts are the default for the recommended [Autopilot quick start](AUTOP
 
 Forwarded headers never establish operator identity. Local mode includes setup-code bootstrap, multiple admin accounts, login rate limits and lockout; see [Autopilot security and recovery](AUTOPILOT.md#security-model-and-current-limits). Without a service token, operator CLI/MCP uses the Tailscale path; on a public Hub, use a [service token](OPERATOR-AGENT.md#service-token-client). Local maintenance CLI commands are documented separately in Autopilot.
 
+Setup checks the setup code first and keeps the entered username on a refusal. Sign-in and account confirmation forms show the failure limits. When requests arrive too quickly, the form and the `Retry-After` header give the wait in seconds.
+
 Account security can regenerate ten recovery codes with the current password and an unused authenticator code; recovery codes are not accepted. All previous codes are invalidated. Failures count toward the shared account/client lockout. New codes are shown once, and the regeneration audit contains no codes. Alternatively, stop the Hub and run `clawctl-hub regenerate-recovery-codes --db PATH --username U`, then restart it; the host command requires MFA enabled and prints one code per line.
 
 ## Quick start (English)
