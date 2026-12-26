@@ -50,6 +50,9 @@ PAGE_TEXT = {
     "dashboard": ("Dashboard", "儀表板",
                   "Fleet health, devices that need attention, and recent changes.",
                   "機隊健康狀態、需要處理的裝置與最近的變更。"),
+    "attention": ("Attention", "待處理事項",
+                  "Open health findings by device, with the evidence, and the ones an admin acknowledged or deferred until a date.",
+                  "依裝置列出尚未解決的健康問題與證據，以及管理員已確認收到或延後處理到某個日期的項目。"),
     "devices": ("Devices", "裝置",
                 "Twelve sample machines on Linux, macOS and Windows, with reporting state and filters. Each one opens.",
                 "十二台 Linux、macOS 與 Windows 範例機器，含回報狀態與篩選；每一台都能點開。"),
@@ -80,6 +83,9 @@ PAGE_TEXT = {
     "reports": ("Reports", "報表",
                 "Fleet reports with CSV exports.",
                 "機隊報表，可匯出 CSV。"),
+    "error-records": ("Error records", "錯誤記錄",
+                      "The errors Agents upload: the most frequent ones, the machines they affect and each record.",
+                      "Agent 上傳的錯誤：最常發生的錯誤、受影響的機器，以及每一筆記錄。"),
     "software": ("Software report", "軟體報表",
                  "Every AI CLI version each machine reports.",
                  "每台機器回報的每個 AI CLI 版本。"),
@@ -153,8 +159,8 @@ def rewrite_url(url, lang, routes, ids_by_file):
     if not url.startswith("/") or url.startswith("//"):
         return url  # in-page, external, or already relative
     path, _, fragment = url.partition("#")
-    path = path.split("?", 1)[0]
-    name = routes.name(path)
+    # A query can identify an exported page. Other filters open the base page.
+    name = routes.name(path) or routes.name(path.partition("?")[0])
     if name is None:
         return "index.html"
     target = out_name(name, lang)
@@ -259,7 +265,7 @@ def main_text(page):
     return html.unescape(TAG.sub(" ", match.group(1)))
 
 
-def check(out, pages):
+def check(out, pages, routes):
     """Checks every built page; returns a list of problems."""
     problems = []
     files = {path.name: path.read_text(encoding="utf-8") for path in out.glob("*.html")}
@@ -267,6 +273,9 @@ def check(out, pages):
     for page in pages:
         for lang in LANGUAGES:
             name = out_name(page["Name"], lang)
+            target = rewrite_url(page["Route"], lang, routes, ids)
+            if target != name:
+                problems.append(f"{name}: links to its console route resolve to {target}")
             text = files.get(name)
             if text is None:
                 problems.append(f"{name} was not written")
@@ -335,7 +344,7 @@ def main():
                                                      encoding="utf-8")
     (args.out / "index.html").write_text(index_page(pages), encoding="utf-8")
 
-    problems = check(args.out, pages)
+    problems = check(args.out, pages, routes)
     if problems:
         for problem in problems:
             print(problem, file=sys.stderr)
