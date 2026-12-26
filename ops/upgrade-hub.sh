@@ -121,7 +121,7 @@ STAGED_BINARY_PROBE_FDS=()
 cleanup_staged_binary_probes() {
 	local probe_fd
 	for probe_fd in "${STAGED_BINARY_PROBE_FDS[@]}"; do
-		exec {probe_fd}<&- 2>/dev/null || true
+		{ exec {probe_fd}<&-; } 2>/dev/null || true
 	done
 	STAGED_BINARY_PROBE_FDS=()
 }
@@ -1172,7 +1172,7 @@ if ! verify_upgrade_protocol "$BIN.new"; then
   make_dormant_binary_non_executable "$BIN.new" "incomplete candidate binary" || true
   exit 1
 fi
-was="$(timeout 5 "$BIN" version 2>&1 || echo '?')"
+was="$(timeout 5 "$BIN" version 2>&1)" || was='?'
 echo "  Currently running $was, upgrading to $VERSION"
 if [[ "$was" == "$VERSION" ]]; then
   echo "  ⚠ Already this version; still running full lifecycle (restart and verification)"
@@ -1373,6 +1373,13 @@ if verify "$VERSION" 0; then
   if [[ $PREUPGRADE_DB_PRESENT -eq 0 ]]; then
     rollback_coordinate="(No DB existed before upgrade; rollback coordinate is 'absent', no snapshot file)"
   fi
+  # Manual rollback starts .prev without publishing its bundles again.
+  keep_versions=(--keep-version "$VERSION")
+  if [[ -n "$was" && "$was" != '?' ]]; then
+    keep_versions+=(--keep-version "$was")
+  fi
+  ./ops/prune-agent-bundles.sh --state-dir "$STATE_DIR" \
+    --keep "${CLAWCTL_KEEP_AGENT_BUNDLES-2}" "${keep_versions[@]}" || :
   echo
   cat <<EOF
 Hub upgraded to $VERSION. Previous binary left in $BIN.prev, consistent snapshot saved to:

@@ -155,6 +155,10 @@ else
   stage=
   trap - EXIT
   echo "hub-data-init: seeded agent bootstrap $version"
+  if ! /bin/sh /usr/local/bin/prune-agent-bundles.sh --state-dir "$data" \
+      --keep "${CLAWCTL_KEEP_AGENT_BUNDLES-2}" --keep-version "$version" 2>/dev/null; then
+    echo "hub-data-init: Agent bundle cleanup incomplete. Check CLAWCTL_KEEP_AGENT_BUNDLES (0 to 50) and directory permissions." >&2
+  fi
 fi
 
 # New named volumes are root-owned. Own every real file and directory in the

@@ -191,6 +191,8 @@ if [[ "$have_docker" -eq 1 ]]; then
   copy_bundle_tree "clawctl-hub:local" "/usr/local/share/clawctl/agent-bootstrap/${VERSION}"
   copy_bundle_tree "clawctl-hub-init:local" "/opt/clawctl-seed/agent-bootstrap/${VERSION}"
 
+  bash "$HERE/test-agent-bootstrap-image.sh" --init "clawctl-hub-init:local"
+
   echo "==> compose config with no tunnel token"
   cfg="$(mktemp)"
   env -u CLOUDFLARE_TUNNEL_TOKEN \

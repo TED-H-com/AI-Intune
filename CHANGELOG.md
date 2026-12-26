@@ -12,6 +12,8 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Fixed
 
 - Linux join now works from a root shell without sudo on Debian 13. It selects the installed SSH service and checks the account, user manager and rootless Podman before requesting approval. Repeating the command for the same account and Hub keeps the existing enrollment. See [Join a Linux machine](docs/AUTOPILOT.md#join-a-linux-machine-over-https).
+- Hub upgrades now remove old agent installer bundles. Native upgrades keep the current and previous versions plus two others by default. Docker and Fly keep the image's version plus two others and restore missing bundles on rollback. Set [`CLAWCTL_KEEP_AGENT_BUNDLES`](docs/runbooks/UPGRADE-HUB.md) to change the number of extra versions.
+- `ops/upgrade-hub.sh` prints its errors again after it has checked the staged binary. Closing that check's file handle also discarded everything the script wrote to standard error for the rest of the upgrade.
 
 ### Performance
 

@@ -154,6 +154,7 @@ jobs:
           docker cp "$container:/opt/clawctl-seed/agent-bootstrap/." "$RUNNER_TEMP/bootstrap-seed/"
           bash ops/docker/test-agent-bootstrap-image.sh "$RUNNER_TEMP/bootstrap-share/$version"
           bash ops/docker/test-agent-bootstrap-image.sh "$RUNNER_TEMP/bootstrap-seed/$version"
+          bash ops/docker/test-agent-bootstrap-image.sh --init clawctl-hub:ci
           docker image inspect -f '{{.Size}}' clawctl-hub:ci
       - name: Litestream in the Hub Fly image lets Hub write while it copies the database
         run: |

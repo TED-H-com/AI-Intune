@@ -42,6 +42,16 @@ For the recommended local-admin + public HTTPS path, use the standalone [Autopil
    `docker compose -f ops/docker/docker-compose.yml -f ops/docker/docker-compose.tunnel.yml --env-file ops/docker/hub.env up -d`  
    With no `CLOUDFLARE_TUNNEL_TOKEN`, that command fails at interpolation. Agent experiments only.
 
+### Agent installer retention
+
+Set `CLAWCTL_KEEP_AGENT_BUNDLES` in `hub.env` or `autopilot.env` to a whole
+number from 0 to 50 (default `2`). When `hub-data-init` copies a missing
+version into the volume, it keeps that version and the specified number of
+other versions, newest installation first. At `0` it keeps only the image's
+version. A restart with that version present skips cleanup. A rolled-back
+image restores its own bundles if they were removed. An invalid count skips
+cleanup and prints a warning. Startup continues.
+
 ### Backups
 
 The Docker pack has no continuous replication (Litestream is only in the Fly image today; see [docs/DEPLOY-FLY.md](../../docs/DEPLOY-FLY.md)). Stop the container and tar `clawctl-data`, and copy the archive off-host. Test each archive: extract it into a scratch directory on another machine and run `sqlite3 clawctl.sqlite 'PRAGMA integrity_check;'` (expect `ok`). The built-in `clawctl-hub restore-drill` checks only the standalone SQLite backups the Hub writes itself.

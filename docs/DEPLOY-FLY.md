@@ -406,6 +406,14 @@ fly deploy . \
 
 The init step seeds that version only when its directory is absent. Reusing a version string leaves the already seeded bundles in place without re-seeding. Keep the volume and public URL stable. For the advanced pack, use `--config ~/clawctl-fly/fly.tailscale.toml`; the Tailscale IP stays if the volume stays.
 
+To change installer retention, set `CLAWCTL_KEEP_AGENT_BUNDLES = "2"` in
+the `[env]` section of your Fly configuration. Use a whole number from 0 to 50.
+When the image seeds its bundles, it keeps its version plus the most recently
+installed other versions (two by default, none at `0`). Restarting with that
+version present skips cleanup. A rolled-back image restores its own bundles
+if they were removed. An invalid count skips cleanup and prints a warning.
+The Machine continues starting.
+
 ## Troubleshooting
 
 *Note: Never delete the volume. It holds the Hub database and enrollment state; in the advanced pack the Tailscale IP is also the Hub's identity to your agents. If you must move agents to a new Hub, see [MOVE-AGENTS.md](MOVE-AGENTS.md).*

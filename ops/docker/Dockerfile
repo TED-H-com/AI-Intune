@@ -140,6 +140,7 @@ ARG CLAWCTL_BUILD_TIME=unknown
 ENV CLAWCTL_VERSION=${CLAWCTL_VERSION}
 COPY --from=build /out/agent-bootstrap /opt/clawctl-seed/agent-bootstrap
 COPY ops/docker/hub-data-init.sh /usr/local/bin/hub-data-init.sh
+COPY ops/prune-agent-bundles.sh /usr/local/bin/prune-agent-bundles.sh
 USER 0:0
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/hub-data-init.sh"]
 
@@ -217,6 +218,7 @@ COPY --from=build /out/clawctl-hub /usr/local/bin/clawctl-hub
 COPY --from=build /out/agent-bootstrap /opt/clawctl-seed/agent-bootstrap
 COPY --from=build /out/agent-bootstrap /usr/local/share/clawctl/agent-bootstrap
 COPY ops/docker/hub-data-init.sh /usr/local/bin/hub-data-init.sh
+COPY ops/prune-agent-bundles.sh /usr/local/bin/prune-agent-bundles.sh
 COPY ops/fly/entrypoint.sh /usr/local/bin/clawctl-fly-entrypoint
 COPY ops/fly/notify-env.sh /usr/local/lib/clawctl-fly/notify-env.sh
 COPY ops/fly/r2-env.sh /usr/local/lib/clawctl-fly/r2-env.sh

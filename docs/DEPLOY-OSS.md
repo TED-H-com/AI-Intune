@@ -247,6 +247,9 @@ export CLAWCTL_VERSION="$(git rev-parse --short HEAD)"
 CLAWCTL_VERSION=d217deb
 ```
 
+See [Hub upgrades and installer retention](runbooks/UPGRADE-HUB.md) for
+`CLAWCTL_KEEP_AGENT_BUNDLES` and native snapshot retention.
+
 ### Backup / restore (volume)
 
 ```bash

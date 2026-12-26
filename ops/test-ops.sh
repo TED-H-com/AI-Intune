@@ -1628,6 +1628,131 @@ bad_entry_bundle_publish_fixture() {
 	return 1
 }
 
+# Exercise the forward path, including the publisher, swap and automatic
+# restore. The service double reads the installed binary and checks the
+# release it would serve on every start, including rollback.
+upgrade_bundle_fixture() (
+	local mode=$1 fixture candidate name status i=0
+	local -a attempts=(new)
+	fixture=$(mktemp -d "$TMP/upgrade-bundles.XXXXXX") || return
+	cd "$fixture" || return
+	export LC_ALL=C
+	unset CLAWCTL_KEEP_AGENT_BUNDLES
+	local state="$fixture/.local/share/clawctl" bin="$fixture/.local/bin/clawctl-hub"
+	local releases="$state/agent-bootstrap"
+	mkdir -p "$state" .local/bin build || return
+	chmod 0700 "$state" || return
+	ln -s "$ROOT/ops" ops || return
+	printf '#!/bin/sh\necho previous\n' >"$bin"
+	chmod +x "$bin" || return
+	for name in previous oldest older recent latest; do
+		if [[ $name == previous ]]; then
+			make_publisher_bundle_fixture "$fixture/build" amd64 previous || return
+			make_publisher_bundle_fixture "$fixture/build" arm64 previous || return
+			"$PUBLISH_AGENT_BUNDLES" --version previous --source-dir "$fixture/build" --state-dir "$state" >/dev/null || return
+		else
+			mkdir "$releases/$name" || return
+			touch "$releases/$name/SHA256SUMS" || return
+		fi
+		touch -d "@$((1000000000 + i))" "$releases/$name" || return
+		i=$((i + 1))
+	done
+
+	# As in verify_fixture, run the script's own functions with local doubles.
+	# Start after the canonical-home gate, with every path under the fixture.
+	{
+		echo 'set -euo pipefail'
+		sed -n '/^BIN=/,/^# ====\+ --rollback/p' "$UPGRADE_HUB"
+		cat <<'SH'
+git() { if [[ $1 == describe ]]; then echo "$candidate"; fi; }
+make() { printf '#!/bin/sh\necho %s\n' "$candidate" >build/clawctl-hub; }
+verify_systemd_unit_contract() { :; }
+verify_upgrade_protocol() { :; }
+run_operator_auth_preflight() { :; }
+write_operator_discovery() { :; }
+begin_upgrade_maintenance() { touch "$MAINTENANCE_MARKER"; }
+assert_no_hub_process() { :; }
+systemctl() { :; }
+sleep() { :; }
+verify() {
+  [[ $("$BIN" version) == "$1" ]] || return 1
+  (cd "$STATE_DIR/agent-bootstrap/$1" && sha256sum -c SHA256SUMS) || return 1
+  echo "$1" >>verified
+  [[ $1 != bad* ]]
+}
+SH
+		sed -n '/^VERSION=/,$p' "$UPGRADE_HUB"
+	} >upgrade.sh || return
+
+	case "$mode" in
+		success) echo '0 active=new verified=new releases=latest,new,previous,recent' >expected ;;
+		rollback)
+			attempts=(bad1)
+			echo '1 active=previous verified=bad1,previous releases=bad1,latest,older,oldest,previous,recent' >expected ;;
+		retries)
+			attempts=(bad1 bad2 bad3 new)
+			cat >expected <<'EXPECTED'
+1 active=previous verified=bad1,previous releases=bad1,latest,older,oldest,previous,recent
+1 active=previous verified=bad2,previous releases=bad1,bad2,latest,older,oldest,previous,recent
+1 active=previous verified=bad3,previous releases=bad1,bad2,bad3,latest,older,oldest,previous,recent
+0 active=new verified=new releases=bad2,bad3,new,previous
+EXPECTED
+			;;
+		zero)
+			export CLAWCTL_KEEP_AGENT_BUNDLES=0
+			echo '0 active=new verified=new releases=new,previous' >expected ;;
+		unknown)
+			printf '#!/bin/sh\necho unavailable >&2\nexit 1\n' >"$bin"
+			echo '0 active=new verified=new releases=latest,new,recent' >expected ;;
+		invalid)
+			export CLAWCTL_KEEP_AGENT_BUNDLES=51
+			echo '0 active=new verified=new releases=latest,new,older,oldest,previous,recent' >expected ;;
+		failure)
+			mkdir bin || return
+			cat >bin/rm <<'SH'
+#!/bin/sh
+for arg do
+  case $arg in */older) exit 1 ;; esac
+done
+exec /bin/rm "$@"
+SH
+			chmod +x bin/rm || return
+			echo '0 active=new verified=new releases=latest,new,older,previous,recent' >expected ;;
+	esac
+	for candidate in "${attempts[@]}"; do
+		make_publisher_bundle_fixture "$fixture/build" amd64 "$candidate" || return
+		make_publisher_bundle_fixture "$fixture/build" arm64 "$candidate" || return
+		: >verified
+		status=0
+		PATH="$fixture/bin:$PATH" HOME="$fixture" candidate="$candidate" bash upgrade.sh >out 2>err || status=$?
+		printf '%s active=%s verified=%s releases=' "$status" "$("$bin" version)" "$(paste -sd, verified)" >>actual
+		find "$releases" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd, >>actual || return
+		if [[ $candidate == bad* ]]; then
+			touch -d "@100000001${candidate#bad}" "$releases/$candidate" || return
+		fi
+	done
+	diff -u expected actual || return
+	if [[ $mode == invalid || $mode == failure ]]; then
+		[[ $(wc -l <err) == 1 ]] || return 1
+	fi
+)
+
+for compose in docker-compose.yml docker-compose.autopilot.yml; do
+	run sed -n '/^  hub-data-init:$/,/^  hub:$/p' "$ROOT/ops/docker/$compose"
+	expect "$compose passes bundle retention to init" 0 has 'CLAWCTL_KEEP_AGENT_BUNDLES:'
+done
+run grep -Fc 'COPY ops/prune-agent-bundles.sh /usr/local/bin/prune-agent-bundles.sh' "$ROOT/ops/docker/Dockerfile"
+expect 'both init images include bundle retention' 0 test "$output" = 2
+run grep -Fq 'CLAWCTL_KEEP_AGENT_BUNDLES=' "$ROOT/ops/fly/entrypoint.sh"
+expect 'Fly passes bundle retention to init' 0 is_silent
+
+run bash "$ROOT/ops/test-prune-agent-bundles.sh"
+expect 'agent bundle retention cases' 0 true
+for retention_case in success rollback retries zero unknown invalid failure; do
+	run upgrade_bundle_fixture "$retention_case"
+	expect "Hub upgrade bundle retention: $retention_case" 0 is_silent
+done
+
 # --- Hub rollback：舊 binary 不得在看不懂新版 evidence ledger 時直接起來。
 run bash -n "$UPGRADE_HUB"
 expect 'upgrade-hub shell syntax valid' 0 is_silent
