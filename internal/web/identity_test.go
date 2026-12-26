@@ -146,3 +146,26 @@ func TestIdentityHistory(t *testing.T) {
 		})
 	}
 }
+
+// The state record is written at the Hub's next assessment. Until then the
+// recorded state is not the device's state and is not called ongoing.
+func TestStateHistoryOngoingIsTheCurrentState(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	if err := st.RecordStateTransition(id, state.Unreachable, "no check-in", time.Now().UTC().Add(-10*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if page := getInLanguage(t, s, "/machines/"+id, "en"); strings.Contains(page, "Ongoing") || !strings.Contains(page, ">Unreachable</td>") {
+		t.Error("a recorded state the device has left is called ongoing")
+	}
+	detail, err := st.Detail(id, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordStateTransition(id, detail.State, detail.Reason, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if page := getInLanguage(t, s, "/machines/"+id, "en"); !strings.Contains(page, ">Ongoing</td>") {
+		t.Error("the device's current state is not called ongoing")
+	}
+}

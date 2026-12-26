@@ -732,7 +732,7 @@
   <tr>
     <td class="st {{color .State}}">{{$.Locale.T (stateLabelID .State)}}</td>
     <td class="small dim">{{.EnteredAt.Local.Format "2006-01-02 15:04"}}</td>
-    <td class="small dim">{{if .LeftAt}}{{$.Locale.Text (duration (sub (deref .LeftAt) .EnteredAt))}}{{else}}{{$.Locale.T "machine.history.ongoing"}}{{end}}</td>
+    <td class="small dim">{{if .LeftAt}}{{$.Locale.Text (duration (sub (deref .LeftAt) .EnteredAt))}}{{else if or $m.RetiredAt (eq .State $md.Judgement.State)}}{{$.Locale.T "machine.history.ongoing"}}{{else}}{{$.Locale.Text (duration (sub $md.EvaluatedAt .EnteredAt))}}{{end}}</td>
     <td class="small dim">{{$.Locale.Text (stateSpanReasonText .)}}</td>
   </tr>
 {{else}}
