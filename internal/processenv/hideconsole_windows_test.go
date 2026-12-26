@@ -5,12 +5,13 @@ package processenv
 import (
 	"context"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"io"
 	"os"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestCommandContextHidesConsole(t *testing.T) {

@@ -512,6 +512,9 @@ func runAgent() {
 
 	closeErrorLog := setupAgentErrorLog(cfg)
 	defer closeErrorLog()
+	if err := containAgent(); err != nil {
+		reportFailure("agent.job_object.failed", "Windows process containment failed: %v", err)
+	}
 	hubLink.Store(newHubReach(time.Now))
 	// Keep this process's newest log lines for a collect-diagnostics job.
 	log.SetOutput(io.MultiWriter(log.Writer(), agentRecentLog))

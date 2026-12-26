@@ -102,7 +102,7 @@ func TestWindowsInstallerNormalizesTaskStringEncodingBeforeRegistration(t *testi
 	script := readOpsFile(t, "install-agent-windows.ps1")
 	read := strings.Index(script, "$TaskXml = [IO.File]::ReadAllText($TaskTemplate)")
 	normalize := strings.Index(script, `$TaskXml = $TaskXml -replace '^<\?xml[^?]*\?>', '<?xml version="1.0" encoding="UTF-16"?>'`)
-	register := strings.Index(script, "\n  Register-ScheduledTask ")
+	register := strings.Index(script, "Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml ")
 	if read < 0 || normalize <= read || register <= normalize {
 		t.Fatal("installer must normalize the in-memory XML declaration to UTF-16 before registration")
 	}
@@ -175,7 +175,7 @@ func TestWindowsScheduledTaskStartsDaemonAndInstallerRequiresStoredPlatformEvide
 		t.Fatalf("零參數啟動會 dispatch 到 %q，不是 agent check-in loop", got)
 	}
 	installer := readOpsFile(t, "install-agent-windows.ps1")
-	if !strings.Contains(installer, "verify --hub $Hub --since $ServiceStartedAt --timeout 2m --require-platform-evidence") {
+	if !strings.Contains(installer, "verify --hub $Hub --since $ServiceStartedAt --timeout $VerifyTimeout --require-platform-evidence") {
 		t.Fatal("Windows installer 沒有要求本次 scheduled task 啟動後的 Hub-stored OS/arch evidence")
 	}
 	if !strings.Contains(installer, "Register-ScheduledTask") {
@@ -227,7 +227,7 @@ func TestWindowsTaskBindsInstallingUserAndDelaysLogon(t *testing.T) {
 	if !strings.Contains(installer, "(XmlEscape $identity.User.Value)") {
 		t.Fatal("installer must use its current user SID")
 	}
-	if strings.Index(installer, "Set-AgentConfig $ConfigFile $JobsEnabled $Proxy") > strings.Index(installer, "Start-ScheduledTask") {
+	if strings.Index(installer, "Set-AgentConfig $ConfigFile $JobsEnabled $Proxy") > strings.Index(installer, "$Step = 'scheduled task start'") {
 		t.Fatal("proxy config must be persisted before task startup")
 	}
 }
@@ -236,11 +236,22 @@ func TestWindowsInstallerReplacesLegacyTaskAndPersistsProxy(t *testing.T) {
 	installer := readOpsFile(t, "install-agent-windows.ps1")
 	last := -1
 	for _, step := range []string{
-		"Stop-ScheduledTask -InputObject $OldTask",
-		"Unregister-ScheduledTask -InputObject $OldTask -Confirm:$false",
-		"Stop-Process -Id $agentProcess.ProcessId -Force",
-		"Copy-Item -LiteralPath $BinSrc -Destination ($BinFile + '.new')",
-		"\n  Register-ScheduledTask -TaskName $TaskName",
+		"if (-not (Test-GuiImage $BinSrc))",
+		"& $BinSrc version",
+		"$TaskXml = [IO.File]::ReadAllText($TaskTemplate)",
+		"$Step = 'snapshot'",
+		"Export-ScheduledTask -InputObject $OldTask",
+		"$Rollback = $true",
+		"$Step = 'agent stop'",
+		"\nStop-ManagedAgent\n",
+		"$ServiceStartedAt = [DateTime]::UtcNow",
+		"Copy-Item -LiteralPath $BinSrc -Destination $StagedBinary",
+		"Set-AgentConfig $ConfigFile $JobsEnabled $Proxy",
+		"Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml ",
+		"\nStart-ScheduledTask -TaskName $TaskName",
+		"& $BinFile verify",
+		"\n$Rollback = $false\nClear-InstallFiles",
+		"Managed: agent=$AgentVersion service=$TaskPath$TaskName mode=$TaskMode config=$ConfigFile",
 	} {
 		at := strings.Index(installer, step)
 		if at <= last {
@@ -353,13 +364,59 @@ func TestWindowsInstallerRegistersTheOpenClawGatewayTaskForTheAgent(t *testing.T
 		}
 	}
 
-	guard := strings.Index(installer, "if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {")
+	guard := strings.LastIndex(installer, "if ($null -eq (Get-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -ErrorAction SilentlyContinue)) {")
 	register := strings.Index(installer, "Register-ScheduledTask -TaskName $GatewayTaskName -TaskPath $TaskPath -Xml $GatewayTaskXml -ErrorAction Stop")
-	agent := strings.Index(installer, "\n  Register-ScheduledTask -TaskName $TaskName")
+	agent := strings.Index(installer, "Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $TaskXml ")
 	if guard < 0 || register <= guard || agent < 0 || guard <= agent {
 		t.Error("installer must register the gateway task, after the agent's, only when it is absent")
 	}
 	if strings.Contains(installer, "-Xml $GatewayTaskXml -Force") {
 		t.Error("gateway task registration must not replace a task the agent may have changed")
+	}
+}
+
+func TestWindowsInstallerPreflight(t *testing.T) {
+	preflight, _, ok := strings.Cut(readOpsFile(t, "install-agent-windows.ps1"), "$Step = 'snapshot'")
+	if !ok {
+		t.Error("missing snapshot boundary")
+	}
+	for _, want := range []string{
+		"$TaskMode = 'background'", "'--task-mode' {", "$ReadinessSeconds = 120", "'--readiness-timeout' {",
+		"if (-not (Test-GuiImage $BinSrc))", "$reader.ReadUInt16() -eq 2",
+		"Signed-in mode needs $($identity.Name) signed in on this device. Sign in and run this installer again.",
+		"LogonType = 'InteractiveToken'", "RemoveChild($triggers.BootTrigger)",
+		"if ($TaskXml.Contains('@@'))", "Token file must be a regular file",
+	} {
+		if !strings.Contains(preflight, want) {
+			t.Errorf("missing preflight %q", want)
+		}
+	}
+}
+
+func TestWindowsInstallerStopsDescendants(t *testing.T) {
+	script := readOpsFile(t, "install-agent-windows.ps1")
+	for _, want := range []string{
+		"Get-CimInstance Win32_Process", "$_.ParentProcessId -eq $Parent.ProcessId",
+		"$_.CreationDate -ge $Parent.CreationDate", "Stop-Descendants $child", "Stop-Descendants $agentProcess",
+		"Stop-ScheduledTask -InputObject $task", "Unregister-ScheduledTask -InputObject $task -Confirm:$false",
+		"Stop-Instance $agentProcess", "Stop-Process -InputObject $live -Force",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("missing process tree control %q", want)
+		}
+	}
+}
+
+func TestWindowsInstallerRollback(t *testing.T) {
+	script := readOpsFile(t, "install-agent-windows.ps1")
+	for _, want := range []string{
+		"if ($Rollback) {", "Restore-Agent", "Set-PrivateFile $SavedConfig",
+		"Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -Xml $SavedTask",
+		"if ($WasRunning)", "if (-not $WasEnabled)", "Previous agent restored: $PreviousVersion.",
+		"Restore failed: $RestoreStep. Run this installer again.", "This device is enrolled.",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("missing rollback %q", want)
+		}
 	}
 }
