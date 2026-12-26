@@ -131,7 +131,7 @@ foreach ($case in 'same','different','invalid','missing') {
   $scriptPath = Join-Path $Fixtures 'lock.ps1'
   $marker = Join-Path $Fixtures 'state'
   $body = "function Enter-InstallLock {" + (Get-Command Enter-InstallLock).Definition + "}"
-  [IO.File]::WriteAllText($scriptPath, $body + "`n" + '$guard = Enter-InstallLock $args[0]; [IO.File]::WriteAllText($args[1],"started")')
+  [IO.File]::WriteAllText($scriptPath, $body + "`n" + '$guard = Enter-InstallLock $args[0]; [IO.File]::WriteAllText($args[1],"started")' + [Environment]::NewLine)
   $ready = Join-Path $Fixtures 'holder-ready'
   Add-Content -LiteralPath $scriptPath -Value 'if ($args.Count -gt 2) { Wait-Event -SourceIdentifier held -Timeout 30 }'
   $holder = Start-Process pwsh -ArgumentList "-NoProfile -File `"$scriptPath`" $sid `"$ready`" hold" -PassThru

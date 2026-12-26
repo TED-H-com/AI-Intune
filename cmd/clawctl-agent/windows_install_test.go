@@ -436,6 +436,15 @@ func TestWindowsJobAssignmentFailureIsRecordedOnce(t *testing.T) {
 
 func TestWindowsRecoveryContracts(t *testing.T) {
 	s := readOpsFile(t, "install-agent-windows.ps1")
+	lock := strings.Index(s, "$InstallLock = Enter-InstallLock $identity.User.Value")
+	for _, read := range []string{"foreach ($dir in @((Split-Path", "foreach ($file in @($BinFile, $ConfigFile))", "$OldTask = Get-ScheduledTask", "$config = Get-Enrollment"} {
+		if lock < 0 || strings.Index(s, read) <= lock {
+			t.Errorf("installation lock must precede %s", read)
+		}
+	}
+	if !strings.Contains(s, "Clear-InstallFiles\nRemove-OldSnapshots ([IO.Path]::GetTempPath())\nWrite-Output \"Managed:") {
+		t.Error("missing backup cleanup after readiness")
+	}
 	for _, check := range []string{"Restore-AgentConfig", "Previous agent files: $Snapshot", "Previous agent kept:", "Another installer is running on this device.", "$WasRunning = @(Get-ManagedAgent).Count -gt 0", "The agent is not running.", "This device is enrolled with $address"} {
 		if !strings.Contains(s, check) {
 			t.Errorf("missing %s", check)
