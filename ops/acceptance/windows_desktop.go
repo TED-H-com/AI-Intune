@@ -143,12 +143,16 @@ func (d *windowsDesktop) restartSignedIn(machineID, base string) error {
 	gateway, err := powershell(d.work, "job-tree", fmt.Sprintf(`$ErrorActionPreference = 'Stop'
 $tree = Get-Content -Raw -LiteralPath "$env:LOCALAPPDATA\clawctl\acceptance-child.json" | ConvertFrom-Json
 $child = Get-CimInstance Win32_Process -Filter "ProcessId=$($tree.grandchild)"
-if ($tree.agent -ne %d -or $child.ParentProcessId -ne $tree.node -or $child.SessionId -ne %d -or $child.CommandLine -notlike '*clawctl-job-acceptance*') {
-  throw 'missing grandchild of the signed-in agent'
-}
+if ($tree.agent -ne %d) { throw "version command started by unexpected agent $($tree.agent)" }
+if (-not $child) { throw "grandchild $($tree.grandchild) exited with version command $($tree.node)" }
+if ($child.ParentProcessId -ne $tree.node) { throw 'grandchild parent changed' }
+if ($child.SessionId -ne %d) { throw 'grandchild session changed' }
+if ($child.CommandLine -notlike '*clawctl-job-acceptance*') { throw 'grandchild marker missing' }
 $gateway = Get-NetTCPConnection -LocalPort %d -State Listen | Select-Object -First 1
 $node = Get-Process -Id $gateway.OwningProcess
 $held = Get-Process -Id $tree.grandchild
+$null = $node.Handle
+$null = $held.Handle
 Stop-Process -Id $tree.agent -Force
 if (-not $held.WaitForExit(5000)) { throw 'job grandchild survived agent exit' }
 if ($node.HasExited) { throw 'gateway exited with agent' }

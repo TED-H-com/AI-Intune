@@ -74,8 +74,10 @@ if (args[0] === '--version') {
     const fs = require('fs');
     const path = require('path').join(process.env.LOCALAPPDATA, 'clawctl', 'acceptance-child.json');
     if (!fs.existsSync(path)) {
+      // Keep the helper out of Node's own child job so it survives the
+      // version command. It still inherits the agent's Windows Job Object.
       const child = require('child_process').spawn(process.execPath,
-        ['-e', 'setTimeout(()=>{}, 900000)', 'clawctl-job-acceptance'], {stdio:'ignore', windowsHide:true});
+        ['-e', 'setTimeout(()=>{}, 900000)', 'clawctl-job-acceptance'], {stdio:'ignore', windowsHide:true, detached:true});
       child.unref();
       fs.writeFileSync(path, JSON.stringify({agent:process.ppid, node:process.pid, grandchild:child.pid}));
     }
