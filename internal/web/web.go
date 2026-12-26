@@ -558,7 +558,10 @@ type page struct {
 	// MachineActions is the device action catalogue: what this operator can do
 	// to this machine right now. It is nil when their capabilities cover none
 	// of them, so the page has no 動作 section at all rather than an empty one.
-	MachineActions *machineActionsView
+	MachineActions    *machineActionsView
+	CanAcceptIdentity bool
+	IdentityPreview   *operator.MachineIdentityPreviewResult
+	IdentityReason    string
 	// TerminalOpen is the 開啟終端 form. It is nil unless that action is
 	// available on this render; the session id and request key are minted here.
 	TerminalOpen *machineTerminalOpen
@@ -1429,6 +1432,13 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read apps AI-Intune installed", err)
 		return
 	}
+	canAcceptIdentity := false
+	for _, action := range catalogue.Actions {
+		if action.Kind == operator.MachineActionIdentityAccept && action.Available {
+			canAcceptIdentity = true
+			break
+		}
+	}
 	actions := machineActionsViewFrom(catalogue)
 	if monitorOnly {
 		actions = nil
@@ -1469,6 +1479,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		AgentCredential: machineCredentialViewFrom(credential, catalogue),
 		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
+		CanAcceptIdentity:       canAcceptIdentity,
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		MachineEvidence:         &evidence,

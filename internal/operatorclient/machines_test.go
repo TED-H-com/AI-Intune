@@ -84,7 +84,7 @@ func validMachineDetailJSON(item string) string {
 	displayName, _ := json.Marshal(identity.DisplayName)
 	affectsFleetState := identity.RetiredAt == nil
 	return fmt.Sprintf(`{
-	"schema_version":7,
+	"schema_version":8,
   "evaluated_at":"2026-09-07T12:02:30.987654321Z",
   "item":%s,
   "judgement":{
@@ -125,7 +125,7 @@ func validMachineDetailJSON(item string) string {
   }]},
   "state_history":{"rows_seen":0,"invalid":0,"truncated":false,"items":[]},
   "identity":{"observed":false,"decoded":false,"observed_at":null,"value":null},
-  "identity_hints":{"total":0,"invalid":0,"truncated":false,"items":[]},
+  "identity_hints":{"active_count":0,"decision":null,"total":0,"invalid":0,"truncated":false,"items":[]},
   "resources":{"observed":false,"decoded":false,"invalid":false,"observed_at":null,"value":null}
 }`, item, affectsFleetState, machineID, displayName)
 }

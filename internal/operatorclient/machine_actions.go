@@ -99,7 +99,7 @@ func validateMachineActionCatalogue(result operator.MachineActionCatalogue, mach
 	}
 	// 生命週期的兩個方向只有一個會改變什麼。目錄給了跟現狀相反的那一個，就是在
 	// 講一件按下去不會發生的事。
-	if result.State == store.MachineLifecycleRetired && seen[operator.MachineActionRetire] ||
+	if result.State == store.MachineLifecycleRetired && (seen[operator.MachineActionRetire] || seen[operator.MachineActionIdentityAccept]) ||
 		result.State == store.MachineLifecycleActive && seen[operator.MachineActionRestore] {
 		return errors.New("operator client: machine action catalogue lifecycle direction does not match current state")
 	}
@@ -109,6 +109,9 @@ func validateMachineActionCatalogue(result operator.MachineActionCatalogue, mach
 func validateMachineAction(action operator.MachineAction) error {
 	if strings.TrimSpace(action.Label) == "" || strings.TrimSpace(action.Effect) == "" {
 		return fmt.Errorf("operator client: machine action %q lacks name or effect", action.Kind)
+	}
+	if action.Kind == operator.MachineActionIdentityAccept && (!action.Available || action.Capability != operator.MachineActionCapabilityAdmin || action.Method != http.MethodPut || action.Path != "/v1/operator/machines/{id}/identity" || action.PreviewPath != action.Path+"-preview" || action.Confirm != operator.MachineActionConfirmDisplayName) {
+		return errors.New("operator client: inconsistent identity action")
 	}
 	switch action.Surface {
 	case operator.MachineActionSurfaceOperatorAPI:

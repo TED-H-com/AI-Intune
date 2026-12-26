@@ -35,6 +35,7 @@ var machineDetailTextPolicies = map[string]evidenceTextFieldPolicy{
 	"identity.kernel":                     {maxBytes: 256, policy: evidenceTextStrict},
 	"identity.arch":                       {maxBytes: 64, policy: evidenceTextStrict},
 	"identity.unix_user":                  {maxBytes: 256, policy: evidenceTextStrict},
+	"identity.actor":                      {maxBytes: 256, policy: evidenceTextStrict},
 	"identity.machine_id_hint":            {maxBytes: 256, policy: evidenceTextStrict},
 	"identity.tailscale_ip":               {maxBytes: 64, policy: evidenceTextStrict},
 	"judgement.reason":                    {maxBytes: operator.MachineDetailMaxTextBytes, policy: evidenceTextBlock},
@@ -883,9 +884,38 @@ func validateMachineIdentityHints(result operator.MachineDetailResult) error {
 		p.Truncated != (len(p.Items)+p.Invalid < p.Total) {
 		return errors.New("operator client: machine identity hint page metadata is inconsistent")
 	}
+	if p.ActiveCount < 0 || p.ActiveCount > p.Total || p.Decision == nil && p.ActiveCount != p.Total || (p.ActiveCount > 1) != (result.Judgement.State == state.IdentityConflict) {
+		return errors.New("operator client: identity conflict and active count disagree")
+	}
+	if d := p.Decision; d != nil {
+		if d.Actor.Text == "" || d.KeptHint.Text == "" || p.ActiveCount == 0 {
+			return errors.New("operator client: incomplete identity decision")
+		}
+		if err := validateMachineDetailText(d.Actor, result.Disclosure.MaxTextBytes, "identity.actor"); err != nil {
+			return err
+		}
+		if err := validateMachineDetailText(d.KeptHint, result.Disclosure.MaxTextBytes, "identity.machine_id_hint"); err != nil {
+			return err
+		}
+		if err := validateMachineDetailTime(&d.DecidedAt, "identity.decided_at", result.EvaluatedAt, true); err != nil {
+			return err
+		}
+	}
+	active, declared := 0, 0
+	keptSeen := false
 	for _, item := range p.Items {
-		if item.ObservationCount < 0 || (item.ObservationCount == 0 && !item.RegistryDeclared) ||
-			(item.ObservationCount > 0) != (item.FirstSeenAt != nil && item.LastSeenAt != nil) {
+		kept := p.Decision != nil && item.Hint.Text == p.Decision.KeptHint.Text
+		keptSeen = keptSeen || kept
+		if item.Active {
+			active++
+		} else if kept || item.RegistryDeclared || p.Decision == nil {
+			return errors.New("operator client: inconsistent inactive identity")
+		}
+		if item.RegistryDeclared {
+			declared++
+		}
+		if item.ObservationCount < 0 || (item.ObservationCount == 0 && !item.RegistryDeclared && !kept) ||
+			(item.ObservationCount > 0) != (item.FirstSeenAt != nil) || (item.ObservationCount > 0) != (item.LastSeenAt != nil) {
 			return errors.New("operator client: machine identity hint metadata is inconsistent")
 		}
 		if err := validateMachineDetailText(item.Hint, result.Disclosure.MaxTextBytes, "identity.machine_id_hint"); err != nil {
@@ -902,6 +932,9 @@ func validateMachineIdentityHints(result operator.MachineDetailResult) error {
 				return errors.New("operator client: machine identity hint interval is inverted")
 			}
 		}
+	}
+	if active > p.ActiveCount || active+p.Total-len(p.Items) < p.ActiveCount || declared > 1 || p.Decision != nil && !p.Truncated && p.Invalid == 0 && !keptSeen {
+		return errors.New("operator client: identity summary and evidence disagree")
 	}
 	return nil
 }

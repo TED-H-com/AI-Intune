@@ -55,6 +55,27 @@ both the finding and workload symptoms clear. Preserve timestamps, not raw secre
 **Planned Hub feature:** Reason-specific next actions, repair receipts, and
 fresh-evidence confirmation; the separate degraded-UI change improves initial guidance.
 
+## Resolve an identity conflict
+
+`IdentityConflict` means the same registration has more than one active machine ID.
+Check the device's identity list, report times and counts before choosing which device owns the registration.
+
+- **Rebuilt or replaced device.** Verify the machine ID of the device now reporting. Keep that identity.
+- **Two devices sharing an agent configuration.** Rotate the agent credential for the device that will keep the registration. Enroll the second device with its own configuration. Verify that each device reports under its own registration, then accept the first device's identity.
+
+As an administrator, open the device's **Actions**, choose **Accept identity**, enter a reason and review the identities.
+The most recently seen identity is selected by default. Review a different row to change the selection.
+Check the selected identity and type the device name to confirm. The equivalent CLI commands are
+
+```sh
+clawctl-hub machine identity --machine sample-host-1 --preview
+clawctl-hub machine identity --machine sample-host-1 --keep bbbbbbbbbbbb --reason "Device rebuilt" --confirm-name sample-host-1
+```
+
+Use the verified hint from the preview for `--keep`. Acceptance clears the conflict immediately and records the decision in audit history.
+The other identities remain visible as set aside. A report from any other identity raises the conflict again.
+If the device has stopped checking in, it shows as Unreachable after acceptance and the offline alert follows on the next sweep.
+
 ## Scope service-token routes
 
 **Symptom:** A bot is denied a needed read, or a token has excess authority.

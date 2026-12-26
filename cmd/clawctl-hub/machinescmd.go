@@ -443,10 +443,15 @@ func writeMachineDetail(out io.Writer, result operator.MachineDetailResult, json
 			return err
 		}
 	}
+	if d := result.IdentityHints.Decision; d != nil {
+		if _, err := fmt.Fprintf(out, "identity_decision: kept=%s decided_at=%s actor=%s\n", terminalSafe(d.KeptHint.Text), machineReadTime(&d.DecidedAt), terminalSafe(d.Actor.Text)); err != nil {
+			return err
+		}
+	}
 	for _, hint := range result.IdentityHints.Items {
 		if _, err := fmt.Fprintf(out,
-			"identity_hint: value=%s observations=%d registry_declared=%t first_seen=%s last_seen=%s\n",
-			terminalSafe(hint.Hint.Text), hint.ObservationCount, hint.RegistryDeclared,
+			"identity_hint: value=%s observations=%d registry_declared=%t active=%t first_seen=%s last_seen=%s\n",
+			terminalSafe(hint.Hint.Text), hint.ObservationCount, hint.RegistryDeclared, hint.Active,
 			machineReadTime(hint.FirstSeenAt), machineReadTime(hint.LastSeenAt)); err != nil {
 			return err
 		}

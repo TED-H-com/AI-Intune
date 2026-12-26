@@ -16,10 +16,7 @@ type identityRowsQueryer interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-// recordIdentityHintTx latches every explicitly observed /etc/machine-id. There
-// is deliberately no delete or replace path: a conflict is an identity/security
-// fact, not a transient health sample. Retiring this registry identity and
-// enrolling a new one is the existing explicit remediation.
+// recordIdentityHintTx preserves every reported identity across operator decisions.
 func recordIdentityHintTx(tx dbTx, machineID, hint string, receivedAt time.Time) error {
 	if hint == "" {
 		return nil
@@ -35,6 +32,17 @@ func recordIdentityHintTx(tx dbTx, machineID, hint string, receivedAt time.Time)
 		machineID, hint, at, at)
 	if err != nil {
 		return fmt.Errorf("store: identity hint projection: %w", err)
+	}
+	// The writer lock orders observations and decisions. Receipt times may
+	// predate a decision even when its transaction committed first.
+	_, err = tx.Exec(`INSERT OR IGNORE INTO machine_identity_reappearances
+ (decision_id,machine_id,hint,seen_at)
+ SELECT decision_id,machine_id,?,? FROM (
+   SELECT decision_id,machine_id,kept_hint FROM machine_identity_decisions
+   WHERE machine_id=? ORDER BY decision_id DESC LIMIT 1
+ ) WHERE kept_hint<>?`, hint, at, machineID, hint)
+	if err != nil {
+		return fmt.Errorf("store: identity reappearance: %w", err)
 	}
 	return nil
 }
@@ -126,69 +134,99 @@ func backfillIdentityHints(db *sql.DB) error {
 	return nil
 }
 
-func identityHintsFrom(q identityRowsQueryer, machineID, registryHint string) ([]IdentityHint, error) {
-	return identityHintsFromAt(q, machineID, registryHint, time.Time{})
+type IdentityDecision struct {
+	KeptHint  string    `json:"kept_hint"`
+	DecidedAt time.Time `json:"decided_at"`
+	Actor     string    `json:"actor"`
 }
 
-// identityHintsFromAt 回傳這台機器曾看過的每一個 machine-id，加上名冊登記的那一個。
-// evaluatedAt 不是零值時，只算在那個時間點之前（含）第一次看到的。
-//
-// ⚠ 這個函式永遠不會回傳「哪個才是對的」。它只負責把所有看過的身分攤出來，
-// 超過一個就是衝突。合併、挑一個、或刪掉舊的，都會讓一台機器的狀態在兩台
-// 真實機器之間跳動，而且沒有人查得出為什麼。
-func identityHintsFromAt(q identityRowsQueryer, machineID, registryHint string, evaluatedAt time.Time) ([]IdentityHint, error) {
-	query := `SELECT hint,first_seen_at,last_seen_at,observation_count
- FROM machine_identity_hints WHERE machine_id=?`
-	args := []any{machineID}
-	if !evaluatedAt.IsZero() {
-		query += ` AND first_seen_at<=?`
-		args = append(args, fmtTime(evaluatedAt))
+type identityEvidence struct {
+	hints    []IdentityHint
+	decision *IdentityDecision
+}
+
+func (e identityEvidence) conflict() bool {
+	active := 0
+	for _, h := range e.hints {
+		if h.Active {
+			active++
+		}
 	}
-	query += ` ORDER BY last_seen_at DESC,hint`
-	rows, err := q.Query(query, args...)
+	return active > 1
+}
+
+// identityHintsFromAt keeps the complete latch visible. Only a decision can
+// set a hint aside. A report written under that decision reactivates it.
+// A zero cutoff reads current writer order, including the pending transaction.
+func identityHintsFromAt(q identityRowsQueryer, machineID, registryHint string, evaluatedAt time.Time) (identityEvidence, error) {
+	var cutoff any
+	if !evaluatedAt.IsZero() {
+		cutoff = fmtTime(evaluatedAt)
+	}
+	rows, err := q.Query(`WITH latest AS (
+ SELECT decision_id,kept_hint,decided_at,actor FROM machine_identity_decisions
+ WHERE machine_id=?1 AND (?2 IS NULL OR decided_at<=?2)
+ ORDER BY decision_id DESC LIMIT 1
+ )
+ SELECT COALESCE(h.hint,''),COALESCE(h.first_seen_at,''),COALESCE(h.last_seen_at,''),
+ COALESCE(h.observation_count,0),d.kept_hint,d.decided_at,d.actor,r.hint IS NOT NULL,
+ ?2 IS NOT NULL AND EXISTS (SELECT 1 FROM machine_identity_decisions
+   WHERE machine_id=?1 AND decision_id>COALESCE(d.decision_id,0))
+ FROM (SELECT 1) LEFT JOIN latest d ON 1
+ LEFT JOIN machine_identity_hints h ON h.machine_id=?1 AND (?2 IS NULL OR h.first_seen_at<=?2)
+ LEFT JOIN machine_identity_reappearances r ON r.decision_id=d.decision_id
+ AND r.hint=h.hint AND (?2 IS NULL OR r.seen_at<=?2)
+ ORDER BY h.last_seen_at DESC,h.hint`, machineID, cutoff)
 	if err != nil {
-		return nil, fmt.Errorf("store: identity hints: %w", err)
+		return identityEvidence{}, fmt.Errorf("store: identity hints: %w", err)
 	}
 	defer rows.Close()
-
-	out := make([]IdentityHint, 0)
-	registrySeen := false
+	out := identityEvidence{hints: []IdentityHint{}}
+	registrySeen, keptSeen := false, false
 	for rows.Next() {
-		var hint, first, last string
-		var count int
-		if err := rows.Scan(&hint, &first, &last, &count); err != nil {
-			return nil, fmt.Errorf("store: scan identity hints: %w", err)
+		var row IdentityHint
+		var first, last string
+		var kept, decided, actor sql.NullString
+		var returned, laterDecision bool
+		if err := rows.Scan(&row.Hint, &first, &last, &row.Count, &kept, &decided, &actor, &returned, &laterDecision); err != nil {
+			return identityEvidence{}, fmt.Errorf("store: scan identity hints: %w", err)
 		}
-		row := IdentityHint{
-			Hint:      hint,
-			FirstSeen: parseTime(first),
-			LastSeen:  parseTime(last),
-			Count:     count,
+		// A later acceptance rewrote the live declaration. At the cutoff use
+		// the earlier decision, or just the observed hints before the first.
+		if laterDecision {
+			registryHint = kept.String
 		}
-		if registryHint != "" && hint == registryHint {
-			// Preserve the existing UI semantics: the registry declaration is
-			// included in Count and marked on the same displayed row.
+		if kept.Valid && out.decision == nil {
+			out.decision = &IdentityDecision{KeptHint: kept.String, DecidedAt: parseTime(decided.String), Actor: actor.String}
+		}
+		if row.Hint == "" {
+			continue
+		}
+		row.FirstSeen, row.LastSeen = parseTime(first), parseTime(last)
+		row.FromRegistry = row.Hint == registryHint
+		if row.FromRegistry {
 			row.Count++
-			row.FromRegistry = true
 			registrySeen = true
 		}
-		out = append(out, row)
+		if row.Hint == kept.String {
+			keptSeen = true
+		}
+		row.Active = !kept.Valid || row.FromRegistry || row.Hint == kept.String || returned
+		out.hints = append(out.hints, row)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: identity hints: %w", err)
+		return identityEvidence{}, fmt.Errorf("store: identity hints: %w", err)
 	}
 	if registryHint != "" && !registrySeen {
-		out = append(out, IdentityHint{
-			Hint: registryHint, Count: 1, FromRegistry: true,
-		})
+		out.hints = append(out.hints, IdentityHint{Hint: registryHint, Count: 1, FromRegistry: true, Active: true})
+	}
+	if d := out.decision; d != nil && !keptSeen && d.KeptHint != registryHint {
+		out.hints = append(out.hints, IdentityHint{Hint: d.KeptHint, Active: true})
 	}
 	return out, nil
 }
 
 func identityConflictFrom(q identityRowsQueryer, machineID, registryHint string) (bool, error) {
-	hints, err := identityHintsFrom(q, machineID, registryHint)
-	if err != nil {
-		return false, err
-	}
-	return len(hints) > 1, nil
+	hints, err := identityHintsFromAt(q, machineID, registryHint, time.Time{})
+	return hints.conflict(), err
 }

@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Added
+
+- Administrators can accept a device identity after a rebuild or replacement from the device page, `clawctl-hub machine identity`, or the operator API. The Hub retains all identity history and flags a new conflict if another identity reports.
+
 ### Fixed
 
 - Linux join now works from a root shell without sudo on Debian 13. It selects the installed SSH service and checks the account, user manager and rootless Podman before requesting approval. Repeating the command for the same account and Hub keeps the existing enrollment. See [Join a Linux machine](docs/AUTOPILOT.md#join-a-linux-machine-over-https).

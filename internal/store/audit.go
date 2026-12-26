@@ -109,6 +109,7 @@ const (
 	AuditAgentSessionOpen          AuditAction = "agent-session-open"
 	AuditAgentSessionClose         AuditAction = "agent-session-close"
 	AuditMachineLifecycle          AuditAction = "machine-lifecycle"
+	AuditIdentityAccept            AuditAction = "identity-accept"
 	AuditMachineRename             AuditAction = "machine-rename"
 	AuditMachineNotes              AuditAction = "machine-notes"
 	AuditDiagnosticNoop            AuditAction = "diagnostic-noop"
@@ -226,7 +227,7 @@ func (e AuditEntry) IsOperatorReplay() bool {
 // That catalog controls filtering and unknown_action; newly added observational
 // actions must not silently become canonical mutations. Do not copy this list.
 func IsCanonicalOperatorAction(action AuditAction) bool {
-	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
+	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditIdentityAccept || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
 		action == AuditEnrollmentLimit ||
 		action == AuditDeploymentCreate || action == AuditDeploymentRetry ||
 		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentPause || action == AuditDeploymentAbandon ||

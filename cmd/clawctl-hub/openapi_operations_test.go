@@ -74,6 +74,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 			Description: "scope_type is machine or channel. Each device shows remove, already_absent or refused, with the reason. Only the copy under AI-Intune's own install root is ever removed."},
 		{Pattern: "POST /v1/operator/packages/{id}/removals", Summary: "Remove AI-Intune's copy of an app", Body: packageRemovalOperatorRequest{}, Response: operator.PackageRemovalResult{}, Success: successApply201,
 			Description: "Each device that has AI-Intune's copy gets a removal job. The removal is done only when the device's later measurement no longer finds the copy; the install report shows it as removal_pending until then."},
+		{Pattern: "POST /v1/operator/machines/{id}/identity-preview", Summary: "Preview acceptance of a device identity", Body: operator.MachineIdentityPreviewInput{}, Response: operator.MachineIdentityPreviewResult{}, Success: successPreview},
+		{Pattern: "PUT /v1/operator/machines/{id}/identity", Summary: "Accept a device identity", Body: operator.MachineIdentityInput{}, Response: operator.MachineIdentityResult{}, Success: successApply200},
 		{Pattern: "GET /v1/operator/machines/{id}/lifecycle", Summary: "Get the lifecycle of a machine", Response: operator.MachineLifecycleReadResult{}, ETag: true},
 		{Pattern: "POST /v1/operator/machines/{id}/lifecycle-preview", Summary: "Preview a lifecycle change", Body: machineLifecyclePreviewOperatorRequest{}, Response: operator.MachineLifecyclePreviewResult{}, Success: successPreview},
 		{Pattern: "PUT /v1/operator/machines/{id}/lifecycle", Summary: "Change the lifecycle of a machine", Body: machineLifecycleOperatorRequest{}, Response: operator.MachineLifecycleResult{}, Success: successApply200, ETag: true},

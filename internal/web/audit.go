@@ -123,6 +123,7 @@ var auditActionIDs = map[string]string{
 	"agent-session-open":               "history.audit.action.agent_session_open",
 	"agent-session-close":              "history.audit.action.agent_session_close",
 	"machine-lifecycle":                "history.audit.action.machine_lifecycle",
+	"identity-accept":                  "history.audit.action.identity_accept",
 	"machine-rename":                   "history.audit.action.machine_rename",
 	"machine-notes":                    "history.audit.action.machine_notes",
 	"agent-credential-rotate":          "machine.agent_credential.audit.rotate",

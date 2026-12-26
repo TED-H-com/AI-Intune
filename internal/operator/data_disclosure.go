@@ -214,19 +214,18 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		path:     "/machines",
 	},
 	DataCategoryRegistry: {
-		title:  "Registry",
-		holds:  "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, when it was enrolled and retired, and when its Agent credential was issued, rotated or revoked. Credentials are kept only as hashes.",
-		source: DataSourceOperator,
-		tables: []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials"},
-		// notes 是人自己打的備忘。
-		freeText: "Registry notes (typed by people).",
+		title:    "Registry",
+		holds:    "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, when it was enrolled and retired, and when its Agent credential was issued, rotated or revoked. Credentials are kept only as hashes. Each identity decision records the chosen machine ID, operator, time and reason.",
+		source:   DataSourceOperator,
+		tables:   []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials", "machine_identity_decisions"},
+		freeText: "Registry notes and reasons for accepting an identity.",
 		path:     "/machines",
 	},
 	DataCategoryIdentity: {
 		title:  "Device identity hints",
-		holds:  "The machine-id hints the device reports, how many times each was seen, and when it was first and last seen.",
+		holds:  "Reported machine IDs, report counts, first and last reports, and identities that reported again after an operator decision.",
 		source: DataSourceMachine,
-		tables: []string{"machine_identity_hints"},
+		tables: []string{"machine_identity_hints", "machine_identity_reappearances"},
 		path:   "/machines",
 	},
 	DataCategoryCheckins: {

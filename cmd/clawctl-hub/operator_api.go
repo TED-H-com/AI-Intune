@@ -177,6 +177,9 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 		patterns = append(patterns, pattern)
 		mux.HandleFunc(pattern, h.handleOfflineAlertSettings)
 	}
+	patterns = append(patterns, "POST /v1/operator/machines/{id}/identity-preview", "PUT /v1/operator/machines/{id}/identity")
+	mux.HandleFunc("POST /v1/operator/machines/{id}/identity-preview", h.handlePreviewOperatorMachineIdentity)
+	mux.HandleFunc("PUT /v1/operator/machines/{id}/identity", h.handlePutOperatorMachineIdentity)
 	patterns = append(patterns, "GET /v1/operator/stale-machines")
 	mux.HandleFunc("GET /v1/operator/stale-machines", h.handleListOperatorStaleMachines)
 	patterns = append(patterns, "GET /v1/operator/machines/{id}/oom-kills")

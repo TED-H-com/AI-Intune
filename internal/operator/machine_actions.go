@@ -29,7 +29,7 @@ import (
 // OpenAgentSessionCount（寫入路徑拿來跟上限比的同一個函式）與
 // MachinePlatformIdentity；呼叫端是不是指派使用者、終端連線接沒接上，由呼叫端傳進來。
 
-const MachineActionsSchemaVersion = 8
+const MachineActionsSchemaVersion = 9
 
 // MachineActionKind is one named thing an operator can do to one machine.
 type MachineActionKind string
@@ -46,6 +46,7 @@ const (
 	MachineActionRevokeEnrollToken  MachineActionKind = "revoke_enrollment_token"
 	MachineActionRetire             MachineActionKind = "retire"
 	MachineActionRestore            MachineActionKind = "restore"
+	MachineActionIdentityAccept     MachineActionKind = "identity_accept"
 )
 
 // MachineActionCapability is the permission an operator must hold to run one
@@ -103,6 +104,7 @@ var machineActionOrder = map[MachineActionKind]int{
 	MachineActionRevokeEnrollToken:  8,
 	MachineActionRetire:             9,
 	MachineActionRestore:            10,
+	MachineActionIdentityAccept:     13,
 }
 
 type machineActionShape struct {
@@ -196,6 +198,15 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		method:     "POST", path: "/v1/operator/machines/{id}/enrollment-token/revocations",
 		previewPath: "/v1/operator/machines/{id}/enrollment-token/revocation-preview",
 		confirm:     MachineActionConfirmNone,
+	},
+	MachineActionIdentityAccept: {
+		label:      "Accept identity",
+		effect:     "Keeps one identity and clears the conflict. A report from another identity brings the conflict back.",
+		capability: MachineActionCapabilityAdmin,
+		surface:    MachineActionSurfaceOperatorAPI,
+		method:     "PUT", path: "/v1/operator/machines/{id}/identity",
+		previewPath: "/v1/operator/machines/{id}/identity-preview",
+		confirm:     MachineActionConfirmDisplayName,
 	},
 	MachineActionRetire: {
 		label:      "Retire",
@@ -408,6 +419,9 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 	machineID := req.Detail.Item.MachineID
 	retired := req.Lifecycle.State == MachineLifecycleStateRetired
 	out := map[MachineActionKind]machineActionVerdict{}
+	if !retired && req.Detail.IdentityHints.ActiveCount > 1 {
+		out[MachineActionIdentityAccept] = machineActionVerdict{}
+	}
 
 	// 連線：MachineConnect 自己已經判過有沒有可用的座標。
 	out[MachineActionConnect] = machineActionVerdict{}

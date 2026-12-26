@@ -25,8 +25,8 @@ const (
 	MachineReadSchemaVersion     = 2
 	MachineListReadSchemaVersion = MachineReadSchemaVersion
 	// MachineDetailReadSchemaVersion advances independently from the fleet list:
-	// v7 adds validated, bounded LAN IPv4 identity evidence.
-	MachineDetailReadSchemaVersion = 7
+	// v8 distinguishes active identities and records the latest operator choice.
+	MachineDetailReadSchemaVersion = 8
 	MachineDetailIdentityHintLimit = 100
 	MachineDetailFindingLimit      = 100
 	MachineDetailExpectationLimit  = 50
@@ -156,6 +156,7 @@ const (
 	machineDetailKernel           machineDetailTextField = "identity.kernel"
 	machineDetailArch             machineDetailTextField = "identity.arch"
 	machineDetailUnixUser         machineDetailTextField = "identity.unix_user"
+	machineDetailIdentityActor    machineDetailTextField = "identity.actor"
 	machineDetailMachineIDHint    machineDetailTextField = "identity.machine_id_hint"
 	machineDetailTailscaleIP      machineDetailTextField = "identity.tailscale_ip"
 	machineDetailJudgementReason  machineDetailTextField = "judgement.reason"
@@ -178,6 +179,7 @@ var machineDetailTextPolicies = map[machineDetailTextField]evidenceTextPolicy{
 	machineDetailKernel:           {maxBytes: 256, policy: boundedTextStrict},
 	machineDetailArch:             {maxBytes: 64, policy: boundedTextStrict},
 	machineDetailUnixUser:         {maxBytes: 256, policy: boundedTextStrict},
+	machineDetailIdentityActor:    {maxBytes: 256, policy: boundedTextStrict},
 	machineDetailMachineIDHint:    {maxBytes: 256, policy: boundedTextStrict},
 	machineDetailTailscaleIP:      {maxBytes: 64, policy: boundedTextStrict},
 	machineDetailJudgementReason:  {maxBytes: MachineDetailMaxTextBytes, policy: boundedTextBlock},
@@ -311,14 +313,23 @@ type MachineIdentity struct {
 	LingerMeasured bool           `json:"linger_measured"`
 }
 
+type MachineIdentityDecision struct {
+	KeptHint  EvidenceText `json:"kept_hint"`
+	Actor     EvidenceText `json:"actor"`
+	DecidedAt time.Time    `json:"decided_at"`
+}
+
 type MachineIdentityHintPage struct {
-	Total     int                   `json:"total"`
-	Invalid   int                   `json:"invalid"`
-	Truncated bool                  `json:"truncated"`
-	Items     []MachineIdentityHint `json:"items"`
+	ActiveCount int                      `json:"active_count"`
+	Decision    *MachineIdentityDecision `json:"decision"`
+	Total       int                      `json:"total"`
+	Invalid     int                      `json:"invalid"`
+	Truncated   bool                     `json:"truncated"`
+	Items       []MachineIdentityHint    `json:"items"`
 }
 
 type MachineIdentityHint struct {
+	Active           bool         `json:"active"`
 	Hint             EvidenceText `json:"hint"`
 	FirstSeenAt      *time.Time   `json:"first_seen_at"`
 	LastSeenAt       *time.Time   `json:"last_seen_at"`
@@ -784,7 +795,17 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 	result.IdentityHints = MachineIdentityHintPage{
 		Total: len(detail.IdentityHints), Items: make([]MachineIdentityHint, 0, min(len(detail.IdentityHints), MachineDetailIdentityHintLimit)),
 	}
+	if d := detail.IdentityDecision; d != nil {
+		result.IdentityHints.Decision = &MachineIdentityDecision{
+			KeptHint:  projectMachineDetailText(machineDetailMachineIDHint, d.KeptHint),
+			Actor:     projectMachineDetailText(machineDetailIdentityActor, d.Actor),
+			DecidedAt: d.DecidedAt,
+		}
+	}
 	for _, hint := range detail.IdentityHints {
+		if hint.Active {
+			result.IdentityHints.ActiveCount++
+		}
 		observations := hint.Count
 		if hint.FromRegistry {
 			observations--
@@ -800,6 +821,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 			continue
 		}
 		item := MachineIdentityHint{
+			Active:           hint.Active,
 			Hint:             projectMachineDetailText(machineDetailMachineIDHint, hint.Hint),
 			ObservationCount: observations, RegistryDeclared: hint.FromRegistry,
 		}

@@ -95,10 +95,10 @@ func absentIn(t *testing.T, catalogue MachineActionCatalogue, kind MachineAction
 }
 
 func TestMachineActionsSchemaVersionIncludesSurface(t *testing.T) {
-	if MachineActionsSchemaVersion != 8 {
-		t.Fatalf("machine actions schema=%d want=8", MachineActionsSchemaVersion)
+	if MachineActionsSchemaVersion != 9 {
+		t.Fatalf("machine actions schema=%d want=9", MachineActionsSchemaVersion)
 	}
-	if kinds := MachineActionKinds(); len(kinds) != 13 || kinds[1] != MachineActionOpenTerminal ||
+	if kinds := MachineActionKinds(); len(kinds) != 14 || kinds[13] != MachineActionIdentityAccept || kinds[1] != MachineActionOpenTerminal ||
 		kinds[3] != MachineActionDeviceSync || kinds[4] != MachineActionCollectDiagnostics ||
 		kinds[5] != MachineActionRename || kinds[6] != MachineActionNotes {
 		t.Fatalf("machine action kinds=%v", kinds)
@@ -434,6 +434,7 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		{MachineActionNotes, "Edit registry notes", "Updates the notes in the Hub registry. The device settings and the agent do not change."},
 		{MachineActionChannel, "Assign deployment channel", "Changes which deployments this device receives. Jobs already running are not affected."},
 		{MachineActionRevokeEnrollToken, "Revoke enrollment ticket", "Invalidates the unused enrollment ticket. The registry entry and issued agent credentials stay unchanged."},
+		{MachineActionIdentityAccept, "Accept identity", "Keeps one identity and clears the conflict. A report from another identity brings the conflict back."},
 		{MachineActionRetire, "Retire", "Removes the device from the device total and rejects its agent. The registry entry, history, channel, and credentials are kept."},
 		{MachineActionRestore, "Restore management", "Returns the device to the device total and accepts its agent again. History from while it was retired is kept."},
 		{MachineActionRotateCredential, "Rotate Agent credential", "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The device keeps reporting."},

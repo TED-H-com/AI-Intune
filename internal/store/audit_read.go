@@ -60,6 +60,7 @@ var allAuditActions = [...]AuditAction{
 	AuditAgentSessionOpen,
 	AuditAgentSessionClose,
 	AuditMachineLifecycle,
+	AuditIdentityAccept,
 	AuditMachineRename,
 	AuditMachineNotes,
 	AuditScheduleUpsertPreview, AuditScheduleUpsertApply, AuditScheduleEnabledPreview, AuditScheduleEnabledApply, AuditScheduleRun, AuditScheduleRunNow, AuditScheduleJobCancel,

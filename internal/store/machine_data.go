@@ -41,6 +41,8 @@ var machineDataTables = []MachineDataTable{
 	{Table: "machine_credentials", TimeCol: "updated_at"},
 	{Table: "agent_sessions", TimeCol: "opened_at"},
 	{Table: "machine_identity_hints", TimeCol: "last_seen_at"},
+	{Table: "machine_identity_decisions", TimeCol: "decided_at"},
+	{Table: "machine_identity_reappearances", TimeCol: "seen_at"},
 	{Table: "machine_checkins", TimeCol: "received_at"},
 	{Table: "loop_streams", TimeCol: "last_seen_at"},
 	{Table: "loop_samples", TimeCol: "received_at"},

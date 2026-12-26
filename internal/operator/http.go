@@ -39,7 +39,7 @@ func HTTPError(err error) (status int, code, detail string) {
 	case "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
 		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
 		store.OperatorCodeOpenClawLaunchdUnconfirmed, store.OperatorCodeOpenClawScheduledTaskUnconfirmed,
-		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired,
+		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired, store.OperatorCodeIdentityNoConflict,
 		store.OperatorCodeAgentExecutionUnknown, store.OperatorCodeAgentExecutionDisabled,
 		store.OperatorCodeLifecycleRevisionLimit,
 		store.OperatorCodeEnrollTokenNotPending, store.OperatorCodeJoinNotWaiting, store.OperatorCodeDeploymentNotPaused, store.OperatorCodeDeploymentNotRunning,

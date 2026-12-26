@@ -296,12 +296,10 @@ type JournalRow struct {
 	ReceivedAt time.Time `json:"received_at"`
 }
 
-// IdentityHint 是這台機器看過的一個 /etc/machine-id。
-//
-// ⚠ 超過一列就是身分衝突，而且兩列都要留著、兩列都要顯示。
-// 不要在這裡加「哪個才是真的」的欄位 —— Hub 不知道，猜錯的代價是狀態
-// 在兩台真實機器之間跳動，而且沒有人查得出為什麼。
+// IdentityHint preserves all observations, including identities set aside by an operator.
+// Count includes the registry declaration when FromRegistry is true.
 type IdentityHint struct {
+	Active       bool      `json:"active"`
 	Hint         string    `json:"hint"`
 	FirstSeen    time.Time `json:"first_seen"`
 	LastSeen     time.Time `json:"last_seen"`
@@ -338,8 +336,8 @@ type Detail struct {
 	ResourcesObserved   bool              `json:"resources_observed"`
 	ResourcesDecoded    bool              `json:"resources_decoded"`
 	ResourcesObservedAt *ObservationClock `json:"resources_observed_at,omitempty"`
-	// IdentityHints：看過的每一個 machine-id。> 1 列就是衝突，兩列都在這裡。
-	IdentityHints []IdentityHint `json:"identity_hints"`
+	IdentityDecision    *IdentityDecision `json:"identity_decision,omitempty"`
+	IdentityHints       []IdentityHint    `json:"identity_hints"`
 
 	// Connect 是「怎麼連上這台的 BAT」，含**連不上時的理由**。
 	// ⚠ 理由跟位址一樣重要：機隊四台有兩台 --bind=localhost，
@@ -2245,11 +2243,8 @@ ON CONFLICT(machine_id, provider) DO UPDATE SET
 		return err
 	}
 
-	// ⚠ 只在名冊還沒有 machine-id 的時候補上。已經有值就絕對不覆蓋。
-	//
-	// 這不是最佳化，這是規則。覆蓋掉舊的 hint 等於 Hub 偷偷把身分衝突「解決」了 ——
-	// 而衝突必須讓人看見；目前唯一明確的處置是退役舊身分、重新 enroll。
-	// 機器不准自己宣告自己是誰，也不能靠後續正常回報把衝突洗掉。
+	// Agents may fill an empty declaration. Only an operator decision can
+	// replace it or set aside other identities.
 	if b.Identity.MachineIDHint != "" {
 		if _, err := tx.Exec(`
 UPDATE machine_registry SET machine_id_hint = ?
@@ -3189,10 +3184,6 @@ func unmarshalInto[T any](payload string) (T, bool) {
 	return v, true
 }
 
-func (s *Store) identityHintsAt(machineID, registryHint string, evaluatedAt time.Time) ([]IdentityHint, error) {
-	return identityHintsFromAt(s.rdb, machineID, registryHint, evaluatedAt)
-}
-
 // ---------------------------------------------------------------- Facts
 
 // Facts 把存下來的東西組成 internal/state 的輸入。
@@ -3218,12 +3209,21 @@ func (s *Store) facts(machineID string, now time.Time, refresh credRefreshFleet)
 
 // Overview already has the registry row; avoid looking it up again per host.
 func (s *Store) factsForMachine(m Machine, now time.Time, refresh credRefreshFleet) (state.Facts, error) {
+	identities, err := identityHintsFromAt(s.rdb, m.MachineID, m.MachineIDHint, now)
+	if err != nil {
+		return state.Facts{}, err
+	}
+	return s.factsWithIdentities(m, now, refresh, identities)
+}
+
+func (s *Store) factsWithIdentities(m Machine, now time.Time, refresh credRefreshFleet, identities identityEvidence) (state.Facts, error) {
 	machineID := m.MachineID
 	var err error
 	f := state.Facts{
 		Now:       now,
 		Artifacts: s.artifactFacts(machineID, m.DisplayName, now),
 		Retired:   m.RetiredAt != nil,
+		Conflict:  identities.conflict(),
 		// CheckinInterval 目前是全機隊同一個值。schema 沒有 per-machine 的欄位，
 		// 等到真的要分機器調節奏時再加。
 		CheckinInterval: state.CheckinInterval,
@@ -3319,13 +3319,6 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 			}
 		}
 	}
-
-	// --- 身分衝突。⚠ 看到一個以上的 machine-id 就是衝突，不做任何調解。
-	hints, err := s.identityHintsAt(machineID, m.MachineIDHint, now)
-	if err != nil {
-		return state.Facts{}, err
-	}
-	f.Conflict = len(hints) > 1
 
 	// --- OpenClaw：L1 存活訊號。
 	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindOpenClaw, KindOpenClaw, now); err != nil {
@@ -3639,13 +3632,18 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	f, err := s.facts(machineID, now, refresh)
+	identities, err := identityHintsFromAt(s.rdb, machineID, m.MachineIDHint, now)
+	if err != nil {
+		return Detail{}, err
+	}
+	f, err := s.factsWithIdentities(m, now, refresh, identities)
 	if err != nil {
 		return Detail{}, err
 	}
 	j := state.Derive(f)
 	d := Detail{
 		Machine: m, Now: now,
+		IdentityHints: identities.hints, IdentityDecision: identities.decision,
 		State: j.State, Reason: j.Reason, Findings: j.Findings, Facts: f,
 	}
 
@@ -3662,9 +3660,6 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 	if len(d.History) > DetailHistoryLimit {
 		d.HistoryTruncated = true
 		d.History = d.History[:DetailHistoryLimit]
-	}
-	if d.IdentityHints, err = s.identityHintsAt(machineID, m.MachineIDHint, now); err != nil {
-		return Detail{}, err
 	}
 
 	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindIdentity, KindIdentity, now); err != nil {

@@ -305,6 +305,8 @@ func deviceRail(data page) subNavigation {
 		id, current = data.DiskAction.Manifest.MachineID, "nav.disk"
 	case data.EnrollTokenRevocationPreview != nil:
 		id, current = data.EnrollTokenRevocationPreview.MachineID, "nav.actions"
+	case data.IdentityPreview != nil:
+		id, current = data.IdentityPreview.MachineID, "nav.actions"
 	case data.LifecyclePreview != nil:
 		id, current = data.LifecyclePreview.MachineID, "nav.actions"
 	case data.MachineRenamePreview != nil:
@@ -337,7 +339,7 @@ func deviceRail(data page) subNavigation {
 	// take, so the rail leads there only then, or when the page is itself an
 	// action's review. The operator package answers that, so every page about
 	// one device gives the same rail.
-	if current == "nav.actions" || (data.ExecutionPolicy == nil || !data.ExecutionPolicy.MonitorOnly) && operator.MachineActionsReachable(operator.MachineActionGrant{
+	if current == "nav.actions" || data.CanAcceptIdentity || (data.ExecutionPolicy == nil || !data.ExecutionPolicy.MonitorOnly) && operator.MachineActionsReachable(operator.MachineActionGrant{
 		Operate: data.Access.CanOperate, Admin: data.Access.CanAdmin,
 	}) {
 		items = append(items, subNavigationItem{Label: "nav.actions", Href: base + "#actions"})

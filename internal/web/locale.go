@@ -116,6 +116,7 @@ var localizedTemplates = map[string]bool{
 	"package_removal_review.html":              true,
 	"disk_setup_review.html":                   true,
 	"machine_notes_review.html":                true,
+	"identity_preview.html":                    true,
 	"machine_rename_review.html":               true,
 	"tailnet.html":                             true,
 	"tailnet_ignore_review.html":               true,

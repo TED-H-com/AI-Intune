@@ -179,6 +179,15 @@ func TestEveryOperatorAPIMachineActionMatchesItsRegisteredRoute(t *testing.T) {
 	}
 
 	checkCatalogue()
+	for _, hint := range []string{"aaaaaaaaaaaa", "bbbbbbbbbbbb"} {
+		if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: jobsTestNow,
+			Identity: model.Identity{MachineIDHint: hint},
+		}, jobsTestNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkCatalogue()
 	// Enrollment uses the Store clock rather than the fixture's Hub clock, so
 	// derive this lifecycle coordinate from a current, valid Hub one.
 	retiredAt := time.Now().UTC()

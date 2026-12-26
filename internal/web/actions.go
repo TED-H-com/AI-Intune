@@ -154,6 +154,9 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[52], s.openTerminal)
 	mux.HandleFunc(patterns[53], s.previewDeploymentSkipFailedBatch)
 	mux.HandleFunc(patterns[54], s.applyDeploymentSkipFailedBatch)
+	patterns = append(patterns, "POST /machines/{id}/identity-preview", "POST /machines/{id}/identity")
+	mux.HandleFunc("POST /machines/{id}/identity-preview", s.previewMachineIdentity)
+	mux.HandleFunc("POST /machines/{id}/identity", s.applyMachineIdentity)
 	patterns = append(patterns, "POST /deployments/{id}/pause-preview", "POST /deployments/{id}/pause")
 	mux.HandleFunc("POST /deployments/{id}/pause-preview", s.previewDeploymentPause)
 	mux.HandleFunc("POST /deployments/{id}/pause", s.applyDeploymentPause)
@@ -1217,6 +1220,8 @@ func actionBackText(back string) localizedText {
 // operatorRefusalTexts says, for each refusal the enrollment and verifier
 // handlers can get from the operator service, what happened and the next step.
 var operatorRefusalTexts = map[string]localizedText{
+	store.OperatorCodeIdentityNoConflict:             localized("machine.identity.no_conflict"),
+	store.OperatorCodeIdentityHintInvalid:            localized("machine.identity.invalid_choice"),
 	store.OperatorCodeBadDisplayName:                 localized("action.refusal.display_name"),
 	store.OperatorCodeBadTTL:                         localized("action.refusal.preview_stale"),
 	store.OperatorCodePreviewStale:                   localized("action.refusal.preview_stale"),

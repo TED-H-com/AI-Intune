@@ -242,13 +242,13 @@ In this round, the Machines read slice follows this structure and provides `GET 
 and does not hairpin to its own HTTP endpoint. The CLI `machines` normal mode goes over HTTP by default with deterministic discovery.
 Only an explicit `--db` enters stopped-service break-glass. The JSON is built from an explicit allowlist DTO
 and never serializes the Store model directly. The fleet list still does not output a free-form judgement reason or the version the agent reports about itself.
-Detail v7 uses an explicit disclosure to publish the Hub judgement, bounded finding messages, expectation display definitions, artifact/event evidence, agent version, host identity, resources, check-ins, and state history.
+Detail v8 uses an explicit disclosure to publish the Hub judgement, bounded finding messages, expectation display definitions, artifact/event evidence, agent version, host identity, resources, check-ins, and state history.
 A direct read must first prove that the workload policy the shell loaded matches the identity the Hub last published. List v2 supports
 exact machine/display, state/lifecycle/reporting/channel filters, a 1..100 limit, and an opaque cursor.
 The cursor is bound to the filters and to the registry creation ceiling of the first page. Later pages exclude newly created machines, but the health,
 channel, retire/unretire, and membership of existing machines stay live. Health evidence on each page is capped at the Hub receive time of that response's
 `evaluated_at`. It is not a snapshot across queries or tables. A cursor must be discarded after a restore, a `VACUUM`, or
-stopped maintenance. The list has reached parity. Detail v7's judgement, expectations/artifact/events, monitor, identity/resources,
+stopped maintenance. The list has reached parity. Detail v8's judgement, expectations/artifact/events, monitor, identity/resources,
 bounded 24-hour check-ins, bounded state history, and non-expiring identity hints are all typed, and so are MachineEvidence v6's
 OpenClaw/CLI, credentials, occupancy, systemd metadata, and run-summary/journal. Detail v3 fixed
 received_at as the liveness clock. It keeps sent_at/measured_at but does not trust them as liveness coordinates. Host identity and the Tailscale IP
@@ -310,6 +310,17 @@ a quiet source that was read successfully with `lines=0`. (3) `units_without_jou
 but whose payload cannot be decoded are counted separately as `undecodable`. (4) OpenClaw `status=ok` means only that the round ended and produced text. The DTO fixes
 `status_is_outcome=false` and `terminal_outcome_recorded=false`. The existence of the OpenClaw observation and of the DB section
 is tracked separately with `observed`/`db_observed`, and every list returns a truthful pre-limit total/truncated.
+
+For an active registration in identity conflict, an administrator previews with
+`POST /v1/operator/machines/{id}/identity-preview` and applies with `PUT /v1/operator/machines/{id}/identity`.
+Device actions and `machine identity` use the same service. The default keeps the most recently seen hint.
+The digest binds the device, display name, declaration, choice, all hints and the last report time and count
+of every other hint. Reports from the chosen identity leave the review valid.
+The exact display name, reason, digest and idempotency key authorize one decision, registry update,
+`identity-accept` audit entry and receipt in one transaction. Hint history stays intact.
+The latest decision by write order keeps its chosen hint active alongside the registry declaration
+and any identities reported since that decision. A second active identity restores the conflict
+before workload recovery is evaluated, even when its receipt time predates the decision.
 
 Devices > Lifecycle uses the same structure. `GET /v1/operator/machines/{id}/lifecycle`,
 `POST /v1/operator/machines/{id}/lifecycle-preview`, and
@@ -489,8 +500,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-441 operations (35 non-operator + 406 operator; 191 operator JSON + 215 HTML/BFF/CSV/download), and the exact auth tally is
-`view=154`/`operate=54`/`admin=198`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+445 operations (35 non-operator + 410 operator; 193 operator JSON + 217 HTML/BFF/CSV/download), and the exact auth tally is
+`view=154`/`operate=54`/`admin=202`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,

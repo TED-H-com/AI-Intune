@@ -101,8 +101,7 @@ CREATE INDEX IF NOT EXISTS ix_registry_lifecycle_occurred_malformed
 
 -- 看過的 /etc/machine-id 是不可自動復原的身分證據，不是 latest health sample。
 -- observed_state 會受 retention 清理；若只從最近 N 筆重算，clone 停止回報後衝突
--- 會自己消失。這張 projection/latch 永不由 retention 刪除，只有 retire 舊名冊身分
--- 並重新 enroll 才會讓新身分有一個乾淨的 machine_id。
+-- 會自己消失。保留所有身分線索。管理員選定身分後，其他身分再次回報就會恢復衝突。
 CREATE TABLE IF NOT EXISTS machine_identity_hints (
   machine_id        TEXT NOT NULL REFERENCES machine_registry(machine_id),
   hint              TEXT NOT NULL,
@@ -111,6 +110,26 @@ CREATE TABLE IF NOT EXISTS machine_identity_hints (
   observation_count INTEGER NOT NULL CHECK (observation_count > 0),
   PRIMARY KEY (machine_id, hint)
 );
+
+CREATE TABLE IF NOT EXISTS machine_identity_decisions (
+  decision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id  TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  kept_hint   TEXT NOT NULL,
+  decided_at  TEXT NOT NULL,
+  actor       TEXT NOT NULL,
+  reason      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_identity_decisions_machine
+  ON machine_identity_decisions(machine_id, decision_id DESC);
+CREATE TABLE IF NOT EXISTS machine_identity_reappearances (
+  decision_id INTEGER NOT NULL REFERENCES machine_identity_decisions(decision_id),
+  machine_id  TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  hint        TEXT NOT NULL,
+  seen_at     TEXT NOT NULL,
+  PRIMARY KEY (decision_id, hint)
+);
+CREATE INDEX IF NOT EXISTS ix_identity_reappearances_machine
+  ON machine_identity_reappearances(machine_id);
 
 -- 一次性 enroll token。用過即焚。
 CREATE TABLE IF NOT EXISTS enrollment_tokens (

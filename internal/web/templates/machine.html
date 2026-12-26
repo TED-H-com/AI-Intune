@@ -21,6 +21,10 @@
 <p><a href="?view=bot">{{$.Locale.T "machine.bot_link"}}</a></p>
 <p><a href="#oom-kills">{{$.Locale.T "machine.oom.heading"}}</a></p>
 
+{{if .CanAcceptIdentity}}
+<div class="panel" id="attention-next-action"><h2>{{$.Locale.T "machine.next.heading"}}</h2>
+<p>{{$.Locale.T "machine.identity.next"}} <a href="?section=actions#action-identity">{{$.Locale.T "machine.action.identity"}}</a></p></div>
+{{end}}
 {{if eq $md.Judgement.State "Degraded"}}
 <div class="panel" id="attention-next-action"><h2>{{$.Locale.T "machine.next.heading"}}</h2>
 <p>{{$.Locale.T "machine.next.review"}}</p>
@@ -135,17 +139,20 @@
 
 <h2 id="properties" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.identity.heading"}}</h2>
 <div class="panel">
-  {{if gt $md.IdentityHints.Total 1}}
+  {{if gt $md.IdentityHints.ActiveCount 1}}
   <div class="caveat">
-    <b>{{$.Locale.T "machine.identity.shared" $md.IdentityHints.Total}}</b>
+    <b>{{$.Locale.T "machine.identity.shared" $md.IdentityHints.ActiveCount}}</b>
   </div>
   {{end}}
+  {{with $md.IdentityHints.Decision}}<p>{{$.Locale.T "machine.identity.accepted" .KeptHint.Text (.DecidedAt.Local.Format "2006-01-02 15:04:05 MST") .Actor.Text}}</p>{{end}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.identity.heading"}}" tabindex="0">
   <table>
   <thead><tr><th class="col-190">{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th></tr></thead>
   <tbody>
   {{range $md.IdentityHints.Items}}
     <tr>
-      <td class="mono">{{.Hint.Text}}{{if .RegistryDeclared}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.identity.registered"}}</span>{{end}}</td>
+      <td class="mono">{{.Hint.Text}}{{if .RegistryDeclared}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.identity.registered"}}</span>{{end}}
+        <div class="small">{{if .Active}}{{$.Locale.T "machine.identity.active"}}{{else}}{{$.Locale.T "machine.identity.aside"}}{{end}}</div></td>
       <td class="small dim">{{with .FirstSeenAt}}{{$.Locale.Text (relativeTime (deref .))}}{{else}}—{{end}}</td>
       <td class="small dim">{{with .LastSeenAt}}{{$.Locale.Text (relativeTime (deref .))}}{{else}}—{{end}}</td>
       <td class="small dim">{{.ObservationCount}}</td>
@@ -155,7 +162,8 @@
   {{end}}
   </tbody>
   </table>
-	{{if $md.IdentityHints.Truncated}}<p class="small dim">{{$.Locale.T "machine.identity.hints_truncated" $md.Disclosure.IdentityHintLimit $md.IdentityHints.Total}}</p>{{end}}
+  </div>
+  {{if $md.IdentityHints.Truncated}}<p class="small dim">{{$.Locale.T "machine.identity.hints_truncated" $md.Disclosure.IdentityHintLimit $md.IdentityHints.Total}}</p>{{end}}
 	{{if $md.IdentityHints.Invalid}}<p class="small dim">{{$.Locale.T "machine.identity.hints_invalid" $md.IdentityHints.Invalid}}</p>{{end}}
 
   {{if not $md.Identity.Observed}}
@@ -734,7 +742,7 @@
 {{if $md.StateHistory.Invalid}}<p class="small dim">{{$.Locale.T "machine.history.invalid" $md.StateHistory.Invalid}}</p>{{end}}
 </div>
 
-{{if not .ExecutionPolicy.MonitorOnly}}
+{{if and .CanAcceptIdentity .ExecutionPolicy.MonitorOnly}}<h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>{{end}}
 {{with .MachineActions}}
 <h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>
 <div class="panel table-panel">
@@ -754,6 +762,19 @@
 <p class="small dim">{{$.Locale.T "machine.actions.summary" .Catalogue.Available .Catalogue.Blocked}}</p>
 {{end}}
 
+{{if .CanAcceptIdentity}}
+<h2 id="action-identity" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.action.identity"}}</h2>
+<div class="panel">
+  <p>{{$.Locale.T "machine.action.identity.effect"}}</p>
+  <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/identity-preview">
+    <label><span class="field-label">{{$.Locale.T "flows.field.reason"}}</span>
+      <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit">{{$.Locale.T "machine.identity.review"}}</button>
+  </form>
+</div>
+{{end}}
+{{if not .ExecutionPolicy.MonitorOnly}}
 <h2 id="action-rename" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.rename.heading"}}</h2>
 <div class="panel">
   <p class="small dim">{{$.Locale.T "machine.action.rename.effect"}}</p>
