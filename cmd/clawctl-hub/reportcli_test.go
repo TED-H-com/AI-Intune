@@ -161,6 +161,15 @@ func TestMachineTimelineCLILastDayAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// More denials than the default audit view samples: the printed command
+	// must list them all, as the timeline counts them.
+	denials := operator.DefaultAuditOperatorDenialSample + 10
+	for range denials {
+		if err := f.store.RecordAudit(store.AuditEntry{MachineID: f.machine.id, At: now,
+			Action: store.AuditOperatorDenied, Subject: "finding reopen", OK: false}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	base, deps := reportCLIServer(t, f)
 	var out, errOut bytes.Buffer
 	if err := runMachineCommandWithDeps(t.Context(), []string{
@@ -208,8 +217,8 @@ func TestMachineTimelineCLILastDayAudit(t *testing.T) {
 		}
 		cursor = *listed.NextCursor
 	}
-	if total < store.MaxAuditReadPageSize+1 {
-		t.Fatalf("printed audit command listed %d actions, want at least %d", total, store.MaxAuditReadPageSize+1)
+	if want := store.MaxAuditReadPageSize + 1 + denials; total < want {
+		t.Fatalf("printed audit command listed %d actions, want at least %d", total, want)
 	}
 }
 

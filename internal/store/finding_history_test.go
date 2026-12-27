@@ -68,6 +68,28 @@ func TestFindingOpenSync(t *testing.T) {
 	check(&FindingSyncJob{JobID: "later", State: "queued", CreatedAt: later})
 }
 
+// The sync rule only hides the job. The open item keeps its ended decision,
+// which the operator reads when the item comes back.
+func TestFindingOpenItemKeepsDecisionWithoutSync(t *testing.T) {
+	s, id, first := findingFixture(t)
+	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?1,'reachability|reachability.unreachable|','reachability','reachability.unreachable','',?2,3,?2)`, id, fmtTime(first))
+	seedFindingSync(t, s, id, "before", 1, first.Add(-2*time.Minute))
+	findingExec(t, s, "UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id='before'", fmtTime(first.Add(-time.Minute)))
+	seedFindingDecision(t, s, "reachability.unreachable", first.Add(time.Minute))
+	findingExec(t, s, "UPDATE finding_decisions SET ended_at=?,end_reason='reopened'", fmtTime(first.Add(2*time.Minute)))
+	items, _, _, err := s.ListFindings(first.Add(time.Hour), FindingFilter{Machine: id})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("got %d items, want one: %v", len(items), err)
+	}
+	if items[0].SyncJob != nil {
+		t.Errorf("sync = %+v, want none: the only sync ended before the item appeared", items[0].SyncJob)
+	}
+	if d := items[0].LastDecision; d == nil || d.Decision != "deferred" || d.EndReason != "reopened" {
+		t.Errorf("decision = %+v, want the reopened deferral", d)
+	}
+}
+
 func TestFindingSyncAcrossOpenItems(t *testing.T) {
 	s, id, at := findingFixture(t)
 	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
