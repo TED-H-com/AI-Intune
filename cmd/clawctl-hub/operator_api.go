@@ -1120,11 +1120,12 @@ func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operat
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: jsonObjectMessage,
 		}
 	}
-	switch exactOperatorBodyFieldIssue(raw, dst) {
+	issue, spelling := exactOperatorBodyFieldIssue(raw, dst)
+	switch issue {
 	case operatorBodyFieldUnknown:
 		return &operatorTransportRejection{
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
-			Detail: "JSON has a field that is not allowed or has the wrong case",
+			Detail: unknownOperatorFieldMessage(spelling, exactOperatorJSONFieldList(dst)),
 		}
 	case operatorBodyFieldDuplicate:
 		return &operatorTransportRejection{
@@ -1198,54 +1199,79 @@ const (
 // This scanner never returns a supplied field name. Callers persist transport
 // rejection details, so reflecting attacker-controlled names into Detail
 // would turn the permanent audit ledger into attacker-controlled storage.
-func exactOperatorBodyFieldIssue(raw []byte, dst any) operatorBodyFieldIssue {
-	allowed := exactOperatorJSONFieldNames(dst)
+// For an unknown field it returns the request struct's own spelling of the
+// field the name differs from only in case, or "".
+func exactOperatorBodyFieldIssue(raw []byte, dst any) (operatorBodyFieldIssue, string) {
+	names := exactOperatorJSONFieldList(dst)
+	allowed := make(map[string]bool, len(names))
+	for _, name := range names {
+		allowed[name] = true
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	first, err := dec.Token()
 	if err != nil {
-		return operatorBodyFieldsValid
+		return operatorBodyFieldsValid, ""
 	}
 	if delim, ok := first.(json.Delim); !ok || delim != '{' {
-		return operatorBodyFieldsValid
+		return operatorBodyFieldsValid, ""
 	}
 	seen := make(map[string]bool)
 	for dec.More() {
 		nameToken, err := dec.Token()
 		if err != nil {
-			return operatorBodyFieldsValid
+			return operatorBodyFieldsValid, ""
 		}
 		name, ok := nameToken.(string)
 		if !ok {
-			return operatorBodyFieldsValid
+			return operatorBodyFieldsValid, ""
 		}
 		if !allowed[name] {
-			return operatorBodyFieldUnknown
+			for _, known := range names {
+				if strings.EqualFold(known, name) {
+					return operatorBodyFieldUnknown, known
+				}
+			}
+			return operatorBodyFieldUnknown, ""
 		}
 		if seen[name] {
-			return operatorBodyFieldDuplicate
+			return operatorBodyFieldDuplicate, ""
 		}
 		seen[name] = true
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
-			return operatorBodyFieldsValid
+			return operatorBodyFieldsValid, ""
 		}
 		// encoding/json replaces malformed UTF-8 in strings before the store sees it.
 		if name == "display_name" && !utf8.Valid(value) {
 			switch dst.(type) {
 			case *enrollTokenPreviewOperatorRequest, *enrollTokenCreateOperatorRequest,
 				*machineRenamePreviewOperatorRequest, *machineRenameOperatorRequest:
-				return operatorBodyInvalidDeviceName
+				return operatorBodyInvalidDeviceName, ""
 			}
 		}
 		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return operatorBodyFieldNull
+			return operatorBodyFieldNull, ""
 		}
 	}
-	return operatorBodyFieldsValid
+	return operatorBodyFieldsValid, ""
 }
 
-func exactOperatorJSONFieldNames(dst any) map[string]bool {
-	allowed := make(map[string]bool)
+// unknownOperatorFieldMessage names only fields of the request struct.
+func unknownOperatorFieldMessage(spelling string, allowed []string) string {
+	switch {
+	case len(allowed) == 0:
+		return "Send an empty JSON object."
+	case spelling != "":
+		return "Write the field as " + spelling + ". Allowed fields: " + strings.Join(allowed, ", ") + "."
+	default:
+		return "Remove fields that are not allowed. Allowed fields: " + strings.Join(allowed, ", ") + "."
+	}
+}
+
+// exactOperatorJSONFieldList lists the request struct's field names in
+// declaration order.
+func exactOperatorJSONFieldList(dst any) []string {
+	var allowed []string
 	typ := reflect.TypeOf(dst)
 	for typ != nil && typ.Kind() == reflect.Pointer {
 		typ = typ.Elem()
@@ -1268,7 +1294,7 @@ func exactOperatorJSONFieldNames(dst any) map[string]bool {
 				name = field.Name
 			}
 		}
-		allowed[name] = true
+		allowed = append(allowed, name)
 	}
 	return allowed
 }

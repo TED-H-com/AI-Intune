@@ -417,6 +417,9 @@ redirect，且 success body 的 machine ID、requested channel、typed display n
 `415`、畸形、未知欄位、尾隨內容與
 過大的 JSON 等 transport rejection 會留下失敗 audit，但不占用 idempotency ledger、也不
 冒充已取得 canonical digest；修正 request 後可以沿用同一把 key。
+最上層有未知或大小寫不符的欄位時，回 `400 BAD_REQUEST` 並列出該路由接受的欄位，例如
+「Remove fields that are not allowed. Allowed fields: item_ids, decision, for_seconds, until, reason.」。大小寫
+不符的欄位會寫出正確拼法，例如「Write the field as reason.」。回應不會重複 request 裡的其他欄位名稱。
 
 Machine lifecycle 的 `active` / `retired` 是名冊狀態，不是 credential rotation。原生
 read/preview 會同時投影 lifecycle 分母、channel revision、保留的 agent credential、pending

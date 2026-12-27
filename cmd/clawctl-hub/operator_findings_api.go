@@ -48,6 +48,35 @@ func (h *hub) handleOperatorFindings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
+// The fields each finding route accepts, in the order a rejection lists them.
+type findingDecisionPreviewFields struct {
+	ItemIDs    []int64 `json:"item_ids"`
+	Decision   *string `json:"decision"`
+	ForSeconds *int64  `json:"for_seconds"`
+	Until      *string `json:"until"`
+	Reason     string  `json:"reason"`
+}
+
+type findingDecisionFields struct {
+	ItemIDs       []int64 `json:"item_ids"`
+	Decision      *string `json:"decision"`
+	ForSeconds    *int64  `json:"for_seconds"`
+	Until         *string `json:"until"`
+	Reason        string  `json:"reason"`
+	PreviewDigest *string `json:"preview_digest"`
+}
+
+type findingReopenPreviewFields struct {
+	ItemIDs []int64 `json:"item_ids"`
+	Reason  string  `json:"reason"`
+}
+
+type findingReopenFields struct {
+	ItemIDs       []int64 `json:"item_ids"`
+	Reason        string  `json:"reason"`
+	PreviewDigest *string `json:"preview_digest"`
+}
+
 func findingBody(w http.ResponseWriter, r *http.Request, apply bool) (store.FindingRequest, bool) {
 	var body store.FindingRequest
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
@@ -59,32 +88,35 @@ func findingBody(w http.ResponseWriter, r *http.Request, apply bool) (store.Find
 		writeErr(w, 415, "UNSUPPORTED_MEDIA_TYPE", "Set Content-Type to application/json.")
 		return body, false
 	}
-	// Track presence separately so an empty value cannot introduce a field
-	// from a different operation into a preview or a reopen.
-	var fields struct {
-		ForSeconds    *int64  `json:"for_seconds"`
-		ItemIDs       []int64 `json:"item_ids"`
-		Reason        string  `json:"reason"`
-		Decision      *string `json:"decision"`
-		Until         *string `json:"until"`
-		PreviewDigest *string `json:"preview_digest"`
+	// Each route accepts only its own fields, so an empty value cannot
+	// introduce a field from a different operation into a preview or a reopen.
+	var fields findingDecisionFields
+	var rejection *operatorTransportRejection
+	body.Reopen = strings.HasPrefix(r.URL.Path, "/v1/operator/findings/reopen")
+	switch {
+	case body.Reopen && apply:
+		var reopen findingReopenFields
+		rejection = decodeOperatorBody(w, r, &reopen)
+		fields.ItemIDs, fields.Reason, fields.PreviewDigest = reopen.ItemIDs, reopen.Reason, reopen.PreviewDigest
+	case body.Reopen:
+		var reopen findingReopenPreviewFields
+		rejection = decodeOperatorBody(w, r, &reopen)
+		fields.ItemIDs, fields.Reason = reopen.ItemIDs, reopen.Reason
+	case apply:
+		rejection = decodeOperatorBody(w, r, &fields)
+	default:
+		var preview findingDecisionPreviewFields
+		rejection = decodeOperatorBody(w, r, &preview)
+		fields = findingDecisionFields{ItemIDs: preview.ItemIDs, Decision: preview.Decision,
+			ForSeconds: preview.ForSeconds, Until: preview.Until, Reason: preview.Reason}
 	}
-	if rejection := decodeOperatorBody(w, r, &fields); rejection != nil {
+	if rejection != nil {
 		writeErr(w, rejection.Status, rejection.Code, rejection.Detail)
 		return body, false
 	}
 	body.ForSeconds = fields.ForSeconds
 	body.ItemIDs, body.Reason = fields.ItemIDs, fields.Reason
-	body.Reopen = strings.HasPrefix(r.URL.Path, "/v1/operator/findings/reopen")
-	if body.Reopen && (fields.Decision != nil || fields.Until != nil) {
-		writeErr(w, 400, "BAD_REQUEST", "Omit decision and until when reopening items.")
-		return body, false
-	}
 	if fields.PreviewDigest != nil {
-		if !apply {
-			writeErr(w, 400, "BAD_REQUEST", "Omit preview_digest when requesting a preview.")
-			return body, false
-		}
 		body.PreviewDigest = *fields.PreviewDigest
 	}
 	if fields.Decision != nil {

@@ -452,6 +452,10 @@ redirects, and requires the machine ID, requested channel, typed display name, r
 Transport rejections such as `415`, malformed JSON, unknown fields, trailing content, and
 oversized JSON leave a failed audit, but they do not take a place in the idempotency ledger and do not
 pretend that a canonical digest was obtained. After you fix the request, you can keep the same key.
+An unknown or miscased top-level field returns `400 BAD_REQUEST` with the fields that route accepts, for example
+“Remove fields that are not allowed. Allowed fields: item_ids, decision, for_seconds, until, reason.” A miscased
+field is named in its exact spelling, as in “Write the field as reason.” The reply does not repeat other field names
+from the request.
 
 Machine lifecycle `active` / `retired` is a registry state, not credential rotation. The native
 read and preview project the lifecycle denominator, channel revision, kept agent credential, pending

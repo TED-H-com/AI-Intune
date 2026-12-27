@@ -40,12 +40,14 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 		method     string
 		path       func(jobsFixture) string
 		knownField string
+		allowed    string
 	}
 	endpoints := []endpointCase{
 		{
 			name: "retention prune", method: http.MethodPost,
 			path:       func(jobsFixture) string { return "/v1/operator/maintenance/retention/prunes" },
 			knownField: "reason",
+			allowed:    "evaluated_at, policy, expected_revision, confirm, preview_digest, reason",
 		},
 		{
 			name: "machine rename", method: http.MethodPut,
@@ -53,11 +55,13 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 				return "/v1/operator/machines/" + f.machine.id + "/display-name"
 			},
 			knownField: "reason",
+			allowed:    "display_name, confirm_display_name, preview_digest, reason",
 		},
 		{
 			name: "verifier registration", method: http.MethodPost,
 			path:       func(jobsFixture) string { return "/v1/operator/verifiers" },
 			knownField: "kind",
+			allowed:    "kind, display_name, failure_domain, preview_digest, reason",
 		},
 	}
 	type rejectionCase struct {
@@ -68,6 +72,7 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 		wantCode    string
 		wantDetail  string
 		isJSONIssue bool
+		listsFields bool
 	}
 	rejections := []rejectionCase{
 		{
@@ -80,7 +85,7 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 			name: "unknown field", contentType: contentTypeJSON,
 			body:       func(string) string { return `{"unexpected":1}` },
 			wantStatus: http.StatusBadRequest, wantCode: badRequestCode,
-			wantDetail: "JSON has a field that is not allowed or has the wrong case", isJSONIssue: true,
+			wantDetail: "Remove fields that are not allowed. Allowed fields: ", isJSONIssue: true, listsFields: true,
 		},
 		{
 			name: "duplicate field", contentType: contentTypeJSON,
@@ -107,6 +112,9 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 	for _, endpoint := range endpoints {
 		var jsonAuditDetails []string
 		for _, rejection := range rejections {
+			if rejection.listsFields {
+				rejection.wantDetail += endpoint.allowed + "."
+			}
 			t.Run(endpoint.name+"/"+rejection.name, func(t *testing.T) {
 				f := observedOperatorFixture(t)
 				rec := httptest.NewRecorder()

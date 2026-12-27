@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
@@ -548,6 +549,32 @@ func TestFindingsAPIPreviewRefusals(t *testing.T) {
 		var refusal operator.FindingStateError
 		if json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Message != tc.message || len(refusal.Items) != 1 || refusal.Items[0].ItemID != tc.id || refusal.Items[0].CurrentState != tc.state || rec.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: message %q, items %+v", tc.route, refusal.Message, refusal.Items)
+		}
+	}
+}
+
+// An unknown field lists the fields of that route; a miscased one gets its
+// exact spelling. The reply never repeats a name the request supplied.
+func TestOperatorUnknownFieldListsTheRouteFields(t *testing.T) {
+	f := findingsHub(t)
+	const (
+		remove   = "Remove fields that are not allowed. Allowed fields: "
+		decision = "item_ids, decision, for_seconds, until, reason"
+	)
+	for _, tc := range []struct{ path, body, want string }{
+		{"findings/decision-preview", `{"item_ids":[1],"reason":"review","extra":1}`, remove + decision + "."},
+		{"findings/decision-preview", `{"item_ids":[1],"Reason":"review"}`, "Write the field as reason. Allowed fields: " + decision + "."},
+		{"findings/decision-preview", `{"item_ids":[1],"reason":"review","preview_digest":"sha256:review"}`, remove + decision + "."},
+		{"findings/decision-preview", `{"item_ids":[1],"reason":"review","bad\u001b[31mfield":1}`, remove + decision + "."},
+		{"findings/decisions", `{"item_ids":[1],"reason":"review","extra":1}`, remove + decision + ", preview_digest."},
+		{"findings/reopen-preview", `{"item_ids":[1],"reason":"verify","decision":"acknowledged"}`, remove + "item_ids, reason."},
+		{"findings/reopens", `{"item_ids":[1],"reason":"verify","until":"2026-01-02T00:00:00Z"}`, remove + "item_ids, reason, preview_digest."},
+		{"verifiers/sample-verifier/revocation-preview", `{"extra":1}`, "Send an empty JSON object."},
+	} {
+		rec := operatorRequest(t, f.mux, http.MethodPost, "/v1/operator/"+tc.path, "", tc.body)
+		var got model.APIError
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusBadRequest || got.Code != "BAD_REQUEST" || got.Message != tc.want {
+			t.Errorf("%s %s: HTTP %d %+v, want %q", tc.path, tc.body, rec.Code, got, tc.want)
 		}
 	}
 }
