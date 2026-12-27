@@ -13,7 +13,7 @@ func TestHistoryDurationCoverage(t *testing.T) {
 		rule := durationRules[code]
 		part := phrase.P(code)
 		// History also omits the two clock times that have no date.
-		changes := code == sayUnreachableAt
+		changes := code == sayUnreachableAt || code == sayUnreachableSince
 		durations := 0
 		for i := 0; i < len(template); i++ {
 			if template[i] != '%' {
@@ -66,6 +66,7 @@ func TestHistoryReasons(t *testing.T) {
 		{"The agent restarted 6 times in an hour; restart cause unknown", "The agent restarted 6 times in an hour; restart cause unknown"},
 		{"The agent restarted 6 times in an hour; crash-loop (systemd restarted it once)", "The agent restarted 6 times in an hour; crash-loop (systemd restarted it once)"},
 		{"No check-in since 15:04 UTC; marked unreachable at 15:07 UTC; linger is off, so logging out stops the agent", "Check-ins stopped; linger is off, so logging out stops the agent"},
+		{"No check-in since 15:04 UTC; unreachable since 15:07 UTC; linger is off, so logging out stops the agent", "Check-ins stopped; linger is off, so logging out stops the agent"},
 		{"The agent is online, but its state data has not been updated for 12m", "The agent stayed online, but its state data stopped updating"},
 		{"No task has finished for 6.0h (the process is still running)", "Tasks stopped finishing while the process kept running"},
 		{"The last task finished 15m ago", "A task finished"},

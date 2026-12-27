@@ -49,6 +49,7 @@ const (
 	sayNeverReported     phrase.Code = "never_reported"
 	sayUnreachable       phrase.Code = "unreachable"
 	sayUnreachableAt     phrase.Code = "unreachable_at"
+	sayUnreachableSince  phrase.Code = "unreachable_since"
 	sayUnreachableLinger phrase.Code = "unreachable_linger"
 	sayLingerOff         phrase.Code = "linger_off"
 
@@ -144,6 +145,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayNeverReported:     "Never checked in; counted in the managed total",
 	sayUnreachable:       "Unreachable for %v (last check-in %s)",
 	sayUnreachableAt:     "No check-in since %s; marked unreachable at %s",
+	sayUnreachableSince:  "No check-in since %s; unreachable since %s",
 	sayUnreachableLinger: "; linger is off, so logging out stops the agent",
 	sayLingerOff:         "linger is off: logging out stops the systemd --user unit",
 
@@ -213,7 +215,7 @@ func judgeShapes(current bool) []phrase.Shape {
 	restarts := []phrase.Code{sayAgentSystemdRestart}
 	renewals := []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}
 	if current {
-		unreachable = append(unreachable, sayUnreachableAt, historyUnreachable)
+		unreachable = append(unreachable, sayUnreachableAt, sayUnreachableSince, historyUnreachable)
 		restarts = append(restarts, sayAgentSystemdOnce)
 		renewals = append(renewals, historyCredentialStopped, historyCredentialNeverRenewed)
 	}

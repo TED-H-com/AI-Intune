@@ -841,7 +841,7 @@ func TestDailyGroupedLabels(t *testing.T) {
 		{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, Outages: []Outage{{EnteredAt: now}}},
 		{ID: "cccccccc-3", DisplayName: "Spare", State: state.Online},
 	}
-	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb within 1 min (from 07:59) went quiet together; Delta · bbbbbbbb still unreachable") {
+	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb: the Hub marked them unreachable within 1 min from 07:59; Delta · aaaaaaaa came back; Delta · bbbbbbbb still unreachable") {
 		t.Error(got)
 	}
 	for _, name := range []string{"Third", "Zed"} {

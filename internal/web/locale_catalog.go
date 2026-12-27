@@ -1711,6 +1711,7 @@ var messages = map[string]message{
 	"judge.task_ahead":                       {"The last finished task is dated %v ahead of now", "最近一次跑完的時間比現在晚 %v"},
 	"judge.unreachable":                      {"Unreachable for %v (last check-in %s)", "失聯 %v（最後一次回報 %s）"},
 	"judge.unreachable_at":                   {"No check-in since %s; marked unreachable at %s", "自 %s 起沒有報到；%s 判定失聯"},
+	"judge.unreachable_since":                {"No check-in since %s; unreachable since %s", "自 %s 起沒有報到；%s 起視為失聯"},
 	"judge.unreachable_linger":               {"; linger is off, so logging out stops the agent", "；linger 未啟用，登出會停止 Agent"},
 
 	"judge.history_artifact_fresh":              {"%s artifact %s was updated", "%s 的產出物 %s 已更新"},

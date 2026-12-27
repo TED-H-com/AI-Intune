@@ -87,6 +87,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - `clawctl-hub findings list` prints the short ID beside the device name on every row, so a shared name stays unambiguous across pages.
 - A saved sign-in file the agent cannot use (claude-automation token or agy sign-in) reads "saved sign-in invalid" in the status summary, the device credential row, Sign-ins, readiness, change history and the CLI, with the next step to replace or remove it; other failed credentials still read "request failed".
 - Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.
+- A daily summary line for devices that became unreachable together names when they last checked in, when the Hub marked them unreachable (one time or the span between the first and last mark), which devices came back and which are still unreachable, and devices with no earlier check-in on record.
+- A device's unreachable reason reads "No check-in since 15:04 UTC; unreachable since 15:11 UTC", where the second time is the check-in deadline.
 
 ### Performance
 

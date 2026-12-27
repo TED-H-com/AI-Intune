@@ -27,6 +27,7 @@ var forbiddenInterfaceCopy = []string{
 	"failed to read machine detail (HTTP operator API)",
 	"joins Needs action at ",
 	"將於 %s 列入「需要處理」",
+	"went quiet together",
 	"The installer is waiting.",
 	"The installer is collecting the approval.",
 	"安裝程式正在等待。",

@@ -183,9 +183,12 @@ func TestUnreachableReasonUsesCheckinAndDeadlineUTC(t *testing.T) {
 	f.CheckinInterval = 5 * time.Minute
 	f.Now = f.LastCheckinReceived.Add(time.Hour)
 	j := Derive(f)
-	const want = "No check-in since 15:04 UTC; marked unreachable at 15:11 UTC"
+	const want = "No check-in since 15:04 UTC; unreachable since 15:11 UTC"
 	if j.State != Unreachable || j.Reason != want {
 		t.Fatalf("got %s, %q, want Unreachable, %q", j.State, j.Reason, want)
+	}
+	if parts, ok := ParseSentence(j.Reason); !ok || len(parts) != 1 || parts[0].Code != "unreachable_since" {
+		t.Errorf("unreachable reason parsed as %+v", parts)
 	}
 	if fs := findingsOf(j, "reachability"); len(fs) != 1 || fs[0].Message != want {
 		t.Errorf("reachability findings = %+v, want %q", fs, want)

@@ -492,6 +492,7 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"task_ahead":                       "judge.task_ahead",
 	"unreachable":                      "judge.unreachable",
 	"unreachable_at":                   "judge.unreachable_at",
+	"unreachable_since":                "judge.unreachable_since",
 	"unreachable_linger":               "judge.unreachable_linger",
 
 	"history_artifact_fresh":              "judge.history_artifact_fresh",

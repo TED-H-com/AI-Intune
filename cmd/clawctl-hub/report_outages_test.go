@@ -51,8 +51,8 @@ func TestBuildReportOutagesGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = `2/2 reporting
-sample-host-1, sample-host-2 within the same second (from yesterday 16:01) went quiet together and came back — the Hub itself was not listening: yesterday 15:59 Hub restarted
-sample-host-1, sample-host-2 within the same second (from 14:00) went quiet together and came back — the Hub itself was not listening: 14:00 reconciliation stalled
+sample-host-1, sample-host-2: the Hub marked them unreachable at yesterday 16:01; all came back — the Hub itself was not listening: yesterday 15:59 Hub restarted
+sample-host-1, sample-host-2: the Hub marked them unreachable at 14:00; all came back — the Hub itself was not listening: 14:00 reconciliation stalled
 `
 	if got != want {
 		t.Fatalf("daily report differs from golden output: got %q, want %q", got, want)

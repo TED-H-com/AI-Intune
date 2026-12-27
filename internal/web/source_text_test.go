@@ -98,8 +98,8 @@ func TestJudgeReasonReadsInThePageLanguage(t *testing.T) {
 		}, "No task has finished for 21.0 hours (the process is still running)", "已經 21.0 小時沒有任何任務跑完（處理程序還在）"},
 		{"unreachable without linger", state.Facts{
 			Now: now, EverCheckedIn: true, LastCheckinReceived: now.Add(-3 * 24 * time.Hour), LingerEnabled: &no,
-		}, "No check-in since 12:00 UTC; marked unreachable at 12:03 UTC; linger is off, so logging out stops the agent",
-			"自 12:00 UTC 起沒有報到；12:03 UTC 判定失聯；linger 未啟用，登出會停止 Agent"},
+		}, "No check-in since 12:00 UTC; unreachable since 12:03 UTC; linger is off, so logging out stops the agent",
+			"自 12:00 UTC 起沒有報到；12:03 UTC 起視為失聯；linger 未啟用，登出會停止 Agent"},
 		{"disk low", disk(99_500_000), "Only 94.9 MiB of disk free — writes can start failing at any time", "磁碟只剩 94.9 MiB 可用——寫入隨時可能失敗"},
 		{"disk critical", disk(1 << 30), "Only 1% of disk free (1.0 GiB)", "磁碟只剩 1% 可用（1.0 GiB）"},
 		{"disk warning", disk(10 << 30), "Only 10% of disk free", "磁碟只剩 10% 可用"},

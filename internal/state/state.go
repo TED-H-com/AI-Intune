@@ -668,7 +668,7 @@ func Derive(f Facts) Judgement {
 
 	if deadline := CheckinDeadline(f); f.Now.After(deadline) {
 		const clock = "15:04 MST"
-		parts := []phrase.Part{phrase.P(sayUnreachableAt, f.LastCheckinReceived.UTC().Format(clock), deadline.UTC().Format(clock))}
+		parts := []phrase.Part{phrase.P(sayUnreachableSince, f.LastCheckinReceived.UTC().Format(clock), deadline.UTC().Format(clock))}
 		// ⚠ 沒開 linger 的機器會在使用者登出時假離線。必須分開講，
 		// 否則人會跑去查一台其實好好的機器。
 		if f.LingerEnabled != nil && !*f.LingerEnabled {

@@ -238,7 +238,9 @@ The same rules in any order are the same rule set and keep the current revision.
 
 ## Read a device's status
 
-“No check-in since 15:04 UTC; marked unreachable at 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. The reason shows minutes. For the exact time, open **Check-ins** on the device page and read **Marked unreachable at**.
+“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
+
+The Hub can record the change later, for example after a restart. When the daily report groups devices, it shows their last known check-ins separately from when the Hub marked them unreachable. If only some came back, it names both sets. Check each device still unreachable even if the Hub restarted.
 
 “Only 10% of disk free” means the Agent can use that share of total capacity. Filesystems can reserve blocks, so subtracting the **Use%** value in `df` from 100 can give a different answer. Compare the amount with **Avail** on the same filesystem, using the same binary units (MiB or GiB).
 

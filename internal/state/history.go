@@ -32,6 +32,7 @@ var durationRules = map[phrase.Code]struct {
 	sayEventsQuiet:            {durationArgs{1: window}, ""},
 	sayUnreachable:            {durationArgs{0: elapsed}, historyUnreachable},
 	sayUnreachableAt:          {nil, historyUnreachable},
+	sayUnreachableSince:       {nil, historyUnreachable},
 	sayObservationStale:       {durationArgs{0: elapsed}, historyObservationStale},
 	sayCredentialExpiryAhead:  {durationArgs{1: offset}, ""},
 	sayCredentialGrace:        {durationArgs{1: elapsed, 2: window, 3: countdown}, historyCredentialGrace},

@@ -211,7 +211,7 @@ IdentityConflict    credential or fingerprint conflict (both rows stay, not merg
 Hub unhealthy       the external dead man's switch did not fire (the Hub does not write this row itself)
 ```
 
-For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; marked unreachable at 15:07 UTC”. The deadline is the receipt time plus the device's interval and 90 seconds. A check-in is current through that instant. State history uses “Check-ins stopped” with the span's timestamps.
+For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; unreachable since 15:07 UTC”. The deadline is the receipt time plus the device's interval and 90 seconds. A check-in is current through that instant. State history uses “Check-ins stopped” with the span's timestamps.
 
 When check-ins show at least three distinct Agent start times in an hour, the Hub checks the automatic restart count for `clawctl-agent.service`. A positive count means systemd restarted the Agent, so the Hub reports a crash loop with that count (severity 4). For one automatic restart, the device page and daily report say “systemd restarted it once”. Without a unit observation, the Hub reports repeated restarts with an unknown cause (severity 3). Both make the device Degraded. A measured zero produces only a manual restart advisory (severity 1).
 
@@ -826,10 +826,13 @@ The copy must be sentences:
 - When the same Degraded item lasts more than 7 days, the first line changes to `still broken since Sep 1`, **instead of adding one more light**
 - The morning report goes over the public internet (Telegram), and the Hub UI can stay on the tailnet. Nobody wants to connect a VPN first thing in the morning to see it
 - **14 days in a row without opening the web console does not mean it is abandoned.** The success measure is "the morning report is accurate, and people trust it"
-- **When several devices go offline in the same minute, suspect the observer first.** The morning report merges them into one line, and uses the log
-  that the Hub writes about itself (restarts / stuck loops / clock jumps; since 2026-09-06) to explain the cause.
-  For each device, the report looks up the last check-in the Hub received before marking it unreachable.
-  A Hub event can explain the group only if it occurred strictly after the latest of those known receipts.
+- **The Hub can mark several devices unreachable together even when their check-ins stopped at different times.**
+  The report groups devices the Hub marked unreachable within five minutes. A group must include at least two devices and at least half of the non-retired devices that have ever checked in.
+  The line gives the time or range of known last check-ins, then when the Hub marked the group unreachable.
+  If only some check-ins are known, it names the devices missing a prior check-in. If none are known, it omits the check-in times.
+  When only some devices came back, it lists them separately from those still unreachable.
+  The report checks the Hub log for restarts, stalls, clock jumps and slow reconciliation.
+  A Hub event can explain the group only if it occurred strictly after the latest known check-in.
   If none of the devices has a recorded check-in before the outage, the usual event window and priority still apply.
   ⚠ When no event qualifies, the report must **say plainly that there is no explanation**. It must not write "the Hub is fine".
   The Hub cannot see its own network outage, and "the observer was ruled out" is a sentence it never measured

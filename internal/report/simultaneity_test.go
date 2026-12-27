@@ -151,23 +151,112 @@ func TestPartialRecoveryNamesWhoIsStillDark(t *testing.T) {
 	}
 }
 
-// One space on each side of the number. This is not cosmetic: "within 3 min "
-// and "within2 min" both shipped once, each from the same mis-joined string.
-// A span of exactly one minute is "within 1 min", not "within 2 min".
+func TestBlinkAfterHubRestart(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 9, 4, 11, minute, second, 0, time.UTC)
+	}
+	entered := at(39, 25)
+	device := func(name string, checkin time.Time, current state.State) Machine {
+		return Machine{ID: name, DisplayName: name, State: current,
+			Outages: []Outage{{EnteredAt: entered, LastCheckin: checkin}}}
+	}
+	in := Input{
+		Now: at(45, 0), Since: at(0, 0), Expected: 4,
+		Machines: []Machine{
+			device("Ubox", at(34, 2), state.Unreachable),
+			device("Ora", at(34, 20), state.Degraded),
+			device("Équipe-…", at(34, 34), state.Unreachable),
+			device("Deba", at(35, 12), state.Unreachable),
+		},
+		HubEvents: []HubEvent{
+			{At: at(36, 11), Kind: "stopping", Detail: "received stop signal"},
+			{At: at(39, 24), Kind: "started", Detail: "v0.9 started; gap=3m"},
+		},
+	}
+	const want = "Deba, Ora, Ubox, Équipe-… last checked in between 11:34 and 11:35; the Hub marked them unreachable at 11:39; Ora came back; Deba, Ubox, Équipe-… still unreachable — the Hub itself was not listening: 11:39 v0.9 started; gap=3m"
+	got := firstReportLine(Render(in))
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if strings.Contains(got, "same second") || strings.Contains(got, "went quiet") {
+		t.Errorf("reported detection as simultaneous loss of contact: %q", got)
+	}
+}
+
+func firstReportLine(report string) string {
+	_, body, _ := strings.Cut(report, "\n")
+	line, _, _ := strings.Cut(body, "\n")
+	return line
+}
+
+func TestBlinkWhileHubRunning(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 9, 4, 0, minute, second, 0, time.UTC)
+	}
+	in := Input{
+		Now: at(55, 0), Since: at(0, 0), Expected: 2,
+		Machines: []Machine{
+			{ID: "u", DisplayName: "Ubox", State: state.Online,
+				Outages: []Outage{{EnteredAt: at(47, 0), LastCheckin: at(44, 2)}}},
+			{ID: "o", DisplayName: "Ora", State: state.Degraded,
+				Outages: []Outage{{EnteredAt: at(48, 30), LastCheckin: at(44, 58)}}},
+		},
+	}
+	const want = "Ora, Ubox last checked in at 00:44; the Hub marked them unreachable within 2 min from 00:47; all came back — devices going quiet together usually means the Hub itself was not listening, but the Hub recorded no restart or stall of its own in that time; the cause is not explained yet, so check the Hub's network first, then these devices"
+	if got := firstReportLine(Render(in)); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestBlinkMissingCheckins(t *testing.T) {
+	entered := time.Date(2026, 9, 4, 11, 39, 0, 0, time.UTC)
+	last := entered.Add(-4 * time.Minute)
+	for _, tc := range []struct {
+		name      string
+		ora, ubox time.Time
+		want      string
+	}{
+		{"one missing", last, last, "Deba, Ora, Ubox last checked in at 11:35; no earlier check-in on record for Deba;"},
+		{"two missing", last, time.Time{}, "Deba, Ora, Ubox last checked in at 11:35; no earlier check-in on record for Deba, Ubox;"},
+		{"none known", time.Time{}, time.Time{}, "Deba, Ora, Ubox:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := Input{
+				Now: entered.Add(time.Hour), Since: entered.Add(-time.Hour), Expected: 3,
+				Machines: []Machine{
+					{ID: "u", DisplayName: "Ubox", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: entered, LastCheckin: tc.ubox}}},
+					{ID: "o", DisplayName: "Ora", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: entered.Add(10 * time.Second), LastCheckin: tc.ora}}},
+					{ID: "d", DisplayName: "Deba", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: entered.Add(30 * time.Second)}}},
+				},
+				HubEvents: []HubEvent{{At: entered, Kind: "started", Detail: "Hub restarted"}},
+			}
+			want := tc.want + " the Hub marked them unreachable within 30 sec from 11:39; all still unreachable — the Hub itself was not listening: 11:39 Hub restarted"
+			if got := firstReportLine(Render(in)); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestTheTimeSpanReadsWithOneSpace(t *testing.T) {
 	for _, c := range []struct{ d, want string }{
-		{"0s", "within the same second"},
-		{"45s", "within 45 sec"},
-		{"60s", "within 1 min"}, // ⚠ 剛好一分鐘不是「2 分鐘內」
-		{"90s", "within 2 min"},
-		{"120s", "within 2 min"}, // 無條件 +1 會在這裡講成 3 分鐘
+		{"0s", "at 11:39"},
+		{"999ms", "at 11:39"},
+		{"1s", "within 1 sec from 11:39"},
+		{"45s", "within 45 sec from 11:39"},
+		{"60s", "within 1 min from 11:39"},
+		{"90s", "within 2 min from 11:39"},
+		{"120s", "within 2 min from 11:39"},
 	} {
 		d, err := time.ParseDuration(c.d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := withinPhrase(d); got != c.want {
-			t.Errorf("withinPhrase(%s) = %q，要 %q", c.d, got, c.want)
+		if got := detectionPhrase(d, "11:39"); got != c.want {
+			t.Errorf("detectionPhrase(%s) = %q, want %q", c.d, got, c.want)
 		}
 	}
 }
@@ -353,7 +442,7 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 		t.Errorf("同秒失聯沒有按名字排出穩定順序\n%s", got)
 	}
 	// 每一行都要有時刻 —— 沒有的話兩行長得一樣，讀的人會以為早報在重複。
-	for _, want := range []string{"(from 00:46", "(from 08:15"} {
+	for _, want := range []string{"within 30 sec from 00:46", "within 1 min from 08:15"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("少了 %q 那一次\n%s", want, got)
 		}

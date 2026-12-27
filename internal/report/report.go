@@ -278,27 +278,15 @@ func labelOf(s state.State) string {
 	return string(s)
 }
 
-// withinPhrase says how close together a group of devices went quiet.
-//
-// ⚠ Zero reads as "the same second", not "0 min": "within 0 min" reads like a
-// number the program forgot to fill in, and it is the most convincing case
-// there is (truly at the same time).
-func withinPhrase(d time.Duration) string {
+// detectionPhrase describes how far apart the Hub recorded the transitions.
+func detectionPhrase(span time.Duration, at string) string {
 	switch {
-	case d < time.Second:
-		return "within the same second"
-	case d < time.Minute:
-		return fmt.Sprintf("within %d sec", int(d.Seconds()))
+	case span < time.Second:
+		return "at " + at
+	case span < time.Minute:
+		return fmt.Sprintf("within %d sec from %s", span/time.Second, at)
 	default:
-		// ⚠ 有餘數才進位，不是無條件 +1。
-		// 無條件 +1 會把「剛好 60 秒」講成「2 分鐘內」——那句話沒有錯，
-		// 但它比事實鬆，而這一行的全部價值就在於「這幾台幾乎是同時的」。
-		// 把證據講得比實際弱，等於自己削弱自己的論點。
-		mins := d / time.Minute
-		if d%time.Minute != 0 {
-			mins++
-		}
-		return fmt.Sprintf("within %d min", mins)
+		return fmt.Sprintf("within %d min from %s", (span+time.Minute-1)/time.Minute, at)
 	}
 }
 
@@ -341,11 +329,28 @@ const SimultaneityWindow = 5 * time.Minute
 
 // blink 是一次「觀測者眨眼」：一群機器在同一個窗口裡一起進入失聯。
 type blink struct {
-	latestCheckin time.Time
-	at            time.Time
-	names         []string
-	ids           []string
-	span          time.Duration
+	earliestCheckin, latestCheckin time.Time
+	at                             time.Time
+	span                           time.Duration
+	names, ids                     []string
+	missingCheckin                 []string
+}
+
+func (b blink) checkinPhrase(now time.Time) string {
+	names := strings.Join(b.names, ", ")
+	if b.earliestCheckin.IsZero() {
+		return names + ":"
+	}
+	first := clockPhrase(b.earliestCheckin, now)
+	last := clockPhrase(b.latestCheckin, now)
+	when := "at " + first
+	if first != last {
+		when = "between " + first + " and " + last
+	}
+	if len(b.missingCheckin) > 0 {
+		when += "; no earlier check-in on record for " + strings.Join(b.missingCheckin, ", ")
+	}
+	return names + " last checked in " + when + ";"
 }
 
 // 一次失聯事件：哪一台、什麼時候進去的。
@@ -430,12 +435,21 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 			used[j] = true
 		}
 		b := blink{at: grp[0].EnteredAt, span: grp[len(grp)-1].EnteredAt.Sub(grp[0].EnteredAt)}
+		// Sort once after measuring the detection span so every list follows name order.
+		sort.Slice(grp, func(i, j int) bool { return grp[i].name < grp[j].name })
 		for _, o := range grp {
+			b.names = append(b.names, o.name)
+			b.ids = append(b.ids, o.id)
+			if o.LastCheckin.IsZero() {
+				b.missingCheckin = append(b.missingCheckin, o.name)
+				continue
+			}
+			if b.earliestCheckin.IsZero() || o.LastCheckin.Before(b.earliestCheckin) {
+				b.earliestCheckin = o.LastCheckin
+			}
 			if o.LastCheckin.After(b.latestCheckin) {
 				b.latestCheckin = o.LastCheckin
 			}
-			b.names = append(b.names, o.name)
-			b.ids = append(b.ids, o.id)
 		}
 		out = append(out, b)
 	}
@@ -631,38 +645,23 @@ func collect(in Input) []line {
 	}
 	blinked := map[string]bool{}
 	for bi, b := range hubProbablyBlinked(in.Machines, rosterSize) {
-		var stillDown []string
+		var back, stillDown []string
 		for i, id := range b.ids {
 			blinked[id] = true
 			if nowUnreachable[id] {
 				stillDown = append(stillDown, b.names[i])
+			} else {
+				back = append(back, b.names[i])
 			}
 		}
-		sort.Strings(b.names)
-		sort.Strings(stillDown)
-		// ⚠⚠ 這一段的第一版寫死了「一起失聯又恢復」。
-		//
-		// 那句話對「已經回來了」的情況是對的，對「現在還是黑的」就是**謊話**
-		// —— 而且是最糟的那一種：它告訴讀的人事情過去了，而機隊正在黑著。
-		// 實測那一版的輸出是：
-		//
-		//	0/4 報到
-		//	samplehub1、sampleagent2、sampleagent4 在 2 分鐘內一起失聯又恢復 —— …
-		//
-		// 整則早報只有兩行，第一行說沒有半台在報到，第二行說已經恢復了。
-		// 一個只在「事情已經結束」時才成立的措辭，被用在了一個
-		// 「事情正在發生」也會走到的路徑上。
-		what := "went quiet together and came back"
+		status := "all came back"
 		switch {
-		case len(stillDown) == len(b.ids):
-			what = "went quiet together and are still unreachable"
+		case len(back) == 0:
+			status = "all still unreachable"
 		case len(stillDown) > 0:
-			what = fmt.Sprintf("went quiet together; %s still unreachable",
-				strings.Join(stillDown, ", "))
+			status = fmt.Sprintf("%s came back; %s still unreachable",
+				strings.Join(back, ", "), strings.Join(stillDown, ", "))
 		}
-		// ⚠ 時刻要印出來。一天可以眨兩次眼（實機當天就是 00:46 跟 08:16），
-		// 沒有時刻的話兩行長得一模一樣，讀的人會以為早報自己在重複。
-		at := clockPhrase(b.at, in.Now)
 		// tiebreak 的 \x00 前綴讓這幾行排在同 rank 的最前面 —— 排在「新的
 		// 死亡」之前。理由不是它比較嚴重，是它比較**根本**：如果 Hub 那幾分鐘
 		// 沒在聽，這則早報後面每一行都是它沒在聽的時候記下來的，先讀到這句話
@@ -670,8 +669,8 @@ func collect(in Input) []line {
 		out = append(out, line{
 			rank: 1, tiebreak: fmt.Sprintf("\x00blink%02d", bi),
 			text: fmt.Sprintf(
-				"%s %s (from %s) %s — %s",
-				strings.Join(b.names, ", "), withinPhrase(b.span), at, what,
+				"%s the Hub marked them unreachable %s; %s — %s",
+				b.checkinPhrase(in.Now), detectionPhrase(b.span, clockPhrase(b.at, in.Now)), status,
 				blinkCause(b, in.HubEvents, in.Now)),
 		})
 	}
