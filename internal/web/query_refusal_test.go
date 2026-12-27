@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -231,5 +232,53 @@ func queryReaders(t *testing.T) func(string) map[string]bool {
 		}
 		visit(name)
 		return keys
+	}
+}
+
+// A link names a refused key only when one removal can fix it, and the trials
+// stop at maxRefusalTrialKeys: past it, no key is named and the validator is
+// never run, however many keys the link carries.
+func TestRefusedQueryKeysBoundsTrials(t *testing.T) {
+	link := func(n int) *http.Request {
+		q := url.Values{}
+		for i := 0; i < n; i++ {
+			q.Set(fmt.Sprintf("k%04d", i), "1")
+		}
+		return httptest.NewRequest("GET", "/machines?"+q.Encode(), nil)
+	}
+	for _, c := range []struct {
+		keys, calls int
+		want        []string
+	}{
+		{maxRefusalTrialKeys, maxRefusalTrialKeys, []string{"k0000"}},
+		{maxRefusalTrialKeys + 1, 0, nil},
+		{5000, 0, nil},
+	} {
+		calls := 0
+		got := refusedQueryKeys(link(c.keys), func(trial *http.Request) bool {
+			calls++
+			return !trial.URL.Query().Has("k0000")
+		})
+		if calls != c.calls || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%d keys: validator ran %d times and named %q, want %d and %q", c.keys, calls, got, c.calls, c.want)
+		}
+	}
+}
+
+// A refused link with thousands of keys gets the page's general refusal.
+func TestQueryRefusalWithManyKeysKeepsGeneralSentence(t *testing.T) {
+	s, _ := newServer(t)
+	q := url.Values{}
+	for i := 0; i < 2000; i++ {
+		q.Set(fmt.Sprintf("k%04d", i), "1")
+	}
+	for path, want := range map[string]string{
+		"/machines":        "The device list filters are invalid.",
+		"/reports/changes": "The changes filters are invalid.",
+	} {
+		rec := adminGetInLanguage(t, s, path+"?"+q.Encode(), "en")
+		if rec.Code != 400 || !queryPageMatches(rec, path, want) {
+			t.Errorf("%s with 2000 keys = %d, want the console refusal %q", path, rec.Code, want)
+		}
 	}
 }

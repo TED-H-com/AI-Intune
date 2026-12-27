@@ -11,6 +11,11 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
+// maxRefusalTrialKeys bounds the trials of refusedQueryKeys. Each page that
+// uses it accepts at most ten distinct keys and refuses unknown ones, so in a
+// link with more keys than this no single removal can make the link valid.
+const maxRefusalTrialKeys = 16
+
 // refusedQueryKeys lists the query keys whose removal alone makes valid accept
 // the link. A refusal names a filter only when that filter is the cause: a key
 // that merely appears in a refused link is not evidence against it.
@@ -19,7 +24,7 @@ func refusedQueryKeys(r *http.Request, valid func(*http.Request) bool) []string 
 		return nil
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
+	if err != nil || len(query) > maxRefusalTrialKeys {
 		return nil
 	}
 	var keys []string
