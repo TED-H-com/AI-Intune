@@ -30,12 +30,16 @@ The release workflow reads that section as the release notes, so keep the headin
 - Device names are limited to 256 bytes when a ticket is created, a join is approved or a device is renamed (`BAD_DISPLAY_NAME`). Longer names stored earlier can be renamed by device ID.
 - Linux join exits 0 when joined or already joined, 1 on a failure, 2 for usage errors or a refused Hub address, 3 when rejected, 4 when the code expired, 5 when the Hub did not answer before the code expired, and 130 or 143 when interrupted. A first Windows installation that is enrolled but has no confirmed first report exits 24 and stays installed.
 - `clawctl-hub` device commands accept an exact device name or an ID, and list the matching IDs when a name is shared.
-- Disk changes answer `DISK_WRITES_DISABLED` (HTTP 412) while disk writes are off. The disk pages then hide those changes, say how to turn writes on and keep rollback available.
+- Disk changes answer `DISK_WRITES_DISABLED` (HTTP 412) while disk writes are off. The disk pages then say "Disk changes are off on this Hub.", hide those changes and keep rollback available.
 - Audit and device history show action and source names in the console language, name findings as Attention does and show the device's current name.
 - Job details show the outcome first and keep protocol details in one receipt.
 - **Devices → Join a device** replaces **Waiting to join** in the navigation. An empty dashboard, Attention and device list lead to **Join a device**. Without Tailscale the console reads "Tailnet discovery: off" and the registry link offers only enrollment.
 - The join page, Attention and `clawctl-hub joins` count the same requests: those an administrator can approve now or as soon as the installer asks again. With none, the join page and CLI read "No device is waiting for approval." A request whose installer stopped asking says when it stopped and offers only **Reject**.
 - After **Reject**, the join page names the rejected code and host. The approval form stacks on a phone like the enrollment forms.
+- A device with a disk finding links to safe cleanup only when the operator can start one there. Otherwise the device page links to **Disk usage** and names the mount, the device and how much space is free.
+- The device page and the Disk page round disk use the same way.
+- The dashboard marks a version behind the newest as "1.2.3 · behind 1.2.4" and names up to three drifting tools with the devices behind, with a link to **Software inventory**. The registry column reads "Last workload run", or "None reported".
+- Disk pages show times in the console format, give the count of ignored undeclared mounts as a sentence and say how to proceed when the canary comparison has not finished.
 
 ### Fixed
 
