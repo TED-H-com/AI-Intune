@@ -47,7 +47,7 @@ func TestErrorReportPages(t *testing.T) {
 		body := html.UnescapeString(getInLanguage(t, s, "/reports/errors?since=7d&component=agent&machine="+machine, lang))
 		want := []string{"Most frequent", "By device and component", "Not stored", "Error records in 24 h: 240"}
 		if lang == "zh-TW" {
-			want = []string{"最常發生", "依機器與元件", "未儲存", "24 小時內的錯誤記錄：240"}
+			want = []string{"最常發生", "依裝置與元件", "未儲存", "24 小時內的錯誤記錄：240"}
 		}
 		for _, text := range append(want[:3:3], "sample-host-1", "sample.failure", "first", "1200", "x/%?#測試�", `href="/machines/`+machine+`"`) {
 			if !strings.Contains(body, text) {

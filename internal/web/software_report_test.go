@@ -180,7 +180,7 @@ func TestDashboardToolVersionFootnote(t *testing.T) {
 		}{
 			{"en", "Not installed", "Never reported", []string{"No tool versions reported yet.", "Tool versions match.", `<p class="small footnote">claude: device-1 behind 1.2.4.</p>`},
 				`<span class="st amber">1.2.3 · behind 1.2.4</span>`, `<a href="/reports/software#drifted">Software inventory →</a>`, "Tools with version differences"},
-			{"zh-Hant", "沒有", "沒回報過", []string{"還沒有機器回報工具版本。", "工具版本一致。", `<p class="small footnote">claude：device-1 落後 1.2.4。</p>`},
+			{"zh-Hant", "沒有", "沒回報過", []string{"還沒有裝置回報工具版本。", "工具版本一致。", `<p class="small footnote">claude：device-1 落後 1.2.4。</p>`},
 				`<span class="st amber">1.2.3 · 落後 1.2.4</span>`, `<a href="/reports/software#drifted">軟體清查 →</a>`, "個工具有版本差異"},
 		} {
 			body := getInLanguage(t, s, "/", tc.lang)

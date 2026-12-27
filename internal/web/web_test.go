@@ -1656,7 +1656,7 @@ func TestAdvisoryFindingUsesSameSuffixOnDashboardAndMachinePage(t *testing.T) {
 		t.Errorf("單機頁的 advisory finding 沒有標示不影響狀態：%s", machineFindings)
 	}
 
-	dashboardFindings := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `<h2 id="findings"`, "<h2>機器註冊與名冊之外</h2>")
+	dashboardFindings := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `<h2 id="findings"`, "<h2>名冊之外的裝置</h2>")
 	if !strings.Contains(dashboardFindings, "（不影響狀態）") {
 		t.Errorf("總覽的 advisory finding 沒有標示不影響狀態：%s", dashboardFindings)
 	}
@@ -2608,7 +2608,7 @@ func TestEmptyDashboardLeadsToTheJoinCommand(t *testing.T) {
 			`<a href="/machines/enrollment">Enroll a device →</a>`, `<a href="/machines/enrollment">Enroll a device or review tailnet candidates →</a>`,
 			`<a class="button" href="/machines/join">Join a device</a>`},
 		{"zh-Hant", `<a class="button" href="/machines/join">加入裝置</a>`, `<a class="button" href="/machines/enrollment">註冊裝置</a>`,
-			`<a href="/machines/enrollment">註冊新裝置 →</a>`, `<a href="/machines/enrollment">註冊新機器或查看 Tailnet 候選 →</a>`,
+			`<a href="/machines/enrollment">註冊新裝置 →</a>`, `<a href="/machines/enrollment">註冊新裝置或查看 Tailnet 候選 →</a>`,
 			`<a class="button" href="/machines/join">加入裝置</a>`},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
@@ -2764,7 +2764,7 @@ func TestNoTailscaleIsShownAsUnknownNotAsClean(t *testing.T) {
 		t.Errorf("沒說「問不到」：\n%s", firstLines(txt, 40))
 	}
 	if strings.Contains(txt, "名冊裡都有") {
-		t.Error("問不到卻說「Tailscale 上看得到的機器，名冊裡都有」—— 這是憑空生出來的結論")
+		t.Error("問不到卻說「Tailscale 上看得到的裝置，名冊裡都有」—— 這是憑空生出來的結論")
 	}
 }
 
@@ -3846,7 +3846,7 @@ func TestAnUnreadableTailnetListIsNotShownAsACleanFleet(t *testing.T) {
 		Self:      tailnet.Peer{Hostname: "samplehub1", IP: "100.64.0.1", Online: true},
 	})
 
-	const cleanFleet = "Tailscale 上看得到的機器，名冊裡都有。"
+	const cleanFleet = "Tailscale 上看得到的裝置，名冊裡都有。"
 	if body := getInLanguage(t, s, "/", "zh-Hant"); !strings.Contains(body, cleanFleet) {
 		t.Fatal("基底就不是好消息，這支測試證明不了任何事")
 	}
