@@ -121,7 +121,13 @@ func previewMachineIdentity(tx dbTx, machineID, keep string, now time.Time) (Ope
 	p.MachineID, p.KeptHint, p.PreviewedAt = machineID, keep, now
 	p.ConflictEnds, p.OtherReportRestoresConflict = true, true
 	// Without a check-in the device stays Never reported after acceptance.
-	p.UnreachableAfter = checkin.Valid && !state.IsReportingAt(state.Facts{EverCheckedIn: true, LastCheckinReceived: parseTimeNull(checkin)}, now)
+	if checkin.Valid {
+		reporting, err := checkinReportingAt(tx, machineID, parseTimeNull(checkin), now)
+		if err != nil {
+			return p, err
+		}
+		p.UnreachableAfter = !reporting
+	}
 	// Sort the other identities independently of the display order. A kept
 	// report can move to the top without invalidating a reviewed choice.
 	type otherHint struct {
@@ -288,4 +294,26 @@ func identityAcceptanceDetail(p OperatorMachineIdentityPreviewResult) string {
 		b.WriteString(")")
 	}
 	return b.String()
+}
+
+// checkinReportingAt says whether a check-in received at last is still current
+// at now, by the deadline the device's verdict uses: the intervals the Hub
+// holds it to and the Hub's latest stop.
+func checkinReportingAt(tx dbTx, machineID string, last, now time.Time) (bool, error) {
+	var digest sql.NullString
+	if err := tx.QueryRow(`SELECT settings_digest FROM machine_checkins
+ WHERE machine_id=? AND received_at<=? ORDER BY received_at DESC, rowid DESC LIMIT 1`,
+		machineID, fmtTime(now)).Scan(&digest); err != nil {
+		return false, fmt.Errorf("store: latest check-in settings: %w", err)
+	}
+	intervals, err := effectiveMachineIntervals(tx, machineID, digest.String)
+	if err != nil {
+		return false, err
+	}
+	downFrom, since, err := hubStopWindow(tx, now)
+	if err != nil {
+		return false, err
+	}
+	return state.IsReportingAt(state.Facts{EverCheckedIn: true, LastCheckinReceived: last,
+		CheckinInterval: intervals.checkin, HubDownFrom: downFrom, HubListeningSince: since}, now), nil
 }
