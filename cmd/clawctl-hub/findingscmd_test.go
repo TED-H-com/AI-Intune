@@ -204,6 +204,13 @@ func TestFindingsCLIStale(t *testing.T) {
 			t.Error("missing replacement details")
 		}
 	}
+	ack := decision()
+	reopen := run("reopen", "--item", "1", "--reason", "verify", "--preview", "--hub-url", base)
+	for _, output := range []string{reopen, run(findingConfirmArgs(t, reopen)...)} {
+		if !strings.Contains(output, "    ends: acknowledged until "+ack.Until.Format(time.RFC3339)+" by "+ack.ActorName+": new plan") || strings.Contains(output, "replaces:") {
+			t.Errorf("reopen details: %q", output)
+		}
+	}
 }
 
 func TestFindingsCLIRetired(t *testing.T) {
@@ -251,6 +258,38 @@ func TestFindingsCLIFilters(t *testing.T) {
 	args = []string{"list", "--cursor", "bad", "--hub-url", base}
 	if err := runFindingsCommandWithDeps(t.Context(), args, io.Discard, io.Discard, deps); err == nil || err.Error() != "Run the command again without --cursor, or with the --cursor value printed by the previous page." {
 		t.Errorf("cursor: %v", err)
+	}
+}
+
+func TestFindingsCLIMissingArguments(t *testing.T) {
+	const (
+		mode   = "Choose --preview or --confirm."
+		item   = "Set --item to 1 to 200 comma-separated item IDs from findings list."
+		reason = "Set --reason to 1 to 200 characters."
+	)
+	for _, verb := range []string{"acknowledge", "defer", "reopen"} {
+		for _, tc := range []struct {
+			name string
+			args []string
+			want string
+		}{
+			{"neither", nil, mode},
+			{"both", []string{"--preview", "--confirm"}, mode},
+			{"missing item and reason", []string{"--preview"}, item},
+			{"empty item", []string{"--preview", "--item", "", "--reason", "review"}, item},
+			{"blank item", []string{"--confirm", "--item", "  ", "--reason", "review"}, item},
+			{"empty reason", []string{"--preview", "--item", "5", "--reason", ""}, reason},
+			{"blank reason", []string{"--confirm", "--item", "5", "--reason", "  "}, reason},
+		} {
+			t.Run(verb+"/"+tc.name, func(t *testing.T) {
+				var out bytes.Buffer
+				args := append([]string{verb}, tc.args...)
+				err := runFindingsCommandWithDeps(t.Context(), args, &out, &out, machineCommandDeps{})
+				if err == nil || err.Error() != tc.want || out.Len() != 0 {
+					t.Fatalf("got %v and output %q, want only %q", err, out.String(), tc.want)
+				}
+			})
+		}
 	}
 }
 

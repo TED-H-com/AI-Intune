@@ -4274,6 +4274,7 @@
         "type": "object"
       },
       "FindingTarget": {
+        "description": "In a preview, current_decision and active_until show the active decision and deadline now. In an applied receipt they show the state after the request. Reopening omits both fields. Only an applied receipt includes replaced_decision, and only if the request ended an active decision.",
         "properties": {
           "active_until": {
             "format": "date-time",
@@ -4310,6 +4311,16 @@
           },
           "machine_id": {
             "type": "string"
+          },
+          "replaced_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "severity": {
             "type": "integer"

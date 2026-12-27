@@ -284,7 +284,7 @@ The machine filter matches an exact ID or every registration with that exact nam
    ```
 
    Use `defer` for a longer delay. Durations start at one hour. A future RFC 3339 deadline can be closer than an hour. To resume reminders early, run `clawctl-hub findings reopen --item 1 --reason 'Check again' --preview`.
-2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. A replay shows when the decision was already recorded.
+2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. A replay shows when the decision was already recorded. Both the preview and the receipt label the previous decision with `replaces:` for acknowledgement or deferral and `ends:` for reopening.
 3. Run `clawctl-hub findings list --status quiet` to check an acknowledgement or deferral. After reopening, check `--status needs-action`. If a selected item or decision changed, the command exits with an error and shows the current state of each selection. Review the list and preview only the eligible items.
 
    ```text
@@ -295,6 +295,8 @@ The machine filter matches an exact ID or every registration with that exact nam
    ```
 
 For scripts, `--preview --json` prints a receipt with `preview_digest`, `idempotency_key` and, for acknowledge or defer, `until`. Pass those values to the corresponding flags with the same items, action and reason.
+
+In API and CLI JSON previews, each item’s `current_decision` and `active_until` show the decision and deadline in effect now. In applied receipts they show the state after the request. Both fields are absent when no decision is active, including after reopening. Only an applied receipt includes `replaced_decision`, and only when the request ended an active decision.
 
 The operator API lists items at `GET /v1/operator/findings`. Both the API and CLI JSON return `counts` for the selected machine and code across all statuses and pages, plus `fleet_counts` for the whole fleet. Both include `confirming`. When it is positive, `confirming_at` gives the earliest five-minute deadline. POST `item_ids`, `decision` (`acknowledged` or `deferred`), `reason` and either `for_seconds` or `until` to `/v1/operator/findings/decision-preview`. Durations start at the Hub clock and range from one hour to seven days for acknowledgement or 30 days for deferral. A future RFC 3339 deadline can be closer than an hour. The Hub truncates fractions to seconds. POST the same targets, decision and reason with the returned `until` and `preview_digest` to `/v1/operator/findings/decisions`. Omit `for_seconds` on apply. For reopening, POST IDs and reason to `/v1/operator/findings/reopen-preview`, then add the digest for `/v1/operator/findings/reopens`. Use an `Idempotency-Key` on each apply and reuse it for retries of the same request.
 

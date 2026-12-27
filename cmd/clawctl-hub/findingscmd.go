@@ -91,8 +91,14 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 			return errors.New("set --status to needs-action, quiet or resolved")
 		}
 	} else {
-		if preview == confirm || ids == "" || r.Reason == "" {
-			return errors.New("supply --item, --reason and either --preview or --confirm")
+		if preview == confirm {
+			return errors.New("Choose --preview or --confirm.")
+		}
+		if strings.TrimSpace(ids) == "" {
+			return fmt.Errorf("Set --item to 1 to %d comma-separated item IDs from findings list.", store.AttentionLimit)
+		}
+		if strings.TrimSpace(r.Reason) == "" {
+			return errors.New("Set --reason to 1 to 200 characters.")
 		}
 		if preview && (r.PreviewDigest != "" || key != "") {
 			return errors.New("Use --preview-digest and --idempotency-key with --confirm only.")
@@ -196,8 +202,16 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 		if _, err := fmt.Fprintf(out, "%d  %s  %s\n", item.ItemID, devices.label(item.DisplayName, item.MachineID), findingText(web.FindingNameEnglish(web.FindingTargetItem(item)))); err != nil {
 			return err
 		}
-		if d := item.CurrentDecision; d != nil {
-			if _, err := fmt.Fprintf(out, "    replaces: %s until %s by %s: %s\n", d.Decision, d.Until.UTC().Format(time.RFC3339), findingText(d.ActorName), findingText(d.Reason)); err != nil {
+		d := item.CurrentDecision
+		if confirm {
+			d = item.ReplacedDecision
+		}
+		if d != nil {
+			action := "replaces"
+			if r.Reopen {
+				action = "ends"
+			}
+			if _, err := fmt.Fprintf(out, "    %s: %s until %s by %s: %s\n", action, d.Decision, d.Until.UTC().Format(time.RFC3339), findingText(d.ActorName), findingText(d.Reason)); err != nil {
 				return err
 			}
 		}

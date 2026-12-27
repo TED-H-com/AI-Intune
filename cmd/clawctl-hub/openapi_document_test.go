@@ -937,6 +937,8 @@ func (s *openAPISchemas) object(t reflect.Type, mode openAPISchemaMode) map[stri
 	}
 	schema := map[string]any{"type": "object", "properties": props}
 	switch t {
+	case reflect.TypeFor[store.FindingTarget]():
+		schema["description"] = "In a preview, current_decision and active_until show the active decision and deadline now. In an applied receipt they show the state after the request. Reopening omits both fields. Only an applied receipt includes replaced_decision, and only if the request ended an active decision."
 	case reflect.TypeFor[operator.FindingStateError]():
 		props["items"] = withoutOpenAPINull(props["items"].(map[string]any))
 	case reflect.TypeFor[operator.FindingState]():

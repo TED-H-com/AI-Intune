@@ -153,6 +153,66 @@ func TestFindingsAPI(t *testing.T) {
 	checkExpiry()
 }
 
+func TestFindingsAPIReceipt(t *testing.T) {
+	f := findingsHub(t)
+	post := func(route, key string, req store.FindingRequest) (string, map[string]json.RawMessage) {
+		t.Helper()
+		raw, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+route, key, string(raw))
+		var body struct {
+			Digest string                       `json:"preview_digest"`
+			Items  []map[string]json.RawMessage `json:"items"`
+		}
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &body) != nil || len(body.Items) != 1 || string(body.Items[0]["item_id"]) != "2" {
+			t.Fatalf("%s: status %d, items %v", route, rec.Code, body.Items)
+		}
+		return body.Digest, body.Items[0]
+	}
+	now := f.store.Now().UTC().Truncate(time.Second)
+	deferUntil, ackUntil := now.Add(3*time.Hour), now.Add(time.Hour)
+	var previous, lastID, activeUntil string
+	for _, req := range []store.FindingRequest{
+		{ItemIDs: []int64{2}, Decision: "deferred", Reason: "wait", Until: &deferUntil},
+		{ItemIDs: []int64{2}, Decision: "acknowledged", Reason: "review", Until: &ackUntil},
+		{ItemIDs: []int64{2}, Reopen: true, Reason: "resume"},
+	} {
+		route := "decision"
+		if req.Reopen {
+			route = "reopen"
+		}
+		digest, preview := post(route+"-preview", "", req)
+		if preview["replaced_decision"] != nil || string(preview["current_decision"]) != previous ||
+			string(preview["active_until"]) != activeUntil || string(preview["last_decision_id"]) != lastID {
+			t.Errorf("%s preview: %s", req.Reason, preview)
+		}
+		req.PreviewDigest = digest
+		_, item := post(route+"s", req.Reason, req)
+		if string(item["replaced_decision"]) != previous {
+			t.Errorf("%s replaced_decision: got %s, want %s", req.Reason, item["replaced_decision"], previous)
+		}
+		if req.Reopen {
+			if item["current_decision"] != nil || item["active_until"] != nil || string(item["last_decision_id"]) != lastID {
+				t.Errorf("reopened: %s", item)
+			}
+			continue
+		}
+		var d store.FindingDecision
+		if err := json.Unmarshal(item["current_decision"], &d); err != nil || d.Decision != req.Decision ||
+			d.DecisionID <= 0 || !d.Until.Equal(*req.Until) || d.Reason != req.Reason || d.Actor != "tailscale-user:42" || d.ActorName != d.Actor {
+			t.Fatalf("%s current_decision: %+v %v", req.Reason, d, err)
+		}
+		id := strconv.FormatInt(d.DecisionID, 10)
+		activeUntil = strconv.Quote(req.Until.Format(time.RFC3339))
+		if id == lastID || string(item["last_decision_id"]) != id || string(item["active_until"]) != activeUntil {
+			t.Errorf("%s applied: %s", req.Reason, item)
+		}
+		previous, lastID = string(item["current_decision"]), id
+	}
+}
+
 func TestFindingsAPIFilters(t *testing.T) {
 	f := findingsHub(t)
 	for _, tc := range []struct {

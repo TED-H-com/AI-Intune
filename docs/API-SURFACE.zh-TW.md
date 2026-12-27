@@ -1269,7 +1269,7 @@ Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 
 
 已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
 
-決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
+決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽中的 `current_decision` 和 `active_until` 顯示目前生效的決定和期限。套用結果中的這兩個欄位顯示請求完成後的決定和期限。若沒有生效中的決定（例如重新開啟後），則省略這兩個欄位。只有在請求結束了原本生效的決定時，套用結果才會在 `replaced_decision` 顯示該決定。
 
 以 `POST /v1/operator/findings/decision-preview` 預覽期限。時長至少一小時，也可指定未來的 RFC 3339 時間。確認收到最長七天，延後處理最長 30 天。以 `POST /v1/operator/findings/decisions` 套用預覽傳回的 `until` 和 `preview_digest`。重新開啟時，以 `POST /v1/operator/findings/reopen-preview` 預覽，再以 `POST /v1/operator/findings/reopens` 套用，省略期限。重送同一筆套用請求時，請沿用原本的 `Idempotency-Key`。
 

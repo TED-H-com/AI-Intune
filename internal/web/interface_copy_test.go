@@ -57,6 +57,7 @@ var forbiddenInterfaceCopy = []string{
 	"filter or cursor",
 	"filters or page cursor",
 	"findings filter and a cursor",
+	"supply --item, --reason and either --preview or --confirm",
 	"invalid JSON: ",
 	"could not read JSON: ",
 	"invalid JSON field: ",

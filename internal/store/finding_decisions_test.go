@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -326,8 +327,82 @@ func TestFindingActorRequired(t *testing.T) {
 	}
 }
 
+func TestFindingAppliedReceipt(t *testing.T) {
+	s, _, ack := decisionFixture(t)
+	audit := AuditEntry{AuthSubject: "operator"}
+	until := s.Now().Add(2 * time.Hour)
+	requests := []FindingRequest{
+		{ItemIDs: ack.ItemIDs, Decision: "deferred", Reason: "waiting", Until: &until},
+		ack,
+		{ItemIDs: ack.ItemIDs, Reopen: true, Reason: "verify"},
+	}
+	var previous *FindingDecision
+	var lastID int64
+	var receipts []string
+	for i, r := range requests {
+		p, err := s.PreviewFindings(r)
+		if err != nil || len(p.Items) != 1 {
+			t.Fatalf("%s preview: %+v %v", r.Reason, p, err)
+		}
+		raw, err := json.Marshal(p)
+		if err != nil || strings.Contains(string(raw), "replaced_decision") || !reflect.DeepEqual(p.Items[0].CurrentDecision, previous) {
+			t.Fatalf("%s preview: %s %v", r.Reason, raw, err)
+		}
+		r.PreviewDigest = p.PreviewDigest
+		requests[i] = r
+		out, err := s.ApplyFindings(r, r.Reason, audit)
+		if err != nil || len(out.Items) != 1 || out.Replayed || out.PreviewDigest != p.PreviewDigest {
+			t.Fatalf("%s apply: %+v %v", r.Reason, out, err)
+		}
+		var current *FindingDecision
+		if !r.Reopen {
+			var decision, deadline string
+			if err := s.db.QueryRow("SELECT decision_id,decision,until FROM finding_decisions WHERE ended_at IS NULL").Scan(&lastID, &decision, &deadline); err != nil {
+				t.Fatal(err)
+			}
+			if decision != r.Decision || deadline != fmtTime(*r.Until) {
+				t.Fatalf("%s row: %s until %s", r.Reason, decision, deadline)
+			}
+			current = &FindingDecision{
+				DecisionID: lastID, Decision: decision, Reason: r.Reason, Actor: audit.AuthSubject, ActorName: audit.AuthSubject,
+				DecidedAt: s.Now(), Until: *r.Until, SeverityAtDecision: p.Items[0].Severity,
+			}
+		}
+		item := out.Items[0]
+		if item.LastDecisionID != lastID || !reflect.DeepEqual(item.ActiveUntil, r.Until) ||
+			!reflect.DeepEqual(item.CurrentDecision, current) || !reflect.DeepEqual(item.ReplacedDecision, previous) {
+			t.Errorf("%s: last ID %d, active until %v, current %+v, replaced %+v", r.Reason, item.LastDecisionID, item.ActiveUntil, item.CurrentDecision, item.ReplacedDecision)
+		}
+		previous = current
+		raw, err = json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		receipts = append(receipts, string(raw))
+	}
+	// Retry all three after reopening, when neither decision is active.
+	for i, r := range requests {
+		replay, err := s.ApplyFindings(r, r.Reason, audit)
+		if err != nil || !replay.Replayed {
+			t.Fatalf("%s replay: %+v %v", r.Reason, replay, err)
+		}
+		replay.Replayed = false
+		raw, err := json.Marshal(replay)
+		if err != nil || string(raw) != receipts[i] {
+			t.Errorf("%s replay changed the receipt: %s %v", r.Reason, raw, err)
+		}
+	}
+}
+
 func TestFindingReplacementReceipt(t *testing.T) {
-	s, machine, r := decisionFixture(t)
+	s := newTestStore(t)
+	const machine = "sample-device"
+	at := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	findingExec(t, s, "INSERT INTO machine_registry(machine_id,display_name,created_at) VALUES(?,?,?)", machine, "Dune", fmtTime(at.Add(-time.Hour)))
+	findingTick(t, s, at)
+	findingTick(t, s, at.Add(5*time.Minute))
+	until := s.Now().Add(24 * time.Hour)
+	r := FindingRequest{ItemIDs: []int64{1}, Decision: "acknowledged", Reason: "review", Until: &until}
 	const actor = "local-user:sample-id"
 	findingExec(t, s, "INSERT INTO hub_accounts(account_id,username,password_hash,created_at) VALUES('sample-id','sample-operator','',?)", fmtTime(s.Now()))
 	preview := func() FindingReceipt {
@@ -376,7 +451,7 @@ func TestFindingReplacementReceipt(t *testing.T) {
 	}
 	initial := preview()
 	check(initial, "")
-	check(apply(initial, "first"), "")
+	check(apply(initial, "first"), "sample-operator")
 	p := preview()
 	check(p, "sample-operator")
 	findingExec(t, s, "UPDATE hub_accounts SET username='sample-renamed', disabled_at=?", fmtTime(s.Now()))

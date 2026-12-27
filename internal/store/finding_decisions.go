@@ -26,17 +26,18 @@ type FindingRequest struct {
 }
 
 type FindingTarget struct {
-	ItemID          int64            `json:"item_id"`
-	MachineID       string           `json:"machine_id"`
-	DisplayName     string           `json:"display_name"`
-	FindingKey      string           `json:"finding_key"`
-	Severity        int              `json:"severity"`
-	ChangedAt       time.Time        `json:"changed_at"`
-	LastDecisionID  int64            `json:"last_decision_id,omitempty"`
-	ActiveUntil     *time.Time       `json:"active_until,omitempty"`
-	CurrentDecision *FindingDecision `json:"current_decision,omitempty"`
-	auditSubject    string
-	endReason       string
+	ItemID           int64            `json:"item_id"`
+	MachineID        string           `json:"machine_id"`
+	DisplayName      string           `json:"display_name"`
+	FindingKey       string           `json:"finding_key"`
+	Severity         int              `json:"severity"`
+	ChangedAt        time.Time        `json:"changed_at"`
+	LastDecisionID   int64            `json:"last_decision_id,omitempty"`
+	ActiveUntil      *time.Time       `json:"active_until,omitempty"`
+	CurrentDecision  *FindingDecision `json:"current_decision,omitempty"`
+	ReplacedDecision *FindingDecision `json:"replaced_decision,omitempty"`
+	auditSubject     string
+	endReason        string
 }
 
 type FindingReceipt struct {
@@ -181,6 +182,7 @@ func findingPreview(q interface {
 	review.Items = slices.Clone(out.Items)
 	for i := range review.Items {
 		review.Items[i].CurrentDecision = nil
+		review.Items[i].ReplacedDecision = nil
 	}
 	raw, err := json.Marshal(struct {
 		Receipt FindingReceipt
@@ -279,7 +281,14 @@ func (s *Store) ApplyFindings(r FindingRequest, key string, audit AuditEntry) (F
 	out.AppliedAt = &now
 	audit.Action, audit.At, audit.Reason, audit.OK = out.Action, now, r.Reason, true
 	audit.IdempotencyKey, audit.RequestDigest = key, digest
-	for _, item := range out.Items {
+	var actorName string
+	if !r.Reopen {
+		if err := tx.QueryRow(`SELECT COALESCE(a.username,d.actor) FROM (SELECT ? AS actor) d`+findingActorJoin, audit.AuthSubject).Scan(&actorName); err != nil {
+			return empty, err
+		}
+	}
+	for i := range out.Items {
+		item := &out.Items[i]
 		if item.ActiveUntil != nil || item.endReason != "" {
 			end := item.endReason
 			if end == "" {
@@ -294,6 +303,7 @@ func (s *Store) ApplyFindings(r FindingRequest, key string, audit AuditEntry) (F
 		}
 		audit.MachineID, audit.Subject = item.MachineID, item.auditSubject
 		current := item.CurrentDecision
+		var next *FindingDecision
 		if r.Reopen {
 			audit.Detail = fmt.Sprintf("item=%d reopened=%s ended_until=%s", item.ItemID, current.Decision, fmtTime(current.Until))
 		} else {
@@ -301,11 +311,24 @@ func (s *Store) ApplyFindings(r FindingRequest, key string, audit AuditEntry) (F
 			if current != nil {
 				audit.Detail += fmt.Sprintf(" replaces=%s replaced_until=%s", current.Decision, fmtTime(current.Until))
 			}
-			if _, err := tx.Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
-    VALUES(?,?,?,?,?,?,?,?)`, item.MachineID, item.FindingKey, r.Decision, r.Reason, audit.AuthSubject, fmtTime(now), fmtTime(*r.Until), item.Severity); err != nil {
+			result, err := tx.Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
+    VALUES(?,?,?,?,?,?,?,?)`, item.MachineID, item.FindingKey, r.Decision, r.Reason, audit.AuthSubject, fmtTime(now), fmtTime(*r.Until), item.Severity)
+			if err != nil {
 				return empty, err
 			}
+			item.LastDecisionID, err = result.LastInsertId()
+			if err != nil {
+				return empty, err
+			}
+			next = &FindingDecision{
+				DecisionID: item.LastDecisionID, Decision: r.Decision, Reason: r.Reason,
+				Actor: audit.AuthSubject, ActorName: actorName, DecidedAt: now,
+				Until: *r.Until, SeverityAtDecision: item.Severity,
+			}
 		}
+		item.ReplacedDecision = current
+		item.CurrentDecision = next
+		item.ActiveUntil = r.Until
 		if err := s.recordAuditTx(tx, audit); err != nil {
 			return empty, err
 		}
