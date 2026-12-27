@@ -46,7 +46,7 @@
 
 {{if $p.Unknown}}
 <h2 id="unknown" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.unknown.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.unknown.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.profile"}}</th><th>{{$t.T "reports.profile.column.package"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.column.what"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -67,7 +67,7 @@
 
 {{if $p.Misattributed}}
 <h2 id="misattributed" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.misattributed.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.misattributed.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.profile"}}</th><th>{{$t.T "reports.profile.column.package"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.profile.column.seen_on"}}</th><th>{{$t.T "reports.profile.column.misattributed_on"}}</th><th>{{$t.T "reports.profile.column.package_state"}}</th></tr></thead>
 <tbody>
@@ -89,7 +89,7 @@
 
 {{if $p.Unassigned}}
 <h2 id="unassigned" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.unassigned.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.unassigned.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.profile"}}</th><th>{{$t.T "reports.profile.column.published_at"}}</th><th>{{$t.T "reports.profile.column.published_by"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -109,7 +109,7 @@
 
 <h2 id="states" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.states.heading"}}</h2>
 {{if $p.States}}
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.states.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.revision_state"}}</th><th>{{$t.T "reports.profile.column.revisions"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -130,7 +130,7 @@
 
 {{if $p.PackageStates}}
 <h2 id="package-states" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.package_states.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.package_states.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.package_state"}}</th><th>{{$t.T "reports.column.count"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -151,7 +151,7 @@
 {{range $r.Profiles}}
 <h2 id="profile-{{.ProfileID}}-{{.Revision}}" class="section-anchor" tabindex="-1">{{$t.T "reports.profile.name" .ProfileID .Revision}}</h2>
 <p class="small">{{$t.Text (profileRowHeadline .)}}{{with (profileState .State).NextStep}} {{$t.Text .}}{{end}}</p>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.name" .ProfileID .Revision}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.package"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.profile.column.package_state"}}</th><th>{{$t.T "reports.profile.column.intents"}}</th><th>{{$t.T "reports.profile.column.last_assigned"}}</th><th>{{$t.T "reports.profile.column.seen_on"}}</th></tr></thead>
 <tbody>
@@ -171,7 +171,7 @@
 </table>
 </div>
 {{if .Machines}}
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.profile.name" .ProfileID .Revision}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.profile.column.wearer"}}</th><th>{{$t.T "reports.profile.column.assigned_at"}}</th><th>{{$t.T "reports.profile.column.assigned_by"}}</th><th>{{$t.T "reports.profile.column.assignment"}}</th></tr></thead>
 <tbody>

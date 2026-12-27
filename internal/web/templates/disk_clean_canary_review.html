@@ -18,10 +18,12 @@
     <dt>{{$.Locale.T "diskclean.reason"}}</dt><dd>{{.Reason}}</dd>
   </dl>
   {{if .Blockers}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "diskclean.canary_review.heading"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "diskclean.column.machine"}}</th><th>{{$.Locale.T "diskclean.review.blocker"}}</th></tr></thead>
     <tbody>{{range .Blockers}}<tr><td>{{.Machine}}</td><td>{{$.Locale.Text .Text}}</td></tr>{{end}}</tbody>
   </table>
+  </div>
   <p><a class="button secondary" href="/tenant/disk-clean">{{$.Locale.T "diskclean.back"}}</a></p>
   {{else}}
   <form class="action-form" method="post" action="/tenant/disk-clean/canaries">

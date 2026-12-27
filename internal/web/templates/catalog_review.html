@@ -31,14 +31,14 @@
 
 {{with .CatalogDefaultReview}}
 <div class="page-heading"><div><h1>{{$t.T "apps.default_review.heading"}}</h1><p class="mono">{{.Preview.ProfileSet}}</p></div></div>
-<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_review.packages_caption"}}</caption>
+<div class="panel table-panel" role="region" aria-label="{{$t.T "apps.default_review.heading"}}" tabindex="0"><table><caption class="sr-only">{{$t.T "apps.default_review.packages_caption"}}</caption>
 <thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "apps.column.artifact"}}</th><th scope="col">{{$t.T "apps.column.store_state"}}</th></tr></thead>
 <tbody>{{range .Preview.Packages}}<tr><th scope="row"><span class="mono">{{.Manifest.ID}}@{{.Manifest.Version}}</span> <span class="dim">{{$t.T "apps.parenthetical" .Manifest.Title}}</span></th>
 <td class="small mono">{{.Manifest.Artifact.SHA256}}</td><td>{{if .AlreadyPublished}}{{$t.T "apps.review.published"}}{{else}}{{$t.T "apps.review.new_version"}}{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .Preview.MissingPackages}}<div class="panel"><h2>{{$t.T "apps.default_review.missing"}}</h2>
 <ul>{{range .Preview.MissingPackages}}<li class="mono">{{.}}</li>{{end}}</ul>
 <p><a href="/apps?view=fetch">{{$t.T "apps.default_review.fetch_link"}}</a>{{$t.T "apps.default_review.fetch_then"}}</p></div>{{end}}
-{{if .Preview.Profiles}}<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_review.profiles_caption"}}</caption>
+{{if .Preview.Profiles}}<div class="panel table-panel" role="region" aria-label="{{$t.T "apps.default_review.heading"}}" tabindex="0"><table><caption class="sr-only">{{$t.T "apps.default_review.profiles_caption"}}</caption>
 <thead><tr><th scope="col">{{$t.T "apps.column.profile"}}</th><th scope="col">{{$t.T "apps.column.os"}}</th><th scope="col">{{$t.T "apps.column.direct_packages"}}</th><th scope="col">{{$t.T "apps.column.status"}}</th></tr></thead>
 <tbody>{{range .Preview.Profiles}}<tr><th scope="row" class="mono">{{.Profile.ID}}@{{.Profile.Revision}}</th>
 <td>{{if eq .OS "darwin"}}{{$t.T "apps.os.darwin"}}{{else if eq .OS "windows"}}{{$t.T "apps.os.windows"}}{{else}}{{$t.T "apps.os.linux"}}{{end}}</td>
@@ -55,7 +55,7 @@
 {{with .CatalogDefaultResult}}
 <div class="page-heading"><div><h1>{{$t.T "apps.default_result.heading"}}</h1><p class="mono">{{.Result.ProfileSet}}</p></div>
   <div class="command-bar" aria-label="{{$t.T "apps.default_result.commands"}}"><a class="button" href="/apps?view=assignments">{{$t.T "apps.default_result.assign"}}</a></div></div>
-<div class="panel table-panel"><table><caption class="sr-only">{{$t.T "apps.default_result.caption"}}</caption>
+<div class="panel table-panel" role="region" aria-label="{{$t.T "apps.default_result.heading"}}" tabindex="0"><table><caption class="sr-only">{{$t.T "apps.default_result.caption"}}</caption>
 <thead><tr><th scope="col">{{$t.T "apps.column.profile"}}</th><th scope="col">{{$t.T "apps.column.direct_packages"}}</th><th scope="col">{{$t.T "apps.column.status"}}</th></tr></thead>
 <tbody>{{range .Result.Profiles}}<tr><th scope="row" class="mono">{{.Record.Profile.ID}}@{{.Record.Profile.Revision}}</th>
 <td class="small">{{range .Record.Profile.Packages}}<span class="mono">{{.PackageID}}@{{.Version}}</span><br>{{end}}</td>
@@ -69,9 +69,9 @@
   <div class="metric-card"><span class="metric-label">{{$t.T "apps.column.platform"}}</span><span class="metric-value metric-platform">{{.Preview.Target.OS}}/{{.Preview.Target.Arch}}</span></div>
   <div class="metric-card"><span class="metric-label">{{$t.T "apps.assignment_review.active_jobs"}}</span><span class="metric-value">{{.Preview.ActiveJobCount}}</span></div>
 </div>
-<div class="panel"><table><caption class="sr-only">{{$t.T "apps.assignment_review.caption"}}</caption>
+<div class="panel"><div class="table-scroll" role="region" aria-label="{{$t.T "apps.assignment_review.heading"}}" tabindex="0"><table><caption class="sr-only">{{$t.T "apps.assignment_review.caption"}}</caption>
 <thead><tr><th scope="col">{{$t.T "apps.column.package"}}</th><th scope="col">{{$t.T "apps.assignment_review.direct"}}</th><th scope="col">{{$t.T "apps.assignment_review.prerequisites"}}</th><th scope="col">{{$t.T "apps.column.revision"}}</th></tr></thead>
-<tbody>{{range .Preview.Packages}}<tr><th scope="row" class="mono">{{.PackageID}}@{{.PackageVersion}}</th><td>{{if .Direct}}{{$t.T "apps.yes"}}{{else}}{{$t.T "apps.no"}}{{end}}</td><td>{{range .PrerequisitePackages}}<span class="mono">{{.}}</span>{{else}}—{{end}}</td><td>{{.CurrentRevision}} → {{.PlannedRevision}}</td></tr>{{end}}</tbody></table>
+<tbody>{{range .Preview.Packages}}<tr><th scope="row" class="mono">{{.PackageID}}@{{.PackageVersion}}</th><td>{{if .Direct}}{{$t.T "apps.yes"}}{{else}}{{$t.T "apps.no"}}{{end}}</td><td>{{range .PrerequisitePackages}}<span class="mono">{{.}}</span>{{else}}—{{end}}</td><td>{{.CurrentRevision}} → {{.PlannedRevision}}</td></tr>{{end}}</tbody></table></div>
 {{if .Preview.Blockers}}<h2>{{$t.T "apps.assignment_review.blocked"}}</h2><ul>{{range .Preview.Blockers}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}</div>
 {{if .CanApply}}<div class="panel"><form method="post" action="/apps/profile-assignments">
   <input type="hidden" name="machine_id" value="{{.Preview.MachineID}}"><input type="hidden" name="profile_id" value="{{.Preview.ProfileID}}"><input type="hidden" name="profile_revision" value="{{.Preview.ProfileRevision}}">

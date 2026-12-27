@@ -14,6 +14,7 @@
 {{if .AgentBundles}}
 <h2 id="agent-bootstrap" class="section-anchor">{{$.Locale.T "enrollment.bundles.heading"}}</h2>
 <div class="panel">
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "enrollment.bundles.heading"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "enrollment.bundles.platform"}}</th><th>{{$.Locale.T "enrollment.bundles.architecture"}}</th><th>{{$.Locale.T "enrollment.bundles.version"}}</th><th>{{$.Locale.T "enrollment.bundles.size"}}</th><th>{{$.Locale.T "enrollment.bundles.sha256"}}</th><th>{{$.Locale.T "enrollment.bundles.download"}}</th></tr></thead>
     <tbody>{{range .AgentBundles}}
@@ -27,6 +28,7 @@
     </tr>
     {{end}}</tbody>
   </table>
+  </div>
 </div>
 {{end}}
 
@@ -94,6 +96,7 @@
 {{else}}
   {{if .Tailnet.Unenrolled}}
   <p>{{$.Locale.T "enrollment.tailnet.unenrolled" (len .Tailnet.Unenrolled)}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "enrollment.tailnet.heading"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "enrollment.tailnet.name"}}</th><th>{{$.Locale.T "enrollment.tailnet.address"}}</th><th>{{$.Locale.T "enrollment.tailnet.os"}}</th><th>{{$.Locale.T "enrollment.tailnet.now"}}</th><th>{{$.Locale.T "enrollment.tailnet.last_seen"}}</th></tr></thead>
     <tbody>{{range .Tailnet.Unenrolled}}
@@ -104,6 +107,7 @@
     </tr>
     {{end}}</tbody>
   </table>
+  </div>
   {{if and $.Access.CanAdmin (not $.EnrollmentRefusal)}}{{range .Tailnet.Unenrolled}}
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>{{$.Locale.T "enrollment.mode"}}</span>{{template "enrollment-mode-select" $}}</label>
@@ -129,6 +133,7 @@
   {{if .Tailnet.RetiredButOnline}}
   <h3>{{$.Locale.T "enrollment.tailnet.retired_online"}}</h3>
   <p><span class="st amber">{{$.Locale.T "enrollment.tailnet.sources_disagree"}}</span> {{$.Locale.T "enrollment.tailnet.retired_online_detail"}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "enrollment.tailnet.retired_online"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "enrollment.tailnet.device"}}</th><th>{{$.Locale.T "enrollment.tailnet.name"}}</th><th>{{$.Locale.T "enrollment.tailnet.address"}}</th><th>{{$.Locale.T "enrollment.tailnet.retired_at"}}</th></tr></thead>
     <tbody>{{range .Tailnet.RetiredButOnline}}
@@ -139,6 +144,7 @@
     </tr>
     {{end}}</tbody>
   </table>
+  </div>
   <p class="dim small">{{$.Locale.T "enrollment.tailnet.restore_hint"}}</p>
   {{end}}
 

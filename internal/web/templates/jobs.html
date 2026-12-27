@@ -37,7 +37,7 @@
     <h2 id="job-state-counts-title">{{.Locale.T "jobs.counts.heading"}}</h2>
     <p class="active-filter">{{.Locale.T "jobs.counts.evaluated" ($p.Result.EvaluatedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   </div>
-  <div class="panel table-panel">
+  <div class="panel table-panel" role="region" aria-label="{{.Locale.T "jobs.counts.heading"}}" tabindex="0">
     <table>
       <thead><tr>{{range $p.Result.StateCounts}}<th>{{$.Locale.Text (jobStateText .State)}}</th>{{end}}</tr></thead>
       <tbody><tr>{{range $p.Result.StateCounts}}<td>{{.Count}}</td>{{end}}</tr></tbody>
@@ -49,7 +49,7 @@
   <h2 id="job-ledger" class="section-anchor" tabindex="-1">{{.Locale.T "jobs.ledger.heading"}}</h2>
   <p class="active-filter">{{.Locale.T "jobs.ledger.matching" $p.Result.Total (len $p.Result.Items)}}</p>
 </div>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "jobs.ledger.heading"}}" tabindex="0">
 {{if $p.Result.Items}}
 <table>
 <thead><tr>

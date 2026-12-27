@@ -2,6 +2,7 @@
 {{$p := .VerifierAssignmentPreview}}
 <div class="page-heading"><div><h1>{{$.Locale.T "flows.verifier_assignment.heading"}}</h1><p>{{$.Locale.T "flows.verifier_assignment.summary" $p.VerifierName $p.MachineName}} <span class="mono">{{$p.JobID}}</span></p></div></div>
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "flows.verifier_assignment.heading"}}" tabindex="0">
 <table><tbody>
   <tr><th class="col-210">{{$.Locale.T "flows.verifier_assignment.verifier"}}</th><td>{{$.Locale.T "flows.verifier_assignment.verifier_value" $p.VerifierName $p.KindText}}</td></tr>
   <tr><th>{{$.Locale.T "flows.verifier_assignment.domain"}}</th><td>{{$p.FailureDomain}}</td></tr>
@@ -12,6 +13,7 @@
   <tr><th>{{$.Locale.T "flows.verifier_assignment.effect"}}</th><td>{{if $p.GrantsDeploymentGate}}{{$.Locale.T "flows.verifier_assignment.effect.gate"}}{{else}}{{$.Locale.T "flows.verifier_assignment.effect.no_gate"}}{{end}}</td></tr>
   <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{$p.Reason}}</td></tr>
 </tbody></table>
+</div>
 <form method="post" action="/jobs/{{$p.JobID}}/verifier-assignments" class="review-form">
   <input type="hidden" name="verifier_id" value="{{$p.VerifierID}}">
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">

@@ -63,7 +63,7 @@
 {{if and $v.Saved (not $v.Saved.Quiet)}}{{template "attention-receipt" .}}{{end}}
 {{with $v.Confirming}}<p>{{$.Locale.Text .}}</p>{{end}}
 {{if $v.Needs}}
-<div class="table-scroll" role="region" tabindex="0" aria-labelledby="needs">
+<div class="table-scroll" role="region" aria-label="{{.Locale.T "attention.needs"}}" tabindex="0">
 <table><thead><tr>
 <th class="col-min-110">{{.Locale.T "attention.severity"}}</th><th class="col-min-220">{{.Locale.T "attention.what"}}</th>
 <th class="col-min-110">{{.Locale.T "attention.first"}}</th><th class="col-min-110">{{.Locale.T "attention.changed"}}</th><th class="col-min-170">{{.Locale.T "attention.sync"}}</th>
@@ -81,7 +81,7 @@
 <section class="panel"><h2 id="quiet">{{.Locale.T "attention.quiet"}}</h2>
 {{if and $v.Saved $v.Saved.Quiet}}{{template "attention-receipt" .}}{{end}}
 {{if $v.Quiet}}
-<div class="table-scroll" role="region" tabindex="0" aria-labelledby="quiet"><table>
+<div class="table-scroll" role="region" aria-label="{{.Locale.T "attention.quiet"}}" tabindex="0"><table>
 <thead><tr><th class="col-min-160">{{.Locale.T "attention.device"}}</th><th class="col-min-170">{{.Locale.T "attention.what"}}</th><th class="col-min-230">{{.Locale.T "attention.decision"}}</th><th class="col-min-170">{{.Locale.T "attention.reason"}}</th><th class="col-min-170">{{.Locale.T "attention.sync"}}</th></tr></thead><tbody>
 {{range $v.Quiet}}<tr data-item="{{.ItemID}}"><td>
 {{if $v.Write}}<input form="choose-quiet" type="checkbox" name="item_ids" value="{{.ItemID}}"{{if .Checked}} checked{{end}} aria-label="{{$.Locale.T "attention.select" .What}}">{{end}}
@@ -91,7 +91,7 @@
 {{if $v.Write}}{{template "attention-controls" ($v.Controls .Locale true)}}{{end}}
 {{with $v.More.Quiet}}<p data-omitted="{{.}}">{{$.Locale.T "attention.omitted" .}}</p>{{end}}</section>
 <section class="panel"><h2 id="resolved">{{.Locale.T "attention.done"}}</h2>
-{{if $v.Resolved}}<div class="table-scroll" role="region" tabindex="0" aria-labelledby="resolved"><table>
+{{if $v.Resolved}}<div class="table-scroll" role="region" aria-label="{{.Locale.T "attention.done"}}" tabindex="0"><table>
 <thead><tr><th>{{.Locale.T "attention.what"}}</th><th>{{.Locale.T "attention.device"}}</th><th>{{.Locale.T "attention.first"}}</th><th>{{.Locale.T "attention.when"}}</th></tr></thead><tbody>
 {{range $v.Resolved}}<tr data-item="{{.ItemID}}"><td>{{$.Locale.Text .What}}</td><td><a href="/machines/{{.MachineID}}">{{template "attention-device" ($v.Device .DisplayName .MachineID)}}</a></td><td>{{.FirstSeenAt.Format "2006-01-02 15:04 MST"}}</td><td>{{$.Locale.Text .Outcome}}</td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="empty">{{.Locale.T "attention.empty_done"}}</p>{{end}}

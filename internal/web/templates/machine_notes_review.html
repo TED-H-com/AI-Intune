@@ -6,6 +6,7 @@
 </div></div>
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "flows.notes.heading" $p.DisplayName}}" tabindex="0">
 <table>
   <tbody>
     <tr><th>{{$.Locale.T "flows.field.device_id"}}</th><td class="mono">{{$p.MachineID}}</td></tr>
@@ -16,6 +17,7 @@
     <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{.MachineNotesReason}}</td></tr>
   </tbody>
 </table>
+</div>
 <form method="post" action="/machines/{{$p.MachineID}}/notes" class="review-form">
   <input type="hidden" name="notes" value="{{$p.Notes}}">
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">

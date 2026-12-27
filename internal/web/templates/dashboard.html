@@ -71,7 +71,7 @@
   </p>
   {{end}}
 </div>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "dashboard.registry.heading"}}" tabindex="0">
 <table>
 <thead><tr>
   <th class="col-200">{{.Locale.T "dashboard.registry.device"}}</th><th class="col-110">{{.Locale.T "dashboard.registry.state"}}</th>
@@ -221,7 +221,7 @@
 
 {{if .Tools.Rows}}
 <h2 class="tools-heading">{{.Locale.T "dashboard.tools.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "dashboard.tools.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-96">{{.Locale.T "dashboard.tools.tool"}}</th>
   {{range (index .Tools.Rows 0).Cells}}<th>{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</th>{{end}}

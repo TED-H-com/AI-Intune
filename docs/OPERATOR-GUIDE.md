@@ -6,6 +6,8 @@ The CLI commands below discover the authenticated Hub and use the same applicati
 
 If a device link or form is refused, use the link below the message to return to the relevant list or form. For example, an unknown device links back to **All devices**. A refused language change keeps your current language and links back to the original page or the overview.
 
+Press **Tab** to focus a table before entering its rows. If the table is wider than the panel, use **Left Arrow** and **Right Arrow** to see the other columns. Press **Tab** again to reach the next link or control.
+
 ## What the Hub records
 
 The Hub keeps each claim separate instead of folding them into one green status:

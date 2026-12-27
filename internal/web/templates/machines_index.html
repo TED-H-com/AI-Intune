@@ -39,7 +39,7 @@
   </fieldset>
 </form>
 
-<div class="panel table-panel" lang="{{$.Locale.Tag}}">
+<div class="panel table-panel" lang="{{$.Locale.Tag}}" role="region" aria-label="{{$.Locale.T $view.HeadingID}}" tabindex="0">
 {{range $view.Groups}}
 {{with .HeadingID}}<h3 class="table-group-heading">{{$.Locale.T .}}</h3>{{end}}
 <table>

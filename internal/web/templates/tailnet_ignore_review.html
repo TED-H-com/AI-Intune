@@ -2,6 +2,7 @@
 {{$p := .TailnetIgnorePreview}}
 <div class="page-heading"><div><h1>{{$.Locale.T "flows.tailnet_review.heading"}}</h1><p>{{$p.Hostname}} · <span class="mono">{{$p.PeerID}}</span></p></div></div>
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "flows.tailnet_review.heading"}}" tabindex="0">
 <table><tbody>
   <tr><th>{{$.Locale.T "flows.tailnet_review.action"}}</th><td>{{if eq $p.Action "ignore"}}{{$.Locale.T "flows.tailnet_review.ignore"}}{{else}}{{$.Locale.T "flows.tailnet_review.unignore"}}{{end}}</td></tr>
   <tr><th>{{$.Locale.T "flows.tailnet_review.now"}}</th><td>{{if $p.CurrentlyIgnored}}{{$.Locale.T "flows.tailnet_review.ignored"}}{{else}}{{$.Locale.T "flows.tailnet_review.not_ignored"}}{{end}}</td></tr>
@@ -10,6 +11,7 @@
   <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{$p.Reason}}</td></tr>
   <tr><th>{{$.Locale.T "flows.tailnet_review.revision"}}</th><td>{{$p.ExpectedRevision}}</td></tr>
 </tbody></table>
+</div>
 <form method="post" action="/settings/tailnet/peer-ignores" class="review-form">
   <input type="hidden" name="peer_id" value="{{$p.PeerID}}"><input type="hidden" name="action" value="{{$p.Action}}">
   <input type="hidden" name="expires_at" value="{{$p.ExpiresAt.Format "2006-01-02T15:04:05.999999999Z07:00"}}">

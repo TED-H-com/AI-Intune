@@ -40,9 +40,11 @@
     <h3>{{.Locale.T "deployments.artifacts.heading"}}</h3>
     {{if $p.Artifacts}}
     <p class="small dim">{{.Locale.T "deployments.artifacts.checked"}}</p>
+    <div class="table-scroll" role="region" aria-label="{{.Locale.T "deployments.artifacts.heading"}}" tabindex="0">
     <table><thead><tr><th>{{.Locale.T "deployment.version"}}</th><th>{{.Locale.T "deployment.sha256"}}</th><th>{{.Locale.T "deployment.size"}}</th><th>{{.Locale.T "deployment.node_engines"}}</th></tr></thead><tbody>
     {{range $p.Artifacts}}<tr><td>{{.Version}}</td><td class="mono">{{.SHA256}}</td><td>{{bytes .SizeBytes}}</td><td class="mono">{{with .EnginesNode}}{{.}}{{else}}{{$.Locale.T "deployment.not_declared"}}{{end}}</td></tr>{{end}}
     </tbody></table>
+    </div>
     {{else}}<p class="empty">{{.Locale.T "deployments.artifacts.empty"}}<a href="/apps?view=fetch">{{.Locale.T "deployments.artifacts.empty.fetch"}}</a>{{.Locale.T "deployments.artifacts.empty.fetch_after"}}<a href="/machines">{{.Locale.T "deployments.artifacts.empty.assign"}}</a>{{.Locale.T "deployments.artifacts.empty.assign_after"}}</p>{{end}}
   </div>
 </section>
@@ -51,7 +53,7 @@
   <h2 id="deployment-ledger" class="section-anchor" tabindex="-1">{{.Locale.Text $p.Heading}}</h2>
   <p class="active-filter">{{.Locale.T "deployments.count" (len $p.Rows) $p.Total}}</p>
 </div>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.Text $p.Heading}}" tabindex="0">
 {{if $p.Rows}}
 <table>
 <caption class="sr-only">{{.Locale.Text $p.Heading}}</caption>

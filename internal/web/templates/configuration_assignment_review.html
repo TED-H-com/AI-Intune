@@ -10,6 +10,7 @@
 </div></div>
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "configuration.assignment_review.heading" $r.ScopeLabel $p.ScopeID}}" tabindex="0">
 <table><tbody>
   <tr><th class="col-270">{{$.Locale.T "configuration.assignment_review.target"}}</th><td>{{$.Locale.Text $r.ScopeLabel}} <span class="mono">{{$p.ScopeID}}</span></td></tr>
   <tr><th>{{$.Locale.T "configuration.assignment_review.current"}}</th><td>{{if $p.CurrentPolicyID}}<span class="mono">{{$p.CurrentPolicyID}}</span> {{$.Locale.T "configuration.rev" $p.CurrentRevision}}{{else}}{{$.Locale.T "configuration.defaults"}}{{end}}</td></tr>
@@ -20,6 +21,7 @@
   <tr><th>{{$.Locale.T "configuration.review.digest"}}</th><td class="mono small">{{$p.Digest}}</td></tr>
   <tr><th>{{$.Locale.T "configuration.field.reason"}}</th><td>{{$r.Reason}}</td></tr>
 </tbody></table>
+</div>
 <form method="post" action="/machines/configuration/assignments" class="review-form">
   <input type="hidden" name="scope" value="{{$p.Scope}}">
   <input type="hidden" name="scope_id" value="{{$p.ScopeID}}">

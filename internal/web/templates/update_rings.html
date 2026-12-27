@@ -6,8 +6,7 @@
 </div></div>
 
 <h2 id="rings" class="section-anchor" tabindex="-1">{{$t.T "update_rings.order"}}</h2>
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "update_rings.order"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "update_rings.order"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$t.T "update_rings.column.step"}}</th><th>{{$t.T "update_rings.column.ring"}}</th><th>{{$t.T "update_rings.column.devices"}}</th><th>{{$t.T "update_rings.column.wait"}}</th><th>{{$t.T "update_rings.column.state"}}</th><th>{{$t.T "update_rings.column.rolling_out"}}</th><th>{{$t.T "update_rings.column.latest"}}</th></tr></thead>
     <tbody>{{range .Rings}}
@@ -21,7 +20,6 @@
       <td>{{with .LatestDeployment}}<a href="/deployments/{{.DeploymentID}}">{{with .Material.Version}}{{.}}{{else}}{{$t.T "maintenance.updates.version_unknown"}}{{end}}</a> · {{$t.Text (deploymentStateText .State)}}{{else}}<span class="dim">{{$t.T "update_rings.no_deployment"}}</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
-  </div>
 </div>
 {{range .Rings}}{{$label := .LabelID}}{{with .Pause}}<p class="caveat">{{$t.T "update_rings.paused_by" ($t.T $label) .PausedBy (.PausedAt.Local.Format "2006-01-02 15:04") .Reason}}</p>{{end}}{{end}}
 <p class="small dim">{{$t.T "update_rings.wait.note"}}</p>
@@ -29,10 +27,8 @@
 <h2 id="no-ring" class="section-anchor" tabindex="-1">{{$t.T "update_rings.no_ring"}}</h2>
 {{if .NoRing}}
 <p>{{if eq (len .NoRing) 1}}{{$t.T "update_rings.no_ring.summary.one"}}{{else}}{{$t.T "update_rings.no_ring.summary" (len .NoRing)}}{{end}}<a href="/machines?channel=none">{{$t.T "update_rings.no_ring.list"}}</a>{{$t.T "update_rings.no_ring.after"}}</p>
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "update_rings.no_ring"}}" tabindex="0">
-  {{template "update_ring_members" (updateRingMembers $t .NoRing $.EnrollmentTickets)}}
-  </div>
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "update_rings.no_ring"}}" tabindex="0">
+  <table>{{template "update_ring_members_rows" (updateRingMembers $t .NoRing $.EnrollmentTickets)}}</table>
 </div>
 {{else}}<p class="empty">{{$t.T "update_rings.no_ring.none"}}</p>{{end}}
 
@@ -40,8 +36,7 @@
 {{end}}
 {{template "foot" .}}{{end}}
 
-{{define "update_ring_members"}}{{$t := .Locale}}
-<table>
+{{define "update_ring_members_rows"}}{{$t := .Locale}}
   <thead><tr><th>{{$t.T "update_rings.column.device"}}</th><th>{{$t.T "update_rings.column.device_state"}}</th><th>{{$t.T "update_rings.column.checkin"}}</th><th>{{$t.T "update_rings.column.openclaw"}}</th></tr></thead>
   <tbody>{{range .Members}}
   <tr>
@@ -50,5 +45,4 @@
     <td class="small">{{with .LastCheckinReceivedAt}}{{$t.Text (relativeTime (deref .))}}{{else}}{{$t.T "time.never"}}{{end}}</td>
     <td class="mono">{{with .OpenClawVersion}}{{.}}{{else}}{{if .OpenClawReportedAt}}{{$t.T "update_rings.openclaw.not_running"}}{{else}}{{$t.T "update_rings.openclaw.not_reported"}}{{end}}{{end}}</td>
   </tr>{{end}}</tbody>
-</table>
 {{end}}

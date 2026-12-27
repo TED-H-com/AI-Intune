@@ -12,8 +12,7 @@
 
 <h2 id="rollouts" class="section-anchor">{{$.Locale.T "diskclean.rollouts"}}</h2>
 {{if $v.Rollouts}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "diskclean.rollouts"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$.Locale.T "diskclean.rollouts"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "diskclean.column.rollout"}}</th><th>{{$.Locale.T "diskclean.column.scope"}}</th><th>{{$.Locale.T "diskclean.column.revision"}}</th><th>{{$.Locale.T "diskclean.column.state"}}</th><th>{{$.Locale.T "diskclean.column.canary"}}</th><th>{{$.Locale.T "diskclean.column.machines"}}</th><th>{{$.Locale.T "diskclean.column.updated"}}</th></tr></thead>
     <tbody>{{range $v.Rollouts}}
@@ -27,7 +26,6 @@
       <td class="small dim">{{.Updated}}</td>
     </tr>{{end}}</tbody>
   </table>
-  </div>
 </div>
 {{if $.Access.CanAdmin}}{{range $v.Rollouts}}{{if .CanAbandon}}
 <div class="panel" id="rollout-{{.RolloutID}}">
@@ -56,10 +54,12 @@
     {{if .OpenRolloutID}}<dt>{{$.Locale.T "diskclean.revision.open_rollout"}}</dt><dd class="mono">{{short .OpenRolloutID 12}}</dd>{{end}}
   </dl>
   {{if .Targets}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "diskclean.revision.heading" .Scope .Revision}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "diskclean.column.machine"}}</th><th>{{$.Locale.T "diskclean.column.dry_run"}}</th></tr></thead>
     <tbody>{{range .Targets}}<tr><td>{{.DisplayName}}</td><td>{{if .DryRunPassed}}<span class="st green">{{$.Locale.T "diskclean.dry_run.passed"}}</span>{{else}}<span class="dim">{{$.Locale.T "diskclean.dry_run.none"}}</span>{{end}}</td></tr>{{end}}</tbody>
   </table>
+  </div>
   {{else}}
   <p class="empty">{{$.Locale.T "diskclean.revision.no_targets"}}</p>
   {{end}}

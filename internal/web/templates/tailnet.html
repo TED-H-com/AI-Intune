@@ -20,6 +20,7 @@
 <h2>{{$l.T "flows.tailnet_page.unenrolled"}}</h2>
 <div class="panel">
 {{if $t.Unenrolled}}
+<div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.unenrolled"}}" tabindex="0">
 <table><thead><tr><th>{{$l.T "flows.tailnet_page.name"}}</th><th>{{$l.T "flows.tailnet_page.stable_id"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th><th>{{$l.T "flows.tailnet_page.os"}}</th><th>{{$l.T "flows.tailnet_page.status"}}</th><th>{{$l.T "flows.tailnet_page.action"}}</th></tr></thead><tbody>
 {{range $t.Unenrolled}}<tr>
   <td><b>{{.Hostname}}</b></td><td class="mono">{{.StableID}}</td><td class="mono">{{.IP}}</td><td>{{.OS}}</td>
@@ -31,6 +32,7 @@
     <button type="submit">{{$l.T "flows.tailnet_page.preview_ignore"}}</button>
   </form>{{end}}</td>
 </tr>{{end}}</tbody></table>
+</div>
 {{else}}<p>{{$l.T "flows.tailnet_page.no_unenrolled"}}</p>{{end}}
 </div>
 {{end}}
@@ -38,6 +40,7 @@
 <h2>{{$l.T "flows.tailnet_page.rules"}}</h2>
 <div class="panel">
 {{if $t.Ignored}}
+<div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.rules"}}" tabindex="0">
 <table><thead><tr><th>{{$l.T "flows.tailnet_page.name"}}</th><th>{{$l.T "flows.tailnet_page.stable_id"}}</th><th>{{$l.T "flows.tailnet_page.reason"}}</th><th>{{$l.T "flows.tailnet_page.expires"}}</th><th>{{$l.T "flows.tailnet_page.revision"}}</th><th>{{$l.T "flows.tailnet_page.action"}}</th></tr></thead><tbody>
 {{range $t.Ignored}}<tr>
   <td><b>{{.Hostname}}</b></td><td class="mono">{{.PeerID}}</td><td>{{.Reason}}</td><td>{{.ExpiresAt.Local.Format "2006-01-02 15:04"}}</td><td>{{.Revision}}</td>
@@ -47,11 +50,12 @@
     <button class="button secondary" type="submit">{{$l.T "flows.tailnet_page.preview_unignore"}}</button>
   </form>{{end}}</td>
 </tr>{{end}}</tbody></table>
+</div>
 {{else}}<p>{{$l.T "flows.tailnet_page.no_rules"}}</p>{{end}}
 </div>
 
 {{if $t.Available}}
-{{if $t.OnlineButSilent}}<h2>{{$l.T "flows.tailnet_page.silent_heading"}}</h2><div class="panel"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device_id"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th></tr></thead><tbody>{{range $t.OnlineButSilent}}<tr><td><a href="/machines/{{.MachineID}}" class="mono">{{.MachineID}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td></tr>{{end}}</tbody></table></div>{{end}}
-{{if $t.RetiredButOnline}}<h2>{{$l.T "flows.tailnet_page.retired_heading"}}</h2><div class="panel"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th><th>{{$l.T "flows.tailnet_page.retired_at"}}</th></tr></thead><tbody>{{range $t.RetiredButOnline}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td><td>{{.RetiredAt.Local.Format "2006-01-02 15:04"}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if $t.OnlineButSilent}}<h2>{{$l.T "flows.tailnet_page.silent_heading"}}</h2><div class="panel"><div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.silent_heading"}}" tabindex="0"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device_id"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th></tr></thead><tbody>{{range $t.OnlineButSilent}}<tr><td><a href="/machines/{{.MachineID}}" class="mono">{{.MachineID}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if $t.RetiredButOnline}}<h2>{{$l.T "flows.tailnet_page.retired_heading"}}</h2><div class="panel"><div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.retired_heading"}}" tabindex="0"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th><th>{{$l.T "flows.tailnet_page.retired_at"}}</th></tr></thead><tbody>{{range $t.RetiredButOnline}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td><td>{{.RetiredAt.Local.Format "2006-01-02 15:04"}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{end}}
 {{template "foot" .}}{{end}}

@@ -10,7 +10,8 @@ CLAWCTL_SCREENSHOT_BROWSER=/path/to/chrome-headless-shell bash ops/screenshots/r
 
 The fixtures cover fleet results, the machine's Checks section, and the five
 independent disabled schedule confirmations at 390, 768 and 1440 pixels.
-Tables scroll within their panel on narrow screens. Status always includes text.
+On narrow screens, press Tab to focus the Checks table, then use the left and
+right arrow keys to scroll within its panel. Status always includes text.
 The example network finding contains deliberately private output in the test;
 only its fixed sentence and allowlisted metrics reach the rendered HTML.
 

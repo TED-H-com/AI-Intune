@@ -5,8 +5,7 @@
   <p>{{$l.T "flows.registry_cleanup.summary"}}{{if .Access.CanAdmin}}{{$l.T "flows.registry_cleanup.summary_admin"}}{{end}}</p>
 </div></div>
 
-<div class="panel table-panel">
-<div class="table-scroll" role="region" aria-label="{{$l.T "flows.registry_cleanup.table"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$l.T "flows.registry_cleanup.table"}}" tabindex="0">
 <table>
 <thead><tr>
   <th scope="col">{{$l.T "flows.registry_cleanup.device"}}</th><th scope="col">{{$l.T "flows.registry_cleanup.created"}}</th><th scope="col">{{$l.T "flows.registry_cleanup.basis"}}</th><th scope="col">{{$l.T "flows.registry_cleanup.duplicates"}}</th>{{if .Access.CanAdmin}}<th scope="col">{{$l.T "flows.registry_cleanup.action"}}</th>{{end}}
@@ -25,7 +24,6 @@
 {{end}}
 </tbody>
 </table>
-</div>
 {{if or $v.Continued $v.NextHref}}<nav class="pagination" aria-label="{{$l.T "flows.registry_cleanup.pagination"}}">
   {{if $v.Truncated}}<span role="status">{{$l.T "flows.registry_cleanup.truncated" $v.Limit}}</span>{{end}}
   {{if $v.Continued}}<a href="/machines/lifecycle">{{$l.T "flows.registry_cleanup.first_page"}}</a>{{end}}

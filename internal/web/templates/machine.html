@@ -88,6 +88,7 @@
   {{end}}
   </p>
 
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.checkin.heading"}}" tabindex="0">
   <table class="detail-table">
   <tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
@@ -137,6 +138,7 @@
     {{end}}
   </tbody>
   </table>
+  </div>
 </div>
 
 <h2 id="properties" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.identity.heading"}}</h2>
@@ -174,6 +176,7 @@
   <p class="st amber">{{$.Locale.T "machine.identity.invalid"}}</p>
   {{else}}
   {{with $md.Identity.Value}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.identity.heading"}}" tabindex="0">
   <table class="detail-table">
   <tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.identity.hostname"}}</th><td class="mono">{{.Hostname.Text}}
@@ -185,6 +188,7 @@
     <tr><th>{{$.Locale.T "machine.identity.tailscale"}}</th><td class="mono">{{with .TailscaleIP}}{{.Text}}{{else}}—{{end}}</td></tr>
   </tbody>
   </table>
+  </div>
   {{end}}
   {{end}}
 </div>
@@ -193,6 +197,7 @@
 <div class="panel">
   <p>{{$.Locale.T "machine.oom.summary"}}</p>
   {{if .OOMKills}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.oom.heading"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "machine.oom.time"}}</th><th>{{$.Locale.T "machine.oom.source"}}</th><th>{{$.Locale.T "machine.oom.unit"}}</th><th>{{$.Locale.T "machine.oom.process"}}</th><th>{{$.Locale.T "machine.oom.pressure"}}</th><th>{{$.Locale.T "machine.oom.delta"}}</th></tr></thead>
     <tbody>
@@ -208,6 +213,7 @@
     {{end}}
     </tbody>
   </table>
+  </div>
   <p class="small dim">{{$.Locale.T "machine.oom.memcg_note"}}</p>
   {{else}}
   <p>{{$.Locale.T "machine.oom.none"}}<a href="/updates">{{$.Locale.T "machine.oom.version_link"}}</a>{{$.Locale.T "machine.oom.access"}}</p>
@@ -223,6 +229,7 @@
   <p class="st amber">{{$.Locale.T "machine.resources.invalid"}}</p>
   {{else}}
   {{with $md.Resources.Value}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.resources.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.resources.disk"}}</th><td>
       {{$.Locale.T "machine.resources.disk_used" (pct .DiskFreeBytes .DiskTotalBytes)}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
@@ -233,6 +240,7 @@
     </td></tr>
     <tr><th>{{$.Locale.T "machine.resources.load"}}</th><td>{{if .Load1m}}{{printf "%.2f" (deref .Load1m)}}{{else}}<span class="dim">{{$.Locale.T "devices.unknown"}}</span>{{end}} <span class="dim small">{{$.Locale.T "machine.resources.cores" .CPUCount}}</span></td></tr>
   </tbody></table>
+  </div>
   {{end}}
   {{end}}
 </div>
@@ -249,6 +257,7 @@
   {{with $e.OpenClaw.ObservedAt}}
   <p class="small dim">{{$.Locale.T "machine.openclaw.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   {{end}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.openclaw.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.openclaw.present"}}</th><td>{{if $e.OpenClaw.Present}}{{$.Locale.T "machine.yes"}}{{else}}{{$.Locale.T "machine.no"}}{{end}}</td></tr>
     {{with $e.OpenClaw.Reason}}<tr><th>{{$.Locale.T "machine.openclaw.reason"}}</th><td class="small">{{.Text}}</td></tr>{{end}}
@@ -256,10 +265,12 @@
     <tr><th>{{$.Locale.T "machine.openclaw.gateway_version"}}</th><td class="mono">{{with $e.OpenClaw.GatewayVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.upstream_version"}}</th><td class="mono">{{with $e.OpenClaw.UpstreamVersion}}{{.Text}}{{else}}—{{end}}</td></tr>
   </tbody></table>
+  </div>
   {{with $e.OpenClaw.CLIVersionRaw}}<p class="small dim">{{$.Locale.T "machine.openclaw.cli_version_raw"}}</p><pre class="copy">{{.Text}}</pre>{{if .Truncated}}<p class="small dim">{{$.Locale.T "machine.truncated"}}</p>{{end}}{{end}}
 
   <h3>{{$.Locale.T "machine.openclaw.install.heading"}}</h3>
   {{with $e.OpenClaw.Install}}{{$launchd := eq .Service "launchd"}}{{$task := eq .Service "scheduled_task"}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.openclaw.install.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{if $launchd}}{{$.Locale.T "machine.openclaw.launch_agent"}}{{else if $task}}{{$.Locale.T "machine.openclaw.scheduled_task"}}{{else}}{{$.Locale.T "machine.openclaw.unit_file"}}{{end}}</th><td>
       {{if .UnitFound}}{{$.Locale.T "machine.openclaw.found"}}{{if .DropInCount}}{{$.Locale.T "machine.openclaw.drop_ins" .DropInCount}}{{end}}{{with .TaskState}}{{$state := deref .}}{{if eq $state "disabled"}}{{$.Locale.T "machine.openclaw.task_disabled"}}{{else if eq $state "queued"}}{{$.Locale.T "machine.openclaw.task_queued"}}{{else if eq $state "ready"}}{{$.Locale.T "machine.openclaw.task_ready"}}{{else if eq $state "running"}}{{$.Locale.T "machine.openclaw.task_running"}}{{end}}{{end}}
@@ -294,6 +305,7 @@
       {{if .DiskFreeMeasured}}{{bytes .DiskFreeBytes}}{{else}}<span class="dim">{{with .DiskFreeReason}}{{$.Locale.T "machine.openclaw.unreadable_reason" .Text}}{{else}}{{$.Locale.T "machine.openclaw.unreadable"}}{{end}}</span>{{end}}
     </td></tr>
   </tbody></table>
+  </div>
 
   {{if .RunningDirectoryWritable}}{{if not (deref .RunningDirectoryWritable)}}
   <p class="st amber">{{$.Locale.T "machine.openclaw.dir_not_writable"}}</p>
@@ -310,6 +322,7 @@
   {{end}}
 
   {{with $e.OpenClaw.DB}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.openclaw.heading"}}" tabindex="0">
   <table class="detail-table"><tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.openclaw.db"}}</th><td>
       {{if .Present}}{{$.Locale.T "machine.openclaw.found"}}{{with .Layout}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.openclaw.db_layout" .Text}}</span>{{end}}
@@ -349,6 +362,7 @@
     <tr><th>{{$.Locale.T "machine.openclaw.terminal_outcome"}}</th><td>{{.TerminalOutcomePopulated}}</td></tr>
     <tr><th>{{$.Locale.T "machine.openclaw.crash_bundles"}}</th><td>{{$e.OpenClaw.CrashBundles}}</td></tr>
   </tbody></table>
+  </div>
   {{else}}{{if $e.OpenClaw.DBInvalid}}<p class="st amber">{{$.Locale.T "machine.openclaw.db_invalid"}}</p>{{end}}
   {{end}}
 {{end}}
@@ -387,6 +401,7 @@
     <p class="small dim">{{$.Locale.T "machine.occupancy.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
   {{end}}
   {{if $e.Occupancy.Items}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.occupancy.heading"}}" tabindex="0">
   <table>
   <thead><tr>
     <th class="col-150">{{$.Locale.T "machine.occupancy.provider"}}</th><th class="col-90">{{$.Locale.T "machine.occupancy.runs"}}</th>
@@ -405,6 +420,7 @@
   {{end}}
   </tbody>
   </table>
+  </div>
 
   {{if $e.Occupancy.ObservationInvalid}}<p class="small dim">{{$.Locale.T "machine.occupancy.invalid"}}</p>
   {{else if $e.Occupancy.RowsWithoutProvider}}<p class="small dim">{{$.Locale.T "machine.occupancy.without_provider" $e.Occupancy.RowsSeen $e.Occupancy.RowsWithoutProvider}}</p>{{end}}
@@ -416,7 +432,7 @@
 </div>
 
 <h2>{{$.Locale.T "machine.credentials.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.credentials.heading"}}" tabindex="0">
 <table>
 <thead><tr>
   <th class="col-110">{{$.Locale.T "machine.credentials.provider"}}</th><th class="col-190">{{$.Locale.T "machine.credentials.status"}}</th>
@@ -459,7 +475,7 @@
 </div>
 
 <h2>{{$.Locale.T "machine.tools.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.tools.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-110">{{$.Locale.T "machine.tools.tool"}}</th><th class="col-150">{{$.Locale.T "machine.tools.version"}}</th><th>{{$.Locale.T "machine.tools.evidence"}}</th></tr></thead>
 <tbody>
@@ -524,6 +540,7 @@
 {{else if not $md.Expectations.Rules.Total}}
   <p class="empty">{{$.Locale.T "machine.expectations.none_here"}}</p>
 {{else}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.expectations.heading"}}" tabindex="0">
   <table>
   <thead><tr>
     <th class="col-200">{{$.Locale.T "machine.expectations.unit"}}</th><th>{{$.Locale.T "machine.expectations.artifact"}}</th>
@@ -596,6 +613,7 @@
   {{end}}
   </tbody>
   </table>
+  </div>
   {{if $md.Expectations.Rules.Truncated}}<p class="small dim">{{$.Locale.T "machine.expectations.rules_truncated" $md.Expectations.Rules.Total $md.Disclosure.ExpectationLimit}}</p>{{end}}
   {{if $md.Expectations.Rules.Invalid}}<p class="small dim">{{$.Locale.T "machine.expectations.rules_invalid" $md.Expectations.Rules.Invalid}}</p>{{end}}
 {{end}}
@@ -603,7 +621,7 @@
 
 {{template "machine_checks" .}}
 <h2 id="jobs" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.jobs.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.jobs.heading"}}" tabindex="0">
 {{if .Jobs}}
 <table>
 <thead><tr><th>{{$.Locale.T "machine.jobs.job"}}</th><th>{{$.Locale.T "machine.jobs.revision"}}</th><th>{{$.Locale.T "machine.jobs.state"}}</th><th>{{$.Locale.T "machine.jobs.created"}}</th><th>{{$.Locale.T "machine.jobs.finished"}}</th><th>{{$.Locale.T "machine.jobs.digest"}}</th></tr></thead>
@@ -627,7 +645,7 @@
 
 <h2 id="independent" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.independent.heading"}}</h2>
 <p class="small dim">{{$.Locale.T "machine.independent.note"}}</p>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.independent.heading"}}" tabindex="0">
 {{if .MachineIndependent}}
 <table>
 <thead><tr><th>{{$.Locale.T "machine.jobs.job"}}</th><th>{{$.Locale.T "machine.independent.verdict"}}</th><th>{{$.Locale.T "machine.independent.evidence"}}</th><th>{{$.Locale.T "machine.independent.asked"}}</th></tr></thead>
@@ -654,7 +672,7 @@
 </div>
 
 <h2>{{$.Locale.T "machine.systemd.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.systemd.heading"}}" tabindex="0">
 <table>
 <thead><tr>
   <th class="col-230">{{$.Locale.T "machine.systemd.unit"}}</th><th class="col-120">{{$.Locale.T "machine.systemd.state"}}</th>
@@ -725,7 +743,7 @@
 </div>
 
 <h2>{{$.Locale.T "machine.history.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.history.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-120">{{$.Locale.T "machine.history.state"}}</th><th class="col-170">{{$.Locale.T "machine.history.entered"}}</th><th class="col-120">{{$.Locale.T "machine.history.duration"}}</th><th>{{$.Locale.T "machine.history.reason"}}</th></tr></thead>
 <tbody>
@@ -747,7 +765,7 @@
 
 {{with .MachineActions}}
 <h2 id="actions" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.actions.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.actions.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$.Locale.T "machine.actions.action"}}</th><th>{{$.Locale.T "machine.actions.status"}}</th><th>{{$.Locale.T "machine.actions.effect"}}</th></tr></thead>
 <tbody>
@@ -1018,7 +1036,7 @@
 
 {{define "managed-apps-panel"}}{{with .ManagedApps}}
 <h2 id="managed-apps" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.managed_apps.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.managed_apps.heading"}}" tabindex="0">
 <p class="small dim">{{$.Locale.T "machine.managed_apps.summary"}}</p>
 <table>
 <thead><tr><th class="col-150">{{$.Locale.T "machine.managed_apps.app"}}</th><th>{{$.Locale.T "machine.managed_apps.state"}}</th><th class="col-150">{{$.Locale.T "machine.managed_apps.measured"}}</th></tr></thead>

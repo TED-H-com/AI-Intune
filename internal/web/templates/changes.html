@@ -60,7 +60,7 @@
     <h2 id="change-counts-title">{{$t.T "history.changes.counts.heading"}}</h2>
     <p class="active-filter">{{$t.T "history.changes.counts.total" $p.Result.Total (len $p.Rows)}}</p>
   </div>
-  <div class="panel table-panel">
+  <div class="panel table-panel" role="region" aria-label="{{$t.T "history.changes.counts.heading"}}" tabindex="0">
     <table>
       <thead><tr>{{range $p.Result.KindCounts}}<th scope="col" title="{{.Kind}}">{{$t.Text (changeKindText .Kind)}}</th>{{end}}</tr></thead>
       <tbody><tr>{{range $p.Result.KindCounts}}<td>{{.Count}}</td>{{end}}</tr></tbody>

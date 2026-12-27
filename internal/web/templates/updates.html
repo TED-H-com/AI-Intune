@@ -13,7 +13,7 @@
 </div>
 
 <div class="section-title"><h2 id="artifacts" class="section-anchor" tabindex="-1">{{$t.T "maintenance.updates.artifacts"}}</h2><p class="active-filter">{{$t.T "apps.artifacts.count" (len $u.Artifacts) $u.ArtifactTotal}}</p></div>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "maintenance.updates.artifacts"}}" tabindex="0">
 {{if $u.Artifacts}}
 <table>
 <thead><tr><th>{{$t.T "maintenance.updates.version"}}</th><th>{{$t.T "maintenance.updates.status"}}</th><th>{{$t.T "maintenance.sha256"}}</th><th>{{$t.T "maintenance.updates.size"}}</th><th>{{$t.T "maintenance.updates.engines"}}</th><th>{{$t.T "maintenance.updates.references"}}</th><th>{{$t.T "maintenance.updates.fetched"}}</th></tr></thead>
@@ -41,9 +41,11 @@
 <div class="panel">
   <h3>{{$t.T "maintenance.updates.members"}}</h3>
   {{if .Members}}
+  <div class="table-scroll" role="region" aria-label="{{$t.T "maintenance.updates.members"}}" tabindex="0">
   <table><thead><tr><th>{{$t.T "maintenance.updates.device"}}</th><th>{{$t.T "maintenance.updates.observed_version"}}</th><th>{{$t.T "maintenance.updates.observed_at"}}</th></tr></thead><tbody>
   {{range .Members}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{if .LastObservedVersion}}{{.LastObservedVersion}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</td><td>{{if .LastObservationReceivedAt}}{{.LastObservationReceivedAt.Local.Format "2006-01-02 15:04:05"}}{{else}}{{$t.T "maintenance.updates.no_observation"}}{{end}}</td></tr>{{end}}
   </tbody></table>
+  </div>
   {{else}}<p class="empty">{{$t.T "maintenance.updates.no_members"}}<a href="/machines">{{$t.T "maintenance.updates.no_members.choose"}}</a>{{$t.T "maintenance.updates.no_members.after" $channel}}</p>{{end}}
   <p class="small dim">{{$t.T "maintenance.updates.observation_note"}}</p>
   <h3>{{$t.T "maintenance.updates.latest"}}</h3>
@@ -52,9 +54,9 @@
   <h3>{{$t.T "maintenance.updates.previews"}}</h3>
   {{if .RingPaused}}<p class="caveat"><b>{{$t.T "deployment.create.ring_paused.label"}}</b>{{$t.T "maintenance.updates.ring_paused" ($t.T .RingLabel)}} <a href="/updates/rings/{{.Name}}">{{$t.T "deployment.pause.open_ring" ($t.T .RingLabel)}}</a></p>{{end}}
   {{range .Previews}}<p><span class="mono">{{if .Artifact.Version}}{{.Artifact.Version}}{{else}}{{$t.T "maintenance.updates.unknown"}}{{end}}</span>{{$t.T "maintenance.updates.preview.separator"}}{{$t.Text .Summary}}{{with .Promotion}}<br><b>{{$t.T "deployment.promotion.label"}}</b>{{if .Allowed}}{{$t.T "deployment.promotion.allowed"}}{{else}}{{$t.T "deployment.promotion.blocked" (deploymentBlockers .Blockers)}}{{end}}{{with .EarliestAt}}{{$t.T "maintenance.updates.promotion.earliest" (.Local.Format "2006-01-02 15:04")}}{{end}}{{$t.T "deployment.promotion.independent" .IndependentPassedTargets (len .IndependentTargets)}}{{end}}</p>
-  {{with .Promotion}}{{if .IndependentTargets}}<table><thead><tr><th>{{$t.T "deployment.promotion.canary_device"}}</th><th>{{$t.T "deployment.job"}}</th><th>{{$t.T "deployment.promotion.evidence"}}</th><th>{{$t.T "deployment.promotion.next_step"}}</th></tr></thead><tbody>
+  {{with .Promotion}}{{if .IndependentTargets}}<div class="table-scroll" role="region" aria-label="{{$t.T "maintenance.updates.previews"}}" tabindex="0"><table><thead><tr><th>{{$t.T "deployment.promotion.canary_device"}}</th><th>{{$t.T "deployment.job"}}</th><th>{{$t.T "deployment.promotion.evidence"}}</th><th>{{$t.T "deployment.promotion.next_step"}}</th></tr></thead><tbody>
   {{range .IndependentTargets}}<tr><td>{{.DisplayName}}</td>{{if .JobID}}<td><a class="mono" href="/jobs/{{.JobID}}">{{short .JobID 8}}</a></td>{{else}}<td>—</td>{{end}}<td>{{.State}}</td><td>{{$t.T (promotionNextStepID .NextStep)}}</td></tr>{{end}}
-  </tbody></table>{{end}}{{end}}
+  </tbody></table></div>{{end}}{{end}}
   {{else}}<p class="empty">{{$t.T "maintenance.updates.no_previews"}}<a href="/apps?view=fetch">{{$t.T "maintenance.updates.no_previews.fetch"}}</a>{{$t.T "maintenance.updates.no_previews.then"}}<a href="/deployments?view=new">{{$t.T "maintenance.updates.no_previews.preview"}}</a>{{$t.T "maintenance.updates.sentence_end"}}</p>{{end}}
 </div>
 {{end}}

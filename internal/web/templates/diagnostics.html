@@ -4,7 +4,7 @@
   <p>{{.Locale.T "jobs.diagnostics.summary"}}</p>
 </div></div>
 
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "jobs.diagnostics.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{.Locale.T "jobs.column.device"}}</th><th>{{.Locale.T "jobs.filter.state"}}</th>{{if .Access.CanOperate}}<th>{{.Locale.T "jobs.diagnostics.heading"}}</th>{{end}}</tr></thead>
 <tbody>

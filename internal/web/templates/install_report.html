@@ -46,7 +46,7 @@
 
 {{if $p.Misattributed}}
 <h2 id="misattributed" class="section-anchor" tabindex="-1">{{$t.T "reports.install.misattributed.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.install.misattributed.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.install.column.resource"}}</th><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.install.column.assigned"}}</th><th>{{$t.T "reports.install.column.seen"}}</th><th>{{$t.T "reports.column.cell"}}</th>
   <th>{{$t.T "reports.column.measured_file"}}</th><th>{{$t.T "reports.column.running_file"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
@@ -74,7 +74,7 @@
 
 {{if $p.Differing}}
 <h2 id="differing" class="section-anchor" tabindex="-1">{{$t.T "reports.install.differing"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.install.differing"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.install.column.resource"}}</th><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.install.column.assigned"}}</th><th>{{$t.T "reports.install.column.seen"}}</th>
   <th>{{$t.T "reports.column.version_source"}}</th><th>{{$t.T "reports.install.column.scope"}}</th></tr></thead>
@@ -104,7 +104,7 @@
 
 {{if $p.Unassigned}}
 <h2 id="unassigned" class="section-anchor" tabindex="-1">{{$t.T "reports.install.unassigned.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.install.unassigned.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.install.column.resource"}}</th><th>{{$t.T "reports.install.column.never_assigned"}}</th><th>{{$t.T "reports.column.what"}}</th></tr></thead>
 <tbody>
@@ -123,7 +123,7 @@
 
 {{if $p.Matrix.Rows}}
 <h2 id="matrix" class="section-anchor" tabindex="-1">{{$t.T "reports.install.matrix.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.install.matrix.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-120">{{$t.T "reports.install.column.resource"}}</th>
   {{range $p.Matrix.Labels}}<th>{{.}}</th>{{end}}
@@ -161,7 +161,7 @@
 {{end}}
 
 <h2 id="states" class="section-anchor" tabindex="-1">{{$t.T "reports.states.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.states.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.column.count"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -178,7 +178,7 @@
 </div>
 
 <h2 id="runtimes" class="section-anchor" tabindex="-1">{{$t.T "reports.install.runtimes.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.install.runtimes.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.column.count"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -198,7 +198,7 @@
 {{range $r.Resources}}
 <h2 id="resource-{{.ResourceKind}}-{{.ResourceID}}" class="section-anchor" tabindex="-1">{{.Name}}</h2>
 <p class="small">{{$t.Text (installResourceHeadline .)}}{{with installResourceNextStep .}} {{$t.Text .}}{{end}}</p>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.install.heading"}} · {{.Name}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.install.column.assigned"}}</th><th>{{$t.T "reports.install.column.seen"}}</th>
   <th>{{$t.T "reports.column.version_source"}}</th><th>{{$t.T "reports.install.column.scope"}}</th><th>{{$t.T "reports.column.received_at"}}</th></tr></thead>

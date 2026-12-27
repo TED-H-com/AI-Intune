@@ -45,22 +45,24 @@
 
 <h2 id="ring-members" class="section-anchor" tabindex="-1">{{$t.T "update_ring.members"}}</h2>
 {{if .Members}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "update_ring.members"}}" tabindex="0">
-  {{template "update_ring_members" (updateRingMembers $t .Members $.EnrollmentTickets)}}
-  </div>
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "update_ring.members"}}" tabindex="0">
+  <table>{{template "update_ring_members_rows" (updateRingMembers $t .Members $.EnrollmentTickets)}}</table>
 </div>
 {{else}}<p class="empty">{{$t.T "update_ring.no_members"}}<a href="/machines">{{$t.T "update_ring.no_members.choose"}}</a>{{$t.T "update_ring.no_members.after"}}</p>{{end}}
 {{if .NoRingCount}}<p class="small dim">{{if eq .NoRingCount 1}}{{$t.T "update_ring.no_ring_count.one"}}{{else}}{{$t.T "update_ring.no_ring_count" .NoRingCount}}{{end}}<a href="/updates/rings#no-ring">{{$t.T "update_ring.no_ring_link"}}</a>{{$t.T "update_ring.no_ring_after"}}</p>{{end}}
 
 <h2 id="ring-rolling-out" class="section-anchor" tabindex="-1">{{$t.T "update_ring.rolling_out"}}</h2>
 {{if $r.ActiveDeployments}}
-<div class="panel table-panel">{{template "update_ring_deployments" (updateRingDeployments $t $r.ActiveDeployments)}}</div>
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "update_ring.deployments"}} · {{$t.T "update_ring.rolling_out"}}" tabindex="0">
+  <table>{{template "update_ring_deployments_rows" (updateRingDeployments $t $r.ActiveDeployments)}}</table>
+</div>
 {{else}}<p class="empty">{{$t.T "update_ring.nothing_rolling_out"}}</p>{{end}}
 
 <h2 id="ring-recent" class="section-anchor" tabindex="-1">{{$t.T "update_ring.recent"}}</h2>
 {{if .RecentDeployments}}
-<div class="panel table-panel">{{template "update_ring_deployments" (updateRingDeployments $t .RecentDeployments)}}</div>
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "update_ring.recent"}}" tabindex="0">
+  <table>{{template "update_ring_deployments_rows" (updateRingDeployments $t .RecentDeployments)}}</table>
+</div>
 <p class="small dim"><a href="/deployments">{{$t.T "update_ring.all_deployments"}}</a></p>
 {{else}}<p class="empty">{{$t.T "update_ring.no_deployments"}}<a href="/deployments?view=new">{{$t.T "maintenance.updates.preview_deployment"}}</a>{{$t.T "maintenance.updates.sentence_end"}}</p>{{end}}
 
@@ -68,9 +70,7 @@
 {{end}}
 {{template "foot" .}}{{end}}
 
-{{define "update_ring_deployments"}}{{$t := .Locale}}
-<div class="table-scroll" role="region" aria-label="{{$t.T "update_ring.deployments"}}" tabindex="0">
-<table>
+{{define "update_ring_deployments_rows"}}{{$t := .Locale}}
   <thead><tr><th>{{$t.T "update_ring.column.version"}}</th><th>{{$t.T "update_ring.column.state"}}</th><th>{{$t.T "update_ring.column.batches"}}</th><th>{{$t.T "update_ring.column.created"}}</th></tr></thead>
   <tbody>{{range .Deployments}}
   <tr>
@@ -79,6 +79,4 @@
     <td>{{.OpenedBatch}} / {{.TotalBatches}}</td>
     <td class="small dim">{{.CreatedAt.Local.Format "2006-01-02 15:04"}}</td>
   </tr>{{end}}</tbody>
-</table>
-</div>
 {{end}}

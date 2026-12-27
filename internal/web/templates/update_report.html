@@ -43,8 +43,7 @@
 <h2 id="devices" class="section-anchor" tabindex="-1">{{$t.T "reports.updates.devices.heading"}}</h2>
 {{if $p.Filtered}}<p class="small">{{$t.T "reports.updates.showing" (len $r.Rows) $r.Machines}}</p>{{end}}
 {{if $p.Rows}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.updates.devices.heading"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "reports.updates.devices.heading"}}" tabindex="0">
   <table>
   <thead><tr>
     <th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "update_rings.column.ring"}}</th>
@@ -63,7 +62,6 @@
     <td>{{if .Holds}}{{range .Holds}}<div class="small"><span class="st amber">{{$t.Text .Text}}</span>{{with .Reason}}<span class="sub">{{$t.T "reports.updates.hold.reason"}}{{.}}</span>{{end}}</div>{{end}}{{else}}<span class="st green">{{$t.T "reports.updates.not_held"}}</span>{{end}}</td>
   </tr>{{end}}</tbody>
   </table>
-  </div>
 </div>
 {{else if $p.Filtered}}
 <p class="empty">{{$t.T "reports.updates.empty.filtered"}}</p>

@@ -10,6 +10,7 @@
 </div></div>
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "compliance.policy_review.heading" $p.PolicyID}}" tabindex="0">
 <table><tbody>
   <tr><th class="col-270">{{$.Locale.T "compliance.field.policy"}}</th><td class="mono">{{$p.PolicyID}}</td></tr>
   <tr><th>{{$.Locale.T "compliance.field.revision"}}</th><td class="mono">{{$p.CurrentRev}} → {{$p.NextRev}}</td></tr>
@@ -19,6 +20,7 @@
   <tr><th>{{$.Locale.T "compliance.review.digest"}}</th><td class="mono small">{{$p.Digest}}</td></tr>
   <tr><th>{{$.Locale.T "compliance.field.reason"}}</th><td>{{$r.Reason}}</td></tr>
 </tbody></table>
+</div>
 <form method="post" action="/machines/compliance/policies" class="review-form">
   <input type="hidden" name="policy_id" value="{{$p.PolicyID}}">
   {{range $p.Policy.Rules}}

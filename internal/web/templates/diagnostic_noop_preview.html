@@ -6,6 +6,7 @@
 </div></div>
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{.Locale.T "jobs.diagnostics.confirm.heading" $p.DisplayName}}" tabindex="0">
 <table><tbody>
   <tr><th class="col-220">{{.Locale.T "jobs.column.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
   <tr><th>{{.Locale.T "jobs.diagnostics.timeout"}}</th><td>{{.Locale.T "time.seconds" $p.Timeout}}</td></tr>
@@ -14,6 +15,7 @@
   <tr><th>{{.Locale.T "jobs.diagnostics.active_jobs"}}</th><td>{{$p.ActiveJobCount}}</td></tr>
   <tr><th>{{.Locale.T "jobs.reason"}}</th><td>{{$p.Reason}}</td></tr>
 </tbody></table>
+</div>
 </div>
 
 {{if $p.Blockers}}

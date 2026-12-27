@@ -62,8 +62,8 @@
 
 <h2>{{$t.T "reports.errors.top"}}</h2>
 {{if $p.Summary.Rows}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.errors.top"}}" tabindex="0">
+<div>
+  <div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "reports.errors.top"}}" tabindex="0">
   <table>
     <thead><tr>
       <th class="col-min-170">{{$t.T "reports.errors.fingerprint"}}</th><th>{{$t.T "reports.errors.occurrences"}}</th>
@@ -89,8 +89,8 @@
 
 <h2>{{$t.T "reports.errors.devices"}}</h2>
 {{if $p.Devices.Rows}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.errors.devices"}}" tabindex="0">
+<div>
+  <div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "reports.errors.devices"}}" tabindex="0">
   <table>
     <thead><tr>
       <th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.errors.component"}}</th>
@@ -112,8 +112,8 @@
 <p class="small">{{$t.T "reports.errors.hours"}}</p>
 {{if $p.Component}}<p class="small">{{$t.T "reports.errors.all_components"}}</p>{{end}}
 {{if $p.Limits.Rows}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "reports.errors.limits"}}" tabindex="0">
+<div>
+  <div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "reports.errors.limits"}}" tabindex="0">
   <table>
     <thead><tr>
       <th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.errors.refused"}}</th>

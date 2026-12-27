@@ -96,6 +96,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Counts of one read "renewed itself once" and "1 more device is renewing too" in findings, history and on the device page. A sign-in that reports neither an expiry nor a refresh time reads "Renewals not reported" on the device page.
 - Each identity acceptance records every reported identity with its first and last UTC report times and report count, with the kept identity marked, on the device timeline (console, `clawctl-hub machine timeline`, CSV export) and in the audit log (console and `clawctl-hub audit list`).
 - When several devices share a name, the CLI replies "Multiple devices share the name Late. Run the command again with one of these device IDs in place of the name: …", which works both for commands that take the device as an argument and for commands that take `--machine`.
+- Every console table sits in a labelled scroll region that takes keyboard focus, so a keyboard user reaches the region first and can scroll a wide table before entering its rows.
 
 ### Performance
 

@@ -35,7 +35,7 @@
 
 {{if $p.Owed}}
 <h2 id="owed" class="section-anchor" tabindex="-1">{{$t.T "reports.enrollment.owed.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.enrollment.owed.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.enrollment.column.stage"}}</th><th>{{$t.T "reports.enrollment.column.declared"}}</th><th>{{$t.T "reports.enrollment.column.ticket"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -57,7 +57,7 @@
 {{end}}
 
 <h2 id="stages" class="section-anchor" tabindex="-1">{{$t.T "reports.enrollment.stages.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.enrollment.stages.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.enrollment.column.stage"}}</th><th>{{$t.T "reports.enrollment.column.devices"}}</th><th>{{$t.T "reports.column.what"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -75,7 +75,7 @@
 <p class="small dim">{{$t.T "reports.enrollment.stages.note"}}</p>
 
 <h2 id="register" class="section-anchor" tabindex="-1">{{$t.T "reports.enrollment.register.heading" $r.Registered}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.enrollment.register.heading" $r.Registered}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.enrollment.column.stage"}}</th><th>{{$t.T "reports.enrollment.column.counted"}}</th><th>{{$t.T "reports.enrollment.column.declared"}}</th><th>{{$t.T "reports.enrollment.column.redeemed"}}</th><th>{{$t.T "reports.enrollment.column.last_checkin"}}</th></tr></thead>
 <tbody>

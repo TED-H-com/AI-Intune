@@ -5,8 +5,7 @@
   <p class="mono">{{$p.MachineID}}</p>
 </div></div>
 
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.identity.heading"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$.Locale.T "machine.identity.heading"}}" tabindex="0">
     <table>
       <thead><tr><th>{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.actions.status"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th><th>{{$.Locale.T "machine.identity.keep"}}</th></tr></thead>
       <tbody>
@@ -29,7 +28,6 @@
       {{end}}
       </tbody>
     </table>
-  </div>
 </div>
 
 <div class="panel">

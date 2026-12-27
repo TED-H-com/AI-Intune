@@ -21,7 +21,7 @@ var (
 	mainLangRE        = regexp.MustCompile(`<main\b[^>]*\blang="([^"]*)"`)
 	deviceFilterRE    = regexp.MustCompile(`(?s)<form method="get" action="/machines"[^>]*\blang="([^"]*)">.*?</form>`)
 	deviceHeadingRE   = regexp.MustCompile(`(?s)<div class="section-title" lang="([^"]*)">.*?</div>`)
-	deviceTableRE     = regexp.MustCompile(`(?s)<div class="panel table-panel" lang="([^"]*)">.*?</table>\s*<div class="pagination"[^>]*>.*?</div>\s*</div>`)
+	deviceTableRE     = regexp.MustCompile(`(?s)<div class="panel table-panel" lang="([^"]*)"[^>]*>.*?</table>\s*<div class="pagination"[^>]*>.*?</div>\s*</div>`)
 	spokenAttributeRE = regexp.MustCompile(`\b(?:placeholder|aria-label|title|alt)="([^"]*)"`)
 	// englishPhraseRE is three English words in a row: a phrase, not a name.
 	englishPhraseRE = regexp.MustCompile(`[A-Za-z][A-Za-z'-]*(?:,? +[A-Za-z][A-Za-z'-]*){2,}`)
@@ -202,12 +202,7 @@ func hubAddressPages(t *testing.T, acceptLanguage string) []hubAddressPage {
 	return pages
 }
 
-// enrollmentPathPages returns every page of the enrollment path, requested
-// with acceptLanguage, the device list that holds the enrollment filters, and
-// the device list of the whole registry. Refusals count as pages of the path:
-// a buyer meets them when a preview goes stale or a value is wrong. It fails
-// unless each page reaches the state it stands for in locale.
-func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationLocale, name string) ([]languagePage, string, string) {
+func enrollmentPathServer(t *testing.T) *Server {
 	t.Helper()
 	s, _, _ := configuredAgentBundleServer(t)
 	s.SetHubBase("http://100.64.0.1:8787")
@@ -231,6 +226,18 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 			{Hostname: "lab-printer", StableID: "printer", IP: "100.64.0.3", Online: false},
 		},
 	})
+	return s
+}
+
+// enrollmentPathPages returns every page of the enrollment path, requested
+// with acceptLanguage, the device list that holds the enrollment filters, and
+// the device list of the whole registry. Refusals count as pages of the path:
+// a buyer meets them when a preview goes stale or a value is wrong. It fails
+// unless each page reaches the state it stands for in locale.
+func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationLocale, name string) ([]languagePage, string, string) {
+	t.Helper()
+	s := enrollmentPathServer(t)
+	st := s.store
 
 	get := func(path string) *httptest.ResponseRecorder {
 		return getWithLanguage(t, s, path, nil, acceptLanguage)

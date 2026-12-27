@@ -46,7 +46,7 @@
 
 {{if $p.Misattributed}}
 <h2 id="misattributed" class="section-anchor" tabindex="-1">{{$t.T "reports.software.misattributed.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.misattributed.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.software.column.tool"}}</th><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.software.column.version_shown"}}</th><th>{{$t.T "reports.column.cell"}}</th>
   <th>{{$t.T "reports.column.measured_file"}}</th><th>{{$t.T "reports.column.running_file"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
@@ -73,7 +73,7 @@
 
 {{if $p.Drifted}}
 <h2 id="drifted" class="section-anchor" tabindex="-1">{{$t.T "reports.software.drifted.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.drifted.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.software.column.tool"}}</th><th>{{$t.T "reports.software.column.newest"}}</th><th>{{$t.T "reports.software.column.versions"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -95,7 +95,7 @@
 
 {{if $p.Missing}}
 <h2 id="missing" class="section-anchor" tabindex="-1">{{$t.T "reports.software.missing.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.missing.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.software.column.tool"}}</th><th>{{$t.T "reports.unreported"}}</th><th>{{$t.T "reports.column.what"}}</th></tr></thead>
 <tbody>
@@ -114,7 +114,7 @@
 
 {{if $p.Matrix.Rows}}
 <h2 id="matrix" class="section-anchor" tabindex="-1">{{$t.T "reports.software.matrix.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.matrix.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-96">{{$t.T "reports.software.column.tool"}}</th>
   {{range $p.Matrix.Labels}}<th>{{.}}</th>{{end}}
@@ -149,7 +149,7 @@
 {{end}}
 
 <h2 id="states" class="section-anchor" tabindex="-1">{{$t.T "reports.states.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.states.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.column.count"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -166,7 +166,7 @@
 </div>
 
 <h2 id="runtimes" class="section-anchor" tabindex="-1">{{$t.T "reports.software.runtimes.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.runtimes.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.column.count"}}</th><th>{{$t.T "reports.column.meaning"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -186,7 +186,7 @@
 {{range $r.Tools}}
 <h2 id="tool-{{.Name}}" class="section-anchor" tabindex="-1">{{.Name}}</h2>
 <p class="small">{{$t.Text (softwareToolHeadline .)}}{{with softwareToolNextStep .}} {{$t.Text .}}{{end}}</p>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.heading"}} · {{.Name}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.column.cell"}}</th><th>{{$t.T "reports.column.version"}}</th><th>{{$t.T "reports.column.version_source"}}</th><th>{{$t.T "reports.software.column.measured_at"}}</th><th>{{$t.T "reports.column.received_at"}}</th></tr></thead>
 <tbody>

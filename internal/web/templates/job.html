@@ -34,6 +34,7 @@
     {{else}}{{if $v.Evidence.Events.Truncated}}<p class="st grey">{{.Locale.T "jobs.rejection.truncated"}}</p>
     {{else}}<p class="st grey">{{.Locale.T "jobs.rejection.none"}}</p>{{end}}{{end}}
   {{end}}
+  <div class="table-scroll" role="region" aria-label="{{.Locale.T "jobs.detail.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{.Locale.T "jobs.column.device"}}</th><td><a href="/machines/{{$v.Summary.MachineID}}">{{$v.Summary.DisplayName}}</a> <span class="mono dim">{{$v.Summary.MachineID}}</span></td></tr>
     <tr><th>{{.Locale.T "jobs.detail.desired"}}</th><td class="mono">{{$v.Summary.DesiredID}}</td></tr>
@@ -46,6 +47,7 @@
     <tr><th>{{.Locale.T "jobs.detail.created"}}</th><td>{{$v.Summary.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td></tr>
     <tr><th>{{.Locale.T "jobs.detail.ended"}}</th><td>{{timeOrDash $v.Summary.TerminalAt}}</td></tr>
   </tbody></table>
+  </div>
 </div>
 
 <h2 id="desired-state" class="section-anchor" tabindex="-1">{{.Locale.T "jobs.spec.heading"}}{{if evidenceVerbatim $v.Evidence.Desired.Spec}}{{.Locale.T "jobs.verbatim"}}{{end}}</h2>
@@ -54,7 +56,7 @@
   <pre class="copy">{{$v.Evidence.Desired.Spec.Text}}</pre>{{if $v.Evidence.Desired.Spec.Truncated}}<p class="small dim">{{.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel $v.Evidence.Desired.Spec.MaxBytes) $v.Evidence.Desired.Spec.Bytes}}</p>{{end}}{{if evidenceReplaced $v.Evidence.Desired.Spec.Issues}}<p class="small dim">{{.Locale.T "machine.replaced_controls"}}</p>{{end}}</div>
 
 <h2 id="job-events" class="section-anchor" tabindex="-1">{{.Locale.T "jobs.column.events"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "jobs.column.events"}}" tabindex="0">
 {{if $v.Evidence.Events.Items}}
 <table>
 <thead><tr><th>{{.Locale.T "jobs.events.seq"}}</th><th>{{.Locale.T "jobs.events.phase"}}</th><th>{{.Locale.T "jobs.events.source"}}</th><th>{{.Locale.T "jobs.events.occurred"}}</th><th>{{.Locale.T "jobs.events.received"}}</th></tr></thead>
@@ -75,12 +77,14 @@
 <div class="panel record-panel">
   <p><span class="{{if .Passed}}st green{{else}}st amber{{end}}">{{if .Passed}}✓{{else}}✗{{end}} {{.RuleID.Text}}</span>{{if .RuleID.Truncated}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .RuleID.MaxBytes) .RuleID.Bytes}}</span>{{end}}{{if evidenceReplaced .RuleID.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}} <span class="dim small">{{$.Locale.T "jobs.verification.times" (.ReportedVerifiedAt.Local.Format "2006-01-02 15:04:05") $received}}</span></p>
   <p class="small dim">{{$.Locale.T "jobs.verification.producer" .Producer.Kind .Producer.ProducerID .Producer.EvidenceRole .Producer.Authority $provenance}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "jobs.verifications.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{$.Locale.T "jobs.verification.command"}}</th><td><code>{{.Command.Text}}</code>{{if .Command.Truncated}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Command.MaxBytes) .Command.Bytes}}</span>{{end}}{{if evidenceReplaced .Command.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.exit_code"}}</th><td>{{intOrDash .ExitCode}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.stdout"}}</th><td><pre class="copy">{{.StdoutExcerpt.Text}}</pre>{{if .StdoutExcerpt.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .StdoutExcerpt.MaxBytes) .StdoutExcerpt.Bytes}}</span>{{end}}{{if evidenceReplaced .StdoutExcerpt.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.stderr"}}</th><td><pre class="copy">{{.StderrExcerpt.Text}}</pre>{{if .StderrExcerpt.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .StderrExcerpt.MaxBytes) .StderrExcerpt.Bytes}}</span>{{end}}{{if evidenceReplaced .StderrExcerpt.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
   </tbody></table>
+  </div>
 </div>
 {{else}}
 <div class="panel"><p class="empty">{{.Locale.T "jobs.verifications.empty"}}</p></div>
@@ -96,6 +100,7 @@
 <div class="panel record-panel">
   <p>{{$.Locale.T "jobs.assignments.heading"}}</p>
   {{if .Assignments}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "jobs.assignments.heading"}}" tabindex="0">
   <table><thead><tr><th class="col-190">{{$.Locale.T "jobs.assignments.verifier"}}</th><th class="col-170">{{$.Locale.T "jobs.assignments.domain"}}</th><th class="col-150">{{$.Locale.T "jobs.filter.state"}}</th><th>{{$.Locale.T "jobs.assignments.time"}}</th></tr></thead><tbody>
   {{range .Assignments}}
     <tr>
@@ -106,6 +111,7 @@
     </tr>
   {{end}}
   </tbody></table>
+  </div>
   {{else}}
   <p class="empty">{{$.Locale.T "jobs.assignments.empty"}}</p>
   {{end}}
@@ -124,6 +130,7 @@
 <div class="panel record-panel">
   <p><span class="{{if .Passed}}st green{{else}}st amber{{end}}">{{if .Passed}}✓{{else}}✗{{end}} {{.RuleID.Text}}</span>{{if .RuleID.Truncated}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .RuleID.MaxBytes) .RuleID.Bytes}}</span>{{end}}{{if evidenceReplaced .RuleID.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}} <span class="dim small">{{$.Locale.T "jobs.independent.times" (.ReportedVerifiedAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span></p>
   <p class="small dim">{{$.Locale.T "jobs.independent.producer" .Producer.Kind .Producer.DisplayName.Text .Producer.FailureDomain.Text .Producer.State .Producer.EvidenceRole .Producer.Authority}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "jobs.independent.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{$.Locale.T "jobs.verification.command"}}</th><td><code>{{.Command.Text}}</code>{{if .Command.Truncated}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .Command.MaxBytes) .Command.Bytes}}</span>{{end}}{{if evidenceReplaced .Command.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.exit_code"}}</th><td>{{intOrDash .ExitCode}}</td></tr>
@@ -132,6 +139,7 @@
     <tr><th>{{$.Locale.T "jobs.verification.stdout"}}</th><td><pre class="copy">{{.StdoutExcerpt.Text}}</pre>{{if .StdoutExcerpt.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .StdoutExcerpt.MaxBytes) .StdoutExcerpt.Bytes}}</span>{{end}}{{if evidenceReplaced .StdoutExcerpt.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
     <tr><th>{{$.Locale.T "jobs.verification.stderr"}}</th><td><pre class="copy">{{.StderrExcerpt.Text}}</pre>{{if .StderrExcerpt.Truncated}}<span class="small dim">{{$.Locale.T "machine.truncated_to" (jobEvidenceLimitLabel .StderrExcerpt.MaxBytes) .StderrExcerpt.Bytes}}</span>{{end}}{{if evidenceReplaced .StderrExcerpt.Issues}}{{$.Locale.NoteGap}}<span class="small dim">{{$.Locale.T "machine.replaced_controls"}}</span>{{end}}</td></tr>
   </tbody></table>
+  </div>
 </div>
 {{end}}
 {{if .Truncated}}<p class="small dim">{{$.Locale.T "jobs.independent.truncated"}}</p>{{end}}

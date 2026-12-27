@@ -10,6 +10,7 @@
 {{else}}
 <p class="small dim">{{.Locale.T "jobs.collect_diagnostics.redacted"}}</p>
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{.Locale.T "jobs.collect_diagnostics.heading" $v.DisplayName}}" tabindex="0">
 <table><tbody>
   <tr><th class="col-220">{{.Locale.T "jobs.collect_diagnostics.received_at"}}</th><td>{{$v.ReceivedAt}}</td></tr>
   <tr><th>{{.Locale.T "jobs.collect_diagnostics.collected_at"}}</th><td>{{$v.CollectedAt}}</td></tr>
@@ -22,13 +23,16 @@
   <tr><th>{{.Locale.T "jobs.collect_diagnostics.observation_age"}}</th><td>{{.Locale.Text $v.LastObservationAge}}</td></tr>
 </tbody></table>
 </div>
+</div>
 
 <h2>{{.Locale.T "jobs.collect_diagnostics.journal"}}</h2>
 <div class="panel">
 {{if $v.Journal}}
+<div class="table-scroll" role="region" aria-label="{{.Locale.T "jobs.collect_diagnostics.journal"}}" tabindex="0">
 <table><thead><tr><th>{{.Locale.T "jobs.detail.resource"}}</th><th>{{.Locale.T "jobs.collect_diagnostics.journal.seen"}}</th><th>{{.Locale.T "jobs.collect_diagnostics.journal.applied"}}</th></tr></thead><tbody>
 {{range $v.Journal}}<tr><td class="mono">{{.ResourceKind}}/{{.ResourceID}}</td><td>{{.MaxSeen}}</td><td>{{.MaxApplied}}</td></tr>{{end}}
 </tbody></table>
+</div>
 {{else}}<p class="dim">{{.Locale.T "jobs.collect_diagnostics.journal.empty"}}</p>{{end}}
 {{if $v.JournalOmitted}}<p class="small dim">{{.Locale.T "jobs.collect_diagnostics.journal.omitted" $v.JournalOmitted}}</p>{{end}}
 </div>

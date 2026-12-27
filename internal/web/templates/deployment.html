@@ -54,7 +54,7 @@
   <p>{{.Locale.T "deployment.independent.summary" $d.Independent.OpenedTargets $d.Independent.PassedTargets $d.Independent.LiveProducers}}</p>
   <p class="small dim">{{range $d.Independent.Verdicts}}<span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.T "deployment.independent.verdict_targets" .Targets}}{{end}}</p>
 </div>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "deployment.targets.heading"}}" tabindex="0">
 <table>
 <caption class="sr-only">{{.Locale.T "deployment.targets.caption"}}</caption>
 <thead><tr><th scope="col">{{.Locale.T "deployment.device"}}</th><th scope="col">{{.Locale.T "deployment.batch"}}</th><th scope="col">{{.Locale.T "deployment.job"}}</th><th scope="col">{{.Locale.T "deployment.state"}}</th><th scope="col">{{.Locale.T "deployment.targets.ended_at"}}</th><th scope="col">{{.Locale.T "deployment.cross_domain"}}</th></tr></thead>
