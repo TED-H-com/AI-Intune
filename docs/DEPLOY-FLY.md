@@ -163,7 +163,8 @@ Fastest path: run `curl -fsSL https://hub.example.com/join.sh | sudo bash`
 from the Linux agent account with sudo access. From a root shell without sudo, run
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
 with the existing non-root account name. Match the code at `/machines/join`.
-Approve while the installer is waiting, within 30 seconds of its last contact.
+Choose **Monitor only** or **Managed** and approve while the installer is waiting,
+within 30 seconds of its last contact.
 After a Hub restart, reload the page in a few seconds. If contact has not
 resumed, rerun the command and approve the new code. Each approval creates a
 registration that remains on the roster until retired.

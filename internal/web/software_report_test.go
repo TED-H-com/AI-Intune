@@ -161,6 +161,40 @@ func TestTheSoftwarePageDoesNotTurnSilenceIntoConfirmation(t *testing.T) {
 	}
 }
 
+func TestDashboardToolVersionFootnote(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	enroll(t, st, "silent", now.Add(-time.Hour))
+	for stage, version := range []string{"", "1.2.3", "1.2.4"} {
+		id := enroll(t, st, "device-"+strconv.Itoa(stage), now.Add(-time.Hour))
+		if err := st.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
+			CLITools: []model.CLITool{{Name: "claude", Present: version != "", VersionReported: version}},
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			lang, absent, silent string
+			footnotes            []string
+		}{
+			{"en", "Not installed", "Never reported", []string{"No tool versions reported yet.", "Tool versions match.", "Tools with version differences: 1."}},
+			{"zh-Hant", "沒有", "沒回報過", []string{"還沒有機器回報工具版本。", "工具版本一致。", "1 個工具有版本差異。"}},
+		} {
+			body := getInLanguage(t, s, "/", tc.lang)
+			for _, cell := range []string{tc.absent, tc.silent} {
+				if !strings.Contains(body, ">"+cell+"</span>") {
+					t.Errorf("%s missing cell %q", tc.lang, cell)
+				}
+			}
+			for i, text := range tc.footnotes {
+				if strings.Contains(body, text) != (stage == i) {
+					t.Errorf("%s with %d versions: expected %q, presence of %q incorrect", tc.lang, stage, tc.footnotes[stage], text)
+				}
+			}
+		}
+	}
+}
+
 // ⚠⚠ 總覽是最多人看的那一頁。一張「工具版本一致」的表講的是一批沒有人在跑的檔案時，
 // 那一頁就變成了一個讓人放心的謊。
 func TestTheDashboardDoesNotCallTheFleetConsistentWhenTheVersionIsNotRunning(t *testing.T) {

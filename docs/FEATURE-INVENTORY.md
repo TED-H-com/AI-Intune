@@ -133,8 +133,8 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 52 | `POST /apps/artifact-fetches` | HTML form | Yes | Typed package/version, idempotent durable enqueue and atomic audit |
 | 53 | `POST /machines/{id}/retire` | HTML form | Yes | Stable Web apply route; the canonical lifecycle service now requires preview, revision, typed confirmation and idempotency |
 | 54 | `POST /machines/{id}/unretire` | HTML form | Yes | Stable Web apply route; shares one atomic lifecycle writer and the full confirmation with retire |
-| 55 | `POST /enrollments/preview` | HTML form | Yes, preview | The Web adapter calls the canonical operator service |
-| 56 | `POST /enrollments` | HTML form | Yes | One-time secret; the Web adapter calls the canonical service |
+| 55 | `POST /enrollments/preview` | HTML form | Yes, preview | Choose Monitor only or Managed. A missing or invalid mode returns HTTP 400. |
+| 56 | `POST /enrollments` | HTML form | Yes | Confirms the reviewed mode and shows the ticket once. A missing or invalid mode returns HTTP 400. |
 | 57 | `POST /machines/{id}/revoke-token/preview` | HTML form | Yes, preview | Shows the exact pending-ticket identity and the fixed impact |
 | 58 | `POST /machines/{id}/revoke-token` | HTML form | Yes | **Revokes only the pending enrollment ticket**, not the active credential |
 | 59 | `POST /machines/{id}/channel` | HTML form | Yes | The Web adapter calls the canonical channel service |
@@ -1117,6 +1117,9 @@ and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
 window. An incomplete form or a missing decision or device returns HTTP 400
 with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
 Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the

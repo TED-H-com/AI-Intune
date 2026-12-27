@@ -39,7 +39,7 @@ func joinDecisionForm(t *testing.T, s *Server, code, name, decision string) url.
 			if err != nil {
 				t.Fatal(err)
 			}
-			return url.Values{"join_id": {code}, "display_name": {name}, "decision": {decision}, "preview_digest": {row.Digest}, "idempotency_key": {key}}
+			return url.Values{"join_id": {code}, "display_name": {name}, "decision": {decision}, "monitor_only": {"false"}, "preview_digest": {row.Digest}, "idempotency_key": {key}}
 		}
 	}
 	t.Fatalf("join %s is not listed", code)
@@ -131,6 +131,7 @@ func TestJoinRejectWithoutName(t *testing.T) {
 	s, _, _ := configuredAgentBundleServer(t)
 	v := startWebJoin(t, s)
 	form := joinDecisionForm(t, s, v.Code, "", "reject")
+	form.Del("monitor_only")
 	w := diskWebRequest(t, s, "POST", "/machines/join/decide", form, diskWebPrincipal(true, false, ""), false)
 	if w.Code != 303 {
 		t.Fatalf("empty name rejection status %d", w.Code)
@@ -387,7 +388,7 @@ func TestJoinDecisionFormsTakeTheSafeWritePattern(t *testing.T) {
 	formFor := func(code, name, decision, key string) url.Values {
 		for _, row := range rows {
 			if row.Code == code {
-				return url.Values{"join_id": {code}, "display_name": {name}, "decision": {decision}, "preview_digest": {row.Digest}, "idempotency_key": {key}}
+				return url.Values{"join_id": {code}, "display_name": {name}, "decision": {decision}, "monitor_only": {"false"}, "preview_digest": {row.Digest}, "idempotency_key": {key}}
 			}
 		}
 		t.Fatalf("no row %s", code)

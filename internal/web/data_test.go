@@ -60,6 +60,9 @@ func TestTheDisclosurePageNamesEveryCategoryAndWhatItHolds(t *testing.T) {
 		}
 	}
 	for _, test := range []struct{ body, title, want string }{
+		{body, "Observations", "The Hub keeps the text in each observation payload as the device sent it. Open Changes to review differences between observations."},
+		{chineseBody, "觀測", "Hub 保留每台機器送來的觀測原文。請到「變更」查看觀測結果的差異。"},
+		{body, "Observations", `href="/reports/changes"`},
 		{body, "Assignments", "Readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts."},
 		{chineseBody, "指派", "就緒設定、機隊就緒設定檔和各台 Linux 主機共用的設定檔。"},
 		{body, "Error records", fmt.Sprintf("%d records per device in a rolling hour", errlog.MaxMachineRecordsPerHour)},

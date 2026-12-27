@@ -87,8 +87,9 @@ func TestErrorReportPages(t *testing.T) {
 			t.Fatal("receipt", err)
 		}
 		receipt, err := time.Parse(time.RFC3339, summary[0].LastReceipt)
-		if err != nil || strings.Count(body, receipt.Local().Format("2006-01-02 15:04")) < 3 || !strings.Contains(detail, "<dd>"+receipt.Local().Format("2006-01-02 15:04")+"</dd>") ||
-			!strings.Contains(body, receipt.Truncate(time.Hour).Local().Format("2006-01-02 15:04")) {
+		localReceipt := receipt.Local().Format("2006-01-02 15:04:05")
+		if err != nil || strings.Count(body, localReceipt) < 3 || !strings.Contains(detail, "<dd>"+localReceipt+"</dd>") ||
+			!strings.Contains(body, receipt.Truncate(time.Hour).Local().Format("2006-01-02 15:04:05")) {
 			t.Errorf("%s expected local receipt times", lang)
 		}
 		assertRenderedInterfaceCopy(t, lang+" errors", body)

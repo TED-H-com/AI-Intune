@@ -1601,6 +1601,9 @@ and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
 window. An incomplete form or a missing decision or device returns HTTP 400
 with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
 Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the
@@ -1747,9 +1750,14 @@ The list, changes, service-token eligibility and BAT coordinate rules are unchan
 
 ## Monitoring-only enrollment profile
 
-Enrollment-token preview/create accept optional `monitor_only: true`. The value
-is included in the preview digest, semantic request identity, audit and replay
-receipt. Omission retains managed enrollment and existing receipt identities.
+The console requires exactly one `monitor_only` form value, `true` (Monitor only)
+or `false` (Managed), for ticket preview, ticket creation and join approval.
+A missing or invalid mode returns HTTP 400 with a link back to the form.
+No ticket or registration is created.
+
+The operator API accepts an optional JSON boolean `monitor_only` for ticket preview
+and creation. The value is included in the preview digest, semantic request identity,
+audit and replay receipt. Omission retains managed enrollment and existing receipt identities.
 The enrollment page, waiting-machine approval and `enroll-token --monitor-only`
 select **只監控 / Monitor only**. Enrollment rejects an older agent or an unsafe
 root applier without consuming the token. The join installer skips applier

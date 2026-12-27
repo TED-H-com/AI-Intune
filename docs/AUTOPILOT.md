@@ -89,9 +89,9 @@ Before requesting a code, the script uses apt or dnf to install missing packages
 
 If the Hub does not answer the start request, the command reports `No join code was received.` and exits with status 1. Check that this machine can reach the displayed Hub URL, then run the join command again.
 
-Once a code appears, keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that counts toward the device total until retired.
+Once a code appears, keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name, select **Monitor only** or **Managed** and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that counts toward the device total until retired.
 
-The join and ticket forms show how many UTF-8 bytes the device name uses. Use 1–256 bytes without leading or trailing spaces. If the counter exceeds 256, shorten the name before approving or previewing the ticket.
+The join and ticket forms show how many UTF-8 bytes the device name uses. Use 1–256 bytes without leading or trailing spaces. If the counter exceeds 256, shorten the name before approving or previewing the ticket. If the console asks you to choose a mode, return to the form and select **Monitor only** or **Managed** before trying again.
 
 If the command reports `Joined as <name>. The fleet applier did not start`, the agent is enrolled but approved changes are not applied on this machine. Run `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`, correct the problem, then run the join command again.
 

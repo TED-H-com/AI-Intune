@@ -685,6 +685,9 @@ and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
 window. An incomplete form or a missing decision or device returns HTTP 400
 with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
 Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the

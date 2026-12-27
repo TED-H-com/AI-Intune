@@ -82,6 +82,8 @@ var forbiddenInterfaceCopy = []string{
 	"時間範圍與一致性",
 	"observations=%d · state=%d",
 	"觀測=%d · 狀態=%d",
+	"the Hub controls neither content nor length",
+	"內容與長度都不受 Hub 控制",
 	"kind_counts apply the same filter",
 	"Control plane write attempts",
 	"控制面寫入嘗試",

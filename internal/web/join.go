@@ -319,6 +319,12 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.refusal.selection"))
 		return
 	}
+	// Reject does not use the mode, and rows that only offer Reject have no mode selector.
+	monitorOnly, ok := ticketMode(r.PostForm["monitor_only"])
+	if !ok && decision == "approve" {
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.choose_mode"))
+		return
+	}
 	// One form carries one key; each machine in it gets its own key built
 	// from it, so a repeated submit replays every decision the form made.
 	formKey := r.PostForm.Get("idempotency_key")
@@ -335,7 +341,7 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		req := operator.JoinDecisionRequest{Code: id, DisplayName: names[i], Approve: decision == "approve", MonitorOnly: r.PostForm.Get("monitor_only") == "true",
+		req := operator.JoinDecisionRequest{Code: id, DisplayName: names[i], Approve: decision == "approve", MonitorOnly: monitorOnly,
 			Hub: s.hubBase, Bundle: bundle, Actor: operator.ActorFromRequest(r, operator.SourceKindWeb)}
 		if i < len(digests) {
 			req.PreviewDigest = digests[i]

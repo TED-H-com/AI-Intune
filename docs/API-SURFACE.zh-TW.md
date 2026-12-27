@@ -1531,7 +1531,9 @@ Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer
 
 請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
 `POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，
-保留主控台導覽並提供返回等待加入清單的連結。只有尚待核准且安裝程式在最近 30 秒內
+保留主控台導覽並提供返回等待加入清單的連結。「核准」和「全部核准」須選擇「只監控」或「可管理」。
+管理模式缺漏或無效時，主控台會回傳 HTTP 400，這次送出的裝置都不會核准。拒絕時可省略管理模式。
+只有尚待核准且安裝程式在最近 30 秒內
 曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
 建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
 不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的
@@ -1646,9 +1648,12 @@ The list, changes, service-token eligibility and BAT coordinate rules are unchan
 
 ## Monitoring-only enrollment profile
 
-Enrollment-token preview/create accept optional `monitor_only: true`. The value
-is included in the preview digest, semantic request identity, audit and replay
-receipt. Omission retains managed enrollment and existing receipt identities.
+主控台預覽票券、建立票券及核准加入時，表單須送出一個 `monitor_only` 值，
+只能是 `true`（只監控）或 `false`（受管理）。若缺漏或無效，主控台會回傳 HTTP 400，
+提供返回表單的連結，不會建立票券或註冊裝置。
+
+操作員 API 預覽及建立票券時，可選填 JSON 布林值 `monitor_only`。預覽摘要、請求識別、
+稽核與重播收據都包含這項設定。省略時採用受管理模式，沿用原有的收據識別。
 The enrollment page, waiting-machine approval and `enroll-token --monitor-only`
 select **只監控 / Monitor only**. Enrollment rejects an older agent or an unsafe
 root applier without consuming the token. The join installer skips applier

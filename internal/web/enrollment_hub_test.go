@@ -34,11 +34,11 @@ func TestHubHandsOutOnlyHubURLsItsAgentAccepts(t *testing.T) {
 		t.Run(tc.base, func(t *testing.T) {
 			s, _, _ := configuredWindowsAgentBundleServer(t)
 			s.SetHubBase(tc.base)
-			preview := postForm(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}})
+			preview := postForm(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}, "monitor_only": {"false"}})
 			if !tc.issues {
 				assertEnrollmentRefused(t, preview, tc.base)
 				assertEnrollmentRefused(t, postForm(t, s, "/enrollments", url.Values{
-					"name": {"trial-box"}, "preview_digest": {"sha256:x"}, "idempotency_key": {"k"},
+					"name": {"trial-box"}, "monitor_only": {"false"}, "preview_digest": {"sha256:x"}, "idempotency_key": {"k"},
 				}), tc.base)
 				id, token, err := s.store.CreateEnrollTokenFor("store-ticket", time.Hour)
 				if err != nil {

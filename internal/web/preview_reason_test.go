@@ -20,7 +20,7 @@ func TestPreviewReasonLimits(t *testing.T) {
 		plan       = "channel=stable&version=1.0.0&artifact_sha256=sample&batch_size=1&execution_timeout_seconds=300&irreversible=false"
 	)
 	for _, tc := range []struct{ path, fields, refusal string }{
-		{"/enrollments/preview", "name=sample-host-2", bounded},
+		{"/enrollments/preview", "name=sample-host-2&monitor_only=false", bounded},
 		{"/machines/{pending}/revoke-token/preview", "", bounded},
 		{"/machines/{id}/notes-preview", "notes=sample", bounded},
 		{"/machines/{id}/display-name-preview", "display_name=sample-host-2", bounded},

@@ -132,8 +132,8 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 52 | `POST /apps/artifact-fetches` | HTML form | 是 | typed package/version、idempotent durable enqueue 與 atomic audit |
 | 53 | `POST /machines/{id}/retire` | HTML form | 是 | 穩定 Web apply route；現由 canonical lifecycle service 要求 preview/revision/typed confirmation/idempotency |
 | 54 | `POST /machines/{id}/unretire` | HTML form | 是 | 穩定 Web apply route；與 retire 共用同一 atomic lifecycle writer 與完整確認 |
-| 55 | `POST /enrollments/preview` | HTML form | 是，preview | Web adapter 呼叫 canonical operator service |
-| 56 | `POST /enrollments` | HTML form | 是 | 一次性 secret；Web adapter 呼叫 canonical service |
+| 55 | `POST /enrollments/preview` | HTML form | 是，preview | 請選擇「只監控」或「受管理」。管理方式缺漏或無效時回傳 HTTP 400。 |
+| 56 | `POST /enrollments` | HTML form | 是 | 確認預覽的管理方式，票券只顯示一次。管理方式缺漏或無效時回傳 HTTP 400。 |
 | 57 | `POST /machines/{id}/revoke-token/preview` | HTML form | 是，preview | 顯示 exact pending-ticket identity 與固定影響 |
 | 58 | `POST /machines/{id}/revoke-token` | HTML form | 是 | **只撤銷 pending enrollment ticket**，不是 active credential |
 | 59 | `POST /machines/{id}/channel` | HTML form | 是 | Web adapter 呼叫 canonical channel service |
@@ -1068,7 +1068,9 @@ Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer
 
 請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
 `POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，
-保留主控台導覽並提供返回等待加入清單的連結。只有尚待核准且安裝程式在最近 30 秒內
+保留主控台導覽並提供返回等待加入清單的連結。「核准」和「全部核准」須選擇「只監控」或「可管理」。
+管理模式缺漏或無效時，主控台會回傳 HTTP 400，這次送出的裝置都不會核准。拒絕時可省略管理模式。
+只有尚待核准且安裝程式在最近 30 秒內
 曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
 建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
 不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的

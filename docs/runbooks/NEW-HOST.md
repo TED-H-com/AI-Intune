@@ -47,7 +47,9 @@ The Hub allows approval only within 30 seconds of installer contact. Check
 the page or `clawctl-hub joins` for the last installer contact and approval state.
 After a Hub restart, reload the page in a few seconds. If the installer still
 has not asked, run the command again and approve the new code. **Reject**
-works without a display name. **Approve all** includes only requests that
+works without a display name or mode. Choose **Monitor only** or **Managed**
+for each approval. **Approve all** applies one mode to all selected devices
+and includes only requests that
 still need approval and have recent contact.
 
 If an approval expires before collection, approve again while the code is valid

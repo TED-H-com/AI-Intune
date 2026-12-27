@@ -180,9 +180,10 @@ func hubAddressPages(t *testing.T, acceptLanguage string) []hubAddressPage {
 	t.Helper()
 	s, _, _ := configuredAgentBundleServer(t)
 	s.SetHubBase("http://127.0.0.1:8787")
-	preview := postFormInLanguage(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}}, acceptLanguage)
+	preview := postFormInLanguage(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}, "monitor_only": {"false"}}, acceptLanguage)
 	ticket := postFormInLanguage(t, s, "/enrollments", url.Values{
 		"name":            {"trial-box"},
+		"monitor_only":    {hiddenFormValue(t, preview.Body.String(), "monitor_only")},
 		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}, acceptLanguage)
@@ -247,14 +248,14 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}
 	stale := url.Values{
-		"name": {name + "-2"}, "reason": {name},
+		"name": {name + "-2"}, "reason": {name}, "monitor_only": {"true"},
 		"preview_digest":  {"sha256:" + strings.Repeat("a", 64)},
 		"idempotency_key": {"walk-stale-preview"},
 	}
 	pages = append(pages,
 		languagePage{name: "ticket", response: post("/enrollments", create)},
 		languagePage{name: "ticket replay", response: post("/enrollments", create)},
-		languagePage{name: "ticket preview refusing a padded name", response: post("/enrollments/preview", url.Values{"name": {" " + name}}), status: http.StatusBadRequest},
+		languagePage{name: "ticket preview refusing a padded name", response: post("/enrollments/preview", url.Values{"name": {" " + name}, "monitor_only": {"false"}}), status: http.StatusBadRequest},
 		languagePage{name: "ticket refused after a stale preview", response: post("/enrollments", stale), status: http.StatusPreconditionFailed},
 		languagePage{name: "stale ticket resubmitted", response: post("/enrollments", stale), status: http.StatusPreconditionFailed},
 		languagePage{name: "limit review below the registry", response: post("/machines/enrollment/limit-preview", url.Values{"max_machines": {"1"}, "reason": {name}})},
@@ -300,7 +301,7 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 	devices := get("/machines?lifecycle=any").Body.String()
 
 	s.SetHubBase("http://localhost:8787")
-	pages = append(pages, languagePage{name: "ticket preview refused at an http Hub URL", response: post("/enrollments/preview", url.Values{"name": {name}}), status: http.StatusConflict})
+	pages = append(pages, languagePage{name: "ticket preview refused at an http Hub URL", response: post("/enrollments/preview", url.Values{"name": {name}, "monitor_only": {"false"}}), status: http.StatusConflict})
 
 	for _, want := range []struct {
 		page string

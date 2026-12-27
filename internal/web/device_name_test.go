@@ -27,9 +27,9 @@ func TestDeviceNameRefusals(t *testing.T) {
 				var form url.Values
 				switch action {
 				case "preview":
-					path, form = "/enrollments/preview", url.Values{"name": {name}}
+					path, form = "/enrollments/preview", url.Values{"name": {name}, "monitor_only": {"false"}}
 				case "create":
-					path, form = "/enrollments", url.Values{"name": {name}, "idempotency_key": {"sample-create"}, "preview_digest": {"stale"}}
+					path, form = "/enrollments", url.Values{"name": {name}, "monitor_only": {"false"}, "idempotency_key": {"sample-create"}, "preview_digest": {"stale"}}
 				case "rename":
 					id := onlineMachine(t, s.store, "sample-host-1")
 					path, form = "/machines/"+id+"/display-name-preview", url.Values{"display_name": {name}, "reason": {"test"}}

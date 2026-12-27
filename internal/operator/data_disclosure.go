@@ -281,7 +281,7 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		holds:    "Everything the agent measures, by kind and subject; each payload is the device's own text.",
 		source:   DataSourceMachine,
 		tables:   []string{"observed_state"},
-		freeText: "Observation payloads (the device's own text; the Hub controls neither content nor length).",
+		freeText: "The Hub keeps the text in each observation payload as the device sent it. Open Changes to review differences between observations.",
 		path:     "/reports/changes",
 	},
 	DataCategoryTickets: {

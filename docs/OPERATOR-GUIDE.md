@@ -37,7 +37,7 @@ For PowerShell, use the
 Keep the installer running and match its code. An administrator with fresh
 MFA can approve a recent request or reject a request without entering a
 name. **Approve all** appears for two or more requests eligible for approval
-and uses their suggested names.
+and uses their suggested names. Choose **Monitor only** or **Managed** before approval. The same mode applies to every device in **Approve all**.
 
 Run `clawctl-hub joins` to see the last installer contact and whether each
 request awaits approval or collection. `clawctl-hub joins --json` returns the same fields as
@@ -97,6 +97,9 @@ and trailing whitespace, control characters and Unicode format characters.
 The console counts bytes as you type, including in names suggested by Tailnet.
 For example, 100 copies of `機` use 300 bytes. Shorten the name until the counter
 shows at most 256 bytes.
+
+In the console, choose **Monitor only** or **Managed** and check the mode on the preview.
+If the mode is missing or invalid, return to the form and select it again. No ticket or registration was created.
 
 Preview a ticket before creating it.
 
@@ -401,7 +404,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
   For **Ticket expired unused** or **No usable ticket**, retire that registration. To enroll the device,
   issue a new ticket, which creates a new registration. Restore management only to reuse an existing
   valid credential or unexpired ticket.
-- **Reports → Software inventory** shows what is installed across the fleet, at which versions, and where it is missing. Every machine gets a cell for every tool. "Never reported" sends you to that machine's Agent, and "not on this machine" sends you to install the tool. "Newest" means the newest version seen in this fleet, because the Hub has no upstream version source.
+- **Reports → Software inventory** shows what is installed across the fleet, at which versions, and where it is missing. Every machine gets a cell for every tool. "Never reported" sends you to that machine's Agent, and "not on this machine" sends you to install the tool. "Newest" means the newest version seen in this fleet, because the Hub has no upstream version source. The dashboard says “No tool versions reported yet.” until at least one version appears in the table.
 - **Reports → Install state** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. An assignment older than what is running is not called a failure, because software can arrive by a path the Hub cannot see. "Never assigned" is its own state.
 - **Reports → Update status** shows, for each device, the OpenClaw version its ring asks for, the one it last reported running, where the newest OpenClaw deployment stands for it, and what holds it back: no ring, monitor only, a compliance action, a paused ring, a deployment that paused before its batch, or a plan that left it out. Held devices come first, and **Held back only** and the ring links narrow the list. A device already running the version it was asked for is not held by the deployment.
 - **Reports → Error records** appears when error ingest is on. Choose 24 hours, 7 days or 30 days of Hub receipts. Filter by device ID or component, then open a fingerprint to read its messages and context. **Not stored** shows totals across all components and the latest affected UTC hour for each device. A device page links its 24-hour count to the filtered report. See [Error records](ERROR_API.md#operator-reads) for paging and JSON output.
@@ -430,7 +433,7 @@ clawctl-hub machine timeline --machine MACHINE_ID --days 7 --csv
 
 `clawctl-hub signins` lists saved sign-ins that need attention even when their CLI is missing. Install the CLI and sign in again on the device, or remove the saved sign-in there. `signins --json` identifies these groups by `saved_signin_issue` and includes them in `needs`.
 
-`report errors limits` counts only refusals. The Hub can store records in a window with no refusals.
+`report errors limits` counts only refusals. The Hub can store records in a window with no refusals. The console shows Hub receipt times to the second in the Hub’s local time zone.
 
 For `report errors show`, copy the exact fingerprint from `report errors top`. It must contain at least one non-whitespace character and fit in 128 bytes. If the cursor is invalid or more than 30 days old, run the same command without `--cursor`. In the console, choose **Open the first page** to keep your filters or **Back to error records** to select a fingerprint when the link is incomplete. See [record list errors](ERROR_API.md#reopen-a-record-list) and [繁體中文](ERROR_API.zh-TW.md#重新開啟記錄清單).
 
@@ -477,6 +480,8 @@ If an apply or a run fails partway, the command prints the idempotency key, revi
 ## See what the Hub keeps about a machine
 
 Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
+
+The Hub keeps observation text as each device sends it. Follow the **Observations** link to **Changes** to see differences between observations.
 
 The **Error records** category counts stored warnings and errors plus one row for each hour when the device exceeded the limit. The Hub keeps both for 30 days, including the newest record. **Disk cleanup** and **No-progress loop evidence** list the records that expire and those that stay. Both AI usage entries show the effective periods in days. Retirement leaves these rules in effect.
 

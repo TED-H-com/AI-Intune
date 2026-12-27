@@ -662,6 +662,8 @@ The software inventory is shared by `/reports/software`, `/reports/software.csv`
 `clawctl-hub report software`, and the **Tool versions** card on the overview, through
 `operator.Service.SoftwareReport`. It answers "what is installed across the fleet, which version each device has, and which devices lack it".
 It reads only the `cli_tool` observations that the Hub already receives and adds no field that asks the agent to say "I did it" on its own.
+The overview says “No tool versions reported yet.” when its table has no version values.
+“Tool versions match.” requires at least one version and no tool with multiple versions.
 
 ⚠⚠ The biggest danger in this report is not miscounting but saying too much. This Hub has no upstream version source. It does not know
 the latest version of claude or what openclaw released today. So the only thing it can say is "the newest in this fleet is
@@ -1338,6 +1340,9 @@ and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
 window. An incomplete form or a missing decision or device returns HTTP 400
 with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
 Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the

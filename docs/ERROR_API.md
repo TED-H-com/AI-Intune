@@ -79,7 +79,7 @@ with code `error_records_off`. To enable collection, set `ERROR_INGEST_ENABLED=1
 | `/v1/operator/error-records/records` | `show --fingerprint FINGERPRINT` | Up to 50 records, newest receipt first. Ties use newest device time first, then device ID in descending order. The first record supplies the summary preview. |
 
 Use `since=24h` (default), `7d` or `30d` and an optional `machine` ID.
-Stored records use Hub receipt time. The device's `ts` is shown separately. The console displays both times and the start of each refusal hour in the Hub’s local time zone. An exact
+Stored records use Hub receipt time. The device's `ts` is shown separately. The console displays both times and the start of each refusal hour in the Hub’s local time zone. It shows receipt times and hour boundaries to the second. An exact
 `component` filter applies to summary, devices and records. Refusal totals include all components in the UTC hours that overlap the window,
 including the entire first hour. Responses contain `rows`. Summary and devices return up to 200 rows
 and set `more` when additional groups exist. To list records, supply the exact nonblank

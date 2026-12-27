@@ -526,6 +526,21 @@ const enrollTTL = 2 * time.Hour
 
 const enrollTTLSeconds = int64(enrollTTL / time.Second)
 
+// A missing or unrecognized mode must never default to Managed.
+func ticketMode(values []string) (monitorOnly, ok bool) {
+	if len(values) != 1 {
+		return false, false
+	}
+	switch values[0] {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
 // previewEnrollToken is deliberately a separate POST from creation.  The
 // first form has no secret and changes no state: it freezes the domain-owned
 // impact digest and mints exactly one request key for the confirmation page.
@@ -534,6 +549,11 @@ const enrollTTLSeconds = int64(enrollTTL / time.Second)
 func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	failed := localized("action.enroll_preview.failed")
+	monitorOnly, ok := ticketMode(r.PostForm["monitor_only"])
+	if !ok {
+		s.renderRefusal(w, r, http.StatusBadRequest, name, enrollmentBack, failed, localized("enrollment.mode.choose"))
+		return
+	}
 	if err := EnrollmentRefusal(s.hubBase); err != nil {
 		s.renderRefusal(w, r, http.StatusConflict, name, enrollmentBack, failed, publicURLRefusalText(err))
 		return
@@ -545,7 +565,7 @@ func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	preview, err := s.operator.PreviewEnrollToken(operator.EnrollTokenPreviewRequest{
-		MonitorOnly: r.FormValue("monitor_only") == "true", DisplayName: r.FormValue("name"),
+		MonitorOnly: monitorOnly, DisplayName: r.FormValue("name"),
 		TTLSeconds: enrollTTLSeconds,
 	})
 	if err != nil {
@@ -625,12 +645,17 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	name := strings.TrimSpace(r.FormValue("name"))
 	failed := localized("action.enroll.failed")
+	monitorOnly, ok := ticketMode(r.PostForm["monitor_only"])
+	if !ok {
+		s.renderRefusal(w, r, http.StatusBadRequest, name, enrollmentBack, failed, localized("enrollment.mode.choose"))
+		return
+	}
 	if err := EnrollmentRefusal(s.hubBase); err != nil {
 		s.renderRefusal(w, r, http.StatusConflict, name, enrollmentBack, failed, publicURLRefusalText(err))
 		return
 	}
 	result, err := s.operator.CreateEnrollToken(operator.EnrollTokenCreateRequest{
-		MonitorOnly: r.FormValue("monitor_only") == "true", DisplayName: r.FormValue("name"),
+		MonitorOnly: monitorOnly, DisplayName: r.FormValue("name"),
 		TTLSeconds:     enrollTTLSeconds,
 		PreviewDigest:  r.FormValue("preview_digest"),
 		Reason:         r.FormValue("reason"),

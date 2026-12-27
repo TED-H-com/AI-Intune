@@ -250,7 +250,7 @@
 </tbody>
 </table>
 </div>
-<p class="dim small footnote">{{if .Tools.Drifted}}{{.Locale.T "dashboard.tools.drifted" .Tools.Drifted}}{{else}}{{.Locale.T "dashboard.tools.consistent"}}{{end}}
+<p class="dim small footnote">{{if .Tools.Drifted}}{{.Locale.T "dashboard.tools.drifted" .Tools.Drifted}}{{else if not .Tools.HasVersions}}{{.Locale.T "dashboard.tools.empty"}}{{else}}{{.Locale.T "dashboard.tools.consistent"}}{{end}}
 {{if .Tools.Misattributed}}{{.Locale.T "dashboard.tools.misattributed_count" .Tools.Misattributed}}{{end}}
 {{.Locale.T "dashboard.tools.newest"}}
 <a href="/reports/software">{{.Locale.T "dashboard.tools.software_report"}}</a>{{.Locale.T "dashboard.tools.software_report_note"}}</p>

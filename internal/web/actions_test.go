@@ -84,7 +84,7 @@ func hiddenFormValue(t *testing.T, body, name string) string {
 func previewEnrollForm(t *testing.T, s *Server, name, reason string) (*httptest.ResponseRecorder, url.Values) {
 	t.Helper()
 	preview := postForm(t, s, "/enrollments/preview", url.Values{
-		"name": {name}, "reason": {reason},
+		"name": {name}, "reason": {reason}, "monitor_only": {"false"},
 	})
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("enroll preview = %d：%s", preview.Code, preview.Body.String())
@@ -92,6 +92,7 @@ func previewEnrollForm(t *testing.T, s *Server, name, reason string) (*httptest.
 	form := url.Values{
 		"name":            {name},
 		"reason":          {strings.TrimSpace(reason)},
+		"monitor_only":    {hiddenFormValue(t, preview.Body.String(), "monitor_only")},
 		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}
@@ -910,7 +911,7 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 	}
 
 	missingPreview := postForm(t, s, "/enrollments", url.Values{
-		"name": {"sampleagent6"}, "idempotency_key": {"web-enroll-token-no-preview"},
+		"name": {"sampleagent6"}, "monitor_only": {"false"}, "idempotency_key": {"web-enroll-token-no-preview"},
 	})
 	if missingPreview.Code != http.StatusPreconditionRequired ||
 		!showsEnglish(t, missingPreview.Body.String(), "action.refusal.incomplete") {
@@ -1579,12 +1580,13 @@ func TestEnrollCommandUsesConfiguredHubBaseNotCallerHost(t *testing.T) {
 	}
 
 	host := "attacker-controlled.invalid"
-	preview := post("/enrollments/preview", host, url.Values{"name": {"sampleagent5"}})
+	preview := post("/enrollments/preview", host, url.Values{"name": {"sampleagent5"}, "monitor_only": {"false"}})
 	if preview.Code != http.StatusOK {
 		t.Fatalf("preview = %d：%s", preview.Code, preview.Body.String())
 	}
 	createForm := url.Values{
 		"name":            {"sampleagent5"},
+		"monitor_only":    {hiddenFormValue(t, preview.Body.String(), "monitor_only")},
 		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}

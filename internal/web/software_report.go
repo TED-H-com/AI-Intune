@@ -50,11 +50,11 @@ type softwareRuntimeCell struct {
 // ⚠ 欄位順序來自報告本身：每一個工具的 Rows 都是照同一份名冊、同一個順序展開的，
 // 所以第 i 格永遠是同一台機器。自己再排一次等於多一個會跟報告分岔的地方。
 type softwareMatrix struct {
-	Labels   []string
-	Rows     []softwareMatrixRow
-	Machines int
-	// Drifted 是有超過一種版號的工具數。0 的時候畫面要說「版號一致」，而不是
-	// 什麼都不說 —— 一張沒有結論的表看起來像壞掉。
+	Labels      []string
+	Rows        []softwareMatrixRow
+	Machines    int
+	HasVersions bool
+	// Drifted 是有超過一種版號的工具數。
 	Drifted int
 	// Misattributed 是版號量的不是正在跑的那一份的格數。
 	//
@@ -163,6 +163,9 @@ func buildSoftwareMatrix(report operator.SoftwareReport) softwareMatrix {
 		matrix.Labels = append(matrix.Labels, row.DisplayName)
 	}
 	for _, tool := range report.Tools {
+		if tool.Spread > 0 {
+			matrix.HasVersions = true
+		}
 		matrix.Rows = append(matrix.Rows, softwareMatrixRow{
 			Name: tool.Name, Newest: tool.Newest, Spread: tool.Spread, Cells: tool.Rows,
 		})

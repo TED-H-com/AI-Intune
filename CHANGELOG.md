@@ -77,6 +77,10 @@ The release workflow reads that section as the release notes, so keep the headin
 - An unsent Attention reason stays with the device or fleet view it was written for; a saved decision or reopening clears the drafts of the tab.
 - `clawctl-hub machines show` accepts an exact device name as well as an ID, with the same refusals for unknown and shared names as the other device commands.
 - A crash loop after one systemd restart reads "systemd restarted it once".
+- Ticket and join approval forms accept only Monitor only or Managed; any other or missing mode is refused before a ticket or registration is made.
+- The dashboard says no tool versions were reported yet instead of saying they match when no device reported one.
+- Error-record pages show receipt times to the second.
+- The data disclosure says the Hub keeps each observation payload as the device sent it and where to review the differences.
 
 ### Performance
 
