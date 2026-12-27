@@ -227,3 +227,43 @@ func TestFindingPendingSeverityRestart(t *testing.T) {
 	findingCount(t, s, 1, "finding_items WHERE severity=4 AND changed_at=?", fmtTime(start.Add(16*time.Minute)))
 	findingCount(t, s, 0, "finding_pending")
 }
+
+// A Hub stop keeps a device reachable past its last check-in. Its saved timers
+// wait for its next check-in; reachability follows the Hub on the first pass.
+func TestFindingPendingWaitsForCheckinAfterStop(t *testing.T) {
+	s, id, at := findingFixture(t)
+	after := func(seconds int) time.Time { return at.Add(time.Duration(seconds) * time.Second) }
+	restart := func(downFrom, listening time.Time) {
+		t.Helper()
+		s = reopenFindingStore(t, s)
+		if err := s.RecordHubStart(listening, downFrom); err != nil {
+			t.Fatal(err)
+		}
+		findingTick(t, s, listening)
+	}
+	observeAt(t, s, id, at)
+	diskTick(t, s, id, at, 50)
+	findingTick(t, s, after(240))
+	findingTick(t, s, after(540))
+	findingCount(t, s, 1, "finding_items WHERE code='reachability.unreachable' AND resolved_at IS NULL")
+	diskTick(t, s, id, after(600), 10)
+	restart(after(630), after(1020))
+	findingCount(t, s, 1, "finding_items WHERE code='reachability.unreachable' AND resolution='cleared' AND resolved_at=?", fmtTime(after(600)))
+	findingCount(t, s, 0, "finding_items WHERE code='disk.space'")
+	findingCount(t, s, 1, "finding_pending WHERE code='disk.space' AND since=? AND severity=2", fmtTime(after(600)))
+	_, c, err := s.AttentionItems(after(1020), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkConfirming(t, c, 0, time.Time{})
+	diskTick(t, s, id, after(1050), 10)
+	findingCount(t, s, 1, "finding_items WHERE code='disk.space' AND first_seen_at=? AND resolved_at IS NULL", fmtTime(after(600)))
+
+	observeAt(t, s, id, after(1080))
+	diskTick(t, s, id, after(1080), 50)
+	restart(after(1110), after(1500))
+	findingCount(t, s, 1, "finding_items WHERE code='disk.space' AND resolved_at IS NULL")
+	findingCount(t, s, 1, "finding_pending WHERE code='disk.space' AND since=? AND severity=0", fmtTime(after(1080)))
+	diskTick(t, s, id, after(1530), 50)
+	findingCount(t, s, 1, "finding_items WHERE code='disk.space' AND resolution='cleared' AND resolved_at=?", fmtTime(after(1080)))
+}

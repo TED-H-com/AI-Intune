@@ -100,8 +100,10 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 
 	s.findings.pending = previous
 	states := map[string]state.State{}
+	overdue := map[string]bool{}
 	for _, m := range machines {
 		states[m.MachineID] = m.State
+		overdue[m.MachineID] = checkinRunOut(m.Facts, now)
 	}
 	// Use the ledger's timestamp precision before publishing either clock.
 	since := now.UTC().Truncate(time.Second)
@@ -110,8 +112,19 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 	live := currentFindings(machines)
 	// After a restart the first check-in may arrive after the first pass.
 	// Only carry timers that still await evidence from a registered device.
+	held := make(map[findingIdentity]bool)
 	for k, p := range previous {
-		if _, present := live[k]; present || !p.unconfirmed || open[k].retired {
+		if !p.unconfirmed || open[k].retired {
+			continue
+		}
+		// A device whose last check-in has run out waits for its next one, also
+		// while a Hub stop keeps it reachable. The Hub's own findings do not wait.
+		if overdue[k.machine] && !hubJudged(p.code) {
+			held[k] = true
+			next[k] = p
+			continue
+		}
+		if _, present := live[k]; present {
 			continue
 		}
 		switch absentEvidence(p.code, states[k.machine]) {
@@ -127,6 +140,8 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		switch {
 		case item.retired:
 			changes = append(changes, findingChange{findingIdentity: k, id: item.id, resolution: "retired", first: now})
+		case held[k]:
+			continue
 		case !present && absentEvidence(item.code, states[k.machine]) != "clearing":
 			continue
 		case present && f.Severity == item.severity:
@@ -149,6 +164,9 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 		}
 	}
 	for k, f := range live {
+		if held[k] {
+			continue
+		}
 		p, ok := previous[k]
 		if !ok || p.severity == 0 {
 			p = findingPending{since: since, severity: f.Severity, code: f.Code}
@@ -185,10 +203,25 @@ func (s *Store) trackFindings(machines []MachineRow, now time.Time) error {
 	return nil
 }
 
-// State findings can clear even while the device cannot supply other evidence.
-func absentEvidence(code string, device state.State) string {
+// The Hub judges reachability and identity conflicts itself on every pass.
+func hubJudged(code string) bool {
 	switch code {
 	case "identity.conflict", "reachability.never-reported", "reachability.unreachable":
+		return true
+	}
+	return false
+}
+
+// checkinRunOut says whether a device's last check-in has run out on its own
+// interval, before the Hub carries the deadline past its own stops.
+func checkinRunOut(f state.Facts, now time.Time) bool {
+	f.HubStops = nil
+	return f.EverCheckedIn && now.After(state.CheckinDeadline(f))
+}
+
+// State findings can clear even while the device cannot supply other evidence.
+func absentEvidence(code string, device state.State) string {
+	if hubJudged(code) {
 		return "clearing"
 	}
 	switch device {
