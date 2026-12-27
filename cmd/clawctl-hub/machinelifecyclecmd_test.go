@@ -863,6 +863,55 @@ func TestMachineLifecycleCLIRetryOfANoChangeSaysTheDeviceMovedSince(t *testing.T
 	assertLifecycleOneSentence(t, out.String(), errOut.String(), "Retired cnode-operator ("+id+").\n")
 }
 
+func TestMachineLifecycleCLIRetireAgainConfirmsTheNameTheDeviceHasNow(t *testing.T) {
+	f := observedOperatorFixture(t)
+	var lose atomic.Bool
+	server := httptest.NewServer(lifecycleLoseAnswer(f.mux, &lose))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	id := f.machine.id
+	lose.Store(true)
+	var out, errOut bytes.Buffer
+	err := runMachineCommandWithDeps(t.Context(), []string{
+		"lifecycle", "--hub-url", base, "--machine", "cnode-operator",
+		"--set", "retired", "--confirm-name", "cnode-operator", "--reason", "renamed in between",
+	}, &out, &errOut, deps)
+	retryArgs := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err))
+	lose.Store(false)
+	if err := f.store.UnretireMachine(id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	if err := runMachineCommandWithDeps(t.Context(), []string{
+		"rename", "--hub-url", base, "--machine", id, "--set", "cnode-renamed",
+		"--reason", "new label", "--confirm-name", "cnode-operator",
+	}, &out, &errOut, deps); err != nil {
+		t.Fatalf("rename: %v; stderr=%s", err, errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if err := runMachineCommandWithDeps(t.Context(), retryArgs, &out, &errOut, deps); err != nil {
+		t.Fatalf("retry after a rename: %v; stderr=%s", err, errOut.String())
+	}
+	again := "clawctl-hub machine lifecycle --machine '" + id + "' --set retired" +
+		" --reason 'renamed in between' --confirm-name 'cnode-renamed' --hub-url '" + base + "'"
+	assertLifecycleOneSentence(t, out.String(), errOut.String(),
+		"This request retired cnode-operator ("+id+") earlier; it is in service now.\n"+
+			"Retire again: "+again+"\n")
+
+	out.Reset()
+	errOut.Reset()
+	if err := runMachineCommandWithDeps(t.Context(), lifecycleCommandArgs(t, again), &out, &errOut, deps); err != nil {
+		t.Fatalf("retire again: %v; stderr=%s", err, errOut.String())
+	}
+	assertLifecycleOneSentence(t, out.String(), errOut.String(), "Retired cnode-renamed ("+id+").\n")
+	if machine, err := f.store.GetMachine(id); err != nil || machine.RetiredAt == nil {
+		t.Fatalf("retire again left the device in service: machine=%+v err=%v", machine, err)
+	}
+}
+
 func TestMachineLifecycleCLIJSONReplayIncludesAuthoritativeCurrent(t *testing.T) {
 	f := observedOperatorFixture(t)
 	var lose atomic.Bool
@@ -1480,37 +1529,36 @@ func TestWriteLifecycleReplayStatesTheCurrentState(t *testing.T) {
 	const id = "0123456789abcdef0123456789abcdef"
 	retired, active := store.MachineLifecycleRetired, store.MachineLifecycleActive
 	inputs := func(desired store.MachineLifecycleState) machineLifecycleInputs {
-		return machineLifecycleInputs{Machine: id, DesiredState: desired, Reason: "it's planned",
+		return machineLifecycleInputs{Machine: "sample-host-1", DesiredState: desired, Reason: "it's planned",
 			ConfirmName: "sample-host-1", TransportFlag: "--hub-url", TransportValue: "https://hub.example.com"}
 	}
-	command := func(set string) string {
+	command := func(set, name string) string {
 		return "clawctl-hub machine lifecycle --machine '" + id + "' --set " + set +
-			" --reason 'it'\\''s planned' --confirm-name 'sample-host-1' --hub-url 'https://hub.example.com'\n"
+			" --reason 'it'\\''s planned' --confirm-name '" + name + "' --hub-url 'https://hub.example.com'\n"
 	}
 	for _, tc := range []struct {
 		recorded, current store.MachineLifecycleState
 		changed           bool
+		currentName       string
 		want              string
 	}{
-		{retired, retired, true, "Retired sample-host-1 (" + id + ").\n"},
-		{active, active, false, "No change: sample-host-1 is already in service.\n"},
-		{retired, active, true, "This request retired sample-host-1 (" + id + ") earlier; it is in service now.\nRetire again: " + command("retired")},
-		{active, retired, true, "This request restored sample-host-1 (" + id + ") earlier; it is retired now.\nRestore again: " + command("active")},
-		{retired, active, false, "This request found sample-host-1 (" + id + ") already retired; it is in service now.\nRetire again: " + command("retired")},
-		{active, retired, false, "This request found sample-host-1 (" + id + ") already in service; it is retired now.\nRestore again: " + command("active")},
+		{retired, retired, true, "sample-host-2", "Retired sample-host-1 (" + id + ").\n"},
+		{active, active, false, "sample-host-1", "No change: sample-host-1 is already in service.\n"},
+		{retired, active, true, "sample-host-1", "This request retired sample-host-1 (" + id + ") earlier; it is in service now.\nRetire again: " + command("retired", "sample-host-1")},
+		{active, retired, true, "sample-host-2", "This request restored sample-host-1 (" + id + ") earlier; it is retired now.\nRestore again: " + command("active", "sample-host-2")},
+		{retired, active, false, "sample-host-2", "This request found sample-host-1 (" + id + ") already retired; it is in service now.\nRetire again: " + command("retired", "sample-host-2")},
+		{active, retired, false, "sample-host-1", "This request found sample-host-1 (" + id + ") already in service; it is retired now.\nRestore again: " + command("active", "sample-host-1")},
 	} {
 		var out bytes.Buffer
-		if err := writeLifecycleReplay(&out, inputs(tc.recorded), id, "sample-host-1", tc.recorded, tc.changed, tc.current); err != nil {
+		if err := writeLifecycleReplay(&out, inputs(tc.recorded), id, "sample-host-1", tc.recorded, tc.changed, tc.current, tc.currentName); err != nil {
 			t.Fatal(err)
 		}
 		if out.String() != tc.want {
-			t.Errorf("replay recorded=%s changed=%v current=%s:\n got %q\nwant %q", tc.recorded, tc.changed, tc.current, out.String(), tc.want)
+			t.Errorf("replay recorded=%s changed=%v current=%s %s:\n got %q\nwant %q", tc.recorded, tc.changed, tc.current, tc.currentName, out.String(), tc.want)
 		}
 	}
-	unsafe := inputs(retired)
-	unsafe.ConfirmName = "sample\u200bhost"
 	var out bytes.Buffer
-	if err := writeLifecycleReplay(&out, unsafe, id, "sample-host-1", retired, true, active); err != nil {
+	if err := writeLifecycleReplay(&out, inputs(retired), id, "sample-host-1", retired, true, active, "sample\u200bhost"); err != nil {
 		t.Fatal(err)
 	}
 	if want := "This request retired sample-host-1 (" + id + ") earlier; it is in service now.\n"; out.String() != want {

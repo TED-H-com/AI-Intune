@@ -230,7 +230,8 @@ func applyMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Clien
 		if err != nil {
 			return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
 		}
-		return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed, current.State)
+		return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed,
+			current.State, current.DisplayName)
 	}
 	var current *operatorclient.MachineLifecycleReadResponse
 	if result.Replayed {
@@ -340,7 +341,8 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 			if err != nil {
 				return fmt.Errorf("failed to read machine lifecycle (direct DB operator service): %w", err)
 			}
-			return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed, current.State)
+			return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed,
+				current.State, current.DisplayName)
 		}
 		var current *operator.MachineLifecycleReadResult
 		if result.Replayed {
@@ -542,9 +544,10 @@ func lifecycleRefusal(desired store.MachineLifecycleState, err error) error {
 
 // writeLifecycleReplay states the outcome a retried request recorded. When
 // the device has changed since, it says what the device is now and gives the
-// command that applies the requested state again.
+// command that applies the requested state again, addressed by machine ID and
+// confirmed with the name the device has now.
 func writeLifecycleReplay(out io.Writer, inputs machineLifecycleInputs, machineID, displayName string,
-	recorded store.MachineLifecycleState, changed bool, current store.MachineLifecycleState,
+	recorded store.MachineLifecycleState, changed bool, current store.MachineLifecycleState, currentName string,
 ) error {
 	if current == recorded {
 		return writeLifecycleResult(out, machineID, displayName, recorded, changed)
@@ -565,7 +568,7 @@ func writeLifecycleReplay(out io.Writer, inputs machineLifecycleInputs, machineI
 	default:
 		line = fmt.Sprintf("This request found %s (%s) already in service; it is %s now.", name, id, now)
 	}
-	values := []string{inputs.Machine, inputs.Reason, inputs.ConfirmName}
+	values := []string{machineID, inputs.Reason, currentName}
 	if inputs.TransportFlag != "" {
 		values = append(values, inputs.TransportValue)
 	}

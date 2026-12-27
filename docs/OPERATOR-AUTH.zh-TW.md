@@ -332,9 +332,9 @@ systemd fence。`job create --kind noop` 已使用 canonical diagnostic preview/
 `--set active|retired --preview` 與 apply 都使用同一個 strict client。Apply 不會自動把 GET
 的 display name 代填成 confirmation，而是強制操作者明示 `--confirm-name` 與 `--reason`。
 Ambiguous response 只可同時重用原 `--idempotency-key`、`--expected-revision` 與
-`--preview-digest`，不得混搭新 preview；apply 沒有收到回應，或收到 Hub 忙碌以外的錯誤回應時，
-CLI 會把這組重試印成一行完整的 `Retry:` 指令。重試會說出這個請求記下的結果；裝置之後若已改變，
-再說出它現在的狀態，並附上重新套用所要狀態的指令。只有 explicit `--db` 才進已停服的同一 canonical
+`--preview-digest`，不得混搭新 preview；apply 沒有收到回應，或收到 Hub 忙碌以外的 Hub 錯誤（HTTP 5xx）時，
+CLI 會把這組重試印成一行完整的 `Retry:` 指令；拒絕（HTTP 4xx）會說明沒有任何變更，不印重試。重試會說出這個請求記下的結果；
+裝置之後若已改變，再說出它現在的狀態，並附上重新套用所要狀態的指令（以 machine ID 指定裝置、以裝置現在的名稱確認）。只有 explicit `--db` 才進已停服的同一 canonical
 service；舊 top-level `retire` 只是安全 alias，不再保留無 revision/preview 的 direct Store 旁路。
 
 ## 4. HTTP 與錯誤契約
