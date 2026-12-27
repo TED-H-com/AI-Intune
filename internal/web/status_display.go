@@ -104,7 +104,7 @@ func attentionReasons(s state.State, credentials []state.CredFact, findings []st
 // attentionCredentialIDs names the reason for each credential status, with
 // the provider named or, for a provider the Hub does not know, unnamed.
 var attentionCredentialIDs = map[string]struct{ named, unnamed string }{
-	"expired":      {"attention.login_expired", "attention.provider_login_expired"},
+	"expired":      {"attention.signin_expired", "attention.provider_signin_expired"},
 	"expires_soon": {"attention.login_expires_soon", "attention.provider_login_expires_soon"},
 	"failed":       {"attention.request_failed", "attention.provider_request_failed"},
 }
@@ -441,6 +441,7 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"credential_grace_watched":         "judge.credential_grace_watched",
 	"credential_grace_once":            "judge.credential_grace_once",
 	"credential_invalid":               "judge.credential_invalid",
+	"credential_saved_signin_invalid":  "judge.credential_saved_signin_invalid",
 	"credential_never_renewed":         "judge.credential_never_renewed",
 	"credential_no_expiry":             "judge.credential_no_expiry",
 	"credential_peer":                  "judge.credential_peer",

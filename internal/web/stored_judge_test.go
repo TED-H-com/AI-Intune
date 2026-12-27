@@ -99,6 +99,7 @@ func TestStoredJudgeSentencesInBothLanguages(t *testing.T) {
 		{"sample 的登入 3 分鐘後過期", []phrase.Part{p("credential_expires_in", "sample", minutes)}},
 		{"sample 最近一次真實請求失敗", []phrase.Part{p("credential_failed", "sample")}},
 		{"sample credential invalid: note", []phrase.Part{p("credential_invalid", "sample", "note")}},
+		{"sample saved sign-in invalid: note", []phrase.Part{p("credential_saved_signin_invalid", "sample", "note")}},
 		{"sample credential unparseable: note", []phrase.Part{p("credential_unparseable", "sample", "note")}},
 		// This old default also matches the current book's free-text note.
 		{"sample credential unparseable: 讀不到過期時間", []phrase.Part{p("credential_unparseable", "sample", "讀不到過期時間")}},

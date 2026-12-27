@@ -176,6 +176,10 @@ var forbiddenInterfaceCopy = []string{
 	"count capped",
 	"reviewed helper is installed",
 	"explicit override with reason",
+	"%s login expired",
+	"Provider login expired",
+	"%s 登入已過期",
+	"提供者登入已過期",
 }
 
 // interfaceEvidenceMarkup matches markup whose text is code or a protocol

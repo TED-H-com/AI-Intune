@@ -1678,6 +1678,7 @@ var messages = map[string]message{
 	"judge.credential_grace_watched":         {" (watched for %v, it renewed itself %d times)", "（看了 %v，它自己續了 %d 次）"},
 	"judge.credential_grace_once":            {" (watched for %v, it renewed itself once)", "（看了 %v，它自己續了 1 次）"},
 	"judge.credential_invalid":               {"%s credential invalid: %s", "%s 憑證無效：%s"},
+	"judge.credential_saved_signin_invalid":  {"%s saved sign-in invalid: %s", "%s 儲存的登入無效：%s"},
 	"judge.credential_never_renewed":         {", no renewal in %v of watching", "，看了 %v沒續過一次"},
 	"judge.credential_no_expiry":             {"%s sign-in state is unknown: the expiry time cannot be read", "%s 的登入狀態未知：讀不到過期時間"},
 	"judge.credential_peer":                  {" — in that time the same provider's sign-in on %s renewed itself %d times", " —— 同一家的登入這段時間在 %s 上自己續了 %d 次"},
@@ -3338,11 +3339,11 @@ var messages = map[string]message{
 	"devices.review_findings":           {"Review findings and next steps", "查看發現與下一步"},
 
 	// Attention reasons: the device table, dashboard and device details.
-	"attention.login_expired":               {"%s login expired", "%s 登入已過期"},
+	"attention.signin_expired":              {"%s sign-in expired", "%s 的登入已過期"},
 	"attention.login_expires_soon":          {"%s login expires soon", "%s 登入即將過期"},
 	"attention.saved_signin_invalid":        {"%s saved sign-in invalid", "%s 儲存的登入無效"},
 	"attention.request_failed":              {"%s request failed", "%s 請求失敗"},
-	"attention.provider_login_expired":      {"Provider login expired", "提供者登入已過期"},
+	"attention.provider_signin_expired":     {"Provider sign-in expired", "提供者的登入已過期"},
 	"attention.provider_login_expires_soon": {"Provider login expires soon", "提供者登入即將過期"},
 	"attention.provider_request_failed":     {"Provider request failed", "提供者請求失敗"},
 	"attention.memory":                      {"Ran out of memory recently", "近期記憶體不足"},

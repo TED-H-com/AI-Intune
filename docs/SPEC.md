@@ -702,7 +702,8 @@ One rule decides which machines need a sign-in: an account there is signed out, 
 Credential probes are offline file inspections. Claude automation uses a plain setup-token line; agy uses JSON. See [Fleet AI CLIs](FLEET-AI-CLIS.md#agent-credential-observations) for file safety checks and the additive `source` contract. Refreshable agy and long-lived Claude automation report `configured` without `expires_at`; legacy Gemini credentials are ignored when agy is present.
 
 A `failed` credential from `claude-automation` or `agy` means **Saved sign-in invalid**.
-The device rejected the local file before making a request. For other sources,
+The device rejected the local file before making a request. Its finding reads
+`<provider> saved sign-in invalid: <reason>`. For other sources,
 including an omitted source, `failed` means **Last request failed**.
 
 ---

@@ -163,7 +163,8 @@ present, while still judging invalid agy credentials. Other providers retain
 their existing judgement.
 
 A `failed` credential from `claude-automation` or `agy` means **Saved sign-in invalid**.
-The device rejected the local file before making a request. For other sources,
+The device rejected the local file before making a request. Its finding reads
+`<provider> saved sign-in invalid: <reason>`. For other sources,
 including an omitted source, `failed` means **Last request failed**.
 
 Grok auth entries under `https://auth.x.ai::*` with an expired access token

@@ -2948,7 +2948,7 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 		seen[w] = cs
 	}
 	// ⚠ 六個狀態六個詞，但每一個都必須是**人話**，不能是原始的 enum 字串洩出來。
-	// Inline reasons intentionally use human phrases such as "grok login expired".
+	// Inline reasons intentionally use human phrases such as "grok sign-in expired".
 	// Exclude only their spans; raw enum fallbacks elsewhere must still fail.
 	reasonSpan := regexp.MustCompile(`<span class="[^"]*\battention-reasons\b[^"]*">[^<]*</span>`)
 	statusBody := stripTags(reasonSpan.ReplaceAllString(rendered, ""))

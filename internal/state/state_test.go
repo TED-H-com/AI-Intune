@@ -1,10 +1,13 @@
 package state
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 )
 
 var now = time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
@@ -789,6 +792,44 @@ func TestCredentialStates(t *testing.T) {
 	}
 	if !seen {
 		t.Error("unknown 不升級，但一定要出現在 findings 裡 —— 不能被當成沒事")
+	}
+}
+
+// A saved sign-in file the agent cannot use reads "saved sign-in invalid" in
+// its finding and in the device's reason, the words the status summary uses.
+// A failed credential from any other source reads as a failed request.
+func TestSavedSigninInvalidFinding(t *testing.T) {
+	for _, tc := range []struct{ provider, source, note, want string }{
+		{"claude", "claude-automation", "invalid claude-automation token shape; want a single setup-token line",
+			"claude saved sign-in invalid: invalid claude-automation token shape; want a single setup-token line"},
+		{"gemini", "agy", "mode 0644, want 0600", "gemini saved sign-in invalid: mode 0644, want 0600"},
+		{"claude", "provider", "", "claude's last real request failed"},
+		{"claude", "", "", "claude's last real request failed"},
+	} {
+		f := healthy()
+		f.AgyPresent = true
+		f.Credentials = []CredFact{{Provider: tc.provider, Source: tc.source, Status: "failed", Note: tc.note}}
+		j := Derive(f)
+		if j.State != Degraded || j.Reason != tc.want {
+			t.Errorf("%q: judged %s (%q), want Degraded (%q)", tc.source, j.State, j.Reason, tc.want)
+		}
+		var messages []string
+		for _, finding := range j.Findings {
+			if finding.Kind == "credential" {
+				messages = append(messages, finding.Message)
+			}
+		}
+		if len(messages) != 1 || messages[0] != tc.want {
+			t.Errorf("%q: credential findings %q, want %q", tc.source, messages, tc.want)
+		}
+	}
+	for text, want := range map[string]phrase.Part{
+		"claude saved sign-in invalid: mode 0644, want 0600": phrase.P(sayCredentialSavedSigninInvalid, "claude", "mode 0644, want 0600"),
+		"claude credential invalid: mode 0644, want 0600":    phrase.P(sayCredentialInvalid, "claude", "mode 0644, want 0600"),
+	} {
+		if parts, ok := ParseSentence(text); !ok || !reflect.DeepEqual(parts, []phrase.Part{want}) {
+			t.Errorf("%q read back as %#v, %v", text, parts, ok)
+		}
 	}
 }
 

@@ -89,6 +89,7 @@ const (
 	sayCredentialExpiresIn           phrase.Code = "credential_expires_in"
 	sayCredentialFailed              phrase.Code = "credential_failed"
 	sayCredentialInvalid             phrase.Code = "credential_invalid"
+	sayCredentialSavedSigninInvalid  phrase.Code = "credential_saved_signin_invalid"
 	sayCredentialUnparseable         phrase.Code = "credential_unparseable"
 	sayCredentialUnparseableNoExpiry phrase.Code = "credential_unparseable_no_expiry"
 	sayCredentialUnknown             phrase.Code = "credential_unknown"
@@ -191,6 +192,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayCredentialExpiresIn:           "%s sign-in expires in %v",
 	sayCredentialFailed:              "%s's last real request failed",
 	sayCredentialInvalid:             "%s credential invalid: %s",
+	sayCredentialSavedSigninInvalid:  "%s saved sign-in invalid: %s",
 	sayCredentialUnparseable:         "%s credential unparseable: %s",
 	sayCredentialUnparseableNoExpiry: "%s credential unparseable: the expiry time cannot be read",
 	sayCredentialUnknown:             "%s sign-in state is unknown: %s",

@@ -865,7 +865,7 @@ func Derive(f Facts) Judgement {
 		case "failed":
 			m := say(phrase.P(sayCredentialFailed, c.Provider))
 			if model.InvalidSavedSignin(model.CredStatus(c.Status), c.Source) {
-				m = say(phrase.P(sayCredentialInvalid, c.Provider, c.Note))
+				m = say(phrase.P(sayCredentialSavedSigninInvalid, c.Provider, c.Note))
 			}
 			add("credential", "credential.health", c.Provider, 3, false, m)
 			promote(3, m)
