@@ -333,7 +333,7 @@ type blink struct {
 	at                             time.Time
 	span                           time.Duration
 	names, ids                     []string
-	entered                        []time.Time // Each device's last entry into unreachable that this blink takes, by index.
+	entered                        []time.Time // By index: the entry into unreachable this blink explains for each device.
 	missingCheckin                 []string
 }
 
@@ -429,17 +429,21 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 		if len(grp) < 2 || len(grp)*2 < rosterSize {
 			continue
 		}
-		// The blink takes every entry in its window, so a device that entered
-		// unreachable twice in it is down from its last entry, not its first.
+		// The blink takes every entry in its window. A device's first entry in
+		// it is the one the blink explains. A later entry replaces it only when
+		// another device of the blink was marked with it while both were
+		// silent; a device that checked in after every other mark went quiet
+		// on its own, so that entry stays on its own line.
 		last := map[string]time.Time{}
 		for j := i; j < len(all); j++ {
 			if all[j].EnteredAt.Sub(all[i].EnteredAt) > SimultaneityWindow {
 				break
 			}
-			if all[j].EnteredAt.After(last[all[j].id]) {
-				last[all[j].id] = all[j].EnteredAt
-			}
 			used[j] = true
+			if _, ok := last[all[j].id]; ok && !markedWithAnother(all, i, j, seen) {
+				continue
+			}
+			last[all[j].id] = all[j].EnteredAt
 		}
 		b := blink{at: grp[0].EnteredAt, span: grp[len(grp)-1].EnteredAt.Sub(grp[0].EnteredAt)}
 		// Sort once after measuring the detection span so every list follows name order.
@@ -462,6 +466,24 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 		out = append(out, b)
 	}
 	return out
+}
+
+// markedWithAnother reports whether another member of the blink that starts
+// at all[start] entered unreachable after all[j]'s device last checked in (any
+// time, when that check-in is not on record) and no more than
+// SimultaneityWindow after all[j].
+func markedWithAnother(all []namedOutage, start, j int, members map[string]bool) bool {
+	e := all[j]
+	for k := start; k < len(all) && all[k].EnteredAt.Sub(e.EnteredAt) <= SimultaneityWindow; k++ {
+		o := all[k]
+		if o.id == e.id || !members[o.id] {
+			continue
+		}
+		if o.EnteredAt.After(e.LastCheckin) {
+			return true
+		}
+	}
+	return false
 }
 
 // blinkCauseWindow：眨眼時刻前後多久內的 Hub 事件算數。

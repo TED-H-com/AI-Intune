@@ -840,6 +840,7 @@ The copy must be sentences:
   If only some check-ins are known, it names the devices missing a prior check-in. If none are known, it omits the check-in times.
   When only some devices came back, it lists them separately from those still unreachable.
   A device that came back and later became unreachable again counts as came back; its own line reports the later outage.
+  A device marked again within the group's five minutes counts as still unreachable with the group only when another device in the group was marked after the device's last check-in and no more than five minutes after the new mark.
   The report checks the Hub log for restarts, stalls, clock jumps and slow reconciliation.
   A Hub event can explain the group only if it occurred strictly after the latest known check-in.
   If none of the devices has a recorded check-in before the outage, the usual event window and priority still apply.

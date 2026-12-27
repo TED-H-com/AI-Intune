@@ -235,7 +235,8 @@ func TestALaterOutageIsNotBlamedOnAnEarlierBlink(t *testing.T) {
 }
 
 // A blink takes every entry into unreachable in its window. A device the
-// Hub marked twice in that window is still down from the blink, not back.
+// Hub marked again in that window together with another device of the blink
+// is still down from the blink, not back.
 func TestABlinkTakesEveryEntryInItsWindow(t *testing.T) {
 	at := func(minute, second int) time.Time {
 		return time.Date(2026, 12, 27, 14, minute, second, 0, time.UTC)
@@ -270,6 +271,145 @@ func TestABlinkTakesEveryEntryInItsWindow(t *testing.T) {
 			got := firstReportLine(Render(in))
 			if !strings.Contains(got, "; all still unreachable — the Hub itself was not listening") || strings.Contains(got, "came back") {
 				t.Errorf("devices the blink took are reported as back: %q", got)
+			}
+		})
+	}
+}
+
+func marked(entered, lastCheckin time.Time) Outage {
+	return Outage{EnteredAt: entered, LastCheckin: lastCheckin}
+}
+
+func wentQuiet(name string, outages ...Outage) Machine {
+	return Machine{ID: name, DisplayName: name, State: state.Unreachable, Reason: "No check-in",
+		Changed: true, PreviousState: state.Online, StateSince: outages[len(outages)-1].EnteredAt, Outages: outages}
+}
+
+func cameBack(name string, since time.Time, outages ...Outage) Machine {
+	return Machine{ID: name, DisplayName: name, State: state.Online,
+		Changed: true, PreviousState: state.Unreachable, StateSince: since, Outages: outages}
+}
+
+// A device that checked in after every other device of the blink was marked
+// and then went quiet alone inside the blink's five minutes is down on its
+// own: the blink says it came back and its own line gives the outage.
+func TestALoneEntryLaterInTheWindowIsTheDevicesOwn(t *testing.T) {
+	at := func(hour, minute, second int) time.Time {
+		return time.Date(2026, 12, 27, hour, minute, second, 0, time.UTC)
+	}
+	oak := Machine{ID: "Oak", DisplayName: "Oak", State: state.Online, StateSince: at(0, 0, 0)}
+	for _, tc := range []struct {
+		name          string
+		machines      []Machine
+		first         string
+		lines, forbid []string
+	}{
+		{"back with the others, then marked alone", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 0), at(14, 54, 0))),
+			cameBack("Lime", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 5))),
+			cameBack("Reed", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 10))),
+			oak,
+		}, "; all came back — ", []string{"\nAsh online → unreachable: No check-in\n"}, nil},
+		{"marked alone at the window's edge", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 39), at(14, 54, 0))),
+			wentQuiet("Lime", marked(at(14, 53, 39), at(14, 48, 5))),
+			wentQuiet("Reed", marked(at(14, 53, 39), at(14, 48, 10))),
+			oak,
+		}, "; Ash came back; Lime, Reed still unreachable — ", []string{"\nAsh online → unreachable: No check-in\n"}, nil},
+		{"checked in the second the others were marked", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 57, 45), at(14, 53, 45))),
+			wentQuiet("Lime", marked(at(14, 53, 45), at(14, 48, 5))),
+			wentQuiet("Reed", marked(at(14, 53, 45), at(14, 48, 10))),
+			oak,
+		}, "; Ash came back; Lime, Reed still unreachable — ", []string{"\nAsh online → unreachable: No check-in\n"}, nil},
+		{"a device outside the blink marked after it", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 0), at(14, 54, 0))),
+			cameBack("Lime", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 5))),
+			cameBack("Reed", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 10))),
+			wentQuiet("Pine", marked(at(15, 1, 0), at(14, 57, 0))),
+			oak,
+		}, "; all came back — ", []string{"\nAsh online → unreachable: No check-in\n", "\nPine online → unreachable: No check-in\n"}, nil},
+		{"a device of the blink marked again later", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 0), at(14, 54, 0))),
+			wentQuiet("Lime", marked(at(14, 53, 39), at(14, 48, 5)), marked(at(15, 3, 1), at(14, 59, 0))),
+			cameBack("Reed", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 10))),
+			oak,
+		}, "; all came back — ", []string{"\nAsh online → unreachable: No check-in\n", "\nLime online → unreachable: No check-in\n"}, nil},
+		{"first marked late in the window", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0))),
+			wentQuiet("Lime", marked(at(14, 53, 39), at(14, 48, 5))),
+			wentQuiet("Reed", marked(at(14, 57, 0), at(14, 54, 0))),
+			oak,
+		}, " the Hub marked them unreachable ", nil, []string{"came back"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Render(Input{Now: at(15, 26, 0), Since: at(0, 0, 0), Expected: len(tc.machines), Machines: tc.machines,
+				HubEvents: []HubEvent{
+					{At: at(14, 49, 50), Kind: "stopping", Detail: "received stop signal"},
+					{At: at(14, 53, 38), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+				}})
+			if first := firstReportLine(got); !strings.Contains(first, tc.first) || strings.Contains(first, "Ash still unreachable") {
+				t.Errorf("first line %q, want %q", first, tc.first)
+			}
+			for _, line := range tc.lines {
+				if !strings.Contains(got, line) {
+					t.Errorf("missing %q in\n%s", strings.TrimSpace(line), got)
+				}
+			}
+			for _, text := range tc.forbid {
+				if strings.Contains(got, text) {
+					t.Errorf("unexpected %q in\n%s", text, got)
+				}
+			}
+		})
+	}
+}
+
+// Entries at a window's edge and blinks close together: each device is
+// counted against the blink that explains its current outage.
+func TestBlinksCloseTogetherCountEachDeviceOnce(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 12, 27, 14, minute, second, 0, time.UTC)
+	}
+	for _, tc := range []struct {
+		name          string
+		machines      []Machine
+		events        []HubEvent
+		lines, forbid []string
+	}{
+		{"a simultaneous mark split by the window's edge", []Machine{
+			wentQuiet("Ash", marked(at(49, 0), at(45, 30)), marked(at(53, 59), at(49, 20))),
+			wentQuiet("Lime", marked(at(49, 0), at(45, 40)), marked(at(54, 5), at(49, 25))),
+			wentQuiet("Reed", marked(at(54, 5), at(49, 30))),
+		}, []HubEvent{
+			{At: at(48, 59), Kind: "started", Detail: "v0.2.0 started; gap=3m"},
+			{At: at(53, 58), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+		}, []string{"; Lime came back; Ash still unreachable — ", "; all still unreachable — "},
+			[]string{"Ash came back", "Reed came back"}},
+		{"two blinks five and a half minutes apart", []Machine{
+			wentQuiet("Ash", marked(at(49, 0), at(45, 30)), marked(at(54, 30), at(49, 20))),
+			wentQuiet("Lime", marked(at(49, 0), at(45, 40)), marked(at(54, 30), at(49, 25))),
+		}, nil, []string{"marked them unreachable at 14:49; all came back", "marked them unreachable at 14:54; all still unreachable"}, nil},
+		{"marked twice, then back", []Machine{
+			cameBack("Ash", at(55, 0), marked(at(49, 0), at(45, 30)), marked(at(53, 39), at(49, 20))),
+			cameBack("Lime", at(55, 5), marked(at(49, 0), at(45, 40)), marked(at(53, 39), at(49, 25))),
+		}, []HubEvent{
+			{At: at(49, 50), Kind: "stopping", Detail: "received stop signal"},
+			{At: at(53, 38), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+		}, []string{"; all came back — "}, []string{"recovered", "still unreachable"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Render(Input{Now: at(59, 0).Add(27 * time.Minute), Since: at(0, 0), Expected: len(tc.machines),
+				Machines: tc.machines, HubEvents: tc.events})
+			for _, line := range tc.lines {
+				if !strings.Contains(got, line) {
+					t.Errorf("missing %q in\n%s", line, got)
+				}
+			}
+			for _, text := range tc.forbid {
+				if strings.Contains(got, text) {
+					t.Errorf("unexpected %q in\n%s", text, got)
+				}
 			}
 		})
 	}
