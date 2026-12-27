@@ -254,6 +254,8 @@ The dashboard, Attention and the `findings list` footer show how many findings a
 
 Use an exact device ID or display name in `/attention?machine=…`. A shared name includes every matching registration, including retired devices. The heading shows the scope. When two devices on the page share a name, compare the first eight characters of their IDs beside the name in the queue, preview, confirmation results and receipts. Select the device name in the queue to see its evidence. Select **View whole fleet** to remove the filter. Other queue counts always cover the fleet.
 
+The dashboard, Checks (including the Target menu) and the enrollment report show the first eight characters of each device ID beside names shared by multiple registrations on that page, even across sections.
+
 When active devices share a display name, the daily report adds the first eight characters of each machine ID to the name, as in `Delta · a1b2c3d4`. This applies across all sections, even when only one of those devices appears in a section.
 
 A non-advisory health finding opens an item after five continuous minutes. The first-seen time includes those five minutes. A change in severity or disappearance also needs five minutes. While a device is unreachable, has never reported or has an identity conflict, only those three state conditions can open or clear. Other items wait for fresh evidence. Retirement closes the device’s open items and ends its decisions immediately. After restoration, a persistent finding opens a new item after the usual five minutes. The last section lists items cleared or retired in the past 14 days.
@@ -278,7 +280,7 @@ List items with `clawctl-hub findings list --status needs-action`. The list uses
 
 **Last contact** is the last check-in receipt. Each row includes the latest device sync when available and a command or console path for each available action. Use `--status quiet` to read existing decisions. Add `--machine sample-host-1` or `--code disk.space` to narrow the list. For the next page, keep the same filters and supply the printed `--cursor`. If the Hub refuses the cursor, omit it to start again or use the value printed by the previous page.
 
-When different devices share a name in the same list, preview or receipt, each row shows the full ID, as in `Dune (machine sample-device-a)`. A name used by only one device appears on its own.
+Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. Use the full ID from `--json` or `machines list` to filter by one registration.
 
 If the Hub cannot read a device’s actions, `findings list` prints `Next steps unavailable.` for its open items. In `--json`, those items have `"actions_unavailable": true` and an empty `action_kinds` list.
 

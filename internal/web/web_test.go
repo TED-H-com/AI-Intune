@@ -1275,7 +1275,7 @@ func TestDashboardStatsPreservesDenominatorAndUnknowns(t *testing.T) {
 	if got.ActiveDeployments != 2 || got.StuckDeployments != 1 || !got.DeploymentsKnown {
 		t.Fatalf("deployment KPI = %+v，want active=2 stuck=1 known=true", got)
 	}
-	first := traditionalTexts(t, headline(ov))[0]
+	first := traditionalTexts(t, make(deviceNames).headline(ov))[0]
 	if !strings.Contains(first, "名冊上 5 台，4 台正在回報。") {
 		t.Fatalf("headline 跟 KPI 使用不同分母：%q", first)
 	}
@@ -1298,7 +1298,7 @@ func TestStaleIdentityConflictDoesNotClaimCurrentReporting(t *testing.T) {
 	if rows := buildDashboardMachineTable(ov, "reporting").Rows; len(rows) != 0 {
 		t.Fatalf("reporting filter contains stale conflict: %+v", rows)
 	}
-	if first := traditionalTexts(t, headline(ov))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
+	if first := traditionalTexts(t, make(deviceNames).headline(ov))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
 		t.Fatalf("headline revived stale conflict heartbeat: %q", first)
 	}
 }
@@ -1395,7 +1395,7 @@ func TestHeadlineIncludesEveryActiveIdentityConflict(t *testing.T) {
 		},
 	}
 
-	got := strings.Join(traditionalTexts(t, headline(ov)), "\n")
+	got := strings.Join(traditionalTexts(t, make(deviceNames).headline(ov)), "\n")
 	if !strings.Contains(got, "其中 2 台有身分衝突") {
 		t.Fatalf("active 身分 conflicts 沒有使用生命週期分母：%q", got)
 	}
@@ -2573,7 +2573,7 @@ func renderDashboardWithTailnet(t *testing.T, res tailnet.Result, deployments ..
 		Nav:    "dashboard", Now: "2026-09-03 07:00",
 		Overview: ov, Dashboard: buildDashboardStats(ov, nil, true),
 		MachineTable: buildDashboardMachineTable(ov, ""),
-		Headline:     headline(ov), Tailnet: res, DeploymentHeadlines: deployments,
+		Headline:     make(deviceNames).headline(ov), Tailnet: res, DeploymentHeadlines: deployments,
 	}); err != nil {
 		t.Fatalf("render: %v", err)
 	}

@@ -83,6 +83,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - The data disclosure says the Hub keeps each observation payload as the device sent it and where to review the differences.
 - The daily summary explains devices going quiet together only with a Hub event that happened after the last check-in of every device in the group; otherwise it says the cause is not explained.
 - Switching language on a review, receipt or refusal that answered a form opens the page holding that form in the chosen language; the typed reason is restored.
+- Devices that share a name show their short ID on the dashboard (registry, findings, headline sentences, stuck deployments, tools), in the Scheduled checks target menu and result headings, and in the enrollment report.
+- `clawctl-hub findings list` prints the short ID beside the device name on every row, so a shared name stays unambiguous across pages.
 
 ### Performance
 

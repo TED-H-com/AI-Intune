@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -369,8 +370,11 @@ func TestFindingsCLIListAndHelp(t *testing.T) {
 	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "ID DEVICE STATUS SEVERITY CODE UNTIL LAST CONTACT FINDING") || strings.Contains(out.String(), "quiet") || !strings.Contains(out.String(), "needs-action") {
 		t.Error("list heading or status")
 	}
+	// tabwriter measures columns in runes, including the middle dot before the ID.
+	header, _, _ := strings.Cut(out.String(), "CODE")
 	for _, line := range strings.Split(out.String(), "\n") {
-		if strings.Contains(line, "sample-host-") && strings.Index(line, "reachability.never-reported") != strings.Index(out.String(), "CODE") {
+		beforeCode, _, found := strings.Cut(line, "reachability.never-reported")
+		if strings.Contains(line, "sample-host-") && (!found || utf8.RuneCountInString(beforeCode) != utf8.RuneCountInString(header)) {
 			t.Error("decision line shifted the CODE column")
 		}
 	}

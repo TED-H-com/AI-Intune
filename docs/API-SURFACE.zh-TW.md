@@ -1244,6 +1244,8 @@ canonical policy digests and inherits Hub defaults.
 
 儀表板及裝置清單會為有待處理項目的裝置提供 `/attention?machine=<id>` 連結。若沒有使用中的裝置，「待處理事項」會提供 `/machines/enrollment` 註冊連結。只有執行操作的人員可以查看 `/attention?receipt=…` 收據。若決定或期限已變更，每個變更項目都會顯示原操作時間、目前狀態及通往該裝置佇列 `#needs`、`#quiet` 或 `#resolved` 區段的連結。
 
+儀表板、「檢查」（含「目標裝置」選單）和註冊報告中，同一頁有多筆同名註冊記錄時，名稱後會顯示各自裝置 ID 的前八個字元，即使記錄分屬不同區段也一樣。
+
 `GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
 
 兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。數量為零時省略此欄位。Hub 在該時間起的 30 秒內檢查，若問題仍存在，就會列入「需要處理」。儀表板、「待處理事項」和 CLI 純文字清單頁尾會顯示這段時間的起訖時刻，以 UTC 顯示至秒。
@@ -1272,7 +1274,7 @@ CLI 會在送出要求前檢查 `--status`。若游標無效，請移除 `--curs
 | `not-reporting` | 裝置失聯或從未回報。若曾報到，`last_contact_at` 是 Hub 最近一次收到報到的時間。 |
 | `not-evaluated` | 裝置有身分衝突，暫停評估。 |
 
-`findings list` 會在問題下方另起一行，說明等待清除、裝置未回報或暫停評估的情況。時間已知時，會以 UTC 顯示問題首次消失及最早可清除的時間，或最近一次回報時間。清單、預覽或收據中有多台裝置同名時，每筆都會在名稱後顯示完整識別碼，例如 `Dune (machine sample-device-a)`。JSON 仍分別提供 `display_name` 和 `machine_id`。
+`findings list` 會在問題下方另起一行，說明等待清除、裝置未回報或暫停評估的情況。時間已知時，會以 UTC 顯示問題首次消失及最早可清除的時間，或最近一次回報時間。文字清單每一列都會在名稱後顯示裝置 ID 的前八個字元，例如 `Dune · a1b2c3d4`，即使該頁只有一筆也一樣。同一份預覽或收據中有多台同名裝置時，會顯示完整的裝置 ID，例如 `Dune (machine sample-device-a)`。JSON 仍分別提供 `display_name` 和 `machine_id`。
 
 Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 `"actions_unavailable": true` 與 `"action_kinds": []`。其他裝置的操作不受影響。已完成評估（包括沒有可用操作）或已結案的項目會省略 `actions_unavailable`。`clawctl-hub findings list` 的文字輸出會在指令的位置顯示 `Next steps unavailable.`。
 

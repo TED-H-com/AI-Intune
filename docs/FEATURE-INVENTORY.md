@@ -564,9 +564,11 @@ domain service is in `internal/operator/`.
 | 460 | `POST /attention/reopen-preview` | HTML form | Yes, preview | `admin` · Preview reopening an item. |
 | 461 | `POST /attention/reopens` | HTML form | Yes | `admin` · Reopen with the preview digest and idempotency key. The receipt confirms the return to Needs action while every item remains there. Otherwise each changed item shows the reopening time, current state and queue link. |
 
+The dashboard, Checks (including the Target menu) and the enrollment report show the first eight characters of each device ID beside names shared by multiple registrations on that page, even across sections.
+
 ### Findings in the CLI and API
 
-`clawctl-hub findings list` shows clearing and last report times in UTC when known, and explains when an identity conflict pauses evaluation. A list, preview or receipt with multiple devices of the same name shows their full machine IDs. The CLI checks `--status` before sending the request. The API identifies the invalid filter or cursor in a 400 `BAD_REQUEST` response.
+`clawctl-hub findings list` shows clearing and last report times in UTC when known, and explains when an identity conflict pauses evaluation. Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. The CLI checks `--status` before sending the request. The API identifies the invalid filter or cursor in a 400 `BAD_REQUEST` response.
 
 For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_NOT_QUIET` and 412 `PRECONDITION_FAILED` include [the selected items’ current states](API-SURFACE.md#finding-decision-errors) in request order. The CLI prints the states and exits with an error. Run `clawctl-hub findings list` and preview the eligible items again.
 

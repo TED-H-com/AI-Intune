@@ -376,13 +376,9 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 	} else {
 		fmt.Fprintln(w, "ID\tDEVICE\tSTATUS\tSEVERITY\tCODE\tUNTIL\tLAST CONTACT\tFINDING")
 	}
-	devices := make(findingDevices)
-	for _, item := range page.Items {
-		devices.add(item.DisplayName, item.MachineID)
-	}
 	for _, item := range page.Items {
 		// Keep continuation lines inside the last cell for alignment across the page.
-		fmt.Fprintf(w, "%d\t%s\t", item.ItemID, devices.label(item.DisplayName, item.MachineID))
+		fmt.Fprintf(w, "%d\t%s · %.8s\t", item.ItemID, findingText(item.DisplayName), findingText(item.MachineID))
 		finding := findingText(web.FindingNameEnglish(item.FindingItem))
 		if resolved {
 			absent, left := "-", "-"

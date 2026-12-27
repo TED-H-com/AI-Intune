@@ -9,8 +9,9 @@ import (
 )
 
 type enrollmentReportView struct {
-	Report     operator.EnrollmentReport
-	ExportHref string
+	DeviceNames deviceNames
+	Report      operator.EnrollmentReport
+	ExportHref  string
 	// Owed 是分母裡還沒到的那幾列，單獨拿出來，因為這份報告存在的理由就是它們。
 	Owed []operator.EnrollmentRow
 	// Stages 只留有機器的階段：一個永遠是 0 的階段在畫面上只是雜訊。
@@ -60,10 +61,12 @@ func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (o
 
 func buildEnrollmentReportView(report operator.EnrollmentReport) *enrollmentReportView {
 	view := &enrollmentReportView{
-		Report:     report,
-		ExportHref: operator.EnrollmentReportExportPath(),
+		DeviceNames: make(deviceNames),
+		Report:      report,
+		ExportHref:  operator.EnrollmentReportExportPath(),
 	}
 	for _, row := range report.Rows {
+		view.DeviceNames.add(row.DisplayName, row.MachineID)
 		if row.InDenominator && !operator.EnrollmentStageArrived(row.Stage) {
 			view.Owed = append(view.Owed, row)
 		}

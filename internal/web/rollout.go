@@ -782,7 +782,7 @@ type deploymentHeadlineRow struct {
 
 // deploymentHeadlineRows 產生 SPEC §8.2 的第四句，一張進行中的部署一行；
 // 卡住的部署先講。
-func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRow {
+func (names deviceNames) deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRow {
 	active := make([]store.DeploymentView, 0, len(views))
 	for _, view := range views {
 		if view.State != store.DeploymentFinished {
@@ -823,10 +823,11 @@ func deploymentHeadlineRows(views []store.DeploymentView) []deploymentHeadlineRo
 			if len(machines) == 3 {
 				break
 			}
+			name := names.mention(target.DisplayName, target.MachineID)
 			if target.StuckKind == "no_event" {
-				machines = append(machines, localized("dashboard.deployments.no_event", target.DisplayName, target.JobState))
+				machines = append(machines, localized("dashboard.deployments.no_event", name, target.JobState))
 			} else {
-				machines = append(machines, localized("dashboard.deployments.terminal", target.DisplayName, localized(terminalOutcomeID(target.JobState)), target.JobState))
+				machines = append(machines, localized("dashboard.deployments.terminal", name, localized(terminalOutcomeID(target.JobState)), target.JobState))
 			}
 		}
 		if more := view.Stuck - len(machines); more > 0 {

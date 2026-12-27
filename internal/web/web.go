@@ -498,6 +498,7 @@ type page struct {
 	ComplianceAssignmentReview *complianceAssignmentReviewPage
 
 	// Dashboard
+	DeviceNames  deviceNames
 	Overview     store.Overview
 	Dashboard    dashboardStats
 	MachineTable dashboardMachineTable
@@ -510,7 +511,7 @@ type page struct {
 	RevokedCredentials map[string]bool
 
 	Headline   []localizedText
-	HubInFleet string
+	HubInFleet localizedText
 	// HubEvents is the Hub's own log for the last 24 hours (restarts, stalled
 	// loops, clock jumps). Empty means nothing was recorded, not that nothing
 	// happened: the Hub cannot see its own network outage.
@@ -1060,6 +1061,10 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read revoked Agent credentials", err)
 		return
 	}
+	var names deviceNames
+	if r.URL.Path != "/machines" {
+		names = make(deviceNames)
+	}
 	displayNames := machineDisplayNameProjection(ov)
 	// The evidence checks and the Hub's own log come from the same fleet
 	// health read as the operator API and CLI. A section that cannot be read
@@ -1077,7 +1082,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		deploymentLines = []deploymentHeadlineRow{{Text: localized("dashboard.deployments.unavailable"), Unknown: true}}
 	} else {
 		deploymentViews = projectDeploymentDisplayNames(deploymentViews, displayNames)
-		deploymentLines = deploymentHeadlineRows(deploymentViews)
+		deploymentLines = names.deploymentHeadlineRows(deploymentViews)
 	}
 
 	nav := "dashboard"
@@ -1093,7 +1098,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read finding count", err)
 		return
 	}
-	s.render(w, r, "dashboard.html", page{
+	data := page{
+		DeviceNames:             names,
 		NeedsAction:             findings.NeedsAction,
 		NeedsByMachine:          byMachine,
 		Confirming:              confirmingNotice(findings),
@@ -1107,8 +1113,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		MachineIndex:            machineIndex,
 		MachineList:             buildMachineIndexPage(machineRequest, machines),
 		RevokedCredentials:      revoked,
-		Headline:                headline(ov),
-		HubInFleet:              hubInFleet(ov, s.hubHost),
+		Headline:                names.headline(ov),
+		HubInFleet:              names.hubInFleet(ov, s.hubHost),
 		HubEvents:               health.HubEvents,
 		RestoreDrill:            s.restoreDrill(now),
 		DeadSignals:             health.DeadSignals.Items,
@@ -1119,7 +1125,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		Tailnet:                 s.tailnetResult(r.Context(), ov),
 		Retention:               s.retentionNote(""),
 		Tools:                   s.softwareMatrix(now),
-	})
+	}
+	if !machineIndex {
+		data.collectDashboardNames()
+	}
+	s.render(w, r, "dashboard.html", data)
 }
 
 // tailnetResult 拿 tailnet 當名冊的第二個來源。
@@ -1152,7 +1162,7 @@ func (s *Server) tailnetResult(ctx context.Context, ov store.Overview) tailnet.R
 //
 // ⚠ 它刻意回傳「句子」而不是一包數字。第一屏不是一排圓點，
 // 是幾句你不必翻譯就懂的話。
-func headline(ov store.Overview) []localizedText {
+func (names deviceNames) headline(ov store.Overview) []localizedText {
 	var out []localizedText
 	counts := ov.DenominatorCounts()
 
@@ -1191,10 +1201,10 @@ func headline(ov store.Overview) []localizedText {
 	if conflicts == 1 {
 		// 只有一台就點名。「其中 1 台」逼人自己去表格裡找是哪一台，
 		// 而第一屏的工作正是讓人不必找。
-		name := ""
+		var name dashboardMention
 		for _, m := range ov.Machines {
 			if m.InDenominator() && m.State == state.IdentityConflict {
-				name = m.DisplayName
+				name = names.mention(m.DisplayName, m.MachineID)
 				break
 			}
 		}
@@ -1226,27 +1236,29 @@ func headline(ov store.Overview) []localizedText {
 	}
 	if hasWorst && worst.State != state.Online && worst.State != state.IdentityConflict {
 		if counts[worst.State] == 1 {
-			out = append(out, localized("dashboard.headline.worst", worst.DisplayName, judgeReasonText(worst)))
+			out = append(out, localized("dashboard.headline.worst", names.mention(worst.DisplayName, worst.MachineID), judgeReasonText(worst)))
 		} else if worst.State == state.Degraded {
 			// 降級沒有出現在第一句的清單裡，所以這裡要講出來。
 			out = append(out, localized("dashboard.headline.degraded",
-				counts[worst.State], worst.DisplayName, judgeReasonText(worst)))
+				counts[worst.State], names.mention(worst.DisplayName, worst.MachineID), judgeReasonText(worst)))
 		}
 	}
 
 	// 第三句：憑證。有明確截止時間的東西值得單獨講一句。
-	var expired []string
+	var expired localizedList
+	seen := make(map[string]bool)
 	for _, f := range ov.Findings {
-		if f.Kind == "credential" && f.Severity >= 3 {
-			expired = append(expired, f.DisplayName)
+		key := f.MachineID
+		if names == nil { // The machine index summarizes credentials by name.
+			key = f.DisplayName
+		}
+		if f.Kind == "credential" && f.Severity >= 3 && !seen[key] {
+			seen[key] = true
+			expired = append(expired, names.mention(f.DisplayName, f.MachineID))
 		}
 	}
 	if len(expired) > 0 {
-		var names localizedList
-		for _, name := range dedupe(expired) {
-			names = append(names, name)
-		}
-		out = append(out, localized("dashboard.headline.sign_in_again", names))
+		out = append(out, localized("dashboard.headline.sign_in_again", expired))
 	}
 
 	if len(out) == 1 {
@@ -1280,16 +1292,16 @@ var headlineMissingIDs = map[state.State]string{
 
 // hubInFleet 回答「Hub 是不是裝在它自己管的機器上」。
 // 是的話 Dashboard 要常駐警告：那台死掉時你會同時失去服務與知情能力。
-func hubInFleet(ov store.Overview, hubHost string) string {
+func (names deviceNames) hubInFleet(ov store.Overview, hubHost string) localizedText {
 	if hubHost == "" {
-		return ""
+		return localizedText{}
 	}
 	for _, m := range ov.Machines {
 		if m.InDenominator() && (m.Hostname == hubHost || m.DisplayName == hubHost) {
-			return m.DisplayName
+			return localized("dashboard.hub_in_fleet", names.mention(m.DisplayName, m.MachineID))
 		}
 	}
-	return ""
+	return localizedText{}
 }
 
 // ---------------------------------------------------------------- 單機頁
@@ -1842,18 +1854,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, msg string, err error) {
 	log.Printf("%s：%v", msg, err)
 	localizedHTTPError(w, r, http.StatusInternalServerError, localized("errors.internal"))
-}
-
-func dedupe(in []string) []string {
-	seen := make(map[string]bool, len(in))
-	out := in[:0:0]
-	for _, s := range in {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func short(s string, n int) string {

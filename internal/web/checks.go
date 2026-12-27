@@ -47,8 +47,10 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 		s.scheduleError(w, r, err)
 		return
 	}
+	names := make(deviceNames)
 	for _, m := range roster {
-		if m.RetiredAt == nil && s.store.MachineExecutionAllowed(m.MachineID) == nil {
+		if v.Manage && m.RetiredAt == nil && s.store.MachineExecutionAllowed(m.MachineID) == nil {
+			names.add(m.DisplayName, m.MachineID)
 			v.Targets = append(v.Targets, scheduleMachine{ID: m.MachineID, Name: m.DisplayName, Selected: r.URL.Query().Get("target") == m.MachineID})
 		}
 	}
@@ -64,10 +66,11 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 			s.scheduleError(w, r, e)
 			return
 		}
+		names.add(m.DisplayName, m.MachineID)
 		v.Machines = append(v.Machines, checksMachine{m.MachineID, m.DisplayName, append(scheduled[m.MachineID], reports...)})
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	s.render(w, r, "checks.html", page{TitleText: localized("checks.heading"), Nav: "checks", Checks: v, ChecksNext: machines.NextCursor})
+	s.render(w, r, "checks.html", page{TitleText: localized("checks.heading"), Nav: "checks", Checks: v, DeviceNames: names, ChecksNext: machines.NextCursor})
 }
 func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 	if !s.scheduleAllowed(w, r, true) {

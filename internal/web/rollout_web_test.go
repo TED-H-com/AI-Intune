@@ -530,7 +530,7 @@ func TestPhaseFourNavigationAndMachineChannelFieldAreVisible(t *testing.T) {
 func deploymentHeadline(t *testing.T, views []store.DeploymentView) string {
 	t.Helper()
 	var texts []localizedText
-	for _, row := range deploymentHeadlineRows(views) {
+	for _, row := range make(deviceNames).deploymentHeadlineRows(views) {
 		texts = append(texts, row.Text)
 	}
 	return strings.Join(traditionalTexts(t, texts), "\n")

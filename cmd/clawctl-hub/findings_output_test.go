@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +19,11 @@ import (
 func findingsRunner(t *testing.T, f jobsFixture) func(...string) string {
 	t.Helper()
 	base, deps := reportCLIServer(t, f)
+	return findingsRunnerWithDeps(t, base, deps)
+}
+
+func findingsRunnerWithDeps(t *testing.T, base string, deps machineCommandDeps) func(...string) string {
+	t.Helper()
 	return func(args ...string) string {
 		t.Helper()
 		var out bytes.Buffer
@@ -70,7 +77,17 @@ func TestFindingsCLISharedNames(t *testing.T) {
 	list := run("list")
 	preview := run("acknowledge", "--item", "1,2,3", "--until", "1h", "--reason", "review", "--preview")
 	receipt := run(findingConfirmArgs(t, preview)...)
-	for _, output := range []string{list, preview, receipt, run("list", "--status", "quiet")} {
+	for _, output := range []string{list, run("list", "--status", "quiet")} {
+		for _, id := range shared {
+			if strings.Count(output, "  Dune · "+id[:8]+"  ") != 1 {
+				t.Error("shared name missing its short ID")
+			}
+		}
+		if strings.Count(output, "  River · "+f.machine.id[:8]+"  ") != 1 {
+			t.Error("unique name missing its short ID")
+		}
+	}
+	for _, output := range []string{preview, receipt} {
 		for _, id := range shared {
 			if strings.Count(output, "  Dune (machine "+id+")  ") != 1 {
 				t.Error("shared name missing its full machine ID")
@@ -80,8 +97,8 @@ func TestFindingsCLISharedNames(t *testing.T) {
 			t.Error("unique name changed")
 		}
 	}
-	if got := run("list", "--machine", shared[0]); !strings.Contains(got, "  Dune  ") || strings.Contains(got, "(machine ") {
-		t.Error("single registration was disambiguated")
+	if got := run("list", "--machine", shared[0]); !strings.Contains(got, "  Dune · "+shared[0][:8]+"  ") {
+		t.Error("single registration missing its short ID")
 	}
 	var page operator.FindingPage
 	if err := json.Unmarshal([]byte(run("list", "--machine", "Dune", "--json")), &page); err != nil || len(page.Items) != 2 {
@@ -94,8 +111,40 @@ func TestFindingsCLISharedNames(t *testing.T) {
 	}
 	page.Items[1].MachineID = page.Items[0].MachineID
 	var repeated bytes.Buffer
-	if err := printFindingRows(&repeated, page, operator.FindingQuery{}); err != nil || strings.Contains(repeated.String(), "(machine ") {
+	if err := printFindingRows(&repeated, page, operator.FindingQuery{}); err != nil || strings.Count(repeated.String(), "  Dune · "+page.Items[0].MachineID[:8]+"  ") != 2 {
 		t.Errorf("two findings on a single device: %v, %q", err, repeated.String())
+	}
+}
+
+func TestFindingsShortIDsAcrossPages(t *testing.T) {
+	f := findingsHub(t)
+	if _, err := f.store.DB().Exec("UPDATE machine_registry SET display_name='Twin' WHERE machine_id<>?", f.machine.id); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mux.ServeHTTP(w, grantedOperatorRequest(r, false, false))
+	}))
+	t.Cleanup(server.Close)
+	base, deps := machineHTTPTestDeps(t, server)
+	run := findingsRunnerWithDeps(t, base, deps)
+	var page operator.FindingPage
+	if err := json.Unmarshal([]byte(run("list", "--machine", "Twin", "--json")), &page); err != nil || len(page.Items) != 2 {
+		t.Fatal("expected two Twin registrations", err)
+	}
+	if page.Items[0].MachineID[:8] == page.Items[1].MachineID[:8] {
+		t.Fatal("expected distinct short IDs")
+	}
+	first := run("list", "--machine", "Twin", "--limit", "1")
+	_, cursor, ok := strings.Cut(first, "Continue with the same filters and --cursor ")
+	if !ok {
+		t.Fatal("missing cursor")
+	}
+	second := run("list", "--machine", "Twin", "--limit", "1", "--cursor", strings.TrimSpace(cursor))
+	for i, output := range []string{first, second} {
+		want := "  Twin · " + page.Items[i].MachineID[:8] + "  "
+		if strings.Count(output, "  Twin") != 1 || !strings.Contains(output, want) {
+			t.Errorf("page %d should show only %q", i+1, want)
+		}
 	}
 }
 
@@ -128,9 +177,9 @@ func TestFindingsResolvedList(t *testing.T) {
 			}
 		}
 	}
-	want := "ID  DEVICE         FINDING          OUTCOME  FIRST SEEN ABSENT     LEFT THE QUEUE\n" +
-		"2   " + data.Items[0]["display_name"].(string) + "  No check-in yet  retired  -                     " + left + "\n" +
-		"1   " + data.Items[1]["display_name"].(string) + "  No check-in yet  cleared  " + start + "  " + left + "\n"
+	want := "ID  DEVICE                    FINDING          OUTCOME  FIRST SEEN ABSENT     LEFT THE QUEUE\n" +
+		"2   " + data.Items[0]["display_name"].(string) + " · " + data.Items[0]["machine_id"].(string)[:8] + "  No check-in yet  retired  -                     " + left + "\n" +
+		"1   " + data.Items[1]["display_name"].(string) + " · " + data.Items[1]["machine_id"].(string)[:8] + "  No check-in yet  cleared  " + start + "  " + left + "\n"
 	if got != want {
 		t.Errorf("resolved rows %q, want %q", got, want)
 	}
@@ -181,8 +230,8 @@ func TestFindingsListSteps(t *testing.T) {
 			if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil {
 				t.Fatal(err)
 			}
-			want := "ID  DEVICE         STATUS        SEVERITY  CODE               UNTIL  LAST CONTACT  FINDING\n" +
-				"1   sample-host-1  needs-action  Warning   workload.artifact                       Workload output problem · worker / output file\n" +
+			want := "ID  DEVICE                    STATUS        SEVERITY  CODE               UNTIL  LAST CONTACT  FINDING\n" +
+				"1   sample-host-1 · sample-i  needs-action  Warning   workload.artifact                       Workload output problem · worker / output file\n" +
 				"    Device sync: " + when + "  sample-job\n" +
 				"    Next: clawctl-hub job create --kind device-sync --machine sample-id --preview\n" +
 				"    Next: clawctl-hub job create --kind collect-diagnostics --machine sample-id --preview\n" +

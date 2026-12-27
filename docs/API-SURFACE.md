@@ -1298,6 +1298,8 @@ On `/attention?machine=…`, use an exact device ID or display name. A shared na
 
 The dashboard and device list link each device with undecided open items to `/attention?machine=<id>`. With no active devices, Attention links to `/machines/enrollment`. A saved `/attention?receipt=…` is visible only to the operator who applied the action. If any target’s decision or deadline has changed, each changed target shows the original action time, its current state and a device link to `#needs`, `#quiet` or `#resolved`.
 
+The dashboard, Checks (including the Target menu) and the enrollment report show the first eight characters of each device ID beside names shared by multiple registrations on that page, even across sections.
+
 `GET /v1/operator/findings` and `clawctl-hub findings list --json` return the same items. In both `counts` and `fleet_counts`, `confirming` counts current findings waiting for the five-minute opening delay that have no open item or covering decision. The count excludes saved timers awaiting fresh evidence after a restart. When positive, `confirming_at` is the earliest such finding’s first observation plus five minutes, in UTC. The field is omitted at zero. The dashboard, Attention and the plain-text CLI footer show the 30-second window from `confirming_at` through the next check, with both UTC times shown to the second. A finding still present at that check joins Needs action.
 
 An open item’s `evidence_state` describes the latest device overview. The field is omitted for resolved items and when the overview lacks the device.
@@ -1324,7 +1326,7 @@ Open items include `device_state` when known. `last_contact_at` records when the
 | `not-reporting` | The device is unreachable or has never reported. `last_contact_at` gives the last check-in receipt time when known. |
 | `not-evaluated` | An identity conflict pauses evaluation. |
 
-In text output, `findings list` prints a separate evidence line for the last three states. It includes the absence and clearance times or the last report time in UTC when known. Lists, previews and receipts show the full machine ID beside a name shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. JSON keeps `display_name` and `machine_id` separate.
+In text output, `findings list` prints a separate evidence line for the last three states. It includes the absence and clearance times or the last report time in UTC when known. Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. JSON keeps `display_name` and `machine_id` separate.
 
 For a clearing item, `absent_since` records the first observed absence and `clears_after` is five minutes later. The Hub checks every 30 seconds. The Hub keeps pending opening, severity and clearing times across restarts. Both fields are omitted until the Hub observes absence. After a restart, matching evidence restores the original times, and an elapsed timer takes effect on that check. `action_kinds` lists relevant actions currently available to this operator on the device. For an open `reachability.never-reported` item with an expired ticket, an admin sees `["retire"]` when retirement is available. Only `device_sync` can appear while clearing. Resolved items return `[]`. The latest `sync_job` since opening includes `created_at` and, once finished, `finished_at`.
 

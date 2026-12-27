@@ -41,7 +41,7 @@
 <tbody>
 {{range $p.Owed}}{{$stage := enrollmentStage .Stage}}
 <tr>
-  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
+  <td><a href="/machines/{{.MachineID}}">{{template "attention-device" ($p.DeviceNames.Device .DisplayName .MachineID)}}</a></td>
   <td class="small">{{$t.Text $stage.Title}}<div class="sub">{{$t.Text $stage.Meaning}}</div></td>
   <td class="small mono">{{.DeclaredAt.Local.Format "2006-01-02 15:04"}}<div class="sub">{{$t.T "reports.enrollment.waited" (duration .WaitedFor)}}</div></td>
   <td class="small mono">{{if .TicketExpiresAt}}{{$t.T "reports.enrollment.ticket_expires" (.TicketExpiresAt.Local.Format "2006-01-02 15:04")}}{{else}}—{{end}}</td>
@@ -81,7 +81,7 @@
 <tbody>
 {{range $r.Rows}}
 <tr>
-  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
+  <td><a href="/machines/{{.MachineID}}">{{template "attention-device" ($p.DeviceNames.Device .DisplayName .MachineID)}}</a></td>
   <td class="small">{{$t.Text (enrollmentStage .Stage).Title}}</td>
   <td class="small">{{if .InDenominator}}{{$t.T "reports.enrollment.counted.yes"}}{{else}}{{$t.T "reports.enrollment.counted.no"}}{{end}}</td>
   <td class="small mono">{{.DeclaredAt.Local.Format "2006-01-02 15:04"}}</td>
