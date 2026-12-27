@@ -681,6 +681,8 @@ A sign-in started from the console waits until the device picks it up. Without a
 
 When the CLI's exit fails the sign-in, the Agent reports the exit status and nothing the CLI printed. Sign-ins then says **Could not sign in: <command> exited with status <n>. Run <command> on <device> to see its message, then sign in again.** The command is the one the Agent ran, such as `claude setup-token`. Without a reported status, the existing failure sentence is followed by the same next step.
 
+One rule decides which machines need a sign-in: an account there is signed out, its saved sign-in is invalid, its last request failed, or its sign-in has expired beyond the renewal grace period or cannot be read (agy). A sign-in that expires soon, or that expired and renews on its next use, needs nothing. The dashboard's **Sign in again on …** sentence, the Sign-ins count and `clawctl-hub signins` all count by this rule, so they name the same machines.
+
 ### 6.5 Recipes for offline credential expiry (measured)
 
 | CLI | File | Field | Lifetime |

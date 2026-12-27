@@ -1751,6 +1751,11 @@ receipt. No wipe, force, overwrite or reuse fields are accepted. See
 metadata-only JSON summary. Read-only MCP tool: `signins_list`. `clawctl-hub
 signins` shows accounts needing attention, saved sign-ins for missing CLIs,
 other missing CLIs and signed-in accounts. `--json` returns the same array.
+A host has `needs_signin=true` when its account needs a sign-in on that machine:
+signed out, saved sign-in invalid, last request failed, or expired beyond the
+renewal grace period or unreadable (agy). A sign-in that expires soon or renews
+on its next use is not counted. A group's `needs` counts its machines with
+`needs_signin=true`, by the rule the dashboard and the Sign-ins page use.
 A group with `saved_signin_issue` contains hosts with `not_installed=true` that
 count toward `needs`. Values are `expired` (past the renewal grace period),
 `failed` and `unknown` (unreadable agy sign-in). The field is otherwise omitted.

@@ -1650,6 +1650,9 @@ metadata-only JSON summary. Read-only MCP tool: `signins_list`. Neither JSON nor
 MCP exposes login URLs, device codes, pasted codes, or credentials.
 `clawctl-hub signins` 會將未安裝 CLI 但已儲存的登入資訊需要處理的裝置分組列出。
 `--json` 回傳相同陣列。這些群組的主機標有 `not_installed=true` 且計入 `needs`。
+帳號在某台機器上需要登入時，該主機標有 `needs_signin=true`：
+已登出、儲存的登入無效、最近一次請求失敗，或已超過續期寬限期、讀不到（agy）。即將到期或下次使用時會續期的登入不計入。
+群組的 `needs` 是其中 `needs_signin=true` 的機器數，和 Dashboard 與登入狀態頁用同一條規則。
 群組欄位 `saved_signin_issue` 的值為 `expired`（已過續期寬限期）、`failed`（失敗）
 或 `unknown`（無法讀取 agy 登入資訊），其他群組省略此欄位。
 若儲存的登入無效，主機狀態為 `saved_signin_invalid`。請將儲存的登入換成有效的登入，或將其移除。

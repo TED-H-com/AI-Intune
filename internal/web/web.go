@@ -1104,7 +1104,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		MachineIndex:            machineIndex,
 		MachineList:             buildMachineIndexPage(machineRequest, machines),
 		RevokedCredentials:      revoked,
-		Headline:                names.headline(ov),
+		Headline:                names.headline(ov, s.readSignins()),
 		HubInFleet:              names.hubInFleet(ov, s.hubHost),
 		HubEvents:               health.HubEvents,
 		RestoreDrill:            s.restoreDrill(now),
@@ -1152,7 +1152,7 @@ func (s *Server) tailnetResult(ctx context.Context, ov store.Overview) tailnet.R
 //
 // ⚠ 它刻意回傳「句子」而不是一包數字。第一屏不是一排圓點，
 // 是幾句你不必翻譯就懂的話。
-func (names deviceNames) headline(ov store.Overview) []localizedText {
+func (names deviceNames) headline(ov store.Overview, signins signinRead) []localizedText {
 	var out []localizedText
 	counts := ov.DenominatorCounts()
 
@@ -1234,21 +1234,20 @@ func (names deviceNames) headline(ov store.Overview) []localizedText {
 		}
 	}
 
-	// 第三句：憑證。有明確截止時間的東西值得單獨講一句。
-	var expired localizedList
-	seen := make(map[string]bool)
-	for _, f := range ov.Findings {
-		key := f.MachineID
-		if names == nil { // The machine index summarizes credentials by name.
-			key = f.DisplayName
+	// 第三句：登入。點名的裝置跟 Sign-ins 的計數、clawctl-hub signins 的那一行
+	// 用同一條規則（store.SigninHost.NeedsSignin），三個畫面的數字才會一樣。
+	if signins.Err != nil {
+		out = append(out, localized("signins.refusal.unavailable"))
+	} else {
+		var expired localizedList
+		for _, m := range ov.Machines {
+			if m.InDenominator() && signins.Needs[m.MachineID] {
+				expired = append(expired, names.mention(m.DisplayName, m.MachineID))
+			}
 		}
-		if f.Kind == "credential" && f.Severity >= 3 && !seen[key] {
-			seen[key] = true
-			expired = append(expired, names.mention(f.DisplayName, f.MachineID))
+		if len(expired) > 0 {
+			out = append(out, localized("dashboard.headline.sign_in_again", expired))
 		}
-	}
-	if len(expired) > 0 {
-		out = append(out, localized("dashboard.headline.sign_in_again", expired))
 	}
 
 	if len(out) == 1 {

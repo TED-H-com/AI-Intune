@@ -39,7 +39,7 @@
     <table><thead><tr><th scope="col">{{$l.T "signins.column.account"}}</th><th scope="col">{{$l.T "signins.column.machines"}}</th></tr></thead>
     <tbody>{{range .}}<tr><td>{{.CLI}} · {{if .Account}}{{.Account}}{{else}}{{$l.T "signins.account_slot" .Slot}}{{end}}</td><td>{{range $i, $h := .Hosts}}{{if $i}}, {{end}}<a href="/machines/{{$h.MachineID}}">{{$h.DisplayName}}</a>{{end}}</td></tr>{{end}}</tbody></table>
   </div></div></details>{{end}}
-<details class="disclosure-section"><summary>{{$l.T "signins.healthy" (len .Signins.Healthy)}}</summary><div class="panel-stack">{{range .Signins.Healthy}}{{template "signin-group" (signinGroupData . $.Signins.Manage $l)}}{{else}}<p class="empty">{{$l.T "signins.healthy.none"}}</p>{{end}}</div></details>
+<details class="disclosure-section"><summary>{{$l.T "signins.healthy" .Signins.SignedIn}}</summary><div class="panel-stack">{{range .Signins.Healthy}}{{template "signin-group" (signinGroupData . $.Signins.Manage $l)}}{{else}}<p class="empty">{{$l.T "signins.healthy.none"}}</p>{{end}}</div></details>
 {{if .Signins.Manage}}
 <section class="panel"><h2>{{$l.T "signins.notifications"}}</h2>
   <form method="post" action="/signins/notifications" class="action-form">

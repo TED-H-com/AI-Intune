@@ -89,6 +89,121 @@ func TestSigninsCLIReadsTheSameAccountsAsTheConsole(t *testing.T) {
 	}
 }
 
+// The command counts the devices that need a sign-in by the rule the console
+// uses: a saved sign-in the agent cannot use and a signed-out CLI both count.
+func TestSigninsCLICountsTheDevicesTheConsoleCounts(t *testing.T) {
+	f := observedOperatorFixture(t)
+	now := time.Now().UTC()
+	for _, d := range []struct {
+		id, name string
+		cred     model.Credential
+		health   model.AuthHealth
+	}{
+		{"example-deb", "Example-deb",
+			model.Credential{Provider: "claude", Source: "claude-automation", Status: model.CredFailed, Note: "invalid claude-automation token shape; want a single setup-token line"},
+			model.AuthHealth{CLI: "claude", Slot: 1, Status: "unknown", Reason: "Saved sign-in invalid"}},
+		{"example-ubu", "Example-ubu",
+			model.Credential{Provider: "claude", Status: model.CredAbsent},
+			model.AuthHealth{CLI: "claude", Slot: 1, Status: "logged_out", Reason: "Sign-in is missing or expired"}},
+	} {
+		if err := f.store.UpsertMachine(store.Machine{MachineID: d.id, DisplayName: d.name, OS: "linux", CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.RecordObservation(d.id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+			Credentials: []model.Credential{d.cred}, CLITools: []model.CLITool{{Name: "claude", Present: true}},
+			AuthHealth: []model.AuthHealth{d.health}}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ui, err := web.New(f.store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newHubHTTPHandler(&hub{store: f.store, artifactsDir: f.artifactsDir}, ui, &boundaryAuthorizer{allow: true}, testOperatorAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = testOperatorAuthority
+		r.RemoteAddr = boundaryPrincipal(operatorauth.View).SourceAddr + ":1234"
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	base, deps := machineHTTPTestDeps(t, server)
+	var out, errOut bytes.Buffer
+	if err := runSigninsCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("signins: %v; stderr=%s", err, errOut.String())
+	}
+	text := out.String()
+	if !strings.HasPrefix(text, "HTTP operator API. 2 machines need a sign-in.\n") {
+		t.Errorf("text output does not count both devices:\n%s", text)
+	}
+	attention := text[strings.Index(text, "Accounts that need"):strings.Index(text, "Signed in (")]
+	for _, want := range []string{`"Example-deb"  Saved sign-in invalid`, `"Example-ubu"  Signed out`} {
+		if !strings.Contains(attention, want) {
+			t.Errorf("accounts that need a sign-in miss %q:\n%s", want, attention)
+		}
+	}
+
+	out.Reset()
+	if err := runSigninsCommandWithDeps(t.Context(), []string{"--hub-url", base, "--json"}, &out, &errOut, deps); err != nil {
+		t.Fatalf("signins --json: %v; stderr=%s", err, errOut.String())
+	}
+	var groups []store.SigninGroup
+	if err := json.Unmarshal(out.Bytes(), &groups); err != nil {
+		t.Fatalf("JSON output %q: %v", out.String(), err)
+	}
+	for _, g := range groups {
+		if g.CLI == "claude" && (g.Needs != 2 || len(store.NeedingSignin(g)) != 2) {
+			t.Errorf("claude group %+v, want both devices to need a sign-in", g)
+		}
+	}
+}
+
+// Not installed (N) and Signed in (N) count the lines listed under them: one
+// per machine of each account.
+func TestSigninsCLIHeadingsCountTheRowsListed(t *testing.T) {
+	hosts := func(cli, status string, notInstalled bool) []store.SigninHost {
+		var out []store.SigninHost
+		for _, m := range []string{"example-deb", "example-ubu"} {
+			out = append(out, store.SigninHost{MachineID: m, DisplayName: m,
+				AuthHealth: model.AuthHealth{CLI: cli, Slot: 1, Status: status, NotInstalled: notInstalled}})
+		}
+		return out
+	}
+	var out bytes.Buffer
+	if err := writeSignins(&out, []store.SigninGroup{
+		{CLI: "codex", Slot: 1, Hosts: hosts("codex", "ok", false)},
+		{CLI: "grok", Slot: 1, Hosts: hosts("grok", "logged_out", true)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{"\nNot installed (2): the latest check", "\nSigned in (2):\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text output missing %q:\n%s", want, text)
+		}
+	}
+}
+
+// A device that needs two sign-ins is one machine that needs a sign-in.
+func TestSigninsCLICountsEachMachineOnce(t *testing.T) {
+	host := func(cli string) store.SigninHost {
+		return store.SigninHost{MachineID: "example-deb", DisplayName: "Example-deb", NeedsSignin: true,
+			AuthHealth: model.AuthHealth{CLI: cli, Slot: 1, Status: "logged_out"}}
+	}
+	var out bytes.Buffer
+	if err := writeSignins(&out, []store.SigninGroup{
+		{CLI: "claude", Slot: 1, Needs: 1, Hosts: []store.SigninHost{host("claude")}},
+		{CLI: "codex", Slot: 1, Needs: 1, Hosts: []store.SigninHost{host("codex")}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if text := out.String(); !strings.HasPrefix(text, "HTTP operator API. 1 machine needs a sign-in.\n") {
+		t.Errorf("text output:\n%s", text)
+	}
+}
+
 func TestSigninsCLISaysWhyAnAccountGetsNoSignInAndHidesTerminalEscapes(t *testing.T) {
 	groups := []store.SigninGroup{{
 		CLI: "grok", Slot: 1, Needs: 0,
@@ -140,7 +255,7 @@ func TestSigninsCLIExpiredWithoutCLI(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write([]byte(`[{"cli":"agy","slot":1,"needs":1,"saved_signin_issue":"expired","hosts":[{"machine_id":"sample-1","display_name":"sample-host-1","cli":"agy","slot":1,"status":"logged_out","reason":"","not_installed":true}]}]`))
+		w.Write([]byte(`[{"cli":"agy","slot":1,"needs":1,"saved_signin_issue":"expired","hosts":[{"machine_id":"sample-1","display_name":"sample-host-1","needs_signin":true,"cli":"agy","slot":1,"status":"logged_out","reason":"","not_installed":true}]}]`))
 	}))
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)

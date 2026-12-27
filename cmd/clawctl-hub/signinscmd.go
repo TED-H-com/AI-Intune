@@ -67,8 +67,8 @@ func runSigninsCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 
 // signinSections keeps saved sign-ins that need attention apart from routine absences.
 func signinSections(groups []store.SigninGroup) (attention, saved, notInstalled, signedIn []store.SigninGroup, needs int) {
+	needs = len(store.NeedingSignin(groups...))
 	for _, g := range groups {
-		needs += g.Needs
 		if g.SavedSigninIssue != "" {
 			saved = append(saved, g)
 			continue
@@ -150,14 +150,14 @@ func writeSignins(out io.Writer, groups []store.SigninGroup) error {
 		}
 	}
 	if len(notInstalled) > 0 {
-		if _, err := fmt.Fprintf(out, "\nNot installed (%d): the latest check did not find these CLIs on the machines listed, so they need no sign-in.\n", len(notInstalled)); err != nil {
+		if _, err := fmt.Fprintf(out, "\nNot installed (%d): the latest check did not find these CLIs on the machines listed, so they need no sign-in.\n", signinRows(notInstalled)); err != nil {
 			return err
 		}
 		if err := writeAbsentSigninHosts(out, notInstalled); err != nil {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(out, "\nSigned in (%d):\n", len(signedIn)); err != nil {
+	if _, err := fmt.Fprintf(out, "\nSigned in (%d):\n", signinRows(signedIn)); err != nil {
 		return err
 	}
 	if len(signedIn) == 0 {
@@ -165,6 +165,15 @@ func writeSignins(out io.Writer, groups []store.SigninGroup) error {
 		return err
 	}
 	return writeSigninHosts(out, signedIn)
+}
+
+// signinRows counts the rows a section lists: one per machine of each account.
+func signinRows(groups []store.SigninGroup) int {
+	n := 0
+	for _, g := range groups {
+		n += len(g.Hosts)
+	}
+	return n
 }
 
 func writeAbsentSigninHosts(out io.Writer, groups []store.SigninGroup) error {

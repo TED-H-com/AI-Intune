@@ -102,6 +102,7 @@ func dashboardPages(t *testing.T, acceptLanguage string) []languagePage {
 	observation.Credentials = []model.Credential{{
 		Provider: "claude", Status: model.CredExpired, FileMTime: &expiredAt, ExpiresAt: &expiredAt,
 	}}
+	observation.AuthHealth = []model.AuthHealth{{CLI: "claude", Slot: 1, Status: "logged_out"}}
 	if err := st.RecordObservation(credentialID, observation, now); err != nil {
 		t.Fatal(err)
 	}

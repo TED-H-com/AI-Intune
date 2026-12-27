@@ -28,6 +28,7 @@ func devicesWithFindings(t *testing.T, st *store.Store) map[string]string {
 		expired := now.Add(-time.Hour)
 		b := batch(now)
 		b.Credentials = []model.Credential{{Provider: "claude", Status: model.CredExpired, ExpiresAt: &expired, FileMTime: &expired}}
+		b.AuthHealth = []model.AuthHealth{{CLI: "claude", Slot: 1, Status: "logged_out"}}
 		b.CLITools = append(b.CLITools, model.CLITool{Name: "gemini"})
 		if err := st.RecordObservation(id, b, now); err != nil {
 			t.Fatal(err)

@@ -448,6 +448,9 @@ type SigninHost struct {
 	// VersionUnread is true when the latest probe found this CLI on the
 	// machine but could not read its version; the Hub then starts no sign-in.
 	VersionUnread bool `json:"version_unread,omitempty"`
+	// NeedsSignin is true when someone needs to sign in to this account on
+	// this machine (see signinNeeded).
+	NeedsSignin bool `json:"needs_signin,omitempty"`
 	// AuthHealth.NotInstalled is also set when the latest probe did not find
 	// this CLI on the machine and its account is not signed in.
 	model.AuthHealth
@@ -457,7 +460,8 @@ type SigninGroup struct {
 	Account string       `json:"account,omitempty"`
 	Slot    int          `json:"slot,omitempty"`
 	Hosts   []SigninHost `json:"hosts"`
-	Needs   int          `json:"needs"`
+	// Needs counts the machines in Hosts that need a sign-in.
+	Needs int `json:"needs"`
 
 	// SavedSigninIssue groups absent CLIs whose saved sign-in needs attention on the device.
 	SavedSigninIssue model.CredStatus `json:"saved_signin_issue,omitempty"`
@@ -474,7 +478,7 @@ SELECT o.machine_id, m.display_name, m.execution_policy<>'managed', o.payload,
   LEFT JOIN observed_latest t ON t.machine_id=o.machine_id AND t.kind=?
        AND t.subject=json_extract(o.payload,'$.cli') AND json_valid(t.payload)
   LEFT JOIN observed_latest c ON c.machine_id=o.machine_id AND c.kind=?
-       AND c.subject=CASE WHEN t.subject='agy' THEN 'gemini' ELSE t.subject END
+       AND c.subject=CASE json_extract(o.payload,'$.cli') WHEN 'agy' THEN 'gemini' ELSE json_extract(o.payload,'$.cli') END
        AND json_extract(o.payload,'$.slot')=1
  WHERE o.kind='auth_health' AND m.retired_at IS NULL AND json_valid(o.payload)
  ORDER BY m.display_name`, KindCLITool, KindCredential)
@@ -502,26 +506,26 @@ SELECT o.machine_id, m.display_name, m.execution_policy<>'managed', o.payload,
 		if h.Account == "" {
 			key.slot = h.Slot
 		}
+		issue, renews := signinCredential(credential, now, present)
 		if signinProbeTool(h.CLI) != "" && observed {
 			h.VersionUnread = support == string(model.SupportUnsupported)
 			if !present {
 				h.NotInstalled = true
-				key.issue = savedSigninIssue(credential, now)
+				key.issue = issue
 			}
 		}
 		h.NotInstalled = h.NotInstalled && (h.Status != "ok" || key.issue != "")
+		h.NeedsSignin = signinNeeded(h.AuthHealth, issue, renews)
 		g := groups[key]
 		if g == nil {
 			g = &SigninGroup{CLI: h.CLI, Account: h.Account, Slot: h.Slot, SavedSigninIssue: key.issue}
 			groups[key] = g
 		}
 		g.Hosts = append(g.Hosts, h)
-		if key.issue != "" || !h.NotInstalled && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
-			g.Needs++
-		}
 	}
 	out := []SigninGroup{}
 	for _, g := range groups {
+		g.Needs = len(NeedingSignin(*g))
 		out = append(out, *g)
 	}
 	sort.Slice(out, func(i, j int) bool {

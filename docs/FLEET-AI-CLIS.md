@@ -180,10 +180,17 @@ are present. These probes read files only and never perform a model or network c
 ## Sign in from the Hub
 
 Open **Apps → Sign-ins** to see accounts across the fleet, grouped by CLI and plain
-account email where available. Unknown identities group by account slot. A
-count on **Apps** and on its **Sign-ins** item shows expired, failing, and
-soon-expiring sign-ins, and is hidden when none need you. Healthy
-accounts are under **Signed in**. If the CLI is missing and its saved sign-in
+account email where available. Unknown identities group by account slot. One
+rule decides which machines need a sign-in: the account is signed out, its
+saved sign-in is invalid, its last request failed, or its sign-in has expired
+beyond the renewal grace period or is unreadable for agy. A sign-in that
+expires soon, or that expired and renews on its next use, needs nothing. The
+dashboard's **Sign in again on …** sentence names those machines, each
+account's **Machines that need sign-in** counts them, and `clawctl-hub signins`
+opens with how many machines need a sign-in. The count on **Apps** and on its
+**Sign-ins** item is the number of sign-ins they need, and is hidden when none
+need you. Healthy accounts are under **Signed in**; that heading and **Not
+installed** count the rows listed under them. If the CLI is missing and its saved sign-in
 has expired beyond the renewal grace period, failed, or is unreadable for agy,
 the page and `clawctl-hub signins` list it separately and include it in the count.
 For **Saved sign-in invalid**, replace the saved sign-in with a valid one or

@@ -5,7 +5,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-// Signins supplies the navigation count and sign-in targets.
+// Signins supplies the navigation count, the dashboard's sign-in sentence and
+// sign-in targets.
 func (s *Service) Signins() ([]store.SigninGroup, error) { return s.store.Signins() }
 
 // SigninDetails adds the credential verdict to the matching primary account.

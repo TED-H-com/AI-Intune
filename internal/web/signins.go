@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
+	"log"
 	"net/http"
 	"time"
 
@@ -42,6 +43,30 @@ type signinsPage struct {
 	Manage, Active bool
 	MonitorOnly    bool
 	Needs          int
+	// SignedIn counts the machine rows listed under Signed in.
+	SignedIn int
+}
+
+// signinRead is what the dashboard knows about sign-ins: the machines that
+// need one, or the error that kept Sign-ins from being read.
+type signinRead struct {
+	Needs map[string]bool
+	Err   error
+}
+
+// readSignins reads the machines that need a sign-in by the rule the Sign-ins
+// page and clawctl-hub signins count.
+func (s *Server) readSignins() signinRead {
+	groups, err := s.operator.Signins()
+	if err != nil {
+		log.Printf("failed to read sign-ins (overview displays normally): %v", err)
+		return signinRead{Err: err}
+	}
+	needs := make(map[string]bool)
+	for _, h := range store.NeedingSignin(groups...) {
+		needs[h.MachineID] = true
+	}
+	return signinRead{Needs: needs}
 }
 
 func (s *Server) signinRoutes(mux *http.ServeMux) []string {
@@ -110,6 +135,7 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if healthy {
 			view.Healthy = append(view.Healthy, installed)
+			view.SignedIn += len(installed.Hosts)
 		} else {
 			view.Groups = append(view.Groups, installed)
 		}
