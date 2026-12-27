@@ -225,13 +225,14 @@ func TestLifecycleTerminalDisclosureCopyExcludesImplementationVocabulary(t *test
 		}
 		disclosureLines = append(disclosureLines, messages[id].en, messages[id].zhHant)
 	}
+	// The CLI states one open session and several open sessions in two sentences.
 	for _, line := range strings.Split(string(cliRaw), "\n") {
-		if strings.Contains(line, "terminal sessions") {
+		if strings.Contains(line, "terminal session") {
 			disclosureLines = append(disclosureLines, line)
 		}
 	}
 	for _, line := range disclosureLines {
-		if !strings.Contains(line, "終端工作階段") && !strings.Contains(strings.ToLower(line), "terminal sessions") {
+		if !strings.Contains(line, "終端工作階段") && !strings.Contains(strings.ToLower(line), "terminal session") {
 			t.Fatalf("disclosure line does not name terminal sessions: %q", line)
 		}
 	}

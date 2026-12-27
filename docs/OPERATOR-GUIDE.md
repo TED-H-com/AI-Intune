@@ -379,6 +379,18 @@ If the preview or confirmation says `Lab laptop has no identity conflict. Nothin
 For a conflict, [verify which identity to keep](operator-playbook.md#resolve-an-identity-conflict).
 After acceptance, the device timeline, its CSV export and the audit log show the first and last UTC report times and count for each identity, with the kept identity marked. Use `clawctl-hub machine timeline --machine <id>` or `clawctl-hub audit list --action identity-accept` to review decisions.
 
+To retire a device, run `clawctl-hub machine lifecycle --machine sample-host-1 --set retired --preview`. The preview states each effect in one sentence and ends with the command that applies it:
+
+```text
+Device sample-host-1 (<id>)
+It leaves the device total.
+Its agent can no longer sign in.
+Its history is kept.
+Apply: clawctl-hub machine lifecycle --machine '<id>' --set retired --reason REASON --confirm-name 'sample-host-1'
+```
+
+Replace `REASON` with a quoted reason and run the `Apply:` command. It prints `Retired sample-host-1 (<id>).` To restore the device, preview with `--set active`; its apply prints `Restored sample-host-1 (<id>).` A device already in the chosen state prints `No change: sample-host-1 is already retired.` or `No change: sample-host-1 is already in service.` If the Hub's answer does not arrive, run the `Retry:` command printed with the error.
+
 ## Review Tailnet inventory
 
 This section applies to Hubs that use Tailscale. Open **Endpoint security** to compare the peers Tailscale observes with the managed roster. Ignore rules target the stable node ID, need a reason and an expiry, and are reviewed before you confirm them.

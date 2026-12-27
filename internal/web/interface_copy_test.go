@@ -183,6 +183,12 @@ var forbiddenInterfaceCopy = []string{
 	"確認或暫緩",
 	"已於 %s 暫緩",
 	"台降級，先看",
+	"machine lifecycle private retry coordinates",
+	"historical replay receipt",
+	"denominator-delta=",
+	"no-op=%t",
+	"terminal sessions currently open",
+	"retiring ends any still open",
 }
 
 // interfaceEvidenceMarkup matches markup whose text is code or a protocol

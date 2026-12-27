@@ -11,33 +11,157 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/ledgerlock"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-func lifecycleRetryCoordinates(t *testing.T, stderr string) (key, revision, digest string) {
+// lifecycleLoseAnswer lets the Hub decide every request, then cuts short the
+// answer to the next PUT while lose is set, as when the connection drops after
+// the Hub has decided.
+func lifecycleLoseAnswer(next http.Handler, lose *atomic.Bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || !lose.CompareAndSwap(true, false) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		body := rec.Body.Bytes()
+		for name, values := range rec.Header() {
+			w.Header()[name] = values
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(body[:len(body)/2])
+	})
+}
+
+// lifecycleRetryCommand returns the one command an unanswered apply prints
+// after "Retry: ".
+func lifecycleRetryCommand(t *testing.T, err error) string {
 	t.Helper()
-	for _, field := range strings.Fields(stderr) {
+	if err == nil {
+		t.Fatal("apply returned no error; want an unanswered apply")
+	}
+	_, command, found := strings.Cut(err.Error(), "\nRetry: ")
+	if !found || strings.Contains(command, "\n") {
+		t.Fatalf("error has no single Retry command: %q", err)
+	}
+	return command
+}
+
+// lifecycleCommandArgs splits a printed command the way a POSIX shell splits
+// single-quoted words, without the leading "clawctl-hub machine".
+func lifecycleCommandArgs(t *testing.T, command string) []string {
+	t.Helper()
+	rest, found := strings.CutPrefix(command, "clawctl-hub machine ")
+	if !found {
+		t.Fatalf("command does not start with clawctl-hub machine: %q", command)
+	}
+	var args []string
+	var word strings.Builder
+	inWord, quoted := false, false
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
 		switch {
-		case strings.HasPrefix(field, "idempotency-key="):
-			key = strings.TrimPrefix(field, "idempotency-key=")
-		case strings.HasPrefix(field, "expected-revision="):
-			revision = strings.TrimPrefix(field, "expected-revision=")
-		case strings.HasPrefix(field, "preview-digest="):
-			digest = strings.TrimPrefix(field, "preview-digest=")
+		case quoted && c == '\'':
+			quoted = false
+		case quoted:
+			word.WriteByte(c)
+		case c == '\'':
+			quoted, inWord = true, true
+		case c == '\\' && i+1 < len(rest):
+			i++
+			word.WriteByte(rest[i])
+			inWord = true
+		case c == ' ':
+			if inWord {
+				args = append(args, word.String())
+				word.Reset()
+				inWord = false
+			}
+		case strings.IndexByte("\"$`;&|<>()*?[]{}#~!\\\t\n", c) >= 0:
+			t.Fatalf("command has an unquoted shell character %q: %q", c, command)
+		default:
+			word.WriteByte(c)
+			inWord = true
 		}
 	}
-	if !strings.HasPrefix(key, "cli-machine-lifecycle-") || revision == "" ||
-		!strings.HasPrefix(digest, "sha256:") {
-		t.Fatalf("private retry coordinates missing or malformed: %q", stderr)
+	if quoted {
+		t.Fatalf("command leaves a quote open: %q", command)
 	}
-	return key, revision, digest
+	if inWord {
+		args = append(args, word.String())
+	}
+	return args
+}
+
+// lifecycleApplyArgs runs the Apply line of a preview with REASON replaced.
+func lifecycleApplyArgs(t *testing.T, preview, reason string) []string {
+	t.Helper()
+	_, line, found := strings.Cut(preview, "\nApply: ")
+	if !found || strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") {
+		t.Fatalf("preview does not end with one Apply command: %q", preview)
+	}
+	args := lifecycleCommandArgs(t, strings.TrimSuffix(line, "\n"))
+	for i := range args {
+		if args[i] == "--reason" && i+1 < len(args) && args[i+1] == "REASON" {
+			args[i+1] = reason
+			return args
+		}
+	}
+	t.Fatalf("Apply command has no --reason REASON: %q", line)
+	return nil
+}
+
+func lifecycleFlag(t *testing.T, args []string, name string) string {
+	t.Helper()
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == name {
+			return args[i+1]
+		}
+	}
+	t.Fatalf("command %q has no %s", args, name)
+	return ""
+}
+
+func lifecyclePreviewDigest(t *testing.T, deps machineCommandDeps, args ...string) string {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), append(append([]string(nil), args...), "--preview", "--json"),
+		&out, &errOut, deps); err != nil {
+		t.Fatalf("lifecycle JSON preview: %v; stderr=%s", err, errOut.String())
+	}
+	var preview struct {
+		PreviewDigest string `json:"preview_digest"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &preview); err != nil || !validLifecycleRetryDigest(preview.PreviewDigest) {
+		t.Fatalf("lifecycle JSON preview digest=%q err=%v", preview.PreviewDigest, err)
+	}
+	return preview.PreviewDigest
+}
+
+// assertLifecycleOneSentence pins the whole apply output: one sentence on
+// stdout, nothing on stderr, and none of the request's protocol words.
+func assertLifecycleOneSentence(t *testing.T, out, errOut, want string) {
+	t.Helper()
+	if out != want || errOut != "" {
+		t.Fatalf("apply output=%q stderr=%q, want %q and no stderr", out, errOut, want)
+	}
+	for _, word := range []string{"revision", "etag", "digest", "idempotency", "denominator", "coordinates", "replayed", "no-op", "retry"} {
+		if strings.Contains(strings.ToLower(out), word) {
+			t.Fatalf("apply output %q contains %q", out, word)
+		}
+	}
 }
 
 func insertMachineLifecycleCLIOpenSession(t *testing.T, st *store.Store, machineID, sessionID string) {
@@ -49,25 +173,43 @@ func insertMachineLifecycleCLIOpenSession(t *testing.T, st *store.Store, machine
 	}
 }
 
-func TestMachineLifecycleCLIHTTPReadPreviewApplyAndExplicitRetry(t *testing.T) {
-	f := observedOperatorFixture(t)
+func lifecycleCallRecorder(next http.Handler) (http.Handler, func() []string, func()) {
 	var mu sync.Mutex
 	var calls []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		mu.Unlock()
-		f.mux.ServeHTTP(w, r)
-	}))
+		next.ServeHTTP(w, r)
+	})
+	got := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), calls...)
+	}
+	reset := func() {
+		mu.Lock()
+		calls = nil
+		mu.Unlock()
+	}
+	return handler, got, reset
+}
+
+func TestMachineLifecycleCLIHTTPPreviewApplyAndLostAnswerRetry(t *testing.T) {
+	f := observedOperatorFixture(t)
+	recorder, calls, _ := lifecycleCallRecorder(f.mux)
+	var lose atomic.Bool
+	server := httptest.NewServer(lifecycleLoseAnswer(recorder, &lose))
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)
 	missingDB := filepath.Join(t.TempDir(), "must-not-be-created.sqlite")
 	t.Setenv("CLAWCTL_DB", missingDB)
-	lifecyclePath := "/v1/operator/machines/" + f.machine.id + "/lifecycle"
+	id := f.machine.id
+	lifecyclePath := "/v1/operator/machines/" + id + "/lifecycle"
 
 	var readOut, readErr bytes.Buffer
 	if err := runMachineCommandWithDeps(t.Context(), []string{
-		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
+		"lifecycle", "--hub-url", base, "--machine", id,
 	}, &readOut, &readErr, deps); err != nil {
 		t.Fatalf("HTTP lifecycle read: %v; stderr=%s", err, readErr.String())
 	}
@@ -82,65 +224,59 @@ func TestMachineLifecycleCLIHTTPReadPreviewApplyAndExplicitRetry(t *testing.T) {
 	if readErr.Len() != 0 {
 		t.Fatalf("HTTP lifecycle read wrote stderr: %q", readErr.String())
 	}
-	insertMachineLifecycleCLIOpenSession(t, f.store, f.machine.id, "cli-preview-open")
+	insertMachineLifecycleCLIOpenSession(t, f.store, id, "cli-preview-open")
 
 	var previewOut, previewErr bytes.Buffer
 	if err := runMachineCommandWithDeps(t.Context(), []string{
-		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
-		"--set", "retired", "--preview",
+		"lifecycle", "--hub-url", base, "--machine", id, "--set", "retired", "--preview",
 	}, &previewOut, &previewErr, deps); err != nil {
 		t.Fatalf("HTTP lifecycle preview: %v; stderr=%s", err, previewErr.String())
 	}
-	for _, want := range []string{"HTTP operator API preview", "active → retired", "lifecycle-revision=0", "terminal sessions currently open=1", "blockers=none", "preview-digest=sha256:"} {
-		if !strings.Contains(previewOut.String(), want) {
-			t.Fatalf("HTTP lifecycle preview missing %q: %q", want, previewOut.String())
-		}
+	wantPreview := "Device cnode-operator (" + id + ")\n" +
+		"It leaves the device total.\n" +
+		"Its agent can no longer sign in.\n" +
+		"Its history is kept.\n" +
+		"Its open terminal session ends.\n" +
+		"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set retired --reason REASON --confirm-name 'cnode-operator' --hub-url '" + base + "'\n"
+	if previewOut.String() != wantPreview || previewErr.Len() != 0 {
+		t.Fatalf("HTTP lifecycle preview=%q stderr=%q, want %q", previewOut.String(), previewErr.String(), wantPreview)
 	}
-	if previewErr.Len() != 0 {
-		t.Fatalf("preview exposed apply retry coordinates: %q", previewErr.String())
-	}
-	machine, err := f.store.GetMachine(f.machine.id)
+	machine, err := f.store.GetMachine(id)
 	if err != nil || machine.RetiredAt != nil || machine.LifecycleRevision != 0 {
 		t.Fatalf("preview changed lifecycle: machine=%+v err=%v", machine, err)
 	}
+	digest := lifecyclePreviewDigest(t, deps, "lifecycle", "--hub-url", base, "--machine", id, "--set", "retired")
 
+	// The printed Apply command runs as shown; the Hub decides, and its answer is lost.
+	lose.Store(true)
 	var applyOut, applyErr bytes.Buffer
-	applyArgs := []string{
-		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
-		"--set", "retired", "--confirm-name", "cnode-operator", "--reason", "planned CLI retirement",
+	err = runMachineCommandWithDeps(t.Context(), lifecycleApplyArgs(t, previewOut.String(), "planned CLI retirement"),
+		&applyOut, &applyErr, deps)
+	retryArgs := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err))
+	key := lifecycleFlag(t, retryArgs, "--idempotency-key")
+	wantErr := "Retire unconfirmed. operator client: read response: unexpected EOF\n" +
+		"Retry: clawctl-hub machine lifecycle --machine '" + id + "' --set retired --reason 'planned CLI retirement'" +
+		" --confirm-name 'cnode-operator' --idempotency-key '" + key + "' --expected-revision 0 --preview-digest " + digest +
+		" --hub-url '" + base + "'"
+	if err.Error() != wantErr || !strings.HasPrefix(key, "cli-machine-lifecycle-") {
+		t.Fatalf("unanswered apply error=%q, want %q", err, wantErr)
 	}
-	if err := runMachineCommandWithDeps(t.Context(), applyArgs, &applyOut, &applyErr, deps); err != nil {
-		t.Fatalf("HTTP lifecycle apply: %v; stderr=%s", err, applyErr.String())
+	if applyOut.Len() != 0 || applyErr.Len() != 0 {
+		t.Fatalf("unanswered apply printed out=%q stderr=%q", applyOut.String(), applyErr.String())
 	}
-	if !strings.Contains(applyErr.String(), "terminal sessions currently open: 1; retiring ends any still open when applied.") {
-		t.Fatalf("HTTP lifecycle apply omitted terminal-session notice: %q", applyErr.String())
-	}
-	for _, want := range []string{"HTTP operator API", "active → retired", "revision=1", "ETag=", "changed=true", "no-op=false", "replayed=false"} {
-		if !strings.Contains(applyOut.String(), want) {
-			t.Fatalf("HTTP lifecycle apply missing %q: %q", want, applyOut.String())
-		}
-	}
-	key, revision, digest := lifecycleRetryCoordinates(t, applyErr.String())
-	if revision != "0" {
-		t.Fatalf("fresh apply retry revision=%q, want 0", revision)
+	machine, err = f.store.GetMachine(id)
+	if err != nil || machine.RetiredAt == nil || machine.LifecycleRevision != 1 {
+		t.Fatalf("Hub did not decide the unanswered apply: machine=%+v err=%v", machine, err)
 	}
 
+	// The printed retry asks again with the same key and states the outcome.
 	var retryOut, retryErr bytes.Buffer
-	retryArgs := append(append([]string(nil), applyArgs...),
-		"--idempotency-key", key, "--expected-revision", revision, "--preview-digest", digest)
 	if err := runMachineCommandWithDeps(t.Context(), retryArgs, &retryOut, &retryErr, deps); err != nil {
 		t.Fatalf("HTTP lifecycle retry: %v; stderr=%s", err, retryErr.String())
 	}
-	if !strings.Contains(retryOut.String(), "replayed=true") || !strings.Contains(retryOut.String(), "revision=1") {
-		t.Fatalf("HTTP lifecycle retry did not expose immutable replay: %q", retryOut.String())
-	}
-	retryKey, retryRevision, retryDigest := lifecycleRetryCoordinates(t, retryErr.String())
-	if retryKey != key || retryRevision != revision || retryDigest != digest {
-		t.Fatalf("retry coordinates changed: first=%q/%q/%q retry=%q/%q/%q",
-			key, revision, digest, retryKey, retryRevision, retryDigest)
-	}
+	assertLifecycleOneSentence(t, retryOut.String(), retryErr.String(), "Retired cnode-operator ("+id+").\n")
 
-	machine, err = f.store.GetMachine(f.machine.id)
+	machine, err = f.store.GetMachine(id)
 	if err != nil || machine.RetiredAt == nil || machine.LifecycleRevision != 1 {
 		t.Fatalf("HTTP apply/retry projection=%+v err=%v", machine, err)
 	}
@@ -150,12 +286,12 @@ func TestMachineLifecycleCLIHTTPReadPreviewApplyAndExplicitRetry(t *testing.T) {
 	).Scan(&ledgerRows); err != nil || ledgerRows != 1 {
 		t.Fatalf("HTTP apply/retry ledger rows=%d err=%v", ledgerRows, err)
 	}
-	entries, err := f.store.Audit(f.machine.id, 10)
+	entries, err := f.store.Audit(id, 10)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("HTTP apply/retry audit=%+v err=%v", entries, err)
 	}
 	for _, entry := range entries {
-		if entry.Action != store.AuditMachineLifecycle || !entry.OK ||
+		if entry.Action != store.AuditMachineLifecycle || !entry.OK || entry.IdempotencyKey != key ||
 			entry.UserAgent != operatorclient.UserAgent || entry.SourceKind != "operator-api" {
 			t.Fatalf("HTTP lifecycle CLI audit provenance=%+v", entry)
 		}
@@ -167,59 +303,286 @@ func TestMachineLifecycleCLIHTTPReadPreviewApplyAndExplicitRetry(t *testing.T) {
 		"POST " + lifecyclePath + "-preview",
 		"GET " + lifecyclePath,
 		"POST " + lifecyclePath + "-preview",
-		"PUT " + lifecyclePath,
-		"PUT " + lifecyclePath,
 		"GET " + lifecyclePath,
+		"POST " + lifecyclePath + "-preview",
+		"PUT " + lifecyclePath,
+		"PUT " + lifecyclePath,
 	}
-	mu.Lock()
-	gotCalls := append([]string(nil), calls...)
-	mu.Unlock()
-	if strings.Join(gotCalls, "\n") != strings.Join(wantCalls, "\n") {
-		t.Fatalf("HTTP lifecycle CLI calls=%v, want %v", gotCalls, wantCalls)
+	if got := calls(); strings.Join(got, "\n") != strings.Join(wantCalls, "\n") {
+		t.Fatalf("HTTP lifecycle CLI calls=%v, want %v", got, wantCalls)
 	}
 	if _, err := os.Stat(missingDB); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("HTTP lifecycle CLI touched fallback DB: %v", err)
 	}
 }
 
-func TestMachineLifecycleCLIApplyOmitsTerminalSessionNoticeForZeroCountAndRestore(t *testing.T) {
+func TestMachineLifecycleCLIPreviewStatesEachEffect(t *testing.T) {
+	type target struct{ id, name string }
+	ticketDevice := func(t *testing.T, f *jobsFixture, retire bool) target {
+		id, _, err := f.store.CreateEnrollTokenFor("sample-host-2", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if retire {
+			if err := f.store.RetireMachine(id, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return target{id, "sample-host-2"}
+	}
+	retired := func(t *testing.T, f *jobsFixture) target {
+		if err := f.store.RetireMachine(f.machine.id, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		return target{f.machine.id, "cnode-operator"}
+	}
+	apply := func(id, desired, name, base string) string {
+		return "Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set " + desired +
+			" --reason REASON --confirm-name '" + name + "' --hub-url '" + base + "'\n"
+	}
 	tests := []struct {
 		name    string
 		desired store.MachineLifecycleState
-		prepare func(*testing.T, *jobsFixture)
+		prepare func(*testing.T, *jobsFixture) target
+		want    func(id, base string) string
 	}{
-		{name: "retire with zero open sessions", desired: store.MachineLifecycleRetired},
 		{
-			name: "restore with an open session", desired: store.MachineLifecycleActive,
-			prepare: func(t *testing.T, f *jobsFixture) {
-				if err := f.store.RetireMachine(f.machine.id, time.Now().UTC()); err != nil {
-					t.Fatal(err)
-				}
-				insertMachineLifecycleCLIOpenSession(t, f.store, f.machine.id, "cli-restore-open")
+			name: "retire", desired: store.MachineLifecycleRetired,
+			want: func(id, base string) string {
+				return "Device cnode-operator (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+					"Its history is kept.\n" + apply(id, "retired", "cnode-operator", base)
+			},
+		},
+		{
+			name: "restore", desired: store.MachineLifecycleActive,
+			prepare: func(t *testing.T, f *jobsFixture) target {
+				got := retired(t, f)
+				insertMachineLifecycleCLIOpenSession(t, f.store, got.id, "cli-restore-open")
+				return got
+			},
+			want: func(id, base string) string {
+				return "Device cnode-operator (" + id + ")\nIt returns to the device total.\nIts agent can sign in again.\n" +
+					"Its history is kept.\n" + apply(id, "active", "cnode-operator", base)
+			},
+		},
+		{
+			name: "retire with a pending ticket", desired: store.MachineLifecycleRetired,
+			prepare: func(t *testing.T, f *jobsFixture) target { return ticketDevice(t, f, false) },
+			want: func(id, base string) string {
+				return "Device sample-host-2 (" + id + ")\nIt leaves the device total.\nIts history is kept.\n" +
+					"Its pending enrollment ticket cannot be used while it is retired.\n" + apply(id, "retired", "sample-host-2", base)
+			},
+		},
+		{
+			name: "restore with a pending ticket", desired: store.MachineLifecycleActive,
+			prepare: func(t *testing.T, f *jobsFixture) target { return ticketDevice(t, f, true) },
+			want: func(id, base string) string {
+				return "Device sample-host-2 (" + id + ")\nIt returns to the device total.\nIts history is kept.\n" +
+					"Its pending enrollment ticket can be used again.\n" + apply(id, "active", "sample-host-2", base)
+			},
+		},
+		{
+			name: "already retired", desired: store.MachineLifecycleRetired, prepare: retired,
+			want: func(_, _ string) string { return "No change: cnode-operator is already retired.\n" },
+		},
+		{
+			name: "already in service", desired: store.MachineLifecycleActive,
+			want: func(_, _ string) string { return "No change: cnode-operator is already in service.\n" },
+		},
+		{
+			name: "running job", desired: store.MachineLifecycleRetired,
+			prepare: func(t *testing.T, f *jobsFixture) target {
+				f.newJob(t, "sha256:a")
+				return target{f.machine.id, "cnode-operator"}
+			},
+			want: func(id, _ string) string {
+				return "Device cnode-operator (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+					"Its history is kept.\nThis device has jobs that are still running. Retire it after they end.\n"
 			},
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := observedOperatorFixture(t)
+			got := target{f.machine.id, "cnode-operator"}
 			if test.prepare != nil {
-				test.prepare(t, &f)
+				got = test.prepare(t, &f)
+			}
+			before, err := f.store.GetMachine(got.id)
+			if err != nil {
+				t.Fatal(err)
 			}
 			server := httptest.NewServer(f.mux)
 			defer server.Close()
 			base, deps := machineHTTPTestDeps(t, server)
 			var out, errOut bytes.Buffer
-			err := runMachineCommandWithDeps(t.Context(), []string{
-				"lifecycle", "--hub-url", base, "--machine", f.machine.id,
-				"--set", string(test.desired), "--confirm-name", "cnode-operator", "--reason", "notice condition",
-			}, &out, &errOut, deps)
-			if err != nil {
-				t.Fatalf("lifecycle apply: %v; stderr=%s", err, errOut.String())
+			if err := runMachineCommandWithDeps(t.Context(), []string{
+				"lifecycle", "--hub-url", base, "--machine", got.id, "--set", string(test.desired), "--preview",
+			}, &out, &errOut, deps); err != nil {
+				t.Fatalf("lifecycle preview: %v; stderr=%s", err, errOut.String())
 			}
-			if strings.Contains(errOut.String(), "terminal sessions") {
-				t.Fatalf("lifecycle apply printed terminal-session notice: %q", errOut.String())
+			if want := test.want(got.id, base); out.String() != want || errOut.Len() != 0 {
+				t.Fatalf("lifecycle preview=%q stderr=%q, want %q", out.String(), errOut.String(), want)
+			}
+			after, err := f.store.GetMachine(got.id)
+			if err != nil || after.LifecycleRevision != before.LifecycleRevision || (after.RetiredAt == nil) != (before.RetiredAt == nil) {
+				t.Fatalf("preview changed lifecycle: before=%+v after=%+v err=%v", before, after, err)
 			}
 		})
+	}
+}
+
+func TestMachineLifecycleCLIApplyPrintsOneSentence(t *testing.T) {
+	tests := []struct {
+		name        string
+		desired     store.MachineLifecycleState
+		retireFirst bool
+		want        string
+		retired     bool
+		revision    int64
+	}{
+		{name: "retire with an open terminal session", desired: store.MachineLifecycleRetired,
+			want: "Retired cnode-operator (%s).\n", retired: true, revision: 1},
+		{name: "restore", desired: store.MachineLifecycleActive, retireFirst: true,
+			want: "Restored cnode-operator (%s).\n", retired: false, revision: 2},
+		{name: "already retired", desired: store.MachineLifecycleRetired, retireFirst: true,
+			want: "No change: cnode-operator is already retired.\n", retired: true, revision: 1},
+		{name: "already in service", desired: store.MachineLifecycleActive,
+			want: "No change: cnode-operator is already in service.\n", retired: false, revision: 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := observedOperatorFixture(t)
+			if test.retireFirst {
+				if err := f.store.RetireMachine(f.machine.id, time.Now().UTC()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			insertMachineLifecycleCLIOpenSession(t, f.store, f.machine.id, "cli-apply-open")
+			server := httptest.NewServer(f.mux)
+			defer server.Close()
+			base, deps := machineHTTPTestDeps(t, server)
+			var out, errOut bytes.Buffer
+			if err := runMachineCommandWithDeps(t.Context(), []string{
+				"lifecycle", "--hub-url", base, "--machine", f.machine.id,
+				"--set", string(test.desired), "--confirm-name", "cnode-operator", "--reason", "one sentence",
+			}, &out, &errOut, deps); err != nil {
+				t.Fatalf("lifecycle apply: %v; stderr=%s", err, errOut.String())
+			}
+			want := strings.ReplaceAll(test.want, "%s", f.machine.id)
+			assertLifecycleOneSentence(t, out.String(), errOut.String(), want)
+			machine, err := f.store.GetMachine(f.machine.id)
+			if err != nil || (machine.RetiredAt != nil) != test.retired || machine.LifecycleRevision != test.revision {
+				t.Fatalf("lifecycle apply projection=%+v err=%v", machine, err)
+			}
+		})
+	}
+}
+
+func TestMachineLifecycleCLIRefusalsSayNothingChanged(t *testing.T) {
+	const mismatch = "operator API HTTP 400 CONFIRMATION_MISMATCH: confirm_display_name must match the current display name exactly."
+	tests := []struct {
+		name        string
+		desired     store.MachineLifecycleState
+		retireFirst bool
+		confirm     string
+		answer      func(http.ResponseWriter)
+		want        string
+	}{
+		{name: "wrong name", desired: store.MachineLifecycleRetired, confirm: "wrong-name",
+			want: "Retire refused. Nothing changed. " + mismatch},
+		{name: "wrong name on restore", desired: store.MachineLifecycleActive, retireFirst: true, confirm: "wrong-name",
+			want: "Restore refused. Nothing changed. " + mismatch},
+		{name: "busy Hub", desired: store.MachineLifecycleRetired, confirm: "cnode-operator",
+			answer: func(w http.ResponseWriter) {
+				writeErr(w, http.StatusServiceUnavailable, model.ErrHubBusy, "the hub is busy; retry shortly")
+			},
+			want: "Retire refused. Nothing changed. operator API HTTP 503 HUB_BUSY: the hub is busy; retry shortly"},
+		{name: "Hub error", desired: store.MachineLifecycleRetired, confirm: "cnode-operator",
+			answer: func(w http.ResponseWriter) {
+				writeErr(w, http.StatusInternalServerError, "INTERNAL", "The Hub could not complete this operation. Check the Hub log.")
+			},
+			want: "Retire unconfirmed. operator API HTTP 500 INTERNAL: The Hub could not complete this operation. Check the Hub log."},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := observedOperatorFixture(t)
+			if test.retireFirst {
+				if err := f.store.RetireMachine(f.machine.id, time.Now().UTC()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := f.store.GetMachine(f.machine.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPut && test.answer != nil {
+					test.answer(w)
+					return
+				}
+				f.mux.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			base, deps := machineHTTPTestDeps(t, server)
+			var out, errOut bytes.Buffer
+			err = runMachineCommandWithDeps(t.Context(), []string{
+				"lifecycle", "--hub-url", base, "--machine", f.machine.id,
+				"--set", string(test.desired), "--confirm-name", test.confirm, "--reason", "refusal wording",
+			}, &out, &errOut, deps)
+			if err == nil || err.Error() != test.want {
+				t.Fatalf("lifecycle refusal=%v, want %q", err, test.want)
+			}
+			var apiErr *operatorclient.APIError
+			if !errors.As(err, &apiErr) || apiErr.Replayed {
+				t.Fatalf("lifecycle refusal lost its API error: %T %v", err, err)
+			}
+			if out.Len() != 0 || errOut.Len() != 0 {
+				t.Fatalf("lifecycle refusal printed out=%q stderr=%q", out.String(), errOut.String())
+			}
+			after, err := f.store.GetMachine(f.machine.id)
+			if err != nil || after.LifecycleRevision != before.LifecycleRevision || (after.RetiredAt == nil) != (before.RetiredAt == nil) {
+				t.Fatalf("lifecycle refusal changed machine: before=%+v after=%+v err=%v", before, after, err)
+			}
+		})
+	}
+}
+
+func TestMachineLifecycleCLILostRestoreAnswerPrintsItsRetry(t *testing.T) {
+	f := observedOperatorFixture(t)
+	if err := f.store.RetireMachine(f.machine.id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	var lose atomic.Bool
+	server := httptest.NewServer(lifecycleLoseAnswer(f.mux, &lose))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	id := f.machine.id
+	digest := lifecyclePreviewDigest(t, deps, "lifecycle", "--hub-url", base, "--machine", id, "--set", "active")
+
+	lose.Store(true)
+	var out, errOut bytes.Buffer
+	err := runMachineCommandWithDeps(t.Context(), []string{
+		"lifecycle", "--hub-url", base, "--machine", id,
+		"--set", "active", "--confirm-name", "cnode-operator", "--reason", "back in service",
+	}, &out, &errOut, deps)
+	retryArgs := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err))
+	key := lifecycleFlag(t, retryArgs, "--idempotency-key")
+	want := "Restore unconfirmed. operator client: read response: unexpected EOF\n" +
+		"Retry: clawctl-hub machine lifecycle --machine '" + id + "' --set active --reason 'back in service'" +
+		" --confirm-name 'cnode-operator' --idempotency-key '" + key + "' --expected-revision 1 --preview-digest " + digest +
+		" --hub-url '" + base + "'"
+	if err.Error() != want || out.Len() != 0 || errOut.Len() != 0 {
+		t.Fatalf("unanswered restore error=%q out=%q stderr=%q, want %q", err, out.String(), errOut.String(), want)
+	}
+	var retryOut, retryErr bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), retryArgs, &retryOut, &retryErr, deps); err != nil {
+		t.Fatalf("restore retry: %v; stderr=%s", err, retryErr.String())
+	}
+	assertLifecycleOneSentence(t, retryOut.String(), retryErr.String(), "Restored cnode-operator ("+id+").\n")
+	machine, err := f.store.GetMachine(id)
+	if err != nil || machine.RetiredAt != nil || machine.LifecycleRevision != 2 {
+		t.Fatalf("restore retry projection=%+v err=%v", machine, err)
 	}
 }
 
@@ -252,6 +615,18 @@ func TestMachineLifecycleCLIDiscoversHTTPByDefaultAndNeverTouchesDB(t *testing.T
 	}
 	if discoveryCalls != 1 || !strings.Contains(out.String(), "HTTP operator API") {
 		t.Fatalf("default lifecycle discovery calls=%d output=%q", discoveryCalls, out.String())
+	}
+	// The Apply line of a discovered Hub names no transport, so it discovers again.
+	var preview bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), []string{
+		"lifecycle", "--machine", f.machine.id, "--set", "retired", "--preview",
+	}, &preview, &errOut, deps); err != nil {
+		t.Fatalf("discovered lifecycle preview: %v; stderr=%s", err, errOut.String())
+	}
+	wantApply := "\nApply: clawctl-hub machine lifecycle --machine '" + f.machine.id +
+		"' --set retired --reason REASON --confirm-name 'cnode-operator'\n"
+	if discoveryCalls != 2 || !strings.HasSuffix(preview.String(), wantApply) {
+		t.Fatalf("discovered lifecycle preview calls=%d output=%q, want suffix %q", discoveryCalls, preview.String(), wantApply)
 	}
 	if _, err := os.Stat(missingDB); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("default HTTP lifecycle mode touched DB: %v", err)
@@ -325,14 +700,8 @@ func TestMachineLifecycleCLIFailuresNeverFallBackToDB(t *testing.T) {
 func TestMachineLifecycleCLIStopsAtPreviewBlocker(t *testing.T) {
 	f := observedOperatorFixture(t)
 	f.newJob(t, "sha256:a")
-	var mu sync.Mutex
-	var calls []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		calls = append(calls, r.Method+" "+r.URL.Path)
-		mu.Unlock()
-		f.mux.ServeHTTP(w, r)
-	}))
+	recorder, calls, _ := lifecycleCallRecorder(f.mux)
+	server := httptest.NewServer(recorder)
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)
 
@@ -341,11 +710,12 @@ func TestMachineLifecycleCLIStopsAtPreviewBlocker(t *testing.T) {
 		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
 		"--set", "retired", "--confirm-name", "cnode-operator", "--reason", "blocked CLI retire",
 	}, &out, &errOut, deps)
-	if err == nil || !strings.Contains(err.Error(), "blocker") || !strings.Contains(err.Error(), "nonterminal_jobs") {
-		t.Fatalf("lifecycle blocker error=%v", err)
+	const want = "Retire refused. Nothing changed. This device has jobs that are still running. Retire it after they end."
+	if err == nil || err.Error() != want {
+		t.Fatalf("lifecycle blocker error=%v, want %q", err, want)
 	}
 	if out.Len() != 0 || errOut.Len() != 0 {
-		t.Fatalf("blocked lifecycle printed success/private coordinates: out=%q stderr=%q", out.String(), errOut.String())
+		t.Fatalf("blocked lifecycle printed out=%q stderr=%q", out.String(), errOut.String())
 	}
 	machine, getErr := f.store.GetMachine(f.machine.id)
 	if getErr != nil || machine.RetiredAt != nil || machine.LifecycleRevision != 0 {
@@ -362,36 +732,26 @@ func TestMachineLifecycleCLIStopsAtPreviewBlocker(t *testing.T) {
 		t.Fatalf("CLI sent blocked apply: idempotency=%d audit=%d", ledgerRows, auditRows)
 	}
 	wantPath := "/v1/operator/machines/" + f.machine.id + "/lifecycle"
-	mu.Lock()
-	gotCalls := append([]string(nil), calls...)
-	mu.Unlock()
 	wantCalls := []string{"GET " + wantPath, "POST " + wantPath + "-preview"}
-	if strings.Join(gotCalls, "\n") != strings.Join(wantCalls, "\n") {
-		t.Fatalf("blocked lifecycle calls=%v, want %v", gotCalls, wantCalls)
+	if got := calls(); strings.Join(got, "\n") != strings.Join(wantCalls, "\n") {
+		t.Fatalf("blocked lifecycle calls=%v, want %v", got, wantCalls)
 	}
 }
 
-func TestMachineLifecycleCLIHistoricalReplayReadsAuthoritativeCurrentState(t *testing.T) {
+func TestMachineLifecycleCLIRetryStatesTheOriginalOutcome(t *testing.T) {
 	f := observedOperatorFixture(t)
-	var mu sync.Mutex
-	var calls []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		calls = append(calls, r.Method+" "+r.URL.Path)
-		mu.Unlock()
-		f.mux.ServeHTTP(w, r)
-	}))
+	recorder, calls, resetCalls := lifecycleCallRecorder(f.mux)
+	var lose atomic.Bool
+	server := httptest.NewServer(lifecycleLoseAnswer(recorder, &lose))
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)
-	baseArgs := []string{
+	lose.Store(true)
+	var firstOut, firstErr bytes.Buffer
+	err := runMachineCommandWithDeps(t.Context(), []string{
 		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
 		"--set", "retired", "--confirm-name", "cnode-operator", "--reason", "historical replay test",
-	}
-	var firstOut, firstErr bytes.Buffer
-	if err := runMachineCommandWithDeps(t.Context(), baseArgs, &firstOut, &firstErr, deps); err != nil {
-		t.Fatalf("initial lifecycle retire: %v; stderr=%s", err, firstErr.String())
-	}
-	key, revision, digest := lifecycleRetryCoordinates(t, firstErr.String())
+	}, &firstOut, &firstErr, deps)
+	retryArgs := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err))
 	machine, err := f.store.GetMachine(f.machine.id)
 	if err != nil || machine.RetiredAt == nil || machine.LifecycleRevision != 1 {
 		t.Fatalf("initial lifecycle retire projection=%+v err=%v", machine, err)
@@ -399,38 +759,16 @@ func TestMachineLifecycleCLIHistoricalReplayReadsAuthoritativeCurrentState(t *te
 	if err := f.store.UnretireMachine(f.machine.id, machine.RetiredAt.Add(time.Second)); err != nil {
 		t.Fatalf("establish later authoritative restore: %v", err)
 	}
-	machine, err = f.store.GetMachine(f.machine.id)
-	if err != nil || machine.RetiredAt != nil || machine.LifecycleRevision != 2 {
-		t.Fatalf("later authoritative restore projection=%+v err=%v", machine, err)
-	}
 
-	mu.Lock()
-	calls = nil
-	mu.Unlock()
+	resetCalls()
 	var replayOut, replayErr bytes.Buffer
-	retryArgs := append(append([]string(nil), baseArgs...),
-		"--idempotency-key", key, "--expected-revision", revision, "--preview-digest", digest)
 	if err := runMachineCommandWithDeps(t.Context(), retryArgs, &replayOut, &replayErr, deps); err != nil {
 		t.Fatalf("historical lifecycle replay: %v; stderr=%s", err, replayErr.String())
 	}
-	for _, want := range []string{
-		"HTTP operator API historical replay receipt",
-		"replayed=true",
-		"HTTP operator API authoritative current:",
-		"lifecycle=active",
-		"revision=2",
-	} {
-		if !strings.Contains(replayOut.String(), want) {
-			t.Fatalf("historical replay output missing %q: %q", want, replayOut.String())
-		}
-	}
+	assertLifecycleOneSentence(t, replayOut.String(), replayErr.String(), "Retired cnode-operator ("+f.machine.id+").\n")
 	path := "/v1/operator/machines/" + f.machine.id + "/lifecycle"
-	mu.Lock()
-	gotCalls := append([]string(nil), calls...)
-	mu.Unlock()
-	wantCalls := []string{"PUT " + path, "GET " + path}
-	if strings.Join(gotCalls, "\n") != strings.Join(wantCalls, "\n") {
-		t.Fatalf("historical replay calls=%v, want receipt then authoritative GET %v", gotCalls, wantCalls)
+	if got := calls(); strings.Join(got, "\n") != "PUT "+path {
+		t.Fatalf("historical replay calls=%v, want only the PUT", got)
 	}
 	machine, err = f.store.GetMachine(f.machine.id)
 	if err != nil || machine.RetiredAt != nil || machine.LifecycleRevision != 2 {
@@ -440,29 +778,36 @@ func TestMachineLifecycleCLIHistoricalReplayReadsAuthoritativeCurrentState(t *te
 
 func TestMachineLifecycleCLIJSONReplayIncludesAuthoritativeCurrent(t *testing.T) {
 	f := observedOperatorFixture(t)
-	server := httptest.NewServer(f.mux)
+	var lose atomic.Bool
+	server := httptest.NewServer(lifecycleLoseAnswer(f.mux, &lose))
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)
-	baseArgs := []string{
-		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
-		"--set", "retired", "--confirm-name", "cnode-operator", "--reason", "JSON historical replay",
-	}
+	id := f.machine.id
+	digest := lifecyclePreviewDigest(t, deps, "lifecycle", "--hub-url", base, "--machine", id, "--set", "retired")
+	lose.Store(true)
 	var firstOut, firstErr bytes.Buffer
-	if err := runMachineCommandWithDeps(t.Context(), baseArgs, &firstOut, &firstErr, deps); err != nil {
-		t.Fatalf("initial JSON replay retire: %v; stderr=%s", err, firstErr.String())
+	err := runMachineCommandWithDeps(t.Context(), []string{
+		"lifecycle", "--hub-url", base, "--machine", id, "--json",
+		"--set", "retired", "--confirm-name", "cnode-operator", "--reason", "JSON historical replay",
+	}, &firstOut, &firstErr, deps)
+	retryArgs := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err))
+	key := lifecycleFlag(t, retryArgs, "--idempotency-key")
+	want := "Retire unconfirmed. operator client: read response: unexpected EOF\n" +
+		"Retry: clawctl-hub machine lifecycle --machine '" + id + "' --set retired --reason 'JSON historical replay'" +
+		" --confirm-name 'cnode-operator' --idempotency-key '" + key + "' --expected-revision 0 --preview-digest " + digest +
+		" --json --hub-url '" + base + "'"
+	if err.Error() != want || firstOut.Len() != 0 || firstErr.Len() != 0 {
+		t.Fatalf("unanswered JSON apply error=%q out=%q stderr=%q, want %q", err, firstOut.String(), firstErr.String(), want)
 	}
-	key, revision, digest := lifecycleRetryCoordinates(t, firstErr.String())
-	machine, err := f.store.GetMachine(f.machine.id)
+	machine, err := f.store.GetMachine(id)
 	if err != nil || machine.RetiredAt == nil {
 		t.Fatalf("initial JSON replay projection=%+v err=%v", machine, err)
 	}
-	if err := f.store.UnretireMachine(f.machine.id, machine.RetiredAt.Add(time.Second)); err != nil {
+	if err := f.store.UnretireMachine(id, machine.RetiredAt.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 
 	var out, errOut bytes.Buffer
-	retryArgs := append(append([]string(nil), baseArgs...),
-		"--idempotency-key", key, "--expected-revision", revision, "--preview-digest", digest, "--json")
 	if err := runMachineCommandWithDeps(t.Context(), retryArgs, &out, &errOut, deps); err != nil {
 		t.Fatalf("JSON historical replay: %v; stderr=%s", err, errOut.String())
 	}
@@ -487,44 +832,41 @@ func TestMachineLifecycleCLIJSONReplayIncludesAuthoritativeCurrent(t *testing.T)
 
 func TestMachineLifecycleCLIReplayedRejectionReadsAuthoritativeCurrent(t *testing.T) {
 	f := observedOperatorFixture(t)
-	var mu sync.Mutex
-	var calls []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		calls = append(calls, r.Method+" "+r.URL.Path)
-		mu.Unlock()
-		f.mux.ServeHTTP(w, r)
-	}))
+	recorder, calls, resetCalls := lifecycleCallRecorder(f.mux)
+	var lose atomic.Bool
+	server := httptest.NewServer(lifecycleLoseAnswer(recorder, &lose))
 	defer server.Close()
 	base, deps := machineHTTPTestDeps(t, server)
 	baseArgs := []string{
 		"lifecycle", "--hub-url", base, "--machine", f.machine.id,
 		"--set", "retired", "--confirm-name", "wrong-name", "--reason", "replayed rejection",
 	}
+	const mismatch = "operator API HTTP 400 CONFIRMATION_MISMATCH: confirm_display_name must match the current display name exactly."
 	var firstOut, firstErr bytes.Buffer
 	err := runMachineCommandWithDeps(t.Context(), baseArgs, &firstOut, &firstErr, deps)
 	var firstAPI *operatorclient.APIError
-	if !errors.As(err, &firstAPI) || firstAPI.Code != store.OperatorCodeConfirmationMismatch || firstAPI.Replayed {
+	if !errors.As(err, &firstAPI) || firstAPI.Code != store.OperatorCodeConfirmationMismatch || firstAPI.Replayed ||
+		err.Error() != "Retire refused. Nothing changed. "+mismatch {
 		t.Fatalf("fresh lifecycle rejection=%T %v API=%+v", err, err, firstAPI)
 	}
-	if firstOut.Len() != 0 || strings.Contains(firstErr.String(), "authoritative current") {
-		t.Fatalf("fresh rejection was presented as replay: out=%q stderr=%q", firstOut.String(), firstErr.String())
+	if firstOut.Len() != 0 || firstErr.Len() != 0 {
+		t.Fatalf("fresh rejection printed out=%q stderr=%q", firstOut.String(), firstErr.String())
 	}
-	key, revision, digest := lifecycleRetryCoordinates(t, firstErr.String())
+
+	// The same rejection decided again, with its answer lost, prints its retry.
+	lose.Store(true)
+	err = runMachineCommandWithDeps(t.Context(), baseArgs, &firstOut, &firstErr, deps)
+	retryArgs := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err))
 	if err := f.store.RetireMachine(f.machine.id, time.Now().UTC()); err != nil {
 		t.Fatalf("establish later lifecycle state: %v", err)
 	}
 
-	mu.Lock()
-	calls = nil
-	mu.Unlock()
+	resetCalls()
 	var replayOut, replayErr bytes.Buffer
-	retryArgs := append(append([]string(nil), baseArgs...),
-		"--idempotency-key", key, "--expected-revision", revision, "--preview-digest", digest)
 	err = runMachineCommandWithDeps(t.Context(), retryArgs, &replayOut, &replayErr, deps)
 	var replayAPI *operatorclient.APIError
 	if !errors.As(err, &replayAPI) || replayAPI.Code != store.OperatorCodeConfirmationMismatch || !replayAPI.Replayed ||
-		!strings.Contains(err.Error(), "this is the original verdict") {
+		err.Error() != "Retire refused"+replayedRejectionNote+". Nothing changed. "+mismatch {
 		t.Fatalf("replayed lifecycle rejection=%T %v API=%+v", err, err, replayAPI)
 	}
 	if replayOut.Len() != 0 || !strings.Contains(replayErr.String(), "HTTP operator API authoritative current:") ||
@@ -532,12 +874,9 @@ func TestMachineLifecycleCLIReplayedRejectionReadsAuthoritativeCurrent(t *testin
 		t.Fatalf("replayed rejection omitted current state: out=%q stderr=%q", replayOut.String(), replayErr.String())
 	}
 	path := "/v1/operator/machines/" + f.machine.id + "/lifecycle"
-	mu.Lock()
-	gotCalls := append([]string(nil), calls...)
-	mu.Unlock()
 	wantCalls := []string{"PUT " + path, "GET " + path}
-	if strings.Join(gotCalls, "\n") != strings.Join(wantCalls, "\n") {
-		t.Fatalf("replayed rejection calls=%v, want %v", gotCalls, wantCalls)
+	if got := calls(); strings.Join(got, "\n") != strings.Join(wantCalls, "\n") {
+		t.Fatalf("replayed rejection calls=%v, want %v", got, wantCalls)
 	}
 	machine, getErr := f.store.GetMachine(f.machine.id)
 	if getErr != nil || machine.RetiredAt == nil || machine.LifecycleRevision != 1 {
@@ -562,7 +901,7 @@ func TestMachineLifecycleCLIInputValidationStopsBeforeTransport(t *testing.T) {
 		{name: "retry key only", args: []string{"lifecycle", "--machine", "id", "--set", "retired", "--idempotency-key", "key"}, want: "retry must provide"},
 		{name: "retry digest only", args: []string{"lifecycle", "--machine", "id", "--set", "retired", "--preview-digest", "sha256:x"}, want: "retry must provide"},
 		{name: "preview with retry coordinates", args: []string{"lifecycle", "--machine", "id", "--set", "retired", "--preview", "--idempotency-key", "key", "--expected-revision", "0", "--preview-digest", "sha256:x"}, want: "--preview does not accept"},
-		{name: "mixed transport", args: []string{"lifecycle", "--hub-url", "http://100.64.0.9:8787", "--db", "/tmp/hub.db", "--machine", "id"}, want: "cannot both be specified"},
+		{name: "mixed transport", args: []string{"lifecycle", "--hub-url", "https://hub.example.com", "--db", "/tmp/hub.db", "--machine", "id"}, want: "cannot both be specified"},
 		{name: "empty explicit URL", args: []string{"lifecycle", "--hub-url=", "--machine", "id"}, want: "cannot be empty"},
 		{name: "empty explicit DB", args: []string{"lifecycle", "--db=", "--machine", "id"}, want: "cannot be empty"},
 		{name: "positional", args: []string{"lifecycle", "--machine", "id", "extra"}, want: "positional arguments"},
@@ -715,25 +1054,29 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 		return openExisting(path)
 	}
 
-	directArgs := []string{
-		"lifecycle", "--db", dbPath, "--machine", machineID, "--set", "retired",
-		"--confirm-name", "direct-machine", "--reason", "direct lifecycle test",
+	var previewOut, previewErr bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), []string{
+		"lifecycle", "--db", dbPath, "--machine", machineID, "--set", "retired", "--preview",
+	}, &previewOut, &previewErr, deps); err != nil {
+		t.Fatalf("direct lifecycle preview: %v; stderr=%s", err, previewErr.String())
 	}
+	wantPreview := "Device direct-machine (" + machineID + ")\n" +
+		"It leaves the device total.\n" +
+		"Its history is kept.\n" +
+		"Its pending enrollment ticket cannot be used while it is retired.\n" +
+		"Its open terminal session ends.\n" +
+		"Apply: clawctl-hub machine lifecycle --machine '" + machineID + "' --set retired --reason REASON --confirm-name 'direct-machine' --db '" + dbPath + "'\n"
+	if previewOut.String() != wantPreview || previewErr.Len() != 0 {
+		t.Fatalf("direct lifecycle preview=%q stderr=%q, want %q", previewOut.String(), previewErr.String(), wantPreview)
+	}
+	digest := lifecyclePreviewDigest(t, deps, "lifecycle", "--db", dbPath, "--machine", machineID, "--set", "retired")
+
+	directArgs := lifecycleApplyArgs(t, previewOut.String(), "direct lifecycle test")
 	var out, errOut bytes.Buffer
 	if err := runMachineCommandWithDeps(t.Context(), directArgs, &out, &errOut, deps); err != nil {
 		t.Fatalf("direct lifecycle: %v; stderr=%s", err, errOut.String())
 	}
-	if !strings.Contains(out.String(), "direct DB operator service") ||
-		!strings.Contains(out.String(), "active → retired") || !strings.Contains(out.String(), "revision=1") {
-		t.Fatalf("direct lifecycle output=%q", out.String())
-	}
-	key, revision, digest := lifecycleRetryCoordinates(t, errOut.String())
-	if !strings.Contains(errOut.String(), "terminal sessions currently open: 1; retiring ends any still open when applied.") {
-		t.Fatalf("direct lifecycle apply omitted terminal-session notice: %q", errOut.String())
-	}
-	if revision != "0" {
-		t.Fatalf("direct lifecycle retry revision=%q, want 0", revision)
-	}
+	assertLifecycleOneSentence(t, out.String(), errOut.String(), "Retired direct-machine ("+machineID+").\n")
 	interim, err := openExisting(dbPath)
 	if err != nil {
 		t.Fatal(err)
@@ -743,6 +1086,12 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 		_ = interim.Close()
 		t.Fatalf("direct lifecycle pre-restore projection=%+v err=%v", interimMachine, err)
 	}
+	applied, err := interim.Audit(machineID, 10)
+	if err != nil || len(applied) != 1 || !strings.HasPrefix(applied[0].IdempotencyKey, "cli-machine-lifecycle-") {
+		_ = interim.Close()
+		t.Fatalf("direct lifecycle apply audit=%+v err=%v", applied, err)
+	}
+	key := applied[0].IdempotencyKey
 	if err := interim.UnretireMachine(machineID, interimMachine.RetiredAt.Add(time.Second)); err != nil {
 		_ = interim.Close()
 		t.Fatalf("direct lifecycle later restore: %v", err)
@@ -752,21 +1101,11 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 	}
 	var replayOut, replayErr bytes.Buffer
 	retryArgs := append(append([]string(nil), directArgs...),
-		"--idempotency-key", key, "--expected-revision", revision, "--preview-digest", digest)
+		"--idempotency-key", key, "--expected-revision", "0", "--preview-digest", digest)
 	if err := runMachineCommandWithDeps(t.Context(), retryArgs, &replayOut, &replayErr, deps); err != nil {
 		t.Fatalf("direct lifecycle replay: %v; stderr=%s", err, replayErr.String())
 	}
-	for _, want := range []string{
-		"direct DB operator service historical replay receipt",
-		"replayed=true",
-		"direct DB operator service authoritative current:",
-		"lifecycle=active",
-		"revision=2",
-	} {
-		if !strings.Contains(replayOut.String(), want) {
-			t.Fatalf("direct lifecycle replay missing %q: %q", want, replayOut.String())
-		}
-	}
+	assertLifecycleOneSentence(t, replayOut.String(), replayErr.String(), "Retired direct-machine ("+machineID+").\n")
 	for name, acquire := range map[string]func(string) (*ledgerlock.Handle, error){
 		"upgrade": ledgerlock.AcquireUpgrade,
 		"writer":  ledgerlock.AcquireWriter,
@@ -798,6 +1137,38 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 			entry.Reason != "direct lifecycle test" || entry.RequestDigest == "" || entry.IdempotencyKey != key {
 			t.Fatalf("direct lifecycle audit fields=%+v", entry)
 		}
+	}
+}
+
+func TestMachineLifecycleCLIDirectRefusalSaysNothingChanged(t *testing.T) {
+	dbPath, machineID := directDBFixture(t)
+	deps := productionMachineCommandDeps()
+	deps.discoverHubURL = func() (string, error) {
+		t.Fatal("explicit lifecycle --db invoked HTTP discovery")
+		return "", nil
+	}
+	deps.verifyHubStopped = func(context.Context, string) error { return nil }
+	var out, errOut bytes.Buffer
+	err := runMachineCommandWithDeps(t.Context(), []string{
+		"lifecycle", "--db", dbPath, "--machine", machineID, "--set", "retired",
+		"--confirm-name", "wrong-name", "--reason", "direct refusal",
+	}, &out, &errOut, deps)
+	const want = "Retire refused. Nothing changed. confirm_display_name must match the current display name exactly."
+	var rejection *store.OperatorRequestError
+	if err == nil || err.Error() != want || !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeConfirmationMismatch {
+		t.Fatalf("direct lifecycle refusal=%v, want %q", err, want)
+	}
+	if out.Len() != 0 || errOut.Len() != 0 {
+		t.Fatalf("direct lifecycle refusal printed out=%q stderr=%q", out.String(), errOut.String())
+	}
+	st, err := openExisting(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	machine, err := st.GetMachine(machineID)
+	if err != nil || machine.RetiredAt != nil || machine.LifecycleRevision != 0 {
+		t.Fatalf("direct lifecycle refusal changed machine=%+v err=%v", machine, err)
 	}
 }
 
@@ -882,5 +1253,131 @@ func TestLegacyRetireAliasRejectsOverrideAndOldPositionalBeforeDB(t *testing.T) 
 				}
 			}
 		})
+	}
+}
+
+func TestWriteLifecyclePreviewStatesCountsAndQuotes(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	retire := func() lifecycleReview {
+		return lifecycleReview{
+			MachineID: id, DisplayName: "sample-host-1",
+			Current: store.MachineLifecycleActive, Desired: store.MachineLifecycleRetired,
+			DenominatorDelta: -1, HistoryPreserved: true, AuthBefore: true,
+			Pending: 3, PendingExpired: 1, RedemptionBefore: true, OpenSessions: 2,
+		}
+	}
+	restore := func() lifecycleReview {
+		return lifecycleReview{
+			MachineID: id, DisplayName: "sample-host-1",
+			Current: store.MachineLifecycleRetired, Desired: store.MachineLifecycleActive,
+			DenominatorDelta: 1, HistoryPreserved: true, AuthAfter: true,
+			Pending: 3, PendingExpired: 2, RedemptionAfter: true, OpenSessions: 2,
+		}
+	}
+	tests := []struct {
+		name, flag, value string
+		review            func() lifecycleReview
+		want              string
+	}{
+		{
+			name: "counts and a database path", flag: "--db", value: "/srv/sample/hub.sqlite", review: retire,
+			want: "Device sample-host-1 (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+				"Its history is kept.\nIts 2 pending enrollment tickets cannot be used while it is retired.\n" +
+				"Its 2 open terminal sessions end.\n" +
+				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set retired --reason REASON --confirm-name 'sample-host-1' --db '/srv/sample/hub.sqlite'\n",
+		},
+		{
+			name: "restore on a discovered Hub", review: restore,
+			want: "Device sample-host-1 (" + id + ")\nIt returns to the device total.\nIts agent can sign in again.\n" +
+				"Its history is kept.\nIts pending enrollment ticket can be used again.\n" +
+				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set active --reason REASON --confirm-name 'sample-host-1'\n",
+		},
+		{
+			name: "history not kept", review: func() lifecycleReview {
+				r := restore()
+				r.HistoryPreserved, r.AuthAfter, r.RedemptionAfter = false, false, false
+				return r
+			},
+			want: "Device sample-host-1 (" + id + ")\nIt returns to the device total.\n" +
+				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set active --reason REASON --confirm-name 'sample-host-1'\n",
+		},
+		{
+			name: "unknown blocker", review: func() lifecycleReview {
+				r := retire()
+				r.Pending, r.PendingExpired, r.RedemptionBefore, r.OpenSessions = 0, 0, false, 0
+				r.Blockers = []string{"sample_blocker"}
+				return r
+			},
+			want: "Device sample-host-1 (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+				"Its history is kept.\nBlocked: sample_blocker.\n",
+		},
+		{
+			name: "quote in the name", flag: "--hub-url", value: "https://hub.example.com", review: func() lifecycleReview {
+				r := retire()
+				r.DisplayName, r.Pending, r.PendingExpired, r.RedemptionBefore, r.OpenSessions = "it's sample", 1, 0, true, 1
+				return r
+			},
+			want: "Device it's sample (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+				"Its history is kept.\nIts pending enrollment ticket cannot be used while it is retired.\n" +
+				"Its open terminal session ends.\n" +
+				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set retired --reason REASON --confirm-name 'it'\\''s sample' --hub-url 'https://hub.example.com'\n",
+		},
+		{
+			name: "name that cannot be pasted", review: func() lifecycleReview {
+				r := retire()
+				r.DisplayName, r.Pending, r.PendingExpired, r.RedemptionBefore, r.OpenSessions = "sample\x1b[2Jhost​", 0, 0, false, 0
+				return r
+			},
+			want: "Device sample [2Jhost (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\nIts history is kept.\n",
+		},
+		{
+			name: "no change", review: func() lifecycleReview {
+				r := retire()
+				r.Current = store.MachineLifecycleRetired
+				return r
+			},
+			want: "No change: sample-host-1 is already retired.\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := writeLifecyclePreview(&out, test.review(), test.flag, test.value); err != nil {
+				t.Fatal(err)
+			}
+			if out.String() != test.want {
+				t.Fatalf("preview=%q, want %q", out.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestLifecycleUnansweredRetryRepeatsTheRequest(t *testing.T) {
+	lost := errors.New("operator client: read response: unexpected EOF")
+	digest := "sha256:" + strings.Repeat("a", 64)
+	inputs := func() machineLifecycleInputs {
+		return machineLifecycleInputs{
+			Machine: "0123456789abcdef0123456789abcdef", DesiredState: store.MachineLifecycleRetired,
+			Reason: "it's planned", ConfirmName: "sample-host-1", JSON: true,
+			TransportFlag: "--hub-url", TransportValue: "https://hub.example.com",
+		}
+	}
+	err := lifecycleUnanswered(inputs(), 4, digest, "cli-machine-lifecycle-sample", lost)
+	want := "Retire unconfirmed. operator client: read response: unexpected EOF\n" +
+		"Retry: clawctl-hub machine lifecycle --machine '0123456789abcdef0123456789abcdef' --set retired" +
+		" --reason 'it'\\''s planned' --confirm-name 'sample-host-1' --idempotency-key 'cli-machine-lifecycle-sample'" +
+		" --expected-revision 4 --preview-digest " + digest + " --json --hub-url 'https://hub.example.com'"
+	if err.Error() != want || !errors.Is(err, lost) {
+		t.Fatalf("unanswered apply=%q, want %q", err, want)
+	}
+	if got := lifecycleCommandArgs(t, lifecycleRetryCommand(t, err)); lifecycleFlag(t, got, "--reason") != "it's planned" {
+		t.Fatalf("retry command does not carry the reason: %q", got)
+	}
+	// A value that cannot be pasted safely leaves the outcome without a command.
+	unsafe := inputs()
+	unsafe.ConfirmName = "sample​host"
+	if err := lifecycleUnanswered(unsafe, 4, digest, "cli-machine-lifecycle-sample", lost); err.Error() !=
+		"Retire unconfirmed. operator client: read response: unexpected EOF" {
+		t.Fatalf("unanswered apply with an unsafe name=%q", err)
 	}
 }
