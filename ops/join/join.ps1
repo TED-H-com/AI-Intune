@@ -166,7 +166,11 @@ function Get-JoinEnrollment([string]$Hub, [ref]$AlreadyJoined, [int]$TimeoutSeco
     }
     $task = $null
   }
-  if (!$task) { return "Already enrolled to $Hub without an agent service. $recovery" }
+  if (!$task) {
+    $device = 'the device'
+    if ($config.machine_id -cmatch '^[A-Za-z0-9-]{1,64}\z') { $device = "device $($config.machine_id)" }
+    return "Already enrolled to $Hub without an agent service. Retire $device in that Hub, remove $configFile, and run the join command again."
+  }
 
   $failed = "The agent did not start. Check $TaskPath$TaskName in Task Scheduler and run the join command again."
   try {

@@ -252,12 +252,14 @@ trial() (
       local config="$dir/home/.config/clawctl/agent.json"
       printf '{"hub_url":"https://hub.example.com","machine_id":"sample-host-1","agent_token":"fixture"}\n' >"$config"
       if [[ $mode == other-hub ]]; then sed -i 's/hub.example/other.example/' "$config"; fi
+      # A machine ID outside the Hub's shape: "sample-host-1" and a newline.
+      if [[ $mode == already-odd-id ]]; then sed -i 's/"sample-host-1"/"sample-host-1\\n"/' "$config"; fi
       if [[ $mode == invalid-config ]]; then : >"$config"; fi
       chmod 600 "$config"
       if [[ $mode == unsafe-config ]]; then chmod 644 "$config"; fi
       case $mode in
-        already-no-unit|already-legacy|already-stopped-legacy)
-          if [[ $mode != already-no-unit ]]; then
+        already-no-unit|already-odd-id|already-legacy|already-stopped-legacy)
+          if [[ $mode != already-no-unit && $mode != already-odd-id ]]; then
             mkdir -p "$dir/home/.config/systemd/user"
             touch "$dir/home/.config/systemd/user/clawctl-agent.service"
           fi ;;
@@ -432,7 +434,7 @@ OUT
       *) [[ $rc == 1 ]] || return 1 ;;
     esac
     case $mode in
-      already-system|already-legacy|already-no-unit|already-stopped-legacy)
+      already-system|already-legacy|already-no-unit|already-odd-id|already-stopped-legacy)
         if grep -Eq '^systemctl (reset-failed|enable|restart)|^clawctl-agent verify' "$dir/argv"; then return 1; fi ;;
       already-applier|already-both)
         [[ -f $dir/clawctl-fleet-apply.timer.active && -f $dir/clawctl-fleet-apply.path.active ]] || return 1 ;;
@@ -537,8 +539,9 @@ already-enable-failed The agent service did not reach the Hub. Check: systemctl 
 already-restart-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
 already-inactive The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
 already-verify-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
-already-no-unit Already enrolled to https://hub.example.com without an agent service. Retire the device in that Hub, remove CONFIG_PATH, and run the join command again.
-already-stopped-legacy Already enrolled to https://hub.example.com without an agent service. Retire the device in that Hub, remove CONFIG_PATH, and run the join command again.
+already-no-unit Already enrolled to https://hub.example.com without an agent service. Retire device sample-host-1 in that Hub, remove CONFIG_PATH, and run the join command again.
+already-stopped-legacy Already enrolled to https://hub.example.com without an agent service. Retire device sample-host-1 in that Hub, remove CONFIG_PATH, and run the join command again.
+already-odd-id Already enrolled to https://hub.example.com without an agent service. Retire the device in that Hub, remove CONFIG_PATH, and run the join command again.
 other-hub different Hub
 invalid-config config
 CASES

@@ -243,7 +243,7 @@ foreach ($assignment in $taskAssignments) { Invoke-Expression $assignment.Extent
 if ($TaskName -cne 'clawctl-agent' -or $TaskPath -cne '\clawctl\') { throw 'Unexpected installer task identity' }
 $expectedName = $TaskName
 $expectedPath = $TaskPath
-foreach ($case in 'running','slash','stopped','absent','not-found','lookup-error','different','case','invalid','empty','missing-id','missing-token','missing-hub','unreadable','no-config','start-error','timeout') {
+foreach ($case in 'running','slash','stopped','absent','not-found','odd-id','lookup-error','different','case','invalid','empty','missing-id','missing-token','missing-hub','unreadable','no-config','start-error','timeout') {
   & {
     $dir = [IO.Directory]::CreateDirectory((Join-Path $Fixtures "repeat-$case")).FullName
     $configPath = Join-Path $dir 'clawctl\agent.json'
@@ -262,7 +262,7 @@ foreach ($case in 'running','slash','stopped','absent','not-found','lookup-error
         throw [Management.Automation.ErrorRecord]::new([Exception]::new('private diagnostic'), 'task', 'ObjectNotFound', $null)
       }
       if ($case -eq 'lookup-error') { throw 'private diagnostic' }
-      if ($case -ne 'absent') { return @{State='Ready'} }
+      if ($case -notin 'absent','odd-id') { return @{State='Ready'} }
     }
     function Get-CimInstance($ClassName, $Filter) {
       if ($ClassName -ne 'Win32_Process' -or $Filter -cne "Name='clawctl-agent.exe'") { throw 'Wrong process search' }
@@ -284,7 +284,9 @@ foreach ($case in 'running','slash','stopped','absent','not-found','lookup-error
       slash { $data.hub_url="$Hub/"; $order='lookup,check'; $expected="Already joined to $Hub. Check $Hub/readiness" }
       stopped { $order='lookup,check,start,check,wait,check'; $expected="Already joined to $Hub. The agent was started. Check $Hub/readiness" }
       lookup-error { $order='lookup'; $expected='Check \clawctl\clawctl-agent in Task Scheduler and run the join command again.' }
-      { $_ -in 'absent','not-found' } { $order='lookup'; $expected="Already enrolled to $Hub without an agent service. Retire the device in that Hub, remove $configPath, and run the join command again." }
+      { $_ -in 'absent','not-found' } { $order='lookup'; $expected="Already enrolled to $Hub without an agent service. Retire device sample-host-1 in that Hub, remove $configPath, and run the join command again." }
+      # A machine ID outside the Hub's shape is not printed.
+      odd-id { $data.machine_id="sample-host-1`n"; $order='lookup'; $expected="Already enrolled to $Hub without an agent service. Retire the device in that Hub, remove $configPath, and run the join command again." }
       different { $data.hub_url='https://other.example.com' }
       case { $data.hub_url=$Hub.ToUpperInvariant() }
       empty { $data.agent_token='' }

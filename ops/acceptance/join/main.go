@@ -165,7 +165,7 @@ func run(target string) error {
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		return fmt.Errorf("join without an agent service: %v, want exit status 1", err)
 	}
-	if want := "Already enrolled to " + a.base + " without an agent service. Retire the device in that Hub, remove /home/sample-agent/.config/clawctl/agent.json, and run the join command again."; last != want {
+	if want := "Already enrolled to " + a.base + " without an agent service. Retire device " + id + " in that Hub, remove /home/sample-agent/.config/clawctl/agent.json, and run the join command again."; last != want {
 		return fmt.Errorf("join without an agent service ended with %q", last)
 	}
 	if a.scripts.Load() != 5 || a.starts.Load() != 1 || a.approvals.Load() != 1 || a.enrollments.Load() != 1 {

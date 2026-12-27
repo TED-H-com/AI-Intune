@@ -669,9 +669,10 @@ if [[ "$PREPARE_JOIN" == 1 ]]; then
   if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then
     [[ -f "$CONFIG_FILE" && ! -L "$CONFIG_FILE" && $(stat -c '%u:%a' "$CONFIG_FILE") == "$AGENT_UID:600" ]] ||
       fail "Check agent.json ownership and set its mode to 0600."
-    # Read account files only as their owner. Never echo config values.
-    as_agent python3 -I - "$CONFIG_FILE" "$HUB" <<'PY' || exit 1
-import json, sys
+    # Read account files only as their owner. The only config value printed is
+    # a machine ID of the Hub's shape; never echo any other.
+    ENROLLED_MACHINE_ID="$(as_agent python3 -I - "$CONFIG_FILE" "$HUB" <<'PY'
+import json, re, sys
 try:
     with open(sys.argv[1]) as f:
         config = json.load(f)
@@ -681,11 +682,16 @@ except (AttributeError, ValueError, OSError):
     sys.exit("Restore the agent configuration before joining.")
 if config["hub_url"].rstrip("/") != sys.argv[2]:
     sys.exit("Already enrolled to a different Hub. Run install-agent.sh --reenroll as the agent account.")
+if re.fullmatch(r"[A-Za-z0-9-]{1,64}", config["machine_id"]):
+    print(config["machine_id"])
 PY
+)" || exit 1
+    ENROLLED_DEVICE="the device"
+    if [[ -n "$ENROLLED_MACHINE_ID" ]]; then ENROLLED_DEVICE="device $ENROLLED_MACHINE_ID"; fi
     if ! systemctl is-active --quiet clawctl-agent.service &&
        ! as_agent systemctl --user is-active --quiet clawctl-agent.service; then
       [[ -f "$SYSTEM_UNIT_FILE" && ! -L "$SYSTEM_UNIT_FILE" ]] ||
-        fail "Already enrolled to $HUB without an agent service. Retire the device in that Hub, remove $CONFIG_FILE, and run the join command again."
+        fail "Already enrolled to $HUB without an agent service. Retire $ENROLLED_DEVICE in that Hub, remove $CONFIG_FILE, and run the join command again."
       as_root systemctl reset-failed clawctl-agent.service 2>/dev/null || true
       if ! as_root systemctl enable clawctl-agent.service ||
          ! SERVICE_STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')" ||
