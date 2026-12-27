@@ -69,12 +69,17 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 	admin := func(s *Server, method, path string, form url.Values) *httptest.ResponseRecorder {
 		return adminRequestInLanguage(t, s, method, path, form, acceptLanguage)
 	}
-	approvals, policy := approvalLanguageLedger(t)
+	approvals, policy := approvalLanguageLedger(t, true)
+	frozen, frozenPolicy := approvalLanguageLedger(t, false)
 	return []machineFlowLanguagePage{
 		{"approvals", http.StatusOK, admin(approvals, http.MethodGet, "/tenant/approvals", nil), []localizedText{
-			localized("approvals.summary"), localized("disk.writes_disabled.restart"), localized("approvals.state.expired"),
+			localized("approvals.summary"), localized("approvals.state.expired"),
 			localized("approvals.operation.usage_advice"), localized("approvals.item.policy_revision", policy.ID, policy.Revision),
 			localized("approvals.approve"), localized("approvals.monitor_only"),
+		}},
+		{"approvals, disk changes off", http.StatusOK, admin(frozen, http.MethodGet, "/tenant/approvals", nil), []localizedText{
+			localized("approvals.summary"), localized("disk.writes_off"), localized("approvals.state.expired"),
+			localized("approvals.item.policy_revision", frozenPolicy.ID, frozenPolicy.Revision), localized("approvals.monitor_only"),
 		}},
 		{"approvals, viewer", http.StatusOK, principalRequestInLanguage(t, approvals, http.MethodGet, "/tenant/approvals?state=expired&operation=restore", nil,
 			diskWebPrincipal(false, false, ""), acceptLanguage),
@@ -161,12 +166,12 @@ func signinLanguageFleet(t *testing.T) *Server {
 
 // approvalLanguageLedger has pending, approved, rejected and expired
 // approvals, one of them for usage advice and one on a monitor-only device,
-// while disk writes are off.
-func approvalLanguageLedger(t *testing.T) (*Server, store.OpsPolicy) {
+// with disk changes on or off.
+func approvalLanguageLedger(t *testing.T, writes bool) (*Server, store.OpsPolicy) {
 	t.Helper()
 	s, st := newServer(t)
 	policy := createDiskWebPolicy(t, s, st)
-	st.ConfigureDiskOpsV2Writes(false)
+	st.ConfigureDiskOpsV2Writes(writes)
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, id := range []string{"approval-host", "approval-monitor"} {
 		if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: id, OS: "linux", CreatedAt: now}); err != nil {

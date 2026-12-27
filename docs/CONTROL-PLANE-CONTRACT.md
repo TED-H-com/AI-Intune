@@ -1101,9 +1101,9 @@ are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
 digests, never policy paths. Disk changes default to off. Handoff, policy apply,
-approval writes and cleanup admission return HTTP 412 (`DISK_WRITES_DISABLED`)
-when off. Start the Hub with `--disk-ops-v2-writes`, then review again.
-Policy and approval previews and ownership rollback remain available.
+approval writes and cleanup admission return HTTP 412 (`DISK_WRITES_DISABLED`,
+detail `Disk changes are off on this Hub.`) when off; `--disk-ops-v2-writes`
+turns them on. Policy and approval previews and ownership rollback remain available.
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,
 `disk_policy_upsert_apply`; they share the operator service and strict HTTP client.

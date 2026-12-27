@@ -139,16 +139,38 @@ func (s *Store) diskSafeGateTxAt(tx dbTx, req ScriptRunRequest, entry scriptcata
 			}
 		}
 
-		var supported sql.NullBool
-		err := tx.QueryRow(`SELECT cap.supported FROM machine_checkins c LEFT JOIN machine_job_capabilities cap ON cap.machine_id=c.machine_id AND cap.sent_at=c.sent_at AND cap.capability='disk_ops_v2' WHERE c.machine_id=? ORDER BY c.received_at DESC,c.rowid DESC LIMIT 1`, id).Scan(&supported)
-		if err == sql.ErrNoRows || (err == nil && (!supported.Valid || !supported.Bool)) {
-			return operatorError("PRECONDITION_FAILED", "target does not advertise disk_ops_v2")
-		}
+		supported, err := diskOpsV2AdvertisedTx(tx, id)
 		if err != nil {
 			return err
 		}
+		if !supported {
+			return operatorError("PRECONDITION_FAILED", "target does not advertise disk_ops_v2")
+		}
 	}
 	return nil
+}
+
+// diskOpsV2AdvertisedTx reports whether the machine's latest check-in
+// advertises disk_ops_v2. Every disk script admission and every handoff
+// requires it.
+func diskOpsV2AdvertisedTx(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, machineID string) (bool, error) {
+	var supported sql.NullBool
+	err := q.QueryRow(`SELECT cap.supported FROM machine_checkins c LEFT JOIN machine_job_capabilities cap ON cap.machine_id=c.machine_id AND cap.sent_at=c.sent_at AND cap.capability='disk_ops_v2' WHERE c.machine_id=? ORDER BY c.received_at DESC,c.rowid DESC LIMIT 1`, machineID).Scan(&supported)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return supported.Valid && supported.Bool, nil
+}
+
+// DiskOpsV2Advertised reports whether the machine's latest check-in
+// advertises disk_ops_v2, as disk script admission reads it.
+func (s *Store) DiskOpsV2Advertised(machineID string) (bool, error) {
+	return diskOpsV2AdvertisedTx(s.rdb, machineID)
 }
 
 // DiskScheduleTemplate is generic UTC standing authorization; offsets are explicit.

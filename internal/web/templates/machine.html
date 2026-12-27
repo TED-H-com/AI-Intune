@@ -28,7 +28,7 @@
 {{end}}
 {{if eq $md.Judgement.State "Degraded"}}
 <div class="panel" id="attention-next-action"><h2>{{$.Locale.T "machine.next.heading"}}</h2>
-<p>{{$.Locale.T "machine.next.review"}}</p>
+{{if .MachineDisk.Cleanup}}<p>{{$.Locale.T "machine.next.review"}}</p>{{else}}<p>{{$.Locale.T "machine.next.review_usage"}}</p>{{with .MachineDisk.FreeSpace}}<p>{{$.Locale.Text .}}</p>{{end}}{{end}}
 <p><a href="#oom-kills">{{$.Locale.T "machine.next.oom"}}</a></p>
 <p>{{$.Locale.T "machine.next.approve"}}</p></div>
 {{end}}
@@ -56,7 +56,7 @@
 {{end}}
 
 {{template "disk_growth" (diskGrowthPanel .DiskGrowth $.Locale)}}
-<p><a href="/machines/{{$m.MachineID}}/disk">{{$.Locale.T "machine.disk_link"}}</a></p>
+<p><a href="/machines/{{$m.MachineID}}/disk">{{if .MachineDisk.Cleanup}}{{$.Locale.T "machine.disk_link"}}{{else}}{{$.Locale.T "machine.disk_usage_link"}}{{end}}</a></p>
 <h2 id="monitor" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.checkin.heading"}}</h2>
 <div class="panel">
   {{if .Strip}}

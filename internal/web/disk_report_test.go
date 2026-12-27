@@ -49,6 +49,10 @@ func TestDeepDiskScreenshotFixtures(t *testing.T) {
 					t.Fatalf("missing %s", want)
 				}
 			}
+			created := "<p>machine-fixture · " + time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04") + " · "
+			if !bytes.Contains(body, []byte(created)) || bytes.Contains(body, []byte("2026-10-01T12:00:00Z")) {
+				t.Fatalf("report time is not shown as the console shows times, want %q", created)
+			}
 		}
 		if f.name == "disk-deep-review" && bytes.Contains(body, []byte("disabled>Apply")) {
 			t.Fatal("read report wrongly blocked by writes flag")

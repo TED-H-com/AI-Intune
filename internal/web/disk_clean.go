@@ -149,8 +149,6 @@ func revisionMode(board store.DiskCleanBoard, scopeType, scopeID string, revisio
 	return diskCleanMode{}
 }
 
-func diskCleanTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
-
 type diskCleanRevisionRow struct {
 	store.DiskCleanRevisionView
 	Scope     localizedText
@@ -242,7 +240,7 @@ func newDiskCleanRolloutRow(view store.DiskCleanRolloutView, names diskCleanName
 	row := diskCleanRolloutRow{
 		DiskCleanRolloutView: view, Scope: names.scope(view.ScopeType, view.ScopeID),
 		Canary: names.name(view.CanaryMachineID), StateText: text, StateClass: class,
-		Updated: diskCleanTime(view.UpdatedAt),
+		Updated: consoleTime(view.UpdatedAt),
 	}
 	if view.OpenedBatch == 1 {
 		row.Waiting = view.Targets - 1
@@ -304,7 +302,7 @@ func (s *Server) diskClean(w http.ResponseWriter, r *http.Request) {
 	for _, revision := range board.Revisions {
 		row := diskCleanRevisionRow{
 			DiskCleanRevisionView: revision, Scope: names.scope(revision.ScopeType, revision.ScopeID),
-			ScopeKey: revision.ScopeType + ":" + revision.ScopeID, Published: diskCleanTime(revision.PublishedAt),
+			ScopeKey: revision.ScopeType + ":" + revision.ScopeID, Published: consoleTime(revision.PublishedAt),
 			Mode: newDiskCleanMode(revision.Profile),
 		}
 		for _, target := range revision.Targets {

@@ -1033,7 +1033,7 @@ are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
 digests, never policy paths. 磁碟變更預設關閉。交接、套用政策、寫入核准決定及提交清理工作會收到
-HTTP 412（`DISK_WRITES_DISABLED`）。請使用 `--disk-ops-v2-writes` 啟動 Hub，再重新檢閱。
+HTTP 412（`DISK_WRITES_DISABLED`，detail 為 `Disk changes are off on this Hub.`）；`--disk-ops-v2-writes` 會開啟磁碟變更。
 仍可預覽政策與核准決定，也可復原交接。
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,

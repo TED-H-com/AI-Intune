@@ -11,13 +11,15 @@ import (
 )
 
 type diskMachinePage struct {
-	MonitorOnly     bool
-	OwnershipReview *store.DiskOwnershipResult
-	Canary          map[string]store.DiskCanary
-	Status          store.DiskOpsStatus
-	Policies        []store.OpsPolicy
-	Schedules       []store.Schedule
-	History         []operator.JobSummary
+	MonitorOnly bool
+	// CleanupAvailable is diskCleanupAvailable for this operator and device.
+	CleanupAvailable bool
+	OwnershipReview  *store.DiskOwnershipResult
+	Canary           map[string]store.DiskCanary
+	Status           store.DiskOpsStatus
+	Policies         []store.OpsPolicy
+	Schedules        []store.Schedule
+	History          []operator.JobSummary
 	// Review names the reviewed operation; an empty ID means no review.
 	Review    localizedText
 	Request   string
@@ -31,6 +33,16 @@ type diskMachinePage struct {
 func (p *diskMachinePage) ScheduleActions(v store.Schedule) bool {
 	entry, _ := scriptcatalog.Lookup(v.ScriptID)
 	return !p.MonitorOnly && (p.Status.WritesEnabled || entry.Mode == "read")
+}
+
+// diskCleanupAvailable reports whether the operator behind r can start a safe
+// cleanup on the device: disk changes are on, the operator is a human admin,
+// the device runs managed and its latest check-in advertises disk_ops_v2.
+func (s *Server) diskCleanupAvailable(r *http.Request, machineID string) (bool, error) {
+	if !s.operator.DiskOpsWritesEnabled() || !humanWebAdmin(r) || s.store.MachineExecutionAllowed(machineID) != nil {
+		return false, nil
+	}
+	return s.operator.DiskOpsV2Advertised(machineID)
 }
 
 func (s *Server) diskMachine(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +92,12 @@ func (s *Server) diskMachine(w http.ResponseWriter, r *http.Request) {
 		}
 		canary[scope] = v
 	}
-	s.render(w, r, "disk_machine.html", page{Nav: "machines-detail", Title: "Disk", TitleText: localized("disk.heading", status.MachineID), DiskMachine: &diskMachinePage{MonitorOnly: s.store.MachineExecutionAllowed(status.MachineID) != nil, Status: status, Canary: canary, Policies: policies, Schedules: schedules, History: history.Items, Reports: reports}})
+	cleanup, err := s.diskCleanupAvailable(r, status.MachineID)
+	if err != nil {
+		s.diskOpsError(w, r, err, "/")
+		return
+	}
+	s.render(w, r, "disk_machine.html", page{Nav: "machines-detail", Title: "Disk", TitleText: localized("disk.heading", status.MachineID), DiskMachine: &diskMachinePage{MonitorOnly: s.store.MachineExecutionAllowed(status.MachineID) != nil, CleanupAvailable: cleanup, Status: status, Canary: canary, Policies: policies, Schedules: schedules, History: history.Items, Reports: reports}})
 }
 func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -171,7 +188,12 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Request key", err)
 			return
 		}
-		s.render(w, r, "disk_machine.html", page{ReturnTo: back, Nav: "machines-detail", Title: "Review scheduled cleanup", TitleText: localized("disk.title.run_now"), DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: localized("disk.op.run_now"), Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
+		cleanup, err := s.diskCleanupAvailable(r, id)
+		if err != nil {
+			s.diskOpsError(w, r, err, back)
+			return
+		}
+		s.render(w, r, "disk_machine.html", page{ReturnTo: back, Nav: "machines-detail", Title: "Review scheduled cleanup", TitleText: localized("disk.title.run_now"), DiskMachine: &diskMachinePage{CleanupAvailable: cleanup, Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: localized("disk.op.run_now"), Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
 		return
 	}
 
@@ -312,6 +334,10 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 		view.ReadOnly = out.Schedule.ExecutionMode == "read"
 	} else {
 		s.diskFormError(w, r, back, store.AuditOpsApproval)
+		return
+	}
+	if view.CleanupAvailable, err = s.diskCleanupAvailable(r, id); err != nil {
+		s.diskOpsError(w, r, err, back)
 		return
 	}
 	s.render(w, r, "disk_machine.html", page{ReturnTo: back, Nav: "machines-detail", Title: "Review disk operation", TitleText: localized("disk.title.review"), DiskMachine: view})

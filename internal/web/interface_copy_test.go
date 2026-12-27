@@ -172,6 +172,10 @@ var forbiddenInterfaceCopy = []string{
 	"只是提示",
 	"講不清楚",
 	"講出不對勁",
+	"start the Hub with",
+	"count capped",
+	"reviewed helper is installed",
+	"explicit override with reason",
 }
 
 // interfaceEvidenceMarkup matches markup whose text is code or a protocol

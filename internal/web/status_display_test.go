@@ -232,7 +232,7 @@ func TestDegradedDetailHasNextActionGuidance(t *testing.T) {
 	}
 	// Render the actual conditional fragment with both states, without unrelated detail DTOs.
 	start := strings.Index(string(source), `{{if eq $md.Judgement.State "Degraded"}}`)
-	end := strings.Index(string(source)[start:], "{{end}}") + start + len("{{end}}")
+	end := start + templateBlockEnd(t, string(source)[start:])
 	tmpl, err := s.tmpl.Clone()
 	if err != nil {
 		t.Fatal(err)
@@ -242,17 +242,50 @@ func TestDegradedDetailHasNextActionGuidance(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, status := range []state.State{state.Degraded, state.Online} {
-		var out bytes.Buffer
-		err := tmpl.ExecuteTemplate(&out, "next-action-test", struct {
-			Judgement operator.MachineJudgement
-			Locale    navigationLocaleView
-		}{Judgement: operator.MachineJudgement{State: status}})
-		if err != nil {
-			t.Fatal(err)
+		for _, cleanup := range []bool{true, false} {
+			var out bytes.Buffer
+			err := tmpl.ExecuteTemplate(&out, "next-action-test", struct {
+				Judgement   operator.MachineJudgement
+				MachineDisk machineDiskStep
+				Locale      navigationLocaleView
+			}{Judgement: operator.MachineJudgement{State: status}, MachineDisk: machineDiskStep{Cleanup: cleanup}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out.String(), "wait for a fresh observation") != (status == state.Degraded) {
+				t.Fatalf("guidance visibility for %s (cleanup %v)", status, cleanup)
+			}
 		}
-		if strings.Contains(out.String(), "wait for a fresh observation") != (status == state.Degraded) {
-			t.Fatalf("guidance visibility for %s", status)
+	}
+}
+
+// templateBlockEnd returns the length of the action block that source starts
+// with, through the {{end}} that closes it.
+func templateBlockEnd(t *testing.T, source string) int {
+	t.Helper()
+	depth := 0
+	for at := 0; ; {
+		open := strings.Index(source[at:], "{{")
+		if open < 0 {
+			t.Fatal("template block has no matching {{end}}")
 		}
+		open += at
+		closing := strings.Index(source[open:], "}}")
+		if closing < 0 {
+			t.Fatal("template action is not closed")
+		}
+		closing += open + len("}}")
+		action := strings.TrimSpace(strings.Trim(source[open+len("{{"):closing-len("}}")], "-"))
+		switch {
+		case action == "end":
+			depth--
+		case strings.HasPrefix(action, "if "), strings.HasPrefix(action, "with "), strings.HasPrefix(action, "range "), strings.HasPrefix(action, "block "), strings.HasPrefix(action, "define "):
+			depth++
+		}
+		if depth == 0 {
+			return closing
+		}
+		at = closing
 	}
 }
 

@@ -104,10 +104,25 @@ func TestDiskPolicyWebHumanPreviewDiffApplyAndHistory(t *testing.T) {
 	s, st := newServer(t)
 	p := diskWebPrincipal(true, false, "")
 	w := diskWebRequest(t, s, "GET", diskPoliciesBack, nil, p, false)
-	for _, want := range []string{"Disk policies", "Disk changes are off", "Preview changes", "7 days", "No disk policies yet"} {
+	for _, want := range []string{"Disk policies", "<p>Review immutable revisions.</p>", "<p>Disk changes are off on this Hub.</p>", "<td colspan=\"5\">No disk policies yet.</td>"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s", want)
 		}
+	}
+	for _, absent := range []string{"Preview changes", `action="/tenant/disk-policies/preview"`, "--disk-ops-v2-writes", "configure safe disk maintenance", "Create a policy using the safe defaults below."} {
+		if strings.Contains(w.Body.String(), absent) {
+			t.Fatalf("disk changes off but the page shows %s", absent)
+		}
+	}
+	st.ConfigureDiskOpsV2Writes(true)
+	w = diskWebRequest(t, s, "GET", diskPoliciesBack, nil, p, false)
+	for _, want := range []string{"Disk policies", "Preview changes", "7 days", "No disk policies yet. Create a policy using the safe defaults below."} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), "Disk changes are off") {
+		t.Fatal("disk changes on but the page says they are off")
 	}
 	createDiskWebPolicy(t, s, st)
 	w = diskWebRequest(t, s, "GET", diskPoliciesBack+"/disk-default", nil, p, false)
@@ -138,6 +153,18 @@ func TestDiskPolicyWebHumanPreviewDiffApplyAndHistory(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "immutable historical revision") || strings.Contains(w.Body.String(), "action=\"/tenant/disk-policies/preview\"") {
 		t.Fatal("historical revision editable")
 	}
+	if !strings.Contains(w.Body.String(), `<a href="/tenant/disk-policies/disk-default">Edit the current revision</a>`) {
+		t.Fatal("historical revision does not lead to editing the current one")
+	}
+	st.ConfigureDiskOpsV2Writes(false)
+	w = diskWebRequest(t, s, "GET", diskPoliciesBack+"/disk-default?revision=1", nil, p, false)
+	if !strings.Contains(w.Body.String(), `<a href="/tenant/disk-policies/disk-default">Open the current revision</a>`) || strings.Contains(w.Body.String(), "Edit the current revision") {
+		t.Fatal("historical revision offers editing while disk changes are off")
+	}
+	created := policy.CreatedAt.Local().Format("2006-01-02 15:04")
+	if !strings.Contains(w.Body.String(), "<td>"+created+"</td>") || strings.Contains(w.Body.String(), " UTC</td>") {
+		t.Fatalf("revision time is not shown as %s", created)
+	}
 }
 func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	s, st := newServer(t)
@@ -147,7 +174,7 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	}
 	p := diskWebPrincipal(true, true, account.AccountID)
 	w := diskWebRequest(t, s, "POST", diskPoliciesBack+"/preview", diskWebEditForm(), p, true)
-	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Disk changes are off, so start the Hub with <code>--disk-ops-v2-writes</code>, then review again.") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "<p>Disk changes are off on this Hub.</p>") || strings.Contains(w.Body.String(), "--disk-ops-v2-writes") {
 		t.Fatal("apply offered while disk writes are disabled", w.Code, w.Body.String())
 	}
 	st.ConfigureDiskOpsV2Writes(true)

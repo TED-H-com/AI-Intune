@@ -459,6 +459,7 @@ type page struct {
 	Certificates          *certificatesPage
 	DiskAlerts            *diskAlertsPage
 	DiskMachine           *diskMachinePage
+	MachineDisk           machineDiskStep
 	DiskPolicies          *diskPoliciesPage
 	DiskPolicyReview      *diskPolicyReviewPage
 	DiskApprovals         *diskApprovalsPage
@@ -1495,7 +1496,13 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read decisions", err)
 		return
 	}
+	cleanup, err := s.diskCleanupAvailable(r, machine.Item.MachineID)
+	if err != nil {
+		s.fail(w, r, "Read disk capability", err)
+		return
+	}
 	s.render(w, r, "machine.html", page{
+		MachineDisk:     machineDiskNextStep(cleanup, machine, latestMachineCheckin),
 		ItemDecisions:   decisions,
 		MachineChecks:   checks,
 		ExecutionPolicy: &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
@@ -1540,6 +1547,38 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		L2NotWired: true,
 		Retention:  s.retentionNote(machine.Item.MachineID),
 	})
+}
+
+// machineDiskStep is the device page's way to its disk: the link and, when
+// this operator cannot start a safe cleanup there, the concrete step for a
+// disk finding.
+type machineDiskStep struct {
+	Cleanup bool
+	// FreeSpace names the mount, device and sizes to free space on; nil when
+	// Cleanup is set or the device has no disk finding.
+	FreeSpace displayText
+}
+
+// machineDiskNextStep reads the disk finding from the device's latest
+// check-in, which measures the root mount.
+func machineDiskNextStep(cleanup bool, machine operator.MachineDetailResult, latest *operator.MachineCheckin) machineDiskStep {
+	step := machineDiskStep{Cleanup: cleanup}
+	if cleanup {
+		return step
+	}
+	for _, finding := range machine.Judgement.Findings.Items {
+		if finding.Kind != "disk" {
+			continue
+		}
+		name := machine.Item.DisplayName
+		if latest != nil && latest.DiskFreeBytes != nil && latest.DiskTotalBytes != nil && *latest.DiskTotalBytes > 0 {
+			step.FreeSpace = localized("machine.next.free_space", "/", name, humanBytes(*latest.DiskFreeBytes), humanBytes(*latest.DiskTotalBytes))
+		} else {
+			step.FreeSpace = localized("machine.next.free_space_unmeasured", "/", name)
+		}
+		break
+	}
+	return step
 }
 
 type jobPage struct {
@@ -2030,8 +2069,10 @@ var funcs = template.FuncMap{
 		if t == nil {
 			return "—"
 		}
-		return t.Local().Format("2006-01-02 15:04")
+		return consoleTime(*t)
 	},
+	"consoleTime":     consoleTime,
+	"consoleTimeText": consoleTimeText,
 	"restoreDrillStateClass": func(value store.RestoreDrillState) string {
 		switch value {
 		case store.RestoreDrillQueued, store.RestoreDrillRunning:
@@ -2240,6 +2281,19 @@ func humanBytes(b int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+}
+
+// consoleTime is how the console shows a time: local, to the minute.
+func consoleTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+
+// consoleTimeText shows a stored RFC 3339 time as consoleTime does; text that
+// is not such a time shows as stored.
+func consoleTimeText(value string) string {
+	t, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return value
+	}
+	return consoleTime(t)
 }
 
 func (s *Server) SetBuildInfo(version, commit string) {

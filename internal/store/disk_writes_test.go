@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"strings"
 	"testing"
 )
 
@@ -12,7 +11,7 @@ func TestDiskWritesDisabledCode(t *testing.T) {
 	check := func(name string, err error) {
 		t.Helper()
 		var refusal *OperatorRequestError
-		if !errors.As(err, &refusal) || refusal.Code != "DISK_WRITES_DISABLED" || !strings.Contains(refusal.Detail, "--disk-ops-v2-writes") {
+		if !errors.As(err, &refusal) || refusal.Code != "DISK_WRITES_DISABLED" || refusal.Detail != "Disk changes are off on this Hub." {
 			t.Errorf("%s: want disk writes refusal, got %v", name, err)
 		}
 	}

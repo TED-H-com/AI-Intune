@@ -132,7 +132,7 @@ func (s *Server) diskOpsRoutes(mux *http.ServeMux) []string {
 func (s *Server) diskOpsError(w http.ResponseWriter, r *http.Request, err error, back string) {
 	status, code, _ := operator.HTTPError(err)
 	if code == store.OperatorCodeDiskWritesDisabled {
-		s.renderAction(w, r, status, actionResult{Back: back, Status: &actionStatus{Headline: localized("flows.disk.failed"), DiskWritesDisabled: true}})
+		s.renderAction(w, r, status, actionResult{Back: back, Status: &actionStatus{Headline: localized("flows.disk.failed"), DiskWritesOff: true}})
 		return
 	}
 	if status == http.StatusInternalServerError {

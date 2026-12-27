@@ -35,9 +35,16 @@ func TestDiskSafeFlagCapabilityPolicyDispatchAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.PreviewDigest = preview.PreviewDigest
-	if _, err = s.ScriptRun(req, true, "safe", diskAdmin()); err == nil || !strings.Contains(err.Error(), "--disk-ops-v2-writes") {
+	if _, err = s.ScriptRun(req, true, "safe", diskAdmin()); err == nil || !strings.Contains(err.Error(), "Disk changes are off on this Hub.") {
 		t.Fatal("missing flag gate", err)
 	}
+	advertised := func(want bool) {
+		t.Helper()
+		if got, err := s.DiskOpsV2Advertised(req.Targets[0]); err != nil || got != want {
+			t.Fatalf("DiskOpsV2Advertised = %t, %v; want %t", got, err, want)
+		}
+	}
+	advertised(true)
 	s.ConfigureDiskOpsV2Writes(true)
 	c := healthyCheckin(now.Add(time.Second))
 	c.ScriptV1 = true
@@ -47,10 +54,15 @@ func TestDiskSafeFlagCapabilityPolicyDispatchAndReplay(t *testing.T) {
 	if _, err = s.ScriptRun(req, true, "safe", diskAdmin()); err == nil || !strings.Contains(err.Error(), "disk_ops_v2") {
 		t.Fatal("missing capability gate", err)
 	}
+	advertised(false)
 	c.DiskOpsV2 = true
 	c.SentAt = now.Add(2 * time.Second)
 	if err = s.RecordCheckin(req.Targets[0], c, now.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
+	}
+	advertised(true)
+	if got, err := s.DiskOpsV2Advertised(mustEnroll(t, s, "example-silent-device", now)); err != nil || got {
+		t.Fatalf("a device without a check-in: DiskOpsV2Advertised = %t, %v", got, err)
 	}
 	result, err := s.ScriptRun(req, true, "safe", diskAdmin())
 	if err != nil {

@@ -1202,9 +1202,10 @@ type actionResult struct {
 }
 
 type actionStatus struct {
-	DiskWritesDisabled bool
-	Headline           localizedText
-	Detail             []displayText
+	// DiskWritesOff states that disk changes are off on this Hub.
+	DiskWritesOff bool
+	Headline      localizedText
+	Detail        []displayText
 	// Evidence is a check's own words, such as a validator message, shown as
 	// machine output under the detail.
 	Evidence string

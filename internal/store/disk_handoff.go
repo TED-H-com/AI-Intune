@@ -15,6 +15,10 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
+// DiskCanaryIncomplete is the handoff blocker and the refusal for a handoff
+// whose canary comparison has not finished and that gives no override.
+const DiskCanaryIncomplete = "The canary comparison has not finished. Give a reason to proceed without it."
+
 type DiskOwnership struct {
 	MachineID        string                      `json:"machine_id"`
 	Scope            string                      `json:"scope"`
@@ -91,7 +95,7 @@ func (s *Store) DiskOwnershipGet(machine, scope string) (DiskOwnership, error) {
 		return out, e
 	}
 	if !canary.Satisfied {
-		out.HandoffBlockers = append(out.HandoffBlockers, "Canary comparison incomplete; explicit override with reason is available.")
+		out.HandoffBlockers = append(out.HandoffBlockers, DiskCanaryIncomplete)
 	}
 	if out.State != "local-owned" {
 		out.EnableCommand = ""
@@ -229,12 +233,11 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 		if state != "local-owned" && state != "rolled-back" && state != "handoff-pending" {
 			return out, operatorError("PRECONDITION_FAILED", "scope already hub-owned")
 		}
-		var supported sql.NullBool
-		e := tx.QueryRow(`SELECT cap.supported FROM machine_checkins c LEFT JOIN machine_job_capabilities cap ON cap.machine_id=c.machine_id AND cap.sent_at=c.sent_at AND cap.capability='disk_ops_v2' WHERE c.machine_id=? ORDER BY c.received_at DESC,c.rowid DESC LIMIT 1`, req.MachineID).Scan(&supported)
-		if e != nil && e != sql.ErrNoRows {
+		supported, e := diskOpsV2AdvertisedTx(tx, req.MachineID)
+		if e != nil {
 			return out, e
 		}
-		if !supported.Valid || !supported.Bool {
+		if !supported {
 			return out, operatorError("PRECONDITION_FAILED", "target does not advertise disk_ops_v2")
 		}
 		if req.Scope == "root" {
@@ -256,7 +259,7 @@ func (s *Store) DiskOwnershipManage(req DiskOwnershipRequest, apply bool, key st
 			return out, e
 		}
 		if !canary.Satisfied && !req.OverrideCanary {
-			return out, operatorError("PRECONDITION_FAILED", "canary comparison incomplete; explicit override with reason required")
+			return out, operatorError("PRECONDITION_FAILED", DiskCanaryIncomplete)
 		}
 
 	}

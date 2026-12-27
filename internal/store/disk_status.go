@@ -30,6 +30,11 @@ type DiskSafeEnvelope struct {
 		Mounts       []DiskMountUsage `json:"mounts"`
 	} `json:"operation"`
 }
+
+// DiskIgnoredMountsCap is the largest count DiskOpsStatus.IgnoredMounts
+// reaches; more ignored mounts still count as this many.
+const DiskIgnoredMountsCap = 32
+
 type DiskOpsStatus struct {
 	Growth           []DiskGrowth          `json:"growth"`
 	IgnoredMounts    int                   `json:"ignored_mounts"`
@@ -132,7 +137,7 @@ func (s *Store) DiskOpsStatus(id string) (DiskOpsStatus, error) {
 		}
 		for _, mount := range envelope.Operation.Mounts {
 			if !allowed[mount.Mount] {
-				if out.IgnoredMounts < 32 {
+				if out.IgnoredMounts < DiskIgnoredMountsCap {
 					out.IgnoredMounts++
 				}
 				continue

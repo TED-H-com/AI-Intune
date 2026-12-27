@@ -23,6 +23,12 @@ func (s *Service) DecideDiskOpsApproval(binding store.OpsApproval, approve bool,
 }
 
 func (s *Service) DiskOpsWritesEnabled() bool { return s.store.DiskOpsWritesEnabled() }
+
+// DiskOpsV2Advertised reports whether the machine's latest check-in
+// advertises disk_ops_v2, which every disk script requires of its target.
+func (s *Service) DiskOpsV2Advertised(machineID string) (bool, error) {
+	return s.store.DiskOpsV2Advertised(machineID)
+}
 func (s *Service) DiskPolicyRevision(id string, revision int64) (store.OpsPolicy, error) {
 	return s.store.DiskPolicyRevision(id, revision)
 }

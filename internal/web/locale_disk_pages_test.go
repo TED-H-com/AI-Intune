@@ -75,7 +75,7 @@ func TestDiskPagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("disk.report.category.duplicate_archives"), localized("disk.type_confirm", "quarantine"), localized("disk.cancel"),
 		}},
 		{"disk restore confirmation, writes off", render("disk_action.html", page{Title: "Confirm disk action", TitleText: diskActionTitle("restore"), DiskAction: &diskActionView{Manifest: restore, Preview: preview, RequestJSON: `{"id":"restore"}`, Key: "fixture-key"}}), []displayText{
-			localized("disk.action.heading.restore"), localized("disk.action.restore_note"), localized("disk.writes_disabled.restart"),
+			localized("disk.action.heading.restore"), localized("disk.action.restore_note"), localized("disk.writes_off"),
 		}},
 		{"quarantine", render("disk_quarantine.html", page{Title: "Quarantine", TitleText: localized("disk.quarantine.heading"), DiskQuarantine: &diskQuarantineView{Machine: "machine-fixture", Admin: true, Items: quarantined}}), []displayText{
 			localized("disk.quarantine.heading"), localized("disk.quarantine.state.quarantined"), localized("disk.quarantine.state.needs_recovery"),
@@ -86,10 +86,17 @@ func TestDiskPagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("disk.alerts.page.heading"), localized("disk.alerts.page.intro_link"), localized("disk.alerts.condition"),
 			localized("disk.alert.mount_critical", "/"), localized("disk.alerts.ack_review"),
 		}},
-		{"disk policies", render("disk_policies.html", page{Title: "Disk policies", TitleText: localized("disk.policies.heading"), DiskPolicies: &diskPoliciesPage{Items: []store.OpsPolicy{policy}, Selected: &policy, Canonical: string(policy.Body), Edit: edit, ID: policy.ID, ExpectedRevision: policy.Revision}}), []displayText{
-			localized("disk.policies.heading"), localized("disk.writes_disabled.restart"), localized("disk.writes_disabled.review"), localized("disk.policies.current"),
+		{"disk policies", render("disk_policies.html", page{Title: "Disk policies", TitleText: localized("disk.policies.heading"), DiskPolicies: &diskPoliciesPage{Items: []store.OpsPolicy{policy}, Selected: &policy, Canonical: string(policy.Body), Edit: edit, ID: policy.ID, ExpectedRevision: policy.Revision, WritesEnabled: true}}), []displayText{
+			localized("disk.policies.heading"), localized("disk.policies.intro"), localized("disk.policies.current"),
 			localized("disk.policies.canonical", policy.ID, policy.Revision), localized("disk.policies.edit"), localized("disk.policies.docker"),
 			localized("disk.policies.growth_note"), localized("disk.policies.thresholds_note"), localized("disk.policies.preview"),
+		}},
+		{"disk policies, writes off", render("disk_policies.html", page{Title: "Disk policies", TitleText: localized("disk.policies.heading"), DiskPolicies: &diskPoliciesPage{Items: []store.OpsPolicy{policy}, Selected: &policy, Canonical: string(policy.Body), Edit: edit, ID: policy.ID, ExpectedRevision: policy.Revision}}), []displayText{
+			localized("disk.policies.heading"), localized("disk.policies.intro_read"), localized("disk.writes_off"), localized("disk.policies.current"),
+			localized("disk.policies.canonical", policy.ID, policy.Revision),
+		}},
+		{"disk policies, none and writes off", render("disk_policies.html", page{Title: "Disk policies", TitleText: localized("disk.policies.heading"), DiskPolicies: &diskPoliciesPage{Edit: edit, ID: "disk-default"}}), []displayText{
+			localized("disk.policies.intro_read"), localized("disk.writes_off"), localized("disk.policies.empty_read"),
 		}},
 		{"disk policy review", render("disk_policy_review.html", page{Title: "Review disk policy", TitleText: localized("disk.policy_review.heading", policy.ID), DiskPolicyReview: &diskPolicyReviewPage{Preview: reviewed, Changes: operator.DiskPolicyChanges(reviewed.PreviousBody, reviewed.Policy.Body), Body: string(editBody), Reason: "retain older temporary files", IdempotencyKey: "fixture-policy-key", WritesEnabled: true}}), []displayText{
 			localized("disk.policy_review.heading", policy.ID), localized("disk.policy_review.intro", policy.Revision, policy.Revision+1),
@@ -98,7 +105,7 @@ func TestDiskPagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("disk.policy_review.apply", policy.Revision+1),
 		}},
 		{"first disk policy review", render("disk_policy_review.html", page{Title: "Review disk policy", TitleText: localized("disk.policy_review.heading", policy.ID), DiskPolicyReview: &diskPolicyReviewPage{Preview: first, Changes: operator.DiskPolicyChanges(nil, first.Policy.Body), Body: string(editBody), Reason: "first policy", IdempotencyKey: "fixture-first-key"}}), []displayText{
-			localized("disk.policy_review.field.data_mounts"), localized("disk.policy_review.not_set"), localized("disk.writes_disabled.restart"),
+			localized("disk.policy_review.field.data_mounts"), localized("disk.policy_review.not_set"), localized("disk.writes_off"),
 		}},
 		{"approval decision review", render("disk_approval_review.html", page{Title: "Review approval decision", TitleText: localized("disk.approval_review.heading"), DiskApprovalReview: &diskApprovalReviewPage{Preview: decision, IdempotencyKey: "fixture-decision-key", WritesEnabled: true}}), []displayText{
 			localized("disk.approval_review.heading"), localized("disk.approval_review.intro", "approval-fixture", localized("approvals.state.rejected")),
