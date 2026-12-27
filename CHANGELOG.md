@@ -11,16 +11,26 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Added
 
-- **Attention** tracks persistent health findings by device, in the console, `clawctl-hub findings` and the operator API. An open item shows its evidence: current, clearing with the earliest clearing time, device not reporting, or not evaluated while an identity conflict lasts. It also shows the device's last report, the latest device sync and the device actions available to the operator. Administrators can acknowledge a finding for up to 7 days or defer it for up to 30, replace a decision, or reopen it. Each decision is previewed with what it replaces and audited per item. It ends at its deadline, when the finding becomes more severe, or when the device is retired. The dashboard counts items needing action, and the daily summary names only causes without a decision. Health verdicts and fleet counts stay unchanged.
-- Administrators can accept a device identity after a rebuild or replacement from the device page, `clawctl-hub machine identity`, or the operator API. The Hub retains all identity history and flags a new conflict if another identity reports.
-- When error ingest is on, operators with View can review frequent errors, affected devices, individual records and counts of records not stored in **Reports → Error records**, the operator API and `clawctl-hub report errors`. Records list the newest receipt first. With ingest off, all three say how to turn it on.
-- The join page, `clawctl-hub joins` and `GET /v1/operator/joins` show when each installer last asked for its approval and which requests can be approved. A new join request returns `expires_in` and `poll_seconds`.
+- **Attention** tracks persistent health findings by device, in the console, `clawctl-hub findings` and the operator API. An open item shows its evidence: current, clearing with the earliest clearing time, device not reporting, or not evaluated while an identity conflict lasts. It also shows the device's last check-in receipt, the latest device sync and the next steps available to the operator, both for items that need action and for acknowledged or deferred items. When a device's next steps cannot be read, its items say so and link to the device. Administrators can acknowledge a finding for up to 7 days or defer it for up to 30, replace a decision, or reopen it, for up to 200 items at once. Each decision is previewed with what it replaces, audited per item and confirmed with a receipt. A confirmation that went stale shows each item's current state and previews the remaining items again. A decision ends at its deadline, when the finding becomes more severe, or when the device is retired. The page can be scoped to one device by ID or exact name. A finding opens or clears after five minutes, and the Hub keeps those timers across restarts. The dashboard, Attention and `clawctl-hub findings list` show how many findings are being confirmed and when the first joins the list. `findings list` shows each item's device sync, next steps and, for resolved items, the outcome. The dashboard counts items needing action, and the daily summary keeps the count of decided devices and names a cause for every device it lists. Health verdicts and fleet counts stay unchanged.
+- Administrators can accept a device identity after a rebuild or replacement from the device page, `clawctl-hub machine identity`, or the operator API. The Hub retains all identity history and flags a new conflict if another identity reports. The device page names the account that accepted it, and history and audit show the accepted identity and the reason.
+- When error ingest is on, operators with View can review frequent errors, affected devices, individual records and counts of records not stored in **Reports → Error records**, the operator API and `clawctl-hub report errors`. Records list the newest receipt first. With ingest off, all three say how to turn it on. Record reads refuse unknown or repeated query parameters, and the limits view tells zero refused records from zero stored records.
+- The join page, `clawctl-hub joins` and `GET /v1/operator/joins` show each request's state, when its installer last asked for its approval and which requests can be approved. A new join request returns `expires_in` and `poll_seconds`.
+- Audit entries can be selected by ID in the console, the operator API and `clawctl-hub audit list`. Each device timeline event links to its own audit entry, which links back to the surrounding activity.
+- Join commands tell a full join queue (`JOIN_QUEUE_FULL`, HTTP 429) from too many starts from one address and say when to try again. For a full queue, `Retry-After` counts down to the earliest expiry.
+- **Sign-ins** identifies saved credentials that need attention on devices without the matching CLI and gives the steps to run on the device.
+- Selecting a copyable console command selects all of it.
 
 ### Changed
 
 - Approving a join is refused with `JOIN_INSTALLER_NOT_WAITING` (HTTP 409) when its installer has not asked in the last 30 seconds. Run the join command on the device again and approve the new request.
 - An identity conflict is described as one device reporting more than one machine identity. History keeps the sentences recorded at the time.
 - Error ingest refuses a record whose fingerprint is longer than 128 bytes, like any other invalid record. Agents send 16-character fingerprints. A fingerprint over the limit that is already stored stays in the report with its counts, without a link to its records.
+- Device names are limited to 256 bytes when a ticket is created, a join is approved or a device is renamed (`BAD_DISPLAY_NAME`). Longer names stored earlier can be renamed by device ID.
+- Linux join exits 0 when joined or already joined, 1 on a failure, 2 for usage errors or a refused Hub address, 3 when rejected, 4 when the code expired, 5 when the Hub did not answer before the code expired, and 130 or 143 when interrupted. A first Windows installation that is enrolled but has no confirmed first report exits 24 and stays installed.
+- `clawctl-hub` device commands accept an exact device name or an ID, and list the matching IDs when a name is shared.
+- Disk changes answer `DISK_WRITES_DISABLED` (HTTP 412) while disk writes are off. The disk pages then hide those changes, say how to turn writes on and keep rollback available.
+- Audit and device history show action and source names in the console language, name findings as Attention does and show the device's current name.
+- Job details show the outcome first and keep protocol details in one receipt.
 
 ### Fixed
 
@@ -29,9 +39,17 @@ The release workflow reads that section as the release notes, so keep the headin
 - Agents with default settings record and upload their own errors. The error log is now `~/.local/share/clawctl/logs/errors.jsonl` on Linux and `~/Library/Logs/clawctl/errors.jsonl` on macOS, because the Linux service and an ordinary macOS account cannot write the earlier location under `/var/log`. Windows keeps `%ProgramData%\AI-Intune\logs\errors.jsonl`. See [Agent local error log](docs/OPERATOR-GUIDE.md#agent-local-error-log).
 - The Linux and Windows join commands keep waiting through a short Hub outage. They wait until the deadline the Hub gave with the code, ask again when the Hub does not answer or answers 429 or 5xx, and end a rejected request, an expired code and an unanswered wait each with one sentence and its own exit status.
 - Linux join now works from a root shell without sudo on Debian 13. It selects the installed SSH service and checks the account, user manager and rootless Podman before requesting approval. Repeating the command for the same account and Hub keeps the existing enrollment. See [Join a Linux machine](docs/AUTOPILOT.md#join-a-linux-machine-over-https).
+- A repeat join restarts a stopped agent service on Linux or a stopped scheduled task on Windows and checks that the agent reaches the Hub. When the device has no agent service or task, the join names the retire, remove and rejoin steps and requests no code. An interrupted join ends with the next step.
+- Linux installers check that the system bus answers before enabling linger.
+- Device pages show forms only for the actions available to the operator. Monitor-only devices offer their registry, identity, lifecycle and credential actions, and action links open the matching **Actions** section.
+- The device page offers a deployment channel change only when the Hub would accept it, so not for a device that has never reported or has an unfinished job.
+- The safe-cleanup preview on the disk page works for signed-in administrators.
+- A refused console link keeps the navigation and names the filter to correct. Action previews check the reason before confirmation.
+- **Reports** shows when daily delivery is off.
+- Long device names wrap in the console at every width. Ticket labels tell an expired unused ticket from a missing one, and enrollment reports say when a new registration is needed. The empty roster says when to save the one-time ticket token.
 - Console pages state what they can do now and the next step: the daily report page without a notification destination, the restore drill without a readable backup, a new deployment before an artifact is fetched, a job its device has not collected, an empty fleet, and revoking a ticket that has already expired.
 - Reason fields count against their own limit, show their validation message in the console language and clear the draft once the decision is saved.
-- First-administrator setup names the field to correct once the setup code is accepted. A rejected second-factor code can be retried, and an ended sign-in returns to the sign-in form.
+- First-administrator setup names the field to correct once the setup code is accepted. A rejected second-factor code can be retried, and an ended sign-in returns to the sign-in form. Setup keeps the username, and the sign-in and account confirmation forms say when to try again.
 - A refused disk policy form is audited as the action that was attempted. A malformed link to a disk page is no longer audited as a refused change.
 - `clawctl-hub job create --timeout` and `clawctl-hub report errors --since` refuse an invalid value before sending a request.
 - Hub upgrades now remove old agent installer bundles. Native upgrades keep the current and previous versions plus two others by default. Docker and Fly keep the image's version plus two others and restore missing bundles on rollback. Set [`CLAWCTL_KEEP_AGENT_BUNDLES`](docs/runbooks/UPGRADE-HUB.md) to change the number of extra versions.
@@ -41,6 +59,7 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Performance
 
 - Hub builds the daily report faster by reading outage times directly from device state history.
+- Attention and the findings API read each device's next steps once per view, from the read pool, without taking the Hub's writer.
 
 ## [v0.1.1] - 2026-12-23
 
