@@ -249,6 +249,8 @@ The dashboard, Attention and the `findings list` footer show how many findings a
 
 Use an exact device ID or display name in `/attention?machine=…`. A shared name includes every matching registration, including retired devices. The heading shows the scope. When two devices on the page share a name, compare the first eight characters of their IDs beside the name in the queue, preview, confirmation results and receipts. Select the device name in the queue to see its evidence. Select **View whole fleet** to remove the filter. Other queue counts always cover the fleet.
 
+When active devices share a display name, the daily report adds the first eight characters of each machine ID to the name, as in `Delta · a1b2c3d4`. This applies across all sections, even when only one of those devices appears in a section.
+
 A non-advisory health finding opens an item after five continuous minutes. The first-seen time includes those five minutes. A change in severity or disappearance also needs five minutes. While a device is unreachable, has never reported or has an identity conflict, only those three state conditions can open or clear. Other items wait for fresh evidence. Retirement closes the device’s open items and ends its decisions immediately. After restoration, a persistent finding opens a new item after the usual five minutes. The last section lists items cleared or retired in the past 14 days.
 
 The Hub keeps all three five-minute timers across restarts. If a device cannot report or be evaluated at startup, its saved timers wait for evidence. A matching observation uses the original start time, even if five minutes have already passed. The Hub evaluates reachability and identity conflicts immediately.
@@ -306,7 +308,7 @@ For HTTP 400 `FINDING_NOT_OPEN` or `FINDING_NOT_QUIET` and HTTP 412 `PRECONDITIO
 
 ### Request a fresh report or diagnostics
 
-Run the `job create --preview` command shown by `clawctl-hub findings list`. To start from a device ID, choose one of these commands.
+Run the `job create --preview` command shown by `clawctl-hub findings list`. For `clawctl-hub job create`, use `--machine <machine-id>` with the ID from `clawctl-hub machines list`. With `--db`, you can also supply a unique display name.
 
 ```sh
 clawctl-hub job create --kind device-sync --machine sample-id --preview

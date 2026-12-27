@@ -754,7 +754,7 @@ Enrollment 明確只有 ignored count/提示，見 `internal/web/templates/enrol
 
 ### Reports > Tickets / Audit / Changes
 
-每日報告的 **Scheduled checks** 區段會完整顯示裝置名稱（最長 256 個 UTF-8 位元組），涵蓋個別檢查結果及未納入任何啟用中排程的裝置。
+若多台未退役的裝置共用顯示名稱，每日報告會在名稱後加上各自裝置 ID 的前八個字元，例如 `Delta · a1b2c3d4`。即使某個區段只列出其中一台裝置，也會顯示這些字元。**Scheduled checks** 區段會完整顯示裝置名稱（最長 256 個 UTF-8 位元組），涵蓋個別檢查結果及未納入任何啟用中排程的裝置。
 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|

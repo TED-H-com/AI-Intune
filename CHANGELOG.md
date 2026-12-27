@@ -71,6 +71,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - An applied acknowledgement, deferral or reopen returns each item's decision as it stands after the request, with the decision it replaced in `replaced_decision`. `findings acknowledge|defer|reopen` names the missing argument.
 - Repeated agent restarts are reported as a crash loop only when systemd restarted the agent. Without that measurement the item says the agent restarted with an unknown cause; it stays a degrading item.
 - An expired, unused enrollment ticket is no longer offered for revocation on the device page, in Attention or in next steps; the device page says the ticket expired and that a new ticket creates a new registration.
+- The daily summary states an identity conflict once and adds a short device ID to names that more than one device shares. `job create` usage asks for a machine ID. First-run setup with `CLAWCTL_SETUP_CODE` asks for that value instead of pointing to the Hub log.
 
 ### Performance
 

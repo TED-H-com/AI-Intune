@@ -24,7 +24,7 @@ Choose `--builder auto|depot|remote|local` or `FLY_BUILDER` (default `auto`). Ea
 
 On restricted-egress hosts that allow only TCP 443 via an egress gateway, Depot's gRPC handshake can fail with EOF, and the classic builder stream can drop before an h2c upgrade returns 500. Local builds avoid those builder transports; the Fly image push only needs `registry.fly.io` over 443. Local Docker must still be able to obtain the Dockerfile's base images and build dependencies.
 
-When `/setup` returns 200, the script prints a generated first-run setup code once on your terminal. Protect terminal and log access. Once an admin exists, `/setup` returns 404 and the script never prints an old code. Finish setup in the browser or use the non-browser helper:
+When `/setup` returns 200, use the value of `CLAWCTL_SETUP_CODE` supplied at startup. If you left it unset, the script prints the generated first-run setup code once on your terminal. Protect terminal and log access. Once an admin exists, `/setup` returns 404 and the script never prints an old code. Finish setup in the browser or use the non-browser helper:
 
 ```sh
 # Save the first-run code privately in this file using a terminal editor.

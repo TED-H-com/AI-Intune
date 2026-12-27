@@ -68,7 +68,7 @@ docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/d
 
 Replace `hub.example.com` with your DNS name. Then:
 
-1. Open `https://hub.example.com/setup` and enter the setup code from the Hub log.
+1. Open `https://hub.example.com/setup` and enter the value of `CLAWCTL_SETUP_CODE` used at startup. If you left it unset, enter the generated code from the current Hub log.
 2. Create the admin account, add the TOTP secret to an authenticator app, and save the recovery codes.
 3. Select **Enroll devices** on the dashboard, register a machine, and download its keyed installer for Linux or macOS from the ticket page.
 4. On that machine, as the non-root account that will run the Agent, extract the archive and run `./install-agent.sh` (`./install-agent-macos.sh` on a Mac).

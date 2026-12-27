@@ -45,10 +45,10 @@ func runJobCreateCommand(ctx context.Context, argv []string, out, errOut io.Writ
 
 func runJobCreateCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
 	fs := flag.NewFlagSet("job create", flag.ContinueOnError)
-	const usage = "Usage: clawctl-hub job create --kind noop|device-sync|collect-diagnostics --machine <name|id> [--timeout SECONDS] (--preview | --reason REASON --confirm-name NAME [--idempotency-key KEY --preview-digest DIGEST]) [--json] [--hub-url URL | --db PATH]"
+	const usage = "Usage: clawctl-hub job create --kind noop|device-sync|collect-diagnostics --machine <machine-id> [--timeout SECONDS] (--preview | --reason REASON --confirm-name NAME [--idempotency-key KEY --preview-digest DIGEST]) [--json] [--hub-url URL | --db PATH]"
 	hubURL := fs.String("hub-url", "", "Hub URL")
 	dbPath := fs.String("db", "", "path to SQLite ledger for stopped Hub")
-	machine := fs.String("machine", "", "machine ID; --db accepts display name")
+	machine := fs.String("machine", "", "machine ID from clawctl-hub machines list (--db also accepts a display name)")
 	kind := fs.String("kind", "", "job type: noop (diagnostic job), device-sync (asks the agent for a full report) or collect-diagnostics (asks the agent for a redacted logs bundle)")
 	// The kind may follow --timeout. Check each value once its bounds are known.
 	var timeouts []string

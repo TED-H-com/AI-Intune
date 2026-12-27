@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
@@ -218,8 +219,8 @@ func TestCredentialExpiryOutranksGenericDegraded(t *testing.T) {
 		{DisplayName: "z-box", State: state.Degraded, Reason: "磁碟 88% 已用",
 			StateSince: now.Add(-2 * time.Hour)},
 		{DisplayName: "a-box", State: state.Degraded, Reason: "claude 的登入已過期",
-			StateSince:   now.Add(-2 * time.Hour),
-			CredExpiries: []CredExpiry{{Provider: "claude", Status: "expired", ExpiresAt: &exp}},
+			StateSince: now.Add(-2 * time.Hour),
+			Facts:      &state.Facts{Credentials: []state.CredFact{{Provider: "claude", Status: "expired", ExpiresAt: &exp}}},
 		},
 	}
 	got := Render(in)
@@ -235,8 +236,8 @@ func TestCredentialExpiryPeerTailStaysShort(t *testing.T) {
 	exp := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	machine := Machine{
 		DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 的登入已過期",
-		StateSince:   now.Add(-2 * time.Hour),
-		CredExpiries: []CredExpiry{{Provider: "claude", Status: "expired", ExpiresAt: &exp}},
+		StateSince: now.Add(-2 * time.Hour),
+		Facts:      &state.Facts{Credentials: []state.CredFact{{Provider: "claude", Status: "expired", ExpiresAt: &exp}}},
 	}
 	in := base()
 	in.Machines = []Machine{machine}
@@ -249,7 +250,7 @@ func TestCredentialExpiryPeerTailStaysShort(t *testing.T) {
 		t.Fatalf("沒有同儕卻多出跨機器尾巴：\n%s", withoutPeer)
 	}
 
-	machine.CredExpiries[0].Peers = []state.CredPeer{{DisplayName: "samplehub1", RefreshesSeen: 8}}
+	machine.Facts.Credentials[0].Peers = []state.CredPeer{{DisplayName: "samplehub1", RefreshesSeen: 8}}
 	in.Machines = []Machine{machine}
 	withPeer := Render(in)
 	if !strings.Contains(withPeer, wantOriginal+"; the same provider is renewing on samplehub1") {
@@ -282,7 +283,7 @@ func TestStableOrdering(t *testing.T) {
 	in := base()
 	for _, n := range []string{"m3", "m1", "m2"} {
 		in.Machines = append(in.Machines, Machine{
-			DisplayName: n, State: state.Degraded, Reason: "磁碟 88% 已用",
+			ID: n + "-registration", DisplayName: n, State: state.Degraded, Reason: "磁碟 88% 已用",
 			StateSince: now.Add(-time.Hour),
 		})
 	}
@@ -292,8 +293,9 @@ func TestStableOrdering(t *testing.T) {
 			t.Fatalf("同樣的輸入產生了不同的早報：\n%s\n---\n%s", first, got)
 		}
 	}
-	if strings.Index(first, "m1") > strings.Index(first, "m2") {
-		t.Errorf("同權重的行應該照名字排：\n%s", first)
+	const want = "5/5 reporting\nm1 degraded: 磁碟 88% 已用\nm2 degraded: 磁碟 88% 已用\nm3 degraded: 磁碟 88% 已用\n"
+	if first != want {
+		t.Errorf("got %q, want %q", first, want)
 	}
 }
 
@@ -663,7 +665,7 @@ func TestFindingDailyCauses(t *testing.T) {
 	check(m, "sample-host-1 — first output", "sample-host-1 — second output", "sample-host-1 — third output")
 	m.Findings = []state.Finding{cred, low}
 	m.Reason = cred.Message
-	m.CredExpiries = []CredExpiry{{Provider: "sample", Status: "expired"}}
+	m.Facts = &state.Facts{Credentials: []state.CredFact{{Provider: "sample", Status: "expired"}}}
 	m.Decided = map[string]bool{cred.Key(): true}
 	check(m, "sample-host-1 — second output"+suffix)
 	m.Decided = map[string]bool{low.Key(): true}
@@ -672,7 +674,7 @@ func TestFindingDailyCauses(t *testing.T) {
 	m.State, m.Reason = state.Unreachable, down.Message
 	m.Decided = map[string]bool{down.Key(): true}
 	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
-	m.CredExpiries = nil
+	m.Facts = nil
 	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
 	m.Changed = true
 	check(m, "sample-host-1 started reporting, now unreachable (1 acknowledged or deferred)")
@@ -744,5 +746,112 @@ func TestOpenFindingCauses(t *testing.T) {
 			m.Findings, m.Decided = nil, nil
 			check(prefix + name + " — " + tc.words + ", +1 more open")
 		})
+	}
+}
+
+func TestIdentityConflictLines(t *testing.T) {
+	judge := state.Derive(state.Facts{Conflict: true})
+	const reason = "Identity conflict: this device reports more than one machine identity"
+	for _, tc := range []struct {
+		name     string
+		previous state.State
+		want     string
+	}{
+		{"steady", "", "Ora: " + reason},
+		{"transition", state.Online, "Ora online → " + reason},
+		{"first", state.NeverReported, "Ora started reporting: " + reason},
+		{"blink", state.Unreachable, "Ora: " + reason},
+		{"other state", "", "Ora degraded: " + reason},
+		{"absent", "", "Ora identity conflict: Low disk space — open, not evaluated during the identity conflict"},
+		{"decided", state.Online, "Ora online → identity conflict (1 acknowledged or deferred)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := Machine{ID: "ora", DisplayName: "Ora", State: judge.State, Reason: judge.Reason, Changed: tc.previous != "", PreviousState: tc.previous}
+			in := base()
+			switch tc.name {
+			case "blink":
+				m.UnreachableAt = []time.Time{now}
+				in.Machines = []Machine{{ID: "other", DisplayName: "Other", State: state.Online, UnreachableAt: m.UnreachableAt}}
+			case "other state":
+				m.State = state.Degraded
+			case "absent":
+				m.OpenAbsent = []OpenFinding{{Name: "Low disk space", EvidenceState: "not-evaluated"}}
+			case "decided":
+				m.Decided = map[string]bool{judge.Findings[0].Key(): true}
+			}
+			in.Machines = append(in.Machines, m)
+			got := Render(in)
+			if !strings.HasSuffix(got, "\n"+tc.want+"\n") {
+				t.Errorf("want line %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestDailyDeviceLabels(t *testing.T) {
+	in := Input{
+		Now: now, Expected: 3, Reporting: 2, ReportingKnown: true,
+		FleetCounts: map[state.State]int{state.Degraded: 1, state.NeverReported: 1, state.Online: 1},
+		Machines: []Machine{
+			{ID: "bbbbbbbb-2", DisplayName: "Delta", State: state.NeverReported},
+			{ID: "cccccccc-3", DisplayName: "Spare", State: state.Online, Changed: true, PreviousState: state.Unreachable},
+			{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Degraded, Quiet: true,
+				Decided: map[string]bool{"disk": true}, Findings: []state.Finding{{Kind: "workload", Message: "missing output"}}},
+		},
+		ScheduledChecks: []scheduledcheck.Schedule{{Name: "Daily", Targets: []scheduledcheck.Result{
+			{MachineID: "cccccccc-3", DisplayName: "Spare", InWindow: true, Status: "failed", At: now},
+			{MachineID: "bbbbbbbb-2", DisplayName: "Delta", InWindow: true, Status: "not_run", At: now},
+			{MachineID: "aaaaaaaa-1", DisplayName: "Delta", InWindow: true, Status: "pending", At: now},
+		}}},
+	}
+	const want = "2/3 reporting · degraded 1 · never reported 1 · acknowledged or deferred 1\n" +
+		"Delta · bbbbbbbb on the roster but never checked in\n" +
+		"Delta · aaaaaaaa — missing output (+1 acknowledged or deferred)\n" +
+		"Spare recovered (was unreachable)\n" +
+		"Acknowledged or deferred: Delta · aaaaaaaa\n" +
+		"Scheduled checks\n" +
+		"Delta · aaaaaaaa — Daily: awaiting result (2026-09-03 08:00 UTC)\n" +
+		"Delta · bbbbbbbb — Daily: not run (2026-09-03 08:00 UTC)\n" +
+		"Spare — Daily: failed (2026-09-03 08:00 UTC)\n"
+	for range 2 {
+		if got := Render(in); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+		slices.Reverse(in.Machines)
+		slices.Reverse(in.ScheduledChecks[0].Targets)
+	}
+	in.ScheduledChecks[0].Targets = in.ScheduledChecks[0].Targets[:2]
+	in.Machines[2] = Machine{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, Changed: true, PreviousState: state.Degraded, Untargeted: true}
+	got := Render(in)
+	for _, line := range []string{
+		"Delta · aaaaaaaa recovered (was degraded)",
+		"Delta · bbbbbbbb — Daily: not run (2026-09-03 08:00 UTC)",
+		"Delta · aaaaaaaa: not targeted by any enabled schedule",
+	} {
+		if !strings.Contains(got, "\n"+line+"\n") {
+			t.Errorf("missing %q in %q", line, got)
+		}
+	}
+}
+
+func TestDailyGroupedLabels(t *testing.T) {
+	in := base()
+	in.Machines = []Machine{
+		{ID: "bbbbbbbb-2", DisplayName: "Delta", State: state.Unreachable, UnreachableAt: []time.Time{now.Add(-time.Minute)}},
+		{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, UnreachableAt: []time.Time{now}},
+		{ID: "cccccccc-3", DisplayName: "Spare", State: state.Online},
+	}
+	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb within 1 min (from 07:59) went quiet together; Delta · bbbbbbbb still unreachable") {
+		t.Error(got)
+	}
+	for _, name := range []string{"Third", "Zed"} {
+		in.Machines = append(in.Machines, Machine{ID: name, DisplayName: name})
+	}
+	for i := range in.Machines {
+		in.Machines[i].UnreachableAt = nil
+		in.Machines[i].State = state.NeverReported
+	}
+	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb, Spare and others (5 devices) on the roster but never checked in") {
+		t.Error(got)
 	}
 }

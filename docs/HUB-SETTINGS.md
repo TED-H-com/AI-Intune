@@ -60,7 +60,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 | `CLAWCTL_PUBLIC_URL` | `serve`, `report`, `--operator-auth-check` | none | The console's HTTPS origin in `local` and `both` modes; HTTP only on a loopback listener. In `tailscale` mode, a set value must be `http://` and the listen address. |
 | `CLAWCTL_REQUIRE_MFA` | `serve` in `local` and `both` modes | on | `0`, `false` or `off` lets local admins sign in with a password only. |
 | `CLAWCTL_ADMIN_MFA_WINDOW` | `serve` in `local` and `both` modes | `12h` | How long an MFA confirmation covers routine admin actions. Dangerous actions need one from the last 5 minutes. |
-| `CLAWCTL_SETUP_CODE` | `serve` in `local` and `both` modes, before the first account | a random code, written to the log | First-run setup code: at least 16 characters, not counting spaces and hyphens. |
+| `CLAWCTL_SETUP_CODE` | `serve` in `local` and `both` modes, before the first account | a random code, written to the log | For first-run setup, enter the supplied value (at least 16 characters excluding spaces and hyphens). The Hub logs only generated codes. |
 | `CLAWCTL_TRUSTED_PROXIES` | `serve` | none | Proxy addresses or prefixes (IPv4 /8 or narrower, IPv6 /16 or narrower) whose client address header the Hub uses. |
 | `CLAWCTL_CLIENT_IP_HEADER` | `serve` | `X-Forwarded-For` | That header: `X-Forwarded-For`, `Fly-Client-IP` or `CF-Connecting-IP`. |
 | `CLAWCTL_HUB_ARGON_CONCURRENCY` | `serve` | `2` | Maximum password hashes computed at once. |

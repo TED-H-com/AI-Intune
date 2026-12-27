@@ -53,7 +53,7 @@ CLAWCTL_AUTH_MODE=local CLAWCTL_LISTEN=127.0.0.1:8787 CLAWCTL_PUBLIC_URL=http://
 
 If another program uses port 8787, choose a free port and use it in `CLAWCTL_LISTEN`, `CLAWCTL_PUBLIC_URL` and the addresses below.
 
-Leave the Hub running. Open `http://127.0.0.1:8787/setup`, enter the setup code from the Hub log, create the admin and confirm TOTP, as in step 3 below. Register this machine at `http://127.0.0.1:8787/machines/enrollment` and download its keyed Linux installer from the ticket page. In a second terminal, with the archive name your browser saved:
+Leave the Hub running. Open `http://127.0.0.1:8787/setup` and enter the value of `CLAWCTL_SETUP_CODE` used at startup. If you left it unset, use the generated code in the current Hub log. Create the admin and confirm TOTP as in step 3 below. Register this machine at `http://127.0.0.1:8787/machines/enrollment` and download its keyed Linux installer from the ticket page. In a second terminal, with the archive name your browser saved:
 
 ```bash
 mkdir -m 700 "$HOME/clawctl-trial/agent"
@@ -143,7 +143,7 @@ Use a Linux server with Docker Engine and the Compose plugin, a domain you contr
    docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/docker/docker-compose.autopilot.yml logs hub
    ```
 
-   Read the first-run setup URL and code from the Hub log. Visit `https://hub.example.com/setup`, enter the code, and create the admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: at least 12 characters, at most 256 bytes). Then scan/enter the TOTP secret in an authenticator app and save the recovery codes before continuing to the dashboard. Setup closes after the first account exists. Later visits use `/login`. If you supplied a setup code, use that value: it is not printed in the log. Protect access to the logs.
+   Use the value of `CLAWCTL_SETUP_CODE` set at startup. If you left it unset, read the generated code from the current Hub log. Visit `https://hub.example.com/setup`, enter the code, and create the admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: at least 12 characters, at most 256 bytes). Then scan/enter the TOTP secret in an authenticator app and save the recovery codes before continuing to the dashboard. Setup closes after the first account exists. Later visits use `/login`. The Hub never logs a supplied code. Protect access to the logs.
 4. In the Web console's enrollment workflow, review the name and expiry. Confirming adds the device to the registry and counts it immediately. Download the **keyed installer** for its OS and architecture from the token result page (`linux/amd64`, `linux/arm64`, `darwin/amd64` or `darwin/arm64`). That response is the one-time secret delivery: keep the token/package private. Downloading does not redeem the ticket or extend its TTL. If the result is lost, revoke the pending ticket and issue a fresh one.
 5. Transfer the archive privately to that Linux endpoint. As the **non-root account that will run the agent**, with sudo available:
 
@@ -213,7 +213,7 @@ Do not add forwarded identity semantics. Follow steps 3–6 above for setup and 
 
 ## Quick start C: Fly.io
 
-Use [Autopilot on Fly (recommended)](DEPLOY-FLY.md#autopilot-on-fly-recommended) for a hosted Hub without Tailscale: create the app and volume, stage optional R2/Telegram secrets, deploy the `hub-fly` image with `ops/fly/fly.toml`, read the setup code from `fly logs`, and create your admin with TOTP and recovery codes. Fly provides HTTPS at `https://<app>.fly.dev`; choose any custom domain before enrolling machines with keyed installers. Backups are optional but recommended.
+Use [Autopilot on Fly (recommended)](DEPLOY-FLY.md#autopilot-on-fly-recommended) for a hosted Hub without Tailscale: create the app and volume, stage optional R2/Telegram secrets, deploy the `hub-fly` image with `ops/fly/fly.toml`, use the supplied `CLAWCTL_SETUP_CODE` or the generated code from `fly logs`, and create your admin with TOTP and recovery codes. Fly provides HTTPS at `https://<app>.fly.dev`; choose any custom domain before enrolling machines with keyed installers. Backups are optional but recommended.
 
 ## Quick start D: Oracle Cloud VM
 

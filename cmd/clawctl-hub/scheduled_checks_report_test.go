@@ -18,12 +18,13 @@ func TestBuildReportScheduledChecksAndCoverage(t *testing.T) {
 	f := newJobsFixture(t, targeted)
 	now := time.Now().UTC().Truncate(time.Second)
 	enabled, disabled := true, false
+	other := enrollViaHTTP(t, f.mux, f.store, untargeted)
 	for _, m := range []struct {
 		id      string
 		enabled *bool
 	}{
 		{f.machine.id, &enabled},
-		{enrollViaHTTP(t, f.mux, f.store, untargeted).id, &enabled},
+		{other.id, &enabled},
 		{enrollViaHTTP(t, f.mux, f.store, "Monitor only").id, &disabled},
 	} {
 		c := model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: now, JobsEnabled: m.enabled, ScriptV1: true}
@@ -63,5 +64,26 @@ func TestBuildReportScheduledChecksAndCoverage(t *testing.T) {
 	}
 	if strings.Contains(checks, "Monitor only: not targeted") {
 		t.Fatal("monitor-only agent listed as untargeted")
+	}
+	if strings.Contains(checks, targeted+": not targeted") {
+		t.Fatal("targeted agent listed as untargeted")
+	}
+
+	// Give both registrations the same maximum-length name. The ID suffix
+	// must survive name scrubbing on either side of the coverage check.
+	if _, err := f.store.DB().Exec("UPDATE machine_registry SET display_name=? WHERE machine_id=?", targeted, other.id); err != nil {
+		t.Fatal(err)
+	}
+	body, err = (&hub{store: f.store}).buildReport(now, now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		targeted + " · " + f.machine.id[:8] + " — fleet-daily-health: not run",
+		targeted + " · " + other.id[:8] + ": not targeted by any enabled schedule",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in Scheduled checks", want)
+		}
 	}
 }

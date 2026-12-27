@@ -96,6 +96,8 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 
 ### Operator
 
+執行 `clawctl-hub job create` 時，請以 `--machine <machine-id>` 指定從 `clawctl-hub machines list` 查到的裝置 ID。使用 `--db` 時也可指定唯一的顯示名稱。
+
 所有接受 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。ID 優先。透過 HTTP 查名稱需要 `view` 權限。同名時會列出所有相符的 ID（含已退場的裝置），請指定其中一個 ID。查無裝置時，請執行 `clawctl-hub machines list`。確認身分時，`machine identity` 先顯示結果，只有可以重試的失敗才會顯示重試指示。
 若裝置沒有身分衝突，預覽與套用的 API 都會傳回 HTTP 409 `IDENTITY_NO_CONFLICT`。CLI 顯示 `<裝置名稱> has no identity conflict. Nothing changed.`。若無法取得名稱，則顯示 `--machine` 指定的值。
 

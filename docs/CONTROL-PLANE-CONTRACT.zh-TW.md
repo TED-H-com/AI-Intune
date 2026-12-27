@@ -864,6 +864,8 @@ unmanaged 的那一份收成 managed）要等那個欄位，而且「都變 mana
 discovery 失敗就失敗，不回退本機 DB。因此預覽讀到的是 service process 已載入的 expectations、
 釘住的 public URL 與還原演練章，而不是另一個 shell process 重建的一個相似世界。
 
+若多台未退役的裝置共用顯示名稱，每日報告會在名稱後加上各自裝置 ID 的前八個字元，例如 `Delta · a1b2c3d4`。即使某個區段只列出其中一台裝置，也會顯示這些字元。若原因已說明身分衝突，裝置明細只會列出一次，例如 `Ora: Identity conflict: this device reports more than one machine identity`。
+
 ⚠⚠ 這個 GET 只產生「現在會生成的本文」，不呼叫 `deliver`，也不寫 notification receipt；讀一次
 不能吃掉今天尚未送出的早報。窗以 `since_seconds` 表達，預設 24 小時、最短 1 秒、最長 30 天，
 回應同時帶 Hub 的整秒 `evaluated_at`、`since` 與 `window_seconds`。官方 client 要自己重算三者，

@@ -43,6 +43,8 @@ For a finding still being confirmed, check again at the end of the displayed UTC
 
 If a saved receipt shows **Now**, use **Open in the queue** to check the item before acting again. The timestamp describes the earlier action. Switching languages from an action result returns to its back page. A refused Attention decision keeps the device filter if valid.
 
+In the daily report, match shared names by the first eight characters of the machine ID across sections. For example, `Delta · a1b2c3d4` and `Delta · e5f6a7b8` are separate registrations.
+
 For a known problem, record a reason and a deadline. The daily report groups devices with decisions on every open item under “Acknowledged or deferred”. The header keeps the device count when the names are folded into “more in hub”. A device in this group also gets its own line while the Hub confirms a new finding. Its decision count includes items that are clearing. If all current findings have decisions but an undecided item remains open, check its evidence state on the device line. Reminders resume when a decision expires or severity increases. Reopen an item to resume reminders immediately.
 
 ## Investigate Degraded machines

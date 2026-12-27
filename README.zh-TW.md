@@ -68,7 +68,7 @@ docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/d
 
 把 `hub.example.com` 換成你的 DNS 名稱。接著：
 
-1. 開啟 `https://hub.example.com/setup`，輸入 Hub log 裡的 setup code。
+1. 開啟 `https://hub.example.com/setup`，輸入啟動 Hub 時設定的 `CLAWCTL_SETUP_CODE`。若未設定，請從最近一次啟動的 Hub 日誌取得自動產生的設定碼。
 2. 建立管理員帳號，把 TOTP secret 加進驗證器 app，並保存 recovery codes。
 3. 在儀表板選 **註冊裝置**，登記一台機器，並從 ticket 頁面下載它專屬的 Linux 或 macOS 安裝包。
 4. 在那台機器上，以之後要執行 Agent 的非 root 帳號解開安裝包，執行 `./install-agent.sh`（Mac 上執行 `./install-agent-macos.sh`）。

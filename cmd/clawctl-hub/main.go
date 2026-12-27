@@ -1353,7 +1353,17 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 			in.HubEvents = append(in.HubEvents, report.HubEvent{At: e.At, Kind: e.Kind, Detail: e.Detail})
 		}
 	}
-	for _, m := range ov.Machines {
+	in.ScheduledChecks, err = h.store.ScheduledChecks(since, now, true)
+	if err != nil {
+		return "", err
+	}
+	targeted := make(map[string]bool)
+	for _, schedule := range in.ScheduledChecks {
+		for _, target := range schedule.Targets {
+			targeted[target.MachineID] = true
+		}
+	}
+	for i, m := range ov.Machines {
 		if !m.InDenominator() {
 			continue
 		}
@@ -1367,6 +1377,16 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 			State:         m.State,
 			Reason:        m.Reason,
 			Findings:      m.Findings,
+			Facts:         &ov.Machines[i].Facts,
+		}
+		// Coverage returns names only. Keep the result with its registration
+		// and index the schedule targets once for the whole fleet.
+		if !targeted[m.MachineID] {
+			names, err := h.store.UntargetedScheduleMachines(ov.Machines[i:i+1], nil, now)
+			if err != nil {
+				return "", err
+			}
+			rm.Untargeted = len(names) > 0
 		}
 		for _, item := range absent[m.MachineID] {
 			name := web.FindingNameEnglish(store.FindingItem{Code: item.Code, Subject: item.Subject})
@@ -1381,29 +1401,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		if rm.Changed {
 			rm.PreviousState = h.previousState(m.MachineID)
 		}
-		for _, c := range m.Facts.Credentials {
-			// ⚠ 還在寬限內的過期票不進早報。早報答的是「今天要動什麼手」，
-			// 而一張閒置了 2 小時、下次用就會自己續的 claude 票沒有手要動 ——
-			// 讓它天天上早報，就是 SPEC §4.3 刪掉 expires_soon 的那個理由。
-			// 判斷用同一支 state.CredGrace，跟詳細頁的判決不會各說各話。
-			if _, _, inGrace := state.CredGrace(c, m.Facts.Now); inGrace {
-				continue
-			}
-			if c.Status == "expired" || c.Status == "expires_soon" || c.Status == "failed" {
-				rm.CredExpiries = append(rm.CredExpiries, report.CredExpiry{
-					Provider: c.Provider, Status: c.Status, ExpiresAt: c.ExpiresAt, Peers: c.Peers,
-				})
-			}
-		}
 		in.Machines = append(in.Machines, rm)
-	}
-	in.ScheduledChecks, err = h.store.ScheduledChecks(since, now, true)
-	if err != nil {
-		return "", err
-	}
-	in.UntargetedMachines, err = h.store.UntargetedScheduleMachines(ov.Machines, in.ScheduledChecks, now)
-	if err != nil {
-		return "", err
 	}
 	return report.Render(in), nil
 }

@@ -881,6 +881,8 @@ The daily report preview is served by `GET /v1/operator/daily-report` and `clawc
 If discovery fails, the command fails, and it does not fall back to the local DB. So the preview reads the expectations the service process has loaded,
 the pinned public URL, and the restore drill stamp, not a similar world rebuilt by another shell process.
 
+When active devices share a display name, the daily report adds the first eight characters of each machine ID to the name, as in `Delta · a1b2c3d4`. This applies across all sections, even when only one of those devices appears in a section. When the reason already states the identity conflict, the device line gives it once, as in `Ora: Identity conflict: this device reports more than one machine identity`.
+
 ⚠⚠ This GET only produces "the body that would be generated now". It does not call `deliver` and does not write a notification receipt. One read
 cannot use up today's daily report that has not been sent yet. The window is given by `since_seconds`: the default is 24 hours, the minimum is 1 second, and the maximum is 30 days.
 The response also carries the Hub's whole-second `evaluated_at`, `since`, and `window_seconds`. The official client must recompute all three

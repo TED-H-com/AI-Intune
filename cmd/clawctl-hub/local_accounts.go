@@ -72,8 +72,9 @@ func initializeSetupCode(st *store.Store, config *cloudBoundaryConfig, printf fu
 	}
 	hash := setupCodeHash(sha256.Sum256([]byte(normalizeSetupCode(code))))
 	config.setupCode = &hash
+	config.setupCodeSupplied = provided
 	if provided {
-		printf("first-run setup: open %s/setup; the operator-provided setup code is required (valid until the first admin is created; restart the Hub to rotate it)", config.public.BaseURL())
+		printf("first-run setup: open %s/setup; the operator-provided setup code is required until the first admin is created", config.public.BaseURL())
 	} else {
 		printf("first-run setup: open %s/setup and enter setup code %s (valid until the first admin is created; restart the Hub to rotate it)", config.public.BaseURL(), code)
 	}
@@ -199,8 +200,14 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			return
 		}
 		next := safeLoginNext(r.URL.Query().Get("next"))
+		renderForm := func(message, username string) {
+			ui.RenderAccountForm(w, web.AccountForm{
+				Setup: setup, SetupCodeSupplied: boundary.cloud.setupCodeSupplied,
+				Next: next, Error: message, Username: username,
+			})
+		}
 		if r.Method == http.MethodGet {
-			ui.RenderAccountForm(w, setup, next, "", "")
+			renderForm("", "")
 			return
 		}
 		if !limiter.allow(ip) {
@@ -214,7 +221,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 					r.Body = http.MaxBytesReader(w, r.Body, 4096)
 					username = r.PostFormValue("username")
 				}
-				ui.RenderAccountForm(w, setup, next, message, username)
+				renderForm(message, username)
 			}
 			return
 		}
@@ -230,7 +237,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 		signInEnded := func() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
-			ui.RenderAccountForm(w, false, next, "This sign-in has ended. Sign in again.", "")
+			renderForm("This sign-in has ended. Sign in again.", "")
 		}
 		var account store.HubAccount
 		var err error
@@ -288,7 +295,11 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 				setupUsername = r.PostForm.Get("username")
 				switch {
 				case errors.Is(err, store.ErrAccountAuth):
-					message = "The setup code is incorrect. Check the Hub log or the code set at startup."
+					if boundary.cloud.setupCodeSupplied {
+						message = "The setup code is incorrect. Enter the CLAWCTL_SETUP_CODE value this Hub was started with."
+					} else {
+						message = "The setup code is incorrect. Find the current code in the Hub log."
+					}
 				case errors.Is(err, store.ErrAccountUsername):
 					message = "Choose a username of 3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
 				case errors.Is(err, store.ErrAccountPassword):
@@ -297,7 +308,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 					message = "Admin creation failed. Try again."
 				}
 			}
-			ui.RenderAccountForm(w, setup, next, message, setupUsername)
+			renderForm(message, setupUsername)
 			return
 		}
 		if !setup && r.URL.Path != "/login/mfa" {

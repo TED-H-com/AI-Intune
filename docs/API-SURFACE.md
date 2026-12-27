@@ -98,6 +98,8 @@ not two special cases. The literal value `hub` is accepted only when the Hub hos
 
 ### Operator
 
+For `clawctl-hub job create`, use `--machine <machine-id>` with the ID from `clawctl-hub machines list`. With `--db`, you can also supply a unique display name.
+
 Every `clawctl-hub machine` subcommand with `--machine` accepts a device ID or an exact display name. IDs take precedence. Name lookup over HTTP requires `view`. If multiple registrations share a name, choose one of the listed IDs, including retired devices. If no device matches, run `clawctl-hub machines list`. When accepting an identity, `machine identity` reports the outcome first and gives retry instructions only for retryable failures.
 When there is no conflict, both identity endpoints return HTTP 409 `IDENTITY_NO_CONFLICT`. The CLI reports `<device> has no identity conflict. Nothing changed.` using the name when available or the supplied `--machine` value.
 

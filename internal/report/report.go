@@ -15,6 +15,7 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -36,9 +37,8 @@ const StaleAfter = 7 * 24 * time.Hour
 // Input 是產生早報需要的一切。刻意跟 store 解耦 —— 早報的措辭是產品決策，
 // 不該被資料層的形狀綁住。
 type Input struct {
-	ScheduledChecks    []scheduledcheck.Schedule
-	UntargetedMachines []string
-	Now                time.Time
+	ScheduledChecks []scheduledcheck.Schedule
+	Now             time.Time
 	// Since 是上一則早報的時間。變化以此為基準。
 	Since time.Time
 
@@ -98,6 +98,7 @@ type OpenFinding struct {
 type Machine struct {
 	OpenAbsent  []OpenFinding
 	Decided     map[string]bool
+	Untargeted  bool // Reporting and job-enabled, outside every enabled schedule.
 	Quiet       bool // All open items have decisions. New live findings may still need a line.
 	ID          string
 	DisplayName string
@@ -121,15 +122,15 @@ type Machine struct {
 	// PreviousState：Changed 為 true 時的前一個狀態。
 	PreviousState state.State
 	Findings      []state.Finding
-	// CredExpiries：即將或已經過期的憑證。
-	CredExpiries []CredExpiry
+	// Facts are the judge's inputs for this device; the report reads its credentials.
+	Facts *state.Facts
 }
 
-type CredExpiry struct {
-	Provider  string
-	Status    string
-	ExpiresAt *time.Time
-	Peers     []state.CredPeer
+func (m Machine) credentials() []state.CredFact {
+	if m.Facts == nil {
+		return nil
+	}
+	return m.Facts.Credentials
 }
 
 // line 是候選的一行，帶著排序用的權重。
@@ -160,8 +161,15 @@ func Render(in Input) string {
 	// --- 第一行永遠是分母。這是死人之鐘的心跳，也是「名冊是分母」的體現。
 	b.WriteString(header(in))
 
+	suffix := deviceLabels(in.Machines)
+	checks := scheduledChecksSection(in, suffix)
+	if len(suffix) > 0 {
+		in.Machines = slices.Clone(in.Machines)
+		for i := range in.Machines {
+			in.Machines[i].DisplayName += suffix[in.Machines[i].ID]
+		}
+	}
 	lines := collect(in)
-	checks := scheduledChecksSection(in)
 	sort.SliceStable(lines, func(i, j int) bool {
 		if lines[i].rank != lines[j].rank {
 			return lines[i].rank < lines[j].rank
@@ -206,6 +214,22 @@ func Render(in Input) string {
 		fmt.Fprintf(&b, "→ %s/\n", in.BaseURL)
 	}
 	return b.String()
+}
+
+// Count before grouping or folding. A quiet device can share its name
+// with a device that appears only in a different section.
+func deviceLabels(machines []Machine) map[string]string {
+	count := make(map[string]int, len(machines))
+	for _, m := range machines {
+		count[m.DisplayName]++
+	}
+	suffix := make(map[string]string)
+	for _, m := range machines {
+		if count[m.DisplayName] > 1 {
+			suffix[m.ID] = fmt.Sprintf(" · %.8s", m.ID)
+		}
+	}
+	return suffix
 }
 
 func header(in Input) string {
@@ -525,6 +549,31 @@ func (m Machine) decisionSuffix() string {
 	return fmt.Sprintf(" (+%d acknowledged or deferred)", len(m.Decided))
 }
 
+func (m Machine) newcomer() bool {
+	return m.PreviousState == "" || m.PreviousState == state.NeverReported
+}
+
+func (m Machine) statusLine(cause string, fromBlink bool) string {
+	reasonNamesState := m.State == state.IdentityConflict && cause == ": "+m.Reason
+	if m.Changed && !fromBlink {
+		if m.newcomer() {
+			if reasonNamesState {
+				return m.DisplayName + " started reporting" + cause
+			}
+			return m.DisplayName + " started reporting, now " + labelOf(m.State) + cause
+		}
+		prefix := m.DisplayName + " " + labelOf(m.PreviousState) + " → "
+		if reasonNamesState {
+			return prefix + m.Reason
+		}
+		return prefix + labelOf(m.State) + cause
+	}
+	if reasonNamesState {
+		return m.DisplayName + cause
+	}
+	return m.DisplayName + " " + labelOf(m.State) + cause
+}
+
 func collect(in Input) []line {
 	var out []line
 	if l, ok := restoreDrillLine(in); ok {
@@ -579,6 +628,8 @@ func collect(in Input) []line {
 				stillDown = append(stillDown, b.names[i])
 			}
 		}
+		sort.Strings(b.names)
+		sort.Strings(stillDown)
 		// ⚠⚠ 這一段的第一版寫死了「一起失聯又恢復」。
 		//
 		// 那句話對「已經回來了」的情況是對的，對「現在還是黑的」就是**謊話**
@@ -682,7 +733,7 @@ func collect(in Input) []line {
 		// 這一條是看真的輸出改的：原本印出「sampleagent2 從未報到 → 降級」，
 		// 字面上完全正確，但讀起來像在說它「現在沒報到」——
 		// 而那跟事實正好相反，它剛剛才第一次講話。
-		newcomer := m.PreviousState == "" || m.PreviousState == state.NeverReported
+		//
 		// ⚠⚠ 這一台的「失聯」上面已經算在某一次 Hub 眨眼裡了。
 		//
 		// 第一版寫的是 `if blinked[m.ID] { continue }` —— 整台跳過。那是過頭了：
@@ -695,16 +746,7 @@ func collect(in Input) []line {
 		fromBlink := blinked[m.ID] && m.PreviousState == state.Unreachable
 		cause, allDecided := m.cause()
 		if m.Changed && m.State != state.Online {
-			var txt string
-			switch {
-			case newcomer:
-				txt = fmt.Sprintf("%s started reporting, now %s", m.DisplayName, labelOf(m.State))
-			case fromBlink:
-				txt = fmt.Sprintf("%s %s", m.DisplayName, labelOf(m.State))
-			default:
-				txt = fmt.Sprintf("%s %s → %s", m.DisplayName, labelOf(m.PreviousState), labelOf(m.State))
-			}
-			out = append(out, line{rank: 1, tiebreak: m.DisplayName, text: txt + cause})
+			out = append(out, line{rank: 1, tiebreak: m.DisplayName, text: m.statusLine(cause, fromBlink)})
 			continue
 		}
 		// 修好了也要講 —— 否則人不知道昨天那條到底處理完了沒有。
@@ -716,7 +758,7 @@ func collect(in Input) []line {
 				continue
 			}
 			txt := fmt.Sprintf("%s recovered (was %s)", m.DisplayName, labelOf(m.PreviousState))
-			if newcomer {
+			if m.newcomer() {
 				txt = fmt.Sprintf("%s checked in for the first time", m.DisplayName)
 			}
 			out = append(out, line{rank: 4, tiebreak: m.DisplayName, text: txt})
@@ -725,7 +767,10 @@ func collect(in Input) []line {
 
 		// --- 憑證：有明確截止時間，值得單獨一行。
 		first := len(out)
-		for _, c := range m.CredExpiries {
+		for _, c := range m.credentials() {
+			if _, _, inGrace := state.CredGrace(c, in.Now); inGrace {
+				continue
+			}
 			credential := state.Finding{Kind: "credential", Code: "credential.health", Subject: c.Provider}
 			if allDecided || m.Decided[credential.Key()] {
 				continue
@@ -739,14 +784,14 @@ func collect(in Input) []line {
 				if peer, _, ok := state.MostActiveCredPeer(c.Peers); ok {
 					txt += fmt.Sprintf("; the same provider is renewing on %s", peer.DisplayName)
 				}
-				out = append(out, line{rank: 2, tiebreak: m.DisplayName + c.Provider, text: txt})
+				out = append(out, line{rank: 2, tiebreak: m.DisplayName + "\x00" + c.Provider, text: txt})
 			case "expires_soon":
 				txt := fmt.Sprintf("%s %s sign-in expires soon", m.DisplayName, c.Provider)
 				if c.ExpiresAt != nil {
 					txt = fmt.Sprintf("%s %s sign-in expires %s",
 						m.DisplayName, c.Provider, c.ExpiresAt.Format("Jan 2 15:04"))
 				}
-				out = append(out, line{rank: 2, tiebreak: m.DisplayName + c.Provider, text: txt})
+				out = append(out, line{rank: 2, tiebreak: m.DisplayName + "\x00" + c.Provider, text: txt})
 			}
 		}
 
@@ -760,8 +805,10 @@ func collect(in Input) []line {
 			}
 		}
 
-		if len(m.Decided) > 0 && len(out) > first {
-			out[first].text += m.decisionSuffix()
+		if len(out) > first {
+			if len(m.Decided) > 0 {
+				out[first].text += m.decisionSuffix()
+			}
 			continue
 		}
 
@@ -783,7 +830,7 @@ func collect(in Input) []line {
 		// 標頭那一行是唯一的線索，而標頭正是人最先停止閱讀的部分。
 		//
 		// 現在的規則簡單得多：**只要不是 Online，就一定要有一行帶名字的話。**
-		if m.State != state.Online && (len(m.Decided) > 0 || !hasRank(out, m.DisplayName)) {
+		if m.State != state.Online {
 			// 失聯與身分衝突排在一般降級之前：你已經失去這台機器的消息了，
 			// 那比「它還在講話但有東西過期」更該先看。
 			rank := 4
@@ -792,20 +839,11 @@ func collect(in Input) []line {
 			}
 			out = append(out, line{
 				rank: rank, tiebreak: m.DisplayName,
-				text: fmt.Sprintf("%s %s%s", m.DisplayName, labelOf(m.State), cause),
+				text: m.statusLine(cause, fromBlink),
 			})
 		}
 	}
 	return out
-}
-
-func hasRank(ls []line, name string) bool {
-	for _, l := range ls {
-		if strings.HasPrefix(l.text, name+" ") {
-			return true
-		}
-	}
-	return false
 }
 
 // nameList 把機器名字串起來。超過 4 個就截斷 ——
@@ -836,11 +874,17 @@ func earliest(ms []Machine) time.Time {
 // Scheduled checks have their own short section so fleet-state truncation can
 // never hide a failed target. Free text uses the same bounded disclosure policy
 // as the Checks page.
-func scheduledChecksSection(in Input) string {
+func scheduledChecksSection(in Input, suffix map[string]string) string {
 	var b strings.Builder
 	for _, schedule := range in.ScheduledChecks {
 		passed, due := 0, 0
-		for _, target := range schedule.Targets {
+		targets := slices.Clone(schedule.Targets)
+		for i := range targets {
+			t := &targets[i]
+			t.DisplayName = scheduledcheck.Text(t.DisplayName, boundedtext.MachineDisplayNameMaxBytes) + suffix[t.MachineID]
+		}
+		sort.SliceStable(targets, func(i, j int) bool { return targets[i].DisplayName < targets[j].DisplayName })
+		for _, target := range targets {
 			if !target.InWindow {
 				continue
 			}
@@ -853,8 +897,7 @@ func scheduledChecksSection(in Input) string {
 			if status == "" {
 				status = "not run"
 			}
-			name := scheduledcheck.Text(target.DisplayName, boundedtext.MachineDisplayNameMaxBytes)
-			fmt.Fprintf(&b, "%s — %s: %s (%s)", name, scheduledcheck.Text(schedule.Name, 100), status, target.At.In(in.Now.Location()).Format("2006-01-02 15:04 MST"))
+			fmt.Fprintf(&b, "%s — %s: %s (%s)", target.DisplayName, scheduledcheck.Text(schedule.Name, 100), status, target.At.In(in.Now.Location()).Format("2006-01-02 15:04 MST"))
 			if target.ConsecutiveFailures >= scheduledcheck.HistoryLimit {
 				fmt.Fprintf(&b, "; failed at least %d runs in a row", target.ConsecutiveFailures)
 			} else if target.ConsecutiveFailures > 1 {
@@ -872,8 +915,15 @@ func scheduledChecksSection(in Input) string {
 			fmt.Fprintf(&b, "%s: all %d targets passed\n", scheduledcheck.Text(schedule.Name, 100), passed)
 		}
 	}
-	for _, name := range in.UntargetedMachines {
-		fmt.Fprintf(&b, "%s: not targeted by any enabled schedule\n", scheduledcheck.Text(name, boundedtext.MachineDisplayNameMaxBytes))
+	var untargeted []string
+	for _, m := range in.Machines {
+		if m.Untargeted {
+			untargeted = append(untargeted, scheduledcheck.Text(m.DisplayName, boundedtext.MachineDisplayNameMaxBytes)+suffix[m.ID])
+		}
+	}
+	sort.Strings(untargeted)
+	for _, name := range untargeted {
+		fmt.Fprintf(&b, "%s: not targeted by any enabled schedule\n", name)
 	}
 	if b.Len() == 0 {
 		return ""

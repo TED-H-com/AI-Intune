@@ -456,6 +456,10 @@ func TestJobCreateTimeoutHelp(t *testing.T) {
 		t.Fatal("help must show each timeout default once")
 	}
 	usage, _, _ := strings.Cut(errOut.String(), "\n")
+	if !strings.Contains(usage, "--machine <machine-id>") ||
+		!strings.Contains(errOut.String(), "machine ID from clawctl-hub machines list (--db also accepts a display name)") {
+		t.Fatalf("help must identify the machine ID and the direct-mode exception: %s", errOut.String())
+	}
 	if !strings.Contains(usage, "[--idempotency-key KEY --preview-digest DIGEST]") ||
 		!strings.Contains(errOut.String(), "create exactly the previewed job") ||
 		!strings.Contains(errOut.String(), "repeat the same command safely") || strings.Contains(errOut.String(), "for retry") {

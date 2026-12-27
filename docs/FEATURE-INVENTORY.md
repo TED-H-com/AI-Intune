@@ -826,7 +826,7 @@ Enrollment shows only the ignored count and a hint, see `internal/web/templates/
 
 ### Reports > Tickets / Audit / Changes
 
-The daily report's **Scheduled checks** section preserves the full device name (up to 256 UTF-8 bytes) for individual results and for devices outside all enabled schedules.
+When active devices share a display name, the daily report adds the first eight characters of each machine ID to the name, as in `Delta · a1b2c3d4`. This applies across all sections, even when only one of those devices appears in a section. The **Scheduled checks** section preserves the full device name (up to 256 UTF-8 bytes) for individual results and for devices outside all enabled schedules.
 
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|

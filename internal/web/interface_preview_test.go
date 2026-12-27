@@ -56,13 +56,13 @@ func TestInterfacePreview(t *testing.T) {
 			exportInterfaceFixture(t, dir, "dashboard-populated-"+string(locale)+"-"+strings.ReplaceAll(page.name, " ", "-"), page.response)
 		}
 	}
-	for _, setup := range []bool{false, true} {
-		name := "login"
-		if setup {
-			name = "setup"
-		}
+	for name, form := range map[string]AccountForm{
+		"login":          {Next: "/"},
+		"setup":          {Setup: true, Next: "/"},
+		"setup-supplied": {Setup: true, SetupCodeSupplied: true, Next: "/"},
+	} {
 		rec := httptest.NewRecorder()
-		s.RenderAccountForm(rec, setup, "/", "", "")
+		s.RenderAccountForm(rec, form)
 		if err := os.WriteFile(filepath.Join(dir, name+".html"), rec.Body.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}

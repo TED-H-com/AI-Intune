@@ -45,7 +45,7 @@ func TestAccountLayoutPreservesEscapingAndFormState(t *testing.T) {
 	s, _ := newServer(t)
 	for _, setup := range []bool{false, true} {
 		rec := httptest.NewRecorder()
-		s.RenderAccountForm(rec, setup, `/machines?name=<script>`, `<script>alert("error")</script>`, "")
+		s.RenderAccountForm(rec, AccountForm{Setup: setup, Next: `/machines?name=<script>`, Error: `<script>alert("error")</script>`})
 		body := rec.Body.String()
 		for _, want := range []string{`name="viewport"`, `id="main-content"`, `class="account-content"`, `role="alert"`, `name="next" value="/machines?name=&lt;script&gt;"`, `&lt;script&gt;alert`, `</main></body></html>`} {
 			if !strings.Contains(body, want) {
