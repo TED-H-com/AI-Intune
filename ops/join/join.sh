@@ -121,7 +121,7 @@ if (( ${#missing[@]} )); then
 fi
 device_host=$(hostname) || fail 'Install hostname and set a valid hostname.'
 [[ $device_host =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$ ]] || fail 'Set a valid hostname before joining.'
-python3 - "$hub" <<'PY' || exit 2
+python3 -I - "$hub" <<'PY' || exit 2
 import sys, urllib.parse
 u=urllib.parse.urlsplit(sys.argv[1])
 if u.scheme!='https' or not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in ('','/') or any(c.isspace() for c in sys.argv[1]):
@@ -154,7 +154,7 @@ trap 'join_failed' ERR
 # Redact downstream output before it reaches the persistent log or terminal.
 # Credentials stay in private files and are never passed to the filter on argv.
 logged() {
-  "$@" 2>&1 | python3 -c '
+  "$@" 2>&1 | python3 -I -c '
 import json,pathlib,sys
 p=pathlib.Path(sys.argv[1])
 secrets=[]
@@ -207,7 +207,7 @@ done
 logged systemctl enable --now "$ssh_service" || fail 'Check openssh-server and start the SSH service.'
 begin_step 'starting join' 'Starting the join.'
 # All credential-bearing requests use files, never argv or environment values.
-python3 - "$device_host" "$arch" "$agent_user" >"$work/start.json" <<'PY'
+python3 -I - "$device_host" "$arch" "$agent_user" >"$work/start.json" <<'PY'
 import json,sys
 json.dump(dict(hostname=sys.argv[1],os='linux',arch=sys.argv[2],user=sys.argv[3]),sys.stdout)
 PY
@@ -224,7 +224,7 @@ request() {
 status=$(request start.json start) || join_failed
 received=$SECONDS
 if [[ $status != 200 ]]; then
-  message=$(python3 - "$work" "$status" "$hub" <<'PY'
+  message=$(python3 -I - "$work" "$status" "$hub" <<'PY'
 import json, pathlib, sys
 work, status, hub = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 code = None
@@ -256,7 +256,7 @@ PY
   )
   wait_outcome "$message" 1
 fi
-logged python3 - "$work" <<'PY'
+logged python3 -I - "$work" <<'PY'
 import json,pathlib,re,sys
 p=pathlib.Path(sys.argv[1]); d=json.loads((p/'response.json').read_text())
 assert re.fullmatch('[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}', d['join_code'])
@@ -310,7 +310,7 @@ while (( (remaining = deadline - SECONDS) > 0 )); do
   case "$status" in
     200) break ;;
     410)
-      state=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state","expired"))' "$work/response.json" 2>>"$log_file") || state=expired
+      state=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state","expired"))' "$work/response.json" 2>>"$log_file") || state=expired
       case "$state" in
         rejected) wait_outcome 'The Hub rejected this join request. To ask again, run the join command again.' 3 ;;
         approval_expired)
@@ -327,7 +327,7 @@ done
 if ((offline)); then wait_outcome "The Hub did not answer before join code $code expired. Run the join command again." 5; fi
 [[ $status == 200 ]] || wait_outcome "$expired" 4
 begin_step 'verifying approved bundle' 'Checking the approved agent.'
-logged python3 - "$work" "$hub" <<'PY'
+logged python3 -I - "$work" "$hub" <<'PY'
 import hashlib,json,pathlib,re,sys
 p=pathlib.Path(sys.argv[1]); d=json.loads((p/'response.json').read_text())
 assert d['hub_url']==sys.argv[2] and d['state']=='approved'
@@ -358,7 +358,7 @@ fi
 begin_step 'extracting agent bundle'
 mkdir "$work/bundle"
 # Reject traversal and links before extracting an approved archive as root.
-logged python3 - "$work/bundle.tar.gz" "$work/bundle" <<'PY'
+logged python3 -I - "$work/bundle.tar.gz" "$work/bundle" <<'PY'
 import pathlib,sys,tarfile
 with tarfile.open(sys.argv[1]) as t:
     for m in t.getmembers():

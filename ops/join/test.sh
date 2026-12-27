@@ -149,7 +149,7 @@ case "${0##*/}" in
         esac
         case "$JOIN_TEST_MODE" in
           rejected|expired) echo 'Poll diagnostic' >&2; printf '{"state":"%s"}' "$JOIN_TEST_MODE" >"$output";printf 410 ;;
-          *) python3 - "$JOIN_TEST_DIR/bundle.tar.gz" >"$output" <<'PY'
+          *) python3 -I - "$JOIN_TEST_DIR/bundle.tar.gz" >"$output" <<'PY'
 import hashlib,json,sys
 d=dict(state='approved',display_name='Host-B',hub_url='https://hub.example.com',enroll_token='fixture-enrollment-secret',bundle=dict(sha256=hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()),tailscale=dict(auth_key='fixture-tailscale-secret',tags=['tag:fleet'],hostname='host-b'))
 import os
@@ -269,7 +269,18 @@ trial() (
     usage) args+=(--unknown) ;;
     missing-value) args+=(--hub) ;;
   esac
+  # Run from a folder another account could have written to: Python must not
+  # import modules from it.
+  mkdir -p "$dir/cwd/urllib"
+  printf 'open("%s", "w").close()\n' "$dir/planted" >"$dir/cwd/json.py"
+  cp "$dir/cwd/json.py" "$dir/cwd/urllib/__init__.py"
+  cd "$dir/cwd"
   PATH="$dir/bin" TMPDIR="$dir/tmp" SUDO_USER='' bash "${args[@]}" <"$dir/public.sh" >"$dir/stdout" 2>"$dir/stderr" || rc=$?
+  cd "$ROOT"
+  if [[ -e $dir/planted ]]; then
+    echo "FAIL join $mode: Python imported a module from the working directory" >&2
+    exit 1
+  fi
   cat "$dir/stdout" "$dir/stderr" >"$dir/output"
   if [[ $expected == flow ]]; then
     local log=$dir/root/var/log/clawctl-join.log polls

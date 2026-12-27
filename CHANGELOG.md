@@ -34,6 +34,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Fixed
 
+- The Linux join command runs its Python steps in isolated mode, so it never loads modules from the folder it is run from.
 - The Windows agent and every program it starts run without console windows. Upgrading closes the console windows an earlier agent left open and stops leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
 - On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.
 - Agents with default settings record and upload their own errors. The error log is now `~/.local/share/clawctl/logs/errors.jsonl` on Linux and `~/Library/Logs/clawctl/errors.jsonl` on macOS, because the Linux service and an ordinary macOS account cannot write the earlier location under `/var/log`. Windows keeps `%ProgramData%\AI-Intune\logs\errors.jsonl`. See [Agent local error log](docs/OPERATOR-GUIDE.md#agent-local-error-log).
