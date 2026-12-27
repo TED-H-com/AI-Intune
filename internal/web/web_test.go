@@ -2431,6 +2431,47 @@ func batPanel(body string) string {
 
 // TestEmptyFleetStillRenders：名冊是空的時候不能是一片空白，
 // 要告訴人下一步該打什麼指令。
+// An empty dashboard leads straight to the join command. The registry link
+// offers tailnet candidates only while tailnet discovery is on, and the
+// enrollment page names its way to the join command the same way.
+func TestEmptyDashboardLeadsToTheJoinCommand(t *testing.T) {
+	for _, tc := range []struct{ tag, join, enroll, registry, candidates, enrollment string }{
+		{"en", `<a class="button" href="/machines/join">Join a device</a>`, `<a class="button" href="/machines/enrollment">Enroll devices</a>`,
+			`<a href="/machines/enrollment">Enroll a device →</a>`, `<a href="/machines/enrollment">Enroll a device or review tailnet candidates →</a>`,
+			`<a class="button" href="/machines/join">Join a device</a>`},
+		{"zh-Hant", `<a class="button" href="/machines/join">加入裝置</a>`, `<a class="button" href="/machines/enrollment">註冊裝置</a>`,
+			`<a href="/machines/enrollment">註冊新裝置 →</a>`, `<a href="/machines/enrollment">註冊新機器或查看 Tailnet 候選 →</a>`,
+			`<a class="button" href="/machines/join">加入裝置</a>`},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			s, st := newServer(t)
+			s.SetTailnetStatus(tailnet.Status{NotInstalled: true, Unavailable: "tailscale command is not installed on this Hub"})
+			body := adminGetInLanguage(t, s, "/", tc.tag).Body.String()
+			if strings.Count(body, tc.join) != 1 || strings.Contains(body, tc.enroll) {
+				t.Errorf("empty dashboard: want only %s", tc.join)
+			}
+			if strings.Count(body, tc.registry) != 1 || strings.Contains(body, tc.candidates) {
+				t.Errorf("discovery off: want the registry link %s", tc.registry)
+			}
+			if body := adminGetInLanguage(t, s, "/machines", tc.tag).Body.String(); strings.Count(body, tc.enroll) != 1 || strings.Contains(body, tc.join) {
+				t.Errorf("device list keeps %s", tc.enroll)
+			}
+			if body := adminGetInLanguage(t, s, "/machines/enrollment", tc.tag).Body.String(); strings.Count(body, tc.enrollment) != 1 {
+				t.Errorf("enrollment page: want %s", tc.enrollment)
+			}
+			onlineMachine(t, st, "sample-host-1")
+			s.SetTailnetStatus(tailnet.Status{Available: true, Self: tailnet.Peer{Hostname: "hub", IP: "100.64.0.1", Online: true}})
+			body = adminGetInLanguage(t, s, "/", tc.tag).Body.String()
+			if strings.Count(body, tc.enroll) != 1 || strings.Contains(body, tc.join) {
+				t.Errorf("dashboard with a device: want %s", tc.enroll)
+			}
+			if strings.Count(body, tc.candidates) != 1 || strings.Contains(body, tc.registry) {
+				t.Errorf("discovery on: want the registry link %s", tc.candidates)
+			}
+		})
+	}
+}
+
 func TestEmptyFleetStillRenders(t *testing.T) {
 	s, _ := newServer(t)
 	body := getInLanguage(t, s, "/", "zh-Hant")

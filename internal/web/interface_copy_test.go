@@ -38,6 +38,8 @@ var forbiddenInterfaceCopy = []string{
 	"等待核准。上次收到安裝程式的請求：%s。請在那台機器上重新執行",
 	"Approved. The installer has not collected the approval. Last request",
 	"已核准。安裝程式尚未領取核准",
+	"so the device registry is the only device list",
+	"所以名冊是唯一的機器清單",
 	"to keep enrolling it",
 	"revoke the old ticket, retire this registry entry",
 	"撤銷舊票、退役此名冊列",

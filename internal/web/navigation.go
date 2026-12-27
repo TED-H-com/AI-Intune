@@ -40,7 +40,7 @@ var navPlaces = map[string]navPlace{
 
 	"machines":               {workloadDevices, "nav.all_devices"},
 	"machines-enrollment":    {workloadDevices, "nav.enroll_devices"},
-	"machines-join":          {workloadDevices, "nav.waiting_to_join"},
+	"machines-join":          {workloadDevices, "nav.join_device"},
 	"machines-configuration": {workloadDevices, "nav.configuration"},
 	"machines-compliance":    {workloadDevices, "nav.compliance"},
 	"readiness":              {workloadDevices, "nav.readiness"},
@@ -137,7 +137,7 @@ var workloadRails = map[workload]workloadRail{
 	workloadDevices: {"nav.rail.devices", "shell.nav.devices", []subNavigationItem{
 		{Label: "nav.all_devices", Href: "/machines"},
 		{Label: "nav.enroll_devices", Href: "/machines/enrollment"},
-		{Label: "nav.waiting_to_join", Href: "/machines/join"},
+		{Label: "nav.join_device", Href: "/machines/join"},
 		{Label: "nav.configuration", Href: "/machines/configuration"},
 		{Label: "nav.compliance", Href: "/machines/compliance"},
 		{Label: "nav.readiness", Href: "/readiness"},

@@ -32,7 +32,7 @@ read current state → preview exact impact → confirm typed target
 
 ## Approve a machine waiting to join
 
-Open **Devices → Waiting to join** (`/machines/join`). The page shows the Linux
+Open **Devices → Join a device** (`/machines/join`). The page shows the Linux
 commands for both sudo and a root shell when a slot is free. Tap a command to select all of it.
 When all 20 slots are taken, the page hides both commands. The page and
 `clawctl-hub joins` show the earliest expiry in UTC. Reject a waiting device,

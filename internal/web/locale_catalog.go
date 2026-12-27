@@ -405,7 +405,7 @@ var messages = map[string]message{
 	"enrollment.heading":                   {"Device enrollment", "裝置註冊"},
 	"enrollment.summary":                   {"Create enrollment tickets, download agent packages, and bring new devices under management.", "建立註冊票證、下載代理程式安裝套件，並將新裝置加入管理。"},
 	"enrollment.page_actions":              {"Page actions", "頁面動作"},
-	"enrollment.waiting_to_join":           {"Waiting to join", "等待加入"},
+	"enrollment.join_device":               {"Join a device", "加入裝置"},
 	"enrollment.all_devices":               {"View all devices", "查看所有裝置"},
 	"enrollment.bundles.heading":           {"Agent installation packages", "代理程式安裝套件"},
 	"enrollment.bundles.platform":          {"Platform", "平台"},
@@ -545,7 +545,7 @@ var messages = map[string]message{
 	"firstrun.fetch.versions_heading":   {"Where to find versions", "到哪裡查版本"},
 	"firstrun.fetch.versions_column":    {"Versions are listed at", "版本列表"},
 	"firstrun.fetch.versions_current":   {"Only the version upstream publishes now. A preview of another version names it.", "只能取得上游目前發佈的版本。預覽其他版本時，會顯示目前的版本。"},
-	"firstrun.tailnet.off":              {"Tailnet discovery is off: Tailscale is not installed on this Hub, so the device registry is the only device list.", "這台 Hub 沒有使用 Tailnet 探索：Hub 上沒有安裝 Tailscale，所以名冊是唯一的機器清單。"},
+	"firstrun.tailnet.off":              {"Tailnet discovery: off", "Tailnet 探索：關閉"},
 
 	// Machine flows: lifecycle.html, lifecycle_preview.html, tailnet.html,
 	// tailnet_ignore_review.html, join.html, the rename, notes, assigned-user
@@ -4132,6 +4132,7 @@ var messages = map[string]message{
 	"dashboard.devices.summary": {"The registry, current check-ins, and devices that need attention.", "名冊、目前心跳與需要查看的裝置。"},
 	"dashboard.page_actions":    {"Page actions", "頁面動作"},
 	"dashboard.enroll":          {"Enroll devices", "註冊裝置"},
+	"dashboard.join_device":     {"Join a device", "加入裝置"},
 	"dashboard.refresh":         {"Refresh", "重新整理"},
 
 	"dashboard.kpi.title":             {"Fleet summary", "機隊摘要"},
@@ -4246,6 +4247,7 @@ var messages = map[string]message{
 	"dashboard.registry.empty_filtered":   {"No devices match the current filter.", "目前篩選沒有符合的機器。"},
 	"dashboard.registry.empty":            {"The registry is empty.", "名冊是空的。"},
 	"dashboard.registry.enroll":           {"Enroll a device or review tailnet candidates", "註冊新機器或查看 Tailnet 候選"},
+	"dashboard.registry.enroll_device":    {"Enroll a device", "註冊新裝置"},
 	"dashboard.registry.enroll_note":      {"Preview the impact first. The ticket token appears only once, after you create the ticket. Save it then.", "請先預覽影響。註冊票建立後，權杖只會顯示一次，請當場儲存。"},
 
 	"dashboard.retired.heading": {"Retired", "已退役"},
@@ -5507,7 +5509,7 @@ var messages = map[string]message{
 	"nav.all_devices":           {"All devices", "所有裝置"},
 	"nav.monitor":               {"Monitor", "監視"},
 	"nav.enroll_devices":        {"Enroll devices", "註冊裝置"},
-	"nav.waiting_to_join":       {"Waiting to join", "等待加入"},
+	"nav.join_device":           {"Join a device", "加入裝置"},
 	"nav.configuration":         {"Configuration", "組態"},
 	"nav.compliance":            {"Compliance", "合規性"},
 	"nav.readiness":             {"Host readiness", "整備檢查"},

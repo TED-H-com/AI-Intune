@@ -11,7 +11,7 @@
     {{end}}
   </div>
   <div class="command-bar" aria-label="{{.Locale.T "dashboard.page_actions"}}">
-    <a class="button" href="/machines/enrollment">{{.Locale.T "dashboard.enroll"}}</a>
+    {{if or .MachineIndex .Overview.Machines}}<a class="button" href="/machines/enrollment">{{.Locale.T "dashboard.enroll"}}</a>{{else}}<a class="button" href="/machines/join">{{.Locale.T "dashboard.join_device"}}</a>{{end}}
     <a class="button secondary" href="">{{.Locale.T "dashboard.refresh"}}</a>
   </div>
 </div>
@@ -117,7 +117,7 @@
 </tbody>
 </table>
 <div class="registry-enroll">
-  <a href="/machines/enrollment">{{.Locale.T "dashboard.registry.enroll"}} →</a>
+  <a href="/machines/enrollment">{{if .Tailnet.NotInstalled}}{{.Locale.T "dashboard.registry.enroll_device"}}{{else}}{{.Locale.T "dashboard.registry.enroll"}}{{end}} →</a>
   <span class="dim small">{{.Locale.T "dashboard.registry.enroll_note"}}</span>
 </div>
 </div>

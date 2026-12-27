@@ -34,7 +34,7 @@ var consolePlaces = map[string]consolePlace{
 
 	"GET /machines":                   {workloadDevices, "nav.all_devices"},
 	"GET /machines/enrollment":        {workloadDevices, "nav.enroll_devices"},
-	"GET /machines/join":              {workloadDevices, "nav.waiting_to_join"},
+	"GET /machines/join":              {workloadDevices, "nav.join_device"},
 	"GET /machines/configuration":     {workloadDevices, "nav.configuration"},
 	"GET /machines/host-profile":      {workloadDevices, "nav.configuration"},
 	"GET /machines/compliance":        {workloadDevices, "nav.compliance"},

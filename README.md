@@ -70,7 +70,7 @@ Replace `hub.example.com` with your DNS name. Then:
 
 1. Open `https://hub.example.com/setup` and enter the value of `CLAWCTL_SETUP_CODE` used at startup. If you left it unset, enter the generated code from the current Hub log.
 2. Create the admin account, add the TOTP secret to an authenticator app, and save the recovery codes.
-3. Select **Enroll devices** on the dashboard, register a machine, and download its keyed installer for Linux or macOS from the ticket page.
+3. Open **Devices > Enroll devices**, register a machine, and download its keyed installer for Linux or macOS from the ticket page.
 4. On that machine, as the non-root account that will run the Agent, extract the archive and run `./install-agent.sh` (`./install-agent-macos.sh` on a Mac).
 5. Open the machine page and confirm a new check-in.
 6. To install the default AI CLIs, fetch each package under **Apps > Package fetches**, select **Review Default AI CLIs** under **Apps > Profiles**, and assign the profile for the machine's operating system under **Apps > Assignments**. [Default AI CLIs profile](docs/APP-CATALOG.md#default-ai-clis-profile) says where to find each exact version.
