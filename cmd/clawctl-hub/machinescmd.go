@@ -44,7 +44,6 @@ func runMachinesCommandWithDeps(ctx context.Context, argv []string, out, errOut 
 		fmt.Fprintln(errOut, "       clawctl-hub machines show [--json] [--hub-url URL | --db PATH] <machine-id>")
 		fmt.Fprintln(errOut, "       clawctl-hub machines evidence [--limit N] [--json] [--hub-url URL | --db PATH] <machine-id>")
 		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API; --db is only for fenced break-glass when Hub is completely stopped.")
-		fmt.Fprintln(errOut, "  list is paginated by registry creation ceiling.")
 		fs.PrintDefaults()
 	}
 	var hubURL, dbPath auditStringFlag
@@ -250,9 +249,9 @@ func writeMachineList(out io.Writer, result operator.MachineListResult, jsonOutp
 		return writeMachinesJSON(out, result)
 	}
 	if _, err := fmt.Fprintf(out,
-		"%s; Hub evaluated at %s; consistency %s; registry creation ceiling %d.\n"+
+		"%s; Hub evaluated at %s.\n"+
 			"filter matched %d / roster visible %d machines (active %d, retired %d); denominator %d machines, %d machines reporting.\n\n",
-		source, result.EvaluatedAt.Format(time.RFC3339Nano), result.Consistency, result.CreationCeiling,
+		source, result.EvaluatedAt.Format(time.RFC3339Nano),
 		result.MatchedTotal, result.Total, result.Active, result.Retired, result.Expected, result.Reporting); err != nil {
 		return err
 	}

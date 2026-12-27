@@ -77,7 +77,7 @@ func TestAuditCLIUsesHTTPFirstWithCanonicalFiltersAndNoMutation(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatalf("decode audit CLI JSON: %v; body=%s", err, out.String())
 	}
-	if result.SchemaVersion != operator.AuditReadSchemaVersion || result.Consistency != operator.AuditReadConsistency ||
+	if result.SchemaVersion != operator.AuditReadSchemaVersion || result.Consistency != operator.AuditReadConsistency || result.CreationCeiling <= 0 ||
 		result.Total != 1 || len(result.Items) != 1 || result.Items[0].AuditID <= 0 ||
 		result.Items[0].Outcome == nil || *result.Items[0].Outcome != store.AuditOutcomeFailed {
 		t.Fatalf("audit CLI envelope=%+v", result)
@@ -252,6 +252,15 @@ func TestAuditCLIRejectsInvalidArgumentsBeforeIO(t *testing.T) {
 	}
 }
 
+func assertNoPagingInternals(t *testing.T, output string) {
+	t.Helper()
+	for _, removed := range []string{"consistency", "ceiling", "schema", "writer sequence", "write order"} {
+		if strings.Contains(strings.ToLower(output), removed) {
+			t.Errorf("text output includes %q", removed)
+		}
+	}
+}
+
 func TestAuditCLIHumanOutputIsTerminalSafeAndExplicitAboutUnknownEvidence(t *testing.T) {
 	at := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 	unsafe := "value\r\n\x1b]2;owned\a"
@@ -266,10 +275,11 @@ func TestAuditCLIHumanOutputIsTerminalSafeAndExplicitAboutUnknownEvidence(t *tes
 	if err := writeAuditList(&out, result, false, "HTTP operator API"); err != nil {
 		t.Fatal(err)
 	}
+	assertNoPagingInternals(t, out.String())
 	if strings.ContainsAny(out.String(), "\x1b\r\a") || !strings.Contains(out.String(), `\x1b`) ||
-		!strings.Contains(out.String(), `\r\n`) || !strings.Contains(out.String(), "unknown (invalid ledger time)") ||
+		!strings.Contains(out.String(), `\r\n`) || !strings.Contains(out.String(), "time unreadable") ||
 		!strings.Contains(out.String(), "unknown outcome 1") || !strings.Contains(out.String(), "omitted 1") ||
-		!strings.Contains(out.String(), operator.AuditReadConsistency) {
+		!strings.Contains(out.String(), at.Format(time.RFC3339)) || !strings.Contains(out.String(), "Newest first.") {
 		t.Fatalf("unsafe or ambiguous audit output=%q", out.String())
 	}
 }
@@ -315,7 +325,7 @@ func TestTheAuditCLINamesTheStateWhenARowHasNoReadableSubject(t *testing.T) {
 	if err := writeAuditList(&out, result, false, "HTTP operator API"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := out.String(), "undecodable subject"; !strings.Contains(got, want) {
+	if got, want := out.String(), "target unreadable"; !strings.Contains(got, want) {
 		t.Errorf("got audit output %q, expected it to contain %q；審計表把沒有對象的那一列印成一個空欄，讀表的人分不出「這列沒有對象」與「這格漏印了」，他會去查一個其實不存在的對象。", got, want)
 	}
 	if got := out.String(); !strings.Contains(got, readableSubject) {
@@ -375,6 +385,42 @@ func TestAuditCLICurrentDeviceNames(t *testing.T) {
 			if item.Name == "" || item.Name != names[item.ID] || item.Subject != "credential.health / sample-provider" {
 				t.Errorf("wrong current machine_name or subject for %s", item.ID)
 			}
+		}
+	}
+}
+
+func TestAuditCollectionTargetThroughAPIAndCLI(t *testing.T) {
+	f := observedOperatorFixture(t)
+	server := httptest.NewServer(f.mux)
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	for _, c := range []struct {
+		action store.AuditAction
+		target string
+		issue  string
+	}{
+		{store.AuditServiceTokenList, "all service tokens", ""},
+		{store.AuditServiceTokenRevoke, "target unreadable", "empty_subject"},
+	} {
+		if err := f.store.RecordAudit(store.AuditEntry{Action: c.action, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+		res := operatorRequest(t, f.mux, http.MethodGet, "/v1/operator/audit-events?action="+string(c.action), "", "")
+		var result operator.AuditListResult
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &result) != nil || len(result.Items) != 1 {
+			t.Fatalf("%s: expected one API event, got status %d and %d items", c.action, res.Code, len(result.Items))
+		}
+		item := result.Items[0]
+		if item.Subject != "" || item.Issues == nil || strings.Join(item.Issues, ",") != c.issue {
+			t.Errorf("%s: subject=%q issues=%#v", c.action, item.Subject, item.Issues)
+		}
+		var out, stderr bytes.Buffer
+		if err := runAuditCommandWithDeps(t.Context(), []string{"list", "--hub-url", base, "--action", string(c.action)}, &out, &stderr, deps); err != nil {
+			t.Fatalf("%s: %v", c.action, err)
+		}
+		if !strings.Contains(out.String(), c.target) || strings.Contains(out.String(), "empty_subject") ||
+			(c.issue == "" && strings.Contains(out.String(), "target unreadable")) {
+			t.Errorf("%s: expected CLI target %q, got %q", c.action, c.target, out.String())
 		}
 	}
 }

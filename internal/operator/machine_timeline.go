@@ -443,7 +443,8 @@ func machineTimelineActionDetail(event AuditEvent) string {
 // Preserve the timeline window so the audit page can reopen the surrounding events.
 func machineTimelineActionHref(machineID string, event AuditEvent, window MachineTimelineWindow) string {
 	values := url.Values{}
-	values.Set("audit_id", strconv.FormatInt(event.AuditID, 10))
+	id := strconv.FormatInt(event.AuditID, 10)
+	values.Set("audit_id", id)
 	values.Set("machine_id", machineID)
 	values.Set("from", window.From.UTC().Format(time.RFC3339))
 	values.Set("to", window.To.UTC().Format(time.RFC3339))
@@ -451,7 +452,7 @@ func machineTimelineActionHref(machineID string, event AuditEvent, window Machin
 	if store.IsKnownAuditAction(store.AuditAction(event.Action)) {
 		values.Set("action", event.Action)
 	}
-	return "/audit?" + values.Encode()
+	return "/audit?" + values.Encode() + "#audit-" + id
 }
 
 // MachineTimelineCSV 是這條時間軸的匯出。

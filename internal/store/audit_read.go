@@ -486,7 +486,7 @@ func scanAuditReadRecord(row auditReadScanner) (AuditReadRecord, error) {
 	default:
 		record.Issues = append(record.Issues, "unknown_outcome")
 	}
-	if record.Subject == "" {
+	if record.Subject == "" && record.Action != string(AuditServiceTokenList) {
 		record.Issues = append(record.Issues, "empty_subject")
 	}
 	if record.SourceAddr == "" {

@@ -480,6 +480,20 @@ trusted origin 或 insecure bypass pattern，也沒有自己維護 CSRF cookie/t
 
 ## 5. Audit
 
+在裝置的「事件時間軸」選取操作員動作，即可跳到對應的稽核記錄。同一秒發生的動作也能逐筆查看。篩選條件列在記錄下方，展開「動作（可複選）」可修改動作篩選，選取「查看前後記錄」可查看同一裝置在相同期間的其他記錄。
+
+「報告 → 稽核記錄」由新到舊排列，每頁可選 1 到 100 筆。「列出服務權杖」的對象是「所有服務權杖」。其他動作若未記錄對象，會顯示「對象無法判讀」，並在「紀錄問題」列出「缺少對象」。
+
+「報告 → 變更」顯示時間範圍、評估時間與符合條件的筆數。變更紀錄忙碌時，請稍候幾秒再按「重試」，即可保留原本的篩選條件與頁面。查詢逾時時，請縮短時間範圍或指定裝置。
+
+```bash
+clawctl-hub audit list --audit-id AUDIT_ID
+clawctl-hub audit list --action service-token-list
+clawctl-hub report changes --machine MACHINE_ID
+```
+
+在 `audit list`、`report changes` 或 `machines list` 加上 `--json`，可查看結構版本、一致性與分頁資訊。
+
 每一筆已接入的 control write 同時保存 transport、adapter 與可用的 domain correlation；
 HTTP adapter 另外保存 authority：
 
@@ -511,13 +525,13 @@ denial 採樣前符合數，`total` 是採樣後整段 traversal 的可見總數
 
 `/reports/changes`、`GET /v1/operator/changes` 與 `clawctl-hub report changes` 也共用同一個
 `operator.Service.ListChanges` safe read，兩條 HTTP GET 都要求 exact `view`。Exact machine、repeatable
-kind、subject、`(from,to]` 秒精度 window、limit 與 cursor 在進 Store 前先驗證；預設 24 小時、最多
-30 天與每頁 100 筆。Cursor 固定 filters/window 與各 append source ceiling，但 retention 可以讓舊
+kind、subject、`(from,to]` 秒精度 window、limit 與 cursor 在進 Store 前先驗證；預設 24 小時、每頁 50 筆，最多
+30 天、每頁 100 筆。Cursor 固定 filters/window 與各 append source ceiling，但 retention 可以讓舊
 traversal 以 `410` fail closed，所以不稱為 snapshot。Exact filters 在 Store 下推，兩個 total 與 kind
 counts 都描述篩選後 traversal。單次成本限 250,000 筆 observation window rows、每個 selected source
 250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate metadata、
-32 MiB endpoint payload、兩個並行 reader 與 10 秒；超限／忙碌／逾時分別回
-`422`／`429`／`503`。Registry/state 是逐筆 transition；agent observation 是 endpoint delta，排序只信
+32 MiB endpoint payload，超限回 `422`。最多同時處理兩筆查詢，額滿時最多等兩秒，仍忙碌則回 `429`。
+查詢逾時（10 秒）回 `503`。忙碌與逾時的回應都包含 `Retry-After: 1`。Registry/state 是逐筆 transition；agent observation 是 endpoint delta，排序只信
 Hub receipt/transition time。DTO 不含 raw payload、hostname/account、path、PID、argv 或 free-form reason；
 非 allowlist subject 固定遮罩且不能 query，並明列 retention、registry/state transition migration 與
 malformed timestamp coverage；未被 exact filters 選取的 source 回 `not_applicable`。State Changes 讀

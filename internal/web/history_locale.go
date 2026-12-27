@@ -10,8 +10,26 @@ import (
 
 func init() {
 	funcs["auditWho"] = auditWho
+	funcs["auditIssueText"] = auditIssueText
 	funcs["findingAction"] = findingAction
 	funcs["findingSubject"] = findingSubject
+}
+
+func auditIssueText(issue string) localizedText {
+	switch issue {
+	case "invalid_at":
+		return localized("history.audit.issue.invalid_at")
+	case "unknown_action":
+		return localized("history.audit.issue.unknown_action")
+	case "unknown_outcome":
+		return localized("history.audit.issue.unknown_outcome")
+	case "empty_subject":
+		return localized("history.audit.issue.empty_subject")
+	case "empty_source_addr":
+		return localized("history.audit.issue.empty_source_addr")
+	default:
+		return localized("history.audit.issue.unknown")
+	}
 }
 
 func findingAction(action string) bool {

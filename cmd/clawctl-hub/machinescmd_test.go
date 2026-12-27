@@ -47,6 +47,7 @@ func TestMachinesCLIUsesDiscoveredOperatorAPIAndNeverTouchesDB(t *testing.T) {
 	if err := runMachinesCommandWithDeps(t.Context(), nil, &out, &errOut, deps); err != nil {
 		t.Fatalf("machines list: %v; stderr=%s", err, errOut.String())
 	}
+	assertNoPagingInternals(t, out.String())
 	if !strings.Contains(out.String(), "HTTP operator API") ||
 		!strings.Contains(out.String(), f.machine.id) || !strings.Contains(out.String(), "denominator") {
 		t.Fatalf("list output=%q", out.String())
@@ -239,7 +240,8 @@ func TestMachinesCLIForwardsCanonicalListFilters(t *testing.T) {
 	if gotQuery.Has("expected") {
 		t.Fatalf("removed expected filter reached HTTP: %v", gotQuery)
 	}
-	if !strings.Contains(out.String(), `"matched_total": 1`) ||
+	if !strings.Contains(out.String(), `"matched_total": 1`) || !strings.Contains(out.String(), `"schema_version": 2`) ||
+		!strings.Contains(out.String(), `"creation_ceiling":`) ||
 		!strings.Contains(out.String(), `"consistency": "`+operator.MachineReadConsistency+`"`) {
 		t.Fatalf("filtered JSON=%s", out.String())
 	}
@@ -325,6 +327,15 @@ func publishMachineReadTestPolicy(t *testing.T, dbPath string) {
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestMachinesListHelp(t *testing.T) {
+	var out, help bytes.Buffer
+	_ = runMachinesCommandWithDeps(t.Context(), []string{"list", "--help"}, &out, &help, machineCommandDeps{})
+	if !strings.Contains(help.String(), "Usage: clawctl-hub machines") {
+		t.Fatal("missing machines help")
+	}
+	assertNoPagingInternals(t, help.String())
 }
 
 func TestMachinesCLIRejectsAmbiguousArgumentsBeforeIO(t *testing.T) {

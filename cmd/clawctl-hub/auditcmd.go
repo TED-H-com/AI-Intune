@@ -269,10 +269,10 @@ func writeAuditList(out io.Writer, result operator.AuditListResult, jsonOutput b
 		return encoder.Encode(result)
 	}
 	if _, err := fmt.Fprintf(out,
-		"%s; Hub evaluated at %s; consistency %s; paginated by fixed creation ceiling on writer sequence.\n"+
+		"%s; Hub evaluated at %s. Newest first.\n"+
 			"visible %d / %d matching before sampling (succeeded %d, failed %d, unknown outcome %d).\n"+
 			"operator denials: %s, matched %d, included %d, omitted %d.\n",
-		source, result.EvaluatedAt.Format(time.RFC3339Nano), result.Consistency, result.Total, result.MatchedTotal,
+		source, result.EvaluatedAt.Format(time.RFC3339Nano), result.Total, result.MatchedTotal,
 		result.Succeeded, result.Failed, result.UnknownOutcome, result.Denials.Mode,
 		result.Denials.Matched, result.Denials.Included, result.Denials.Omitted); err != nil {
 		return err
@@ -286,7 +286,7 @@ func writeAuditList(out io.Writer, result operator.AuditListResult, jsonOutput b
 		return err
 	}
 	for _, event := range result.Items {
-		at := "unknown (invalid ledger time)"
+		at := "time unreadable"
 		if event.At != nil {
 			at = event.At.UTC().Format(time.RFC3339)
 		}
@@ -296,9 +296,11 @@ func writeAuditList(out io.Writer, result operator.AuditListResult, jsonOutput b
 		}
 		// Keep this wording aligned with internal/web/templates/audit.html;
 		// tests must catch drift between the two presentations.
-		subject := "undecodable subject"
+		subject := "target unreadable"
 		if event.Subject != "" {
 			subject = terminalSafe(event.Subject)
+		} else if event.IsServiceTokenList() {
+			subject = "all service tokens"
 		}
 		device := "-"
 		if event.MachineName != nil {

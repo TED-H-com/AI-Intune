@@ -43,10 +43,10 @@ func writeOperatorChangeReadError(w http.ResponseWriter, err error) bool {
 		writeErr(w, http.StatusUnprocessableEntity, "CHANGE_READ_TOO_BROAD", "changes query exceeds the safe cost limit; shorten the window or add a machine, kind or subject filter")
 	case errors.Is(err, operator.ErrChangeReadBusy):
 		w.Header().Set("Retry-After", "1")
-		writeErr(w, http.StatusTooManyRequests, "CHANGE_READ_BUSY", "changes reader is busy; retry shortly")
+		writeErr(w, http.StatusTooManyRequests, "CHANGE_READ_BUSY", "Change history is busy. Try again in a few seconds.")
 	case errors.Is(err, operator.ErrChangeReadTimedOut):
 		w.Header().Set("Retry-After", "1")
-		writeErr(w, http.StatusServiceUnavailable, "CHANGE_READ_TIMEOUT", "changes query timed out; shorten the window or add filters, then retry")
+		writeErr(w, http.StatusServiceUnavailable, "CHANGE_READ_TIMEOUT", "The query timed out. Shorten the window or add filters, then try again.")
 	default:
 		return false
 	}

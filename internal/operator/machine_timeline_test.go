@@ -728,8 +728,8 @@ func TestSameSecondAuditLinksInTimelineExports(t *testing.T) {
 			t.Fatal("timeline evidence links disagree")
 		}
 		key := link.Query().Get("audit_id")
-		if key != strconv.FormatInt(entry.Action.AuditID, 10) || ids[key] {
-			t.Errorf("wrong or repeated export audit ID %q", key)
+		if key != strconv.FormatInt(entry.Action.AuditID, 10) || ids[key] || link.Fragment != "audit-"+key {
+			t.Errorf("wrong or repeated export audit link %q", href)
 		}
 		ids[key] = true
 	}

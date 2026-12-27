@@ -184,7 +184,8 @@ func TestReportChangesCLIDiscoversHTTPByDefaultWithoutTouchingDB(t *testing.T) {
 	}, &out, &errOut, deps); err != nil {
 		t.Fatalf("discovered HTTP report: %v; stderr=%s", err, errOut.String())
 	}
-	if discoveries.Load() != 1 || !strings.Contains(out.String(), `"schema_version": 2`) {
+	if discoveries.Load() != 1 || !strings.Contains(out.String(), `"schema_version": 2`) ||
+		!strings.Contains(out.String(), `"creation_ceilings": {`) || !strings.Contains(out.String(), `"consistency": "`+operator.ChangeReadConsistency+`"`) {
 		t.Fatalf("discoveries=%d output=%s", discoveries.Load(), out.String())
 	}
 	if _, err := os.Stat(missingDB); !errors.Is(err, os.ErrNotExist) {
@@ -310,9 +311,10 @@ func TestReportChangesHumanOutputExplainsSemanticsAndKeepsCursorRaw(t *testing.T
 		return out.String()
 	}
 	text := run(baseArgs)
+	assertNoPagingInternals(t, text)
 	for _, wanted := range []string{
-		"fixed_window_rowid_ceilings_with_retention_mutability", "(from,to]", "endpoint_delta",
-		"Coverage: ", "kind_counts apply the same filter", "transition", "window_comparison",
+		"Hub evaluation time", jobsTestNow.Add(-time.Hour).Format(time.RFC3339), jobsTestNow.Add(time.Hour).Format(time.RFC3339),
+		"Showing 1 of 2 matching changes.", "endpoint_delta", "Coverage: ", "transition", "window_comparison",
 		"compares observation window endpoints only", "next cursor: ",
 	} {
 		if !strings.Contains(text, wanted) {

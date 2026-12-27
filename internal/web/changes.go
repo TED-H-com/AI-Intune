@@ -18,7 +18,9 @@ import (
 const changeWebPageLimit = operator.DefaultChangeReadLimit
 
 type changePageView struct {
-	Result operator.ChangeListResult
+	Result       operator.ChangeListResult
+	RetryMessage localizedText
+	RetryHref    string
 
 	MachineID string
 	Kinds     []changeKindFilter
@@ -100,15 +102,22 @@ func (s *Server) writeChangePageReadError(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, operator.ErrChangeReadTooBroad):
 		s.renderQueryRefusal(w, r, http.StatusUnprocessableEntity, localized("history.changes.too_broad"))
 	case errors.Is(err, operator.ErrChangeReadBusy):
-		w.Header().Set("Retry-After", "1")
-		localizedHTTPError(w, r, http.StatusTooManyRequests, localized("history.changes.busy"))
+		s.renderChangeRetry(w, r, http.StatusTooManyRequests, localized("history.changes.busy"))
 	case errors.Is(err, operator.ErrChangeReadTimedOut):
-		w.Header().Set("Retry-After", "1")
-		localizedHTTPError(w, r, http.StatusServiceUnavailable, localized("history.changes.timed_out"))
+		s.renderChangeRetry(w, r, http.StatusServiceUnavailable, localized("history.changes.timed_out"))
 	default:
 		return false
 	}
 	return true
+}
+
+func (s *Server) renderChangeRetry(w http.ResponseWriter, r *http.Request, status int, message localizedText) {
+	w.Header().Set("Retry-After", "1")
+	s.renderStatus(w, r, status, "changes.html", page{
+		TitleText: localized("history.changes.heading"), Nav: "changes",
+		Now:     time.Now().Format("2006-01-02 15:04"),
+		Changes: &changePageView{RetryMessage: message, RetryHref: r.URL.RequestURI()},
+	})
 }
 
 func parseChangePageRequest(r *http.Request) (operator.ChangeListRequest, error) {

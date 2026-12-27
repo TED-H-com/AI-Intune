@@ -11,9 +11,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
-// maxRefusalTrialKeys bounds the trials of refusedQueryKeys. Each page that
-// uses it accepts at most ten distinct keys and refuses unknown ones, so in a
-// link with more keys than this no single removal can make the link valid.
+// maxRefusalTrialKeys bounds the trials of refusedQueryKeys. Each page accepts
+// fewer distinct keys than this and refuses unknown ones. For a longer query,
+// removing a single key cannot make the link valid.
 const maxRefusalTrialKeys = 16
 
 // refusedQueryKeys lists the query keys whose removal alone makes valid accept
@@ -81,6 +81,22 @@ func machineIndexRefusal(r *http.Request) localizedText {
 		}
 	}
 	return queryKeyRefusal(keys, localized("errors.devices_query"))
+}
+
+func auditPageRefusal(r *http.Request) localizedText {
+	keys := refusedQueryKeys(r, func(trial *http.Request) bool {
+		request, err := parseAuditPageRequest(trial)
+		return err == nil && operator.ValidateAuditListRequest(request) == nil
+	})
+	if len(keys) == 1 {
+		switch keys[0] {
+		case "limit":
+			return localized("history.audit.limit", operator.MaxAuditReadLimit)
+		case "outcome", "denials":
+			return queryFilterText("history.audit.invalid_query")
+		}
+	}
+	return queryKeyRefusal(keys, localized("history.audit.invalid_filters"))
 }
 
 // changePageRefusal says which Changes filter a link was refused for. The

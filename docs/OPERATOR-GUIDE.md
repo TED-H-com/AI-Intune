@@ -423,6 +423,24 @@ Each `report` and `timeline` command also prints a table when you leave out `--c
 
 A report is offered as an export only when the file holds the whole report for its range. Cursor-paged reports are not exported, because the file would hold one page and look like the whole report. Every export has a byte order mark, UTC RFC 3339 timestamps, an empty cell for an absent value, and spreadsheet-formula protection on every cell.
 
+### Trace an operator action and review changes
+
+[繁體中文](OPERATOR-AUTH.zh-TW.md#5-audit)
+
+Open a device’s **Event timeline** and select an operator action. The audit log opens at that entry, even when several actions happened in the same second. The filters follow the entry. Expand **Actions (select any)** to change the action filter or choose **View surrounding entries** to see the same device and time range.
+
+**Reports → Audit log** lists entries newest first. Choose 1 to 100 rows per page. **List service tokens** targets **All service tokens**. For an action that needs a target, **Target unreadable** and **Target missing** mean the entry has no recorded target.
+
+**Reports → Changes** shows the time range, when the Hub evaluated the report, and matching counts. If change history is busy, wait a few seconds and select **Try again** to keep the same filters and page. If the query times out, shorten the time range or filter by device.
+
+```bash
+clawctl-hub audit list --audit-id AUDIT_ID
+clawctl-hub audit list --action service-token-list
+clawctl-hub report changes --machine MACHINE_ID
+```
+
+Use `--json` with `audit list`, `report changes` or `machines list` for schema, consistency and paging details.
+
 ## Run catalog scripts on a schedule
 
 **Schedules** runs a catalog script on chosen machines by cron. Saving, enabling or disabling a schedule shows a preview first, with the next runs in the schedule's time zone, and applies only when you type the schedule's name. Read scripts need operate; write scripts need admin. Run now starts one run straight away without touching the cron times.

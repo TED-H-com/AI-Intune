@@ -127,7 +127,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 46 | `GET /updates` | HTML | Read / preview | Artifacts, channel members, recent deployments and the rollout gate from the shared native Updates model |
 | 47 | `GET /reports/tickets` | HTML | Read | Ticket ledger |
 | 48 | `GET /reports/tickets.csv` | CSV | Read / download | Browser export, not a stable JSON API |
-| 49 | `GET /audit` | HTML | Read | Audit safe ledger; SSR shares the operator service, filters including `audit_id` and creation-ceiling paging |
+| 49 | `GET /audit` | HTML | Read | Newest entries first, 1–100 per page. Timeline links open the selected `audit_id` above the filters with Actions collapsed |
 | 50 | `POST /machines/{id}/connect` | BFF | Yes | Redirects to BAT; the Web does not proxy the remote session |
 | 51 | `POST /apps/artifact-fetches/preview` | HTML form | Yes, preview | Exact-version intake review against the fixed production registry |
 | 52 | `POST /apps/artifact-fetches` | HTML form | Yes | Typed package/version, idempotent durable enqueue and atomic audit |
@@ -175,7 +175,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | Yes, preview | Terminal-job gate and unopened impact |
 | 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | Yes | Paused → finished; full-ID confirmation |
 | 96 | `GET /v1/operator/audit-events` | JSON | Read | Safe allowlist audit read; `audit_id` filter, `machine_name`, creation-ceiling cursor and bounded denial sampling |
-| 97 | `GET /reports/changes` | HTML | Read | Changes typed safe read; SSR shares the operator service, fixed window/ceilings, coverage and paging |
+| 97 | `GET /reports/changes` | HTML | Read | Time range, evaluation time, counts, coverage and paging. Busy and timeout pages keep navigation and retry the same query with **Try again** |
 | 98 | `GET /v1/operator/changes` | JSON | Read | Transition + endpoint-delta safe DTO; Hub clock, bounded filters/window/paging, retention/malformed disclosure |
 | 99 | `GET /machines/lifecycle` | HTML | Read | Devices > Registry cleanup; the same candidates and paging as `GET /v1/operator/stale-machines`; an admin previews and confirms retirement from the device page |
 | 100 | `POST /machines/{id}/lifecycle-preview` | HTML form | Yes, preview | The Web adapter calls the canonical lifecycle service; the retire confirmation also shows the count of terminal sessions open now, and says that sessions still open at apply time end; restore does not show this retirement impact |
@@ -832,7 +832,11 @@ The daily report's **Scheduled checks** section preserves the full device name (
 | Audit ledger | `operator.Service.ListAudit`; `internal/store/audit_read.go` | ✅ Full filters / paging | ✅ safe read | ✅ HTTP / break-glass | Read | Shipped: an explicit allowlist, malformed evidence, creation-ceiling keyset and bounded denial sampling; a traversal must restart across restore/VACUUM |
 | Changes typed read | `operator.Service.ListChanges`; `internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP; bare `report` keeps the daily preview | Read | Registry/state are per-row transitions; observations are an `(from,to]` endpoint delta; Hub clock, bounded paging, safe DTO and retention/malformed coverage have shipped |
 
-The audit action filter can repeat. The other exact filters are machine, outcome, principal, capability, source kind,
+The audit log names issues in the console language. **List service tokens** targets **All service tokens** (CLI `all service tokens`).
+Only other actions with an empty subject have the `empty_subject` issue. The API and `--json` retain the issue codes.
+For `audit list`, `report changes` and `machines list`, the text summaries show counts and times. JSON also includes schema, consistency and paging details.
+
+The audit action filter can repeat. The other exact filters are audit ID, machine, outcome, principal, capability, source kind,
 correlation and an RFC3339 time window with second precision. `matched_total` is the match count before denial sampling. By default only the newest 50
 `operator-denied` rows of the whole traversal are included; only an explicit `denials=all` turns sampling off. The safe DTO projects a malformed time / result
 as `null` plus `issues`, and replaces invalid UTF-8 and Unicode control/format characters and lists them in
@@ -846,7 +850,8 @@ instant and five source ceilings. If retention deletes an observation that a con
 fails at once with `410`. Exact filters are pushed down into the Store, and `total` / `matched_total` and the kind counts count only the filtered
 set. A single query is hard-limited to 250,000 observation window rows, 250,000 malformed
 timestamps for each selected source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate metadata, 32 MiB of endpoint
-payload, two concurrent readers and 10 seconds; too wide / busy / timed out return `422` / `429` / `503` respectively.
+payload, two concurrent reads and 10 seconds. Oversized requests return `422`. When both slots remain occupied for two seconds,
+the API returns `429 CHANGE_READ_BUSY`. A timeout returns `503 CHANGE_READ_TIMEOUT`. Both retryable responses include `Retry-After: 1`.
 The safe projection does not output raw payload, hostname/account, path/PID/argv or free-form text. Unknown credential /
 CLI / systemd subjects are always masked and cannot be queried. Retention, old-ledger registry/state transition
 tracking and malformed/unplaceable timestamps all count toward coverage; a source that the filter did not select is listed as

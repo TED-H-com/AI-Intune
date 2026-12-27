@@ -126,7 +126,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 46 | `GET /updates` | HTML | 讀取／preview | 共用 native Updates model 的 artifacts、channel 成員、最近部署與 rollout gate |
 | 47 | `GET /reports/tickets` | HTML | 讀取 | Ticket ledger |
 | 48 | `GET /reports/tickets.csv` | CSV | 讀取／下載 | Browser export，不是 stable JSON API |
-| 49 | `GET /audit` | HTML | 讀取 | Audit safe ledger；SSR 共用 operator service、支援 `audit_id` 篩選與 creation-ceiling paging |
+| 49 | `GET /audit` | HTML | 讀取 | 稽核記錄由新到舊，每頁 1 到 100 筆。時間軸連結跳至篩選條件上方的指定 `audit_id`，動作選項預設收合 |
 | 50 | `POST /machines/{id}/connect` | BFF | 是 | Redirect 到 BAT；Web 不代理遠端工作階段 |
 | 51 | `POST /apps/artifact-fetches/preview` | HTML form | 是，preview | 固定 production registry 的 exact-version intake review |
 | 52 | `POST /apps/artifact-fetches` | HTML form | 是 | typed package/version、idempotent durable enqueue 與 atomic audit |
@@ -174,7 +174,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | 是，preview | terminal-job gate 與 unopened impact |
 | 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | 是 | paused → finished；full-ID confirmation |
 | 96 | `GET /v1/operator/audit-events` | JSON | 讀取 | Safe allowlist audit read；`audit_id` 篩選、`machine_name`、creation-ceiling cursor 與 bounded denial sampling |
-| 97 | `GET /reports/changes` | HTML | 讀取 | Changes typed safe read；SSR 共用 operator service、固定 window/ceilings、coverage 與 paging |
+| 97 | `GET /reports/changes` | HTML | 讀取 | 變更時間範圍、評估時間、筆數、涵蓋範圍與分頁。忙碌或逾時時保留導覽，按「重試」可再次執行原查詢 |
 | 98 | `GET /v1/operator/changes` | JSON | 讀取 | Transition + endpoint-delta safe DTO；Hub clock、bounded filters/window/paging、retention/malformed disclosure |
 | 99 | `GET /machines/lifecycle` | HTML | 讀取 | Devices > 名冊整理；與 `GET /v1/operator/stale-machines` 同一份候選與分頁；Admin 由單機頁預覽並確認退役 |
 | 100 | `POST /machines/{id}/lifecycle-preview` | HTML form | 是，preview | Web adapter 呼叫 canonical lifecycle service；retire 確認另列當下開啟的終端工作階段數，並說明套用時仍開啟者會結束；restore 不顯示這項退役影響 |
@@ -760,7 +760,11 @@ Enrollment 明確只有 ignored count/提示，見 `internal/web/templates/enrol
 | Audit ledger | `operator.Service.ListAudit`；`internal/store/audit_read.go` | ✅ 完整 filters／paging | ✅ safe read | ✅ HTTP／break-glass | 讀取 | 已交付 explicit allowlist、malformed evidence、creation-ceiling keyset 與 bounded denial sampling；跨 restore/VACUUM 須重開 traversal |
 | Changes typed read | `operator.Service.ListChanges`；`internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP；bare `report` 保留 daily preview | 讀取 | Registry/state 是逐筆 transition；observations 是 `(from,to]` endpoint delta；Hub clock、bounded paging、safe DTO 與 retention/malformed coverage 已交付 |
 
-Audit 的 action 可重複，其他 exact filters 包含 machine、outcome、principal、capability、source kind、
+稽核記錄依主控台語言顯示問題名稱。「列出服務權杖」的對象為「所有服務權杖」（CLI 顯示 `all service tokens`）。
+只有其他動作的對象留空才會標記 `empty_subject`。API 與 `--json` 保留問題代碼。
+`audit list`、`report changes` 與 `machines list` 的文字摘要顯示筆數與時間，JSON 另含結構版本、一致性與分頁資訊。
+
+Audit 的 action 可重複，其他 exact filters 包含稽核序號、machine、outcome、principal、capability、source kind、
 correlation 與秒精度 RFC3339 時間窗。`matched_total` 是 denial 採樣前符合數；預設只納入整段
 traversal 最新 50 筆 `operator-denied`，明示 `denials=all` 才不採樣。Safe DTO 將畸形時間／結果
 投影為 `null` 加 `issues`，無效 UTF-8 與 Unicode control/format 字元替換並列出
@@ -774,7 +778,8 @@ instant 與五個 source ceilings；retention 若刪除 continuation 所依賴�
 以 `410` 直接失效。Exact filters 下推到 Store，`total`／`matched_total` 與 kind counts 都只計篩選後
 集合。單次查詢硬限 250,000 筆 observation window rows、每個 selected source 250,000 筆 malformed
 timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate metadata、32 MiB endpoint
-payload、兩個並行 reader 與 10 秒；過寬／忙碌／逾時分別是 `422`／`429`／`503`。
+payload、兩個並行查詢與 10 秒。查詢範圍過大回 `422`。兩筆查詢都在執行時，最多等兩秒，仍忙碌則回 `429 CHANGE_READ_BUSY`。
+查詢逾時回 `503 CHANGE_READ_TIMEOUT`。忙碌與逾時的回應都包含 `Retry-After: 1`。
 Safe projection 不輸出 raw payload、hostname/account、path/PID/argv/free-form text；未知 credential／
 CLI／systemd subject 固定遮罩且不能 query，並把 retention、舊 ledger registry/state transition
 tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 選取的 source 明列

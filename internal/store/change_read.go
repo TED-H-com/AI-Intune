@@ -222,12 +222,14 @@ func (s *Store) ReadChanges(request ChangeReadRequest) (ChangeReadResult, error)
 	return s.ReadChangesContext(context.Background(), request)
 }
 
-func (s *Store) acquireChangeRead() bool {
+func (s *Store) acquireChangeRead(ctx context.Context) error {
 	select {
 	case s.changeReadSlots <- struct{}{}:
-		return true
-	default:
-		return false
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(2 * time.Second):
+		return ErrChangeReadBusy
 	}
 }
 
@@ -260,8 +262,8 @@ func (s *Store) ReadChangesContext(ctx context.Context, request ChangeReadReques
 	if err := ctx.Err(); err != nil {
 		return ChangeReadResult{}, err
 	}
-	if !s.acquireChangeRead() {
-		return ChangeReadResult{}, ErrChangeReadBusy
+	if err := s.acquireChangeRead(ctx); err != nil {
+		return ChangeReadResult{}, err
 	}
 	defer s.releaseChangeRead()
 

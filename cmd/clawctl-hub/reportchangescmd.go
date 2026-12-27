@@ -220,13 +220,13 @@ func writeReportChanges(out io.Writer, result operator.ChangeListResult, jsonOut
 		return encoder.Encode(result)
 	}
 	if _, err := fmt.Fprintf(out,
-		"%s; Hub evaluation time %s; consistency %s\n"+
-			"Fixed window %s %s -> %s (time basis %s); %d total after filter (matched_total=%d, kind_counts apply the same filter)\n"+
+		"%s; Hub evaluation time %s.\n"+
+			"Received by the Hub after %s through %s. Showing %d of %d matching changes.\n"+
 			"Coverage: observation=%s/%s (pruned %d rows), registry=%s, state=%s; malformed timestamps=%d, unplaceable=%d\n"+
 			"Semantics: transition is a registry/state durable event; window_comparison compares observation window endpoints only and does not enumerate every intermediate change\n",
-		source, result.EvaluatedAt.Format(time.RFC3339), result.Consistency,
-		result.Window.Boundary, result.Window.From.Format(time.RFC3339), result.Window.To.Format(time.RFC3339),
-		result.Window.TimeBasis, result.Total, result.MatchedTotal,
+		source, result.EvaluatedAt.Format(time.RFC3339),
+		result.Window.From.Format(time.RFC3339), result.Window.To.Format(time.RFC3339),
+		len(result.Items), result.Total,
 		result.Coverage.ObservationComparison, result.Coverage.ObservationHistory,
 		result.Coverage.ObservationRowsPruned, result.Coverage.RegistryHistory,
 		result.Coverage.StateHistory,

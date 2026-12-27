@@ -1097,7 +1097,7 @@ func TestAuditPageCursorPinsCreationCeilingAndPreservesFilters(t *testing.T) {
 	if !strings.Contains(first, "cursor-row-2") || strings.Contains(first, "cursor-row-1") {
 		t.Fatalf("first audit page did not contain only newest row: %s", first)
 	}
-	match := regexp.MustCompile(`href="([^"]+)"[^>]*>下一頁（較舊的寫入者序號）`).FindStringSubmatch(first)
+	match := regexp.MustCompile(`href="([^"]+)"[^>]*>下一頁（較舊的記錄）`).FindStringSubmatch(first)
 	if len(match) != 2 {
 		t.Fatalf("first audit page has no next cursor link: %s", first)
 	}
@@ -1128,8 +1128,8 @@ func TestAuditPageMakesMalformedLedgerEvidenceExplicitAndSafe(t *testing.T) {
 	}
 	body := getInLanguage(t, s, "/audit?denials=all", "zh-Hant")
 	for _, want := range []string{
-		"時間無法判讀", "結果無法判讀", "future-action", "invalid_at", "unknown_action",
-		"unknown_outcome", "empty_source_addr", "安全輸出已替換／截短",
+		"時間無法判讀", "結果無法判讀", "future-action", "時間無效", "動作不明",
+		"結果不明", "缺少來源位址", "安全輸出已替換／截短",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("malformed audit page missing %q", want)

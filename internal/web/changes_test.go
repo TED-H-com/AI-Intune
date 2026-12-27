@@ -125,7 +125,7 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 		"變更前",
 		"變更後",
 		"各類變更筆數",
-		"建立上限",
+		"評估時間",
 	} {
 		if !strings.Contains(filtered, want) {
 			t.Errorf("filtered Changes page missing %q", want)
@@ -347,10 +347,19 @@ func TestChangesPageTypedErrorsHaveStableHTTPStatus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			request := httptest.NewRequest(http.MethodGet, "/reports/changes", nil)
+			const target = "/reports/changes?kind=registry&kind=state&limit=5&from=2026-01-01T12%3A00%3A00Z"
+			request := httptest.NewRequest(http.MethodGet, target, nil)
+			request.Header.Set("Accept-Language", "en")
 			if !s.writeChangePageReadError(recorder, request, test.err) || recorder.Code != test.code ||
 				(recorder.Header().Get("Retry-After") != "") != test.retry {
 				t.Fatalf("status=%d headers=%v body=%s", recorder.Code, recorder.Header(), recorder.Body.String())
+			}
+			if test.retry {
+				body := html.UnescapeString(recorder.Body.String())
+				if recorder.Header().Get("Retry-After") != "1" || !strings.Contains(body, "<nav aria-label=") ||
+					!strings.Contains(body, `href="`+target+`">Try again</a>`) || !strings.Contains(body, "</html>") {
+					t.Errorf("%s needs console navigation and a retry link preserving the query", test.name)
+				}
 			}
 		})
 	}

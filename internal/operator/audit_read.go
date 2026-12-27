@@ -124,6 +124,8 @@ type AuditEvent struct {
 
 func (e AuditEvent) IsOperatorReplay() bool { return e.Replayed }
 
+func (e AuditEvent) IsServiceTokenList() bool { return e.Action == string(store.AuditServiceTokenList) }
+
 func (e AuditEvent) IsOperatorTransportRejection() bool { return e.TransportRejection }
 
 func (e AuditEvent) IsRateLimitedDenial() bool {
@@ -234,6 +236,16 @@ func (s *Service) ListAuditContext(ctx context.Context, request AuditListRequest
 		result.NextCursor = &encoded
 	}
 	return result, nil
+}
+
+// ValidateAuditListRequest checks filters and their cursor without reading the audit log.
+func ValidateAuditListRequest(request AuditListRequest) error {
+	normalized, err := normalizeAuditListRequest(request)
+	if err != nil || normalized.Cursor == "" {
+		return err
+	}
+	_, err = decodeAuditListCursor(normalized.Cursor, auditFilterDigest(normalized))
+	return err
 }
 
 func normalizeAuditListRequest(request AuditListRequest) (AuditListRequest, error) {

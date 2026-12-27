@@ -205,6 +205,8 @@ Denied requests are untrusted input, so their logging is bounded. Each minute, t
 
 `/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit` share one read. It can filter by `audit_id` (CLI `--audit-id`), machine, action, outcome, principal, capability, source, correlation, and time. The [data disclosure](OPERATOR-AUTH.md#5-audit) pages list which tables hold data about a machine and how long the Hub keeps each one. Verifier registration and revocation are audited without the credential.
 
+Select an operator action in the device timeline to open its audit entry. **List service tokens** covers **All service tokens**. An empty target is expected for this action. For other actions, the console identifies a missing target under **Ledger issues**.
+
 Reasons that operators type are limited to 500 characters and rejected when they look like a credential. See [Audit reason rules](OPERATOR-AUTH.md#audit-reason-rules).
 
 ## Rollout order for Tailscale mode

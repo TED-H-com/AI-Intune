@@ -534,7 +534,9 @@ is the number of matches before denial sampling. By default only the latest 50 `
 `denials=all` shows them all. This is a live keyset, not a snapshot. Unsafe denials also have a bounded ring of the latest 1000 rows,
 so after a restore, a VACUUM, or a ring deletion, an old cursor cannot be treated as a durable generation token.
 
-A positive decimal `audit_id` (CLI `--audit-id`) selects one entry within the other filters. Each entry carries the current `machine_name`, or `null` when unavailable. Timeline links select one entry and the audit page can reopen the same device and period.
+A positive decimal `audit_id` (CLI `--audit-id`) selects one entry within the other filters. Each entry carries the current `machine_name`, or `null` when unavailable. Timeline links end in `#audit-<id>`. The matching row appears above the filters with **Actions (select any)** collapsed. **View surrounding entries** keeps the device and period.
+
+For `service-token-list`, an empty subject means **All service tokens**. The store and client require `empty_subject` only for other actions with an empty subject. The console translates the issue codes in `issues` into the selected language.
 
 The console uses the same action and source labels in the audit log and device timeline. Finding decisions use the Attention title and the recorded subject. Expand **Identifiers** for the original target. Stored detail stays in its original language.
 
@@ -552,8 +554,9 @@ the window, the evaluation instant, and every append-source/retention ceiling. I
 fails closed with `410`. The Store pushes the exact filters down first, and after filtering, the traversal's `total`/`matched_total` must be
 equal. Kind counts also count only that set. Each read checks at most 250,000 observation window rows, 250,000 malformed timestamps per selected
 source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate
-metadata, and 32 MiB of endpoint payload. Over a limit it returns `422`, when both read slots are full it returns `429`, and after a 10-second
-timeout it returns `503`. The typed safe DTO never serializes the Store payload directly and never outputs hostname/account/path/PID/argv or
+metadata, and 32 MiB of endpoint payload. An oversized read returns `422`. When both read slots are in use, the request waits up to two seconds for a slot.
+Cancellation ends the wait. If both slots remain occupied, the API returns `429 CHANGE_READ_BUSY`. The 10-second read deadline includes the wait.
+A timeout returns `503 CHANGE_READ_TIMEOUT`. Both responses include `Retry-After: 1`. The console keeps its navigation and links **Try again** to the same request URI. The typed safe DTO never serializes the Store payload directly and never outputs hostname/account/path/PID/argv or
 free-form note/error/reason. Non-public credential/CLI/systemd subjects are always masked the same way and cannot be queried.
 The systemd `present` field has three states. `true` means the unit was measured as existing. `false` always comes with `measured=true`
 and means that systemctl answered explicitly that there is no such unit. `null` comes with `measured=false` and means that this round got no answer

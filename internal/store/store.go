@@ -382,8 +382,7 @@ type Store struct {
 	// nowFn 讓測試可以固定時間。正式路徑一律 time.Now().UTC()。
 	nowFn func() time.Time
 	// changeReadSlots prevents a few broad operator reports from occupying all
-	// SQLite readers. Acquisition is deliberately non-blocking: callers can
-	// return a typed busy response instead of queuing behind an expensive read.
+	// SQLite readers. The bounded wait happens before a transaction starts.
 	changeReadSlots chan struct{}
 
 	// expects 是人宣告的期望。nil = 沒有人宣告過。

@@ -518,7 +518,9 @@ Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit
 `denials=all` 才完整顯示。這是 live keyset，不是 snapshot；unsafe denial 又有最新 1000 筆
 bounded ring，因此 restore、VACUUM 或 ring deletion 後不能把舊 cursor 當 durable generation token。
 
-`audit_id`（CLI 為 `--audit-id`）是正十進位整數，與其他篩選條件一起套用。每筆記錄的 `machine_name` 是目前裝置名稱，查無裝置時為 `null`。時間軸連至單筆記錄，從該頁可查看同一裝置在相同期間的前後記錄。
+`audit_id`（CLI 為 `--audit-id`）是正十進位整數，與其他篩選條件一起套用。每筆記錄的 `machine_name` 是目前裝置名稱，查無裝置時為 `null`。時間軸連結以 `#audit-<id>` 結尾，直接跳到篩選條件上方的該筆記錄。「動作（可複選）」預設收合。「查看前後記錄」保留同一裝置與期間。
+
+`service-token-list` 的對象留空時表示「所有服務權杖」。只有其他動作的對象留空時，儲存層與用戶端才要求 `empty_subject` 標記。主控台依所選語言顯示 `issues` 中各項問題的名稱。
 
 稽核記錄與裝置時間軸使用相同的動作與來源名稱。健康問題的決定會顯示「需要注意」頁面的標題與記錄的對象。展開「識別碼」可查看原始對象。已記錄的詳細資料保留原文。
 
@@ -536,8 +538,9 @@ window、evaluation instant 與所有 append-source/retention ceilings；retenti
 以 `410` fail closed。Store 先下推 exact filters，篩選後 traversal 的 `total`／`matched_total` 必須
 相等，kind counts 也只計該集合。每次最多檢查 250,000 筆 observation window rows、每個 selected
 source 250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate
-metadata 與 32 MiB endpoint payload；超限 `422`、兩個 read slot 已滿 `429`、10 秒
-逾時 `503`。Typed safe DTO 不直接序列化 Store payload，也不輸出 hostname/account/path/PID/argv 或
+metadata 與 32 MiB endpoint payload；超限回 `422`。兩個查詢名額都在使用時，最多等兩秒，取消請求就停止等待。
+若仍無空位，API 回 `429 CHANGE_READ_BUSY`。查詢的 10 秒期限包含等待時間，逾時回 `503 CHANGE_READ_TIMEOUT`。
+這兩種回應都包含 `Retry-After: 1`。主控台保留導覽列，「重試」連回原查詢網址。Typed safe DTO 不直接序列化 Store payload，也不輸出 hostname/account/path/PID/argv 或
 free-form note/error/reason；非公開 credential／CLI／systemd subject 一律固定遮罩且不能查詢。
 systemd 的 `present` 是三態：`true` 是量到 unit 存在；`false` 必定同時帶 `measured=true`，
 代表 systemctl 明確回答沒有這個 unit；`null` 同時帶 `measured=false`，代表這一輪沒拿到

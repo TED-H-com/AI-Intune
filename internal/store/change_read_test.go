@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -1346,31 +1347,71 @@ SELECT event_id,machine_id,state,entered_at
 	}
 }
 
+func TestReadChangesWaitsForSlot(t *testing.T) {
+	st := newTestStore(t)
+	synctest.Test(t, func(t *testing.T) {
+		st.changeReadSlots = make(chan struct{}, maxConcurrentChangeReads)
+		for range 2 {
+			if err := st.acquireChangeRead(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		defer st.releaseChangeRead()
+
+		now := time.Now()
+		done := make(chan error, 1)
+		go func() {
+			_, err := st.ReadChangesContext(t.Context(), ChangeReadRequest{From: now.Add(-time.Hour), To: now})
+			done <- err
+		}()
+		synctest.Wait()
+		time.Sleep(time.Second)
+		select {
+		case err := <-done:
+			t.Fatalf("third read returned before a slot opened: %v", err)
+		default:
+		}
+		st.releaseChangeRead()
+		if err := <-done; err != nil {
+			t.Fatalf("third read after release: %v", err)
+		}
+		if len(st.changeReadSlots) != 1 {
+			t.Fatal("third read did not release its slot")
+		}
+	})
+}
+
 func TestReadChangesBusyAndCancellationAreTyped(t *testing.T) {
 	st := newTestStore(t)
-	now := time.Date(2026, 9, 8, 19, 29, 0, 0, time.UTC)
-	if !st.acquireChangeRead() || !st.acquireChangeRead() {
-		t.Fatal("could not occupy both change reader slots")
-	}
-	defer func() {
-		for len(st.changeReadSlots) > 0 {
-			st.releaseChangeRead()
+	synctest.Test(t, func(t *testing.T) {
+		st.changeReadSlots = make(chan struct{}, maxConcurrentChangeReads)
+		for range 2 {
+			if err := st.acquireChangeRead(t.Context()); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}()
-	if _, err := st.ReadChanges(ChangeReadRequest{From: now.Add(-time.Hour), To: now}); !errors.Is(err, ErrChangeReadBusy) {
-		t.Fatalf("saturated reader error=%v", err)
-	}
-	st.releaseChangeRead()
-	st.releaseChangeRead()
+		start := time.Now()
+		request := ChangeReadRequest{From: start.Add(-time.Hour), To: start}
+		if _, err := st.ReadChanges(request); !errors.Is(err, ErrChangeReadBusy) || time.Since(start) != 2*time.Second {
+			t.Fatalf("saturated read returned %v after %v", err, time.Since(start))
+		}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := st.ReadChangesContext(ctx, ChangeReadRequest{From: now.Add(-time.Hour), To: now}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled reader error=%v", err)
-	}
-	if _, err := st.ReadChanges(ChangeReadRequest{From: now.Add(-time.Hour), To: now}); err != nil {
-		t.Fatalf("reader slot leaked after errors: %v", err)
-	}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		time.AfterFunc(time.Second, cancel)
+		start = time.Now()
+		if _, err := st.ReadChangesContext(ctx, request); !errors.Is(err, context.Canceled) || time.Since(start) != time.Second {
+			t.Fatalf("canceled read returned %v after %v", err, time.Since(start))
+		}
+		st.releaseChangeRead()
+		st.releaseChangeRead()
+		if _, err := st.ReadChangesContext(ctx, request); !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled reader error=%v", err)
+		}
+		if _, err := st.ReadChanges(request); err != nil || len(st.changeReadSlots) != 0 {
+			t.Fatalf("reader slot leaked after errors: %v", err)
+		}
+	})
 }
 
 func TestChangeReadObservationFingerprintTracksOnlyOperatorEvidence(t *testing.T) {

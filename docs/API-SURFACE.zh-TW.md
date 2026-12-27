@@ -167,7 +167,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/audit-events` | `/audit` SSR 共用同一 operator service | `audit [list] [--audit-id ID]` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `machine_name` 為裝置目前名稱，查無裝置時為 `null`。`audit_id`（正整數）與 machine/action/outcome/principal/capability/source-kind/correlation/time/denials filters、1..100 limit 與 filter-bound cursor；explicit safe allowlist、creation-ceiling live keyset 與 bounded denial sampling |
 | `GET` | `/v1/operator/reports` | `/reports` 落地頁共用同一 operator service | `report list`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的報告清單。每一份報告說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出。「看得到多遠」讀的是這台 Hub 現行的保留期，並取它與該報告單次讀取上限的較小者；不接受任何 query parameter |
 | `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日早報本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
-| `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <name-or-id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選。操作員動作的 `href` 依 `audit_id` 連至單筆記錄，保留裝置與期間 |
+| `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <name-or-id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選。操作員動作的 `href` 依 `audit_id` 選取單筆記錄，保留裝置與期間，並以 `#audit-<id>` 跳至該列 |
 | `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。20 類資料涵蓋 70 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。每類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。`timed` 包含磁碟清理、迴圈和兩類 AI 用量資料。Hub 會列出目前的迴圈視窗秒數與實際用量保留天數。不接受查詢參數 |
 | `GET` | `/v1/operator/openapi.json` | — | Any HTTP client or code generator | `view`；service-token eligible；`Cache-Control: no-store`；不接受 query。Returns the [OpenAPI 3.1 description](openapi/operator-v1.json) embedded in the Hub binary, byte for byte the file in the repository |
 | `GET` | `/v1/operator/machines/{id}/data` | machine detail 的「資料」 | `machine data --machine <name-or-id>`（`--json`／`--csv`） | `view`；同一份目錄加上這台裝置的實際列數，包含錯誤紀錄與每小時的超額統計。最舊與最新時間採用 Hub 時鐘。沒有時間的列照樣計數，不影響最舊與最新時間。只有單一保留期的類別才列出清除界線。不接受任何 query parameter |
@@ -271,6 +271,10 @@ denial sampling 前的符合數，`total` 是採樣後整段 traversal 的可見
 generation 保證。Safe projection 不直接序列化 ledger row：畸形時間／結果改為 `null` 並附 `issues`，
 無效 UTF-8、Unicode control/format 字元會替換且列入 `altered_fields`。
 
+API 與 CLI 的 `--json` 保留 `schema_version`、`consistency`，以及稽核與裝置清單的 `creation_ceiling` 或變更記錄的 `creation_ceilings`。
+主控台和 CLI 的摘要顯示筆數與時間。`service-token-list` 的 `subject` 留空表示所有服務權杖，`issues` 不含 `empty_subject`。
+其他動作若 `subject` 留空，`issues` 必須包含 `empty_subject`，主控台顯示「缺少對象」。
+
 Changes Web、JSON 與 CLI 只走 `operator.Service.ListChanges`。名冊建立／retire／unretire 與 Hub
 state history 是逐筆 durable transition；identity、credential、CLI、systemd 與 OpenClaw 則只比較
 window 起點與終點的最新 Hub-received observation，不能被稱為完整事件流。Window 固定為 `(from,to]`，
@@ -281,7 +285,8 @@ Exact filters 下推至 Store；`total`、相容欄位 `matched_total` 與 kind 
 兩個 total 必須相等。單次 read 最多檢查 250,000 筆 window observation、每個 selected source
 250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate metadata
 與 32 MiB endpoint payload，超過即回 `422 CHANGE_READ_TOO_BROAD`；最多兩個
-並行 reader，忙碌回 `429`，10 秒逾時回 `503`。Safe DTO 只含固定 typed fields；credential／CLI／
+並行查詢，額滿時最多等兩秒，仍忙碌則回 `429 CHANGE_READ_BUSY`。查詢逾時（10 秒）回 `503 CHANGE_READ_TIMEOUT`。
+這兩種回應都包含 `Retry-After: 1`。主控台提供「重試」連結，保留原查詢。Safe DTO 只含固定 typed fields；credential／CLI／
 systemd subject 僅保留公開 allowlist，未知值固定成 `(redacted subject)` 且不可作 query filter。
 Raw payload、hostname/account/path/PID/argv/free-form note/error/reason 不會離開 operator projection；
 retention、舊 ledger registry/state transition tracking 起點及 malformed/unplaceable timestamp 都在

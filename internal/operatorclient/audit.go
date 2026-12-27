@@ -327,8 +327,9 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 		return err
 	}
 	knownAction := store.IsKnownAuditAction(store.AuditAction(item.Action))
+	missingSubject := item.Subject == "" && !item.IsServiceTokenList()
 	if issues["invalid_at"] != (item.At == nil) || issues["unknown_action"] != !knownAction ||
-		issues["unknown_outcome"] != (item.Outcome == nil) || issues["empty_subject"] != (item.Subject == "") ||
+		issues["unknown_outcome"] != (item.Outcome == nil) || issues["empty_subject"] != missingSubject ||
 		issues["empty_source_addr"] != (item.SourceAddr == "") {
 		return errors.New("audit issues contradict represented evidence")
 	}

@@ -140,9 +140,24 @@ func TestHistoryPagesRenderInTheRequestLanguage(t *testing.T) {
 		t.Run(test.tag, func(t *testing.T) {
 			locale := navigationLocale(test.tag)
 			pages, id := historyPages(t, test.acceptLanguage)
-			if test.tag == "en" {
-				for name, body := range pages {
+			for name, body := range pages {
+				if test.tag == "en" {
 					assertOneLanguage(t, name, body, test.tag)
+				}
+				lower := strings.ToLower(body)
+				for _, removed := range []string{
+					"creation ceiling", "write order", "schema v", "consistency", "observations=", "hub_received_at",
+					operator.AuditReadConsistency, operator.ChangeReadConsistency,
+					"寫入者序號", "建立上限", "結構描述", "一致性", "觀測=",
+				} {
+					if strings.Contains(lower, removed) {
+						t.Errorf("%s still shows %q", name, removed)
+					}
+				}
+			}
+			for _, code := range []string{"invalid_at", "unknown_action", "unknown_outcome", "empty_subject", "empty_source_addr"} {
+				if strings.Contains(pages["audit"], code) {
+					t.Errorf("audit shows issue code %q", code)
 				}
 			}
 			for name, ids := range map[string][]localizedText{
@@ -150,6 +165,9 @@ func TestHistoryPagesRenderInTheRequestLanguage(t *testing.T) {
 				"audit-empty-device":   {localized("history.audit.empty.device"), localized("history.audit.device_scope.lead")},
 				"audit-empty-filtered": {localized("history.audit.empty.filtered"), localized("history.clear_filters")},
 				"audit": {
+					localized("history.audit.result.order"), localized("history.audit.issue.invalid_at"),
+					localized("history.audit.issue.unknown_action"), localized("history.audit.issue.unknown_outcome"),
+					localized("history.audit.issue.empty_subject"), localized("history.audit.issue.empty_source_addr"),
 					localized("history.audit.result.replay_ok"), localized("history.audit.result.failed"),
 					localized("history.audit.result.unknown"), localized("history.audit.time_unreadable"),
 					localized("history.audit.target_unreadable"), localized("history.audit.denials_aggregated"),
@@ -168,6 +186,7 @@ func TestHistoryPagesRenderInTheRequestLanguage(t *testing.T) {
 					localized("history.changes.coverage.heading"),
 				},
 				"changes": {
+					localized("history.changes.window.heading"), localized("history.changes.window.evaluated"),
 					localized("history.changes.kind.registry"), localized("history.changes.field.os"),
 					localized("history.changes.field.present"), localized("history.changes.evidence.not_measured"),
 					localized("history.changes.ledger.redacted_fields"), localized("history.changes.semantics.window_comparison"),
@@ -187,15 +206,13 @@ func TestHistoryPagesRenderInTheRequestLanguage(t *testing.T) {
 	}
 }
 
-// TestHistoryRefusalsAnswerInTheRequestLanguage reads the plain-text answers
-// to a bad audit or changes query in each locale.
 func TestHistoryRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
 	for _, test := range []struct {
 		path string
 		text localizedText
 	}{
-		{"/audit?unknown=value", queryFilterText("history.audit.invalid_query")},
+		{"/audit?unknown=value", localized("link.key_refused", "unknown")},
 		{"/reports/changes?unknown=value", localized("link.key_refused", "unknown")},
 	} {
 		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
@@ -220,13 +237,48 @@ func TestHistoryRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 				t.Fatalf("unhandled error %v", err)
 			}
 			want := mustText(t, locale, id)
-			matches := rec.Body.String() == want+"\n"
-			if rec.Code == 400 || rec.Code == 410 || rec.Code == 422 {
-				matches = queryPageMatches(rec, "/reports/changes", want)
+			matches := queryPageMatches(rec, "/reports/changes", want)
+			if err == operator.ErrChangeReadBusy || err == operator.ErrChangeReadTimedOut {
+				body := rec.Body.String()
+				retry := "Try again"
+				if locale == navigationLocaleTraditionalChinese {
+					retry = "重試"
+				}
+				if err == operator.ErrChangeReadBusy {
+					want = "Change history is busy. Try again in a few seconds."
+					if locale == navigationLocaleTraditionalChinese {
+						want = "變更紀錄忙碌中，請稍候幾秒再試。"
+					}
+				}
+				matches = strings.Contains(body, want) && strings.Contains(body, `href="/reports/changes">`+retry+`</a>`) &&
+					strings.Contains(body, "<nav aria-label=") && !strings.Contains(body, mustText(t, locale, "history.changes.empty"))
 			}
 			if !matches {
-				t.Errorf("%v in %s answered %q, want %q", err, locale, rec.Body.String(), mustText(t, locale, id))
+				t.Errorf("%v in %s: expected a console response with %q", err, locale, want)
 			}
+		}
+	}
+}
+
+func TestAuditServiceTokenListTarget(t *testing.T) {
+	s, st := newServer(t)
+	for _, action := range []store.AuditAction{store.AuditServiceTokenList, store.AuditServiceTokenRevoke} {
+		if err := st.RecordAudit(store.AuditEntry{Action: action, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ lang, all, unreadable, issues, missing string }{
+		{"en", "All service tokens", "Target unreadable", "Ledger issues", "Target missing"},
+		{"zh-Hant", "所有服務權杖", "對象無法判讀", "紀錄問題", "缺少對象"},
+	} {
+		list := getInLanguage(t, s, "/audit?action=service-token-list", c.lang)
+		if !strings.Contains(list, c.all) || strings.Contains(list, c.unreadable) || strings.Contains(list, c.issues) || strings.Contains(list, "empty_subject") {
+			t.Errorf("%s: expected a collection target without issues", c.lang)
+		}
+		revoke := getInLanguage(t, s, "/audit?action=service-token-revoke", c.lang)
+		if !strings.Contains(revoke, c.unreadable) || !strings.Contains(revoke, c.issues) || !strings.Contains(revoke, c.missing) ||
+			strings.Contains(revoke, c.all) || strings.Contains(revoke, "empty_subject") {
+			t.Errorf("%s: expected an unreadable target and a missing target issue", c.lang)
 		}
 	}
 }
@@ -337,6 +389,9 @@ func TestTimelineSameSecondAuditLinks(t *testing.T) {
 			}
 			q := u.Query()
 			key := q.Get("audit_id")
+			if u.Fragment != "audit-"+key {
+				t.Fatalf("%s: wrong audit fragment %q", lang, u.Fragment)
+			}
 			from, err1 := time.Parse(time.RFC3339, q.Get("from"))
 			to, err2 := time.Parse(time.RFC3339, q.Get("to"))
 			if key == "" || seen[key] || q.Get("machine_id") != id || err1 != nil || err2 != nil || to.Sub(from) != 72*time.Hour {
@@ -348,7 +403,17 @@ func TestTimelineSameSecondAuditLinks(t *testing.T) {
 			if !strings.Contains(html.UnescapeString(byID), `href="`+wantScope+`"`) {
 				t.Errorf("%s: audit ID alone lost the surrounding device", lang)
 			}
-			single := getInLanguage(t, s, path, lang)
+			single := getInLanguage(t, s, u.RequestURI(), lang)
+			before, form, found := strings.Cut(single, `<form method="get" action="/audit"`)
+			if !found || !strings.Contains(before, `<tr id="`+u.Fragment+`">`) {
+				t.Fatalf("%s: missing audit row %q before filters", lang, u.Fragment)
+			}
+			_, actions, found := strings.Cut(form, "<details><summary>"+mustText(t, navigationLocale(lang), "history.audit.actions")+"</summary>")
+			actions, _, closed := strings.Cut(actions, "</details>")
+			if !found || !closed || strings.Count(actions, `type="checkbox" name="action"`) != len(store.AuditActions()) ||
+				!strings.Contains(actions, `value="finding-reopen" checked`) {
+				t.Fatalf("%s: expected all actions in a closed disclosure with the linked action checked", lang)
+			}
 			if !strings.Contains(single, `name="audit_id"`) || !strings.Contains(single, `value="`+key+`"`) {
 				t.Fatal("missing audit ID filter")
 			}
@@ -366,6 +431,11 @@ func TestTimelineSameSecondAuditLinks(t *testing.T) {
 					continue
 				}
 				all := getInLanguage(t, s, "/audit?"+link, lang)
+				_, filters, ok := strings.Cut(all, `<form method="get" action="/audit"`)
+				filters, _, _ = strings.Cut(filters, "</form>")
+				if !ok || strings.Contains(filters, "<details") || strings.Count(filters, `type="checkbox" name="action"`) != len(store.AuditActions()) {
+					t.Fatalf("%s: expected visible action filters in surrounding history", lang)
+				}
 				surrounding = strings.Contains(all, "sample-a") && strings.Contains(all, "sample-b")
 			}
 			if !surrounding {

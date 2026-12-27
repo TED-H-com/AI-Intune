@@ -7,6 +7,12 @@
   {{if $p.HasFilters}}<p class="small">{{$t.T "history.changes.filtered"}}<a href="/reports/changes">{{$t.T "history.clear_filters"}}</a></p>{{end}}
 </div></div>
 
+{{if $p.RetryHref}}
+<div class="panel">
+  <p role="alert">{{$t.Text $p.RetryMessage}}</p>
+  <a class="button" href="{{$p.RetryHref}}">{{$t.T "history.changes.retry"}}</a>
+</div>
+{{else}}
 <div class="panel">
 <form method="get" action="/reports/changes" aria-label="{{$t.T "history.changes.filters"}}">
   <div class="form-grid">
@@ -41,11 +47,10 @@
   <div class="section-title"><h2 id="change-window-title">{{$t.T "history.changes.window.heading"}}</h2></div>
   <div class="panel">
     <dl class="facts">
-      <dt>{{$t.T "history.changes.window.window"}}</dt><dd><span class="mono">{{$p.Result.Window.From.UTC.Format "2006-01-02T15:04:05Z"}}</span> → <span class="mono">{{$p.Result.Window.To.UTC.Format "2006-01-02T15:04:05Z"}}</span> <span class="small dim">{{$p.Result.Window.Boundary}}</span></dd>
-      <dt>{{$t.T "history.changes.window.time_basis"}}</dt><dd><code>{{$p.Result.Window.TimeBasis}}</code>{{$t.T "history.changes.window.time_basis_note"}}</dd>
+      <dt>{{$t.T "history.changes.from"}}</dt><dd class="mono">{{$p.Result.Window.From.UTC.Format "2006-01-02T15:04:05Z"}}</dd>
+      <dt>{{$t.T "history.changes.to"}}</dt><dd class="mono">{{$p.Result.Window.To.UTC.Format "2006-01-02T15:04:05Z"}}</dd>
+      <dt>{{$t.T "history.changes.window.time_basis"}}</dt><dd>{{$t.T "history.changes.window.time_basis_note"}}</dd>
       <dt>{{$t.T "history.changes.window.evaluated"}}</dt><dd><span class="mono">{{$p.Result.EvaluatedAt.Local.Format "2006-01-02 15:04:05"}}</span></dd>
-      <dt>{{$t.T "history.changes.window.consistency"}}</dt><dd><code>{{$p.Result.Consistency}}</code></dd>
-      <dt>{{$t.T "history.changes.window.ceilings"}}</dt><dd class="mono small">{{with $p.Result.CreationCeilings}}{{$t.T "history.changes.window.ceiling_values" .Observations .StateHistory .Registry .RegistryLifecycle .RetentionLog}}{{end}}</dd>
     </dl>
   </div>
 </section>
@@ -128,4 +133,5 @@
 </nav>
 {{end}}
 
+{{end}}
 {{template "foot" .}}{{end}}
