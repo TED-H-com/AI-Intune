@@ -73,6 +73,7 @@ type OperatorDiagnosticNoopPreviewResult struct {
 	LifecycleRevision int64     `json:"lifecycle_revision"`
 	PreviewedAt       time.Time `json:"previewed_at"`
 	OperatorDiagnosticNoopImpact
+	JobWait
 	PreviewDigest string `json:"preview_digest"`
 }
 
@@ -144,7 +145,11 @@ func (s *Store) PreviewOperatorDiagnosticNoop(machineID string, timeoutSeconds i
 	if err != nil {
 		return OperatorDiagnosticNoopPreviewResult{}, err
 	}
-	return operatorDiagnosticNoopPreview(snapshot, timeoutSeconds, now), nil
+	preview := operatorDiagnosticNoopPreview(snapshot, timeoutSeconds, now)
+	if preview.JobWait, err = s.jobWait(machineID, now); err != nil {
+		return OperatorDiagnosticNoopPreviewResult{}, err
+	}
+	return preview, nil
 }
 
 type diagnosticNoopQueryer interface {

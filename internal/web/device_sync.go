@@ -24,6 +24,7 @@ type deviceSyncPreviewView struct {
 	Capability     localizedText
 	JobsEnabled    localizedText
 	Blockers       []localizedText
+	Waits          []localizedText
 }
 
 func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +71,7 @@ func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, deviceSyncBlockerLabel(blocker, preview))
 	}
+	view.Waits = jobWaitTexts(preview.JobWait)
 	s.render(w, r, "device_sync_preview.html", page{
 		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.device_sync.confirm.heading", preview.DisplayName), Nav: "machines",
@@ -97,6 +99,15 @@ func deviceSyncBlockerLabel(blocker store.OperatorDeviceSyncBlocker, preview sto
 	default:
 		return localized("action.refusal.other", string(blocker))
 	}
+}
+
+// jobWaitTexts says what a new job on the device waits for before it starts.
+func jobWaitTexts(wait store.JobWait) []localizedText {
+	var out []localizedText
+	if wait.NotReportingSince != nil {
+		out = append(out, localized("jobs.wait.not_reporting", wait.NotReportingSince.Local().Format("2006-01-02 15:04")))
+	}
+	return out
 }
 
 // deviceSyncCapabilityLabel reads the latest check-in's sync flag. An agent

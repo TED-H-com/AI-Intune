@@ -31,7 +31,8 @@ func TestJobConfirmationsOutliveACheckinAndOtherDevices(t *testing.T) {
 					"timeout": {tc.timeout}, "reason": {"walkthrough"},
 				})
 				body := preview.Body.String()
-				if preview.Code != http.StatusOK || strings.Contains(body, "<th>Revision</th>") {
+				if preview.Code != http.StatusOK || strings.Contains(body, "<th>Revision</th>") ||
+					strings.Contains(body, "has not checked in since") {
 					t.Fatalf("preview status=%d body=%s", preview.Code, body)
 				}
 				return body

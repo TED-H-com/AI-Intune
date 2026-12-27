@@ -252,23 +252,24 @@ func (inputs *jobCreateInputs) previewStep(out, errOut io.Writer, value any) (bo
 	var action operator.MachineActionKind
 	var machineID, name string
 	var blockers []string
+	var wait store.JobWait
 	switch p := value.(type) {
 	case operator.DeviceSyncPreviewResult:
 		action = operator.MachineActionDeviceSync
 		machineID, name, inputs.PreviewDigest = p.MachineID, p.DisplayName, p.PreviewDigest
-		blockers = operator.DeviceSyncBlockerMessages(p.OperatorDeviceSyncImpact)
+		blockers, wait = operator.DeviceSyncBlockerMessages(p.OperatorDeviceSyncImpact), p.JobWait
 	case operator.CollectDiagnosticsPreviewResult:
 		action = operator.MachineActionCollectDiagnostics
 		machineID, name, inputs.PreviewDigest = p.MachineID, p.DisplayName, p.PreviewDigest
-		blockers = operator.CollectDiagnosticsBlockerMessages(p.OperatorCollectDiagnosticsImpact)
+		blockers, wait = operator.CollectDiagnosticsBlockerMessages(p.OperatorCollectDiagnosticsImpact), p.JobWait
 	case operatorclient.DiagnosticNoopPreviewResponse:
 		action = operator.MachineActionDiagnosticNoop
 		machineID, name, inputs.PreviewDigest = p.MachineID, p.DisplayName, p.PreviewDigest
-		blockers = operator.DiagnosticNoopBlockerMessages(p.Blockers, p.ActiveJobCount)
+		blockers, wait = operator.DiagnosticNoopBlockerMessages(p.Blockers, p.ActiveJobCount), p.JobWait
 	case operator.DiagnosticNoopPreviewResult:
 		action = operator.MachineActionDiagnosticNoop
 		machineID, name, inputs.PreviewDigest = p.MachineID, p.DisplayName, p.PreviewDigest
-		blockers = operator.DiagnosticNoopBlockerMessages(p.Blockers, p.ActiveJobCount)
+		blockers, wait = operator.DiagnosticNoopBlockerMessages(p.Blockers, p.ActiveJobCount), p.JobWait
 	default:
 		return false, errors.New("Job preview unavailable. Run the preview again.")
 	}
@@ -291,6 +292,11 @@ func (inputs *jobCreateInputs) previewStep(out, errOut io.Writer, value any) (bo
 			return false, nil
 		}
 		return false, errors.New("Job not created. Preview again after completing these steps.")
+	}
+	for _, message := range operator.JobWaitMessages(wait) {
+		if _, err := fmt.Fprintln(w, message); err != nil {
+			return false, err
+		}
 	}
 
 	key, err := operator.NewIdempotencyKey("cli-" + strings.ReplaceAll(string(action), "_", "-"))

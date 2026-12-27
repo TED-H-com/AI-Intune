@@ -9034,6 +9034,13 @@
           "machine_id": {
             "type": "string"
           },
+          "not_reporting_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "planned_revision": {
             "type": "integer"
           },
@@ -9382,6 +9389,13 @@
           "machine_id": {
             "type": "string"
           },
+          "not_reporting_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "planned_revision": {
             "type": "integer"
           },
@@ -9623,6 +9637,13 @@
           },
           "machine_id": {
             "type": "string"
+          },
+          "not_reporting_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "planned_revision": {
             "type": "integer"

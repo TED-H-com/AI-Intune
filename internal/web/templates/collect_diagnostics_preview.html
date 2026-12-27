@@ -22,6 +22,7 @@
 {{if $p.Blockers}}
 <div class="caveat"><ul>{{range $p.Blockers}}<li>{{$.Locale.Text .}}</li>{{end}}</ul></div>
 {{else}}
+{{if $p.Waits}}<div class="caveat" role="status"><ul>{{range $p.Waits}}<li>{{$.Locale.Text .}}</li>{{end}}</ul></div>{{end}}
 <div class="panel">
   <form class="action-form" method="post" action="/machines/{{$p.MachineID}}/collect-diagnostics-jobs">
     <input type="hidden" name="timeout" value="{{$p.Timeout}}">

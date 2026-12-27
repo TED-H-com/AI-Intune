@@ -41,7 +41,8 @@ type DiagnosticNoopPreviewResponse struct {
 	CurrentResourceRevision     deploy.Revision                       `json:"current_resource_revision"`
 	PlannedRevision             deploy.Revision                       `json:"planned_revision"`
 	Blockers                    []store.OperatorDiagnosticNoopBlocker `json:"blockers"`
-	PreviewDigest               string                                `json:"preview_digest"`
+	store.JobWait
+	PreviewDigest string `json:"preview_digest"`
 }
 
 type DiagnosticNoopRequest struct {

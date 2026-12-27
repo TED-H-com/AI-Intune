@@ -1482,6 +1482,7 @@ var messages = map[string]message{
 	"jobs.query.resource_id":                      {"A resource ID filter needs a resource kind.", "工作單 resource_id 必須搭配 resource_kind。"},
 	"jobs.query.cursor":                           {"This agent activity link is not valid. Choose the filters again.", "代理程式活動查詢無效，請重新選擇篩選條件"},
 	"jobs.detail.title":                           {"Agent activity %s", "代理程式活動 %s"},
+	"jobs.wait.not_reporting":                     {"The device has not checked in since %s. The job starts when the device next asks the Hub for work; its timeout counts from that start.", "裝置自 %s 起沒有報到。裝置下次向 Hub 詢問工作時，工作單才會開始；逾時從開始時起算。"},
 	"jobs.detail.pickup":                          {"Not started. The device picks it up the next time it asks the Hub for work.", "尚未開始。裝置下次向 Hub 詢問工作時會領取。"},
 	"jobs.detail.heading":                         {"Job", "工作單"},
 	"jobs.detail.revision":                        {"Revision %d", "修訂 %d"},

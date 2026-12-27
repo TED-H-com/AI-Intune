@@ -28,6 +28,7 @@ type collectDiagnosticsPreviewView struct {
 	Capability     localizedText
 	JobsEnabled    localizedText
 	Blockers       []localizedText
+	Waits          []localizedText
 }
 
 func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +75,7 @@ func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Reques
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, collectDiagnosticsBlockerLabel(blocker, preview))
 	}
+	view.Waits = jobWaitTexts(preview.JobWait)
 	s.render(w, r, "collect_diagnostics_preview.html", page{
 		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.collect_diagnostics.confirm.heading", preview.DisplayName), Nav: "machines",

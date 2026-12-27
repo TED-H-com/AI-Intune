@@ -354,7 +354,7 @@ clawctl-hub job create --kind collect-diagnostics --machine sample-id --preview
 
 Device sync requests a fresh, full report. Diagnostics requests a small, redacted bundle of the agent version, disk space, job progress and recent log lines. Neither changes device settings.
 
-1. Check the effect, device name, ID and timeout. Both jobs default to 60 seconds. To change the timeout, add `--timeout SECONDS` to the preview. If the job is blocked, follow each next step and preview again.
+1. Check the effect, device name, ID and timeout. Both jobs default to 60 seconds. To change the timeout, add `--timeout SECONDS` to the preview. If the job is blocked, follow each next step and preview again. If the device is past its check-in deadline, the preview says when it last checked in: the job starts when the device next asks the Hub for work, and its timeout counts from that start.
 2. Under **To create exactly this job, run**, replace `REASON` with a quoted reason such as `'Investigate missed reports'`. Run the whole command. It includes the quoted device name, any nondefault timeout and your explicit `--hub-url` or `--db` selection.
 3. Keep `--preview-digest` and `--idempotency-key` together. The digest ties the request to the device you reviewed. A rename, a retire or restore, or a job opened on that device means you preview again; a routine check-in or a job on another device does not. If you lost the response, repeat the exact command with the same reason and key to get the same job.
 

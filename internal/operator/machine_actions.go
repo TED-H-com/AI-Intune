@@ -696,6 +696,17 @@ func CollectDiagnosticsBlockerMessages(impact store.OperatorCollectDiagnosticsIm
 	return jobBlockerMessages(impact.Blockers, impact, collectDiagnosticsActionVerdict)
 }
 
+// JobWaitMessages says what a new job on the device waits for before it
+// starts.
+func JobWaitMessages(wait store.JobWait) []string {
+	var out []string
+	if wait.NotReportingSince != nil {
+		out = append(out, "The device has not checked in since "+wait.NotReportingSince.UTC().Format(time.RFC3339)+
+			". The job starts when the device next asks the Hub for work; its timeout counts from that start.")
+	}
+	return out
+}
+
 func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, activeJobs int64) (machineActionVerdict, error) {
 	switch blocker {
 	case store.OperatorDiagnosticNoopBlockerRetired:

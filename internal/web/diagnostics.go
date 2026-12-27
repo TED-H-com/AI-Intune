@@ -33,6 +33,7 @@ type diagnosticPreviewView struct {
 	ActiveJobCount int64
 	JobsEnabled    localizedText
 	Blockers       []localizedText
+	Waits          []localizedText
 }
 
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +104,7 @@ func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, diagnosticBlockerLabel(blocker, preview.ActiveJobCount))
 	}
+	view.Waits = jobWaitTexts(preview.JobWait)
 	back := machineActionsURL(id)
 	if r.PostForm.Get("source") == "diagnostics" {
 		back = diagnosticsBack

@@ -54,6 +54,7 @@ type OperatorCollectDiagnosticsPreviewResult struct {
 	LifecycleRevision int64     `json:"lifecycle_revision"`
 	PreviewedAt       time.Time `json:"previewed_at"`
 	OperatorCollectDiagnosticsImpact
+	JobWait
 	PreviewDigest string `json:"preview_digest"`
 }
 
@@ -205,10 +206,15 @@ func (s *Store) PreviewOperatorCollectDiagnostics(machineID string, timeoutSecon
 	if err != nil {
 		return OperatorCollectDiagnosticsPreviewResult{}, err
 	}
+	wait, err := s.jobWait(machineID, preview.PreviewedAt)
+	if err != nil {
+		return OperatorCollectDiagnosticsPreviewResult{}, err
+	}
 	return OperatorCollectDiagnosticsPreviewResult{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		LifecycleRevision: preview.LifecycleRevision, PreviewedAt: preview.PreviewedAt,
 		OperatorCollectDiagnosticsImpact: operatorCollectDiagnosticsPublicImpact(preview.Impact),
+		JobWait:                          wait,
 		PreviewDigest:                    preview.PreviewDigest,
 	}, nil
 }

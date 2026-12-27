@@ -35,6 +35,8 @@ preview/apply，但尚不建立 HTTP／CLI／Web transport 或顯示動作入口
   occupancy、timeout 與 blockers；preview 也顯示最近報到時間與 `device:sync` revision，digest 不綁這兩項，
   因為每次報到、任何裝置的同步都會讓它們變動。apply 對 capability 未確認、退役、jobs disabled 與 stale preview
   回 typed rejection；一般報到或其他裝置的同步不會讓預覽失效；
+- 裝置已超過報到期限時，preview 回傳 `not_reporting_since`（最後一次報到時間）；主控台與 CLI 說明裝置下次向 Hub
+  詢問工作時工作單才開始，逾時從開始時起算；
 - latest check-in 選取要求該 machine 的每筆 `received_at` 都是 UTC 秒級 canonical RFC3339，
   且所選 row 的 `sent_at` 亦同；違反時 fail closed 為資料完整性拒絕，不是操作員可修正的
   typed rejection。preview shape 與 `preview_digest` 不變。同一條 canonical-strict 規則也適用於
