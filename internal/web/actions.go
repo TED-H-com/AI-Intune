@@ -1344,6 +1344,8 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.maintenance")
 	case back == schedulesBack:
 		return localized("schedules.back")
+	case back == "/checks":
+		return localized("schedules.setup.back")
 	case back == offlineAlertsBack:
 		return localized("schedules.offline.back")
 	case back == "/channels":

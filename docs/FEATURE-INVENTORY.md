@@ -452,8 +452,8 @@ domain service is in `internal/operator/`.
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
 | 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification; key and revision |
-| 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results |
-| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; target name and short ID, five disabled schedules with localized reasons |
+| 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results. Operators must choose a device if the linked device is unavailable |
+| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; target name and short ID, five disabled schedules with localized reasons. Unavailable targets return HTTP 400 |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |
 | 352 | `POST /v1/operator/offline-alert-settings/preview` | JSON | Yes | `admin`; Read-only threshold preview and digest |
 | 353 | `POST /v1/operator/offline-alert-settings` | JSON | Yes | `admin`; Revision, digest, confirmation, idempotency and audit |

@@ -2,11 +2,13 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
 	"github.com/TED-H-com/AI-Intune/docs/runbooks"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
-	"net/http"
-	"time"
 )
 
 type checksMachine struct {
@@ -14,11 +16,12 @@ type checksMachine struct {
 	Reports  []operator.ReadReport
 }
 type checksPage struct {
-	Machines      []checksMachine
-	Targets       []scheduleMachine
-	Target        scheduleMachine
-	Previews      []schedulePage
-	Manage, Admin bool
+	Machines          []checksMachine
+	Targets           []scheduleMachine
+	Target            scheduleMachine
+	TargetUnavailable bool
+	Previews          []schedulePage
+	Manage, Admin     bool
 }
 
 func (s *Server) checksRoutes(mux *http.ServeMux) []string {
@@ -26,6 +29,11 @@ func (s *Server) checksRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc("POST /checks/schedules/preview", s.checkSchedulesPreview)
 	return []string{"GET /checks", "POST /checks/schedules/preview"}
 }
+
+func (s *Server) canRunChecks(id string, retiredAt *time.Time) bool {
+	return retiredAt == nil && s.store.MachineExecutionAllowed(id) == nil
+}
+
 func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 	if !s.scheduleAllowed(w, r, false) {
 		return
@@ -38,7 +46,8 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 	v := &checksPage{}
 	_, v.Manage, v.Admin = scheduleAccess(r)
 	// Bounded machine page; retain the existing roster's cursor contract.
-	req := operator.MachineListRequest{Limit: 25, Cursor: r.URL.Query().Get("cursor")}
+	query := r.URL.Query()
+	req := operator.MachineListRequest{Limit: 25, Cursor: query.Get("cursor")}
 	if operator.ValidateMachineListRequest(req) != nil {
 		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("checks.query.cursor"))
 		return
@@ -49,10 +58,16 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := make(deviceNames)
+	target := query.Get("target")
+	v.TargetUnavailable = v.Manage && query.Has("target")
 	for _, m := range roster {
-		if v.Manage && m.RetiredAt == nil && s.store.MachineExecutionAllowed(m.MachineID) == nil {
+		if v.Manage && s.canRunChecks(m.MachineID, m.RetiredAt) {
+			selected := target == m.MachineID
+			if selected {
+				v.TargetUnavailable = false
+			}
 			names.add(m.DisplayName, m.MachineID)
-			v.Targets = append(v.Targets, scheduleMachine{ID: m.MachineID, Name: m.DisplayName, Selected: r.URL.Query().Get("target") == m.MachineID})
+			v.Targets = append(v.Targets, scheduleMachine{ID: m.MachineID, Name: m.DisplayName, Selected: selected})
 		}
 	}
 	v.Manage = v.Manage && len(v.Targets) > 0
@@ -81,6 +96,16 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 		s.scheduleBad(w, r)
 		return
 	}
+	target := r.PostForm.Get("target")
+	machine, err := s.store.GetMachine(target)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.scheduleError(w, r, err)
+		return
+	}
+	if err != nil || !s.canRunChecks(target, machine.RetiredAt) {
+		s.rejectScheduleForm(w, r, "/checks", localized("checks.setup.unavailable"), localized("checks.setup.choose_on_checks"))
+		return
+	}
 	var reqs []store.ScheduleRequest
 	if err := json.Unmarshal(runbooks.Phase0Schedules, &reqs); err != nil {
 		s.fail(w, r, "Schedule examples", err)
@@ -88,7 +113,6 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &checksPage{}
 	_, v.Manage, v.Admin = scheduleAccess(r)
-	target := r.PostForm.Get("target")
 	locale := navigationLocaleFromRequest(r)
 	for _, req := range reqs {
 		reason, err := locale.text("checks.setup.reason", localized(checkNameID(req.ScriptID)))
@@ -118,11 +142,6 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(req)
 		canonical, _ := json.MarshalIndent(req, "", "  ")
 		v.Previews = append(v.Previews, schedulePage{Body: string(raw), Canonical: string(canonical), Digest: out.PreviewDigest, Key: key, Edit: req})
-	}
-	machine, err := s.store.GetMachine(target)
-	if err != nil {
-		s.scheduleError(w, r, err)
-		return
 	}
 	v.Target = scheduleMachine{ID: machine.MachineID, Name: machine.DisplayName}
 	w.Header().Set("Cache-Control", "no-store")

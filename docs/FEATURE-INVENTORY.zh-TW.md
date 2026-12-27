@@ -451,8 +451,8 @@ domain service 見 `internal/operator/`。
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
 | 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification |
-| 349 | `GET /checks` | HTML | 讀取 | `view`；機隊唯讀檢查結果 |
-| 350 | `POST /checks/schedules/preview` | HTML form | 預覽 | `operate`；目標裝置名稱與短識別碼、五個停用排程和以頁面語言顯示的原因 |
+| 349 | `GET /checks` | HTML | 讀取 | `view`；機隊唯讀檢查結果。若連結指定的裝置無法執行檢查，操作員須自行選擇裝置 |
+| 350 | `POST /checks/schedules/preview` | HTML form | 預覽 | `operate`；目標裝置名稱與短識別碼、五個停用排程和以頁面語言顯示的原因。目標裝置無法執行檢查時回傳 HTTP 400 |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |
 | 352 | `POST /v1/operator/offline-alert-settings/preview` | JSON | Yes | `admin`; Read-only threshold preview and digest |
 | 353 | `POST /v1/operator/offline-alert-settings` | JSON | Yes | `admin`; Revision, digest, confirmation, idempotency and audit |

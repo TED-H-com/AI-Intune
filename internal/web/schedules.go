@@ -152,12 +152,16 @@ func scheduleRefusal(headline localizedText, err error) (int, *actionStatus) {
 	return status, result
 }
 func (s *Server) scheduleBad(w http.ResponseWriter, r *http.Request) {
+	s.rejectScheduleForm(w, r, schedulesBack, localized("schedules.refusal.invalid_form"), localized("schedules.refusal.again"))
+}
+
+func (s *Server) rejectScheduleForm(w http.ResponseWriter, r *http.Request, back string, headline, next localizedText) {
 	action := scheduleAuditAction(r)
 	if err := s.operator.RejectScheduleTransport(operator.ActorFromRequest(r, operator.SourceKindWeb), action); err != nil {
 		s.fail(w, r, "Audit", err)
 		return
 	}
-	s.renderRefusal(w, r, http.StatusBadRequest, "", schedulesBack, localized("schedules.refusal.invalid_form"), localized("schedules.refusal.again"))
+	s.renderRefusal(w, r, http.StatusBadRequest, "", back, headline, next)
 }
 func (s *Server) scheduleRow(v store.Schedule, names map[string]string) (scheduleRow, error) {
 	row := scheduleRow{Schedule: v}

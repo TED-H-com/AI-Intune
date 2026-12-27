@@ -768,8 +768,17 @@ unknown. Times are normalized UTC. Old network reports lack `online_peer_count`,
 rather than being inferred. New report bytes and example hashes include these
 additive metrics.
 
-Human Operate `POST /checks/schedules/preview` accepts one `target` and previews
-all five embedded example bodies through the existing schedule upsert contract.
+With Operate access, the Checks selector lists devices that allow execution
+and have not retired. Without a `target`, it selects the first available device.
+`GET /checks?target=<id>` selects the linked device if available. Otherwise
+Checks shows a notice and requires an explicit choice before preview. If no
+devices are available, Checks hides the setup form.
+
+`POST /checks/schedules/preview` requires Operate access and rechecks the
+selected `target`. If the device is unavailable, the Hub returns HTTP 400
+with a link back to Checks and records one rejected form in the audit log.
+Otherwise the Hub previews all five examples through the existing schedule
+upsert contract.
 The preview shows the target name and first eight ID characters above the
 save controls. Each request includes the check name and “saved disabled”
 in the page language as its reason before the preview digest is calculated.

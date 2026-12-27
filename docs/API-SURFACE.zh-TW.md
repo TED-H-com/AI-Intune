@@ -718,8 +718,14 @@ unknown. Times are normalized UTC. Old network reports lack `online_peer_count`,
 rather than being inferred. New report bytes and example hashes include these
 additive metrics.
 
-Human Operate `POST /checks/schedules/preview` accepts one `target` and previews
-all five embedded example bodies through the existing schedule upsert contract.
+具備 Operate 權限的操作員可在「檢查」選擇尚未退役且允許執行工作的裝置。
+未指定 `target` 時，預設選取第一台可用裝置。`GET /checks?target=<id>` 會選取連結指定的裝置。
+若該裝置無法執行檢查，頁面會顯示提示，操作員須自行選擇裝置才能預覽。
+若沒有可用的裝置，頁面會隱藏排程設定表單。
+
+具備 Operate 權限的操作員送出 `POST /checks/schedules/preview` 時，系統會再次確認所選的 `target`。
+若裝置無法執行檢查，系統會回傳 HTTP 400，提供返回「檢查」的連結，並在稽核紀錄中記下一次表單拒絕。
+若裝置可用，系統會透過現有的排程新增或更新流程預覽五個範例。
 預覽會在儲存按鈕上方顯示目標裝置名稱和識別碼的前八個字元。
 每個請求在計算預覽摘要前，會以頁面語言填入「檢查名稱，以停用狀態儲存」作為原因。
 It shares schedule admission, authorization and audit behavior. Each confirmation
