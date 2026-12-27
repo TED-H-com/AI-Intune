@@ -211,7 +211,7 @@ IdentityConflict    credential or fingerprint conflict (both rows stay, not merg
 Hub unhealthy       the external dead man's switch did not fire (the Hub does not write this row itself)
 ```
 
-For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; unreachable since 15:07 UTC”. The deadline is the receipt time plus the device's interval and 90 seconds. A check-in is current through that instant. State history uses “Check-ins stopped” with the span's timestamps.
+For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; unreachable since 15:07 UTC”. The deadline is the receipt time plus the device's interval and 90 seconds. A check-in is current through that instant. State history uses “Check-ins stopped” with the span's timestamps. The Hub writes state history when it judges the fleet, every 30 seconds. A state that starts and ends between two judgements leaves no history row; the check-ins and evidence it came from still show it.
 
 When check-ins show at least three distinct Agent start times in an hour, the Hub checks the automatic restart count for `clawctl-agent.service`. A positive count means systemd restarted the Agent, so the Hub reports a crash loop with that count (severity 4). For one automatic restart, the device page and daily report say “systemd restarted it once”. Without a unit observation, the Hub reports repeated restarts with an unknown cause (severity 3). Both make the device Degraded. A measured zero produces only a manual restart advisory (severity 1).
 
