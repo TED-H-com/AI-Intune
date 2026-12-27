@@ -203,6 +203,11 @@ var forbiddenInterfaceCopy = []string{
 	"no-op=%t",
 	"terminal sessions currently open",
 	"retiring ends any still open",
+	"morning report",
+	"每日早報",
+	"不進早報",
+	"each morning",
+	"每天早上",
 }
 
 // interfaceEvidenceMarkup matches markup whose text is code or a protocol

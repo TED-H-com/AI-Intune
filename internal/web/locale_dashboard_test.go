@@ -156,6 +156,11 @@ func TestDashboardLinksToTheRetiredRoster(t *testing.T) {
 		if strings.Contains(section, "<table") || strings.Contains(section, retiredID) {
 			t.Errorf("%s dashboard still lists retired devices one by one:\n%s", tag, section)
 		}
+		// The retired line names the report by the name its page and the
+		// navigation use.
+		if name := strings.ToLower(mustText(t, locale, "daily_report.heading")); !strings.Contains(mustText(t, locale, "dashboard.retired.summary", 1), name) {
+			t.Errorf("%s retired line does not name the %q", tag, name)
+		}
 	}
 }
 

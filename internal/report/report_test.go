@@ -656,9 +656,9 @@ func TestFindingDailyCauses(t *testing.T) {
 		}
 	}
 	m := Machine{ID: "1", DisplayName: "sample-host-1", State: state.Degraded, StateSince: now, Changed: true, PreviousState: state.Online, Findings: []state.Finding{decided, low, high}, Reason: decided.Message, Decided: map[string]bool{decided.Key(): true}}
-	check(m, "sample-host-1 online → degraded: third output"+suffix)
+	check(m, "sample-host-1 online → degraded: third output"+suffix, "sample-host-1 — second output")
 	m.PreviousState = ""
-	check(m, "sample-host-1 started reporting, now degraded: third output"+suffix)
+	check(m, "sample-host-1 started reporting, now degraded: third output"+suffix, "sample-host-1 — second output")
 	m.Changed = false
 	check(m, "sample-host-1 — second output"+suffix, "sample-host-1 — third output")
 	m.Decided = nil
@@ -689,13 +689,13 @@ func TestFindingDailyCauses(t *testing.T) {
 	m.State = state.Degraded
 	m.Findings = []state.Finding{cred, decided, {Kind: "disk", Code: "disk.space", Severity: 2, Message: "low disk"}, {Kind: "agent", Severity: 2, Message: "later tie"}, {Advisory: true, Severity: 4, Message: "note"}}
 	m.Decided = map[string]bool{cred.Key(): true, decided.Key(): true}
-	check(m, "sample-host-1 degraded: low disk (+2 acknowledged or deferred)")
+	check(m, "sample-host-1 degraded: low disk (+2 acknowledged or deferred)", "sample-host-1 — later tie")
 	m.Changed = true
 	m.PreviousState = state.Unreachable
 	m.Outages = []Outage{{EnteredAt: now}}
 	in := base()
 	in.Machines = []Machine{m, {ID: "2", DisplayName: "sample-host-2", State: state.Online, Outages: []Outage{{EnteredAt: now}}}}
-	if lines := collect(in); len(lines) != 2 || lines[1].text != "sample-host-1 degraded: low disk (+2 acknowledged or deferred)" {
+	if lines := collect(in); len(lines) != 3 || lines[1].text != "sample-host-1 degraded: low disk (+2 acknowledged or deferred)" || lines[2].text != "sample-host-1 — later tie" {
 		t.Errorf("after hub outage: %+v", lines)
 	}
 }

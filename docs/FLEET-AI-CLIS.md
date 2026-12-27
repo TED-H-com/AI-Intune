@@ -186,7 +186,8 @@ rule decides which machines need a sign-in: the account is signed out, its
 saved sign-in is invalid, its last request failed, or its sign-in has expired
 beyond the renewal grace period or is unreadable for agy. A sign-in that
 expires soon, or that expired and renews on its next use, needs nothing. The
-dashboard's **Sign in again on …** sentence names those machines, each
+dashboard's **Sign in again on …** sentence and the daily report's
+`Sign in again on …` line name those machines, each
 account's **Machines that need sign-in** counts them, and `clawctl-hub signins`
 opens with how many machines need a sign-in. The count on **Apps** and on its
 **Sign-ins** item is the number of sign-ins they need, and is hidden when none

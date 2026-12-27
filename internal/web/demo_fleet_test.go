@@ -1105,7 +1105,7 @@ func TestDemoDailyReportSchedule(t *testing.T) {
 	}
 	for _, lang := range demoLanguages {
 		body := f.page(dailyReportPath, lang.tag)
-		if !strings.Contains(body, catalogText(t, lang.tag, "daily_report.send_at", "08:00")) || !strings.Contains(body, `<pre class="copy wrap">`) {
+		if !strings.Contains(body, html.EscapeString(catalogText(t, lang.tag, "daily_report.send_at", "08:00"))) || !strings.Contains(body, `<pre class="copy wrap">`) {
 			t.Errorf("%s demo missing report or send time", lang.tag)
 		}
 	}

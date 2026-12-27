@@ -129,6 +129,9 @@ type Machine struct {
 	Findings      []state.Finding
 	// Facts are the judge's inputs for this device; the report reads its credentials.
 	Facts *state.Facts
+	// NeedsSignin: someone needs to sign in again on this device, by the rule
+	// the dashboard's "Sign in again on" sentence and the Sign-ins page use.
+	NeedsSignin bool
 }
 
 func (m Machine) credentials() []state.CredFact {
@@ -546,12 +549,19 @@ func restoreDrillLine(in Input) (line, bool) {
 		state.HumanDur(age), rd.At.Local().Format("01-02"), state.HumanDur(RestoreDrillEvery))}, true
 }
 
+// strongestUndecided is the finding the report names first for the device:
+// the judge's lead finding (the one its reason states) while it is undecided,
+// otherwise the most severe undecided finding, the first of equals. The
+// dashboard names the same finding.
 func (m Machine) strongestUndecided() *state.Finding {
 	var strongest *state.Finding
 	for i := range m.Findings {
 		f := &m.Findings[i]
 		if f.Advisory || m.Decided[f.Key()] {
 			continue
+		}
+		if f.Message == m.Reason {
+			return f
 		}
 		if strongest == nil || f.Severity > strongest.Severity {
 			strongest = f
@@ -560,20 +570,21 @@ func (m Machine) strongestUndecided() *state.Finding {
 	return strongest
 }
 
-// cause returns the part after the state. Keep the judge's reason intact
-// when there are no decisions or absent open items.
-func (m Machine) cause() (text string, allDecided bool) {
+// cause returns the part after the state and the finding message it states
+// ("" when it states none). Keep the judge's reason intact when there are no
+// decisions or absent open items.
+func (m Machine) cause() (text, named string, allDecided bool) {
 	if len(m.Decided) == 0 && len(m.OpenAbsent) == 0 {
-		return ": " + m.Reason, false
+		return ": " + m.Reason, m.Reason, false
 	}
 	if strongest := m.strongestUndecided(); strongest != nil {
 		if len(m.Decided) == 0 {
-			return ": " + m.Reason, false
+			return ": " + m.Reason, m.Reason, false
 		}
-		return ": " + strongest.Message + m.decisionSuffix(), false
+		return ": " + strongest.Message + m.decisionSuffix(), strongest.Message, false
 	}
 	if len(m.OpenAbsent) == 0 {
-		return fmt.Sprintf(" (%d acknowledged or deferred)", len(m.Decided)), true
+		return fmt.Sprintf(" (%d acknowledged or deferred)", len(m.Decided)), "", true
 	}
 	open := m.OpenAbsent[0]
 	for _, f := range m.OpenAbsent[1:] {
@@ -596,7 +607,27 @@ func (m Machine) cause() (text string, allDecided bool) {
 	if len(m.Decided) > 0 {
 		text += m.decisionSuffix()
 	}
-	return text, true
+	return text, "", true
+}
+
+// undecidedLines gives each undecided finding that no other line states its
+// own "name — message" line, once per message. named holds the messages
+// already stated and gains the new ones; covered holds the finding keys a
+// sign-in line states. Only a reporting device (online or degraded) has
+// findings besides the one its state names.
+func (m Machine) undecidedLines(rank int, named, covered map[string]bool) []line {
+	if m.State != state.Online && m.State != state.Degraded {
+		return nil
+	}
+	var out []line
+	for _, f := range m.Findings {
+		if f.Advisory || m.Decided[f.Key()] || covered[f.Key()] || named[f.Message] {
+			continue
+		}
+		named[f.Message] = true
+		out = append(out, line{rank: rank, tiebreak: m.DisplayName, text: m.DisplayName + " — " + f.Message})
+	}
+	return out
 }
 
 func (m Machine) decisionSuffix() string {
@@ -743,6 +774,17 @@ func collect(in Input) []line {
 	if len(quiet) > 0 {
 		out = append(out, line{rank: 6, text: "Acknowledged or deferred: " + nameList(quiet)})
 	}
+	// One line names every device that needs a sign-in, decided or not, as the
+	// dashboard does. It leads the sign-in lines.
+	var signin []Machine
+	for _, m := range in.Machines {
+		if m.NeedsSignin {
+			signin = append(signin, m)
+		}
+	}
+	if len(signin) > 0 {
+		out = append(out, line{rank: 2, tiebreak: "\x00signin", text: "Sign in again on " + nameList(signin)})
+	}
 	if len(deadNew) > 0 {
 		out = append(out, line{
 			rank: 1, tiebreak: "\x00dead-new",
@@ -797,9 +839,13 @@ func collect(in Input) []line {
 		// 那個箭頭把 Hub 的失明講成了這台機器的病史。所以只拿掉箭頭，
 		// 理由留著。
 		fromBlink := blinked[m.ID] && m.PreviousState == state.Unreachable
-		cause, allDecided := m.cause()
+		// Every undecided finding of a reporting device is stated once: as
+		// the cause of its status line, as a sign-in or silent-failure line,
+		// or as its own "name — message" line after them.
+		cause, causeNamed, allDecided := m.cause()
 		if m.Changed && m.State != state.Online {
 			out = append(out, line{rank: 1, tiebreak: m.DisplayName, text: m.statusLine(cause, fromBlink)})
+			out = append(out, m.undecidedLines(3, map[string]bool{causeNamed: true}, nil)...)
 			continue
 		}
 		// 修好了也要講 —— 否則人不知道昨天那條到底處理完了沒有。
@@ -807,19 +853,23 @@ func collect(in Input) []line {
 			// ⚠ 但「從失聯恢復」而且那次失聯是 Hub 眨眼的話，這行不要寫：
 			// 上面那行已經講了它失聯又恢復，這裡再寫一次「恢復（原本是失聯）」
 			// 就是把同一件事講兩遍，而且第二遍的主詞是錯的。
-			if fromBlink {
-				continue
+			rank := 3
+			if !fromBlink {
+				txt := fmt.Sprintf("%s recovered (was %s)", m.DisplayName, labelOf(m.PreviousState))
+				if m.newcomer() {
+					txt = fmt.Sprintf("%s checked in for the first time", m.DisplayName)
+				}
+				out = append(out, line{rank: 4, tiebreak: m.DisplayName, text: txt})
+				// The device's own lines follow its recovery line.
+				rank = 4
 			}
-			txt := fmt.Sprintf("%s recovered (was %s)", m.DisplayName, labelOf(m.PreviousState))
-			if m.newcomer() {
-				txt = fmt.Sprintf("%s checked in for the first time", m.DisplayName)
-			}
-			out = append(out, line{rank: 4, tiebreak: m.DisplayName, text: txt})
+			out = append(out, m.undecidedLines(rank, map[string]bool{}, nil)...)
 			continue
 		}
 
 		// --- 憑證：有明確截止時間，值得單獨一行。
 		first := len(out)
+		named, covered := map[string]bool{}, map[string]bool{}
 		for _, c := range m.credentials() {
 			if _, _, inGrace := state.CredGrace(c, in.Now); inGrace {
 				continue
@@ -838,6 +888,7 @@ func collect(in Input) []line {
 					txt += fmt.Sprintf("; the same provider is renewing on %s", peer.DisplayName)
 				}
 				out = append(out, line{rank: 2, tiebreak: m.DisplayName + "\x00" + c.Provider, text: txt})
+				covered[credential.Key()] = true
 			case "expires_soon":
 				txt := fmt.Sprintf("%s %s sign-in expires soon", m.DisplayName, c.Provider)
 				if c.ExpiresAt != nil {
@@ -845,12 +896,14 @@ func collect(in Input) []line {
 						m.DisplayName, c.Provider, c.ExpiresAt.Format("Jan 2 15:04"))
 				}
 				out = append(out, line{rank: 2, tiebreak: m.DisplayName + "\x00" + c.Provider, text: txt})
+				covered[credential.Key()] = true
 			}
 		}
 
 		// --- 沉默失敗：最容易被忽略的一類，因為它不會自己喊。
 		for _, f := range m.Findings {
-			if f.Kind == "workload" && !f.Advisory && !m.Decided[f.Key()] {
+			if f.Kind == "workload" && !f.Advisory && !m.Decided[f.Key()] && !named[f.Message] {
+				named[f.Message] = true
 				out = append(out, line{
 					rank: 3, tiebreak: m.DisplayName,
 					text: fmt.Sprintf("%s — %s", m.DisplayName, f.Message),
@@ -858,8 +911,9 @@ func collect(in Input) []line {
 			}
 		}
 
-		if len(out) > first {
-			if len(m.Decided) > 0 {
+		if len(out) > first || m.State == state.Online {
+			out = append(out, m.undecidedLines(3, named, covered)...)
+			if len(out) > first && len(m.Decided) > 0 {
 				out[first].text += m.decisionSuffix()
 			}
 			continue
@@ -894,6 +948,9 @@ func collect(in Input) []line {
 				rank: rank, tiebreak: m.DisplayName,
 				text: m.statusLine(cause, fromBlink),
 			})
+			// The device's own lines follow its status line.
+			named[causeNamed] = true
+			out = append(out, m.undecidedLines(max(rank, 3), named, covered)...)
 		}
 	}
 	return out

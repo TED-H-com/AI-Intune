@@ -47,9 +47,11 @@ func (d fleetFindingDecisions) Deadline(machine string, f state.Finding) display
 	return findingDeadline(decision)
 }
 
-// nextUndecided returns the device's most severe finding without a decision
-// in effect, the first of equals. open reports whether the device has any
-// finding that a decision can cover.
+// nextUndecided returns the finding the dashboard names for the device: the
+// judge's lead finding (the one its reason states) while it has no decision in
+// effect, otherwise the most severe finding without one, the first of equals.
+// The device's assessment and the daily report name the same finding. open
+// reports whether the device has any finding that a decision can cover.
 func (d fleetFindingDecisions) nextUndecided(m store.MachineRow) (next state.Finding, undecided, open bool) {
 	for _, f := range m.Findings {
 		if f.Advisory {
@@ -58,6 +60,9 @@ func (d fleetFindingDecisions) nextUndecided(m store.MachineRow) (next state.Fin
 		open = true
 		if _, ok := d.current(m.MachineID, f); ok {
 			continue
+		}
+		if f.Message == m.Reason {
+			return f, true, true
 		}
 		if !undecided || f.Severity > next.Severity {
 			next, undecided = f, true

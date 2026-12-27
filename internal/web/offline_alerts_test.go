@@ -11,7 +11,7 @@ import (
 func TestOfflineAlertSettingsWebReviewApplyAndReplay(t *testing.T) {
 	s, st := newServer(t)
 	body := getInLanguage(t, s, offlineAlertsBack, "zh-Hant")
-	for _, want := range []string{"離線通知", "10 分鐘", "僅監看", "已退役", "每日早報", `action="/tenant/offline-alerts/preview"`} {
+	for _, want := range []string{"離線通知", "10 分鐘", "僅監看", "已退役", "每日報告", `action="/tenant/offline-alerts/preview"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
 		}

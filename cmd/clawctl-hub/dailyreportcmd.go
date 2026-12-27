@@ -33,7 +33,7 @@ func runDailyReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
 		fmt.Fprintln(errOut, "Usage: clawctl-hub report [--since DURATION] [--hub-url URL | --db PATH]")
-		fmt.Fprintln(errOut, "  Show the daily morning report that would be generated now; does not send or record notifications.")
+		fmt.Fprintln(errOut, "  Show the daily report that would be generated now; does not send or record notifications.")
 		fmt.Fprintln(errOut, "  Standard mode uses the HTTP operator API; --db is only for fenced break-glass when the Hub is fully stopped.")
 		fs.PrintDefaults()
 	}

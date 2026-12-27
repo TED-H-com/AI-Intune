@@ -68,6 +68,23 @@ func TestTheDailyReportPageShowsTheTextTheChannelsReceive(t *testing.T) {
 	}
 }
 
+// The send time states the schedule the Hub keeps: the configured time in Hub
+// time, and a report that has not gone out today is sent about a minute after
+// a later start (the report loop's first check).
+func TestTheDailyReportPageStatesWhenTheReportGoesOut(t *testing.T) {
+	s, _ := newServer(t)
+	var asked time.Duration
+	s.SetDailyReport(fakeDailyReport("5/5 reporting\nalive; 0 changes\n", &asked), "21:30", true)
+	for locale, want := range map[string]string{
+		"en":      "The Hub sends it every day at 21:30, Hub time, and it covers the time since the last report that went out. If the Hub starts after that time and today's report has not gone out, it sends the report about a minute after it starts.",
+		"zh-Hant": "Hub 每天在 Hub 當地時間 21:30 送出，內容涵蓋上一份送出之後到那一刻。如果 Hub 在這個時間之後才啟動、而今天的報告還沒送出，它會在啟動後約一分鐘送出。",
+	} {
+		if body := html.UnescapeString(getInLanguage(t, s, "/reports/daily", locale)); !strings.Contains(body, want) {
+			t.Errorf("%s: the page does not say %q", locale, want)
+		}
+	}
+}
+
 // The periods on offer are the API's default and limit with two between; the
 // page refuses any other query rather than show a period nobody asked for.
 func TestTheDailyReportPageRefusesAPeriodItDoesNotOffer(t *testing.T) {

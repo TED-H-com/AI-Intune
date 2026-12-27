@@ -694,13 +694,16 @@ func Derive(f Facts) Judgement {
 		return Judgement{State: Unreachable, Reason: reason, Findings: found}
 	}
 
-	// --- 3. 以下都是「在線但有問題」。收集所有降級理由，最嚴重的當主因。
+	// --- 3. 以下都是「在線但有問題」。收集所有降級理由，最嚴重的當主因；
+	// 同樣嚴重時取最先 promote 的那一條。promote 的順序就是 found 的順序
+	// （機器層級的檢查在 workload 與憑證之前），所以主因永遠是 Findings 裡
+	// 第一條最嚴重的降級，儀表板、裝置清單與早報才會講同一件事。
 	degraded := false
 	var primary string
 	worst := 0
 	promote := func(sev int, msg string) {
 		degraded = true
-		if sev >= worst {
+		if sev > worst {
 			worst, primary = sev, msg
 		}
 	}

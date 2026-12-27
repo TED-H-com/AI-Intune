@@ -1413,6 +1413,7 @@ func TestHeadlineNamesOnlyUndecidedFindings(t *testing.T) {
 	login := state.Finding{Kind: "credential", Code: "credential.health", Subject: "sample", Severity: 2, Message: "bravo login expiring"}
 	gone := state.Finding{Kind: "reachability", Code: "reachability.unreachable", Severity: 3, Message: "delta unreachable"}
 	conflict := state.Finding{Kind: "agent", Code: "identity.conflict", Severity: 3, Message: "echo shared"}
+	oom := state.Finding{Kind: "memory", Code: "memory.oom", Severity: 2, Message: "alpha memory ran out"}
 	device := func(id string, st state.State, reason string, findings ...state.Finding) store.MachineRow {
 		return store.MachineRow{Machine: store.Machine{MachineID: id, DisplayName: id, Expected: true}, State: st, Reason: reason, Findings: findings}
 	}
@@ -1442,10 +1443,24 @@ func TestHeadlineNamesOnlyUndecidedFindings(t *testing.T) {
 		},
 		{
 			"most severe finding listed after a lesser one",
-			[]store.MachineRow{device("alpha", state.Degraded, agent.Message, agent, disk)},
+			[]store.MachineRow{device("alpha", state.Degraded, "alpha reason", agent, disk)},
 			decided(),
 			[]string{"Check alpha first: alpha disk full"},
 			[]string{"最該看的是 alpha：磁碟空間不足"},
+		},
+		{
+			"the lead finding over an equal one listed first",
+			[]store.MachineRow{device("alpha", state.Degraded, oom.Message, agent, oom)},
+			decided(),
+			[]string{"Check alpha first: alpha memory ran out"},
+			[]string{"最該看的是 alpha：近期記憶體不足"},
+		},
+		{
+			"a decided lead finding leaves the first of equals",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, disk, agent, oom)},
+			decided("alpha", disk),
+			[]string{"Check alpha first: alpha agent restarting"},
+			[]string{"最該看的是 alpha：代理程式需要注意"},
 		},
 		{
 			"every finding decided",

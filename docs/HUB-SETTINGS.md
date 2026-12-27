@@ -32,7 +32,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 |---|---|---|---|
 | `--notify-env` | `CLAWCTL_NOTIFY_ENV` | none | File with the Telegram or webhook settings of the built-in notifier ([DEPLOY-OSS.md](DEPLOY-OSS.md)). `notify-check` reads the same variable. |
 | `--notify-cmd` | `CLAWCTL_NOTIFY_CMD` | none | Shell command that delivers each notification, with the message on standard input. When set, it replaces the built-in notifier. |
-| `--report-at` | — | `08:00` | Local time of the daily report, `HH:MM`. A value that does not parse sends no daily report. |
+| `--report-at` | — | `08:00` | Local time of the daily report, `HH:MM`. If the Hub starts after that time and today's report has not gone out, it sends the report about a minute after it starts. A value that does not parse sends no daily report. |
 | `--report-stamp` | `CLAWCTL_REPORT_STAMP` | none | File the Hub writes the Unix time to after each delivered daily report. |
 
 ### Disk operations

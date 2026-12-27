@@ -584,7 +584,7 @@ func serve(argv []string) {
 	hubHost := fs.String("hub-host", hostname(), "name of this host; used to detect whether Hub is running on a machine it manages")
 	notify := fs.String("notify-cmd", os.Getenv("CLAWCTL_NOTIFY_CMD"), "command that receives the report on stdin; when set, built-in channels are not used")
 	notifyEnv := fs.String("notify-env", os.Getenv("CLAWCTL_NOTIFY_ENV"), "path to the notify env file (Telegram/webhook secrets; never taken from flags or the process environment)")
-	reportAt := fs.String("report-at", "08:00", "local time HH:MM to send daily report each day")
+	reportAt := fs.String("report-at", "08:00", "local time HH:MM to send the daily report each day; if the Hub starts after that time and today's report has not gone out, it sends the report about a minute after it starts")
 	stamp := fs.String("report-stamp", os.Getenv("CLAWCTL_REPORT_STAMP"),
 		"write unix timestamp to this file after daily report delivery; read by external dead man's switch (see ops/deadman.sh)")
 	if raw := os.Getenv("CLAWCTL_HUB_ARGON_CONCURRENCY"); raw != "" {
@@ -1357,6 +1357,16 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The dashboard's sign-in sentence and the Sign-ins page count by this
+	// rule, so the report names the same devices.
+	needsSignin := make(map[string]bool)
+	if groups, err := h.store.Signins(); err != nil {
+		log.Printf("failed to read sign-ins; this report has no sign-in line: %v", err)
+	} else {
+		for _, host := range store.NeedingSignin(groups...) {
+			needsSignin[host.MachineID] = true
+		}
+	}
 	targeted := make(map[string]bool)
 	for _, schedule := range in.ScheduledChecks {
 		for _, target := range schedule.Targets {
@@ -1377,6 +1387,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 			Reason:      m.Reason,
 			Findings:    m.Findings,
 			Facts:       &ov.Machines[i].Facts,
+			NeedsSignin: needsSignin[m.MachineID],
 		}
 		for _, o := range outages[m.MachineID] {
 			rm.Outages = append(rm.Outages, report.Outage{EnteredAt: o.EnteredAt, LastCheckin: o.LastCheckin})

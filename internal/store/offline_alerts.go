@@ -150,6 +150,10 @@ type OfflineAlertSend struct {
 	MachineID, EpisodeID, Token, Kind string
 	Recovery                          bool
 	CheckinDeadline                   time.Time
+	// DisplayName and UnreachableSince (the missed check-in deadline that
+	// opened the outage) name the device and the outage in the message.
+	DisplayName      string
+	UnreachableSince time.Time
 }
 
 // ClaimOfflineAlerts uses the same derived facts/deadline as the machine page.
@@ -295,7 +299,8 @@ func (s *Store) claimOfflineAlert(m MachineRow, now time.Time) (*OfflineAlertSen
 	if !unreachable {
 		kind += ":recovery"
 	}
-	return &OfflineAlertSend{MachineID: m.MachineID, EpisodeID: episode, Token: token, Kind: kind, Recovery: !unreachable, CheckinDeadline: state.CheckinDeadline(m.Facts)}, nil
+	return &OfflineAlertSend{MachineID: m.MachineID, EpisodeID: episode, Token: token, Kind: kind, Recovery: !unreachable, CheckinDeadline: state.CheckinDeadline(m.Facts),
+		DisplayName: m.DisplayName, UnreachableSince: parseTime(since)}, nil
 }
 func offlineAlertBackoff(failures int) time.Duration {
 	if failures <= 1 {

@@ -133,6 +133,8 @@ interval, more for longer intervals so the Agent's ±20% jitter is covered.
 Lowering the threshold applies to existing outages on the next sweep. Monitor-only machines participate;
 NeverReported and retired machines do not send alerts.
 
+The offline message names the device and its machine ID and gives the time the Hub marked it unreachable in UTC, for example `build-01 (0a1b2c3d-…) unreachable since 2026-12-20 07:45 UTC`. The recovery message names the device and says it is reporting again. Both link to the device page from the same base URL as the daily report; without a base URL they have no link.
+
 One delivered offline notification is latched per episode. Returning heartbeats
 start a **two-minute stable reporting hold**, followed by one recovery message
 only if the offline message was delivered. A relapse during the hold remains
