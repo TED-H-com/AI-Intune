@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,9 +15,12 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 const errorTestFP = "component/%?#測試"
+const cursorAPIMessage = "This cursor is not valid for these filters. Remove cursor to start from the first page."
+const cursorCLIMessage = "This cursor is not valid for these filters. Run the command again without --cursor."
 
 func errorReportFixture(t *testing.T, enabled bool) jobsFixture {
 	t.Helper()
@@ -99,18 +104,105 @@ func TestErrorReportAuthorization(t *testing.T) {
 			}
 		}
 	}
+	longFP := strings.Repeat("é", errlog.MaxFingerprintBytes/2) + "x"
 	for path, want := range map[string]string{
-		"records":                              "Set fingerprint to list records.",
-		"records?fingerprint=x&cursor=invalid": "Invalid error report filters.",
-		"devices?since=90d":                    "Set since to 24h, 7d or 30d.",
-		"limits?component=agent":               "Invalid error report filters.",
-		"summary?machine=a&machine=b":          "Invalid error report filters.",
+		"records":                 "Set fingerprint to list records.",
+		"records?fingerprint=%20": "Set fingerprint to list records.",
+		"records?fingerprint=" + url.QueryEscape(longFP): "Set fingerprint to at most 128 bytes.",
+		"records?fingerprint=x&cursor=invalid":           cursorAPIMessage,
+		"devices?since=90d":                              "Set since to 24h, 7d or 30d.",
+		"limits?component=agent":                         "Invalid error report filters.",
+		"summary?machine=a&machine=b":                    "Invalid error report filters.",
 	} {
 		var msg model.APIError
 		rec := reportGet(t, f, "/v1/operator/error-records/"+path)
 		if rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(rec.Body.Bytes(), &msg) != nil || msg.Code != "BAD_REQUEST" || msg.Message != want {
 			t.Errorf("invalid %s got %d %q", path, rec.Code, msg.Message)
 		}
+	}
+}
+
+func TestErrorReportCursorRefusals(t *testing.T) {
+	issued := time.Now().UTC().Truncate(time.Second)
+	now := issued
+	st, err := store.OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	f := jobsFixture{store: st, mux: http.NewServeMux()}
+	service := operator.New(st)
+	service.SetErrorIngestEnabled(true)
+	h := &hub{store: st, operatorService: service}
+	h.machineAndPublicRoutes(f.mux)
+	h.operatorRoutes(f.mux)
+	ui, err := web.New(st, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui.SetOperatorService(service)
+	ui.Routes(f.mux)
+	m := enrollViaHTTP(t, f.mux, st, "sample-agent")
+	var batch []errlog.Record
+	for i := range store.ErrorPageSize + 1 {
+		batch = append(batch, errlog.Record{TS: now.Add(time.Duration(i)), Component: "agent", Code: "sample.failure", Level: "error", Fingerprint: errorTestFP, Count: 1})
+	}
+	raw, err := json.Marshal(batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post(t, f.mux, "/api/v1/machines/"+m.id+"/errors", m.token, raw, http.StatusOK)
+	const records = "/v1/operator/error-records/records?"
+	query := "fingerprint=" + url.QueryEscape(errorTestFP)
+	first := reportGet(t, f, records+query)
+	var page operator.ErrorRecords
+	if first.Code != 200 || json.Unmarshal(first.Body.Bytes(), &page) != nil || page.NextCursor == "" {
+		t.Fatal("missing continuation after upload")
+	}
+	now = issued.Add(30 * 24 * time.Hour)
+	if next := reportGet(t, f, records+query+"&cursor="+page.NextCursor); next.Code != http.StatusOK {
+		t.Fatalf("cursor refused at exactly 30 days: %d", next.Code)
+	}
+	base, deps := reportCLIServer(t, f)
+	for _, tc := range []struct {
+		name, since, cursor string
+		age                 time.Duration
+	}{
+		{"empty", "24h", "", 0},
+		{"undecodable", "24h", "!", 0},
+		{"invalid JSON", "24h", "bad", 0},
+		{"mismatched", "7d", page.NextCursor, 0},
+		{"expired", "24h", page.NextCursor, 30*24*time.Hour + time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now = issued.Add(tc.age)
+			filters := query + "&since=" + tc.since
+			raw := filters + "&cursor=" + url.QueryEscape(tc.cursor)
+			rec := reportGet(t, f, records+raw)
+			var msg model.APIError
+			if rec.Code != 400 || json.Unmarshal(rec.Body.Bytes(), &msg) != nil || msg.Code != "BAD_REQUEST" || msg.Message != cursorAPIMessage {
+				t.Errorf("API got %d %q, want cursor instruction", rec.Code, msg.Message)
+			}
+			var out strings.Builder
+			args := []string{"show", "--hub-url", base, "--fingerprint", errorTestFP, "--since", tc.since, "--cursor", tc.cursor}
+			if err := runErrorReportCommandWithDeps(t.Context(), args, &out, &out, deps); err == nil || err.Error() != cursorCLIMessage || out.Len() != 0 {
+				t.Errorf("CLI got %v and %d output bytes, want cursor instruction", err, out.Len())
+			}
+			for lang, want := range map[string]string{
+				"en":    "This page link is not valid for these filters. Start from the first page.",
+				"zh-TW": "這個分頁連結不適用於目前的篩選條件。請從第一頁開始。",
+			} {
+				req := grantedOperatorRequest(httptest.NewRequest("GET", "/reports/errors/records?"+raw, nil), false, false)
+				req.Header.Set("Accept-Language", lang)
+				w := httptest.NewRecorder()
+				f.mux.ServeHTTP(w, req)
+				_, rest, _ := strings.Cut(html.UnescapeString(w.Body.String()), `<div class="panel">`)
+				panel, _, ok := strings.Cut(rest, "</div>")
+				if w.Code != 400 || !ok || !strings.Contains(panel, want) || !strings.Contains(panel, `href="/reports/errors/records?`+filters+`"`) {
+					t.Errorf("%s got %d, want cursor instruction and first page", lang, w.Code)
+				}
+			}
+		})
 	}
 }
 

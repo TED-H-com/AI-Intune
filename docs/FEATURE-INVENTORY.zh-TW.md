@@ -102,7 +102,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 29 | `POST /v1/agent/signins` | Agent transport | No | Machine bearer; sanitized sign-in updates only |
 | 30 | `GET /join.ps1` | Embedded public script | No | Secret-free Windows join; monitor-only by default |
 
-| 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
+| 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | 否 | 啟用收集後，使用機器 Bearer 憑證上傳該機器遮蔽後的記錄。[HTTP 400 INVALID_RECORD](ERROR_API.zh-TW.md#上傳) 會拒收整批，指出記錄位置和欄位，不含上傳值，例如 `Record 2: level must be warn or error.` |
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`。只接受 `since`、`component`、`machine`、`limit` 各一次。[關閉收集時的回應](ERROR_API.md) |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`。錯誤統計只接受一次 `since`。 |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
@@ -494,6 +494,12 @@ domain service 見 `internal/operator/`。
 | 390 | `POST /machines/{id}/credential-rotations` | HTML form | Yes | `admin`; carries the preview digest and request key; redirects to the machine's credential panel |
 | 391 | `POST /machines/{id}/credential-revocation-preview` | HTML form | Yes, preview | `admin`; required reason; review page asks for the display name |
 | 392 | `POST /machines/{id}/credential-revocations` | HTML form | Yes | `admin`; typed display name, digest and request key; the machine page then shows "Credential revoked" |
+| 446 | `GET /reports/errors` | HTML | 讀取 | `view`。關閉收集時顯示啟用步驟。開啟時列出最常發生的錯誤、機器與元件統計和未儲存的記錄數。 |
+| 447 | `GET /reports/errors/records` | HTML | 讀取 | `view`。每頁最多 50 筆。缺少指紋、指紋只有空白、指紋過長或查詢格式錯誤時，選「返回錯誤記錄」可回到摘要。游標無效時，選「開啟第一頁」可保留篩選條件。 |
+| 448 | `GET /v1/operator/error-records/summary` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors top` 依發生次數列出前 200 組指紋。 |
+| 449 | `GET /v1/operator/error-records/devices` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors devices` 列出前 200 組機器與元件。 |
+| 450 | `GET /v1/operator/error-records/limits` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors limits` 列出每台機器遭拒收的記錄數和最近受影響的 UTC 時段。 |
+| 451 | `GET /v1/operator/error-records/records` | JSON | 讀取 | 開啟收集且具備 `view` 權限。依 Hub 接收時間由新到舊排列。`clawctl-hub report errors show --fingerprint FINGERPRINT` 的指紋至少含一個非空白字元，最多 128 位元組。[游標無效或過期](ERROR_API.zh-TW.md#重新開啟記錄清單)時，請移除 `cursor` 或 `--cursor` 後重試。 |
 
 ## Workload / submenu parity matrix
 

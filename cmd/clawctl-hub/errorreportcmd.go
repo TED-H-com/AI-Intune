@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
@@ -45,12 +46,20 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 		fs.Var(&cursor, "cursor", "Next page cursor")
 	}
 	fs.Var(&asJSON, "json", "Print JSON")
-	invalidSince := errors.New("Set --since to 24h, 7d or 30d.")
-	if err := parseCommandFlags(fs, argv[1:], errOut, usage, "since"); err != nil {
+	valueFlag := "since"
+	if cmd == "show" {
+		switch argv[len(argv)-1] {
+		case "--cursor", "-cursor":
+			valueFlag = "cursor"
+		case "--fingerprint", "-fingerprint":
+			valueFlag = "fingerprint"
+		}
+	}
+	if err := parseCommandFlags(fs, argv[1:], errOut, usage, valueFlag); err != nil {
 		return err
 	}
 	if since.set && since.value == "" {
-		return invalidSince
+		return errorReportCLIError(operator.ErrErrorReportPeriod)
 	}
 	if fs.NArg() != 0 {
 		return errors.New(usage)
@@ -60,13 +69,10 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 	}
 	q := operator.ErrorReportRequest{Since: since.value, Machine: machine.value, Component: component.value, Fingerprint: fp.value, Cursor: cursor.value}
 	if _, err := operator.ParseErrorReportQuery(q.Query(), cmd == "show"); err != nil {
-		switch {
-		case errors.Is(err, operator.ErrErrorReportPeriod):
-			return invalidSince
-		case errors.Is(err, operator.ErrErrorReportFingerprint):
-			return errors.New("Use --fingerprint to select error records.")
-		}
-		return err
+		return errorReportCLIError(err)
+	}
+	if cursor.set && cursor.value == "" {
+		return errorReportCLIError(operator.ErrErrorReportCursor)
 	}
 	client, err := reportHTTPClient("report errors", hubURL.value, hubURL.set, deps)
 	if err != nil {
@@ -84,12 +90,27 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 		report, err = client.ErrorRecords(ctx, q)
 	}
 	if err != nil {
-		return err
+		return errorReportCLIError(err)
 	}
 	if asJSON.value {
 		return writeOperatorJSON(out, report)
 	}
 	return writeErrorReport(out, report)
+}
+
+func errorReportCLIError(err error) error {
+	switch {
+	case errors.Is(err, operator.ErrErrorReportPeriod):
+		return errors.New("Set --since to 24h, 7d or 30d.")
+	case errors.Is(err, operator.ErrErrorReportFingerprint):
+		return errors.New("Use --fingerprint to select error records.")
+	case errors.Is(err, operator.ErrErrorReportFingerprintLength):
+		return fmt.Errorf("Set --fingerprint to at most %d bytes.", errlog.MaxFingerprintBytes)
+	case errors.Is(err, operator.ErrErrorReportCursor):
+		return errors.New("This cursor is not valid for these filters. Run the command again without --cursor.")
+	default:
+		return err
+	}
 }
 
 func errorDeviceLabel(d operator.ErrorDevice) string {

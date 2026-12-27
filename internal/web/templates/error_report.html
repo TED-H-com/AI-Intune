@@ -1,5 +1,12 @@
 {{define "error_report.html"}}{{template "head" .}}
 {{$t := .Locale}}{{$p := .ErrorReport}}
+{{if and $p $p.Refusal.ID}}
+<h1>{{$t.T "link.invalid"}}</h1>
+<div class="panel">
+  <p class="status-detail">{{$t.Text $p.Refusal}}</p>
+  <p><a href="{{$p.BackHref}}">← {{$t.Text $p.BackLabel}}</a></p>
+</div>
+{{else}}
 <div class="page-heading">
   <div>
     <h1>{{$t.T "reports.kind.errors"}}</h1>
@@ -122,6 +129,7 @@
   </div>
 </div>
 {{else}}<p class="empty">{{$t.T "reports.errors.none_refused"}}</p>{{end}}
+{{end}}
 {{end}}
 {{end}}
 {{template "foot" .}}{{end}}

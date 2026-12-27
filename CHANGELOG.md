@@ -60,6 +60,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The daily report now says a new device started reporting and gives its current state without implying it was in that state at its first check-in.
 - When the fleet applier fails to start, the Linux join command names both units and shows the command to check them instead of printing a Python traceback. Running the join command again restarts a stopped applier.
 - When the Linux join command cannot reach the Hub at startup, it says no join code was received and asks you to check the connection, then run the command again.
+- Error record refusals say what to fix. An upload refusal names the first record and the field that failed, a blank fingerprint is refused in the console, API and CLI, an overlong fingerprint gives the byte limit, and an invalid page link offers the first page with the same filters.
 
 ### Performance
 

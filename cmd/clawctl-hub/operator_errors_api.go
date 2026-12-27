@@ -33,7 +33,9 @@ func (h *hub) handleOperatorErrorRecords(w http.ResponseWriter, r *http.Request)
 
 func writeOperatorErrorReport(w http.ResponseWriter, result any, err error) {
 	switch {
-	case errors.Is(err, operator.ErrInvalidErrorReport), errors.Is(err, operator.ErrErrorReportPeriod), errors.Is(err, operator.ErrErrorReportFingerprint):
+	case errors.Is(err, operator.ErrInvalidErrorReport), errors.Is(err, operator.ErrErrorReportPeriod),
+		errors.Is(err, operator.ErrErrorReportFingerprint), errors.Is(err, operator.ErrErrorReportFingerprintLength),
+		errors.Is(err, operator.ErrErrorReportCursor):
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
 	case err != nil:
 		writeErr(w, http.StatusServiceUnavailable, "error_records_unavailable", "Error records are unavailable. Try again.")

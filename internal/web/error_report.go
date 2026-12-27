@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -21,6 +22,7 @@ type errorReportView struct {
 	Limits                    operator.ErrorLimits
 	Records                   *operator.ErrorRecords
 	BackHref, NextHref        string
+	Refusal, BackLabel        localizedText
 }
 
 type deviceErrorView struct {
@@ -91,7 +93,7 @@ func (s *Server) errorReport(w http.ResponseWriter, r *http.Request) {
 			v.Limits, err = s.operator.ErrorLimits(ctx, q)
 		}
 	}
-	if errors.Is(err, operator.ErrInvalidErrorReport) {
+	if errors.Is(err, operator.ErrInvalidErrorReport) || errors.Is(err, operator.ErrErrorReportCursor) {
 		s.invalidErrorReportLink(w, r, err)
 		return
 	}
@@ -107,13 +109,34 @@ func (s *Server) errorReport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) invalidErrorReportLink(w http.ResponseWriter, r *http.Request, err error) {
 	detail := localized("reports.errors.invalid_link")
+	back := &url.URL{Path: "/reports/errors"}
+	label := localized("reports.errors.back")
 	switch {
 	case errors.Is(err, operator.ErrErrorReportPeriod):
 		detail = localized("reports.errors.invalid_period")
 	case errors.Is(err, operator.ErrErrorReportFingerprint):
 		detail = localized("reports.errors.missing_fingerprint")
+	case errors.Is(err, operator.ErrErrorReportFingerprintLength):
+		detail = localized("reports.errors.fingerprint_length", errlog.MaxFingerprintBytes)
+	case errors.Is(err, operator.ErrErrorReportCursor):
+		detail = localized("reports.errors.invalid_cursor")
+		filters := r.URL.Query()
+		filters.Del("cursor")
+		back.Path, back.RawQuery = errorRecordsPath, filters.Encode()
+		label = localized("reports.errors.first_page")
 	}
-	s.renderQueryRefusal(w, r, http.StatusBadRequest, detail)
+	if r.URL.Path != errorRecordsPath {
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, detail)
+		return
+	}
+	// The language switch should also lead to a page that can open.
+	clean := r.Clone(r.Context())
+	clean.URL = back
+	s.renderStatus(w, clean, http.StatusBadRequest, "error_report.html", page{
+		TitleText: localized("link.invalid"), Nav: "error-report",
+		Now:         time.Now().Local().Format("2006-01-02 15:04"),
+		ErrorReport: &errorReportView{Refusal: detail, BackHref: back.RequestURI(), BackLabel: label},
+	})
 }
 
 func errorReceiptTime(raw string) string {

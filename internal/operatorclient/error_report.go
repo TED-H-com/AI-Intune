@@ -19,7 +19,10 @@ var errInvalidErrorResponse = errors.New("Invalid error report response.")
 func (c *Client) errorRead(ctx context.Context, section string, q operator.ErrorReportRequest, out any) error {
 	path := "/v1/operator/error-records/" + section
 	raw := q.Query()
-	if _, err := operator.ParseErrorReportQuery(raw, section == "records"); err != nil || section == "limits" && q.Component != "" {
+	if _, err := operator.ParseErrorReportQuery(raw, section == "records"); err != nil {
+		return err
+	}
+	if section == "limits" && q.Component != "" {
 		return operator.ErrInvalidErrorReport
 	}
 	if raw != "" {
@@ -35,6 +38,10 @@ func (c *Client) errorRead(ctx context.Context, section string, q operator.Error
 		if errors.As(err, &api) {
 			if api.StatusCode == http.StatusNotFound && api.Code == operator.ErrorRecordsOffCode {
 				return operator.ErrErrorRecordsOff
+			}
+			// Only the Hub can check expiry against its receipt clock.
+			if q.Cursor != "" && api.StatusCode == http.StatusBadRequest && api.Code == "BAD_REQUEST" && api.Message == operator.ErrErrorReportCursor.Error() {
+				return operator.ErrErrorReportCursor
 			}
 			return fmt.Errorf("Error records request failed (HTTP %d).", api.StatusCode)
 		}

@@ -20182,7 +20182,7 @@
         "operationId": "readOnePageOfErrorRecordsForFingerprint",
         "parameters": [
           {
-            "description": "Exact stored fingerprint, up to 128 bytes.",
+            "description": "Exact stored fingerprint, up to 128 bytes. Include at least one non-whitespace character.",
             "in": "query",
             "name": "fingerprint",
             "required": true,
@@ -20225,7 +20225,7 @@
             }
           },
           {
-            "description": "Continuation from the preceding page.",
+            "description": "Use next_cursor from the preceding page with the same filters within 30 days of the first page. Omit cursor to start again.",
             "in": "query",
             "name": "cursor",
             "schema": {

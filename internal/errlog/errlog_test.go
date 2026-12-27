@@ -171,28 +171,34 @@ func TestRecordValid(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(*Record)
-		want   bool
+		want   string
 	}{
-		{"every required field", func(*Record) {}, true},
-		{"a warning", func(r *Record) { r.Level = "warn" }, true},
-		{"the largest count", func(r *Record) { r.Count = MaxCount }, true},
-		{"no timestamp", func(r *Record) { r.TS = time.Time{} }, false},
-		{"no component", func(r *Record) { r.Component = "" }, false},
-		{"no code", func(r *Record) { r.Code = "" }, false},
-		{"no fingerprint", func(r *Record) { r.Fingerprint = "" }, false},
-		{"no level", func(r *Record) { r.Level = "" }, false},
-		{"an informational level", func(r *Record) { r.Level = "info" }, false},
-		{"a level in capitals", func(r *Record) { r.Level = "ERROR" }, false},
-		{"a count of zero", func(r *Record) { r.Count = 0 }, false},
-		{"a negative count", func(r *Record) { r.Count = -1 }, false},
-		{"one more than the largest count", func(r *Record) { r.Count = MaxCount + 1 }, false},
+		{"every required field", func(*Record) {}, ""},
+		{"a warning", func(r *Record) { r.Level = "warn" }, ""},
+		{"the largest count", func(r *Record) { r.Count = MaxCount }, ""},
+		{"the longest fingerprint", func(r *Record) { r.Fingerprint = strings.Repeat("é", MaxFingerprintBytes/2) }, ""},
+		{"no timestamp", func(r *Record) { r.TS = time.Time{} }, "ts is required"},
+		{"no component", func(r *Record) { r.Component = "" }, "component is required"},
+		{"no code", func(r *Record) { r.Code = "" }, "code is required"},
+		{"no fingerprint", func(r *Record) { r.Fingerprint = "" }, "fingerprint is required"},
+		{"blank fingerprint", func(r *Record) { r.Fingerprint = " \t\u3000" }, "fingerprint is required"},
+		{"long fingerprint", func(r *Record) { r.Fingerprint = strings.Repeat("é", MaxFingerprintBytes/2) + " " }, "fingerprint must be 1 to 128 bytes"},
+		{"no level", func(r *Record) { r.Level = "" }, "level must be warn or error"},
+		{"an informational level", func(r *Record) { r.Level = "info" }, "level must be warn or error"},
+		{"a level in capitals", func(r *Record) { r.Level = "ERROR" }, "level must be warn or error"},
+		{"a count of zero", func(r *Record) { r.Count = 0 }, "count must be 1 to 1000000"},
+		{"a negative count", func(r *Record) { r.Count = -1 }, "count must be 1 to 1000000"},
+		{"one more than the largest count", func(r *Record) { r.Count = MaxCount + 1 }, "count must be 1 to 1000000"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			record := validRecord()
 			tc.change(&record)
-			if got := record.Valid(); got != tc.want {
-				t.Errorf("Valid() = %v, want %v for %+v", got, tc.want, record)
+			if got := record.Problem(); got != tc.want {
+				t.Errorf("Problem() = %q, want %q", got, tc.want)
+			}
+			if got := record.Valid(); got != (tc.want == "") {
+				t.Errorf("Valid() = %v for expected problem %q", got, tc.want)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ package main
 // handler decodes and encodes, so the schemas follow the code.
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/certificates"
@@ -38,7 +39,7 @@ func operatorOpenAPIOperations() []openAPIOperation {
 	errorSince := queryEnum("since", "Hub receipt window. Defaults to 24h.", "24h", "7d", "30d")
 	errorMachine := queryString("machine", "Exact device ID.", operator.ErrorLabelBytes)
 	errorComponent := queryString("component", "Exact component.", 0)
-	errorFingerprint := queryString("fingerprint", "Exact stored fingerprint, up to 128 bytes.", errlog.MaxFingerprintBytes)
+	errorFingerprint := queryString("fingerprint", fmt.Sprintf("Exact stored fingerprint, up to %d bytes. Include at least one non-whitespace character.", errlog.MaxFingerprintBytes), errlog.MaxFingerprintBytes)
 	errorFingerprint.Required = true
 	certificateBody := "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected."
 	certificateWrites := "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer."
@@ -250,7 +251,7 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/error-records/summary", Tag: "reports", Summary: "List the most frequent error fingerprints", Response: operator.ErrorSummary{}, Full: true, Query: []openAPIParam{errorSince, errorMachine, errorComponent}},
 		{Pattern: "GET /v1/operator/error-records/devices", Tag: "reports", Summary: "Count stored errors by device and component", Response: operator.ErrorDevices{}, Full: true, Query: []openAPIParam{errorSince, errorMachine, errorComponent}},
 		{Pattern: "GET /v1/operator/error-records/limits", Tag: "reports", Summary: "Count records and occurrences not stored by device", Response: operator.ErrorLimits{}, Full: true, Query: []openAPIParam{errorSince, errorMachine}},
-		{Pattern: "GET /v1/operator/error-records/records", Tag: "reports", Summary: "Read one page of error records for a fingerprint", Response: operator.ErrorRecords{}, Full: true, Query: []openAPIParam{errorFingerprint, errorSince, errorMachine, errorComponent, queryString("cursor", "Continuation from the preceding page.", operator.ErrorCursorBytes)}},
+		{Pattern: "GET /v1/operator/error-records/records", Tag: "reports", Summary: "Read one page of error records for a fingerprint", Response: operator.ErrorRecords{}, Full: true, Query: []openAPIParam{errorFingerprint, errorSince, errorMachine, errorComponent, queryString("cursor", "Use next_cursor from the preceding page with the same filters within 30 days of the first page. Omit cursor to start again.", operator.ErrorCursorBytes)}},
 		{Pattern: "GET /v1/operator/reports", Summary: "List reports", Response: operator.ReportIndex{}},
 		{Pattern: "GET /v1/operator/software-report", Summary: "Get the software report", Response: operator.SoftwareReport{}, Full: true},
 		{Pattern: "GET /v1/operator/install-report", Summary: "Get the install report", Response: operator.InstallReport{}},

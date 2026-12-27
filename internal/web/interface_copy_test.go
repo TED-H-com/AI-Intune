@@ -33,6 +33,7 @@ var forbiddenInterfaceCopy = []string{
 	"再往前的已經被保留期清掉了",
 	"再往前的版號已經被清掉了",
 	"max 500 characters",
+	"Record requires timestamp, component, code, fingerprint",
 	"There is no automatic fleet rollback",
 	"They do not prove that a provider will accept the next request",
 	"An administrator can start a sign-in",

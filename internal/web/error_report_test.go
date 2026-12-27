@@ -164,10 +164,8 @@ func TestErrorReportRefusals(t *testing.T) {
 		{"/reports/errors", 200, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
 		{"/reports/errors/records", 200, "Error records are off on this Hub.", "這個 Hub 的錯誤記錄已關閉。"},
 		{"/reports/errors?since=1d", 400, "Choose a period of 24 hours, 7 days or 30 days.", "請選擇 24 小時、7 天或 30 天。"},
-		{"/reports/errors/records", 400, "Open a record list from Error records.", "請從「錯誤記錄」開啟記錄清單。"},
 		{"/reports/errors?other=x", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
 		{"/reports/errors?fingerprint=x", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
-		{"/reports/errors/records?fingerprint=x&cursor=bad", 400, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			s, _ := newServer(t)
@@ -190,6 +188,56 @@ func TestErrorReportRefusals(t *testing.T) {
 				if w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(body, detail) || !strings.Contains(body, `href="`+back+`"`) {
 					t.Errorf("%s got %d, want %d with %q and %s", lang, w.Code, tc.status, detail, back)
 				}
+			}
+		})
+	}
+}
+
+func checkErrorRecordRefusal(t *testing.T, rec *httptest.ResponseRecorder, back, label, detail string) {
+	t.Helper()
+	body := html.UnescapeString(rec.Body.String())
+	_, rest, _ := strings.Cut(body, `<div class="panel">`)
+	panel, _, ok := strings.Cut(rest, "</div>")
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("Cache-Control") != "no-store" ||
+		!strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") || !strings.Contains(body, "<nav aria-label=") ||
+		strings.Contains(body, "Nothing changed.") || strings.Contains(body, "狀態未變更。") ||
+		!ok || !strings.Contains(panel, `<p class="status-detail">`+detail) ||
+		!strings.Contains(panel, `<a href="`+back+`">← `+label+`</a>`) {
+		t.Errorf("got %d, want refusal panel with %q and %q linking to %s", rec.Code, detail, label, back)
+	}
+}
+
+func TestErrorRecordRefusalLinks(t *testing.T) {
+	s, _ := newServer(t)
+	s.operator.SetErrorIngestEnabled(true)
+	const summary = "/reports/errors"
+	const filters = "component=a%26b&fingerprint=x%2F%3F%23%E6%B8%AC&machine=sample&since=7d"
+	const first = errorRecordsPath + "?" + filters
+	for _, tc := range []struct {
+		name, query, back, en, zh string
+	}{
+		{"missing", "", summary, "Open a record list from Error records.", "請從「錯誤記錄」開啟記錄清單。"},
+		{"blank", "?fingerprint=%20", summary, "Open a record list from Error records.", "請從「錯誤記錄」開啟記錄清單。"},
+		{"blank and cursor", "?fingerprint=+&cursor=", summary, "Open a record list from Error records.", "請從「錯誤記錄」開啟記錄清單。"},
+		{"malformed", "?fingerprint=x&cursor=%zz", summary, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
+		{"duplicate", "?fingerprint=x&cursor=&cursor=bad", summary, "This link is not valid. Open Error records again.", "這個連結無效，請重新開啟「錯誤記錄」。"},
+		{"long", "?fingerprint=" + strings.Repeat("x", errlog.MaxFingerprintBytes+1), summary, "Choose a fingerprint of at most 128 bytes.", "請選擇長度不超過 128 位元組的指紋。"},
+		{"cursor", "?cursor=bad&" + filters, first, "This page link is not valid for these filters. Start from the first page.", "這個分頁連結不適用於目前的篩選條件。請從第一頁開始。"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for lang, detail := range map[string]string{"en": tc.en, "zh-TW": tc.zh} {
+				label := map[string]string{"en": "Back to error records", "zh-TW": "返回錯誤記錄"}[lang]
+				if tc.back == first {
+					label = map[string]string{"en": "Open the first page", "zh-TW": "開啟第一頁"}[lang]
+				}
+				w := getWithLanguage(t, s, errorRecordsPath+tc.query, nil, lang)
+				checkErrorRecordRefusal(t, w, tc.back, label, detail)
+				body := html.UnescapeString(w.Body.String())
+				assertRenderedInterfaceCopy(t, lang+" records refusal", body)
+				if strings.Contains(body, "cursor=") {
+					t.Errorf("%s kept the refused cursor", lang)
+				}
+				getInLanguage(t, s, tc.back, lang)
 			}
 		})
 	}

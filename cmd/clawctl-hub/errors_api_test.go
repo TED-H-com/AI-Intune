@@ -234,19 +234,33 @@ func TestErrorIngestRefusesAnInvalidRecordAndDropsAnUnsafeOne(t *testing.T) {
 		change(&record)
 		return record
 	}
-	for name, change := range map[string]func(*errlog.Record){
-		"no timestamp":           func(r *errlog.Record) { r.TS = time.Time{} },
-		"no component":           func(r *errlog.Record) { r.Component = "" },
-		"no code":                func(r *errlog.Record) { r.Code = "" },
-		"no fingerprint":         func(r *errlog.Record) { r.Fingerprint = "" },
-		"an informational level": func(r *errlog.Record) { r.Level = "info" },
-		"a count of zero":        func(r *errlog.Record) { r.Count = 0 },
-		"a count past the limit": func(r *errlog.Record) { r.Count = errlog.MaxCount + 1 },
+	for _, tc := range []struct {
+		name    string
+		change  func(*errlog.Record)
+		problem string
+	}{
+		{"no timestamp", func(r *errlog.Record) { r.TS = time.Time{} }, "ts is required"},
+		{"no component", func(r *errlog.Record) { r.Component = "" }, "component is required"},
+		{"no code", func(r *errlog.Record) { r.Code = "" }, "code is required"},
+		{"no fingerprint", func(r *errlog.Record) { r.Fingerprint = "" }, "fingerprint is required"},
+		{"blank fingerprint", func(r *errlog.Record) { r.Fingerprint = " \t\u3000" }, "fingerprint is required"},
+		{"long fingerprint", func(r *errlog.Record) { r.Fingerprint = strings.Repeat("x", errlog.MaxFingerprintBytes+1) }, "fingerprint must be 1 to 128 bytes"},
+		{"an informational level", func(r *errlog.Record) { r.Level = "info" }, "level must be warn or error"},
+		{"a count of zero", func(r *errlog.Record) { r.Count = 0 }, "count must be 1 to 1000000"},
+		{"a count past the limit", func(r *errlog.Record) { r.Count = errlog.MaxCount + 1 }, "count must be 1 to 1000000"},
 	} {
-		w := post([]errlog.Record{valid(func(*errlog.Record) {}), valid(change)})
-		if w.Code != 400 || !strings.Contains(w.Body.String(), "INVALID_RECORD") {
-			t.Errorf("%s: %d %s, want 400 INVALID_RECORD", name, w.Code, w.Body)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			bad := valid(tc.change)
+			bad.Msg = "private message"
+			bad.Context = map[string]any{"private key": "private value"}
+			w := post([]errlog.Record{valid(func(*errlog.Record) {}), bad})
+			// Match the entire response so no submitted field can leak in an extra key.
+			want := model.APIError{Code: "INVALID_RECORD", Message: "Record 2: " + tc.problem + "."}
+			body, err := json.Marshal(want)
+			if err != nil || w.Code != http.StatusBadRequest || !bytes.Equal(bytes.TrimSpace(w.Body.Bytes()), body) {
+				t.Errorf("got HTTP %d, want 400 with only %s", w.Code, body)
+			}
+		})
 	}
 	if got := read(); got != "[]" {
 		t.Fatalf("a refused batch left records behind: %s", got)

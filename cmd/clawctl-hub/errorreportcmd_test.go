@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
@@ -89,6 +90,33 @@ func TestErrorReportCLISinceBeforeTransport(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestErrorReportCLIRecordFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"missing", []string{"--fingerprint"}, "Use --fingerprint to select error records."},
+		{"blank", []string{"--fingerprint", " \t\u3000"}, "Use --fingerprint to select error records."},
+		{"long", []string{"--fingerprint", strings.Repeat("é", errlog.MaxFingerprintBytes/2) + "x"}, "Set --fingerprint to at most 128 bytes."},
+		{"empty cursor", []string{"--fingerprint", "sample", "--cursor="}, cursorCLIMessage},
+		{"missing cursor value", []string{"--fingerprint", "sample", "--cursor"}, cursorCLIMessage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := productionMachineCommandDeps()
+			deps.discoverHubURL = func() (string, error) {
+				t.Fatal("invalid record selection reached transport")
+				return "", nil
+			}
+			var out bytes.Buffer
+			err := runErrorReportCommandWithDeps(t.Context(), append([]string{"show"}, tc.args...), &out, &out, deps)
+			if err == nil || err.Error() != tc.want || out.Len() != 0 {
+				t.Errorf("want %q, got %v and %d output bytes", tc.want, err, out.Len())
+			}
+		})
 	}
 }
 

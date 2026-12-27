@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -38,13 +39,30 @@ const (
 	MaxMachineRecordsPerHour = 240
 )
 
-// Valid reports whether r has what the Hub requires of a record before it
-// stores it: a timestamp, a component, a code, a fingerprint, a warn or error
-// level, and a count from 1 to MaxCount.
-func (r Record) Valid() bool {
-	return !r.TS.IsZero() && r.Component != "" && r.Code != "" && r.Fingerprint != "" && len(r.Fingerprint) <= MaxFingerprintBytes &&
-		(r.Level == "warn" || r.Level == "error") &&
-		r.Count >= 1 && r.Count <= MaxCount
+// Valid reports whether the record meets the Hub's upload requirements.
+func (r Record) Valid() bool { return r.Problem() == "" }
+
+// Problem describes the first invalid field without including any submitted
+// values. It returns an empty string for a valid record.
+func (r Record) Problem() string {
+	switch {
+	case r.TS.IsZero():
+		return "ts is required"
+	case r.Component == "":
+		return "component is required"
+	case r.Code == "":
+		return "code is required"
+	case strings.TrimSpace(r.Fingerprint) == "":
+		return "fingerprint is required"
+	case len(r.Fingerprint) > MaxFingerprintBytes:
+		return fmt.Sprintf("fingerprint must be 1 to %d bytes", MaxFingerprintBytes)
+	case r.Level != "warn" && r.Level != "error":
+		return "level must be warn or error"
+	case r.Count < 1 || r.Count > MaxCount:
+		return fmt.Sprintf("count must be 1 to %d", MaxCount)
+	default:
+		return ""
+	}
 }
 
 // Sanitized returns the copy of r that the Agent may upload and the Hub may

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -127,13 +128,13 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 	}
 	clean := make([]errlog.Record, 0, len(records))
 	dropped := 0
-	for _, record := range records {
+	for i, record := range records {
 		if record.MachineID != "" && record.MachineID != machine {
 			writeErr(w, 403, "FORBIDDEN", "Record machine does not match credential")
 			return
 		}
-		if !record.Valid() {
-			writeErr(w, 400, "INVALID_RECORD", "Record requires timestamp, component, code, fingerprint, level and count from 1 to 1000000")
+		if problem := record.Problem(); problem != "" {
+			writeErr(w, http.StatusBadRequest, "INVALID_RECORD", fmt.Sprintf("Record %d: %s.", i+1, problem))
 			return
 		}
 		// The Hub does not trust the sender's redaction: it stores its own.

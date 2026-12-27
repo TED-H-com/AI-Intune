@@ -1,12 +1,22 @@
 # Hub error API
 
+[繁體中文](ERROR_API.zh-TW.md)
+
 The Hub error API is disabled by default. All four routes return 404 until you set `ERROR_INGEST_ENABLED=true`. While ingest is off, a read with a valid `errors:read` credential returns HTTP 404 with `{"code":"ERROR_INGEST_DISABLED","message":"Error records are off on this Hub."}`. All other reads return plain-text `404 page not found`. Uploads return the same plain-text 404 for every caller before checking machine credentials.
 
 Set `ERROR_READ_TOKEN_FILE` to a file containing a dedicated opaque bearer token. Restrict file permissions to the Hub service account. The Hub trims surrounding whitespace and loads the token at startup. Restart the Hub after rotation. A missing, unreadable, or empty file denies all reads. The token grants only `errors:read`. Machine and administrator credentials do not grant read access.
 
 ## Upload
 
-Send `POST /api/v1/machines/{id}/errors` with the machine bearer credential. The target and record machine IDs must match the authenticated machine. The Hub fills in omitted record machine IDs. Send a JSON array of up to 200 `errlog.Record` values and at most 256 KiB. Each record requires a timestamp, component, code, non-empty fingerprint of at most 128 bytes, error/warn level and count between 1 and 1,000,000.
+Send `POST /api/v1/machines/{id}/errors` with the machine bearer credential. The target and record machine IDs must match the authenticated machine. The Hub fills in omitted record machine IDs. Send a JSON array of up to 200 records and at most 256 KiB.
+
+Each record needs an RFC3339 timestamp in `ts`, a nonempty `component` and `code`, a nonblank `fingerprint` of at most 128 bytes, a `level` of `warn` or `error`, and a `count` from 1 to 1,000,000. A missing or whitespace-only fingerprint is treated as absent. Surrounding spaces in a nonblank fingerprint count toward the byte limit.
+
+If a decoded record fails a field check, the Hub refuses the entire batch with HTTP 400 and `INVALID_RECORD`. The message identifies the first failing record, counting from 1, and the field to correct. It omits all submitted values. Correct the field and resend the batch.
+
+```json
+{"code":"INVALID_RECORD","message":"Record 2: fingerprint must be 1 to 128 bytes."}
+```
 
 The Hub stores up to 240 new records per machine in a rolling hour of Hub receipt time, across all components. Receipt times count in whole seconds. It processes records in input order. A record uses one slot regardless of its `count`. The Hub ignores repeats of a stored `(machine_id, fingerprint, ts)` key, even at the limit.
 
@@ -65,12 +75,27 @@ Use `since=24h` (default), `7d` or `30d` and an optional `machine` ID.
 Stored records use Hub receipt time. The device's `ts` is shown separately. The console displays both times and the start of each refusal hour in the Hub’s local time zone. An exact
 `component` filter applies to summary, devices and records. Refusal totals include all components in the UTC hours that overlap the window,
 including the entire first hour. Responses contain `rows`. Summary and devices return up to 200 rows
-and set `more` when additional groups exist. Records requires `fingerprint`. Pass
-`next_cursor` back as `cursor` with the same filters to continue in the original window.
+and set `more` when additional groups exist. To list records, supply the exact nonblank
+`fingerprint` (up to 128 bytes). Pass `next_cursor` back as `cursor` with the same
+fingerprint and filters to continue in the original window.
 
 The CLI uses the same Hub discovery and `--hub-url` options as `report software`.
 Use `--since`, `--machine`, `--component` and `--cursor` for the corresponding parameters
 and `--json` for the operator response. The report is paged and has no whole-report export.
+
+### Reopen a record list
+
+The operator API returns HTTP 400 with `BAD_REQUEST` for these selections.
+
+| Selection | API message | CLI message |
+| --- | --- | --- |
+| Missing or blank fingerprint | Set fingerprint to list records. | Use --fingerprint to select error records. |
+| Fingerprint over 128 bytes | Set fingerprint to at most 128 bytes. | Set --fingerprint to at most 128 bytes. |
+| Empty, undecodable or mismatched cursor, or more than 30 days since the first page | This cursor is not valid for these filters. Remove cursor to start from the first page. | This cursor is not valid for these filters. Run the command again without --cursor. |
+
+On the console, **Open the first page** removes the invalid cursor and keeps the fingerprint, period, device and component. For an unusable fingerprint or a malformed link, choose **Back to error records** to select a fingerprint at `/reports/errors`.
+
+### Record display
 
 Display text carries a `truncated` flag. Labels are limited to 256 bytes, first-line previews
 to 512 bytes and multiline messages to 4,096 bytes. Context keeps up to six levels,

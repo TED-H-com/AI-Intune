@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -24,10 +25,12 @@ const (
 )
 
 var (
-	ErrErrorRecordsOff        = errors.New("Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub.")
-	ErrErrorReportPeriod      = errors.New("Set since to 24h, 7d or 30d.")
-	ErrErrorReportFingerprint = errors.New("Set fingerprint to list records.")
-	ErrInvalidErrorReport     = errors.New("Invalid error report filters.")
+	ErrErrorRecordsOff              = errors.New("Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub.")
+	ErrErrorReportPeriod            = errors.New("Set since to 24h, 7d or 30d.")
+	ErrErrorReportFingerprint       = errors.New("Set fingerprint to list records.")
+	ErrErrorReportFingerprintLength = fmt.Errorf("Set fingerprint to at most %d bytes.", errlog.MaxFingerprintBytes)
+	ErrErrorReportCursor            = errors.New("This cursor is not valid for these filters. Remove cursor to start from the first page.")
+	ErrInvalidErrorReport           = errors.New("Invalid error report filters.")
 )
 
 func (s *Service) SetErrorIngestEnabled(enabled bool) { s.errorIngestEnabled = enabled }
@@ -70,7 +73,7 @@ func ParseErrorReportQuery(raw string, records bool) (ErrorReportRequest, error)
 			}
 			q.Fingerprint = values[0]
 		case "cursor":
-			if !records || values[0] == "" {
+			if !records {
 				return q, ErrInvalidErrorReport
 			}
 			q.Cursor = values[0]
@@ -79,6 +82,11 @@ func ParseErrorReportQuery(raw string, records bool) (ErrorReportRequest, error)
 		}
 	}
 	_, _, err = q.validate(records)
+	// Only a supplied, empty cursor is invalid. Check the other filters
+	// first so that removing the cursor always gives a valid first page.
+	if err == nil && v.Has("cursor") && q.Cursor == "" {
+		return q, ErrErrorReportCursor
+	}
 	return q, err
 }
 
@@ -109,28 +117,31 @@ func (q ErrorReportRequest) validate(records bool) (time.Duration, *errorCursor,
 	default:
 		return 0, nil, ErrErrorReportPeriod
 	}
-	if records && q.Fingerprint == "" {
+	if records && strings.TrimSpace(q.Fingerprint) == "" {
 		return 0, nil, ErrErrorReportFingerprint
 	}
-	if !records && q.Fingerprint != "" || len(q.Fingerprint) > errlog.MaxFingerprintBytes || len(q.Component) > errlog.MaxBatchBytes || len(q.Machine) > ErrorLabelBytes || len(q.Cursor) > ErrorCursorBytes {
+	if !records && (q.Fingerprint != "" || q.Cursor != "") || len(q.Component) > errlog.MaxBatchBytes || len(q.Machine) > ErrorLabelBytes || len(q.Cursor) > ErrorCursorBytes {
 		return 0, nil, ErrInvalidErrorReport
+	}
+	if len(q.Fingerprint) > errlog.MaxFingerprintBytes {
+		return 0, nil, ErrErrorReportFingerprintLength
 	}
 	if q.Cursor == "" {
 		return d, nil, nil
 	}
 	var c errorCursor
 	raw, err := base64.RawURLEncoding.DecodeString(q.Cursor)
-	if !records || err != nil || json.Unmarshal(raw, &c) != nil || c.Filter != q.selection() || c.Through.IsZero() || c.Key.MachineID == "" {
-		return 0, nil, ErrInvalidErrorReport
+	if err != nil || json.Unmarshal(raw, &c) != nil || c.Filter != q.selection() || c.Through.IsZero() || c.Key.MachineID == "" {
+		return 0, nil, ErrErrorReportCursor
 	}
 	receipt, err := time.Parse(time.RFC3339, c.Key.ReceivedAt)
 	if err != nil || receipt.After(c.Through) || receipt.Before(c.Through.Add(-d)) || receipt.UTC().Format(time.RFC3339) != c.Key.ReceivedAt {
-		return 0, nil, ErrInvalidErrorReport
+		return 0, nil, ErrErrorReportCursor
 	}
 	// TS is an opaque SQLite tie-breaker. Converting a device's offset
 	// timestamp to UTC can move the stored year outside RFC3339's range.
 	if c.Key.TS == "" {
-		return 0, nil, ErrInvalidErrorReport
+		return 0, nil, ErrErrorReportCursor
 	}
 	return d, &c, nil
 }
@@ -149,7 +160,7 @@ func (s *Service) errorFilter(q ErrorReportRequest, records bool) (store.ErrorRe
 	var key *store.ErrorRecordKey
 	if c != nil {
 		if c.Through.After(now) || c.Through.Before(now.Add(-30*24*time.Hour)) {
-			return f, nil, ErrInvalidErrorReport
+			return f, nil, ErrErrorReportCursor
 		}
 		f.Through = c.Through
 		key = &c.Key

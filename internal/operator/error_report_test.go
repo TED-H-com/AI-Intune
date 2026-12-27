@@ -128,15 +128,31 @@ func TestErrorReportContextBudgets(t *testing.T) {
 }
 
 func TestErrorReportQueries(t *testing.T) {
-	for _, bad := range []string{"since=3d", "since=24h&since=30d", "other=x", "machine=%zz", "cursor=bad", "fingerprint=fp"} {
-		if _, err := ParseErrorReportQuery(bad, false); err == nil {
-			t.Errorf("accepted %q", bad)
+	for _, bad := range []string{"since=24h&since=30d", "other=x", "machine=%zz", "cursor=bad", "cursor=", "fingerprint=fp"} {
+		if _, err := ParseErrorReportQuery(bad, false); !errors.Is(err, ErrInvalidErrorReport) {
+			t.Errorf("summary %q: got %v, want invalid filters", bad, err)
 		}
 	}
-	for _, bad := range []string{"", "fingerprint=", "fingerprint=x&cursor=bad"} {
-		if _, err := ParseErrorReportQuery(bad, true); err == nil {
-			t.Errorf("accepted records %q", bad)
+	for query, want := range map[string]error{
+		"since=3d":                         ErrErrorReportPeriod,
+		"":                                 ErrErrorReportFingerprint,
+		"fingerprint=":                     ErrErrorReportFingerprint,
+		"fingerprint=%20":                  ErrErrorReportFingerprint,
+		"fingerprint=x&cursor=":            ErrErrorReportCursor,
+		"fingerprint=x&cursor=bad":         ErrErrorReportCursor,
+		"fingerprint=x&cursor=&cursor=bad": ErrInvalidErrorReport,
+		"fingerprint=x&cursor=&other=x":    ErrInvalidErrorReport,
+		"fingerprint=x&cursor=%zz":         ErrInvalidErrorReport,
+		"fingerprint=x&cursor=" + strings.Repeat("x", ErrorCursorBytes+1):  ErrInvalidErrorReport,
+		"fingerprint=" + strings.Repeat("x", errlog.MaxFingerprintBytes+1): ErrErrorReportFingerprintLength,
+	} {
+		if _, err := ParseErrorReportQuery(query, true); !errors.Is(err, want) {
+			t.Errorf("records %.64q: got %v, want %v", query, err, want)
 		}
+	}
+	fp := " " + strings.Repeat("x", errlog.MaxFingerprintBytes-1)
+	if q, err := ParseErrorReportQuery("fingerprint="+url.QueryEscape(fp), true); err != nil || q.Fingerprint != fp {
+		t.Errorf("exact fingerprint at the byte limit changed or was refused: %v", err)
 	}
 }
 

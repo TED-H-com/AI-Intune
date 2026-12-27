@@ -159,7 +159,13 @@ func TestConsoleQueryCoverage(t *testing.T) {
 			req := verifiedWebRequest(httptest.NewRequest("GET", u.Path+"?"+q.Encode(), nil), "example.com/cap/clawctl-admin")
 			mux.ServeHTTP(rec, req)
 			if rec.Code >= 400 && rec.Code < 500 {
-				if !queryPageMatches(rec, u.Path, "") {
+				if u.Path == errorRecordsPath {
+					if key == "cursor" {
+						checkErrorRecordRefusal(t, rec, path, "Open the first page", "")
+					} else {
+						checkErrorRecordRefusal(t, rec, "/reports/errors", "Back to error records", "")
+					}
+				} else if !queryPageMatches(rec, u.Path, "") {
 					t.Errorf("%s %s = %d %s without query refusal", pattern, key, rec.Code, rec.Header().Get("Content-Type"))
 				}
 			} else if key != "unexpected" {

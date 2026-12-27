@@ -376,6 +376,8 @@ clawctl-hub machine timeline --machine MACHINE_ID --days 7 --csv
 
 `report errors limits` counts only refusals. The Hub can store records in a window with no refusals.
 
+For `report errors show`, copy the exact fingerprint from `report errors top`. It must contain at least one non-whitespace character and fit in 128 bytes. If the cursor is invalid or more than 30 days old, run the same command without `--cursor`. In the console, choose **Open the first page** to keep your filters or **Back to error records** to select a fingerprint when the link is incomplete. See [record list errors](ERROR_API.md#reopen-a-record-list) and [繁體中文](ERROR_API.zh-TW.md#重新開啟記錄清單).
+
 Each `report` and `timeline` command also prints a table when you leave out `--csv`. Ticket completion counts are kept apart from verification success.
 
 A report is offered as an export only when the file holds the whole report for its range. Cursor-paged reports are not exported, because the file would hold one page and look like the whole report. Every export has a byte order mark, UTC RFC 3339 timestamps, an empty cell for an absent value, and spreadsheet-formula protection on every cell.
