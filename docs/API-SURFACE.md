@@ -1352,6 +1352,8 @@ For a cleared item, `resolved_at` records the first observed absence and `change
 
 Send each positive `item_ids` value once. HTTP 400 `FINDING_ITEMS_INVALID` returns `Select items by their positive item IDs.` for zero or negative IDs and `Select each open item once.` for duplicates.
 
+Send either `for_seconds` or `until`. HTTP 400 `FINDING_DURATION_INVALID` returns `Choose a duration or an end time, not both.` when a preview or apply has both, `Choose a duration from 1 hour to 7 days.` (30 days for deferral) for a duration outside that range, and `Apply with the deadline from the preview.` when an apply has `for_seconds`. HTTP 400 `REASON_REQUIRED` returns `Enter the reason on one line without control characters.` for a reason with a line break or another control character, and `Enter a reason of 1 to 200 characters without credentials or surrounding spaces.` for other invalid reasons.
+
 A refused preview names the items that prevent the decision.
 
 - HTTP 400 `FINDING_NOT_OPEN` covers missing or cleared items and items on retired devices. For example, `Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.`

@@ -260,6 +260,22 @@ func TestAttentionRefusedPreview(t *testing.T) {
 	}
 }
 
+// TestAttentionReasonLineBreakFocusesReason keeps a reason the Hub refuses
+// for a line break on the reason field of the same form.
+func TestAttentionReasonLineBreakFocusesReason(t *testing.T) {
+	s, _, _ := attentionFixture(t, "sample-host")
+	for _, lang := range []string{"en", "zh-TW"} {
+		fields := url.Values{"item_ids": {"1"}, "choice": {"deferred:86400"}, "reason": {"first line\nsecond line"}}
+		w := settingsWriteRequest(t, s, "POST", "/attention/decision-preview", fields, diskWebPrincipal(true, true, "sample-id"), lang)
+		_, needs, _ := strings.Cut(w.Body.String(), `id="needs"`)
+		needs, _, _ = strings.Cut(needs, `id="quiet"`)
+		alert := map[string]string{"en": "Enter a reason of 1 to 200 characters, without credentials.", "zh-TW": "請輸入 1 到 200 個字元的理由，不要包含憑證。"}[lang]
+		if w.Code != 400 || !strings.Contains(needs, `<p role="alert">`+alert+`</p>`) || !regexp.MustCompile(`<input name="reason" value="[^"]*"[^>]* autofocus>`).MatchString(needs) {
+			t.Errorf("%s: status %d, reason refusal not on the reason field", lang, w.Code)
+		}
+	}
+}
+
 func TestAttentionScopedDecision(t *testing.T) {
 	for _, scoped := range []bool{false, true} {
 		t.Run(fmt.Sprint(scoped), func(t *testing.T) {

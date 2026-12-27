@@ -17,6 +17,15 @@ var bearer = regexp.MustCompile(`(?i)\bbearer\s+[a-z0-9._~+/=-]{8,}`)
 var known = regexp.MustCompile(`\b(?:cst_[a-f0-9]{64}|eyJ[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{16,})`)
 var runs = regexp.MustCompile(`[A-Za-z0-9_+/=-]{32,}`)
 
+// HasControl reports whether s contains a line break or another character
+// Reason refuses as control: Unicode control characters and the line and
+// paragraph separators.
+func HasControl(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+	})
+}
+
 // Reason trims surrounding whitespace, counts Unicode characters, and returns
 // rule-specific errors which never echo potential credentials.
 func Reason(raw string) (string, error) {
@@ -30,10 +39,8 @@ func Reason(raw string) (string, error) {
 	if n := utf8.RuneCountInString(s); n > MaxReasonRunes {
 		return "", fmt.Errorf("reason is %d characters; maximum is %d", n, MaxReasonRunes)
 	}
-	for _, r := range s {
-		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
-			return "", fmt.Errorf("reason contains a control character")
-		}
+	if HasControl(s) {
+		return "", fmt.Errorf("reason contains a control character")
 	}
 	pattern := ""
 	switch {

@@ -63,6 +63,9 @@ func (r FindingRequest) validate(now time.Time) (AuditAction, error) {
 		}
 		seen[id] = true
 	}
+	if boundedtext.HasControl(r.Reason) {
+		return "", operatorError(OperatorCodeReasonRequired, "Enter the reason on one line without control characters.")
+	}
 	if reason, err := boundedtext.Reason(r.Reason); err != nil || reason != r.Reason || utf8.RuneCountInString(reason) > 200 {
 		return "", operatorError(OperatorCodeReasonRequired, "Enter a reason of 1 to 200 characters without credentials or surrounding spaces.")
 	}
@@ -98,7 +101,15 @@ func (r FindingRequest) CheckFindingDeadline(now time.Time) error {
 	return nil
 }
 
+// findingBothDeadlines refuses a request that names a duration and an end time.
+func findingBothDeadlines() *OperatorRequestError {
+	return operatorError("FINDING_DURATION_INVALID", "Choose a duration or an end time, not both.")
+}
+
 func (r FindingRequest) CheckFindingDuration() error {
+	if r.Until != nil && r.ForSeconds != nil {
+		return findingBothDeadlines()
+	}
 	if r.Until != nil || r.Reopen || r.ForSeconds == nil || *r.ForSeconds < 3600 || *r.ForSeconds > int64(r.maxDays())*86400 {
 		return operatorError("FINDING_DURATION_INVALID", fmt.Sprintf("Choose a duration from 1 hour to %d days.", r.maxDays()))
 	}
@@ -222,6 +233,9 @@ func (s *Store) ApplyFindings(r FindingRequest, key string, audit AuditEntry) (F
 		return empty, operatorError("FINDING_ACTOR_REQUIRED", "Sign in to apply a decision.")
 	}
 	if r.ForSeconds != nil {
+		if r.Until != nil {
+			return empty, findingBothDeadlines()
+		}
 		return empty, operatorError("FINDING_DURATION_INVALID", "Apply with the deadline from the preview.")
 	}
 	r.normalizeDeadline()

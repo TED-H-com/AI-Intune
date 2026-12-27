@@ -1301,6 +1301,8 @@ Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 
 
 `item_ids` 中每個正整數只能出現一次。零或負數會收到 HTTP 400 `FINDING_ITEMS_INVALID` 和 `Select items by their positive item IDs.`，重複的識別碼則會收到 `Select each open item once.`。
 
+`for_seconds` 和 `until` 只能擇一。預覽或套用同時帶兩者時，會收到 HTTP 400 `FINDING_DURATION_INVALID` 和 `Choose a duration or an end time, not both.`；時長超出範圍時訊息為 `Choose a duration from 1 hour to 7 days.`（延後處理為 30 天）；套用時帶 `for_seconds` 則為 `Apply with the deadline from the preview.`。理由含換行或其他控制字元時，會收到 HTTP 400 `REASON_REQUIRED` 和 `Enter the reason on one line without control characters.`；其他不合格的理由則收到 `Enter a reason of 1 to 200 characters without credentials or surrounding spaces.`。
+
 預覽遭拒時，回應會列出無法套用決定的項目識別碼。
 
 - HTTP 400 `FINDING_NOT_OPEN` 表示問題已清除、裝置已退役或項目已無法取得。例如 `Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.`

@@ -431,6 +431,46 @@ func TestFindingsAPIReasonWhitespace(t *testing.T) {
 	}
 }
 
+// TestFindingsAPIDeadlineAndReasonRefusals names the one correction each
+// refused decision needs, on preview and on apply.
+func TestFindingsAPIDeadlineAndReasonRefusals(t *testing.T) {
+	f := findingsHub(t)
+	until := f.store.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+	const (
+		both      = "Choose a duration or an end time, not both."
+		oneLine   = "Enter the reason on one line without control characters."
+		reasonLen = "Enter a reason of 1 to 200 characters without credentials or surrounding spaces."
+	)
+	decision := func(fields string) string {
+		return `{"item_ids":[1],"decision":"acknowledged",` + fields + `}`
+	}
+	for i, tc := range []struct{ route, body, code, message string }{
+		{"decision-preview", decision(`"for_seconds":3600,"until":"` + until + `","reason":"review"`), "FINDING_DURATION_INVALID", both},
+		{"decisions", decision(`"for_seconds":3600,"until":"` + until + `","reason":"review","preview_digest":"sha256:review"`), "FINDING_DURATION_INVALID", both},
+		{"decision-preview", decision(`"for_seconds":3599,"reason":"review"`), "FINDING_DURATION_INVALID", "Choose a duration from 1 hour to 7 days."},
+		{"decisions", decision(`"for_seconds":3600,"reason":"review","preview_digest":"sha256:review"`), "FINDING_DURATION_INVALID", "Apply with the deadline from the preview."},
+		{"decision-preview", decision(`"for_seconds":3600,"reason":"first line\nsecond line"`), store.OperatorCodeReasonRequired, oneLine},
+		{"decision-preview", decision(`"for_seconds":3600,"reason":"review\n"`), store.OperatorCodeReasonRequired, oneLine},
+		{"decision-preview", decision(`"for_seconds":3600,"reason":"first\u2028second"`), store.OperatorCodeReasonRequired, oneLine},
+		{"decision-preview", decision(`"until":"` + until + `","reason":"tab\there"`), store.OperatorCodeReasonRequired, oneLine},
+		{"decisions", decision(`"until":"` + until + `","reason":"bell\u0007","preview_digest":"sha256:review"`), store.OperatorCodeReasonRequired, oneLine},
+		{"reopen-preview", `{"item_ids":[1],"reason":"first line\r\nsecond line"}`, store.OperatorCodeReasonRequired, oneLine},
+		{"decision-preview", decision(`"for_seconds":3600,"reason":" review "`), store.OperatorCodeReasonRequired, reasonLen},
+		{"decision-preview", decision(`"for_seconds":3600,"reason":"` + strings.Repeat("r", 201) + `"`), store.OperatorCodeReasonRequired, reasonLen},
+		{"decisions", decision(`"until":"` + until + `","reason":"","preview_digest":"sha256:review"`), store.OperatorCodeReasonRequired, reasonLen},
+	} {
+		rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+tc.route, fmt.Sprintf("refusal-%d", i), tc.body)
+		var refusal model.APIError
+		if rec.Code != 400 || json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Code != tc.code || refusal.Message != tc.message {
+			t.Errorf("%s %s: status %d, %s %q; want %s %q", tc.route, tc.body, rec.Code, refusal.Code, refusal.Message, tc.code, tc.message)
+		}
+	}
+	var decisions, audits int
+	if err := f.store.DB().QueryRow(`SELECT (SELECT count(*) FROM finding_decisions),(SELECT count(*) FROM audit_log WHERE action LIKE 'finding-%')`).Scan(&decisions, &audits); err != nil || decisions != 0 || audits != 0 {
+		t.Fatalf("refusals wrote %d decisions and %d audit rows (%v)", decisions, audits, err)
+	}
+}
+
 func TestFindingsMachineFilter(t *testing.T) {
 	f := findingsHub(t)
 	const path = "/v1/operator/findings?machine="
