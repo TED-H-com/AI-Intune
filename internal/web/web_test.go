@@ -2069,6 +2069,14 @@ func TestMachinePageAdmitsEveryOversizeEvidenceList(t *testing.T) {
 			Status: "ok", Summary: fmt.Sprintf("summary-%03d", i),
 		})
 	}
+	// One batch carries at most model.MaxCredentialsPerBatch credentials, so
+	// the device accumulates its 101 sign-ins over two batches.
+	all := b.Credentials
+	b.Credentials = all[:model.MaxCredentialsPerBatch]
+	if err := st.RecordObservation(id, b, now.Add(-31*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	b.Credentials = all[model.MaxCredentialsPerBatch:]
 	if err := st.RecordObservation(id, b, now.Add(-30*time.Second)); err != nil {
 		t.Fatal(err)
 	}

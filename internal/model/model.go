@@ -1196,10 +1196,12 @@ type Credential struct {
 var ErrInvalidCredential = errors.New("invalid credential evidence")
 
 // Every fleet read walks stored credential evidence, so its size per batch
-// is bounded. Agents report a few credentials of a few hundred bytes each.
+// is bounded. Agents report a few credentials of a few hundred bytes each;
+// the longest an agent writes carries one file path error in both the note
+// and the last error, well under the 16 KiB a single evidence field shows.
 const (
 	MaxCredentialsPerBatch = 64
-	MaxCredentialBytes     = 2048
+	MaxCredentialBytes     = 16 << 10
 )
 
 // ValidCredentials reports whether a batch's credentials fit those bounds.
