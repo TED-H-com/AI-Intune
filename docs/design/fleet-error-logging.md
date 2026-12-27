@@ -31,7 +31,8 @@ In the last 10 days ~85 AI-Intune commits (11 fixes) and ~100 bat-agent-connecto
 - macOS: `~/Library/Logs/clawctl/errors.jsonl` (Agent).
 - Linux and macOS: `~/.bat/logs/errors.jsonl` (BAT).
 - Windows: `%ProgramData%\AI-Intune\logs\errors.jsonl`, `%LOCALAPPDATA%\BAT\logs\errors.jsonl`.
-- Rotation: 10 MB x 5 files; identical fingerprints within 60 s collapse into one record with `count`.
+- The Agent rotates the log at 10 MiB and keeps five files.
+- The Agent writes the first record for each fingerprint immediately. At the end of each 60-second window it writes any repeats as one record with the first repeat’s `ts` and their summed `count`, then starts a new window. An empty window ends the cycle. Closing the writer flushes pending repeats.
 - Local copy is authoritative; upload never deletes it.
 
 ## Redaction (before writing to disk, again on Hub ingest)

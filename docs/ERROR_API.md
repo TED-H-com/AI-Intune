@@ -8,6 +8,10 @@ Set `ERROR_READ_TOKEN_FILE` to a file containing a dedicated opaque bearer token
 
 ## Upload
 
+The Agent writes the first error for each fingerprint to its local log immediately. At the end of the next 60 seconds, it writes any repeats as one record with the first repeat’s `ts` and the sum of their `count` values. Each time it writes a repeat record, another 60-second window begins. After a window with no repeats, the next error is written immediately. Closing the log writes any pending repeats.
+
+For example, three occurrences of the same error within a minute produce two records with counts of 1 and 2. With distinct timestamps, the Hub counts two records and three occurrences.
+
 Send `POST /api/v1/machines/{id}/errors` with the machine bearer credential. The target and record machine IDs must match the authenticated machine. The Hub fills in omitted record machine IDs. Send a JSON array of up to 200 records and at most 256 KiB.
 
 Each record needs an RFC3339 timestamp in `ts`, a nonempty `component` and `code`, a nonblank `fingerprint` of at most 128 bytes, a `level` of `warn` or `error`, and a `count` from 1 to 1,000,000. A missing or whitespace-only fingerprint is treated as absent. Surrounding spaces in a nonblank fingerprint count toward the byte limit.

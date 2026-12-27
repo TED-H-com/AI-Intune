@@ -115,8 +115,8 @@ func recordFailure(code, msg string, context map[string]any) {
 }
 
 // reportHubCallFailure reports a Hub call the Hub answered with an error. A
-// call the Hub did not answer is already in the one record hubLink keeps for
-// all of them, so it adds nothing here.
+// call the Hub did not answer is already counted by hubLink under the
+// shared unreachable fingerprint.
 func reportHubCallFailure(err error, format string, args ...any) {
 	if hubLink.Load() != nil && hubDidNotAnswer(err) != "" {
 		return

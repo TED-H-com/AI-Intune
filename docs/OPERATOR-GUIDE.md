@@ -501,7 +501,9 @@ The Agent keeps its Hub URL and machine credential in `agent.json`. The path is 
 
 The Agent writes redacted JSON Lines diagnostics to `~/.local/share/clawctl/logs/errors.jsonl` on Linux, `~/Library/Logs/clawctl/errors.jsonl` on macOS, or `%ProgramData%\AI-Intune\logs\errors.jsonl` on Windows. Set `error_log` in `agent.json` to use another path. `AI_INTUNE_ERROR_LOG` takes precedence. The Agent creates the directory when needed. If it cannot resolve the home directory or open the file, the Agent keeps running without uploading its own errors. The startup log and recent lines in collect-diagnostics show the error and which setting to change. Set that path to a writable file and restart the Agent.
 
-The log rotates at 10 MiB and keeps five files in total: the active file and `.1` through `.4`. Identical fingerprints are counted in fixed 60-second windows and written when the window ends or the writer closes. Records include the machine ID, Agent version, severity, and a stable dotted error code. On restart, an unterminated final line is separated from new records.
+The log rotates at 10 MiB and keeps five files in total: the active file and `.1` through `.4`. Records include the machine ID, Agent version, severity, and a stable dotted error code. On restart, an unterminated final line is separated from new records.
+
+The Agent writes the first error for each fingerprint immediately, so it survives a restart. At the end of the next 60 seconds, it writes any repeats as one record with the time of the first repeat. Each repeat record starts another 60-second window. After a window with no repeats, the next error is written immediately. Closing the log writes pending repeats. A restart before the window ends can lose pending repeats.
 
 The part of the Agent that meets a failure records it under one of five codes:
 

@@ -316,6 +316,19 @@ var (
 	errHubEOF = &url.Error{Op: "Post", URL: "https://hub.example/v1/checkins", Err: io.ErrUnexpectedEOF}
 )
 
+func checkUnansweredRecords(t *testing.T, stored []errlog.Record, calls int) {
+	t.Helper()
+	if len(stored) != 2 || stored[0].Count != 1 || stored[1].Count != calls-1 ||
+		stored[0].Fingerprint != stored[1].Fingerprint {
+		t.Fatalf("want the first unanswered call and %d repeats, got %+v", calls-1, stored)
+	}
+	for _, r := range stored {
+		if r.Code != "agent.hub.unreachable" || r.Level != "warn" || r.Msg != "the Hub did not answer" {
+			t.Fatalf("record = %+v", r)
+		}
+	}
+}
+
 // An hour without the Hub, as the check-in loop and the job loop meet it:
 // every call fails, each a different way. It is one condition. The log says
 // when it began, once an hour that it goes on, and when it ended; the error
@@ -362,13 +375,10 @@ func TestAHubThatDoesNotAnswerIsOneConditionForEveryCall(t *testing.T) {
 	}
 
 	stored := records()
-	if len(stored) != 1 {
-		t.Fatalf("the error log holds %d records, want one: %+v", len(stored), stored)
-	}
-	r := stored[0]
-	if r.Code != "agent.hub.unreachable" || r.Level != "warn" || r.Msg != "the Hub did not answer" || r.Count != 124 ||
-		r.Context["call"] != "POST /v1/checkins" || r.Context["reason"] != "timeout" {
-		t.Fatalf("record = %+v", r)
+	checkUnansweredRecords(t, stored, 124)
+	if stored[0].Context["call"] != "POST /v1/checkins" || stored[0].Context["reason"] != "timeout" ||
+		stored[1].Context["call"] != "GET /v1/jobs/next" || stored[1].Context["reason"] != "connection" {
+		t.Fatalf("records = %+v", stored)
 	}
 }
 
@@ -499,10 +509,7 @@ func TestRetryProgressStopsOnceTheHubIsKnownNotToAnswer(t *testing.T) {
 	if !strings.HasPrefix(got[3], "the Hub did not answer (POST /v1/checkins: ") {
 		t.Errorf("log line 4 = %s", got[3])
 	}
-	stored := records()
-	if len(stored) != 1 || stored[0].Code != "agent.hub.unreachable" || stored[0].Count != 5 {
-		t.Fatalf("records = %+v", stored)
-	}
+	checkUnansweredRecords(t, records(), 5)
 }
 
 // Each case runs the Agent's own code up to one failure and reads the record
@@ -645,8 +652,8 @@ func TestEachFailureIsRecordedUnderTheCodeOfWhatFailed(t *testing.T) {
 	}
 }
 
-// The job loop meeting a Hub that does not answer: the condition is recorded
-// once, and the poll adds neither a line nor a record of its own.
+// When the Hub does not answer, the job loop counts each unanswered call
+// under the same fingerprint. The poll adds no separate failure.
 func TestAJobPollTheHubDoesNotAnswerIsNotAFailureOfItsOwn(t *testing.T) {
 	logged, records := captureFailures(t)
 	useHubLink(t, time.Now)
@@ -683,8 +690,10 @@ func TestAJobPollTheHubDoesNotAnswerIsNotAFailureOfItsOwn(t *testing.T) {
 		t.Fatalf("log:\n%s", text)
 	}
 	stored := records()
-	if len(stored) != 1 || stored[0].Code != "agent.hub.unreachable" || stored[0].Count != 3 ||
-		stored[0].Context["call"] != "GET /v1/jobs/next" || stored[0].Context["reason"] != "connection" {
-		t.Fatalf("records = %+v", stored)
+	checkUnansweredRecords(t, stored, 3)
+	for _, r := range stored {
+		if r.Context["call"] != "GET /v1/jobs/next" || r.Context["reason"] != "connection" {
+			t.Fatalf("record = %+v", r)
+		}
 	}
 }

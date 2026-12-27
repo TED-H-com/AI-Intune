@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// Writer serializes redacted records and retains five files including the active
-// file. Records are buffered for a fixed 60-second window per fingerprint.
-// Write and Close return I/O errors; background flush errors are returned by Close.
+// Writer writes the first redacted record for each fingerprint immediately.
+// It combines repeats into one record per 60-second window until a window
+// passes without repeats, and writes any pending repeats on Close.
 type Writer struct {
 	mu      sync.Mutex
 	path    string
@@ -54,6 +54,11 @@ func NewWriter(path string) (*Writer, error) {
 // context and metadata, before retaining it. Fingerprints are always recomputed.
 func (w *Writer) Write(r Record) error {
 	r, _, err := r.redactedCopy(false)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return os.ErrClosed
+	}
 	if err != nil {
 		return err
 	}
@@ -64,38 +69,37 @@ func (w *Writer) Write(r Record) error {
 	if r.Count < 1 {
 		r.Count = 1
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return os.ErrClosed
-	}
 	key := r.Fingerprint
-	if old, ok := w.pending[key]; ok {
-		old.Count += r.Count
-		w.pending[key] = old
+	if w.timers[key] != nil {
+		if old, ok := w.pending[key]; ok {
+			old.Count += r.Count
+			r = old
+		}
+		w.pending[key] = r
 		return nil
 	}
-	w.pending[key] = r
+	if err := w.writeRecord(r); err != nil {
+		return err
+	}
 	w.timers[key] = time.AfterFunc(w.window, func() {
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		if !w.closed {
-			w.err = errors.Join(w.err, w.flush(key))
+		if w.closed {
+			return
 		}
+		repeats, ok := w.pending[key]
+		if !ok {
+			delete(w.timers, key)
+			return
+		}
+		delete(w.pending, key)
+		w.err = errors.Join(w.err, w.writeRecord(repeats))
+		w.timers[key].Reset(w.window)
 	})
 	return nil
 }
 
-func (w *Writer) flush(key string) error {
-	r, ok := w.pending[key]
-	if !ok {
-		return nil
-	}
-	delete(w.pending, key)
-	if timer := w.timers[key]; timer != nil {
-		timer.Stop()
-	}
-	delete(w.timers, key)
+func (w *Writer) writeRecord(r Record) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -152,9 +156,11 @@ func (w *Writer) Close() error {
 	for _, timer := range w.timers {
 		timer.Stop()
 	}
-	for key := range w.pending {
-		w.err = errors.Join(w.err, w.flush(key))
+	clear(w.timers)
+	for _, r := range w.pending {
+		w.err = errors.Join(w.err, w.writeRecord(r))
 	}
+	clear(w.pending)
 	if w.file != nil {
 		w.err = errors.Join(w.err, w.file.Close())
 	}
