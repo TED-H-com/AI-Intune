@@ -677,6 +677,8 @@ This blocks this case: a CLI release replaces JSON with SQLite, and the Adapter 
 
 The first version does only level 1 + level 4. The two middle levels wait until they are really needed.
 
+A sign-in started from the console waits until the device picks it up. Without a live agent connection, that happens at the device's next check-in, and Sign-ins says **Queued: waiting for <device>'s next check-in, due by <time>.** The time is the last check-in received plus the check-in interval, the same time the device page shows. A device that never checked in reads **Queued: waiting for <device>'s next check-in.**
+
 ### 6.5 Recipes for offline credential expiry (measured)
 
 | CLI | File | Field | Lifetime |

@@ -12,6 +12,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -21,6 +22,9 @@ type signinSessionView struct {
 	Update      model.SigninUpdate
 	Active      bool
 	MonitorOnly bool
+	// Status replaces the state label and reason when the page has a fuller
+	// sentence for this attempt.
+	Status *localizedText
 }
 type signinsPage struct {
 	Channels            []string
@@ -114,8 +118,9 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
 		return
 	}
+	now := time.Now()
 	for _, v := range sessions {
-		if v.CreatedAt.Before(time.Now().Add(-15 * time.Minute)) {
+		if v.CreatedAt.Before(now.Add(-15 * time.Minute)) {
 			continue
 		}
 		monitorOnly := s.store.MachineExecutionAllowed(v.MachineID) != nil
@@ -126,9 +131,28 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		if view.Manage && !monitorOnly {
 			u = s.store.SigninDisplay(v.ID)
 		}
-		view.Sessions = append(view.Sessions, signinSessionView{v, s.store.DisplayName(v.MachineID), u, active, monitorOnly})
+		name := s.store.DisplayName(v.MachineID)
+		session := signinSessionView{SigninSession: v, DisplayName: name, Update: u, Active: active, MonitorOnly: monitorOnly}
+		if v.State == "pending" {
+			session.Status = s.signinQueued(v.MachineID, name, now)
+		}
+		view.Sessions = append(view.Sessions, session)
 	}
 	s.render(w, r, "signins.html", page{Title: "Sign-ins", TitleText: localized("signins.title"), Nav: "signins", Signins: view})
+}
+
+// signinQueued says whose check-in a queued sign-in waits for and when that
+// check-in is due, by the schedule the device page shows.
+func (s *Server) signinQueued(machine, name string, now time.Time) *localizedText {
+	facts := state.Facts{CheckinInterval: state.CheckinInterval}
+	if at, ok, err := s.store.LastCheckinReceived(machine, now); err == nil && ok {
+		facts.EverCheckedIn, facts.LastCheckinReceived = true, at
+	}
+	text := localized("signins.queued", name)
+	if schedule := scheduleOf(facts, now); schedule.Known {
+		text = localized("signins.queued.due", name, schedule.DueAt.Local().Format("15:04:05"))
+	}
+	return &text
 }
 
 // signinNotificationRefusalTexts names the refusals only the notification

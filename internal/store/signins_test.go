@@ -222,3 +222,26 @@ func TestSigninNotificationDedupe(t *testing.T) {
 func testSigninChannel() channels.Config {
 	return channels.Config{ID: "example", Kind: "webhook", URLRef: "env://EXAMPLE_WEBHOOK", SecretRef: "env://EXAMPLE_SECRET"}
 }
+
+// A queued sign-in reads the latest check-in the Hub has received by now,
+// the same one Facts reads.
+func TestLastCheckinReceivedIsTheLatestByNow(t *testing.T) {
+	s, m := signinFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, ok, err := s.LastCheckinReceived(m, now); err != nil || ok {
+		t.Fatalf("never checked in: ok=%v err=%v", ok, err)
+	}
+	for _, at := range []time.Time{now.Add(-3 * time.Minute), now.Add(-40 * time.Second), now.Add(-2 * time.Minute), now.Add(time.Minute)} {
+		if err := s.RecordCheckin(m, healthyCheckin(at), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at, ok, err := s.LastCheckinReceived(m, now)
+	if err != nil || !ok || !at.Equal(now.Add(-40*time.Second)) {
+		t.Fatalf("last check-in = %v ok=%v err=%v", at, ok, err)
+	}
+	facts, err := s.Facts(m, now)
+	if err != nil || !facts.LastCheckinReceived.Equal(at) {
+		t.Fatalf("Facts read %v, sign-ins read %v (%v)", facts.LastCheckinReceived, at, err)
+	}
+}

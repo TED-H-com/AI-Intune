@@ -102,6 +102,23 @@ func (s *Store) SigninSessions() ([]SigninSession, error) {
 	}
 	return out, rows.Err()
 }
+
+// LastCheckinReceived is when the Hub last received a check-in from machine,
+// by the same reading Facts makes; ok is false when it never checked in.
+func (s *Store) LastCheckinReceived(machine string, now time.Time) (at time.Time, ok bool, err error) {
+	var received string
+	err = s.rdb.QueryRow(`SELECT received_at FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
+ ORDER BY received_at DESC, rowid DESC LIMIT 1`, machine, fmtTime(now.UTC())).Scan(&received)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	at = parseTime(received)
+	return at, !at.IsZero(), nil
+}
+
 func (s *Store) StartSignin(ctx context.Context, machine, cli string, slot int, a AuditEntry) (SigninSession, error) {
 	v := SigninSession{ID: uuid.NewString(), MachineID: machine, CLI: cli, Slot: slot, State: "pending", CreatedAt: s.now()}
 	v.ExpiresAt = v.CreatedAt.Add(15 * time.Minute)

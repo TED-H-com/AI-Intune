@@ -342,6 +342,8 @@ var messages = map[string]message{
 	"signins.version_unread":          {"Version not read", "讀不到版本"},
 	"signins.version_unread_note":     {"The Agent found this CLI but could not read its version, so the Hub does not start a sign-in for it. Update or reinstall the CLI on this machine; the next check-in clears this.", "Agent 找到這個 CLI，但讀不到它的版本，所以 Hub 不會替它啟動登入。在這台機器上更新或重新安裝這個 CLI，下一次回報後就會解除。"},
 	"signins.state.pending":           {"Queued", "已排入"},
+	"signins.queued":                  {"Queued: waiting for %s's next check-in.", "已排入：等待 %s 下次報到。"},
+	"signins.queued.due":              {"Queued: waiting for %s's next check-in, due by %s.", "已排入：等待 %s 下次報到（預計 %s 前）。"},
 	"signins.state.started":           {"Signing in", "登入中"},
 	"signins.state.waiting_for_code":  {"Waiting for your code", "等待你的代碼"},
 	"signins.state.submitted":         {"Code sent", "代碼已送出"},

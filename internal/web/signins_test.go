@@ -5,7 +5,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -348,6 +350,50 @@ func TestSigninsExpiredWithoutCLI(t *testing.T) {
 			if strings.Contains(body, bad) {
 				t.Errorf("%s unexpected %q", tc.lang, bad)
 			}
+		}
+	}
+}
+
+// A queued sign-in names the device it waits for and when that device's next
+// check-in is due: the last check-in received plus the check-in interval.
+func TestSigninQueuedSaysWhoseCheckInItWaitsFor(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	seen := enroll(t, st, "Example-deb", now.Add(-time.Hour))
+	received := now.Add(-30 * time.Second)
+	if err := st.RecordCheckin(seen, checkin(received), received); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertMachine(store.Machine{MachineID: "queued-new", DisplayName: "Example-ubu", OS: "linux", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for _, machine := range []string{seen, "queued-new"} {
+		if _, err := st.StartSignin(context.Background(), machine, "agy", 1, store.AuditEntry{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	due := received.Add(state.CheckinInterval).Local().Format("15:04:05")
+	for _, tc := range []struct {
+		language string
+		want     []string
+	}{
+		{"", []string{
+			"<p>Queued: waiting for Example-deb's next check-in, due by " + due + ".</p>",
+			"<p>Queued: waiting for Example-ubu's next check-in.</p>",
+		}},
+		{"zh-TW", []string{
+			"<p>已排入：等待 Example-deb 下次報到（預計 " + due + " 前）。</p>",
+			"<p>已排入：等待 Example-ubu 下次報到。</p>",
+		}},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/signins", tc.language))
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Errorf("%q: missing %s", tc.language, want)
+			}
+		}
+		if strings.Contains(body, "<strong>Queued</strong>") || strings.Contains(body, "<strong>已排入</strong>") {
+			t.Errorf("%q: bare queued label", tc.language)
 		}
 	}
 }

@@ -210,6 +210,12 @@ The page refreshes while work is active, pausing while you enter a code; cancel
 from the same panel. Without JavaScript, refresh to check progress. Sessions
 expire after 15 minutes, with at most four concurrent logins per Linux host.
 
+A sign-in for a device without a live agent connection starts at that device's
+next check-in. Until then its panel reads **Queued: waiting for <device>'s next
+check-in, due by <time>.** The due time is the last check-in received plus the
+check-in interval, as on the device page; a device that never checked in reads
+**Queued: waiting for <device>'s next check-in.**
+
 Codex uses device authorization; agy selects Google OAuth and accepts a pasted
 code; Claude runs `claude setup-token`; GitHub uses its web device flow followed
 by `gh auth setup-git`. Grok accepts paste-back when offered; a localhost-only
