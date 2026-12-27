@@ -428,6 +428,8 @@ func TestSoftwareCLIPrintsDeviceTextWithoutTerminalControls(t *testing.T) {
 			// Trailing whitespace still parses as a version, so it becomes the
 			// fleet's newest and reaches the tool line and its next step.
 			{Name: "claude", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "2.1.195\r\v"},
+			// A tool on one version names it in its own line.
+			{Name: "codex", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.165.0\r"},
 			{Name: "openclaw", Present: true, OnPath: true, PresentEvidence: "path",
 				VersionPackageJSON: "2026.6.10\x1b]0;retitled\x07",
 				Path:               softwareCLIMeasuredFile, RealPath: softwareCLIMeasuredFile,
@@ -456,7 +458,7 @@ func TestSoftwareCLIPrintsDeviceTextWithoutTerminalControls(t *testing.T) {
 			t.Fatalf("terminal control %U at byte %d in:\n%q", r, i, text)
 		}
 	}
-	for _, want := range []string{"2.1.195", "2026.6.10 ]0;retitled", "upgrade the devices that are behind to 2.1.195",
+	for _, want := range []string{"2.1.195", "2026.6.10 ]0;retitled", "upgrade the devices that are behind to 2.1.195", "all on 0.165.0",
 		softwareCLIMeasuredFile, softwareCLIRunningFile} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("report lost %q:\n%s", want, text)
