@@ -214,9 +214,10 @@
     </tbody>
   </table>
   </div>
+  <p>{{$.Locale.T "machine.oom.next"}}</p>
   <p class="small dim">{{$.Locale.T "machine.oom.memcg_note"}}</p>
   {{else}}
-  <p>{{$.Locale.T "machine.oom.none"}}<a href="/updates">{{$.Locale.T "machine.oom.version_link"}}</a>{{$.Locale.T "machine.oom.access"}}</p>
+  <p>{{$.Locale.T "machine.oom.none"}}</p>
   {{end}}
 </div>
 
@@ -427,7 +428,7 @@
   {{if $e.Occupancy.Truncated}}<p class="small dim">{{$.Locale.T "machine.occupancy.truncated" $e.Disclosure.Limit}}</p>{{end}}
   {{if $e.Occupancy.Invalid}}<p class="small dim">{{$.Locale.T "machine.occupancy.invalid_more" $e.Occupancy.Invalid}}</p>{{end}}
   {{else}}
-    <p class="empty">{{if and $e.Occupancy.Observed (not $e.Occupancy.DBObserved)}}{{$.Locale.T "machine.occupancy.none_no_db"}}{{else}}{{$.Locale.T "machine.occupancy.none"}}{{end}}</p>
+    <p class="empty">{{$.Locale.T "machine.occupancy.none"}}</p>
   {{end}}
 </div>
 

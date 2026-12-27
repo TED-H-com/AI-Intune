@@ -100,7 +100,7 @@ func writeFleetDeadSignals(out io.Writer, section operator.FleetDeadSignalSectio
 		_, err := fmt.Fprintln(out, fleetHealthUnreadable+".")
 		return err
 	case len(section.Items) == 0:
-		_, err := fmt.Fprintln(out, "none found. This check lists problems only, so this does not mean the evidence is healthy.")
+		_, err := fmt.Fprintln(out, "none found.")
 		return err
 	}
 	if _, err := fmt.Fprintf(out, "%d found.\n", len(section.Items)); err != nil {
@@ -129,7 +129,7 @@ func writeFleetDoubleAgents(out io.Writer, section operator.FleetDoubleAgentSect
 		_, err := fmt.Fprintln(out, fleetHealthUnreadable+".")
 		return err
 	case len(section.Items) == 0:
-		_, err := fmt.Fprintln(out, "none found. This check lists problems only, so this does not mean each machine runs one Agent.")
+		_, err := fmt.Fprintln(out, "none found.")
 		return err
 	}
 	if _, err := fmt.Fprintf(out, "%d found.\n", len(section.Items)); err != nil {
