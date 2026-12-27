@@ -275,6 +275,18 @@ func (devices findingDevices) add(name, id string) {
 	devices[name][id] = true
 }
 
+func shortDeviceLabel(name, id string) string {
+	return fmt.Sprintf("%s · %.8s", name, findingText(id))
+}
+
+func (devices findingDevices) shortLabel(name, id string) string {
+	name = findingText(name)
+	if len(devices[name]) >= 2 {
+		return shortDeviceLabel(name, id)
+	}
+	return name
+}
+
 func (devices findingDevices) label(name, id string) string {
 	name = findingText(name)
 	if len(devices[name]) >= 2 {
@@ -381,7 +393,7 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 	}
 	for _, item := range page.Items {
 		// Keep continuation lines inside the last cell for alignment across the page.
-		fmt.Fprintf(w, "%d\t%s · %.8s\t", item.ItemID, findingText(item.DisplayName), findingText(item.MachineID))
+		fmt.Fprintf(w, "%d\t%s\t", item.ItemID, shortDeviceLabel(findingText(item.DisplayName), item.MachineID))
 		finding := findingText(web.FindingNameEnglish(item.FindingItem))
 		if resolved {
 			absent, left := "-", "-"

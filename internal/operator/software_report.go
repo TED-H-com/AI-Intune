@@ -632,6 +632,18 @@ func softwareToolNextStep(tool SoftwareTool) string {
 	return ""
 }
 
+// ToolsWithoutVersion counts tools with no measured version, including
+// installed tools whose version could not be read.
+func (report SoftwareReport) ToolsWithoutVersion() int {
+	count := 0
+	for _, tool := range report.Tools {
+		if tool.Spread == 0 {
+			count++
+		}
+	}
+	return count
+}
+
 // SoftwareReportHeadline 是整份清查那一行字。
 func SoftwareReportHeadline(report SoftwareReport) string {
 	if report.Machines == 0 {
@@ -642,10 +654,19 @@ func SoftwareReportHeadline(report SoftwareReport) string {
 	}
 	headline := fmt.Sprintf("%s counted, %s reporting; %s", reportCount(report.Machines, "device"),
 		reportCount(report.Reporting, "device"), reportCount(len(report.Tools), "tool"))
-	if report.Drifted == 0 {
-		headline += ", each on one version across the fleet"
-	} else {
+	missing := report.ToolsWithoutVersion()
+	switch {
+	case missing == len(report.Tools):
+		headline += ", none with a reported version"
+	case report.Drifted > 0:
 		headline += fmt.Sprintf(", %d of them on more than one version across the fleet", report.Drifted)
+	case missing > 0:
+		headline += fmt.Sprintf(", %d on one version across the fleet", len(report.Tools)-missing)
+	default:
+		headline += ", each on one version across the fleet"
+	}
+	if missing > 0 && missing < len(report.Tools) {
+		headline += fmt.Sprintf(", %d with no reported version", missing)
 	}
 	// ⚠⚠ 這一句跟在版號那一句後面，而且不能省。有格子的版號量的是沒在跑的那一份時，
 	// 上面那個「都一致」講的是一批沒有人在用的檔案——一張全綠的表少了這一句，會被讀成

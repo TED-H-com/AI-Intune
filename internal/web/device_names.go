@@ -27,13 +27,19 @@ func (names deviceNames) Device(name, id string) attentionDevice {
 
 func (p *page) collectDashboardNames() {
 	names := p.DeviceNames
-	for _, row := range p.MachineTable.Rows {
-		names.add(row.DisplayName, row.MachineID)
+	if p.MachineIndex {
+		for _, row := range p.MachineList.Result.Items {
+			names.add(row.DisplayName, row.MachineID)
+		}
+	} else {
+		for _, row := range p.MachineTable.Rows {
+			names.add(row.DisplayName, row.MachineID)
+		}
+		for _, row := range p.Tailnet.RetiredButOnline {
+			names.add(row.DisplayName, row.MachineID)
+		}
 	}
 	for _, row := range p.Overview.Findings {
-		names.add(row.DisplayName, row.MachineID)
-	}
-	for _, row := range p.Tailnet.RetiredButOnline {
 		names.add(row.DisplayName, row.MachineID)
 	}
 	for _, row := range p.DoubleAgents {
@@ -42,10 +48,12 @@ func (p *page) collectDashboardNames() {
 	for _, row := range p.DeadSignals {
 		names.add(row.DisplayName, row.MachineID)
 	}
-	if len(p.Tools.Rows) > 0 {
-		for _, cell := range p.Tools.Rows[0].Cells {
-			names.add(cell.DisplayName, cell.MachineID)
-		}
+	names.addSoftwareMatrix(p.Tools)
+}
+
+func (names deviceNames) addSoftwareMatrix(matrix softwareMatrix) {
+	for _, row := range matrix.Columns {
+		names.add(row.DisplayName, row.MachineID)
 	}
 }
 

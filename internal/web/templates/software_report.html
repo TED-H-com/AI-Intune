@@ -41,6 +41,7 @@
   </article>
 </section>
 
+<p>{{$t.Text (softwareReportHeadline $r)}}</p>
 <p class="small dim">{{$t.Text (softwareReportCaveat $r)}}</p>
 {{with softwareReportNextStep $r}}<p class="small">{{$t.Text .}}</p>{{end}}
 
@@ -54,7 +55,7 @@
 {{range $p.Misattributed}}{{$runtime := toolRuntime .Row.Runtime.State}}
 <tr>
   <td>{{.Tool}}</td>
-  <td><a href="/machines/{{.Row.MachineID}}">{{.Row.DisplayName}}</a></td>
+  <td><a href="/machines/{{.Row.MachineID}}">{{template "attention-device" ($.DeviceNames.Device .Row.DisplayName .Row.MachineID)}}</a></td>
   <td class="small mono">{{if .Row.Version}}{{.Row.Version}}{{else}}—{{end}}</td>
   <td class="small">{{$t.Text $runtime.Title}}<div class="sub">{{$t.Text $runtime.Meaning}}</div></td>
   <td class="small mono">{{if .Row.Runtime.MeasuredFile}}{{.Row.Runtime.MeasuredFile}}{{else}}—{{end}}</td>
@@ -88,9 +89,6 @@
 </tbody>
 </table>
 </div>
-{{else}}
-<h2 id="drifted" class="section-anchor" tabindex="-1">{{$t.T "reports.software.drifted.heading"}}</h2>
-<p class="empty">{{$t.T "reports.software.drifted.empty"}}</p>
 {{end}}
 
 {{if $p.Missing}}
@@ -117,7 +115,7 @@
 <div class="panel table-panel" role="region" aria-label="{{$t.T "reports.software.matrix.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-96">{{$t.T "reports.software.column.tool"}}</th>
-  {{range $p.Matrix.Labels}}<th>{{.}}</th>{{end}}
+  {{range $p.Matrix.Columns}}<th>{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</th>{{end}}
 </tr></thead>
 <tbody>
 {{range $p.Matrix.Rows}}
@@ -143,9 +141,6 @@
 </tbody>
 </table>
 </div>
-{{else}}
-<h2 id="matrix" class="section-anchor" tabindex="-1">{{$t.T "reports.software.matrix.heading"}}</h2>
-<p class="empty">{{$t.Text (softwareReportHeadline $r)}}</p>
 {{end}}
 
 <h2 id="states" class="section-anchor" tabindex="-1">{{$t.T "reports.states.heading"}}</h2>
@@ -192,7 +187,7 @@
 <tbody>
 {{range .Rows}}{{$state := softwareState .State}}
 <tr>
-  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
+  <td><a href="/machines/{{.MachineID}}">{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</a></td>
   <td class="small">{{$t.Text $state.Title}}{{with $state.NextStep}}<div class="sub">{{$t.Text .}}</div>{{end}}</td>
   <td class="small mono">{{if .Version}}{{.Version}}{{else}}—{{end}}{{if .FromDisk}}<div class="sub">{{$t.T "reports.from_disk"}}</div>{{end}}{{if .Shadowed}}<div class="sub">{{$t.T "reports.software.shadowed"}}</div>{{end}}</td>
   <td class="small">{{with .Runtime}}{{$runtime := toolRuntime .State}}{{if runtimeMisattributed .}}<span class="st amber">{{$t.Text $runtime.Title}}</span>{{else}}{{$t.Text $runtime.Title}}{{end}}

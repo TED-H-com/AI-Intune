@@ -199,6 +199,7 @@ Ordered by "real value to this product × how much else it blocks", not by page 
    has no upstream version source, so that limit ships with the report and is printed on the web console, in the terminal, and in JSON.
    The denominator shares the same registry projection as the enrollment report. Retired devices do not appear and do not decide "which version is newest";
    only a tool that only a retired device had drops out as a whole row. **agent-01 is still in the denominator**, and all six of its cells are "never reported".
+   The inventory headline counts tools without reported versions separately. Only tools with one measured version count as consistent.
    The "tool versions" table on the overview now reads the same operator projection, and `internal/web/toolmatrix.go` has been removed.
    ⚠⚠ From `schema_version=2`, every cell answers a second question: **does that version number describe the copy that is actually running?**
    Measured on 2026-09-12 with 5 active devices, 6 tools, and 24 cells with observations, 17 cells had something installed, and **not one cell** could say "the file I read the version

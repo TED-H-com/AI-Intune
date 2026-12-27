@@ -91,13 +91,20 @@ func writeSoftwareReport(out io.Writer, report operator.SoftwareReport) error {
 	if _, err := fmt.Fprintln(out, report.Caveat); err != nil {
 		return err
 	}
-	if err := writeSoftwareMisattributed(out, report); err != nil {
+	devices := make(findingDevices)
+	// Every tool lists the same roster, including devices that never reported.
+	if len(report.Tools) > 0 {
+		for _, row := range report.Tools[0].Rows {
+			devices.add(row.DisplayName, row.MachineID)
+		}
+	}
+	if err := writeSoftwareMisattributed(out, report, devices); err != nil {
 		return err
 	}
 	if err := writeSoftwareTools(out, report); err != nil {
 		return err
 	}
-	if err := writeSoftwareMatrix(out, report); err != nil {
+	if err := writeSoftwareMatrix(out, report, devices); err != nil {
 		return err
 	}
 	if report.NextStep == "" {
@@ -115,7 +122,7 @@ func writeSoftwareReport(out io.Writer, report operator.SoftwareReport) error {
 //
 // ⚠ 兩個檔案路徑都要印。一句「正在跑的是另一個檔案」沒有講出是哪兩個檔案的時候，
 // 讀的人沒有辦法知道該去收掉哪一份。
-func writeSoftwareMisattributed(out io.Writer, report operator.SoftwareReport) error {
+func writeSoftwareMisattributed(out io.Writer, report operator.SoftwareReport, devices findingDevices) error {
 	if report.Misattributed == 0 {
 		return nil
 	}
@@ -131,7 +138,7 @@ func writeSoftwareMisattributed(out io.Writer, report operator.SoftwareReport) e
 				continue
 			}
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-				tool.Name, row.DisplayName, softwareVersionOrDash(row.Version),
+				tool.Name, devices.shortLabel(row.DisplayName, row.MachineID), softwareVersionOrDash(row.Version),
 				row.Runtime.Title, softwareVersionOrDash(row.Runtime.MeasuredFile),
 				softwareVersionOrDash(row.Runtime.RunningFile), row.Runtime.NextStep)
 		}
@@ -167,7 +174,7 @@ func writeSoftwareTools(out io.Writer, report operator.SoftwareReport) error {
 //
 // ⚠ 每一格自己的下一步也要印：一格「沒回報過」跟一格「這台上沒有」在畫面上只差
 // 幾個字，而它們要人做的事完全不同——前者去看那台的 agent，後者去裝東西。
-func writeSoftwareMatrix(out io.Writer, report operator.SoftwareReport) error {
+func writeSoftwareMatrix(out io.Writer, report operator.SoftwareReport, devices findingDevices) error {
 	for _, tool := range report.Tools {
 		if _, err := fmt.Fprintf(out, "\n%s\n", tool.Headline); err != nil {
 			return err
@@ -176,7 +183,7 @@ func writeSoftwareMatrix(out io.Writer, report operator.SoftwareReport) error {
 		fmt.Fprintln(table, "machine\tstate\tversion\tversion source\treceived at\tnext step")
 		for _, row := range tool.Rows {
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n",
-				row.DisplayName, row.Title, softwareRowVersion(row), softwareRowRuntime(row),
+				devices.shortLabel(row.DisplayName, row.MachineID), row.Title, softwareRowVersion(row), softwareRowRuntime(row),
 				softwareMoment(row.ObservedAt), row.NextStep)
 		}
 		if err := table.Flush(); err != nil {

@@ -50,7 +50,7 @@ type softwareRuntimeCell struct {
 // ⚠ 欄位順序來自報告本身：每一個工具的 Rows 都是照同一份名冊、同一個順序展開的，
 // 所以第 i 格永遠是同一台機器。自己再排一次等於多一個會跟報告分岔的地方。
 type softwareMatrix struct {
-	Labels      []string
+	Columns     []operator.SoftwareRow
 	Rows        []softwareMatrixRow
 	Machines    int
 	HasVersions bool
@@ -79,10 +79,14 @@ func (s *Server) softwareReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	view := buildSoftwareReportView(report)
+	names := make(deviceNames)
+	names.addSoftwareMatrix(view.Matrix)
 	s.render(w, r, "software_report.html", page{
 		TitleText: localized("reports.software.heading"), Nav: "software-report",
 		Now:            time.Now().Local().Format("2006-01-02 15:04"),
-		SoftwareReport: buildSoftwareReportView(report),
+		SoftwareReport: view,
+		DeviceNames:    names,
 	})
 }
 
@@ -159,9 +163,7 @@ func buildSoftwareMatrix(report operator.SoftwareReport) softwareMatrix {
 	if len(report.Tools) == 0 {
 		return matrix
 	}
-	for _, row := range report.Tools[0].Rows {
-		matrix.Labels = append(matrix.Labels, row.DisplayName)
-	}
+	matrix.Columns = report.Tools[0].Rows
 	for _, tool := range report.Tools {
 		if tool.Spread > 0 {
 			matrix.HasVersions = true

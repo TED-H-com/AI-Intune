@@ -18,20 +18,27 @@ func deviceTestLabel(name, id string) string {
 	return name + ` · <span class="mono">` + id[:8] + `</span>`
 }
 
-func TestDashboardDeviceNames(t *testing.T) {
-	s, st := newServer(t)
+func devicesWithFindings(t *testing.T, st *store.Store) map[string]string {
+	t.Helper()
 	devices := make(map[string]string)
-	for _, name := range []string{"Twin", "Twin", "Solo"} {
+	for _, name := range []string{"Fir", "Fir", "Solo"} {
 		id := onlineMachine(t, st, name)
 		devices[id] = name
 		now := st.Now().UTC()
 		expired := now.Add(-time.Hour)
 		b := batch(now)
 		b.Credentials = []model.Credential{{Provider: "claude", Status: model.CredExpired, ExpiresAt: &expired, FileMTime: &expired}}
+		b.CLITools = append(b.CLITools, model.CLITool{Name: "gemini"})
 		if err := st.RecordObservation(id, b, now); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return devices
+}
+
+func TestDashboardDeviceNames(t *testing.T) {
+	s, st := newServer(t)
+	devices := devicesWithFindings(t, st)
 	for _, lang := range []string{"en", "zh-TW"} {
 		body := getInLanguage(t, s, "/", lang)
 		head, rest, _ := strings.Cut(body, `id="machines"`)
@@ -165,5 +172,35 @@ func TestDashboardNameSources(t *testing.T) {
 	}})
 	if got := shortIDs(rows[0].Text); len(got) != 2 || got[0] != "aaaaaaaa" || got[1] != "bbbbbbbb" {
 		t.Errorf("deployment line short IDs = %q", got)
+	}
+}
+
+func TestMachineListAndSoftwareDeviceNames(t *testing.T) {
+	s, st := newServer(t)
+	devices := devicesWithFindings(t, st)
+	for _, lang := range []string{"en", "zh-Hant"} {
+		machines := getInLanguage(t, s, "/machines", lang)
+		_, findings, _ := strings.Cut(machines, `id="findings"`)
+		findings, _, _ = strings.Cut(findings, "</ul>")
+		report := getInLanguage(t, s, "/reports/software", lang)
+		for id, name := range devices {
+			label := deviceTestLabel(name, id)
+			link := `<a href="/machines/` + id + `">` + label + "</a>"
+			if !strings.Contains(findings, link) {
+				t.Errorf("%s findings missing %s", lang, label)
+			}
+			for path, body := range map[string]string{"/machines": machines, "/reports/software": report} {
+				if !strings.Contains(body, "<th>"+label+"</th>") {
+					t.Errorf("%s %s matrix missing %s", lang, path, label)
+				}
+			}
+			for _, tool := range []string{"gemini", "openclaw"} {
+				_, rows, _ := strings.Cut(report, `id="tool-`+tool+`"`)
+				rows, _, _ = strings.Cut(rows, "</table>")
+				if !strings.Contains(rows, link) {
+					t.Errorf("%s %s rows missing %s", lang, tool, label)
+				}
+			}
+		}
 	}
 }

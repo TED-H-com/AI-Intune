@@ -379,3 +379,37 @@ func cliCount(n int, noun string) string {
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
 }
+
+func TestSoftwareCLISharedDeviceNames(t *testing.T) {
+	f, now := reportFixture(t)
+	absent := enrollViaHTTP(t, f.mux, f.store, "Fir").id
+	silent := enrollViaHTTP(t, f.mux, f.store, "Fir").id
+	enrollViaHTTP(t, f.mux, f.store, "Solo")
+	if err := f.store.RecordObservation(absent, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		CLITools: []model.CLITool{{Name: "claude"}, {Name: "gemini"}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	headline, _, _ := strings.Cut(text, "\n")
+	if !strings.HasSuffix(headline, "2 tools, none with a reported version.") {
+		t.Errorf("unexpected headline %q", headline)
+	}
+	for _, want := range []string{"Fir · " + absent[:8] + " Not on this device", "Fir · " + silent[:8] + " Never reported", "Solo Never reported"} {
+		count := 0
+		for line := range strings.Lines(text) {
+			if strings.HasPrefix(strings.Join(strings.Fields(line), " "), want+" ") {
+				count++
+			}
+		}
+		if count != 2 {
+			t.Errorf("got %d rows starting with %q, want one per tool", count, want)
+		}
+	}
+}

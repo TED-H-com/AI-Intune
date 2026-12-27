@@ -1061,10 +1061,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read revoked Agent credentials", err)
 		return
 	}
-	var names deviceNames
-	if r.URL.Path != "/machines" {
-		names = make(deviceNames)
-	}
+	names := make(deviceNames)
 	displayNames := machineDisplayNameProjection(ov)
 	// The evidence checks and the Hub's own log come from the same fleet
 	// health read as the operator API and CLI. A section that cannot be read
@@ -1126,9 +1123,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		Retention:               s.retentionNote(""),
 		Tools:                   s.softwareMatrix(now),
 	}
-	if !machineIndex {
-		data.collectDashboardNames()
-	}
+	data.collectDashboardNames()
 	s.render(w, r, "dashboard.html", data)
 }
 

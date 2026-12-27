@@ -464,7 +464,7 @@ func TestOnlyTheTwoStatesThatNeedAHandAreCalledMisattributed(t *testing.T) {
 // 跑的那一份時，那個「一致」講的是一批沒有人在用的檔案，而一張全綠的表少了這一句會
 // 被讀成機隊上跑的東西都對得起來。
 func TestTheHeadlineSaysWhenAVersionIsNotTheOneRunning(t *testing.T) {
-	consistent := SoftwareReport{Machines: 4, Reporting: 4, Tools: []SoftwareTool{{Name: "openclaw"}}}
+	consistent := SoftwareReport{Machines: 4, Reporting: 4, Tools: []SoftwareTool{{Name: "openclaw", Spread: 1}}}
 	clean := SoftwareReportHeadline(consistent)
 	if !strings.HasSuffix(clean, ", each on one version across the fleet.") {
 		t.Fatalf("沒有錯歸因的那一句是 %q", clean)
@@ -481,7 +481,7 @@ func TestTheHeadlineSaysWhenAVersionIsNotTheOneRunning(t *testing.T) {
 		t.Errorf("那一句停在「都一致。」：%q", dirty)
 	}
 	drifted := SoftwareReport{Machines: 4, Reporting: 4, Drifted: 1, Misattributed: 1,
-		Tools: []SoftwareTool{{Name: "openclaw"}, {Name: "claude"}}}
+		Tools: []SoftwareTool{{Name: "openclaw", Spread: 2}, {Name: "claude", Spread: 1}}}
 	both := SoftwareReportHeadline(drifted)
 	if !strings.Contains(both, ", 1 of them on more than one version across the fleet") ||
 		!strings.Contains(both, "; in 1 cell, the version is not from the running copy") {

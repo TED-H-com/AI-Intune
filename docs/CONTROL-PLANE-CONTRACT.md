@@ -677,6 +677,9 @@ The software inventory is shared by `/reports/software`, `/reports/software.csv`
 `clawctl-hub report software`, and the **Tool versions** card on the overview, through
 `operator.Service.SoftwareReport`. It answers "what is installed across the fleet, which version each device has, and which devices lack it".
 It reads only the `cli_tool` observations that the Hub already receives and adds no field that asks the agent to say "I did it" on its own.
+The inventory headline on the Web, in the CLI and in JSON counts tools by distinct versions. Only tools with one measured version count as consistent.
+Tools without a version include installed tools whose version could not be read. If all tools lack versions, the headline says “none with a reported version”.
+Otherwise it gives the count with multiple versions, or the count with one version if there is no drift, followed by the count without versions when that count is positive.
 The overview says “No tool versions reported yet.” when its table has no version values.
 “Tool versions match.” requires at least one version and no tool with multiple versions.
 

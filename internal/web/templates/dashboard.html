@@ -224,7 +224,7 @@
 <div class="panel table-panel" role="region" aria-label="{{.Locale.T "dashboard.tools.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-96">{{.Locale.T "dashboard.tools.tool"}}</th>
-  {{range (index .Tools.Rows 0).Cells}}<th>{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</th>{{end}}
+  {{range .Tools.Columns}}<th>{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</th>{{end}}
 </tr></thead>
 <tbody>
 {{range .Tools.Rows}}

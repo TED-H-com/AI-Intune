@@ -389,10 +389,19 @@ func softwareReportHeadline(report operator.SoftwareReport) displayText {
 	}
 	parts := joinedText{localized("reports.software.headline.reporting",
 		deviceCount(report.Machines), deviceCount(report.Reporting), toolCount(len(report.Tools)))}
-	if report.Drifted == 0 {
-		parts = append(parts, localized("reports.software.headline.consistent"))
-	} else {
+	missing := report.ToolsWithoutVersion()
+	switch {
+	case missing == len(report.Tools):
+		parts = append(parts, localized("reports.software.headline.none"))
+	case report.Drifted > 0:
 		parts = append(parts, localized("reports.software.headline.drifted", report.Drifted))
+	case missing > 0:
+		parts = append(parts, localized("reports.software.headline.single", len(report.Tools)-missing))
+	default:
+		parts = append(parts, localized("reports.software.headline.consistent"))
+	}
+	if missing > 0 && missing < len(report.Tools) {
+		parts = append(parts, localized("reports.software.headline.missing", missing))
 	}
 	if report.Misattributed > 0 {
 		parts = append(parts, localized("reports.software.headline.misattributed", cellCount(report.Misattributed)))

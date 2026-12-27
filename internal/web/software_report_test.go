@@ -327,8 +327,8 @@ func TestTheDashboardMatrixAndTheReportAgreeOnEveryCell(t *testing.T) {
 	if len(matrix.Rows) != len(report.Tools) {
 		t.Fatalf("總覽列了 %d 個工具，報告有 %d 個", len(matrix.Rows), len(report.Tools))
 	}
-	if len(matrix.Labels) != report.Machines {
-		t.Fatalf("總覽有 %d 欄，分母是 %d 台", len(matrix.Labels), report.Machines)
+	if len(matrix.Columns) != report.Machines {
+		t.Fatalf("總覽有 %d 欄，分母是 %d 台", len(matrix.Columns), report.Machines)
 	}
 	if matrix.Misattributed != report.Misattributed || matrix.Misattributed == 0 {
 		t.Fatalf("總覽說 %d 格錯歸因，報告說 %d 格", matrix.Misattributed, report.Misattributed)
@@ -339,14 +339,14 @@ func TestTheDashboardMatrixAndTheReportAgreeOnEveryCell(t *testing.T) {
 			t.Errorf("第 %d 列：總覽說 %+v，報告說 %s/%s/%d",
 				i, row, tool.Name, tool.Newest, tool.Spread)
 		}
-		if len(row.Cells) != len(matrix.Labels) {
-			t.Fatalf("%s 有 %d 格，表頭有 %d 欄", row.Name, len(row.Cells), len(matrix.Labels))
+		if len(row.Cells) != len(matrix.Columns) {
+			t.Fatalf("%s 有 %d 格，表頭有 %d 欄", row.Name, len(row.Cells), len(matrix.Columns))
 		}
 		for j, cell := range row.Cells {
 			// ⚠ 第 j 格永遠是表頭第 j 欄那一台。一張對不上欄位的表等於沒有。
-			if cell.DisplayName != matrix.Labels[j] {
-				t.Errorf("%s 第 %d 格是 %s，表頭那一欄是 %s",
-					row.Name, j, cell.DisplayName, matrix.Labels[j])
+			if cell.DisplayName != matrix.Columns[j].DisplayName || cell.MachineID != matrix.Columns[j].MachineID {
+				t.Errorf("%s 第 %d 格是 %s/%s，表頭那一欄是 %s/%s",
+					row.Name, j, cell.DisplayName, cell.MachineID, matrix.Columns[j].DisplayName, matrix.Columns[j].MachineID)
 			}
 			if cell.State != tool.Rows[j].State || cell.Version != tool.Rows[j].Version {
 				t.Errorf("%s/%s：總覽 %s %q，報告 %s %q", row.Name, cell.DisplayName,
@@ -492,4 +492,44 @@ func TestTheSoftwarePageRejectsAQueryItCannotHonour(t *testing.T) {
 			t.Errorf("%s status=%d，應該拒絕", target, rec.Code)
 		}
 	}
+}
+
+func TestSoftwareReportVersionCoverage(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC()
+	check := func(en, zh string) {
+		t.Helper()
+		for lang, want := range map[string]string{"en": en, "zh-Hant": zh} {
+			body := getInLanguage(t, s, "/reports/software", lang)
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing headline %q", lang, want)
+			}
+			for _, wrong := range []string{"each on one version", "Every tool is on one version", "的版號在機隊上都一致", "每一個工具在機隊上都是同一版"} {
+				if strings.Contains(body, wrong) {
+					t.Errorf("%s claims %q", lang, wrong)
+				}
+			}
+		}
+	}
+	check("No devices on the roster, so there is nothing to inventory.", "名冊上沒有機器，沒有東西可以清查。")
+	enroll(t, st, "Solo", now)
+	observe := func(name string, tools ...model.CLITool) {
+		t.Helper()
+		id := enroll(t, st, name, now)
+		if err := st.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observe("Ash", model.CLITool{Name: "gemini"}, model.CLITool{Name: "codex"})
+	check("2 devices counted, 1 device reporting; 2 tools, none with a reported version.",
+		"分母 2 台，1 台回報過；2 個工具都沒有回報版本。")
+	observe("Elm", model.CLITool{Name: "claude", Present: true, VersionReported: "1.0"},
+		model.CLITool{Name: "codex", Present: true})
+	check("3 devices counted, 2 devices reporting; 3 tools, 1 on one version across the fleet, 2 with no reported version.",
+		"分母 3 台，2 台回報過；3 個工具裡有 1 個的版號在機隊上一致、2 個沒有回報版本。")
+	observe("Oak", model.CLITool{Name: "claude", Present: true, VersionReported: "2.0"})
+	check("4 devices counted, 3 devices reporting; 3 tools, 1 of them on more than one version across the fleet, 2 with no reported version.",
+		"分母 4 台，3 台回報過；3 個工具裡有 1 個的版號在機隊上不一致、2 個沒有回報版本。")
 }

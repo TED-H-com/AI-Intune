@@ -104,6 +104,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - "N more devices are renewing too" counts another device only while its latest report of that sign-in, at the time of the evaluation, is configured or expiring soon and not past its expiry.
 - An open Attention item shows the device's latest sync unless it ended before the Hub first saw the finding, so every open item on a device shows a sync that was queued or running when the item appeared. The console, `clawctl-hub findings list` and `sync_job` agree.
 - The Checks preview refuses a device that does not exist, is retired or can't run checks with 400 "This device can't run checks. Choose a device on Checks." A Checks link naming such a device shows "The device in this link can't run checks. Choose a device." and starts the selector on "Choose a device".
+- The software headline counts tools without a reported version: "…, none with a reported version" when no tool reports one, otherwise the version clause followed by ", N with no reported version". "Each on one version across the fleet" appears only when every tool reports a version. The software report page opens with the same headline.
+- Version columns and rows on the dashboard, the software report and `clawctl-hub report software` name each device as "name · 8 ID characters".
 
 ### Performance
 

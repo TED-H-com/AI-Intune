@@ -331,8 +331,11 @@ func TestSoftwareAndProfileHeadlinesFollowTheOperatorClauseByClause(t *testing.T
 	for _, report := range []operator.SoftwareReport{
 		{},
 		{Machines: 1},
-		{Machines: 3, Reporting: 3, Tools: make([]operator.SoftwareTool, 1)},
-		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 2, Tools: make([]operator.SoftwareTool, 4)},
+		{Machines: 3, Reporting: 3, Tools: []operator.SoftwareTool{{Spread: 1}}},
+		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 2, Tools: []operator.SoftwareTool{{Spread: 2}, {Spread: 1}}},
+		{Machines: 3, Reporting: 2, Tools: []operator.SoftwareTool{{Spread: 0}}},
+		{Machines: 3, Reporting: 2, Tools: []operator.SoftwareTool{{Spread: 1}, {Spread: 0}}},
+		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 1, Tools: []operator.SoftwareTool{{Spread: 2}, {Spread: 0}}},
 	} {
 		report.Headline = operator.SoftwareReportHeadline(report)
 		assertOperatorSentence(t, "software headline "+report.Headline, softwareReportHeadline(report), report.Headline)
