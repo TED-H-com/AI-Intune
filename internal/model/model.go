@@ -1191,6 +1191,31 @@ type Credential struct {
 	LastError string `json:"last_error,omitempty"`
 }
 
+// ErrInvalidCredential refuses a batch whose credential evidence is larger
+// than any agent reports.
+var ErrInvalidCredential = errors.New("invalid credential evidence")
+
+// Every fleet read walks stored credential evidence, so its size per batch
+// is bounded. Agents report a few credentials of a few hundred bytes each.
+const (
+	MaxCredentialsPerBatch = 64
+	MaxCredentialBytes     = 2048
+)
+
+// ValidCredentials reports whether a batch's credentials fit those bounds.
+func ValidCredentials(cs []Credential) bool {
+	if len(cs) > MaxCredentialsPerBatch {
+		return false
+	}
+	for _, c := range cs {
+		raw, err := json.Marshal(c)
+		if err != nil || len(raw) > MaxCredentialBytes {
+			return false
+		}
+	}
+	return true
+}
+
 // InvalidSavedSignin reports a local file failure. Other failed credentials
 // describe a provider request, even when the source was omitted.
 func InvalidSavedSignin(status CredStatus, source string) bool {

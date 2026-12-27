@@ -341,6 +341,10 @@ func (h *hub) handleObservations(w http.ResponseWriter, r *http.Request, machine
 			writeErr(w, 400, "BAD_REQUEST", "invalid OOM evidence")
 			return
 		}
+		if errors.Is(err, model.ErrInvalidCredential) {
+			writeErr(w, 400, "BAD_REQUEST", "invalid credential evidence")
+			return
+		}
 		h.writeStoreError(w, "record observations", machineID, err)
 		return
 	}

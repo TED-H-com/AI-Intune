@@ -2035,6 +2035,9 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 			return model.ErrInvalidOOM
 		}
 	}
+	if !model.ValidCredentials(b.Credentials) {
+		return model.ErrInvalidCredential
+	}
 	var displayName string
 	if err := s.rdb.QueryRow(`SELECT display_name FROM machine_registry WHERE machine_id=?`, machineID).Scan(&displayName); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

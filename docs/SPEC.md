@@ -576,7 +576,7 @@ Principle: **the Agent only makes outbound calls.** No API exists that the Hub c
 | `POST` | `/v1/enrollments` | Exchange a one-time enroll token for a credential ⚠ see the note below |
 | `GET`  | `/v1/capabilities` | Which resource kinds / adapter versions the Hub supports |
 | `POST` | `/v1/checkins` | Heartbeat (2 minutes). **UPSERT-only**. The same row carries a nullable executor capability, and `device_sync_v1` from an old agent stays unreported |
-| `POST` | `/v1/observations:batch` | Observed state (10 minutes) in batches |
+| `POST` | `/v1/observations:batch` | Observed state (10 minutes) in batches. A batch with more than 64 credentials, or a credential larger than 2048 bytes as JSON, is refused (400 `invalid credential evidence`) and nothing in it is stored |
 | `GET`  | `/v1/jobs/next` | Pull a job (pull-based) |
 | `POST` | `/v1/jobs/{id}/claims` | Get a lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | Renew the lease |
