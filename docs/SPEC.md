@@ -375,6 +375,8 @@ So the Agent reports only `expired` / `configured` / `unknown`, and the verdict 
 > It walks those observations in file-time order, using the first as a baseline. Each subsequent observation counts once if its status is
 > `configured` or `expires_soon` and either `expires_at` or `last_refresh` is later than in the preceding observation or appears where that value was missing.
 > Changing only the file time adds no renewal. A peer's latest renewal uses the file time of the last qualifying observation.
+> The Hub cites another active device as renewing only if it has renewed at least once for the same provider and its latest report received by the evaluation time shows a usable sign-in.
+> The report must be readable, with status `configured` or `expires_soon` and either no expiry or an expiry later than the evaluation time.
 > The device's own “File written” time and lifetime use the current file.
 > The watch duration and renewal count appear in the verdict sentence, on the detail page, and in `/metrics`
 > (`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`).

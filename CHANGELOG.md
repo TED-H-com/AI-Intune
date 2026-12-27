@@ -101,6 +101,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - While all 20 join slots are taken, Join devices replaces the install commands with "All 20 join slots are taken. Approve or reject a waiting device below, or wait until HH:MM UTC, when the oldest request expires."; `clawctl-hub joins` prints the same sentence after the list.
 - The Checks preview names the target device (name and short ID), and each disabled schedule's reason names the check in the page language.
 - A refused decision preview names the unavailable items, or says that only acknowledged or deferred items can be reopened. The API and CLI add the list command to run; the console links to the list. A confirmation whose reviewed preview no longer matches keeps its "changed since the preview" message.
+- "N more devices are renewing too" counts another device only while its latest report of that sign-in, at the time of the evaluation, is configured or expiring soon and not past its expiry.
 
 ### Performance
 

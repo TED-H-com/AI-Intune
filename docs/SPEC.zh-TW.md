@@ -356,6 +356,8 @@ CREATE TABLE credential_on_machine (    -- 該機看得到的狀態
 > 依檔案時間排序，以第一筆為基準。之後每筆狀態為 `configured` 或 `expires_soon`，且 `expires_at` 或 `last_refresh`
 > 任一時間比前一筆晚，或前一筆缺少該值而這一筆有值，才算續期一次。
 > 只改檔案時間不算續期。同儕最近一次續期取最後一筆符合條件的檔案時間。本機顯示的寫入時間與壽命仍以目前檔案為準。
+> 只有在另一台未退役的裝置上，同一家供應商的登入至少續期一次，且截至評估時收到的最新回報顯示登入仍可用，Hub 才會指出該裝置仍在續期。
+> 最新回報必須可讀，狀態為 `configured` 或 `expires_soon`，且未提供到期時間或到期時間晚於評估時間。
 > 觀測期間與續期次數一起出現在判決句、詳細頁與 `/metrics`
 > （`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`）。
 > 檔案既沒有 `expires_at` 也沒有 `last_refresh` 的登入，詳細頁顯示「未回報續期」。

@@ -302,7 +302,9 @@ the file/refresh/expiry clocks, the Hub observation clocks, and an append-only r
 `active_account_selected`/count, never an identifier. Tokens, hashes, and other secret-bearing fields do not exist in the Store/API DTO.
 `refreshes_seen` counts new file times whose first observation is `configured` or `expires_soon` and shows a newly available or later expiry or refresh time compared with the preceding file.
 The device's `file_mtime` describes its current file. Each peer's `file_mtime` describes its most recent qualifying renewal.
-Only active peers with at least one renewal appear. A peer with the same provider only proves that another device once renewed automatically. It does not prove that the two devices hold the same ticket, and each row lists at most six peers.
+Only active peers with at least one renewal for the same provider and a usable sign-in appear.
+The latest report received by the evaluation time must be readable and show `configured` or `expires_soon`. Any reported `expires_at` must be later than the evaluation time.
+Each row lists at most six peers. A shared provider does not establish that the devices hold the same ticket.
 
 The console and CLI use the credential source to distinguish an invalid saved sign-in from a failed provider request.
 Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.

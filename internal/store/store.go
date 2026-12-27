@@ -2971,6 +2971,7 @@ type credRefresh struct {
 	FirstSeen   time.Time
 	FileMTime   *time.Time
 	Retired     bool
+	Usable      bool
 }
 
 type credRefreshFleet map[string]map[string]credRefresh
@@ -3038,6 +3039,30 @@ SELECT v.machine_id, COALESCE(NULLIF(m.display_name, ''), v.machine_id),
  WHERE o.received_at <= ?1
  ORDER BY v.machine_id, v.subject, mt`
 
+// Walk the same subjects as credRefreshHistorySQL, but use the latest receipt
+// at the cutoff even when the file time has not changed or is missing.
+const credLatestReportSQL = `
+WITH RECURSIVE
+grp(machine_id, subject) AS (
+  SELECT m.machine_id,
+         (SELECT o.subject FROM observed_state o INDEXED BY ix_observed_credential_mtime
+           WHERE o.kind = 'credential' AND o.machine_id = m.machine_id
+           ORDER BY o.subject LIMIT 1)
+    FROM machine_registry m
+  UNION ALL
+  SELECT g.machine_id,
+         (SELECT o.subject FROM observed_state o INDEXED BY ix_observed_credential_mtime
+           WHERE o.kind = 'credential' AND o.machine_id = g.machine_id AND o.subject > g.subject
+           ORDER BY o.subject LIMIT 1)
+    FROM grp g WHERE g.subject IS NOT NULL
+)
+SELECT g.machine_id, g.subject,
+       (SELECT o.payload FROM observed_state o INDEXED BY ix_observed_prune
+         WHERE o.kind = 'credential' AND o.machine_id = g.machine_id AND o.subject = g.subject
+           AND o.received_at <= ?1
+         ORDER BY o.received_at DESC, o.measured_at DESC, o.rowid DESC LIMIT 1)
+  FROM grp g WHERE g.subject IS NOT NULL`
+
 var errCredentialPayloadInvalid = errors.New("store: credential observation payload is invalid")
 
 // The index supplies the file time separately. Ignore it while decoding
@@ -3100,16 +3125,43 @@ func (s *Store) credRefreshHistory(evaluatedAt time.Time) (credRefreshFleet, err
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: iterate credential refresh history: %w", err)
 	}
+	if err := s.loadCredentialUsability(out, evaluatedAt); err != nil {
+		return nil, fmt.Errorf("store: latest credential reports: %w", err)
+	}
 	return out, nil
 }
 
+func (s *Store) loadCredentialUsability(refresh credRefreshFleet, evaluatedAt time.Time) error {
+	rows, err := s.rdb.Query(credLatestReportSQL, fmtTime(evaluatedAt))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var machineID, subject string
+		var payload sql.NullString
+		if err := rows.Scan(&machineID, &subject, &payload); err != nil {
+			return err
+		}
+		h, ok := refresh[machineID][subject]
+		if !ok || !payload.Valid {
+			continue
+		}
+		c, decoded := unmarshalInto[model.Credential](payload.String)
+		h.Usable = decoded && (c.Status == model.CredConfigured || c.Status == model.CredExpiresSoon) &&
+			(c.ExpiresAt == nil || c.ExpiresAt.After(evaluatedAt))
+		refresh[machineID][subject] = h
+	}
+	return rows.Err()
+}
+
 // credPeers 只搬結構化的續期史：同 provider、不是自己、未退役，而且真的
-// 看過續期。排序讓畫面與判決每次都先看到最活躍的一台。
+// 看過續期且最新回報顯示登入仍可用。排序讓畫面與判決每次都先看到最活躍的一台。
 func credPeers(refresh credRefreshFleet, machineID, provider string) []state.CredPeer {
 	var peers []state.CredPeer
 	for peerID, providers := range refresh {
 		h, ok := providers[provider]
-		if !ok || peerID == machineID || h.Retired || h.Refreshes <= 0 {
+		if !ok || peerID == machineID || h.Retired || h.Refreshes <= 0 || !h.Usable {
 			continue
 		}
 		peers = append(peers, state.CredPeer{

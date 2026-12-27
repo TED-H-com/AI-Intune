@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 // Rank all retained rows independently of the indexed walk.
@@ -111,7 +113,33 @@ func referenceCredRefreshHistory(t *testing.T, st *Store, at time.Time) (credRef
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: iterate credential refresh history: %w", err)
 	}
-	return out, nil
+
+	latest, err := st.DB().Query(`
+SELECT machine_id, subject, payload FROM (
+ SELECT machine_id, subject, payload,
+        ROW_NUMBER() OVER (PARTITION BY machine_id, subject
+                           ORDER BY received_at DESC, measured_at DESC, rowid DESC) AS position
+   FROM observed_state WHERE kind = 'credential' AND received_at <= ?
+) WHERE position = 1`, fmtTime(at))
+	if err != nil {
+		return nil, err
+	}
+	defer latest.Close()
+	for latest.Next() {
+		var machineID, subject, payload string
+		if err := latest.Scan(&machineID, &subject, &payload); err != nil {
+			return nil, err
+		}
+		var c model.Credential
+		if json.Unmarshal([]byte(payload), &c) != nil || (c.Status != "configured" && c.Status != "expires_soon") ||
+			(c.ExpiresAt != nil && !at.Before(*c.ExpiresAt)) {
+			continue
+		}
+		h := out[machineID][subject]
+		h.Usable = true
+		out[machineID][subject] = h
+	}
+	return out, latest.Err()
 }
 
 func insertCredHistoryMachine(t *testing.T, st *Store, id, name string, retired any) {
@@ -134,6 +162,8 @@ func TestCredRefreshHistoryMatchesReference(t *testing.T) {
 	t0 := time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC)
 	pool := []string{`{"provider":"x"}`, `{"file_mtime":null}`, `{"file_mtime":""}`, `{"file_mtime":"2026-11-01T00:00:00Z"}`, `{"file_mtime":"2026-11-02T00:00:00Z"}`, `{"file_mtime":"2026-11-03T00:00:00.5+08:00"}`, `{"file_mtime":"2026-11-01T00:00:00Z","status":"ok"}`, `{"file_mtime":7}`, `{"file_mtime":7.5}`, `{"file_mtime":true}`, `{"file_mtime":{"a":1}}`, `{"file_mtime":[1,2]}`, `{"file_mtime":"a","file_mtime":"b"}`, `[1,2]`, `"text"`}
 	pool = append(pool,
+		`{"status":"configured","expires_at":"2026-11-10T00:00:04Z"}`,
+		`{"status":"expires_soon","file_mtime":"2026-11-01T00:00:00Z"}`,
 		`{"file_mtime":"2026-11-01T00:00:00Z","status":"configured","expires_at":"2026-11-02T00:00:00Z"}`,
 		`{"file_mtime":"2026-11-02T00:00:00Z","status":"configured","expires_at":"2026-11-03T00:00:00Z"}`,
 		`{"file_mtime":"2026-11-02T00:00:00Z","status":"failed","expires_at":"2026-11-04T00:00:00Z"}`,
