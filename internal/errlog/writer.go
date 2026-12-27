@@ -21,6 +21,8 @@ type Writer struct {
 	window  time.Duration
 	pending map[string]Record
 	timers  map[string]*time.Timer
+	// written is the timestamp of the last record written in each open window.
+	written map[string]time.Time
 	closed  bool
 	err     error
 }
@@ -47,7 +49,7 @@ func NewWriter(path string) (*Writer, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	return &Writer{path: path, file: f, max: 10 * 1024 * 1024, window: 60 * time.Second, pending: make(map[string]Record), timers: make(map[string]*time.Timer)}, nil
+	return &Writer{path: path, file: f, max: 10 * 1024 * 1024, window: 60 * time.Second, pending: make(map[string]Record), timers: make(map[string]*time.Timer), written: make(map[string]time.Time)}, nil
 }
 
 // Write copies and redacts the entire JSON representation, including nested
@@ -74,6 +76,10 @@ func (w *Writer) Write(r Record) error {
 		if old, ok := w.pending[key]; ok {
 			old.Count += r.Count
 			r = old
+		} else if !r.TS.After(w.written[key]) {
+			// The Hub keeps one record per device, fingerprint and timestamp.
+			// A coarse clock can repeat the time of the record just written.
+			r.TS = w.written[key].Add(time.Nanosecond)
 		}
 		w.pending[key] = r
 		return nil
@@ -81,6 +87,7 @@ func (w *Writer) Write(r Record) error {
 	if err := w.writeRecord(r); err != nil {
 		return err
 	}
+	w.written[key] = r.TS
 	w.timers[key] = time.AfterFunc(w.window, func() {
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -90,10 +97,12 @@ func (w *Writer) Write(r Record) error {
 		repeats, ok := w.pending[key]
 		if !ok {
 			delete(w.timers, key)
+			delete(w.written, key)
 			return
 		}
 		delete(w.pending, key)
 		w.err = errors.Join(w.err, w.writeRecord(repeats))
+		w.written[key] = repeats.TS
 		w.timers[key].Reset(w.window)
 	})
 	return nil
@@ -157,6 +166,7 @@ func (w *Writer) Close() error {
 		timer.Stop()
 	}
 	clear(w.timers)
+	clear(w.written)
 	for _, r := range w.pending {
 		w.err = errors.Join(w.err, w.writeRecord(r))
 	}

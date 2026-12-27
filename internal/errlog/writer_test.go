@@ -162,6 +162,47 @@ func TestWriterCloseWritesPending(t *testing.T) {
 	}
 }
 
+func TestWriterRepeatInTheSameClockTickGetsALaterTimestamp(t *testing.T) {
+	w := newTestWriter(t)
+	w.window = time.Hour
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	mustWrite(t, w, Record{Code: "test.failed", TS: at})
+	mustWrite(t, w, Record{Code: "test.failed", TS: at, Count: 3})
+	mustWrite(t, w, Record{Code: "test.failed", TS: at.Add(-time.Second)})
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := readRecords(t, w.path)
+	if len(got) != 2 || !got[0].TS.Equal(at) || got[0].Count != 1 || !got[1].TS.Equal(at.Add(time.Nanosecond)) || got[1].Count != 4 {
+		t.Fatalf("records = %+v, want the repeats one nanosecond after the first record", got)
+	}
+}
+
+func TestWriterForgetsTimestampsOfClosedWindows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newTestWriter(t)
+		w.window = 200 * time.Millisecond
+		r := Record{Code: "test.failed"}
+		mustWrite(t, w, r)
+		mustWrite(t, w, r)
+		time.Sleep(w.window + time.Millisecond)
+		synctest.Wait()
+		w.mu.Lock()
+		repeats, open := w.written[Fingerprint("", "test.failed", "")]
+		w.mu.Unlock()
+		if got := readRecords(t, w.path); len(got) != 2 || !open || !repeats.Equal(got[1].TS) {
+			t.Fatalf("after the first window: records %+v, open %v at %v", got, open, repeats)
+		}
+		time.Sleep(w.window + time.Millisecond)
+		synctest.Wait()
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if len(w.written) != 0 || len(w.timers) != 0 {
+			t.Fatalf("a window without repeats left %d timestamps and %d timers", len(w.written), len(w.timers))
+		}
+	})
+}
+
 func TestWriterCollapseConcurrentAndRedact(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "errors.jsonl")
 	w, err := NewWriter(path)
