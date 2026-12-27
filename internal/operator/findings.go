@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -32,6 +33,26 @@ type FindingPage struct {
 	Counts      store.FindingCounts `json:"counts"`
 	FleetCounts store.FindingCounts `json:"fleet_counts"`
 	NextCursor  string              `json:"next_cursor,omitempty"`
+}
+
+// FindingStateError reports the selected items in request order, including
+// items that have left the queue.
+type FindingStateError struct {
+	model.APIError
+	Items []FindingState `json:"items"`
+}
+
+type FindingState struct {
+	ItemID       int64      `json:"item_id"`
+	MachineID    string     `json:"machine_id"`
+	DisplayName  string     `json:"display_name"`
+	Code         string     `json:"code"`
+	CurrentState string     `json:"current_state"`
+	Until        *time.Time `json:"until,omitempty"`
+}
+
+func IsFindingStateError(code string) bool {
+	return code == "FINDING_NOT_OPEN" || code == "FINDING_NOT_QUIET" || code == store.OperatorCodePreconditionFailed
 }
 
 const DiskSpaceFinding = "disk.space"
@@ -62,30 +83,48 @@ func (q FindingQuery) cursor(before int64) string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-func (q FindingQuery) filter() (store.FindingFilter, error) {
-	invalid := &store.OperatorRequestError{Code: "BAD_REQUEST", Detail: "Use a valid findings filter and a cursor from the same list."}
+const FindingCursorMessage = "Use next_cursor from the previous page with the same filters, or leave cursor out to start from the first page."
+
+func (q FindingQuery) ValidStatus() bool {
 	switch q.Status {
 	case "", "needs-action", "quiet", "resolved":
+		return true
 	default:
-		return store.FindingFilter{}, invalid
+		return false
+	}
+}
+
+func (q FindingQuery) filter() (store.FindingFilter, error) {
+	invalid := func(detail string) (store.FindingFilter, error) {
+		return store.FindingFilter{}, &store.OperatorRequestError{Code: "BAD_REQUEST", Detail: detail}
+	}
+	if !q.ValidStatus() {
+		return invalid("Set status to needs-action, quiet or resolved.")
 	}
 	if q.Limit == 0 {
 		q.Limit = 50
 	}
-	if q.Limit < 1 || q.Limit > 100 || len(q.Machine) > 256 || len(q.Code) > 128 || len(q.Cursor) > 4096 {
-		return store.FindingFilter{}, invalid
+	if q.Limit < 1 || q.Limit > 100 {
+		return invalid("Set limit to 1 through 100.")
 	}
-	for _, v := range []string{q.Machine, q.Code} {
-		if !utf8.ValidString(v) || strings.TrimSpace(v) != v || strings.IndexFunc(v, unicode.IsControl) >= 0 {
-			return store.FindingFilter{}, invalid
-		}
+	valid := func(v string, limit int) bool {
+		return len(v) <= limit && utf8.ValidString(v) && strings.TrimSpace(v) == v && strings.IndexFunc(v, unicode.IsControl) < 0
+	}
+	if !valid(q.Machine, 256) {
+		return invalid("Set machine to a device name or ID of up to 256 bytes, without leading or trailing spaces.")
+	}
+	if !valid(q.Code, 128) {
+		return invalid("Set code to a finding code of up to 128 bytes, without leading or trailing spaces.")
 	}
 	f := store.FindingFilter{Status: q.Status, Machine: q.Machine, Code: q.Code, Limit: q.Limit}
 	if q.Cursor != "" {
+		if len(q.Cursor) > 4096 {
+			return invalid(FindingCursorMessage)
+		}
 		var c findingCursor
 		raw, err := base64.RawURLEncoding.DecodeString(q.Cursor)
 		if err != nil || json.Unmarshal(raw, &c) != nil || c.Before <= 0 || q.cursor(c.Before) != q.Cursor {
-			return store.FindingFilter{}, invalid
+			return invalid(FindingCursorMessage)
 		}
 		f.BeforeID = c.Before
 	}

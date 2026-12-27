@@ -54,7 +54,10 @@ func (r FindingRequest) validate(now time.Time) (AuditAction, error) {
 	}
 	seen := make(map[int64]bool)
 	for _, id := range r.ItemIDs {
-		if id <= 0 || seen[id] {
+		if id <= 0 {
+			return "", operatorError("FINDING_ITEMS_INVALID", "Select items by their positive item IDs.")
+		}
+		if seen[id] {
 			return "", operatorError("FINDING_ITEMS_INVALID", "Select each open item once.")
 		}
 		seen[id] = true

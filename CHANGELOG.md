@@ -64,6 +64,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The device data page, its CSV export, API and CLI list error records and give the real retention of disk cleanup, loop detection and AI usage records, including periods set by a published usage policy.
 - `clawctl-hub enroll-token --preview` says how the new device counts toward the device total and prints the command that creates exactly the previewed ticket. A `--ttl` outside 1m to 24h is refused before any request. Accepting the identity of a device without a conflict says nothing changed. Certificate monitor refusals open in the console, and device name fields count bytes against the 256-byte limit.
 - An unreachable device's reason gives its last check-in and the time it was marked unreachable, both in UTC. Disk reasons give the free share of the disk, with sizes in binary units (KiB, MiB, GiB). Scheduled checks in the daily report keep device names up to 256 bytes in full.
+- When selected findings changed after the preview, the API lists each item's current state and the CLI prints them in a table with the command to run next. The CLI evidence column gives the absence and clear times in UTC. Findings filters, request bodies and item IDs are refused with the field to correct. Devices that share a name are shown with their machine ID in the CLI.
 
 ### Performance
 

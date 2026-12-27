@@ -5534,6 +5534,8 @@ var messages = map[string]message{
 	"attention.empty_done":                        {"Nothing cleared in the last 14 days.", "過去 14 天沒有已排除的項目。"},
 	"attention.ack_until":                         {"Acknowledged until %s by %s on %s", "已確認至 %s，操作人員為 %s，決定時間為 %s"},
 	"attention.defer_until":                       {"Deferred until %s by %s on %s", "延後處理至 %s，操作人員為 %s，決定時間為 %s"},
+	"attention.ack_deadline":                      {"Acknowledged until %s", "已確認至 %s"},
+	"attention.defer_deadline":                    {"Deferred until %s", "延後處理至 %s"},
 	"attention.current":                           {"Current decision", "目前的決定"},
 	"attention.new":                               {"New decision", "新決定"},
 	"attention.none":                              {"None", "無"},

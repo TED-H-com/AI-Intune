@@ -3,12 +3,15 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -71,7 +74,7 @@ func TestFindingsAPI(t *testing.T) {
 	if empty := get("?code=disk.space", false); len(empty.Items) != 0 || empty.Counts != (store.FindingCounts{}) || empty.FleetCounts != p.FleetCounts {
 		t.Fatal("code filter ignored")
 	}
-	for _, q := range []string{"?status=bad", "?cursor=bad", "?limit=0", "?limit=101", "?code=a&code=b", "?other=a"} {
+	for _, q := range []string{"?limit=0", "?limit=101", "?code=a&code=b", "?other=a"} {
 		rec := operatorRequest(t, f.mux, "GET", path+q, "", "")
 		if rec.Code != 400 || rec.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("bad query %s: %d", q, rec.Code)
@@ -148,6 +151,139 @@ func TestFindingsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkExpiry()
+}
+
+func TestFindingsAPIFilters(t *testing.T) {
+	f := findingsHub(t)
+	for _, tc := range []struct {
+		field, message string
+		values         []string
+	}{
+		{"status", "Set status to needs-action, quiet or resolved.", []string{"bad"}},
+		{"machine", "Set machine to a device name or ID of up to 256 bytes, without leading or trailing spaces.", []string{" name", "a\nb", "\xff", strings.Repeat("字", 86)}},
+		{"code", "Set code to a finding code of up to 128 bytes, without leading or trailing spaces.", []string{"code ", "a\tb", "\xff", strings.Repeat("a", 129)}},
+		{"cursor", "Use next_cursor from the previous page with the same filters, or leave cursor out to start from the first page.", []string{"bad", strings.Repeat("a", 4097)}},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			for _, value := range tc.values {
+				rec := operatorRequest(t, f.mux, "GET", "/v1/operator/findings?"+tc.field+"="+url.QueryEscape(value), "", "")
+				assertAPIError(t, rec, 400, "BAD_REQUEST")
+				var refusal model.APIError
+				if json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Message != tc.message || rec.Header().Get("Cache-Control") != "no-store" {
+					t.Errorf("got %q, want %q with no-store", refusal.Message, tc.message)
+				}
+			}
+		})
+	}
+}
+
+func TestFindingsAPIStale(t *testing.T) {
+	for _, scenario := range []string{"cleared", "retired", "decision changed", "reopened"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := findingsHub(t)
+			post := func(route, key string, request store.FindingRequest) *httptest.ResponseRecorder {
+				t.Helper()
+				raw, err := json.Marshal(request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+route, key, string(raw))
+			}
+			success := func(route, key string, request store.FindingRequest) store.FindingReceipt {
+				t.Helper()
+				rec := post(route, key, request)
+				var receipt store.FindingReceipt
+				if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &receipt) != nil || len(receipt.Items) != len(request.ItemIDs) {
+					t.Fatalf("%s: status %d, items %d", route, rec.Code, len(receipt.Items))
+				}
+				return receipt
+			}
+			until := f.store.Now().UTC().Truncate(time.Second).Add(2 * time.Hour)
+			req := store.FindingRequest{ItemIDs: []int64{3, 1}, Decision: "acknowledged", Until: &until, Reason: "review"}
+			preview := success("decision-preview", "", req)
+			req.PreviewDigest = preview.PreviewDigest
+			// Receipts sort by ID. Refusals must preserve the original selection.
+			row := func(target store.FindingTarget, state string) map[string]any {
+				return map[string]any{"item_id": float64(target.ItemID), "machine_id": target.MachineID,
+					"display_name": target.DisplayName, "code": "reachability.never-reported", "current_state": state}
+			}
+			first, last := preview.Items[1], preview.Items[0]
+			want := []map[string]any{row(first, "needs-action"), row(last, "needs-action")}
+			check := func(route string, status int, code string, request store.FindingRequest) {
+				t.Helper()
+				rec := post(route, "retry", request)
+				assertAPIError(t, rec, status, code)
+				var refusal struct {
+					Message string           `json:"message"`
+					Items   []map[string]any `json:"items"`
+				}
+				const message = "Nothing changed. Some selected items changed since the preview. List findings and preview again."
+				if json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Message != message ||
+					!reflect.DeepEqual(refusal.Items, want) || rec.Header().Get("Cache-Control") != "no-store" {
+					t.Errorf("%s: got %q, items %+v, want %q, items %+v with no-store", route, refusal.Message, refusal.Items, message, want)
+				}
+			}
+			switch scenario {
+			case "cleared", "retired":
+				if scenario == "retired" {
+					if err := f.store.RetireMachine(first.MachineID, f.store.Now()); err != nil {
+						t.Fatal(err)
+					}
+				} else if _, err := f.store.DB().Exec("UPDATE finding_items SET resolved_at=?,resolution='cleared' WHERE item_id=?", f.store.Now().UTC().Format(time.RFC3339), first.ItemID); err != nil {
+					t.Fatal(err)
+				}
+				want[0]["current_state"] = scenario
+				check("decisions", 400, "FINDING_NOT_OPEN", req)
+				req.PreviewDigest = ""
+				check("decision-preview", 400, "FINDING_NOT_OPEN", req)
+				req.ItemIDs = append(req.ItemIDs, 99)
+				want = append(want, map[string]any{"item_id": float64(99), "machine_id": "", "display_name": "", "code": "", "current_state": "unavailable"})
+				check("decision-preview", 400, "FINDING_NOT_OPEN", req)
+			case "decision changed":
+				for i, decision := range []string{"deferred", "acknowledged"} {
+					other := store.FindingRequest{ItemIDs: req.ItemIDs[i : i+1], Decision: decision, Until: &until, Reason: "inspection"}
+					other.PreviewDigest = success("decision-preview", "", other).PreviewDigest
+					success("decisions", decision, other)
+					want[i]["current_state"], want[i]["until"] = decision, until.Format(time.RFC3339)
+				}
+				check("decisions", 412, "PRECONDITION_FAILED", req)
+			case "reopened":
+				success("decisions", "ack", req)
+				reopen := store.FindingRequest{ItemIDs: req.ItemIDs, Reason: "verify"}
+				reopen.PreviewDigest = success("reopen-preview", "", reopen).PreviewDigest
+				success("reopens", "resume", reopen)
+				check("reopens", 400, "FINDING_NOT_QUIET", reopen)
+				reopen.PreviewDigest = ""
+				check("reopen-preview", 400, "FINDING_NOT_QUIET", reopen)
+			}
+		})
+	}
+}
+
+func TestFindingsAPIBodyErrors(t *testing.T) {
+	f := findingsHub(t)
+	for _, tc := range []struct{ body, code, message string }{
+		{`{"item_ids":["x"]}`, "BAD_REQUEST", "Set item_ids.0 to a whole number."},
+		{`{"item_ids":1}`, "BAD_REQUEST", "Set item_ids to a list."},
+		{`{"reason":2}`, "BAD_REQUEST", "Set reason to text."},
+		{`{"item_ids":[`, "BAD_REQUEST", "Send the request body as one valid JSON object."},
+		{`{}{}`, "BAD_REQUEST", "Send the request body as one valid JSON object."},
+		{`{"item_ids":[-1]}`, "FINDING_ITEMS_INVALID", "Select items by their positive item IDs."},
+		{`{"item_ids":[0]}`, "FINDING_ITEMS_INVALID", "Select items by their positive item IDs."},
+		{`{"item_ids":[1,1]}`, "FINDING_ITEMS_INVALID", "Select each open item once."},
+	} {
+		rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/decision-preview", "", tc.body)
+		assertAPIError(t, rec, 400, tc.code)
+		var refusal model.APIError
+		if json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Message != tc.message {
+			t.Errorf("%s: got %q, want %q", tc.body, refusal.Message, tc.message)
+		}
+		for _, leak := range []string{"json:", "int64", "unmarshal"} {
+			if strings.Contains(rec.Body.String(), leak) {
+				t.Errorf("%s: response contains %q", tc.body, leak)
+			}
+		}
+	}
 }
 
 func TestFindingsRequestFields(t *testing.T) {

@@ -49,6 +49,56 @@ func TestFindingsEmptyList(t *testing.T) {
 	}
 }
 
+func TestFindingsCLISharedNames(t *testing.T) {
+	f := newJobsFixture(t, "River")
+	(&hub{store: f.store}).operatorRoutes(f.mux)
+	var shared []string
+	for range 2 {
+		id, _, err := f.store.CreateEnrollTokenFor("Dune", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared = append(shared, id)
+	}
+	now := f.store.Now()
+	for _, at := range []time.Time{now.Add(-5 * time.Minute), now} {
+		if err := f.store.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := findingsRunner(t, f)
+	list := run("list")
+	preview := run("acknowledge", "--item", "1,2,3", "--until", "1h", "--reason", "review", "--preview")
+	receipt := run(findingConfirmArgs(t, preview)...)
+	for _, output := range []string{list, preview, receipt, run("list", "--status", "quiet")} {
+		for _, id := range shared {
+			if strings.Count(output, "  Dune (machine "+id+")  ") != 1 {
+				t.Error("shared name missing its full machine ID")
+			}
+		}
+		if !strings.Contains(output, "  River  ") || strings.Contains(output, "River (machine ") {
+			t.Error("unique name changed")
+		}
+	}
+	if got := run("list", "--machine", shared[0]); !strings.Contains(got, "  Dune  ") || strings.Contains(got, "(machine ") {
+		t.Error("single registration was disambiguated")
+	}
+	var page operator.FindingPage
+	if err := json.Unmarshal([]byte(run("list", "--machine", "Dune", "--json")), &page); err != nil || len(page.Items) != 2 {
+		t.Fatal("shared name JSON", err)
+	}
+	for _, row := range page.Items {
+		if row.DisplayName != "Dune" || !slices.Contains(shared, row.MachineID) {
+			t.Error("display name or machine ID changed in JSON")
+		}
+	}
+	page.Items[1].MachineID = page.Items[0].MachineID
+	var repeated bytes.Buffer
+	if err := printFindingRows(&repeated, page, operator.FindingQuery{}); err != nil || strings.Contains(repeated.String(), "(machine ") {
+		t.Errorf("two findings on a single device: %v, %q", err, repeated.String())
+	}
+}
+
 func TestFindingsResolvedList(t *testing.T) {
 	f := findingsHub(t)
 	run := findingsRunner(t, f)

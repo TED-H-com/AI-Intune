@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"time"
 
@@ -430,22 +428,16 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request, v any) bool {
 	if r.Body == nil || r.Body == http.NoBody {
 		return true
 	}
-	defer r.Body.Close()
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "could not read JSON: "+err.Error())
+	raw, ok := readAgentBody(w, r)
+	if !ok {
 		return false
 	}
-	if len(bytes.TrimSpace(raw)) == 0 {
+	if len(raw) == 0 {
 		return true
 	}
-	var document any
-	if err := json.Unmarshal(raw, &document); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "a job request must be one JSON object")
-		return false
-	}
-	if _, ok := document.(map[string]any); !ok {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "a job request must be one JSON object")
+	var document map[string]any
+	if err := json.Unmarshal(raw, &document); err != nil || document == nil {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", jsonObjectMessage)
 		return false
 	}
 	if containsMachineID(document) {
@@ -453,7 +445,7 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid JSON field: "+err.Error())
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", jsonDecodeMessage(err))
 		return false
 	}
 	return true

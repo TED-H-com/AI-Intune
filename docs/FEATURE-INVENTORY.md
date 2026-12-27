@@ -564,6 +564,12 @@ domain service is in `internal/operator/`.
 | 460 | `POST /attention/reopen-preview` | HTML form | Yes, preview | `admin` · Preview reopening an item. |
 | 461 | `POST /attention/reopens` | HTML form | Yes | `admin` · Reopen with the preview digest and idempotency key. The receipt confirms the return to Needs action. |
 
+### Findings in the CLI and API
+
+`clawctl-hub findings list` shows clearing and last report times in UTC when known, and explains when an identity conflict pauses evaluation. A list, preview or receipt with multiple devices of the same name shows their full machine IDs. The CLI checks `--status` before sending the request. The API identifies the invalid filter or cursor in a 400 `BAD_REQUEST` response.
+
+For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_NOT_QUIET` and 412 `PRECONDITION_FAILED` include [the selected items’ current states](API-SURFACE.md#finding-decision-errors) in request order. The CLI prints the states and exits with an error. Run `clawctl-hub findings list` and preview the eligible items again.
+
 ## Workload / submenu parity matrix
 
 ### Home > Overview / Service health

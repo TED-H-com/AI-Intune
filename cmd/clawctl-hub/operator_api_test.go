@@ -74,7 +74,7 @@ func TestATransportRejectionKeepsTheSameNextStepItReturned(t *testing.T) {
 			name: "outer array", contentType: contentTypeJSON,
 			body:       func(string) string { return `[]` },
 			wantStatus: http.StatusBadRequest, wantCode: badRequestCode,
-			wantDetail: "the top-level JSON value must be an object", isJSONIssue: true,
+			wantDetail: "Send the request body as one valid JSON object.", isJSONIssue: true,
 		},
 		{
 			name: "unknown field", contentType: contentTypeJSON,

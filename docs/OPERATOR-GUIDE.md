@@ -259,7 +259,11 @@ After confirmation, the receipt shows the decision, the device and finding or ba
 
 If confirmation fails because an item, decision, reason or deadline changed, check the current state of each selected item. Select **Preview again** to reuse the reason and duration for the items still eligible. Review the new deadline before confirming.
 
-List items with `clawctl-hub findings list --status needs-action`. The list uses the English finding name and subject from Attention and labels items that are clearing, waiting for reports or not evaluated. **Last contact** is the last check-in receipt. Each row includes the latest device sync when available and a command or console path for each available action. Use `--status quiet` to read existing decisions. Add `--machine sample-host-1` or `--code disk.space` to narrow the list. For the next page, keep the same filters and supply the printed `--cursor`.
+List items with `clawctl-hub findings list --status needs-action`. The list uses the English finding name and subject from Attention. A line below the finding shows when it went absent and when it can clear, when the device last reported, or why evaluation stopped. Times are in UTC. For example, a clearing item can show `Absent since 2026-01-02 12:00 UTC. Clears after 2026-01-02 12:05 UTC if it stays absent.`
+
+**Last contact** is the last check-in receipt. Each row includes the latest device sync when available and a command or console path for each available action. Use `--status quiet` to read existing decisions. Add `--machine sample-host-1` or `--code disk.space` to narrow the list. For the next page, keep the same filters and supply the printed `--cursor`. If the Hub refuses the cursor, omit it to start again or use the value printed by the previous page.
+
+When different devices share a name in the same list, preview or receipt, each row shows the full ID, as in `Dune (machine sample-device-a)`. A name used by only one device appears on its own.
 
 If the Hub cannot read a device’s actions, `findings list` prints `Next steps unavailable.` for its open items. In `--json`, those items have `"actions_unavailable": true` and an empty `action_kinds` list.
 
@@ -274,11 +278,21 @@ The machine filter matches an exact ID or every registration with that exact nam
    ```
 
    Use `defer` for a longer delay. Durations start at one hour. A future RFC 3339 deadline can be closer than an hour. To resume reminders early, run `clawctl-hub findings reopen --item 1 --reason 'Check again' --preview`.
-2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. A replay shows when the decision was already recorded. If an item or decision changed, preview again and review the new details.
+2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. A replay shows when the decision was already recorded.
+3. Run `clawctl-hub findings list --status quiet` to check an acknowledgement or deferral. After reopening, check `--status needs-action`. If a selected item or decision changed, the command exits with an error and shows the current state of each selection. Review the list and preview only the eligible items.
+
+   ```text
+   Nothing changed. These items changed since the preview:
+   ID  DEVICE  FINDING             CURRENT STATE
+   8   Dune    Device unreachable  Device retired
+   Run clawctl-hub findings list, then preview again.
+   ```
 
 For scripts, `--preview --json` prints a receipt with `preview_digest`, `idempotency_key` and, for acknowledge or defer, `until`. Pass those values to the corresponding flags with the same items, action and reason.
 
 The operator API lists items at `GET /v1/operator/findings`. Both the API and CLI JSON return `counts` for the selected machine and code across all statuses and pages, plus `fleet_counts` for the whole fleet. Both include `confirming`. When it is positive, `confirming_at` gives the earliest five-minute deadline. POST `item_ids`, `decision` (`acknowledged` or `deferred`), `reason` and either `for_seconds` or `until` to `/v1/operator/findings/decision-preview`. Durations start at the Hub clock and range from one hour to seven days for acknowledgement or 30 days for deferral. A future RFC 3339 deadline can be closer than an hour. The Hub truncates fractions to seconds. POST the same targets, decision and reason with the returned `until` and `preview_digest` to `/v1/operator/findings/decisions`. Omit `for_seconds` on apply. For reopening, POST IDs and reason to `/v1/operator/findings/reopen-preview`, then add the digest for `/v1/operator/findings/reopens`. Use an `Idempotency-Key` on each apply and reuse it for retries of the same request.
+
+For HTTP 400 `FINDING_NOT_OPEN` or `FINDING_NOT_QUIET` and HTTP 412 `PRECONDITION_FAILED`, read [the current states in the API error](API-SURFACE.md#attention) in request order before previewing again.
 
 ### Request a fresh report or diagnostics
 

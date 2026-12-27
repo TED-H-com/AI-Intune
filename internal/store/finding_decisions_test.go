@@ -51,6 +51,8 @@ func TestFindingDecisionBounds(t *testing.T) {
 		{"unknown", "ignored", time.Hour, "a", []int64{1}, false},
 		{"missing", "deferred", time.Hour, "a", []int64{1, 999}, false},
 		{"empty", "deferred", time.Hour, "a", nil, false},
+		{"zero", "deferred", time.Hour, "a", []int64{0}, false},
+		{"negative", "deferred", time.Hour, "a", []int64{-1}, false},
 		{"duplicate", "deferred", time.Hour, "a", []int64{1, 1}, false},
 		{"many", "deferred", time.Hour, "a", make([]int64, AttentionLimit+1), false},
 	} {

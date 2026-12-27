@@ -87,6 +87,9 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 		if q.Limit < 1 || q.Limit > 100 {
 			return errors.New("set --limit to 1 through 100")
 		}
+		if !q.ValidStatus() {
+			return errors.New("set --status to needs-action, quiet or resolved")
+		}
 	} else {
 		if preview == confirm || ids == "" || r.Reason == "" {
 			return errors.New("supply --item, --reason and either --preview or --confirm")
@@ -133,8 +136,13 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 		page, err := client.Findings(ctx, q)
 		if err != nil {
 			var api *operatorclient.APIError
-			if errors.As(err, &api) && api.Code == store.OperatorCodeMachineNotFound {
-				return errors.New("Device not found. Run clawctl-hub machines list.")
+			if errors.As(err, &api) {
+				switch {
+				case api.Code == store.OperatorCodeMachineNotFound:
+					return errors.New("Device not found. Run clawctl-hub machines list.")
+				case api.Code == "BAD_REQUEST" && api.Message == operator.FindingCursorMessage:
+					return errors.New("Run the command again without --cursor, or with the --cursor value printed by the previous page.")
+				}
 			}
 			return err
 		}
@@ -158,6 +166,10 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 		receipt, err = client.PreviewFindings(ctx, r)
 	}
 	if err != nil {
+		var api *operatorclient.APIError
+		if errors.As(err, &api) && len(api.Items) > 0 {
+			return findingChangedError(api.Items)
+		}
 		return err
 	}
 	if *asJSON {
@@ -176,8 +188,12 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 	if _, err := fmt.Fprintf(out, "%s  %s  %s\n", label, effect, findingText(r.Reason)); err != nil {
 		return err
 	}
+	devices := make(findingDevices)
 	for _, item := range receipt.Items {
-		if _, err := fmt.Fprintf(out, "%d  %s  %s\n", item.ItemID, findingText(item.DisplayName), findingText(web.FindingNameEnglish(web.FindingTargetItem(item)))); err != nil {
+		devices.add(item.DisplayName, item.MachineID)
+	}
+	for _, item := range receipt.Items {
+		if _, err := fmt.Fprintf(out, "%d  %s  %s\n", item.ItemID, devices.label(item.DisplayName, item.MachineID), findingText(web.FindingNameEnglish(web.FindingTargetItem(item)))); err != nil {
 			return err
 		}
 		if d := item.CurrentDecision; d != nil {
@@ -232,17 +248,52 @@ func findingText(s string) string {
 	}, s)
 }
 
-func findingCell(item operator.FindingItem) string {
-	text := web.FindingNameEnglish(item.FindingItem)
-	switch item.EvidenceState {
-	case "clearing":
-		text += " (clearing)"
-	case "not-reporting":
-		text += " (device not reporting)"
-	case "not-evaluated":
-		text += " (not evaluated)"
+type findingDevices map[string]map[string]bool
+
+func (devices findingDevices) add(name, id string) {
+	name = findingText(name)
+	if devices[name] == nil {
+		devices[name] = make(map[string]bool)
 	}
-	return findingText(text)
+	devices[name][id] = true
+}
+
+func (devices findingDevices) label(name, id string) string {
+	name = findingText(name)
+	if len(devices[name]) >= 2 {
+		return name + " (machine " + findingText(id) + ")"
+	}
+	return name
+}
+
+func findingChangedError(items []operator.FindingState) error {
+	devices := make(findingDevices)
+	for _, item := range items {
+		devices.add(item.DisplayName, item.MachineID)
+	}
+	var out strings.Builder
+	fmt.Fprintln(&out, "Nothing changed. These items changed since the preview:")
+	w := tabwriter.NewWriter(&out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tDEVICE\tFINDING\tCURRENT STATE")
+	for _, state := range items {
+		item := store.FindingItem{ItemID: state.ItemID, Code: state.Code, Status: state.CurrentState}
+		switch state.CurrentState {
+		case "cleared", "retired":
+			item.Status, item.Resolution = "resolved", state.CurrentState
+		case "acknowledged", "deferred":
+			item.Status = "quiet"
+			item.Decision = &store.FindingDecision{Decision: state.CurrentState, Until: *state.Until}
+		}
+		device, finding := "-", "-"
+		if state.CurrentState != "unavailable" {
+			device = devices.label(state.DisplayName, state.MachineID)
+			finding = findingText(web.FindingNameEnglish(item))
+		}
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", item.ItemID, device, finding, findingText(web.FindingCurrentStateEnglish(item)))
+	}
+	w.Flush()
+	out.WriteString("Run clawctl-hub findings list, then preview again.")
+	return errors.New(out.String())
 }
 
 func shellMachineID(machine string) string {
@@ -311,9 +362,14 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 	} else {
 		fmt.Fprintln(w, "ID\tDEVICE\tSTATUS\tSEVERITY\tCODE\tUNTIL\tLAST CONTACT\tFINDING")
 	}
+	devices := make(findingDevices)
+	for _, item := range page.Items {
+		devices.add(item.DisplayName, item.MachineID)
+	}
 	for _, item := range page.Items {
 		// Keep continuation lines inside the last cell for alignment across the page.
-		fmt.Fprintf(w, "%d\t%s\t", item.ItemID, findingText(item.DisplayName))
+		fmt.Fprintf(w, "%d\t%s\t", item.ItemID, devices.label(item.DisplayName, item.MachineID))
+		finding := findingText(web.FindingNameEnglish(item.FindingItem))
 		if resolved {
 			absent, left := "-", "-"
 			if item.Resolution == "cleared" && item.ResolvedAt != nil {
@@ -322,7 +378,7 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 			if item.Resolution == "retired" || item.ResolvedAt != nil && item.ChangedAt.After(*item.ResolvedAt) {
 				left = item.ChangedAt.UTC().Format(time.RFC3339)
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s", findingCell(item), item.Resolution, absent, left)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s", finding, item.Resolution, absent, left)
 		} else {
 			status, until, contact := item.Status, "", ""
 			if item.Decision != nil {
@@ -332,10 +388,13 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 			if item.LastContactAt != nil {
 				contact = item.LastContactAt.UTC().Format(time.RFC3339)
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s", status, web.SeverityLabelEnglish(item.Severity), item.Code, until, contact, findingCell(item))
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s", status, web.SeverityLabelEnglish(item.Severity), item.Code, until, contact, finding)
 			if d := item.Decision; d != nil {
 				fmt.Fprintf(w, "\xff\n    %s by %s until %s: %s\xff", d.Decision, findingText(d.ActorName), until, findingText(d.Reason))
 			}
+		}
+		if evidence := web.FindingEvidenceEnglish(item.FindingItem); evidence != "" {
+			fmt.Fprintf(w, "\xff\n    %s\xff", evidence)
 		}
 		if j := item.SyncJob; j != nil {
 			at := j.CreatedAt

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -103,6 +104,10 @@ func (c *Client) findingWrite(ctx context.Context, r store.FindingRequest, key s
 	}
 	resp, err := c.doRaw(req)
 	if err != nil {
+		var api *APIError
+		if errors.As(err, &api) && operator.IsFindingStateError(api.Code) {
+			return out, findingStateError(resp, api, r.ItemIDs)
+		}
 		return out, err
 	}
 	if err := validateJSONNoStoreResponse(resp.header); err != nil {
@@ -128,4 +133,50 @@ func (c *Client) findingWrite(ctx context.Context, r store.FindingRequest, key s
 		}
 	}
 	return out, nil
+}
+
+func findingStateError(resp operatorRawResponse, api *APIError, ids []int64) error {
+	invalid := errors.New("The Hub returned invalid finding states. Run clawctl-hub findings list, then preview again.")
+	status := http.StatusBadRequest
+	if api.Code == store.OperatorCodePreconditionFailed {
+		status = http.StatusPreconditionFailed
+	}
+	var body struct {
+		model.APIError
+		Items []json.RawMessage `json:"items"`
+	}
+	if resp.status != status || api.Replayed || validateJSONNoStoreResponse(resp.header) != nil ||
+		decodeStrictJSONDocument(resp.body, "finding states", &body) != nil || len(ids) == 0 || len(body.Items) != len(ids) {
+		return invalid
+	}
+	seenIDs := make(map[int64]bool)
+	for i, raw := range body.Items {
+		var item operator.FindingState
+		fields, err := decodeExactJSONObject(raw, "finding state", map[string]any{
+			"item_id": &item.ItemID, "machine_id": &item.MachineID, "display_name": &item.DisplayName,
+			"code": &item.Code, "current_state": &item.CurrentState, "until": &item.Until,
+		})
+		if err != nil || requireResponseFields("finding state", fields, "item_id", "machine_id", "display_name", "code", "current_state") != nil ||
+			item.ItemID <= 0 || item.ItemID != ids[i] || seenIDs[item.ItemID] {
+			return invalid
+		}
+		seenIDs[item.ItemID] = true
+		if item.CurrentState != "unavailable" && (item.MachineID == "" || item.DisplayName == "" || item.Code == "") {
+			return invalid
+		}
+		switch item.CurrentState {
+		case "acknowledged", "deferred":
+			if item.Until == nil || item.Until.IsZero() {
+				return invalid
+			}
+		case "needs-action", "cleared", "retired", "unavailable":
+			if item.Until != nil {
+				return invalid
+			}
+		default:
+			return invalid
+		}
+		api.Items = append(api.Items, item)
+	}
+	return api
 }

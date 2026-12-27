@@ -3635,7 +3635,7 @@
         "type": "object"
       },
       "ErrorEnvelope": {
-        "description": "The one error shape of the operator API.",
+        "description": "The fields shared by operator API errors. Finding decision errors can also include current item states.",
         "properties": {
           "code": {
             "description": "Stable machine-readable code, such as PREVIEW_REQUIRED or OPERATOR_CAPABILITY_REQUIRED.",
@@ -4181,6 +4181,68 @@
           "items",
           "preview_digest",
           "replayed"
+        ],
+        "type": "object"
+      },
+      "FindingState": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "current_state": {
+            "enum": [
+              "needs-action",
+              "acknowledged",
+              "deferred",
+              "cleared",
+              "retired",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "integer"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "until": {
+            "description": "Present only for acknowledged and deferred items.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "machine_id",
+          "display_name",
+          "code",
+          "current_state"
+        ],
+        "type": "object"
+      },
+      "FindingStateError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FindingState"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "items"
         ],
         "type": "object"
       },
@@ -20520,6 +20582,23 @@
             },
             "description": "The preview. Nothing changed."
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FindingStateError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "FINDING_NOT_OPEN and FINDING_NOT_QUIET include each selected item's current state in request order. Other request errors include code and message."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -20615,6 +20694,33 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FindingStateError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "FINDING_NOT_OPEN and FINDING_NOT_QUIET include each selected item's current state in request order. Other request errors include code and message."
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingStateError"
+                }
+              }
+            },
+            "description": "PRECONDITION_FAILED. Nothing changed. Review the selected items in request order, list findings and preview again."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -20680,6 +20786,23 @@
               }
             },
             "description": "The preview. Nothing changed."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FindingStateError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "FINDING_NOT_OPEN and FINDING_NOT_QUIET include each selected item's current state in request order. Other request errors include code and message."
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -20761,6 +20884,33 @@
                 "$ref": "#/components/headers/IdempotencyReplayed"
               }
             }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FindingStateError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "FINDING_NOT_OPEN and FINDING_NOT_QUIET include each selected item's current state in request order. Other request errors include code and message."
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingStateError"
+                }
+              }
+            },
+            "description": "PRECONDITION_FAILED. Nothing changed. Review the selected items in request order, list findings and preview again."
           },
           "default": {
             "$ref": "#/components/responses/Error"

@@ -1111,13 +1111,13 @@ func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operat
 			}
 		}
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "could not read JSON: " + err.Error(),
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: jsonReadMessage,
 		}
 	}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "the top-level JSON value must be an object",
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: jsonObjectMessage,
 		}
 	}
 	switch exactOperatorBodyFieldIssue(raw, dst) {
@@ -1148,12 +1148,12 @@ func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operat
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "invalid JSON: " + err.Error(),
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: jsonDecodeMessage(err),
 		}
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return &operatorTransportRejection{
-			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: "JSON body has extra content after the object",
+			Status: http.StatusBadRequest, Code: "BAD_REQUEST", Detail: jsonObjectMessage,
 		}
 	}
 	return nil

@@ -240,7 +240,10 @@ func main() {
 			cmdMachines(os.Args[2:])
 			return
 		case "findings":
-			exitUnlessHelp(runFindingsCommand(context.Background(), os.Args[2:], os.Stdout, os.Stderr))
+			if err := runFindingsCommand(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
 			return
 		case "audit":
 			cmdAudit(os.Args[2:])

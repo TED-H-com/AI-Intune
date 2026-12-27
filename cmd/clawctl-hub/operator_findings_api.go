@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -40,7 +41,7 @@ func (h *hub) handleOperatorFindings(w http.ResponseWriter, r *http.Request) {
 		Now: time.Now().UTC(), Granted: grant, OperatorTailnetUserID: principal.TailnetUserID, Links: h.agentLinks,
 	})
 	if err != nil {
-		writeFindingError(w, err)
+		h.writeFindingError(w, nil, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -107,7 +108,7 @@ func (h *hub) handlePreviewOperatorFindings(w http.ResponseWriter, r *http.Reque
 	}
 	result, err := operator.New(h.store).PreviewFindings(body)
 	if err != nil {
-		writeFindingError(w, err)
+		h.writeFindingError(w, body.ItemIDs, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -125,7 +126,7 @@ func (h *hub) handleApplyOperatorFindings(w http.ResponseWriter, r *http.Request
 	}
 	result, err := operator.New(h.store).ApplyFindings(body, key, operatorActor(r))
 	if err != nil {
-		writeFindingError(w, err)
+		h.writeFindingError(w, body.ItemIDs, err)
 		return
 	}
 	if result.Replayed {
@@ -134,7 +135,35 @@ func (h *hub) handleApplyOperatorFindings(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, result)
 }
 
-func writeFindingError(w http.ResponseWriter, err error) {
+func (h *hub) writeFindingError(w http.ResponseWriter, ids []int64, err error) {
 	status, code, detail := operator.HTTPError(err)
-	writeErr(w, status, code, detail)
+	if !operator.IsFindingStateError(code) {
+		writeErr(w, status, code, detail)
+		return
+	}
+	const message = "Nothing changed. Some selected items changed since the preview. List findings and preview again."
+	states, err := h.store.FindingDecisionStates(ids)
+	if err != nil {
+		states = make([]store.FindingItem, len(ids))
+		for i, id := range ids {
+			states[i] = store.FindingItem{ItemID: id, Status: "unavailable"}
+		}
+	}
+	result := operator.FindingStateError{APIError: model.APIError{Code: code, Message: message}}
+	for _, item := range states {
+		state := operator.FindingState{
+			ItemID: item.ItemID, MachineID: item.MachineID, DisplayName: item.DisplayName,
+			Code: item.Code, CurrentState: item.Status,
+		}
+		switch {
+		case item.Resolution == "retired":
+			state.CurrentState = "retired"
+		case item.Status == "resolved":
+			state.CurrentState = "cleared"
+		case item.Decision != nil:
+			state.CurrentState, state.Until = item.Decision.Decision, &item.Decision.Until
+		}
+		result.Items = append(result.Items, state)
+	}
+	writeJSON(w, status, result)
 }

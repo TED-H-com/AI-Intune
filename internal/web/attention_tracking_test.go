@@ -324,6 +324,31 @@ func TestAttentionCheckinMatchesDevice(t *testing.T) {
 	}
 }
 
+func TestFindingCurrentStateEnglish(t *testing.T) {
+	at := time.Date(2026, 1, 2, 13, 0, 0, 0, time.FixedZone("offset", 3600))
+	decision := func(kind string) store.FindingItem {
+		return store.FindingItem{Status: "quiet", Decision: &store.FindingDecision{
+			Decision: kind, ActorName: "Sam", DecidedAt: at, Until: at.Add(time.Hour),
+		}}
+	}
+	for _, tc := range []struct {
+		item store.FindingItem
+		want string
+	}{
+		{store.FindingItem{Status: "needs-action"}, "Needs action"},
+		{store.FindingItem{Status: "resolved", Resolution: "retired"}, "Device retired"},
+		{store.FindingItem{Status: "resolved", Resolution: "cleared"}, "Cleared"},
+		{store.FindingItem{Status: "unavailable", ItemID: 8}, "Item 8 is unavailable."},
+		{decision("acknowledged"), "Acknowledged until 2026-01-02 13:00 UTC by Sam on 2026-01-02 12:00 UTC"},
+		{decision("deferred"), "Deferred until 2026-01-02 13:00 UTC by Sam on 2026-01-02 12:00 UTC"},
+		{store.FindingItem{Status: "quiet", Decision: &store.FindingDecision{Decision: "acknowledged", Until: at}}, "Acknowledged until 2026-01-02 12:00 UTC"},
+	} {
+		if got := FindingCurrentStateEnglish(tc.item); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestFindingNameEnglish(t *testing.T) {
 	const message = "worker.service should produce /var/lib/output, but that file does not exist — Check output"
 	codes := []string{

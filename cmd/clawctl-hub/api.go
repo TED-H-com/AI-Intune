@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"math/rand/v2"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -355,11 +358,67 @@ func (h *hub) handleHealthz(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- helpers
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+const (
+	jsonObjectMessage = "Send the request body as one valid JSON object."
+	jsonReadMessage   = "The request body could not be read. Send the request again."
+)
+
+func jsonDecodeMessage(err error) string {
+	var mismatch *json.UnmarshalTypeError
+	if !errors.As(err, &mismatch) {
+		return jsonObjectMessage
+	}
+	const noPath = "Send each field with the type this request expects."
+	if mismatch.Field == "" || mismatch.Type == nil {
+		return noPath
+	}
+	var kind string
+	switch mismatch.Type.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		kind = "a whole number"
+	case reflect.Float32, reflect.Float64:
+		kind = "a number"
+	case reflect.String:
+		kind = "text"
+	case reflect.Bool:
+		kind = "true or false"
+	case reflect.Array, reflect.Slice:
+		kind = "a list"
+	case reflect.Struct, reflect.Map:
+		kind = "an object"
+	default:
+		return noPath
+	}
+	return "Set " + mismatch.Field + " to " + kind + "."
+}
+
+func readAgentBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	defer r.Body.Close()
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
-	if err := dec.Decode(v); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error())
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	if err != nil {
+		message := jsonReadMessage
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			message = "Send a request body of at most 4 MiB."
+		}
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", message)
+		return nil, false
+	}
+	return bytes.Trim(raw, " \t\r\n"), true
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	raw, ok := readAgentBody(w, r)
+	if !ok {
+		return false
+	}
+	if bytes.Equal(raw, []byte("null")) {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", jsonObjectMessage)
+		return false
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", jsonDecodeMessage(err))
 		return false
 	}
 	return true

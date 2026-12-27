@@ -368,7 +368,22 @@ func buildOpenAPIOperation(schemas *openAPISchemas, op openAPIOperation, policy 
 			operation["x-clawctl-response-schema"] = "full"
 		}
 	}
-	operation["responses"] = openAPIResponses(op, schema)
+	responses := openAPIResponses(op, schema)
+	if _, ok := op.Response.(store.FindingReceipt); ok {
+		states := schemas.full(reflect.TypeFor[operator.FindingStateError]())
+		badRequest := map[string]any{"anyOf": []any{states, map[string]any{"$ref": "#/components/schemas/ErrorEnvelope"}}}
+		responses["400"] = map[string]any{
+			"description": "FINDING_NOT_OPEN and FINDING_NOT_QUIET include each selected item's current state in request order. Other request errors include code and message.",
+			"content":     map[string]any{"application/json": map[string]any{"schema": badRequest}},
+		}
+		if op.Success.apply() {
+			responses["412"] = map[string]any{
+				"description": "PRECONDITION_FAILED. Nothing changed. Review the selected items in request order, list findings and preview again.",
+				"content":     map[string]any{"application/json": map[string]any{"schema": states}},
+			}
+		}
+	}
+	operation["responses"] = responses
 	return operation, nil
 }
 
@@ -506,7 +521,7 @@ func openAPIOperationID(summary string) string {
 func openAPIComponents(schemas map[string]any) map[string]any {
 	schemas["ErrorEnvelope"] = map[string]any{
 		"type":        "object",
-		"description": "The one error shape of the operator API.",
+		"description": "The fields shared by operator API errors. Finding decision errors can also include current item states.",
 		"required":    []any{"code", "message"},
 		"properties": map[string]any{
 			"code":    map[string]any{"type": "string", "description": "Stable machine-readable code, such as PREVIEW_REQUIRED or OPERATOR_CAPABILITY_REQUIRED."},
@@ -921,6 +936,15 @@ func (s *openAPISchemas) object(t reflect.Type, mode openAPISchemaMode) map[stri
 		}
 	}
 	schema := map[string]any{"type": "object", "properties": props}
+	switch t {
+	case reflect.TypeFor[operator.FindingStateError]():
+		props["items"] = withoutOpenAPINull(props["items"].(map[string]any))
+	case reflect.TypeFor[operator.FindingState]():
+		props["current_state"].(map[string]any)["enum"] = []string{"needs-action", "acknowledged", "deferred", "cleared", "retired", "unavailable"}
+		until := withoutOpenAPINull(props["until"].(map[string]any))
+		until["description"] = "Present only for acknowledged and deferred items."
+		props["until"] = until
+	}
 	if len(required) > 0 {
 		schema["required"] = required
 	}

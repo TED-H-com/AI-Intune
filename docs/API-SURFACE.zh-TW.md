@@ -18,6 +18,8 @@ the route table and Go types by `TestOperatorOpenAPIDocumentIsGenerated`, and
 responses from a store-backed Hub and rejects fields the document does not list.
 A running Hub serves the same document at `GET /v1/operator/openapi.json`.
 
+操作人員與代理程式送出的 JSON 欄位型別錯誤時，HTTP 400 `BAD_REQUEST` 會指出該改哪個欄位。例如 `{"item_ids":["x"]}` 會收到 `Set item_ids.0 to a whole number.`，陣列位置從零開始。沒有欄位路徑時，訊息為 `Send each field with the type this request expects.`。內容不完整時，訊息為 `Send the request body as one valid JSON object.`。讀取失敗時，訊息為 `The request body could not be read. Send the request again.`。
+
 The additional provider-authenticated `POST /v1/channels/{id}/inbound` operation
 is off by default and uses its own signature/secret boundary. See [CHANNELS.md](CHANNELS.md).
 
@@ -1230,6 +1232,17 @@ canonical policy digests and inherits Hub defaults.
 
 `machine` 依裝置 ID 或目前的顯示名稱完全比對，包含已退役的裝置和所有同名裝置。找不到符合的登錄時，回傳 HTTP 404 `MACHINE_NOT_FOUND`。裝置存在但沒有符合的項目時，回傳 HTTP 200 和空清單。
 
+篩選條件無效時，HTTP 400 `BAD_REQUEST` 會指出需要修正的欄位。
+
+| 欄位 | 修正方式 |
+| --- | --- |
+| `status` | 請指定 `needs-action`、`quiet` 或 `resolved`。 |
+| `machine` | 請填入最長 256 位元組的裝置名稱或識別碼，前後不可有空白。 |
+| `code` | 請填入最長 128 位元組的問題代碼，前後不可有空白。 |
+| `cursor` | 請沿用相同的篩選條件和上一頁的 `next_cursor`，或省略 `cursor` 從第一頁開始。 |
+
+CLI 會在送出要求前檢查 `--status`。若游標無效，請移除 `--cursor` 或改用上一頁列出的值，再執行一次。
+
 未結案項目在狀態已知時提供 `device_state`。Hub 收到裝置報到後，`last_contact_at` 記錄最近一次收到報到的時間。已結案項目省略這兩個欄位，`display_name` 仍顯示目前的登錄名稱。`last_decision` 和 `sync_job` 是 `first_seen_at` 到 `changed_at`（含起訖時間）之間的最後一筆決定與最近一次裝置同步。決定保留結案時的內容；同步工作單顯示目前狀態，所以結案後才跑完的同步會顯示它的結果。
 
 未結案項目的 `evidence_state` 表示裝置最新的狀態。已排除的項目或總覽中沒有該裝置時，省略此欄位。
@@ -1241,6 +1254,8 @@ canonical policy digests and inherits Hub defaults.
 | `not-reporting` | 裝置失聯或從未回報。若曾報到，`last_contact_at` 是 Hub 最近一次收到報到的時間。 |
 | `not-evaluated` | 裝置有身分衝突，暫停評估。 |
 
+`findings list` 會在問題下方另起一行，說明等待清除、裝置未回報或暫停評估的情況。時間已知時，會以 UTC 顯示問題首次消失及最早可清除的時間，或最近一次回報時間。清單、預覽或收據中有多台裝置同名時，每筆都會在名稱後顯示完整識別碼，例如 `Dune (machine sample-device-a)`。JSON 仍分別提供 `display_name` 和 `machine_id`。
+
 Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 `"actions_unavailable": true` 與 `"action_kinds": []`。其他裝置的操作不受影響。已完成評估（包括沒有可用操作）或已結案的項目會省略 `actions_unavailable`。`clawctl-hub findings list` 的文字輸出會在指令的位置顯示 `Next steps unavailable.`。
 
 等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。`action_kinds` 只列出這台裝置上目前可用的相關操作，等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
@@ -1250,6 +1265,14 @@ Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 
 決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
 
 以 `POST /v1/operator/findings/decision-preview` 預覽期限。時長至少一小時，也可指定未來的 RFC 3339 時間。確認收到最長七天，延後處理最長 30 天。以 `POST /v1/operator/findings/decisions` 套用預覽傳回的 `until` 和 `preview_digest`。重新開啟時，以 `POST /v1/operator/findings/reopen-preview` 預覽，再以 `POST /v1/operator/findings/reopens` 套用，省略期限。重送同一筆套用請求時，請沿用原本的 `Idempotency-Key`。
+
+### 問題處理決定的錯誤
+
+`item_ids` 中每個正整數只能出現一次。零或負數會收到 HTTP 400 `FINDING_ITEMS_INVALID` 和 `Select items by their positive item IDs.`，重複的識別碼則會收到 `Select each open item once.`。
+
+預覽或套用決定、重新開啟項目時，HTTP 400 `FINDING_NOT_OPEN` 表示問題已清除、裝置已退役或項目已無法取得。HTTP 400 `FINDING_NOT_QUIET` 表示要重新開啟的項目已無生效中的決定。HTTP 412 `PRECONDITION_FAILED` 表示送出的內容或項目狀態與預覽不符。三者都會傳回 `Cache-Control: no-store` 和 `Nothing changed. Some selected items changed since the preview. List findings and preview again.`。
+
+錯誤回應的 `items` 依要求中的順序排列。每筆包含 `item_id`、`machine_id`、`display_name`、`code` 和 `current_state`。狀態為 `needs-action`、`acknowledged`、`deferred`、`cleared`、`retired` 或 `unavailable`。只有 `acknowledged` 和 `deferred` 會提供 RFC 3339 格式的期限 `until`。無法取得的項目保留項目識別碼，裝置與問題代碼欄位留空。CLI 會列出各項目的目前狀態，並以非零狀態碼結束。請執行 `clawctl-hub findings list`，再為仍可處理的項目重新預覽。
 
 ## Loop episodes (UI first)
 

@@ -943,6 +943,10 @@ status API and path-digested MCP disk status expose the same evidence.
 
 決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
 
+`clawctl-hub findings list` 會在時間已知時以 UTC 顯示問題首次消失、最早可清除或裝置最近一次回報的時間，也會說明身分衝突造成的暫停評估。同一份清單、預覽或收據中有多台裝置同名時，會列出完整的裝置識別碼。CLI 會先檢查 `--status` 再送出要求。篩選條件或游標無效時，API 會以 400 `BAD_REQUEST` 指出需要修正的欄位。
+
+預覽或套用決定、重新開啟項目時，400 `FINDING_NOT_OPEN`、400 `FINDING_NOT_QUIET` 和 412 `PRECONDITION_FAILED` 會依要求中的順序列出[各項目的目前狀態](API-SURFACE.zh-TW.md#問題處理決定的錯誤)。CLI 會顯示這些狀態，並以非零狀態碼結束。請執行 `clawctl-hub findings list`，再為仍可處理的項目重新預覽。
+
 ## Agent no-progress loop episodes
 
 | Capability | Human UI | Operator API / MCP | Coverage |

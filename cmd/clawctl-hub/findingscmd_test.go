@@ -145,6 +145,9 @@ func printedCommandArgs(t *testing.T, preview, prefix string) []string {
 
 func TestFindingsCLIStale(t *testing.T) {
 	f := findingsHub(t)
+	if _, err := f.store.DB().Exec("UPDATE machine_registry SET display_name='Dune' WHERE machine_id=(SELECT machine_id FROM finding_items WHERE item_id=1)"); err != nil {
+		t.Fatal(err)
+	}
 	base, deps := reportCLIServer(t, f)
 	run := func(args ...string) string {
 		t.Helper()
@@ -185,7 +188,11 @@ func TestFindingsCLIStale(t *testing.T) {
 	}
 	before := decision()
 	err := runFindingsCommandWithDeps(t.Context(), a, io.Discard, io.Discard, deps)
-	if err == nil || !strings.Contains(err.Error(), "HTTP 412") || !strings.Contains(err.Error(), "The items or decision changed. Preview again.") {
+	want := "Nothing changed. These items changed since the preview:\n" +
+		"ID  DEVICE  FINDING          CURRENT STATE\n" +
+		"1   Dune    No check-in yet  Deferred until " + before.Until.UTC().Format("2006-01-02 15:04 MST") + "\n" +
+		"Run clawctl-hub findings list, then preview again."
+	if err == nil || err.Error() != want || strings.Contains(err.Error(), "operator API HTTP") {
 		t.Errorf("stale confirm: %v", err)
 	}
 	if after := decision(); before.Actor != "tailscale-user:84" || before.DecisionID <= 0 || before.Decision != "deferred" || before.Reason != "waiting for service" || before != after {
@@ -196,6 +203,54 @@ func TestFindingsCLIStale(t *testing.T) {
 		if !strings.Contains(output, "    replaces: deferred until "+before.Until.Format(time.RFC3339)+" by "+before.Actor+": "+before.Reason) {
 			t.Error("missing replacement details")
 		}
+	}
+}
+
+func TestFindingsCLIRetired(t *testing.T) {
+	f := findingsHub(t)
+	if _, err := f.store.DB().Exec("UPDATE machine_registry SET display_name='Dune' WHERE machine_id=?", f.machine.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.DB().Exec("UPDATE finding_items SET item_id=8,code='reachability.unreachable',finding_key='reachability|reachability.unreachable|' WHERE machine_id=?", f.machine.id); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	args := []string{"acknowledge", "--item", "8", "--until", "1h", "--reason", "review", "--hub-url", base, "--preview"}
+	var out bytes.Buffer
+	if err := runFindingsCommandWithDeps(t.Context(), args, &out, io.Discard, deps); err != nil {
+		t.Fatal(err)
+	}
+	confirm := findingConfirmArgs(t, out.String())
+	if err := f.store.RetireMachine(f.machine.id, f.store.Now()); err != nil {
+		t.Fatal(err)
+	}
+	const want = "Nothing changed. These items changed since the preview:\n" +
+		"ID  DEVICE  FINDING             CURRENT STATE\n" +
+		"8   Dune    Device unreachable  Device retired\n" +
+		"Run clawctl-hub findings list, then preview again."
+	for _, request := range [][]string{confirm, args} {
+		out.Reset()
+		err := runFindingsCommandWithDeps(t.Context(), request, &out, io.Discard, deps)
+		if err == nil || err.Error() != want || strings.Contains(err.Error(), "operator API HTTP") || out.Len() != 0 {
+			t.Errorf("retired device: %v, stdout %q", err, out.String())
+		}
+	}
+}
+
+func TestFindingsCLIFilters(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("bad status sent a request")
+	}))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	args := []string{"list", "--status", "open", "--hub-url", base}
+	if err := runFindingsCommandWithDeps(t.Context(), args, io.Discard, io.Discard, deps); err == nil || err.Error() != "set --status to needs-action, quiet or resolved" {
+		t.Errorf("status: %v", err)
+	}
+	base, deps = reportCLIServer(t, findingsHub(t))
+	args = []string{"list", "--cursor", "bad", "--hub-url", base}
+	if err := runFindingsCommandWithDeps(t.Context(), args, io.Discard, io.Discard, deps); err == nil || err.Error() != "Run the command again without --cursor, or with the --cursor value printed by the previous page." {
+		t.Errorf("cursor: %v", err)
 	}
 }
 
@@ -313,20 +368,36 @@ func TestFindingsCLIListAndHelp(t *testing.T) {
 }
 
 func TestFindingsCLITracking(t *testing.T) {
-	for _, tc := range []struct{ message, subject, state, want string }{
-		{"Missing output", "worker", "current", "Missing output · worker"},
-		{"", "worker\x1fout", "clearing", "Workload output problem · worker / out (clearing)"},
-		{"", "", "not-reporting", "Workload output problem (device not reporting)"},
-		{"", "out", "not-evaluated", "Workload output problem · out (not evaluated)"},
-		{"", "out", "", "Workload output problem · out"},
+	start := time.Date(2026, 1, 2, 13, 0, 0, 0, time.FixedZone("offset", 3600))
+	clear := start.Add(5 * time.Minute)
+	for _, tc := range []struct {
+		message, subject, state string
+		absent, after, contact  *time.Time
+		want                    string
+	}{
+		{"Missing output", "worker", "current", nil, nil, nil, "Missing output · worker"},
+		{"", "worker\x1fout", "clearing", &start, &clear, nil, "Workload output problem · worker / out\n    Absent since 2026-01-02 12:00 UTC. Clears after 2026-01-02 12:05 UTC if it stays absent."},
+		{"", "", "clearing", nil, nil, nil, "Workload output problem\n    Absent now. Clears after five minutes of absence."},
+		{"", "", "not-reporting", nil, nil, &start, "Workload output problem\n    The device is not reporting. Last report: 2026-01-02 12:00 UTC."},
+		{"", "", "not-reporting", nil, nil, nil, "Workload output problem\n    The device is not reporting."},
+		{"", "out", "not-evaluated", nil, nil, nil, "Workload output problem · out\n    Not evaluated while the device has an identity conflict."},
+		{"", "out", "", nil, nil, nil, "Workload output problem · out"},
 	} {
 		var out bytes.Buffer
-		row := operator.FindingItem{FindingItem: store.FindingItem{Status: "needs-action", Code: "workload.artifact", Message: tc.message, Subject: tc.subject, EvidenceState: tc.state}}
+		row := operator.FindingItem{FindingItem: store.FindingItem{
+			Status: "needs-action", Code: "workload.artifact", Message: tc.message, Subject: tc.subject,
+			EvidenceState: tc.state, AbsentSince: tc.absent, ClearsAfter: tc.after, LastContactAt: tc.contact,
+		}}
 		if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.HasSuffix(out.String(), "  "+tc.want+"\n") {
 			t.Errorf("want %q in %q", tc.want, out.String())
+		}
+		for _, suffix := range []string{" (clearing)", " (device not reporting)", " (not evaluated)"} {
+			if strings.Contains(out.String(), suffix) {
+				t.Errorf("unexpected suffix %q", suffix)
+			}
 		}
 	}
 }

@@ -20,6 +20,8 @@ responses from a store-backed Hub and rejects fields the document does not list.
 A running Hub serves the same document at `GET /v1/operator/openapi.json`, and the console
 lists it at Tenant > API reference (`GET /tenant/api`) with a download link.
 
+For operator and agent requests, HTTP 400 `BAD_REQUEST` identifies a field with the wrong JSON type. For example, `{"item_ids":["x"]}` returns `Set item_ids.0 to a whole number.` Array positions start at zero. Without a field path, the message is `Send each field with the type this request expects.` A truncated body returns `Send the request body as one valid JSON object.` A read failure returns `The request body could not be read. Send the request again.`
+
 The additional provider-authenticated `POST /v1/channels/{id}/inbound` operation
 is off by default and uses its own signature/secret boundary. See [CHANNELS.md](CHANNELS.md).
 
@@ -1282,6 +1284,17 @@ An open item’s `evidence_state` describes the latest device overview. The fiel
 
 The `machine` filter selects an exact ID or all registrations with the exact current display name, including retired devices. No matching registration returns HTTP 404 `MACHINE_NOT_FOUND`. A matching registration with no matching items returns HTTP 200 with an empty list.
 
+Invalid filters return HTTP 400 `BAD_REQUEST` with the correction for that field.
+
+| Field | Message |
+| --- | --- |
+| `status` | Set status to needs-action, quiet or resolved. |
+| `machine` | Set machine to a device name or ID of up to 256 bytes, without leading or trailing spaces. |
+| `code` | Set code to a finding code of up to 128 bytes, without leading or trailing spaces. |
+| `cursor` | Use next_cursor from the previous page with the same filters, or leave cursor out to start from the first page. |
+
+The CLI checks `--status` before contacting the Hub. On a cursor error, rerun without `--cursor` or use the previous page’s value with the same filters.
+
 Open items include `device_state` when known. `last_contact_at` records when the Hub last received a check-in and is omitted until one arrives. Resolved items omit both fields. Their `display_name` follows the registration’s current name. Their `last_decision` and `sync_job` are the last decision made and the latest device sync requested from `first_seen_at` through `changed_at`, inclusive. The decision is shown as it stood at closure. The sync job shows its current state, so a sync that finished after the item closed shows how it ended.
 
 | State | Meaning |
@@ -1291,11 +1304,21 @@ Open items include `device_state` when known. `last_contact_at` records when the
 | `not-reporting` | The device is unreachable or has never reported. `last_contact_at` gives the last check-in receipt time when known. |
 | `not-evaluated` | An identity conflict pauses evaluation. |
 
+In text output, `findings list` prints a separate evidence line for the last three states. It includes the absence and clearance times or the last report time in UTC when known. Lists, previews and receipts show the full machine ID beside a name shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. JSON keeps `display_name` and `machine_id` separate.
+
 For a clearing item, `absent_since` records the first observed absence and `clears_after` is five minutes later. The Hub checks every 30 seconds. The Hub keeps pending opening, severity and clearing times across restarts. Both fields are omitted until the Hub observes absence. After a restart, matching evidence restores the original times, and an elapsed timer takes effect on that check. `action_kinds` lists relevant actions currently available to this operator on the device. Only `device_sync` can appear while clearing. Resolved items return `[]`. The latest `sync_job` since opening includes `created_at` and, once finished, `finished_at`.
 
 If the Hub cannot read a device’s actions, its open items include `"actions_unavailable": true` and `"action_kinds": []`. Other devices retain their actions. The field is omitted when actions were evaluated, including when none are available, and for resolved items. In text output, `clawctl-hub findings list` prints `Next steps unavailable.` in place of the commands.
 
 For a cleared item, `resolved_at` records the first observed absence and `changed_at` records when the item left the queue. If `changed_at` is no later than `resolved_at`, the clearance time is unknown. Retirement closes open items immediately, sets both times to retirement and ends outstanding decisions. Restoring the device leaves those items resolved.
+
+### Finding decision errors
+
+Send each positive `item_ids` value once. HTTP 400 `FINDING_ITEMS_INVALID` returns `Select items by their positive item IDs.` for zero or negative IDs and `Select each open item once.` for duplicates.
+
+When previewing or applying a decision or reopening items, HTTP 400 `FINDING_NOT_OPEN` means an item is no longer open on an active device. HTTP 400 `FINDING_NOT_QUIET` means a decision to reopen is no longer active. HTTP 412 `PRECONDITION_FAILED` means the submission no longer matches the preview. All three return `Cache-Control: no-store` and the message `Nothing changed. Some selected items changed since the preview. List findings and preview again.`
+
+The error’s `items` array follows request order. Each entry includes `item_id`, `machine_id`, `display_name`, `code` and `current_state`. The state is `needs-action`, `acknowledged`, `deferred`, `cleared`, `retired` or `unavailable`. Only `acknowledged` and `deferred` include the RFC 3339 deadline `until`. An unavailable item retains its ID with empty device and code fields. The CLI exits with an error and shows each item’s current state. Run `clawctl-hub findings list` and preview the remaining eligible items.
 
 ## Loop episodes (UI first)
 
