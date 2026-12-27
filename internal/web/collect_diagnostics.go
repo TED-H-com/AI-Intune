@@ -17,19 +17,17 @@ import (
 
 // collectDiagnosticsPreviewView is the confirm page for "Collect diagnostics".
 type collectDiagnosticsPreviewView struct {
-	MachineID       string
-	DisplayName     string
-	Reason          string
-	PreviewDigest   string
-	IdempotencyKey  string
-	Timeout         int
-	CurrentRevision int64
-	PlannedRevision int64
-	ActiveJobCount  int64
-	LatestCheckin   string
-	Capability      localizedText
-	JobsEnabled     localizedText
-	Blockers        []localizedText
+	MachineID      string
+	DisplayName    string
+	Reason         string
+	PreviewDigest  string
+	IdempotencyKey string
+	Timeout        int
+	ActiveJobCount int64
+	LatestCheckin  string
+	Capability     localizedText
+	JobsEnabled    localizedText
+	Blockers       []localizedText
 }
 
 func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Request) {
@@ -65,8 +63,7 @@ func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Reques
 	view := &collectDiagnosticsPreviewView{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		Reason: reason, PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
-		Timeout:         preview.ExecutionTimeoutSeconds,
-		CurrentRevision: int64(preview.CurrentResourceRevision), PlannedRevision: int64(preview.PlannedRevision),
+		Timeout:        preview.ExecutionTimeoutSeconds,
 		ActiveJobCount: preview.ActiveJobCount,
 		Capability:     collectDiagnosticsCapabilityLabel(preview.CollectDiagnosticsV1, preview.LatestCheckinSentAt != nil),
 		JobsEnabled:    diagnosticExecutionLabel(preview.JobsEnabled),

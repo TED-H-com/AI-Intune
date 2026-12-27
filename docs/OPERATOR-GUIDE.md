@@ -356,7 +356,7 @@ Device sync requests a fresh, full report. Diagnostics requests a small, redacte
 
 1. Check the effect, device name, ID and timeout. Both jobs default to 60 seconds. To change the timeout, add `--timeout SECONDS` to the preview. If the job is blocked, follow each next step and preview again.
 2. Under **To create exactly this job, run**, replace `REASON` with a quoted reason such as `'Investigate missed reports'`. Run the whole command. It includes the quoted device name, any nondefault timeout and your explicit `--hub-url` or `--db` selection.
-3. Keep `--preview-digest` and `--idempotency-key` together. The digest ties the request to the state you reviewed. If that state changed, preview again. If you lost the response, repeat the exact command with the same reason and key to get the same job.
+3. Keep `--preview-digest` and `--idempotency-key` together. The digest ties the request to the device you reviewed. A rename, a retire or restore, or a job opened on that device means you preview again; a routine check-in or a job on another device does not. If you lost the response, repeat the exact command with the same reason and key to get the same job.
 
 Omitting both flags makes the CLI preview the current state again, create the job, and print the command that repeats that request safely. For scripts, `--preview --json` returns the protocol fields, including `preview_digest`. Supply your own unique key with that digest and reuse it only for the same request.
 

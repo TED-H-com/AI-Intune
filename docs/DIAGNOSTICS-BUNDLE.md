@@ -87,7 +87,9 @@ The digest limits creation to the job you reviewed. If the device state changes,
 Use `--preview --json` for the protocol fields.
 
 The create refuses an Agent that never said it can collect diagnostics with `409 COLLECT_DIAGNOSTICS_CAPABILITY_UNCONFIRMED`, and a
-preview that no longer matches the device with `412 COLLECT_DIAGNOSTICS_PREVIEW_STALE`. The Devices catalog
+preview that no longer matches the device with `412 COLLECT_DIAGNOSTICS_PREVIEW_STALE`: a rename, a retire or restore, a job opened on
+the device, a changed capability or `jobs_enabled`, or another timeout. A routine check-in or a collection on another device leaves the
+preview valid. The Devices catalog
 (`GET /v1/operator/machines/{id}/actions`, `schema_version=9`) lists "Collect diagnostics" from the same preview, blocked with
 `diagnostics_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever
 create would refuse. The read answers `404 JOB_NOT_FOUND` for any job that is not a collect diagnostics job.

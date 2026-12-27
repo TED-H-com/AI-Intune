@@ -407,7 +407,8 @@ live ledger 已有 agent-03 的 `fleet_peer_agent` 以另一組 bearer、另一�
 產生的獨立 verification；executor provenance 仍是原 machine bearer，兩段不互相取代。
 Noop diagnostic 已是 canonical operator operation：Diagnostics Web、兩條 operator JSON mutation
 與 `job create --kind noop` HTTP CLI 共用 `operator.Service.CreateDiagnosticNoop`。Preview 綁 machine
-lifecycle、active-job occupancy、OpenClaw revision 與固定 `{"kind":"noop"}` spec；apply 以 typed
+名稱與 lifecycle、`jobs_enabled`、active-job occupancy、timeout 與固定 `{"kind":"noop"}` spec；OpenClaw revision
+只顯示不綁，因為機隊裡每次 OpenClaw 部署與每張 noop 都會讓它前進；apply 以 typed
 display name、reason、preview digest 與 idempotency key 原子建立 desired state、job、receipt 和 audit。
 Agent claim/lease/event/verification/complete/reject callbacks 的 per-machine bearer 邊界不變。
 

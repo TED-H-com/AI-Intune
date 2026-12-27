@@ -24,8 +24,9 @@ one Store authority (see [Operator transports](#operator-transports)). The first
 - `maintenance_disk_clean_v1` is another field of the same handshake. It is not part of device-sync,
   and it is not inferred from the version string either. If an old agent leaves it out, the Hub does not create a disk-clean job. Whether the agent is ready still depends only on
   `device_sync_v1`, so that an old Hub does not block a new agent at startup. See [MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md);
-- the Store preview pins the exact latest check-in / capability, the machine lifecycle, `jobs_enabled`, nonterminal-job
-  occupancy and the `device:sync` revision. Apply returns a typed rejection for an unconfirmed capability, a retired device, disabled jobs and a stale preview;
+- the Store preview digest binds the device name and lifecycle, the capability and `jobs_enabled` from the exact latest check-in, nonterminal-job
+  occupancy, the timeout and the blockers. The preview also shows the latest check-in times and the `device:sync` revision; the digest leaves them out
+  because every check-in and a sync on any device move them. Apply returns a typed rejection for an unconfirmed capability, a retired device, disabled jobs and a stale preview;
 - selecting the latest check-in requires every `received_at` of that machine to be canonical RFC3339 in UTC with second precision,
   and the `sent_at` of the selected row too. A violation fails closed as a data-integrity refusal, not as a typed rejection
   the operator can fix. The preview shape and `preview_digest` do not change. The same canonical-strict rule also applies to
@@ -42,8 +43,9 @@ one Store authority (see [Operator transports](#operator-transports)). The first
   audit subject and receipt hash are rewritten together, another name cannot pass as the target the operator confirmed at the time. This does not
   bind the receipt to the current registry name, so a later legitimate rename does not affect replay of the original request;
 - replay rebuilds the non-retired machine snapshot and full impact at the time of success from the cached success receipt, and recomputes
-  `preview_digest`. The preview facts inside the receipt cannot be replaced while keeping the original digest, even if the exact JSON and audit hash
-  are rewritten together. The agent clock is still not ordered against the Hub clock;
+  `preview_digest`. A receipt from an earlier Hub, whose digest also bound the check-in times and the revision, is recomputed with that digest.
+  The bound preview facts inside the receipt cannot be replaced while keeping the original digest, even if the exact JSON and audit hash
+  are rewritten together. The receipt's revision is checked against its desired state and job. The agent clock is still not ordered against the Hub clock;
 - the success receipt states `created_by`, and it is checked against both the original request's server-derived creator and the durable desired-state
   row; if any of the three differ, the cache is invalid. When two writers share one preview, only the first gets the `device:sync`
   revision, and the second leaves a rejection decision for a stale preview;
@@ -121,7 +123,8 @@ Use `--preview --json` for the protocol fields.
 
 - The JSON API takes no implied timeout: a body without `execution_timeout_seconds` is refused with `400 BAD_DEVICE_SYNC_TIMEOUT`. The console and CLI fill in 60 seconds.
 - A device whose latest check-in does not say `device_sync_v1=true` previews with the `device_sync_capability_unconfirmed` blocker and no create button,
-  and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED`. A changed check-in, revision or timeout after the preview returns `412 DEVICE_SYNC_PREVIEW_STALE`.
+  and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED`. A rename, a retire or restore, a job opened on the device, a changed capability or `jobs_enabled`, or another timeout after the preview returns
+  `412 DEVICE_SYNC_PREVIEW_STALE`. A routine check-in or a sync on another device leaves the preview valid.
 - The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=9`) lists "Sync device data" among its named actions. It reads the same
   preview, so it is blocked with `device_sync_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever create would refuse.
 - A replay must come from the same principal and source as the original request, because the cached receipt binds the original audit provenance.

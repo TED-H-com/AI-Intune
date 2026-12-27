@@ -421,7 +421,8 @@ The live ledger already has independent verification from agent-03's `fleet_peer
 Executor provenance is still the original machine bearer, and neither part replaces the other.
 The noop diagnostic is already a canonical operator operation. The Diagnostics web page, two operator JSON mutations,
 and the `job create --kind noop` HTTP CLI share `operator.Service.CreateDiagnosticNoop`. The preview binds the machine
-lifecycle, active-job occupancy, the OpenClaw revision, and the fixed `{"kind":"noop"}` spec. The apply uses a typed
+name and lifecycle, `jobs_enabled`, active-job occupancy, the timeout, and the fixed `{"kind":"noop"}` spec. It shows the OpenClaw
+revision without binding it, because every OpenClaw deployment and every noop in the fleet moves it. The apply uses a typed
 display name, a reason, the preview digest, and an idempotency key to create the desired state, job, receipt, and audit atomically.
 The per-machine bearer boundary of the agent claim/lease/event/verification/complete/reject callbacks is unchanged.
 

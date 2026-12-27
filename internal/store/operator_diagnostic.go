@@ -231,7 +231,11 @@ func operatorDiagnosticNoopPreview(snapshot operatorDiagnosticNoopSnapshot, time
 	return result
 }
 
+// operatorDiagnosticNoopPreviewDigest leaves out the revisions: the counter is
+// shared with every OpenClaw deployment in the fleet and moves without this
+// device changing.
 func operatorDiagnosticNoopPreviewDigest(snapshot operatorDiagnosticNoopSnapshot, impact OperatorDiagnosticNoopImpact) string {
+	impact.CurrentResourceRevision, impact.PlannedRevision = 0, 0
 	body := struct {
 		Version           string                       `json:"version"`
 		MachineID         string                       `json:"machine_id"`

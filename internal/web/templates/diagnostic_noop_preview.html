@@ -10,7 +10,6 @@
 <table><tbody>
   <tr><th class="col-220">{{.Locale.T "jobs.column.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
   <tr><th>{{.Locale.T "jobs.diagnostics.timeout"}}</th><td>{{.Locale.T "time.seconds" $p.Timeout}}</td></tr>
-  <tr><th>{{.Locale.T "jobs.detail.revision_label"}}</th><td>{{$p.CurrentRevision}} → {{$p.PlannedRevision}}</td></tr>
   <tr><th>{{.Locale.T "jobs.diagnostics.execution"}}</th><td>{{.Locale.Text $p.JobsEnabled}}</td></tr>
   <tr><th>{{.Locale.T "jobs.diagnostics.active_jobs"}}</th><td>{{$p.ActiveJobCount}}</td></tr>
   <tr><th>{{.Locale.T "jobs.reason"}}</th><td>{{$p.Reason}}</td></tr>

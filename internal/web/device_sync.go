@@ -13,19 +13,17 @@ import (
 
 // deviceSyncPreviewView is the confirm page for "Sync device data".
 type deviceSyncPreviewView struct {
-	MachineID       string
-	DisplayName     string
-	Reason          string
-	PreviewDigest   string
-	IdempotencyKey  string
-	Timeout         int
-	CurrentRevision int64
-	PlannedRevision int64
-	ActiveJobCount  int64
-	LatestCheckin   string
-	Capability      localizedText
-	JobsEnabled     localizedText
-	Blockers        []localizedText
+	MachineID      string
+	DisplayName    string
+	Reason         string
+	PreviewDigest  string
+	IdempotencyKey string
+	Timeout        int
+	ActiveJobCount int64
+	LatestCheckin  string
+	Capability     localizedText
+	JobsEnabled    localizedText
+	Blockers       []localizedText
 }
 
 func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
@@ -61,8 +59,7 @@ func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 	view := &deviceSyncPreviewView{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		Reason: reason, PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
-		Timeout:         preview.ExecutionTimeoutSeconds,
-		CurrentRevision: int64(preview.CurrentResourceRevision), PlannedRevision: int64(preview.PlannedRevision),
+		Timeout:        preview.ExecutionTimeoutSeconds,
 		ActiveJobCount: preview.ActiveJobCount,
 		Capability:     deviceSyncCapabilityLabel(preview.DeviceSyncV1, preview.LatestCheckinSentAt != nil),
 		JobsEnabled:    diagnosticExecutionLabel(preview.JobsEnabled),

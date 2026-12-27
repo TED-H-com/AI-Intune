@@ -24,17 +24,15 @@ type diagnosticPageRow struct {
 }
 
 type diagnosticPreviewView struct {
-	MachineID       string
-	DisplayName     string
-	Reason          string
-	PreviewDigest   string
-	IdempotencyKey  string
-	Timeout         int
-	CurrentRevision int64
-	PlannedRevision int64
-	ActiveJobCount  int64
-	JobsEnabled     localizedText
-	Blockers        []localizedText
+	MachineID      string
+	DisplayName    string
+	Reason         string
+	PreviewDigest  string
+	IdempotencyKey string
+	Timeout        int
+	ActiveJobCount int64
+	JobsEnabled    localizedText
+	Blockers       []localizedText
 }
 
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
@@ -98,8 +96,7 @@ func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	view := &diagnosticPreviewView{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		Reason: reason, PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
-		Timeout:         preview.ExecutionTimeoutSeconds,
-		CurrentRevision: int64(preview.CurrentResourceRevision), PlannedRevision: int64(preview.PlannedRevision),
+		Timeout:        preview.ExecutionTimeoutSeconds,
 		ActiveJobCount: preview.ActiveJobCount,
 		JobsEnabled:    diagnosticExecutionLabel(preview.JobsEnabled),
 	}

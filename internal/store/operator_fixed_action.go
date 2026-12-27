@@ -182,8 +182,24 @@ func (a *fixedDeviceAction) rejectionAuditDetail(code, detail string) string {
 	return rejectionEvidence(a.rejectPrefix, code, detail)
 }
 
+// previewDigest binds the device, its generation, the action, its timeout and
+// what blocks it. Check-in times and the fleet-wide revision counter move
+// without this device changing, so they stay out of it; a job opened on this
+// device still voids the preview through the active job count.
 func (a *fixedDeviceAction) previewDigest(snapshot fixedActionSnapshot, impact fixedActionImpact) string {
+	return fixedActionPreviewDigest(a.version, snapshot, a.publicImpact(confirmedFixedActionImpact(impact)))
+}
+
+// fullFixedActionPreviewDigest is the digest earlier Hubs stored in receipts:
+// the same facts plus check-in times and revisions.
+func (a *fixedDeviceAction) fullFixedActionPreviewDigest(snapshot fixedActionSnapshot, impact fixedActionImpact) string {
 	return fixedActionPreviewDigest(a.version, snapshot, a.publicImpact(impact))
+}
+
+func confirmedFixedActionImpact(impact fixedActionImpact) fixedActionImpact {
+	impact.LatestCheckinSentAt, impact.LatestCheckinReceivedAt = nil, nil
+	impact.CurrentResourceRevision, impact.PlannedRevision = 0, 0
+	return impact
 }
 
 // fixedActionPreviewDigest hashes the facts an operator confirms. impact is
@@ -639,7 +655,8 @@ func (a *fixedDeviceAction) validateReceipt(receipt fixedActionReceipt, req Oper
 		LatestCheckinReceivedAt: impact.LatestCheckinReceivedAt, ActiveJobCount: impact.ActiveJobCount,
 		CurrentResourceRevision: impact.CurrentResourceRevision,
 	}
-	if a.previewDigest(previewSnapshot, impact) != receipt.PreviewDigest {
+	if a.previewDigest(previewSnapshot, impact) != receipt.PreviewDigest &&
+		a.fullFixedActionPreviewDigest(previewSnapshot, impact) != receipt.PreviewDigest {
 		return errors.New("cached " + a.noun + " receipt preview facts are invalid")
 	}
 	return nil
