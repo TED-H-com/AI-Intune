@@ -74,6 +74,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The daily summary states an identity conflict once and adds a short device ID to names that more than one device shares. `job create` usage asks for a machine ID. First-run setup with `CLAWCTL_SETUP_CODE` asks for that value instead of pointing to the Hub log.
 - Refused console requests (an unknown device, an incomplete join decision, sign-in form or language choice, and the other console forms) answer with a console page that keeps the navigation and links back to the page they came from.
 - The console language switch refuses a return address that would lead off the Hub.
+- An unsent Attention reason stays with the device or fleet view it was written for; a saved decision or reopening clears the drafts of the tab.
 
 ### Performance
 

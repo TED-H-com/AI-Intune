@@ -730,6 +730,39 @@ func TestAttentionReceipt(t *testing.T) {
 	}
 }
 
+func TestAttentionReasonScopes(t *testing.T) {
+	s, _, machines := attentionFixture(t, "Cedar", "Birch")
+	p := diskWebPrincipal(true, true, "sample-operator")
+	reason := regexp.MustCompile(`<input [^>]*name="reason"[^>]*>`)
+	for _, route := range []string{"decision", "reopen"} {
+		action := "/attention/" + route + "-preview"
+		for _, scope := range append(machines, "") {
+			path := "/attention"
+			if scope != "" {
+				path += "?machine=" + url.QueryEscape(scope)
+			}
+			w := settingsWriteRequest(t, s, "GET", path, nil, p, "en")
+			_, form, found := strings.Cut(w.Body.String(), `action="`+action+`"`)
+			form, _, _ = strings.Cut(form, "</form>")
+			if w.Code != 200 || !found || !strings.Contains(reason.FindString(form), `data-reason-scope="`+scope+`"`) {
+				t.Errorf("%s: %s reason missing scope %q (status %d)", path, route, scope, w.Code)
+			}
+		}
+		fields := url.Values{"item_ids": {"1", "2"}, "choice": {"acknowledged:3600"}, "reason": {"review"}}
+		preview := settingsWriteRequest(t, s, "POST", action, fields, p, "en")
+		form := attentionFields(preview.Body.String())
+		save := settingsWriteRequest(t, s, "POST", "/attention/"+route+"s", form, p, "en")
+		if preview.Code != 200 || save.Code != 303 {
+			t.Fatalf("%s preview status %d, save status %d", route, preview.Code, save.Code)
+		}
+		path, _, _ := strings.Cut(save.Header().Get("Location"), "#")
+		receipt := settingsWriteRequest(t, s, "GET", path, nil, p, "en")
+		if receipt.Code != 200 || !strings.Contains(receipt.Body.String(), `data-reason-saved>`) {
+			t.Errorf("%s receipt missing saved marker (status %d)", route, receipt.Code)
+		}
+	}
+}
+
 func TestAttentionReasonCounter(t *testing.T) {
 	s, _, _ := attentionFixture(t, "sample-host-1")
 	body := settingsWriteRequest(t, s, "GET", "/attention", nil, diskWebPrincipal(true, true, "sample-operator"), "en").Body.String()

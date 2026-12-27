@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +14,38 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"github.com/TED-H-com/AI-Intune/internal/web"
 )
+
+func TestAttentionReasonScriptCSP(t *testing.T) {
+	st := boundaryStore(t)
+	ui, err := web.New(st, "hub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newHubHTTPHandler(&hub{store: st}, ui, &boundaryAuthorizer{allow: true}, testOperatorAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	req := newBoundaryRequest(http.MethodGet, "/attention", nil)
+	req.RemoteAddr = boundaryPrincipal(operatorauth.View).SourceAddr + ":4321"
+	handler.ServeHTTP(w, req)
+	_, rest, found := strings.Cut(w.Body.String(), `<script data-audit-reason>`)
+	script, _, closed := strings.Cut(rest, "</script>")
+	if w.Code != http.StatusOK || !found || !closed || script != web.ReasonScript {
+		t.Fatalf("expected the inline reason script on Attention (status %d)", w.Code)
+	}
+	sum := sha256.Sum256([]byte(script))
+	hash := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+	_, sources, _ := strings.Cut(w.Header().Get("Content-Security-Policy"), "script-src ")
+	sources, _, _ = strings.Cut(sources, ";")
+	if hash != web.ReasonScriptHash() || !strings.Contains(sources, "'"+hash+"'") {
+		t.Error("Attention script-src must allow the served reason script")
+	}
+}
 
 func TestAttentionAgentToReport(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)

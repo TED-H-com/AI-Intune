@@ -18,7 +18,7 @@ const (
 // Only reasons are kept in tab-local storage. After saving a decision, mark
 // the page with data-reason-saved to clear drafts before restoring fields.
 const ReasonScript = `(function(){
-  var prefix = 'audit-reason:' + location.pathname + ':';
+  var prefix = 'audit-reason:';
   if (document.querySelector('[data-reason-saved]')) {
     try {
       Object.keys(sessionStorage).forEach(function(key){
@@ -52,7 +52,8 @@ const ReasonScript = `(function(){
     var max = Number(input.getAttribute('maxlength') || 500);
     input.removeAttribute('maxlength');
     var counter = counterFor(input);
-    var key = prefix + (input.form ? input.form.action : '');
+    var scope = input.getAttribute('data-reason-scope') || '';
+    var key = prefix + (input.form ? input.form.action : '') + ':' + scope;
     try {
       if (!input.value) input.value = sessionStorage.getItem(key) || '';
     } catch(e) {}

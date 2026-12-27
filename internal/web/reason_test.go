@@ -23,7 +23,9 @@ func TestReasonScriptLimitsAndDrafts(t *testing.T) {
 		"Shorten the reason to %d characters.", "請將理由縮短到 %d 個字元以內。",
 		"input[data-byte-limit]", "new TextEncoder().encode(value).length",
 		"Shorten the device name to %d bytes.", "請將裝置名稱縮短到 %d 位元組以內。",
-		"'audit-reason:' + location.pathname + ':'", "key.startsWith(prefix)",
+		"var prefix = 'audit-reason:';", "if (key.startsWith(prefix)) sessionStorage.removeItem(key)",
+		"var scope = input.getAttribute('data-reason-scope') || '';",
+		"var key = prefix + (input.form ? input.form.action : '') + ':' + scope;",
 	} {
 		if !strings.Contains(ReasonScript, want) {
 			t.Errorf("reason script missing %q", want)
@@ -37,10 +39,6 @@ func TestReasonScriptLimitsAndDrafts(t *testing.T) {
 	}
 	// Exercise prefilled names and edits with the actual script and UTF-8 encoder.
 	t.Run("device names", func(t *testing.T) {
-		node, err := exec.LookPath("node")
-		if err != nil {
-			t.Skip("Node.js is required to execute the browser script")
-		}
 		const harness = `
 const assert = require('node:assert/strict');
 const location = {pathname: '/machines/join'};
@@ -78,10 +76,61 @@ for (const [lang, unit, warning] of [
   assert.equal(input.warning, '');
 }
 `
-		cmd := exec.CommandContext(t.Context(), node)
-		cmd.Stdin = strings.NewReader(harness)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			t.Errorf("device name counter: %v: %s", err, output)
-		}
+		runReasonScript(t, harness)
 	})
+}
+
+func TestReasonDraftIsolation(t *testing.T) {
+	runReasonScript(t, `
+const assert = require('node:assert/strict');
+class Storage {
+  getItem(key) { return this[key] ?? null; }
+  setItem(key, value) { this[key] = value; }
+  removeItem(key) { delete this[key]; }
+}
+const sessionStorage = new Storage();
+sessionStorage.setItem('other', 'keep');
+const location = {pathname: '/attention'};
+function render(scope, action, value = '', saved = false) {
+  const input = {
+    value, form: {action},
+    getAttribute: key => key === 'data-reason-scope' ? scope : null,
+    hasAttribute: () => false,
+    removeAttribute() {}, after() {}, setCustomValidity() {}, addEventListener() {}
+  };
+  const document = {
+    documentElement: {lang: 'en'},
+    querySelector: selector => saved && selector === '[data-reason-saved]',
+    querySelectorAll: selector => selector.includes('name="reason"') ? [input] : [],
+    createElement: () => ({setAttribute() {}})
+  };
+`+ReasonScript+`
+  return input.value;
+}
+const decide = '/attention/decision-preview', reopen = '/attention/reopen-preview';
+render('Cedar', decide, 'Cedar review');
+assert.equal(render('Birch', decide), '');
+assert.equal(render('', decide), '');
+assert.equal(render('Cedar', reopen), '');
+render('Birch', decide, 'Birch review');
+render('', reopen, 'Fleet review');
+location.pathname = decide;
+assert.equal(render('Cedar', decide), 'Cedar review');
+sessionStorage.setItem('audit-reason:/old-path:action', 'previous draft');
+assert.equal(render('Cedar', decide, '', true), '');
+assert.deepEqual(Object.keys(sessionStorage), ['other']);
+`)
+}
+
+func runReasonScript(t *testing.T, harness string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node.js is required to execute the browser script")
+	}
+	cmd := exec.CommandContext(t.Context(), node)
+	cmd.Stdin = strings.NewReader(harness)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("reason script: %v: %s", err, output)
+	}
 }
