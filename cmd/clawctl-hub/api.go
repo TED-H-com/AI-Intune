@@ -369,7 +369,11 @@ func jsonDecodeMessage(err error) string {
 		return jsonObjectMessage
 	}
 	const noPath = "Send each field with the type this request expects."
-	if mismatch.Field == "" || mismatch.Type == nil {
+	if mismatch.Field == "" {
+		// The top-level value itself has the wrong type.
+		return jsonObjectMessage
+	}
+	if mismatch.Type == nil {
 		return noPath
 	}
 	var kind string

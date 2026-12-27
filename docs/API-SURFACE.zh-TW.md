@@ -18,7 +18,7 @@ the route table and Go types by `TestOperatorOpenAPIDocumentIsGenerated`, and
 responses from a store-backed Hub and rejects fields the document does not list.
 A running Hub serves the same document at `GET /v1/operator/openapi.json`.
 
-操作人員與代理程式送出的 JSON 欄位型別錯誤時，HTTP 400 `BAD_REQUEST` 會指出該改哪個欄位。例如 `{"item_ids":["x"]}` 會收到 `Set item_ids.0 to a whole number.`，陣列位置從零開始。沒有欄位路徑時，訊息為 `Send each field with the type this request expects.`。內容不完整時，訊息為 `Send the request body as one valid JSON object.`。讀取失敗時，訊息為 `The request body could not be read. Send the request again.`。
+操作人員與代理程式送出的 JSON 欄位型別錯誤時，HTTP 400 `BAD_REQUEST` 會指出該改哪個欄位。例如 `{"item_ids":["x"]}` 會收到 `Set item_ids.0 to a whole number.`，陣列位置從零開始。內容不是單一 JSON 物件或不完整時，訊息為 `Send the request body as one valid JSON object.`。讀取失敗時，訊息為 `The request body could not be read. Send the request again.`。
 
 The additional provider-authenticated `POST /v1/channels/{id}/inbound` operation
 is off by default and uses its own signature/secret boundary. See [CHANNELS.md](CHANNELS.md).

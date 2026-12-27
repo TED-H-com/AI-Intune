@@ -20,7 +20,7 @@ responses from a store-backed Hub and rejects fields the document does not list.
 A running Hub serves the same document at `GET /v1/operator/openapi.json`, and the console
 lists it at Tenant > API reference (`GET /tenant/api`) with a download link.
 
-For operator and agent requests, HTTP 400 `BAD_REQUEST` identifies a field with the wrong JSON type. For example, `{"item_ids":["x"]}` returns `Set item_ids.0 to a whole number.` Array positions start at zero. Without a field path, the message is `Send each field with the type this request expects.` A truncated body returns `Send the request body as one valid JSON object.` A read failure returns `The request body could not be read. Send the request again.`
+For operator and agent requests, HTTP 400 `BAD_REQUEST` identifies a field with the wrong JSON type. For example, `{"item_ids":["x"]}` returns `Set item_ids.0 to a whole number.` Array positions start at zero. A body that is not one JSON object, or is truncated, returns `Send the request body as one valid JSON object.` A read failure returns `The request body could not be read. Send the request again.`
 
 The additional provider-authenticated `POST /v1/channels/{id}/inbound` operation
 is off by default and uses its own signature/secret boundary. See [CHANNELS.md](CHANNELS.md).
