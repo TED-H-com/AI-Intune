@@ -1007,7 +1007,7 @@
     <input type="hidden" name="desired_state" value="active">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
     <label><span class="field-label">{{$.Locale.T "machine.lifecycle.restore_reason"}}</span>
-      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.lifecycle.restore_placeholder"}}"
+      <input type="text" name="reason" data-reason-scope="{{$m.LifecycleRevision}}:active" placeholder="{{$.Locale.T "machine.lifecycle.restore_placeholder"}}"
              autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.lifecycle.restore_preview"}}</button>
@@ -1020,7 +1020,7 @@
     <input type="hidden" name="desired_state" value="retired">
     <input type="hidden" name="expected_revision" value="{{$m.LifecycleRevision}}">
     <label><span class="field-label">{{$.Locale.T "machine.lifecycle.retire_reason"}}</span>
-      <input type="text" name="reason" placeholder="{{$.Locale.T "machine.lifecycle.retire_placeholder"}}"
+      <input type="text" name="reason" data-reason-scope="{{$m.LifecycleRevision}}:retired" placeholder="{{$.Locale.T "machine.lifecycle.retire_placeholder"}}"
              autocomplete="off" required aria-required="true">
     </label>
     <button type="submit">{{$.Locale.T "machine.lifecycle.retire_preview"}}</button>

@@ -148,6 +148,7 @@ func TestRowReasonDraftScopes(t *testing.T) {
 		forms        int
 	}{
 		{"machine.html", `action="/apps/packages/{{.PackageID}}/removal-preview"`, 1},
+		{"machine.html", `action="/machines/{{$m.MachineID}}/lifecycle-preview"`, 2},
 		{"deployment.html", `action="/deployments/preview"`, 1},
 		{"tailnet.html", `action="/settings/tailnet/peer-ignore-preview"`, 2},
 		{"disk_machine.html", `action="/tenant/disk-alerts/ack/preview"`, 1},
