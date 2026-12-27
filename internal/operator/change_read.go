@@ -134,9 +134,11 @@ type ChangeListResult struct {
 // account identifier, path, PID, argv, note, error, or free-form reason field;
 // measured is a typed boolean, and free-form reason remains forbidden.
 type ChangeValue struct {
-	State     *state.State `json:"state"`
-	Lifecycle *string      `json:"lifecycle"`
-	Present   *bool        `json:"present"`
+	// FailureSource explains status, without adding a change to the ledger.
+	FailureSource string       `json:"failure_source,omitempty"`
+	State         *state.State `json:"state"`
+	Lifecycle     *string      `json:"lifecycle"`
+	Present       *bool        `json:"present"`
 	// Measured 只在 systemd 且 present 為 false 或 null 時出現；它是區分
 	//「systemctl 明確回答沒有這個 unit」與「這一輪沒量到」的唯一欄位。
 	// ⚠ present=true 時一定是 nil。
@@ -824,6 +826,9 @@ func projectObservationValue(kind, raw, field string, item *ChangeItem) *ChangeV
 		if knownCredentialStatus(credential.Status) {
 			status := credential.Status
 			value.Status = &status
+			if model.InvalidSavedSignin(status, credential.Source) {
+				value.FailureSource = credential.Source
+			}
 		} else {
 			item.Issues = append(item.Issues, field+"_credential_status_not_canonical")
 		}

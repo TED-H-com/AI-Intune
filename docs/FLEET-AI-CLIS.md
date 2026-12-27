@@ -162,6 +162,10 @@ ignore source-less legacy Gemini credentials when the machine reports agy
 present, while still judging invalid agy credentials. Other providers retain
 their existing judgement.
 
+A `failed` credential from `claude-automation` or `agy` means **Saved sign-in invalid**.
+The device rejected the local file before making a request. For other sources,
+including an omitted source, `failed` means **Last request failed**.
+
 Grok auth entries under `https://auth.x.ai::*` with an expired access token
 and a non-empty `refresh_token` are reported as `configured`/refreshable when
 `expires_at` is at most 30 days in the past. Access-token expiry is omitted
@@ -182,8 +186,9 @@ soon-expiring sign-ins, and is hidden when none need you. Healthy
 accounts are under **Signed in**. If the CLI is missing and its saved sign-in
 has expired beyond the renewal grace period, failed, or is unreadable for agy,
 the page and `clawctl-hub signins` list it separately and include it in the count.
-Install the CLI on the device and sign in again, or remove the saved sign-in
-from the device. Other missing CLIs are listed under **Not installed**. Each
+For **Saved sign-in invalid**, replace the saved sign-in with a valid one or
+remove it. The device reports again at its next check-in. For other saved
+sign-in issues, install the CLI and sign in again or remove the saved sign-in. Other missing CLIs are listed under **Not installed**. Each
 offers no **Sign in** and is left out of the count, and once a profile installs
 it, its sign-in shows with the others. gh has no CLI check, so the Agent itself
 reports when gh is not on the machine's search path, and gh is then listed the

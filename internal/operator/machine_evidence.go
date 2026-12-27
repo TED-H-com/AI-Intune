@@ -360,6 +360,8 @@ const (
 // validateExactJSONShape 驗證完整 JSON 形狀；多送一欄會讓舊 CLI 拒收整份 evidence，
 // 不是只看不到這欄。所以它刻意標成 json:"-"，MachineEvidenceSchemaVersion 也維持 6。
 type MachineCredential struct {
+	// FailureSource is restricted to the two recognized private file sources.
+	FailureSource         string                       `json:"failure_source,omitempty"`
 	Provider              EvidenceText                 `json:"provider"`
 	Status                model.CredStatus             `json:"status"`
 	ExpiresAt             *time.Time                   `json:"expires_at"`
@@ -620,7 +622,17 @@ func (s *Service) MachineEvidence(request MachineEvidenceRequest, asOf time.Time
 		item.RunningReason = projectOptionalMachineEvidenceText(machineEvidenceCLIToolReason, tool.RunningReason)
 		result.CLITools.Items = append(result.CLITools.Items, item)
 	}
+	// MachineReadEvidence omits the source. Join failed rows to the same
+	// provider facts the judge saw at this evaluation time, before scrubbing
+	// provider names for display.
+	var failures map[string]string
 	for _, credential := range evidence.Credentials {
+		if credential.Status == model.CredFailed && failures == nil {
+			failures, err = s.credentialFailures(request.MachineID, evaluatedAt)
+			if err != nil {
+				return MachineEvidenceResult{}, err
+			}
+		}
 		// 三態先把「未過期、不適用」留下來。⚠ expired 守衛不能省：CredGrace
 		// 對非 expired 一律回 false，直接拿它的 bool 會把一張沒過期的票判成超過寬限。
 		graceStatus := MachineCredentialGraceNotApplicable
@@ -659,6 +671,9 @@ func (s *Service) MachineEvidence(request MachineEvidenceRequest, asOf time.Time
 			PeersTotal:        credential.PeersTotal, PeersTruncated: credential.PeersTruncated,
 			Peers:       make([]MachineCredentialPeer, 0, len(credential.Peers)),
 			GraceStatus: graceStatus,
+		}
+		if source := failures[credential.Provider]; model.InvalidSavedSignin(credential.Status, source) {
+			item.FailureSource = source
 		}
 		if credential.Note != "" {
 			note := projectMachineEvidenceText(machineEvidenceCredentialNote, credential.Note)

@@ -2874,11 +2874,11 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 
 func credWord(t *testing.T, cs model.CredStatus) string {
 	t.Helper()
-	fn, ok := funcs["credLabelID"].(func(model.CredStatus) string)
+	fn, ok := funcs["credLabelID"].(func(model.CredStatus, string) string)
 	if !ok {
 		t.Fatal("credLabelID 不見了或簽章變了")
 	}
-	id := fn(cs)
+	id := fn(cs, "")
 	if id == "" {
 		t.Fatalf("%s 沒有對應的訊息", cs)
 	}

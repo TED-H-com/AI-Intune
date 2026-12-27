@@ -190,10 +190,10 @@ func healthFromCredential(cli string, slot int, c model.Credential, now time.Tim
 		h.Status = "logged_out"
 		h.Reason = "Sign-in is missing or expired"
 	case model.CredFailed:
-		h.Status = "unknown"
-		h.Reason = "Sign-in file could not be safely read"
-		if c.VerificationMethod == model.VerifyLiveRequest {
-			h.Status, h.Reason = "failing", "Recent provider request failed"
+		if model.InvalidSavedSignin(c.Status, c.Source) {
+			h.Reason = "Saved sign-in invalid"
+		} else {
+			h.Status, h.Reason = "failing", "Last request failed"
 		}
 	}
 	if h.Status == "ok" && c.ExpiresAt != nil && c.ExpiresAt.Before(now.Add(24*time.Hour)) {

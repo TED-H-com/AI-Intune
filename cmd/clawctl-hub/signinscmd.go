@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -124,6 +125,19 @@ func writeSignins(out io.Writer, groups []store.SigninGroup) error {
 		}
 	}
 	for _, g := range saved {
+		if g.SavedSigninIssue == "failed" {
+			for _, h := range g.Hosts {
+				action := "Last request failed. Install the CLI on the device and sign in again, or remove the saved sign-in from the device."
+				if h.Status == "saved_signin_invalid" {
+					action = operator.SavedSigninAction
+				}
+				if _, err := fmt.Fprintln(out, terminalSafe(g.CLI), signinAccountText(g),
+					terminalSafe(h.MachineID), terminalSafe(h.DisplayName), "The CLI is not installed.", action); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		fact := "The saved sign-in needs attention."
 		if g.SavedSigninIssue == "expired" {
 			fact = "The saved sign-in has expired."
@@ -212,6 +226,8 @@ func signinStatusText(status string) string {
 		return "Expires soon"
 	case "logged_out":
 		return "Signed out"
+	case "saved_signin_invalid":
+		return "Saved sign-in invalid"
 	case "failing":
 		return "Recent sign-in failure"
 	case "unknown", "":
@@ -225,7 +241,9 @@ func signinStatusText(status string) string {
 // reason, monitor-only, and a version the probe could not read.
 func signinNoteText(h store.SigninHost) string {
 	var notes []string
-	if reason := strings.TrimSpace(h.Reason); reason != "" {
+	if h.Reason == "Saved sign-in invalid" {
+		notes = append(notes, operator.SavedSigninAction)
+	} else if reason := strings.TrimSpace(h.Reason); reason != "" {
 		notes = append(notes, terminalSafe(reason))
 	}
 	if h.MonitorOnly {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/phrase"
 )
 
@@ -833,7 +834,7 @@ func Derive(f Facts) Judgement {
 			promote(2, m)
 		case "failed":
 			m := say(phrase.P(sayCredentialFailed, c.Provider))
-			if c.Source == "agy" || c.Source == "claude-automation" {
+			if model.InvalidSavedSignin(model.CredStatus(c.Status), c.Source) {
 				m = say(phrase.P(sayCredentialInvalid, c.Provider, c.Note))
 			}
 			add("credential", "credential.health", c.Provider, 3, false, m)

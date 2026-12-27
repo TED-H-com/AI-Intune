@@ -295,6 +295,10 @@ file/refresh/expiry clocks、Hub 觀測 clocks 與 append-only refresh history�
 `active_account_selected`／count，不回識別碼；token、hash 與其他 secret-bearing fields 不存在於 Store/API DTO。
 同 provider 的 peer 只證明另一台曾自動續期，不證明兩台是同一張票，且每列最多六個 peers。
 
+主控台與 CLI 依憑證來源區分「儲存的登入無效」與「最近一次請求失敗」。
+機器證據和變更中，只有來自 `claude-automation` 或 `agy` 且狀態為 `failed` 的憑證帶有 `failure_source`。
+此欄位補充說明狀態，不會產生變更事件，也不會列入 `changed_fields`。其他來源值不會公開。
+
 Occupancy rows 只從 Hub append-only `ticket_occupancy_observation` 聚合真的完成回合，不讀 process 或憑證檔。
 OpenClaw task log 是 producer、observer agent 是 relay、Hub 是 aggregator；provider/source 保留上游原文不正規化，
 error 只計數不分類。Profile ID、session/occupant evidence、job/model、token 與 raw error 都不進 DTO；每個

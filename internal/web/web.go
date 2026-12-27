@@ -1451,7 +1451,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read OOM evidence", err)
 		return
 	}
-	checklist, err := s.store.HostChecklist(machine.Item.MachineID, time.Now().UTC())
+	checklist, err := s.operator.HostChecklist(machine.Item.MachineID, now)
 	if err != nil {
 		s.fail(w, r, "Unable to load readiness", err)
 		return
@@ -2078,7 +2078,7 @@ var funcs = template.FuncMap{
 	// 要不要人動手是判決的事：一張閒置的 8 小時票過期 2 小時，
 	// 下次用到自己續 —— 「發現」那一段會說它還在寬限內、什麼時候才算卡住。
 	// 狀態欄跟發現欄各說各話，人會相信比較嚇人的那個。
-	"credLabelID": func(s model.CredStatus) string { return credentialStatusLabelIDs[s] },
+	"credLabelID": credentialStatusLabelID,
 	// verifyLabelID 回答「左邊那個狀態是怎麼得到的」。
 	//
 	// ⚠ 它存在的唯一理由，是讓「有憑證，還沒到期」不可能被讀成「登入正常」。

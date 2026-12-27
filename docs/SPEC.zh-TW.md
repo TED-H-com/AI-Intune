@@ -666,6 +666,9 @@ CLI 版本不在 `SupportedVersions()` 內時：**`Discover` 與 `AuthStatus` �
 
 Credential probes are offline file inspections. Claude automation uses a plain setup-token line; agy uses JSON. See [Fleet AI CLIs](FLEET-AI-CLIS.md#agent-credential-observations) for file safety checks and the additive `source` contract. Refreshable agy and long-lived Claude automation report `configured` without `expires_at`; legacy Gemini credentials are ignored when agy is present.
 
+當 `claude-automation` 或 `agy` 回報憑證狀態為 `failed`，畫面會顯示「儲存的登入無效」。
+裝置無法使用本機檔案，未送出請求。其他來源（含未提供來源）的 `failed` 會顯示「最近一次請求失敗」。
+
 ---
 
 ## 7. 開源整合決策

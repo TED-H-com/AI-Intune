@@ -433,7 +433,9 @@ clawctl-hub tickets --days 14 --csv
 clawctl-hub machine timeline --machine MACHINE_ID --days 7 --csv
 ```
 
-`clawctl-hub signins` lists saved sign-ins that need attention even when their CLI is missing. Install the CLI and sign in again on the device, or remove the saved sign-in there. `signins --json` identifies these groups by `saved_signin_issue` and includes them in `needs`.
+**Saved sign-in invalid** means that the device could not use its saved Claude automation or agy sign-in. Replace the saved sign-in with a valid one or remove it. The device reports again at its next check-in. A failed provider request appears as **Last request failed**. Check `machines evidence` for the current credential status and `report changes` for earlier observations.
+
+`clawctl-hub signins` lists saved sign-ins that need attention even when their CLI is missing. For other issues with a missing CLI, install the CLI and sign in again on the device, or remove the saved sign-in there. `signins --json` identifies these groups by `saved_signin_issue` and includes them in `needs`.
 
 `report errors limits` counts only refusals. The Hub can store records in a window with no refusals. The console shows Hub receipt times to the second in the Hub’s local time zone.
 

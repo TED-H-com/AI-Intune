@@ -309,7 +309,7 @@ func changeValueSummary(kind string, value *operator.ChangeValue) string {
 		appendBool("linger", value.LingerEnabled)
 	case operator.ChangeKindCredential:
 		if value.Status != nil {
-			parts = append(parts, "status="+string(*value.Status))
+			parts = append(parts, "status="+credentialStatusText(*value.Status, value.FailureSource))
 		}
 		if value.ExpiresAt != nil {
 			parts = append(parts, "expires="+value.ExpiresAt.Format(time.RFC3339))

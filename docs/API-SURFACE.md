@@ -1730,8 +1730,13 @@ other missing CLIs and signed-in accounts. `--json` returns the same array.
 A group with `saved_signin_issue` contains hosts with `not_installed=true` that
 count toward `needs`. Values are `expired` (past the renewal grace period),
 `failed` and `unknown` (unreadable agy sign-in). The field is otherwise omitted.
-None
-of them exposes login URLs, device codes, pasted codes, or credentials.
+For an invalid saved sign-in the host status is `saved_signin_invalid`. Replace the saved sign-in
+with a valid one or remove it. The device reports again at its next check-in.
+The readiness checklist gives the same next step for a failed sign-in check.
+Machine evidence and changes carry `failure_source` on `failed` credentials from `claude-automation` or `agy`.
+Other failed credentials indicate a failed provider request.
+
+None of these reads exposes login URLs, device codes, pasted codes, or credentials.
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
 fresh local MFA and same-origin form checks. The notification form also carries

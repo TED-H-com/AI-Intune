@@ -1632,6 +1632,11 @@ MCP exposes login URLs, device codes, pasted codes, or credentials.
 `--json` 回傳相同陣列。這些群組的主機標有 `not_installed=true` 且計入 `needs`。
 群組欄位 `saved_signin_issue` 的值為 `expired`（已過續期寬限期）、`failed`（失敗）
 或 `unknown`（無法讀取 agy 登入資訊），其他群組省略此欄位。
+若儲存的登入無效，主機狀態為 `saved_signin_invalid`。請將儲存的登入換成有效的登入，或將其移除。
+裝置會在下次報到時再次回報。整備檢查的登入項目失敗時也會顯示相同的處理步驟。
+機器證據與變更中，來自 `claude-automation` 或 `agy` 且狀態為 `failed` 的憑證帶有 `failure_source`。
+其他來源的失敗憑證表示最近一次請求失敗。
+
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
 fresh local MFA and same-origin form checks. `POST /v1/agent/signins` accepts

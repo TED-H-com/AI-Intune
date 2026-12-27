@@ -1132,7 +1132,7 @@ const (
 	CredConfigured CredStatus = "configured" // 本機憑證可續期、長效或過期時間還沒到
 	CredExpired    CredStatus = "expired"    // 過期時間已過
 	CredUnknown    CredStatus = "unknown"    // 讀不到 / 沒有過期欄位 / 格式不認得
-	CredFailed     CredStatus = "failed"     // 真實請求失敗過
+	CredFailed     CredStatus = "failed"     // 儲存的登入無效或上次請求失敗
 
 	// ⚠ CredExpiresSoon 目前沒有任何生產者，這是實測改出來的，不是漏做。
 	//
@@ -1188,6 +1188,12 @@ type Credential struct {
 	// ⚠ 原文，不分類。地基二：不准把自由文字歸類成一個形容詞再拿去做判斷。
 	// 「permission denied」跟「no such file」要人自己看，因為它們要做的事不一樣。
 	LastError string `json:"last_error,omitempty"`
+}
+
+// InvalidSavedSignin reports a local file failure. Other failed credentials
+// describe a provider request, even when the source was omitted.
+func InvalidSavedSignin(status CredStatus, source string) bool {
+	return status == CredFailed && (source == "claude-automation" || source == "agy")
 }
 
 // VerifyMethod：這個憑證狀態是怎麼得到的。

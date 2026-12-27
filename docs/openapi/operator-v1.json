@@ -5865,6 +5865,9 @@
               "null"
             ]
           },
+          "failure_source": {
+            "type": "string"
+          },
           "file_mtime": {
             "format": "date-time",
             "type": [

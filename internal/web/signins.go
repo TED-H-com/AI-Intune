@@ -58,7 +58,7 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		s.renderRequestRefusal(w, r, http.StatusForbidden, "/signins", localized("signins.refusal.view"))
 		return
 	}
-	groups, e := s.operator.Signins()
+	groups, e := s.operator.SigninDetails()
 	if e != nil {
 		localizedHTTPError(w, r, http.StatusInternalServerError, localized("signins.refusal.unavailable"))
 		return
@@ -237,7 +237,8 @@ func signinTarget(h store.SigninHost) string {
 // signinLabelIDs name the catalog label of each sign-in session state and
 // account status.
 var signinLabelIDs = map[string]string{
-	"pending": "signins.state.pending", "started": "signins.state.started",
+	"saved_signin_invalid": "machine.credential.saved_invalid",
+	"pending":              "signins.state.pending", "started": "signins.state.started",
 	"waiting_for_code": "signins.state.waiting_for_code", "submitted": "signins.state.submitted",
 	"done": "signins.state.done", "failed": "signins.state.failed", "expired": "signins.state.expired",
 	"cancelled": "signins.state.cancelled", "ok": "signins.state.ok", "expiring": "signins.state.expiring",

@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
@@ -368,8 +369,12 @@ func changeEvidence(kind string, value *operator.ChangeValue, absent localizedTe
 		addBool("history.changes.field.linger", value.LingerEnabled)
 	case operator.ChangeKindCredential:
 		if value.Status != nil {
-			status := string(*value.Status)
-			addString("history.changes.field.credential_status", &status)
+			if *value.Status == model.CredFailed {
+				add("history.changes.field.credential_status", localized(credentialStatusLabelID(*value.Status, value.FailureSource)))
+			} else {
+				status := string(*value.Status)
+				addString("history.changes.field.credential_status", &status)
+			}
 		}
 		if value.ExpiresAt != nil {
 			expires := value.ExpiresAt.UTC().Format(time.RFC3339)

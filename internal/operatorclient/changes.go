@@ -605,6 +605,10 @@ func validateChangeValue(kind string, value *operator.ChangeValue, label string,
 	if value == nil {
 		return nil
 	}
+	if value.FailureSource != "" && (kind != operator.ChangeKindCredential || value.Status == nil ||
+		!model.InvalidSavedSignin(*value.Status, value.FailureSource)) {
+		return fmt.Errorf("%s credential failure source is inconsistent", label)
+	}
 	allowed := changeClientFieldSet(kind)
 	for name, present := range changeValuePresence(*value) {
 		if present && !allowed[name] {

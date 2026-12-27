@@ -111,7 +111,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 	var items []store.HostChecklist
 	if id != "" {
-		item, err := s.store.HostChecklist(id, time.Now().UTC())
+		item, err := s.operator.HostChecklist(id, time.Now().UTC())
 		if err != nil {
 			if r.PathValue("id") == "" {
 				s.renderQueryRefusal(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
@@ -128,7 +128,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, machineID := range ids {
-			item, err := s.store.HostChecklist(machineID, time.Now().UTC())
+			item, err := s.operator.HostChecklist(machineID, time.Now().UTC())
 			if err != nil {
 				s.fail(w, r, "Unable to load readiness", err)
 				return
@@ -199,6 +199,9 @@ func (v *readinessPage) group() {
 			key, action := item.Bucket+":"+item.Key, item.NextAction
 			if item.Status == "pass" {
 				key, action = key+":pass", ""
+			}
+			if strings.HasPrefix(item.Key, "signin:") {
+				key += ":" + action
 			}
 			g := groups[key]
 			if g == nil {

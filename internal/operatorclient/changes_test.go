@@ -540,3 +540,30 @@ func TestChangesClientBoundsResponseBody(t *testing.T) {
 		t.Fatalf("accepted oversized response: %+v", got)
 	}
 }
+
+func TestChangesClientChecksCredentialFailureSource(t *testing.T) {
+	for _, test := range []struct {
+		status model.CredStatus
+		source string
+		ok     bool
+	}{
+		{model.CredFailed, "claude-automation", true},
+		{model.CredConfigured, "agy", false},
+		{model.CredFailed, "provider", false},
+	} {
+		t.Run(string(test.status)+"/"+test.source, func(t *testing.T) {
+			status := test.status
+			value := changeClientSparseObservationResult(operator.ChangeKindCredential,
+				&operator.ChangeValue{Status: &status, FailureSource: test.source}, []string{"status"}, []string{"account_identity"}, []string{})
+			value.Items[0].Subject = "claude"
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				changeClientHeaders(w)
+				_ = json.NewEncoder(w).Encode(value)
+			}))
+			defer server.Close()
+			if _, err := operatorClientForServer(t, server).Changes(t.Context(), operator.ChangeListRequest{}); (err == nil) != test.ok {
+				t.Fatalf("accepted=%t want=%t err=%v", err == nil, test.ok, err)
+			}
+		})
+	}
+}

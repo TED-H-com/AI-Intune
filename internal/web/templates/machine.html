@@ -427,7 +427,7 @@
 {{range $e.Credentials.Items}}
   <tr>
     <td>{{.Provider.Text}}{{if .Provider.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Provider.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</td>
-    <td class="st {{credColor .}}">{{with credLabelID .Status}}{{$.Locale.T .}}{{else}}{{.Status}}{{end}}</td>
+    <td class="st {{credColor .}}">{{with credLabelID .Status .FailureSource}}{{$.Locale.T .}}{{else}}{{.Status}}{{end}}</td>
     <td class="small">
       {{if .VerifiedAt}}<span class="st green">{{$.Locale.T "machine.credentials.verified" (timeOrDash .VerifiedAt)}}</span>
       {{else}}<span class="st grey">{{$.Locale.T "machine.credentials.never_verified"}}</span>{{end}}
@@ -443,6 +443,7 @@
     </td>
     <td class="small dim">
       {{if .ActiveAccountSelected}}{{if gt .AccountCount 1}}{{$.Locale.T "machine.credentials.active_accounts" .AccountCount}}{{else}}{{$.Locale.T "machine.credentials.active_account"}}{{end}}{{end}}
+      {{if .FailureSource}}<div>{{$.Locale.T "signins.saved.replace"}}</div>{{end}}
       {{with .Note}}{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}{{end}}
       {{with .LastError}}<div class="st amber mono error-excerpt">{{.Text}}{{if .Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</div>{{end}}
       <div class="dim">{{$.Locale.T "machine.evidence.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</div>

@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -59,6 +60,8 @@ func readinessItemName(item store.ReadinessItem) displayText {
 // text. The store's sentence is the stable field: a sentence it adds without
 // an entry here shows as written.
 var readinessActionIDs = map[string]string{
+	operator.SavedSigninAction:   "readiness.action.saved_invalid",
+	operator.RequestFailedAction: "readiness.action.request_failed",
 	"Check the agent service and reconnect; freshness limit is 10 minutes.":                                    "readiness.action.checkin",
 	"The machine is off or unreachable. Turn it on and check its connection.":                                  "readiness.action.checkin_offline",
 	"Waiting for the first report":                                                                             "readiness.waiting_first_report",

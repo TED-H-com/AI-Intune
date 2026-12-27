@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // message is one interface string in every supported locale. Arguments use
@@ -310,7 +312,9 @@ var messages = map[string]message{
 	"signins.healthy":                 {"Signed in (%d)", "已登入（%d）"},
 	"signins.healthy.none":            {"No signed-in accounts reported.", "沒有回報已登入的帳號。"},
 	"signins.saved.expired":           {"The saved sign-in has expired. The CLI is not installed.", "已儲存的登入資訊已過期，裝置未安裝此 CLI。"},
+	"signins.saved.missing_cli":       {"The CLI is not installed.", "裝置未安裝此 CLI。"},
 	"signins.saved.failed":            {"The saved sign-in needs attention. The CLI is not installed.", "已儲存的登入資訊需要處理，裝置未安裝此 CLI。"},
+	"signins.saved.replace":           {operator.SavedSigninStep, "請將儲存的登入換成有效的登入，或將其移除。裝置會在下次報到時再次回報。"},
 	"signins.saved.step":              {"Install the CLI on the device and sign in again, or remove the saved sign-in from the device.", "請在裝置上安裝此 CLI 並重新登入，或從裝置移除已儲存的登入資訊。"},
 	"signins.not_installed":           {"Not installed (%d)", "沒有安裝（%d）"},
 	"signins.not_installed.summary":   {"The latest check did not find these CLIs on the machines listed, so they need no sign-in. Once a profile installs one, its sign-in shows above.", "最近一次檢查在列出的機器上沒有找到這些 CLI，所以不需要登入。等設定檔安裝了其中一個，它的登入就會出現在上面。"},
@@ -2235,6 +2239,8 @@ var messages = map[string]message{
 	"readiness.action.verify_ssh":              {"Verify SSH access from your operator computer.", "請從你的操作電腦驗證 SSH 連線。"},
 	"readiness.action.sudoers":                 {"Configure the expected drop-in below; install the reviewed scoped policy on the host.", "在下方設定預期的 drop-in，並在主機上安裝審核過的限定範圍政策。"},
 	"readiness.action.choose_sudoers":          {"Choose the scoped sudoers drop-in.", "請選擇限定範圍的 sudoers drop-in。"},
+	"readiness.action.saved_invalid":           {operator.SavedSigninAction, "儲存的登入無效。請將儲存的登入換成有效的登入，或將其移除。裝置會在下次報到時再次回報。"},
+	"readiness.action.request_failed":          {operator.RequestFailedAction, "最近一次請求失敗。請在裝置上重新登入。"},
 	"readiness.action.signin":                  {"Sign in interactively as the agent service user, then wait for the agent to report the sign-in status.", "以 Agent 服務使用者互動登入，再等 Agent 回報登入狀態。"},
 	"readiness.action.signin_oauth":            {"Sign in interactively as the agent service user and approve OAuth consent.", "以 Agent 服務使用者互動登入，並同意 OAuth 授權。"},
 	"readiness.action.signin_not_assigned":     {"No profile assigned to this machine installs this CLI.", "指派給這台機器的設定檔都不會安裝這個 CLI。"},
@@ -3301,6 +3307,7 @@ var messages = map[string]message{
 	// Attention reasons: the device table, dashboard and device details.
 	"attention.login_expired":               {"%s login expired", "%s 登入已過期"},
 	"attention.login_expires_soon":          {"%s login expires soon", "%s 登入即將過期"},
+	"attention.saved_signin_invalid":        {"%s saved sign-in invalid", "%s 儲存的登入無效"},
 	"attention.request_failed":              {"%s request failed", "%s 請求失敗"},
 	"attention.provider_login_expired":      {"Provider login expired", "提供者登入已過期"},
 	"attention.provider_login_expires_soon": {"Provider login expires soon", "提供者登入即將過期"},
@@ -4772,7 +4779,7 @@ var messages = map[string]message{
 	"machine.evidence.clocks":   {"Agent measured %s, Hub received %s.", "Agent 量測於 %s；Hub 收到於 %s。"},
 
 	"machine.next.heading": {"Next steps", "下一步"},
-	"machine.next.review":  {"Review the findings below and their observation times before acting. Check the affected service logs for agent or workload findings; use Disk usage and safe cleanup for disk findings. For login findings, ask the assigned service user to sign in through the provider's normal flow. After repair, wait for a fresh observation and confirm the reason clears.", "動手前先看下方的發現與各自的觀測時間。Agent 或工作負載的發現，查受影響服務的日誌；磁碟的發現，用「磁碟用量與安全清理」。登入的發現，請指派的服務使用者走提供者的正常流程登入。修好後，等一次新的觀測，確認理由消失。"},
+	"machine.next.review":  {"Review the findings below and their observation times before acting. Check the affected service logs for agent or workload findings; use Disk usage and safe cleanup for disk findings. For sign-in issues, check the credential status below. After repair, wait for a fresh observation and confirm the reason clears.", "動手前先看下方的發現與各自的觀測時間。Agent 或工作負載的發現，查受影響服務的日誌；磁碟的發現，用「磁碟用量與安全清理」。如有登入問題，請查看下方的憑證狀態。修好後，等一次新的觀測，確認理由消失。"},
 	"machine.next.oom":     {"Review recent OOM kills and memory pressure", "查看最近的 OOM 終止與記憶體壓力"},
 	"machine.next.approve": {"State reflects the latest workload reports. Review the affected workload and the impact of each action before approving changes.", "狀態依據最新的工作負載回報。核准變更前，先看受影響的工作負載與每個動作的影響。"},
 
@@ -4945,6 +4952,7 @@ var messages = map[string]message{
 	"machine.credential.expires_soon":   {"Expires soon", "即將過期"},
 	"machine.credential.expired":        {"Expired", "已過期"},
 	"machine.credential.unknown":        {"Status unknown", "狀態未知"},
+	"machine.credential.saved_invalid":  {"Saved sign-in invalid", "儲存的登入無效"},
 	"machine.credential.failed":         {"Last request failed", "最近一次請求失敗"},
 	"machine.credential.file_parse":     {"Read the local file only", "只讀了本機檔案"},
 	"machine.credential.live_request":   {"Made a real request", "打了一個真實請求"},

@@ -462,7 +462,10 @@ attempt is reported in readiness, not as a separate Hub audit event.
 
 ## Restore a CLI sign-in
 
-If **Apps → Sign-ins** shows a saved sign-in for a missing CLI, install the CLI on the device and sign in again, or remove the saved sign-in on that device.
+If **Apps → Sign-ins** or the device shows **Saved sign-in invalid**, the
+device could not use its saved Claude automation or agy sign-in. Replace the saved sign-in with a valid one or remove it. The device reports again at its next check-in.
+
+For other saved sign-in issues with a missing CLI, install the CLI on the device and sign in again, or remove the saved sign-in on that device.
 
 Open **Apps → Sign-ins**, find the account and machine display name, then choose
 **Sign in**. Administrators using local accounts need fresh MFA. Complete the

@@ -54,6 +54,7 @@ var forbiddenInterfaceCopy = []string{
 	"There is no automatic fleet rollback",
 	"They do not prove that a provider will accept the next request",
 	"Check the Hub log or the code set at startup.",
+	"Sign-in file could not be safely read",
 	"An administrator can start a sign-in",
 	"Human admin required",
 	"A human admin must approve or reject items",

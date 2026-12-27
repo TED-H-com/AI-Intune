@@ -446,7 +446,7 @@ domain service 見 `internal/operator/`。
 | 341 | `POST /machines/{id}/disks/cancel` | HTML form | Yes | Human Admin + fresh MFA; pending jobs only, atomic audit |
 | 342 | `GET /v1/operator/machines/{id}/disks` | JSON | Read | View; machine disk facts and setup results; read-only MCP `machine_disks` |
 | 343 | `GET /signins` | HTML | Yes | View; fleet sign-in status and login panels |
-| 344 | `GET /v1/operator/signins` | JSON | Yes | View。只提供中繼資料，不含登入網址或代碼。未安裝 CLI 但已儲存的登入資訊需要處理時，`saved_signin_issue` 會標示原因，並計入 `needs`。 |
+| 344 | `GET /v1/operator/signins` | JSON | Yes | View。只提供中繼資料，不含登入網址或代碼。儲存的登入無效時，主機狀態為 `saved_signin_invalid`。未安裝 CLI 但已儲存的登入資訊需要處理時，`saved_signin_issue` 會標示原因，並計入 `needs`。 |
 | 345 | `POST /signins/start` | HTML form | Yes | Admin + fresh MFA + CSRF; start one or several logins |
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |

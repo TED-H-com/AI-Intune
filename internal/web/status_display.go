@@ -58,6 +58,9 @@ func attentionReasons(s state.State, credentials []state.CredFact, findings []st
 			known = true
 		}
 		ids, ok := attentionCredentialIDs[c.Status]
+		if model.InvalidSavedSignin(model.CredStatus(c.Status), c.Source) {
+			ids.named, ids.unnamed = "attention.saved_signin_invalid", "machine.credential.saved_invalid"
+		}
 		switch {
 		case !ok:
 		case known:
@@ -165,6 +168,13 @@ func sourceText(sentence string, standIn localizedText) displayText {
 // hasHan reports that text holds a Chinese character.
 func hasHan(text string) bool {
 	return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
+}
+
+func credentialStatusLabelID(status model.CredStatus, source string) string {
+	if model.InvalidSavedSignin(status, source) {
+		return "machine.credential.saved_invalid"
+	}
+	return credentialStatusLabelIDs[status]
 }
 
 // credentialStatusLabelIDs names the catalog label of each credential state.
@@ -357,7 +367,7 @@ func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvid
 	var credentials []state.CredFact
 	if e != nil {
 		for _, c := range e.Credentials.Items {
-			credentials = append(credentials, state.CredFact{Provider: c.Provider.Text, Status: string(c.Status), ExpiresAt: c.ExpiresAt})
+			credentials = append(credentials, state.CredFact{Provider: c.Provider.Text, Source: c.FailureSource, Status: string(c.Status), ExpiresAt: c.ExpiresAt})
 		}
 	}
 	return attentionReasons(j.State, credentials, detailFindings(j), j.Reason.Text)

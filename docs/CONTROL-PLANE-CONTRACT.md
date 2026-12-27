@@ -298,6 +298,11 @@ the file/refresh/expiry clocks, the Hub observation clocks, and an append-only r
 `active_account_selected`/count, never an identifier. Tokens, hashes, and other secret-bearing fields do not exist in the Store/API DTO.
 A peer with the same provider only proves that another device once renewed automatically. It does not prove that the two devices hold the same ticket, and each row lists at most six peers.
 
+The console and CLI use the credential source to distinguish an invalid saved sign-in from a failed provider request.
+Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.
+This field explains the status.
+It does not create a change event or enter `changed_fields`. No other source value is disclosed.
+
 Occupancy rows aggregate only rounds that really finished, from the Hub's append-only `ticket_occupancy_observation`. They do not read processes or credential files.
 The OpenClaw task log is the producer, the observer agent is the relay, and the Hub is the aggregator. provider/source keep the upstream text as it is, without normalizing,
 and errors are only counted, not classified. The profile ID, session/occupant evidence, job/model, tokens, and the raw error never enter the DTO. Each

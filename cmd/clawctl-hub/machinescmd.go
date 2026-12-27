@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -526,6 +527,16 @@ func writeMachinesJSON(out io.Writer, value any) error {
 	return encoder.Encode(value)
 }
 
+func credentialStatusText(status model.CredStatus, source string) string {
+	if model.InvalidSavedSignin(status, source) {
+		return "Saved sign-in invalid"
+	}
+	if status == model.CredFailed {
+		return "Last request failed"
+	}
+	return string(status)
+}
+
 func writeMachineEvidence(out io.Writer, result operator.MachineEvidenceResult, jsonOutput bool, source string) error {
 	if jsonOutput {
 		return writeMachinesJSON(out, result)
@@ -687,7 +698,7 @@ func writeMachineEvidence(out io.Writer, result operator.MachineEvidenceResult, 
 				"EXPIRES_AT: %s\nLAST_REFRESH: %s\nFILE_MTIME: %s\nACTIVE_ACCOUNT_SELECTED: %t\n"+
 				"ACCOUNT_COUNT: %d\nLIFETIME_SECONDS: %d\nREFRESHES_SEEN: %d\nWATCHED_FOR_SECONDS: %d\n"+
 				"MEASURED_AT(agent): %s\nRECEIVED_AT(Hub): %s\n",
-			terminalSafe(credential.Provider.Text), jobEvidenceTextSuffix(credential.Provider), terminalSafe(string(credential.Status)),
+			terminalSafe(credential.Provider.Text), jobEvidenceTextSuffix(credential.Provider), terminalSafe(credentialStatusText(credential.Status, credential.FailureSource)),
 			terminalSafe(string(credential.VerificationMethod)), machineReadTime(credential.VerifiedAt), machineReadTime(credential.ExpiresAt),
 			machineReadTime(credential.LastRefresh), machineReadTime(credential.FileMTime),
 			credential.ActiveAccountSelected, credential.AccountCount, credential.LifetimeSeconds,

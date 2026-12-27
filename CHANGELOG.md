@@ -85,6 +85,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - Switching language on a review, receipt or refusal that answered a form opens the page holding that form in the chosen language; the typed reason is restored.
 - Devices that share a name show their short ID on the dashboard (registry, findings, headline sentences, stuck deployments, tools), in the Scheduled checks target menu and result headings, and in the enrollment report.
 - `clawctl-hub findings list` prints the short ID beside the device name on every row, so a shared name stays unambiguous across pages.
+- A saved sign-in file the agent cannot use (claude-automation token or agy sign-in) reads "saved sign-in invalid" in the status summary, the device credential row, Sign-ins, readiness, change history and the CLI, with the next step to replace or remove it; other failed credentials still read "request failed".
+- Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.
 
 ### Performance
 
