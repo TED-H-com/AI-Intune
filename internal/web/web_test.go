@@ -1441,6 +1441,13 @@ func TestHeadlineNamesOnlyUndecidedFindings(t *testing.T) {
 			[]string{"最該看的是 alpha：代理程式需要注意"},
 		},
 		{
+			"most severe finding listed after a lesser one",
+			[]store.MachineRow{device("alpha", state.Degraded, agent.Message, agent, disk)},
+			decided(),
+			[]string{"Check alpha first: alpha disk full"},
+			[]string{"最該看的是 alpha：磁碟空間不足"},
+		},
+		{
 			"every finding decided",
 			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, linger, disk, agent)},
 			decided("alpha", disk, "alpha", agent),
