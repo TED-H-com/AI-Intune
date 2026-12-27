@@ -334,7 +334,8 @@ func TestWorkloadSummaries(t *testing.T) {
 		{phrase.P("events_unreadable", "sample", "out", "denied"), false, "Event stream cannot be read", "事件流無法讀取"},
 		{phrase.P("events_quiet", "sample", time.Hour, "failed"), true, "No declared failure events reported", "沒有回報已宣告的失敗事件"},
 		{phrase.P("events_undeclared", "sample", "other ×1"), true, "Undeclared events reported", "回報了未宣告的事件"},
-		{phrase.P("events_malformed", "sample", 1), true, "Event stream has unreadable lines", "事件流有無法解析的行"},
+		{phrase.P("events_malformed", "sample", 2), true, "Event stream has unreadable lines", "事件流有無法解析的行"},
+		{phrase.P("events_malformed_one", "sample"), true, "Event stream has unreadable lines", "事件流有無法解析的行"},
 	} {
 		f := state.Finding{Kind: "workload", Advisory: tc.advisory, Message: state.Sentences().Format(tc.part)}
 		id := findingSummaryID(f)

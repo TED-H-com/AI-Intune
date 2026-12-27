@@ -42,8 +42,8 @@ func TestSigninCountIsTheSameOnEveryPage(t *testing.T) {
 		model.AuthHealth{CLI: "claude", Slot: 1, Status: "logged_out", Reason: "Sign-in is missing or expired"})
 
 	for _, lang := range []struct{ tag, sentence, group, nav, invalid, signedOut string }{
-		{"en", "<p>Sign in again on Example-deb, Example-ubu.</p>", "Machines that need sign-in: 2", "Sign-ins that need you: 2", "Saved sign-in invalid", "Signed out"},
-		{"zh-Hant", "<p>Example-deb、Example-ubu 的登入需要重新處理。</p>", "2 台機器需要登入。", "需要你處理的登入：2", "儲存的登入無效", "已登出"},
+		{"en", `<p>Sign in again on <a href="/signins">Example-deb</a>, <a href="/signins">Example-ubu</a>.</p>`, "Machines that need sign-in: 2", "Sign-ins that need you: 2", "Saved sign-in invalid", "Signed out"},
+		{"zh-Hant", `<p><a href="/signins">Example-deb</a>、<a href="/signins">Example-ubu</a> 的登入需要重新處理。</p>`, "2 台機器需要登入。", "需要你處理的登入：2", "儲存的登入無效", "已登出"},
 	} {
 		t.Run(lang.tag, func(t *testing.T) {
 			for _, path := range []string{"/", "/machines"} {
@@ -144,6 +144,62 @@ func TestHeadlineSaysWhenSigninsCannotBeRead(t *testing.T) {
 	for _, line := range make(deviceNames).headline(ov, signinRead{Needs: map[string]bool{"m-1": true}}, nil) {
 		if line.ID == "signins.refusal.unavailable" {
 			t.Error("headline says Sign-ins are unavailable after reading them")
+		}
+	}
+}
+
+// A CLI installed after the device's first check, with no credential yet,
+// reads the same everywhere: the dashboard and device list link the device to
+// Sign-ins, Sign-ins says it is signed out, and the device page's credential
+// row states that status and its next step instead of "Not installed".
+func TestSigninStatusAgreesOnEveryPageOnceTheCLIIsInstalled(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "Example-late")
+	absent := model.Credential{Provider: "claude", Status: model.CredAbsent}
+	signedOut := model.AuthHealth{CLI: "claude", Slot: 1, Status: "logged_out", Reason: "Sign-in is missing or expired"}
+	first := st.Now().UTC().Add(-time.Minute)
+	b := batch(first)
+	b.Credentials = []model.Credential{absent}
+	b.CLITools = []model.CLITool{{Name: "claude"}}
+	b.AuthHealth = []model.AuthHealth{signedOut}
+	if err := st.RecordObservation(id, b, first); err != nil {
+		t.Fatal(err)
+	}
+	credentialRow := func(lang, heading string) string {
+		t.Helper()
+		section := sectionOf(t, getInLanguage(t, s, "/machines/"+id, lang), heading, `<h2 id="cli-tools"`)
+		start := strings.Index(section, "<td>claude</td>")
+		if start < 0 {
+			t.Fatalf("%s credential table lacks claude:\n%s", lang, section)
+		}
+		end := strings.Index(section[start:], "</tr>")
+		if end < 0 {
+			t.Fatalf("%s credential row has no end:\n%s", lang, section[start:])
+		}
+		return section[start : start+end]
+	}
+	if row := credentialRow("en", "<h2>Sign-in credentials</h2>"); !strings.Contains(row, `class="st grey">Not installed</td>`) {
+		t.Fatalf("before the CLI is installed the row reads:\n%s", row)
+	}
+	recordSignin(t, s, id, st.Now().UTC().Add(-time.Second), absent, signedOut)
+	for _, lang := range []struct{ tag, heading, sentence, status, notInstalled, manage string }{
+		{"en", "<h2>Sign-in credentials</h2>", `<p>Sign in again on <a href="/signins">Example-late</a>.</p>`, "Signed out", "Not installed", "Manage CLI sign-ins"},
+		{"zh-Hant", "<h2>登入憑證</h2>", `<p><a href="/signins">Example-late</a> 的登入需要重新處理。</p>`, "已登出", "沒有安裝", "管理 CLI 登入"},
+	} {
+		status := `<span class="st">` + lang.status + `</span><p class="dim small"><span lang="en">Sign-in is missing or expired</span></p>`
+		for _, path := range []string{"/", "/machines"} {
+			if body := getInLanguage(t, s, path, lang.tag); !strings.Contains(body, lang.sentence) {
+				t.Errorf("%s %s lacks %s", lang.tag, path, lang.sentence)
+			}
+		}
+		if body := getInLanguage(t, s, "/signins", lang.tag); !strings.Contains(body, `<a href="/machines/`+id+`">Example-late</a></td>
+      <td>`+status+`</td>`) {
+			t.Errorf("%s Sign-ins does not say %s", lang.tag, status)
+		}
+		row := credentialRow(lang.tag, lang.heading)
+		if !strings.Contains(row, `<td>`+status+`<p class="small"><a href="/signins">`+lang.manage+`</a></p></td>`) ||
+			strings.Contains(row, lang.notInstalled) {
+			t.Errorf("%s device page row disagrees with Sign-ins:\n%s", lang.tag, row)
 		}
 	}
 }

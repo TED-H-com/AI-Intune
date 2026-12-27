@@ -46,3 +46,21 @@ func (s *Service) SigninDetails() ([]store.SigninGroup, error) {
 	}
 	return groups, nil
 }
+
+// MachineSignins maps each credential provider on one machine to that
+// machine's primary-account row on Sign-ins.
+func (s *Service) MachineSignins(machineID string) (map[string]store.SigninHost, error) {
+	groups, err := s.SigninDetails()
+	if err != nil {
+		return nil, err
+	}
+	hosts := make(map[string]store.SigninHost)
+	for _, g := range groups {
+		for _, h := range g.Hosts {
+			if h.MachineID == machineID && h.Slot == 1 {
+				hosts[credentialProvider(h.CLI)] = h
+			}
+		}
+	}
+	return hosts, nil
+}

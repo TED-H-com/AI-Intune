@@ -51,7 +51,7 @@ func TestDashboardRendersInTheRequestLanguage(t *testing.T) {
 				}
 				for _, want := range []localizedText{
 					localized("dashboard.headline.registry_missing", 3, 2, localizedList{localized("dashboard.headline.never_reported", 1)}),
-					localized("dashboard.headline.sign_in_again", localizedList{"edge-credential"}),
+					localized("dashboard.headline.sign_in_again", localizedList{`<a href="/signins">edge-credential</a>`}),
 					localized("dashboard.hub_in_fleet", "edge-active"),
 				} {
 					if want := mustText(t, locale, want.ID, want.Args...); !strings.Contains(text, want) {

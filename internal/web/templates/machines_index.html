@@ -62,7 +62,7 @@
   </td>
   <td>{{if .Expected}}{{$.Locale.T "devices.yes"}}{{else}}{{$.Locale.T "devices.no"}}{{end}}</td>
   <td>{{$.Locale.T (reportingLabelID .Reporting)}}</td>
-  <td>{{with .Channel}}{{with channelLabelID .}}{{$.Locale.T .}}{{else}}<span class="mono">{{.}}</span>{{end}}{{else}}{{$.Locale.T "devices.filter.channel.none"}}{{end}} <span class="sub">{{$.Locale.T "devices.channel_revision" .ChannelRevision}}</span></td>
+  <td>{{if .Channel}}{{with channelLabelID .Channel}}{{$.Locale.T .}}{{else}}<span class="mono">{{.Channel}}</span>{{end}} <span class="sub">{{$.Locale.T "devices.channel_revision" .ChannelRevision}}</span>{{else}}{{$.Locale.T "devices.filter.channel.none"}}{{end}}</td>
   <td>{{$user := index $view.AssignedUsers .MachineID}}{{if not $user.Known}}{{$.Locale.T "devices.assigned_user.unavailable"}}{{else if $user.User}}{{$user.User}}{{else}}{{$.Locale.T "devices.assigned_user.none"}}{{end}}</td>
   <td class="small dim">
     {{if .LastCheckinReceivedAt}}{{$.Locale.T "devices.checkin" ($.Locale.Text (relativeTime .LastCheckinReceivedAt))}}{{else}}{{$.Locale.T "devices.checkin" ($.Locale.T "devices.unknown")}}{{end}}<br>

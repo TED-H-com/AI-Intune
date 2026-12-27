@@ -20,7 +20,7 @@ type softwareReportView struct {
 	ExportHref string
 	// Drifted 是機隊上版號不一致的那幾個工具，單獨拿出來，因為這一頁存在的理由
 	// 就是它們。
-	Drifted []operator.SoftwareTool
+	Drifted []softwareDrift
 	// Missing 是「還沒回報過」不是 0 的那幾個工具：那幾格是沉默，不是答案。
 	Missing []operator.SoftwareTool
 	// Misattributed 是那幾格「版號講的不是正在跑的那一份」。
@@ -34,6 +34,14 @@ type softwareReportView struct {
 	Runtimes []operator.ToolRuntimeCount
 	// Matrix 是同一份報告的另一個形狀：一個工具一列、一台機器一欄。
 	Matrix softwareMatrix
+}
+
+// softwareDrift is a tool on more than one version in the drifted table.
+type softwareDrift struct {
+	operator.SoftwareTool
+	// Upgrade names the devices behind the fleet's newest version, each
+	// linked to its CLI tools; nil when no device is behind.
+	Upgrade *localizedText
 }
 
 // softwareRuntimeCell 是一格「版號講的不是正在跑的那一份」，連著它屬於哪一個工具。
@@ -83,12 +91,7 @@ func (names deviceNames) toolDrift(matrix softwareMatrix) (lines []localizedText
 		if row.Spread <= 1 {
 			continue
 		}
-		var behind localizedList
-		for _, cell := range row.Cells {
-			if cell.State == operator.SoftwareBehind {
-				behind = append(behind, names.mention(cell.DisplayName, cell.MachineID))
-			}
-		}
+		behind := names.linkTools(behindDevices(row.Cells))
 		if len(behind) == 0 || len(lines) == softwareDriftShown {
 			more++
 			continue
@@ -96,6 +99,56 @@ func (names deviceNames) toolDrift(matrix softwareMatrix) (lines []localizedText
 		lines = append(lines, localized("dashboard.tools.drift_line", row.Name, behind, row.Newest))
 	}
 	return lines, more
+}
+
+// behindDevices is the one rule for which devices run a tool behind the
+// fleet's newest version: the dashboard drift line, the drifted table and
+// the device page's CLI tools rows all read it.
+func behindDevices(cells []operator.SoftwareRow) []operator.SoftwareRow {
+	var behind []operator.SoftwareRow
+	for _, cell := range cells {
+		if cell.State == operator.SoftwareBehind {
+			behind = append(behind, cell)
+		}
+	}
+	return behind
+}
+
+// linkTools names each device, linked to the CLI tools on its page.
+func (names deviceNames) linkTools(cells []operator.SoftwareRow) localizedList {
+	var devices localizedList
+	for _, cell := range cells {
+		devices = append(devices, names.link(cell.DisplayName, cell.MachineID,
+			"/machines/"+cell.MachineID+"#cli-tools"))
+	}
+	return devices
+}
+
+// linkUpgrades names, in each drifted tool's next step, the devices behind.
+func (names deviceNames) linkUpgrades(drifted []softwareDrift) {
+	for i := range drifted {
+		tool := &drifted[i]
+		behind := names.linkTools(behindDevices(tool.Rows))
+		if len(behind) == 0 || tool.Newest == "" || tool.NextStep == "" {
+			continue
+		}
+		step := localized("reports.software.tool.next.upgrade_devices", behind, tool.Newest)
+		tool.Upgrade = &step
+	}
+}
+
+// machineToolsBehind maps each tool this device runs behind the fleet's
+// newest version to that version, from the dashboard's matrix.
+func (s *Server) machineToolsBehind(machineID string, now time.Time) map[string]string {
+	behind := map[string]string{}
+	for _, row := range s.softwareMatrix(now).Rows {
+		for _, cell := range behindDevices(row.Cells) {
+			if cell.MachineID == machineID {
+				behind[row.Name] = row.Newest
+			}
+		}
+	}
+	return behind
 }
 
 type softwareMatrixRow struct {
@@ -116,6 +169,7 @@ func (s *Server) softwareReport(w http.ResponseWriter, r *http.Request) {
 	view := buildSoftwareReportView(report)
 	names := make(deviceNames)
 	names.addSoftwareMatrix(view.Matrix)
+	names.linkUpgrades(view.Drifted)
 	s.render(w, r, "software_report.html", page{
 		TitleText: localized("reports.software.heading"), Nav: "software-report",
 		Now:            time.Now().Local().Format("2006-01-02 15:04"),
@@ -159,7 +213,7 @@ func buildSoftwareReportView(report operator.SoftwareReport) *softwareReportView
 	}
 	for _, tool := range report.Tools {
 		if tool.Spread > 1 {
-			view.Drifted = append(view.Drifted, tool)
+			view.Drifted = append(view.Drifted, softwareDrift{SoftwareTool: tool})
 		}
 		if tool.UnreportedOn > 0 {
 			view.Missing = append(view.Missing, tool)

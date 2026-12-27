@@ -109,7 +109,12 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "key", err)
 		return
 	}
-	s.render(w, r, "disk_machine.html", page{ReturnTo: back, Title: "Confirm disk ownership", TitleText: localized("disk.title.ownership"), Nav: "machines-detail", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
+	name, err := s.diskDeviceName(id)
+	if err != nil {
+		s.diskOpsError(w, r, err, back)
+		return
+	}
+	s.render(w, r, "disk_machine.html", page{ReturnTo: back, Title: "Confirm disk ownership", TitleText: localized("disk.title.ownership"), Nav: "machines-detail", DiskMachine: &diskMachinePage{DisplayName: name, Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
 }
 
 func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {

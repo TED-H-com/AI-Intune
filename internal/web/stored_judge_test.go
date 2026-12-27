@@ -41,6 +41,8 @@ func TestStoredJudgeSentencesInBothLanguages(t *testing.T) {
 		{"sample 在過去 3 分鐘內沒有回報 a、b", []phrase.Part{p("events_quiet", "sample", minutes, "a、b")}},
 		{"sample 的未宣告事件：a ×3、b ×2，另外還有 1 種沒列出來", []phrase.Part{p("events_undeclared", "sample", "a ×3、b ×2"), p("events_undeclared_more", 1)}},
 		{"sample 的事件流有 3 行無法解析", []phrase.Part{p("events_malformed", "sample", 3)}},
+		{"sample event stream has 1 line that cannot be parsed", []phrase.Part{p("events_malformed_one", "sample")}},
+		{"sample event stream has 1 lines that cannot be parsed", []phrase.Part{p("events_malformed", "sample", 1)}},
 		{"多台機器使用同一個身分", []phrase.Part{p("history_identity_shared")}},
 		{"身分衝突：同一個 machine_id 被一台以上的機器使用，兩列都保留", []phrase.Part{p("history_identity_conflict")}},
 		{"在名冊上但從來沒有成功 check-in 過", []phrase.Part{p("never_checked_in")}},

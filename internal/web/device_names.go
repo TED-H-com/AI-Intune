@@ -62,21 +62,38 @@ func (names deviceNames) addSoftwareMatrix(matrix softwareMatrix) {
 type dashboardMention struct {
 	names    deviceNames
 	name, id string
+	// href links the device name; empty leaves it as text.
+	href string
 }
 
 func (names deviceNames) mention(name, id string) dashboardMention {
 	if names != nil {
 		names.add(name, id)
 	}
-	return dashboardMention{names, name, id}
+	return dashboardMention{names: names, name: name, id: id}
+}
+
+// link is a mention whose device name links to href.
+func (names deviceNames) link(name, id, href string) dashboardMention {
+	mention := names.mention(name, id)
+	mention.href = href
+	return mention
 }
 
 // Keep IDs separate through translation so the template can style them
 // and escape all text normally. The separator cannot occur in UTF-8 text.
 const dashboardIDSeparator = "\xff"
 
+// A linked mention travels as href, name and short ID between four of these.
+const dashboardLinkSeparator = "\xfe"
+
 func (m dashboardMention) render(navigationLocale) (string, error) {
 	d := m.names.Device(m.name, m.id)
+	if m.href != "" {
+		return dashboardLinkSeparator + m.href + dashboardLinkSeparator +
+			strings.ToValidUTF8(d.Name, "\uFFFD") + dashboardLinkSeparator +
+			d.ShortID + dashboardLinkSeparator, nil
+	}
 	if d.ShortID == "" {
 		return d.Name, nil
 	}
@@ -89,12 +106,25 @@ func (v navigationLocaleView) DashboardParts(line localizedText) ([]attentionDev
 		return nil, err
 	}
 	var parts []attentionDevice
+	segments := strings.Split(text, dashboardLinkSeparator)
+	for i := 0; i < len(segments); i += 4 {
+		parts = appendDashboardText(parts, segments[i])
+		if i+3 < len(segments) {
+			parts = append(parts, attentionDevice{
+				Href: segments[i+1], Name: segments[i+2], ShortID: segments[i+3],
+			})
+		}
+	}
+	return parts, nil
+}
+
+func appendDashboardText(parts []attentionDevice, text string) []attentionDevice {
 	for {
 		prefix, rest, found := strings.Cut(text, dashboardIDSeparator)
 		id, tail, _ := strings.Cut(rest, dashboardIDSeparator)
 		parts = append(parts, attentionDevice{Name: prefix, ShortID: id})
 		if !found {
-			return parts, nil
+			return parts
 		}
 		text = tail
 	}

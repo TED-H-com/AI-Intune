@@ -1074,7 +1074,11 @@ func judgeEvents(label, subject string, a ArtifactFact, add func(string, string,
 	}
 	if e.Malformed > 0 {
 		// ⚠ 安靜跳過壞掉的行，會讓一個格式壞掉的事件流長得像一個很安靜的事件流。
-		add("workload", "workload.events-malformed", subject, 2, true, say(phrase.P(sayEventsMalformed, label, e.Malformed)))
+		malformed := phrase.P(sayEventsMalformed, label, e.Malformed)
+		if e.Malformed == 1 {
+			malformed = phrase.P(sayEventsMalformedOne, label)
+		}
+		add("workload", "workload.events-malformed", subject, 2, true, say(malformed))
 	}
 }
 

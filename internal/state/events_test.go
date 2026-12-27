@@ -1,9 +1,12 @@
 package state
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 )
 
 // freshArtifact 是一條「檔案很新」的產出物事實 —— 讓測試只講事件流那一件事。
@@ -179,6 +182,35 @@ func TestMalformedLinesAreSurfaced(t *testing.T) {
 	m := msgsOf(Derive(f), "workload")
 	if !strings.Contains(m, "1440") || !strings.Contains(m, "cannot be parsed") {
 		t.Fatalf("無法解析的行數要講出來：%q", m)
+	}
+}
+
+// One unreadable line reads in the singular, more than one in the plural,
+// and each sentence reads back into the part it was written from.
+func TestMalformedLineCountAgreesWithItsNoun(t *testing.T) {
+	now := time.Date(2026, 9, 4, 21, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		malformed int
+		want      string
+		part      phrase.Part
+	}{
+		{1, "event stream has 1 line that cannot be parsed", phrase.P(sayEventsMalformedOne, "openclaw-watcher.service")},
+		{2, "event stream has 2 lines that cannot be parsed", phrase.P(sayEventsMalformed, "openclaw-watcher.service", 2)},
+	} {
+		f := baseFacts(now)
+		f.Artifacts = []ArtifactFact{freshArtifact(now, &EventFact{Window: time.Hour, Measured: true, Malformed: tc.malformed})}
+		var found []Finding
+		for _, finding := range findingsOf(Derive(f), "workload") {
+			if finding.Code == "workload.events-malformed" {
+				found = append(found, finding)
+			}
+		}
+		if len(found) != 1 || !strings.Contains(found[0].Message, tc.want) {
+			t.Fatalf("%d unreadable lines: %+v, want one finding with %q", tc.malformed, found, tc.want)
+		}
+		if got, ok := ParseSentence(found[0].Message); !ok || !reflect.DeepEqual(got, []phrase.Part{tc.part}) {
+			t.Errorf("%q read back as %#v, %v; want %#v", found[0].Message, got, ok, tc.part)
+		}
 	}
 }
 

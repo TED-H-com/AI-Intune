@@ -220,6 +220,8 @@ func attentionReceiptTarget(target store.FindingTarget) displayText {
 
 type attentionDevice struct {
 	Name, ShortID string
+	// Href links the name in a dashboard line; empty leaves it as text.
+	Href string
 }
 
 func (v *attentionPage) Device(name, id string) attentionDevice {

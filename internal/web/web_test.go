@@ -2416,7 +2416,7 @@ func TestMachinePageQualifiesCLIRunningReasonByProcessScan(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	cli := sectionOf(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"), "<h2>CLI 工具</h2>", "<h2>它該做到什麼</h2>")
+	cli := sectionOf(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"), `<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI 工具</h2>`, "<h2>它該做到什麼</h2>")
 	row := func(name string) string {
 		t.Helper()
 		anchor := strings.Index(cli, "<td>"+name+"</td>")
@@ -2885,7 +2885,7 @@ func TestCredentialExpiredGraceControlsStatusColor(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
-			credentials := sectionOf(t, body, "<h2>登入憑證</h2>", "<h2>CLI 工具</h2>")
+			credentials := sectionOf(t, body, "<h2>登入憑證</h2>", `<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI 工具</h2>`)
 			anchor := strings.Index(credentials, "<td>"+test.provider+"</td>")
 			if anchor < 0 {
 				t.Fatalf("憑證表找不到 %q：%s", test.provider, credentials)
@@ -3492,6 +3492,50 @@ func TestMachinePageShowsOpenClawInstallFacts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A device without OpenClaw shows only that OpenClaw is not installed: no
+// probe rows and none of the reasons the probes gave.
+func TestMachinePageWithoutOpenClawShowsOnlyThatItIsNotInstalled(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	now := time.Now().UTC()
+	b := batch(now)
+	b.Systemd = nil
+	b.OpenClaw = model.OpenClaw{
+		Reason: "no ~/.openclaw",
+		Install: &model.OpenClawInstall{
+			UnitReason: "unit-reason-sample", NodeVersionReason: "node-reason-sample",
+			NpmReason: "npm-reason-sample", RunningDirReason: "running-dir-reason-sample",
+			ProcessReason: "process-reason-sample", DiskFreeReason: "disk-reason-sample",
+		},
+	}
+	if err := st.RecordObservation(id, b, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		lang, want string
+		labels     []string
+	}{
+		{"en", "OpenClaw is not installed on this device.", []string{"Installation and runtime", "Unit file", "Running directory", "Observation note", "CLI version"}},
+		{"zh-Hant", "這台沒有裝 OpenClaw。", []string{"安裝與執行", "單元檔", "跑的目錄", "觀測說明", "CLI 版本"}},
+	} {
+		body := getInLanguage(t, s, "/machines/"+id, tc.lang)
+		start := strings.Index(body, `<h2 id="apps-and-credentials"`)
+		end := strings.Index(body, `<h2 id="summaries">`)
+		if start < 0 || end < start {
+			t.Fatalf("%s: no OpenClaw panel", tc.lang)
+		}
+		panel := html.UnescapeString(body[start:end])
+		if !strings.Contains(panel, `<p class="empty">`+tc.want+`</p>`) {
+			t.Errorf("%s: panel lacks %q:\n%s", tc.lang, tc.want, panel)
+		}
+		for _, absent := range append(tc.labels, "<table", ">node<", ">npm<", "no ~/.openclaw", "reason-sample") {
+			if strings.Contains(panel, absent) {
+				t.Errorf("%s: panel shows %q:\n%s", tc.lang, absent, panel)
+			}
+		}
 	}
 }
 
@@ -4207,7 +4251,7 @@ VALUES (?, ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 				"不然人得開四個單機頁自己拼", want)
 		}
 	}
-	if !strings.Contains(body, "claude：sampleagent4 落後 2.1.258。") {
+	if !strings.Contains(body, `claude：<a href="/machines/`+b+`#cli-tools">sampleagent4</a> 落後 2.1.258。`) {
 		t.Error("工具版本表沒有點名落後的工具與機器")
 	}
 	// ⚠⚠ 這支測試的名字承諾的就是這一句。沒有它，一張全綠的表會被讀成「都是最新的」——
@@ -4665,6 +4709,37 @@ func TestMalformedEventLinesAreShownOnThePage(t *testing.T) {
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "1440") || !strings.Contains(body, "無法解析") {
 		t.Fatal("讀不懂的行數要出現在畫面上")
+	}
+}
+
+// One unreadable line reads in the singular in the expectation row and in the
+// finding on the device page.
+func TestOneMalformedEventLineReadsInTheSingular(t *testing.T) {
+	s, st := newServer(t)
+	id := eventMachine(t, st, "sample-agent", evSpec("baseline_hash_mismatch"),
+		model.EventStream{
+			Declared:  []model.EventSummary{{Type: "baseline_hash_mismatch"}},
+			Malformed: 1,
+		})
+	at := time.Now().UTC()
+	if err := st.RecordCheckin(id, checkin(at), at); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		lang, row, finding string
+	}{
+		{"en", "1 line could not be parsed.", "openclaw-watcher.service event stream has 1 line that cannot be parsed"},
+		{"zh-Hant", "1 行無法解析。", "openclaw-watcher.service 的事件流有 1 行無法解析"},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/machines/"+id, tc.lang))
+		for _, want := range []string{tc.row, tc.finding} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: device page lacks %q", tc.lang, want)
+			}
+		}
+		if strings.Contains(body, "1 lines") {
+			t.Errorf("%s: device page reads %q", tc.lang, "1 lines")
+		}
 	}
 }
 

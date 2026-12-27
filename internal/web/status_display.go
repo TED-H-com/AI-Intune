@@ -446,6 +446,8 @@ var judgeAttentionIDs = map[phrase.Code]string{
 	"events_undeclared":   "attention.events_undeclared",
 	"events_malformed":    "attention.events_malformed",
 
+	"events_malformed_one": "attention.events_malformed",
+
 	"history_artifact_stale":    "attention.artifact_stale",
 	"history_openclaw_stalled":  "attention.openclaw_stalled",
 	"history_observation_stale": "attention.observation_stale",
@@ -512,6 +514,7 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"disk_low":                         "judge.disk_low",
 	"disk_warning":                     "judge.disk_warning",
 	"events_malformed":                 "judge.events_malformed",
+	"events_malformed_one":             "judge.events_malformed_one",
 	"events_quiet":                     "judge.events_quiet",
 	"events_reported":                  "judge.events_reported",
 	"events_undeclared":                "judge.events_undeclared",

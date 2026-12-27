@@ -83,7 +83,7 @@
   <td>{{.Name}}</td>
   <td class="small mono">{{if .Newest}}{{.Newest}}{{else}}—{{end}}</td>
   <td class="small">{{range .Versions}}<span class="mono">{{.Version}}</span> {{$t.Text (deviceCount .Machines)}}{{if .Newest}}{{$t.T "reports.software.version_newest"}}{{end}}<br>{{end}}</td>
-  <td class="small">{{with softwareToolNextStep .}}{{$t.Text .}}{{end}}</td>
+  <td class="small">{{with .Upgrade}}{{template "dashboard-line" ($t.DashboardParts .)}}{{else}}{{with softwareToolNextStep .SoftwareTool}}{{$t.Text .}}{{end}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>

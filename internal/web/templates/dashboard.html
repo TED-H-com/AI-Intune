@@ -336,4 +336,4 @@
 
 {{end}}
 
-{{define "dashboard-line"}}{{range .}}{{template "attention-device" .}}{{end}}{{end}}
+{{define "dashboard-line"}}{{range .}}{{if .Href}}<a href="{{.Href}}">{{template "attention-device" .}}</a>{{else}}{{template "attention-device" .}}{{end}}{{end}}{{end}}

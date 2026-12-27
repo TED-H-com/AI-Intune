@@ -635,6 +635,16 @@ func TestJoinInstallerRows(t *testing.T) {
 				if expires := map[string]string{"en": "Expires in 5 min", "zh-Hant": "5 分鐘後到期"}[lang]; !strings.Contains(body, expires) {
 					t.Errorf("missing time left %q", expires)
 				}
+				// The row offers the suggested name and says nothing about
+				// how the Hub derived it.
+				if line := map[string]string{"en": "<p>Suggested name: Host-B</p>", "zh-Hant": "<p>建議名稱：Host-B</p>"}[lang]; strings.Count(body, line) != 1 {
+					t.Errorf("missing %q", line)
+				}
+				for _, rule := range []string{"dash-separated", "capitalize", "以連字號分隔", "首字母大寫"} {
+					if strings.Contains(body, rule) {
+						t.Errorf("the page explains name suggestions with %q", rule)
+					}
+				}
 			})
 		}
 	}

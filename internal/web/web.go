@@ -720,6 +720,12 @@ type page struct {
 	LoopbackInstaller  bool
 	AgentBundles       []agentBundleView
 	AgentInstallers    []agentInstallerView
+	// MachineSignins is the device's primary-account rows on Sign-ins, by
+	// credential provider.
+	MachineSignins map[string]store.SigninHost
+	// MachineToolsBehind maps each tool the device runs behind the fleet's
+	// newest version to that version.
+	MachineToolsBehind map[string]string
 }
 
 type machinePageMachine struct {
@@ -1257,7 +1263,7 @@ func (names deviceNames) headline(ov store.Overview, signins signinRead, decisio
 		var expired localizedList
 		for _, m := range ov.Machines {
 			if m.InDenominator() && signins.Needs[m.MachineID] {
-				expired = append(expired, names.mention(m.DisplayName, m.MachineID))
+				expired = append(expired, names.link(m.DisplayName, m.MachineID, "/signins"))
 			}
 		}
 		if len(expired) > 0 {
@@ -1518,6 +1524,11 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read disk capability", err)
 		return
 	}
+	signins, err := s.operator.MachineSignins(machine.Item.MachineID)
+	if err != nil {
+		log.Printf("failed to read sign-ins (device page displays normally): %v", err)
+	}
+	toolsBehind := s.machineToolsBehind(machine.Item.MachineID, now)
 	s.render(w, r, "machine.html", page{
 		MachineDisk:     machineDiskNextStep(cleanup, machine, latestMachineCheckin),
 		ItemDecisions:   decisions,
@@ -1551,6 +1562,8 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		MachineMonitorInterval:  monitorInterval,
 		MachineMonitorClockSkew: monitorClockSkew,
 		LatestMachineCheckin:    latestMachineCheckin,
+		MachineSignins:          signins,
+		MachineToolsBehind:      toolsBehind,
 		Jobs:                    jobList.Items,
 		MachineIndependent:      independent,
 		ChannelIdempotencyKey:   channelKey,
@@ -1944,6 +1957,23 @@ var funcs = template.FuncMap{
 	"signinTarget":          signinTarget,
 	"signinSupported":       store.SigninSupported,
 	"signinNeeds":           signinNeeds,
+	// signinStatusData feeds the one status cell Sign-ins and the device
+	// page share.
+	"signinStatusData": func(h store.SigninHost, locale navigationLocaleView) any {
+		return struct {
+			Host   store.SigninHost
+			Locale navigationLocaleView
+		}{h, locale}
+	},
+	// credentialSignin is the Sign-ins row that states the status of a
+	// credential the device reports absent while its CLI is installed.
+	"credentialSignin": func(hosts map[string]store.SigninHost, credential operator.MachineCredential) *store.SigninHost {
+		host, ok := hosts[credential.Provider.Text]
+		if credential.Status != model.CredAbsent || !ok || host.NotInstalled {
+			return nil
+		}
+		return &host
+	},
 	"signinGroupData": func(g store.SigninGroup, manage bool, locale navigationLocaleView) any {
 		return struct {
 			Group  store.SigninGroup

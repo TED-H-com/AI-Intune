@@ -110,7 +110,7 @@ func TestDiskMachinePageRendersInTheRequestLanguage(t *testing.T) {
 	measured := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
 	expected := map[string][]localizedText{
 		"disk": {
-			localized("disk.heading", "disk-fixture"), localized("disk.summary.usage"), localized("disk.ownership.state.local_owned"),
+			localized("disk.heading", "Sample-Host-1"), localized("disk.summary.usage"), localized("disk.ownership.state.local_owned"),
 			localized("disk.ownership.state.handoff_pending"), localized("disk.ownership.blocker.schedule"),
 			localized("disk.ownership.blocker.root_helper"), localized("disk.ownership.blocker.canary"), localized("disk.ownership.handoff_pending"),
 			localized("disk.ownership.enable_command"), localized("disk.canary.incomplete", 3, 7),
@@ -148,7 +148,8 @@ func TestDiskMachinePageRendersInTheRequestLanguage(t *testing.T) {
 			req := httptest.NewRequest("GET", "/machines/disk-fixture/disk", nil)
 			req.Header.Set("Accept-Language", string(locale))
 			rec := httptest.NewRecorder()
-			data.Title, data.TitleText = "Disk", localized("disk.heading", "disk-fixture")
+			data.Title, data.TitleText = "Disk", localized("disk.heading", "Sample-Host-1")
+			data.DiskMachine.DisplayName = "Sample-Host-1"
 			s.render(rec, operatorauth.WithPrincipal(req, diskWebPrincipal(true, false, "")), "disk_machine.html", data)
 			body := rec.Body.String()
 			if !strings.Contains(body, "</html>") {

@@ -905,7 +905,6 @@ var messages = map[string]message{
 	"flows.join.summary":                               {"Match the code on the new device before you approve it.", "核准前，先比對新裝置上顯示的代碼。"},
 	"flows.join.enrollment":                            {"Enrollment", "註冊裝置"},
 	"flows.join.no_tailnet":                            {"Tailscale keys are not configured, so the device joins without Tailscale.", "Hub 沒有 Tailscale 金鑰，裝置加入時不會連上 Tailscale。"},
-	"flows.join.naming":                                {"Suggested names capitalize the first letter of each dash-separated word and keep the other letters. You can change a name before you approve.", "建議名稱會把每個以連字號分隔的單字首字母大寫，其餘字母不變。核准前可以修改名稱。"},
 	"flows.join.suggested":                             {"Suggested name: %s", "建議名稱：%s"},
 	"flows.join.facts":                                 {"%s / %s · User: %s · Source: %s · Expires %s", "%s / %s · 使用者：%s · 來源：%s · %s到期"},
 	"flows.join.expires_minutes":                       {"in %d min", "%d 分鐘後"},
@@ -1704,6 +1703,7 @@ var messages = map[string]message{
 	"judge.disk_low":                         {"Only %s of disk left (%d%% used) — writes can start failing at any time", "磁碟只剩 %s（%d%% 已用）—— 寫入隨時會開始失敗"},
 	"judge.disk_warning":                     {"Disk %d%% used", "磁碟 %d%% 已用"},
 	"judge.events_malformed":                 {"%s event stream has %d lines that cannot be parsed", "%s 的事件流有 %d 行無法解析"},
+	"judge.events_malformed_one":             {"%s event stream has 1 line that cannot be parsed", "%s 的事件流有 1 行無法解析"},
 	"judge.events_quiet":                     {"%s, over the last %v, did not report %s", "%s 在過去 %v內沒有回報 %s"},
 	"judge.events_reported":                  {"%s, over the last %v, reported %s — %s", "%s 在過去 %v內回報了 %s —— %s"},
 	"judge.events_undeclared":                {"%s undeclared events: %s", "%s 的未宣告事件：%s"},
@@ -2894,6 +2894,7 @@ var messages = map[string]message{
 	"reports.software.tool.same":                        {", all on %s", "，都是 %s"},
 	"reports.software.tool.unreported":                  {"; %s never reported it", "；另有 %s沒回報過"},
 	"reports.software.tool.next.upgrade":                {"To align them, upgrade the devices that are behind to %s.", "要拉齊就把落後的那幾台升到 %s。"},
+	"reports.software.tool.next.upgrade_devices":        {"Upgrade %s to %s.", "把 %s 升到 %s。"},
 	"reports.software.tool.next.unreported":             {"For the devices that never reported it, first check whether their agent is reporting.", "沒回報過的那幾台先去看 Agent 有沒有在回報。"},
 	"reports.software.headline.no_machines":             {"No devices on the roster, so there is nothing to inventory.", "名冊上沒有機器，沒有東西可以清查。"},
 	"reports.software.headline.no_tools":                {"%s counted; none has reported any tools yet.", "分母 %s，還沒有任何一台回報過工具。"},
@@ -4860,6 +4861,7 @@ var messages = map[string]message{
 
 	"machine.openclaw.heading":                   {"OpenClaw", "OpenClaw"},
 	"machine.openclaw.not_observed":              {"No OpenClaw observation from this device yet.", "還沒收到這台的 OpenClaw 觀測。"},
+	"machine.openclaw.not_installed":             {"OpenClaw is not installed on this device.", "這台沒有裝 OpenClaw。"},
 	"machine.openclaw.invalid":                   {"OpenClaw observation is invalid.", "OpenClaw 觀測無效。"},
 	"machine.openclaw.clocks":                    {"Agent measured %s, Hub received %s.", "Agent 量測於 %s；Hub 收到於 %s。"},
 	"machine.openclaw.present":                   {"Installed", "是否存在"},
@@ -5018,6 +5020,7 @@ var messages = map[string]message{
 	"machine.credential.source_unknown": {"Source unknown (older observation)", "來源不明（舊觀測）"},
 
 	"machine.tools.heading":                   {"CLI tools", "CLI 工具"},
+	"machine.tools.behind":                    {"behind %s", "落後 %s"},
 	"machine.tools.tool":                      {"Tool", "工具"},
 	"machine.tools.version":                   {"Version", "版本"},
 	"machine.tools.evidence":                  {"Evidence", "證據"},
@@ -5073,6 +5076,7 @@ var messages = map[string]message{
 	"machine.expectations.partial_from":        {"Event counts are lower bounds; they cover back to %s.", "事件次數為下界；涵蓋至 %s。"},
 	"machine.expectations.undeclared":          {"Undeclared events:", "未宣告事件："},
 	"machine.expectations.malformed":           {"%d lines could not be parsed.", "%d 行無法解析。"},
+	"machine.expectations.malformed_one":       {"1 line could not be parsed.", "1 行無法解析。"},
 	"machine.expectations.rules_truncated":     {"Of %d rules, the first %d are shown.", "顯示 %d 條中的前 %d 條規則。"},
 	"machine.expectations.rules_invalid":       {"%d rules are invalid.", "%d 條規則無效。"},
 

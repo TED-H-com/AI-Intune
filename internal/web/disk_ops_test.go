@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -452,6 +453,35 @@ func TestDiskMachineWebRenderAndForgedForms(t *testing.T) {
 	}
 }
 
+// The disk page and its reviews are headed with the device's name; the
+// machine ID is the secondary line under the heading.
+func TestDiskPageIsHeadedWithTheDeviceName(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "example-device")
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	for lang, heading := range map[string]string{"en": "Disk · example-device", "zh-Hant": "磁碟 · example-device"} {
+		r := httptest.NewRequest("GET", "/machines/"+id+"/disk", nil)
+		r.Header.Set("Accept-Language", lang)
+		r = operatorauth.WithPrincipal(r, diskWebPrincipal(false, false, ""))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		body := w.Body.String()
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", lang, w.Code, tail(body, 400))
+		}
+		if title := submatch(regexp.MustCompile(`<title>([^<]*)</title>`), body); !strings.HasPrefix(title, heading) {
+			t.Errorf("%s: title %q, want it to start with %q", lang, title, heading)
+		}
+		if want := `<h1>` + heading + `</h1><p class="mono small dim">` + id + `</p>`; strings.Count(body, want) != 1 {
+			t.Errorf("%s: want the heading %q", lang, want)
+		}
+		if strings.Contains(body, `<h1>`+strings.SplitN(heading, " · ", 2)[0]+` · `+id) {
+			t.Errorf("%s: the heading names the device by its machine ID", lang)
+		}
+	}
+}
+
 func TestDiskMachineWebCleanupRefusesLocalOwner(t *testing.T) {
 	s, st := newServer(t)
 	policy := createDiskWebPolicy(t, s, st)
@@ -471,6 +501,9 @@ func TestDiskMachineWebCleanupRefusesLocalOwner(t *testing.T) {
 	w := diskWebRequest(t, s, "POST", path, form, p, false)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Run safe cleanup") {
 		t.Fatal("preview", w.Code, w.Body.String())
+	}
+	if want := `<h1>Disk · example-device</h1><p class="mono small dim">` + id + `</p>`; !strings.Contains(w.Body.String(), want) {
+		t.Errorf("review lacks the heading %q", want)
 	}
 	apply := diskWebHidden(t, w.Body.String(), "action", "operation", "request", "digest", "key")
 	w = diskWebRequest(t, s, "POST", path, apply, p, false)

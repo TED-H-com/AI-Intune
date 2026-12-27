@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -133,6 +134,47 @@ func TestMachineIndexCanonicalFiltersReachTheSharedReadModel(t *testing.T) {
 				t.Errorf("GET %s did not preserve full-fleet and matched totals", test.path)
 			}
 		})
+	}
+}
+
+// A device without a channel reads "Unassigned" alone; a device on a channel
+// shows the channel and its revision.
+func TestMachineIndexChannelCellShowsARevisionOnlyWithAChannel(t *testing.T) {
+	s, st := newServer(t)
+	canaryID := onlineMachine(t, st, "canary-online")
+	unassignedID := onlineMachine(t, st, "unassigned-online")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET channel='canary' WHERE machine_id=?`, canaryID); err != nil {
+		t.Fatal(err)
+	}
+	var revision int64
+	if err := st.DB().QueryRow(`SELECT channel_revision FROM machine_registry WHERE machine_id=?`, canaryID).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	row := func(rows, id string) string {
+		t.Helper()
+		for _, tr := range strings.Split(rows, "<tr>") {
+			if strings.Contains(tr, `href="/machines/`+id+`"`) {
+				return tr
+			}
+		}
+		t.Fatalf("no row for %s", id)
+		return ""
+	}
+	for _, tc := range []struct{ lang, canary, unassigned, revision string }{
+		{"en", "Canary", "Unassigned", "Revision"},
+		{"zh-Hant", "金絲雀", "未指派", "版本"},
+	} {
+		rows := machineIndexRowsHTML(t, getInLanguage(t, s, "/machines?limit=10", tc.lang))
+		if want := fmt.Sprintf(`<td>%s <span class="sub">%s %d</span></td>`, tc.canary, tc.revision, revision); !strings.Contains(row(rows, canaryID), want) {
+			t.Errorf("%s: canary row lacks %q", tc.lang, want)
+		}
+		unassigned := row(rows, unassignedID)
+		if want := `<td>` + tc.unassigned + `</td>`; !strings.Contains(unassigned, want) {
+			t.Errorf("%s: unassigned row lacks %q", tc.lang, want)
+		}
+		if strings.Contains(unassigned, `<span class="sub">`+tc.revision) {
+			t.Errorf("%s: unassigned row shows a channel revision", tc.lang)
+		}
 	}
 }
 

@@ -42,6 +42,7 @@ const (
 	sayEventsUndeclared     phrase.Code = "events_undeclared"
 	sayEventsUndeclaredMore phrase.Code = "events_undeclared_more"
 	sayEventsMalformed      phrase.Code = "events_malformed"
+	sayEventsMalformedOne   phrase.Code = "events_malformed_one"
 
 	sayIdentityShared    phrase.Code = "identity_shared"
 	sayIdentityConflict  phrase.Code = "identity_conflict"
@@ -145,6 +146,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayEventsUndeclared:     "%s undeclared events: %s",
 	sayEventsUndeclaredMore: ", plus %d more kinds not listed",
 	sayEventsMalformed:      "%s event stream has %d lines that cannot be parsed",
+	sayEventsMalformedOne:   "%s event stream has 1 line that cannot be parsed",
 
 	sayIdentityShared:    "This device reports more than one machine identity",
 	sayIdentityConflict:  "Identity conflict: this device reports more than one machine identity",

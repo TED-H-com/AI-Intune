@@ -688,6 +688,9 @@ The overview says “No tool versions reported yet.” when its table has no ver
 When a tool has more than one version, the overview names it and the devices behind the newest version in the fleet,
 one line per tool for up to three tools, then “+N more” and a link to the software inventory.
 A cell that is behind shows its version, “behind”, and the newest version.
+Each device the overview names links to the CLI tools on its device page. The software inventory's table of tools
+with version differences names the devices behind in its next step, each linked the same way, and the device page's
+CLI tools row shows “behind” and the newest version next to its version. All three read the same set of devices behind.
 
 ⚠⚠ The biggest danger in this report is not miscounting but saying too much. This Hub has no upstream version source. It does not know
 the latest version of claude or what openclaw released today. So the only thing it can say is "the newest in this fleet is

@@ -254,6 +254,8 @@
   <p class="empty">{{$.Locale.T "machine.openclaw.not_observed"}}</p>
 {{else if not $e.OpenClaw.Decoded}}
   <p class="st amber">{{$.Locale.T "machine.openclaw.invalid"}}</p>
+{{else if not $e.OpenClaw.Present}}
+  <p class="empty">{{$.Locale.T "machine.openclaw.not_installed"}}</p>
 {{else}}
   {{with $e.OpenClaw.ObservedAt}}
   <p class="small dim">{{$.Locale.T "machine.openclaw.clocks" (.MeasuredAt.Local.Format "2006-01-02 15:04:05") (.ReceivedAt.Local.Format "2006-01-02 15:04:05")}}</p>
@@ -444,7 +446,8 @@
 {{range $e.Credentials.Items}}
   <tr>
     <td>{{.Provider.Text}}{{if .Provider.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .Provider.Issues}}{{$.Locale.T "machine.replaced"}}{{end}}</td>
-    <td class="st {{credColor .}}">{{with credLabelID .Status .FailureSource}}{{$.Locale.T .}}{{else}}{{.Status}}{{end}}</td>
+    {{with credentialSignin $.MachineSignins .}}<td>{{template "signin-status" (signinStatusData . $.Locale)}}{{if and .NeedsSignin (not .MonitorOnly)}}<p class="small"><a href="/signins">{{$.Locale.T "machine.signins_link"}}</a></p>{{end}}</td>
+    {{else}}<td class="st {{credColor .}}">{{with credLabelID .Status .FailureSource}}{{$.Locale.T .}}{{else}}{{.Status}}{{end}}</td>{{end}}
     <td class="small">
       {{if .VerifiedAt}}<span class="st green">{{$.Locale.T "machine.credentials.verified" (timeOrDash .VerifiedAt)}}</span>
       {{else}}<span class="st grey">{{$.Locale.T "machine.credentials.never_verified"}}</span>{{end}}
@@ -475,7 +478,7 @@
 {{if $e.Credentials.Invalid}}<p class="small dim">{{$.Locale.T "machine.credentials.invalid" $e.Credentials.Invalid}}</p>{{end}}
 </div>
 
-<h2>{{$.Locale.T "machine.tools.heading"}}</h2>
+<h2 id="cli-tools" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.tools.heading"}}</h2>
 <div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.tools.heading"}}" tabindex="0">
 <table>
 <thead><tr><th class="col-110">{{$.Locale.T "machine.tools.tool"}}</th><th class="col-150">{{$.Locale.T "machine.tools.version"}}</th><th>{{$.Locale.T "machine.tools.evidence"}}</th></tr></thead>
@@ -490,7 +493,7 @@
       {{else if eq .Support "unsupported"}}<span class="st amber">{{$.Locale.T "machine.tools.unsupported"}}</span>
       {{else if and (not .VersionReported) .VersionPackageJSON}}
         <span class="st amber">{{$.Locale.T "machine.tools.package_only" .VersionPackageJSON.Text}}</span>
-      {{else}}{{with .VersionReported}}<span class="mono">{{.Text}}</span>{{else}}<span class="mono">{{$.Locale.T "devices.unknown"}}</span>{{end}}{{end}}
+      {{else}}{{with .VersionReported}}<span class="mono">{{.Text}}</span>{{else}}<span class="mono">{{$.Locale.T "devices.unknown"}}</span>{{end}}{{end}}{{with index $.MachineToolsBehind .Name.Text}} · <span class="st amber">{{$.Locale.T "machine.tools.behind" .}}</span>{{end}}
     </td>
     <td class="small dim">
       {{if .SourcesDisagree}}
@@ -603,7 +606,9 @@
                 {{if .Undeclared.Invalid}}<span class="warning-text">{{$.Locale.T "machine.expectations.count_invalid" .Undeclared.Invalid}}</span>{{end}}
               </div>
             {{end}}
-            {{if .Malformed}}
+            {{if eq .Malformed 1}}
+              <div class="warning-text">{{$.Locale.T "machine.expectations.malformed_one"}}</div>
+            {{else if .Malformed}}
               <div class="warning-text">{{$.Locale.T "machine.expectations.malformed" .Malformed}}</div>
             {{end}}
           {{end}}

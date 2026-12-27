@@ -165,8 +165,15 @@ func TestDashboardToolVersionFootnote(t *testing.T) {
 	s, st := newServer(t)
 	now := time.Now().UTC()
 	enroll(t, st, "silent", now.Add(-time.Hour))
+	var ids []string
 	for stage, version := range []string{"", "1.2.3", "1.2.4"} {
 		id := enroll(t, st, "device-"+strconv.Itoa(stage), now.Add(-time.Hour))
+		ids = append(ids, id)
+		device1 := ""
+		if len(ids) > 1 {
+			device1 = ids[1]
+		}
+		behind := `<a href="/machines/` + device1 + `#cli-tools">device-1</a>`
 		if err := st.RecordObservation(id, model.ObservationBatch{
 			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
 			CLITools: []model.CLITool{{Name: "claude", Present: version != "", VersionReported: version}},
@@ -178,9 +185,9 @@ func TestDashboardToolVersionFootnote(t *testing.T) {
 			footnotes            []string
 			behind, link, count  string
 		}{
-			{"en", "Not installed", "Never reported", []string{"No tool versions reported yet.", "Tool versions match.", `<p class="small footnote">claude: device-1 behind 1.2.4.</p>`},
+			{"en", "Not installed", "Never reported", []string{"No tool versions reported yet.", "Tool versions match.", `<p class="small footnote">claude: ` + behind + ` behind 1.2.4.</p>`},
 				`<span class="st amber">1.2.3 · behind 1.2.4</span>`, `<a href="/reports/software#drifted">Software inventory →</a>`, "Tools with version differences"},
-			{"zh-Hant", "沒有", "沒回報過", []string{"還沒有裝置回報工具版本。", "工具版本一致。", `<p class="small footnote">claude：device-1 落後 1.2.4。</p>`},
+			{"zh-Hant", "沒有", "沒回報過", []string{"還沒有裝置回報工具版本。", "工具版本一致。", `<p class="small footnote">claude：` + behind + ` 落後 1.2.4。</p>`},
 				`<span class="st amber">1.2.3 · 落後 1.2.4</span>`, `<a href="/reports/software#drifted">軟體清查 →</a>`, "個工具有版本差異"},
 		} {
 			body := getInLanguage(t, s, "/", tc.lang)
@@ -217,8 +224,10 @@ func TestDashboardNamesDriftingTools(t *testing.T) {
 		"sample-b": {"1.0.1", "2.0.0", "3.1", "4.1", "5.1", "2.1.0"},
 		"sample-c": {"1.0.1", "2.1.0", "3.1", "", "", ""},
 	}
+	link := map[string]string{}
 	for _, name := range []string{"sample-a", "sample-b", "sample-c"} {
 		id := enroll(t, st, name, now.Add(-time.Hour))
+		link[name] = `<a href="/machines/` + id + `#cli-tools">` + name + `</a>`
 		var tools []model.CLITool
 		for i, tool := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"} {
 			if version := versions[name][i]; version != "" {
@@ -237,16 +246,16 @@ func TestDashboardNamesDriftingTools(t *testing.T) {
 		cell  string
 	}{
 		{"en", []string{
-			`<p class="small footnote">alpha: sample-a behind 1.0.1.</p>`,
-			`<p class="small footnote">bravo: sample-a, sample-b behind 2.1.0.</p>`,
-			`<p class="small footnote">charlie: sample-a behind 3.1.</p>`,
+			`<p class="small footnote">alpha: ` + link["sample-a"] + ` behind 1.0.1.</p>`,
+			`<p class="small footnote">bravo: ` + link["sample-a"] + `, ` + link["sample-b"] + ` behind 2.1.0.</p>`,
+			`<p class="small footnote">charlie: ` + link["sample-a"] + ` behind 3.1.</p>`,
 			`<p class="small footnote">+3 more</p>`,
 			`<p class="small footnote"><a href="/reports/software#drifted">Software inventory →</a></p>`,
 		}, `<span class="st amber">2.0.0 · behind 2.1.0</span>`},
 		{"zh-Hant", []string{
-			`<p class="small footnote">alpha：sample-a 落後 1.0.1。</p>`,
-			`<p class="small footnote">bravo：sample-a、sample-b 落後 2.1.0。</p>`,
-			`<p class="small footnote">charlie：sample-a 落後 3.1。</p>`,
+			`<p class="small footnote">alpha：` + link["sample-a"] + ` 落後 1.0.1。</p>`,
+			`<p class="small footnote">bravo：` + link["sample-a"] + `、` + link["sample-b"] + ` 落後 2.1.0。</p>`,
+			`<p class="small footnote">charlie：` + link["sample-a"] + ` 落後 3.1。</p>`,
 			`<p class="small footnote">另 3 項</p>`,
 			`<p class="small footnote"><a href="/reports/software#drifted">軟體清查 →</a></p>`,
 		}, `<span class="st amber">2.0.0 · 落後 2.1.0</span>`},
@@ -638,4 +647,52 @@ func TestSoftwareReportVersionCoverage(t *testing.T) {
 	observe("Oak", model.CLITool{Name: "claude", Present: true, VersionReported: "2.0"})
 	check("4 devices counted, tools reported from 3 devices; 3 tools, 1 of them on more than one version across the fleet, 2 with no reported version.",
 		"分母 4 台，3 台回報過；3 個工具裡有 1 個的版號在機隊上不一致、2 個沒有回報版本。")
+}
+
+// Every place that names a tool's drift links the device behind to the CLI
+// tools on its page: the dashboard and device list line, the drifted table's
+// next step and the device's own row, which says which version it is behind.
+func TestEveryToolDriftLinksTheDeviceBehind(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	ids := map[string]string{}
+	for name, version := range map[string]string{"sample-old": "1.2.3", "sample-new": "1.2.4"} {
+		ids[name] = enroll(t, st, name, now.Add(-time.Hour))
+		if err := st.RecordObservation(ids[name], model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
+			CLITools: []model.CLITool{{Name: "claude", Present: true, VersionReported: version}},
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := `<a href="/machines/` + ids["sample-old"] + `#cli-tools">sample-old</a>`
+	for _, tc := range []struct{ lang, line, next, heading, behind, marker string }{
+		{"en", `<p class="small footnote">claude: ` + old + ` behind 1.2.4.</p>`,
+			`<td class="small">Upgrade ` + old + ` to 1.2.4.</td>`,
+			`<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI tools</h2>`,
+			`<span class="mono">1.2.3</span> · <span class="st amber">behind 1.2.4</span>`, ` · <span class="st amber">behind `},
+		{"zh-Hant", `<p class="small footnote">claude：` + old + ` 落後 1.2.4。</p>`,
+			`<td class="small">把 ` + old + ` 升到 1.2.4。</td>`,
+			`<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI 工具</h2>`,
+			`<span class="mono">1.2.3</span> · <span class="st amber">落後 1.2.4</span>`, ` · <span class="st amber">落後 `},
+	} {
+		for _, path := range []string{"/", "/machines"} {
+			if body := getInLanguage(t, s, path, tc.lang); !strings.Contains(body, tc.line) {
+				t.Errorf("%s %s lacks %s", tc.lang, path, tc.line)
+			}
+		}
+		drifted := sectionOf(t, getInLanguage(t, s, "/reports/software", tc.lang), `<h2 id="drifted"`, "</table>")
+		if !strings.Contains(drifted, tc.next) || strings.Contains(drifted, ids["sample-new"]) {
+			t.Errorf("%s drifted table does not name only the device behind:\n%s", tc.lang, drifted)
+		}
+		for name, behind := range map[string]bool{"sample-old": true, "sample-new": false} {
+			body := getInLanguage(t, s, "/machines/"+ids[name], tc.lang)
+			if strings.Count(body, tc.heading) != 1 {
+				t.Errorf("%s %s page lacks one %s", tc.lang, name, tc.heading)
+			}
+			if strings.Contains(body, tc.behind) != behind || strings.Contains(body, tc.marker) != behind {
+				t.Errorf("%s %s page: behind marker present = %v, want %v", tc.lang, name, !behind, behind)
+			}
+		}
+	}
 }
