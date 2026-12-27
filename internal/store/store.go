@@ -3510,26 +3510,38 @@ ON CONFLICT(machine_id, entered_at) DO UPDATE SET
 	return nil
 }
 
+type Outage struct {
+	EnteredAt   time.Time
+	LastCheckin time.Time // Last Hub receipt before entry, or zero if unknown.
+}
+
+const unreachableBetweenSQL = `
+SELECT h.machine_id, h.entered_at,
+       (SELECT MAX(c.received_at) FROM machine_checkins c
+         WHERE c.machine_id = h.machine_id AND c.received_at < h.entered_at)
+  FROM machine_state_history h
+ WHERE h.entered_at > ? AND h.entered_at <= ? AND h.state = ?
+ ORDER BY h.entered_at`
+
 // UnreachableBetween returns every entry into Unreachable in (since, now],
 // oldest first per machine. The report applies the current roster.
-func (s *Store) UnreachableBetween(since, now time.Time) (map[string][]time.Time, error) {
-	rows, err := s.rdb.Query(`
-SELECT machine_id, entered_at
-  FROM machine_state_history
- WHERE entered_at > ? AND entered_at <= ? AND state = ?
- ORDER BY entered_at`, fmtTime(since), fmtTime(now), state.Unreachable)
+func (s *Store) UnreachableBetween(since, now time.Time) (map[string][]Outage, error) {
+	rows, err := s.rdb.Query(unreachableBetweenSQL, fmtTime(since), fmtTime(now), state.Unreachable)
 	if err != nil {
 		return nil, fmt.Errorf("store: state changes: %w", err)
 	}
 	defer rows.Close()
 
-	outages := make(map[string][]time.Time)
+	outages := make(map[string][]Outage)
 	for rows.Next() {
 		var id, entered string
-		if err := rows.Scan(&id, &entered); err != nil {
+		var lastCheckin sql.NullString
+		if err := rows.Scan(&id, &entered, &lastCheckin); err != nil {
 			return nil, fmt.Errorf("store: scan state change: %w", err)
 		}
-		outages[id] = append(outages[id], parseTime(entered))
+		outages[id] = append(outages[id], Outage{
+			EnteredAt: parseTime(entered), LastCheckin: parseTimeNull(lastCheckin),
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

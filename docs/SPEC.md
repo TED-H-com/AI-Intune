@@ -824,7 +824,10 @@ The copy must be sentences:
 - **14 days in a row without opening the web console does not mean it is abandoned.** The success measure is "the morning report is accurate, and people trust it"
 - **When several devices go offline in the same minute, suspect the observer first.** The morning report merges them into one line, and uses the log
   that the Hub writes about itself (restarts / stuck loops / clock jumps; since 2026-09-06) to explain the cause.
-  ⚠ When the log has nothing, it must **say plainly that there is no explanation**. It must not write "the Hub is fine".
+  For each device, the report looks up the last check-in the Hub received before marking it unreachable.
+  A Hub event can explain the group only if it occurred strictly after the latest of those known receipts.
+  If none of the devices has a recorded check-in before the outage, the usual event window and priority still apply.
+  ⚠ When no event qualifies, the report must **say plainly that there is no explanation**. It must not write "the Hub is fine".
   The Hub cannot see its own network outage, and "the observer was ruled out" is a sentence it never measured
 
 ### 8.4 Every light expands to its evidence

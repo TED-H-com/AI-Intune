@@ -1369,15 +1369,17 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		}
 		_, fold := quiet[m.MachineID]
 		rm := report.Machine{
-			Quiet:         fold,
-			Decided:       decided[m.MachineID],
-			ID:            m.MachineID,
-			DisplayName:   m.DisplayName,
-			UnreachableAt: outages[m.MachineID],
-			State:         m.State,
-			Reason:        m.Reason,
-			Findings:      m.Findings,
-			Facts:         &ov.Machines[i].Facts,
+			Quiet:       fold,
+			Decided:     decided[m.MachineID],
+			ID:          m.MachineID,
+			DisplayName: m.DisplayName,
+			State:       m.State,
+			Reason:      m.Reason,
+			Findings:    m.Findings,
+			Facts:       &ov.Machines[i].Facts,
+		}
+		for _, o := range outages[m.MachineID] {
+			rm.Outages = append(rm.Outages, report.Outage{EnteredAt: o.EnteredAt, LastCheckin: o.LastCheckin})
 		}
 		// Coverage returns names only. Keep the result with its registration
 		// and index the schedule targets once for the whole fleet.

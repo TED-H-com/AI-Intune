@@ -9,20 +9,20 @@ import (
 )
 
 // 三台在 90 秒內一起從失聯恢復的 fixture（跟 simultaneity_test 同一組）。
-// 眨眼時刻 = 最早那個 UnreachableAt = now − 4h − 1min。
+// 眨眼時刻 = Outages 裡最早的失聯時刻 = now − 4h − 1min。
 func blinkFixture(now time.Time) Input {
 	return Input{
 		Now: now, Since: now.Add(-24 * time.Hour), Expected: 4,
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour+time.Minute),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-30*time.Second)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-30*time.Second)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour+90*time.Second),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -88,5 +88,43 @@ func TestBlinkCausePrefersRestartOverStall(t *testing.T) {
 	}
 	if strings.Contains(got, "reconcile_duration=") || strings.Contains(got, "loop_stall=") {
 		t.Errorf("同一次眨眼講了兩個成因\n%s", got)
+	}
+}
+
+func TestBlinkCauseAfterLastCheckin(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 9, 12, 9, minute, second, 0, time.UTC)
+	}
+	first, last := at(53, 43), at(53, 47)
+	restart := HubEvent{At: at(49, 0), Kind: "started", Detail: "Hub restarted"}
+	stall := HubEvent{At: at(56, 18), Kind: "loop_stall", Detail: "reconciliation stalled"}
+	const unexplained = "the cause is not explained yet"
+	for _, tc := range []struct {
+		name   string
+		a, b   time.Time
+		events []HubEvent
+		want   string
+	}{
+		{"later stall", first, last, []HubEvent{restart, stall}, "09:56 reconciliation stalled"},
+		{"early restart", first, last, []HubEvent{restart}, unexplained},
+		{"between receipts", first, last, []HubEvent{{At: at(53, 45), Kind: "started", Detail: "Hub restarted"}}, unexplained},
+		{"same second", first, last, []HubEvent{{At: last, Kind: "started", Detail: "Hub restarted"}}, unexplained},
+		{"one unknown", first, time.Time{}, []HubEvent{restart}, unexplained},
+		{"both unknown", time.Time{}, time.Time{}, []HubEvent{restart, stall}, "09:49 Hub restarted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := Input{
+				Now: at(59, 0), Since: at(0, 0), Expected: 2, HubEvents: tc.events,
+				Machines: []Machine{
+					{ID: "a", DisplayName: "Alpha", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: at(57, 0), LastCheckin: tc.a}}},
+					{ID: "b", DisplayName: "Beta", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: at(57, 5), LastCheckin: tc.b}}},
+				},
+			}
+			if got := Render(in); !strings.Contains(got, tc.want) {
+				t.Fatalf("want %q in report, got %s", tc.want, got)
+			}
+		})
 	}
 }

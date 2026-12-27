@@ -81,6 +81,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The dashboard says no tool versions were reported yet instead of saying they match when no device reported one.
 - Error-record pages show receipt times to the second.
 - The data disclosure says the Hub keeps each observation payload as the device sent it and where to review the differences.
+- The daily summary explains devices going quiet together only with a Hub event that happened after the last check-in of every device in the group; otherwise it says the cause is not explained.
 
 ### Performance
 

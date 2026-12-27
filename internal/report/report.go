@@ -95,6 +95,11 @@ type OpenFinding struct {
 	Severity            int
 }
 
+type Outage struct {
+	EnteredAt   time.Time
+	LastCheckin time.Time // Last Hub receipt before entry, or zero if unknown.
+}
+
 type Machine struct {
 	OpenAbsent  []OpenFinding
 	Decided     map[string]bool
@@ -106,7 +111,7 @@ type Machine struct {
 	Reason      string
 	// StateSince：進入這個狀態的時間。用來判斷是不是該講 "still broken since"。
 	StateSince time.Time
-	// UnreachableAt：這一輪窗口裡，每一次**進入失聯**的時刻。
+	// Outages：這一輪窗口裡，每一次**進入失聯**的時刻與失聯前最後一次報到時間。
 	//
 	// ⚠⚠ 不要拿 StateSince 當這個用。這正是 §5.24 續集裡那個 bug：
 	// StateSince 講的是「現在這個狀態什麼時候開始的」，只有在「失聯是這台
@@ -116,7 +121,7 @@ type Machine struct {
 	//
 	// 我當時寫的九支測試全綠，因為每一個 fixture 都被我寫成「失聯是最後
 	// 一件事」。那不是驗證，是拿自己造的世界去對自己寫的程式。
-	UnreachableAt []time.Time
+	Outages []Outage
 	// Changed：這個狀態是不是在 Since 之後才變成現在這樣。
 	Changed bool
 	// PreviousState：Changed 為 true 時的前一個狀態。
@@ -336,16 +341,17 @@ const SimultaneityWindow = 5 * time.Minute
 
 // blink 是一次「觀測者眨眼」：一群機器在同一個窗口裡一起進入失聯。
 type blink struct {
-	at    time.Time
-	names []string
-	ids   []string
-	span  time.Duration
+	latestCheckin time.Time
+	at            time.Time
+	names         []string
+	ids           []string
+	span          time.Duration
 }
 
 // 一次失聯事件：哪一台、什麼時候進去的。
-type outage struct {
+type namedOutage struct {
 	id, name string
-	at       time.Time
+	Outage
 }
 
 // hubProbablyBlinked 找出「一起失聯」的那幾群機器。
@@ -363,9 +369,9 @@ type outage struct {
 // 而且至少 2 台。這是歷史 outage correlation 的候選分母，不是 header 的
 // 當下 heartbeat freshness 分子。
 //
-// ⚠⚠ 它讀的是 UnreachableAt（真的失聯時刻），不是 StateSince。
+// ⚠⚠ 它讀的是 Outages（真的失聯時刻），不是 StateSince。
 // 第一版讀 StateSince，在實機上一次都沒有觸發過 —— 而它的九支測試全綠。
-// 見 Machine.UnreachableAt 上面那段。
+// 見 Machine.Outages 上面那段。
 //
 // ⚠ 回傳多群，不是一群。一天裡可以眨兩次眼（實機當天就是 00:46 跟 08:16），
 // 把它們併成一件事會在時間上說謊。
@@ -373,10 +379,10 @@ type outage struct {
 // ⚠ 它**不隱藏**任何東西。名字全列，只是把 N 行改寫成 1 行、
 // 並且把矛頭指向該先看的地方。一個把機器藏起來的早報就是這個產品要修的那個 bug。
 func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
-	var all []outage
+	var all []namedOutage
 	for _, m := range ms {
-		for _, t := range m.UnreachableAt {
-			all = append(all, outage{id: m.ID, name: m.DisplayName, at: t})
+		for _, o := range m.Outages {
+			all = append(all, namedOutage{id: m.ID, name: m.DisplayName, Outage: o})
 		}
 	}
 	// ⚠ 同秒失聯要有穩定的順序。實機上 sampleagent2 跟 sampleagent4 就是**同一秒**
@@ -384,8 +390,8 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 	// 早報在「sampleagent4、sampleagent2」跟「sampleagent2、sampleagent4」之間亂跳，
 	// 而一則每天換句話說的早報，讀的人會以為機隊每天都在變。
 	sort.Slice(all, func(i, j int) bool {
-		if !all[i].at.Equal(all[j].at) {
-			return all[i].at.Before(all[j].at)
+		if !all[i].EnteredAt.Equal(all[j].EnteredAt) {
+			return all[i].EnteredAt.Before(all[j].EnteredAt)
 		}
 		return all[i].name < all[j].name
 	})
@@ -400,10 +406,10 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 		// ⚠ 同一台機器在 5 分鐘內失聯兩次是它自己在抖，不是三台一起 ——
 		// 所以按 id 去重，不是按事件數。
 		seen := map[string]bool{}
-		var grp []outage
+		var grp []namedOutage
 		for j := i; j < len(all); j++ {
-			if used[j] || all[j].at.Sub(all[i].at) > SimultaneityWindow {
-				if all[j].at.Sub(all[i].at) > SimultaneityWindow {
+			if used[j] || all[j].EnteredAt.Sub(all[i].EnteredAt) > SimultaneityWindow {
+				if all[j].EnteredAt.Sub(all[i].EnteredAt) > SimultaneityWindow {
 					break
 				}
 				continue
@@ -418,13 +424,16 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 			continue
 		}
 		for j := i; j < len(all); j++ {
-			if all[j].at.Sub(all[i].at) > SimultaneityWindow {
+			if all[j].EnteredAt.Sub(all[i].EnteredAt) > SimultaneityWindow {
 				break
 			}
 			used[j] = true
 		}
-		b := blink{at: grp[0].at, span: grp[len(grp)-1].at.Sub(grp[0].at)}
+		b := blink{at: grp[0].EnteredAt, span: grp[len(grp)-1].EnteredAt.Sub(grp[0].EnteredAt)}
 		for _, o := range grp {
+			if o.LastCheckin.After(b.latestCheckin) {
+				b.latestCheckin = o.LastCheckin
+			}
 			b.names = append(b.names, o.name)
 			b.ids = append(b.ids, o.id)
 		}
@@ -441,6 +450,7 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 const blinkCauseWindow = 10 * time.Minute
 
 // blinkCause 從 Hub 自己的日誌裡找這次眨眼的成因。
+// 事件必須晚於這一群機器失聯前最後一次已知的報到時間。
 //
 // ⚠ 找不到的時候要說「找不到」，不能說「Hub 沒問題」——
 // 日誌只記得到它自己看得到的那幾種事，網路斷線它就看不到。
@@ -452,7 +462,7 @@ func blinkCause(b blink, evs []HubEvent, now time.Time) string {
 	for i := range evs {
 		e := &evs[i]
 		r, known := rank[e.Kind]
-		if !known {
+		if !known || !e.At.After(b.latestCheckin) {
 			continue
 		}
 		if e.At.Before(b.at.Add(-blinkCauseWindow)) || e.At.After(b.at.Add(5*time.Minute)) {

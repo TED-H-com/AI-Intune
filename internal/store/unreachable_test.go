@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
@@ -17,6 +18,13 @@ func TestUnreachableBetween(t *testing.T) {
 	const a, b = "sample-host-1", "sample-host-2"
 	mustUpsertChangeMachine(t, s, a, since)
 	mustUpsertChangeMachine(t, s, b, since)
+	before, between := since.Add(-time.Minute), now.Add(-time.Minute)
+	for _, received := range []time.Time{before, both, between, now.Add(time.Second)} {
+		checkin := model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: received.Add(-time.Second)}
+		if err := s.RecordCheckin(a, checkin, received); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, span := range []struct {
 		id    string
 		state state.State
@@ -43,7 +51,10 @@ func TestUnreachableBetween(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][]time.Time{a: {both, now}, b: {both}}
+	want := map[string][]Outage{
+		a: {{EnteredAt: both, LastCheckin: before}, {EnteredAt: now, LastCheckin: between}},
+		b: {{EnteredAt: both}},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("outages = %v, want %v", got, want)
 	}
@@ -72,9 +83,10 @@ func TestUnreachableBetweenPlan(t *testing.T) {
 		t.Fatalf("outage read issued %d statements, want 1", statements)
 	}
 	plan := explainChangeReadPlan(t, s, sql, args...)
-	const want = "SEARCH machine_state_history USING INDEX ix_state_change_read (entered_at>? AND entered_at<?)"
+	const want = "SEARCH h USING INDEX ix_state_change_read (entered_at>? AND entered_at<?); " +
+		"CORRELATED SCALAR SUBQUERY 1; SEARCH c USING COVERING INDEX ix_checkin_recent (machine_id=? AND received_at<?)"
 	if plan != want {
-		t.Fatalf("want one indexed time range, got %s", plan)
+		t.Fatalf("want one indexed time range and a check-in seek per outage, got %s", plan)
 	}
 }
 

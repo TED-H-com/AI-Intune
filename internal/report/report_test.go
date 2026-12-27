@@ -692,9 +692,9 @@ func TestFindingDailyCauses(t *testing.T) {
 	check(m, "sample-host-1 degraded: low disk (+2 acknowledged or deferred)")
 	m.Changed = true
 	m.PreviousState = state.Unreachable
-	m.UnreachableAt = []time.Time{now}
+	m.Outages = []Outage{{EnteredAt: now}}
 	in := base()
-	in.Machines = []Machine{m, {ID: "2", DisplayName: "sample-host-2", State: state.Online, UnreachableAt: []time.Time{now}}}
+	in.Machines = []Machine{m, {ID: "2", DisplayName: "sample-host-2", State: state.Online, Outages: []Outage{{EnteredAt: now}}}}
 	if lines := collect(in); len(lines) != 2 || lines[1].text != "sample-host-1 degraded: low disk (+2 acknowledged or deferred)" {
 		t.Errorf("after hub outage: %+v", lines)
 	}
@@ -770,8 +770,8 @@ func TestIdentityConflictLines(t *testing.T) {
 			in := base()
 			switch tc.name {
 			case "blink":
-				m.UnreachableAt = []time.Time{now}
-				in.Machines = []Machine{{ID: "other", DisplayName: "Other", State: state.Online, UnreachableAt: m.UnreachableAt}}
+				m.Outages = []Outage{{EnteredAt: now}}
+				in.Machines = []Machine{{ID: "other", DisplayName: "Other", State: state.Online, Outages: m.Outages}}
 			case "other state":
 				m.State = state.Degraded
 			case "absent":
@@ -837,8 +837,8 @@ func TestDailyDeviceLabels(t *testing.T) {
 func TestDailyGroupedLabels(t *testing.T) {
 	in := base()
 	in.Machines = []Machine{
-		{ID: "bbbbbbbb-2", DisplayName: "Delta", State: state.Unreachable, UnreachableAt: []time.Time{now.Add(-time.Minute)}},
-		{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, UnreachableAt: []time.Time{now}},
+		{ID: "bbbbbbbb-2", DisplayName: "Delta", State: state.Unreachable, Outages: []Outage{{EnteredAt: now.Add(-time.Minute)}}},
+		{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, Outages: []Outage{{EnteredAt: now}}},
 		{ID: "cccccccc-3", DisplayName: "Spare", State: state.Online},
 	}
 	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb within 1 min (from 07:59) went quiet together; Delta · bbbbbbbb still unreachable") {
@@ -848,7 +848,7 @@ func TestDailyGroupedLabels(t *testing.T) {
 		in.Machines = append(in.Machines, Machine{ID: name, DisplayName: name})
 	}
 	for i := range in.Machines {
-		in.Machines[i].UnreachableAt = nil
+		in.Machines[i].Outages = nil
 		in.Machines[i].State = state.NeverReported
 	}
 	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb, Spare and others (5 devices) on the roster but never checked in") {

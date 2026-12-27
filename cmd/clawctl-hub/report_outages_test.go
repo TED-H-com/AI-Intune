@@ -59,6 +59,45 @@ sample-host-1, sample-host-2 within the same second (from 14:00) went quiet toge
 	}
 }
 
+func TestBuildReportBlinkAfterLastCheckin(t *testing.T) {
+	h := newHub(t, "")
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 9, 12, 9, minute, second, 0, time.UTC)
+	}
+	since := at(0, 0)
+	if err := h.store.RecordHubEvent(store.HubStarted, "Hub restarted", at(49, 0)); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []struct {
+		id                string
+		received, entered time.Time
+	}{
+		{"Alpha", at(53, 43), at(57, 0)},
+		{"Beta", at(53, 47), at(57, 5)},
+	} {
+		if err := h.store.UpsertMachine(store.Machine{MachineID: m.id, DisplayName: m.id, CreatedAt: since}); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.store.RecordCheckin(m.id, model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: m.received}, m.received); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.store.RecordStateTransition(m.id, state.Unreachable, "missed check-in", m.entered); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.store.RecordHubEvent(store.HubLoopStall, "reconciliation stalled", at(56, 18)); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := h.buildReport(at(59, 0), since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "the Hub itself was not listening: 09:56 reconciliation stalled") || strings.Contains(got, "Hub restarted") {
+		t.Fatalf("want only the stall after both check-ins, got %q", got)
+	}
+}
+
 func TestBuildReportOutagesDoNotReadObservations(t *testing.T) {
 	h := newHub(t, "")
 	now := time.Date(2026, 9, 12, 16, 0, 0, 0, time.UTC)

@@ -22,7 +22,7 @@ func TestSimultaneousUnreachablesAreReportedAsOneHubEvent(t *testing.T) {
 	in := Input{
 		Now: now, Since: now.Add(-24 * time.Hour), Expected: 4,
 		Machines: []Machine{
-			// ⚠ StateSince 跟 UnreachableAt 刻意**不相等**。
+			// ⚠ StateSince 跟 Outages 裡的失聯時刻 刻意**不相等**。
 			//
 			// 第一版的 fixture 讓它們相等（因為程式讀的是 StateSince），
 			// 於是九支測試全綠、實機一次都沒觸發過。真實資料裡這兩個數字
@@ -30,13 +30,13 @@ func TestSimultaneousUnreachablesAreReportedAsOneHubEvent(t *testing.T) {
 			// 它驗證的是我對世界的假設，不是世界。
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour+time.Minute),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-30*time.Second)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-30*time.Second)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour+90*time.Second),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -69,7 +69,7 @@ func TestASingleUnreachableIsStillTheMachinesProblem(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online, StateSince: at(now, -20*time.Hour)},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
@@ -100,13 +100,13 @@ func TestMachinesStillDarkAreNotDescribedAsRecovered(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -20*time.Minute),
-				UnreachableAt: []time.Time{at(now, -20*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -20*time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -19*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -19*time.Minute)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -19*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -19*time.Minute)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -132,13 +132,13 @@ func TestPartialRecoveryNamesWhoIsStillDark(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Online,
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -20*time.Minute),
-				UnreachableAt: []time.Time{at(now, -25*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -25*time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -24*time.Minute),
-				UnreachableAt: []time.Time{at(now, -24*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -24*time.Minute)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online,
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -24*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -24*time.Minute)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -180,10 +180,10 @@ func TestUnreachablesFarApartAreNotOneEvent(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -9*time.Hour),
-				UnreachableAt: []time.Time{at(now, -9*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -9*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -2*time.Hour),
-				UnreachableAt: []time.Time{at(now, -2*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -2*time.Hour-time.Minute)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -201,7 +201,7 @@ func TestTwoOutOfManyIsNotEnoughToBlameTheHub(t *testing.T) {
 			ID: string(rune('a' + i)), DisplayName: "bad" + string(rune('1'+i)),
 			State: state.Degraded, Reason: "x", Changed: true,
 			PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-			UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)},
+			Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}},
 		})
 	}
 	for i := 2; i < 12; i++ {
@@ -229,7 +229,7 @@ func TestFourOutOfTenIsNotAFleetWideEvent(t *testing.T) {
 			ID: string(rune('a' + i)), DisplayName: "dark" + string(rune('1'+i)),
 			State: state.Unreachable, Reason: "沒回應", Changed: true,
 			PreviousState: state.Online, StateSince: at(now, -20*time.Minute),
-			UnreachableAt: []time.Time{at(now, -20*time.Minute)},
+			Outages: []Outage{{EnteredAt: at(now, -20*time.Minute)}},
 		})
 	}
 	for i := 4; i < 10; i++ {
@@ -252,10 +252,10 @@ func TestRetiredMachinesAreNotInTheDenominator(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -20*time.Minute),
-				UnreachableAt: []time.Time{at(now, -20*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -20*time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -19*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -19*time.Minute)}}},
 			{ID: "c", DisplayName: "gone1", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
 			{ID: "d", DisplayName: "gone2", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
 			{ID: "e", DisplayName: "gone3", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
@@ -283,7 +283,7 @@ func TestOneOutOfTwoIsStillTheMachinesProblem(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -320,16 +320,16 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 		Machines: []Machine{
 			{ID: "1", DisplayName: "samplehub1", State: state.Online, StateSince: p("2026-09-04T14:56:52Z"),
 				Changed: true, PreviousState: state.Degraded,
-				UnreachableAt: []time.Time{p("2026-09-04T00:46:45Z"), p("2026-09-04T08:15:45Z")}},
+				Outages: []Outage{{EnteredAt: p("2026-09-04T00:46:45Z")}, {EnteredAt: p("2026-09-04T08:15:45Z")}}},
 			{ID: "2", DisplayName: "sampleagent1", State: state.NeverReported, StateSince: p("2026-09-03T06:04:44Z")},
 			{ID: "3", DisplayName: "sampleagent3", State: state.Degraded, Reason: "claude 登入已過期",
 				StateSince: p("2026-09-03T06:05:44Z")},
 			{ID: "4", DisplayName: "sampleagent4", State: state.Degraded, Reason: "claude 的登入在 14 天前就過期了",
 				StateSince: p("2026-09-04T00:46:45Z"), Changed: true, PreviousState: state.Unreachable,
-				UnreachableAt: []time.Time{p("2026-09-04T00:46:15Z")}},
+				Outages: []Outage{{EnteredAt: p("2026-09-04T00:46:15Z")}}},
 			{ID: "5", DisplayName: "sampleagent2", State: state.Degraded, Reason: "grok 的登入在 3 天前就過期了",
 				StateSince: p("2026-09-04T08:17:15Z"), Changed: true, PreviousState: state.Unreachable,
-				UnreachableAt: []time.Time{p("2026-09-04T00:46:15Z"), p("2026-09-04T08:16:45Z")}},
+				Outages: []Outage{{EnteredAt: p("2026-09-04T00:46:15Z")}, {EnteredAt: p("2026-09-04T08:16:45Z")}}},
 		},
 	}
 	got := Render(in)
@@ -385,9 +385,9 @@ func TestOneMachineFlappingTwiceIsNotTwoMachines(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "網路很爛",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -10*time.Minute),
-				UnreachableAt: []time.Time{
-					at(now, -14*time.Minute),
-					at(now, -12*time.Minute), // 兩分鐘後又抖一次
+				Outages: []Outage{
+					{EnteredAt: at(now, -14*time.Minute)},
+					{EnteredAt: at(now, -12*time.Minute)}, // 兩分鐘後又抖一次
 				}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
