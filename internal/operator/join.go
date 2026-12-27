@@ -207,7 +207,8 @@ func (s *Service) ListJoins() ([]store.JoinRequest, error) {
 
 // listJoinsLocked reads the waiting machines and marks an approval whose
 // ticket this Hub no longer holds, for example after a restart, as expired.
-// The caller holds j.mu.
+// An approval it still holds gives the row its approved name. The caller
+// holds j.mu.
 func (s *Service) listJoinsLocked(j *joinState, now time.Time) ([]store.JoinRequest, error) {
 	rows, err := s.store.ListJoins(now)
 	if err != nil {
@@ -219,13 +220,16 @@ func (s *Service) listJoinsLocked(j *joinState, now time.Time) ([]store.JoinRequ
 			rows[i].InstallerWaiting = c.waiting(now)
 		}
 		if rows[i].State == "approved" {
-			if _, ok := j.payloads[rows[i].Code]; !ok {
-				if err := s.store.TransitionJoin(rows[i].Code, "approved", "approval_expired", nil); err != nil {
-					return nil, err
-				}
-				rows[i].State = "approval_expired"
-				rows[i].Digest = store.JoinDigest(rows[i])
+			delivery, ok := j.payloads[rows[i].Code]
+			if ok {
+				rows[i].ApprovedName = delivery.payload.DisplayName
+				continue
 			}
+			if err := s.store.TransitionJoin(rows[i].Code, "approved", "approval_expired", nil); err != nil {
+				return nil, err
+			}
+			rows[i].State = "approval_expired"
+			rows[i].Digest = store.JoinDigest(rows[i])
 		}
 	}
 	return rows, nil

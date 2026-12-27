@@ -27,6 +27,10 @@ type JoinRequest struct {
 	// Digest is the JoinDigest of this request as read. A decision sends it
 	// back as preview_digest so it acts only on what the operator reviewed.
 	Digest string `json:"preview_digest"`
+	// ApprovedName is the display name an approved request's installer has
+	// not collected yet. The console shows it; the operator document does not
+	// carry it.
+	ApprovedName string `json:"-"`
 }
 
 func (s *Store) StartJoin(j JoinRequest, hash []byte) error {
@@ -67,6 +71,13 @@ func JoinQueueFullUntil(rows []JoinRequest) (time.Time, bool) {
 		}
 	}
 	return first.UTC(), true
+}
+
+// WaitingForApproval reports a pending request whose installer is asking,
+// or has not asked since the Hub started: a running installer asks again
+// within seconds. The console and the CLI count these in their headline.
+func (j JoinRequest) WaitingForApproval() bool {
+	return j.State == "pending" && (j.InstallerWaiting || j.LastContactAt == nil)
 }
 
 func (s *Store) ListJoins(now time.Time) ([]JoinRequest, error) {

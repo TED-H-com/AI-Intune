@@ -216,6 +216,23 @@ func (r joinRow) CanApprove() bool {
 	return r.InstallerWaiting && r.State != "approved"
 }
 
+// TakesName reports whether the row's form asks for a display name. An
+// approved request already has its name, and an installer that stopped
+// asking before approval can only be rejected.
+func (r joinRow) TakesName() bool {
+	stopped := r.LastContactAt != nil && !r.InstallerWaiting
+	return r.State != "approved" && !(r.State == "pending" && stopped)
+}
+
+// Name is the device a decision on the row names: the approved name once
+// approved, otherwise the suggested name.
+func (r joinRow) Name() string {
+	if r.ApprovedName != "" {
+		return r.ApprovedName
+	}
+	return r.DisplayName
+}
+
 func (r joinRow) InstallerStatus() localizedText {
 	status := localized("flows.join.unseen")
 	if r.LastContactAt != nil {
@@ -223,7 +240,7 @@ func (r joinRow) InstallerStatus() localizedText {
 		if r.InstallerWaiting {
 			switch r.State {
 			case "approved":
-				return localized("flows.join.approved", at)
+				return localized("flows.join.approved", r.ApprovedName, at)
 			case "approval_expired":
 				return localized("flows.join.approval_expired", at)
 			default:
@@ -232,7 +249,7 @@ func (r joinRow) InstallerStatus() localizedText {
 		}
 		switch r.State {
 		case "approved":
-			status = localized("flows.join.approved_stale", at)
+			status = localized("flows.join.approved_stale", r.ApprovedName, at)
 		case "approval_expired":
 			status = localized("flows.join.expired_stale", at)
 		default:
@@ -265,6 +282,26 @@ const joinExampleAccount = "sample-agent"
 
 func (joinView) RootInstruction() localizedText {
 	return localized("flows.join.root", joinExampleAccount, "agent")
+}
+
+// Headline counts the requests waiting for approval. Every listed request
+// stays under it.
+func (v joinView) Headline() localizedText {
+	waiting := 0
+	for _, row := range v.Rows {
+		if row.WaitingForApproval() {
+			waiting++
+		}
+	}
+	switch {
+	case len(v.Rows) == 0:
+		return localized("flows.join.empty")
+	case waiting == 0:
+		return localized("flows.join.none_waiting")
+	case waiting == 1:
+		return localized("flows.join.waiting_count.one")
+	}
+	return localized("flows.join.waiting_count.other", waiting)
 }
 
 // joinRefusalTexts say what happened when a decision on a waiting machine

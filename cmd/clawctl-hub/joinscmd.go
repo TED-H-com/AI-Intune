@@ -75,7 +75,7 @@ func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
 		_, err := fmt.Fprintln(out, "HTTP operator API. No devices are waiting to join.")
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "HTTP operator API. %s.\n", joinsCountText(len(rows))); err != nil {
+	if _, err := fmt.Fprintf(out, "HTTP operator API. %s\n", joinsHeadline(rows)); err != nil {
 		return err
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
@@ -108,11 +108,22 @@ func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
 	return err
 }
 
-func joinsCountText(n int) string {
-	if n == 1 {
-		return "1 device is waiting to join"
+// joinsHeadline counts the requests waiting for approval, as the console
+// does. Every listed request stays in the table under it.
+func joinsHeadline(rows []store.JoinRequest) string {
+	n := 0
+	for _, j := range rows {
+		if j.WaitingForApproval() {
+			n++
+		}
 	}
-	return fmt.Sprintf("%d devices are waiting to join", n)
+	switch n {
+	case 0:
+		return "No device is waiting for approval."
+	case 1:
+		return "1 device is waiting to join."
+	}
+	return fmt.Sprintf("%d devices are waiting to join.", n)
 }
 
 // joinStateText says where a request stands, in the console's words.
@@ -120,6 +131,12 @@ func joinStateText(j store.JoinRequest) string {
 	var state string
 	switch j.State {
 	case "pending":
+		if j.LastContactAt == nil {
+			return "The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the machine again and approve the new code."
+		}
+		if !j.InstallerWaiting {
+			return "The installer stopped asking at " + j.LastContactAt.UTC().Format(time.RFC3339) + ". Run the join command on the device again and approve the new code."
+		}
 		state = "Waiting for approval."
 	case "approved":
 		state = "Approved. The installer has not collected the approval."

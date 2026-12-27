@@ -517,20 +517,27 @@ func TestJoinInstallerRows(t *testing.T) {
 	const rosterZH = "這次核准建立的註冊會留在名冊上，直到你把它退役。"
 	const first = " The registration the first approval created stays on the roster until you retire it."
 	const firstZH = "第一次核准建立的註冊會留在名冊上，直到你把它退役。"
+	// A row names the device in a hidden field when its form takes no name:
+	// the approved name once approved, otherwise the suggested name.
+	const suggested, approvedAs = "Host-B", "Lab Printer"
+	one := map[string]string{"en": "<h2>1 device is waiting to join.</h2>", "zh-Hant": "<h2>1 台裝置正在等待加入。</h2>"}
+	none := map[string]string{"en": "<h2>No device is waiting for approval.</h2>", "zh-Hant": "<h2>沒有等待核准的裝置。</h2>"}
 	for _, tc := range []struct {
 		state, contact string
 		approve        bool
+		hidden         string
+		headline       map[string]string
 		en, zh         string
 	}{
-		{"pending", "waiting", true, "Waiting for approval. Last request from the installer: 2026-01-02 15:04:05.", "等待核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
-		{"pending", "stale", false, "Waiting for approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code.", "等待核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。"},
-		{"pending", "unseen", false, unseen, unseenZH},
-		{"approved", "waiting", false, "Approved. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05.", "已核准。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
-		{"approved", "stale", false, "Approved. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + roster, "已核准。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + rosterZH},
-		{"approved", "unseen", false, unseen + roster, unseenZH + rosterZH},
-		{"approval_expired", "waiting", true, "The approval expired before the installer collected it. Last request from the installer: 2026-01-02 15:04:05. Approve again to create a new registration." + first, "核准在安裝程式領取前已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。重新核准會新增一筆註冊。" + firstZH},
-		{"approval_expired", "stale", false, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + firstZH},
-		{"approval_expired", "unseen", false, unseen + first, unseenZH + firstZH},
+		{"pending", "waiting", true, "", one, "Waiting for approval. Last request from the installer: 2026-01-02 15:04:05.", "等待核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
+		{"pending", "stale", false, suggested, none, "The installer stopped asking at 2026-01-02 15:04:05. Run the join command on the device again and approve the new code.", "安裝程式已於 2026-01-02 15:04:05 停止詢問。請在裝置上重新執行加入指令，再核准新的代碼。"},
+		{"pending", "unseen", false, "", one, unseen, unseenZH},
+		{"approved", "waiting", false, approvedAs, none, "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05.", "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
+		{"approved", "stale", false, approvedAs, none, "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + roster, "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + rosterZH},
+		{"approved", "unseen", false, approvedAs, none, unseen + roster, unseenZH + rosterZH},
+		{"approval_expired", "waiting", true, "", none, "The approval expired before the installer collected it. Last request from the installer: 2026-01-02 15:04:05. Approve again to create a new registration." + first, "核准在安裝程式領取前已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。重新核准會新增一筆註冊。" + firstZH},
+		{"approval_expired", "stale", false, "", none, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + firstZH},
+		{"approval_expired", "unseen", false, "", none, unseen + first, unseenZH + firstZH},
 	} {
 		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
 			t.Run(tc.state+"/"+tc.contact+"/"+lang, func(t *testing.T) {
@@ -540,21 +547,36 @@ func TestJoinInstallerRows(t *testing.T) {
 				r = operatorauth.WithPrincipal(r, diskWebPrincipal(true, false, ""))
 				w := httptest.NewRecorder()
 				row := store.JoinRequest{Code: "ABCD-2345", State: tc.state, InstallerWaiting: tc.contact == "waiting"}
+				if tc.state == "approved" {
+					row.ApprovedName = approvedAs
+				}
 				if tc.contact != "unseen" {
 					at := time.Date(2026, 1, 2, 15, 4, 5, 0, time.Local).In(time.FixedZone("sample", 7*3600))
 					row.LastContactAt = &at
 				}
-				s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: &joinView{Rows: []joinRow{{JoinRequest: row, Expires: joinExpires(5 * time.Minute)}}}})
+				s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: &joinView{Rows: []joinRow{{JoinRequest: row, DisplayName: suggested, Expires: joinExpires(5 * time.Minute)}}}})
 				body := w.Body.String()
 				if w.Code != 200 || strings.Count(body, want) != 1 {
 					t.Errorf("missing installer message %q", want)
+				}
+				if strings.Count(body, tc.headline[lang]) != 1 {
+					t.Errorf("missing headline %q", tc.headline[lang])
 				}
 				for _, control := range []string{`name="decision" value="approve"`, `name="monitor_only"`} {
 					if strings.Contains(body, control) != tc.approve {
 						t.Errorf("wrong availability of %s", control)
 					}
 				}
-				if !strings.Contains(body, `value="reject" formnovalidate`) {
+				field := `<input name="display_name" value="Host-B" data-byte-limit="256" maxlength="256" required>`
+				hidden := `<input type="hidden" name="display_name" value="` + tc.hidden + `">`
+				if tc.hidden == "" {
+					if strings.Count(body, field) != 1 || strings.Contains(body, `type="hidden" name="display_name"`) {
+						t.Error("want the Display name field")
+					}
+				} else if strings.Contains(body, `<input name="display_name"`) || strings.Count(body, hidden) != 1 {
+					t.Errorf("want only %s", hidden)
+				}
+				if strings.Count(body, `<button class="secondary" name="decision" value="reject" formnovalidate>`) != 1 {
 					t.Error("missing Reject without validation")
 				}
 				if expires := map[string]string{"en": "Expires in 5 min", "zh-Hant": "5 分鐘後到期"}[lang]; !strings.Contains(body, expires) {
@@ -562,6 +584,96 @@ func TestJoinInstallerRows(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The headline counts only the requests waiting for approval: pending, with
+// the installer asking or not heard from since the Hub started. Every other
+// request stays listed under it.
+func TestJoinHeadlineCountsRequestsWaitingForApproval(t *testing.T) {
+	at := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	row := func(code, state, contact string) joinRow {
+		j := store.JoinRequest{Code: code, Hostname: "sample-host-1", State: state, InstallerWaiting: contact == "waiting"}
+		if contact != "unseen" {
+			j.LastContactAt = &at
+		}
+		if state == "approved" {
+			j.ApprovedName = "Sample-Host-1"
+		}
+		return joinRow{JoinRequest: j, DisplayName: "Sample-Host-1", Expires: joinExpires(5 * time.Minute)}
+	}
+	for _, tc := range []struct {
+		name   string
+		rows   []joinRow
+		en, zh string
+	}{
+		{"empty", nil, "<h2>No devices are waiting.</h2>", "<h2>沒有等待加入的裝置。</h2>"},
+		{"dead installers", []joinRow{row("AAAA-0001", "pending", "stale"), row("AAAA-0002", "pending", "stale"), row("AAAA-0003", "pending", "stale"),
+			row("AAAA-0004", "pending", "stale"), row("AAAA-0005", "approval_expired", "stale")},
+			"<h2>No device is waiting for approval.</h2>", "<h2>沒有等待核准的裝置。</h2>"},
+		{"mixed", []joinRow{row("BBBB-0001", "pending", "waiting"), row("BBBB-0002", "pending", "unseen"), row("BBBB-0003", "pending", "stale"),
+			row("BBBB-0004", "approval_expired", "waiting"), row("BBBB-0005", "approved", "waiting")},
+			"<h2>2 devices are waiting to join.</h2>", "<h2>2 台裝置正在等待加入。</h2>"},
+	} {
+		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
+			t.Run(tc.name+"/"+lang, func(t *testing.T) {
+				s, _ := newServer(t)
+				r := httptest.NewRequest("GET", "/machines/join", nil)
+				r.Header.Set("Accept-Language", lang)
+				r = operatorauth.WithPrincipal(r, diskWebPrincipal(true, false, ""))
+				w := httptest.NewRecorder()
+				s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: &joinView{Rows: tc.rows}})
+				body := w.Body.String()
+				if w.Code != 200 || strings.Count(body, "<h2>") != 1+len(tc.rows) || strings.Count(body, want) != 1 {
+					t.Fatalf("want the one headline %q", want)
+				}
+				for _, row := range tc.rows {
+					if !strings.Contains(body[strings.Index(body, want):], "<h2><code>"+row.Code+"</code>") {
+						t.Errorf("%s must stay listed under the headline", row.Code)
+					}
+				}
+			})
+		}
+	}
+}
+
+// On the page itself, an approval names the device and drops its name field,
+// and the headline stops counting it.
+func TestJoinPageNamesTheApproval(t *testing.T) {
+	s, _, _ := configuredAgentBundleServer(t)
+	s.SetHubBase("https://hub.example.com")
+	admin := diskWebPrincipal(true, false, "")
+	a, b := startWebJoin(t, s), startWebJoin(t, s)
+	page := func(lang string) string {
+		return settingsWriteRequest(t, s, "GET", "/machines/join", nil, admin, lang).Body.String()
+	}
+	if body := page("en"); strings.Count(body, "<h2>2 devices are waiting to join.</h2>") != 1 || strings.Count(body, `<input name="display_name"`) != 2 {
+		t.Fatal("two waiting installers: want the count and two name fields")
+	}
+	if w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", joinDecisionForm(t, s, a.Code, "Lab Printer", "approve"), admin, "en"); w.Code != 303 {
+		t.Fatalf("approve: %d %s", w.Code, w.Body.String())
+	}
+	_, approved, _ := strings.Cut(page("en"), "<h2><code>"+a.Code+"</code>")
+	approved, _, _ = strings.Cut(approved, "</form>")
+	for lang, want := range map[string]string{
+		"en":      "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: ",
+		"zh-Hant": "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：",
+	} {
+		if body := page(lang); !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", lang, want)
+		}
+	}
+	if !strings.Contains(approved, `<input type="hidden" name="display_name" value="Lab Printer">`) || strings.Contains(approved, `<input name="display_name"`) || strings.Contains(approved, `name="monitor_only"`) || !strings.Contains(approved, `value="reject" formnovalidate`) {
+		t.Error("an approved row takes no name and no profile, and keeps Reject")
+	}
+	if body := page("zh-Hant"); strings.Count(body, "<h2>1 台裝置正在等待加入。</h2>") != 1 {
+		t.Error("the approved device must leave the count")
+	}
+	if w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", joinDecisionForm(t, s, b.Code, "", "reject"), admin, "en"); w.Code != 303 {
+		t.Fatalf("reject: %d %s", w.Code, w.Body.String())
+	}
+	if body := page("en"); strings.Count(body, "<h2>No device is waiting for approval.</h2>") != 1 || !strings.Contains(body, "<h2><code>"+a.Code+"</code>") {
+		t.Error("with only the approval left, the headline counts none and the row stays")
 	}
 }
 

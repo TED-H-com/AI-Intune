@@ -64,11 +64,15 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 		t.Fatalf("joins: %v; stderr=%s", err, errOut.String())
 	}
 	text := out.String()
+	// The installer that has not asked since the restart still counts: a
+	// running installer asks again within seconds. The expired approval
+	// stays listed without counting.
 	for _, want := range []string{
-		"HTTP operator API. 2 devices are waiting to join.",
-		"CODE", "NAME IF APPROVED", "LAST CONTACT", "STATE", "The installer has not asked since the Hub started.",
-		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`, "Waiting for approval",
-		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired",
+		"HTTP operator API. 1 device is waiting to join.\n",
+		"CODE", "NAME IF APPROVED", "LAST CONTACT", "STATE",
+		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`,
+		"The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the machine again and approve the new code.\n",
+		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired. The installer has not asked since the Hub started.\n",
 		"in 9 min",
 		"Match the code shown on each new device before you approve it.",
 	} {
@@ -79,7 +83,7 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 	if strings.Index(text, `"AB12-CD34"`) > strings.Index(text, `"EF56-GH78"`) {
 		t.Errorf("devices are not in the order they asked to join:\n%s", text)
 	}
-	if strings.Contains(text, "Approve again") || strings.Count(text, "The installer has not asked since the Hub started.") != 2 || strings.Contains(text, "INSTALLER WAITING") {
+	if strings.Contains(text, "Approve again") || strings.Contains(text, "Waiting for approval") || strings.Count(text, "The installer has not asked since the Hub started.") != 2 || strings.Contains(text, "INSTALLER WAITING") {
 		t.Error("both installers should be absent after restart, without a prompt to approve")
 	}
 	if len(paths) != 1 || paths[0] != "GET /v1/operator/joins" {
@@ -150,11 +154,63 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 	if strings.Count(text, "2026-12-17T12:00:00Z") != 2 || strings.Contains(text, "INSTALLER WAITING") {
 		t.Error("expected both recorded contact times and no waiting claim")
 	}
-	if !strings.HasPrefix(text, "HTTP operator API. 4 devices are waiting to join.\n") {
+	// Only the pending request that has not asked since the Hub started
+	// counts; the others stay listed.
+	if !strings.HasPrefix(text, "HTTP operator API. 1 device is waiting to join.\n") {
 		t.Errorf("count line: %q", text)
 	}
-	if got := joinsCountText(1); got != "1 device is waiting to join" {
-		t.Errorf("one device reads %q", got)
+}
+
+// The headline counts only the requests waiting for approval: pending, with
+// the installer asking or not heard from since the Hub started. A stopped
+// installer, an approval and an expired approval stay listed under it.
+func TestJoinsCLIHeadlineCountsRequestsWaitingForApproval(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	stopped := now.Add(-time.Minute)
+	row := func(code, state string, contact *time.Time, waiting bool) store.JoinRequest {
+		return store.JoinRequest{Code: code, Hostname: "sample-host-1", OS: "linux", Arch: "amd64", State: state, LastContactAt: contact, InstallerWaiting: waiting, ExpiresAt: now.Add(10 * time.Minute)}
+	}
+	for _, tc := range []struct {
+		name     string
+		rows     []store.JoinRequest
+		headline string
+	}{
+		{"dead installers", []store.JoinRequest{
+			row("AAAA-0001", "pending", &stopped, false), row("AAAA-0002", "pending", &stopped, false),
+			row("AAAA-0003", "pending", &stopped, false), row("AAAA-0004", "pending", &stopped, false),
+			row("AAAA-0005", "approval_expired", &stopped, false),
+		}, "HTTP operator API. No device is waiting for approval.\n"},
+		{"mixed", []store.JoinRequest{
+			row("BBBB-0001", "pending", &now, true), row("BBBB-0002", "pending", nil, false),
+			row("BBBB-0003", "pending", &stopped, false), row("BBBB-0004", "approval_expired", &now, true),
+			row("BBBB-0005", "approved", &now, true),
+		}, "HTTP operator API. 2 devices are waiting to join.\n"},
+		{"one", []store.JoinRequest{row("CCCC-0001", "pending", &now, true), row("CCCC-0002", "approved", &stopped, false)},
+			"HTTP operator API. 1 device is waiting to join.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := writeJoins(&out, tc.rows, now); err != nil {
+				t.Fatal(err)
+			}
+			text := out.String()
+			if !strings.HasPrefix(text, tc.headline) {
+				t.Errorf("headline: %q, want %q", text, tc.headline)
+			}
+			for _, j := range tc.rows {
+				if !strings.Contains(text, `"`+j.Code+`"`) {
+					t.Errorf("%s is not listed:\n%s", j.Code, text)
+				}
+			}
+		})
+	}
+	var out bytes.Buffer
+	if err := writeJoins(&out, []store.JoinRequest{row("DDDD-0001", "pending", &stopped, false)}, now); err != nil {
+		t.Fatal(err)
+	}
+	const want = "The installer stopped asking at 2026-01-02T15:03:05Z. Run the join command on the device again and approve the new code.\n"
+	if text := out.String(); strings.Count(text, want) != 1 || strings.Contains(text, "Waiting for approval") {
+		t.Errorf("stopped installer reads:\n%s", text)
 	}
 }
 
@@ -168,24 +224,28 @@ func TestJoinsCLIRejectsArguments(t *testing.T) {
 
 func TestJoinsCLILastRequestAndDecision(t *testing.T) {
 	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
-	for _, tc := range []struct{ state, want string }{
-		{"pending", "Waiting for approval."},
-		{"approved", "Approved. The installer has not collected the approval."},
+	for _, tc := range []struct {
+		state  string
+		recent bool
+		want   string
+	}{
+		{"pending", true, "Waiting for approval.\n"},
+		{"pending", false, "The installer stopped asking at 2026-01-02T15:03:05Z. Run the join command on the device again and approve the new code.\n"},
+		{"approved", true, "Approved. The installer has not collected the approval.\n"},
+		{"approved", false, "Approved. The installer has not collected the approval. Run the join command on the machine again and approve the new code.\n"},
 	} {
-		for _, recent := range []bool{true, false} {
-			at := now
-			if !recent {
-				at = now.Add(-time.Minute)
-			}
-			var out bytes.Buffer
-			row := store.JoinRequest{State: tc.state, InstallerWaiting: recent, LastContactAt: &at}
-			if err := writeJoins(&out, []store.JoinRequest{row}, now); err != nil {
-				t.Fatal(err)
-			}
-			text := out.String()
-			if strings.Contains(text, "INSTALLER WAITING") || !strings.Contains(text, tc.want) || !strings.Contains(text, at.Format(time.RFC3339)) || strings.Contains(text, "Run the join command on the machine again and approve the new code.") == recent {
-				t.Errorf("%s recent=%v: missing status, contact time or stale next step", tc.state, recent)
-			}
+		at := now
+		if !tc.recent {
+			at = now.Add(-time.Minute)
+		}
+		var out bytes.Buffer
+		row := store.JoinRequest{State: tc.state, InstallerWaiting: tc.recent, LastContactAt: &at}
+		if err := writeJoins(&out, []store.JoinRequest{row}, now); err != nil {
+			t.Fatal(err)
+		}
+		text := out.String()
+		if strings.Contains(text, "INSTALLER WAITING") || strings.Count(text, tc.want) != 1 || !strings.Contains(text, at.Format(time.RFC3339)+"  ") {
+			t.Errorf("%s recent=%v: want state %q and the contact time:\n%s", tc.state, tc.recent, tc.want, text)
 		}
 	}
 }

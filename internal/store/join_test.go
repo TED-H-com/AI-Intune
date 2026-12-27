@@ -107,3 +107,30 @@ func TestJoinQueueRetryAfter(t *testing.T) {
 		})
 	}
 }
+
+// A request waits for approval while it is pending and its installer is
+// asking, or has not asked since the Hub started.
+func TestJoinWaitingForApproval(t *testing.T) {
+	at := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	for _, tc := range []struct {
+		state, contact string
+		want           bool
+	}{
+		{"pending", "waiting", true},
+		{"pending", "unseen", true},
+		{"pending", "stopped", false},
+		{"approved", "waiting", false},
+		{"approved", "unseen", false},
+		{"approval_expired", "waiting", false},
+		{"approval_expired", "unseen", false},
+		{"approval_expired", "stopped", false},
+	} {
+		j := JoinRequest{State: tc.state, InstallerWaiting: tc.contact == "waiting"}
+		if tc.contact != "unseen" {
+			j.LastContactAt = &at
+		}
+		if got := j.WaitingForApproval(); got != tc.want {
+			t.Errorf("%s/%s waiting for approval = %v, want %v", tc.state, tc.contact, got, tc.want)
+		}
+	}
+}

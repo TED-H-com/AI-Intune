@@ -549,6 +549,32 @@ func TestJoinContactAfterRestart(t *testing.T) {
 	}
 }
 
+// The list names an approval its installer has not collected yet. The name
+// stays out of the operator document, and an approval the Hub no longer
+// holds reads as expired without one.
+func TestJoinListNamesTheApproval(t *testing.T) {
+	s, st := joinFixture(t)
+	v := startFixture(t, s, "192.0.2.1")
+	if row := joinOnlyRow(t, s); row.ApprovedName != "" {
+		t.Fatalf("pending row named %q", row.ApprovedName)
+	}
+	const hub = "https://hub.example.com"
+	if _, err := decideJoinFixture(t, s, JoinDecisionRequest{Code: v.Code, DisplayName: "Lab Printer", Approve: true, Hub: hub, Bundle: JoinBundle{hub + "/v1/join/bundle/linux-amd64", strings.Repeat("a", 64)}, Actor: Actor{SourceKind: SourceKindWeb}}); err != nil {
+		t.Fatal(err)
+	}
+	row := joinOnlyRow(t, s)
+	if row.State != "approved" || row.ApprovedName != "Lab Printer" {
+		t.Fatalf("approved row: state %s, name %q", row.State, row.ApprovedName)
+	}
+	raw, err := json.Marshal(JoinRequestsResult{Requests: []store.JoinRequest{row}})
+	if err != nil || strings.Contains(string(raw), "Lab Printer") {
+		t.Fatalf("operator document carries the approved name: %s %v", raw, err)
+	}
+	if row := joinOnlyRow(t, New(st)); row.State != "approval_expired" || row.ApprovedName != "" {
+		t.Fatalf("after restart: state %s, name %q", row.State, row.ApprovedName)
+	}
+}
+
 type joinRoundTrip func(*http.Request) (*http.Response, error)
 
 func (f joinRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
