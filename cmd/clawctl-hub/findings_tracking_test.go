@@ -31,6 +31,7 @@ func TestFindingsActionParity(t *testing.T) {
 		anchors []string
 	}{
 		{"ticket pending", []operator.MachineActionKind{"revoke_enrollment_token", "retire"}, []string{"action-enrollment", "action-lifecycle"}},
+		{"ticket expired", []operator.MachineActionKind{"retire"}, []string{"action-lifecycle"}},
 		{"ticket gone", []operator.MachineActionKind{"retire"}, []string{"action-lifecycle"}},
 		{"assigned", []operator.MachineActionKind{"open_terminal", "device_sync"}, []string{"action-terminal", "action-device-sync"}},
 		{"diagnostics", []operator.MachineActionKind{"open_terminal", "device_sync", "collect_diagnostics"}, []string{"action-terminal", "action-device-sync", "action-collect-diagnostics"}},
@@ -73,12 +74,15 @@ func TestFindingsActionParity(t *testing.T) {
 			if strings.HasPrefix(tc.name, "monitor") {
 				exec("UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?", id)
 			}
-			if tc.name == "ticket pending" || tc.name == "ticket revoked" {
+			if tc.name == "ticket pending" || tc.name == "ticket expired" || tc.name == "ticket revoked" {
 				id, _, err = f.store.CreateEnrollTokenFor("sample-host-2", time.Hour)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if tc.name == "ticket revoked" {
+				switch tc.name {
+				case "ticket expired":
+					expireEnrollmentTicket(t, f.store, id)
+				case "ticket revoked":
 					if _, err := f.store.RevokeEnrollToken(id); err != nil {
 						t.Fatal(err)
 					}
@@ -180,6 +184,16 @@ func TestFindingsActionParity(t *testing.T) {
 					t.Fatalf("findings %d: %v", len(page.Items), err)
 				}
 				item := page.Items[0]
+				if tc.name == "ticket expired" && grant.Admin {
+					if item.Code != "reachability.never-reported" {
+						t.Fatalf("unexpected finding %q", item.Code)
+					}
+					out := findingsRunner(t, f)("list", "--machine", id)
+					want := "    Next: clawctl-hub machine lifecycle --machine " + id + " --set retired --preview\n"
+					if strings.Count(out, "Next:") != 1 || !strings.Contains(out, want) {
+						t.Errorf("expected only the retire preview in findings list, got %q", out)
+					}
+				}
 				if tc.name == "clearing" && (item.EvidenceState != "clearing" || item.AbsentSince == nil || !item.AbsentSince.Equal(now) || item.ClearsAfter == nil || !item.ClearsAfter.Equal(now.Add(5*time.Minute))) {
 					t.Error("API missing clearing times")
 				}

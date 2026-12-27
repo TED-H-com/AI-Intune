@@ -4577,6 +4577,8 @@ var messages = map[string]message{
 	"machine.blocker.active_jobs":                  {"This device has unfinished jobs.", "這台還有未結束的工作單。"},
 	"machine.blocker.active_jobs.next":             {"Wait for the unfinished jobs to end, or resolve them on the Jobs page.", "等未結束的工作單收尾，或到工作單頁處理掉。"},
 	"machine.blocker.no_pending_ticket":            {"This device has no unused enrollment ticket.", "這台沒有還沒兌換的註冊票。"},
+	"machine.blocker.ticket_expired":               {"The enrollment ticket expired and can no longer be used.", "註冊票已過期，無法再使用。"},
+	"machine.blocker.ticket_expired.next":          {"A new enrollment ticket creates a new registration.", "新的註冊票會建立一筆新的註冊。"},
 	"machine.blocker.no_connect_address":           {"This device has not reported a bat-server address to connect to.", "這台還沒給出可以連過去的 bat-server 位址。"},
 	"machine.blocker.no_connect_address.next":      {"Wait for the agent to report the bat-server listening address.", "等 Agent 回報 bat-server 的監聽位址。"},
 	"machine.blocker.terminal_not_linked":          {"This device's terminal connection is not linked to the Hub.", "這台的終端連線目前沒有接上 Hub。"},
@@ -4655,9 +4657,6 @@ var messages = map[string]message{
 	"machine.collect_diagnostics.create_failed":       {"Diagnostics job not created", "診斷工作單建立失敗"},
 
 	"machine.enrollment.heading":            {"Enrollment ticket", "註冊票證"},
-	"machine.enrollment.expired":            {"Ticket issued but expired", "開過票，但它過期了"},
-	"machine.enrollment.expired_at":         {"It expired %s and the device never checked in.", "%s 過期，機器一直沒來報到。"},
-	"machine.enrollment.expired_next":       {"To manage this device, revoke the old ticket, retire this registry entry, and enroll it again. Otherwise retire it.", "若仍要納管：撤銷舊票、退役此名冊列，再重新註冊；否則退役。"},
 	"machine.enrollment.pending":            {"Ticket issued, no check-in yet", "開了票，還沒報到"},
 	"machine.enrollment.expires_at":         {"This ticket expires %s.", "這張票 %s 過期。"},
 	"machine.enrollment.reason":             {"Reason for revoking (optional)", "撤銷理由（選填）"},

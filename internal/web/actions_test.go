@@ -1215,10 +1215,22 @@ func TestMachinePagePendingEnrollmentUsesSafeOperatorProjection(t *testing.T) {
 		createdAt.Format(time.RFC3339), expiresAt.Format(time.RFC3339), machineID); err != nil {
 		t.Fatal(err)
 	}
-	expiredBody := getInLanguage(t, s, "/machines/"+machineID, "zh-Hant")
-	if !strings.Contains(expiredBody, "開過票，但它過期了") ||
-		strings.Contains(expiredBody, token) || strings.Contains(expiredBody, tokenHash) {
-		t.Fatalf("expired pending enrollment projection is missing or unsafe: %s", expiredBody)
+	for _, tc := range []struct{ lang, situation, next string }{
+		{"en", "The enrollment ticket expired and can no longer be used.", "A new enrollment ticket creates a new registration."},
+		{"zh-Hant", "註冊票已過期，無法再使用。", "新的註冊票會建立一筆新的註冊。"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+machineID+"?section=actions", tc.lang)
+		panel := actionsPanel(body)
+		if !listsAction(panel, operator.MachineActionRevokeEnrollToken) ||
+			!strings.Contains(panel, tc.situation) || !strings.Contains(panel, tc.next) {
+			t.Errorf("%s: missing expired ticket blocker or next step", tc.lang)
+		}
+		if strings.Contains(body, "/revoke-token/preview") || strings.Contains(body, "#action-enrollment") {
+			t.Errorf("%s: expired ticket has a revoke form or link", tc.lang)
+		}
+		if strings.Contains(body, token) || strings.Contains(body, tokenHash) {
+			t.Errorf("%s: machine page exposed expired ticket plaintext or hash", tc.lang)
+		}
 	}
 }
 

@@ -383,8 +383,8 @@ promotion lineage 則逐代重驗 stored batch plan。Cached rejection 則驗
 canonical rejection code/detail 與唯一原始 failed audit，不重讀今天的 fleet state。Corrupt/orphan cache
 fail closed 且不把 forged value 複製到 audit。
 Enrollment create fresh 也回 201，但只在該次 response
-交付明文 token；replay 只回 redacted receipt。如需復原，必須撤銷原票、退役原本
-未報到的名冊列，再建立新列與票；目前沒有原 machine reissue，也不會重顯或另發 secret。
+交付明文 token；replay 只回 redacted receipt。如需復原，若原票仍有效，請先撤銷。將原本
+未報到的註冊退役，再建立新的註冊與票。目前沒有原 machine reissue，也不會重顯或另發 secret。
 
 Artifact fetch preview 回 200 且不入列；create fresh 與成功 replay 都回 202，replay 由
 `Idempotency-Replayed: true` 和 body 的 `replayed=true` 共同證明。Metadata 在 apply 時改變回

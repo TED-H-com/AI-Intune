@@ -144,7 +144,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `PUT` | `/v1/operator/machines/{id}/channel` | machine detail form | 預設由 explicit URL → env → `operator.json` discovery 走真實 HTTP；`--db` 僅 stopped-service break-glass | 要求 JSON、`Idempotency-Key`、typed name、`expected_revision`；持久化 success / rejection replay。裝置已退役、尚未回報觀測資料或仍有未完成的工作時，動作目錄會擋下通道變更。工作尚未完成時，指定目前通道的請求仍會成功，且不變更修訂版號。 |
 | `GET` | `/v1/operator/machines/{id}/assigned-user` | 機器明細與 Devices 指派使用者欄 | `machine assigned-user` 寫入前讀取；`machines show` 顯示指派使用者 | `view`；回使用者識別碼、登入名稱與版本；`ETag` 為 `"assigned-user-revision-N"`；未指派顯示「未指派」 |
 | `PUT` | `/v1/operator/machines/{id}/assigned-user` | `admin` 預覽指派後輸入機器名稱確認 | `machine assigned-user --machine <name-or-id> --user USER_ID或none --confirm-name NAME`；可指定 `--hub-url` 或 `--db` | `admin`；JSON 欄位 `user_id`、`expected_revision`、`confirm_display_name`，要求 `Idempotency-Key`；`none` 取消指派；重放帶 `Idempotency-Replayed: true`；來源不可用為 `503 TAILNET_SOURCE_UNAVAILABLE`，使用者不在名冊為 `400 ASSIGNED_USER_NOT_IN_ROSTER`，輸入無效為 `400 BAD_ASSIGNED_USER` |
-| `GET` | `/v1/operator/machines/{id}/actions` | 裝置的「動作」表格只會連到可用動作的表單，只監控的裝置也一樣 | `machine actions --machine <name-or-id>`（`--json` 出同一份 DTO） | `view`；`schema_version=9` 的裝置動作目錄，十四個具名動作中 retire／restore 只出現會改變狀態的方向，所以這台的指派使用者在 Linux 機器上最多十三列，其他人最多十二列。只有身分衝突裝置的管理員看得到 `identity_accept`。裝置最新一次 check-in 表明它的 agent 能依要求同步之前，同步裝置資料以 `device_sync_capability_unconfirmed` 擋住；表明它的 agent 能收集診斷之前，收集診斷以 `diagnostics_capability_unconfirmed` 擋住。每個 action 的 available 直接取自守住它寫入路徑的 preview／read contract；重新命名與編輯名冊備註對 active／retired 都可用，輸入與 stale 由各自的專用 preview 判斷。被擋的動作回 typed blocker、現況與下一步；沒有下一步的 blocker 不硬編一句。只列出 principal 握有 capability 的動作，view-only 拿到空清單而不是按不動的按鈕。每個動作帶封閉的 `surface`：`operator-api` 的動作必須指到一條真的註冊過、是 JSON、是 operator API、而且要求同一個 capability 的路由；`surface=web`（`connect` 與 `open_terminal`）沒有 operator API 路徑，`method`／`path` 缺席。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上。這條由 `TestEveryOperatorAPIMachineActionMatchesItsRegisteredRoute` 對著路由表守住 |
+| `GET` | `/v1/operator/machines/{id}/actions` | 裝置的「動作」表格只會連到可用動作的表單，只監控的裝置也一樣 | `machine actions --machine <name-or-id>`（`--json` 出同一份 DTO） | `view`；`schema_version=9` 的裝置動作目錄，十四個具名動作中 retire／restore 只出現會改變狀態的方向，所以這台的指派使用者在 Linux 機器上最多十三列，其他人最多十二列。只有身分衝突裝置的管理員看得到 `identity_accept`。裝置最新一次 check-in 表明它的 agent 能依要求同步之前，同步裝置資料以 `device_sync_capability_unconfirmed` 擋住；表明它的 agent 能收集診斷之前，收集診斷以 `diagnostics_capability_unconfirmed` 擋住。未兌換的註冊票過期後，`revoke_enrollment_token` 會以 `enrollment_token_expired` 標示為不可用，並以 UTC 顯示到期時間。每個 action 的 available 直接取自守住它寫入路徑的 preview／read contract；重新命名與編輯名冊備註對 active／retired 都可用，輸入與 stale 由各自的專用 preview 判斷。被擋的動作回 typed blocker、現況與下一步；沒有下一步的 blocker 不硬編一句。只列出 principal 握有 capability 的動作，view-only 拿到空清單而不是按不動的按鈕。每個動作帶封閉的 `surface`：`operator-api` 的動作必須指到一條真的註冊過、是 JSON、是 operator API、而且要求同一個 capability 的路由；`surface=web`（`connect` 與 `open_terminal`）沒有 operator API 路徑，`method`／`path` 缺席。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上。這條由 `TestEveryOperatorAPIMachineActionMatchesItsRegisteredRoute` 對著路由表守住 |
 | `POST` | `/v1/operator/machines/{id}/display-name-preview` | machine detail 的「重新命名」review 頁 | `machine rename --machine <name-or-id> --set <name> --preview`；apply 未帶 replay coordinates 時也會先呼叫 | `admin`；只讀、`Cache-Control: no-store`。驗 1..256 bytes、UTF-8、邊界空白／控制字元與跨名冊重複；digest 綁 machine ID、目前名稱、新名稱與固定影響。回應明列 machine ID、agent、機器 hostname 不變，名稱型 expectations 改用新名稱，以及 pending enrollment ticket 標籤是否會更新 |
 | `PUT` | `/v1/operator/machines/{id}/display-name` | review typed-confirm 後套用，完成後仍以 immutable machine ID 導回 detail | `machine rename --machine <name-or-id> --set <name> --confirm-name <current> --reason <reason>`，只走 HTTP operator API | `admin`；要求 JSON、`Idempotency-Key`、目前名稱確認、reason 與 preview digest。套用時重驗目前名稱與唯一性；名冊名稱、所有未兌換 ticket 的標籤、immutable receipt 與 audit 同 transaction。machine ID、agent credential、token/hash、hostname 與 lifecycle 不變；名稱型 expectations 自此以新名稱匹配。成功／拒絕 replay 都回原判決，不再次改名 |
 | `POST` | `/v1/operator/machines/{id}/notes-preview` | machine detail 的「名冊備註」review 頁 | `machine notes --machine <name-or-id> --set <notes> --preview`；apply 未帶 replay coordinates 時也會先呼叫 | `admin`；只讀、`Cache-Control: no-store`。備註可為空字串（清除），其餘要求 UTF-8、最多 1000 bytes，不接受邊界空白、控制字元或 format control；digest 綁 machine ID、目前名稱、舊備註、新備註與固定影響 |
@@ -155,7 +155,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `POST` | `/v1/operator/machines/{id}/diagnostic-noop-preview` | Devices > Diagnostics → confirmation | `job create --kind noop --machine <id> --preview` 或 apply 前自動預覽 | `operate`；固定 noop spec，綁 machine lifecycle、最新 heartbeat 的 `jobs_enabled`、active-job occupancy、OpenClaw revision、timeout 與 preview digest；unknown/false 不建立工作單 |
 | `POST` | `/v1/operator/machines/{id}/diagnostic-noop-jobs` | typed machine-name confirm；成功後導向 job detail | `job create --kind noop --machine <id> --confirm-name ... --reason ...`；`--db` 僅 stopped-service break-glass | `operate`；fresh `201`／replay `200`，desired state、job、idempotency receipt 與 audit 同 transaction；回 job Location 與 revision ETag |
 | `POST` | `/v1/operator/enrollment-tokens/preview` | Machines > Enrollment 的 review 頁 | `enroll-token` create 前或 `--preview` | 檢查裝置名稱及 60 至 86400 整秒的有效期。傳回預計到期時間、尚未退役的裝置數、上限狀態及綁定原則的 `preview_digest`。預覽不會建立裝置、權杖或收據 |
-| `POST` | `/v1/operator/enrollment-tokens` | review confirm | `enroll-token` 正常模式由 discovery 走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201` 只在該 response 回一次明文，replay `200` 只回 redacted receipt；復原必須撤原票、退役原本未報到的名冊列，再建立新列與票，沒有原 machine reissue |
+| `POST` | `/v1/operator/enrollment-tokens` | review confirm | `enroll-token` 正常模式由 discovery 走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201` 只在該 response 回一次明文，replay `200` 只回 redacted receipt；復原時，若原票仍有效，請先撤銷。將未報到的註冊退役，再建立新的註冊與票 |
 | `GET` | `/v1/operator/machines/{id}/enrollment-token` | machine detail 的 pending-ticket 狀態 | —；revoke CLI 直接取較完整的 revocation preview | 只回這台 machine 唯一一張尚未兌換的 enrollment ticket 與到期狀態；不存在、已用、已撤銷或多張歧義狀態都不冒充 active credential／成功結果 |
 | `POST` | `/v1/operator/machines/{id}/enrollment-token/revocation-preview` | revoke review | `enroll-token revoke --preview` 或 mutation 前自動呼叫 | exact `{}` 純讀 preview；digest 綁 ticket identity 與固定影響：registry 保留、分母變化 0、active agent credential 不受影響 |
 | `POST` | `/v1/operator/machines/{id}/enrollment-token/revocations` | revoke confirm | `enroll-token revoke` 正常模式走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201`、redacted replay `200`，刪除 exact pending ticket 並將 receipt、idempotency、audit 同 transaction commit |
@@ -444,14 +444,14 @@ HTTP 400，註冊票的錯誤碼為 `BAD_DISPLAY_NAME`，重新命名則為 `MAC
 Machine registry row、token hash、redacted idempotency receipt 與
 structured audit 在同一個 transaction commit；DB、audit 與 response cache 都沒有 token 明文。
 Fresh response 若在網路上變成 ambiguous，資訊上不可能同時做到「Hub 不保存／不重顯明文」與
-「client 無損取回」。因此相同 key/body 的 retry 不另開票，只回原 machine receipt，client 必須
-先 revoke 原票、retire 原本未報到的名冊列，再以新 key preview/create 新的名冊列與票；目前沒有原
+「client 無損取回」。因此相同 key/body 的 retry 不另開票，只回原 machine receipt。若原票仍有效，請先撤銷。
+將未報到的註冊退役，再用新的 key 預覽並建立新的註冊與票。目前沒有原
 machine reissue。CLI 對這種 redacted
 replay 保持 stdout 空白並以 non-zero 結束，不能把 receipt 誤當成可用 token。
 
 Pending enrollment ticket 的撤銷與 active agent credential 是兩種不同 capability。撤銷只讓尚未
 兌換的 ticket 失效；不刪 registry row、不改分母，也不輪替或撤銷已啟用 agent bearer。Preview
-以 exclusive expiry boundary 說明 ticket 是否已過期；apply 與 enroll redeem 競爭時由同一個
+以 exclusive expiry boundary 說明 ticket 是否已過期。撤銷 API 與 `clawctl-hub enroll-token revoke` 仍可移除過期且未兌換的註冊票。apply 與 enroll redeem 競爭時由同一個
 SQLite writer transaction 決勝，不能同時成功。撤銷 replay 只回不含 secret/hash 的完整 receipt，
 因此 CLI 將它視為成功，而不是重新執行刪除。
 
@@ -1265,7 +1265,7 @@ CLI 會在送出要求前檢查 `--status`。若游標無效，請移除 `--curs
 
 Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 `"actions_unavailable": true` 與 `"action_kinds": []`。其他裝置的操作不受影響。已完成評估（包括沒有可用操作）或已結案的項目會省略 `actions_unavailable`。`clawctl-hub findings list` 的文字輸出會在指令的位置顯示 `Next steps unavailable.`。
 
-等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。`action_kinds` 只列出這台裝置上目前可用的相關操作，等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
+等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。`action_kinds` 只列出這台裝置上目前可用的相關操作。若註冊票已過期且裝置可退役，管理員在未結案的 `reachability.never-reported` 項目只會看到 `["retire"]`。等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
 
 已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
 

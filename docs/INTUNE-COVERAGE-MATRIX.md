@@ -140,6 +140,7 @@ Ordered by "real value to this product × how much else it blocks", not by page 
    edit registry notes, deployment channel, revoke enrollment ticket, retire, restore management, rotate and revoke the Agent credential, and accept identity) are gathered into one catalog, and Web / CLI / API share the same judgment.
    Retire and restore show only the direction that changes the lifecycle. `connect` and `open_terminal` run from the web console.
    `open_terminal` appears only for the device's assigned user and only on Linux devices, so the assigned user sees at most thirteen rows and everyone else at most twelve. Only an administrator of a device in conflict sees accept identity.
+   An expired unused ticket blocks **Revoke enrollment ticket** with `enrollment_token_expired`. The device page shows the reason and explains that a new ticket creates a new registration.
    ⚠ The catalog does not judge on its own whether any action can be done. Each available flag reads the preview that guards that write path directly,
    so the catalog never says "you can" and then refuses when you press it. A blocked action gives a typed blocker,
    the current situation, and the next step. A blocker with nothing to handle (no ticket waiting to be revoked) gets no hardcoded next step.

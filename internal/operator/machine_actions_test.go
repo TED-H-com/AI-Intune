@@ -188,7 +188,7 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 	blockers := []MachineActionBlocker{
 		MachineActionBlockerRetired, MachineActionBlockerNeverReported,
 		MachineActionBlockerExecutionUnknown, MachineActionBlockerExecutionDisabled,
-		MachineActionBlockerActiveJobs, MachineActionBlockerNoPendingToken,
+		MachineActionBlockerActiveJobs, MachineActionBlockerNoPendingToken, MachineActionBlockerTicketExpired,
 		MachineActionBlockerNoConnectAddress, MachineActionBlockerTerminalNotLinked,
 		MachineActionBlockerTerminalLimitReached, MachineActionBlockerDeviceSyncUnsupported,
 		MachineActionBlockerDiagnosticsUnsupported, MachineActionBlockerCredentialUnavailable, MachineActionBlockerCredentialRotationPending,
@@ -383,18 +383,18 @@ func TestTheDrillRepeatsItsOwnPreviewsVerdictAtEveryTimeout(t *testing.T) {
 	}
 }
 
-func TestAMachineThatNeverReportedCanOnlyHaveItsTicketRevoked(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+func TestNeverReportedTicketRevocationUntilExpiry(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 30, 0, 0, time.UTC)
+	st, err := store.OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	machineID, _, err := st.CreateEnrollTokenFor("never-reported", time.Hour)
+	machineID, _, err := st.CreateEnrollTokenFor("never-reported", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	service := New(st)
-	now := time.Now().UTC().Truncate(time.Second)
 	catalogue := catalogueOf(t, service, machineID, now, allGrants())
 	drill := actionIn(t, catalogue, MachineActionDiagnosticNoop)
 	if drill.Available || drill.Blocker != MachineActionBlockerNeverReported ||
@@ -402,8 +402,16 @@ func TestAMachineThatNeverReportedCanOnlyHaveItsTicketRevoked(t *testing.T) {
 		t.Fatalf("drill=%+v", drill)
 	}
 	revoke := actionIn(t, catalogue, MachineActionRevokeEnrollToken)
-	if !revoke.Available || revoke.PreviewPath == "" {
+	if !revoke.Available || revoke.PreviewPath == "" || revoke.Blocker != "" {
 		t.Fatalf("revoke=%+v", revoke)
+	}
+
+	now = now.Add(5 * time.Minute)
+	revoke = actionIn(t, catalogueOf(t, service, machineID, now, allGrants()), MachineActionRevokeEnrollToken)
+	if revoke.Available || revoke.Blocker != MachineActionBlockerTicketExpired ||
+		revoke.Situation != "The enrollment ticket expired at 2026-01-02 12:31 and can no longer be used." ||
+		revoke.NextStep == "" {
+		t.Fatalf("expired ticket: %+v", revoke)
 	}
 }
 
@@ -468,6 +476,7 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		{MachineActionBlockerExecutionUnknown, "Wait for the next check-in to report the agent's job setting."},
 		{MachineActionBlockerExecutionDisabled, "Turn on job execution in the agent on that device."},
 		{MachineActionBlockerActiveJobs, "Wait for the unfinished jobs to end, or resolve them on the Jobs page."},
+		{MachineActionBlockerTicketExpired, "A new enrollment ticket creates a new registration."},
 		{MachineActionBlockerNoConnectAddress, "Wait for the agent to report the bat-server listening address."},
 		{MachineActionBlockerTerminalNotLinked, "Check that the agent and bat-server are running on this device."},
 		{MachineActionBlockerTerminalLimitReached, "Close one of the terminal tabs first."},

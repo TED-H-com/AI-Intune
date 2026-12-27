@@ -70,6 +70,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - An Agent writes the first error record of each kind to its error log at once and counts repeats from the next minute into one record, so a restart soon after a failure no longer loses the record.
 - An applied acknowledgement, deferral or reopen returns each item's decision as it stands after the request, with the decision it replaced in `replaced_decision`. `findings acknowledge|defer|reopen` names the missing argument.
 - Repeated agent restarts are reported as a crash loop only when systemd restarted the agent. Without that measurement the item says the agent restarted with an unknown cause; it stays a degrading item.
+- An expired, unused enrollment ticket is no longer offered for revocation on the device page, in Attention or in next steps; the device page says the ticket expired and that a new ticket creates a new registration.
 
 ### Performance
 

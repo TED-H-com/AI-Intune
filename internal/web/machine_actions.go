@@ -23,10 +23,8 @@ type machineActionsView struct {
 type machineActionRow struct {
 	operator.MachineAction
 	Anchor string
-	// The row's words in the page's language. The operator writes the
-	// catalog's English word for word; a situation that carries a count or a
-	// time keeps the operator's English on English pages. NextStepText is nil
-	// when the blocker has nothing for the operator to do.
+	// The row's words in the page's language. NextStepText is nil when
+	// the blocker has nothing for the operator to do.
 	LabelText, EffectText       localizedText
 	SituationText, NextStepText displayText
 }
@@ -50,8 +48,7 @@ var machineActionTextIDs = map[operator.MachineActionKind]struct{ label, effect 
 	operator.MachineActionRevokeCredential:   {"machine.agent_credential.action.revoke", "machine.agent_credential.action.revoke.effect"},
 }
 
-// machineActionBlockerTextIDs are the catalog stand-ins for what is true
-// while an action is blocked and what makes it available again.
+// machineActionBlockerTextIDs describe why an action is blocked and what to do next.
 var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situation, nextStep string }{
 	operator.MachineActionBlockerRetired:                {"machine.blocker.retired", "machine.blocker.retired.next"},
 	operator.MachineActionBlockerNeverReported:          {"machine.blocker.never_reported", "machine.blocker.never_reported.next"},
@@ -59,6 +56,7 @@ var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situ
 	operator.MachineActionBlockerExecutionDisabled:      {"machine.blocker.execution_disabled", "machine.blocker.execution_disabled.next"},
 	operator.MachineActionBlockerActiveJobs:             {"machine.blocker.active_jobs", "machine.blocker.active_jobs.next"},
 	operator.MachineActionBlockerNoPendingToken:         {"machine.blocker.no_pending_ticket", ""},
+	operator.MachineActionBlockerTicketExpired:          {"machine.blocker.ticket_expired", "machine.blocker.ticket_expired.next"},
 	operator.MachineActionBlockerNoConnectAddress:       {"machine.blocker.no_connect_address", "machine.blocker.no_connect_address.next"},
 	operator.MachineActionBlockerTerminalNotLinked:      {"machine.blocker.terminal_not_linked", "machine.blocker.terminal_not_linked.next"},
 	operator.MachineActionBlockerTerminalLimitReached:   {"machine.blocker.terminal_limit", "machine.blocker.terminal_limit.next"},
@@ -171,7 +169,12 @@ func machineActionRowFrom(action operator.MachineAction) machineActionRow {
 	}
 	if !action.Available {
 		ids := machineActionBlockerTextIDs[action.Blocker]
-		row.SituationText = sourceText(action.Situation, localized(ids.situation))
+		if action.Blocker == operator.MachineActionBlockerTicketExpired {
+			// Only the API and CLI include the UTC expiry time.
+			row.SituationText = localized(ids.situation)
+		} else {
+			row.SituationText = sourceText(action.Situation, localized(ids.situation))
+		}
 		if action.NextStep != "" {
 			row.NextStepText = localized(ids.nextStep)
 		}

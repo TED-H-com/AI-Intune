@@ -963,14 +963,8 @@
 <h2 id="action-enrollment" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.enrollment.heading"}}</h2>
 <div class="panel">
   {{with .PendingEnrollment}}
-  {{if .TokenExpired}}
-  <p><span class="st amber">{{$.Locale.T "machine.enrollment.expired"}}</span>
-     {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expired_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
-  <p class="small dim">{{$.Locale.T "machine.enrollment.expired_next"}}</p>
-  {{else}}
   <p><span class="st amber">{{$.Locale.T "machine.enrollment.pending"}}</span>
      {{$.Locale.T "machine.separator"}} {{$.Locale.T "machine.enrollment.expires_at" (.TokenExpiresAt.Local.Format "2006-01-02 15:04")}}</p>
-  {{end}}
   {{end}}
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/revoke-token/preview">
     <label><span class="field-label">{{$.Locale.T "machine.enrollment.reason"}}</span>

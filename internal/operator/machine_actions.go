@@ -86,6 +86,7 @@ const (
 	MachineActionBlockerExecutionDisabled      MachineActionBlocker = "agent_execution_disabled"
 	MachineActionBlockerActiveJobs             MachineActionBlocker = "nonterminal_jobs"
 	MachineActionBlockerNoPendingToken         MachineActionBlocker = "enrollment_token_not_pending"
+	MachineActionBlockerTicketExpired          MachineActionBlocker = "enrollment_token_expired"
 	MachineActionBlockerNoConnectAddress       MachineActionBlocker = "connect_address_unavailable"
 	MachineActionBlockerTerminalNotLinked      MachineActionBlocker = "terminal_not_linked"
 	MachineActionBlockerTerminalLimitReached   MachineActionBlocker = "terminal_limit_reached"
@@ -103,6 +104,7 @@ func MachineActionBlockers() []MachineActionBlocker {
 		MachineActionBlockerExecutionDisabled,
 		MachineActionBlockerActiveJobs,
 		MachineActionBlockerNoPendingToken,
+		MachineActionBlockerTicketExpired,
 		MachineActionBlockerNoConnectAddress,
 		MachineActionBlockerTerminalNotLinked,
 		MachineActionBlockerTerminalLimitReached,
@@ -271,8 +273,8 @@ func MachineActionEffect(kind MachineActionKind) string {
 	return machineActionShapes[kind].effect
 }
 
-// MachineActionBlockerNextStep is the one thing that makes a blocked action
-// available again. A blocker with nothing to do returns "".
+// MachineActionBlockerNextStep describes what the operator can do next.
+// A blocker with nothing to do returns "".
 func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 	switch blocker {
 	case MachineActionBlockerRetired:
@@ -285,6 +287,8 @@ func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 		return "Turn on job execution in the agent on that device."
 	case MachineActionBlockerActiveJobs:
 		return "Wait for the unfinished jobs to end, or resolve them on the Jobs page."
+	case MachineActionBlockerTicketExpired:
+		return "A new enrollment ticket creates a new registration."
 	case MachineActionBlockerNoConnectAddress:
 		return "Wait for the agent to report the bat-server listening address."
 	case MachineActionBlockerTerminalNotLinked:
@@ -562,15 +566,20 @@ func (s *Service) machineActionVerdicts(ctx context.Context, req MachineActionsR
 	}
 
 	if req.wants(MachineActionRevokeEnrollToken) {
-		// 撤票：沒有待兌換的票時，preview 自己就拒絕。
+		// The direct command can remove an expired ticket, but it no longer grants access.
 		out[MachineActionRevokeEnrollToken] = machineActionVerdict{}
-		if _, err := s.store.PreviewOperatorEnrollTokenRevocation(machineID); err != nil {
+		if preview, err := s.store.PreviewOperatorEnrollTokenRevocation(machineID); err != nil {
 			if !errors.Is(err, store.ErrEnrollTokenNotPending) {
 				return nil, fmt.Errorf("operator: machine action enrollment token preview: %w", err)
 			}
 			out[MachineActionRevokeEnrollToken] = machineActionVerdict{
 				blocker:   MachineActionBlockerNoPendingToken,
 				situation: "This device has no unused enrollment ticket.",
+			}
+		} else if preview.TokenExpired {
+			out[MachineActionRevokeEnrollToken] = machineActionVerdict{
+				blocker:   MachineActionBlockerTicketExpired,
+				situation: "The enrollment ticket expired at " + preview.TokenExpiresAt.UTC().Format("2006-01-02 15:04") + " and can no longer be used.",
 			}
 		}
 	}

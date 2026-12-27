@@ -104,7 +104,7 @@ clawctl-hub enroll-token --preview --ttl 2h 'Lab laptop'
 
 1. Check the name, the change in the device total and the estimated UTC expiry. The device counts as soon as you create the ticket. The timer starts then. The CLI accepts whole seconds from `1m` through `24h` and defaults to `24h`.
 2. Under **To create exactly this ticket, run**, replace `REASON` with a quoted reason such as `'New lab device'` and run the whole command. Keep the printed `--idempotency-key`, `--preview-digest`, validity period, monitoring mode and Hub selection together.
-3. Save the token immediately. Repeating that command returns the same registration without showing the token again. If you lost an unused token, revoke the ticket, retire the unused registration and preview a new ticket.
+3. Save the token immediately. Repeating that command returns the same registration without showing the token again. If you lost an unused token, revoke the ticket if it is still valid. Retire the unused registration and preview a new ticket.
 
 To rename a device or edit its notes, select it by ID in the console or use
 `clawctl-hub machine rename` or `clawctl-hub machine notes` with `--machine ID`.
@@ -330,6 +330,7 @@ The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/
 - The table shows each listed action’s effect and current availability. Refresh the page after a device check-in or a job finishes.
 - Select an available action in the table or follow a next step from **Attention** to open its form under **Actions**. This also works on monitor-only devices.
 - A blocked action has no form. Its row shows the current state and the next step, if one is available.
+- **Revoke enrollment ticket** is available while the ticket is unused and valid. After expiry, the row shows `enrollment_token_expired` in JSON and the device page hides the form. For a device that has never checked in, **Attention** and `findings list` then offer admins only **Retire**. A new enrollment ticket creates a new registration.
 - To change the deployment channel, the device must be active, have reported an observation and have no unfinished jobs.
 - Retire and restore are two directions of one action. Only the direction that changes something is listed.
 - The catalogue lists only actions that the operator's capabilities cover. A view-only operator sees no action section.

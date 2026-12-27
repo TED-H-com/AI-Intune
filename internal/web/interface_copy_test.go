@@ -29,6 +29,8 @@ var forbiddenInterfaceCopy = []string{
 	"安裝程式正在等待。",
 	"安裝程式正在領取核准。",
 	"to keep enrolling it",
+	"revoke the old ticket, retire this registry entry",
+	"撤銷舊票、退役此名冊列",
 	"enter denominator",
 	"roster row",
 	"算進分母",

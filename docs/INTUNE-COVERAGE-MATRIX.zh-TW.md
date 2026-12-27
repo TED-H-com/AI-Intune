@@ -140,6 +140,7 @@ AI-Intune 現在真的有的東西，並且說出差距。
 　 編輯名冊備註、部署通道、撤銷註冊票、退役、恢復管理、輪替與撤銷 Agent credential、接受身分）收成一份目錄，Web／CLI／API 共用同一份判斷；
 　 retire／restore 只出現會改變 lifecycle 的方向。`connect` 與 `open_terminal` 從網頁執行，
 　 `open_terminal` 只出現給這台機器的指派使用者而且只出現在 Linux 機器上，所以指派使用者最多十三列、其他人最多十二列；接受身分只出現給身分衝突裝置的管理員。
+   未兌換的註冊票過期後，「撤銷註冊票」會以 `enrollment_token_expired` 標示為不可用。裝置頁會顯示原因，並說明新的註冊票會建立一筆新的註冊。
    ⚠ 目錄不自己判斷任何一個動作能不能做：每個 available 都直接讀守住那條寫入路徑的
    preview，所以不會出現「目錄說可以、按下去被拒絕」。被擋的動作給 typed blocker、
    現在的狀況與下一步；沒有東西要處理的 blocker（沒有待撤銷的票）就不硬編一句下一步。
