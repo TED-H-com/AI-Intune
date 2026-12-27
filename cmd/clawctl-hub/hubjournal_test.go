@@ -1,6 +1,8 @@
 package main
 
 import (
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,4 +102,57 @@ func TestJournalStartMeasuresARequestedStop(t *testing.T) {
 	if !strings.Contains(evs[1].Detail, "down for 6s; last running ") {
 		t.Errorf("start after a requested stop = %q", evs[1].Detail)
 	}
+}
+
+// Every start records when the Hub started listening and when its previous
+// run was last alive. A start with no earlier run on record leaves no stop,
+// including one an older run left behind.
+func TestJournalStartRecordsTheHubsLatestStop(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	h := &hub{store: st}
+	now := time.Date(2026, 9, 6, 3, 55, 48, 0, time.UTC)
+	meta := func(key string) (string, bool) {
+		t.Helper()
+		var value string
+		err := st.DB().QueryRow(`SELECT value FROM schema_meta WHERE key=?`, key).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value, true
+	}
+	want := func(listening, downFrom string) {
+		t.Helper()
+		if got, ok := meta("hub_listening_since"); !ok || got != listening {
+			t.Fatalf("hub_listening_since = %q (present %v), want %q", got, ok, listening)
+		}
+		got, ok := meta("hub_down_from")
+		if downFrom == "" && ok {
+			t.Fatalf("hub_down_from = %q, want none", got)
+		}
+		if downFrom != "" && (!ok || got != downFrom) {
+			t.Fatalf("hub_down_from = %q (present %v), want %q", got, ok, downFrom)
+		}
+	}
+
+	h.journalStart(now)
+	want("2026-09-06T03:55:48Z", "")
+
+	if err := st.TouchHubAlive(now.Add(5 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStart(now.Add(20 * time.Minute))
+	want("2026-09-06T04:15:48Z", "2026-09-06T04:00:48Z")
+
+	if _, err := st.DB().Exec(`DELETE FROM schema_meta WHERE key='hub_last_alive'`); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStart(now.Add(40 * time.Minute))
+	want("2026-09-06T04:35:48Z", "")
 }

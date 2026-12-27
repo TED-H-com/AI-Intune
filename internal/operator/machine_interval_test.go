@@ -1,6 +1,8 @@
 package operator
 
 import (
+	"bytes"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,5 +82,71 @@ func TestMachineDetailMonitorShowsTheIntervalTheDeviceIsHeldTo(t *testing.T) {
 	}
 	if result.Item.State == nil || *result.Item.State == state.Unreachable {
 		t.Fatalf("9 min after a check-in on a 600 s policy: state %v", result.Item.State)
+	}
+}
+
+// The monitor carries the moment the device becomes unreachable without
+// another check-in, from the same deadline as the verdict, and carries none
+// for a device that never checked in.
+func TestMachineDetailMonitorCarriesTheUnreachableTime(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	checkin := time.Date(2026, 12, 27, 17, 47, 10, 0, time.UTC)
+	machineID := slowCheckinMachine(t, st, checkin)
+
+	result, err := New(st).MachineDetail(machineID, checkin.Add(9*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := checkin.Add(11*time.Minute + 30*time.Second)
+	if got := result.Monitor.UnreachableAt; got == nil || !got.Equal(want) {
+		t.Fatalf("monitor unreachable_at = %v, want %s", got, want.Format(time.RFC3339))
+	}
+	raw, err := json.Marshal(result.Monitor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(raw, []byte(`"unreachable_at":"2026-12-27T17:58:40Z"`)) {
+		t.Fatalf("monitor JSON = %s", raw)
+	}
+
+	// After the Hub was down, the deadline restarts from when it listened again.
+	if err := st.RecordHubStart(checkin.Add(20*time.Minute), checkin.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	result, err = New(st).MachineDetail(machineID, checkin.Add(21*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = checkin.Add(20*time.Minute + 11*time.Minute + 30*time.Second)
+	if got := result.Monitor.UnreachableAt; got == nil || !got.Equal(want) {
+		t.Fatalf("monitor unreachable_at after a Hub stop = %v, want %s", got, want.Format(time.RFC3339))
+	}
+	if result.Item.State == nil || *result.Item.State == state.Unreachable {
+		t.Fatalf("a minute after the Hub returned: state %v", result.Item.State)
+	}
+
+	quietID, token, err := st.CreateEnrollTokenFor("never-checked-in", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.RedeemEnrollToken(token, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, EnrollToken: token,
+		Hostname: "quiet-host", UnixUser: "operator", OS: "linux", Arch: "amd64",
+	}, checkin); err != nil {
+		t.Fatal(err)
+	}
+	quiet, err := New(st).MachineDetail(quietID, checkin.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quiet.Monitor.UnreachableAt != nil {
+		t.Fatalf("never checked in: unreachable_at = %s", quiet.Monitor.UnreachableAt.Format(time.RFC3339))
+	}
+	if raw, err := json.Marshal(quiet.Monitor); err != nil || bytes.Contains(raw, []byte("unreachable_at")) {
+		t.Fatalf("never checked in: monitor JSON = %s, %v", raw, err)
 	}
 }

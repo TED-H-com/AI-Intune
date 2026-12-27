@@ -245,7 +245,7 @@ The same rules in any order are the same rule set and keep the current revision.
 
 ## Read a device's status
 
-“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. Until the device reports the settings assigned to it, its check-in interval is the longer of the assigned one and the one it last reported. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
+“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. Until the device reports the settings assigned to it, its check-in interval is the longer of the assigned one and the one it last reported. When the Hub itself was down, a device whose deadline ran out after the Hub stopped gets its interval and grace again from the moment the Hub listened again, so a Hub restart alone does not mark devices unreachable. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
 
 The Hub can record the change later, for example after a restart. When the daily report groups devices, it shows their last known check-ins separately from when the Hub marked them unreachable. If only some came back, it names both sets. Check each device still unreachable even if the Hub restarted.
 

@@ -7419,6 +7419,13 @@
               "boolean",
               "null"
             ]
+          },
+          "unreachable_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

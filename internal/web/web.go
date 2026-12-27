@@ -908,16 +908,18 @@ type Schedule struct {
 	Countdown localizedText
 }
 
-func scheduleOf(f state.Facts, now time.Time) Schedule {
-	if !f.EverCheckedIn {
+// scheduleOfMachineMonitor takes the unreachable time from the monitor, which
+// the Hub computes with the same deadline as its verdict.
+func scheduleOfMachineMonitor(m operator.MachineMonitor, now time.Time) Schedule {
+	if !m.EverCheckedIn || m.LastCheckinReceivedAt == nil || m.UnreachableAt == nil {
 		return Schedule{}
 	}
-	interval := f.CheckinInterval
+	interval := time.Duration(m.CheckinIntervalSeconds) * time.Second
 	if interval <= 0 {
 		interval = state.CheckinInterval
 	}
-	due := f.LastCheckinReceived.Add(interval)
-	deadline := state.CheckinDeadline(f)
+	due := m.LastCheckinReceivedAt.Add(interval)
+	deadline := *m.UnreachableAt
 
 	s := Schedule{Known: true, DueAt: due, UnreachableAt: deadline, Overdue: now.After(due)}
 	switch {
@@ -932,17 +934,6 @@ func scheduleOf(f state.Facts, now time.Time) Schedule {
 		s.Countdown = localized("machine.checkin.countdown", durationText(deadline.Sub(now)))
 	}
 	return s
-}
-
-func scheduleOfMachineMonitor(m operator.MachineMonitor, now time.Time) Schedule {
-	facts := state.Facts{
-		EverCheckedIn:   m.EverCheckedIn,
-		CheckinInterval: time.Duration(m.CheckinIntervalSeconds) * time.Second,
-	}
-	if m.LastCheckinReceivedAt != nil {
-		facts.LastCheckinReceived = *m.LastCheckinReceivedAt
-	}
-	return scheduleOf(facts, now)
 }
 
 // ---------------------------------------------------------------- dashboard

@@ -3371,6 +3371,10 @@ SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_byt
 		return state.Facts{}, err
 	}
 	f.CheckinInterval, f.ObservationInterval = intervals.checkin, intervals.observation
+	// Hub 自己停機的那一段：期限落在裡面的心跳不算機器的錯。
+	if f.HubDownFrom, f.HubListeningSince, err = hubStopWindow(s.rdb, now); err != nil {
+		return state.Facts{}, err
+	}
 
 	// --- 機器重開機：一小時內看到幾個不同的 boot_id。
 	// ⚠ 用 received_at 圈窗，因為時鐘歪掉的機器 sent_at 可能全部落在窗外。

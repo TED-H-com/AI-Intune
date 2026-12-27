@@ -313,6 +313,15 @@ type Facts struct {
 	CheckinInterval     time.Duration
 	ObservationInterval time.Duration
 
+	// HubDownFrom / HubListeningSince bound the Hub's own latest stop: the
+	// last moment its previous run was alive and the moment this run started
+	// listening. Both are zero when no earlier run is on record. A machine
+	// cannot check in while the Hub is down, so CheckinDeadline gives a
+	// deadline that runs out after HubDownFrom a full interval and grace
+	// from HubListeningSince.
+	HubDownFrom       time.Time
+	HubListeningSince time.Time
+
 	ClockSkew time.Duration
 
 	// BootIDChanges1h：機器重開機的次數（/proc/…/boot_id 換了幾個值）。
@@ -917,12 +926,23 @@ func Derive(f Facts) Judgement {
 // CheckinDeadline is the authoritative liveness boundary shared by state
 // derivation and operator-facing rollups. A check-in is still current exactly
 // at this instant; it becomes unreachable only strictly after the deadline.
+//
+// A deadline that runs out after the Hub went down gets a full interval and
+// grace from the moment the Hub listened again, because the machine had no
+// Hub to check in with. A deadline that ran out before the Hub went down
+// stays where it was.
 func CheckinDeadline(f Facts) time.Time {
 	interval := f.CheckinInterval
 	if interval <= 0 {
 		interval = CheckinInterval
 	}
-	return f.LastCheckinReceived.Add(interval).Add(UnreachableGrace)
+	d := f.LastCheckinReceived.Add(interval).Add(UnreachableGrace)
+	if !f.HubDownFrom.IsZero() && !f.HubListeningSince.IsZero() && d.After(f.HubDownFrom) {
+		if floor := f.HubListeningSince.Add(interval).Add(UnreachableGrace); floor.After(d) {
+			return floor
+		}
+	}
+	return d
 }
 
 // IsReportingAt says whether the Hub has a current heartbeat from this

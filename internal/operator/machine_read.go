@@ -240,6 +240,7 @@ type MachineMonitor struct {
 	EverCheckedIn             bool          `json:"ever_checked_in"`
 	LastCheckinReceivedAt     *time.Time    `json:"last_checkin_received_at"`
 	CheckinIntervalSeconds    int64         `json:"checkin_interval_seconds"`
+	UnreachableAt             *time.Time    `json:"unreachable_at,omitempty"`
 	ClockSkewSeconds          *int64        `json:"clock_skew_seconds"`
 	AgentVersion              *EvidenceText `json:"agent_version"`
 	DistinctAgentStarts1h     *int          `json:"distinct_agent_starts_1h"`
@@ -713,6 +714,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 	monitor.EverCheckedIn = detail.Facts.EverCheckedIn
 	if detail.Facts.EverCheckedIn {
 		monitor.LastCheckinReceivedAt = timePointer(detail.Facts.LastCheckinReceived)
+		monitor.UnreachableAt = timePointer(state.CheckinDeadline(detail.Facts))
 		skew := int64(detail.Facts.ClockSkew / time.Second)
 		monitor.ClockSkewSeconds = &skew
 	}

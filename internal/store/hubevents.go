@@ -94,6 +94,65 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 	return nil
 }
 
+// hubListeningSinceKey / hubDownFromKey bound the Hub's latest stop: when
+// this run started listening, and when the previous run was last alive. A
+// machine check-in deadline that runs out after hub_down_from gets a full
+// interval and grace from hub_listening_since (state.CheckinDeadline).
+const (
+	hubListeningSinceKey = "hub_listening_since"
+	hubDownFromKey       = "hub_down_from"
+)
+
+// RecordHubStart records, in one transaction, when this run started listening
+// and when the previous run was last alive. A zero downFrom means no earlier
+// run is on record and removes any value an older run left.
+func (s *Store) RecordHubStart(listeningSince, downFrom time.Time) error {
+	tx, err := s.beginWrite(context.Background(), "record_hub_start")
+	if err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	defer tx.Rollback()
+	const upsert = `
+INSERT INTO schema_meta (key, value) VALUES (?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+	if _, err := tx.Exec(upsert, hubListeningSinceKey, fmtTime(listeningSince)); err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	if downFrom.IsZero() {
+		_, err = tx.Exec(`DELETE FROM schema_meta WHERE key = ?`, hubDownFromKey)
+	} else {
+		_, err = tx.Exec(upsert, hubDownFromKey, fmtTime(downFrom))
+	}
+	if err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	return nil
+}
+
+// hubStopWindow reads the Hub's latest stop for a judgement made at now. It
+// returns zero times unless both keys parse, the stop began before the
+// restart, and now is not before the restart.
+func hubStopWindow(q interface {
+	QueryRow(query string, args ...any) *sql.Row
+}, now time.Time) (downFrom, listeningSince time.Time, err error) {
+	var from, since sql.NullString
+	if err := q.QueryRow(`SELECT
+  (SELECT value FROM schema_meta WHERE key = ?),
+  (SELECT value FROM schema_meta WHERE key = ?)`, hubDownFromKey, hubListeningSinceKey).
+		Scan(&from, &since); err != nil {
+		return time.Time{}, time.Time{}, fmt.Errorf("store: read hub stop window: %w", err)
+	}
+	downFrom, listeningSince = parseTimeNull(from), parseTimeNull(since)
+	if downFrom.IsZero() || listeningSince.IsZero() || !downFrom.Before(listeningSince) ||
+		now.Before(listeningSince) {
+		return time.Time{}, time.Time{}, nil
+	}
+	return downFrom, listeningSince, nil
+}
+
 // LastHubAlive 回上一次蓋章的時間。沒有蓋過（第一次跑、或舊版寫的資料庫）回 false。
 func (s *Store) LastHubAlive() (time.Time, bool, error) {
 	var v string
