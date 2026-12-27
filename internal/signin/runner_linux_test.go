@@ -229,3 +229,74 @@ func TestRunnerFailureOverridesSavedCredentialEvidence(t *testing.T) {
 		t.Fatalf("failure not scoped to the affected account: %#v", u)
 	}
 }
+
+// A CLI whose exit fails the sign-in reports that exit status and nothing it
+// printed. A clean exit, a timeout and a success report no status.
+func TestRunnerReportsOnlyTheExitStatusOfAFailedCLI(t *testing.T) {
+	for _, tc := range []struct {
+		name, script, state, reason string
+		expires                     time.Duration
+		status                      *int
+	}{
+		{"failed exit", "printf 'private-output-SYNTHETIC\\n'\nexit 3\n", "failed", "exit_failed", time.Minute, intPointer(3)},
+		{"clean exit reporting failure", "printf 'Authentication failed private-output-SYNTHETIC\\n'\nexit 0\n", "failed", "exit_failed", time.Minute, nil},
+		{"success", "exit 0\n", "done", "success", time.Minute, nil},
+		{"timeout", "sleep 10\n", "failed", "timeout", 80 * time.Millisecond, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch := make(chan model.SigninUpdate, 10)
+			r := NewRunner(t.TempDir(), scriptLauncher(t, tc.script), func(u model.SigninUpdate) { ch <- u }, nil)
+			defer r.Shutdown()
+			r.Handle(context.Background(), model.SigninCommand{ID: "exit-status", CLI: "claude", Slot: 1, Operation: "start", ExpiresAt: time.Now().Add(tc.expires)})
+			u := awaitUpdate(t, ch, tc.state)
+			if u.Reason != tc.reason || (u.ExitStatus == nil) != (tc.status == nil) || u.ExitStatus != nil && *u.ExitStatus != *tc.status {
+				t.Fatalf("update %#v, exit status %v", u, u.ExitStatus)
+			}
+			b, _ := json.Marshal(u)
+			if strings.Contains(string(b), "private-output") {
+				t.Fatal(string(b))
+			}
+			if tc.status != nil && !strings.Contains(string(b), `"exit_status":3`) {
+				t.Fatal(string(b))
+			}
+			if tc.status == nil && strings.Contains(string(b), "exit_status") {
+				t.Fatal(string(b))
+			}
+		})
+	}
+}
+
+// The service runs the command the console names, and its exit status comes
+// back through systemd-run.
+func TestLaunchRunsTheNamedCommandAndReturnsItsExitStatus(t *testing.T) {
+	if Command("claude") != "claude setup-token" || Command("codex") != "codex login --device-auth" || Command("agy") != "agy" ||
+		Command("grok") != "grok login --oauth" || Command("gh") != "gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key && gh auth setup-git" || Command("hermes") != "" {
+		t.Fatal("sign-in commands changed")
+	}
+	for _, tc := range []struct{ cli, tail string }{
+		{"claude", ` -- /usr/bin/env claude setup-token `},
+		{"codex", ` -- /usr/bin/env codex login --device-auth `},
+		{"grok", ` -- /usr/bin/env grok login --oauth `},
+		{"gh", ` -- /usr/bin/env /bin/sh -c gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key && gh auth setup-git `},
+	} {
+		t.Run(tc.cli, func(t *testing.T) {
+			bin := t.TempDir()
+			t.Setenv("PATH", bin)
+			t.Setenv("HOME", t.TempDir())
+			script := "#!/bin/sh\ncase \" $* \" in\n *'" + tc.tail + "'*) exit 7 ;;\nesac\nexit 25\n"
+			for name, body := range map[string]string{"systemd-run": script, "systemctl": "#!/bin/sh\nexit 0\n"} {
+				writeExecutable(t, filepath.Join(bin, name), body)
+			}
+			ch := make(chan model.SigninUpdate, 10)
+			r := NewRunner(t.TempDir(), nil, func(u model.SigninUpdate) { ch <- u }, nil)
+			defer r.Shutdown()
+			r.Handle(context.Background(), model.SigninCommand{ID: "named-" + tc.cli, CLI: tc.cli, Slot: 1, Operation: "start", ExpiresAt: time.Now().Add(time.Minute)})
+			u := awaitUpdate(t, ch, "failed")
+			if u.Reason != "exit_failed" || u.ExitStatus == nil || *u.ExitStatus != 7 {
+				t.Fatalf("update %#v, exit status %v", u, u.ExitStatus)
+			}
+		})
+	}
+}
+
+func intPointer(v int) *int { return &v }

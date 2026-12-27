@@ -26,10 +26,7 @@ func Launch(ctx context.Context, c model.SigninCommand, home string) (Process, e
 	if !unitID.MatchString(c.ID) || !supported(c.CLI, c.Slot) {
 		return nil, fmt.Errorf("invalid sign-in command")
 	}
-	args := map[string][]string{"codex": {"codex", "login", "--device-auth"}, "agy": {"agy"}, "claude": {"claude", "setup-token"}, "grok": {"grok", "login", "--oauth"}, "gh": {"gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--skip-ssh-key"}}[c.CLI]
-	if c.CLI == "gh" {
-		args = []string{"/bin/sh", "-c", "gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key && gh auth setup-git"}
-	}
+	args := commandArgs(c.CLI)
 	realHome, e := os.UserHomeDir()
 	if e != nil {
 		return nil, e

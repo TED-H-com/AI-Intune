@@ -4,7 +4,7 @@
 {{range .Signins.Sessions}}
 <section class="panel" aria-label="{{$l.T "signins.progress"}}">
   <h2>{{.CLI}} · {{.DisplayName}} · {{$l.T "signins.slot" .Slot}}</h2>
-  <p>{{with .Status}}{{$l.Text .}}{{else}}<strong>{{$l.T (signinLabelID .State)}}</strong> {{with .Reason}}{{$l.Text (signinReasonText .)}}{{end}}{{end}}</p>
+  <p>{{with .Status}}{{$l.Text .}}{{else}}<strong>{{$l.T (signinLabelID .State)}}</strong> {{with .Reason}}{{$l.Text (signinReasonText .)}}{{end}}{{end}}{{with .NextStep}} {{$l.Text .}}{{end}}</p>
   {{if .Update.URL}}<p><a href="{{.Update.URL}}" target="_blank" rel="noopener noreferrer">{{$l.T "signins.open_page"}}</a></p>{{end}}
   {{if .Update.DeviceCode}}<p>{{$l.T "signins.device_code"}} <code>{{.Update.DeviceCode}}</code></p>{{end}}
   {{if and $.Signins.Manage (not .MonitorOnly) (eq .State "waiting_for_code")}}

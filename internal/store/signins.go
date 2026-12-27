@@ -32,7 +32,14 @@ type SigninSession struct {
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Reason    string    `json:"reason"`
+	// ExitStatus is the status the CLI exited with when that exit failed
+	// the sign-in; nil when the agent reported none.
+	ExitStatus *int `json:"exit_status,omitempty"`
 }
+
+// SigninExitFailedReason is the reason a session records when the CLI's exit
+// failed the sign-in.
+const SigninExitFailedReason = "The CLI could not complete sign-in"
 
 // ErrSigninVersionUnread refuses a Hub-started sign-in for a CLI whose
 // version the probe could not read on that machine (SPEC 6.2: an unknown
@@ -84,7 +91,7 @@ func (s *Store) SetSigninTransport(send func(string, model.SigninCommand) error)
 	s.signins.send = send
 }
 func (s *Store) SigninSessions() ([]SigninSession, error) {
-	rows, e := s.rdb.Query(`SELECT id,machine_id,cli,slot,state,created_at,expires_at,reason FROM signin_sessions WHERE state IN ('pending','started','waiting_for_code','submitted') OR created_at>=? ORDER BY created_at DESC`, fmtTime(s.now().Add(-15*time.Minute)))
+	rows, e := s.rdb.Query(`SELECT id,machine_id,cli,slot,state,created_at,expires_at,reason,exit_status FROM signin_sessions WHERE state IN ('pending','started','waiting_for_code','submitted') OR created_at>=? ORDER BY created_at DESC`, fmtTime(s.now().Add(-15*time.Minute)))
 	if e != nil {
 		return nil, e
 	}
@@ -93,11 +100,16 @@ func (s *Store) SigninSessions() ([]SigninSession, error) {
 	for rows.Next() {
 		var v SigninSession
 		var created, expiry string
-		if e = rows.Scan(&v.ID, &v.MachineID, &v.CLI, &v.Slot, &v.State, &created, &expiry, &v.Reason); e != nil {
+		var exit sql.NullInt64
+		if e = rows.Scan(&v.ID, &v.MachineID, &v.CLI, &v.Slot, &v.State, &created, &expiry, &v.Reason, &exit); e != nil {
 			return nil, e
 		}
 		v.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		v.ExpiresAt, _ = time.Parse(time.RFC3339Nano, expiry)
+		if exit.Valid {
+			status := int(exit.Int64)
+			v.ExitStatus = &status
+		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
@@ -379,7 +391,7 @@ func (s *Store) UpdateSignin(machine string, u model.SigninUpdate) error {
 		return errors.New("sign-in has ended")
 	}
 	// Ignore arbitrary agent reasons. Closed vocabulary prevents secret-bearing diagnostics.
-	reasons := map[string]string{"success": "Sign-in completed", "exit_failed": "The CLI could not complete sign-in", "timeout": "Sign-in timed out", "cancelled": "Sign-in cancelled", "delivery_failed": "Agent connection interrupted", "limit": "Four sign-ins are already running", "start_failed": "The CLI could not be started", "browser_required": "Finish in a browser on that machine is required", "logged_out": "You are not logged into Antigravity", "not_configured": "The CLI exited but no saved sign-in was found"}
+	reasons := map[string]string{"success": "Sign-in completed", "exit_failed": SigninExitFailedReason, "timeout": "Sign-in timed out", "cancelled": "Sign-in cancelled", "delivery_failed": "Agent connection interrupted", "limit": "Four sign-ins are already running", "start_failed": "The CLI could not be started", "browser_required": "Finish in a browser on that machine is required", "logged_out": "You are not logged into Antigravity", "not_configured": "The CLI exited but no saved sign-in was found"}
 	reason := reasons[u.Reason]
 	if u.State != "waiting_for_code" && u.State != "started" && u.State != "done" && u.State != "failed" {
 		return errors.New("invalid sign-in result")
@@ -390,7 +402,14 @@ func (s *Store) UpdateSignin(machine string, u model.SigninUpdate) error {
 	if (state == "waiting_for_code" && u.State == "started") || (state == "submitted" && (u.State == "waiting_for_code" || u.State == "started")) {
 		return nil
 	}
-	if _, e = tx.Exec(`UPDATE signin_sessions SET state=?,reason=? WHERE id=?`, u.State, reason, u.ID); e != nil {
+	// Only a CLI exit that failed the sign-in carries a status, 1 to 255.
+	var exit sql.NullInt64
+	if u.State == "failed" && u.Reason == "exit_failed" && u.ExitStatus != nil && *u.ExitStatus >= 1 && *u.ExitStatus <= 255 {
+		exit = sql.NullInt64{Int64: int64(*u.ExitStatus), Valid: true}
+	} else {
+		u.ExitStatus = nil
+	}
+	if _, e = tx.Exec(`UPDATE signin_sessions SET state=?,reason=?,exit_status=? WHERE id=?`, u.State, reason, exit, u.ID); e != nil {
 		return e
 	}
 	if u.State == "done" || u.State == "failed" {

@@ -358,6 +358,8 @@ var messages = map[string]message{
 	"signins.state.unknown":           {"Unknown", "未知"},
 	"signins.reason.success":          {"Sign-in completed.", "登入完成。"},
 	"signins.reason.exit_failed":      {"The CLI could not complete sign-in.", "CLI 無法完成登入。"},
+	"signins.failed.exit_status":      {"Could not sign in: %s exited with status %d. Run %s on %s to see its message, then sign in again.", "無法登入：%s 以狀態碼 %d 結束。請執行 %s（在 %s 上）查看訊息，然後再登入一次。"},
+	"signins.failed.next_step":        {"Run %s on %s to see its message, then sign in again.", "請執行 %s（在 %s 上）查看訊息，然後再登入一次。"},
 	"signins.reason.timeout":          {"Sign-in timed out.", "登入逾時。"},
 	"signins.reason.cancelled":        {"Sign-in cancelled.", "登入已取消。"},
 	"signins.reason.delivery_failed":  {"The agent connection was interrupted.", "代理程式連線中斷。"},

@@ -2079,7 +2079,8 @@ CREATE TABLE IF NOT EXISTS signin_sessions (
  state TEXT NOT NULL CHECK(state IN ('pending','started','waiting_for_code','submitted','done','failed','expired','cancelled')),
  created_at TEXT NOT NULL,
  expires_at TEXT NOT NULL,
- reason TEXT NOT NULL DEFAULT ''
+ reason TEXT NOT NULL DEFAULT '',
+ exit_status INTEGER CHECK (exit_status IS NULL OR exit_status BETWEEN 1 AND 255)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS signin_one_active ON signin_sessions(machine_id,cli,slot)
  WHERE state IN ('pending','started','waiting_for_code','submitted');

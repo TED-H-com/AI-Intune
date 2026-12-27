@@ -1660,7 +1660,10 @@ MCP exposes login URLs, device codes, pasted codes, or credentials.
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
 fresh local MFA and same-origin form checks. `POST /v1/agent/signins` accepts
-machine-bearer sanitized results bound to that machine. All Sign-ins responses
+machine-bearer sanitized results bound to that machine. A result whose CLI exit
+failed the sign-in (`reason` `exit_failed`) may carry `exit_status`, 1 to 255;
+the Hub keeps it with the session and treats an absent or out-of-range value as
+unknown. CLI output never leaves the device. All Sign-ins responses
 are no-store. Start, code submission, cancel, result, and preference changes
 are audited atomically with their durable state.
 

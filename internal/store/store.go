@@ -1003,6 +1003,8 @@ func addMissingColumns(db *sql.DB) error {
 	want["loop_policy"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["loop_episodes"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["signin_notification_setting"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	// The exit status of a CLI whose exit failed a sign-in; NULL when unknown.
+	want["signin_sessions"] = map[string]string{"exit_status": "INTEGER CHECK (exit_status IS NULL OR exit_status BETWEEN 1 AND 255)"}
 	want["fleet_readiness_profile"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["host_readiness_config"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["fleet_host_profile"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}

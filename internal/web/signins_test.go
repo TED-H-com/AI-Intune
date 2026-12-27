@@ -397,3 +397,52 @@ func TestSigninQueuedSaysWhoseCheckInItWaitsFor(t *testing.T) {
 		}
 	}
 }
+
+// A sign-in whose CLI exit failed it names the command, the exit status and
+// the device to run it on. Without a status, the failure sentence is followed
+// by the same next step.
+func TestSigninExitFailureNamesTheCommandAndItsStatus(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	three := 3
+	for _, tc := range []struct {
+		machine, name string
+		update        model.SigninUpdate
+	}{
+		{"exit-known", "Example-deb", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: &three}},
+		{"exit-unknown", "Example-ubu", model.SigninUpdate{State: "failed", Reason: "exit_failed"}},
+	} {
+		if err := st.UpsertMachine(store.Machine{MachineID: tc.machine, DisplayName: tc.name, OS: "linux", CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		session, err := st.StartSignin(context.Background(), tc.machine, "claude", 1, store.AuditEntry{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.SigninCommands(tc.machine)
+		tc.update.ID = session.ID
+		if err := st.UpdateSignin(tc.machine, tc.update); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		language string
+		want     []string
+	}{
+		{"", []string{
+			"<p>Could not sign in: claude setup-token exited with status 3. Run claude setup-token on Example-deb to see its message, then sign in again.</p>",
+			"<p><strong>Could not sign in</strong> The CLI could not complete sign-in. Run claude setup-token on Example-ubu to see its message, then sign in again.</p>",
+		}},
+		{"zh-TW", []string{
+			"<p>無法登入：claude setup-token 以狀態碼 3 結束。請執行 claude setup-token（在 Example-deb 上）查看訊息，然後再登入一次。</p>",
+			"<p><strong>無法登入</strong> CLI 無法完成登入。 請執行 claude setup-token（在 Example-ubu 上）查看訊息，然後再登入一次。</p>",
+		}},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/signins", tc.language))
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Errorf("%q: missing %s", tc.language, want)
+			}
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -244,4 +245,89 @@ func TestLastCheckinReceivedIsTheLatestByNow(t *testing.T) {
 	if err != nil || !facts.LastCheckinReceived.Equal(at) {
 		t.Fatalf("Facts read %v, sign-ins read %v (%v)", facts.LastCheckinReceived, at, err)
 	}
+}
+
+// A sign-in whose CLI exit failed it keeps the exit status the agent sent.
+// Any other result, an absent status from an older agent, or a status outside
+// 1 to 255 keeps none.
+func TestSigninKeepsTheExitStatusOfAFailedCLI(t *testing.T) {
+	status := func(v int) *int { return &v }
+	for _, tc := range []struct {
+		name   string
+		update model.SigninUpdate
+		want   *int
+	}{
+		{"failed exit", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: status(3)}, status(3)},
+		{"older agent", model.SigninUpdate{State: "failed", Reason: "exit_failed"}, nil},
+		{"zero", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: status(0)}, nil},
+		{"out of range", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: status(256)}, nil},
+		{"timeout", model.SigninUpdate{State: "failed", Reason: "timeout", ExitStatus: status(3)}, nil},
+		{"success", model.SigninUpdate{State: "done", Reason: "success", ExitStatus: status(3)}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, m := signinFixture(t)
+			v, err := s.StartSignin(context.Background(), m, "claude", 1, AuditEntry{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.SigninCommands(m)
+			tc.update.ID = v.ID
+			if err := s.UpdateSignin(m, tc.update); err != nil {
+				t.Fatal(err)
+			}
+			sessions, err := s.SigninSessions()
+			if err != nil || len(sessions) != 1 {
+				t.Fatalf("sessions %#v: %v", sessions, err)
+			}
+			got := sessions[0].ExitStatus
+			if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+				t.Fatalf("exit status %s, want %s", exitStatusText(got), exitStatusText(tc.want))
+			}
+			if display := s.SigninDisplay(v.ID).ExitStatus; (display == nil) != (tc.want == nil) {
+				t.Fatalf("displayed exit status %v, want %v", display, tc.want)
+			}
+		})
+	}
+}
+
+// A ledger from before the exit status opens with the column added and its
+// sessions reading no status.
+func TestSigninExitStatusColumnIsAddedToAnOlderLedger(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := mustEnroll(t, st, "Example host", time.Now().UTC())
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='linux' WHERE machine_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.StartSignin(context.Background(), id, "claude", 1, AuditEntry{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`ALTER TABLE signin_sessions DROP COLUMN exit_status`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sessions, err := st.SigninSessions()
+	if err != nil || len(sessions) != 1 || sessions[0].ExitStatus != nil {
+		t.Fatalf("sessions %#v: %v", sessions, err)
+	}
+	if _, err := st.DB().Exec(`UPDATE signin_sessions SET exit_status=0`); err == nil {
+		t.Fatal("exit status 0 stored")
+	}
+}
+
+func exitStatusText(v *int) string {
+	if v == nil {
+		return "none"
+	}
+	return strconv.Itoa(*v)
 }

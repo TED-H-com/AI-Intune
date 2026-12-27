@@ -216,6 +216,13 @@ check-in, due by <time>.** The due time is the last check-in received plus the
 check-in interval, as on the device page; a device that never checked in reads
 **Queued: waiting for <device>'s next check-in.**
 
+When the CLI's exit fails the sign-in, the panel names the command it ran and
+the status it exited with: **Could not sign in: claude setup-token exited with
+status 1. Run claude setup-token on <device> to see its message, then sign in
+again.** The agent reports only the status, never the CLI's output. When no
+status is reported, the panel reads **Could not sign in** and **The CLI could
+not complete sign-in.**, followed by the same next step.
+
 Codex uses device authorization; agy selects Google OAuth and accepts a pasted
 code; Claude runs `claude setup-token`; GitHub uses its web device flow followed
 by `gh auth setup-git`. Grok accepts paste-back when offered; a localhost-only

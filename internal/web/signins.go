@@ -12,6 +12,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/signin"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -23,8 +24,8 @@ type signinSessionView struct {
 	Active      bool
 	MonitorOnly bool
 	// Status replaces the state label and reason when the page has a fuller
-	// sentence for this attempt.
-	Status *localizedText
+	// sentence for this attempt; NextStep follows either.
+	Status, NextStep *localizedText
 }
 type signinsPage struct {
 	Channels            []string
@@ -133,8 +134,11 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		name := s.store.DisplayName(v.MachineID)
 		session := signinSessionView{SigninSession: v, DisplayName: name, Update: u, Active: active, MonitorOnly: monitorOnly}
-		if v.State == "pending" {
+		switch {
+		case v.State == "pending":
 			session.Status = s.signinQueued(v.MachineID, name, now)
+		case v.State == "failed" && v.Reason == store.SigninExitFailedReason:
+			session.Status, session.NextStep = signinExitFailed(v, name)
 		}
 		view.Sessions = append(view.Sessions, session)
 	}
@@ -153,6 +157,21 @@ func (s *Server) signinQueued(machine, name string, now time.Time) *localizedTex
 		text = localized("signins.queued.due", name, schedule.DueAt.Local().Format("15:04:05"))
 	}
 	return &text
+}
+
+// signinExitFailed names the command whose exit failed a sign-in, its exit
+// status when the agent reported one, and where to run it to read why.
+func signinExitFailed(v store.SigninSession, name string) (status, next *localizedText) {
+	command := signin.Command(v.CLI)
+	if command == "" {
+		return nil, nil
+	}
+	if v.ExitStatus != nil {
+		text := localized("signins.failed.exit_status", command, *v.ExitStatus, command, name)
+		return &text, nil
+	}
+	text := localized("signins.failed.next_step", command, name)
+	return nil, &text
 }
 
 // signinNotificationRefusalTexts names the refusals only the notification
@@ -280,7 +299,7 @@ func signinLabelID(state string) string {
 // as a sign-in session's reason.
 var signinReasonTexts = map[string]localizedText{
 	"Sign-in completed":                               localized("signins.reason.success"),
-	"The CLI could not complete sign-in":              localized("signins.reason.exit_failed"),
+	store.SigninExitFailedReason:                      localized("signins.reason.exit_failed"),
 	"Sign-in timed out":                               localized("signins.reason.timeout"),
 	"Sign-in cancelled":                               localized("signins.reason.cancelled"),
 	"Agent connection interrupted":                    localized("signins.reason.delivery_failed"),
