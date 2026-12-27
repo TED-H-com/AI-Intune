@@ -20,6 +20,13 @@ func nativeAccountReauthentication(pattern string) bool {
 	return operatorauth.DangerousAction(pattern) != "" && strings.Contains(pattern, " /account/")
 }
 
+// signinAction reports a console sign-in route. Its fresh-MFA form renders
+// inside the console, next to the Sign-ins navigation.
+func signinAction(pattern string) bool {
+	_, path, _ := strings.Cut(pattern, " ")
+	return strings.HasPrefix(path, "/signins/")
+}
+
 func actionMFAWindow(pattern string, permission operatorauth.Permission, routine time.Duration) (time.Duration, string) {
 	if why := operatorauth.DangerousAction(pattern); why != "" {
 		return operatorauth.DangerousMFAWindow, "Fresh MFA is needed for " + why + "."
@@ -104,6 +111,10 @@ func (b *operatorBoundary) authorizeActionMFA(w http.ResponseWriter, r *http.Req
 		fields[key] = values
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if b.signinStepUp != nil && signinAction(pattern) {
+		b.signinStepUp(w, r, web.StepUp{Action: r.URL.RequestURI(), Fields: fields, Failed: message != ""})
+		return false
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", web.AccountPageLanguage)
 	w.WriteHeader(http.StatusForbidden)

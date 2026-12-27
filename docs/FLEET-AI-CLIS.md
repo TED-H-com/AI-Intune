@@ -202,7 +202,8 @@ that reports an authentication failure marks that account as failing even if a
 local credential file remains.
 
 An administrator chooses **Sign in** beside a machine, or **Sign in all** for
-supported flows. Local account administrators confirm fresh MFA first. Open each
+supported flows. Local account administrators confirm fresh MFA first, on
+**Confirm your identity** under **Apps → Sign-ins**. Open each
 host's sign-in link in a new tab and use its one-time device code, or paste the
 authorization code into the Hub when prompted. Each machine has its own flow.
 The page refreshes while work is active, pausing while you enter a code; cancel

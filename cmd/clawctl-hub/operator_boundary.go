@@ -635,6 +635,7 @@ type operatorBoundary struct {
 	denials         *operatorDenialLimiter
 	serviceAttempts *ipLimiter
 	clientIP        clientip.Resolver
+	signinStepUp    func(http.ResponseWriter, *http.Request, web.StepUp)
 }
 
 func newOperatorBoundary(next *http.ServeMux, authorizer operatorRequestAuthorizer,
@@ -704,6 +705,7 @@ func newHubHTTPHandler(h *hub, ui *web.Server, authorizer operatorRequestAuthori
 	}
 	boundary := newOperatorBoundary(operatorMux, authorizer, h.store, policies, authority, cloud...)
 	boundary.clientIP = h.clientIP
+	boundary.signinStepUp = ui.RenderSigninStepUp
 	root.Handle("/", boundary)
 	return root, nil
 }

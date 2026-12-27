@@ -588,6 +588,7 @@ The central dangerous-action classification in
 - Creating or editing users (including enable/disable).
 - Changing how long Stable waits after Canary (the ring's soak preview and apply), because a shorter wait lets a release reach the whole fleet sooner.
 - Skipping the Stable wait for one version (the deployment expedite preview and apply), for the same reason.
+- Starting or changing a CLI sign-in (Sign in, Sign in all, sending a code, cancelling, and the sign-in notification setting).
 
 Dangerous actions use a five-minute window. Account security, token management
 and user handlers retain their stronger per-action password/authenticator checks;
@@ -602,6 +603,8 @@ confirmation and idempotency inputs, while excluding credential fields. Failed
 step-up retains those inputs for retry. Credentials are never echoed. JSON
 requests outside the window return 403 `MFA_STEP_UP_REQUIRED`; use the Hub UI to
 reauthenticate. Routine disk JSON applies can use a current session MFA proof.
+A sign-in action shows the same prompt, with the same fields and 403 status,
+inside the console under **Apps → Sign-ins** and in the page language.
 
 `operator-admin` service tokens may create enrollment tickets, manage/run schedules,
 assign profiles, and create/continue/retry deployments, subject to explicit route

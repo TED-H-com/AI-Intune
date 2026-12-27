@@ -1,0 +1,14 @@
+{{define "signin_step_up.html"}}{{template "head" .}}{{$l := .Locale}}
+<div class="page-heading"><div><h1>{{$l.T "signins.step_up.title"}}</h1><p>{{$l.T "signins.step_up.why"}}</p></div></div>
+<div class="panel-stack">
+<section class="panel">
+  {{if .StepUp.Failed}}<p role="alert">{{$l.T "signins.step_up.failed"}}</p>{{end}}
+  <form method="post" action="{{.StepUp.Action}}" class="action-form">
+    {{range $key, $values := .StepUp.Fields}}{{range $values}}<input type="hidden" name="{{$key}}" value="{{.}}">{{end}}{{end}}
+    <label><span class="field-label">{{$l.T "reauth.password"}}</span><input type="password" name="password" required maxlength="256" autocomplete="current-password"></label>
+    <label><span class="field-label">{{$l.T "reauth.code"}}</span><input name="code" required maxlength="6" inputmode="numeric" autocomplete="one-time-code"></label>
+    <button>{{$l.T "signins.step_up.submit"}}</button>
+  </form>
+</section>
+</div>
+{{template "foot" .}}{{end}}

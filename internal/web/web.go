@@ -439,6 +439,7 @@ type page struct {
 	Join                      *joinView
 	Signins                   *signinsPage
 	SigninNeeds               int
+	StepUp                    *StepUp
 	Readiness                 *readinessPage
 	BuildVersion, BuildCommit string
 

@@ -377,6 +377,12 @@ var messages = map[string]message{
 	"signins.refusal.target_missing":  {"This sign-in target is gone. Refresh the page.", "找不到這個登入目標，請重新整理頁面。"},
 	"signins.refusal.ended":           {"This sign-in has ended, or its code was already sent.", "這個登入已結束，或代碼已經送出。"},
 
+	// Fresh MFA before a sign-in action, inside the console.
+	"signins.step_up.title":  {"Confirm your identity", "請確認你的身分"},
+	"signins.step_up.why":    {"Fresh MFA is needed for starting or changing a CLI sign-in.", "開始或變更 CLI 登入前，需要重新完成 MFA。"},
+	"signins.step_up.failed": {"Reauthentication failed; check your current password and authenticator code.", "重新驗證失敗；請檢查目前的密碼和驗證器代碼。"},
+	"signins.step_up.submit": {"Confirm and continue", "確認並繼續"},
+
 	// The notification form carries a key and the revision it was drawn at.
 	"signins.notify.failed": {"Notification setting not saved", "未儲存通知設定"},
 

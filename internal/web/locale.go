@@ -74,6 +74,7 @@ var localizedTemplates = map[string]bool{
 	"disk_report.html":          true,
 	"execution_policy.html":     true,
 	"signins.html":              true,
+	"signin_step_up.html":       true,
 	"tickets.html":              true,
 
 	"compliance.html":                      true,

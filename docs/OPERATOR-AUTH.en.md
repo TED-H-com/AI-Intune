@@ -110,6 +110,7 @@ A local session records when it last passed MFA. Routine unsafe admin actions, s
 - Changing authentication or MFA settings, including passwords and recovery codes.
 - Minting, rotating, or revoking service tokens.
 - Creating or editing users.
+- Starting or changing a CLI sign-in. The confirmation form opens inside the console under **Apps → Sign-ins**, in the page language.
 
 Account security, token management, and user changes also ask for the current password and an unused authenticator code. Recovery codes cannot authorize them. A JSON request outside the window returns 403 `MFA_STEP_UP_REQUIRED`. Tailscale grants do not assert recent MFA. [Routine administration and fresh MFA](OPERATOR-AUTH.md#routine-administration-and-fresh-mfa) has the details.
 

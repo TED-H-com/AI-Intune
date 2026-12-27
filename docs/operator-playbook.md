@@ -468,7 +468,9 @@ device could not use its saved Claude automation or agy sign-in. Replace the sav
 For other saved sign-in issues with a missing CLI, install the CLI on the device and sign in again, or remove the saved sign-in on that device.
 
 Open **Apps → Sign-ins**, find the account and machine display name, then choose
-**Sign in**. Administrators using local accounts need fresh MFA. Complete the
+**Sign in**. Administrators using local accounts need fresh MFA: enter the
+current password and authenticator code on **Confirm your identity**, which
+opens under **Apps → Sign-ins**, and the sign-in starts. Complete the
 linked provider page; paste its authorization code only when the Hub requests
 one. Device flows instead use the one-time code shown beside that machine.
 Each host has a separate URL/code, including after **Sign in all**. Cancel stale
