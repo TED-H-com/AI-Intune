@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math/big"
 	"net/http"
 	"reflect"
 	"strings"
@@ -2058,12 +2059,7 @@ var funcs = template.FuncMap{
 	"sub":        func(a, b time.Time) time.Duration { return a.Sub(b) },
 	"minus":      func(a, b int) int { return a - b },
 
-	"pct": func(free, total int64) int {
-		if total <= 0 {
-			return 0
-		}
-		return 100 - int(free*100/total)
-	},
+	"diskUsedPercent": diskUsedPercent,
 
 	"timeOrDash": func(t *time.Time) string {
 		if t == nil {
@@ -2281,6 +2277,19 @@ func humanBytes(b int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+}
+
+// diskUsedPercent is the share of a disk in use, rounded half up to a whole
+// percent. The device page and the Disk page both show disk use with it.
+func diskUsedPercent(free, total int64) int {
+	if total <= 0 {
+		return 0
+	}
+	free = min(max(free, 0), total)
+	// (used*100 + total/2) / total, without overflow.
+	used := new(big.Int).Mul(big.NewInt(total-free), big.NewInt(200))
+	used.Add(used, big.NewInt(total))
+	return int(used.Quo(used, new(big.Int).Mul(big.NewInt(total), big.NewInt(2))).Int64())
 }
 
 // consoleTime is how the console shows a time: local, to the minute.

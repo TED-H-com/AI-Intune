@@ -232,7 +232,7 @@
   <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.resources.heading"}}" tabindex="0">
   <table><tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.resources.disk"}}</th><td>
-      {{$.Locale.T "machine.resources.disk_used" (pct .DiskFreeBytes .DiskTotalBytes)}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
+      {{$.Locale.T "machine.resources.disk_used" (diskUsedPercent .DiskFreeBytes .DiskTotalBytes)}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.resources.disk_free" (bytes .DiskFreeBytes) (bytes .DiskTotalBytes)}}</span>
     </td></tr>
     <tr><th>{{$.Locale.T "machine.resources.memory"}}</th><td>
       {{if .MemMeasured}}{{$.Locale.T "machine.resources.memory_available" (bytes .MemAvailableBytes)}} <span class="dim small">{{$.Locale.T "machine.resources.memory_total" (bytes .MemTotalBytes)}}</span>

@@ -49,8 +49,8 @@ func diskLocalePages() map[string]page {
 	status := store.DiskOpsStatus{
 		MachineID: "disk-fixture", Thresholds: store.DefaultDiskPolicy().Thresholds, IgnoredMounts: 2,
 		Mounts: []store.DiskMountUsage{
-			{Mount: "/", TotalBytes: 1073741824, AvailableBytes: 104857600, Percent: 95, MeasuredAt: "2026-10-01T12:00:00Z"},
-			{Mount: "/data", TotalBytes: 1073741824, AvailableBytes: 214748364, Percent: 88},
+			{Mount: "/", TotalBytes: 1073741824, AvailableBytes: 53687091, Percent: 95, MeasuredAt: "2026-10-01T12:00:00Z"},
+			{Mount: "/data", TotalBytes: 1073741824, AvailableBytes: 128849019, Percent: 88},
 			{Mount: "/srv", TotalBytes: 1073741824, AvailableBytes: 966367641, Percent: 10},
 		},
 		Growth: []store.DiskGrowth{
